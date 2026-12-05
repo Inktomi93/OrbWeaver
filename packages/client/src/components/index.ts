@@ -15,6 +15,7 @@ export type { ConfirmedAction } from "./confirmed-action.ts";
 export { connectionItems } from "./connection-role-items.ts";
 export { useSetBinding, useUpdateConnection } from "./connection-role-mutations.ts";
 export { ConnectionRoleSlot } from "./connection-role-slot.tsx";
+export { ConnectionWindowDoor } from "./connection-window-door.tsx";
 export type { ContentPaneMeasure } from "./content-pane.tsx";
 export { ContentPane, ContentPaneBand, ContentPaneBody } from "./content-pane.tsx";
 export { ContextTabBody } from "./context-tab-body.tsx";

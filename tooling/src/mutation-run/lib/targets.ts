@@ -32,42 +32,42 @@ export const MUTATION_TARGETS: readonly MutationTarget[] = [
   { file: "packages/server/src/domain/stats/persistence/rebuild-from-canon.ts", reason: "the stats rebuild from canon" },
   { file: "packages/inference/src/resolve/resolve-task.ts", reason: "the resolver from task and principal to connection and model" },
   {
-    file: "packages/inference-next/src/identity/model-key.ts",
+    file: "packages/inference/src/identity/model-key.ts",
     reason: "the one model-key fold every fact lookup reads: each fold rule, each spelling it leaves alone, and the distinct pairs it must never merge",
   },
   {
-    file: "packages/inference-next/src/capability/record.ts",
+    file: "packages/inference/src/capability/record.ts",
     reason: "the capability fact record: each leaf at its declared granularity, every attempt and its winner, and the marks derived from them",
   },
   {
-    file: "packages/inference-next/src/capability/synthesize.ts",
+    file: "packages/inference/src/capability/synthesize.ts",
     reason: "the capability fold: the tier order, the catalog miss, the budget-mode exception and the two derived leaves",
   },
   {
-    file: "packages/inference-next/src/capability/explain.ts",
+    file: "packages/inference/src/capability/explain.ts",
     reason: "the explainer: every leaf with its attempts, roles and cites, and the wire projection that marks only the record's own winner",
   },
   {
-    file: "packages/inference-next/src/capability/sources/sibling-route/openrouter.ts",
+    file: "packages/inference/src/capability/sources/sibling-route/openrouter.ts",
     reason: "the sibling-route whitelist: the leaves another route's catalog may fill, the ones it never takes, and stated against estimated",
   },
   {
-    file: "packages/inference-next/src/plan/compose.ts",
+    file: "packages/inference/src/plan/compose.ts",
     reason:
       "the conflict table and the search that picks each turn's axes: every row, every fallback's justification, and the refusal that names the colliding axes",
   },
   {
-    file: "packages/inference-next/src/plan/tools.ts",
+    file: "packages/inference/src/plan/tools.ts",
     reason:
       "the tools planner: the choice offered tools ride under, a forced choice's fallback, a choice the model refuses, and each wire's answer to tools its route cannot carry",
   },
   {
-    file: "packages/inference-next/src/plan/sampling.ts",
+    file: "packages/inference/src/plan/sampling.ts",
     reason:
       "the sampling planner: each api's carriage of a sampler, the row's body spelling with its envelope and stage order, and the drop warning for a sampler carried nowhere",
   },
   {
-    file: "packages/inference-next/src/route/select.ts",
+    file: "packages/inference/src/route/select.ts",
     reason: "the route a turn is sent on: the first offered route in row order that composes it, or the refusal that names every route",
   },
   { file: "packages/server/src/domain/chat/context.ts", reason: "the chat context and the subsystem ops it binds" },

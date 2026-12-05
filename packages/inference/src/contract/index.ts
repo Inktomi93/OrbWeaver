@@ -1,12 +1,19 @@
 // Internal task, execution and error contracts, including the public subset forwarded by the package root.
 // Cross-boundary shapes remain owned by @orb/contracts; this barrel does not redefine them.
 
-export type { ModelDeltaSink, ResolvedWarning } from "@orb/contracts/inference";
+export type { ModelDeltaSink } from "@orb/contracts/inference";
 export type { SummarizeResult } from "@orb/contracts/providers";
 export type { ResponseFormat } from "@orb/contracts/role-clients";
 export type { AgentSdkSessionTotals, AgentToolServer, SessionEntryWriter } from "./agent.ts";
 export type { AgentSdkExecution, AgentSdkExecutionDeps, AgentSdkLifetime, AgentSdkQueryLease } from "./agent-sdk-execution.ts";
-export type { ProviderBackend, ProviderExecutor, WireCaptureSink } from "./backend.ts";
+export type {
+  ProviderBackend,
+  ProviderExecutor,
+  WireCaptureControl,
+  WireCaptureScope,
+  WireCaptureSend,
+  WireCaptureSink,
+} from "./backend.ts";
 export type {
   AgentSdkChatRequest,
   AgentSeedBlock,
@@ -38,7 +45,6 @@ export {
   AGENT_PROMPT_TAIL_JOINER,
   GenerationObservationPersistenceError,
   normalizeFinishReason,
-  prefillSeedDrop,
   toolCallPart,
   toolResultRow,
 } from "./chat.ts";
@@ -53,7 +59,7 @@ export type { AgentSdkSessionId } from "./identity.ts";
 export { agentSdkSessionIdSchema } from "./identity.ts";
 export type { ResolvedChatKnobs, ResolvedReasoning, ResolvedSampling } from "./resolve.ts";
 export type { ConnectionTransport, Resolved, ResponseMap } from "./resolved.ts";
-export { generationOf, withPresetWindow } from "./resolved.ts";
+export { generationOf, generationReadOf, withPresetWindow } from "./resolved.ts";
 export type {
   EmbeddingExecution,
   EmbedRequest,
@@ -74,7 +80,6 @@ export type {
   ClaudeRuntimeScope,
   EndpointModel,
   LocalLightModelSlot,
-  ModelFamily,
   Reachability,
   SpawnIdentity,
   StoredConnectionRead,

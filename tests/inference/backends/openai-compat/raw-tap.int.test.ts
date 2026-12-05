@@ -12,13 +12,13 @@ import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { PROVIDER_UNMODELLED_EVENT } from "#inference/backends/http/provider-log.ts";
 import { MAX_WITNESSES_PER_TURN } from "#inference/backends/wire/unmodelled-witness.ts";
-import { chatCompletionsSse, OPENAI, OPENROUTER, rejected, resolved, responsesSse, scriptedTurn, scriptedTurns } from "./raw-tap.fixtures.ts";
+import { COMPATIBLE, chatCompletionsSse, OPENAI, OPENROUTER, rejected, resolved, responsesSse, scriptedTurn, scriptedTurns } from "./raw-tap.fixtures.ts";
 
 type RefusalEvent = Extract<ChatEvent, { readonly kind: "refusal" }>;
 type WitnessEvent = Extract<ChatEvent, { readonly kind: "warning"; readonly code: typeof WARNING_CODE.unmodelledWireField }>;
 
 const REFUSAL_WORDS = "I can't help with that.";
-const CHAT_DIALECTS = [OPENAI, OPENROUTER];
+const CHAT_DIALECTS = [OPENAI, COMPATIBLE, OPENROUTER];
 const FUTURE_KEY = "future_channel";
 const FUTURE_ITEM = "future_item";
 
@@ -50,14 +50,14 @@ test.for(CHAT_DIALECTS)("%s: a chat-completions delta.refusal reaches the turn a
 test("a delta.refusal survives a row's responseMap, which rebuilds every delta before the tap reads it", async () => {
   const transport = { responseMap: { contentPath: "choices.0.delta.text" } };
   const sse = chatCompletionsSse([{ refusal: "I can't " }, { refusal: "help with that." }]);
-  const turn = resolved(await scriptedTurn({ api: "chat-completions", providerId: OPENAI, transport }, sse), "mapped refusal delta");
+  const turn = resolved(await scriptedTurn({ api: "chat-completions", providerId: COMPATIBLE, transport }, sse), "mapped refusal delta");
   expect(turn.reply, "the premise: a refused turn carries no reply").toBe("");
   expect(turn.finishReason).toBe("filter");
   expect(refusalsOf(turn.events)).toMatchObject([{ kind: "refusal", explanation: REFUSAL_WORDS }]);
 
   // Positive control: the same row's own content path still carries an ordinary reply, and a null refusal is no refusal.
   const ordinary = chatCompletionsSse([{ text: "Hello there.", refusal: null }]);
-  const answered = resolved(await scriptedTurn({ api: "chat-completions", providerId: OPENAI, transport }, ordinary), "mapped ordinary reply");
+  const answered = resolved(await scriptedTurn({ api: "chat-completions", providerId: COMPATIBLE, transport }, ordinary), "mapped ordinary reply");
   expect(answered.reply).toBe("Hello there.");
   expect(refusalsOf(answered.events)).toEqual([]);
 });
@@ -117,15 +117,18 @@ test.for(CHAT_DIALECTS)("%s: a turn that ends with no content after an unread de
 });
 
 test("a delta key one dialect's SDK reads and the other strips is witnessed only where it is stripped", async () => {
-  const annotations = [{ type: "url_citation", ["url_citation"]: { url: "https://example.com/a", title: "A" } }];
+  // The citation as OpenAI sends it, with the span indices its own SDK's chunk schema requires.
+  const annotations = [{ type: "url_citation", ["url_citation"]: { ["start_index"]: 0, ["end_index"]: 5, url: "https://example.com/a", title: "A" } }];
   const sse = chatCompletionsSse([{ role: "assistant", content: "Cited.", annotations }]);
-  const compat = resolved(await scriptedTurn({ api: "chat-completions", providerId: OPENAI }, sse), "annotations on openai-compatible");
+  const compat = resolved(await scriptedTurn({ api: "chat-completions", providerId: COMPATIBLE }, sse), "annotations on openai-compatible");
   expect(compat.reply).toBe("Cited.");
-  expect(witnessesOf(compat.events)).toMatchObject([{ key: "annotations", route: `${OPENAI} chat-completions` }]);
-  // Positive control: the same bytes on OpenRouter, whose SDK models the key, carry no witness.
-  const routed = resolved(await scriptedTurn({ api: "chat-completions", providerId: OPENROUTER }, sse), "annotations on openrouter");
-  expect(routed.reply).toBe("Cited.");
-  expect(witnessesOf(routed.events)).toEqual([]);
+  expect(witnessesOf(compat.events)).toMatchObject([{ key: "annotations", route: `${COMPATIBLE} chat-completions` }]);
+  // Positive controls: the same bytes on the OpenAI row and on OpenRouter, whose SDKs model the key, carry no witness.
+  for (const providerId of [OPENAI, OPENROUTER]) {
+    const routed = resolved(await scriptedTurn({ api: "chat-completions", providerId }, sse), `annotations on ${providerId}`);
+    expect(routed.reply).toBe("Cited.");
+    expect(witnessesOf(routed.events), providerId).toEqual([]);
+  }
 });
 
 const MESSAGE_FRAMES = [

@@ -92,7 +92,7 @@ test("the real post-commit state round sends the character turn's resolved nativ
       kind: "generation",
       generation: {
         input: ["text"],
-        context: { window: 4096, windowEstimated: true },
+        context: { window: 4096 },
         tools: { parallel: true, silencesProse: true, requiredChoice: false },
       },
       features: { detectServer: false, nativeChat: "ollama" },

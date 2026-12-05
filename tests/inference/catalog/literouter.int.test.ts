@@ -2,8 +2,8 @@
 // LiteRouter's list states each model's native window, but the window a request runs is the variant's (Model naming
 // page) or, on the plain and metered variants, the account's chat-memory setting, which nothing states. So a variant
 // with a documented window reports it, the rest stay assumed, and the native window bounds every one of them.
-import type { Capability, ModelListing } from "@orb/contracts/inference";
-import { GENERATION_FLOOR, TOOLS_PARAMETER } from "@orb/contracts/inference";
+import type { GenerationCapability, GenerationRead, ModelListing } from "@orb/contracts/inference";
+import { contextLimitSource, GENERATION_FLOOR, requireGenerationRead, TOOLS_PARAMETER } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
@@ -86,15 +86,15 @@ function entry(listing: ModelListing, id: string): Extract<ModelListing, { liste
   return listing.listed ? listing.models.find((model) => model.id === id) : undefined;
 }
 
-async function capabilityOf(root: ServerTestHarness, model: string): Promise<Extract<Capability, { kind: "generation" }>["generation"]> {
+async function readOf(root: ServerTestHarness, model: string): Promise<GenerationRead> {
   const principal = await root.principalFor(root.ownerId);
   const credential = await root.services.credentials.add({ principal, provider: PROVIDER, key: RUNTIME_KEY });
   const created = await root.services.connection.create({ principal, providerId: PROVIDER, credentialId: credential.id, baseUrl: null, model });
-  const { capability } = await root.services.connection.capabilities({ principal, connectionId: created.id, signal: new AbortController().signal });
-  if (capability.kind !== "generation") {
-    throw new Error(`${model} resolved as ${capability.kind}`);
-  }
-  return capability.generation;
+  return requireGenerationRead(await root.services.connection.capabilities({ principal, connectionId: created.id, signal: new AbortController().signal }));
+}
+
+async function capabilityOf(root: ServerTestHarness, model: string): Promise<GenerationCapability> {
+  return (await readOf(root, model)).generation;
 }
 
 const WINDOWS: readonly { readonly model: string; readonly window: number | null }[] = [
@@ -112,18 +112,19 @@ const WINDOWS: readonly { readonly model: string; readonly window: number | null
 
 test.for(WINDOWS)("$model reports window $window, or stays assumed when null", async ({ model, window }) => {
   await using root = await createRuntimeRoot({ providerFetch: host() });
-  const { context } = await capabilityOf(root, model);
-  // An unreported window is the generic floor, marked assumed.
-  const expected = window === null ? { window: GENERATION_FLOOR.context.window, windowEstimated: true } : { window, windowEstimated: undefined };
-  expect({ window: context.window, windowEstimated: context.windowEstimated }).toEqual(expected);
+  const read = await readOf(root, model);
+  // An unreported window is the generic floor, a guess.
+  const expected = window === null ? { window: GENERATION_FLOOR.context.window, source: "guessed" } : { window, source: "reported" };
+  expect({ window: read.generation.context.window, source: contextLimitSource(read) }).toEqual(expected);
 });
 
 test("an assumed window never runs past a small native window", async () => {
   await using root = await createRuntimeRoot({ providerFetch: host() });
-  const { context, output } = await capabilityOf(root, "lr/small-base");
-  expect({ window: context.window, windowEstimated: context.windowEstimated, outputMax: output.maxTokens.max }).toEqual({
+  const read = await readOf(root, "lr/small-base");
+  const { context, output } = read.generation;
+  expect({ window: context.window, source: contextLimitSource(read), outputMax: output.maxTokens.max }).toEqual({
     window: SMALL_NATIVE,
-    windowEstimated: true,
+    source: "guessed",
     outputMax: 1024,
   });
 });

@@ -1591,3 +1591,39 @@ test("a step's model output is a live stream frame on the run's room, never a to
   // The ring a reconnecting client replays holds the run's lifecycle, never a token: the stored entry is what replaces it.
   expect(nonEmpty(buddy.root.app.workloadEvents.getRecentWorkloadEvents(id)).some((event) => event.type === "stream")).toBe(false);
 });
+
+test("a build whose step no route of the connection composes ends provider-failed and tells the user to fix the connection", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  using replies = finiteReplies("uncomposable", []);
+  await using buddy = await loopBuddy(replies, 32_000);
+  // The connection's own statement: tool calls need thinking off, while the model thinks. Every step offers the loop's
+  // tools, so no step composes, and the user fixes it on the connection.
+  const row = await buddy.root.services.connection.create({
+    principal: buddy.principal,
+    providerId: "custom-openai",
+    credentialId: null,
+    baseUrl: CORPUS_PROVIDER_ENDPOINT,
+    model: CORPUS_TEXT_MODEL,
+    allowBackground: true,
+    declared: {
+      kind: "generation",
+      generation: {
+        input: ["text"],
+        context: { window: 32_000 },
+        reasoning: { mode: "effort", enabled: true, effortLevels: ["low", "medium", "high"] },
+        tools: { parallel: false, requiresReasoningOff: true },
+      },
+      features: { detectServer: false },
+    },
+  });
+  await buddy.caller.connection.setBinding({ task: BUDDY_TASK, connectionId: row.id });
+
+  const stopped = builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Say hi." }));
+
+  expect(stopped).toMatchObject({ end: "provider-failed", steps: 0 });
+  // Refused before a request existed: nothing reached the provider.
+  expect(buddy.sent).toStrictEqual([]);
+  await expect.poll(async () => (await buddy.caller.notifications.list()).items.map((item) => item.payload.type)).toContain("buddy-model-unreachable");
+});

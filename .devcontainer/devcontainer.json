@@ -62,7 +62,6 @@
     "source=${localWorkspaceFolderBasename}-db-node_modules,target=/workspace/packages/db/node_modules,type=volume",
     "source=${localWorkspaceFolderBasename}-default-content-node_modules,target=/workspace/packages/default-content/node_modules,type=volume",
     "source=${localWorkspaceFolderBasename}-inference-node_modules,target=/workspace/packages/inference/node_modules,type=volume",
-    "source=${localWorkspaceFolderBasename}-inference-next-node_modules,target=/workspace/packages/inference-next/node_modules,type=volume",
     "source=${localWorkspaceFolderBasename}-kit-node_modules,target=/workspace/packages/kit/node_modules,type=volume",
     "source=${localWorkspaceFolderBasename}-plugin-sdk-node_modules,target=/workspace/packages/plugin-sdk/node_modules,type=volume",
     "source=${localWorkspaceFolderBasename}-plugin-toolchain-node_modules,target=/workspace/packages/plugin-toolchain/node_modules,type=volume",

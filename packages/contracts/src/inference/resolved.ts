@@ -9,6 +9,8 @@ import { z } from "zod";
 import type { ChatApi } from "./apis.ts";
 import { chatApiSchema } from "./apis.ts";
 import { capabilitySchema } from "./capability/capability.ts";
+import type { CapabilityFacts } from "./capability/facts.ts";
+import { capabilityFactsSchema } from "./capability/facts.ts";
 import type { Capability, RequirementVerdict } from "./capability/index.ts";
 import { requirementVerdictSchema } from "./capability/reads.ts";
 import { modelIdSchema } from "./model-schema.ts";
@@ -30,6 +32,8 @@ export interface ResolvedConnectionView {
   readonly api: ChatApi | null;
   readonly model: ModelId;
   readonly capability: Capability;
+  /** Every leaf of `capability` with the attempts that decided it: a reader asks a leaf's winner where a value came from. */
+  readonly facts: CapabilityFacts;
   /** Whether the task's `requires` clause holds on this row — a verdict, never a throw. */
   readonly requirement: RequirementVerdict;
 }
@@ -43,6 +47,7 @@ export const resolvedConnectionViewSchema = z.strictObject({
   api: chatApiSchema.nullable(),
   model: modelIdSchema,
   capability: capabilitySchema,
+  facts: capabilityFactsSchema,
   requirement: requirementVerdictSchema,
 }) satisfies z.ZodType<ResolvedConnectionView>;
 

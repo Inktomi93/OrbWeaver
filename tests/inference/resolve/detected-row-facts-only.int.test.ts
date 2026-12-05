@@ -7,7 +7,7 @@
 import { providerIdSchema } from "@orb/contracts/inference";
 import { makeProviderRowInput } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
-import { createServerHarness } from "@orb/testkit/node/composed";
+import { createServerHarness } from "../roles/runtime.fixtures.ts";
 
 const ROOT = "http://8.8.8.8:9999";
 const BASE_URL = `${ROOT}/v1`;

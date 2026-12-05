@@ -1,6 +1,6 @@
 // @subject packages/inference/src/catalog/mirror.ts
 // A stored endpoint snapshot is read through the schema the capability and the wire both trust, so a stored row that
-// schema refuses (a window of zero) refuses the whole snapshot and the mirror re-fetches live instead of
+// schema refuses (a window of zero, a blank id) refuses the whole snapshot and the mirror re-fetches live instead of
 // serving it. A snapshot of readable rows is served without a dial: the control for each case.
 import { expect, test } from "@orb/testkit/node";
 import { NO_PROVIDER_SECRETS } from "#inference/backends/http/sanitize.ts";
@@ -48,11 +48,11 @@ test("a stored snapshot of readable rows is served without a dial", async () => 
   expect(await warmedFrom(stored)).toMatchObject({ dials: 0, rows: stored });
 });
 
-test("a stored window of zero refuses the snapshot, so the mirror re-fetches and stores the live rows", async () => {
-  const warmed = await warmedFrom([
-    { id: "stored/model", contextLength: 4096 },
-    { id: "stored/zero", contextLength: 0 },
-  ]);
+test.each([
+  { why: "a stored window of zero", row: { id: "stored/zero", contextLength: 0 } },
+  { why: "a stored blank id", row: { id: "  ", contextLength: 4096 } },
+])("$why refuses the snapshot, so the mirror re-fetches and stores the live rows", async ({ row }) => {
+  const warmed = await warmedFrom([{ id: "stored/model", contextLength: 4096 }, row]);
   expect(warmed.dials).toBe(1);
   expect(warmed.rows).toEqual(LIVE_ROWS);
   expect(warmed.stored).toMatchObject({ value: LIVE_ROWS });

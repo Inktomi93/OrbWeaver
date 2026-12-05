@@ -11,11 +11,11 @@ import type { AccountCredits, EndpointInspection, GenerationCost } from "@orb/co
 import { errorMessage } from "@orb/kit/error-message";
 import { isFetchFailure } from "@orb/kit/fetch-failure";
 import { z } from "zod";
-import { fetchEndpointModels, fetchOpenRouterCatalog } from "#catalog";
 import type { DiagnosticRequestCommon, GenerationCostRequest, ListModelsRequest, ProviderScrubSet, Resolved } from "#contract";
 import { ProviderError } from "#contract";
 import type { DiagnosticsDeps, InspectDeps } from "#src/contract/openai-backend.ts";
 import type { MirrorFetch } from "#src/contract/runtime.ts";
+import { NO_CHAT_BODY } from "#src/plan/turns.ts";
 import { judgesTheKey } from "../http/error-classify.ts";
 import { authHeaders, bodyByteReader, fetchJson, keyCheckUrl, openAiPath } from "../http/fetch-json.ts";
 import { turnAbortSignal } from "../http/idle-timeout.ts";
@@ -174,7 +174,7 @@ export async function listOpenAiCompatModels(req: ListModelsRequest, deps: Diagn
     const models: ModelCatalogEntry[] =
       connection.dialect === "openrouter"
         ? openRouterEntries(
-            await fetchOpenRouterCatalog({
+            await deps.fetchOpenRouterCatalog({
               fetch: deps.fetch,
               baseUrl,
               signal: req.signal,
@@ -182,7 +182,7 @@ export async function listOpenAiCompatModels(req: ListModelsRequest, deps: Diagn
             }),
           )
         : (
-            await fetchEndpointModels({
+            await deps.fetchEndpointModels({
               scheduleTimeout: deps.scheduleTimeout,
               fetch: deps.fetch,
               baseUrl,
@@ -284,9 +284,7 @@ export async function inspectOpenAiCompatEndpoint(req: DiagnosticRequestCommon, 
     label: INSPECT_LABEL,
     api: INSPECT_API,
     plan: null,
-    prefillAllowed: false,
-    templateThinking: undefined,
-    templatePreserveReasoning: undefined,
+    chatBody: NO_CHAT_BODY,
     foldSameRole: false,
     replyImages: false,
     warnings: [],

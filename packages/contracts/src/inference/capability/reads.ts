@@ -10,6 +10,8 @@ import type { CapabilityRequirement } from "../tasks.ts";
 import type { Wire } from "../wires.ts";
 import type { Capability } from "./capability.ts";
 import type { EmbeddingCapability } from "./embedding.ts";
+import type { CapabilityWithFacts, FactSource, GenerationLeaves, LeafAttempt, LeafFact } from "./facts.ts";
+import { generationLeavesOf, isGuessed, leafAt, SOURCE_ROLES, winnerOf } from "./facts.ts";
 import type {
   EstimableTurn,
   GenerationCapability,
@@ -34,7 +36,7 @@ import type { RerankCapability } from "./rerank.ts";
 
 /** The GENERATION half of a kind-discriminated `Capability`, or a throw: a chat-shaped read (the preset panel,
  *  the rpg lite gate) over a row that resolved an embedding/rerank model is a program error, not a user one. */
-export function requireGenerationCapability(capability: Capability): GenerationCapability {
+function requireGenerationCapability(capability: Capability): GenerationCapability {
   if (capability.kind !== "generation") {
     throw new Error(`expected a generation capability, got ${capability.kind}`);
   }
@@ -54,26 +56,51 @@ export const SETTABLE_WINDOW_FLOOR = 2048;
 export const LIMIT_SOURCES = ["reported", "override", "guessed"] as const;
 export type LimitSource = (typeof LIMIT_SOURCES)[number];
 
-/** The source of the model's max output. Only a stated source is a limit the model holds; a guess stops nothing. */
-export function outputLimitSource(capability: GenerationCapability): LimitSource {
-  const { maxTokensEstimated, maxTokensDeclared } = capability.output;
-  if (maxTokensEstimated === true) {
+/** A generation capability beside its leaf facts: what a reader of a limit's source or a turn cell's guess asks. */
+export interface GenerationRead {
+  readonly generation: GenerationCapability;
+  readonly leaves: GenerationLeaves;
+}
+
+/** The GENERATION half of a capability and its facts, or a throw, as {@link requireGenerationCapability}. */
+export function requireGenerationRead(view: CapabilityWithFacts): GenerationRead {
+  return { generation: requireGenerationCapability(view.capability), leaves: generationLeavesOf(view.facts) };
+}
+
+const WINDOW_KEYS = ["context", "window"] as const;
+const MAX_TOKENS_KEYS = ["output", "maxTokens"] as const;
+
+/** Where a limit's value came from: a guessed winner, the user's declaration, or a stated source. */
+function limitSourceOf(fact: { readonly attempts: readonly LeafAttempt<unknown>[] } | undefined): LimitSource {
+  const winner = winnerOf(fact);
+  if (winner?.outcome === "estimated") {
     return "guessed";
   }
-  return maxTokensDeclared === true ? "override" : "reported";
+  return winner?.source === "declared" ? "override" : "reported";
+}
+
+/** The source of the model's max output. Only a stated source is a limit the model holds; a guess stops nothing. */
+export function outputLimitSource(leaves: GenerationLeaves): LimitSource {
+  return limitSourceOf(leafAt(leaves, MAX_TOKENS_KEYS));
 }
 
 /** The source of the model's context window. A route that sends the window runs the trained maximum the server stated,
  *  so its ceiling is reported whatever the window itself was folded from. */
-export function contextLimitSource(capability: GenerationCapability): LimitSource {
-  const { windowEstimated, windowDeclared, settable } = capability.context;
-  if (settable !== undefined) {
-    return "reported";
-  }
-  if (windowEstimated === true) {
-    return "guessed";
-  }
-  return windowDeclared === true ? "override" : "reported";
+export function contextLimitSource({ generation, leaves }: GenerationRead): LimitSource {
+  return generation.context.settable === undefined ? limitSourceOf(leafAt(leaves, WINDOW_KEYS)) : "reported";
+}
+
+/** Is the window itself a guess? Unlike {@link contextLimitSource}, a route that sends the window still answers yes:
+ *  it runs whatever it sends, but nobody stated that number. The buddy refusal and the preview's unknown-window flag
+ *  read this, because both ask whether anyone stated the window. A preset's window is a stated attempt. */
+export function isWindowGuessed(read: GenerationRead): boolean {
+  return isGuessed(leafAt(read.leaves, WINDOW_KEYS));
+}
+
+/** The source whose attempt won the window, or `null` when the read recorded none. After {@link windowForPreset} a
+ *  preset's number is the `preset-window` attempt, so a surface that names the window's source names the preset. */
+export function windowSourceOf(read: GenerationRead): FactSource | null {
+  return winnerOf(leafAt(read.leaves, WINDOW_KEYS))?.source ?? null;
 }
 
 // Wires whose SDK grows the output cap by the thinking budget itself: @ai-sdk/anthropic sends
@@ -98,11 +125,11 @@ export function maxOutputCoversThinking(capability: GenerationCapability, wire: 
  *  stated is a limit, though, so beside a guessed cap it still holds the reply to what leaves the prompt room
  *  ({@link windowReplyCeiling}). A guessed window holds nothing either. The funnel and the history fit both read this,
  *  so the reply sent and the reply reserved stay one value. */
-export function outputCeilingOf(capability: GenerationCapability): number | undefined {
-  if (outputLimitSource(capability) !== "guessed") {
-    return capability.output.maxTokens.max;
+export function outputCeilingOf(read: GenerationRead): number | undefined {
+  if (outputLimitSource(read.leaves) !== "guessed") {
+    return read.generation.output.maxTokens.max;
   }
-  return contextLimitSource(capability) === "guessed" ? undefined : windowReplyCeiling(capability.context.window);
+  return contextLimitSource(read) === "guessed" ? undefined : windowReplyCeiling(read.generation.context.window);
 }
 
 /** The most input a request may carry on this model: the stated input cap, never above the total context the same
@@ -118,31 +145,56 @@ export function maxInputTokensOf(capability: GenerationCapability): number | und
  *  beats a declared window, because it is the per-chat choice of what that route sends. On a route whose window is a
  *  guess, the preset's Max context tokens is the window, because the user's number outranks a guess. Anywhere else, or
  *  with no preset window, the resolved one stands. A stated input cap rides along; {@link maxInputTokensOf} bounds it
- *  by the window the turn actually runs. */
-export function windowForPreset(capability: GenerationCapability, maxContextTokens: number | undefined): GenerationCapability {
+ *  by the window the turn actually runs. The window the preset sets is a `preset-window` attempt on the window's fact,
+ *  so every reader of the window's source sees the preset's number as stated. */
+export function windowForPreset(read: GenerationRead, maxContextTokens: number | undefined): GenerationRead {
   if (maxContextTokens === undefined) {
-    return capability;
+    return read;
   }
-  const { settable, windowEstimated: guessed, windowDeclared: _declared, ...context } = capability.context;
+  const { generation } = read;
+  const settable = generation.context.settable;
   if (settable !== undefined) {
-    const window = Math.min(Math.max(maxContextTokens, SETTABLE_WINDOW_FLOOR), settable.max);
     // The input cap rides the window it belongs to: a preset lowering the total may not leave a larger input cap
     // behind, and `maxInputTokensOf` bounds it again wherever the room is read.
-    return { ...capability, context: { ...context, settable, window } };
+    return presetWindowed(read, Math.min(Math.max(maxContextTokens, SETTABLE_WINDOW_FLOOR), settable.max));
   }
-  return guessed === true ? { ...capability, context: { ...context, window: maxContextTokens } } : capability;
+  return contextLimitSource(read) === "guessed" ? presetWindowed(read, maxContextTokens) : read;
+}
+
+type WindowFact = Extract<LeafFact<"generation">, { readonly keys: typeof WINDOW_KEYS }>;
+
+function isWindowFact(leaf: LeafFact<"generation">): leaf is WindowFact {
+  return leaf.keys.length === WINDOW_KEYS.length && leaf.keys.every((key, index) => key === WINDOW_KEYS[index]);
+}
+
+/** The read with the preset's window in effect: the value, and a winning `preset-window` attempt in a step after every
+ *  step the record took. */
+function presetWindowed({ generation, leaves }: GenerationRead, window: number): GenerationRead {
+  const step = Math.max(0, ...leaves.flatMap((leaf) => leaf.attempts.map((prior) => prior.step + 1)));
+  const source = "preset-window";
+  const preset: LeafAttempt<number> = { source, role: SOURCE_ROLES[source], step, outcome: "stated", won: true, value: window };
+  const windowed = (fact: WindowFact): WindowFact => ({
+    keys: fact.keys,
+    outcome: "stated",
+    value: window,
+    attempts: [...fact.attempts.map((prior) => ({ ...prior, won: false })), preset],
+  });
+  return {
+    generation: { ...generation, context: { ...generation.context, window } },
+    leaves: leaves.map((leaf) => (isWindowFact(leaf) ? windowed(leaf) : leaf)),
+  };
 }
 
 /** Does the floor raise the window a route sends above what the turn asked for? Only a route that sends the window can:
  *  with a trained maximum stated, the preset's Max context tokens (or the window when it is blank) is raised to
  *  {@link SETTABLE_WINDOW_FLOOR}; with none stated, the window the turn budgets is. The Ollama native send floors
  *  `num_ctx` the same way (`nativeWindow`). */
-export function windowFloorRaises(capability: GenerationCapability, maxContextTokens: number | undefined): boolean {
-  const { settable, sendsWindow, window } = capability.context;
+export function windowFloorRaises(read: GenerationRead, maxContextTokens: number | undefined): boolean {
+  const { settable, sendsWindow, window } = read.generation.context;
   if (settable === undefined && sendsWindow !== true) {
     return false;
   }
-  const asked = settable === undefined ? windowForPreset(capability, maxContextTokens).context.window : (maxContextTokens ?? window);
+  const asked = settable === undefined ? windowForPreset(read, maxContextTokens).generation.context.window : (maxContextTokens ?? window);
   return asked < SETTABLE_WINDOW_FLOOR;
 }
 
@@ -191,8 +243,8 @@ export function honoursParallelControl(capability: GenerationCapability): boolea
 }
 
 /** Whether a `turns` cell holds the floor's guess because no evidence tier stated it. */
-export function isTurnEstimated(capability: GenerationCapability, cell: EstimableTurn): boolean {
-  return capability.turnsEstimated?.includes(cell) === true;
+export function isTurnEstimated(leaves: GenerationLeaves, cell: EstimableTurn): boolean {
+  return isGuessed(leafAt(leaves, ["turns", cell]));
 }
 
 /** MAY this wire carry `system` rows INSIDE the delivered history? Absent `turns` ⇒ floor ⇒ false. */
@@ -203,8 +255,8 @@ export function acceptsHistorySystemRows(capability: GenerationCapability): bool
 /** MAY this wire continue a DELIVERED trailing-assistant row? The CAPABILITY half only — the assembler
  *  ANDs it with "no tools ride this turn", the transport with "the array actually ends on an assistant row".
  *  An estimated cell (no tier measured it) does not block the user's continue: the server is the judge. */
-export function acceptsAssistantPrefill(capability: GenerationCapability): boolean {
-  return capability.turns?.assistantPrefill === true || isTurnEstimated(capability, "assistantPrefill");
+export function acceptsAssistantPrefill({ generation, leaves }: GenerationRead): boolean {
+  return generation.turns?.assistantPrefill === true || isTurnEstimated(leaves, "assistantPrefill");
 }
 
 /** WHAT MAY RIDE BACK when the carry knob replays this model's own prior thinking (§8.8). The ONE spelling
@@ -259,14 +311,14 @@ export function clampRoleHandling(floor: RoleHandling, knob: RoleHandling | unde
  *  model) clamps nothing: the knob runs as chosen, an unset knob still runs the fail-closed floor, and the
  *  level alone decides where a system row may sit. The returned floor is what the assembler clamps against. */
 export function turnsLevelFor(
-  capability: GenerationCapability,
+  { generation, leaves }: GenerationRead,
   knob: RoleHandling | undefined,
 ): { readonly roleHandlingFloor: RoleHandling; readonly midConversationSystem: boolean; readonly historySystemRows: boolean } {
-  const floor = roleHandlingFloorOf(capability);
+  const floor = roleHandlingFloorOf(generation);
   return {
-    roleHandlingFloor: isTurnEstimated(capability, "roleHandlingFloor") ? (knob ?? floor) : floor,
-    midConversationSystem: acceptsMidConversationSystem(capability) || isTurnEstimated(capability, "midConversationSystem"),
-    historySystemRows: acceptsHistorySystemRows(capability) || isTurnEstimated(capability, "historySystemRows"),
+    roleHandlingFloor: isTurnEstimated(leaves, "roleHandlingFloor") ? (knob ?? floor) : floor,
+    midConversationSystem: acceptsMidConversationSystem(generation) || isTurnEstimated(leaves, "midConversationSystem"),
+    historySystemRows: acceptsHistorySystemRows(generation) || isTurnEstimated(leaves, "historySystemRows"),
   };
 }
 

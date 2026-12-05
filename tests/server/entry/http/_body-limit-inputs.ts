@@ -1,6 +1,7 @@
 // Native external request bytes; a missing limit hits the tripwire before a body consumer can finish buffering.
 
 import { CARD_FRAME_MINT_BODY_MAX_BYTES, CARD_FRAME_ROUTE } from "@orb/contracts/chat";
+import { WIRE_CAPTURE_SCOPE_MAX_BODY_BYTES, WIRE_CAPTURE_SCOPE_ROUTES } from "@orb/contracts/debug";
 import { CSRF_HEADER } from "@orb/contracts/identity";
 import { PLUGIN_FRAME_MINT_BODY_MAX_BYTES, PLUGIN_FRAME_ROUTE } from "@orb/contracts/plugin";
 import { PORTABILITY_ROUTES } from "@orb/contracts/portability";
@@ -38,6 +39,10 @@ export const PENDING_ROUTES = ["/api/auth/oidc/pending/preview", "/api/auth/oidc
 export const BACKCHANNEL_ROUTE = { path: CSRF_EXEMPT_ROUTES.oidcBackchannelLogout.path, bytes: AUTH_ATTACK_BYTES };
 // The native root also mounts this separately owned, capped diagnostic mutation outside entry/http.
 export const DEBUG_ROUTE = { path: "/api/_debug/bug-report", bytes: DATABANK_UPLOAD_MAX_BYTES + 1 };
+export const DEBUG_SCOPE_ROUTES = [WIRE_CAPTURE_SCOPE_ROUTES.arm, WIRE_CAPTURE_SCOPE_ROUTES.disarm].map((path) => ({
+  path,
+  bytes: WIRE_CAPTURE_SCOPE_MAX_BODY_BYTES + 1,
+}));
 export const BUNDLE_ROUTE = PORTABILITY_ROUTES.importBundle;
 // Streams its body to disk under the tree total like the bundle route, so a streamed probe would write a gibibyte.
 export const TREE_ZIP_ROUTE = PORTABILITY_ROUTES.importTreeZip;

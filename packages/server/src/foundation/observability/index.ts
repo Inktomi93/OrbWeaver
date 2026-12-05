@@ -16,6 +16,7 @@ export {
   buddyTurnOutcome,
   createWireCaptureSpill,
   isWireCaptureEnabled,
+  isWireCaptureScoped,
   isWireReplyCaptureEnabled,
   recordTurnOutcome,
   recordWireCapture,

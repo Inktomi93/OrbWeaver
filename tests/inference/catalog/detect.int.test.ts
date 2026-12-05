@@ -1,7 +1,7 @@
 import { makeGenerationCapability } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
-import { createServerHarness } from "@orb/testkit/node/composed";
-import { endpointDetectKey } from "#inference/catalog/keys.ts";
+import { endpointDetectKey } from "#inference/contract/catalog-keys.ts";
+import { createServerHarness } from "../roles/runtime.fixtures.ts";
 
 const BASE_URL = "http://8.8.8.8:9999/v1";
 const DETECT_SNAPSHOT_KEY = endpointDetectKey(BASE_URL);

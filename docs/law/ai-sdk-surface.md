@@ -17,7 +17,7 @@ in the backend file headers. This doc states what the SDKs do, not what we decid
 ## Why our footprint looks empty: we live below `streamText`
 
 `ai` exposes 178 runtime exports; we import two (`extractReasoningMiddleware`, `wrapLanguageModel`, plus a type,
-in `packages/inference/src/backends/openai-compat/think-tags.ts` and `model.ts`). That is architecture, not neglect. The stack has three
+in `packages/inference/src/backends/openai-compat/think-tags.ts` and `packages/inference/src/backends/openai-compat/model.ts`). That is architecture, not neglect. The stack has three
 floors:
 
 - **The core (`ai`)** sits above the provider boundary: `streamText`/`generateText`, the agent loop, UI streams,
@@ -39,14 +39,14 @@ whole stack pins as one unit because every provider's own provider-dependency mu
 
 | Package | Pin | Runtime exports | Imported | Where |
 | - | - | - | - | - |
-| `ai` | 7.0.148 | 178 (+306 types) | 2 | `think-tags.ts`, `packages/inference/src/backends/openai-compat/model.ts` |
+| `ai` | 7.0.148 | 178 (+306 types) | 2 | `packages/inference/src/backends/openai-compat/think-tags.ts`, `packages/inference/src/backends/openai-compat/model.ts` |
 | `@ai-sdk/provider` | 4.0.31 (patched) | 22 (+251 types) | 0 runtime, ~22 types | `packages/inference/src/contract/v4.ts`, `packages/inference/src/backends/v4/*` |
 | `@ai-sdk/provider-utils` | 5.0.65 (patched) | 118 (+84 types) | 0 | transitive of `ai` only |
-| `@ai-sdk/openai` | 4.0.99 | 53 (+37 types) | 1 (`createOpenAI`) | `packages/inference/src/backends/openai-compat/model.ts:9` |
-| `@ai-sdk/openai-compatible` | 3.0.75 | 11 (+16 types) | 1 (`createOpenAICompatible`) | `model.ts:10` |
-| `@ai-sdk/anthropic` | 4.0.85 | 14 (+~15 types) | 1 (`createAnthropic`) | `packages/inference/src/backends/anthropic-messages/model.ts:5` |
+| `@ai-sdk/openai` | 4.0.99 | 53 (+37 types) | 1 (`createOpenAI`) | `packages/inference/src/backends/openai-compat/model.ts` |
+| `@ai-sdk/openai-compatible` | 3.0.75 | 11 (+16 types) | 1 (`createOpenAICompatible`) | `packages/inference/src/backends/openai-compat/model.ts` |
+| `@ai-sdk/anthropic` | 4.0.85 | 14 (+~15 types) | 1 (`createAnthropic`) | `packages/inference/src/backends/anthropic-messages/model.ts` |
 | `@ai-sdk/google` | 4.0.102 | 44 (+types) | 3 | `packages/inference/src/backends/google/model.ts`, `packages/inference/src/backends/google/embed.ts` |
-| `@openrouter/ai-sdk-provider` | 3.1.0 | 3 (+19 types) | 1 (`createOpenRouter`) | `packages/inference/src/backends/openai-compat/model.ts:219` |
+| `@openrouter/ai-sdk-provider` | 3.1.0 | 3 (+19 types) | 1 (`createOpenRouter`) | `packages/inference/src/backends/openai-compat/model.ts` |
 
 ## Patches: required, not drifted, port on every bump
 
@@ -69,8 +69,9 @@ The `compatibility: "strict" | "compatible"` mode is **not** a feature of `@ai-s
 `@ai-sdk/openai-compatible` (`rg -c compatibility` finds zero uses in the compatible dist; openai keeps only an
 unrelated warning type at `@ai-sdk/openai/dist/index.js:990`). It is the OpenRouter provider's setting, and it
 changes exactly one thing there: `stream_options.include_usage` is sent in `strict` and dropped otherwise
-(`@openrouter/ai-sdk-provider/dist/index.js:4565,:5372`). Our `model.ts:219` passes `strict`. On the compatible
-package, `include_usage` is governed by `includeUsage` instead — which we do pass (`model.ts:127-131`).
+(`@openrouter/ai-sdk-provider/dist/index.js:4565,:5372`). Our `createOpenRouter` call in `packages/inference/src/backends/openai-compat/model.ts` passes
+`compatible`, because OpenRouter documents `include_usage` as deprecated with no effect: usage rides every response. On
+the compatible package, `include_usage` is governed by `includeUsage` instead — which the same file passes.
 
 ## Hand-roll ledger — what the SDK could do and we do anyway, and why
 
@@ -79,16 +80,16 @@ Judgments: **necessary** (the SDK cannot), **stricter** (the SDK can, loses a wr
 | Our site | SDK state | Verdict | The law the swap would trade |
 | - | - | - | - |
 | `packages/inference/src/backends/v4/stream.ts` fold | core fold lives in `streamText`, one floor above us; usage combiners are internal (not exported) | necessary | drops `reasoningParts` provenance, `textSignatures`, per-part ordinals, `servedModel`, warnings |
-| synthesized-finish guard (`stream.ts:283`) | `NoContentGeneratedError` is exported but never thrown in the core dist | stricter | reopens the empty-reply-committed-as-success bug (issue 1400) |
+| synthesized-finish guard (`packages/inference/src/backends/v4/stream.ts`) | `NoContentGeneratedError` is exported but never thrown in the core dist | stricter | reopens the empty-reply-committed-as-success bug (issue 1400) |
 | usage fold (`packages/inference/src/backends/v4/result.ts` → `packages/contracts/src/inference/usage.ts`) | `asLanguageModelUsage` is internal | necessary+stricter | theirs keeps noCache/text splits; ours holds null-vs-0 discipline, cost provenance, cap facts |
 | `packages/inference/src/backends/v4/fetch.ts wrapFetch`, `packages/inference/src/backends/http/fetch-json.ts` | `postJsonToApi` family | stricter | manual-redirect host pin, scrubbed capped error bodies, non-JSON-2xx as retryable server error, `ProviderError` classification |
 | capped reads (`readCappedStream`, `readCapped`) | `readResponseWithSizeLimit` (provider-utils:1621) | stricter | code-unit cap with the secret-scrub over-read seam (issue 1820); theirs is byte-counted and throws instead of keeping the prefix |
-| SSE parse (`packages/inference/src/backends/http/sse.ts:63`) | `parseJsonEventStream` (provider-utils:3365) | stricter | malformed `data:` must THROW (issue 758); theirs yields a value call sites drop; plus the 1 MiB line cap |
+| SSE parse (`packages/inference/src/backends/http/sse.ts`) | `parseJsonEventStream` (provider-utils:3365) | stricter | malformed `data:` must THROW (issue 758); theirs yields a value call sites drop; plus the 1 MiB line cap |
 | `packages/inference/src/backends/http/error-classify.ts` | no installed provider ships an error class, so there is nothing to classify by class; `APICallError.isRetryable` is one boolean | necessary | the kind table is the only classifier: it feeds the key-strike rule and the 403 moderation discriminator |
-| `abort-flatten.ts` | `isAbortError` (provider-utils:543) | necessary | the helper counts `TimeoutError` as abort — the exact conflation the file exists to prevent; `createAbortError` is not even exported |
+| `packages/inference/src/backends/http/abort-flatten.ts` | `isAbortError` (provider-utils:543) | necessary | the helper counts `TimeoutError` as abort — the exact conflation the file exists to prevent; `createAbortError` is not even exported |
 | `packages/inference/src/backends/http/retry.ts` pre-commit retry | `retryWithExponentialBackoff` (provider-utils:3737) | stricter | no committed-output gate: the SDK loop would replay deltas that already hit the bus |
 | `packages/inference/src/backends/v4/prompt.ts buildWirePlan` | `standardizePrompt` internal; no `ModelMessage` layer here | necessary | the plan's row indices are the contract the placer and shaper share |
-| openai-compat body shaping (`body.ts`) | flat pass-through of unknown `providerOptions` keys | stricter | ordered extras merge with warnings, the SDK-owned key list, sampler-alias ownership, fold/prefill/template-kwargs the SDK converters never emit |
+| openai-compat body shaping (`packages/inference/src/backends/openai-compat/body.ts`) | flat pass-through of unknown `providerOptions` keys | stricter | ordered extras merge with warnings, the SDK-owned key list, sampler-alias ownership, fold/prefill/template-kwargs the SDK converters never emit |
 | `cache_control` placement (`packages/inference/src/backends/wire/cache-control.ts`) | Anthropic SDK has NO placer (forwards what we stamp, dist js:2322,:2386,:2524); compatible has message-level only | necessary+stricter | row-index and part-level breakpoints have no SDK home on our transports |
 | anthropic/google thinking spelling | SDKs warn-and-rewrite post-resolution | stricter | we decide pre-request via curated rows, so the rewrite never fires |
 | google usage reads (`packages/inference/src/backends/google/usage.ts`) | normalized shape coerces absence to 0, drops modalities, never surfaces `modelVersion` | necessary | we read raw chunks to keep null-vs-0 and served-model identity |
@@ -105,7 +106,7 @@ Judgments: **necessary** (the SDK cannot), **stricter** (the SDK can, loses a wr
    delimiters falls to the post-hoc split. The `reasoningKeys` guard stays.
 3. `promptCacheKey`, `promptCacheOptions` and `promptCacheRetention` on `/responses`
    (`packages/inference/src/backends/openai-compat/responses.ts`), under the capability gates the chat route uses.
-4. `supportsMultiPartToolContent` (`model.ts`, off means structured tool results arrive JSON-stringified),
+4. `supportsMultiPartToolContent` (`packages/inference/src/backends/openai-compat/model.ts`, off means structured tool results arrive JSON-stringified),
    `metadataExtractor` (`packages/inference/src/backends/openai-compat/system-fingerprint.ts` reads the raw body's
    `system_fingerprint`; its readers are the `provider.finish` span attribute `systemFingerprint` and the persisted
    `message_variants.metadata.system_fingerprint`) and per-part `imageDetail` on the shaped body
@@ -130,7 +131,7 @@ Judgments: **necessary** (the SDK cannot), **stricter** (the SDK can, loses a wr
   (`@ai-sdk/anthropic/dist/index.js:5807`; default `"anthropic"` at :1145) keys BOTH providerOptions and
   providerMetadata. Setting `name:` on any factory would silently empty our `providerMetadata.anthropic`
   readers — the thinking-drop alarm and the refusal taxonomy. No call site sets it; treat as forbidden, and
-  headers on the model.ts factories should say so.
+  headers on the `packages/inference/src/backends/openai-compat/model.ts` factories should say so.
 - **`providerMetadata` is filed under the PROVIDEROPTIONS key, not the registry id.** The compatible SDK
   resolves `metadataKey = resolveProviderOptionsKey(providerOptionsName, providerOptions)` (dist
   `index.js:13-17`) and files its own nested writes at `providerMetadata[metadataKey]` (:419) — the CAMEL form
@@ -157,16 +158,16 @@ Judgments: **necessary** (the SDK cannot), **stricter** (the SDK can, loses a wr
   warning. Both compatible factories set `supportsStructuredOutputs: true` in
   `packages/inference/src/backends/openai-compat/model.ts`, because the structured plan decides whether a response
   format rides and the SDK must not downgrade one. `topK` rides the body, spelled by
-  `packages/inference/src/backends/openai-compat/sampling.ts`, and `v4Sampling` removes it from the V4 options.
+  `packages/inference/src/plan/sampling.ts`, which keeps it out of the V4 options.
 - `openai-compatible`'s `languageModel(id, config)` accepts a per-model `config` that the implementation IGNORES
   (dist js:1485) despite the types. Build nothing on it.
 - Header citation drift, closed: every drift site (provider-metadata's OR type cites, abort-flatten's probe-package
   cite, `packages/inference/src/backends/v4/stream.ts` and `packages/inference/src/backends/v4/fetch.ts`'s OR dist cites) was re-verified or
   re-pinned at the installed dists during the source-parts landing and the v4 comment pass. Code cannot reopen
   the class: the section below bars line numbers from code comments entirely.
-- `openrouter-reasoning-wire.int.test.ts` asserts the request side (`reasoning.effort`) but never the
+- `tests/inference/roles/openrouter-reasoning-wire.int.test.ts` asserts the request side (`reasoning.effort`) but never the
   `reasoning_details` replay its name promises.
-- The OR typed `reasoning.effort` set lacks `"max"`; our `reasoning.ts:35` works only because we write the raw
+- The OR typed `reasoning.effort` set lacks `"max"`; our `packages/inference/src/plan/reasoning.ts` works only because we write the raw
   body past the SDK's schema.
 
 ## How code cites the SDK dists: intent, not coordinates
@@ -242,9 +243,9 @@ Three things the surface read settled, none of them a preference:
 - **The factory is a route fact.** The OpenAI row's chat route is built by the *compatible* factory,
   which types none of `promptCacheKey`, `serviceTier`, `logitBias`, `user`, `prediction` or
   `safetyIdentifier`; the same row's `/responses` route is built natively and already receives the
-  cache trio (`packages/inference/src/backends/openai-compat/responses.ts:99-111`). So one server has two routes built by two SDKs,
+  cache trio (`packages/inference/src/backends/openai-compat/responses.ts`). So one server has two routes built by two SDKs,
   and only one can express its own options. Which factory builds a route belongs with the wire and
-  dialect in the route's data, not in a branch inside `model.ts`.
+  dialect in the route's data, not in a branch inside `packages/inference/src/backends/openai-compat/model.ts`.
 - **The error taxonomy is necessary.** No installed provider ships an error class at all — a scan for
   a class declaration across the four provider sources finds none, while the spec has nineteen — and
   the one generic predicate available, `isAbortError`, counts a `TimeoutError` as an abort, which

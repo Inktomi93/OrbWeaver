@@ -7,7 +7,6 @@ import clientPackage from "./packages/client/package.json" with { type: "json" }
 import contractsPackage from "./packages/contracts/package.json" with { type: "json" };
 import dbPackage from "./packages/db/package.json" with { type: "json" };
 import inferencePackage from "./packages/inference/package.json" with { type: "json" };
-import inferenceNextPackage from "./packages/inference-next/package.json" with { type: "json" };
 import kitPackage from "./packages/kit/package.json" with { type: "json" };
 import serverPackage from "./packages/server/package.json" with { type: "json" };
 import uiPackage from "./packages/ui/package.json" with { type: "json" };
@@ -72,16 +71,15 @@ const MODULE_LOADER_RESOLVERS = {
   "^packages/server/src/entry/boot/migrate\\.ts$":
     "physical boot resolves the migrations folder; import.meta.resolve is unsupported under the vitest module runner",
   "^packages/inference/src/backends/agent-sdk/executable\\.ts$": "resolves the agent SDK package's executable path; it loads nothing",
-  "^packages/inference-next/src/backends/agent-sdk/executable\\.ts$": "resolves the agent SDK package's executable path; it loads nothing",
   "^packages/workbench/src/sandbox-preload\\.ts$":
     "takes only syncBuiltinESMExports, so the builtins' ESM views lose the calls the workbench child's preload removes; it loads nothing",
   "^packages/server/src/infra/plugin-host/broker-preload\\.ts$":
     "takes only syncBuiltinESMExports, so the builtins' ESM views lose the calls the plugin broker's preload removes; it loads nothing",
 } as const satisfies Readonly<Record<string, string>>;
-// Every area directly under `packages/inference-next/src/`, classified once. A grouping area's files are each a module;
+// Every area directly under `packages/inference/src/`, classified once. A grouping area's files are each a module;
 // a directory area is one module behind its front door. An area in neither list fails
-// `tests/tooling/native-inference-next-area-classification.test.ts`, so a new area is never classified by the catch-all.
-export const INFERENCE_NEXT_AREAS = {
+// `tests/tooling/native-inference-area-classification.test.ts`, so a new area is never classified by the catch-all.
+export const INFERENCE_AREAS = {
   // Each `contract/` file is its own module, as each ui `lib/` file is: the package's internal type home is its files,
   // and the barrel stays the deliberate subset the package root forwards. `backends/` holds one module per wire plus
   // the dispatch point. The per-axis planners are doors too: a caller names the planner it needs, so `plan/index.ts`
@@ -91,10 +89,7 @@ export const INFERENCE_NEXT_AREAS = {
 } as const;
 const GROUPING_DIRS = {
   server: ["entry", "transport", "domain", "infra", "foundation", "primitives"],
-  // Each `contract/` file is its own module, as each ui `lib/` file is: the package's internal type home is its files,
-  // and the barrel stays the deliberate subset the package root forwards.
-  inference: ["backends", "contract"],
-  "inference-next": INFERENCE_NEXT_AREAS.grouping,
+  inference: INFERENCE_AREAS.grouping,
   client: ["features"],
   ui: ["*"],
   db: [],
@@ -113,7 +108,6 @@ const D117_WORKLOADS_DOOR = `${SRV}domain/workloads/index\\.ts$`;
 const CLIENT_TRPC = `${CLIENT}data/trpc\\.ts$`;
 const SERVER_ROOT = "^packages/server/dist/router-types/packages/server/src/index\\.d\\.ts$";
 const INFERENCE = "^packages/inference/src/";
-const INFERENCE_NEXT = "^packages/inference-next/src/";
 const WORKBENCH = "^packages/workbench/src/";
 const TEST_FILES = `(?:${TEST_KIND_SUFFIXES.map((suffix) => suffix.replaceAll(".", "\\.")).join("|")})$`;
 const TEST_BROWSER_SUPPORT = "^tests/support/browser/";
@@ -211,7 +205,7 @@ function moduleShapes(pkg: keyof typeof GROUPING_DIRS): { own: string[]; interna
     internal: [`${root}${tier}/[^/]+/`, `${root}(?!${tier}/)[^/]+/`],
   };
 }
-const SUBPATH_MODULES = (["client", "ui", "server", "db", "contracts", "kit", "inference", "inference-next", "workbench"] as const).map(moduleShapes);
+const SUBPATH_MODULES = (["client", "ui", "server", "db", "contracts", "kit", "inference", "workbench"] as const).map(moduleShapes);
 const SUBPATH_IMPORTER = `^(${SUBPATH_MODULES.flatMap(({ own }) => own).join("|")})(?:/|$)`;
 const SUBPATH_INTERNALS = `^(?:${SUBPATH_MODULES.flatMap(({ internal }) => internal).join("|")})`;
 // Exact leaf imports avoid barrels that widen Worker or DOM-free compiler graphs.
@@ -223,13 +217,6 @@ const SUBPATH_LEAF_IMPORTERS = [
   "packages/server/src/infra/plugin-host/membrane.ts",
   "packages/server/src/infra/plugin-host/port.ts",
   "packages/server/src/infra/plugin-host/process-permission.ts",
-  // The model Worker graph stays index-free to bound per-model parse cost.
-  "packages/inference/src/backends/http/timers.ts",
-  "packages/inference/src/backends/local-light/model-cache.ts",
-  "packages/inference/src/backends/local-light/model-worker.ts",
-  "packages/inference/src/backends/local-light/st-head.ts",
-  "packages/inference/src/backends/local-light/text-windows.ts",
-  "packages/inference/src/backends/local-light/worker-cache.ts",
   // The shared client barrel reaches React and DOM modules unavailable in these programs.
   "packages/client/src/features/plugin/lib/ui-guest/ui-guest-realm.ts",
   "packages/client/src/features/plugin/lib/ui-guest/ui-guest.worker.ts",
@@ -268,7 +255,6 @@ const CAKE = {
   contracts: "^packages/(contracts|kit)/",
   db: "^packages/(db|contracts|kit)/",
   inference: "^packages/(inference|contracts|kit)/",
-  "inference-next": "^packages/(inference-next|contracts|kit)/",
   client: "^packages/(client|contracts|kit|ui)/",
   workbench: "^packages/(workbench|contracts|kit|plugin-toolchain)/",
 } as const;
@@ -277,8 +263,7 @@ const PACKAGE_DIRECTION = [
   { name: "kit-purity", from: "^packages/kit/", allowed: CAKE.kit },
   { name: "contracts-cake", from: "^packages/contracts/", allowed: CAKE.contracts },
   { name: "db-cake", from: "^packages/db/", allowed: CAKE.db },
-  { name: "inference-cake", from: "^packages/inference/", allowed: CAKE.inference },
-  { name: "inference-next-cake", from: "^packages/inference-next/", allowed: CAKE["inference-next"] },
+  { name: "inference-cake", from: "^packages/inference/", allowed: CAKE["inference"] },
   { name: "workbench-cake", from: "^packages/workbench/", allowed: CAKE.workbench },
   { name: "default-content-cake", from: "^packages/default-content/", allowed: "^packages/(default-content|kit)/" },
   { name: "showcase-plugins-cake", from: "^packages/showcase-plugins/", allowed: "^packages/(showcase-plugins|kit|contracts)/" },
@@ -323,46 +308,46 @@ const LAYER_DIRECTION = [
   { name: "domain-below-drivers", from: "^packages/server/src/domain/", to: "^packages/server/src/(entry|transport)/" },
   { name: "transport-below-entry", from: "^packages/server/src/transport/", to: "^packages/server/src/entry/" },
   {
-    name: "inference-next-resolve-below-roles",
-    from: `${INFERENCE_NEXT}resolve/`,
-    to: `${INFERENCE_NEXT}roles/`,
+    name: "inference-resolve-below-roles",
+    from: `${INFERENCE}resolve/`,
+    to: `${INFERENCE}roles/`,
   },
   {
-    name: "inference-next-route-below-resolve",
-    from: `${INFERENCE_NEXT}route/`,
-    to: `${INFERENCE_NEXT}(roles|resolve)/`,
+    name: "inference-route-below-resolve",
+    from: `${INFERENCE}route/`,
+    to: `${INFERENCE}(roles|resolve)/`,
   },
   {
-    name: "inference-next-catalog-below-route",
-    from: `${INFERENCE_NEXT}catalog/`,
-    to: `${INFERENCE_NEXT}(roles|resolve|route)/`,
+    name: "inference-catalog-below-route",
+    from: `${INFERENCE}catalog/`,
+    to: `${INFERENCE}(roles|resolve|route)/`,
   },
   {
-    name: "inference-next-backends-floor-only",
+    name: "inference-backends-floor-only",
     comment: "A wire sends the plan; it reads the floor and nothing in the shell.",
-    from: `${INFERENCE_NEXT}backends/`,
-    to: `${INFERENCE_NEXT}(roles|resolve|route|catalog)/`,
+    from: `${INFERENCE}backends/`,
+    to: `${INFERENCE}(roles|resolve|route|catalog)/`,
   },
   {
-    name: "inference-next-floor-below-wire",
+    name: "inference-floor-below-wire",
     comment: "The floor is pure: it reads kit and contracts, never a wire or the shell.",
-    from: `${INFERENCE_NEXT}(plan|capability|identity|contract)/`,
-    to: `${INFERENCE_NEXT}(roles|resolve|route|catalog|backends)/`,
+    from: `${INFERENCE}(plan|capability|identity|contract)/`,
+    to: `${INFERENCE}(roles|resolve|route|catalog|backends)/`,
   },
   {
-    name: "inference-next-capability-below-plan",
-    from: `${INFERENCE_NEXT}capability/`,
-    to: `${INFERENCE_NEXT}plan/`,
+    name: "inference-capability-below-plan",
+    from: `${INFERENCE}capability/`,
+    to: `${INFERENCE}plan/`,
   },
   {
-    name: "inference-next-identity-below-capability",
-    from: `${INFERENCE_NEXT}identity/`,
-    to: `${INFERENCE_NEXT}(plan|capability)/`,
+    name: "inference-identity-below-capability",
+    from: `${INFERENCE}identity/`,
+    to: `${INFERENCE}(plan|capability)/`,
   },
   {
-    name: "inference-next-contract-below-identity",
-    from: `${INFERENCE_NEXT}contract/`,
-    to: `${INFERENCE_NEXT}(plan|capability|identity)/`,
+    name: "inference-contract-below-identity",
+    from: `${INFERENCE}contract/`,
+    to: `${INFERENCE}(plan|capability|identity)/`,
   },
   {
     name: "server-primitives-reaches-up-to-nothing",
@@ -570,25 +555,8 @@ const TEST_CONSTANT_HOMES = {
   "packages/server/src/domain/buddy/verbs/loop.ts":
     "buildEndWhy and buildDetail: the event a build's end raises and the sentence it tells the familiar's model, which the reaction suite asserts",
   "packages/server/src/domain/sessions/contract/results.ts": "INSERT_MISS_EVENTS: the security events an agent-handle login must raise and must not raise",
-  "packages/inference/src/catalog/keys.ts": "endpointDetectKey: the store key a detecting row's server answer sits under, which detect suites read back",
-  "packages/inference/src/catalog/openrouter.ts":
-    "fetchOpenRouterCatalog: the keyless catalog read its suite drives over a scripted list, whose per-row skip report no inference door forwards",
-  "packages/inference/src/catalog/mirror.ts":
-    "createMirror: the stored-snapshot read its suite drives over a seeded store, whose refusal of a row the schema cannot read falls back to a live fetch and which no inference door forwards",
-  "packages/inference/src/catalog/google.ts":
-    "fetchGoogleModels: the native Google list read its suite drives over a scripted page, whose per-row skip report no inference door forwards",
-  "packages/inference/src/catalog/detect.ts":
-    "detectServer and proxyModelReady: the detection probes and the proxy readiness a suite drives through a scripted fetch, which no inference door forwards",
-  "packages/inference/src/contract/runtime.ts":
-    "DetectedServer and endpointModelsSchema: the answer shape a detection suite's fixtures name and the stored-snapshot schema the mirror suite reads a seeded snapshot through, which the inference door does not re-export",
   "packages/inference/src/backends/http/abort-wait.ts":
     "RESOLUTION_ABORTED_MESSAGE: the refusal a cancelled connection resolve throws, which tells it from a later call's abort",
-  "packages/inference/src/backends/http/sanitize.ts":
-    "resolvedScrubSet: the credential scrub set the HTTP boundary hands the capture, which the echo suite builds to prove an echoed key is redacted",
-  "packages/inference/src/backends/http/error-classify.ts":
-    "providerErrorFromHttp: the HTTP refusal classifier its own unit suite drives over recorded vendor bodies, which no inference door forwards",
-  "packages/inference/src/backends/v4/fetch.ts":
-    "wrapFetch: the V4 transport's capture tap, whose echo gate only a scripted stream can drive and which no inference door forwards",
   "packages/server/src/domain/credentials/contract/errors.ts": "CREDENTIALS_OP_CODES: the refusal codes credentials suites assert",
   "packages/server/src/domain/settings/contract/errors.ts": "SETTINGS_OP_CODES: the refusal codes settings suites assert",
   "packages/server/src/domain/settings/contract/keys.ts":
@@ -702,16 +670,6 @@ const TEST_CONSTANT_HOMES = {
   "packages/contracts/src/rpg/tracker.ts": "rpgTrackerValueSchema: the tracker value parser",
   "packages/contracts/src/workloads/admission.ts": "WORKLOAD_UNFUNDED: the unfunded refusal code",
   "packages/db/src/query/check-list.ts": "checkList: the SQL literal-list formatter",
-  "packages/inference/src/contract/errors.ts": "PROVIDER_ERROR_KINDS: the provider error vocabulary",
-  "packages/inference/src/backends/wire/cache-control.ts":
-    "ANTHROPIC_PROVIDER_NAME: the provider name an OpenRouter Claude request is pinned to, which no inference door forwards",
-  "packages/inference/src/backends/http/provider-log.ts": "EMBED_CLAMPED_EVENT: the log event both embed backends emit when they shorten an input",
-  "packages/inference/src/backends/openai-compat/think-tags.ts":
-    "thinkTagMiddleware: the middleware gate its stream-split unit suite drives over a synthetic part stream, which no inference door forwards",
-  "packages/inference/src/backends/v4/stream.ts":
-    "drainStream: the V4 fold its unit suite drives over a synthetic part stream, which no inference door forwards",
-  "packages/inference/src/backends/v4/result.ts":
-    "toChatResult: the drained-stream → ChatResult fold its unit suite asserts the absent-key rule through, which no inference door forwards",
   "packages/ui/src/content/immersive-card/control-labels.ts": "IMMERSIVE_CARD_LABELS: the card header's control names",
   "packages/ui/src/lib/reduced-motion-now.ts":
     "resolveReducedMotion and APP_REDUCED_MOTION_ATTRIBUTE: the JS rule the CSS reduced-motion floor must agree with",
@@ -986,83 +944,78 @@ const TEST_CONSTANT_HOMES = {
   "packages/workbench/src/limits.ts": "WORK_BYTES_MAX: the /work byte cap the cap case fills past",
   "packages/workbench/src/paths.ts": "workspacePath: the one workspace path check, which its unit suite drives directly",
   "packages/workbench/src/run.ts": "WorkbenchInputError: the refusal class of a seed that breaks the workspace rules",
-  "packages/inference-next/src/backends/http/error-classify.ts":
+  "packages/inference/src/backends/http/error-classify.ts":
     "providerErrorFromHttp: the HTTP refusal classifier its own unit suite drives over recorded vendor bodies, which no inference door forwards",
-  "packages/inference-next/src/backends/http/capture-scope.ts":
+  "packages/inference/src/backends/http/capture-scope.ts":
     "createWireCaptureScope: the scope the runtime builds for a scoped capture, whose per-turn budget its unit suite drives directly and which no inference door forwards",
-  "packages/inference-next/src/backends/http/provider-log.ts": "EMBED_CLAMPED_EVENT: the log event both embed backends emit when they shorten an input",
-  "packages/inference-next/src/backends/http/sanitize.ts":
+  "packages/inference/src/backends/http/provider-log.ts": "EMBED_CLAMPED_EVENT: the log event both embed backends emit when they shorten an input",
+  "packages/inference/src/backends/http/sanitize.ts":
     "resolvedScrubSet: the credential scrub set the HTTP boundary hands the capture, which the echo suite builds to prove an echoed key is redacted",
-  "packages/inference-next/src/backends/openai-compat/think-tags.ts":
+  "packages/inference/src/backends/openai-compat/think-tags.ts":
     "thinkTagMiddleware: the middleware gate its stream-split unit suite drives over a synthetic part stream, which no inference door forwards",
-  "packages/inference-next/src/backends/v4/fetch.ts":
+  "packages/inference/src/backends/v4/fetch.ts":
     "wrapFetch: the V4 transport's capture tap, whose echo gate only a scripted stream can drive and which no inference door forwards",
-  "packages/inference-next/src/backends/v4/result.ts":
+  "packages/inference/src/backends/v4/result.ts":
     "toChatResult: the drained-stream → ChatResult fold its unit suite asserts the absent-key rule through, which no inference door forwards",
-  "packages/inference-next/src/backends/v4/stream.ts":
+  "packages/inference/src/backends/v4/stream.ts":
     "drainStream: the V4 fold its unit suite drives over a synthetic part stream, which no inference door forwards",
-  "packages/inference-next/src/backends/wire/cache-control.ts":
+  "packages/inference/src/backends/wire/cache-control.ts":
     "ANTHROPIC_PROVIDER_NAME: the provider name an OpenRouter Claude request is pinned to, which no inference door forwards",
-  "packages/inference-next/src/backends/wire/unmodelled-witness.ts":
-    "MAX_WITNESSES_PER_TURN, MAX_WITNESS_NAME_LENGTH, MAX_LOGGED_WITNESSES, witnessBook and createWitnessLog: the limits a vendor-named key is cut at and the bounded sets its unit suite fills past them, which no inference door forwards",
-  "packages/inference-next/src/backends/wire/chat-request-witness.ts":
-    "CHAT_REQUEST_FIELDS, CHAT_REQUEST_WITNESS, HISTORY_MESSAGE_WITNESS, droppedReason and ownDropCode: the per-route field verdicts the walk suite checks each route's wire against, which no inference door forwards",
-  "packages/inference/src/backends/wire/history-witness.ts":
-    "HISTORY_MESSAGE_WITNESS: the per-route history row field verdicts the walk suite checks each route's wire against, which no inference door forwards",
   "packages/inference/src/backends/wire/unmodelled-witness.ts":
     "MAX_WITNESSES_PER_TURN, MAX_WITNESS_NAME_LENGTH, MAX_LOGGED_WITNESSES, witnessBook and createWitnessLog: the limits a vendor-named key is cut at and the bounded sets its unit suite fills past them, which no inference door forwards",
-  "packages/inference-next/src/catalog/detect.ts":
+  "packages/inference/src/backends/wire/chat-request-witness.ts":
+    "CHAT_REQUEST_FIELDS, CHAT_REQUEST_WITNESS, HISTORY_MESSAGE_WITNESS, droppedReason and ownDropCode: the per-route field verdicts the walk suite checks each route's wire against, which no inference door forwards",
+  "packages/inference/src/catalog/detect.ts":
     "detectServer and proxyModelReady: the detection probes and the proxy readiness a suite drives through a scripted fetch, which no inference door forwards",
-  "packages/inference-next/src/catalog/mirror.ts":
+  "packages/inference/src/catalog/mirror.ts":
     "createMirror: the stored-snapshot read its suite drives over a seeded store, whose refusal of a row the schema cannot read falls back to a live fetch and which no inference door forwards",
-  "packages/inference-next/src/catalog/google.ts":
+  "packages/inference/src/catalog/google.ts":
     "fetchGoogleModels: the native Google list read its suite drives over a scripted page, whose per-row skip report no inference door forwards",
-  "packages/inference-next/src/catalog/openrouter.ts":
+  "packages/inference/src/catalog/openrouter.ts":
     "fetchOpenRouterCatalog: the keyless catalog read its suite drives over a scripted list, whose per-row skip report no inference door forwards",
-  "packages/inference-next/src/catalog/endpoint.ts":
+  "packages/inference/src/catalog/endpoint.ts":
     "fetchEndpointModels: the hosted and llama.cpp list read its suite drives over a scripted list, whose per-row unknown-modality report no inference door forwards",
-  "packages/inference-next/src/capability/sources/measured/loader.ts":
+  "packages/inference/src/capability/sources/measured/loader.ts":
     "measuredRows: the measured-row lookup its suite drives over a route key the shipped OpenRouter provider has no second route for, which no inference door forwards",
-  "packages/inference-next/src/identity/model-key.ts":
+  "packages/inference/src/identity/model-key.ts":
     "modelKeyOf, sameModel, findModel and findSiblingModel: the model-key fold its unit, property and mutation suites drive over every spelling, which no inference door forwards because nothing outside the package keys a model",
-  "packages/inference-next/src/capability/sources/sibling-route/openrouter.ts":
+  "packages/inference/src/capability/sources/sibling-route/openrouter.ts":
     "siblingFromOpenRouter: the sibling-route whitelist its unit and mutation suites drive over catalog rows no shipped route lists, which no inference door forwards until the swap",
-  "packages/inference-next/src/capability/record.ts":
+  "packages/inference/src/capability/record.ts":
     "the fact record, its per-block types and projection, and restate, derive, attemptsAt, winnerAt, wireSourceOf and MARK_ROWS: the record's type case, leaf walk, round-trip property, explain and mutation suites name the internal record, which no inference door forwards until the swap",
-  "packages/inference-next/src/capability/explain.ts":
+  "packages/inference/src/capability/explain.ts":
     "explainOf and explainFacts: the per-leaf explanation and its wire projection the explain suite drives over folded records, whose per-leaf view no inference door forwards until the swap",
-  "packages/inference-next/src/capability/synthesize.ts":
+  "packages/inference/src/capability/synthesize.ts":
     "synthesizeCapability and Evidence: the fold the record and mutation suites drive over stated evidence, whose record no inference door forwards until the swap",
-  "packages/inference-next/src/plan/tokens.ts":
+  "packages/inference/src/plan/tokens.ts":
     "planTokenCount: the token-count planner its per-route suite reads the plan and its causes from, which the door shows only as a counter",
-  "packages/inference-next/src/plan/media.ts":
+  "packages/inference/src/plan/media.ts":
     "planImageRequest: the image planner its per-wire suite reads plans and refusals from, which no inference door forwards",
-  "packages/inference-next/src/contract/identity.ts":
+  "packages/inference/src/contract/identity.ts":
     "RouteKey and RouteScope: the route key's shape the identity type case proves is a record and never a string, which no inference door forwards",
-  "packages/inference-next/src/contract/catalog-keys.ts":
+  "packages/inference/src/contract/catalog-keys.ts":
     "endpointDetectKey: the store key a detecting row's server answer sits under, which detect suites read back",
-  "packages/inference-next/src/contract/errors.ts":
+  "packages/inference/src/contract/errors.ts":
     "PROVIDER_ERROR_KINDS and SCHEMA_REJECTED_DETAIL: the provider error vocabulary and the detail a structured refusal carries",
-  "packages/inference-next/src/contract/compose.ts":
+  "packages/inference/src/contract/compose.ts":
     "COMPOSE_AXES, ConflictRowId, ComposedTurn and ComposeRefusal: the axis tuple and the composed turn's shape the compose suite walks, which no inference door forwards because only the backends compose a turn",
-  "packages/inference-next/src/plan/compose.ts":
+  "packages/inference/src/plan/compose.ts":
     "composeTurn, composeRefusalError, CONFLICT_ROWS, rowsFor, rowMatches, fallbackWarning and ComposeAsk: the axis composer and its conflict table, which each row case, the completeness property and the mutation target drive, and which no inference door forwards because only the backends compose a turn",
-  "packages/inference-next/src/route/select.ts":
+  "packages/inference/src/route/select.ts":
     "chooseRoute, routeRefusalError and RouteChoice: the route selector its completeness property and mutation target drive over each offered route, which no inference door forwards because only the executor chooses a route",
-  "packages/inference-next/src/contract/resolved.ts":
+  "packages/inference/src/contract/resolved.ts":
     "onRoute and OfferedRoute: a connection addressed by one of its offered routes, which the selector property composes each route through and which no inference door forwards",
-  "packages/inference-next/src/plan/reasoning.ts":
+  "packages/inference/src/plan/reasoning.ts":
     "planReasoning: the reasoning planner whose suite pins each chat api's spelling, which no inference door forwards because only compose and the agent-sdk backend plan reasoning",
-  "packages/inference-next/src/plan/tools.ts":
+  "packages/inference/src/plan/tools.ts":
     "planTools and ToolsAsk: the tools planner whose suite pins each wire's tool carriage, which no inference door forwards because only compose and the forced round plan tools",
-  "packages/inference-next/src/plan/sampling.ts":
+  "packages/inference/src/plan/sampling.ts":
     "planSampling and spellSampling: the sampling planner and its writer, whose suite pins each chat api's carriage, which no inference door forwards because only compose and the backends plan and spell samplers",
-  "packages/inference-next/src/plan/turns.ts":
+  "packages/inference/src/plan/turns.ts":
     "planTurns, agentSdkTurn and TurnsAsk: the turns planner whose suite pins each chat api's trailing-row plan, which no inference door forwards because only compose and the agent-sdk backend plan a turn",
-  "packages/inference-next/src/contract/runtime.ts":
+  "packages/inference/src/contract/runtime.ts":
     "DetectedServer and endpointModelsSchema: the answer shape a detection suite's fixtures name and the stored-snapshot schema the mirror suite reads a seeded snapshot through, which the inference door does not re-export",
   "packages/inference/src/backends/agent-sdk/wire-read.ts": "assertSdkMessageRead: the parser's malformed-fields refusal, whose class no door forwards",
-  "packages/inference-next/src/backends/agent-sdk/wire-read.ts": "assertSdkMessageRead: the parser's malformed-fields refusal, whose class no door forwards",
 } as const satisfies Readonly<Record<string, string>>;
 const TEST_CONSTANT_HOME_PATHS = [exactPathPattern(Object.keys(TEST_CONSTANT_HOMES))];
 // The suites that import a production constant or verb from another module's door (Spine-Testing §9 imports constants
@@ -1339,7 +1292,6 @@ const PACKAGE_DOORS = [
     ...exportedDoors("contracts", contractsPackage.exports),
     ...exportedDoors("db", dbPackage.exports),
     ...exportedDoors("inference", inferencePackage.exports),
-    ...exportedDoors("inference-next", inferenceNextPackage.exports),
     ...exportedDoors("kit", kitPackage.exports),
     ...exportedDoors("server", serverPackage.exports),
     ...exportedDoors("ui", uiPackage.exports),
@@ -1406,6 +1358,14 @@ const PACKAGE_TEST_REACHES = {
   "tests/client/features/credentials/lib/connection-pricing-tiers.test.ts": {
     "packages/client/src/features/credentials/lib/connection-fact-model.ts":
       "quirkFactRows, parseFactValue, withDeclaredOverride and withoutDeclaredOverride: the feature-private fact grammar whose price-step rows and patches the case builds and parses through the contract's declared schema",
+  },
+  "tests/client/features/credentials/lib/capability-rows-leaf-walk.test.ts": {
+    "packages/client/src/features/credentials/lib/connection-capability-fact-model.ts":
+      "CAPABILITY_ROWS: the feature-private row tables, which the case holds to the runtime walk of each block's schema so a table believable to tsc and wrong at runtime fails; no door forwards them",
+  },
+  "tests/client/features/credentials/components/connection-explain.ct.tsx": {
+    "packages/client/src/features/credentials/lib/connection-explain-model.ts":
+      "EXPLAIN_ROWS: the explain block's row ids, whose sources the case reads for every row the block draws; only the block renders them and no door forwards the tuple",
   },
   "tests/client/features/credentials/lib/connection-capability-fact-model.test.ts": {
     "packages/client/src/features/credentials/lib/connection-capability-fact-model.ts":
@@ -2381,7 +2341,7 @@ const SERVER_AUTHORITY = [
     comment:
       "createRequire loads any specifier at runtime, so it walks around every db door rule; only the resolve-only sites MODULE_LOADER_RESOLVERS names may import it (D335).",
     severity: "error",
-    from: { path: [SRV, DB, INFERENCE, INFERENCE_NEXT, WORKBENCH], pathNot: Object.keys(MODULE_LOADER_RESOLVERS) },
+    from: { path: [SRV, DB, INFERENCE, WORKBENCH], pathNot: Object.keys(MODULE_LOADER_RESOLVERS) },
     to: { path: "^(node:)?module$" },
   },
   {
@@ -2667,16 +2627,6 @@ const EXECUTOR_BOUNDARIES = [
     },
   },
   {
-    name: "inference-next-public-surface-only",
-    comment: "Deep imports bypass the rebuilt inference package's public surface and can expose credential-bearing backend internals.",
-    severity: "error",
-    from: { pathNot: [INFERENCE_NEXT, "^tooling/", TEST_TREES] },
-    to: {
-      path: INFERENCE_NEXT,
-      pathNot: `${INFERENCE_NEXT}index\\.ts$`,
-    },
-  },
-  {
     name: "tests-providers-public-surface-only",
     comment: "A test enters inference through its public surface, or reads a listed Spine-Testing §9 symbol from its owning file.",
     severity: "error",
@@ -2684,16 +2634,6 @@ const EXECUTOR_BOUNDARIES = [
     to: {
       path: INFERENCE,
       pathNot: [`${INFERENCE}index\\.ts$`, ...TEST_CONSTANT_HOME_PATHS],
-    },
-  },
-  {
-    name: "tests-inference-next-public-surface-only",
-    comment: "A test enters the rebuilt inference package through its public surface, or reads a listed Spine-Testing §9 symbol from its owning file.",
-    severity: "error",
-    from: { path: TEST_TREES },
-    to: {
-      path: INFERENCE_NEXT,
-      pathNot: [`${INFERENCE_NEXT}index\\.ts$`, ...TEST_CONSTANT_HOME_PATHS],
     },
   },
   {
@@ -2729,16 +2669,6 @@ const EXECUTOR_BOUNDARIES = [
     },
   },
   {
-    name: "inference-next-infra-strategy-isolation",
-    comment: "Backends share only the explicit pure seams; sibling implementations remain private.",
-    severity: "error",
-    from: { path: `${INFERENCE_NEXT}backends/([^/]+)/` },
-    to: {
-      path: `${INFERENCE_NEXT}backends/([^/]+)/`,
-      pathNot: [`${INFERENCE_NEXT}backends/$1/`, `${INFERENCE_NEXT}backends/(http|wire|v4)/`],
-    },
-  },
-  {
     name: "credential-firewall-openrouter-not-agent-sdk",
     comment: "Hosted execution paths must not reach subscription credentials, including through shared helpers (D8).",
     severity: "error",
@@ -2747,16 +2677,6 @@ const EXECUTOR_BOUNDARIES = [
       pathNot: `${INFERENCE}backends/agent-sdk/`,
     },
     to: { path: `${INFERENCE}backends/agent-sdk/`, reachable: true },
-  },
-  {
-    name: "inference-next-credential-firewall-openrouter-not-agent-sdk",
-    comment: "Hosted execution paths must not reach subscription credentials, including through shared helpers (D8).",
-    severity: "error",
-    from: {
-      path: [`${INFERENCE_NEXT}backends/([^/]+)/`, `${INFERENCE_NEXT}(catalog|capability/sources/[^/]+)/openrouter\\.ts$`],
-      pathNot: `${INFERENCE_NEXT}backends/agent-sdk/`,
-    },
-    to: { path: `${INFERENCE_NEXT}backends/agent-sdk/`, reachable: true },
   },
   {
     name: "persistence-no-io",

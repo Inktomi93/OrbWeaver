@@ -1,17 +1,14 @@
 import type {
   Capability,
   CapabilityOverride,
-  ChatApi,
   DeclaredCapability,
   EmbeddingCapability,
-  NativeChatApi,
-  ProviderId,
+  LeafKeys,
   RerankCapability,
   ResolvedWarning,
-  SamplerEnvelope,
-  Wire,
 } from "@orb/contracts/inference";
 import type { LookupText, ModelId } from "@orb/kit/ids";
+import type { RouteKey, RouteScope } from "./identity.ts";
 
 /** The window a server runs where the request cannot set one, and whether that figure is only its floor. */
 export interface ServedWindow {
@@ -27,15 +24,34 @@ export interface ServerToolChoice {
   readonly parallel: boolean;
 }
 
+/** A leaf a statement names: its keys, and a closed set's member when the statement names one member alone. */
+export interface LeafPick {
+  readonly keys: LeafKeys<"generation"> | LeafKeys<"embedding"> | LeafKeys<"rerank">;
+  readonly member?: string;
+}
+
+/** One source's statement: what it states, and the leaves among them it states only as a guess. One source can state
+ *  a leaf as a fact or as a guess (a server's stated window and its floor for an unstated one), so the guess is the
+ *  source's to say, beside the value. */
+export interface Stated<Patch> {
+  readonly patch: Patch;
+  readonly guesses: readonly LeafPick[];
+}
+
+export type GenerationPatch = NonNullable<CapabilityOverride["generation"]>;
+export type AdvertisedPatch = GenerationPatch | Partial<EmbeddingCapability> | Partial<RerankCapability>;
+
 /** What the resolver assembled for one (connection × model), lowest tier last. */
 export interface Evidence {
   readonly declared?: DeclaredCapability | null | undefined;
   readonly measured?: readonly CapabilityOverride[] | undefined;
-  readonly advertised?: NonNullable<CapabilityOverride["generation"]> | Partial<EmbeddingCapability> | Partial<RerankCapability> | undefined;
+  readonly advertised?: Stated<AdvertisedPatch> | undefined;
   /** Whether the advertised tier actually read a model list for this row. A builtin catalog, a wire with no list and
    *  a mirror the warm could not fill all read none — their empty advertised arm is "no list", not "no row". */
   readonly catalogRead: boolean;
   readonly curated?: readonly CapabilityOverride[] | undefined;
+  /** What another route's catalog states about a generation model (`capability/sources/sibling-route/`). */
+  readonly siblingRoute?: Stated<GenerationPatch> | undefined;
 }
 
 export interface SynthesizedCapability {
@@ -46,17 +62,13 @@ export interface SynthesizedCapability {
 export interface CompiledRow {
   readonly row: CapabilityOverride;
   readonly model: RegExp | null;
-  readonly ids: ReadonlySet<string> | null;
+  /** The row's id list, each id folded to its model key, so an id list matches every spelling a regex row does. */
+  readonly ids: ReadonlySet<ModelId> | null;
 }
 
-/** What a resolver asks the row tiers with: the model id plus the route it resolved on. */
+/** What a resolver asks the row tiers with: the model (folded by the matcher) and the route it resolved on, or only
+ *  the provider and wire when no route is chosen yet. */
 export interface RowQuery {
   readonly model: LookupText<ModelId>;
-  readonly providerId?: ProviderId | undefined;
-  readonly wire?: Wire | undefined;
-  readonly api?: ChatApi | null | undefined;
-  /** The chat route the folded `features.nativeChat` selects; a row that names one matches that route only. */
-  readonly nativeChat?: NativeChatApi | undefined;
-  /** The envelope the folded `features.samplerEnvelope` names; a row that names one matches that envelope only. */
-  readonly samplerEnvelope?: SamplerEnvelope | undefined;
+  readonly route: RouteKey | RouteScope;
 }

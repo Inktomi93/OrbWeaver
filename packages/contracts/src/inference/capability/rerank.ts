@@ -38,7 +38,6 @@ export const rerankCapabilitySchema = z
     maxInputTokens: z.int().positive(),
     input: z.array(modalitySchema),
     instructionAware: z.boolean(),
-    windowEstimated: z.boolean().optional(),
     onnx: rerankOnnxSchema.optional(),
   })
   .strip();
@@ -52,5 +51,4 @@ export const RERANK_FLOOR: RerankCapability = {
   maxInputTokens: 512,
   input: ["text"],
   instructionAware: false,
-  windowEstimated: true,
 };

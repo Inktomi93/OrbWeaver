@@ -17,6 +17,7 @@ import { deadlineSignal } from "../backends/http/abort-flatten.ts";
 import { authHeaders, isRedirect, readCapped, SERVER_READ_TIMEOUT_MS, serverRootOf } from "../backends/http/fetch-json.ts";
 import type { DetectArgs } from "../contract/catalog.ts";
 import type { DetectedServer, DetectionProbe, EndpointModel } from "../contract/runtime.ts";
+import { listedIdSchema } from "../contract/runtime.ts";
 
 const KOBOLDCPP_RESULT = "KoboldCpp";
 /** Ollama's root route answers this text (`server/routes.go`); its `/api/version` is a bare `{version}` any server
@@ -50,7 +51,7 @@ const LANE_LIST_PATH = "/models";
 const llamaSwapLanesSchema = z.looseObject({
   data: z.array(
     z.looseObject({
-      id: z.string().min(1),
+      id: listedIdSchema,
       ["context_length"]: z.number().int().positive().nullable().optional(),
       ["context_window"]: z.number().int().positive().nullable().optional(),
       meta: z

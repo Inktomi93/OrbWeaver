@@ -6,6 +6,8 @@
 
 import type { EndpointFeatures } from "@orb/contracts/inference";
 import { endpointFeaturesSchema } from "@orb/contracts/inference";
+import type { KeyChain } from "@orb/kit/objects";
+import { valueAt, withValueAt } from "@orb/kit/objects";
 import type { SelectOption } from "@orb/ui/select";
 import type { QuirkLeaf } from "#lib";
 import { ENDPOINT_FEATURE_LEAVES_BY_FIELD } from "#lib";
@@ -24,9 +26,9 @@ type FeatureControl =
   | { readonly kind: "list" };
 
 export interface FeatureLeaf {
-  /** Dash-joined path: a form field name, so it carries no dot. */
+  /** Dash-joined keys: a form field name, so it carries no dot. */
   readonly id: string;
-  readonly path: readonly string[];
+  readonly keys: KeyChain<EndpointFeatures>;
   readonly label: string;
   readonly control: FeatureControl;
 }
@@ -49,8 +51,7 @@ function controlOf(edit: QuirkLeaf["edit"]): FeatureControl {
 }
 
 function leafOf(quirk: QuirkLeaf): FeatureLeaf {
-  const path = quirk.path.split(".");
-  return { id: path.join("-"), path, label: `${quirk.name.charAt(0).toUpperCase()}${quirk.name.slice(1)}`, control: controlOf(quirk.edit) };
+  return { id: quirk.keys.join("-"), keys: quirk.keys, label: `${quirk.name.charAt(0).toUpperCase()}${quirk.name.slice(1)}`, control: controlOf(quirk.edit) };
 }
 
 export const FEATURE_LEAVES: readonly FeatureLeaf[] = Object.values(ENDPOINT_FEATURE_LEAVES_BY_FIELD).flat().map(leafOf);
@@ -65,30 +66,6 @@ function choiceValues(control: Extract<FeatureControl, { readonly kind: "enum" |
     return control.options;
   }
   return control.kind === "boolean" ? ["true", "false"] : ["true"];
-}
-
-function valueAt(root: unknown, path: readonly string[]): unknown {
-  let cursor: unknown = root;
-  for (const segment of path) {
-    if (typeof cursor !== "object" || cursor === null) {
-      return undefined;
-    }
-    cursor = Object.entries(cursor).find(([key]) => key === segment)?.[1];
-  }
-  return cursor;
-}
-
-function withValueAt(root: Readonly<Record<string, unknown>>, path: readonly string[], value: unknown): Record<string, unknown> {
-  const [head, ...rest] = path;
-  if (head === undefined) {
-    return { ...root };
-  }
-  if (rest.length === 0) {
-    return { ...root, [head]: value };
-  }
-  const child = root[head];
-  const branch = typeof child === "object" && child !== null && !Array.isArray(child) ? Object.fromEntries(Object.entries(child)) : {};
-  return { ...root, [head]: withValueAt(branch, rest, value) };
 }
 
 function draftOf(leaf: FeatureLeaf, value: unknown): string {
@@ -109,7 +86,7 @@ function scalarText(value: unknown): string {
 
 /** The text of every leaf for a row's stored quirks; a row with none reads every leaf as unset. */
 export function featureDraftsOf(features: EndpointFeatures | undefined): FeatureDrafts {
-  return Object.fromEntries(FEATURE_LEAVES.map((leaf) => [leaf.id, draftOf(leaf, valueAt(features, leaf.path))]));
+  return Object.fromEntries(FEATURE_LEAVES.map((leaf) => [leaf.id, draftOf(leaf, valueAt(features, leaf.keys))]));
 }
 
 function valueOfDraft(control: FeatureControl, text: string): unknown {
@@ -145,7 +122,7 @@ export function adminProviderFeatures(
   for (const leaf of FEATURE_LEAVES) {
     const text = (drafts[leaf.id] ?? "").trim();
     if (text !== "" && text !== FEATURE_UNSET) {
-      raw = withValueAt(raw, leaf.path, valueOfDraft(leaf.control, text));
+      raw = withValueAt(raw, leaf.keys, valueOfDraft(leaf.control, text));
     }
   }
   const parsed = endpointFeaturesSchema.safeParse(raw);
@@ -153,7 +130,7 @@ export function adminProviderFeatures(
     return {
       ok: false,
       problems: parsed.error.issues.map((issue) => {
-        const owner = FEATURE_LEAVES.find((leaf) => leaf.path.every((segment, at) => issue.path[at] === segment));
+        const owner = FEATURE_LEAVES.find((leaf) => leaf.keys.every((key, at) => issue.path[at] === key));
         return owner === undefined ? { leafId: null, text: issue.message } : { leafId: owner.id, text: `${owner.label}: ${issue.message}` };
       }),
     };

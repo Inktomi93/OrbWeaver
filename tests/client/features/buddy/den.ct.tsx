@@ -17,6 +17,7 @@ import {
   DIALOG_VERBS,
   MODEL_ROLES_DOOR,
   MODEL_ROLES_OPEN_NAME,
+  SET_CONTEXT_WINDOW_NAME,
   settingGloss,
 } from "@orb/client/lib";
 import { BUDDY_PET_DEFAULT, BUDDY_PET_PACKS, BUDDY_TEMPERAMENTS } from "@orb/contracts/buddy";
@@ -677,10 +678,10 @@ test("a connection whose window is guessed says where to state it, and the same 
   await expect(popup).toHaveCount(0);
 
   // The refusal is said beside Hatch — inside the hatch itself, not a toast that passes in five seconds — naming the pick
-  // the popup is no longer showing and the connection's home for the fix, and it leaves the row on offer.
-  const refusal = page.locator('[data-slot="den-hatch"]').getByRole("alert").filter({ hasText: "Settings → Connections" });
+  // the popup is no longer showing, with the door to that connection's window row, and it leaves the row on offer.
+  const refusal = page.locator('[data-slot="den-hatch"]').getByRole("alert").filter({ hasText: "My server" });
   await expect(refusal).toBeVisible();
-  await expect(refusal).toContainText("My server");
+  await expect(refusal.getByRole("button", { name: SET_CONTEXT_WINDOW_NAME, exact: true })).toBeVisible();
   expect(await caller.buddy.status()).toMatchObject({ hatched: false });
 
   // Stating the window on the connection is the whole fix, and the same pick hatches.

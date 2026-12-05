@@ -8,7 +8,7 @@
 //
 // Adding a model is a row edit + the table test. A malformed row is a boot failure, never a runtime one.
 
-import type { CapabilityOverride, ProviderId } from "@orb/contracts/inference";
+import type { CapabilityOverride, ProviderId, TokenPricing } from "@orb/contracts/inference";
 import type { CompiledRow, RowQuery } from "#src/contract/capability.ts";
 import { compileRows, matchingRows } from "../rows.ts";
 import { anthropicRows } from "./anthropic.ts";
@@ -57,12 +57,19 @@ export function curatedKind(query: RowQuery): CapabilityOverride["kind"] | undef
   return curatedRows(query).findLast((row) => row.kind !== undefined)?.kind;
 }
 
+/** The price a (model × route)'s matching curated rows state, prompt-length steps included. The last row that states
+ *  one wins whole: a price is one fact, never merged field by field across rows. */
+export function curatedPricing(rows: readonly CapabilityOverride[]): TokenPricing | undefined {
+  return rows.findLast((row) => row.features?.pricing !== undefined)?.features?.pricing;
+}
+
 /** Every curated id list flattened — the builtin catalog for a `catalog: "builtin"` provider. */
 export function curatedIdsFor(providerId: ProviderId): readonly string[] {
   const ids = new Set<string>();
   for (const compiled of CURATED) {
-    if (compiled.row.match?.provider === providerId && compiled.ids !== null) {
-      for (const id of compiled.ids) {
+    // The row's own spellings, not the folded keys the matcher holds: a catalog lists the id a request sends.
+    if (compiled.row.match?.provider === providerId) {
+      for (const id of compiled.row.match.ids ?? []) {
         ids.add(id);
       }
     }

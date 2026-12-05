@@ -4,6 +4,7 @@
 // server the row speaks as vLLM, a typed value that is no number is refused where it is typed and kept, a connection with no
 // vector space is never held for a rebuild confirm, and Esc leaves the open editor.
 
+import { factRowId } from "@orb/client/lib";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -32,11 +33,14 @@ const OLLAMA_LABEL = "Own Ollama box";
 const LLAMA_CPP_LABEL = "Own llama.cpp box";
 const DEADLINE_MS = 45_000;
 // A row is addressed by its path in the connection's declared block, which is the contract's own key.
-const ENVELOPE_ROW = "features.samplerEnvelope";
-const ANTISLOP_ROW = "features.antislop";
-const DEADLINE_ROW = "features.requestTimeoutMs";
-const PHRASE_FORM_ROW = "features.bannedStrings";
-const NEEDS_BY_ROW = { [ENVELOPE_ROW]: SAMPLER_ENVELOPE_NEEDS, [ANTISLOP_ROW]: ANTISLOP_NEEDS } as const;
+const ENVELOPE_ROW = factRowId(["features", "samplerEnvelope"]);
+const ANTISLOP_ROW = factRowId(["features", "antislop"]);
+const DEADLINE_ROW = factRowId(["features", "requestTimeoutMs"]);
+const PHRASE_FORM_ROW = factRowId(["features", "bannedStrings"]);
+const SWITCH_ROWS = [
+  { row: ENVELOPE_ROW, needs: SAMPLER_ENVELOPE_NEEDS },
+  { row: ANTISLOP_ROW, needs: ANTISLOP_NEEDS },
+] as const;
 // Each control's accessible name opens with the verb its production grammar spells; the fact's own name follows.
 const namePrefix = (spelled: string): RegExp => new RegExp(`^${RegExp.escape(spelled.trim())}`, "u");
 const nameSuffix = (spelled: string): RegExp => new RegExp(`${RegExp.escape(spelled.trim())}$`, "u");
@@ -82,8 +86,8 @@ test("the envelope and antislop rows are switches that write the declared quirk 
   await expect(envelope).not.toBeChecked();
   await expect(antislop).not.toBeChecked();
   // Each row states what the server needs, in view without opening anything, and offers no editor beside the switch.
-  for (const path of [ENVELOPE_ROW, ANTISLOP_ROW] as const) {
-    await expect(rowAt(page, path).getByText(NEEDS_BY_ROW[path], { exact: true })).toBeVisible();
+  for (const { row: path, needs } of SWITCH_ROWS) {
+    await expect(rowAt(page, path).getByText(needs, { exact: true })).toBeVisible();
     await expect(overrideOf(rowAt(page, path))).toHaveCount(0);
   }
 

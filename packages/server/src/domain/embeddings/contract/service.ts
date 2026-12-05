@@ -19,6 +19,7 @@ import type {
 } from "@orb/contracts/embeddings";
 import type { AssetCreatedEvent, CharacterUpdatedEvent, DomainEvent } from "@orb/contracts/events";
 import type { ResolveUserEnabled } from "@orb/contracts/identity";
+import type { CapabilityFacts } from "@orb/contracts/inference";
 import type { ResolveUtilityPresetParams } from "@orb/contracts/preset";
 import type { EmbedResult, ImageEmbedResult } from "@orb/contracts/providers";
 import type { ImageEmbedInput, RoleClientsFor } from "@orb/contracts/role-clients";
@@ -53,6 +54,8 @@ import type { ImageSpace, ImageSpaceDegrade } from "./results.ts";
 /** One resolved encoder snapshot. It deliberately omits credentials while retaining every non-secret field
  * that can change geometry; the call closures execute through this exact snapshot. */
 export interface EmbeddingConnectionSnapshot extends EmbeddingConnectionFacts {
+  /** The attempts behind each leaf of `capability`: whether the width the space is sized at was assumed. */
+  readonly facts: CapabilityFacts;
   readonly execution: EmbeddingExecution;
   readonly embed: (
     input: string | readonly string[],

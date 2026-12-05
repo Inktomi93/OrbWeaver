@@ -79,6 +79,7 @@
 
 import type { ProviderFailureReason } from "@orb/contracts/chat";
 import { PROVIDER_FAILURE_REASON_PREFIX, RATE_LIMIT_RESETS_AT_DETAIL_KEY } from "@orb/contracts/chat";
+import { uncomposableDetail } from "@orb/contracts/inference";
 import type { ProviderErrorKind } from "@orb/inference";
 import { ProviderError } from "@orb/inference";
 import type { DomainOperationDetail } from "@orb/kit/errors";
@@ -167,6 +168,10 @@ function providerWireArm(kind: ProviderErrorKind): ProviderWireArm {
         code: "BAD_REQUEST",
         copy: "The model used its whole output cap on thinking and wrote no reply. Raise Max output tokens in the preset, then try again.",
       };
+    case "uncomposable":
+      // The planner's sentence is operator copy, so it never crosses: the host's client words the turn from
+      // `data.detail`, and every other reader gets this fixed line.
+      return { code: "BAD_REQUEST", copy: "This connection can't send this turn as it is set up. Change its Protocol or the preset, then try again." };
     case "aborted":
     case "unknown":
       return UNCLASSIFIED;
@@ -273,6 +278,10 @@ export function domainReason(error: { cause?: unknown }): string | undefined {
 export function domainDetail(error: { cause?: unknown }): DomainOperationDetail | undefined {
   if (error.cause instanceof ProviderError && error.cause.kind === "rate_limit" && error.cause.resetsAt !== undefined) {
     return { [RATE_LIMIT_RESETS_AT_DETAIL_KEY]: error.cause.resetsAt };
+  }
+  const uncomposable = error.cause instanceof ProviderError ? error.cause.uncomposable : undefined;
+  if (uncomposable !== undefined) {
+    return uncomposableDetail(uncomposable);
   }
   return error.cause instanceof DomainOperationError ? error.cause.detail : undefined;
 }

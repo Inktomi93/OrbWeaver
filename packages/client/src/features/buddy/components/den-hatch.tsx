@@ -10,8 +10,9 @@ import { Stack } from "@orb/ui/layout";
 import { Heading, Text } from "@orb/ui/text";
 import type { ReactElement, ReactNode } from "react";
 import { useRef, useState } from "react";
+import { ConnectionWindowDoor } from "#components";
 import { useInvalidation, useTRPC } from "#data";
-import { connectionBindingRefusalOf, rethrowUnlessTrpcFailure } from "#lib";
+import { connectionBindingRefusalOf, refusesGuessedWindow, rethrowUnlessTrpcFailure } from "#lib";
 import { beginHatch, hatchRefused, useHatchRevealPhase } from "#state";
 import { useHatchBuddy } from "../hooks/use-buddy-mutations.ts";
 import type { HatchForm } from "../hooks/use-hatch-form.ts";
@@ -52,6 +53,8 @@ export function DenHatch({
   // A refused pick (the connection is gone, cannot make tool calls, refuses background work, or states no window) is said
   // beside Hatch.
   const refusal = hatch.error === null ? null : connectionBindingRefusalOf(hatch.error, HATCH_MODEL_SUBJECT, pickedModel);
+  // A guessed window's fix is the picked connection's window row; the popup's pick is still that connection.
+  const windowOf = connectionId !== null && refusesGuessedWindow(hatch.error) ? connectionId : null;
   const request = (connection: UserConnectionId): void => {
     // The payload is the one on screen now, captured before the popup starts leaving.
     pending.current = { connectionId: connection, form: form.value };
@@ -84,6 +87,12 @@ export function DenHatch({
       {refusal === null ? null : (
         <Text voice="gloss" role="alert" cap="prose" tone="warning">
           {refusal}
+          {windowOf === null ? null : (
+            <>
+              {" "}
+              <ConnectionWindowDoor connectionId={windowOf} />
+            </>
+          )}
         </Text>
       )}
       <Stack gap="tight">

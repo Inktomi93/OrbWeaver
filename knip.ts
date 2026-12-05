@@ -107,28 +107,12 @@ export const config = {
     "packages/kit": { includeEntryExports: true, project: ["src/**/*.ts!"] },
     "packages/contracts": { includeEntryExports: true, project: ["src/**/*.ts!"] },
     "packages/db": { includeEntryExports: true, project: ["src/**/*.ts!"] },
+    // The door is judged like every other package's: an export the application does not import is dead.
     "packages/inference": {
+      includeEntryExports: true,
       project: ["src/**/*.ts!"],
-      // Contract types remain importable even when their consumers use them through enclosing signatures.
-      ignoreExportsUsedInFile: { interface: true, type: true },
-      // @ai-sdk/provider is imported 15 times and EVERY import is `import type` (the V4 model/call-option
-      // interfaces the three hosted backends implement). knip's production view drops type-only imports, so
-      // strict mode reads the package as unused; it is not — dropping it breaks `tsc`, and the catalog pin
-      // must additionally satisfy every `@ai-sdk/*` provider package's own dependency on it at install
-      // (pnpm-workspace.yaml:201-208). An ignore with this reason, never a package.json edit — and the `!`
-      // keeps it PRODUCTION-only, so the default view still accounts for the package normally.
-      ignoreDependencies: ["@ai-sdk/provider!"],
-    },
-    // Build-only: the package is built beside the live one and has no consumer until the swap renames it
-    // (docs/plans/model-facts/design.md, decision 15), so its door exports read as consumed in both views while every
-    // export below the door is judged in full. tests/inference-next/contract/door-exports.repo.int.test.ts holds the
-    // door's exact contents instead: the names application code imports from `@orb/inference`, no more and no fewer.
-    // The swap turns `includeEntryExports` back on.
-    "packages/inference-next": {
-      includeEntryExports: false,
-      project: ["src/**/*.ts!"],
-      // Same row, same reason as the package it replaces: every import of the provider spec is `import type`, and the
-      // production view drops type-only imports, so strict mode would read it as unused while dropping it breaks tsc.
+      // Every import of the provider spec is `import type`, and the production view drops type-only imports, so strict
+      // mode would read it as unused while dropping it breaks tsc.
       ignoreDependencies: ["@ai-sdk/provider!"],
     },
     // @orb/showcase-plugins: the imported TS surface is one reader module; `bundles/**` is authored guest TS

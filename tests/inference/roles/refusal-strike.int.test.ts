@@ -2,7 +2,7 @@
 // A provider's refusal strikes the stored key by one rule on every task the executor runs: a 401 always, and a 403
 // unless the row says its 403 judges nothing and the body names no key code. A NanoGPT embed or rerank, or a LiteRouter
 // image, refused for its model leaves the key alone and fails in the service's own words; a row without that rule
-// strikes on any 403, as before.
+// strikes on any 403, as before. A turn no route composes is never evidence against the key.
 import type { Capability, Task } from "@orb/contracts/inference";
 import { GENERATION_FLOOR } from "@orb/contracts/inference";
 import type { ProviderErrorKind, Resolved } from "@orb/inference";
@@ -152,3 +152,42 @@ test.for(CASES)(
     expect({ kind: error.kind, status: error.apiErrorStatus, named: error.message.includes(words) }).toEqual({ kind, status, named: true });
   },
 );
+
+test("a chat turn the route cannot compose fails as uncomposable before it dials, is never retried, and leaves the key alone", async () => {
+  // Any dial is a defect here: the planner refuses the turn before a request exists.
+  await using root = await createRuntimeRoot({
+    providerFetch: (input, init) => Promise.reject(new Error(`a refused turn dialed ${new Request(input, init).url}`)),
+  });
+  // One route, so the refusal is the backend's own and reaches the strike decision the executor makes for every task.
+  const connection = await wireConnection(root, {
+    task: "chat",
+    providerId: "custom-openai",
+    model: MODEL,
+    key: RUNTIME_KEY,
+    capability: generationCapability({
+      reasoning: { mode: "effort", enabled: true, effortLevels: ["low", "medium", "high"] },
+      tools: { parallel: true, requiresReasoningOff: true },
+    }),
+  });
+  const settled = await settledProviderError(() =>
+    root.app.runtime.executor.runChatTurn({
+      api: "chat-completions",
+      connection,
+      signal: new AbortController().signal,
+      params: { effort: "high" },
+      systemPrompt: { static: "You are a fixture.", dynamic: "" },
+      history: [{ role: "user", content: [{ type: "text", text: "Look it up." }] }],
+      tools: [{ name: "lookup", description: "Look up a fact", parameters: { type: "object", properties: {}, additionalProperties: false } }],
+      toolChoice: { mode: "auto" },
+    }),
+  );
+  const [credential, ...others] = await (await root.internalCallerFor(root.ownerId)).credentials.list();
+  expect(others).toEqual([]);
+  expect(credential?.revokedReason ?? null).toBeNull();
+  const error = present(settled.error);
+  expect({ kind: error.kind, retryable: error.retryable, conflicts: error.uncomposable?.conflicts }).toEqual({
+    kind: "uncomposable",
+    retryable: false,
+    conflicts: ["reasoning-forbids-tools"],
+  });
+});

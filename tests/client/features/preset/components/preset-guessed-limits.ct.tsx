@@ -5,8 +5,15 @@
 // blank row names what it falls to, and a thinking model says its Max output covers the thinking too.
 
 import { CONNECTIONS_LIST_ADDRESS } from "@orb/client/lib";
-import type { DeclaredCapability, GenerationCapability, LimitSource } from "@orb/contracts/inference";
-import { BUILTIN_PROVIDERS, LIMIT_SOURCES, outputLimitSource, SETTABLE_WINDOW_FLOOR } from "@orb/contracts/inference";
+import type { DeclaredCapability, GenerationCapability, GenerationRead, LimitSource } from "@orb/contracts/inference";
+import {
+  BUILTIN_PROVIDERS,
+  contextLimitSource,
+  LIMIT_SOURCES,
+  outputLimitSource,
+  requireGenerationRead,
+  SETTABLE_WINDOW_FLOOR,
+} from "@orb/contracts/inference";
 import { DEFAULT_MAX_OUTPUT_TOKENS, DEFAULT_PROMPT_CONFIG, tryImportStChatCompletionPreset } from "@orb/contracts/preset";
 import type { PresetId, UserConnectionId } from "@orb/kit/ids";
 import { groupThousands } from "@orb/kit/strings";
@@ -600,11 +607,8 @@ test("a route that sends the window hides the context limit door and says the se
     label: "Witness Ollama",
   });
   await caller.connection.setBinding({ task: "chat", connectionId: connection.id });
-  const resolved = await caller.connection.resolveChatCapability();
-  if (resolved.capability.kind !== "generation") {
-    throw new Error("The chat role resolved a connection that is not a generation model");
-  }
-  const capability = resolved.capability.generation;
+  const read = requireGenerationRead(await caller.connection.resolveChatCapability());
+  const capability = read.generation;
   // Control: the route is the window-sending one, so the deck's rows below are not the plain-connection arm.
   expect(capability.context.settable).toEqual({ max: OLLAMA_TRAINED });
   const preset = await caller.preset.create({ name: "Sent window", kind: "generation" });
@@ -613,11 +617,11 @@ test("a route that sends the window hides the context limit door and says the se
   await expect(page.getByText(presetBlankContextNote(groupThousands(capability.context.window), "reported", true), { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: presetLimitDoorName(PRESET_CONTEXT_LIMIT_NAME, "reported"), exact: true })).toHaveCount(0);
   // Positive control: the output row still offers its door, so the context row's missing door is the route, not the deck.
-  await expect(page.getByRole("button", { name: presetLimitDoorName(PRESET_OUTPUT_LIMIT_NAME, outputLimitSource(capability)), exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: presetLimitDoorName(PRESET_OUTPUT_LIMIT_NAME, outputLimitSource(read.leaves)), exact: true })).toBeVisible();
 });
 
 /** A local Ollama connection made the chat role's, resolved the way the deck reads it. */
-async function ollamaConnection(caller: Caller, origin: string): Promise<GenerationCapability> {
+async function ollamaConnection(caller: Caller, origin: string): Promise<GenerationRead> {
   const connection = await caller.connection.create({
     providerId: "ollama",
     credentialId: null,
@@ -626,11 +630,7 @@ async function ollamaConnection(caller: Caller, origin: string): Promise<Generat
     label: "Witness Ollama",
   });
   await caller.connection.setBinding({ task: "chat", connectionId: connection.id });
-  const resolved = await caller.connection.resolveChatCapability();
-  if (resolved.capability.kind !== "generation") {
-    throw new Error("The chat role resolved a connection that is not a generation model");
-  }
-  return resolved.capability.generation;
+  return requireGenerationRead(await caller.connection.resolveChatCapability());
 }
 
 const FLOOR_NOTE = presetWindowFloorNote(groupThousands(BELOW_FLOOR), groupThousands(SETTABLE_WINDOW_FLOOR));
@@ -646,9 +646,9 @@ async function typeMaxContext(page: Page, value: number): Promise<void> {
 test("a Max context below the floor says the floor goes out, on a route with a stated trained maximum", async ({ mount, page }) => {
   await using root = await freshRoot();
   const caller = await root.internalCallerFor(root.ownerId);
-  const capability = await ollamaConnection(caller, OLLAMA_ORIGIN);
+  const { generation } = await ollamaConnection(caller, OLLAMA_ORIGIN);
   // Control: the settable branch, so this case is not the route that sends a window with no maximum.
-  expect(capability.context.settable).toEqual({ max: OLLAMA_TRAINED });
+  expect(generation.context.settable).toEqual({ max: OLLAMA_TRAINED });
   const preset = await caller.preset.create({ name: "Below the floor", kind: "generation" });
   await mountDeck(page, mount, preset.id, caller);
 
@@ -661,11 +661,11 @@ test("a Max context below the floor says the floor goes out, on a route with a s
 test("a Max context below the floor says the floor goes out, on Ollama's native send with no trained maximum", async ({ mount, page }) => {
   await using root = await freshRoot();
   const caller = await root.internalCallerFor(root.ownerId);
-  const capability = await ollamaConnection(caller, UNTRAINED_ORIGIN);
+  const read = await ollamaConnection(caller, UNTRAINED_ORIGIN);
   // Control: the route sends the window but nothing marks it settable, and its window is a guess the preset's number replaces.
-  expect(capability.context.settable).toBeUndefined();
-  expect(capability.context.sendsWindow).toBe(true);
-  expect(capability.context.windowEstimated).toBe(true);
+  expect(read.generation.context.settable).toBeUndefined();
+  expect(read.generation.context.sendsWindow).toBe(true);
+  expect(contextLimitSource(read)).toBe("guessed");
   const preset = await caller.preset.create({ name: "Below the floor, no maximum", kind: "generation" });
   await mountDeck(page, mount, preset.id, caller);
 

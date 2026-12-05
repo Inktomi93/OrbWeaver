@@ -21,7 +21,7 @@ export {
   DISTINCT_SUFFIXES,
   distinctModels,
   generationCapabilities,
-  markedGenerationCapabilities,
+  guessedGenerationCapabilities,
   modelIdTexts,
   modelSpellings,
   promptExtensions,

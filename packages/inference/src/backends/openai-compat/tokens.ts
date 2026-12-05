@@ -3,19 +3,20 @@
 // bias entry or banned phrase with a warning and are never cached; cancellation aborts the turn.
 
 import type { BannedPhraseCause } from "@orb/contracts/chat";
-import type { PassageCounter, ResolvedWarning, TokenizeApi, WordTokens } from "@orb/contracts/inference";
+import type { ResolvedWarning, TokenizeApi, WordTokens } from "@orb/contracts/inference";
 import { TOKEN_ID_KEY } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
-import { estimateTokens } from "@orb/kit/tokens";
 import { z } from "zod";
-import { endpointTokensKey, endpointTokensPrefix } from "#catalog";
 import type { Resolved, ResolvedSampling } from "#contract";
 import { ProviderError } from "#contract";
+import { endpointTokensKey, endpointTokensPrefix } from "#src/contract/catalog-keys.ts";
 import type { TokenLexicon, TokenTarget } from "#src/contract/openai-backend.ts";
+import type { MeasureTokens, TokenizeEndpoint } from "#src/contract/token-count.ts";
 import type { SnapshotStore } from "#src/deps.ts";
+import { LOGIT_BIAS_BAN, VLLM_BAD_WORDS } from "#src/plan/sampling.ts";
+import { planTokenCount } from "#src/plan/tokens.ts";
 import { authHeaders, fetchJson, serverRootOf } from "../http/fetch-json.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
-import { LOGIT_BIAS_BAN, VLLM_BAD_WORDS } from "./sampling.ts";
 
 /** One server's tokenize endpoint: where it lives under the server root, the body for one word, and the ids and
  *  pieces out of its answer. `wordKeysNative` = the server's own `logit_bias` takes word keys as they are. */
@@ -75,21 +76,21 @@ const heldTokensSchema = z.object({ ids: z.array(TOKEN_ID), pieces: z.array(z.st
 const persistedSchema = z.array(z.tuple([z.string(), heldTokensSchema]));
 type Cached = ReadonlyMap<string, z.infer<typeof heldTokensSchema>>;
 
-/** A connection's tokenize target, or `null` when its row names no tokenize endpoint or it has no URL. Behind a model
- *  proxy the target is the model's own server, since the proxy serves no tokenize route. */
-export function tokenTargetOf(connection: Resolved): TokenTarget | null {
-  const api = connection.features.tokenizeApi;
-  if (api === undefined || connection.baseUrl === null) {
-    return null;
-  }
+function tokenTargetAt(endpoint: TokenizeEndpoint, connection: Resolved): TokenTarget {
   return {
-    baseUrl: connection.modelServerUrl ?? connection.baseUrl,
-    model: connection.model,
-    api,
+    baseUrl: endpoint.serverUrl,
+    model: endpoint.model,
+    api: endpoint.api,
     secret: connection.credential.secret,
     headers: connection.transport?.headers,
     secrets: resolvedScrubSet(connection),
   };
+}
+
+/** A connection's tokenize target, or `null` when its count plan is the estimate. */
+export function tokenTargetOf(connection: Resolved): TokenTarget | null {
+  const plan = planTokenCount(connection);
+  return plan.mechanism === "endpoint" ? tokenTargetAt(plan.endpoint, connection) : null;
 }
 
 function tokenizeAbort(cause: unknown): ProviderError {
@@ -111,18 +112,10 @@ async function requestTokens(fetchImpl: typeof fetch, target: TokenTarget, text:
   return spec.read(result.json);
 }
 
-/** Chat text is private turn data; the persistent logit-bias lexicon must never retain it. */
-export function passageCounterFor(fetchImpl: typeof fetch, connection: Resolved): ((text: string, signal: AbortSignal) => Promise<number>) | null {
-  const target = tokenTargetOf(connection);
-  return target === null ? null : async (text, signal): Promise<number> => (await requestTokens(fetchImpl, target, text, signal)).ids.length;
-}
-
-/** The door's counter: the tokenize endpoint where the route has one, else the labelled estimate. */
-export function labelledCounter(measure: ReturnType<typeof passageCounterFor>): PassageCounter<AbortSignal> {
-  if (measure === null) {
-    return { mechanism: "quad-chars", count: (text) => Promise.resolve({ tokens: estimateTokens(text), mechanism: "quad-chars" }) };
-  }
-  return { mechanism: "endpoint", count: async (text, signal) => ({ tokens: await measure(text, signal), mechanism: "endpoint" }) };
+/** The endpoint count plan's measurement on this connection. Chat text is private turn data; the persistent logit-bias
+ *  lexicon must never retain it, so this asks uncached. */
+export function measureTokensFor(fetchImpl: typeof fetch, connection: Resolved): MeasureTokens {
+  return async (endpoint, text, signal) => (await requestTokens(fetchImpl, tokenTargetAt(endpoint, connection), text, signal)).ids.length;
 }
 
 export function createTokenLexicon(deps: { readonly fetch: typeof fetch; readonly snapshotStore: SnapshotStore }): TokenLexicon {

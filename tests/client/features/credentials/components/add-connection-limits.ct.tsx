@@ -8,8 +8,9 @@
 // close while the read is out never leaves the next open on a stale step, and the Advanced tier's override of the same
 // limit reads and refuses them the same way.
 
-import { DIALOG_VERBS } from "@orb/client/lib";
-import { providerDisplayLabel } from "@orb/contracts/inference";
+import type { DeclaredKeys } from "@orb/client/lib";
+import { DIALOG_VERBS, factRowId } from "@orb/client/lib";
+import { contextLimitSource, isGuessed, leafAt, outputLimitSource, providerDisplayLabel, requireGenerationRead } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { setRootFontScale } from "@orb/testkit/browser/spec";
 import type { ServedHold, TrpcRecorder } from "@orb/testkit/ct";
@@ -63,6 +64,11 @@ const READS = [
 const PROXY_HOST = "llm.example.com";
 const PROXY_URL = `https://${PROXY_HOST}/v1`;
 const PROXY_PROVIDER = "custom-openai";
+// The rows the add flow's doors name, as the key chains the editor files them under.
+const EDITOR_FACT_KEYS = {
+  "context-window": ["generation", "context", "window"],
+  "max-output": ["generation", "output", "maxTokens", "max"],
+} as const satisfies Record<string, DeclaredKeys>;
 const PROXY_MODEL = "vendor/long-context-model";
 // A model whose window the built-in table states and whose max output nothing states.
 const WINDOW_KNOWN_MODEL = "grok-4.7";
@@ -79,7 +85,6 @@ const REAL = { window: 1_000_000, output: 32_000 } as const;
 const TYPED = { window: "1,000,000", output: "32k" } as const;
 const NONSENSE = "12 tokens";
 // The fact row each door-named fact lands on, as the Advanced tier stamps it.
-const FACT_PATH = { "context-window": "generation.context.window", "max-output": "generation.output.maxTokens.max" } as const;
 const ADVANCED_TYPED = { refused: "0", read: "128k", stored: 128_000 } as const;
 const PUBLIC_ADDRESS = "93.184.215.14";
 const HTTP_NOT_FOUND = 404;
@@ -236,7 +241,7 @@ test("a server that states no window asks for the real limits as it is added, re
   expect(connection.declared?.generation).toMatchObject({ context: { window: REAL.window }, output: { maxTokens: { max: REAL.output } } });
   const after = await caller.connection.capabilities({ connectionId: connection.id, listFacts: true });
   expect(after.capability).toMatchObject({ generation: { context: { window: REAL.window }, output: { maxTokens: { max: REAL.output } } } });
-  expect(after.capability.kind === "generation" ? after.capability.generation.context.windowEstimated : null).toBeUndefined();
+  expect(contextLimitSource(requireGenerationRead(after))).toBe("override");
 });
 
 test("text that names no whole count is refused with what to type, and Save waits for a number", async ({ mount, page }) => {
@@ -373,8 +378,12 @@ test("a stated window beside a guessed max output adds with no limits step", asy
   expect(calls.count("connection.capabilities")).toBeGreaterThan(0);
   const view = await caller.connection.capabilities({ connectionId: (await addedConnection(caller, PROXY_PROVIDER)).id, listFacts: true });
   // The premise: the window is stated and only the max output is a guess, beside an image answer that is a guess too.
-  expect(view.capability).toMatchObject({ generation: { output: { maxTokensEstimated: true }, modalitiesEstimated: ["image", "video"] } });
-  expect(view.capability.kind === "generation" ? view.capability.generation.context.windowEstimated : null).toBeUndefined();
+  const read = requireGenerationRead(view);
+  expect({
+    window: contextLimitSource(read),
+    output: outputLimitSource(read.leaves),
+    image: isGuessed(leafAt(read.leaves, ["input"], "image")),
+  }).toEqual({ window: "reported", output: "guessed", image: true });
 });
 
 for (const fact of ["context-window", "max-output"] as const) {
@@ -390,7 +399,7 @@ for (const fact of ["context-window", "max-output"] as const) {
     });
     await mountList({ page, mount }, caller, { ...WIDE_PROPS, requested: connection.id, fact });
     const advanced = page.locator(`[data-slot="connection-editor-tier"][data-tier="${CONNECTION_EDITOR_TIER_TITLES.advanced}"]`);
-    const row = advanced.locator(`[data-fact="${FACT_PATH[fact]}"]`);
+    const row = advanced.locator(`[data-fact="${factRowId(EDITOR_FACT_KEYS[fact])}"]`);
     await expect(row).toBeFocused();
     await expect(row).toBeInViewport({ ratio: 1 });
   });
@@ -408,8 +417,8 @@ test("the Advanced override reads a window the way the step does and refuses zer
   });
   await mountList({ page, mount }, caller, { ...WIDE_PROPS, requested: connection.id });
   const advanced = page.locator(`[data-slot="connection-editor-tier"][data-tier="${CONNECTION_EDITOR_TIER_TITLES.advanced}"]`);
-  const row = advanced.locator('[data-fact="generation.context.window"]');
-  await expect(advanced.locator('[data-fact="generation.output.maxTokens.max"]')).toBeVisible();
+  const row = advanced.locator(`[data-fact="${factRowId(EDITOR_FACT_KEYS["context-window"])}"]`);
+  await expect(advanced.locator(`[data-fact="${factRowId(EDITOR_FACT_KEYS["max-output"])}"]`)).toBeVisible();
   await row.getByRole("button", { name: factOverrideName(FACT_NAMES.contextWindow), exact: true }).click();
   const field = row.getByRole("textbox", { name: factYourValueName(FACT_NAMES.contextWindow), exact: true });
   const save = row.getByRole("button", { name: factSaveName(FACT_NAMES.contextWindow), exact: true });
@@ -425,7 +434,9 @@ test("the Advanced override reads a window the way the step does and refuses zer
 
 /** The "takes" fact's row in the Advanced tier, which the image switch and the list state as one fact. */
 function takesRow(page: Page): Locator {
-  return page.locator(`[data-slot="connection-editor-tier"][data-tier="${CONNECTION_EDITOR_TIER_TITLES.advanced}"]`).locator('[data-fact="generation.input"]');
+  return page
+    .locator(`[data-slot="connection-editor-tier"][data-tier="${CONNECTION_EDITOR_TIER_TITLES.advanced}"]`)
+    .locator(`[data-fact="${factRowId(["generation", "input"])}"]`);
 }
 
 function storedInput(declared: Awaited<ReturnType<Caller["connection"]["get"]>>["declared"]): readonly string[] | undefined {

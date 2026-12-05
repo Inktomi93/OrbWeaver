@@ -3,7 +3,7 @@
 import type { BindingActor } from "@orb/contracts/inference";
 import { RERANK_FLOOR, windowForPreset } from "@orb/contracts/inference";
 import type { NoConnectionError, Resolved, RoleClientsWithSignal } from "@orb/inference";
-import { carriesStructured, unavailableRefusal } from "@orb/inference";
+import { carriesStructured, generationReadOf, unavailableRefusal } from "@orb/inference";
 import type { UserId } from "@orb/kit/ids";
 import type { ChatContext } from "../contract/context.ts";
 import type { ChatConnectionOps, ChatInferenceDeps, ChatInferenceOps } from "../contract/runtime-inference.ts";
@@ -36,7 +36,7 @@ function createTaskWindowReaders(deps: {
         throw unavailableRefusal("summarize", "requirement-unmet");
       }
       const preset = await deps.resolveUtilityPresetParams(funderUserId);
-      return windowForPreset(resolved.capability.generation, preset?.maxContextTokens).context.window;
+      return windowForPreset(generationReadOf(resolved), preset?.maxContextTokens).generation.context.window;
     },
     embed: async (funderUserId, signal): Promise<number> => {
       const resolved = await (await deps.roleClientsFor(funderUserId)).resolved("embed", signal);
@@ -68,7 +68,7 @@ async function speakerArbiterFor(
   }
   return {
     structured: (inputs, opts) => roles.structured(inputs, opts),
-    contextTokens: windowForPreset(view.capability.generation, maxContextTokens).context.window,
+    contextTokens: windowForPreset(generationReadOf(view), maxContextTokens).generation.context.window,
   };
 }
 

@@ -57,7 +57,7 @@ Doc pages quote request fields; every `https://api-docs.deepseek.com` path below
 - A bogus effort value on `/responses` (for example `bananas`) is silently accepted and falls back to thinking on.
   Probe.
 - Our funnel drops an effort the model's capability cell does not list before the wire
-  (`packages/inference/src/funnel/resolve-chat.ts`), so the server-side alias remap is unreachable from the app.
+  (`packages/inference/src/plan/request.ts`), so the server-side alias remap is unreachable from the app.
 - In thinking mode `temperature`, `presence_penalty` and `frequency_penalty` are accepted and ignored.
   Docs \[/guides/thinking_mode]
 - `top_p` in thinking mode: `deepseek-flash` clamps values below 0.95 up to 0.95 (default 1.0); non-thinking fixes
@@ -316,7 +316,7 @@ class's standing behaviors for ids outside its own catalog — they decide what 
 - `store` defaults to `true`; the runner sends `false` explicitly
   (`packages/inference/src/backends/openai-compat/responses.ts`).
 - `strictJsonSchema` defaults to `true`; structured sends the plan's value explicitly
-  (`packages/inference/src/structured/plan.ts`).
+  (`packages/inference/src/plan/structured.ts`).
 - An off-catalog id gets `systemMessageMode: "system"` by default — role `system`, mid-history system rows
   passed through in place. The runner pins the mode anyway
   (`packages/inference/src/backends/openai-compat/responses.ts`).

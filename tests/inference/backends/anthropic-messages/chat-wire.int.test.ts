@@ -5,12 +5,12 @@
 // @subject packages/inference/src/backends/anthropic-messages/chat.ts
 
 import { toolCallIdSchema } from "@orb/contracts/chat";
-import type { Capability } from "@orb/contracts/inference";
+import type { Capability, ProviderDef } from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
-import type { UserIntent } from "@orb/contracts/preset";
+import type { ResponseCacheControl, UserIntent } from "@orb/contracts/preset";
 import type { ExtractionRefs } from "@orb/contracts/rpg";
 import { buildToolRoundWireTools, rpgGameConfigSchema, withStateToolExamples } from "@orb/contracts/rpg";
-import type { ChatHistoryMessage, ChatResult, ToolChoice, WireTool } from "@orb/inference";
+import type { ChatHistoryMessage, ChatRequest, ChatResult, WireTool } from "@orb/inference";
 import { ProviderError } from "@orb/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import type { UserId } from "@orb/kit/ids";
@@ -31,7 +31,7 @@ import {
 } from "@orb/testkit/node/helpers";
 import { vi } from "vitest";
 import { z } from "zod";
-import { anthropicOwnerDigest, createRuntimeRoot, generationCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
+import { anthropicOwnerDigest, createRuntimeRoot, generationCapability, OPENROUTER_MESSAGES, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const THINKING = "The signed thought.";
 const SIGNATURE = "signed-by-the-provider";
@@ -65,6 +65,9 @@ function refusalReply(model: string): AnthropicStreamEvent[] {
   ];
 }
 
+// The door names the request, so the choice a hosted request carries is read off it (the agent-sdk wire has none).
+type ToolChoice = NonNullable<(ChatRequest & { readonly api: "anthropic-messages" })["toolChoice"]>;
+
 interface Drive {
   readonly model: string;
   readonly reply: (model: string) => AnthropicStreamEvent[];
@@ -76,6 +79,9 @@ interface Drive {
   readonly headers?: Readonly<Record<string, string>>;
   readonly extras?: Readonly<Record<string, JsonValue>>;
   readonly capability?: Capability;
+  /** A Messages-wire server row the turn's root adds first and runs on, in place of the built-in Anthropic row. */
+  readonly server?: ProviderDef;
+  readonly responseCache?: ResponseCacheControl;
 }
 
 interface Driven {
@@ -94,9 +100,12 @@ async function drive(options: Drive): Promise<Driven> {
   };
   await using root = await createRuntimeRoot({ providerFetch });
   using errors = vi.spyOn(root.logger, "error");
+  if (options.server !== undefined) {
+    await (await root.internalCallerFor(root.ownerId)).connection.createAdminProvider({ provider: options.server });
+  }
   const connection = await wireConnection(root, {
     task: "chat",
-    providerId: "anthropic",
+    providerId: options.server?.id ?? "anthropic",
     model: options.model,
     baseUrl: null,
     key: "sk-ant-not-a-real-key",
@@ -110,6 +119,7 @@ async function drive(options: Drive): Promise<Driven> {
     params: options.params ?? { effort: "high" },
     systemPrompt: options.systemPrompt ?? { static: "You are a helpful assistant.", dynamic: "" },
     history: options.history ?? [ASK],
+    ...(options.responseCache === undefined ? {} : { responseCache: options.responseCache }),
     ...(options.tools === undefined ? {} : { tools: options.tools }),
     ...(options.toolChoice === undefined ? {} : { toolChoice: options.toolChoice }),
   });
@@ -292,8 +302,21 @@ test("a delivered trailing assistant row on a model that refuses prefill is a ty
     .catch((error: unknown) => error);
 
   expect(refused).toBeInstanceOf(ProviderError);
-  expect(refused).toMatchObject({ kind: "invalid", retryable: false });
+  expect(refused).toMatchObject({ kind: "uncomposable", retryable: false });
   expect(recorded).toHaveLength(0);
+});
+
+test("a prefill on a model that takes one goes out with thinking off and a warning, because the API refuses a prefill while thinking is on", async () => {
+  const model = "claude-sonnet-4-5";
+  const prefill = [ASK, { role: "assistant", content: [{ type: "text", text: "In Paris it is" }] }] as const satisfies readonly ChatHistoryMessage[];
+  const continued = await drive({ model, reply: textReply, params: { effort: "high" }, history: prefill });
+  expect(thinkingOf(continued.sent)).toEqual({ type: "disabled" });
+  expect(assistantContent(continued.sent)).toMatchObject([{ type: "text", text: "In Paris it is" }]);
+  expect(warningCodes(continued.turn.events)).toContain(WARNING_CODE.reasoningDroppedForPrefill);
+  // Control: the same ask on a turn that ends on the user thinks.
+  const opened = await drive({ model, reply: textReply, params: { effort: "high" } });
+  expect(thinkingOf(opened.sent)).toMatchObject({ type: "enabled" });
+  expect(warningCodes(opened.turn.events)).not.toContain(WARNING_CODE.reasoningDroppedForPrefill);
 });
 
 test("a forced tool choice goes out as auto, with the tools kept and a warning, on every model that rejects it, and unchanged on those that accept it", async () => {
@@ -366,13 +389,15 @@ test("carry on a prefix-bound model asks the API to drop a stale thinking block,
   expect(thinkingOf(notBound.sent)).not.toHaveProperty("block_binding");
 });
 
-test("an unmeasured Claude id with the carry on fails closed under the binding beta, and a measured older id keeps its wire", async () => {
-  for (const model of ["claude-opus-5-6", "claude-sonnet-5-1", "claude-fable-5-2", "claude-opus-5-20261104"]) {
+test("an unmeasured Claude release with the carry on fails closed under the binding beta, and a measured older id or its dated snapshot keeps its wire", async () => {
+  for (const model of ["claude-opus-5-6", "claude-sonnet-5-1", "claude-fable-5-2"]) {
     const { sent } = await drive({ model, reply: textReply, params: { effort: "high", carryReasoning: "conversation" } });
     expect(thinkingOf(sent), model).toMatchObject({ type: "adaptive", ["block_binding"]: { ["prefix_mismatch_behavior"]: "drop_block" } });
     expect(sent.headers["anthropic-beta"], model).toContain("thinking-binding-controls");
   }
-  for (const model of ["claude-opus-5", "claude-opus-4-5", "claude-opus-4-1-20250805"]) {
+  // A dated snapshot is its generation at a fixed version: it reads the generation's rows through the model key,
+  // whatever its date.
+  for (const model of ["claude-opus-5", "claude-opus-4-5", "claude-opus-4-1-20250805", "claude-opus-5-20261104"]) {
     const { sent } = await drive({ model, reply: textReply, params: { effort: "high", carryReasoning: "conversation" } });
     expect(thinkingOf(sent), model).not.toHaveProperty("block_binding");
     expect(sent.headers["anthropic-beta"] ?? "", model).not.toContain("thinking-binding-controls");
@@ -501,6 +526,27 @@ test("the provider's rate-limit headers become the turn's snapshot, and the mess
 
   const bare = await drive({ model: "claude-opus-5", reply: textReply });
   expect(bare.turn.rateLimit).toBeNull();
+});
+
+test("a Messages row pointed at OpenRouter asks for a response replay and reads the verdict back; the direct row sends no replay header and says so", async () => {
+  const asked = { enabled: true, ttlSeconds: 120 };
+  const hit = {
+    "x-openrouter-cache-status": "HIT",
+    "x-openrouter-cache-age": "12",
+    "x-openrouter-cache-ttl": "108",
+    "x-openrouter-cache-source-id": "gen-source",
+  };
+  const routed = await drive({ model: "claude-opus-5", reply: textReply, server: OPENROUTER_MESSAGES, responseCache: asked, headers: hit });
+  expect(routed.sent.headers["x-openrouter-cache"]).toBe("true");
+  expect(routed.sent.headers["x-openrouter-cache-ttl"]).toBe("120");
+  expect(routed.turn.usage.responseCache).toEqual({ status: "hit", ageSeconds: 12, ttlSeconds: 108, sourceGenerationId: "gen-source" });
+  expect(warningCodes(routed.turn.events)).not.toContain(WARNING_CODE.cacheControlAdjusted);
+
+  // Positive control: the same request on the direct Anthropic origin has no replay to ask for, and the turn says so.
+  const direct = await drive({ model: "claude-opus-5", reply: textReply, responseCache: asked, headers: hit });
+  expect(direct.sent.headers["x-openrouter-cache"]).toBeUndefined();
+  expect(direct.turn.usage.responseCache).toBeUndefined();
+  expect(warningCodes(direct.turn.events)).toContain(WARNING_CODE.cacheControlAdjusted);
 });
 
 test("a classifier block is a filter finish with a refusal event carrying its category, and a plain end carries none", async () => {

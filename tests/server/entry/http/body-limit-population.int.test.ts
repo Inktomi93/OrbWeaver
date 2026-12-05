@@ -12,6 +12,7 @@ import {
   bodyRequest,
   CSRF_HEADERS,
   DEBUG_ROUTE,
+  DEBUG_SCOPE_ROUTES,
   FRAME_ROUTES,
   INTAKE_ROUTES,
   LOCAL_AUTH_ROUTES,
@@ -24,7 +25,9 @@ import {
 } from "./_body-limit-inputs.ts";
 
 const MUTATIONS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
-const COMMON = [...INTAKE_ROUTES, ...FRAME_ROUTES, DEBUG_ROUTE];
+const COMMON = [...INTAKE_ROUTES, ...FRAME_ROUTES, DEBUG_ROUTE, ...DEBUG_SCOPE_ROUTES];
+// The debug writes take JSON, and their gate may refuse before a byte past the first is read.
+const JSON_DEBUG_ROUTES: ReadonlySet<{ readonly path: string; readonly bytes: number }> = new Set([DEBUG_ROUTE, ...DEBUG_SCOPE_ROUTES]);
 const COMMON_KEYS = [
   ...COMMON.map(({ path }) => `POST ${path}`),
   `POST ${BUNDLE_ROUTE}`,
@@ -87,14 +90,14 @@ for (const framing of ["declared", "streamed"] as const) {
       });
       using input = observedBody(framing === "declared" ? 0 : route.bytes);
       const headers = new Headers(CSRF_HEADERS);
-      headers.set("content-type", route.path.includes("frame") || route === DEBUG_ROUTE ? "application/json" : "multipart/form-data; boundary=orb-cap");
+      headers.set("content-type", route.path.includes("frame") || JSON_DEBUG_ROUTES.has(route) ? "application/json" : "multipart/form-data; boundary=orb-cap");
       if (framing === "declared") {
         headers.set("content-length", String(route.bytes));
       }
       const response = await bodyRequest(root, route.path, input.body, headers);
       expect(response.status, route.path).toBe(413);
       await response.arrayBuffer();
-      const minimum = route === DEBUG_ROUTE ? 1 : route.bytes;
+      const minimum = JSON_DEBUG_ROUTES.has(route) ? 1 : route.bytes;
       expect(input.snapshot(), route.path).toMatchObject({ tripwire: false });
       expect(input.snapshot().bytes, route.path).toBeGreaterThanOrEqual(framing === "declared" ? 0 : minimum);
       expect(input.snapshot().bytes, route.path).toBeLessThanOrEqual(framing === "declared" ? 0 : route.bytes);

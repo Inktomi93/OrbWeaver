@@ -11,6 +11,7 @@
 import type {
   BeltOwnedBodyKey,
   Capability,
+  CapabilityWithFacts,
   CatalogStrategy,
   ConnectionTransportDoc,
   DeclaredCapability,
@@ -20,7 +21,7 @@ import type {
   RoutableTask,
   Task,
 } from "@orb/contracts/inference";
-import { connectionTransportSchema, isBeltOwnedBodyKey, requirementMet, taskDef } from "@orb/contracts/inference";
+import { connectionTransportSchema, isBeltOwnedBodyKey, isGuessed, leafAt, requirementMet, taskDef } from "@orb/contracts/inference";
 import { effectiveHttpPort } from "@orb/kit/http-endpoint";
 import type { UserCredentialId } from "@orb/kit/ids";
 // Direct, not through `#lib`: node-side CT specs import this module.
@@ -107,11 +108,11 @@ export function servableRoles(capability: Capability, tasks: readonly Task[]): r
 }
 
 /** The Purpose tier's notes: what an unstated or guessed fact costs the user, and where to state it. Only facts
- *  the fold marks: on an own-server row an unstated tool-call or structured-output leaf (a hosted catalog
+ *  the facts guess: on an own-server row an unstated tool-call or structured-output leaf (a hosted catalog
  *  states those), and anywhere a floor-guessed window or vector width. */
-export function purposeNotes(capability: Capability, ownServer: boolean): readonly string[] {
+export function purposeNotes({ capability, facts }: CapabilityWithFacts, ownServer: boolean): readonly string[] {
   if (capability.kind === "embedding") {
-    return capability.embedding.dimsEstimated === true
+    return facts.kind === "embedding" && isGuessed(leafAt(facts.leaves, ["dims"]))
       ? [
           `This server doesn't report the vector width, so we assume ${grouped(capability.embedding.dims)}. If the guess is wrong, indexing stops. Check the model's card for its output size and set the vector width under Advanced: changing it rebuilds your search index.`,
         ]
@@ -130,7 +131,7 @@ export function purposeNotes(capability: Capability, ownServer: boolean): readon
   if (ownServer && (generation.output.structured?.length ?? 0) === 0) {
     notes.push("The Utility role's structured extraction needs structured output. If your server supports it, set structured output under Advanced.");
   }
-  if (generation.context.windowEstimated === true) {
+  if (facts.kind === "generation" && isGuessed(leafAt(facts.leaves, ["context", "window"]))) {
     // A route that sends the window runs whatever the chat preset's Max context asks for, so that is where it is set.
     notes.push(
       generation.context.settable === undefined

@@ -102,6 +102,7 @@ type PluginLlmFailureKind =
   | "truncated"
   | "max_output"
   | "context_overflow"
+  | "uncomposable"
   | "aborted"
   | "unknown";
 

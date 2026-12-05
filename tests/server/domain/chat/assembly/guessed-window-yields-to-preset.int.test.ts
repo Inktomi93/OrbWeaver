@@ -67,7 +67,11 @@ test("a preset's Max context tokens over a guessed window fits the history to th
   if ("unbound" in fit) {
     throw new Error("The room lost its chat binding");
   }
-  expect(fit).toMatchObject({ limit: { kind: "window", tokens: PRESET_ASKS.maxContextTokens }, ceilingEstimated: false, boundaryMessageId: null });
+  expect(fit).toMatchObject({
+    limit: { kind: "window", tokens: PRESET_ASKS.maxContextTokens, source: "preset-window" },
+    ceilingEstimated: false,
+    boundaryMessageId: null,
+  });
 
   const sent = await sentHistory(h);
   expect(sent).toContain(line(1));
@@ -113,7 +117,7 @@ test("a window the user states still bounds the same preset, so the history is t
   if ("unbound" in fit) {
     throw new Error("The room lost its chat binding");
   }
-  expect(fit).toMatchObject({ limit: { kind: "window", tokens: STATED_WINDOW }, ceilingEstimated: false });
+  expect(fit).toMatchObject({ limit: { kind: "window", tokens: STATED_WINDOW, source: "declared" }, ceilingEstimated: false });
   expect(fit.boundaryMessageId).not.toBeNull();
 
   const sent = await sentHistory(h);

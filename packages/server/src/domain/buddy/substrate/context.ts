@@ -19,7 +19,7 @@
 // no tool choice that forbids a call, so offering the tools under such a choice is no route on every wire.
 
 import type { ChatContentPart } from "@orb/contracts/chat";
-import type { GenerationCapability } from "@orb/contracts/inference";
+import type { GenerationRead } from "@orb/contracts/inference";
 import { maxInputTokensOf, outputCeilingOf, windowForPreset } from "@orb/contracts/inference";
 import type { CarryReasoning } from "@orb/contracts/preset";
 import { DEFAULT_MAX_OUTPUT_TOKENS } from "@orb/contracts/preset";
@@ -36,24 +36,24 @@ type Entry<K extends BuddyLoopEntry["kind"]> = Extract<BuddyLoopEntry, { readonl
 /** The reply room this turn's request asks for: the intent's output cap materialized to the shared default, held
  *  under the model's stated ceiling because the wire clamps `max_tokens` there. The prompt room below is derived
  *  from this ONE number, so what the fit holds back and what the request sends cannot be two different caps. */
-function outputReserveOf(generation: GenerationCapability, maxOutputTokens: number | undefined): number {
+function outputReserveOf(read: GenerationRead, maxOutputTokens: number | undefined): number {
   const reserve = maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS;
-  const ceiling = outputCeilingOf(generation);
+  const ceiling = outputCeilingOf(read);
   return ceiling === undefined ? reserve : Math.min(reserve, ceiling);
 }
 
 /** The prompt room beside that reply: the context size over the reply cap, discounted by the shared estimator
  *  headroom chat's history fit applies. A model that states its input cap bounds the room with it; the cap already
  *  excludes the reply on a vendor that states the pair, so the reserve is not held out of it twice. */
-export function promptRoomOf(size: number, generation: GenerationCapability, maxOutputTokens: number | undefined): number {
-  const inputCap = maxInputTokensOf(generation);
-  return windowInputRoom(size, outputReserveOf(generation, maxOutputTokens), inputCap);
+export function promptRoomOf(size: number, read: GenerationRead, maxOutputTokens: number | undefined): number {
+  const inputCap = maxInputTokensOf(read.generation);
+  return windowInputRoom(size, outputReserveOf(read, maxOutputTokens), inputCap);
 }
 
 /** The size the loop runs on. It clamps to the model's window by the rule a preset's Max context clamps by
  *  ({@link windowForPreset}), so the two caps share one rule; a changed model clamps it again on the next read. */
-export function contextSizeOf(generation: GenerationCapability, requested: number | null): Omit<BuddyContextView, "fill"> {
-  const window = windowForPreset(generation, requested ?? undefined).context.window;
+export function contextSizeOf(read: GenerationRead, requested: number | null): Omit<BuddyContextView, "fill"> {
+  const window = windowForPreset(read, requested ?? undefined).generation.context.window;
   const size = requested === null ? window : Math.min(requested, window);
   return {
     size,

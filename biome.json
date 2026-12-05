@@ -1130,45 +1130,24 @@
       "includes": [
         "packages/inference/src/backends/agent-sdk/runner.ts",
         "packages/inference/src/backends/agent-sdk/wire-read.ts",
-        "packages/inference-next/src/backends/agent-sdk/runner.ts",
-        "packages/inference-next/src/backends/agent-sdk/wire-read.ts",
-        "packages/inference/src/backends/anthropic-messages/extras.ts",
         "packages/inference/src/backends/anthropic-messages/index.ts",
-        "packages/inference-next/src/backends/anthropic-messages/index.ts",
         "packages/inference/src/backends/local-light/st-head.ts",
-        "packages/inference-next/src/backends/local-light/st-head.ts",
         "packages/inference/src/backends/openai-compat/body.ts",
-        "packages/inference-next/src/backends/openai-compat/body.ts",
         "packages/inference/src/backends/openai-compat/chat.ts",
-        "packages/inference-next/src/backends/openai-compat/chat.ts",
         "packages/inference/src/backends/openai-compat/diagnostics.ts",
-        "packages/inference-next/src/backends/openai-compat/diagnostics.ts",
         "packages/inference/src/backends/openai-compat/embed.ts",
-        "packages/inference-next/src/backends/openai-compat/embed.ts",
         "packages/inference/src/backends/openai-compat/images.ts",
-        "packages/inference-next/src/backends/openai-compat/images.ts",
         "packages/inference/src/backends/openai-compat/ollama-native.ts",
-        "packages/inference-next/src/backends/openai-compat/ollama-native.ts",
         "packages/inference/src/backends/openai-compat/reasoning.ts",
-        "packages/inference-next/src/backends/openai-compat/reasoning.ts",
         "packages/inference/src/backends/openai-compat/tokens.ts",
-        "packages/inference-next/src/backends/openai-compat/tokens.ts",
         "packages/inference/src/backends/v4/fetch.ts",
-        "packages/inference-next/src/backends/v4/fetch.ts",
         "packages/inference/src/backends/v4/result.ts",
-        "packages/inference-next/src/backends/v4/result.ts",
         "packages/inference/src/backends/wire/anth-image-block.ts",
-        "packages/inference-next/src/backends/wire/anth-image-block.ts",
         "packages/inference/src/backends/wire/cache-control.ts",
-        "packages/inference-next/src/backends/wire/cache-control.ts",
         "packages/inference/src/backends/wire/provider-metadata.ts",
-        "packages/inference-next/src/backends/wire/provider-metadata.ts",
         "packages/inference/src/catalog/detect.ts",
-        "packages/inference-next/src/catalog/detect.ts",
         "packages/inference/src/catalog/endpoint.ts",
-        "packages/inference-next/src/catalog/endpoint.ts",
         "packages/inference/src/catalog/openrouter.ts",
-        "packages/inference-next/src/catalog/openrouter.ts",
         "packages/contracts/src/character/index.ts",
         "packages/contracts/src/imagery/index.ts",
         "packages/contracts/src/preset/index.ts",
@@ -1346,13 +1325,9 @@
     {
       "includes": [
         "packages/inference/src/backends/agent-sdk/verify.ts",
-        "packages/inference-next/src/backends/agent-sdk/verify.ts",
         "packages/inference/src/contract/local-light.ts",
         "packages/inference/src/contract/runtime.ts",
-        "packages/inference/src/contract/wire.ts",
-        "packages/inference-next/src/contract/local-light.ts",
-        "packages/inference-next/src/contract/runtime.ts",
-        "packages/inference-next/src/contract/wire.ts"
+        "packages/inference/src/contract/wire.ts"
       ],
       "linter": {
         "rules": {
@@ -1516,13 +1491,9 @@
     {
       "includes": [
         "packages/inference/src/backends/agent-sdk/session/frames.ts",
-        "packages/inference-next/src/backends/agent-sdk/session/frames.ts",
         "packages/inference/src/backends/local-light/model-cache.ts",
-        "packages/inference-next/src/backends/local-light/model-cache.ts",
         "packages/inference/src/backends/openai-compat/image-embed.ts",
-        "packages/inference-next/src/backends/openai-compat/image-embed.ts",
         "packages/inference/src/backends/openai-compat/rerank.ts",
-        "packages/inference-next/src/backends/openai-compat/rerank.ts",
         "packages/server/src/primitives/serde/card/index.ts"
       ],
       "linter": {
@@ -1692,11 +1663,7 @@
       }
     },
     {
-      "includes": [
-        "packages/inference/src/backends/agent-sdk/env.ts",
-        "packages/inference-next/src/backends/agent-sdk/env.ts",
-        "packages/client/src/features/refinery/lib/verdict.ts"
-      ],
+      "includes": ["packages/inference/src/backends/agent-sdk/env.ts", "packages/client/src/features/refinery/lib/verdict.ts"],
       "linter": {
         "rules": {
           "style": {
@@ -1857,12 +1824,7 @@
       }
     },
     {
-      "includes": [
-        "packages/inference/src/backends/agent-sdk/terminal-tools.ts",
-        "packages/inference/src/backends/agent-sdk/translate.ts",
-        "packages/inference-next/src/backends/agent-sdk/terminal-tools.ts",
-        "packages/inference-next/src/backends/agent-sdk/translate.ts"
-      ],
+      "includes": ["packages/inference/src/backends/agent-sdk/terminal-tools.ts", "packages/inference/src/backends/agent-sdk/translate.ts"],
       "linter": {
         "rules": {
           "style": {

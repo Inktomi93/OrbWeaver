@@ -5,7 +5,7 @@
 // constructs messages from the task/wire/provider vocabulary only; the wire-level secret scrub
 // (`backends/http/sanitize.ts`) is a backend concern.
 
-import type { WireSchemaViolation } from "@orb/contracts/inference";
+import type { UncomposableTurn, WireSchemaViolation } from "@orb/contracts/inference";
 import type { SummarizeResultItem } from "@orb/contracts/providers";
 import type { ModelId } from "@orb/kit/ids";
 import type { AgentSdkSessionId } from "./identity.ts";
@@ -46,6 +46,9 @@ export const PROVIDER_ERROR_KINDS = [
   // The provider refused the prompt as past the model's context window. Distinct from `invalid`: the host can fix it
   // by sending less (a compaction), where a malformed request is the host's own shape bug.
   "context_overflow",
+  // No route the connection offers can compose the turn: its axes collide there, or a planner refused one. Deterministic,
+  // so never retried, and never evidence against the key; the user fixes it on the connection or the preset.
+  "uncomposable",
   "aborted",
   "unknown",
 ] as const;
@@ -80,6 +83,9 @@ export interface ProviderErrorInit {
   /** A failed summarize or structured batch: the items that finished before it stopped, by input index. A hole
    *  is an item that failed or never started, so a caller re-sends only those. */
   readonly partialItems?: readonly (SummarizeResultItem | undefined)[];
+  /** An `uncomposable` turn: the pinned route, the route `auto` would carry it on and the rows that collided, so a
+   *  caller words the refusal and offers the switch as data instead of reading the message. */
+  readonly uncomposable?: UncomposableTurn;
   readonly cause?: unknown;
 }
 
@@ -101,6 +107,7 @@ export class ProviderError extends Error {
   readonly requestId: string | undefined;
   readonly width: VectorWidthMismatch | undefined;
   readonly violations: readonly WireSchemaViolation[] | undefined;
+  readonly uncomposable: UncomposableTurn | undefined;
   // A private field, never an own enumerable property: an error serializer copies every enumerable field, and an
   // item's text is model output that must not reach a log line.
   readonly #partialItems: readonly (SummarizeResultItem | undefined)[] | undefined;
@@ -119,6 +126,7 @@ export class ProviderError extends Error {
     this.requestId = init.requestId;
     this.width = init.width;
     this.violations = init.violations;
+    this.uncomposable = init.uncomposable;
     this.#partialItems = init.partialItems;
   }
 
@@ -143,6 +151,7 @@ export class ProviderError extends Error {
       ...(this.requestId !== undefined ? { requestId: this.requestId } : {}),
       ...(this.width !== undefined ? { width: this.width } : {}),
       ...(this.violations !== undefined ? { violations: this.violations } : {}),
+      ...(this.uncomposable !== undefined ? { uncomposable: this.uncomposable } : {}),
       // The count only: an item's text is model output, never a log field.
       ...(this.partialItems !== undefined ? { partialItems: this.partialItems.filter((item) => item !== undefined).length } : {}),
     };
@@ -186,6 +195,7 @@ export class ProviderError extends Error {
       ...(this.requestId !== undefined ? { requestId: this.requestId } : {}),
       ...(this.width !== undefined ? { width: this.width } : {}),
       ...(this.violations !== undefined ? { violations: this.violations } : {}),
+      ...(this.uncomposable !== undefined ? { uncomposable: this.uncomposable } : {}),
     };
   }
 }

@@ -12,6 +12,7 @@
 // retagging needed. Token counting via the kit estimator (advisory; truth is provider `usage`).
 
 import type { ContextLimit } from "@orb/contracts/chat";
+import type { FactSource } from "@orb/contracts/inference";
 import { materializeOutputReserve } from "@orb/contracts/preset";
 import type { MessageId } from "@orb/kit/ids";
 import { estimateTokens, windowInputRoom } from "@orb/kit/tokens";
@@ -77,11 +78,12 @@ function inputRoom(budget: HistoryBudget): number {
 }
 
 /** Which limit the fit's room comes from — the model window or the preset cap, whichever leaves less room — or
- *  `null` when neither bounds the context. What the Preview bar and the divider explain the room against. */
-export function contextLimitOf(budget: HistoryBudget): ContextLimit | null {
+ *  `null` when neither bounds the context. What the Preview bar and the divider explain the room against; a window
+ *  carries `windowSource`, the source that won it. */
+export function contextLimitOf(budget: HistoryBudget, windowSource: FactSource | null): ContextLimit | null {
   const window = hardWindowOf(budget);
   if (window !== undefined && hardRoomOf(budget) <= softRoomOf(budget)) {
-    return { kind: "window", tokens: window };
+    return { kind: "window", tokens: window, source: windowSource };
   }
   return budget.softMaxTokens === undefined ? null : { kind: "cap", tokens: budget.softMaxTokens };
 }

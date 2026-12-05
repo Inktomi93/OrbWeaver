@@ -1230,7 +1230,7 @@ test("a member a list spread into a Drizzle insert copies refutes nothing at the
   );
 });
 
-// resolve-cache.ts `prefixPlan`: a binding annotated with a union narrows to the option its literal fits, and a delete
+// packages/inference/src/plan/cache.ts `prefixPlan`: a binding annotated with a union narrows to the option its literal fits, and a delete
 // that breaks that literal widens the binding back to the union, so a later spread of it no longer fits its option. That
 // error is the write's cascade, named by the write, and leaves the member named-only.
 test("an error at a later use of a binding whose literal the delete broke is that write's cascade", { timeout: 120_000 }, async ({ plantedTree }) => {

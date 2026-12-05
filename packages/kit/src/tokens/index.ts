@@ -21,11 +21,6 @@ const CHARS_PER_TOKEN = 4;
 export const TOKEN_COUNT_MECHANISMS = ["endpoint", "quad-chars"] as const;
 export type TokenCountMechanism = (typeof TOKEN_COUNT_MECHANISMS)[number];
 
-/** The mechanism a route can offer, from the tokenize endpoint it states. */
-export function countMechanismOf(tokenizeApi: string | undefined): TokenCountMechanism {
-  return tokenizeApi === undefined ? "quad-chars" : "endpoint";
-}
-
 /**
  * The fraction of a HARD model window this estimate may be measured against.
  *

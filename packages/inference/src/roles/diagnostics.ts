@@ -3,10 +3,10 @@
 // `requireMethod`. Deliberately NOT inside the `provider.*` span: a probe or a list read is not inference,
 // and folding it into `providerDurationMs` would make "time spent generating" mean something else.
 
+import { requireBackend, requireMethod } from "../backends/dispatch.ts";
 import type { BackendRegistry, ProviderBackend } from "../contract/backend.ts";
 import type { ProviderDiagnostics } from "../contract/diagnostics.ts";
 import type { Resolved } from "../contract/resolved.ts";
-import { requireBackend, requireMethod } from "../registry/dispatch.ts";
 
 type DiagnosticFn<Req extends { readonly connection: Pick<Resolved, "wire"> }, Res> = (req: Req) => Promise<Res>;
 

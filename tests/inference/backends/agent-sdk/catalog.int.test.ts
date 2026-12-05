@@ -4,9 +4,10 @@
 import { CONNECTION_OP_CODES } from "@orb/contracts/inference";
 import { CLAUDE_OAUTH_TOKEN_ENV } from "@orb/contracts/preset";
 import { expect, test } from "@orb/testkit/node";
-import { createServerHarness, physicalSdkScenario } from "@orb/testkit/node/composed";
+import { physicalSdkScenario } from "@orb/testkit/node/composed";
 import { SECRET_BOX_TEST_KEY } from "@orb/testkit/node/helpers";
 import { vi } from "vitest";
+import { createServerHarness } from "../../roles/runtime.fixtures.ts";
 import {
   clearedRevokedKeyListsLive,
   keyRefusedAfterSuccessListsRefused,
@@ -20,7 +21,7 @@ import {
   replacedKeyListsAfresh,
   replacedKeySnapshotDoesNotOutliveRestart,
   replacedSharedTokenListsAfresh,
-} from "../../../inference-next/backends/agent-sdk/catalog-tenancy.fixtures.ts";
+} from "./catalog-tenancy.fixtures.ts";
 
 // A synthetic token of the real shape: the controlled daemon must see and redact exactly this value, so it cannot be an env read.
 // ast-grep-ignore: ts-hardcoded-secret
@@ -119,7 +120,7 @@ test("native catalog error prose remains readable, markup-free, control-free and
   expect(listing.reason.length).toBeLessThan(600);
 });
 
-// The tenancy cases are shared with the rebuilt package (catalog-tenancy.fixtures.ts owns them).
+// The tenancy cases are shared with the shipped package (catalog-tenancy.fixtures.ts owns them).
 test("two owners on two keys each list and resolve from their own key's catalog", async () => {
   await expect(ownersSeeTheirOwnCatalog(createServerHarness)).resolves.toBeUndefined();
 });

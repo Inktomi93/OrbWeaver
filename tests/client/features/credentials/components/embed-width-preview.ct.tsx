@@ -71,7 +71,11 @@ test("a width the new embedder cannot make is refused before a destructive confi
   await expect(confirm).toHaveCount(0);
   await expect(refusal).toContainText(VECTOR_WIDTH_FACT_NAME);
   expect(routes.count("connection.setBinding")).toBe(0);
-  expect(await caller.connection.listBindings()).toEqual(previous);
+  // A refusal leaves every binding and what it resolves to alone; the facts beside a capability may since have recorded
+  // a catalog read, which moves no value.
+  const boundTo = (rows: typeof previous): readonly unknown[] =>
+    rows.map(({ task, binding, resolved, unavailableCause }) => ({ task, binding, capability: resolved?.capability ?? null, unavailableCause }));
+  expect(boundTo(await caller.connection.listBindings())).toEqual(boundTo(previous));
 
   const boundId = previous.find((binding) => binding.task === "embed")?.binding?.connectionId;
   if (boundId === null || boundId === undefined) {

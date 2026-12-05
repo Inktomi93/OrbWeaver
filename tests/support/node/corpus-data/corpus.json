@@ -7340,6 +7340,186 @@
                 "localTextEncoding": { "version": 1, "maxTokens": 512, "pooling": "mean-normalized" }
               }
             },
+            "facts": {
+              "kind": "embedding",
+              "leaves": [
+                {
+                  "keys": ["dims"],
+                  "outcome": "stated",
+                  "value": 1024,
+                  "attempts": [
+                    { "source": "kind-floor", "role": "tier", "step": 0, "outcome": "estimated", "won": false, "value": 1024 },
+                    {
+                      "source": "curated",
+                      "role": "tier",
+                      "step": 2,
+                      "outcome": "stated",
+                      "won": true,
+                      "cite": {
+                        "dated": "2026-10-10",
+                        "cite": "backends/local-light/model-cache.ts serves q8 joint-space weights; text-windows.ts bounds native text passes and pools lossless windows"
+                      },
+                      "value": 1024
+                    }
+                  ]
+                },
+                {
+                  "keys": ["mrl"],
+                  "outcome": "stated",
+                  "value": true,
+                  "attempts": [
+                    { "source": "kind-floor", "role": "tier", "step": 0, "outcome": "estimated", "won": false, "value": false },
+                    {
+                      "source": "curated",
+                      "role": "tier",
+                      "step": 2,
+                      "outcome": "stated",
+                      "won": true,
+                      "cite": {
+                        "dated": "2026-10-10",
+                        "cite": "backends/local-light/model-cache.ts serves q8 joint-space weights; text-windows.ts bounds native text passes and pools lossless windows"
+                      },
+                      "value": true
+                    }
+                  ]
+                },
+                {
+                  "keys": ["maxInputTokens"],
+                  "outcome": "stated",
+                  "value": 8192,
+                  "attempts": [
+                    { "source": "kind-floor", "role": "tier", "step": 0, "outcome": "estimated", "won": false, "value": 512 },
+                    {
+                      "source": "curated",
+                      "role": "tier",
+                      "step": 2,
+                      "outcome": "stated",
+                      "won": true,
+                      "cite": {
+                        "dated": "2026-10-10",
+                        "cite": "backends/local-light/model-cache.ts serves q8 joint-space weights; text-windows.ts bounds native text passes and pools lossless windows"
+                      },
+                      "value": 8192
+                    }
+                  ]
+                },
+                {
+                  "keys": ["maxBatchInputs"],
+                  "outcome": "absent",
+                  "attempts": [{ "source": "kind-floor", "role": "tier", "step": 0, "outcome": "absent", "won": true }]
+                },
+                {
+                  "keys": ["input"],
+                  "outcome": "stated",
+                  "value": ["text", "image"],
+                  "attempts": [
+                    { "source": "kind-floor", "role": "tier", "step": 0, "outcome": "estimated", "won": false, "value": ["text"] },
+                    {
+                      "source": "curated",
+                      "role": "tier",
+                      "step": 2,
+                      "outcome": "stated",
+                      "won": true,
+                      "cite": {
+                        "dated": "2026-10-10",
+                        "cite": "backends/local-light/model-cache.ts serves q8 joint-space weights; text-windows.ts bounds native text passes and pools lossless windows"
+                      },
+                      "value": ["text", "image"]
+                    }
+                  ]
+                },
+                {
+                  "keys": ["output"],
+                  "outcome": "stated",
+                  "value": ["vector"],
+                  "attempts": [
+                    { "source": "kind-floor", "role": "tier", "step": 0, "outcome": "estimated", "won": false, "value": ["vector"] },
+                    {
+                      "source": "curated",
+                      "role": "tier",
+                      "step": 2,
+                      "outcome": "stated",
+                      "won": true,
+                      "cite": {
+                        "dated": "2026-10-10",
+                        "cite": "backends/local-light/model-cache.ts serves q8 joint-space weights; text-windows.ts bounds native text passes and pools lossless windows"
+                      },
+                      "value": ["vector"]
+                    }
+                  ]
+                },
+                {
+                  "keys": ["instructionAware"],
+                  "outcome": "stated",
+                  "value": false,
+                  "attempts": [
+                    { "source": "kind-floor", "role": "tier", "step": 0, "outcome": "estimated", "won": false, "value": false },
+                    {
+                      "source": "curated",
+                      "role": "tier",
+                      "step": 2,
+                      "outcome": "stated",
+                      "won": true,
+                      "cite": {
+                        "dated": "2026-10-10",
+                        "cite": "backends/local-light/model-cache.ts serves q8 joint-space weights; text-windows.ts bounds native text passes and pools lossless windows"
+                      },
+                      "value": false
+                    }
+                  ]
+                },
+                {
+                  "keys": ["dtype"],
+                  "outcome": "stated",
+                  "value": "q8",
+                  "attempts": [
+                    { "source": "kind-floor", "role": "tier", "step": 0, "outcome": "absent", "won": false },
+                    {
+                      "source": "curated",
+                      "role": "tier",
+                      "step": 2,
+                      "outcome": "stated",
+                      "won": true,
+                      "cite": {
+                        "dated": "2026-10-10",
+                        "cite": "backends/local-light/model-cache.ts serves q8 joint-space weights; text-windows.ts bounds native text passes and pools lossless windows"
+                      },
+                      "value": "q8"
+                    }
+                  ]
+                },
+                {
+                  "keys": ["localTextEncoding"],
+                  "outcome": "stated",
+                  "value": { "version": 1, "maxTokens": 512, "pooling": "mean-normalized" },
+                  "attempts": [
+                    { "source": "kind-floor", "role": "tier", "step": 0, "outcome": "absent", "won": false },
+                    {
+                      "source": "curated",
+                      "role": "tier",
+                      "step": 1,
+                      "outcome": "stated",
+                      "won": true,
+                      "cite": {
+                        "dated": "2026-10-10",
+                        "cite": "backends/local-light/text-windows.ts serves declared compatible encoders with the same tokenizer-checked native windows"
+                      },
+                      "value": { "version": 1, "maxTokens": 512, "pooling": "mean-normalized" }
+                    }
+                  ]
+                },
+                {
+                  "keys": ["promptScaffold"],
+                  "outcome": "absent",
+                  "attempts": [{ "source": "kind-floor", "role": "tier", "step": 0, "outcome": "absent", "won": true }]
+                },
+                {
+                  "keys": ["retrievalTaskType"],
+                  "outcome": "absent",
+                  "attempts": [{ "source": "kind-floor", "role": "tier", "step": 0, "outcome": "absent", "won": true }]
+                }
+              ]
+            },
             "requirement": { "ok": true }
           },
           "unavailableCause": null
@@ -7374,6 +7554,186 @@
                 "dtype": "q8",
                 "localTextEncoding": { "version": 1, "maxTokens": 512, "pooling": "mean-normalized" }
               }
+            },
+            "facts": {
+              "kind": "embedding",
+              "leaves": [
+                {
+                  "keys": ["dims"],
+                  "outcome": "stated",
+                  "value": 1024,
+                  "attempts": [
+                    { "source": "kind-floor", "role": "tier", "step": 0, "outcome": "estimated", "won": false, "value": 1024 },
+                    {
+                      "source": "curated",
+                      "role": "tier",
+                      "step": 2,
+                      "outcome": "stated",
+                      "won": true,
+                      "cite": {
+                        "dated": "2026-10-10",
+                        "cite": "backends/local-light/model-cache.ts serves q8 joint-space weights; text-windows.ts bounds native text passes and pools lossless windows"
+                      },
+                      "value": 1024
+                    }
+                  ]
+                },
+                {
+                  "keys": ["mrl"],
+                  "outcome": "stated",
+                  "value": true,
+                  "attempts": [
+                    { "source": "kind-floor", "role": "tier", "step": 0, "outcome": "estimated", "won": false, "value": false },
+                    {
+                      "source": "curated",
+                      "role": "tier",
+                      "step": 2,
+                      "outcome": "stated",
+                      "won": true,
+                      "cite": {
+                        "dated": "2026-10-10",
+                        "cite": "backends/local-light/model-cache.ts serves q8 joint-space weights; text-windows.ts bounds native text passes and pools lossless windows"
+                      },
+                      "value": true
+                    }
+                  ]
+                },
+                {
+                  "keys": ["maxInputTokens"],
+                  "outcome": "stated",
+                  "value": 8192,
+                  "attempts": [
+                    { "source": "kind-floor", "role": "tier", "step": 0, "outcome": "estimated", "won": false, "value": 512 },
+                    {
+                      "source": "curated",
+                      "role": "tier",
+                      "step": 2,
+                      "outcome": "stated",
+                      "won": true,
+                      "cite": {
+                        "dated": "2026-10-10",
+                        "cite": "backends/local-light/model-cache.ts serves q8 joint-space weights; text-windows.ts bounds native text passes and pools lossless windows"
+                      },
+                      "value": 8192
+                    }
+                  ]
+                },
+                {
+                  "keys": ["maxBatchInputs"],
+                  "outcome": "absent",
+                  "attempts": [{ "source": "kind-floor", "role": "tier", "step": 0, "outcome": "absent", "won": true }]
+                },
+                {
+                  "keys": ["input"],
+                  "outcome": "stated",
+                  "value": ["text", "image"],
+                  "attempts": [
+                    { "source": "kind-floor", "role": "tier", "step": 0, "outcome": "estimated", "won": false, "value": ["text"] },
+                    {
+                      "source": "curated",
+                      "role": "tier",
+                      "step": 2,
+                      "outcome": "stated",
+                      "won": true,
+                      "cite": {
+                        "dated": "2026-10-10",
+                        "cite": "backends/local-light/model-cache.ts serves q8 joint-space weights; text-windows.ts bounds native text passes and pools lossless windows"
+                      },
+                      "value": ["text", "image"]
+                    }
+                  ]
+                },
+                {
+                  "keys": ["output"],
+                  "outcome": "stated",
+                  "value": ["vector"],
+                  "attempts": [
+                    { "source": "kind-floor", "role": "tier", "step": 0, "outcome": "estimated", "won": false, "value": ["vector"] },
+                    {
+                      "source": "curated",
+                      "role": "tier",
+                      "step": 2,
+                      "outcome": "stated",
+                      "won": true,
+                      "cite": {
+                        "dated": "2026-10-10",
+                        "cite": "backends/local-light/model-cache.ts serves q8 joint-space weights; text-windows.ts bounds native text passes and pools lossless windows"
+                      },
+                      "value": ["vector"]
+                    }
+                  ]
+                },
+                {
+                  "keys": ["instructionAware"],
+                  "outcome": "stated",
+                  "value": false,
+                  "attempts": [
+                    { "source": "kind-floor", "role": "tier", "step": 0, "outcome": "estimated", "won": false, "value": false },
+                    {
+                      "source": "curated",
+                      "role": "tier",
+                      "step": 2,
+                      "outcome": "stated",
+                      "won": true,
+                      "cite": {
+                        "dated": "2026-10-10",
+                        "cite": "backends/local-light/model-cache.ts serves q8 joint-space weights; text-windows.ts bounds native text passes and pools lossless windows"
+                      },
+                      "value": false
+                    }
+                  ]
+                },
+                {
+                  "keys": ["dtype"],
+                  "outcome": "stated",
+                  "value": "q8",
+                  "attempts": [
+                    { "source": "kind-floor", "role": "tier", "step": 0, "outcome": "absent", "won": false },
+                    {
+                      "source": "curated",
+                      "role": "tier",
+                      "step": 2,
+                      "outcome": "stated",
+                      "won": true,
+                      "cite": {
+                        "dated": "2026-10-10",
+                        "cite": "backends/local-light/model-cache.ts serves q8 joint-space weights; text-windows.ts bounds native text passes and pools lossless windows"
+                      },
+                      "value": "q8"
+                    }
+                  ]
+                },
+                {
+                  "keys": ["localTextEncoding"],
+                  "outcome": "stated",
+                  "value": { "version": 1, "maxTokens": 512, "pooling": "mean-normalized" },
+                  "attempts": [
+                    { "source": "kind-floor", "role": "tier", "step": 0, "outcome": "absent", "won": false },
+                    {
+                      "source": "curated",
+                      "role": "tier",
+                      "step": 1,
+                      "outcome": "stated",
+                      "won": true,
+                      "cite": {
+                        "dated": "2026-10-10",
+                        "cite": "backends/local-light/text-windows.ts serves declared compatible encoders with the same tokenizer-checked native windows"
+                      },
+                      "value": { "version": 1, "maxTokens": 512, "pooling": "mean-normalized" }
+                    }
+                  ]
+                },
+                {
+                  "keys": ["promptScaffold"],
+                  "outcome": "absent",
+                  "attempts": [{ "source": "kind-floor", "role": "tier", "step": 0, "outcome": "absent", "won": true }]
+                },
+                {
+                  "keys": ["retrievalTaskType"],
+                  "outcome": "absent",
+                  "attempts": [{ "source": "kind-floor", "role": "tier", "step": 0, "outcome": "absent", "won": true }]
+                }
+              ]
             },
             "requirement": { "ok": true }
           },
@@ -7411,6 +7771,103 @@
                   "dynamicQuantized": true
                 }
               }
+            },
+            "facts": {
+              "kind": "rerank",
+              "leaves": [
+                {
+                  "keys": ["maxInputTokens"],
+                  "outcome": "stated",
+                  "value": 2048,
+                  "attempts": [
+                    { "source": "kind-floor", "role": "tier", "step": 0, "outcome": "estimated", "won": false, "value": 512 },
+                    {
+                      "source": "curated",
+                      "role": "tier",
+                      "step": 1,
+                      "outcome": "stated",
+                      "won": true,
+                      "cite": {
+                        "dated": "2026-10-03",
+                        "cite": "packages/contracts/src/inference/tasks.ts LOCAL_LIGHT_SEED_ROWS; config.json max_position_embeddings 7999; quality, window and cost in scripts/probes/reranker-swap/RESULTS.md, measured on x64 only (the arm64 file is untested)"
+                      },
+                      "value": 2048
+                    }
+                  ]
+                },
+                {
+                  "keys": ["input"],
+                  "outcome": "stated",
+                  "value": ["text"],
+                  "attempts": [
+                    { "source": "kind-floor", "role": "tier", "step": 0, "outcome": "estimated", "won": false, "value": ["text"] },
+                    {
+                      "source": "curated",
+                      "role": "tier",
+                      "step": 1,
+                      "outcome": "stated",
+                      "won": true,
+                      "cite": {
+                        "dated": "2026-10-03",
+                        "cite": "packages/contracts/src/inference/tasks.ts LOCAL_LIGHT_SEED_ROWS; config.json max_position_embeddings 7999; quality, window and cost in scripts/probes/reranker-swap/RESULTS.md, measured on x64 only (the arm64 file is untested)"
+                      },
+                      "value": ["text"]
+                    }
+                  ]
+                },
+                {
+                  "keys": ["instructionAware"],
+                  "outcome": "stated",
+                  "value": false,
+                  "attempts": [
+                    { "source": "kind-floor", "role": "tier", "step": 0, "outcome": "estimated", "won": false, "value": false },
+                    {
+                      "source": "curated",
+                      "role": "tier",
+                      "step": 1,
+                      "outcome": "stated",
+                      "won": true,
+                      "cite": {
+                        "dated": "2026-10-03",
+                        "cite": "packages/contracts/src/inference/tasks.ts LOCAL_LIGHT_SEED_ROWS; config.json max_position_embeddings 7999; quality, window and cost in scripts/probes/reranker-swap/RESULTS.md, measured on x64 only (the arm64 file is untested)"
+                      },
+                      "value": false
+                    }
+                  ]
+                },
+                {
+                  "keys": ["onnx"],
+                  "outcome": "stated",
+                  "value": {
+                    "head": "sentence-transformers",
+                    "dtype": "fp32",
+                    "files": { "x64": "model_quint8_avx2", "arm64": "model_qint8_arm64" },
+                    "revision": "b33e5ceb5110773ea9cf5e00c9bedc83a8c2afdd",
+                    "dynamicQuantized": true
+                  },
+                  "attempts": [
+                    { "source": "kind-floor", "role": "tier", "step": 0, "outcome": "absent", "won": false },
+                    {
+                      "source": "curated",
+                      "role": "tier",
+                      "step": 1,
+                      "outcome": "stated",
+                      "won": true,
+                      "cite": {
+                        "dated": "2026-10-03",
+                        "cite": "packages/contracts/src/inference/tasks.ts LOCAL_LIGHT_SEED_ROWS; config.json max_position_embeddings 7999; quality, window and cost in scripts/probes/reranker-swap/RESULTS.md, measured on x64 only (the arm64 file is untested)"
+                      },
+                      "value": {
+                        "head": "sentence-transformers",
+                        "dtype": "fp32",
+                        "files": { "x64": "model_quint8_avx2", "arm64": "model_qint8_arm64" },
+                        "revision": "b33e5ceb5110773ea9cf5e00c9bedc83a8c2afdd",
+                        "dynamicQuantized": true
+                      }
+                    }
+                  ]
+                }
+              ]
             },
             "requirement": { "ok": true }
           },
@@ -7480,6 +7937,19 @@
         },
         {
           "provider": {
+            "id": "claude-api",
+            "label": "Claude Agent SDK (API key)",
+            "auth": "apiKey",
+            "catalog": "url",
+            "metered": true,
+            "docsUrl": "https://docs.anthropic.com/en/docs/claude-code/sdk",
+            "features": { "concurrency": { "summarize": 4 } },
+            "routes": [{ "wire": "agent-sdk", "apis": ["agent-sdk"], "features": { "structuredMode": "anthropic-format" } }]
+          },
+          "available": true
+        },
+        {
+          "provider": {
             "id": "openai",
             "label": "OpenAI",
             "auth": "apiKey",
@@ -7490,7 +7960,7 @@
             "routes": [
               {
                 "wire": "openai-compat",
-                "dialect": "openai-compatible",
+                "dialect": "openai",
                 "apis": ["chat-completions"],
                 "serves": ["chat", "summarize", "structured", "embed", "generateImage", "buddy"],
                 "features": {
@@ -7503,7 +7973,7 @@
               },
               {
                 "wire": "openai-compat",
-                "dialect": "openai-compatible",
+                "dialect": "openai",
                 "apis": ["responses"],
                 "serves": ["chat", "summarize", "structured", "buddy"],
                 "features": { "effort": "reasoning_effort" }
@@ -13903,7 +14373,7 @@
     "stats.overview": [
       {
         "reasoningMs": 0,
-        "costUsd": 0.0005300000000000001,
+        "costUsd": 0.000541,
         "forkedChats": 2,
         "variantMessages": 1,
         "throughputTps": 0,
@@ -13941,7 +14411,7 @@
         "replies": 30,
         "swipes": 2,
         "genTimeMs": 0,
-        "costUsd": 0.0005300000000000001,
+        "costUsd": 0.000541,
         "avgSwipeDepth": 0,
         "swipeRate": 0.03333333333333333,
         "forkedChats": 2,
@@ -14052,7 +14522,7 @@
           "avgTtftMs": 0,
           "p90TtftMs": 0,
           "throughputTps": null,
-          "costUsd": null
+          "costUsd": 0.000011
         },
         {
           "model": "corpus-embed-v2",

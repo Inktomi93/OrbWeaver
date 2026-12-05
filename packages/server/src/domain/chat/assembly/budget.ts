@@ -221,7 +221,7 @@ export function buildAssemblyBudget(args: {
   readonly ceilingTokens: number;
   readonly reserveOutputTokens: number;
   readonly limit: ContextLimit | null;
-  /** The ceiling came from a GUESSED model window (`capability.context.windowEstimated`) — carried through so
+  /** The ceiling came from a GUESSED model window (its window fact's winner is an estimate) — carried through so
    *  the surface can refuse to draw a ratio against it. */
   readonly ceilingEstimated: boolean;
   /** How the fit counted the history row, from the same counter the next turn's fit uses. */

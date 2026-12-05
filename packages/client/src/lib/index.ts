@@ -93,6 +93,8 @@ export {
   connectionEditorRefusalLine,
   connectionFieldRefusalOf,
   editorPlacesRefusal,
+  refusesGuessedWindow,
+  SET_CONTEXT_WINDOW_NAME,
 } from "./connection-refusal.ts";
 export type { RoleConnectionFacts, RoleRequirementVerdict, RoleRow } from "./connection-roles.ts";
 export {
@@ -203,11 +205,12 @@ export {
   VECTOR_ROLES,
 } from "./embedder-rebuild.ts";
 export type { QuirkLeaf } from "./endpoint-feature-leaves.ts";
-export { ENDPOINT_FEATURE_LEAVES_BY_FIELD, PRICE_TIER_THRESHOLD_PATH } from "./endpoint-feature-leaves.ts";
+export { ENDPOINT_FEATURE_LEAVES_BY_FIELD, PRICE_TIER_THRESHOLD_KEYS } from "./endpoint-feature-leaves.ts";
 export { AppErrorBoundary } from "./error-boundary.tsx";
 export { numberEdit } from "./fact-bounds.ts";
 export { grouped, tokens } from "./fact-format.ts";
-export type { BooleanLabels, FactChoice, FactLeaf, FactRow } from "./fact-types.ts";
+export type { BooleanLabels, DeclaredKeys, FactChoice, FactLeaf, FactRow, FactSibling } from "./fact-types.ts";
+export { factRowId } from "./fact-types.ts";
 export { filteredCensus } from "./filtered-census.ts";
 export { fireOutcomeView } from "./fire-outcome-copy.ts";
 export { MESSAGE_TOOLS_LABEL, SIDECAR_PANELS_LABEL, SIDECAR_PANELS_NOUN } from "./flank-names.ts";

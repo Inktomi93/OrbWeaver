@@ -55,7 +55,7 @@ import { resolveUploadCaps } from "@orb/contracts/uploads";
 import type { ImportWorldInfoPort } from "@orb/contracts/world-info";
 import type { BuddyDatabaseHandle, DatabaseHandle } from "@orb/db/wiring";
 import { SEED_MANIFEST } from "@orb/default-content";
-import type { InferenceDeps, InferenceRuntime, Resolved, RoleClientsWithSignal } from "@orb/inference";
+import type { InferenceDeps, InferenceRuntime, Resolved, RoleClientsWithSignal, WireCaptureControl } from "@orb/inference";
 import { availableClaudeExecutable, claudeRuntimeScopeOf, createInferenceRuntime, toChatRequest } from "@orb/inference";
 import { createBinding } from "@orb/kit/binding";
 import type { AssetId, IdSource, UserId } from "@orb/kit/ids";
@@ -149,6 +149,7 @@ import {
   createBugReportDiagnosticsRead,
   createWireCaptureSpill,
   isWireCaptureEnabled,
+  isWireCaptureScoped,
   isWireReplyCaptureEnabled,
   recordTurnOutcome,
   recordWireCapture,
@@ -227,10 +228,6 @@ type InferenceSeams = Partial<Pick<InferenceDeps, "agentSdk" | "localLight" | "c
  * config + the `env` record inside `createServices`, never passed in one by one.
  */
 export interface ServicesDeps {
-  /** Which inference runtime this root builds. Absent ⇒ the shipped package's factory, which is what production and every
-   *  existing suite take. The rebuild's own mirror supplies the rebuilt package's factory, so its suites exercise the
-   *  package they mirror rather than the one it replaces; the swap passes the same field with no other edit. */
-  readonly inferenceRuntime?: typeof createInferenceRuntime | undefined;
   /** This root's logger (`createProcessSeams` builds it from the record's `LOG_LEVEL`; a test root builds its own).
    *  Every line this graph writes outside a request goes through it, and the settings cache rebinds its level. */
   readonly logger: Logger;
@@ -431,6 +428,9 @@ export interface ServicesResult extends AsyncDisposable {
    *  `/api/_debug/wire/captures` as `enabled` so a reader can tell an off recorder from a quiet one. Surfaced
    *  because the decision lives HERE, so no downstream reader re-reads the knob. */
   readonly wireCaptureOn: boolean;
+  /** The scoped capture's control when `WIRE_CAPTURE=scoped`, which the `/api/_debug/wire/capture` routes arm and
+   *  disarm; `undefined` for the whole-server switch and for no capture. */
+  readonly wireCaptureScope: WireCaptureControl | undefined;
   /** D259 — chat's signup-invite ops, for the local signup route. */
   readonly signupInvites: SignupInviteOps;
   /** The per-user local-light seed, surfaced for the signup route (it runs after the signup commit). */
@@ -717,8 +717,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     releaseAgentSdkCatalog: (ownerId, credentialId) => runtimeRef().catalogs.releaseAgentSdkCatalog(ownerId, credentialId),
   });
 
-  const buildRuntime = deps.inferenceRuntime ?? createInferenceRuntime;
-  const runtime = await buildRuntime({
+  const runtime = await createInferenceRuntime({
     random: deps.random,
     ...(deps.providerSeams ?? {}),
     beginEmbeddingAccounting: createRecordUsage({
@@ -758,6 +757,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     // The reply tap lives at the SEND BOUNDARY (it owns the 64 KiB cap and the by-value scrub); compose only
     // carries the verdict. A second opt-in on purpose — see the recorder's header.
     captureWireReply: wireReplyCaptureOn,
+    captureWireScoped: isWireCaptureScoped(deps.env),
     imageToPng: (bytes) => imageAdapter.transform(bytes, { format: "png" }),
     agentSdk: {
       // D8 `session_entries` write path — the sealed backend never touches @orb/db itself.
@@ -1898,5 +1898,6 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
       embedReindex.read().detachStaleSpaceReindex();
     },
     wireCaptureOn,
+    wireCaptureScope: runtime.wireCapture,
   };
 }

@@ -1,9 +1,10 @@
 // @subject packages/inference/src/capability/floor.ts
-// A hosted route keeps the fail-closed text-only input for a model nothing describes, and names that member assumed,
+// A hosted route keeps the fail-closed text-only input for a model nothing describes, and that member's fact is a guess,
 // so the editor and the add step can tell it from a model whose list or row states text only. An endpoint row's own
-// server posture is unchanged: an undescribed model there opens to image and video, and the mark names those two
-// members alone. A catalog member no request path carries (audio, file) never reaches the capability.
+// server posture is unchanged: an undescribed model there opens to image and video, and those two members' facts are
+// the guesses. A catalog member no request path carries (audio, file) never reaches the capability.
 import type { GenerationCapability } from "@orb/contracts/inference";
+import { isGuessed, leafAt, requireGenerationRead } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { createRuntimeRoot, RUNTIME_ENDPOINT, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
@@ -17,7 +18,11 @@ function listing(rows: readonly Record<string, unknown>[]): typeof fetch {
   };
 }
 
-type InputFacts = Pick<GenerationCapability, "input" | "modalitiesEstimated">;
+interface InputFacts {
+  readonly input: GenerationCapability["input"];
+  /** The members the connection takes whose fact stands on a guess. */
+  readonly guessed: GenerationCapability["input"];
+}
 
 async function inputOf(providerId: string, model: string, rows: readonly Record<string, unknown>[] = []): Promise<InputFacts> {
   await using root = await createRuntimeRoot({ providerFetch: listing(rows) });
@@ -25,36 +30,36 @@ async function inputOf(providerId: string, model: string, rows: readonly Record<
   const credential = await root.services.credentials.add({ principal, provider: providerId, key: RUNTIME_KEY });
   const baseUrl = providerId === "vllm" ? RUNTIME_ENDPOINT : null;
   const created = await root.services.connection.create({ principal, providerId, credentialId: credential.id, baseUrl, model });
-  const { capability } = await root.services.connection.capabilities({ principal, connectionId: created.id, signal: new AbortController().signal });
-  if (capability.kind !== "generation") {
-    throw new Error(`${model} resolved as ${capability.kind}`);
-  }
-  return { input: capability.generation.input, modalitiesEstimated: capability.generation.modalitiesEstimated };
+  const { generation, leaves } = requireGenerationRead(
+    await root.services.connection.capabilities({ principal, connectionId: created.id, signal: new AbortController().signal }),
+  );
+  return { input: generation.input, guessed: generation.input.filter((member) => isGuessed(leafAt(leaves, ["input"], member))) };
 }
 
-test("a hosted model nothing describes reads as text only, marked assumed", async () => {
-  expect(await inputOf("nanogpt", PLAIN_MODEL)).toEqual({ input: ["text"], modalitiesEstimated: ["text"] });
+test("a hosted model nothing describes reads as text only, a guess", async () => {
+  expect(await inputOf("nanogpt", PLAIN_MODEL)).toEqual({ input: ["text"], guessed: ["text"] });
 });
 
-test("a hosted model whose list states text only carries no mark", async () => {
+test("a hosted model whose list states text only guesses nothing", async () => {
   const stated = { id: PLAIN_MODEL, architecture: { ["input_modalities"]: ["text"], ["output_modalities"]: ["text"] } };
-  expect(await inputOf("nanogpt", PLAIN_MODEL, [stated])).toEqual({ input: ["text"], modalitiesEstimated: undefined });
+  expect(await inputOf("nanogpt", PLAIN_MODEL, [stated])).toEqual({ input: ["text"], guessed: [] });
 });
 
-test("a model a hosted catalog states as text only carries no mark", async () => {
+test("a model a hosted catalog states as text only guesses nothing", async () => {
   const stated = { id: PLAIN_MODEL, architecture: { ["input_modalities"]: ["text"], ["output_modalities"]: ["text"] }, ["supported_parameters"]: [] };
-  expect(await inputOf("openrouter", PLAIN_MODEL, [stated])).toEqual({ input: ["text"], modalitiesEstimated: undefined });
+  expect(await inputOf("openrouter", PLAIN_MODEL, [stated])).toEqual({ input: ["text"], guessed: [] });
 });
 
 test("a hosted row that names audio or file keeps only the members a turn routes", async () => {
   const stated = { id: PLAIN_MODEL, architecture: { ["input_modalities"]: ["text", "image", "audio", "file"], ["output_modalities"]: ["text"] } };
-  expect(await inputOf("nanogpt", PLAIN_MODEL, [stated])).toEqual({ input: ["text", "image"], modalitiesEstimated: undefined });
+  expect(await inputOf("nanogpt", PLAIN_MODEL, [stated])).toEqual({ input: ["text", "image"], guessed: [] });
 });
 
-test("a hosted model a curated row describes carries no mark", async () => {
-  expect(await inputOf("google", "gemini-2.5-flash")).toEqual({ input: ["text", "image", "video"], modalitiesEstimated: undefined });
+test("a hosted model a curated row describes guesses nothing", async () => {
+  expect(await inputOf("google", "gemini-2.5-flash")).toEqual({ input: ["text", "image", "video"], guessed: [] });
 });
 
-test("an undescribed model on the user's own server opens to image and video, naming those members assumed", async () => {
-  expect(await inputOf("vllm", PLAIN_MODEL)).toEqual({ input: ["text", "image", "video"], modalitiesEstimated: ["image", "video"] });
+test("an undescribed model on the user's own server opens to image and video, every member a guess", async () => {
+  // Nothing states the text member either: it stands on the kind floor, a guess on a hosted route and here alike.
+  expect(await inputOf("vllm", PLAIN_MODEL)).toEqual({ input: ["text", "image", "video"], guessed: ["text", "image", "video"] });
 });

@@ -56,6 +56,7 @@ export function createResolveEmbeddingConnection(runtime: EmbeddingRuntime, prin
     providerId: generationConnection.providerId,
     model: generationConnection.model,
     capability: generationConnection.capability,
+    facts: generationConnection.facts,
     api: generationConnection.api ?? ENCODER_IDENTITY_NO_API,
     wire: generationConnection.wire,
     baseUrl: generationConnection.baseUrl,

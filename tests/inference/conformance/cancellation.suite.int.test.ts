@@ -1,4 +1,4 @@
-// @subject packages/inference/src/registry/dispatch.ts
+// @subject packages/inference/src/backends/dispatch.ts
 // @subject packages/inference/src/backends/http/abort-flatten.ts
 import { expect, test } from "@orb/testkit/node";
 

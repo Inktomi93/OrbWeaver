@@ -6,7 +6,7 @@ import { brandedId, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { MESSAGE_ROLES } from "@orb/kit/message-role";
 import { z } from "zod";
 import { participantKindSchema, participantRoleSchema } from "#chat";
-import { buddyStepRefSchema, modelIdSchema, providerIdSchema } from "#inference";
+import { buddyStepRefSchema, chatApiSchema, modelIdSchema, NATIVE_CHAT_APIS, providerIdSchema, SAMPLER_ENVELOPES, wireSchema } from "#inference";
 import { rpgTraceRecordSchema } from "#rpg";
 
 const chatIdSchema = typeIdSchema(ID_PREFIX.chat);
@@ -42,6 +42,48 @@ export const wireCapturesResponseSchema = z.strictObject({
   captures: z.array(wireCaptureSchema).readonly(),
 });
 export type WireCapturesResponse = z.infer<typeof wireCapturesResponseSchema>;
+
+/** The scoped capture's three routes: its armed state, and the two writes that arm and disarm it. */
+export const WIRE_CAPTURE_SCOPE_ROUTES = {
+  state: "/api/_debug/wire/capture",
+  arm: "/api/_debug/wire/capture/arm",
+  disarm: "/api/_debug/wire/capture/disarm",
+} as const;
+
+/** The cap on a scope write's body: an arm body is one target and a count, so anything near this is not one. */
+export const WIRE_CAPTURE_SCOPE_MAX_BODY_BYTES = 4096;
+
+/** The most turns one scoped capture may be armed for: a scope is a bounded look at a route, never a standing tap. */
+const WIRE_CAPTURE_ARM_TURNS_MAX = 100;
+
+/** What a scoped capture is armed for: one connection, or every route that carries the members the match names. A
+ *  member the match leaves out matches any route; a `null` member matches a route that states none. */
+const captureTargetSchema = z.union([
+  z.strictObject({ connectionId: typeIdSchema(ID_PREFIX.userConnection) }),
+  z.strictObject({
+    route: z.strictObject({
+      provider: providerIdSchema.optional(),
+      wire: wireSchema.optional(),
+      api: chatApiSchema.nullable().optional(),
+      nativeChat: z.enum(NATIVE_CHAT_APIS).nullable().optional(),
+      samplerEnvelope: z.enum(SAMPLER_ENVELOPES).nullable().optional(),
+    }),
+  }),
+]);
+
+export type CaptureTarget = z.infer<typeof captureTargetSchema>;
+
+/** The `POST /api/_debug/wire/capture/arm` body: capture the target's next `turns` turns. */
+export const wireCaptureArmInputSchema = z.strictObject({ target: captureTargetSchema, turns: z.int().min(1).max(WIRE_CAPTURE_ARM_TURNS_MAX) });
+
+/** The `GET /api/_debug/wire/capture` response, and the answer to an arm or a disarm: each armed target with the turns it
+ *  still captures, so a spent target is not listed. `scoped` is false when the server runs the whole-server switch or no
+ *  capture at all, and then nothing can be armed. */
+export const wireCaptureScopeResponseSchema = z.strictObject({
+  scoped: z.boolean(),
+  armed: z.array(z.strictObject({ target: captureTargetSchema, remaining: z.int().positive() })).readonly(),
+});
+export type WireCaptureScopeResponse = z.infer<typeof wireCaptureScopeResponseSchema>;
 
 /** The `GET /api/_debug/rpg/traces` response: the recorder ring, oldest first. */
 export const rpgTracesResponseSchema = z.strictObject({ count: z.int(), events: z.array(rpgTraceRecordSchema).readonly() });

@@ -253,7 +253,7 @@ function ridesBody(knob: SamplerKnob): knob is Exclude<SamplerKnob, V4SamplerKno
  *  Derived from {@link SAMPLER_KNOBS}, so a new knob rides the body without a second list to keep. */
 export const BODY_SAMPLER_KNOBS: readonly Exclude<SamplerKnob, V4SamplerKnob>[] = SAMPLER_KNOBS.filter(ridesBody);
 
-export const reasoningCapabilitySchema = z
+const reasoningCapabilitySchema = z
   .object({
     mode: reasoningModeSchema,
     /** The on/off axis (NOT `effort:'none'`). */
@@ -297,7 +297,7 @@ export type ReasoningCapability = z.infer<typeof reasoningCapabilitySchema>;
 
 // Turn/message-array capabilities, keyed on (wire-shape × model). Every cell is MEASURED or fail-closed
 //  (D68/D69): absent `turns` ⇒ `TURNS_FLOOR`.
-export const turnsCapabilitySchema = z
+const turnsCapabilitySchema = z
   .object({
     /** The wire continues a DELIVERED trailing-assistant row. `true` authorizes the transport to send its
      *  continuation spelling (`features.prefill`); a template-driven engine that lacks it silently renders
@@ -336,8 +336,8 @@ export const turnsCapabilitySchema = z
   .strip();
 export type TurnsCapability = z.infer<typeof turnsCapabilitySchema>;
 
-/** The `turns` cells a preset's message handling and a continue read, whose provenance synthesis records
- *  (`turnsEstimated`): an unmeasured model must not clamp a user's choice to a guess. */
+/** The `turns` cells a preset's message handling and a continue read by provenance (`isTurnEstimated`): an unmeasured
+ *  model must not clamp a user's choice to a guess. */
 export const ESTIMABLE_TURNS = [
   "assistantPrefill",
   "midConversationSystem",
@@ -361,7 +361,7 @@ export type EstimableTurn = (typeof ESTIMABLE_TURNS)[number];
  *  reads it as no constraint), so a turn that asks for none offers no tools there. `parallelControl: false` = a
  *  request's `parallel_tool_calls: false` reaches no model on this server, so it is dropped by name. Absent ⇒
  *  honoured, like the forced forms. Read through `acceptsNoneToolChoice` / `honoursParallelControl`. */
-export const toolsCapabilitySchema = z
+const toolsCapabilitySchema = z
   .object({
     parallel: z.boolean(),
     silencesProse: z.boolean().optional(),
@@ -373,7 +373,6 @@ export const toolsCapabilitySchema = z
     requiresReasoningOff: z.boolean().optional(),
   })
   .strip();
-export type ToolsCapability = z.infer<typeof toolsCapabilitySchema>;
 
 /** The members of the closed modality axis a chat turn can CARRY: `image` gates the multimodal send and `video`
  *  likewise. `audio` and `file` stay in the axis for an embedder and for the media a message may hold, but no request
@@ -437,11 +436,9 @@ export const generationCapabilitySchema = z
     tools: toolsCapabilitySchema.optional(),
     output: z
       .object({
+        /** The reply cap. Where it came from (a guess, the user's override) is its fact's winning attempt, read through
+         *  {@link outputLimitSource}. */
         maxTokens: rangeSchema,
-        /** `maxTokens` is the kind floor's guess: no tier above it stated a cap. A surface showing it must say so. */
-        maxTokensEstimated: z.boolean().optional(),
-        /** `maxTokens` is the connection's own `declared` override: the user stated it. Read through {@link outputLimitSource}. */
-        maxTokensDeclared: z.boolean().optional(),
         /** The structured CARRIERS this route accepts, spelled as the shapes a plan can choose from: a native JSON
          *  schema, a `json_object` mode (a JSON object and nothing else), a forced tool whose arguments are the
          *  schema, and a prompted shape (the request asks in prose and parses the reply). A set, not a boolean: a
@@ -477,22 +474,17 @@ export const generationCapabilitySchema = z
      *  leaves that parameter at its own default rather than refusing the turn. */
     image: imageCapabilitySchema.optional(),
     /** `window` = the model's TOTAL context in tokens (input + output), the quantity a vendor states as "context
-     *  length" and every route advertises. `windowEstimated` marks a FALLBACK GUESS (cold catalog, no declared
-     *  window) — the history FIT still runs against it, but a "used / window" surface must say so. */
+     *  length" and every route advertises. A FALLBACK GUESS (cold catalog, no declared window) is its fact's winning
+     *  attempt, read through {@link contextLimitSource}: the history FIT still runs against it, but a "used / window"
+     *  surface must say so. */
     context: z
       .object({
         window: z.number().positive(),
-        windowEstimated: z.boolean().optional(),
-        /** `window` is the connection's own `declared` override: the user stated it. Read through {@link contextLimitSource}. */
-        windowDeclared: z.boolean().optional(),
         /** The most INPUT a request may carry, where a vendor states it (`Maximum input tokens`) or it follows from
          *  the vendor's own pair: window − max output. NOT the total `window`: the history fit, the buddy substrate
          *  and the preset hint read this for prompt room, and subtracting the reply reserve from `window` on a route
          *  whose input cap already excludes it loses that room twice. Read through {@link maxInputTokensOf}. */
         maxInputTokens: z.int().positive().optional(),
-        /** `maxInputTokens` is the vendor's pair arithmetic (`window − output.maxTokens.max`), not a separately stated
-         *  figure. A surface showing it says so. */
-        inputDerived: z.boolean().optional(),
         /** The route sends the window with each request (Ollama's native `num_ctx`), so a preset's Max context tokens
          *  sets the window the server runs, up to `max`, the model's trained maximum. Absent (another route, or a server
          *  that states no trained maximum) ⇒ the window stands and the preset can only lower the fit. Read through
@@ -503,18 +495,13 @@ export const generationCapabilitySchema = z
         sendsWindow: z.boolean().optional(),
       })
       .strip(),
-    /** The `input` members that are a GUESS — a floor's fail-closed set, or a member the endpoint posture added — so a
-     *  surface can say which member is assumed instead of marking the whole set from one fact. Absent ⇒ every member
-     *  was stated. (A catalog's unknown word is dropped by the parser; the members left are the stated ones.) */
-    modalitiesEstimated: z.array(generationInputModalitySchema).optional(),
     /** The route shortens the chat on the provider's side when a preset asks (`providerContextCompression`). A
      *  route fact, stamped after synthesis like `reasoning.seedable`. */
     contextCompression: z.boolean().optional(),
+    /** A cell no evidence tier stated holds {@link TURNS_FLOOR}'s fail-closed guess, which its fact's winning attempt
+     *  names. A preset's role handling is clamped only against a STATED floor (`turnsLevelFor`), and a guessed prefill
+     *  cell does not block a continue. */
     turns: turnsCapabilitySchema.optional(),
-    /** The `turns` cells no evidence tier stated, so they hold {@link TURNS_FLOOR}'s fail-closed guess. A preset's
-     *  role handling is clamped only against a STATED floor (`turnsLevelFor`), and an estimated prefill cell does
-     *  not block a continue. Absent ⇒ every cell was stated. */
-    turnsEstimated: z.array(z.enum(ESTIMABLE_TURNS)).optional(),
   })
   .strip();
 export type GenerationCapability = z.infer<typeof generationCapabilitySchema>;
@@ -541,6 +528,6 @@ export const GENERATION_FLOOR: GenerationCapability = {
   sampling: {},
   input: ["text"],
   output: { maxTokens: { min: 1, max: 4096 }, modalities: ["text"] },
-  context: { window: 8192, windowEstimated: true },
+  context: { window: 8192 },
   turns: { ...TURNS_FLOOR },
 };

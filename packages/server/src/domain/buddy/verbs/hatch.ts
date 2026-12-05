@@ -66,7 +66,7 @@ export function createHatch(ctx: BuddyContext): BuddyService["hatch"] {
 
 // The judge's refusals that still name a model for the buddy role: the user can fix the row it names, so the picker
 // offers it rather than hiding a connection the person owns.
-const PICKABLE_REFUSALS: readonly string[] = [CONNECTION_OP_CODES.backgroundRefused, CONNECTION_OP_CODES.windowEstimated];
+const PICKABLE_REFUSALS: readonly string[] = [CONNECTION_OP_CODES.backgroundRefused, CONNECTION_OP_CODES.windowGuessed];
 // The judge's refusals that rule a row out: a model that cannot serve the role, or a row gone since the list was read.
 const UNPICKABLE_REFUSALS: readonly string[] = [CONNECTION_OP_CODES.taskUnservable, CONNECTION_OP_CODES.notFound];
 

@@ -14,8 +14,7 @@ import type { Resolved } from "../contract/resolved.ts";
 import type { EmbedRequest, RoleClientsWithSignal, StructuredCallOptions, SummarizeCallOptions, TaskSampling } from "../contract/roles.ts";
 import type { BindRoleClients, InferenceLog } from "../contract/runtime.ts";
 import type { ResolverContext } from "../contract/task-resolution.ts";
-import { resolveEmbed } from "../funnel/resolve-embed.ts";
-import { NoConnectionError, resolveTask } from "../resolve/resolve-task.ts";
+import { NoConnectionError, resolveEmbed, resolveTask } from "../resolve/index.ts";
 
 /** The caller's options onto the backend request. The role surface speaks `maxOutputTokens` (the posture
  *  vocabulary); the backend request keeps `maxTokens`, so this is the one place the name changes. */

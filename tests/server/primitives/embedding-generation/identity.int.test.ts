@@ -1,16 +1,16 @@
 // @subject packages/server/src/primitives/embedding-generation/index.ts
 // The generation id names the CONCRETE ENCODER that produced a vector, so it hashes exactly the facts that define
-// the vector space. An estimation mark (`windowEstimated`, `dimsEstimated`) and the input/batch limits say how
-// much text a request may carry, not what geometry the reply lands in: reading the same OpenRouter embedder with a
-// warm catalogue and again after a failed refresh must mint the SAME id, or every cold read queues a reindex of a
-// library nothing moved. A real space change still mints a new id.
+// the vector space. Whether a leaf is a guess, and the input/batch limits, say how much text a request may carry and
+// how sure the read is, not what geometry the reply lands in: reading the same OpenRouter embedder with a warm
+// catalogue and again after a failed refresh must mint the SAME id, or every cold read queues a reindex of a library
+// nothing moved. A real space change still mints a new id.
 
 import type { Principal } from "@orb/contracts/identity";
 import type { Capability } from "@orb/contracts/inference";
-import { BUILTIN_PROVIDERS, EMBEDDING_FLOOR, embedDtypeOf, embedSpaceOf, providerDialect } from "@orb/contracts/inference";
+import { BUILTIN_PROVIDERS, EMBEDDING_FLOOR, embedDtypeOf, embedSpaceOf, isGuessed, leafAt, providerDialect } from "@orb/contracts/inference";
 import type { Resolved } from "@orb/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
-import { PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
+import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
@@ -55,16 +55,12 @@ function idOfCapability(capability: Capability): string {
   });
 }
 
-test("the estimation marks and request limits a cold catalogue adds do not move the generation id", () => {
+test("the request limits a cold catalogue changes do not move the generation id", () => {
   const stated = idOfCapability(capabilityOf());
-  // The pair a warm → cold catalogue read produces: the window falls to the floor and marks itself guessed, the width
-  // mark appears, and a batch bound disappears. None of it changes a vector.
-  const estimated = idOfCapability(
-    capabilityOf({ ...EMBEDDING_FLOOR, dims: STATED.dims, dimsEstimated: true, maxBatchInputs: 64, input: ["text"], output: ["vector"] }),
-  );
+  // The pair a warm → cold catalogue read produces: the window falls to the floor and a batch bound appears. Neither
+  // changes a vector.
+  const estimated = idOfCapability(capabilityOf({ ...EMBEDDING_FLOOR, dims: STATED.dims, maxBatchInputs: 64, input: ["text"], output: ["vector"] }));
   expect(estimated).toBe(stated);
-  // A mark clearing alone (a catalogue that starts stating what it used to guess) also keeps the id.
-  expect(idOfCapability(capabilityOf({ dimsEstimated: true, windowEstimated: true }))).toBe(stated);
 });
 
 test("a fact that changes the vector space moves the generation id", () => {
@@ -124,6 +120,10 @@ async function resolveEmbed(root: ServerTestHarness, principal: Principal, conne
   return resolved;
 }
 
+function windowGuessed(resolved: Resolved): boolean | undefined {
+  return resolved.facts.kind === "embedding" ? isGuessed(leafAt(resolved.facts.leaves, ["maxInputTokens"])) : undefined;
+}
+
 function generationOfSnapshot(root: ServerTestHarness, connection: Resolved): string {
   return generationIdOf({
     ownerId: root.ownerId,
@@ -134,8 +134,10 @@ function generationOfSnapshot(root: ServerTestHarness, connection: Resolved): st
   });
 }
 
-test("the same OpenRouter embedder mints one generation id warm and cold", async () => {
-  let up = true;
+test("the same OpenRouter embedder mints one generation id cold and warm", async () => {
+  // Cold first: the mirror keeps its last good snapshot through a failed refresh, so only a catalogue that was never
+  // read leaves the window to the floor.
+  let up = false;
   const host = catalogHost(() => up);
   await using root = await createServerHarness({
     startJobs: false,
@@ -152,24 +154,24 @@ test("the same OpenRouter embedder mints one generation id warm and cold", async
     credentialId: credential.id,
     baseUrl: null,
     model: EMBEDDING_MODEL,
-    // The width is the deployment's statement; the window is left to the catalogue so the warm/cold pair can differ.
+    // The width is the deployment's statement; the window is left to the catalogue so the cold/warm pair can differ.
     declared: { kind: "embedding", embedding: { dims: EMBEDDING_ID } },
     allowBackground: true,
   });
 
+  const cold = await resolveEmbed(root, principal, row.id);
+  const coldCapability = cold.capability.kind === "embedding" ? cold.capability.embedding : null;
+  // Positive control: the cold read fell back to the floor's guess, so the pair is not trivially equal.
+  expect(coldCapability).toMatchObject({ maxInputTokens: EMBEDDING_FLOOR.maxInputTokens });
+  expect(windowGuessed(cold)).toBe(true);
+
+  up = true;
+  await root.services.connection.refreshCatalog({ providerId: provider.id });
   const warm = await resolveEmbed(root, principal, row.id);
   const warmCapability = warm.capability.kind === "embedding" ? warm.capability.embedding : null;
   // Positive control: the catalogue's window won the fold, so this arm really read the warm mirror.
   expect(warmCapability).toMatchObject({ maxInputTokens: CONTEXT_LENGTH });
-  expect(warmCapability?.windowEstimated).toBeUndefined();
-
-  up = false;
-  await root.services.connection.refreshCatalog({ providerId: provider.id });
-  const cold = await resolveEmbed(root, principal, row.id);
-  const coldCapability = cold.capability.kind === "embedding" ? cold.capability.embedding : null;
-  // Positive control: the cold read fell back to the floor and marked it guessed, so the pair is not trivially equal.
-  expect(coldCapability).toMatchObject({ maxInputTokens: EMBEDDING_FLOOR.maxInputTokens, windowEstimated: true });
-  expect(present(coldCapability).maxInputTokens).not.toBe(CONTEXT_LENGTH);
+  expect(windowGuessed(warm)).toBe(false);
 
   expect(generationOfSnapshot(root, cold)).toBe(generationOfSnapshot(root, warm));
 });
@@ -216,14 +218,12 @@ const STORED_ENCODERS: readonly StoredEncoder[] = [
     generation: "00ddaeeda143903354c1c770d7f1c38ffab0b764e254bcdad522d28ecd3193bb",
   },
   {
-    name: "the same encoder read cold, with its estimation marks set",
+    name: "the same encoder read cold, its window at the floor and no batch bound",
     connection: { providerId: "vllm", model: "Qwen/Qwen3-VL-Embedding-2B", baseUrl: "http://127.0.0.1:8704/v1" },
     embedding: {
       dims: 2048,
       mrl: true,
       maxInputTokens: 512,
-      windowEstimated: true,
-      dimsEstimated: true,
       input: ["text", "image"],
       output: ["vector"],
       instructionAware: true,

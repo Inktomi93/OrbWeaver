@@ -1,13 +1,12 @@
 // @subject packages/inference/src/backends/agent-sdk/env.ts
 // @subject packages/inference/src/backends/agent-sdk/index.ts
 // @subject packages/inference/src/backends/agent-sdk/catalog.ts
-// The shipped package's column of the agent-sdk child-credential cases: the same cases the rebuilt package runs
-// (`tests/inference-next/backends/agent-sdk/child-credential.fixtures.ts` owns them), under the shipped runtime's root.
+// The rebuilt package's column of the agent-sdk child-credential cases (child-credential.fixtures.ts owns them).
 import { AGENT_SDK_AUTHS } from "@orb/contracts/inference";
 import { CLAUDE_CHILD_PINNED_ENV_KEYS } from "@orb/contracts/preset";
 import { toChatRequest } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
-import { createServerHarness } from "@orb/testkit/node/composed";
+import { createServerHarness } from "../../roles/runtime.fixtures.ts";
 import {
   apiKeyConnectionsKeepApartDirs,
   childCarriesItsOwnCredential,
@@ -17,7 +16,7 @@ import {
   presetHatchChildEnv,
   REFUSED_AGENT_SDK_AUTHS,
   reflectedApiKeyIsScrubbed,
-} from "../../../inference-next/backends/agent-sdk/child-credential.fixtures.ts";
+} from "./child-credential.fixtures.ts";
 
 test.each(AGENT_SDK_AUTHS)("a %s row's child carries exactly its connection's credential, never one the host env holds", async (auth) => {
   await expect(childCarriesItsOwnCredential(createServerHarness, auth)).resolves.toBeUndefined();

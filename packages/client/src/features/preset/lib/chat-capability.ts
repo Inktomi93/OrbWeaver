@@ -3,8 +3,11 @@
 // renders the GENERATION descriptor; a chat binding that resolved an embedding-kind row is `undefined` here
 // (the server's requirement check refuses it upstream — this is the read seam's honest narrowing).
 
-import type { GenerationCapability, ResolvedConnectionView } from "@orb/contracts/inference";
+import type { GenerationRead, ResolvedConnectionView } from "@orb/contracts/inference";
 
-export function chatCapabilityOf(view: ResolvedConnectionView | undefined): GenerationCapability | undefined {
-  return view?.capability.kind === "generation" ? view.capability.generation : undefined;
+/** The generation capability beside its facts, which say which of its limits and turn cells are guesses. */
+export function chatReadOf(view: ResolvedConnectionView | undefined): GenerationRead | undefined {
+  return view?.capability.kind === "generation" && view.facts.kind === "generation"
+    ? { generation: view.capability.generation, leaves: view.facts.leaves }
+    : undefined;
 }

@@ -76,25 +76,25 @@ test("the seal binds the callers and the code that folds the request, never infr
   expect(await inScope("packages/server/src/entry/compose/thing.ts")).toBe(true);
   expect(await inScope("packages/inference/src/funnel/resolve-side-gen.ts")).toBe(true);
   expect(await inScope("packages/inference/src/roles/side-gen.ts")).toBe(true);
-  expect(await inScope("packages/inference-next/src/resolve/side-gen.ts")).toBe(true);
-  expect(await inScope("packages/inference-next/src/roles/side-gen.ts")).toBe(true);
-  expect(await inScope("packages/inference-next/src/plan/request.ts")).toBe(true);
+  expect(await inScope("packages/inference/src/resolve/side-gen.ts")).toBe(true);
+  expect(await inScope("packages/inference/src/roles/side-gen.ts")).toBe(true);
+  expect(await inScope("packages/inference/src/plan/request.ts")).toBe(true);
   expect(await inScope("packages/server/src/infra/providers/backends/wire.ts")).toBe(false);
-  expect(await inScope("packages/inference-next/src/backends/openai-compat/chat.ts")).toBe(false);
-  expect(await inScope("packages/inference-next/src/capability/sources/curated/local-servers.ts")).toBe(false);
+  expect(await inScope("packages/inference/src/backends/openai-compat/chat.ts")).toBe(false);
+  expect(await inScope("packages/inference/src/capability/sources/curated/local-servers.ts")).toBe(false);
   expect(await inScope("packages/server/src/domain/chat/verbs/posture.test.ts")).toBe(false);
 });
 
 test.for([
   ["the funnel's fold", "packages/inference/src/funnel/resolve-side-gen.ts"],
-  ["the rebuilt side-gen fold", "packages/inference-next/src/resolve/side-gen.ts"],
-  ["the rebuilt role client", "packages/inference-next/src/roles/side-gen.ts"],
-  ["the rebuilt request planner", "packages/inference-next/src/plan/request.ts"],
+  ["the rebuilt side-gen fold", "packages/inference/src/resolve/side-gen.ts"],
+  ["the rebuilt role client", "packages/inference/src/roles/side-gen.ts"],
+  ["the rebuilt request planner", "packages/inference/src/plan/request.ts"],
 ] as const)("a planted literal in %s is refused", async ([, path]) => {
   expect(await findings("export const opts = { temperature: 0.3 };\n", path)).toHaveLength(1);
 });
 
 test("a curated row's stated sampling default is not refused", async () => {
   const row = "export const row = { sampling: { temperature: 1, topP: 1 } };\n";
-  expect(await findings(row, "packages/inference-next/src/capability/sources/curated/local-servers.ts")).toEqual([]);
+  expect(await findings(row, "packages/inference/src/capability/sources/curated/local-servers.ts")).toEqual([]);
 });

@@ -6,26 +6,60 @@ import type { CapabilityOverrideInput } from "@orb/contracts/inference";
 import { REASONING_DISPLAY_MODES } from "@orb/contracts/inference";
 
 /** The Claude ids measured to take a `system` row inside `messages` (matrix §7, handling (b)): a tail row and a
- *  legal mid-array row both return 200 on the direct wire. Anchored so an unmeasured sibling (a point release, a
- *  dated snapshot) stays on the fail-closed family cell. haiku-4-5 is absent: it 400s any system row. */
+ *  legal mid-array row both return 200 on the direct wire. Anchored so an unmeasured point release stays on the
+ *  fail-closed family cell; a dated snapshot is its generation at a fixed version and reads this row through the
+ *  model key. haiku-4-5 is absent: it 400s any system row. */
 const SYSTEM_ROW_MODELS = "^(anthropic/)?claude[-/](opus-5([-.]5)?|fable-5([-.]1)?|sonnet-5([-.]5)?|opus-4[-.]8)$";
 
 /** The subset of {@link SYSTEM_ROW_MODELS} measured to OBEY a tail system row, not only accept it: sonnet-5 and
  *  opus-4-8 return 200 and ignore the row's instruction, so their trailing system rows fold to user text. */
 const TAIL_SYSTEM_MODELS = "^(anthropic/)?claude[-/](opus-5([-.]5)?|fable-5([-.]1)?|sonnet-5[-.]5)$";
 
-/** The Claude ids that continue a trailing assistant row: 4.5 and older, optionally a dated snapshot or an OpenRouter
- *  `:variant`. 4.6 and later refuse it with a 400 and stay on the family cell. */
-const PREFILL_MODELS = "^(anthropic/)?claude[-/](sonnet-4([-.]5)?|opus-4[-.][15]|haiku-4[-.]5)(-20[0-9]{6})?(:[a-z-]+)?$";
+/** The Claude ids that continue a trailing assistant row: 4.5 and older, optionally an OpenRouter `:variant`; a dated
+ *  snapshot reads its generation through the model key. 4.6 and later refuse it with a 400 and stay on the family cell. */
+const PREFILL_MODELS = "^(anthropic/)?claude[-/](sonnet-4([-.]5)?|opus-4[-.][15]|haiku-4[-.]5)(:[a-z-]+)?$";
 
 /** The Claude generations released before preserved thinking became the rule for new models, which run no prefix
- *  check: an exact generation, optionally a snapshot dated before 2026-10-01 and an OpenRouter `:variant`. Every
- *  other Claude id is prefix-bound by the row that reads this, so a later release fails closed to `drop_block`.
- *  Opus 5.5, Fable 5.1 and Sonnet 5.5 are absent: they run the check and state it on their own rows. */
+ *  check: an exact generation, optionally an OpenRouter `:variant`. A dated snapshot is its generation at a fixed
+ *  version, so it reads this list through the model key and inherits the generation's behaviour. Every other Claude
+ *  id is prefix-bound by the row that reads this, so a later release fails closed to `drop_block`. Opus 5.5, Fable 5.1
+ *  and Sonnet 5.5 are absent: they run the check and state it on their own rows. */
 const UNCHECKED_GENERATIONS = "(instant|[123])([-.].*)?|opus-4([-.][015678])?|sonnet-4([-.][056])?|haiku-4[-.]5|(opus|sonnet|fable|mythos)-5";
-const UNCHECKED_MODELS = `(${UNCHECKED_GENERATIONS})(-20(1[0-9]|2[0-5])[0-9]{4}|-20260[0-9]{3})?(:[a-z-]+)?$`;
+const UNCHECKED_MODELS = `(${UNCHECKED_GENERATIONS})(:[a-z-]+)?$`;
 
+const HAIKU_5_5 = "^(anthropic/)?claude[-/].*haiku-5[-.]5(?![0-9])";
 const SONNET_5_5 = "^(anthropic/)?claude[-/].*sonnet-5[-.]5(?![0-9])";
+
+interface FlatPrice {
+  /** The model key: family and version, the dotted spelling the key fold gives a dated or dashed id. */
+  readonly model: string;
+  readonly inputPerMTok: number;
+  readonly outputPerMTok: number;
+  readonly cacheReadPerMTok: number;
+  /** The 5m write rate, the retention a turn sends. */
+  readonly cacheWritePerMTok: number;
+}
+
+/** The direct models priced flat per 1M tokens at every prompt length. The retired generations (Opus 4.1 and 4, Sonnet 4.5
+ *  and 4) are absent: the direct API no longer serves them. */
+const FLAT_PRICES: readonly FlatPrice[] = [
+  { model: "fable-5.2", inputPerMTok: 8, outputPerMTok: 40, cacheReadPerMTok: 0.2, cacheWritePerMTok: 10 },
+  { model: "mythos-5.2", inputPerMTok: 8, outputPerMTok: 40, cacheReadPerMTok: 0.2, cacheWritePerMTok: 10 },
+  { model: "fable-5.1", inputPerMTok: 10, outputPerMTok: 50, cacheReadPerMTok: 0.25, cacheWritePerMTok: 12.5 },
+  { model: "mythos-5.1", inputPerMTok: 10, outputPerMTok: 50, cacheReadPerMTok: 0.25, cacheWritePerMTok: 12.5 },
+  { model: "fable-5", inputPerMTok: 10, outputPerMTok: 50, cacheReadPerMTok: 1, cacheWritePerMTok: 12.5 },
+  { model: "mythos-5", inputPerMTok: 10, outputPerMTok: 50, cacheReadPerMTok: 1, cacheWritePerMTok: 12.5 },
+  { model: "opus-5.5", inputPerMTok: 4, outputPerMTok: 20, cacheReadPerMTok: 0.2, cacheWritePerMTok: 5 },
+  { model: "opus-5", inputPerMTok: 5, outputPerMTok: 25, cacheReadPerMTok: 0.5, cacheWritePerMTok: 6.25 },
+  { model: "opus-4.8", inputPerMTok: 5, outputPerMTok: 25, cacheReadPerMTok: 0.5, cacheWritePerMTok: 6.25 },
+  { model: "opus-4.7", inputPerMTok: 5, outputPerMTok: 25, cacheReadPerMTok: 0.5, cacheWritePerMTok: 6.25 },
+  { model: "opus-4.6", inputPerMTok: 5, outputPerMTok: 25, cacheReadPerMTok: 0.5, cacheWritePerMTok: 6.25 },
+  { model: "opus-4.5", inputPerMTok: 5, outputPerMTok: 25, cacheReadPerMTok: 0.5, cacheWritePerMTok: 6.25 },
+  { model: "sonnet-5.5", inputPerMTok: 2, outputPerMTok: 10, cacheReadPerMTok: 0.1, cacheWritePerMTok: 2.5 },
+  { model: "sonnet-5", inputPerMTok: 2, outputPerMTok: 10, cacheReadPerMTok: 0.2, cacheWritePerMTok: 2.5 },
+  { model: "sonnet-4.6", inputPerMTok: 3, outputPerMTok: 15, cacheReadPerMTok: 0.3, cacheWritePerMTok: 3.75 },
+  { model: "haiku-4.5", inputPerMTok: 1, outputPerMTok: 5, cacheReadPerMTok: 0.1, cacheWritePerMTok: 1.25 },
+];
 
 const REQUEST_CACHE = {
   turns: { requestAutomaticPromptCache: true, providerImplicitPromptCache: false, cacheRetentionRefresh: true },
@@ -734,4 +768,32 @@ export const anthropicRows = [
       cite: "the Claude runtime exposes no sampler knob (chat-models.ts `sampling: {}` on every entry); the funnel drops each preset knob with sampling_knob_dropped; window = runtime-reported contextWindow with the 1M pin set: 200,000 (claude-opus-5 session 00e4fcde-278d-4b8a-b81b-bd1d38275462, claude-sonnet-5 4080457f-12cb-43c4-8084-af4da34fe705), 1,000,000 without it (9d89eb4f-05b1-4d1f-85c2-b8baafb194f5)",
     },
   },
+  {
+    match: { model: HAIKU_5_5, provider: "anthropic", wire: "anthropic-messages" },
+    features: {
+      pricing: {
+        inputPerMTok: 0.1,
+        outputPerMTok: 0.5,
+        cacheReadPerMTok: 0.01,
+        cacheWritePerMTok: 0.125,
+        tiers: [{ minPromptTokens: 100_000, inputPerMTok: 0.5, outputPerMTok: 2.5, cacheReadPerMTok: 0.05, cacheWritePerMTok: 0.625 }],
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-04",
+      cite: "https://platform.claude.com/docs/en/about-claude/pricing#long-context-pricing: Claude Haiku 5.5 charges $0.10 input, $0.125 5m cache write, $0.01 cache read and $0.50 output per MTok for prompts up to 100,000 tokens and $0.50, $0.625, $0.05 and $2.50 above, the prompt counting cache reads and writes; the 1h write rate is not the one a turn sends",
+    },
+  },
+  ...FLAT_PRICES.map(
+    ({ model, ...rates }): CapabilityOverrideInput => ({
+      match: { model: `^claude-${model.replaceAll(".", "\\.")}$`, provider: "anthropic", wire: "anthropic-messages" },
+      features: { pricing: rates },
+      evidence: {
+        tier: "curated",
+        dated: "2026-12-04",
+        cite: "https://platform.claude.com/docs/en/about-claude/pricing#model-pricing, base rates per MTok: input, 5m cache write, cache hits and output; Claude 4.6 and later models bill the full 1M-token window at these rates ('Long context pricing'); cache hits are 0.025x input on Fable and Mythos 5.1 and 5.2, 0.05x on Opus 5.5 and Sonnet 5.5, 0.1x elsewhere; US-only inference_geo (1.1x) and the 1h write rate are not the ones a turn sends",
+      },
+    }),
+  ),
 ] as const satisfies readonly CapabilityOverrideInput[];

@@ -1,6 +1,7 @@
 // The one loop for the `summarize` and `structured` tasks on every wire: each item is one non-delivered chat turn on
-// the connection's own api, so the wire's chat path is the one request builder for both. This file maps an item
-// onto a chat request with the `side-gen` posture and folds the turn back into the item; it spells no wire body.
+// the route it composes on (`route/select.ts`), so the wire's chat path is the one request builder for both. This
+// file maps an item onto a chat request with the `side-gen` posture and folds the turn back into the item; it spells
+// no wire body.
 
 import type { ResolvedWarning } from "@orb/contracts/inference";
 import type { ReasoningTagPair, UserIntent } from "@orb/contracts/preset";
@@ -9,8 +10,8 @@ import type { SummarizeResult, SummarizeResultItem } from "@orb/contracts/provid
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import { toError } from "@orb/kit/error-message";
 import type { ChatId, ModelId } from "@orb/kit/ids";
+import { toImageUrl } from "#src/plan/media.ts";
 import { providerLogger } from "../backends/http/provider-log.ts";
-import { toImageUrl } from "../backends/wire/image-normalize.ts";
 import type { ChatHistoryMessage, ChatRequest, ChatResult, GenerationObservationCallback } from "../contract/chat.ts";
 import { GenerationObservationPersistenceError } from "../contract/chat.ts";
 import { ProviderError } from "../contract/errors.ts";
@@ -19,6 +20,8 @@ import type { Resolved } from "../contract/resolved.ts";
 import { generationOf, withPresetWindow } from "../contract/resolved.ts";
 import type { StructuredRequest, SummarizeRequest } from "../contract/roles.ts";
 import type { SideGenDeps, SideGenItem } from "../contract/side-generation.ts";
+import type { IntentOn } from "../route/index.ts";
+import { routedChatRequest } from "../route/index.ts";
 
 const SIDE_GEN_POSTURE = "side-gen";
 /** A prose item splits inline reasoning out of its reply, on a row with no native reasoning field, with the role
@@ -26,6 +29,12 @@ const SIDE_GEN_POSTURE = "side-gen";
  *  carry (`splittableTagPair`). A structured item does not: a literal tag inside a JSON string value is
  *  the payload's own content. */
 const PROSE_REASONING_TAGS = { prefix: THINK_PREFIX_DEFAULT, suffix: THINK_SUFFIX_DEFAULT } as const;
+
+/** The caller's intent as one route's model carries it: a value whose control that model does not take never reaches the
+ *  turn (D68). The route that carries the turn is chosen after this, so each route filters for itself. */
+function sideGenIntentOn(params: UserIntent): IntentOn {
+  return (connection) => statedIntent(params, generationOf(connection));
+}
 
 /** The request one item sends: a non-delivered chat turn on the connection's own api, with the role's params. */
 export function sideGenChatRequest(args: {
@@ -48,8 +57,8 @@ export function sideGenChatRequest(args: {
   const common = {
     connection,
     onObservedResult: args.onObservedResult,
-    // A value whose control this model does not take never reaches the turn (D68).
-    params: statedIntent(args.params, generationOf(connection)),
+    // The caller's own intent: the route that carries the turn filters it for its own model (`intentOn`, D68).
+    params: args.params,
     posture: SIDE_GEN_POSTURE,
     systemPrompt: { static: item.systemPrompt, dynamic: "" },
     ...(args.chatId !== undefined ? { chatId: args.chatId } : {}),
@@ -126,18 +135,18 @@ export async function runSideGen(req: SummarizeRequest | StructuredRequest, deps
     const startedAt = deps.now();
     try {
       const images = await Promise.all((input.images ?? []).map((image) => toImageUrl(image, deps.normalize)));
-      const result = await deps.runChatTurn(
-        sideGenChatRequest({
-          connection,
-          onObservedResult: req.onObservedResult,
-          item: { ...input, images },
-          params,
-          responseFormat,
-          reasoningTags,
-          speakerNames: req.speakerNames,
-          signal: req.signal,
-        }),
-      );
+      // Each item is its own turn, so each picks its own route; the backend running the batch sends on its own wire.
+      const asked = sideGenChatRequest({
+        connection,
+        onObservedResult: req.onObservedResult,
+        item: { ...input, images },
+        params,
+        responseFormat,
+        reasoningTags,
+        speakerNames: req.speakerNames,
+        signal: req.signal,
+      });
+      const result = await deps.runChatTurn(routedChatRequest(asked, (route) => route.wire === connection.wire, sideGenIntentOn(params)));
       for (const event of result.events) {
         if (event.kind === "warning" && !seen.has(warningKey(event))) {
           seen.add(warningKey(event));

@@ -51,14 +51,23 @@ const storedStructuredSchema = z
     return value ? ["schema"] : [];
   })
   .optional();
+/** The capability marks the fact record replaced, as an earlier build stored them on an embedding or rerank block. The
+ *  written block is strict, so the stored read drops them rather than failing the whole connection; the generation
+ *  block strips unknown keys already. */
+function withoutRetiredMarks(value: unknown): unknown {
+  if (!isPlainObject(value)) {
+    return value;
+  }
+  const { windowEstimated: _window, dimsEstimated: _dims, ...rest } = value;
+  return rest;
+}
 const storedDeclaredSchema = declaredCapabilitySchema.extend({
+  embedding: z.preprocess(withoutRetiredMarks, declaredCapabilitySchema.shape.embedding.unwrap()).optional(),
+  rerank: z.preprocess(withoutRetiredMarks, declaredCapabilitySchema.shape.rerank.unwrap()).optional(),
   generation: z
     .preprocess(
       liftLegacyImage,
       declaredGenerationSchema.extend({
-        // 4648 turned the modality estimate from one boolean into the members it guessed. A stored `true` names no
-        // member, so it reads as unset and the row re-derives the estimate instead of failing the whole read.
-        modalitiesEstimated: declaredGenerationSchema.shape.modalitiesEstimated.catch(undefined),
         output: declaredOutputSchema.extend({ structured: storedStructuredSchema }).optional(),
       }),
     )

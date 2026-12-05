@@ -36,7 +36,7 @@ import {
 import type { ChatReasoningPart } from "@orb/contracts/chat";
 import { mintToolCallId } from "@orb/contracts/chat";
 import { handleSchema } from "@orb/contracts/identity";
-import type { GenerationCapability } from "@orb/contracts/inference";
+import type { GenerationCapability, GenerationRead } from "@orb/contracts/inference";
 import { GENERATION_FLOOR } from "@orb/contracts/inference";
 import type { CarryReasoning } from "@orb/contracts/preset";
 import { CARRY_REASONING_MODES } from "@orb/contracts/preset";
@@ -47,7 +47,7 @@ import type { JsonValue } from "@orb/kit/json";
 import { jsonValueSchema } from "@orb/kit/json";
 import { estimateTokens } from "@orb/kit/tokens";
 import { sha256Hex } from "@orb/server/primitives/content-hash";
-import { createSeededIds, FROZEN_AT_MS } from "@orb/testkit/iso";
+import { createSeededIds, FROZEN_AT_MS, makeGenerationRead } from "@orb/testkit/iso";
 import fc from "fast-check";
 import type { BuddyLoopEntry, BuddyStepUsage } from "../../../../packages/server/src/domain/buddy/contract/loop.ts";
 import type { BuddySnapshotNode } from "../../../../packages/server/src/domain/buddy/contract/workspace.ts";
@@ -580,7 +580,7 @@ export const toolResultInputs: fc.Arbitrary<ToolResultInput> = fc
 
 /** One model as the loop reads it, and the context size the user asked for (or the default). */
 interface GenerationRequest {
-  readonly generation: GenerationCapability;
+  readonly read: GenerationRead;
   readonly requested: number | null;
 }
 
@@ -597,16 +597,13 @@ export const generationRequests: fc.Arbitrary<GenerationRequest> = fc
   .map(([window, settableMax, estimated, mode, fixed]) => {
     // Each mode's ask, so the property draws an ask at, below and above the window instead of only the clamp's edge.
     const requestedByMode = { default: null, window, above: window + 1, below: Math.max(1, window - 1), fixed };
+    const generation: GenerationCapability = {
+      ...GENERATION_FLOOR,
+      context: { ...GENERATION_FLOOR.context, window, ...(settableMax === null ? {} : { settable: { max: settableMax }, sendsWindow: true }) },
+    };
+    const windowLeaf = { keys: ["context", "window"] };
     return {
-      generation: {
-        ...GENERATION_FLOOR,
-        context: {
-          ...GENERATION_FLOOR.context,
-          window,
-          windowEstimated: estimated,
-          ...(settableMax === null ? {} : { settable: { max: settableMax }, sendsWindow: true }),
-        },
-      },
+      read: makeGenerationRead(generation, estimated ? { estimated: [windowLeaf] } : {}),
       requested: requestedByMode[mode],
     };
   });

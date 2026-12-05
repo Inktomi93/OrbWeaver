@@ -7,6 +7,7 @@ import type { BeginEmbeddingAccounting, EmbeddingAccounting, EmbeddingCallTask }
 import type { Task } from "@orb/contracts/inference";
 import { canFund } from "@orb/contracts/inference";
 import type { EmbedResult, ImageEmbedResult } from "@orb/contracts/providers";
+import { runTask } from "../backends/dispatch.ts";
 import { judgesTheKey } from "../backends/http/error-classify.ts";
 import type { BackendRegistry, ProviderExecutor, ReadOwnedExecutionConnection } from "../contract/backend.ts";
 import type { ChatRequest, ChatResult } from "../contract/chat.ts";
@@ -14,7 +15,7 @@ import { ProviderError } from "../contract/errors.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import { generationOf } from "../contract/resolved.ts";
 import type { InferenceDeps, SpanFn } from "../deps.ts";
-import { runTask } from "../registry/dispatch.ts";
+import { routedChatRequest } from "../route/index.ts";
 import { unavailableRefusal } from "./role-clients.ts";
 
 /** The tool-count ceiling ({@link GenerationCapability.maxToolDefinitions}) a chat turn is refused past, naming both
@@ -152,15 +153,16 @@ export function createProviderExecutor(args: {
   };
 
   return {
-    runChatTurn: (req): Promise<ChatResult> => {
-      // The count ceiling is checked HERE, not at the projection: `toChatRequest` is one of several callers that
-      // build a `ChatRequest`, and a caller that assembles its own would otherwise exceed the route's maximum and
-      // learn it from a 400. Every chat turn passes through this one function.
+    runChatTurn: async (asked): Promise<ChatResult> => {
+      // The route and the count ceiling are decided HERE, not at the projection: `toChatRequest` is one of several
+      // callers that build a `ChatRequest`, and a caller that assembles its own would otherwise skip the route
+      // choice or exceed the route's maximum and learn it from a 400. Every chat turn passes through this function.
+      const req = routedChatRequest(asked);
       const refusal = toolCeilingRefusal(req);
       if (refusal !== null) {
-        return Promise.reject(refusal);
+        throw refusal;
       }
-      return execute(req.connection, req.connection.task, req.signal, (connection) =>
+      return await execute(req.connection, req.connection.task, req.signal, (connection) =>
         runTask({ span, registry, task: "chat", pick: (b) => b.runChatTurn, req: { ...req, connection } }),
       );
     },

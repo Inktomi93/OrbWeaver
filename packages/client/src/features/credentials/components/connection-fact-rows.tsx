@@ -27,7 +27,7 @@ import { Text } from "@orb/ui/text";
 import type { KeyboardEvent, ReactElement, ReactNode, RefObject } from "react";
 import { useEffect, useRef, useState } from "react";
 import { DestructiveAction } from "#components";
-import { DIALOG_VERBS } from "#lib";
+import { DIALOG_VERBS, factRowId } from "#lib";
 import type { BooleanLabels, FactRow, QuirkProvider } from "../lib/connection-fact-model.ts";
 import { boundRefusal, PLAIN_BOOLEAN_LABELS, parseFactValue, quirkFactRows, setDraftOf, setSelection } from "../lib/connection-fact-model.ts";
 import {
@@ -69,12 +69,12 @@ export function FactRowList({ rows, busy, onOverride, onReset, note, rowRef }: F
     <Stack gap="row">
       {rows.map((row) => (
         <FactRowView
-          key={row.path}
+          key={factRowId(row.keys)}
           row={row}
           busy={busy}
           onOverride={onOverride}
           onReset={onReset}
-          note={note?.path === row.path ? note : undefined}
+          note={note?.path === factRowId(row.keys) ? note : undefined}
           rowRef={rowRef}
         />
       ))}
@@ -103,10 +103,10 @@ function FactRowView({ row, busy, onOverride, onReset, note, rowRef }: { readonl
     // Focusable by script only: a confirm that closes over this row returns focus to the row, not to its first button.
     <Stack
       data-slot="connection-fact-row"
-      data-fact={row.path}
+      data-fact={factRowId(row.keys)}
       data-overridden={row.overridden}
       gap="tight"
-      ref={(node): void => rowRef?.(row.path, node)}
+      ref={(node): void => rowRef?.(factRowId(row.keys), node)}
       tabIndex={-1}
     >
       <Row align="start" gap="field" justify="between" stackBelow="cq-32" alignBelow="stretch-cq-32">

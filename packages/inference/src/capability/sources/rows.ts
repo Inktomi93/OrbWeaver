@@ -1,6 +1,6 @@
 // The ONE row compiler + matcher the curated AND measured tiers share. A capability row (`capabilityOverrideSchema`)
-// names its subjects by `match` — a model-id regex source OR an explicit id list, optionally narrowed by
-// provider / wire / api — because two live cells are functions of (id × wire-shape), not of id alone. Rows are
+// names its subjects by `match` — a model-id regex source OR an explicit id list, both read against the model key
+// (`packages/inference/src/identity/model-key.ts`), optionally narrowed by route-key members (`packages/inference/src/identity/route-key.ts`) — because two live cells are functions of (id × wire-shape), not of id alone. Rows are
 // parsed at load through the SAME zod a plugin/admin row goes through (a malformed row is a boot failure, never
 // a runtime one) and matched in FILE ORDER (a later row refines an earlier one). This file is the only place a
 // row's `match.model` regex is compiled (the other regex home is `../families.ts`); both tiers match per model,
@@ -8,7 +8,9 @@
 
 import type { CapabilityOverride } from "@orb/contracts/inference";
 import { capabilityOverrideSchema } from "@orb/contracts/inference";
+import type { ModelId } from "@orb/kit/ids";
 import { z } from "zod";
+import { modelKeyOf, routeMatches } from "#identity";
 import type { CompiledRow, RowQuery } from "#src/contract/capability.ts";
 
 const rowsSchema = z.array(capabilityOverrideSchema);
@@ -24,38 +26,29 @@ export function compileRows(file: string, raw: unknown): readonly CompiledRow[] 
   return parsed.data.map((row) => ({
     row,
     model: row.match?.model !== undefined ? new RegExp(row.match.model, "i") : null,
-    ids: row.match?.ids !== undefined ? new Set(row.match.ids) : null,
+    ids: row.match?.ids !== undefined ? new Set(row.match.ids.map((id) => modelKeyOf(id))) : null,
   }));
 }
 
-function rowMatches(compiled: CompiledRow, query: RowQuery): boolean {
+function rowMatches(compiled: CompiledRow, key: ModelId, query: RowQuery): boolean {
   const match = compiled.row.match;
   if (match === undefined) {
     return false;
   }
-  if (compiled.model !== null && !compiled.model.test(query.model)) {
+  if (compiled.model !== null && !compiled.model.test(key)) {
     return false;
   }
-  if (compiled.ids !== null && !compiled.ids.has(query.model)) {
+  if (compiled.ids !== null && !compiled.ids.has(key)) {
     return false;
   }
-  return routeMatches(match, query);
+  return routeMatches(match, query.route);
 }
 
-// Each route field a row names must equal the query's; an unnamed field matches any route.
-function routeMatches(match: NonNullable<CapabilityOverride["match"]>, query: RowQuery): boolean {
-  return (
-    (match.provider === undefined || match.provider === query.providerId) &&
-    (match.wire === undefined || match.wire === query.wire) &&
-    (match.api === undefined || match.api === (query.api ?? null)) &&
-    (match.nativeChat === undefined || match.nativeChat === query.nativeChat) &&
-    (match.samplerEnvelope === undefined || match.samplerEnvelope === query.samplerEnvelope)
-  );
-}
-
-/** Every row that matches, in composition order. Empty ⇒ nothing stated for this (model × route). */
+/** Every row that matches, in composition order. Empty ⇒ nothing stated for this (model × route). A row's model
+ *  pattern is tested against the model KEY, so a dated, dashed or dotted spelling reads its generation's rows. */
 export function matchingRows(compiled: readonly CompiledRow[], query: RowQuery): readonly CapabilityOverride[] {
-  return compiled.filter((candidate) => rowMatches(candidate, query)).map((candidate) => candidate.row);
+  const key = modelKeyOf(query.model);
+  return compiled.filter((candidate) => rowMatches(candidate, key, query)).map((candidate) => candidate.row);
 }
 
 export type { CompiledRow, RowQuery } from "#src/contract/capability.ts";

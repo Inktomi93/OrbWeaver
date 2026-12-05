@@ -27,14 +27,15 @@
 import type { DeclaredCapability, EndpointFeatures, ProviderId } from "@orb/contracts/inference";
 import { foldFeatures } from "@orb/contracts/inference";
 import { isPrimitive } from "@orb/kit/guards";
-import { omitKey } from "@orb/kit/objects";
+import type { KeyChain } from "@orb/kit/objects";
+import { valueAt, withoutValueAt, withValueAt } from "@orb/kit/objects";
 import { parseCount } from "@orb/kit/strings";
-import type { BooleanLabels, FactLeaf, FactRow } from "#lib";
-import { ENDPOINT_FEATURE_LEAVES_BY_FIELD, grouped as formatGrouped, tokens as formatTokens } from "#lib";
+import type { BooleanLabels, DeclaredKeys, FactLeaf, FactRow, QuirkLeaf } from "#lib";
+import { ENDPOINT_FEATURE_LEAVES_BY_FIELD, grouped as formatGrouped, tokens as formatTokens, PRICE_TIER_THRESHOLD_KEYS } from "#lib";
 import { pricingSiblings } from "./connection-pricing.ts";
 import { FACT_COUNT_INVALID, FACT_NUMBER_INVALID, FACT_POSITIVE_INVALID, FACT_WHOLE_INVALID, factMaximumLabel, factMinimumLabel } from "./credentials-names.ts";
 
-export type { BooleanLabels, FactChoice, FactLeaf, FactRow } from "#lib";
+export type { BooleanLabels, DeclaredKeys, FactChoice, FactLeaf, FactRow } from "#lib";
 
 export const grouped = formatGrouped;
 export const tokens = formatTokens;
@@ -80,88 +81,8 @@ export const PLAIN_BOOLEAN_LABELS: BooleanLabels = { yes: "yes", no: "no" };
 
 export const NOT_STATED = "not stated";
 
-export function readPath(root: unknown, path: string): unknown {
-  let cursor: unknown = root;
-  for (const segment of path.split(".")) {
-    if (typeof cursor !== "object" || cursor === null) {
-      return;
-    }
-    cursor = (cursor as Record<string, unknown>)[segment];
-  }
-  return cursor;
-}
-
-/** A path segment that addresses a member of a stated list, such as the first prompt-length price step. */
-const LIST_INDEX = /^\d+$/u;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-/** Immutably set one dotted path, minting the intermediate objects it needs. */
-function writePath(root: Record<string, unknown>, path: string, value: unknown): Record<string, unknown> {
-  const written = setIn(root, path.split("."), value);
-  return isRecord(written) ? written : root;
-}
-
-/** The member of a record or list a path segment names, or `undefined` when the node holds neither. */
-function memberOf(node: unknown, segment: string): unknown {
-  if (Array.isArray(node)) {
-    return node[Number(segment)];
-  }
-  return isRecord(node) ? node[segment] : undefined;
-}
-
-function setIn(root: unknown, segments: readonly string[], value: unknown): unknown {
-  const [head, ...rest] = segments;
-  if (head === undefined) {
-    return root;
-  }
-  const held = memberOf(root, head);
-  const child = rest.length === 0 ? value : setIn(held, rest, value);
-  if (LIST_INDEX.test(head)) {
-    const list = Array.isArray(root) ? [...root] : [];
-    list[Number(head)] = child;
-    return list;
-  }
-  return { ...(isRecord(root) ? root : {}), [head]: child };
-}
-
-/** What `node` holds once the path is dropped, or `undefined` when nothing is left of it. A path that names nothing
- *  leaves the node as it was. */
-function pruned(node: unknown, segments: readonly string[]): unknown {
-  const [head, ...rest] = segments;
-  if (head === undefined) {
-    return undefined;
-  }
-  if (Array.isArray(node)) {
-    const index = LIST_INDEX.test(head) ? Number(head) : -1;
-    if (index < 0 || index >= node.length) {
-      return node;
-    }
-    const kept = node.flatMap((member: unknown, position) => {
-      const left = position === index ? pruned(member, rest) : member;
-      return left === undefined ? [] : [left];
-    });
-    return kept.length === 0 ? undefined : kept;
-  }
-  if (!(isRecord(node) && head in node)) {
-    return node;
-  }
-  const left = pruned(node[head], rest);
-  if (left === undefined) {
-    const remaining = omitKey(node, head);
-    return Object.keys(remaining).length === 0 ? undefined : remaining;
-  }
-  return { ...node, [head]: left };
-}
-
-/** Immutably drop one dotted path, PRUNING every ancestor the drop empties — an override that leaves
- *  `{ generation: { context: {} } }` behind still counts as a stated field to the badge and to the server. */
-function erasePath(root: Record<string, unknown>, path: string): Record<string, unknown> {
-  const left = pruned(root, path.split("."));
-  return isRecord(left) ? left : {};
-}
+/** What a row reads off its leaf, whatever root the leaf sits in. */
+type LeafReading = Omit<FactLeaf<unknown>, "keys">;
 
 const SET_DRAFT_SEPARATOR = ",";
 
@@ -258,17 +179,17 @@ function readValue(edit: FactRow["edit"], value: unknown): string {
   return factValueText(value);
 }
 
-export function formatLeaf(leaf: FactLeaf, value: unknown): string {
+export function formatLeaf(leaf: LeafReading, value: unknown): string {
   return leaf.format === undefined ? readValue(leaf.edit, value) : leaf.format(value);
 }
 
 /** Write ONE fact override into the row's `declared` block (the patch `connection.update` takes). */
 export function withDeclaredOverride(declared: DeclaredCapability | null, row: FactRow, value: unknown): DeclaredCapability {
   let next: Record<string, unknown> = { ...(declared ?? {}) };
-  for (const [siblingPath, siblingValue] of Object.entries(row.siblings)) {
-    next = writePath(next, siblingPath, siblingValue);
+  for (const sibling of row.siblings) {
+    next = withValueAt(next, sibling.keys, sibling.value);
   }
-  return writePath(next, row.path, value);
+  return withValueAt(next, row.keys, value);
 }
 
 /** Drop ONE fact override; `null` once the block states nothing at all (the column's "nothing declared"). */
@@ -276,10 +197,10 @@ export function withoutDeclaredOverride(declared: DeclaredCapability | null, row
   if (declared === null) {
     return null;
   }
-  let next = erasePath({ ...declared }, row.path);
-  for (const siblingPath of Object.keys(row.siblings)) {
+  let next = withoutValueAt(declared, row.keys);
+  for (const sibling of row.siblings) {
     // A sibling only exists because the leaf needed it; it goes with the leaf.
-    next = erasePath(next, siblingPath);
+    next = withoutValueAt(next, sibling.keys);
   }
   return Object.keys(next).length === 0 ? null : next;
 }
@@ -291,11 +212,11 @@ function layerSource(providerLabel: string, fromProvider: boolean): string {
 
 /** The row for a declarable leaf the fold states nothing for: its absence reading, and an Override that opens
  *  on the control's first choice. Never overridden — a declared leaf has a value. */
-export function unsetRow(path: string, leaf: FactLeaf, value: string, source: string): FactRow {
-  return { path, name: leaf.name, value, source, overridden: false, edit: leaf.edit, draft: draftOf(leaf.edit, undefined), siblings: {}, ...needsOf(leaf) };
+export function unsetRow(keys: DeclaredKeys, leaf: LeafReading, value: string, source: string): FactRow {
+  return { keys, name: leaf.name, value, source, overridden: false, edit: leaf.edit, draft: draftOf(leaf.edit, undefined), siblings: [], ...needsOf(leaf) };
 }
 
-function needsOf(leaf: FactLeaf): Pick<FactRow, "needs"> {
+function needsOf(leaf: LeafReading): Pick<FactRow, "needs"> {
   return leaf.needs === undefined ? {} : { needs: leaf.needs };
 }
 
@@ -311,19 +232,24 @@ function overrideSource(providerLabel: string, fromProvider: boolean, replaced: 
 
 // ── "Endpoint quirks" (= `features`) ───────────────────────────────────────────────────────────────────
 
+/** A quirk leaf's keys from the `declared` block's root, where its override is written. */
+function featureKeysOf(keys: KeyChain<EndpointFeatures>): DeclaredKeys {
+  return ["features", ...keys];
+}
+
 /** The quirk leaves a connection edits: the shared table less the facts of the provider row alone. */
-const QUIRK_LEAVES: readonly FactLeaf[] = Object.values(ENDPOINT_FEATURE_LEAVES_BY_FIELD)
+const QUIRK_LEAVES: readonly QuirkLeaf[] = Object.values(ENDPOINT_FEATURE_LEAVES_BY_FIELD)
   .flat()
   .filter((leaf) => leaf.rowOnly !== true);
 
-function unstatedQuirkRow(leaf: FactLeaf, folded: EndpointFeatures, servedAs: ProviderId, showUnset: boolean): FactRow | undefined {
+function unstatedQuirkRow(leaf: QuirkLeaf, folded: EndpointFeatures, servedAs: ProviderId, showUnset: boolean): FactRow | undefined {
   if (leaf.unset === undefined || leaf.offeredWhen?.(servedAs) === false) {
     return;
   }
-  if (leaf.path.startsWith("pricing.") ? folded.pricing === undefined : !showUnset) {
+  if (leaf.keys[0] === PRICE_TIER_THRESHOLD_KEYS[0] ? folded.pricing === undefined : !showUnset) {
     return;
   }
-  return unsetRow(`features.${leaf.path}`, leaf, leaf.unset, "nothing sets it for this kind of server");
+  return unsetRow(featureKeysOf(leaf.keys), leaf, leaf.unset, "nothing sets it for this kind of server");
 }
 
 /** The provider side of a quirk read. */
@@ -349,8 +275,8 @@ export function quirkFactRows(provider: QuirkProvider, declaredFeatures: Endpoin
   const rows: FactRow[] = [];
   for (const leaf of QUIRK_LEAVES) {
     // Declaring one optional cache rate still needs the two required base rates at the write boundary.
-    const siblings = pricingSiblings(leaf.path, folded, declaredFeatures);
-    const value = readPath(folded, leaf.path);
+    const siblings = pricingSiblings(leaf.keys, folded, declaredFeatures);
+    const value = valueAt(folded, leaf.keys);
     if (value === undefined) {
       const unstated = unstatedQuirkRow(leaf, folded, servedAs, showUnset);
       if (unstated !== undefined) {
@@ -358,11 +284,11 @@ export function quirkFactRows(provider: QuirkProvider, declaredFeatures: Endpoin
       }
       continue;
     }
-    const fromProvider = layers.some((layer) => readPath(layer, leaf.path) !== undefined);
-    const overridden = readPath(declaredFeatures, leaf.path) !== undefined;
-    const replaced = readPath(base, leaf.path);
+    const fromProvider = layers.some((layer) => valueAt(layer, leaf.keys) !== undefined);
+    const overridden = valueAt(declaredFeatures, leaf.keys) !== undefined;
+    const replaced = valueAt(base, leaf.keys);
     rows.push({
-      path: `features.${leaf.path}`,
+      keys: featureKeysOf(leaf.keys),
       name: leaf.name,
       value: formatLeaf(leaf, value),
       source: overridden

@@ -3,7 +3,7 @@
 // `structured` rides the summarize binding, inference program §7.5-1). One read per verb call, never a
 // boot-frozen string: a run stamped with a model the owner has since moved off would be false provenance.
 
-import { canFund, windowForPreset } from "@orb/contracts/inference";
+import { canFund, requireGenerationRead, windowForPreset } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { RoleClients } from "@orb/contracts/role-clients";
 import type { UserId } from "@orb/kit/ids";
@@ -25,6 +25,8 @@ export async function summarizerFactsOf(
     throw bound !== null && !canFund(bound, "structured") ? new RefineryBackgroundRefusedError() : new RefineryNotConfiguredError();
   }
   const contextTokens =
-    resolved.capability.kind === "generation" ? windowForPreset(resolved.capability.generation, presetParams?.maxContextTokens).context.window : null;
+    resolved.capability.kind === "generation"
+      ? windowForPreset(requireGenerationRead(resolved), presetParams?.maxContextTokens).generation.context.window
+      : null;
   return { model: resolved.model, contextTokens };
 }

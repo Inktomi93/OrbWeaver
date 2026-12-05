@@ -192,7 +192,7 @@ export const embeddersRows = [
   },
   {
     match: {
-      model: "(^|/)qwen3-embedding([-:]8b|:latest$|$)",
+      model: "(^|/)qwen3-embedding([-:]8b|$)",
     },
     kind: "embedding",
     embedding: {

@@ -3,6 +3,7 @@
 // its row and the screen, and the row's words wrap inside it instead of running past it. And the keyboard keeps its place in each
 // engine: Enter on Override moves focus into the editor, Esc leaves it, and a switch keeps focus while its write is pending.
 
+import { factRowId } from "@orb/client/lib";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { actionGroupGeometry } from "@orb/testkit/browser/spec";
 import { holdServed, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
@@ -27,12 +28,14 @@ const READS = [
 ] as const;
 const LABEL = "Own vLLM box";
 const PHONE_WIDTH = 390;
-const ENVELOPE_ROW = "features.samplerEnvelope";
-const ANTISLOP_ROW = "features.antislop";
-const DEADLINE_ROW = "features.requestTimeoutMs";
-const PHRASE_FORM_ROW = "features.bannedStrings";
-const NEEDS_BY_ROW = { [ENVELOPE_ROW]: SAMPLER_ENVELOPE_NEEDS, [ANTISLOP_ROW]: ANTISLOP_NEEDS } as const;
-const ROWS = [ENVELOPE_ROW, ANTISLOP_ROW] as const;
+const ENVELOPE_ROW = factRowId(["features", "samplerEnvelope"]);
+const ANTISLOP_ROW = factRowId(["features", "antislop"]);
+const DEADLINE_ROW = factRowId(["features", "requestTimeoutMs"]);
+const PHRASE_FORM_ROW = factRowId(["features", "bannedStrings"]);
+const SWITCH_ROWS = [
+  { row: ENVELOPE_ROW, needs: SAMPLER_ENVELOPE_NEEDS },
+  { row: ANTISLOP_ROW, needs: ANTISLOP_NEEDS },
+] as const;
 const namePrefix = (spelled: string): RegExp => new RegExp(`^${RegExp.escape(spelled.trim())}`, "u");
 const nameSuffix = (spelled: string): RegExp => new RegExp(`${RegExp.escape(spelled.trim())}$`, "u");
 
@@ -50,14 +53,14 @@ test("the own-server switches and what they need fit a phone at 200% text", asyn
   await page.locator('[data-slot="list-row-body"]').filter({ hasText: LABEL }).click();
   await page.getByRole("button", { name: new RegExp(`^${RegExp.escape(CONNECTION_EDITOR_TIER_TITLES.advanced)}`, "u") }).click();
 
-  for (const path of ROWS) {
+  for (const { row: path, needs: needsText } of SWITCH_ROWS) {
     const row = page.locator(`[data-fact="${path}"]`);
     const toggle = row.getByRole("switch");
     await expect(toggle).toBeVisible();
     const geometry = await actionGroupGeometry(row, [toggle]);
     expect(geometry.inlineOverflow).toBeLessThanOrEqual(1);
     // The switch is a touch target, and the row's words never run past the row's own box.
-    const needs = await row.getByText(NEEDS_BY_ROW[path], { exact: true }).boundingBox();
+    const needs = await row.getByText(needsText, { exact: true }).boundingBox();
     expect(needs).not.toBeNull();
     expect((needs?.x ?? Number.POSITIVE_INFINITY) + (needs?.width ?? Number.POSITIVE_INFINITY)).toBeLessThanOrEqual(geometry.host.x + geometry.host.width + 1);
   }

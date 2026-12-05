@@ -1,7 +1,7 @@
 // The words the connection editor, the add dialog and the saved-key rows print and a spec locates them by. A
 // leaf with no runtime import (its imports are types), so a spec of another feature reads them without the component graph.
 
-import type { FactSource, ProviderId, StructuredShape } from "@orb/contracts/inference";
+import type { AttemptOutcome, FactSource, ProviderId, StructuredShape } from "@orb/contracts/inference";
 import type { TokenCountMechanism } from "@orb/kit/tokens";
 
 /** The Connections config group's label: its rail entry and its heading. */
@@ -235,28 +235,64 @@ export const FACT_WHOLE_INVALID = "Type a whole number above zero, like 8.";
 export const FACT_POSITIVE_INVALID = "Type a number above zero, like 0.5.";
 
 /** The read-only block on a connection's page: the resolver's own answer for one task. */
-export const CONNECTION_EXPLAIN_LABEL = "What a turn sends";
+export const CONNECTION_EXPLAIN_LABEL = "What this connection runs on";
 export const CONNECTION_EXPLAIN_GLOSS =
-  "The resolver's own answer for this connection and task: the window and reply cap a turn runs under, and the tool, structured and thinking facts it is built from — each with the source that decided it.";
+  "The resolver's own answer for this connection and task: the facts a request is built from, each with the source that decided it.";
+/** The disclosure under the explain block that lists every fact with every source that tried it. */
+export const CONNECTION_EXPLAIN_LEAVES_NAME = "Every fact and every source that tried it";
+/** What each attempt on a fact did, in the walk's words. Total over the outcomes, so a new one fails `tsc` until it has words. */
+export const CONNECTION_EXPLAIN_OUTCOMES: Readonly<Record<AttemptOutcome, string>> = {
+  stated: "stated",
+  estimated: "guessed",
+  absent: "stated nothing",
+  "catalog-miss": "had no row for this model",
+};
+/** Whether an attempt decided its fact, said before its source. */
+export const CONNECTION_EXPLAIN_WON = "Decided by";
+export const CONNECTION_EXPLAIN_LOST = "Lost";
+/** A closed set's member fact: the member is in the set, or not. */
+export const CONNECTION_EXPLAIN_MEMBER = { stated: "listed", absent: "not listed" } as const;
+/** Where an attempt's evidence can be checked, and when it was. */
+export function connectionExplainCite(cite: string, dated: string | undefined): string {
+  return dated === undefined ? `Evidence: ${cite}` : `Evidence (checked ${dated}): ${cite}`;
+}
 /** The task picker's accessible name. */
 export const CONNECTION_EXPLAIN_TASK_NAME = "Task this answer is for";
 /** Where a fact's winning value came from. Keyed by the resolver's own stage names, never re-worded per provider. */
 export const CONNECTION_EXPLAIN_SOURCES: Readonly<Record<FactSource, string>> = {
   "kind-floor": "the built-in default for every model",
   curated: "what we ship for this model",
+  "sibling-route": "the same model's listing on another route",
   advertised: "the model catalog or the server's model list",
   measured: "what we measured on this model",
   declared: "you declared it on this connection",
-  "family-floor": "the model family's floor",
   "endpoint-posture": "the own-server rule",
   "server-tool-choice": "what the server says it forces",
   "trained-window": "the model's trained maximum",
   "served-window": "the window the server runs",
   route: "the route a turn takes",
+  "served-dtype": "the precision the local server runs",
+  "input-limit": "the vendor's window less its max output",
+  "rerank-min-window": "the smallest window a reranker runs at",
+  "preset-window": "your preset's Max context tokens",
 };
+/** A floor guess, not a report — the history fit still runs against it, so the user is told to correct it. */
+const FACT_OVERRIDE_HINT = "Override it with your server's real value.";
+/** A guessed row's source: the members of a set it guessed, or the source that decided a guessed value. */
+export function factAssumedSource(guess: { readonly members: readonly string[] } | { readonly decidedBy: string }): string {
+  return "members" in guess ? `assumed: ${guess.members.join(", ")}. ${FACT_OVERRIDE_HINT}` : `assumed from ${guess.decidedBy}. ${FACT_OVERRIDE_HINT}`;
+}
+/** A row the `input-limit` derivation won names its arithmetic instead of reading as a reported figure. */
+export const FACT_INPUT_LIMIT_SOURCE = "derived, because the vendor states only its context window and max output: window − max output.";
+/** A row the `rerank-min-window` derivation won names the minimum it was raised to. */
+export function factRaisedToMinimumSource(minimum: string): string {
+  return `raised to the ${minimum}-token minimum a reranker runs at.`;
+}
 /** A guessed limit names the size it would run at, never just that it is a guess. */
 export function connectionExplainGuess(kind: "window" | "output", reads: string): string {
-  return kind === "window" ? `Guessed, so the history fit runs at ${reads}.` : `Guessed, so we assume a reply cap of ${reads}.`;
+  return kind === "window"
+    ? `Guessed. A chat preset's Max context replaces it; with none set, the history fit runs at ${reads}.`
+    : `Guessed, so we assume a reply cap of ${reads}.`;
 }
 /** The one miss a fact can name in place of a source: the list was read and has no row for this model. */
 export const CONNECTION_EXPLAIN_CATALOG_MISS = "The model catalog lists no row for this model, so this number is a guess.";

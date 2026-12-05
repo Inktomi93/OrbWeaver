@@ -4,6 +4,7 @@
 // schema takes. A row the resolver explains names the source the explain block names, and an unstated row opens on
 // no answer.
 
+import { factRowId } from "@orb/client/lib";
 import { builtinProvider, providerIdSchema, STRUCTURED_SHAPES } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
@@ -48,7 +49,7 @@ const CLAUDE_CASES = [
   { label: "Hosted Claude curated row", model: "anthropic/claude-curated-witness", parameters: ["temperature"], decidedBy: "curated" },
   { label: "Hosted Claude listed row", model: "anthropic/claude-listed-witness", parameters: ["temperature", "structured_outputs"], decidedBy: "advertised" },
 ] as const;
-const STRUCTURED_ROW = "generation.output.structured";
+const STRUCTURED_ROW = factRowId(["generation", "output", "structured"]);
 // The router lists `structured_outputs` for this model, which its advertised tier reads as a native schema carrier.
 const CARRIES_SCHEMA = ["schema"] as const;
 // A route that accepts a schema and a JSON object, spelled in the order the shape tuple lists them.
@@ -246,11 +247,11 @@ test.describe("on a phone", () => {
 
       // Every Advanced row the block explains names the source the block names for that fact.
       const rowsOfFact = {
-        window: ["generation.context.window"],
-        maxOutput: ["generation.output.maxTokens.max"],
-        tools: ["generation.tools"],
+        window: [factRowId(["generation", "context", "window"])],
+        maxOutput: [factRowId(["generation", "output", "maxTokens", "max"])],
+        tools: [factRowId(["generation", "tools"])],
         structured: [STRUCTURED_ROW],
-        reasoning: ["generation.reasoning.enabled", "generation.reasoning.mode"],
+        reasoning: [factRowId(["generation", "reasoning", "enabled"]), factRowId(["generation", "reasoning", "mode"])],
       } as const;
       for (const [fact, paths] of Object.entries(rowsOfFact)) {
         const source = (await explainedSource(fact).textContent()) ?? "";

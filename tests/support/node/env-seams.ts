@@ -42,7 +42,8 @@ interface EnvSeamValues extends Required<Pick<ServicesDeps, "casDir" | "importSt
   /** The process logger is borrowed at the same level for the root's lifetime. */
   readonly logLevel: LogLevel;
   readonly rpgTrace: boolean;
-  readonly wireCapture: boolean;
+  /** `true` is the whole-server switch; `"scoped"` records only what the debug routes arm. */
+  readonly wireCapture: boolean | "scoped";
   readonly wireCaptureReply: boolean;
   readonly debugToken: string;
   readonly clientDistDir: string;
@@ -156,7 +157,7 @@ export const ENV_SEAMS = {
   ["LOG_LEVEL"]: seam("logLevel", (level) => level),
   [DEBUG_TOKEN_ENV]: seam("debugToken", (token) => token),
   ["RPG_TRACE"]: seam("rpgTrace", onOff),
-  ["WIRE_CAPTURE"]: seam("wireCapture", onOff),
+  ["WIRE_CAPTURE"]: seam("wireCapture", (mode) => (mode === "scoped" ? mode : onOff(mode))),
   ["WIRE_CAPTURE_REPLY"]: seam("wireCaptureReply", onOff),
   ["E2E_HARNESS"]: RAW,
   ["E2E_FIRST_RUN_ASK_HANDLES"]: RAW,

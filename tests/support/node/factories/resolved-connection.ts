@@ -4,6 +4,7 @@ import type { ResolvedSecret } from "@orb/contracts/credentials";
 import type {
   CachePolicy,
   Capability,
+  CapabilityFacts,
   GenerationCapability,
   ProviderId,
   ResolvedCacheConnectionView,
@@ -24,7 +25,7 @@ import type { Resolved } from "@orb/inference";
 import type { ModelId, UserConnectionId, UserId } from "@orb/kit/ids";
 import { castId, createIdSource, ID_PREFIX } from "@orb/kit/ids";
 import { createSeededIds } from "../../iso/ids.ts";
-import { makeCapability, makeGenerationCapability } from "../../iso/inference-capability.ts";
+import { makeCapability, makeCapabilityFacts, makeGenerationCapability } from "../../iso/inference-capability.ts";
 
 const viewIds = createIdSource(createSeededIds().next);
 
@@ -45,13 +46,15 @@ export const TEST_OWNER_ID: UserId = castId<UserId>("user_test_owner");
  */
 export const TEST_CONNECTION_ID: UserConnectionId = viewIds.typeId(ID_PREFIX.userConnection);
 
-export interface MakeResolvedOverrides<T extends Task> extends Partial<Omit<Resolved<T>, "task" | "capability" | "providerId" | "credential">> {
+export interface MakeResolvedOverrides<T extends Task> extends Partial<Omit<Resolved<T>, "task" | "capability" | "facts" | "providerId" | "credential">> {
   readonly task?: T | undefined;
   /** A built-in registry id (the row is looked up; the brand is applied here). */
   readonly providerId?: ProviderId | undefined;
   /** The chat-shaped capability (a shorthand for `capability: { kind: "generation", generation }`). */
   readonly generation?: Partial<GenerationCapability> | undefined;
   readonly capability?: Capability | undefined;
+  /** The facts beside `capability`; absent, every leaf off its kind floor reads as stated. */
+  readonly facts?: CapabilityFacts | undefined;
 }
 
 function resolvedFields(overrides: MakeResolvedOverrides<Task> = {}): Omit<Resolved, "credential"> {
@@ -62,7 +65,7 @@ function resolvedFields(overrides: MakeResolvedOverrides<Task> = {}): Omit<Resol
     throw new Error(`makeResolved: no built-in provider "${providerId}"`);
   }
   const capability = overrides.capability ?? makeCapability(makeGenerationCapability(overrides.generation));
-  const { generation: _generation, capability: _capability, task: _task, providerId: _providerId, ...rest } = overrides;
+  const { generation: _generation, capability: _capability, facts, task: _task, providerId: _providerId, ...rest } = overrides;
   return {
     task,
     ownerId: TEST_OWNER_ID,
@@ -73,6 +76,7 @@ function resolvedFields(overrides: MakeResolvedOverrides<Task> = {}): Omit<Resol
     api: primaryRoute(provider).apis[0] ?? null,
     model: castId<ModelId>("test-model"),
     capability,
+    facts: facts ?? makeCapabilityFacts(capability),
     requirement: requirementMet(capability, taskDef(task).requires),
     provider,
     baseUrl: provider.baseUrl ?? (provider.auth === "endpoint" ? TEST_BASE_URL : null),
@@ -97,7 +101,8 @@ export function makeResolved(overrides: MakeResolvedOverrides<Task> & { readonly
 /** A credential-free snapshot; an explicit connection id links it to another supplied fixture. */
 export function makeResolvedView(overrides: Partial<ResolvedConnectionView> = {}): ResolvedConnectionView {
   const { task, providerId, wire, api, model, capability, requirement } = resolvedFields();
-  return { task, connectionId: viewIds.typeId(ID_PREFIX.userConnection), providerId, wire, api, model, capability, requirement, ...overrides };
+  const view = { task, connectionId: viewIds.typeId(ID_PREFIX.userConnection), providerId, wire, api, model, capability, requirement, ...overrides };
+  return { ...view, facts: overrides.facts ?? makeCapabilityFacts(view.capability) };
 }
 
 /** The internal cache read port extends the unchanged public view fixture. */

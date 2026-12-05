@@ -1,5 +1,5 @@
 // The real chat engine must return each signed progress block to the next tool leg with its originating tool call.
-// @subject packages/inference/src/funnel/resolve-chat.ts
+// @subject packages/inference/src/plan/request.ts
 // @subject packages/inference/src/backends/anthropic-messages/chat.ts
 import { spawn } from "node:child_process";
 import { builtinProvider, modelIdSchema, WARNING_CODE } from "@orb/contracts/inference";

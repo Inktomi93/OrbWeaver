@@ -2,8 +2,8 @@
 // The live DeepSeek list states each model's window, output cap, input modalities and effort levels as fields
 // beside the id (live GET /v1/models, 2026-11-16). The reader keeps exactly those facts, each field parses
 // alone, and where the list says nothing the reader states nothing — the curated rows and the floor fill.
-import type { Capability, ModelListing } from "@orb/contracts/inference";
-import { declaredCapabilitySchema, GENERATION_FLOOR } from "@orb/contracts/inference";
+import type { GenerationCapability, GenerationRead, ModelListing } from "@orb/contracts/inference";
+import { contextLimitSource, declaredCapabilitySchema, GENERATION_FLOOR, requireGenerationRead } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
@@ -52,15 +52,15 @@ function entry(listing: ModelListing, id: string): Extract<ModelListing, { liste
   return listing.listed ? listing.models.find((model) => model.id === id) : undefined;
 }
 
-async function capabilityOf(root: ServerTestHarness, model: string): Promise<Extract<Capability, { kind: "generation" }>["generation"]> {
+async function readOf(root: ServerTestHarness, model: string): Promise<GenerationRead> {
   const principal = await root.principalFor(root.ownerId);
   const credential = await root.services.credentials.add({ principal, provider: PROVIDER, key: RUNTIME_KEY });
   const created = await root.services.connection.create({ principal, providerId: PROVIDER, credentialId: credential.id, baseUrl: null, model });
-  const { capability } = await root.services.connection.capabilities({ principal, connectionId: created.id, signal: new AbortController().signal });
-  if (capability.kind !== "generation") {
-    throw new Error(`${model} resolved as ${capability.kind}`);
-  }
-  return capability.generation;
+  return requireGenerationRead(await root.services.connection.capabilities({ principal, connectionId: created.id, signal: new AbortController().signal }));
+}
+
+async function capabilityOf(root: ServerTestHarness, model: string): Promise<GenerationCapability> {
+  return (await readOf(root, model)).generation;
 }
 
 test("a listed row's stated window, output cap and modalities ride the listing, not an estimate", async () => {
@@ -79,10 +79,11 @@ test("a listed row's stated window, output cap and modalities ride the listing, 
   });
   expect(entry(listing, "ds/pro-like")).toMatchObject({ contextLength: WINDOW, maxCompletionTokens: OUTPUT, inputModalities: ["text"] });
 
-  const flash = await capabilityOf(root, "ds/flash-like");
-  expect({ window: flash.context.window, windowEstimated: flash.context.windowEstimated, outputMax: flash.output.maxTokens.max, input: flash.input }).toEqual({
+  const read = await readOf(root, "ds/flash-like");
+  const flash = read.generation;
+  expect({ window: flash.context.window, windowSource: contextLimitSource(read), outputMax: flash.output.maxTokens.max, input: flash.input }).toEqual({
     window: WINDOW,
-    windowEstimated: undefined,
+    windowSource: "reported",
     outputMax: OUTPUT,
     input: ["text", "image"],
   });
@@ -106,18 +107,19 @@ test("a row with no effort block and a row with malformed fields state no thinki
   const silent = await capabilityOf(root, "ds/silent");
   expect({ mode: silent.reasoning.mode, enabled: silent.reasoning.enabled }).toEqual({ mode: "none", enabled: false });
 
-  const hostile = await capabilityOf(root, "ds/hostile");
+  const hostileRead = await readOf(root, "ds/hostile");
+  const hostile = hostileRead.generation;
   // The string window and the non-array modality list state nothing; the floor fills, marked assumed. The
   // output cap is stated beside a broken window and survives on its own — no malformed field takes its
   // neighbour down with it.
   expect({
     window: hostile.context.window,
-    windowEstimated: hostile.context.windowEstimated,
+    windowSource: contextLimitSource(hostileRead),
     input: hostile.input,
     outputMax: hostile.output.maxTokens.max,
   }).toEqual({
     window: GENERATION_FLOOR.context.window,
-    windowEstimated: true,
+    windowSource: "guessed",
     input: ["text"],
     outputMax: OUTPUT,
   });
@@ -163,10 +165,11 @@ test("the reader's facts and the curated rows compose on a real id: stated limit
   await using root = await createRuntimeRoot({
     providerFetch: () => Promise.resolve(Response.json({ object: "list", data: [row("deepseek-flash", { ["input_modalities"]: ["text", "image"] })] })),
   });
-  const flash = await capabilityOf(root, "deepseek-flash");
-  expect({ window: flash.context.window, windowEstimated: flash.context.windowEstimated, outputMax: flash.output.maxTokens.max }).toEqual({
+  const read = await readOf(root, "deepseek-flash");
+  const flash = read.generation;
+  expect({ window: flash.context.window, windowSource: contextLimitSource(read), outputMax: flash.output.maxTokens.max }).toEqual({
     window: WINDOW,
-    windowEstimated: undefined,
+    windowSource: "reported",
     outputMax: OUTPUT,
   });
   // These cells ride ONLY the curated provider rows — the list states no turn or tool facts.

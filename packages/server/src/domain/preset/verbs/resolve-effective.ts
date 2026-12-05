@@ -11,7 +11,7 @@
 // Read-only: no write, no audit, no event.
 
 import type { GenerationCapability } from "@orb/contracts/inference";
-import { requireGenerationCapability, windowForPreset } from "@orb/contracts/inference";
+import { requireGenerationRead, windowForPreset } from "@orb/contracts/inference";
 import type { EffectivePreset, QualityMapping, QualityMappingEntry, UserIntent } from "@orb/contracts/preset";
 import { parsePromptConfig, QUALITY_EFFORT, QUALITY_SAMPLING, statedIntent } from "@orb/contracts/preset";
 import { effectiveKnobReadings, postureOfTask, resolveCachePolicy, resolveChat } from "@orb/inference";
@@ -54,16 +54,17 @@ export function createResolveEffective(ctx: PresetContext): Pick<PresetService, 
     const { model } = resolved;
     const storedParams = parsePromptConfig(row.config).params;
     // The turn runs the window its preset asks for, so the readout resolves against that one.
-    const capability = windowForPreset(requireGenerationCapability(resolved.capability), storedParams.maxContextTokens);
+    const read = windowForPreset(requireGenerationRead(resolved), storedParams.maxContextTokens);
+    const capability = read.generation;
     // The readout previews the turn, so it reads the same stated params the turn runs with (D68).
     const intent = statedIntent(storedParams, capability);
     // The wire and the role's posture both change how a budget and the output cap combine, so the readout
     // resolves with the same two the turn hands `resolveChat`. A connection target resolves as a chat turn.
     const posture = postureOfTask(params.target?.kind === "role" ? params.target.task : "chat");
-    const turn = resolveChat(intent, capability, { wire: resolved.wire, posture });
+    const turn = resolveChat(intent, read, { wire: resolved.wire, posture });
     const cache = resolveCachePolicy({
       context: resolved.cacheContext,
-      generation: capability,
+      generation: read,
       preset: intent.responseCache,
       requestedRoleHandling: intent.advanced?.roleHandling,
     });

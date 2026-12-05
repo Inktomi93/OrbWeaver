@@ -19,6 +19,7 @@ import { modelKindSchema } from "../kinds.ts";
 import { providerIdSchema } from "../provider-id.ts";
 import { WIRES } from "../wires.ts";
 import { embeddingCapabilitySchema } from "./embedding.ts";
+import { ROW_DERIVATIONS } from "./facts.ts";
 import { generationCapabilitySchema } from "./generation.ts";
 import { rerankCapabilitySchema } from "./rerank.ts";
 
@@ -80,6 +81,9 @@ export const capabilityOverrideSchema = z
     rerank: rerankCapabilitySchema.partial().optional(),
     features: endpointFeaturesSchema.optional(),
     evidence: capabilityEvidenceSchema.optional(),
+    /** The derivations the row's evidence states as a rule rather than as a number: `input-limit` is a vendor that
+     *  states only the pair, so the input cap is the window less the output cap. */
+    derive: z.array(z.enum(ROW_DERIVATIONS)).optional(),
   })
   .strip();
 export type CapabilityOverride = z.infer<typeof capabilityOverrideSchema>;
@@ -102,8 +106,8 @@ const declaredGeneration = deepPartialGeneration.extend({
 });
 
 /** A connection's `declared` block: an override with no `match` (it is that row's), no `evidence` (it IS the
- *  `declared` tier) and no `catalog` (a row is not a catalog entry). */
-export const declaredCapabilitySchema = capabilityOverrideSchema.omit({ match: true, evidence: true, catalog: true }).extend({
+ *  `declared` tier), no `catalog` (a row is not a catalog entry) and no `derive` (a user states the number itself). */
+export const declaredCapabilitySchema = capabilityOverrideSchema.omit({ match: true, evidence: true, catalog: true, derive: true }).extend({
   generation: declaredGeneration.optional(),
   embedding: embeddingCapabilitySchema.omit({ localTextEncoding: true }).partial().strict().optional(),
   // A reranker's ONNX serving picks the files the shared in-process cache loads for every user of that model, so

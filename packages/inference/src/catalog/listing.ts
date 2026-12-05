@@ -32,7 +32,7 @@ import { listGoogleModels } from "./google.ts";
  *  the rows present them. */
 export function builtinCatalog(provider: ProviderDef): ModelCatalogEntry[] {
   return curatedIdsFor(provider.id).map((id) => {
-    const query = { model: id, providerId: provider.id, wire: providerWire(provider) };
+    const query = { model: id, route: { provider: provider.id, wire: providerWire(provider) } };
     const kind = curatedKind(query);
     const presentation = curatedRows(query).find((row) => row.catalog !== undefined)?.catalog;
     return {

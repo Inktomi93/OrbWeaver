@@ -140,9 +140,7 @@ test("a minimal turn sends exactly one request body on each transport, so a prov
       { role: "user", content: USER_TEXT },
     ],
     reasoning: { effort: "high" },
-    usage: { include: true },
     stream: true,
-    ["stream_options"]: { ["include_usage"]: true },
     provider: { order: ["Anthropic"], ["allow_fallbacks"]: false },
     plugins: [{ id: "context-compression", enabled: false }],
   });
@@ -867,6 +865,16 @@ test("on the envelope a thinking turn asks the server not to end inside its reas
 
   const off = await send({ providerId: VLLM, declared: { ...THINKS, features: { detectServer: false, ...ENVELOPE } } }, { params: { effort: "none" } });
   expect(off.body).not.toHaveProperty("vllm_xargs");
+});
+
+test("on the envelope a prefill turn whose continuation turned thinking off asks nothing about reasoning, though the user asked to think", async () => {
+  const prefill = { capability: prefillCapability(), declaredFeatures: ENVELOPE };
+  const continued = await send({ providerId: VLLM, ...prefill }, { params: { effort: "high" }, history: [USER_LINE, ASSISTANT_OPENING] });
+  expect(continued.body["continue_final_message"]).toBe(true);
+  expect(continued.body).not.toHaveProperty("vllm_xargs");
+  // Control: the same route on a turn that does not continue thinks, and asks the server not to end inside it.
+  const opened = await send({ providerId: VLLM, ...prefill }, { params: { effort: "high" } });
+  expect(opened.body["vllm_xargs"]).toEqual({ ["close_thinking"]: true });
 });
 
 // vLLM's `bad_words` bans the bare phrase and adds the space-led form, the one met mid-sentence, only when it has

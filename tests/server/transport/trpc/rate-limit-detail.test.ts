@@ -1,8 +1,11 @@
-// The wire carries the reset moment of a rate-limited provider failure beside its reason, and only that failure's.
+// The wire carries the reset moment of a rate-limited provider failure beside its reason, and only that failure's; and
+// for a turn no route composes, the routes and the collided rows as data under the fixed line, never the planner's
+// sentence and never the connection's id.
 // @subject packages/server/src/transport/trpc/error-mapping.ts
 // @subject packages/server/src/transport/trpc/trpc.ts
 
-import { PROVIDER_FAILURE_REASON_PREFIX, RATE_LIMIT_RESETS_AT_DETAIL_KEY } from "@orb/contracts/chat";
+import { PROVIDER_FAILURE_REASON_PREFIX, RATE_LIMIT_RESETS_AT_DETAIL_KEY, UNCOMPOSABLE_FAILURE_REASON } from "@orb/contracts/chat";
+import { UNCOMPOSABLE_DETAIL_KEYS } from "@orb/contracts/inference";
 import { ProviderError } from "@orb/inference";
 import { appRouter, classifyDomainError } from "@orb/server/transport/trpc";
 import { present } from "@orb/testkit/iso";
@@ -14,7 +17,7 @@ const TOO_MANY_REQUESTS_RPC_CODE = -32_029;
 const TOO_MANY_REQUESTS_STATUS = 429;
 
 /** What the production error formatter puts on the wire for a failure the classifier maps. */
-function wireDataOf(failure: ProviderError): { readonly reason: string | undefined; readonly detail: unknown } {
+function wireDataOf(failure: ProviderError): { readonly message: string; readonly reason: string | undefined; readonly detail: unknown } {
   const mapped = present(classifyDomainError(failure));
   const { data } = appRouter._def._config.errorFormatter({
     error: mapped,
@@ -24,12 +27,12 @@ function wireDataOf(failure: ProviderError): { readonly reason: string | undefin
     ctx: undefined,
     shape: { message: mapped.message, code: TOO_MANY_REQUESTS_RPC_CODE, data: { code: mapped.code, httpStatus: TOO_MANY_REQUESTS_STATUS } },
   });
-  return { reason: data.reason, detail: data.detail };
+  return { message: mapped.message, reason: data.reason, detail: data.detail };
 }
 
 test("a rate-limited provider failure rides its reason and the reset moment the provider stated", () => {
   const failure = new ProviderError({ kind: "rate_limit", retryable: true, message: "slow down", resetsAt: RESETS_AT });
-  expect(wireDataOf(failure)).toEqual({
+  expect(wireDataOf(failure)).toMatchObject({
     reason: `${PROVIDER_FAILURE_REASON_PREFIX}rate_limit`,
     detail: { [RATE_LIMIT_RESETS_AT_DETAIL_KEY]: RESETS_AT },
   });
@@ -40,4 +43,30 @@ test("a rate limit that states no reset, and a failure of another kind, carry no
   const rejected = new ProviderError({ kind: "auth_failed", retryable: false, message: "bad key", resetsAt: RESETS_AT });
   expect(wireDataOf(unstated).detail).toBeUndefined();
   expect(wireDataOf(rejected).detail).toBeUndefined();
+});
+
+test("an uncomposable turn rides its routes and rows as data, under a fixed line instead of the planner's sentence", () => {
+  const planner = "openrouter chat (model), pinned to chat-completions: this turn's axes collide on this route";
+  const offered = new ProviderError({
+    kind: "uncomposable",
+    retryable: false,
+    message: planner,
+    uncomposable: { pinned: "chat-completions", auto: "responses", conflicts: ["reasoning-forbids-tools", "tools-uncarried-required"] },
+  });
+  const nowhere = new ProviderError({
+    kind: "uncomposable",
+    retryable: false,
+    message: planner,
+    uncomposable: { pinned: "chat-completions", auto: null, conflicts: [] },
+  });
+  const wire = wireDataOf(offered);
+  expect(wire.reason).toBe(UNCOMPOSABLE_FAILURE_REASON);
+  expect(wire.detail).toEqual({
+    [UNCOMPOSABLE_DETAIL_KEYS.pinned]: "chat-completions",
+    [UNCOMPOSABLE_DETAIL_KEYS.auto]: "responses",
+    [UNCOMPOSABLE_DETAIL_KEYS.conflicts]: "reasoning-forbids-tools,tools-uncarried-required",
+  });
+  expect(wire.message).not.toContain("pinned to");
+  // An absent route and an empty row list ride no key at all.
+  expect(wireDataOf(nowhere).detail).toEqual({ [UNCOMPOSABLE_DETAIL_KEYS.pinned]: "chat-completions" });
 });

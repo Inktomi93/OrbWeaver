@@ -20,15 +20,15 @@ import { useDeferredValue, useEffect, useRef, useState } from "react";
 import { QueryBoundary, useEmbedRefusalToastAfterUnmount, useReindexConfirm, useUpdateConnection } from "#components";
 import type { Invalidation, Trpc } from "#data";
 import { QueryErrorState, SkeletonRows, useSuspenseQueries, useSuspenseQuery } from "#data";
-import { ALLOW_BACKGROUND_SETTING, allowBackgroundSwitchName, clearedFieldLine, embedRefusalText, useFocusOnSwap } from "#lib";
+import { ALLOW_BACKGROUND_SETTING, allowBackgroundSwitchName, clearedFieldLine, embedRefusalText, factRowId, useFocusOnSwap } from "#lib";
 import type { ConnectionEditorFact } from "#state";
 import { useEditorWriteFailure } from "../hooks/use-editor-write-failure.ts";
 import { isClaudeSubscription } from "../lib/add-connection-form-model.ts";
 import {
-  CONNECTION_EDITOR_FACT_PATHS,
+  CONNECTION_EDITOR_FACT_KEYS,
   capabilityFactRows,
   imageInputSwitch,
-  VECTOR_WIDTH_FACT_PATH,
+  VECTOR_WIDTH_FACT_KEYS,
   withImageInput,
 } from "../lib/connection-capability-fact-model.ts";
 import {
@@ -40,7 +40,7 @@ import {
   purposeNotes,
   servableRoles,
 } from "../lib/connection-editor-model.ts";
-import { explainedTask, generationTasksOf } from "../lib/connection-explain-model.ts";
+import { explainedTask } from "../lib/connection-explain-model.ts";
 import type { FactRow } from "../lib/connection-fact-model.ts";
 import { withDeclaredOverride, withoutDeclaredOverride } from "../lib/connection-fact-model.ts";
 import { CONNECTION_PROVIDER_FIELD_NAME } from "../lib/connections-copy.ts";
@@ -156,15 +156,14 @@ function AvailableConnectionEditorBody({
 }): ReactElement {
   const { data: capabilityView } = useSuspenseQuery(trpc.connection.capabilities.queryOptions({ connectionId }));
   // The Advanced rows read their source from the resolver's explanation of the task the explain block shows, the same
-  // cached answer, so a fact never names one source in the block and another in its row. A row that serves no generation
-  // task has no explanation and none of its rows is one the resolver explains. The pick is plain state, so the picker names
+  // cached answer, so a fact never names one source in the block and another in its row; a row reads an explanation of
+  // its own kind only. The pick is plain state, so the picker names
   // it at once. Only the read follows a deferred copy: its new explanation suspends the deferred render, and the editor keeps
   // the previous facts on screen until that answer lands.
   const [pickedTask, setPickedTask] = useState<Task | undefined>(undefined);
   const readPick = useDeferredValue(pickedTask);
-  const generationTasks = generationTasksOf(capabilityView.tasks);
-  const explainTask = explainedTask(pickedTask, generationTasks);
-  const readTask = explainedTask(readPick, generationTasks);
+  const explainTask = explainedTask(pickedTask, capabilityView.tasks);
+  const readTask = explainedTask(readPick, capabilityView.tasks);
   const explainTasks: readonly Task[] = readTask === undefined ? [] : [readTask];
   const [explained] = useSuspenseQueries({
     queries: explainTasks.map((task) => trpc.connection.resolveExplain.queryOptions({ connectionId, task })),
@@ -183,12 +182,12 @@ function AvailableConnectionEditorBody({
     }
   };
   useEffect(() => {
-    const row = arrivalFact === undefined ? undefined : factNodes.current.get(CONNECTION_EDITOR_FACT_PATHS[arrivalFact]);
+    const row = arrivalFact === undefined ? undefined : factNodes.current.get(factRowId(CONNECTION_EDITOR_FACT_KEYS[arrivalFact]));
     row?.scrollIntoView({ block: "center" });
     row?.focus({ preventScroll: true });
   }, [arrivalFact]);
   const reindex = useReindexConfirm((): boolean => {
-    const widthRow = factNodes.current.get(VECTOR_WIDTH_FACT_PATH) ?? null;
+    const widthRow = factNodes.current.get(factRowId(VECTOR_WIDTH_FACT_KEYS)) ?? null;
     widthRow?.focus();
     return widthRow === null;
   });
@@ -206,7 +205,7 @@ function AvailableConnectionEditorBody({
   const servedAs = (detected ?? provider).id;
   const quirkLabel = detected === undefined ? providerLabel : providerDisplayLabel(detected);
   const declared = connection.declared;
-  const imageSwitch = imageInputSwitch(capabilityView.capability, declared, capabilityView.baseline);
+  const imageSwitch = imageInputSwitch(capabilityView, declared);
   const busy = update.isPending;
   // The editor takes focus as a whole on arrival: the header's Back is DetailHeader's own, so it has no ref to take it. A
   // door that names a fact has already focused that row, and this effect runs after the row's, so it stands down.
@@ -245,8 +244,8 @@ function AvailableConnectionEditorBody({
 
   // A switch stays where it was pressed, so it keeps focus; the Override and Reset buttons go away with the change.
   const overrideFact = (row: FactRow, value: unknown): void =>
-    patch({ declared: withDeclaredOverride(declared, row, value) }, row.path, row.edit.kind !== "switch");
-  const resetFact = (row: FactRow): void => patch({ declared: withoutDeclaredOverride(declared, row) }, row.path, row.edit.kind !== "switch");
+    patch({ declared: withDeclaredOverride(declared, row, value) }, factRowId(row.keys), row.edit.kind !== "switch");
+  const resetFact = (row: FactRow): void => patch({ declared: withoutDeclaredOverride(declared, row) }, factRowId(row.keys), row.edit.kind !== "switch");
   const factNote = factNoteOf(checking, embedRefusal);
 
   return (
@@ -339,14 +338,14 @@ function AvailableConnectionEditorBody({
               trpc={trpc}
             />
             <PurposeNotes
-              notes={[...purposeNotes(capabilityView.capability, provider.auth === "endpoint"), ...capabilityView.warnings.map((warning) => warning.message)]}
+              notes={[...purposeNotes(capabilityView, provider.auth === "endpoint"), ...capabilityView.warnings.map((warning) => warning.message)]}
             />
             {imageSwitch === undefined ? null : (
               <ConnectionImageSwitch
                 answer={imageSwitch}
                 checked={imageSwitch.on}
                 disabled={busy}
-                onCheckedChange={(checked): void => patch({ declared: withImageInput(declared, imageSwitch, checked) }, imageSwitch.row.path)}
+                onCheckedChange={(checked): void => patch({ declared: withImageInput(declared, imageSwitch, checked) }, factRowId(imageSwitch.row.keys))}
               />
             )}
             <Row align="start" gap="field" justify="between">
@@ -417,7 +416,7 @@ function AvailableConnectionEditorBody({
                 onOverride={overrideFact}
                 onReset={resetFact}
                 rowRef={registerFact}
-                rows={capabilityFactRows(capabilityView.capability, declared, capabilityView.baseline, explanation)}
+                rows={capabilityFactRows(capabilityView, declared, explanation)}
               />
             </Stack>
             <QuirksBlock

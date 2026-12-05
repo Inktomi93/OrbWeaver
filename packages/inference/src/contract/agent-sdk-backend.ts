@@ -16,12 +16,14 @@ import type {
   ProviderError,
   ProviderScrubSet,
   SpawnIdentity,
+  WireCaptureScope,
   WireCaptureSink,
 } from "#contract";
 import type { AgentSdkQueryLease } from "./agent-sdk-execution.ts";
 import type { ChatDeltaSubscription, ChatRequestBase } from "./chat.ts";
 import type { ProviderLogger, ProviderTurnUsage } from "./http.ts";
 import type { InferenceDeps, InferenceLog } from "./runtime.ts";
+import type { RunSideGen } from "./side-generation.ts";
 import type { PlannedResponseFormat } from "./structured.ts";
 import type { NormalizeImageBytes } from "./wire.ts";
 
@@ -55,12 +57,15 @@ export interface ClaudeSdkEnvArgs {
 }
 
 export interface AgentSdkBackendDeps {
+  /** The side-gen loop, injected at the composition root; this wire composes its parts. */
+  readonly runSideGen: RunSideGen;
   readonly now: Clock;
   readonly log: InferenceDeps["log"];
   readonly env: InferenceDeps["env"];
   readonly userRuntimeDir: InferenceDeps["userRuntimeDir"];
   readonly agentSdk: InferenceDeps["agentSdk"];
   readonly captureWire?: InferenceDeps["captureWire"];
+  readonly captureWireScope?: WireCaptureScope | undefined;
   readonly imageToPng?: InferenceDeps["imageToPng"];
   /** The bounded-probe/watchdog timer seam; the root passes its unref'd scheduler. */
   readonly scheduleTimeout: AgentSdkDeps["scheduleTimeout"];
@@ -79,7 +84,7 @@ export interface AgentSdkBackend extends AgentSdkLifetime {
 
 /** A tool's result — a thin, SDK-free shape mapped to the MCP `CallToolResult` at the boundary. The SDK reads each
  *  block's `type` to tell a text block from an image or a resource; this seam carries text blocks only. */
-export interface AgentToolResult {
+interface AgentToolResult {
   readonly content: ReadonlyArray<{ readonly type: "text"; readonly text: string }>;
   readonly isError?: boolean;
 }
@@ -139,6 +144,7 @@ export interface AgentSdkDeps {
   readonly scheduleTimeout: ScheduleOp;
   readonly scheduleIdleTimeout: ScheduleOp;
   readonly captureWire?: WireCaptureSink | undefined;
+  readonly captureWireScope?: WireCaptureScope | undefined;
   /** The per-connection spawn env: the connection's token + the funder's runtime dir + the host baseline. */
   readonly childEnv: (connection: SpawnIdentity, overrides?: ClaudeRuntimeOverrides) => Record<string, string | undefined>;
 }
@@ -160,8 +166,10 @@ export interface TurnStreamContext {
   readonly onEvent?: ChatRequestBase["onEvent"];
   readonly onDelta?: ChatDeltaSubscription["onDelta"];
   readonly onSessionId?: ((sessionId: AgentSdkSessionId) => void) | undefined;
-  readonly configuredMaxOutputTokens?: number | null | undefined;
-  readonly configuredMaxContextTokens?: number | null | undefined;
+  /** The resolved capability's window and the output cap the turn was held under: what the record states. Null when
+   *  the capability states no figure of its own, which leaves the runtime's reported one as the record's source. */
+  readonly resolvedContextWindow: number | null;
+  readonly resolvedMaxOutputTokens: number | null;
   readonly probeContextUsage?: (() => Promise<ContextUsage | undefined>) | undefined;
   readonly stderrTail?: AgentSdkQueryLease["stderrTail"];
   readonly safeErrorMessage?: AgentSdkQueryLease["safeErrorMessage"];
@@ -210,7 +218,7 @@ export type SeededSessionDecision =
   | { readonly sessionId: null; readonly disposition: "fresh" | "cleared" };
 
 /** One-line-per-turn anchor (`provider.turn`, info) — success or failure. */
-export interface ProviderTurnLog {
+interface ProviderTurnLog {
   readonly turnId?: string;
   readonly chatId?: ChatId;
   readonly sessionId?: AgentSdkSessionId;

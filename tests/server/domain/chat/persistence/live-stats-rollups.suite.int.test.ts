@@ -192,8 +192,20 @@ test("new-slot + swipe + continue + reviewed impersonate commit: no drift vs rec
         return await corpus.execute(request);
       }
       const reply = plan.take();
+      // The official OpenAI route reads its stream through the OpenAI SDK's chunk schema, which requires the id,
+      // `created`, model and choice index every OpenAI chunk carries.
+      const chunk = (fields: string): string =>
+        `data: {"id":"chatcmpl-stats","object":"chat.completion.chunk","created":0,"model":"gpt-6.1-sol",${fields}}\n\n`;
+      const { promptTokens, completionTokens, cacheReadTokens, cacheWriteTokens } = reply.usage;
       return new Response(
-        `data: {"choices":[{"delta":{"content":${JSON.stringify(reply.text)}}}]}\n\n${terminalSseLine({ usage: reply.usage })}\n\ndata: [DONE]\n\n`,
+        [
+          chunk(`"choices":[{"index":0,"delta":{"content":${JSON.stringify(reply.text)}},"finish_reason":null}]`),
+          chunk(`"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]`),
+          chunk(
+            `"choices":[],"usage":{"prompt_tokens":${promptTokens},"completion_tokens":${completionTokens},"total_tokens":${promptTokens + completionTokens},"prompt_tokens_details":{"cached_tokens":${cacheReadTokens},"cache_write_tokens":${cacheWriteTokens}}}`,
+          ),
+          "data: [DONE]\n\n",
+        ].join(""),
         { headers: { "content-type": "text/event-stream" } },
       );
     },

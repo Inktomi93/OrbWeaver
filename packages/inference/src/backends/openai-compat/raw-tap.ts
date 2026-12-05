@@ -17,6 +17,11 @@
 // its raw frames through. A fetch-level rewrite would have to re-encode the SSE bytes to smuggle a refusal past a
 // schema that has no field for it, and the capture would then hold bytes the vendor never sent.
 //
+// 3. THE FINGERPRINT of the `openai` dialect. `@ai-sdk/openai`'s chat chunk schema models no `system_fingerprint` and its
+//    factory has no metadata hook, so the vendor's per-generation fingerprint is read off the raw chunk here and filed
+//    under the key the fold reads (`foldTap`). The compatible package keeps its own `metadataExtractor` hook for the
+//    same field (`system-fingerprint.ts`), which this dialect's SDK does not have.
+//
 // A tap is per ATTEMPT: a pre-commit retry redials and must not inherit the first attempt's words.
 //
 // THE DELTA TABLE: a key whose value is `null` is absent (OpenAI sends `"refusal": null` on every ordinary delta). A key
@@ -34,6 +39,7 @@ import { filteredFinish } from "../v4/stream.ts";
 import type { WitnessBook } from "../wire/unmodelled-witness.ts";
 import { foldWitnesses, hasAnswer, witnessBook } from "../wire/unmodelled-witness.ts";
 import { isModelledResponsesFrame, RESPONSES_REFUSAL_DELTA, RESPONSES_REFUSAL_DONE } from "./responses-dialect.ts";
+import { systemFingerprintBag } from "./system-fingerprint.ts";
 
 const REFUSAL_CATEGORY = "refusal";
 const REFUSAL_KEY = "refusal";
@@ -51,6 +57,8 @@ export interface RawTap {
   readonly eventOf: (model: string, at: number) => RefusalEvent | null;
   /** What the stream carried that no table names, once each, in arrival order. */
   readonly witnessed: WitnessBook["report"];
+  /** The vendor's `system_fingerprint` when this tap reads it (the `openai` dialect), else `undefined`. */
+  readonly fingerprint?: () => string | undefined;
 }
 
 /** Every delta key a chat-completions vendor is known to send that either SDK models, or that a route was seen to
@@ -62,27 +70,35 @@ type DeltaHandling = `forwarded: ${string}` | `read: ${string}` | `witnessed: ${
 const WITNESSED_PREFIX = "witnessed: ";
 
 const COMPAT_STRIPS = "the openai-compatible SDK's chunk schema strips it";
+const OPENAI_STRIPS = "the openai SDK's chat chunk schema has no such key";
 const OPENROUTER_STRIPS = "the openrouter SDK's chunk schema has no such key";
 const REFUSAL_READ = "read: the raw-chunk tap turns it into a refusal event";
-
-const COMPATIBLE_DELTA_HANDLING = {
-  role: "forwarded: the SDK's delta schema reads it",
-  content: "forwarded: the SDK folds it into text",
-  ["reasoning_content"]: "forwarded: the SDK folds it into reasoning",
-  reasoning: "forwarded: the SDK folds it into reasoning",
-  ["tool_calls"]: "forwarded: the SDK assembles the tool calls",
-  refusal: REFUSAL_READ,
-  ["reasoning_details"]: `witnessed: ${COMPAT_STRIPS}`,
-  images: `witnessed: ${COMPAT_STRIPS}`,
-  annotations: `witnessed: ${COMPAT_STRIPS}`,
-} as const satisfies Record<ChatDeltaKey, DeltaHandling>;
 
 /** The verdict per delta key and dialect. Total over both axes, so a key added to the tuple needs a verdict in every
  *  dialect and a dialect added to the union needs a table. */
 const CHAT_DELTA_HANDLING = {
-  // The shared provider rows name `openai` for the OpenAI row; this package builds that row as the compatible dialect.
-  openai: COMPATIBLE_DELTA_HANDLING,
-  "openai-compatible": COMPATIBLE_DELTA_HANDLING,
+  openai: {
+    role: "forwarded: the SDK's delta schema reads it",
+    content: "forwarded: the SDK folds it into text",
+    ["reasoning_content"]: `witnessed: ${OPENAI_STRIPS}`,
+    reasoning: `witnessed: ${OPENAI_STRIPS}`,
+    ["tool_calls"]: "forwarded: the SDK assembles the tool calls",
+    refusal: REFUSAL_READ,
+    ["reasoning_details"]: `witnessed: ${OPENAI_STRIPS}`,
+    images: `witnessed: ${OPENAI_STRIPS}`,
+    annotations: "forwarded: the SDK emits them as sources",
+  },
+  "openai-compatible": {
+    role: "forwarded: the SDK's delta schema reads it",
+    content: "forwarded: the SDK folds it into text",
+    ["reasoning_content"]: "forwarded: the SDK folds it into reasoning",
+    reasoning: "forwarded: the SDK folds it into reasoning",
+    ["tool_calls"]: "forwarded: the SDK assembles the tool calls",
+    refusal: REFUSAL_READ,
+    ["reasoning_details"]: `witnessed: ${COMPAT_STRIPS}`,
+    images: `witnessed: ${COMPAT_STRIPS}`,
+    annotations: `witnessed: ${COMPAT_STRIPS}`,
+  },
   openrouter: {
     role: "forwarded: the SDK's delta schema reads it",
     content: "forwarded: the SDK folds it into text",
@@ -151,6 +167,7 @@ const RESPONSES_ITEM_HANDLING = {
 
 const chatChunkSchema = z.looseObject({
   choices: z.array(z.looseObject({ delta: z.record(z.string(), z.unknown()).nullish() })).nullish(),
+  ["system_fingerprint"]: z.string().min(1).nullish().catch(null),
 });
 
 const responsesFrameSchema = z.looseObject({
@@ -214,12 +231,14 @@ export function chatCompletionsTap(args: { readonly dialect: Dialect; readonly r
   const book = witnessBook();
   const context: DeltaContext = { dialect: args.dialect, ownReasoning: args.reasoningKeys ?? [], book };
   let words = "";
+  let fingerprint: string | undefined;
   return {
     onRaw: (raw): void => {
       const chunk = chatChunkSchema.safeParse(raw);
       if (!chunk.success) {
         return;
       }
+      fingerprint = fingerprint ?? chunk.data["system_fingerprint"] ?? undefined;
       const deltas = (chunk.data.choices ?? []).flatMap((choice) => Object.entries(choice.delta ?? {}));
       for (const [key, value] of deltas) {
         words += refusalWordsOfDeltaKey(context, key, value);
@@ -227,6 +246,7 @@ export function chatCompletionsTap(args: { readonly dialect: Dialect; readonly r
     },
     eventOf: (model, at): RefusalEvent | null => refusalEventOf(words, model, at),
     witnessed: book.report,
+    ...(args.dialect === "openai" ? { fingerprint: (): string | undefined => fingerprint } : {}),
   };
 }
 
@@ -274,6 +294,8 @@ interface FoldTapArgs {
   readonly label: string;
   /** The route the payload names: provider and api. */
   readonly route: string;
+  /** The key the fold reads the vendor bag from, which a tap-read fingerprint is filed under. */
+  readonly providerMetadataKey: string;
   readonly warnings: ResolvedWarning[];
   readonly log: ProviderLogger;
   /** The backend's record of what it has already logged. */
@@ -295,5 +317,12 @@ export function foldTap(args: FoldTapArgs): { readonly drain: StreamDrain; reado
     log: args.log,
     logged: args.logged,
   });
-  return refusal === null ? { drain: drained, events: [] } : { drain: filteredFinish(drained), events: [refusal] };
+  const fingerprinted = withFingerprint(drained, tap?.fingerprint?.(), args.providerMetadataKey);
+  return refusal === null ? { drain: fingerprinted, events: [] } : { drain: filteredFinish(fingerprinted), events: [refusal] };
+}
+
+/** The drain with the tap's fingerprint filed in its vendor bag, which the SDK left without one. */
+function withFingerprint(drain: StreamDrain, fingerprint: string | undefined, key: string): StreamDrain {
+  const bag = systemFingerprintBag(key, fingerprint);
+  return bag === undefined ? drain : { ...drain, providerMetadata: { ...drain.providerMetadata, [key]: { ...drain.providerMetadata?.[key], ...bag[key] } } };
 }

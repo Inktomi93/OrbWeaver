@@ -54,6 +54,7 @@ type HttpAppDeps = Pick<
     | "exportCurrentCard"
     | "rpgTrace"
     | "wireCaptureOn"
+    | "wireCaptureScope"
     | "recallRecorder"
     | "signupInvites"
     | "seedUserConnections"
@@ -140,6 +141,7 @@ export function createHttpApp(deps: HttpAppDeps): ReturnType<typeof createApp> {
     sockets: built.sockets,
     ...(built.rpgTrace === undefined ? {} : { rpgTrace: createRpgTraceInspector(built.rpgTrace) }),
     wireCapture: built.wireCaptureOn,
+    ...(built.wireCaptureScope === undefined ? {} : { wireCaptureScope: built.wireCaptureScope }),
     memoryRecall: createMemoryRecallInspector(built.recallRecorder),
     assets: built.assets,
     cas: createCas(deps.casDir, deps.logger),

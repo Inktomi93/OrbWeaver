@@ -11,12 +11,14 @@
 // decodes alone: one the schema cannot read is skipped and reported, never fatal to the list.
 
 import type { ModelCatalogEntry, ModelKind } from "@orb/contracts/inference";
+import { parseModalities } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import { z } from "zod";
 import { fetchJson } from "../backends/http/fetch-json.ts";
 import { NO_PROVIDER_SECRETS } from "../backends/http/sanitize.ts";
 import type { MirrorFetch } from "../contract/runtime.ts";
-import { decodeRows, reportNoPriceMarkers, reportSkipped, reportUnreadPriceOverrides } from "./rows.ts";
+import type { UnknownModalities } from "./rows.ts";
+import { decodeRows, reportNoPriceMarkers, reportSkipped, reportUnknownModalities, reportUnreadPriceOverrides } from "./rows.ts";
 
 const rowSchema = z.looseObject({
   id: z.string(),
@@ -112,6 +114,15 @@ function kindOf(outputModalities: readonly string[]): ModelKind {
 }
 
 type RawRow = z.infer<typeof rowSchema>;
+
+/** The modality words a row states that no capability reads: the closed tuple's miss, minus the output words this
+ *  reader itself reads as the row's kind. */
+function unknownModalitiesOf(row: RawRow): UnknownModalities[] {
+  const input = row.architecture?.input_modalities ?? [];
+  const output = (row.architecture?.output_modalities ?? []).filter((word) => word !== EMBEDDINGS_OUTPUT && word !== RERANK_OUTPUT);
+  const words = [...new Set([...parseModalities(input).unknown, ...parseModalities(output).unknown])];
+  return words.length === 0 ? [] : [{ row: row.id, words }];
+}
 
 /** OpenRouter's variant suffix (`vendor/model:batch`) — the id before it names the model. */
 const VARIANT_SEPARATOR = ":";
@@ -229,6 +240,7 @@ async function fetchList(args: CatalogFetchArgs, list: CatalogList): Promise<Mod
   const listed = catalogSchema.parse(result.json).data;
   const { rows, skipped } = decodeRows(listed, rowSchema);
   reportSkipped(args.warn, list.label, listed.length, skipped);
+  reportUnknownModalities(args.warn, list.label, rows.flatMap(unknownModalitiesOf));
   reportNoPriceMarkers(
     args.warn,
     list.label,

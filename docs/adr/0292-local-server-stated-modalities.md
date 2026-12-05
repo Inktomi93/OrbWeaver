@@ -8,11 +8,11 @@ updated: 2026-10-03
 
 ## Context
 
-D143 clause (c) gives an undeclared endpoint row image and video input with modalitiesEstimated, because a launched engine cannot be asked what it takes. Ollama, llama.cpp server and KoboldCpp answer that question: Ollama lists a model's capabilities, llama.cpp server and KoboldCpp report their loaded modalities. The measured probe rig proves it: Ollama and llama.cpp server refuse an image part for a model they list without vision, and KoboldCpp drops the part, so the permissive guess offers a knob none of them honours.
+D143 clause (c) gives an undeclared endpoint row image and video input as guesses, because a launched engine cannot be asked what it takes. Ollama, llama.cpp server and KoboldCpp answer that question: Ollama lists a model's capabilities, llama.cpp server and KoboldCpp report their loaded modalities. The measured probe rig proves it: Ollama and llama.cpp server refuse an image part for a model they list without vision, and KoboldCpp drops the part, so the permissive guess offers a knob none of them honours.
 
 ## Decision
 
-This ADR amends D143 clause (c) and carries clauses (a) and (b) forward unchanged. The endpoint posture widens a generation row's input to text, image and video with modalitiesEstimated only when neither the row's declared block nor the advertised tier states an input list. An advertised input list is a statement: a server that says text only keeps text only, and a server that says image keeps image. A server that states nothing keeps the permissive guess. The advertised list comes from the server's own model-info API through features.modelInfoApi and never from a provider id. The declared block still wins over the advertised list.
+This ADR amends D143 clause (c) and carries clauses (a) and (b) forward unchanged. The endpoint posture widens a generation row's input to text, image and video, each member's fact a guess, only when neither the row's declared block nor the advertised tier states an input list. An advertised input list is a statement: a server that says text only keeps text only, and a server that says image keeps image. A server that states nothing keeps the permissive guess. The advertised list comes from the server's own model-info API through features.modelInfoApi and never from a provider id. The declared block still wins over the advertised list.
 
 ## Consequences
 

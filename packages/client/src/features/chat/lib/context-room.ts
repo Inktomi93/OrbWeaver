@@ -2,6 +2,7 @@
 // the transcript divider both read these, so the two surfaces name the same numbers the same way.
 
 import type { ContextFitPreview, ContextLimit } from "@orb/contracts/chat";
+import type { FactSource } from "@orb/contracts/inference";
 import { groupThousands } from "@orb/kit/strings";
 import type { TokenCountMechanism } from "@orb/kit/tokens";
 
@@ -20,7 +21,24 @@ export function roomExplainer(room: number, limit: ContextLimit, reserveOutputTo
     return `${head} of your ${groupThousands(limit.tokens)}-token cap. ${reply}.`;
   }
   const margin = limit.tokens - reserveOutputTokens - room;
-  return `${head} of this model's ${groupThousands(limit.tokens)} tokens. ${reply} and ${groupThousands(margin)} are a safety margin for token-count error.`;
+  const window = isPresetWindow(limit) ? `the ${presetWindowFigure(limit.tokens)} your preset sets` : `this model's ${groupThousands(limit.tokens)} tokens`;
+  return `${head} of ${window}. ${reply} and ${groupThousands(margin)} are a safety margin for token-count error.`;
+}
+
+/** Is the limit the window a preset's Max context set? The preset's number won the window's fact, so the room is the
+ *  user's choice and not the model's statement. */
+function isPresetWindow(limit: ContextLimit | null): boolean {
+  return limit?.kind === "window" && limit.source === PRESET_WINDOW_SOURCE;
+}
+
+const PRESET_WINDOW_SOURCE = "preset-window" satisfies FactSource;
+
+/** The preset knob that set the window, named after its figure wherever a readout states it. */
+export const PRESET_WINDOW_NAME = "Max context tokens";
+
+// The preset's own number beside the knob's name: the room is smaller than the window, so the name never sits on the room.
+function presetWindowFigure(tokens: number): string {
+  return `${groupThousands(tokens)} ${PRESET_WINDOW_NAME}`;
 }
 
 /** The no-room line, stated where a ratio would read "of 1". */
@@ -53,6 +71,11 @@ function assertNeverMechanism(mechanism: never): never {
   throw new Error(`countGloss: unhandled count mechanism ${JSON.stringify(mechanism)}`);
 }
 
+// The divider's segment naming the preset's window by its own figure, or nothing on any other limit.
+function presetWindowSegment(limit: ContextLimit | null): string {
+  return limit !== null && isPresetWindow(limit) ? ` · under your ${presetWindowFigure(limit.tokens)}` : "";
+}
+
 /** The context-boundary divider's budget line: the system prompt plus kept history against the fit's room, the
  *  same pair the Preview bar draws. A ratio is drawn ONLY against a real room: when the window is a fallback
  *  guess (`ceilingEstimated`) the line names the window unknown (D41 no-silent-degrade), and when the reply
@@ -66,5 +89,5 @@ export function contextFitLabel(fit: ContextFitPreview): string {
   }
   return fit.ceilingEstimated
     ? `${groupThousands(fit.usedTokens)} · window unknown · ${counted} · ${reply}`
-    : `${groupThousands(fit.usedTokens)} of ${groupThousands(fit.ceilingTokens)} · ${counted} · ${reply}`;
+    : `${groupThousands(fit.usedTokens)} of ${groupThousands(fit.ceilingTokens)}${presetWindowSegment(fit.limit)} · ${counted} · ${reply}`;
 }

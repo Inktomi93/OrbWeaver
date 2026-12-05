@@ -79,8 +79,8 @@ function ConnectionLimitsBody(props: ConnectionLimitsStepProps): ReactElement | 
   // A guessed window raises the step; an assumed image answer rides along but never raises it alone, since every add on
   // a server that reports no inputs would otherwise stop here.
   const [asks] = useState(() => {
-    const limits = guessedLimits(view.capability, props.declared, view.baseline);
-    const image = limits.length === 0 ? undefined : imageInputSwitch(view.capability, props.declared, view.baseline);
+    const limits = guessedLimits(view, props.declared);
+    const image = limits.length === 0 ? undefined : imageInputSwitch(view, props.declared);
     return { limits, image: image?.provenance === "assumed" ? image : undefined };
   });
   const { onDone } = props;

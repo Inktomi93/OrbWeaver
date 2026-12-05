@@ -1,11 +1,11 @@
 // The resolved-chat-knobs type home: the output of the (UserIntent × GenerationCapability) → wire knobs
-// funnel (`funnel/resolve-chat.ts`). Only the funnel builds these; every backend consumes the identical shape.
+// funnel (`plan/request.ts`). Only the funnel builds these; every backend consumes the identical shape.
 
 import type {
   CachePolicy,
   CachePolicyContext,
   EffortLevel,
-  GenerationCapability,
+  GenerationRead,
   ReasoningDisplayMode,
   ReasoningMode,
   ReasoningOffMode,
@@ -102,7 +102,7 @@ export interface ResolvedEmbedKnobs {
 
 export interface ResolveCachePolicyInput {
   readonly context: CachePolicyContext;
-  readonly generation?: GenerationCapability | undefined;
+  readonly generation?: GenerationRead | undefined;
   readonly preset?: ResponseCacheSettings | undefined;
   readonly request?: ResponseCacheControl | undefined;
   readonly fresh?: boolean | undefined;

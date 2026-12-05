@@ -29,7 +29,7 @@
 // the KnobGrids (their own track set), the stop-sequence `Fieldset` (a group, not a row), the compaction
 // gloss and the vertical `Summary instructions` textarea.
 
-import type { GenerationCapability, LimitSource, Verbosity, Wire } from "@orb/contracts/inference";
+import type { GenerationCapability, GenerationRead, LimitSource, Verbosity, Wire } from "@orb/contracts/inference";
 import {
   contextLimitSource,
   maxOutputCoversThinking,
@@ -104,15 +104,16 @@ type AppForm = AppFormInstance<PresetEditorValues>;
 
 export interface ParamsLimitsProps {
   readonly form: AppForm;
-  readonly capability: GenerationCapability | undefined;
+  readonly read: GenerationRead | undefined;
   readonly effective: EffectiveProfileRow | undefined;
-  /** The connection `capability` was resolved on, whose limit settings the Output cluster opens. */
+  /** The connection `read` was resolved on, whose limit settings the Output cluster opens. */
   readonly chatConnectionId: UserConnectionId | undefined;
-  /** The wire `capability` was resolved on: whether the reply's cap also covers the model's thinking depends on it. */
+  /** The wire `read` was resolved on: whether the reply's cap also covers the model's thinking depends on it. */
   readonly chatWire: Wire | undefined;
 }
 
-export function ParamsLimits({ form, capability, effective, chatConnectionId, chatWire }: ParamsLimitsProps): ReactElement {
+export function ParamsLimits({ form, read, effective, chatConnectionId, chatWire }: ParamsLimitsProps): ReactElement {
+  const capability = read?.generation;
   // A door asked to land on a knob this connection's model does not state (D68 omits it), so no row will take the request.
   const requestedKnob = useRequestedPresetKnob();
   const dropped = capability !== undefined && requestedKnob !== null && !statesKnob(capability, requestedKnob);
@@ -125,9 +126,7 @@ export function ParamsLimits({ form, capability, effective, chatConnectionId, ch
     <>
       {/* No capability ⇒ OUTPUT is absent with its two sibling clusters, under the deck's ONE gate note
           (side-eye F-02: three per-cluster notes printed the same sentence three times). */}
-      {capability === undefined ? null : (
-        <OutputCluster capability={capability} chatConnectionId={chatConnectionId} chatWire={chatWire} effective={effective} form={form} />
-      )}
+      {read === undefined ? null : <OutputCluster chatConnectionId={chatConnectionId} chatWire={chatWire} effective={effective} form={form} read={read} />}
       {effective === undefined ? null : <ResponseReplayCluster effective={effective} form={form} />}
       <ContextCluster capability={capability} form={form} />
       {capability === undefined ? null : <AdvancedCluster capability={capability} form={form} />}
@@ -139,24 +138,25 @@ export function ParamsLimits({ form, capability, effective, chatConnectionId, ch
  *  verbosity and the stop-sequence chips. */
 function OutputCluster({
   form,
-  capability,
+  read,
   effective,
   chatConnectionId,
   chatWire,
 }: {
   readonly form: AppForm;
-  readonly capability: GenerationCapability;
+  readonly read: GenerationRead;
   readonly effective: EffectiveProfileRow | undefined;
   readonly chatConnectionId: UserConnectionId | undefined;
   readonly chatWire: Wire | undefined;
 }): ReactElement {
+  const capability = read.generation;
   const outputMax = capability.output.maxTokens.max;
   const window = capability.context.window;
   // On a route that sends the window (Ollama's native `num_ctx`) this knob sets it, so it reaches the trained maximum.
   const contextMax = capability.context.settable?.max ?? window;
   // A ceiling no tier stated is the kind floor's guess; a window the preset itself sends is no guess to correct here.
-  const outputSource = outputLimitSource(capability);
-  const contextSource = contextLimitSource(capability);
+  const outputSource = outputLimitSource(read.leaves);
+  const contextSource = contextLimitSource(read);
   const outputGuessed = outputSource === "guessed";
   const windowGuessed = contextSource === "guessed";
   const sentByServer = capability.context.settable !== undefined;
@@ -176,11 +176,11 @@ function OutputCluster({
         >
           {(limits): ReactElement => {
             // What the turn runs: a guessed window yields to the preset's own Max context tokens.
-            const turn = windowForPreset(capability, limits.maxContextTokens);
+            const turn = windowForPreset(read, limits.maxContextTokens);
             const heldTo = outputCeilingOf(turn);
             const outputNote = maxOutputNote(
               limits.maxOutputTokens,
-              { ceiling: outputMax, guessed: outputGuessed, heldTo, turnWindow: turn.context.window },
+              { ceiling: outputMax, guessed: outputGuessed, heldTo, turnWindow: turn.generation.context.window },
               effective?.knobs["maxOutputTokens"],
             );
             const contextNote = maxContextNote(limits.maxContextTokens, {
@@ -188,7 +188,7 @@ function OutputCluster({
               window,
               source: contextSource,
               sentByServer,
-              floorRaises: windowFloorRaises(capability, limits.maxContextTokens),
+              floorRaises: windowFloorRaises(read, limits.maxContextTokens),
             });
             return (
               <>
@@ -212,9 +212,9 @@ function OutputCluster({
                   effective={{ value: window, provenance: capability.context.settable === undefined ? "window" : SENT_WINDOW_PROVENANCE }}
                   form={form}
                   hint={maxContextHint(capability.context, {
-                    window: turn.context.window,
+                    window: turn.generation.context.window,
                     reserveOutputTokens: Math.min(limits.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS, heldTo ?? Number.POSITIVE_INFINITY),
-                    maxInputTokens: turn.context.maxInputTokens,
+                    maxInputTokens: turn.generation.context.maxInputTokens,
                     maxContextTokens: limits.maxContextTokens,
                     windowGuessed,
                   })}
@@ -242,7 +242,7 @@ function OutputCluster({
           })}
         >
           {(limits): ReactElement | null => {
-            const note = fillsGuessedWindowNote(limits.maxOutputTokens, capability, limits.maxContextTokens);
+            const note = fillsGuessedWindowNote(limits.maxOutputTokens, read, limits.maxContextTokens);
             return note === undefined ? null : (
               <Text cap="prose" prose={true} voice="gloss">
                 {note}
@@ -467,17 +467,17 @@ function maxOutputNote(
 
 /** The line beside the output source line when the reply asked for is as large as a guessed window, which leaves no room
  *  for history until the real window is set. */
-function fillsGuessedWindowNote(stored: number | undefined, capability: GenerationCapability, maxContextTokens: number | undefined): string | undefined {
+function fillsGuessedWindowNote(stored: number | undefined, read: GenerationRead, maxContextTokens: number | undefined): string | undefined {
   if (stored === undefined) {
     return;
   }
-  const turn = windowForPreset(capability, maxContextTokens);
+  const turn = windowForPreset(read, maxContextTokens);
   const heldTo = outputCeilingOf(turn);
-  if (outputLimitSource(turn) === "guessed" && heldTo !== undefined && stored > heldTo) {
+  if (outputLimitSource(turn.leaves) === "guessed" && heldTo !== undefined && stored > heldTo) {
     return;
   }
-  return contextLimitSource(turn) === "guessed" && stored >= turn.context.window
-    ? presetFillsGuessedWindowNote(groupThousands(stored), groupThousands(turn.context.window))
+  return contextLimitSource(turn) === "guessed" && stored >= turn.generation.context.window
+    ? presetFillsGuessedWindowNote(groupThousands(stored), groupThousands(turn.generation.context.window))
     : undefined;
 }
 

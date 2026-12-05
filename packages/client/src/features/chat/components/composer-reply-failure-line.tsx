@@ -2,6 +2,8 @@
 // and offers the next step. It is the failure's one statement, so the send raises no toast beside it.
 // The host reads the server's own sentence and, for a failure fixed in the connection settings, the door there. A
 // member reads the member rule of `provider-failure-reason.ts` and no door: the connection is the host's to fix.
+// A connection pinned to a route that cannot carry the turn offers the host the switch to Auto, when Auto would carry
+// it, and Retry only after it. The wire names the route only; the host's own chat connection is the row it patches.
 
 import { CONNECTION_FIXABLE_FAILURE_REASONS, EMPTY_GENERATION_CAUSE, EMPTY_GENERATION_OP_CODE } from "@orb/contracts/chat";
 import type { ChatId } from "@orb/kit/ids";
@@ -10,14 +12,16 @@ import { Container } from "@orb/ui/layout";
 import { Text } from "@orb/ui/text";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactElement } from "react";
-import { roomRosterOptions, seedPresetId, useTRPC } from "#data";
+import { useEffect, useRef, useState } from "react";
+import { useUpdateConnection } from "#components";
+import { roomRosterOptions, seedPresetId, useInvalidation, useTRPC } from "#data";
 import { timeLib } from "#lib";
 import { openConfigTo } from "#state";
 import { Track } from "../lib/chat-track.tsx";
 import { openPresetParams } from "../lib/open-params.ts";
 import { providerFailureReason } from "../lib/provider-failure-reason.ts";
 import type { ReplyFailure } from "../lib/reply-failure.ts";
-import { OPEN_CONNECTIONS_NAME, providerResetsLabel, RETRY_REPLY_NAME } from "../lib/send-failure-copy.ts";
+import { OPEN_CONNECTIONS_NAME, providerResetsLabel, RETRY_REPLY_NAME, SWITCH_TO_AUTO_NAME, SWITCHED_TO_AUTO_LINE } from "../lib/send-failure-copy.ts";
 import { OPEN_PARAMS_NAME } from "../lib/warning-notice.ts";
 
 const CONNECTION_FIXABLE: ReadonlySet<string> = new Set(CONNECTION_FIXABLE_FAILURE_REASONS);
@@ -29,6 +33,79 @@ export interface ComposerReplyFailureLineProps {
   readonly onRetry: () => void;
   /** The line's element id. */
   readonly id: string;
+}
+
+/** The host's switch to Auto, then the Retry it makes worth trying: the pinned route refuses a retry the same way, so
+ *  Retry comes only after the switch. Done, the switch gives way to a line that says so and focus moves to Retry. The
+ *  chat connection it patches is read only when the switch is offered. */
+function SwitchToAuto({ onRetry, retryable }: { readonly onRetry: () => void; readonly retryable: boolean }): ReactElement | null {
+  const trpc = useTRPC();
+  const hostChat = useQuery(trpc.connection.resolveChatCapability.queryOptions());
+  const updateConnection = useUpdateConnection({ trpc, invalidation: useInvalidation() });
+  const [switched, setSwitched] = useState(false);
+  const retryButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (switched) {
+      retryButton.current?.focus();
+    }
+  }, [switched]);
+  const connectionId = hostChat.data?.connectionId;
+  if (connectionId === undefined) {
+    return null;
+  }
+  if (switched) {
+    return (
+      <>
+        {" "}
+        <span data-slot="composer-reply-failure-switched">{SWITCHED_TO_AUTO_LINE}</span>
+        {retryable ? (
+          <>
+            {" "}
+            <InlineAction variant="link" onClick={onRetry} ref={retryButton} step="body" type="button">
+              {RETRY_REPLY_NAME}
+            </InlineAction>
+          </>
+        ) : null}
+      </>
+    );
+  }
+  return (
+    <>
+      {" "}
+      <InlineAction
+        variant="link"
+        loading={updateConnection.isPending}
+        onClick={(): void => updateConnection.mutate({ connectionId, patch: { api: "auto" } }, { onSuccess: () => setSwitched(true) })}
+        step="body"
+        type="button"
+      >
+        {SWITCH_TO_AUTO_NAME}
+      </InlineAction>
+    </>
+  );
+}
+
+/** The line's next step: the switch to Auto where it is offered, which brings Retry after it, else Retry. */
+function NextStep({
+  offersAuto,
+  onRetry,
+  retryable,
+}: {
+  readonly offersAuto: boolean;
+  readonly onRetry: () => void;
+  readonly retryable: boolean;
+}): ReactElement | null {
+  if (offersAuto) {
+    return <SwitchToAuto onRetry={onRetry} retryable={retryable} />;
+  }
+  return retryable ? (
+    <>
+      {" "}
+      <InlineAction variant="link" onClick={onRetry} step="body" type="button">
+        {RETRY_REPLY_NAME}
+      </InlineAction>
+    </>
+  ) : null;
 }
 
 export function ComposerReplyFailureLine({ chatId, failure, onRetry, id }: ComposerReplyFailureLineProps): ReactElement | null {
@@ -44,6 +121,7 @@ export function ComposerReplyFailureLine({ chatId, failure, onRetry, id }: Compo
   // The reset belongs to the host's connection, so a member reads no more of it than of the rest of its detail.
   const offersReset = viewerIsHost && failure.reason === "provider_rate_limit" && failure.resetsAt !== null;
   const offersConnections = viewerIsHost && failure.reason !== null && CONNECTION_FIXABLE.has(failure.reason);
+  const offersAuto = viewerIsHost && failure.uncomposable !== null && failure.uncomposable.auto !== null;
   // The preset the host's turns run is the host's own default, so only the host is sent to its Params, and only for the
   // failure its output limit causes.
   const presetId = viewerIsHost ? seedPresetId(settings.data?.config.seeds.defaultPresetId) : null;
@@ -74,14 +152,7 @@ export function ComposerReplyFailureLine({ chatId, failure, onRetry, id }: Compo
             </span>
           </>
         ) : null}
-        {failure.retryable ? (
-          <>
-            {" "}
-            <InlineAction variant="link" onClick={onRetry} step="body" type="button">
-              {RETRY_REPLY_NAME}
-            </InlineAction>
-          </>
-        ) : null}
+        <NextStep offersAuto={offersAuto} onRetry={onRetry} retryable={failure.retryable} />
         {offersConnections ? (
           <>
             {" "}

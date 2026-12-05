@@ -2,9 +2,9 @@ import type {
   BuddyStepRef,
   CachePolicy,
   Dialect,
-  EffortLevel,
   EndpointFeatures,
   ImageDetail,
+  ModelCatalogEntry,
   PromptCacheFormat,
   ResolvedWarning,
   TokenizeApi,
@@ -15,9 +15,21 @@ import type { ChatId } from "@orb/kit/ids";
 import type { JsonObject } from "@orb/kit/json";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
-import type { AddSpanEvent, ConnectionTransport, ProviderBackend, ProviderScrubSet, Reachability, Resolved, WireCaptureSink } from "#contract";
+import type {
+  AddSpanEvent,
+  ConnectionTransport,
+  ProviderBackend,
+  ProviderScrubSet,
+  Reachability,
+  Resolved,
+  WireCaptureScope,
+  WireCaptureSink,
+} from "#contract";
+import type { EndpointFetchArgs } from "./catalog.ts";
+import type { PlannedChatBody } from "./compose.ts";
 import type { WitnessLog } from "./http.ts";
-import type { InferenceDeps, InferenceLog } from "./runtime.ts";
+import type { EndpointModel, InferenceDeps, InferenceLog, MirrorFetch } from "./runtime.ts";
+import type { RunSideGen } from "./side-generation.ts";
 import type { WirePlan, WrapFetchArgs } from "./v4.ts";
 import type { NormalizeImageBytes } from "./wire.ts";
 
@@ -30,20 +42,11 @@ export interface ShapeArgs {
   readonly transport: ConnectionTransport | null;
   /** `openai-compatible` merges every non-belt, non-colliding extras key; `openrouter` takes its two. */
   readonly dialect: Dialect;
-  /** The capability half of the prefill decision (`acceptsAssistantPrefill`); the array half is the plan's. */
-  readonly prefillAllowed: boolean;
-  /** The authored chain of thought rule 5a stamps beside the `prefix` flag on the continue row; `undefined`
-   *  stamps nothing, and a stated seed on a turn that stamps no continue row drops with the drop warning. */
-  readonly prefillReasoning: string | undefined;
+  /** What the planned turn tells the body: the prefill stamp (rules 5 and 5a) and the template switches (5b-5d). */
+  readonly chatBody: PlannedChatBody;
   /** Rule 9 runs: the admitted prefix action preserves block ends at the effective merging role floor. */
   readonly foldSameRole: boolean;
   readonly replyImages: boolean;
-  /** What rule 5b tells the template's thinking switch (`templateThinkingFor`); `undefined` sends nothing. */
-  readonly templateThinking: boolean | undefined;
-  /** Rule 5c: `false` when the turn's reasoning carry resolved off; `undefined` sends nothing. */
-  readonly templatePreserveReasoning: boolean | undefined;
-  /** The model's reasoning is mandatory: it is never told off, so rule 5's interlock leaves thinking alone. */
-  readonly reasoningMandatory: boolean;
   readonly imageDetail?: ImageDetail | undefined;
   readonly warnings: ResolvedWarning[];
 }
@@ -62,6 +65,15 @@ export interface OpenAiCompatChatDeps {
 }
 
 export interface DiagnosticsDeps {
+  /** The catalog's list fetchers, injected: the wire spells the endpoint and the catalog folds; a wire that imported
+   *  the catalog would reach up into the shell. */
+  readonly fetchEndpointModels: (args: EndpointFetchArgs) => Promise<EndpointModel[]>;
+  readonly fetchOpenRouterCatalog: (args: {
+    readonly fetch: typeof fetch;
+    readonly baseUrl: string;
+    readonly signal: AbortSignal;
+    readonly warn: (message: string) => void;
+  }) => Promise<MirrorFetch<ModelCatalogEntry[]>>;
   readonly scheduleTimeout: ScheduleOp;
   readonly fetch: typeof fetch;
   readonly now: Clock;
@@ -94,6 +106,8 @@ export interface ImagesDeps {
 
 /** The slice of the runtime deps this backend closes over. */
 export interface OpenAiCompatBackendDeps {
+  /** The side-gen loop, injected at the composition root; this wire composes its parts. */
+  readonly runSideGen: RunSideGen;
   readonly now: Clock;
   readonly random: RandomSource;
   readonly scheduleTimeout: InferenceDeps["scheduleTimeout"];
@@ -101,11 +115,15 @@ export interface OpenAiCompatBackendDeps {
   readonly addSpanEvent?: AddSpanEvent | undefined;
   readonly fetch: typeof fetch;
   readonly captureWire?: InferenceDeps["captureWire"];
+  readonly captureWireScope?: WireCaptureScope | undefined;
   readonly captureWireReply?: InferenceDeps["captureWireReply"];
   readonly app: InferenceDeps["app"];
   readonly imageToPng?: InferenceDeps["imageToPng"];
   /** Where the tokenize lookups persist, beside the endpoint facts. */
   readonly snapshotStore: InferenceDeps["snapshotStore"];
+  /** The catalog's list fetchers, injected at the composition root. */
+  readonly fetchEndpointModels: DiagnosticsDeps["fetchEndpointModels"];
+  readonly fetchOpenRouterCatalog: DiagnosticsDeps["fetchOpenRouterCatalog"];
 }
 
 export interface OpenAiCompatBackend {
@@ -121,6 +139,7 @@ export interface OpenAiCompatBackend {
 export interface TransportDeps {
   readonly fetch: typeof fetch;
   readonly captureWire?: WireCaptureSink | undefined;
+  readonly captureWireScope?: WireCaptureScope | undefined;
   /** Tap the reply bytes onto the capture entry too — the process-tier opt-in, off by default. */
   readonly captureWireReply?: boolean | undefined;
   readonly app: { readonly name: string; readonly url: string };
@@ -141,20 +160,14 @@ export interface ModelCall {
   readonly chatId?: ChatId | undefined;
   /** The buddy build step this call serves; every send copies it onto the capture entry. */
   readonly buddyStep?: BuddyStepRef | undefined;
+  /** The turn this call serves, which a capture scope counts once however many sends the turn makes. */
+  readonly turnId?: string | undefined;
   readonly plan: WirePlan | null;
-  readonly prefillAllowed: boolean;
-  /** {@link ShapeArgs.prefillReasoning}: the continue-row chain of thought; `undefined` stamps nothing. */
-  readonly prefillReasoning?: string | undefined;
+  /** {@link ShapeArgs.chatBody}; a call that is no chat turn passes `NO_CHAT_BODY`. */
+  readonly chatBody: PlannedChatBody;
   /** The turn sends a beta-gated request field — the `prefix-flag` prefill stamp or a `strict: true` tool — so a
    *  row with `features.betaChatPath` builds this call against that route (see `model.ts`). */
   readonly requiresBetaRoute?: boolean;
-  /** What body rule 5b tells the template's thinking switch; `undefined` leaves the server's default. */
-  readonly templateThinking: boolean | undefined;
-  /** What body rule 5c tells the template about replaying prior thinking; `undefined` sends nothing. */
-  readonly templatePreserveReasoning: boolean | undefined;
-  /** The effort the funnel resolved, for a route that spells effort in its own words rather than the V4 one (Ollama's
-   *  native `think`, where `max` is not the OpenAI route's `xhigh`). */
-  readonly reasoningEffort?: EffortLevel | undefined;
   /** Sees each native body as it goes out (after the user's body), so a turn records what was sent. */
   readonly onNativeBody?: ((body: Readonly<Record<string, unknown>>) => void) | undefined;
   /** Fold consecutive plain same-role rows into one message of parts (`body.ts` rule 9). */
@@ -167,14 +180,6 @@ export interface ModelCall {
   readonly openRouterChat?: { readonly strict?: boolean | undefined; readonly parallelToolCalls?: boolean | undefined } | undefined;
   /** The preset's inline-reasoning tag pair; drives the `extractReasoningMiddleware` wrap (see `think-tags.ts`). */
   readonly reasoningTags?: ReasoningTagPair | undefined;
-}
-
-/** What `think` is spelled from: the effort the turn resolved, the levels the model's descriptor names (absent ⇒
- *  unstated; empty ⇒ on or off only), and whether body rule 5b switched the template's thinking on. */
-export interface NativeThink {
-  readonly effort?: EffortLevel | undefined;
-  readonly levels?: readonly EffortLevel[] | undefined;
-  readonly on?: boolean | undefined;
 }
 
 export interface ReachabilityDeps {

@@ -14,7 +14,7 @@ const FIT: ContextFitPreview = {
   ceilingEstimated: false,
   countMechanism: "endpoint",
   reserveOutputTokens: 1000,
-  limit: { kind: "window", tokens: 34_000 },
+  limit: { kind: "window", tokens: 34_000, source: "advertised" },
   compactSummary: null,
 };
 
