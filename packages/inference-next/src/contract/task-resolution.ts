@@ -30,7 +30,7 @@ export type ResolveArgs = ResolveTaskParams & {
 };
 
 /** Whose daemon catalog a read names: the owner, the key it lists under, and the row whose sign-in decides that it can. */
-export interface AgentSdkCatalogTenant {
+interface AgentSdkCatalogTenant {
   readonly ownerId: UserId;
   readonly provider: ProviderDef;
   readonly credentialId: UserCredentialId | null;
