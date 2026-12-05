@@ -21,7 +21,7 @@ Each cast is a place the compiler stops checking, and the rebuild was meant to r
 
 ## Done when
 
-ast-grep `$A as $T` over `packages/inference/src` returns only `as const` and casts recorded in `UNSAFE_CAST_HOMES` with a reason, typecheck and the inference suites pass, and the report lists each removed cast with what replaced it.
+Every cast in `packages/inference/src` is replaced per the plan in `reports/lanes/2026-12-05-4785-cast-plan.md`, or kept as a boundary recorded in `UNSAFE_CAST_HOMES` with its reason; the advertised evidence is kind-keyed and a red-first `resolveTask` case shows a rerank fold never takes an embedding row's input limit; `@typescript-eslint/no-unsafe-type-assertion` and `consistent-type-assertions` are on for `packages/inference/src` at zero sites in the same commit; typecheck and the inference suites pass.
 
 ## Evidence
 
