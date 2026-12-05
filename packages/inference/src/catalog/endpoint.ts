@@ -14,11 +14,14 @@ import { z } from "zod";
 import { sameModel } from "#identity";
 import { deadlineSignal } from "../backends/http/abort-flatten.ts";
 import { authHeaders, fetchJson, openAiPath, SERVER_READ_TIMEOUT_MS, serverRootOf } from "../backends/http/fetch-json.ts";
+import { HTTP_BAD_REQUEST, MODELS_PATH } from "../backends/http/wire-literals.ts";
 import type { EndpointFetchArgs } from "../contract/catalog.ts";
+import { EFFORT_OFF } from "../contract/compose.ts";
 import { assertNever, ProviderError } from "../contract/errors.ts";
 import type { FetchJsonArgs, FetchJsonResult } from "../contract/http.ts";
 import type { EndpointModel } from "../contract/runtime.ts";
-import { listedIdSchema } from "../contract/runtime.ts";
+import { listedIdSchema, serverDefaultValueSchema } from "../contract/runtime.ts";
+import { LLAMA_CPP_ROUTER_ROLE, llamaCppPropsSchema } from "./llama-cpp-props.ts";
 import type { UnknownModalities } from "./rows.ts";
 import { decodeRows, reportSkipped, reportUnknownModalities } from "./rows.ts";
 
@@ -60,7 +63,7 @@ export async function fetchEndpointModels(args: EndpointFetchArgs): Promise<Endp
     return await fetchDeepSeekModels(args);
   }
   const listed = await boundedRead(args, {
-    url: openAiPath(args.baseUrl, "/models"),
+    url: openAiPath(args.baseUrl, MODELS_PATH),
     headers: authHeaders(args.secret, args.headers),
     label: "endpoint models",
   });
@@ -243,7 +246,6 @@ const nanoGptRowSchema = z.looseObject({
 type NanoGptRow = z.infer<typeof nanoGptRowSchema>;
 
 /** The effort word that turns thinking off where a list names it. */
-const EFFORT_OFF = "none";
 
 const NANOGPT_DETAILED_PATH = "/models?detailed=true";
 const TEXT_OUTPUT = "text";
@@ -423,7 +425,7 @@ const EFFORT_DEFAULT_OFF = "off";
 const REASONING_HIDDEN = "none";
 
 async function fetchLiteRouterModels(args: EndpointFetchArgs): Promise<EndpointModel[]> {
-  const rows = await hostedRows(args, { path: "/models", label: "LiteRouter models" }, literouterRowSchema);
+  const rows = await hostedRows(args, { path: MODELS_PATH, label: "LiteRouter models" }, literouterRowSchema);
   reportUnknownModalities(
     args.warn,
     "LiteRouter models",
@@ -518,7 +520,7 @@ function deepseekThinking(row: DeepSeekRow): EndpointModel["thinking"] {
 }
 
 async function fetchDeepSeekModels(args: EndpointFetchArgs): Promise<EndpointModel[]> {
-  const rows = await hostedRows(args, { path: "/models", label: "DeepSeek models" }, deepseekRowSchema);
+  const rows = await hostedRows(args, { path: MODELS_PATH, label: "DeepSeek models" }, deepseekRowSchema);
   reportUnknownModalities(
     args.warn,
     "DeepSeek models",
@@ -866,12 +868,13 @@ function ollamaFacts(args: EndpointFetchArgs, model: string, show: z.infer<typeo
   const capabilities = show?.capabilities;
   const kind = ollamaKind(capabilities);
   if (kind !== "generation" || capabilities === undefined) {
+    const dims = POSITIVE_INT.safeParse(width);
     // Every architecture states an `embedding_length` (a chat model's is its hidden width), so it is a vector
     // width only where the capabilities do not say the model generates. The embed route truncates an input to the
     // same window, so a stated one is the embedder's input limit.
     return {
       ...window,
-      embeddingDims: POSITIVE_INT.safeParse(width).success ? (width as number) : undefined,
+      embeddingDims: dims.success ? dims.data : undefined,
       embedInputTokens: kind === "embedding" ? (window.contextLength ?? undefined) : undefined,
       kind,
     };
@@ -900,18 +903,6 @@ function thinkingDescriptor(raw: { readonly values: readonly unknown[]; readonly
 
 // ── llama.cpp server ─────────────────────────────────────────────────────────────────────────────────
 
-const llamaCppPropsSchema = z.looseObject({
-  /** `router` on the multi-model router, whose bare `/props` describes no model. */
-  role: z.string().optional(),
-  // `audio` is not declared: the server may report it, but no request path sends audio, so it never reaches a row.
-  modalities: z.looseObject({ vision: z.boolean().optional(), video: z.boolean().optional() }).optional(),
-  /** Per-template booleans (`supports_tools`, `supports_system_role`, …), kept whole. */
-  chat_template_caps: z.record(z.string(), z.boolean()).optional(),
-  default_generation_settings: z
-    .looseObject({ n_ctx: z.number().int().optional(), params: z.record(z.string(), z.unknown()).nullable().optional() })
-    .optional(),
-  build_info: z.string().optional(),
-});
 /** The llama.cpp spellings on a `/v1/models` row: the loaded slot's window and the trained maximum, and in router
  *  mode the per-model modalities (stated without loading the model). `meta.n_embd` is the hidden size, never read
  *  as an embedding width. */
@@ -921,7 +912,6 @@ const llamaCppRowSchema = z.looseObject({
 });
 const llamaCppErrorSchema = z.looseObject({ error: z.looseObject({ message: z.string(), type: z.string().optional() }) });
 const llamaCppTemplateSchema = z.looseObject({ prompt: z.string() });
-const LLAMA_CPP_ROUTER_ROLE = "router";
 /** `build_info` is `b<number>-<hash>`. */
 const LLAMA_CPP_BUILD_RE = /^b(\d+)/u;
 /** A build past the merge of `response_format` with a JSON schema (grammar-constrained decoding; upstream PR
@@ -932,7 +922,6 @@ const LLAMA_CPP_STRUCTURED_FLOOR_BUILD = 2480;
  *  runs as `auto`. `parallel_tool_calls` is read into the template (server-common.cpp). */
 const LLAMA_CPP_TOOL_CHOICE = { required: true, named: false, none: true, parallel: true } as const;
 const HTTP_NOT_IMPLEMENTED = 501;
-const HTTP_BAD_REQUEST = 400;
 /** The handlers' own refusal text for an empty body, which names what a request must carry. */
 const RERANK_QUERY_MISSING = "query";
 const POOLING_NONE = "Pooling type 'none'";
@@ -947,13 +936,14 @@ function modalitiesOf(flags: { readonly vision?: boolean | undefined; readonly v
   return ["text", ...(flags.vision === true ? ["image" as const] : []), ...(flags.video === true ? ["video" as const] : [])];
 }
 
-const SERVER_DEFAULT_VALUE = z.union([z.number(), z.string(), z.boolean(), z.array(z.string())]);
-
 /** The launch sampler defaults, keeping the scalar and string-list values (nested blocks such as `lora` objects
  *  are not a knob default). */
 function serverDefaultsOf(params: Readonly<Record<string, unknown>> | undefined): EndpointModel["serverDefaults"] {
-  const kept = Object.entries(params ?? {}).filter(([, value]) => SERVER_DEFAULT_VALUE.safeParse(value).success);
-  return kept.length === 0 ? undefined : (Object.fromEntries(kept) as NonNullable<EndpointModel["serverDefaults"]>);
+  const kept = Object.entries(params ?? {}).flatMap(([key, value]) => {
+    const parsed = serverDefaultValueSchema.safeParse(value);
+    return parsed.success ? [[key, parsed.data] as const] : [];
+  });
+  return kept.length === 0 ? undefined : Object.fromEntries(kept);
 }
 
 interface LlamaCppServerFacts {
@@ -1279,5 +1269,3 @@ async function lmStudioModelFacts(args: EndpointFetchArgs, row: EndpointModel): 
   const width = row.kind === "embedding" ? await nativeRead(args, () => measuredWidth(args, row.id)) : undefined;
   return { embeddingDims: width ?? undefined, probed: true };
 }
-
-export type { EndpointFetchArgs } from "../contract/catalog.ts";

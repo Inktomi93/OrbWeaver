@@ -38,14 +38,15 @@
 import type { JsonValue } from "@orb/kit/json";
 import { parseJsonText } from "@orb/kit/json";
 import { ProviderError } from "#contract";
+import { REFUSED_PREFIX } from "#src/contract/wire-vocabulary.ts";
 import { encodeSseData, sseDataPayload, sseFrameTransform } from "../http/sse.ts";
+import { CONTENT_TYPE, EVENT_STREAM, SSE_DONE } from "../http/wire-literals.ts";
 
 const EVENT_PREFIX = "event:";
 const DELTA = "response.reasoning_text.delta";
 const DONE = "response.reasoning_text.done";
 const SUMMARY_DELTA = "response.reasoning_summary_text.delta";
 const SUMMARY_PART_DONE = "response.reasoning_summary_part.done";
-const SSE_DONE = "[DONE]";
 const ROUTE = "the openai-compat /responses wire";
 const PAYLOAD_PREVIEW = 200;
 
@@ -98,8 +99,6 @@ type FrameHandling = "mapped" | "forwarded" | `read: ${string}` | `dropped: ${st
  *  `RESPONSES_REASONING_STREAMS`): `rewrite` is a `text` row whose raw frames this file folds onto the summary
  *  spelling; `guard` is every other row, where the same raw frames have no fold to land on. */
 export type ResponsesFrameMode = "rewrite" | "guard";
-
-const REFUSED_PREFIX = "refused: ";
 
 /** The verdict per frame type. Total over {@link RESPONSES_FRAME_KINDS}, so a member without a verdict fails `tsc`. */
 const RESPONSES_FRAME_HANDLING = {
@@ -257,8 +256,8 @@ function rewriteFrame(frame: string, mode: ResponsesFrameMode): string | undefin
  *  spelling by name. A non-SSE response (an error body) rides untouched for the error classifier. */
 export function responsesFrameStream(mode: ResponsesFrameMode): (res: Response) => Promise<Response> {
   return (res) => {
-    const contentType = res.headers.get("content-type") ?? "";
-    if (res.body === null || !contentType.includes("text/event-stream")) {
+    const contentType = res.headers.get(CONTENT_TYPE) ?? "";
+    if (res.body === null || !contentType.includes(EVENT_STREAM)) {
       return Promise.resolve(res);
     }
     const body = res.body.pipeThrough(sseFrameTransform((frame) => rewriteFrame(frame, mode)));

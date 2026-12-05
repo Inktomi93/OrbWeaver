@@ -72,7 +72,7 @@ export function createRoleClientsFor(args: {
       if (!canFund(resolved, task)) {
         throw unavailableRefusal(task, "background-refused");
       }
-      return resolved as Resolved<T>;
+      return resolved;
     };
 
     return {

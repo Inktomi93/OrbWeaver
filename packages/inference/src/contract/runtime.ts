@@ -1,3 +1,4 @@
+import type { SessionStore } from "@anthropic-ai/claude-agent-sdk";
 import type { CredentialExecutionEvidence, ResolvedSecret } from "@orb/contracts/credentials";
 import type { BeginEmbeddingAccounting } from "@orb/contracts/embeddings";
 import type { Principal } from "@orb/contracts/identity";
@@ -13,7 +14,7 @@ import type {
 } from "@orb/contracts/inference";
 import { generationInputModalitySchema, modalitySchema, modelCatalogEntrySchema, PREFILL_MODES, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import type { SettingsKvPort } from "@orb/contracts/settings";
-import type { PluginId, UserCredentialId, UserId } from "@orb/kit/ids";
+import type { IdSource, PluginId, UserCredentialId, UserId } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
 import { z } from "zod";
@@ -76,6 +77,9 @@ export type ReachabilityProbe = (args: {
 
 /** A listed model id. A blank one names no model and has no model key, so a row carrying one is unreadable. */
 export const listedIdSchema = z.string().regex(/\S/u, "the id is blank");
+
+/** One sampler default a server states for an unset knob: a scalar or a string list. */
+export const serverDefaultValueSchema = z.union([z.number(), z.string(), z.boolean(), z.array(z.string())]);
 
 const endpointModelSchema = z
   .object({
@@ -143,7 +147,7 @@ const endpointModelSchema = z
     prefill: z.enum(PREFILL_MODES).optional(),
     /** The server's sampler defaults for an unset knob, in the server's own key spelling (llama.cpp
      *  `/props` `default_generation_settings.params`, an Ollama Modelfile's `PARAMETER` lines). Data only. */
-    serverDefaults: z.record(z.string(), z.union([z.number(), z.string(), z.boolean(), z.array(z.string())])).optional(),
+    serverDefaults: z.record(z.string(), serverDefaultValueSchema).optional(),
     /** llama.cpp's `chat_template_caps`: what the loaded chat template can render. */
     templateCaps: z.record(z.string(), z.boolean()).optional(),
     /** The chat template text the server renders with (KoboldCpp `/props`). */
@@ -306,7 +310,7 @@ export interface InferenceDeps {
     readonly query?: AgentSdkQuery;
     readonly spawnClaudeCodeProcess?: AgentSdkSpawn;
     readonly native?: AgentSdkNativeOptions;
-    readonly sessionStore?: unknown;
+    readonly sessionStore?: SessionStore | undefined;
     readonly sessionWriter?: SessionEntryWriter | undefined;
   };
   readonly userRuntimeDir: (ownerId: UserId, scope: ClaudeRuntimeScope) => string;
@@ -323,4 +327,6 @@ export interface InferenceDeps {
     | undefined;
   readonly sdkFetch: typeof fetch;
   readonly random: RandomSource;
+  /** The ids the SDK factories mint where a reply names none, such as a Gemini tool call. */
+  readonly ids: IdSource;
 }

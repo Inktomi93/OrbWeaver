@@ -21,5 +21,3 @@ export function resolveEmbed(opts: EmbedOptions, capability: EmbeddingCapability
     warnings,
   };
 }
-
-export type { EmbedOptions } from "../contract/funnel.ts";

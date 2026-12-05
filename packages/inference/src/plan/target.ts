@@ -89,5 +89,3 @@ export function structuredTargetOf(connection: Resolved): StructuredTarget {
     toolExamples,
   };
 }
-
-export type { StructuredTarget } from "../contract/structured.ts";

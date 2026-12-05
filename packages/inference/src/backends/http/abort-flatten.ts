@@ -66,5 +66,3 @@ export function deadlineSignal(external: AbortSignal, deadlineMs: number, schedu
     },
   };
 }
-
-export type { FlattenedAbort } from "#src/contract/http.ts";

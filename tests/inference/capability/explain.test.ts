@@ -190,7 +190,10 @@ test("an embedding leaf names the cited row that stated it, and a served dtype n
 });
 
 test("a rerank leaf raised to the pair minimum names the derivation above the list that stated it", () => {
-  const { record } = synthesizeCapability("rerank", { advertised: { patch: { maxInputTokens: LISTED_RERANK_WINDOW }, guesses: [] }, catalogRead: true });
+  const { record } = synthesizeCapability("rerank", {
+    advertised: { kind: "rerank", patch: { maxInputTokens: LISTED_RERANK_WINDOW }, guesses: [] },
+    catalogRead: true,
+  });
   const window = leafAt(explainOf(record), ["maxInputTokens"]);
   expect(window.attempts.map(({ source, role, won }) => ({ source, role, won }))).toEqual([
     { source: "kind-floor", role: "tier", won: false },

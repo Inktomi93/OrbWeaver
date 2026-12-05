@@ -128,5 +128,3 @@ export async function runWithPreCommitRetry<T>(
   // Unreachable for maxAttempts >= 1 (the final attempt returns or throws); satisfies the return type.
   throw lastError;
 }
-
-export type { RetryOptions } from "#src/contract/http.ts";

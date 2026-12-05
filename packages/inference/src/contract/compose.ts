@@ -3,6 +3,8 @@
 // the chat api: every api belongs to one wire, and the one wire with two (`openai-compat`) spells each differently, so
 // each backend reads exactly the arm of the api it serves.
 
+import type { GoogleLanguageModelOptions } from "@ai-sdk/google";
+import type { LanguageModelV4ToolChoice } from "@ai-sdk/provider";
 import type {
   CachePolicy,
   ChatApi,
@@ -14,7 +16,7 @@ import type {
   WireSchemaViolation,
 } from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
-import type { ChatTool, LanguageModelV4ToolChoice } from "./chat.ts";
+import type { ChatTool } from "./chat.ts";
 import type { ResolvedChatKnobs, ResolvedReasoning } from "./resolve.ts";
 import type { SamplingPlan } from "./sampling.ts";
 import type { StructuredPlan } from "./structured.ts";
@@ -68,6 +70,8 @@ export type CandidateTag = "demanded" | "fallback";
 
 /** A reasoning word on the OpenAI-shaped wires: an effort level or the explicit off. */
 export type ReasoningWord = EffortLevel | "none";
+/** The word that turns reasoning off. */
+export const EFFORT_OFF = "none" satisfies ReasoningWord;
 
 /** OpenRouter's `reasoning` block key for a token budget. */
 export const OPENROUTER_BUDGET_KEY = "max_tokens";
@@ -136,11 +140,24 @@ interface AnthropicReasoningSpelling {
   readonly effort: AnthropicEffort | undefined;
 }
 
+/** The thinking levels `@ai-sdk/google` takes. */
+export type GoogleThinkingLevel = NonNullable<NonNullable<GoogleLanguageModelOptions["thinkingConfig"]>["thinkingLevel"]>;
+
+/** Each effort word as the Google level it sends: the words above `high` send `high`. */
+export const GOOGLE_THINKING_LEVEL = {
+  minimal: "minimal",
+  low: "low",
+  medium: "medium",
+  high: "high",
+  xhigh: "high",
+  max: "high",
+} as const satisfies Readonly<Record<EffortLevel, GoogleThinkingLevel>>;
+
 /** Google's `thinkingConfig`. */
 type GoogleThinkingConfig =
   | { readonly thinkingBudget: 0 }
   | { readonly includeThoughts: true; readonly thinkingBudget: number }
-  | { readonly includeThoughts: true; readonly thinkingLevel?: EffortLevel | undefined };
+  | { readonly includeThoughts: true; readonly thinkingLevel?: GoogleThinkingLevel | undefined };
 
 export interface GoogleReasoningSpelling {
   readonly thinkingConfig: GoogleThinkingConfig | undefined;

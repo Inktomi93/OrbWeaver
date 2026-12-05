@@ -187,7 +187,7 @@ export type CapabilityRecord = {
 // ---------------------------------------------------------------------------------------------------------------------
 // The generic view. Every block's facts are assignable to it, so the walkers below read any record without a cast.
 
-type AnyAttempt = Attempt<unknown>;
+export type AnyAttempt = Attempt<unknown>;
 type TreeNode = Fact<unknown> | { readonly members: Readonly<Record<string, Fact<number>>> } | Cells<Tree>;
 type Tree = Readonly<Record<string, TreeNode>>;
 
@@ -226,12 +226,8 @@ function winnerOf<Raw extends { readonly outcome: AttemptOutcome; readonly step:
   return attempts.findLast((attempt) => attempt.step <= through && attempt.outcome !== "catalog-miss");
 }
 
-function hasValue(attempt: { readonly outcome: AttemptOutcome } | undefined): boolean {
+function hasValue<A extends { readonly outcome: AttemptOutcome }>(attempt: A | undefined): attempt is A & { readonly outcome: ValueOutcome } {
   return attempt?.outcome === "stated" || attempt?.outcome === "estimated";
-}
-
-function isValueAttempt<Value>(attempt: Attempt<Value>): attempt is ValueAttempt<Value> {
-  return hasValue(attempt);
 }
 
 /** The attempt list a map holds under `key`, created empty on first use. */
@@ -308,7 +304,7 @@ function frozenNode(builder: RecordBuilder, spec: NodeSpec): TreeNode {
 
 function frozenMemberFact(attempts: readonly RawAttempt[]): Fact<number> {
   const fact = frozenFact(attempts);
-  const positioned = fact.attempts.map((attempt): Attempt<number> => (isValueAttempt(attempt) ? { ...attempt, value: positionOf(attempt.value) } : attempt));
+  const positioned = fact.attempts.map((attempt): Attempt<number> => (hasValue(attempt) ? { ...attempt, value: positionOf(attempt.value) } : attempt));
   return fact.outcome === "stated" ? { outcome: "stated", value: positionOf(fact.value), attempts: positioned } : { outcome: "absent", attempts: positioned };
 }
 
@@ -546,7 +542,7 @@ function patchFact(builder: RecordBuilder, statement: Statement, spec: FactSpec,
     return;
   }
   const prior = builder.winner(leaf);
-  const merged = spec.merge && isPlainObject(stated) && hasValue(prior) && isPlainObject(prior?.value) ? { ...prior.value, ...stated } : stated;
+  const merged = spec.merge && isPlainObject(stated) && hasValue(prior) && isPlainObject(prior.value) ? { ...prior.value, ...stated } : stated;
   builder.push(leaf, { source, step, outcome: outcomeIn(statement, leaf), value: merged, ...citeField(statement) });
 }
 
@@ -731,13 +727,13 @@ function projectNode(spec: NodeSpec, builder: RecordBuilder, through: number): u
   switch (spec.node) {
     case "fact": {
       const winner = builder.winner({ spec }, through);
-      return hasValue(winner) ? winner?.value : undefined;
+      return hasValue(winner) ? winner.value : undefined;
     }
     case "members":
       return spec.options
         .flatMap((member) => {
           const winner = builder.winner({ spec, member }, through);
-          return hasValue(winner) && winner !== undefined ? [{ member, position: positionOf(winner.value) }] : [];
+          return hasValue(winner) ? [{ member, position: positionOf(winner.value) }] : [];
         })
         .toSorted((left, right) => left.position - right.position)
         .map(({ member }) => member);

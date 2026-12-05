@@ -15,7 +15,7 @@ import type {
   LocalLightWorkerOptions,
   LocalLightWorkerValue,
 } from "#src/contract/local-light-worker.ts";
-import type { InferenceLog } from "#src/deps.ts";
+import type { InferenceLog } from "#src/contract/runtime.ts";
 import { toWorkerFailure } from "./worker-cache.ts";
 
 // While idle, the worker collects garbage this often: a finished model load keeps allocating for tens of seconds.
@@ -123,5 +123,6 @@ async function main(port: MessagePort, options: LocalLightWorkerOptions): Promis
 }
 
 if (parentPort !== null) {
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- law 1: `workerData` arrives untyped from this worker's own spawner (UNSAFE_CAST_HOMES)
   await main(parentPort, workerData as LocalLightWorkerOptions);
 }

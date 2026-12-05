@@ -1,5 +1,5 @@
 import type { BuddyStepRef, CachePolicy } from "@orb/contracts/inference";
-import type { ChatId } from "@orb/kit/ids";
+import type { ChatId, IdSource } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
 import type { AddSpanEvent, Resolved, WireCaptureScope, WireCaptureSink } from "#contract";
@@ -24,6 +24,7 @@ export interface AnthropicBackendDeps {
   readonly runSideGen: RunSideGen;
   readonly now: Clock;
   readonly random: RandomSource;
+  readonly ids: IdSource;
   readonly scheduleTimeout: InferenceDeps["scheduleTimeout"];
   readonly log: InferenceDeps["log"];
   readonly addSpanEvent?: AddSpanEvent | undefined;
@@ -36,6 +37,7 @@ export interface AnthropicBackendDeps {
 
 export interface AnthropicTransportDeps {
   readonly fetch: typeof fetch;
+  readonly ids: IdSource;
   readonly captureWire?: WireCaptureSink | undefined;
   readonly captureWireScope?: WireCaptureScope | undefined;
   /** Tap the reply bytes onto the capture entry too — the process-tier opt-in, off by default. */

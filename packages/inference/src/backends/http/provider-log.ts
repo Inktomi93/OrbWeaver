@@ -5,7 +5,7 @@
 
 import type { ProviderId } from "@orb/contracts/inference";
 import type { ProviderLogger } from "#src/contract/http.ts";
-import type { InferenceLog } from "#src/deps.ts";
+import type { InferenceLog } from "#src/contract/runtime.ts";
 
 /** The event an embed backend emits when it shortens an input to the engine's window; the one spelling both backends and their suites use. */
 export const EMBED_CLAMPED_EVENT = "provider.embed-clamped";
@@ -58,5 +58,3 @@ export function providerLogger(log: InferenceLog, wire: string, providerId: Prov
       }),
   };
 }
-
-export type { ProviderLogger } from "#src/contract/http.ts";

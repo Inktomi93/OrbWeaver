@@ -5,6 +5,7 @@
 import { existsSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { embedSpaceOf } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
 import type {
   LocalLightBackend,
@@ -13,7 +14,7 @@ import type {
   LocalLightPrefetchTarget,
   LocalLightReadinessHandle,
 } from "#src/contract/local-light.ts";
-import { localLightEmbedSpaceTag, resolveEmbedDtype } from "./model-cache.ts";
+import { resolveEmbedDtype } from "./model-cache.ts";
 import { createLocalLightPrefetch } from "./prefetch.ts";
 import { createLocalLightReadiness } from "./readiness.ts";
 import { createScheduledCache } from "./scheduled-cache.ts";
@@ -88,7 +89,8 @@ export function createLocalLightBackend(deps: LocalLightBackendDeps): LocalLight
   });
   const ready = throughReadiness(scheduled, readiness);
   const prefetch = createLocalLightPrefetch({ cache: () => ready, log: deps.log, detach });
-  const embedSpace = (modelId: ModelId): string => localLightEmbedSpaceTag(modelId, resolveEmbedDtype(config.embedDtype));
+  // The served space tag goes through the one shared derivation the read side also uses, so the two cannot drift.
+  const embedSpace = (modelId: ModelId): string => embedSpaceOf(modelId, resolveEmbedDtype(config.embedDtype));
   return {
     backend: {
       wire: "local-light",
@@ -104,5 +106,3 @@ export function createLocalLightBackend(deps: LocalLightBackendDeps): LocalLight
     settle,
   };
 }
-
-export type { LocalLightBackend, LocalLightBackendDeps } from "#src/contract/local-light.ts";

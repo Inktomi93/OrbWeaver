@@ -18,6 +18,7 @@ import {
   SAMPLER_KNOBS,
   SAMPLER_ORDER_TOKENS,
 } from "@orb/contracts/inference";
+import { isPlainObject } from "@orb/kit/guards";
 import type { Candidates, SamplingTrait } from "../contract/compose.ts";
 import type { ResolvedSampling } from "../contract/resolve.ts";
 import type { Resolved } from "../contract/resolved.ts";
@@ -210,10 +211,6 @@ function spellAntislop({ sampling, features, knobs, values }: Spell): Record<str
   return { ...(phrases === undefined ? {} : { [ANTISLOP_FIELDS.bannedStrings]: phrases }), ...slop };
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
 /** The knobs left for the top level, each under the row's key and aliases; the phrase ban rides as `false` bias keys on
  *  a `logit-bias-ban` row. */
 function spellTopLevel({ sampling, features, knobs }: Spell, carried: ReadonlySet<SamplerKnob>): Record<string, unknown> {
@@ -235,7 +232,7 @@ function spellTopLevel({ sampling, features, knobs }: Spell, carried: ReadonlySe
     // `false` is the server's hard ban on every token of the key, so only one-token phrases reach here (the backend's
     // `resolveBannedPhrases`); the user's own bias keeps its entries, and a phrase it also biases is banned.
     const existing = spelled[biasKey];
-    const bias: Record<string, unknown> = isRecord(existing) ? existing : {};
+    const bias: Record<string, unknown> = isPlainObject(existing) ? existing : {};
     spelled[biasKey] = { ...bias, ...Object.fromEntries(sampling.bannedStrings.map((phrase) => [phrase, false])) };
   }
   return spelled;

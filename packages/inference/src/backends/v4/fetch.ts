@@ -40,6 +40,7 @@
 // exposes no post-convert hook: the request body is parsed ONCE, shaped, captured, re-serialised.
 
 import type { BuddyStepRef } from "@orb/contracts/inference";
+import { isPlainObject } from "@orb/kit/guards";
 import type { ChatId } from "@orb/kit/ids";
 import { parseJsonText } from "@orb/kit/json";
 import type { ProviderScrubSet, Resolved, ResponseMap, WireCaptureScope, WireCaptureSink } from "#contract";
@@ -48,22 +49,15 @@ import { routeKeyOf } from "#identity";
 import type { WrapFetchArgs } from "#src/contract/v4.ts";
 import { isRedirect, redirectRefusal } from "../http/fetch-json.ts";
 import { encodeSseData, parseOpenAiSse, SSE_BUFFER_LIMIT, SSE_DONE_LINE, sseDataPayload } from "../http/sse.ts";
+import { CONTENT_TYPE, ERROR_BODY_LIMIT, EVENT_STREAM, JSON_CONTENT_TYPE } from "../http/wire-literals.ts";
 import { redactSecretsFromText, secretScrubOverhang } from "../wire/openai-body.ts";
 
-const ERROR_BODY_LIMIT = 65_536;
 /** The echo read's bound: one SSE line, the same number the stream reader refuses past. This is where the
  *  reply tap's 64 KiB display cap would be WRONG — a 45k-token prompt echoes back many times larger, and an
  *  echo cut mid-JSON is not a body anyone can read. */
 const ECHO_FRAME_LIMIT = SSE_BUFFER_LIMIT;
-const JSON_CONTENT_TYPE = "application/json";
-const EVENT_STREAM = "text/event-stream";
-const CONTENT_TYPE = "content-type";
 const REASONING_CONTENT_KEY = "reasoning_content";
 const REFUSAL_KEY = "refusal";
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
 
 /** What a capped read produced. `tearDown` is the abort / socket reset that ended it early — carried rather
  *  than thrown because the two callers want OPPOSITE things from it: the error-body path rethrows (a
@@ -174,10 +168,13 @@ function withResponseMap(base: FullResponseMap, override: ResponseMap | undefine
 function readPath(root: unknown, path: string): unknown {
   let cur: unknown = root;
   for (const seg of path.split(".")) {
-    if (cur === null || typeof cur !== "object") {
+    if (Array.isArray(cur)) {
+      cur = cur[Number(seg)];
+    } else if (isPlainObject(cur)) {
+      cur = cur[seg];
+    } else {
       return;
     }
-    cur = (cur as Record<string, unknown>)[seg];
   }
   return cur;
 }
@@ -221,7 +218,7 @@ function reshapedSlot(raw: unknown, map: FullResponseMap, stream: boolean): Reco
  *  through the user's dot paths. `delta` vs `message` follows the map in use. */
 function reshape(raw: unknown, map: FullResponseMap, stream: boolean): Record<string, unknown> {
   const finishReason = readPath(raw, map.finishReasonPath);
-  const id = isRecord(raw) && typeof raw["id"] === "string" ? { id: raw["id"] } : {};
+  const id = isPlainObject(raw) && typeof raw["id"] === "string" ? { id: raw["id"] } : {};
   return {
     ...id,
     choices: [{ [stream ? "delta" : "message"]: reshapedSlot(raw, map, stream), finish_reason: typeof finishReason === "string" ? finishReason : null }],
@@ -234,12 +231,12 @@ function reshape(raw: unknown, map: FullResponseMap, stream: boolean): Record<st
  *  key the SDK's chunk schema reads first (it also reads `reasoning`; a server using any OTHER spelling is
  *  the reason this exists — vLLM 0.26 renamed it, and a fixed read silently dropped every reasoning token). */
 function normalizeReasoningKeys(raw: unknown, keys: readonly string[], stream: boolean): unknown {
-  if (!(isRecord(raw) && Array.isArray(raw["choices"]))) {
+  if (!(isPlainObject(raw) && Array.isArray(raw["choices"]))) {
     return raw;
   }
   const slotKey = stream ? "delta" : "message";
   const choices = raw["choices"].map((choice: unknown) => {
-    if (!(isRecord(choice) && isRecord(choice[slotKey]))) {
+    if (!(isPlainObject(choice) && isPlainObject(choice[slotKey]))) {
       return choice;
     }
     const slot = choice[slotKey];
@@ -312,7 +309,7 @@ function parseBody(init: RequestInit | undefined): Record<string, unknown> | nul
   // A body that is not a JSON object returns null, which `outbound` reads as "send the request exactly as given":
   // shaping and wire capture are skipped and nothing is rewritten.
   const parsed = parseJsonText(init.body);
-  return isRecord(parsed) ? parsed : null;
+  return isPlainObject(parsed) ? parsed : null;
 }
 
 /** Scrub the known credential literals out of a captured body BY VALUE, then re-parse to keep a valid object. */
@@ -321,7 +318,7 @@ function scrubCapturedBody(body: Record<string, unknown>, secrets: ProviderScrub
     return body;
   }
   const scrubbed: unknown = JSON.parse(redactSecretsFromText(JSON.stringify(body), secrets));
-  return isRecord(scrubbed) ? scrubbed : {};
+  return isPlainObject(scrubbed) ? scrubbed : {};
 }
 
 /** The shaped outbound init, plus the scrubbed body the capture will record once the response is in hand. */
@@ -438,7 +435,7 @@ function capturesReply(args: WrapFetchArgs): boolean {
  *  transport builds, never the incoming frame, so a provider that echoes unasked leaves no field behind. */
 function asksEcho(body: Record<string, unknown> | null): boolean {
   const debug = body?.["debug"];
-  return isRecord(debug) && debug["echo_upstream_body"] === true;
+  return isPlainObject(debug) && debug["echo_upstream_body"] === true;
 }
 
 /** The body the provider says it forwarded, off the stream's FIRST data frame — where OpenRouter puts it.
@@ -451,9 +448,9 @@ function echoedBodyOf(text: string): Record<string, unknown> | undefined {
       continue;
     }
     const frame = parseJsonText(payload);
-    const debug = isRecord(frame) ? frame["debug"] : undefined;
-    const echoed = isRecord(debug) ? debug["echo_upstream_body"] : undefined;
-    return isRecord(echoed) ? echoed : undefined;
+    const debug = isPlainObject(frame) ? frame["debug"] : undefined;
+    const echoed = isPlainObject(debug) ? debug["echo_upstream_body"] : undefined;
+    return isPlainObject(echoed) ? echoed : undefined;
   }
   return undefined;
 }
@@ -550,5 +547,3 @@ export function wrapFetch(args: WrapFetchArgs): typeof fetch {
     return needsReshape(args) ? await reshapedResponse(reply, args) : reply;
   };
 }
-
-export type { WrapFetchArgs } from "#src/contract/v4.ts";

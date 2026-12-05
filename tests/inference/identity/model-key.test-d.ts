@@ -3,10 +3,10 @@
 // `ModelId` brand, so a bare string cannot stand in for a folded key; the route key is a record of typed members, so a
 // joined string is not one, and a scope read before a route is chosen cannot carry a member it does not know. The
 // fold's distinct pairs are runtime values: their refusals live in `model-key.test.ts`, which a type cannot evaluate.
-import type { ProviderId } from "@orb/contracts/inference";
+import type { ProviderId, RouteKey } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
 import { expectTypeOf, test } from "vitest";
-import type { RouteKey, RouteScope } from "#inference/contract/identity.ts";
+import type { RouteScope } from "#inference/contract/identity.ts";
 import { findModel, modelKeyOf } from "#inference/identity/model-key.ts";
 
 declare const provider: ProviderId;

@@ -426,6 +426,22 @@ test("behind llama-swap a loaded model whose server names none of the known ones
   expect(features?.["modelInfoApi"]).toBeUndefined();
 });
 
+/** llama.cpp's router-mode `/props`, as its own `tools/server/tests/unit/test_router.py` asserts it: the role, the
+ *  instance cap, the autoload switch and the build. It describes no model. */
+const LLAMA_CPP_ROUTER_PROPS = { role: "router", ["max_instances"]: 2, ["models_autoload"]: false, ["build_info"]: "b6543-5f2c8e1" };
+
+test("llama.cpp is named by its /props in both modes, and only a single-model body states its model's window and tools", async () => {
+  const single = await resolveAt({ "/v1/models": () => Response.json(LLAMA_CPP_MODELS), "/props": () => Response.json(LLAMA_CPP_PROPS) });
+  expect(single.snapshot).toMatchObject({ value: { server: "llama-cpp" } });
+  expect(single.window).toStrictEqual({ size: LLAMA_CPP_PROPS["default_generation_settings"]["n_ctx"], estimated: false });
+  expect(single.capability?.kind === "generation" ? single.capability.generation.tools : undefined).toMatchObject({ parallel: true });
+
+  // The router's bare `/props` names the server, but its model's window stays unstated: nothing the body says is a model's.
+  const router = await resolveAt({ "/v1/models": () => Response.json(LLAMA_CPP_MODELS), "/props": () => Response.json(LLAMA_CPP_ROUTER_PROPS) });
+  expect(router.snapshot).toMatchObject({ value: { server: "llama-cpp" } });
+  expect(router.window?.estimated).toBe(true);
+});
+
 test("LM Studio is named by its v0 REST list, which states the window the OpenAI-shaped list leaves out", async () => {
   const lmStudio = BUILTIN_PROVIDERS.find((row) => row.id === "lm-studio");
   const { asked, capability, features, snapshot, window } = await resolveAt(

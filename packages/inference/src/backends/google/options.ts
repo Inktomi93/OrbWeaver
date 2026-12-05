@@ -1,13 +1,21 @@
+import type { GoogleLanguageModelOptions } from "@ai-sdk/google";
 import type { JSONObject, LanguageModelV4CallOptions } from "@ai-sdk/provider";
 import type { GenerationCapability, ImageDetail, ResolvedWarning } from "@orb/contracts/inference";
 import type { GoogleChatRequest, Resolved } from "#contract";
 import { historyCarriesMedia, ProviderError } from "#contract";
 import type { ComposedTurn } from "#src/contract/compose.ts";
+import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { spellSampling } from "#src/plan/sampling.ts";
 import { plannedOptions, standardSampling } from "../v4/options.ts";
-import { GOOGLE_KEY } from "./model.ts";
 
-const GOOGLE_EXTRA_KEYS = new Set(["cachedContent", "safetySettings", "threshold", "audioTimestamp", "mediaResolution", "imageConfig"]);
+const GOOGLE_EXTRA_KEYS: ReadonlySet<string> = new Set<keyof GoogleLanguageModelOptions>([
+  "cachedContent",
+  "safetySettings",
+  "threshold",
+  "audioTimestamp",
+  "mediaResolution",
+  "imageConfig",
+]);
 const CACHED_CONTENT_REFERENCE = /^cachedContents\/[^/\s]+$/u;
 
 function validateCachedContent(req: GoogleChatRequest): void {
@@ -47,14 +55,14 @@ export function googleExtras(connection: Resolved, warnings: ResolvedWarning[]):
 
 /** The attachment detail level as Gemini's request-wide `generationConfig.mediaResolution`
  *  (https://ai.google.dev/api/generate-content, MediaResolution); `auto` leaves the model's default. */
-const MEDIA_RESOLUTION: Readonly<Record<ImageDetail, string | null>> = {
+const MEDIA_RESOLUTION: Readonly<Record<ImageDetail, GoogleLanguageModelOptions["mediaResolution"] | null>> = {
   auto: null,
   low: "MEDIA_RESOLUTION_LOW",
   high: "MEDIA_RESOLUTION_HIGH",
 };
 
 /** The detail level rides only on a turn that carries an image; a row's own `mediaResolution` extra outranks it. */
-function googleMediaResolution(req: GoogleChatRequest): JSONObject {
+function googleMediaResolution(req: GoogleChatRequest): Pick<GoogleLanguageModelOptions, "mediaResolution"> {
   const resolution = req.attachmentQuality === undefined ? null : MEDIA_RESOLUTION[req.attachmentQuality.imageDetail];
   const carriesImage = historyCarriesMedia(req.history, "image");
   return resolution === null || !carriesImage ? {} : { mediaResolution: resolution };
@@ -81,11 +89,15 @@ export function googleOptions(
     ),
     ...plannedOptions(turn.structured),
     providerOptions: {
-      [GOOGLE_KEY]: {
+      [PROVIDER_OPTIONS_KEY.google]: {
         ...googleMediaResolution(req),
         ...googleExtras(req.connection, warnings),
-        ...(thinkingConfig === undefined ? {} : { thinkingConfig }),
-        ...(generation.output.modalities.includes("image") ? { responseModalities: knobs.replyImages ? ["TEXT", "IMAGE"] : ["TEXT"] } : {}),
+        ...({
+          ...(thinkingConfig === undefined ? {} : ({ thinkingConfig } satisfies Partial<GoogleLanguageModelOptions>)),
+          ...(generation.output.modalities.includes("image")
+            ? ({ responseModalities: knobs.replyImages ? ["TEXT", "IMAGE"] : ["TEXT"] } satisfies Partial<GoogleLanguageModelOptions>)
+            : {}),
+        } satisfies GoogleLanguageModelOptions),
       },
     },
   };

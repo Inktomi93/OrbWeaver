@@ -11,6 +11,7 @@
 import type {
   JSONObject,
   LanguageModelV4FilePart,
+  LanguageModelV4FinishReason,
   LanguageModelV4FunctionTool,
   LanguageModelV4Message,
   LanguageModelV4ReasoningPart,
@@ -39,20 +40,13 @@ import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatId } from "@orb/kit/ids";
 import type { MessageRole } from "@orb/kit/message-role";
 import type { ZodRawShape } from "zod";
+import type { AgentToolServer } from "./agent.ts";
 import { assertNever } from "./errors.ts";
 import type { ChatEvent, RateLimitSnapshot } from "./events.ts";
 import type { GeneratedImage } from "./generation.ts";
 import type { Resolved } from "./resolved.ts";
 import type { ChatPosture } from "./side-gen.ts";
-
-export type {
-  LanguageModelV4FilePart,
-  LanguageModelV4ReasoningPart,
-  LanguageModelV4TextPart,
-  LanguageModelV4ToolCallPart,
-  LanguageModelV4ToolChoice,
-  LanguageModelV4ToolResultPart,
-} from "@ai-sdk/provider";
+import { DATA_URL_RE, PART_PROVENANCE_KEY, PROVIDER_OPTIONS_KEY } from "./wire-vocabulary.ts";
 
 // `tool` exists only between the engine request seam and a converter; `system` normally rides `systemPrompt` — the
 // ONE exception is a capability-kept mid-conversation system row (`turns.midConversationSystem`), delivered over each
@@ -101,16 +95,11 @@ export interface OutboundMedia {
 }
 
 /** The `providerOptions` keys the provenance rides under, in each converter's own spelling. */
-const GOOGLE_OPTIONS_KEY = "google";
-const ANTHROPIC_OPTIONS_KEY = "anthropic";
-const OPENROUTER_OPTIONS_KEY = "openrouter";
-const REASONING_DETAILS_KEY = "reasoning_details";
-const THOUGHT_SIGNATURE_KEY = "thoughtSignature";
-
-const DATA_URL_RE = /^data:(?<mime>[^;,]+);base64,(?<data>.*)$/su;
 
 function googleSignature(thoughtSignature: string | undefined): { readonly providerOptions?: SharedV4ProviderOptions } {
-  return thoughtSignature === undefined ? {} : { providerOptions: { [GOOGLE_OPTIONS_KEY]: { [THOUGHT_SIGNATURE_KEY]: thoughtSignature } } };
+  return thoughtSignature === undefined
+    ? {}
+    : { providerOptions: { [PROVIDER_OPTIONS_KEY.google]: { [PART_PROVENANCE_KEY.thoughtSignature]: thoughtSignature } } };
 }
 
 /** A text part; a Gemini thought signature, when the reply carried one on this text, rides back with it. */
@@ -120,7 +109,7 @@ export function textPart(text: string, thoughtSignature?: string | undefined): L
 
 /** The Gemini thought signature a text or file part carries, or `undefined`. */
 export function thoughtSignatureOf(part: { readonly providerOptions?: SharedV4ProviderOptions | undefined }): string | undefined {
-  const signature = part.providerOptions?.[GOOGLE_OPTIONS_KEY]?.[THOUGHT_SIGNATURE_KEY];
+  const signature = part.providerOptions?.[PROVIDER_OPTIONS_KEY.google]?.[PART_PROVENANCE_KEY.thoughtSignature];
   return typeof signature === "string" ? signature : undefined;
 }
 
@@ -178,9 +167,11 @@ function provenanceOptions(meta: ReasoningPartMeta): SharedV4ProviderOptions | u
     ...(meta.anthropic?.redactedData === undefined ? {} : { redactedData: meta.anthropic.redactedData }),
   };
   const options: SharedV4ProviderOptions = {
-    ...(meta.google === undefined ? {} : { [GOOGLE_OPTIONS_KEY]: { [THOUGHT_SIGNATURE_KEY]: meta.google.thoughtSignature } }),
-    ...(Object.keys(anthropic).length > 0 ? { [ANTHROPIC_OPTIONS_KEY]: anthropic } : {}),
-    ...(meta.openrouter === undefined ? {} : { [OPENROUTER_OPTIONS_KEY]: { [REASONING_DETAILS_KEY]: [...meta.openrouter.reasoningDetails] } }),
+    ...(meta.google === undefined ? {} : { [PROVIDER_OPTIONS_KEY.google]: { [PART_PROVENANCE_KEY.thoughtSignature]: meta.google.thoughtSignature } }),
+    ...(Object.keys(anthropic).length > 0 ? { [PROVIDER_OPTIONS_KEY.anthropic]: anthropic } : {}),
+    ...(meta.openrouter === undefined
+      ? {}
+      : { [PROVIDER_OPTIONS_KEY.openrouter]: { [PART_PROVENANCE_KEY.reasoningDetails]: [...meta.openrouter.reasoningDetails] } }),
   };
   return Object.keys(options).length > 0 ? options : undefined;
 }
@@ -439,7 +430,7 @@ export type ChatRequest =
       /** Model-visible transcript before this turn, for canon-derived session seeding (D8). */
       readonly seed?: readonly AgentSeedTurn[] | undefined;
       /** The in-process MCP tool server — the STATEFUL wire's tool channel; absent ⇒ the tool-less base. */
-      readonly toolServer?: unknown;
+      readonly toolServer?: AgentToolServer | undefined;
       readonly toolTurnLimit?: number | undefined;
       /** The offer's {@link ChatToolOffer.afterRound}, asked after each round the runtime runs. */
       readonly toolRoundGate?: ChatToolOffer["afterRound"];
@@ -514,37 +505,19 @@ export type ResponsesChatRequest = ChatRequest & { readonly api: "responses" };
 export type GoogleChatRequest = ChatRequest & { readonly api: "google-generative-ai" };
 export type AnthropicChatRequest = ChatRequest & { readonly api: "anthropic-messages" };
 
-/** The per-wire raw → normalized fold. `other` is a NAMED arm for a recognised-but-unclassified value; an
- *  unrecognised non-empty string ALSO lands on `other`, and the raw string rides `stopReason` beside it. */
-const FINISH_REASON_MAP: ReadonlyMap<string, NormalizedFinishReason> = new Map<string, NormalizedFinishReason>([
-  ["end_turn", "stop"],
-  ["stop", "stop"],
-  ["stop_sequence", "stop"],
-  ["completed", "stop"],
-  ["max_tokens", "length"],
-  ["length", "length"],
-  ["max_output_tokens", "length"],
-  ["model_context_window_exceeded", "length"],
-  ["prompt_too_long", "length"],
-  ["budget_exhausted", "length"],
-  ["content_filter", "filter"],
-  ["refusal", "filter"],
-  ["tool_use", "tool"],
-  ["tool_calls", "tool"],
-  ["function_call", "tool"],
-  // The Vercel V4 vocabulary (`LanguageModelV4FinishReason`).
-  ["tool-calls", "tool"],
-  ["content-filter", "filter"],
-  ["error", "other"],
-  ["other", "other"],
-  ["unknown", "other"],
-]);
+/** Each V4 unified finish reason as the reason a turn records. Total over the SDK's union, so a reason the SDK adds
+ *  fails `tsc` here; the vendor's raw word rides `stopReason` beside it. */
+const V4_FINISH_REASON = {
+  stop: "stop",
+  length: "length",
+  "content-filter": "filter",
+  "tool-calls": "tool",
+  error: "other",
+  other: "other",
+} as const satisfies Readonly<Record<LanguageModelV4FinishReason["unified"], NormalizedFinishReason>>;
 
-export function normalizeFinishReason(raw: string | null | undefined): NormalizedFinishReason | null {
-  if (raw === null || raw === undefined || raw === "") {
-    return null;
-  }
-  return FINISH_REASON_MAP.get(raw.toLowerCase()) ?? "other";
+export function finishReasonOfV4(unified: LanguageModelV4FinishReason["unified"]): NormalizedFinishReason {
+  return V4_FINISH_REASON[unified];
 }
 
 /** The authored chain of thought (`prefillReasoning`) has no channel on a wire without a continue row: the

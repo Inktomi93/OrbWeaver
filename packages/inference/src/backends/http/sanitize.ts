@@ -47,6 +47,7 @@
 // unrelated occurrence of those digits. Over-redaction inside a credential-named subtree is deliberate:
 // the key name declares the semantics, exactly as it does for a custom auth header.
 
+import { isPlainObject } from "@orb/kit/guards";
 import { parseJsonText } from "@orb/kit/json";
 import { replaceAngleSpans } from "@orb/kit/strings";
 import type { ProviderScrubSet } from "#contract";
@@ -98,7 +99,7 @@ const NO_SECRET_LITERALS: readonly string[] = Object.freeze([]);
  * `providerErrorFromHttp` reads it as the licence to retain the RAW error as `cause` for diagnosability.
  * Never reach for it to satisfy `tsc` on a keyed path — that is the exact hole the brand closes.
  */
-export const NO_PROVIDER_SECRETS: ProviderScrubSet = NO_SECRET_LITERALS as ProviderScrubSet;
+export const NO_PROVIDER_SECRETS: ProviderScrubSet = scrubSetOf(NO_SECRET_LITERALS);
 
 /**
  * Every plaintext literal a resolved connection can leak: the secret itself, EVERY secret-valued
@@ -112,11 +113,16 @@ export const NO_PROVIDER_SECRETS: ProviderScrubSet = NO_SECRET_LITERALS as Provi
  * cause. Never "optimise" an empty result into the keyless constant.
  */
 export function resolvedScrubSet(source: ScrubSource): ProviderScrubSet {
-  return resolvedSecretLiterals(source) as ProviderScrubSet;
+  return scrubSetOf(resolvedSecretLiterals(source));
 }
 
-/** The unbranded half of {@link resolvedScrubSet} — split out only so the mint has exactly one
- *  `as ProviderScrubSet` cast to audit. */
+// The brand's one mint: the keyless constant and a resolved connection's literals are the only scrub sets.
+function scrubSetOf(literals: readonly string[]): ProviderScrubSet {
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- law 4: the ProviderScrubSet brand mints only at this seam (UNSAFE_CAST_HOMES)
+  return literals as ProviderScrubSet;
+}
+
+/** The unbranded half of {@link resolvedScrubSet}. */
 function resolvedSecretLiterals(source: ScrubSource): readonly string[] {
   const secret = source.credential.secret;
   const headers = source.transport?.headers ?? null;
@@ -157,11 +163,6 @@ function isSecretBodyKey(key: string): boolean {
   return SECRET_BODY_KEYS.has(key.toLowerCase().replace(KEY_SEPARATOR_RE, ""));
 }
 
-// File-local: narrow an unknown to a string-keyed record (arrays are handled before this is reached).
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object";
-}
-
 /** One node of the `includeBody` walk. `secret` = "this node sits inside a credential-named subtree". */
 interface BodyWalkFrame {
   readonly value: unknown;
@@ -174,7 +175,7 @@ function bodyWalkChildren(frame: BodyWalkFrame): BodyWalkFrame[] {
   if (Array.isArray(frame.value)) {
     return frame.value.map((item: unknown): BodyWalkFrame => ({ value: item, secret: frame.secret }));
   }
-  if (isRecord(frame.value)) {
+  if (isPlainObject(frame.value)) {
     return Object.entries(frame.value).map(([key, value]): BodyWalkFrame => ({ value, secret: frame.secret || isSecretBodyKey(key) }));
   }
   return [];
@@ -200,5 +201,3 @@ function includeBodySecretLiterals(includeBody: Readonly<Record<string, unknown>
   }
   return out;
 }
-
-export type { ScrubSource } from "#src/contract/http.ts";

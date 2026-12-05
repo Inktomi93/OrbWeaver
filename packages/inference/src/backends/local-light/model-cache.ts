@@ -13,7 +13,7 @@ import { dirname, join, resolve } from "node:path";
 import process from "node:process";
 import type { DataType, DeviceType, Tensor } from "@huggingface/transformers";
 import type { LocalTextEncoding, RerankOnnx } from "@orb/contracts/inference";
-import { embedSpaceOf, LOCAL_TEXT_ENCODING } from "@orb/contracts/inference";
+import { LOCAL_TEXT_ENCODING } from "@orb/contracts/inference";
 import type { ImageInput } from "@orb/contracts/role-clients";
 import { isPlainObject } from "@orb/kit/guards";
 import type { ModelId } from "@orb/kit/ids";
@@ -21,8 +21,7 @@ import { l2Normalize } from "@orb/kit/vector-math";
 import { ProviderError } from "#src/contract/errors.ts";
 import type { LocalLightModelCache, ModelCacheConfig, PairTokenizer, StHead, TransformersModule } from "#src/contract/local-light.ts";
 import type { LocalLightKernelModule } from "#src/contract/local-light-kernel.ts";
-import type { LocalLightModelSlot } from "#src/contract/runtime.ts";
-import type { InferenceLog } from "#src/deps.ts";
+import type { InferenceLog, LocalLightModelSlot } from "#src/contract/runtime.ts";
 import { localLightCpuThreads } from "./cpu-budget.ts";
 import { loadStHead, scoreHiddenStates } from "./st-head.ts";
 import { encodeTextWindows } from "./text-windows.ts";
@@ -76,15 +75,6 @@ function resolveDevice(configured: string | undefined): DeviceType {
 
 export function resolveEmbedDtype(configured: string | undefined): DataType {
   return DATA_TYPES.find((candidate) => candidate === configured) ?? DEFAULT_EMBED_DTYPE;
-}
-
-/** This backend's SERVED space tag — the deployment's resolved dtype folded through the ONE shared
- *  derivation (`@orb/contracts/inference` `embedSpaceOf`). It is deliberately not a second spelling of
- *  `${modelId}@${dtype}`: the read side derives the same tag from the owner's resolved capability, and a
- *  private copy here is how the two sides silently drifted apart once already (§10-2). This function
- *  survives only to narrow `DataType` onto the derivation's `string | undefined`. */
-export function localLightEmbedSpaceTag(modelId: ModelId, dtype: DataType): string {
-  return embedSpaceOf(modelId, dtype);
 }
 
 export function normalizeVector(v: Float32Array): Float32Array<ArrayBuffer> {
@@ -317,8 +307,7 @@ function createMemo<T, K extends string>(
     }
     return entry;
   };
-  const memo = ((key: K): Promise<T> => getEntry(key).promise) as ModelMemo<T, K>;
-  memo.withLease = async <R>(key: K, use: (value: T) => Promise<R>): Promise<R> => {
+  const withLease = async <R>(key: K, use: (value: T) => Promise<R>): Promise<R> => {
     const entry = getEntry(key);
     entry.refs += 1;
     try {
@@ -328,8 +317,8 @@ function createMemo<T, K extends string>(
       disposeEntry(entry);
     }
   };
-  memo.failed = (key: K): boolean => failedIds.has(key);
-  memo.markFailed = (key: K): void => {
+  const failed = (key: K): boolean => failedIds.has(key);
+  const markFailed = (key: K): void => {
     failedIds.add(key);
     const entry = entries.get(key);
     if (entry !== undefined) {
@@ -338,7 +327,11 @@ function createMemo<T, K extends string>(
       disposeEntry(entry);
     }
   };
-  return memo;
+  const memo = (key: K): Promise<T> => getEntry(key).promise;
+  memo.withLease = withLease;
+  memo.failed = failed;
+  memo.markFailed = markFailed;
+  return memo satisfies ModelMemo<T, K>;
 }
 
 /**
@@ -622,7 +615,8 @@ export function createModelCache(config: ModelCacheConfig): LocalLightModelCache
         return await refuseEncoder(model, head.reason, id, log);
       }
       const scorer = head.value;
-      const hiddenSize: unknown = (model.config as { hidden_size?: unknown }).hidden_size;
+      // transformers' `PretrainedConfig` declares no `hidden_size`, though every encoder config carries one.
+      const hiddenSize: unknown = "hidden_size" in model.config ? model.config.hidden_size : undefined;
       if (hiddenSize !== scorer.inputDim) {
         const refusal = rerankLoadError(id, `the encoder's hidden size ${String(hiddenSize)} does not feed the ${String(scorer.inputDim)}-wide scoring head`);
         return await refuseEncoder(model, refusal, id, log);
