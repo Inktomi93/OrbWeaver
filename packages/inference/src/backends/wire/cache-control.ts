@@ -7,10 +7,10 @@ import type { UserIntent } from "@orb/contracts/preset";
 import { estimateTokens } from "@orb/kit/tokens";
 import { detectModelFamily } from "#capability";
 import type { HistoryRole, Resolved } from "#contract";
-import { resolveCachePolicy } from "#funnel";
 import type { ProviderLogger } from "#src/contract/http.ts";
 import type { AnthropicCacheDirective, CacheMarkerPlacement, CacheMarkerRow, ExplicitCachePlan, OpenRouterRouting } from "#src/contract/wire.ts";
 import { EPHEMERAL } from "#src/contract/wire.ts";
+import { resolveCachePolicy } from "#src/plan/cache.ts";
 import { cachePolicyContextOf } from "../http/response-cache.ts";
 
 function anthropicCacheDirective(ttl: PromptCacheTtl | null): AnthropicCacheDirective {

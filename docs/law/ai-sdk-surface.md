@@ -157,7 +157,7 @@ Judgments: **necessary** (the SDK cannot), **stricter** (the SDK can, loses a wr
   warning. Both compatible factories set `supportsStructuredOutputs: true` in
   `packages/inference/src/backends/openai-compat/model.ts`, because the structured plan decides whether a response
   format rides and the SDK must not downgrade one. `topK` rides the body, spelled by
-  `packages/inference/src/backends/openai-compat/sampling.ts`, and `v4Sampling` removes it from the V4 options.
+  `packages/inference/src/plan/sampling.ts`, which keeps it out of the V4 options.
 - `openai-compatible`'s `languageModel(id, config)` accepts a per-model `config` that the implementation IGNORES
   (dist js:1485) despite the types. Build nothing on it.
 - Header citation drift, closed: every drift site (provider-metadata's OR type cites, abort-flatten's probe-package

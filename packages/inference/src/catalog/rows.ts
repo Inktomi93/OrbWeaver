@@ -1,6 +1,7 @@
 // A model list is decoded ROW BY ROW: an entry the schema cannot read costs that entry, never the list, so a
 // vendor adding or retiring a field degrades a catalogue instead of emptying it. The skipped rows are reported
 // through the warn sink a partial list already uses: one line naming how many of how many, and why each.
+import { isPlainObject } from "@orb/kit/guards";
 import type { ZodType } from "zod";
 
 /** A list's rows as the schema read them, and a line per row it could not. */
@@ -15,10 +16,10 @@ const ROW_NAME_KEYS = ["id", "name"] as const;
 const SKIP_REASONS_SHOWN = 3;
 
 function rowName(raw: unknown, index: number): string {
-  if (typeof raw === "object" && raw !== null) {
+  if (isPlainObject(raw)) {
     for (const key of ROW_NAME_KEYS) {
-      const value = (raw as Record<string, unknown>)[key];
-      if (typeof value === "string" && value.length > 0) {
+      const value = raw[key];
+      if (typeof value === "string" && value.trim().length > 0) {
         return value;
       }
     }
@@ -40,6 +41,25 @@ export function decodeRows<T>(raw: readonly unknown[], schema: ZodType<T>): Deco
     skipped.push(`${rowName(row, index)}: ${reason}`);
   }
   return { rows, skipped };
+}
+
+/** A row that states modality words the closed modality tuple lacks. */
+export interface UnknownModalities {
+  readonly row: string;
+  readonly words: readonly string[];
+}
+
+/** Report the rows that state a modality the app does not know. The row's other modalities still apply; the unknown
+ *  word is dropped, so a model that states one reads as if it stated less and the line says which row and which word. */
+export function reportUnknownModalities(warn: ((message: string) => void) | undefined, label: string, unknown: readonly UnknownModalities[]): void {
+  if (warn === undefined || unknown.length === 0) {
+    return;
+  }
+  const shown = unknown.slice(0, SKIP_REASONS_SHOWN);
+  const hidden = unknown.length - shown.length;
+  warn(
+    `inference: ${label}: ${unknown.length} rows state a modality the app does not know and ignores — ${shown.map((entry) => `${entry.row}: ${entry.words.join(", ")}`).join("; ")}${hidden === 0 ? "" : ` (+${hidden} more)`}`,
+  );
 }
 
 /** Report the rows that state a negative price. The router uses it to say "no price" (its auto-routing rows state `-1`),

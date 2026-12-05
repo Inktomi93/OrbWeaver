@@ -26,6 +26,9 @@ export const RETRY_REPLY_NAME = "Retry the reply";
 /** The line's door to the connection settings, for a failure the connection's owner fixes there. */
 export const OPEN_CONNECTIONS_NAME = "Open Connections";
 
+/** The line's switch for a connection pinned to a route that cannot carry the turn, when `auto` would carry it. */
+export const SWITCH_TO_AUTO_NAME = "Switch this connection to Auto";
+
 /** The reset clause after a rate-limited provider's sentence, given the reset moment already formatted. */
 export function providerResetsLabel(resetAt: string): string {
   return `The limit resets ${resetAt}.`;

@@ -1,5 +1,5 @@
-// The side-generation vocabulary: what the fold in `funnel/resolve-side-gen.ts` reads and returns, and the posture a
-// chat request carries into the one reasoning resolver (`funnel/resolve-chat.ts`).
+// The side-generation vocabulary: what the fold in `resolve/side-gen.ts` reads and returns, and the posture a
+// chat request carries into the one reasoning resolver (`plan/request.ts`).
 
 import type { Task } from "@orb/contracts/inference";
 

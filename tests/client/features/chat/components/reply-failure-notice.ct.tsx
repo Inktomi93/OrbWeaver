@@ -5,6 +5,7 @@
 // @subject packages/client/src/features/chat/hooks/use-send-message.ts
 
 import {
+  AUTO_ROUTE_DETAIL_KEY,
   CONNECTION_FIXABLE_FAILURE_REASONS,
   EMPTY_GENERATION_CAUSE,
   EMPTY_GENERATION_OP_CODE,
@@ -50,6 +51,7 @@ import {
   RETRY_REPLY_NAME,
   SEND_FAILED_TITLE,
   SWIPE_FAILED_LEAD,
+  SWITCH_TO_AUTO_NAME,
 } from "#client/features/chat/lib/send-failure-copy.ts";
 import { OPEN_PARAMS_NAME } from "#client/features/chat/lib/warning-notice.ts";
 import type { ChatRoomShellStory } from "./_chat-room-shell-stories.tsx";
@@ -192,6 +194,8 @@ async function openRoom(
       "chat.send",
       "chat.generate",
       "chat.swipe",
+      "connection.resolveChatCapability",
+      "connection.update",
     ]),
     ...(generateFailure === undefined ? {} : { "chat.generate": () => generateFailure }),
     ...(sendFailure === undefined ? {} : { "chat.send": () => sendFailure }),
@@ -521,4 +525,59 @@ test("a swipe that ends on the output limit says so on the composer line, where 
   await expect(line).toContainText(`${SWIPE_FAILED_LEAD} ${reason}`);
   await expect(line.getByRole("button", { name: OPEN_PARAMS_NAME, exact: true })).toBeVisible();
   await expect(page.locator(TOAST)).toHaveCount(0);
+});
+
+// The pinned-route refusal needs a connection pinned to a route a tools turn cannot ride, which the corpus root does not
+// seed; `tests/server/transport/trpc/rate-limit-detail.test.ts` reads the real formatter's detail for that refusal, and
+// these cases script the wire answer it produces.
+const INVALID_REASON = `${PROVIDER_FAILURE_REASON_PREFIX}invalid`;
+const pinnedRefusal = (autoRoute: string | null): ReturnType<typeof trpcError> =>
+  trpcError({
+    code: "BAD_REQUEST",
+    message: "The pinned route cannot carry this turn.",
+    reason: INVALID_REASON,
+    ...(autoRoute === null ? {} : { detail: { [AUTO_ROUTE_DETAIL_KEY]: autoRoute } }),
+  });
+
+test("a Generate reply its pinned route cannot carry offers Auto, and the switch patches the host's chat connection", async ({ mount, page }) => {
+  const provider = failingProvider(REJECTED_KEY);
+  await using root = await createCorpusHarness(undefined, { providerFetch: provider.fetch });
+  const { host, chatId } = await failingRoom(root);
+  const { connectionId } = await host.connection.resolveChatCapability();
+  const rpc = await openRoom(page, root, { viewer: host, chatId, provider, bus: false, generateFailure: pinnedRefusal("responses") });
+  await mount<typeof ChatRoomShellStory>(STORY, { chatId });
+  await generateReply(page);
+
+  const line = page.locator(LINE);
+  await expect(line).toHaveAttribute("data-reason", INVALID_REASON);
+  await line.getByRole("button", { name: SWITCH_TO_AUTO_NAME, exact: true }).click();
+  await expect.poll(() => rpc.inputs("connection.update")).toEqual([{ connectionId, patch: { api: "auto" } }]);
+});
+
+test("a pinned refusal no route would carry offers no switch", async ({ mount, page }) => {
+  const provider = failingProvider(REJECTED_KEY);
+  await using root = await createCorpusHarness(undefined, { providerFetch: provider.fetch });
+  const { host, chatId } = await failingRoom(root);
+  await openRoom(page, root, { viewer: host, chatId, provider, bus: false, generateFailure: pinnedRefusal(null) });
+  await mount<typeof ChatRoomShellStory>(STORY, { chatId });
+  await generateReply(page);
+
+  const line = page.locator(LINE);
+  // The line stated the failure before the switch's absence is read.
+  await expect(line).toHaveAttribute("data-reason", INVALID_REASON);
+  await expect(line.getByRole("button", { name: SWITCH_TO_AUTO_NAME, exact: true })).toHaveCount(0);
+});
+
+test("a member reads no switch to Auto: the connection is the host's", async ({ corpus, mount, page }) => {
+  const provider = failingProvider(REJECTED_KEY);
+  await using root = await createCorpusHarness(undefined, { providerFetch: provider.fetch });
+  using shared = await memberRoom(root, corpus.memberIdentities?.sharedMember.viewer.userId);
+  const chatId = shared.chatId;
+  await openRoom(page, root, { viewer: shared.member, chatId, provider, bus: false, generateFailure: pinnedRefusal("responses") });
+  await mount<typeof ChatRoomShellStory>(STORY, { chatId });
+  await generateReply(page);
+
+  const line = page.locator(LINE);
+  await expect(line).toHaveAttribute("data-reason", INVALID_REASON);
+  await expect(line.getByRole("button", { name: SWITCH_TO_AUTO_NAME, exact: true })).toHaveCount(0);
 });

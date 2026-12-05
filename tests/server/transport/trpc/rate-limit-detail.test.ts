@@ -1,8 +1,9 @@
-// The wire carries the reset moment of a rate-limited provider failure beside its reason, and only that failure's.
+// The wire carries the reset moment of a rate-limited provider failure beside its reason, and only that failure's; and
+// for a pinned route that cannot carry the turn, the route `auto` would send it on, and never the connection's id.
 // @subject packages/server/src/transport/trpc/error-mapping.ts
 // @subject packages/server/src/transport/trpc/trpc.ts
 
-import { PROVIDER_FAILURE_REASON_PREFIX, RATE_LIMIT_RESETS_AT_DETAIL_KEY } from "@orb/contracts/chat";
+import { AUTO_ROUTE_DETAIL_KEY, PROVIDER_FAILURE_REASON_PREFIX, RATE_LIMIT_RESETS_AT_DETAIL_KEY } from "@orb/contracts/chat";
 import { ProviderError } from "@orb/inference";
 import { appRouter, classifyDomainError } from "@orb/server/transport/trpc";
 import { present } from "@orb/testkit/iso";
@@ -40,4 +41,21 @@ test("a rate limit that states no reset, and a failure of another kind, carry no
   const rejected = new ProviderError({ kind: "auth_failed", retryable: false, message: "bad key", resetsAt: RESETS_AT });
   expect(wireDataOf(unstated).detail).toBeUndefined();
   expect(wireDataOf(rejected).detail).toBeUndefined();
+});
+
+test("a pinned route's refusal rides the route auto would carry the turn on, and a refusal no route carries rides none", () => {
+  const offered = new ProviderError({
+    kind: "invalid",
+    retryable: false,
+    message: "this route cannot carry tools",
+    routeOffer: { pinned: "chat-completions", auto: "responses" },
+  });
+  const nowhere = new ProviderError({
+    kind: "invalid",
+    retryable: false,
+    message: "no route carries tools",
+    routeOffer: { pinned: "chat-completions", auto: null },
+  });
+  expect(wireDataOf(offered)).toEqual({ reason: `${PROVIDER_FAILURE_REASON_PREFIX}invalid`, detail: { [AUTO_ROUTE_DETAIL_KEY]: "responses" } });
+  expect(wireDataOf(nowhere).detail).toBeUndefined();
 });

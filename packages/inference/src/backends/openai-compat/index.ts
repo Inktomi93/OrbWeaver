@@ -4,13 +4,13 @@
 // rerank / generateImage + the six diagnostics. Nothing here knows a provider id — the row's `features`,
 // `extras` and `transport` are the whole configuration.
 
+import type { SummarizeResult } from "@orb/contracts/providers";
 import type { ChatRequest, ChatResult, OpenAiCompatChatRequest, ResponsesChatRequest, StructuredRequest, SummarizeRequest } from "#contract";
 import { ProviderError } from "#contract";
-import { runSideGen } from "#roles";
 import type { DiagnosticRequestCommon } from "#src/contract/diagnostics.ts";
 import type { OpenAiCompatBackend, OpenAiCompatBackendDeps, ReachabilityProber, TransportDeps } from "#src/contract/openai-backend.ts";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
-import { createImageNormalizer, passthroughImageNormalizer } from "../wire/image-normalize.ts";
+import { imageNormalizerFor } from "#src/plan/media.ts";
 import { createWitnessLog } from "../wire/unmodelled-witness.ts";
 import { runOpenAiCompatChatTurn } from "./chat.ts";
 import { inspectOpenAiCompatEndpoint, listOpenAiCompatModels, openRouterCredits, openRouterGenerationCost, probeOpenAiCompat } from "./diagnostics.ts";
@@ -71,11 +71,12 @@ function woken<R extends WakeRequest, T>(awake: (req: WakeRequest) => Promise<vo
 }
 
 export function createOpenAiCompatBackend(deps: OpenAiCompatBackendDeps): OpenAiCompatBackend {
-  const normalize: NormalizeImageBytes = deps.imageToPng !== undefined ? createImageNormalizer(deps.imageToPng) : passthroughImageNormalizer;
+  const normalize: NormalizeImageBytes = imageNormalizerFor(deps.imageToPng);
   const transport: TransportDeps = {
     fetch: deps.fetch,
     app: deps.app,
     ...(deps.captureWire !== undefined ? { captureWire: deps.captureWire } : {}),
+    ...(deps.captureWireScope !== undefined ? { captureWireScope: deps.captureWireScope } : {}),
     ...(deps.captureWireReply !== undefined ? { captureWireReply: deps.captureWireReply } : {}),
   };
   const tokens = createTokenLexicon({ fetch: deps.fetch, snapshotStore: deps.snapshotStore });
@@ -89,7 +90,14 @@ export function createOpenAiCompatBackend(deps: OpenAiCompatBackendDeps): OpenAi
     tokens,
     loggedWitnesses: createWitnessLog(),
   };
-  const diagnostics = { fetch: deps.fetch, now: deps.now, scheduleTimeout: deps.scheduleTimeout, log: deps.log };
+  const diagnostics = {
+    fetch: deps.fetch,
+    now: deps.now,
+    scheduleTimeout: deps.scheduleTimeout,
+    log: deps.log,
+    fetchEndpointModels: deps.fetchEndpointModels,
+    fetchOpenRouterCatalog: deps.fetchOpenRouterCatalog,
+  };
   const reachability = createReachabilityProber({ fetch: deps.fetch, now: deps.now, scheduleTimeout: deps.scheduleTimeout });
   const awake = wakeBeforeSend(reachability);
   const chatTurn = async (req: ChatRequest): Promise<ChatResult> => {
@@ -102,8 +110,8 @@ export function createOpenAiCompatBackend(deps: OpenAiCompatBackendDeps): OpenAi
     return await runOpenAiCompatChatTurn(req, chatDeps);
   };
   // The server is woken once per batch; each item is a chat turn on it.
-  const sideGen = (req: SummarizeRequest | StructuredRequest): ReturnType<typeof runSideGen> =>
-    runSideGen(req, { runChatTurn: chatTurn, concurrency: req.connection.features.concurrency?.summarize ?? 1, normalize, log: deps.log, now: deps.now });
+  const sideGen = (req: SummarizeRequest | StructuredRequest): Promise<SummarizeResult> =>
+    deps.runSideGen(req, { runChatTurn: chatTurn, concurrency: req.connection.features.concurrency?.summarize ?? 1, normalize, log: deps.log, now: deps.now });
   return {
     reachability,
     tokens,

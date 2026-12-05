@@ -25,11 +25,11 @@ import { ESTIMABLE_TURNS, reasoningCapabilitySchema, samplingCapabilitySchema, t
 
 /** The facts a generation connection explains. A kind with no generation facts answers an empty list. */
 export const CAPABILITY_FACTS = ["window", "maxOutput", "samplers", "tools", "structured", "reasoning", "turns"] as const;
-export type CapabilityFact = (typeof CAPABILITY_FACTS)[number];
 
 /** Every stage that can decide a generation fact, in the order the resolver applies them. */
 const FACT_SOURCES = [
   "kind-floor",
+  "sibling-route",
   "curated",
   "advertised",
   "measured",
@@ -45,7 +45,7 @@ export type FactSource = (typeof FACT_SOURCES)[number];
 const factSourceSchema = z.enum(FACT_SOURCES) satisfies z.ZodType<FactSource>;
 
 const FACT_ATTEMPT_OUTCOMES = ["stated", "catalog-miss"] as const;
-export type FactAttemptOutcome = (typeof FACT_ATTEMPT_OUTCOMES)[number];
+type FactAttemptOutcome = (typeof FACT_ATTEMPT_OUTCOMES)[number];
 
 /** One source's attempt: what it left the fact at (`null` when it stated nothing), and whether that is the
  *  value in effect. Exactly the last attempt of a fact wins. */

@@ -6,30 +6,16 @@ import type { Capability, ChatApi, DeclaredCapability, GenerationCapability, Mod
 import { BUILTIN_PROVIDERS, EMBEDDING_FLOOR, WIRE_DEFS, WIRES } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
-import type {
-  AgentSdkChatRequest,
-  AnthropicChatRequest,
-  ChatEvent,
-  ChatHistoryMessage,
-  ChatRequest,
-  EmbedRequest,
-  OpenAiCompatChatRequest,
-  ProviderExecutor,
-  ResponsesChatRequest,
-  StructuredRequest,
-  WireTool,
-} from "@orb/inference";
+import type { ChatEvent, ChatHistoryMessage, ChatRequest, ProviderExecutor, WireTool } from "@orb/inference";
 import { ProviderError } from "@orb/inference";
 import type { ChatId } from "@orb/kit/ids";
-import type { JsonValue } from "@orb/kit/json";
-import { jsonValueSchema } from "@orb/kit/json";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import type { ControlledTimers } from "@orb/testkit/iso";
 import { createSeededIds, DEFAULT_EMBED_MODEL, forged } from "@orb/testkit/iso";
 import { test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { physicalSdkScenario, seedRecallRoom } from "@orb/testkit/node/composed";
-import type { AnthropicStreamEvent } from "@orb/testkit/node/helpers";
+import type { AnthropicStreamEvent, RecordedRequest } from "@orb/testkit/node/helpers";
 import { messageEnd, messageStart, textBlock } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../roles/runtime.fixtures.ts";
@@ -39,9 +25,9 @@ import { eventResponse, scriptedResponses } from "./transport.fixtures.ts";
 const SESSION_ID = "a95fcd1f-a1ca-42db-ac6c-de6b1f01091d";
 
 /** The one user line and the system prompt every chat arm sends: the inputs a parity claim about the request reads back. */
-export const CONFORMANCE_PROMPT = "Say something.";
+const CONFORMANCE_PROMPT = "Say something.";
 
-export const CONFORMANCE_SYSTEM_PROMPT = "You are a conformance fixture.";
+const CONFORMANCE_SYSTEM_PROMPT = "You are a conformance fixture.";
 
 const CONTEXT_WINDOW = 200_000;
 
@@ -55,6 +41,10 @@ const ids = createSeededIds();
 
 export const CONFORMANCE_TASKS = ["chat", "structured", "embed"] as const satisfies readonly Task[];
 
+// The door names the request union and the executor, so a wire's request and a task's request are read off them.
+type RequestOnApi<Api extends ChatRequest["api"]> = ChatRequest & { readonly api: Api };
+type EmbedRequest = Parameters<ProviderExecutor["embed"]>[0];
+type StructuredRequest = Parameters<ProviderExecutor["structured"]>[0];
 type ConformanceTask = (typeof CONFORMANCE_TASKS)[number];
 
 const SKIP_REASONS = ["unserved", "no-driver"] as const;
@@ -122,6 +112,8 @@ export interface ChatScript {
   readonly costUsd?: number | undefined;
   /** Prompt tokens served from the cache, a part of `tokensIn`. */
   readonly cacheRead?: number | undefined;
+  /** The agent-sdk runtime's own report of its window and output cap, which a case sets apart from the capability's. */
+  readonly runtime?: { readonly contextWindow: number; readonly maxOutputTokens: number } | undefined;
 }
 
 function uncachedInput(script: ChatScript): number {
@@ -214,7 +206,7 @@ function responsesScript(script: ChatScript): SseEvent[] {
   ];
 }
 
-function hostedScript(route: ChatRoute, script: ChatScript): SseEvent[] {
+export function hostedScript(route: ChatRoute, script: ChatScript): SseEvent[] {
   if (route.api === "responses") {
     return responsesScript(script);
   }
@@ -264,8 +256,8 @@ function agentSdkFrames(script: ChatScript, model: string): Record<string, unkno
         cacheCreationInputTokens: 0,
         costUSD,
         webSearchRequests: 0,
-        contextWindow: CONTEXT_WINDOW,
-        maxOutputTokens: MAX_OUTPUT_TOKENS,
+        contextWindow: script.runtime?.contextWindow ?? CONTEXT_WINDOW,
+        maxOutputTokens: script.runtime?.maxOutputTokens ?? MAX_OUTPUT_TOKENS,
       },
     },
   });
@@ -294,7 +286,7 @@ export function chatCapability(overrides: Partial<GenerationCapability> = {}): C
   });
 }
 
-function modelForWire(wire: Wire): string {
+export function modelForWire(wire: Wire): string {
   return wire === "anthropic-messages" ? "claude-opus-4-5-20251101" : "conformance-model-1";
 }
 
@@ -326,7 +318,7 @@ export interface ChatArmOptions {
   /** Tools a hosted wire's turn carries. Separate from `terminalTools` because the agent-sdk takes the other channel;
    *  a tool that states `inputExamples` is what 4688's register entry drives. */
   readonly tools?: readonly WireTool[] | undefined;
-  /** The history a hosted wire's turn carries; absent ⇒ the one conformance prompt row. Ignored on the agent-sdk. */
+  /** The history a hosted wire's turn carries; absent: the one conformance prompt row. Ignored on the agent-sdk. */
   readonly history?: readonly ChatHistoryMessage[] | undefined;
   /** The authored chain of thought (`prefillReasoning`): the seed the model continues FROM. Rides only a wire
    *  that stamps a continue row; every other route must announce the drop. */
@@ -339,6 +331,8 @@ export interface ChatArmOptions {
   readonly requestTimeoutMs?: number | undefined;
   /** The built-in row the turn runs on; absent ⇒ the wire's first row. */
   readonly providerId?: string | undefined;
+  /** The model id the connection names; absent ⇒ the wire's conformance model. A case about one model's own facts names it. */
+  readonly model?: string | undefined;
   /** Each event the instant the runner raises it, ahead of the turn's settle: `events` on the result only holds them after. */
   readonly onEvent?: ((event: ChatEvent) => void) | undefined;
 }
@@ -354,13 +348,17 @@ function declaredOf(options: Pick<ChatArmOptions, "declared">): { readonly decla
   return options.declared === undefined ? {} : { declared: options.declared };
 }
 
+function historyOf(options: Pick<ChatArmOptions, "history">): readonly ChatHistoryMessage[] {
+  return options.history ?? [{ role: "user", content: [{ type: "text", text: CONFORMANCE_PROMPT }] }];
+}
+
 async function chatRequestFor(root: ServerTestHarness, route: ChatRoute, options: ChatArmOptions, sink: ChatEventSink): Promise<ChatRequest> {
   const { wire, api } = route;
   const capability = options.capability ?? chatCapability();
   const connection = await wireConnection(root, {
     task: "chat",
     providerId: options.providerId ?? providerRowFor(wire, api).id,
-    model: modelForWire(wire),
+    model: options.model ?? modelForWire(wire),
     api,
     capability,
     ...declaredOf(options),
@@ -387,26 +385,26 @@ async function chatRequestFor(root: ServerTestHarness, route: ChatRoute, options
     signal: options.signal ?? new AbortController().signal,
     ...(options.prefillReasoning === undefined ? {} : { prefillReasoning: options.prefillReasoning }),
   };
-  const history = options.history ?? [{ role: "user" as const, content: [{ type: "text" as const, text: CONFORMANCE_PROMPT }] }];
+  const history = historyOf(options);
   if (wire === "agent-sdk") {
     return {
       ...common,
       api: "agent-sdk",
       prompt: CONFORMANCE_PROMPT,
       ...(options.terminalTools !== undefined ? { terminalTools: options.terminalTools } : {}),
-    } satisfies AgentSdkChatRequest;
+    } satisfies RequestOnApi<"agent-sdk">;
   }
   const hosted = { history, ...(options.tools === undefined ? {} : { tools: options.tools }) };
   if (wire === "anthropic-messages") {
-    return { ...common, api: "anthropic-messages", ...hosted } satisfies AnthropicChatRequest;
+    return { ...common, api: "anthropic-messages", ...hosted } satisfies RequestOnApi<"anthropic-messages">;
   }
   if (wire === "google-generative-ai") {
     return { ...common, api: "google-generative-ai", ...hosted };
   }
   if (api === "responses") {
-    return { ...common, api: "responses", ...hosted } satisfies ResponsesChatRequest;
+    return { ...common, api: "responses", ...hosted } satisfies RequestOnApi<"responses">;
   }
-  return { ...common, api: "chat-completions", ...hosted } satisfies OpenAiCompatChatRequest;
+  return { ...common, api: "chat-completions", ...hosted } satisfies RequestOnApi<"chat-completions">;
 }
 
 export function conformanceRoot(options: Parameters<typeof createRuntimeRoot>[0] = {}): Promise<ServerTestHarness> {
@@ -471,48 +469,40 @@ export async function driveChat(cell: Wire | ChatRoute, options: ChatArmOptions)
   };
 }
 
-/** The parity harness's comparable observation for one chat route: the resolved capability the fixture handed the
- *  backend, and the first body that backend put on the wire. One root, one turn — the same request builder the chat
- *  cells drive, so a parity difference is a difference in the package and not in how the two were asked.
- *
- *  The observation draws from a seeded sequence of its own. The module's shared counter moves with every other file this
- *  worker ran on the same fixtures (the project shares one module registry per worker), so a body that carries a chat or
- *  owner id would name a position in that history instead of the turn. */
-export async function observeChatArm(cell: Wire | ChatRoute): Promise<{ readonly resolved: Capability; readonly body: JsonValue }> {
-  const route = routeOf(cell);
-  const script: ChatScript = { deltas: ["Con", "form", "ance."], stop: "stop", tokensIn: 11, tokensOut: 7 };
-  const ownIds = { ids: createSeededIds() };
-  // The scripted reply belongs to the wire that spends it. An agent-sdk turn spends the spawned scenario's plan, so
-  // building a hosted plan there leaves it unused and its disposal error outranks the turn's own result.
-  if (route.wire === "agent-sdk") {
-    await using sdk = await conformanceRoot({ ...ownIds, sdkSpawn: physicalSdkScenario({ frames: agentSdkFrames(script, modelForWire(route.wire)) }).spawn });
-    return await observationOf(sdk, route, script);
-  }
-  using plans = new DisposableStack();
-  const providerFetch = plans.use(scriptedResponses([(): Response => eventResponse(hostedScript(route, script))])).execute;
-  await using root = await conformanceRoot({ ...ownIds, providerFetch });
-  return await observationOf(root, route, script);
+/** What one caller-built turn put on the wire: the provider requests (hosted routes), the root's wire captures, and the
+ *  turn itself. */
+export interface RouteTurn {
+  readonly sent: readonly RecordedRequest[];
+  readonly captured: readonly Record<string, unknown>[];
+  readonly turn: Awaited<ReturnType<ProviderExecutor["runChatTurn"]>>;
 }
 
-/** One turn on a root the caller owns, read back through the real wire-capture door. */
-async function observationOf(
-  root: Awaited<ReturnType<typeof conformanceRoot>>,
+/** One turn of a request the caller builds on the root, against the route's scripted reply. A structured agent-sdk turn
+ *  states the runtime's `structured_output`. */
+export async function driveRouteTurn(
   route: ChatRoute,
-  script: ChatScript,
-): Promise<{ readonly resolved: Capability; readonly body: JsonValue }> {
+  script: ChatScript & { readonly structuredOutput?: unknown },
+  build: (root: ServerTestHarness, chatId: ChatId) => Promise<ChatRequest>,
+): Promise<RouteTurn> {
+  const sent: RecordedRequest[] = [];
+  const model = modelForWire(route.wire);
+  using plans = new DisposableStack();
+  await using root = await conformanceRoot(
+    route.wire === "agent-sdk"
+      ? {
+          sdkSpawn: physicalSdkScenario({
+            frames: script.structuredOutput === undefined ? agentSdkFrames(script, model) : agentSdkStructuredFrames(model, script.structuredOutput),
+          }).spawn,
+        }
+      : { providerFetch: plans.use(scriptedResponses([() => eventResponse(hostedScript(route, script))], sent)).execute },
+  );
   const chatId = await seedRecallRoom(await root.internalCallerFor(root.ownerId));
-  const sink: ChatEventSink = { chatId, deltas: [], rawDeltas: [], events: [] };
-  const request = await chatRequestFor(root, route, { script }, sink);
-  await root.app.runtime.executor.runChatTurn(request);
+  const turn = await root.app.runtime.executor.runChatTurn(await build(root, chatId));
   const response = await root.http.request(`/api/_debug/wire/captures?chatId=${chatId}`);
   if (response.status !== 200) {
     throw new Error(`the real root's wire-capture door refused its operator: ${response.status}`);
   }
-  const [first] = wireCapturesResponseSchema.parse(await response.json()).captures;
-  if (first === undefined) {
-    throw new Error(`the ${route.wire}/${route.api} arm captured no wire body`);
-  }
-  return { resolved: request.connection.capability, body: jsonValueSchema.parse(first.body) };
+  return { sent, captured: wireCapturesResponseSchema.parse(await response.json()).captures.map((entry) => entry.body), turn };
 }
 
 const CONFORMANCE_RESPONSE_FORMAT: ResponseFormat = {

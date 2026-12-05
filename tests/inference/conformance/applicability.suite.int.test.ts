@@ -1,5 +1,5 @@
 // @subject packages/inference/src/index.ts
-// @subject packages/inference/src/registry/backends.ts
+// @subject packages/inference/src/roles/backends.ts
 import { WIRE_DEFS } from "@orb/contracts/inference";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";

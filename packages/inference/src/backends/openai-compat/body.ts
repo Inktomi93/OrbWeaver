@@ -11,17 +11,15 @@
 //      spelling, ours on the others are removed, since the server keeps the largest and would outvote theirs.
 //   3. the assistant-image re-attachment: both converters drop an assistant `file` part.
 //   4. the per-participant `name` (neither converter forwards it).
-//   5. the prefill pair (`continue_final_message` + `add_generation_prompt: false`) when the row's folded
-//      `features.prefill` is `continue-final-message`, the capability says `assistantPrefill`, and the array
-//      actually ends on an assistant row; `prefillSuppressesThinking` strips the thinking toggle then.
-//   5a. the `prefix-flag` spelling of the same decision: `prefix: true` stamped on the converted trailing-assistant
-//      message with the turn's authored chain of thought beside it (`prefillReasoning`, stamped as the row's
-//      `reasoning_content`), the row's beta route under `features.betaChatPath` for that call (`model.ts` reads
-//      the same gate); a seed on a turn that stamps no continue row drops with `prefill_reasoning_dropped`.
-//   5b. `chat_template_kwargs.enable_thinking` set to the turn's template thinking state when `features.thinkingOff`
-//      names the kwarg, merged into whatever kwargs extras or `includeBody` set.
-//   5c. `chat_template_kwargs.preserve_reasoning: false` on such a row when the turn's reasoning carry is off.
-//   5d. the row's `reasoningBudgetField` at 0 on a turn the template must not think on, where the row names a switch.
+//   5. the prefill pair (`continue_final_message` + `add_generation_prompt: false`) when the planned turn stamps
+//      `continue-final-message` (`plan/turns.ts` decides; the vLLM thinking interlock is a conflict row in
+//      `plan/compose.ts`, which turns the template's thinking off through rule 5b).
+//   5a. the `prefix-flag` stamp: `prefix: true` on the converted trailing-assistant message with the planned seed
+//      beside it as the row's `reasoning_content`; a converter that reshaped the tail gets nothing stamped, and a
+//      seed it carried drops with `prefill_reasoning_dropped`.
+//   5b-5d. the planned template switches (`enable_thinking`, `preserve_reasoning`) merged into whatever kwargs extras
+//      or `includeBody` set, and the planned reasoning-budget field at 0. `plan/reasoning.ts` decides each, and
+//      writes no key the user's own body decides.
 //   6. `modalities: ["text","image"]` when the funnel resolved `replyImages`.
 //   7. the output-cap spelling: `features.outputCapField: "max_completion_tokens"` renames the SDK's `max_tokens`
 //      (OpenAI's reasoning models 400 on the old word). Never on the openrouter dialect, which speaks OR's own body.
@@ -42,14 +40,15 @@
 // Warnings are collected on a per-call sink the caller folds into the turn's `warning` events (D41).
 
 import type { ImageDetail, ResolvedWarning } from "@orb/contracts/inference";
-import { DEFAULT_SAMPLER_KEYS, isBeltOwnedBodyKey, WARNING_CODE } from "@orb/contracts/inference";
+import { isBeltOwnedBodyKey, SAMPLER_KNOBS, WARNING_CODE } from "@orb/contracts/inference";
 import { deepMergeRequestBody } from "@orb/kit/custom-parameters";
 
 import type { ShapeArgs } from "#src/contract/openai-backend.ts";
 import type { OutboundMedia, WirePlan } from "#src/contract/v4.ts";
+import { samplerKeysOf } from "#src/plan/sampling.ts";
+import { userOwnedBodyKeys } from "#src/plan/turns.ts";
 import { applyIncludeExclude } from "../wire/openai-body.ts";
 
-const REASONING_EFFORT_KEY = "reasoning_effort";
 const MAX_TOKENS_KEY = "max_tokens";
 const MAX_COMPLETION_TOKENS_KEY = "max_completion_tokens";
 const CONTINUE_FINAL_MESSAGE_KEY = "continue_final_message";
@@ -59,9 +58,6 @@ const PREFILL_REASONING_KEY = "reasoning_content";
 const MODALITIES_KEY = "modalities";
 const REPLY_MODALITIES = ["text", "image"] as const;
 const CHAT_TEMPLATE_KWARGS_KEY = "chat_template_kwargs";
-const ENABLE_THINKING_KEY = "enable_thinking";
-const PRESERVE_REASONING_KEY = "preserve_reasoning";
-const THINKING_SWITCH_NONE = "none";
 const IMAGE_URL_TYPE = "image_url";
 const VIDEO_URL_TYPE = "video_url";
 const TEXT_TYPE = "text";
@@ -117,11 +113,13 @@ function mergeExtras(body: Record<string, unknown>, args: ShapeArgs): Record<str
 /** Rule 2b: a sampler spelled several ways, one of which the user's own body settles, keeps only the spellings the
  *  user owns. */
 function applySamplerAliasOwnership(body: Record<string, unknown>, args: ShapeArgs, owned: ReadonlySet<string>): Record<string, unknown> {
-  const keys: Readonly<Record<string, string>> = { ...DEFAULT_SAMPLER_KEYS, ...args.features.samplerKeys };
   let out = body;
-  for (const [knob, aliases] of Object.entries(args.features.samplerAliases ?? {})) {
-    const spellings = [keys[knob], ...aliases];
-    if (spellings.some((key) => key !== undefined && owned.has(key))) {
+  for (const knob of SAMPLER_KNOBS) {
+    if (args.features.samplerAliases?.[knob] === undefined) {
+      continue;
+    }
+    const spellings = samplerKeysOf(args.features, knob);
+    if (spellings.some((key) => owned.has(key))) {
       out = Object.fromEntries(Object.entries(out).filter(([key]) => owned.has(key) || !spellings.includes(key)));
     }
   }
@@ -167,59 +165,32 @@ function reattachRows(body: Record<string, unknown>, plan: WirePlan, warnings: R
   return { ...body, messages: messages.map((message: unknown, index: number) => patchRow(message, plan.names.get(index), plan.assistantMedia.get(index))) };
 }
 
-/** Rule 5: the prefill pair, and the measured vLLM interlock (`prefillSuppressesThinking`). A key the
- *  user's own body set stays theirs, the interlock's thinking switch included. A `messages` array the user set
- *  replaced the plan this rule reads, and a prefill key the user set or excluded is their prefill decision, so
- *  in either case neither the pair nor the interlock runs. */
-function applyPrefill(body: Record<string, unknown>, args: ShapeArgs, owned: ReadonlySet<string>, userThinking: boolean): Record<string, unknown> {
-  if (
-    args.plan === null ||
-    owned.has(MESSAGES_KEY) ||
-    owned.has(CONTINUE_FINAL_MESSAGE_KEY) ||
-    owned.has(ADD_GENERATION_PROMPT_KEY) ||
-    args.features.prefill !== "continue-final-message" ||
-    !args.prefillAllowed ||
-    !args.plan.endsOnAssistant
-  ) {
+/** Rule 5: the prefill pair the planned turn stamps. The planner already left alone a turn whose own body owns the
+ *  messages or either prefill key. */
+function applyPrefill(body: Record<string, unknown>, args: ShapeArgs): Record<string, unknown> {
+  if (args.plan === null || !args.plan.endsOnAssistant || args.chatBody.stamp.kind !== "continue-final-message") {
     return body;
   }
-  const out: Record<string, unknown> = { ...body, [CONTINUE_FINAL_MESSAGE_KEY]: true, [ADD_GENERATION_PROMPT_KEY]: false };
-  if (args.features.prefillSuppressesThinking !== true || args.reasoningMandatory || userThinking) {
-    return out;
-  }
-  const kwargs = out[CHAT_TEMPLATE_KWARGS_KEY];
-  const thinkingOn = !(isRecord(kwargs) && kwargs[ENABLE_THINKING_KEY] === false);
-  if (thinkingOn) {
-    args.warnings.push({
-      code: "reasoning_dropped_for_prefill",
-      message: "thinking disabled for this turn: a content prefill with thinking on yields an empty reply on this server",
-    });
-    // The user's own effort stays: vLLM's template kwarg outranks it, so the off still holds.
-    const kept = owned.has(REASONING_EFFORT_KEY) ? out : Object.fromEntries(Object.entries(out).filter(([key]) => key !== REASONING_EFFORT_KEY));
-    return { ...kept, [CHAT_TEMPLATE_KWARGS_KEY]: { ...(isRecord(kwargs) ? kwargs : {}), [ENABLE_THINKING_KEY]: false } };
-  }
-  return out;
+  return { ...body, [CONTINUE_FINAL_MESSAGE_KEY]: true, [ADD_GENERATION_PROMPT_KEY]: false };
 }
 
-/** Rule 5a: the `prefix-flag` spelling of the same decision — DeepSeek's beta-route continue stamps the converted
- *  trailing-assistant message with `prefix: true` instead of a body-level pair (the flag
- *  continues mid-word, and the seeded `reasoning_content` of that row rides as the model's own chain). A
- *  `messages` array the user set is theirs, and the same capability and array gates as rule 5 decide the turn;
- *  a converter that reshaped the tail into a non-assistant row gets nothing stamped. The turn's authored chain
- *  of thought (`args.prefillReasoning`) rides the stamped row as its `reasoning_content` (measured: the model
- *  answers FROM it and writes no reasoning of its own); a seed on an unstampeable turn drops with
- *  `prefill_reasoning_dropped` rather than riding some other row. */
-function applyPrefixFlag(body: Record<string, unknown>, args: ShapeArgs, owned: ReadonlySet<string>): Record<string, unknown> {
-  const gate = args.plan !== null && !owned.has(MESSAGES_KEY) && args.features.prefill === "prefix-flag" && args.prefillAllowed && args.plan.endsOnAssistant;
+/** Rule 5a: DeepSeek's beta-route continue stamps the converted trailing-assistant message with `prefix: true` (the
+ *  flag continues mid-word) and the planned seed as that row's `reasoning_content` (measured: the model answers FROM
+ *  it and writes no reasoning of its own). A converter that reshaped the tail into a non-assistant row gets nothing
+ *  stamped, and the seed drops with `prefill_reasoning_dropped` rather than riding some other row. */
+function applyPrefixFlag(body: Record<string, unknown>, args: ShapeArgs): Record<string, unknown> {
+  const { stamp } = args.chatBody;
+  if (args.plan === null || !args.plan.endsOnAssistant || stamp.kind !== "prefix-flag") {
+    return body;
+  }
   const messages = body[MESSAGES_KEY];
-  const rows = gate && Array.isArray(messages) ? messages : [];
+  const rows = Array.isArray(messages) ? messages : [];
   const last = rows.at(-1);
   if (!isRecord(last) || last["role"] !== "assistant") {
-    if (args.prefillReasoning !== undefined) {
+    if (stamp.seed !== undefined) {
       args.warnings.push({
         code: WARNING_CODE.prefillReasoningDropped,
-        message:
-          "prefill reasoning dropped: this turn stamps no continue row (the array must end on the assistant, the prefill must be allowed, and the messages must be ours)",
+        message: "prefill reasoning dropped: the converted messages do not end on the assistant row the plan stamps",
       });
     }
     return body;
@@ -227,62 +198,21 @@ function applyPrefixFlag(body: Record<string, unknown>, args: ShapeArgs, owned: 
   const stamped: Record<string, unknown> = {
     ...last,
     [PREFIX_FLAG_KEY]: true,
-    ...(args.prefillReasoning === undefined ? {} : { [PREFILL_REASONING_KEY]: args.prefillReasoning }),
+    ...(stamp.seed === undefined ? {} : { [PREFILL_REASONING_KEY]: stamp.seed }),
   };
   return { ...body, [MESSAGES_KEY]: [...rows.slice(0, -1), stamped] };
 }
 
-/** Rule 5b: the template-level thinking switch, beside the user's own kwargs and never over them. A switch the
- *  user's body already decides stays theirs, and so does rule 5's interlock off. */
-function applyTemplateThinking(body: Record<string, unknown>, args: ShapeArgs, userThinking: boolean): Record<string, unknown> {
-  if (args.templateThinking === undefined || args.features.thinkingOff !== CHAT_TEMPLATE_KWARGS_KEY || userThinking) {
-    return body;
-  }
+/** Rules 5b-5d: the planned template switches merged into the body's kwargs, beside the user's own (the plan
+ *  writes no key their body decides), and the planned budget field sent at 0. */
+function applyTemplateSwitches(body: Record<string, unknown>, args: ShapeArgs): Record<string, unknown> {
+  const { templateKwargs, budgetOff } = args.chatBody;
   const kwargs = isRecord(body[CHAT_TEMPLATE_KWARGS_KEY]) ? body[CHAT_TEMPLATE_KWARGS_KEY] : {};
-  if (kwargs[ENABLE_THINKING_KEY] === false) {
-    return body;
-  }
-  return { ...body, [CHAT_TEMPLATE_KWARGS_KEY]: { ...kwargs, [ENABLE_THINKING_KEY]: args.templateThinking } };
-}
-
-/** The user's own body already decides one template kwarg: they excluded `chat_template_kwargs`, set it to
- *  something no kwarg can merge into, or their kwargs state `key` (`enable_thinking` is the thinking switch). */
-function userDecidesKwarg(body: Record<string, unknown>, args: ShapeArgs, owned: ReadonlySet<string>, key: string): boolean {
-  if (args.transport?.excludeBody?.includes(CHAT_TEMPLATE_KWARGS_KEY) === true) {
-    return true;
-  }
-  const kwargs = body[CHAT_TEMPLATE_KWARGS_KEY];
-  return owned.has(CHAT_TEMPLATE_KWARGS_KEY) && (!isRecord(kwargs) || key in kwargs);
-}
-
-/** Rule 5c: a turn whose reasoning carry resolved off tells the template not to replay prior thinking
- *  (llama.cpp `common/chat.cpp` reads the `preserve_reasoning` kwarg per request). Beside the user's kwargs,
- *  never over them, and only on a turn that already sends the thinking switch: a proxy that refuses
- *  `chat_template_kwargs` must not start seeing the key on turns that never carried it. */
-function applyPreserveReasoning(body: Record<string, unknown>, args: ShapeArgs, owned: ReadonlySet<string>): Record<string, unknown> {
-  if (
-    args.templatePreserveReasoning !== false ||
-    args.templateThinking === undefined ||
-    args.features.thinkingOff !== CHAT_TEMPLATE_KWARGS_KEY ||
-    userDecidesKwarg(body, args, owned, PRESERVE_REASONING_KEY)
-  ) {
-    return body;
-  }
-  const kwargs = isRecord(body[CHAT_TEMPLATE_KWARGS_KEY]) ? body[CHAT_TEMPLATE_KWARGS_KEY] : {};
-  return { ...body, [CHAT_TEMPLATE_KWARGS_KEY]: { ...kwargs, [PRESERVE_REASONING_KEY]: false } };
-}
-
-/** Rule 5d: a turn the template must not think on also sends the row's reasoning budget at 0, because some
- *  templates keep reasoning under a JSON-schema response format with the thinking switch alone. A row that names no
- *  template switch, a budget key the user's body owns, and a thinking switch the user's body decides (the 5b
- *  deferral) are left alone: a budget of 0 would cancel the user's own thinking-on. */
-function applyBudgetOff(body: Record<string, unknown>, args: ShapeArgs, owned: ReadonlySet<string>, userThinking: boolean): Record<string, unknown> {
-  const field = args.features.reasoningBudgetField;
-  const switchNamed = args.features.thinkingOff !== undefined && args.features.thinkingOff !== THINKING_SWITCH_NONE;
-  if (args.templateThinking !== false || field === undefined || !switchNamed || owned.has(field) || userThinking) {
-    return body;
-  }
-  return { ...body, [field]: 0 };
+  return {
+    ...body,
+    ...(Object.keys(templateKwargs).length === 0 ? {} : { [CHAT_TEMPLATE_KWARGS_KEY]: { ...kwargs, ...templateKwargs } }),
+    ...(budgetOff === undefined ? {} : { [budgetOff]: 0 }),
+  };
 }
 
 /** Rule 7: the output cap under the word the server takes. The SDK always writes `max_tokens`; a row that
@@ -413,21 +343,6 @@ function applySameRoleFold(body: Record<string, unknown>, args: ShapeArgs): Reco
   return out.length === messages.length ? body : { ...body, messages: out };
 }
 
-/** The top-level keys the user's own body settles: an admitted `extras` key, an `includeBody` key, or an
- *  `excludeBody` key. The rules after the merge compute their keys first and
- *  leave every one of these as the user set it. */
-export function userOwnedKeys(args: ShapeArgs): ReadonlySet<string> {
-  const owned = new Set<string>([...Object.keys(args.transport?.includeBody ?? {}), ...(args.transport?.excludeBody ?? [])]);
-  if (args.dialect !== "openrouter") {
-    for (const key of Object.keys(args.extras ?? {})) {
-      if (!isBeltOwnedBodyKey(key)) {
-        owned.add(key);
-      }
-    }
-  }
-  return owned;
-}
-
 /** The two row-body rules that carry on EVERY OpenAI-shaped route: the admitted `extras` merge and the
  *  endpoint's final word through `includeBody`/`excludeBody`. The chat shaper layers its chat-body rules
  *  (rows, prefill, cache markers) on top of these two; the `/responses` route runs THESE and only these —
@@ -438,7 +353,7 @@ export function applyRowExtras(raw: Record<string, unknown>, args: ShapeArgs): R
 
 /** The whole shaper, in rule order. Pure: returns a new object, never mutates the SDK's argument. */
 export function shapeOutboundBody(raw: Record<string, unknown>, args: ShapeArgs): Record<string, unknown> {
-  const owned = userOwnedKeys(args);
+  const owned = userOwnedBodyKeys(args);
   let body = mergeExtras(raw, args);
   body = applyIncludeExclude(body, args.transport?.includeBody ?? null, args.transport?.excludeBody ?? null);
   body = applySamplerAliasOwnership(body, args, owned);
@@ -449,11 +364,7 @@ export function shapeOutboundBody(raw: Record<string, unknown>, args: ShapeArgs)
   if (!rowsOwned) {
     body = applyImageDetail(body, args.imageDetail);
   }
-  // Read before any rule writes a kwarg, so the switch our own rules set is never mistaken for the user's.
-  const userThinking = userDecidesKwarg(body, args, owned, ENABLE_THINKING_KEY);
-  body = applyTemplateThinking(applyPrefill(body, args, owned, userThinking), args, userThinking);
-  body = applyPrefixFlag(body, args, owned);
-  body = applyBudgetOff(applyPreserveReasoning(body, args, owned), args, owned, userThinking);
+  body = applyTemplateSwitches(applyPrefixFlag(applyPrefill(body, args), args), args);
   if (args.replyImages && !owned.has(MODALITIES_KEY)) {
     body = { ...body, [MODALITIES_KEY]: [...REPLY_MODALITIES] };
   }

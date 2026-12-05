@@ -226,7 +226,7 @@ the existing past-cap fact plus the existing call counter.
 | Contracts, data | `packages/inference/src/capability/sources/curated/google.ts` | the curated rows that carry the cell, dist pin as the cite (`:7-36`) |
 | Contracts, chat | `packages/contracts/src/chat/messages.ts` | the `provider: "google"` sidecar member (`:184-233`) |
 | Inference, contract | `packages/inference/src/contract/resolve.ts` | the continuation policy on `ResolvedChatKnobs` (`:69-89`) |
-| Inference, funnel | `packages/inference/src/funnel/resolve-chat.ts` | resolves the policy beside `sentOutputCap`; the loud drop (`:418-436`) |
+| Inference, funnel | `packages/inference/src/plan/request.ts` | resolves the policy beside `sentOutputCap`; the loud drop (`:418-436`) |
 | Inference, backend | `packages/inference/src/backends/google/chat.ts` | the leg loop, one attempt, one fold (`:68-134`) |
 | Inference, backend | `packages/inference/src/backends/google/options.ts` | the token and the per-leg cumulative budget (`:99-108`) |
 | Inference, backend | `packages/inference/src/backends/google/usage.ts` | `initialPromptTokenCount` beside the summed counts (`:28-49`) |
@@ -320,7 +320,7 @@ is the defect to remove before adding the second provider.
 - `packages/contracts/src/inference/capability/reads.ts` — the one predicate for the cell.
 - `packages/inference/src/capability/sources/curated/google.ts` — the rows that carry it, with the dist pin as the cite.
 - `packages/inference/src/contract/resolve.ts` — the continuation policy on the resolved knobs.
-- `packages/inference/src/funnel/resolve-chat.ts` — resolves the policy beside the clamp; the loud drop.
+- `packages/inference/src/plan/request.ts` — resolves the policy beside the clamp; the loud drop.
 - `packages/inference/src/backends/google/chat.ts` — the leg loop, one attempt, one fold.
 - `packages/inference/src/backends/google/options.ts` — the token and the per-leg cumulative budget.
 - `packages/inference/src/backends/google/usage.ts` — `initialPromptTokenCount` beside the summed counts.

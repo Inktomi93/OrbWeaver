@@ -10,7 +10,7 @@ import type { Capability } from "@orb/contracts/inference";
 import { BUILTIN_PROVIDERS, EMBEDDING_FLOOR, embedDtypeOf, embedSpaceOf, providerDialect } from "@orb/contracts/inference";
 import type { Resolved } from "@orb/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
-import { PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
+import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
@@ -134,8 +134,10 @@ function generationOfSnapshot(root: ServerTestHarness, connection: Resolved): st
   });
 }
 
-test("the same OpenRouter embedder mints one generation id warm and cold", async () => {
-  let up = true;
+test("the same OpenRouter embedder mints one generation id cold and warm", async () => {
+  // Cold first: the mirror keeps its last good snapshot through a failed refresh, so only a catalogue that was never
+  // read leaves the window to the floor.
+  let up = false;
   const host = catalogHost(() => up);
   await using root = await createServerHarness({
     startJobs: false,
@@ -152,24 +154,23 @@ test("the same OpenRouter embedder mints one generation id warm and cold", async
     credentialId: credential.id,
     baseUrl: null,
     model: EMBEDDING_MODEL,
-    // The width is the deployment's statement; the window is left to the catalogue so the warm/cold pair can differ.
+    // The width is the deployment's statement; the window is left to the catalogue so the cold/warm pair can differ.
     declared: { kind: "embedding", embedding: { dims: EMBEDDING_ID } },
     allowBackground: true,
   });
 
+  const cold = await resolveEmbed(root, principal, row.id);
+  const coldCapability = cold.capability.kind === "embedding" ? cold.capability.embedding : null;
+  // Positive control: the cold read fell back to the floor and marked it guessed, so the pair is not trivially equal.
+  expect(coldCapability).toMatchObject({ maxInputTokens: EMBEDDING_FLOOR.maxInputTokens, windowEstimated: true });
+
+  up = true;
+  await root.services.connection.refreshCatalog({ providerId: provider.id });
   const warm = await resolveEmbed(root, principal, row.id);
   const warmCapability = warm.capability.kind === "embedding" ? warm.capability.embedding : null;
   // Positive control: the catalogue's window won the fold, so this arm really read the warm mirror.
   expect(warmCapability).toMatchObject({ maxInputTokens: CONTEXT_LENGTH });
   expect(warmCapability?.windowEstimated).toBeUndefined();
-
-  up = false;
-  await root.services.connection.refreshCatalog({ providerId: provider.id });
-  const cold = await resolveEmbed(root, principal, row.id);
-  const coldCapability = cold.capability.kind === "embedding" ? cold.capability.embedding : null;
-  // Positive control: the cold read fell back to the floor and marked it guessed, so the pair is not trivially equal.
-  expect(coldCapability).toMatchObject({ maxInputTokens: EMBEDDING_FLOOR.maxInputTokens, windowEstimated: true });
-  expect(present(coldCapability).maxInputTokens).not.toBe(CONTEXT_LENGTH);
 
   expect(generationOfSnapshot(root, cold)).toBe(generationOfSnapshot(root, warm));
 });

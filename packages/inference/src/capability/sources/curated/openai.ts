@@ -4,8 +4,9 @@
 
 import type { CapabilityOverrideInput } from "@orb/contracts/inference";
 
-// The OpenAI ids the hosted family sweep measured, per route: exact ids, no
-// dated snapshots. o1 was reached on the direct API only.
+// Every pattern here is tested against the model key (`packages/inference/src/identity/model-key.ts`), so a dated snapshot reads its
+// generation's rows and no row spells a date. The OpenAI ids the hosted family sweep measured, per route; o1 was
+// reached on the direct API only.
 const SWEPT_IDS =
   "gpt-4\\.1(-mini|-nano)?|gpt-4o(-mini)?|gpt-5(-mini|-nano)?|gpt-5\\.[125]|gpt-5\\.4(-mini|-nano)?|gpt-5\\.6-(luna|sol|terra)|gpt-6-(astra|luna|sol)|gpt-6\\.1-sol|o3(-mini)?|o4-mini";
 const SWEPT_DIRECT_IDS = `^(${SWEPT_IDS}|o1)$`;
@@ -33,6 +34,72 @@ const SWEPT_TURNS = {
   roleHandlingFloor: "none",
 } as const;
 
+/** A request whose prompt is strictly longer than this pays the long-context rates for the whole request. */
+const LONG_CONTEXT_ABOVE_TOKENS = 272_000;
+
+interface PerMTok {
+  readonly input: number;
+  readonly output: number;
+  readonly cacheRead?: number;
+  readonly cacheWrite?: number;
+}
+
+/** The direct models whose Standard price steps up past the long-context threshold, per 1M tokens. The write rate is the
+ *  30m one, the retention the explicit-cache row below sends. The `-pro` models state no cached-input rate. */
+const OPENAI_LONG_CONTEXT_PRICES: readonly { readonly model: string; readonly short: PerMTok; readonly long: PerMTok }[] = [
+  { model: "gpt-6.2-astra", short: { input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10 }, long: { input: 16, output: 60, cacheRead: 0.8, cacheWrite: 20 } },
+  { model: "gpt-6.2-sol", short: { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 }, long: { input: 4, output: 15, cacheRead: 0.2, cacheWrite: 5 } },
+  { model: "gpt-6-astra", short: { input: 10, output: 50, cacheRead: 1, cacheWrite: 12.5 }, long: { input: 20, output: 75, cacheRead: 2, cacheWrite: 25 } },
+  { model: "gpt-6.1-sol", short: { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 }, long: { input: 4, output: 15, cacheRead: 0.2, cacheWrite: 5 } },
+  {
+    model: "gpt-6.1-terra",
+    short: { input: 1, output: 5, cacheRead: 0.05, cacheWrite: 1.25 },
+    long: { input: 2, output: 7.5, cacheRead: 0.1, cacheWrite: 2.5 },
+  },
+  {
+    model: "gpt-6-luna",
+    short: { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 },
+    long: { input: 0.2, output: 0.75, cacheRead: 0.02, cacheWrite: 0.25 },
+  },
+  { model: "gpt-6-sol", short: { input: 2, output: 10, cacheRead: 0.2, cacheWrite: 2.5 }, long: { input: 4, output: 15, cacheRead: 0.4, cacheWrite: 5 } },
+  { model: "gpt-5.6-sol", short: { input: 5, output: 30, cacheRead: 0.5, cacheWrite: 6.25 }, long: { input: 10, output: 45, cacheRead: 1, cacheWrite: 12.5 } },
+  { model: "gpt-5.6-terra", short: { input: 2, output: 12, cacheRead: 0.2, cacheWrite: 2.5 }, long: { input: 4, output: 18, cacheRead: 0.4, cacheWrite: 5 } },
+  {
+    model: "gpt-5.6-luna",
+    short: { input: 0.2, output: 1.2, cacheRead: 0.02, cacheWrite: 0.25 },
+    long: { input: 0.4, output: 1.8, cacheRead: 0.04, cacheWrite: 0.5 },
+  },
+  { model: "gpt-5.5", short: { input: 5, output: 30, cacheRead: 0.5 }, long: { input: 10, output: 45, cacheRead: 1 } },
+  { model: "gpt-5.5-pro", short: { input: 30, output: 180 }, long: { input: 60, output: 270 } },
+  { model: "gpt-5.4", short: { input: 2.5, output: 15, cacheRead: 0.25 }, long: { input: 5, output: 22.5, cacheRead: 0.5 } },
+  { model: "gpt-5.4-pro", short: { input: 30, output: 180 }, long: { input: 60, output: 270 } },
+];
+
+/** The direct models the vendor prices flat, per 1M tokens, Standard processing. A model with no cached-input rate
+ *  (the `-pro` models) states none. */
+const OPENAI_FLAT_PRICES: readonly { readonly model: string; readonly price: PerMTok }[] = [
+  { model: "gpt-5.4-mini", price: { input: 0.75, output: 4.5, cacheRead: 0.075 } },
+  { model: "gpt-5.4-nano", price: { input: 0.2, output: 1.25, cacheRead: 0.02 } },
+  { model: "gpt-5.2", price: { input: 1.75, output: 14, cacheRead: 0.175 } },
+  { model: "gpt-5.2-pro", price: { input: 21, output: 168 } },
+  { model: "gpt-5.1", price: { input: 1.25, output: 10, cacheRead: 0.125 } },
+  { model: "gpt-5", price: { input: 1.25, output: 10, cacheRead: 0.125 } },
+  { model: "gpt-5-mini", price: { input: 0.25, output: 2, cacheRead: 0.025 } },
+  { model: "gpt-5-nano", price: { input: 0.05, output: 0.4, cacheRead: 0.005 } },
+  { model: "gpt-5-pro", price: { input: 15, output: 120 } },
+  { model: "gpt-4.1", price: { input: 2, output: 8, cacheRead: 0.5 } },
+  { model: "gpt-4.1-mini", price: { input: 0.4, output: 1.6, cacheRead: 0.1 } },
+  { model: "gpt-4o", price: { input: 2.5, output: 10, cacheRead: 1.25 } },
+  { model: "gpt-4o-mini", price: { input: 0.15, output: 0.6, cacheRead: 0.075 } },
+  { model: "o3-pro", price: { input: 20, output: 80 } },
+  { model: "o3", price: { input: 2, output: 8, cacheRead: 0.5 } },
+];
+
+/** The anchored pattern for one exact model key, so `gpt-5` never reads `gpt-5-mini`'s row. */
+function exactModel(model: string): string {
+  return `^${model.replaceAll(".", "\\.")}$`;
+}
+
 export const openaiRows = [
   ...(["openai", "openrouter"] as const).map(
     (provider) =>
@@ -55,7 +122,7 @@ export const openaiRows = [
         evidence: {
           tier: "curated",
           dated: "2026-10-05",
-          cite: "https://developers.openai.com/api/docs/guides/prompt-caching.md: earlier models support implicit caching only; minimum depends on request settings and retention depends on model/organization. Extended-retention list names GPT-4.1, GPT-5/5-codex/5.1 variants/5.2/5.4/5.5/5.5-pro; https://developers.openai.com/api/docs/models/{gpt-4o,gpt-4o-mini,gpt-4.1-mini,gpt-4.1-nano,gpt-5-mini,gpt-5-nano,o1,o3,o3-mini,o4-mini}.md documents cached-input pricing and Chat Completions support. https://openrouter.ai/docs/guides/best-practices/prompt-caching.md documents automatic OpenAI caching. Exact aliases only, no inferred snapshots or Custom routes",
+          cite: "https://developers.openai.com/api/docs/guides/prompt-caching.md: earlier models support implicit caching only; minimum depends on request settings and retention depends on model/organization. Extended-retention list names GPT-4.1, GPT-5/5-codex/5.1 variants/5.2/5.4/5.5/5.5-pro; https://developers.openai.com/api/docs/models/{gpt-4o,gpt-4o-mini,gpt-4.1-mini,gpt-4.1-nano,gpt-5-mini,gpt-5-nano,o1,o3,o3-mini,o4-mini}.md documents cached-input pricing and Chat Completions support. https://openrouter.ai/docs/guides/best-practices/prompt-caching.md documents automatic OpenAI caching. Exact aliases only, no Custom routes; a dated snapshot reads its alias's row through the model key, as a snapshot is that generation at a fixed version",
         },
       }) as const,
   ),
@@ -108,7 +175,7 @@ export const openaiRows = [
       }) as const,
   ),
   {
-    match: { model: "^(openai/)?gpt-(4\\.1|5\\.4-mini|5\\.5)(-[0-9]{4}-[0-9]{2}-[0-9]{2})?$", wire: "openai-compat", api: "chat-completions" },
+    match: { model: "^(openai/)?gpt-(4\\.1|5\\.4-mini|5\\.5)$", wire: "openai-compat", api: "chat-completions" },
     generation: { image: { detail: true } },
     evidence: {
       tier: "curated",
@@ -142,7 +209,7 @@ export const openaiRows = [
   // The non-reasoning chat ids take OpenAI's own sampler set and nothing else: a Custom endpoint proxying them
   // would otherwise be offered vLLM's extras, which OpenAI refuses by name.
   {
-    match: { model: "^(openai/)?gpt-4(\\.1|o)(-mini|-nano)?(-[0-9]{4}-[0-9]{2}-[0-9]{2})?$", wire: "openai-compat" },
+    match: { model: "^(openai/)?gpt-4(\\.1|o)(-mini|-nano)?$", wire: "openai-compat" },
     generation: {
       sampling: {
         temperature: { min: 0, max: 2 },
@@ -189,7 +256,7 @@ export const openaiRows = [
   // a page that lists no `none` makes the row `mandatory`, so off clamps to the lowest level instead of a refused word.
   {
     match: {
-      model: "^(openai/)?gpt-5(-mini|-nano)?(-[0-9]{4}-[0-9]{2}-[0-9]{2})?$",
+      model: "^(openai/)?gpt-5(-mini|-nano)?$",
     },
     generation: {
       reasoning: {
@@ -207,7 +274,7 @@ export const openaiRows = [
   },
   {
     match: {
-      model: "^(openai/)?gpt-5\\.1(-[0-9]{4}-[0-9]{2}-[0-9]{2})?$",
+      model: "^(openai/)?gpt-5\\.1$",
     },
     generation: {
       reasoning: {
@@ -224,7 +291,7 @@ export const openaiRows = [
   },
   {
     match: {
-      model: "^(openai/)?gpt-5\\.(2|3-codex|4|4-mini|4-nano|5)(-[0-9]{4}-[0-9]{2}-[0-9]{2})?$",
+      model: "^(openai/)?gpt-5\\.(2|3-codex|4|4-mini|4-nano|5)$",
     },
     generation: {
       reasoning: {
@@ -241,7 +308,7 @@ export const openaiRows = [
   },
   {
     match: {
-      model: "^(openai/)?gpt-5\\.3-codex(-[0-9]{4}-[0-9]{2}-[0-9]{2})?$",
+      model: "^(openai/)?gpt-5\\.3-codex$",
     },
     generation: {
       reasoning: {
@@ -256,7 +323,7 @@ export const openaiRows = [
   },
   {
     match: {
-      model: "^(openai/)?gpt-(5\\.6-(sol|terra|luna)|6-(astra|sol|luna)|6\\.[12]-sol|6\\.2-astra)(-[0-9]{4}-[0-9]{2}-[0-9]{2})?$",
+      model: "^(openai/)?gpt-(5\\.6-(sol|terra|luna)|6-(astra|sol|luna)|6\\.[12]-sol|6\\.2-astra)$",
     },
     generation: {
       reasoning: {
@@ -273,7 +340,7 @@ export const openaiRows = [
   },
   {
     match: {
-      model: "^(openai/)?gpt-6(\\.2)?-astra(-[0-9]{4}-[0-9]{2}-[0-9]{2})?$",
+      model: "^(openai/)?gpt-6(\\.2)?-astra$",
     },
     generation: {
       reasoning: {
@@ -296,7 +363,7 @@ export const openaiRows = [
     },
   },
   {
-    match: { model: "^(openai/)?gpt-6\\.[12]-sol(-[0-9]{4}-[0-9]{2}-[0-9]{2})?$" },
+    match: { model: "^(openai/)?gpt-6\\.[12]-sol$" },
     generation: { reasoning: { mode: "effort", enabled: true, mandatory: true, effortLevels: ["low", "medium", "high", "xhigh", "max"] } },
     evidence: {
       tier: "curated",
@@ -305,7 +372,7 @@ export const openaiRows = [
     },
   },
   {
-    match: { model: "^gpt-6(\\.1-sol|\\.2-(astra|sol))(-[0-9]{4}-[0-9]{2}-[0-9]{2})?$", provider: "openai", wire: "openai-compat", api: "chat-completions" },
+    match: { model: "^gpt-6(\\.1-sol|\\.2-(astra|sol))$", provider: "openai", wire: "openai-compat", api: "chat-completions" },
     generation: { tools: null },
     evidence: {
       tier: "curated",
@@ -317,7 +384,7 @@ export const openaiRows = [
     // The other half of the strike above, and the reason the row offers `/responses`: the same models DO call tools
     // there. No `requiresReasoningOff` — that restriction is Chat Completions', and the whole point of the route is
     // that it carries tools beside the reasoning the model mandates.
-    match: { model: "^gpt-6(\\.1-sol|\\.2-(astra|sol))(-[0-9]{4}-[0-9]{2}-[0-9]{2})?$", provider: "openai", wire: "openai-compat", api: "responses" },
+    match: { model: "^gpt-6(\\.1-sol|\\.2-(astra|sol))$", provider: "openai", wire: "openai-compat", api: "responses" },
     generation: { tools: { parallel: true } },
     evidence: {
       tier: "curated",
@@ -327,7 +394,7 @@ export const openaiRows = [
   },
   {
     match: {
-      model: "^(openai/)?o[13](-[0-9]{4}-[0-9]{2}-[0-9]{2})?$",
+      model: "^(openai/)?o[13]$",
     },
     generation: {
       reasoning: {
@@ -376,7 +443,7 @@ export const openaiRows = [
   },
   {
     match: {
-      model: "^(openai/)?o(3|4)-mini(-[0-9]{4}-[0-9]{2}-[0-9]{2})?$",
+      model: "^(openai/)?o(3|4)-mini$",
     },
     generation: {
       reasoning: {
@@ -393,7 +460,7 @@ export const openaiRows = [
     },
   },
   // Every id of the GPT-5, GPT-6 and o1/o3/o4 reasoning families, with any variant suffix (-pro, -codex, -image,
-  // -high, a date) or OpenRouter's `:batch`. A `-chat` id is the non-reasoning chat snapshot and takes neither cell;
+  // -high) or OpenRouter's `:batch`. A `-chat` id is the non-reasoning chat snapshot and takes neither cell;
   // gpt-oss is open-weight and served by third-party hosts with no encrypted reasoning, so it stays out.
   {
     match: {
@@ -424,7 +491,7 @@ export const openaiRows = [
   // strips both upstream at every effort and advertises neither, so this row is the direct route's alone.
   {
     match: {
-      model: "^gpt-(5\\.1|5\\.2|5\\.4-mini|5\\.5|6-(sol|luna))(-[0-9]{4}-[0-9]{2}-[0-9]{2})?$",
+      model: "^gpt-(5\\.1|5\\.2|5\\.4-mini|5\\.5|6-(sol|luna))$",
       provider: "openai",
     },
     generation: {
@@ -447,7 +514,7 @@ export const openaiRows = [
   // cap. The older ids share one window between input and output and carry no marker.
   {
     match: {
-      model: "^(openai/)?gpt-(6(\\.[12])?-(astra|sol|luna)|5\\.6-(sol|terra|luna)|5\\.5|5\\.4)(-[0-9]{4}-[0-9]{2}-[0-9]{2})?$",
+      model: "^(openai/)?gpt-(6(\\.[12])?-(astra|sol|luna)|5\\.6-(sol|terra|luna)|5\\.5|5\\.4)$",
     },
     generation: {
       context: {
@@ -466,7 +533,7 @@ export const openaiRows = [
   },
   {
     match: {
-      model: "^(openai/)?gpt-(5(-mini|-nano)?|5\\.1|5\\.2|5\\.3-codex|5\\.4-(mini|nano))(-[0-9]{4}-[0-9]{2}-[0-9]{2})?$",
+      model: "^(openai/)?gpt-(5(-mini|-nano)?|5\\.1|5\\.2|5\\.3-codex|5\\.4-(mini|nano))$",
     },
     generation: {
       context: {
@@ -485,7 +552,7 @@ export const openaiRows = [
   },
   {
     match: {
-      model: "^(openai/)?o(1|3|3-mini|4-mini)(-[0-9]{4}-[0-9]{2}-[0-9]{2})?$",
+      model: "^(openai/)?o(1|3|3-mini|4-mini)$",
     },
     generation: {
       context: {
@@ -503,7 +570,7 @@ export const openaiRows = [
   },
   {
     match: {
-      model: "^(openai/)?gpt-4\\.1(-mini|-nano)?(-[0-9]{4}-[0-9]{2}-[0-9]{2})?$",
+      model: "^(openai/)?gpt-4\\.1(-mini|-nano)?$",
     },
     generation: {
       context: {
@@ -521,7 +588,7 @@ export const openaiRows = [
   },
   {
     match: {
-      model: "^(openai/)?gpt-4o(-mini)?(-[0-9]{4}-[0-9]{2}-[0-9]{2})?$",
+      model: "^(openai/)?gpt-4o(-mini)?$",
     },
     generation: {
       context: {
@@ -559,4 +626,48 @@ export const openaiRows = [
       cite: "the images API arm (§6.7 arm 1): generations + edits with reference images",
     },
   },
+  ...OPENAI_LONG_CONTEXT_PRICES.map(
+    ({ model, short, long }): CapabilityOverrideInput => ({
+      match: { model: exactModel(model), provider: "openai", wire: "openai-compat" },
+      features: {
+        pricing: {
+          inputPerMTok: short.input,
+          outputPerMTok: short.output,
+          ...(short.cacheRead === undefined ? {} : { cacheReadPerMTok: short.cacheRead }),
+          ...(short.cacheWrite === undefined ? {} : { cacheWritePerMTok: short.cacheWrite }),
+          tiers: [
+            {
+              minPromptTokens: LONG_CONTEXT_ABOVE_TOKENS,
+              inputPerMTok: long.input,
+              outputPerMTok: long.output,
+              ...(long.cacheRead === undefined ? {} : { cacheReadPerMTok: long.cacheRead }),
+              ...(long.cacheWrite === undefined ? {} : { cacheWritePerMTok: long.cacheWrite }),
+            },
+          ],
+        },
+      },
+      evidence: {
+        tier: "curated",
+        dated: "2026-12-04",
+        cite: "https://developers.openai.com/api/docs/pricing, Standard table: short context is <=272K input tokens and long context >272K, each with its own input, output, cached-input and 30m-write rates per 1M tokens; a model with no 30m-write column states none",
+      },
+    }),
+  ),
+  ...OPENAI_FLAT_PRICES.map(
+    ({ model, price }): CapabilityOverrideInput => ({
+      match: { model: exactModel(model), provider: "openai", wire: "openai-compat" },
+      features: {
+        pricing: {
+          inputPerMTok: price.input,
+          outputPerMTok: price.output,
+          ...(price.cacheRead === undefined ? {} : { cacheReadPerMTok: price.cacheRead }),
+        },
+      },
+      evidence: {
+        tier: "curated",
+        dated: "2026-12-04",
+        cite: "https://developers.openai.com/api/docs/pricing, Standard table, the models listed with one input, output and cached-input rate per 1M tokens and no context-length split; Fast, Flex and Batch processing bill other rates and are not the route a turn sends",
+      },
+    }),
+  ),
 ] as const satisfies readonly CapabilityOverrideInput[];

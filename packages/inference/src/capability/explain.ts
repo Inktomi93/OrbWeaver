@@ -1,224 +1,181 @@
-// The resolver's own fact trace: the fold and every post-synthesis floor append what they did, so
-// `resolveExplain` reports the decision path that produced a turn's values instead of re-deriving it from the
-// finished capability. One trace belongs to ONE capability; the baseline fold never feeds it.
+// The explainer: every fact of a record, for every kind, read from the record's own attempts through one generic walk
+// (`leavesOf`), so an explanation cannot drift from the capability it explains and a new leaf is explained the moment the
+// record holds it. Each attempt keeps its source, the role that source plays, its outcome, its value, whether it won and
+// the evidence row's cite; the explanation names the route the record was folded for. A source is rendered by its
+// generic fields alone: no source and no leaf has a branch here.
+//
+// The wire's seven generation facts are a projection of that explanation. A wire fact covers a key tuple of the
+// generation block; its attempts are the explanation's steps under that tuple, each with the value the fact stood at
+// after that step. A tier's step always shows (it stated the fact, even to restate the value below it); a post-fold
+// stage shows where it changed the value or won the fact; a source the wire has no word for never shows. Only the
+// record's own winning step is marked won, so a winner the wire cannot name leaves no attempt marked won rather than
+// crowning the last one shown.
 
 import { isDeepStrictEqual } from "node:util";
-import type {
-  Capability,
-  CapabilityFact,
-  CapabilityOverride,
-  EvidenceTier,
-  ExplainedFact,
-  FactAttemptOutcome,
-  FactSource,
-  GenerationCapability,
-  ReasoningCapability,
-  SamplingCapability,
-  StructuredShape,
-  ToolsCapability,
-  TurnsCapability,
-} from "@orb/contracts/inference";
+import type { BlockKeys, CapabilityBlockName, ExplainedFact, FactAttempt, GenerationCapability } from "@orb/contracts/inference";
 import { TURNS_FLOOR } from "@orb/contracts/inference";
+import type { RouteKey } from "../contract/identity.ts";
+import type { AttemptCite, AttemptOutcome, CapabilityRecord, LeafKeys, RecordLeaf, RecordSource, SourceRole } from "./record.ts";
+import { leavesOf, SOURCE_ROLES, valuesOf, wireSourceOf } from "./record.ts";
 
-type GenerationPatch = NonNullable<CapabilityOverride["generation"]>;
-type FoldTier = Exclude<EvidenceTier, "family-floor" | "kind-floor">;
-
-/** What one stage left a fact at. `null` is a stated absence (`tools: null`) or a consulted source with no
- *  row (`catalog-miss`); `finish` turns the order into the wire shape with its `won` mark. */
-interface Attempt<Value> {
-  readonly source: FactSource;
-  readonly outcome: FactAttemptOutcome;
-  readonly value: Value | null;
+/** One attempt on one fact. `value` is what the source left the leaf at; a closed set's member and a silent attempt
+ *  carry none. */
+interface ExplainedAttempt {
+  readonly source: RecordSource;
+  readonly role: SourceRole;
+  readonly step: number;
+  readonly outcome: AttemptOutcome;
+  readonly won: boolean;
+  readonly value?: unknown;
+  readonly cite?: AttemptCite;
 }
 
-/** The seven generation facts as the trace compares them: marks (`windowEstimated`, `settable`, …) are the final
- *  capability's own, never a stage's, so they cannot mask a stage that changed only a mark. */
-interface RawFacts {
-  readonly window: number;
-  readonly maxOutput: number;
-  readonly samplers: SamplingCapability;
-  readonly tools: ToolsCapability | null;
-  readonly structured: StructuredShape[] | null;
-  readonly reasoning: ReasoningCapability;
-  readonly turns: TurnsCapability;
+/** One fact of a block: its key tuple (and member, for a closed set), whether it stands stated or absent, its value,
+ *  and every attempt that touched it in application order. */
+export interface ExplainedLeaf<Name extends CapabilityBlockName> {
+  readonly keys: LeafKeys<Name>;
+  readonly member?: string;
+  readonly outcome: "stated" | "absent";
+  readonly value?: unknown;
+  readonly attempts: readonly ExplainedAttempt[];
 }
 
-function rawFactsOf(generation: GenerationCapability): RawFacts {
-  return {
-    window: generation.context.window,
-    maxOutput: generation.output.maxTokens.max,
-    samplers: generation.sampling,
-    tools: generation.tools ?? null,
-    structured: generation.output.structured ?? null,
-    reasoning: generation.reasoning,
-    turns: generation.turns ?? TURNS_FLOOR,
+/** A record explained: its kind, the route it was folded for, and every leaf the kind's block holds. */
+export type RecordExplanation = {
+  readonly [Name in CapabilityBlockName]: { readonly kind: Name; readonly route: RouteKey; readonly leaves: readonly ExplainedLeaf<Name>[] };
+}[CapabilityBlockName];
+
+function explainedLeaf<Name extends CapabilityBlockName>({ keys, member, fact }: RecordLeaf<Name>): ExplainedLeaf<Name> {
+  const attempts = fact.attempts.map((attempt): ExplainedAttempt => {
+    const shown = {
+      source: attempt.source,
+      role: SOURCE_ROLES[attempt.source],
+      step: attempt.step,
+      outcome: attempt.outcome,
+      won: attempt.won,
+      ...(attempt.cite === undefined ? {} : { cite: attempt.cite }),
+    };
+    // A member's value is its position in the statement that won it, which says nothing a reader can use.
+    return member === undefined && "value" in attempt ? { ...shown, value: attempt.value } : shown;
+  });
+  const membership = member === undefined ? {} : { member };
+  return fact.outcome === "stated" && member === undefined
+    ? { keys, outcome: "stated", value: fact.value, attempts }
+    : { keys, ...membership, outcome: fact.outcome, attempts };
+}
+
+/** Every fact of `record`, folded for `route`, with every attempt that touched it. */
+export function explainOf(record: CapabilityRecord, route: RouteKey): RecordExplanation {
+  switch (record.kind) {
+    case "generation":
+      return { kind: "generation", route, leaves: leavesOf(record).map(explainedLeaf) };
+    case "embedding":
+      return { kind: "embedding", route, leaves: leavesOf(record).map(explainedLeaf) };
+    case "rerank":
+      return { kind: "rerank", route, leaves: leavesOf(record).map(explainedLeaf) };
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The wire's seven generation facts.
+
+type GenerationRecord = Extract<CapabilityRecord, { readonly kind: "generation" }>;
+type GenerationExplanation = Extract<RecordExplanation, { readonly kind: "generation" }>;
+
+/** The generation block a record stood at after `step`, each projected once per explanation. */
+function snapshots(record: GenerationRecord): (step: number) => GenerationCapability {
+  const byStep = new Map<number, GenerationCapability>();
+  return (step) => {
+    const held = byStep.get(step);
+    if (held !== undefined) {
+      return held;
+    }
+    const projected = valuesOf(record, step);
+    if (projected.kind !== "generation") {
+      throw new Error("a generation record projected to another kind");
+    }
+    byStep.set(step, projected.generation);
+    return projected.generation;
   };
 }
 
-/** The facts a patch STATES (its own keys), which is not the same as the facts it changes: a declaration that
- *  restates the fold's number still wins the fact. */
-function statedFacts(patch: GenerationPatch): ReadonlySet<CapabilityFact> {
-  const stated = new Set<CapabilityFact>();
-  if (patch.context?.window !== undefined) {
-    stated.add("window");
-  }
-  if (patch.output?.maxTokens !== undefined) {
-    stated.add("maxOutput");
-  }
-  if (patch.sampling !== undefined) {
-    stated.add("samplers");
-  }
-  if (patch.tools !== undefined) {
-    stated.add("tools");
-  }
-  if (patch.output?.structured !== undefined) {
-    stated.add("structured");
-  }
-  if (patch.reasoning !== undefined) {
-    stated.add("reasoning");
-  }
-  if (patch.turns !== undefined) {
-    stated.add("turns");
-  }
-  return stated;
+function isUnder(prefix: readonly string[], keys: readonly string[]): boolean {
+  return prefix.length <= keys.length && prefix.every((key, index) => key === keys[index]);
 }
 
-export class ExplanationTrace {
-  private readonly window: Attempt<number>[] = [];
-  private readonly maxOutput: Attempt<number>[] = [];
-  private readonly samplers: Attempt<SamplingCapability>[] = [];
-  private readonly tools: Attempt<ToolsCapability>[] = [];
-  private readonly structured: Attempt<StructuredShape[]>[] = [];
-  private readonly reasoning: Attempt<ReasoningCapability>[] = [];
-  private readonly turns: Attempt<TurnsCapability>[] = [];
-
-  /** The per-kind floor: the value every fact starts at, before any evidence. */
-  floor(floor: GenerationCapability): void {
-    this.window.push({ source: "kind-floor", outcome: "stated", value: floor.context.window });
-    this.maxOutput.push({ source: "kind-floor", outcome: "stated", value: floor.output.maxTokens.max });
-    this.samplers.push({ source: "kind-floor", outcome: "stated", value: floor.sampling });
-    this.tools.push({ source: "kind-floor", outcome: "stated", value: floor.tools ?? null });
-    this.structured.push({ source: "kind-floor", outcome: "stated", value: floor.output.structured ?? null });
-    this.reasoning.push({ source: "kind-floor", outcome: "stated", value: floor.reasoning });
-    this.turns.push({ source: "kind-floor", outcome: "stated", value: floor.turns ?? TURNS_FLOOR });
-  }
-
-  /** The advertised tier was consulted and the model list carries no row for this model: record the miss at the
-   *  tier's place in the fold, so a guessed number below it can name why it is standing. */
-  catalogMiss(): void {
-    this.window.push({ source: "advertised", outcome: "catalog-miss", value: null });
-    this.maxOutput.push({ source: "advertised", outcome: "catalog-miss", value: null });
-    this.samplers.push({ source: "advertised", outcome: "catalog-miss", value: null });
-    this.tools.push({ source: "advertised", outcome: "catalog-miss", value: null });
-    this.structured.push({ source: "advertised", outcome: "catalog-miss", value: null });
-    this.reasoning.push({ source: "advertised", outcome: "catalog-miss", value: null });
-    // `turns` gets no miss: a catalog never advertises turn cells, so its silence is not evidence about them.
-  }
-
-  /** One applied fold patch, with the capability AFTER it merged (a nested block keeps the cells below it). */
-  patch(tier: FoldTier, after: GenerationCapability, patch: GenerationPatch): void {
-    const stated = statedFacts(patch);
-    const facts = rawFactsOf(after);
-    if (stated.has("window")) {
-      this.window.push({ source: tier, outcome: "stated", value: facts.window });
-    }
-    if (stated.has("maxOutput")) {
-      this.maxOutput.push({ source: tier, outcome: "stated", value: facts.maxOutput });
-    }
-    if (stated.has("samplers")) {
-      this.samplers.push({ source: tier, outcome: "stated", value: facts.samplers });
-    }
-    if (stated.has("tools")) {
-      this.tools.push({ source: tier, outcome: "stated", value: facts.tools });
-    }
-    if (stated.has("structured")) {
-      this.structured.push({ source: tier, outcome: "stated", value: facts.structured });
-    }
-    if (stated.has("reasoning")) {
-      this.reasoning.push({ source: tier, outcome: "stated", value: facts.reasoning });
-    }
-    if (stated.has("turns")) {
-      this.turns.push({ source: tier, outcome: "stated", value: facts.turns });
-    }
-  }
-
-  /** One post-synthesis stage: a fact is recorded only where the stage changed it. */
-  stage(source: FactSource, before: Capability, after: Capability): void {
-    if (before.kind !== "generation" || after.kind !== "generation") {
-      return;
-    }
-    this.stageGeneration(source, before.generation, after.generation);
-  }
-
-  stageGeneration(source: FactSource, before: GenerationCapability, after: GenerationCapability): void {
-    const from = rawFactsOf(before);
-    const to = rawFactsOf(after);
-    if (from.window !== to.window) {
-      this.window.push({ source, outcome: "stated", value: to.window });
-    }
-    if (from.maxOutput !== to.maxOutput) {
-      this.maxOutput.push({ source, outcome: "stated", value: to.maxOutput });
-    }
-    if (!isDeepStrictEqual(from.samplers, to.samplers)) {
-      this.samplers.push({ source, outcome: "stated", value: to.samplers });
-    }
-    if (!isDeepStrictEqual(from.tools, to.tools)) {
-      this.tools.push({ source, outcome: "stated", value: to.tools });
-    }
-    if (!isDeepStrictEqual(from.structured, to.structured)) {
-      this.structured.push({ source, outcome: "stated", value: to.structured });
-    }
-    if (!isDeepStrictEqual(from.reasoning, to.reasoning)) {
-      this.reasoning.push({ source, outcome: "stated", value: to.reasoning });
-    }
-    if (!isDeepStrictEqual(from.turns, to.turns)) {
-      this.turns.push({ source, outcome: "stated", value: to.turns });
-    }
-  }
-
-  /** The wire record: each fact's attempts in application order, the last one that STATED a value winning, beside
-   *  the final value the capability holds (marks included). A consulted source with no answer never wins: the
-   *  number standing under it is the one a source stated. A non-generation kind has no generation facts. */
-  finish(capability: Capability): readonly ExplainedFact[] {
-    if (capability.kind !== "generation") {
+/** One wire fact's attempts: the explanation's steps under `keys` in order, with the value `read` takes from the block
+ *  after each. The step holding the record's own winner is the one marked won. */
+function attemptsOf<Value>(
+  explained: GenerationExplanation,
+  at: (step: number) => GenerationCapability,
+  keys: BlockKeys<GenerationCapability>,
+  read: (generation: GenerationCapability) => Value | null,
+): readonly FactAttempt<Value>[] {
+  const under = explained.leaves.filter((leaf) => isUnder(keys, leaf.keys)).flatMap((leaf) => leaf.attempts);
+  const winningStep = Math.max(...under.filter((attempt) => attempt.won).map((attempt) => attempt.step));
+  const steps = Map.groupBy(
+    under.toSorted((left, right) => left.step - right.step),
+    (attempt) => attempt.step,
+  );
+  return [...steps].flatMap(([step, attempts]): FactAttempt<Value>[] => {
+    const first = attempts[0];
+    const source = first === undefined ? undefined : wireSourceOf(first.source);
+    if (source === undefined) {
       return [];
     }
-    const generation = capability.generation;
-    return [
-      {
-        fact: "window",
-        attempts: withWinner(this.window),
-        value: {
-          window: generation.context.window,
-          estimated: generation.context.windowEstimated === true,
-          declared: generation.context.windowDeclared === true,
-          ...(generation.context.settable === undefined ? {} : { settableMax: generation.context.settable.max }),
-          sendsWindow: generation.context.sendsWindow === true,
-        },
-      },
-      {
-        fact: "maxOutput",
-        attempts: withWinner(this.maxOutput),
-        value: {
-          max: generation.output.maxTokens.max,
-          estimated: generation.output.maxTokensEstimated === true,
-          declared: generation.output.maxTokensDeclared === true,
-        },
-      },
-      { fact: "samplers", attempts: withWinner(this.samplers), value: generation.sampling },
-      { fact: "tools", attempts: withWinner(this.tools), value: generation.tools ?? null },
-      { fact: "structured", attempts: withWinner(this.structured), value: generation.output.structured ?? null },
-      { fact: "reasoning", attempts: withWinner(this.reasoning), value: generation.reasoning },
-      {
-        fact: "turns",
-        attempts: withWinner(this.turns),
-        value: { ...(generation.turns ?? TURNS_FLOOR), estimated: [...(generation.turnsEstimated ?? [])] },
-      },
-    ];
-  }
+    const won = step === winningStep;
+    if (attempts.every((attempt) => attempt.outcome === "catalog-miss")) {
+      return [{ source, outcome: "catalog-miss", value: null, won }];
+    }
+    const value = read(at(step));
+    if (SOURCE_ROLES[source] === "stage" && !won && isDeepStrictEqual(value, read(at(step - 1)))) {
+      return [];
+    }
+    return [{ source, outcome: "stated", value, won }];
+  });
 }
 
-function withWinner<Value>(attempts: readonly Attempt<Value>[]): readonly (Attempt<Value> & { readonly won: boolean })[] {
-  const winner = attempts.findLastIndex((attempt) => attempt.outcome === "stated");
-  return attempts.map((attempt, index) => ({ ...attempt, won: index === winner }));
+/** The wire record: each generation fact's attempts beside the final value the capability holds, marks included, read
+ *  from `explained`, the explanation of `record`. A non-generation record has no generation facts. */
+export function explainFacts(record: CapabilityRecord, explained: RecordExplanation): readonly ExplainedFact[] {
+  if (record.kind !== "generation" || explained.kind !== "generation") {
+    return [];
+  }
+  const at = snapshots(record);
+  const final = at(record.steps);
+  return [
+    {
+      fact: "window",
+      attempts: attemptsOf(explained, at, ["context", "window"], (generation) => generation.context.window),
+      value: {
+        window: final.context.window,
+        estimated: final.context.windowEstimated === true,
+        declared: final.context.windowDeclared === true,
+        ...(final.context.settable === undefined ? {} : { settableMax: final.context.settable.max }),
+        sendsWindow: final.context.sendsWindow === true,
+      },
+    },
+    {
+      fact: "maxOutput",
+      attempts: attemptsOf(explained, at, ["output", "maxTokens"], (generation) => generation.output.maxTokens.max),
+      value: {
+        max: final.output.maxTokens.max,
+        estimated: final.output.maxTokensEstimated === true,
+        declared: final.output.maxTokensDeclared === true,
+      },
+    },
+    { fact: "samplers", attempts: attemptsOf(explained, at, ["sampling"], (generation) => generation.sampling), value: final.sampling },
+    { fact: "tools", attempts: attemptsOf(explained, at, ["tools"], (generation) => generation.tools ?? null), value: final.tools ?? null },
+    {
+      fact: "structured",
+      attempts: attemptsOf(explained, at, ["output", "structured"], (generation) => generation.output.structured ?? null),
+      value: final.output.structured ?? null,
+    },
+    { fact: "reasoning", attempts: attemptsOf(explained, at, ["reasoning"], (generation) => generation.reasoning), value: final.reasoning },
+    {
+      fact: "turns",
+      attempts: attemptsOf(explained, at, ["turns"], (generation) => generation.turns ?? TURNS_FLOOR),
+      value: { ...(final.turns ?? TURNS_FLOOR), estimated: [...(final.turnsEstimated ?? [])] },
+    },
+  ];
 }

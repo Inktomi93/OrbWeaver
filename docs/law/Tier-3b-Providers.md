@@ -29,9 +29,9 @@ The closed backend-key tuple, the deriveRunner (api, source) matrix, the provide
 
 ## 2. Dispatch
 
-`backend = registry.get(connection.wire)` — one map lookup, no matrix (`packages/inference/src/registry/dispatch.ts`). The supporting rules:
+`backend = registry.get(connection.wire)` — one map lookup, no matrix (`packages/inference/src/backends/dispatch.ts`). The supporting rules:
 
-- **One backend per wire.** `BACKEND_DEFS: Record<Wire, BackendDef>` (`packages/inference/src/registry/backends.ts`); `buildBackends(deps)` constructs only the wires whose `needs` are present (the `agent-sdk` wire needs the bundled `claude` executable). A wire that is not built is ABSENT from the registry, availability reads `unavailable`/`runtime-missing`, and the picker never offers it.
+- **One backend per wire.** `BACKEND_DEFS: Record<Wire, BackendDef>` (`packages/inference/src/roles/backends.ts`); `buildBackends(deps)` constructs only the wires whose `needs` are present (the `agent-sdk` wire needs the bundled `claude` executable). A wire that is not built is ABSENT from the registry, availability reads `unavailable`/`runtime-missing`, and the picker never offers it.
 - **`apis ⊆ WIRE_DEFS[wire].apis`** and **`serves ⊆ WIRE_DEFS[wire].serves`**, refused at the provider-row parse (`provider-schema.ts::wireIssues`) and re-checked at resolve (`packages/inference/src/resolve/coherence.ts`). A row NARROWS a wire; it never widens it.
 - **`serves` is pinned against the implemented methods** by a table test in the sibling legacy source; it is reference material only and is not run by this repository.
 - Missing agent-sdk availability refreshes on registry access. When the runtime appears, register that backend without replacing other backend instances.
@@ -72,25 +72,7 @@ A bare zero from step 1 or 2 is only a measurement because step 1 carries its ow
 
 ## 5. Layout
 
-```
-packages/inference/src/
-├── index.ts          createInferenceRuntime(deps) — THE ONE surface: resolve · availability · executor ·
-│                     capabilities · funnel · roleClientsFor · catalogs · diagnostics · providers · localLight
-├── deps.ts           exact D15 composition seam — re-exports InferenceDeps from packages/inference/src/contract/runtime.ts
-├── contract/         the typed internal surface (backend · chat · agent · roles · events · errors ·
-│                     resolve · resolved · diagnostics), re-exported through index.ts
-├── registry/         backends.ts (BACKEND_DEFS + buildBackends) · providers.ts (built-ins ∪ runtime rows) ·
-│                     dispatch.ts (the lookup, the provider span, the abort flatten)
-├── resolve/          resolve-task.ts · precedence.ts (the binding fold) · availability.ts · coherence.ts · heal.ts
-├── capability/       synthesize.ts (the evidence fold) · families.ts · floor.ts · sources/{advertised,
-│                     curated, measured} — the `declared` tier comes off the connection row, not a source dir
-├── catalog/          listing.ts (the one model-list read, saved row or draft) · openrouter.ts · endpoint.ts ·
-│                     mirror.ts (the snapshot + TTL mirror)
-├── funnel/           resolve-chat.ts · resolve-embed.ts — (intent × capability) → wire knobs
-├── roles/            executor.ts · role-clients.ts · diagnostics.ts
-└── backends/         openai-compat/ · anthropic-messages/ · google/ · agent-sdk/ (+ session/) · local-light/ ·
-                      v4/ (the Vercel-AI-SDK v4 seam) · http/ and wire/ (the shared transport and pure wire helpers)
-```
+The package layout and the gates it must satisfy are in `docs/law/inference-model-facts-detail.md`, under "The package layout and the gates it must satisfy". `createInferenceRuntime(deps)` in `packages/inference/src/index.ts` is the one surface.
 
 ## 6. Contract homes (one home, one direction)
 
@@ -158,7 +140,7 @@ Rejected:
 
 ### Caching controls
 
-`packages/inference/src/funnel/resolve-cache.ts` resolves cache intent against model and route facts. `packages/contracts/src/inference/cache-policy.ts` owns its secret-free context and effective plan. Connection capability reads and preset effective reads project that same plan. Backend adapters translate controls without synthesizing capability facts. `packages/inference/src/backends/wire/cache-control.ts` remains the shared depth and breakpoint placement home.
+`packages/inference/src/plan/cache.ts` resolves cache intent against model and route facts. `packages/contracts/src/inference/cache-policy.ts` owns its secret-free context and effective plan. Connection capability reads and preset effective reads project that same plan. Backend adapters translate controls without synthesizing capability facts. `packages/inference/src/backends/wire/cache-control.ts` remains the shared depth and breakpoint placement home.
 
 App-authored prefix markers, request-wide automatic placement and provider-managed implicit caching are distinct. Disabling app markers does not promise upstream implicit caching is disabled. Curated rows admit supported model and route controls. Unknown Custom endpoints retain user-owned body, header and declared settings; a model name does not establish the serving vendor.
 
@@ -210,9 +192,9 @@ A multimodal rerank query or document passes its parts as `content`, our `ScoreP
 
 7. **`detectModelFamily` owns model-family matching.** Its anchored Claude pattern rejects third-party forks. `isAnthropicModel` in `packages/inference/src/backends/wire/cache-control.ts` delegates to that detector. The result governs Anthropic routing. The shared cache policy admits model-specific controls; shape and placement preserve block ends only where the effective policy and required turn floor permit them. `cache_control` is not exclusive to Anthropic. Model facts remain in the capability fold; transport guards read the resolved facts.
 
-8. **The reasoning guard is API-level and lives ONLY in the funnel.** `packages/inference/src/funnel/resolve-chat.ts` owns reasoning gating, the effort clamp, the adaptive/budget guard, sampling capability-gating, the output clamp, the dynamic-context channel and the reply-images decision — never re-derived per backend, and its second consumer is `preset.resolveEffective` so the editor projects exactly what the next turn sends. A side-generation item's reasoning posture and output room are an argument of that same resolution, not a second resolver. Every drop is LOUD (D41): a budget handed to an `adaptive` or `effort` model 400s live, so the funnel drops it and emits `adaptive_budget_dropped` / the effort-mode warning. Downstream, an endpoint that rejects `reasoning.effort:"none"` gets a strip-and-replay ONCE, pre-commit-safe (`packages/inference/src/backends/openai-compat/chat.ts`), and the APPLIED effort is read back off the options the LAST attempt built, never recomputed from the knobs (`packages/inference/src/backends/wire/applied-effort.ts`). ADR 0112's fold keeps the extraction tools attached with `tool_choice:"auto"` on every hosted wire, unchanged by reasoning. With reasoning ON, a hosted model regularly treats emitting those tool calls as discharging the beat and writes no prose; the recovery pass (`packages/server/src/domain/chat/engine/recover-narrative.ts`) reruns a tool-less prompt instead of discarding the turn.
+8. **The reasoning guard is API-level and lives ONLY in the funnel.** `packages/inference/src/plan/request.ts` owns reasoning gating, the effort clamp, the adaptive/budget guard, sampling capability-gating, the output clamp, the dynamic-context channel and the reply-images decision — never re-derived per backend, and its second consumer is `preset.resolveEffective` so the editor projects exactly what the next turn sends. A side-generation item's reasoning posture and output room are an argument of that same resolution, not a second resolver. Every drop is LOUD (D41): a budget handed to an `adaptive` or `effort` model 400s live, so the funnel drops it and emits `adaptive_budget_dropped` / the effort-mode warning. Downstream, an endpoint that rejects `reasoning.effort:"none"` gets a strip-and-replay ONCE, pre-commit-safe (`packages/inference/src/backends/openai-compat/chat.ts`), and the APPLIED effort is read back off the options the LAST attempt built, never recomputed from the knobs (`packages/inference/src/backends/wire/applied-effort.ts`). ADR 0112's fold keeps the extraction tools attached with `tool_choice:"auto"` on every hosted wire, unchanged by reasoning. With reasoning ON, a hosted model regularly treats emitting those tool calls as discharging the beat and writes no prose; the recovery pass (`packages/server/src/domain/chat/engine/recover-narrative.ts`) reruns a tool-less prompt instead of discarding the turn.
 
-9. **`summarize` and `structured` are side generation over the chat turn, never separate engines.** Both are ordinary tasks on `WIRE_DEFS[wire].serves`. Each item is one non-delivered chat turn on the connection's own api, with the `side-gen` posture and the role preset's params and window, run through the wire's chat path by one loop (`packages/inference/src/roles/side-gen.ts`). A fix to a wire's chat request therefore reaches side generation by construction. `structured` returns the SAME `SummarizeResult` with schema-conforming JSON in each item's `text`. `structured` is a METHOD on the bundle, never sniffed off an option, and how its payload rides is the structured plan's (`packages/inference/src/structured/plan.ts`).
+9. **`summarize` and `structured` are side generation over the chat turn, never separate engines.** Both are ordinary tasks on `WIRE_DEFS[wire].serves`. Each item is one non-delivered chat turn on the connection's own api, with the `side-gen` posture and the role preset's params and window, run through the wire's chat path by one loop (`packages/inference/src/roles/side-gen.ts`). A fix to a wire's chat request therefore reaches side generation by construction. `structured` returns the SAME `SummarizeResult` with schema-conforming JSON in each item's `text`. `structured` is a METHOD on the bundle, never sniffed off an option, and how its payload rides is the structured plan's (`packages/inference/src/plan/structured.ts`).
 
 10. **An `auth: endpoint` row is FULLY user-declared — nothing is baked.** The user supplies the base URL and auth, the `features` overrides (prefill switch, strict-JSON posture, effort field, sleep/wake paths, rerank path, reasoning keys), the model profile via `declared` capability, the extra body fields (`extras`), and the request/response transforms (`ConnectionTransport`: headers, an include/exclude body pair applied as the endpoint's final word, and a dot-path `responseMap` that reshapes a non-OpenAI reply into one the shared reducer can read). Folded once at resolve — `wire default ← provider row ← connection.declared.features`. `extras` is open by definition; a denylist guards it on write and read, and on the openai-compatible transport the user's body wins every other collision: a modelled param, a preset knob, and every key the body shaper computes. The endpoint's whole behavior is the user's config, so it ripples into nothing.
 

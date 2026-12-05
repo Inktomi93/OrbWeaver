@@ -7,23 +7,26 @@
 // trailing assistant row is continued, and the server's sampler defaults. Every native read is optional
 // evidence: a server that does not answer it still lists, the reason goes to `warn`, and the facts stay unreported.
 
-import type { GenerationInputModality, ModelInfoApi, ModelKind } from "@orb/contracts/inference";
+import type { GenerationInputModality, ModelKind } from "@orb/contracts/inference";
 import { EFFORT_LEVELS, generationInputOf, parseModalities } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import { z } from "zod";
+import { sameModel } from "#identity";
 import { deadlineSignal } from "../backends/http/abort-flatten.ts";
 import { authHeaders, fetchJson, openAiPath, SERVER_READ_TIMEOUT_MS, serverRootOf } from "../backends/http/fetch-json.ts";
 import type { EndpointFetchArgs } from "../contract/catalog.ts";
 import { assertNever, ProviderError } from "../contract/errors.ts";
 import type { FetchJsonArgs, FetchJsonResult } from "../contract/http.ts";
 import type { EndpointModel } from "../contract/runtime.ts";
-import { decodeRows, reportSkipped } from "./rows.ts";
+import { listedIdSchema } from "../contract/runtime.ts";
+import type { UnknownModalities } from "./rows.ts";
+import { decodeRows, reportSkipped, reportUnknownModalities } from "./rows.ts";
 
 // A window of zero or less is a list error, not a model that takes no input: the row is skipped with its reason.
 const LISTED_WINDOW = z.number().positive().nullable().optional();
 
 const rowSchema = z.looseObject({
-  id: z.string(),
+  id: listedIdSchema,
   max_model_len: LISTED_WINDOW,
   context_length: LISTED_WINDOW,
   max_context_length: LISTED_WINDOW,
@@ -32,23 +35,8 @@ type RawRow = z.infer<typeof rowSchema>;
 
 const listSchema = z.looseObject({ data: z.array(z.unknown()) });
 
-/** Ollama resolves an untagged name to `:latest`, so `llama3` and `llama3:latest` are one model. A `:` that
- *  precedes a `/` is a registry port, not a tag. */
-function withImplicitLatest(id: string): string {
-  return id.lastIndexOf(":") > id.lastIndexOf("/") ? id : `${id}:latest`;
-}
-
-/** Whether a listed id names `model` on a server read through `reader`: exact, except that Ollama's untagged
- *  name is its `:latest` tag. */
-export function sameModelId(reader: ModelInfoApi | undefined, listed: string, model: string | undefined): boolean {
-  if (model === undefined) {
-    return false;
-  }
-  return reader === "ollama" ? withImplicitLatest(listed) === withImplicitLatest(model) : listed === model;
-}
-
 function isProbeModel(args: EndpointFetchArgs, id: string): boolean {
-  return sameModelId(args.modelInfoApi, id, args.probeModel);
+  return args.probeModel !== undefined && sameModel(id, args.probeModel);
 }
 
 /** One read that loads nothing on the server, bounded by {@link SERVER_READ_TIMEOUT_MS} and the caller's cancel. */
@@ -169,6 +157,18 @@ function listedPriceOf(
   };
 }
 
+/** The modality words a row states that the closed modality tuple lacks, for each row that states any. The row mappers
+ *  drop them with the rest of a list they cannot read, so the reader names them on the catalog warn line. */
+function unknownInputWords<Row extends { readonly id: string }>(
+  rows: readonly Row[],
+  listedOf: (row: Row) => readonly string[] | undefined,
+): UnknownModalities[] {
+  return rows.flatMap((row) => {
+    const words = [...new Set(parseModalities(listedOf(row)).unknown)];
+    return words.length === 0 ? [] : [{ row: row.id, words }];
+  });
+}
+
 /** What a turn may carry: the list's modality names where it states known ones, else its image and video flags.
  *  `audio`/`file` are dropped even where a server states them — no request path sends one, so a generation row
  *  must not claim it. */
@@ -204,7 +204,7 @@ async function hostedRows<T>(args: EndpointFetchArgs, read: { readonly path: str
 
 /** The detailed list's fields this reader keeps (docs.nano-gpt.com Models). */
 const nanoGptRowSchema = z.looseObject({
-  id: z.string().min(1),
+  id: listedIdSchema,
   name: STATED_TEXT,
   /** The window shared by input and output; `null` when the service does not know it. */
   context_length: STATED_LIMIT,
@@ -253,7 +253,7 @@ const TEXT_OUTPUT = "text";
  *  whether a request may name a smaller width. `max_inputs`, the most inputs one request takes, is on the live list
  *  though the page omits it. */
 const nanoGptEmbedderSchema = z.looseObject({
-  id: z.string().min(1),
+  id: listedIdSchema,
   name: STATED_TEXT,
   dimensions: STATED_LIMIT,
   max_tokens: STATED_LIMIT,
@@ -264,7 +264,7 @@ const nanoGptEmbedderSchema = z.looseObject({
 
 /** The rerank list's fields this reader keeps (the Rerank page): `max_tokens` bounds one query and document pair. */
 const nanoGptRerankerSchema = z.looseObject({
-  id: z.string().min(1),
+  id: listedIdSchema,
   name: STATED_TEXT,
   max_tokens: STATED_LIMIT,
   pricing: z.looseObject({ per_million_tokens: STATED_PRICE }).optional().catch(undefined),
@@ -278,6 +278,11 @@ const NANOGPT_RERANK_PATH = "/rerank-models";
  *  output has no text is not a chat model. A side list that fails drops its own models and never the chat list. */
 async function fetchNanoGptModels(args: EndpointFetchArgs): Promise<EndpointModel[]> {
   const rows = await hostedRows(args, { path: NANOGPT_DETAILED_PATH, label: "NanoGPT models" }, nanoGptRowSchema);
+  reportUnknownModalities(
+    args.warn,
+    "NanoGPT models",
+    unknownInputWords(rows, (row) => row.architecture?.input_modalities),
+  );
   const embedders = await nativeRead(args, () => hostedRows(args, { path: NANOGPT_EMBEDDING_PATH, label: "NanoGPT embedding models" }, nanoGptEmbedderSchema));
   const rerankers = await nativeRead(args, () => hostedRows(args, { path: NANOGPT_RERANK_PATH, label: "NanoGPT rerank models" }, nanoGptRerankerSchema));
   return [
@@ -376,7 +381,7 @@ const LITEROUTER_CHAT_TYPE = "chat";
 const LITEROUTER_IMAGE_TYPE = "image";
 
 const literouterRowSchema = z.looseObject({
-  id: z.string().min(1),
+  id: listedIdSchema,
   display_name: STATED_TEXT,
   // The type decides what the model is, so only a stated chat or image type parses; a missing or malformed one drops
   // the row.
@@ -419,6 +424,11 @@ const REASONING_HIDDEN = "none";
 
 async function fetchLiteRouterModels(args: EndpointFetchArgs): Promise<EndpointModel[]> {
   const rows = await hostedRows(args, { path: "/models", label: "LiteRouter models" }, literouterRowSchema);
+  reportUnknownModalities(
+    args.warn,
+    "LiteRouter models",
+    unknownInputWords(rows, (row) => row.input_modalities),
+  );
   return rows.map((row) => (row.type === LITEROUTER_IMAGE_TYPE ? literouterImageModel(row) : literouterModel(row)));
 }
 
@@ -483,7 +493,7 @@ function literouterModel(row: LiteRouterRow): EndpointModel {
  *  output cap the service runs, what each model takes as input, and the effort levels its `reasoning_effort`
  *  accepts. `api_capabilities` describes the Anthropic route and stays a loose unknown. */
 const deepseekRowSchema = z.looseObject({
-  id: z.string().min(1),
+  id: listedIdSchema,
   name: STATED_TEXT,
   context_window: STATED_LIMIT,
   max_output_tokens: STATED_LIMIT,
@@ -509,6 +519,11 @@ function deepseekThinking(row: DeepSeekRow): EndpointModel["thinking"] {
 
 async function fetchDeepSeekModels(args: EndpointFetchArgs): Promise<EndpointModel[]> {
   const rows = await hostedRows(args, { path: "/models", label: "DeepSeek models" }, deepseekRowSchema);
+  reportUnknownModalities(
+    args.warn,
+    "DeepSeek models",
+    unknownInputWords(rows, (row) => row.input_modalities),
+  );
   return rows.map((row) => {
     const limits = statedLimits(row.context_window, row.max_output_tokens);
     const thinks = row.effort !== undefined;
@@ -1071,10 +1086,13 @@ async function withLlamaCppInfo(args: EndpointFetchArgs, raw: readonly RawRow[],
   const server = llamaCppServerFacts(props);
   const single = props !== null && props.role !== LLAMA_CPP_ROUTER_ROLE;
   const out: EndpointModel[] = [];
+  const unknown: UnknownModalities[] = [];
   for (const [index, row] of rows.entries()) {
     const parsed = llamaCppRowSchema.safeParse(raw[index]);
     const meta = parsed.success ? parsed.data.meta : undefined;
-    const input = llamaCppRowInput(parsed.success ? parsed.data.architecture?.input_modalities : undefined, server);
+    const listed = parsed.success ? parsed.data.architecture?.input_modalities : undefined;
+    unknown.push(...unknownInputWords([row], () => listed));
+    const input = llamaCppRowInput(listed, server);
     const window = meta?.n_ctx ?? server.window;
     const model = isProbeModel(args, row.id) ? await llamaCppProbedFacts(args, { id: row.id, contextLength: window }, single) : {};
     out.push(
@@ -1090,6 +1108,7 @@ async function withLlamaCppInfo(args: EndpointFetchArgs, raw: readonly RawRow[],
       }),
     );
   }
+  reportUnknownModalities(args.warn, "llama.cpp models", unknown);
   return out;
 }
 

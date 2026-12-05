@@ -244,6 +244,7 @@ export const CONNECTION_EXPLAIN_TASK_NAME = "Task this answer is for";
 export const CONNECTION_EXPLAIN_SOURCES: Readonly<Record<FactSource, string>> = {
   "kind-floor": "the built-in default for every model",
   curated: "what we ship for this model",
+  "sibling-route": "the same model's listing on another route",
   advertised: "the model catalog or the server's model list",
   measured: "what we measured on this model",
   declared: "you declared it on this connection",

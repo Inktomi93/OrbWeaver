@@ -1,5 +1,5 @@
 import type { CredentialHealth } from "@orb/contracts/credentials";
-import { fetchGoogleModels, listGoogleModels } from "#catalog";
+import type { SummarizeResult } from "@orb/contracts/providers";
 import type {
   ChatRequest,
   ChatResult,
@@ -14,9 +14,8 @@ import type {
   SummarizeRequest,
 } from "#contract";
 import { ProviderError } from "#contract";
-import { runSideGen } from "#roles";
+import { imageNormalizerFor } from "#src/plan/media.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
-import { createImageNormalizer, passthroughImageNormalizer } from "../wire/image-normalize.ts";
 import { scrubbedReason } from "../wire/model-listing.ts";
 import { createWitnessLog } from "../wire/unmodelled-witness.ts";
 import { runGoogleChat } from "./chat.ts";
@@ -44,7 +43,7 @@ function dialOf(req: ListModelsRequest, warn: (message: string) => void): Models
 async function probe(req: DiagnosticRequestCommon, deps: GoogleBackendDeps): Promise<CredentialHealth> {
   const checkedAt = deps.now();
   try {
-    await fetchGoogleModels(dialOf(req, warnOf(req.connection, deps.log)), deps.fetch);
+    await deps.fetchGoogleModels(dialOf(req, warnOf(req.connection, deps.log)), deps.fetch);
     return { status: "ok", checkedAt };
   } catch (err) {
     const reason = scrubbedReason(err, resolvedScrubSet(req.connection));
@@ -58,15 +57,15 @@ function isGoogleRequest(req: ChatRequest): req is GoogleChatRequest {
 
 export function createGoogleBackend(deps: GoogleBackendDeps): GoogleBackend {
   const logged = createWitnessLog();
-  const normalize = deps.imageToPng === undefined ? passthroughImageNormalizer : createImageNormalizer(deps.imageToPng);
+  const normalize = imageNormalizerFor(deps.imageToPng);
   const runChatTurn = (req: ChatRequest): Promise<ChatResult> => {
     if (!isGoogleRequest(req)) {
       return Promise.reject(new ProviderError({ kind: "invalid", retryable: false, message: `Google backend received api=${req.api}` }));
     }
     return runGoogleChat(req, deps, logged);
   };
-  const sideGen = (req: SummarizeRequest | StructuredRequest): ReturnType<typeof runSideGen> =>
-    runSideGen(req, { runChatTurn, concurrency: req.connection.features.concurrency?.summarize ?? 1, normalize, log: deps.log, now: deps.now });
+  const sideGen = (req: SummarizeRequest | StructuredRequest): Promise<SummarizeResult> =>
+    deps.runSideGen(req, { runChatTurn, concurrency: req.connection.features.concurrency?.summarize ?? 1, normalize, log: deps.log, now: deps.now });
   return {
     wire: "google-generative-ai",
     runChatTurn,
@@ -76,6 +75,6 @@ export function createGoogleBackend(deps: GoogleBackendDeps): GoogleBackend {
     imageEmbed: (req) => runGoogleImageEmbed(req, deps),
     generateImage: (req) => runGoogleGenerateImage(req, deps),
     probe: (req) => probe(req, deps),
-    listModels: (req) => listGoogleModels(dialOf(req, warnOf(req.connection, deps.log)), deps.fetch),
+    listModels: (req) => deps.listGoogleModels(dialOf(req, warnOf(req.connection, deps.log)), deps.fetch),
   };
 }

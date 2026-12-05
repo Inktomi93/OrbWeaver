@@ -1,4 +1,4 @@
-// @subject packages/inference/src/funnel/resolve-chat.ts
+// @subject packages/inference/src/plan/request.ts
 // The reply cap a turn sends. A connection whose server states no max output holds the kind floor's guess, and a guess
 // never shortens a preset's own number; a cap the user declares or the server states still does.
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";

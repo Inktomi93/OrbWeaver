@@ -145,3 +145,19 @@ test("an Ollama model pinning num_ctx 0 is read as unpinned and named on the war
   ]);
   expect(log).toMatch(/zero:latest: Modelfile num_ctx 0 is not a window/u);
 });
+
+test("a listed row with a blank id is skipped by position, and the models beside it still list", async () => {
+  const { listing, log } = await listedWithWarnings(
+    "vllm",
+    localServer({
+      [MODELS_PATH]: {
+        data: [
+          { id: "  ", ["max_model_len"]: 4096 },
+          { id: "served/model", ["max_model_len"]: 8192 },
+        ],
+      },
+    }),
+  );
+  expect(windowsOf(listing)).toEqual([["served/model", 8192]]);
+  expect(log).toMatch(/skipped 1 of 2 rows the schema cannot read — row 1: id: the id is blank/u);
+});

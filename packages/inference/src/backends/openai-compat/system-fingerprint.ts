@@ -31,7 +31,8 @@ function fingerprintOf(body: unknown): string | undefined {
   return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 
-function bag(key: string, fingerprint: string | undefined): SharedV4ProviderMetadata | undefined {
+/** The bag the fold reads a fingerprint from, filed under `key`; nothing when the vendor reported none. */
+export function systemFingerprintBag(key: string, fingerprint: string | undefined): SharedV4ProviderMetadata | undefined {
   return fingerprint === undefined ? undefined : { [key]: { [BAG_FIELD]: fingerprint } };
 }
 
@@ -40,12 +41,12 @@ function bag(key: string, fingerprint: string | undefined): SharedV4ProviderMeta
 export function systemFingerprintExtractor(key: string): MetadataExtractor {
   let streamed: string | undefined;
   return {
-    extractMetadata: ({ parsedBody }) => Promise.resolve(bag(key, fingerprintOf(parsedBody))),
+    extractMetadata: ({ parsedBody }) => Promise.resolve(systemFingerprintBag(key, fingerprintOf(parsedBody))),
     createStreamExtractor: () => ({
       processChunk: (parsedChunk): void => {
         streamed = streamed ?? fingerprintOf(parsedChunk);
       },
-      buildMetadata: () => bag(key, streamed),
+      buildMetadata: () => systemFingerprintBag(key, streamed),
     }),
   };
 }

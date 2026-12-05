@@ -15,7 +15,7 @@ import { createGoogle } from "@ai-sdk/google";
 import type { GoogleCall } from "#contract";
 import { ProviderError } from "#contract";
 import { resolvedScrubSet } from "../http/sanitize.ts";
-import { wrapFetch } from "../v4/fetch.ts";
+import { captureOf, wrapFetch } from "../v4/fetch.ts";
 
 export const GOOGLE_KEY = "google";
 const MODEL_PREFIX = "models/";
@@ -47,20 +47,7 @@ export function googleProviderFor(call: GoogleCall): GoogleProvider {
       label: call.label,
       responseMap: undefined,
       reasoningKeys: undefined,
-      ...(deps.captureWire === undefined
-        ? {}
-        : {
-            capture: {
-              sink: deps.captureWire,
-              chatId: call.chatId,
-              buddyStep: call.buddyStep,
-              api: call.api,
-              wire: connection.wire,
-              providerId: connection.providerId,
-              model: connection.model,
-              reply: deps.captureWireReply === true,
-            },
-          }),
+      capture: captureOf(deps, call),
     }),
   });
 }

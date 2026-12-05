@@ -499,7 +499,7 @@ test("the structured vehicle on the responses arm rides the native json_schema c
   expect(schema).toContain(RPG_STATE_CHANGES_FIELD);
   expect(schema).toContain(SCENE_TOOL);
   // The stateless-send ruling rides the composed round too, and the `reasoning` arm is the side-generation
-  // posture's floor (resolve-chat.ts postureIntent: an unchoosing side-gen turn runs EFFORT_OFF) spelled
+  // posture's floor (packages/inference/src/plan/request.ts postureIntent: an unchoosing side-gen turn runs EFFORT_OFF) spelled
   // through the body seam's re-injection — the vendor's `/responses` off-word, so the round pays no thinking.
   expect(round["store"]).toBe(false);
   expect(round["reasoning"]).toEqual({ effort: "none" });

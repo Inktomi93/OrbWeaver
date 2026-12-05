@@ -1,11 +1,10 @@
 import type { JSONObject, LanguageModelV4CallOptions } from "@ai-sdk/provider";
-import type { GenerationCapability, ResolvedWarning } from "@orb/contracts/inference";
-import type { GoogleChatRequest, Resolved, ResolvedChatKnobs, ResolvedReasoning } from "#contract";
+import type { GenerationCapability, ImageDetail, ResolvedWarning } from "@orb/contracts/inference";
+import type { GoogleChatRequest, Resolved } from "#contract";
 import { ProviderError } from "#contract";
-import { resolveCachePolicy } from "#funnel";
-import type { StructuredAsk } from "#src/contract/structured.ts";
-import { cachePolicyContextOf } from "../http/response-cache.ts";
-import { standardSampling } from "../v4/options.ts";
+import type { ComposedTurn } from "#src/contract/compose.ts";
+import { spellSampling } from "#src/plan/sampling.ts";
+import { plannedOptions, standardSampling } from "../v4/options.ts";
 import { GOOGLE_KEY } from "./model.ts";
 
 const GOOGLE_EXTRA_KEYS = new Set(["cachedContent", "safetySettings", "threshold", "audioTimestamp", "mediaResolution", "imageConfig"]);
@@ -46,62 +45,46 @@ export function googleExtras(connection: Resolved, warnings: ResolvedWarning[]):
   return allowed;
 }
 
-/** Model reasoning facts are resolved before the native transport spells them. */
-function googleThinking(reasoning: ResolvedReasoning): JSONObject {
-  if (reasoning.mode === "none") {
-    return {};
-  }
-  if (!reasoning.enabled) {
-    return reasoning.offChosen === true ? { thinkingConfig: { thinkingBudget: 0 } } : {};
-  }
-  if (reasoning.mode === "budget") {
-    return { thinkingConfig: { includeThoughts: true, thinkingBudget: reasoning.budgetTokens ?? -1 } };
-  }
-  return { thinkingConfig: { includeThoughts: true, ...(reasoning.effort === undefined ? {} : { thinkingLevel: reasoning.effort }) } };
+/** The attachment detail level as Gemini's request-wide `generationConfig.mediaResolution`
+ *  (https://ai.google.dev/api/generate-content, MediaResolution); `auto` leaves the model's default. */
+const MEDIA_RESOLUTION: Readonly<Record<ImageDetail, string | null>> = {
+  auto: null,
+  low: "MEDIA_RESOLUTION_LOW",
+  high: "MEDIA_RESOLUTION_HIGH",
+};
+
+/** The detail level rides only on a turn that carries an image; a row's own `mediaResolution` extra outranks it. */
+function googleMediaResolution(req: GoogleChatRequest): JSONObject {
+  const resolution = req.attachmentQuality === undefined ? null : MEDIA_RESOLUTION[req.attachmentQuality.imageDetail];
+  const carriesImage = req.history.some((row) => row.content.some((part) => part.type === "image"));
+  return resolution === null || !carriesImage ? {} : { mediaResolution: resolution };
 }
 
-/** The turn's tools and tool choice, or neither where the model takes no function tools (said, not dropped). */
-export function googleToolAsk(
-  req: GoogleChatRequest,
-  generation: GenerationCapability,
-  warnings: ResolvedWarning[],
-): Pick<StructuredAsk, "tools" | "toolChoice"> {
-  if (req.tools === undefined) {
-    return {};
-  }
-  if (generation.tools === undefined) {
-    warnings.push({ code: "sdk_unsupported_tool", message: "The selected model does not support function tools" });
-    return {};
-  }
-  return { tools: req.tools, toolChoice: req.toolChoice };
-}
-
+/** The turn's call options: the composed plan's thinking config, samplers and structured carriers, beside the row's
+ *  allowlisted extras. A `cachedContent` reference is checked before anything is spelled. */
 export function googleOptions(
   req: GoogleChatRequest,
-  knobs: ResolvedChatKnobs,
+  turn: ComposedTurn<"google-generative-ai">,
   generation: GenerationCapability,
   warnings: ResolvedWarning[],
 ): Omit<LanguageModelV4CallOptions, "prompt" | "abortSignal"> {
   validateCachedContent(req);
-  const cache = resolveCachePolicy({
-    context: cachePolicyContextOf(req.connection, false),
-    generation,
-    preset: req.params.responseCache,
-    request: req.responseCache,
-  });
-  warnings.push(...cache.warnings);
+  const { knobs } = turn;
+  const { thinkingConfig } = turn.reasoning.spelling;
   if (knobs.verbosity !== undefined) {
     warnings.push({ code: "verbosity_dropped", message: "Google has no verbosity option" });
   }
-  if (req.params.advanced?.parallelToolCalls === false) {
-    warnings.push({ code: "sdk_unsupported_tool", message: "Google cannot disable parallel function calls" });
-  }
   return {
-    ...standardSampling(knobs.sampling, knobs.maxOutputTokens),
+    ...standardSampling(
+      spellSampling(turn.sampling, { sampling: knobs.sampling, thinking: turn.reasoning.resolved.enabled }, warnings).options,
+      knobs.maxOutputTokens,
+    ),
+    ...plannedOptions(turn.structured),
     providerOptions: {
       [GOOGLE_KEY]: {
+        ...googleMediaResolution(req),
         ...googleExtras(req.connection, warnings),
-        ...googleThinking(knobs.reasoning),
+        ...(thinkingConfig === undefined ? {} : { thinkingConfig }),
         ...(generation.output.modalities.includes("image") ? { responseModalities: knobs.replyImages ? ["TEXT", "IMAGE"] : ["TEXT"] } : {}),
       },
     },

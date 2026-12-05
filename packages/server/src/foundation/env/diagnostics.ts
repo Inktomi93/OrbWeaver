@@ -106,7 +106,7 @@ function exposureOf(retains: boolean, perimeter: boolean): DiagnosticsExposure {
 
 export function resolveDiagnosticsPosture(input: DiagnosticsPostureInput): DiagnosticsPosture {
   const perimeter = hasPerimeter(input.ipAllowlist);
-  const retaining = [...(input.wireCapture === "on" ? ["WIRE_CAPTURE"] : []), ...(input.rpgTrace === "on" ? ["RPG_TRACE"] : [])];
+  const retaining = [...(input.wireCapture === "off" ? [] : ["WIRE_CAPTURE"]), ...(input.rpgTrace === "on" ? ["RPG_TRACE"] : [])];
   return { perimeter, tokenConfigured: input.debugToken !== undefined, retaining, exposure: exposureOf(retaining.length > 0, perimeter) };
 }
 

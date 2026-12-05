@@ -4,7 +4,7 @@
 // another turn in the room. It lives in memory, for this tab: another member's failure is
 // theirs to see, and a reload starts without it.
 
-import { RATE_LIMIT_RESETS_AT_DETAIL_KEY } from "@orb/contracts/chat";
+import { AUTO_ROUTE_DETAIL_KEY, RATE_LIMIT_RESETS_AT_DETAIL_KEY } from "@orb/contracts/chat";
 import type { RefusalReason } from "@orb/contracts/refusal";
 import type { ChatId } from "@orb/kit/ids";
 import { useSyncExternalStore } from "react";
@@ -23,6 +23,9 @@ export interface ReplyFailure {
   readonly cause: string;
   /** When a rate-limited provider says its limit lifts (epoch ms, from `data.detail`); `null` when it stated none. */
   readonly resetsAt: number | null;
+  /** The route `auto` would carry the turn on, when the connection is pinned to one that cannot (from `data.detail`);
+   *  `null` when the failure states none. */
+  readonly autoRoute: string | null;
   /** What failed, said first on the line. */
   readonly lead: string;
   /** The copy for a turn refused for the room's state, which states itself in place of the server's sentence. */
@@ -63,6 +66,7 @@ export function recordReplyFailure(chatId: ChatId, error: unknown, options: Reco
     reason: trpcErrorReason(error),
     cause: trpcErrorDetailString(error, "cause") ?? "",
     resetsAt: trpcErrorDetailNumber(error, RATE_LIMIT_RESETS_AT_DETAIL_KEY),
+    autoRoute: trpcErrorDetailString(error, AUTO_ROUTE_DETAIL_KEY),
     lead: options.lead ?? REPLY_FAILED_LEAD,
     roomState: turnRoomStateCopy(error),
     retryable: options.retryable ?? true,

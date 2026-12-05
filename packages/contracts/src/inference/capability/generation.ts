@@ -373,7 +373,6 @@ export const toolsCapabilitySchema = z
     requiresReasoningOff: z.boolean().optional(),
   })
   .strip();
-export type ToolsCapability = z.infer<typeof toolsCapabilitySchema>;
 
 /** The members of the closed modality axis a chat turn can CARRY: `image` gates the multimodal send and `video`
  *  likewise. `audio` and `file` stay in the axis for an embedder and for the media a message may hold, but no request

@@ -18,7 +18,7 @@
 // vocabulary. The cancellation still propagates (same instant, same semantics) — only the REASON is dropped,
 // and the reason was never ours to interpret.
 //
-// USERS: `./idle-timeout.ts` (the streaming chat runners' rolling stall guard) and `registry/dispatch.ts`
+// USERS: `./idle-timeout.ts` (the streaming chat runners' rolling stall guard) and `backends/dispatch.ts`
 // (`runTask` — the ONE seam every task crosses, so every task gets it and a future task cannot forget), plus
 // the deadline readers in `catalog/` and `openai-compat/`. `domain/rpg/flush-barrier.ts` folds the same way
 // for the same reason and cannot import this (providers is sealed to domain); its header cites this law.

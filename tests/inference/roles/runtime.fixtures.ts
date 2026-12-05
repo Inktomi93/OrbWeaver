@@ -1,13 +1,13 @@
 import { createHash } from "node:crypto";
-import type { Capability, DeclaredCapability, EndpointFeatures, GenerationCapability, Task } from "@orb/contracts/inference";
-import { BUILTIN_PROVIDERS, builtinImageBaseUrl, declaredCapabilitySchema, taskDef } from "@orb/contracts/inference";
+import type { Capability, DeclaredCapability, EndpointFeatures, GenerationCapability, ProviderDef, Task } from "@orb/contracts/inference";
+import { BUILTIN_PROVIDERS, builtinImageBaseUrl, declaredCapabilitySchema, providerDefSchema, taskDef } from "@orb/contracts/inference";
 import type { Resolved } from "@orb/inference";
 import type { UserId } from "@orb/kit/ids";
 import type { ScheduleOp } from "@orb/kit/time";
 import type { ControlledTimers } from "@orb/testkit/iso";
 import { createControlledTimers, createFrozenClock, makeCapability, makeGenerationCapability, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import type { ServerHarnessOptions, ServerTestHarness } from "@orb/testkit/node/composed";
-import { createServerHarness } from "@orb/testkit/node/composed";
+import { createServerHarness as composeServerRoot } from "@orb/testkit/node/composed";
 import { SECRET_BOX_TEST_KEY } from "@orb/testkit/node/helpers";
 
 type ConnectionFields = Omit<Parameters<ServerTestHarness["services"]["connection"]["create"]>[0], "principal">;
@@ -18,6 +18,18 @@ export const RUNTIME_KEY = "synthetic-runtime-fixture-key";
 // ast-grep-ignore: ts-hardcoded-secret
 export const RUNTIME_TOKEN = "sk-ant-oat01-0123456789abcdef0123456789abcdef";
 export const RUNTIME_ENDPOINT = "http://127.0.0.1:8703/v1";
+
+/** A Messages-wire server pointed at OpenRouter, whose response replay covers `/messages`. The wire has no dialect to say
+ *  so, so the row's base URL does. */
+export const OPENROUTER_MESSAGES: ProviderDef = providerDefSchema.parse({
+  id: "openrouter-messages",
+  label: "OpenRouter Messages",
+  auth: "apiKey",
+  baseUrl: "https://openrouter.ai/api",
+  catalog: "url",
+  metered: true,
+  routes: [{ wire: "anthropic-messages", apis: ["anthropic-messages"] }],
+});
 
 const ESC = String.fromCodePoint(0x1b);
 const RIGHT_TO_LEFT_OVERRIDE = String.fromCodePoint(0x20_2e);
@@ -58,8 +70,13 @@ export function anthropicOwnerDigest(ownerId: UserId): string {
 }
 
 /** Only the owned graph's external bytes and address resolution are scripted. */
+/** The package suites' root builder: the composed graph, ids and debug log, with this fixture's scripted DNS. */
 export function createRuntimeRoot(options: ServerHarnessOptions = {}): Promise<ServerTestHarness> {
-  return createServerHarness({
+  return composeRebuiltRoot(options);
+}
+
+async function composeRebuiltRoot(options: ServerHarnessOptions = {}): Promise<ServerTestHarness> {
+  return await composeServerRoot({
     startJobs: false,
     secretBoxKey: SECRET_BOX_TEST_KEY,
     networkExecution: {
@@ -155,6 +172,29 @@ export function generationCapability(overrides: Partial<GenerationCapability> = 
   );
 }
 
+/**
+ * A capability that documents the prompt-cache key, the breakpoint format and the stated retentions, so a control the
+ * settings ask for is earned and a missing one is a defect and not a setting. The default states both retentions the
+ * OpenAI rows document.
+ */
+export function retentionStatingCapability(
+  retentions: NonNullable<NonNullable<GenerationCapability["turns"]>["promptCacheRetentions"]> = ["in_memory", "24h"],
+): Capability {
+  return generationCapability({
+    turns: {
+      assistantPrefill: false,
+      midConversationSystem: false,
+      historySystemRows: false,
+      roleHandlingFloor: "strict",
+      explicitPromptCache: false,
+      promptCacheFormat: "openai-breakpoint",
+      providerImplicitPromptCache: true,
+      promptCacheKey: true,
+      promptCacheRetentions: retentions,
+    },
+  });
+}
+
 /** Persist the caller's real credential and connection, then let production resolve their authority. */
 export async function runtimeConnection<T extends Task>(
   root: ServerTestHarness,
@@ -197,4 +237,9 @@ export function wireConnection<T extends Task>(root: ServerTestHarness, input: W
     // The row states the kind its task names, as a stated capability does, so its create reads no model list either.
     declared: declared ?? declaredCapabilitySchema.parse({ kind: taskDef(task).kind, ...capability, features: { detectServer: false, ...declaredFeatures } }),
   });
+}
+
+/** The package suites' root under the shared harness's name: the composed graph with this fixture's scripted DNS. */
+export async function createServerHarness(options: ServerHarnessOptions = {}): Promise<ServerTestHarness> {
+  return await composeRebuiltRoot(options);
 }

@@ -12,6 +12,7 @@ import { viewerRunsCardScripts } from "@orb/contracts/settings";
 import { TRPC_BODY_LIMIT_HEADER, TRPC_BODY_MAX_BYTES } from "@orb/contracts/uploads";
 import type { ImportWorldInfoPort } from "@orb/contracts/world-info";
 import type { DatabaseHandle } from "@orb/db/wiring";
+import type { WireCaptureControl } from "@orb/inference";
 import { DomainRateLimitError } from "@orb/kit/errors";
 import type { IdSource } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
@@ -241,6 +242,8 @@ export interface AppDeps {
    *  `/wire/outcomes` as `enabled` so `wire-tap captures` can tell "recorder off" (apparatus absent → exit 2) from
    *  "recorder on, no traffic" (an honest zero). */
   readonly wireCapture: boolean;
+  /** The scoped capture's control, which `/api/_debug/wire/capture` arms; absent unless `WIRE_CAPTURE=scoped`. */
+  readonly wireCaptureScope?: WireCaptureControl;
 
   /** The single assets handle serves the blob owner-gate, the upload `store` and the import avatar-store. */
   readonly assets: BlobAssetsPort & UploadAssetsPort & ImportAssetPort;
@@ -567,6 +570,7 @@ export function createApp(deps: AppDeps): Hono<PrincipalEnv> {
     ...(deps.memoryRecall === undefined ? {} : { memoryRecall: deps.memoryRecall }),
     // The recorder-state publisher: compose's decision, never a second read of the knob.
     wireCaptureEnabled: (): boolean => deps.wireCapture,
+    ...(deps.wireCaptureScope === undefined ? {} : { wireCaptureScope: deps.wireCaptureScope }),
     // The admin arm judges the ONE principal the auth middleware above already resolved for this request
     // (Spine-Identity-and-Auth invariant 2). It must never re-resolve: the peer-less second resolution this replaced could not
     // mint the loopback owner arm, so a single-user/dev box's only operator was refused at its own door

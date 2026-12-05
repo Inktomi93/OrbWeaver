@@ -1,32 +1,35 @@
-// Native Google uses the shared funnel, prompt, stream reducer and pre-commit retry boundary.
+// Native Google uses the composed plan (`plan/compose.ts`), the shared prompt, stream reducer and pre-commit retry
+// boundary.
 
 import type { JSONObject } from "@ai-sdk/provider";
 import type { ResolvedWarning } from "@orb/contracts/inference";
-import { acceptsAssistantPrefill } from "@orb/contracts/inference";
 import type { ChatResult, GoogleBackendDeps, GoogleChatRequest, RateLimitSnapshot } from "#contract";
-import { generationOf, ProviderError, prefillSeedDrop } from "#contract";
-import { resolveChat } from "#funnel";
+import { generationOf, ProviderError } from "#contract";
+import type { ComposedTurn, ComposeRefusal } from "#src/contract/compose.ts";
 import type { WitnessLog } from "#src/contract/http.ts";
-import { requireStructuredPlan, structuredChatResult } from "#structured";
+import type { WirePlan } from "#src/contract/v4.ts";
+import { resolveCachePolicy } from "#src/plan/cache.ts";
+import { composeRefusalError, composeTurn } from "#src/plan/compose.ts";
+import { structuredChatResult } from "#src/plan/reply.ts";
 import { providerErrorFromHttp, withSchemaRejection } from "../http/error-classify.ts";
 import { observeChatResult } from "../http/generation-observation.ts";
 import { turnAbortSignal } from "../http/idle-timeout.ts";
 import { createLiveEvents } from "../http/live-events.ts";
 import { providerLogger } from "../http/provider-log.ts";
 import { rateLimitFromHeaders } from "../http/rate-limit-headers.ts";
+import { cachePolicyContextOf } from "../http/response-cache.ts";
 import { runWithPreCommitRetry } from "../http/retry.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
 import { emitTurnSpanEvents } from "../http/turn-span.ts";
-import { plannedOptions } from "../v4/options.ts";
 import { buildWirePlan } from "../v4/prompt.ts";
 import { emitTurnReceipts, measuredCostOf, sdkWarnings, toChatResult } from "../v4/result.ts";
 import { drainStream, filteredFinish } from "../v4/stream.ts";
 import { effortWordOf } from "../wire/applied-effort.ts";
-import { historyFieldWarnings } from "../wire/history-witness.ts";
+import { CHAT_REQUEST_WITNESS, requestFieldWarnings } from "../wire/chat-request-witness.ts";
 import { foldWitnesses, hasAnswer, witnessBook } from "../wire/unmodelled-witness.ts";
 import { witnessUnmodelledGoogleParts } from "./frames.ts";
 import { GOOGLE_KEY, googleModelId, googleProviderFor } from "./model.ts";
-import { googleOptions, googleToolAsk } from "./options.ts";
+import { googleOptions } from "./options.ts";
 import { googleRefusalOf } from "./refusal.ts";
 import { googleServedModelOf, googleTokenDetailsOf, googleTokenUsageOf } from "./usage.ts";
 
@@ -34,15 +37,46 @@ function isJsonObject(value: unknown): value is JSONObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** One Gemini turn as compose plans it, beside the prompt layout its ask read. */
+interface GoogleTurnPlan {
+  readonly plan: WirePlan;
+  readonly composed: ComposedTurn<"google-generative-ai"> | ComposeRefusal;
+}
+
+/** Compose a Gemini turn without sending it. The runner sends this plan, and the route selector composes the same
+ *  plan to decide whether this route carries the turn, so both read one ask. */
+export function planGoogleTurn(req: GoogleChatRequest): GoogleTurnPlan {
+  const { connection } = req;
+  const generation = generationOf(connection, `${connection.providerId} chat (${connection.model})`);
+  const plan = buildWirePlan({ systemPrompt: req.systemPrompt, history: req.history, includeAssistantMedia: true });
+  const composed = composeTurn("google-generative-ai", connection, generation, {
+    params: req.params,
+    posture: req.posture,
+    terminalToolsAttached: req.terminalToolsAttached,
+    formats: req.responseFormat === undefined ? undefined : [req.responseFormat],
+    tools: req.tools,
+    toolChoice: req.toolChoice,
+    endsOnAssistant: plan.endsOnAssistant,
+    prefillReasoning: req.prefillReasoning,
+    cache: resolveCachePolicy({ context: cachePolicyContextOf(connection, false), generation, preset: req.params.responseCache, request: req.responseCache }),
+  });
+  return { plan, composed };
+}
+
 export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendDeps, logged: WitnessLog): Promise<ChatResult> {
   const { connection } = req;
   const label = `${connection.providerId} chat (${connection.model})`;
   const generation = generationOf(connection, label);
-  const knobs = resolveChat(req.params, generation, { posture: req.posture, wire: connection.wire });
+  const planned = planGoogleTurn(req);
+  if (!planned.composed.ok) {
+    throw composeRefusalError(planned.composed, connection, label);
+  }
+  const { plan } = planned;
+  const composed = planned.composed;
+  const { knobs, structured } = composed;
   const warnings: ResolvedWarning[] = [
-    ...knobs.warnings,
-    ...historyFieldWarnings(req),
-    ...(req.prefillReasoning === undefined ? [] : [prefillSeedDrop("the google wire", connection.model)]),
+    ...composed.warnings,
+    ...requestFieldWarnings(req, CHAT_REQUEST_WITNESS["google-generative-ai"]["google-generative-ai"]),
   ];
   const log = providerLogger(deps.log, connection.wire, connection.providerId);
   const startedAt = deps.now();
@@ -51,17 +85,7 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
   const response: { rateLimit: RateLimitSnapshot | null } = { rateLimit: null };
   // A pre-commit retry redials, so each attempt reads into its own book and the last one is the turn's.
   const attempt = { book: witnessBook() };
-  const plan = buildWirePlan({ systemPrompt: req.systemPrompt, history: req.history, includeAssistantMedia: true });
-  if (plan.endsOnAssistant && !acceptsAssistantPrefill(generation)) {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: `${label}: assistant prefill is unsupported` });
-  }
-  const structured = requireStructuredPlan(
-    connection,
-    { formats: req.responseFormat === undefined ? undefined : [req.responseFormat], ...googleToolAsk(req, generation, warnings) },
-    label,
-  );
-  warnings.push(...structured.downgrades);
-  const options = { ...googleOptions(req, knobs, generation, warnings), ...plannedOptions(structured) };
+  const options = googleOptions(req, composed, generation, warnings);
   const secrets = resolvedScrubSet(connection);
   const classify = (err: unknown): ProviderError =>
     err instanceof ProviderError
@@ -79,7 +103,7 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
       attempt.book = witnessBook();
       const { book } = attempt;
       try {
-        const model = googleProviderFor({ connection, deps, label, api: req.api, chatId: req.chatId, buddyStep: req.buddyStep }).chat(
+        const model = googleProviderFor({ connection, deps, label, api: req.api, chatId: req.chatId, buddyStep: req.buddyStep, turnId: knobs.turnId }).chat(
           googleModelId(connection.model),
         );
         const result = await model.doStream({ ...options, includeRawChunks: true, prompt: plan.prompt, abortSignal: idle.signal });

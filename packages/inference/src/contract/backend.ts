@@ -5,6 +5,7 @@
 // for a method it lacks.
 
 import type { CredentialHealth } from "@orb/contracts/credentials";
+import type { CaptureTarget } from "@orb/contracts/debug";
 import type { BuddyStepRef, ModelListing, ProviderId, UserConnection, Wire } from "@orb/contracts/inference";
 import type {
   AccountCredits,
@@ -16,9 +17,10 @@ import type {
   SummarizeResult,
   VerifyAuthResult,
 } from "@orb/contracts/providers";
-import type { ChatId, ModelId, UserId } from "@orb/kit/ids";
+import type { ChatId, ModelId, UserConnectionId, UserId } from "@orb/kit/ids";
 import type { ChatRequest, ChatResult } from "./chat.ts";
 import type { DiagnosticRequestCommon, GenerationCostRequest, ListModelsRequest } from "./diagnostics.ts";
+import type { RouteKey } from "./identity.ts";
 import type {
   EmbedRequest,
   ImageEmbedRequest,
@@ -82,6 +84,32 @@ export type WireCaptureSink = (entry: {
    *  `debug.echo_upstream_body` first frame lands. */
   readonly responseBody?: string | undefined;
 }) => void;
+
+/** One send a capture scope judges: the route and connection that make it, and the turn it belongs to. */
+export interface WireCaptureSend {
+  readonly route: RouteKey;
+  readonly connectionId: UserConnectionId;
+  /** The turn a retry or a replay shares with its first send. Absent on a call with no turn of its own (a probe, an
+   *  embedding), which counts as one turn by itself. */
+  readonly turnId: string | undefined;
+}
+
+/** Which sends the capture sink sees. A runtime given no scope captures every send its sink is given, the server-wide
+ *  switch; a scope narrows that to the sends it admits. Judged once per call, where the call's transport is built. */
+export interface WireCaptureScope {
+  readonly admits: (send: WireCaptureSend) => boolean;
+}
+
+/** The scope a runtime built with `captureWireScoped` holds, and the control an operator drives it with. Nothing is
+ *  captured until something is armed. */
+export interface WireCaptureControl extends WireCaptureScope {
+  /** Capture the next `turns` turns of the target, beside whatever is already armed. */
+  readonly arm: (target: CaptureTarget, turns: number) => void;
+  /** Stop every armed capture. */
+  readonly disarm: () => void;
+  /** Each armed target with the turns it still captures. */
+  readonly armed: () => readonly { readonly target: CaptureTarget; readonly remaining: number }[];
+}
 
 /** The registry the runtime builds: one entry per wire whose `needs` were present at construction. A task
  *  that resolves to an absent wire fail-closes (`unavailable` — an operator error, never a silent default). */

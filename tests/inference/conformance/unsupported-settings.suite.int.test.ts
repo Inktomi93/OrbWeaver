@@ -1,4 +1,4 @@
-// @subject packages/inference/src/funnel/resolve-chat.ts
+// @subject packages/inference/src/plan/request.ts
 // @subject packages/inference/src/backends/agent-sdk/translate.ts
 import type { Wire } from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";

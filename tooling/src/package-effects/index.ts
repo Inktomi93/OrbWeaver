@@ -22,7 +22,6 @@ export const PACKAGE_EFFECT_CLASS = {
   "packages/db": "library",
   "packages/default-content": "library",
   "packages/inference": "library",
-  "packages/inference-next": "library",
   "packages/kit": "library",
   "packages/plugin-sdk": "library",
   "packages/plugin-toolchain": "library",

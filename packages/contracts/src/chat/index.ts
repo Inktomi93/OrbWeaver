@@ -117,6 +117,7 @@ export type {
   TurnOrigin,
 } from "./bus.ts";
 export {
+  AUTO_ROUTE_DETAIL_KEY,
   AUTOMATION_DEPTH_HARD_CAP,
   CHAT_BUS_EVENT_TYPES,
   CHAT_NOT_HOST_OP_CODE,

@@ -1,10 +1,11 @@
-import type { BuddyStepRef } from "@orb/contracts/inference";
+import type { BuddyStepRef, CachePolicy } from "@orb/contracts/inference";
 import type { ChatId } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
-import type { AddSpanEvent, Resolved, WireCaptureSink } from "#contract";
+import type { AddSpanEvent, Resolved, WireCaptureScope, WireCaptureSink } from "#contract";
 import type { WitnessLog } from "./http.ts";
 import type { InferenceDeps, InferenceLog } from "./runtime.ts";
+import type { RunSideGen } from "./side-generation.ts";
 import type { WrapFetchArgs } from "./v4.ts";
 
 export interface AnthropicChatDeps {
@@ -19,6 +20,8 @@ export interface AnthropicChatDeps {
 }
 
 export interface AnthropicBackendDeps {
+  /** The side-gen loop, injected at the composition root; this wire composes its parts. */
+  readonly runSideGen: RunSideGen;
   readonly now: Clock;
   readonly random: RandomSource;
   readonly scheduleTimeout: InferenceDeps["scheduleTimeout"];
@@ -26,6 +29,7 @@ export interface AnthropicBackendDeps {
   readonly addSpanEvent?: AddSpanEvent | undefined;
   readonly fetch: typeof fetch;
   readonly captureWire?: InferenceDeps["captureWire"];
+  readonly captureWireScope?: WireCaptureScope | undefined;
   readonly captureWireReply?: InferenceDeps["captureWireReply"];
   readonly imageToPng?: InferenceDeps["imageToPng"];
 }
@@ -33,6 +37,7 @@ export interface AnthropicBackendDeps {
 export interface AnthropicTransportDeps {
   readonly fetch: typeof fetch;
   readonly captureWire?: WireCaptureSink | undefined;
+  readonly captureWireScope?: WireCaptureScope | undefined;
   /** Tap the reply bytes onto the capture entry too — the process-tier opt-in, off by default. */
   readonly captureWireReply?: boolean | undefined;
 }
@@ -45,9 +50,13 @@ export interface AnthropicCall {
   readonly chatId?: ChatId | undefined;
   /** The buddy build step this call serves; every send copies it onto the capture entry. */
   readonly buddyStep?: BuddyStepRef | undefined;
+  /** The turn this call serves, which a capture scope counts once however many sends the turn makes. */
+  readonly turnId?: string | undefined;
   /** The planned `output_config.format` schema. The SDK re-sanitizes that schema on its own (it drops `minItems` and
    *  `pattern`, which Anthropic takes, and turns `oneOf` into `anyOf`), so the planned one is put back after it. */
   readonly plannedSchema?: Record<string, unknown> | undefined;
   /** The reply as the SDK reads it: the translator that withholds the stream events the SDK cannot model. */
   readonly translateResponse?: WrapFetchArgs["translateResponse"];
+  /** The resolved cache policy. Its replay arm rides OpenRouter's replay headers when the row points at OpenRouter. */
+  readonly cachePolicy?: CachePolicy | undefined;
 }

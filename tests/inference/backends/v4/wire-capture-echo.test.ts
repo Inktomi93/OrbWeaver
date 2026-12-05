@@ -5,7 +5,7 @@
 
 import type { WireCapture } from "@orb/contracts/debug";
 import { wireCaptureSchema } from "@orb/contracts/debug";
-import type { WireCaptureSink } from "@orb/inference";
+import type { InferenceDeps } from "@orb/inference";
 import { present, testModelId, testProviderId } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { resolvedScrubSet } from "#inference/backends/http/sanitize.ts";
@@ -45,7 +45,7 @@ const SPACED_ECHO_STREAM = ` ${ECHO_FRAME}${frame(REPLY_CHUNK)}${DONE_LINE}`;
 /** A provider that answers the asking send with no echo frame at all: one reply chunk and the terminator. */
 const UNSKED_STREAM = `${frame(REPLY_CHUNK)}${DONE_LINE}`;
 
-type SinkEntry = Parameters<WireCaptureSink>[0];
+type SinkEntry = Parameters<NonNullable<InferenceDeps["captureWire"]>>[0];
 
 interface Scripted {
   readonly entries: SinkEntry[];

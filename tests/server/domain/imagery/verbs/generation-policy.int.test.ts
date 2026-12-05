@@ -455,7 +455,8 @@ test("imagery retains a real dropped-edit warning and a real native dropped-coun
     n: 2,
     edit: { image: pixels },
   });
-  expect(native.warnings.map(({ code }) => code)).toEqual([WARNING_CODE.imageCountDropped, WARNING_CODE.imageEditDropped]);
+  // The two drops are independent warnings; their order is not part of the contract.
+  expect(native.warnings.map(({ code }) => code).toSorted()).toEqual([WARNING_CODE.imageCountDropped, WARNING_CODE.imageEditDropped].toSorted());
   const avatar = await root.services.assets.store({
     automationDepth: 0,
     principal,

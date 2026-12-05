@@ -17,7 +17,7 @@ quirk as a curated row, not a special case in `synthesize.ts`'s fold.
 
 ## Structured output and tool calls
 
-A backend sends the plan from `packages/inference/src/structured/plan.ts` and spells no schema, vehicle or tool choice of
+A backend sends the plan from `packages/inference/src/plan/structured.ts` and spells no schema, vehicle or tool choice of
 its own. A vendor's schema subset or ceiling is a mode row in
 `packages/contracts/src/inference/wire-subset.ts` or a capability row, never a backend branch.
 

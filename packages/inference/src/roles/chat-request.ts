@@ -7,13 +7,8 @@
 
 import type { ChatApi } from "@orb/contracts/inference";
 import { toAgentSdkChatRequest } from "../backends/agent-sdk/turn-input.ts";
-import type { ChatRequest, ChatToolDefinition, ChatTurnInput, ChatTurnTools, ToolChoice, WireTool } from "../contract/chat.ts";
+import type { ChatRequest, ChatToolDefinition, ChatTurnInput, ChatTurnTools, WireTool } from "../contract/chat.ts";
 import { ProviderError } from "../contract/errors.ts";
-
-/** A turn that offers tools lets the MODEL decide (`auto`). It is the only choice a chat turn makes: a forced
- *  choice would kill the prose a turn exists to produce, and a caller that genuinely needs one (a structured
- *  extraction round) builds its own array-wire request. */
-const OFFERED_TOOL_CHOICE: ToolChoice = { mode: "auto" };
 
 /** A definition as an array wire declares it — the `WireTool` it extends, without the zod shape only the MCP
  *  projection reads. */
@@ -29,8 +24,9 @@ export function wireToolsOf(definitions: readonly ChatToolDefinition[]): readonl
 }
 
 /** The declarations an array wire sends: the executable tools first, then the terminal ones — one `tools[]`,
- *  told apart downstream by NAME only (the caller's partition). `null` ⇒ no tool rides, so the request carries
- *  neither `tools` nor `toolChoice`. */
+ *  told apart downstream by NAME only (the caller's partition). `null` ⇒ no tool rides. A chat turn states no tool
+ *  choice: the tools planner (`plan/tools.ts`) lets the model decide on offered tools, and a caller that genuinely
+ *  needs a forced call (a structured extraction round) builds its own array-wire request. */
 function arrayWireTools(tools: ChatTurnTools | undefined): readonly WireTool[] | null {
   if (tools === undefined || (tools.offer === undefined && tools.terminal === undefined)) {
     return null;
@@ -47,6 +43,7 @@ function toArrayWireChatRequest(input: ChatTurnInput, api: Exclude<ChatApi, "age
     api,
     connection: input.connection,
     params: input.params,
+    ...(input.posture !== undefined ? { posture: input.posture } : {}),
     responseCache: input.responseCache,
     onObservedResult: input.onObservedResult,
     attachmentQuality: input.attachmentQuality,
@@ -54,7 +51,7 @@ function toArrayWireChatRequest(input: ChatTurnInput, api: Exclude<ChatApi, "age
     history: input.history,
     // The cache breakpoint DEPTH (role switches from the end — `backends/wire/cache-control.ts` owns the axis).
     cacheBreakpointDepth: input.cacheBreakpointDepth,
-    ...(tools !== null ? { tools, toolChoice: OFFERED_TOOL_CHOICE } : {}),
+    ...(tools !== null ? { tools } : {}),
     ...((input.tools?.terminal?.length ?? 0) > 0 ? { terminalToolsAttached: true } : {}),
     ...(input.responseFormat !== undefined ? { responseFormat: input.responseFormat } : {}),
     // The inline-reasoning tags (the F-table "Adopt" row) — only the openai-compat transport reads them, and

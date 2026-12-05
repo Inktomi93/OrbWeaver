@@ -4,7 +4,7 @@
 // produce and never re-reads a fact from the capability's marks.
 
 import type { CapabilityExplanation, EstimableTurn, ExplainedFact, StructuredShape, Task } from "@orb/contracts/inference";
-import { SAMPLER_KNOBS, SYSTEM_ROW_PLACEMENT, taskDef } from "@orb/contracts/inference";
+import { CAPABILITY_FACTS, SAMPLER_KNOBS, SYSTEM_ROW_PLACEMENT, taskDef } from "@orb/contracts/inference";
 import { samplerKnobWords } from "#lib";
 import { NOT_STATED, tokens } from "./connection-fact-model.ts";
 import {
@@ -52,8 +52,10 @@ export function countMechanismLine(explanation: CapabilityExplanation): { readon
   return { name: FACT_NAMES.tokenCounts, ...TOKEN_COUNT_WORDS[explanation.countMechanism] };
 }
 
+/** The block's rows in the contract's fact order, whatever order the resolver listed them in. */
 export function explainRows(explanation: CapabilityExplanation): readonly ExplainRow[] {
-  return explanation.facts.map((fact) => {
+  const ordered = explanation.facts.toSorted((a, b) => CAPABILITY_FACTS.indexOf(a.fact) - CAPABILITY_FACTS.indexOf(b.fact));
+  return ordered.map((fact) => {
     const line = factLineOf(fact);
     return { fact: fact.fact, name: FACT_NAME[fact.fact], value: line.value, source: winningSource(fact), note: line.note };
   });

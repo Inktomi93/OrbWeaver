@@ -101,7 +101,7 @@ const QUALITY_OPTIONS: readonly QualityOption[] = QUALITY_LEVELS.map((value) => 
 
 /** The select's OFF arm (owner ruling O-18: the segmented strip dies, quality becomes a dropdown with a
  *  "don't use quality" option). A UI-ONLY sentinel: OFF is STORED AS THE ABSENCE of `params.quality`, which
- *  is already the funnel's own off arm — `resolve-chat.ts` feeds neither `QUALITY_EFFORT` nor
+ *  is already the funnel's own off arm — `packages/inference/src/plan/request.ts` feeds neither `QUALITY_EFFORT` nor
  *  `QUALITY_SAMPLING` when the field is undefined, and `DEFAULT_PROMPT_CONFIG.params` ships `{}`. A FOURTH
  *  `QUALITY_LEVELS` member would be the opposite of that: it would force an `"off"` row into both dial
  *  Records — a mapping that materializes defaults for "no mapping" — which is exactly what the G8 tri-state

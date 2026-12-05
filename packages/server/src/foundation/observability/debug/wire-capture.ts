@@ -86,10 +86,16 @@ export function createWireRings(): { readonly wireCaptures: BoundedRing<WireCapt
   return { wireCaptures: createBoundedRing(WIRE_CAPTURE_RING_CAPACITY), turnOutcomes: createBoundedRing(WIRE_CAPTURE_RING_CAPACITY) };
 }
 
-/** True iff the record enables capture. Compose decides from it whether to wire the sink into the backends — so with
- *  capture off, the sink is absent and the boundaries never write. */
+/** True iff the record enables capture, whole-server or scoped. Compose decides from it whether to wire the sink into
+ *  the backends — so with capture off, the sink is absent and the boundaries never write. */
 export function isWireCaptureEnabled(record: Pick<Env, "WIRE_CAPTURE">): boolean {
-  return record.WIRE_CAPTURE === "on";
+  return record.WIRE_CAPTURE !== "off";
+}
+
+/** True iff the sink records only what an operator armed: the runtime is built scoped, and its control is the one
+ *  the `/api/_debug/wire/capture` routes drive. */
+export function isWireCaptureScoped(record: Pick<Env, "WIRE_CAPTURE">): boolean {
+  return record.WIRE_CAPTURE === "scoped";
 }
 
 /** True iff the record enables the REPLY tap. Compose hands the verdict to the runtime, which is where the tap lives

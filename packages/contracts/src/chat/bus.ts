@@ -432,6 +432,10 @@ export type ProviderFailureReason = `${typeof PROVIDER_FAILURE_REASON_PREFIX}${s
  *  only when the provider reported when the limit lifts. */
 export const RATE_LIMIT_RESETS_AT_DETAIL_KEY = "resetsAt";
 
+/** The `data.detail` key a provider failure states, when its connection is pinned to a route that cannot carry the
+ *  turn, the route `auto` would send it on. Absent when no route the connection offers would carry it. */
+export const AUTO_ROUTE_DETAIL_KEY = "autoRoute";
+
 /** The provider failures the connection's owner fixes under Connections: a rejected key, the account's balance, or a
  *  model the provider does not serve. A failed reply offers that door for these alone. Each member must name one of
  *  those failure kinds. */

@@ -25,7 +25,8 @@ import { Buffer } from "node:buffer";
 import { timingSafeEqual } from "node:crypto";
 import process from "node:process";
 import type { DeploymentRenderPolicy } from "@orb/contracts/chat";
-import type { DebugErrorsResponse, RpgTracesResponse, WireCapturesResponse } from "@orb/contracts/debug";
+import type { DebugErrorsResponse, RpgTracesResponse, WireCaptureScopeResponse, WireCapturesResponse } from "@orb/contracts/debug";
+import { WIRE_CAPTURE_SCOPE_MAX_BODY_BYTES, WIRE_CAPTURE_SCOPE_ROUTES, wireCaptureArmInputSchema } from "@orb/contracts/debug";
 import { userIdSchema } from "@orb/contracts/identity";
 import { databaseForOwner } from "@orb/db/wiring-owner";
 import type { BoundedRing } from "@orb/kit/bounded-ring";
@@ -73,8 +74,9 @@ const UNAUTHORIZED = 401;
 const BAD_REQUEST = 400;
 const PAYLOAD_TOO_LARGE = 413;
 const UNSUPPORTED_MEDIA_TYPE = 415;
+const CONFLICT = 409;
 const INTERNAL_ERROR = 500;
-/** The ONE content-type the bug-report POST may carry (see {@link bugReportJsonOnly}), and the bound on how
+/** The ONE content-type a debug POST may carry (see {@link debugPostJsonOnly}), and the bound on how
  *  much of a rejected one reaches the log ring — the header is attacker-controlled and only header-size
  *  bounded. Both mirror `entry/app.ts`'s tRPC belt, which is the same rule one mount over. */
 const BUG_REPORT_MEDIA_TYPE = "application/json";
@@ -108,7 +110,7 @@ const bugReportInput = z
   .strip();
 
 /**
- * THE CSRF CONTENT-TYPE BELT on the one WRITE this surface carries (the CORS-simple CSRF class,
+ * THE CSRF CONTENT-TYPE BELT on the writes this surface carries, the bug report and the capture scope (the CORS-simple CSRF class,
  * Spine-Identity-and-Auth invariant 9). `hono`'s `c.req.json()` is `text()` + `JSON.parse` and reads NO content-type, so without
  * this belt a `text/plain` POST carrying a JSON body ran the handler.
  *
@@ -133,16 +135,16 @@ const bugReportInput = z
  * The READ probes are deliberately untouched: they carry no body, and a cross-site page cannot read their
  * response.
  */
-function bugReportJsonOnly(log: Logger): MiddlewareHandler {
+function debugPostJsonOnly(log: Logger): MiddlewareHandler {
   return (c, next) => {
     const contentType = c.req.header("content-type");
     if (contentType?.toLowerCase().startsWith(BUG_REPORT_MEDIA_TYPE) === true) {
       return next();
     }
     securityEvent(
-      "debug_bug_report_content_type_rejected",
+      "debug_post_content_type_rejected",
       { contentType: contentType?.slice(0, REJECTED_CONTENT_TYPE_LOG_CHARS) ?? null },
-      "security: /api/_debug/bug-report POST rejected — content-type is not application/json (a CORS-simple body is cross-site forgeable)",
+      "security: an /api/_debug POST rejected — content-type is not application/json (a CORS-simple body is cross-site forgeable)",
       log,
     );
     return Promise.resolve(c.body(null, UNSUPPORTED_MEDIA_TYPE));
@@ -290,6 +292,7 @@ export function registerDebugRoutes<E extends Env>(app: Hono<E>, options: DebugR
     sockets,
     effectiveConfig,
     wireCaptureEnabled,
+    wireCaptureScope,
     auth = options.env.DEBUG_TOKEN,
     log,
     rings,
@@ -327,7 +330,7 @@ export function registerDebugRoutes<E extends Env>(app: Hono<E>, options: DebugR
     });
   });
 
-  // THE BUG-REPORT CAPTURE — the one WRITE on this surface, and the only route here that is not a
+  // THE BUG-REPORT CAPTURE — a WRITE on this surface, beside the capture scope below, and a route here that is not a
   // read. The owner's dev top-rail button POSTs its in-page bundle; this snapshots the server's own in-memory
   // flight recorders IN THE SAME TICK (they die on the next `node --watch` respawn — `bug-report.ts`'s header
   // states why that timing is the whole point), stamps the build identity, scrubs by value, and writes one
@@ -346,7 +349,7 @@ export function registerDebugRoutes<E extends Env>(app: Hono<E>, options: DebugR
   // before a byte of it is buffered.
   app.post(
     "/api/_debug/bug-report",
-    bugReportJsonOnly(log),
+    debugPostJsonOnly(log),
     bodyLimit({ maxSize: BUG_REPORT_MAX_BODY_BYTES, onError: (c) => c.body(null, PAYLOAD_TOO_LARGE) }),
     async (c) => {
       const parsed = bugReportInput.safeParse(await readJsonBody(c));
@@ -443,6 +446,28 @@ export function registerDebugRoutes<E extends Env>(app: Hono<E>, options: DebugR
       limit: toDebugLimit(c.req.query("limit"), DEFAULT_LIST_LIMIT),
     }).map(outcomeRow);
     return c.json({ enabled: wireCaptureEnabled(), count: outcomes.length, outcomes });
+  });
+
+  // The scoped capture: with `WIRE_CAPTURE=scoped` the sink records only the turns armed here, for one connection or
+  // the routes a match names, each for a bounded number of turns; `/wire/captures` reads what they produced. The two
+  // writes take the bug report's JSON-only check, so a forged form POST is refused before its body is read.
+  const scopeState = (): WireCaptureScopeResponse => ({ scoped: wireCaptureScope !== undefined, armed: wireCaptureScope?.armed() ?? [] });
+  const scopeBodyLimit = bodyLimit({ maxSize: WIRE_CAPTURE_SCOPE_MAX_BODY_BYTES, onError: (c) => c.body(null, PAYLOAD_TOO_LARGE) });
+  app.get(WIRE_CAPTURE_SCOPE_ROUTES.state, (c) => c.json(scopeState()));
+  app.post(WIRE_CAPTURE_SCOPE_ROUTES.arm, debugPostJsonOnly(log), scopeBodyLimit, async (c) => {
+    if (wireCaptureScope === undefined) {
+      return c.json({ error: "this server does not run scoped wire capture (WIRE_CAPTURE=scoped)" }, CONFLICT);
+    }
+    const parsed = wireCaptureArmInputSchema.safeParse(await readJsonBody(c));
+    if (!parsed.success) {
+      return c.json({ error: "invalid capture target", issues: z.prettifyError(parsed.error) }, BAD_REQUEST);
+    }
+    wireCaptureScope.arm(parsed.data.target, parsed.data.turns);
+    return c.json(scopeState());
+  });
+  app.post(WIRE_CAPTURE_SCOPE_ROUTES.disarm, debugPostJsonOnly(log), scopeBodyLimit, (c) => {
+    wireCaptureScope?.disarm();
+    return c.json(scopeState());
   });
 
   app.get("/api/_debug/requests", (c) => {

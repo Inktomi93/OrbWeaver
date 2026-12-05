@@ -18,16 +18,24 @@ import type {
 import { agentSdkModelSchema, connectionTasks, modelCatalogEntrySchema, providerDialect, providerWire } from "@orb/contracts/inference";
 import type { ModelId, UserCredentialId, UserId } from "@orb/kit/ids";
 import { z } from "zod";
+import { findModel } from "#identity";
 import { claudeRuntimeScopeOf } from "./backends/agent-sdk/env.ts";
 import { fetchAnthropicModels } from "./backends/anthropic-messages/index.ts";
+import { createWireCaptureScope } from "./backends/http/capture-scope.ts";
 import { cachePolicyContextOf, responseReplaySupportedFor } from "./backends/http/response-cache.ts";
 import { NO_PROVIDER_SECRETS, resolvedScrubSet } from "./backends/http/sanitize.ts";
-import { labelledCounter, passageCounterFor, tokenTargetOf } from "./backends/openai-compat/tokens.ts";
+import { measureTokensFor, tokenTargetOf } from "./backends/openai-compat/tokens.ts";
+import { createProviderRegistry } from "./backends/providers.ts";
 import { scrubbedReason } from "./backends/wire/model-listing.ts";
 import { detectServer, fetchProxyLane, ProxyModelNotLoaded, proxyModelReady, proxyUpstreamBase, proxyUpstreamUrl, whileLoaded } from "./catalog/detect.ts";
-import { fetchEndpointModels, probeListedModel, sameModelId } from "./catalog/endpoint.ts";
+import { fetchEndpointModels, probeListedModel } from "./catalog/endpoint.ts";
 import { fetchGoogleModels } from "./catalog/google.ts";
-import type { AgentSdkCatalogKey } from "./catalog/keys.ts";
+import { builtinCatalog, createCatalogListing } from "./catalog/listing.ts";
+import { createMirror } from "./catalog/mirror.ts";
+import { fetchOpenRouterCatalog } from "./catalog/openrouter.ts";
+import type { CapabilityRead, InferenceRuntime } from "./contract/api.ts";
+import type { DetectArgs, EndpointFetchArgs, Mirror, MirrorDeps } from "./contract/catalog.ts";
+import type { AgentSdkCatalogKey } from "./contract/catalog-keys.ts";
 import {
   AGENT_SDK_CATALOG_PREFIX,
   agentSdkCatalogKey,
@@ -35,33 +43,33 @@ import {
   endpointCatalogKey,
   endpointCatalogPrefix,
   endpointDetectKey,
-} from "./catalog/keys.ts";
-import { builtinCatalog, createCatalogListing } from "./catalog/listing.ts";
-import { createMirror } from "./catalog/mirror.ts";
-import { fetchOpenRouterCatalog } from "./catalog/openrouter.ts";
-import type { CapabilityRead, InferenceRuntime } from "./contract/api.ts";
-import type { DetectArgs, EndpointFetchArgs, Mirror, MirrorDeps } from "./contract/catalog.ts";
+} from "./contract/catalog-keys.ts";
 import { ProviderError } from "./contract/errors.ts";
 import type { DetectedServer, EndpointModel, MirrorWarm, SpawnIdentity } from "./contract/runtime.ts";
 import { detectedServerSchema, endpointModelsSchema } from "./contract/runtime.ts";
 import type { ResolverContext } from "./contract/task-resolution.ts";
 import type { InferenceDeps } from "./deps.ts";
-import { resolveEmbed } from "./funnel/resolve-embed.ts";
-import { buildBackends } from "./registry/backends.ts";
-import { createProviderRegistry } from "./registry/providers.ts";
-import { checkAvailability, loadVerdict } from "./resolve/availability.ts";
-import { behaveAs, catalogUrl, detectionUrl, hydrateDetect, serverDetectUrl } from "./resolve/behave-as.ts";
-import { embeddingExecution } from "./resolve/operation-capabilities.ts";
+import { passageCounterOf, planTokenCount } from "./plan/tokens.ts";
 import {
+  behaveAs,
+  catalogUrl,
+  checkAvailability,
   connectionNotFoundMessage,
+  detectionUrl,
   discoveredKind,
+  embeddingExecution,
   endpointMirrorTenant,
+  hydrateDetect,
+  loadVerdict,
   modelInfoApiOf,
   modelTasks,
+  resolveEmbed,
   resolveTask,
   resolveTaskExplanation,
   resolveTaskWithBaseline,
-} from "./resolve/resolve-task.ts";
+  serverDetectUrl,
+} from "./resolve/index.ts";
+import { buildBackends } from "./roles/backends.ts";
 import { createProviderDiagnostics } from "./roles/diagnostics.ts";
 import { createProviderExecutor } from "./roles/executor.ts";
 import { createRoleClientsFor } from "./roles/role-clients.ts";
@@ -74,23 +82,76 @@ export { supportsToolInputExamples } from "./backends/anthropic-messages/model.t
 export { cachePolicyContextOf, responseReplaySupportedFor } from "./backends/http/response-cache.ts";
 export { cacheDepthCovering, preservesCacheBlockEnds, rowIndexAtCacheDepth } from "./backends/wire/cache-control.ts";
 export type { AgentSdkNativeOptions, AgentSdkQuery, AgentSdkSpawn } from "./contract/agent-sdk-native.ts";
-export * from "./contract/index.ts";
+export type { WireCaptureControl } from "./contract/backend.ts";
+export type {
+  AgentSdkSessionId,
+  ChatEvent,
+  ChatHistoryMessage,
+  ChatRequest,
+  ChatResult,
+  ChatRunnerEvent,
+  ChatToolDefinition,
+  ChatToolExecution,
+  ChatToolOffer,
+  ChatTurnInput,
+  ChatTurnTools,
+  ClaudeRuntimeScope,
+  EmbeddingExecution,
+  ForcedToolRoundInput,
+  GeneratedImage,
+  GenerationObservationCallback,
+  ImageGenerateRequest,
+  LocalLightModelSlot,
+  ModelDeltaSink,
+  ProviderErrorKind,
+  ProviderExecutor,
+  ReasoningContentPart,
+  Resolved,
+  ResolvedReasoning,
+  RoleClientsWithSignal,
+  SessionEntryWriter,
+  StoredConnectionRead,
+  StructuredRetrySummary,
+  SummarizeResult,
+  ToolCallInput,
+  VectorWidthMismatch,
+  WireMeta,
+  WireTool,
+} from "./contract/index.ts";
+export {
+  GenerationObservationPersistenceError,
+  generationOf,
+  LOCAL_LIGHT_MODEL_SLOTS,
+  ProviderError,
+  postureOfTask,
+  StructuredOutputError,
+  toolCallPart,
+  toolResultRow,
+  withPresetWindow,
+} from "./contract/index.ts";
 export type { LocalLightModelCache, LocalLightPrefetchTarget } from "./contract/local-light.ts";
 export type { LoadTransformersKernel, LocalLightKernelModule } from "./contract/local-light-kernel.ts";
 export type { ProviderRegistry } from "./contract/registry.ts";
 export type { ResolveArgs, ResolveOutcome } from "./contract/task-resolution.ts";
 export type { BindingStore, ConnectionStore, InferenceDeps, ProviderSnapshot, ProviderStore, SnapshotStore } from "./deps.ts";
-// The label half of the funnel's answer: `resolveChat` says what a turn sends, and this says which rung produced
-// each value. The preset deck and a build step's trace both read it, so neither can drift from the other.
-export { effectiveKnobReadings } from "./funnel/effective-knobs.ts";
-export { resolveCachePolicy } from "./funnel/resolve-cache.ts";
+export { resolveCachePolicy } from "./plan/cache.ts";
 // `resolveCarryReasoning` is exported BESIDE the whole funnel because the chat engine needs exactly one of
 // its answers BEFORE the first wire call: the `conversation` rung materializes prior thinking at the
 // history-build seam, which runs upstream of `resolveChat`. One policy home, two readers (§8.8).
-export { resolveCarryReasoning, resolveChat } from "./funnel/resolve-chat.ts";
-export { resolveSideGenSampling } from "./funnel/resolve-side-gen.ts";
-export { requiresHubModelId, supportsManagedCompaction } from "./resolve/operation-capabilities.ts";
-export { isResolveRefusal, NoConnectionError } from "./resolve/resolve-task.ts";
+export { structuredFitFor } from "./plan/compose.ts";
+export { resolveCarryReasoning } from "./plan/reasoning.ts";
+export { resolveChat } from "./plan/request.ts";
+export { planStructuredFor } from "./plan/structured.ts";
+// The label half of the funnel's answer: `resolveChat` says what a turn sends, and this says which rung produced
+// each value. The preset deck and a build step's trace both read it, so neither can drift from the other.
+export {
+  effectiveKnobReadings,
+  isResolveRefusal,
+  NoConnectionError,
+  requiresHubModelId,
+  resolveSideGenSampling,
+  supportsManagedCompaction,
+} from "./resolve/index.ts";
 // The chat turn's ONE neutral-to-backend projection: a caller hands over a history array and its tools as
 // definitions + an execute callback, and never branches on the connection's wire itself.
 export { toChatRequest, wireToolsOf } from "./roles/chat-request.ts";
@@ -98,8 +159,6 @@ export { toChatRequest, wireToolsOf } from "./roles/chat-request.ts";
 export { carriesForcedToolRound, carriesStructured, forcesToolRound, runStructuredChat, toForcedToolRoundRequest } from "./roles/chat-rounds.ts";
 export { unavailableRefusal } from "./roles/role-clients.ts";
 export { isStructuredTurnFailure, runStructuredTurn } from "./roles/structured-turn.ts";
-
-export { planStructuredFor, structuredFitFor } from "./structured/plan.ts";
 
 const OPENROUTER_CATALOG_KEY = "catalog:openrouter";
 /** The provider row the keyless catalog read is keyed on, and the id its warn line names. */
@@ -149,15 +208,15 @@ function detectStorePrefixes(baseUrl: string | undefined): readonly string[] {
 }
 
 /** Whether the warmed list already states this model's window. */
-function statesWindow(rows: readonly EndpointModel[], modelInfoApi: ModelInfoApi | undefined, model: ModelId): boolean {
-  return rows.some((row) => sameModelId(modelInfoApi, row.id, model) && row.contextLength !== null);
+function statesWindow(rows: readonly EndpointModel[], model: ModelId): boolean {
+  return typeof findModel(rows, model)?.contextLength === "number";
 }
 
 /** The warmed list with the proxy's stated window filled into this model's row, or the lane's row appended when the
  *  list names none for it. */
-function withStatedLane(rows: readonly EndpointModel[], lane: EndpointModel, modelInfoApi: ModelInfoApi | undefined, model: ModelId): EndpointModel[] {
-  const namesModel = (row: EndpointModel): boolean => sameModelId(modelInfoApi, row.id, model);
-  return rows.some(namesModel) ? rows.map((row) => (namesModel(row) ? { ...row, contextLength: lane.contextLength } : row)) : [...rows, lane];
+function withStatedLane(rows: readonly EndpointModel[], lane: EndpointModel, model: ModelId): EndpointModel[] {
+  const named = findModel(rows, model);
+  return named === undefined ? [...rows, lane] : rows.map((row) => (row === named ? { ...row, contextLength: lane.contextLength } : row));
 }
 
 /**
@@ -171,11 +230,10 @@ async function fillStatedLane(args: {
   readonly detected: DetectedServer | null;
   readonly probe: DetectArgs;
   readonly model: ModelId;
-  readonly modelInfoApi: ModelInfoApi | undefined;
   readonly mirror: Mirror<EndpointModel[]>;
   readonly warn: (message: string) => void;
 }): Promise<void> {
-  if (!args.warm.ok || args.detected?.proxy === undefined || statesWindow(args.warm.value, args.modelInfoApi, args.model)) {
+  if (!args.warm.ok || args.detected?.proxy === undefined || statesWindow(args.warm.value, args.model)) {
     return;
   }
   let lane: EndpointModel | undefined;
@@ -186,13 +244,15 @@ async function fillStatedLane(args: {
     return;
   }
   if (lane !== undefined) {
-    await args.mirror.amend((rows) => withStatedLane(rows, lane, args.modelInfoApi, args.model));
+    await args.mirror.amend((rows) => withStatedLane(rows, lane, args.model));
   }
 }
 
 export async function createInferenceRuntime(deps: InferenceDeps): Promise<InferenceRuntime> {
   const registry = await createProviderRegistry(deps.providerStore);
-  const built = buildBackends(deps);
+  // Scoped capture is the runtime's own: it holds the control the operator arms, so the sink sees nothing until then.
+  const wireCapture = deps.captureWire !== undefined && deps.captureWireScoped === true ? createWireCaptureScope() : undefined;
+  const built = buildBackends(deps, wireCapture);
   const fetchImpl = deps.sdkFetch;
   // `warn` is WRAPPED, never passed as a bare method reference: pino's level methods read `this[writeSym]`, so a
   // detached `deps.log.warn` throws `TypeError: this[writeSym] is not a function` the first time it is CALLED —
@@ -343,7 +403,8 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
   // refreshed list (new rows) never joins, or is overwritten by, a probe that started on the list it replaced.
   const modelProbes = new WeakMap<EndpointModel, Promise<void>>();
   const probeUnprobedModel = (mirror: Mirror<EndpointModel[]>, args: EndpointFetchArgs, model: string): Promise<void> => {
-    const row = mirror.get()?.find((candidate) => sameModelId(args.modelInfoApi, candidate.id, model));
+    const listed = mirror.get();
+    const row = listed === null ? undefined : findModel(listed, model);
     if (row === undefined || row.probed === true) {
       return Promise.resolve();
     }
@@ -419,7 +480,8 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
     // Behind a proxy every dial that can reach the model's server (the list, its probe) waits on the proxy saying
     // the model is loaded, because its pass-through starts a stopped one; until then only the stored list is read, so a
     // restarted process keeps the window a loaded model stated.
-    const held = (await mirror.hydrate())?.find((row) => sameModelId(modelInfoApi, row.id, connection.model));
+    const hydrated = await mirror.hydrate();
+    const held = hydrated === null ? undefined : findModel(hydrated, connection.model);
     if (
       listUrl !== baseUrl &&
       held?.probed !== true &&
@@ -440,7 +502,6 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
         signal: sharedWarmSignal(),
       },
       model: connection.model,
-      modelInfoApi,
       mirror,
       warn,
     });
@@ -566,6 +627,7 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
     loadVerdict: (resolved) => loadVerdict(built.localLight.loadFailed, resolved),
     modelKind: async (connection): Promise<ModelKind> => (await discoveredKind(ctx, connection)) ?? DEFAULT_MODEL_KIND,
     executor,
+    wireCapture,
     embeddingExecution,
     modelTasks: (connection, options) => modelTasks(ctx, connection, options),
     capabilities: {
@@ -641,8 +703,9 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
       // A preview has no turn behind it, so behind a proxy each count first asks whether the model is loaded; a stopped
       // one fails the count and the fit falls back to its estimate.
       passageCounter: (resolved, use) =>
-        labelledCounter(
-          passageCounterFor(
+        passageCounterOf(
+          planTokenCount(resolved),
+          measureTokensFor(
             use === "turn" || resolved.modelServerUrl === undefined || resolved.baseUrl === null
               ? fetchImpl
               : whileLoaded(

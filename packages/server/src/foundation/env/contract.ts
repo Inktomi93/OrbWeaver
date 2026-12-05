@@ -68,7 +68,7 @@ export type DiagnosticsExposure = (typeof DIAGNOSTICS_EXPOSURES)[number];
 export interface DiagnosticsPostureInput {
   readonly debugToken: string | undefined;
   readonly ipAllowlist: string | undefined;
-  readonly wireCapture: "on" | "off";
+  readonly wireCapture: "on" | "scoped" | "off";
   readonly rpgTrace: "on" | "off";
 }
 

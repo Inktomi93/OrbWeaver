@@ -74,9 +74,12 @@ export type ReachabilityProbe = (args: {
   readonly sleepPath: string | undefined;
 }) => Promise<Reachability>;
 
+/** A listed model id. A blank one names no model and has no model key, so a row carrying one is unreadable. */
+export const listedIdSchema = z.string().regex(/\S/u, "the id is blank");
+
 const endpointModelSchema = z
   .object({
-    id: z.string(),
+    id: listedIdSchema,
     /** The display name a hosted list states beside the id. */
     name: z.string().min(1).optional(),
     contextLength: z.number().positive().nullable(),
@@ -294,6 +297,9 @@ export interface InferenceDeps {
   readonly bindings: BindingStore;
   readonly providerStore: ProviderStore;
   readonly captureWire?: WireCaptureSink | undefined;
+  /** Capture only what an operator armed on the runtime's `wireCapture`. Absent or false ⇒ the sink sees every send, the
+   *  server-wide switch. Meaningless without a sink. */
+  readonly captureWireScoped?: boolean | undefined;
   readonly captureWireReply?: boolean | undefined;
   readonly imageToPng?: ImageToPng | undefined;
   readonly agentSdk: {

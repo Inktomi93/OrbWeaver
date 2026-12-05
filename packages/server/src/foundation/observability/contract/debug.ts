@@ -1,7 +1,7 @@
 import type { RpgTraceRecord } from "@orb/contracts/rpg";
 import type { GetEffectiveConfigOp, GlobalSettingView } from "@orb/contracts/settings";
 import type { DatabaseHandle } from "@orb/db/wiring";
-import type { InferenceDeps } from "@orb/inference";
+import type { InferenceDeps, WireCaptureControl } from "@orb/inference";
 import type { ChatId, UserId } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
 import type { Context } from "hono";
@@ -61,6 +61,8 @@ export interface DebugRoutesOptions {
   effectiveConfig?: GetEffectiveConfigOp;
   /** The live capture decision for both wire reads; compose makes it, so foundation never re-reads the knob. */
   readonly wireCaptureEnabled: () => boolean;
+  /** The scoped capture's control, present only when compose built the runtime scoped (`WIRE_CAPTURE=scoped`). */
+  readonly wireCaptureScope?: WireCaptureControl;
   auth?: DebugAuthOptions | string;
   /** The root's logger the probes' warnings fall back to outside a request. */
   readonly log: Logger;

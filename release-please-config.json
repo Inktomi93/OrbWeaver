@@ -99,7 +99,6 @@
         "packages/db",
         "packages/default-content",
         "packages/inference",
-        "packages/inference-next",
         "packages/kit",
         "packages/server",
         "packages/showcase-plugins",

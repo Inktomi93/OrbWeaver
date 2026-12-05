@@ -78,7 +78,7 @@
 // on a request whose signal is still quiet keeps `trpc.unhandled`, and so does any abandoned mutation.
 
 import type { ProviderFailureReason } from "@orb/contracts/chat";
-import { PROVIDER_FAILURE_REASON_PREFIX, RATE_LIMIT_RESETS_AT_DETAIL_KEY } from "@orb/contracts/chat";
+import { AUTO_ROUTE_DETAIL_KEY, PROVIDER_FAILURE_REASON_PREFIX, RATE_LIMIT_RESETS_AT_DETAIL_KEY } from "@orb/contracts/chat";
 import type { ProviderErrorKind } from "@orb/inference";
 import { ProviderError } from "@orb/inference";
 import type { DomainOperationDetail } from "@orb/kit/errors";
@@ -273,6 +273,11 @@ export function domainReason(error: { cause?: unknown }): string | undefined {
 export function domainDetail(error: { cause?: unknown }): DomainOperationDetail | undefined {
   if (error.cause instanceof ProviderError && error.cause.kind === "rate_limit" && error.cause.resetsAt !== undefined) {
     return { [RATE_LIMIT_RESETS_AT_DETAIL_KEY]: error.cause.resetsAt };
+  }
+  // The route only, never the connection's id: a member's copy of the error would otherwise carry the host's row.
+  const offer = error.cause instanceof ProviderError ? error.cause.routeOffer : undefined;
+  if (offer !== undefined && offer.auto !== null) {
+    return { [AUTO_ROUTE_DETAIL_KEY]: offer.auto };
   }
   return error.cause instanceof DomainOperationError ? error.cause.detail : undefined;
 }

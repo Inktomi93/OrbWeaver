@@ -99,7 +99,7 @@ export const WARNING_CODE = {
   // a diagnostic for the wire-outcome record and the log, never a room notice.
   unmodelledWireField: "unmodelled_wire_field",
   // A chat request stated a field the route has no channel for (the witness table in
-  // `packages/inference-next/src/backends/wire/chat-request-witness.ts`), so the value changed nothing. `field` names it and
+  // `packages/inference/src/backends/wire/chat-request-witness.ts`), so the value changed nothing. `field` names it and
   // `route` the provider and api. Like `unmodelled_wire_field`, it is a diagnostic for the wire-outcome record and the
   // log, never a room notice.
   requestFieldDropped: "request_field_dropped",

@@ -19,8 +19,9 @@ import { builtinProvider } from "@orb/contracts/inference";
 import type { Resolved } from "#contract";
 import { ProviderError } from "#contract";
 import type { AnthropicCall } from "#src/contract/anthropic-backend.ts";
+import { responseCacheHeaders } from "../http/response-cache.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
-import { wrapFetch } from "../v4/fetch.ts";
+import { captureOf, wrapFetch } from "../v4/fetch.ts";
 
 const V1_PATH = "/v1";
 const TRAILING_SLASH_RE = /\/$/u;
@@ -70,6 +71,8 @@ export function anthropicModelFor(call: AnthropicCall): LanguageModelV4 {
   const provider = createAnthropic({
     baseURL: anthropicBaseUrl(connection, call.label),
     ...(connection.credential.secret !== null ? { apiKey: connection.credential.secret } : {}),
+    // OpenRouter's response replay covers `/messages` (https://openrouter.ai/docs/guides/features/response-caching).
+    ...(call.cachePolicy?.replay.supported === true ? { headers: responseCacheHeaders({ plan: call.cachePolicy }) } : {}),
     fetch: wrapFetch({
       fetch: deps.fetch,
       secrets: resolvedScrubSet(connection),
@@ -78,20 +81,7 @@ export function anthropicModelFor(call: AnthropicCall): LanguageModelV4 {
       reasoningKeys: undefined,
       translateResponse: call.translateResponse,
       ...(planned !== undefined ? { shapeBody: (body: Record<string, unknown>): Record<string, unknown> => withPlannedSchema(body, planned) } : {}),
-      ...(deps.captureWire !== undefined
-        ? {
-            capture: {
-              sink: deps.captureWire,
-              chatId: call.chatId,
-              buddyStep: call.buddyStep,
-              api: call.api,
-              wire: connection.wire,
-              providerId: connection.providerId,
-              model: connection.model,
-              reply: deps.captureWireReply === true,
-            },
-          }
-        : {}),
+      capture: captureOf(deps, call),
     }),
   });
   return provider.chat(connection.model);
