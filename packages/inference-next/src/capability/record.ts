@@ -27,7 +27,12 @@ type ValueOutcome = Extract<AttemptOutcome, "stated" | "estimated">;
 /** The stages that compute a leaf from other leaves rather than read it from a source. */
 const DERIVATION_STAGES = ["input-limit", "rerank-min-window"] as const;
 export type DerivationStage = (typeof DERIVATION_STAGES)[number];
-export type RecordSource = FactSource | DerivationStage;
+
+/** The evidence tiers this package adds to the shipped ladder. They join `EVIDENCE_TIERS` and the explain wire's sources
+ *  at the swap: in contracts now they would widen the live package's fold (step 6 of the model-facts plan). */
+const PACKAGE_TIERS = ["sibling-route"] as const;
+export type PackageTier = (typeof PACKAGE_TIERS)[number];
+export type RecordSource = FactSource | PackageTier | DerivationStage;
 
 /** What a source is to the record: `tier` evidence (and the floors) always explains, a post-fold `stage` explains only
  *  where it changed a value, and a `derivation` computes a leaf and has no wire source. */
@@ -46,17 +51,21 @@ export const SOURCE_ROLES = {
   "trained-window": "stage",
   "served-window": "stage",
   route: "stage",
+  "sibling-route": "tier",
   "input-limit": "derivation",
   "rerank-min-window": "derivation",
 } as const satisfies Record<RecordSource, SourceRole>;
 
-function isDerivation(source: RecordSource): source is DerivationStage {
-  return DERIVATION_STAGES.some((stage) => stage === source);
+/** The sources the explain wire has no word for: a derivation, and a tier this package adds before the swap. */
+const UNWIRED_SOURCES: readonly (DerivationStage | PackageTier)[] = [...DERIVATION_STAGES, ...PACKAGE_TIERS];
+
+function isWireSource(source: RecordSource): source is FactSource {
+  return !UNWIRED_SOURCES.some((unwired) => unwired === source);
 }
 
-/** The source an attempt names on the wire, or `undefined` for a derivation, which the wire has no word for. */
+/** The source an attempt names on the wire, or `undefined` for a source the wire has no word for. */
 export function wireSourceOf(source: RecordSource): FactSource | undefined {
-  return isDerivation(source) ? undefined : source;
+  return isWireSource(source) ? source : undefined;
 }
 
 interface AttemptBase {

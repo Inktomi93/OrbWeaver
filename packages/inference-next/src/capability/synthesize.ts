@@ -1,6 +1,6 @@
-// The capability synthesis: ONE fold over the evidence bundle in `EVIDENCE_TIERS` order (§6.2), written into the fact
-// record (`record.ts`), which is its only output. The kind floor seeds every leaf as a guess; each tier's patch adds an
-// attempt on every leaf it states, at the granularity `LEAF_GRANULARITY` declares. `declared` WINS over a dated
+// The capability synthesis: ONE fold over the evidence bundle in `EVIDENCE_TIERS` order (§6.2), with this package's
+// `sibling-route` tier directly below `curated`, written into the fact record (`record.ts`), which is its only output.
+// The kind floor seeds every leaf as a guess; each tier's patch adds an attempt on every leaf it states, at the granularity `LEAF_GRANULARITY` declares. `declared` WINS over a dated
 // measurement WITH a `declared_overrides_measured` warning naming the field: the user's box is the truth about the
 // user's box; a shipped measurement describes OUR probe of SOME deployment.
 //
@@ -21,7 +21,7 @@ import type { CapabilityOverride, EmbeddingCapability, EvidenceTier, ModelKind, 
 import { EMBEDDING_FLOOR, EVIDENCE_TIERS, GENERATION_FLOOR, RERANK_FLOOR, RERANK_MIN_WINDOW_TOKENS } from "@orb/contracts/inference";
 import type { Evidence } from "../contract/capability.ts";
 import { assertNever } from "../contract/errors.ts";
-import type { CapabilityRecord } from "./record.ts";
+import type { CapabilityRecord, PackageTier } from "./record.ts";
 import { derive, FoldWriter, valuesOf, winnerAt } from "./record.ts";
 
 type GenerationPatch = NonNullable<CapabilityOverride["generation"]>;
@@ -29,11 +29,28 @@ type GenerationPatch = NonNullable<CapabilityOverride["generation"]>;
 /** The tiers that carry evidence rows. The kind floor is code, seeded before the fold. */
 type FoldTier = Exclude<EvidenceTier, "family-floor" | "kind-floor">;
 
-/** The fold applies the lowest tier first, so a higher tier overrides it: the reverse of `EVIDENCE_TIERS`. */
-const FOLD_ORDER: readonly FoldTier[] = EVIDENCE_TIERS.filter((tier): tier is FoldTier => tier !== "family-floor" && tier !== "kind-floor").toReversed();
+/** This package's ladder: the evidence tiers with the package's own placed, `sibling-route` directly below `curated`. */
+type LadderTier = FoldTier | PackageTier;
+
+/** Where each shipped tier sits in this package's ladder, highest first; the two floors are seeded, never folded. */
+const LADDER_PLACES = {
+  declared: ["declared"],
+  measured: ["measured"],
+  advertised: ["advertised"],
+  curated: ["curated", "sibling-route"],
+  "family-floor": [],
+  "kind-floor": [],
+} as const satisfies Record<EvidenceTier, readonly LadderTier[]>;
+
+/** The fold applies the lowest tier first, so a higher tier overrides it: the reverse of the ladder. */
+const FOLD_ORDER: readonly LadderTier[] = EVIDENCE_TIERS.flatMap((tier): readonly LadderTier[] => LADDER_PLACES[tier]).toReversed();
 
 /** The generation leaves a model list never states, so its silence is no miss about them. */
 const CATALOG_SILENT_GENERATION = [["turns"]] as const;
+
+/** The sibling-route tier is generation-only: an embedding or rerank leaf is hashed into a persisted generation id, so a
+ *  value copied from another route would move a live vector space (decision 6 of the model-facts plan). */
+const NO_SIBLING: readonly never[] = [];
 
 /** What the fold hands the resolver: the record, and the warnings the fold raised. */
 export interface SynthesizedRecord {
@@ -59,7 +76,7 @@ function patchesByTier<P extends object>(
 }
 
 /** Every patch, lowest tier first. */
-function inFoldOrder<P>(byTier: Record<FoldTier, readonly P[]>): readonly P[] {
+function inFoldOrder<P>(byTier: Record<LadderTier, readonly P[]>): readonly P[] {
   return FOLD_ORDER.flatMap((tier) => byTier[tier]);
 }
 
@@ -89,18 +106,22 @@ function synthesizeGeneration(evidence: Evidence): SynthesizedRecord {
   const writer = new FoldWriter("generation", GENERATION_FLOOR);
   const declared = evidence.declared?.generation;
   const byTier = patchesByTier(evidence, (row) => row.generation, evidence.advertised as GenerationPatch | undefined, declared);
+  const ladder: Record<LadderTier, readonly GenerationPatch[]> = {
+    ...byTier,
+    "sibling-route": evidence.siblingRoute === undefined ? [] : [evidence.siblingRoute],
+  };
   for (const tier of FOLD_ORDER) {
     // A list that WAS read and carries no row for this model is a named miss a guessed floor below it can cite. A wire
     // that reads no list, or a mirror the warm could not fill, has no catalog to miss.
     if (tier === "advertised" && byTier.advertised.length === 0 && evidence.catalogRead) {
       writer.catalogMiss(CATALOG_SILENT_GENERATION);
     }
-    for (const patch of byTier[tier]) {
+    for (const patch of ladder[tier]) {
       writer.patch(tier, tier === "advertised" ? budgetOverEffortMode(writer.record(), patch) : patch);
     }
   }
   return {
-    record: withInputLimit(writer.record(), inFoldOrder(byTier)),
+    record: withInputLimit(writer.record(), inFoldOrder(ladder)),
     warnings: declaredOverridesMeasured(declared, byTier.measured),
   };
 }
@@ -128,7 +149,7 @@ function synthesizeEmbedding(evidence: Evidence): SynthesizedRecord {
   const writer = new FoldWriter("embedding", EMBEDDING_FLOOR);
   const declared = evidence.declared?.embedding;
   const byTier = patchesByTier(evidence, (row) => row.embedding, evidence.advertised as Partial<EmbeddingCapability> | undefined, declared);
-  writeInFoldOrder(writer, byTier);
+  writeInFoldOrder(writer, { ...byTier, "sibling-route": NO_SIBLING });
   return { record: writer.record(), warnings: declaredOverridesMeasured(declared, byTier.measured) };
 }
 
@@ -136,12 +157,12 @@ function synthesizeRerank(evidence: Evidence): SynthesizedRecord {
   const writer = new FoldWriter("rerank", RERANK_FLOOR);
   const declared = evidence.declared?.rerank;
   const byTier = patchesByTier(evidence, (row) => row.rerank, evidence.advertised as Partial<RerankCapability> | undefined, declared);
-  writeInFoldOrder(writer, byTier);
+  writeInFoldOrder(writer, { ...byTier, "sibling-route": NO_SIBLING });
   return { record: withMinimumWindow(writer.record()), warnings: declaredOverridesMeasured(declared, byTier.measured) };
 }
 
 /** Every patch into the record, lowest tier first, each filed under its tier. */
-function writeInFoldOrder(writer: FoldWriter, byTier: Record<FoldTier, readonly Readonly<Record<string, unknown>>[]>): void {
+function writeInFoldOrder(writer: FoldWriter, byTier: Record<LadderTier, readonly Readonly<Record<string, unknown>>[]>): void {
   for (const tier of FOLD_ORDER) {
     for (const patch of byTier[tier]) {
       writer.patch(tier, patch);

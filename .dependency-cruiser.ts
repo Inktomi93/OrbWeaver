@@ -1016,7 +1016,9 @@ const TEST_CONSTANT_HOMES = {
   "packages/inference-next/src/capability/sources/measured/loader.ts":
     "measuredRows: the measured-row lookup its suite drives over a route key the shipped OpenRouter provider has no second route for, which no inference door forwards",
   "packages/inference-next/src/identity/model-key.ts":
-    "modelKeyOf, sameModel and findModel: the model-key fold its unit, property and mutation suites drive over every spelling, which no inference door forwards because nothing outside the package keys a model",
+    "modelKeyOf, sameModel, findModel and findSiblingModel: the model-key fold its unit, property and mutation suites drive over every spelling, which no inference door forwards because nothing outside the package keys a model",
+  "packages/inference-next/src/capability/sources/sibling-route/openrouter.ts":
+    "siblingFromOpenRouter: the sibling-route whitelist its unit and mutation suites drive over catalog rows no shipped route lists, which no inference door forwards until the swap",
   "packages/inference-next/src/capability/record.ts":
     "the fact record, its per-block types and projection, and restate, factsOf, attemptsAt, winnerAt and wireSourceOf: the record's type case, leaf walk, round-trip property and mutation suites name the internal record, which no inference door forwards until the swap",
   "packages/inference-next/src/capability/synthesize.ts":
