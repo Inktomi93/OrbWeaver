@@ -1,11 +1,11 @@
 // The `agent-sdk` wire's sealed backend (§8.4): the bundled Claude runtime, per user, signed in with the
 // connection's own subscription token or Anthropic API key (D372). Serves chat / summarize / structured + `verifyAuth`
-// + the daemon catalog (`listModels`).
+// + the daemon catalog (`catalog`, which the runtime's shared catalog warm reads).
 // The SDK is this backend's PRIVATE dep — it never leaks upward (D8). Registration of the wire is "the bundled
 // `claude` executable resolves" (`deps.env.claudeExecutable`), decided by the registry, not here.
 
 import { createSdkMcpServer, query, tool } from "@anthropic-ai/claude-agent-sdk";
-import type { AgentSdkModel, ModelCatalogEntry, ModelListing } from "@orb/contracts/inference";
+import type { AgentSdkModel, ModelCatalogEntry } from "@orb/contracts/inference";
 import { providerIdSchema } from "@orb/contracts/inference";
 import type { SummarizeResult, VerifyAuthResult } from "@orb/contracts/providers";
 import type {
@@ -13,7 +13,6 @@ import type {
   ChatRequest,
   ChatResult,
   DiagnosticRequestCommon,
-  ListModelsRequest,
   ProviderBackend,
   Resolved,
   SpawnIdentity,
@@ -24,8 +23,7 @@ import { ProviderError } from "#contract";
 import type { AgentSdkBackend, AgentSdkBackendDeps, AgentSdkDeps, AgentToolSpec, ClaudeRuntimeOverrides } from "#src/contract/agent-sdk-backend.ts";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import { imageNormalizerFor } from "#src/plan/media.ts";
-import { resolvedScrubSet } from "../http/sanitize.ts";
-import { bareCatalogEntry, failedListing, listingOf } from "../wire/model-listing.ts";
+import { bareCatalogEntry } from "../wire/model-listing.ts";
 import { fetchAgentSdkModels, verifyAuth } from "./catalog.ts";
 import { buildClaudeSdkEnv, claudeChildCredential } from "./env.ts";
 import { createAgentSdkExecution } from "./execution.ts";
@@ -91,14 +89,6 @@ export function createAgentSdkBackend(deps: AgentSdkBackendDeps): AgentSdkBacken
     summarize: sideGen,
     structured: sideGen,
     verifyAuth: (req: DiagnosticRequestCommon): Promise<VerifyAuthResult> => verifyAuth(req, resolved),
-    listModels: async (req: ListModelsRequest): Promise<ModelListing> => {
-      try {
-        const models = await fetchAgentSdkModels(req.connection, resolved, logFor(req.connection), req.signal);
-        return listingOf(models.map(agentSdkCatalogEntry));
-      } catch (err) {
-        return failedListing(err, resolvedScrubSet({ credential: req.connection.credential, transport: null }));
-      }
-    },
   };
   return {
     backend,
