@@ -87,6 +87,7 @@ export {
   SDK_SCRIPT_IDENTITY_TYPE,
   sdkPrivateDiagnosticResultSchema,
 } from "./sdk-process.ts";
+export { SDK_CATALOG_RELEASE_TYPE } from "./sdk-scenario.ts";
 export { SECRET_BOX_TEST_KEY } from "./secret-box-key.ts";
 export {
   PROCESS_ROUTES,

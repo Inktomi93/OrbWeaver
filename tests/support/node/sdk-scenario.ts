@@ -13,6 +13,8 @@ export const SDK_STATS_THINKING = "The subscription keeper weighs this reply.";
 export const SDK_STATS_REPLY = "The native subscription reply retains its receipt.";
 export const SDK_STATS_CACHE_1H = 4096;
 
+/** The stdin line a case writes to a child whose catalog reply is held (`catalogHold`) to let that reply out. */
+export const SDK_CATALOG_RELEASE_TYPE = "orb_test_catalog_release";
 export const SDK_SCENARIO_ARG = "--orb-sdk-scenario=";
 export const SDK_CHILD_RECEIPT = "orb-sdk-child:";
 
@@ -51,6 +53,8 @@ const sdkFramesSchema = z.object({
   frames: z.array(z.record(z.string(), z.unknown())).optional(),
   models: z.array(z.record(z.string(), z.unknown())).optional(),
   catalogError: z.string().optional(),
+  /** Answer the model catalog only once the case writes the {@link SDK_CATALOG_RELEASE_TYPE} line, so it can act while a listing is in flight. */
+  catalogHold: z.literal(true).optional(),
   hang: z.boolean().optional(),
   delayMs: z.number().optional(),
   /** Ask every in-process MCP server the turn mounted what it offers, and state the answer as the assistant's text. */

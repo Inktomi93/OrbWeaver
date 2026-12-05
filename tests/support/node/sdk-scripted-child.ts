@@ -20,6 +20,7 @@ import { parseSdkStdinMessage, readSdkProcessInput, readSdkResumeTranscript, sdk
 import type { SdkFrames, SdkPolicy, SdkReceipt, SdkScriptedReply } from "./sdk-scenario.ts";
 import {
   modelUsageSchema,
+  SDK_CATALOG_RELEASE_TYPE,
   SDK_CHILD_RECEIPT,
   SDK_ROOM_MARKER,
   SDK_ROOM_MODEL,
@@ -442,14 +443,29 @@ interface FramesSession {
   readonly stream: FrameStream;
   readonly servers: string[];
   probe: McpProbe | null;
+  /** Whether the case has let a held catalog reply out, and the initialize request still waiting on that. */
+  released: boolean;
+  held: { readonly requestId: string | undefined } | null;
 }
 
 // One stdin line of a frames scenario. True once the scenario has answered for good.
 async function framesLine(session: FramesSession, line: string): Promise<boolean> {
   const { scenario, input, stream } = session;
   const message = framesInputSchema.parse(JSON.parse(line));
+  if (message.type === SDK_CATALOG_RELEASE_TYPE) {
+    session.released = true;
+    if (session.held !== null) {
+      writeLine({ type: "control_response", response: catalogReply(scenario, session.held.requestId) });
+      session.held = null;
+    }
+    return false;
+  }
   if (message.type === "control_request" && message.request?.subtype === "initialize") {
     session.servers.push(...(message.request.sdkMcpServers ?? []));
+    if (scenario.catalogHold === true && !session.released) {
+      session.held = { requestId: message["request_id"] };
+      return false;
+    }
     writeLine({ type: "control_response", response: catalogReply(scenario, message["request_id"]) });
     return false;
   }
@@ -472,7 +488,15 @@ async function framesLine(session: FramesSession, line: string): Promise<boolean
 }
 
 async function serveFrames(scenario: SdkFrames, input: SdkScriptInput): Promise<void> {
-  const session: FramesSession = { scenario, input, stream: { uuid: input.frameId("stream"), index: 0 }, servers: [], probe: null };
+  const session: FramesSession = {
+    scenario,
+    input,
+    stream: { uuid: input.frameId("stream"), index: 0 },
+    servers: [],
+    probe: null,
+    released: false,
+    held: null,
+  };
   for await (const line of input.lines) {
     if (await framesLine(session, line)) {
       return;
