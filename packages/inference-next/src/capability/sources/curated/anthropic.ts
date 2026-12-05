@@ -27,6 +27,7 @@ const PREFILL_MODELS = "^(anthropic/)?claude[-/](sonnet-4([-.]5)?|opus-4[-.][15]
 const UNCHECKED_GENERATIONS = "(instant|[123])([-.].*)?|opus-4([-.][015678])?|sonnet-4([-.][056])?|haiku-4[-.]5|(opus|sonnet|fable|mythos)-5";
 const UNCHECKED_MODELS = `(${UNCHECKED_GENERATIONS})(:[a-z-]+)?$`;
 
+const HAIKU_5_5 = "^(anthropic/)?claude[-/].*haiku-5[-.]5(?![0-9])";
 const SONNET_5_5 = "^(anthropic/)?claude[-/].*sonnet-5[-.]5(?![0-9])";
 
 const REQUEST_CACHE = {
@@ -734,6 +735,23 @@ export const anthropicRows = [
       tier: "curated",
       dated: "2026-09-23",
       cite: "the Claude runtime exposes no sampler knob (chat-models.ts `sampling: {}` on every entry); the funnel drops each preset knob with sampling_knob_dropped; window = runtime-reported contextWindow with the 1M pin set: 200,000 (claude-opus-5 session 00e4fcde-278d-4b8a-b81b-bd1d38275462, claude-sonnet-5 4080457f-12cb-43c4-8084-af4da34fe705), 1,000,000 without it (9d89eb4f-05b1-4d1f-85c2-b8baafb194f5)",
+    },
+  },
+  {
+    match: { model: HAIKU_5_5, provider: "anthropic", wire: "anthropic-messages" },
+    features: {
+      pricing: {
+        inputPerMTok: 0.1,
+        outputPerMTok: 0.5,
+        cacheReadPerMTok: 0.01,
+        cacheWritePerMTok: 0.125,
+        tiers: [{ minPromptTokens: 100_000, inputPerMTok: 0.5, outputPerMTok: 2.5, cacheReadPerMTok: 0.05, cacheWritePerMTok: 0.625 }],
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-04",
+      cite: "https://platform.claude.com/docs/en/about-claude/pricing#long-context-pricing: Claude Haiku 5.5 charges $0.10 input, $0.125 5m cache write, $0.01 cache read and $0.50 output per MTok for prompts up to 100,000 tokens and $0.50, $0.625, $0.05 and $2.50 above, the prompt counting cache reads and writes; the 1h write rate is not the one a turn sends",
     },
   },
 ] as const satisfies readonly CapabilityOverrideInput[];
