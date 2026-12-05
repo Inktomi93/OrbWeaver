@@ -24,6 +24,7 @@ const FULL = {
   width: { stated: 1024, measured: 768 },
   violations: [{ kind: "vendor-refused", mode: "hosted-common", rule: "oneOf" }],
   partialItems: [FINISHED_ITEM, undefined],
+  routeOffer: { pinned: "chat-completions", auto: "responses" },
   cause: new Error("the transport failure"),
 } satisfies Required<Init>;
 

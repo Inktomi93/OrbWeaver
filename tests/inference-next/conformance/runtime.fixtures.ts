@@ -398,7 +398,9 @@ async function chatRequestFor(root: ServerTestHarness, route: ChatRoute, options
 export function conformanceRoot(options: Parameters<typeof createRuntimeRoot>[0] = {}): Promise<ServerTestHarness> {
   return createRuntimeRoot({
     ids,
-    env: { [AUTH_MODE_KEY]: "single-user", [AUTH_FALLBACK_KEY]: "owner" },
+    // The first authed request (the wire-capture read) would seed the default cards and personas in the background and
+    // the root would wait for that at disposal: roughly half a second per turn, for content no provider case reads.
+    env: { [AUTH_MODE_KEY]: "single-user", [AUTH_FALLBACK_KEY]: "owner", ["SEED_CONTENT"]: "off" },
     physicalPeer: () => "127.0.0.1",
     wireCapture: true,
     // The `provider.*` receipts ride the ring at debug level; the suites reading `receipts` need them held.
@@ -473,18 +475,14 @@ export async function driveRouteTurn(
   const sent: RecordedRequest[] = [];
   const model = modelForWire(route.wire);
   using plans = new DisposableStack();
-  // A counter of its own: the module's shared one is the parity harness's, which the old package's fixtures mirror
-  // turn for turn, and a turn only this package runs would leave the two sides minting different ids.
-  const ownIds = { ids: createSeededIds() };
   await using root = await conformanceRoot(
     route.wire === "agent-sdk"
       ? {
-          ...ownIds,
           sdkSpawn: physicalSdkScenario({
             frames: script.structuredOutput === undefined ? agentSdkFrames(script, model) : agentSdkStructuredFrames(model, script.structuredOutput),
           }).spawn,
         }
-      : { ...ownIds, providerFetch: plans.use(scriptedResponses([() => eventResponse(hostedScript(route, script))], sent)).execute },
+      : { providerFetch: plans.use(scriptedResponses([() => eventResponse(hostedScript(route, script))], sent)).execute },
   );
   const chatId = await seedRecallRoom(await root.internalCallerFor(root.ownerId));
   const turn = await root.app.runtime.executor.runChatTurn(await build(root, chatId));
@@ -497,19 +495,24 @@ export async function driveRouteTurn(
 
 /** The parity harness's comparable observation for one chat route: the resolved capability the fixture handed the
  *  backend, and the first body that backend put on the wire. One root, one turn — the same request builder the chat
- *  cells drive, so a parity difference is a difference in the package and not in how the two were asked. */
+ *  cells drive, so a parity difference is a difference in the package and not in how the two were asked.
+ *
+ *  The observation draws from a seeded sequence of its own. The module's shared counter moves with every other file this
+ *  worker ran on the same fixtures (the project shares one module registry per worker), so a body that carries a chat or
+ *  owner id would name a position in that history instead of the turn. */
 export async function observeChatArm(cell: Wire | ChatRoute): Promise<{ readonly resolved: Capability; readonly body: JsonValue }> {
   const route = routeOf(cell);
   const script: ChatScript = { deltas: ["Con", "form", "ance."], stop: "stop", tokensIn: 11, tokensOut: 7 };
+  const ownIds = { ids: createSeededIds() };
   // The scripted reply belongs to the wire that spends it. An agent-sdk turn spends the spawned scenario's plan, so
   // building a hosted plan there leaves it unused and its disposal error outranks the turn's own result.
   if (route.wire === "agent-sdk") {
-    await using sdk = await conformanceRoot({ sdkSpawn: physicalSdkScenario({ frames: agentSdkFrames(script, modelForWire(route.wire)) }).spawn });
+    await using sdk = await conformanceRoot({ ...ownIds, sdkSpawn: physicalSdkScenario({ frames: agentSdkFrames(script, modelForWire(route.wire)) }).spawn });
     return await observationOf(sdk, route, script);
   }
   using plans = new DisposableStack();
   const providerFetch = plans.use(scriptedResponses([(): Response => eventResponse(hostedScript(route, script))])).execute;
-  await using root = await conformanceRoot({ providerFetch });
+  await using root = await conformanceRoot({ ...ownIds, providerFetch });
   return await observationOf(root, route, script);
 }
 
