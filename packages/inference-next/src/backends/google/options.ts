@@ -1,11 +1,10 @@
 import type { JSONObject, LanguageModelV4CallOptions } from "@ai-sdk/provider";
 import type { GenerationCapability, ImageDetail, ResolvedWarning } from "@orb/contracts/inference";
-import type { GoogleChatRequest, Resolved, ResolvedChatKnobs, ResolvedReasoning } from "#contract";
+import type { GoogleChatRequest, Resolved } from "#contract";
 import { ProviderError } from "#contract";
+import type { ComposedTurn } from "#src/contract/compose.ts";
 import type { StructuredAsk } from "#src/contract/structured.ts";
-import { resolveCachePolicy } from "#src/plan/cache.ts";
-import { cachePolicyContextOf } from "../http/response-cache.ts";
-import { standardSampling } from "../v4/options.ts";
+import { plannedOptions, standardSampling } from "../v4/options.ts";
 import { GOOGLE_KEY } from "./model.ts";
 
 const GOOGLE_EXTRA_KEYS = new Set(["cachedContent", "safetySettings", "threshold", "audioTimestamp", "mediaResolution", "imageConfig"]);
@@ -61,20 +60,6 @@ function googleMediaResolution(req: GoogleChatRequest): JSONObject {
   return resolution === null || !carriesImage ? {} : { mediaResolution: resolution };
 }
 
-/** Model reasoning facts are resolved before the native transport spells them. */
-function googleThinking(reasoning: ResolvedReasoning): JSONObject {
-  if (reasoning.mode === "none") {
-    return {};
-  }
-  if (!reasoning.enabled) {
-    return reasoning.offChosen === true ? { thinkingConfig: { thinkingBudget: 0 } } : {};
-  }
-  if (reasoning.mode === "budget") {
-    return { thinkingConfig: { includeThoughts: true, thinkingBudget: reasoning.budgetTokens ?? -1 } };
-  }
-  return { thinkingConfig: { includeThoughts: true, ...(reasoning.effort === undefined ? {} : { thinkingLevel: reasoning.effort }) } };
-}
-
 /** The turn's tools and tool choice, or neither where the model takes no function tools (said, not dropped). */
 export function googleToolAsk(
   req: GoogleChatRequest,
@@ -91,20 +76,17 @@ export function googleToolAsk(
   return { tools: req.tools, toolChoice: req.toolChoice };
 }
 
+/** The turn's call options: the composed plan's thinking config, samplers and structured carriers, beside the row's
+ *  allowlisted extras. A `cachedContent` reference is checked before anything is spelled. */
 export function googleOptions(
   req: GoogleChatRequest,
-  knobs: ResolvedChatKnobs,
+  turn: ComposedTurn<"google-generative-ai">,
   generation: GenerationCapability,
   warnings: ResolvedWarning[],
 ): Omit<LanguageModelV4CallOptions, "prompt" | "abortSignal"> {
   validateCachedContent(req);
-  const cache = resolveCachePolicy({
-    context: cachePolicyContextOf(req.connection, false),
-    generation,
-    preset: req.params.responseCache,
-    request: req.responseCache,
-  });
-  warnings.push(...cache.warnings);
+  const { knobs } = turn;
+  const { thinkingConfig } = turn.reasoning.spelling;
   if (knobs.verbosity !== undefined) {
     warnings.push({ code: "verbosity_dropped", message: "Google has no verbosity option" });
   }
@@ -113,11 +95,12 @@ export function googleOptions(
   }
   return {
     ...standardSampling(knobs.sampling, knobs.maxOutputTokens),
+    ...plannedOptions(turn.structured),
     providerOptions: {
       [GOOGLE_KEY]: {
         ...googleMediaResolution(req),
         ...googleExtras(req.connection, warnings),
-        ...googleThinking(knobs.reasoning),
+        ...(thinkingConfig === undefined ? {} : { thinkingConfig }),
         ...(generation.output.modalities.includes("image") ? { responseModalities: knobs.replyImages ? ["TEXT", "IMAGE"] : ["TEXT"] } : {}),
       },
     },

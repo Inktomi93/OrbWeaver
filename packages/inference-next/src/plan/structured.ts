@@ -10,7 +10,6 @@ import { assertNever, ProviderError, SCHEMA_REJECTED_DETAIL } from "../contract/
 
 import type { Resolved } from "../contract/resolved.ts";
 import type { PlannedTool, StructuredAsk, StructuredPlan, StructuredRefusal, StructuredTarget } from "../contract/structured.ts";
-import type { StructuredFit } from "../contract/structured-turn.ts";
 import { structuredTargetOf } from "./target.ts";
 
 /** The description a structured tool carries when the caller gave none: the callers describe the schema, not
@@ -206,18 +205,10 @@ function toolVehicleAttempt(
   };
 }
 
-// The endpoint's target narrowed by what this turn's own settings refuse.
+// The endpoint's target narrowed by the carriers another axis of this turn rules out.
 function turnTarget(ask: StructuredAsk, endpoint: StructuredTarget): StructuredTarget {
-  const forced = ask.forcedChoice !== false;
-  const native = ask.nativeFormat !== false;
-  const toolsSupported = endpoint.toolsSupported && (!endpoint.requiresReasoningOff || ask.reasoningOff === true);
-  return {
-    ...endpoint,
-    toolsSupported,
-    requiredChoice: endpoint.requiredChoice && forced,
-    namedChoice: endpoint.namedChoice && forced,
-    vehicles: endpoint.vehicles.filter((vehicle) => (vehicle === "response-format" ? native : toolsSupported && (vehicle !== "forced-tool" || forced))),
-  };
+  const withheld = new Set(ask.withheld ?? []);
+  return { ...endpoint, vehicles: endpoint.vehicles.filter((vehicle) => !withheld.has(vehicle)) };
 }
 
 /** Plan one structured request for `target`: the first vehicle (in the target's order) on which a format (in the
@@ -228,13 +219,9 @@ function planStructured(ask: StructuredAsk, endpoint: StructuredTarget): Structu
   const downgrades: ResolvedWarning[] = [];
   const withdrawn = withdrawnForNone(ask, target, downgrades);
   if (!withdrawn && (ask.tools?.length ?? 0) > 0 && !target.toolsSupported) {
-    return {
-      ok: false,
-      violations: [{ kind: "no-vehicle", mode: target.mode, cause: endpoint.toolsSupported ? "tools-with-reasoning" : "tools-unsupported" }],
-    };
+    return { ok: false, violations: [{ kind: "no-vehicle", mode: target.mode, cause: "tools-unsupported" }] };
   }
   const turn: PlanningTurn = {
-    prefillDroppedNative: ask.nativeFormat === false && endpoint.vehicles.includes("response-format"),
     target,
     downgrades,
     callerTools: (withdrawn ? [] : (ask.tools ?? [])).map((tool) => planCallerTool(carryingExamples(tool, target), target, downgrades)),
@@ -245,8 +232,6 @@ function planStructured(ask: StructuredAsk, endpoint: StructuredTarget): Structu
 }
 
 interface PlanningTurn {
-  /** The endpoint takes the native carrier, but this turn's assistant prefill removed it. */
-  readonly prefillDroppedNative: boolean;
   readonly target: StructuredTarget;
   readonly downgrades: ResolvedWarning[];
   readonly callerTools: readonly PlannedToolScrub[];
@@ -277,14 +262,9 @@ function vehicleAttempt(format: ResponseFormat, vehicle: StructuredVehicle, { ta
   return vehicle === "response-format" ? responseFormatAttempt(format, target, callerTools) : toolVehicleAttempt(format, vehicle, target, downgrades);
 }
 
-function noVehicleCause({ target, callerTools, prefillDroppedNative }: PlanningTurn): Extract<WireSchemaViolation, { kind: "no-vehicle" }>["cause"] {
-  if (target.requiresReasoningOff && !target.toolsSupported) {
-    return "tools-with-reasoning";
-  }
-  if (callerTools.length > 0 && target.vehicles.length > 0) {
-    return prefillDroppedNative ? "tools-with-prefill" : "tools-without-native";
-  }
-  return prefillDroppedNative ? "assistant-prefill" : "unsupported";
+// A carrier another axis withheld names its own cause through the conflict row in `compose.ts`.
+function noVehicleCause({ target, callerTools }: PlanningTurn): Extract<WireSchemaViolation, { kind: "no-vehicle" }>["cause"] {
+  return callerTools.length > 0 && target.vehicles.length > 0 ? "tools-without-native" : "unsupported";
 }
 
 function planFormats(formats: readonly ResponseFormat[], turn: PlanningTurn): StructuredPlan | StructuredRefusal {
@@ -318,17 +298,6 @@ function planFormats(formats: readonly ResponseFormat[], turn: PlanningTurn): St
 /** {@link planStructured} for a resolved connection. The one planning call the rest of the app makes. */
 export function planStructuredFor(connection: Resolved, ask: StructuredAsk): StructuredPlan | StructuredRefusal {
   return planStructured(ask, structuredTargetOf(connection));
-}
-
-/** Side-generation preview with the same role parameters and reasoning posture as the request. `reasoningOff` is the
- *  caller's: the posture is decided by the shell's fold, and the floor may not reach up to read it. */
-export function structuredFitFor(connection: Resolved, format: Pick<ResponseFormat, "name" | "schema">, reasoningOff: boolean): StructuredFit {
-  const plan = planStructuredFor(connection, { formats: [format], reasoningOff });
-  if (plan.ok) {
-    return { ok: true, native: plan.responseFormat?.vehicle === "response-format" };
-  }
-  const first = plan.violations[0]?.vehicle;
-  return { ok: false, violations: plan.violations.filter((violation) => violation.vehicle === first) };
 }
 
 /** The plan a backend sends, or a typed refusal before any byte goes out. */

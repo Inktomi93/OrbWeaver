@@ -15,6 +15,7 @@ import type { DiagnosticRequestCommon, GenerationCostRequest, ListModelsRequest,
 import { ProviderError } from "#contract";
 import type { DiagnosticsDeps, InspectDeps } from "#src/contract/openai-backend.ts";
 import type { MirrorFetch } from "#src/contract/runtime.ts";
+import { NO_CHAT_BODY } from "#src/plan/turns.ts";
 import { judgesTheKey } from "../http/error-classify.ts";
 import { authHeaders, bodyByteReader, fetchJson, keyCheckUrl, openAiPath } from "../http/fetch-json.ts";
 import { turnAbortSignal } from "../http/idle-timeout.ts";
@@ -283,9 +284,7 @@ export async function inspectOpenAiCompatEndpoint(req: DiagnosticRequestCommon, 
     label: INSPECT_LABEL,
     api: INSPECT_API,
     plan: null,
-    prefillAllowed: false,
-    templateThinking: undefined,
-    templatePreserveReasoning: undefined,
+    chatBody: NO_CHAT_BODY,
     foldSameRole: false,
     replyImages: false,
     warnings: [],

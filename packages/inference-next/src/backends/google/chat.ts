@@ -1,24 +1,24 @@
-// Native Google uses the shared funnel, prompt, stream reducer and pre-commit retry boundary.
+// Native Google uses the composed plan (`plan/compose.ts`), the shared prompt, stream reducer and pre-commit retry
+// boundary.
 
 import type { JSONObject } from "@ai-sdk/provider";
 import type { ResolvedWarning } from "@orb/contracts/inference";
-import { acceptsAssistantPrefill } from "@orb/contracts/inference";
 import type { ChatResult, GoogleBackendDeps, GoogleChatRequest, RateLimitSnapshot } from "#contract";
-import { generationOf, ProviderError, prefillSeedDrop } from "#contract";
+import { generationOf, ProviderError } from "#contract";
 import type { WitnessLog } from "#src/contract/http.ts";
+import { resolveCachePolicy } from "#src/plan/cache.ts";
+import { requireComposedTurn } from "#src/plan/compose.ts";
 import { structuredChatResult } from "#src/plan/reply.ts";
-import { resolveChat } from "#src/plan/request.ts";
-import { requireStructuredPlan } from "#src/plan/structured.ts";
 import { providerErrorFromHttp, withSchemaRejection } from "../http/error-classify.ts";
 import { observeChatResult } from "../http/generation-observation.ts";
 import { turnAbortSignal } from "../http/idle-timeout.ts";
 import { createLiveEvents } from "../http/live-events.ts";
 import { providerLogger } from "../http/provider-log.ts";
 import { rateLimitFromHeaders } from "../http/rate-limit-headers.ts";
+import { cachePolicyContextOf } from "../http/response-cache.ts";
 import { runWithPreCommitRetry } from "../http/retry.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
 import { emitTurnSpanEvents } from "../http/turn-span.ts";
-import { plannedOptions } from "../v4/options.ts";
 import { buildWirePlan } from "../v4/prompt.ts";
 import { emitTurnReceipts, measuredCostOf, sdkWarnings, toChatResult } from "../v4/result.ts";
 import { drainStream, filteredFinish } from "../v4/stream.ts";
@@ -39,11 +39,27 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
   const { connection } = req;
   const label = `${connection.providerId} chat (${connection.model})`;
   const generation = generationOf(connection, label);
-  const knobs = resolveChat(req.params, generation, { posture: req.posture, wire: connection.wire });
+  const plan = buildWirePlan({ systemPrompt: req.systemPrompt, history: req.history, includeAssistantMedia: true });
+  const toolWarnings: ResolvedWarning[] = [];
+  const composed = requireComposedTurn(
+    "google-generative-ai",
+    connection,
+    {
+      params: req.params,
+      posture: req.posture,
+      formats: req.responseFormat === undefined ? undefined : [req.responseFormat],
+      ...googleToolAsk(req, generation, toolWarnings),
+      endsOnAssistant: plan.endsOnAssistant,
+      prefillReasoning: req.prefillReasoning,
+      cache: resolveCachePolicy({ context: cachePolicyContextOf(connection, false), generation, preset: req.params.responseCache, request: req.responseCache }),
+    },
+    label,
+  );
+  const { knobs, structured } = composed;
   const warnings: ResolvedWarning[] = [
-    ...knobs.warnings,
-    ...(req.prefillReasoning === undefined ? [] : [prefillSeedDrop("the google wire", connection.model)]),
+    ...composed.warnings,
     ...requestFieldWarnings(req, CHAT_REQUEST_WITNESS["google-generative-ai"]["google-generative-ai"]),
+    ...toolWarnings,
   ];
   const log = providerLogger(deps.log, connection.wire, connection.providerId);
   const startedAt = deps.now();
@@ -52,17 +68,7 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
   const response: { rateLimit: RateLimitSnapshot | null } = { rateLimit: null };
   // A pre-commit retry redials, so each attempt reads into its own book and the last one is the turn's.
   const attempt = { book: witnessBook() };
-  const plan = buildWirePlan({ systemPrompt: req.systemPrompt, history: req.history, includeAssistantMedia: true });
-  if (plan.endsOnAssistant && !acceptsAssistantPrefill(generation)) {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: `${label}: assistant prefill is unsupported` });
-  }
-  const structured = requireStructuredPlan(
-    connection,
-    { formats: req.responseFormat === undefined ? undefined : [req.responseFormat], ...googleToolAsk(req, generation, warnings) },
-    label,
-  );
-  warnings.push(...structured.downgrades);
-  const options = { ...googleOptions(req, knobs, generation, warnings), ...plannedOptions(structured) };
+  const options = googleOptions(req, composed, generation, warnings);
   const secrets = resolvedScrubSet(connection);
   const classify = (err: unknown): ProviderError =>
     err instanceof ProviderError
