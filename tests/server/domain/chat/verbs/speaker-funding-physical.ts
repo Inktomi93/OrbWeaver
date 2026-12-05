@@ -3,7 +3,7 @@
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { ChatBusEvent } from "@orb/contracts/chat";
 import type { EndpointFeatures, PromptCacheSettings, RoutableTask, StructuredShape } from "@orb/contracts/inference";
-import { modelIdSchema } from "@orb/contracts/inference";
+import { declaredCapabilitySchema, modelIdSchema } from "@orb/contracts/inference";
 import { jsonValueSchema } from "@orb/kit/json";
 import type { NativeHttpBindings } from "@orb/server/infra/network";
 import { createSeededIds, finiteReplies } from "@orb/testkit/iso";
@@ -210,11 +210,11 @@ export async function saveSpeakerConnection(
     ...(options.promptCache === undefined ? {} : { promptCache: options.promptCache }),
     declared:
       task === "rerank"
-        ? {
+        ? declaredCapabilitySchema.parse({
             kind: "rerank",
             rerank: { maxInputTokens: B_RERANK_WINDOW_TOKENS, input: ["text"], instructionAware: false },
             features: { detectServer: false, rerankPath: "/rerank" },
-          }
+          })
         : {
             kind: "generation",
             generation: {

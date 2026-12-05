@@ -65,11 +65,18 @@ export function createCredentialHealthCache(): CredentialHealthCache {
     healthStrikes.delete(credentialId);
   }
 
+  /** Drop the last probe time: the next probe for this credentialId goes out. */
+  function forgetHealthCheck(credentialId: UserCredentialId): void {
+    lifetime.signal.throwIfAborted();
+    lastHealthCheck.delete(credentialId);
+  }
+
   return {
     getLastHealthCheck,
     rememberHealthCheck,
     recordHealthStrike,
     clearHealthStrikes,
+    forgetHealthCheck,
     [Symbol.dispose](): void {
       lifetime.abort();
       lastHealthCheck.clear();

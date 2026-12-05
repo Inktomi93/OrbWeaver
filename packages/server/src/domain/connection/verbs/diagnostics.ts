@@ -5,6 +5,7 @@
 // verdict is stamped and returned without a row write.
 
 import type { CredentialHealth } from "@orb/contracts/credentials";
+import { credentialExecutionEvidenceOf } from "@orb/contracts/credentials";
 import type { Principal } from "@orb/contracts/identity";
 import { DIAGNOSTIC_TASK_BY_KIND } from "@orb/contracts/inference";
 import type { AccountCredits, EndpointInspection, GenerationCost, VerifyAuthResult } from "@orb/contracts/providers";
@@ -44,11 +45,12 @@ function createProbe(ctx: ConnectionContext): ConnectionService["probe"] {
   return async (params): Promise<CredentialHealth> => {
     const resolved = await resolveRow(ctx, params.principal, params.connectionId, params.signal);
     const result = await ctx.runtime.diagnostics.probe({ connection: resolved, signal: params.signal });
-    const credentialId = resolved.credential.credentialId;
-    if (credentialId === null) {
+    // The verdict is about the material this resolve sent, so the row half receives its opaque evidence.
+    const credential = credentialExecutionEvidenceOf(resolved.credential);
+    if (credential.credentialId === null) {
       return { ...result, checkedAt: ctx.now() };
     }
-    return ctx.recordProbeOutcome({ principal: params.principal, credentialId, result, localEndpoint: isLocalEndpoint(resolved.baseUrl) });
+    return ctx.recordProbeOutcome({ principal: params.principal, credential, result, localEndpoint: isLocalEndpoint(resolved.baseUrl) });
   };
 }
 

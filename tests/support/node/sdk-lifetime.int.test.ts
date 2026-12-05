@@ -355,6 +355,31 @@ test("native stderr never publishes overlapping public fixture credential fragme
   expect(lines[0]).toContain("complete");
 });
 
+// Public synthetic fixture material with no credential shape, so only the exact-value scrub can remove it.
+const PUBLIC_ESCAPED_TOKEN = "public-escaped-fixture-key-for-the-split-case";
+test("native stderr never publishes a key echoed with an escaped character and cut inside that escape", async () => {
+  const execute = createSdkProcessSpawner(new URL("./sdk-timer-process.ts", import.meta.url));
+  const spawn: AgentSdkSpawn = (options) => {
+    const child = execute(options);
+    child.stderr.once("data", () => child.kill("SIGUSR2"));
+    return child;
+  };
+  await using harness = await createServerHarness({ logLevel: SDK_LOG_LEVEL, secretBoxKey: SECRET_BOX_TEST_KEY, sdkSpawn: spawn });
+  const connection = await savedSummarizer(harness, PUBLIC_ESCAPED_TOKEN);
+  await expect(
+    harness.app.runtime.executor.summarize({
+      signal: new AbortController().signal,
+      connection,
+      inputs: [{ systemPrompt: "", userPrompt: "SDK_ESCAPED_DIAGNOSTIC" }],
+    }),
+  ).rejects.toMatchObject({ kind: "server" });
+  const lines = harness.observability.logLines(100).filter((line) => line.includes("sdk-escaped-diagnostic:"));
+  expect(lines).toHaveLength(1);
+  expect(nonEmpty(lines).some((line) => line.includes(PUBLIC_ESCAPED_TOKEN.slice(1)))).toBe(false);
+  // Positive control: the text after the key still reaches the log.
+  expect(lines[0]).toContain("complete");
+});
+
 // Public synthetic fixture material; this shape deliberately triggers the generic sk-token fallback.
 const PUBLIC_SHAPED_TOKEN = `sk-${"P".repeat(80)}-public-fixture-tail`;
 test.each(["intact", "split"] as const)("native stderr protects a known sk-shaped public credential (%s)", async (mode) => {
@@ -395,7 +420,7 @@ function nativeSdkOptions(onNativeProcessCreated?: NonNullable<AgentSdkNativeOpt
   };
 }
 
-test("physical SDK identity replays deterministically without colliding across custom and direct-native launches", async () => {
+test("physical SDK identity replays deterministically without colliding across custom and direct-native launches", { tags: ["slow"] }, async () => {
   const frameSchema = z.object({ type: z.string(), uuid: z.uuid(), ["session_id"]: z.uuid() });
   const replay = async (native: boolean): Promise<z.infer<typeof frameSchema>[][]> => {
     const launches: string[] = [];

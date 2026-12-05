@@ -236,6 +236,7 @@ async function fetchList(args: CatalogFetchArgs, list: CatalogList): Promise<Mod
     url: `${args.baseUrl.replace(TRAILING_SLASH_RE, "")}${MODELS_PATH}${list.query}`,
     secrets: NO_PROVIDER_SECRETS,
     label: list.label,
+    wire: "openai-compat",
     signal: args.signal,
   });
   const listed = catalogSchema.parse(result.json).data;

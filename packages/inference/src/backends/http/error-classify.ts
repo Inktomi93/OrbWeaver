@@ -8,17 +8,16 @@
 // SDK-free) and sits below the backends, so those classifiers live in `backends/agent-sdk`.
 
 import { APICallError, JSONParseError, TypeValidationError } from "@ai-sdk/provider";
-import type { WireSchemaMode, WireSchemaViolation } from "@orb/contracts/inference";
+import type { Wire, WireSchemaMode, WireSchemaViolation } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import { isPlainObject } from "@orb/kit/guards";
 import { HTTP_STATUS, HTTP_STATUS_CLASS } from "@orb/kit/http-status";
 import type { ModelId } from "@orb/kit/ids";
 import { parseJsonText } from "@orb/kit/json";
-import type { Clock } from "@orb/kit/time";
 import { z } from "zod";
 import type { ProviderErrorKind, ProviderScrubSet } from "#contract";
 import { ProviderError, SCHEMA_REJECTED_DETAIL } from "#contract";
-import type { ErrorClassification, HttpErrorDiagnostic, SchemaRejectionContext } from "#src/contract/http.ts";
+import type { ErrorClassification, HttpAnswerContext, HttpErrorDiagnostic, SchemaRejectionContext } from "#src/contract/http.ts";
 import { redactSecretsFromText } from "../wire/openai-body.ts";
 import { isIdleTrip } from "./idle-timeout.ts";
 import { retryAfterResetsAt } from "./rate-limit-headers.ts";
@@ -43,14 +42,13 @@ const UNREACHABLE_CODES: ReadonlyMap<string, boolean> = new Map([
 ]);
 
 /**
- * Map an HTTP answer → the typed error kind. Exhaustive over the documented codes; an unmapped code →
- * `unknown` (non-retryable) so we never silently treat it as transient. A 400 whose parsed body names the key by a
- * structured code ({@link credentialCodeOf}) is a key refusal: Google answers a bad key that way, never with a 401.
+ * Map an HTTP status → the typed error kind. Exhaustive over the documented codes; an unmapped code →
+ * `unknown` (non-retryable) so we never silently treat it as transient. A status alone never reads a body: a caller
+ * that holds the service's answer classifies it with {@link classifyHttpAnswer}.
  */
-export function classifyHttpStatus(status: number | undefined, body: unknown): ErrorClassification {
-  if (status === HTTP_STATUS.unauthorized || status === HTTP_STATUS.forbidden || (status === HTTP_STATUS.badRequest && credentialCodeOf(body) !== undefined)) {
-    // 401 = bad/missing key; 403 = insufficient perms OR a guardrail block; a key-coded 400 = Google's bad key.
-    // Non-retryable in every case.
+export function classifyHttpStatus(status: number | undefined): ErrorClassification {
+  if (status === HTTP_STATUS.unauthorized || status === HTTP_STATUS.forbidden) {
+    // 401 = bad/missing key; 403 = insufficient perms OR a guardrail block. Non-retryable in both cases.
     return { kind: "auth_failed", retryable: false };
   }
   if (status === HTTP_STATUS.paymentRequired) {
@@ -77,6 +75,18 @@ export function classifyHttpStatus(status: number | undefined, body: unknown): E
     return { kind: "server", retryable: true };
   }
   return { kind: "unknown", retryable: false };
+}
+
+/**
+ * Map a service's answer, its status and its parsed body, → the typed error kind. A 400 whose body names the key by a
+ * structured code the `wire` speaks ({@link credentialCodeOf}) is a key refusal: Google answers a bad key that way,
+ * never with a 401. Every other answer reads as its status.
+ */
+export function classifyHttpAnswer(status: number | undefined, body: unknown, wire: Wire): ErrorClassification {
+  if (status === HTTP_STATUS.badRequest && credentialCodeOf(body, wire) !== undefined) {
+    return { kind: "auth_failed", retryable: false };
+  }
+  return classifyHttpStatus(status);
 }
 
 /** The statuses a vendor answers a too-long prompt with: a malformed-looking request is how most APIs spell it. */
@@ -208,12 +218,18 @@ const credentialCodeBodySchema = z.looseObject({ error: z.looseObject({ code: cr
 const GOOGLE_ERROR_INFO_TYPE = "type.googleapis.com/google.rpc.ErrorInfo";
 const googleErrorBodySchema = z.looseObject({ error: z.looseObject({ details: z.array(z.unknown()) }) });
 const googleErrorInfoSchema = z.looseObject({ ["@type"]: z.literal(GOOGLE_ERROR_INFO_TYPE), reason: credentialCodeSchema });
+/** The one wire whose answer is Google's own. A relay on any other wire that forwards a Google body verbatim holds its
+ *  own Google key, so the `ErrorInfo` reason judges that key and never the one we sent. */
+const GOOGLE_WIRE = "google-generative-ai" satisfies Wire;
 
-/** The structured code a parsed upstream body names the key by, if any. */
-function credentialCodeOf(body: unknown): (typeof CREDENTIAL_ERROR_CODES)[number] | undefined {
+/** The structured code a parsed upstream body names the key by, if any, in the shapes `wire` speaks. */
+function credentialCodeOf(body: unknown, wire: Wire): (typeof CREDENTIAL_ERROR_CODES)[number] | undefined {
   const openAi = credentialCodeBodySchema.safeParse(body);
   if (openAi.success) {
     return openAi.data.error.code;
+  }
+  if (wire !== GOOGLE_WIRE) {
+    return undefined;
   }
   for (const detail of googleErrorBodySchema.safeParse(body).data?.error.details ?? []) {
     const info = googleErrorInfoSchema.safeParse(detail);
@@ -225,8 +241,8 @@ function credentialCodeOf(body: unknown): (typeof CREDENTIAL_ERROR_CODES)[number
 }
 
 /** The `detail` an `auth_failed` failure carries when its parsed upstream body names the key by a structured code. */
-export function credentialDetail(kind: ProviderErrorKind, body: unknown): { readonly detail?: string } {
-  const code = kind === "auth_failed" ? credentialCodeOf(body) : undefined;
+export function credentialDetail(kind: ProviderErrorKind, body: unknown, wire: Wire): { readonly detail?: string } {
+  const code = kind === "auth_failed" ? credentialCodeOf(body, wire) : undefined;
   return code === undefined ? {} : { detail: code };
 }
 
@@ -290,7 +306,7 @@ function isModerationBlock(error: unknown): boolean {
 
 // File-local: the full HTTP-runner classification path — moderation block → status table → transport-name
 // fallback → `unknown` floor. Returns the status so the caller can attach it as `apiErrorStatus`.
-function classifyHttpError(error: unknown): ErrorClassification & { status: number | undefined } {
+function classifyHttpError(error: unknown, wire: Wire): ErrorClassification & { status: number | undefined } {
   // An idle trip is a stalled server, not a cancel. It is read down the cause chain before the abort-name rule,
   // so an SDK wrapper named for an abort cannot turn it into one.
   if (isIdleTrip(error)) {
@@ -308,7 +324,7 @@ function classifyHttpError(error: unknown): ErrorClassification & { status: numb
     return { kind: "moderation", retryable: false, status };
   }
   if (status !== undefined) {
-    const table = classifyHttpStatus(status, upstreamBody(error));
+    const table = classifyHttpAnswer(status, upstreamBody(error), wire);
     if (table.kind === "invalid" && CONTEXT_OVERFLOW_STATUSES.has(status) && overflowsContext(error)) {
       return { kind: "context_overflow", retryable: false, status };
     }
@@ -463,12 +479,13 @@ function causedProviderError(error: unknown): ProviderError | undefined {
  * message reaching that durable sink cannot carry a credential fragment the 500-char cap or the `<…>` strip
  * created. See {@link sanitizeApiError}'s file header.
  */
-export function providerErrorFromHttp(error: unknown, prefix: string, secrets: ProviderScrubSet, now?: Clock): ProviderError {
+export function providerErrorFromHttp(error: unknown, prefix: string, answer: HttpAnswerContext): ProviderError {
+  const { secrets, wire, now } = answer;
   const caused = causedProviderError(error);
   if (caused !== undefined) {
     return caused;
   }
-  const { kind, retryable, status } = classifyHttpError(error);
+  const { kind, retryable, status } = classifyHttpError(error, wire);
   // A rate limit's `retry-after` (seconds or an HTTP date) is when the service takes the request again; the retry
   // policy waits until then. The SDK's `APICallError` carries the failed response's headers.
   const headers = APICallError.isInstance(error) ? error.responseHeaders : undefined;
@@ -491,7 +508,7 @@ export function providerErrorFromHttp(error: unknown, prefix: string, secrets: P
     retryable,
     message: `${prefix}: ${safe}`,
     ...(status !== undefined ? { apiErrorStatus: status } : {}),
-    ...credentialDetail(kind, upstreamBody(error)),
+    ...credentialDetail(kind, upstreamBody(error), wire),
     ...(resetsAt !== undefined ? { resetsAt } : {}),
     cause,
   });

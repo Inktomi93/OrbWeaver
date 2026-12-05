@@ -233,6 +233,37 @@ test.for(FRAME_KINDS)("a NanoGPT error frame with status $status fails the turn 
   expect(recorded).toHaveLength(1);
 });
 
+// A frame whose `status` is missing or not an HTTP status number names no class, so it stays a retryable server fault.
+const STATUSLESS_FRAMES = {
+  ["no status"]: { message: "Stopped.", code: "service_unavailable" },
+  ["a status spelled as text"]: { status: "503", message: "Stopped.", code: "service_unavailable" },
+} as const;
+
+test.for(Object.entries(STATUSLESS_FRAMES))("a NanoGPT error frame with %s fails the turn as a retryable server fault", async ([, error]) => {
+  const frames = [chunk({ role: "assistant", content: "Hel" }, null).data, { ...MID_STREAM_ERROR, error }];
+  const reply = (): Response =>
+    new Response(`${frames.map((entry) => `data: ${JSON.stringify(entry)}\n\n`).join("")}data: [DONE]\n\n`, {
+      headers: { "content-type": "text/event-stream" },
+    });
+  const recorded: RecordedRequest[] = [];
+  const settled = await settledProviderError(async () => {
+    using server = scriptedResponses([reply], recorded);
+    await using root = await createRuntimeRoot({ providerFetch: server.execute });
+    const connection = await wireConnection(root, { task: "chat", providerId: "nanogpt", model: "vendor/chat-model", capability: EFFORT_CAPABILITY });
+    return await root.app.runtime.executor.runChatTurn({
+      api: "chat-completions",
+      connection,
+      signal: new AbortController().signal,
+      params: {},
+      systemPrompt: { static: "You are a fixture.", dynamic: "" },
+      history: [USER_LINE],
+    });
+  });
+  expect(settled.error).toMatchObject({ kind: "server", retryable: true, apiErrorStatus: undefined });
+  expect(settled.error?.message).toContain(error.message);
+  expect(recorded).toHaveLength(1);
+});
+
 // Error bodies as each service answers them live: NanoGPT's nested object for a missing or wrong key, its bare
 // string plus convenience fields for an empty balance, and its nested refusal of an effort the model does not list;
 // LiteRouter's bare string for a wrong key.
@@ -463,34 +494,32 @@ test.for(STRIKES)("$name fails the turn as $kind once, and strikes the key: $str
   expect(recorded).toHaveLength(1);
 });
 
-// The same rule holds on either side of the stream start: an error frame's 403 strikes the key on a NanoGPT or
-// LiteRouter row only when its structured code names the key, and a 401 frame strikes on every row, as before the
-// stream. A row without the 403 rule (OpenRouter) strikes on any 403 frame.
+// An error frame never judges the key, wherever it sits in the stream: the stream's own answer already accepted the key,
+// so a 401 or 403 frame, even one whose structured code names a key, is a relayed upstream's refusal of a key that is not
+// ours. It fails the turn in the service's words, carries its status, and strikes nothing (Tier-3b-Providers §10.13).
 const FRAME_POSITIONS = [
   { position: "after streamed text", lead: [chunk({ role: "assistant", content: "Hel" }, null).data] },
   { position: "before any text", lead: [] },
 ] as const;
 const FRAME_VERDICTS = [
-  { providerId: "nanogpt", status: 403, code: "model_not_allowed", kind: "invalid", struck: false },
-  { providerId: "nanogpt", status: 403, code: "invalid_api_key", kind: "auth_failed", struck: true },
-  { providerId: "nanogpt", status: 401, code: "unauthorized", kind: "auth_failed", struck: true },
-  { providerId: "literouter", status: 403, code: "model_not_allowed", kind: "invalid", struck: false },
-  { providerId: "literouter", status: 403, code: "invalid_api_key", kind: "auth_failed", struck: true },
-  { providerId: "literouter", status: 401, code: "unauthorized", kind: "auth_failed", struck: true },
-  { providerId: "openrouter", status: 403, code: "model_not_allowed", kind: "auth_failed", struck: true },
-  { providerId: "openrouter", status: 401, code: "unauthorized", kind: "auth_failed", struck: true },
+  { providerId: "nanogpt", status: 403, code: "model_not_allowed" },
+  { providerId: "nanogpt", status: 403, code: "invalid_api_key" },
+  { providerId: "nanogpt", status: 401, code: "unauthorized" },
+  { providerId: "literouter", status: 403, code: "model_not_allowed" },
+  { providerId: "literouter", status: 403, code: "invalid_api_key" },
+  { providerId: "literouter", status: 401, code: "unauthorized" },
+  { providerId: "openrouter", status: 403, code: "model_not_allowed" },
+  { providerId: "openrouter", status: 401, code: "unauthorized" },
 ] as const satisfies readonly {
   readonly providerId: string;
   readonly status: number;
   readonly code: string;
-  readonly kind: ProviderErrorKind;
-  readonly struck: boolean;
 }[];
 const FRAME_STRIKES = FRAME_POSITIONS.flatMap(({ position, lead }) => FRAME_VERDICTS.map((verdict) => ({ ...verdict, position, lead })));
 
 test.for(FRAME_STRIKES)(
-  "a $providerId $status frame coded $code $position fails the turn as $kind, and strikes the key: $struck",
-  async ({ providerId, status, code, kind, struck, lead }) => {
+  "a $providerId $status frame coded $code $position fails the turn as invalid and strikes nothing",
+  async ({ providerId, status, code, lead }) => {
     const frames = [...lead, { ...MID_STREAM_ERROR, error: { status, message: "Stopped.", code } }];
     const reply = (): Response =>
       new Response(`${frames.map((entry) => `data: ${JSON.stringify(entry)}\n\n`).join("")}data: [DONE]\n\n`, {
@@ -512,8 +541,8 @@ test.for(FRAME_STRIKES)(
     );
     const [credential, ...others] = await (await root.internalCallerFor(root.ownerId)).credentials.list();
     expect(others).toEqual([]);
-    expect(credential?.revokedReason ?? null).toBe(struck ? "auth_failed" : null);
-    expect(settled.error?.kind).toBe(kind);
+    expect(credential?.revokedReason ?? null).toBeNull();
+    expect(settled.error?.kind).toBe("invalid");
     expect(settled.error?.apiErrorStatus).toBe(status);
     expect(recorded).toHaveLength(1);
   },

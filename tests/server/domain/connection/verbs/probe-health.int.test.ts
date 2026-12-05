@@ -1,11 +1,14 @@
 // @subject packages/inference/src/backends/openai-compat/diagnostics.ts
-// A probe reads `unreachable` only when the engine did not answer. A failure of our own request is no verdict.
+// @subject packages/inference/src/backends/wire/model-listing.ts
+// A probe reads `unreachable` only when the engine did not answer. A failure of our own request is no verdict. One probe
+// judges the key on every wire, so a Google key check carries the status a server answered and reads our own broken
+// request as no verdict, as the openai-compatible check does.
 import { createServer } from "node:net";
 import { HTTP_STATUS } from "@orb/kit/http-status";
-import { makeGenerationCapability } from "@orb/testkit/iso";
+import { makeGenerationCapability, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
-import { createServerHarness } from "@orb/testkit/node/composed";
+import { createServerHarness, SECRET_BOX_TEST_KEY } from "@orb/testkit/node/composed";
 
 /** A loopback port nothing listens on: the real fetch against it fails with the transport's own refusal. */
 async function refusedPort(): Promise<number> {
@@ -49,4 +52,36 @@ test("a failure of our own request reads unchecked, never unreachable", async ()
     providerFetch: () => Promise.reject(new TypeError("a product bug in the request builder")),
   });
   expect(await probeAt(root, "http://127.0.0.1:9999/v1")).toMatchObject({ status: "unchecked" });
+});
+
+/** A Google key check on a saved key, whose dial answers by `answer`. */
+async function probeGoogle(answer: typeof fetch): ReturnType<ServerTestHarness["services"]["connection"]["probe"]> {
+  await using root = await createServerHarness({
+    secretBoxKey: SECRET_BOX_TEST_KEY,
+    networkExecution: { resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
+    startJobs: false,
+    providerFetch: answer,
+  });
+  const principal = await root.principalFor(root.ownerId);
+  const key = await root.services.credentials.add({ principal, provider: "google", key: "probe-health-google-key" });
+  const row = await root.services.connection.create({
+    principal,
+    providerId: "google",
+    credentialId: key.id,
+    baseUrl: null,
+    model: "gemini-embedding-001",
+    declared: { kind: "embedding", embedding: { dims: 3 }, features: { detectServer: false } },
+  });
+  return await root.services.connection.probe({ signal: new AbortController().signal, principal, connectionId: row.id });
+}
+
+test("a Google key check answered with a client error reads unreachable, carrying the status it answered", async () => {
+  expect(await probeGoogle(() => Promise.resolve(Response.json({}, { status: HTTP_STATUS.notFound })))).toMatchObject({
+    status: "unreachable",
+    httpStatus: HTTP_STATUS.notFound,
+  });
+});
+
+test("a failure of our own Google request reads unchecked, never unreachable", async () => {
+  expect(await probeGoogle(() => Promise.reject(new TypeError("a product bug in the request builder")))).toMatchObject({ status: "unchecked" });
 });

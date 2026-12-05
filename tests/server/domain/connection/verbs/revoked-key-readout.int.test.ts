@@ -5,15 +5,17 @@ import type { CredentialHealth, CredRevokedReason } from "@orb/contracts/credent
 import { CRED_REVOKED_REASONS } from "@orb/contracts/credentials";
 import type { UnavailableCause } from "@orb/contracts/inference";
 import type { UserCredentialId } from "@orb/kit/ids";
+import { testProviderId } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
-import { createServerHarness } from "@orb/testkit/node/composed";
+import { createServerHarness, makeKeyedEvidence } from "@orb/testkit/node/composed";
 import { SECRET_BOX_TEST_KEY } from "@orb/testkit/node/helpers";
 
 // Past the probe throttle window, so each recorded failure is its own probe.
 const PROBE_GAP_MS = 2 * 60_000;
 // Far past any strike limit: the loop stops at the first probe that revokes.
 const STRIKES_MAX = 10;
+const STRUCK_PROVIDER = testProviderId("openai");
 
 // The wire cause each stored reason reads as: the contract this case pins.
 const CAUSES: Record<CredRevokedReason, UnavailableCause> = {
@@ -26,13 +28,15 @@ const CAUSES: Record<CredRevokedReason, UnavailableCause> = {
 const REVOKE: Record<CredRevokedReason, (root: ServerTestHarness, credentialId: UserCredentialId) => Promise<void>> = {
   ["auth_failed"]: async (root, credentialId) => {
     const result = { status: "revoked", checkedAt: 0, reason: "scripted provider rejection" } satisfies CredentialHealth;
-    await root.services.credentials.recordProbeOutcome({ principal: await root.principalFor(root.ownerId), credentialId, localEndpoint: false, result });
+    const credential = await makeKeyedEvidence(root, { ownerId: root.ownerId, credentialId, providerId: STRUCK_PROVIDER });
+    await root.services.credentials.recordProbeOutcome({ principal: await root.principalFor(root.ownerId), credential, localEndpoint: false, result });
   },
   unreachable: async (root, credentialId) => {
     const principal = await root.principalFor(root.ownerId);
     const result = { status: "unreachable", checkedAt: 0, reason: "scripted remote transport failure" } satisfies CredentialHealth;
+    const credential = await makeKeyedEvidence(root, { ownerId: root.ownerId, credentialId, providerId: STRUCK_PROVIDER });
     for (let strike = 0; strike < STRIKES_MAX; strike += 1) {
-      if ((await root.services.credentials.recordProbeOutcome({ principal, credentialId, localEndpoint: false, result })).status === "revoked") {
+      if ((await root.services.credentials.recordProbeOutcome({ principal, credential, localEndpoint: false, result })).status === "revoked") {
         return;
       }
       root.clock.advance(PROBE_GAP_MS);
@@ -51,7 +55,7 @@ test.for(CRED_REVOKED_REASONS)("a key revoked for %s bound to chat reads its own
   });
   const principal = await root.principalFor(root.ownerId);
   const caller = await root.internalCallerFor(root.ownerId);
-  const struck = await root.services.credentials.add({ principal, provider: "openai", key: "sk-struck-fixture-key-000000000000" });
+  const struck = await root.services.credentials.add({ principal, provider: STRUCK_PROVIDER, key: "sk-struck-fixture-key-000000000000" });
   const healthy = await root.services.credentials.add({ principal, provider: "openrouter", key: "sk-or-healthy-fixture-key-0000000000" });
   const chat = await caller.connection.create({ providerId: "openai", credentialId: struck.id, baseUrl: null, model: "gpt-5-mini" });
   const summarize = await caller.connection.create({

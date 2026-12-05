@@ -171,17 +171,12 @@ test("an edit's server quirks round-trip through the update verb, no declared pa
 
   // Every declared path rides the row's key, so none may carry a host, another origin, a dot segment or an @ userinfo.
   const hostile = ["//evil.test/rerank", "https://evil.test/rerank", "/a/../b", "/x@evil.test", "/x\\evil.test", "/x%2F..%2Fy", "rerank"];
-  const owner = await root.principalFor(root.ownerId);
   for (const path of hostile) {
     for (const features of [{ rerankPath: path }, { keyCheckPath: path }, { betaChatPath: path }, { sleep: { isSleepingPath: path, wakePath: "/wake_up" } }]) {
       const where = `${path} in ${Object.keys(features)[0]}`;
-      // The wire parse refuses it at the router; the domain's own parse refuses it again for a caller that skips the router.
+      // The wire parse refuses it at the router. The domain verb takes a parsed patch, so a caller that skips the router
+      // cannot hand it an unparsed path (`tests/contracts/inference/declared-path.test-d.ts`).
       await expect(caller.connection.updateAdminProvider({ providerId: HOSTED.id, patch: { features } }), where).rejects.toMatchObject({ code: "BAD_REQUEST" });
-      await expect(root.services.connection.updateAdminProvider({ principal: owner, providerId: HOSTED.id, patch: { features } }), where).rejects.toMatchObject(
-        {
-          code: CONNECTION_OP_CODES.providerRowInvalid,
-        },
-      );
     }
   }
   expect(nonEmpty(await caller.connection.adminProviders())[0].provider.features).toEqual(quirks);

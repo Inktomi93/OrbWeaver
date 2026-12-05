@@ -8,7 +8,7 @@ import { HTTP_STATUS } from "@orb/kit/http-status";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerHarnessOptions, ServerTestHarness } from "@orb/testkit/node/composed";
-import { createRuntimeRoot, ESCAPED_HAZARD_WORDS, NANOGPT_FORBIDDEN_BODIES, RUNTIME_KEY, wireConnection } from "../../roles/runtime.fixtures.ts";
+import { createRuntimeRoot, ESCAPED_HAZARD_WORDS, NANOGPT_FORBIDDEN_BODIES, RUNTIME_KEY } from "../../roles/runtime.fixtures.ts";
 
 const NANOGPT_KEY_CHECK_URL = "https://api.nano-gpt.com/api/personalized/v1/models";
 
@@ -115,20 +115,9 @@ function anyHost(seen: Seen[]): ServerHarnessOptions {
   };
 }
 
-test.for(OFF_ORIGIN_PATHS)("a key check path with $shape sends nothing past the row's origin and reads unchecked", async ({ path }) => {
-  const seen: Seen[] = [];
-  await using root = await createRuntimeRoot(anyHost(seen));
-  const connection = await wireConnection(root, { task: "chat", providerId: "nanogpt", model: "vendor/chat-model" });
-  const signal = new AbortController().signal;
-  // The stored schema refuses these paths (`tests/contracts/inference/declared-path.contract.test.ts`). The resolved
-  // features are re-spelled here so the case proves the runtime guard on its own.
-  const hostile = await root.app.runtime.diagnostics.probe({ connection: { ...connection, features: { ...connection.features, keyCheckPath: path } }, signal });
-  expect(seen).toEqual([]);
-  expect(hostile.status).toBe("unchecked");
-  expect(await root.app.runtime.diagnostics.probe({ connection, signal })).toMatchObject({ status: "ok" });
-  expect(seen).toEqual([{ url: NANOGPT_KEY_CHECK_URL, authorization: `Bearer ${RUNTIME_KEY}` }]);
-});
-
+// The features parse is the only door a key check path enters by: the resolved features hold a `DeclaredPath` only that
+// parse mints (`tests/contracts/inference/declared-path.test-d.ts`), so the router's refusal is the whole guard, and
+// what it admits resolves on the row's origin.
 test("a connection that declares an off-origin key check path is refused, and a plain one is checked on the row's origin", async () => {
   const seen: Seen[] = [];
   await using root = await createRuntimeRoot(anyHost(seen));
@@ -137,10 +126,19 @@ test("a connection that declares an off-origin key check path is refused, and a 
   // The router's input parse is the boundary a declared feature crosses.
   const caller = await root.internalCallerFor(root.ownerId);
   const fields = { providerId: "nanogpt", credentialId: credential.id, baseUrl: null, model: "vendor/chat-model" };
-  await expect(caller.connection.create({ ...fields, declared: { features: { keyCheckPath: "//evil.example/collect" } } })).rejects.toThrow(/keyCheckPath/u);
+  for (const { path } of OFF_ORIGIN_PATHS) {
+    await expect(caller.connection.create({ ...fields, declared: { features: { keyCheckPath: path } } })).rejects.toThrow(/keyCheckPath/u);
+  }
   expect((await caller.connection.list()).map((connection) => connection.providerId)).not.toContain("nanogpt");
-  const row = await caller.connection.create({ ...fields, declared: { features: { keyCheckPath: "/api/v1/check" } } });
-  expect(await caller.connection.probe({ connectionId: row.id })).toMatchObject({ status: "ok" });
+  const plain = await caller.connection.create({ ...fields, declared: { features: { keyCheckPath: "/api/v1/check" } } });
+  expect(await caller.connection.probe({ connectionId: plain.id })).toMatchObject({ status: "ok" });
+  // Legal path characters a URL could misread as an authority resolve on the row's origin too. The key's throttle answers
+  // these later checks, and it is claimed after the dial, so each still sends its read.
   expect(seen).toContainEqual({ url: `${NANOGPT_ORIGIN}/api/v1/check`, authorization: `Bearer ${RUNTIME_KEY}` });
+  for (const keyCheckPath of ["/:evil.example/check", "/.../check", "/a;b=c/check"]) {
+    const row = await caller.connection.create({ ...fields, declared: { features: { keyCheckPath } } });
+    await caller.connection.probe({ connectionId: row.id });
+    expect(seen, keyCheckPath).toContainEqual({ url: new URL(keyCheckPath, NANOGPT_ORIGIN).toString(), authorization: `Bearer ${RUNTIME_KEY}` });
+  }
   expect(seen.map((request) => new URL(request.url).origin).filter((origin) => origin !== NANOGPT_ORIGIN)).toEqual([]);
 });

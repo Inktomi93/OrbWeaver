@@ -141,6 +141,24 @@ test("with the reply tap also on, one entry carries the literal reply and the pr
   expect(entry.upstreamBody).toMatchObject({ prompt: "cached" });
 });
 
+// A reply that echoes the key with one character written as a `\u` escape: the capture keeps the reply's literal bytes,
+// and only the run that spells the key is masked (Tier-3b-Providers §10.14).
+const ESCAPED_KEY = `\\u${(SECRET.codePointAt(0) ?? 0).toString(16).padStart(4, "0")}${SECRET.slice(1)}`;
+const LITERAL_ACCENT = "caf\\u00e9";
+const ESCAPED_ECHO_STREAM = `data: {"id":"gen-1","choices":[{"delta":{"content":"your key ${ESCAPED_KEY} and ${LITERAL_ACCENT}"}}]}\n\n${DONE_LINE}`;
+
+test("a reply that echoes the key in an escaped spelling is captured with the key masked and its other bytes literal", async () => {
+  const { entries, provider } = scripted(ESCAPED_ECHO_STREAM, { reply: true });
+  await send(provider, UNSKED);
+  await expect.poll(() => entries.length).toBe(1);
+
+  const entry = present(entries.map(captured)[0]);
+  expect(entry.responseBody).not.toContain(SECRET.slice(1));
+  // Positive control: the capture still holds the reply as the wire spelled it.
+  expect(entry.responseBody).toContain(LITERAL_ACCENT);
+  expect(entry.responseBody).toContain('"content":"your key ');
+});
+
 test("a provider that echoes nothing still leaves the asking step's request row", async () => {
   const { entries, provider } = scripted(UNSKED_STREAM);
   await send(provider, ASKED);

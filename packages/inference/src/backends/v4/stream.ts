@@ -35,7 +35,7 @@ import type { GeneratedImage, ToolCallInput } from "#contract";
 import { ProviderError } from "#contract";
 import type { DrainCallbacks, StreamDrain } from "#src/contract/v4.ts";
 import { BASE64, CONTENT_FILTER_FINISH, PART_PROVENANCE_KEY, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
-import { classifyHttpStatus, credentialDetail } from "../http/error-classify.ts";
+import { classifyHttpStatus } from "../http/error-classify.ts";
 
 /** An OpenAI-compatible error frame's payload (NanoGPT's Error Handling page: `{status, message, code}`). */
 const errorPartStatusSchema = z.looseObject({ status: z.number().int().min(HTTP_STATUS_CLASS.clientError).max(HTTP_STATUS_MAX) });
@@ -440,6 +440,27 @@ function throwErrorPart(error: Error, label: string): never {
   throw error;
 }
 
+/** A plain JSON `error` part: the provider's own words after the stream began. A payload's numeric `status` is the HTTP
+ *  status it would have carried before the stream, so the same table picks the kind; a payload without one stays a
+ *  server fault.
+ *
+ *  SECURITY: a frame never judges the key. The stream's own answer already accepted the key, so a 401 or 403 frame is a
+ *  relayed upstream's refusal of a key that is not ours: it fails the turn in the service's words and strikes nothing
+ *  (Tier-3b-Providers §10.13). */
+function frameFailure(error: unknown, callbacks: DrainCallbacks): ProviderError {
+  const words = callbacks.errorWords?.(error);
+  const message = words === undefined ? "the stream carried an error part" : `the stream failed: ${words}`;
+  const status = errorPartStatusSchema.safeParse(error).data?.status;
+  const table = status === undefined ? { kind: "server" as const, retryable: true } : classifyHttpStatus(status);
+  const classified = table.kind === "auth_failed" ? { kind: "invalid" as const, retryable: false } : table;
+  return new ProviderError({
+    ...classified,
+    message: `${callbacks.label}: ${message}`,
+    ...(status === undefined ? {} : { apiErrorStatus: status }),
+    cause: error,
+  });
+}
+
 function applyControlPart(acc: Accumulator, part: LanguageModelV4StreamPart, callbacks: DrainCallbacks): void {
   if (part.type === "stream-start") {
     acc.warnings.push(...part.warnings);
@@ -455,21 +476,7 @@ function applyControlPart(acc: Accumulator, part: LanguageModelV4StreamPart, cal
     if (part.error instanceof Error) {
       throwErrorPart(part.error, callbacks.label);
     }
-    const words = callbacks.errorWords?.(part.error);
-    const message = words === undefined ? "the stream carried an error part" : `the stream failed: ${words}`;
-    // A payload's numeric `status` is the HTTP status it would have carried before the stream, so the same table
-    // picks the kind; a payload without one stays a server fault.
-    const status = errorPartStatusSchema.safeParse(part.error).data?.status;
-    const classified = status === undefined ? { kind: "server" as const, retryable: true } : classifyHttpStatus(status, { error: part.error });
-    // The payload is the body's `error` object, so its structured code names the key exactly as a pre-stream body's
-    // does, and the wire's 403 rule judges a frame by the same evidence.
-    throw new ProviderError({
-      ...classified,
-      message: `${callbacks.label}: ${message}`,
-      ...(status === undefined ? {} : { apiErrorStatus: status }),
-      ...credentialDetail(classified.kind, { error: part.error }),
-      cause: part.error,
-    });
+    throw frameFailure(part.error, callbacks);
   }
 }
 

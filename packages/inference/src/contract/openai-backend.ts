@@ -2,6 +2,7 @@ import type { JSONObject } from "@ai-sdk/provider";
 import type {
   BuddyStepRef,
   CachePolicy,
+  DeclaredPath,
   Dialect,
   EndpointFeatures,
   ImageDetail,
@@ -228,11 +229,11 @@ export interface ProbeTarget {
   readonly baseUrl: string;
   readonly secret: string | null;
   readonly headers: Readonly<Record<string, string>> | undefined;
-  readonly sleepPath: string | undefined;
+  readonly sleepPath: DeclaredPath | undefined;
 }
 
 /** A row whose folded features name the sleep pair. */
 export interface SleepTarget extends ProbeTarget {
-  readonly sleepPath: string;
-  readonly wakePath: string;
+  readonly sleepPath: DeclaredPath;
+  readonly wakePath: DeclaredPath;
 }
