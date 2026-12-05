@@ -45,7 +45,7 @@ import type { AutomationRunOutcome } from "@orb/contracts/automation";
 import type { Principal } from "@orb/contracts/identity";
 import type { AutomationRuleId, PluginId } from "@orb/kit/ids";
 import { SuggestionNotFoundError, SuggestionRefusedError } from "../contract/errors.ts";
-import type { ArmOutcome, PendingSuggestion, RuleRow } from "../contract/ops.ts";
+import type { ArmOutcome, ArmsResult, PendingSuggestion, RuleRow } from "../contract/ops.ts";
 import type { ConfirmSuggestionParams } from "../contract/params.ts";
 import type { AutomationContext, AutomationService } from "../contract/service.ts";
 import { askActorStillStands } from "../persistence/authority.ts";
@@ -53,7 +53,7 @@ import { loadCallerRole } from "../persistence/canon-reads.ts";
 import { insertFireWithRuleStamp } from "../persistence/fires.ts";
 import { selectRuleRow } from "../persistence/rules.ts";
 import { notifyRuleTerminal } from "../substrate/rule-feed.ts";
-import type { ArmsResult } from "../substrate/run-now.ts";
+
 import { dispatchRuleNow, runStashedContinuation } from "../substrate/run-now.ts";
 import { automationChatLaneKey } from "../substrate/serial-lanes.ts";
 import { armToExecute } from "../substrate/suggestions.ts";

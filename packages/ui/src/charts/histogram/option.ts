@@ -1,6 +1,7 @@
 // Pure ECharts option builder behind <Histogram> — split out (no React/echarts-for-react import) so
 // it's cheaply unit-testable. Chrome colors arrive as concrete resolved values, never var() literals.
-import type { OrbChartOption } from "../chart/echarts-setup.ts";
+import type { EChartsOption as OrbChartOption } from "echarts";
+
 import { AXIS_LABEL_OUTER_BOUNDS, chartTooltipChrome } from "../chart/merge-option.ts";
 import type { ChartColors } from "../chart/use-chart-theme.ts";
 

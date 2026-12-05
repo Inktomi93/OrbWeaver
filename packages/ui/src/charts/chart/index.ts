@@ -4,6 +4,6 @@
  * `OrbChartOption` type is the shared option surface (bar/line series + grid/tooltip/dataset/aria).
  */
 
+export type { ECharts as OrbEChartsInstance } from "echarts/core";
 export { Chart } from "./chart.tsx";
 export type { ChartEvent } from "./contract.ts";
-export type { OrbEChartsInstance } from "./echarts-setup.ts";

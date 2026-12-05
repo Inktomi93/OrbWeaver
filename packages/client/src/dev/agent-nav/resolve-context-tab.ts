@@ -8,7 +8,8 @@
 // `resolveContextTab` waits on the panel's own publish (bounded) and verifies the landing; that is why it,
 // alone among the bridge's arms, is async.
 
-import type { NavResult } from "#src/lib/agent-bridge.ts";
+import type { NavResult } from "#src/lib/agent-bridge-handles.ts";
+
 import { markAgentNavigation } from "#src/lib/motion-stats.ts";
 import type { PublishedContextTab } from "#state";
 import { getAvailableContextTabIds, getAvailableContextTabs, getContextTab, revealContextPanel, subscribeShellState } from "#state";

@@ -5,8 +5,8 @@
 // [j·fanOutᵏ, (j+1)·fanOutᵏ − 1].
 
 import { tier0RangeOf } from "@orb/kit/recall";
+import type { MemoryConfig } from "#src/domain/chat/contract/memory.ts";
 import { resolveCfg } from "../constants.ts";
-import type { MemoryConfig } from "../types.ts";
 
 /** The config-resolving front-door form of `tier0RangeOf` — memory's tier-indexing seam for OUTSIDE
  *  consumers (the discovery `msgMidAt` tier-k backfill injects this at the entry root, so the fanOut math

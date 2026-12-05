@@ -190,5 +190,3 @@ export function startTlsTerminator(options: TlsTerminatorOptions): Promise<TlsTe
     });
   });
 }
-
-export type { TlsTerminator, TlsTerminatorOptions } from "./contract/tls-terminator.ts";

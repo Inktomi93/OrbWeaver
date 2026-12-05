@@ -5,10 +5,11 @@
 // Consumed at compose by imagery (caption source + editImage source), rpg
 // RC-D, and databank — every one an owner-scoped read of an asset the acting Principal owns.
 
+import type { OwnedAssetBytes } from "@orb/contracts/assets";
 import type { Principal } from "@orb/contracts/identity";
 import type { AssetId } from "@orb/kit/ids";
 import { AssetNotFoundError } from "../contract/errors.ts";
-import type { OwnedAssetBytes } from "../contract/results.ts";
+
 import type { AssetsContext, AssetsService } from "../contract/service.ts";
 import { ownedAssetCasRef } from "../persistence/queries.ts";
 

@@ -140,5 +140,3 @@ export function createHostNotAllowedNotice(now: () => number, inContainer: boole
     });
   };
 }
-
-export type { HostFacts } from "./contract.ts";

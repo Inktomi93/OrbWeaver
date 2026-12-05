@@ -1,6 +1,6 @@
 // Every area directly under `packages/inference/src/`, top tier first: an area imports only the areas below it, so a new
 // area takes a tier and a module shape in one row. `.dependency-cruiser.ts` builds the tier rules and the area check
-// from it, and `eslint.config.ts` reads which files are doors from it.
+// from it, and `tooling/src/eslint/module-shapes.ts` reads its grouping areas.
 //
 // A grouping area's files are each a module; a directory area is one module behind its front door. Each `contract/`
 // file is its own module, as each ui `lib/` file is: the package's internal type home is its files, and the barrel stays

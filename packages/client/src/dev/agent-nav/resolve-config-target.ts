@@ -11,7 +11,8 @@
 
 import type { ConfigGroupId } from "@orb/contracts/settings-catalog";
 import type { ContributorRegistry } from "#lib";
-import type { NavResult } from "#src/lib/agent-bridge.ts";
+import type { NavResult } from "#src/lib/agent-bridge-handles.ts";
+
 import type { ConfigSectionContribution } from "#state";
 
 const OK: NavResult = { ok: true };

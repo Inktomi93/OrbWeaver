@@ -33,7 +33,7 @@
 // a claim; the first claim comes from whatever the caller does NEXT (a send, a generated opening, an
 // explicit host config write — `verbs/claim-chat.ts`).
 
-import type { ChatRpgGameBirthPlan, MessageView, OpeningPolicy } from "@orb/contracts/chat";
+import type { ChatRpgGameBirthPlan, MessageView, OpeningPolicy, TurnOutcome } from "@orb/contracts/chat";
 import type { ChatRpgPointer } from "@orb/contracts/rpg";
 import { chatParticipants, chats } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
@@ -46,7 +46,7 @@ import { captureParticipantRole } from "#primitives/role-data";
 import type { ChatContext, ChatServiceDeps, LoadParticipantViewsOp } from "../contract/context.ts";
 import { CHAT_OP_CODES, ChatNotFoundError, ChatOperationError } from "../contract/errors.ts";
 import type { StartChatParams } from "../contract/params.ts";
-import type { StartChatData, TurnOutcome } from "../contract/results.ts";
+import type { StartChatData } from "../contract/results.ts";
 import type { ChatService } from "../contract/service.ts";
 import { resolveAnchor } from "../persistence/anchor.ts";
 import { buildGreetingSeed } from "../persistence/greeting-seed.ts";

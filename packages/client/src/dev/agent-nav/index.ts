@@ -24,7 +24,8 @@ import type { Trpc } from "#data";
 import { roomRosterOptions } from "#data";
 import type { ContributorRegistry } from "#lib";
 import { CORPUS_MODES, deriveChatTitle, isCorpusMode, rethrowUnlessTrpcFailure } from "#lib";
-import type { NavResult, OrbNavCapabilities, OrbNavHandle } from "#src/lib/agent-bridge.ts";
+import type { NavResult, OrbNavCapabilities, OrbNavHandle } from "#src/lib/agent-bridge-handles.ts";
+
 import { markAgentNavigation } from "#src/lib/motion-stats.ts";
 import type { ConfigSectionContribution, ModalSlotId, SectionId } from "#state";
 import {

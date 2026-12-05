@@ -15,6 +15,7 @@
 // empty states exist to prevent. A row analysed before the breakdown landed contributes to `captioned`, which
 // is what makes "captioned, not yet analysed" a statable coverage state rather than a silent zero.
 
+import type { FacetCount, ImageFacetMember, ImageFacets, PortraitAlignment, PortraitAlignmentReport } from "@orb/contracts/discovery";
 import type { ImageCaptionMeta, ImageFacetMetaKey, ImageFacetNature } from "@orb/contracts/embeddings";
 import { IMAGE_FACET_NATURE_BY_KEY } from "@orb/contracts/embeddings";
 import type { Db } from "@orb/db";
@@ -22,7 +23,7 @@ import type { UserId } from "@orb/kit/ids";
 import { cosineSim } from "@orb/kit/vector-math";
 import type { ImageFacetKey } from "../contract/params.ts";
 import { IMAGE_FACET_DRILL_KEY } from "../contract/params.ts";
-import type { FacetCount, ImageFacetMember, ImageFacets, PortraitAlignment, PortraitAlignmentReport } from "../contract/results.ts";
+
 import type { DiscoveryContext, DiscoveryService } from "../contract/service.ts";
 import { readCaptionRowsByFacet, readOwnedCaptionRows, readOwnedImageSkips, readOwnedPortraitPairs } from "../persistence/embed-store-reads.ts";
 

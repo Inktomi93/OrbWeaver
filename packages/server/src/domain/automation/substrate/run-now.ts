@@ -27,8 +27,6 @@ import { runArms, runDispatch } from "../engine/dispatch.ts";
 import { synthFact } from "./dry-run.ts";
 import { automationChatLaneKey, automationDomainLaneKey } from "./serial-lanes.ts";
 
-export type { ArmsResult } from "../contract/ops.ts";
-
 /** The depth a host-initiated run starts at: 0, the human plane (a manual run is not a cascade step). */
 const MANUAL_DEPTH = 0;
 

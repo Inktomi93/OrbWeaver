@@ -75,5 +75,3 @@ export function ownerFallbackPeerWarnings(posture: OwnerFallbackPeerPosture): re
       "one person can reach.",
   ];
 }
-
-export type { OwnerFallbackPeerInput, OwnerFallbackPeerPosture } from "./contract.ts";

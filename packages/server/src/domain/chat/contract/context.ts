@@ -91,18 +91,8 @@ import type { MemoryConfig, MemoryLog, MemoryRecallPhaseEmitter, MemoryRecallSin
 import type { RpgTurnOps } from "./rpg-turn.ts";
 import type { HashTokenOp, SignupInviteCapability, SignupInviteDeps } from "./signup.ts";
 
-export type {
-  BoundToolExecution,
-  ChatToolExecFrame,
-  ChatToolOps,
-  ChatToolSet,
-  EmitChatChanged,
-  RunChatTurnOp,
-} from "./engine-context.ts";
-
-// The explicit ChatContext DI bundle + every injected cross-feature op type. Homed under contract/ because
-// the exported-type gate forbids it in the conventional context.ts slot; the top-level context.ts re-exports
-// this. Every cross-feature/infra dependency is an injected op — chat never sideways-imports a sibling domain.
+// The explicit ChatContext DI bundle + every injected cross-feature op type; `context.ts` builds it. Every
+// cross-feature/infra dependency is an injected op — chat never sideways-imports a sibling domain.
 
 /** The account handles of `userIds`; a gone id is absent. Sessions owns the `users` read. */
 export type LoadUserHandlesOp = (userIds: readonly UserId[]) => Promise<readonly { readonly id: UserId; readonly handle: Handle }[]>;

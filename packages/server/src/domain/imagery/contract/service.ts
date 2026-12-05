@@ -6,7 +6,16 @@ import type { GeneratedAssetStore, ImageryGalleryAdd, ReadOwnedAssetBytes } from
 import type { CharacterCard, CharacterOwnedOp } from "@orb/contracts/character";
 import type { CallerInChatOp, ResolveRoomRunAsOp } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
-import type { ExtractionMode, GeneratePicture, MultimodalCaptionMode, PromptTemplateMode } from "@orb/contracts/imagery";
+import type {
+  ExtractedPrompt,
+  ExtractionMode,
+  GeneratedPicture,
+  GeneratePicture,
+  GenerationProvenance,
+  ImageryWarning,
+  MultimodalCaptionMode,
+  PromptTemplateMode,
+} from "@orb/contracts/imagery";
 import type { BindingActor, GenerationCapability, GenerationUsage } from "@orb/contracts/inference";
 import type { ApplyStatsDelta, RecordLedgerSpend } from "@orb/contracts/stats";
 import type { Db } from "@orb/db";
@@ -16,7 +25,6 @@ import type { GeneratedImage, ImageGenerateRequest, Resolved } from "@orb/infere
 import type { CharacterId, ChatId, ImageryCallId, ImageryGenerationId, ModelId, UserId } from "@orb/kit/ids";
 import type { Clock, IanaTimeZone } from "@orb/kit/time";
 import type { EditImageParams, ExtractPromptParams, ReadProvenanceParams } from "./params.ts";
-import type { ExtractedPrompt, GeneratedPicture, GenerationProvenance, ImageryWarning } from "./results.ts";
 
 // ── Internal verb-wiring op types (verb-to-verb factory injection, wired at service.ts) ──
 

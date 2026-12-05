@@ -51,7 +51,7 @@ import biomeConfig from "./biome.json" with { type: "json" };
 import { appearanceChannelVocabulary } from "./packages/client/appearance-channel.build.ts";
 import { BROWSER_TARGETS, HARMLESS_WHEN_UNSUPPORTED, POLYFILLED_BUILTINS } from "./packages/client/browser-targets.ts";
 import { OWNER_CSS_SHELL_CLASSES } from "./packages/client/owner-css-surface.ts";
-import { INFERENCE_AREAS } from "./tooling/src/eslint/inference-tiers.ts";
+import { moduleDoorGlobs } from "./tooling/src/eslint/module-shapes.ts";
 import { PRINCIPAL_RULES } from "./tooling/src/eslint/principal.ts";
 import {
   CHAT_ART_GATE_RESTRICTION,
@@ -60,6 +60,7 @@ import {
   SERVER_IMPORT_HOMES,
   SERVER_SOURCE_ROOT,
 } from "./tooling/src/eslint/security-policy.ts";
+import { packageRootDoors } from "./tooling/src/eslint/type-forward.ts";
 import { classOwners } from "./tooling/src/eslint/ui-classes/class-owners.ts";
 
 const ROOT = fileURLToPath(new URL(".", import.meta.url));
@@ -803,15 +804,14 @@ const SERVER_SYNTAX = [...SERVER_BASE_SYNTAX, CHILD_ENV_SYNTAX];
 // One home per type: only a door forwards a type. Knip keeps a dead `export type { X } from` alive whenever a used
 // export of the same file names `X`, so a forward outside a door is a second door no other check judges. Each spelling
 // of a type forward with a source is refused: the declaration, a type star and a `type` specifier.
-const TYPE_FORWARD_MESSAGE =
-  "Import the type from its home where it is used; only a door forwards a type: a module's index.ts or a file directly under a grouping area.";
-const TYPE_FORWARD_SYNTAX = [
-  "ExportNamedDeclaration[exportKind='type'][source]",
-  "ExportAllDeclaration[exportKind='type']",
-  "ExportNamedDeclaration[exportKind='value'][source] > ExportSpecifier[exportKind='type']",
-].map((selector) => ({ selector, message: TYPE_FORWARD_MESSAGE }));
-// The inference doors: every `index.ts`, and each file directly under a grouping area, which is its own module.
-const INFERENCE_DOORS = ["packages/inference/src/**/index.ts", `packages/inference/src/{${INFERENCE_AREAS.grouping.join(",")}}/*.ts`];
+// The doors that may forward a type: a module's index file and each file that is a module of its own. A package root,
+// a file its exports map names, may also forward another workspace package's type; a door below it may not (Core-0 §1.2).
+const MODULE_DOORS = moduleDoorGlobs();
+const PACKAGE_ROOT_DOORS = packageRootDoors(ROOT);
+const PACKAGE_SOURCES = [
+  ...rootSources("@server", "@inference", "@workbench", "@db", "@client", "@kit", "@contracts", "@ui", "@default-content", "@showcase", "@plugin-toolchain"),
+  "packages/*/*.{ts,tsx}",
+];
 // The packaged-FFmpeg probe runs only from `entry/check-media.ts` at install and image build, before any app secret is
 // loaded, and the image copies that file without the env foundation it would need to import.
 const CHILD_ENV_EXEMPT_HOME = homes("packages/server/src/infra/media/runtime/index.ts");
@@ -2574,11 +2574,6 @@ export default [
     rules: { "no-restricted-syntax": restrictedSyntax(...SERVER_SYNTAX, CLOCK_SYNTAX) },
   },
   {
-    files: rootSources("@inference"),
-    ignores: INFERENCE_DOORS,
-    rules: { "no-restricted-syntax": restrictedSyntax(...SERVER_SYNTAX, CLOCK_SYNTAX, ...TYPE_FORWARD_SYNTAX) },
-  },
-  {
     files: rootSources("@server"),
     ignores: [
       ...SERVER_CLOCK_HOME,
@@ -2720,6 +2715,13 @@ export default [
     ],
     plugins: { orb: localPlugin },
     rules: { "orb/no-blind-catch": "error" },
+  },
+  { files: PACKAGE_SOURCES, ignores: [...MODULE_DOORS, ...PACKAGE_ROOT_DOORS], plugins: { orb: localPlugin }, rules: { "orb/no-type-forward": "error" } },
+  {
+    files: MODULE_DOORS,
+    ignores: PACKAGE_ROOT_DOORS,
+    plugins: { orb: localPlugin },
+    rules: { "orb/no-type-forward": ["error", { workspaceOnly: true }] },
   },
   { files: [...rootSources("@tooling"), ...PLAYWRIGHT_TESTS], plugins: { orb: localPlugin }, rules: { "orb/evaluate-no-scope-capture": "error" } },
   {

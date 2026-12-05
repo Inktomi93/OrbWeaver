@@ -75,8 +75,6 @@ import type { Logger } from "../contract/logging.ts";
 import type { WireCaptureFilter, WireOutcome, WireWarning } from "../contract/wire-capture.ts";
 import { getLog } from "../logger.ts";
 
-export type { WireCaptureFilter, WireOutcome } from "../contract/wire-capture.ts";
-
 /** How many captures the ring retains (most-recent-wins). Bounded so a long-lived dev process can't grow it. */
 const WIRE_CAPTURE_RING_CAPACITY = 256;
 

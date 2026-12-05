@@ -2,8 +2,6 @@ import type { ImageLens } from "@orb/contracts/embeddings";
 import type { MemoryQueryOptions, SearchScope, SearchTarget } from "@orb/contracts/search";
 import type { CharacterId, UserId } from "@orb/kit/ids";
 
-export type { CorpusParams } from "@orb/contracts/search";
-
 // domain/search/contract/params — every verb's *Params: the card-space surface (knn/findCharacters) plus
 // the chat-memory surface (digests/segments/corpus). Card verbs are owner-scoped via characters.ownerId
 // (D20 — the vector substrate carries no ownerId; scope derives from the producer).

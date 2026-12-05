@@ -34,8 +34,6 @@ export const connectionCapabilityViewSchema = z.strictObject({
   detectedProviderId: providerIdSchema.optional(),
 }) satisfies z.ZodType<ConnectionCapabilityView>;
 
-export type { BindingView } from "@orb/contracts/inference";
-
 export interface CatalogRefreshOutcome {
   readonly models: number | null;
 }
@@ -52,9 +50,6 @@ export interface EmbedSpace {
  *  PARTIAL by construction: `substrate/embed-space.ts` fills exactly the VECTOR tasks, so a lookup for any
  *  other routable task is `undefined` rather than a lie about a space it never resolved. */
 export type EmbedSpaces = Readonly<Partial<Record<RoutableTask, EmbedSpace | null>>>;
-
-export type { CredentialHealth } from "@orb/contracts/credentials";
-export type { ProviderAvailability } from "@orb/contracts/inference";
 
 /** What one local-light seed wrote: the connection rows it inserted and the tasks it newly bound. */
 export interface LocalLightSeedResult {

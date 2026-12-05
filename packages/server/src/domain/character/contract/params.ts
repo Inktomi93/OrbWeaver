@@ -3,14 +3,6 @@ import type { GreetingTransformId } from "@orb/contracts/preset";
 import type { AssetId, CharacterId, CharacterSnapshotId, UserId } from "@orb/kit/ids";
 import type { IanaTimeZone } from "@orb/kit/time";
 
-export type { PluginCardDataLookup, PluginCardDataTarget } from "@orb/contracts/character";
-
-// domain/character/contract/params — every verb's *Params, declared ONCE. Every USER-facing verb carries
-// the resolved principal; ownership scopes off principal.userId, never a users read. The synthetic-identity
-// ops (Mint/Find/FindByImportHash/FindByHandle) are internal and act on an already-resolved ownerId.
-
-export type { CharacterListCursor, CharacterListSort } from "@orb/contracts/character";
-
 /** The library list's read, with EVERY lens the toolbar offers resolved server-side (owner ruling,
  *  the `listChats` precedent): a keyset page can only ever search/filter what it has fetched, so
  *  a client-side predicate over the loaded window is a claim the surface has no standing to make.

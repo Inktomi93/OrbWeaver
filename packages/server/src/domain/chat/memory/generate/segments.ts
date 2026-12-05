@@ -26,9 +26,10 @@ import type { ChatId, ConsentingHostId } from "@orb/kit/ids";
 import { getLog } from "#foundation/observability";
 import { GenerationSupersededError } from "#primitives/embedding-generation";
 import type { ChatContext } from "#src/domain/chat/contract/context.ts";
+import type { MemoryConfig, MsgRow, SegmentPassCounts } from "#src/domain/chat/contract/memory.ts";
 import { resolveCfg } from "../constants.ts";
 import { loadCanonThroughSeq, loadChatMeta, loadSegmentHashes, loadTranscriptNames } from "../persistence/queries.ts";
-import type { MemoryConfig, MsgRow, SegmentPassCounts } from "../types.ts";
+
 import { chunkBlockForEmbedWindow } from "./substrate/token-guard.ts";
 import { blockHash, sliceBlocks } from "./substrate/transcript.ts";
 

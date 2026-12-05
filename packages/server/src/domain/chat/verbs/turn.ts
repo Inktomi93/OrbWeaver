@@ -58,6 +58,7 @@ import type {
   SpeakerRef,
   TurnGlobalVariables,
   TurnKind,
+  TurnOutcome,
   UserMacroDraws,
 } from "@orb/contracts/chat";
 import { AUTOMATION_DEPTH_HARD_CAP, buildIdentityNameContext, DEFAULT_GROUP_CONFIG, humansYetToWrite, isAiDriven, speakerKey } from "@orb/contracts/chat";
@@ -105,7 +106,7 @@ import type {
   SwipeParams,
   UndoContinueParams,
 } from "../contract/params.ts";
-import type { DrainDeferredTurnsScope, DrainReport, RegexNoticeEpisode, TurnEngine, TurnOutcome, TurnPrep } from "../contract/results.ts";
+import type { DrainDeferredTurnsScope, DrainReport, RegexNoticeEpisode, TurnEngine, TurnPrep } from "../contract/results.ts";
 import { KIND_TO_INTENT } from "../contract/results.ts";
 import type { ChatService } from "../contract/service.ts";
 import { requireHost, requireParticipant } from "../guard.ts";

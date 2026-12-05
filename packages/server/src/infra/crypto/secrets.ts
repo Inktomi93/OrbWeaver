@@ -55,5 +55,3 @@ export function createSecretBox(key: Buffer | null): SecretBox {
     },
   };
 }
-
-export type { SecretBox } from "./contract.ts";

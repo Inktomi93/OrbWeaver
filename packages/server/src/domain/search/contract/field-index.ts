@@ -1,7 +1,8 @@
 import type { CharacterCard, CharacterSummary } from "@orb/contracts/character";
+import type { SearchSuggestion } from "@orb/contracts/search";
 import type { UserId } from "@orb/kit/ids";
 import type { FieldSearchParams, SuggestParams } from "./params.ts";
-import type { FieldIndexResult, SearchSuggestion } from "./results.ts";
+import type { FieldIndexResult } from "./results.ts";
 
 export type FieldIndexCard = Pick<CharacterCard, "name" | "description" | "personality" | "scenario" | "creatorNotes"> & Pick<CharacterSummary, "id">;
 

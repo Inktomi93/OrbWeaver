@@ -235,5 +235,3 @@ export function bindPostureWarnings(input: BindPostureInput, posture: BindPostur
       "deployment must run `pnpm stack up prod`. Unset the hatch when the LAN session is over.",
   ];
 }
-
-export type { BindPosture, BindPostureInput } from "./contract.ts";

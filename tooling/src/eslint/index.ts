@@ -67,6 +67,7 @@ import { textVoiceOnlyRule } from "./text-voices.ts";
 import { preferToSortedRule } from "./to-sorted.ts";
 import { trpcOutputKeysRule } from "./trpc-output.ts";
 import { trpcPayloadKeysRule } from "./trpc-payload.ts";
+import { noTypeForwardRule } from "./type-forward.ts";
 import type { AppearanceVocabulary } from "./ui-appearance.ts";
 import { appearanceNameRule } from "./ui-appearance.ts";
 import { floorlessControlRule, registerApiRule, registryContextRule, stateFilesRule, storeDerivedRule } from "./ui-composition.ts";
@@ -375,6 +376,7 @@ export function createOrbPlugin(options: {
       // rule's own suite proves the check.
       "no-unsafe-cast": noUnsafeCastRule(UNSAFE_CAST_HOMES, BRAND_MINT_HOMES, { opaqueCarriers: false }),
       "narrowed-json-brand": narrowedJsonBrandRule,
+      "no-type-forward": noTypeForwardRule,
       "viewer-visibility-parameter-checked": viewerVisibilityParameterRule,
       "no-hardcoded-side-gen-sampling": sideGenSamplingRule,
       "session-channel-boundary": sessionChannelBoundaryRule,

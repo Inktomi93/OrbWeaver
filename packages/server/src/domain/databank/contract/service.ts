@@ -24,8 +24,10 @@ import type {
   DocumentView,
   ImportAttachedDocument,
   IngestRunResult,
+  ListDocumentsResult,
   ReindexMode,
   ReindexScope,
+  UploadResult,
 } from "@orb/contracts/databank";
 import type {
   BeginDocumentVectorSweepOp,
@@ -67,7 +69,7 @@ import type {
   ScrapeYoutubeParams,
   UploadDocumentParams,
 } from "./params.ts";
-import type { DatabankGatherResult, ListDocumentsResult, UploadResult } from "./results.ts";
+import type { DatabankGatherResult } from "./results.ts";
 
 /** assets.store, narrowed to the CAS write databank drives (`kind:'document'`). Returns the stored blob's id
  *  + sha-256 hash (the hash IS the document's `importHash` — the CAS already content-addressed the bytes). */

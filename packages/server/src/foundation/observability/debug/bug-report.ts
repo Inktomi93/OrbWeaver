@@ -65,8 +65,6 @@ import { requestRecordRow } from "../rings.ts";
 import { ERROR_LEVEL, parseLogRingLine, ringLineLevel, ringLineTime } from "./log-ring-read.ts";
 import { recentTurnOutcomes, recentWireCaptures } from "./wire-capture.ts";
 
-export type { BugReportInspectors } from "../contract/debug.ts";
-
 /** How deep each ring is read before the window filter — the ring capacities, so the filter sees everything the
  *  process still holds and `truncatedAt` can tell the truth about what it does not. */
 const RING_READ_DEPTH = 2000;

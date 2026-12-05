@@ -1,8 +1,6 @@
 import type { PortableImportOutcome } from "@orb/contracts/portability";
 import type { UserId } from "@orb/kit/ids";
 
-export type { OwnedAssetBytes } from "@orb/contracts/assets";
-
 // domain/assets/contract/results — verb result shapes that stay server-only. Ownership denial surfaces as
 // undefined (→ 404) from getMetadata, not a typed error.
 

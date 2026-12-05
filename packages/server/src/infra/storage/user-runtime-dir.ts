@@ -49,5 +49,3 @@ export function createUserRuntimeDirs(root: string): UserRuntimeDirs {
     },
   };
 }
-
-export type { UserRuntimeDirs } from "./contract.ts";

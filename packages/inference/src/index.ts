@@ -73,11 +73,11 @@ import { createProviderDiagnostics } from "./roles/diagnostics.ts";
 import { createProviderExecutor } from "./roles/executor.ts";
 import { createRoleClientsFor } from "./roles/role-clients.ts";
 
-export type { ResolvedWarning } from "@orb/contracts/inference";
+export type { ModelDeltaSink, ResolvedWarning } from "@orb/contracts/inference";
+export type { SummarizeResult } from "@orb/contracts/providers";
 export { claudeRuntimeScopeOf } from "./backends/agent-sdk/env.ts";
 export { availableClaudeExecutable } from "./backends/agent-sdk/executable.ts";
 export { supportsToolInputExamples } from "./backends/anthropic-messages/model.ts";
-
 export { cachePolicyContextOf, responseReplaySupportedFor } from "./backends/http/response-cache.ts";
 export { cacheDepthCovering, preservesCacheBlockEnds, rowIndexAtCacheDepth } from "./backends/wire/cache-control.ts";
 export type { AgentSdkNativeOptions, AgentSdkQuery, AgentSdkSpawn } from "./contract/agent-sdk-native.ts";
@@ -105,7 +105,6 @@ export type {
   HistoryRow,
   ImageGenerateRequest,
   LocalLightModelSlot,
-  ModelDeltaSink,
   ProviderErrorKind,
   ProviderExecutor,
   Resolved,
@@ -114,7 +113,6 @@ export type {
   SessionEntryWriter,
   StoredConnectionRead,
   StructuredRetrySummary,
-  SummarizeResult,
   ToolCallInput,
   UserContentPart,
   VectorWidthMismatch,

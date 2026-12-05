@@ -3,13 +3,13 @@
 // Character-card and image scans retain their producer ownership rules.
 // Every scan here is the caller's own, on the caller's own encoder; no target runs on another account's index.
 
-import type { MemoryRetrievalMode, SearchScope } from "@orb/contracts/search";
+import type { DigestSourceHit, MemoryRetrievalMode, SearchScope, UnifiedSearchResult, UnifiedSearchRows } from "@orb/contracts/search";
 import type { CharacterId, ChatId } from "@orb/kit/ids";
 import { blockKeyStr } from "@orb/kit/recall";
 import { applyRerank } from "@orb/kit/rerank";
 import { SEARCH_EMPTY_QUERY, SEARCH_LENS_REQUIRED, SEARCH_SCOPE_UNSUPPORTED, SearchError } from "../contract/errors.ts";
 import type { UnifiedSearchParams } from "../contract/params.ts";
-import type { DigestSourceHit, UnifiedSearchResult, UnifiedSearchRows } from "../contract/results.ts";
+
 import type { DigestCoverageOp, SearchContext, SearchService } from "../contract/service.ts";
 import { nearestDigests } from "../persistence/digest-rows.ts";
 import { resolveCharacterDisplay, resolveChatDisplay } from "../persistence/display.ts";

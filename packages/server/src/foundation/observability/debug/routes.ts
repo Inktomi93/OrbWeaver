@@ -41,6 +41,7 @@ import { diagnosticsPostureInput, diagnosticsPostureWarnings, resolveDiagnostics
 import { versionIdentity } from "#foundation/version";
 import type { DebugAuthOptions, DebugRoutesOptions } from "../contract/debug.ts";
 import type { Logger } from "../contract/logging.ts";
+import type { WireCaptureFilter, WireOutcome } from "../contract/wire-capture.ts";
 import { securityEvent } from "../logger.ts";
 import { requestRecordRow } from "../rings.ts";
 import { mintBugReportId, readBuildIdentity, secretLiterals, snapshotServerEvidence, writeBugReport } from "./bug-report.ts";
@@ -62,7 +63,7 @@ import {
   userSettingsRows,
 } from "./inspect/index.ts";
 import { ERROR_LEVEL, levelValue, parseLogRingLine, ringLineLevel } from "./log-ring-read.ts";
-import type { WireCaptureFilter, WireOutcome } from "./wire-capture.ts";
+
 import { recentTurnOutcomes, recentWireCaptures } from "./wire-capture.ts";
 
 const CHAT_ID = typeIdSchema(ID_PREFIX.chat);

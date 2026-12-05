@@ -130,5 +130,3 @@ export function diagnosticsPostureWarnings(posture: DiagnosticsPosture): readonl
   }
   return lines;
 }
-
-export type { DiagnosticsPosture, DiagnosticsPostureInput, OwnerFallbackCredentialInput } from "./contract.ts";

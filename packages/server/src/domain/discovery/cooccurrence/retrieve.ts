@@ -4,11 +4,12 @@
 // sampled `characterIds`, `character_keyword_profiles` has NO ownerId — owner DERIVES via `characterId →
 // characters.ownerId`, D23). `ownerId` is ALWAYS the resolved principal id.
 
+import type { KeywordCount } from "@orb/contracts/discovery";
 import type { Db } from "@orb/db";
 import { characterKeywordProfiles, characters, keywordCooccurrence } from "@orb/db";
 import type { CharacterId, UserId } from "@orb/kit/ids";
 import { and, desc, eq, gte, or, sql } from "drizzle-orm";
-import type { KeywordCount } from "../contract/results.ts";
+
 import { normalizeKeyword } from "./utils.ts";
 
 const TOP_LIMIT = 50;

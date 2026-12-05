@@ -6,7 +6,8 @@
 // cell straight back to the caller's entity — <Scatter> reads it off `event.data` and hands it to
 // `onPointClick` (that click→id resolution is why this primitive exists: raw SVG scatters can't be made
 // interactive under the feature belt).
-import type { OrbChartOption } from "../chart/echarts-setup.ts";
+import type { EChartsOption as OrbChartOption } from "echarts";
+
 import { AXIS_LABEL_OUTER_BOUNDS, chartTooltipChrome } from "../chart/merge-option.ts";
 import type { ChartColors } from "../chart/use-chart-theme.ts";
 

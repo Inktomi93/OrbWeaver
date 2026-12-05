@@ -7,11 +7,12 @@
 // `mode:"free"`, never reuse-gated — edits are moment art, doc 03 §4.4). Never posts (the caller's job).
 
 import type { Principal } from "@orb/contracts/identity";
+import type { GeneratedPicture } from "@orb/contracts/imagery";
 import { acceptsImageEdit } from "@orb/contracts/inference";
 import type { AssetId } from "@orb/kit/ids";
 import { ImageEditUnsupportedError, ImageryNotConfiguredError } from "../contract/errors.ts";
 import type { EditImageParams, EditImageSource } from "../contract/params.ts";
-import type { GeneratedPicture } from "../contract/results.ts";
+
 import type { ImageryContext, ImageryService, ResolvedGenerateImage } from "../contract/service.ts";
 import { runGeneration } from "../persistence/generate-core.ts";
 import { assertSizeOffered, SIZE_PRESETS, statedRatioAndSeed } from "../substrate/size.ts";

@@ -11,7 +11,8 @@ import kitPackage from "./packages/kit/package.json" with { type: "json" };
 import serverPackage from "./packages/server/package.json" with { type: "json" };
 import uiPackage from "./packages/ui/package.json" with { type: "json" };
 import workbenchPackage from "./packages/workbench/package.json" with { type: "json" };
-import { INFERENCE_AREAS, INFERENCE_TIERS } from "./tooling/src/eslint/inference-tiers.ts";
+import { INFERENCE_TIERS } from "./tooling/src/eslint/inference-tiers.ts";
+import { GROUPING_DIRS } from "./tooling/src/eslint/module-shapes.ts";
 import { CONFIRMED_ACTION_MINT_HOMES } from "./tooling/src/eslint/ui-feature-policy.ts";
 import { exactPathPattern } from "./tooling/src/floor/paths/exact-path-pattern.ts";
 import { BROWSER_TEST_SUFFIXES, TEST_KIND_DEFINITIONS, TEST_KIND_SUFFIXES } from "./tooling/src/floor/testing/test-kinds.ts";
@@ -77,16 +78,6 @@ const MODULE_LOADER_RESOLVERS = {
   "^packages/server/src/infra/plugin-host/broker-preload\\.ts$":
     "takes only syncBuiltinESMExports, so the builtins' ESM views lose the calls the plugin broker's preload removes; it loads nothing",
 } as const satisfies Readonly<Record<string, string>>;
-const GROUPING_DIRS = {
-  server: ["entry", "transport", "domain", "infra", "foundation", "primitives"],
-  inference: INFERENCE_AREAS.grouping,
-  client: ["features"],
-  ui: ["*"],
-  db: [],
-  contracts: [],
-  kit: [],
-  workbench: [],
-};
 const KIT = "^packages/kit/src/";
 const CONTRACTS = "^packages/contracts/src/";
 const DB = "^packages/db/src/";

@@ -2,7 +2,8 @@
 
 import type { Principal } from "@orb/contracts/identity";
 import type { UserId } from "@orb/kit/ids";
-import type { BoundToolExecution, ChatToolOps, ChatToolSet } from "../contract/context.ts";
+import type { BoundToolExecution, ChatToolOps, ChatToolSet } from "../contract/engine-context.ts";
+
 import type { ChatToolAdapter } from "../contract/tool-adapter.ts";
 
 /** Adapt tool-use into chat through typed closures over the concrete resolved set.

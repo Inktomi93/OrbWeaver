@@ -7,12 +7,13 @@
 // sibling runtime.
 
 import type { RequireAdmin } from "@orb/contracts/admin";
-import type { RecordProbeOutcomeOp, RelabelCredentialOp } from "@orb/contracts/credentials";
+import type { CredentialHealth, RecordProbeOutcomeOp, RelabelCredentialOp } from "@orb/contracts/credentials";
 import type { PreviewTargetMoveOp, SyncTargetGenerationsOp, VectorScope } from "@orb/contracts/embeddings";
 import type { Principal } from "@orb/contracts/identity";
 import type {
   AdminProviderView,
   AgentConnectionCatalog,
+  BindingView,
   BuddyRoleStanding,
   CapabilityExplanation,
   ConnectionBinding,
@@ -23,6 +24,7 @@ import type {
   ModelListing,
   OwnedCredentialProvider,
   ProviderAuth,
+  ProviderAvailability,
   ProviderId,
   ReleaseBuddyRoleOp,
   ResolveChatCapabilityOp,
@@ -73,7 +75,7 @@ import type {
   UpdateConnectionParams,
   UseForEverythingParams,
 } from "./params.ts";
-import type { BindingView, CatalogRefreshOutcome, ConnectionCapabilityView, CredentialHealth, ProviderAvailability } from "./results.ts";
+import type { CatalogRefreshOutcome, ConnectionCapabilityView } from "./results.ts";
 
 /** The DI bundle the connection verbs close over (wired at the entry composition root). */
 export interface ConnectionContext {
