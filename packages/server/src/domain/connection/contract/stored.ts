@@ -51,7 +51,19 @@ const storedStructuredSchema = z
     return value ? ["schema"] : [];
   })
   .optional();
+/** The capability marks the fact record replaced, as an earlier build stored them on an embedding or rerank block. The
+ *  written block is strict, so the stored read drops them rather than failing the whole connection; the generation
+ *  block strips unknown keys already. */
+function withoutRetiredMarks(value: unknown): unknown {
+  if (!isPlainObject(value)) {
+    return value;
+  }
+  const { windowEstimated: _window, dimsEstimated: _dims, ...rest } = value;
+  return rest;
+}
 const storedDeclaredSchema = declaredCapabilitySchema.extend({
+  embedding: z.preprocess(withoutRetiredMarks, declaredCapabilitySchema.shape.embedding.unwrap()).optional(),
+  rerank: z.preprocess(withoutRetiredMarks, declaredCapabilitySchema.shape.rerank.unwrap()).optional(),
   generation: z
     .preprocess(
       liftLegacyImage,

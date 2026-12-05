@@ -170,3 +170,59 @@ test("a window only the router's catalog states reads as the same model's listin
   await expect(window.getByText(tokens(SIBLING_WINDOW), { exact: true })).toBeVisible();
   await expect(window.locator('[data-slot="connection-explain-source"]')).toHaveText(CONNECTION_EXPLAIN_SOURCES["sibling-route"]);
 });
+
+const WIDTHS = [
+  { label: "phone", viewport: { width: 390, height: 844 }, touch: true },
+  { label: "desktop", viewport: { width: 1280, height: 1000 }, touch: false },
+] as const;
+
+for (const { label, viewport, touch } of WIDTHS) {
+  test.describe(`at ${label} width`, () => {
+    test.use({ viewport, isMobile: touch, hasTouch: touch });
+
+    // The connection has no preset to read, so it says the window is a guess a chat's preset replaces, and names the
+    // number only for a chat with none set. The control: a declared window carries no guess note.
+    test("a guessed window says a chat preset's Max context replaces it", async ({ mount, page }) => {
+      const providerFetch = wire();
+      await using root = await createServerHarness({
+        secretBoxKey: Buffer.alloc(32, 17),
+        startJobs: false,
+        providerFetch,
+        networkExecution: { fetch: providerFetch, resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
+      });
+      const caller = await root.internalCallerFor(root.ownerId);
+      const guessed = await caller.connection.create({
+        providerId: "vllm",
+        credentialId: null,
+        baseUrl: "http://127.0.0.1:8000/v1",
+        model: LOCAL_MODEL,
+        label: "Unstated vLLM box",
+        declared: { kind: "generation", features: { detectServer: false } },
+      });
+      const declared = await caller.connection.create({
+        providerId: "vllm",
+        credentialId: null,
+        baseUrl: "http://127.0.0.1:8000/v1",
+        model: LOCAL_MODEL,
+        label: "Stated vLLM box",
+        declared: { kind: "generation", features: { detectServer: false }, generation: { context: { window: DECLARED_WINDOW } } },
+      });
+      await routeTrpc(page, serveCorpusProcedures(caller, SERVED));
+
+      await mount<typeof ConnectionsListStory>(STORY, {});
+      await openConnection(page, connectionSummary(await caller.connection.get({ connectionId: guessed.id })));
+      const note = page
+        .locator('[data-slot="connection-explain"] [data-fact="window"]')
+        .getByText(connectionExplainGuess("window", tokens(GENERATION_FLOOR.context.window)), { exact: true });
+      await expect(note).toBeVisible();
+      const box = await note.boundingBox();
+      expect((box?.x ?? Number.POSITIVE_INFINITY) + (box?.width ?? 0)).toBeLessThanOrEqual(viewport.width);
+
+      await mount<typeof ConnectionsListStory>(STORY, {});
+      await openConnection(page, connectionSummary(await caller.connection.get({ connectionId: declared.id })));
+      const stated = page.locator('[data-slot="connection-explain"] [data-fact="window"]');
+      await expect(stated.getByText(tokens(DECLARED_WINDOW), { exact: true })).toBeVisible();
+      await expect(stated.getByText(connectionExplainGuess("window", tokens(DECLARED_WINDOW)), { exact: true })).toHaveCount(0);
+    });
+  });
+}

@@ -600,7 +600,7 @@ fact it marked, through the readers in `packages/contracts/src/inference/capabil
 | Mark | Carrier: the winning attempt of | Reader |
 | - | - | - |
 | `maxTokensEstimated`, `maxTokensDeclared` | `output > maxTokens`: outcome `estimated`, source `declared` | `outputLimitSource` |
-| `windowEstimated`, `windowDeclared` | `context > window`, the same way | `contextLimitSource`, the `windowGuessed` refusal |
+| `windowEstimated`, `windowDeclared` | `context > window`, the same way | `contextLimitSource`; `isWindowGuessed` for the `windowGuessed` refusal and the preview |
 | `inputDerived` | `context > maxInputTokens`: an `input-limit` derivation, only for a row whose `derive` names it | the row's derivation source |
 | `modalitiesEstimated` | each `input` member's own fact | the image switch, guessed limits |
 | `turnsEstimated` | each `turns` cell's own fact | `isTurnEstimated` |
@@ -610,10 +610,10 @@ fact it marked, through the readers in `packages/contracts/src/inference/capabil
 The passes went the same way: `withInputLimit` is the `input-limit` derivation inside the fold, its own
 attempt, never a pass after it; `withDeclaredLimits` is the `declared` tier's attempt; `withTurnsProvenance`
 is the per-cell facts. A preset window that replaces a guessed or settable one is a `preset-window`
-attempt from `windowForPreset`, so the reply cap derived from it names its source. A stored mark key reads
-as no key, because each block schema strips it; no migration rewrites the bytes. Neither
-`withDeclaredNoTools` nor the family floor survives: the fold clears a declared `tools: null`, the curated
-Claude row states what the floor added, and `EVIDENCE_TIERS` names no family floor.
+attempt from `windowForPreset`. A stored mark key reads
+as no key: the generation schema and the stored embedding and rerank read strip it, and no migration rewrites the bytes. Neither
+`withDeclaredNoTools` nor the family floor survives: the fold clears a declared `tools: null`, and the curated
+Claude row states what the floor added.
 
 ## The five closed questions
 

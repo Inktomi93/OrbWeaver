@@ -10,7 +10,7 @@ import type { CapabilityRequirement } from "../tasks.ts";
 import type { Wire } from "../wires.ts";
 import type { Capability } from "./capability.ts";
 import type { EmbeddingCapability } from "./embedding.ts";
-import type { CapabilityWithFacts, GenerationLeaves, LeafAttempt, LeafFact } from "./facts.ts";
+import type { CapabilityWithFacts, FactSource, GenerationLeaves, LeafAttempt, LeafFact } from "./facts.ts";
 import { generationLeavesOf, isGuessed, leafAt, SOURCE_ROLES, winnerOf } from "./facts.ts";
 import type {
   EstimableTurn,
@@ -88,6 +88,19 @@ export function outputLimitSource(leaves: GenerationLeaves): LimitSource {
  *  so its ceiling is reported whatever the window itself was folded from. */
 export function contextLimitSource({ generation, leaves }: GenerationRead): LimitSource {
   return generation.context.settable === undefined ? limitSourceOf(leafAt(leaves, WINDOW_KEYS)) : "reported";
+}
+
+/** Is the window itself a guess? Unlike {@link contextLimitSource}, a route that sends the window still answers yes:
+ *  it runs whatever it sends, but nobody stated that number. The buddy refusal and the preview's unknown-window flag
+ *  read this, because both ask whether anyone stated the window. A preset's window is a stated attempt. */
+export function isWindowGuessed(read: GenerationRead): boolean {
+  return isGuessed(leafAt(read.leaves, WINDOW_KEYS));
+}
+
+/** The source whose attempt won the window, or `null` when the read recorded none. After {@link windowForPreset} a
+ *  preset's number is the `preset-window` attempt, so a surface that names the window's source names the preset. */
+export function windowSourceOf(read: GenerationRead): FactSource | null {
+  return winnerOf(leafAt(read.leaves, WINDOW_KEYS))?.source ?? null;
 }
 
 // Wires whose SDK grows the output cap by the thinking budget itself: @ai-sdk/anthropic sends

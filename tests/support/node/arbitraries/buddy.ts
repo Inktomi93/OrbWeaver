@@ -603,7 +603,7 @@ export const generationRequests: fc.Arbitrary<GenerationRequest> = fc
     };
     const windowLeaf = { keys: ["context", "window"] };
     return {
-      read: makeGenerationRead(generation, estimated ? { estimated: [windowLeaf] } : { stated: [windowLeaf] }),
+      read: makeGenerationRead(generation, estimated ? { estimated: [windowLeaf] } : {}),
       requested: requestedByMode[mode],
     };
   });

@@ -287,7 +287,7 @@ export function isLeafKeys<Name extends CapabilityBlockName>(block: Name, keys: 
 // ---------------------------------------------------------------------------------------------------------------------
 // The wire, generated from the walk.
 
-const factSourceSchema = z.enum(FACT_SOURCES);
+export const factSourceSchema = z.enum(FACT_SOURCES);
 const attemptCiteSchema = z.strictObject({ dated: z.string().min(1).optional(), cite: z.string().min(1) });
 
 function attemptSchemaOf(value: z.ZodType | undefined): z.ZodType {
@@ -326,10 +326,36 @@ function specsOf(spec: NodeSpec): readonly (FactSpec | MembersSpec)[] {
   return spec.node === "cells" ? spec.children.flatMap(([, child]) => specsOf(child)) : [spec];
 }
 
+// The part of a leaf fact the walk checks read: which leaf it is, and which of its attempts won.
+const leafIdentitiesSchema = z.array(
+  z.object({ keys: z.array(z.string()), member: z.string().optional(), attempts: z.array(z.object({ won: z.boolean() }).strip()) }).strip(),
+);
+
+// A leaf's identity in a walk: its keys, and its member under a closed set.
+function leafIdOf(leaf: { readonly keys: readonly string[]; readonly member?: string | undefined }): string {
+  return leaf.member === undefined ? leafNameOf(leaf.keys) : `${leafNameOf(leaf.keys)}${LEAF_NAME_SEPARATOR}${leaf.member}`;
+}
+
 function leavesSchemaOf<Name extends CapabilityBlockName>(block: Name): z.ZodType<readonly LeafFact<Name>[]> {
   const generated = z.array(z.union(specsOf(FACT_SPECS[block]).map(leafSchemaOf))).readonly();
-  // The generated union names every leaf by its literal keys, so a value it accepts is one of the block's facts.
-  const isFactsOf = (value: unknown): value is readonly LeafFact<Name>[] => generated.safeParse(value).success;
+  const walked = leavesUnder(FACT_SPECS[block]).length;
+  // The generated union names every leaf by its literal keys, so a value it accepts is one of the block's facts. The
+  // record holds every leaf of the walk once, each with the kind floor's attempt at least and one winner at most, so
+  // the wire carries the same: no leaf missing or repeated, none empty, none won twice.
+  const isFactsOf = (value: unknown): value is readonly LeafFact<Name>[] => {
+    const parsed = generated.safeParse(value);
+    const identities = leafIdentitiesSchema.safeParse(value);
+    if (!(parsed.success && identities.success)) {
+      return false;
+    }
+    const leaves = identities.data;
+    const ids = new Set(leaves.map(leafIdOf));
+    return (
+      leaves.length === walked &&
+      ids.size === walked &&
+      leaves.every((leaf) => leaf.attempts.length > 0 && leaf.attempts.filter((attempt) => attempt.won).length <= 1)
+    );
+  };
   return z.custom<readonly LeafFact<Name>[]>(isFactsOf, { error: `not the ${block} block's leaf facts` });
 }
 

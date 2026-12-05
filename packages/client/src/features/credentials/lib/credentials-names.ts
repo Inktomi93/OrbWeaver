@@ -272,7 +272,9 @@ export function factRaisedToMinimumSource(minimum: string): string {
 }
 /** A guessed limit names the size it would run at, never just that it is a guess. */
 export function connectionExplainGuess(kind: "window" | "output", reads: string): string {
-  return kind === "window" ? `Guessed, so the history fit runs at ${reads}.` : `Guessed, so we assume a reply cap of ${reads}.`;
+  return kind === "window"
+    ? `Guessed. A chat preset's Max context replaces it; with none set, the history fit runs at ${reads}.`
+    : `Guessed, so we assume a reply cap of ${reads}.`;
 }
 /** The one miss a fact can name in place of a source: the list was read and has no row for this model. */
 export const CONNECTION_EXPLAIN_CATALOG_MISS = "The model catalog lists no row for this model, so this number is a guess.";

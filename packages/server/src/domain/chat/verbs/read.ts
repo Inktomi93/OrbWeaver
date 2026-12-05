@@ -65,16 +65,17 @@ import {
 } from "@orb/contracts/chat";
 import { CRED_REVOKED_REASONS, REVOKED_KEY_CAUSES } from "@orb/contracts/credentials";
 import type { ParticipantRoleState } from "@orb/contracts/identity";
-import type { GenerationRead, UnavailableCause } from "@orb/contracts/inference";
+import type { FactSource, GenerationRead, UnavailableCause } from "@orb/contracts/inference";
 import {
   acceptsAssistantPrefill,
   acceptsImageInput,
   acceptsVideoInput,
-  contextLimitSource,
+  isWindowGuessed,
   maxInputTokensOf,
   outputCeilingOf,
   turnsLevelFor,
   windowForPreset,
+  windowSourceOf,
 } from "@orb/contracts/inference";
 import type { GuidedActionKind, PromptConfig, TemplateDefId, UserMacroSpec } from "@orb/contracts/preset";
 import {
@@ -1455,15 +1456,21 @@ async function fitShapedHistory(args: {
 }
 
 /** Is the fit's ceiling a GUESS rather than the connected model's real window? True only when the window's winning
- *  attempt is a guess ({@link contextLimitSource}: an OR catalog that couldn't be fetched, a BYO endpoint with no
+ *  attempt is a guess ({@link isWindowGuessed}: an OR catalog that couldn't be fetched, a BYO endpoint with no
  *  declared window) AND that guessed window is what actually BINDS: a preset
  *  `maxContextTokens` at or below it is the user's own declared cap, which is real truth and wins the `min()`,
  *  so the ceiling is honest even though the model's window isn't known. */
 function ceilingIsEstimated(read: GenerationRead | undefined, maxContextTokens: number | undefined): boolean {
-  if (read === undefined || contextLimitSource(read) !== "guessed") {
+  if (read === undefined || !isWindowGuessed(read)) {
     return false;
   }
   return maxContextTokens === undefined || maxContextTokens > read.generation.context.window;
+}
+
+/** The source that won the window a preview fits against: after `windowForPreset`, a preset's Max context is the
+ *  `preset-window` attempt. `null` with no resolved capability, where the fit runs against no window. */
+function previewWindowSource(read: GenerationRead | undefined): FactSource | null {
+  return read === undefined ? null : windowSourceOf(read);
 }
 
 /** The `history` row of the budget breakdown, derived from the FIT result. Counts ONLY the id-bearing kept
@@ -1537,7 +1544,7 @@ function createPreviewAssembly(ctx: ChatContext, deps: ReadDeps): ChatService["p
       // renders proportions with no ratio) — never a fabricated number.
       ceilingTokens: fitted.ceilingTokens ?? 0,
       reserveOutputTokens: fitBudget.reserveOutputTokens,
-      limit: contextLimitOf(fitBudget),
+      limit: contextLimitOf(fitBudget, previewWindowSource(inputs.capability)),
       ceilingEstimated: ceilingIsEstimated(inputs.capability, assembleContext.promptConfig.params.maxContextTokens),
       countMechanism,
     });
@@ -1634,6 +1641,8 @@ function resolveContextFitPreview(env: {
   /** The connected model's window was a guess, so the divider's "N of M used" must say so (same verdict the
    *  Preview tab's budget carries — one rule, both surfaces). */
   readonly ceilingEstimated: boolean;
+  /** The source that won the window the fit ran against ({@link previewWindowSource}). */
+  readonly windowSource: FactSource | null;
   /** How the fit counted `usedTokens`, so the divider's figure never reads as measured when it is the estimate. */
   readonly countMechanism: TokenCountMechanism;
 }): ContextFitPreview {
@@ -1646,7 +1655,7 @@ function resolveContextFitPreview(env: {
     ceilingEstimated: env.ceilingEstimated,
     countMechanism: env.countMechanism,
     reserveOutputTokens: env.budget.reserveOutputTokens,
-    limit: contextLimitOf(env.budget),
+    limit: contextLimitOf(env.budget, env.windowSource),
   };
   if (!hasSummary) {
     return { ...common, boundaryMessageId: fitted.earliestKeptMessageId, compactSummary: null };
@@ -1706,6 +1715,7 @@ function createPreviewContextFit(ctx: ChatContext, deps: ReadDeps): ChatService[
         budget,
         canon,
         ceilingEstimated: ceilingIsEstimated(inputs.capability, assembleContext.promptConfig.params.maxContextTokens),
+        windowSource: previewWindowSource(inputs.capability),
         countMechanism,
       },
       chatRow: await loadChatRow(ctx.db, chatId),

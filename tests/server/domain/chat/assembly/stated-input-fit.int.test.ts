@@ -45,7 +45,7 @@ test("the fit trims at the model's stated input cap, not at the window less a sm
   if ("unbound" in fit) {
     throw new Error("The room lost its chat binding");
   }
-  expect(fit.limit).toEqual({ kind: "window", tokens: WINDOW });
+  expect(fit.limit).toEqual({ kind: "window", tokens: WINDOW, source: "declared" });
   expect(fit.reserveOutputTokens).toBe(ASKED_OUTPUT);
   expect(fit.ceilingTokens).toBe(ROOM);
 });

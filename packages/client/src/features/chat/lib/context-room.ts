@@ -2,6 +2,7 @@
 // the transcript divider both read these, so the two surfaces name the same numbers the same way.
 
 import type { ContextFitPreview, ContextLimit } from "@orb/contracts/chat";
+import type { FactSource } from "@orb/contracts/inference";
 import { groupThousands } from "@orb/kit/strings";
 import type { TokenCountMechanism } from "@orb/kit/tokens";
 
@@ -20,8 +21,22 @@ export function roomExplainer(room: number, limit: ContextLimit, reserveOutputTo
     return `${head} of your ${groupThousands(limit.tokens)}-token cap. ${reply}.`;
   }
   const margin = limit.tokens - reserveOutputTokens - room;
-  return `${head} of this model's ${groupThousands(limit.tokens)} tokens. ${reply} and ${groupThousands(margin)} are a safety margin for token-count error.`;
+  const window = isPresetWindow(limit)
+    ? `the ${groupThousands(limit.tokens)}-token ${PRESET_WINDOW_NAME} your Max context sets`
+    : `this model's ${groupThousands(limit.tokens)} tokens`;
+  return `${head} of ${window}. ${reply} and ${groupThousands(margin)} are a safety margin for token-count error.`;
 }
+
+/** Is the limit the window a preset's Max context set? The preset's number won the window's fact, so the room is the
+ *  user's choice and not the model's statement. */
+function isPresetWindow(limit: ContextLimit | null): boolean {
+  return limit?.kind === "window" && limit.source === PRESET_WINDOW_SOURCE;
+}
+
+const PRESET_WINDOW_SOURCE = "preset-window" satisfies FactSource;
+
+/** The divider's name for a window a preset's Max context set, beside its figure. */
+export const PRESET_WINDOW_NAME = "preset window";
 
 /** The no-room line, stated where a ratio would read "of 1". */
 export function noRoomLine(limit: ContextLimit, reserveOutputTokens: number): string {
@@ -66,5 +81,5 @@ export function contextFitLabel(fit: ContextFitPreview): string {
   }
   return fit.ceilingEstimated
     ? `${groupThousands(fit.usedTokens)} · window unknown · ${counted} · ${reply}`
-    : `${groupThousands(fit.usedTokens)} of ${groupThousands(fit.ceilingTokens)} · ${counted} · ${reply}`;
+    : `${groupThousands(fit.usedTokens)} of ${groupThousands(fit.ceilingTokens)}${isPresetWindow(fit.limit) ? ` · ${PRESET_WINDOW_NAME}` : ""} · ${counted} · ${reply}`;
 }

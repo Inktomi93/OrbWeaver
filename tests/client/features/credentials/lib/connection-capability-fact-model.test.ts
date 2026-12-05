@@ -33,7 +33,7 @@ function rowAt(view: CapabilityFactView, id: string, declared: DeclaredCapabilit
 }
 
 function windowRow(capability: Capability, declared: DeclaredCapability | null, baseline: Capability, explanation?: CapabilityExplanation): FactRow {
-  const row = rowAt(viewOf(capability, baseline, { stated: [{ keys: ["context", "window"] }] }), WINDOW_ROW, declared, explanation);
+  const row = rowAt(viewOf(capability, baseline), WINDOW_ROW, declared, explanation);
   if (row === undefined) {
     throw new Error("the editor draws no context-window row");
   }
@@ -115,7 +115,7 @@ function structuredExplanation(source: FactSource, shapes: readonly StructuredSh
     capability,
     countMechanism: "quad-chars",
     route: ROUTE,
-    facts: makeCapabilityFacts(capability, { source, stated: [{ keys: ["output", "structured"] }] }),
+    facts: makeCapabilityFacts(capability, { source }),
   };
 }
 
@@ -171,9 +171,7 @@ test("a row the resolver explains names the source the explain block names, and 
   expect(structuredRow(["schema"], undefined).source).toBe(CONNECTION_EXPLAIN_SOURCES.advertised);
   // A closed set's row names the source that won its members.
   const input = makeCapability(makeGenerationCapability({ input: ["text", "image"] }));
-  expect(rowAt(viewOf(input, input, { source: "curated", stated: [{ keys: ["input"], member: "text" }] }), INPUT_ROW)?.source).toBe(
-    CONNECTION_EXPLAIN_SOURCES.curated,
-  );
+  expect(rowAt(viewOf(input, input, { source: "curated" }), INPUT_ROW)?.source).toBe(CONNECTION_EXPLAIN_SOURCES.curated);
   // The control: an empty facts read has no winner to name.
   const silent: CapabilityFactView = { capability: input, facts: { kind: "generation", leaves: [] }, baseline: input };
   expect(rowAt(silent, INPUT_ROW)?.source).toBe(CONNECTION_EXPLAIN_NO_SOURCE);
@@ -195,6 +193,6 @@ test("an assumed limit reads as assumed from its fact and names the source that 
   expect(row?.source).toContain(CONNECTION_EXPLAIN_SOURCES["kind-floor"]);
   expect(row?.source).toContain("assumed");
   // The control: the same value a tier stated reads as no guess, so the guess came from the fact, not the number.
-  const stated = rowAt(viewOf(guessed, guessed, { stated: [{ keys: ["context", "window"] }] }), WINDOW_ROW);
+  const stated = rowAt(viewOf(guessed, guessed), WINDOW_ROW);
   expect(stated?.estimated).toBe(false);
 });

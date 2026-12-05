@@ -4,7 +4,7 @@
 // refusals the pane surfaces INLINE (§5.3a): a `spend: "background"` task on a row whose `allowBackground` is
 // off (`canFund`, F5 — resolve re-checks because the flag can flip after the binding is written), a task
 // the row's kind cannot serve (`connectionTasks`), and — for the buddy role alone, whose window sizes every
-// familiar step — a model with no window the connection or its server states (a guessed window, `contextLimitSource`). (§10-4) re-pointing `embed`/`imageEmbed` re-raises
+// familiar step — a model with no window the connection or its server states (a guessed window, `isWindowGuessed`). (§10-4) re-pointing `embed`/`imageEmbed` re-raises
 // the purge+reindex trigger. Any embedder width is admitted that the embedder makes; a stated width it does not make
 // undoes the write and refuses it. A write that can move the owner's index runs in the owner's write queue.
 // The buddy role (D362, D364) belongs only to a user who hatched a buddy while the instance switch is on: before that
@@ -12,7 +12,7 @@
 
 import type { Principal } from "@orb/contracts/identity";
 import type { BindingActorKey, ConnectionBinding, RoutableTask, UserConnection } from "@orb/contracts/inference";
-import { BUDDY_TASK, CONNECTION_OP_CODES, canFund, contextLimitSource, ROUTABLE_TASKS, taskDef } from "@orb/contracts/inference";
+import { BUDDY_TASK, CONNECTION_OP_CODES, canFund, isWindowGuessed, ROUTABLE_TASKS, taskDef } from "@orb/contracts/inference";
 import { generationReadOf } from "@orb/inference";
 import { DomainOperationError } from "@orb/kit/errors";
 import type { UserId } from "@orb/kit/ids";
@@ -202,7 +202,8 @@ async function requireStatedWindow(ctx: ConnectionContext, principal: Principal,
     return;
   }
   const read = generationReadOf(resolved);
-  if (contextLimitSource(read) !== "guessed") {
+  // A route that sends the window still runs a guess when nobody stated it, so the role is refused there too.
+  if (!isWindowGuessed(read)) {
     return;
   }
   const { window } = read.generation.context;

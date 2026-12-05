@@ -141,11 +141,11 @@ test("the budget ceiling is the bound connection's window, or the preset's cap w
   const large = 40_960;
   await bindWindow(small);
   const narrow = (await preview(h)).budget;
-  expect(narrow.limit).toEqual({ kind: "window", tokens: small });
+  expect(narrow.limit).toEqual({ kind: "window", tokens: small, source: "declared" });
   expect(narrow.ceilingEstimated).toBe(false);
   await bindWindow(large);
   const wide = (await preview(h)).budget;
-  expect(wide.limit).toEqual({ kind: "window", tokens: large });
+  expect(wide.limit).toEqual({ kind: "window", tokens: large, source: "declared" });
   expect(wide.ceilingTokens).toBeGreaterThan(narrow.ceilingTokens);
 
   const cap = 6000;

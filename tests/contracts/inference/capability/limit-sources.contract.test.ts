@@ -30,8 +30,8 @@ const statedLimits = makeGenerationCapability({
   context: { window: STATED_WINDOW },
 });
 const stated = makeGenerationRead(statedLimits);
-// Both limits at the kind floor's value, which the fold leaves standing on the floor's guess.
-const guessed = makeGenerationRead(makeGenerationCapability());
+// Both limits on the kind floor's guess, as the fold leaves a model no tier describes.
+const guessed = makeGenerationRead(makeGenerationCapability(), { estimated: [WINDOW, MAX_TOKENS] });
 const declared = makeGenerationRead(statedLimits, { source: "declared" });
 
 test("a limit is reported unless a guess or the user's own declaration stands behind it", () => {
@@ -55,7 +55,7 @@ test("a stated or declared max output holds a request to it, and a guess with a 
 
 test("a guessed max output beside a stated window holds a reply to half the window, whoever stated it", () => {
   const statedWindow = makeGenerationCapability({ context: { window: STATED_WINDOW } });
-  expect(outputCeilingOf(makeGenerationRead(statedWindow))).toBe(STATED_WINDOW / 2);
+  expect(outputCeilingOf(makeGenerationRead(statedWindow, { estimated: [MAX_TOKENS] }))).toBe(STATED_WINDOW / 2);
   expect(outputCeilingOf(makeGenerationRead(statedWindow, { source: "declared", estimated: [MAX_TOKENS] }))).toBe(STATED_WINDOW / 2);
   // The preset's own Max context tokens is the window the turn runs once it replaces a guessed one.
   expect(outputCeilingOf(windowForPreset(guessed, PRESET_WINDOW))).toBe(PRESET_WINDOW / 2);
@@ -66,6 +66,10 @@ test("a preset's Max context tokens becomes a guessed window as a winning preset
   expect(windowed.generation.context).toEqual({ window: PRESET_WINDOW });
   expect(contextLimitSource(windowed)).toBe("reported");
   expect(winnerOf(leafAt(windowed.leaves, ["context", "window"]))).toMatchObject({ source: "preset-window", outcome: "stated", value: PRESET_WINDOW });
+  // Only the window's fact moves, and the preset's attempt comes after every step the record took.
+  expect(winnerOf(leafAt(windowed.leaves, ["output", "maxTokens"]))).toMatchObject({ source: "kind-floor", outcome: "estimated" });
+  const priorSteps = guessed.leaves.flatMap((leaf) => leaf.attempts.map((attempt) => attempt.step));
+  expect(winnerOf(leafAt(windowed.leaves, ["context", "window"]))?.step).toBeGreaterThan(Math.max(...priorSteps));
   // The reply cap a guessed window held to nothing is held to what the preset's window leaves.
   expect(outputCeilingOf(guessed)).toBeUndefined();
   expect(outputCeilingOf(windowed)).toBe(PRESET_WINDOW / 2);

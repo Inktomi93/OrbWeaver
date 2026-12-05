@@ -22,6 +22,8 @@ import { AUTHORS_NOTE_EDGES, ENTRY_POSITIONS } from "@orb/kit/world-info";
 import { z } from "zod";
 import type { DatabankPassage } from "#databank";
 import { databankPassageSchema } from "#databank";
+import type { FactSource } from "#inference";
+import { factSourceSchema } from "#inference";
 import type { GenerationType, PromptConfig, PromptSectionId, UserIntent } from "#preset";
 import { promptSectionIdSchema, userIntentViewSchema } from "#preset";
 import type { ProseOverrides } from "#prose-slot";
@@ -372,16 +374,11 @@ export interface AssembleTrace {
  *  history (SHAPE + FIT), every other member is a BUILD-walk contribution. */
 // Which limit bounds the context: the connected model's `window`, or the preset's own `cap`
 //  (`maxContextTokens`), whichever leaves less room.
-const CONTEXT_LIMIT_KINDS = ["window", "cap"] as const;
-type ContextLimitKind = (typeof CONTEXT_LIMIT_KINDS)[number];
-
 /** The limit the fit's room comes from, in the user's own terms: the model window or the preset cap. A surface
  *  explains the room against it: the reply reserve, and on a window the estimator's safety margin
- *  (`tokens − reserve − room`), are what separate the two. */
-export interface ContextLimit {
-  kind: ContextLimitKind;
-  tokens: number;
-}
+ *  (`tokens − reserve − room`), are what separate the two. A window names the source whose attempt won it, `null`
+ *  when the read recorded none; a preset's Max context on a guessed or a sent window is `preset-window`. */
+export type ContextLimit = { kind: "window"; tokens: number; source: FactSource | null } | { kind: "cap"; tokens: number };
 
 export const ASSEMBLY_SOURCES = ["system", "cards", "world-info", "steering", "game-state", "history"] as const;
 export type AssemblySource = (typeof ASSEMBLY_SOURCES)[number];
@@ -1001,7 +998,10 @@ const assemblySectionCostSchema = z.strictObject({
   rows: z.array(assemblySectionRowSchema).readonly(),
 }) satisfies z.ZodType<AssemblySectionCost>;
 
-const contextLimitSchema = z.strictObject({ kind: z.enum(CONTEXT_LIMIT_KINDS), tokens: z.number() }) satisfies z.ZodType<ContextLimit>;
+const contextLimitSchema = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("window"), tokens: z.number(), source: factSourceSchema.nullable() }),
+  z.strictObject({ kind: z.literal("cap"), tokens: z.number() }),
+]) satisfies z.ZodType<ContextLimit>;
 
 export const assemblyBudgetPreviewSchema = z.strictObject({
   ceilingTokens: z.number(),

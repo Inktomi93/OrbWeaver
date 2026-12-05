@@ -1,6 +1,5 @@
 import type {
   Capability,
-  CapabilityBlockName,
   CapabilityFacts,
   EmbeddingCapability,
   FactSource,
@@ -44,8 +43,6 @@ export function makeCapability(generation: GenerationCapability = makeGeneration
   return capabilitySchema.parse({ kind: "generation", generation });
 }
 
-const BLOCK_FLOORS = { generation: GENERATION_FLOOR, embedding: EMBEDDING_FLOOR, rerank: RERANK_FLOOR } satisfies Record<CapabilityBlockName, object>;
-
 /** A leaf a facts fixture names: its keys, and the member of a closed set. */
 interface FactPick {
   readonly keys: readonly string[];
@@ -53,12 +50,10 @@ interface FactPick {
 }
 
 export interface MakeFactsOptions {
-  /** The source that states every leaf the capability moved off its kind floor. */
+  /** The source that states every leaf the fixture does not name as a guess or a derivation. */
   readonly source?: FactSource;
-  /** Leaves that read as the floor's guess whatever their value. */
+  /** Leaves that read as the kind floor's guess. */
   readonly estimated?: readonly FactPick[];
-  /** Leaves stated by `source` even where their value is the floor's. */
-  readonly stated?: readonly FactPick[];
   /** Leaves a derivation stage computed, with the source that derived them. */
   readonly derived?: readonly (FactPick & { readonly by: FactSource })[];
 }
@@ -89,21 +84,14 @@ interface LeafStanding {
   readonly guessed: boolean;
 }
 
-function standingOf(
-  leaf: { readonly keys: readonly string[]; readonly member: string | undefined },
-  values: { readonly value: unknown; readonly floor: unknown },
-  options: MakeFactsOptions,
-): LeafStanding {
+function standingOf(leaf: { readonly keys: readonly string[]; readonly member: string | undefined }, value: unknown, options: MakeFactsOptions): LeafStanding {
   const { keys, member } = leaf;
-  const held = member === undefined ? values.value !== undefined : Array.isArray(values.value) && values.value.includes(member);
-  const floorHeld = member === undefined ? values.floor !== undefined : Array.isArray(values.floor) && values.floor.includes(member);
-  // JSON values from one schema parse: the same leaf spells the same text.
-  const atFloor = member === undefined ? JSON.stringify(values.value) === JSON.stringify(values.floor) : floorHeld === held;
+  const held = member === undefined ? value !== undefined : Array.isArray(value) && value.includes(member);
   const derived = options.derived?.find((pick) => picks([pick], keys, member));
   if (derived !== undefined) {
     return { held, by: derived.by, guessed: false };
   }
-  const guessed = picks(options.estimated, keys, member) || (atFloor && !picks(options.stated, keys, member));
+  const guessed = picks(options.estimated, keys, member);
   return { held, by: guessed ? "kind-floor" : (options.source ?? "advertised"), guessed };
 }
 
@@ -115,19 +103,20 @@ function outcomeOf(standing: LeafStanding): "stated" | "estimated" | "absent" {
 }
 
 /**
- * The wire facts the resolver reports beside `capability`, as the record's fold leaves them: a leaf still at its kind
- * floor's value stands on the floor's guess, and every other leaf one `source` stated. `estimated`, `stated` and
- * `derived` move single leaves. Parsed through the production wire schema, so a fixture cannot carry a fact the wire
- * refuses.
+ * The wire facts a fixture states beside `capability`: every leaf one `source` stated, except the leaves it names as the
+ * kind floor's guesses (`estimated`) or as a derivation's (`derived`). The fixture names its guesses rather than
+ * inferring them from the floor's values: only the fold knows which tier stated a leaf, and this world cannot run it
+ * (`packages/inference/src/capability/record.ts` imports `node:util`). A case that needs the fold's own answer reads
+ * it from the resolver in the node world. Parsed through the production wire schema, so a fixture cannot carry a fact
+ * the wire refuses.
  */
 export function makeCapabilityFacts(capability: Capability, options: MakeFactsOptions = {}): CapabilityFacts {
   const block = blockOf(capability);
-  const floor = BLOCK_FLOORS[capability.kind];
   const leaves = leavesUnder(FACT_SPECS[capability.kind]).map((leaf: LeafRef) => {
     const { keys } = leaf.spec;
     const member = "member" in leaf ? leaf.member : undefined;
     const value = valueIn(block, keys);
-    const standing = standingOf({ keys, member }, { value, floor: valueIn(floor, keys) }, options);
+    const standing = standingOf({ keys, member }, value, options);
     const stands = standing.held ? "stated" : "absent";
     const attempt = { source: standing.by, role: SOURCE_ROLES[standing.by], step: 0, outcome: outcomeOf(standing), won: standing.held };
     return member === undefined
