@@ -9,19 +9,29 @@
 // never learns them (D177).
 
 import { mintToolCallId } from "@orb/contracts/chat";
-import { parseJsonText } from "@orb/kit/json";
-import type { AgentSdkChatRequest, AgentSeedBlock, AgentSeedTurn, AgentToolServer, ChatHistoryMessage, ChatToolOffer, ChatTurnInput } from "#contract";
-import { AGENT_CONTINUATION_PROMPT_STUB, AGENT_PROMPT_TAIL_JOINER } from "#contract";
+import { isPlainObject } from "@orb/kit/guards";
+import type {
+  AgentSdkChatRequest,
+  AgentSeedBlock,
+  AgentSeedTurn,
+  AgentToolServer,
+  ChatHistoryMessage,
+  ChatToolOffer,
+  ChatTurnInput,
+  HistoryMediaKind,
+} from "#contract";
+import { AGENT_CONTINUATION_PROMPT_STUB, AGENT_PROMPT_TAIL_JOINER, mediaKindOf } from "#contract";
 import type { AgentToolSpec } from "#src/contract/agent-sdk-backend.ts";
 import { withExamplesInDescription } from "#src/plan/structured.ts";
 import { createAgentToolServer } from "./index.ts";
 import { MCP_NAMESPACE, MCP_SERVER_VERSION } from "./translate.ts";
 
 /**
- * One part of a history row — DERIVED from the request contract's row, never re-spelled: this module maps
- * the parts it is handed onto seed frames, and this alias is the type of what is already in its hand.
+ * One part of a non-system history row — DERIVED from the request contract's row, never re-spelled: this module
+ * maps the parts it is handed onto seed frames, and this alias is the type of what is already in its hand. A system
+ * row's content is a string.
  */
-type HistoryPart = ChatHistoryMessage["content"][number];
+type HistoryPart = Exclude<ChatHistoryMessage, { readonly role: "system" }>["content"][number];
 
 /**
  * What a NON-TEXT content part leaves behind in a seed frame's text — TOTAL over the part union, because the
@@ -32,7 +42,7 @@ type HistoryPart = ChatHistoryMessage["content"][number];
  *
  * NAMES THE KIND, NEVER THE PAYLOAD. Emitting a tool result's bytes here would widen what the request carries —
  * the separate structural arm, not a rendering decision. The wording follows the house drop vocabulary
- * (`[<kind> omitted]`).
+ * (`[<kind> omitted]`). A file part names its media kind ({@link DROPPED_MEDIA_TEXT}).
  *
  * A MAPPED RECORD, not a switch (§5.5 admits both, and only one of them lints): a `switch` over a value typed
  * `Exclude<HistoryPart, {type:"text"}>` makes biome's type service call EVERY case unreachable
@@ -40,16 +50,36 @@ type HistoryPart = ChatHistoryMessage["content"][number];
  * intersection cases). The Record keeps the enforcement identical: a new content-part member is a missing
  * property here and fails `tsc`.
  */
-const DROPPED_PART_TEXT: Record<Exclude<HistoryPart, { type: "text" }>["type"], string> = {
-  image: "[image omitted]",
-  video: "[video omitted]",
+const DROPPED_PART_TEXT: Record<Exclude<HistoryPart["type"], "text" | "file">, string> = {
   // The Agent SDK is a subprocess with no reasoning-replay channel, so a replayed thinking part cannot ride
   // here. Named rather than blank for the same reason as the rest: a silent drop tells the model the turn had
   // no reasoning, which is a false statement about the transcript.
   reasoning: "[reasoning omitted]",
+  "reasoning-file": "[reasoning omitted]",
+  custom: "[provider content omitted]",
   "tool-call": "[tool call omitted]",
   "tool-result": "[tool result omitted]",
+  "tool-approval-response": "[tool approval omitted]",
 };
+
+const DROPPED_MEDIA_TEXT: Record<HistoryMediaKind, string> = { image: "[image omitted]", video: "[video omitted]" };
+const DROPPED_FILE_TEXT = "[file omitted]";
+
+function droppedPartText(part: Exclude<HistoryPart, { readonly type: "text" }>): string {
+  if (part.type !== "file") {
+    return DROPPED_PART_TEXT[part.type];
+  }
+  const kind = mediaKindOf(part);
+  return kind === null ? DROPPED_FILE_TEXT : DROPPED_MEDIA_TEXT[kind];
+}
+
+/** A row's parts as text: a system row's own string, every other row's parts rendered part by part. */
+function rowPartsText(m: ChatHistoryMessage, parts: readonly HistoryPart[] | undefined): string {
+  if (m.role === "system") {
+    return m.content;
+  }
+  return (parts ?? m.content).map((c) => (c.type === "text" ? c.text : droppedPartText(c))).join("");
+}
 
 /**
  * One rendered row: a non-text part leaves the marker naming its own kind ({@link DROPPED_PART_TEXT}); the wire
@@ -59,8 +89,8 @@ const DROPPED_PART_TEXT: Record<Exclude<HistoryPart, { type: "text" }>["type"], 
  * REAL SDK blocks out first and renders only what is left. An EMPTY render takes no name stamp: an
  * empty row is not a turn, and `Alice: ` is not a truer statement of that than an empty string is.
  */
-function agentRowText(m: ChatHistoryMessage, parts: readonly HistoryPart[] = m.content): string {
-  const text = parts.map((c) => (c.type === "text" ? c.text : DROPPED_PART_TEXT[c.type])).join("");
+function agentRowText(m: ChatHistoryMessage, parts?: readonly HistoryPart[]): string {
+  const text = rowPartsText(m, parts);
   if (text.length === 0) {
     return "";
   }
@@ -198,10 +228,11 @@ function splitAgentHistory(history: readonly ChatHistoryMessage[]): { readonly s
  * materializes a recorded-but-unexecuted call), so the unpaired half degrades to announced text and the turn
  * still runs.
  *
- * PARSEABILITY IS PART OF THE SAME QUESTION. The wire's `tool_use.input` is an OBJECT and `arguments` is the RAW
- * model-emitted string, so a blob that is not a JSON object cannot become a valid `tool_use` — and the decision
- * has to be made HERE, with the pair, or the frame builder would drop one half of a pair this function had
- * already blessed and mint the orphan itself.
+ * PARSEABILITY IS PART OF THE SAME QUESTION. The wire's `tool_use.input` is an OBJECT, and a call whose
+ * model-emitted arguments did not parse to one carries the raw string or another JSON value, which cannot become a
+ * valid `tool_use` — and the decision has to be made HERE, with the pair, or the frame builder would drop one half of
+ * a pair this function had already blessed and mint the orphan itself. A non-object call and its pair degrade to
+ * announced text the model receives.
  */
 function pairedToolCallIds(history: readonly ChatHistoryMessage[]): ReadonlySet<string> {
   const paired = new Set<string>();
@@ -211,7 +242,7 @@ function pairedToolCallIds(history: readonly ChatHistoryMessage[]): ReadonlySet<
     }
     const answered = answeredIdsAfter(history, index);
     for (const part of row.content) {
-      if (part.type === "tool-call" && answered.has(part.toolCallId) && isJsonObject(part.arguments)) {
+      if (part.type === "tool-call" && answered.has(part.toolCallId) && isPlainObject(part.input)) {
         paired.add(part.toolCallId);
       }
     }
@@ -223,23 +254,18 @@ function pairedToolCallIds(history: readonly ChatHistoryMessage[]): ReadonlySet<
  *  accepts an answer, so a result further down the transcript does not count as one. */
 function answeredIdsAfter(history: readonly ChatHistoryMessage[], index: number): ReadonlySet<string> {
   const answered = new Set<string>();
-  for (let j = index + 1; j < history.length && history[j]?.role === "tool"; j += 1) {
-    for (const part of history[j]?.content ?? []) {
+  for (let j = index + 1; j < history.length; j += 1) {
+    const row = history[j];
+    if (row?.role !== "tool") {
+      break;
+    }
+    for (const part of row.content) {
       if (part.type === "tool-result") {
         answered.add(part.toolCallId);
       }
     }
   }
   return answered;
-}
-
-/** Does this raw model-emitted argument blob parse to a JSON OBJECT — the only thing the wire's `tool_use.input`
- *  may be? `JSON.parse`, never an object literal: `parse` defines a `__proto__` key as an OWN property where a
- *  literal would set the prototype. */
-function isJsonObject(raw: string): boolean {
-  // A non-object call and its pair degrade to announced text the model receives.
-  const parsed = parseJsonText(raw);
-  return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed);
 }
 
 /** Is this part riding as a REAL SDK block rather than as announced text? Only a tool part, and only when its
@@ -261,14 +287,14 @@ function ridesAsBlock(part: HistoryPart, paired: ReadonlySet<string>): part is E
 function seedBlocksFor(m: ChatHistoryMessage, paired: ReadonlySet<string>): AgentSeedBlock[] {
   const structural: AgentSeedBlock[] = [];
   const rendered: HistoryPart[] = [];
-  for (const part of m.content) {
+  for (const part of m.role === "system" ? [] : m.content) {
     if (ridesAsBlock(part, paired)) {
       structural.push(part);
     } else {
       rendered.push(part);
     }
   }
-  const text = agentRowText(m, rendered);
+  const text = agentRowText(m, m.role === "system" ? undefined : rendered);
   const labelled = text.length > 0 && AGENT_SEED_FRAMES[m.role].announce ? `${AGENT_ROW_LABELS[m.role]}: ${text}` : text;
   return [...(labelled.length > 0 ? [{ type: "text", text: labelled } as const] : []), ...structural];
 }
@@ -339,7 +365,7 @@ function mountToolOffer(offer: ChatToolOffer): AgentToolServer {
   const tools: readonly AgentToolSpec[] = offer.definitions.map((definition) => ({
     name: definition.name,
     // The MCP tool has no examples slot, so a definition's `inputExamples` ride its description.
-    description: withExamplesInDescription(definition).description,
+    description: withExamplesInDescription(definition).description ?? "",
     inputSchema: definition.inputShape,
     handler: async (args: Record<string, unknown>) => {
       ordinal += 1;

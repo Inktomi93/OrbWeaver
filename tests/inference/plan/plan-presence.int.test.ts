@@ -19,7 +19,7 @@ test("real resolved connections plan text-only and native-format turns without i
   expect(text).not.toHaveProperty("responseFormat");
   const selected = planStructuredFor(connection, {
     formats: [{ name: "answer", schema: projectJsonSchema(z.strictObject({ answer: z.string() })) }],
-    tools: [{ name: "lookup", description: "Look up a fact", parameters: { type: "object", properties: {}, additionalProperties: false } }],
+    tools: [{ type: "function", name: "lookup", description: "Look up a fact", inputSchema: { type: "object", properties: {}, additionalProperties: false } }],
   });
   expect(selected).toMatchObject({ ok: true, shape: 0, responseFormat: { name: "answer", vehicle: "response-format" }, tools: [{ name: "lookup" }] });
 });

@@ -1,4 +1,6 @@
 // @subject packages/inference/src/backends/openai-compat/reasoning.ts
+import type { ChatHistoryMessage } from "@orb/inference";
+import { reasoningPart, textPart } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { openAiServer } from "@orb/testkit/node/helpers";
@@ -66,11 +68,11 @@ const SIGNED_REASONING_DETAIL = {
 } as const;
 const USER_LINE = { role: "user" as const, content: [{ type: "text" as const, text: "Hello." }] };
 const CONTINUE_LINE = { role: "user" as const, content: [{ type: "text" as const, text: "Continue." }] };
-const REASONED_ASSISTANT = {
-  role: "assistant" as const,
+const REASONED_ASSISTANT: ChatHistoryMessage = {
+  role: "assistant",
   content: [
-    { type: "text" as const, text: "Done." },
-    { type: "reasoning" as const, text: "Weighing it.", meta: { openrouter: { reasoningDetails: [SIGNED_REASONING_DETAIL] } } },
+    textPart("Done."),
+    reasoningPart({ type: "reasoning", text: "Weighing it.", meta: { openrouter: { reasoningDetails: [SIGNED_REASONING_DETAIL] } } }),
   ],
 };
 

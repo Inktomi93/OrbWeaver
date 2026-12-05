@@ -23,14 +23,14 @@ import type {
   SharedV4ProviderMetadata,
   SharedV4Warning,
 } from "@ai-sdk/provider";
-import type { ChatSource } from "@orb/contracts/chat";
+import type { ChatReasoningPart, ChatSource } from "@orb/contracts/chat";
 import { toolCallIdSchema } from "@orb/contracts/chat";
 import type { ProviderGenerationId } from "@orb/contracts/inference";
 import { providerGenerationIdSchema } from "@orb/contracts/inference";
 import type { JsonValue } from "@orb/kit/json";
 import { jsonValueSchema } from "@orb/kit/json";
 import { z } from "zod";
-import type { GeneratedImage, ReasoningContentPart, ToolCallInput } from "#contract";
+import type { GeneratedImage, ToolCallInput } from "#contract";
 import { ProviderError } from "#contract";
 import type { DrainCallbacks, StreamDrain } from "#src/contract/v4.ts";
 import { classifyHttpStatus, credentialDetail } from "../http/error-classify.ts";
@@ -483,8 +483,8 @@ function applyControlPart(acc: Accumulator, part: LanguageModelV4StreamPart, cal
  *  provenance at all is dropped: replaying bare thinking text is what every converter refuses (the anthropic
  *  one warns and discards it, the OR one strips an unsigned entry), so carrying it would only manufacture a
  *  part that cannot ride. `text` may still be empty — a redacted block is provenance without prose. */
-function reasoningPartsOf(acc: Accumulator): readonly ReasoningContentPart[] {
-  const out: ReasoningContentPart[] = [];
+function reasoningPartsOf(acc: Accumulator): readonly ChatReasoningPart[] {
+  const out: ChatReasoningPart[] = [];
   for (const block of acc.reasoningParts.values()) {
     const anthropic = {
       ...(block.signature !== undefined ? { signature: block.signature } : {}),

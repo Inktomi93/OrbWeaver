@@ -6,7 +6,7 @@ import type {
   SharedV4ProviderOptions,
   SharedV4Warning,
 } from "@ai-sdk/provider";
-import type { ChatSource, TextSignature } from "@orb/contracts/chat";
+import type { ChatReasoningPart, ChatSource, TextSignature } from "@orb/contracts/chat";
 import type {
   BuddyStepRef,
   CostDetails,
@@ -25,9 +25,9 @@ import type { ChatId, ModelId } from "@orb/kit/ids";
 import type {
   ChatHistoryMessage,
   GeneratedImage,
+  OutboundMedia,
   ProviderScrubSet,
   RateLimitSnapshot,
-  ReasoningContentPart,
   ResponseMap,
   ToolCallInput,
   WireCaptureSink,
@@ -66,13 +66,6 @@ export interface WrapFetchArgs {
     | undefined;
 }
 
-/** One outbound media part the converter can carry on a USER row, or that `body.ts` must re-attach on an
- *  ASSISTANT row: the resolved URL/data-URI the chat domain produced, tagged by kind. */
-export interface OutboundMedia {
-  readonly kind: "image" | "video";
-  readonly url: string;
-}
-
 /** The prompt plus everything the SDK converters cannot carry, indexed by WIRE-ARRAY position. */
 export interface WirePlan {
   readonly prompt: LanguageModelV4Prompt;
@@ -99,6 +92,8 @@ export interface BuildPromptArgs {
    *  row takes the cache breakpoint, the per-turn half stays outside it). Both stay in the system region, where
    *  the prompt order put them. */
   readonly splitSystem?: boolean | undefined;
+  /** Keep an assistant row's file parts in the prompt: only a converter that reads them (Google's) asks. Every other
+   *  converter drops them, so the plan lifts them into {@link WirePlan.assistantMedia} for `body.ts` instead. */
   readonly includeAssistantMedia?: boolean | undefined;
 }
 
@@ -147,7 +142,7 @@ export interface StreamDrain {
   readonly reasoning: string;
   /** One entry per reasoning BLOCK the provider opened, in stream order, carrying that block's text and the
    *  wire-opaque provenance the next leg must replay (§A1). Empty when the wire surfaced no reasoning. */
-  readonly reasoningParts: readonly ReasoningContentPart[];
+  readonly reasoningParts: readonly ChatReasoningPart[];
   readonly toolCalls: readonly ToolCallInput[];
   readonly images: readonly GeneratedImage[];
   readonly finish: LanguageModelV4FinishReason;

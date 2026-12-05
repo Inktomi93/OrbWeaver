@@ -14,6 +14,7 @@
 import type { ChatApi, ResolvedWarning, WarningCode, Wire } from "@orb/contracts/inference";
 import { CHAT_APIS, WARNING_CODE } from "@orb/contracts/inference";
 import type { ChatHistoryMessage, ChatRequest } from "#contract";
+import { historyCarriesMedia } from "#contract";
 
 type KeysOfUnion<T> = T extends unknown ? keyof T : never;
 /** Every key any arm of the request names. */
@@ -185,6 +186,7 @@ const HISTORY_MESSAGE_PLUMBING = {
   role: "the row's speaker role, which the route's message shape carries",
   content: "the row's parts, whose drops the converters name per part",
   toolExchange: "a within-turn tool exchange marker the cache-depth axis reads; nothing on the wire",
+  providerOptions: "the SDK message's own provider options, which every route's converter reads",
 } as const satisfies Partial<Record<HistoryMessageKey, string>>;
 
 /** Every field a history row states to the model besides its role and parts. */
@@ -289,7 +291,7 @@ function carriesImage(req: ChatRequest): boolean {
   if (req.api === "agent-sdk") {
     return (req.promptImages?.length ?? 0) > 0;
   }
-  return req.history.some((row) => row.content.some((part) => part.type === "image"));
+  return historyCarriesMedia(req.history, "image");
 }
 
 function present(field: ChatRequestField): (req: ChatRequest) => boolean {

@@ -7,13 +7,12 @@ import type { ImageInput } from "@orb/contracts/role-clients";
 import { clampToTokenBudget, safeTokenWindow } from "@orb/kit/tokens";
 import { z } from "zod";
 import type { EmbedRequest, GoogleBackendDeps, ImageEmbedRequest } from "#contract";
-import { embedRequestTimeoutMs, ProviderError } from "#contract";
+import { embedRequestTimeoutMs, mediaPart, ProviderError } from "#contract";
 import { imageNormalizerFor, toImageUrl } from "#src/plan/media.ts";
 import { providerErrorFromHttp } from "../http/error-classify.ts";
 import { turnAbortSignal } from "../http/idle-timeout.ts";
 import { EMBED_CLAMPED_EVENT, providerLogger } from "../http/provider-log.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
-import { mediaFilePart } from "../v4/prompt.ts";
 import { embeddingCostOf } from "../wire/embedding-cost.ts";
 import { embeddingPrompt, fitToDim } from "../wire/embedding-input.ts";
 import { GOOGLE_KEY, googleModelId, googleProviderFor } from "./model.ts";
@@ -41,7 +40,7 @@ interface EmbeddingInput {
 
 async function imageParts(image: ImageInput, deps: GoogleBackendDeps): Promise<EmbeddingParts> {
   const normalize = imageNormalizerFor(deps.imageToPng);
-  const file = mediaFilePart({ kind: "image", url: await toImageUrl(image, normalize) });
+  const file = mediaPart({ kind: "image", url: await toImageUrl(image, normalize) });
   if (file.data.type === "url") {
     const extension = file.data.url.pathname.split(".").at(-1)?.toLowerCase() ?? "";
     const mimeType = IMAGE_URL_MIMES.get(extension);

@@ -310,7 +310,7 @@ Three things outside the package stay there, and the reason is the dependency di
 and the client may import contracts and nothing above it, so an engine contracts calls cannot live
 above contracts. **`kit/src/model-name`** is a display matcher — *"Nothing routes, resolves, or
 persists on this string"* — so the identity key (4666) must not fold into it.
-**`packages/inference/src/contract/chat.ts`** owns `ToolChoice` and `WireTool` while `toolsCapabilitySchema`
+**`packages/inference/src/contract/chat.ts`** owns the request's tools and tool choice (the SDK's types) while `toolsCapabilitySchema`
 lives in contracts, and that split is the boundary working: the client is shown what a route accepts,
 only the server builds a request.
 
@@ -489,13 +489,6 @@ cake row, `PACKAGE_DIRECTION`, `GROUPING_DIRS`, `SUBPATH_MODULES`, `PACKAGE_DOOR
 `MODULE_LOADER_RESOLVERS` and both test-mirror rows; knip with entry exports, the tsconfig programs,
 and the biome naming entries. It also absorbs 4681 (every area classified and the classification
 tested) and sets 4680's side-gen scope for the new package.
-
-**The port's deliberate non-merge.** The port keeps `packages/inference/src/contract/chat.ts`'s prompt model. Collapsing it
-into the SDK's `LanguageModelV4*` types would delete a conversion per wire, but `ChatHistoryMessage` is
-*built* in the server — `packages/server/src/domain/chat/substrate/wire-history.ts`, `packages/server/src/domain/chat/engine/pipeline.ts`,
-`packages/server/src/domain/buddy/substrate/context.ts` and three more files — so adopting the SDK type mid-build either changes
-six server files, breaking the "no application file imports the new package" condition, or needs a
-shim, breaking decision 14. It is its own item after the swap.
 
 **The port's board rule.** Every open inference item that names a file the port moves is either fixed
 in that leg or re-pointed to the file's new home before the leg is called done, because a rewrite that

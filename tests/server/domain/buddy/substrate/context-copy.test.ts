@@ -9,6 +9,8 @@
 
 import type { ChatReasoningPart } from "@orb/contracts/chat";
 import { mintToolCallId } from "@orb/contracts/chat";
+import type { ChatHistoryMessage } from "@orb/inference";
+import { toolResultText } from "@orb/inference";
 import { estimateTokens } from "@orb/kit/tokens";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -55,16 +57,19 @@ function answer(seq: number, made: BuddyToolCall, result: string, isError = fals
 const TOOL_TRIMMED = "of tool output; run the command again, or logs, to see it";
 const trimNote = (chars: number, what: string): string => `[trimmed from this copy: ${String(chars)} characters ${what}]`;
 
+// The parts of a sent row. A system row's content is its own string; the copy sends none.
+type SentPart = Exclude<ChatHistoryMessage, { readonly role: "system" }>["content"][number];
+function partsOf(message: ChatHistoryMessage): readonly SentPart[] {
+  return message.role === "system" ? [] : message.content;
+}
+
+// A call's arguments as the wire serializes its input.
 function callArguments(copy: ReturnType<typeof sendCopy>): ReadonlyMap<string, string> {
-  return new Map(
-    copy.history.flatMap((message) => message.content).flatMap((part) => (part.type === "tool-call" ? [[part.toolCallId, part.arguments] as const] : [])),
-  );
+  return new Map(copy.history.flatMap(partsOf).flatMap((part) => (part.type === "tool-call" ? [[part.toolCallId, JSON.stringify(part.input)] as const] : [])));
 }
 
 function toolResults(copy: ReturnType<typeof sendCopy>): ReadonlyMap<string, string> {
-  return new Map(
-    copy.history.flatMap((message) => message.content).flatMap((part) => (part.type === "tool-result" ? [[part.toolCallId, part.content] as const] : [])),
-  );
+  return new Map(copy.history.flatMap(partsOf).flatMap((part) => (part.type === "tool-result" ? [[part.toolCallId, toolResultText(part)] as const] : [])));
 }
 
 // Six steps: two single-message steps, two steps that answer a call, and a kept tail. A size of 0 trims the first
@@ -151,7 +156,7 @@ test("the copy carries reasoning only where the rung allows it", () => {
 
       const actual: string[] = [];
       for (const message of sendCopy(entries, size, carry).history) {
-        for (const part of message.content) {
+        for (const part of partsOf(message)) {
           if (part.type === "reasoning") {
             actual.push(part.text);
           }
@@ -167,7 +172,7 @@ test("the copy answers every call after it, in the record's own step order", () 
     fc.property(buddyStepCopies, ({ entries, size, carry }) => {
       const { rest } = visibleEntries(entries);
       const copy = sendCopy(entries, size, carry);
-      const parts = copy.history.flatMap((message) => message.content);
+      const parts = copy.history.flatMap(partsOf);
 
       const calls: string[] = [];
       const results: string[] = [];
@@ -283,7 +288,7 @@ test("the copy asks a reply to continue, and asks for batches only after single 
     return entries;
   };
   const textsOf = (entries: readonly BuddyLoopEntry[]): readonly string[] =>
-    sendCopy(entries, 10_000_000, "off").history.flatMap((message) => message.content.flatMap((part) => (part.type === "text" ? [part.text] : [])));
+    sendCopy(entries, 10_000_000, "off").history.flatMap((message) => partsOf(message).flatMap((part) => (part.type === "text" ? [part.text] : [])));
 
   expect(textsOf(lookupRecord(() => [mintCall("bash", { script: "ls" })]))).toContain(BATCH_NUDGE_LINE);
   expect(textsOf(lookupRecord(() => [mintCall("bash", { script: "ls" }), mintCall("write", { path: "/work/x", content: "x" })]))).not.toContain(
@@ -323,7 +328,7 @@ test("a compaction copy writes every tool block as text, keeps every text part, 
     step(6, "done", [], usage(10, 1)),
   ];
   const copy = compactionCopy(entries, 10_000_000);
-  const parts = copy.flatMap((message) => message.content);
+  const parts = copy.flatMap(partsOf);
   expect(nonEmpty(parts).every((part) => part.type === "text")).toBe(true);
   const texts = parts.flatMap((part) => (part.type === "text" ? [part.text] : []));
   expect(texts).toEqual(
@@ -339,8 +344,8 @@ test("a compaction copy writes every tool block as text, keeps every text part, 
     ]),
   );
   expect(copy.map((message) => message.role)).not.toContain("tool");
-  expect(copy.find((message) => message.content.some((part) => part.type === "text" && part.text === "[failed: boom]"))?.role).toBe("user");
-  expect(copy.find((message) => message.content.some((part) => part.type === "text" && part.text === "done"))?.role).toBe("assistant");
+  expect(copy.find((message) => partsOf(message).some((part) => part.type === "text" && part.text === "[failed: boom]"))?.role).toBe("user");
+  expect(copy.find((message) => partsOf(message).some((part) => part.type === "text" && part.text === "done"))?.role).toBe("assistant");
 });
 
 test("spend counts every reported token, and money only on a metered connection", () => {

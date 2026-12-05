@@ -20,7 +20,7 @@ type Root = Awaited<ReturnType<typeof createRuntimeRoot>>;
 type Provider = Parameters<typeof planRoute>[1]["providerId"];
 
 const TOOLS = [LOOKUP_TOOL];
-const NAMED = { mode: "tool", name: LOOKUP_TOOL.name } as const;
+const NAMED = { type: "tool", toolName: LOOKUP_TOOL.name } as const;
 const BUDGET = { thinkingBudgetTokens: 2048 } satisfies UserIntent;
 const ONE_AT_A_TIME = { advanced: { parallelToolCalls: false } } satisfies UserIntent;
 const PARALLEL_STORED = { advanced: { parallelToolCalls: true } } satisfies UserIntent;
@@ -75,7 +75,7 @@ test.for(WIRE_NAMES)("on the %s wire an offered set its route cannot carry is wi
   expect(turn.ok ? turn.structured.tools : "refused").toBeUndefined();
   expect(turn.ok ? turn.warnings : []).toContainEqual({ code: WARNING_CODE.sdkUnsupportedTool, message: expect.stringContaining("function tools") });
   // An offered set under `none` asks for no call at all, so it goes the same way.
-  expect(composeTurn(api, route.connection, route.generation, askOf(route, { tools: TOOLS, toolChoice: { mode: "none" } })).ok).toBe(true);
+  expect(composeTurn(api, route.connection, route.generation, askOf(route, { tools: TOOLS, toolChoice: { type: "none" } })).ok).toBe(true);
   // Control: the same turn with no tools gives nothing up.
   expect(composeTurn(api, route.connection, route.generation, askOf(route, {}))).toMatchObject({ ok: true, fallbacks: [] });
 });
@@ -137,18 +137,18 @@ test("a route that carries tools sends them under the choice the caller stated",
   const option = (tools: ToolsOption["tools"], choice: ToolsOption["choice"]): ToolsOption => ({ tools, choice, terminal: false, parallelOff: false });
   // No tools rides nothing and no choice, even when the ask states a choice that forces nothing.
   expect(accepted(plan(route, {}))).toEqual([{ tag: "demanded", option: option(undefined, undefined), trait: "absent", warnings: [] }]);
-  expect(accepted(plan(route, { tools: [], toolChoice: { mode: "none" } }))).toEqual([
+  expect(accepted(plan(route, { tools: [], toolChoice: { type: "none" } }))).toEqual([
     { tag: "demanded", option: option(undefined, undefined), trait: "absent", warnings: [] },
   ]);
   // Offered tools with no stated choice let the model decide.
-  expect(accepted(plan(route, { tools: TOOLS }))).toEqual([{ tag: "demanded", option: option(TOOLS, { mode: "auto" }), trait: "offered", warnings: [] }]);
+  expect(accepted(plan(route, { tools: TOOLS }))).toEqual([{ tag: "demanded", option: option(TOOLS, { type: "auto" }), trait: "offered", warnings: [] }]);
   // A forced choice the model takes is demanded, with `auto` behind it for a conflict row to pick.
   expect(accepted(plan(route, { tools: TOOLS, toolChoice: FORCED }))).toEqual([
     { tag: "demanded", option: option(TOOLS, FORCED), trait: "forced", warnings: [] },
-    { tag: "fallback", option: option(TOOLS, { mode: "auto" }), trait: "offered", warnings: [] },
+    { tag: "fallback", option: option(TOOLS, { type: "auto" }), trait: "offered", warnings: [] },
   ]);
-  expect(accepted(plan(route, { tools: TOOLS, toolChoice: { mode: "none" } }))[0]).toMatchObject({
-    option: { tools: TOOLS, choice: { mode: "none" } },
+  expect(accepted(plan(route, { tools: TOOLS, toolChoice: { type: "none" } }))[0]).toMatchObject({
+    option: { tools: TOOLS, choice: { type: "none" } },
     trait: "offered",
   });
 });
@@ -166,7 +166,7 @@ test("a forced choice with no tool to force is refused with its reason, on every
   }
   // Control: a choice that forces nothing, with no tools, rides nothing and the turn composes.
   const route = await planRoute(root, { providerId: "vllm", capability: {} });
-  expect(composeTurn("chat-completions", route.connection, route.generation, askOf(route, { tools: [], toolChoice: { mode: "auto" } })).ok).toBe(true);
+  expect(composeTurn("chat-completions", route.connection, route.generation, askOf(route, { tools: [], toolChoice: { type: "auto" } })).ok).toBe(true);
 });
 
 test("a choice the model cannot carry gives way in the planner, loudly, with no fallback for compose to weigh", async () => {
@@ -175,7 +175,7 @@ test("a choice the model cannot carry gives way in the planner, loudly, with no 
   expect(accepted(plan(unforced, { tools: TOOLS, toolChoice: FORCED }))).toEqual([
     {
       tag: "demanded",
-      option: { tools: TOOLS, choice: { mode: "auto" }, terminal: false, parallelOff: false },
+      option: { tools: TOOLS, choice: { type: "auto" }, terminal: false, parallelOff: false },
       trait: "offered",
       warnings: [{ code: WARNING_CODE.toolChoiceDowngraded, message: expect.stringContaining('"required"') }],
     },
@@ -187,10 +187,10 @@ test("a choice the model cannot carry gives way in the planner, loudly, with no 
   // A server that takes `required` but not a named tool keeps the one and downgrades the other.
   const unnamed = await planRoute(root, { providerId: "vllm", capability: { tools: { parallel: true, namedChoice: false } } });
   expect(accepted(plan(unnamed, { tools: TOOLS, toolChoice: FORCED }))[0]).toMatchObject({ option: { choice: FORCED }, trait: "forced" });
-  expect(accepted(plan(unnamed, { tools: TOOLS, toolChoice: NAMED }))).toMatchObject([{ option: { choice: { mode: "auto" } }, trait: "offered" }]);
+  expect(accepted(plan(unnamed, { tools: TOOLS, toolChoice: NAMED }))).toMatchObject([{ option: { choice: { type: "auto" } }, trait: "offered" }]);
   // A `none` the server cannot carry withholds the tools, since offered tools would stay callable.
   const noNone = await planRoute(root, { providerId: "vllm", capability: { tools: { parallel: true, noneChoice: false } } });
-  expect(accepted(plan(noNone, { tools: TOOLS, toolChoice: { mode: "none" } }))).toEqual([
+  expect(accepted(plan(noNone, { tools: TOOLS, toolChoice: { type: "none" } }))).toEqual([
     {
       tag: "demanded",
       option: { tools: undefined, choice: undefined, terminal: false, parallelOff: false },
@@ -200,8 +200,8 @@ test("a choice the model cannot carry gives way in the planner, loudly, with no 
   ]);
   // Controls: the forced forms the same server does take keep their choice.
   expect(accepted(plan(noNone, { tools: TOOLS, toolChoice: FORCED }))[0].option.choice).toEqual(FORCED);
-  expect(accepted(plan(noNone, { tools: TOOLS, toolChoice: { mode: "auto" } }))[0]).toMatchObject({
-    option: { tools: TOOLS, choice: { mode: "auto" } },
+  expect(accepted(plan(noNone, { tools: TOOLS, toolChoice: { type: "auto" } }))[0]).toMatchObject({
+    option: { tools: TOOLS, choice: { type: "auto" } },
     trait: "offered",
   });
 });

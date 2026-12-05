@@ -10,7 +10,7 @@ import { createSdkMcpServer, tool } from "@anthropic-ai/claude-agent-sdk";
 import { toolCallIdSchema } from "@orb/contracts/chat";
 import { JsonSchemaLiftError, liftJsonSchema } from "@orb/kit/json-schema";
 import type { ZodRawShape } from "zod";
-import type { ToolCallInput, WireTool } from "#contract";
+import type { ChatTool, ToolCallInput } from "#contract";
 import type { AgentSdkLog } from "#src/contract/agent-sdk-backend.ts";
 import { withExamplesInDescription } from "#src/plan/structured.ts";
 import { TERMINAL_MCP_NAMESPACE } from "./translate.ts";
@@ -37,12 +37,12 @@ interface UnliftableTool {
 /** Lift every wire declaration into its zod raw shape, or name the first tool that would not lift.
  *  All-or-nothing: a half-mounted state surface silently loses a plane the model can no longer write. */
 function liftShapes(
-  tools: readonly WireTool[],
-): { readonly lifted: { readonly wire: WireTool; readonly shape: ZodRawShape }[] } | { readonly unliftable: UnliftableTool } {
-  const lifted: { wire: WireTool; shape: ZodRawShape }[] = [];
+  tools: readonly ChatTool[],
+): { readonly lifted: { readonly wire: ChatTool; readonly shape: ZodRawShape }[] } | { readonly unliftable: UnliftableTool } {
+  const lifted: { wire: ChatTool; shape: ZodRawShape }[] = [];
   for (const wire of tools) {
     try {
-      lifted.push({ wire, shape: liftJsonSchema(wire.parameters).shape });
+      lifted.push({ wire, shape: liftJsonSchema(wire.inputSchema).shape });
     } catch (err) {
       const lift = err instanceof JsonSchemaLiftError ? { construct: err.construct, path: err.path } : { construct: String(err), path: "#" };
       return { unliftable: { tool: wire.name, ...lift } };
@@ -66,7 +66,7 @@ function terminalStopHook(input: HookInput): Promise<HookJSONOutput> {
 
 /** The SDK options the terminal channel contributes: its own MCP mount + the stop hook. `null` ⇒ do not mount
  *  (nothing requested, or a schema would not lift). Deliberately NOT added to `allowedTools`. */
-export function terminalToolOptions(tools: readonly WireTool[], turnId: string, log: AgentSdkLog): Pick<Options, "mcpServers" | "hooks"> | null {
+export function terminalToolOptions(tools: readonly ChatTool[], turnId: string, log: AgentSdkLog): Pick<Options, "mcpServers" | "hooks"> | null {
   if (tools.length === 0) {
     return null;
   }
@@ -81,7 +81,7 @@ export function terminalToolOptions(tools: readonly WireTool[], turnId: string, 
     name: TERMINAL_MCP_NAMESPACE,
     tools: shapes.lifted.map(({ wire, shape }) =>
       // The MCP tool has no examples slot, so a tool's `inputExamples` ride its description.
-      tool(wire.name, withExamplesInDescription(wire).description, shape, (_args: Record<string, unknown>) => Promise.resolve(TERMINAL_ACK)),
+      tool(wire.name, withExamplesInDescription(wire).description ?? "", shape, (_args: Record<string, unknown>) => Promise.resolve(TERMINAL_ACK)),
     ),
   });
   return { mcpServers: { [TERMINAL_MCP_NAMESPACE]: server }, hooks: { PreToolUse: [{ hooks: [terminalStopHook] }] } };

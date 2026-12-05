@@ -70,12 +70,13 @@ test.skipIf(KEY === undefined)(
       history: [{ role: "user", content: [{ type: "text", text: "What is the weather in Oslo?" }] }],
       tools: [
         {
+          type: "function",
           name: "get_weather",
           description: "Weather for a city.",
-          parameters: { type: "object", properties: { city: { type: "string" } }, required: ["city"] },
+          inputSchema: { type: "object", properties: { city: { type: "string" } }, required: ["city"] },
         },
       ],
-      toolChoice: { mode: "required" },
+      toolChoice: { type: "required" },
     });
     const call = turn.toolCalls?.[0];
     expect(call?.name).toBe("get_weather");

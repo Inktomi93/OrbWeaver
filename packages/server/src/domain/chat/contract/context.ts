@@ -57,7 +57,7 @@ import type { CopyHandoffBooksArgs, CountHandoffBooks } from "@orb/contracts/wor
 import type { Db } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
 import type { StatementToken } from "@orb/db/wiring";
-import type { Resolved, RoleClientsWithSignal, SummarizeResult, WireTool } from "@orb/inference";
+import type { ChatTool, Resolved, RoleClientsWithSignal, SummarizeResult } from "@orb/inference";
 import type {
   AssetId,
   CharacterId,
@@ -347,7 +347,7 @@ export interface PromptTransformRegistry {
  *  (D58). STRUCTURAL — chat names NO rpg type: it merges `macros` generically into the turn's
  *  macro values (never learning a specific rpg macro name), `injections` into its single Injection[] list, and
  *  `tools` into `attachedToolNames`. The preset override rides a SEPARATE early hop (see {@link ChatRpgOps}). */
-export type ChatRpgGatherResult = RpgGatherWithTools<WireTool>;
+export type ChatRpgGatherResult = RpgGatherWithTools<ChatTool>;
 
 export interface ChatRpgOps extends RpgTurnOps {
   /** The DRAFT-TIME game birth plan. RPG constructs its own table statements and minted id; chat folds

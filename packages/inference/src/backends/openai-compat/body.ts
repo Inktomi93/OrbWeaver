@@ -42,9 +42,9 @@
 import type { ImageDetail, ResolvedWarning } from "@orb/contracts/inference";
 import { isBeltOwnedBodyKey, SAMPLER_KNOBS, WARNING_CODE } from "@orb/contracts/inference";
 import { deepMergeRequestBody } from "@orb/kit/custom-parameters";
-
+import type { OutboundMedia } from "#contract";
 import type { ShapeArgs } from "#src/contract/openai-backend.ts";
-import type { OutboundMedia, WirePlan } from "#src/contract/v4.ts";
+import type { WirePlan } from "#src/contract/v4.ts";
 import { samplerKeysOf } from "#src/plan/sampling.ts";
 import { userOwnedBodyKeys } from "#src/plan/turns.ts";
 import { applyIncludeExclude } from "../wire/openai-body.ts";

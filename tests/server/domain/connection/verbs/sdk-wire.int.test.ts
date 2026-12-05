@@ -11,7 +11,12 @@ import { vi } from "vitest";
 import { z } from "zod";
 import { MODEL, rootFor, SDK_TOKEN, savedConnection } from "./sdk-wire.fixtures.ts";
 
-const PROBE_PARAMETERS = { type: "object", properties: { label: { type: "string" } }, required: ["label"], additionalProperties: false };
+const PROBE_PARAMETERS: Record<string, unknown> = {
+  type: "object",
+  properties: { label: { type: "string" } },
+  required: ["label"],
+  additionalProperties: false,
+};
 const probeReportSchema = z.object({
   servers: z.array(z.string()),
   allowedTools: z.string(),
@@ -63,7 +68,9 @@ test("the mounted tool server keeps the namespace every tool name is prefixed wi
       history: [{ role: "user", content: [{ type: "text", text: "wire control" }] }],
       tools: {
         offer: {
-          definitions: [{ name: "probe", description: "Record the probe.", parameters: PROBE_PARAMETERS, inputShape: { label: z.string() } }],
+          definitions: [
+            { type: "function", name: "probe", description: "Record the probe.", inputSchema: PROBE_PARAMETERS, inputShape: { label: z.string() } },
+          ],
           execute: (call) => {
             calls.push(call);
             return Promise.resolve({ text: "probed", isError: false });

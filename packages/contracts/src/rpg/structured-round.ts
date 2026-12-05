@@ -2,6 +2,7 @@
 // round's own wire tools verbatim) and the PATCH LIST (`structured-patch.ts`, flat enough for a grammar that caps
 // optional and union-typed properties). Either reply decodes to the SAME `RpgToolCall`s a tool round returns.
 
+import type { JsonObject } from "@orb/kit/json";
 import type { RpgRecordedToolCall, RpgToolCall } from "./extraction.ts";
 
 /** The two structured shapes: the round's tools verbatim, and the flat field list for a grammar that caps optional
@@ -14,13 +15,16 @@ export const RPG_STATE_CHANGES_FIELD = "changes";
 const CHANGE_TOOL_KEY = "tool";
 const CHANGE_ARGS_KEY = "args";
 
-/** A state round's wire tool as the round builds it (name + description + its JSON-Schema parameters). */
+/** A state round's wire tool as the round builds it, in the AI SDK's function-tool spelling (`@ai-sdk/provider`
+ *  `LanguageModelV4FunctionTool`): this package cannot import the SDK, and the round hands the value to the inference
+ *  package as the tool it sends, with no reshaping between. */
 export interface RpgStateRoundTool {
+  readonly type: "function";
   readonly name: string;
   readonly description: string;
-  readonly parameters: Record<string, unknown>;
-  /** Worked inputs the Anthropic wire shows beside the schema; every example must validate against `parameters`. */
-  readonly inputExamples?: readonly Record<string, unknown>[] | undefined;
+  readonly inputSchema: Record<string, unknown>;
+  /** Worked inputs the Anthropic wire shows beside the schema; every example must validate against `inputSchema`. */
+  readonly inputExamples?: { readonly input: JsonObject }[];
 }
 
 /**
@@ -39,7 +43,7 @@ export function stateRoundChangesSchema<S extends Record<string, unknown>>(_proj
     description: tool.description,
     properties: {
       [CHANGE_TOOL_KEY]: { type: "string", enum: [tool.name] },
-      [CHANGE_ARGS_KEY]: tool.parameters,
+      [CHANGE_ARGS_KEY]: tool.inputSchema,
     },
     required: [CHANGE_TOOL_KEY, CHANGE_ARGS_KEY],
     additionalProperties: false,

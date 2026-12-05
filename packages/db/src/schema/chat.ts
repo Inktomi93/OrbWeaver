@@ -450,7 +450,7 @@ export const messageVariants = sqliteTable(
     // context, and a fix for the greeting-swipe gap possible at all.
     macroFreezes: text("macro_freezes", { mode: "json" }).$type<MacroFreezeRecord>(),
     reasoning: nulFreeText("reasoning"),
-    // The model's reasoning BLOCKS with their per-wire provenance (`ChatReasoningPart` — the `reasoning` arm of `ChatContentPart`: the
+    // The model's reasoning BLOCKS with their per-wire provenance (`ChatReasoningPart`, the record a replayed reasoning part is built from: the
     // Anthropic signature / redacted payload, OpenRouter's `reasoning_details`) — the REPLAY MATERIAL the next leg
     // of a tool loop hands back so the provider verifies its own prior thinking (the read
     // side is `carryReasoning`, §8.8). `reasoning` above stays the rendered TEXT a user reads; this column is

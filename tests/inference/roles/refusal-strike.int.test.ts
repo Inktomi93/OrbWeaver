@@ -177,8 +177,10 @@ test("a chat turn the route cannot compose fails as uncomposable before it dials
       params: { effort: "high" },
       systemPrompt: { static: "You are a fixture.", dynamic: "" },
       history: [{ role: "user", content: [{ type: "text", text: "Look it up." }] }],
-      tools: [{ name: "lookup", description: "Look up a fact", parameters: { type: "object", properties: {}, additionalProperties: false } }],
-      toolChoice: { mode: "auto" },
+      tools: [
+        { type: "function", name: "lookup", description: "Look up a fact", inputSchema: { type: "object", properties: {}, additionalProperties: false } },
+      ],
+      toolChoice: { type: "auto" },
     }),
   );
   const [credential, ...others] = await (await root.internalCallerFor(root.ownerId)).credentials.list();

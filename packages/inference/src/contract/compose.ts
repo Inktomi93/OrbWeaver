@@ -14,7 +14,7 @@ import type {
   WireSchemaViolation,
 } from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
-import type { ToolChoice, WireTool } from "./chat.ts";
+import type { ChatTool, LanguageModelV4ToolChoice } from "./chat.ts";
 import type { ResolvedChatKnobs, ResolvedReasoning } from "./resolve.ts";
 import type { SamplingPlan } from "./sampling.ts";
 import type { StructuredPlan } from "./structured.ts";
@@ -204,8 +204,8 @@ export interface PlannedChatBody {
 /** The caller's tools as they ride and the tool choice they ride under, both as `plan/tools.ts` chose them: no tools
  *  where none ride, and `auto` where a forced choice gave way or the caller stated none. */
 export interface ToolsOption {
-  readonly tools: readonly WireTool[] | undefined;
-  readonly choice: ToolChoice | undefined;
+  readonly tools: readonly ChatTool[] | undefined;
+  readonly choice: LanguageModelV4ToolChoice | undefined;
   /** The tools are terminal declarations: the turn states its result through them. */
   readonly terminal: boolean;
   /** One tool call at a time: the caller asked for it and the wire carries it. */

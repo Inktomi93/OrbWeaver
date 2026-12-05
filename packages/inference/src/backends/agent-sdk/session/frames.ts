@@ -6,11 +6,10 @@ import { createHash } from "node:crypto";
 import type { SessionStoreEntry } from "@anthropic-ai/claude-agent-sdk";
 import { isPlainObject } from "@orb/kit/guards";
 import type { ChatId, UserConnectionId } from "@orb/kit/ids";
-import { parseJsonText } from "@orb/kit/json";
 import type { MessageRole } from "@orb/kit/message-role";
 import { z } from "zod";
 import type { AgentSdkSessionId, AgentSdkSessionTotals, AgentSeedBlock } from "#contract";
-import { AGENT_PROMPT_TAIL_JOINER, agentSdkSessionIdSchema } from "#contract";
+import { AGENT_PROMPT_TAIL_JOINER, agentSdkSessionIdSchema, toolResultText } from "#contract";
 import type { SeedTurn } from "#src/contract/agent-sdk-backend.ts";
 
 // Session-only stub, never persisted to canon: a greeting has no preceding user turn, but a session must
@@ -73,39 +72,32 @@ const EMPTY_TOOL_RESULT = "[no output]";
  * member fails `tsc` at that call — and no arm re-compares a discriminant tsc has already decided, which is
  * what eslint's `no-unnecessary-condition` reds on a third `if`.
  *
- * `input` MUST be a JSON object on the wire and `arguments` is the raw model-emitted string. An unparseable
- * blob never reaches here — the seam that decides a pair is structural refuses it there, WITH its `tool_result`
- * half, so nothing is orphaned — and if one ever did, an empty input keeps the PAIR valid: a dropped block
- * would leave a `tool_result` answering nothing, which is a hard wire refusal for every later turn on that
- * lineage, where a lost argument blob costs one turn's fidelity.
+ * `input` MUST be a JSON object on the wire, and a call whose model-emitted arguments did not parse to one carries
+ * something else. Such a call never reaches here — the seam that decides a pair is structural refuses it there,
+ * WITH its `tool_result` half, so nothing is orphaned — and if one ever did, an empty input keeps the PAIR valid: a
+ * dropped block would leave a `tool_result` answering nothing, which is a hard wire refusal for every later turn on
+ * that lineage, where a lost argument blob costs one turn's fidelity. Narrowed by a guard, not a schema: a zod object
+ * or record copies the value and drops an own `__proto__` key, so the wire would no longer carry what the model sent.
  */
 function toSdkBlock(block: AgentSeedBlock): Record<string, unknown> {
   if (block.type === "text") {
     return { type: "text", text: block.text };
   }
   if (block.type === "tool-call") {
-    return { type: "tool_use", id: block.toolCallId, name: block.name, input: toToolInput(block.arguments) ?? {} };
+    return { type: "tool_use", id: block.toolCallId, name: block.toolName, input: isPlainObject(block.input) ? block.input : {} };
   }
   return toSdkToolResult(block);
 }
 
 /** The tool-result arm, typed on its member: this parameter IS the exhaustiveness pin (see {@link toSdkBlock}). */
 function toSdkToolResult(block: Extract<AgentSeedBlock, { type: "tool-result" }>): Record<string, unknown> {
+  const content = toolResultText(block);
   return {
     type: "tool_result",
     tool_use_id: block.toolCallId,
-    content: block.content.length > 0 ? block.content : EMPTY_TOOL_RESULT,
-    ...(block.isError === true ? { is_error: true } : {}),
+    content: content.length > 0 ? content : EMPTY_TOOL_RESULT,
+    ...(block.output.type === "error-text" ? { is_error: true } : {}),
   };
-}
-
-/** The model-emitted `arguments` string as the wire's `input` object, or `null` when it is not one. Uses
- *  `JSON.parse`, never an object literal: `parse` defines `__proto__` as an OWN property where a literal would
- *  set the prototype. Narrowed by a guard, not a schema: a zod object or record copies the value and drops that own
- *  key, so the wire would no longer carry what the model sent. */
-function toToolInput(raw: string): Record<string, unknown> | null {
-  const parsed = parseJsonText(raw);
-  return isPlainObject(parsed) ? parsed : null;
 }
 
 /** A turn's SDK content blocks — TOTAL: every seed block mints one, so a seed's pairing survives the mapping. */

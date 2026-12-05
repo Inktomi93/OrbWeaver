@@ -31,10 +31,10 @@ test("every update_scene input example survives the tool's own argument parse an
       (tool) => tool.name === "update_scene",
     );
     expect(scene?.inputExamples?.length).toBeGreaterThan(0);
-    const schema = z.fromJSONSchema(scene?.parameters ?? {});
+    const schema = z.fromJSONSchema(scene?.inputSchema ?? {});
     for (const example of scene?.inputExamples ?? []) {
-      expect(schema.safeParse(example).success, JSON.stringify({ establishScene, example })).toBe(true);
-      expect(toolCallsToExtraction([{ name: "update_scene", arguments: JSON.stringify(example) }]).scene).toEqual(example);
+      expect(schema.safeParse(example.input).success, JSON.stringify({ establishScene, example })).toBe(true);
+      expect(toolCallsToExtraction([{ name: "update_scene", arguments: JSON.stringify(example.input) }]).scene).toEqual(example.input);
     }
   }
 });

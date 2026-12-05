@@ -3,8 +3,8 @@
 // The reasoning spelling is the plan's (`plan/reasoning.ts`); what a wire spells differently beside it (vLLM's
 // `top_k`/`min_p` via provider options) stays in that wire's own option builder.
 
-import type { JSONObject, LanguageModelV4CallOptions, LanguageModelV4FunctionTool, LanguageModelV4ToolChoice, SharedV4ProviderOptions } from "@ai-sdk/provider";
-import type { ResolvedSampling, ToolChoice } from "#contract";
+import type { LanguageModelV4CallOptions, LanguageModelV4FunctionTool, SharedV4ProviderOptions } from "@ai-sdk/provider";
+import type { ResolvedSampling } from "#contract";
 import type { PlannedResponseFormat, PlannedTool, StructuredPlan } from "#src/contract/structured.ts";
 
 /** The standardized V4 sampler fields off the resolved sampling. The knobs V4 does NOT model are the wire's to
@@ -29,19 +29,11 @@ export function standardSampling(sampling: ResolvedSampling, maxOutputTokens: nu
  *  converter reads it; the openai-compatible converter ignores an unknown per-tool provider option. */
 function functionTools(tools: readonly PlannedTool[], cacheLastTool: SharedV4ProviderOptions | undefined): LanguageModelV4FunctionTool[] {
   const last = tools.length - 1;
-  return tools.map((tool, index) => ({
-    type: "function",
-    name: tool.name,
-    description: tool.description,
-    inputSchema: tool.parameters,
-    ...(tool.strict !== undefined ? { strict: tool.strict } : {}),
-    ...(tool.inputExamples !== undefined ? { inputExamples: tool.inputExamples.map((input) => ({ input: input as JSONObject })) } : {}),
+  // `reshapedPaths` is the plan's own note for the reply reader; the SDK tool goes out without it.
+  return tools.map(({ reshapedPaths: _reader, ...tool }, index) => ({
+    ...tool,
     ...(cacheLastTool !== undefined && index === last ? { providerOptions: cacheLastTool } : {}),
   }));
-}
-
-function toolChoiceOf(choice: ToolChoice): LanguageModelV4ToolChoice {
-  return choice.mode === "tool" ? { type: "tool", toolName: choice.name } : { type: choice.mode };
 }
 
 /** The V4 JSON response format off the planned payload; the schema is already in the endpoint's subset. */
@@ -63,7 +55,7 @@ export function plannedOptions(
   const format = plan.responseFormat;
   return {
     ...(plan.tools !== undefined ? { tools: functionTools(plan.tools, opts.cacheLastTool) } : {}),
-    ...(plan.toolChoice !== undefined ? { toolChoice: toolChoiceOf(plan.toolChoice) } : {}),
+    ...(plan.toolChoice !== undefined ? { toolChoice: plan.toolChoice } : {}),
     ...(format?.vehicle === "response-format" ? { responseFormat: jsonResponseFormat(format) } : {}),
   };
 }

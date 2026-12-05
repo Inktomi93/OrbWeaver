@@ -13,6 +13,7 @@
 
 import type {
   AssembledPrompt,
+  ChatReasoningPart,
   MacroFreezeRecord,
   MessageAssetOrigin,
   MessageView,
@@ -36,7 +37,6 @@ import type { Db } from "@orb/db";
 import { chatParticipants, chats, messageAssets, messages, messageVariants } from "@orb/db";
 import type { AwaitableBatchStmt, BatchStmt } from "@orb/db/query";
 import { batchMany, batchStmt, isConstraintViolation } from "@orb/db/query";
-import type { ReasoningContentPart } from "@orb/inference";
 import type { AssetId, CharacterId, ChatId, MessageAssetId, MessageId, MessageVariantId, ModelId, PersonaId, UserConnectionId, UserId } from "@orb/kit/ids";
 import type { VarOp } from "@orb/kit/macro";
 import type { MessageKind, ParticipantRole } from "@orb/kit/message-author";
@@ -95,7 +95,7 @@ interface CanonVariantInput {
   /** The model's reasoning blocks WITH per-wire provenance (`reasoning_parts`) — the replay material
    *  the assembly re-materializes onto the assistant row (`carryReasoning`, §8.8). Absent/[] ⇒ NULL: a turn
    *  whose reasoning carried no provenance has nothing replayable (the converters refuse an unsigned block). */
-  readonly reasoningParts?: readonly ReasoningContentPart[] | null | undefined;
+  readonly reasoningParts?: readonly ChatReasoningPart[] | null | undefined;
   /** The cue SHAPE delivered ahead of this generation and its role (`message_variants.cue` + `cue_role`, one value
    *  so the pair is written together); absent ⇒ both NULL. Written at insert only: a continue extends the reply
    *  the same cue preceded. */
@@ -306,7 +306,7 @@ function authoredBodyColumns(content: string): CanonBodyColumns {
 
 /** `reasoning_parts` is NULL when there is nothing replayable — an empty list would make the column's "has
  *  replay material" question a lie and costs a row of JSON for nothing (the `metadata` sidecar's posture). */
-function reasoningPartsColumn(parts: readonly ReasoningContentPart[] | null | undefined): readonly ReasoningContentPart[] | null {
+function reasoningPartsColumn(parts: readonly ChatReasoningPart[] | null | undefined): readonly ChatReasoningPart[] | null {
   return parts === null || parts === undefined || parts.length === 0 ? null : parts;
 }
 

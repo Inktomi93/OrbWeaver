@@ -5,6 +5,7 @@
 
 import type { WireSchemaLimits, WireSchemaMode, WireSchemaViolation } from "@orb/contracts/inference";
 import { declaredCapabilitySchema, WIRE_SUBSETS } from "@orb/contracts/inference";
+import type { ChatTool } from "@orb/inference";
 import { planStructuredFor } from "@orb/inference";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import { expect, test } from "@orb/testkit/node";
@@ -18,7 +19,12 @@ const ANTHROPIC_MODE = "anthropic-format" satisfies WireSchemaMode;
 const OPENAI_MODE = "strict-compatible" satisfies WireSchemaMode;
 const NATIVE_FORMAT_ORIGIN = { vehicle: "response-format" } as const;
 /** A caller tool keeps the structured payload on the native carrier, so a schema over a ceiling has no tool to fall back to. */
-const CALLER_TOOL = { name: "lookup", description: "Look up a fact", parameters: { type: "object", properties: {}, additionalProperties: false } };
+const CALLER_TOOL: ChatTool = {
+  type: "function",
+  name: "lookup",
+  description: "Look up a fact",
+  inputSchema: { type: "object", properties: {}, additionalProperties: false },
+};
 
 function stated(mode: WireSchemaMode, key: keyof WireSchemaLimits): number {
   const value = WIRE_SUBSETS[mode].limits?.[key];
@@ -54,12 +60,16 @@ function answerAsk(schema: z.ZodType, tools: Ask["tools"] = [CALLER_TOOL]): Ask 
 }
 
 function strictTools(count: number): Ask {
-  const tools = Array.from({ length: count }, (_, index) => ({
-    name: `tool_${String(index)}`,
-    description: "Strict tool",
-    parameters: { type: "object", properties: {}, additionalProperties: false },
-    strict: true,
-  }));
+  const tools = Array.from(
+    { length: count },
+    (_, index): ChatTool => ({
+      type: "function",
+      name: `tool_${String(index)}`,
+      description: "Strict tool",
+      inputSchema: { type: "object", properties: {}, additionalProperties: false },
+      strict: true,
+    }),
+  );
   return { tools };
 }
 

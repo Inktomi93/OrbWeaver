@@ -7,19 +7,19 @@
 
 import type { ChatApi } from "@orb/contracts/inference";
 import { toAgentSdkChatRequest } from "../backends/agent-sdk/turn-input.ts";
-import type { ChatRequest, ChatToolDefinition, ChatTurnInput, ChatTurnTools, WireTool } from "../contract/chat.ts";
+import type { ChatRequest, ChatTool, ChatToolDefinition, ChatTurnInput, ChatTurnTools } from "../contract/chat.ts";
 import { ProviderError } from "../contract/errors.ts";
 
-/** A definition as an array wire declares it — the `WireTool` it extends, without the zod shape only the MCP
+/** A definition as an array wire declares it — the `ChatTool` it extends, without the zod shape only the MCP
  *  projection reads. */
-function wireToolOf(definition: ChatToolDefinition): WireTool {
+function wireToolOf(definition: ChatToolDefinition): ChatTool {
   const { inputShape: _inputShape, ...wire } = definition;
   return wire;
 }
 
 /** The declarations an array wire sends for `definitions`, in order. A caller that budgets the prompt's tool bytes
  *  counts this projection, never the registered definitions: the zod shape is registered, never serialized. */
-export function wireToolsOf(definitions: readonly ChatToolDefinition[]): readonly WireTool[] {
+export function wireToolsOf(definitions: readonly ChatToolDefinition[]): readonly ChatTool[] {
   return definitions.map(wireToolOf);
 }
 
@@ -27,7 +27,7 @@ export function wireToolsOf(definitions: readonly ChatToolDefinition[]): readonl
  *  told apart downstream by NAME only (the caller's partition). `null` ⇒ no tool rides. A chat turn states no tool
  *  choice: the tools planner (`plan/tools.ts`) lets the model decide on offered tools, and a caller that genuinely
  *  needs a forced call (a structured extraction round) builds its own array-wire request. */
-function arrayWireTools(tools: ChatTurnTools | undefined): readonly WireTool[] | null {
+function arrayWireTools(tools: ChatTurnTools | undefined): readonly ChatTool[] | null {
   if (tools === undefined || (tools.offer === undefined && tools.terminal === undefined)) {
     return null;
   }

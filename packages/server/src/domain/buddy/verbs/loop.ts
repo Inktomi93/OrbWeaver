@@ -62,6 +62,7 @@ import {
   runStructuredTurn,
   StructuredOutputError,
   toChatRequest,
+  wireToolsOf,
 } from "@orb/inference";
 import { DomainConflictError, DomainNotFoundError, DomainOperationError, notFoundIdRef } from "@orb/kit/errors";
 import type { BuddyBranchId, UserId } from "@orb/kit/ids";
@@ -433,10 +434,12 @@ function strictTools(ctx: BuddyContext): BuddyToolOffer {
 }
 
 /** The estimated fixed part of every step's request: the system prompt, the build's preamble and the tool
- *  definitions, when the step offers them. */
+ *  definitions as the wire sends them, when the step offers them. */
 function stepPrefix(smallWindow: boolean, preamble: string, definitions: BuddyToolOffer["definitions"] | undefined): number {
   return (
-    estimateTokens(buddySystemPrompt(smallWindow)) + estimateTokens(preamble) + (definitions === undefined ? 0 : estimateTokens(JSON.stringify(definitions)))
+    estimateTokens(buddySystemPrompt(smallWindow)) +
+    estimateTokens(preamble) +
+    (definitions === undefined ? 0 : estimateTokens(JSON.stringify(wireToolsOf(definitions))))
   );
 }
 

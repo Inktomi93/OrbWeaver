@@ -1,7 +1,7 @@
 import type { JSONObject, LanguageModelV4CallOptions } from "@ai-sdk/provider";
 import type { GenerationCapability, ImageDetail, ResolvedWarning } from "@orb/contracts/inference";
 import type { GoogleChatRequest, Resolved } from "#contract";
-import { ProviderError } from "#contract";
+import { historyCarriesMedia, ProviderError } from "#contract";
 import type { ComposedTurn } from "#src/contract/compose.ts";
 import { spellSampling } from "#src/plan/sampling.ts";
 import { plannedOptions, standardSampling } from "../v4/options.ts";
@@ -56,7 +56,7 @@ const MEDIA_RESOLUTION: Readonly<Record<ImageDetail, string | null>> = {
 /** The detail level rides only on a turn that carries an image; a row's own `mediaResolution` extra outranks it. */
 function googleMediaResolution(req: GoogleChatRequest): JSONObject {
   const resolution = req.attachmentQuality === undefined ? null : MEDIA_RESOLUTION[req.attachmentQuality.imageDetail];
-  const carriesImage = req.history.some((row) => row.content.some((part) => part.type === "image"));
+  const carriesImage = historyCarriesMedia(req.history, "image");
   return resolution === null || !carriesImage ? {} : { mediaResolution: resolution };
 }
 

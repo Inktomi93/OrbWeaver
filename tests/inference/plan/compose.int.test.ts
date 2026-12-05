@@ -112,7 +112,7 @@ const ROW_CASES: { readonly [Id in ConflictRowId]: (root: Root) => Promise<void>
       composeTurn("anthropic-messages", route.connection, route.generation, askOf(route, { params: BUDGET, tools: [LOOKUP_TOOL], toolChoice: FORCED })),
     );
     expect(turn.chosen.reasoning).toEqual({ tag: "demanded", trait: "manual-budget" });
-    expect(turn.structured.toolChoice).toEqual({ mode: "auto" });
+    expect(turn.structured.toolChoice).toEqual({ type: "auto" });
     expect(turn.fallbacks).toEqual([
       { axis: "tools", row: "manual-thinking-forced-choice", warning: WARNING_CODE.toolChoiceDowngraded, demanded: "forced", chosen: "offered" },
     ]);
