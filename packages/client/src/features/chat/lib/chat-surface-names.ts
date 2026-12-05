@@ -256,6 +256,6 @@ export const CHAT_RECENT_CHARACTERS_READ_LABEL = "your recent characters";
 export const PINNED_ROUTE_FELL_BACK_TITLE = "Another protocol could send this turn whole";
 /** That notice's line; `auto` is the picker name of the Protocol Auto would send the turn with, or `null` when unnamed. */
 export function pinnedRouteFellBackDescription(auto: string | null): string {
-  const instead = auto === null ? "another protocol" : auto;
+  const instead = auto ?? "another protocol";
   return `This connection's Protocol gave up a setting for this reply. Auto would send it with ${instead} and keep every setting.`;
 }

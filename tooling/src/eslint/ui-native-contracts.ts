@@ -242,7 +242,7 @@ export const unresolvedStyleSpreadRule: OrbRule = {
   },
 };
 
-const UI_SOURCE = /\/packages\/ui\/src\//u;
+const UI_SOURCE = "/packages/ui/src/";
 const LITERAL_NAMES = new Set(["true", "false", "undefined", "null"]);
 const MAX_SPREAD_HOPS = 3;
 const ANY_CLASS_KEY = "any class key";
@@ -256,7 +256,7 @@ function members(type: ts.Type): readonly ts.Type[] {
 // a prop from React or Base UI declares itself in that library and is not an axis.
 function authoredHere(property: ts.Symbol): boolean {
   const declarations = property.declarations ?? [];
-  return declarations.length === 0 || declarations.some((declaration) => UI_SOURCE.test(declaration.getSourceFile().fileName.replaceAll("\\", "/")));
+  return declarations.length === 0 || declarations.some((declaration) => declaration.getSourceFile().fileName.replaceAll("\\", "/").includes(UI_SOURCE));
 }
 
 function literalUnion(native: Native, type: ts.Type): boolean {

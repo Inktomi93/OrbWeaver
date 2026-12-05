@@ -302,9 +302,7 @@ async function warmFor(
 async function connectionFor(ctx: ResolverContext, args: ResolveArgs): Promise<UserConnection> {
   const funder = args.principal.userId;
   let connectionId = args.connectionId ?? null;
-  if (connectionId === null) {
-    connectionId = await foldBindings(ctx.deps.bindings, { task: args.task, funder, ...(args.actor !== undefined ? { actor: args.actor } : {}) });
-  }
+  connectionId ??= await foldBindings(ctx.deps.bindings, { task: args.task, funder, ...(args.actor !== undefined ? { actor: args.actor } : {}) });
   if (connectionId === null) {
     throw new NoConnectionError(`no connection is bound for "${args.task}"`);
   }

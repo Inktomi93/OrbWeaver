@@ -195,7 +195,7 @@ interface FileDropzoneInstructionsProps {
 function FileDropzoneInstructions({ className, id, instructions, lines }: FileDropzoneInstructionsProps): ReactElement {
   return (
     <p className={className} id={id}>
-      {instructions === undefined ? (
+      {instructions ?? (
         <>
           <span className={HIDDEN_AT.coarse} data-pointer="fine">
             {lines.fine}
@@ -204,8 +204,6 @@ function FileDropzoneInstructions({ className, id, instructions, lines }: FileDr
             {lines.coarse}
           </span>
         </>
-      ) : (
-        instructions
       )}
     </p>
   );

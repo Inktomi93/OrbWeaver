@@ -50,6 +50,13 @@ export { SEED_MANIFEST } from "./manifest.ts";
  *  literal, so every consumer reaches the bytes the same way node resolves the package. */
 const CONTENT_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
 
+const MISSING_FILE_CODE = "ENOENT";
+
+// A file the pack does not ship; any other read fault is a broken install and fails the seed.
+function isMissingFile(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "code" in error && error.code === MISSING_FILE_CODE;
+}
+
 /** The MIME of a shipped avatar (PNG — matches the card-avatar precedent + the byte signature the assets
  *  store sniffs with `enforceMagic`). */
 const SEED_AVATAR_MIME = "image/png";
@@ -57,14 +64,17 @@ const SEED_AVATAR_MIME = "image/png";
 /** The shipped avatar PNG for a character HANDLE / the persona key (`persona-you`), or `null` when this
  *  package ships none for it — so a missing file seeds ONE card art-less instead of failing the whole seed. */
 export async function readSeedAvatar(handle: CharacterHandle): Promise<SeedAssetBytes | null> {
-  // optional-read-as-absent — a missing/unreadable
+  // optional-read-as-absent — a missing
   // shipped avatar means "this pack ships none for this handle" (`null`), so the caller skips ONE seed item
   // instead of failing the whole seed. Ends if the pack becomes required rather than best-effort.
   try {
     const buf = await readFile(join(CONTENT_DIR, "avatars", `${handle}.png`));
     return { bytes: new Uint8Array(buf), mime: SEED_AVATAR_MIME };
-  } catch {
-    return null;
+  } catch (error) {
+    if (isMissingFile(error)) {
+      return null;
+    }
+    throw error;
   }
 }
 
@@ -92,13 +102,16 @@ export const SEED_BACKGROUND_PLATES: readonly SeedBackgroundPlate[] = [
 /** The shipped scene plate's bytes for a `slug`, or `null` when this package ships none — so a missing file
  *  seeds ONE plate short instead of failing the whole background seed. */
 export async function readSeedBackground(slug: string): Promise<SeedAssetBytes | null> {
-  // optional-read-as-absent — a missing/unreadable shipped
+  // optional-read-as-absent — a missing shipped
   // plate means "this pack ships none for this slug" (`null`), so the caller skips ONE seed item instead of
   // failing the whole seed. Ends if the pack becomes required rather than best-effort.
   try {
     const buf = await readFile(join(CONTENT_DIR, "backgrounds", `${slug}.jpg`));
     return { bytes: new Uint8Array(buf), mime: SEED_BACKGROUND_MIME };
-  } catch {
-    return null;
+  } catch (error) {
+    if (isMissingFile(error)) {
+      return null;
+    }
+    throw error;
   }
 }

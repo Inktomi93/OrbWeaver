@@ -77,7 +77,7 @@ function rankedMatches<T extends { id: string }>(items: readonly T[], trimmed: s
   const byId = new Map(items.map((it) => [it.id, it]));
   const out: T[] = [];
   for (const hit of hits) {
-    const item = byId.get(hit.id as string);
+    const item = typeof hit.id === "string" ? byId.get(hit.id) : undefined;
     if (item !== undefined) {
       out.push(item);
       if (out.length >= limit) {

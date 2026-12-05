@@ -218,7 +218,7 @@ WIRE    backends                                   may import the floor only
 FLOOR   plan > capability > identity > contract    imports kit and contracts, and itself
 ```
 
-The `inference-*` rules in `LAYER_DIRECTION` in `.dependency-cruiser.ts` enforce each edge.
+`INFERENCE_TIERS` in `tooling/src/eslint/inference-tiers.ts` lists every area, top tier first, and `LAYER_DIRECTION` in `.dependency-cruiser.ts` builds one `inference-<area>-below-<area>` rule per area from it that refuses every area above. Dep-cruiser rule `inference-area-classified` refuses an import of an inference file outside a listed area and the door, and `inference-no-own-door` refuses the door from inside the package, so no file relays an edge past the tiers.
 
 **What decides the details, and it is not negotiable:**
 
@@ -227,10 +227,10 @@ The `inference-*` rules in `LAYER_DIRECTION` in `.dependency-cruiser.ts` enforce
   into anything but a grouping file or an `index.ts`. A one-climb import into another area's internals is
   legal (`packages/inference/src/resolve/resolve-task.ts` reaches capability internals), so an area's
   `index.ts` is a front door, not a wall. Both are policy rules in `.dependency-cruiser.ts`.
-- **`INFERENCE_AREAS` in `.dependency-cruiser.ts` classifies every area** as grouping or directory.
+- **`INFERENCE_TIERS` in `tooling/src/eslint/inference-tiers.ts` classifies every area** as grouping or directory.
   `plan/` is a grouping area by ADR 0015: a caller names the planner it needs and adding an axis edits no
   list. A barrel file in `plan/` would become a hand-maintained list of planners.
-  `tests/tooling/native-inference-area-classification.test.ts` fails an area in neither list.
+  `tests/tooling/native-inference-area-classification.test.ts` fails a directory the table does not list and a listed area the tree no longer holds.
 - **`TEST_CONSTANT_HOMES` and `SUBPATH_LEAF_IMPORTERS` entries are per-file admissions** naming paths: a
   moved file needs its row repointed, a deleted one needs its row deleted. A row names exactly the symbols
   its tests import.

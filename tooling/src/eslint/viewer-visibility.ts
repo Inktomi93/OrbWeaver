@@ -16,7 +16,7 @@ import { inFunctionSite } from "./function-site.ts";
 import type { OrbRule, OrbRuleContext } from "./syntax.ts";
 import { posixPath } from "./syntax.ts";
 
-const BRAND_HOME = /\/packages\/contracts\/src\/chat\/owner-ops\.ts$/u;
+const BRAND_HOME = "/packages/contracts/src/chat/owner-ops.ts";
 const BRAND_NAME = "viewerVisibilityBrand";
 const REGISTRY = "packages/server/src/domain/chat/substrate/viewer-visibility-registry.ts";
 const CHECK = "assertResolvedVisibility";
@@ -63,7 +63,7 @@ function carriesBrand(type: ts.Type, checker: ts.TypeChecker, seen: Set<ts.Type>
           ts.isComputedPropertyName(declaration.name) &&
           ts.isIdentifier(declaration.name.expression) &&
           declaration.name.expression.text === BRAND_NAME &&
-          BRAND_HOME.test(posixPath(declaration.getSourceFile().fileName)),
+          posixPath(declaration.getSourceFile().fileName).endsWith(BRAND_HOME),
       ),
     );
 }
