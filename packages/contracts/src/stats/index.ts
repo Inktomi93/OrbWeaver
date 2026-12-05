@@ -215,7 +215,7 @@ export interface RetiredSpend {
 }
 
 /** The spend ledger as one owner's portable file: every entry, without its box-local id or owner. An entry without
- *  a model, provider or notional flag reads as none. */
+ *  a model, provider, notional or estimated flag reads as none. */
 export const portableSpendLedgerSchema = z.strictObject({
   entries: z.array(
     z.strictObject({
@@ -225,6 +225,7 @@ export const portableSpendLedgerSchema = z.strictObject({
       model: modelIdSchema.nullable().optional(),
       provider: providerIdSchema.nullable().optional(),
       notional: z.boolean().optional(),
+      estimated: z.boolean().optional(),
     }),
   ),
 });
