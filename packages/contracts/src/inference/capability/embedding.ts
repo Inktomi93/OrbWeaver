@@ -66,7 +66,7 @@ export type EmbeddingCapability = z.infer<typeof embeddingCapabilitySchema>;
 /** Whether each embedding leaf DEFINES THE VECTOR SPACE. A space-defining leaf can change what geometry a reply lands in, so
  *  it rides the generation identity; the rest say how much text one call may carry or whether a number is a guess, so a
  *  cold catalogue flips them without moving a vector. A new leaf fails `tsc` until it states which it is. */
-export const EMBED_LEAF_DEFINES_SPACE = {
+const EMBED_LEAF_DEFINES_SPACE = {
   dims: true,
   mrl: true,
   maxInputTokens: false,

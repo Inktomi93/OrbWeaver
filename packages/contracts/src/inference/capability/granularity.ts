@@ -14,7 +14,7 @@ import type { EmbeddingCapability } from "./embedding.ts";
 import type { GenerationCapability } from "./generation.ts";
 import type { RerankCapability } from "./rerank.ts";
 
-export const GRANULARITY_MODES = ["atomic", "fieldMerged", "perMember", "perCell"] as const;
+const GRANULARITY_MODES = ["atomic", "fieldMerged", "perMember", "perCell"] as const;
 export type GranularityMode = (typeof GRANULARITY_MODES)[number];
 
 /** The capability blocks, by the model kind that owns each. */
@@ -34,14 +34,14 @@ export type BlockKeys<Block> = {
 }[keyof Block & string];
 
 /** One granularity statement, its keys typed against the block it names. */
-export type GranularityRow = {
+type GranularityRow = {
   readonly [Name in CapabilityBlockName]: { readonly block: Name; readonly keys: BlockKeys<CapabilityBlocks[Name]>; readonly mode: GranularityMode };
 }[CapabilityBlockName];
 
 /** Every leaf that is not one atomic fact. `reasoning`, `output` and `context` are required blocks whose fields are each a
  *  fact; `turns` is optional and per cell, so each cell keeps its own source. Embedding and rerank are flat: every key
  *  is atomic. */
-export const LEAF_GRANULARITY = [
+const LEAF_GRANULARITY = [
   { block: "generation", keys: ["reasoning"], mode: "perCell" },
   { block: "generation", keys: ["output"], mode: "perCell" },
   { block: "generation", keys: ["context"], mode: "perCell" },
