@@ -91,6 +91,9 @@ interface SendRefusal {
   readonly name: string;
   readonly code: (typeof CHAT_OP_CODES)[keyof typeof CHAT_OP_CODES];
   readonly request: (ids: { readonly foreignAsset: AssetId; readonly ownAsset: AssetId }) => Omit<SendInput, "chatId">;
+  /** What the owner hears from the refused send: never the room, but a refusal after the context build has resolved
+   *  the room's connection, whose first model-list read gives the owner new facts. */
+  readonly heard: readonly UserBusEvent[];
 }
 
 const PNG = "image/png";
@@ -101,6 +104,7 @@ const SEND_REFUSALS: readonly SendRefusal[] = [
     name: "an attachment the sender does not own",
     code: CHAT_OP_CODES.attachmentNotOwned,
     request: ({ foreignAsset }) => ({ content: "hi", attachmentAssetIds: [foreignAsset], timeZone: UTC_TIME_ZONE }),
+    heard: [],
   },
   {
     // The last refusal before the row: it runs after the context build, so the claim must follow it too.
@@ -110,65 +114,71 @@ const SEND_REFUSALS: readonly SendRefusal[] = [
       content: Array.from({ length: ASSET_LIST_LIMIT_MAX + 1 }, () => `![x](asset:${ownAsset})`).join(" "),
       timeZone: UTC_TIME_ZONE,
     }),
+    heard: [{ type: "connectionFactsChanged" }],
   },
 ];
 
 const HEARD_END: UserBusEvent = { type: "charactersChanged" };
 
-test.for(SEND_REFUSALS)("a send refused for $name leaves the unstarted room unclaimed, and a valid send then claims it", async ({ code, request }) => {
-  await using h = await textRoom(["The first reply."]);
-  const stranger = await h.root.principalFor((await h.root.actor()).id);
-  const store = async (principal: typeof h.owner): Promise<AssetId> =>
-    (
-      await h.root.services.assets.store({
-        automationDepth: 0,
-        principal,
-        bytes: makeAssetBytes(h.root.idSource.typeId(ID_PREFIX.asset)),
-        kind: "attachment",
-        mime: PNG,
-      })
-    ).assetId;
-  const ids = {
-    foreignAsset: await store(stranger),
-    ownAsset: await store(h.owner),
-  };
-  const listed = async (): Promise<boolean> => (await h.root.services.chat.listChats({ principal: h.owner })).items.some(({ id }) => id === h.chatId);
+test.for(SEND_REFUSALS)(
+  "a send refused for $name leaves the unstarted room unclaimed, and a valid send then claims it",
+  async ({ code, request, heard: refusedHeard }) => {
+    await using h = await textRoom(["The first reply."]);
+    const stranger = await h.root.principalFor((await h.root.actor()).id);
+    const store = async (principal: typeof h.owner): Promise<AssetId> =>
+      (
+        await h.root.services.assets.store({
+          automationDepth: 0,
+          principal,
+          bytes: makeAssetBytes(h.root.idSource.typeId(ID_PREFIX.asset)),
+          kind: "attachment",
+          mime: PNG,
+        })
+      ).assetId;
+    const ids = {
+      foreignAsset: await store(stranger),
+      ownAsset: await store(h.owner),
+    };
+    const listed = async (): Promise<boolean> => (await h.root.services.chat.listChats({ principal: h.owner })).items.some(({ id }) => id === h.chatId);
 
-  using subscriptions = new DisposableStack();
-  const roomEvents: ChatBusEvent[] = [];
-  subscriptions.defer(h.root.app.liveBuses.chat.subscribeAllChatEvents(({ event }) => roomEvents.push(event)));
-  const stop = new AbortController();
-  subscriptions.defer(() => stop.abort());
-  const userEvents = h.root.app.liveBuses.user.subscribeUserEvents(h.owner.userId, stop.signal)[Symbol.asyncIterator]();
-  // The bus is live-only: a sentinel published after the act marks where the act's own events end.
-  const heard = async (): Promise<UserBusEvent[]> => {
-    h.root.app.liveBuses.user.publishUserEvent(h.owner.userId, HEARD_END);
-    const events: UserBusEvent[] = [];
-    for (let next = await userEvents.next(); !next.done && next.value !== HEARD_END; next = await userEvents.next()) {
-      events.push(next.value);
-    }
-    return events;
-  };
-  expect(await listed()).toBe(false);
+    using subscriptions = new DisposableStack();
+    const roomEvents: ChatBusEvent[] = [];
+    subscriptions.defer(h.root.app.liveBuses.chat.subscribeAllChatEvents(({ event }) => roomEvents.push(event)));
+    const stop = new AbortController();
+    subscriptions.defer(() => stop.abort());
+    const userEvents = h.root.app.liveBuses.user.subscribeUserEvents(h.owner.userId, stop.signal)[Symbol.asyncIterator]();
+    // The bus is live-only: a sentinel published after the act marks where the act's own events end.
+    const heard = async (): Promise<UserBusEvent[]> => {
+      h.root.app.liveBuses.user.publishUserEvent(h.owner.userId, HEARD_END);
+      const events: UserBusEvent[] = [];
+      for (let next = await userEvents.next(); !next.done && next.value !== HEARD_END; next = await userEvents.next()) {
+        events.push(next.value);
+      }
+      return events;
+    };
+    expect(await listed()).toBe(false);
 
-  await expect(h.caller.chat.send({ chatId: h.chatId, ...request(ids) })).rejects.toMatchObject({ cause: { code } });
+    await expect(h.caller.chat.send({ chatId: h.chatId, ...request(ids) })).rejects.toMatchObject({ cause: { code } });
 
-  expect(await listed()).toBe(false);
-  expect(await h.root.services.stats.overview(h.owner.userId)).toBeNull();
-  expect(await heard()).toEqual([]);
-  expect(roomEvents).toEqual([]);
-  expect(await readRoomCanon(h.root, h.owner, h.chatId)).toEqual([]);
-  expect(await h.root.services.assets.resolveChatAssetRefs(h.owner.userId, h.chatId, [ids.foreignAsset, ids.ownAsset])).toEqual([]);
+    expect(await listed()).toBe(false);
+    expect(await h.root.services.stats.overview(h.owner.userId)).toBeNull();
+    expect(await heard()).toEqual(refusedHeard);
+    expect(roomEvents).toEqual([]);
+    expect(await readRoomCanon(h.root, h.owner, h.chatId)).toEqual([]);
+    expect(await h.root.services.assets.resolveChatAssetRefs(h.owner.userId, h.chatId, [ids.foreignAsset, ids.ownAsset])).toEqual([]);
 
-  // Control: the same room claims on a valid send, before its row, and the host's list hears the claim.
-  const outcome = await h.caller.chat.send({ chatId: h.chatId, content: "hello", timeZone: UTC_TIME_ZONE });
+    // Control: the same room claims on a valid send, before its row, and the host's list hears the claim.
+    const outcome = await h.caller.chat.send({ chatId: h.chatId, content: "hello", timeZone: UTC_TIME_ZONE });
 
-  expect(outcome.messages.map(({ role }) => role)).toEqual(["user", "assistant"]);
-  expect(await listed()).toBe(true);
-  expect((await heard()).filter((event) => event.type === "chatsChanged" && event.chatId !== undefined)).toEqual([{ type: "chatsChanged", chatId: h.chatId }]);
-  expect(roomEvents.filter(({ type }) => type === "messageCommitted")).toHaveLength(2);
-  const live = await h.root.services.stats.overview(h.owner.userId);
-  expect(live).toMatchObject({ chats: 1, assistantTurns: 1 });
-  await h.root.services.stats.reconcile(h.owner.userId);
-  expect(await h.root.services.stats.overview(h.owner.userId)).toEqual(live);
-});
+    expect(outcome.messages.map(({ role }) => role)).toEqual(["user", "assistant"]);
+    expect(await listed()).toBe(true);
+    expect((await heard()).filter((event) => event.type === "chatsChanged" && event.chatId !== undefined)).toEqual([
+      { type: "chatsChanged", chatId: h.chatId },
+    ]);
+    expect(roomEvents.filter(({ type }) => type === "messageCommitted")).toHaveLength(2);
+    const live = await h.root.services.stats.overview(h.owner.userId);
+    expect(live).toMatchObject({ chats: 1, assistantTurns: 1 });
+    await h.root.services.stats.reconcile(h.owner.userId);
+    expect(await h.root.services.stats.overview(h.owner.userId)).toEqual(live);
+  },
+);

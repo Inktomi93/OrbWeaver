@@ -1,9 +1,9 @@
-// A model list is decoded ROW BY ROW: an entry the schema cannot read costs that entry, never the list, so a
-// vendor adding or retiring a field degrades a catalogue instead of emptying it. The skipped rows are reported
-// through the warn sink a partial list already uses: one line naming how many of how many, and why each.
+// The catalog readers' row facts: stated limits and the modality and window words a list states, each witnessed on the
+// warn line when a row states one this reader cannot take. Row-by-row decoding lives in
+// `packages/inference/src/backends/wire/list-rows.ts`, beside the backends' own list readers.
 import { isPlainObject } from "@orb/kit/guards";
-import type { ZodType } from "zod";
 import { z } from "zod";
+import { rowName, SKIP_REASONS_SHOWN } from "../backends/wire/list-rows.ts";
 
 /** A stated limit: a positive safe integer, else nothing, so a bad list value leaves the limit assumed. */
 export const STATED_LIMIT = z.int().positive().nullable().optional().catch(null);
@@ -17,45 +17,6 @@ export function statedLimits(
   const stated = window ?? null;
   const cap = output ?? undefined;
   return { window: stated, output: cap !== undefined && stated !== null && cap > stated ? undefined : cap };
-}
-
-/** A list's rows as the schema read them, and a line per row it could not. */
-interface DecodedRows<T> {
-  readonly rows: T[];
-  readonly skipped: string[];
-}
-
-/** The keys a row is named by in its skip line: OpenRouter's `id`, Google's `name`. */
-const ROW_NAME_KEYS = ["id", "name"] as const;
-/** How many row reasons one warning names; a list broken whole still states its count. */
-const SKIP_REASONS_SHOWN = 3;
-
-function rowName(raw: unknown, index: number): string {
-  if (isPlainObject(raw)) {
-    for (const key of ROW_NAME_KEYS) {
-      const value = raw[key];
-      if (typeof value === "string" && value.trim().length > 0) {
-        return value;
-      }
-    }
-  }
-  return `row ${index + 1}`;
-}
-
-/** Decode each row alone: a row the schema cannot read is skipped with its reason, and its neighbours survive. */
-export function decodeRows<T>(raw: readonly unknown[], schema: ZodType<T>): DecodedRows<T> {
-  const rows: T[] = [];
-  const skipped: string[] = [];
-  for (const [index, row] of raw.entries()) {
-    const parsed = schema.safeParse(row);
-    if (parsed.success) {
-      rows.push(parsed.data);
-      continue;
-    }
-    const reason = parsed.error.issues.map((issue) => (issue.path.length === 0 ? issue.message : `${issue.path.join(".")}: ${issue.message}`)).join(", ");
-    skipped.push(`${rowName(row, index)}: ${reason}`);
-  }
-  return { rows, skipped };
 }
 
 /** A row that states modality words the closed modality tuple lacks. */
@@ -144,17 +105,5 @@ export function reportRefusedLimits(warn: ((message: string) => void) | undefine
   const hidden = refused.length - shown.length;
   warn(
     `inference: ${label}: ${refused.length} stated limits are not a positive whole number within the window, so each reads as assumed — ${shown.join("; ")}${hidden === 0 ? "" : ` (+${hidden} more)`}`,
-  );
-}
-
-/** Report one list's skips: how many of how many rows the schema could not read, and why each. */
-export function reportSkipped(warn: ((message: string) => void) | undefined, label: string, total: number, skipped: readonly string[]): void {
-  if (warn === undefined || skipped.length === 0) {
-    return;
-  }
-  const shown = skipped.slice(0, SKIP_REASONS_SHOWN);
-  const hidden = skipped.length - shown.length;
-  warn(
-    `inference: ${label}: skipped ${skipped.length} of ${total} rows the schema cannot read — ${shown.join("; ")}${hidden === 0 ? "" : ` (+${hidden} more)`}`,
   );
 }

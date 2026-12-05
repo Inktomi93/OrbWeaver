@@ -6,7 +6,9 @@
 // @subject packages/inference/src/resolve/behave-as.ts
 import type { Capability, ProviderRoute } from "@orb/contracts/inference";
 import { BUILTIN_PROVIDERS, contextLimitSource, primaryRoute, requireGenerationRead, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import type { UserBusEvent } from "@orb/contracts/user-bus";
 import type { ChatHistoryMessage, Resolved } from "@orb/inference";
+import { MS_PER_MINUTE } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { freshDb, plantForeignCatalogSnapshot } from "@orb/testkit/node/composed";
@@ -680,6 +682,48 @@ test("behind llama-swap every request a warm sends the model's own server comes 
   // The control: the warm read the model's own server more than once (to name it, for its list, for its probes).
   expect(upstream.length).toBeGreaterThan(1);
   expect(upstream.map((index) => asked[index - 1])).toStrictEqual(upstream.map(() => "/running"));
+});
+
+test("a warm that names the server behind the proxy tells the owner once, though both lists were read once each", async () => {
+  let state = "stopped";
+  const scripted = edge({
+    ...LLAMA_SWAP_ROOT,
+    "/running": () => Response.json(running(state)),
+    [`${UPSTREAM}/v1/models`]: () => Response.json(VLLM_MODELS),
+  });
+  await using root = await createServerHarness({ providerFetch: scripted.fetch });
+  const principal = await root.principalFor(root.ownerId);
+  const row = await root.services.connection.create({
+    principal,
+    providerId: "custom-openai",
+    credentialId: null,
+    baseUrl: BASE_URL,
+    model: MODEL,
+    declared: { kind: "generation" },
+  });
+  // The model is stopped, so its server stays unknown and the list read is the proxy's own.
+  const stopped = await root.services.connection.resolve({ signal: new AbortController().signal, principal, task: "chat", connectionId: row.id });
+  expect(stopped.resolved.modelServerUrl).toBeUndefined();
+  const stop = new AbortController();
+  const heard: UserBusEvent["type"][] = [];
+  const loop = (async (): Promise<void> => {
+    for await (const event of root.app.liveBuses.user.subscribeUserEvents(root.ownerId, stop.signal)) {
+      heard.push(event.type);
+    }
+  })();
+  try {
+    // Loaded now: the warm names its server and reads that server's list. The proxy's own answer did not change, and the
+    // server's list is read once just as the proxy's was, so only the switch of list tells this warm moved the facts.
+    // Past the short hold on the unknown server's answer, so this warm asks the proxy again.
+    state = "ready";
+    root.clock.advance(MS_PER_MINUTE);
+    const { resolved } = await root.services.connection.resolve({ signal: new AbortController().signal, principal, task: "chat", connectionId: row.id });
+    expect(resolved.modelServerUrl).toBeDefined();
+    await expect.poll(() => heard.filter((type) => type === "connectionFactsChanged")).toEqual(["connectionFactsChanged"]);
+  } finally {
+    stop.abort();
+    await Promise.allSettled([loop]);
+  }
 });
 
 test("a connection that opted out of detection never reads the model server its detecting sibling on the URL found", async () => {

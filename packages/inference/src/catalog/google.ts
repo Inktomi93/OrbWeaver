@@ -4,11 +4,11 @@ import type { ModelCatalogEntry, ModelListing, ProviderId, Wire } from "@orb/con
 import { z } from "zod";
 import { googleBaseUrl, googleModelId } from "../backends/google/model.ts";
 import { fetchJson } from "../backends/http/fetch-json.ts";
+import { decodeRows, reportSkipped } from "../backends/wire/list-rows.ts";
 import { bareCatalogEntry, failedListing, listEnvelopeOf, listingOf } from "../backends/wire/model-listing.ts";
 import { curatedOutputModalities } from "../capability/sources/curated/loader.ts";
 import type { ModelsDial } from "../contract/diagnostics.ts";
 import { ProviderError } from "../contract/errors.ts";
-import { decodeRows, reportSkipped } from "./rows.ts";
 
 const GOOGLE_WIRE: Wire = "google-generative-ai";
 

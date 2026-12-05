@@ -17,15 +17,14 @@ import { z } from "zod";
 import { fetchJson } from "../backends/http/fetch-json.ts";
 import { NO_PROVIDER_SECRETS } from "../backends/http/sanitize.ts";
 import { MODELS_PATH, TRAILING_SLASH_RE } from "../backends/http/wire-literals.ts";
+import { decodeRows, reportSkipped } from "../backends/wire/list-rows.ts";
 import { listEnvelopeOf } from "../backends/wire/model-listing.ts";
 import type { MirrorFetch } from "../contract/runtime.ts";
 import type { LimitField, UnknownModalities } from "./rows.ts";
 import {
-  decodeRows,
   refusedLimits,
   reportNoPriceMarkers,
   reportRefusedLimits,
-  reportSkipped,
   reportUnknownModalities,
   reportUnreadPriceOverrides,
   STATED_LIMIT,

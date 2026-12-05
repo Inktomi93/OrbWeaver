@@ -10,9 +10,10 @@ import { createSdkProcessSpawner } from "@orb/testkit/node/helpers";
 export const MODEL = "sdk-wire-model";
 export const SDK_TOKEN = "controlled-wire-oauth-token";
 
-export async function rootFor(mode: string): Promise<Awaited<ReturnType<typeof createServerHarness>>> {
+/** A root whose SDK child answers as `mode` says; `logLevel` widens what the root logs for a case that reads a warn line. */
+export async function rootFor(mode: string, logLevel: "error" | "warn" = "error"): Promise<Awaited<ReturnType<typeof createServerHarness>>> {
   const execute = createSdkProcessSpawner(new URL("./sdk-wire-child.ts", import.meta.url), [mode, MODEL, SDK_TOKEN]);
-  return await createServerHarness({ logLevel: "error", secretBoxKey: SECRET_BOX_TEST_KEY, sdkSpawn: execute });
+  return await createServerHarness({ logLevel, secretBoxKey: SECRET_BOX_TEST_KEY, sdkSpawn: execute });
 }
 
 export async function savedConnection(root: Awaited<ReturnType<typeof createServerHarness>>, auth: AgentSdkAuth = "oauthToken"): Promise<Resolved<"chat">> {

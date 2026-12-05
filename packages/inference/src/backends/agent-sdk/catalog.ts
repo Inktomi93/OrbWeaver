@@ -13,6 +13,7 @@ import type { AgentSdkQueryLease, DiagnosticRequestCommon, ProviderScrubSet, Spa
 import { ProviderError } from "#contract";
 import type { AgentSdkDeps, AgentSdkLog } from "#src/contract/agent-sdk-backend.ts";
 import { resolvedScrubSet, sanitizeApiError } from "../http/sanitize.ts";
+import { decodeRows, reportSkipped, SKIP_REASONS_SHOWN } from "../wire/list-rows.ts";
 import { redactSecretsFromText } from "../wire/openai-body.ts";
 import { claudeChildCredential } from "./env.ts";
 import { disciplineOptions } from "./translate.ts";
@@ -23,6 +24,7 @@ const DISCOVERY_TIMEOUT_MS = 15_000;
 const INTERRUPT_TIMEOUT_MS = 2000;
 const VERIFY_PROMPT = "Reply with exactly the two characters: ok";
 const ACCOUNT_INFO_PROBE_TIMEOUT_MS = 2000;
+const DAEMON_LIST_LABEL = "agent-sdk models";
 
 // The client reads a sign-in as healthy by these contract values, over strings it cannot type against the SDK. Typing them
 // here, where the SDK's unions are visible, makes an SDK rename fail the typecheck instead of marking every healthy sign-in
@@ -72,6 +74,22 @@ function queryError(err: unknown, secrets: ProviderScrubSet, safeErrorMessage: A
   return new ProviderError({ kind: "server", retryable: true, message: `agent-sdk ${operation} failed: ${safe}`, cause: new Error(safe) });
 }
 
+/** The daemon's rows the catalog can read. The SDK's types describe what the daemon is meant to send, not what a given CLI
+ *  version sends, so each row is read alone: a row it cannot read is named on the warn line and its neighbours list. A
+ *  list with no readable row refuses whole, so nothing is held or stored for it. */
+function readableModels(normalized: readonly AgentSdkModel[], log: AgentSdkLog): AgentSdkModel[] {
+  const { rows, skipped } = decodeRows(normalized, agentSdkModelSchema);
+  if (rows.length === 0 && skipped.length > 0) {
+    throw new ProviderError({
+      kind: "invalid",
+      retryable: false,
+      message: `agent-sdk model discovery: no model the runtime listed could be read — ${skipped.slice(0, SKIP_REASONS_SHOWN).join("; ")}`,
+    });
+  }
+  reportSkipped((message) => log.warn({}, message), DAEMON_LIST_LABEL, normalized.length, skipped);
+  return rows;
+}
+
 export async function fetchAgentSdkModels(connection: SpawnIdentity, deps: AgentSdkDeps, log: AgentSdkLog, signal: AbortSignal): Promise<AgentSdkModel[]> {
   // `transport: null` is a fact about this wire, not a convenience: the agent-sdk spawn authenticates ONLY
   // through `buildClaudeSdkEnv`'s credential env (`index.ts::childEnv`) — there is no HTTP request here to carry a
@@ -84,7 +102,7 @@ export async function fetchAgentSdkModels(connection: SpawnIdentity, deps: Agent
       await lease[Symbol.asyncDispose]();
       throw queryError(err, secrets, lease.safeErrorMessage, "model discovery");
     });
-    return agentSdkModelSchema.array().parse(models.map(normalize));
+    return readableModels(models.map(normalize), log);
   } finally {
     // Billing cleanup for a turn that never started — best-effort AND BOUNDED; logged, never thrown.
     try {

@@ -15,6 +15,7 @@ import { sameModel } from "#identity";
 import { deadlineSignal } from "../backends/http/abort-flatten.ts";
 import { authHeaders, fetchJson, openAiPath, SERVER_READ_TIMEOUT_MS, serverRootOf } from "../backends/http/fetch-json.ts";
 import { HTTP_BAD_REQUEST, MODELS_PATH } from "../backends/http/wire-literals.ts";
+import { decodeRows, reportSkipped } from "../backends/wire/list-rows.ts";
 import { listEnvelopeOf } from "../backends/wire/model-listing.ts";
 import type { EndpointFetchArgs } from "../contract/catalog.ts";
 import { EFFORT_OFF } from "../contract/compose.ts";
@@ -24,7 +25,7 @@ import type { EndpointModel } from "../contract/runtime.ts";
 import { listedIdSchema, serverDefaultValueSchema } from "../contract/runtime.ts";
 import { LLAMA_CPP_ROUTER_ROLE, llamaCppPropsSchema } from "./llama-cpp-props.ts";
 import type { LimitField, UnknownModalities } from "./rows.ts";
-import { decodeRows, refusedLimits, reportRefusedLimits, reportSkipped, reportUnknownModalities, STATED_LIMIT, statedLimits } from "./rows.ts";
+import { refusedLimits, reportRefusedLimits, reportUnknownModalities, STATED_LIMIT, statedLimits } from "./rows.ts";
 
 // A window that is not a positive whole number states nothing: the row still lists, with its window assumed and the
 // refused value named on the warn line.
@@ -180,15 +181,13 @@ function hostedInput(
   return modalitiesOf(flags);
 }
 
+/** A hosted list's rows the schema reads. A row it cannot read costs that row alone, and the skip is named on the warn
+ *  line, as every list reader names one. */
 async function hostedRows<T>(args: EndpointFetchArgs, read: { readonly path: string; readonly label: string }, schema: z.ZodType<T>): Promise<T[]> {
   const listed = await boundedRead(args, { url: openAiPath(args.baseUrl, read.path), headers: authHeaders(args.secret, args.headers), label: read.label });
-  const rows: T[] = [];
-  for (const raw of listEnvelopeOf(listSchema, listed, read.label).data) {
-    const parsed = schema.safeParse(raw);
-    if (parsed.success) {
-      rows.push(parsed.data);
-    }
-  }
+  const raw = listEnvelopeOf(listSchema, listed, read.label).data;
+  const { rows, skipped } = decodeRows(raw, schema);
+  reportSkipped(args.warn, read.label, raw.length, skipped);
   return rows;
 }
 
