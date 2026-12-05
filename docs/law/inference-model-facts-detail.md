@@ -47,8 +47,15 @@ export const LEAF_GRANULARITY = [
 A key no row names is one atomic fact. `sampling` is in no row: it is one fact because a stated set
 replaces whole, the rule the fold already applies. `reasoning`, `output` and `context` are required
 blocks whose fields are each a fact, so they carry `perCell` rows. Contracts sits below both packages,
-so the new record and, after the swap, the only fold read one declaration. The old package keeps its
-own `NESTED_GENERATION_KEYS` until the swap deletes it, because the freeze forbids restructuring it.
+so the new record and, after the swap, the only fold read one declaration. The table is in
+`packages/contracts/src/inference/capability/granularity.ts`. The old package keeps its own
+`NESTED_GENERATION_KEYS` until the swap deletes it, because the freeze forbids restructuring it.
+
+A leaf is `{ outcome: "stated", value, attempts } | { outcome: "absent", attempts }`. An attempt is
+`{source, step, value, outcome, won}` in the order it was tried, its outcome `stated`, `estimated`,
+`catalog-miss` or `absent`, so absence is a union outcome and never a missing key. A derivation stage
+is a source, and one total `Record` over the sources names them. Each of the ten marks reads the
+winning attempt of the leaf it marks.
 
 **The generic recursion was written and does not round-trip.** Compiled against
 `GenerationCapability` with the repo's flags (`strict`, `exactOptionalPropertyTypes`,
@@ -101,11 +108,11 @@ are the route's.
 
 | axis | capability | planner | request | reply | state |
 | - | - | - | - | - | - |
-| sampling | ranges + 33 `SamplerKnob` spellings | `plan/sampling.ts` above the knob stage: each api's carriage in one table, the row's body spelling, a drop warning for a sampler carried nowhere | the plan's writer, called once the tokenizer has resolved a word bias | — | 4675: 8 stated against 33 |
-| tools | block + `SENDS_TOOLS` | `plan/tools.ts`: forced, `auto` or `none`, each demanded or a fallback, or the reasons the route carries no tools; the structured planner carries the chosen choice | per api | normaliser | 4672: the api choice. Reasoning against a forced choice is a conflict row in `plan/compose.ts` |
+| sampling | ranges + 33 `SamplerKnob` spellings | `packages/inference-next/src/plan/sampling.ts` above the knob stage: each api's carriage in one table, the row's body spelling, a drop warning for a sampler carried nowhere | the plan's writer, called once the tokenizer has resolved a word bias | — | 4675: 8 stated against 33 |
+| tools | block + `SENDS_TOOLS` | `packages/inference-next/src/plan/tools.ts`: forced, `auto` or `none`, each demanded or a fallback, or the reasons the route carries no tools; the structured planner carries the chosen choice | per api | normaliser | 4672: the api choice. Reasoning against a forced choice is a conflict row in `packages/inference-next/src/plan/compose.ts` |
 | two axes at once | — | **nobody** | — | — | 4669 must own it: `requiresReasoningOff` is the only link between tools and reasoning, and "a turn needing tools *and* a schema *and* a reasoning level" has no home |
-| token count | `features.tokenizeApi`, declared **server-level** though it is the route's | **none — a backend owns it** (`openai-compat/tokens.ts:114`, reached from the history fit at `chat/engine/pipeline.ts:912`) | the route's `/tokenize` | — | 4686: the counter exists, in the wrong place and at the wrong level |
-| image generation | **five leaves exist** (`generation.ts:432-439`) plus `features.images` | **none** | `openai-compat/images.ts` spells it | the backend's own schemas | 4682 is a **reshape**: the leaves move out of the chat generation block |
+| token count | `features.tokenizeApi`, declared **server-level** though it is the route's | **none — a backend owns it** (`packages/inference/src/backends/openai-compat/tokens.ts:115`, reached from the history fit at `packages/server/src/domain/chat/engine/pipeline.ts`) | the route's `/tokenize` | — | 4686: the counter exists, in the wrong place and at the wrong level |
+| image generation | **five leaves exist** (`generation.ts:432-439`) plus `features.images` | **none** | `packages/inference-next/src/backends/openai-compat/images.ts` spells it | the backend's own schemas | 4682 is a **reshape**: the leaves move out of the chat generation block |
 | structured | one boolean | **yes, the exemplar** | per api | **yes** | 4660: boolean vs shapes |
 | reasoning | modes, effort, budget | **no** | `applied-effort` read-back + funnel policy | partial | 4669 |
 | turns | prefill, roles, system | **no** | history builders | — | 4669 |
@@ -167,7 +174,7 @@ Some routes cache a prefix automatically, some need a marker at a chosen positio
         │                breakpoints; lookback ~20 blocks; 5m/1h; writes priced higher
         ├── openai       automatic prefix cache plus an optional request key
         ├── google       implicit cache only; an explicit cachedContents resource is
-        │                decided against (`curated/google.ts:18`), so no policy member names it
+        │                decided against (`packages/inference-next/src/capability/sources/curated/google.ts:18`), so no policy member names it
         ├── deepseek     automatic disk cache, no markers
         ├── vllm/llama   automatic prefix cache, no markers
         └── openrouter   forwards a content-part marker to Anthropic only, drops a
@@ -176,6 +183,17 @@ Some routes cache a prefix automatically, some need a marker at a chosen positio
 
 The user chooses the policy, never a wire position. Response caching (replaying a stored answer) is a
 different axis with its own control.
+
+## Errors, warnings and logs
+
+The vocabulary is typed. `PROVIDER_ERROR_KINDS` is a closed tuple (`packages/inference-next/src/contract/errors.ts:24`)
+and already crosses into the app: the tRPC mapping, subscriptions, the credential revoke path and the
+buddy loop. `WARNING_CODE` (`packages/contracts/src/inference/warnings.ts`) is a closed enum whose detailed
+members carry their own payload, so a dropped sampler knob names the knob, the partial value and the cause.
+An error's kind is the code the client maps to copy and the retry and credential guard act on, never a string
+a user sees. The one deliberate exception is context overflow, where a 400's only signal is prose: a named
+parse (`overflowsContext` in `packages/inference-next/src/backends/http/error-classify.ts`), not a pattern to
+copy.
 
 ## The package layout and the gates it must satisfy
 
@@ -207,7 +225,7 @@ src/
 **The filing rule is three tiers, not a ladder.** The wire names are historical; renaming one is a data
 change across rows and cells for no behaviour, so they stay. No linear order fits today's code: fifteen
 files in `backends/` import upward (`#funnel` 8, `#structured` 5, `#roles` 4, `#catalog` 3,
-`#capability` 1), plus `catalog → backends` in three and `structured/plan.ts → funnel/resolve-chat`.
+`#capability` 1), plus `catalog → backends` in three and `packages/inference/src/structured/plan.ts → packages/inference/src/funnel/resolve-chat.ts`.
 Two cycles exist: `catalog ↔ backends`, and `roles → registry → backends → roles`.
 
 ```
@@ -229,11 +247,11 @@ lands with the stage that removes its last violating file.
   `src` climb one directory; deeper is `#src/` or the module's front door, and
   **`package-subpath-crossing`** (`:2639`) refuses an aliased `#src/` import into anything but a
   grouping file or an `index.ts`. Note what it does not do: a one-climb import into another area's
-  internals is legal and used today (`resolve/resolve-task.ts:36-54` reaches twelve capability
+  internals is legal and used today (`packages/inference-next/src/resolve/resolve-task.ts:36-54` reaches twelve capability
   internals), so an area's `index.ts` is a front door, not a wall.
 - **`GROUPING_DIRS.inference` is `["backends", "contract"]`** (`:83`); `plan/` joins it and
   **ADR 0015 is amended to say so** — a per-axis planner is a widening with a reason, since a caller
-  names the planner it needs and adding an axis edits no list. A `plan/index.ts` barrel would instead
+  names the planner it needs and adding an axis edits no list. A barrel file in `plan/` would instead
   become a hand-maintained list of planners.
 - **The order belongs in `LAYER_DIRECTION`** (`:277`), which carries ui, client and server tiers and
   has no inference block; `moduleShapes`' catch-all already makes a new non-grouping area all-internal.
@@ -256,7 +274,7 @@ declared block, route-keyed capability cells (`match`: provider, wire, api, nati
 samplerEnvelope, model-or-ids), per-route advertised tiers with written trust rules, a catalog mirror
 with identity in it, discovery for OpenRouter, openai-compatible endpoints, llama.cpp, LM Studio and
 Google, `factsModel` on the wire, and a plan/send split already used by three axes. `applied-effort`
-is a read-back, not a planner; the reasoning policy lives in `funnel/resolve-chat.ts`.
+is a read-back, not a planner; the reasoning policy lives in `packages/inference/src/funnel/resolve-chat.ts`.
 
 **Dependencies.** Twelve declared, and two are decisions rather than inheritance.
 `@huggingface/transformers` **is** the `local-light` wire (D39, the keyless any-box tier): in-process
@@ -271,10 +289,8 @@ workspace.
 
 ## What is inference, and what is not
 
-**The test:** inference answers *"can this route carry this, and how does it spell it."* The domain
-answers *"what should be sent."* Everything the domain decides arrives at inference as data;
-everything inference decides is a fact or a plan. One question settles a borderline case: **would a
-different model change this line?** If no, it is not inference's.
+The test and the rule that moves a thing toward the data are in `docs/plans/model-facts/design.md`.
+The table below holds each concept's home and its reason.
 
 | concept | where it lives | why it is not inference |
 | - | - | - |
@@ -296,12 +312,9 @@ Three things outside the package stay there, and the reason is the dependency di
 and the client may import contracts and nothing above it, so an engine contracts calls cannot live
 above contracts. **`kit/src/model-name`** is a display matcher — *"Nothing routes, resolves, or
 persists on this string"* — so the identity key (4666) must not fold into it.
-**`inference/src/contract/chat.ts`** owns `ToolChoice` and `WireTool` while `toolsCapabilitySchema`
+**`packages/inference-next/src/contract/chat.ts`** owns `ToolChoice` and `WireTool` while `toolsCapabilitySchema`
 lives in contracts, and that split is the boundary working: the client is shown what a route accepts,
 only the server builds a request.
-
-The rule: a thing moves down toward the data, never up toward the caller. When a move looks natural
-and the graph forbids it, the answer is a new home for the *caller*, not an exception for the import.
 
 ## Stored data, measured
 
@@ -327,7 +340,7 @@ and the graph forbids it, the answer is a new home for the *caller*, not an exce
 **What this moves.** The value leaves do not move: `Capability` keeps its shape and the server and
 client files importing `@orb/contracts/inference` do not change on account of the record. What changes
 is the fold and its post-pass set in `contracts/src/inference/capability/` and `capability/`, the
-mark-reading accessors in `capability/reads.ts`, and every site that mentions one of the **ten**
+mark-reading accessors in `packages/contracts/src/inference/capability/reads.ts`, and every site that mentions one of the **ten**
 marks. One thing makes it a **wire** change rather than an internal one: `capabilitySchema` reaches
 the client through the strict `resolvedConnectionViewSchema` output parser, so the marks leaving and
 the client read that follows them land in the same release.
@@ -367,7 +380,7 @@ a defect cannot be quietly moved from one half to the other.
 
 **One entry no request can drive today.** `4689` is the factory fact, not a body fact: the cache trio already reaches
 the chat body through our own raw write, so a cache-key fixture would pass on both packages and prove nothing, and
-nothing states a service tier, a logit bias, a user or a prediction yet. Its register entry therefore carries the
+nothing states a service tier, a user or a prediction (a preset's logit bias rides the raw body on both). Its register entry therefore carries the
 difference in words and says no surface observes it, and a case pins that it is the only entry allowed to say so. The
 item stays open with a surface as its wake path.
 
@@ -455,18 +468,18 @@ ignored two layers down.
 
 | what | today | becomes |
 | - | - | - |
-| `planStructuredFor` / `requireStructuredPlan` (`structured/plan.ts:301,319`) | a real planner, with the reply normaliser beside it | `plan/structured.ts`, behaviour unchanged |
-| `explicitCachePlan` / `automaticCachePlan` (`backends/wire/cache-control.ts:21,26`) | a real planner living in a **backend** directory | `plan/cache.ts` |
-| `createImageNormalizer` (`backends/wire/image-normalize.ts:25`) | a real normaliser, half of the media axis | `plan/media.ts`, joined by the request and reply sides |
-| `effectiveKnobReadings` (`funnel/effective-knobs.ts:153`) | a knob **stage**, refuses nothing | stays a stage; the planner above it decides |
-| `effortWordOf` (`backends/wire/applied-effort.ts:16`) | a **read-back** — it reads a plan off a request | stays a read-back; it is how we prove a backend emitted what the planner chose |
-| **tools** | `plan/tools.ts`: the choice offered tools ride under, a forced choice's `auto` fallback, and each wire's answer to tools its route cannot carry | `plan/tools.ts` |
-| **reasoning** | policy in `funnel/resolve-chat.ts`, spellings split across backends | `plan/reasoning.ts` |
-| **turns** | prefill and beta path spelled in the history builders | `plan/turns.ts` |
-| **sampling** | `plan/sampling.ts`: each api's carriage, the row's keys, envelope and stage order, and the drop warning | `plan/sampling.ts` |
-| **image generation** | `openai-compat/images.ts` spells the request and owns the reply schemas | `plan/media.ts` |
-| **token counting** | `passageCounterFor` inside a backend (`openai-compat/tokens.ts:114`) | `plan/tokens.ts` |
-| **combining the axes** | **nobody** | `plan/compose.ts` |
+| `planStructuredFor` / `requireStructuredPlan` (`packages/inference/src/structured/plan.ts:301,319`) | a real planner, with the reply normaliser beside it | `packages/inference-next/src/plan/structured.ts`, behaviour unchanged |
+| `explicitCachePlan` / `automaticCachePlan` (`packages/inference/src/backends/wire/cache-control.ts:21,26`) | a real planner living in a **backend** directory | `packages/inference-next/src/plan/cache.ts` |
+| `createImageNormalizer` (`packages/inference/src/backends/wire/image-normalize.ts:25`) | a real normaliser, half of the media axis | `packages/inference-next/src/plan/media.ts`, joined by the request and reply sides |
+| `effectiveKnobReadings` (`packages/inference/src/funnel/effective-knobs.ts:153`) | a knob **stage**, refuses nothing | stays a stage; the planner above it decides |
+| `effortWordOf` (`packages/inference-next/src/backends/wire/applied-effort.ts:16`) | a **read-back** — it reads a plan off a request | stays a read-back; it is how we prove a backend emitted what the planner chose |
+| **tools** | `packages/inference-next/src/plan/tools.ts`: the choice offered tools ride under, a forced choice's `auto` fallback, and each wire's answer to tools its route cannot carry | `packages/inference-next/src/plan/tools.ts` |
+| **reasoning** | policy in `packages/inference/src/funnel/resolve-chat.ts`, spellings split across backends | `packages/inference-next/src/plan/reasoning.ts` |
+| **turns** | prefill and beta path spelled in the history builders | `packages/inference-next/src/plan/turns.ts` |
+| **sampling** | `packages/inference-next/src/plan/sampling.ts`: each api's carriage, the row's keys, envelope and stage order, and the drop warning | `packages/inference-next/src/plan/sampling.ts` |
+| **image generation** | `packages/inference-next/src/backends/openai-compat/images.ts` spells the request and owns the reply schemas | `packages/inference-next/src/plan/media.ts` |
+| **token counting** | `passageCounterFor` inside a backend (`packages/inference/src/backends/openai-compat/tokens.ts:115`) | `packages/inference-next/src/plan/tokens.ts` |
+| **combining the axes** | **nobody** | `packages/inference-next/src/plan/compose.ts` |
 
 ## The scaffold's gate lists, and the port's two exceptions
 
@@ -479,10 +492,10 @@ cake row, `PACKAGE_DIRECTION`, `GROUPING_DIRS`, `SUBPATH_MODULES`, `PACKAGE_DOOR
 and the biome naming entries. It also absorbs 4681 (every area classified and the classification
 tested) and sets 4680's side-gen scope for the new package.
 
-**The port's deliberate non-merge.** The port keeps `contract/chat.ts`'s prompt model. Collapsing it
+**The port's deliberate non-merge.** The port keeps `packages/inference-next/src/contract/chat.ts`'s prompt model. Collapsing it
 into the SDK's `LanguageModelV4*` types would delete a conversion per wire, but `ChatHistoryMessage` is
-*built* in the server — `domain/chat/substrate/wire-history.ts`, `chat/engine/pipeline.ts`,
-`buddy/substrate/context.ts` and three more files — so adopting the SDK type mid-build either changes
+*built* in the server — `packages/server/src/domain/chat/substrate/wire-history.ts`, `packages/server/src/domain/chat/engine/pipeline.ts`,
+`packages/server/src/domain/buddy/substrate/context.ts` and three more files — so adopting the SDK type mid-build either changes
 six server files, breaking the "no application file imports the new package" condition, or needs a
 shim, breaking decision 14. It is its own item after the swap.
 
@@ -498,12 +511,12 @@ commit.
 
 The port is complete in structure: `contract/`, the floor (`plan/`), the shell (`capability/`,
 `catalog/`, `resolve/`, `roles/`), every wire under `backends/`, the two folds, and the real door at
-`src/index.ts`. Eight upward edges the filing rule names were removed by moving the fact down, never by
+`packages/inference-next/src/index.ts`. Eight upward edges the filing rule names were removed by moving the fact down, never by
 an exemption: the reply-side JSON extraction, the catalog's pure key derivations, and the side-gen loop
 and list fetchers that now arrive through injected deps. `funnel/` is gone — `resolve-chat.ts` became
-`plan/request.ts` and `resolve-cache.ts` became `plan/cache.ts`, because the wire reads them and the wire
-may import the floor only. `registry/` split: the lookup is `backends/dispatch.ts`, the provider table is
-`backends/providers.ts`, and the builder is `roles/backends.ts` because a file under `backends/` may not
+`packages/inference-next/src/plan/request.ts` and `resolve-cache.ts` became `packages/inference-next/src/plan/cache.ts`, because the wire reads them and the wire
+may import the floor only. `registry/` split: the lookup is `packages/inference-next/src/backends/dispatch.ts`, the provider table is
+`packages/inference-next/src/backends/providers.ts`, and the builder is `packages/inference-next/src/roles/backends.ts` because a file under `backends/` may not
 import the shell.
 
 **The test body is a copy.** Every suite under `tests/inference-next/` started as the old suite for the
@@ -543,7 +556,7 @@ record, the projection test and the client row agree. If a change needs two file
 them is in the wrong place.
 
 **Mutation targets.** `targets.ts` names files by path with a reason, and it names two inference files
-today — `backends/openai-compat/chat.ts` and `resolve/resolve-task.ts`. A landing runs only the
+today — `packages/inference-next/src/backends/openai-compat/chat.ts` and `packages/inference-next/src/resolve/resolve-task.ts`. A landing runs only the
 targets it touched, and a zero-kill exit is a violation.
 
 ## The five properties, in full
@@ -571,10 +584,10 @@ narrower `.omit({…}).strict()` form (`override.ts:52-111`). The patch is a str
 refuses an undeclared leaf" is true for `declared` and false for a generation override — do not write
 a test that assumes otherwise.
 
-**A fact carries every attempt.** The eleven resolver stages (`capability/explain.ts:28-40`) are not
+**A fact carries every attempt.** The eleven resolver stages (`packages/contracts/src/inference/capability/explain.ts:31-43`) are not
 the six evidence tiers: `endpoint-posture`, `server-tool-choice`, `trained-window`, `served-window` and
 `route` are not on the ladder. The client reads both the winner and the catalog-miss note off the
-attempts (`client/src/features/credentials/lib/connection-explain-model.ts:49,147-151`); collapsing an
+attempts (`packages/client/src/features/credentials/lib/connection-explain-model.ts:58,167-171`); collapsing an
 attempt to a tier would drop five sources and the miss silently.
 
 **Two tests are the enforcement**, because a type can be believable and still wrong: a runtime walk

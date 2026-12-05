@@ -4,7 +4,7 @@ export { CANDIDATE_SORTS, compareCandidates, isLogicFile, rankCandidates } from 
 export type { MutationPlan } from "./lib/named-files.ts";
 export { planMutationRun } from "./lib/named-files.ts";
 export type { StatusCounts } from "./lib/summary.ts";
-export { countStatuses, exitForCounts, survivorLines, testedCount } from "./lib/summary.ts";
+export { countStatuses, exitForCounts, survivorLines, testedCount, untestedReason } from "./lib/summary.ts";
 export { aggregateExit, checkTargets, formatTargetTable, parseTargetArgs, selectTargets } from "./lib/target-plan.ts";
 export { findTargetTests, readTestCorpus } from "./lib/target-tests.ts";
 export type { MutationTarget } from "./lib/targets.ts";

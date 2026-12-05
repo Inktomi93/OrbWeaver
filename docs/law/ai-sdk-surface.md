@@ -242,7 +242,7 @@ Three things the surface read settled, none of them a preference:
 - **The factory is a route fact.** The OpenAI row's chat route is built by the *compatible* factory,
   which types none of `promptCacheKey`, `serviceTier`, `logitBias`, `user`, `prediction` or
   `safetyIdentifier`; the same row's `/responses` route is built natively and already receives the
-  cache trio (`openai-compat/responses.ts:99-111`). So one server has two routes built by two SDKs,
+  cache trio (`packages/inference/src/backends/openai-compat/responses.ts:99-111`). So one server has two routes built by two SDKs,
   and only one can express its own options. Which factory builds a route belongs with the wire and
   dialect in the route's data, not in a branch inside `model.ts`.
 - **The error taxonomy is necessary.** No installed provider ships an error class at all — a scan for
@@ -262,7 +262,7 @@ parts (`…TextPart`, `…ReasoningPart`, `…ToolCallPart`, `…ToolResultPart`
 `…CustomPart`, `…ToolApprovalResponsePart`), `LanguageModelV4ToolChoice`, `…FunctionTool`,
 `…ProviderTool`, `…ToolCall`, `…ToolResult`, `…ToolResultOutput`, `…Usage`, `…StreamPart`,
 `…FinishReason`, `…Middleware` — plus `isJSONObject`, `isJSONArray`, `isJSONValue` and
-`getErrorMessage`. `inference/src/contract/chat.ts` declares its own: `ChatHistoryMessage`,
+`getErrorMessage`. `packages/inference/src/contract/chat.ts` declares its own: `ChatHistoryMessage`,
 `ChatContentPart` with its `tool-call` and `reasoning` variants, `ToolChoice`, `WireTool`,
 `ChatToolDefinition`, `ChatToolOffer`, `ToolCallPart`, `ReasoningContentPart`, `ContextUsage`. The
 backends already import `LanguageModelV4CallOptions`, so they take our model, convert it at the call

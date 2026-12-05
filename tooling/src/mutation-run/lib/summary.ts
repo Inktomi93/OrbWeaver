@@ -51,8 +51,24 @@ export const ZERO_KILLED_READINGS = [
   "  2. The sandbox ran unmutated code. Check it by breaking the file by hand and running its test.",
 ] as const;
 
+const UNTESTED_MEANING = "A mutant that failed the sandbox type check, matched an ignore rule or completed no test never ran against one";
+
+/** Why a run tested nothing, or null when some mutant reached a test. A run that tested nothing measured nothing, so it
+ *  is no verdict in either direction: an exit 0 over zero mutants would read as a clean file. */
+export function untestedReason(counts: StatusCounts): string | null {
+  if (testedCount(counts) > 0) {
+    return null;
+  }
+  const present = Object.entries(counts).filter(([, count]) => count > 0);
+  if (present.length === 0) {
+    return "Stryker generated no mutant for the named files or lines, so nothing was mutated";
+  }
+  const listed = present.map(([status, count]) => `${String(count)} ${status}`).join(", ");
+  return `no mutant ran against a test (${listed}). ${UNTESTED_MEANING}. Name a wider line range or another file`;
+}
+
 export function exitForCounts(counts: StatusCounts): number {
-  if (counts.NotMeasured > 0) {
+  if (counts.NotMeasured > 0 || testedCount(counts) === 0) {
     return EXIT.toolError;
   }
   // A timeout is the runner giving up, never a case that proves the mutant wrong; a run that killed nothing is violations.
