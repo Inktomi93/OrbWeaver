@@ -47,7 +47,7 @@ export type AnthImageBlock =
   | { readonly type: "image"; readonly source: { readonly type: "url"; readonly url: string } };
 
 /** The plugin install a manifest provider row comes from. An admin row names its admin at the store write. */
-export interface ProviderOrigin {
+export interface PluginRowSource {
   readonly plugin: PluginId;
   readonly pluginName: string;
 }

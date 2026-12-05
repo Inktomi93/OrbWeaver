@@ -263,24 +263,21 @@ test("a stage that only turns the window into a guess wins the leaf at the same 
   expect(leafAt(explainOf(unchanged), ["context", "window"]).attempts.map(({ source }) => source)).toEqual(["kind-floor", "curated"]);
 });
 
-test("a window a preset may set carries the most it may be set to, from the route's stage", () => {
+test("a trained maximum is stated by the trained-window stage, and a fold without it states none", () => {
   const curated = citedRow({ generation: { context: { window: CURATED_WINDOW } } }, CURATED_CITE, "curated");
   const record = generationRecord(synthesizeCapability("generation", { curated: [curated], catalogRead: false }).record);
   const folded = valuesOf(record);
   if (folded.kind !== "generation") {
     throw new Error("a generation fold projected to another kind");
   }
-  const settable = restate(record, "route", {
-    capability: {
-      kind: "generation",
-      generation: { ...folded.generation, context: { ...folded.generation.context, settable: { max: MEASURED_WINDOW }, sendsWindow: true } },
-    },
+  const trained = restate(record, "trained-window", {
+    capability: { kind: "generation", generation: { ...folded.generation, context: { ...folded.generation.context, trained: MEASURED_WINDOW } } },
   });
-  const leaf = leafAt(explainOf(settable), ["context", "settable"]);
-  expect(leaf).toMatchObject({ outcome: "stated", value: { max: MEASURED_WINDOW } });
-  expect(leaf.attempts.find((attempt) => attempt.won)).toMatchObject({ source: "route", role: "stage" });
-  // The control: without the route's statement the window carries no maximum.
-  expect(leafAt(explainOf(record), ["context", "settable"]).outcome).toBe("absent");
+  const leaf = leafAt(explainOf(trained), ["context", "trained"]);
+  expect(leaf).toMatchObject({ outcome: "stated", value: MEASURED_WINDOW });
+  expect(leaf.attempts.find((attempt) => attempt.won)).toMatchObject({ source: "trained-window", role: "stage" });
+  // The control: without the stage's statement the context carries no trained maximum.
+  expect(leafAt(explainOf(record), ["context", "trained"]).outcome).toBe("absent");
 });
 
 test("a sibling-route window names the router's models API as its winner", () => {

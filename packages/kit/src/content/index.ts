@@ -2877,7 +2877,7 @@ function continuesParagraph(text: string): boolean {
 
 function closesFence(fence: string, text: string): boolean {
   const close = CODE_FENCE_CLOSE_RE.exec(text)?.[1];
-  return close !== undefined && close.charAt(0) === fence.charAt(0) && close.length >= fence.length;
+  return close?.startsWith(fence.charAt(0)) === true && close.length >= fence.length;
 }
 
 // The line that ends an HTML block that closes at a blank line, not at a close it waits for.

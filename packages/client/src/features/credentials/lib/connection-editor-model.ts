@@ -21,7 +21,7 @@ import type {
   RoutableTask,
   Task,
 } from "@orb/contracts/inference";
-import { connectionTransportSchema, isBeltOwnedBodyKey, isGuessed, leafAt, requirementMet, taskDef } from "@orb/contracts/inference";
+import { connectionTransportSchema, isBeltOwnedBodyKey, isGuessed, leafAt, requirementMet, settableWindowMax, taskDef } from "@orb/contracts/inference";
 import { effectiveHttpPort } from "@orb/kit/http-endpoint";
 import type { UserCredentialId } from "@orb/kit/ids";
 // Direct, not through `#lib`: node-side CT specs import this module.
@@ -134,10 +134,11 @@ export function purposeNotes({ capability, facts }: CapabilityWithFacts, ownServ
   }
   if (facts.kind === "generation" && isGuessed(leafAt(facts.leaves, ["context", "window"]))) {
     // A route that sends the window runs whatever the chat preset's Max context asks for, so that is where it is set.
+    const settableMax = settableWindowMax(generation.context);
     notes.push(
-      generation.context.settable === undefined
+      settableMax === undefined
         ? `This server doesn't report its context size, so we assume ${grouped(generation.context.window)} tokens. If the server's real size is smaller, long chats lose their start; set the context window under Advanced.`
-        : `Chats here use ${grouped(generation.context.window)} tokens of context. To use more, raise ${MAX_CONTEXT_NAME} in your preset (Presets › Params), up to ${grouped(generation.context.settable.max)}.`,
+        : `Chats here use ${grouped(generation.context.window)} tokens of context. To use more, raise ${MAX_CONTEXT_NAME} in your preset (Presets › Params), up to ${grouped(settableMax)}.`,
     );
   }
   return notes;

@@ -69,6 +69,25 @@ export const UNSAFE_CAST_HOMES = homeReasons({
     "JSON.parse(text)":
       "the one place decoded JSON text is named `JsonValue`: `JSON.parse` builds only JSON values, so a deep re-check adds only a stack fault on deep input",
   },
+  "packages/contracts/src/chat/roster.ts": {
+    seq: `${MINT_RULING}: \`historyFloor\` is the one mint of a \`HistoryFloorSeq\`, reserved for the floor resolver and \`NO_HISTORY_FLOOR\``,
+  },
+  "packages/kit/src/json-schema/index.ts": {
+    "normalizeSchemaNode(projected)": `${MINT_RULING}: \`projectJsonSchema\` is the one producer of a \`WireReady\` schema`,
+  },
+  "packages/kit/src/json-schema/lift.ts": {
+    "new RuntimeGeneratedSchemaBox(schema)": `${MINT_RULING}: \`boxGeneratedSchema\` is the one constructor of a \`RuntimeGeneratedSchema\``,
+  },
+  "packages/kit/src/time/index.ts": {
+    '"UTC"': `${MINT_RULING}: UTC is the zone a clock with no recorded zone reads in, a name every platform resolves`,
+    id: `${MINT_RULING}: \`parseIanaTimeZone\` mints an \`IanaTimeZone\` only from the platform's own canonical zone id`,
+  },
+  "packages/server/src/domain/tool-use/substrate/partition.ts": {
+    '`${owner ?? ""}:${name}`': `${MINT_RULING}: \`toolRegistryKey\` is the one derivation of a \`ToolRegistryKey\`, which partitions the registry per owner`,
+  },
+  "packages/ui/src/primitives/icons/fillable.ts": {
+    glyph: `${MINT_RULING}: \`fillableGlyph\` is the one mint of a \`FillableIcon\`, over the glyphs this module curates as fill-suitable`,
+  },
   "packages/kit/src/content/index.ts": {
     "target.slice(ASSET_SCHEME.length)": `${MINT_RULING}: an \`asset:\` ref in prose is a lookup key; every resolver reads it by owner and treats an unknown id as a miss`,
   },
@@ -79,10 +98,10 @@ export const BRAND_MINT_HOMES = homeReasons({
   "packages/kit/src/ids/index.ts": `${MINT_RULING}: the id module defines \`castId\`, \`mintTypeId\` and the brand schemas every other mint goes through`,
 });
 
-const KIT_IDS = /\/packages\/kit\/src\/ids\/index\.ts$/u;
+const KIT_IDS = "/packages/kit/src/ids/index.ts";
 // The shape of a drizzle row alias; the inferred select type of a table has no name to test.
-const ROW_NAME = /Row$/u;
-const DB_FILE = /\/packages\/db\//u;
+const ROW_NAME = "Row";
+const DB_FILE = "/packages/db/";
 
 const UNTYPED = new Set<string>([AST_NODE_TYPES.TSUnknownKeyword, AST_NODE_TYPES.TSAnyKeyword]);
 
@@ -94,7 +113,7 @@ export function brandedString(program: ts.Program, checker: ts.TypeChecker): ts.
   if (cached !== undefined) {
     return cached;
   }
-  const source = program.getSourceFiles().find(({ fileName }) => KIT_IDS.test(fileName));
+  const source = program.getSourceFiles().find(({ fileName }) => fileName.endsWith(KIT_IDS));
   const symbol = source === undefined ? undefined : checker.getSymbolAtLocation(source)?.exports?.get(ts.escapeLeadingUnderscores("castId"));
   const [signature] =
     symbol === undefined || source === undefined ? [] : checker.getSignaturesOfType(checker.getTypeOfSymbolAtLocation(symbol, source), ts.SignatureKind.Call);
@@ -128,15 +147,22 @@ const JSON_CAST = "`JSON.parse` returns an untyped value: parse it with the sche
 const UNTYPED_CAST =
   "an untyped value named as a contract, row or branded type is a promise nothing checks: validate it at the boundary with the type's schema (`castId` is for a trusted seam only)";
 const UNTYPED_SHAPE = "an untyped value named as an object type is a promise nothing checks: parse it with the owning schema, or narrow it with a type guard";
+const UNTYPED_PRIMITIVE = "an untyped value named as a primitive is a promise nothing checks: narrow it with `typeof`, or parse it with its schema";
 const STRIPPED_BRAND = "`as string` strips a brand the checker was holding: a branded id is already a string where a string is wanted";
 const MINTED_BRAND =
   "a plain string named as a brand is a promise nothing checks: parse it with the brand's schema (`typeIdSchema`, `brandedId`), or mint it at a home seam";
+const MINTED_VALUE_BRAND =
+  "a plain value named as a brand on a number, list or object is a promise nothing checks: build it through the brand's one mint, or list that mint as a home";
 const REDUNDANT_CAST_ID = "`castId` of a value that already carries the brand asserts nothing: drop the call";
 const MINTED_BY_PREDICATE =
   "a type predicate that adds a brand mints it with no cast for this rule to see: parse the value with the brand's schema, or mint it at a home seam";
 
 // biome-ignore lint/suspicious/noBitwiseOperators: TypeScript TypeFlags is a compiler-owned bitfield.
 const isUntyped = (type: ts.Type): boolean => (type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) !== 0;
+// biome-ignore lint/suspicious/noBitwiseOperators: TypeScript TypeFlags is a compiler-owned bitfield.
+const isNullish = (type: ts.Type): boolean => (type.flags & (ts.TypeFlags.Null | ts.TypeFlags.Undefined | ts.TypeFlags.Void)) !== 0;
+// biome-ignore lint/suspicious/noBitwiseOperators: TypeScript TypeFlags is a compiler-owned bitfield.
+const isNonPrimitiveKeyword = (type: ts.Type): boolean => (type.flags & ts.TypeFlags.NonPrimitive) !== 0;
 // `never` is assignable to every brand, so `as never` would read as a brand cast though it names none.
 // biome-ignore lint/suspicious/noBitwiseOperators: TypeScript TypeFlags is a compiler-owned bitfield.
 const isNever = (type: ts.Type): boolean => (type.flags & ts.TypeFlags.Never) !== 0;
@@ -158,6 +184,51 @@ function isShape(type: ts.Type): boolean {
   return isObjectFlagged(type);
 }
 
+// A value the checker holds nothing usable about: `unknown` or `any`, the `object` and `{}` a guard narrows `unknown` to,
+// and an open record of unknown values, alone or beside `null` and `undefined`. A cast from one is as blind as from `unknown`.
+function isOpaque(checker: ts.TypeChecker, type: ts.Type): boolean {
+  if (isUntyped(type) || isNonPrimitiveKeyword(type)) {
+    return true;
+  }
+  if (type.isUnion()) {
+    const kept = type.types.filter((member) => !isNullish(member));
+    return kept.length > 0 && kept.every((member) => isOpaque(checker, member));
+  }
+  return (
+    isObjectFlagged(type) &&
+    !type.isIntersection() &&
+    checker.getPropertiesOfType(type).length === 0 &&
+    type.getCallSignatures().length === 0 &&
+    type.getConstructSignatures().length === 0 &&
+    checker.getIndexInfosOfType(type).every((info) => isUntyped(info.type))
+  );
+}
+
+// A primitive, a literal or a union of them, with or without `null`: what a `typeof` guard proves and a cast only claims.
+function isPrimitiveTarget(type: ts.Type): boolean {
+  if (type.isUnion() && !isPrimitive(type)) {
+    const kept = type.types.filter((member) => !isNullish(member));
+    return kept.length > 0 && kept.every(isPrimitive);
+  }
+  return isPrimitive(type);
+}
+
+// A property keyed by a `unique symbol`, which the compiler names `__@<name>@<id>`: no value carries one by accident.
+const isSymbolKeyed = (property: ts.Symbol): boolean => ts.unescapeLeadingUnderscores(property.escapedName).startsWith("__@");
+
+// A phantom brand on any base: an intersection of a base type with an object type whose every member is symbol-keyed,
+// as `number & { readonly [floor]: true }` or `readonly string[] & { readonly [scrubSet]: true }`.
+function isPhantomBrand(checker: ts.TypeChecker, type: ts.Type): boolean {
+  if (!type.isIntersection()) {
+    return false;
+  }
+  const marks = type.types.filter((member) => {
+    const properties = isObjectFlagged(member) ? checker.getPropertiesOfType(member) : [];
+    return properties.length > 0 && properties.every(isSymbolKeyed);
+  });
+  return marks.length > 0 && marks.length < type.types.length;
+}
+
 // `castId` imported from the kit id module, through any import alias; a local function of the same name is not it.
 function isKitCastId(checker: ts.TypeChecker, callee: ts.Node): boolean {
   const symbol = checker.getSymbolAtLocation(callee);
@@ -165,7 +236,7 @@ function isKitCastId(checker: ts.TypeChecker, callee: ts.Node): boolean {
   const target = symbol !== undefined && (symbol.flags & ts.SymbolFlags.Alias) !== 0 ? checker.getAliasedSymbol(symbol) : symbol;
   return (
     target?.getName() === "castId" &&
-    (target.declarations ?? []).some((declaration) => KIT_IDS.test(declaration.getSourceFile().fileName.replaceAll("\\", "/")))
+    (target.declarations ?? []).some((declaration) => declaration.getSourceFile().fileName.replaceAll("\\", "/").endsWith(KIT_IDS))
   );
 }
 
@@ -173,7 +244,7 @@ function namesRow(type: ts.Type): boolean {
   const symbol = type.aliasSymbol ?? type.getSymbol();
   return (
     symbol !== undefined &&
-    (ROW_NAME.test(symbol.getName()) || (symbol.declarations ?? []).some((declaration) => DB_FILE.test(declaration.getSourceFile().fileName)))
+    (symbol.getName().endsWith(ROW_NAME) || (symbol.declarations ?? []).some((declaration) => declaration.getSourceFile().fileName.includes(DB_FILE)))
   );
 }
 
@@ -191,17 +262,28 @@ interface Judge {
   readonly isBrand: (type: ts.Type) => boolean;
   // The file is a mint home: a plain string may become a brand here.
   readonly mints: boolean;
+  // A guard's `object` or `{}` and an open record of unknown values count as untyped, as `unknown` does.
+  readonly opaqueCarriers: boolean;
+}
+
+/** What the rule judges beyond its always-on cases. */
+export interface UnsafeCastScope {
+  /** Judge a cast from a guard's `object` or `{}`, or from `Record<string, unknown>`, as a cast from `unknown`. */
+  readonly opaqueCarriers: boolean;
 }
 
 function untypedReason({ checker, isBrand }: Judge, target: ts.Type): string | null {
   if (declaredInContract(checker, target) || namesRow(target) || isBrand(target)) {
     return UNTYPED_CAST;
   }
-  return isShape(target) ? UNTYPED_SHAPE : null;
+  if (isShape(target)) {
+    return UNTYPED_SHAPE;
+  }
+  return isPrimitiveTarget(target) ? UNTYPED_PRIMITIVE : null;
 }
 
 function typedReason(judge: Judge, node: TSESTree.TSAsExpression, target: ts.Type, carried: ts.Type): string | null {
-  if (isUntyped(carried)) {
+  if (judge.opaqueCarriers ? isOpaque(judge.checker, carried) : isUntyped(carried)) {
     return untypedReason(judge, target);
   }
   if (node.typeAnnotation.type === AST_NODE_TYPES.TSStringKeyword && judge.isBrand(carried)) {
@@ -209,13 +291,21 @@ function typedReason(judge: Judge, node: TSESTree.TSAsExpression, target: ts.Typ
   }
   // Only a cast that adds the brand is a mint. One the checker already accepts narrows nothing, and one that only drops
   // `null` or `undefined` from a value already branded is a non-null assertion, not a mint.
-  return !judge.mints && judge.isBrand(target) && !judge.checker.isTypeAssignableTo(judge.checker.getNonNullableType(carried), target) ? MINTED_BRAND : null;
+  if (judge.mints || !judge.isBrand(target) || judge.checker.isTypeAssignableTo(judge.checker.getNonNullableType(carried), target)) {
+    return null;
+  }
+  // biome-ignore lint/suspicious/noBitwiseOperators: TypeScript TypeFlags is a compiler-owned bitfield.
+  return (judge.checker.getNonNullableType(carried).flags & ts.TypeFlags.StringLike) === 0 ? MINTED_VALUE_BRAND : MINTED_BRAND;
 }
 
 /** Refuses `x as unknown as T`, `JSON.parse(x) as T`, an `unknown` or `any` value cast to a contract, row, branded or object
  *  type, a branded value cast to `string`, and a plain string made a brand by `castId`, `as` or a type predicate outside a
  *  mint home. A cast or predicate named in `homes` is exempt; a file in `mintHomes` may mint brands. */
-export function noUnsafeCastRule(homes: Readonly<Record<string, Readonly<Record<string, string>>>>, mintHomes: Readonly<Record<string, string>>): OrbRule {
+export function noUnsafeCastRule(
+  homes: Readonly<Record<string, Readonly<Record<string, string>>>>,
+  mintHomes: Readonly<Record<string, string>>,
+  { opaqueCarriers }: UnsafeCastScope,
+): OrbRule {
   return {
     meta: { type: "problem", schema: [] },
     create(context: OrbRuleContext): RuleVisitor {
@@ -224,8 +314,14 @@ export function noUnsafeCastRule(homes: Readonly<Record<string, Readonly<Record<
       const sites = homes[filename] ?? {};
       const brand = brandedString(program, checker);
       const scope: Judge = {
+        opaqueCarriers,
         checker,
-        isBrand: (type) => brand !== null && !isUntyped(type) && !isNever(type) && checker.isTypeAssignableTo(type, brand),
+        isBrand: (type) => {
+          if (isUntyped(type) || isNever(type)) {
+            return false;
+          }
+          return isPhantomBrand(checker, type) || (brand !== null && checker.isTypeAssignableTo(type, brand));
+        },
         mints: Object.hasOwn(mintHomes, filename),
       };
       const castIdCall = (node: TSESTree.CallExpression): void => {

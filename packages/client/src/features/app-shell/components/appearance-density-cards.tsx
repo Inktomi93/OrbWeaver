@@ -14,6 +14,7 @@
 // does. Ornament, so the whole picture is `aria-hidden` inside the cell's art aperture.
 
 import type { AppearanceSettings } from "@orb/contracts/settings";
+import { THEME_DENSITIES } from "@orb/contracts/theme";
 import { Row, Stack } from "@orb/ui/layout";
 import { RadioGroupPicker, RadioGroupPickerItem } from "@orb/ui/radio-group";
 import { Text } from "@orb/ui/text";
@@ -54,7 +55,18 @@ export interface DensityCardsProps {
 export function DensityCards({ value, onPick, onBlur }: DensityCardsProps): ReactElement {
   const ids = useId();
   return (
-    <RadioGroupPicker aria-label="Density" data-slot="density-cards" onBlur={onBlur} onValueChange={(next): void => onPick(next as Density)} value={value}>
+    <RadioGroupPicker
+      aria-label="Density"
+      data-slot="density-cards"
+      onBlur={onBlur}
+      onValueChange={(next): void => {
+        const picked = THEME_DENSITIES.find((tier) => tier === next);
+        if (picked !== undefined) {
+          onPick(picked);
+        }
+      }}
+      value={value}
+    >
       {DENSITY_ITEMS.map((item) => (
         <RadioGroupPickerItem
           key={item.value}

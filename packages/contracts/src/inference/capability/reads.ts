@@ -93,7 +93,13 @@ export function outputLimitSource(leaves: GenerationLeaves): LimitSource {
 /** The source of the model's context window. A route that sends the window runs the trained maximum the server stated,
  *  so its ceiling is reported whatever the window itself was folded from. */
 export function contextLimitSource({ generation, leaves }: GenerationRead): LimitSource {
-  return generation.context.settable === undefined ? limitSourceOf(leafAt(leaves, WINDOW_KEYS)) : "reported";
+  return settableWindowMax(generation.context) === undefined ? limitSourceOf(leafAt(leaves, WINDOW_KEYS)) : "reported";
+}
+
+/** The most a preset can set the window to: the trained maximum, on a route that sends the window with each request.
+ *  `undefined` ⇒ the window is not the preset's to set, and the preset can only lower the fit. */
+export function settableWindowMax(context: GenerationCapability["context"]): number | undefined {
+  return context.sendsWindow === true ? context.trained : undefined;
 }
 
 /** Is the window itself a guess? Unlike {@link contextLimitSource}, a route that sends the window still answers yes:
@@ -158,11 +164,11 @@ export function windowForPreset(read: GenerationRead, maxContextTokens: number |
     return read;
   }
   const { generation } = read;
-  const settable = generation.context.settable;
-  if (settable !== undefined) {
+  const settableMax = settableWindowMax(generation.context);
+  if (settableMax !== undefined) {
     // The input cap rides the window it belongs to: a preset lowering the total may not leave a larger input cap
     // behind, and `maxInputTokensOf` bounds it again wherever the room is read.
-    return presetWindowed(read, Math.min(Math.max(maxContextTokens, SETTABLE_WINDOW_FLOOR), settable.max));
+    return presetWindowed(read, Math.min(Math.max(maxContextTokens, SETTABLE_WINDOW_FLOOR), settableMax));
   }
   return contextLimitSource(read) === "guessed" ? presetWindowed(read, maxContextTokens) : read;
 }
@@ -196,11 +202,12 @@ function presetWindowed({ generation, leaves }: GenerationRead, window: number):
  *  {@link SETTABLE_WINDOW_FLOOR}; with none stated, the window the turn budgets is. The Ollama native send floors
  *  `num_ctx` the same way (`nativeWindow`). */
 export function windowFloorRaises(read: GenerationRead, maxContextTokens: number | undefined): boolean {
-  const { settable, sendsWindow, window } = read.generation.context;
-  if (settable === undefined && sendsWindow !== true) {
+  const { sendsWindow, window } = read.generation.context;
+  if (sendsWindow !== true) {
     return false;
   }
-  const asked = settable === undefined ? windowForPreset(read, maxContextTokens).generation.context.window : (maxContextTokens ?? window);
+  const asked =
+    settableWindowMax(read.generation.context) === undefined ? windowForPreset(read, maxContextTokens).generation.context.window : (maxContextTokens ?? window);
   return asked < SETTABLE_WINDOW_FLOOR;
 }
 

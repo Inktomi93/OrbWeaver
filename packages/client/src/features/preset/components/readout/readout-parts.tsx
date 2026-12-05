@@ -11,7 +11,7 @@
 // panels that own a list.
 
 import type { GenerationRead } from "@orb/contracts/inference";
-import { contextLimitSource, leafAt, outputLimitSource, winnerOf } from "@orb/contracts/inference";
+import { contextLimitSource, leafAt, outputLimitSource, settableWindowMax, winnerOf } from "@orb/contracts/inference";
 import { modelDisplayName } from "@orb/kit/model-name";
 import { Button } from "@orb/ui/button";
 import { Row, Section, Stack } from "@orb/ui/layout";
@@ -198,9 +198,9 @@ export function EffectiveProfileFailure({ error, onRetry }: { readonly error: un
 
 // On a route whose request sends the window, the resolved one is only the default a preset can raise, up to the trained maximum.
 function contextWindowSuffix(read: GenerationRead): string | null {
-  const { settable } = read.generation.context;
-  if (settable !== undefined) {
-    return `default · up to ${formatKnobValue(settable.max)}`;
+  const settableMax = settableWindowMax(read.generation.context);
+  if (settableMax !== undefined) {
+    return `default · up to ${formatKnobValue(settableMax)}`;
   }
   return contextLimitSource(read) === "guessed" ? PRESET_ESTIMATED_LIMIT_SUFFIX : null;
 }

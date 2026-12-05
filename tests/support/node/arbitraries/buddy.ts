@@ -585,7 +585,7 @@ interface GenerationRequest {
 }
 
 /** A model's window at both ends of the clamp, and an ask at, below and above it: a route whose window the request
- *  sets (`settable`) and one whose window is its own are both drawn. */
+ *  sets (a trained maximum on a route that sends the window) and one whose window is its own are both drawn. */
 export const generationRequests: fc.Arbitrary<GenerationRequest> = fc
   .tuple(
     fc.integer({ min: 1, max: 400_000 }),
@@ -599,7 +599,7 @@ export const generationRequests: fc.Arbitrary<GenerationRequest> = fc
     const requestedByMode = { default: null, window, above: window + 1, below: Math.max(1, window - 1), fixed };
     const generation: GenerationCapability = {
       ...GENERATION_FLOOR,
-      context: { ...GENERATION_FLOOR.context, window, ...(settableMax === null ? {} : { settable: { max: settableMax }, sendsWindow: true }) },
+      context: { ...GENERATION_FLOOR.context, window, ...(settableMax === null ? {} : { trained: settableMax, sendsWindow: true }) },
     };
     const windowLeaf = { keys: ["context", "window"] };
     return {

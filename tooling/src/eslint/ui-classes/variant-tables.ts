@@ -609,7 +609,7 @@ const componentsOf = (inDoor: readonly Source[]): readonly (readonly [string, ts
 /** The components of one door directory, each with the axes its own table writes and it forwards. */
 function doorComponents(inDoor: readonly Source[], context: ReadContext): ReadonlyMap<string, ComponentRecipe> {
   const tables = new Map<string, Table>();
-  for (const source of inDoor.filter((candidate) => /variants\.ts$/u.test(candidate.path))) {
+  for (const source of inDoor.filter((candidate) => candidate.path.endsWith("variants.ts"))) {
     for (const [name, table] of source.sf === null ? [] : tablesIn(source.sf, context.index, source.path)) {
       tables.set(name, table);
     }

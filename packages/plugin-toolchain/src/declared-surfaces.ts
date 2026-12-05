@@ -37,11 +37,11 @@ export function declaredSurfaceProblems(
     const problems: PluginAuthorDiagnostic[] = [];
     // An anchor or title the checker could not resolve is open: the call MAY register this surface as declared,
     // so only a registration whose literal fields all disagree is reported.
-    const anchors = matches.flatMap((entry) => (entry.anchors === undefined ? [] : entry.anchors));
+    const anchors = matches.flatMap((entry) => entry.anchors ?? []);
     if (matches.every((entry) => entry.anchors !== undefined) && !anchors.includes(surface.anchor)) {
       problems.push(at(manifestFile, `surfaces[${index}]: "${surface.id}" is registered at the ${distinct(anchors).join(OR)} anchor, not "${surface.anchor}"`));
     }
-    const titles = matches.flatMap((entry) => (entry.titles === undefined ? [] : entry.titles));
+    const titles = matches.flatMap((entry) => entry.titles ?? []);
     if (matches.every((entry) => entry.titles !== undefined) && !titles.includes(surface.title)) {
       problems.push(
         at(manifestFile, `surfaces[${index}]: "${surface.id}" is registered with the title ${distinct(titles).join(LIST_SEPARATOR)}, not "${surface.title}"`),

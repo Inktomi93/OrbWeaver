@@ -654,7 +654,7 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
     executor,
     wireCapture,
     embeddingExecution,
-    modelTasks: (connection, options) => modelTasks(ctx, connection, options),
+    modelTasks: (connection, read) => modelTasks(ctx, connection, read),
     capabilities: {
       for: async ({ connectionId, principal, signal, reach }): Promise<CapabilityRead> => {
         const connection = await ownedConnection(connectionId, principal.userId);
@@ -792,4 +792,4 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
   };
 }
 
-export type { InferenceRuntime } from "./contract/api.ts";
+export type { InferenceRuntime, ModelTasksRead } from "./contract/api.ts";

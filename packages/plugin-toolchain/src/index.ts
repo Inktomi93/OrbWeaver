@@ -622,7 +622,10 @@ export async function stalePluginArtifacts(result: PluginAuthorResult): Promise<
     let current: Buffer;
     try {
       current = await readFile(artifact.outputPath);
-    } catch {
+    } catch (error) {
+      if (!isMissingFile(error)) {
+        throw error;
+      }
       stale.push(artifact.outputPath);
       continue;
     }

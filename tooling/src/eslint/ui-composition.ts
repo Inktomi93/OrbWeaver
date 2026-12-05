@@ -12,7 +12,7 @@ const REGISTRY_CONTEXT_MESSAGE =
 const REGISTRY_CONTEXT_UNREADABLE =
   "This createContext call is on a receiver that is not an import, so whether it is React's context constructor cannot be established. Reported rather than passed; call createContext through a named React import.";
 
-const REGISTRY_NAME = /Registry$/u;
+const REGISTRY_NAME = "Registry";
 
 const REGISTRY_ALIAS_HOPS = 8;
 
@@ -27,7 +27,7 @@ function namesRegistry(typeName: TSESTree.EntityName, registryNames: ReadonlySet
   if (typeName.type === AST_NODE_TYPES.Identifier) {
     return registryNames.has(typeName.name);
   }
-  return typeName.type === AST_NODE_TYPES.TSQualifiedName && REGISTRY_NAME.test(typeName.right.name);
+  return typeName.type === AST_NODE_TYPES.TSQualifiedName && typeName.right.name.endsWith(REGISTRY_NAME);
 }
 
 const PROJECT_MODULE = /^(?:\.|#|@orb\/)/u;
@@ -42,7 +42,7 @@ function recordRegistryImport(node: TSESTree.ImportDeclaration, imports: Registr
     }
     const imported = specifier.imported.type === AST_NODE_TYPES.Identifier ? specifier.imported.name : undefined;
     (react && imported === "createContext" ? imports.constructors : imports.others).add(local);
-    if (imported !== undefined && REGISTRY_NAME.test(imported)) {
+    if (imported?.endsWith(REGISTRY_NAME) === true) {
       imports.registryNames.add(local);
     }
   }

@@ -25,6 +25,7 @@
 // `ELEVATION_ITEMS`, the one option table; the write path is the same bound field the Select drove.
 
 import type { AppearanceSettings } from "@orb/contracts/settings";
+import { ELEVATIONS } from "@orb/contracts/settings/appearance";
 import { Row, Stack } from "@orb/ui/layout";
 import { RadioGroupPicker, RadioGroupPickerItem } from "@orb/ui/radio-group";
 import { Swatch } from "@orb/ui/swatch";
@@ -82,7 +83,17 @@ export interface ElevationCardsProps {
 export function ElevationCards({ value, onPick }: ElevationCardsProps): ReactElement {
   const ids = useId();
   return (
-    <RadioGroupPicker aria-label="Surface elevation" data-slot="elevation-cards" onValueChange={(next): void => onPick(next as Elevation)} value={value}>
+    <RadioGroupPicker
+      aria-label="Surface elevation"
+      data-slot="elevation-cards"
+      onValueChange={(next): void => {
+        const picked = ELEVATIONS.find((elevation) => elevation === next);
+        if (picked !== undefined) {
+          onPick(picked);
+        }
+      }}
+      value={value}
+    >
       {ELEVATION_ITEMS.map((item) => {
         const Diagram = ELEVATION_DIAGRAMS[item.value];
         return (
