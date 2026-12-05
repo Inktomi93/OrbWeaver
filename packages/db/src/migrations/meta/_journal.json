@@ -330,6 +330,13 @@
       "when": 1796317796820,
       "tag": "0046_routes-on-provider-rows",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "6",
+      "when": 1796493153107,
+      "tag": "0047_observation-token-provenance",
+      "breakpoints": true
     }
   ]
 }
