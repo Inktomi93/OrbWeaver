@@ -419,7 +419,7 @@ function nativeSdkOptions(onNativeProcessCreated?: NonNullable<AgentSdkNativeOpt
   };
 }
 
-test("physical SDK identity replays deterministically without colliding across custom and direct-native launches", async () => {
+test("physical SDK identity replays deterministically without colliding across custom and direct-native launches", { tags: ["slow"] }, async () => {
   const frameSchema = z.object({ type: z.string(), uuid: z.uuid(), ["session_id"]: z.uuid() });
   const replay = async (native: boolean): Promise<z.infer<typeof frameSchema>[][]> => {
     const launches: string[] = [];
