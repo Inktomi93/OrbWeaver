@@ -21,15 +21,16 @@ import type { Clock, ScheduleOp } from "@orb/kit/time";
 import type { AnthropicChatRequest, ChatEvent, ChatHistoryMessage, ChatResult, RateLimitSnapshot } from "#contract";
 import { generationOf, ProviderError } from "#contract";
 import type { AnthropicCall, AnthropicChatDeps } from "#src/contract/anthropic-backend.ts";
-import type { ComposedTurn } from "#src/contract/compose.ts";
+import type { ComposedTurn, ComposeRefusal } from "#src/contract/compose.ts";
 import type { ProviderLogger } from "#src/contract/http.ts";
 import type { StructuredPlan } from "#src/contract/structured.ts";
 import type { StreamDrain, WirePlan } from "#src/contract/v4.ts";
 import type { ExplicitCachePlan } from "#src/contract/wire.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
-import { requireComposedTurn } from "#src/plan/compose.ts";
+import { composeRefusalError, composeTurn } from "#src/plan/compose.ts";
 import { ANTHROPIC_OFF_THINKING } from "#src/plan/reasoning.ts";
 import { structuredChatResult } from "#src/plan/reply.ts";
+import { spellSampling } from "#src/plan/sampling.ts";
 import { providerErrorFromHttp, withSchemaRejection } from "../http/error-classify.ts";
 import { observeChatResult } from "../http/generation-observation.ts";
 import { turnAbortSignal } from "../http/idle-timeout.ts";
@@ -173,7 +174,10 @@ function anthropicOptions(
     ...anthropicStructuredOptions(plan),
   };
   return {
-    ...standardSampling(knobs.sampling, knobs.maxOutputTokens),
+    ...standardSampling(
+      spellSampling(turn.sampling, { sampling: knobs.sampling, thinking: turn.reasoning.resolved.enabled }, warnings).options,
+      knobs.maxOutputTokens,
+    ),
     ...plannedOptions(plan, { cacheLastTool: toolCache }),
     providerOptions: { [ANTHROPIC_KEY]: anthropic },
   };
@@ -260,10 +264,18 @@ async function streamOnce(args: StreamOnceArgs): Promise<Attempt> {
   }
 }
 
-export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: AnthropicChatDeps): Promise<ChatResult> {
+/** One Messages turn as compose plans it, beside the prompt layout its ask read and the warnings that layout raised. */
+interface AnthropicTurnPlan {
+  readonly plan: WirePlan;
+  readonly rowWarnings: readonly ResolvedWarning[];
+  readonly composed: ComposedTurn<"anthropic-messages"> | ComposeRefusal;
+}
+
+/** Compose a Messages turn without sending it. The runner sends this plan, and the route selector composes the same
+ *  plan to decide whether this route carries the turn, so both read one ask. */
+export function planAnthropicTurn(req: AnthropicChatRequest): AnthropicTurnPlan {
   const { connection } = req;
-  const label = `${connection.providerId} chat (${connection.model})`;
-  const generation = generationOf(connection, label);
+  const generation = generationOf(connection, `${connection.providerId} chat (${connection.model})`);
   const rowWarnings: ResolvedWarning[] = [];
   const plan = buildWirePlan({
     systemPrompt: req.systemPrompt,
@@ -271,29 +283,37 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
     rowOptions: rowOptionsFor(generation, rowWarnings),
     splitSystem: true,
   });
+  const composed = composeTurn("anthropic-messages", connection, generation, {
+    params: req.params,
+    posture: req.posture,
+    formats: req.responseFormat === undefined ? undefined : [req.responseFormat],
+    tools: req.tools,
+    toolChoice: req.toolChoice,
+    endsOnAssistant: plan.endsOnAssistant,
+    prefillReasoning: req.prefillReasoning,
+    cache: resolveCachePolicy({
+      context: cachePolicyContextOf(connection, responseReplaySupportedFor(connection)),
+      generation,
+      preset: req.params.responseCache,
+      request: req.responseCache,
+      requestedDepth: req.cacheBreakpointDepth,
+    }),
+  });
+  return { plan, rowWarnings, composed };
+}
+
+export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: AnthropicChatDeps): Promise<ChatResult> {
+  const { connection } = req;
+  const label = `${connection.providerId} chat (${connection.model})`;
+  const generation = generationOf(connection, label);
   // The prefill refusal and the carriers a trailing assistant row rules out are the composed plan's: a caller that
   // bypasses the assembly's prefill reshaping is refused before the upstream 400.
-  const composed = requireComposedTurn(
-    "anthropic-messages",
-    connection,
-    {
-      params: req.params,
-      posture: req.posture,
-      formats: req.responseFormat === undefined ? undefined : [req.responseFormat],
-      tools: req.tools,
-      toolChoice: req.toolChoice,
-      endsOnAssistant: plan.endsOnAssistant,
-      prefillReasoning: req.prefillReasoning,
-      cache: resolveCachePolicy({
-        context: cachePolicyContextOf(connection, responseReplaySupportedFor(connection)),
-        generation,
-        preset: req.params.responseCache,
-        request: req.responseCache,
-        requestedDepth: req.cacheBreakpointDepth,
-      }),
-    },
-    label,
-  );
+  const planned = planAnthropicTurn(req);
+  if (!planned.composed.ok) {
+    throw composeRefusalError(planned.composed, connection, label);
+  }
+  const { plan, rowWarnings } = planned;
+  const composed = planned.composed;
   const { knobs, structured } = composed;
   const warnings: ResolvedWarning[] = [
     ...composed.warnings,

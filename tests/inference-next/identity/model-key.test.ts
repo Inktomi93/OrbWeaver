@@ -4,7 +4,7 @@
 // looks like a version must never share a key with the model beside them. The generated half is
 // `model-key-properties.test.ts`.
 import { expect, test } from "@orb/testkit/node";
-import { findModel, modelKeyOf, sameModel } from "#inference-next/identity/model-key.ts";
+import { findModel, findSiblingModel, modelKeyOf, sameModel } from "#inference-next/identity/model-key.ts";
 
 const FOLDS = [
   { rule: "an ISO-dated snapshot reads its generation", id: "openai/gpt-4o-2024-08-06", key: "openai/gpt-4o" },
@@ -74,6 +74,35 @@ test("a listed row is found by its exact spelling first, then by its key", () =>
   expect(findModel(rows, "gpt-4o-2024-11-20")).toBe(rows[0]);
   expect(findModel(rows, "llama3")).toBe(rows[2]);
   expect(findModel(rows, "gpt-4o-mini")).toBeUndefined();
+});
+
+test("another route's row is found across its namespace: the model's own spelling is exact, a fold of it is not", () => {
+  const rows = [{ id: "zeta/zeta-9-chat" }, { id: "anthropic/claude-sonnet-5.5" }, { id: "zeta/zeta-9-chat:free" }];
+  expect(findSiblingModel(rows, "zeta-9-chat")).toEqual({ row: rows[0], exact: true });
+  // A hub organisation and a server's own case name the same model.
+  expect(findSiblingModel(rows, "Zeta/Zeta-9-Chat")).toEqual({ row: rows[0], exact: true });
+  // A dashed version and a dated snapshot reach the row only through the key, so the row speaks for a relative.
+  expect(findSiblingModel(rows, "claude-sonnet-5-5")).toEqual({ row: rows[1], exact: false });
+  expect(findSiblingModel(rows, "claude-sonnet-5.5-20261101")).toEqual({ row: rows[1], exact: false });
+  // A free serving is another model, and an unlisted one has no row.
+  expect(findSiblingModel(rows, "zeta-9-chat:free")).toEqual({ row: rows[2], exact: true });
+  expect(findSiblingModel(rows, "zeta-9-chat-preview")).toBeUndefined();
+});
+
+test("two rows at the same rank state nothing for the model, and an exact row outranks a keyed one", () => {
+  const twins = [{ id: "zeta/zeta-9-chat" }, { id: "other/zeta-9-chat" }];
+  expect(findSiblingModel(twins, "zeta-9-chat")).toBeUndefined();
+  const keyedTwins = [{ id: "zeta/zeta-9.1" }, { id: "zeta/zeta-9.1-20260101" }];
+  expect(findSiblingModel(keyedTwins, "zeta-9-1")).toBeUndefined();
+  // The control: the exact spelling picks one row out of the same pair.
+  expect(findSiblingModel(keyedTwins, "zeta-9.1")).toEqual({ row: keyedTwins[0], exact: true });
+});
+
+test("a name with no key matches no row by key, even a row that has none either", () => {
+  const rows = [{ id: "zeta/" }, { id: "zeta/zeta-9" }];
+  expect(findSiblingModel(rows, "other/ ")).toBeUndefined();
+  // The control: a keyed name beside the same rows finds its row by key.
+  expect(findSiblingModel(rows, "zeta-9-20260101")).toEqual({ row: rows[1], exact: false });
 });
 
 test("a listed row with a blank id names no model and is passed over, never thrown on", () => {

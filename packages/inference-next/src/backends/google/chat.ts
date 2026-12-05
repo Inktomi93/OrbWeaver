@@ -5,9 +5,11 @@ import type { JSONObject } from "@ai-sdk/provider";
 import type { ResolvedWarning } from "@orb/contracts/inference";
 import type { ChatResult, GoogleBackendDeps, GoogleChatRequest, RateLimitSnapshot } from "#contract";
 import { generationOf, ProviderError } from "#contract";
+import type { ComposedTurn, ComposeRefusal } from "#src/contract/compose.ts";
 import type { WitnessLog } from "#src/contract/http.ts";
+import type { WirePlan } from "#src/contract/v4.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
-import { requireComposedTurn } from "#src/plan/compose.ts";
+import { composeRefusalError, composeTurn } from "#src/plan/compose.ts";
 import { structuredChatResult } from "#src/plan/reply.ts";
 import { providerErrorFromHttp, withSchemaRejection } from "../http/error-classify.ts";
 import { observeChatResult } from "../http/generation-observation.ts";
@@ -27,7 +29,7 @@ import { CHAT_REQUEST_WITNESS, requestFieldWarnings } from "../wire/chat-request
 import { foldWitnesses, hasAnswer, witnessBook } from "../wire/unmodelled-witness.ts";
 import { witnessUnmodelledGoogleParts } from "./frames.ts";
 import { GOOGLE_KEY, googleModelId, googleProviderFor } from "./model.ts";
-import { googleOptions, googleToolAsk } from "./options.ts";
+import { googleOptions } from "./options.ts";
 import { googleRefusalOf } from "./refusal.ts";
 import { googleServedModelOf, googleTokenDetailsOf, googleTokenUsageOf } from "./usage.ts";
 
@@ -35,31 +37,45 @@ function isJsonObject(value: unknown): value is JSONObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** One Gemini turn as compose plans it, beside the prompt layout its ask read. */
+interface GoogleTurnPlan {
+  readonly plan: WirePlan;
+  readonly composed: ComposedTurn<"google-generative-ai"> | ComposeRefusal;
+}
+
+/** Compose a Gemini turn without sending it. The runner sends this plan, and the route selector composes the same
+ *  plan to decide whether this route carries the turn, so both read one ask. */
+export function planGoogleTurn(req: GoogleChatRequest): GoogleTurnPlan {
+  const { connection } = req;
+  const generation = generationOf(connection, `${connection.providerId} chat (${connection.model})`);
+  const plan = buildWirePlan({ systemPrompt: req.systemPrompt, history: req.history, includeAssistantMedia: true });
+  const composed = composeTurn("google-generative-ai", connection, generation, {
+    params: req.params,
+    posture: req.posture,
+    formats: req.responseFormat === undefined ? undefined : [req.responseFormat],
+    tools: req.tools,
+    toolChoice: req.toolChoice,
+    endsOnAssistant: plan.endsOnAssistant,
+    prefillReasoning: req.prefillReasoning,
+    cache: resolveCachePolicy({ context: cachePolicyContextOf(connection, false), generation, preset: req.params.responseCache, request: req.responseCache }),
+  });
+  return { plan, composed };
+}
+
 export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendDeps, logged: WitnessLog): Promise<ChatResult> {
   const { connection } = req;
   const label = `${connection.providerId} chat (${connection.model})`;
   const generation = generationOf(connection, label);
-  const plan = buildWirePlan({ systemPrompt: req.systemPrompt, history: req.history, includeAssistantMedia: true });
-  const toolWarnings: ResolvedWarning[] = [];
-  const composed = requireComposedTurn(
-    "google-generative-ai",
-    connection,
-    {
-      params: req.params,
-      posture: req.posture,
-      formats: req.responseFormat === undefined ? undefined : [req.responseFormat],
-      ...googleToolAsk(req, generation, toolWarnings),
-      endsOnAssistant: plan.endsOnAssistant,
-      prefillReasoning: req.prefillReasoning,
-      cache: resolveCachePolicy({ context: cachePolicyContextOf(connection, false), generation, preset: req.params.responseCache, request: req.responseCache }),
-    },
-    label,
-  );
+  const planned = planGoogleTurn(req);
+  if (!planned.composed.ok) {
+    throw composeRefusalError(planned.composed, connection, label);
+  }
+  const { plan } = planned;
+  const composed = planned.composed;
   const { knobs, structured } = composed;
   const warnings: ResolvedWarning[] = [
     ...composed.warnings,
     ...requestFieldWarnings(req, CHAT_REQUEST_WITNESS["google-generative-ai"]["google-generative-ai"]),
-    ...toolWarnings,
   ];
   const log = providerLogger(deps.log, connection.wire, connection.providerId);
   const startedAt = deps.now();

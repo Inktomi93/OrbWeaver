@@ -101,8 +101,8 @@ are the route's.
 
 | axis | capability | planner | request | reply | state |
 | - | - | - | - | - | - |
-| sampling | ranges + 33 `SamplerKnob` spellings | knob stage in the funnel | `backends/wire` | — | 4675: 8 stated against 33 |
-| tools | block + `SENDS_TOOLS` | the structured planner covers **structured** turns; an ordinary tool turn sets `toolChoice` directly (`roles/chat-request.ts:57`) | per api | normaliser | 4672: the api choice. The rule that reasoning forbids a forced tool choice is spelled in a backend (`anthropic-messages/chat.ts:135-139`) and belongs in the planner |
+| sampling | ranges + 33 `SamplerKnob` spellings | `plan/sampling.ts` above the knob stage: each api's carriage in one table, the row's body spelling, a drop warning for a sampler carried nowhere | the plan's writer, called once the tokenizer has resolved a word bias | — | 4675: 8 stated against 33 |
+| tools | block + `SENDS_TOOLS` | `plan/tools.ts`: forced, `auto` or `none`, each demanded or a fallback, or the reasons the route carries no tools; the structured planner carries the chosen choice | per api | normaliser | 4672: the api choice. Reasoning against a forced choice is a conflict row in `plan/compose.ts` |
 | two axes at once | — | **nobody** | — | — | 4669 must own it: `requiresReasoningOff` is the only link between tools and reasoning, and "a turn needing tools *and* a schema *and* a reasoning level" has no home |
 | token count | `features.tokenizeApi`, declared **server-level** though it is the route's | **none — a backend owns it** (`openai-compat/tokens.ts:114`, reached from the history fit at `chat/engine/pipeline.ts:912`) | the route's `/tokenize` | — | 4686: the counter exists, in the wrong place and at the wrong level |
 | image generation | **five leaves exist** (`generation.ts:432-439`) plus `features.images` | **none** | `openai-compat/images.ts` spells it | the backend's own schemas | 4682 is a **reshape**: the leaves move out of the chat generation block |
@@ -460,10 +460,10 @@ ignored two layers down.
 | `createImageNormalizer` (`backends/wire/image-normalize.ts:25`) | a real normaliser, half of the media axis | `plan/media.ts`, joined by the request and reply sides |
 | `effectiveKnobReadings` (`funnel/effective-knobs.ts:153`) | a knob **stage**, refuses nothing | stays a stage; the planner above it decides |
 | `effortWordOf` (`backends/wire/applied-effort.ts:16`) | a **read-back** — it reads a plan off a request | stays a read-back; it is how we prove a backend emitted what the planner chose |
-| **tools** | `toolChoice` set directly (`roles/chat-request.ts:57`); the reasoning-forbids-forced-choice rule spelled in `anthropic-messages/chat.ts:135-139` | `plan/tools.ts` |
+| **tools** | `plan/tools.ts`: the choice offered tools ride under, a forced choice's `auto` fallback, and each wire's answer to tools its route cannot carry | `plan/tools.ts` |
 | **reasoning** | policy in `funnel/resolve-chat.ts`, spellings split across backends | `plan/reasoning.ts` |
 | **turns** | prefill and beta path spelled in the history builders | `plan/turns.ts` |
-| **sampling** | knob order and envelope spelled per wire | `plan/sampling.ts` |
+| **sampling** | `plan/sampling.ts`: each api's carriage, the row's keys, envelope and stage order, and the drop warning | `plan/sampling.ts` |
 | **image generation** | `openai-compat/images.ts` spells the request and owns the reply schemas | `plan/media.ts` |
 | **token counting** | `passageCounterFor` inside a backend (`openai-compat/tokens.ts:114`) | `plan/tokens.ts` |
 | **combining the axes** | **nobody** | `plan/compose.ts` |
@@ -552,7 +552,7 @@ targets it touched, and a zero-kill exit is a violation.
    dashed and dated spelling of one model lands on one key, and two known-distinct pairs never collide
    (a `-free` variant with its paid model, a preview with its GA id). The negative half is the
    valuable one.
-2. **The projection round-trips at runtime** — `valuesOf(factsOf(v))` deep-equals `v` for a generated
+2. **The projection round-trips at runtime** — `valuesOf(restate(floor, source, v))` deep-equals `v` for a generated
    capability. The generated value *is* the expected one, so this does not trip
    `no-subject-derived-expected`.
 3. **Explain covers every leaf** — for a generated block, the walk yields exactly one fact per schema
