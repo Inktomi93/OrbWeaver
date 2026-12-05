@@ -47,9 +47,10 @@ export const responseCacheSchema = z.strictObject({
 });
 export type ResponseCache = z.infer<typeof responseCacheSchema>;
 
-/** The rates one input modality is charged at apart from the base input rate: a vendor that bills audio input above
- *  text bills the audio's cache reads above text's too. A modality the price does not name pays the base rates. */
-const modalityRateSchema = z.strictObject({ inputPerMTok: usd, cacheReadPerMTok: usd.optional() });
+/** The rate one input modality is charged at apart from the base input rate; a modality the price does not name pays
+ *  the base rate. It carries no cache rate: no wire reports a cache read's modality, so a cached turn that carried a
+ *  modality billed apart is never priced (`promptUsdOf`). */
+const modalityRateSchema = z.strictObject({ inputPerMTok: usd });
 
 const priceRates = {
   inputPerMTok: usd,

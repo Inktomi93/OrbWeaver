@@ -11,7 +11,7 @@ import type { ChatRoot, HeldStatement } from "@orb/testkit/node/composed";
 import { freshHeldDb, readRoomCanon } from "@orb/testkit/node/composed";
 import { terminalSseLine } from "@orb/testkit/node/helpers";
 import { eq } from "drizzle-orm";
-import { coreFrame, coreHttpRoom, coreSse } from "../engine/core-physical.ts";
+import { coreFrame, coreHttpRoom, corePartialReply, coreSse } from "../engine/core-physical.ts";
 
 const FULL = "The whole reply arrived before the Stop.";
 const USER_STOP = "user" satisfies TurnAbortReason;
@@ -113,4 +113,39 @@ test("a lease lost after the stream finished but before the save keeps nothing: 
   expect((await h.root.db.select().from(messages).where(eq(messages.chatId, h.chatId))).map(({ role }) => role)).toEqual(["user"]);
   expect(events.filter((event) => event.type === "turnAborted")).toMatchObject([{ reason: STALE }]);
   expect(events.filter((event) => event.type === "messageCommitted").map((event) => event.view?.role)).toEqual(["user"]);
+});
+
+test("a Stop whose kept reply loses its lease before the save still records the cut call's estimated spend", async () => {
+  const cut = "The lantern gutters";
+  const partial = corePartialReply([coreFrame({ choices: [{ delta: { content: cut } }] })]);
+  await using h = await coreHttpRoom([partial.respond]);
+  const streamed = Promise.withResolvers<void>();
+  using subscription = new DisposableStack();
+  subscription.defer(
+    h.root.app.liveBuses.chat.subscribeAllChatEvents(({ event }) => {
+      if (event.chatId === h.chatId && event.type === "delta" && event.delta.kind === "text" && event.delta.text.includes(cut)) {
+        streamed.resolve();
+      }
+    }),
+  );
+  const running = h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "Tell me what you see." });
+  const settled = Promise.allSettled([running]);
+  try {
+    await streamed.promise;
+    // Another replica takes the room's lease while the reply streams, so the save of the reply the Stop keeps is refused.
+    expect(await h.root.db.update(chatLocks).set({ holder: "controlled-replacement-replica" }).where(eq(chatLocks.chatId, h.chatId)).returning()).toHaveLength(
+      1,
+    );
+    await h.root.services.chat.abort({ principal: h.owner, chatId: h.chatId });
+  } finally {
+    await settled;
+  }
+  await partial.closed;
+  expect(await running).toMatchObject({ aborted: true, abortReason: STALE });
+  await h.root.settleBackground();
+  expect((await h.root.db.select().from(messages).where(eq(messages.chatId, h.chatId))).map(({ role }) => role)).toEqual(["user"]);
+  // No reply carries the cut call, so the owner's spend counts it as its own estimate.
+  const stats = await h.root.services.stats.overview(h.owner.userId);
+  expect(stats).toMatchObject({ tokensInProvenance: "estimated", tokensOutProvenance: "estimated" });
+  expect(stats?.tokensOut).toBeGreaterThan(0);
 });

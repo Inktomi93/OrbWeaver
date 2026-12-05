@@ -793,6 +793,8 @@ const TEST_CONSTANT_HOMES = {
   "packages/client/src/components/wire-view-names.ts": "WIRE_TOOLS_HEADING: the heading the shared wire view prints over the tools a request offered",
   "packages/client/src/features/chat/lib/transcript-copy.ts":
     "CHAT_PRINT_COVERAGE and the history pager's status line: the transcript copy a print or pager case reads",
+  "packages/client/src/features/chat/lib/message-readout-names.ts":
+    "ESTIMATED_COST_MARK and its siblings: the mark, word and modality split the metadata row prints beside a reply's cost and tokens",
   "packages/client/src/features/chat/lib/chat-surface-names.ts":
     "CHAT_CLEAR_SEARCH_NAME and its siblings: the chat list, composer, gallery, injection and members names",
   "packages/client/src/features/chat/lib/chat-attach-names.ts":

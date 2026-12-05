@@ -697,7 +697,6 @@ class TurnAccumulator {
       numTurns: this.numTurns,
       generationId: null,
       appliedEffort: this.ctx.appliedEffort,
-      ...(this.contextFill !== null ? { contextUsage: this.contextFill } : {}),
       usage: this.buildUsage(),
       ...(providerMetadata !== undefined ? { providerMetadata } : {}),
       events: this.events,

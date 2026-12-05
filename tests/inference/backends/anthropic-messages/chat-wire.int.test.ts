@@ -626,6 +626,22 @@ test("a server-side fallback bills both iterations: their tokens sum, and each i
   expect(turn.usage.costDetails).not.toHaveProperty("pricing");
 });
 
+test("a fallback turn's cache reads and writes count on every iteration and are part of its prompt", async () => {
+  const cached = (model: string): AnthropicStreamEvent[] => [
+    messageStart(model),
+    ...textBlock(0, "ok"),
+    ...messageEnd({
+      stopReason: "end_turn",
+      iterations: [
+        { type: "message", model, ["input_tokens"]: 100, ["output_tokens"]: 10, ["cache_read_input_tokens"]: 900, ["cache_creation_input_tokens"]: 50 },
+        { type: "fallback_message", model: FALLBACK, ["input_tokens"]: 100, ["output_tokens"]: 200, ["cache_read_input_tokens"]: 700 },
+      ],
+    }),
+  ];
+  const { turn } = await drive({ model: ASKED, reply: cached });
+  expect(turn.usage).toMatchObject({ tokensIn: 100 + 900 + 50 + 100 + 700, tokensOut: 210, cacheReadTokens: 1600, cacheWriteTokens: 50 });
+});
+
 test("a fallback iteration on a model the route has no price for leaves the turn's cost unrecorded, never the priced part alone", async () => {
   const { turn } = await drive({ model: ASKED, reply: fallbackReply("claude-unpriced-9") });
   expect(turn.usage).toMatchObject({ tokensIn: 2000, tokensOut: 210, costUsd: null, costDetails: null, costProvenance: "unrecorded" });

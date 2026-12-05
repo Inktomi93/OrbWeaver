@@ -86,6 +86,39 @@ const transcriptRowSchema = z.object({
   type: z.enum(["user", "assistant"]),
   message: z.object({ content: z.union([z.string(), z.array(z.looseObject({ type: z.string(), text: z.string().optional() }))]) }),
 });
+// A scripted model call's own billed counts; a frame that is not a model call bills nothing.
+const callUsageSchema = z
+  .object({
+    message: z.object({
+      usage: z.object({
+        ["input_tokens"]: z.number(),
+        ["output_tokens"]: z.number(),
+        ["cache_read_input_tokens"]: z.number().optional(),
+        ["cache_creation_input_tokens"]: z.number().optional(),
+      }),
+    }),
+  })
+  .transform(({ message: { usage } }) => usage);
+type CallUsage = Readonly<Record<"input_tokens" | "output_tokens" | "cache_read_input_tokens" | "cache_creation_input_tokens", number>>;
+const NO_CALL_USAGE: CallUsage = { ["input_tokens"]: 0, ["output_tokens"]: 0, ["cache_read_input_tokens"]: 0, ["cache_creation_input_tokens"]: 0 };
+
+// The result's turn usage sums every model call the turn made, as the runtime's main loop does: the reply's call and
+// each scripted call before it.
+function turnUsageOf(frames: readonly { readonly frame: Record<string, unknown> }[], reply: CallUsage): CallUsage {
+  return frames.reduce<CallUsage>((sum, { frame }) => {
+    const call = frame["type"] === "assistant" ? callUsageSchema.safeParse(frame) : undefined;
+    if (call?.success !== true) {
+      return sum;
+    }
+    return {
+      ["input_tokens"]: sum["input_tokens"] + call.data["input_tokens"],
+      ["output_tokens"]: sum["output_tokens"] + call.data["output_tokens"],
+      ["cache_read_input_tokens"]: sum["cache_read_input_tokens"] + (call.data["cache_read_input_tokens"] ?? 0),
+      ["cache_creation_input_tokens"]: sum["cache_creation_input_tokens"] + (call.data["cache_creation_input_tokens"] ?? 0),
+    };
+  }, reply);
+}
+
 const costStateSchema = z.object({ type: z.literal("cost-state"), sessionId: brandedId("AgentSdkSessionId"), modelUsage: modelUsageSchema });
 
 function receipt(value: SdkReceipt): void {
@@ -248,12 +281,7 @@ async function policyTurn(policy: SdkPolicy, message: SdkUserInput, writer: Writ
     result: failed ? "controlled native engine API refusal" : reply,
     ["stop_reason"]: "end_turn",
     ["total_cost_usd"]: 0,
-    usage: {
-      ["input_tokens"]: marker ? MARKER_INPUT_TOKENS : policy.inputTokens,
-      ["output_tokens"]: 1,
-      ["cache_read_input_tokens"]: 0,
-      ["cache_creation_input_tokens"]: 0,
-    },
+    usage: turnUsageOf(protocol.frames, { ...NO_CALL_USAGE, ["input_tokens"]: marker ? MARKER_INPUT_TOKENS : policy.inputTokens, ["output_tokens"]: 1 }),
     modelUsage: protocol.modelUsage,
     ["permission_denials"]: protocol.permissionDenials,
   });

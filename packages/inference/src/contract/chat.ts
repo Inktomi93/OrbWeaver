@@ -21,15 +21,7 @@ import type {
   LanguageModelV4ToolResultPart,
   SharedV4ProviderOptions,
 } from "@ai-sdk/provider";
-import type {
-  ChatReasoningPart,
-  ChatSource,
-  ReasoningPartMeta,
-  ReportedContextFill,
-  TextSignature,
-  ToolCallId,
-  VariantProviderMetadata,
-} from "@orb/contracts/chat";
+import type { ChatReasoningPart, ChatSource, ReasoningPartMeta, TextSignature, ToolCallId, VariantProviderMetadata } from "@orb/contracts/chat";
 import type {
   AttachmentQuality,
   BUDDY_TASK,
@@ -598,8 +590,6 @@ export interface ChatResult {
   readonly providerMetadata?: VariantProviderMetadata | undefined;
   /** Inline reply pictures (§6.7) — a chat model whose `output.modalities ∋ image` answered with them. */
   readonly images?: readonly GeneratedImage[] | undefined;
-  /** The context the turn left behind, as the runtime reported it per model call; only the agent-sdk wire reports one. */
-  readonly contextUsage?: ReportedContextFill | undefined;
   readonly events: readonly ChatEvent[];
   readonly rateLimit: RateLimitSnapshot | null;
 }

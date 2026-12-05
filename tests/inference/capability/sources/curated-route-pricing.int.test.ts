@@ -168,25 +168,25 @@ test("every flat Gemini route carries the Standard paid-tier rates the page list
   }
 });
 
-// Each model's text, image and video rate beside its audio rate, input and cache read, then output, Standard paid tier
+// Each model's text, image and video rate and cache read beside its audio input rate, then output, Standard paid tier
 // per 1M tokens, read from ai.google.dev/gemini-api/docs/pricing 2026-12-05.
-type GeminiAudioRow = readonly [model: string, input: number, cacheRead: number, audioInput: number, audioCacheRead: number, output: number];
+type GeminiAudioRow = readonly [model: string, input: number, cacheRead: number, audioInput: number, output: number];
 
 const GEMINI_AUDIO_SPLIT: readonly GeminiAudioRow[] = [
-  ["gemini-3-flash-preview", 0.5, 0.05, 1, 0.1, 3],
-  ["gemini-3.1-flash-lite", 0.25, 0.025, 0.5, 0.05, 1.5],
-  ["gemini-2.5-flash-lite", 0.1, 0.01, 0.3, 0.03, 0.4],
+  ["gemini-3-flash-preview", 0.5, 0.05, 1, 3],
+  ["gemini-3.1-flash-lite", 0.25, 0.025, 0.5, 1.5],
+  ["gemini-2.5-flash-lite", 0.1, 0.01, 0.3, 0.4],
 ];
 
 test("a Gemini model that bills audio input above text carries both rates", async () => {
   await using root = await createRuntimeRoot();
-  for (const [model, input, cacheRead, audioInput, audioCacheRead, output] of GEMINI_AUDIO_SPLIT) {
+  for (const [model, input, cacheRead, audioInput, output] of GEMINI_AUDIO_SPLIT) {
     const resolved = await wireConnection(root, { task: "chat", providerId: "google", model });
     expect(resolved.features.pricing, model).toEqual({
       inputPerMTok: input,
       outputPerMTok: output,
       cacheReadPerMTok: cacheRead,
-      inputByModality: { audio: { inputPerMTok: audioInput, cacheReadPerMTok: audioCacheRead } },
+      inputByModality: { audio: { inputPerMTok: audioInput } },
     });
   }
 });

@@ -73,12 +73,14 @@ test("two estimated rows keep the price they share, steps included, and drop it 
 const STEP_FROM = "2027-01-01";
 const STEP_AT = Date.parse(`${STEP_FROM}T00:00:00Z`);
 const DATED: TokenPricing = { ...FLAT, datedSteps: [{ from: STEP_FROM, inputPerMTok: 2, outputPerMTok: 8 }] };
-const AUDIO_SPLIT: TokenPricing = { ...FLAT, inputByModality: { audio: { inputPerMTok: 3, cacheReadPerMTok: 0.3 } } };
+const AUDIO_SPLIT: TokenPricing = { ...FLAT, inputByModality: { audio: { inputPerMTok: 3 } } };
 
 test("a stored price with a modality rate or a dated step round-trips, and one the schema cannot read is refused", () => {
   expect(costDetailsSchema.parse({ totalUsd: 0.01, pricing: DATED })).toEqual({ totalUsd: 0.01, pricing: DATED });
   expect(costDetailsSchema.parse({ totalUsd: 0.01, pricing: AUDIO_SPLIT })).toEqual({ totalUsd: 0.01, pricing: AUDIO_SPLIT });
   expect(tokenPricingSchema.safeParse({ ...FLAT, inputByModality: { speech: { inputPerMTok: 3 } } }).success).toBe(false);
+  // No wire reports a cache read's modality, so a modality rate states no cache rate.
+  expect(tokenPricingSchema.safeParse({ ...FLAT, inputByModality: { audio: { inputPerMTok: 3, cacheReadPerMTok: 0.3 } } }).success).toBe(false);
   expect(tokenPricingSchema.safeParse({ ...FLAT, datedSteps: [{ from: "January 1, 2027", inputPerMTok: 2, outputPerMTok: 8 }] }).success).toBe(false);
   expect(tokenPricingSchema.safeParse({ ...FLAT, datedSteps: [] }).success).toBe(false);
 });
@@ -139,4 +141,32 @@ test("two estimated rows on different dated steps or modality rates share no pri
   expect(projectGenerationUsage([usageRow(DATED), usageRow(structuredClone(DATED))]).costDetails?.pricing).toEqual(DATED);
   const dearer: TokenPricing = { ...FLAT, inputByModality: { audio: { inputPerMTok: 4 } } };
   expect(projectGenerationUsage([usageRow(AUDIO_SPLIT), usageRow(dearer)]).costDetails).not.toHaveProperty("pricing");
+});
+
+test("with several dated steps the latest one in force is the price, whatever order they are listed in", () => {
+  const stepped: TokenPricing = {
+    ...FLAT,
+    datedSteps: [
+      { from: "2027-03-01", inputPerMTok: 3, outputPerMTok: 12 },
+      { from: STEP_FROM, inputPerMTok: 2, outputPerMTok: 8 },
+    ],
+  };
+  for (const pricing of [stepped, { ...stepped, datedSteps: stepped.datedSteps?.toReversed() }]) {
+    expect(ratesFor(pricing, 10, STEP_AT - 1)).toEqual({ inputPerMTok: 1, outputPerMTok: 4, cacheReadPerMTok: 0.1 });
+    expect(ratesFor(pricing, 10, Date.parse("2027-02-01T00:00:00Z"))).toEqual({ inputPerMTok: 2, outputPerMTok: 8 });
+    expect(ratesFor(pricing, 10, Date.parse("2027-03-01T00:00:00Z"))).toEqual({ inputPerMTok: 3, outputPerMTok: 12 });
+  }
+});
+
+test("a prompt-length step's own modality rate replaces the base's, and a step that states none keeps it", () => {
+  const stepped: TokenPricing = {
+    ...AUDIO_SPLIT,
+    tiers: [
+      { minPromptTokens: 100, inputPerMTok: 2, outputPerMTok: 8, inputByModality: { audio: { inputPerMTok: 5 } } },
+      { minPromptTokens: 1000, inputPerMTok: 2, outputPerMTok: 8 },
+    ],
+  };
+  expect(ratesFor(stepped, 100, FROZEN_AT_MS).inputByModality).toEqual({ audio: { inputPerMTok: 3 } });
+  expect(ratesFor(stepped, 101, FROZEN_AT_MS).inputByModality).toEqual({ audio: { inputPerMTok: 5 } });
+  expect(ratesFor(stepped, 1001, FROZEN_AT_MS).inputByModality).toEqual({ audio: { inputPerMTok: 3 } });
 });

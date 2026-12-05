@@ -14,18 +14,17 @@ import { coreHttpRoom, coreProse } from "./core-physical.ts";
 const PROMPT_TOKENS = 40;
 const WINDOW = 32_000;
 // The runtime's per-model record on the result frame; on a resumed session its counters continue the saved totals.
-const MODEL_USAGE: Record<string, JsonValue> = {
-  [SDK_ROOM_MODEL]: {
-    inputTokens: PROMPT_TOKENS,
-    outputTokens: 1,
-    cacheReadInputTokens: 0,
-    cacheCreationInputTokens: 0,
-    costUSD: 0,
-    webSearchRequests: 0,
-    contextWindow: WINDOW,
-    maxOutputTokens: 1024,
-  },
-};
+const RUNTIME_RECORD = {
+  inputTokens: PROMPT_TOKENS,
+  outputTokens: 1,
+  cacheReadInputTokens: 0,
+  cacheCreationInputTokens: 0,
+  costUSD: 0,
+  webSearchRequests: 0,
+  contextWindow: WINDOW,
+  maxOutputTokens: 1024,
+} as const satisfies JsonValue;
+const MODEL_USAGE: Record<string, JsonValue> = { [SDK_ROOM_MODEL]: RUNTIME_RECORD };
 // The scripted call answers one token beside its prompt.
 const CALL_FILL = { used: PROMPT_TOKENS + 1, window: WINDOW } as const;
 
@@ -35,7 +34,10 @@ async function lastReply(h: ChatRoot): Promise<MessageView | undefined> {
 
 test("a subscription reply's view carries the fill the runtime reported, and a hosted reply's view carries none", async () => {
   await using fixture = await sdkRoom({ server: { ids: createSeededIds() }, policy: { inputTokens: PROMPT_TOKENS, modelUsage: MODEL_USAGE } });
-  expect((await fixture.turn()).aborted).toBe(false);
+  const outcome = await fixture.turn();
+  expect(outcome.aborted).toBe(false);
+  // The view the turn returns as it saves the reply and the stored row's view both carry it.
+  expect(outcome.messages.at(-1)?.reportedContextFill).toEqual(CALL_FILL);
   expect((await lastReply(fixture.h))?.reportedContextFill).toEqual(CALL_FILL);
 
   await using h = await coreHttpRoom([(): Response => coreProse("A hosted reply.")]);
@@ -56,4 +58,42 @@ test("a resumed turn reports its own last call's fill, never the session's conti
   // The second turn resumed the first one's session, so its result's counters continued the saved totals.
   expect(fixture.receipts.filter(({ marker }) => !marker).map(({ savedModels }) => savedModels)).toEqual([[], [SDK_ROOM_MODEL]]);
   expect((await lastReply(fixture.h))?.reportedContextFill).toEqual(CALL_FILL);
+});
+
+// A model call before the reply's own: its prompt is larger, and the result's usage sums both calls.
+const EARLIER_CALL = { input: 900, output: 50 } as const;
+const EARLIER_FRAME = {
+  slot: "frame-1",
+  frame: {
+    type: "assistant",
+    message: {
+      role: "assistant",
+      model: SDK_ROOM_MODEL,
+      content: [{ type: "text", text: "Looking." }],
+      ["stop_reason"]: "tool_use",
+      usage: {
+        ["input_tokens"]: EARLIER_CALL.input,
+        ["output_tokens"]: EARLIER_CALL.output,
+        ["cache_read_input_tokens"]: 0,
+        ["cache_creation_input_tokens"]: 0,
+      },
+    },
+  },
+};
+// The connection resolves one window; the runtime states another for the model.
+const RESOLVED_WINDOW = 64_000;
+const RUNTIME_WINDOW = 200_000;
+
+test("a turn of several model calls reports its last call's fill against the window the runtime states for the model", async () => {
+  const modelUsage = { [SDK_ROOM_MODEL]: { ...RUNTIME_RECORD, contextWindow: RUNTIME_WINDOW } };
+  await using fixture = await sdkRoom({
+    server: { ids: createSeededIds() },
+    window: RESOLVED_WINDOW,
+    policy: { inputTokens: PROMPT_TOKENS, modelUsage, frames: [EARLIER_FRAME] },
+  });
+  expect((await fixture.turn()).aborted).toBe(false);
+  const reply = await lastReply(fixture.h);
+  // The control: the turn's counts are both calls', so the fill is read from a source that differs from them.
+  expect(reply).toMatchObject({ tokensIn: PROMPT_TOKENS + EARLIER_CALL.input, tokensOut: 1 + EARLIER_CALL.output });
+  expect(reply?.reportedContextFill).toEqual({ used: PROMPT_TOKENS + 1, window: RUNTIME_WINDOW });
 });

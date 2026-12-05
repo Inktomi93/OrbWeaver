@@ -12,25 +12,25 @@
 
 import type { MessageView, TurnAbortReason } from "@orb/contracts/chat";
 import { builtinProvider, providerDialect } from "@orb/contracts/inference";
+import { ESTIMATED_COST_MARK, ESTIMATED_COST_WORD, modalityTokensLabel } from "./message-readout-names.ts";
 
 const READER_STOP = "user" satisfies TurnAbortReason;
 
 /** USD costs are sub-cent; four decimals keeps `$0.0023`-scale precision readable without noise. */
 const COST_FRACTION_DIGITS = 4;
-const ESTIMATED_COST_WORD = "estimated";
 
 /** A cost in dollars, as every per-message cost readout prints it. */
 export function formatCost(usd: number): string {
   return `$${usd.toFixed(COST_FRACTION_DIGITS)}`;
 }
 
-/** The cost recorded on the shown swipe: a provider's figure as it is, an estimate from the route's price marked `~`
- *  and named estimated, so a priced guess never reads as a bill. Null when the swipe recorded no cost. */
+/** The cost recorded on the shown swipe: a provider's figure as it is, an estimate from the route's price marked
+ *  {@link ESTIMATED_COST_MARK} and named {@link ESTIMATED_COST_WORD}, so a priced guess never reads as a bill. Null when the swipe recorded no cost. */
 export function recordedCostLabel(message: Pick<MessageView, "costUsd" | "costProvenance">): string | null {
   if (message.costUsd === null || message.costProvenance === "unrecorded") {
     return null;
   }
-  return message.costProvenance === "estimated" ? `~${formatCost(message.costUsd)} ${ESTIMATED_COST_WORD}` : formatCost(message.costUsd);
+  return message.costProvenance === "estimated" ? `${ESTIMATED_COST_MARK}${formatCost(message.costUsd)} ${ESTIMATED_COST_WORD}` : formatCost(message.costUsd);
 }
 
 /** The provider's per-modality split of the swipe's tokens, a side at a time ("in text 120, audio 40"). Null when the
@@ -44,7 +44,7 @@ export function modalitySplitLabel(split: MessageView["modalitySplit"]): string 
     ["out", split.output],
   ] as const;
   const parts = sides.flatMap(([side, entries]) =>
-    entries.length === 0 ? [] : [`${side} ${entries.map(({ modality, tokens }) => `${modality} ${tokens}`).join(", ")}`],
+    entries.length === 0 ? [] : [`${side} ${entries.map(({ modality, tokens }) => modalityTokensLabel(modality, tokens)).join(", ")}`],
   );
   return parts.length === 0 ? null : parts.join("; ");
 }

@@ -20,6 +20,7 @@ import {
 } from "@orb/testkit/node/composed";
 import { anthropicTextReply } from "@orb/testkit/node/helpers";
 import type { Page, PlaywrightTestArgs } from "@playwright/test";
+import { ESTIMATED_COST_MARK, ESTIMATED_COST_WORD, modalityTokensLabel } from "#client/features/chat/lib/message-readout-names.ts";
 import { imageRoom, nativeText } from "../../../../server/domain/chat/engine/inline-image-physical.ts";
 import type { RoomTranscriptStory } from "./_message-reasoning-and-move-stories.tsx";
 
@@ -97,8 +98,8 @@ test("a priced reply states its cost as estimated where the cost readout is on, 
 
   await mountRoom(page, h, mount, { showGenerationCost: true });
   const row = page.locator(`[data-message-id="${reply.id}"]`);
-  await expect(row.locator(COST_SLOT)).toContainText("~$");
-  await expect(row.locator(COST_SLOT)).toContainText("estimated");
+  await expect(row.locator(COST_SLOT)).toContainText(`${ESTIMATED_COST_MARK}$`);
+  await expect(row.locator(COST_SLOT)).toContainText(ESTIMATED_COST_WORD);
 
   await mountRoom(page, h, mount, { showGenerationCost: false });
   await expect(page.locator(`[data-message-id="${reply.id}"]`)).toBeVisible();
@@ -128,7 +129,7 @@ test("a reply whose provider split its prompt by modality states the split besid
     throw new Error("a scripted turn committed no reply");
   }
   await mountRoom(page, room.h, mount, { showTokenCount: true });
-  await expect(page.locator(`[data-message-id="${split.id}"] ${SPLIT_SLOT}`)).toContainText("audio 10");
+  await expect(page.locator(`[data-message-id="${split.id}"] ${SPLIT_SLOT}`)).toContainText(modalityTokensLabel("audio", 10));
   // The control: a reply whose provider split nothing is loaded beside it and states no split.
   await expect(page.locator(`[data-message-id="${plain.id}"]`)).toBeVisible();
   await expect(page.locator(`[data-message-id="${plain.id}"] ${SPLIT_SLOT}`)).toHaveCount(0);
