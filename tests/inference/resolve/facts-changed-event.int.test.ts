@@ -3,22 +3,24 @@
 // A new answer in a fact source tells every owner whose rows read it, once, on the user bus, whichever read brought it:
 // the owner's own warm, another owner's warm of a shared catalog, a model-list read or the admin refresh. A read that
 // finds what it already holds, or re-fetches the same answer, tells no one, so a turn never wakes every roles readout it
-// touches. A restarted process counts the stored list as what it held. A removed row's owner is told nothing more.
-import type { ProviderId } from "@orb/contracts/inference";
+// touches. A restarted process counts the stored list as what it held. A row hears only the mirrors it reads now: a
+// row that moved to another list, or was saved onto another server, hears nothing more of the one it left, and a
+// removed row's owner is told nothing more, even when a read of the row was still waiting on its host.
+import type { ConnectionView, ProviderId } from "@orb/contracts/inference";
 import { BUILTIN_PROVIDERS, providerDialect, providerIdSchema } from "@orb/contracts/inference";
 import type { UserBusEvent } from "@orb/contracts/user-bus";
+import type { Resolved } from "@orb/inference";
 import type { UserId } from "@orb/kit/ids";
 import { MS_PER_WEEK } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
-import { freshDb } from "@orb/testkit/node/composed";
-import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
+import { freshDb, hearUserBus } from "@orb/testkit/node/composed";
+import { createRuntimeRoot, createServerHarness, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
 const NANOGPT = providerIdSchema.parse("nanogpt");
+const OWN_SERVER = providerIdSchema.parse("custom-openai");
 const MODEL = "vendor/captioner";
-const FACTS_CHANGED: UserBusEvent["type"] = "connectionFactsChanged";
-/** Published after an act so a listener knows where the act's own events end; the bus is live-only. */
-const HEARD_END: UserBusEvent = { type: "charactersChanged" };
+const FACTS_CHANGED: UserBusEvent = { type: "connectionFactsChanged" };
 
 /** The model's input as a host states it now. */
 interface StatedInput {
@@ -56,25 +58,6 @@ function openRouterId(): ProviderId {
   return row.id;
 }
 
-/** What one owner hears on the user bus: `since()` answers the event types heard since its last call. */
-function listen(root: ServerTestHarness, ownerId: UserId): { readonly since: () => Promise<UserBusEvent["type"][]>; readonly stop: () => void } {
-  const stop = new AbortController();
-  const events = root.app.liveBuses.user.subscribeUserEvents(ownerId, stop.signal)[Symbol.asyncIterator]();
-  return {
-    since: async (): Promise<UserBusEvent["type"][]> => {
-      root.app.liveBuses.user.publishUserEvent(ownerId, HEARD_END);
-      const types: UserBusEvent["type"][] = [];
-      for (let next = await events.next(); !next.done && next.value !== HEARD_END; next = await events.next()) {
-        types.push(next.value.type);
-      }
-      return types;
-    },
-    stop: (): void => {
-      stop.abort();
-    },
-  };
-}
-
 /** One owner's row on `providerId`, with its facts read (the roles readout's read) and the add dialog's list read. */
 async function rowFor(
   root: ServerTestHarness,
@@ -110,37 +93,29 @@ test("a warm tells the owner when it changes the held facts, and never when it f
   await using root = await createRuntimeRoot({ providerFetch: nanoGpt(input) });
   const row = await rowFor(root, root.ownerId, NANOGPT);
   await row.read();
-  const owner = listen(root, root.ownerId);
-  try {
-    // Held and fresh: nothing is fetched, nothing moves.
-    await row.read();
-    // Past the mirror's ceiling the list is fetched again, and it answers what is held.
-    root.clock.advance(MS_PER_WEEK);
-    await row.read();
-    expect(await owner.since()).toEqual([]);
+  using owner = hearUserBus(root, root.ownerId);
+  // Held and fresh: nothing is fetched, nothing moves.
+  await row.read();
+  // Past the mirror's ceiling the list is fetched again, and it answers what is held.
+  root.clock.advance(MS_PER_WEEK);
+  await row.read();
+  expect(await owner.heard()).toEqual([]);
 
-    // The control: the same re-fetch that reads a new answer tells the owner once.
-    input.current = ["text", "image"];
-    root.clock.advance(MS_PER_WEEK);
-    expect(await row.read()).toEqual(["text", "image"]);
-    expect(await owner.since()).toEqual([FACTS_CHANGED]);
-  } finally {
-    owner.stop();
-  }
+  // The control: the same re-fetch that reads a new answer tells the owner once.
+  input.current = ["text", "image"];
+  root.clock.advance(MS_PER_WEEK);
+  expect(await row.read()).toEqual(["text", "image"]);
+  expect(await owner.heard()).toEqual([FACTS_CHANGED]);
 });
 
 test("a new row's first warm tells its owner the facts it found", async () => {
   await using root = await createRuntimeRoot({ providerFetch: nanoGpt({ current: ["text"] }) });
-  const owner = listen(root, root.ownerId);
-  try {
-    const row = await rowFor(root, root.ownerId, NANOGPT);
-    expect(await owner.since()).toContain(FACTS_CHANGED);
-    // Held now: the next read finds what the first warm brought and tells no one.
-    await row.read();
-    expect(await owner.since()).toEqual([]);
-  } finally {
-    owner.stop();
-  }
+  using owner = hearUserBus(root, root.ownerId);
+  const row = await rowFor(root, root.ownerId, NANOGPT);
+  expect(await owner.heard()).toContainEqual(FACTS_CHANGED);
+  // Held now: the next read finds what the first warm brought and tells no one.
+  await row.read();
+  expect(await owner.heard()).toEqual([]);
 });
 
 test("after a restart, the stored list is what the process held, so re-fetching the same answer tells no one", async () => {
@@ -161,22 +136,18 @@ test("after a restart, the stored list is what the process held, so re-fetching 
   const principal = await second.principalFor(second.ownerId);
   const read = (): Promise<unknown> =>
     second.services.connection.capabilities({ principal, connectionId, signal: new AbortController().signal, reach: "list" });
-  const owner = listen(second, second.ownerId);
-  try {
-    // The restarted process loads the stored list, then past its ceiling fetches the same answer again.
-    await read();
-    second.clock.advance(MS_PER_WEEK);
-    await read();
-    expect(await owner.since()).toEqual([]);
+  using owner = hearUserBus(second, second.ownerId);
+  // The restarted process loads the stored list, then past its ceiling fetches the same answer again.
+  await read();
+  second.clock.advance(MS_PER_WEEK);
+  await read();
+  expect(await owner.heard()).toEqual([]);
 
-    // The control: a new answer past the next ceiling tells the owner once.
-    input.current = ["text", "image"];
-    second.clock.advance(MS_PER_WEEK);
-    await read();
-    expect(await owner.since()).toEqual([FACTS_CHANGED]);
-  } finally {
-    owner.stop();
-  }
+  // The control: a new answer past the next ceiling tells the owner once.
+  input.current = ["text", "image"];
+  second.clock.advance(MS_PER_WEEK);
+  await read();
+  expect(await owner.heard()).toEqual([FACTS_CHANGED]);
 });
 
 test("after a restart, a row whose first read is a warm that brings a new answer tells its owner", async () => {
@@ -196,13 +167,9 @@ test("after a restart, a row whose first read is a warm that brings a new answer
   lineage.clock.advance(MS_PER_WEEK);
   await using second = await createRuntimeRoot({ db: held.db, providerFetch: nanoGpt(input), ...lineage });
   const principal = await second.principalFor(second.ownerId);
-  const owner = listen(second, second.ownerId);
-  try {
-    await second.services.connection.capabilities({ principal, connectionId, signal: new AbortController().signal, reach: "list" });
-    expect(await owner.since()).toEqual([FACTS_CHANGED]);
-  } finally {
-    owner.stop();
-  }
+  using owner = hearUserBus(second, second.ownerId);
+  await second.services.connection.capabilities({ principal, connectionId, signal: new AbortController().signal, reach: "list" });
+  expect(await owner.heard()).toEqual([FACTS_CHANGED]);
 });
 
 test("after a restart, an owner whose rows were only shown from held facts is told when another owner's warm changes them", async () => {
@@ -221,20 +188,16 @@ test("after a restart, an owner whose rows were only shown from held facts is to
   await using second = await createRuntimeRoot({ db: held.db, providerFetch: openRouterHost(input), ...lineage });
   // B's connection list judges its row from the held facts alone, with no dial.
   await second.services.connection.list({ principal: await second.principalFor(ownerB) });
-  const b = listen(second, ownerB);
-  try {
-    input.current = ["text", "image"];
-    second.clock.advance(MS_PER_WEEK);
-    await second.services.connection.capabilities({
-      principal: await second.principalFor(second.ownerId),
-      connectionId: rowA,
-      signal: new AbortController().signal,
-      reach: "list",
-    });
-    expect(await b.since()).toEqual([FACTS_CHANGED]);
-  } finally {
-    b.stop();
-  }
+  using b = hearUserBus(second, ownerB);
+  input.current = ["text", "image"];
+  second.clock.advance(MS_PER_WEEK);
+  await second.services.connection.capabilities({
+    principal: await second.principalFor(second.ownerId),
+    connectionId: rowA,
+    signal: new AbortController().signal,
+    reach: "list",
+  });
+  expect(await b.heard()).toEqual([FACTS_CHANGED]);
 });
 
 test("one owner's warm of the shared router catalog tells every owner whose row reads it, and the later read tells no one", async () => {
@@ -245,21 +208,16 @@ test("one owner's warm of the shared router catalog tells every owner whose row 
   const rowB = await rowFor(root, ownerB, openRouterId());
   await rowA.read();
   await rowB.read();
-  const a = listen(root, root.ownerId);
-  const b = listen(root, ownerB);
-  try {
-    input.current = ["text", "image"];
-    root.clock.advance(MS_PER_WEEK);
-    await rowA.read();
-    expect({ a: await a.since(), b: await b.since() }).toEqual({ a: [FACTS_CHANGED], b: [FACTS_CHANGED] });
+  using a = hearUserBus(root, root.ownerId);
+  using b = hearUserBus(root, ownerB);
+  input.current = ["text", "image"];
+  root.clock.advance(MS_PER_WEEK);
+  await rowA.read();
+  expect({ a: await a.heard(), b: await b.heard() }).toEqual({ a: [FACTS_CHANGED], b: [FACTS_CHANGED] });
 
-    // B's own read finds the answer A's warm brought: its facts moved already, and it is told nothing again.
-    expect(await rowB.read()).toEqual(["text", "image"]);
-    expect({ a: await a.since(), b: await b.since() }).toEqual({ a: [], b: [] });
-  } finally {
-    a.stop();
-    b.stop();
-  }
+  // B's own read finds the answer A's warm brought: its facts moved already, and it is told nothing again.
+  expect(await rowB.read()).toEqual(["text", "image"]);
+  expect({ a: await a.heard(), b: await b.heard() }).toEqual({ a: [], b: [] });
 });
 
 test("the add dialog's model-list read that brings a new catalog tells the owner whose row reads it", async () => {
@@ -267,18 +225,14 @@ test("the add dialog's model-list read that brings a new catalog tells the owner
   await using root = await createRuntimeRoot({ providerFetch: openRouterHost(input) });
   const row = await rowFor(root, root.ownerId, openRouterId());
   await row.read();
-  const owner = listen(root, root.ownerId);
-  try {
-    input.current = ["text", "image"];
-    root.clock.advance(MS_PER_WEEK);
-    await row.list();
-    expect(await owner.since()).toEqual([FACTS_CHANGED]);
-    // The control: the facts the list read brought are the ones the row reads now.
-    expect(await row.read()).toEqual(["text", "image"]);
-    expect(await owner.since()).toEqual([]);
-  } finally {
-    owner.stop();
-  }
+  using owner = hearUserBus(root, root.ownerId);
+  input.current = ["text", "image"];
+  root.clock.advance(MS_PER_WEEK);
+  await row.list();
+  expect(await owner.heard()).toEqual([FACTS_CHANGED]);
+  // The control: the facts the list read brought are the ones the row reads now.
+  expect(await row.read()).toEqual(["text", "image"]);
+  expect(await owner.heard()).toEqual([]);
 });
 
 test("the admin refresh that brings a new catalog tells the owner whose row reads it", async () => {
@@ -286,15 +240,11 @@ test("the admin refresh that brings a new catalog tells the owner whose row read
   await using root = await createRuntimeRoot({ providerFetch: openRouterHost(input) });
   const row = await rowFor(root, root.ownerId, openRouterId());
   await row.read();
-  const owner = listen(root, root.ownerId);
-  try {
-    input.current = ["text", "image"];
-    expect(await root.services.connection.refreshCatalog({ providerId: openRouterId() })).toEqual({ state: "complete", models: 1 });
-    expect(await owner.since()).toEqual([FACTS_CHANGED]);
-    expect(await row.read()).toEqual(["text", "image"]);
-  } finally {
-    owner.stop();
-  }
+  using owner = hearUserBus(root, root.ownerId);
+  input.current = ["text", "image"];
+  expect(await root.services.connection.refreshCatalog({ providerId: openRouterId() })).toEqual({ state: "complete", models: 1 });
+  expect(await owner.heard()).toEqual([FACTS_CHANGED]);
+  expect(await row.read()).toEqual(["text", "image"]);
 });
 
 test("an owner whose row is removed is told nothing more about the catalog it read", async () => {
@@ -306,16 +256,179 @@ test("an owner whose row is removed is told nothing more about the catalog it re
   await rowA.read();
   await rowB.read();
   await rowB.remove();
-  const a = listen(root, root.ownerId);
-  const b = listen(root, ownerB);
-  try {
-    input.current = ["text", "image"];
-    root.clock.advance(MS_PER_WEEK);
-    await rowA.read();
-    // The control: the owner whose row still reads the catalog is told.
-    expect({ a: await a.since(), b: await b.since() }).toEqual({ a: [FACTS_CHANGED], b: [] });
-  } finally {
-    a.stop();
-    b.stop();
-  }
+  using a = hearUserBus(root, root.ownerId);
+  using b = hearUserBus(root, ownerB);
+  input.current = ["text", "image"];
+  root.clock.advance(MS_PER_WEEK);
+  await rowA.read();
+  // The control: the owner whose row still reads the catalog is told.
+  expect({ a: await a.heard(), b: await b.heard() }).toEqual({ a: [FACTS_CHANGED], b: [] });
+});
+
+test("a row removed while its read waits on the host is told nothing more once that read ends", async () => {
+  const input: StatedInput = { current: ["text"] };
+  const host = openRouterHost(input);
+  let hold: { readonly reached: PromiseWithResolvers<void>; readonly release: Promise<void> } | null = null;
+  const held: typeof fetch = async (request, init) => {
+    if (hold !== null) {
+      hold.reached.resolve();
+      await hold.release;
+    }
+    return await host(request, init);
+  };
+  await using root = await createRuntimeRoot({ providerFetch: held });
+  const ownerB = (await root.actor()).id;
+  const rowA = await rowFor(root, root.ownerId, openRouterId());
+  const rowB = await rowFor(root, ownerB, openRouterId());
+  await rowA.read();
+  await rowB.read();
+
+  // B's read starts a warm that waits on the host, and B's row is removed while it waits.
+  const release = Promise.withResolvers<void>();
+  hold = { reached: Promise.withResolvers<void>(), release: release.promise };
+  root.clock.advance(MS_PER_WEEK);
+  const reading = rowB.read().catch(() => undefined);
+  await hold.reached.promise;
+  await rowB.remove();
+  hold = null;
+  release.resolve();
+  await reading;
+
+  using a = hearUserBus(root, root.ownerId);
+  using b = hearUserBus(root, ownerB);
+  input.current = ["text", "image"];
+  root.clock.advance(MS_PER_WEEK);
+  await rowA.read();
+  // The control: the owner whose row still reads the catalog is told.
+  expect({ a: await a.heard(), b: await b.heard() }).toEqual({ a: [FACTS_CHANGED], b: [] });
+});
+
+const SERVER_URL = "http://8.8.8.8:9999/v1";
+const OTHER_SERVER_URL = "http://8.8.4.4:9999/v1";
+const SERVER_MODEL = "org/qwen3.8-27b:int8";
+
+/** Own servers by host: each answers as `kind` and lists the model with the window `windows` holds for its host. */
+function ownServers(state: { kind: "vllm" | "ollama"; readonly windows: Map<string, number> }): typeof fetch {
+  return (request, init) => {
+    const url = new URL(new Request(request, init).url);
+    if (url.pathname === "/" && state.kind === "ollama") {
+      return Promise.resolve(new Response("Ollama is running", { headers: { "content-type": "text/plain; charset=utf-8" } }));
+    }
+    const window = state.windows.get(url.host);
+    if (url.pathname === "/v1/models" && window !== undefined) {
+      return Promise.resolve(
+        Response.json({
+          object: "list",
+          data: [
+            {
+              id: SERVER_MODEL,
+              object: "model",
+              ["owned_by"]: state.kind === "vllm" ? "vllm" : "library",
+              ["max_model_len"]: window,
+              ["context_length"]: window,
+            },
+          ],
+        }),
+      );
+    }
+    return Promise.resolve(new Response(null, { status: 404 }));
+  };
+}
+
+/** One owner's own-server row at `baseUrl`, its full resolve, and its save of another URL. */
+async function ownServerRow(
+  root: ServerTestHarness,
+  ownerId: UserId,
+  baseUrl: string,
+  detectServer: boolean,
+): Promise<{ readonly resolve: () => Promise<Resolved["features"]>; readonly moveTo: (url: string) => Promise<ConnectionView> }> {
+  const principal = await root.principalFor(ownerId);
+  const row = await root.services.connection.create({
+    principal,
+    providerId: OWN_SERVER,
+    credentialId: null,
+    baseUrl,
+    model: SERVER_MODEL,
+    declared: { kind: "generation", features: { detectServer } },
+  });
+  return {
+    resolve: async () =>
+      (await root.services.connection.resolve({ reach: "full", signal: new AbortController().signal, principal, task: "chat", connectionId: row.id })).resolved
+        .features,
+    moveTo: (url) => root.services.connection.update({ principal, connectionId: row.id, patch: { baseUrl: url } }),
+  };
+}
+
+test("a warm that brings a new answer to more than one source the row reads tells its owner once", async () => {
+  // The server's list names no server at first; then it carries vLLM's model card and a new window, which changes both
+  // the detect answer and the list the row reads at the URL.
+  let card = false;
+  const fetchImpl: typeof fetch = (request, init) => {
+    const url = new URL(new Request(request, init).url);
+    if (url.pathname !== "/v1/models") {
+      return Promise.resolve(new Response(null, { status: 404 }));
+    }
+    const model = { id: SERVER_MODEL, object: "model", ["max_model_len"]: card ? 16_384 : 32_768 };
+    return Promise.resolve(
+      Response.json({
+        object: "list",
+        data: [card ? { ...model, ["owned_by"]: "vllm", root: SERVER_MODEL, permission: [] } : { ...model, ["owned_by"]: "library" }],
+      }),
+    );
+  };
+  await using root = await createServerHarness({ providerFetch: fetchImpl });
+  const row = await ownServerRow(root, root.ownerId, SERVER_URL, true);
+  expect((await row.resolve()).modelInfoApi).toBeUndefined();
+  using owner = hearUserBus(root, root.ownerId);
+  card = true;
+  root.clock.advance(MS_PER_WEEK);
+  await row.resolve();
+  expect(await owner.heard()).toEqual([FACTS_CHANGED]);
+});
+
+test("a row whose server turned out to be another kind reads another list, and hears nothing more of the list it left", async () => {
+  const state = { kind: "vllm" as "vllm" | "ollama", windows: new Map([[new URL(SERVER_URL).host, 32_768]]) };
+  await using root = await createServerHarness({ providerFetch: ownServers(state) });
+  const ownerB = (await root.actor()).id;
+  const rowA = await ownServerRow(root, root.ownerId, SERVER_URL, true);
+  const rowB = await ownServerRow(root, ownerB, SERVER_URL, false);
+  expect((await rowA.resolve()).modelInfoApi).toBeUndefined();
+  await rowB.resolve();
+
+  // A's warm finds Ollama, so A reads the Ollama reader's list on the URL, not the plain list B reads.
+  state.kind = "ollama";
+  root.clock.advance(MS_PER_WEEK);
+  expect((await rowA.resolve()).modelInfoApi).toBe("ollama");
+  using a = hearUserBus(root, root.ownerId);
+  using b = hearUserBus(root, ownerB);
+  state.windows.set(new URL(SERVER_URL).host, 16_384);
+  root.clock.advance(MS_PER_WEEK);
+  await rowB.resolve();
+  // The control: B, whose row reads the plain list, is told.
+  expect({ a: await a.heard(), b: await b.heard() }).toEqual({ a: [], b: [FACTS_CHANGED] });
+});
+
+test("a row saved onto another server hears nothing more of the list at the URL it left", async () => {
+  const state = {
+    kind: "vllm" as const,
+    windows: new Map([
+      [new URL(SERVER_URL).host, 32_768],
+      [new URL(OTHER_SERVER_URL).host, 32_768],
+    ]),
+  };
+  await using root = await createServerHarness({ providerFetch: ownServers(state) });
+  const ownerB = (await root.actor()).id;
+  const rowA = await ownServerRow(root, root.ownerId, SERVER_URL, false);
+  const rowB = await ownServerRow(root, ownerB, SERVER_URL, false);
+  await rowA.resolve();
+  await rowB.resolve();
+
+  await rowA.moveTo(OTHER_SERVER_URL);
+  using a = hearUserBus(root, root.ownerId);
+  using b = hearUserBus(root, ownerB);
+  state.windows.set(new URL(SERVER_URL).host, 16_384);
+  root.clock.advance(MS_PER_WEEK);
+  await rowB.resolve();
+  // The control: B, whose row still reads the list at the URL A left, is told.
+  expect({ a: await a.heard(), b: await b.heard() }).toEqual({ a: [], b: [FACTS_CHANGED] });
 });

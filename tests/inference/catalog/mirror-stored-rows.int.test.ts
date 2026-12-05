@@ -28,7 +28,7 @@ function mirrorOver(stored: unknown): { readonly mirror: ReturnType<typeof creat
         deletePrefix: () => Promise.resolve(),
       },
       warn: () => undefined,
-      onRevised: () => undefined,
+      onRevised: () => Promise.resolve(),
     },
   });
   return { mirror, written: () => JSON.parse(store.get(KEY) ?? "null") };

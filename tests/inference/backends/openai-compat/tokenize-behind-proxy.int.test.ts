@@ -5,18 +5,19 @@
 // counter have no turn behind them, so they ask the proxy before each request and never start a stopped model. The
 // editor names what the proxy answered for each word it kept back.
 
-import type { TokenizeResult } from "@orb/contracts/inference";
-import { BUILTIN_PROVIDERS, primaryRoute, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import type { ProviderId, TokenizeResult } from "@orb/contracts/inference";
+import { BUILTIN_PROVIDERS, primaryRoute, providerIdSchema, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { Resolved } from "@orb/inference";
 import type { TokenCountMechanism } from "@orb/kit/tokens";
+import { forEachNonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { openAiServer, recordRequest, toyIds, toyPieces, vllmTokenizeResponse } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import type { ProxyReadiness } from "#inference/backends/openai-compat/tokenize-copy.ts";
-import { TOKENIZER_GATE_REASONS } from "#inference/backends/openai-compat/tokenize-copy.ts";
+import { PROXY_READINESS, proxySilentLine, TOKENIZER_GATE_REASONS } from "#inference/backends/openai-compat/tokenize-copy.ts";
 import { createRuntimeRoot, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const BASE_URL = "http://box.local:8703/v1";
@@ -58,6 +59,7 @@ async function proxied(stack: AsyncDisposableStack, turns: number): Promise<Prox
   let shift = 0;
   const root = stack.use(
     await createRuntimeRoot({
+      logLevel: "warn",
       providerFetch: async (input, init): Promise<Response> => {
         const request = new Request(input, init);
         const path = new URL(request.url).pathname;
@@ -232,15 +234,41 @@ const GIVE_ANSWER: Readonly<Record<UnreadyAnswer, (subject: Proxied) => void>> =
   stopped: (subject) => subject.stop(),
   silent: (subject) => subject.silence(),
 };
-const UNREADY_ANSWERS = ["stopped", "silent"] as const satisfies readonly UnreadyAnswer[];
+const UNREADY_ANSWERS = PROXY_READINESS.filter((answer): answer is UnreadyAnswer => answer !== "ready");
 
-test.for(UNREADY_ANSWERS)("the logit-bias editor says why a word is not tokenized when the proxy answers %s", async (answer) => {
+forEachNonEmpty(UNREADY_ANSWERS, "unready proxy answers", (answer) => {
+  test(`the logit-bias editor says why a word is not tokenized when the proxy answers ${answer}`, async () => {
+    await using stack = new AsyncDisposableStack();
+    const subject = await proxied(stack, 0);
+    GIVE_ANSWER[answer](subject);
+    const [word] = (await editorLookup(subject)).result.words;
+
+    expect(word).toMatchObject({ ok: false, word: WORD, reason: TOKENIZER_GATE_REASONS[answer] });
+  });
+});
+
+const LOG_SCAN_LIMIT = 200;
+const logEntrySchema = z.object({ providerId: providerIdSchema.optional(), msg: z.string() });
+
+/** The warn entries that say the proxy did not answer about the model, by the provider each names. */
+function silentProxyLines(subject: Proxied): (ProviderId | undefined)[] {
+  return subject.root.observability.logLines(LOG_SCAN_LIMIT).flatMap((line) => {
+    const entry = logEntrySchema.safeParse(JSON.parse(line));
+    return entry.success && entry.data.msg.startsWith(proxySilentLine(MODEL)) ? [entry.data.providerId] : [];
+  });
+}
+
+test("the logit-bias editor logs a proxy that did not answer under the row's provider, and a stopped model is no such line", async () => {
   await using stack = new AsyncDisposableStack();
   const subject = await proxied(stack, 0);
-  GIVE_ANSWER[answer](subject);
-  const [word] = (await editorLookup(subject)).result.words;
+  // The control: a proxy that answered that the model is stopped is not a silent proxy.
+  subject.stop();
+  await editorLookup(subject);
+  expect(silentProxyLines(subject)).toEqual([]);
 
-  expect(word).toMatchObject({ ok: false, word: WORD, reason: TOKENIZER_GATE_REASONS[answer] });
+  subject.silence();
+  await editorLookup(subject);
+  expect(silentProxyLines(subject)).toEqual([subject.connection.providerId]);
 });
 
 test("Inspect drops the words the model's own server tokenized, so the editor asks the reloaded server again", async () => {

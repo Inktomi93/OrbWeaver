@@ -187,7 +187,6 @@ async function updateRow(ctx: ConnectionContext, params: UpdateConnectionParams,
   await keyFollowsRename(ctx, params.principal, { before: row, after: saved });
   // A save is the user's "ask the server again": the row's advertised facts are re-read on its next resolve.
   await ctx.runtime.catalogs.invalidateEndpoint(saved);
-  ctx.runtime.catalogs.forgetFactReader(saved.id);
   ctx.emitUserEvent(ownerId, { type: "connectionsChanged" });
   return toView(ctx, saved);
 }
@@ -227,7 +226,6 @@ function createRemove(ctx: ConnectionContext, ownerWrites: OwnerWriteQueue): Con
       if (!(await deleteOwnedConnection(ctx.db, ownerId, params.connectionId))) {
         throw new ConnectionNotFoundError(params.connectionId);
       }
-      ctx.runtime.catalogs.forgetFactReader(params.connectionId);
       await ctx.audit({ actorUserId: ownerId, action: "connection.remove", entityType: "connection", entityId: params.connectionId }, ctx.now());
       ctx.emitUserEvent(ownerId, { type: "connectionsChanged" });
     });

@@ -956,7 +956,7 @@ const TEST_CONSTANT_HOMES = {
   "packages/inference/src/backends/http/sanitize.ts":
     "NO_PROVIDER_SECRETS and resolvedScrubSet: the empty credential scrub set and the one the HTTP boundary hands the capture, which the echo suite builds to prove an echoed key is redacted",
   "packages/inference/src/backends/openai-compat/tokenize-copy.ts":
-    "TOKENIZER_GATE_REASONS and ProxyReadiness: the words an editor read shows for a word a proxy kept from its model's server, which the proxy tokenize suite asserts per answer",
+    "TOKENIZER_GATE_REASONS, PROXY_READINESS, ProxyReadiness and proxySilentLine: the words an editor read shows for a word a proxy kept from its model's server, and the log line for a proxy that did not answer, which the proxy tokenize suite asserts per answer",
   "packages/inference/src/backends/openai-compat/think-tags.ts":
     "thinkTagMiddleware: the middleware gate its stream-split unit suite drives over a synthetic part stream, which no inference door forwards",
   "packages/inference/src/backends/v4/fetch.ts":
@@ -967,6 +967,8 @@ const TEST_CONSTANT_HOMES = {
     "drainStream: the V4 fold its unit suite drives over a synthetic part stream, which no inference door forwards",
   "packages/inference/src/backends/wire/cache-control.ts":
     "ANTHROPIC_PROVIDER_NAME: the provider name an OpenRouter Claude request is pinned to, which no inference door forwards",
+  "packages/inference/src/backends/wire/list-copy.ts":
+    "unlistedModelsLine: the warn line a model list writes for the models a curated row leaves off, which the Google list suite reads back",
   "packages/inference/src/backends/wire/unmodelled-witness.ts":
     "MAX_WITNESSES_PER_TURN, MAX_WITNESS_NAME_LENGTH, MAX_LOGGED_WITNESSES, witnessBook and createWitnessLog: the limits a vendor-named key is cut at and the bounded sets its unit suite fills past them, which no inference door forwards",
   "packages/inference/src/backends/wire/chat-request-witness.ts":

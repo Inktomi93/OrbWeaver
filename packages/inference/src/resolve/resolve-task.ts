@@ -406,17 +406,18 @@ async function warmFacts(
   // The sibling-route tier reads the router's persisted snapshot on every route, and a direct route never dials the
   // router, so a restarted process loads the snapshot here (a `held` read loads it in `heldFacts`).
   await ctx.openRouterCatalog.hydrate();
-  // Before the warm, so the answer this warm brings tells this owner too; after it, because a detect answer that names
-  // another server moves the row onto another list.
-  noteFactReader(ctx, provider, connection);
-  const warmed = await warmedFacts(ctx, provider, connection, reach);
-  noteFactReader(ctx, provider, connection);
-  return warmed;
+  return await ctx.oneFactsChange(async () => {
+    const warmed = await warmedFacts(ctx, provider, connection, reach);
+    // After the warm and before its owners are told: a detect answer that names another server moves the row onto
+    // another list, and the answers this warm brought tell this owner too.
+    noteFactReader(ctx, provider, connection);
+    return warmed;
+  });
 }
 
-/** Record the row's owner as a reader of every mirror the row's facts read now: its detect answers (the URL's, and the
- *  model's own server behind a proxy), its catalog, and the router's catalog, which the sibling-route tier reads on
- *  every route. */
+/** Record the row's owner as a reader of every mirror the row's facts read now, and of no other: its detect answers (the
+ *  URL's, and the model's own server behind a proxy), its catalog, and the router's catalog, which the sibling-route
+ *  tier reads on every route. */
 function noteFactReader(ctx: ResolverContext, provider: ProviderDef, connection: UserConnection): void {
   const detectUrl = detectionUrl(provider, connection);
   const serverUrl = serverDetectUrl(ctx, provider, connection);

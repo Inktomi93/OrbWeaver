@@ -3,6 +3,8 @@
 // `roleClientsFor` · catalogs · diagnostics · providers. Backends, credentials and the mirrors never leave
 // this file (§12 resolve-time enforcement). Construction is async because the provider registry reads the
 // runtime rows once at boot; every later read is in-memory.
+
+import { AsyncLocalStorage } from "node:async_hooks";
 import type {
   AgentSdkModel,
   CapabilityExplanation,
@@ -26,7 +28,7 @@ import { createWireCaptureScope } from "./backends/http/capture-scope.ts";
 import { cachePolicyContextOf, responseReplaySupportedFor } from "./backends/http/response-cache.ts";
 import { NO_PROVIDER_SECRETS, resolvedScrubSet } from "./backends/http/sanitize.ts";
 import type { ProxyReadiness } from "./backends/openai-compat/tokenize-copy.ts";
-import { TOKENIZER_GATE_REASONS } from "./backends/openai-compat/tokenize-copy.ts";
+import { proxySilentLine, TOKENIZER_GATE_REASONS } from "./backends/openai-compat/tokenize-copy.ts";
 import { measureTokensFor, tokenTargetOf } from "./backends/openai-compat/tokens.ts";
 import { createProviderRegistry } from "./backends/providers.ts";
 import { scrubbedReason } from "./backends/wire/model-listing.ts";
@@ -262,29 +264,48 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
   const wireCapture = deps.captureWire !== undefined && deps.captureWireScoped === true ? createWireCaptureScope() : undefined;
   const built = buildBackends(deps, wireCapture);
   const fetchImpl = deps.sdkFetch;
+  // The mirrors each row's facts read now, with the row's owner. A mirror is shared (the router catalog by every row, a
+  // detect answer or keyless list by every row on its URL), and any read can bring it a new answer: a turn, a model-list
+  // read, the admin refresh or another owner's warm. So the change is told from the mirror to every reader's owner, never
+  // by the read that caused it. Each read replaces its row's set, so a row that moved to another list stops hearing the
+  // old one. A row can vanish with no read to replace it (a remove racing a read, a user's rows deleted with the user), so
+  // the telling asks the store for each reader and drops the ones that are gone.
+  const factReaders = new Map<UserConnectionId, { readonly ownerId: UserId; readonly keys: ReadonlySet<string> }>();
+  const readsFacts: ResolverContext["readsFacts"] = ({ id, ownerId }, mirrors) => {
+    factReaders.set(id, { ownerId, keys: new Set(mirrors.map(({ key }) => key)) });
+  };
+  const tellFactReaders = async (revised: ReadonlySet<string>): Promise<void> => {
+    const readers = [...factReaders].filter(([, reader]) => [...reader.keys].some((key) => revised.has(key)));
+    const owners = new Set<UserId>();
+    await Promise.all(
+      readers.map(async ([connectionId, reader]) => {
+        if ((await deps.connections.get(connectionId)) === null) {
+          factReaders.delete(connectionId);
+        } else {
+          owners.add(reader.ownerId);
+        }
+      }),
+    );
+    for (const ownerId of owners) {
+      deps.onFactsChanged(ownerId);
+    }
+  };
+  // The mirrors one warm revised, gathered so its owners are told once when it ends. A shared fetch another warm started
+  // reports to that warm's gathering, which tells every reader of the mirror.
+  const warmRevisions = new AsyncLocalStorage<Set<string>>();
+  const oneFactsChange: ResolverContext["oneFactsChange"] = async (warm) => {
+    const revised = new Set<string>();
+    try {
+      return await warmRevisions.run(revised, warm);
+    } finally {
+      await tellFactReaders(revised);
+    }
+  };
   // `warn` is WRAPPED, never passed as a bare method reference: pino's level methods read `this[writeSym]`, so a
   // detached `deps.log.warn` throws `TypeError: this[writeSym] is not a function` the first time it is CALLED —
   // which is only ever on the mirror's degrade path (`catalog/mirror.ts` warmOnce's catch). A catalog warm that
   // fails for an ordinary reason must degrade to the marked-estimated fallback; a throw from inside its own catch
   // surfaces as an unmapped 500.
-  // The rows that read each mirror, by mirror key, with each row's owner. A mirror is shared (the router catalog by every
-  // row, a detect answer or keyless list by every row on its URL), and any read can bring it a new answer: a turn, a
-  // model-list read, the admin refresh or another owner's warm. So the change is told from the mirror to every reader's
-  // owner, never by the read that caused it. A row leaves every set when it is saved or removed; its next read records it
-  // again where it reads then.
-  const factReaders = new Map<string, Map<UserConnectionId, UserId>>();
-  const readsFacts: ResolverContext["readsFacts"] = ({ id, ownerId }, mirrors) => {
-    for (const { key } of mirrors) {
-      const readers = factReaders.get(key) ?? new Map<UserConnectionId, UserId>();
-      readers.set(id, ownerId);
-      factReaders.set(key, readers);
-    }
-  };
-  const forgetFactReader = (connectionId: UserConnectionId): void => {
-    for (const readers of factReaders.values()) {
-      readers.delete(connectionId);
-    }
-  };
   const mirrorDeps: MirrorDeps = {
     now: deps.now,
     snapshotStore: deps.snapshotStore,
@@ -292,9 +313,12 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
     warn: (fields, message) => {
       deps.log.warn(fields, message);
     },
-    onRevised: (key) => {
-      for (const ownerId of new Set(factReaders.get(key)?.values())) {
-        deps.onFactsChanged(ownerId);
+    onRevised: async (key) => {
+      const gathering = warmRevisions.getStore();
+      if (gathering === undefined) {
+        await tellFactReaders(new Set([key]));
+      } else {
+        gathering.add(key);
       }
     },
   };
@@ -474,7 +498,7 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
     try {
       return (await proxyModelReady(args, model)) ? "ready" : "stopped";
     } catch (error) {
-      warn(`the proxy did not say whether ${model} is loaded: ${error instanceof Error ? error.message : String(error)}`);
+      warn(`${proxySilentLine(model)}: ${error instanceof Error ? error.message : String(error)}`);
       return "silent";
     }
   };
@@ -634,6 +658,7 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
     warmAgentSdk,
     detectedServer,
     readsFacts,
+    oneFactsChange,
     warmDetect,
   };
   const ownedConnection = async (connectionId: UserConnection["id"], ownerId: UserId): Promise<UserConnection> => {
@@ -752,7 +777,6 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
       },
       invalidateEndpoint,
       releaseAgentSdkCatalog,
-      forgetFactReader,
       // A preview has no turn behind it, so behind a proxy each count first asks whether the model is loaded; a stopped
       // one fails the count and the fit falls back to its estimate.
       passageCounter: (resolved, use) =>

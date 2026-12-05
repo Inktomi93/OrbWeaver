@@ -53,8 +53,9 @@ export interface MirrorDeps {
   readonly addSpanEvent?: InferenceDeps["addSpanEvent"];
   readonly warn: InferenceLog["warn"];
   /** A mirror took an answer whose content differs from the one it held: a fetch or an amend. A snapshot load, a re-fetch
-   *  of the same answer and an invalidate never call it, so it fires only on new facts, whoever's read brought them. */
-  readonly onRevised: (key: string) => void;
+   *  of the same answer and an invalidate never call it, so it fires only on new facts, whoever's read brought them. The
+   *  mirror waits for it, so the read that brought the answer returns after its readers were told. */
+  readonly onRevised: (key: string) => Promise<void>;
 }
 
 export interface Mirror<T, Missing = unknown> {

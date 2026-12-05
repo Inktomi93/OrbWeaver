@@ -17,13 +17,12 @@ import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { makePromptConfig } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
-import { makeAssetBytes } from "@orb/testkit/node/composed";
+import { hearUserBus, makeAssetBytes } from "@orb/testkit/node/composed";
 import { CHAT_OP_CODES } from "#server/domain/chat/contract/errors.ts";
 import { RPG_OP_CODES } from "#server/domain/rpg/contract/op-codes.ts";
 import { textRoom } from "../scenario-physical.ts";
 import { GAME_MOOD } from "./turn-rpg-macro-data.ts";
 
-const HEARD_END: UserBusEvent = { type: "charactersChanged" };
 const NOT_FOUND = { code: "NOT_FOUND" } as const;
 const PNG = "image/png";
 
@@ -35,17 +34,8 @@ interface ClaimWatch {
 }
 
 function watchClaims(h: ChatRoot, chatId: ChatId, stack: DisposableStack): ClaimWatch {
-  const stop = new AbortController();
-  stack.defer(() => stop.abort());
-  const events = h.root.app.liveBuses.user.subscribeUserEvents(h.owner.userId, stop.signal)[Symbol.asyncIterator]();
-  const heard = async (): Promise<UserBusEvent[]> => {
-    h.root.app.liveBuses.user.publishUserEvent(h.owner.userId, HEARD_END);
-    const out: UserBusEvent[] = [];
-    for (let next = await events.next(); !next.done && next.value !== HEARD_END; next = await events.next()) {
-      out.push(next.value);
-    }
-    return out;
-  };
+  // biome-ignore lint/nursery/useDisposables: stack.use registers disposal on the caller's `using` stack.
+  const { heard } = stack.use(hearUserBus(h.root, h.owner.userId));
   const listed = async (): Promise<boolean> => (await h.root.services.chat.listChats({ principal: h.owner })).items.some(({ id }) => id === chatId);
   const claims = (published: readonly UserBusEvent[]): UserBusEvent[] => published.filter((event) => event.type === "chatsChanged" && event.chatId === chatId);
   return {

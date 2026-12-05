@@ -2,12 +2,12 @@
 // The connection editor's own-server rows and the fact editor around them: the sampler envelope and antislop proxy are
 // switches that write the connection's declared quirks and say what the server needs, the envelope is offered only to a
 // server the row speaks as vLLM, a typed value that is no number is refused where it is typed and kept, a connection with no
-// vector space is never held for a rebuild confirm, and Esc leaves the open editor. The own-server rows read together
-// under one heading and name each other, an enum fact's editor offers each option by its plain name, and every fact
+// vector space is never held for a rebuild confirm, and Esc leaves the open editor. The own-server heading holds exactly the
+// features a paid row never sends, an enum fact's editor offers each option by its plain name, and every fact
 // row's value starts at one left edge across all the pane's fact lists at both width ends.
 
 import { factRowId } from "@orb/client/lib";
-import { MODEL_INFO_APIS } from "@orb/contracts/inference";
+import { MODEL_INFO_APIS, OWN_SERVER_FEATURES } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -239,7 +239,10 @@ test("Esc leaves the open editor, Override is unavailable while it is open, and 
   await expect(choice).toHaveCount(0);
 });
 
-test("the own-server rows read together under their heading, each names the other, and the other quirks stay above", async ({ mount, page }) => {
+test("the own-server heading holds exactly the features a paid row never sends, and the phrase form row names the antislop row from outside it", async ({
+  mount,
+  page,
+}) => {
   await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 17) });
   const caller = await root.internalCallerFor(root.ownerId);
   await seed(caller);
@@ -249,12 +252,14 @@ test("the own-server rows read together under their heading, each names the othe
 
   const group = page.locator('[data-slot="connection-fact-group"]');
   await expect(group.getByText(OWN_SERVER_GROUP.label, { exact: true })).toBeVisible();
-  for (const path of [ENVELOPE_ROW, ANTISLOP_ROW, PHRASE_FORM_ROW]) {
-    await expect(group.locator(`[data-fact="${path}"]`)).toBeVisible();
+  // The heading says a paid service never receives its rows, so it holds the features the resolver drops there and no other.
+  await expect(group.locator("[data-fact]")).toHaveCount(OWN_SERVER_FEATURES.length);
+  for (const field of OWN_SERVER_FEATURES) {
+    await expect(group.locator(`[data-fact="${factRowId(["features", field])}"]`)).toBeVisible();
   }
-  // The control: a quirk of the server's own behaviour is on the list, outside the heading.
-  await expect(rowAt(page, DEADLINE_ROW)).toBeVisible();
-  await expect(group.locator(`[data-fact="${DEADLINE_ROW}"]`)).toHaveCount(0);
+  // The control: the phrase form row, which a paid row still sends, is on the list outside the heading.
+  await expect(rowAt(page, PHRASE_FORM_ROW)).toBeVisible();
+  await expect(group.locator(`[data-fact="${PHRASE_FORM_ROW}"]`)).toHaveCount(0);
   // The antislop row names the phrase form row, and the phrase form row names the antislop row.
   await expect(rowAt(page, ANTISLOP_ROW).getByText(ANTISLOP_NEEDS, { exact: true })).toContainText(BANNED_PHRASES_FORM_NAME);
   await expect(rowAt(page, PHRASE_FORM_ROW).getByText(BANNED_PHRASES_FORM_NEEDS, { exact: true })).toContainText(ANTISLOP_NAME);

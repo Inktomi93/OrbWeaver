@@ -19,7 +19,7 @@ import type {
   TokenizeResult,
   UserConnection,
 } from "@orb/contracts/inference";
-import type { UserConnectionId, UserCredentialId, UserId } from "@orb/kit/ids";
+import type { UserCredentialId, UserId } from "@orb/kit/ids";
 import type { ProviderExecutor, WireCaptureControl } from "./backend.ts";
 import type { SynthesizedCapability } from "./capability.ts";
 import type { ProviderDiagnostics } from "./diagnostics.ts";
@@ -114,9 +114,6 @@ export interface InferenceRuntime {
      *  next resolve dials the server again — the hook a save or an endpoint inspection runs, because a server
      *  restarted without its projector or `--jinja` keeps its earlier facts until something asks again. */
     readonly invalidateEndpoint: (connection: UserConnection) => Promise<void>;
-    /** Stop telling this row's owner about the facts it read: the row was saved, so its next read records where it reads
-     *  now, or removed, so it reads nothing. */
-    readonly forgetFactReader: (connectionId: UserConnectionId) => void;
     /** What each word tokenizes to on a resolved connection's server, through the same cache a turn reads (the
      *  logit-bias editor's live display). A row with no tokenize endpoint answers `available: false`, no words. */
     readonly tokenize: (resolved: ResolveOutcome["resolved"], words: readonly string[], signal: AbortSignal) => Promise<TokenizeResult>;

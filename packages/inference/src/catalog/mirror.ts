@@ -45,11 +45,11 @@ export function createMirror<T, Missing = unknown>(args: {
   let heldBytes: string | null = null;
 
   const get = (): T | null => (cache !== null && deps.now() - cache.at < ttl ? cache.value : null);
-  const seed = (value: T, at: number, bytes: string): void => {
+  const seed = async (value: T, at: number, bytes: string): Promise<void> => {
     cache = { at, value };
     if (heldBytes !== bytes) {
       heldBytes = bytes;
-      deps.onRevised(key);
+      await deps.onRevised(key);
     }
   };
 
@@ -108,7 +108,7 @@ export function createMirror<T, Missing = unknown>(args: {
       return { ok: true, value };
     }
     const bytes = JSON.stringify(value);
-    seed(value, at, bytes);
+    await seed(value, at, bytes);
     if (stored?.bytes === bytes) {
       deps.addSpanEvent?.("cache.warm", { cache: key, outcome: "unchanged" });
       return { ok: true, value };
@@ -162,7 +162,7 @@ export function createMirror<T, Missing = unknown>(args: {
     }
     const startedAt = epoch;
     const value = update(held.value);
-    seed(value, held.at, JSON.stringify(value));
+    await seed(value, held.at, JSON.stringify(value));
     await deps.snapshotStore.write(key, JSON.stringify({ fetchedAt: held.at, value }));
     if (epoch !== startedAt) {
       await deps.snapshotStore.deletePrefix(key);

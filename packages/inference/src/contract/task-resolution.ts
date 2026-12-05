@@ -59,9 +59,12 @@ export interface ResolverContext {
   readonly detectedServer: (baseUrl: string) => Mirror<DetectedServer>;
   /** Warm the detect answer; `false` when the server could not be reached to ask. */
   readonly warmDetect: (connection: UserConnection, provider: ProviderDef, secret: string | null) => Promise<boolean>;
-  /** Record that this row reads these mirrors, so a new answer in any of them tells the row's owner, whichever read
-   *  brought it. */
+  /** Record that this row reads these mirrors and no others now, so a new answer in any of them tells the row's owner,
+   *  whichever read brought it. */
   readonly readsFacts: (connection: Pick<UserConnection, "id" | "ownerId">, mirrors: readonly Pick<Mirror<unknown>, "key">[]) => void;
+  /** Run one warm of a row's facts, telling each owner whose facts it changed once when it ends, however many mirrors
+   *  took a new answer. */
+  readonly oneFactsChange: <T>(warm: () => Promise<T>) => Promise<T>;
 }
 
 export interface ResolveOutcome<T extends Task = Task> {

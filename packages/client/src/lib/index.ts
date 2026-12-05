@@ -212,6 +212,7 @@ export {
   FACT_GROUP_LABELS,
   OWN_SERVER_OPTIONS_LABEL,
   PRICE_TIER_THRESHOLD_KEYS,
+  quirkGroupOf,
   SAMPLER_ENVELOPE_NAME,
 } from "./endpoint-feature-leaves.ts";
 export { AppErrorBoundary } from "./error-boundary.tsx";

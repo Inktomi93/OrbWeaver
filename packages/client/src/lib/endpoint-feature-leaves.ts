@@ -17,6 +17,7 @@ import {
   MODEL_INFO_APIS,
   NATIVE_CHAT_APIS,
   OUTPUT_CAP_FIELDS,
+  OWN_SERVER_FEATURES,
   PREFILL_MODES,
   REASONING_BUDGET_FIELDS,
   RESPONSES_REASONING_STREAMS,
@@ -53,6 +54,14 @@ const OWN_SERVER_OPTIONS_GLOSS = "Sent only to a server you run. A paid service 
 export const SAMPLER_ENVELOPE_NAME = "extra samplers from vLLM's own processors";
 export const ANTISLOP_NAME = "antislop proxy in front of the server";
 export const BANNED_PHRASES_FORM_NAME = "banned phrases form";
+
+// The features a paid row never sends, which is what the own-server heading promises of the rows under it.
+const OWN_SERVER_FIELDS: ReadonlySet<string> = new Set(OWN_SERVER_FEATURES);
+
+/** The heading a quirk's row reads under: the own-server group holds exactly the features a metered row drops. */
+export function quirkGroupOf(keys: KeyChain<EndpointFeatures>): FactGroup | undefined {
+  return OWN_SERVER_FIELDS.has(keys[0]) ? "own-server" : undefined;
+}
 
 /** Each fact group's heading and the line under it. Total over the groups, so a new group fails `tsc` until it has one. */
 export const FACT_GROUP_LABELS: Readonly<Record<FactGroup, { readonly label: string; readonly gloss: string }>> = {
@@ -193,7 +202,6 @@ export const ENDPOINT_FEATURE_LEAVES_BY_FIELD: Record<keyof Required<EndpointFea
       edit: { kind: "enum", options: BANNED_STRINGS_SPELLINGS },
       unset: "not set: a phrase list",
       needs: BANNED_PHRASES_FORM_NEEDS,
-      group: "own-server",
     },
   ],
   tokenizeApi: [
@@ -206,7 +214,6 @@ export const ENDPOINT_FEATURE_LEAVES_BY_FIELD: Record<keyof Required<EndpointFea
       edit: { kind: "switch", on: VLLM_XARGS_ENVELOPE, labels: { yes: "on: your presets offer the extra samplers", no: "off: only vLLM's stock samplers" } },
       unset: "off: only vLLM's stock samplers",
       needs: SAMPLER_ENVELOPE_NEEDS,
-      group: "own-server",
       // Only a server the connection is served as vLLM takes vLLM's request envelope, whatever tokenize endpoint is declared.
       offeredWhen: (servedAs) => servedAs === VLLM_PROVIDER_ID,
     },
@@ -222,7 +229,6 @@ export const ENDPOINT_FEATURE_LEAVES_BY_FIELD: Record<keyof Required<EndpointFea
       },
       unset: "off: banned phrases go to the server itself",
       needs: ANTISLOP_NEEDS,
-      group: "own-server",
     },
   ],
   reasoningBudgetField: [

@@ -4,6 +4,7 @@
 // backends' own list readers (the agent-sdk daemon catalog) decode rows the same way the catalog readers do.
 import { isPlainObject } from "@orb/kit/guards";
 import type { ZodType } from "zod";
+import { unlistedModelsLine } from "./list-copy.ts";
 
 /** A list's rows as the schema read them, and a line per row it could not. */
 interface DecodedRows<T> {
@@ -52,7 +53,7 @@ export function reportUnlisted(warn: ((message: string) => void) | undefined, la
   if (warn === undefined || unlisted.length === 0) {
     return;
   }
-  warn(`inference: ${label}: left ${unlisted.length} of ${total} models off the list, which no task this app sends serves — ${unlisted.join("; ")}`);
+  warn(unlistedModelsLine(label, total, unlisted));
 }
 
 /** Report one list's skips: how many of how many rows the schema could not read, and why each. */

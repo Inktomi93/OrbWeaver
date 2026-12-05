@@ -54,6 +54,7 @@ function harness(): {
       onRevised: (key) => {
         expect(key).toBe(KEY);
         revised += 1;
+        return Promise.resolve();
       },
     },
   });

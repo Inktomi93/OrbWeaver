@@ -31,7 +31,7 @@ import type { KeyChain } from "@orb/kit/objects";
 import { valueAt, withoutValueAt, withValueAt } from "@orb/kit/objects";
 import { parseCount } from "@orb/kit/strings";
 import type { BooleanLabels, DeclaredKeys, FactLeaf, FactRow, QuirkLeaf } from "#lib";
-import { ENDPOINT_FEATURE_LEAVES_BY_FIELD, PRICE_TIER_THRESHOLD_KEYS } from "#lib";
+import { ENDPOINT_FEATURE_LEAVES_BY_FIELD, PRICE_TIER_THRESHOLD_KEYS, quirkGroupOf } from "#lib";
 import { pricingSiblings } from "./connection-pricing.ts";
 import { FACT_COUNT_INVALID, FACT_NUMBER_INVALID, FACT_POSITIVE_INVALID, FACT_WHOLE_INVALID, factMaximumLabel, factMinimumLabel } from "./credentials-names.ts";
 
@@ -211,8 +211,14 @@ export function unsetRow(keys: DeclaredKeys, leaf: LeafReading, value: string, s
   return { keys, name: leaf.name, value, source, overridden: false, edit: leaf.edit, draft: draftOf(leaf.edit, undefined), siblings: [], ...needsOf(leaf) };
 }
 
-function needsOf(leaf: LeafReading): Pick<FactRow, "needs" | "group"> {
-  return { ...(leaf.needs === undefined ? {} : { needs: leaf.needs }), ...(leaf.group === undefined ? {} : { group: leaf.group }) };
+function needsOf(leaf: LeafReading): Pick<FactRow, "needs"> {
+  return leaf.needs === undefined ? {} : { needs: leaf.needs };
+}
+
+/** The group a quirk's row reads under, when it has one. */
+function quirkGroup(leaf: QuirkLeaf): Pick<FactRow, "group"> {
+  const group = quirkGroupOf(leaf.keys);
+  return group === undefined ? {} : { group };
 }
 
 /** An overridden row's source line — it restates the value it REPLACED whenever that value is knowable, so
@@ -275,7 +281,7 @@ export function quirkFactRows(provider: QuirkProvider, declaredFeatures: Endpoin
     if (value === undefined) {
       const unstated = unstatedQuirkRow(leaf, folded, servedAs, showUnset);
       if (unstated !== undefined) {
-        rows.push({ ...unstated, siblings });
+        rows.push({ ...unstated, siblings, ...quirkGroup(leaf) });
       }
       continue;
     }
@@ -294,6 +300,7 @@ export function quirkFactRows(provider: QuirkProvider, declaredFeatures: Endpoin
       draft: draftOf(leaf.edit, value),
       siblings,
       ...needsOf(leaf),
+      ...quirkGroup(leaf),
     });
   }
   return rows;

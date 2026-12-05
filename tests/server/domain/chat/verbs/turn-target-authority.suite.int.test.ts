@@ -11,7 +11,7 @@ import { ID_PREFIX } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
-import { makeAssetBytes, readRoomCanon } from "@orb/testkit/node/composed";
+import { hearUserBus, makeAssetBytes, readRoomCanon } from "@orb/testkit/node/composed";
 import { CHAT_OP_CODES, ChatNotFoundError } from "#server/domain/chat/contract/errors.ts";
 import { textRoom } from "../scenario-physical.ts";
 import { muteBryn, room } from "./turn-target-authority.fixtures.ts";
@@ -118,8 +118,6 @@ const SEND_REFUSALS: readonly SendRefusal[] = [
   },
 ];
 
-const HEARD_END: UserBusEvent = { type: "charactersChanged" };
-
 test.for(SEND_REFUSALS)(
   "a send refused for $name leaves the unstarted room unclaimed, and a valid send then claims it",
   async ({ code, request, heard: refusedHeard }) => {
@@ -144,25 +142,14 @@ test.for(SEND_REFUSALS)(
     using subscriptions = new DisposableStack();
     const roomEvents: ChatBusEvent[] = [];
     subscriptions.defer(h.root.app.liveBuses.chat.subscribeAllChatEvents(({ event }) => roomEvents.push(event)));
-    const stop = new AbortController();
-    subscriptions.defer(() => stop.abort());
-    const userEvents = h.root.app.liveBuses.user.subscribeUserEvents(h.owner.userId, stop.signal)[Symbol.asyncIterator]();
-    // The bus is live-only: a sentinel published after the act marks where the act's own events end.
-    const heard = async (): Promise<UserBusEvent[]> => {
-      h.root.app.liveBuses.user.publishUserEvent(h.owner.userId, HEARD_END);
-      const events: UserBusEvent[] = [];
-      for (let next = await userEvents.next(); !next.done && next.value !== HEARD_END; next = await userEvents.next()) {
-        events.push(next.value);
-      }
-      return events;
-    };
+    using userBus = hearUserBus(h.root, h.owner.userId);
     expect(await listed()).toBe(false);
 
     await expect(h.caller.chat.send({ chatId: h.chatId, ...request(ids) })).rejects.toMatchObject({ cause: { code } });
 
     expect(await listed()).toBe(false);
     expect(await h.root.services.stats.overview(h.owner.userId)).toBeNull();
-    expect(await heard()).toEqual(refusedHeard);
+    expect(await userBus.heard()).toEqual(refusedHeard);
     expect(roomEvents).toEqual([]);
     expect(await readRoomCanon(h.root, h.owner, h.chatId)).toEqual([]);
     expect(await h.root.services.assets.resolveChatAssetRefs(h.owner.userId, h.chatId, [ids.foreignAsset, ids.ownAsset])).toEqual([]);
@@ -172,7 +159,7 @@ test.for(SEND_REFUSALS)(
 
     expect(outcome.messages.map(({ role }) => role)).toEqual(["user", "assistant"]);
     expect(await listed()).toBe(true);
-    expect((await heard()).filter((event) => event.type === "chatsChanged" && event.chatId !== undefined)).toEqual([
+    expect((await userBus.heard()).filter((event) => event.type === "chatsChanged" && event.chatId !== undefined)).toEqual([
       { type: "chatsChanged", chatId: h.chatId },
     ]);
     expect(roomEvents.filter(({ type }) => type === "messageCommitted")).toHaveLength(2);

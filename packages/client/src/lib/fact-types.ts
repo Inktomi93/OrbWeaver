@@ -112,7 +112,7 @@ export interface FactRow {
   readonly draft: string;
   /** What the server must be for a yes to be true, and what a wrong yes costs, drawn under the row at all times. */
   readonly needs?: string;
-  /** The heading the row reads under, when its leaf names one. */
+  /** The heading the row reads under, beside the rows that only make sense together with it. */
   readonly group?: FactGroup;
   /** What a write must set ALONGSIDE the leaf because the schema requires it: `rangeSchema` needs `min` beside `max`,
    *  so a bare `max` write would not parse, and a price needs its base pair. */
@@ -134,8 +134,6 @@ export interface FactLeaf<Root> {
   readonly offeredWhen?: (servedAs: ProviderId) => boolean;
   /** Present ⇒ a fact of the provider row alone: the Admin provider dialog edits it, and a connection's editor never offers it. */
   readonly rowOnly?: true;
-  /** Present ⇒ the leaf reads under its group's heading, beside the rows that only make sense together with it. */
-  readonly group?: FactGroup;
 }
 
 /** The headings related fact rows gather under. A new member fails `tsc` until it has a heading in `FACT_GROUP_LABELS`. */
