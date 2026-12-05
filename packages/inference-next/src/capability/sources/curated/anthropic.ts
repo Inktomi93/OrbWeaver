@@ -30,6 +30,37 @@ const UNCHECKED_MODELS = `(${UNCHECKED_GENERATIONS})(:[a-z-]+)?$`;
 const HAIKU_5_5 = "^(anthropic/)?claude[-/].*haiku-5[-.]5(?![0-9])";
 const SONNET_5_5 = "^(anthropic/)?claude[-/].*sonnet-5[-.]5(?![0-9])";
 
+interface FlatPrice {
+  /** The model key: family and version, the dotted spelling the key fold gives a dated or dashed id. */
+  readonly model: string;
+  readonly inputPerMTok: number;
+  readonly outputPerMTok: number;
+  readonly cacheReadPerMTok: number;
+  /** The 5m write rate, the retention a turn sends. */
+  readonly cacheWritePerMTok: number;
+}
+
+/** The direct models priced flat per 1M tokens at every prompt length. The retired generations (Opus 4.1 and 4, Sonnet 4.5
+ *  and 4) are absent: the direct API no longer serves them. */
+const FLAT_PRICES: readonly FlatPrice[] = [
+  { model: "fable-5.2", inputPerMTok: 8, outputPerMTok: 40, cacheReadPerMTok: 0.2, cacheWritePerMTok: 10 },
+  { model: "mythos-5.2", inputPerMTok: 8, outputPerMTok: 40, cacheReadPerMTok: 0.2, cacheWritePerMTok: 10 },
+  { model: "fable-5.1", inputPerMTok: 10, outputPerMTok: 50, cacheReadPerMTok: 0.25, cacheWritePerMTok: 12.5 },
+  { model: "mythos-5.1", inputPerMTok: 10, outputPerMTok: 50, cacheReadPerMTok: 0.25, cacheWritePerMTok: 12.5 },
+  { model: "fable-5", inputPerMTok: 10, outputPerMTok: 50, cacheReadPerMTok: 1, cacheWritePerMTok: 12.5 },
+  { model: "mythos-5", inputPerMTok: 10, outputPerMTok: 50, cacheReadPerMTok: 1, cacheWritePerMTok: 12.5 },
+  { model: "opus-5.5", inputPerMTok: 4, outputPerMTok: 20, cacheReadPerMTok: 0.2, cacheWritePerMTok: 5 },
+  { model: "opus-5", inputPerMTok: 5, outputPerMTok: 25, cacheReadPerMTok: 0.5, cacheWritePerMTok: 6.25 },
+  { model: "opus-4.8", inputPerMTok: 5, outputPerMTok: 25, cacheReadPerMTok: 0.5, cacheWritePerMTok: 6.25 },
+  { model: "opus-4.7", inputPerMTok: 5, outputPerMTok: 25, cacheReadPerMTok: 0.5, cacheWritePerMTok: 6.25 },
+  { model: "opus-4.6", inputPerMTok: 5, outputPerMTok: 25, cacheReadPerMTok: 0.5, cacheWritePerMTok: 6.25 },
+  { model: "opus-4.5", inputPerMTok: 5, outputPerMTok: 25, cacheReadPerMTok: 0.5, cacheWritePerMTok: 6.25 },
+  { model: "sonnet-5.5", inputPerMTok: 2, outputPerMTok: 10, cacheReadPerMTok: 0.1, cacheWritePerMTok: 2.5 },
+  { model: "sonnet-5", inputPerMTok: 2, outputPerMTok: 10, cacheReadPerMTok: 0.2, cacheWritePerMTok: 2.5 },
+  { model: "sonnet-4.6", inputPerMTok: 3, outputPerMTok: 15, cacheReadPerMTok: 0.3, cacheWritePerMTok: 3.75 },
+  { model: "haiku-4.5", inputPerMTok: 1, outputPerMTok: 5, cacheReadPerMTok: 0.1, cacheWritePerMTok: 1.25 },
+];
+
 const REQUEST_CACHE = {
   turns: { requestAutomaticPromptCache: true, providerImplicitPromptCache: false, cacheRetentionRefresh: true },
 } as const;
@@ -754,4 +785,15 @@ export const anthropicRows = [
       cite: "https://platform.claude.com/docs/en/about-claude/pricing#long-context-pricing: Claude Haiku 5.5 charges $0.10 input, $0.125 5m cache write, $0.01 cache read and $0.50 output per MTok for prompts up to 100,000 tokens and $0.50, $0.625, $0.05 and $2.50 above, the prompt counting cache reads and writes; the 1h write rate is not the one a turn sends",
     },
   },
+  ...FLAT_PRICES.map(
+    ({ model, ...rates }): CapabilityOverrideInput => ({
+      match: { model: `^claude-${model.replaceAll(".", "\\.")}$`, provider: "anthropic", wire: "anthropic-messages" },
+      features: { pricing: rates },
+      evidence: {
+        tier: "curated",
+        dated: "2026-12-04",
+        cite: "https://platform.claude.com/docs/en/about-claude/pricing#model-pricing, base rates per MTok: input, 5m cache write, cache hits and output; Claude 4.6 and later models bill the full 1M-token window at these rates ('Long context pricing'); cache hits are 0.025x input on Fable and Mythos 5.1 and 5.2, 0.05x on Opus 5.5 and Sonnet 5.5, 0.1x elsewhere; US-only inference_geo (1.1x) and the 1h write rate are not the ones a turn sends",
+      },
+    }),
+  ),
 ] as const satisfies readonly CapabilityOverrideInput[];
