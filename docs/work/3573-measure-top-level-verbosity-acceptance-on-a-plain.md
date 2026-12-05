@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-05
 priority: P3
 challenge: B
 scores: 2,1,1,3,1
 area: inference
+plan: model-facts
 ---
 
 # Measure top-level verbosity acceptance on a plain openai-compatible server

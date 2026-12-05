@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-05
 priority: P3
 challenge: B
 scores: 3,1,1,0,3
 area: inference
+plan: model-facts
 ---
 
 # A facts read names its reach with two booleans instead of one mode

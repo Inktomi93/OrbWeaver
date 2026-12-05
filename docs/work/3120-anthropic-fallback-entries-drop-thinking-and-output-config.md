@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-05
 priority: P3
 challenge: C
 scores: 1,1,2,1,0
 area: inference
+plan: model-facts
 ---
 
 # Anthropic fallback entries drop thinking and output_config without a warning

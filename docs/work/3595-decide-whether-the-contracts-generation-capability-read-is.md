@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-05
 priority: P3
 challenge: B
 scores: 2,2,1,0,1
 area: inference
+plan: model-facts
 ---
 
 # Decide whether the contracts generation-capability read is a second home of generationOf

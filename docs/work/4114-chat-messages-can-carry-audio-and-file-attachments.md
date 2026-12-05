@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-05
 priority: P3
 challenge: A
 scores: 3,2,2,1,2
 area: inference
+plan: model-facts
 ---
 
 # Chat messages can carry audio and file attachments to providers that accept them

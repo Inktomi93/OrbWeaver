@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-05
 priority: P3
 challenge: A
 scores: 2,2,2,3,1
 area: inference
+plan: model-facts
 ---
 
 # A direct Anthropic turn sends the temperature the user set

@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-05
 priority: P2
 challenge: B
 scores: 2,2,1,1,1
 area: inference
+plan: model-facts
 ---
 
 # A refused redirect names where it pointed and what to type instead
