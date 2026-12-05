@@ -12,9 +12,9 @@ import { ProviderError } from "#contract";
 import { endpointTokensKey, endpointTokensPrefix } from "#src/contract/catalog-keys.ts";
 import type { TokenLexicon, TokenTarget } from "#src/contract/openai-backend.ts";
 import type { SnapshotStore } from "#src/deps.ts";
+import { LOGIT_BIAS_BAN, VLLM_BAD_WORDS } from "#src/plan/sampling.ts";
 import { authHeaders, fetchJson, serverRootOf } from "../http/fetch-json.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
-import { LOGIT_BIAS_BAN, VLLM_BAD_WORDS } from "./sampling.ts";
 
 /** One server's tokenize endpoint: where it lives under the server root, the body for one word, and the ids and
  *  pieces out of its answer. `wordKeysNative` = the server's own `logit_bias` takes word keys as they are. */

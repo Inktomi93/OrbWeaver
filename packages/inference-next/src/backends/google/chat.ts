@@ -27,7 +27,7 @@ import { CHAT_REQUEST_WITNESS, requestFieldWarnings } from "../wire/chat-request
 import { foldWitnesses, hasAnswer, witnessBook } from "../wire/unmodelled-witness.ts";
 import { witnessUnmodelledGoogleParts } from "./frames.ts";
 import { GOOGLE_KEY, googleModelId, googleProviderFor } from "./model.ts";
-import { googleOptions, googleToolAsk } from "./options.ts";
+import { googleOptions } from "./options.ts";
 import { googleRefusalOf } from "./refusal.ts";
 import { googleServedModelOf, googleTokenDetailsOf, googleTokenUsageOf } from "./usage.ts";
 
@@ -40,7 +40,6 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
   const label = `${connection.providerId} chat (${connection.model})`;
   const generation = generationOf(connection, label);
   const plan = buildWirePlan({ systemPrompt: req.systemPrompt, history: req.history, includeAssistantMedia: true });
-  const toolWarnings: ResolvedWarning[] = [];
   const composed = requireComposedTurn(
     "google-generative-ai",
     connection,
@@ -48,7 +47,8 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
       params: req.params,
       posture: req.posture,
       formats: req.responseFormat === undefined ? undefined : [req.responseFormat],
-      ...googleToolAsk(req, generation, toolWarnings),
+      tools: req.tools,
+      toolChoice: req.toolChoice,
       endsOnAssistant: plan.endsOnAssistant,
       prefillReasoning: req.prefillReasoning,
       cache: resolveCachePolicy({ context: cachePolicyContextOf(connection, false), generation, preset: req.params.responseCache, request: req.responseCache }),
@@ -59,7 +59,6 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
   const warnings: ResolvedWarning[] = [
     ...composed.warnings,
     ...requestFieldWarnings(req, CHAT_REQUEST_WITNESS["google-generative-ai"]["google-generative-ai"]),
-    ...toolWarnings,
   ];
   const log = providerLogger(deps.log, connection.wire, connection.providerId);
   const startedAt = deps.now();

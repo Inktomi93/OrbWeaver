@@ -10,10 +10,11 @@ import { ProviderError } from "../contract/errors.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import { planStructuredFor } from "../plan/structured.ts";
 import { structuredTargetOf } from "../plan/target.ts";
+import { planTools } from "../plan/tools.ts";
 import { sideGenChatRequest, sideGenReplyOf } from "./side-gen.ts";
 
-/** A forced round's choice: the model answers with calls, never prose. The structured plan sends it as `auto`
- *  where the model rejects forced tool use, and says so. */
+/** A forced round's demand: the model answers with calls, never prose. The tools planner sends it as `auto` where
+ *  the model rejects forced tool use, and says so. */
 const FORCED_TOOL_CHOICE: ToolChoice = { mode: "required" };
 
 /** The request arm a forced round rides per chat api, `null` where there is none — a mapped Record, so a new
@@ -35,12 +36,16 @@ export function carriesForcedToolRound(connection: Resolved<"chat">): boolean {
   return connection.api !== null && FORCED_TOOL_ROUND[connection.api] !== null;
 }
 
-/** Does a forced round with these tools go out forced on this connection? `false` where the structured plan sends
- *  `required` as `auto` (the model may then answer without a call), or refuses the tools outright. The round's own
- *  request carries the same plan, so a caller's fallback and the wire agree. */
+/** Does a forced round with these tools go out forced on this connection? `false` where the tools planner sends
+ *  `required` as `auto` (the model may then answer without a call), or the route or the structured plan refuses the
+ *  tools outright. The round's own request carries the same plans, so a caller's fallback and the wire agree. */
 export function forcesToolRound(connection: Resolved<"chat">, tools: readonly WireTool[]): boolean {
-  const plan = planStructuredFor(connection, { tools, toolChoice: FORCED_TOOL_CHOICE });
-  return plan.ok && plan.toolChoice?.mode === FORCED_TOOL_CHOICE.mode;
+  const proposal = planTools(connection, { tools, toolChoice: FORCED_TOOL_CHOICE });
+  if (!proposal.ok) {
+    return false;
+  }
+  const [demanded] = proposal.candidates;
+  return demanded.trait === "forced" && planStructuredFor(connection, { tools: demanded.option.tools, toolChoice: demanded.option.choice }).ok;
 }
 
 /** Does this connection carry any structured payload at all (a native format, or one tool)? A caller asks before

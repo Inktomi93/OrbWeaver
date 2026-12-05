@@ -469,15 +469,18 @@ export async function driveChat(cell: Wire | ChatRoute, options: ChatArmOptions)
 export async function observeChatArm(cell: Wire | ChatRoute): Promise<{ readonly resolved: Capability; readonly body: JsonValue }> {
   const route = routeOf(cell);
   const script: ChatScript = { deltas: ["Con", "form", "ance."], stop: "stop", tokensIn: 11, tokensOut: 7 };
+  // A counter of its own, so both packages' observations mint the same ids: the module's shared counter has drawn as
+  // many ids as the suites that ran before this one in the same worker, which differs between the two packages.
+  const ownIds = { ids: createSeededIds() };
   // The scripted reply belongs to the wire that spends it. An agent-sdk turn spends the spawned scenario's plan, so
   // building a hosted plan there leaves it unused and its disposal error outranks the turn's own result.
   if (route.wire === "agent-sdk") {
-    await using sdk = await conformanceRoot({ sdkSpawn: physicalSdkScenario({ frames: agentSdkFrames(script, modelForWire(route.wire)) }).spawn });
+    await using sdk = await conformanceRoot({ ...ownIds, sdkSpawn: physicalSdkScenario({ frames: agentSdkFrames(script, modelForWire(route.wire)) }).spawn });
     return await observationOf(sdk, route, script);
   }
   using plans = new DisposableStack();
   const providerFetch = plans.use(scriptedResponses([(): Response => eventResponse(hostedScript(route, script))])).execute;
-  await using root = await conformanceRoot({ providerFetch });
+  await using root = await conformanceRoot({ ...ownIds, providerFetch });
   return await observationOf(root, route, script);
 }
 

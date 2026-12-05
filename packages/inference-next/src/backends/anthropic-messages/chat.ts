@@ -30,6 +30,7 @@ import { resolveCachePolicy } from "#src/plan/cache.ts";
 import { requireComposedTurn } from "#src/plan/compose.ts";
 import { ANTHROPIC_OFF_THINKING } from "#src/plan/reasoning.ts";
 import { structuredChatResult } from "#src/plan/reply.ts";
+import { spellSampling } from "#src/plan/sampling.ts";
 import { providerErrorFromHttp, withSchemaRejection } from "../http/error-classify.ts";
 import { observeChatResult } from "../http/generation-observation.ts";
 import { turnAbortSignal } from "../http/idle-timeout.ts";
@@ -173,7 +174,10 @@ function anthropicOptions(
     ...anthropicStructuredOptions(plan),
   };
   return {
-    ...standardSampling(knobs.sampling, knobs.maxOutputTokens),
+    ...standardSampling(
+      spellSampling(turn.sampling, { sampling: knobs.sampling, thinking: turn.reasoning.resolved.enabled }, warnings).options,
+      knobs.maxOutputTokens,
+    ),
     ...plannedOptions(plan, { cacheLastTool: toolCache }),
     providerOptions: { [ANTHROPIC_KEY]: anthropic },
   };

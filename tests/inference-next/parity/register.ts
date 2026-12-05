@@ -159,6 +159,18 @@ export const DIVERGENCE_REGISTER: readonly RegisterEntry[] = [
     observable: { kind: "fixture" },
   },
   {
+    item: 4759,
+    fixture: "a Messages or Google turn whose capability states a sampler the wire has no field for",
+    expected: "the sampler is not sent and the turn names it in a `sampling_knob_dropped` warning, as `/responses` and the agent-sdk already do",
+    source:
+      "the Messages API and Gemini `generationConfig` request references, neither of which has a min-p field; the carriage table in `packages/inference-next/src/plan/sampling.ts` states each api's fields",
+    old: {
+      kind: "still-differs",
+      why: "the old package hands the whole resolved sampling to the V4 options builder, which reads only the fields the V4 options model, so the sampler is lost with no warning; it is frozen",
+    },
+    observable: { kind: "fixture" },
+  },
+  {
     item: 4741,
     fixture: "a Claude connection that declares text-only input",
     expected: "the declaration stands: a declared text-only Claude resolves text-only, because declared outranks every lower tier",

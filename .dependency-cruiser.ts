@@ -1035,6 +1035,10 @@ const TEST_CONSTANT_HOMES = {
     "composeTurn, composeRefusalError, CONFLICT_ROWS, rowsFor, rowMatches, fallbackWarning and ComposeAsk: the axis composer and its conflict table, which each row case, the completeness property and the mutation target drive, and which no inference door forwards because only the backends compose a turn",
   "packages/inference-next/src/plan/reasoning.ts":
     "planReasoning: the reasoning planner whose suite pins each chat api's spelling, which no inference door forwards because only compose and the agent-sdk backend plan reasoning",
+  "packages/inference-next/src/plan/tools.ts":
+    "planTools and ToolsAsk: the tools planner whose suite pins each wire's tool carriage, which no inference door forwards because only compose and the forced round plan tools",
+  "packages/inference-next/src/plan/sampling.ts":
+    "planSampling and spellSampling: the sampling planner and its writer, whose suite pins each chat api's carriage, which no inference door forwards because only compose and the backends plan and spell samplers",
   "packages/inference-next/src/plan/turns.ts":
     "planTurns, agentSdkTurn and TurnsAsk: the turns planner whose suite pins each chat api's trailing-row plan, which no inference door forwards because only compose and the agent-sdk backend plan a turn",
   "packages/inference-next/src/contract/runtime.ts":

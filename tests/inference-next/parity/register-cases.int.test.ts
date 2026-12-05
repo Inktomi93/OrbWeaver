@@ -1,5 +1,6 @@
 // @subject tests/inference-next/parity/register.ts
-// The register's executable half: the entries with a `still-differs` old package that a request can actually observe, 4666, 4688 and 4722.
+// The register's executable half: the entries with a `still-differs` old package that a request can actually observe, 4666, 4688, 4722
+// and 4759.
 // 4688's tool carries `inputExamples` into the V4 call and the old package's compatible wire drops them with no warning.
 // The case drives the same tool through BOTH packages' real roots: the old column records the drop, and the new column
 // is the register's expected value, so a port that re-inherits the silence fails here.
@@ -128,4 +129,33 @@ test("4666, old column: a dated snapshot misses the explicit-cache cell and a da
   expect(present(await turnsOf("gpt-5.5")).promptCacheRetentions).toEqual(["24h"]);
   expect(present(await turnsOf("gpt-6.2-sol-2026-11-20")).explicitPromptCache).not.toBe(true);
   expect(present(await turnsOf("gpt-5-5")).promptCacheRetentions).not.toEqual(["24h"]);
+});
+
+// 4759: a sampler the capability states but the wire has no field for. The old package's V4 options builder reads only
+// the modelled fields, so the sampler vanishes; the rebuilt sampling plan names it.
+// Thinking off, because a thinking Claude turn withholds the temperature the cases use as their control.
+const UNCARRIED_SAMPLER = { minP: 0.05 } as const;
+const SAMPLER_WIRES = ["anthropic-messages", "google-generative-ai"] as const;
+
+function namesMinP(events: readonly { readonly kind: string }[]): boolean {
+  return events.some((event) => event.kind === "warning" && "message" in event && typeof event.message === "string" && event.message.includes("minP"));
+}
+
+test.each(SAMPLER_WIRES)("4759, old column: a stated min-p is lost on the %s wire with no warning", async (wire) => {
+  const capability = oldChatCapability({ sampling: { temperature: { min: 0, max: 1 }, minP: { min: 0, max: 1 } } });
+  const turn = await driveOld(wire, { script: SCRIPT, capability, params: { ...UNCARRIED_SAMPLER, temperature: 0.5, effort: "none" } });
+  expect(turn.captured.length).toBeGreaterThan(0);
+  // The control: the stated temperature reaches the body, so the sampling did resolve.
+  expect(JSON.stringify(turn.captured[0])).toContain("0.5");
+  expect(JSON.stringify(turn.captured[0])).not.toContain("0.05");
+  expect(namesMinP(turn.turn.events)).toBe(false);
+});
+
+test.each(SAMPLER_WIRES)("4759, new column: a stated min-p on the %s wire is named in a drop warning", async (wire) => {
+  const capability = chatCapability({ sampling: { temperature: { min: 0, max: 1 }, minP: { min: 0, max: 1 } } });
+  const turn = await driveChat(wire, { script: SCRIPT, capability, params: { ...UNCARRIED_SAMPLER, temperature: 0.5, effort: "none" } });
+  expect(turn.captured.length).toBeGreaterThan(0);
+  expect(JSON.stringify(turn.captured[0])).toContain("0.5");
+  expect(JSON.stringify(turn.captured[0])).not.toContain("0.05");
+  expect(namesMinP(turn.turn.events)).toBe(true);
 });

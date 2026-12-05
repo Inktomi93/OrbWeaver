@@ -5,8 +5,9 @@
 
 import type { CachePolicy, ChatApi, EffortLevel, ReasoningDisplayMode, ResolvedWarning, Wire, WireSchemaViolation } from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
-import type { ToolChoice } from "./chat.ts";
-import type { ResolvedChatKnobs, ResolvedReasoning, ResolvedSampling } from "./resolve.ts";
+import type { ToolChoice, WireTool } from "./chat.ts";
+import type { ResolvedChatKnobs, ResolvedReasoning } from "./resolve.ts";
+import type { SamplingPlan } from "./sampling.ts";
 import type { StructuredPlan } from "./structured.ts";
 
 /** The axes compose combines. The order is the fixed priority list: where two legal combinations differ, the one that
@@ -188,8 +189,10 @@ export interface PlannedChatBody {
 
 // ── tools ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
+/** The caller's tools as they ride and the tool choice they ride under, both as `plan/tools.ts` chose them: no tools
+ *  where none ride, and `auto` where a forced choice gave way or the caller stated none. */
 export interface ToolsOption {
-  /** The tool choice the structured planner is handed: the caller's, or `auto` where a forced one gave way. */
+  readonly tools: readonly WireTool[] | undefined;
   readonly choice: ToolChoice | undefined;
 }
 
@@ -213,6 +216,12 @@ export type Candidates<Option, Trait> = readonly [
 export type Proposal<Option, Trait> =
   | { readonly ok: true; readonly candidates: Candidates<Option, Trait> }
   | { readonly ok: false; readonly reasons: readonly [string, ...string[]] };
+
+/** The tools planner's answer. A route that cannot carry the caller's tools refuses with the structured violation the
+ *  client maps, beside its reasons. */
+export type ToolsProposal =
+  | { readonly ok: true; readonly candidates: Candidates<ToolsOption, ToolTrait> }
+  | { readonly ok: false; readonly reasons: readonly [string, ...string[]]; readonly violations: readonly [WireSchemaViolation, ...WireSchemaViolation[]] };
 
 // ── conflict rows ──────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -288,7 +297,8 @@ export interface ComposedTurn<A extends ChatApi> {
    *  `features.betaChatPath` builds it against that route. */
   readonly betaRoute: boolean;
   readonly cache: CachePolicy;
-  readonly sampling: ResolvedSampling;
+  /** Where each sampler rides; the backend spells it with `spellSampling` once the turn's values are final. */
+  readonly sampling: SamplingPlan;
   readonly chosen: ChosenAxes;
   readonly fallbacks: readonly Fallback[];
   /** Every warning the chosen combination raised: the knob funnel's, the cache policy's, the chosen candidates', the

@@ -25,6 +25,8 @@ import type { ExplicitCachePlan, OpenRouterRouting } from "#src/contract/wire.ts
 import { resolveCachePolicy } from "#src/plan/cache.ts";
 import { plannedChatBody, requireComposedTurn } from "#src/plan/compose.ts";
 import { structuredChatResult } from "#src/plan/reply.ts";
+import type { SpelledSampling } from "#src/plan/sampling.ts";
+import { spellSampling } from "#src/plan/sampling.ts";
 import { extractHttpErrorDiagnostic, forbiddenAsRefusal, providerErrorFromHttp, refusalWords, withSchemaRejection } from "../http/error-classify.ts";
 import { observeChatResult } from "../http/generation-observation.ts";
 import { turnAbortSignal } from "../http/idle-timeout.ts";
@@ -47,7 +49,6 @@ import { languageModelFor, OPENAI_PROVIDER_KEY, sdkKeyOf } from "./model.ts";
 import type { RawTap } from "./raw-tap.ts";
 import { chatCompletionsTap, foldTap } from "./raw-tap.ts";
 import { isMandatoryReasoningRejection } from "./reasoning.ts";
-import { wireSampling } from "./sampling.ts";
 import { resolveBannedPhrases, resolveWordBias } from "./tokens.ts";
 
 /** llama.cpp server refuses `tools[]` under `--no-jinja` while its `/props` still reports the template's tool
@@ -164,7 +165,8 @@ type CompatibleSpelling = Extract<ChatCompletionsReasoningSpelling, { readonly c
 interface TurnKnobs<S extends ChatCompletionsReasoningSpelling = ChatCompletionsReasoningSpelling> {
   readonly automaticCache: ExplicitCachePlan | null;
   readonly knobs: ResolvedChatKnobs;
-  readonly sampling: ReturnType<typeof wireSampling>;
+  /** The samplers as the planned spelling writes them: the V4 options and the row's own body fields. */
+  readonly sampling: SpelledSampling;
   /** The composed reasoning spelling (`plan/reasoning.ts`): OpenRouter's block, or the compatible word and switches. */
   readonly reasoning: S;
   /** The turn's tools, tool choice and structured payload as composed. */
@@ -203,7 +205,7 @@ function openAiCompatibleShape(turn: TurnKnobs<CompatibleSpelling>, key: string)
   };
   return {
     options: {
-      ...standardSampling(sampling.v4, knobs.maxOutputTokens),
+      ...standardSampling(sampling.options, knobs.maxOutputTokens),
       ...(effort !== undefined ? { reasoning: effort } : {}),
       ...plannedOptions(turn.plan),
       providerOptions,
@@ -241,7 +243,7 @@ function openAiNativeShape(turn: TurnKnobs<CompatibleSpelling>, implicit: Implic
   };
   return {
     options: {
-      ...standardSampling(sampling.v4, knobs.maxOutputTokens),
+      ...standardSampling(sampling.options, knobs.maxOutputTokens),
       ...(effort !== undefined ? { reasoning: effort } : {}),
       ...plannedOptions(turn.plan),
       providerOptions,
@@ -460,7 +462,7 @@ function openRouterShape(req: OpenAiCompatChatRequest, turn: TurnKnobs<OpenRoute
   };
   return {
     options: {
-      ...standardSampling(sampling.v4, includeReasoning ? knobs.maxOutputTokens : knobs.replayMaxOutputTokens),
+      ...standardSampling(sampling.options, includeReasoning ? knobs.maxOutputTokens : knobs.replayMaxOutputTokens),
       ...plannedOptions(turn.plan),
       providerOptions,
     },
@@ -748,11 +750,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
   const turnKnobs: TurnKnobs = {
     automaticCache,
     knobs,
-    sampling: wireSampling(sampling, connection.features, {
-      dialect,
-      warnings,
-      turn: { thinking: composed.reasoning.resolved.enabled, speakerNames: req.speakerNames },
-    }),
+    sampling: spellSampling(composed.sampling, { sampling, thinking: composed.reasoning.resolved.enabled, speakerNames: req.speakerNames }, warnings),
     reasoning: composed.reasoning.spelling,
     plan: structured,
     parallelOff: disablesParallelToolCalls(req, structured, generation, warnings),
