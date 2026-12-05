@@ -26,7 +26,7 @@ import {
   viewerTimeZone,
 } from "#lib";
 import { holdRoomForSend, subscribeUserMessageCommitted } from "#state";
-import { providerFailureReason } from "../lib/provider-failure-reason.ts";
+import { providerFailureReason, uncomposableOf } from "../lib/provider-failure-reason.ts";
 import { clearReplyFailure, recordReplyFailure } from "../lib/reply-failure.ts";
 import { SEND_FAILED_TITLE } from "../lib/send-failure-copy.ts";
 
@@ -59,7 +59,10 @@ function stateSendFailure(chatId: ChatId, error: unknown, landed: boolean, viewe
     recordReplyFailure(chatId, error);
     return;
   }
-  const description = providerFailureReason({ reason: trpcErrorReason(error), message: trpcErrorMessage(error) }, viewerIsHost);
+  const description = providerFailureReason(
+    { reason: trpcErrorReason(error), message: trpcErrorMessage(error), uncomposable: uncomposableOf(error) },
+    viewerIsHost,
+  );
   notify.error(description === null ? title : { title, description });
 }
 

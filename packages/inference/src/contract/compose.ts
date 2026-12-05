@@ -3,7 +3,16 @@
 // the chat api: every api belongs to one wire, and the one wire with two (`openai-compat`) spells each differently, so
 // each backend reads exactly the arm of the api it serves.
 
-import type { CachePolicy, ChatApi, EffortLevel, ReasoningDisplayMode, ResolvedWarning, Wire, WireSchemaViolation } from "@orb/contracts/inference";
+import type {
+  CachePolicy,
+  ChatApi,
+  ConflictRowId,
+  EffortLevel,
+  ReasoningDisplayMode,
+  ResolvedWarning,
+  Wire,
+  WireSchemaViolation,
+} from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
 import type { ToolChoice, WireTool } from "./chat.ts";
 import type { ResolvedChatKnobs, ResolvedReasoning } from "./resolve.ts";
@@ -233,22 +242,6 @@ export type ToolsProposal = Proposal<ToolsOption, ToolTrait>;
 /** A route fact a row reads beside its traits; a `Record` of predicates in `plan/compose.ts` answers each. */
 const ROUTE_FACTS = ["any-route", "prefill-suppresses-thinking", "requires-reasoning-off", "tools-uncarried"] as const;
 export type RouteFact = (typeof ROUTE_FACTS)[number];
-
-export const CONFLICT_ROW_IDS = [
-  "prefill-stamp-with-tools",
-  "prefill-suppresses-thinking",
-  "manual-thinking-forced-choice",
-  "manual-thinking-forced-carrier",
-  "prefill-native-format",
-  "prefill-native-format-with-tools",
-  "prefill-with-thinking",
-  "reasoning-forbids-tools",
-  "reasoning-forbids-tool-carriers",
-  "tools-uncarried-offered",
-  "tools-uncarried-required",
-  "continue-uncarried",
-] as const;
-export type ConflictRowId = (typeof CONFLICT_ROW_IDS)[number];
 
 type NoVehicleCause = Extract<WireSchemaViolation, { kind: "no-vehicle" }>["cause"];
 

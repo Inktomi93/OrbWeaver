@@ -102,7 +102,7 @@ test.for(WIRE_NAMES)(
       }
       const error = composeRefusalError(refused, route.connection, ROUTE_LABEL);
       expect(error).toBeInstanceOf(ProviderError);
-      expect(error).toMatchObject({ kind: "invalid", detail: SCHEMA_REJECTED_DETAIL });
+      expect(error).toMatchObject({ kind: "uncomposable", detail: SCHEMA_REJECTED_DETAIL });
     }
     // Control: the wire's route that carries tools composes the same forced ask.
     const carrying = await planRoute(root, { providerId: CHAT_WIRES[wire].provider, capability: wire === "agent-sdk" ? {} : { tools: { parallel: true } } });
@@ -285,7 +285,7 @@ test("a tools refusal reaches the turn as the structured violation the client ma
   }
   const error = composeRefusalError(refused, toollessRoute.connection, ROUTE_LABEL);
   expect(error).toBeInstanceOf(ProviderError);
-  expect(error).toMatchObject({ kind: "invalid", detail: SCHEMA_REJECTED_DETAIL });
+  expect(error).toMatchObject({ kind: "uncomposable", detail: SCHEMA_REJECTED_DETAIL });
 });
 
 test("a forced round asks the tools planner: a toolless route and a model that refuses forcing both say no", async () => {

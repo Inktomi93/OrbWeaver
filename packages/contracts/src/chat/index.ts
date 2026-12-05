@@ -117,7 +117,6 @@ export type {
   TurnOrigin,
 } from "./bus.ts";
 export {
-  AUTO_ROUTE_DETAIL_KEY,
   AUTOMATION_DEPTH_HARD_CAP,
   CHAT_BUS_EVENT_TYPES,
   CHAT_NOT_HOST_OP_CODE,
@@ -145,6 +144,7 @@ export {
   TURN_INITIATORS,
   TURN_LOCKED_OP_CODE,
   TURN_ROOM_CLOSING_OP_CODE,
+  UNCOMPOSABLE_FAILURE_REASON,
   USER_MACRO_UNKNOWN_PICK_OP_CODE,
 } from "./bus.ts";
 export type { CardFrameMintRequest, CardFrameMintResponse } from "./card-frame.ts";

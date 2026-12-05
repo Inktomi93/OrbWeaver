@@ -1120,9 +1120,9 @@ function stoppedForCap(calls: readonly ToolCallInput[], finishReason: ChatResult
 // itself ending mid-turn, and `max_output` is the model spending its whole output cap without writing anything: both are
 // a reply that does not exist, so the build ends `truncated`, never claiming one and never blaming the provider.
 // `provider-failed` is the provider down, overloaded or stalled, or refusing the connection's credentials, account or
-// model, which the user fixes on the connection. A prompt past the window is also the provider's refusal, but the record
-// can fix it: the step compacts and sends again (`runStep`), and an overflow that reaches this far has nothing left to
-// compact. A request the provider refused as malformed, and a refusal of the content, stay a failed build, so `null`.
+// model, or a turn no route of the connection composes (`uncomposable`), which the user fixes on the connection. A
+// prompt past the window is also the provider's refusal, but the record can fix it: the step compacts and sends again
+// (`runStep`), and an overflow that reaches this far has nothing left to compact. A request the provider refused as malformed, and a refusal of the content, stay a failed build, so `null`.
 function providerEnd(kind: ProviderErrorKind): Extract<BuildStop["end"], "provider-failed" | "truncated"> | null {
   switch (kind) {
     case "truncated":
@@ -1134,6 +1134,7 @@ function providerEnd(kind: ProviderErrorKind): Extract<BuildStop["end"], "provid
     case "billing":
     case "model_unavailable":
     case "context_overflow":
+    case "uncomposable":
       return "provider-failed";
     case "invalid":
     case "moderation":

@@ -302,7 +302,7 @@ test("a delivered trailing assistant row on a model that refuses prefill is a ty
     .catch((error: unknown) => error);
 
   expect(refused).toBeInstanceOf(ProviderError);
-  expect(refused).toMatchObject({ kind: "invalid", retryable: false });
+  expect(refused).toMatchObject({ kind: "uncomposable", retryable: false });
   expect(recorded).toHaveLength(0);
 });
 

@@ -4,7 +4,7 @@
 // sent there fails the case. A pinned connection and a one-route row are never moved; a pin's refusal says whether
 // auto would carry the turn.
 // @subject packages/inference/src/route/select.ts
-import type { ChatApi, DeclaredCapability, ProviderId } from "@orb/contracts/inference";
+import type { ChatApi, ConflictRowId, DeclaredCapability, ProviderId } from "@orb/contracts/inference";
 import { declaredCapabilitySchema, providerIdSchema, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import { statedIntent } from "@orb/contracts/preset";
@@ -13,7 +13,7 @@ import { forcesToolRound, generationOf, ProviderError } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { openAiResponsesServer, openAiServer } from "@orb/testkit/node/helpers";
-import type { ConflictRow, ConflictRowId } from "#inference/contract/compose.ts";
+import type { ConflictRow } from "#inference/contract/compose.ts";
 import { CONFLICT_ROWS } from "#inference/plan/compose.ts";
 import { routedChatRequest } from "#inference/route/select.ts";
 import { createRuntimeRoot, generationCapability, RUNTIME_ENDPOINT, wireConnection } from "../roles/runtime.fixtures.ts";
@@ -217,7 +217,7 @@ test("a turn no offered route carries is refused naming each route and what coll
     features: { detectServer: false },
   });
   const error = await refused({ providerId: VLLM, model: "qwen3-32b", declared }, { tools: [LOOKUP], params: { effort: "high" } });
-  expect(error.kind).toBe("invalid");
+  expect(error.kind).toBe("uncomposable");
   // Each route is named with the row that collided there, and each route's collision carries its cause for the client.
   expect(error.message).toContain("chat-completions: ");
   expect(error.message).toContain("responses: ");
@@ -276,7 +276,9 @@ test("a pinned turn no route of its row carries says auto would not carry it eit
   const error = await refused(pinned, { tools: [LOOKUP], params: { effort: "high" } });
   expect(error.message.split(REASONING_FORBIDS_TOOLS.reason).length - 1).toBe(1);
   expect(error.violations).toEqual([{ kind: "no-vehicle", mode: "guided-decoding", cause: "tools-with-reasoning" }]);
-  expect(error.routeOffer).toEqual({ pinned: "chat-completions", auto: null });
+  expect(error.kind).toBe("uncomposable");
+  expect(error.retryable).toBe(false);
+  expect(error.uncomposable).toEqual({ pinned: "chat-completions", auto: null, conflicts: [REASONING_FORBIDS_TOOLS.id] });
   // Positive control: the same pin with thinking off carries the tools on its own route.
   expect((await send(pinned, { tools: [LOOKUP], params: { effort: "none" } }, "chat-completions")).api).toBe("chat-completions");
 });

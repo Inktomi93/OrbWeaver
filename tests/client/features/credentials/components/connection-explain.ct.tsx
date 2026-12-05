@@ -1,17 +1,23 @@
 // @subject packages/client/src/features/credentials/components/connection-explain.tsx
 // The connection page's read-only block is the resolver's own answer: it names the value a turn would send for the
 // selected task with the source that decided it, and states the size of a guess. A declared window and a catalog
-// window therefore read different source words.
+// window therefore read different source words. Behind a disclosure it walks every fact of every kind, the winner with
+// its evidence and every attempt it beat.
 
 import { connectionSummary, tokens } from "@orb/client/lib";
-import { builtinProvider, GENERATION_FLOOR, providerIdSchema } from "@orb/contracts/inference";
+import { builtinProvider, GENERATION_FLOOR, leafIdOf, providerIdSchema } from "@orb/contracts/inference";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { createServerHarness } from "@orb/testkit/node/composed";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { EXPLAIN_ROWS } from "#client/features/credentials/lib/connection-explain-model.ts";
-import { CONNECTION_EXPLAIN_LABEL, CONNECTION_EXPLAIN_SOURCES, connectionExplainGuess } from "#client/features/credentials/lib/credentials-names.ts";
+import {
+  CONNECTION_EXPLAIN_LABEL,
+  CONNECTION_EXPLAIN_LEAVES_NAME,
+  CONNECTION_EXPLAIN_SOURCES,
+  connectionExplainGuess,
+} from "#client/features/credentials/lib/credentials-names.ts";
 import type { ConnectionsListStory } from "./_connections-list-stories.tsx";
 
 const STORY = "tests/client/features/credentials/components/_connections-list-stories/ConnectionsListStory";
@@ -224,5 +230,87 @@ for (const { label, viewport, touch } of WIDTHS) {
       await expect(stated.getByText(tokens(DECLARED_WINDOW), { exact: true })).toBeVisible();
       await expect(stated.getByText(connectionExplainGuess("window", tokens(DECLARED_WINDOW)), { exact: true })).toHaveCount(0);
     });
+  });
+}
+
+/** Open the walk. The editor scrolls inside its own pane, so the trigger is reached by keyboard, as a row is. */
+async function openLeaves(block: Locator): Promise<void> {
+  const trigger = block.getByRole("button", { name: CONNECTION_EXPLAIN_LEAVES_NAME, exact: true });
+  await trigger.focus();
+  await trigger.press("Enter");
+  await expect(trigger).toHaveAttribute("aria-expanded", "true");
+}
+
+for (const { label, viewport, touch } of WIDTHS) {
+  test.describe(`every fact at ${label} width`, () => {
+    test.use({ viewport, isMobile: touch, hasTouch: touch });
+
+    // The disclosure walks every fact: the winner with its evidence and the attempts it beat. A window only the router's
+    // catalog states wins over the floor's guess, and the catalog snapshot names where it can be checked.
+    test("a fact lists the source that decided it with its evidence, and the guess it beat", async ({ mount, page }) => {
+      const providerFetch = wire();
+      await using root = await createServerHarness({
+        secretBoxKey: Buffer.alloc(32, 17),
+        startJobs: false,
+        providerFetch,
+        networkExecution: { fetch: providerFetch, resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
+      });
+      const caller = await root.internalCallerFor(root.ownerId);
+      const routerCredential = await caller.credentials.add({ provider: "openrouter", key: "synthetic-explain-key" });
+      const routerRow = await caller.connection.create({ providerId: "openrouter", credentialId: routerCredential.id, baseUrl: null, model: HOSTED_MODEL });
+      await caller.connection.capabilities({ connectionId: routerRow.id });
+      const directCredential = await caller.credentials.add({ provider: "deepseek", key: "synthetic-sibling-key" });
+      const directRow = await caller.connection.create({ providerId: "deepseek", credentialId: directCredential.id, baseUrl: null, model: SIBLING_MODEL });
+      await routeTrpc(page, serveCorpusProcedures(caller, SERVED));
+
+      await mount<typeof ConnectionsListStory>(STORY, {});
+      await openConnection(page, connectionSummary(await caller.connection.get({ connectionId: directRow.id })));
+      const block = page.locator('[data-slot="connection-explain"]');
+      await openLeaves(block);
+      const window = block.locator(`[data-slot="connection-explain-leaf"][data-fact="${leafIdOf({ keys: ["context", "window"] })}"]`);
+      await expect(window).toBeVisible();
+      const winner = window.locator('[data-slot="connection-explain-attempt"][data-won="true"]');
+      await expect(winner).toHaveCount(1);
+      await expect(winner).toContainText(CONNECTION_EXPLAIN_SOURCES["sibling-route"]);
+      await expect(winner.locator('[data-slot="connection-explain-cite"]')).not.toBeEmpty();
+      await expect(window.locator('[data-slot="connection-explain-attempt"][data-won="false"]').first()).toContainText(
+        CONNECTION_EXPLAIN_SOURCES["kind-floor"],
+      );
+      const box = await window.boundingBox();
+      expect((box?.x ?? Number.POSITIVE_INFINITY) + (box?.width ?? 0)).toBeLessThanOrEqual(viewport.width);
+    });
+
+    // A connection that runs no turn still has facts: an embedder's and a reranker's are walked the same way.
+    for (const kind of ["embedding", "rerank"] as const) {
+      test(`a ${kind} connection explains every fact`, async ({ mount, page }) => {
+        const providerFetch = wire();
+        await using root = await createServerHarness({
+          secretBoxKey: Buffer.alloc(32, 17),
+          startJobs: false,
+          providerFetch,
+          networkExecution: { fetch: providerFetch, resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
+        });
+        const caller = await root.internalCallerFor(root.ownerId);
+        const row = await caller.connection.create({
+          providerId: "vllm",
+          credentialId: null,
+          baseUrl: "http://127.0.0.1:8000/v1",
+          model: LOCAL_MODEL,
+          label: `Own ${kind} box`,
+          allowBackground: true,
+          declared: { kind, features: { detectServer: false } },
+        });
+        await routeTrpc(page, serveCorpusProcedures(caller, SERVED));
+
+        await mount<typeof ConnectionsListStory>(STORY, {});
+        await openConnection(page, connectionSummary(await caller.connection.get({ connectionId: row.id })));
+        const block = page.locator('[data-slot="connection-explain"]');
+        await openLeaves(block);
+        const window = block.locator(`[data-slot="connection-explain-leaf"][data-fact="${leafIdOf({ keys: ["maxInputTokens"] })}"]`);
+        await expect(window.locator('[data-slot="connection-explain-attempt"][data-won="true"]')).toHaveCount(1);
+        // A turn's summary rows describe a generation turn only.
+        await expect(block.locator('[data-slot="connection-explain-row"]')).toHaveCount(0);
+      });
+    }
   });
 }

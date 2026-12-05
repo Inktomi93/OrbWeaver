@@ -116,7 +116,7 @@ are the route's.
 | reasoning | modes, effort, budget | **no** | `applied-effort` read-back + funnel policy | partial | 4669 |
 | turns | prefill, roles, system | **no** | history builders | — | 4669 |
 | cache | `CachePolicy` | **yes** (`explicitCachePlan`) | marker placement | — | Google resource decided against |
-| failure | `PROVIDER_ERROR_KINDS` (thirteen, closed) and `WARNING_CODE` with per-code payloads | — | — | the tRPC mapping and the client's refusal copy | the vocabulary is typed and already crosses into the app |
+| failure | `PROVIDER_ERROR_KINDS` (closed) and `WARNING_CODE` with per-code payloads | — | — | the tRPC mapping and the client's refusal copy | the vocabulary is typed and crosses into the app |
 | limits | window, maxInput, maxTokens | data | — | — | the record |
 | modalities | `input`, `output.modalities` | data | — | — | 4662: two unread fields |
 | embedding / rerank | own shapes | data | per wire | per wire | 4666, 4676 |
@@ -185,12 +185,12 @@ different axis with its own control.
 
 ## Errors, warnings and logs
 
-The vocabulary is typed. `PROVIDER_ERROR_KINDS` is a closed tuple (`packages/inference/src/contract/errors.ts:24`)
-and already crosses into the app: the tRPC mapping, subscriptions, the credential revoke path and the
-buddy loop. `WARNING_CODE` (`packages/contracts/src/inference/warnings.ts`) is a closed enum whose detailed
-members carry their own payload, so a dropped sampler knob names the knob, the partial value and the cause.
-An error's kind is the code the client maps to copy and the retry and credential guard act on, never a string
-a user sees. The one deliberate exception is context overflow, where a 400's only signal is prose: a named
+The vocabulary is typed. `PROVIDER_ERROR_KINDS` is a closed tuple (`packages/inference/src/contract/errors.ts`)
+read by the tRPC mapping, the credential revoke path and the buddy loop. `WARNING_CODE`
+(`packages/contracts/src/inference/warnings.ts`) is a closed enum whose detailed members carry a
+payload: a dropped sampler knob names itself, the partial value and the cause. An error's kind is the code
+the client maps to copy and the retry and credential guard act on, never a string a user sees; a turn no
+route composes is `uncomposable`, its routes and rows as data (`uncomposableDetail`). The one deliberate exception is context overflow, where a 400's only signal is prose: a named
 parse (`overflowsContext` in `packages/inference/src/backends/http/error-classify.ts`), not a pattern to
 copy.
 

@@ -2,13 +2,13 @@
 // walks the product of routes and asks to show that every turn either composes to a combination no row matches, with
 // each fallback named by the row that required it, or refuses naming what collided.
 // @subject packages/inference/src/plan/compose.ts
-import type { ChatApi, Wire } from "@orb/contracts/inference";
+import type { ChatApi, ConflictRowId, Wire } from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import { ProviderError } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import fc from "fast-check";
-import type { ComposedTurn, ComposeRefusal, ConflictRowId } from "#inference/contract/compose.ts";
+import type { ComposedTurn, ComposeRefusal } from "#inference/contract/compose.ts";
 import { COMPOSE_AXES } from "#inference/contract/compose.ts";
 import { SCHEMA_REJECTED_DETAIL } from "#inference/contract/errors.ts";
 import type { ComposeAsk } from "#inference/plan/compose.ts";
@@ -210,7 +210,7 @@ const ROW_CASES: { readonly [Id in ConflictRowId]: (root: Root) => Promise<void>
     });
     const error = composeRefusalError(refused, route.connection, ROUTE_LABEL);
     expect(error).toBeInstanceOf(ProviderError);
-    expect(error).toMatchObject({ kind: "invalid", retryable: false, model: route.connection.model, detail: SCHEMA_REJECTED_DETAIL });
+    expect(error).toMatchObject({ kind: "uncomposable", retryable: false, model: route.connection.model, detail: SCHEMA_REJECTED_DETAIL });
     expect(error.violations).toEqual(refused.violations);
     expect(error.message).toMatch(/reasoning × tools: tool calls on this API route require reasoning off/u);
     // Control: the same tools with reasoning off compose.
@@ -307,7 +307,7 @@ test("a route whose model takes no prefill refuses a trailing assistant row befo
   });
   // A planner's own refusal carries its reasons and no schema detail: nothing about the payload was refused.
   const error = composeRefusalError(refusal(refused), route.connection, ROUTE_LABEL);
-  expect(error).toMatchObject({ kind: "invalid", retryable: false, model: route.connection.model, detail: undefined });
+  expect(error).toMatchObject({ kind: "uncomposable", retryable: false, model: route.connection.model, detail: undefined });
   expect(error.message).toContain("this model does not accept assistant message prefill");
 });
 

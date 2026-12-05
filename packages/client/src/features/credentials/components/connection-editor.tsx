@@ -40,7 +40,7 @@ import {
   purposeNotes,
   servableRoles,
 } from "../lib/connection-editor-model.ts";
-import { explainedTask, generationTasksOf } from "../lib/connection-explain-model.ts";
+import { explainedTask } from "../lib/connection-explain-model.ts";
 import type { FactRow } from "../lib/connection-fact-model.ts";
 import { withDeclaredOverride, withoutDeclaredOverride } from "../lib/connection-fact-model.ts";
 import { CONNECTION_PROVIDER_FIELD_NAME } from "../lib/connections-copy.ts";
@@ -156,15 +156,14 @@ function AvailableConnectionEditorBody({
 }): ReactElement {
   const { data: capabilityView } = useSuspenseQuery(trpc.connection.capabilities.queryOptions({ connectionId }));
   // The Advanced rows read their source from the resolver's explanation of the task the explain block shows, the same
-  // cached answer, so a fact never names one source in the block and another in its row. A row that serves no generation
-  // task has no explanation and none of its rows is one the resolver explains. The pick is plain state, so the picker names
+  // cached answer, so a fact never names one source in the block and another in its row; a row reads an explanation of
+  // its own kind only. The pick is plain state, so the picker names
   // it at once. Only the read follows a deferred copy: its new explanation suspends the deferred render, and the editor keeps
   // the previous facts on screen until that answer lands.
   const [pickedTask, setPickedTask] = useState<Task | undefined>(undefined);
   const readPick = useDeferredValue(pickedTask);
-  const generationTasks = generationTasksOf(capabilityView.tasks);
-  const explainTask = explainedTask(pickedTask, generationTasks);
-  const readTask = explainedTask(readPick, generationTasks);
+  const explainTask = explainedTask(pickedTask, capabilityView.tasks);
+  const readTask = explainedTask(readPick, capabilityView.tasks);
   const explainTasks: readonly Task[] = readTask === undefined ? [] : [readTask];
   const [explained] = useSuspenseQueries({
     queries: explainTasks.map((task) => trpc.connection.resolveExplain.queryOptions({ connectionId, task })),

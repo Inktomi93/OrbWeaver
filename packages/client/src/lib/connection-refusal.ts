@@ -107,6 +107,15 @@ export function connectionEditorRefusalLine(refusal: ConnectionFieldRefusal, dra
   }
 }
 
+/** The door a surface beside a refused binding offers when the fix is the picked connection's context window. */
+export const SET_CONTEXT_WINDOW_NAME = "Set the context window";
+
+/** Whether a binding was refused because the picked connection's window is a guess, so its fix is that connection's
+ *  context window row. */
+export function refusesGuessedWindow(error: unknown): boolean {
+  return trpcErrorReason(error) === CONNECTION_OP_CODES.windowGuessed;
+}
+
 /** A refused role or plugin binding, said for the role it concerns (`subject`, such as "Chat"), or `null` for any other
  *  failure. `picked` names the connection that was chosen, for a caller that knows it; the picker has rolled back to the
  *  bound one, so "That connection" would point at nothing on screen. */
@@ -122,7 +131,7 @@ export function connectionBindingRefusalOf(error: unknown, subject: string, pick
     return `${picked ?? "That connection"} doesn't allow background work, which ${subject} needs. Turn it on, or pick another one.`;
   }
   if (reason === CONNECTION_OP_CODES.windowGuessed) {
-    return `${picked ?? "That connection"} states no context window, so the familiar would run on a guess. Set that connection's Context window in Settings → Connections: the fix is on the connection, not here.`;
+    return `${picked ?? "That connection"} doesn't state its context window, so the familiar would guess it and compact after every read. Set the window on that connection, or pick another model.`;
   }
   return reason === CONNECTION_OP_CODES.actorTaskUnrouted ? `This no longer uses ${subject}. Reload the page to see what it uses.` : null;
 }

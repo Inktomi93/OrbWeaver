@@ -1,7 +1,7 @@
-// The read-only explain block's view model: the facts a generation turn is built from, in the words the connection page
-// prints. Every value is the capability `resolveExplain` returned and every source is the winning attempt of the leaf
-// facts beside it, so the block never shows a value the resolver did not produce and never names a source it did not
-// record.
+// The read-only explain block's view model, in the words the connection page prints: for a generation task the summary
+// rows a turn is built from, and for every kind the walk over every fact with every attempt that touched it. Every value
+// is what `resolveExplain` returned and every source is an attempt the record holds, so the block never shows a value
+// the resolver did not produce and never names a source it did not record.
 
 import type {
   CapabilityExplanation,
@@ -13,17 +13,33 @@ import type {
   StructuredShape,
   Task,
 } from "@orb/contracts/inference";
-import { ESTIMABLE_TURNS, isGuessed, leafAt, SAMPLER_KNOBS, SYSTEM_ROW_PLACEMENT, TURNS_FLOOR, taskDef, winnerOf } from "@orb/contracts/inference";
+import {
+  ESTIMABLE_TURNS,
+  isGuessed,
+  leafAt,
+  leafIdOf,
+  leafNameOf,
+  SAMPLER_KNOBS,
+  SYSTEM_ROW_PLACEMENT,
+  TURNS_FLOOR,
+  taskDef,
+  winnerOf,
+} from "@orb/contracts/inference";
 import { samplerKnobWords } from "#lib";
 import { NOT_STATED, tokens } from "./connection-fact-model.ts";
 import {
   CONNECTION_EXPLAIN_CATALOG_MISS,
+  CONNECTION_EXPLAIN_LOST,
+  CONNECTION_EXPLAIN_MEMBER,
   CONNECTION_EXPLAIN_NO_SOURCE,
   CONNECTION_EXPLAIN_NONE_STATED,
+  CONNECTION_EXPLAIN_OUTCOMES,
   CONNECTION_EXPLAIN_SOURCES,
   CONNECTION_EXPLAIN_TOOLS_ONE,
   CONNECTION_EXPLAIN_TOOLS_PARALLEL,
   CONNECTION_EXPLAIN_TOOLS_SILENCE,
+  CONNECTION_EXPLAIN_WON,
+  connectionExplainCite,
   connectionExplainGuess,
   FACT_NAMES,
   structuredShapesLabel,
@@ -95,18 +111,98 @@ function sourceOf(winner: LeafAttempt<unknown> | undefined): string {
   return winner === undefined ? CONNECTION_EXPLAIN_NO_SOURCE : CONNECTION_EXPLAIN_SOURCES[winner.source];
 }
 
-/** The tasks a connection serves that read the facts a generation turn is built from. */
-export function generationTasksOf(tasks: readonly Task[]): readonly Task[] {
-  return tasks.filter((task) => taskDef(task).kind === "generation");
-}
-
 /** The task the explain block answers for: the one the reader picked, else `chat` when the row serves it, else the row's
- *  first generation task. The editor owns the pick and gives it to the block and to the Advanced fact rows, so they never explain two tasks. */
-export function explainedTask(picked: Task | undefined, generationTasks: readonly Task[]): Task | undefined {
-  if (picked !== undefined && generationTasks.includes(picked)) {
+ *  first task. The editor owns the pick and gives it to the block and to the Advanced fact rows, so they never explain
+ *  two tasks; a row reads an explanation only of its own kind. */
+export function explainedTask(picked: Task | undefined, tasks: readonly Task[]): Task | undefined {
+  if (picked !== undefined && tasks.includes(picked)) {
     return picked;
   }
-  return generationTasks.includes("chat") ? "chat" : generationTasks[0];
+  return tasks.includes("chat") ? "chat" : tasks[0];
+}
+
+/** Whether a task runs a generation turn, which the summary rows and the count line describe. */
+export function explainsTurn(task: Task): boolean {
+  return taskDef(task).kind === "generation";
+}
+
+/** One attempt on one fact: the source, what it did, the value it left, whether it decided the fact, and its evidence. */
+interface ExplainedAttempt {
+  /** The source and the step it wrote at: a source writes a fact once per step. */
+  readonly key: string;
+  readonly won: boolean;
+  /** {@link CONNECTION_EXPLAIN_WON} or {@link CONNECTION_EXPLAIN_LOST}, said before the source. */
+  readonly verdict: string;
+  readonly source: string;
+  readonly outcome: string;
+  readonly value: string | undefined;
+  readonly cite: string | undefined;
+}
+
+/** One fact of the record: its name, the value it stands at, and every attempt that touched it, in the record's order. */
+export interface ExplainedLeaf {
+  readonly id: string;
+  readonly name: string;
+  readonly value: string;
+  readonly attempts: readonly ExplainedAttempt[];
+}
+
+// Any kind's fact, read by its generic fields alone: the walk names no leaf and no source.
+interface WalkedLeaf {
+  readonly keys: readonly string[];
+  readonly member?: string;
+  readonly outcome: "stated" | "absent";
+  readonly value?: unknown;
+  readonly attempts: readonly LeafAttempt<unknown>[];
+}
+
+/** A value of any leaf in the walk's words: a list joined, a record as its fields, anything else as itself. */
+function walkedValue(value: unknown): string {
+  if (Array.isArray(value)) {
+    return value.length === 0 ? CONNECTION_EXPLAIN_NONE_STATED : value.map(walkedValue).join(", ");
+  }
+  if (typeof value === "object" && value !== null) {
+    return Object.entries(value)
+      .map(([key, field]) => `${key} ${walkedValue(field)}`)
+      .join("; ");
+  }
+  return String(value);
+}
+
+function explainedAttempt(attempt: LeafAttempt<unknown>): ExplainedAttempt {
+  return {
+    key: `${attempt.source}@${String(attempt.step)}`,
+    won: attempt.won,
+    verdict: attempt.won ? CONNECTION_EXPLAIN_WON : CONNECTION_EXPLAIN_LOST,
+    source: CONNECTION_EXPLAIN_SOURCES[attempt.source],
+    outcome: CONNECTION_EXPLAIN_OUTCOMES[attempt.outcome],
+    value: attempt.value === undefined ? undefined : walkedValue(attempt.value),
+    cite: attempt.cite === undefined ? undefined : connectionExplainCite(attempt.cite.cite, attempt.cite.dated),
+  };
+}
+
+function explainedLeaf(leaf: WalkedLeaf): ExplainedLeaf {
+  const name = leafNameOf(leaf.keys);
+  if (leaf.member !== undefined) {
+    return {
+      id: leafIdOf(leaf),
+      name: `${name}: ${leaf.member}`,
+      value: CONNECTION_EXPLAIN_MEMBER[leaf.outcome],
+      attempts: leaf.attempts.map(explainedAttempt),
+    };
+  }
+  return {
+    id: name,
+    name,
+    value: leaf.outcome === "stated" && leaf.value !== undefined ? walkedValue(leaf.value) : NOT_STATED,
+    attempts: leaf.attempts.map(explainedAttempt),
+  };
+}
+
+/** Every fact of the explained record, for every kind, with every attempt that touched it. */
+export function explainLeaves(explanation: CapabilityExplanation): readonly ExplainedLeaf[] {
+  const leaves: readonly WalkedLeaf[] = explanation.facts.leaves;
+  return leaves.map(explainedLeaf);
 }
 
 interface GenerationExplained {

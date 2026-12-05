@@ -1,10 +1,12 @@
-// The connection page's read-only explain block: the resolver's own answer for one task — the window, the
-// reply cap and the tool/structured/thinking facts a turn is built from, each with the source that decided it.
-// It names its task (a connection serves several) and renders only what `resolveExplain` returned: a guessed
-// limit states the size it would run at, and a catalog miss names the miss.
+// The connection page's read-only explain block: the resolver's own answer for one task. A generation task leads with
+// the window, the reply cap and the tool/structured/thinking facts a turn is built from, each with the source that
+// decided it; every kind then offers, behind a disclosure, every fact with every attempt that touched it, the losers and
+// their evidence included. It names its task (a connection serves several) and renders only what `resolveExplain`
+// returned: a guessed limit states the size it would run at, and a catalog miss names the miss.
 
 import type { Task } from "@orb/contracts/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@orb/ui/collapsible";
 import { Row, Stack } from "@orb/ui/layout";
 import { Select } from "@orb/ui/select";
 import { Text } from "@orb/ui/text";
@@ -13,8 +15,15 @@ import { QueryBoundary } from "#components";
 import type { Trpc } from "#data";
 import { QueryErrorState, SkeletonRows, useSuspenseQuery } from "#data";
 import { PROVIDER_TASK_LABELS } from "#lib";
-import { countMechanismLine, explainRows, generationTasksOf } from "../lib/connection-explain-model.ts";
-import { CONNECTION_EXPLAIN_GLOSS, CONNECTION_EXPLAIN_LABEL, CONNECTION_EXPLAIN_READ_LABEL, CONNECTION_EXPLAIN_TASK_NAME } from "../lib/credentials-names.ts";
+import type { ExplainedLeaf } from "../lib/connection-explain-model.ts";
+import { countMechanismLine, explainLeaves, explainRows, explainsTurn } from "../lib/connection-explain-model.ts";
+import {
+  CONNECTION_EXPLAIN_GLOSS,
+  CONNECTION_EXPLAIN_LABEL,
+  CONNECTION_EXPLAIN_LEAVES_NAME,
+  CONNECTION_EXPLAIN_READ_LABEL,
+  CONNECTION_EXPLAIN_TASK_NAME,
+} from "../lib/credentials-names.ts";
 
 export interface ConnectionExplainProps {
   readonly connectionId: UserConnectionId;
@@ -27,9 +36,8 @@ export interface ConnectionExplainProps {
   readonly trpc: Trpc;
 }
 
-/** The facts a generation turn reads; a connection that serves no generation task has no turn to explain. */
+/** The resolver's answer for one of the tasks the connection serves, whatever its kind. */
 export function ConnectionExplain({ connectionId, tasks, selected, shown, onSelect, trpc }: ConnectionExplainProps): ReactElement | null {
-  const generationTasks = generationTasksOf(tasks);
   if (selected === undefined || shown === undefined) {
     return null;
   }
@@ -42,7 +50,7 @@ export function ConnectionExplain({ connectionId, tasks, selected, shown, onSele
         </Stack>
         <Select
           aria-label={CONNECTION_EXPLAIN_TASK_NAME}
-          items={generationTasks.map((task) => ({ label: PROVIDER_TASK_LABELS[task], value: task }))}
+          items={tasks.map((task) => ({ label: PROVIDER_TASK_LABELS[task], value: task }))}
           layout="inline"
           onValueChange={(next): void => {
             if (next !== null) {
@@ -77,10 +85,6 @@ function ExplainFacts({
 }): ReactElement | null {
   const { data } = useSuspenseQuery(trpc.connection.resolveExplain.queryOptions({ connectionId, task }));
   const rows = explainRows(data);
-  if (rows.length === 0) {
-    return null;
-  }
-  const count = countMechanismLine(data);
   return (
     <Stack aria-busy={busy} gap="tight">
       {rows.map((row) => (
@@ -99,17 +103,61 @@ function ExplainFacts({
           </Row>
         </Stack>
       ))}
-      <Stack data-fact="countMechanism" data-slot="connection-explain-row" gap="tight">
-        <Row align="start" alignBelow="stretch-cq-32" gap="field" justify="between" stackBelow="cq-32">
-          <Text className="shrink-0" voice="code">
-            {count.name}
-          </Text>
-          <Stack grow="fill" gap="tight" minWidth="shrinks">
-            <Text voice="label">{count.value}</Text>
-            <Text voice="gloss">{count.note}</Text>
-          </Stack>
-        </Row>
-      </Stack>
+      {explainsTurn(task) ? <CountMechanismRow line={countMechanismLine(data)} /> : null}
+      <ExplainLeaves leaves={explainLeaves(data)} />
     </Stack>
+  );
+}
+
+function CountMechanismRow({ line }: { readonly line: ReturnType<typeof countMechanismLine> }): ReactElement {
+  return (
+    <Stack data-fact="countMechanism" data-slot="connection-explain-row" gap="tight">
+      <Row align="start" alignBelow="stretch-cq-32" gap="field" justify="between" stackBelow="cq-32">
+        <Text className="shrink-0" voice="code">
+          {line.name}
+        </Text>
+        <Stack grow="fill" gap="tight" minWidth="shrinks">
+          <Text voice="label">{line.value}</Text>
+          <Text voice="gloss">{line.note}</Text>
+        </Stack>
+      </Row>
+    </Stack>
+  );
+}
+
+/** Every fact with every attempt on it, behind a disclosure so the summary above stays the quick read. */
+function ExplainLeaves({ leaves }: { readonly leaves: readonly ExplainedLeaf[] }): ReactElement {
+  return (
+    <Collapsible data-slot="connection-explain-leaves">
+      <CollapsibleTrigger self="start">{CONNECTION_EXPLAIN_LEAVES_NAME}</CollapsibleTrigger>
+      <CollapsiblePanel>
+        <Stack gap="row">
+          {leaves.map((leaf) => (
+            <Stack key={leaf.id} data-fact={leaf.id} data-slot="connection-explain-leaf" gap="tight">
+              <Row align="start" alignBelow="stretch-cq-32" gap="field" justify="between" stackBelow="cq-32">
+                <Text className="min-inline-0" voice="code" wrap="word">
+                  {leaf.name}
+                </Text>
+                <Text voice="label" wrap="word">
+                  {leaf.value}
+                </Text>
+              </Row>
+              {leaf.attempts.map((attempt) => (
+                <Stack key={attempt.key} data-slot="connection-explain-attempt" data-won={attempt.won} gap="tight">
+                  <Text voice="gloss" wrap="word">
+                    {`${attempt.verdict}: ${attempt.source}, ${attempt.outcome}${attempt.value === undefined ? "" : ` (${attempt.value})`}`}
+                  </Text>
+                  {attempt.cite === undefined ? null : (
+                    <Text data-slot="connection-explain-cite" voice="gloss" wrap="word">
+                      {attempt.cite}
+                    </Text>
+                  )}
+                </Stack>
+              ))}
+            </Stack>
+          ))}
+        </Stack>
+      </CollapsiblePanel>
+    </Collapsible>
   );
 }

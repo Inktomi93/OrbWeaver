@@ -93,6 +93,8 @@ export {
   connectionEditorRefusalLine,
   connectionFieldRefusalOf,
   editorPlacesRefusal,
+  refusesGuessedWindow,
+  SET_CONTEXT_WINDOW_NAME,
 } from "./connection-refusal.ts";
 export type { RoleConnectionFacts, RoleRequirementVerdict, RoleRow } from "./connection-roles.ts";
 export {

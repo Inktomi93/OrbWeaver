@@ -46,6 +46,7 @@ export * from "./route-key.ts";
 export * from "./structured-shape.ts";
 export * from "./tasks.ts";
 export * from "./tokenize.ts";
+export * from "./uncomposable.ts";
 export * from "./usage.ts";
 export * from "./warnings.ts";
 export * from "./wire-limits.ts";

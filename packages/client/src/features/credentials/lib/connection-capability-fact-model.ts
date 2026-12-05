@@ -58,8 +58,14 @@ const DERIVED_SOURCES: Readonly<Record<DerivationSource, string>> = {
 const RAISED_OVERRIDE_SOURCE = (asked: string, floor: string, prior: string): string =>
   `Your override of ${asked} is under the ${floor}-token minimum, so ${floor} is used. Without it, the current connection facts fold to ${prior}.`;
 const PRESET_WINDOW_SOURCE = (max: string): string => `Set per preset: Max context tokens (up to ${max})`;
+/** A sent window nobody stated: a chat preset still sets it, and everything that runs without one runs the guess. */
+const PRESET_GUESSED_WINDOW_SOURCE = (max: string): string =>
+  `${PRESET_WINDOW_SOURCE(max)}. Where no preset sets it, such as for the familiar, it runs a guess. Override it to state the window.`;
+/** An override of a sent window: it states the window wherever no preset sets one, and a chat preset still replaces it. */
+const PRESET_REPLACES_OVERRIDE = " A chat preset's Max context tokens still replaces it per chat.";
 
-/** A route whose request sends the window runs the preset's Max context, so that is the window's one home. */
+/** A route whose request sends the window runs the preset's Max context, so that is the window's home for a chat. A
+ *  window nobody stated keeps its Override: what runs with no preset (the familiar) reads the stated one. */
 const WINDOW_KEYS = ["generation", "context", "window"] as const satisfies DeclaredKeys;
 /** The one leaf whose schema sibling is REQUIRED: `output.maxTokens` is a `rangeSchema`, so a write naming only `max`
  *  would not parse. The sibling rides from the RESOLVED value, which is what the user is declaring around. */
@@ -260,6 +266,7 @@ function factsUnder(facts: CapabilityFacts, keys: DeclaredKeys): readonly RowFac
 interface CapabilityProvenance {
   readonly overridden: boolean;
   readonly settableMax: number | undefined;
+  /** The preset sets the window and the server states it, so the row offers no Override. */
   readonly setElsewhere: boolean;
   /** The facts under the row whose winner is a guess; empty for an overridden row or one set elsewhere. */
   readonly guessed: readonly RowFact[];
@@ -286,9 +293,10 @@ function provenanceOf(leaf: CapabilityLeaf, view: CapabilityWithFacts, declared:
   const overridden = valueAt(declared, leaf.keys) !== undefined;
   // An override already stored keeps its Reset, so the row can be cleared back to the preset's home.
   const settableMax = sameKeys(leaf.keys, WINDOW_KEYS) && view.capability.kind === "generation" ? view.capability.generation.context.settable?.max : undefined;
-  const setElsewhere = !overridden && settableMax !== undefined;
+  const presetHome = !overridden && settableMax !== undefined;
   const facts = factsUnder(view.facts, leaf.keys);
-  const stands = !(overridden || setElsewhere);
+  const setElsewhere = presetHome && !facts.some((fact) => fact.guessed);
+  const stands = !(overridden || presetHome);
   const winner = facts.length === 1 ? facts[0]?.winner : undefined;
   return {
     overridden,
@@ -326,7 +334,8 @@ function unoverriddenSource(provenance: CapabilityProvenance): string {
     return DERIVED_SOURCES[provenance.derivation];
   }
   if (provenance.settableMax !== undefined) {
-    return PRESET_WINDOW_SOURCE(grouped(provenance.settableMax));
+    const max = grouped(provenance.settableMax);
+    return provenance.setElsewhere ? PRESET_WINDOW_SOURCE(max) : PRESET_GUESSED_WINDOW_SOURCE(max);
   }
   return provenance.guessed.length > 0 ? assumedSource(provenance) : provenance.decidedBy;
 }
@@ -345,7 +354,7 @@ function statedCapabilityRow(leaf: CapabilityLeaf, value: unknown, view: Capabil
     name: leaf.name,
     value: estimated ? `${formatLeaf(leaf, value)}${ASSUMED_SUFFIX}` : formatLeaf(leaf, value),
     source: provenance.overridden
-      ? overriddenCapabilitySource(leaf, view.baseline, { declared: valueAt(declared, leaf.keys), folded: value })
+      ? `${overriddenCapabilitySource(leaf, view.baseline, { declared: valueAt(declared, leaf.keys), folded: value })}${provenance.settableMax === undefined ? "" : PRESET_REPLACES_OVERRIDE}`
       : unoverriddenSource(provenance),
     overridden: provenance.overridden,
     setElsewhere: provenance.setElsewhere,

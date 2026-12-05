@@ -1,7 +1,7 @@
 // The words the connection editor, the add dialog and the saved-key rows print and a spec locates them by. A
 // leaf with no runtime import (its imports are types), so a spec of another feature reads them without the component graph.
 
-import type { FactSource, ProviderId, StructuredShape } from "@orb/contracts/inference";
+import type { AttemptOutcome, FactSource, ProviderId, StructuredShape } from "@orb/contracts/inference";
 import type { TokenCountMechanism } from "@orb/kit/tokens";
 
 /** The Connections config group's label: its rail entry and its heading. */
@@ -235,9 +235,27 @@ export const FACT_WHOLE_INVALID = "Type a whole number above zero, like 8.";
 export const FACT_POSITIVE_INVALID = "Type a number above zero, like 0.5.";
 
 /** The read-only block on a connection's page: the resolver's own answer for one task. */
-export const CONNECTION_EXPLAIN_LABEL = "What a turn sends";
+export const CONNECTION_EXPLAIN_LABEL = "What this connection runs on";
 export const CONNECTION_EXPLAIN_GLOSS =
-  "The resolver's own answer for this connection and task: the window and reply cap a turn runs under, and the tool, structured and thinking facts it is built from — each with the source that decided it.";
+  "The resolver's own answer for this connection and task: the facts a request is built from, each with the source that decided it.";
+/** The disclosure under the explain block that lists every fact with every source that tried it. */
+export const CONNECTION_EXPLAIN_LEAVES_NAME = "Every fact and every source that tried it";
+/** What each attempt on a fact did, in the walk's words. Total over the outcomes, so a new one fails `tsc` until it has words. */
+export const CONNECTION_EXPLAIN_OUTCOMES: Readonly<Record<AttemptOutcome, string>> = {
+  stated: "stated",
+  estimated: "guessed",
+  absent: "stated nothing",
+  "catalog-miss": "had no row for this model",
+};
+/** Whether an attempt decided its fact, said before its source. */
+export const CONNECTION_EXPLAIN_WON = "Decided by";
+export const CONNECTION_EXPLAIN_LOST = "Lost";
+/** A closed set's member fact: the member is in the set, or not. */
+export const CONNECTION_EXPLAIN_MEMBER = { stated: "listed", absent: "not listed" } as const;
+/** Where an attempt's evidence can be checked, and when it was. */
+export function connectionExplainCite(cite: string, dated: string | undefined): string {
+  return dated === undefined ? `Evidence: ${cite}` : `Evidence (checked ${dated}): ${cite}`;
+}
 /** The task picker's accessible name. */
 export const CONNECTION_EXPLAIN_TASK_NAME = "Task this answer is for";
 /** Where a fact's winning value came from. Keyed by the resolver's own stage names, never re-worded per provider. */

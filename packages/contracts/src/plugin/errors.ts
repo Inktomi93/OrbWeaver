@@ -104,6 +104,7 @@ export const PLUGIN_LLM_FAILURE_KINDS = [
   "truncated",
   "max_output",
   "context_overflow",
+  "uncomposable",
   "aborted",
   "unknown",
 ] as const;

@@ -1,10 +1,12 @@
 // @subject packages/client/src/features/chat/lib/context-room.ts
 // A preset's Max context over a guessed window is the window the turn runs, and the chat's two context readouts say so:
-// the Preview tab's room line and the transcript divider name the preset window, at the narrowest phone and at a desktop
-// width. The control is the same room on a connection that states its own window, where neither readout names the preset.
+// the Preview tab's room line and the transcript divider name the preset's Max context tokens beside the preset's own
+// figure, at the narrowest phone and at a desktop width. The control is the same room on a connection that states its
+// own window, where neither readout names the preset.
 // The server's own answers are served over a corpus root; the room's chat binding and its preset are set through the
 // product's verbs.
 
+import { groupThousands } from "@orb/kit/strings";
 import { seedShellState } from "@orb/testkit/browser/spec";
 import {
   createShellAmbientReads,
@@ -49,6 +51,8 @@ const WIDTHS = [
 // The preset's Max context, small enough to sit below any window the corpus model states.
 const PRESET_CONTEXT = 1024;
 const PRESET_REPLY = 128;
+// The knob's name beside the preset's own number: a readout that names it beside the room's smaller figure fails.
+const PRESET_FIGURE = `${groupThousands(PRESET_CONTEXT)} ${PRESET_WINDOW_NAME}`;
 
 type Harness = Awaited<ReturnType<typeof createCorpusHarness>>;
 type Caller = Awaited<ReturnType<Harness["internalCallerFor"]>>;
@@ -111,7 +115,7 @@ for (const { label, viewport, touch } of WIDTHS) {
 
         const room = page.getByText(/^Room for prompt and history/u);
         await expect(room).toBeVisible();
-        await expect(room.filter({ hasText: PRESET_WINDOW_NAME })).toHaveCount(named ? 1 : 0);
+        await expect(room.filter({ hasText: PRESET_FIGURE })).toHaveCount(named ? 1 : 0);
         const box = await room.boundingBox();
         expect(box).not.toBeNull();
         expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(viewport.width);
@@ -153,7 +157,7 @@ for (const { label, viewport, touch } of WIDTHS) {
 
         const divider = page.locator('[data-slot="context-boundary-divider"]');
         await expect(divider).toBeVisible();
-        await expect(divider.filter({ hasText: PRESET_WINDOW_NAME })).toHaveCount(named ? 1 : 0);
+        await expect(divider.filter({ hasText: PRESET_FIGURE })).toHaveCount(named ? 1 : 0);
         const box = await divider.boundingBox();
         expect(box).not.toBeNull();
         expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(viewport.width);

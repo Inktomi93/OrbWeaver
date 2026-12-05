@@ -33,6 +33,7 @@ import {
   REBUILD_JOBS_LABEL,
   REBUILD_STATUS_COPY,
   ROLE_STATUS_LABELS,
+  refusesGuessedWindow,
   roleReadout,
   roleRequirementVerdicts,
   roleStatus,
@@ -41,6 +42,7 @@ import {
 import { openConfigTo, requestConnectionEditor } from "#state";
 import { connectionItems } from "./connection-role-items.ts";
 import { useSetBinding } from "./connection-role-mutations.ts";
+import { ConnectionWindowDoor } from "./connection-window-door.tsx";
 import { useEmbedRefusalToastAfterUnmount } from "./embedder-refusal-toast.ts";
 import { useReindexConfirm } from "./reindex-confirm.tsx";
 import { connectionRolePickerName } from "./shared-control-names.ts";
@@ -169,7 +171,7 @@ export function ConnectionRoleSlot({
   const [embedRefusal, setEmbedRefusal] = useState<SlotEmbedRefusal | null>(null);
   // The last write that failed for any other reason, in the row's words. A binding refusal rolls the picker back to what
   // is bound; a failure with no refusal keeps the draft, so the row says it is not applied yet.
-  const [bindingFailure, setBindingFailure] = useState<string | null>(null);
+  const [bindingFailure, setBindingFailure] = useState<BindingFailure | null>(null);
   // The pick whose embedder the server is checking before the binding lands.
   const [checking, setChecking] = useState<{ readonly embedder: string | undefined } | null>(null);
   // The pick whose change the server is still sizing, before the confirm or the write; the row says it is checking.
@@ -249,6 +251,7 @@ export function ConnectionRoleSlot({
                       rollBackOnRefusal({
                         role: row.label,
                         picked: embedder,
+                        pickedId: picked,
                         setDraft,
                         setEmbedRefusal: (refusal) => setEmbedRefusal({ refusal, embedder }),
                         setBindingFailure,
@@ -279,7 +282,7 @@ export function ConnectionRoleSlot({
           )}
           <EmbedWindowNote own={isVectorRole} task={row.task} view={view} />
           <EmbedderNote check={shownCheck} refused={embedRefusal} />
-          <BindingFailureLine sentence={bindingFailure} />
+          <BindingFailureLine failure={bindingFailure} />
           {isVectorRole ? <RebuildLine rebuild={rebuild} /> : null}
           {repairs.map((connection) => (
             <BackgroundRepair key={connection.id} connection={connection} />
@@ -298,6 +301,7 @@ export function ConnectionRoleSlot({
 function rollBackOnRefusal({
   role,
   picked,
+  pickedId,
   setDraft,
   setEmbedRefusal,
   setBindingFailure,
@@ -305,9 +309,11 @@ function rollBackOnRefusal({
   readonly role: string;
   /** The label of the connection that was picked, `undefined` when the row has none. */
   readonly picked: string | undefined;
+  /** The picked connection, `null` for the unset pick. */
+  readonly pickedId: UserConnectionId | null;
   readonly setDraft: (draft: undefined) => void;
   readonly setEmbedRefusal: (refusal: EmbedTargetRefusal) => void;
-  readonly setBindingFailure: (sentence: string) => void;
+  readonly setBindingFailure: (failure: BindingFailure) => void;
 }): (error: unknown) => void {
   return (error) => {
     const refusal = embedRefusalOf(error);
@@ -320,7 +326,10 @@ function rollBackOnRefusal({
     if (bindingRefusal !== null) {
       setDraft(undefined);
     }
-    setBindingFailure(bindingRefusal ?? `Couldn't change ${role}. Try again.`);
+    setBindingFailure({
+      sentence: bindingRefusal ?? `Couldn't change ${role}. Try again.`,
+      windowOf: refusesGuessedWindow(error) ? pickedId : null,
+    });
   };
 }
 
@@ -371,11 +380,24 @@ function EmbedderNote({
   );
 }
 
-/** The row's line for a write that failed without an embedder refusal; the refused pick is already out of the picker. */
-function BindingFailureLine({ sentence }: { readonly sentence: string | null }): ReactElement | null {
-  return sentence === null ? null : (
+/** A failed write in the row's words, and the connection whose context window row holds the fix, when that is the fix. */
+interface BindingFailure {
+  readonly sentence: string;
+  readonly windowOf: UserConnectionId | null;
+}
+
+/** The row's line for a write that failed without an embedder refusal; the refused pick is already out of the picker, so
+ *  a refusal whose fix is the picked connection's window carries the door to that row. */
+function BindingFailureLine({ failure }: { readonly failure: BindingFailure | null }): ReactElement | null {
+  return failure === null ? null : (
     <Text voice="gloss" role="alert" data-refusal="binding" cap="prose" tone="warning">
-      {sentence}
+      {failure.sentence}
+      {failure.windowOf === null ? null : (
+        <>
+          {" "}
+          <ConnectionWindowDoor connectionId={failure.windowOf} />
+        </>
+      )}
     </Text>
   );
 }

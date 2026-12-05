@@ -3,7 +3,8 @@
 // An Ollama model no Modelfile pins runs a guessed window even though the route sends it: the server states only the
 // trained maximum, so nobody stated the number a turn runs. The familiar is refused on it and the chat preview calls the
 // window unknown. A pinned model states its window, and a preset's Max context states one for the chat; both are the
-// controls, so the refusal and the flag are about the guess and not about the route.
+// controls, so the refusal and the flag are about the guess and not about the route. The connection's own override is
+// the remedy the refusal names: it states the window, so the familiar hatches.
 import { BUDDY_TASK, CONNECTION_OP_CODES } from "@orb/contracts/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { makePromptConfig } from "@orb/testkit/iso";
@@ -22,6 +23,7 @@ import {
 const TRAINED_WINDOW = 32_768;
 const PINNED_WINDOW = 16_384;
 const PRESET_WINDOW = 24_000;
+const DECLARED_WINDOW = 20_000;
 
 /** The native server's model card: the trained maximum, and the Modelfile's `num_ctx` pin when there is one. */
 function nativeCatalogReply(path: string, pin: number | undefined): Response | undefined {
@@ -42,7 +44,7 @@ function nativeCatalogReply(path: string, pin: number | undefined): Response | u
 }
 
 /** A room whose chat is bound to the native model ({@link chatConnectionOf} reads the binding back). */
-async function nativeRoom(pin: number | undefined, maxContextTokens: number | undefined): Promise<ChatRoot> {
+async function nativeRoom(pin: number | undefined, maxContextTokens: number | undefined, window?: number): Promise<ChatRoot> {
   const corpus = createCorpusProviderExecution({
     modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
     embedding: CORPUS_EMBEDDING_VECTOR,
@@ -70,7 +72,7 @@ async function nativeRoom(pin: number | undefined, maxContextTokens: number | un
     allowBackground: true,
     declared: {
       kind: "generation",
-      generation: { tools: { parallel: false } },
+      generation: { tools: { parallel: false }, ...(window === undefined ? {} : { context: { window } }) },
       features: { detectServer: false, nativeChat: "ollama" },
     },
   });
@@ -125,4 +127,13 @@ test("the chat preview calls an unpinned native model's window unknown until a p
   await using preset = await nativeRoom(undefined, PRESET_WINDOW);
   const stated = await preset.caller.chat.previewContextFit({ chatId: preset.chatId });
   expect(stated).toMatchObject({ ceilingEstimated: false, limit: { kind: "window", tokens: PRESET_WINDOW, source: "preset-window" } });
+});
+
+test("the connection's own window states the number an unpinned native model runs, so the familiar hatches on it", async () => {
+  await using h = await nativeRoom(undefined, undefined, DECLARED_WINDOW);
+  const connectionId = await chatConnectionOf(h);
+  expect(await h.caller.connection.capabilities({ connectionId })).toMatchObject({
+    capability: { kind: "generation", generation: { context: { window: DECLARED_WINDOW, settable: { max: TRAINED_WINDOW } } } },
+  });
+  expect(await hatchOn(h, connectionId)).toBe("hatched");
 });

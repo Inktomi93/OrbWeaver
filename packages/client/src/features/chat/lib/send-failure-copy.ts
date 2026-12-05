@@ -29,6 +29,9 @@ export const OPEN_CONNECTIONS_NAME = "Open Connections";
 /** The line's switch for a connection pinned to a route that cannot carry the turn, when `auto` would carry it. */
 export const SWITCH_TO_AUTO_NAME = "Switch this connection to Auto";
 
+/** What the line says once the switch landed, before the Retry it makes worth trying. */
+export const SWITCHED_TO_AUTO_LINE = "Switched to Auto.";
+
 /** The reset clause after a rate-limited provider's sentence, given the reset moment already formatted. */
 export function providerResetsLabel(resetAt: string): string {
   return `The limit resets ${resetAt}.`;

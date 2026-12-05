@@ -78,7 +78,8 @@
 // on a request whose signal is still quiet keeps `trpc.unhandled`, and so does any abandoned mutation.
 
 import type { ProviderFailureReason } from "@orb/contracts/chat";
-import { AUTO_ROUTE_DETAIL_KEY, PROVIDER_FAILURE_REASON_PREFIX, RATE_LIMIT_RESETS_AT_DETAIL_KEY } from "@orb/contracts/chat";
+import { PROVIDER_FAILURE_REASON_PREFIX, RATE_LIMIT_RESETS_AT_DETAIL_KEY } from "@orb/contracts/chat";
+import { uncomposableDetail } from "@orb/contracts/inference";
 import type { ProviderErrorKind } from "@orb/inference";
 import { ProviderError } from "@orb/inference";
 import type { DomainOperationDetail } from "@orb/kit/errors";
@@ -167,6 +168,10 @@ function providerWireArm(kind: ProviderErrorKind): ProviderWireArm {
         code: "BAD_REQUEST",
         copy: "The model used its whole output cap on thinking and wrote no reply. Raise Max output tokens in the preset, then try again.",
       };
+    case "uncomposable":
+      // The planner's sentence is operator copy, so it never crosses: the host's client words the turn from
+      // `data.detail`, and every other reader gets this fixed line.
+      return { code: "BAD_REQUEST", copy: "This connection can't send this turn as it is set up. Change its Protocol or the preset, then try again." };
     case "aborted":
     case "unknown":
       return UNCLASSIFIED;
@@ -274,10 +279,9 @@ export function domainDetail(error: { cause?: unknown }): DomainOperationDetail 
   if (error.cause instanceof ProviderError && error.cause.kind === "rate_limit" && error.cause.resetsAt !== undefined) {
     return { [RATE_LIMIT_RESETS_AT_DETAIL_KEY]: error.cause.resetsAt };
   }
-  // The route only, never the connection's id: a member's copy of the error would otherwise carry the host's row.
-  const offer = error.cause instanceof ProviderError ? error.cause.routeOffer : undefined;
-  if (offer !== undefined && offer.auto !== null) {
-    return { [AUTO_ROUTE_DETAIL_KEY]: offer.auto };
+  const uncomposable = error.cause instanceof ProviderError ? error.cause.uncomposable : undefined;
+  if (uncomposable !== undefined) {
+    return uncomposableDetail(uncomposable);
   }
   return error.cause instanceof DomainOperationError ? error.cause.detail : undefined;
 }

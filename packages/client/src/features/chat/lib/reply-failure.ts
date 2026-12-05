@@ -4,11 +4,13 @@
 // another turn in the room. It lives in memory, for this tab: another member's failure is
 // theirs to see, and a reload starts without it.
 
-import { AUTO_ROUTE_DETAIL_KEY, RATE_LIMIT_RESETS_AT_DETAIL_KEY } from "@orb/contracts/chat";
+import { RATE_LIMIT_RESETS_AT_DETAIL_KEY } from "@orb/contracts/chat";
+import type { UncomposableTurn } from "@orb/contracts/inference";
 import type { RefusalReason } from "@orb/contracts/refusal";
 import type { ChatId } from "@orb/kit/ids";
 import { useSyncExternalStore } from "react";
 import { isSilencedTurnAbort, trpcErrorDetailNumber, trpcErrorDetailString, trpcErrorMessage, trpcErrorReason, turnRoomStateCopy } from "#lib";
+import { uncomposableOf } from "./provider-failure-reason.ts";
 import { REPLY_FAILED_LEAD } from "./send-failure-copy.ts";
 
 /** The surface that states a failed turn, which every turn action names so its toast stands down for it. */
@@ -23,9 +25,9 @@ export interface ReplyFailure {
   readonly cause: string;
   /** When a rate-limited provider says its limit lifts (epoch ms, from `data.detail`); `null` when it stated none. */
   readonly resetsAt: number | null;
-  /** The route `auto` would carry the turn on, when the connection is pinned to one that cannot (from `data.detail`);
-   *  `null` when the failure states none. */
-  readonly autoRoute: string | null;
+  /** The turn no route of the connection composes, from `data.detail`: the pinned route, the one `auto` would carry it
+   *  on and what collided. `null` for every other failure. */
+  readonly uncomposable: UncomposableTurn | null;
   /** What failed, said first on the line. */
   readonly lead: string;
   /** The copy for a turn refused for the room's state, which states itself in place of the server's sentence. */
@@ -66,7 +68,7 @@ export function recordReplyFailure(chatId: ChatId, error: unknown, options: Reco
     reason: trpcErrorReason(error),
     cause: trpcErrorDetailString(error, "cause") ?? "",
     resetsAt: trpcErrorDetailNumber(error, RATE_LIMIT_RESETS_AT_DETAIL_KEY),
-    autoRoute: trpcErrorDetailString(error, AUTO_ROUTE_DETAIL_KEY),
+    uncomposable: uncomposableOf(error),
     lead: options.lead ?? REPLY_FAILED_LEAD,
     roomState: turnRoomStateCopy(error),
     retryable: options.retryable ?? true,

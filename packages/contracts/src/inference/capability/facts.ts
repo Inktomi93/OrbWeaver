@@ -331,8 +331,8 @@ const leafIdentitiesSchema = z.array(
   z.object({ keys: z.array(z.string()), member: z.string().optional(), attempts: z.array(z.object({ won: z.boolean() }).strip()) }).strip(),
 );
 
-// A leaf's identity in a walk: its keys, and its member under a closed set.
-function leafIdOf(leaf: { readonly keys: readonly string[]; readonly member?: string | undefined }): string {
+/** A leaf's identity in a walk: its keys, and its member under a closed set. */
+export function leafIdOf(leaf: { readonly keys: readonly string[]; readonly member?: string | undefined }): string {
   return leaf.member === undefined ? leafNameOf(leaf.keys) : `${leafNameOf(leaf.keys)}${LEAF_NAME_SEPARATOR}${leaf.member}`;
 }
 

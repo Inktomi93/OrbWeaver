@@ -178,7 +178,11 @@ test("the refusal carries every route's structured violations for the client", a
     throw new Error("a tool turn with thinking composed on a route whose tools need reasoning off");
   }
   const error = routeRefusalError(choice.refusals, reasoningOff);
-  expect({ kind: error.kind, retryable: error.retryable, detail: error.detail }).toEqual({ kind: "invalid", retryable: false, detail: SCHEMA_REJECTED_DETAIL });
+  expect({ kind: error.kind, retryable: error.retryable, detail: error.detail }).toEqual({
+    kind: "uncomposable",
+    retryable: false,
+    detail: SCHEMA_REJECTED_DETAIL,
+  });
   expect(error.violations).toEqual(routes.map(() => ({ kind: "no-vehicle", mode: "guided-decoding", cause: "tools-with-reasoning" })));
 });
 

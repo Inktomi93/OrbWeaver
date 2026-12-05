@@ -7,8 +7,17 @@
 // is a few dozen combinations, and an order-free search is what keeps the outcome from depending on which planner ran
 // first.
 
-import type { CachePolicy, ChatApi, GenerationCapability, StructuredVehicle, Wire, WireSchemaViolation } from "@orb/contracts/inference";
-import { describeWireSchemaViolation, WIRES } from "@orb/contracts/inference";
+import type {
+  CachePolicy,
+  ChatApi,
+  ConflictRowId,
+  GenerationCapability,
+  StructuredVehicle,
+  UncomposableTurn,
+  Wire,
+  WireSchemaViolation,
+} from "@orb/contracts/inference";
+import { CONFLICT_ROW_IDS, describeWireSchemaViolation, WIRES } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ToolChoice, WireTool } from "../contract/chat.ts";
@@ -23,7 +32,6 @@ import type {
   ComposeRefusal,
   ConflictRow,
   ConflictRowBody,
-  ConflictRowId,
   Fallback,
   FallbackWarningCode,
   PlannedChatBody,
@@ -39,7 +47,7 @@ import type {
   TurnOption,
   TurnTrait,
 } from "../contract/compose.ts";
-import { COMPOSE_AXES, CONFLICT_ROW_IDS } from "../contract/compose.ts";
+import { COMPOSE_AXES } from "../contract/compose.ts";
 import { assertNever, ProviderError, SCHEMA_REJECTED_DETAIL } from "../contract/errors.ts";
 import type { ResolvedCachePolicy } from "../contract/resolve.ts";
 import type { Resolved } from "../contract/resolved.ts";
@@ -617,14 +625,31 @@ export function plannedChatBody(turn: ComposedTurn<"chat-completions">): Planned
   };
 }
 
-/** The refusal as the one error class every backend throws. */
+/** The refusal as the one error class every backend throws: a connection with one route has no pin and no other route
+ *  to offer, so its turn names neither. */
 export function composeRefusalError(refusal: ComposeRefusal, connection: Pick<Resolved, "model">, label: string): ProviderError {
+  return uncomposableError({ message: `${label}: ${composeRefusalReason(refusal)}`, model: connection.model, refusals: [refusal], pinned: null, auto: null });
+}
+
+/** A turn no route composes, as kind `uncomposable`: deterministic, so never retried, and the user's to fix on the
+ *  connection or the preset. The routes and the collided rows ride as data, so a client words them itself; `message`
+ *  is operator copy for the log. */
+export function uncomposableError(args: {
+  readonly message: string;
+  readonly model: Resolved["model"];
+  readonly refusals: readonly ComposeRefusal[];
+  readonly pinned: UncomposableTurn["pinned"];
+  readonly auto: UncomposableTurn["auto"];
+}): ProviderError {
+  const violations = args.refusals.flatMap((refusal) => refusal.violations);
+  const conflicts = new Set(args.refusals.flatMap((refusal) => refusal.collisions.map((collision) => collision.row)));
   return new ProviderError({
-    kind: "invalid",
+    kind: "uncomposable",
     retryable: false,
-    message: `${label}: ${composeRefusalReason(refusal)}`,
-    model: connection.model,
-    ...(refusal.violations.length > 0 ? { detail: SCHEMA_REJECTED_DETAIL, violations: refusal.violations } : {}),
+    message: args.message,
+    model: args.model,
+    ...(violations.length > 0 ? { detail: SCHEMA_REJECTED_DETAIL, violations } : {}),
+    uncomposable: { pinned: args.pinned, auto: args.auto, conflicts: CONFLICT_ROW_IDS.filter((row) => conflicts.has(row)) },
   });
 }
 

@@ -5,7 +5,6 @@
 // @subject packages/client/src/features/chat/hooks/use-send-message.ts
 
 import {
-  AUTO_ROUTE_DETAIL_KEY,
   CONNECTION_FIXABLE_FAILURE_REASONS,
   EMPTY_GENERATION_CAUSE,
   EMPTY_GENERATION_OP_CODE,
@@ -14,8 +13,11 @@ import {
   PROVIDER_FAILURE_REASON_PREFIX,
   promptTransformRefusalSentence,
   RATE_LIMIT_RESETS_AT_DETAIL_KEY,
+  UNCOMPOSABLE_FAILURE_REASON,
 } from "@orb/contracts/chat";
-import type { ChatId, UserId } from "@orb/kit/ids";
+import type { ChatApi } from "@orb/contracts/inference";
+import { CHAT_APIS } from "@orb/contracts/inference";
+import type { ChatId, UserConnectionId, UserId } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { seedShellState } from "@orb/testkit/browser/spec";
 import type { TrpcRecorder } from "@orb/testkit/ct";
@@ -54,6 +56,7 @@ import {
   SWITCH_TO_AUTO_NAME,
 } from "#client/features/chat/lib/send-failure-copy.ts";
 import { OPEN_PARAMS_NAME } from "#client/features/chat/lib/warning-notice.ts";
+import { CHAT_API_LABELS } from "#client/lib/provider-labels.ts";
 import type { ChatRoomShellStory } from "./_chat-room-shell-stories.tsx";
 
 const STORY = "tests/client/features/chat/components/_chat-room-shell-stories/ChatRoomShellStory";
@@ -178,10 +181,14 @@ async function openRoom(
     readonly generateFailure?: ReturnType<typeof trpcError>;
     /** The wire answer a send gets in place of the server's own, for a refusal that needs a plugin to produce. */
     readonly sendFailure?: ReturnType<typeof trpcError>;
+    /** The page size, when the case sets its own. */
+    readonly viewport?: { readonly width: number; readonly height: number };
   },
 ): Promise<TrpcRecorder> {
   const { viewer, chatId, provider, bus, generateFailure, sendFailure } = room;
-  await page.setViewportSize({ width: 1440, height: 900 });
+  if (room.viewport === undefined) {
+    await page.setViewportSize({ width: 1440, height: 900 });
+  }
   await seedShellState(page, { activeSection: "chats" });
   const rpc = routeTrpc(page, {
     ...serveCorpusProcedures(viewer, [
@@ -527,44 +534,104 @@ test("a swipe that ends on the output limit says so on the composer line, where 
   await expect(page.locator(TOAST)).toHaveCount(0);
 });
 
-// The pinned-route refusal needs a connection pinned to a route a tools turn cannot ride, which the corpus root does not
-// seed; `tests/server/transport/trpc/rate-limit-detail.test.ts` reads the real formatter's detail for that refusal, and
-// these cases script the wire answer it produces.
-const INVALID_REASON = `${PROVIDER_FAILURE_REASON_PREFIX}invalid`;
-const pinnedRefusal = (autoRoute: string | null): ReturnType<typeof trpcError> =>
-  trpcError({
-    code: "BAD_REQUEST",
-    message: "The pinned route cannot carry this turn.",
-    reason: INVALID_REASON,
-    ...(autoRoute === null ? {} : { detail: { [AUTO_ROUTE_DETAIL_KEY]: autoRoute } }),
+// A turn no route composes, refused by the server before it dials. The room offers its characters the reaction tool, and
+// the host's chat connection is OpenAI's gpt-6-sol pinned to Chat Completions, which carries tool calls only with
+// thinking off while the model thinks by default; its Responses route carries both. The single-route control is the
+// user's own server stating that its tools need thinking off, which leaves no protocol to switch to.
+const PINNED_API = "chat-completions" satisfies ChatApi;
+const AUTO_API = "responses" satisfies ChatApi;
+const WIDTHS = [
+  { label: "phone", viewport: { width: 390, height: 844 }, touch: true },
+  { label: "desktop", viewport: { width: 1280, height: 900 }, touch: false },
+] as const;
+
+/** Bind the host's chat to a connection the reaction tool and the model's thinking collide on, and offer that tool. */
+async function uncomposableChat(root: Harness, pinned: boolean): Promise<UserConnectionId> {
+  const host = await root.internalCallerFor(root.ownerId);
+  const connection = pinned
+    ? await host.connection.create({
+        providerId: "openai",
+        credentialId: null,
+        baseUrl: null,
+        model: "gpt-6-sol",
+        api: PINNED_API,
+        label: "Pinned",
+        declared: { kind: "generation", features: { detectServer: false } },
+      })
+    : await host.connection.create({
+        providerId: "custom-openai",
+        credentialId: null,
+        baseUrl: CORPUS_PROVIDER_ENDPOINT,
+        model: CORPUS_TEXT_MODEL,
+        label: "Own server",
+        declared: {
+          kind: "generation",
+          features: { detectServer: false },
+          generation: {
+            input: ["text"],
+            context: { window: 32_000 },
+            reasoning: { mode: "effort", enabled: true, effortLevels: ["low", "medium", "high"] },
+            tools: { parallel: true, requiresReasoningOff: true },
+          },
+        },
+      });
+  await host.connection.setBinding({ task: "chat", connectionId: connection.id });
+  await host.settings.updateUserSettingsSection({ section: "chat", patch: { charactersCanReact: true } });
+  return connection.id;
+}
+
+for (const { label, viewport, touch } of WIDTHS) {
+  test.describe(`a turn no route composes at ${label} width`, () => {
+    test.use({ viewport, isMobile: touch, hasTouch: touch });
+
+    test("the host reads the protocols in the picker's words, switches to Auto, and then reads Retry", async ({ mount, page }) => {
+      const provider = failingProvider(REJECTED_KEY);
+      await using root = await createCorpusHarness(undefined, { providerFetch: provider.fetch });
+      const { chatId } = await failingRoom(root);
+      const connectionId = await uncomposableChat(root, true);
+      const host = await root.internalCallerFor(root.ownerId);
+      // A send: its message lands, so the line offers Retry, the step the switch must come before.
+      const rpc = await openRoom(page, root, { viewer: host, chatId, provider, bus: true, viewport });
+      await mount<typeof ChatRoomShellStory>(STORY, { chatId, socket: true });
+      await send(page);
+
+      const line = page.locator(LINE);
+      await expect(line).toHaveAttribute("data-reason", UNCOMPOSABLE_FAILURE_REASON);
+      // The protocols read as the picker names them, and no wire id of a protocol reaches the line.
+      await expect(line).toContainText(CHAT_API_LABELS[PINNED_API]);
+      await expect(line).toContainText(CHAT_API_LABELS[AUTO_API]);
+      for (const api of CHAT_APIS) {
+        await expect(line).not.toContainText(api);
+      }
+      // Retry can only fail the same way before the switch, so the switch is the one step offered.
+      await expect(line.getByRole("button", { name: RETRY_REPLY_NAME, exact: true })).toHaveCount(0);
+      const box = await line.boundingBox();
+      expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(viewport.width);
+
+      await line.getByRole("button", { name: SWITCH_TO_AUTO_NAME, exact: true }).click();
+      await expect.poll(() => rpc.inputs("connection.update")).toEqual([{ connectionId, patch: { api: "auto" } }]);
+      // Done: the switch gives way to the line that says so, and Retry is the next step, with focus on it.
+      await expect(line.getByRole("button", { name: SWITCH_TO_AUTO_NAME, exact: true })).toHaveCount(0);
+      await expect(line.locator('[data-slot="composer-reply-failure-switched"]')).toBeVisible();
+      await expect(line.getByRole("button", { name: RETRY_REPLY_NAME, exact: true })).toBeFocused();
+    });
   });
+}
 
-test("a Generate reply its pinned route cannot carry offers Auto, and the switch patches the host's chat connection", async ({ mount, page }) => {
+test("a turn no protocol of the connection carries offers no switch, and keeps Retry", async ({ mount, page }) => {
   const provider = failingProvider(REJECTED_KEY);
   await using root = await createCorpusHarness(undefined, { providerFetch: provider.fetch });
-  const { host, chatId } = await failingRoom(root);
-  const { connectionId } = await host.connection.resolveChatCapability();
-  const rpc = await openRoom(page, root, { viewer: host, chatId, provider, bus: false, generateFailure: pinnedRefusal("responses") });
-  await mount<typeof ChatRoomShellStory>(STORY, { chatId });
-  await generateReply(page);
-
-  const line = page.locator(LINE);
-  await expect(line).toHaveAttribute("data-reason", INVALID_REASON);
-  await line.getByRole("button", { name: SWITCH_TO_AUTO_NAME, exact: true }).click();
-  await expect.poll(() => rpc.inputs("connection.update")).toEqual([{ connectionId, patch: { api: "auto" } }]);
-});
-
-test("a pinned refusal no route would carry offers no switch", async ({ mount, page }) => {
-  const provider = failingProvider(REJECTED_KEY);
-  await using root = await createCorpusHarness(undefined, { providerFetch: provider.fetch });
-  const { host, chatId } = await failingRoom(root);
-  await openRoom(page, root, { viewer: host, chatId, provider, bus: false, generateFailure: pinnedRefusal(null) });
-  await mount<typeof ChatRoomShellStory>(STORY, { chatId });
-  await generateReply(page);
+  const { chatId } = await failingRoom(root);
+  await uncomposableChat(root, false);
+  const host = await root.internalCallerFor(root.ownerId);
+  await openRoom(page, root, { viewer: host, chatId, provider, bus: true });
+  await mount<typeof ChatRoomShellStory>(STORY, { chatId, socket: true });
+  await send(page);
 
   const line = page.locator(LINE);
   // The line stated the failure before the switch's absence is read.
-  await expect(line).toHaveAttribute("data-reason", INVALID_REASON);
+  await expect(line).toHaveAttribute("data-reason", UNCOMPOSABLE_FAILURE_REASON);
+  await expect(line.getByRole("button", { name: RETRY_REPLY_NAME, exact: true })).toBeVisible();
   await expect(line.getByRole("button", { name: SWITCH_TO_AUTO_NAME, exact: true })).toHaveCount(0);
 });
 
@@ -572,12 +639,14 @@ test("a member reads no switch to Auto: the connection is the host's", async ({ 
   const provider = failingProvider(REJECTED_KEY);
   await using root = await createCorpusHarness(undefined, { providerFetch: provider.fetch });
   using shared = await memberRoom(root, corpus.memberIdentities?.sharedMember.viewer.userId);
+  await uncomposableChat(root, true);
   const chatId = shared.chatId;
-  await openRoom(page, root, { viewer: shared.member, chatId, provider, bus: false, generateFailure: pinnedRefusal("responses") });
+  await openRoom(page, root, { viewer: shared.member, chatId, provider, bus: false });
   await mount<typeof ChatRoomShellStory>(STORY, { chatId });
   await generateReply(page);
 
   const line = page.locator(LINE);
-  await expect(line).toHaveAttribute("data-reason", INVALID_REASON);
+  await expect(line).toHaveAttribute("data-reason", UNCOMPOSABLE_FAILURE_REASON);
+  await expect(line).toContainText(HOST_CONNECTION_FAILED_COPY);
   await expect(line.getByRole("button", { name: SWITCH_TO_AUTO_NAME, exact: true })).toHaveCount(0);
 });

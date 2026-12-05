@@ -8,7 +8,7 @@
 // Nothing here names a model, a vendor or an api, and the user never chooses: a pinned connection and a one-route row
 // offer no routes, so their request is sent as it is. A pin is never moved: a pin that composes sends, fallback
 // included, and when its route cannot compose the turn, the row's other routes are composed only to say, as
-// `routeOffer` data on the refusal, whether `auto` would carry it. The Agent SDK arm carries a prompt rather than a
+// data on the `uncomposable` refusal, whether `auto` would carry it. The Agent SDK arm carries a prompt rather than a
 // history, so a turn never moves between it and a history route.
 
 import type { ChatApi } from "@orb/contracts/inference";
@@ -19,11 +19,11 @@ import { planChatCompletionsTurn } from "../backends/openai-compat/chat.ts";
 import { planResponsesTurn } from "../backends/openai-compat/responses.ts";
 import type { ChatRequest } from "../contract/chat.ts";
 import type { ComposedTurn, ComposeRefusal } from "../contract/compose.ts";
-import type { PinnedRouteOffer } from "../contract/errors.ts";
-import { assertNever, ProviderError, SCHEMA_REJECTED_DETAIL } from "../contract/errors.ts";
+import type { ProviderError } from "../contract/errors.ts";
+import { assertNever } from "../contract/errors.ts";
 import type { OfferedRoute, Resolved, UnpinnedRoutes } from "../contract/resolved.ts";
 import { onRoute } from "../contract/resolved.ts";
-import { composeRefusalReason } from "../plan/compose.ts";
+import { composeRefusalReason, uncomposableError } from "../plan/compose.ts";
 
 /** One offered route's refusal of the turn. */
 export interface RouteRefusal {
@@ -59,13 +59,12 @@ export function chooseRoute<R extends { readonly api: ChatApi }>(
 /** The refusal when no offered route carries the turn: each route by its api, with what collided there. */
 export function routeRefusalError(refusals: readonly RouteRefusal[], connection: Pick<Resolved, "model" | "providerId">): ProviderError {
   const named = refusals.map(({ api, refusal }) => `${api}: ${composeRefusalReason(refusal)}`);
-  const violations = refusals.flatMap(({ refusal }) => refusal.violations);
-  return new ProviderError({
-    kind: "invalid",
-    retryable: false,
+  return uncomposableError({
     message: `${connection.providerId} chat (${connection.model}): no route this connection offers can carry the turn — ${named.join(" | ")}`,
     model: connection.model,
-    ...(violations.length > 0 ? { detail: SCHEMA_REJECTED_DETAIL, violations } : {}),
+    refusals: refusals.map(({ refusal }) => refusal),
+    pinned: null,
+    auto: null,
   });
 }
 
@@ -73,14 +72,12 @@ export function routeRefusalError(refusals: readonly RouteRefusal[], connection:
 function pinnedRefusalError(refused: RouteRefusal, auto: ChatApi | null, connection: Pick<Resolved, "model" | "providerId">): ProviderError {
   const { api, refusal } = refused;
   const instead = auto === null ? "no other route this connection offers can carry it either" : `auto would send it on ${auto}`;
-  const routeOffer: PinnedRouteOffer = { pinned: api, auto };
-  return new ProviderError({
-    kind: "invalid",
-    retryable: false,
+  return uncomposableError({
     message: `${connection.providerId} chat (${connection.model}), pinned to ${api}: ${composeRefusalReason(refusal)} — ${instead}`,
     model: connection.model,
-    ...(refusal.violations.length > 0 ? { detail: SCHEMA_REJECTED_DETAIL, violations: refusal.violations } : {}),
-    routeOffer,
+    refusals: [refusal],
+    pinned: api,
+    auto,
   });
 }
 
