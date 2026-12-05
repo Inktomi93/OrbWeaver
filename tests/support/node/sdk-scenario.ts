@@ -51,6 +51,8 @@ const sdkFramesSchema = z.object({
   frames: z.array(z.record(z.string(), z.unknown())).optional(),
   models: z.array(z.record(z.string(), z.unknown())).optional(),
   catalogError: z.string().optional(),
+  /** Never answer the model catalog, so a listing stays in flight until something outside the child ends it. */
+  catalogHold: z.literal(true).optional(),
   hang: z.boolean().optional(),
   delayMs: z.number().optional(),
   /** Ask every in-process MCP server the turn mounted what it offers, and state the answer as the assistant's text. */

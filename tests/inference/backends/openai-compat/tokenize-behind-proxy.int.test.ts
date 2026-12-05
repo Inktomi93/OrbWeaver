@@ -12,7 +12,7 @@ import type { TokenCountMechanism } from "@orb/kit/tokens";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
-import { openAiServer, recordRequest } from "@orb/testkit/node/helpers";
+import { openAiServer, recordRequest, toyIds, toyPieces, vllmTokenizeResponse } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import { createRuntimeRoot, wireConnection } from "../../roles/runtime.fixtures.ts";
 
@@ -29,14 +29,6 @@ const VLLM_MODELS = {
   object: "list",
   data: [{ id: MODEL, object: "model", ["owned_by"]: "vllm", root: "/models/qwen", parent: null, ["max_model_len"]: 262_144, permission: [] }],
 };
-
-/** The edge's own toy tokenizer: one token per space-led word, its id the sum of its code points. */
-function toyPieces(text: string): string[] {
-  return text.split(/(?= )/u);
-}
-function toyIds(text: string): number[] {
-  return toyPieces(text).map((piece) => Array.from(piece).reduce((sum, char) => sum + (char.codePointAt(0) ?? 0), 0));
-}
 
 interface Proxied {
   readonly root: ServerTestHarness;
@@ -73,7 +65,7 @@ async function proxied(stack: AsyncDisposableStack, turns: number): Promise<Prox
             return Response.json(VLLM_MODELS);
           case `${UPSTREAM}${TOKENIZE_PATH}`: {
             const prompt = z.string().parse((await recordRequest(request)).body["prompt"]);
-            return Response.json({ tokens: toyIds(prompt), ["token_strs"]: toyPieces(prompt) });
+            return vllmTokenizeResponse(prompt);
           }
           case "/v1/chat/completions":
             return chat.execute(request);

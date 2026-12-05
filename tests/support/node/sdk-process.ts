@@ -29,9 +29,9 @@ export function createSdkProcessIdentity(ids: SeededIds = createSeededIds()): (c
 }
 
 /** Execute a trusted proof script with the SDK's actual environment, working directory and cancellation. */
-export function createSdkProcessSpawner(scriptModule: URL, args: readonly string[] = []): SdkScriptSpawn {
+export function createSdkProcessSpawner(scriptModule: URL, args: readonly string[] = [], ids?: SeededIds): SdkScriptSpawn {
   const script = fileURLToPath(scriptModule);
-  const identify = createSdkProcessIdentity();
+  const identify = createSdkProcessIdentity(ids);
   return (options) => {
     const child = spawn(process.execPath, [script, ...args, ...options.args], {
       ...(options.cwd === undefined ? {} : { cwd: options.cwd }),

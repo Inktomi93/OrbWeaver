@@ -17,9 +17,9 @@ interface PhysicalFrame {
 
 const server = { ids: createSeededIds() } as const;
 
-const COMPACTING: PhysicalFrame = { slot: "bad-meta-status", frame: { type: "system", subtype: "status", status: "compacting" } };
+const COMPACTING: PhysicalFrame = { slot: "frame-1", frame: { type: "system", subtype: "status", status: "compacting" } };
 const COMPACTED: PhysicalFrame = {
-  slot: "bad-meta-compact",
+  slot: "frame-2",
   frame: {
     type: "system",
     subtype: "compact_boundary",
@@ -27,12 +27,12 @@ const COMPACTED: PhysicalFrame = {
   },
 };
 const RETRYING: PhysicalFrame = {
-  slot: "bad-meta-retry",
+  slot: "frame-1",
   frame: { type: "system", subtype: "api_retry", error: "overloaded", attempt: 1, ["max_retries"]: 3, ["retry_delay_ms"]: 250, ["error_status"]: 529 },
 };
 const RATE_LIMIT_RESETS_AT_S = 1_900_000_000;
 const rateLimit = (status: "rejected" | "allowed_warning"): PhysicalFrame => ({
-  slot: "bad-meta-limit",
+  slot: "frame-1",
   frame: { type: "rate_limit_event", ["rate_limit_info"]: { status, utilization: 0.9, isUsingOverage: false, resetsAt: RATE_LIMIT_RESETS_AT_S } },
 });
 
