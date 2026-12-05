@@ -220,7 +220,7 @@ export async function saveSpeakerConnection(
             generation: {
               input: ["text"],
               context: { window: 32_768 },
-              output: { ...(structured === undefined ? {} : { structured: [...structured] }) },
+              output: { structured: [...structured] },
               tools: null,
             },
             features: { detectServer: false, structuredMode: "guided-decoding", ...options.features },

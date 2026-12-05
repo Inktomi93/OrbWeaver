@@ -140,8 +140,8 @@ test("the developer's shell variables do not reach the agent child: its env is t
 test("every app secret and every ambient runtime or Claude variable planted in the host env stays out of the agent child", async () => {
   const planted = "planted-host-value-0123456789abcdef";
   const controlHome = "/planted-control-home";
-  // The builder pins several Claude keys after the baseline, so only an unpinned one can catch the namespace joining it.
-  const unpinnedClaudeKey = "CLAUDE_CODE_USE_BEDROCK";
+  // The builder pins every real Claude key after the baseline, so only a name no pin list holds can catch the namespace joining it.
+  const unpinnedClaudeKey = "CLAUDE_CODE_PLANTED_UNPINNED_KEY";
   const refused = [
     ...APP_SECRET_ENV_KEYS,
     unpinnedClaudeKey,
