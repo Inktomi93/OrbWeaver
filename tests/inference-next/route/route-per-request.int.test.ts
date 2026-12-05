@@ -1,7 +1,8 @@
 // An `auto` connection's chat route is chosen per turn: the executor composes the turn on each route the row offers, in
 // row order, and sends it on the first that yields a plan. Each case runs a shipped multi-route row through the real
 // resolver and the real executor, and reads which endpoint the turn reached; the other endpoint is unscripted, so a turn
-// sent there fails the case. A pinned connection and a one-route row are never moved.
+// sent there fails the case. A pinned connection and a one-route row are never moved; a pin's refusal says whether
+// auto would carry the turn.
 // @subject packages/inference-next/src/route/select.ts
 import type { ChatApi, DeclaredCapability, ProviderId } from "@orb/contracts/inference";
 import { declaredCapabilitySchema, providerIdSchema, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
@@ -12,6 +13,7 @@ import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { openAiResponsesServer, openAiServer } from "@orb/testkit/node/helpers";
 import type { ConflictRow, ConflictRowId } from "#inference-next/contract/compose.ts";
+import { SCHEMA_REJECTED_DETAIL } from "#inference-next/contract/errors.ts";
 import { CONFLICT_ROWS } from "#inference-next/plan/compose.ts";
 import { createRuntimeRoot, generationCapability, RUNTIME_ENDPOINT, wireConnection } from "../roles/runtime.fixtures.ts";
 
@@ -213,11 +215,37 @@ test("a turn no offered route carries is refused naming each route and what coll
   ]);
 });
 
-test("a pinned connection is never moved: its own route refuses the turn the auto connection sends on Responses", async () => {
-  const error = await refused({ ...GPT_TOOLS_ON_RESPONSES, api: "chat-completions" }, { tools: [LOOKUP] });
-  // The refusal is the pinned route's own, not the selector's.
+test("a pinned connection is never moved: its route refuses a tools turn, and the refusal says auto would send it on Responses", async () => {
+  const pinned: Row = { ...GPT_TOOLS_ON_RESPONSES, api: "chat-completions" };
+  // A plain turn goes where the pin says; the row's other route is folded only to answer for auto.
+  const plain = await send(pinned, {}, "chat-completions");
+  expect(plain.connection.routes).toBeUndefined();
+  expect(plain.connection.unpinnedRoutes?.map((route) => route.api)).toEqual(["responses"]);
+
+  const error = await refused(pinned, { tools: [LOOKUP] });
+  // The refusal is the pinned route's own collision, with auto's answer as data beside it.
   expect(error.message).not.toContain("no route this connection offers");
-  expect(error.violations).toContainEqual(expect.objectContaining({ kind: "no-vehicle", cause: "tools-unsupported" }));
+  expect(error).toMatchObject({ kind: "invalid", retryable: false, detail: SCHEMA_REJECTED_DETAIL });
+  expect(error.violations).toEqual([expect.objectContaining({ kind: "no-vehicle", cause: "tools-unsupported" })]);
+  expect(error.routeOffer).toEqual({ pinned: "chat-completions", auto: "responses" });
+});
+
+test("a pinned turn no route of its row carries says auto would not carry it either", async () => {
+  // The row's own declaration says tool calls need reasoning off, so it holds on both of the server's routes.
+  const declared = declaredCapabilitySchema.parse({
+    ...generationCapability({
+      reasoning: { mode: "effort", enabled: true, effortLevels: ["low", "medium", "high"] },
+      tools: { parallel: true, requiresReasoningOff: true },
+    }),
+    features: { detectServer: false },
+  });
+  const pinned: Row = { providerId: VLLM, model: "qwen3-32b", declared, api: "chat-completions" };
+  const error = await refused(pinned, { tools: [LOOKUP], params: { effort: "high" } });
+  expect(error.message.split(REASONING_FORBIDS_TOOLS.reason).length - 1).toBe(1);
+  expect(error.violations).toEqual([{ kind: "no-vehicle", mode: "guided-decoding", cause: "tools-with-reasoning" }]);
+  expect(error.routeOffer).toEqual({ pinned: "chat-completions", auto: null });
+  // Positive control: the same pin with thinking off carries the tools on its own route.
+  expect((await send(pinned, { tools: [LOOKUP], params: { effort: "none" } }, "chat-completions")).api).toBe("chat-completions");
 });
 
 test("a one-route row offers no choice, so its turn goes where it went before", async () => {

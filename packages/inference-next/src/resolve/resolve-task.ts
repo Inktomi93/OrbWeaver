@@ -67,7 +67,7 @@ import { synthesizeCapability } from "../capability/synthesize.ts";
 import type { Evidence, ServedWindow } from "../contract/capability.ts";
 import type { Mirror } from "../contract/catalog.ts";
 import { ProviderError } from "../contract/errors.ts";
-import type { OfferedRoute, OfferedRoutes, Resolved } from "../contract/resolved.ts";
+import type { OfferedRoute, OfferedRoutes, Resolved, UnpinnedRoutes } from "../contract/resolved.ts";
 import type { EndpointModel } from "../contract/runtime.ts";
 import type { FactsReach, ResolveArgs, ResolveOutcome, ResolverContext } from "../contract/task-resolution.ts";
 import {
@@ -478,6 +478,16 @@ function alternativeApis(provider: ProviderDef, chosen: ChatApi | null, task: Ta
     .filter((api) => api !== chosen);
 }
 
+/** The routes beside `first` that serve `task` and carry it, folded, in row order. A kind no chat api reaches has none. */
+function otherCarrying<C extends { readonly api: ChatApi | null }>(
+  provider: ProviderDef,
+  first: C,
+  task: Task,
+  { foldAt, carriesTask }: { readonly foldAt: (api: ChatApi) => C; readonly carriesTask: (candidate: C) => boolean },
+): readonly C[] {
+  return first.api === null ? [] : alternativeApis(provider, first.api, task).map(foldAt).filter(carriesTask);
+}
+
 /** `resolved` offering every route that carries its task, in row order: the chosen one as the resolved fields describe
  *  it, every other through `sliceOf`. One route is no choice, so it offers none. */
 function offering<C>(resolved: Resolved, carrying: readonly C[], chosen: C, sliceOf: (candidate: C) => OfferedRoute): Resolved {
@@ -489,6 +499,16 @@ function offering<C>(resolved: Resolved, carrying: readonly C[], chosen: C, slic
   }
   const routes: OfferedRoutes = [first, second, ...rest];
   return { ...resolved, routes };
+}
+
+/** A pinned `resolved` carrying its row's other carrying routes, in row order. None is no offer, so it carries none. */
+function unpinning(resolved: Resolved, others: readonly OfferedRoute[]): Resolved {
+  const [first, ...rest] = others;
+  if (first === undefined) {
+    return resolved;
+  }
+  const unpinnedRoutes: UnpinnedRoutes = [first, ...rest];
+  return { ...resolved, unpinnedRoutes };
 }
 
 /** The connection's prompt-cache settings on a route whose model folded to `capability`. */
@@ -691,16 +711,17 @@ async function resolveTaskFold(
   // On `auto`, every route that serves the task and meets its requirement is offered, in row order, and each turn is
   // composed on them in that order (`route/select.ts`); the trigger is the TASK'S requirement, whatever it names — a
   // missing tool surface, a window, an input modality. With none carrying, the first route stands and the requirement
-  // verdict says why. A PINNED api offers its own route only: the user asked for it. A kind no chat api reaches has
-  // one route, the one serving its task. Every candidate folds WITHOUT the explanation, because a trace belongs to the
-  // route the fields describe; filing another route's attempts under it would be a lie the explain view would repeat.
-  // Only that route folds with it, below.
-  const carrying =
-    connection.api === "auto" && first.api !== null
-      ? [first, ...alternativeApis(provider, first.api, args.task).map((candidateApi) => foldOf({ ...connection, api: candidateApi }))].filter(
-          (candidate) => carries(candidate).ok,
-        )
-      : [];
+  // verdict says why. A PINNED api sends on its own route only: the user asked for it. Its row's other carrying routes
+  // fold too, never to send on, only so a turn the pin cannot compose can say whether `auto` would carry it. A kind no
+  // chat api reaches has one route, the one serving its task. Every candidate folds WITHOUT the explanation, because a
+  // trace belongs to the route the fields describe; filing another route's attempts under it would be a lie the explain
+  // view would repeat. Only that route folds with it, below.
+  const others = otherCarrying(provider, first, args.task, {
+    foldAt: (candidateApi) => foldOf({ ...connection, api: candidateApi }),
+    carriesTask: (candidate) => carries(candidate).ok,
+  });
+  const pinned = connection.api !== "auto";
+  const carrying = pinned ? [] : [...[first].filter((candidate) => carries(candidate).ok), ...others];
   const chosen = carrying[0] ?? first;
   const winner = chosen === first ? connection : { ...connection, api: chosen.api ?? connection.api };
   // With no trace nothing records, so the candidate already folded is the answer.
@@ -734,7 +755,7 @@ async function resolveTaskFold(
     ...(refused.length > 0 ? { refusedOwnServerFeatures: refused } : {}),
     ...(modelServer === undefined ? {} : { modelServerUrl: modelServer }),
   };
-  const offered = offering(resolved, carrying, chosen, (candidate) => ({
+  const sliceOf = (candidate: (typeof others)[number]): OfferedRoute => ({
     wire: candidate.wire,
     dialect: candidate.dialect,
     api: candidate.api,
@@ -744,7 +765,8 @@ async function resolveTaskFold(
     capability: candidate.capability,
     requirement: carries(candidate),
     promptCache: promptCacheOf(connection, candidate.capability),
-  }));
+  });
+  const offered = pinned ? unpinning(resolved, others.map(sliceOf)) : offering(resolved, carrying, chosen, sliceOf);
   const warnings: ResolvedWarning[] = [...synthesisWarnings];
   if (!canFund(connection, args.task)) {
     warnings.push({

@@ -4,8 +4,9 @@
 // wins over a later one that composes clean: a turn moves only when an earlier route cannot carry it at all.
 //
 // Nothing here names a model, a vendor or an api, and the user never chooses: a pinned connection and a one-route row
-// offer no routes, so their request is sent as it is. The Agent SDK arm carries a prompt rather than a history, so a
-// turn never moves between it and a history route.
+// offer no routes, so their request is sent as it is. A pin is never moved: when its route cannot compose the turn, the
+// row's other routes are composed only to say, as `routeOffer` data on the refusal, whether `auto` would carry it. The
+// Agent SDK arm carries a prompt rather than a history, so a turn never moves between it and a history route.
 
 import type { ChatApi } from "@orb/contracts/inference";
 import { planAnthropicTurn } from "../backends/anthropic-messages/chat.ts";
@@ -14,8 +15,9 @@ import { planChatCompletionsTurn } from "../backends/openai-compat/chat.ts";
 import { planResponsesTurn } from "../backends/openai-compat/responses.ts";
 import type { ChatRequest } from "../contract/chat.ts";
 import type { ComposedTurn, ComposeRefusal } from "../contract/compose.ts";
+import type { PinnedRouteOffer } from "../contract/errors.ts";
 import { assertNever, ProviderError, SCHEMA_REJECTED_DETAIL } from "../contract/errors.ts";
-import type { OfferedRoute, Resolved } from "../contract/resolved.ts";
+import type { OfferedRoute, Resolved, UnpinnedRoutes } from "../contract/resolved.ts";
 import { onRoute } from "../contract/resolved.ts";
 import { composeRefusalReason } from "../plan/compose.ts";
 
@@ -58,6 +60,21 @@ export function routeRefusalError(refusals: readonly RouteRefusal[], connection:
   });
 }
 
+// The refusal when a pinned route cannot carry the turn: that route's collision, and what `auto` would do instead.
+function pinnedRefusalError(refused: RouteRefusal, auto: ChatApi | null, connection: Pick<Resolved, "model" | "providerId">): ProviderError {
+  const { api, refusal } = refused;
+  const instead = auto === null ? "no other route this connection offers can carry it either" : `auto would send it on ${auto}`;
+  const routeOffer: PinnedRouteOffer = { pinned: api, auto };
+  return new ProviderError({
+    kind: "invalid",
+    retryable: false,
+    message: `${connection.providerId} chat (${connection.model}), pinned to ${api}: ${composeRefusalReason(refusal)} — ${instead}`,
+    model: connection.model,
+    ...(refusal.violations.length > 0 ? { detail: SCHEMA_REJECTED_DETAIL, violations: refusal.violations } : {}),
+    routeOffer,
+  });
+}
+
 type HistoryApi = Exclude<ChatApi, "agent-sdk">;
 type HistoryRequest = Extract<ChatRequest, { readonly history: unknown }>;
 type HistoryRoute = OfferedRoute & { readonly api: HistoryApi };
@@ -83,14 +100,31 @@ function composedOn(req: HistoryRequest, route: HistoryRoute): ComposedTurn<Chat
   }
 }
 
+// Throws when the pinned route cannot compose the turn, naming its collision and the first unpinned route, in row
+// order, that would carry it.
+function checkPin(req: HistoryRequest, unpinned: UnpinnedRoutes, reaches: (route: OfferedRoute) => boolean): void {
+  const own = composedOn(req, { ...req.connection, api: req.api });
+  if (own.ok) {
+    return;
+  }
+  const offer = chooseRoute(unpinned.filter(isHistoryRoute).filter(reaches), (route) => composedOn(req, route));
+  throw pinnedRefusalError({ api: req.api, refusal: own }, offer.ok ? offer.route.api : null, req.connection);
+}
+
 /**
  * The request addressed to the first offered route that carries it. `reaches` narrows the routes to the ones the
  * caller can send on: a backend's own batch runner sends on its own wire only. Throws the refusal that names every
- * route's collision when no route carries the turn.
+ * route's collision when no route carries the turn, and on a pin, the refusal its route makes with `auto`'s answer.
  */
 export function routedChatRequest(req: ChatRequest, reaches: (route: OfferedRoute) => boolean = () => true): ChatRequest {
-  const routes = req.connection.routes;
-  if (routes === undefined || req.api === "agent-sdk") {
+  if (req.api === "agent-sdk") {
+    return req;
+  }
+  const { routes, unpinnedRoutes } = req.connection;
+  if (routes === undefined) {
+    if (unpinnedRoutes !== undefined) {
+      checkPin(req, unpinnedRoutes, reaches);
+    }
     return req;
   }
   const candidates = routes.filter(isHistoryRoute).filter(reaches);

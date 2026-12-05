@@ -71,6 +71,11 @@ export interface Resolved<T extends Task = Task> extends ResolvedConnectionView 
    *  each turn on them in order and sends the first that yields a plan. Absent: the connection offers one route
    *  (a pin, or a row with one route that carries the task), so there is nothing to choose. */
   readonly routes?: OfferedRoutes | undefined;
+  /** On a PINNED api, the row's other routes that serve the task and meet its requirement, folded, in row order. A
+   *  turn is never sent on one: the pin is the user's override. A turn the pinned route cannot compose is composed on
+   *  them, so its refusal can say whether `auto` would carry it (`route/select.ts`). Absent on `auto` (see `routes`)
+   *  and when the row offers no other route that carries the task. */
+  readonly unpinnedRoutes?: UnpinnedRoutes | undefined;
 }
 
 /** What differs between the routes one connection offers: the route the turn is addressed by and every fact the
@@ -79,6 +84,9 @@ export type OfferedRoute = Pick<Resolved, "wire" | "dialect" | "api" | "model" |
 
 /** Two or more routes: one route is no choice, so the type cannot carry it. */
 export type OfferedRoutes = readonly [OfferedRoute, OfferedRoute, ...OfferedRoute[]];
+
+/** At least one route beside the pinned one: none is no offer, so the type cannot carry it. */
+export type UnpinnedRoutes = readonly [OfferedRoute, ...OfferedRoute[]];
 
 /** The connection addressed by one of its offered routes. */
 export function onRoute<T extends Task>(connection: Resolved<T>, route: OfferedRoute): Resolved<T> {
@@ -102,20 +110,25 @@ export function generationOf(resolved: Resolved, label = `connection ${resolved.
 
 /** The chat connection a turn sends: on a route whose window the request sets, carrying the preset's Max context as its
  *  window ({@link windowForPreset}), so the history fit and the request read one value. Every offered route is
- *  windowed too, because the selector may send the turn on any of them. The same object elsewhere. */
+ *  windowed too, because the selector may send the turn on any of them, and so is every unpinned route, which the
+ *  selector composes the turn on to say whether `auto` would carry it. The same object elsewhere. */
 export function withPresetWindow(connection: Resolved<"chat">, maxContextTokens: number | undefined): Resolved<"chat"> {
   const generation = generationOf(connection);
   const ownWindow = windowForPreset(generation, maxContextTokens);
   const windowed: Resolved<"chat"> = ownWindow === generation ? connection : { ...connection, capability: { kind: "generation", generation: ownWindow } };
-  const routes = connection.routes;
-  if (routes === undefined) {
-    return windowed;
+  const { routes, unpinnedRoutes } = connection;
+  if (routes !== undefined) {
+    const [first, second, ...rest] = routes;
+    return {
+      ...windowed,
+      routes: [windowedRoute(first, maxContextTokens), windowedRoute(second, maxContextTokens), ...rest.map((route) => windowedRoute(route, maxContextTokens))],
+    };
   }
-  const [first, second, ...rest] = routes;
-  return {
-    ...windowed,
-    routes: [windowedRoute(first, maxContextTokens), windowedRoute(second, maxContextTokens), ...rest.map((route) => windowedRoute(route, maxContextTokens))],
-  };
+  if (unpinnedRoutes !== undefined) {
+    const [first, ...rest] = unpinnedRoutes;
+    return { ...windowed, unpinnedRoutes: [windowedRoute(first, maxContextTokens), ...rest.map((route) => windowedRoute(route, maxContextTokens))] };
+  }
+  return windowed;
 }
 
 function windowedRoute<R extends OfferedRoute>(route: R, maxContextTokens: number | undefined): R {
