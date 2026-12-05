@@ -1,24 +1,21 @@
 // THE CREDENTIAL FIREWALL — the per-turn subprocess-env builder for the `agent-sdk` wire (§8.4, D372). The child
 // carries exactly its connection's credential, chosen by the row's `auth` and never by the secret's shape: a pasted
-// `claude setup-token` rides `CLAUDE_CODE_OAUTH_TOKEN`, an Anthropic API key rides `ANTHROPIC_API_KEY`, and the other
-// name and every other auth/identity knob are pinned `undefined`, so no host key, login, profile or OAuth resolution
-// can fire. A subscription child never sees a key and a key child never sees a token. The runtime's writable state
-// lives in a directory the caller owns per credential scope (`CLAUDE_CONFIG_DIR`, never a process-wide dir and never
-// `~/.claude`). Ordering is the security: host baseline → runtime knobs → escape hatch (ALLOWLISTED to the Claude
-// runtime knob namespace, then RESERVED filtered) → the auth pins LAST so nothing above can override.
+// `claude setup-token` rides `CLAUDE_CODE_OAUTH_TOKEN`, an Anthropic API key rides `ANTHROPIC_API_KEY`, and every other
+// credential, identity, routing and host-credential name the runtime reads (`CLAUDE_CHILD_PINNED_ENV_KEYS`) is pinned
+// `undefined`, so no host key, login, host credential file, other backend or OAuth resolution can fire. A subscription
+// child never sees a key and a key child never sees a token. The runtime's writable state lives in a directory the
+// caller owns per credential scope (`CLAUDE_CONFIG_DIR`, never a process-wide dir and never `~/.claude`). Ordering is
+// the security: host baseline (ALLOWLISTED) → runtime knobs → escape hatch (RESERVED filtered, then ALLOWLISTED to the
+// closed knob list) → the pins → the connection's credential LAST, so nothing above can override it.
 
 import process from "node:process";
-import type { AgentSdkAuth } from "@orb/contracts/inference";
+import type { AgentSdkAuth, ProviderAuth, Wire } from "@orb/contracts/inference";
 import { isAgentSdkAuth } from "@orb/contracts/inference";
 import type { ClaudeIsolationPinKey } from "@orb/contracts/preset";
 import {
   ANTHROPIC_API_KEY_ENV,
-  ANTHROPIC_AUTH_TOKEN_ENV,
-  ANTHROPIC_BASE_URL_ENV,
   ANTHROPIC_CONFIG_DIR_ENV,
-  ANTHROPIC_IDENTITY_TOKEN_ENV,
-  ANTHROPIC_IDENTITY_TOKEN_FILE_ENV,
-  ANTHROPIC_SERVICE_ACCOUNT_ID_ENV,
+  CLAUDE_CHILD_PINNED_ENV_KEYS,
   CLAUDE_CONFIG_DIR_ENV,
   CLAUDE_OAUTH_TOKEN_ENV,
   isAllowedClaudeRuntimeEnvKey,
@@ -130,7 +127,7 @@ function claudeRuntimeEnv(overrides: ClaudeRuntimeOverrides): Record<string, str
 }
 
 // The hatch is RESERVED-filtered (silently — a stale pin in a preset is not a defect) then ALLOWLISTED
-// (loudly — an out-of-namespace variable would choose the child's binary or credential file).
+// (loudly — any other variable could choose the child's binary, credential or backend).
 function claudeUserEnv(userOverrides: Record<string, string | null> | undefined): Record<string, string | undefined> {
   if (userOverrides === undefined) {
     return {};
@@ -169,10 +166,14 @@ function claudeRuntimeLayer(overrides: ClaudeRuntimeOverrides): Record<string, s
   return merged;
 }
 
-// Each sign-in's one credential variable, and the other sign-in's pinned unset: a host or a preset can set neither.
-const AUTH_PINS: Readonly<Record<AgentSdkAuth, (secret: string) => Record<string, string | undefined>>> = {
-  oauthToken: (token) => ({ [ANTHROPIC_API_KEY_ENV]: undefined, [CLAUDE_OAUTH_TOKEN_ENV]: token }),
-  apiKey: (key) => ({ [CLAUDE_OAUTH_TOKEN_ENV]: undefined, [ANTHROPIC_API_KEY_ENV]: key }),
+// Every credential, identity, routing and host-credential name the runtime reads, unset; the connection's own
+// credential variable is written after these.
+const CHILD_PINS: Readonly<Record<string, undefined>> = Object.fromEntries(CLAUDE_CHILD_PINNED_ENV_KEYS.map((key) => [key, undefined]));
+
+// The one variable each sign-in's secret rides; the other sign-in's stays pinned unset.
+const CREDENTIAL_ENV: Readonly<Record<AgentSdkAuth, string>> = {
+  oauthToken: CLAUDE_OAUTH_TOKEN_ENV,
+  apiKey: ANTHROPIC_API_KEY_ENV,
 };
 
 // Where each sign-in's runtime state lives: the owner's one subscription directory, or the API key's own, because the
@@ -181,6 +182,18 @@ const RUNTIME_SCOPES: Readonly<Record<AgentSdkAuth, (credentialId: UserCredentia
   oauthToken: () => ({ tool: "claude" }),
   apiKey: (credentialId) => ({ tool: "claude-api", credentialId }),
 };
+
+const AGENT_SDK_WIRE: Wire = "agent-sdk";
+
+/** The runtime directory scope a key's children run in, from the sign-in of the row it was saved for; `undefined` for a
+ *  key whose children keep no runtime directory (another wire, or an auth the agent-sdk wire refuses). A directory is
+ *  released by this answer, so the owner's subscription directory follows the owner's subscription keys alone (D372). */
+export function claudeRuntimeScopeOf(
+  signIn: { readonly wire: Wire; readonly auth: ProviderAuth },
+  credentialId: UserCredentialId,
+): ClaudeRuntimeScope | undefined {
+  return signIn.wire === AGENT_SDK_WIRE && isAgentSdkAuth(signIn.auth) ? RUNTIME_SCOPES[signIn.auth](credentialId) : undefined;
+}
 
 // What a sign-in with no saved secret tells its owner to supply.
 const MISSING_SECRET: Readonly<Record<AgentSdkAuth, string>> = {
@@ -209,8 +222,8 @@ export function claudeChildCredential(identity: SpawnIdentity): { readonly crede
   return { credential: { auth, secret: credential.secret }, scope: RUNTIME_SCOPES[auth](credential.credentialId) };
 }
 
-/** The spawn env: the allowlisted host baseline, the credential scope's config dir, the runtime knobs + hatch, and the
- *  auth pins written LAST. */
+/** The spawn env: the allowlisted host baseline, the credential scope's config dir, the runtime knobs + hatch, the
+ *  pins, and the connection's credential written LAST. */
 export function buildClaudeSdkEnv(args: ClaudeSdkEnvArgs): Record<string, string | undefined> {
   return {
     ...hostEnvForClaudeChild(args.hostEnv),
@@ -218,12 +231,8 @@ export function buildClaudeSdkEnv(args: ClaudeSdkEnvArgs): Record<string, string
     [ANTHROPIC_CONFIG_DIR_ENV]: args.configDir,
     CLAUDE_CODE_DISABLE_CLAUDE_MDS: DISABLE_CLAUDE_MDS,
     ...claudeRuntimeLayer(args.overrides ?? {}),
-    [ANTHROPIC_BASE_URL_ENV]: undefined,
-    [ANTHROPIC_AUTH_TOKEN_ENV]: undefined,
-    [ANTHROPIC_IDENTITY_TOKEN_ENV]: undefined,
-    [ANTHROPIC_IDENTITY_TOKEN_FILE_ENV]: undefined,
-    [ANTHROPIC_SERVICE_ACCOUNT_ID_ENV]: undefined,
-    ...AUTH_PINS[args.credential.auth](args.credential.secret),
+    ...CHILD_PINS,
+    [CREDENTIAL_ENV[args.credential.auth]]: args.credential.secret,
   };
 }
 

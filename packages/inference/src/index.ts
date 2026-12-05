@@ -57,6 +57,7 @@ import { createProviderExecutor } from "./roles/executor.ts";
 import { createRoleClientsFor } from "./roles/role-clients.ts";
 
 export type { ResolvedWarning } from "@orb/contracts/inference";
+export { claudeRuntimeScopeOf } from "./backends/agent-sdk/env.ts";
 export { availableClaudeExecutable } from "./backends/agent-sdk/executable.ts";
 export { supportsToolInputExamples } from "./backends/anthropic-messages/model.ts";
 

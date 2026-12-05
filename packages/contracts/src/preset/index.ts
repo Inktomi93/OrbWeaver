@@ -12,7 +12,7 @@
 //   • owner-ops.ts — the owner-operation types other domains inject (the preset domain implements them).
 //   • portability.ts — the preset import outcome exposed by transport.
 
-import { everyRow } from "@orb/kit/guards";
+import { everyRow, isPlainObject } from "@orb/kit/guards";
 import type { Branded, ModelId, PresetId, UserId } from "@orb/kit/ids";
 import { brandedId, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { MAX_INJECTION_DEPTH } from "@orb/kit/injection";
@@ -103,7 +103,6 @@ export type ClaudeIsolationPinKey = (typeof CLAUDE_ISOLATION_PIN_KEYS)[number];
 /** Every `CLAUDE_*` name a preset may neither set nor unset: the isolation pins plus the project-memory
  *  suppression (set per-builder rather than through the pin record, hence the append). */
 const HOST_OWNED_CLAUDE_ENV_KEYS = [...CLAUDE_ISOLATION_PIN_KEYS, "CLAUDE_CODE_DISABLE_CLAUDE_MDS"] as const;
-const HOST_OWNED_CLAUDE_ENV_KEY_SET: ReadonlySet<string> = new Set<string>(HOST_OWNED_CLAUDE_ENV_KEYS);
 
 /** The documented headless subscription credential env (`claude setup-token`). */
 export const CLAUDE_OAUTH_TOKEN_ENV = "CLAUDE_CODE_OAUTH_TOKEN";
@@ -120,18 +119,105 @@ const ANTHROPIC_DEFAULT_OPUS_MODEL_ENV = "ANTHROPIC_DEFAULT_OPUS_MODEL";
 const ANTHROPIC_DEFAULT_SONNET_MODEL_ENV = "ANTHROPIC_DEFAULT_SONNET_MODEL";
 const ANTHROPIC_DEFAULT_HAIKU_MODEL_ENV = "ANTHROPIC_DEFAULT_HAIKU_MODEL";
 
-/** Every key the agent SDK child's environment owns (D8): the host-owned names above, auth and identity, routing, the
- *  config directory and model selection. A preset can neither set nor unset one, and the server's boot scrub deletes
- *  each from its own environment, so no process it starts outside that child inherits one. */
-export const RESERVED_CLAUDE_ENV_KEYS = [
-  ...HOST_OWNED_CLAUDE_ENV_KEYS,
+/**
+ * The credential, identity, routing and host-credential variables the bundled runtime reads, named from its 0.3.306
+ * binary. The child env builder pins every one unset after every other layer and then writes the connection's own
+ * credential, and a preset can neither set nor unset one (D372).
+ * @remarks Not the control that keeps an unnamed variable out: the child env is built only from allowlists (the host
+ * baseline and {@link CLAUDE_RUNTIME_ENV_KNOBS}), so a name a later runtime adds still never arrives. This list is the
+ * second control, and a runtime upgrade re-reads the binary for it.
+ */
+export const CLAUDE_CHILD_PINNED_ENV_KEYS = [
+  // Credentials and the identity they sign in as.
   ANTHROPIC_API_KEY_ENV,
   ANTHROPIC_AUTH_TOKEN_ENV,
-  ANTHROPIC_BASE_URL_ENV,
   CLAUDE_OAUTH_TOKEN_ENV,
   ANTHROPIC_IDENTITY_TOKEN_ENV,
   ANTHROPIC_IDENTITY_TOKEN_FILE_ENV,
   ANTHROPIC_SERVICE_ACCOUNT_ID_ENV,
+  "ANTHROPIC_AWS_API_KEY",
+  "ANTHROPIC_FOUNDRY_API_KEY",
+  "ANTHROPIC_FOUNDRY_AUTH_TOKEN",
+  "ANTHROPIC_ENVIRONMENT_KEY",
+  "ANTHROPIC_WORK_SECRET",
+  "ANTHROPIC_ORGANIZATION_ID",
+  "CLAUDE_API_KEY",
+  "CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR",
+  "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
+  "CLAUDE_CODE_OAUTH_CLIENT_ID",
+  "CLAUDE_CODE_OAUTH_SCOPES",
+  "CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR",
+  "CLAUDE_CODE_SESSION_ACCESS_TOKEN",
+  "CLAUDE_CODE_GATEWAY_TOKEN",
+  "CLAUDE_CODE_GATEWAY_TOKEN_FILE_DESCRIPTOR",
+  "CLAUDE_CODE_WEBSOCKET_AUTH_FILE_DESCRIPTOR",
+  "CLAUDE_CODE_CLIENT_CERT",
+  "CLAUDE_CODE_CLIENT_KEY",
+  "CLAUDE_CODE_CLIENT_KEY_PASSPHRASE",
+  "CLAUDE_CODE_HFI_BEARER_TOKEN",
+  "CLAUDE_TRUSTED_DEVICE_TOKEN",
+  "CLAUDE_SESSION_INGRESS_TOKEN_FILE",
+  "CLAUDE_BRIDGE_OAUTH_TOKEN",
+  "CLAUDE_CODE_ACCOUNT_UUID",
+  "CLAUDE_CODE_ORGANIZATION_UUID",
+  // Where requests and sign-ins go: base URLs, sockets, headers, proxies, certificates and the backend switches.
+  ANTHROPIC_BASE_URL_ENV,
+  "ANTHROPIC_API_HOST",
+  "ANTHROPIC_UNIX_SOCKET",
+  "ANTHROPIC_CUSTOM_HEADERS",
+  "ANTHROPIC_BEDROCK_BASE_URL",
+  "ANTHROPIC_BEDROCK_MANTLE_BASE_URL",
+  "ANTHROPIC_VERTEX_BASE_URL",
+  "ANTHROPIC_VERTEX_PROJECT_ID",
+  "ANTHROPIC_FOUNDRY_BASE_URL",
+  "ANTHROPIC_FOUNDRY_RESOURCE",
+  "ANTHROPIC_AWS_BASE_URL",
+  "ANTHROPIC_GOOGLE_CLOUD_BASE_URL",
+  "ANTHROPIC_GOOGLE_CLOUD_PROJECT",
+  "CLAUDE_CODE_API_BASE_URL",
+  "CLAUDE_CODE_CUSTOM_OAUTH_URL",
+  "CLAUDE_LOCAL_OAUTH_API_BASE",
+  "CLAUDE_LOCAL_OAUTH_APPS_BASE",
+  "CLAUDE_LOCAL_OAUTH_CONSOLE_BASE",
+  "CLAUDE_AI_AUTHORIZE_URL",
+  "CLAUDE_AI_HOST",
+  "CLAUDE_CODE_USE_BEDROCK",
+  "CLAUDE_CODE_USE_VERTEX",
+  "CLAUDE_CODE_USE_FOUNDRY",
+  "CLAUDE_CODE_USE_GATEWAY",
+  "CLAUDE_CODE_USE_MANTLE",
+  "CLAUDE_CODE_USE_ANTHROPIC_AWS",
+  "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD",
+  "CLAUDE_CODE_SKIP_BEDROCK_AUTH",
+  "CLAUDE_CODE_SKIP_VERTEX_AUTH",
+  "CLAUDE_CODE_SKIP_FOUNDRY_AUTH",
+  "CLAUDE_CODE_SKIP_MANTLE_AUTH",
+  "CLAUDE_CODE_SKIP_ANTHROPIC_AWS_AUTH",
+  "CLAUDE_CODE_SKIP_ANTHROPIC_GOOGLE_CLOUD_AUTH",
+  "CLAUDE_CODE_PROXY_URL",
+  "CLAUDE_CODE_HTTP_PROXY",
+  "CLAUDE_CODE_HTTPS_PROXY",
+  "CLAUDE_CODE_PROXY_HOST",
+  "CLAUDE_CODE_PROXY_RESOLVES_HOSTS",
+  "CLAUDE_CODE_PROXY_AUTHENTICATE",
+  "CLAUDE_CODE_ENABLE_PROXY_AUTH_HELPER",
+  "CLAUDE_CODE_CERT_STORE",
+  // A credential the host hands over: a host file whose `env` the runtime applies, or another variable to read.
+  "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST",
+  "CLAUDE_CODE_HOST_CREDS_FILE",
+  "CLAUDE_CODE_HOST_AUTH_ENV_VAR",
+  "CLAUDE_CODE_SDK_HAS_HOST_AUTH_REFRESH",
+  "CLAUDE_CODE_SDK_HAS_OAUTH_REFRESH",
+  "CLAUDE_CODE_FORCE_WINDOWS_CREDMAN",
+] as const;
+
+/** Every key the agent SDK child's environment owns (D8): the host-owned names above, every credential, identity,
+ *  routing and host-credential name ({@link CLAUDE_CHILD_PINNED_ENV_KEYS}), the config directory and model selection. A
+ *  preset can neither set nor unset one, and the server's boot scrub deletes each from its own environment, so no
+ *  process it starts outside that child inherits one. */
+export const RESERVED_CLAUDE_ENV_KEYS = [
+  ...HOST_OWNED_CLAUDE_ENV_KEYS,
+  ...CLAUDE_CHILD_PINNED_ENV_KEYS,
   CLAUDE_CONFIG_DIR_ENV,
   ANTHROPIC_CONFIG_DIR_ENV,
   ANTHROPIC_DEFAULT_OPUS_MODEL_ENV,
@@ -139,31 +225,28 @@ export const RESERVED_CLAUDE_ENV_KEYS = [
   ANTHROPIC_DEFAULT_HAIKU_MODEL_ENV,
 ] as const;
 
-// A preset value reaches the Agent SDK CHILD PROCESS, which runs tools as the host — so `claudeEnv` is a
-// process-execution boundary, not ordinary advanced tuning, and it is an ALLOWLIST. A deny set was
-// tried and lost: it enumerated loader/search/proxy/CA names and never carried `PATH` (which picks the
-// binary the child executes), `HOME` (which picks where the runtime reads config + credentials), `SHELL`,
-// `TMPDIR` — nor `LD_AUDIT`, `GIT_SSH_COMMAND`, `JAVA_TOOL_OPTIONS`, and whatever the next runtime adds.
-// The hatch's job is reaching CLAUDE RUNTIME KNOBS the typed `UserIntent` fields don't model, so that
-// namespace is all it admits:
-//   • host process variables (execution, filesystem, locale, proxy, CA) are HOST-owned — the subprocess
-//     builder's own `SUPPORTED_HOST_ENV_KEYS` baseline supplies them from the operator's environment;
-//   • auth / routing / model selection (`ANTHROPIC_*`) is RUNNER-owned and pinned after the overlay;
-//   • the deploy's own isolation pins are HOST-owned too (`HOST_OWNED_CLAUDE_ENV_KEYS` above) — they live
-//     INSIDE this namespace, so admitting the namespace wholesale re-opened them.
-// Matching is CASE-SENSITIVE because POSIX environment keys are: `path` is a different key from `PATH`,
-// and neither is admitted. Exported so the write schema and the final subprocess builder read one
-// vocabulary (validation plus defense in depth).
-const CLAUDE_RUNTIME_ENV_NAMESPACE = /^CLAUDE_[A-Z0-9_]+$/;
-/** The Claude runtime knobs that break the `CLAUDE_` prefix — read by the BUNDLED runtime binary, verified
- *  there rather than in the JS wrapper (`MAX_THINKING_TOKENS`, `DISABLE_AUTO_COMPACT`). */
-const CLAUDE_RUNTIME_ENV_EXACT_KEYS: ReadonlySet<string> = new Set(["MAX_THINKING_TOKENS", "DISABLE_AUTO_COMPACT"]);
+// A preset value reaches the Agent SDK CHILD PROCESS, which runs tools as the host, and a preset crosses users through
+// a gift and a file import — so `claudeEnv` is a process-execution and credential boundary, not ordinary advanced
+// tuning, and it admits a CLOSED LIST of knob names (D372). Both wider shapes fail: a deny set never carries `PATH`,
+// `HOME`, `SHELL`, `TMPDIR`, `LD_AUDIT` or whatever the next runtime adds, and the whole `CLAUDE_*` namespace lets a preset
+// hand the child another credential, a host credential file or another backend, which the runtime reads in that
+// namespace. Every knob below is one the bundled runtime reads and none names a credential, a route or a host file.
+// Matching is CASE-SENSITIVE because POSIX environment keys are. The write schema and the child env builder read this
+// one list (validation plus defense in depth).
+/** The runtime knobs a preset's `claudeEnv` may set or unset: the thinking, output, context and compaction knobs the
+ *  typed `UserIntent` fields feed, and the thinking budget they do not model. */
+export const CLAUDE_RUNTIME_ENV_KNOBS = [
+  "CLAUDE_CODE_DISABLE_THINKING",
+  "MAX_THINKING_TOKENS",
+  "CLAUDE_CODE_MAX_OUTPUT_TOKENS",
+  "CLAUDE_CODE_MAX_CONTEXT_TOKENS",
+  "DISABLE_AUTO_COMPACT",
+  "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE",
+] as const;
+const CLAUDE_RUNTIME_ENV_KNOB_SET: ReadonlySet<string> = new Set<string>(CLAUDE_RUNTIME_ENV_KNOBS);
 
 export function isAllowedClaudeRuntimeEnvKey(key: string): boolean {
-  if (HOST_OWNED_CLAUDE_ENV_KEY_SET.has(key)) {
-    return false;
-  }
-  return CLAUDE_RUNTIME_ENV_NAMESPACE.test(key) || CLAUDE_RUNTIME_ENV_EXACT_KEYS.has(key);
+  return CLAUDE_RUNTIME_ENV_KNOB_SET.has(key);
 }
 
 const claudeEnvSchema = z.record(z.string(), z.string().nullable()).superRefine((env, ctx): void => {
@@ -173,6 +256,46 @@ const claudeEnvSchema = z.record(z.string(), z.string().nullable()).superRefine(
     }
   }
 });
+
+// Where a params blob carries the hatch, as an import note names it.
+const CLAUDE_ENV_FIELD = "params.advanced.claudeEnv";
+const REFUSED_CLAUDE_ENV_REASON = "a preset may set only the Claude runtime knobs, so this environment variable was left out";
+
+// The hatch object inside a params blob that is not yet parsed, or undefined when the blob carries none.
+function storedClaudeEnv(params: unknown): Record<string, unknown> | undefined {
+  if (!isPlainObject(params)) {
+    return;
+  }
+  const advanced = params["advanced"];
+  if (!isPlainObject(advanced)) {
+    return;
+  }
+  const env = advanced["claudeEnv"];
+  return isPlainObject(env) ? env : undefined;
+}
+
+/** Each `claudeEnv` name in a stored or imported config the hatch refuses, as an import note. Names only: a value can be a
+ *  secret. */
+export function refusedClaudeEnvNotes(config: unknown): ImportFieldNote[] {
+  const env = storedClaudeEnv(isPlainObject(config) ? config["params"] : undefined);
+  return env === undefined
+    ? []
+    : Object.keys(env)
+        .filter((key) => !isAllowedClaudeRuntimeEnvKey(key))
+        .map((key) => ({ field: `${CLAUDE_ENV_FIELD}.${key}`, reason: REFUSED_CLAUDE_ENV_REASON }));
+}
+
+// A stored or imported params blob with every refused hatch name dropped and the rest kept as stored. A name the write
+// schema refuses today could be stored by an older build, and refusing it on read would take every other knob of the
+// preset down with it; the write door still refuses it.
+function withoutRefusedClaudeEnv(params: unknown): unknown {
+  const env = storedClaudeEnv(params);
+  if (env === undefined || !isPlainObject(params) || !isPlainObject(params["advanced"])) {
+    return params;
+  }
+  const kept = Object.fromEntries(Object.entries(env).filter(([key]) => isAllowedClaudeRuntimeEnvKey(key)));
+  return { ...params, advanced: { ...params["advanced"], claudeEnv: kept } };
+}
 /** The cap on an authored TURN-INJECTION TEMPLATE — the ONE number for that whole class (owner ruling).
  *  Two schemas wear it and they are the same kind of thing: a `formatStrings` slot and a
  *  `guidedActions.*.prompt` are both macro-carrying text spliced into a turn, and both reach the preset row and
@@ -587,9 +710,8 @@ export const userIntentSchema = z.strictObject({
     .strip()
     .optional(),
 
-  // Escape hatch — allowlisted to the Claude runtime knob namespace here (see `claudeEnvSchema`); the
-  // reserved auth/routing keys inside that namespace are filtered at the env-builder / runner-translate
-  // seam, where the runner-owned values are known.
+  // Escape hatch — limited to `CLAUDE_RUNTIME_ENV_KNOBS` here (see `claudeEnvSchema`); the env builder filters the
+  // reserved names again and pins the credential and routing ones unset after it.
   advanced: z
     .object({
       claudeEnv: claudeEnvSchema.optional(),
@@ -2643,8 +2765,9 @@ export const promptConfigSchema = z
     schemaVersion: z.int().positive().default(PROMPT_CONFIG_SCHEMA_VERSION),
     sections: readSectionsSchema,
     // `.catch({})` bounds a malformed params blob to JUST this field — `userIntentSchema` is strict,
-    // so without this a single unknown nested key would degrade the WHOLE preset to DEFAULT_PROMPT_CONFIG.
-    params: userIntentSchema.catch({}).default({}),
+    // so without this a single unknown nested key would degrade the WHOLE preset to DEFAULT_PROMPT_CONFIG. A refused
+    // `claudeEnv` name is dropped before the parse, so it costs that name alone (D372).
+    params: z.preprocess(withoutRefusedClaudeEnv, userIntentSchema).catch({}).default({}),
     // NO `regexScripts` (D121-E): a preset's regex set is a REFERENCE list in `preset_regex_scripts`, not an
     // embedded copy. `promptConfigSchema` is a plain (non-strict) object, so a stored pre-D121-E blob simply
     // strips the retired key at the parse seam — no lift, no schema bump; the owner re-attaches by hand
@@ -4108,7 +4231,8 @@ export function buildPresetFile(name: string, config: PromptConfig, regexScripts
   };
 }
 
-export type ParsePresetResult = { ok: true; name: string; config: PromptConfig } | { ok: false; error: string };
+/** `leftOut` names each field the file carried that the preset could not keep. */
+export type ParsePresetResult = { ok: true; name: string; config: PromptConfig; leftOut: readonly ImportFieldNote[] } | { ok: false; error: string };
 
 /** The content identity of a preset: its config under a stable key order. Two presets with equal keys are
  *  one preset for import dedup, whatever their names. A stored blob this build cannot read is compared as
@@ -4162,7 +4286,7 @@ export function parsePresetFile(raw: unknown): ParsePresetResult {
   }
   const rawName = o["name"];
   const name = typeof rawName === "string" && rawName.trim().length > 0 ? rawName : "Imported preset";
-  return { ok: true, name, config: result.data };
+  return { ok: true, name, config: result.data, leftOut: refusedClaudeEnvNotes(lifted?.config) };
 }
 
 export type { CopyPresetToUser, ExportPresets, ImportPresets, PresetImportFile, PresetReadable } from "./owner-ops.ts";

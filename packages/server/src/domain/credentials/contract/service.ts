@@ -10,14 +10,15 @@
 // consequences, because only this domain writes `user_credentials`.
 
 import type { CredentialStorageStatus, CredentialView, RecordProbeOutcomeOp, RelabelCredentialOp, ResolvedSecret } from "@orb/contracts/credentials";
-import type { ProviderId, Wire } from "@orb/contracts/inference";
+import type { ProviderId } from "@orb/contracts/inference";
 import type { EmitUserEvent } from "@orb/contracts/user-bus";
 import type { Db } from "@orb/db";
-import type { InferenceDeps, ProviderRegistry } from "@orb/inference";
+import type { ClaudeRuntimeScope, InferenceDeps, ProviderRegistry } from "@orb/inference";
 import type { UserCredentialId, UserId } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
 import type { AuditEntry, Logger } from "#foundation/observability";
 import type { SecretBox } from "#infra/crypto";
+import type { UserRuntimeDirs } from "#infra/storage";
 import type { CredentialHealthThrottle } from "./health.ts";
 import type {
   AddCredentialParams,
@@ -49,16 +50,12 @@ export interface CredentialContext {
   /** Fires `credentialsChanged` with the owner's `userId` after every user-facing credential mutation's
    *  durable write, so a second device's list refetches. */
   readonly emitUserEvent: EmitUserEvent;
-  /** Remove the owner's per-user runtime state for one wire (the agent-sdk CLI's config directory). `remove`
-   *  calls it once the owner holds no key on that wire, so a remaining key keeps its runtime's state. */
-  readonly releaseRuntimeState: (ownerId: UserId, wire: Wire) => void;
-  /** Remove the runtime state one key's own children wrote: an API-key agent-sdk child keeps the key's organization
-   *  caches in a directory of its own (D372). `replace` and `remove` call it for every key, because a new secret may
-   *  belong to another organization; a key with no such directory is a no-op. */
-  readonly releaseCredentialRuntimeState: (ownerId: UserId, credentialId: UserCredentialId) => void;
-  /** The wire of a provider the owner holds a key for, including a plugin provider whose install is disabled
-   *  (read from the owner's claim, which {@link CredentialContext.findProvider} does not serve), or undefined. */
-  readonly providerWire: (providerId: ProviderId, ownerId: UserId) => Promise<Wire | undefined>;
+  /** The runtime directory scope a key's children run in, read from the sign-in of the row the key was saved for,
+   *  including a plugin provider whose install is disabled (read from the owner's claim, which
+   *  {@link CredentialContext.findProvider} does not serve); undefined when its children keep no directory. */
+  readonly runtimeScopeOf: (providerId: ProviderId, ownerId: UserId, credentialId: UserCredentialId) => Promise<ClaudeRuntimeScope | undefined>;
+  /** Remove one runtime directory scope of the owner's (D372). */
+  readonly releaseRuntimeScope: UserRuntimeDirs["remove"];
 }
 
 /** The credential surface. The turn-time `resolve` is the only consumer-facing construction of a

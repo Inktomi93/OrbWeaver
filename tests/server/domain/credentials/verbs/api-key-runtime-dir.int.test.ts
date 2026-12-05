@@ -1,11 +1,14 @@
 // @subject packages/server/src/domain/credentials/verbs/replace.ts
 // @subject packages/server/src/domain/credentials/verbs/remove.ts
+// @subject packages/server/src/domain/credentials/persistence/runtime-scope.ts
 // @subject packages/server/src/infra/storage/user-runtime-dir.ts
-// An API-key agent-sdk credential keeps its own runtime directory, because the runtime writes the key's organization
-// caches there (D372). Replacing the key's secret or removing the key removes that directory; the owner's other key keeps
-// its own, and the subscription directory is not touched.
+// Each runtime directory is released by its own sign-in (D372). An API-key agent-sdk credential keeps its own directory,
+// because the runtime writes the key's organization caches there: replacing the key's secret or removing the key removes
+// it, and the owner's other key keeps its own. The subscription directory is shared by the owner's subscription keys: it
+// goes with the last of them even while an API key remains, and a replaced token's account state does not carry over.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import type { AgentSdkAuth } from "@orb/contracts/inference";
 import { declaredCapabilitySchema } from "@orb/contracts/inference";
 import type { AgentSdkQuery } from "@orb/inference";
 import type { UserCredentialId } from "@orb/kit/ids";
@@ -23,9 +26,10 @@ const refusedQuery: AgentSdkQuery = (): never => {
   throw new Error(SDK_REFUSAL);
 };
 
-/** Store an API key, give it a connection, and run the production auth check, which prepares the key's directory. */
-async function verifiedKey(root: ServerTestHarness, key: string): Promise<UserCredentialId> {
-  const row = builtinAgentSdkRow("apiKey");
+/** Store a key for one sign-in, give it a connection, and run the production auth check, which prepares the directory
+ *  that key's children run in. */
+async function verifiedKey(root: ServerTestHarness, key: string, auth: AgentSdkAuth = "apiKey"): Promise<UserCredentialId> {
+  const row = builtinAgentSdkRow(auth);
   const principal = await root.principalFor(root.ownerId);
   const credential = await root.services.credentials.add({ principal, provider: row.id, key });
   const connection = await root.services.connection.create({
@@ -46,6 +50,10 @@ async function verifiedKey(root: ServerTestHarness, key: string): Promise<UserCr
 
 function keyDir(root: ServerTestHarness, credentialId: UserCredentialId): string {
   return join(root.env.USER_RUNTIME_DIR, root.ownerId, API_KEY_DIR, credentialId);
+}
+
+function subscriptionDir(root: ServerTestHarness): string {
+  return join(root.env.USER_RUNTIME_DIR, root.ownerId, SUBSCRIPTION_DIR);
 }
 
 test("replacing an API key's secret clears its directory, and the owner's other key keeps its own", async () => {
@@ -69,4 +77,30 @@ test("removing an API key removes its directory, and the owner's other key keeps
 
   await root.services.credentials.remove({ principal, credentialId: first });
   expect([existsSync(keyDir(root, first)), existsSync(keyDir(root, second))]).toEqual([false, true]);
+});
+
+test("removing the last subscription token removes the subscription directory while an API key remains", async () => {
+  await using root = await createServerHarness({ secretBoxKey: SECRET_BOX_TEST_KEY, sdkQuery: refusedQuery });
+  const principal = await root.principalFor(root.ownerId);
+  const token = await verifiedKey(root, "runtime-dir-subscription-token", "oauthToken");
+  const key = await verifiedKey(root, "runtime-dir-api-key");
+  expect([existsSync(subscriptionDir(root)), existsSync(keyDir(root, key))]).toEqual([true, true]);
+
+  await root.services.credentials.remove({ principal, credentialId: token });
+  expect([existsSync(subscriptionDir(root)), existsSync(keyDir(root, key))]).toEqual([false, true]);
+});
+
+test("replacing the only subscription token clears the subscription directory, and a second token keeps it", async () => {
+  await using root = await createServerHarness({ secretBoxKey: SECRET_BOX_TEST_KEY, sdkQuery: refusedQuery });
+  const principal = await root.principalFor(root.ownerId);
+  const first = await verifiedKey(root, "runtime-dir-first-token", "oauthToken");
+  expect(existsSync(subscriptionDir(root))).toBe(true);
+
+  await root.services.credentials.replace({ principal, credentialId: first, key: "runtime-dir-rotated-token" });
+  expect(existsSync(subscriptionDir(root))).toBe(false);
+
+  await verifiedKey(root, "runtime-dir-second-token", "oauthToken");
+  expect(existsSync(subscriptionDir(root))).toBe(true);
+  await root.services.credentials.replace({ principal, credentialId: first, key: "runtime-dir-rerotated-token" });
+  expect(existsSync(subscriptionDir(root))).toBe(true);
 });

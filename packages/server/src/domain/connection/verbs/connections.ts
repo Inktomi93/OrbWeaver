@@ -76,7 +76,7 @@ function createCreate(ctx: ConnectionContext): ConnectionService["create"] {
     const api = params.api ?? "auto";
     requireApi(provider, api);
     await requireBaseUrl(ctx, provider, params.baseUrl);
-    await requireCredential(ctx, ownerId, params.credentialId);
+    await requireCredential(ctx, ownerId, params.credentialId, provider);
     const model = requireModelId(params.model);
     requireCatalogModel(ctx, ownerId, provider, model);
     const label = mintConnectionLabel(provider, model, await listOwnedLabels(ctx.db, ownerId), params.label);

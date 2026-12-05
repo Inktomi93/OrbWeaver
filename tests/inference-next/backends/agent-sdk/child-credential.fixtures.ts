@@ -4,8 +4,15 @@
 import { join } from "node:path";
 import type { AgentSdkAuth, ProviderAuth, ProviderDef } from "@orb/contracts/inference";
 import { declaredCapabilitySchema, isAgentSdkAuth, PROVIDER_AUTHS, providerIdSchema } from "@orb/contracts/inference";
-import { ANTHROPIC_API_KEY_ENV, ANTHROPIC_AUTH_TOKEN_ENV, CLAUDE_CONFIG_DIR_ENV, CLAUDE_OAUTH_TOKEN_ENV } from "@orb/contracts/preset";
-import type { AgentSdkQuery } from "@orb/inference-next";
+import type { CLAUDE_RUNTIME_ENV_KNOBS } from "@orb/contracts/preset";
+import {
+  ANTHROPIC_API_KEY_ENV,
+  ANTHROPIC_AUTH_TOKEN_ENV,
+  CLAUDE_CHILD_PINNED_ENV_KEYS,
+  CLAUDE_CONFIG_DIR_ENV,
+  CLAUDE_OAUTH_TOKEN_ENV,
+} from "@orb/contracts/preset";
+import type { AgentSdkQuery, toChatRequest } from "@orb/inference-next";
 import type { UserConnectionId, UserCredentialId } from "@orb/kit/ids";
 import { builtinAgentSdkRow, makeProviderRowInput } from "@orb/testkit/iso";
 import { expect } from "@orb/testkit/node";
@@ -199,4 +206,70 @@ export async function otherSignInIsRefused(rootFor: RootFor, auth: RefusedAuth):
     message: expect.stringContaining(auth),
   });
   expect(edge.children).toHaveLength(0);
+}
+
+// A value planted under every pinned name, in the host env and in a preset's hatch alike.
+const PLANTED_PIN = "child-credential-planted-pin";
+// The hatch's positive control: knobs the child must still receive beside the pins. A context cap is left out, because
+// the builder refuses one beside auto-compaction off.
+const PLANTED_KNOBS = { ["MAX_THINKING_TOKENS"]: "4096", ["CLAUDE_AUTOCOMPACT_PCT_OVERRIDE"]: "70" } as const satisfies Partial<
+  Record<(typeof CLAUDE_RUNTIME_ENV_KNOBS)[number], string>
+>;
+const PLANTED_ENV: Readonly<Record<string, string>> = Object.fromEntries(CLAUDE_CHILD_PINNED_ENV_KEYS.map((key) => [key, PLANTED_PIN]));
+
+type ChildEnv = Readonly<Record<string, string | undefined>>;
+
+/** What a pinned name reads in an API-key turn's child: the connection's own key under its one variable, nothing else. */
+export function pinnedNameExpectation(name: string): string | undefined {
+  return name === ANTHROPIC_API_KEY_ENV ? API_KEY_SECRET : undefined;
+}
+
+/** The knobs and host variable the child must still receive beside the pins. */
+export const HATCH_CONTROLS: Readonly<Record<string, string>> = { ...PLANTED_KNOBS, ["HOME"]: HOST_HOME };
+
+/**
+ * One API-key chat turn whose host env and preset hatch both carry every credential, routing and host-credential name
+ * the runtime reads, with the env the SDK was handed. The turn goes straight to the executor, the door a stored preset's
+ * params reach after the preset parse, so the env builder judges the hatch on its own. Memoized, so a suite reads one
+ * spawn's env once per name.
+ */
+export function presetHatchChildEnv(rootFor: RootFor, chatRequest: typeof toChatRequest): () => Promise<ChildEnv> {
+  let captured: Promise<ChildEnv> | undefined;
+  const capture = async (): Promise<ChildEnv> => {
+    const environments: (ChildEnv | undefined)[] = [];
+    const recordingQuery: AgentSdkQuery = (input): never => {
+      environments.push(input.options?.env);
+      throw new Error(SDK_REFUSAL);
+    };
+    await using root = await rootFor({
+      secretBoxKey: SECRET_BOX_TEST_KEY,
+      sdkQuery: recordingQuery,
+      startJobs: false,
+      hostEnv: { ...PLANTED_ENV, ["HOME"]: HOST_HOME },
+    });
+    const principal = await root.principalFor(root.ownerId);
+    const row = builtinAgentSdkRow("apiKey");
+    const key = await root.services.credentials.add({ principal, provider: row.id, key: API_KEY_SECRET });
+    const connectionId = await savedConnection(root, row.id, key.id);
+    const signal = new AbortController().signal;
+    const { resolved } = await root.app.runtime.resolve({ signal, principal, task: "chat", connectionId, cachedFacts: true });
+    const turn = root.app.runtime.executor.runChatTurn(
+      chatRequest({
+        signal,
+        connection: { ...resolved, task: "chat" },
+        params: { advanced: { claudeEnv: { ...PLANTED_ENV, ...PLANTED_KNOBS } } },
+        systemPrompt: { static: "", dynamic: "" },
+        history: [{ role: "user", content: [{ type: "text", text: "hello" }] }],
+      }),
+    );
+    await expect(turn).rejects.toThrow(SDK_REFUSAL);
+    // A resolve may warm the catalog first; the turn's spawn is the one that carries the hatch's knobs.
+    const turnEnvs = environments.filter((env) => env?.["MAX_THINKING_TOKENS"] === PLANTED_KNOBS["MAX_THINKING_TOKENS"]);
+    expect(turnEnvs).toHaveLength(1);
+    return turnEnvs[0] ?? {};
+  };
+  return () => {
+    captured ??= capture();
+    return captured;
+  };
 }

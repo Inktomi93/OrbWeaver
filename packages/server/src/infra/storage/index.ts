@@ -5,8 +5,7 @@
 // `storeBlob` coherence primitive + GC/reap policy) is the domain's; storage owns the bytes.
 
 export { createCas } from "./cas.ts";
-export type { Cas, ExtractOptions, StagedArchive, StagedEntry, VariantCache, ZipEntry, ZipSource } from "./contract.ts";
-export { RUNTIME_TOOL_OF_WIRE } from "./contract.ts";
+export type { Cas, ExtractOptions, StagedArchive, StagedEntry, UserRuntimeDirs, VariantCache, ZipEntry, ZipSource } from "./contract.ts";
 export type { EditEnvFile } from "./env-file.ts";
 export { createEnvFileEditor } from "./env-file.ts";
 export { createOperatorImportPort, createStagedImportPort } from "./profile-fs.ts";

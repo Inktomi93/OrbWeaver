@@ -155,6 +155,8 @@ export const CONNECTION_OP_CODES = {
   modelIdShape: "connection_model_id_shape",
   /** The named credential is not the caller's (or does not exist — collapsed, no existence oracle). */
   credentialForeign: "connection_credential_foreign",
+  /** The named credential was saved for another provider; its secret is sealed to that provider and opens for no other. */
+  credentialProviderMismatch: "connection_credential_provider_mismatch",
   /** The task's `spend` is `background` and the row's `allowBackground` is off (`canFund`). */
   backgroundRefused: "connection_background_refused",
   /** The binding's actor (a rule, a plugin) is not the caller's. */
