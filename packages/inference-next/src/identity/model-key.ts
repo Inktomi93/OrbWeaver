@@ -47,6 +47,40 @@ export function sameModel(left: LookupText<ModelId>, right: LookupText<ModelId>)
   return modelKeyOf(left) === modelKeyOf(right);
 }
 
+/** The separator after a router's vendor namespace or a hub organisation. */
+const NAMESPACE_SEPARATOR = "/";
+
+/** An id's model name after its last namespace separator, case folded as the row matchers fold it. */
+function bareName(id: string): string {
+  return id.slice(id.lastIndexOf(NAMESPACE_SEPARATOR) + 1).toLowerCase();
+}
+
+/** An id's model key without its namespace, or `undefined` for a name with no key (blank). */
+function bareKey(id: string): string | undefined {
+  const parsed = modelIdSchema.safeParse(foldSpelling(bareName(id)));
+  return parsed.success ? parsed.data : undefined;
+}
+
+/** A row another route lists `model` under, and whether the row names this exact model or only its key. */
+interface SiblingMatch<Row> {
+  readonly row: Row;
+  readonly exact: boolean;
+}
+
+/** The row another route's list states `model` under, its namespace dropped on both sides: the one row spelled as the
+ *  model (`exact`), else the one row whose key is the model's. Two candidates at the same rank state nothing, because
+ *  the list cannot say which of them this route serves. */
+export function findSiblingModel<Row extends { readonly id: string }>(rows: readonly Row[], model: LookupText<ModelId>): SiblingMatch<Row> | undefined {
+  const name = bareName(model);
+  const exact = rows.filter((row) => bareName(row.id) === name);
+  if (exact.length > 0) {
+    return exact.length === 1 && exact[0] !== undefined ? { row: exact[0], exact: true } : undefined;
+  }
+  const key = bareKey(model);
+  const keyed = key === undefined ? [] : rows.filter((row) => bareKey(row.id) === key);
+  return keyed.length === 1 && keyed[0] !== undefined ? { row: keyed[0], exact: false } : undefined;
+}
+
 /** The listed row naming `model`: its exact spelling first, so a list carrying both a snapshot and its generation
  *  answers each with its own row, then the first row whose key is the model's. A row whose id has no key (blank)
  *  names no model and is passed over; the list readers refuse such a row and name it on the warn line. */

@@ -27,7 +27,7 @@ const THINK_KEY = "think";
 const REASONING_EFFORT_KEY = "reasoning_effort";
 
 /** The output cap's OpenAI spellings, which `/api/chat` reads as `options.num_predict`. The samplers move into
- *  `options` under the keys the sampler seam already spelled for this row (`samplerBodyKeys`). */
+ *  `options` under the keys the sampling planner spelled for this row (`samplerBodyKeys`). */
 const OUTPUT_CAP_KEYS: ReadonlySet<string> = new Set(["max_tokens", "max_completion_tokens"]);
 const NUM_PREDICT = "num_predict";
 /** OpenAI-only keys `/api/chat` has no field for; translated above or below, or meaningless here. */

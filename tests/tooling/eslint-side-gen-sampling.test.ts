@@ -80,7 +80,7 @@ test("the seal binds the callers and the code that folds the request, never infr
   expect(await inScope("packages/inference-next/src/roles/side-gen.ts")).toBe(true);
   expect(await inScope("packages/inference-next/src/plan/request.ts")).toBe(true);
   expect(await inScope("packages/server/src/infra/providers/backends/wire.ts")).toBe(false);
-  expect(await inScope("packages/inference-next/src/backends/openai-compat/sampling.ts")).toBe(false);
+  expect(await inScope("packages/inference-next/src/backends/openai-compat/chat.ts")).toBe(false);
   expect(await inScope("packages/inference-next/src/capability/sources/curated/local-servers.ts")).toBe(false);
   expect(await inScope("packages/server/src/domain/chat/verbs/posture.test.ts")).toBe(false);
 });
