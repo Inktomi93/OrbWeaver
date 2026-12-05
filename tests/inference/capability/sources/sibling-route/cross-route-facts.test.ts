@@ -9,8 +9,8 @@ import { generationCapabilities } from "@orb/testkit/node/arbitraries";
 import fc from "fast-check";
 import { attemptsAt, valuesOf, winnerAt } from "#inference/capability/record.ts";
 import { siblingFromOpenRouter } from "#inference/capability/sources/sibling-route/openrouter.ts";
-import type { Evidence } from "#inference/capability/synthesize.ts";
 import { synthesizeCapability } from "#inference/capability/synthesize.ts";
+import type { Evidence } from "#inference/contract/capability.ts";
 
 const MODEL = "zeta-9-chat";
 const WINDOW = 400_000;
@@ -129,7 +129,7 @@ test("a row with nothing the whitelist takes, an alias, a vector row and an unli
  *  a tier joining the ladder fails `tsc` here until it has a case. */
 const OUTRANKING: Record<Exclude<EvidenceTier, "sibling-route" | "kind-floor">, (stated: GenerationCapability) => Omit<Evidence, "catalogRead">> = {
   curated: (stated) => ({ curated: [capabilityOverrideSchema.parse({ generation: stated })] }),
-  advertised: (stated) => ({ advertised: { patch: stated, guesses: [] } }),
+  advertised: (stated) => ({ advertised: { kind: "generation", patch: stated, guesses: [] } }),
   measured: (stated) => ({ measured: [capabilityOverrideSchema.parse({ generation: stated })] }),
   declared: (stated) => ({ declared: { generation: stated } }),
 };

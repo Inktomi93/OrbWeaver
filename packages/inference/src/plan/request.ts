@@ -27,6 +27,7 @@ import type { ResolvedChatKnobs, ResolvedReasoning, ResolvedSampling } from "../
 import type { OutputSizing } from "./reasoning.ts";
 import {
   budgetForEffort,
+  clampRange,
   effectiveEffort,
   outputSizingOf,
   postureIntent,
@@ -38,10 +39,6 @@ import {
 
 const VERBOSITY_DROPPED_WARNING = "verbosity ignored: model does not expose a verbosity level";
 const REPLY_MEDIA_DROPPED_WARNING = "reply pictures ignored: this model produces text only";
-
-function clampRange(value: number, range: Range): number {
-  return Math.min(Math.max(value, range.min), range.max);
-}
 
 // A log correlation id only, so a fresh random one per call needs no state shared across roots.
 function mintTurnId(): string {
@@ -313,5 +310,3 @@ export function resolveChat(params: UserIntent, read: GenerationRead, options: R
     warnings,
   };
 }
-
-export type { ResolveChatOptions } from "../contract/funnel.ts";

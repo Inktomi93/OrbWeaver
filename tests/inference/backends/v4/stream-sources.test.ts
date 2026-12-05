@@ -3,15 +3,14 @@
 // The fold keeps every source a wire cited, on ONE offset frame: the reply. The two arrival forms are the
 // `source` stream part (OpenRouter) and the `citations` list on a text block's `text-end` (Anthropic), and the
 // fixtures below are copied from the installed providers' own emit sites, not from the design table:
-//   · OpenRouter — `@openrouter/ai-sdk-provider@3.1.0 dist/index.js:4782-4798` enqueues
-//     `{type:"source", sourceType:"url", url, title: x ?? "", providerMetadata:{openrouter:{content: x ?? "",
-//     startIndex: x ?? 0, endIndex: x ?? 0}}}` for each `url_citation` annotation.
-//   · Anthropic — `@ai-sdk/anthropic@4.0.85 dist/index.js:4932-4940` attaches `contentBlock.citations.map(
-//     mapAnthropicCitation)` to `text-end`, and `:68-96` builds `{source, citedText}` with NO `startIndex`/
-//     `endIndex` at all (the design table's "index relative to that block" column is not what the dist emits —
-//     recorded in docs/plans/source-parts-storage/design.md's landing evidence).
-//   · Anthropic's bare `source` part is the SAME citation again (`:5057-5065`, and the web-search fallback at
-//     `:5201-5204`), so the fold keeps the block-associated copy and skips the bare one.
+//   · OpenRouter enqueues `{type:"source", sourceType:"url", url, title: x ?? "", providerMetadata:{openrouter:{
+//     content: x ?? "", startIndex: x ?? 0, endIndex: x ?? 0}}}` for each `url_citation` annotation
+//     (`@openrouter/ai-sdk-provider@3.1.0`).
+//   · Anthropic attaches `contentBlock.citations.map(mapAnthropicCitation)` to `text-end`, and
+//     `mapAnthropicCitation` builds `{source, citedText}` with no `startIndex`/`endIndex` at all
+//     (`@ai-sdk/anthropic@4.0.85`).
+//   · Anthropic's bare `source` part, and its web-search fallback, carry the SAME citation again
+//     (`@ai-sdk/anthropic@4.0.85`), so the fold keeps the block-associated copy and skips the bare one.
 
 import { makeGenerationCapability, testModelId, testProviderId } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -87,7 +86,7 @@ test("an OpenRouter source part becomes one entry with its narrowed span in repl
   expect(drained.sources).toEqual([{ url: "https://example.test/one", title: "One", atChars: 6, endChars: 10, citedText: "the cited passage" }]);
 });
 
-// The installed provider states no index (dist/index.js:68-96), so the only offset it gives is the block the
+// `mapAnthropicCitation` states no index (`@ai-sdk/anthropic@4.0.85`), so the only offset it gives is the block the
 // citation supports. A citation of the SECOND block must land after the prose in front of that block, not at
 // the reply's start — this is the block-relative → reply-absolute shift the fold owns.
 test("an Anthropic text-end citation with no wire index is placed where its block opened", async () => {
@@ -145,8 +144,8 @@ test("a wire-supplied text-end span is shifted by the block it belongs to", asyn
   expect(drained.sources).toEqual([{ url: "https://example.test/sdk", atChars: 11, endChars: 16 }]);
 });
 
-// OpenRouter substitutes `?? ""` for a missing title and content and `?? 0` for a missing index
-// (dist/index.js:4790-4795), so all three readings mean "the wire supplied none".
+// OpenRouter's `url_citation` source builder substitutes `?? ""` for a missing title and content and `?? 0` for a
+// missing index (`@openrouter/ai-sdk-provider@3.1.0`), so all three readings mean "the wire supplied none".
 test("a source part's empty title, empty passage and zero-width span all read as absent", async () => {
   const drained = await drain([
     { type: "text-start", id: "0" },

@@ -12,13 +12,13 @@
 // alone cannot see a replaced secret: a replace rotates the key before it invalidates, so a warm that read the old
 // secret can start after the invalidate.
 
+import { MS_PER_WEEK } from "@orb/kit/time";
 import { z } from "zod";
 import { scrubbedReason } from "../backends/wire/model-listing.ts";
 import type { Mirror, MirrorDeps } from "../contract/catalog.ts";
 import type { ProviderScrubSet } from "../contract/errors.ts";
 import type { MirrorFetch, MirrorWarm } from "../contract/runtime.ts";
 
-const MS_PER_WEEK = 604_800_000;
 /** How long a failed live fetch is answered from memory. The several resolves of one connection write, or a burst of
  *  turns, then share one wait on a dead server instead of each dialing it again; past it the next warm asks again. */
 const FAILED_WARM_HOLD_MS = 10_000;
@@ -200,5 +200,3 @@ export function createMirror<T>(args: { readonly key: string; readonly schema: z
     },
   };
 }
-
-export type { Mirror, MirrorDeps } from "../contract/catalog.ts";

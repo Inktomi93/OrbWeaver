@@ -14,7 +14,8 @@ import type { OpenRouterProvider } from "@openrouter/ai-sdk-provider";
 type MetadataVerdict = `read: ${string}` | `not read: ${string}`;
 const READ_PREFIX = "read: ";
 
-type OpenRouterChatBag = NonNullable<Awaited<ReturnType<ReturnType<OpenRouterProvider["chat"]>["doGenerate"]>>["providerMetadata"]>["openrouter"];
+/** The bag the OpenRouter chat model files under `providerMetadata.openrouter`; the SDK names no type for it. */
+export type OpenRouterChatBag = NonNullable<Awaited<ReturnType<ReturnType<OpenRouterProvider["chat"]>["doGenerate"]>>["providerMetadata"]>["openrouter"];
 
 /** The per-part reasoning provenance `@ai-sdk/anthropic@4.0.85` files under `providerMetadata.anthropic` (dist
  *  `index.js`, the reasoning metadata schema); the SDK exports no type for it. */

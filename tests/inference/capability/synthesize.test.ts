@@ -6,8 +6,8 @@ import type { Capability } from "@orb/contracts/inference";
 import { capabilityOverrideSchema, EMBEDDING_FLOOR, RERANK_MIN_WINDOW_TOKENS, WARNING_CODE } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { valuesOf, winnerAt } from "#inference/capability/record.ts";
-import type { Evidence } from "#inference/capability/synthesize.ts";
 import { synthesizeCapability } from "#inference/capability/synthesize.ts";
+import type { Evidence } from "#inference/contract/capability.ts";
 
 const WINDOW = 200_000;
 const CAP = 64_000;
@@ -32,13 +32,17 @@ test("a declared field a dated measurement also states is a warning naming the f
 
 test("a catalog's effort spelling on a token-budget route cannot unseat a stated budget mode", () => {
   const curated = capabilityOverrideSchema.parse({ generation: { reasoning: { mode: "budget", enabled: true } } });
-  const advertised: Evidence["advertised"] = { patch: { reasoning: { mode: "effort", enabled: true, supportsMaxTokens: true } }, guesses: [] };
+  const advertised: Evidence["advertised"] = {
+    kind: "generation",
+    patch: { reasoning: { mode: "effort", enabled: true, supportsMaxTokens: true } },
+    guesses: [],
+  };
   const kept = synthesizeCapability("generation", { curated: [curated], advertised, catalogRead: true });
   expect(generationOf(valuesOf(kept.record)).reasoning).toEqual({ mode: "budget", enabled: true, supportsMaxTokens: true });
   // The control: a catalog that does not say the route takes a budget states the mode.
   const replaced = synthesizeCapability("generation", {
     curated: [curated],
-    advertised: { patch: { reasoning: { mode: "effort", enabled: true } }, guesses: [] },
+    advertised: { kind: "generation", patch: { reasoning: { mode: "effort", enabled: true } }, guesses: [] },
     catalogRead: true,
   });
   expect(generationOf(valuesOf(replaced.record)).reasoning.mode).toBe("effort");
@@ -98,7 +102,7 @@ test("an embedder folds each tier over the floor, and a stated width is no guess
 });
 
 test("a reranker's pair window is raised to its minimum, and a raised guess stays a guess", () => {
-  const stated = synthesizeCapability("rerank", { advertised: { patch: { maxInputTokens: 8 }, guesses: [] }, catalogRead: true }).record;
+  const stated = synthesizeCapability("rerank", { advertised: { kind: "rerank", patch: { maxInputTokens: 8 }, guesses: [] }, catalogRead: true }).record;
   expect(valuesOf(stated)).toMatchObject({ kind: "rerank", rerank: { maxInputTokens: RERANK_MIN_WINDOW_TOKENS } });
   if (stated.kind !== "rerank") {
     throw new Error("a rerank fold wrote another kind");
@@ -106,7 +110,7 @@ test("a reranker's pair window is raised to its minimum, and a raised guess stay
   expect(winnerAt(stated, ["maxInputTokens"])).toMatchObject({ source: "rerank-min-window", outcome: "stated" });
 
   const guessed = synthesizeCapability("rerank", {
-    advertised: { patch: { maxInputTokens: 8 }, guesses: [{ keys: ["maxInputTokens"] }] },
+    advertised: { kind: "rerank", patch: { maxInputTokens: 8 }, guesses: [{ keys: ["maxInputTokens"] }] },
     catalogRead: true,
   }).record;
   expect(valuesOf(guessed)).toMatchObject({ kind: "rerank", rerank: { maxInputTokens: RERANK_MIN_WINDOW_TOKENS } });
@@ -116,6 +120,9 @@ test("a reranker's pair window is raised to its minimum, and a raised guess stay
   });
 
   // The control: a window exactly at the minimum is the source's own.
-  const exact = synthesizeCapability("rerank", { advertised: { patch: { maxInputTokens: RERANK_MIN_WINDOW_TOKENS }, guesses: [] }, catalogRead: true }).record;
+  const exact = synthesizeCapability("rerank", {
+    advertised: { kind: "rerank", patch: { maxInputTokens: RERANK_MIN_WINDOW_TOKENS }, guesses: [] },
+    catalogRead: true,
+  }).record;
   expect(exact.kind === "rerank" ? winnerAt(exact, ["maxInputTokens"]) : undefined).toMatchObject({ source: "advertised" });
 });

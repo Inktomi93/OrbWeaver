@@ -24,6 +24,9 @@ export const UNSAFE_CAST_HOMES = homeReasons({
   "packages/inference/src/backends/local-light/model-worker.ts": {
     workerData: "`workerData` arrives untyped across the thread boundary from this worker's own spawner",
   },
+  "packages/inference/src/backends/http/sanitize.ts": {
+    literals: `${MINT_RULING}: a ProviderScrubSet is minted only here, from the literals a resolved connection or the keyless constant states`,
+  },
   "packages/ui/src/lib/live-token-resolver.ts": {
     "globalThis as unknown":
       "reads DOM globals through structural shims so the module compiles in the DOM-less node world; `globalThis` has no type in common with them in either world",

@@ -7,7 +7,7 @@
 import type { BindingActor, BindingActorKey, RoutableTask, Task } from "@orb/contracts/inference";
 import { bindingTaskOf, isRoutableTask, TASK_DEFS } from "@orb/contracts/inference";
 import type { UserConnectionId, UserId } from "@orb/kit/ids";
-import type { BindingStore } from "../deps.ts";
+import type { BindingStore } from "../contract/runtime.ts";
 
 type Hop = BindingActorKey & { readonly task: RoutableTask };
 

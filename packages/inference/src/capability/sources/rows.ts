@@ -50,5 +50,3 @@ export function matchingRows(compiled: readonly CompiledRow[], query: RowQuery):
   const key = modelKeyOf(query.model);
   return compiled.filter((candidate) => rowMatches(candidate, key, query)).map((candidate) => candidate.row);
 }
-
-export type { CompiledRow, RowQuery } from "#src/contract/capability.ts";

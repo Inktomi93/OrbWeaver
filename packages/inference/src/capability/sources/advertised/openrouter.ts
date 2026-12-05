@@ -7,9 +7,9 @@
 // statement only. The sampling NAMES are advertised-tier evidence, never the last word: a dated measured row
 // outranks them where OR strips upstream what it lists (opus-5 / opus-4.8, `../measured/openrouter.ts`).
 
-import type { EffortLevel, EmbeddingCapability, ModelCatalogEntry, ReasoningCapability, RerankCapability, SamplingCapability } from "@orb/contracts/inference";
+import type { EffortLevel, ModelCatalogEntry, ReasoningCapability, RerankCapability, SamplingCapability } from "@orb/contracts/inference";
 import { EFFORT_LEVELS, generationInputOf, parseModalities } from "@orb/contracts/inference";
-import type { AdvertisedPatch, GenerationPatch, Stated } from "#src/contract/capability.ts";
+import type { AdvertisedStatement, GenerationPatch, Stated } from "#src/contract/capability.ts";
 
 const TEMP_RANGE = { min: 0, max: 2 };
 const TOP_P_RANGE = { min: 0, max: 1 };
@@ -20,8 +20,10 @@ const MIN_P_RANGE = { min: 0, max: 1 };
 const TOP_A_RANGE = { min: 0, max: 1 };
 const MIN_OUTPUT = 1;
 
-function isEffortLevel(value: string): value is EffortLevel {
-  return (EFFORT_LEVELS as readonly string[]).includes(value);
+/** Whether a catalog's effort word is one of ours. A server's thinking descriptor also states `true`/`false`, which
+ *  are switches, never levels. */
+export function isEffortLevel(value: boolean | string): value is EffortLevel {
+  return typeof value === "string" && EFFORT_LEVELS.includes(value);
 }
 
 /** OR's allowlist in OUR order. `null`/absent (no allowlist ⇒ all gateway efforts) or an all-unknown list
@@ -81,7 +83,7 @@ function outputCapOf(entry: ModelCatalogEntry): number | undefined {
 
 /** The advertised partial for a NON-CHAT row: the catalog states the window (the per-pair context) and the
  *  input modalities; `dims`/`mrl` are never advertised (curated `embedders.ts`, or the row's `declared`). */
-function advertisedVectorFromOpenRouter(entry: ModelCatalogEntry): Partial<EmbeddingCapability> | Partial<RerankCapability> {
+function advertisedVectorFromOpenRouter(entry: ModelCatalogEntry): Partial<Pick<RerankCapability, "maxInputTokens" | "input">> {
   const input = parseModalities(entry.inputModalities);
   return {
     ...(entry.contextLength !== null ? { maxInputTokens: entry.contextLength } : {}),
@@ -91,11 +93,14 @@ function advertisedVectorFromOpenRouter(entry: ModelCatalogEntry): Partial<Embed
 
 /** The advertised PARTIAL, shaped by the row's KIND: only what the catalog states. An unstated window leaves the kind
  *  floor's guess standing (a cold snapshot is the norm on a fresh install). */
-export function advertisedFromOpenRouter(entry: ModelCatalogEntry): Stated<AdvertisedPatch> {
-  if (entry.kind === "embedding" || entry.kind === "rerank") {
-    return { patch: advertisedVectorFromOpenRouter(entry), guesses: [] };
+export function advertisedFromOpenRouter(entry: ModelCatalogEntry): AdvertisedStatement {
+  if (entry.kind === "embedding") {
+    return { kind: "embedding", patch: advertisedVectorFromOpenRouter(entry), guesses: [] };
   }
-  return advertisedGenerationFromOpenRouter(entry);
+  if (entry.kind === "rerank") {
+    return { kind: "rerank", patch: advertisedVectorFromOpenRouter(entry), guesses: [] };
+  }
+  return { kind: "generation", ...advertisedGenerationFromOpenRouter(entry) };
 }
 
 function advertisedGenerationFromOpenRouter(entry: ModelCatalogEntry): Stated<GenerationPatch> {

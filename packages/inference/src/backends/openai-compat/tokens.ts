@@ -11,8 +11,8 @@ import type { Resolved, ResolvedSampling } from "#contract";
 import { ProviderError } from "#contract";
 import { endpointTokensKey, endpointTokensPrefix } from "#src/contract/catalog-keys.ts";
 import type { TokenLexicon, TokenTarget } from "#src/contract/openai-backend.ts";
+import type { SnapshotStore } from "#src/contract/runtime.ts";
 import type { MeasureTokens, TokenizeEndpoint } from "#src/contract/token-count.ts";
-import type { SnapshotStore } from "#src/deps.ts";
 import { LOGIT_BIAS_BAN, VLLM_BAD_WORDS } from "#src/plan/sampling.ts";
 import { planTokenCount } from "#src/plan/tokens.ts";
 import { authHeaders, fetchJson, serverRootOf } from "../http/fetch-json.ts";
@@ -340,5 +340,3 @@ export async function resolveBannedPhrases(args: {
   const { bannedStrings: _all, ...rest } = sampling;
   return kept.length > 0 ? { ...rest, bannedStrings: kept } : rest;
 }
-
-export type { TokenLexicon, TokenTarget } from "#src/contract/openai-backend.ts";

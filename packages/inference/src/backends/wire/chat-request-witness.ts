@@ -15,6 +15,8 @@ import type { ChatApi, ResolvedWarning, WarningCode, Wire } from "@orb/contracts
 import { CHAT_APIS, WARNING_CODE } from "@orb/contracts/inference";
 import type { ChatHistoryMessage, ChatRequest } from "#contract";
 import { historyCarriesMedia } from "#contract";
+import type { RefusedVerdict, Witness } from "#src/contract/wire-vocabulary.ts";
+import { DROPPED_PREFIX } from "#src/contract/wire-vocabulary.ts";
 
 type KeysOfUnion<T> = T extends unknown ? keyof T : never;
 /** Every key any arm of the request names. */
@@ -68,9 +70,9 @@ type Unlisted = Exclude<ChatRequestKey, ChatRequestField | ChatPlumbing>;
 type ArmOf<A extends ChatApi> = ChatRequest & { readonly api: A };
 type StatedOf<A extends ChatApi> = Extract<keyof ArmOf<A>, ChatRequestField>;
 
-const DROPPED_PREFIX = "dropped: ";
-type Witness = "carried" | `${typeof DROPPED_PREFIX}${string}`;
-type RouteWitness<A extends ChatApi> = Readonly<Record<StatedOf<A>, Witness>> & Readonly<Record<Unlisted, Witness>>;
+// A chat field rides or is dropped; no route refuses a turn over one.
+type FieldWitness = Exclude<Witness, RefusedVerdict>;
+type RouteWitness<A extends ChatApi> = Readonly<Record<StatedOf<A>, FieldWitness>> & Readonly<Record<Unlisted, FieldWitness>>;
 type WireRoutes = { readonly [A in ChatApi]?: RouteWitness<A> };
 
 export const CHAT_REQUEST_WITNESS = {
@@ -195,7 +197,7 @@ type HistoryMessageField = (typeof HISTORY_MESSAGE_FIELDS)[number];
 
 /** A row key that neither list names: `never` while both are complete, and a required key of every route row below. */
 type UnlistedHistoryKey = Exclude<HistoryMessageKey, HistoryMessageField | keyof typeof HISTORY_MESSAGE_PLUMBING>;
-type HistoryWitness = Readonly<Record<HistoryMessageField, Witness>> & Readonly<Record<UnlistedHistoryKey, Witness>>;
+type HistoryWitness = Readonly<Record<HistoryMessageField, FieldWitness>> & Readonly<Record<UnlistedHistoryKey, FieldWitness>>;
 
 // Assembly's names pass (`applyNamesBehavior`) either writes the speaker into the row text as `Name: ` or sets `name`,
 // never both, so a row that states `name` is a row whose speaker is in no text: dropping it loses the speaker, and a
@@ -323,7 +325,7 @@ const STATES: Readonly<Record<ChatRequestField, (req: ChatRequest) => boolean>> 
 };
 
 /** The reason a route drops a field, or `undefined` when it carries it. */
-export function droppedReason(witness: Readonly<Partial<Record<ChatRequestField, Witness>>>, field: ChatRequestField): string | undefined {
+export function droppedReason(witness: Readonly<Partial<Record<ChatRequestField, FieldWitness>>>, field: ChatRequestField): string | undefined {
   const verdict = witness[field];
   return verdict === undefined || verdict === "carried" ? undefined : verdict.slice(DROPPED_PREFIX.length);
 }
@@ -331,7 +333,7 @@ export function droppedReason(witness: Readonly<Partial<Record<ChatRequestField,
 /** One `request_field_dropped` warning per field the request states and the route has no channel for, naming the field
  *  and the route, then one per history row field the same way (`history.<field>`). A field with a drop code of its own
  *  is left to its runner. */
-export function requestFieldWarnings(req: ChatRequest, witness: Readonly<Partial<Record<ChatRequestField, Witness>>>): ResolvedWarning[] {
+export function requestFieldWarnings(req: ChatRequest, witness: Readonly<Partial<Record<ChatRequestField, FieldWitness>>>): ResolvedWarning[] {
   const route = `${req.connection.providerId} ${req.api}`;
   const fields = CHAT_REQUEST_FIELDS.flatMap((field) => {
     const reason = droppedReason(witness, field);

@@ -45,10 +45,9 @@ import {
   endpointDetectKey,
 } from "./contract/catalog-keys.ts";
 import { ProviderError } from "./contract/errors.ts";
-import type { DetectedServer, EndpointModel, MirrorWarm, SpawnIdentity } from "./contract/runtime.ts";
+import type { DetectedServer, EndpointModel, InferenceDeps, MirrorWarm, SpawnIdentity } from "./contract/runtime.ts";
 import { detectedServerSchema, endpointModelsSchema } from "./contract/runtime.ts";
 import type { ResolverContext } from "./contract/task-resolution.ts";
-import type { InferenceDeps } from "./deps.ts";
 import { passageCounterOf, planTokenCount } from "./plan/tokens.ts";
 import {
   behaveAs,
@@ -141,8 +140,8 @@ export {
 export type { LocalLightModelCache, LocalLightPrefetchTarget } from "./contract/local-light.ts";
 export type { LoadTransformersKernel, LocalLightKernelModule } from "./contract/local-light-kernel.ts";
 export type { ProviderRegistry } from "./contract/registry.ts";
+export type { BindingStore, ConnectionStore, InferenceDeps, ProviderSnapshot, ProviderStore, SnapshotStore } from "./contract/runtime.ts";
 export type { ResolveArgs, ResolveOutcome } from "./contract/task-resolution.ts";
-export type { BindingStore, ConnectionStore, InferenceDeps, ProviderSnapshot, ProviderStore, SnapshotStore } from "./deps.ts";
 export { resolveCachePolicy } from "./plan/cache.ts";
 // `resolveCarryReasoning` is exported BESIDE the whole funnel because the chat engine needs exactly one of
 // its answers BEFORE the first wire call: the `conversation` rung materializes prior thinking at the

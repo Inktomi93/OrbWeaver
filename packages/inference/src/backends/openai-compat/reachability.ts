@@ -6,6 +6,7 @@
 
 import { toError } from "@orb/kit/error-message";
 import { isFetchFailure } from "@orb/kit/fetch-failure";
+import { isPlainObject } from "@orb/kit/guards";
 import type { Reachability } from "#contract";
 import { ProviderError } from "#contract";
 import type { ProbeTarget, ReachabilityDeps, ReachabilityProber, SleepTarget } from "#src/contract/openai-backend.ts";
@@ -13,6 +14,7 @@ import { deadlineSignal } from "../http/abort-flatten.ts";
 import { authHeaders, fetchJson, onBaseOrigin, openAiPath, SERVER_READ_TIMEOUT_MS, serverRootOf, transportError } from "../http/fetch-json.ts";
 import { NO_PROVIDER_SECRETS } from "../http/sanitize.ts";
 import { waitForTimeout } from "../http/timers.ts";
+import { MODELS_PATH } from "../http/wire-literals.ts";
 
 const PROBE_TTL_MS = 10_000;
 const WAKE_POLL_MS = 1000;
@@ -31,11 +33,7 @@ function sleepUrl(baseUrl: string, path: string): string {
 
 /** vLLM answers `{ "is_sleeping": true }`; any truthy `is_sleeping`/`sleeping` reads asleep. */
 function readsAsleep(json: unknown): boolean {
-  if (json === null || typeof json !== "object") {
-    return false;
-  }
-  const record = json as Record<string, unknown>;
-  return record["is_sleeping"] === true || record["sleeping"] === true;
+  return isPlainObject(json) && (json["is_sleeping"] === true || json["sleeping"] === true);
 }
 
 function wakeAborted(cause?: unknown): ProviderError {
@@ -89,7 +87,7 @@ async function probeOnce(deps: ReachabilityDeps, target: ProbeTarget, signal: Ab
     if (target.sleepPath !== undefined && (await readsSleeping(deps, target, target.sleepPath, signal))) {
       return "asleep";
     }
-    await readJson(deps, target, { url: openAiPath(target.baseUrl, "/models"), label: "reachability probe" }, signal);
+    await readJson(deps, target, { url: openAiPath(target.baseUrl, MODELS_PATH), label: "reachability probe" }, signal);
     return "up";
   } catch (error) {
     // A model list that does not answer (a classified ProviderError, or a body read that fails on the network or the
@@ -243,5 +241,3 @@ export function createReachabilityProber(deps: ReachabilityDeps): ReachabilityPr
 
   return { probe, asleep, wake };
 }
-
-export type { ReachabilityDeps, ReachabilityProber } from "#src/contract/openai-backend.ts";

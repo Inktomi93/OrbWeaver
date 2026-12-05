@@ -33,6 +33,7 @@ import { z } from "zod";
 import type { GeneratedImage, ToolCallInput } from "#contract";
 import { ProviderError } from "#contract";
 import type { DrainCallbacks, StreamDrain } from "#src/contract/v4.ts";
+import { BASE64, CONTENT_FILTER_FINISH, PART_PROVENANCE_KEY, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { classifyHttpStatus, credentialDetail } from "../http/error-classify.ts";
 
 /** An OpenAI-compatible error frame's payload (NanoGPT's Error Handling page: `{status, message, code}`). */
@@ -56,15 +57,9 @@ function isStreamEndedError(error: Error): boolean {
   return error.name === STREAM_SENTINEL_NAME && error.message === STREAM_ENDED_WITHOUT_FINISH;
 }
 
-const BASE64 = "base64";
 const IMAGE_PREFIX = "image/";
-const GOOGLE_KEY = "google";
-const THOUGHT_SIGNATURE_KEY = "thoughtSignature";
-const ANTHROPIC_KEY = "anthropic";
-const OPENROUTER_KEY = "openrouter";
 const SIGNATURE_KEY = "signature";
 const REDACTED_DATA_KEY = "redactedData";
-const REASONING_DETAILS_KEY = "reasoning_details";
 /** The OpenRouter wire's own span keys under `providerMetadata.openrouter`, built from the response's
  *  `url_citation` annotation (`@openrouter/ai-sdk-provider@3.1.0`'s annotation builder). The provider
  *  substitutes `0` for a missing index and `""` for a missing title/content, so a zero-width span and an
@@ -203,11 +198,11 @@ function jsonArrayAt(bag: JSONObject | undefined, key: string): readonly JsonVal
  *  the wires deliver provenance incrementally (a signature arrives after its text; OpenRouter re-sends the
  *  whole accumulated details list), so the newest value is always the complete one. */
 function applyReasoningMeta(block: ReasoningAcc, metadata: SharedV4ProviderMetadata | undefined): void {
-  block.thoughtSignature = stringAt(metadata?.[GOOGLE_KEY], THOUGHT_SIGNATURE_KEY) ?? block.thoughtSignature;
-  const anthropic = metadata?.[ANTHROPIC_KEY];
+  block.thoughtSignature = stringAt(metadata?.[PROVIDER_OPTIONS_KEY.google], PART_PROVENANCE_KEY.thoughtSignature) ?? block.thoughtSignature;
+  const anthropic = metadata?.[PROVIDER_OPTIONS_KEY.anthropic];
   block.signature = stringAt(anthropic, SIGNATURE_KEY) ?? block.signature;
   block.redactedData = stringAt(anthropic, REDACTED_DATA_KEY) ?? block.redactedData;
-  block.reasoningDetails = jsonArrayAt(metadata?.[OPENROUTER_KEY], REASONING_DETAILS_KEY) ?? block.reasoningDetails;
+  block.reasoningDetails = jsonArrayAt(metadata?.[PROVIDER_OPTIONS_KEY.openrouter], PART_PROVENANCE_KEY.reasoningDetails) ?? block.reasoningDetails;
 }
 
 function reasoningBlock(acc: Accumulator, id: string): ReasoningAcc {
@@ -247,7 +242,7 @@ function applyTextSignature(acc: Accumulator, part: LanguageModelV4StreamPart): 
     if (part.type === "text-delta") {
       block.text += part.delta;
     }
-    block.thoughtSignature = stringAt(part.providerMetadata?.[GOOGLE_KEY], THOUGHT_SIGNATURE_KEY) ?? block.thoughtSignature;
+    block.thoughtSignature = stringAt(part.providerMetadata?.[PROVIDER_OPTIONS_KEY.google], PART_PROVENANCE_KEY.thoughtSignature) ?? block.thoughtSignature;
     applyTextCitations(acc, part, block);
   }
 }
@@ -334,10 +329,10 @@ function applyTextCitations(acc: Accumulator, part: LanguageModelV4StreamPart, b
  *  Offered EVERY part, like `applyTextSignature` above it: every other type returns at the first test, so the
  *  content cascade carries no branch of its own for a citation. */
 function applySourcePart(acc: Accumulator, part: LanguageModelV4StreamPart): void {
-  if (part.type !== "source" || part.sourceType !== "url" || part.providerMetadata?.[ANTHROPIC_KEY] !== undefined) {
+  if (part.type !== "source" || part.sourceType !== "url" || part.providerMetadata?.[PROVIDER_OPTIONS_KEY.anthropic] !== undefined) {
     return;
   }
-  const bag = part.providerMetadata?.[OPENROUTER_KEY];
+  const bag = part.providerMetadata?.[PROVIDER_OPTIONS_KEY.openrouter];
   acc.sources.push(
     citedSource({
       url: part.url,
@@ -352,7 +347,7 @@ function applySourcePart(acc: Accumulator, part: LanguageModelV4StreamPart): voi
 }
 
 function openRouterToolMeta(metadata: SharedV4ProviderMetadata | undefined): Pick<ToolCallInput, "openrouter"> {
-  const reasoningDetails = jsonArrayAt(metadata?.[OPENROUTER_KEY], REASONING_DETAILS_KEY);
+  const reasoningDetails = jsonArrayAt(metadata?.[PROVIDER_OPTIONS_KEY.openrouter], PART_PROVENANCE_KEY.reasoningDetails);
   return reasoningDetails === undefined || reasoningDetails.length === 0 ? {} : { openrouter: { reasoningDetails } };
 }
 
@@ -402,7 +397,7 @@ function applyContentPart(acc: Accumulator, part: LanguageModelV4StreamPart, cal
   } else if (part.type === "tool-call") {
     // The compatible SDK keys metadata by the endpoint's provider name; the signature field stays stable.
     const thoughtSignature = Object.values(part.providerMetadata ?? {})
-      .map((metadata) => metadata["thoughtSignature"])
+      .map((metadata) => metadata[PART_PROVENANCE_KEY.thoughtSignature])
       .find((value): value is string => typeof value === "string");
     if (part.providerMetadata !== undefined) {
       acc.toolMetadata.set(acc.toolCalls.length, part.providerMetadata);
@@ -422,7 +417,7 @@ function applyContentPart(acc: Accumulator, part: LanguageModelV4StreamPart, cal
       // model's own output, and it is the only moment that offset is knowable — the drain is the one place
       // text and file parts are still interleaved in stream order. The chat reducer splices the span there
       // and mints the alt from the prose in front of it.
-      const signature = stringAt(part.providerMetadata?.[GOOGLE_KEY], THOUGHT_SIGNATURE_KEY);
+      const signature = stringAt(part.providerMetadata?.[PROVIDER_OPTIONS_KEY.google], PART_PROVENANCE_KEY.thoughtSignature);
       const placed: GeneratedImage = {
         ...image,
         atChars: acc.reply.length,
@@ -466,7 +461,7 @@ function applyControlPart(acc: Accumulator, part: LanguageModelV4StreamPart, cal
     // A payload's numeric `status` is the HTTP status it would have carried before the stream, so the same table
     // picks the kind; a payload without one stays a server fault.
     const status = errorPartStatusSchema.safeParse(part.error).data?.status;
-    const classified = status === undefined ? { kind: "server" as const, retryable: true } : classifyHttpStatus(status);
+    const classified = status === undefined ? { kind: "server" as const, retryable: true } : classifyHttpStatus(status, { error: part.error });
     // The payload is the body's `error` object, so its structured code names the key exactly as a pre-stream body's
     // does, and the wire's 403 rule judges a frame by the same evidence.
     throw new ProviderError({
@@ -669,7 +664,5 @@ export async function drainStream(stream: ReadableStream<LanguageModelV4StreamPa
 /** The drain of a turn the vendor refused: the vendor's raw finish stays on `raw`, and the normalised one says the
  *  turn was filtered, as a classifier or safety block already reports itself. */
 export function filteredFinish(drain: StreamDrain): StreamDrain {
-  return { ...drain, finish: { ...drain.finish, unified: "content-filter" } };
+  return { ...drain, finish: { ...drain.finish, unified: CONTENT_FILTER_FINISH } };
 }
-
-export type { DrainCallbacks, StreamDrain } from "#src/contract/v4.ts";

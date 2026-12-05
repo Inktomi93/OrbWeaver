@@ -20,6 +20,7 @@ import { judgesTheKey } from "../http/error-classify.ts";
 import { authHeaders, bodyByteReader, fetchJson, keyCheckUrl, openAiPath } from "../http/fetch-json.ts";
 import { turnAbortSignal } from "../http/idle-timeout.ts";
 import { resolvedScrubSet, sanitizeApiError } from "../http/sanitize.ts";
+import { MODELS_PATH, TRAILING_SLASH_RE } from "../http/wire-literals.ts";
 import { bareCatalogEntry, failedListing, listingOf } from "../wire/model-listing.ts";
 import { redactHeaders, redactSecretsFromText, secretScrubOverhang } from "../wire/openai-body.ts";
 import { languageModelFor } from "./model.ts";
@@ -30,7 +31,6 @@ const BODY_PREVIEW_LIMIT = 4000;
 const INSPECT_LABEL = "endpoint inspector";
 const INSPECT_API = "chat-completions";
 const CREDITS_PATH = "/credits";
-const MODELS_PATH = "/models";
 const GENERATION_PATH = "/generation";
 
 const creditsSchema = z.looseObject({ data: z.looseObject({ total_credits: z.number(), total_usage: z.number() }) });
@@ -65,7 +65,7 @@ function readUrl(connection: Resolved, baseUrl: string, path: ReadArgs["path"]):
     // The origin guard's throw reads as `unchecked` in the probe: nothing is sent, healthy or struck.
     return keyCheckUrl(baseUrl, path.fromOrigin);
   }
-  return connection.dialect === "openrouter" ? `${baseUrl.replace(/\/$/u, "")}${path}` : openAiPath(baseUrl, path);
+  return connection.dialect === "openrouter" ? `${baseUrl.replace(TRAILING_SLASH_RE, "")}${path}` : openAiPath(baseUrl, path);
 }
 
 async function authenticatedRead(deps: DiagnosticsDeps, args: ReadArgs): Promise<unknown> {
@@ -331,5 +331,3 @@ async function inspectionOf(observed: Observed, secrets: ProviderScrubSet): Prom
     },
   };
 }
-
-export type { DiagnosticsDeps, InspectDeps } from "#src/contract/openai-backend.ts";

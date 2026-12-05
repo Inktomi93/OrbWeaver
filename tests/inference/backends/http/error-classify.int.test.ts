@@ -3,7 +3,7 @@
 // `exceed_context_size_error`), and the prose arms read only the body's message fields, never a request echoed back
 // under `input`/`prompt`. A 400 that carries neither stays `invalid`.
 
-import { JSONParseError, TypeValidationError } from "@ai-sdk/provider";
+import { APICallError, JSONParseError, TypeValidationError } from "@ai-sdk/provider";
 import type { ProviderError } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import { assertSdkMessageRead } from "#inference/backends/agent-sdk/wire-read.ts";
@@ -33,28 +33,31 @@ const VLLM_OVERFLOW = {
 /** Anthropic's refusal: the prose a reader sees lives under `error.message`. */
 const ANTHROPIC_OVERFLOW = { type: "error", error: { type: "invalid_request_error", message: "prompt is too long: 211111 tokens > 200000 maximum" } };
 
-/** An undici-shaped failure: the status and the raw upstream body, as a JSON string. */
-function undici(statusCode: number, body: unknown): { statusCode: number; body: string } {
-  return { statusCode, body: JSON.stringify(body) };
+const ENDPOINT = "http://127.0.0.1:8080/v1/chat/completions";
+
+/** The failure every SDK model throws for an HTTP error: the status and the raw upstream body. */
+function refused(statusCode: number, body: unknown): APICallError {
+  const responseBody = typeof body === "string" ? body : JSON.stringify(body);
+  return new APICallError({ message: "Bad Request", url: ENDPOINT, requestBodyValues: {}, statusCode, responseBody });
 }
 
-/** The Vercel SDK's `APICallError`: the status plus the already-parsed `responseBody`. */
-function vercel(statusCode: number, responseBody: unknown): { statusCode: number; responseBody: unknown } {
-  return { statusCode, responseBody };
+/** An error from outside the SDK that happens to carry a `statusCode` field, as a Node HTTP library's does. */
+class ForeignStatusError extends Error {
+  readonly statusCode = 429;
+  readonly body = JSON.stringify(LLAMA_CPP_OVERFLOW);
 }
 
 function kindOf(error: unknown): ProviderError["kind"] {
   return providerErrorFromHttp(error, "llama.cpp", NO_PROVIDER_SECRETS).kind;
 }
 
-test("llama.cpp's structured exceed_context_size_error classifies as a context overflow, string or parsed body", () => {
-  expect(kindOf(undici(400, LLAMA_CPP_OVERFLOW))).toBe("context_overflow");
-  expect(kindOf(vercel(400, LLAMA_CPP_OVERFLOW))).toBe("context_overflow");
+test("llama.cpp's structured exceed_context_size_error classifies as a context overflow", () => {
+  expect(kindOf(refused(400, LLAMA_CPP_OVERFLOW))).toBe("context_overflow");
 });
 
 test("the vendors' message fields still classify as context overflows", () => {
-  expect(kindOf(undici(400, VLLM_OVERFLOW))).toBe("context_overflow");
-  expect(kindOf(undici(400, ANTHROPIC_OVERFLOW))).toBe("context_overflow");
+  expect(kindOf(refused(400, VLLM_OVERFLOW))).toBe("context_overflow");
+  expect(kindOf(refused(400, ANTHROPIC_OVERFLOW))).toBe("context_overflow");
 });
 
 test("a 400 whose echoed request mentions the context window stays invalid", () => {
@@ -62,9 +65,17 @@ test("a 400 whose echoed request mentions the context window stays invalid", () 
     error: { type: "invalid_request_error", message: "messages: at least one message is required" },
     input: { messages: [{ role: "user", content: "explain the context window of this model" }] },
   };
-  expect(kindOf(undici(400, echoed))).toBe("invalid");
+  expect(kindOf(refused(400, echoed))).toBe("invalid");
   // A non-JSON body is the refusal's own words and still reads as prose.
-  expect(kindOf({ statusCode: 400, body: "prompt is too long for this model" })).toBe("context_overflow");
+  expect(kindOf(refused(400, "prompt is too long for this model"))).toBe("context_overflow");
+});
+
+test("a status field on an error the SDK did not throw is not a provider's status", () => {
+  const foreign = providerErrorFromHttp(new ForeignStatusError("socket hang up"), "fixture", NO_PROVIDER_SECRETS);
+  expect({ kind: foreign.kind, status: foreign.apiErrorStatus }).toEqual({ kind: "unknown", status: undefined });
+  // Positive control: the same status on the SDK's own failure is a rate limit.
+  const sdk = providerErrorFromHttp(refused(429, { error: "slow down" }), "fixture", NO_PROVIDER_SECRETS);
+  expect({ kind: sdk.kind, status: sdk.apiErrorStatus }).toEqual({ kind: "rate_limit", status: 429 });
 });
 
 // A body that does not parse or validate is malformed whatever its bytes say: the SDK quotes the provider reply in its

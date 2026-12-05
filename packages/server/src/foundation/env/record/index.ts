@@ -351,8 +351,7 @@ const envObjectSchema = z
     //
     // CHANGING THIS RE-INDEXES. A re-quantised encoder is a DIFFERENT VECTOR SPACE, so the dtype is part of
     // the embedding's model identity — the `(model, dim)` space tag every vector row carries becomes
-    // `jinaai/jina-clip-v2@<dtype>` (`infra/providers/backends/local-light/model-cache.ts`'s
-    // `localLightEmbedSpaceTag`, the ONE derivation). Flipping this knob therefore makes every stored
+    // `jinaai/jina-clip-v2@<dtype>` (`embedSpaceOf` in `@orb/contracts/inference`, the one derivation). Flipping this knob therefore makes every stored
     // local-light vector a stale space, which the re-embed sweeps already act on: the new generation is
     // written additively and the promotion transaction retires every older one (`domain/embeddings/
     // persistence/space-state.ts:retiredVectorStatements`) — never a silent mix of two spaces.

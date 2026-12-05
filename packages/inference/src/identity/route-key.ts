@@ -2,8 +2,8 @@
 // names route members; the cell applies to a route only when every member it names equals the route's, and a member
 // it does not name matches any route.
 
-import type { ChatApi, EndpointFeatures, ProviderId, Wire } from "@orb/contracts/inference";
-import type { RouteKey, RouteMatch, RouteScope } from "#src/contract/identity.ts";
+import type { ChatApi, EndpointFeatures, ProviderId, RouteKey, Wire } from "@orb/contracts/inference";
+import type { RouteMatch, RouteScope } from "#src/contract/identity.ts";
 
 /** The key of the route a resolve selected: the provider row, the wire and api it speaks, and the two folded
  *  features that change what the endpoint accepts. */

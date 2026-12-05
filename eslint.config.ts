@@ -2334,6 +2334,17 @@ const LOCAL_RULE_BLOCKS: FlatConfig.Config[] = (
       rules: { "orb/sole-env-reader": "error" },
     },
     {
+      // Law 1: a cast in the inference package is a boundary, disabled inline with its reason and listed in UNSAFE_CAST_HOMES.
+      files: ["packages/inference/src/**/*.{ts,tsx}"],
+      rules: {
+        "@typescript-eslint/consistent-type-assertions": [
+          "error",
+          { assertionStyle: "as", objectLiteralTypeAssertions: "never", arrayLiteralTypeAssertions: "never" },
+        ],
+        "@typescript-eslint/no-unsafe-type-assertion": "error",
+      },
+    },
+    {
       files: [
         "packages/client/src/**/*.{ts,tsx}",
         "packages/ui/src/**/*.{ts,tsx}",

@@ -3,7 +3,7 @@
 
 import type { ProviderId } from "@orb/contracts/inference";
 import type { AgentSdkLog } from "#src/contract/agent-sdk-backend.ts";
-import type { InferenceLog } from "#src/deps.ts";
+import type { InferenceLog } from "#src/contract/runtime.ts";
 import { providerLogger } from "../http/provider-log.ts";
 
 const WIRE = "agent-sdk";
@@ -32,5 +32,3 @@ export function createAgentSdkLog(log: InferenceLog, providerId: ProviderId): Ag
     debug: (fields, message) => log.debug({ wire: WIRE, providerId, ...fields }, message),
   };
 }
-
-export type { AgentSdkLog } from "#src/contract/agent-sdk-backend.ts";

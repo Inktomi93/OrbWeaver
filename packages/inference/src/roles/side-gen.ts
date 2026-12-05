@@ -196,5 +196,3 @@ export async function runSideGen(req: SummarizeRequest | StructuredRequest, deps
   }
   return { items };
 }
-
-export type { SideGenDeps, SideGenItem } from "../contract/side-generation.ts";

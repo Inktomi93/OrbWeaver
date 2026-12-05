@@ -160,6 +160,21 @@ test("Google refuses a mask and a ratio its row does not list in one answer, nam
   expect(plan(connection, { prompt: PROMPT, aspectRatio: RATIO })).toMatchObject({ ok: true, imageConfig: { aspectRatio: RATIO } });
 });
 
+test("Google drops a ratio its row lists but the SDK does not take, with a warning, instead of sending a request the SDK refuses", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: listing });
+  const connection = await wireConnection(root, {
+    task: "generateImage",
+    providerId: "google",
+    model: NANO_BANANA,
+    capability: generationCapability({ output: { ...GENERATION_FLOOR.output, modalities: ["image"] }, image: { aspectRatios: ["7:3", "1:1"] } }),
+  });
+  const planned = plan(connection, { prompt: PROMPT, aspectRatio: "7:3" });
+  expect(planned).toMatchObject({ ok: true, warnings: [dropped("aspectRatio", "7:3")] });
+  expect(planned).not.toHaveProperty("imageConfig");
+  // Positive control: a ratio the SDK takes rides in `imageConfig` with no warning.
+  expect(plan(connection, { prompt: PROMPT, aspectRatio: "1:1" })).toMatchObject({ ok: true, imageConfig: { aspectRatio: "1:1" }, warnings: [] });
+});
+
 test("a ratio the row does not list is refused on every wire that carries a ratio, not only Google's", async () => {
   await using root = await createRuntimeRoot({ providerFetch: listing });
   const connection = await wireConnection(root, {

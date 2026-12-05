@@ -6,15 +6,13 @@
 
 import type { ChatApi, GenerationCapability, ResolvedWarning } from "@orb/contracts/inference";
 import { acceptsAssistantPrefill, isBeltOwnedBodyKey, WARNING_CODE } from "@orb/contracts/inference";
+import { isPlainObject } from "@orb/kit/guards";
 import { prefillSeedDrop } from "../contract/chat.ts";
 import type { Candidate, Candidates, PlannedChatBody, Proposal, TurnOption, TurnTrait } from "../contract/compose.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import { generationReadOf } from "../contract/resolved.ts";
+import { CHAT_BODY_KEY } from "../contract/wire-vocabulary.ts";
 
-const MESSAGES_KEY = "messages";
-const CONTINUE_FINAL_MESSAGE_KEY = "continue_final_message";
-const ADD_GENERATION_PROMPT_KEY = "add_generation_prompt";
-const CHAT_TEMPLATE_KWARGS_KEY = "chat_template_kwargs";
 const OPENROUTER_DIALECT = "openrouter";
 
 /** The connection fields that decide which body keys the user's own body settles. */
@@ -35,23 +33,22 @@ export function userOwnedBodyKeys(owner: BodyOwner): ReadonlySet<string> {
   return owned;
 }
 
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
 /** The user's own body decides one chat-template kwarg: it excludes `chat_template_kwargs`, sets it to something no
  *  kwarg can merge into, or its kwargs state `key`. The body's kwargs are the `includeBody` block where one is set,
  *  else the admitted `extras` one. */
 export function userDecidesTemplateKwarg(owner: BodyOwner, key: string): boolean {
-  if (owner.transport?.excludeBody?.includes(CHAT_TEMPLATE_KWARGS_KEY) === true) {
+  if (owner.transport?.excludeBody?.includes(CHAT_BODY_KEY.chatTemplateKwargs) === true) {
     return true;
   }
-  if (!userOwnedBodyKeys(owner).has(CHAT_TEMPLATE_KWARGS_KEY)) {
+  if (!userOwnedBodyKeys(owner).has(CHAT_BODY_KEY.chatTemplateKwargs)) {
     return false;
   }
   const include = owner.transport?.includeBody;
-  const kwargs = include !== undefined && CHAT_TEMPLATE_KWARGS_KEY in include ? include[CHAT_TEMPLATE_KWARGS_KEY] : owner.extras?.[CHAT_TEMPLATE_KWARGS_KEY];
-  return !isRecord(kwargs) || key in kwargs;
+  const kwargs =
+    include !== undefined && CHAT_BODY_KEY.chatTemplateKwargs in include
+      ? include[CHAT_BODY_KEY.chatTemplateKwargs]
+      : owner.extras?.[CHAT_BODY_KEY.chatTemplateKwargs];
+  return !isPlainObject(kwargs) || key in kwargs;
 }
 
 /** What the turns planner reads beyond the route. */
@@ -121,13 +118,13 @@ function chatCompletionsTurns(args: TurnsArgs): Proposal<TurnOption, TurnTrait> 
   if (!acceptsAssistantPrefill(generationReadOf(args.connection))) {
     return continueUncarried(seedDrop);
   }
-  if (owned.has(MESSAGES_KEY)) {
+  if (owned.has(CHAT_BODY_KEY.messages)) {
     // Their array is never stamped, but it may hold its own `prefix` row, so a `prefix-flag` turn still rides the
     // beta route, where both spellings answer.
     const option: TurnOption = { stamp: { kind: "none" }, betaRoute: mode === "prefix-flag" };
     return { ok: true, candidates: [{ tag: "demanded", option, trait: "plain-trailing-row", warnings: seedDrop }] };
   }
-  if (mode === "continue-final-message" && !owned.has(CONTINUE_FINAL_MESSAGE_KEY) && !owned.has(ADD_GENERATION_PROMPT_KEY)) {
+  if (mode === "continue-final-message" && !owned.has(CHAT_BODY_KEY.continueFinalMessage) && !owned.has(CHAT_BODY_KEY.addGenerationPrompt)) {
     return {
       ok: true,
       candidates: [
