@@ -1,12 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-05
 priority: P3
 challenge: C
 scores: 2,1,0,1,1
 area: tests
-plan: test-foundation
+plan: model-facts
 ---
 
 # Engine tests drive the anthropic-messages and google refusals to a room notice

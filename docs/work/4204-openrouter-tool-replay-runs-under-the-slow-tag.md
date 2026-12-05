@@ -1,12 +1,12 @@
 ---
 kind: tooling
 status: open
-updated: 2026-12-01
+updated: 2026-12-05
 priority: P3
 challenge: B
 scores: 1,1,0,3,1
 area: inference
-plan: test-foundation
+plan: model-facts
 ---
 
 # openrouter-tool-replay runs under the slow tag

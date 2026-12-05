@@ -1,12 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-05
 priority: P3
 challenge: B
 scores: 2,2,1,1,1
 area: chat
-plan: test-foundation
+plan: model-facts
 ---
 
 # Redacted reasoning is tested on the agent SDK path and through a fork

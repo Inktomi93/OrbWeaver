@@ -1,12 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-05
 priority: P2
 challenge: B
 scores: 2,2,0,1,1
 area: tests
-plan: test-foundation
+plan: model-facts
 ---
 
 # Server and inference tests missing for the automation stream tier filter, the local-light load guard and a cancelled themes workload

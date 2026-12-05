@@ -6,7 +6,7 @@ priority: P3
 challenge: D
 scores: 1,0,0,0,1
 area: tests
-plan: test-foundation
+plan: model-facts
 ---
 
 # The SDK stand-in process has neutral slot names for valid frames

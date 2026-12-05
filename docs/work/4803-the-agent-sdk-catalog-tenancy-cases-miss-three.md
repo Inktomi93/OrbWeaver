@@ -6,7 +6,7 @@ priority: P3
 challenge: C
 scores: 1,0,0,1,1
 area: tests
-plan: test-foundation
+plan: model-facts
 ---
 
 # The agent-sdk catalog tenancy cases miss three replace and remove interleavings
