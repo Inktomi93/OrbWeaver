@@ -177,8 +177,9 @@ test("a document-typed source part adds no entry and the url part beside it stil
   expect(drained.sources.map((source) => source.url)).toEqual(["https://example.test/one"]);
 });
 
-// Anthropic's bare source part repeats a citation the block's `text-end` already carried (dist/index.js:
-// 5057-5065, :5201-5204), and both carry `providerMetadata.anthropic`. Keeping both would double-count the
+// Anthropic's bare source part repeats a citation the block's `text-end` already carried (the `citations_delta` case
+// and the `fallbackWebCitations` flush, each through `createCitationSource`, in `@ai-sdk/anthropic@4.0.85`), and both
+// carry `providerMetadata.anthropic`. Keeping both would double-count the
 // same cited text; the block copy is the one that can be placed.
 test("an Anthropic bare source part is skipped because its block's text-end already carried it", async () => {
   const drained = await drain([

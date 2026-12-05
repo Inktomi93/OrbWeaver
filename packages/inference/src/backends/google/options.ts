@@ -93,8 +93,10 @@ export function googleOptions(
         ...googleMediaResolution(req),
         ...googleExtras(req.connection, warnings),
         ...({
-          ...(thinkingConfig === undefined ? {} : { thinkingConfig }),
-          ...(generation.output.modalities.includes("image") ? { responseModalities: knobs.replyImages ? ["TEXT", "IMAGE"] : ["TEXT"] } : {}),
+          ...(thinkingConfig === undefined ? {} : ({ thinkingConfig } satisfies Partial<GoogleLanguageModelOptions>)),
+          ...(generation.output.modalities.includes("image")
+            ? ({ responseModalities: knobs.replyImages ? ["TEXT", "IMAGE"] : ["TEXT"] } satisfies Partial<GoogleLanguageModelOptions>)
+            : {}),
         } satisfies GoogleLanguageModelOptions),
       },
     },

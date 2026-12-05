@@ -124,8 +124,10 @@ async function runBatches(model: EmbeddingModelV4, req: EmbedRequest, kept: read
   const { capability, dimension } = context;
   const limit = (await Promise.resolve(model.maxEmbeddingsPerCall)) ?? kept.length;
   const options = {
-    ...(capability.mrl ? { outputDimensionality: dimension } : {}),
-    ...(capability.retrievalTaskType === true ? { taskType: req.inputType === "query" ? "RETRIEVAL_QUERY" : "RETRIEVAL_DOCUMENT" } : {}),
+    ...(capability.mrl ? ({ outputDimensionality: dimension } satisfies Partial<GoogleEmbeddingModelOptions>) : {}),
+    ...(capability.retrievalTaskType === true
+      ? ({ taskType: req.inputType === "query" ? "RETRIEVAL_QUERY" : "RETRIEVAL_DOCUMENT" } satisfies Partial<GoogleEmbeddingModelOptions>)
+      : {}),
   } satisfies GoogleEmbeddingModelOptions;
   for (let start = 0; start < kept.length; start += limit) {
     const batch = kept.slice(start, start + limit);

@@ -32,10 +32,10 @@ export interface HintTriggerProps {
  *  2026-08-09 report card — was duplicated verbatim in both): an info-icon ghost button that discloses
  *  its hint.
  *
- *  THE PRESS IS A REAL DOOR, NOT AN OPTIONAL ONE (side-eye 2026-09-19). Base UI 1.7.0 builds the
- *  tooltip's hover interaction with `mouseOnly: true` (`tooltip/trigger/TooltipTrigger.js:147`) and its
+ *  THE PRESS IS A REAL DOOR, NOT AN OPTIONAL ONE (side-eye 2026-09-19). Base UI builds the
+ *  tooltip's hover interaction with `mouseOnly: true` (`TooltipTrigger`, `@base-ui/react@1.9.0`) and its
  *  focus fallback returns early unless the trigger matches `:focus-visible`
- *  (`floating-ui-react/hooks/useFocus.js:104`) — a tap produces neither, so at 92 `hint=` call sites this
+ *  (`useFocus`, `@base-ui/react@1.9.0`) — a tap produces neither, so at 92 `hint=` call sites this
  *  was a correctly-sized 55x55 button that did nothing on a phone, and a mouse CLICK delivered nothing
  *  either. The hint therefore ALSO lives in a Popover opened by press at EVERY pointer (Base UI's own
  *  recommended substitute for a touch-reachable tooltip): hover/`:focus-visible` still open the tooltip on
