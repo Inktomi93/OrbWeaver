@@ -12,12 +12,12 @@ import { projectJsonSchema } from "@orb/kit/json-schema";
 import { createControlledTimers, createFrozenClock, finiteReplies, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
+import { physicalSdkScenario } from "@orb/testkit/node/composed";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { anthropicSse, anthropicTextReply, openAiServer, recordRequest, SLEEP_PROBE_SUFFIX, textMessage } from "@orb/testkit/node/helpers";
 import { vi } from "vitest";
 import { z } from "zod";
 import { ANTHROPIC_PROVIDER_NAME } from "#inference/backends/wire/cache-control.ts";
-import { physicalSdkScenario } from "../backends/agent-sdk/regression-edge.fixtures.ts";
 import { anthropicOwnerDigest, createRuntimeRoot, generationCapability, observeRuntimeTimers, wireConnection } from "./runtime.fixtures.ts";
 
 const LOCAL_URL = "http://box.local:8080/v1";

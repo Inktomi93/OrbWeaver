@@ -7,7 +7,7 @@ import type { ChatBusEvent, ProviderWaitPhase } from "@orb/contracts/chat";
 import type { JsonValue } from "@orb/kit/json";
 import { createSeededIds } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
-import { sdkEngineRoom } from "./engine-physical.ts";
+import { sdkRoom } from "@orb/testkit/node/composed";
 
 interface PhysicalFrame {
   /** One of the frame names the physical SDK executable registers (`tests/support/node/contract/sdk-process.ts`). */
@@ -38,7 +38,7 @@ const rateLimit = (status: "rejected" | "allowed_warning"): PhysicalFrame => ({
 
 /** The `providerWait` phases the room's live stream carried while one turn ran, in order. */
 async function phasesOfTurn(frames: PhysicalFrame[]): Promise<ProviderWaitPhase[]> {
-  await using fixture = await sdkEngineRoom({ server, policy: { frames } });
+  await using fixture = await sdkRoom({ server, policy: { frames } });
   const seen: Extract<ChatBusEvent, { type: "providerWait" }>[] = [];
   using subscription = new DisposableStack();
   subscription.defer(

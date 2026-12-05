@@ -2,11 +2,11 @@
 
 import { wireCapturesResponseSchema } from "@orb/contracts/debug";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
-import type { Capability, ChatApi, GenerationCapability, ModelDelta, Task, Wire } from "@orb/contracts/inference";
+import type { Capability, ChatApi, DeclaredCapability, GenerationCapability, ModelDelta, Task, Wire } from "@orb/contracts/inference";
 import { BUILTIN_PROVIDERS, EMBEDDING_FLOOR, WIRE_DEFS, WIRES } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
-import type { ChatEvent, ChatRequest, ProviderExecutor, WireTool } from "@orb/inference-next";
+import type { ChatEvent, ChatHistoryMessage, ChatRequest, ProviderExecutor, WireTool } from "@orb/inference-next";
 import { ProviderError } from "@orb/inference-next";
 import type { ChatId } from "@orb/kit/ids";
 import type { JsonValue } from "@orb/kit/json";
@@ -16,11 +16,10 @@ import type { ControlledTimers } from "@orb/testkit/iso";
 import { createSeededIds, DEFAULT_EMBED_MODEL, forged } from "@orb/testkit/iso";
 import { test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
-import { seedRecallRoom } from "@orb/testkit/node/composed";
+import { physicalSdkScenario, seedRecallRoom } from "@orb/testkit/node/composed";
 import type { AnthropicStreamEvent, RecordedRequest } from "@orb/testkit/node/helpers";
 import { messageEnd, messageStart, textBlock } from "@orb/testkit/node/helpers";
 import { z } from "zod";
-import { physicalSdkScenario } from "../backends/agent-sdk/regression-edge.fixtures.ts";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../roles/runtime.fixtures.ts";
 import type { SseEvent } from "./transport.fixtures.ts";
 import { eventResponse, scriptedResponses } from "./transport.fixtures.ts";
@@ -309,6 +308,8 @@ export interface ChatArmOptions {
   readonly signal?: AbortSignal | undefined;
   readonly params?: UserIntent | undefined;
   readonly capability?: Capability | undefined;
+  /** The row's declared capability as written, for a leaf only `null` clears (a curated row's tools block); wins over `capability`. */
+  readonly declared?: DeclaredCapability | undefined;
   /** Give the connection row shipped pricing, so the `estimated` cost arm has an input. */
   readonly pricing?: boolean | undefined;
   /** A request whose typed chat id is removed immediately before the executor call, as an untyped consumer would:
@@ -319,6 +320,8 @@ export interface ChatArmOptions {
   /** Tools a hosted wire's turn carries. Separate from `terminalTools` because the agent-sdk takes the other channel;
    *  a tool that states `inputExamples` is what 4688's register entry drives. */
   readonly tools?: readonly WireTool[] | undefined;
+  /** The history a hosted wire's turn carries; absent: the one conformance prompt row. Ignored on the agent-sdk. */
+  readonly history?: readonly ChatHistoryMessage[] | undefined;
   /** The authored chain of thought (`prefillReasoning`): the seed the model continues FROM. Rides only a wire
    *  that stamps a continue row; every other route must announce the drop. */
   readonly prefillReasoning?: string | undefined;
@@ -330,6 +333,8 @@ export interface ChatArmOptions {
   readonly requestTimeoutMs?: number | undefined;
   /** The built-in row the turn runs on; absent ⇒ the wire's first row. */
   readonly providerId?: string | undefined;
+  /** The model id the connection names; absent ⇒ the wire's conformance model. A case about one model's own facts names it. */
+  readonly model?: string | undefined;
   /** Each event the instant the runner raises it, ahead of the turn's settle: `events` on the result only holds them after. */
   readonly onEvent?: ((event: ChatEvent) => void) | undefined;
 }
@@ -341,15 +346,24 @@ interface ChatEventSink {
   readonly events: ChatEvent[];
 }
 
+function declaredOf(options: Pick<ChatArmOptions, "declared">): { readonly declared?: DeclaredCapability } {
+  return options.declared === undefined ? {} : { declared: options.declared };
+}
+
+function historyOf(options: Pick<ChatArmOptions, "history">): readonly ChatHistoryMessage[] {
+  return options.history ?? [{ role: "user", content: [{ type: "text", text: CONFORMANCE_PROMPT }] }];
+}
+
 async function chatRequestFor(root: ServerTestHarness, route: ChatRoute, options: ChatArmOptions, sink: ChatEventSink): Promise<ChatRequest> {
   const { wire, api } = route;
   const capability = options.capability ?? chatCapability();
   const connection = await wireConnection(root, {
     task: "chat",
     providerId: options.providerId ?? providerRowFor(wire, api).id,
-    model: modelForWire(wire),
+    model: options.model ?? modelForWire(wire),
     api,
     capability,
+    ...declaredOf(options),
     declaredFeatures: {
       ...(options.pricing === true ? { pricing: PRICING } : {}),
       ...(options.requestTimeoutMs === undefined ? {} : { requestTimeoutMs: options.requestTimeoutMs }),
@@ -373,7 +387,7 @@ async function chatRequestFor(root: ServerTestHarness, route: ChatRoute, options
     signal: options.signal ?? new AbortController().signal,
     ...(options.prefillReasoning === undefined ? {} : { prefillReasoning: options.prefillReasoning }),
   };
-  const history = [{ role: "user" as const, content: [{ type: "text" as const, text: CONFORMANCE_PROMPT }] }];
+  const history = historyOf(options);
   if (wire === "agent-sdk") {
     return {
       ...common,

@@ -3,9 +3,9 @@
 // query; only the physical executable is scripted. Shared by the agent-sdk suite and the parity register's case.
 import type { ChatHistoryMessage, ChatToolDefinition, WireTool } from "@orb/inference-next";
 import { toChatRequest } from "@orb/inference-next";
+import { physicalSdkScenario } from "@orb/testkit/node/composed";
 import { z } from "zod";
 import { createRuntimeRoot, wireConnection } from "../../roles/runtime.fixtures.ts";
-import { physicalSdkScenario } from "./regression-edge.fixtures.ts";
 
 const SESSION_ID = "a95fcd1f-a1ca-42db-ac6c-de6b1f01091d";
 export const MODEL = "conformance-model-1";

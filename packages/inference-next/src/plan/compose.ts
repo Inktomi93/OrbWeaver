@@ -51,12 +51,13 @@ import { planReasoning } from "./reasoning.ts";
 import { resolveChat } from "./request.ts";
 import { planSampling } from "./sampling.ts";
 import { planStructuredFor } from "./structured.ts";
+import { structuredTargetOf } from "./target.ts";
 import { planTools } from "./tools.ts";
 import { planTurns, userDecidesTemplateKwarg } from "./turns.ts";
 
 const ENABLE_THINKING_KEY = "enable_thinking";
 const THINKING_RUNS: readonly ReasoningTrait[] = ["unsent", "on", "manual-budget"];
-const CALLER_TOOLS: readonly ToolTrait[] = ["offered", "forced"];
+const CALLER_TOOLS: readonly ToolTrait[] = ["offered", "required", "forced"];
 const STAMPED: readonly TurnTrait[] = ["continue-final-message", "prefix-flag"];
 // The Messages API thinks only when a turn asks it to, so an unsent thinking block is no thinking there.
 const ANTHROPIC_THINKING: readonly ReasoningTrait[] = ["on", "manual-budget"];
@@ -78,6 +79,7 @@ const ROUTE_FACT_HOLDS: { readonly [F in RouteFact]: (route: RouteContext) => bo
     generation?.reasoning.mandatory !== true &&
     !userDecidesTemplateKwarg(connection, ENABLE_THINKING_KEY),
   "requires-reasoning-off": ({ generation }) => generation?.tools?.requiresReasoningOff === true,
+  "tools-uncarried": ({ connection }) => !structuredTargetOf(connection).toolsSupported,
 };
 
 /** The conflict table. One entry per row id, so a new id fails `tsc` until it is written here. */
@@ -160,6 +162,34 @@ const CONFLICT_TABLE: { readonly [Id in ConflictRowId]: ConflictRowBody } = {
     warning: "sdk_compatibility",
     reason: "a tool carrier on this API route requires reasoning off; the payload rides the native format",
     cause: "tools-with-reasoning",
+  },
+  // One rule for every wire: an offered set a route cannot carry goes without its tools and the turn says so, while a
+  // forced choice or terminal declarations cannot do without them and the turn is refused.
+  "tools-uncarried-offered": {
+    wires: WIRES,
+    fact: "tools-uncarried",
+    when: { tools: ["offered"] },
+    yields: ["tools"],
+    warning: "sdk_unsupported_tool",
+    reason: "this model's selected API route does not support function tools; the turn goes without them",
+  },
+  "tools-uncarried-required": {
+    wires: WIRES,
+    fact: "tools-uncarried",
+    when: { tools: ["required", "forced"] },
+    yields: [],
+    reason: "this model's selected API route does not support tool calls, and this turn cannot go without its tools",
+    cause: "tools-unsupported",
+  },
+  // A route that cannot continue a trailing assistant row offers the continuation as the demanded candidate and the plain
+  // row as its fallback, so the loss is a visible fallback and a route that does continue it can win the selector.
+  "continue-uncarried": {
+    wires: ["openai-compat"],
+    fact: "any-route",
+    when: { turns: ["continue-uncarried"] },
+    yields: ["turns"],
+    warning: "prefill_continuation_lost",
+    reason: "this route cannot continue a trailing assistant row, so it rides as a plain message and the model answers it fresh",
   },
 };
 
@@ -337,7 +367,7 @@ interface AxisProposals<A extends ChatApi> {
   readonly turns: Proposal<TurnOption, TurnTrait>;
   readonly reasoning: Candidates<ReasoningOption<A>, ReasoningTrait>;
   readonly structured: Candidates<StructuredPermission, PermissionTrait>;
-  /** A planner that can refuse a turn outright: a route that cannot carry the caller's tools. */
+  /** A planner that can refuse a turn outright: a forced choice with no tool to force. */
   readonly tools: ToolsProposal;
   readonly sampling: Candidates<SamplingPlan, SamplingTrait>;
   readonly cache: Candidates<CachePolicy, CacheTrait>;
@@ -378,7 +408,13 @@ function plannersFor<Api extends ChatApi>(): { readonly [A in ComposeAxis]: (con
         ...FALLBACK_PERMISSIONS.map((trait) => ({ tag: "fallback" as const, option: { withheld: PERMISSIONS[trait] }, trait, warnings: [] })),
       ];
     },
-    tools: ({ connection, ask }): ToolsProposal => planTools(connection, { tools: ask.tools, toolChoice: ask.toolChoice }),
+    tools: ({ connection, ask }): ToolsProposal =>
+      planTools(connection, {
+        tools: ask.tools,
+        toolChoice: ask.toolChoice,
+        terminal: ask.terminalToolsAttached,
+        params: ask.params,
+      }),
     sampling: ({ api, connection, knobs }): Candidates<SamplingPlan, SamplingTrait> => planSampling(api, connection, knobs.sampling),
     cache: ({ ask }): Candidates<CachePolicy, CacheTrait> => single<CachePolicy, CacheTrait>(ask.cache.plan, ask.cache.plan.prefix.action, ask.cache.warnings),
   };
@@ -401,19 +437,22 @@ function structuredTraitOf(plan: StructuredPlan): StructuredTrait {
 }
 
 /** The caller's tools as the materialized plan carries them: absent where none ride (none asked, or the tools planner
- *  withheld them), forced where the plan kept a forcing choice. */
+ *  withheld them), forced where the plan kept a forcing choice, required where the tools are terminal declarations. */
 function toolTraitOf(option: ToolsOption, plan: StructuredPlan): ToolTrait {
   if ((option.tools ?? []).length === 0 || plan.tools === undefined) {
     return "absent";
   }
-  return plan.toolChoice !== undefined && FORCED_MODES.has(plan.toolChoice.mode) ? "forced" : "offered";
+  if (plan.toolChoice !== undefined && FORCED_MODES.has(plan.toolChoice.mode)) {
+    return "forced";
+  }
+  return option.terminal ? "required" : "offered";
 }
 
 type ProposalCandidates<P> = P extends { readonly ok: false } ? never : P extends { readonly ok: true; readonly candidates: infer C } ? C : P;
 type Lists<Api extends ChatApi> = { readonly [A in ComposeAxis]: ProposalCandidates<AxisProposals<Api>[A]> };
 
-function refusedBy(axis: ComposeAxis, reasons: readonly string[], violations: readonly WireSchemaViolation[] = []): ComposeRefusal {
-  return { ok: false, refused: [{ axis, reasons }], collisions: [], violations };
+function refusedBy(axis: ComposeAxis, reasons: readonly string[]): ComposeRefusal {
+  return { ok: false, refused: [{ axis, reasons }], collisions: [], violations: [] };
 }
 
 function causesOf(collisions: readonly Collision[], mode: StructuredPlan["mode"]): readonly WireSchemaViolation[] {
@@ -444,7 +483,7 @@ export function composeTurn<A extends ChatApi>(
     return refusedBy("turns", turns.reasons);
   }
   if (!tools.ok) {
-    return refusedBy("tools", tools.reasons, tools.violations);
+    return refusedBy("tools", tools.reasons);
   }
   const lists: Lists<A> = { turns: turns.candidates, reasoning, structured, tools: tools.candidates, sampling, cache };
   const plans = new Map<string, StructuredPlan | StructuredRefusal>();
@@ -517,6 +556,7 @@ export function composeTurn<A extends ChatApi>(
     knobs,
     reasoning: chosenReasoning.option,
     structured: plan,
+    tools: chosenTools.option,
     turns: chosenTurn.option,
     betaRoute: chosenTurn.option.betaRoute || plan.tools?.some((tool) => tool.strict === true) === true,
     cache: chosenCache.option,

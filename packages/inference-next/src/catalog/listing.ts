@@ -114,11 +114,11 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
     if (!("credentialId" in draft.secret)) {
       return savedCredentialOnly(provider);
     }
-    if (deps.warmAgentSdk === undefined) {
+    if (deps.listAgentSdk === undefined) {
       return { listed: false, reason: `${provider.label} needs the bundled Claude runtime, which this server does not have` };
     }
     const credential = await credentialFor(draft, provider, draft.secret.credentialId);
-    const warmed = await deps.warmAgentSdk({ ownerId: draft.principal.userId, credential, provider });
+    const warmed = await deps.listAgentSdk({ ownerId: draft.principal.userId, credential, provider });
     return warmed.ok ? listingOf(warmed.value.map(agentSdkCatalogEntry)) : { listed: false, reason: warmed.reason };
   };
 

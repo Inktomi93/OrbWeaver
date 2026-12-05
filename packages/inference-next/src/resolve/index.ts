@@ -1,0 +1,21 @@
+// The front door of `resolve/`: what the package shell and the role clients read to turn a stored connection into the
+// one resolved route a task runs on. Everything else in the area is its own business.
+
+export { checkAvailability, loadVerdict } from "./availability.ts";
+export { behaveAs, catalogUrl, detectionUrl, hydrateDetect, serverDetectUrl } from "./behave-as.ts";
+export { effectiveKnobReadings } from "./effective-knobs.ts";
+export { resolveEmbed } from "./embed.ts";
+export { embeddingExecution, requiresHubModelId, supportsManagedCompaction } from "./operation-capabilities.ts";
+export {
+  connectionNotFoundMessage,
+  discoveredKind,
+  endpointMirrorTenant,
+  isResolveRefusal,
+  modelInfoApiOf,
+  modelTasks,
+  NoConnectionError,
+  resolveTask,
+  resolveTaskExplanation,
+  resolveTaskWithBaseline,
+} from "./resolve-task.ts";
+export { resolveSideGenSampling } from "./side-gen.ts";

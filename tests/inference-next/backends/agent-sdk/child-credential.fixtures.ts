@@ -17,9 +17,9 @@ import type { UserConnectionId, UserCredentialId } from "@orb/kit/ids";
 import { builtinAgentSdkRow, makeProviderRowInput } from "@orb/testkit/iso";
 import { expect } from "@orb/testkit/node";
 import type { ServerHarnessOptions, ServerTestHarness } from "@orb/testkit/node/composed";
+import { physicalSdkScenario } from "@orb/testkit/node/composed";
 import { SECRET_BOX_TEST_KEY } from "@orb/testkit/node/helpers";
 import { vi } from "vitest";
-import { physicalSdkScenario } from "./regression-edge.fixtures.ts";
 
 /** A suite's own root builder: the shipped runtime's or the rebuilt one's. */
 export type RootFor = (options: ServerHarnessOptions) => Promise<ServerTestHarness>;

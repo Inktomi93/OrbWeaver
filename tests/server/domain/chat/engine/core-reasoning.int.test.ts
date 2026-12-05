@@ -2,8 +2,7 @@
 // Real native SDK final thinking and live deltas exercise both sides of the persisted-reasoning rule.
 import type { ChatBusEvent } from "@orb/contracts/chat";
 import { expect, test } from "@orb/testkit/node";
-import { readRoomCanon } from "@orb/testkit/node/composed";
-import { coreSdkRoom } from "./core-sdk-fixture.ts";
+import { readRoomCanon, sdkRoom } from "@orb/testkit/node/composed";
 
 const FINAL_THINKING = "The terminal assistant supplies the authoritative reasoning.";
 const LIVE_THINKING = "The partial stream supplies its live reasoning.";
@@ -14,12 +13,8 @@ const THINKING_ROWS = [
 ] as const;
 
 test.for(THINKING_ROWS)("native reasoning from $label persists on the actual unauthored assistant", async (row) => {
-  await using fixture = await coreSdkRoom({
-    text: "A reasoned native reply.",
-    failed: false,
-    cost: 0,
-    thinking: row.thinking,
-    deltaThinking: row.deltaThinking,
+  await using fixture = await sdkRoom({
+    script: { text: "A reasoned native reply.", failed: false, cost: 0, thinking: row.thinking, deltaThinking: row.deltaThinking },
   });
   const { h } = fixture;
   const events: ChatBusEvent[] = [];

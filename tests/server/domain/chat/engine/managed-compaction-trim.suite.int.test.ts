@@ -5,11 +5,10 @@ import { createCharacterSchema } from "@orb/contracts/character";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import { makePromptConfig, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
-import { sdkEngineRoom } from "./engine-physical.ts";
-import { ENGINE_SDK_REPLY } from "./engine-sdk-physical.mjs";
+import { SDK_ROOM_REPLY, sdkRoom } from "@orb/testkit/node/composed";
 
 test("a permanent marker outage cannot wall a real over-window turn: trim, warn, commit and leave no marker", async () => {
-  await using fixture = await sdkEngineRoom({ history: 16, window: 300, policy: { marker: "fail" } });
+  await using fixture = await sdkRoom({ history: 16, window: 300, policy: { marker: "fail" } });
   const preview = await fixture.h.caller.chat.previewContextFit({ chatId: fixture.h.chatId });
   expect(preview).toMatchObject({ limit: { kind: "window", tokens: 300 } });
   if ("unbound" in preview) {
@@ -18,7 +17,7 @@ test("a permanent marker outage cannot wall a real over-window turn: trim, warn,
   expect(preview.boundaryMessageId).not.toBeNull();
   const outcome = await fixture.turn({ compaction: { mode: "managed" }, maxOutputTokens: 64 });
   expect(outcome.aborted).toBe(false);
-  expect(outcome.messages).toMatchObject([{ content: ENGINE_SDK_REPLY }]);
+  expect(outcome.messages).toMatchObject([{ content: SDK_ROOM_REPLY }]);
   await fixture.h.root.settleBackground();
   expect((await fixture.marker()).compactSummary).toBeNull();
   expect(await fixture.warnings()).toContainEqual(expect.objectContaining({ code: "context_trimmed_no_summary" }));
@@ -26,7 +25,7 @@ test("a permanent marker outage cannot wall a real over-window turn: trim, warn,
 
 for (const descriptionWords of [0, 2000]) {
   test(`a ${descriptionWords}-word real card retains the actual fit-trim/no-summary warning premise`, async ({ annotate }) => {
-    await using fixture = await sdkEngineRoom({
+    await using fixture = await sdkRoom({
       history: 160,
       window: 8000,
       policy: { marker: "fail", inspectHistory: true },

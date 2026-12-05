@@ -1,4 +1,5 @@
 import type { AgentSdkModel, ModelCatalogEntry, ModelInfoApi, ProviderDef, ResolvedWarning, ResolveTaskParams, UserConnection } from "@orb/contracts/inference";
+import type { UserCredentialId, UserId } from "@orb/kit/ids";
 import type { Mirror } from "./catalog.ts";
 import type { ProviderRegistry } from "./registry.ts";
 
@@ -28,6 +29,13 @@ export type ResolveArgs = ResolveTaskParams & {
   readonly listFacts?: boolean | undefined;
 };
 
+/** Whose daemon catalog a read names: the owner, the key it lists under, and the row whose sign-in decides that it can. */
+interface AgentSdkCatalogTenant {
+  readonly ownerId: UserId;
+  readonly provider: ProviderDef;
+  readonly credentialId: UserCredentialId | null;
+}
+
 /** Everything the resolver reads that is not a dep: the registry + the catalog mirrors + the warms. */
 export interface ResolverContext {
   readonly deps: InferenceDeps;
@@ -35,7 +43,9 @@ export interface ResolverContext {
   readonly openRouterCatalog: Mirror<ModelCatalogEntry[]>;
   /** The endpoint mirror for one (URL × reader) — a reader's facts never leak into another reader's rows. */
   readonly endpointModels: (baseUrl: string, modelInfoApi: ModelInfoApi | undefined, tenant: string | null) => Mirror<EndpointModel[]>;
-  readonly agentSdkCatalog: Mirror<AgentSdkModel[]>;
+  /** The daemon catalog one owner's key lists (D372); `undefined` for a row with no key, or one whose sign-in the
+   *  agent-sdk wire refuses, which no spawn can list under. */
+  readonly agentSdkCatalog: (tenant: AgentSdkCatalogTenant) => Mirror<AgentSdkModel[]> | undefined;
   readonly warmOpenRouter: () => Promise<void>;
   /** Fetch a row's model list. `modelProbes` also runs the connection's own model's per-model probes, which can load or wake it. */
   readonly warmEndpoint: (

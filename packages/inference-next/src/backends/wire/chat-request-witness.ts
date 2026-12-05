@@ -5,6 +5,9 @@
 // the request states is reported by name through `requestFieldWarnings`, which every chat runner calls with its row; a
 // field with a drop code of its own (`OWN_DROP_CODES`) is reported by its runner under that code instead.
 //
+// `toolChoice` is carried with `tools`: a forced choice that names no tool to call is refused by the tools planner
+// (`plan/tools.ts`) before any route reads it, so no row here states what a route does with it.
+//
 // The keys that are not statements to the model (the sinks, the abort, the correlation keys, the reply-reading hints)
 // are `CHAT_REQUEST_PLUMBING`, each with what it is instead.
 
@@ -29,7 +32,7 @@ const CHAT_REQUEST_PLUMBING = {
   posture: "selects how `params` resolve; the knob resolver witnesses what that puts on the wire",
   reasoningTags:
     "how the reply's inline reasoning splits: the openai-compat stream splitter reads it, and every other route leaves the split to the engine's post-hoc pass",
-  terminalToolsAttached: "a marker derived from `tools`, read by the template-thinking rule",
+  terminalToolsAttached: "a marker derived from `tools`, read by the template-thinking rule and by the tools planner, which refuses an uncarried terminal set",
   toolRoundGate: "the caller's between-rounds callback, asked by the runtime that owns the tool loop",
 } as const satisfies Partial<Record<ChatRequestKey, string>>;
 type ChatPlumbing = keyof typeof CHAT_REQUEST_PLUMBING;

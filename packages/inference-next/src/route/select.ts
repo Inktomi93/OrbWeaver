@@ -1,14 +1,18 @@
 // The route selector: compose one level up. An `auto` connection offers its routes in row order, and each chat turn is
-// composed on them in that order, through the planner each route's own runner sends with; the first route that yields
-// a plan carries the turn. Route order is the top of the priority list, so a route that composes with a fallback still
-// wins over a later one that composes clean: a turn moves only when an earlier route cannot carry it at all.
+// composed on them in that order, through the planner each route's own runner sends with. The first route whose plan
+// keeps every axis at its demanded candidate carries the turn; only when no route manages that does the first route
+// whose plan took a fallback carry it, with the fallback's warning. That is compose's own ordering one level up: a
+// fallback is a demand given up, so a later route that gives up nothing beats it, and among routes that all give
+// something up, row order decides.
 //
 // Nothing here names a model, a vendor or an api, and the user never chooses: a pinned connection and a one-route row
-// offer no routes, so their request is sent as it is. A pin is never moved: when its route cannot compose the turn, the
-// row's other routes are composed only to say, as `routeOffer` data on the refusal, whether `auto` would carry it. The
-// Agent SDK arm carries a prompt rather than a history, so a turn never moves between it and a history route.
+// offer no routes, so their request is sent as it is. A pin is never moved: a pin that composes sends, fallback
+// included, and when its route cannot compose the turn, the row's other routes are composed only to say, as
+// `routeOffer` data on the refusal, whether `auto` would carry it. The Agent SDK arm carries a prompt rather than a
+// history, so a turn never moves between it and a history route.
 
 import type { ChatApi } from "@orb/contracts/inference";
+import type { UserIntent } from "@orb/contracts/preset";
 import { planAnthropicTurn } from "../backends/anthropic-messages/chat.ts";
 import { planGoogleTurn } from "../backends/google/chat.ts";
 import { planChatCompletionsTurn } from "../backends/openai-compat/chat.ts";
@@ -31,20 +35,25 @@ export type RouteChoice<R> =
   | { readonly ok: true; readonly route: R; readonly composed: ComposedTurn<ChatApi> }
   | { readonly ok: false; readonly refusals: readonly RouteRefusal[] };
 
-/** The first route, in the order given, on which `compose` yields a plan, or every route's refusal in that order. */
+/** The first route, in the order given, whose plan gives nothing up; else the first whose plan took a fallback; else
+ *  every route's refusal in that order. */
 export function chooseRoute<R extends { readonly api: ChatApi }>(
   routes: readonly R[],
   compose: (route: R) => ComposedTurn<ChatApi> | ComposeRefusal,
 ): RouteChoice<R> {
   const refusals: RouteRefusal[] = [];
+  let withFallback: RouteChoice<R> | undefined;
   for (const route of routes) {
     const composed = compose(route);
-    if (composed.ok) {
+    if (!composed.ok) {
+      refusals.push({ api: route.api, refusal: composed });
+    } else if (composed.fallbacks.length === 0) {
       return { ok: true, route, composed };
+    } else {
+      withFallback ??= { ok: true, route, composed };
     }
-    refusals.push({ api: route.api, refusal: composed });
   }
-  return { ok: false, refusals };
+  return withFallback ?? { ok: false, refusals };
 }
 
 /** The refusal when no offered route carries the turn: each route by its api, with what collided there. */
@@ -83,57 +92,88 @@ function isHistoryRoute(route: OfferedRoute): route is HistoryRoute {
   return route.api !== null && route.api !== "agent-sdk";
 }
 
-/** The turn composed on `route` by the planner that route's runner sends with. */
-function composedOn(req: HistoryRequest, route: HistoryRoute): ComposedTurn<ChatApi> | ComposeRefusal {
+/** The intent a turn carries on one route: a caller whose values depend on what the route's model takes states it here,
+ *  so each route composes, and the chosen route sends, the intent its own model carries. */
+export type IntentOn = (connection: Resolved) => UserIntent;
+
+/** The connection and intent a request carries when it rides `route`. */
+function onRouteOf(req: ChatRequest, route: OfferedRoute, intentOn: IntentOn | undefined): Pick<ChatRequest, "connection" | "params"> {
   const connection = onRoute(req.connection, route);
+  return { connection, params: intentOn === undefined ? req.params : intentOn(connection) };
+}
+
+/** The turn composed on `route` by the planner that route's runner sends with. */
+function composedOn(req: HistoryRequest, route: HistoryRoute, intentOn: IntentOn | undefined): ComposedTurn<ChatApi> | ComposeRefusal {
+  const { connection, params } = onRouteOf(req, route, intentOn);
   switch (route.api) {
     case "chat-completions":
-      return planChatCompletionsTurn({ ...req, connection, api: route.api }).composed;
+      return planChatCompletionsTurn({ ...req, connection, params, api: route.api }).composed;
     case "responses":
-      return planResponsesTurn({ ...req, connection, api: route.api }).composed;
+      return planResponsesTurn({ ...req, connection, params, api: route.api }).composed;
     case "anthropic-messages":
-      return planAnthropicTurn({ ...req, connection, api: route.api }).composed;
+      return planAnthropicTurn({ ...req, connection, params, api: route.api }).composed;
     case "google-generative-ai":
-      return planGoogleTurn({ ...req, connection, api: route.api }).composed;
+      return planGoogleTurn({ ...req, connection, params, api: route.api }).composed;
     default:
       return assertNever(route.api, "composedOn");
   }
 }
 
-// Throws when the pinned route cannot compose the turn, naming its collision and the first unpinned route, in row
-// order, that would carry it.
-function checkPin(req: HistoryRequest, unpinned: UnpinnedRoutes, reaches: (route: OfferedRoute) => boolean): void {
-  const own = composedOn(req, { ...req.connection, api: req.api });
+// The refusal when the pinned route cannot compose the turn, naming its collision and the first unpinned route, in row
+// order, that would carry it. A pin that composes, a fallback included, sends.
+function pinRefusal(
+  req: HistoryRequest,
+  unpinned: UnpinnedRoutes,
+  reaches: (route: OfferedRoute) => boolean,
+  intentOn: IntentOn | undefined,
+): ProviderError | undefined {
+  const own = composedOn(req, { ...req.connection, api: req.api }, intentOn);
   if (own.ok) {
     return;
   }
-  const offer = chooseRoute(unpinned.filter(isHistoryRoute).filter(reaches), (route) => composedOn(req, route));
-  throw pinnedRefusalError({ api: req.api, refusal: own }, offer.ok ? offer.route.api : null, req.connection);
+  const offer = chooseRoute(unpinned.filter(isHistoryRoute).filter(reaches), (route) => composedOn(req, route, intentOn));
+  return pinnedRefusalError({ api: req.api, refusal: own }, offer.ok ? offer.route.api : null, req.connection);
 }
 
+/** The request addressed to the route the turn is sent on, or the refusal when the connection offers none that carries it. */
+export type SelectedRequest = { readonly ok: true; readonly request: ChatRequest } | { readonly ok: false; readonly error: ProviderError };
+
 /**
- * The request addressed to the first offered route that carries it. `reaches` narrows the routes to the ones the
- * caller can send on: a backend's own batch runner sends on its own wire only. Throws the refusal that names every
- * route's collision when no route carries the turn, and on a pin, the refusal its route makes with `auto`'s answer.
+ * The request addressed to the first offered route that carries it, and the route's own intent. `reaches` narrows the
+ * routes to the ones the caller can send on: a backend's own batch runner sends on its own wire only. The refusal names
+ * every route's collision when no route carries the turn, and on a pin, the collision its route makes with `auto`'s
+ * answer.
  */
-export function routedChatRequest(req: ChatRequest, reaches: (route: OfferedRoute) => boolean = () => true): ChatRequest {
+export function selectChatRequest(req: ChatRequest, reaches: (route: OfferedRoute) => boolean = () => true, intentOn?: IntentOn): SelectedRequest {
+  const selected = selectRoute(req, reaches, intentOn);
+  return selected.ok && intentOn !== undefined ? { ok: true, request: { ...selected.request, params: intentOn(selected.request.connection) } } : selected;
+}
+
+function selectRoute(req: ChatRequest, reaches: (route: OfferedRoute) => boolean, intentOn: IntentOn | undefined): SelectedRequest {
   if (req.api === "agent-sdk") {
-    return req;
+    return { ok: true, request: req };
   }
   const { routes, unpinnedRoutes } = req.connection;
   if (routes === undefined) {
-    if (unpinnedRoutes !== undefined) {
-      checkPin(req, unpinnedRoutes, reaches);
-    }
-    return req;
+    const error = unpinnedRoutes === undefined ? undefined : pinRefusal(req, unpinnedRoutes, reaches, intentOn);
+    return error === undefined ? { ok: true, request: req } : { ok: false, error };
   }
   const candidates = routes.filter(isHistoryRoute).filter(reaches);
   if (candidates.length === 0) {
-    return req;
+    return { ok: true, request: req };
   }
-  const choice = chooseRoute(candidates, (route) => composedOn(req, route));
+  const choice = chooseRoute(candidates, (route) => composedOn(req, route, intentOn));
   if (!choice.ok) {
-    throw routeRefusalError(choice.refusals, req.connection);
+    return { ok: false, error: routeRefusalError(choice.refusals, req.connection) };
   }
-  return { ...req, api: choice.route.api, connection: onRoute(req.connection, choice.route) };
+  return { ok: true, request: { ...req, connection: onRoute(req.connection, choice.route), api: choice.route.api } };
+}
+
+/** {@link selectChatRequest}, throwing the refusal. */
+export function routedChatRequest(req: ChatRequest, reaches?: (route: OfferedRoute) => boolean, intentOn?: IntentOn): ChatRequest {
+  const selected = selectChatRequest(req, reaches, intentOn);
+  if (!selected.ok) {
+    throw selected.error;
+  }
+  return selected.request;
 }

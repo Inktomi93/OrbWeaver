@@ -4,8 +4,8 @@
 import { CLAUDE_OAUTH_TOKEN_ENV } from "@orb/contracts/preset";
 import { DomainNoCredentialError } from "@orb/kit/errors";
 import { expect, test } from "@orb/testkit/node";
+import { physicalSdkScenario } from "@orb/testkit/node/composed";
 import { terminalSseLine } from "@orb/testkit/node/helpers";
-import { physicalSdkScenario } from "../backends/agent-sdk/regression-edge.fixtures.ts";
 import { createRuntimeRoot, RUNTIME_ENDPOINT, RUNTIME_KEY, RUNTIME_TOKEN, runtimeConnection } from "./runtime.fixtures.ts";
 
 const INPUT = { systemPrompt: "Summarize.", userPrompt: "An owned scene." };

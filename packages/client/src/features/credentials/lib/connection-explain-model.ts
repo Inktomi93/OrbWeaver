@@ -18,6 +18,7 @@ import {
   connectionExplainGuess,
   FACT_NAMES,
   structuredShapesLabel,
+  TOKEN_COUNT_WORDS,
 } from "./credentials-names.ts";
 
 /** One fact line: its name, the value a turn would send, the source that decided it, and a plain-language note
@@ -44,6 +45,12 @@ const FACT_NAME: Readonly<Record<ExplainedFact["fact"], string>> = {
   reasoning: FACT_NAMES.thinking,
   turns: FACT_NAMES.turns,
 };
+
+/** The line that says how a count on this connection is produced, so a measured figure never reads like a guess. It is
+ *  the route's own fact, not a fact of the task's capability, so it has no source to name. */
+export function countMechanismLine(explanation: CapabilityExplanation): { readonly name: string; readonly value: string; readonly note: string } {
+  return { name: FACT_NAMES.tokenCounts, ...TOKEN_COUNT_WORDS[explanation.countMechanism] };
+}
 
 export function explainRows(explanation: CapabilityExplanation): readonly ExplainRow[] {
   return explanation.facts.map((fact) => {

@@ -156,6 +156,7 @@ function adjustmentNamesParamsSetting(adjustment: ChatSettingsAdjustedWarning["a
     case "verbosity_dropped":
     case "reasoning_mandatory_clamp":
     case "reasoning_budget_clamped":
+    case "context_window_clamped":
     case "carry_reasoning_downgraded":
     case "provider_compatibility_mode":
       return true;
@@ -164,6 +165,7 @@ function adjustmentNamesParamsSetting(adjustment: ChatSettingsAdjustedWarning["a
     case "reasoning_dropped_for_prefill":
     case "prefill_reasoning_dropped":
     case "prefill_suppressed_by_tools":
+    case "prefill_continuation_lost":
     case "tool_choice_downgraded":
     case "cache_control_adjusted":
       return false;

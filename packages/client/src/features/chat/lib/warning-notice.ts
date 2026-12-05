@@ -393,6 +393,14 @@ function settingsAdjustedNotice(warning: ChatSettingsAdjustedWarning): NotifyNot
             : `A budget that large leaves the reply itself no room, so this turn reasoned with ${warning.appliedBudget} tokens.`,
         title: "Your thinking budget was reduced",
       };
+    case "context_window_clamped":
+      return {
+        description:
+          warning.askedWindow === undefined || warning.appliedWindow === undefined
+            ? "Your Max context is larger than this model's context window, so the window was used instead."
+            : `You asked for a Max context of ${warning.askedWindow} tokens, but this model's window is ${warning.appliedWindow}, so the window was used.`,
+        title: "Your Max context was reduced to the model's window",
+      };
     case "tool_result_error_dropped":
       return {
         description: "This connection can't mark a tool result as failed, so the model may read it as one that worked.",
@@ -412,6 +420,11 @@ function settingsAdjustedNotice(warning: ChatSettingsAdjustedWarning): NotifyNot
       return {
         description:
           "This turn also runs a tool, and a reply the model continues can't stop and call one at the same time. Your half-written reply was sent as a normal message.",
+        title: "Your half-written reply wasn't continued",
+      };
+    case "prefill_continuation_lost":
+      return {
+        description: "This connection's route can't continue a half-written reply, so it was sent as a normal message and the model answered it fresh.",
         title: "Your half-written reply wasn't continued",
       };
     case "tool_choice_downgraded":

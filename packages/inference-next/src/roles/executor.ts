@@ -15,7 +15,7 @@ import { ProviderError } from "../contract/errors.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import { generationOf } from "../contract/resolved.ts";
 import type { InferenceDeps, SpanFn } from "../deps.ts";
-import { routedChatRequest } from "../route/select.ts";
+import { routedChatRequest } from "../route/index.ts";
 import { unavailableRefusal } from "./role-clients.ts";
 
 /** The tool-count ceiling ({@link GenerationCapability.maxToolDefinitions}) a chat turn is refused past, naming both

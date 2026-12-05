@@ -16,8 +16,9 @@ export const COMPOSE_AXES = ["turns", "reasoning", "structured", "tools", "sampl
 export type ComposeAxis = (typeof COMPOSE_AXES)[number];
 
 /** How a turn's trailing assistant row rides: no trailing row, one of the two stamped continuations, a wire that
- *  continues the row natively, or the row sent as a plain message the model may or may not continue. */
-const TURN_TRAITS = ["closed", "continue-final-message", "prefix-flag", "native-prefill", "plain-trailing-row"] as const;
+ *  continues the row natively, the row sent as a plain message the model may or may not continue, or the continuation
+ *  as asked on a route that cannot carry it (the `continue-uncarried` row gives that up). */
+const TURN_TRAITS = ["closed", "continue-final-message", "prefix-flag", "native-prefill", "plain-trailing-row", "continue-uncarried"] as const;
 export type TurnTrait = (typeof TURN_TRAITS)[number];
 
 /** What the wire is told about thinking: nothing, an explicit off, on, or on with a manual token budget. */
@@ -28,8 +29,10 @@ export type ReasoningTrait = (typeof REASONING_TRAITS)[number];
 const STRUCTURED_TRAITS = ["none", "native", "forced-tool", "offered-tool"] as const;
 export type StructuredTrait = (typeof STRUCTURED_TRAITS)[number];
 
-/** The caller's tools: none, offered under a non-forcing choice, or offered under a forced one. */
-const TOOL_TRAITS = ["absent", "offered", "forced"] as const;
+/** The caller's tools: none, offered under a non-forcing choice, terminal declarations the turn states its result
+ *  through, or offered under a forced choice. A route that cannot carry the tools withdraws an offered set and refuses
+ *  the other two, because the turn cannot do without them. */
+const TOOL_TRAITS = ["absent", "offered", "required", "forced"] as const;
 export type ToolTrait = (typeof TOOL_TRAITS)[number];
 
 /** Whether the resolved sampling states any knob. */
@@ -194,6 +197,10 @@ export interface PlannedChatBody {
 export interface ToolsOption {
   readonly tools: readonly WireTool[] | undefined;
   readonly choice: ToolChoice | undefined;
+  /** The tools are terminal declarations: the turn states its result through them. */
+  readonly terminal: boolean;
+  /** One tool call at a time: the caller asked for it and the wire carries it. */
+  readonly parallelOff: boolean;
 }
 
 // ── a candidate and a proposal ───────────────────────────────────────────────────────────────────────────────
@@ -217,16 +224,14 @@ export type Proposal<Option, Trait> =
   | { readonly ok: true; readonly candidates: Candidates<Option, Trait> }
   | { readonly ok: false; readonly reasons: readonly [string, ...string[]] };
 
-/** The tools planner's answer. A route that cannot carry the caller's tools refuses with the structured violation the
- *  client maps, beside its reasons. */
-export type ToolsProposal =
-  | { readonly ok: true; readonly candidates: Candidates<ToolsOption, ToolTrait> }
-  | { readonly ok: false; readonly reasons: readonly [string, ...string[]]; readonly violations: readonly [WireSchemaViolation, ...WireSchemaViolation[]] };
+/** The tools planner's answer: a forced choice that names no tool to call is refused here; a route that cannot carry
+ *  the caller's tools is the `tools-uncarried` rows' business in `plan/compose.ts`. */
+export type ToolsProposal = Proposal<ToolsOption, ToolTrait>;
 
 // ── conflict rows ──────────────────────────────────────────────────────────────────────────────────────────────
 
 /** A route fact a row reads beside its traits; a `Record` of predicates in `plan/compose.ts` answers each. */
-const ROUTE_FACTS = ["any-route", "prefill-suppresses-thinking", "requires-reasoning-off"] as const;
+const ROUTE_FACTS = ["any-route", "prefill-suppresses-thinking", "requires-reasoning-off", "tools-uncarried"] as const;
 export type RouteFact = (typeof ROUTE_FACTS)[number];
 
 export const CONFLICT_ROW_IDS = [
@@ -239,6 +244,9 @@ export const CONFLICT_ROW_IDS = [
   "prefill-with-thinking",
   "reasoning-forbids-tools",
   "reasoning-forbids-tool-carriers",
+  "tools-uncarried-offered",
+  "tools-uncarried-required",
+  "continue-uncarried",
 ] as const;
 export type ConflictRowId = (typeof CONFLICT_ROW_IDS)[number];
 
@@ -266,7 +274,9 @@ export type ConflictRow = ConflictRowBody & { readonly id: ConflictRowId };
 /** The warning codes a fallback is told under: plain codes, whose payload is the message and the turn's
  *  {@link ComposedTurn.fallbacks}. */
 const FALLBACK_WARNING_CODES = [
+  WARNING_CODE.sdkUnsupportedTool,
   WARNING_CODE.prefillSuppressedByTools,
+  WARNING_CODE.prefillContinuationLost,
   WARNING_CODE.reasoningDroppedForPrefill,
   WARNING_CODE.toolChoiceDowngraded,
   WARNING_CODE.sdkCompatibility,
@@ -293,6 +303,8 @@ export interface ComposedTurn<A extends ChatApi> {
   readonly knobs: ResolvedChatKnobs;
   readonly reasoning: ReasoningOption<A>;
   readonly structured: StructuredPlan;
+  /** The caller's tools as the tools planner chose to send them. */
+  readonly tools: ToolsOption;
   readonly turns: TurnOption;
   /** The call carries a vendor beta field — the `prefix-flag` stamp or a `strict: true` tool — so a row with
    *  `features.betaChatPath` builds it against that route. */

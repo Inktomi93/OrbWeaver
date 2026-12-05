@@ -13,7 +13,7 @@ import { QueryBoundary } from "#components";
 import type { Trpc } from "#data";
 import { QueryErrorState, SkeletonRows, useSuspenseQuery } from "#data";
 import { PROVIDER_TASK_LABELS } from "#lib";
-import { explainRows, generationTasksOf } from "../lib/connection-explain-model.ts";
+import { countMechanismLine, explainRows, generationTasksOf } from "../lib/connection-explain-model.ts";
 import { CONNECTION_EXPLAIN_GLOSS, CONNECTION_EXPLAIN_LABEL, CONNECTION_EXPLAIN_READ_LABEL, CONNECTION_EXPLAIN_TASK_NAME } from "../lib/credentials-names.ts";
 
 export interface ConnectionExplainProps {
@@ -80,6 +80,7 @@ function ExplainFacts({
   if (rows.length === 0) {
     return null;
   }
+  const count = countMechanismLine(data);
   return (
     <Stack aria-busy={busy} gap="tight">
       {rows.map((row) => (
@@ -98,6 +99,17 @@ function ExplainFacts({
           </Row>
         </Stack>
       ))}
+      <Stack data-fact="countMechanism" data-slot="connection-explain-row" gap="tight">
+        <Row align="start" alignBelow="stretch-cq-32" gap="field" justify="between" stackBelow="cq-32">
+          <Text className="shrink-0" voice="code">
+            {count.name}
+          </Text>
+          <Stack grow="fill" gap="tight" minWidth="shrinks">
+            <Text voice="label">{count.value}</Text>
+            <Text voice="gloss">{count.note}</Text>
+          </Stack>
+        </Row>
+      </Stack>
     </Stack>
   );
 }

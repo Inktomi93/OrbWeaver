@@ -2,7 +2,7 @@
 
 import { wireCapturesResponseSchema } from "@orb/contracts/debug";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
-import type { Capability, ChatApi, GenerationCapability, ModelDelta, Task, Wire } from "@orb/contracts/inference";
+import type { Capability, ChatApi, DeclaredCapability, GenerationCapability, ModelDelta, Task, Wire } from "@orb/contracts/inference";
 import { BUILTIN_PROVIDERS, EMBEDDING_FLOOR, WIRE_DEFS, WIRES } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
@@ -28,11 +28,10 @@ import type { ControlledTimers } from "@orb/testkit/iso";
 import { createSeededIds, DEFAULT_EMBED_MODEL, forged } from "@orb/testkit/iso";
 import { test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
-import { seedRecallRoom } from "@orb/testkit/node/composed";
+import { physicalSdkScenario, seedRecallRoom } from "@orb/testkit/node/composed";
 import type { AnthropicStreamEvent } from "@orb/testkit/node/helpers";
 import { messageEnd, messageStart, textBlock } from "@orb/testkit/node/helpers";
 import { z } from "zod";
-import { physicalSdkScenario } from "../backends/agent-sdk/regression-edge.fixtures.ts";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../roles/runtime.fixtures.ts";
 import type { SseEvent } from "./transport.fixtures.ts";
 import { eventResponse, scriptedResponses } from "./transport.fixtures.ts";
@@ -315,6 +314,8 @@ export interface ChatArmOptions {
   readonly signal?: AbortSignal | undefined;
   readonly params?: UserIntent | undefined;
   readonly capability?: Capability | undefined;
+  /** The row's declared capability as written, for a leaf only `null` clears (a curated row's tools block); wins over `capability`. */
+  readonly declared?: DeclaredCapability | undefined;
   /** Give the connection row shipped pricing, so the `estimated` cost arm has an input. */
   readonly pricing?: boolean | undefined;
   /** A request whose typed chat id is removed immediately before the executor call, as an untyped consumer would:
@@ -349,6 +350,10 @@ interface ChatEventSink {
   readonly events: ChatEvent[];
 }
 
+function declaredOf(options: Pick<ChatArmOptions, "declared">): { readonly declared?: DeclaredCapability } {
+  return options.declared === undefined ? {} : { declared: options.declared };
+}
+
 async function chatRequestFor(root: ServerTestHarness, route: ChatRoute, options: ChatArmOptions, sink: ChatEventSink): Promise<ChatRequest> {
   const { wire, api } = route;
   const capability = options.capability ?? chatCapability();
@@ -358,6 +363,7 @@ async function chatRequestFor(root: ServerTestHarness, route: ChatRoute, options
     model: modelForWire(wire),
     api,
     capability,
+    ...declaredOf(options),
     declaredFeatures: {
       ...(options.pricing === true ? { pricing: PRICING } : {}),
       ...(options.requestTimeoutMs === undefined ? {} : { requestTimeoutMs: options.requestTimeoutMs }),

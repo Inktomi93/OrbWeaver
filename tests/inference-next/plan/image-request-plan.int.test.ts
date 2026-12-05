@@ -9,10 +9,10 @@ import { GENERATION_FLOOR, WARNING_CODE } from "@orb/contracts/inference";
 import type { Resolved } from "@orb/inference-next";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
-import { planImageRequest } from "#inference-next/plan/media.ts";
+import { GOOGLE_IMAGES, OPENAI_COMPAT_IMAGES, planImageRequest } from "#inference-next/plan/media.ts";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../roles/runtime.fixtures.ts";
 
-type ImageAsk = Omit<Parameters<typeof planImageRequest>[1], "connection" | "signal">;
+type ImageAsk = Omit<Parameters<typeof planImageRequest>[0], "connection" | "signal">;
 
 const IMAGE_MODEL = "acme/picture-1";
 const NANO_BANANA = "gemini-nano-banana-2.1";
@@ -42,8 +42,10 @@ const EDITING_IMAGE_MODEL = generationCapability({ output: { ...GENERATION_FLOOR
 /** A model list on every read; the planner dials nothing. */
 const listing: typeof fetch = () => Promise.resolve(Response.json({ object: "list", data: [], models: [] }));
 
+/** The plan the backend that serves the connection's wire sends. */
 function plan(connection: Resolved<"generateImage">, ask: ImageAsk): ReturnType<typeof planImageRequest> {
-  return planImageRequest(connection, { ...ask, connection, signal: new AbortController().signal });
+  const req = { ...ask, connection, signal: new AbortController().signal };
+  return connection.wire === "google-generative-ai" ? planImageRequest(req, GOOGLE_IMAGES) : planImageRequest(req, OPENAI_COMPAT_IMAGES);
 }
 
 function compatibleImages(

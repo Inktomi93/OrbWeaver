@@ -87,7 +87,7 @@ export const INFERENCE_NEXT_AREAS = {
   // the dispatch point. The per-axis planners are doors too: a caller names the planner it needs, so `plan/index.ts`
   // would be a hand-kept list (ADR 0015's ruled third exception).
   grouping: ["backends", "contract", "plan"],
-  directory: ["capability", "catalog", "identity", "resolve", "roles"],
+  directory: ["capability", "catalog", "identity", "resolve", "roles", "route"],
 } as const;
 const GROUPING_DIRS = {
   server: ["entry", "transport", "domain", "infra", "foundation", "primitives"],
@@ -134,8 +134,6 @@ const TEST_ISO_WORLD = "^tests/support/iso/";
 // Test-side files outside the Node program and the testkit that Node-world files import: each is judged by a reachable rule.
 const NODE_TEST_SIDE_FILES = {
   "^tests/e2e/support/modes\\.ts$": "scripts/corpus-fixture.ts loads the e2e project cells to size and select its matrix",
-  "^tests/server/domain/chat/engine/(?:core|engine|stats)-sdk-physical\\.mjs$":
-    "plain-JS stand-ins for the SDK executable that engine suites spawn and import for their model names",
 } as const satisfies Readonly<Record<string, string>>;
 // Root files a Node suite loads to exercise or read them; `not-to-test` bars each from importing test code.
 const ROOT_FILES_TESTS_LOAD = {
@@ -809,6 +807,8 @@ const TEST_CONSTANT_HOMES = {
     "characterRefusalCopy: the copy a coded character refusal raises, which a notice case reads its expected toast from",
   "packages/client/src/features/chat/lib/warning-notice.ts":
     "warningNotice: the notice each chat warning code raises, which a notice case reads its expected toast from",
+  "packages/client/src/features/chat/lib/context-room.ts":
+    "contextFitLabel, countName and countGloss: the words the divider's budget line and the Preview tab name a count's mechanism by, which the readout cases read their expected text from",
   "packages/client/src/features/chat/lib/regex-stop-copy.ts":
     "the On screen roster's marks and reasons for a script this browser stopped or a server pass skipped",
   "packages/client/src/features/config/lib/config-copy.ts": "CONFIG_SECTION_LABEL: the settings section labels",

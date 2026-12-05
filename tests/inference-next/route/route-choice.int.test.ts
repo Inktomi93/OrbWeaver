@@ -100,10 +100,16 @@ interface Checked {
   readonly broken: readonly string[];
 }
 
-/** The selector's invariant for one turn: the route it chose composes and every route before it refuses; a refusal
- *  lists every route in row order and its error names each one. */
+/** Whether a route's plan took a fallback: some axis ran as something other than what the turn demanded. */
+function givesSomethingUp(composed: ComposedTurn<ChatApi> | ComposeRefusal): boolean {
+  return composed.ok && composed.fallbacks.length > 0;
+}
+
+/** The selector's invariant for one turn: it chose the first route that composes with every axis demanded, else the
+ *  first that composes at all; a refusal lists every route in row order and its error names each one. */
 function checkChoice(connection: Resolved, routes: readonly Route[], shape: Shape, choice: RouteChoice<Route>): Checked {
-  const outcomes = routes.map((route) => composedOn(connection, route, shape).ok);
+  const composed = routes.map((route) => composedOn(connection, route, shape));
+  const outcomes = composed.map((turn) => turn.ok);
   if (!choice.ok) {
     const message = routeRefusalError(choice.refusals, connection).message;
     return {
@@ -122,7 +128,11 @@ function checkChoice(connection: Resolved, routes: readonly Route[], shape: Shap
     outcome: index === 0 ? "first-route" : "later-route",
     broken: [
       ...(outcomes[index] === true ? [] : ["chose a route that refuses the turn"]),
-      ...(outcomes.slice(0, index).some(Boolean) ? ["skipped an earlier route that carries the turn"] : []),
+      ...(composed.slice(0, index).some((turn) => turn.ok && !givesSomethingUp(turn)) ? ["skipped an earlier route that carries the turn whole"] : []),
+      ...(givesSomethingUp(choice.composed) && composed.some((turn) => turn.ok && !givesSomethingUp(turn))
+        ? ["took a fallback where a route keeps every axis"]
+        : []),
+      ...(givesSomethingUp(choice.composed) && composed.slice(0, index).some((turn) => turn.ok) ? ["skipped an earlier route that composes"] : []),
     ],
   };
 }

@@ -175,16 +175,19 @@ for (const regime of REGIMES) {
       const opener = page.locator('[data-slot="list-row-body"]').filter({ hasText: LABEL });
       await opener.click();
       const back = page.getByRole("button", { name: sectionBackName(CONNECTIONS_GROUP_LABEL), exact: true });
-      const done = page.getByRole("button", { name: DIALOG_VERBS.done, exact: true });
-      await expect(back).toBeFocused();
+      // The editor takes focus as a whole on arrival; the header's Back is DetailHeader's own and takes none.
+      await expect(page.locator('[data-slot="connection-editor"]')).toBeFocused();
       await expect(group).toBeVisible();
       await expect(heading).toHaveCount(1);
       await expect(heading.locator("..")).toHaveAttribute("id", anchorId);
       expect((await settledBox(heading)).height).toBeLessThanOrEqual(1);
-      await expect(page.locator('[data-slot="connection-editor"]').getByText(LABEL, { exact: true })).toBeVisible();
-      expect((await actionGroupGeometry(page.locator('[data-slot="config-content"]'), [back, done])).inlineOverflow).toBeLessThanOrEqual(1);
+      // The header names the connection as the pane's one h2 and as a visible line the outline hides.
+      const editor = page.locator('[data-slot="connection-editor"]');
+      await expect(editor.getByRole("heading", { level: 2, name: LABEL, exact: true })).toHaveCount(1);
+      await expect(editor.locator('[aria-hidden="true"]').filter({ hasText: LABEL })).toBeVisible();
+      expect((await actionGroupGeometry(page.locator('[data-slot="config-content"]'), [back])).inlineOverflow).toBeLessThanOrEqual(1);
       await page.locator('[data-slot="config-content"]').screenshot({ path: testInfo.outputPath("connection-drilled-heading.png") });
-      await done.click();
+      await back.click();
       await expect(opener).toBeFocused();
       expect((await settledBox(heading)).height).toBeLessThanOrEqual(1);
     });
@@ -231,7 +234,7 @@ for (const regime of REGIMES) {
         await editor.screenshot({
           path: testInfo.outputPath(`credential-readout-${connection.providerId}-${connection.credentialId === null ? "unset" : "saved"}.png`),
         });
-        await page.getByRole("button", { name: DIALOG_VERBS.done, exact: true }).click();
+        await page.getByRole("button", { name: sectionBackName(CONNECTIONS_GROUP_LABEL), exact: true }).click();
       }
       expect(calls.count("connection.update")).toBe(0);
       expect((await caller.connection.get({ connectionId: missing.id })).credentialId).toBeNull();
@@ -273,7 +276,7 @@ for (const regime of REGIMES) {
         lineHeight: Number.parseFloat(getComputedStyle(node).lineHeight),
       }));
       expect(cap.height).toBeLessThanOrEqual(cap.lineHeight * 2 + 1);
-      await page.getByRole("button", { name: DIALOG_VERBS.done, exact: true }).click();
+      await page.getByRole("button", { name: sectionBackName(CONNECTIONS_GROUP_LABEL), exact: true }).click();
       const row = page.locator('[data-slot="list-row-root"]').filter({ hasText: LABEL });
       const menu = row.getByRole("button", { name: new RegExp(`^${RegExp.escape(moreActionsName(""))}`, "u") });
       await menu.click();

@@ -17,12 +17,16 @@ import {
   CORPUS_TEXT_MODEL,
   createChatRoot,
   createCorpusProviderExecution,
+  SDK_ROOM_MODEL,
+  SDK_STATS_CACHE_1H,
+  SDK_STATS_REPLY,
+  SDK_STATS_THINKING,
   SECRET_BOX_TEST_KEY,
+  scriptedSdkSpawner,
 } from "@orb/testkit/node/composed";
-import { createSdkProcessSpawner, terminalSseLine } from "@orb/testkit/node/helpers";
+import { terminalSseLine } from "@orb/testkit/node/helpers";
 import { captureSdkSessionRows } from "@orb/testkit/node/rows";
 import { and, eq } from "drizzle-orm";
-import { STATS_SDK_CACHE_1H, STATS_SDK_MODEL, STATS_SDK_REPLY, STATS_SDK_THINKING } from "../engine/stats-sdk-physical.mjs";
 
 interface RollupSnapshot {
   readonly owner: readonly Omit<typeof ownerStats.$inferSelect, "id" | "computedAt">[];
@@ -349,7 +353,7 @@ test("new-slot reasoning turn, then a reasoning continue: the row and the live r
 });
 
 test("native SDK provenance persists beside the actual reasoning window in one parsed sidecar", async () => {
-  const spawn = createSdkProcessSpawner(new URL("../engine/stats-sdk-physical.mjs", import.meta.url));
+  const spawn = scriptedSdkSpawner({ kind: "stats" });
   let child: ReturnType<typeof spawn> | undefined;
   const corpus = createCorpusProviderExecution({
     modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
@@ -381,7 +385,7 @@ test("native SDK provenance persists beside the actual reasoning window in one p
     providerId: "claude-sub",
     credentialId: credential.id,
     baseUrl: null,
-    model: STATS_SDK_MODEL,
+    model: SDK_ROOM_MODEL,
     allowBackground: true,
   });
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });
@@ -400,7 +404,7 @@ test("native SDK provenance persists beside the actual reasoning window in one p
   );
   const outcome = await h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId });
   expect(outcome.aborted).toBe(false);
-  expect(outcome.messages).toMatchObject([{ role: "assistant", content: STATS_SDK_REPLY, reasoning: STATS_SDK_THINKING }]);
+  expect(outcome.messages).toMatchObject([{ role: "assistant", content: SDK_STATS_REPLY, reasoning: SDK_STATS_THINKING }]);
   expect(reasoningEvents).toBe(1);
   const rows = await captureSdkSessionRows(h.root.db, h.chatId, connection.id);
   expect(rows).toHaveLength(1);
@@ -416,7 +420,7 @@ test("native SDK provenance persists beside the actual reasoning window in one p
   const sidecar = parseVariantMetadata(nativeVariant?.metadata);
   expect(sidecar).toMatchObject({
     [VARIANT_METADATA_REASONING_MS_KEY]: 400,
-    providerMetadata: { provider: "claude-sub", warmSpareClaimed: true, sdkSessionId: rows[0]?.sdkSessionId, cacheCreation1hTokens: STATS_SDK_CACHE_1H },
+    providerMetadata: { provider: "claude-sub", warmSpareClaimed: true, sdkSessionId: rows[0]?.sdkSessionId, cacheCreation1hTokens: SDK_STATS_CACHE_1H },
   });
   const arm = sidecar.providerMetadata;
   expect(arm !== undefined && arm.provider === "claude-sub" && arm.warmSpareClaimed).toBe(true);

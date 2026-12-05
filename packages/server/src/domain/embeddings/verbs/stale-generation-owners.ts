@@ -1,12 +1,13 @@
 // verb: staleGenerationOwners — the owners whose stored target generation is no longer the one their binding
 // resolves to now, or was never promoted. A user's own embedder change raises the re-index trigger at the write;
-// this read catches a change no user made and a rebuild a crash stopped, so boot can re-index those owners.
+// this read catches a change no user made and a rebuild a crash stopped, so boot can re-index those owners. It also
+// counts the targets whose stored id the current identity no longer mints, so boot can say what it re-indexes for.
 
 import type { EmbeddingTask } from "@orb/contracts/embeddings";
 import { embedDtypeOf, embedSpaceOf } from "@orb/contracts/inference";
 import type { UserId } from "@orb/kit/ids";
 import { generationIdOf, isUnresolvableBinding } from "#primitives/embedding-generation";
-import type { EmbeddingConnectionSnapshot, EmbeddingsContext, EmbeddingsService } from "../contract/service.ts";
+import type { EmbeddingConnectionSnapshot, EmbeddingsContext, EmbeddingsService, StaleGenerations } from "../contract/service.ts";
 import { readGenerationTargets } from "../persistence/space-state.ts";
 
 async function currentConnection(ctx: EmbeddingsContext, ownerId: UserId, via: EmbeddingTask): Promise<EmbeddingConnectionSnapshot | null> {
@@ -23,23 +24,25 @@ async function currentConnection(ctx: EmbeddingsContext, ownerId: UserId, via: E
 }
 
 export function createStaleGenerationOwners(ctx: EmbeddingsContext): EmbeddingsService["staleGenerationOwners"] {
-  return async (): Promise<readonly UserId[]> => {
-    const stale: UserId[] = [];
+  return async (): Promise<StaleGenerations> => {
+    const owners = new Set<UserId>();
+    let rederived = 0;
     for (const target of await readGenerationTargets(ctx.db)) {
-      if (stale.includes(target.ownerId)) {
-        continue;
-      }
       const connection = await currentConnection(ctx, target.ownerId, target.via);
       if (connection === null) {
         continue;
       }
       const space = embedSpaceOf(connection.model, embedDtypeOf(connection.capability));
+      const idMoved = generationIdOf({ ownerId: target.ownerId, task: target.task, via: target.via, connection, space }) !== target.generationId;
+      if (idMoved) {
+        rederived += 1;
+      }
       // Boot has no live sweep, so an unpromoted target is a rebuild that died mid-way: its reads refuse until
       // a sweep finishes it.
-      if (!target.promoted || generationIdOf({ ownerId: target.ownerId, task: target.task, via: target.via, connection, space }) !== target.generationId) {
-        stale.push(target.ownerId);
+      if (!target.promoted || idMoved) {
+        owners.add(target.ownerId);
       }
     }
-    return stale;
+    return { owners: [...owners], rederived };
   };
 }

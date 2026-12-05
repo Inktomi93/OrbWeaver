@@ -714,6 +714,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
       return signIn === undefined ? undefined : claudeRuntimeScopeOf(signIn, credentialId);
     },
     releaseRuntimeScope: (ownerId, scope) => userRuntimeDirs.remove(ownerId, scope),
+    releaseAgentSdkCatalog: (ownerId, credentialId) => runtimeRef().catalogs.releaseAgentSdkCatalog(ownerId, credentialId),
   });
 
   const buildRuntime = deps.inferenceRuntime ?? createInferenceRuntime;

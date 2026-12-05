@@ -171,6 +171,95 @@ export const DIVERGENCE_REGISTER: readonly RegisterEntry[] = [
     observable: { kind: "fixture" },
   },
   {
+    item: 4759,
+    fixture: "a forced tool round on a connection with an empty tool list",
+    expected:
+      "the turn is refused naming the choice that has no tool to call; a choice that forces nothing (`auto`, `none`) with no tools rides no `tool_choice` either",
+    source:
+      "the Messages API's own refusal, `tool_choice may only be specified while providing tools`, and the OpenAI chat completions reference, whose `tool_choice` is read only beside `tools`",
+    old: { kind: "still-differs", why: "the old body states `tool_choice` with no `tools`, and the vendor refuses it; it is frozen" },
+    observable: {
+      kind: "no-surface",
+      why: "a chat turn never states a tool choice (`roles/chat-request.ts`), so only a forced round carries one beside an empty tool list, and the harness drives chat turns",
+    },
+  },
+  {
+    item: 4759,
+    fixture: "a `/responses` turn that states a sampler order",
+    expected:
+      "the sampler order is named in a `sampling_knob_dropped` warning carrying the knob, in the one wording `/responses` uses for every sampler it has no field for",
+    source:
+      "the warning vocabulary: a warning states the deviation with its payload (`packages/contracts/src/inference/warnings.ts`, `WARNING_CODE.samplingKnobDropped`)",
+    old: { kind: "still-differs", why: "the old package words the `samplerOrder` warning in its own `/responses`-specific text; it is frozen" },
+    observable: {
+      kind: "no-surface",
+      why: "the harness compares captured bodies and resolved values, and a warning's wording is the package's own vocabulary, not a field a vendor states",
+    },
+  },
+  {
+    item: 4759,
+    fixture: "a turn whose forced tool choice the model rejects, beside another warning",
+    expected: "the downgrade warning is the planner's own and sits where the tools axis was planned among the turn's warnings",
+    source:
+      "decision 9 of the model-facts plan: the planner states every deviation it decides, and a backend only sends the plan (`docs/plans/model-facts/design.md`)",
+    old: {
+      kind: "still-differs",
+      why: "the old package raises the downgrade from inside its structured planner, so it sits where that planner ran; it is frozen",
+    },
+    observable: {
+      kind: "no-surface",
+      why: "the harness compares captured bodies and resolved values, and the order of a turn's warnings is not a field either package states",
+    },
+  },
+  {
+    item: 4769,
+    fixture: "a turn that offers tools, forces a tool, or states terminal tool declarations, on a route whose model carries no tools",
+    expected:
+      "one rule on every wire: an offered set is sent without its tools and the turn names the withdrawal in an `sdk_unsupported_tool` warning; a forced choice, or a turn that states its result through terminal declarations, is refused with the `tools-unsupported` cause; and on an auto row a later route that carries the tools beats an earlier route that withdraws them",
+    source:
+      "the tool-choice references: a forced choice (OpenAI `tool_choice: required`, Anthropic `tool_choice` `any` or `tool`, Gemini `mode: ANY`) guarantees a call and so cannot be honoured with no tools, while `auto` only permits one; https://platform.openai.com/docs/guides/function-calling, https://platform.claude.com/docs/en/agents-and-tools/tool-use/implement-tool-use, https://ai.google.dev/gemini-api/docs/function-calling",
+    old: {
+      kind: "still-differs",
+      why: "the old package answers by wire: Google withdraws any tool set, a forced choice included, and every other wire refuses an offered set; it is frozen",
+    },
+    observable: { kind: "fixture" },
+  },
+  {
+    item: 4771,
+    fixture: "a turn that ends on an assistant row, on a route that cannot continue it (the Responses API, or a model that takes no prefill)",
+    expected:
+      "the row rides as a plain message and the turn names the lost continuation in a `prefill_continuation_lost` warning; a local server whose row names no continue stamp but whose model takes a prefill (llama.cpp, KoboldCpp, Ollama, LM Studio) continues the row as it is and names nothing; on an auto row a later route that does continue the row beats an earlier route that cannot, and among routes that all give something up the row's order decides",
+    source:
+      "the Responses API reference, whose input items carry an assistant message as a prior turn and name no continue-final-message or prefix flag (https://developers.openai.com/api/reference/resources/responses/methods/create); docs/law/deepseek-api-surface.md for the one server whose beta route continues a row",
+    old: { kind: "still-differs", why: "the old package sends the row plain on a route that cannot continue it, with no warning; it is frozen" },
+    observable: { kind: "fixture" },
+  },
+  {
+    item: 4770,
+    fixture: "a Google turn whose preset asks for one tool call at a time",
+    expected:
+      "a turn whose tools ride names the knob in a `sampling_knob_dropped` warning carrying `knob: parallelToolCalls`, because Gemini cannot serialize function calls; a turn with no tools says nothing, because it has no call to serialize",
+    source:
+      "the Gemini function-calling guide, which states no switch that disables parallel function calls (https://ai.google.dev/gemini-api/docs/function-calling); the warning vocabulary names a dropped knob `WARNING_CODE.samplingKnobDropped` and keeps `sdk_unsupported_tool` for a tool the provider refused",
+    old: {
+      kind: "still-differs",
+      why: "the old package raises `sdk_unsupported_tool` on every Google turn whose preset says one call at a time, tools or not; it is frozen",
+    },
+    observable: { kind: "fixture" },
+  },
+  {
+    item: 4770,
+    fixture: "a `/responses` turn with tools whose preset asks for one tool call at a time",
+    expected: "the body carries `parallel_tool_calls: false`; a server that does not read the field is not sent it, and the turn names the knob as ignored",
+    source:
+      "the Responses API reference, whose `parallel_tool_calls` says whether the model may run tool calls in parallel (https://developers.openai.com/api/reference/resources/responses/methods/create)",
+    old: {
+      kind: "still-differs",
+      why: "the old package sends the switch only on chat completions, so a Responses turn loses it with no warning; it is frozen",
+    },
+    observable: { kind: "fixture" },
+  },
+  {
     item: 4741,
     fixture: "a Claude connection that declares text-only input",
     expected: "the declaration stands: a declared text-only Claude resolves text-only, because declared outranks every lower tier",
@@ -256,7 +345,21 @@ export const DIVERGENCE_REGISTER: readonly RegisterEntry[] = [
     // factory writes it, and the new package's own case pins that (`openai-native-chat.int.test.ts`).
     observable: {
       kind: "no-surface",
-      why: "the difference is which factory builds the route, not what the body says: the cache trio and a row-stated service tier reach the chat body on both, and nothing states a logit bias, user or prediction yet",
+      why: "the difference is which factory builds the route, not what the body says: the cache trio, a row-stated service tier and a preset's logit bias reach the chat body on both, and nothing states a user or prediction yet",
     },
+  },
+  {
+    item: 4756,
+    fixture:
+      "an OpenAI-row chat turn that states temperature, top-p and both penalties on a reasoning model, a tool carrying a schema OpenAI's grammar refuses, and a row-stated service tier",
+    expected:
+      "the samplers the model's id says it refuses never leave and each is named in an `sdk_unsupported_setting` warning; the tool's schema is rewritten for OpenAI's grammar and a compatibility warning names what was removed; a row-stated service tier reaches the body as the row states it, because the SDK's tier gate reads an option this package never sets",
+    source:
+      "`@ai-sdk/openai@4.0.99`'s chat model: `getOpenAILanguageModelCapabilities` and `getArgs` (sampler removal and the tier gate) and `normalizeOpenAIJsonSchema` (`propertyNames`, lookaround `pattern`, singleton `allOf` references)",
+    old: {
+      kind: "still-differs",
+      why: "the old package builds this route with the compatible factory, which applies none of these gates: every sampler and the schema go out as stated and no warning names a thing; it is frozen",
+    },
+    observable: { kind: "fixture" },
   },
 ];

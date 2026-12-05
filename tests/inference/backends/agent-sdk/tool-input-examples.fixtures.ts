@@ -2,6 +2,7 @@
 // (`tests/inference-next/backends/agent-sdk/tool-input-examples.fixtures.ts` owns the tools and the scripted frames), run
 // through this package's own `toChatRequest` and executor. Read by the parity register's case, which states what old does.
 import { toChatRequest } from "@orb/inference";
+import { physicalSdkScenario } from "@orb/testkit/node/composed";
 import {
   descriptionsOf,
   FRAMES,
@@ -12,7 +13,6 @@ import {
   USER_LINE,
 } from "../../../inference-next/backends/agent-sdk/tool-input-examples.fixtures.ts";
 import { createRuntimeRoot, wireConnection } from "../../roles/runtime.fixtures.ts";
-import { physicalSdkScenario } from "./regression-edge.fixtures.ts";
 
 /** What every MCP server the turn mounted offers, by tool name, as the SDK's own `tools/list` reports it. */
 export async function mountedDescriptions(): Promise<ReadonlyMap<string, string>> {

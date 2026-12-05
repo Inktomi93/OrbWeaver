@@ -35,6 +35,7 @@ const REACHES = [
   { name: "the inside of identity", target: "identity/model-key.ts", blocked: true },
   { name: "the inside of resolve", target: "resolve/embed.ts", blocked: true },
   { name: "the inside of roles", target: "roles/executor.ts", blocked: true },
+  { name: "the inside of route", target: "route/select.ts", blocked: true },
 ] as const;
 
 test("every area has a case that pins its classification", () => {

@@ -135,6 +135,11 @@ export {
   WORKLOAD_DEADLINE_MS,
 } from "./portability-box.ts";
 export { connectDevice, isOnline } from "./presence.ts";
+export { physicalSdkScenario } from "./sdk-physical-scenario.ts";
+export type { SdkPolicyRoom, SdkPolicyRoomOptions, SdkScriptRoom, SdkScriptRoomOptions } from "./sdk-room.ts";
+export { readDebugOutcomes, SDK_ROOM_CREDENTIAL, SDK_ROOM_MARKER, SDK_ROOM_MODEL, SDK_ROOM_REPLY, sdkRoom } from "./sdk-room.ts";
+export { SDK_STATS_CACHE_1H, SDK_STATS_REPLY, SDK_STATS_THINKING } from "./sdk-scenario.ts";
+export { scriptedSdkSpawner } from "./sdk-spawner.ts";
 export type {
   NativeServerHarnessOptions,
   NativeServerTestHarness,
