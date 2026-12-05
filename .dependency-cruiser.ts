@@ -1027,6 +1027,10 @@ const SERVER_TEST_REACHES = {
   "tests/server/domain/import/persistence/export-sillytavern-bounds.int.test.ts": {
     "infra/storage": "ZIP_WRITE_LIMITS: the entry count past which the zip writer refuses an archive",
   },
+  // A space-moving write whose stored key no longer opens fails as the credentials domain's own decrypt refusal.
+  "tests/server/domain/connection/persistence/embed-space-fault.int.test.ts": {
+    "domain/credentials": "CREDENTIALS_OP_CODES: the code the decrypt refusal carries into the connection write",
+  },
   // A staged upload's life ends at a boot, and the boot sweep removes the zip extractor's directories by their name.
   "tests/server/domain/import/persistence/import-staging-lifetime.int.test.ts": {
     "entry/boot": "reclaimLocksOnBoot: the boot step the sweep runs in",
