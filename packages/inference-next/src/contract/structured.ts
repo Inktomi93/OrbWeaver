@@ -15,14 +15,9 @@ export interface StructuredAsk {
   readonly formats?: readonly ResponseFormat[] | undefined;
   readonly tools?: readonly WireTool[] | undefined;
   readonly toolChoice?: ToolChoice | undefined;
-  /** `false` when this turn's own settings refuse forced tool use (Anthropic's manual extended thinking): a forced
-   *  choice goes out as `auto`, loudly, and the forced-tool vehicle is not tried. */
-  readonly forcedChoice?: false | undefined;
-  /** `false` when this turn's own shape refuses the native carrier (an Anthropic assistant prefill cannot ride
-   *  `output_config.format`): the payload rides a tool or is refused. */
-  readonly nativeFormat?: false | undefined;
-  /** The funnel resolved an explicit off; omission leaves the model's reasoning default active. */
-  readonly reasoningOff?: boolean | undefined;
+  /** The carriers another axis of this turn rules out (`plan/compose.ts` decides which); the planner never tries
+   *  them. */
+  readonly withheld?: readonly StructuredVehicle[] | undefined;
 }
 
 /** The structured payload as planned: the scrubbed schema, how it rides, and the paths the reply drops a null at. */
@@ -78,7 +73,6 @@ export interface StructuredTarget extends StructuredSchemaTarget {
   /** A `none` choice reaches the model. */
   readonly noneChoice: boolean;
   readonly toolsSupported: boolean;
-  readonly requiresReasoningOff: boolean;
   /** Where a tool's `inputExamples` ride: the wire's own `input_examples` slot, or the tool's description, the one
    *  channel every other tool array has. */
   readonly toolExamples: "input-examples" | "description";

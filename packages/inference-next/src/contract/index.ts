@@ -38,7 +38,6 @@ export {
   AGENT_PROMPT_TAIL_JOINER,
   GenerationObservationPersistenceError,
   normalizeFinishReason,
-  prefillSeedDrop,
   toolCallPart,
   toolResultRow,
 } from "./chat.ts";

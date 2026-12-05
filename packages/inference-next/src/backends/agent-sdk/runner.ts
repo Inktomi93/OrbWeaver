@@ -41,7 +41,7 @@ import type {
   ResponseFormat,
   ToolCallInput,
 } from "#contract";
-import { agentSdkSessionIdSchema, normalizeFinishReason, ProviderError, prefillSeedDrop } from "#contract";
+import { agentSdkSessionIdSchema, normalizeFinishReason, ProviderError } from "#contract";
 import type { AgentSdkDeps, AgentSdkLog, SeededSessionDecision, TurnStreamContext } from "#src/contract/agent-sdk-backend.ts";
 import type { IdleAbort } from "#src/contract/http.ts";
 import type { PlannedResponseFormat } from "#src/contract/structured.ts";
@@ -189,13 +189,15 @@ export async function runChatTurn(req: AgentSdkChatRequest, deps: AgentSdkDeps, 
     throw new ProviderError({ kind: "invalid", retryable: false, message: `agent-sdk chat: the connection's model is a ${connection.capability.kind} model` });
   }
   const generation = connection.capability.generation;
-  const gen = toSdkGeneration(req.params, generation, req.posture);
-  const warnings = [
-    ...gen.warnings,
-    ...parallelToolWarnings(req),
-    ...(req.prefillReasoning === undefined ? [] : [prefillSeedDrop("the agent-sdk wire (the SDK owns the prompt)", connection.model)]),
-    ...requestFieldWarnings(req, CHAT_REQUEST_WITNESS["agent-sdk"]["agent-sdk"]),
-  ];
+  const gen = toSdkGeneration(connection, generation, {
+    params: req.params,
+    posture: req.posture,
+    terminalToolsAttached: (req.terminalTools ?? []).length > 0,
+    // The request carries one user prompt, never a trailing assistant row.
+    endsOnAssistant: false,
+    prefillReasoning: req.prefillReasoning,
+  });
+  const warnings = [...gen.warnings, ...parallelToolWarnings(req), ...requestFieldWarnings(req, CHAT_REQUEST_WITNESS["agent-sdk"]["agent-sdk"])];
   const { systemPrompt, dynamicHook } = systemChannels(req);
   const { resume, disposition, savedTotals } = await resolveResume(req, sessions);
   logSessionDecision(req.chatId, resume, disposition, log);

@@ -118,8 +118,10 @@ export { resolveCachePolicy } from "./plan/cache.ts";
 // `resolveCarryReasoning` is exported BESIDE the whole funnel because the chat engine needs exactly one of
 // its answers BEFORE the first wire call: the `conversation` rung materializes prior thinking at the
 // history-build seam, which runs upstream of `resolveChat`. One policy home, two readers (§8.8).
-export { resolveCarryReasoning, resolveChat } from "./plan/request.ts";
-export { planStructuredFor, structuredFitFor } from "./plan/structured.ts";
+export { structuredFitFor } from "./plan/compose.ts";
+export { resolveCarryReasoning } from "./plan/reasoning.ts";
+export { resolveChat } from "./plan/request.ts";
+export { planStructuredFor } from "./plan/structured.ts";
 // The label half of the funnel's answer: `resolveChat` says what a turn sends, and this says which rung produced
 // each value. The preset deck and a build step's trace both read it, so neither can drift from the other.
 export { effectiveKnobReadings } from "./resolve/effective-knobs.ts";
