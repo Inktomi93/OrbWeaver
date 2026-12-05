@@ -7,7 +7,7 @@
 // over the request's fields, so a new field fails `tsc` until every wire names it, and a new wire fails the `Record`.
 
 import { IMAGE_EDIT_REFERENCES_MAX } from "@orb/contracts/imagery";
-import type { IMAGE_ARMS, ImageSizeTier, ResolvedWarning, TokenDetails, TokenUsage, Wire } from "@orb/contracts/inference";
+import type { IMAGE_ARMS, ImageSizeTier, ResolvedWarning, TokenDetails, TokenUsage } from "@orb/contracts/inference";
 import { acceptsImageEdit, IMAGE_SIZE_TIER_EDGE, WARNING_CODE } from "@orb/contracts/inference";
 import type { ImageInput } from "@orb/contracts/role-clients";
 import { sniffMime } from "@orb/kit/image-sniff";
@@ -177,18 +177,51 @@ const ARM_WIRE = {
   "chat-modalities": { openrouter: "openrouter-chat-modalities", compatible: "chat-modalities" },
 } as const satisfies Record<(typeof IMAGE_ARMS)[number], Record<"openrouter" | "compatible", ImageWire>>;
 
-/** The image wire a resolved route speaks: Google's own, or on the openai-compat wire the row's image arm (an
- *  OpenRouter row defaults to its chat arm) spelled for the row's dialect. `null` when the route has none. */
-const IMAGE_WIRE_OF: Readonly<Record<Wire, (connection: Resolved) => ImageWire | null>> = {
-  "openai-compat": (connection) => {
+/** The image wires one backend serves, as the plan it sends. A backend names its descriptor and gets back a plan of its
+ *  own wires, so a plan for a wire it does not serve is a type error rather than a runtime check. */
+interface ImageBackend<P extends ImagePlan> {
+  /** The wire a resolved route speaks; `null` when the route has none. */
+  readonly wireOf: (connection: Resolved) => P["wire"] | null;
+  readonly spell: (wire: P["wire"], common: PlanCommon, input: SpellingInput) => P;
+}
+
+export type OpenAiCompatImagePlan = Extract<
+  ImagePlan,
+  { readonly wire: "openai-images" | "openrouter-images" | "chat-modalities" | "openrouter-chat-modalities" }
+>;
+export type GoogleImagePlan = Extract<ImagePlan, { readonly wire: "google" }>;
+
+/** The openai-compat backend's wires: the images API or a chat completion, by the row's arm. An OpenRouter row defaults
+ *  to its chat arm; any other row names its arm or has none. */
+export const OPENAI_COMPAT_IMAGES: ImageBackend<OpenAiCompatImagePlan> = {
+  wireOf: (connection) => {
     const openrouter = connection.dialect === "openrouter";
     const arm = connection.features.images ?? (openrouter ? "chat-modalities" : null);
     return arm === null ? null : ARM_WIRE[arm][openrouter ? "openrouter" : "compatible"];
   },
-  "google-generative-ai": () => "google",
-  "anthropic-messages": () => null,
-  "agent-sdk": () => null,
-  "local-light": () => null,
+  spell: (wire, common, input) => {
+    switch (wire) {
+      case "openai-images":
+      case "openrouter-images":
+        return { ok: true, wire, ...common, ...imagesSpelling(input, common.sources.length > 0) };
+      case "chat-modalities":
+      case "openrouter-chat-modalities":
+        return {
+          ok: true,
+          wire,
+          ...common,
+          ...(input.ratio === undefined ? {} : { extraBody: { [IMAGE_CONFIG_KEY]: { [ASPECT_RATIO_KEY]: input.ratio } } }),
+        };
+      default:
+        return assertNever(wire, "OPENAI_COMPAT_IMAGES.spell");
+    }
+  },
+};
+
+/** The Google backend's one wire. */
+export const GOOGLE_IMAGES: ImageBackend<GoogleImagePlan> = {
+  wireOf: () => "google",
+  spell: (wire, common, input) => ({ ok: true, wire, ...common, ...googleSpelling(input) }),
 };
 
 type Refusals = { cause: ImageRefusalCause; message: string }[];
@@ -303,11 +336,12 @@ function pixelSize(size: NonNullable<ImageGenerateRequest["size"]>): PixelSize {
   return `${size.width}x${size.height}`;
 }
 
-/** Plan one image request for `connection`: the one request its wire carries, or every reason it cannot. */
-export function planImageRequest(connection: Resolved, req: ImageGenerateRequest): ImagePlan | ImageRefusal {
+/** Plan one image request on `backend`'s wires: the one request the route's wire carries, or every reason it cannot. */
+export function planImageRequest<P extends ImagePlan>(req: ImageGenerateRequest, backend: ImageBackend<P>): P | ImageRefusal {
+  const { connection } = req;
   const label = `${connection.providerId} generateImage (${connection.model})`;
   const refusals = modelRefusals(connection, label);
-  const wire = IMAGE_WIRE_OF[connection.wire](connection);
+  const wire = backend.wireOf(connection);
   if (wire === null) {
     return { ok: false, refusals: [...refusals, { cause: "no-image-wire", message: `${label}: the connection's route declares no image-generation arm` }] };
   }
@@ -327,7 +361,7 @@ export function planImageRequest(connection: Resolved, req: ImageGenerateRequest
     asked: carries(wire, "n") ? (req.n ?? DEFAULT_N) : DEFAULT_N,
     warnings,
   };
-  return spellPlan(wire, common, { req, ratio, tiers: generation?.image?.sizes });
+  return backend.spell(wire, common, { req, ratio, tiers: generation?.image?.sizes });
 }
 
 interface SpellingInput {
@@ -353,42 +387,13 @@ function googleSpelling({ req, ratio, tiers }: SpellingInput): WireSpellings["go
   return { imageConfig: imageSize === undefined ? { aspectRatio: ratio } : { aspectRatio: ratio, imageSize } };
 }
 
-/** The plan in its wire's spelling: a pixel size, count and mask on the images API, a ratio on a chat arm that carries
- *  one, and Google's `imageConfig`. */
-function spellPlan(wire: ImageWire, common: PlanCommon, input: SpellingInput): ImagePlan {
-  switch (wire) {
-    case "openai-images":
-    case "openrouter-images":
-      return { ok: true, wire, ...common, ...imagesSpelling(input, common.sources.length > 0) };
-    case "chat-modalities":
-    case "openrouter-chat-modalities":
-      return {
-        ok: true,
-        wire,
-        ...common,
-        ...(input.ratio === undefined ? {} : { extraBody: { [IMAGE_CONFIG_KEY]: { [ASPECT_RATIO_KEY]: input.ratio } } }),
-      };
-    case "google":
-      return { ok: true, wire, ...common, ...googleSpelling(input) };
-    default:
-      return assertNever(wire, "spellPlan");
-  }
-}
-
 /** The plan a backend sends, or a typed refusal naming every reason before any byte goes out. */
-export function requireImagePlan<W extends ImageWire>(req: ImageGenerateRequest, served: readonly W[]): Extract<ImagePlan, { readonly wire: W }> {
-  const plan = planImageRequest(req.connection, req);
+export function requireImagePlan<P extends ImagePlan>(req: ImageGenerateRequest, backend: ImageBackend<P>): P {
+  const plan = planImageRequest(req, backend);
   if (!plan.ok) {
     throw new ProviderError({ kind: "invalid", retryable: false, message: plan.refusals.map((refusal) => refusal.message).join("; ") });
   }
-  if (isServed(plan, served)) {
-    return plan;
-  }
-  throw new ProviderError({ kind: "invalid", retryable: false, message: `${req.connection.model}: the ${plan.wire} image wire is not served by this backend` });
-}
-
-function isServed<W extends ImageWire>(plan: ImagePlan, served: readonly W[]): plan is Extract<ImagePlan, { readonly wire: W }> {
-  return served.some((wire) => wire === plan.wire);
+  return plan;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

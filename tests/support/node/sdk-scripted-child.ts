@@ -6,6 +6,8 @@
 //           reports raw usage, cost and thinking.
 //   frames: the inference-level scenarios. A closed frame list answered whole, a model catalog, a catalog refusal, a hang
 //           and an in-process MCP probe.
+//   stats:  the one-turn subscription reply of the live-stats suite: a thinking delta, a hold until SIGUSR2, then the reply
+//           with one hour of cache creation billed.
 import { once } from "node:events";
 import { readFile } from "node:fs/promises";
 import process from "node:process";
@@ -23,6 +25,9 @@ import {
   SDK_ROOM_MODEL,
   SDK_ROOM_REPLY,
   SDK_SCENARIO_ARG,
+  SDK_STATS_CACHE_1H,
+  SDK_STATS_REPLY,
+  SDK_STATS_THINKING,
   sdkScenarioSchema,
   sdkScriptedReplySchema,
 } from "./sdk-scenario.ts";
@@ -475,6 +480,54 @@ async function serveFrames(scenario: SdkFrames, input: SdkScriptInput): Promise<
   }
 }
 
+// The listener exists before the thinking delta tells the suite to release the turn, so the release cannot land first.
+// The frame identities are single-use, so a second turn on one child is refused.
+async function statsTurn(writer: Writer): Promise<void> {
+  writer.write({ type: "system", subtype: "init", apiKeySource: "none", model: SDK_ROOM_MODEL });
+  const released = once(process, "SIGUSR2");
+  writer.writeAs("stream", {
+    type: "stream_event",
+    event: { type: "content_block_delta", index: 0, delta: { type: "thinking_delta", thinking: SDK_STATS_THINKING } },
+  });
+  await released;
+  writer.writeAs("partial", {
+    type: "stream_event",
+    event: { type: "content_block_delta", index: 1, delta: { type: "text_delta", text: SDK_STATS_REPLY } },
+  });
+  writer.write({
+    type: "assistant",
+    message: {
+      role: "assistant",
+      content: [
+        { type: "thinking", thinking: SDK_STATS_THINKING, signature: "controlled-stats-signature" },
+        { type: "text", text: SDK_STATS_REPLY },
+      ],
+      ["stop_reason"]: "end_turn",
+    },
+  });
+  writer.write({
+    type: "result",
+    subtype: "success",
+    ["duration_ms"]: 400,
+    ["duration_api_ms"]: 400,
+    ["is_error"]: false,
+    ["num_turns"]: 1,
+    result: SDK_STATS_REPLY,
+    ["stop_reason"]: "end_turn",
+    ["total_cost_usd"]: 0,
+    ["warm_spare_claimed"]: true,
+    usage: {
+      ["input_tokens"]: 10,
+      ["output_tokens"]: 20,
+      ["cache_read_input_tokens"]: 0,
+      ["cache_creation_input_tokens"]: SDK_STATS_CACHE_1H,
+      ["cache_creation"]: { ["ephemeral_5m_input_tokens"]: 0, ["ephemeral_1h_input_tokens"]: SDK_STATS_CACHE_1H },
+    },
+    modelUsage: {},
+    ["permission_denials"]: [],
+  });
+}
+
 async function run(): Promise<void> {
   const argument = process.argv.find((candidate) => candidate.startsWith(SDK_SCENARIO_ARG));
   if (argument === undefined) {
@@ -488,6 +541,9 @@ async function run(): Promise<void> {
     await serveTurns(input, (message) => policyTurn(scenario.policy, message, writer, child));
   } else if (scenario.kind === "script") {
     await serveScript(scenario.scriptPath, { ...input, runtime: scenario.runtime });
+  } else if (scenario.kind === "stats") {
+    const writer = frameWriter(input);
+    await serveTurns(input, () => statsTurn(writer));
   } else {
     await serveFrames(scenario, input);
   }

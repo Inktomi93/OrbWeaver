@@ -41,8 +41,9 @@ export interface CatalogListingDeps {
   /** Where a failed native model-info read is reported; it never fails the list. */
   readonly warn: InferenceLog["warn"];
   readonly warmOpenRouter: () => Promise<MirrorWarm<ModelCatalogEntry[]>>;
-  /** The daemon catalog through its mirror, under one user's identity; absent when the wire is not built. */
-  readonly warmAgentSdk: ((identity: SpawnIdentity) => Promise<MirrorWarm<AgentSdkModel[]>>) | undefined;
+  /** The daemon catalog under one user's key, asked live every time and held for later resolves; absent when the wire
+   *  is not built. */
+  readonly listAgentSdk: ((identity: SpawnIdentity) => Promise<MirrorWarm<AgentSdkModel[]>>) | undefined;
   readonly listModels: ProviderDiagnostics["listModels"];
 }
 

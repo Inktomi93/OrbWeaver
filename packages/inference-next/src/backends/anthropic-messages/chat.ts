@@ -159,7 +159,6 @@ function anthropicOptions(
   if (knobs.verbosity !== undefined) {
     warnings.push({ code: "verbosity_dropped", message: "verbosity ignored: the anthropic wire has no verbosity field" });
   }
-  const parallel = req.params.advanced?.parallelToolCalls;
   const anthropic: JSONObject = {
     // The allowlisted `extras` slice FIRST, so nothing a connection declares can displace a modelled
     // knob below it (D311: a row with no custom body keeps an allowlist that excludes every modelled key).
@@ -170,7 +169,7 @@ function anthropicOptions(
     // `tests/inference/backends/anthropic-messages/chat-wire.int.test.ts` go red if that default ever flips.
     thinking,
     ...(effort !== undefined ? { effort } : {}),
-    ...(plan.tools !== undefined && parallel === false ? { disableParallelToolUse: true } : {}),
+    ...(turn.tools.parallelOff ? { disableParallelToolUse: true } : {}),
     ...anthropicStructuredOptions(plan),
   };
   return {
@@ -286,6 +285,7 @@ export function planAnthropicTurn(req: AnthropicChatRequest): AnthropicTurnPlan 
   const composed = composeTurn("anthropic-messages", connection, generation, {
     params: req.params,
     posture: req.posture,
+    terminalToolsAttached: req.terminalToolsAttached,
     formats: req.responseFormat === undefined ? undefined : [req.responseFormat],
     tools: req.tools,
     toolChoice: req.toolChoice,

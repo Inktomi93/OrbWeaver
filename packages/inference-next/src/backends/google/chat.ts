@@ -52,6 +52,7 @@ export function planGoogleTurn(req: GoogleChatRequest): GoogleTurnPlan {
   const composed = composeTurn("google-generative-ai", connection, generation, {
     params: req.params,
     posture: req.posture,
+    terminalToolsAttached: req.terminalToolsAttached,
     formats: req.responseFormat === undefined ? undefined : [req.responseFormat],
     tools: req.tools,
     toolChoice: req.toolChoice,

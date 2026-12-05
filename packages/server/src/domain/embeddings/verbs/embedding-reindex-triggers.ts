@@ -7,6 +7,8 @@ import { createDetachedSupervision } from "#foundation/observability";
 import type { EmbeddingReindexDeps, EmbeddingReindexTriggers } from "../contract/reindex.ts";
 
 const EMBED_REINDEX_SPAN = "embeddings.modelChangeReindex";
+/** The boot log's kind for the one-time re-index a changed generation identity causes. */
+const GENERATION_REDERIVED_EVENT = "embeddings.generationRederived";
 
 interface EmbedSweep {
   readonly requestId: string;
@@ -104,7 +106,15 @@ export function createEmbeddingReindexTriggers(deps: EmbeddingReindexDeps): Embe
 
   const detachStaleSpaceReindex = (): void => {
     supervise("embeddings.staleGeneration.reindex", EMBED_REINDEX_SPAN, { workloadKind: "index" }, async () => {
-      for (const ownerId of await deps.staleGenerationOwners()) {
+      const { owners, rederived } = await deps.staleGenerationOwners();
+      // Said once: the first boot moves every re-derived target, so a later scan finds none and stays silent.
+      if (rederived > 0) {
+        deps.logger.info(
+          { event: GENERATION_REDERIVED_EVENT, spaces: rederived, owners: owners.length },
+          `boot: ${rederived} embedding space(s) re-derived after an identity change; re-indexing ${owners.length} owner(s) once`,
+        );
+      }
+      for (const ownerId of owners) {
         // The MOVE first: it proves the encoder's width against the stated one, refuses a mismatch, retires the vectors
         // in the space the owner left and queues their rebuild. Then the sweeps cover every scope. Doing only the
         // sweeps leaves the stored target pointing at the old space, so the rebuild writes where it already was.

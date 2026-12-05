@@ -1,7 +1,7 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-05
 priority: P3
 challenge: D
 scores: 1,0,0,0,1
@@ -13,7 +13,7 @@ plan: test-foundation
 
 ## What
 
-tests/server/domain/chat/engine/engine-sdk-physical.mjs reuses bad-meta slot names for valid SDK frames because tests/support/node/contract/sdk-process.ts offers no neutral slots.
+The suites that script valid raw SDK frames through the policy scenario of the scripted agent-sdk child (tests/support/node/sdk-scripted-child.ts) name each frame's parent identity in policy.frames\[].slot. They use the malformed-frame slots (bad-meta-\*) of SDK_SCRIPT_FRAME_NAMES in tests/support/node/contract/sdk-process.ts, because that list has no neutral slot for a valid frame.
 
 ## Why
 
@@ -21,7 +21,7 @@ A slot named for a malformed frame misleads the next reader of a valid-frame cas
 
 ## Done when
 
-sdk-process.ts offers neutral slot names and the engine cases use them.
+SDK_SCRIPT_FRAME_NAMES offers neutral slot names for valid frames, and every policy.frames\[].slot that scripts a valid frame uses one.
 
 ## Evidence
 

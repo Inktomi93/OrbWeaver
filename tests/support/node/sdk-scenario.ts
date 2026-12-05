@@ -9,6 +9,10 @@ export const SDK_ROOM_MARKER = "MANAGED MARKER";
 /** The stored credential secret the room's connection carries, so a case can plant it in what the SDK returns. */
 export const SDK_ROOM_CREDENTIAL = "controlled-sdk-room-native-token";
 
+export const SDK_STATS_THINKING = "The subscription keeper weighs this reply.";
+export const SDK_STATS_REPLY = "The native subscription reply retains its receipt.";
+export const SDK_STATS_CACHE_1H = 4096;
+
 export const SDK_SCENARIO_ARG = "--orb-sdk-scenario=";
 export const SDK_CHILD_RECEIPT = "orb-sdk-child:";
 
@@ -59,6 +63,8 @@ export const sdkScenarioSchema = z.discriminatedUnion("kind", [
   // The path of a file the child re-reads on every turn, so a case changes the reply between turns of one child.
   z.object({ kind: z.literal("script"), scriptPath: z.string(), runtime: z.string().optional() }),
   sdkFramesSchema.extend({ kind: z.literal("frames") }),
+  // One thinking delta, then a hold until SIGUSR2, then the reply with one hour of cache creation billed.
+  z.object({ kind: z.literal("stats") }),
 ]);
 export type SdkScenario = z.infer<typeof sdkScenarioSchema>;
 

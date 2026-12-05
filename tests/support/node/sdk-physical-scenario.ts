@@ -7,9 +7,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { onTestFinished } from "vitest";
 import type { SdkScriptSpawn } from "./contract/sdk-process.ts";
-import { createSdkProcessSpawner } from "./sdk-process.ts";
 import type { SdkFrames } from "./sdk-scenario.ts";
-import { SDK_SCENARIO_ARG } from "./sdk-scenario.ts";
+import { scriptedSdkSpawner } from "./sdk-spawner.ts";
 
 interface PhysicalSdkScenario extends AsyncDisposable {
   readonly directory: string;
@@ -20,8 +19,6 @@ interface PhysicalSdkScenario extends AsyncDisposable {
   readonly peak: () => number;
   readonly spawn: SdkScriptSpawn;
 }
-
-const SDK_CHILD = new URL("./sdk-scripted-child.ts", import.meta.url);
 
 function cleanupError(error: unknown): Error {
   return error instanceof Error ? error : new Error("controlled SDK cleanup failed", { cause: error });
@@ -60,7 +57,7 @@ export function physicalSdkScenario(options: SdkFrames): PhysicalSdkScenario {
   let active = 0;
   let peak = 0;
   const initialized = Promise.withResolvers<void>();
-  const spawn = createSdkProcessSpawner(SDK_CHILD, [`${SDK_SCENARIO_ARG}${JSON.stringify({ kind: "frames", ...options })}`]);
+  const spawn = scriptedSdkSpawner({ kind: "frames", ...options });
   // biome-ignore lint/nursery/useDisposables: ownership transfers to the returned scenario and the test-scope lease below, which disposes it when the test ends.
   const result = {
     directory,

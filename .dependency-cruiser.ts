@@ -87,7 +87,7 @@ export const INFERENCE_NEXT_AREAS = {
   // the dispatch point. The per-axis planners are doors too: a caller names the planner it needs, so `plan/index.ts`
   // would be a hand-kept list (ADR 0015's ruled third exception).
   grouping: ["backends", "contract", "plan"],
-  directory: ["capability", "catalog", "identity", "resolve", "roles"],
+  directory: ["capability", "catalog", "identity", "resolve", "roles", "route"],
 } as const;
 const GROUPING_DIRS = {
   server: ["entry", "transport", "domain", "infra", "foundation", "primitives"],
@@ -134,8 +134,6 @@ const TEST_ISO_WORLD = "^tests/support/iso/";
 // Test-side files outside the Node program and the testkit that Node-world files import: each is judged by a reachable rule.
 const NODE_TEST_SIDE_FILES = {
   "^tests/e2e/support/modes\\.ts$": "scripts/corpus-fixture.ts loads the e2e project cells to size and select its matrix",
-  "^tests/server/domain/chat/engine/stats-sdk-physical\\.mjs$":
-    "plain-JS stand-in for the SDK executable that the live-stats suite spawns and imports for its model names",
 } as const satisfies Readonly<Record<string, string>>;
 // Root files a Node suite loads to exercise or read them; `not-to-test` bars each from importing test code.
 const ROOT_FILES_TESTS_LOAD = {

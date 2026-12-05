@@ -65,6 +65,10 @@ export const WARNING_CODE = {
   // end carrying both is refused outright). The row still rides, normalized to a plain message; the
   // CONTINUATION intent drops, and the author who configured the prefill is told rather than left guessing.
   prefillSuppressedByTools: "prefill_suppressed_by_tools",
+  // A turn ended on an assistant row the route cannot continue (the Responses API, a model that takes no prefill, a row
+  // that names no continue stamp): the row rode as a plain message, so the model answered it as a fresh reply instead
+  // of continuing it.
+  prefillContinuationLost: "prefill_continuation_lost",
   // The CONNECTION's `declared` block overrode a dated measurement on the named field (§6.2). NEVER on the turn
   // stream — a badge on the connection row (the user asked for it).
   declaredOverridesMeasured: "declared_overrides_measured",

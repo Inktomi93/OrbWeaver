@@ -49,6 +49,7 @@ import type { PlannedResponseFormat } from "#src/contract/structured.ts";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import { normalizeStructuredValue } from "#src/plan/reply.ts";
 import { requireStructuredPlan } from "#src/plan/structured.ts";
+import { planParallelControl } from "#src/plan/tools.ts";
 import { classifyHttpStatus } from "../http/error-classify.ts";
 import { observeChatResult } from "../http/generation-observation.ts";
 import { isIdleTrip, turnAbortSignal } from "../http/idle-timeout.ts";
@@ -331,21 +332,11 @@ async function* idleBounded(stream: AsyncIterable<SDKMessage>, idle: IdleAbort, 
   }
 }
 
-/** The Claude runtime takes no parallel-tool control (its query options have none), so a preset's
- *  `advanced.parallelToolCalls` cannot reach this wire. Announced only on a turn that carries tools: without
- *  tools the setting governs nothing on any wire. */
-function parallelToolWarnings(req: AgentSdkChatRequest): ResolvedWarning[] {
+/** The warning a preset's `advanced.parallelToolCalls` earns on this wire (`plan/tools.ts` owns it). Asked only on a turn
+ *  that carries tools: without tools the setting governs nothing on any wire. */
+function parallelToolWarnings(req: AgentSdkChatRequest): readonly ResolvedWarning[] {
   const carriesTools = req.toolServer !== undefined || (req.terminalTools?.length ?? 0) > 0;
-  if (!carriesTools || req.params.advanced?.parallelToolCalls === undefined) {
-    return [];
-  }
-  return [
-    {
-      code: "sampling_knob_dropped",
-      knob: "parallelToolCalls",
-      message: "parallelToolCalls ignored: the bundled Claude runtime exposes no parallel tool control on the agent-sdk wire",
-    },
-  ];
+  return carriesTools ? planParallelControl(req.connection, req.params).warnings : [];
 }
 
 // Capture the SDK QUERY INPUT — the literal Anthropic body is built INSIDE the bundled subprocess. `hookContext`

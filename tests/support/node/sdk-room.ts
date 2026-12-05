@@ -17,7 +17,6 @@ import type { ChatRoot, ChatRootOptions } from "./chat/composed.ts";
 import { createChatRoot } from "./chat/composed.ts";
 import { CORPUS_EMBED_MODEL, CORPUS_EMBEDDING_VECTOR, CORPUS_STRUCTURED_REPLIES, CORPUS_TEXT_MODEL, createCorpusProviderExecution } from "./corpus-provider.ts";
 import type { TranscriptLine } from "./factories/chat.ts";
-import { createSdkProcessSpawner } from "./sdk-process.ts";
 import type { ImportReceipt, ReplyReceipt, SdkPolicy, SdkReceipt, SdkScenario, SdkScriptedReply, TurnReceipt } from "./sdk-scenario.ts";
 import {
   importReceiptSchema,
@@ -25,12 +24,12 @@ import {
   SDK_CHILD_RECEIPT,
   SDK_ROOM_CREDENTIAL,
   SDK_ROOM_MODEL,
-  SDK_SCENARIO_ARG,
   sdkPolicySchema,
   sdkReceiptSchema,
   sdkScriptedReplySchema,
   turnReceiptSchema,
 } from "./sdk-scenario.ts";
+import { scriptedSdkSpawner } from "./sdk-spawner.ts";
 import { SECRET_BOX_TEST_KEY } from "./server.ts";
 import { ownedTempDir } from "./temp-dir.ts";
 
@@ -84,7 +83,6 @@ export interface SdkScriptRoom extends SdkRoomBase {
   readonly setReply: (reply: SdkScriptedReply) => Promise<void>;
 }
 
-const SDK_CHILD = new URL("./sdk-scripted-child.ts", import.meta.url);
 const SCRIPT_SEED: readonly TranscriptLine[] = [
   { role: "user", content: "An owned SDK seed." },
   { role: "assistant", content: "The prior assistant answers." },
@@ -160,7 +158,7 @@ function refuseLeakedChildren(
 
 async function openSdkRoom(construction: AsyncDisposableStack, spec: OpenSpec): Promise<OpenRoom> {
   const { window = DEFAULT_WINDOW, windowGuessed, model = SDK_ROOM_MODEL, ...rootOptions } = spec.options;
-  const spawn = createSdkProcessSpawner(SDK_CHILD);
+  const spawn = scriptedSdkSpawner((input) => spec.scenario(input.env[CLAUDE_CONFIG_DIR_ENV]));
   const children: SdkChild[] = [];
   const closed = new Set<SdkChild>();
   const closeReceipts: Promise<void>[] = [];
@@ -184,7 +182,7 @@ async function openSdkRoom(construction: AsyncDisposableStack, spec: OpenSpec): 
         ids: sdkRoomIds,
         ...rootOptions.server,
         sdkSpawn: (input) => {
-          const child = spawn({ ...input, args: [...input.args, `${SDK_SCENARIO_ARG}${JSON.stringify(spec.scenario(input.env[CLAUDE_CONFIG_DIR_ENV]))}`] });
+          const child = spawn(input);
           children.push(child);
           spec.onSpawn?.(child);
           closeReceipts.push(

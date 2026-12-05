@@ -5,8 +5,8 @@ import type { JSONObject, JSONValue, LanguageModelV4GenerateResult } from "@ai-s
 import type { GenerationUsage } from "@orb/contracts/inference";
 import type { GoogleBackendDeps, ImageGenerateRequest, ImageGenerateResult } from "#contract";
 import { ProviderError } from "#contract";
-import type { ImagePlan } from "#src/plan/media.ts";
-import { imageNormalizerFor, imageReplyOf, requireImagePlan, toImageUrl } from "#src/plan/media.ts";
+import type { GoogleImagePlan } from "#src/plan/media.ts";
+import { GOOGLE_IMAGES, imageNormalizerFor, imageReplyOf, requireImagePlan, toImageUrl } from "#src/plan/media.ts";
 import { providerErrorFromHttp } from "../http/error-classify.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
 import { mediaFilePart } from "../v4/prompt.ts";
@@ -16,8 +16,6 @@ import { GOOGLE_KEY, googleModelId, googleProviderFor } from "./model.ts";
 import { googleExtras } from "./options.ts";
 import { googleBlocked } from "./refusal.ts";
 import { googleServedModelOf, googleTokenDetailsOf, googleTokenUsageOf } from "./usage.ts";
-
-const GOOGLE_IMAGE_WIRES = ["google"] as const;
 
 function imageUsageOf(result: LanguageModelV4GenerateResult): GenerationUsage {
   const measured = measuredCostOf(result.providerMetadata, result.usage.raw);
@@ -37,7 +35,7 @@ function isJsonObject(value: JSONValue | undefined): value is JSONObject {
 }
 
 /** The plan's `imageConfig` over the connection's own `imageConfig` extra, so the request wins only on the keys it names. */
-function imageConfigOf(plan: Extract<ImagePlan, { readonly wire: "google" }>, extra: JSONValue | undefined): JSONObject | undefined {
+function imageConfigOf(plan: GoogleImagePlan, extra: JSONValue | undefined): JSONObject | undefined {
   if (plan.imageConfig === undefined) {
     return undefined;
   }
@@ -47,7 +45,7 @@ function imageConfigOf(plan: Extract<ImagePlan, { readonly wire: "google" }>, ex
 export async function runGoogleGenerateImage(req: ImageGenerateRequest, deps: GoogleBackendDeps): Promise<ImageGenerateResult> {
   const { connection } = req;
   const label = `${connection.providerId} generateImage (${connection.model})`;
-  const plan = requireImagePlan(req, GOOGLE_IMAGE_WIRES);
+  const plan = requireImagePlan(req, GOOGLE_IMAGES);
   const warnings = [...plan.warnings];
   const extras = googleExtras(connection, warnings);
   const imageConfig = imageConfigOf(plan, extras["imageConfig"]);

@@ -127,9 +127,10 @@ test("every cell says what settles its expected value: each claim names its sour
 
 test("the register holds every suspected defect once, each with an expected value and the source that states it", () => {
   const items = DIVERGENCE_REGISTER.map((entry) => entry.item);
-  expect(new Set(items).size, "one entry per item").toBe(items.length);
+  expect(new Set(DIVERGENCE_REGISTER.map((entry) => `${entry.item}:${entry.fixture}`)).size, "one entry per item and fixture").toBe(items.length);
   expect(items.toSorted((a, b) => a - b)).toEqual([
-    4641, 4660, 4663, 4666, 4668, 4669, 4675, 4688, 4689, 4691, 4692, 4714, 4715, 4716, 4719, 4722, 4727, 4728, 4730, 4736, 4741, 4756, 4759,
+    4641, 4660, 4663, 4666, 4668, 4669, 4675, 4688, 4689, 4691, 4692, 4714, 4715, 4716, 4719, 4722, 4727, 4728, 4730, 4736, 4741, 4756, 4759, 4759, 4759, 4759,
+    4769, 4770, 4771,
   ]);
   for (const entry of DIVERGENCE_REGISTER) {
     expect(entry.fixture.trim(), `item ${String(entry.item)} names its fixture`).not.toBe("");
@@ -145,7 +146,9 @@ test("the register keeps both halves explicit: corrected in place, or still diff
   // Pinned, because the split is the register's whole point: a defect stage 0 corrected must never be listed as a place
   // where parity may pass on both, and one that is still open must never be listed as corrected.
   expect(corrected.toSorted((a, b) => a - b)).toEqual([4660, 4663, 4675, 4691, 4692, 4714, 4715, 4716, 4719, 4727, 4728]);
-  expect(differing.toSorted((a, b) => a - b)).toEqual([4641, 4666, 4668, 4669, 4688, 4689, 4722, 4730, 4736, 4741, 4756, 4759]);
+  expect(differing.toSorted((a, b) => a - b)).toEqual([
+    4641, 4666, 4668, 4669, 4688, 4689, 4722, 4730, 4736, 4741, 4756, 4759, 4759, 4759, 4759, 4769, 4770, 4771,
+  ]);
 });
 
 test("the report is total, runs every cell both packages can drive, and claims nothing it did not run", () => {
@@ -378,11 +381,11 @@ test("an open defect's entry says it still differs, so the port is on notice not
   expect(entryOf(4722).old.kind).toBe("still-differs");
 });
 
-test("an entry nothing can drive yet says so, and only the one whose difference the factory owns", () => {
+test("an entry nothing can drive says so: the one whose difference the factory owns, and the three whose difference is a warning or a forced round the chat harness never states", () => {
   const unobservable = DIVERGENCE_REGISTER.filter((entry) => entry.observable.kind === "no-surface");
   // Pinned: a defect that IS drivable may not hide behind "no surface", and the factory-owned one may not pretend a
   // body proves it. 4689's cache trio already reaches chat through our own raw write, so that is not its observable.
-  expect(unobservable.map((entry) => entry.item)).toEqual([4689]);
+  expect(unobservable.map((entry) => entry.item)).toEqual([4759, 4759, 4759, 4689]);
   expect(unobservable.filter((entry) => (entry.observable.kind === "no-surface" ? entry.observable.why.trim() : "") === "").map((entry) => entry.item)).toEqual(
     [],
   );
