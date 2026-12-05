@@ -21,7 +21,19 @@ export interface PlanRoute {
 }
 
 /** The shipped provider rows the plan suites draw routes from. */
-export const PLAN_PROVIDERS = ["vllm", "deepseek", "anthropic", "openai", "google", "openrouter", "claude-sub"] as const;
+export const PLAN_PROVIDERS = [
+  "vllm",
+  "deepseek",
+  "anthropic",
+  "openai",
+  "google",
+  "openrouter",
+  "claude-sub",
+  "llama-cpp",
+  "koboldcpp",
+  "ollama",
+  "lm-studio",
+] as const;
 
 export async function planRoute(
   root: ServerTestHarness,
