@@ -1,7 +1,7 @@
 // One agent-sdk chat turn that offers an executable tool and two terminal tools, read through the SDK's own `tools/list` on
 // every in-process MCP server the turn mounted. The turn runs `toChatRequest` and the real executor against the native SDK
 // query; only the physical executable is scripted. Shared by the agent-sdk suite and the parity register's case.
-import type { ChatHistoryMessage, ChatToolDefinition, WireTool } from "@orb/inference";
+import type { ChatHistoryMessage, ChatTool, ChatToolDefinition } from "@orb/inference";
 import { toChatRequest } from "@orb/inference";
 import { physicalSdkScenario } from "@orb/testkit/node/composed";
 import { z } from "zod";
@@ -15,22 +15,25 @@ export const OFFERED_EXAMPLE = "lantern-under-the-stairs";
 export const TERMINAL_EXAMPLE = "the lantern goes out";
 
 export const OFFERED: ChatToolDefinition = {
+  type: "function",
   name: "lookup",
   description: "Look one thing up.",
-  parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
+  inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
   inputShape: { query: z.string() },
-  inputExamples: [{ query: OFFERED_EXAMPLE }],
+  inputExamples: [{ input: { query: OFFERED_EXAMPLE } }],
 };
-export const TERMINAL_WITH_EXAMPLES: WireTool = {
+export const TERMINAL_WITH_EXAMPLES: ChatTool = {
+  type: "function",
   name: "record_scene",
   description: "Record the scene.",
-  parameters: { type: "object", properties: { scene: { type: "string" } }, required: ["scene"] },
-  inputExamples: [{ scene: TERMINAL_EXAMPLE }],
+  inputSchema: { type: "object", properties: { scene: { type: "string" } }, required: ["scene"] },
+  inputExamples: [{ input: { scene: TERMINAL_EXAMPLE } }],
 };
-export const TERMINAL_PLAIN: WireTool = {
+export const TERMINAL_PLAIN: ChatTool = {
+  type: "function",
   name: "record_mood",
   description: "Record the mood.",
-  parameters: { type: "object", properties: { mood: { type: "string" } }, required: ["mood"] },
+  inputSchema: { type: "object", properties: { mood: { type: "string" } }, required: ["mood"] },
 };
 
 const offeredTool = z.object({ name: z.string(), description: z.string() });

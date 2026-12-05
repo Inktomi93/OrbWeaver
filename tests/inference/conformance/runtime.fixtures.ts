@@ -6,7 +6,7 @@ import type { Capability, ChatApi, DeclaredCapability, GenerationCapability, Mod
 import { BUILTIN_PROVIDERS, EMBEDDING_FLOOR, WIRE_DEFS, WIRES } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
-import type { ChatEvent, ChatHistoryMessage, ChatRequest, ProviderExecutor, WireTool } from "@orb/inference";
+import type { ChatEvent, ChatHistoryMessage, ChatRequest, ChatTool, ProviderExecutor } from "@orb/inference";
 import { ProviderError } from "@orb/inference";
 import type { ChatId } from "@orb/kit/ids";
 import { projectJsonSchema } from "@orb/kit/json-schema";
@@ -314,10 +314,10 @@ export interface ChatArmOptions {
    *  delta delivery is a plain sink, so every delta still arrives and none of them names a room. */
   readonly omitChatIdAtRuntime?: true | undefined;
   /** Tools the agent-sdk turn carries (its terminal-tool channel). Ignored on the hosted wires. */
-  readonly terminalTools?: readonly WireTool[] | undefined;
+  readonly terminalTools?: readonly ChatTool[] | undefined;
   /** Tools a hosted wire's turn carries. Separate from `terminalTools` because the agent-sdk takes the other channel;
    *  a tool that states `inputExamples` is what 4688's register entry drives. */
-  readonly tools?: readonly WireTool[] | undefined;
+  readonly tools?: readonly ChatTool[] | undefined;
   /** The history a hosted wire's turn carries; absent: the one conformance prompt row. Ignored on the agent-sdk. */
   readonly history?: readonly ChatHistoryMessage[] | undefined;
   /** The authored chain of thought (`prefillReasoning`): the seed the model continues FROM. Rides only a wire

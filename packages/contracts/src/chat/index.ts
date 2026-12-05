@@ -85,7 +85,6 @@ export type {
 export { pendingGenerationObservationsSchema } from "./bulk-import.ts";
 export type {
   ChatBusEvent,
-  ChatContentPart,
   ChatDeltaEvent,
   ChatImageFeatureDroppedWarning,
   ChatRegexNotAppliedOverflowWarning,

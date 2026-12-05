@@ -27,7 +27,7 @@
 import type { ProviderId, SamplingRangeKnob } from "@orb/contracts/inference";
 import { EFFORT_LEVELS, providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
-import type { ChatEvent, ChatHistoryMessage, WireTool } from "@orb/inference";
+import type { ChatEvent, ChatHistoryMessage, ChatTool } from "@orb/inference";
 import type { JsonObject, JsonValue } from "@orb/kit/json";
 import { jsonValueSchema } from "@orb/kit/json";
 import { projectJsonSchema } from "@orb/kit/json-schema";
@@ -71,7 +71,7 @@ async function chatTurn(
   model: string,
   options: Pick<Partial<Connection>, "extras" | "capability" | "promptCache" | "declaredFeatures"> & {
     readonly params?: UserIntent;
-    readonly tools?: readonly WireTool[];
+    readonly tools?: readonly ChatTool[];
   },
 ): Promise<Turn> {
   const recorded: RecordedRequest[] = [];
@@ -157,7 +157,7 @@ const NORMALIZED_SCHEMA: JsonObject = {
   $defs: { node: { type: "object", properties: { name: { type: "string" } } } },
 };
 
-const TOOL: WireTool = { name: "lookup", description: "Look one thing up.", parameters: REFUSED_SCHEMA };
+const TOOL: ChatTool = { type: "function", name: "lookup", description: "Look one thing up.", inputSchema: REFUSED_SCHEMA };
 
 /** The parameters of the one tool the body carries. */
 function toolParameters(body: RecordedRequest["body"]): JsonValue {

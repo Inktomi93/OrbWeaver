@@ -263,14 +263,13 @@ parts (`…TextPart`, `…ReasoningPart`, `…ToolCallPart`, `…ToolResultPart`
 `…CustomPart`, `…ToolApprovalResponsePart`), `LanguageModelV4ToolChoice`, `…FunctionTool`,
 `…ProviderTool`, `…ToolCall`, `…ToolResult`, `…ToolResultOutput`, `…Usage`, `…StreamPart`,
 `…FinishReason`, `…Middleware` — plus `isJSONObject`, `isJSONArray`, `isJSONValue` and
-`getErrorMessage`. `packages/inference/src/contract/chat.ts` declares its own: `ChatHistoryMessage`,
-`ChatContentPart` with its `tool-call` and `reasoning` variants, `ToolChoice`, `WireTool`,
-`ChatToolDefinition`, `ChatToolOffer`, `ToolCallPart`, `ReasoningContentPart`, `ContextUsage`. The
-backends already import `LanguageModelV4CallOptions`, so they take our model, convert it at the call
-boundary, and hand the SDK its own: a parallel prompt model with up to five conversion sites. Adopt
-the generic wherever it carries everything; ours survives only where it carries something the SDK's
-does not — the per-participant `name`, tool provenance, and the agent seed blocks — as an extension
-of the SDK type rather than a second union. What stays ours deliberately is the **request** side:
+`getErrorMessage`. The prompt model is the SDK's (D45): `packages/inference/src/contract/chat.ts`
+declares `ChatHistoryMessage` as `LanguageModelV4Message` plus the row facts no converter models (the
+participant `name`, `wireMeta`, `toolExchange`), `ChatTool` as the function tool with its schema held as
+the cached JSON object, `AgentSeedBlock` as the SDK's text and tool parts, and `ContextUsage` as a pick of
+the Agent SDK's control response. Transport provenance rides the parts' `providerOptions`, written only
+by that file's part constructors, so the server builds the SDK shape and the wires send it as built. What
+stays ours deliberately is the **request** side:
 `OpenAiCompatChatRequest`, `ResponsesChatRequest`, `AnthropicChatRequest` and `GoogleChatRequest`
 exist because the route's spelling is ours and the SDK is the transport.
 

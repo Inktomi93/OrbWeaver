@@ -7,7 +7,7 @@ import type { ProviderId } from "@orb/contracts/inference";
 import { providerIdSchema, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
-import type { ChatEvent, ChatHistoryMessage, ChatResult } from "@orb/inference";
+import type { ChatEvent, ChatHistoryMessage, ChatResult, ChatTool } from "@orb/inference";
 import { ProviderError } from "@orb/inference";
 import type { JsonObject } from "@orb/kit/json";
 import { jsonObjectSchema, jsonValueSchema } from "@orb/kit/json";
@@ -23,7 +23,7 @@ type Connection = Omit<Parameters<typeof wireConnection<"chat">>[1], "task">;
 
 const SYSTEM_TEXT = "You are a fixture.";
 const USER_LINE: ChatHistoryMessage = { role: "user", content: [{ type: "text", text: "Hello." }] };
-const MID_SYSTEM: ChatHistoryMessage = { role: "system", content: [{ type: "text", text: "Answer tersely." }] };
+const MID_SYSTEM: ChatHistoryMessage = { role: "system", content: "Answer tersely." };
 
 // The deepseek row is the fixture provider (the revival's first served row): its features carry
 // `effort: "reasoning_effort"` and the raw-reasoning dialect. Tests that script SDK-native summary
@@ -92,7 +92,7 @@ async function send(
     readonly params?: UserIntent;
     readonly history?: readonly ChatHistoryMessage[];
     readonly responseFormat?: ResponseFormat;
-    readonly tools?: { readonly name: string; readonly description: string; readonly parameters: Record<string, unknown> }[];
+    readonly tools?: ChatTool[];
     readonly fetch?: typeof fetch;
     readonly prefillReasoning?: string;
   } = {},
@@ -127,7 +127,7 @@ async function send(
     systemPrompt: { static: SYSTEM_TEXT, dynamic: "" },
     history: options.history ?? [USER_LINE],
     ...(options.responseFormat === undefined ? {} : { responseFormat: options.responseFormat }),
-    ...(options.tools === undefined ? {} : { tools: options.tools, toolChoice: { mode: "auto" as const } }),
+    ...(options.tools === undefined ? {} : { tools: options.tools, toolChoice: { type: "auto" as const } }),
     ...(options.prefillReasoning === undefined ? {} : { prefillReasoning: options.prefillReasoning }),
   });
   const [first] = recorded;
@@ -236,9 +236,10 @@ test("a tool round sends the tool and returns the call with the vendor's own cal
     {
       tools: [
         {
+          type: "function",
           name: "get_weather",
           description: "Weather for a city.",
-          parameters: { type: "object", properties: { city: { type: "string" } }, required: ["city"] },
+          inputSchema: { type: "object", properties: { city: { type: "string" } }, required: ["city"] },
         },
       ],
       reply: { kind: "tool-call", name: "get_weather", arguments: '{"city":"Oslo"}' },

@@ -3,7 +3,7 @@ import type {
   AssembledPrompt,
   AssemblySectionRow,
   AssemblySource,
-  ChatContentPart,
+  ChatReasoningPart,
   ChatRegexNotAppliedOverflowWarning,
   ChatRegexNotAppliedWarning,
   ChatSource,
@@ -42,14 +42,14 @@ import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type {
   ChatHistoryMessage,
   ChatRunnerEvent,
+  ChatTool,
   ChatTurnTools,
   GeneratedImage,
   GenerationObservationCallback,
-  ReasoningContentPart,
+  HistoryMediaKind,
   Resolved,
   ResolvedWarning,
   ToolCallInput,
-  WireTool,
 } from "@orb/inference";
 import type { AssetId, CharacterId, ChatId, ChatTurnId, ConsentingHostId, MessageId, ModelId, PersonaId, UserConnectionId, UserId } from "@orb/kit/ids";
 import type { MacroRegistry, RowCharacterName, RowPersonaName } from "@orb/kit/macro";
@@ -124,7 +124,7 @@ export type TurnPersist =
  *  admits the kind before invoking preparation, so unsupported motion never reaches its decoder. */
 export interface ResolvedMediaRef {
   readonly url: string | (() => Promise<string>);
-  readonly media: Extract<ChatContentPart, { readonly url: string }>["type"];
+  readonly media: HistoryMediaKind;
 }
 
 /**
@@ -286,7 +286,7 @@ export interface TurnEconomics {
    *  persisted as `message_variants.reasoning_parts` so the next leg of a tool loop can replay verified
    *  reasoning; absent/null on a turn that reasoned nothing replayable. The read side (the assembly's
    *  re-materialization onto the assistant row) is `carryReasoning`'s (§8.8). */
-  readonly reasoningParts?: readonly ReasoningContentPart[] | null;
+  readonly reasoningParts?: readonly ChatReasoningPart[] | null;
   readonly contextWindow?: number | null;
   readonly maxOutputTokens?: number | null;
   /** How many MODEL CALLS the backend made for this ONE chat turn (the provider contract's `numTurns` —
@@ -461,7 +461,7 @@ export interface TurnPrep {
    *  back to the contributor. Threaded ONLY by the PERSISTING lifecycle (`executeTurn`) — a non-persisting
    *  draft (`generateText`, the impersonate composer fill) has no committed slot to fold onto, so it must
    *  never spend the model's attention on state tools. Absent ⇒ byte-identical to today. */
-  readonly terminalTools?: readonly WireTool[] | undefined;
+  readonly terminalTools?: readonly ChatTool[] | undefined;
   /** The M2 card wire knob a game turn's gather contributed (parity-plus §3.5) — threaded to
    *  `runTurnPipeline.cardKeepLastX`. ABSENT ≠ ZERO: absent ⇒ NO window (a chat with no rpg game contributes
    *  nothing, so every stored card rides the wire whole); `0` ⇒ keep none, every history card collapses to its

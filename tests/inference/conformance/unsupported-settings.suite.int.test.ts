@@ -2,6 +2,7 @@
 // @subject packages/inference/src/backends/agent-sdk/translate.ts
 import type { Wire } from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
+import type { ChatTool } from "@orb/inference";
 import type { JsonObject } from "@orb/kit/json";
 import { jsonObjectSchema } from "@orb/kit/json";
 import { expect, test } from "@orb/testkit/node";
@@ -109,11 +110,12 @@ test("a user-widened sampler axis on the agent-sdk wire is ANNOUNCED, never sile
   }
 });
 
-const SCENE_TOOL = {
+const SCENE_TOOL: ChatTool = {
+  type: "function",
   name: "record_scene",
   description: "Record the scene state.",
-  parameters: { type: "object", properties: { mood: { type: "string" } }, required: ["mood"] },
-} as const;
+  inputSchema: { type: "object", properties: { mood: { type: "string" } }, required: ["mood"] },
+};
 
 test("a preset's parallelToolCalls is ANNOUNCED as dropped on an agent-sdk turn that carries tools", async () => {
   const { events } = await driveChat("agent-sdk", {

@@ -7,14 +7,14 @@ import type {
   WireSchemaViolation,
 } from "@orb/contracts/inference";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
-import type { ToolChoice, WireTool } from "./chat.ts";
+import type { ChatTool, LanguageModelV4ToolChoice } from "./chat.ts";
 
 /** What a caller needs. A plan with `formats` produces one structured payload; `tools` alone is a tool turn. */
 export interface StructuredAsk {
   /** Candidate schemas in preference order. The plan names the index it picked. */
   readonly formats?: readonly ResponseFormat[] | undefined;
-  readonly tools?: readonly WireTool[] | undefined;
-  readonly toolChoice?: ToolChoice | undefined;
+  readonly tools?: readonly ChatTool[] | undefined;
+  readonly toolChoice?: LanguageModelV4ToolChoice | undefined;
   /** The carriers another axis of this turn rules out (`plan/compose.ts` decides which); the planner never tries
    *  them. */
   readonly withheld?: readonly StructuredVehicle[] | undefined;
@@ -33,19 +33,19 @@ export interface PlannedResponseFormat {
   readonly reshapedPaths: readonly string[];
 }
 
-/** A tool as it goes out: parameters scrubbed for its mode, strictness resolved against the endpoint. */
-export interface PlannedTool extends WireTool {
-  readonly strict: boolean | undefined;
+/** A tool as it goes out: its `inputSchema` scrubbed for its mode, its `strict` resolved against the endpoint (absent
+ *  where the endpoint decides). */
+export type PlannedTool = ChatTool & {
   /** The argument paths the reshape made nullable: a null there means the model left the optional out. */
   readonly reshapedPaths: readonly string[];
-}
+};
 
 interface StructuredPlanBase {
   readonly ok: true;
   /** The endpoint's grammar vocabulary the plan was built for. */
   readonly mode: WireSchemaMode;
   readonly tools?: readonly PlannedTool[] | undefined;
-  readonly toolChoice?: ToolChoice | undefined;
+  readonly toolChoice?: LanguageModelV4ToolChoice | undefined;
   /** A tool vehicle rides one call: parallel calls are off. */
   readonly parallelToolCalls?: false | undefined;
   readonly downgrades: readonly ResolvedWarning[];

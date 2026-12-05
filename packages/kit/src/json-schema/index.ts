@@ -6,11 +6,8 @@
 // WHAT THE PIN ACTUALLY BUYS (probed on zod 4.4.3 — an earlier header claimed the parse rejects extra
 // keys, which is FALSE): the pin is a GRAMMAR-LEVEL PREVENTION only on a wire that COMPILES a grammar, and we
 // drive exactly one — vLLM/xgrammar guided decoding (`vllm/surfaces/chat.ts`). It is ADVISORY everywhere else.
-// (An earlier header also named "an OpenRouter `strict` tool" as an enforcing wire: NO SUCH TOOL EXISTS
-// in this tree — `WireTool` is `{name, description, parameters}` with no `strict` field
-// (`providers/contract/chat.ts`), and the OpenRouter structured vehicle is a FORCED TOOL CALL, which compiles
-// no grammar and therefore enforces nothing. Its schema is a prompt-shaped hint; the salvage parse is the
-// backstop.) On a NON-enforcing wire the pin is advisory — and our own parse is no backstop either, because
+// The OpenRouter structured vehicle is a FORCED TOOL CALL, which compiles no grammar and therefore enforces
+// nothing: its schema is a prompt-shaped hint, and the salvage parse is the backstop. On a NON-enforcing wire the pin is advisory — and our own parse is no backstop either, because
 // v4 `z.object` is STRIP mode: `z.object({targetRef,hpDelta}).safeParse({targetRef:"You",hpDelta:2,junk:"…"})`
 // returns `success:true` with `junk` silently removed. Only `z.strictObject`/`.strict()` fails there, and the
 // model-facing parses deliberately do NOT use it (EXT-4a salvage: rejecting a whole call over a junk key drops

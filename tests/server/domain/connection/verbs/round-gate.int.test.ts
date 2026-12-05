@@ -2,8 +2,8 @@
 // @subject packages/inference/src/contract/chat.ts
 // The offer's round gate (`afterRound`): a backend that owns the tool loop asks it after every round and ends the turn
 // on a reason, keeping the reply and usage; an array wire hands its calls back to the caller's loop and never asks.
-import type { ToolCallInput } from "@orb/inference";
-import { toChatRequest } from "@orb/inference";
+import type { ChatHistoryMessage, ChatToolDefinition, ToolCallInput } from "@orb/inference";
+import { textPart, toChatRequest } from "@orb/inference";
 import { finiteReplies } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -23,13 +23,14 @@ import type { SdkRoundsScript } from "./sdk-rounds-child.ts";
 import { SDK_ROUNDS_STOPPED } from "./sdk-rounds-child.ts";
 import { MODEL, savedConnection } from "./sdk-wire.fixtures.ts";
 
-const PROBE = {
+const PROBE: ChatToolDefinition = {
+  type: "function",
   name: "probe",
   description: "Record the probe.",
-  parameters: { type: "object", properties: { label: { type: "string" } }, required: ["label"], additionalProperties: false },
+  inputSchema: { type: "object", properties: { label: { type: "string" } }, required: ["label"], additionalProperties: false },
   inputShape: { label: z.string() },
 };
-const HISTORY = [{ role: "user", content: [{ type: "text", text: "probe away" }] }] as const;
+const HISTORY: readonly ChatHistoryMessage[] = [{ role: "user", content: [textPart("probe away")] }];
 
 // The caller's side of the gate: each ask recorded, answered from the script in order.
 function scriptedGate(answers: readonly (string | null)[]): { readonly asked: () => number; readonly afterRound: () => Promise<string | null> } {

@@ -14,7 +14,7 @@ import type { AssembledPrompt } from "@orb/contracts/chat";
 import type { RolePresetParams, UserIntent } from "@orb/contracts/preset";
 import { SIDE_GEN_POSTURES, statedIntent } from "@orb/contracts/preset";
 import type { ChatHistoryMessage } from "@orb/inference";
-import { generationOf, resolveSideGenSampling, withPresetWindow } from "@orb/inference";
+import { generationOf, resolveSideGenSampling, textPart, withPresetWindow } from "@orb/inference";
 import type { QuietGenerate, QuietGenerateDeps, QuietGenerateParams } from "../contract/context.ts";
 
 /** The minimal `AssembledPrompt` a quiet generation carries: the instruction as the static system prefix, an
@@ -52,12 +52,9 @@ function quietPrompt(systemPrompt: string): AssembledPrompt {
 const QUIET_PRESET_KNOBS = ["temperature", "topP", "maxOutputTokens"] as const satisfies readonly (keyof UserIntent)[];
 
 /** The span text as one user-role wire message (a single text part — a quiet generation never carries images).
- *  The part literal is inferred through the `ChatHistoryMessage` shape — this seam never imports `ChatContentPart` (D51:
- *  the multimodal part TYPE lives only at the engine request seam; a quiet generation's lone trusted text needs no
- *  tokenization/image resolution, so a bare `{type:"text"}` literal, structurally checked against ChatHistoryMessage,
- *  suffices without pulling the symbol upstream). */
+ *  A quiet generation's lone trusted text needs no tokenization or image resolution (D51), so it is one text part. */
 function quietHistory(userText: string): readonly ChatHistoryMessage[] {
-  return [{ role: "user", content: [{ type: "text", text: userText }] }];
+  return [{ role: "user", content: [textPart(userText)] }];
 }
 
 /** Resolve the quiet generation's sampling: the chat host's active-preset params (a quiet generation runs on the

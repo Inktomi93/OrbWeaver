@@ -157,12 +157,12 @@ The **provider-send model** — what is transmitted *to the model as input* — 
 
 | | Render model | Provider-send model |
 | - | - | - |
-| Contract | `MessageContentBlock` (this §) | `ChatHistoryMessage.content` (`@orb/contracts/chat`) |
+| Contract | `MessageContentBlock` (this §) | `ChatHistoryMessage.content` (`packages/inference/src/contract/chat.ts`) |
 | Direction | stored message → client display | assembled turn → the model |
-| Shape | block union (markdown / media / html-card) | content-part array (text / image parts) |
-| Gated by | trust-tier × render-tier (§12.2) | `ModelCapability.vision` — image parts only to vision-capable models |
+| Shape | block union (markdown / media / html-card) | the SDK's content-part array (text / file parts) |
+| Gated by | trust-tier × render-tier (§12.2) | `ModelCapability.vision` — image file parts only to vision-capable models |
 
-**Model-vision is ALSO committed — ledger D45** (server-side; NOT a client-doc concern). Authoritative homes: `domain/connection` (the `ModelCapability.vision` axis) + `docs/law/Tier-3b-Providers.md` (translators map image parts to each wire) + `@orb/contracts/chat` (message DTOs); this § only records the render↔send distinction. One uploaded image is stored once (`assets`) and used both as a render `media` block AND an `image` send-part.
+**Model-vision is ALSO committed — ledger D45** (server-side; NOT a client-doc concern). Authoritative homes: `domain/connection` (the `ModelCapability.vision` axis) + `docs/law/Tier-3b-Providers.md` (translators map image parts to each wire) + `packages/inference/src/contract/chat.ts` (the prompt model, the SDK's `LanguageModelV4Message`); this § only records the render↔send distinction. One uploaded image is stored once (`assets`) and used both as a render `media` block AND an image `file` send-part.
 
 ### 12.5 Where each piece lives (the cake)
 

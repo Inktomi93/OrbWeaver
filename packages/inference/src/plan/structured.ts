@@ -6,7 +6,7 @@
 import type { ResolvedWarning, StructuredVehicle, WireSchemaMode, WireSchemaViolation } from "@orb/contracts/inference";
 import { countWireSchemas, describeWireSchemaViolation, scrubViolations, scrubWireSchema, WIRE_SUBSETS } from "@orb/contracts/inference";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
-import type { ToolChoice, WireTool } from "../contract/chat.ts";
+import type { ChatTool, LanguageModelV4ToolChoice } from "../contract/chat.ts";
 import { ProviderError, SCHEMA_REJECTED_DETAIL } from "../contract/errors.ts";
 
 import type { Resolved } from "../contract/resolved.ts";
@@ -24,16 +24,17 @@ const TOOL_EXAMPLES_PREFIX = "Input Examples:";
 /** The tool with its examples written into its description, where the model reads them. Every channel with no
  *  `input_examples` slot carries them this way, the planner's wires and the agent-sdk's MCP mounts alike. The SDK's
  *  middleware does the same but wraps a model, which this layer does not hold, and the plan must be what is sent. */
-export function withExamplesInDescription(tool: WireTool): WireTool {
+export function withExamplesInDescription(tool: ChatTool): ChatTool {
   if (tool.inputExamples === undefined || tool.inputExamples.length === 0) {
     return tool;
   }
-  const examples = `${TOOL_EXAMPLES_PREFIX}\n${tool.inputExamples.map((example) => JSON.stringify(example)).join("\n")}`;
-  return { ...tool, description: tool.description === "" ? examples : `${tool.description}\n\n${examples}`, inputExamples: undefined };
+  const examples = `${TOOL_EXAMPLES_PREFIX}\n${tool.inputExamples.map((example) => JSON.stringify(example.input)).join("\n")}`;
+  const { inputExamples: _carried, ...rest } = tool;
+  return { ...rest, description: tool.description === undefined || tool.description === "" ? examples : `${tool.description}\n\n${examples}` };
 }
 
 /** The tool as this target carries it: in the wire's own slot, or in the description. */
-function carryingExamples(tool: WireTool, target: StructuredTarget): WireTool {
+function carryingExamples(tool: ChatTool, target: StructuredTarget): ChatTool {
   return target.toolExamples === "input-examples" ? tool : withExamplesInDescription(tool);
 }
 
@@ -42,7 +43,7 @@ const STRICT_FORMAT_MODES: ReadonlySet<WireSchemaMode> = new Set<WireSchemaMode>
 
 // The endpoint states what it can do and the tool states what it asks for: `never` refuses even an explicit
 // `strict: true`, loudly, and `default-on` makes strict the default a tool opts out of.
-function strictOf(tool: WireTool, target: StructuredTarget, downgrades: ResolvedWarning[]): boolean | undefined {
+function strictOf(tool: ChatTool, target: StructuredTarget, downgrades: ResolvedWarning[]): boolean | undefined {
   if (target.strictTools === "never") {
     if (tool.strict !== undefined) {
       downgrades.push({
@@ -67,17 +68,18 @@ interface PlannedToolScrub {
   readonly scrub: ReturnType<typeof scrubWireSchema>;
 }
 
-function planTool(tool: WireTool, target: StructuredTarget, downgrades: ResolvedWarning[]): PlannedToolScrub {
+function planTool(tool: ChatTool, target: StructuredTarget, downgrades: ResolvedWarning[]): PlannedToolScrub {
   const strict = strictOf(tool, target, downgrades);
   const mode = toolModeOf(target, strict);
-  const scrub = scrubWireSchema(tool.parameters, mode);
-  return { tool: { ...tool, parameters: scrub.schema, strict, reshapedPaths: scrub.reshapedPaths }, mode, scrub };
+  const scrub = scrubWireSchema(tool.inputSchema, mode);
+  const { strict: _asked, ...rest } = tool;
+  return { tool: { ...rest, inputSchema: scrub.schema, ...(strict === undefined ? {} : { strict }), reshapedPaths: scrub.reshapedPaths }, mode, scrub };
 }
 
 /** A caller's tool as it goes out. One whose schema the strict grammar cannot carry goes out non-strict, loudly,
  *  instead of failing the whole turn: a non-strict tool is prompt material no grammar compiles, and the turn's
  *  other tools keep their strictness. */
-function planCallerTool(tool: WireTool, target: StructuredTarget, downgrades: ResolvedWarning[]): PlannedToolScrub {
+function planCallerTool(tool: ChatTool, target: StructuredTarget, downgrades: ResolvedWarning[]): PlannedToolScrub {
   const planned = planTool(tool, target, downgrades);
   const refused = planned.tool.strict === true ? scrubViolations(planned.scrub, planned.mode, false) : [];
   if (refused.length === 0) {
@@ -88,8 +90,8 @@ function planCallerTool(tool: WireTool, target: StructuredTarget, downgrades: Re
     message: `tool "${tool.name}" sent without strict input: ${refused.map(describeWireSchemaViolation).join("; ")}`,
   });
   const mode = toolModeOf(target, false);
-  const scrub = scrubWireSchema(tool.parameters, mode);
-  return { tool: { ...tool, parameters: scrub.schema, strict: false, reshapedPaths: scrub.reshapedPaths }, mode, scrub };
+  const scrub = scrubWireSchema(tool.inputSchema, mode);
+  return { tool: { ...tool, inputSchema: scrub.schema, strict: false, reshapedPaths: scrub.reshapedPaths }, mode, scrub };
 }
 
 /** The violations a request's strict schemas break together. */
@@ -142,7 +144,7 @@ function toolVehicleAttempt(
   downgrades: ResolvedWarning[],
 ): Attempt {
   const planned = planTool(
-    { name: format.name, description: format.description ?? STRUCTURED_TOOL_DESCRIPTION, parameters: format.schema },
+    { type: "function", name: format.name, description: format.description ?? STRUCTURED_TOOL_DESCRIPTION, inputSchema: format.schema },
     target,
     downgrades,
   );
@@ -165,7 +167,7 @@ function toolVehicleAttempt(
         reshapedPaths: planned.scrub.reshapedPaths,
       },
       tools: [planned.tool],
-      toolChoice: vehicle === "forced-tool" ? { mode: "tool", name: format.name } : { mode: "auto" },
+      toolChoice: vehicle === "forced-tool" ? { type: "tool", toolName: format.name } : { type: "auto" },
       parallelToolCalls: false,
     },
   };
@@ -197,7 +199,7 @@ interface PlanningTurn {
   readonly target: StructuredTarget;
   readonly downgrades: ResolvedWarning[];
   readonly callerTools: readonly PlannedToolScrub[];
-  readonly toolChoice: ToolChoice | undefined;
+  readonly toolChoice: LanguageModelV4ToolChoice | undefined;
 }
 
 // A tool turn with no structured payload: the caller's strict tools still count against the ceilings.

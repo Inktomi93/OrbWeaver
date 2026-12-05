@@ -7,8 +7,8 @@
 import type { ChatApi, EndpointFeatures, ProviderDef, Wire } from "@orb/contracts/inference";
 import { BUILTIN_PROVIDERS, providerDefSchema, WARNING_CODE, WIRE_DEFS, WIRES } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
-import type { ChatEvent, ChatHistoryMessage, ChatRequest, ChatTurnInput } from "@orb/inference";
-import { toChatRequest } from "@orb/inference";
+import type { ChatEvent, ChatHistoryMessage, ChatRequest, ChatTool, ChatToolDefinition, ChatTurnInput } from "@orb/inference";
+import { mediaPart, toChatRequest } from "@orb/inference";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
@@ -46,8 +46,19 @@ const REPLAY_HEADER = "x-openrouter-cache";
 const PARAMS = { temperature: TEMPERATURE, maxOutputTokens: MAX_OUTPUT_TOKENS, slopList: SLOP_LIST } satisfies UserIntent;
 const FORMAT = { name: "witness_format", description: "The witness answer.", schema: projectJsonSchema(z.object({ [FORMAT_FIELD]: z.string() })) };
 const REPLY = JSON.stringify({ [FORMAT_FIELD]: "seen" });
-const TOOL = { name: TOOL_NAME, description: "A witness tool.", parameters: projectJsonSchema(z.object({ q: z.string() })), inputShape: { q: z.string() } };
-const TERMINAL = { name: TERMINAL_NAME, description: "A witness terminal tool.", parameters: projectJsonSchema(z.object({ done: z.boolean() })) };
+const TOOL: ChatToolDefinition = {
+  type: "function",
+  name: TOOL_NAME,
+  description: "A witness tool.",
+  inputSchema: projectJsonSchema(z.object({ q: z.string() })),
+  inputShape: { q: z.string() },
+};
+const TERMINAL: ChatTool = {
+  type: "function",
+  name: TERMINAL_NAME,
+  description: "A witness terminal tool.",
+  inputSchema: projectJsonSchema(z.object({ done: z.boolean() })),
+};
 
 /** A hosted history: a cacheable early exchange, then a user row with a picture. */
 const HOSTED_HISTORY: readonly ChatHistoryMessage[] = [
@@ -55,10 +66,7 @@ const HOSTED_HISTORY: readonly ChatHistoryMessage[] = [
   { role: "assistant", content: [{ type: "text", text: `${HISTORY_PREFIX}-2` }] },
   {
     role: "user",
-    content: [
-      { type: "text", text: PROMPT_MARK },
-      { type: "image", url: PICTURE },
-    ],
+    content: [{ type: "text", text: PROMPT_MARK }, mediaPart({ kind: "image", url: PICTURE })],
   },
 ];
 
@@ -99,7 +107,7 @@ const TURN_OF: Readonly<Record<ChatRequestField, TurnKind>> = {
 const AGENT_HISTORY: readonly ChatHistoryMessage[] = [
   { role: "user", content: [{ type: "text", text: `${HISTORY_PREFIX}-1` }] },
   { role: "assistant", content: [{ type: "text", text: `${HISTORY_PREFIX}-2` }] },
-  { role: "system", content: [{ type: "text", text: TAIL_MARK }] },
+  { role: "system", content: TAIL_MARK },
   { role: "user", content: [{ type: "text", text: PROMPT_MARK }] },
 ];
 
@@ -380,7 +388,7 @@ const EARLIER_ROWS: readonly ChatHistoryMessage[] = [
   { role: "user", content: [{ type: "text", text: `${HISTORY_PREFIX}-1` }] },
   { role: "assistant", content: [{ type: "text", text: `${HISTORY_PREFIX}-2` }] },
 ];
-const CLEAR_ROW: ChatHistoryMessage = { role: "system", wireMeta: { clearAt: "next_user_message" }, content: [{ type: "text", text: CLEAR_MARK }] };
+const CLEAR_ROW: ChatHistoryMessage = { role: "system", wireMeta: { clearAt: "next_user_message" }, content: CLEAR_MARK };
 
 /** A clear-at system row, then a named prompt row whose text names no speaker (the names `completion` mode): the prompt,
  *  because it is the row the agent runtime's capture shows. Gemini takes system rows at the head only (the SDK refuses a
