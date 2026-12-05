@@ -36,7 +36,6 @@ export type {
   HistoryMediaKind,
   HistoryRole,
   HistoryRow,
-  LanguageModelV4ToolCallPart,
   OpenAiCompatChatRequest,
   OutboundMedia,
   ResponsesChatRequest,

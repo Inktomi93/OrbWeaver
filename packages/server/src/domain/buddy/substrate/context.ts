@@ -23,8 +23,8 @@ import { maxInputTokensOf, outputCeilingOf, windowForPreset } from "@orb/contrac
 import type { CarryReasoning } from "@orb/contracts/preset";
 import { DEFAULT_MAX_OUTPUT_TOKENS } from "@orb/contracts/preset";
 import type { BuddyBuildSpend } from "@orb/contracts/workloads";
-import type { AssistantContentPart, ChatHistoryMessage, LanguageModelV4ToolCallPart, UserContentPart } from "@orb/inference";
-import { cacheDepthCovering, reasoningPart, textPart, toolCallPart, toolResultRow, toolResultText } from "@orb/inference";
+import type { AssistantContentPart, ChatHistoryMessage } from "@orb/inference";
+import { cacheDepthCovering, reasoningPart, textPart, toolCallPart, toolResultRow } from "@orb/inference";
 import { estimateTokens, windowInputRoom } from "@orb/kit/tokens";
 import type { BuddyContextView, BuddyLoopEntry, BuddyStepUsage, BuddyTranscriptEntry } from "../contract/loop.ts";
 import { BATCH_NUDGE_AFTER, KEEP_RECENT_STEPS, reportedTokens, SMALL_WINDOW_TOKENS, TRIM_START_SHARE } from "../contract/loop.ts";
@@ -235,13 +235,13 @@ function singleLookupRun(rest: readonly BuddyLoopEntry[]): number {
   return run;
 }
 
-/** The copy one step sends, whether it is the restatement step after a compaction (offered no tools), and the cache
- *  depth that copy pins. `carry` is the turn's resolved reasoning rung, the one the wire also reads. */
-export function sendCopy(
+// One step's copy with each record entry written by `rows`: the compaction row, the shaped entries, then the tail.
+function copyOf(
   entries: readonly BuddyLoopEntry[],
   size: number,
   carry: CarryReasoning,
-): { readonly history: readonly ChatHistoryMessage[]; readonly restatement: boolean; readonly cacheBreakpointDepth: number | undefined } {
+  rows: (entry: BuddyLoopEntry) => ChatHistoryMessage[],
+): { readonly history: readonly ChatHistoryMessage[]; readonly restatement: boolean; readonly tailRows: number } {
   const { compaction, rest } = visibleEntries(entries);
   const steps = stepsOf(carriedEntries(rest, carry));
   const trimSteps =
@@ -258,67 +258,48 @@ export function sendCopy(
     ...(compaction === undefined
       ? []
       : [{ role: "user", content: [textPart(compactionRowText(compaction.summary, compaction.openState))] } satisfies ChatHistoryMessage]),
-    ...shaped.flatMap(rowsOf),
+    ...shaped.flatMap(rows),
     ...tail.map((text): ChatHistoryMessage => ({ role: "user", content: [textPart(text)] })),
   ];
+  return { history, restatement, tailRows: tail.length };
+}
+
+/** The copy one step sends, whether it is the restatement step after a compaction (offered no tools), and the cache
+ *  depth that copy pins. `carry` is the turn's resolved reasoning rung, the one the wire also reads. */
+export function sendCopy(
+  entries: readonly BuddyLoopEntry[],
+  size: number,
+  carry: CarryReasoning,
+): { readonly history: readonly ChatHistoryMessage[]; readonly restatement: boolean; readonly cacheBreakpointDepth: number | undefined } {
+  const { history, restatement, tailRows } = copyOf(entries, size, carry, rowsOf);
   // The pin sits on the last row the record wrote, above this turn's synthetic tail. A tail line repeats byte for
   // byte only until the next turn rewrites it, so pinning one is a guaranteed wasted cache write; the depth comes
   // from the one counter SHAPE and the placer share, over these very rows (`toolExchange` marks what postdates it).
   return {
     history,
     restatement,
-    cacheBreakpointDepth: cacheDepthCovering(history, history.length - tail.length - 1),
+    cacheBreakpointDepth: cacheDepthCovering(history, history.length - tailRows - 1),
   };
 }
 
-// A call's arguments as the model wrote them: the parsed object re-serialized, or the raw string that did not parse.
-function callArguments(part: LanguageModelV4ToolCallPart): string {
-  return typeof part.input === "string" ? part.input : JSON.stringify(part.input);
-}
-
-// A call as the text a compaction turn reads in place of its tool block; reasoning is not sent.
-function flatAssistantPart(part: AssistantContentPart): AssistantContentPart[] {
-  switch (part.type) {
-    case "reasoning":
-    case "reasoning-file":
-      return [];
-    case "tool-call":
-      return [textPart(`[called ${part.toolName} ${callArguments(part)}]`)];
-    case "tool-result":
-      return [textPart(flatResult(part))];
-    case "text":
-    case "file":
-    case "custom":
-      return [part];
-    default: {
-      const exhausted: never = part;
-      throw new Error(`unhandled content part ${JSON.stringify(exhausted)}`);
-    }
-  }
-}
-
-// A result as the text a compaction turn reads in place of its tool block.
-function flatResult(part: Extract<AssistantContentPart, { readonly type: "tool-result" }>): string {
-  return `[${part.output.type === "error-text" ? "failed" : "result"}: ${toolResultText(part)}]`;
-}
-
-// One row of the step copy with its tool blocks written as text. A tool row becomes the user text it reads as.
-function flatRow(message: ChatHistoryMessage): ChatHistoryMessage[] {
-  switch (message.role) {
-    case "system":
+// An entry as the text a compaction turn reads in place of its tool blocks: a call keeps the arguments the model
+// wrote, byte for byte, and a result reads as the user's. Reasoning is not sent.
+function flatRowsOf(entry: BuddyLoopEntry): ChatHistoryMessage[] {
+  switch (entry.kind) {
     case "user":
-      return [message];
+      return [{ role: "user", content: [textPart(entry.text)] }];
     case "assistant": {
-      const content = message.content.flatMap(flatAssistantPart);
+      const content = [...(entry.text === "" ? [] : [textPart(entry.text)]), ...entry.calls.map((call) => textPart(`[called ${call.name} ${call.arguments}]`))];
       return content.length === 0 ? [] : [{ role: "assistant", content }];
     }
-    case "tool": {
-      const content: UserContentPart[] = message.content.flatMap((part) => (part.type === "tool-result" ? [textPart(flatResult(part))] : []));
-      return content.length === 0 ? [] : [{ role: "user", content }];
-    }
+    case "tool":
+      return [{ role: "user", content: [textPart(`[${entry.isError ? "failed" : "result"}: ${entry.result}]`)] }];
+    case "compaction":
+    case "compaction-refused":
+      return [];
     default: {
-      const exhausted: never = message;
-      throw new Error(`unhandled history row ${JSON.stringify(exhausted)}`);
+      const exhausted: never = entry;
+      throw new Error(`unhandled buddy loop entry ${JSON.stringify(exhausted)}`);
     }
   }
 }
@@ -326,7 +307,7 @@ function flatRow(message: ChatHistoryMessage): ChatHistoryMessage[] {
 /** A compaction turn's copy: the step copy with every tool block written as text and no reasoning, so the turn needs
  *  no tools on any wire. The record is unchanged. */
 export function compactionCopy(entries: readonly BuddyLoopEntry[], size: number): readonly ChatHistoryMessage[] {
-  return sendCopy(entries, size, "off").history.flatMap(flatRow);
+  return copyOf(entries, size, "off", flatRowsOf).history;
 }
 
 // A local connection has no money check: it still counts tokens, and its spend carries no money.

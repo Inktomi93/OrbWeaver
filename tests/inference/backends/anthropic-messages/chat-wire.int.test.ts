@@ -197,6 +197,20 @@ test("a redacted thinking block marks the turn redacted and keeps its opaque pay
   expect(plain.turn.reasoningParts ?? []).toHaveLength(0);
 });
 
+test("a replayed redacted thinking block goes back to Anthropic with its opaque payload", async () => {
+  const first = await drive({ model: "claude-opus-5", reply: redactedReply });
+  const replied: ChatHistoryMessage = {
+    role: "assistant",
+    content: [...(first.turn.reasoningParts ?? []).map(reasoningPart), { type: "text", text: "ok" }],
+  };
+  const doubt: ChatHistoryMessage = { role: "user", content: [{ type: "text", text: "Are you sure?" }] };
+  const second = await drive({ model: "claude-opus-5", reply: textReply, history: [ASK, replied, doubt] });
+  expect(assistantContent(second.sent)).toMatchObject([
+    { type: "redacted_thinking", data: "REDACTED-PAYLOAD" },
+    { type: "text", text: "ok" },
+  ]);
+});
+
 test("a prior turn's replayed thinking leads its assistant row, and the same row without the carry sends prose only", async () => {
   const prose: ChatHistoryMessage = { role: "assistant", content: [{ type: "text", text: "The map is genuine." }] };
   const reasoning: ChatHistoryMessage = {

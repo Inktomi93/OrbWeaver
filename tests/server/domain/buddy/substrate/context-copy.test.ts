@@ -348,6 +348,16 @@ test("a compaction copy writes every tool block as text, keeps every text part, 
   expect(copy.find((message) => partsOf(message).some((part) => part.type === "text" && part.text === "done"))?.role).toBe("assistant");
 });
 
+test("a compaction copy writes each call's arguments as the model sent them, not re-serialized", () => {
+  const spaced: BuddyToolCall = { toolCallId: mintToolCallId("call-spaced"), name: "read", arguments: '{"path": "a.txt", "n": 1.0}' };
+  const quoted: BuddyToolCall = { toolCallId: mintToolCallId("call-quoted"), name: "note", arguments: '"just a string"' };
+  const entries = [user(1, "ask"), step(2, "", [spaced, quoted], usage(10, 1)), answer(3, spaced, "ok"), answer(4, quoted, "ok")];
+  const texts = compactionCopy(entries, 10_000_000)
+    .flatMap(partsOf)
+    .flatMap((part) => (part.type === "text" ? [part.text] : []));
+  expect(texts).toEqual(expect.arrayContaining(['[called read {"path": "a.txt", "n": 1.0}]', '[called note "just a string"]']));
+});
+
 test("spend counts every reported token, and money only on a metered connection", () => {
   expect(spendOf([usage(100, 10, 0.25), usage(50, 5, 0.5)], true)).toEqual({ tokens: 165, costUsd: 0.75 });
   expect(spendOf([usage(100, 10, 0.25)], false)).toEqual({ tokens: 110, costUsd: null });

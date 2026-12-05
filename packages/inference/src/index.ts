@@ -105,7 +105,6 @@ export type {
   HistoryMediaKind,
   HistoryRow,
   ImageGenerateRequest,
-  LanguageModelV4ToolCallPart,
   LocalLightModelSlot,
   ModelDeltaSink,
   ProviderErrorKind,

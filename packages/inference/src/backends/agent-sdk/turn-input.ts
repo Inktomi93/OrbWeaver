@@ -152,7 +152,7 @@ function extractTrailingSystemRows(history: readonly ChatHistoryMessage[]): {
  * `User: <tool output>` — promoting attacker-influenced bytes (a fetched page, a databank row, a search hit)
  * from DATA the model may reason about to an INSTRUCTION apparently authored by the human, which is the
  * confusion role separation exists to prevent. TOTAL, not defaulted, so the recurrence is a COMPILE
- * error: a new `HISTORY_ROLES` member with no label here fails `tsc` instead of silently inheriting the user's
+ * error: a new `HistoryRole` member with no label here fails `tsc` instead of silently inheriting the user's
  * voice (the §5.5 mapped-Record dispatch shape).
  *
  * The labels announce a SEED FRAME rather than a line in a flattened blob, so a label is no longer a boundary
@@ -165,7 +165,7 @@ const AGENT_ROW_LABELS: Record<ChatHistoryMessage["role"], string> = { user: "Us
  * role (the seed vocabulary has exactly two — {@link AgentSeedTurn}), and `announce` says whether the frame's text
  * must carry its own label. A role with no native frame (`tool`, `system`) can only ride as a `user` frame, so it
  * MUST announce itself or it wears the human's voice — the role-confusion the label map above exists to stop. A
- * new `HISTORY_ROLES` member fails `tsc` here instead of silently inheriting `user`.
+ * new `HistoryRole` member fails `tsc` here instead of silently inheriting `user`.
  *
  * `announce` governs the TEXT half only. A tool exchange that rides as real `tool_use`/`tool_result` blocks
  * needs no label at all — the wire carries the role — and {@link seedBlocksFor} stamps one only on what is

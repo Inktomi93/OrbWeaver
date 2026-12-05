@@ -186,7 +186,7 @@ const HISTORY_MESSAGE_PLUMBING = {
   role: "the row's speaker role, which the route's message shape carries",
   content: "the row's parts, whose drops the converters name per part",
   toolExchange: "a within-turn tool exchange marker the cache-depth axis reads; nothing on the wire",
-  providerOptions: "the SDK message's own provider options, which every route's converter reads",
+  providerOptions: "the SDK message's own provider options, which the hosted routes' converters read",
 } as const satisfies Partial<Record<HistoryMessageKey, string>>;
 
 /** Every field a history row states to the model besides its role and parts. */
