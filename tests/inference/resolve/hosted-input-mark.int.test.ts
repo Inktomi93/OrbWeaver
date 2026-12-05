@@ -31,7 +31,7 @@ async function inputOf(providerId: string, model: string, rows: readonly Record<
   const baseUrl = providerId === "vllm" ? RUNTIME_ENDPOINT : null;
   const created = await root.services.connection.create({ principal, providerId, credentialId: credential.id, baseUrl, model });
   const { generation, leaves } = requireGenerationRead(
-    await root.services.connection.capabilities({ principal, connectionId: created.id, signal: new AbortController().signal }),
+    await root.services.connection.capabilities({ reach: "full", principal, connectionId: created.id, signal: new AbortController().signal }),
   );
   return { input: generation.input, guessed: generation.input.filter((member) => isGuessed(leafAt(leaves, ["input"], member))) };
 }
@@ -57,6 +57,11 @@ test("a hosted row that names audio or file keeps only the members a turn routes
 
 test("a hosted model a curated row describes guesses nothing", async () => {
   expect(await inputOf("google", "gemini-2.5-flash")).toEqual({ input: ["text", "image", "video"], guessed: [] });
+});
+
+test("a direct OpenAI chat model takes the images its model page states, and o3-mini states text only", async () => {
+  expect(await inputOf("openai", "gpt-4.1")).toEqual({ input: ["text", "image"], guessed: [] });
+  expect(await inputOf("openai", "o3-mini")).toEqual({ input: ["text"], guessed: [] });
 });
 
 test("an undescribed model on the user's own server opens to image and video, every member a guess", async () => {

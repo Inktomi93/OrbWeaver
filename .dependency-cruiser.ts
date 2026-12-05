@@ -979,8 +979,10 @@ const TEST_CONSTANT_HOMES = {
     "fetchOpenRouterCatalog: the keyless catalog read its suite drives over a scripted list, whose per-row skip report no inference door forwards",
   "packages/inference/src/catalog/endpoint.ts":
     "fetchEndpointModels: the hosted and llama.cpp list read its suite drives over a scripted list, whose per-row unknown-modality report no inference door forwards",
+  "packages/inference/src/capability/sources/curated/loader.ts":
+    "curatedRows: the curated rows a route and model read, which the sampler coverage suite and the authored-row sampler suite take each source's stated set from and which no inference door forwards apart from the folded capability",
   "packages/inference/src/capability/sources/measured/loader.ts":
-    "measuredRows: the measured-row lookup its suite drives over a route key the shipped OpenRouter provider has no second route for, which no inference door forwards",
+    "measuredRows: the measured-row lookup its suite drives over a route key the shipped OpenRouter provider has no second route for, and the measured sampler sets the sampler coverage suite reads, which no inference door forwards",
   "packages/inference/src/identity/model-key.ts":
     "modelKeyOf, sameModel, findModel and findSiblingModel: the model-key fold its unit, property and mutation suites drive over every spelling, which no inference door forwards because nothing outside the package keys a model",
   "packages/inference/src/capability/sources/sibling-route/openrouter.ts":

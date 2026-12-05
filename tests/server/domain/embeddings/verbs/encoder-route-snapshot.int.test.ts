@@ -41,7 +41,7 @@ test("runtime operation capabilities retain stateful chat and concrete embedding
     allowBackground: true,
   });
   const resolved = (
-    await app.runtime.resolve({ signal: new AbortController().signal, principal: ownerPrincipal, task: "chat", connectionId: stateful.id, cachedFacts: true })
+    await app.runtime.resolve({ signal: new AbortController().signal, principal: ownerPrincipal, task: "chat", connectionId: stateful.id, reach: "held" })
   ).resolved;
   expect(supportsManagedCompaction(resolved)).toBe(true);
   const snapshot = createResolveEmbeddingConnection(app.runtime, async () => ownerPrincipal);
@@ -60,7 +60,7 @@ test("runtime operation capabilities retain stateful chat and concrete embedding
           principal: ownerPrincipal,
           task: "embed",
           connectionId: remote.id,
-          cachedFacts: true,
+          reach: "held",
         })
       ).resolved,
     ),

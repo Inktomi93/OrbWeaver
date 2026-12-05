@@ -1,5 +1,5 @@
 import type { EmbeddingTask } from "@orb/contracts/embeddings";
-import type { ProviderId, Task } from "@orb/contracts/inference";
+import type { FactsReach, ProviderId, Task } from "@orb/contracts/inference";
 import { declaredCapabilitySchema, TASKS, taskDef } from "@orb/contracts/inference";
 import { CLAUDE_OAUTH_TOKEN_ENV } from "@orb/contracts/preset";
 import type { DbClient } from "@orb/db";
@@ -335,7 +335,7 @@ export async function fundingConnection<T extends Task>(args: {
   readonly providerId?: ProviderId;
   readonly model?: string;
   readonly baseUrl?: string | null;
-  readonly cachedFacts?: boolean;
+  readonly reach: FactsReach;
 }): Promise<Resolved<T>> {
   const { task } = args;
   const declared = declaredCapabilitySchema.parse({
@@ -358,7 +358,7 @@ export async function fundingConnection<T extends Task>(args: {
     task,
     connectionId: row.id,
     principal: await args.harness.principalFor(args.harness.ownerId),
-    ...(args.cachedFacts === undefined ? {} : { cachedFacts: args.cachedFacts }),
+    reach: args.reach,
   });
   return { ...resolved, task };
 }

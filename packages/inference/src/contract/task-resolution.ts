@@ -20,24 +20,12 @@ export interface DetectCache {
   readonly detectedServer: ResolverContext["detectedServer"];
 }
 
-/** How far a facts read reaches a server: `held` only the facts already held (nothing is dialed), `list` the model
- *  list and the reads that load no model (no per-model probe), `full` every warm a turn runs. */
-const FACTS_REACHES = ["held", "list", "full"] as const;
-export type FactsReach = (typeof FACTS_REACHES)[number];
-
 /** One resolve's arguments; `T` carries the task the caller asked for through to {@link ResolveOutcome}. */
 export type ResolveArgs<T extends Task = Task> = ResolveTaskParams & {
   readonly task: T;
   readonly signal: AbortSignal;
   /** A validated, uncommitted edit. Resolution still verifies the persisted row and its owner. */
   readonly previewConnection?: UserConnection | undefined;
-  /** Read only the server facts already held, in memory or in the persisted snapshot, and dial nothing. For a read-only
-   *  question asked before the user commits (the change preview): a host that does not answer must not hold it. A fact
-   *  never persisted degrades to the stated and curated facts. It outranks `listFacts`. */
-  readonly cachedFacts?: boolean | undefined;
-  /** Fetch the model list and the reads that load no model, never a per-model probe. The add flow asks what a server
-   *  states about a model it was just given, and a probe could load or wake that model. */
-  readonly listFacts?: boolean | undefined;
 };
 
 /** Whose daemon catalog a read names: the owner, the key it lists under, and the row whose sign-in decides that it can. */

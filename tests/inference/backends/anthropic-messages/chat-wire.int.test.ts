@@ -596,3 +596,16 @@ test("a classifier block is a filter finish with a refusal event carrying its ca
   const plain = await drive({ model: "claude-fable-5-1", reply: textReply });
   expect(plain.turn.events).toEqual([]);
 });
+
+test("a direct turn sends the temperature and top_k the user set on a model the probe measured, and none on one that refuses them", async () => {
+  const honoured = await drive({ model: "claude-sonnet-4-6", reply: textReply, params: { temperature: 0.7, topK: 40 } });
+  expect(honoured.sent.body["temperature"]).toBe(0.7);
+  expect(honoured.sent.body["top_k"]).toBe(40);
+  expect(warningCodes(honoured.turn.events)).not.toContain(WARNING_CODE.samplingKnobDropped);
+
+  // Positive control: a model whose API answers 400 for both carries neither, and the turn names the drop.
+  const refused = await drive({ model: "claude-opus-5", reply: textReply, params: { temperature: 0.7, topK: 40 } });
+  expect(refused.sent.body["temperature"]).toBeUndefined();
+  expect(refused.sent.body["top_k"]).toBeUndefined();
+  expect(warningCodes(refused.turn.events)).toContain(WARNING_CODE.samplingKnobDropped);
+});

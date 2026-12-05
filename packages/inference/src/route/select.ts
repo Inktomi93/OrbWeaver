@@ -7,8 +7,9 @@
 //
 // Nothing here names a model, a vendor or an api, and the user never chooses: a pinned connection and a one-route row
 // offer no routes, so their request is sent as it is. A pin is never moved: a pin that composes sends, fallback
-// included, and when its route cannot compose the turn, the row's other routes are composed only to say, as
-// data on the `uncomposable` refusal, whether `auto` would carry it. The Agent SDK arm carries a prompt rather than a
+// included, and the row's other routes are composed only to say what `auto` would do: on a pin that took a fallback,
+// the route that would give up nothing rides on the request and the turn names it in a warning; on a pin that cannot
+// compose the turn, the `uncomposable` refusal carries, as data, whether `auto` would carry it. The Agent SDK arm carries a prompt rather than a
 // history, so a turn never moves between it and a history route.
 
 import type { ChatApi } from "@orb/contracts/inference";
@@ -116,20 +117,32 @@ function composedOn(req: HistoryRequest, route: HistoryRoute, intentOn: IntentOn
   }
 }
 
-// The refusal when the pinned route cannot compose the turn, naming its collision and the first unpinned route, in row
-// order, that would carry it. A pin that composes, a fallback included, sends.
-function pinRefusal(
+// A pinned turn on its own route. A pin that composes sends, a fallback included; when it took a fallback, the first
+// other route, in row order, that would carry the turn with nothing given up rides on the request as its offer. A pin
+// that cannot compose is refused with its collision and the first unpinned route that would carry the turn.
+function pinnedSelection(
   req: HistoryRequest,
   unpinned: UnpinnedRoutes,
   reaches: (route: OfferedRoute) => boolean,
   intentOn: IntentOn | undefined,
-): ProviderError | undefined {
+): SelectedRequest {
   const own = composedOn(req, { ...req.connection, api: req.api }, intentOn);
-  if (own.ok) {
-    return;
+  const others = unpinned.filter(isHistoryRoute).filter(reaches);
+  if (!own.ok) {
+    const offer = chooseRoute(others, (route) => composedOn(req, route, intentOn));
+    return { ok: false, error: pinnedRefusalError({ api: req.api, refusal: own }, offer.ok ? offer.route.api : null, req.connection) };
   }
-  const offer = chooseRoute(unpinned.filter(isHistoryRoute).filter(reaches), (route) => composedOn(req, route, intentOn));
-  return pinnedRefusalError({ api: req.api, refusal: own }, offer.ok ? offer.route.api : null, req.connection);
+  if (own.fallbacks.length === 0) {
+    return { ok: true, request: req };
+  }
+  const clean = others.find((route) => {
+    if (route.api === req.api) {
+      return false;
+    }
+    const composed = composedOn(req, route, intentOn);
+    return composed.ok && composed.fallbacks.length === 0;
+  });
+  return { ok: true, request: clean === undefined ? req : { ...req, routeOffer: clean.api } };
 }
 
 /** The request addressed to the route the turn is sent on, or the refusal when the connection offers none that carries it. */
@@ -152,8 +165,7 @@ function selectRoute(req: ChatRequest, reaches: (route: OfferedRoute) => boolean
   }
   const { routes, unpinnedRoutes } = req.connection;
   if (routes === undefined) {
-    const error = unpinnedRoutes === undefined ? undefined : pinRefusal(req, unpinnedRoutes, reaches, intentOn);
-    return error === undefined ? { ok: true, request: req } : { ok: false, error };
+    return unpinnedRoutes === undefined ? { ok: true, request: req } : pinnedSelection(req, unpinnedRoutes, reaches, intentOn);
   }
   const candidates = routes.filter(isHistoryRoute).filter(reaches);
   if (candidates.length === 0) {

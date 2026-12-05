@@ -50,7 +50,7 @@ async function resolveChat(probes: Readonly<Record<string, Probe>>, requested: s
     baseUrl: `${SERVER_ROOT}/v1`,
     model: MODEL,
   });
-  await root.services.connection.resolve({ signal: new AbortController().signal, principal, task: "chat", connectionId: row.id });
+  await root.services.connection.resolve({ reach: "full", signal: new AbortController().signal, principal, task: "chat", connectionId: row.id });
 }
 
 test("a 400 refusal whose body is not JSON still states an embedder", async () => {

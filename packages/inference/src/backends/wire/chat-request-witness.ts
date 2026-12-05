@@ -37,6 +37,7 @@ const CHAT_REQUEST_PLUMBING = {
     "how the reply's inline reasoning splits: the openai-compat stream splitter reads it, and every other route leaves the split to the engine's post-hoc pass",
   terminalToolsAttached: "a marker derived from `tools`, read by the template-thinking rule and by the tools planner, which refuses an uncarried terminal set",
   toolRoundGate: "the caller's between-rounds callback, asked by the runtime that owns the tool loop",
+  routeOffer: "the route selector's answer on a pinned turn that took a fallback, which the compose names in a warning",
 } as const satisfies Partial<Record<ChatRequestKey, string>>;
 type ChatPlumbing = keyof typeof CHAT_REQUEST_PLUMBING;
 

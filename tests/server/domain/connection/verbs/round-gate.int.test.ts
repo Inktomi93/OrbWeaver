@@ -107,7 +107,7 @@ async function arrayConnection(root: ServerTestHarness): Promise<Awaited<ReturnT
     task: "chat",
     connectionId: row.id,
     principal,
-    cachedFacts: true,
+    reach: "held",
   });
   await root.settleBackground();
   return { ...resolved, task: "chat" };

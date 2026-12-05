@@ -33,7 +33,7 @@ export async function savedConnection(root: Awaited<ReturnType<typeof createServ
     task: "chat",
     connectionId: connection.id,
     principal,
-    cachedFacts: true,
+    reach: "held",
   });
   await root.settleBackground();
   return { ...resolved, task: "chat" };

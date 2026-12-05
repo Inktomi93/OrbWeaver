@@ -22,7 +22,7 @@ for (const replace of [false, true]) {
     const firstKey = "in-flight-first-funding-key";
     const replacementKey = "in-flight-replacement-funding-key";
     const key = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: firstKey });
-    const connection = await fundingConnection({ ownerCaller, harness, task: "embed", credentialId: key.id });
+    const connection = await fundingConnection({ reach: "full", ownerCaller, harness, task: "embed", credentialId: key.id });
     const held = fundingProvider.holdAuthenticationFailure();
     const call = app.runtime.executor.embed({ signal: new AbortController().signal, connection, input: "a rotation control" });
     const rejected = expect(call).toThrowProviderError("auth_failed");
@@ -83,7 +83,7 @@ test("opaque evidence cannot cross the credential owner boundary", async ({ app,
 
 test("a removed dispatched credential reports a miss without inventing a successful revoke", async ({ app, harness, db, ownerCaller, fundingProvider }) => {
   const key = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: "removed-dispatched-key" });
-  const connection = await fundingConnection({ ownerCaller, harness, task: "embed", credentialId: key.id });
+  const connection = await fundingConnection({ reach: "full", ownerCaller, harness, task: "embed", credentialId: key.id });
   const held = fundingProvider.holdAuthenticationFailure();
   const rejected = expect(
     app.runtime.executor.embed({ signal: new AbortController().signal, connection, input: "a removed credential control" }),

@@ -12,12 +12,12 @@ import type { ConnectionContext } from "../contract/service.ts";
 type KindRead = Parameters<ConnectionContext["runtime"]["modelTasks"]>[1];
 
 /** The tasks this row may be bound to — provider × the model's kind. */
-export async function servableTasks(ctx: Pick<ConnectionContext, "runtime">, row: UserConnection, read: KindRead = {}): Promise<readonly RoutableTask[]> {
+export async function servableTasks(ctx: Pick<ConnectionContext, "runtime">, row: UserConnection, read: KindRead): Promise<readonly RoutableTask[]> {
   return (await ctx.runtime.modelTasks(row, read)).filter(isRoutableTask);
 }
 
 /** The tasks "use for everything" binds: every task the row can serve AND fund. A background task on a row with
  *  the flag off is skipped, not refused — the user asked for everything it can serve, and it cannot serve that. */
-export async function everywhereTasks(ctx: Pick<ConnectionContext, "runtime">, row: UserConnection, read: KindRead = {}): Promise<readonly RoutableTask[]> {
+export async function everywhereTasks(ctx: Pick<ConnectionContext, "runtime">, row: UserConnection, read: KindRead): Promise<readonly RoutableTask[]> {
   return (await servableTasks(ctx, row, read)).filter((task) => canFund(row, task));
 }

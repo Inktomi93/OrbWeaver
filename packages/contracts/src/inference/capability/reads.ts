@@ -1,6 +1,12 @@
 // The capability READ helpers — the ONE spelling of every question a consumer asks a descriptor. A
 // `capability.<axis>?.` re-spelled outside this file is a second home: every such copy migrates here so the
 // SHAPE splice, the rpg fold-mount gate and the imagery edit belt read IDENTICAL facts.
+//
+// `requireGenerationRead` is the one projection of a capability and its facts into a `GenerationRead`. It throws a
+// plain `Error` on another kind, because contracts sits below `@orb/inference` and cannot throw its `ProviderError`:
+// a server read that already narrowed the kind calls it, and a miss is a program error. The turn path reads through
+// `generationReadOf` in `packages/inference/src/contract/resolved.ts`, which refuses with a `ProviderError` of kind
+// `invalid` first, so the turn's error mapping sees it, and then calls this projection.
 
 import { windowReplyCeiling } from "@orb/kit/tokens";
 import { z } from "zod";

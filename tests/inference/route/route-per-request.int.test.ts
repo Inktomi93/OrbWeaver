@@ -2,7 +2,7 @@
 // row order, and sends it on the first that yields a plan. Each case runs a shipped multi-route row through the real
 // resolver and the real executor, and reads which endpoint the turn reached; the other endpoint is unscripted, so a turn
 // sent there fails the case. A pinned connection and a one-route row are never moved; a pin's refusal says whether
-// auto would carry the turn.
+// auto would carry the turn, and a pin that sent with a fallback names the route auto would send it on whole.
 // @subject packages/inference/src/route/select.ts
 import type { ChatApi, ConflictRowId, DeclaredCapability, ProviderId } from "@orb/contracts/inference";
 import { declaredCapabilitySchema, providerIdSchema, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
@@ -247,6 +247,28 @@ test("a pinned connection is never moved: a tools turn its route cannot carry go
   // Control: the same ask on an auto row takes the Responses route that carries the tools, with nothing withdrawn.
   const auto = await send(GPT_TOOLS_ON_RESPONSES, { tools: [LOOKUP] }, "responses");
   expect(auto.turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.sdkUnsupportedTool)).toEqual([]);
+});
+
+/** The route-offer warnings a turn raised: the routes `auto` would have sent a pinned turn on. */
+function routeOffers(turn: ChatResult): readonly (ChatApi | undefined)[] {
+  return turn.events.flatMap((event) => (event.kind === "warning" && event.code === WARNING_CODE.pinnedRouteFellBack ? [event.autoApi] : []));
+}
+
+test("a pinned turn that gave something up names the route auto would send it on whole, once, and a pin that gave up nothing names none", async () => {
+  const pinned: Row = { ...GPT_TOOLS_ON_RESPONSES, api: "chat-completions" };
+  const withdrawn = await send(pinned, { tools: [LOOKUP] }, "chat-completions");
+  expect(routeOffers(withdrawn.turn)).toEqual(["responses"]);
+  // Control: the same pin with nothing withdrawn raises no offer.
+  expect(routeOffers((await send(pinned, {}, "chat-completions")).turn)).toEqual([]);
+});
+
+test("a pinned turn that gave something up names no route when every other route would give it up too", async () => {
+  const declared = declaredCapabilitySchema.parse({ kind: "generation", features: { detectServer: false }, generation: { input: ["text"], tools: null } });
+  const pinned: Row = { providerId: VLLM, model: "qwen3-32b", declared, api: "chat-completions" };
+  const withdrawn = await send(pinned, { tools: [LOOKUP] }, "chat-completions");
+  // The fallback itself is told; the offer is not, because no route of the row carries the tools.
+  expect(withdrawn.turn.events).toContainEqual(expect.objectContaining({ kind: "warning", code: WARNING_CODE.sdkUnsupportedTool }));
+  expect(routeOffers(withdrawn.turn)).toEqual([]);
 });
 
 test("an auto row whose every route cannot carry the tools sends on its first route without them, and cannot force a round", async () => {

@@ -239,6 +239,7 @@ export const PROVIDER_ADJUSTMENT_KINDS = [
   WARNING_CODE.toolChoiceDowngraded,
   WARNING_CODE.carryReasoningDowngraded,
   WARNING_CODE.cacheControlAdjusted,
+  WARNING_CODE.pinnedRouteFellBack,
   PROVIDER_COMPATIBILITY_MODE,
 ] as const;
 type ProviderAdjustmentKind = (typeof PROVIDER_ADJUSTMENT_KINDS)[number];
@@ -306,6 +307,8 @@ export interface ChatSettingsAdjustedWarning {
   sentCount?: number | undefined;
   /** Why banned phrases did not ride, when the user can act on it: a closed union, never the phrases. */
   cause?: BannedPhraseCause | undefined;
+  /** The route `auto` would have sent a pinned turn on (`pinned_route_fell_back`). */
+  autoApi?: ChatApi | undefined;
 }
 
 // The turn kinds a lifecycle bus event reports. One home (no inline re-spell across the three members).
@@ -712,6 +715,8 @@ export type ChatBusEvent =
       sentCount?: number | undefined;
       /** Why banned phrases did not ride, when the user can act on it: a closed union, never the phrases. */
       cause?: BannedPhraseCause | undefined;
+      /** The route `auto` would have sent a pinned turn on (`pinned_route_fell_back`): an enum literal, never a URL. */
+      autoApi?: ChatApi | undefined;
     }
   | { type: "warning"; chatId: ChatId; code: "image_feature_dropped"; aspectRatio?: ImageAspectRatio | undefined; seed?: number | undefined }
   // Host-only (see {@link REGEX_SCRIPT_NOT_APPLIED_CODE}): ids and enum literals, no name and no pattern text.

@@ -92,7 +92,7 @@ async function warmRouter(
     baseUrl: null,
     model: `deepseek/${DIRECT_MODEL}`,
   });
-  await first.services.connection.capabilities({ principal, connectionId: row.id, signal: new AbortController().signal });
+  await first.services.connection.capabilities({ reach: "full", principal, connectionId: row.id, signal: new AbortController().signal });
   const deepseek = await first.services.credentials.add({ principal, provider: "deepseek", key: RUNTIME_KEY });
   const connections = new Map<string, ConnectionId>();
   for (const model of direct) {
@@ -114,7 +114,7 @@ async function resolvedGeneration(root: ServerTestHarness, connectionId: Connect
     principal,
     task: "chat",
     connectionId,
-    cachedFacts: reach === "held",
+    reach,
   });
   return requireGenerationRead(resolved);
 }
@@ -126,7 +126,7 @@ async function directView(root: ServerTestHarness, providerId: "deepseek" | "ope
   const principal = await root.principalFor(root.ownerId);
   const credential = await root.services.credentials.add({ principal, provider: providerId, key: RUNTIME_KEY });
   const row = await root.services.connection.create({ principal, providerId, credentialId: credential.id, baseUrl: null, model });
-  return await root.services.connection.capabilities({ principal, connectionId: row.id, signal: new AbortController().signal });
+  return await root.services.connection.capabilities({ reach: "full", principal, connectionId: row.id, signal: new AbortController().signal });
 }
 
 async function directCapability(root: ServerTestHarness, providerId: "deepseek" | "openai", model: string): Promise<Capability> {
@@ -222,7 +222,7 @@ test("the router's own route keeps its advertised window and never reads a relat
     model: `deepseek/${DIRECT_MODEL}-20261201`,
     declared: { kind: "generation" },
   });
-  const view = await root.services.connection.capabilities({ principal, connectionId: dated.id, signal });
+  const view = await root.services.connection.capabilities({ reach: "full", principal, connectionId: dated.id, signal });
   expect(windowOf(requireGenerationRead(view))).toEqual(FLOOR_GUESS);
 });
 
@@ -263,7 +263,9 @@ test("an own-server row keeps its guessed window and input while the router's sn
     model: DIRECT_MODEL,
     declared: { kind: "generation", features: { detectServer: false } },
   });
-  const read = requireGenerationRead(await root.services.connection.capabilities({ principal, connectionId: own.id, signal: new AbortController().signal }));
+  const read = requireGenerationRead(
+    await root.services.connection.capabilities({ reach: "full", principal, connectionId: own.id, signal: new AbortController().signal }),
+  );
   expect(windowOf(read)).toEqual(FLOOR_GUESS);
   expect(present(leafAt(read.leaves, ["context", "window"])).attempts.map((attempt) => attempt.source)).not.toContain("sibling-route");
   // The router states text and image for the model; a row nobody described keeps the permissive posture instead.

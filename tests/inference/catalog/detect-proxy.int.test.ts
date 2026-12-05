@@ -153,7 +153,7 @@ async function resolveAt(routes: Routes, { model = MODEL, providerId = "custom-o
     declared: { kind: "generation" },
   });
   const outcome = await root.services.connection
-    .resolve({ signal: new AbortController().signal, principal, task: "chat", connectionId: row.id })
+    .resolve({ reach: "full", signal: new AbortController().signal, principal, task: "chat", connectionId: row.id })
     .catch(() => undefined);
   const stored = (await root.services.settings.getGlobalSetting(endpointDetectKey(BASE_URL)))?.value;
   return {
@@ -370,6 +370,7 @@ test("a connection's declared sampler envelope and antislop survive detection be
     declared: { kind: "generation", features: { samplerEnvelope: "vllm-xargs", antislop: true } },
   });
   const { resolved } = await root.services.connection.resolve({
+    reach: "full",
     signal: new AbortController().signal,
     principal,
     task: "chat",
@@ -563,6 +564,7 @@ test("after an update, an answer the earlier probes cached, naming a llama-swap 
   await using updated = await createServerHarness({ db: held.db, providerFetch: scripted.fetch, ...lineage });
   const before = scripted.asked.length;
   const { resolved } = await updated.services.connection.resolve({
+    reach: "full",
     signal: new AbortController().signal,
     principal: await updated.principalFor(updated.ownerId),
     task: "chat",
@@ -597,7 +599,13 @@ test("after a restart, Inspect drops the model's cached upstream answer, so the 
       declared: { kind: "generation" },
     });
     rowId = row.id;
-    const { resolved } = await first.services.connection.resolve({ signal: new AbortController().signal, principal, task: "chat", connectionId: row.id });
+    const { resolved } = await first.services.connection.resolve({
+      reach: "full",
+      signal: new AbortController().signal,
+      principal,
+      task: "chat",
+      connectionId: row.id,
+    });
     // Positive control: the first process read the model's server as Ollama.
     expect(resolved.features.modelInfoApi).toBe("ollama");
   }
@@ -605,7 +613,13 @@ test("after a restart, Inspect drops the model's cached upstream answer, so the 
   await using second = await createServerHarness({ db: held.db, providerFetch: scripted.fetch, ...lineage });
   const principal = await second.principalFor(second.ownerId);
   await second.services.connection.inspectEndpoint({ principal, connectionId: rowId, signal: new AbortController().signal });
-  const { resolved } = await second.services.connection.resolve({ signal: new AbortController().signal, principal, task: "chat", connectionId: rowId });
+  const { resolved } = await second.services.connection.resolve({
+    reach: "full",
+    signal: new AbortController().signal,
+    principal,
+    task: "chat",
+    connectionId: rowId,
+  });
 
   expect(resolved.features.modelInfoApi).toBeUndefined();
   expect(resolved.features.strictJson).toBe(apiBlockOf(VLLM_PROVIDER_ID)?.strictJson);
@@ -632,12 +646,13 @@ async function resolveAfterStop(upstreamList: Route): Promise<Pick<Resolution, "
       declared: { kind: "generation" },
     });
     rowId = row.id;
-    await first.services.connection.resolve({ signal: new AbortController().signal, principal, task: "chat", connectionId: row.id });
+    await first.services.connection.resolve({ reach: "full", signal: new AbortController().signal, principal, task: "chat", connectionId: row.id });
   }
   state = "stopped";
   await using second = await createServerHarness({ db: held.db, providerFetch: scripted.fetch, ...lineage });
   const before = scripted.asked.length;
   const { resolved } = await second.services.connection.resolve({
+    reach: "full",
     signal: new AbortController().signal,
     principal: await second.principalFor(second.ownerId),
     task: "chat",

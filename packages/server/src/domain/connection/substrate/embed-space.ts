@@ -7,7 +7,7 @@
 // target whether anything moved, falling back to it moves nothing.
 
 import type { Principal } from "@orb/contracts/identity";
-import type { EmbedTargetRefusal, RoutableTask, UserConnection } from "@orb/contracts/inference";
+import type { EmbedTargetRefusal, FactsReach, RoutableTask, UserConnection } from "@orb/contracts/inference";
 import { EMBED_SPACE_FIELDS, servesImageVectors } from "@orb/contracts/inference";
 import type { UserConnectionId, UserId } from "@orb/kit/ids";
 import { connectionFingerprint, isUnresolvableBinding } from "#primitives/embedding-generation";
@@ -40,19 +40,19 @@ export async function vectorSpacesOf(ctx: SpaceResolveCtx, principal: Principal)
 /** One vector task's space and whether its encoder embeds pixels, through the bound connection or, when
  *  `connectionId` names one, through that row as if it were bound. A resolve REFUSAL is a legitimate reading of
  *  "no space" — an unbound, unservable or unfundable task has no vectors to strand — so it folds to `null`
- *  rather than failing the write that asked. `cachedFacts` reads the server facts already cached and dials nothing. */
+ *  rather than failing the write that asked. A `held` reach reads the server facts already cached and dials nothing. */
 export async function vectorResolutionOf(
   ctx: SpaceResolveCtx,
   principal: Principal,
   task: RoutableTask,
   through: {
     readonly connectionId?: UserConnectionId | undefined;
-    readonly cachedFacts?: boolean;
+    readonly reach: FactsReach;
     readonly previewConnection?: UserConnection;
     readonly signal: AbortSignal;
   },
 ): Promise<{ readonly space: EmbedSpace; readonly servesImages: boolean } | null> {
-  const { connectionId, cachedFacts = false } = through;
+  const { connectionId, reach } = through;
   // A binding that cannot resolve is the "no space" answer this comparison needs; any other failure fails the write.
   try {
     const { resolved } = await ctx.runtime.resolve({
@@ -60,7 +60,7 @@ export async function vectorResolutionOf(
       principal,
       signal: through.signal,
       ...(connectionId === undefined ? {} : { connectionId }),
-      ...(cachedFacts ? { cachedFacts } : {}),
+      reach,
       ...(through.previewConnection === undefined ? {} : { previewConnection: through.previewConnection }),
     });
     if (resolved.capability.kind !== "embedding") {
@@ -83,7 +83,7 @@ export async function vectorResolutionOf(
 
 /** One vector task's space — {@link vectorResolutionOf} without the pixel question. */
 async function vectorSpaceOf(ctx: SpaceResolveCtx, principal: Principal, task: RoutableTask, signal: AbortSignal): Promise<EmbedSpace | null> {
-  return (await vectorResolutionOf(ctx, principal, task, { signal }))?.space ?? null;
+  return (await vectorResolutionOf(ctx, principal, task, { signal, reach: "full" }))?.space ?? null;
 }
 
 /** Did one task's space move? Encoder identity or width — the trigger's whole condition, in one place. */

@@ -22,6 +22,7 @@ import type {
   ChatApi,
   EndpointFeatures,
   FactSource,
+  FactsReach,
   ModelInfoApi,
   ModelKind,
   ProviderDef,
@@ -74,7 +75,7 @@ import type { Mirror } from "../contract/catalog.ts";
 import { ProviderError } from "../contract/errors.ts";
 import type { OfferedRoute, OfferedRoutes, Resolved, UnpinnedRoutes } from "../contract/resolved.ts";
 import type { EndpointModel } from "../contract/runtime.ts";
-import type { FactsReach, ResolveArgs, ResolveOutcome, ResolverContext } from "../contract/task-resolution.ts";
+import type { ResolveArgs, ResolveOutcome, ResolverContext } from "../contract/task-resolution.ts";
 import { planTokenCount } from "../plan/tokens.ts";
 import {
   behaveAs,
@@ -298,14 +299,6 @@ async function warmFor(
   await ctx.warmEndpoint(connection, provider, credential.secret, { modelProbes: reach === "full" });
 }
 
-/** The reach a read's args ask for; nothing is dialed when both lesser reads are named. */
-function factsReachOf(args: Pick<ResolveArgs, "cachedFacts" | "listFacts">): FactsReach {
-  if (args.cachedFacts === true) {
-    return "held";
-  }
-  return args.listFacts === true ? "list" : "full";
-}
-
 async function connectionFor(ctx: ResolverContext, args: ResolveArgs): Promise<UserConnection> {
   const funder = args.principal.userId;
   let connectionId = args.connectionId ?? null;
@@ -437,7 +430,7 @@ function catalogMirrorOf(ctx: ResolverContext, provider: ProviderDef, connection
   return baseUrl === null ? undefined : ctx.endpointModels(baseUrl, modelInfoApiOf(ctx, provider, connection), endpointMirrorTenant(connection));
 }
 
-/** The row whose facts a `cachedFacts` read reads, with every mirror it reads loaded from its persisted snapshot (the
+/** The row whose facts a `held` read reads, with every mirror it reads loaded from its persisted snapshot (the
  *  router's catalog among them, which the sibling-route tier reads): what a warm would read first, so a restarted
  *  process agrees with the write that warms. Nothing is dialed. */
 async function heldFacts(ctx: ResolverContext, provider: ProviderDef, connection: UserConnection): Promise<ProviderDef> {
@@ -478,7 +471,7 @@ function kindFactsHeld(ctx: ResolverContext, registered: ProviderDef, behaved: P
 /** The kind a row's model is, as the resolver will read it: the catalog warmed first as far as `reach` goes (`held`: only
  *  the facts already held, with no dial), then the declaration, the catalog and the curated rows. `undefined` when no
  *  evidence states one; the row's provider not being registered for its owner reads the same. */
-export async function discoveredKind(ctx: ResolverContext, connection: UserConnection, reach: FactsReach = "full"): Promise<ModelKind | undefined> {
+export async function discoveredKind(ctx: ResolverContext, connection: UserConnection, reach: FactsReach): Promise<ModelKind | undefined> {
   const provider = ctx.registry.get(connection.providerId, connection.ownerId);
   if (provider === undefined) {
     return;
@@ -687,20 +680,20 @@ function connectionCapability(
 export async function modelTasks(
   ctx: ResolverContext,
   connection: UserConnection,
-  options: { readonly cachedFacts?: boolean | undefined; readonly coldAs?: ModelKind | undefined; readonly listWhenCold?: boolean | undefined } = {},
+  options: { readonly reach: FactsReach; readonly coldAs?: ModelKind | undefined; readonly listWhenCold?: boolean | undefined },
 ): Promise<readonly Task[]> {
   const provider = ctx.registry.get(connection.providerId, connection.ownerId);
   if (provider === undefined) {
     return [];
   }
-  const reach = factsReachOf(options);
+  const { reach } = options;
   let behaved = reach === "held" ? await heldFacts(ctx, provider, connection) : await warmedOrCached(ctx, provider, connection, reach);
   let held = connection.declared?.kind !== undefined || kindFactsHeld(ctx, provider, behaved, connection);
   if (!held && options.listWhenCold === true) {
     behaved = await warmedOrCached(ctx, provider, connection, "list");
     held = kindFactsHeld(ctx, provider, behaved, connection);
   }
-  const kind = (!held && options.cachedFacts === true ? options.coldAs : undefined) ?? statedKind(ctx, { provider: behaved, connection }) ?? "generation";
+  const kind = (!held && reach === "held" ? options.coldAs : undefined) ?? statedKind(ctx, { provider: behaved, connection }) ?? "generation";
   // The ceiling is the REGISTERED row's, not the detected server's: detection states facts, never the tasks a
   // deployment's row declares it serves.
   const tasks = connectionTasks(provider, kind);
@@ -744,7 +737,7 @@ async function resolveTaskFold<T extends Task>(
   // Every fact read below goes through the behaved row; identity (`providerId`, `provider`, the credential and every
   // refusal's wording), the route list and the task ceiling stay the registered row's — detection never widens what a
   // deployment's own row declares.
-  const { behaved, credential } = await warmFacts(ctx, provider, connection, factsReachOf(args));
+  const { behaved, credential } = await warmFacts(ctx, provider, connection, args.reach);
   const kind = kindOf(ctx, { task: args.task, provider: behaved, connection });
   const baselineKind = includeBaseline ? kindOf(ctx, { task: args.task, provider: behaved, connection, includeDeclared: false }) : undefined;
   const served = connectionTasks(provider, kind);

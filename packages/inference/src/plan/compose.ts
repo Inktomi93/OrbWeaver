@@ -18,7 +18,7 @@ import type {
   Wire,
   WireSchemaViolation,
 } from "@orb/contracts/inference";
-import { CONFLICT_ROW_IDS, describeWireSchemaViolation, WIRES } from "@orb/contracts/inference";
+import { CONFLICT_ROW_IDS, describeWireSchemaViolation, WARNING_CODE, WIRES } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatTool } from "../contract/chat.ts";
@@ -346,6 +346,9 @@ export interface ComposeAsk {
   /** The turn's resolved cache policy (`plan/cache.ts`). The backend resolves it before compose because its own
    *  prompt layout reads it (the openai-compat split system block), and that layout decides `endsOnAssistant`. */
   readonly cache: ResolvedCachePolicy;
+  /** The route `auto` would carry this pinned turn on with nothing given up, from the route selector: a fallback the
+   *  pinned route takes names it. */
+  readonly routeOffer?: ChatApi | undefined;
 }
 
 /** The carriers a structured candidate rules out. */
@@ -581,8 +584,23 @@ export function composeTurn<A extends ChatApi>(
       ...chosenTools.warnings,
       ...plan.downgrades,
       ...fallbacks.map(fallbackWarning),
+      ...routeOfferWarnings(ask.routeOffer, fallbacks),
     ],
   };
+}
+
+// A pinned turn that gave something up says once which route would have given up nothing; the pin still sends.
+function routeOfferWarnings(offer: ChatApi | undefined, fallbacks: readonly Fallback[]): ComposedTurn<ChatApi>["warnings"] {
+  if (offer === undefined || fallbacks.length === 0) {
+    return [];
+  }
+  return [
+    {
+      code: WARNING_CODE.pinnedRouteFellBack,
+      message: `the pinned route gave up ${fallbacks.map((fallback) => fallback.axis).join(", ")}; auto would send this turn on ${offer} with nothing given up`,
+      autoApi: offer,
+    },
+  ];
 }
 
 function sizesOf<A extends ChatApi>(lists: Lists<A>): Search["sizes"] {

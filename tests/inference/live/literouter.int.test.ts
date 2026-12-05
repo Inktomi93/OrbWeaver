@@ -126,8 +126,8 @@ test(
 
       const credential = await root.services.credentials.add({ principal, provider: PROVIDER, key });
       const row = await root.services.connection.create({ principal, providerId: PROVIDER, credentialId: credential.id, baseUrl: null, model: IMAGE_MODEL });
-      await root.services.connection.capabilities({ principal, connectionId: row.id, signal });
-      const { resolved } = await root.app.runtime.resolve({ signal, principal, task: "generateImage", connectionId: row.id, cachedFacts: true });
+      await root.services.connection.capabilities({ reach: "full", principal, connectionId: row.id, signal });
+      const { resolved } = await root.app.runtime.resolve({ signal, principal, task: "generateImage", connectionId: row.id, reach: "held" });
       const result = await root.app.runtime.executor.generateImage({
         signal,
         connection: { ...resolved, task: "generateImage" },

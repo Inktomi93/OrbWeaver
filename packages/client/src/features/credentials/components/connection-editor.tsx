@@ -154,7 +154,7 @@ function AvailableConnectionEditorBody({
   readonly provider: ProviderDef;
   readonly providers: readonly ProviderDef[];
 }): ReactElement {
-  const { data: capabilityView } = useSuspenseQuery(trpc.connection.capabilities.queryOptions({ connectionId }));
+  const { data: capabilityView } = useSuspenseQuery(trpc.connection.capabilities.queryOptions({ connectionId, reach: "full" }));
   // The Advanced rows read their source from the resolver's explanation of the task the explain block shows, the same
   // cached answer, so a fact never names one source in the block and another in its row; a row reads an explanation of
   // its own kind only. The pick is plain state, so the picker names

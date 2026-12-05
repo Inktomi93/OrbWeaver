@@ -493,6 +493,9 @@ export const generationCapabilitySchema = z
         /** The route sends the window with each request, whether or not the server states a trained maximum. A route that
          *  sends one never runs below {@link SETTABLE_WINDOW_FLOOR}; read through `windowFloorRaises`. */
         sendsWindow: z.boolean().optional(),
+        /** The model's trained maximum, where the server's list states one. The window never exceeds it, and a surface
+         *  that shows a guessed window shows this beside it, so the user sees how far a declared window can go. */
+        trained: z.int().positive().optional(),
       })
       .strip(),
     /** The route shortens the chat on the provider's side when a preset asks (`providerContextCompression`). A

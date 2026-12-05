@@ -46,7 +46,7 @@ async function verifiedKey(
     task: "chat",
     connectionId: connection.id,
     principal,
-    cachedFacts: true,
+    reach: "held",
   });
   await expect(root.app.runtime.diagnostics.verifyAuth({ signal: new AbortController().signal, connection: resolved })).rejects.toThrow(SDK_REFUSAL);
   await root.settleBackground();

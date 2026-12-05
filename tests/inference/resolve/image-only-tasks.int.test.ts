@@ -88,7 +88,7 @@ test("a Chat binding made before the list said the model makes images reads unav
   up.list = true;
   // Past the mirror's hold on the failed read, so the next read asks the server again.
   root.clock.advance(MS_PER_MINUTE);
-  await root.services.connection.capabilities({ principal, connectionId: row.id, signal: new AbortController().signal, listFacts: true });
+  await root.services.connection.capabilities({ principal, connectionId: row.id, signal: new AbortController().signal, reach: "list" });
   const chat = (await root.services.connection.listBindings({ principal, signal: new AbortController().signal })).find((view) => view.task === "chat");
   expect({ bound: chat?.binding?.connectionId, resolved: chat?.resolved, cause: chat?.unavailableCause }).toEqual({
     bound: row.id,

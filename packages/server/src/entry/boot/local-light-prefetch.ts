@@ -43,7 +43,7 @@ export interface LocalLightPrefetchPlanDeps {
  *  failure is logged and treated the same — the prefetch is an optimization and must never fail a boot. */
 async function localLightModelFor(deps: LocalLightPrefetchPlanDeps, principal: Principal, task: RoutableTask): Promise<LocalLightModel | null> {
   try {
-    const { resolved } = await deps.resolve({ task, principal, signal: deps.signal });
+    const { resolved } = await deps.resolve({ task, principal, signal: deps.signal, reach: "full" });
     if (resolved.provider.id !== LOCAL_LIGHT_PROVIDER_ID) {
       return null;
     }
@@ -94,7 +94,7 @@ export function createSearchModelReadiness(deps: SearchModelReadinessDeps): Sear
       const principal = await deps.principalOf(ownerId);
       // A reranker that will not resolve is the search's to report: its rerank degrade logs the failure and keeps the
       // vector order, so this read logs it at debug only and lets the search run.
-      const outcome = await deps.resolve({ task: "rerank", principal, signal }).catch((err: unknown) => {
+      const outcome = await deps.resolve({ task: "rerank", principal, signal, reach: "full" }).catch((err: unknown) => {
         if (!(err instanceof NoConnectionError)) {
           getLog(deps.logger).debug({ userId: ownerId, err: err instanceof Error ? err.message : String(err) }, "search readiness: reranker did not resolve");
         }

@@ -46,7 +46,7 @@ async function bindProxy(h: ChatRoot, window: number | null): Promise<number> {
     declared: { kind: "generation", features: { detectServer: false }, ...(window === null ? {} : { generation: { context: { window } } }) },
   });
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });
-  const view = await h.caller.connection.capabilities({ connectionId: connection.id });
+  const view = await h.caller.connection.capabilities({ reach: "full", connectionId: connection.id });
   if (view.capability.kind !== "generation") {
     throw new Error("The proxy connection did not resolve a generation model");
   }
