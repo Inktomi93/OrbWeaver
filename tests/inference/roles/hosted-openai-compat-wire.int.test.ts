@@ -233,6 +233,37 @@ test.for(FRAME_KINDS)("a NanoGPT error frame with status $status fails the turn 
   expect(recorded).toHaveLength(1);
 });
 
+// A frame whose `status` is missing or not an HTTP status number names no class, so it stays a retryable server fault.
+const STATUSLESS_FRAMES = {
+  ["no status"]: { message: "Stopped.", code: "service_unavailable" },
+  ["a status spelled as text"]: { status: "503", message: "Stopped.", code: "service_unavailable" },
+} as const;
+
+test.for(Object.entries(STATUSLESS_FRAMES))("a NanoGPT error frame with %s fails the turn as a retryable server fault", async ([, error]) => {
+  const frames = [chunk({ role: "assistant", content: "Hel" }, null).data, { ...MID_STREAM_ERROR, error }];
+  const reply = (): Response =>
+    new Response(`${frames.map((entry) => `data: ${JSON.stringify(entry)}\n\n`).join("")}data: [DONE]\n\n`, {
+      headers: { "content-type": "text/event-stream" },
+    });
+  const recorded: RecordedRequest[] = [];
+  const settled = await settledProviderError(async () => {
+    using server = scriptedResponses([reply], recorded);
+    await using root = await createRuntimeRoot({ providerFetch: server.execute });
+    const connection = await wireConnection(root, { task: "chat", providerId: "nanogpt", model: "vendor/chat-model", capability: EFFORT_CAPABILITY });
+    return await root.app.runtime.executor.runChatTurn({
+      api: "chat-completions",
+      connection,
+      signal: new AbortController().signal,
+      params: {},
+      systemPrompt: { static: "You are a fixture.", dynamic: "" },
+      history: [USER_LINE],
+    });
+  });
+  expect(settled.error).toMatchObject({ kind: "server", retryable: true, apiErrorStatus: undefined });
+  expect(settled.error?.message).toContain(error.message);
+  expect(recorded).toHaveLength(1);
+});
+
 // Error bodies as each service answers them live: NanoGPT's nested object for a missing or wrong key, its bare
 // string plus convenience fields for an empty balance, and its nested refusal of an effort the model does not list;
 // LiteRouter's bare string for a wrong key.

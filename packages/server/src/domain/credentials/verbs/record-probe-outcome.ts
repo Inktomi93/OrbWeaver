@@ -12,7 +12,7 @@
 // SECURITY: a verdict judges the key material the probe SENT, carried as the resolve's opaque execution witness. A key
 // replaced while the probe was in flight was never checked, so the answer is `unchecked` and nothing is written; the
 // revoke and the clear also bind to that material in the statement itself, so a replace that lands between the read
-// and the write is left alone.
+// and the write is left alone and the check answers `unchecked`.
 
 import type { CredentialHealth, RecordProbeOutcomeParams } from "@orb/contracts/credentials";
 import { getLog } from "#foundation/observability";
@@ -42,8 +42,8 @@ async function applyOutcome(ctx: CredentialContext, args: Outcome, result: Crede
   const { captured, now } = args;
   const { ownerId, credentialId } = captured;
   if (result.status === "ok") {
-    if (args.revoked) {
-      await clearRevokedExecution(ctx.db, captured, now);
+    if (args.revoked && (await clearRevokedExecution(ctx.db, captured, now)).length === 0) {
+      return keyChanged(now);
     }
     ctx.healthThrottle.resetStrikes(credentialId);
     return { status: "ok", checkedAt: now };

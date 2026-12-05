@@ -1,8 +1,10 @@
 // @subject packages/server/src/domain/credentials/verbs/replace.ts
+// @subject packages/server/src/domain/credentials/verbs/remove.ts
 // An authenticated endpoint's model list is its key's: two keys on one server can reach two lists. Replacing the key
 // releases the list the old secret read, so the next read asks the new secret, and a read in flight when the key
-// changes never re-seeds the old secret's answer.
+// changes never re-seeds the old secret's answer. Removing the key drops the list it read from storage.
 import { requireGenerationRead } from "@orb/contracts/inference";
+import { CATALOG_SETTINGS_PREFIX } from "@orb/contracts/settings";
 import type { UserConnectionId, UserCredentialId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -77,7 +79,7 @@ async function keyedRow(root: ServerTestHarness): Promise<KeyedRow> {
 /** The window the connection's list read states: the add flow's limits read, served from the row's model list. */
 async function listedWindow(root: ServerTestHarness, connectionId: UserConnectionId): Promise<number> {
   const caller = await root.internalCallerFor(root.ownerId);
-  return requireGenerationRead(await caller.connection.capabilities({ connectionId, listFacts: true })).generation.context.window;
+  return requireGenerationRead(await caller.connection.capabilities({ connectionId, reach: "list" })).generation.context.window;
 }
 
 async function replaceKey(root: ServerTestHarness, credentialId: UserCredentialId, key: string): Promise<void> {
@@ -94,6 +96,25 @@ test("after a key is replaced, the next model list read states what the new secr
 
   await replaceKey(root, credentialId, NEW_KEY);
   expect(await listedWindow(root, connectionId)).toBe(NEW_WINDOW);
+});
+
+/** The stored model lists an admin's settings read shows under the catalog namespace for one key. */
+async function storedListKeys(root: ServerTestHarness, credentialId: UserCredentialId): Promise<string[]> {
+  const admin = await root.internalCallerFor(root.ownerId);
+  const { rows } = await admin.settings.listGlobalSettings();
+  return rows.map(({ key }) => key).filter((key) => key.startsWith(CATALOG_SETTINGS_PREFIX) && key.includes(credentialId));
+}
+
+test("removing a key drops the model list it read from the stored settings", async () => {
+  const server = keyedServer();
+  await using root = await createServerHarness({ secretBoxKey: SECRET_BOX_TEST_KEY, startJobs: false, providerFetch: server.fetch });
+  const { credentialId, connectionId } = await keyedRow(root);
+  expect(await listedWindow(root, connectionId)).toBe(OLD_WINDOW);
+  // Positive control: the list the key read is stored under its key.
+  expect(await storedListKeys(root, credentialId)).not.toEqual([]);
+
+  await root.services.credentials.remove({ principal: await root.principalFor(root.ownerId), credentialId });
+  expect(await storedListKeys(root, credentialId)).toEqual([]);
 });
 
 test("a list read in flight while the key is replaced does not leave the old secret's list behind", async () => {

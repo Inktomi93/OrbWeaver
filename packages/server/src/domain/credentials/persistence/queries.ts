@@ -161,12 +161,13 @@ export function strikeCredentialExecution(db: Db, captured: CapturedCredentialEx
 }
 
 /** Clear a revocation only while the row holds the material an accepted execution sent: an answer about a replaced key
- *  says nothing about its replacement. */
-export function clearRevokedExecution(db: Db, captured: CapturedCredentialExecution, now: number): Promise<unknown> {
+ *  says nothing about its replacement. Returns the row it cleared, none when the key changed first. */
+export function clearRevokedExecution(db: Db, captured: CapturedCredentialExecution, now: number): Promise<{ id: UserCredentialId }[]> {
   return db
     .update(userCredentials)
     .set({ ...CLEARED_REVOCATION, updatedAt: now })
-    .where(and(eq(userCredentials.id, captured.credentialId), eq(userCredentials.ownerId, captured.ownerId), holdsMaterial(captured.sealed)));
+    .where(and(eq(userCredentials.id, captured.credentialId), eq(userCredentials.ownerId, captured.ownerId), holdsMaterial(captured.sealed)))
+    .returning({ id: userCredentials.id });
 }
 
 /** Whether a fetched row still holds the material an execution sent. */

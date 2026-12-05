@@ -2,7 +2,7 @@
 // A key an upstream echoes back with characters written as JSON string escapes, once or inside a JSON string that is
 // itself escaped, is removed by the exact-value scrub; only the run that spells the key changes, and escaped text that
 // spells no key is left as it was written.
-import { redactKnownSecrets, secretSafeRedactionMarker, secretScrubReach } from "@orb/kit/secret-redaction";
+import { redactKnownSecrets, secretSafeRedactionMarker, secretScrubReach, secretSpellingTail } from "@orb/kit/secret-redaction";
 import { expect, test } from "@orb/testkit/node";
 
 const KEY = "lane-escaped-fixture-key";
@@ -57,4 +57,16 @@ test("the over-read reach covers the widest spelling the scrub undoes", () => {
   const widest = jsonSpelled(KEY.replaceAll(/./gu, (unit) => firstUnitEscaped(unit)));
   expect(secretScrubReach([KEY])).toBeGreaterThanOrEqual(widest.length);
   expect(redactKnownSecrets(`x ${widest} y`, [KEY])).toBe(`x ${secretSafeRedactionMarker([KEY])} y`);
+});
+
+test.for(Object.entries(ECHOES))("a stream cut anywhere inside a key echoed with %s holds back the whole open spelling", ([, { before, spelled, secret }]) => {
+  for (let cut = 1; cut < spelled.length; cut += 1) {
+    expect(secretSpellingTail(`${before}${spelled.slice(0, cut)}`, [secret]), spelled.slice(0, cut)).toBe(cut);
+  }
+});
+
+test("a stream whose end opens no spelling of a key holds nothing back", () => {
+  expect(secretSpellingTail(String.raw`bad key sent, accent caf\u00e9, quote \"ok\"`, [KEY])).toBe(0);
+  // Positive control: the same text cut inside the key's first escaped character holds that cut.
+  expect(secretSpellingTail(String.raw`bad key sent \u006`, [KEY])).toBe(String.raw`\u006`.length);
 });

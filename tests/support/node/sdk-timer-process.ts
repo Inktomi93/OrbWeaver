@@ -81,6 +81,15 @@ for await (const line of lines) {
     }
     process.exit(7);
   }
+  if (prompt.includes("SDK_ESCAPED_DIAGNOSTIC")) {
+    // The key echoed with its first character as a JSON `\u` escape, the stream cut inside the escaped spelling.
+    const escaped = `${String.fromCodePoint(0x5c)}u${(token.codePointAt(0) ?? 0).toString(16).padStart(4, "0")}${token.slice(1)}`;
+    const release = once(process, "SIGUSR2");
+    process.stderr.write(`sdk-escaped-diagnostic: ${escaped.slice(0, 4)}`);
+    await release;
+    await new Promise((resolve) => process.stderr.write(`${escaped.slice(4)} complete\n`, resolve));
+    process.exit(7);
+  }
   if (prompt.includes("SDK_OVERLAP_DIAGNOSTIC")) {
     const release = once(process, "SIGUSR2");
     process.stderr.write(`sdk-overlap-diagnostic: ${token.repeat(63)}${token.slice(0, 8)}`);

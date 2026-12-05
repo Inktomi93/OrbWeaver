@@ -180,6 +180,122 @@ export function secretScrubReach(secrets: readonly string[]): number {
   return longest * ESCAPE_WIDTH ** ESCAPE_DEPTH;
 }
 
+/** The code unit at an index of some escaping level of a text, or undefined past its end. */
+type Units = (index: number) => string | undefined;
+
+const HEX_DIGIT = /^[0-9a-fA-F]$/;
+const UNICODE_OPENER = "\\u";
+const UNICODE_HEX_UNITS = ESCAPE_WIDTH - UNICODE_OPENER.length;
+/** A backslash and the one character it escapes. */
+const SIMPLE_ESCAPE_WIDTH = 2;
+
+/** The code unit the four hex digits from `at` spell; `null` when they are not four hex digits, undefined when the text
+ *  ends inside them. */
+function unicodeEscape(below: Units, at: number): string | null | undefined {
+  let hex = "";
+  while (hex.length < UNICODE_HEX_UNITS) {
+    const digit = below(at + hex.length);
+    if (digit === undefined) {
+      return undefined;
+    }
+    if (!HEX_DIGIT.test(digit)) {
+      return null;
+    }
+    hex += digit;
+  }
+  return String.fromCharCode(Number.parseInt(hex, 16));
+}
+
+/** The decoded code unit that starts at `read` and how many units of the level below spell it, read the way
+ *  {@link decodeEscapes} reads them; undefined when the text ends there or inside an escape. */
+function unitAt(below: Units, read: number): { readonly unit: string; readonly width: number } | undefined {
+  const unit = below(read);
+  if (unit !== "\\") {
+    return unit === undefined ? undefined : { unit, width: 1 };
+  }
+  const kind = below(read + 1);
+  if (kind === undefined) {
+    return undefined;
+  }
+  const simple = SIMPLE_ESCAPES.get(kind);
+  if (simple !== undefined) {
+    return { unit: simple, width: SIMPLE_ESCAPE_WIDTH };
+  }
+  const decoded = kind === "u" ? unicodeEscape(below, read + UNICODE_OPENER.length) : null;
+  if (decoded === undefined) {
+    return undefined;
+  }
+  return decoded === null ? { unit, width: 1 } : { unit: decoded, width: ESCAPE_WIDTH };
+}
+
+/**
+ * One level of JSON string escapes undone on demand, so a comparison that fails early decodes only what it compared. An
+ * escape the text ends inside ends the decoded text: the next chunk may finish it.
+ */
+function unescapedUnits(below: Units): Units {
+  const out: string[] = [];
+  let read = 0;
+  let ended = false;
+  return (index) => {
+    while (out.length <= index && !ended) {
+      const next = unitAt(below, read);
+      if (next === undefined) {
+        ended = true;
+      } else {
+        out.push(next.unit);
+        read += next.width;
+      }
+    }
+    return out[index];
+  };
+}
+
+/** Whether `units` end before they differ from `literal`: they can be the first part of its spelling. */
+function endsInside(units: Units, literal: string): boolean {
+  for (let index = 0; index < literal.length; index += 1) {
+    const unit = units(index);
+    if (unit === undefined) {
+      return true;
+    }
+    if (unit !== literal.charAt(index)) {
+      return false;
+    }
+  }
+  return false;
+}
+
+/** Whether `source` can be the first part of a spelling of a literal at some escaping level the scrub undoes. */
+function opensLiteral(source: Units, literals: readonly string[]): boolean {
+  let units = source;
+  for (let depth = 0; depth <= ESCAPE_DEPTH; depth += 1) {
+    const level = units;
+    if (literals.some((literal) => endsInside(level, literal))) {
+      return true;
+    }
+    units = unescapedUnits(level);
+  }
+  return false;
+}
+
+/**
+ * How many trailing code units of an already scrubbed `text` a streaming reader must hold back until more text or the
+ * end of the stream arrives: the longest tail that can begin a spelling of a known literal, raw or escaped up to
+ * {@link ESCAPE_DEPTH} levels, cut anywhere including inside an escape. A stream that publishes such a tail before the
+ * rest arrives has published key material no later scrub can recall, because the next chunk alone spells no literal.
+ */
+export function secretSpellingTail(text: string, secrets: readonly string[]): number {
+  const literals = secretRedactionLiterals(secrets);
+  // A spelling opens with its literal's first code unit, or with the backslash of an escape.
+  const openers = new Set(["\\", ...literals.map((literal) => literal.charAt(0))]);
+  for (let start = Math.max(0, text.length - secretScrubReach(secrets)); start < text.length; start += 1) {
+    const tail: Units = (index) => (start + index < text.length ? text.charAt(start + index) : undefined);
+    if (openers.has(text.charAt(start)) && opensLiteral(tail, literals)) {
+      return text.length - start;
+    }
+  }
+  return 0;
+}
+
 /** Remove every non-empty known literal — in its raw and JSON-escaped spellings, and in any spelling up to
  *  {@link ESCAPE_DEPTH} levels of JSON string escaping — and verify the result before it may leave the trust boundary.
  *  The verification reads the SAME expanded set at every level, or it is blind to exactly the class the removal just

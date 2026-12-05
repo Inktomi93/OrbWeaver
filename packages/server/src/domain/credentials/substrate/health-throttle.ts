@@ -35,5 +35,10 @@ export function createCredentialHealthThrottle(): CredentialHealthThrottle {
     cache.clearHealthStrikes(credentialId);
   }
 
-  return { beginProbe, recordStrike, resetStrikes, [Symbol.dispose]: () => cache[Symbol.dispose]() };
+  function forgetKey(credentialId: UserCredentialId): void {
+    cache.forgetHealthCheck(credentialId);
+    cache.clearHealthStrikes(credentialId);
+  }
+
+  return { beginProbe, recordStrike, resetStrikes, forgetKey, [Symbol.dispose]: () => cache[Symbol.dispose]() };
 }
