@@ -50,8 +50,8 @@ export const WARNING_CODE = {
   // cannot keep a prefix edit from failing the turn (`capability.reasoning.prefixEditSafe`), so thinking rides
   // back only inside the turn's own tool loop, where the prefix does not change.
   carryReasoningDowngraded: "carry_reasoning_downgraded",
-  // A CONTENT prefill with thinking on ⇒ an empty reply on a server whose folded
-  // `features.prefillSuppressesThinking` says so; the prefill wins and the thinking toggle is dropped.
+  // A CONTENT prefill with thinking on: an empty reply on a server whose folded `features.prefillSuppressesThinking`
+  // says so, or a 400 on an Anthropic model that takes a prefill; the prefill wins and thinking is off for the turn.
   reasoningDroppedForPrefill: "reasoning_dropped_for_prefill",
   // The authored chain of thought (`prefillReasoning`) found no stamped continue row to ride: the turn ends
   // elsewhere, prefill is off for it, the user owns the `messages` array, or the route models no continue.
