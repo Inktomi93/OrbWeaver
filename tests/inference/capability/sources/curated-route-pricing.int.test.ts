@@ -7,7 +7,7 @@
 // A route the vendor prices flat carries one set of rates at every prompt length, read from the same pages on the same date,
 // and a turn on it records an estimated cost from them.
 import { ratesFor } from "@orb/contracts/inference";
-import { present } from "@orb/testkit/iso";
+import { createFrozenClock, FROZEN_AT_MS, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { driveChat } from "../../conformance/runtime.fixtures.ts";
 import { createRuntimeRoot, wireConnection } from "../../roles/runtime.fixtures.ts";
@@ -69,8 +69,8 @@ test.for(ROUTES)("$name: a resolve carries the curated price, and the threshold 
   const pricing = present(resolved.features.pricing);
 
   expect(pricing.tiers).toHaveLength(1);
-  expect(ratesFor(pricing, threshold)).toEqual(short);
-  expect(ratesFor(pricing, threshold + 1)).toEqual(long);
+  expect(ratesFor(pricing, threshold, FROZEN_AT_MS)).toEqual(short);
+  expect(ratesFor(pricing, threshold + 1, FROZEN_AT_MS)).toEqual(long);
 });
 
 test("a price the user declares outranks the curated one, and a model the vendor prices flat carries none", async () => {
@@ -168,12 +168,39 @@ test("every flat Gemini route carries the Standard paid-tier rates the page list
   }
 });
 
-test("a Gemini model whose price splits by input kind or steps on a date carries none, rather than a rate that misbills part of its turns", async () => {
+// Each model's text, image and video rate beside its audio rate, input and cache read, then output, Standard paid tier
+// per 1M tokens, read from ai.google.dev/gemini-api/docs/pricing 2026-12-05.
+type GeminiAudioRow = readonly [model: string, input: number, cacheRead: number, audioInput: number, audioCacheRead: number, output: number];
+
+const GEMINI_AUDIO_SPLIT: readonly GeminiAudioRow[] = [
+  ["gemini-3-flash-preview", 0.5, 0.05, 1, 0.1, 3],
+  ["gemini-3.1-flash-lite", 0.25, 0.025, 0.5, 0.05, 1.5],
+  ["gemini-2.5-flash-lite", 0.1, 0.01, 0.3, 0.03, 0.4],
+];
+
+test("a Gemini model that bills audio input above text carries both rates", async () => {
   await using root = await createRuntimeRoot();
-  // Gemini 3 Flash Preview bills audio input at twice its text rate; Gemini 3.8 Flash states a second price from a later date.
-  for (const model of ["gemini-3-flash-preview", "gemini-3.8-flash"]) {
+  for (const [model, input, cacheRead, audioInput, audioCacheRead, output] of GEMINI_AUDIO_SPLIT) {
     const resolved = await wireConnection(root, { task: "chat", providerId: "google", model });
-    expect(resolved.features.pricing, model).toBeUndefined();
+    expect(resolved.features.pricing, model).toEqual({
+      inputPerMTok: input,
+      outputPerMTok: output,
+      cacheReadPerMTok: cacheRead,
+      inputByModality: { audio: { inputPerMTok: audioInput, cacheReadPerMTok: audioCacheRead } },
+    });
+  }
+});
+
+test("a Gemini model whose price steps on a date carries the price before it and the step", async () => {
+  await using root = await createRuntimeRoot();
+  for (const model of ["gemini-3.8-flash", "gemini-3.6-flash"]) {
+    const resolved = await wireConnection(root, { task: "chat", providerId: "google", model });
+    expect(resolved.features.pricing, model).toEqual({
+      inputPerMTok: 0.75,
+      outputPerMTok: 3.75,
+      cacheReadPerMTok: 0.075,
+      datedSteps: [{ from: "2027-01-01", inputPerMTok: 1.5, outputPerMTok: 7.5, cacheReadPerMTok: 0.15 }],
+    });
   }
 });
 
@@ -231,4 +258,50 @@ test("the OpenAI price is the direct route's: the same model through OpenRouter 
   await using root = await createRuntimeRoot();
   const routed = await wireConnection(root, { task: "chat", providerId: "openrouter", model: "openai/gpt-5.5" });
   expect(routed.features.pricing).toBeUndefined();
+});
+
+const GEMINI_ROUTE = { wire: "google-generative-ai", api: "google-generative-ai" } as const;
+const UNCACHED_TURN = { deltas: ["ok"], tokensIn: 1000, tokensOut: 500, stop: "stop" } as const;
+
+test("a Gemini turn that carried audio pays the audio rate on the audio tokens and the text rate on the rest", async () => {
+  // gemini-3.1-flash-lite: 600 x 0.25 + 400 x 0.5 + 500 x 1.5 = 1,100 micro-dollars.
+  const { turn } = await driveChat(GEMINI_ROUTE, {
+    providerId: "google",
+    model: "gemini-3.1-flash-lite",
+    script: {
+      ...UNCACHED_TURN,
+      promptModalities: [
+        { modality: "TEXT", tokenCount: 600 },
+        { modality: "AUDIO", tokenCount: 400 },
+      ],
+    },
+  });
+  expect(turn.usage.costUsd).toBeCloseTo(0.0011, 9);
+  expect(turn.usage.costProvenance).toBe("estimated");
+});
+
+test("a Gemini text turn on an audio-split price pays the text rate throughout", async () => {
+  // gemini-3.1-flash-lite: 1,000 x 0.25 + 500 x 1.5 = 1,000 micro-dollars.
+  const { turn } = await driveChat(GEMINI_ROUTE, {
+    providerId: "google",
+    model: "gemini-3.1-flash-lite",
+    script: { ...UNCACHED_TURN, promptModalities: [{ modality: "TEXT", tokenCount: 1000 }] },
+  });
+  expect(turn.usage.costUsd).toBeCloseTo(0.001, 9);
+  expect(turn.usage.costProvenance).toBe("estimated");
+});
+
+test("a Gemini turn on a stepped price pays the price in force on its own date", async () => {
+  // gemini-3.8-flash before 2027-01-01: 1,000 x 0.75 + 500 x 3.75 = 2,625 micro-dollars.
+  const before = await driveChat(GEMINI_ROUTE, { providerId: "google", model: "gemini-3.8-flash", script: UNCACHED_TURN });
+  expect(before.turn.usage.costUsd).toBeCloseTo(0.002_625, 9);
+  // From the step's first instant: 1,000 x 1.5 + 500 x 7.5 = 5,250 micro-dollars.
+  const after = await driveChat(GEMINI_ROUTE, {
+    providerId: "google",
+    model: "gemini-3.8-flash",
+    script: UNCACHED_TURN,
+    clock: createFrozenClock(Date.parse("2027-01-01T00:00:00Z")),
+  });
+  expect(after.turn.usage.costUsd).toBeCloseTo(0.005_25, 9);
+  expect(after.turn.usage.costProvenance).toBe("estimated");
 });

@@ -24,6 +24,14 @@ const FLAT_PRICES: readonly FlatPrice[] = [
   { model: "gemini-3.5-flash-lite", inputPerMTok: 0.3, outputPerMTok: 2.5, cacheReadPerMTok: 0.03 },
 ];
 
+/** The models whose audio input and its cache reads cost more than text, image and video input, per 1M tokens, Standard
+ *  paid tier; output is one rate. */
+const AUDIO_SPLIT_PRICES: readonly (FlatPrice & { readonly audio: { readonly inputPerMTok: number; readonly cacheReadPerMTok: number } })[] = [
+  { model: "gemini-3-flash-preview", inputPerMTok: 0.5, outputPerMTok: 3, cacheReadPerMTok: 0.05, audio: { inputPerMTok: 1, cacheReadPerMTok: 0.1 } },
+  { model: "gemini-3.1-flash-lite", inputPerMTok: 0.25, outputPerMTok: 1.5, cacheReadPerMTok: 0.025, audio: { inputPerMTok: 0.5, cacheReadPerMTok: 0.05 } },
+  { model: "gemini-2.5-flash-lite", inputPerMTok: 0.1, outputPerMTok: 0.4, cacheReadPerMTok: 0.01, audio: { inputPerMTok: 0.3, cacheReadPerMTok: 0.03 } },
+];
+
 export const googleRows = [
   {
     match: {
@@ -522,4 +530,31 @@ export const googleRows = [
       },
     }),
   ),
+  ...AUDIO_SPLIT_PRICES.map(
+    ({ model, audio, ...rates }): CapabilityOverrideInput => ({
+      match: { model: `^(models/)?${model.replaceAll(".", "[-.]")}$`, provider: "google", wire: "google-generative-ai" },
+      features: { pricing: { ...rates, inputByModality: { audio } } },
+      evidence: {
+        tier: "curated",
+        dated: "2026-12-05",
+        cite: "https://ai.google.dev/gemini-api/docs/pricing, Standard paid tier per 1M tokens: one input and context-caching rate for text, image and video and a higher one for audio, one output rate (thinking included), each at every prompt length; the caching storage fee is not a per-token rate and is not carried",
+      },
+    }),
+  ),
+  {
+    match: { model: "^(models/)?gemini-3[-.][68]-flash$", provider: "google", wire: "google-generative-ai" },
+    features: {
+      pricing: {
+        inputPerMTok: 0.75,
+        outputPerMTok: 3.75,
+        cacheReadPerMTok: 0.075,
+        datedSteps: [{ from: "2027-01-01", inputPerMTok: 1.5, outputPerMTok: 7.5, cacheReadPerMTok: 0.15 }],
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-05",
+      cite: "https://ai.google.dev/gemini-api/docs/pricing#gemini-3.8-flash and #gemini-3.6-flash, Standard paid tier per 1M tokens: input $0.75, output $3.75 (thinking included) and context caching $0.075 through December 31, 2026; $1.50, $7.50 and $0.15 starting January 1, 2027, one rate each at every prompt length and input kind",
+    },
+  },
 ] as const satisfies readonly CapabilityOverrideInput[];

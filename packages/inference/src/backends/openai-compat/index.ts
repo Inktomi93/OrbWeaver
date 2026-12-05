@@ -121,9 +121,9 @@ export function createOpenAiCompatBackend(deps: OpenAiCompatBackendDeps): OpenAi
         await awake(req);
         return await chatTurn(req);
       },
-      embed: woken(awake, (req) => runOpenAiCompatEmbed(req, { log: deps.log, transport, scheduleTimeout: deps.scheduleTimeout })),
-      rerank: woken(awake, (req) => runOpenAiCompatRerank(req, { fetch: deps.fetch, normalize, log: deps.log })),
-      imageEmbed: woken(awake, (req) => runOpenAiCompatImageEmbed(req, { fetch: deps.fetch, normalize })),
+      embed: woken(awake, (req) => runOpenAiCompatEmbed(req, { log: deps.log, transport, scheduleTimeout: deps.scheduleTimeout, now: deps.now })),
+      rerank: woken(awake, (req) => runOpenAiCompatRerank(req, { fetch: deps.fetch, normalize, log: deps.log, now: deps.now })),
+      imageEmbed: woken(awake, (req) => runOpenAiCompatImageEmbed(req, { fetch: deps.fetch, normalize, now: deps.now })),
       summarize: woken(awake, sideGen),
       structured: woken(awake, sideGen),
       generateImage: woken(awake, (req) => runOpenAiCompatGenerateImage(req, { transport, normalize })),

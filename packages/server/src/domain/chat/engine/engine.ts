@@ -42,8 +42,8 @@ import {
   VARIANT_METADATA_REASONING_REDACTED_KEY,
   VARIANT_METADATA_SYSTEM_FINGERPRINT_KEY,
 } from "@orb/contracts/chat";
-import type { NormalizedFinishReason, ProviderId, WarningCode } from "@orb/contracts/inference";
-import { maxInputTokensOf, outputCeilingOf, projectGenerationUsage, WARNING_CODE, windowForPreset } from "@orb/contracts/inference";
+import type { CostUsage, NormalizedFinishReason, ProviderId, WarningCode } from "@orb/contracts/inference";
+import { estimatedCostOf, maxInputTokensOf, outputCeilingOf, projectGenerationUsage, WARNING_CODE, windowForPreset } from "@orb/contracts/inference";
 import type { ContinuePostfix, UserIntent } from "@orb/contracts/preset";
 import {
   DEFAULT_COMPACT_INSTRUCTIONS,
@@ -271,19 +271,42 @@ function observedResult(
   return { ...result, economics: { ...economics, ...projectGenerationUsage(legs), usageLegs: [...legs] } };
 }
 
+/** The cut call's cost at the route's price, its estimated counts read as an uncached prompt: no provider reported the
+ *  cache split of a call it never finished. */
+function cutCallCost(prep: TurnPrep, estimate: StoppedCallEstimate, at: number): CostUsage {
+  return estimatedCostOf(
+    prep.connection.features.pricing,
+    { tokensIn: estimate.tokensIn, tokensOut: estimate.tokensOut, cacheReadTokens: 0, cacheWriteTokens: 0, tokenDetails: null },
+    at,
+  );
+}
+
+/** The turn's cost with the cut call added: the cut call's estimate alone when no call completed, else their sum, which
+ *  is an estimate and is unrecorded when either part has no price. */
+function withCutCallCost(e: TurnEconomics | null, completedCalls: number, cut: CostUsage): CostUsage {
+  if (completedCalls === 0) {
+    return cut;
+  }
+  if (e?.costUsd === null || e?.costUsd === undefined || cut.costUsd === null) {
+    return { costUsd: null, costDetails: null, costProvenance: "unrecorded" };
+  }
+  const costUsd = e.costUsd + cut.costUsd;
+  return { costUsd, costDetails: { totalUsd: costUsd }, costProvenance: "estimated" };
+}
+
 /**
  * A kept stopped reply's economics. `reason` is what cut it, stored as the reply's terminal reason in the abort
  * vocabulary the outcome ring already writes: `user` for the caller's Stop, `shutdown` for the server closing.
  * No provider finish arrived, so the normalized finish stays null. The cut call's own finish never arrived, so the last completed call's finish
  * words are dropped rather than left describing a call that is not the reply's end. Without its measured usage
- * the cut call is added as an estimate: the counts read `estimated`, and the total cost reads unrecorded, never
- * the completed calls' cost alone, because a part of the spend has no price. The connection stamps the reply as
- * a finished one would be stamped, since a stop on the first call has no final chunk to carry them.
+ * the cut call is added as an estimate: the counts read `estimated`, and the cost is the cut call's priced estimate
+ * plus the completed calls' cost, `estimated`, or unrecorded when a part of the spend has no price. The connection
+ * stamps the reply as a finished one would be stamped, since a stop on the first call has no final chunk to carry them.
  */
 function stoppedResult(
   result: Awaited<ReturnType<typeof runTurnPipeline>>,
   prep: TurnPrep,
-  estimate: StoppedCallEstimate | null,
+  cut: { readonly estimate: StoppedCallEstimate | null; readonly completedCalls: number; readonly at: number },
   reason: TurnAbortReason,
 ): Awaited<ReturnType<typeof runTurnPipeline>> {
   const e = result.economics;
@@ -298,6 +321,7 @@ function stoppedResult(
     terminalReason: reason,
     toolCalls: undefined,
   };
+  const { estimate } = cut;
   if (estimate === null) {
     return { ...result, economics: stamped };
   }
@@ -308,11 +332,62 @@ function stoppedResult(
       tokensIn: (e?.tokensIn ?? 0) + estimate.tokensIn,
       tokensOut: (e?.tokensOut ?? 0) + estimate.tokensOut,
       tokenProvenance: "estimated",
-      costUsd: null,
-      costDetails: null,
-      costProvenance: "unrecorded",
+      ...withCutCallCost(e, cut.completedCalls, cutCallCost(prep, estimate, cut.at)),
     },
   };
+}
+
+/**
+ * Records the call a stop cut short when no reply keeps it: no provider reported its usage, so its spend is the
+ * engine's estimate, stored as an estimated observation the owner's spend counts as such. Nothing is recorded when the
+ * stop landed between calls, or when an observation past the completed calls shows the cut call reported its own.
+ * The turn is already ending on another failure, so a failed write is logged beside it, never thrown over it.
+ */
+async function recordCutCall(
+  ctx: EngineContext,
+  prep: TurnPrep,
+  observations: GenerationObservationSession,
+  cut: { readonly stopped: StoppedTurn; readonly reason: TurnAbortReason },
+): Promise<void> {
+  const { stopped, reason } = cut;
+  const { estimate } = stopped;
+  try {
+    if (estimate === null || (await observations.load()).length > stopped.completedCalls) {
+      return;
+    }
+    const at = ctx.now();
+    const { connection } = prep;
+    await observations.onCutCall({
+      funderUserId: connection.ownerId,
+      connectionId: connection.connectionId,
+      leg: {
+        tokensIn: estimate.tokensIn,
+        tokensOut: estimate.tokensOut,
+        tokenProvenance: "estimated",
+        cacheReadTokens: null,
+        cacheWriteTokens: null,
+        reasoningTokens: null,
+        servedModel: null,
+        tokenDetails: null,
+        ...cutCallCost(prep, estimate, at),
+        model: connection.model,
+        provider: connection.providerId,
+        wire: connection.wire,
+        observedAt: at,
+        contextWindow: null,
+        maxOutputTokens: null,
+        modelCalls: 1,
+        durationApiMs: null,
+        ttftMs: null,
+        finishReason: null,
+        stopReason: null,
+        terminalReason: reason,
+        generationId: null,
+      },
+    });
+  } catch (err) {
+    getLog(ctx.logger).warn({ err, chatId: prep.chatId }, "chat: the cut call's estimated spend could not be recorded");
+  }
 }
 
 /** Builds the variant payload (content + reasoning + economics + per-swipe snapshot) — every persist mode
@@ -705,7 +780,18 @@ async function commitGeneration(args: {
   );
   // An observation past the completed calls is the cut call's own measured usage; only without one is it estimated.
   const result =
-    kept?.kind === "cut" ? stoppedResult(observed, prep, facts.length > kept.stopped.completedCalls ? null : kept.stopped.estimate, kept.reason) : observed;
+    kept?.kind === "cut"
+      ? stoppedResult(
+          observed,
+          prep,
+          {
+            estimate: facts.length > kept.stopped.completedCalls ? null : kept.stopped.estimate,
+            completedCalls: kept.stopped.completedCalls,
+            at: ctx.now(),
+          },
+          kept.reason,
+        )
+      : observed;
   const now = ctx.now();
   const variant = variantPayloadOf(prep, result, genStartedAt, genFinishedAt);
   const globals = prep.assembleContext.globalVariables;
@@ -1909,6 +1995,10 @@ async function keepStoppedReply(args: {
     });
   } catch (commitErr) {
     const reason: TurnAbortReason = commitErr instanceof ChatOperationError && commitErr.code === CHAT_OP_CODES.aborted ? "stale" : "error";
+    // The reply that would have carried the cut call's estimate did not commit.
+    if (kept.kind === "cut") {
+      await recordCutCall(ctx, prep, args.observations, { stopped: kept.stopped, reason });
+    }
     await deps.emit({ type: "turnAborted", chatId: prep.chatId, turnId: announcedTurnId, intent, reason, automationDepth });
     fireRpgTurnAborted(ctx, prep.chatId, turnId, reason);
     if (reason === "error") {
@@ -1949,6 +2039,8 @@ async function settleAbortedTurn(args: {
   readonly window: StoppedCommitWindow | null;
   /** The reply as it stood when its stream finished; null while it still streams. */
   readonly finished: FinishedGeneration | null;
+  /** The stop the stream raised, before the text cap renamed it; null when no stop cut a call. */
+  readonly stopped: StoppedTurn | null;
 }): Promise<TurnOutcome> {
   const { ctx, deps, prep, failure, announcedTurnId, turnId } = args;
   const intent = KIND_TO_INTENT[prep.kind];
@@ -1962,6 +2054,9 @@ async function settleAbortedTurn(args: {
   const kept = abortKeepsStreamedText(reason) ? keptReplyOf(failure, args.finished, reason) : null;
   if (kept !== null && args.window !== null) {
     return await keepStoppedReply({ ...args, kept, window: args.window });
+  }
+  if (args.stopped !== null) {
+    await recordCutCall(ctx, prep, args.observations, { stopped: args.stopped, reason });
   }
   // Carry the aborting turn's OWN cascade depth: this abort commits no reply
   // slot, so the automation fact-resolver cannot read this back through `getTurnOrigin` — it must ride the
@@ -2304,6 +2399,7 @@ async function executeTurn(ctx: EngineContext, deps: OwnedEngineDeps, prep: Turn
       failure: streamCap.failure(err),
       window: generating,
       finished,
+      stopped: err instanceof StoppedTurn ? err : null,
     });
   }
 }

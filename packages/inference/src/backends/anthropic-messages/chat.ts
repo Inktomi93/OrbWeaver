@@ -29,6 +29,7 @@ import type { StreamDrain, WirePlan } from "#src/contract/v4.ts";
 import type { CacheWriteReceipt, ExplicitCachePlan } from "#src/contract/wire.ts";
 import { isJsonObject } from "#src/contract/wire.ts";
 import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
+import { routeKeyOf } from "#src/identity/route-key.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
 import { composeRefusalError, composeTurn } from "#src/plan/compose.ts";
 import { ANTHROPIC_OFF_THINKING } from "#src/plan/reasoning.ts";
@@ -56,6 +57,7 @@ import type { WitnessBook } from "../wire/unmodelled-witness.ts";
 import { foldWitnesses, hasAnswer, refuseWitnessedCut, witnessBook } from "../wire/unmodelled-witness.ts";
 import { anthropicEventStream } from "./events.ts";
 import { anthropicExtras } from "./extras.ts";
+import { iterationUsageOf } from "./iterations.ts";
 import { anthropicModelFor } from "./model.ts";
 import { refusalEventOf } from "./refusal.ts";
 
@@ -392,6 +394,8 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
   warnings.push(...sdkWarnings(drain.warnings));
   const finishedAt = deps.now();
   const refusal = refusalEventOf(drain, connection.model, finishedAt);
+  const route = routeKeyOf({ provider: connection.providerId, wire: connection.wire, api: req.api, features: connection.features });
+  const iterated = iterationUsageOf(drain, connection, (model) => deps.routePricing({ model, route }), finishedAt);
   // A stream event the SDK cannot model went by with a warning; the turn is refused only when it ended with no content.
   foldWitnesses({
     report,
@@ -419,6 +423,12 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
     rateLimit: response.rateLimit,
     responseCache: response.responseCache,
     warnings,
+    ...(iterated === null
+      ? {}
+      : {
+          tokenUsage: { ...iterated.tokenUsage, reasoningTokens: drain.usage?.outputTokens.reasoning ?? null },
+          estimatedCost: iterated.cost,
+        }),
   });
   // The direct wire's two extra signals beside the warnings: a classifier block as the existing
   // `refusal` member, and the rate-limit canary from `allowed_warning` up.

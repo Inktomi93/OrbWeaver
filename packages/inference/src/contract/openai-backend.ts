@@ -91,12 +91,14 @@ export interface InspectDeps {
 
 export interface EmbedDeps {
   readonly scheduleTimeout: ScheduleOp;
+  readonly now: Clock;
   readonly log: InferenceLog;
   readonly transport: TransportDeps;
 }
 
 export interface ImageEmbedDeps {
   readonly fetch: typeof fetch;
+  readonly now: Clock;
   readonly normalize: NormalizeImageBytes;
 }
 
@@ -202,6 +204,7 @@ export interface ReachabilityProber {
 
 export interface RerankDeps {
   readonly fetch: typeof fetch;
+  readonly now: Clock;
   readonly normalize: NormalizeImageBytes;
   readonly log: InferenceLog;
 }

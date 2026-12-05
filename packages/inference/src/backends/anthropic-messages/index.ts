@@ -94,6 +94,7 @@ export function createAnthropicBackend(deps: AnthropicBackendDeps): ProviderBack
     addSpanEvent: deps.addSpanEvent,
     transport,
     loggedWitnesses: createWitnessLog(),
+    routePricing: deps.routePricing,
   };
   const runChatTurn = (req: ChatRequest): Promise<ChatResult> => {
     if (!isAnthropicChatRequest(req)) {

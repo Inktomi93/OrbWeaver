@@ -5,7 +5,7 @@
 
 import type { SharedV4ProviderMetadata, SharedV4Warning } from "@ai-sdk/provider";
 import type { ChatUsage, GenerationCapability, GenerationUsage, NestedUsage, ProviderId, ResolvedWarning } from "@orb/contracts/inference";
-import { cacheMinTokensOf, foldNestedUsage, foldTokenUsage, ratesFor, TOKENS_PER_MTOK } from "@orb/contracts/inference";
+import { cacheMinTokensOf, estimatedCostOf, foldNestedUsage, foldTokenUsage } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import type { ModelId } from "@orb/kit/ids";
 import { z } from "zod";
@@ -273,35 +273,7 @@ function costOf(
   if (ctx.responseCache?.status === "hit") {
     return { costUsd: 0, costDetails: { totalUsd: 0 }, costProvenance: "measured" };
   }
-  if (ctx.pricing !== undefined && core.tokensIn !== null && core.tokensOut !== null && core.cacheReadTokens !== null && core.cacheWriteTokens !== null) {
-    const uncachedTokens = core.tokensIn - core.cacheReadTokens - core.cacheWriteTokens;
-    // The whole request is charged at the tier its prompt fell in; the prompt counts every input token, cache reads
-    // and writes included.
-    const rates = ratesFor(ctx.pricing, core.tokensIn);
-    // Only compatible non-overlapping counters establish this estimate. Overlapping provider
-    // creation/read counts or an absent applicable rate cannot establish a complete price.
-    if (
-      uncachedTokens < 0 ||
-      (core.cacheReadTokens > 0 && rates.cacheReadPerMTok === undefined) ||
-      (core.cacheWriteTokens > 0 && rates.cacheWritePerMTok === undefined)
-    ) {
-      return { costUsd: null, costDetails: null, costProvenance: "unrecorded" };
-    }
-    const promptUsd =
-      (uncachedTokens * rates.inputPerMTok + core.cacheReadTokens * (rates.cacheReadPerMTok ?? 0) + core.cacheWriteTokens * (rates.cacheWritePerMTok ?? 0)) /
-      TOKENS_PER_MTOK;
-    const completionUsd = (core.tokensOut / TOKENS_PER_MTOK) * rates.outputPerMTok;
-    // A declared or listed price can be large enough to overflow; an infinite cost is no estimate.
-    if (!Number.isFinite(promptUsd + completionUsd)) {
-      return { costUsd: null, costDetails: null, costProvenance: "unrecorded" };
-    }
-    return {
-      costUsd: promptUsd + completionUsd,
-      costDetails: { totalUsd: promptUsd + completionUsd, promptUsd, completionUsd, pricing: ctx.pricing },
-      costProvenance: "estimated",
-    };
-  }
-  return { costUsd: null, costDetails: null, costProvenance: "unrecorded" };
+  return ctx.estimatedCost ?? estimatedCostOf(ctx.pricing, core, ctx.now);
 }
 
 function warningEvents(warnings: readonly ResolvedWarning[], at: number): ChatEvent[] {

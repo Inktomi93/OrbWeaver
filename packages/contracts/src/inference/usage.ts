@@ -21,8 +21,10 @@
 
 import type { Branded, ModelId } from "@orb/kit/ids";
 import { brandedId } from "@orb/kit/ids";
+import { stableStringify } from "@orb/kit/stable-stringify";
 import { z } from "zod";
 import { tokenProvenanceSchema } from "../chat/token-provenance.ts";
+import { TOKENS_PER_MTOK } from "./catalog.ts";
 import { normalizedFinishReasonSchema } from "./finish-reasons.ts";
 import { modalitySchema } from "./modalities.ts";
 import { providerIdSchema } from "./provider-id.ts";
@@ -43,43 +45,147 @@ export const responseCacheSchema = z.strictObject({
 });
 export type ResponseCache = z.infer<typeof responseCacheSchema>;
 
+/** The rates one input modality is charged at apart from the base input rate: a vendor that bills audio input above
+ *  text bills the audio's cache reads above text's too. A modality the price does not name pays the base rates. */
+const modalityRateSchema = z.strictObject({ inputPerMTok: usd, cacheReadPerMTok: usd.optional() });
+
 const priceRates = {
   inputPerMTok: usd,
   outputPerMTok: usd,
   cacheReadPerMTok: usd.optional(),
   cacheWritePerMTok: usd.optional(),
+  inputByModality: z.partialRecord(modalitySchema, modalityRateSchema).optional(),
 };
 
 /** The rates a request longer than `minPromptTokens` is charged at, for the whole request. A vendor states the
  *  threshold as a prompt length strictly above it, counting every input token, cache reads and writes included. */
 const pricingTierSchema = z.strictObject({ minPromptTokens: z.int().positive(), ...priceRates });
 type PricingTier = z.infer<typeof pricingTierSchema>;
+const pricingTiersSchema = z.array(pricingTierSchema).min(1);
 
-/** One route's price. `tiers` are the prompt-length steps a vendor charges more at; a price with none is flat.
+/** A price in force from `from` on, a calendar date read as UTC midnight: the whole price, prompt tiers included, so
+ *  a step never inherits a rate from the price it replaces. */
+const priceStepSchema = z.strictObject({ from: z.iso.date(), ...priceRates, tiers: pricingTiersSchema.optional() });
+type PriceStep = z.infer<typeof priceStepSchema>;
+
+/** One route's price. `tiers` are the prompt-length steps a vendor charges more at; a price with none is flat. `datedSteps`
+ *  are the prices a vendor has announced from a date on; before the first one the base price holds.
  *  The same schema is the stored parser for `message_variants.cost_details.pricing` and the connection's declared leaf. */
-export const tokenPricingSchema = z.strictObject({ ...priceRates, tiers: z.array(pricingTierSchema).min(1).optional() });
+export const tokenPricingSchema = z.strictObject({
+  ...priceRates,
+  tiers: pricingTiersSchema.optional(),
+  datedSteps: z.array(priceStepSchema).min(1).optional(),
+});
 export type TokenPricing = z.infer<typeof tokenPricingSchema>;
 
-/** The four rates one request is charged at. */
-export type PriceRates = Pick<TokenPricing, "inputPerMTok" | "outputPerMTok" | "cacheReadPerMTok" | "cacheWritePerMTok">;
+/** The rates one request is charged at. */
+export type PriceRates = Pick<TokenPricing, "inputPerMTok" | "outputPerMTok" | "cacheReadPerMTok" | "cacheWritePerMTok" | "inputByModality">;
 
-/** The rates a request of `promptTokens` input tokens pays: the base rates, or the tier with the highest threshold the
- *  prompt is strictly longer than (a later tier wins a tie). A tier that states no cache rate keeps the base's. */
-export function ratesFor(pricing: TokenPricing, promptTokens: number): PriceRates {
+/** The price in force at `at` (epoch ms): the step with the latest `from` not after it (a later step wins a tie), or
+ *  the base price before every step. */
+function priceInForce(pricing: TokenPricing, at: number): Omit<TokenPricing, "datedSteps"> {
+  let applied: PriceStep | undefined;
+  for (const step of pricing.datedSteps ?? []) {
+    const from = Date.parse(step.from);
+    if (from <= at && (applied === undefined || from >= Date.parse(applied.from))) {
+      applied = step;
+    }
+  }
+  if (applied === undefined) {
+    const { datedSteps: _datedSteps, ...base } = pricing;
+    return base;
+  }
+  const { from: _from, ...price } = applied;
+  return price;
+}
+
+/** The rates a request of `promptTokens` input tokens pays at `at` (epoch ms): the price in force then, and within it the
+ *  base rates or the tier with the highest threshold the prompt is strictly longer than (a later tier wins a tie). A
+ *  tier that states no cache or modality rate keeps the base's. */
+export function ratesFor(pricing: TokenPricing, promptTokens: number, at: number): PriceRates {
+  const price = priceInForce(pricing, at);
   let applied: PricingTier | undefined;
-  for (const tier of pricing.tiers ?? []) {
+  for (const tier of price.tiers ?? []) {
     if (promptTokens > tier.minPromptTokens && (applied === undefined || tier.minPromptTokens >= applied.minPromptTokens)) {
       applied = tier;
     }
   }
-  const cacheRead = applied?.cacheReadPerMTok ?? pricing.cacheReadPerMTok;
-  const cacheWrite = applied?.cacheWritePerMTok ?? pricing.cacheWritePerMTok;
+  const cacheRead = applied?.cacheReadPerMTok ?? price.cacheReadPerMTok;
+  const cacheWrite = applied?.cacheWritePerMTok ?? price.cacheWritePerMTok;
+  const byModality = applied?.inputByModality ?? price.inputByModality;
   return {
-    inputPerMTok: applied?.inputPerMTok ?? pricing.inputPerMTok,
-    outputPerMTok: applied?.outputPerMTok ?? pricing.outputPerMTok,
+    inputPerMTok: applied?.inputPerMTok ?? price.inputPerMTok,
+    outputPerMTok: applied?.outputPerMTok ?? price.outputPerMTok,
     ...(cacheRead === undefined ? {} : { cacheReadPerMTok: cacheRead }),
     ...(cacheWrite === undefined ? {} : { cacheWritePerMTok: cacheWrite }),
+    ...(byModality === undefined ? {} : { inputByModality: byModality }),
   };
+}
+
+const UNRECORDED_COST = { costUsd: null, costDetails: null, costProvenance: "unrecorded" } as const satisfies CostUsage;
+
+/** What an estimate prices: the counts, and the provider's input split for a price that bills a modality apart. */
+export type PricedUsage = Pick<TokenUsage, "tokensIn" | "tokensOut" | "cacheReadTokens" | "cacheWriteTokens"> & {
+  readonly tokenDetails: TokenDetails | null;
+};
+
+// The prompt's dollars at the applied rates, or null when the counts cannot establish a complete price.
+function promptUsdOf(usage: PricedUsage & Readonly<Record<"tokensIn" | "cacheReadTokens" | "cacheWriteTokens", number>>, rates: PriceRates): number | null {
+  const uncached = usage.tokensIn - usage.cacheReadTokens - usage.cacheWriteTokens;
+  // Overlapping provider creation/read counts, or a cache count with no applicable rate, cannot establish a price.
+  if (
+    uncached < 0 ||
+    (usage.cacheReadTokens > 0 && rates.cacheReadPerMTok === undefined) ||
+    (usage.cacheWriteTokens > 0 && rates.cacheWritePerMTok === undefined)
+  ) {
+    return null;
+  }
+  const cached = usage.cacheReadTokens * (rates.cacheReadPerMTok ?? 0) + usage.cacheWriteTokens * (rates.cacheWritePerMTok ?? 0);
+  const rated = Object.entries(rates.inputByModality ?? {});
+  if (rated.length === 0) {
+    return (uncached * rates.inputPerMTok + cached) / TOKENS_PER_MTOK;
+  }
+  // A modality billed apart needs the provider's own input split; without it the turn may have carried that modality.
+  const reported = usage.tokenDetails?.input;
+  if (reported === undefined) {
+    return null;
+  }
+  let ratedTokens = 0;
+  let ratedUsd = 0;
+  for (const [modality, rate] of rated) {
+    const tokens = reported.filter((entry) => entry.modality === modality).reduce((sum, entry) => sum + entry.tokens, 0);
+    ratedTokens += tokens;
+    ratedUsd += tokens * rate.inputPerMTok;
+  }
+  // The split counts cached tokens with the rest and no per-modality cache split is kept, so a cached turn that carried
+  // a modality billed apart cannot say which rate its cached tokens owe.
+  if (ratedTokens > uncached || (ratedTokens > 0 && usage.cacheReadTokens + usage.cacheWriteTokens > 0)) {
+    return null;
+  }
+  return ((uncached - ratedTokens) * rates.inputPerMTok + ratedUsd + cached) / TOKENS_PER_MTOK;
+}
+
+/**
+ * The estimated cost of `usage` at a route's configured `pricing`, at the price in force at `at` (epoch ms). It is an
+ * estimate whatever the counts' own provenance, since no provider stated the charge, and `unrecorded` when a count is
+ * unknown, no price applies, or the counts cannot establish a complete price: a partial sum is never presented as the cost.
+ */
+export function estimatedCostOf(pricing: TokenPricing | undefined, usage: PricedUsage, at: number): CostUsage {
+  const { tokensIn, tokensOut, cacheReadTokens, cacheWriteTokens } = usage;
+  if (pricing === undefined || tokensIn === null || tokensOut === null || cacheReadTokens === null || cacheWriteTokens === null) {
+    return UNRECORDED_COST;
+  }
+  // The whole request is charged at the tier its prompt fell in; the prompt counts every input token, cache reads
+  // and writes included.
+  const rates = ratesFor(pricing, tokensIn, at);
+  const promptUsd = promptUsdOf({ ...usage, tokensIn, cacheReadTokens, cacheWriteTokens }, rates);
+  const completionUsd = (tokensOut / TOKENS_PER_MTOK) * rates.outputPerMTok;
+  // A declared or listed price can be large enough to overflow; an infinite cost is no estimate.
+  if (promptUsd === null || !Number.isFinite(promptUsd + completionUsd)) {
+    return UNRECORDED_COST;
+  }
+  const totalUsd = promptUsd + completionUsd;
+  return { costUsd: totalUsd, costDetails: { totalUsd, promptUsd, completionUsd, pricing }, costProvenance: "estimated" };
 }
 
 /** Per-phase / per-party upstream cost breakdown — the ONE parser for `message_variants.cost_details`. */
@@ -134,6 +240,8 @@ export const storedGenerationUsageSchema = generationUsageSchema.strip() satisfi
 /** One completed SDK observation. numTurns/modelCalls is reported SDK cardinality, not inferred HTTP calls.
  * Private funding/connection context belongs to the retained chat observation, never this copied provenance. */
 export const generationUsageLegSchema = generationUsageSchema.extend({
+  /** `estimated` on a call a stop cut short, which no provider reported; a leg stored before the field read `measured`. */
+  tokenProvenance: tokenProvenanceSchema.default("measured"),
   model: brandedId("ModelId"),
   provider: providerIdSchema,
   wire: wireSchema,
@@ -196,23 +304,9 @@ function incompatibleCostBases(rows: readonly (GenerationUsage | GenerationUsage
   return notional && metered;
 }
 
-const RATE_KEYS = ["inputPerMTok", "outputPerMTok", "cacheReadPerMTok", "cacheWritePerMTok"] as const satisfies readonly (keyof PriceRates)[];
-
-function sameRates(a: PriceRates, b: PriceRates): boolean {
-  return RATE_KEYS.every((key) => a[key] === b[key]);
-}
-
+// Every leaf of the price counts, tiers, dated steps and modality rates included, so a new leaf joins the comparison unasked.
 function samePricing(a: TokenPricing, b: TokenPricing): boolean {
-  const aTiers = a.tiers ?? [];
-  const bTiers = b.tiers ?? [];
-  return (
-    sameRates(a, b) &&
-    aTiers.length === bTiers.length &&
-    aTiers.every((tier, index) => {
-      const other = bTiers[index];
-      return other !== undefined && tier.minPromptTokens === other.minPromptTokens && sameRates(tier, other);
-    })
-  );
+  return stableStringify(a) === stableStringify(b);
 }
 
 function projectedCost(rows: readonly (GenerationUsage | GenerationUsageLeg)[]): CostUsage {

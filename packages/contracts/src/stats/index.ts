@@ -295,7 +295,8 @@ export function embeddingSpendDelta(args: {
   };
 }
 
-/** Retained completed call facts carry economics, never an invented transcript turn or duration sample. */
+/** Retained call facts carry economics, never an invented transcript turn or duration sample. A cut call's counts are
+ *  the engine's estimate, so they count as estimated samples and never as a measured one. */
 export function generationObservationSpendDelta(args: {
   readonly ownerId: UserId;
   readonly leg: GenerationUsageLeg;
@@ -303,6 +304,7 @@ export function generationObservationSpendDelta(args: {
   readonly changedAt?: number;
 }): SpendDelta {
   const { leg, sign = 1 } = args;
+  const estimated = leg.tokenProvenance === "estimated";
   return {
     ownerId: args.ownerId,
     characterId: null,
@@ -315,21 +317,21 @@ export function generationObservationSpendDelta(args: {
       ? {}
       : {
           tokensIn: sign * leg.tokensIn,
-          tokensInMeasuredSamples: sign,
           dailyTokensIn: sign * leg.tokensIn,
-          dailyTokensInMeasuredSamples: sign,
           modelTokensIn: sign * leg.tokensIn,
-          modelTokensInMeasuredSamples: sign,
+          ...(estimated
+            ? { tokensInEstimatedSamples: sign, dailyTokensInEstimatedSamples: sign, modelTokensInEstimatedSamples: sign }
+            : { tokensInMeasuredSamples: sign, dailyTokensInMeasuredSamples: sign, modelTokensInMeasuredSamples: sign }),
         }),
     ...(leg.tokensOut === null
       ? {}
       : {
           tokensOut: sign * leg.tokensOut,
-          tokensOutMeasuredSamples: sign,
           dailyTokensOut: sign * leg.tokensOut,
-          dailyTokensOutMeasuredSamples: sign,
           modelTokensOut: sign * leg.tokensOut,
-          modelTokensOutMeasuredSamples: sign,
+          ...(estimated
+            ? { tokensOutEstimatedSamples: sign, dailyTokensOutEstimatedSamples: sign, modelTokensOutEstimatedSamples: sign }
+            : { tokensOutMeasuredSamples: sign, dailyTokensOutMeasuredSamples: sign, modelTokensOutMeasuredSamples: sign }),
         }),
     ...(leg.costUsd === null
       ? {}
@@ -373,6 +375,8 @@ export function variantUsageLegDelta(args: {
   tokens.dailyTokensOut = undefined;
   tokens.dailyTokensInMeasuredSamples = undefined;
   tokens.dailyTokensOutMeasuredSamples = undefined;
+  tokens.dailyTokensInEstimatedSamples = undefined;
+  tokens.dailyTokensOutEstimatedSamples = undefined;
   return tokens;
 }
 

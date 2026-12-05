@@ -40,6 +40,8 @@ export interface GenerationObservationRemovalScope {
 
 export interface GenerationObservationSession {
   readonly onObservedResult: GenerationObservationCallback;
+  /** Retains a call no provider reported, at the engine's own estimate, under the next ordinal. */
+  readonly onCutCall: (fact: Omit<GenerationObservationFact, "ordinal">) => Promise<void>;
   readonly load: () => Promise<readonly GenerationObservationFact[]>;
   readonly transferStatements: (facts: readonly GenerationObservationFact[], predicate?: SQL) => readonly BatchStmt[];
   readonly commit: (statements: readonly BatchStmt[], facts: readonly GenerationObservationFact[], predicate?: SQL) => Promise<void>;

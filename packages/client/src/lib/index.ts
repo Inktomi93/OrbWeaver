@@ -205,7 +205,7 @@ export {
   SEARCH_PAUSED_COPY,
   VECTOR_ROLES,
 } from "./embedder-rebuild.ts";
-export type { QuirkLeaf } from "./endpoint-feature-leaves.ts";
+export type { FeatureKeys, QuirkLeaf } from "./endpoint-feature-leaves.ts";
 export { ENDPOINT_FEATURE_LEAVES_BY_FIELD, PRICE_TIER_THRESHOLD_KEYS } from "./endpoint-feature-leaves.ts";
 export { AppErrorBoundary } from "./error-boundary.tsx";
 export { numberEdit } from "./fact-bounds.ts";

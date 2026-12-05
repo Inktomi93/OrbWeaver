@@ -97,7 +97,7 @@ function toResult(response: RerankResponse, documents: readonly RerankDocument[]
 }
 
 /** One reranker call is one batch: the sent documents are its inputs, and the wire states only a total token count. */
-function batchObservationOf(req: RerankRequest, docs: readonly RerankDocument[], response: RerankResponse): EmbeddingBatchObservation {
+function batchObservationOf(req: RerankRequest, docs: readonly RerankDocument[], response: RerankResponse, at: number): EmbeddingBatchObservation {
   const totalTokens = response.usage?.total_tokens ?? null;
   const carriesImage = (typeof req.query !== "string" && req.query.image !== undefined) || docs.some((doc) => doc.image !== undefined);
   return {
@@ -106,7 +106,7 @@ function batchObservationOf(req: RerankRequest, docs: readonly RerankDocument[],
     servedModel: null,
     usage: { promptTokens: null, totalTokens },
     tokenDetails: null,
-    cost: embeddingCostOf(totalTokens, req.connection.features.pricing, null, !carriesImage),
+    cost: embeddingCostOf({ promptTokens: totalTokens, pricing: req.connection.features.pricing, measured: null, textOnly: !carriesImage, at }),
   };
 }
 
@@ -172,6 +172,6 @@ export async function runOpenAiCompatRerank(req: RerankRequest, deps: RerankDeps
     signal: req.signal,
   });
   const response = rerankResponseSchema.parse(result.json);
-  await req.embeddingAccounting?.recordBatch(batchObservationOf(req, docs, response));
+  await req.embeddingAccounting?.recordBatch(batchObservationOf(req, docs, response, deps.now()));
   return toResult(response, docs, req);
 }
