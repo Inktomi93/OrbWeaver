@@ -951,9 +951,10 @@ const TEST_CONSTANT_HOMES = {
     "providerErrorFromHttp: the HTTP refusal classifier its own unit suite drives over recorded vendor bodies, which no inference door forwards",
   "packages/inference/src/backends/http/capture-scope.ts":
     "createWireCaptureScope: the scope the runtime builds for a scoped capture, whose per-turn budget its unit suite drives directly and which no inference door forwards",
-  "packages/inference/src/backends/http/provider-log.ts": "EMBED_CLAMPED_EVENT: the log event both embed backends emit when they shorten an input",
+  "packages/inference/src/backends/http/provider-log.ts":
+    "EMBED_CLAMPED_EVENT, PROVIDER_CACHE_EVENT, PROVIDER_CAPABILITY_EVENT, PROVIDER_SAMPLING_EVENT and PROVIDER_UNMODELLED_EVENT: the log events the backends emit, which the suites read back from the log ring by event name",
   "packages/inference/src/backends/http/sanitize.ts":
-    "resolvedScrubSet: the credential scrub set the HTTP boundary hands the capture, which the echo suite builds to prove an echoed key is redacted",
+    "NO_PROVIDER_SECRETS and resolvedScrubSet: the empty credential scrub set and the one the HTTP boundary hands the capture, which the echo suite builds to prove an echoed key is redacted",
   "packages/inference/src/backends/openai-compat/think-tags.ts":
     "thinkTagMiddleware: the middleware gate its stream-split unit suite drives over a synthetic part stream, which no inference door forwards",
   "packages/inference/src/backends/v4/fetch.ts":
@@ -967,9 +968,9 @@ const TEST_CONSTANT_HOMES = {
   "packages/inference/src/backends/wire/unmodelled-witness.ts":
     "MAX_WITNESSES_PER_TURN, MAX_WITNESS_NAME_LENGTH, MAX_LOGGED_WITNESSES, witnessBook and createWitnessLog: the limits a vendor-named key is cut at and the bounded sets its unit suite fills past them, which no inference door forwards",
   "packages/inference/src/backends/wire/chat-request-witness.ts":
-    "CHAT_REQUEST_FIELDS, CHAT_REQUEST_WITNESS, HISTORY_MESSAGE_WITNESS, droppedReason and ownDropCode: the per-route field verdicts the walk suite checks each route's wire against, which no inference door forwards",
+    "CHAT_REQUEST_FIELDS, CHAT_REQUEST_WITNESS, ChatRequestField, HISTORY_MESSAGE_WITNESS, droppedReason and ownDropCode: the per-route field verdicts the walk suite checks each route's wire against, which no inference door forwards",
   "packages/inference/src/catalog/detect.ts":
-    "detectServer and proxyModelReady: the detection probes and the proxy readiness a suite drives through a scripted fetch, which no inference door forwards",
+    "detectServer, fetchProxyLane and proxyModelReady: the detection probes, the proxy lane read and the proxy readiness a suite drives through a scripted fetch, which no inference door forwards",
   "packages/inference/src/catalog/mirror.ts":
     "createMirror: the stored-snapshot read its suite drives over a seeded store, whose refusal of a row the schema cannot read falls back to a live fetch and which no inference door forwards",
   "packages/inference/src/catalog/google.ts":
@@ -983,17 +984,17 @@ const TEST_CONSTANT_HOMES = {
   "packages/inference/src/identity/model-key.ts":
     "modelKeyOf, sameModel, findModel and findSiblingModel: the model-key fold its unit, property and mutation suites drive over every spelling, which no inference door forwards because nothing outside the package keys a model",
   "packages/inference/src/capability/sources/sibling-route/openrouter.ts":
-    "siblingFromOpenRouter: the sibling-route whitelist its unit and mutation suites drive over catalog rows no shipped route lists, which no inference door forwards until the swap",
+    "SIBLING_ROUTE_CITE and siblingFromOpenRouter: the sibling-route whitelist and the cite it stamps, which its unit and mutation suites drive over catalog rows no shipped route lists and which no inference door forwards",
   "packages/inference/src/capability/record.ts":
-    "the fact record, its per-block types and projection, and restate, derive, attemptsAt, winnerAt, wireSourceOf and MARK_ROWS: the record's type case, leaf walk, round-trip property, explain and mutation suites name the internal record, which no inference door forwards until the swap",
+    "CapabilityRecord, Cells, EmbeddingValues, Fact, GenerationFacts, GenerationValues, Members, RecordLeaf, RerankValues, StageGuesses, StatedFact, attemptsAt, derive, leavesOf, restate, valuesOf and winnerAt: the record's type case, leaf walk, round-trip property, explain and mutation suites name the internal record, which no inference door forwards",
   "packages/inference/src/capability/explain.ts":
-    "explainOf and explainFacts: the per-leaf explanation and its wire projection the explain suite drives over folded records, whose per-leaf view no inference door forwards until the swap",
+    "explainOf: the per-leaf explanation the explain suite drives over folded records, whose per-leaf view no inference door forwards",
   "packages/inference/src/capability/synthesize.ts":
-    "synthesizeCapability and Evidence: the fold the record and mutation suites drive over stated evidence, whose record no inference door forwards until the swap",
+    "synthesizeCapability and Evidence: the fold the record and mutation suites drive over stated evidence, whose record no inference door forwards",
   "packages/inference/src/plan/tokens.ts":
     "planTokenCount: the token-count planner its per-route suite reads the plan and its causes from, which the door shows only as a counter",
   "packages/inference/src/plan/media.ts":
-    "planImageRequest: the image planner its per-wire suite reads plans and refusals from, which no inference door forwards",
+    "GOOGLE_IMAGES, GoogleImagePlan, OPENAI_COMPAT_IMAGES, OpenAiCompatImagePlan, imageNormalizerFor, planImageRequest, requireImagePlan and toImageUrl: the image planner and its per-wire plan types its suite reads plans and refusals from, which no inference door forwards",
   "packages/inference/src/contract/identity.ts":
     "RouteKey and RouteScope: the route key's shape the identity type case proves is a record and never a string, which no inference door forwards",
   "packages/inference/src/contract/catalog-keys.ts":
@@ -1001,23 +1002,23 @@ const TEST_CONSTANT_HOMES = {
   "packages/inference/src/contract/errors.ts":
     "PROVIDER_ERROR_KINDS and SCHEMA_REJECTED_DETAIL: the provider error vocabulary and the detail a structured refusal carries",
   "packages/inference/src/contract/compose.ts":
-    "COMPOSE_AXES, ConflictRowId, ComposedTurn and ComposeRefusal: the axis tuple and the composed turn's shape the compose suite walks, which no inference door forwards because only the backends compose a turn",
+    "COMPOSE_AXES, ComposeRefusal, ComposedTurn, ConflictRow, ToolsOption and ToolsProposal: the axis tuple, the conflict row and the composed turn's shape the compose suites walk, which no inference door forwards because only the backends compose a turn",
   "packages/inference/src/plan/compose.ts":
     "composeTurn, composeRefusalError, CONFLICT_ROWS, rowsFor, rowMatches, fallbackWarning and ComposeAsk: the axis composer and its conflict table, which each row case, the completeness property and the mutation target drive, and which no inference door forwards because only the backends compose a turn",
   "packages/inference/src/route/select.ts":
-    "chooseRoute, routeRefusalError and RouteChoice: the route selector its completeness property and mutation target drive over each offered route, which no inference door forwards because only the executor chooses a route",
+    "chooseRoute, routedChatRequest, routeRefusalError and RouteChoice: the route selector its completeness property and mutation target drive over each offered route, which no inference door forwards because only the executor chooses a route",
   "packages/inference/src/contract/resolved.ts":
     "onRoute and OfferedRoute: a connection addressed by one of its offered routes, which the selector property composes each route through and which no inference door forwards",
   "packages/inference/src/plan/reasoning.ts":
     "planReasoning: the reasoning planner whose suite pins each chat api's spelling, which no inference door forwards because only compose and the agent-sdk backend plan reasoning",
   "packages/inference/src/plan/tools.ts":
-    "planTools and ToolsAsk: the tools planner whose suite pins each wire's tool carriage, which no inference door forwards because only compose and the forced round plan tools",
+    "planParallelControl, planTools and ToolsAsk: the tools planner whose suite pins each wire's tool carriage and parallel switch, which no inference door forwards because only compose and the forced round plan tools",
   "packages/inference/src/plan/sampling.ts":
-    "planSampling and spellSampling: the sampling planner and its writer, whose suite pins each chat api's carriage, which no inference door forwards because only compose and the backends plan and spell samplers",
+    "SamplingValues, SpelledSampling, planSampling, samplerBodyKeys and spellSampling: the sampling planner, its writer and their shapes, whose suite pins each chat api's carriage, which no inference door forwards because only compose and the backends plan and spell samplers",
   "packages/inference/src/plan/turns.ts":
     "planTurns, agentSdkTurn and TurnsAsk: the turns planner whose suite pins each chat api's trailing-row plan, which no inference door forwards because only compose and the agent-sdk backend plan a turn",
   "packages/inference/src/contract/runtime.ts":
-    "DetectedServer and endpointModelsSchema: the answer shape a detection suite's fixtures name and the stored-snapshot schema the mirror suite reads a seeded snapshot through, which the inference door does not re-export",
+    "DetectedServer, EndpointModel and endpointModelsSchema: the answer shape a detection suite's fixtures name and the stored-snapshot schema the mirror suite reads a seeded snapshot through, which the inference door does not re-export",
   "packages/inference/src/backends/agent-sdk/wire-read.ts": "assertSdkMessageRead: the parser's malformed-fields refusal, whose class no door forwards",
 } as const satisfies Readonly<Record<string, string>>;
 const TEST_CONSTANT_HOME_PATHS = [exactPathPattern(Object.keys(TEST_CONSTANT_HOMES))];

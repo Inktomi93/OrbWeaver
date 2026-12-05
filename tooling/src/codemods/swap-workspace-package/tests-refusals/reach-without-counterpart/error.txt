@@ -1,1 +1,0 @@
-#p/gone.ts has no adopted counterpart packages/p-next/src/gone.ts

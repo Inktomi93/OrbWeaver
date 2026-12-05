@@ -53,7 +53,6 @@
     "ui-facts": "node tooling/src/ui-facts/cli.ts",
     "hotspots": "node scripts/hotspots.ts",
     "migrate-owner": "node tooling/src/migrate-owner/cli.ts",
-    "package-swap": "node tooling/src/package-swap/cli.ts",
     "trace:render": "node tooling/src/render-trace/cli.ts render",
     "trace:tail": "node tooling/src/render-trace/cli.ts tail",
     "trace:fire": "node tooling/src/render-trace/cli.ts fire",
