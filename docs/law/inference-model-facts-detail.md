@@ -13,21 +13,17 @@ measurement needs this file.
 
 ## The record's exact shape
 
-The obvious sketch does not compile into what the plan's decision 10 promises, and it was probed
-against the repo's own `tsc` settings rather than reasoned about. Three of its claims were wrong:
-**depth followed optionality rather than the merge** (optional objects collapsed to one
-`Fact<X | undefined>` while required ones recursed, the reverse of what the merge does); **a required
-leaf could be `absent`**, and `tools` had a second absence spelling
-(`{outcome: "stated", value: undefined}`); and **the stop-set was claimed to be one thing and is
-three** (`override.ts:54-63` keeps `tools` whole, `synthesize.ts:78` merges it one level,
-`synthesize.ts:113-119` merges `structuredLimits` per field), living in the package being replaced so
-"read it" meant "copy it".
+The record's depth follows the merge, never optionality: an optional block the merge recurses into is
+recursed into by the record, and a required block the merge treats as one value is one fact. A required
+leaf is never `absent`, and `tools` has one absence spelling, not `{outcome: "stated", value: undefined}`.
+The merge stop-set is three rules, not one: `tools` merges one level, `structuredLimits` merges per
+field, and a stated `sampling` set replaces whole.
 
 Granularity is **semantics, not shape**, so it cannot be derived from the type. It is declared once in
 contracts, and the fold, the record, the explainer and the client's editor rows all read it:
 
 ```ts
-// contracts: the one declaration; replaces NESTED_GENERATION_KEYS
+// contracts: the one declaration of leaf granularity
 // Keys are TUPLES typed against the block, never dotted strings: type law 8 applies here too.
 export const LEAF_GRANULARITY = [
   { block: "generation", keys: ["reasoning"], mode: "perCell" },
@@ -47,30 +43,25 @@ export const LEAF_GRANULARITY = [
 A key no row names is one atomic fact. `sampling` is in no row: it is one fact because a stated set
 replaces whole, the rule the fold already applies. `reasoning`, `output` and `context` are required
 blocks whose fields are each a fact, so they carry `perCell` rows. Contracts sits below both packages,
-so the new record and, after the swap, the only fold read one declaration. The table is in
-`packages/contracts/src/inference/capability/granularity.ts`. The old package keeps its own
-`NESTED_GENERATION_KEYS` until the swap deletes it, because the freeze forbids restructuring it.
+so the record and the fold read one declaration. The table is in
+`packages/contracts/src/inference/capability/granularity.ts`.
 
 A leaf is `{ outcome: "stated", value, attempts } | { outcome: "absent", attempts }`. An attempt is
 `{source, step, value, outcome, won}` in the order it was tried, its outcome `stated`, `estimated`,
 `catalog-miss` or `absent`, so absence is a union outcome and never a missing key. A derivation stage
-is a source, and one total `Record` over the sources names them. What a mark said is now
-the winning attempt of the leaf it marked.
+is a source, and one total `Record` over the sources names them. What a mark says is the winning
+attempt of the leaf it marks.
 
-**The generic recursion was written and does not round-trip.** Compiled against
-`GenerationCapability` with the repo's flags (`strict`, `exactOptionalPropertyTypes`,
-`noUncheckedIndexedAccess`), a `Facts<B>` mapping plus a `Values<B>` projection fails **in both
-directions**: the projection loses the source's optionality, so neither type is assignable to the
-other. Three attempts failed three ways — the plain form makes every key required; an intersection of
-a required half and an optional half passes one direction and fails the other; and flattening it to
-recover the modifiers drops them again, because a homomorphic mapped type over an intersection does
-not preserve per-member optionality.
+**Derive the record with one projection per block, never one generic recursion.** A `Facts<B>` mapping
+plus a `Values<B>` projection compiled against `GenerationCapability` with the repo's flags (`strict`,
+`exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`) fails in both directions: the projection loses
+the source's optionality, so neither type is assignable to the other. The plain form makes every key
+required, an intersection of a required half and an optional half passes one direction only, and
+flattening that intersection drops the modifiers again, because a homomorphic mapped type over an
+intersection does not preserve per-member optionality.
 
-**The declared retreat, and it is not a per-leaf switch.** Write **one small projection per block** —
-a mapped type per block naming its optional keys, roughly seven for generation and one each for
-embedding and rerank — and prove each with its `.test-d.ts`. Ten short types instead of one clever
-one, no runtime branch, and the same guarantee: a new leaf still fails `tsc` until the projection
-names it. The record's semantics stand unchanged; only its derivation changes.
+A projection per block is a mapped type that names its optional keys. Each has its `.test-d.ts`, there is
+no runtime branch, and a new leaf fails `tsc` until the projection names it.
 
 Four things that are not obvious and are the difference between this and a broken record:
 
@@ -97,8 +88,7 @@ which makes the per-class assertions the decisive half.
 ## The axis inventory
 
 Every axis gets the same four things, or a stated reason it does not need them: **capability shape ·
-planner or builder · request spelling · reply normalisation.** The old package's gap is that the
-discipline only reached the axes that already had a planner.
+planner or builder · request spelling · reply normalisation.**
 
 **The one rule across the axes.** The generic is a default; the specific is a statement. A fact moves
 up to the model only when it is the same on every route — a nested block merges one level, a whole-set
@@ -156,9 +146,8 @@ One planner, one reply normaliser, provider differences as wire tables.
 
 The tables answer one question and no more: **does this wire have a native carrier at all.** They
 cannot say which carriage *this api* uses — that is `response_format` on chat against `text.format`
-on responses, both inside `openai-compat`. Today the backend is what tells them apart, which is the
-plan's decision 9 defect. The planner chooses from the route's `structuredMode` and its api; the
-backend emits.
+on responses, both inside `openai-compat`. The planner chooses from the route's `structuredMode` and its
+api; the backend emits.
 
 ### Caching, drawn
 
@@ -196,35 +185,30 @@ copy.
 
 ## The package layout and the gates it must satisfy
 
-The revamp adds four things the current tree has no home for: a model key, a route entry with a
-selector, a planner per axis, and the fact record. Adding them beside nine existing areas is how one
-package becomes eleven siblings that import each other. It was built as a second workspace package
-beside the old one and adopted the name `@orb/inference` at the swap, which deleted the old package.
+`@orb/inference` has four homes beyond its original areas: a model key, a route entry with a selector, a
+planner per axis, and the fact record. Each has its own area, so the package does not become a set of
+siblings that import each other.
 
 ```
 src/
   index.ts  deps.ts        the door and the composition seam
   contract/                internal types — the floor
-  identity/   NEW          model key, route key, alias fold (4666); pure, kit only
-  capability/              record.ts (4667), synthesize, floor, families, explain, sources/{advertised,curated,measured}
+  identity/                model key, route key, alias fold; pure, kit only
+  capability/              record.ts, synthesize, floor, families, explain, sources/{advertised,curated,measured}
   catalog/                 discovery: detect, endpoint, google, keys, listing, mirror, openrouter, rows
-  plan/       WAS structured/   one file per axis: structured, reasoning, turns, cache, sampling, media, tokens,
-  │                             plus request.ts — today's resolve-chat, the knob builder, a floor function
-  route/      NEW          route entries, api selection, the selector (4651, 4641)
-  resolve/    ABSORBS funnel/  task to resolved request: task, chat, embed, side-gen, coherence, precedence,
-  │                             availability, behave-as, heal, operation-capabilities, index
+  plan/                    one file per axis: structured, reasoning, turns, cache, sampling, media, tokens, tools,
+  │                        compose, plus request.ts — the chat request resolver, the knob builder, a floor function
+  route/                   route entries, api selection, the selector
+  resolve/                 task to resolved request: task, chat, embed, side-gen, coherence, precedence,
+  │                        availability, behave-as, heal, operation-capabilities, index
   roles/                   task-level clients: chat, side-gen, structured turn, executor
-  backends/                registry/ folds in as dispatch.ts + index.ts — the one dispatch point
-    agent-sdk/             the SDK host, including the six modules loose at src/ root today
-    │                      (catalog, env, executable, execution, log, runner)
+  backends/                dispatch.ts + index.ts — the one dispatch point
+    agent-sdk/             the SDK host: catalog, env, executable, execution, log, runner
     anthropic-messages/  google/  http/  local-light/  openai-compat/  v4/  wire/
 ```
 
 **The filing rule is three tiers, not a ladder.** The wire names are historical; renaming one is a data
-change across rows and cells for no behaviour, so they stay. No linear order fits today's code: fifteen
-files in `backends/` import upward (`#funnel` 8, `#structured` 5, `#roles` 4, `#catalog` 3,
-`#capability` 1), plus `catalog → backends` in three and `packages/inference/src/plan/structured.ts → packages/inference/src/plan/request.ts`.
-Two cycles exist: `catalog ↔ backends`, and `roles → registry → backends → roles`.
+change across rows and cells for no behaviour, so they stay.
 
 ```
 SHELL   roles > resolve > route > catalog          may import the wire and the floor
@@ -234,56 +218,32 @@ WIRE    backends                                   may import the floor only
 FLOOR   plan > capability > identity > contract    imports kit and contracts, and itself
 ```
 
-That is why the target is built beside rather than moved inside: in a fresh package the order is
-green from the first commit, and the two edges that need removing are never written. In the current
-package they would have to be removed before the rule could be turned on at all. Each edge's rule
-lands with the stage that removes its last violating file.
+The `inference-*` rules in `LAYER_DIRECTION` in `.dependency-cruiser.ts` enforce each edge.
 
 **What decides the details, and it is not negotiable:**
 
-- **`package-parent-climb`** (`.dependency-cruiser.ts:2646`) lets a relative import inside a package's
-  `src` climb one directory; deeper is `#src/` or the module's front door, and
-  **`package-subpath-crossing`** (`:2639`) refuses an aliased `#src/` import into anything but a
-  grouping file or an `index.ts`. Note what it does not do: a one-climb import into another area's
-  internals is legal and used today (`packages/inference/src/resolve/resolve-task.ts:36-54` reaches twelve capability
-  internals), so an area's `index.ts` is a front door, not a wall.
-- **`GROUPING_DIRS.inference` is `["backends", "contract"]`** (`:83`); `plan/` joins it and
-  **ADR 0015 is amended to say so** — a per-axis planner is a widening with a reason, since a caller
-  names the planner it needs and adding an axis edits no list. A barrel file in `plan/` would instead
-  become a hand-maintained list of planners.
-- **The order belongs in `LAYER_DIRECTION`** (`:277`), which carries ui, client and server tiers and
-  has no inference block; `moduleShapes`' catch-all already makes a new non-grouping area all-internal.
-- **A second package needs its rows in** the dependency-cruiser cake, `SUBPATH_MODULES` (`:201`),
-  `GROUPING_DIRS`, knip, the tsconfig program and a `tests/<pkg>/` mirror. The fifteen
-  `TEST_CONSTANT_HOMES` and six `SUBPATH_LEAF_IMPORTERS` entries are per-file admissions naming paths,
-  not packages: a moved file needs its row repointed, a deleted one needs its row deleted.
+- **`package-parent-climb`** lets a relative import inside a package's `src` climb one directory; deeper
+  is `#src/` or the module's front door. **`package-subpath-crossing`** refuses an aliased `#src/` import
+  into anything but a grouping file or an `index.ts`. A one-climb import into another area's internals is
+  legal (`packages/inference/src/resolve/resolve-task.ts` reaches capability internals), so an area's
+  `index.ts` is a front door, not a wall. Both are policy rules in `.dependency-cruiser.ts`.
+- **`INFERENCE_AREAS` in `.dependency-cruiser.ts` classifies every area** as grouping or directory.
+  `plan/` is a grouping area by ADR 0015: a caller names the planner it needs and adding an axis edits no
+  list. A barrel file in `plan/` would become a hand-maintained list of planners.
+  `tests/tooling/native-inference-area-classification.test.ts` fails an area in neither list.
+- **`TEST_CONSTANT_HOMES` and `SUBPATH_LEAF_IMPORTERS` entries are per-file admissions** naming paths: a
+  moved file needs its row repointed, a deleted one needs its row deleted. A row names exactly the symbols
+  its tests import.
 
-**A package is born inside its rules, not linted later.** The scaffold's first commit adds the new
-package to *every* rule that names packages by hand while the tree is still empty, so every rule is
-green at zero and the first file is written under all of them. It carries **no exemption from the old
-package**, which is missing knip's entry-export read and classifies two of nine areas; inheriting
-either would reproduce the hole precisely where nobody is looking. The manifest declares contracts and
-kit and nothing else.
+## Dependencies
 
-## What we have today
-
-The evidence ladder and partial statements, `EndpointFeatures` folded from provider, behaved row and
-declared block, route-keyed capability cells (`match`: provider, wire, api, nativeChat,
-samplerEnvelope, model-or-ids), per-route advertised tiers with written trust rules, a catalog mirror
-with identity in it, discovery for OpenRouter, openai-compatible endpoints, llama.cpp, LM Studio and
-Google, `factsModel` on the wire, and a plan/send split already used by three axes. `applied-effort`
-is a read-back, not a planner; the reasoning policy lives in `packages/inference/src/plan/request.ts`.
-
-**Dependencies.** Twelve declared, and two are decisions rather than inheritance.
 `@huggingface/transformers` **is** the `local-light` wire (D39, the keyless any-box tier): in-process
 transformers.js/ONNX behind a worker, the embedder and cross-encoder reranker every install is seeded
-with. The question is where that local deployment runtime lives, not whether it stays.
-`@openrouter/ai-sdk-provider` is the one genuinely droppable candidate — its whole job is
-`createOpenRouter` with a base URL, a key and two headers (`model.ts:235-246`), while the body shaping
-is already ours — so the plan's decision 17 drops it once parity holds. `ai` stays for
-`wrapLanguageModel` and `extractReasoningMiddleware`, `@ai-sdk/provider` is the abstraction every wire
-implements and nothing typechecks without it, and `pnpm knip` owns "declared but unused" for every
-workspace.
+with. `@openrouter/ai-sdk-provider` is the one droppable dependency: its whole job is `createOpenRouter`
+with a base URL, a key and two headers, while the body shaping is ours, so the plan's decision 17 drops
+it. `ai` stays for `wrapLanguageModel` and `extractReasoningMiddleware`, `@ai-sdk/provider` is the
+abstraction every wire implements and nothing typechecks without it, and `pnpm knip` owns "declared but
+unused" for every workspace.
 
 ## What is inference, and what is not
 
@@ -335,57 +295,14 @@ only the server builds a request.
 - **Catalog snapshots** keep `aliasOf`; the raw `canonical_slug` is not a column, and the identity
   derives the key from the persisted alias rather than adding one unless the fold needs it.
 
-**What this moves.** The value leaves do not move: `Capability` keeps its shape and the server and
-client files importing `@orb/contracts/inference` do not change on account of the record. What changes
-is the fold and its post-pass set in `contracts/src/inference/capability/` and `capability/`, the
-mark-reading accessors in `packages/contracts/src/inference/capability/reads.ts`, and every site that mentions one of the **ten**
-marks. One thing makes it a **wire** change rather than an internal one: `capabilitySchema` reaches
-the client through the strict `resolvedConnectionViewSchema` output parser, so the marks leaving and
-the client read that follows them land in the same release.
-
-The expensive change is **not** the record. It is the identity (4666): seven spellings of one idea —
-`factsModel`, `factsModelFor`, `sameModelId`, `normalizeModelId`, `canonical_slug`, `alias_target`,
-`aliasOf` — across sixty-four sites, with `connection.model` inside the embedding fingerprint. That
-change collapses them into one name and must not add an eighth.
-
-## The divergence register
-
-Every defect the plan suspects becomes a fixture whose *expected* value is the correct one, and the
-case asserts that **old differs and new matches**. The register is the deliverable.
-
-| fixture | what the old one does | the item |
-| - | - | - |
-| a `json_object`-only route asked for a schema | refuses, because `output.structured` is one boolean | 4660 |
-| an image request with an aspect ratio and a seed | sends `undefined` for both | 4663 |
-| a tool carrying input examples on a compatible wire | drops them with no warning | 4688 |
-| a Google generation the vendor blocked | returns an empty answer with no reason | 4692 |
-| an unmodelled SSE frame on any route but the DeepSeek dialect | vanishes silently | 4691 |
-| the OpenAI row's chat route reaching its own model's typed options | the compatible factory models none of them | 4689 |
-| a route that states 8 of the 33 sampler knobs | the other 25 have a wire name and no statement | 4675 |
-
-If parity **passes** on any of those, the rebuild inherited the bug and the case is wrong — that is
-the check that stops a faithful copy of a mistake from being certified as complete. In the other
-direction, a new-versus-old difference with no register entry and no badge is a defect in the new
-package until proved otherwise.
-
-**The split above moves with stage 0, and the register must say so.** Five of the seven — 4660, 4663,
-4675, 4691, 4692 — were corrected **in place, in the old package**, because decision 13 lands the
-leaf-set fixes before the port so that it carries one definition. For those the case is not "old
-differs": it is "both packages state this", and a rebuild that re-inherits the old behaviour fails
-there. The two still open — 4688 and 4689 — keep the original half: old differs, and new must not.
-The register and its harness were deleted with the swap; each entry with a primary source kept a plain
-case on the adopted package, and 4689 stays open on its item.
-
-**One entry no request can drive today.** `4689` is the factory fact, not a body fact: the cache trio already reaches
-the chat body through our own raw write, so a cache-key fixture would pass on both packages and prove nothing, and
-nothing states a service tier, a user or a prediction (a preset's logit bias rides the raw body on both). Its register entry therefore carries the
-difference in words and says no surface observes it, and a case pins that it is the only entry allowed to say so. The
-item stays open with a surface as its wake path.
+**The wire.** `capabilitySchema` reaches the client through the strict `resolvedConnectionViewSchema` output
+parser, so a change to what the record carries and the client read that follows it land in the same
+release. `connection.model` is inside the embedding fingerprint, so the model key is the one name for a
+model identity and a second spelling of a model is never added.
 
 ## The cases the work order assumes
 
-Each sits in the item whose `done` owns it; this list is what a reader of the plan's test section
-should expect to find.
+The plan's test section expects these cases.
 
 - A router-stated fact resolving on a direct route that lists no window, after a restart with a cold
   mirror, with its source named; the same fact on the router's route using the advertised value; a
@@ -401,11 +318,10 @@ should expect to find.
   manifest parses, and the owner's unchanged plugin activating on the claim the boot rehash moved.
 - Every planner returning a plan or named reasons, each wire's mapping pinned, and a new wire failing
   `tsc` in every `Record<Wire, …>`; a tool task on an OpenAI model that states tools only on Responses
-  sending there once 4672 has added the route and the cell.
+  sending there.
 - The record: mutual assignability for every block, one assertion per granularity class, and the
-  runtime leaf walk. This names internal types, and inference suites may name only door types, so it
-  is a `PACKAGE_TEST_REACHES` entry with its reason — the package's type-contract rule is
-  deliberately absent, because the credential firewall holds internals behind the door.
+  runtime leaf walk. This names internal types that no door forwards, so it reaches them through the
+  `TEST_CONSTANT_HOMES` row for `packages/inference/src/capability/record.ts`.
 - Identity folding dotted and dashed spellings and a dated snapshot, refusing to merge a free variant
   with its paid model or a preview with its GA id.
 - No capability fact row naming its leaf with a string: every row's keys sit under a leaf the zod walk
@@ -415,11 +331,6 @@ should expect to find.
 - A malformed catalog row skipped with a reason, and an unchanged refresh publishing nothing; explain
   reporting the winning attempt per leaf with its source, cite and derivation, for every kind, and the
   catalog-miss note appearing when the model list was read and had no row.
-- The differential harness running the conformance fixtures against both packages with a per-fixture
-  diff, comparing resolved values and captured wire bodies across a stated matrix of routes and tasks,
-  with every expected body stated rather than derived from the package under test.
-- The new package having no consumer outside its own test mirror, proved by a grep in a case, and the
-  swap leaving application import specifiers byte-identical.
 
 ## The witness table, in full
 
@@ -464,65 +375,19 @@ ignored two layers down.
 
 ## The planner inventory
 
-| what | today | becomes |
+| what | home | role |
 | - | - | - |
-| `planStructuredFor` / `requireStructuredPlan` (`packages/inference/src/plan/structured.ts`) | a real planner, with the reply normaliser beside it | `packages/inference/src/plan/structured.ts`, behaviour unchanged |
-| `explicitCachePlan` / `automaticCachePlan` (`packages/inference/src/backends/wire/cache-control.ts:21,26`) | a real planner living in a **backend** directory | `packages/inference/src/plan/cache.ts` |
-| `createImageNormalizer` (`packages/inference/src/plan/media.ts`) | a real normaliser, half of the media axis | `packages/inference/src/plan/media.ts`, joined by the request and reply sides |
-| `effectiveKnobReadings` (`packages/inference/src/resolve/effective-knobs.ts`) | a knob **stage**, refuses nothing | stays a stage; the planner above it decides |
-| `effortWordOf` (`packages/inference/src/backends/wire/applied-effort.ts:16`) | a **read-back** — it reads a plan off a request | stays a read-back; it is how we prove a backend emitted what the planner chose |
-| **tools** | `packages/inference/src/plan/tools.ts`: the choice offered tools ride under, a forced choice's `auto` fallback, the one rule every wire answers tools its route cannot carry with (an offered set is withdrawn with a warning, a forced choice or terminal declarations are refused, both as `tools-uncarried-*` conflict rows), and the parallel tool-call switch with a per-wire row | `packages/inference/src/plan/tools.ts` |
-| **reasoning** | policy in `packages/inference/src/plan/request.ts`, spellings split across backends | `packages/inference/src/plan/reasoning.ts` |
-| **turns** | prefill and beta path spelled in the history builders | `packages/inference/src/plan/turns.ts` |
-| **sampling** | `packages/inference/src/plan/sampling.ts`: each api's carriage, the row's keys, envelope and stage order, and the drop warning | `packages/inference/src/plan/sampling.ts` |
-| **image generation** | `packages/inference/src/backends/openai-compat/images.ts` spells the request and owns the reply schemas | `packages/inference/src/plan/media.ts` |
-| **token counting** | `passageCounterFor` inside a backend (`packages/inference/src/backends/openai-compat/tokens.ts:115`) | `packages/inference/src/plan/tokens.ts` |
-| **combining the axes** | **nobody** | `packages/inference/src/plan/compose.ts` |
-
-## The scaffold's gate lists, and the port's two exceptions
-
-**What the scaffold's first commit must add.** The lint lists: `AUTHORED_SRC`, `PRINCIPAL_SCOPE`, the
-egress trio, the syntax blocks, the single-replica/module-state/detached-work trio,
-`wire-json-parsed-at-consumer`, `scrubber-home`, `no-blind-catch`, `trpc-output-declared-keys`; the
-cake row, `PACKAGE_DIRECTION`, `GROUPING_DIRS`, `SUBPATH_MODULES`, `PACKAGE_DOORS`, the tier block,
-`providers-public-surface-only`, `infra-strategy-isolation`, the credential firewall,
-`MODULE_LOADER_RESOLVERS` and both test-mirror rows; knip with entry exports, the tsconfig programs,
-and the biome naming entries. It also absorbs 4681 (every area classified and the classification
-tested) and sets 4680's side-gen scope for the new package.
-
-**The port's board rule.** Every open inference item that names a file the port moves is either fixed
-in that leg or re-pointed to the file's new home before the leg is called done, because a rewrite that
-quietly drops a filed defect is how a rebuild ships the bugs the old package had already found. The
-items that need a decision rather than code (3595's second `generationOf` home, 3263's two booleans,
-3279's capture question) are answered by the plan's own rules — one home, one mode, the capture's
-subject — so they close in the leg that ports their file, with the rule they settled named in the
-commit.
-
-## Where the port stands, and what a copy does not prove
-
-The port is complete in structure: `contract/`, the floor (`plan/`), the shell (`capability/`,
-`catalog/`, `resolve/`, `roles/`), every wire under `backends/`, the two folds, and the real door at
-`packages/inference/src/index.ts`. Eight upward edges the filing rule names were removed by moving the fact down, never by
-an exemption: the reply-side JSON extraction, the catalog's pure key derivations, and the side-gen loop
-and list fetchers that now arrive through injected deps. The old `funnel/` resolvers live in `packages/inference/src/plan/request.ts` and
-`packages/inference/src/plan/cache.ts`, because the wire reads them and the wire
-may import the floor only. `registry/` split: the lookup is `packages/inference/src/backends/dispatch.ts`, the provider table is
-`packages/inference/src/backends/providers.ts`, and the builder is `packages/inference/src/roles/backends.ts` because a file under `backends/` may not
-import the shell.
-
-**The test body is a copy.** Every suite under `tests/inference/` started as the old suite for the
-same source file, with its specifiers repointed. That is the parity net and nothing more: it proves the
-rebuilt package still does what the shipped one did, which is what the port's own stage promises. It is
-not this package's suite, and the plan's test plan still owes the authored half — the witness table per
-wire, the record's runtime leaf walk and per-block mutual assignability, the five properties, and the
-planted controls. A copy cannot supply any of them, and a mirror that drives the wrong runtime supplies
-nothing at all: the first mirror pass failed on cross-package type identity because the composed root was
-still building the shipped package. `ServicesDeps.inferenceRuntime` is the seam that fixed it, defaulting
-to the shipped factory and taking the rebuilt one from the mirror; the swap passes the same field.
-
-What is still red is what only the swap can clear: `knip` reports the door's own surface — exported
-tuples and types the application reads, plus the mirror's chat observation that the harness's new column
-will take — and nothing else.
+| structured: `planStructuredFor`, `requireStructuredPlan` | `packages/inference/src/plan/structured.ts` | the planner, with the reply normaliser beside it |
+| cache: `explicitCachePlan`, `automaticCachePlan` | `packages/inference/src/backends/wire/cache-control.ts` | the planner of marker placement |
+| media: `planImageRequest`, `imageNormalizerFor` | `packages/inference/src/plan/media.ts` | the image planner and normaliser; a backend sends the plan |
+| `effectiveKnobReadings` | `packages/inference/src/resolve/effective-knobs.ts` | a knob stage that refuses nothing; the planner above it decides |
+| `effortWordOf` | `packages/inference/src/backends/wire/applied-effort.ts` | a read-back of a plan off a request; it proves a backend emitted what the planner chose |
+| tools | `packages/inference/src/plan/tools.ts` | the choice offered tools ride under, a forced choice's `auto` fallback, the one rule every wire answers tools its route cannot carry with (an offered set is withdrawn with a warning, a forced choice or terminal declarations are refused, both as `tools-uncarried-*` conflict rows), and the parallel tool-call switch with a per-wire row |
+| reasoning | `packages/inference/src/plan/reasoning.ts` | the reasoning policy; each wire spells it |
+| turns | `packages/inference/src/plan/turns.ts` | the prefill and beta path |
+| sampling | `packages/inference/src/plan/sampling.ts` | each api's carriage, the row's keys, envelope and stage order, and the drop warning |
+| token counting | `packages/inference/src/plan/tokens.ts` | the count plan; the backend that owns the route's `/tokenize` counts |
+| combining the axes | `packages/inference/src/plan/compose.ts` | the one composer; a turn needing several axes at once is composed there |
 
 ## The build rules, in full
 
@@ -532,23 +397,22 @@ will take — and nothing else.
 `SamplerEnvelope` — not a concatenated string, so there is nothing to parse and nothing to mis-split.
 Every leaf is addressed by a **key tuple typed against its block** (type law 8), including inside
 `LEAF_GRANULARITY`. No `as` at a boundary and no suppression: `orb/no-raw-id` and `orb/no-unsafe-cast`
-already enforce the first, and the port adds neither a hatch nor a `HOMES` entry.
+already enforce the first.
 
 **The seam carries what a test must control.** `deps.ts` injects `fetch`, `now`, `ids` and the stream
 source, so a real wire runs against a **scripted reply plan** with no network and no clock.
 `finiteReplies` (`@orb/testkit/iso`) refuses past the end, **refuses a plan with replies left**, and
 rethrows its refusal at disposal — so a case cannot pass by making a request that never happened, and
-a spare reply cannot claim a request that did not. The three gates that forbid the alternatives —
-`CLOCK_SYNTAX`, `sole-env-reader`, `no-raw-egress` — are in the scaffold's list and green at zero.
+a spare reply cannot claim a request that did not. The three gates that forbid the alternatives are
+`CLOCK_SYNTAX`, `sole-env-reader` and `no-raw-egress`.
 
 **A change should be one edit.** Every wire difference is a table row, every axis is one file in
 `plan/`, every leaf is one entry in the record, and a new capability leaf fails `tsc` until the
 record, the projection test and the client row agree. If a change needs two files in two areas, one of
 them is in the wrong place.
 
-**Mutation targets.** `targets.ts` names files by path with a reason, and it names two inference files
-today — `packages/inference/src/backends/openai-compat/chat.ts` and `packages/inference/src/resolve/resolve-task.ts`. A landing runs only the
-targets it touched, and a zero-kill exit is a violation.
+**Mutation targets.** `tooling/src/mutation-run/lib/targets.ts` names files by path with a reason. A landing runs only the targets it
+touched, and a zero-kill exit is a violation.
 
 ## The five properties, in full
 
@@ -614,8 +478,7 @@ Claude row states what the floor added.
   upstream is the router's configuration; a stored pin would lie the moment it re-routes.
 - **Effort freezing to protect a cache prefix** — not done; effort is a request parameter that never
   enters the prompt. The replay mode is the fact that can move a prefix, and it is the planner's.
-- **`n` and logprobs** — not carried until a surface asks; 4664 stays blocked with the request
-  contract as its wake path.
+- **`n` and logprobs** — not carried until a surface asks.
 - **The string rule's home** — type law 8 in `docs/law/Spine-TypeScript-and-Patterns.md`, beside the
   variant half.
 - **ADR 0015's phantom layout gate** — amended, not built: it states that no check enforces the two
@@ -629,17 +492,13 @@ Claude row states what the floor added.
 as absent, and `PROVIDER_KEY_NAMES_BY_PROVIDER` is the provider-to-name table. Nothing there prints a
 value and neither does anything you write. Tag a case `@live`, read through the operator reader, and
 skip on absence: a suite that reads `process.env` directly skips in silence in a worktree with no env
-file, which is how the literouter suite sat unrun until its first real run found two live defects.
+file.
 
 **An unusable key is not an absent one.** Every operator key answers its provider, the direct OpenAI key included, so a direct-key OpenAI cell can be measured beside the OpenRouter one (`openai/gpt-6.2-sol`). `skipIf(KEY === null)` will not skip an expired key, so a live suite treats a 401 or 403 as *"key unusable"* and skips with that reason; otherwise a dead key reads as a product failure.
 
 ## Why the plan is split
 
-`docs/plans/model-facts/design.md` is capped at 48 KiB and the rebuild's rulings, order and bars need
-that room. The material here is detail a lane reads when it touches the thing — a leaf, an axis, a
-measurement, a gate row — rather than on every pass. The plan cites this file at the point of use, so
-a reader who follows one paragraph still finds the numbers behind it.
-
-There is no third file and no bibliography: a plan folder holds `design.md` and the generated
-`tasks.md` only, which is why this doc lives in the law tree beside `ai-sdk-surface.md` and
-`unwired-graph-member-rows.md`.
+A plan or law doc has a 48 KiB cap that `tooling/src/doc/lib/rules.ts` enforces, and a plan folder holds
+`design.md` and the generated `tasks.md` only. `docs/plans/model-facts/design.md` holds the rulings, order
+and bars. This doc holds the detail a lane reads when it touches a leaf, an axis, a measurement or a gate
+row. The plan cites this file at the point of use.

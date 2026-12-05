@@ -5,14 +5,14 @@
 import type { ChatApi, ConflictRowId, Wire } from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
-import { ProviderError } from "@orb/inference";
+import { ProviderError, structuredFitFor } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import fc from "fast-check";
 import type { ComposedTurn, ComposeRefusal } from "#inference/contract/compose.ts";
 import { COMPOSE_AXES } from "#inference/contract/compose.ts";
 import { SCHEMA_REJECTED_DETAIL } from "#inference/contract/errors.ts";
 import type { ComposeAsk } from "#inference/plan/compose.ts";
-import { CONFLICT_ROWS, composeRefusalError, composeTurn, fallbackWarning, rowMatches, rowsFor, structuredFitFor } from "#inference/plan/compose.ts";
+import { CONFLICT_ROWS, composeRefusalError, composeTurn, fallbackWarning, rowMatches, rowsFor } from "#inference/plan/compose.ts";
 import { createRuntimeRoot } from "../roles/runtime.fixtures.ts";
 import type { PlanRoute } from "./plan.fixtures.ts";
 import { ANSWER_FORMAT, askOf, BUDGET_REASONING, EFFORT_REASONING, FORCED, LOOKUP_TOOL, PREFILL_TURNS, planRoute, ROUTE_LABEL } from "./plan.fixtures.ts";

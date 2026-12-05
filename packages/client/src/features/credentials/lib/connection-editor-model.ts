@@ -27,7 +27,7 @@ import type { UserCredentialId } from "@orb/kit/ids";
 // Direct, not through `#lib`: node-side CT specs import this module.
 import { ROLE_ROWS_ORDERED } from "#src/lib/connection-roles.ts";
 import { MAX_CONTEXT_NAME } from "#src/lib/context-names.ts";
-import { grouped } from "./connection-fact-model.ts";
+import { grouped } from "#src/lib/fact-format.ts";
 import { fieldText, parsePastedObject } from "./pasted-fields.ts";
 
 /** A missing credential is keyless only when the provider itself declares no authentication. */

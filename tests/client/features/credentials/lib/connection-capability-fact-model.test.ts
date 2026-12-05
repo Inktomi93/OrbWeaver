@@ -3,7 +3,8 @@
 // re-synthesized on current evidence, so a save that moves the model id moves it too: the sentence may name
 // the current fold, but it must never present that fold as a prior reading of the row.
 
-import { factRowId } from "@orb/client/lib";
+import type { FactRow } from "@orb/client/lib";
+import { factRowId, grouped, tokens } from "@orb/client/lib";
 import type { Capability, CapabilityExplanation, DeclaredCapability, FactSource, RouteKey, StructuredShape } from "@orb/contracts/inference";
 import { connectionFieldsSchema, modelIdSchema, providerIdSchema, STRUCTURED_SHAPES } from "@orb/contracts/inference";
 import type { MakeFactsOptions } from "@orb/testkit/iso";
@@ -11,8 +12,7 @@ import { makeCapability, makeCapabilityFacts, makeGenerationCapability } from "@
 import { expect, test } from "@orb/testkit/node";
 import type { CapabilityFactView } from "#client/features/credentials/lib/connection-capability-fact-model.ts";
 import { CONNECTION_EDITOR_FACT_KEYS, capabilityFactRows } from "#client/features/credentials/lib/connection-capability-fact-model.ts";
-import type { FactRow } from "#client/features/credentials/lib/connection-fact-model.ts";
-import { grouped, NOT_STATED, parseFactValue, setDraftOf, tokens, withDeclaredOverride } from "#client/features/credentials/lib/connection-fact-model.ts";
+import { NOT_STATED, parseFactValue, setDraftOf, withDeclaredOverride } from "#client/features/credentials/lib/connection-fact-model.ts";
 import { CONNECTION_EXPLAIN_NO_SOURCE, CONNECTION_EXPLAIN_SOURCES, structuredShapesLabel } from "#client/features/credentials/lib/credentials-names.ts";
 
 const WINDOW_ROW = factRowId(CONNECTION_EDITOR_FACT_KEYS["context-window"]);

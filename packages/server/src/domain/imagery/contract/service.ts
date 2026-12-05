@@ -1,7 +1,6 @@
-// The typed API surface: the structural infra-op types the domain declares for the sealed `generateImage`
-// executor (imagery never imports `#infra/*`), ImageryContext (the DI bundle), and ImageryService (the
-// 1-verb interface). Every cross-feature dependency is a declared op type; the runtime value is wired at
-// the composition root.
+// The typed API surface: the `generateImage` result imagery reads, ImageryContext (the DI bundle), and
+// ImageryService (the 1-verb interface). Every cross-feature dependency is a declared op type; the runtime
+// value is wired at the composition root.
 
 import type { GeneratedAssetStore, ImageryGalleryAdd, ReadOwnedAssetBytes } from "@orb/contracts/assets";
 import type { CharacterCard, CharacterOwnedOp } from "@orb/contracts/character";
@@ -13,7 +12,7 @@ import type { ApplyStatsDelta, RecordLedgerSpend } from "@orb/contracts/stats";
 import type { Db } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
 import type { BatchHandle, DatabaseHandle, DbAssemblyInput } from "@orb/db/wiring";
-import type { GeneratedImage, ImageGenerateRequest as InferenceImageGenerateRequest, Resolved } from "@orb/inference";
+import type { GeneratedImage, ImageGenerateRequest, Resolved } from "@orb/inference";
 import type { CharacterId, ChatId, ImageryCallId, ImageryGenerationId, ModelId, UserId } from "@orb/kit/ids";
 import type { Clock, IanaTimeZone } from "@orb/kit/time";
 import type { EditImageParams, ExtractPromptParams, ReadProvenanceParams } from "./params.ts";
@@ -70,31 +69,9 @@ interface ImageryCard extends CharacterCard {
   readonly contentHash: string;
 }
 
-/** The text→image request the domain hands the sealed executor. Free mode fills the connection/prompt/
- *  negativePrompt/size/aspectRatio/seed/n fields; `edit` rides B3/editImage (I4).
- *  Structural over contract/kit types (no `#infra`) — the widened twin of the infra `ImageGenerateRequest`
- *  (two spellings of one request must not drift). The executor reads the whole object, so each field here
- *  is read by the backend wires; the edit belt reads the capability off `connection`. */
-export interface ImageGenerateRequest {
-  /** The RESOLVED `generateImage` connection — the runtime dispatches on its wire; credential rides inside. */
-  readonly connection: Resolved<"generateImage">;
-  readonly prompt: string;
-  readonly n?: number | undefined;
-  /** Folded into the prompt text by runners whose wire has no native negative field. */
-  readonly negativePrompt?: string | undefined;
-  /** A hint (same posture as `n`) — passed where the wire supports it. */
-  readonly size?: { readonly width: number; readonly height: number } | undefined;
-  /** The ratio a wire carries on its own channel; one with none names it dropped on the result. */
-  readonly aspectRatio?: InferenceImageGenerateRequest["aspectRatio"];
-  /** The sampler seed a wire carries on its own channel; one with none names it dropped on the result. */
-  readonly seed?: InferenceImageGenerateRequest["seed"];
-  readonly edit?: InferenceImageGenerateRequest["edit"];
-  readonly signal: AbortSignal;
-}
-
 /** The executor's result — the returned images + the model provenance + the economics + the runner's edit-strip
- *  belt warnings (doc 03 §2). Structural twin of the infra `ImageGenerateResult.warnings` (`ResolvedWarning[]`)
- *  projected onto `ImageryWarning` by the imagery-owned provider operation. */
+ *  belt warnings (doc 03 §2). Only `warnings` differs from `@orb/inference`'s `ImageGenerateResult`: it carries the
+ *  `ResolvedWarning`s projected onto `ImageryWarning` by the imagery-owned provider operation. */
 export interface ImageGenerateResult {
   readonly images: readonly GeneratedImage[];
   /** Provider-reported foreign id; `runGeneration` validates/brands it before any persistence. */

@@ -22,10 +22,10 @@ import { useEffect, useState } from "react";
 import { CommitFooter, QueryBoundary, useUpdateConnection } from "#components";
 import type { Invalidation, Trpc } from "#data";
 import { QueryErrorState, SkeletonRows, useSuspenseQuery } from "#data";
-import { DIALOG_VERBS } from "#lib";
+import { DIALOG_VERBS, tokens } from "#lib";
 import type { GuessedLimit, ImageInputSwitch } from "../lib/connection-capability-fact-model.ts";
 import { guessedLimits, imageInputSwitch, withImageInput } from "../lib/connection-capability-fact-model.ts";
-import { boundRefusal, parseFactValue, tokens, withDeclaredOverride } from "../lib/connection-fact-model.ts";
+import { boundRefusal, parseFactValue, withDeclaredOverride } from "../lib/connection-fact-model.ts";
 import {
   CONNECTION_LIMIT_FIELD_NAMES,
   CONNECTION_LIMITS_KEEP_NAME,

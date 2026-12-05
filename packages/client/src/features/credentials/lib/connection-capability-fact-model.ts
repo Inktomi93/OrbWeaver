@@ -27,10 +27,10 @@ import {
   winnerOf,
 } from "@orb/contracts/inference";
 import { valueAt } from "@orb/kit/objects";
-import { MAX_CONTEXT_NAME, numberEdit } from "#lib";
+import type { DeclaredKeys, FactChoice, FactLeaf, FactRow } from "#lib";
+import { grouped, MAX_CONTEXT_NAME, numberEdit, tokens } from "#lib";
 import type { ConnectionEditorFact } from "#state";
-import type { DeclaredKeys, FactChoice, FactLeaf, FactRow } from "./connection-fact-model.ts";
-import { draftOf, formatLeaf, grouped, NOT_STATED, tokens, unsetRow, withDeclaredOverride } from "./connection-fact-model.ts";
+import { draftOf, formatLeaf, NOT_STATED, unsetRow, withDeclaredOverride } from "./connection-fact-model.ts";
 import {
   CONNECTION_EXPLAIN_NO_SOURCE,
   CONNECTION_EXPLAIN_SOURCES,

@@ -27,8 +27,9 @@ import { Text } from "@orb/ui/text";
 import type { KeyboardEvent, ReactElement, ReactNode, RefObject } from "react";
 import { useEffect, useRef, useState } from "react";
 import { DestructiveAction } from "#components";
+import type { BooleanLabels, FactRow } from "#lib";
 import { DIALOG_VERBS, factRowId } from "#lib";
-import type { BooleanLabels, FactRow, QuirkProvider } from "../lib/connection-fact-model.ts";
+import type { QuirkProvider } from "../lib/connection-fact-model.ts";
 import { boundRefusal, PLAIN_BOOLEAN_LABELS, parseFactValue, quirkFactRows, setDraftOf, setSelection } from "../lib/connection-fact-model.ts";
 import {
   ENDPOINT_QUIRKS_LABEL,

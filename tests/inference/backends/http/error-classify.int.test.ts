@@ -4,11 +4,11 @@
 // under `input`/`prompt`. A 400 that carries neither stays `invalid`.
 
 import { JSONParseError, TypeValidationError } from "@ai-sdk/provider";
+import type { ProviderError } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import { assertSdkMessageRead } from "#inference/backends/agent-sdk/wire-read.ts";
 import { providerErrorFromHttp } from "#inference/backends/http/error-classify.ts";
 import { NO_PROVIDER_SECRETS } from "#inference/backends/http/sanitize.ts";
-import type { ProviderError } from "#inference/contract/errors.ts";
 
 /** llama.cpp's recorded refusal, served by llama-server 2026-02-21 (ggml-org/llama.cpp issue 19774; commits
  *  d08f91a and 8c1c4ea): HTTP 400 with the structured `type` first. `n_prompt_tokens`/`n_ctx` are its own fields. */

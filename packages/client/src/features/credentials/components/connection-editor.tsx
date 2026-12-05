@@ -20,6 +20,7 @@ import { useDeferredValue, useEffect, useRef, useState } from "react";
 import { QueryBoundary, useEmbedRefusalToastAfterUnmount, useReindexConfirm, useUpdateConnection } from "#components";
 import type { Invalidation, Trpc } from "#data";
 import { QueryErrorState, SkeletonRows, useSuspenseQueries, useSuspenseQuery } from "#data";
+import type { FactRow } from "#lib";
 import { ALLOW_BACKGROUND_SETTING, allowBackgroundSwitchName, clearedFieldLine, embedRefusalText, factRowId, useFocusOnSwap } from "#lib";
 import type { ConnectionEditorFact } from "#state";
 import { useEditorWriteFailure } from "../hooks/use-editor-write-failure.ts";
@@ -41,7 +42,6 @@ import {
   servableRoles,
 } from "../lib/connection-editor-model.ts";
 import { explainedTask } from "../lib/connection-explain-model.ts";
-import type { FactRow } from "../lib/connection-fact-model.ts";
 import { withDeclaredOverride, withoutDeclaredOverride } from "../lib/connection-fact-model.ts";
 import { CONNECTION_PROVIDER_FIELD_NAME } from "../lib/connections-copy.ts";
 import { API_KEY_FIELD_NAME, CONNECTION_EDITOR_TIER_TITLES, CONNECTION_NAME_FIELD_NAME, CONNECTION_SERVER_URL_FIELD_NAME } from "../lib/credentials-names.ts";
