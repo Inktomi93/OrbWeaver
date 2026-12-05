@@ -29,7 +29,6 @@ export type {
   ChatToolOffer,
   ChatTurnInput,
   ChatTurnTools,
-  ContextUsage,
   ForcedToolRoundInput,
   GenerationObservationCallback,
   GoogleChatRequest,

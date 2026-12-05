@@ -33,6 +33,7 @@ import {
   handoffOfferSchema,
   JOIN_HISTORY_VISIBILITIES,
   macroFreezeRecordSchema,
+  modalitySplitOf,
   NO_HANDOFF_OFFER,
   NO_HISTORY_FLOOR,
   parseVariantMetadata,
@@ -46,6 +47,7 @@ import {
   variableDeltaSchema,
 } from "@orb/contracts/chat";
 import type { ParticipantRoleState } from "@orb/contracts/identity";
+import { tokenDetailsSchema } from "@orb/contracts/inference";
 import type { UserMacroValues } from "@orb/contracts/preset";
 import { userIntentSchema, userMacroValuesSchema } from "@orb/contracts/preset";
 import type { Db } from "@orb/db";
@@ -157,6 +159,8 @@ const messageViewSelection = {
   tokenProvenance: messageVariants.tokenProvenance,
   cacheReadTokens: messageVariants.cacheReadTokens,
   cacheWriteTokens: messageVariants.cacheWriteTokens,
+  // The JSON column parsed by drizzle, then checked against its schema in `toMessageView`.
+  tokenDetails: messageVariants.tokenDetails,
   contextWindow: messageVariants.contextWindow,
   contextBoundaryMessageId: messageVariants.contextBoundaryMessageId,
   costUsd: messageVariants.costUsd,
@@ -207,14 +211,18 @@ export function normalizeToolOrdinals(records: readonly ToolCallRecord[]): reado
 // parsed at this read seam. Tool calls degrade malformed/absent blobs to `[]`, while provider metadata is
 // reduced to the one member-visible output-cap fact — neither raw blob crosses the boundary.
 function toMessageView(
-  row: Omit<MessageView, "toolCalls" | "hasContinuation" | "hasGeneratedVariant" | "outputCapReached" | "reasoningRedacted" | "rateLimit"> & {
+  row: Omit<
+    MessageView,
+    "toolCalls" | "hasContinuation" | "hasGeneratedVariant" | "outputCapReached" | "reasoningRedacted" | "rateLimit" | "modalitySplit" | "reportedContextFill"
+  > & {
+    tokenDetails: unknown;
     toolCalls: readonly ToolCallRecord[] | null;
     hasContinuation: number;
     hasGeneratedVariant: number;
     variantMetadata: VariantMetadata | null;
   },
 ): MessageView {
-  const { variantMetadata, ...view } = row;
+  const { variantMetadata, tokenDetails, ...view } = row;
   const metadata = parseVariantMetadata(variantMetadata);
   const providerMetadata = metadata.providerMetadata;
   return {
@@ -224,6 +232,8 @@ function toMessageView(
     rateLimit: metadata[VARIANT_METADATA_RATE_LIMIT_KEY] ?? null,
     hasGeneratedVariant: row.hasGeneratedVariant === 1,
     outputCapReached: providerMetadata?.provider === "claude-sub" && providerMetadata.outputCapReached === true,
+    reportedContextFill: providerMetadata?.provider === "claude-sub" ? (providerMetadata.contextFill ?? null) : null,
+    modalitySplit: modalitySplitOf(tokenDetailsSchema.nullable().catch(null).parse(tokenDetails)),
     toolCalls: activeToolCalls(row.toolCalls, metadata, row.content),
   };
 }

@@ -1732,11 +1732,11 @@
   },
   "notificationInbox": {
     "readerRaised": {
-      "viewerUserId": "000000000000000000000007v8",
+      "viewerUserId": "000000000000000000000007va",
       "output": {
         "items": [
           {
-            "id": "notification_000000000000000000000007w4",
+            "id": "notification_000000000000000000000007w6",
             "actionable": true,
             "seq": 2,
             "readAt": null,
@@ -1745,14 +1745,14 @@
             "type": "invite",
             "payload": {
               "type": "invite",
-              "recipientUserId": "000000000000000000000007v8",
-              "chatId": "chat_000000000000000000000007vx",
-              "inviteId": "chat_invite_000000000000000000000007w3",
-              "invitedByHandle": "c-000000000000000000000007vf"
+              "recipientUserId": "000000000000000000000007va",
+              "chatId": "chat_000000000000000000000007vz",
+              "inviteId": "chat_invite_000000000000000000000007w5",
+              "invitedByHandle": "c-000000000000000000000007vh"
             }
           },
           {
-            "id": "notification_000000000000000000000007w2",
+            "id": "notification_000000000000000000000007w4",
             "actionable": true,
             "seq": 1,
             "readAt": null,
@@ -1761,10 +1761,10 @@
             "type": "invite",
             "payload": {
               "type": "invite",
-              "recipientUserId": "000000000000000000000007v8",
-              "chatId": "chat_000000000000000000000007vx",
-              "inviteId": "chat_invite_000000000000000000000007w1",
-              "invitedByHandle": "c-000000000000000000000007vf"
+              "recipientUserId": "000000000000000000000007va",
+              "chatId": "chat_000000000000000000000007vz",
+              "inviteId": "chat_invite_000000000000000000000007w3",
+              "invitedByHandle": "c-000000000000000000000007vh"
             }
           }
         ],
@@ -1772,11 +1772,11 @@
       }
     },
     "readerRead": {
-      "viewerUserId": "000000000000000000000007v8",
+      "viewerUserId": "000000000000000000000007va",
       "output": {
         "items": [
           {
-            "id": "notification_000000000000000000000007w4",
+            "id": "notification_000000000000000000000007w6",
             "actionable": true,
             "seq": 2,
             "readAt": 1750003801001,
@@ -1785,14 +1785,14 @@
             "type": "invite",
             "payload": {
               "type": "invite",
-              "recipientUserId": "000000000000000000000007v8",
-              "chatId": "chat_000000000000000000000007vx",
-              "inviteId": "chat_invite_000000000000000000000007w3",
-              "invitedByHandle": "c-000000000000000000000007vf"
+              "recipientUserId": "000000000000000000000007va",
+              "chatId": "chat_000000000000000000000007vz",
+              "inviteId": "chat_invite_000000000000000000000007w5",
+              "invitedByHandle": "c-000000000000000000000007vh"
             }
           },
           {
-            "id": "notification_000000000000000000000007w2",
+            "id": "notification_000000000000000000000007w4",
             "actionable": true,
             "seq": 1,
             "readAt": 1750003801001,
@@ -1801,10 +1801,10 @@
             "type": "invite",
             "payload": {
               "type": "invite",
-              "recipientUserId": "000000000000000000000007v8",
-              "chatId": "chat_000000000000000000000007vx",
-              "inviteId": "chat_invite_000000000000000000000007w1",
-              "invitedByHandle": "c-000000000000000000000007vf"
+              "recipientUserId": "000000000000000000000007va",
+              "chatId": "chat_000000000000000000000007vz",
+              "inviteId": "chat_invite_000000000000000000000007w3",
+              "invitedByHandle": "c-000000000000000000000007vh"
             }
           }
         ],
@@ -1812,11 +1812,11 @@
       }
     },
     "readerSettled": {
-      "viewerUserId": "000000000000000000000007v8",
+      "viewerUserId": "000000000000000000000007va",
       "output": {
         "items": [
           {
-            "id": "notification_000000000000000000000008a1",
+            "id": "notification_000000000000000000000008a3",
             "actionable": true,
             "seq": 13,
             "readAt": null,
@@ -1825,14 +1825,14 @@
             "type": "invite",
             "payload": {
               "type": "invite",
-              "recipientUserId": "000000000000000000000007v8",
-              "chatId": "chat_0000000000000000000000089w",
-              "inviteId": "chat_invite_000000000000000000000008a0",
-              "invitedByHandle": "c-000000000000000000000007vf"
+              "recipientUserId": "000000000000000000000007va",
+              "chatId": "chat_0000000000000000000000089y",
+              "inviteId": "chat_invite_000000000000000000000008a2",
+              "invitedByHandle": "c-000000000000000000000007vh"
             }
           },
           {
-            "id": "notification_000000000000000000000007w4",
+            "id": "notification_000000000000000000000007w6",
             "actionable": false,
             "seq": 2,
             "readAt": 1750003801001,
@@ -1841,14 +1841,14 @@
             "type": "invite",
             "payload": {
               "type": "invite",
-              "recipientUserId": "000000000000000000000007v8",
-              "chatId": "chat_000000000000000000000007vx",
-              "inviteId": "chat_invite_000000000000000000000007w3",
-              "invitedByHandle": "c-000000000000000000000007vf"
+              "recipientUserId": "000000000000000000000007va",
+              "chatId": "chat_000000000000000000000007vz",
+              "inviteId": "chat_invite_000000000000000000000007w5",
+              "invitedByHandle": "c-000000000000000000000007vh"
             }
           },
           {
-            "id": "notification_000000000000000000000007w2",
+            "id": "notification_000000000000000000000007w4",
             "actionable": false,
             "seq": 1,
             "readAt": 1750003801001,
@@ -1857,10 +1857,10 @@
             "type": "invite",
             "payload": {
               "type": "invite",
-              "recipientUserId": "000000000000000000000007v8",
-              "chatId": "chat_000000000000000000000007vx",
-              "inviteId": "chat_invite_000000000000000000000007w1",
-              "invitedByHandle": "c-000000000000000000000007vf"
+              "recipientUserId": "000000000000000000000007va",
+              "chatId": "chat_000000000000000000000007vz",
+              "inviteId": "chat_invite_000000000000000000000007w3",
+              "invitedByHandle": "c-000000000000000000000007vh"
             }
           }
         ],
@@ -1868,31 +1868,31 @@
       }
     },
     "readerFinal": {
-      "viewerUserId": "000000000000000000000007v8",
+      "viewerUserId": "000000000000000000000007va",
       "output": {
         "items": [
           {
-            "id": "notification_000000000000000000000008qq",
+            "id": "notification_000000000000000000000008qs",
             "actionable": false,
             "seq": 31,
             "readAt": null,
             "dismissedAt": null,
             "createdAt": 1750003823001,
             "type": "buddy-build-landed",
-            "payload": { "type": "buddy-build-landed", "recipientUserId": "000000000000000000000007v8", "sessionId": "buddy_branch_000000000000000000000008d7" }
+            "payload": { "type": "buddy-build-landed", "recipientUserId": "000000000000000000000007va", "sessionId": "buddy_branch_000000000000000000000008d9" }
           },
           {
-            "id": "notification_000000000000000000000008qp",
+            "id": "notification_000000000000000000000008qr",
             "actionable": false,
             "seq": 30,
             "readAt": null,
             "dismissedAt": null,
             "createdAt": 1750003823001,
             "type": "buddy-needs-input",
-            "payload": { "type": "buddy-needs-input", "recipientUserId": "000000000000000000000007v8", "sessionId": "buddy_branch_000000000000000000000008d7" }
+            "payload": { "type": "buddy-needs-input", "recipientUserId": "000000000000000000000007va", "sessionId": "buddy_branch_000000000000000000000008d9" }
           },
           {
-            "id": "notification_000000000000000000000008qm",
+            "id": "notification_000000000000000000000008qp",
             "actionable": false,
             "seq": 29,
             "readAt": null,
@@ -1901,22 +1901,22 @@
             "type": "buddy-proposal-waiting",
             "payload": {
               "type": "buddy-proposal-waiting",
-              "recipientUserId": "000000000000000000000007v8",
-              "sessionId": "buddy_branch_000000000000000000000008d5"
+              "recipientUserId": "000000000000000000000007va",
+              "sessionId": "buddy_branch_000000000000000000000008d7"
             }
           },
           {
-            "id": "notification_000000000000000000000008qg",
+            "id": "notification_000000000000000000000008qj",
             "actionable": false,
             "seq": 28,
             "readAt": null,
             "dismissedAt": null,
             "createdAt": 1750003819001,
             "type": "buddy-cap-reached",
-            "payload": { "type": "buddy-cap-reached", "recipientUserId": "000000000000000000000007v8", "sessionId": "buddy_branch_000000000000000000000008d3" }
+            "payload": { "type": "buddy-cap-reached", "recipientUserId": "000000000000000000000007va", "sessionId": "buddy_branch_000000000000000000000008d5" }
           },
           {
-            "id": "notification_000000000000000000000008qe",
+            "id": "notification_000000000000000000000008qg",
             "actionable": false,
             "seq": 27,
             "readAt": null,
@@ -1925,22 +1925,22 @@
             "type": "buddy-build-truncated",
             "payload": {
               "type": "buddy-build-truncated",
-              "recipientUserId": "000000000000000000000007v8",
-              "sessionId": "buddy_branch_000000000000000000000008d3"
+              "recipientUserId": "000000000000000000000007va",
+              "sessionId": "buddy_branch_000000000000000000000008d5"
             }
           },
           {
-            "id": "notification_000000000000000000000008qc",
+            "id": "notification_000000000000000000000008qe",
             "actionable": false,
             "seq": 26,
             "readAt": null,
             "dismissedAt": null,
             "createdAt": 1750003815001,
             "type": "buddy-step-limit",
-            "payload": { "type": "buddy-step-limit", "recipientUserId": "000000000000000000000007v8", "sessionId": "buddy_branch_000000000000000000000008d3" }
+            "payload": { "type": "buddy-step-limit", "recipientUserId": "000000000000000000000007va", "sessionId": "buddy_branch_000000000000000000000008d5" }
           },
           {
-            "id": "notification_000000000000000000000008q9",
+            "id": "notification_000000000000000000000008qb",
             "actionable": false,
             "seq": 25,
             "readAt": null,
@@ -1949,32 +1949,32 @@
             "type": "buddy-model-unreachable",
             "payload": {
               "type": "buddy-model-unreachable",
-              "recipientUserId": "000000000000000000000007v8",
-              "sessionId": "buddy_branch_000000000000000000000008d3"
+              "recipientUserId": "000000000000000000000007va",
+              "sessionId": "buddy_branch_000000000000000000000008d5"
             }
           },
           {
-            "id": "notification_000000000000000000000008q7",
+            "id": "notification_000000000000000000000008q9",
             "actionable": false,
             "seq": 24,
             "readAt": null,
             "dismissedAt": null,
             "createdAt": 1750003811001,
             "type": "buddy-build-failed",
-            "payload": { "type": "buddy-build-failed", "recipientUserId": "000000000000000000000007v8", "sessionId": "buddy_branch_000000000000000000000008d3" }
+            "payload": { "type": "buddy-build-failed", "recipientUserId": "000000000000000000000007va", "sessionId": "buddy_branch_000000000000000000000008d5" }
           },
           {
-            "id": "notification_000000000000000000000008q1",
+            "id": "notification_000000000000000000000008q3",
             "actionable": false,
             "seq": 23,
             "readAt": null,
             "dismissedAt": null,
             "createdAt": 1750003809001,
             "type": "buddy-build-landed",
-            "payload": { "type": "buddy-build-landed", "recipientUserId": "000000000000000000000007v8", "sessionId": "buddy_branch_000000000000000000000008d3" }
+            "payload": { "type": "buddy-build-landed", "recipientUserId": "000000000000000000000007va", "sessionId": "buddy_branch_000000000000000000000008d5" }
           },
           {
-            "id": "notification_000000000000000000000008cv",
+            "id": "notification_000000000000000000000008cx",
             "actionable": false,
             "seq": 22,
             "readAt": null,
@@ -1983,13 +1983,13 @@
             "type": "deferred-turn-dropped",
             "payload": {
               "type": "deferred-turn-dropped",
-              "recipientUserId": "000000000000000000000007v8",
-              "chatId": "chat_000000000000000000000008cb",
+              "recipientUserId": "000000000000000000000007va",
+              "chatId": "chat_000000000000000000000008cd",
               "reason": "chat-gone"
             }
           },
           {
-            "id": "notification_000000000000000000000008cg",
+            "id": "notification_000000000000000000000008cj",
             "actionable": false,
             "seq": 21,
             "readAt": null,
@@ -1998,14 +1998,14 @@
             "type": "invite",
             "payload": {
               "type": "invite",
-              "recipientUserId": "000000000000000000000007v8",
-              "chatId": "chat_000000000000000000000008cb",
-              "inviteId": "chat_invite_000000000000000000000008cf",
-              "invitedByHandle": "c-000000000000000000000007vf"
+              "recipientUserId": "000000000000000000000007va",
+              "chatId": "chat_000000000000000000000008cd",
+              "inviteId": "chat_invite_000000000000000000000008ch",
+              "invitedByHandle": "c-000000000000000000000007vh"
             }
           },
           {
-            "id": "notification_000000000000000000000008c5",
+            "id": "notification_000000000000000000000008c7",
             "actionable": false,
             "seq": 20,
             "readAt": null,
@@ -2014,13 +2014,13 @@
             "type": "plugin-disabled",
             "payload": {
               "type": "plugin-disabled",
-              "recipientUserId": "000000000000000000000007v8",
-              "pluginId": "plugin_000000000000000000000008bm",
+              "recipientUserId": "000000000000000000000007va",
+              "pluginId": "plugin_000000000000000000000008bp",
               "pluginName": "Corpus resident keeper"
             }
           },
           {
-            "id": "notification_000000000000000000000008br",
+            "id": "notification_000000000000000000000008bt",
             "actionable": false,
             "seq": 19,
             "readAt": null,
@@ -2029,14 +2029,14 @@
             "type": "automation-notice",
             "payload": {
               "type": "automation-notice",
-              "recipientUserId": "000000000000000000000007v8",
-              "chatId": "chat_000000000000000000000007vx",
-              "source": { "kind": "plugin", "pluginId": "plugin_000000000000000000000008bm" },
+              "recipientUserId": "000000000000000000000007va",
+              "chatId": "chat_000000000000000000000007vz",
+              "source": { "kind": "plugin", "pluginId": "plugin_000000000000000000000008bp" },
               "message": "The resident keeper has checked the ledger.The resident keeper has checked the ledger.The resident keeper has checked the ledger.The resident keeper has checked the ledger.The resident keeper has chec"
             }
           },
           {
-            "id": "notification_000000000000000000000008bc",
+            "id": "notification_000000000000000000000008be",
             "actionable": false,
             "seq": 18,
             "readAt": null,
@@ -2045,24 +2045,24 @@
             "type": "automation-notice",
             "payload": {
               "type": "automation-notice",
-              "recipientUserId": "000000000000000000000007v8",
-              "chatId": "chat_000000000000000000000007vx",
-              "source": { "kind": "rule", "ruleId": "automation_rule_000000000000000000000008b6" },
+              "recipientUserId": "000000000000000000000007va",
+              "chatId": "chat_000000000000000000000007vz",
+              "source": { "kind": "rule", "ruleId": "automation_rule_000000000000000000000008b8" },
               "message": "The room's ledger is ready for its witnesses."
             }
           },
           {
-            "id": "notification_000000000000000000000008aj",
+            "id": "notification_000000000000000000000008am",
             "actionable": false,
             "seq": 15,
             "readAt": 1750003801001,
             "dismissedAt": null,
             "createdAt": 1750003801001,
             "type": "kicked",
-            "payload": { "type": "kicked", "recipientUserId": "000000000000000000000007v8", "chatId": "chat_0000000000000000000000089w" }
+            "payload": { "type": "kicked", "recipientUserId": "000000000000000000000007va", "chatId": "chat_0000000000000000000000089y" }
           },
           {
-            "id": "notification_000000000000000000000008a7",
+            "id": "notification_000000000000000000000008a9",
             "actionable": false,
             "seq": 14,
             "readAt": 1750003801001,
@@ -2071,13 +2071,13 @@
             "type": "handoff-nominated",
             "payload": {
               "type": "handoff-nominated",
-              "recipientUserId": "000000000000000000000007v8",
-              "chatId": "chat_000000000000000000000007vx",
+              "recipientUserId": "000000000000000000000007va",
+              "chatId": "chat_000000000000000000000007vz",
               "offer": { "characters": 0, "worldBooks": 0, "regexScripts": 0, "gmPreset": false }
             }
           },
           {
-            "id": "notification_000000000000000000000008a1",
+            "id": "notification_000000000000000000000008a3",
             "actionable": false,
             "seq": 13,
             "readAt": 1750003801001,
@@ -2086,14 +2086,14 @@
             "type": "invite",
             "payload": {
               "type": "invite",
-              "recipientUserId": "000000000000000000000007v8",
-              "chatId": "chat_0000000000000000000000089w",
-              "inviteId": "chat_invite_000000000000000000000008a0",
-              "invitedByHandle": "c-000000000000000000000007vf"
+              "recipientUserId": "000000000000000000000007va",
+              "chatId": "chat_0000000000000000000000089y",
+              "inviteId": "chat_invite_000000000000000000000008a2",
+              "invitedByHandle": "c-000000000000000000000007vh"
             }
           },
           {
-            "id": "notification_000000000000000000000007w4",
+            "id": "notification_000000000000000000000007w6",
             "actionable": false,
             "seq": 2,
             "readAt": 1750003801001,
@@ -2102,10 +2102,10 @@
             "type": "invite",
             "payload": {
               "type": "invite",
-              "recipientUserId": "000000000000000000000007v8",
-              "chatId": "chat_000000000000000000000007vx",
-              "inviteId": "chat_invite_000000000000000000000007w3",
-              "invitedByHandle": "c-000000000000000000000007vf"
+              "recipientUserId": "000000000000000000000007va",
+              "chatId": "chat_000000000000000000000007vz",
+              "inviteId": "chat_invite_000000000000000000000007w5",
+              "invitedByHandle": "c-000000000000000000000007vh"
             }
           }
         ],
@@ -2113,11 +2113,11 @@
       }
     },
     "foreignBefore": {
-      "viewerUserId": "000000000000000000000007vq",
+      "viewerUserId": "000000000000000000000007vs",
       "output": {
         "items": [
           {
-            "id": "notification_000000000000000000000007w6",
+            "id": "notification_000000000000000000000007w8",
             "actionable": true,
             "seq": 1,
             "readAt": null,
@@ -2126,10 +2126,10 @@
             "type": "invite",
             "payload": {
               "type": "invite",
-              "recipientUserId": "000000000000000000000007vq",
-              "chatId": "chat_000000000000000000000007vx",
-              "inviteId": "chat_invite_000000000000000000000007w5",
-              "invitedByHandle": "c-000000000000000000000007vf"
+              "recipientUserId": "000000000000000000000007vs",
+              "chatId": "chat_000000000000000000000007vz",
+              "inviteId": "chat_invite_000000000000000000000007w7",
+              "invitedByHandle": "c-000000000000000000000007vh"
             }
           }
         ],
@@ -2137,11 +2137,11 @@
       }
     },
     "foreignAfter": {
-      "viewerUserId": "000000000000000000000007vq",
+      "viewerUserId": "000000000000000000000007vs",
       "output": {
         "items": [
           {
-            "id": "notification_000000000000000000000007w6",
+            "id": "notification_000000000000000000000007w8",
             "actionable": true,
             "seq": 1,
             "readAt": null,
@@ -2150,10 +2150,10 @@
             "type": "invite",
             "payload": {
               "type": "invite",
-              "recipientUserId": "000000000000000000000007vq",
-              "chatId": "chat_000000000000000000000007vx",
-              "inviteId": "chat_invite_000000000000000000000007w5",
-              "invitedByHandle": "c-000000000000000000000007vf"
+              "recipientUserId": "000000000000000000000007vs",
+              "chatId": "chat_000000000000000000000007vz",
+              "inviteId": "chat_invite_000000000000000000000007w7",
+              "invitedByHandle": "c-000000000000000000000007vh"
             }
           }
         ],
@@ -2161,11 +2161,11 @@
       }
     },
     "hostAccepted": {
-      "viewerUserId": "000000000000000000000007vg",
+      "viewerUserId": "000000000000000000000007vj",
       "output": {
         "items": [
           {
-            "id": "notification_000000000000000000000008ac",
+            "id": "notification_000000000000000000000008ae",
             "actionable": false,
             "seq": 1,
             "readAt": null,
@@ -2174,9 +2174,9 @@
             "type": "handoff-accepted",
             "payload": {
               "type": "handoff-accepted",
-              "recipientUserId": "000000000000000000000007vg",
-              "chatId": "chat_000000000000000000000007vx",
-              "newHostHandle": "c-000000000000000000000007v7"
+              "recipientUserId": "000000000000000000000007vj",
+              "chatId": "chat_000000000000000000000007vz",
+              "newHostHandle": "c-000000000000000000000007v9"
             }
           }
         ],
@@ -2222,7 +2222,9 @@
             "tokenProvenance": "unrecorded",
             "cacheReadTokens": null,
             "cacheWriteTokens": null,
+            "modalitySplit": null,
             "contextWindow": null,
+            "reportedContextFill": null,
             "contextBoundaryMessageId": null,
             "costUsd": null,
             "costProvenance": "unrecorded",
@@ -2287,7 +2289,9 @@
             "tokenProvenance": "unrecorded",
             "cacheReadTokens": null,
             "cacheWriteTokens": null,
+            "modalitySplit": null,
             "contextWindow": null,
+            "reportedContextFill": null,
             "contextBoundaryMessageId": null,
             "costUsd": null,
             "costProvenance": "unrecorded",
@@ -2332,7 +2336,9 @@
             "tokenProvenance": "measured",
             "cacheReadTokens": 0,
             "cacheWriteTokens": 0,
+            "modalitySplit": null,
             "contextWindow": 32000,
+            "reportedContextFill": null,
             "contextBoundaryMessageId": null,
             "costUsd": 0.00007000000000000001,
             "costProvenance": "estimated",
@@ -2397,7 +2403,9 @@
             "tokenProvenance": "unrecorded",
             "cacheReadTokens": null,
             "cacheWriteTokens": null,
+            "modalitySplit": null,
             "contextWindow": null,
+            "reportedContextFill": null,
             "contextBoundaryMessageId": null,
             "costUsd": null,
             "costProvenance": "unrecorded",
@@ -2462,7 +2470,9 @@
             "tokenProvenance": "unrecorded",
             "cacheReadTokens": null,
             "cacheWriteTokens": null,
+            "modalitySplit": null,
             "contextWindow": null,
+            "reportedContextFill": null,
             "contextBoundaryMessageId": null,
             "costUsd": null,
             "costProvenance": "unrecorded",
@@ -2495,9 +2505,9 @@
     "viewerUserId": "00000000000000000000000004",
     "ids": {
       "libraryBookId": "world_book_00000000000000000000000152",
-      "orderedBookId": "world_book_000000000000000000000005w9",
-      "entryId": "world_entry_000000000000000000000005wb",
-      "demotedCharacterId": "character_000000000000000000000005w3",
+      "orderedBookId": "world_book_000000000000000000000005wb",
+      "entryId": "world_entry_000000000000000000000005wd",
+      "demotedCharacterId": "character_000000000000000000000005w5",
       "characterId": "character_00000000000000000000000149",
       "personaId": "persona_0000000000000000000000014f",
       "chatId": "chat_0000000000000000000000014k"
@@ -2505,7 +2515,7 @@
     "reads": {
       "orderedEntries": [
         {
-          "id": "world_entry_000000000000000000000005wp",
+          "id": "world_entry_000000000000000000000005wr",
           "title": "Inner archive",
           "description": null,
           "content": "The inner archive preserves the second witness.",
@@ -2518,7 +2528,7 @@
           "updatedAt": 1750003797001
         },
         {
-          "id": "world_entry_000000000000000000000005wb",
+          "id": "world_entry_000000000000000000000005wd",
           "title": "Outer archive",
           "description": null,
           "content": "The outer archive preserves the first witness.",
@@ -2532,12 +2542,12 @@
         }
       ],
       "demoted": [
-        { "id": "world_book_000000000000000000000005xb", "name": "Native replacement ledger", "description": null, "role": "primary" },
-        { "id": "world_book_000000000000000000000005w9", "name": "Native lifecycle ledger", "description": null, "role": "auxiliary" }
+        { "id": "world_book_000000000000000000000005xd", "name": "Native replacement ledger", "description": null, "role": "primary" },
+        { "id": "world_book_000000000000000000000005wb", "name": "Native lifecycle ledger", "description": null, "role": "auxiliary" }
       ],
       "books": [
-        { "id": "world_book_000000000000000000000005xb", "name": "Native replacement ledger", "description": null },
-        { "id": "world_book_000000000000000000000005w9", "name": "Native lifecycle ledger", "description": null },
+        { "id": "world_book_000000000000000000000005xd", "name": "Native replacement ledger", "description": null },
+        { "id": "world_book_000000000000000000000005wb", "name": "Native lifecycle ledger", "description": null },
         { "id": "world_book_00000000000000000000000152", "name": "Orbital ledger canon", "description": null },
         { "id": "world_book_0000000000000000000000011s", "name": "Demo World — The Loom", "description": "Lore for the demo group chat." },
         { "id": "world_book_000000000000000000000000b3", "name": "Gullwrack Light", "description": "The book Elias has waited a century to finish." },
@@ -2562,7 +2572,7 @@
       "detail": { "id": "world_book_00000000000000000000000152", "name": "Orbital ledger canon", "description": null },
       "usage": [
         {
-          "id": "world_book_000000000000000000000005xb",
+          "id": "world_book_000000000000000000000005xd",
           "name": "Native replacement ledger",
           "description": null,
           "entryCount": 0,
@@ -2570,7 +2580,7 @@
           "updatedAt": 1750003797001
         },
         {
-          "id": "world_book_000000000000000000000005w9",
+          "id": "world_book_000000000000000000000005wb",
           "name": "Native lifecycle ledger",
           "description": null,
           "entryCount": 2,
@@ -2704,7 +2714,7 @@
   "regexLibrary": {
     "viewerUserId": "00000000000000000000000004",
     "ids": {
-      "scriptId": "regex_script_000000000000000000000005y0",
+      "scriptId": "regex_script_000000000000000000000005y2",
       "characterId": "character_00000000000000000000000149",
       "presetId": "preset_0000000000000000000000014h",
       "chatId": "chat_0000000000000000000000014k"
@@ -2719,7 +2729,7 @@
           "runOnEdit": false,
           "trimStrings": [],
           "substituteRegex": 0,
-          "id": "regex_script_000000000000000000000005y0",
+          "id": "regex_script_000000000000000000000005y2",
           "name": "Native display ledger 0",
           "enabled": true,
           "updatedAt": 1750003797001
@@ -2732,7 +2742,7 @@
           "runOnEdit": false,
           "trimStrings": [],
           "substituteRegex": 0,
-          "id": "regex_script_000000000000000000000005y2",
+          "id": "regex_script_000000000000000000000005y4",
           "name": "Native display ledger 1",
           "enabled": true,
           "updatedAt": 1750003797001
@@ -2747,7 +2757,7 @@
           "runOnEdit": false,
           "trimStrings": [],
           "substituteRegex": 0,
-          "id": "regex_script_000000000000000000000005y2",
+          "id": "regex_script_000000000000000000000005y4",
           "name": "Native display ledger 1",
           "enabled": true,
           "updatedAt": 1750003797001
@@ -2760,7 +2770,7 @@
           "runOnEdit": false,
           "trimStrings": [],
           "substituteRegex": 0,
-          "id": "regex_script_000000000000000000000005y0",
+          "id": "regex_script_000000000000000000000005y2",
           "name": "Native display ledger 0",
           "enabled": true,
           "updatedAt": 1750003797001
@@ -2777,7 +2787,7 @@
             "runOnEdit": false,
             "trimStrings": [],
             "substituteRegex": 0,
-            "id": "regex_script_000000000000000000000005y0",
+            "id": "regex_script_000000000000000000000005y2",
             "name": "Native display ledger 0",
             "enabled": true,
             "updatedAt": 1750003797001
@@ -2793,7 +2803,7 @@
             "runOnEdit": false,
             "trimStrings": [],
             "substituteRegex": 0,
-            "id": "regex_script_000000000000000000000005y2",
+            "id": "regex_script_000000000000000000000005y4",
             "name": "Native display ledger 1",
             "enabled": true,
             "updatedAt": 1750003797001
@@ -2810,7 +2820,7 @@
           "runOnEdit": false,
           "trimStrings": [],
           "substituteRegex": 0,
-          "id": "regex_script_000000000000000000000005y0",
+          "id": "regex_script_000000000000000000000005y2",
           "name": "Native display ledger 0",
           "enabled": true,
           "updatedAt": 1750003797001
@@ -2823,7 +2833,7 @@
           "runOnEdit": false,
           "trimStrings": [],
           "substituteRegex": 0,
-          "id": "regex_script_000000000000000000000005y2",
+          "id": "regex_script_000000000000000000000005y4",
           "name": "Native display ledger 1",
           "enabled": true,
           "updatedAt": 1750003797001
@@ -2908,7 +2918,7 @@
           "runOnEdit": false,
           "trimStrings": [],
           "substituteRegex": 0,
-          "id": "regex_script_000000000000000000000005y0",
+          "id": "regex_script_000000000000000000000005y2",
           "name": "Native display ledger 0",
           "enabled": true,
           "updatedAt": 1750003797001
@@ -2923,7 +2933,7 @@
           "runOnEdit": false,
           "trimStrings": [],
           "substituteRegex": 0,
-          "id": "regex_script_000000000000000000000005y0",
+          "id": "regex_script_000000000000000000000005y2",
           "name": "Native display ledger 0",
           "enabled": true,
           "updatedAt": 1750003797001
@@ -2938,7 +2948,7 @@
           "runOnEdit": false,
           "trimStrings": [],
           "substituteRegex": 0,
-          "id": "regex_script_000000000000000000000005y0",
+          "id": "regex_script_000000000000000000000005y2",
           "name": "Native display ledger 0",
           "enabled": true,
           "updatedAt": 1750003797001
@@ -2949,18 +2959,18 @@
   "libraryRelations": {
     "viewerUserId": "00000000000000000000000004",
     "ids": {
-      "tagId": "tag_0000000000000000000000061q",
+      "tagId": "tag_0000000000000000000000061s",
       "characterId": "character_00000000000000000000000149",
       "personaId": "persona_0000000000000000000000014f",
-      "rosterPresetId": "roster_preset_0000000000000000000000062k",
-      "rosterChatId": "chat_0000000000000000000000062e",
+      "rosterPresetId": "roster_preset_0000000000000000000000062n",
+      "rosterChatId": "chat_0000000000000000000000062g",
       "presetId": "preset_0000000000000000000000014h",
       "connectionId": "user_connection_000000000000000000000000vf"
     },
     "reads": {
       "tagPending": [
         {
-          "id": "tag_0000000000000000000000061q",
+          "id": "tag_0000000000000000000000061s",
           "name": "Native lifecycle label",
           "color": null,
           "color2": null,
@@ -3072,7 +3082,7 @@
       ],
       "tagBefore": [
         {
-          "id": "tag_0000000000000000000000061q",
+          "id": "tag_0000000000000000000000061s",
           "name": "Native lifecycle label",
           "color": null,
           "color2": null,
@@ -3516,7 +3526,7 @@
       ],
       "tagUsage": [
         {
-          "id": "tag_0000000000000000000000061q",
+          "id": "tag_0000000000000000000000061s",
           "name": "Native lifecycle label",
           "color": null,
           "color2": null,
@@ -3960,7 +3970,7 @@
       ],
       "tagVocabulary": [
         { "id": "tag_0000000000000000000000013w", "name": "demo", "isHiddenOnCard": false, "characters": 1 },
-        { "id": "tag_0000000000000000000000061q", "name": "Native lifecycle label", "isHiddenOnCard": false, "characters": 1 },
+        { "id": "tag_0000000000000000000000061s", "name": "Native lifecycle label", "isHiddenOnCard": false, "characters": 1 },
         { "id": "tag_00000000000000000000000084", "name": "americana", "isHiddenOnCard": false, "characters": 0 },
         { "id": "tag_0000000000000000000000002n", "name": "assistant", "isHiddenOnCard": false, "characters": 0 },
         { "id": "tag_00000000000000000000000072", "name": "banter", "isHiddenOnCard": false, "characters": 0 },
@@ -4026,7 +4036,7 @@
       ],
       "personaCharacters": [{ "id": "character_00000000000000000000000149", "name": "The ledger archivist" }],
       "rosterDetail": {
-        "id": "roster_preset_0000000000000000000000062k",
+        "id": "roster_preset_0000000000000000000000062n",
         "name": "Native library party",
         "description": "",
         "anchorPersonaId": "persona_0000000000000000000000014f",
@@ -4047,7 +4057,7 @@
         "game": null,
         "members": [
           {
-            "characterId": "character_00000000000000000000000628",
+            "characterId": "character_0000000000000000000000062a",
             "position": 0,
             "talkativeness": 0.25,
             "disabled": true,
@@ -4151,14 +4161,14 @@
           "hasGroupConfig": false
         },
         {
-          "id": "roster_preset_0000000000000000000000062k",
+          "id": "roster_preset_0000000000000000000000062n",
           "name": "Native library party",
           "description": "",
           "anchorPersonaId": "persona_0000000000000000000000014f",
           "game": null,
           "members": [
             {
-              "characterId": "character_00000000000000000000000628",
+              "characterId": "character_0000000000000000000000062a",
               "position": 0,
               "talkativeness": 0.25,
               "disabled": true,
@@ -4318,7 +4328,7 @@
         }
       ],
       "rosterApplied": {
-        "added": ["character_00000000000000000000000628"],
+        "added": ["character_0000000000000000000000062a"],
         "alreadyPresent": ["character_00000000000000000000000149"],
         "skipped": [],
         "rulesMinted": ["openerChips"],
@@ -4327,14 +4337,14 @@
       },
       "rosterAppliedAgain": {
         "added": [],
-        "alreadyPresent": ["character_00000000000000000000000628", "character_00000000000000000000000149"],
+        "alreadyPresent": ["character_0000000000000000000000062a", "character_00000000000000000000000149"],
         "skipped": [],
         "rulesMinted": [],
         "rulesAlreadyPresent": ["openerChips"],
         "rulesSkipped": []
       },
       "rosterChat": {
-        "id": "chat_0000000000000000000000062e",
+        "id": "chat_0000000000000000000000062g",
         "title": null,
         "archived": false,
         "temporary": false,
@@ -4345,8 +4355,8 @@
         "anchorOwnerHandle": null,
         "participants": [
           {
-            "id": "chat_participant_0000000000000000000000062f",
-            "chatId": "chat_0000000000000000000000062e",
+            "id": "chat_participant_0000000000000000000000062h",
+            "chatId": "chat_0000000000000000000000062g",
             "kind": "human",
             "userId": "00000000000000000000000004",
             "characterId": null,
@@ -4367,8 +4377,8 @@
             "backgroundOverride": null
           },
           {
-            "id": "chat_participant_0000000000000000000000062g",
-            "chatId": "chat_0000000000000000000000062e",
+            "id": "chat_participant_0000000000000000000000062j",
+            "chatId": "chat_0000000000000000000000062g",
             "kind": "character",
             "userId": null,
             "characterId": "character_00000000000000000000000149",
@@ -4389,11 +4399,11 @@
             "backgroundOverride": null
           },
           {
-            "id": "chat_participant_0000000000000000000000062q",
-            "chatId": "chat_0000000000000000000000062e",
+            "id": "chat_participant_0000000000000000000000062s",
+            "chatId": "chat_0000000000000000000000062g",
             "kind": "character",
             "userId": null,
-            "characterId": "character_00000000000000000000000628",
+            "characterId": "character_0000000000000000000000062a",
             "role": "member",
             "activePersonaId": null,
             "talkativeness": 0.25,
@@ -4414,12 +4424,12 @@
         "narratorRender": {
           "renderPolicy": { "htmlTrust": "interactive", "forbidExternalMedia": true },
           "renderSource": "inherited",
-          "characterIds": ["character_00000000000000000000000149", "character_00000000000000000000000628"]
+          "characterIds": ["character_00000000000000000000000149", "character_0000000000000000000000062a"]
         },
         "viewerActivePersonaId": "persona_0000000000000000000000014f",
         "viewerIsHost": true,
         "viewerUserId": "00000000000000000000000004",
-        "viewerOwnedCharacterIds": ["character_00000000000000000000000149", "character_00000000000000000000000628"],
+        "viewerOwnedCharacterIds": ["character_00000000000000000000000149", "character_0000000000000000000000062a"],
         "viewerGalleryCharacterId": "character_00000000000000000000000149",
         "pendingHostUserId": null,
         "group": {
@@ -4450,7 +4460,7 @@
         "createdAt": 1750003797001,
         "identities": [
           { "kind": "character", "id": "character_00000000000000000000000149", "name": "The ledger archivist", "avatarHash": null },
-          { "kind": "character", "id": "character_00000000000000000000000628", "name": "Native roster witness", "avatarHash": null },
+          { "kind": "character", "id": "character_0000000000000000000000062a", "name": "Native roster witness", "avatarHash": null },
           {
             "kind": "persona",
             "id": "persona_0000000000000000000000014f",
@@ -5164,7 +5174,7 @@
           "updatedAt": 1750003773000
         },
         {
-          "id": "preset_00000000000000000000000468",
+          "id": "preset_0000000000000000000000046a",
           "name": "Recursive RPG corpus",
           "kind": "custom",
           "isSystemDefault": false,
@@ -5174,7 +5184,7 @@
           "updatedAt": 1750003773001
         },
         {
-          "id": "preset_00000000000000000000000492",
+          "id": "preset_00000000000000000000000494",
           "name": "Offered observatory GM preset",
           "kind": "custom",
           "isSystemDefault": false,
@@ -5184,7 +5194,7 @@
           "updatedAt": 1750003773001
         },
         {
-          "id": "preset_000000000000000000000004c8",
+          "id": "preset_000000000000000000000004ca",
           "name": "Post-commit RPG corpus",
           "kind": "custom",
           "isSystemDefault": false,
@@ -5194,7 +5204,7 @@
           "updatedAt": 1750003773001
         },
         {
-          "id": "preset_000000000000000000000005t5",
+          "id": "preset_000000000000000000000005t7",
           "name": "Native account corpus",
           "kind": "custom",
           "isSystemDefault": false,
@@ -5225,8 +5235,8 @@
       },
       "rulesFirst": [
         {
-          "id": "automation_rule_00000000000000000000000633",
-          "chatId": "chat_0000000000000000000000062e",
+          "id": "automation_rule_00000000000000000000000635",
+          "chatId": "chat_0000000000000000000000062g",
           "name": "Opener chips",
           "description": "When you open the room, offer a short deck of starters you can edit before sending.",
           "enabled": true,
@@ -5260,8 +5270,8 @@
       ],
       "rulesRepeated": [
         {
-          "id": "automation_rule_00000000000000000000000633",
-          "chatId": "chat_0000000000000000000000062e",
+          "id": "automation_rule_00000000000000000000000635",
+          "chatId": "chat_0000000000000000000000062g",
           "name": "Opener chips",
           "description": "When you open the room, offer a short deck of starters you can edit before sending.",
           "enabled": true,
@@ -5301,7 +5311,7 @@
       "recentChats": {
         "items": [
           {
-            "id": "chat_0000000000000000000000071t",
+            "id": "chat_0000000000000000000000071w",
             "title": null,
             "archived": false,
             "starred": false,
@@ -5311,10 +5321,10 @@
             "lastMessagePreview": "The traveller witnesses the orbital loom.",
             "isGame": false,
             "gamePaused": false,
-            "participantNames": ["Image variant witness", "c-0000000000000000000000065p"],
+            "participantNames": ["Image variant witness", "c-0000000000000000000000065r"],
             "participantPortraits": [
               {
-                "characterId": "character_0000000000000000000000071e",
+                "characterId": "character_0000000000000000000000071g",
                 "name": "Image variant witness",
                 "avatarHash": "45388cd52ff5a33fb2e3139d816f35ebaa044fe8bdbef19faf0a3f90a882a864"
               }
@@ -5323,7 +5333,7 @@
             "updatedAt": 1750003801001
           },
           {
-            "id": "chat_0000000000000000000000062e",
+            "id": "chat_0000000000000000000000062g",
             "title": null,
             "archived": false,
             "starred": false,
@@ -5336,13 +5346,13 @@
             "participantNames": ["The ledger archivist", "Native roster witness"],
             "participantPortraits": [
               { "characterId": "character_00000000000000000000000149", "name": "The ledger archivist", "avatarHash": null },
-              { "characterId": "character_00000000000000000000000628", "name": "Native roster witness", "avatarHash": null }
+              { "characterId": "character_0000000000000000000000062a", "name": "Native roster witness", "avatarHash": null }
             ],
             "viewerRole": "host",
             "updatedAt": 1750003797001
           },
           {
-            "id": "chat_000000000000000000000005te",
+            "id": "chat_000000000000000000000005tg",
             "title": null,
             "archived": false,
             "starred": false,
@@ -5353,12 +5363,12 @@
             "isGame": false,
             "gamePaused": false,
             "participantNames": ["Native account witness"],
-            "participantPortraits": [{ "characterId": "character_000000000000000000000005t8", "name": "Native account witness", "avatarHash": null }],
+            "participantPortraits": [{ "characterId": "character_000000000000000000000005ta", "name": "Native account witness", "avatarHash": null }],
             "viewerRole": "host",
             "updatedAt": 1750003797001
           },
           {
-            "id": "chat_0000000000000000000000053a",
+            "id": "chat_0000000000000000000000053c",
             "title": "Uncredited search transcript",
             "archived": false,
             "starred": false,
@@ -5380,7 +5390,7 @@
             "updatedAt": 1750003783001
           },
           {
-            "id": "chat_000000000000000000000004va",
+            "id": "chat_000000000000000000000004vc",
             "title": "Native search observatory",
             "archived": false,
             "starred": false,
@@ -5392,14 +5402,14 @@
             "gamePaused": false,
             "participantNames": ["Search co-star first", "Search co-star second"],
             "participantPortraits": [
-              { "characterId": "character_000000000000000000000004tw", "name": "Search co-star first", "avatarHash": null },
-              { "characterId": "character_000000000000000000000004v2", "name": "Search co-star second", "avatarHash": null }
+              { "characterId": "character_000000000000000000000004ty", "name": "Search co-star first", "avatarHash": null },
+              { "characterId": "character_000000000000000000000004v4", "name": "Search co-star second", "avatarHash": null }
             ],
             "viewerRole": "host",
             "updatedAt": 1750003783001
           },
           {
-            "id": "chat_000000000000000000000004gd",
+            "id": "chat_000000000000000000000004gf",
             "title": null,
             "archived": false,
             "starred": false,
@@ -5410,12 +5420,12 @@
             "isGame": true,
             "gamePaused": false,
             "participantNames": ["Corpus round keeper", "companion"],
-            "participantPortraits": [{ "characterId": "character_000000000000000000000004g7", "name": "Corpus round keeper", "avatarHash": null }],
+            "participantPortraits": [{ "characterId": "character_000000000000000000000004g9", "name": "Corpus round keeper", "avatarHash": null }],
             "viewerRole": "host",
             "updatedAt": 1750003773001
           },
           {
-            "id": "chat_000000000000000000000004cn",
+            "id": "chat_000000000000000000000004cq",
             "title": null,
             "archived": false,
             "starred": false,
@@ -5426,12 +5436,12 @@
             "isGame": true,
             "gamePaused": false,
             "participantNames": ["Corpus round keeper", "companion"],
-            "participantPortraits": [{ "characterId": "character_000000000000000000000004cf", "name": "Corpus round keeper", "avatarHash": null }],
+            "participantPortraits": [{ "characterId": "character_000000000000000000000004ch", "name": "Corpus round keeper", "avatarHash": null }],
             "viewerRole": "host",
             "updatedAt": 1750003773001
           },
           {
-            "id": "chat_000000000000000000000004ar",
+            "id": "chat_000000000000000000000004at",
             "title": "Host observatory fork",
             "archived": false,
             "starred": false,
@@ -5442,25 +5452,25 @@
             "isGame": false,
             "gamePaused": false,
             "participantNames": ["Corpus recursive keeper"],
-            "participantPortraits": [{ "characterId": "character_0000000000000000000000046f", "name": "Corpus recursive keeper", "avatarHash": null }],
+            "participantPortraits": [{ "characterId": "character_0000000000000000000000046h", "name": "Corpus recursive keeper", "avatarHash": null }],
             "viewerRole": "host",
             "updatedAt": 1750003773001
           }
         ],
-        "nextCursor": { "recencyAt": 1750003773001, "id": "chat_000000000000000000000004ar" },
+        "nextCursor": { "recencyAt": 1750003773001, "id": "chat_000000000000000000000004at" },
         "totalCount": 27,
         "viewerLastTurnAt": 1750003801001
       },
       "quickPicks": {
         "items": [
           {
-            "id": "character_0000000000000000000000071e",
+            "id": "character_0000000000000000000000071g",
             "handle": "image-variant-witness",
             "name": "Image variant witness",
             "starred": false,
             "archived": false,
             "themeOverride": null,
-            "avatarAssetId": "asset_00000000000000000000000731",
+            "avatarAssetId": "asset_00000000000000000000000733",
             "avatarHash": "45388cd52ff5a33fb2e3139d816f35ebaa044fe8bdbef19faf0a3f90a882a864",
             "createdAt": 1750003801001,
             "tags": [],
@@ -5468,12 +5478,12 @@
             "tokenSize": 19,
             "elevatorPitch": null,
             "lastChattedAt": 1750003801001,
-            "lastChatId": "chat_0000000000000000000000071t",
+            "lastChatId": "chat_0000000000000000000000071w",
             "chatCount": 1,
             "nameIsAmbiguous": false
           },
           {
-            "id": "character_00000000000000000000000628",
+            "id": "character_0000000000000000000000062a",
             "handle": "library-roster",
             "name": "Native roster witness",
             "starred": false,
@@ -5487,12 +5497,12 @@
             "tokenSize": 19,
             "elevatorPitch": null,
             "lastChattedAt": 1750003797001,
-            "lastChatId": "chat_0000000000000000000000062e",
+            "lastChatId": "chat_0000000000000000000000062g",
             "chatCount": 1,
             "nameIsAmbiguous": false
           },
           {
-            "id": "character_000000000000000000000005t8",
+            "id": "character_000000000000000000000005ta",
             "handle": "native-account-witness",
             "name": "Native account witness",
             "starred": false,
@@ -5506,7 +5516,7 @@
             "tokenSize": 18,
             "elevatorPitch": null,
             "lastChattedAt": 1750003797001,
-            "lastChatId": "chat_000000000000000000000005te",
+            "lastChatId": "chat_000000000000000000000005tg",
             "chatCount": 1,
             "nameIsAmbiguous": false
           },
@@ -5522,7 +5532,7 @@
             "createdAt": 1750000002000,
             "tags": [
               {
-                "id": "tag_0000000000000000000000061q",
+                "id": "tag_0000000000000000000000061s",
                 "name": "Native lifecycle label",
                 "color": null,
                 "color2": null,
@@ -5536,12 +5546,12 @@
             "tokenSize": 17,
             "elevatorPitch": "A traveller repairs the orbital loom.",
             "lastChattedAt": 1750003797001,
-            "lastChatId": "chat_0000000000000000000000062e",
+            "lastChatId": "chat_0000000000000000000000062g",
             "chatCount": 2,
             "nameIsAmbiguous": false
           },
           {
-            "id": "character_000000000000000000000004v2",
+            "id": "character_000000000000000000000004v4",
             "handle": "search-costar-second",
             "name": "Search co-star second",
             "starred": false,
@@ -5555,12 +5565,12 @@
             "tokenSize": 16,
             "elevatorPitch": "A traveller repairs the orbital loom.",
             "lastChattedAt": 1750003783001,
-            "lastChatId": "chat_000000000000000000000004va",
+            "lastChatId": "chat_000000000000000000000004vc",
             "chatCount": 1,
             "nameIsAmbiguous": false
           },
           {
-            "id": "character_000000000000000000000004tw",
+            "id": "character_000000000000000000000004ty",
             "handle": "search-costar-first",
             "name": "Search co-star first",
             "starred": false,
@@ -5574,12 +5584,12 @@
             "tokenSize": 15,
             "elevatorPitch": "A traveller repairs the orbital loom.",
             "lastChattedAt": 1750003783001,
-            "lastChatId": "chat_000000000000000000000004va",
+            "lastChatId": "chat_000000000000000000000004vc",
             "chatCount": 1,
             "nameIsAmbiguous": false
           }
         ],
-        "nextCursor": { "sort": "recent", "lastChattedAt": 1750003783001, "createdAt": 1750003783001, "id": "character_000000000000000000000004tw" },
+        "nextCursor": { "sort": "recent", "lastChattedAt": 1750003783001, "createdAt": 1750003783001, "id": "character_000000000000000000000004ty" },
         "totalCount": 38
       },
       "rosterPreview": [
@@ -5666,14 +5676,14 @@
           "hasGroupConfig": false
         },
         {
-          "id": "roster_preset_0000000000000000000000062k",
+          "id": "roster_preset_0000000000000000000000062n",
           "name": "Native library party",
           "description": "",
           "anchorPersonaId": "persona_0000000000000000000000014f",
           "game": null,
           "members": [
             {
-              "characterId": "character_00000000000000000000000628",
+              "characterId": "character_0000000000000000000000062a",
               "position": 0,
               "talkativeness": 0.25,
               "disabled": true,
@@ -5848,14 +5858,14 @@
           "hasGroupConfig": false
         },
         {
-          "id": "roster_preset_0000000000000000000000062k",
+          "id": "roster_preset_0000000000000000000000062n",
           "name": "Native library party",
           "description": "",
           "anchorPersonaId": "persona_0000000000000000000000014f",
           "game": null,
           "members": [
             {
-              "characterId": "character_00000000000000000000000628",
+              "characterId": "character_0000000000000000000000062a",
               "position": 0,
               "talkativeness": 0.25,
               "disabled": true,
@@ -6017,7 +6027,7 @@
       "recentDocuments": {
         "items": [
           {
-            "id": "document_0000000000000000000000063f",
+            "id": "document_0000000000000000000000063h",
             "name": "Native lifecycle source",
             "mime": "text/plain",
             "origin": "text",
@@ -6062,7 +6072,7 @@
       "inbox": {
         "items": [
           {
-            "id": "notification_000000000000000000000004c4",
+            "id": "notification_000000000000000000000004c6",
             "actionable": false,
             "seq": 11,
             "readAt": null,
@@ -6072,12 +6082,12 @@
             "payload": {
               "type": "handoff-accepted",
               "recipientUserId": "00000000000000000000000004",
-              "chatId": "chat_0000000000000000000000046n",
+              "chatId": "chat_0000000000000000000000046q",
               "newHostHandle": "companion"
             }
           },
           {
-            "id": "notification_00000000000000000000000447",
+            "id": "notification_00000000000000000000000449",
             "actionable": false,
             "seq": 10,
             "readAt": null,
@@ -6087,7 +6097,7 @@
             "payload": {
               "type": "handoff-accepted",
               "recipientUserId": "00000000000000000000000004",
-              "chatId": "chat_0000000000000000000000041q",
+              "chatId": "chat_0000000000000000000000041s",
               "newHostHandle": "companion"
             }
           },
@@ -6108,7 +6118,7 @@
     },
     "recentRooms": [
       {
-        "id": "chat_0000000000000000000000071t",
+        "id": "chat_0000000000000000000000071w",
         "title": null,
         "archived": false,
         "temporary": false,
@@ -6119,8 +6129,8 @@
         "anchorOwnerHandle": null,
         "participants": [
           {
-            "id": "chat_participant_0000000000000000000000071v",
-            "chatId": "chat_0000000000000000000000071t",
+            "id": "chat_participant_0000000000000000000000071x",
+            "chatId": "chat_0000000000000000000000071w",
             "kind": "human",
             "userId": "00000000000000000000000004",
             "characterId": null,
@@ -6141,11 +6151,11 @@
             "backgroundOverride": null
           },
           {
-            "id": "chat_participant_0000000000000000000000071w",
-            "chatId": "chat_0000000000000000000000071t",
+            "id": "chat_participant_0000000000000000000000071y",
+            "chatId": "chat_0000000000000000000000071w",
             "kind": "character",
             "userId": null,
-            "characterId": "character_0000000000000000000000071e",
+            "characterId": "character_0000000000000000000000071g",
             "role": "member",
             "activePersonaId": null,
             "talkativeness": 0.5,
@@ -6155,7 +6165,7 @@
             "joinHistoryVisibility": "full",
             "displayName": "Image variant witness",
             "handle": null,
-            "avatarAssetId": "asset_00000000000000000000000731",
+            "avatarAssetId": "asset_00000000000000000000000733",
             "avatarHash": "45388cd52ff5a33fb2e3139d816f35ebaa044fe8bdbef19faf0a3f90a882a864",
             "renderPolicy": { "htmlTrust": "interactive", "forbidExternalMedia": true },
             "renderSource": "inherited",
@@ -6163,10 +6173,10 @@
             "backgroundOverride": null
           },
           {
-            "id": "chat_participant_0000000000000000000000072e",
-            "chatId": "chat_0000000000000000000000071t",
+            "id": "chat_participant_0000000000000000000000072g",
+            "chatId": "chat_0000000000000000000000071w",
             "kind": "human",
-            "userId": "0000000000000000000000065q",
+            "userId": "0000000000000000000000065s",
             "characterId": null,
             "role": "member",
             "activePersonaId": null,
@@ -6175,8 +6185,8 @@
             "joinSeq": 1,
             "leftSeq": null,
             "joinHistoryVisibility": "full",
-            "displayName": "c-0000000000000000000000065p",
-            "handle": "c-0000000000000000000000065p",
+            "displayName": "c-0000000000000000000000065r",
+            "handle": "c-0000000000000000000000065r",
             "avatarAssetId": null,
             "avatarHash": null,
             "renderPolicy": { "htmlTrust": "untrusted", "forbidExternalMedia": true },
@@ -6188,13 +6198,13 @@
         "narratorRender": {
           "renderPolicy": { "htmlTrust": "interactive", "forbidExternalMedia": true },
           "renderSource": "inherited",
-          "characterIds": ["character_0000000000000000000000071e"]
+          "characterIds": ["character_0000000000000000000000071g"]
         },
         "viewerActivePersonaId": "persona_0000000000000000000000014f",
         "viewerIsHost": true,
         "viewerUserId": "00000000000000000000000004",
-        "viewerOwnedCharacterIds": ["character_0000000000000000000000071e"],
-        "viewerGalleryCharacterId": "character_0000000000000000000000071e",
+        "viewerOwnedCharacterIds": ["character_0000000000000000000000071g"],
+        "viewerGalleryCharacterId": "character_0000000000000000000000071g",
         "pendingHostUserId": null,
         "group": {
           "output": "per-speaker",
@@ -6225,7 +6235,7 @@
         "identities": [
           {
             "kind": "character",
-            "id": "character_0000000000000000000000071e",
+            "id": "character_0000000000000000000000071g",
             "name": "Image variant witness",
             "avatarHash": "45388cd52ff5a33fb2e3139d816f35ebaa044fe8bdbef19faf0a3f90a882a864"
           },
@@ -6239,7 +6249,7 @@
         ]
       },
       {
-        "id": "chat_0000000000000000000000062e",
+        "id": "chat_0000000000000000000000062g",
         "title": null,
         "archived": false,
         "temporary": false,
@@ -6250,8 +6260,8 @@
         "anchorOwnerHandle": null,
         "participants": [
           {
-            "id": "chat_participant_0000000000000000000000062f",
-            "chatId": "chat_0000000000000000000000062e",
+            "id": "chat_participant_0000000000000000000000062h",
+            "chatId": "chat_0000000000000000000000062g",
             "kind": "human",
             "userId": "00000000000000000000000004",
             "characterId": null,
@@ -6272,8 +6282,8 @@
             "backgroundOverride": null
           },
           {
-            "id": "chat_participant_0000000000000000000000062g",
-            "chatId": "chat_0000000000000000000000062e",
+            "id": "chat_participant_0000000000000000000000062j",
+            "chatId": "chat_0000000000000000000000062g",
             "kind": "character",
             "userId": null,
             "characterId": "character_00000000000000000000000149",
@@ -6294,11 +6304,11 @@
             "backgroundOverride": null
           },
           {
-            "id": "chat_participant_0000000000000000000000062q",
-            "chatId": "chat_0000000000000000000000062e",
+            "id": "chat_participant_0000000000000000000000062s",
+            "chatId": "chat_0000000000000000000000062g",
             "kind": "character",
             "userId": null,
-            "characterId": "character_00000000000000000000000628",
+            "characterId": "character_0000000000000000000000062a",
             "role": "member",
             "activePersonaId": null,
             "talkativeness": 0.25,
@@ -6319,12 +6329,12 @@
         "narratorRender": {
           "renderPolicy": { "htmlTrust": "interactive", "forbidExternalMedia": true },
           "renderSource": "inherited",
-          "characterIds": ["character_00000000000000000000000149", "character_00000000000000000000000628"]
+          "characterIds": ["character_00000000000000000000000149", "character_0000000000000000000000062a"]
         },
         "viewerActivePersonaId": "persona_0000000000000000000000014f",
         "viewerIsHost": true,
         "viewerUserId": "00000000000000000000000004",
-        "viewerOwnedCharacterIds": ["character_00000000000000000000000149", "character_00000000000000000000000628"],
+        "viewerOwnedCharacterIds": ["character_00000000000000000000000149", "character_0000000000000000000000062a"],
         "viewerGalleryCharacterId": "character_00000000000000000000000149",
         "pendingHostUserId": null,
         "group": {
@@ -6355,7 +6365,7 @@
         "createdAt": 1750003797001,
         "identities": [
           { "kind": "character", "id": "character_00000000000000000000000149", "name": "The ledger archivist", "avatarHash": null },
-          { "kind": "character", "id": "character_00000000000000000000000628", "name": "Native roster witness", "avatarHash": null },
+          { "kind": "character", "id": "character_0000000000000000000000062a", "name": "Native roster witness", "avatarHash": null },
           {
             "kind": "persona",
             "id": "persona_0000000000000000000000014f",
@@ -6366,7 +6376,7 @@
         ]
       },
       {
-        "id": "chat_000000000000000000000005te",
+        "id": "chat_000000000000000000000005tg",
         "title": null,
         "archived": false,
         "temporary": false,
@@ -6377,8 +6387,8 @@
         "anchorOwnerHandle": null,
         "participants": [
           {
-            "id": "chat_participant_000000000000000000000005tf",
-            "chatId": "chat_000000000000000000000005te",
+            "id": "chat_participant_000000000000000000000005th",
+            "chatId": "chat_000000000000000000000005tg",
             "kind": "human",
             "userId": "00000000000000000000000004",
             "characterId": null,
@@ -6399,11 +6409,11 @@
             "backgroundOverride": null
           },
           {
-            "id": "chat_participant_000000000000000000000005tg",
-            "chatId": "chat_000000000000000000000005te",
+            "id": "chat_participant_000000000000000000000005tj",
+            "chatId": "chat_000000000000000000000005tg",
             "kind": "character",
             "userId": null,
-            "characterId": "character_000000000000000000000005t8",
+            "characterId": "character_000000000000000000000005ta",
             "role": "member",
             "activePersonaId": null,
             "talkativeness": 0.5,
@@ -6424,13 +6434,13 @@
         "narratorRender": {
           "renderPolicy": { "htmlTrust": "interactive", "forbidExternalMedia": true },
           "renderSource": "inherited",
-          "characterIds": ["character_000000000000000000000005t8"]
+          "characterIds": ["character_000000000000000000000005ta"]
         },
         "viewerActivePersonaId": "persona_0000000000000000000000014f",
         "viewerIsHost": true,
         "viewerUserId": "00000000000000000000000004",
-        "viewerOwnedCharacterIds": ["character_000000000000000000000005t8"],
-        "viewerGalleryCharacterId": "character_000000000000000000000005t8",
+        "viewerOwnedCharacterIds": ["character_000000000000000000000005ta"],
+        "viewerGalleryCharacterId": "character_000000000000000000000005ta",
         "pendingHostUserId": null,
         "group": {
           "output": "per-speaker",
@@ -6459,7 +6469,7 @@
         "rpg": null,
         "createdAt": 1750003797001,
         "identities": [
-          { "kind": "character", "id": "character_000000000000000000000005t8", "name": "Native account witness", "avatarHash": null },
+          { "kind": "character", "id": "character_000000000000000000000005ta", "name": "Native account witness", "avatarHash": null },
           {
             "kind": "persona",
             "id": "persona_0000000000000000000000014f",
@@ -6470,7 +6480,7 @@
         ]
       },
       {
-        "id": "chat_0000000000000000000000053a",
+        "id": "chat_0000000000000000000000053c",
         "title": "Uncredited search transcript",
         "archived": false,
         "temporary": false,
@@ -6481,8 +6491,8 @@
         "anchorOwnerHandle": null,
         "participants": [
           {
-            "id": "chat_participant_0000000000000000000000053b",
-            "chatId": "chat_0000000000000000000000053a",
+            "id": "chat_participant_0000000000000000000000053d",
+            "chatId": "chat_0000000000000000000000053c",
             "kind": "human",
             "userId": "00000000000000000000000004",
             "characterId": null,
@@ -6503,8 +6513,8 @@
             "backgroundOverride": null
           },
           {
-            "id": "chat_participant_0000000000000000000000053c",
-            "chatId": "chat_0000000000000000000000053a",
+            "id": "chat_participant_0000000000000000000000053e",
+            "chatId": "chat_0000000000000000000000053c",
             "kind": "character",
             "userId": null,
             "characterId": "character_0000000000000000000000002f",
@@ -6598,7 +6608,7 @@
         ]
       },
       {
-        "id": "chat_000000000000000000000004va",
+        "id": "chat_000000000000000000000004vc",
         "title": "Native search observatory",
         "archived": false,
         "temporary": false,
@@ -6609,8 +6619,8 @@
         "anchorOwnerHandle": null,
         "participants": [
           {
-            "id": "chat_participant_000000000000000000000004vb",
-            "chatId": "chat_000000000000000000000004va",
+            "id": "chat_participant_000000000000000000000004vd",
+            "chatId": "chat_000000000000000000000004vc",
             "kind": "human",
             "userId": "00000000000000000000000004",
             "characterId": null,
@@ -6631,11 +6641,11 @@
             "backgroundOverride": null
           },
           {
-            "id": "chat_participant_000000000000000000000004vc",
-            "chatId": "chat_000000000000000000000004va",
+            "id": "chat_participant_000000000000000000000004ve",
+            "chatId": "chat_000000000000000000000004vc",
             "kind": "character",
             "userId": null,
-            "characterId": "character_000000000000000000000004tw",
+            "characterId": "character_000000000000000000000004ty",
             "role": "member",
             "activePersonaId": null,
             "talkativeness": 0.5,
@@ -6653,11 +6663,11 @@
             "backgroundOverride": null
           },
           {
-            "id": "chat_participant_000000000000000000000004vd",
-            "chatId": "chat_000000000000000000000004va",
+            "id": "chat_participant_000000000000000000000004vf",
+            "chatId": "chat_000000000000000000000004vc",
             "kind": "character",
             "userId": null,
-            "characterId": "character_000000000000000000000004v2",
+            "characterId": "character_000000000000000000000004v4",
             "role": "member",
             "activePersonaId": null,
             "talkativeness": 0.5,
@@ -6678,13 +6688,13 @@
         "narratorRender": {
           "renderPolicy": { "htmlTrust": "interactive", "forbidExternalMedia": true },
           "renderSource": "inherited",
-          "characterIds": ["character_000000000000000000000004tw", "character_000000000000000000000004v2"]
+          "characterIds": ["character_000000000000000000000004ty", "character_000000000000000000000004v4"]
         },
         "viewerActivePersonaId": "persona_0000000000000000000000014f",
         "viewerIsHost": true,
         "viewerUserId": "00000000000000000000000004",
-        "viewerOwnedCharacterIds": ["character_000000000000000000000004tw", "character_000000000000000000000004v2"],
-        "viewerGalleryCharacterId": "character_000000000000000000000004tw",
+        "viewerOwnedCharacterIds": ["character_000000000000000000000004ty", "character_000000000000000000000004v4"],
+        "viewerGalleryCharacterId": "character_000000000000000000000004ty",
         "pendingHostUserId": null,
         "group": {
           "output": "per-speaker",
@@ -6713,8 +6723,8 @@
         "rpg": null,
         "createdAt": 1750003783001,
         "identities": [
-          { "kind": "character", "id": "character_000000000000000000000004tw", "name": "Search co-star first", "avatarHash": null },
-          { "kind": "character", "id": "character_000000000000000000000004v2", "name": "Search co-star second", "avatarHash": null },
+          { "kind": "character", "id": "character_000000000000000000000004ty", "name": "Search co-star first", "avatarHash": null },
+          { "kind": "character", "id": "character_000000000000000000000004v4", "name": "Search co-star second", "avatarHash": null },
           {
             "kind": "persona",
             "id": "persona_0000000000000000000000014f",
@@ -6725,7 +6735,7 @@
         ]
       },
       {
-        "id": "chat_000000000000000000000004gd",
+        "id": "chat_000000000000000000000004gf",
         "title": null,
         "archived": false,
         "temporary": false,
@@ -6736,8 +6746,8 @@
         "anchorOwnerHandle": null,
         "participants": [
           {
-            "id": "chat_participant_000000000000000000000004ge",
-            "chatId": "chat_000000000000000000000004gd",
+            "id": "chat_participant_000000000000000000000004gg",
+            "chatId": "chat_000000000000000000000004gf",
             "kind": "human",
             "userId": "00000000000000000000000004",
             "characterId": null,
@@ -6758,11 +6768,11 @@
             "backgroundOverride": null
           },
           {
-            "id": "chat_participant_000000000000000000000004gf",
-            "chatId": "chat_000000000000000000000004gd",
+            "id": "chat_participant_000000000000000000000004gh",
+            "chatId": "chat_000000000000000000000004gf",
             "kind": "character",
             "userId": null,
-            "characterId": "character_000000000000000000000004g7",
+            "characterId": "character_000000000000000000000004g9",
             "role": "member",
             "activePersonaId": null,
             "talkativeness": 0.5,
@@ -6780,8 +6790,8 @@
             "backgroundOverride": null
           },
           {
-            "id": "chat_participant_000000000000000000000004gt",
-            "chatId": "chat_000000000000000000000004gd",
+            "id": "chat_participant_000000000000000000000004gw",
+            "chatId": "chat_000000000000000000000004gf",
             "kind": "human",
             "userId": "000000000000000000000000vs",
             "characterId": null,
@@ -6805,13 +6815,13 @@
         "narratorRender": {
           "renderPolicy": { "htmlTrust": "interactive", "forbidExternalMedia": true },
           "renderSource": "inherited",
-          "characterIds": ["character_000000000000000000000004g7"]
+          "characterIds": ["character_000000000000000000000004g9"]
         },
         "viewerActivePersonaId": "persona_0000000000000000000000014f",
         "viewerIsHost": true,
         "viewerUserId": "00000000000000000000000004",
-        "viewerOwnedCharacterIds": ["character_000000000000000000000004g7"],
-        "viewerGalleryCharacterId": "character_000000000000000000000004g7",
+        "viewerOwnedCharacterIds": ["character_000000000000000000000004g9"],
+        "viewerGalleryCharacterId": "character_000000000000000000000004g9",
         "pendingHostUserId": null,
         "group": {
           "output": "per-speaker",
@@ -6837,10 +6847,10 @@
         "memberCharacterPictures": true,
         "modelPictures": false,
         "background": null,
-        "rpg": { "gameId": "rpg_game_000000000000000000000004gq", "engaged": true },
+        "rpg": { "gameId": "rpg_game_000000000000000000000004gs", "engaged": true },
         "createdAt": 1750003773001,
         "identities": [
-          { "kind": "character", "id": "character_000000000000000000000004g7", "name": "Corpus round keeper", "avatarHash": null },
+          { "kind": "character", "id": "character_000000000000000000000004g9", "name": "Corpus round keeper", "avatarHash": null },
           {
             "kind": "persona",
             "id": "persona_0000000000000000000000014f",
@@ -6851,7 +6861,7 @@
         ]
       },
       {
-        "id": "chat_000000000000000000000004cn",
+        "id": "chat_000000000000000000000004cq",
         "title": null,
         "archived": false,
         "temporary": false,
@@ -6862,8 +6872,8 @@
         "anchorOwnerHandle": null,
         "participants": [
           {
-            "id": "chat_participant_000000000000000000000004cp",
-            "chatId": "chat_000000000000000000000004cn",
+            "id": "chat_participant_000000000000000000000004cr",
+            "chatId": "chat_000000000000000000000004cq",
             "kind": "human",
             "userId": "00000000000000000000000004",
             "characterId": null,
@@ -6884,11 +6894,11 @@
             "backgroundOverride": null
           },
           {
-            "id": "chat_participant_000000000000000000000004cq",
-            "chatId": "chat_000000000000000000000004cn",
+            "id": "chat_participant_000000000000000000000004cs",
+            "chatId": "chat_000000000000000000000004cq",
             "kind": "character",
             "userId": null,
-            "characterId": "character_000000000000000000000004cf",
+            "characterId": "character_000000000000000000000004ch",
             "role": "member",
             "activePersonaId": null,
             "talkativeness": 0.5,
@@ -6906,8 +6916,8 @@
             "backgroundOverride": null
           },
           {
-            "id": "chat_participant_000000000000000000000004d2",
-            "chatId": "chat_000000000000000000000004cn",
+            "id": "chat_participant_000000000000000000000004d4",
+            "chatId": "chat_000000000000000000000004cq",
             "kind": "human",
             "userId": "000000000000000000000000vs",
             "characterId": null,
@@ -6931,13 +6941,13 @@
         "narratorRender": {
           "renderPolicy": { "htmlTrust": "interactive", "forbidExternalMedia": true },
           "renderSource": "inherited",
-          "characterIds": ["character_000000000000000000000004cf"]
+          "characterIds": ["character_000000000000000000000004ch"]
         },
         "viewerActivePersonaId": "persona_0000000000000000000000014f",
         "viewerIsHost": true,
         "viewerUserId": "00000000000000000000000004",
-        "viewerOwnedCharacterIds": ["character_000000000000000000000004cf"],
-        "viewerGalleryCharacterId": "character_000000000000000000000004cf",
+        "viewerOwnedCharacterIds": ["character_000000000000000000000004ch"],
+        "viewerGalleryCharacterId": "character_000000000000000000000004ch",
         "pendingHostUserId": null,
         "group": {
           "output": "per-speaker",
@@ -6963,10 +6973,10 @@
         "memberCharacterPictures": true,
         "modelPictures": false,
         "background": null,
-        "rpg": { "gameId": "rpg_game_000000000000000000000004cz", "engaged": true },
+        "rpg": { "gameId": "rpg_game_000000000000000000000004d1", "engaged": true },
         "createdAt": 1750003773001,
         "identities": [
-          { "kind": "character", "id": "character_000000000000000000000004cf", "name": "Corpus round keeper", "avatarHash": null },
+          { "kind": "character", "id": "character_000000000000000000000004ch", "name": "Corpus round keeper", "avatarHash": null },
           {
             "kind": "persona",
             "id": "persona_0000000000000000000000014f",
@@ -6977,7 +6987,7 @@
         ]
       },
       {
-        "id": "chat_000000000000000000000004ar",
+        "id": "chat_000000000000000000000004at",
         "title": "Host observatory fork",
         "archived": false,
         "temporary": false,
@@ -6988,8 +6998,8 @@
         "anchorOwnerHandle": null,
         "participants": [
           {
-            "id": "chat_participant_000000000000000000000004b0",
-            "chatId": "chat_000000000000000000000004ar",
+            "id": "chat_participant_000000000000000000000004b2",
+            "chatId": "chat_000000000000000000000004at",
             "kind": "human",
             "userId": "00000000000000000000000004",
             "characterId": null,
@@ -7010,11 +7020,11 @@
             "backgroundOverride": null
           },
           {
-            "id": "chat_participant_000000000000000000000004b1",
-            "chatId": "chat_000000000000000000000004ar",
+            "id": "chat_participant_000000000000000000000004b3",
+            "chatId": "chat_000000000000000000000004at",
             "kind": "character",
             "userId": null,
-            "characterId": "character_0000000000000000000000046f",
+            "characterId": "character_0000000000000000000000046h",
             "role": "member",
             "activePersonaId": null,
             "talkativeness": 0.5,
@@ -7035,13 +7045,13 @@
         "narratorRender": {
           "renderPolicy": { "htmlTrust": "interactive", "forbidExternalMedia": true },
           "renderSource": "inherited",
-          "characterIds": ["character_0000000000000000000000046f"]
+          "characterIds": ["character_0000000000000000000000046h"]
         },
         "viewerActivePersonaId": "persona_0000000000000000000000014f",
         "viewerIsHost": true,
         "viewerUserId": "00000000000000000000000004",
-        "viewerOwnedCharacterIds": ["character_0000000000000000000000046f"],
-        "viewerGalleryCharacterId": "character_0000000000000000000000046f",
+        "viewerOwnedCharacterIds": ["character_0000000000000000000000046h"],
+        "viewerGalleryCharacterId": "character_0000000000000000000000046h",
         "pendingHostUserId": null,
         "group": {
           "output": "per-speaker",
@@ -7070,7 +7080,7 @@
         "rpg": null,
         "createdAt": 1750003773001,
         "identities": [
-          { "kind": "character", "id": "character_0000000000000000000000046f", "name": "Corpus recursive keeper", "avatarHash": null },
+          { "kind": "character", "id": "character_0000000000000000000000046h", "name": "Corpus recursive keeper", "avatarHash": null },
           {
             "kind": "persona",
             "id": "persona_0000000000000000000000014f",
@@ -8296,8 +8306,8 @@
   "searchLibrary": {
     "viewerUserId": "00000000000000000000000004",
     "ids": {
-      "chatId": "chat_000000000000000000000004va",
-      "povId": "character_000000000000000000000004tw",
+      "chatId": "chat_000000000000000000000004vc",
+      "povId": "character_000000000000000000000004ty",
       "imageSeedId": "character_000000000000000000000003q9"
     },
     "rooms": [
@@ -8614,7 +8624,7 @@
         ]
       },
       {
-        "id": "chat_000000000000000000000004va",
+        "id": "chat_000000000000000000000004vc",
         "title": "Native search observatory",
         "archived": false,
         "temporary": false,
@@ -8625,8 +8635,8 @@
         "anchorOwnerHandle": null,
         "participants": [
           {
-            "id": "chat_participant_000000000000000000000004vb",
-            "chatId": "chat_000000000000000000000004va",
+            "id": "chat_participant_000000000000000000000004vd",
+            "chatId": "chat_000000000000000000000004vc",
             "kind": "human",
             "userId": "00000000000000000000000004",
             "characterId": null,
@@ -8647,11 +8657,11 @@
             "backgroundOverride": null
           },
           {
-            "id": "chat_participant_000000000000000000000004vc",
-            "chatId": "chat_000000000000000000000004va",
+            "id": "chat_participant_000000000000000000000004ve",
+            "chatId": "chat_000000000000000000000004vc",
             "kind": "character",
             "userId": null,
-            "characterId": "character_000000000000000000000004tw",
+            "characterId": "character_000000000000000000000004ty",
             "role": "member",
             "activePersonaId": null,
             "talkativeness": 0.5,
@@ -8669,11 +8679,11 @@
             "backgroundOverride": null
           },
           {
-            "id": "chat_participant_000000000000000000000004vd",
-            "chatId": "chat_000000000000000000000004va",
+            "id": "chat_participant_000000000000000000000004vf",
+            "chatId": "chat_000000000000000000000004vc",
             "kind": "character",
             "userId": null,
-            "characterId": "character_000000000000000000000004v2",
+            "characterId": "character_000000000000000000000004v4",
             "role": "member",
             "activePersonaId": null,
             "talkativeness": 0.5,
@@ -8694,13 +8704,13 @@
         "narratorRender": {
           "renderPolicy": { "htmlTrust": "interactive", "forbidExternalMedia": true },
           "renderSource": "inherited",
-          "characterIds": ["character_000000000000000000000004tw", "character_000000000000000000000004v2"]
+          "characterIds": ["character_000000000000000000000004ty", "character_000000000000000000000004v4"]
         },
         "viewerActivePersonaId": "persona_0000000000000000000000014f",
         "viewerIsHost": true,
         "viewerUserId": "00000000000000000000000004",
-        "viewerOwnedCharacterIds": ["character_000000000000000000000004tw", "character_000000000000000000000004v2"],
-        "viewerGalleryCharacterId": "character_000000000000000000000004tw",
+        "viewerOwnedCharacterIds": ["character_000000000000000000000004ty", "character_000000000000000000000004v4"],
+        "viewerGalleryCharacterId": "character_000000000000000000000004ty",
         "pendingHostUserId": null,
         "group": {
           "output": "per-speaker",
@@ -8729,8 +8739,8 @@
         "rpg": null,
         "createdAt": 1750003783001,
         "identities": [
-          { "kind": "character", "id": "character_000000000000000000000004tw", "name": "Search co-star first", "avatarHash": null },
-          { "kind": "character", "id": "character_000000000000000000000004v2", "name": "Search co-star second", "avatarHash": null },
+          { "kind": "character", "id": "character_000000000000000000000004ty", "name": "Search co-star first", "avatarHash": null },
+          { "kind": "character", "id": "character_000000000000000000000004v4", "name": "Search co-star second", "avatarHash": null },
           {
             "kind": "persona",
             "id": "persona_0000000000000000000000014f",
@@ -8741,7 +8751,7 @@
         ]
       },
       {
-        "id": "chat_0000000000000000000000053a",
+        "id": "chat_0000000000000000000000053c",
         "title": "Uncredited search transcript",
         "archived": false,
         "temporary": false,
@@ -8752,8 +8762,8 @@
         "anchorOwnerHandle": null,
         "participants": [
           {
-            "id": "chat_participant_0000000000000000000000053b",
-            "chatId": "chat_0000000000000000000000053a",
+            "id": "chat_participant_0000000000000000000000053d",
+            "chatId": "chat_0000000000000000000000053c",
             "kind": "human",
             "userId": "00000000000000000000000004",
             "characterId": null,
@@ -8774,8 +8784,8 @@
             "backgroundOverride": null
           },
           {
-            "id": "chat_participant_0000000000000000000000053c",
-            "chatId": "chat_0000000000000000000000053a",
+            "id": "chat_participant_0000000000000000000000053e",
+            "chatId": "chat_0000000000000000000000053c",
             "kind": "character",
             "userId": null,
             "characterId": "character_0000000000000000000000002f",
@@ -8888,12 +8898,12 @@
           { "characterId": "character_0000000000000000000000006t", "score": 0.15811759133066516, "relevance": 0 },
           { "characterId": "character_0000000000000000000000009g", "score": 0.20736625278368592, "relevance": 0 },
           { "characterId": "character_000000000000000000000000ae", "score": 0.2317659966647625, "relevance": 0 },
-          { "characterId": "character_0000000000000000000000046f", "score": 0.23942577838897705, "relevance": 0.26057422161102295 },
+          { "characterId": "character_0000000000000000000000046h", "score": 0.23942577838897705, "relevance": 0.26057422161102295 },
           { "characterId": "character_00000000000000000000000046", "score": 0.27068545036017894, "relevance": 0 },
           { "characterId": "character_000000000000000000000002k2", "score": 0.31813114881515503, "relevance": 0.18186885118484497 },
           { "characterId": "character_000000000000000000000003q9", "score": 0.36039483547210693, "relevance": 0.13960516452789307 },
-          { "characterId": "character_000000000000000000000005t8", "score": 0.370380163192749, "relevance": 0.12961983680725098 },
-          { "characterId": "character_0000000000000000000000044a", "score": 0.37708204984664917, "relevance": 0.12291795015335083 }
+          { "characterId": "character_000000000000000000000005ta", "score": 0.370380163192749, "relevance": 0.12961983680725098 },
+          { "characterId": "character_0000000000000000000000044c", "score": 0.37708204984664917, "relevance": 0.12291795015335083 }
         ],
         "coverage": { "requestLimit": 20, "candidateLimit": 80, "evidencePerCharacter": null, "reranked": false }
       },
@@ -9041,7 +9051,7 @@
             "elevatorPitch": "A traveller repairs the orbital loom."
           },
           {
-            "characterId": "character_0000000000000000000000046f",
+            "characterId": "character_0000000000000000000000046h",
             "score": 0.23942577838897705,
             "relevance": 0.26057422161102295,
             "name": "Corpus recursive keeper",
@@ -9081,7 +9091,7 @@
             "elevatorPitch": "A traveller repairs the orbital loom."
           },
           {
-            "characterId": "character_000000000000000000000005t8",
+            "characterId": "character_000000000000000000000005ta",
             "score": 0.370380163192749,
             "relevance": 0.12961983680725098,
             "name": "Native account witness",
@@ -9091,7 +9101,7 @@
             "elevatorPitch": null
           },
           {
-            "characterId": "character_0000000000000000000000044a",
+            "characterId": "character_0000000000000000000000044c",
             "score": 0.37708204984664917,
             "relevance": 0.12291795015335083,
             "name": "Portrait witness",
@@ -9182,7 +9192,7 @@
             ]
           },
           {
-            "characterId": "character_000000000000000000000004tw",
+            "characterId": "character_000000000000000000000004ty",
             "score": 0.4135017991065979,
             "relevance": 0.0864982008934021,
             "name": "Search co-star first",
@@ -9194,20 +9204,20 @@
             "segments": [
               {
                 "source": {
-                  "chatId": "chat_000000000000000000000004va",
+                  "chatId": "chat_000000000000000000000004vc",
                   "generationId": "f8639287dfb69567b9c4dafae67a4314884ca76c31cf0cf19ef43d18a777c903",
                   "fingerprint": "23d65051cdabbb04c71a1f383190c5f3ff26853306c97b99f82e564c31637c41",
-                  "contentHash": "1c8e0d867a4975864d7573d77a388726fba85f7f1e73a752d5850cd97dfcd0ed",
+                  "contentHash": "f3a3f723630ae8f222f7a430ee7da23ba1ee296692339034e68b001b3ed7291d",
                   "blockIdx": 0,
                   "seqStart": 1,
                   "seqEnd": 8,
-                  "messageStartId": "message_000000000000000000000004vz",
-                  "messageEndId": "message_000000000000000000000004zc",
+                  "messageStartId": "message_000000000000000000000004w1",
+                  "messageEndId": "message_000000000000000000000004ze",
                   "kind": "segment",
-                  "rowId": "chat_segment_000000000000000000000005d4",
+                  "rowId": "chat_segment_000000000000000000000005d6",
                   "chunkIdx": 0
                 },
-                "chatId": "chat_000000000000000000000004va",
+                "chatId": "chat_000000000000000000000004vc",
                 "snippet": "User: Record both co-star witnesses beside the ledger.\nSearch co-star first: The keeper preserves the ledger and remembers its witnesses.\nSearch co-star second: The keeper preserves the ledger and remembers its witnesses.\nUser: Search observatory scene 0: Both witnesses preserve ",
                 "score": 0.4135017991065979,
                 "relevance": 0.0864982008934021,
@@ -9216,7 +9226,7 @@
             ]
           },
           {
-            "characterId": "character_000000000000000000000004v2",
+            "characterId": "character_000000000000000000000004v4",
             "score": 0.4135017991065979,
             "relevance": 0.0864982008934021,
             "name": "Search co-star second",
@@ -9228,20 +9238,20 @@
             "segments": [
               {
                 "source": {
-                  "chatId": "chat_000000000000000000000004va",
+                  "chatId": "chat_000000000000000000000004vc",
                   "generationId": "f8639287dfb69567b9c4dafae67a4314884ca76c31cf0cf19ef43d18a777c903",
                   "fingerprint": "23d65051cdabbb04c71a1f383190c5f3ff26853306c97b99f82e564c31637c41",
-                  "contentHash": "1c8e0d867a4975864d7573d77a388726fba85f7f1e73a752d5850cd97dfcd0ed",
+                  "contentHash": "f3a3f723630ae8f222f7a430ee7da23ba1ee296692339034e68b001b3ed7291d",
                   "blockIdx": 0,
                   "seqStart": 1,
                   "seqEnd": 8,
-                  "messageStartId": "message_000000000000000000000004vz",
-                  "messageEndId": "message_000000000000000000000004zc",
+                  "messageStartId": "message_000000000000000000000004w1",
+                  "messageEndId": "message_000000000000000000000004ze",
                   "kind": "segment",
-                  "rowId": "chat_segment_000000000000000000000005d4",
+                  "rowId": "chat_segment_000000000000000000000005d6",
                   "chunkIdx": 0
                 },
-                "chatId": "chat_000000000000000000000004va",
+                "chatId": "chat_000000000000000000000004vc",
                 "snippet": "User: Record both co-star witnesses beside the ledger.\nSearch co-star first: The keeper preserves the ledger and remembers its witnesses.\nSearch co-star second: The keeper preserves the ledger and remembers its witnesses.\nUser: Search observatory scene 0: Both witnesses preserve ",
                 "score": 0.4135017991065979,
                 "relevance": 0.0864982008934021,
@@ -9338,20 +9348,20 @@
             "segments": [
               {
                 "source": {
-                  "chatId": "chat_0000000000000000000000053a",
+                  "chatId": "chat_0000000000000000000000053c",
                   "generationId": "f8639287dfb69567b9c4dafae67a4314884ca76c31cf0cf19ef43d18a777c903",
                   "fingerprint": "23d65051cdabbb04c71a1f383190c5f3ff26853306c97b99f82e564c31637c41",
                   "contentHash": "9dc7e7e98baf486424cb8b97b8a821dcfc818bb372386a4ee87feffe3a9e1e99",
                   "blockIdx": 0,
                   "seqStart": 1,
                   "seqEnd": 8,
-                  "messageStartId": "message_0000000000000000000000053s",
-                  "messageEndId": "message_00000000000000000000000566",
+                  "messageStartId": "message_0000000000000000000000053v",
+                  "messageEndId": "message_00000000000000000000000568",
                   "kind": "segment",
-                  "rowId": "chat_segment_000000000000000000000005d5",
+                  "rowId": "chat_segment_000000000000000000000005d7",
                   "chunkIdx": 0
                 },
-                "chatId": "chat_0000000000000000000000053a",
+                "chatId": "chat_0000000000000000000000053c",
                 "snippet": "User: Uncredited native scene 0: The orbital ledger records an anonymous witness.\nUser: Uncredited native scene 1: The orbital ledger records an anonymous witness.\nUser: Uncredited native scene 2: The orbital ledger records an anonymous witness.\nUser: Uncredited native scene 3: T",
                 "score": 0.523614764213562,
                 "relevance": 0,
@@ -9875,17 +9885,17 @@
           },
           {
             "source": {
-              "chatId": "chat_000000000000000000000004va",
+              "chatId": "chat_000000000000000000000004vc",
               "generationId": "f8639287dfb69567b9c4dafae67a4314884ca76c31cf0cf19ef43d18a777c903",
               "fingerprint": "23d65051cdabbb04c71a1f383190c5f3ff26853306c97b99f82e564c31637c41",
-              "contentHash": "1c8e0d867a4975864d7573d77a388726fba85f7f1e73a752d5850cd97dfcd0ed",
+              "contentHash": "f3a3f723630ae8f222f7a430ee7da23ba1ee296692339034e68b001b3ed7291d",
               "blockIdx": 0,
               "seqStart": 1,
               "seqEnd": 8,
-              "messageStartId": "message_000000000000000000000004vz",
-              "messageEndId": "message_000000000000000000000004zc",
+              "messageStartId": "message_000000000000000000000004w1",
+              "messageEndId": "message_000000000000000000000004ze",
               "kind": "segment",
-              "rowId": "chat_segment_000000000000000000000005d4",
+              "rowId": "chat_segment_000000000000000000000005d6",
               "chunkIdx": 0
             },
             "chatTitle": "Native search observatory",
@@ -9992,9 +10002,9 @@
             "score": 0.11449927091598511
           },
           {
-            "documentId": "document_0000000000000000000000063f",
+            "documentId": "document_0000000000000000000000063h",
             "documentName": "Native lifecycle source",
-            "chunkId": "document_chunk_0000000000000000000000064g",
+            "chunkId": "document_chunk_0000000000000000000000064j",
             "content": "The native archive records an intact intake and its independently preserved witness.",
             "charStart": 0,
             "charEnd": 84,
@@ -10285,14 +10295,14 @@
           { "characterId": "character_000000000000000000000003xh", "score": 3.193009379559819, "name": "Lifecycle witness", "avatarHash": null },
           { "characterId": "character_000000000000000000000003yn", "score": 3.193009379559819, "name": "Lifecycle witness", "avatarHash": null },
           { "characterId": "character_0000000000000000000000040c", "score": 3.193009379559819, "name": "Lifecycle witness", "avatarHash": null },
-          { "characterId": "character_0000000000000000000000041h", "score": 3.193009379559819, "name": "Lifecycle witness", "avatarHash": null },
-          { "characterId": "character_0000000000000000000000044a", "score": 3.193009379559819, "name": "Portrait witness", "avatarHash": null },
+          { "characterId": "character_0000000000000000000000041k", "score": 3.193009379559819, "name": "Lifecycle witness", "avatarHash": null },
+          { "characterId": "character_0000000000000000000000044c", "score": 3.193009379559819, "name": "Portrait witness", "avatarHash": null },
           { "characterId": "character_000000000000000000000002k2", "score": 3.1161039828804777, "name": "Arc ledger traveller", "avatarHash": null },
           { "characterId": "character_000000000000000000000001hv", "score": 3.091556286095063, "name": "Ledger keeper", "avatarHash": null },
           { "characterId": "character_000000000000000000000001j9", "score": 3.091556286095063, "name": "Ledger keeper (refined)", "avatarHash": null },
           { "characterId": "character_000000000000000000000001jz", "score": 3.091556286095063, "name": "Harbor witness", "avatarHash": null },
           {
-            "characterId": "character_0000000000000000000000071e",
+            "characterId": "character_0000000000000000000000071g",
             "score": 3.091556286095063,
             "name": "Image variant witness",
             "avatarHash": "45388cd52ff5a33fb2e3139d816f35ebaa044fe8bdbef19faf0a3f90a882a864"
@@ -10443,8 +10453,8 @@
   },
   "memberIdentities": {
     "notificationReader": {
-      "viewer": { "userId": "000000000000000000000007v8", "handle": "c-000000000000000000000007v7", "globalRole": "user" },
-      "authMe": { "authenticated": true, "handle": "c-000000000000000000000007v7", "role": "user" },
+      "viewer": { "userId": "000000000000000000000007va", "handle": "c-000000000000000000000007v9", "globalRole": "user" },
+      "authMe": { "authenticated": true, "handle": "c-000000000000000000000007v9", "role": "user" },
       "authConfig": {
         "discreetLogin": false,
         "defaultHandle": "owner",
@@ -10509,7 +10519,7 @@
             "defaultPersonaId": "persona_0000000000000000000000014f",
             "currentPersonaId": "persona_0000000000000000000000014f",
             "welcomeAssistantCharacterId": "character_0000000000000000000000002f",
-            "defaultPresetId": "preset_000000000000000000000005t5",
+            "defaultPresetId": "preset_000000000000000000000005t7",
             "summarizePreset": null
           },
           "worldInfo": { "scanDepth": 6, "tokenBudget": 1024 },
@@ -10740,7 +10750,7 @@
           "updatedAt": 1750000000000
         },
         {
-          "id": "theme_000000000000000000000007s8",
+          "id": "theme_000000000000000000000007sa",
           "name": "Corpus ST palette (SillyTavern)",
           "override": { "bodyColor": "oklch(0.9249 0.0000 0.00)", "background": "oklch(0.2076 0.0135 258.37)" },
           "css": null,
@@ -10749,7 +10759,7 @@
           "updatedAt": 1750003801001
         },
         {
-          "id": "theme_000000000000000000000007rg",
+          "id": "theme_000000000000000000000007rj",
           "name": "Corpus edited palette",
           "override": { "accent": "#bbccdd" },
           "css": null,
@@ -10758,7 +10768,7 @@
           "updatedAt": 1750003801001
         },
         {
-          "id": "theme_000000000000000000000007re",
+          "id": "theme_000000000000000000000007rg",
           "name": "Corpus settings palette",
           "override": { "accent": "#aabbcc", "background": "#202830" },
           "css": ".corpus-witness { color: #aabbcc; }",
@@ -10767,7 +10777,7 @@
           "updatedAt": 1750003801001
         },
         {
-          "id": "theme_000000000000000000000007s3",
+          "id": "theme_000000000000000000000007s5",
           "name": "Corpus settings palette 2",
           "override": { "accent": "#112233" },
           "css": null,
@@ -10776,7 +10786,7 @@
           "updatedAt": 1750003801001
         },
         {
-          "id": "theme_000000000000000000000007rp",
+          "id": "theme_000000000000000000000007rr",
           "name": "Hearth copy",
           "override": {
             "accent": "oklch(0.72 0.175 52)",
@@ -10802,13 +10812,13 @@
       {
         "items": [
           {
-            "id": "character_0000000000000000000000071e",
+            "id": "character_0000000000000000000000071g",
             "handle": "image-variant-witness",
             "name": "Image variant witness",
             "starred": false,
             "archived": false,
             "themeOverride": null,
-            "avatarAssetId": "asset_00000000000000000000000731",
+            "avatarAssetId": "asset_00000000000000000000000733",
             "avatarHash": "45388cd52ff5a33fb2e3139d816f35ebaa044fe8bdbef19faf0a3f90a882a864",
             "createdAt": 1750003801001,
             "tags": [],
@@ -10816,12 +10826,12 @@
             "tokenSize": 19,
             "elevatorPitch": null,
             "lastChattedAt": 1750003801001,
-            "lastChatId": "chat_0000000000000000000000071t",
+            "lastChatId": "chat_0000000000000000000000071w",
             "chatCount": 1,
             "nameIsAmbiguous": false
           },
           {
-            "id": "character_00000000000000000000000628",
+            "id": "character_0000000000000000000000062a",
             "handle": "library-roster",
             "name": "Native roster witness",
             "starred": false,
@@ -10835,12 +10845,12 @@
             "tokenSize": 19,
             "elevatorPitch": null,
             "lastChattedAt": 1750003797001,
-            "lastChatId": "chat_0000000000000000000000062e",
+            "lastChatId": "chat_0000000000000000000000062g",
             "chatCount": 1,
             "nameIsAmbiguous": false
           },
           {
-            "id": "character_000000000000000000000005t8",
+            "id": "character_000000000000000000000005ta",
             "handle": "native-account-witness",
             "name": "Native account witness",
             "starred": false,
@@ -10854,7 +10864,7 @@
             "tokenSize": 18,
             "elevatorPitch": null,
             "lastChattedAt": 1750003797001,
-            "lastChatId": "chat_000000000000000000000005te",
+            "lastChatId": "chat_000000000000000000000005tg",
             "chatCount": 1,
             "nameIsAmbiguous": false
           },
@@ -10870,7 +10880,7 @@
             "createdAt": 1750000002000,
             "tags": [
               {
-                "id": "tag_0000000000000000000000061q",
+                "id": "tag_0000000000000000000000061s",
                 "name": "Native lifecycle label",
                 "color": null,
                 "color2": null,
@@ -10884,12 +10894,12 @@
             "tokenSize": 17,
             "elevatorPitch": "A traveller repairs the orbital loom.",
             "lastChattedAt": 1750003797001,
-            "lastChatId": "chat_0000000000000000000000062e",
+            "lastChatId": "chat_0000000000000000000000062g",
             "chatCount": 2,
             "nameIsAmbiguous": false
           },
           {
-            "id": "character_000000000000000000000004v2",
+            "id": "character_000000000000000000000004v4",
             "handle": "search-costar-second",
             "name": "Search co-star second",
             "starred": false,
@@ -10903,12 +10913,12 @@
             "tokenSize": 16,
             "elevatorPitch": "A traveller repairs the orbital loom.",
             "lastChattedAt": 1750003783001,
-            "lastChatId": "chat_000000000000000000000004va",
+            "lastChatId": "chat_000000000000000000000004vc",
             "chatCount": 1,
             "nameIsAmbiguous": false
           },
           {
-            "id": "character_000000000000000000000004tw",
+            "id": "character_000000000000000000000004ty",
             "handle": "search-costar-first",
             "name": "Search co-star first",
             "starred": false,
@@ -10922,7 +10932,7 @@
             "tokenSize": 15,
             "elevatorPitch": "A traveller repairs the orbital loom.",
             "lastChattedAt": 1750003783001,
-            "lastChatId": "chat_000000000000000000000004va",
+            "lastChatId": "chat_000000000000000000000004vc",
             "chatCount": 1,
             "nameIsAmbiguous": false
           },
@@ -10964,12 +10974,12 @@
             "tokenSize": 889,
             "elevatorPitch": "A traveller repairs the orbital loom.",
             "lastChattedAt": 1750003783001,
-            "lastChatId": "chat_0000000000000000000000053a",
+            "lastChatId": "chat_0000000000000000000000053c",
             "chatCount": 3,
             "nameIsAmbiguous": false
           },
           {
-            "id": "character_000000000000000000000004g7",
+            "id": "character_000000000000000000000004g9",
             "handle": "corpus-rpg-foreign-stop",
             "name": "Corpus round keeper",
             "starred": false,
@@ -10983,12 +10993,12 @@
             "tokenSize": 15,
             "elevatorPitch": "A traveller repairs the orbital loom.",
             "lastChattedAt": 1750003773001,
-            "lastChatId": "chat_000000000000000000000004gd",
+            "lastChatId": "chat_000000000000000000000004gf",
             "chatCount": 1,
             "nameIsAmbiguous": true
           },
           {
-            "id": "character_000000000000000000000004cf",
+            "id": "character_000000000000000000000004ch",
             "handle": "corpus-rpg-cancelled",
             "name": "Corpus round keeper",
             "starred": false,
@@ -11002,12 +11012,12 @@
             "tokenSize": 15,
             "elevatorPitch": "A traveller repairs the orbital loom.",
             "lastChattedAt": 1750003773001,
-            "lastChatId": "chat_000000000000000000000004cn",
+            "lastChatId": "chat_000000000000000000000004cq",
             "chatCount": 1,
             "nameIsAmbiguous": true
           },
           {
-            "id": "character_0000000000000000000000046f",
+            "id": "character_0000000000000000000000046h",
             "handle": "corpus-rpg-recursive",
             "name": "Corpus recursive keeper",
             "starred": false,
@@ -11021,12 +11031,12 @@
             "tokenSize": 21,
             "elevatorPitch": "A traveller repairs the orbital loom.",
             "lastChattedAt": 1750003773001,
-            "lastChatId": "chat_000000000000000000000004ar",
+            "lastChatId": "chat_000000000000000000000004at",
             "chatCount": 2,
             "nameIsAmbiguous": false
           },
           {
-            "id": "character_0000000000000000000000044a",
+            "id": "character_0000000000000000000000044c",
             "handle": "corpus-native-imagery",
             "name": "Portrait witness",
             "starred": false,
@@ -11040,7 +11050,7 @@
             "tokenSize": 14,
             "elevatorPitch": "A traveller repairs the orbital loom.",
             "lastChattedAt": 1750003773000,
-            "lastChatId": "chat_0000000000000000000000044g",
+            "lastChatId": "chat_0000000000000000000000044j",
             "chatCount": 1,
             "nameIsAmbiguous": false
           },
@@ -11309,7 +11319,7 @@
             "nameIsAmbiguous": false
           },
           {
-            "id": "character_0000000000000000000000071m",
+            "id": "character_0000000000000000000000071p",
             "handle": "image-unseated-witness",
             "name": "Unseated witness",
             "starred": false,
@@ -11328,7 +11338,7 @@
             "nameIsAmbiguous": false
           },
           {
-            "id": "character_000000000000000000000005w3",
+            "id": "character_000000000000000000000005w5",
             "handle": "library-lifecycle",
             "name": "Library lifecycle keeper",
             "starred": false,
@@ -11347,7 +11357,7 @@
             "nameIsAmbiguous": false
           },
           {
-            "id": "character_000000000000000000000004k0",
+            "id": "character_000000000000000000000004k2",
             "handle": "search-quartz-described",
             "name": "Search witness",
             "starred": false,
@@ -11366,7 +11376,7 @@
             "nameIsAmbiguous": false
           },
           {
-            "id": "character_0000000000000000000000041h",
+            "id": "character_0000000000000000000000041k",
             "handle": "corpus-lifecycle-deferred",
             "name": "Lifecycle witness",
             "starred": false,
@@ -11701,7 +11711,7 @@
       {
         "items": [
           {
-            "id": "chat_0000000000000000000000071t",
+            "id": "chat_0000000000000000000000071w",
             "title": null,
             "archived": false,
             "starred": false,
@@ -11711,10 +11721,10 @@
             "lastMessagePreview": "The traveller witnesses the orbital loom.",
             "isGame": false,
             "gamePaused": false,
-            "participantNames": ["Image variant witness", "c-0000000000000000000000065p"],
+            "participantNames": ["Image variant witness", "c-0000000000000000000000065r"],
             "participantPortraits": [
               {
-                "characterId": "character_0000000000000000000000071e",
+                "characterId": "character_0000000000000000000000071g",
                 "name": "Image variant witness",
                 "avatarHash": "45388cd52ff5a33fb2e3139d816f35ebaa044fe8bdbef19faf0a3f90a882a864"
               }
@@ -11723,7 +11733,7 @@
             "updatedAt": 1750003801001
           },
           {
-            "id": "chat_0000000000000000000000062e",
+            "id": "chat_0000000000000000000000062g",
             "title": null,
             "archived": false,
             "starred": false,
@@ -11736,13 +11746,13 @@
             "participantNames": ["The ledger archivist", "Native roster witness"],
             "participantPortraits": [
               { "characterId": "character_00000000000000000000000149", "name": "The ledger archivist", "avatarHash": null },
-              { "characterId": "character_00000000000000000000000628", "name": "Native roster witness", "avatarHash": null }
+              { "characterId": "character_0000000000000000000000062a", "name": "Native roster witness", "avatarHash": null }
             ],
             "viewerRole": "host",
             "updatedAt": 1750003797001
           },
           {
-            "id": "chat_000000000000000000000005te",
+            "id": "chat_000000000000000000000005tg",
             "title": null,
             "archived": false,
             "starred": false,
@@ -11753,12 +11763,12 @@
             "isGame": false,
             "gamePaused": false,
             "participantNames": ["Native account witness"],
-            "participantPortraits": [{ "characterId": "character_000000000000000000000005t8", "name": "Native account witness", "avatarHash": null }],
+            "participantPortraits": [{ "characterId": "character_000000000000000000000005ta", "name": "Native account witness", "avatarHash": null }],
             "viewerRole": "host",
             "updatedAt": 1750003797001
           },
           {
-            "id": "chat_0000000000000000000000053a",
+            "id": "chat_0000000000000000000000053c",
             "title": "Uncredited search transcript",
             "archived": false,
             "starred": false,
@@ -11780,7 +11790,7 @@
             "updatedAt": 1750003783001
           },
           {
-            "id": "chat_000000000000000000000004va",
+            "id": "chat_000000000000000000000004vc",
             "title": "Native search observatory",
             "archived": false,
             "starred": false,
@@ -11792,14 +11802,14 @@
             "gamePaused": false,
             "participantNames": ["Search co-star first", "Search co-star second"],
             "participantPortraits": [
-              { "characterId": "character_000000000000000000000004tw", "name": "Search co-star first", "avatarHash": null },
-              { "characterId": "character_000000000000000000000004v2", "name": "Search co-star second", "avatarHash": null }
+              { "characterId": "character_000000000000000000000004ty", "name": "Search co-star first", "avatarHash": null },
+              { "characterId": "character_000000000000000000000004v4", "name": "Search co-star second", "avatarHash": null }
             ],
             "viewerRole": "host",
             "updatedAt": 1750003783001
           },
           {
-            "id": "chat_000000000000000000000004gd",
+            "id": "chat_000000000000000000000004gf",
             "title": null,
             "archived": false,
             "starred": false,
@@ -11810,12 +11820,12 @@
             "isGame": true,
             "gamePaused": false,
             "participantNames": ["Corpus round keeper", "companion"],
-            "participantPortraits": [{ "characterId": "character_000000000000000000000004g7", "name": "Corpus round keeper", "avatarHash": null }],
+            "participantPortraits": [{ "characterId": "character_000000000000000000000004g9", "name": "Corpus round keeper", "avatarHash": null }],
             "viewerRole": "host",
             "updatedAt": 1750003773001
           },
           {
-            "id": "chat_000000000000000000000004cn",
+            "id": "chat_000000000000000000000004cq",
             "title": null,
             "archived": false,
             "starred": false,
@@ -11826,12 +11836,12 @@
             "isGame": true,
             "gamePaused": false,
             "participantNames": ["Corpus round keeper", "companion"],
-            "participantPortraits": [{ "characterId": "character_000000000000000000000004cf", "name": "Corpus round keeper", "avatarHash": null }],
+            "participantPortraits": [{ "characterId": "character_000000000000000000000004ch", "name": "Corpus round keeper", "avatarHash": null }],
             "viewerRole": "host",
             "updatedAt": 1750003773001
           },
           {
-            "id": "chat_000000000000000000000004ar",
+            "id": "chat_000000000000000000000004at",
             "title": "Host observatory fork",
             "archived": false,
             "starred": false,
@@ -11842,12 +11852,12 @@
             "isGame": false,
             "gamePaused": false,
             "participantNames": ["Corpus recursive keeper"],
-            "participantPortraits": [{ "characterId": "character_0000000000000000000000046f", "name": "Corpus recursive keeper", "avatarHash": null }],
+            "participantPortraits": [{ "characterId": "character_0000000000000000000000046h", "name": "Corpus recursive keeper", "avatarHash": null }],
             "viewerRole": "host",
             "updatedAt": 1750003773001
           },
           {
-            "id": "chat_0000000000000000000000049k",
+            "id": "chat_0000000000000000000000049n",
             "title": "Host observatory fork",
             "archived": false,
             "starred": false,
@@ -11858,12 +11868,12 @@
             "isGame": true,
             "gamePaused": false,
             "participantNames": ["Corpus recursive keeper"],
-            "participantPortraits": [{ "characterId": "character_0000000000000000000000046f", "name": "Corpus recursive keeper", "avatarHash": null }],
+            "participantPortraits": [{ "characterId": "character_0000000000000000000000046h", "name": "Corpus recursive keeper", "avatarHash": null }],
             "viewerRole": "host",
             "updatedAt": 1750003773001
           },
           {
-            "id": "chat_0000000000000000000000046n",
+            "id": "chat_0000000000000000000000046q",
             "title": null,
             "archived": false,
             "starred": false,
@@ -11874,12 +11884,12 @@
             "isGame": true,
             "gamePaused": false,
             "participantNames": ["Corpus recursive keeper", "companion"],
-            "participantPortraits": [{ "characterId": "character_000000000000000000000004b7", "name": "Corpus recursive keeper", "avatarHash": null }],
+            "participantPortraits": [{ "characterId": "character_000000000000000000000004b9", "name": "Corpus recursive keeper", "avatarHash": null }],
             "viewerRole": "member",
             "updatedAt": 1750003773001
           },
           {
-            "id": "chat_0000000000000000000000044g",
+            "id": "chat_0000000000000000000000044j",
             "title": null,
             "archived": false,
             "starred": false,
@@ -11890,12 +11900,12 @@
             "isGame": false,
             "gamePaused": false,
             "participantNames": ["Portrait witness"],
-            "participantPortraits": [{ "characterId": "character_0000000000000000000000044a", "name": "Portrait witness", "avatarHash": null }],
+            "participantPortraits": [{ "characterId": "character_0000000000000000000000044c", "name": "Portrait witness", "avatarHash": null }],
             "viewerRole": "host",
             "updatedAt": 1750003773000
           },
           {
-            "id": "chat_0000000000000000000000041q",
+            "id": "chat_0000000000000000000000041s",
             "title": null,
             "archived": false,
             "starred": false,
@@ -11906,7 +11916,7 @@
             "isGame": false,
             "gamePaused": false,
             "participantNames": ["Lifecycle witness", "companion"],
-            "participantPortraits": [{ "characterId": "character_0000000000000000000000043k", "name": "Lifecycle witness", "avatarHash": null }],
+            "participantPortraits": [{ "characterId": "character_0000000000000000000000043n", "name": "Lifecycle witness", "avatarHash": null }],
             "viewerRole": "member",
             "updatedAt": 1750003773000
           },
@@ -12565,7 +12575,7 @@
       {
         "items": [
           {
-            "id": "document_0000000000000000000000063f",
+            "id": "document_0000000000000000000000063h",
             "name": "Native lifecycle source",
             "mime": "text/plain",
             "origin": "text",
@@ -12615,7 +12625,7 @@
       {
         "items": [
           {
-            "id": "notification_000000000000000000000004c4",
+            "id": "notification_000000000000000000000004c6",
             "actionable": false,
             "seq": 11,
             "readAt": null,
@@ -12625,12 +12635,12 @@
             "payload": {
               "type": "handoff-accepted",
               "recipientUserId": "00000000000000000000000004",
-              "chatId": "chat_0000000000000000000000046n",
+              "chatId": "chat_0000000000000000000000046q",
               "newHostHandle": "companion"
             }
           },
           {
-            "id": "notification_00000000000000000000000447",
+            "id": "notification_00000000000000000000000449",
             "actionable": false,
             "seq": 10,
             "readAt": null,
@@ -12640,7 +12650,7 @@
             "payload": {
               "type": "handoff-accepted",
               "recipientUserId": "00000000000000000000000004",
-              "chatId": "chat_0000000000000000000000041q",
+              "chatId": "chat_0000000000000000000000041s",
               "newHostHandle": "companion"
             }
           },
@@ -13233,7 +13243,7 @@
           "folderType": "NONE",
           "sortOrder": null,
           "isHiddenOnCard": false,
-          "characterId": "character_0000000000000000000000041h",
+          "characterId": "character_0000000000000000000000041k",
           "characterName": "Lifecycle witness"
         },
         {
@@ -13245,7 +13255,7 @@
           "folderType": "NONE",
           "sortOrder": null,
           "isHiddenOnCard": false,
-          "characterId": "character_0000000000000000000000044a",
+          "characterId": "character_0000000000000000000000044c",
           "characterName": "Portrait witness"
         },
         {
@@ -13257,7 +13267,7 @@
           "folderType": "NONE",
           "sortOrder": null,
           "isHiddenOnCard": false,
-          "characterId": "character_0000000000000000000000046f",
+          "characterId": "character_0000000000000000000000046h",
           "characterName": "Corpus recursive keeper"
         },
         {
@@ -13269,7 +13279,7 @@
           "folderType": "NONE",
           "sortOrder": null,
           "isHiddenOnCard": false,
-          "characterId": "character_000000000000000000000004cf",
+          "characterId": "character_000000000000000000000004ch",
           "characterName": "Corpus round keeper"
         },
         {
@@ -13281,7 +13291,7 @@
           "folderType": "NONE",
           "sortOrder": null,
           "isHiddenOnCard": false,
-          "characterId": "character_000000000000000000000004g7",
+          "characterId": "character_000000000000000000000004g9",
           "characterName": "Corpus round keeper"
         },
         {
@@ -13293,7 +13303,7 @@
           "folderType": "NONE",
           "sortOrder": null,
           "isHiddenOnCard": false,
-          "characterId": "character_000000000000000000000004k0",
+          "characterId": "character_000000000000000000000004k2",
           "characterName": "Search witness"
         },
         {
@@ -13305,7 +13315,7 @@
           "folderType": "NONE",
           "sortOrder": null,
           "isHiddenOnCard": false,
-          "characterId": "character_000000000000000000000004tw",
+          "characterId": "character_000000000000000000000004ty",
           "characterName": "Search co-star first"
         },
         {
@@ -13317,7 +13327,7 @@
           "folderType": "NONE",
           "sortOrder": null,
           "isHiddenOnCard": false,
-          "characterId": "character_000000000000000000000004v2",
+          "characterId": "character_000000000000000000000004v4",
           "characterName": "Search co-star second"
         },
         {
@@ -13653,7 +13663,7 @@
           "folderType": "NONE",
           "sortOrder": null,
           "isHiddenOnCard": false,
-          "characterId": "character_0000000000000000000000041h",
+          "characterId": "character_0000000000000000000000041k",
           "characterName": "Lifecycle witness"
         },
         {
@@ -13665,7 +13675,7 @@
           "folderType": "NONE",
           "sortOrder": null,
           "isHiddenOnCard": false,
-          "characterId": "character_0000000000000000000000044a",
+          "characterId": "character_0000000000000000000000044c",
           "characterName": "Portrait witness"
         },
         {
@@ -13677,7 +13687,7 @@
           "folderType": "NONE",
           "sortOrder": null,
           "isHiddenOnCard": false,
-          "characterId": "character_0000000000000000000000046f",
+          "characterId": "character_0000000000000000000000046h",
           "characterName": "Corpus recursive keeper"
         },
         {
@@ -13689,7 +13699,7 @@
           "folderType": "NONE",
           "sortOrder": null,
           "isHiddenOnCard": false,
-          "characterId": "character_000000000000000000000004cf",
+          "characterId": "character_000000000000000000000004ch",
           "characterName": "Corpus round keeper"
         },
         {
@@ -13701,7 +13711,7 @@
           "folderType": "NONE",
           "sortOrder": null,
           "isHiddenOnCard": false,
-          "characterId": "character_000000000000000000000004g7",
+          "characterId": "character_000000000000000000000004g9",
           "characterName": "Corpus round keeper"
         },
         {
@@ -13713,7 +13723,7 @@
           "folderType": "NONE",
           "sortOrder": null,
           "isHiddenOnCard": false,
-          "characterId": "character_000000000000000000000004k0",
+          "characterId": "character_000000000000000000000004k2",
           "characterName": "Search witness"
         },
         {
@@ -13725,7 +13735,7 @@
           "folderType": "NONE",
           "sortOrder": null,
           "isHiddenOnCard": false,
-          "characterId": "character_000000000000000000000004tw",
+          "characterId": "character_000000000000000000000004ty",
           "characterName": "Search co-star first"
         },
         {
@@ -13737,7 +13747,7 @@
           "folderType": "NONE",
           "sortOrder": null,
           "isHiddenOnCard": false,
-          "characterId": "character_000000000000000000000004v2",
+          "characterId": "character_000000000000000000000004v4",
           "characterName": "Search co-star second"
         },
         {
@@ -14169,7 +14179,7 @@
           "folderType": "NONE",
           "sortOrder": null,
           "isHiddenOnCard": false,
-          "characterId": "character_0000000000000000000000041h",
+          "characterId": "character_0000000000000000000000041k",
           "characterName": "Lifecycle witness"
         },
         {
@@ -14181,7 +14191,7 @@
           "folderType": "NONE",
           "sortOrder": null,
           "isHiddenOnCard": false,
-          "characterId": "character_0000000000000000000000044a",
+          "characterId": "character_0000000000000000000000044c",
           "characterName": "Portrait witness"
         },
         {
@@ -14193,7 +14203,7 @@
           "folderType": "NONE",
           "sortOrder": null,
           "isHiddenOnCard": false,
-          "characterId": "character_0000000000000000000000046f",
+          "characterId": "character_0000000000000000000000046h",
           "characterName": "Corpus recursive keeper"
         },
         {
@@ -14205,7 +14215,7 @@
           "folderType": "NONE",
           "sortOrder": null,
           "isHiddenOnCard": false,
-          "characterId": "character_000000000000000000000004cf",
+          "characterId": "character_000000000000000000000004ch",
           "characterName": "Corpus round keeper"
         },
         {
@@ -14217,7 +14227,7 @@
           "folderType": "NONE",
           "sortOrder": null,
           "isHiddenOnCard": false,
-          "characterId": "character_000000000000000000000004g7",
+          "characterId": "character_000000000000000000000004g9",
           "characterName": "Corpus round keeper"
         },
         {
@@ -14229,7 +14239,7 @@
           "folderType": "NONE",
           "sortOrder": null,
           "isHiddenOnCard": false,
-          "characterId": "character_000000000000000000000004k0",
+          "characterId": "character_000000000000000000000004k2",
           "characterName": "Search witness"
         },
         {
@@ -14241,7 +14251,7 @@
           "folderType": "NONE",
           "sortOrder": null,
           "isHiddenOnCard": false,
-          "characterId": "character_000000000000000000000004tw",
+          "characterId": "character_000000000000000000000004ty",
           "characterName": "Search co-star first"
         },
         {
@@ -14253,7 +14263,7 @@
           "folderType": "NONE",
           "sortOrder": null,
           "isHiddenOnCard": false,
-          "characterId": "character_000000000000000000000004v2",
+          "characterId": "character_000000000000000000000004v4",
           "characterName": "Search co-star second"
         },
         {
@@ -14373,7 +14383,7 @@
     "stats.overview": [
       {
         "reasoningMs": 0,
-        "costUsd": 0.000541,
+        "costUsd": 0.000644,
         "forkedChats": 2,
         "variantMessages": 1,
         "throughputTps": 0,
@@ -14388,10 +14398,10 @@
         "userWords": 11901,
         "assistantWords": 973,
         "swipeWords": 18,
-        "tokensIn": 1365,
+        "tokensIn": 1468,
         "tokensOut": 493,
-        "tokensInProvenance": "measured",
-        "tokensOutProvenance": "measured",
+        "tokensInProvenance": "estimated",
+        "tokensOutProvenance": "estimated",
         "totalGenTimeMs": 0,
         "avgGenMs": 0,
         "p50GenMs": 0,
@@ -14411,7 +14421,7 @@
         "replies": 30,
         "swipes": 2,
         "genTimeMs": 0,
-        "costUsd": 0.000541,
+        "costUsd": 0.000644,
         "avgSwipeDepth": 0,
         "swipeRate": 0.03333333333333333,
         "forkedChats": 2,
@@ -14452,12 +14462,12 @@
           "generations": 3,
           "charactersUsedWith": 2,
           "tokensOut": 45,
-          "tokensOutProvenance": "measured",
+          "tokensOutProvenance": "estimated",
           "totalGenTimeMs": 0,
           "avgTtftMs": 0,
           "p90TtftMs": 0,
           "throughputTps": null,
-          "costUsd": 0.00025
+          "costUsd": 0.000353
         },
         {
           "model": "corpus-output-image-v1",
@@ -14579,7 +14589,7 @@
           "userTurns": 132,
           "assistantTurns": 15,
           "tokensOut": 313,
-          "tokensOutProvenance": "measured",
+          "tokensOutProvenance": "estimated",
           "messageDatesApprox": false
         }
       ]
@@ -14648,7 +14658,7 @@
             "totalGenTimeMs": 0
           },
           {
-            "characterId": "character_0000000000000000000000046f",
+            "characterId": "character_0000000000000000000000046h",
             "name": "Corpus recursive keeper",
             "handle": "corpus-rpg-recursive",
             "nameIsAmbiguous": false,
@@ -14658,7 +14668,7 @@
             "totalGenTimeMs": 0
           },
           {
-            "characterId": "character_000000000000000000000004cf",
+            "characterId": "character_000000000000000000000004ch",
             "name": "Corpus round keeper",
             "handle": "corpus-rpg-cancelled",
             "nameIsAmbiguous": true,
@@ -14708,9 +14718,9 @@
             "totalGenTimeMs": 0
           },
           {
-            "characterId": "character_0000000000000000000000049b",
+            "characterId": "character_0000000000000000000000049d",
             "name": "Group",
-            "handle": "__group__chat_0000000000000000000000046n",
+            "handle": "__group__chat_0000000000000000000000046q",
             "nameIsAmbiguous": false,
             "assistantTurns": 1,
             "tokensOut": null,
@@ -14718,9 +14728,9 @@
             "totalGenTimeMs": 0
           },
           {
-            "characterId": "character_000000000000000000000004as",
+            "characterId": "character_000000000000000000000004av",
             "name": "Group",
-            "handle": "__group__chat_000000000000000000000004ar",
+            "handle": "__group__chat_000000000000000000000004at",
             "nameIsAmbiguous": false,
             "assistantTurns": 1,
             "tokensOut": null,
@@ -14728,7 +14738,7 @@
             "totalGenTimeMs": 0
           },
           {
-            "characterId": "character_000000000000000000000004g7",
+            "characterId": "character_000000000000000000000004g9",
             "name": "Corpus round keeper",
             "handle": "corpus-rpg-foreign-stop",
             "nameIsAmbiguous": true,
@@ -14738,7 +14748,7 @@
             "totalGenTimeMs": 0
           },
           {
-            "characterId": "character_000000000000000000000004tw",
+            "characterId": "character_000000000000000000000004ty",
             "name": "Search co-star first",
             "handle": "search-costar-first",
             "nameIsAmbiguous": false,
@@ -14748,7 +14758,7 @@
             "totalGenTimeMs": 0
           },
           {
-            "characterId": "character_000000000000000000000004v2",
+            "characterId": "character_000000000000000000000004v4",
             "name": "Search co-star second",
             "handle": "search-costar-second",
             "nameIsAmbiguous": false,
@@ -14758,7 +14768,7 @@
             "totalGenTimeMs": 0
           },
           {
-            "characterId": "character_000000000000000000000005t8",
+            "characterId": "character_000000000000000000000005ta",
             "name": "Native account witness",
             "handle": "native-account-witness",
             "nameIsAmbiguous": false,
@@ -14818,7 +14828,7 @@
             "totalGenTimeMs": 0
           },
           {
-            "characterId": "character_0000000000000000000000044a",
+            "characterId": "character_0000000000000000000000044c",
             "name": "Portrait witness",
             "handle": "corpus-native-imagery",
             "nameIsAmbiguous": false,
@@ -14828,7 +14838,7 @@
             "totalGenTimeMs": 0
           },
           {
-            "characterId": "character_00000000000000000000000628",
+            "characterId": "character_0000000000000000000000062a",
             "name": "Native roster witness",
             "handle": "library-roster",
             "nameIsAmbiguous": false,
@@ -14838,7 +14848,7 @@
             "totalGenTimeMs": 0
           },
           {
-            "characterId": "character_0000000000000000000000071e",
+            "characterId": "character_0000000000000000000000071g",
             "name": "Image variant witness",
             "handle": "image-variant-witness",
             "nameIsAmbiguous": false,
@@ -14935,7 +14945,7 @@
           "replies": 1
         },
         {
-          "characterId": "character_0000000000000000000000046f",
+          "characterId": "character_0000000000000000000000046h",
           "name": "Corpus recursive keeper",
           "handle": "corpus-rpg-recursive",
           "nameIsAmbiguous": false,
@@ -14943,23 +14953,23 @@
           "replies": 2
         },
         {
-          "characterId": "character_0000000000000000000000049b",
+          "characterId": "character_0000000000000000000000049d",
           "name": "Group",
-          "handle": "__group__chat_0000000000000000000000046n",
+          "handle": "__group__chat_0000000000000000000000046q",
           "nameIsAmbiguous": false,
           "bucketStart": 1750003200000,
           "replies": 1
         },
         {
-          "characterId": "character_000000000000000000000004as",
+          "characterId": "character_000000000000000000000004av",
           "name": "Group",
-          "handle": "__group__chat_000000000000000000000004ar",
+          "handle": "__group__chat_000000000000000000000004at",
           "nameIsAmbiguous": false,
           "bucketStart": 1750003200000,
           "replies": 1
         },
         {
-          "characterId": "character_000000000000000000000004cf",
+          "characterId": "character_000000000000000000000004ch",
           "name": "Corpus round keeper",
           "handle": "corpus-rpg-cancelled",
           "nameIsAmbiguous": true,
@@ -14967,7 +14977,7 @@
           "replies": 2
         },
         {
-          "characterId": "character_000000000000000000000004g7",
+          "characterId": "character_000000000000000000000004g9",
           "name": "Corpus round keeper",
           "handle": "corpus-rpg-foreign-stop",
           "nameIsAmbiguous": true,
@@ -14975,7 +14985,7 @@
           "replies": 1
         },
         {
-          "characterId": "character_000000000000000000000004tw",
+          "characterId": "character_000000000000000000000004ty",
           "name": "Search co-star first",
           "handle": "search-costar-first",
           "nameIsAmbiguous": false,
@@ -14983,7 +14993,7 @@
           "replies": 1
         },
         {
-          "characterId": "character_000000000000000000000004v2",
+          "characterId": "character_000000000000000000000004v4",
           "name": "Search co-star second",
           "handle": "search-costar-second",
           "nameIsAmbiguous": false,
@@ -14991,7 +15001,7 @@
           "replies": 1
         },
         {
-          "characterId": "character_000000000000000000000005t8",
+          "characterId": "character_000000000000000000000005ta",
           "name": "Native account witness",
           "handle": "native-account-witness",
           "nameIsAmbiguous": false,

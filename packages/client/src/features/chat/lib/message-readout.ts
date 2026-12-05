@@ -1,5 +1,5 @@
-// The metadata row's per-message readouts: who stopped a reply and the server-counted number, plus the gate for the
-// on-demand settled-cost readout.
+// The metadata row's per-message readouts: who stopped a reply, the server-counted number, the recorded cost and the
+// modality split of the run's tokens, plus the gate for the on-demand settled-cost readout.
 //
 // PURE + PROP-DRIVEN, the `gen-duration.ts` precedent: these unit-test without a render, and the row stays
 // a formatter over data it is handed.
@@ -14,6 +14,40 @@ import type { MessageView, TurnAbortReason } from "@orb/contracts/chat";
 import { builtinProvider, providerDialect } from "@orb/contracts/inference";
 
 const READER_STOP = "user" satisfies TurnAbortReason;
+
+/** USD costs are sub-cent; four decimals keeps `$0.0023`-scale precision readable without noise. */
+const COST_FRACTION_DIGITS = 4;
+const ESTIMATED_COST_WORD = "estimated";
+
+/** A cost in dollars, as every per-message cost readout prints it. */
+export function formatCost(usd: number): string {
+  return `$${usd.toFixed(COST_FRACTION_DIGITS)}`;
+}
+
+/** The cost recorded on the shown swipe: a provider's figure as it is, an estimate from the route's price marked `~`
+ *  and named estimated, so a priced guess never reads as a bill. Null when the swipe recorded no cost. */
+export function recordedCostLabel(message: Pick<MessageView, "costUsd" | "costProvenance">): string | null {
+  if (message.costUsd === null || message.costProvenance === "unrecorded") {
+    return null;
+  }
+  return message.costProvenance === "estimated" ? `~${formatCost(message.costUsd)} ${ESTIMATED_COST_WORD}` : formatCost(message.costUsd);
+}
+
+/** The provider's per-modality split of the swipe's tokens, a side at a time ("in text 120, audio 40"). Null when the
+ *  provider split neither side. */
+export function modalitySplitLabel(split: MessageView["modalitySplit"]): string | null {
+  if (split === null) {
+    return null;
+  }
+  const sides = [
+    ["in", split.input],
+    ["out", split.output],
+  ] as const;
+  const parts = sides.flatMap(([side, entries]) =>
+    entries.length === 0 ? [] : [`${side} ${entries.map(({ modality, tokens }) => `${modality} ${tokens}`).join(", ")}`],
+  );
+  return parts.length === 0 ? null : parts.join("; ");
+}
 
 /** Whether the reader's Stop ended this swipe's generation. The engine stores the abort reason that cut a kept reply as its
  *  terminal reason, and a reply continued past its stop is no longer the reply the reader stopped. */

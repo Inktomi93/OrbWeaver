@@ -21,8 +21,15 @@ import type {
   LanguageModelV4ToolResultPart,
   SharedV4ProviderOptions,
 } from "@ai-sdk/provider";
-import type { SDKControlGetContextUsageResponse } from "@anthropic-ai/claude-agent-sdk";
-import type { ChatReasoningPart, ChatSource, ReasoningPartMeta, TextSignature, ToolCallId, VariantProviderMetadata } from "@orb/contracts/chat";
+import type {
+  ChatReasoningPart,
+  ChatSource,
+  ReasoningPartMeta,
+  ReportedContextFill,
+  TextSignature,
+  ToolCallId,
+  VariantProviderMetadata,
+} from "@orb/contracts/chat";
 import type {
   AttachmentQuality,
   BUDDY_TASK,
@@ -530,9 +537,6 @@ export function prefillSeedDrop(channel: string, route: string): ResolvedWarning
   };
 }
 
-/** "How full is my context window" after one turn — present only when the backend supports the control call. */
-export type ContextUsage = Pick<SDKControlGetContextUsageResponse, "totalTokens" | "maxTokens" | "percentage" | "model">;
-
 /** The result every chat backend returns. No session id — the session is backend-internal. */
 export interface ChatResult {
   readonly reply: string;
@@ -594,7 +598,8 @@ export interface ChatResult {
   readonly providerMetadata?: VariantProviderMetadata | undefined;
   /** Inline reply pictures (§6.7) — a chat model whose `output.modalities ∋ image` answered with them. */
   readonly images?: readonly GeneratedImage[] | undefined;
-  readonly contextUsage?: ContextUsage | undefined;
+  /** The context the turn left behind, as the runtime reported it per model call; only the agent-sdk wire reports one. */
+  readonly contextUsage?: ReportedContextFill | undefined;
   readonly events: readonly ChatEvent[];
   readonly rateLimit: RateLimitSnapshot | null;
 }

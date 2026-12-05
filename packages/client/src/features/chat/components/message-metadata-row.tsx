@@ -1,5 +1,6 @@
 // Metadata is data-only, outside prose; creation time sits beside the speaker, while showModelIcon credit and actions belong in the reveal cluster.
-// Cache economics follows showTokenCount; TTFT follows showGenerationTimer. Absent data and disabled toggles add no empty metadata row.
+// Cache economics and the modality split follow showTokenCount; TTFT follows showGenerationTimer; the recorded cost follows
+// showGenerationCost. Absent data and disabled toggles add no empty metadata row.
 // Never infer an outcome notice from finish reason or edits; only persisted receipts speak: the output-cap receipt explains continuation beyond the requested limit, and the stored reader stop marks a reply the reader stopped.
 
 import type { MessageView } from "@orb/contracts/chat";
@@ -10,7 +11,7 @@ import type { ReactElement } from "react";
 import { Fragment } from "react";
 import { cacheTokensLabel, timeLib } from "#lib";
 import { durationLabel, genDurationLabel } from "../lib/gen-duration.ts";
-import { canRevealGenerationCost, messageNumberLabel, readerStoppedReply } from "../lib/message-readout.ts";
+import { canRevealGenerationCost, messageNumberLabel, modalitySplitLabel, readerStoppedReply, recordedCostLabel } from "../lib/message-readout.ts";
 import { MESSAGE_STOPPED_MARK, messageRateLimitLabel } from "../lib/transcript-copy.ts";
 import { MessageCostReadout } from "./message-cost-readout.tsx";
 
@@ -82,11 +83,49 @@ function rateLimitDatum(message: MessageView): readonly ReactElement[] {
   return [<Fragment key="rate-limit">{metadatum("message-metadata-rate-limit", messageRateLimitLabel(rateLimit.status, resetAt))}</Fragment>];
 }
 
+/** The token count, then what explains it. Cache economics and the modality split each gate on presence: a backend that
+ *  reported no cache columns or no split adds nothing, and a turn that neither read nor wrote cache states no economics. */
+function tokenData(message: MessageView): readonly ReactElement[] {
+  const items: ReactElement[] = [];
+  const tokens = tokenCount(message);
+  if (tokens !== null && message.tokenProvenance !== "unrecorded") {
+    const prefix = message.tokenProvenance === "estimated" ? "~" : "";
+    items.push(<Fragment key="tokens">{metadatum("message-metadata-tokens", `${prefix}${tokens} tok`)}</Fragment>);
+  }
+  const cacheLabel = cacheTokensLabel(message.cacheReadTokens, message.cacheWriteTokens);
+  if (cacheLabel !== null) {
+    items.push(<Fragment key="cache">{metadatum("message-metadata-cache", cacheLabel)}</Fragment>);
+  }
+  const splitLabel = modalitySplitLabel(message.modalitySplit);
+  if (splitLabel !== null) {
+    items.push(<Fragment key="modality-split">{metadatum("message-metadata-modality-split", splitLabel)}</Fragment>);
+  }
+  return items;
+}
+
+/** The cost the swipe recorded, then the on-demand settled-cost readout, whose paid fetch fires only on the user's reveal
+ *  click. The slot gate is the readout's OWN predicate rather than a second spelling of it: the provider's response id
+ *  rides every hosted wire, so an id check would push an item whose child renders null, a `·` with nothing after it. */
+function costData(message: MessageView): readonly ReactElement[] {
+  const items: ReactElement[] = [];
+  const recorded = recordedCostLabel(message);
+  if (recorded !== null) {
+    items.push(<Fragment key="recorded-cost">{metadatum("message-metadata-recorded-cost", recorded)}</Fragment>);
+  }
+  if (canRevealGenerationCost(message)) {
+    items.push(
+      <Fragment key="gen-cost">
+        <MessageCostReadout message={message} />
+      </Fragment>,
+    );
+  }
+  return items;
+}
+
 /** The opt-in per-message metadata row. Renders nothing when every gated datum is absent (a draft
  *  greeting row, or every toggle off) — never an empty `<Row>` shell. Timestamps are handled by
  *  `MessageTimestamp` in the name row, not here. */
 export function MessageMetadataRow({ message, visibility }: MessageMetadataRowProps): ReactElement | null {
-  const tokens = tokenCount(message);
   const items: ReactElement[] = [];
 
   // Essential provenance on every chat style, never gated by a metadata toggle: without it a reply cut mid-sentence reads as a failure.
@@ -107,16 +146,8 @@ export function MessageMetadataRow({ message, visibility }: MessageMetadataRowPr
 
   items.push(...rateLimitDatum(message));
 
-  if (visibility.showTokenCount && tokens !== null && message.tokenProvenance !== "unrecorded") {
-    const prefix = message.tokenProvenance === "estimated" ? "~" : "";
-    items.push(<Fragment key="tokens">{metadatum("message-metadata-tokens", `${prefix}${tokens} tok`)}</Fragment>);
-  }
-  // Cache economics ride the TOKEN toggle (they are what explains the token number) and gate
-  // independently on presence: a backend that reported no cache columns adds nothing, and a turn that
-  // neither read nor wrote cache has no economics to state.
-  const cacheLabel = visibility.showTokenCount ? cacheTokensLabel(message.cacheReadTokens, message.cacheWriteTokens) : null;
-  if (cacheLabel !== null) {
-    items.push(<Fragment key="cache">{metadatum("message-metadata-cache", cacheLabel)}</Fragment>);
+  if (visibility.showTokenCount) {
+    items.push(...tokenData(message));
   }
   items.push(...numberDatum(message, visibility.showMessageId));
   const genLabel = visibility.showGenerationTimer ? genDurationLabel(message.genStartedAt, message.genFinishedAt) : null;
@@ -128,17 +159,8 @@ export function MessageMetadataRow({ message, visibility }: MessageMetadataRowPr
   if (visibility.showGenerationTimer && message.ttftMs !== null) {
     items.push(<Fragment key="ttft">{metadatum("message-metadata-ttft", `${durationLabel(message.ttftMs)} to first token`)}</Fragment>);
   }
-  // The on-demand settled-cost readout; the paid fetch fires only on the user's reveal click,
-  // never here. The slot gate is the readout's OWN predicate rather than a second spelling of it: since
-  // `generationId` became the provider's response id on every hosted wire (inference audit B7), the id's
-  // presence no longer means "this swipe can be settled" and a row-side id check would push an item whose
-  // child renders null — a `·` separator with nothing after it.
-  if (visibility.showGenerationCost && canRevealGenerationCost(message)) {
-    items.push(
-      <Fragment key="gen-cost">
-        <MessageCostReadout message={message} />
-      </Fragment>,
-    );
+  if (visibility.showGenerationCost) {
+    items.push(...costData(message));
   }
 
   if (items.length === 0) {

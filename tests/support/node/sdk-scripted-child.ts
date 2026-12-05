@@ -220,7 +220,22 @@ async function policyTurn(policy: SdkPolicy, message: SdkUserInput, writer: Writ
   }
   const assistant = failed
     ? undefined
-    : writer.write({ type: "assistant", message: { role: "assistant", content: [{ type: "text", text: reply }], ["stop_reason"]: "end_turn" } });
+    : writer.write({
+        type: "assistant",
+        message: {
+          role: "assistant",
+          model: SDK_ROOM_MODEL,
+          content: [{ type: "text", text: reply }],
+          ["stop_reason"]: "end_turn",
+          // The model call's own usage, as the runtime forwards each call's message: this turn's prompt, never the session's.
+          usage: {
+            ["input_tokens"]: marker ? MARKER_INPUT_TOKENS : policy.inputTokens,
+            ["output_tokens"]: 1,
+            ["cache_read_input_tokens"]: 0,
+            ["cache_creation_input_tokens"]: 0,
+          },
+        },
+      });
   protocol.mirror?.(message, assistant);
   writer.write({
     type: "result",

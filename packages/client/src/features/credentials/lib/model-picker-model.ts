@@ -10,11 +10,11 @@
 // the provider, so a typed id is always offered beside it and saved `unlisted`. A `builtin` catalog
 // IS the set the in-process runtime can run, so a typed id there names a model nothing can load.
 
-import type { ModelCatalogEntry, ModelCheck, ModelListing, ProviderDef } from "@orb/contracts/inference";
-import { TOOLS_PARAMETER } from "@orb/contracts/inference";
+import type { ModelCatalogEntry, ModelCheck, ModelListing, ProviderDef, TokenPricing } from "@orb/contracts/inference";
+import { catalogEntryPricing, TOOLS_PARAMETER } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import { isSpaceChar, trimEndWhile } from "@orb/kit/strings";
-import { KEY_REFUSED_MODEL_NOTICE } from "./credentials-names.ts";
+import { KEY_REFUSED_MODEL_NOTICE, MODEL_PRICE_WORDS } from "./credentials-names.ts";
 
 /** Where the picker's models come from, as the caller last saw it. `unlisted` is a source with no list to
  *  offer (nothing fetched yet, or no catalog door for this draft); `failed` is a list read that errored.
@@ -33,7 +33,8 @@ export interface PickerEntry {
   readonly id: string;
   readonly label: string;
   readonly contextLength: number | null;
-  readonly promptPrice: number | null;
+  /** The route price the catalog states, per million tokens; undefined when it states no input and output price. */
+  readonly pricing: TokenPricing | undefined;
   readonly inputModalities: readonly string[];
   /** Empty where the list states no output, which reads as a text model. */
   readonly outputModalities: readonly string[];
@@ -55,7 +56,7 @@ export function pickerEntryOf(entry: ModelCatalogEntry): PickerEntry {
     id: entry.id,
     label: modelEntryLabel(entry),
     contextLength: entry.contextLength,
-    promptPrice: entry.promptPrice,
+    pricing: catalogEntryPricing(entry),
     inputModalities: entry.inputModalities,
     outputModalities: entry.outputModalities ?? [],
     supportedParameters: entry.supportedParameters,
@@ -67,7 +68,6 @@ export function pickerEntryOf(entry: ModelCatalogEntry): PickerEntry {
  *  hundreds of rows. */
 const MODEL_PICKER_RENDER_CAP = 50;
 
-const MILLION = 1_000_000;
 const THOUSAND = 1000;
 const KIBI = 1024;
 const PRICE_FRACTION_DIGITS = 2;
@@ -89,12 +89,25 @@ export function formatContextLength(contextLength: number | null): string | null
   return String(contextLength);
 }
 
-/** Format the per-token USD price as a $/M string ($/M = price × 1e6). Absent/zero price ⇒ `null`. */
-export function formatPromptPrice(promptPrice: number | null): string | null {
-  if (promptPrice === null || promptPrice <= 0) {
+function perMillion(usdPerMTok: number): string {
+  return `$${trimZeros(usdPerMTok, PRICE_FRACTION_DIGITS)}/M`;
+}
+
+/** The row's input and output price per million tokens; null on an unpriced model. */
+export function formatRowPrice(pricing: TokenPricing | undefined): string | null {
+  if (pricing === undefined) {
     return null;
   }
-  return `$${trimZeros(promptPrice * MILLION, PRICE_FRACTION_DIGITS)}/M`;
+  return `${MODEL_PRICE_WORDS.input} ${perMillion(pricing.inputPerMTok)} · ${MODEL_PRICE_WORDS.output} ${perMillion(pricing.outputPerMTok)}`;
+}
+
+/** The row detail's cache prices per million tokens, each where the catalog states it; null when it states neither. */
+export function formatCachePrice(pricing: TokenPricing | undefined): string | null {
+  const parts = [
+    ...(pricing?.cacheReadPerMTok === undefined ? [] : [`${MODEL_PRICE_WORDS.cacheRead} ${perMillion(pricing.cacheReadPerMTok)}`]),
+    ...(pricing?.cacheWritePerMTok === undefined ? [] : [`${MODEL_PRICE_WORDS.cacheWrite} ${perMillion(pricing.cacheWritePerMTok)}`]),
+  ];
+  return parts.length === 0 ? null : parts.join(" · ");
 }
 
 /** Trim trailing zeros off a fixed-decimal number (15.00 → "15", 2.50 → "2.5"). */

@@ -11,29 +11,20 @@
 // does not fails the turn, and the runner returns the text the calls wrote as a truncated reply, like every other
 // wire. Either way the turn carries `outputCapReached`, because the reply ran past the requested cap.
 
-import type {
-  HookCallback,
-  Options,
-  Query,
-  SDKAssistantMessageError,
-  SDKControlGetContextUsageResponse,
-  SDKMessage,
-  SDKUserMessage,
-} from "@anthropic-ai/claude-agent-sdk";
+import type { HookCallback, Options, SDKAssistantMessageError, SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { HOOK_EVENTS } from "@anthropic-ai/claude-agent-sdk";
+import type { ReportedContextFill } from "@orb/contracts/chat";
 import type { ChatUsage, ResolvedWarning } from "@orb/contracts/inference";
 import { contextLimitSource, outputCeilingOf } from "@orb/contracts/inference";
 import type { ChatId, ModelId } from "@orb/kit/ids";
 import { secondsToMs } from "@orb/kit/time";
 import type {
   AgentSdkChatRequest,
-  AgentSdkQueryLease,
   AgentSdkSessionId,
   AgentSdkSessionTotals,
   AnthImageBlock,
   ChatEvent,
   ChatResult,
-  ContextUsage,
   ProviderScrubSet,
   RateLimitSnapshot,
   Resolved,
@@ -87,7 +78,6 @@ function sdkOutputFormatOf(
 function sdkChatTitle(chatId: ChatId | undefined): string {
   return chatId !== undefined ? `orb:${chatId}` : "orbweaver";
 }
-const CONTEXT_USAGE_PROBE_TIMEOUT_MS = 2000;
 const ANTHROPIC_PREFIX_RE = /^anthropic\//u;
 const DEFAULT_CHAT_TOOL_ROUNDS = 4;
 // A structured turn floors at 2: the runtime's own schema-validation retry consumes a turn.
@@ -252,7 +242,6 @@ export async function runChatTurn(req: AgentSdkChatRequest, deps: AgentSdkDeps, 
       safeErrorMessage: lease.safeErrorMessage,
       settleExecution: () => lease[Symbol.asyncDispose](),
       signal: lease.signal,
-      probeContextUsage: () => probeContextUsage(stream, deps, lease.safeErrorMessage),
       ...(chatId !== undefined ? { chatId } : {}),
       ...(req.onEvent !== undefined ? { onEvent: req.onEvent } : {}),
       ...(req.onDelta !== undefined ? { onDelta: req.onDelta } : {}),
@@ -436,42 +425,6 @@ function appendWarnings(result: ChatResult, warnings: readonly ResolvedWarning[]
   return { ...result, events: [...result.events, ...events] };
 }
 
-function toContextUsage(res: SDKControlGetContextUsageResponse): ContextUsage {
-  return { totalTokens: res.totalTokens, maxTokens: res.maxTokens, percentage: res.percentage, model: res.model };
-}
-
-/** Bounded context-fill probe: a timeout or a failed control call resolves `undefined`; an abort rejects. The runtime's
- *  refusal can quote the credential, so the logged text is the lease's scrubbed projection. */
-async function probeContextUsage(
-  query: Query,
-  deps: Pick<AgentSdkDeps, "scheduleTimeout" | "log">,
-  safeErrorMessage: AgentSdkQueryLease["safeErrorMessage"],
-): Promise<ContextUsage | undefined> {
-  if (typeof query.getContextUsage !== "function") {
-    return;
-  }
-  let cancelTimer: (() => void) | undefined;
-  const timeout = new Promise<undefined>((resolve) => {
-    cancelTimer = deps.scheduleTimeout(() => resolve(undefined), CONTEXT_USAGE_PROBE_TIMEOUT_MS);
-  });
-  let usage: ContextUsage | undefined;
-  try {
-    const res = await Promise.race([query.getContextUsage(), timeout]);
-    usage = res !== undefined ? toContextUsage(res) : undefined;
-  } catch (error) {
-    // An abort is the query ending and propagates. Everything else stays contained by design: the SDK exports only its
-    // abort class, and a failed control call rejects with a plain Error, so no class exists to narrow to. Context fill
-    // is an optional sidecar that never governs the turn result, so the failure is logged and the sidecar omitted.
-    if (isQueryAbort(error)) {
-      throw error;
-    }
-    deps.log.warn({ err: safeErrorMessage(error) }, "agent-sdk: the context-usage probe failed; the turn reports no context fill");
-  } finally {
-    cancelTimer?.();
-  }
-  return usage;
-}
-
 /** Reduce an SDK message stream into a `ChatResult`; throws `ProviderError` on any failure result. A stream
  *  that ends without a `result` frame is a TRUNCATED turn and a retryable provider fault. */
 async function consumeTurnStream(stream: AsyncIterable<SDKMessage>, ctx: TurnStreamContext, log: AgentSdkLog): Promise<ChatResult> {
@@ -524,23 +477,12 @@ async function consumeTurnStream(stream: AsyncIterable<SDKMessage>, ctx: TurnStr
       }),
     );
   }
-  return await finishWithContextUsage(acc, ctx.probeContextUsage);
+  return acc.finish();
 }
 
 async function finishTurnWithError(acc: TurnAccumulator, error: unknown): Promise<never> {
   await acc.ctx.settleExecution?.();
   return acc.finishWithError(error);
-}
-
-async function finishWithContextUsage(acc: TurnAccumulator, probe: (() => Promise<ContextUsage | undefined>) | undefined): Promise<ChatResult> {
-  let contextUsage: ContextUsage | undefined;
-  try {
-    contextUsage = await probe?.();
-  } catch (error) {
-    // Only an abort leaves the probe; it ends the turn as the cancel it is, mapped like a stream failure.
-    return await finishTurnWithError(acc, error);
-  }
-  return acc.finish(contextUsage);
 }
 
 function dispatch(acc: TurnAccumulator, message: SDKMessage): void {
@@ -617,6 +559,10 @@ class TurnAccumulator {
   redactedThinkingBlocks = 0;
   /** A model call stopped on the output cap, so the runtime continued the reply (see the file header). */
   outputCapReached = false;
+  /** The context the turn's last model call held once it answered, and the model that made it. */
+  lastCall: { readonly tokens: number; readonly model: string } | null = null;
+  /** {@link lastCall} against the window the runtime states for its model; null when either is missing. */
+  contextFill: ReportedContextFill | null = null;
   lastRetryError: SDKAssistantMessageError | undefined;
   /** The code on the runtime's synthetic API-error assistant frame, and the upstream request id it names. */
   assistantError: SDKAssistantMessageError | undefined;
@@ -688,7 +634,7 @@ class TurnAccumulator {
     this.ctx.onEvent?.(event);
   }
 
-  private logTurn(ok: boolean, contextUsage?: ContextUsage): void {
+  private logTurn(ok: boolean): void {
     this.log.turn({
       ...(this.ctx.turnId !== undefined ? { turnId: this.ctx.turnId } : {}),
       ...(this.ctx.chatId !== undefined ? { chatId: this.ctx.chatId } : {}),
@@ -702,7 +648,7 @@ class TurnAccumulator {
       durationMs: this.ctx.now() - this.startedAt,
       ttftMs: this.ttftMs,
       ok,
-      ...(contextUsage !== undefined ? { contextUsage } : {}),
+      ...(this.contextFill !== null ? { contextUsage: this.contextFill } : {}),
       usage: {
         ...(this.usageAcc.tokensIn !== null ? { tokensIn: this.usageAcc.tokensIn } : {}),
         ...(this.usageAcc.tokensOut !== null ? { tokensOut: this.usageAcc.tokensOut } : {}),
@@ -714,12 +660,12 @@ class TurnAccumulator {
     });
   }
 
-  finish(contextUsage?: ContextUsage): ChatResult {
-    this.logTurn(true, contextUsage);
-    return this.snapshot(contextUsage, true);
+  finish(): ChatResult {
+    this.logTurn(true);
+    return this.snapshot(true);
   }
 
-  snapshot(contextUsage?: ContextUsage, normalize = false): ChatResult {
+  snapshot(normalize = false): ChatResult {
     const planned = normalize ? this.ctx.structured : undefined;
     const structuredReply = planned === undefined ? undefined : JSON.stringify(normalizeStructuredValue(this.structuredOutput, planned));
     // The subscription's own receipts, narrowed to the closed per-provider sidecar the variant stores
@@ -735,6 +681,7 @@ class TurnAccumulator {
       durationApiMs: this.durationApiMs,
       numTurns: this.numTurns,
       outputCapReached: this.outputCapReached,
+      contextFill: this.contextFill,
     });
     return {
       reply: structuredReply ?? this.reply.trim(),
@@ -750,7 +697,7 @@ class TurnAccumulator {
       numTurns: this.numTurns,
       generationId: null,
       appliedEffort: this.ctx.appliedEffort,
-      ...(contextUsage !== undefined ? { contextUsage } : {}),
+      ...(this.contextFill !== null ? { contextUsage: this.contextFill } : {}),
       usage: this.buildUsage(),
       ...(providerMetadata !== undefined ? { providerMetadata } : {}),
       events: this.events,
@@ -798,6 +745,15 @@ class TurnAccumulator {
   }
 }
 
+/** The context a model call held once it answered: its prompt, cached parts included, and its reply. The parameter is
+ *  optional because the wire read admits a frame that carries no call usage (`wire-read.ts`). */
+function lastCallOf(usage: Narrow<"assistant">["message"]["usage"] | undefined, model: string): TurnAccumulator["lastCall"] {
+  if (usage === undefined) {
+    return null;
+  }
+  return { tokens: usage.input_tokens + (usage.cache_read_input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0) + usage.output_tokens, model };
+}
+
 function handleAssistant(acc: TurnAccumulator, message: Narrow<"assistant">): void {
   acc.stopReason = message.message.stop_reason ?? acc.stopReason;
   // The code belongs to the model call this frame reports: a later clean frame clears an earlier leg's code,
@@ -806,6 +762,9 @@ function handleAssistant(acc: TurnAccumulator, message: Narrow<"assistant">): vo
   acc.requestId = message.request_id ?? acc.requestId;
   // A frame carrying an error code is the runtime's synthetic failure notice, not model output.
   const synthetic = message.error !== undefined;
+  if (!synthetic) {
+    acc.lastCall = lastCallOf(message.message.usage, message.message.model);
+  }
   for (const block of message.message.content) {
     if (block.type === "text" && !synthetic) {
       acc.reply += block.text;
@@ -981,6 +940,9 @@ function accumulateTurnTokens(acc: TurnAccumulator, usage: Partial<Narrow<"resul
 
 function accumulateUsage(acc: TurnAccumulator, message: Narrow<"result">): void {
   accumulateTurnTokens(acc, message.usage);
+  // The fill is the last call's own usage: `modelUsage` sums the session on a resumed turn, so only its window is read.
+  const window = acc.lastCall === null ? undefined : message.modelUsage[acc.lastCall.model]?.contextWindow;
+  acc.contextFill = acc.lastCall === null || window === undefined || window <= 0 ? null : { used: acc.lastCall.tokens, window };
   for (const modelUsage of Object.values(message.modelUsage)) {
     acc.usageAcc.costUsd = (acc.usageAcc.costUsd ?? 0) + modelUsage.costUSD;
     acc.meta.webSearchRequests += modelUsage.webSearchRequests;

@@ -24,11 +24,13 @@ import { brandedId } from "@orb/kit/ids";
 import { stableStringify } from "@orb/kit/stable-stringify";
 import { z } from "zod";
 import { tokenProvenanceSchema } from "../chat/token-provenance.ts";
-import { TOKENS_PER_MTOK } from "./catalog.ts";
 import { normalizedFinishReasonSchema } from "./finish-reasons.ts";
 import { modalitySchema } from "./modalities.ts";
 import { providerIdSchema } from "./provider-id.ts";
 import { wireSchema } from "./wires.ts";
+
+/** Prices are stated per million tokens. */
+export const TOKENS_PER_MTOK = 1_000_000;
 
 const usd = z.number().nonnegative();
 
@@ -219,10 +221,13 @@ const tokenUsageSchema = z.strictObject({
 });
 export type TokenUsage = Readonly<z.infer<typeof tokenUsageSchema>>;
 
+/** One modality's share of a side of a call's tokens, as the provider reported it. */
+export const modalityTokensSchema = z.strictObject({ modality: modalitySchema, tokens: z.int().nonnegative() });
+
 /** Provider-reported modality subsets. Lists may be partial; never derive totals from their sum. */
 export const tokenDetailsSchema = z.strictObject({
-  input: z.array(z.strictObject({ modality: modalitySchema, tokens: z.int().nonnegative() })).optional(),
-  output: z.array(z.strictObject({ modality: modalitySchema, tokens: z.int().nonnegative() })).optional(),
+  input: z.array(modalityTokensSchema).optional(),
+  output: z.array(modalityTokensSchema).optional(),
 });
 export type TokenDetails = z.infer<typeof tokenDetailsSchema>;
 

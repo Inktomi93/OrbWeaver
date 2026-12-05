@@ -23,7 +23,7 @@ export interface AnthropicChatDeps {
 }
 
 /** The curated price a (model, route) pair states, when any row states one. */
-export type RoutePricing = (query: RowQuery) => TokenPricing | undefined;
+type RoutePricing = (query: RowQuery) => TokenPricing | undefined;
 
 export interface AnthropicBackendDeps {
   /** The side-gen loop, injected at the composition root; this wire composes its parts. */

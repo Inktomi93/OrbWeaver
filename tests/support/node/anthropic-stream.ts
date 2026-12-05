@@ -15,7 +15,7 @@ import type {
 
 /** One billed sampling iteration as the API lists it under `usage.iterations`: a fallback attempt, a context edit or the
  *  message itself. The SDK's usage type does not carry the list. */
-export interface AnthropicUsageIterationRow {
+interface AnthropicUsageIterationRow {
   readonly type: "message" | "compaction" | "advisor_message" | "fallback_message";
   readonly model?: string;
   readonly ["input_tokens"]: number;

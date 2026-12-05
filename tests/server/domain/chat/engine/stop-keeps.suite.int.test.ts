@@ -6,6 +6,7 @@
 // @subject packages/server/src/domain/chat/engine/round.ts
 
 import type { ChatBusEvent, MessageView, TurnAbortReason } from "@orb/contracts/chat";
+import { declaredCapabilitySchema } from "@orb/contracts/inference";
 import { createRegexScriptSchema } from "@orb/contracts/regex";
 import { streamConnectInputSchema } from "@orb/contracts/stream";
 import { expect, test } from "@orb/testkit/node";
@@ -107,6 +108,65 @@ test("a Stop after streamed text commits it as the reply, marked stopped, with t
   // The live stats write agrees with a rebuild from canon, so the estimated spend is a real accounting row.
   const live = await h.root.services.stats.overview(h.owner.userId);
   expect(live?.tokensOut).toBe(kept.tokensOut);
+  await h.root.services.stats.reconcile(h.owner.userId);
+  expect(await h.root.services.stats.overview(h.owner.userId)).toEqual(live);
+});
+
+const RATES = { inputPerMTok: 1, outputPerMTok: 2 } as const;
+
+/** Declare `RATES` on the room's chat connection, the price a stop's estimate is charged at. */
+async function priceChat(h: ChatRoot): Promise<void> {
+  const bindings = await h.root.services.connection.listBindings({ signal: new AbortController().signal, principal: h.owner });
+  const connectionId = bindings.find(({ task }) => task === "chat")?.binding?.connectionId;
+  if (connectionId === undefined || connectionId === null) {
+    throw new Error("the core room has no chat connection");
+  }
+  const connection = await h.root.services.connection.get({ principal: h.owner, connectionId });
+  await h.root.services.connection.update({
+    principal: h.owner,
+    connectionId,
+    patch: { declared: declaredCapabilitySchema.parse({ ...connection.declared, features: { ...connection.declared?.features, pricing: RATES } }) },
+  });
+}
+
+function usdAt(tokensIn: number, tokensOut: number): number {
+  return (tokensIn * RATES.inputPerMTok + tokensOut * RATES.outputPerMTok) / 1_000_000;
+}
+
+test("a kept reply on a priced connection carries the cut call's cost, priced from its estimate and marked estimated", async () => {
+  const partial = corePartialReply([textFrame(KEPT)]);
+  await using h = await coreHttpRoom([partial.respond]);
+  await priceChat(h);
+  await stopOnceStreamed(h, KEPT, send(h));
+  await partial.closed;
+  const kept = lastAssistant(await readRoomCanon(h.root, h.owner, h.chatId));
+  expect(kept).toMatchObject({ content: KEPT, tokenProvenance: "estimated", costProvenance: "estimated" });
+  expect(kept.tokensIn).toBeGreaterThan(0);
+  expect(kept.costUsd).toBeCloseTo(usdAt(kept.tokensIn ?? 0, kept.tokensOut ?? 0), 12);
+});
+
+test("a Stop that keeps no reply still records the cut call's spend as an estimate on the owner's stats", async () => {
+  const held = coreHeldReply();
+  await using h = await coreHttpRoom([held.respond]);
+  await priceChat(h);
+  const before = await h.root.services.stats.overview(h.owner.userId);
+  const running = send(h)();
+  const settled = Promise.allSettled([running]);
+  try {
+    await held.reached;
+    await h.root.services.chat.abort({ principal: h.owner, chatId: h.chatId });
+    expect((await running).messages.map(({ role }) => role)).toEqual(["user"]);
+  } finally {
+    held.release();
+    await settled;
+  }
+  await h.root.settleBackground();
+  expect(before?.tokensIn ?? null).toBeNull();
+  const live = await h.root.services.stats.overview(h.owner.userId);
+  // Nothing streamed, so the estimate is the prompt the call sent and no output.
+  expect(live).toMatchObject({ tokensOut: 0, tokensInProvenance: "estimated", tokensOutProvenance: "estimated" });
+  expect(live?.tokensIn).toBeGreaterThan(0);
+  expect(live?.costUsd).toBeCloseTo(usdAt(live?.tokensIn ?? 0, 0), 12);
   await h.root.services.stats.reconcile(h.owner.userId);
   expect(await h.root.services.stats.overview(h.owner.userId)).toEqual(live);
 });

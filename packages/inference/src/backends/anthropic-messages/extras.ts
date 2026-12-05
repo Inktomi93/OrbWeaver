@@ -26,14 +26,12 @@
 // for (the subscription wire is the agent path, and an API-key row has none).
 //
 // `fallbacks` and `contextManagement` are refused from the allowlist (ruling 6 of `ai-sdk-surface.md`) even
-// though the SDK models both and the schemas below parse them: when a server-side fallback or a context edit
-// fires, the API bills PER ITERATION (`usage.iterations[]` rows on the response) and the cost fold in
-// `packages/inference/src/backends/v4/result.ts` ignores those rows, so the extras surface would silently
-// underbill the turn. They drop through the loud path below with `custom_parameters_ignored`, like any other
-// refused key. Re-listing either one is conditioned on
-// docs/work/3576-anthropic-per-iteration-cost-attribution-condition-for-re.md:
-// the iterations rows folded into the usage contract with a test. Our own compaction
-// (`packages/server/src/domain/chat/verbs/compaction.ts`) stays the only context-edit mechanism the wire runs.
+// though the SDK models both and the schemas below parse them. When a server-side fallback or a context edit
+// fires, the API bills PER ITERATION (`usage.iterations[]` rows on the response); `iterations.ts` folds those rows
+// into the turn's tokens and cost, so billing no longer blocks them, but re-listing either key is its own ruling
+// and has not been made. Until then they drop through the loud path below with `custom_parameters_ignored`, like
+// any other refused key. Our own compaction (`packages/server/src/domain/chat/verbs/compaction.ts`) stays the only
+// context-edit mechanism the wire runs.
 
 import { createHash } from "node:crypto";
 import type { AnthropicLanguageModelOptions } from "@ai-sdk/anthropic";

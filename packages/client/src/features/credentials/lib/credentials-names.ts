@@ -56,6 +56,8 @@ export const MODEL_ALREADY_ADDED_LABEL = "Already added";
 
 /** A picker row's badge for the model the form holds. */
 export const MODEL_SELECTED_LABEL = "Selected";
+/** The words before each price on a model row and in its detail line. */
+export const MODEL_PRICE_WORDS = { input: "in", output: "out", cacheRead: "cache read", cacheWrite: "cache write" } as const;
 
 /** The connection editor's disclosure tiers. A tier's trigger also carries its count badge and kicker. */
 export const CONNECTION_EDITOR_TIER_TITLES = {

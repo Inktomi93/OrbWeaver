@@ -422,19 +422,29 @@ const SPEND_FOLD: Readonly<Record<SpendDeltaField, (g: SpendGrains, v: number) =
   tokensInMeasuredSamples: (g, v) => {
     g.owner.tokensInMeasuredSamples += v;
   },
+  tokensInEstimatedSamples: (g, v) => {
+    g.owner.tokensInEstimatedSamples += v;
+  },
   dailyTokensIn: (g, v) => {
     g.bucket.tokensIn += v;
   },
   dailyTokensInMeasuredSamples: (g, v) => {
     g.bucket.tokensInMeasuredSamples += v;
   },
+  dailyTokensInEstimatedSamples: (g, v) => {
+    g.bucket.tokensInEstimatedSamples += v;
+  },
   modelTokensIn: (g, v) => addToModel(g.model, "tokensIn", v),
   modelTokensInMeasuredSamples: (g, v) => addToModel(g.model, "tokensInMeasuredSamples", v),
+  modelTokensInEstimatedSamples: (g, v) => addToModel(g.model, "tokensInEstimatedSamples", v),
   tokensOut: (g, v) => {
     g.owner.tokensOut += v;
   },
   tokensOutMeasuredSamples: (g, v) => {
     g.owner.tokensOutMeasuredSamples += v;
+  },
+  tokensOutEstimatedSamples: (g, v) => {
+    g.owner.tokensOutEstimatedSamples += v;
   },
   dailyTokensOut: (g, v) => {
     g.bucket.tokensOut += v;
@@ -442,8 +452,12 @@ const SPEND_FOLD: Readonly<Record<SpendDeltaField, (g: SpendGrains, v: number) =
   dailyTokensOutMeasuredSamples: (g, v) => {
     g.bucket.tokensOutMeasuredSamples += v;
   },
+  dailyTokensOutEstimatedSamples: (g, v) => {
+    g.bucket.tokensOutEstimatedSamples += v;
+  },
   modelTokensOut: (g, v) => addToModel(g.model, "tokensOut", v),
   modelTokensOutMeasuredSamples: (g, v) => addToModel(g.model, "tokensOutMeasuredSamples", v),
+  modelTokensOutEstimatedSamples: (g, v) => addToModel(g.model, "tokensOutEstimatedSamples", v),
   cacheReadTokens: (g, v) => {
     g.owner.cacheReadTokens += v;
   },

@@ -16,8 +16,8 @@ import type { NormalizedFinishReason } from "../inference/finish-reasons.ts";
 import { normalizedFinishReasonSchema } from "../inference/finish-reasons.ts";
 import type { ProviderId } from "../inference/provider-id.ts";
 import { providerIdSchema } from "../inference/provider-id.ts";
-import type { ProviderGenerationId } from "../inference/usage.ts";
-import { generationUsageLegSchema, providerGenerationIdSchema } from "../inference/usage.ts";
+import type { ProviderGenerationId, TokenDetails } from "../inference/usage.ts";
+import { generationUsageLegSchema, modalityTokensSchema, providerGenerationIdSchema } from "../inference/usage.ts";
 import { messageKindSchema, messageRoleSchema } from "./participants.ts";
 import type { TokenProvenance } from "./token-provenance.ts";
 import { tokenProvenanceSchema } from "./token-provenance.ts";
@@ -189,6 +189,19 @@ const messageRateLimitSchema = z
  *  Written only for a warned or rejected reply; absent otherwise. */
 export const VARIANT_METADATA_RATE_LIMIT_KEY = "rate_limit";
 
+const modalitySplitSchema = z.strictObject({ input: z.array(modalityTokensSchema).readonly(), output: z.array(modalityTokensSchema).readonly() });
+/** {@link TokenDetails} as a view states it: both sides present, so a reader never tells an absent side from an empty one. */
+export type ModalitySplit = z.infer<typeof modalitySplitSchema>;
+
+/** The view's split of a stored {@link TokenDetails}. */
+export function modalitySplitOf(details: TokenDetails | null): ModalitySplit | null {
+  return details === null ? null : { input: details.input ?? [], output: details.output ?? [] };
+}
+
+/** How full the session's context window was after a turn, as the Claude runtime itself reported it. */
+const reportedContextFillSchema = z.strictObject({ used: z.int().nonnegative(), window: z.int().positive() });
+export type ReportedContextFill = z.infer<typeof reportedContextFillSchema>;
+
 // Strip mode: also reads stored rows and upstream responses.
 /** The FIRST-PARTY arms of the per-provider sidecar: one NAMED shape per provider we ourselves write, keyed
  *  on a `provider` LITERAL so zod dispatches in one lookup and `tsc` narrows a reader to exactly one arm.
@@ -234,6 +247,9 @@ const namedProviderMetadataSchema = z.discriminatedUnion("provider", [
       /** A model call stopped on the output cap and the runtime continued the reply, so `tokens_out` can exceed the
        *  requested cap; the reply is also truncated when the finish reason is `length`. Absent otherwise. */
       outputCapReached: z.literal(true).optional(),
+      /** The context the turn's last model call left, against the runtime's window for that model; absent when the call
+       *  reported no usage or the runtime stated no window. */
+      contextFill: reportedContextFillSchema.optional(),
       // The Anthropic SDK's own session handle, kept as foreign provenance; never the BFF session row id.
       sdkSessionId: brandedId("AgentSdkSessionId").optional(),
       servedModel: z.string().optional(),
@@ -677,7 +693,13 @@ export interface MessageView {
   tokenProvenance: TokenProvenance;
   cacheReadTokens: number | null;
   cacheWriteTokens: number | null;
+  /** The provider's per-modality split of the run's tokens, each side empty where it split none; null when it reported
+   *  no split. */
+  modalitySplit: ModalitySplit | null;
   contextWindow: number | null;
+  /** The context fill the provider's runtime reported after the selected run, derived from the variant sidecar at the
+   *  server read seam; null on every backend that reports none, where a reader estimates the fill instead. */
+  reportedContextFill: ReportedContextFill | null;
   /** The history-budget fit-pass boundary: the id of the earliest message actually included in the
    *  assembled history for this generation. Null = nothing was dropped / the fit-pass never ran. Powers
    *  a client "last-in-context boundary" divider. */
@@ -738,7 +760,7 @@ export const REATTRIBUTE_MESSAGES_MAX = 100;
 // longer exist — a hand-written snapshot is a message-less `rpg_snapshots` row — so every consumer is back
 // to a plain `findLast`, and the regression class the seam guarded died with the rows.
 
-export const messageViewSchema = z.strictObject({
+export const messageViewSchema: z.ZodType<MessageView> = z.strictObject({
   id: typeIdSchema(ID_PREFIX.message),
   chatId: typeIdSchema(ID_PREFIX.chat),
   seq: z.number(),
@@ -770,7 +792,9 @@ export const messageViewSchema = z.strictObject({
   tokenProvenance: tokenProvenanceSchema,
   cacheReadTokens: z.number().nullable(),
   cacheWriteTokens: z.number().nullable(),
+  modalitySplit: modalitySplitSchema.nullable(),
   contextWindow: z.number().nullable(),
+  reportedContextFill: reportedContextFillSchema.nullable(),
   contextBoundaryMessageId: typeIdSchema(ID_PREFIX.message).nullable(),
   costUsd: z.number().nullable(),
   costProvenance: tokenProvenanceSchema,
@@ -782,7 +806,7 @@ export const messageViewSchema = z.strictObject({
   connectionAttributionProvenance: connectionAttributionProvenanceSchema,
   connectionId: typeIdSchema(ID_PREFIX.userConnection).nullable(),
   toolCalls: z.array(toolCallRecordOutputSchema).readonly(),
-}) satisfies z.ZodType<MessageView>;
+});
 
 /** A slot a host may re-voice onto another character: an ordinary assistant reply. A user line and an agent's reply
  *  cannot carry a character stamp (`messages_attribution_shape`). A narrator row voices the whole cast, so one

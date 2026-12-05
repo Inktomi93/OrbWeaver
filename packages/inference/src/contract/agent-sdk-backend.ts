@@ -1,4 +1,5 @@
 import type { SessionKey, SessionStore, SessionStoreEntry } from "@anthropic-ai/claude-agent-sdk";
+import type { ReportedContextFill } from "@orb/contracts/chat";
 import type { AgentSdkAuth, AgentSdkModel, ProviderId } from "@orb/contracts/inference";
 import type { EffortLevel } from "@orb/contracts/preset";
 import type { ChatId, ModelId } from "@orb/kit/ids";
@@ -11,7 +12,6 @@ import type {
   AgentSdkSessionTotals,
   AgentSeedTurn,
   ChatResult,
-  ContextUsage,
   ProviderBackend,
   ProviderError,
   ProviderScrubSet,
@@ -170,7 +170,6 @@ export interface TurnStreamContext {
    *  the capability states no figure of its own, which leaves the runtime's reported one as the record's source. */
   readonly resolvedContextWindow: number | null;
   readonly resolvedMaxOutputTokens: number | null;
-  readonly probeContextUsage?: (() => Promise<ContextUsage | undefined>) | undefined;
   readonly stderrTail?: AgentSdkQueryLease["stderrTail"];
   readonly safeErrorMessage?: AgentSdkQueryLease["safeErrorMessage"];
   /** The planned payload when the request carried a `responseFormat` (`outputFormat: json_schema` mounted). */
@@ -233,5 +232,5 @@ interface ProviderTurnLog {
   readonly ttftMs?: number | null;
   readonly ok: boolean;
   readonly usage?: ProviderTurnUsage;
-  readonly contextUsage?: ContextUsage;
+  readonly contextUsage?: ReportedContextFill;
 }

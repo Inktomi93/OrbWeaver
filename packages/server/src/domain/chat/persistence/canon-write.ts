@@ -27,6 +27,7 @@ import type {
 import {
   DEFAULT_MESSAGE_KIND,
   MESSAGE_TEXT_MAX_CHARS,
+  modalitySplitOf,
   parseVariantMetadata,
   VARIANT_METADATA_RATE_LIMIT_KEY,
   VARIANT_METADATA_REASONING_REDACTED_KEY,
@@ -940,6 +941,8 @@ export function buildCommittedMessageView(params: InsertCanonMessageParams): Mes
     // A freshly-committed variant has never been continued — its D26 snapshot columns are null.
     hasContinuation: false,
     outputCapReached: providerMetadata?.provider === "claude-sub" && providerMetadata.outputCapReached === true,
+    reportedContextFill: providerMetadata?.provider === "claude-sub" ? (providerMetadata.contextFill ?? null) : null,
+    modalitySplit: modalitySplitOf(params.variant.tokenDetails ?? null),
     reasoningRedacted: metadata[VARIANT_METADATA_REASONING_REDACTED_KEY] === true,
     rateLimit: metadata[VARIANT_METADATA_RATE_LIMIT_KEY] ?? null,
     ...economics,

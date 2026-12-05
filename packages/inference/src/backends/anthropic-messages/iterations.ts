@@ -10,9 +10,9 @@ import type { CostUsage, TokenPricing, TokenUsage } from "@orb/contracts/inferen
 import { estimatedCostOf } from "@orb/contracts/inference";
 import { z } from "zod";
 import type { Resolved } from "#contract";
+import { sameModel } from "#identity";
 import type { StreamDrain } from "#src/contract/v4.ts";
 import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
-import { sameModel } from "#src/identity/model-key.ts";
 
 const count = z.int().nonnegative();
 const iterationSchema = z

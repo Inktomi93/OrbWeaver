@@ -1,10 +1,10 @@
 // The words for the fit's room: what bounds it, and what separates it from that limit. The Preview bar and
 // the transcript divider both read these, so the two surfaces name the same numbers the same way.
 
-import type { ContextFitPreview, ContextLimit } from "@orb/contracts/chat";
+import type { ContextFitPreview, ContextLimit, ReportedContextFill } from "@orb/contracts/chat";
 import type { FactSource } from "@orb/contracts/inference";
 import { groupThousands } from "@orb/kit/strings";
-import { MAX_CONTEXT_NAME, TOKEN_COUNT_WORDS } from "#lib";
+import { MAX_CONTEXT_NAME, REPORTED_CONTEXT_FILL_LABEL, TOKEN_COUNT_WORDS } from "#lib";
 
 /** The limit when the reply reserve is at least it — no history fits beside the reply and only the newest
  *  message is sent — else `null`. */
@@ -47,13 +47,17 @@ export function noRoomLine(limit: ContextLimit, reserveOutputTokens: number): st
  *  fit's room, the same pair the Preview bar draws. The divider keeps each segment whole when it wraps. A ratio is drawn
  *  ONLY against a real room: when the window is a fallback guess (`ceilingEstimated`) the line names the window unknown
  *  (D41 no-silent-degrade), and when the reply outgrows the limit it says only the newest message fits instead of a
- *  ratio against 1. */
-export function contextFitSegments(fit: ContextFitPreview): readonly string[] {
+ *  ratio against 1. When the runtime that ran the last reply reported its own context fill (a Claude subscription turn),
+ *  the line draws that figure against the runtime's window and says it was reported, in place of the fit's count. */
+export function contextFitSegments(fit: ContextFitPreview, reported: ReportedContextFill | null): readonly string[] {
   const reply = `${groupThousands(fit.reserveOutputTokens)} for the reply`;
   const counted = TOKEN_COUNT_WORDS[fit.countMechanism].label;
   const outgrown = limitOutgrownByReply(fit.limit, fit.reserveOutputTokens);
   if (outgrown !== null) {
     return ["Only the newest message fits", `reply ${groupThousands(fit.reserveOutputTokens)} > limit ${groupThousands(outgrown.tokens)}`];
+  }
+  if (reported !== null) {
+    return [`${groupThousands(reported.used)} of ${groupThousands(reported.window)}`, REPORTED_CONTEXT_FILL_LABEL, reply];
   }
   if (fit.ceilingEstimated) {
     return [groupThousands(fit.usedTokens), "window unknown", counted, reply];

@@ -7,7 +7,7 @@ import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
 import { MODEL_ALREADY_ADDED_LABEL, MODEL_IMAGES_ONLY_LABEL, MODEL_SELECTED_LABEL, MODEL_TOOLS_LABEL, MODEL_VISION_LABEL } from "../lib/credentials-names.ts";
 import type { PickerEntry } from "../lib/model-picker-model.ts";
-import { formatContextLength, formatPromptPrice, hasTools, hasVision, makesImagesOnly } from "../lib/model-picker-model.ts";
+import { formatCachePrice, formatContextLength, formatRowPrice, hasTools, hasVision, makesImagesOnly } from "../lib/model-picker-model.ts";
 
 export function ModelPickerRow({ entry, picked, current }: { readonly entry: PickerEntry; readonly picked: boolean; readonly current: boolean }): ReactElement {
   return (
@@ -27,6 +27,7 @@ export function ModelPickerRow({ entry, picked, current }: { readonly entry: Pic
               {entry.description}
             </Text>
           )}
+          <CachePrice entry={entry} />
         </Stack>
         <ModelMetadata entry={entry} current={current} picked={picked} />
       </Row>
@@ -34,9 +35,18 @@ export function ModelPickerRow({ entry, picked, current }: { readonly entry: Pic
   );
 }
 
+function CachePrice({ entry }: { readonly entry: PickerEntry }): ReactElement | null {
+  const cache = formatCachePrice(entry.pricing);
+  return cache === null ? null : (
+    <Text as="span" voice="datumMono">
+      {cache}
+    </Text>
+  );
+}
+
 function ModelMetadata({ entry, picked, current }: Parameters<typeof ModelPickerRow>[0]): ReactElement | null {
   const context = formatContextLength(entry.contextLength);
-  const price = formatPromptPrice(entry.promptPrice);
+  const price = formatRowPrice(entry.pricing);
   const vision = hasVision(entry);
   const tools = hasTools(entry);
   const imagesOnly = makesImagesOnly(entry);

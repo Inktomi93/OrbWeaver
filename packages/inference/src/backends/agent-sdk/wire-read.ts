@@ -15,7 +15,23 @@ const thinkingBlockSchema = z.object({ thinking: z.string() }).strip();
 const toolBlockSchema = z.object({ id: z.string(), name: z.string(), input: z.unknown() }).strip();
 const assistantSchema = z
   .object({
-    message: z.object({ stop_reason: z.string().nullish(), content: z.array(z.unknown()) }).strip(),
+    message: z
+      .object({
+        stop_reason: z.string().nullish(),
+        content: z.array(z.unknown()),
+        // The call's own usage feeds the reported context fill; a frame without it reports no fill.
+        model: z.string().optional(),
+        usage: z
+          .object({
+            input_tokens: tokenCount,
+            output_tokens: tokenCount,
+            cache_read_input_tokens: tokenCount.nullish(),
+            cache_creation_input_tokens: tokenCount.nullish(),
+          })
+          .strip()
+          .optional(),
+      })
+      .strip(),
     error: z.string().optional(),
     request_id: z.string().optional(),
   })

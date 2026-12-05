@@ -147,6 +147,8 @@ export function makeMessageView(overrides: Partial<MessageView> & Pick<MessageVi
       cacheReadTokens: null,
       cacheWriteTokens: null,
       contextWindow: null,
+      modalitySplit: null,
+      reportedContextFill: null,
       contextBoundaryMessageId: null,
       costUsd: null,
       costProvenance: "unrecorded",

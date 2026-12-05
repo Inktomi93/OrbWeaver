@@ -16,14 +16,7 @@ import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
 import { useState } from "react";
 import { useGatedQuery, useTRPC } from "#data";
-import { canRevealGenerationCost } from "../lib/message-readout.ts";
-
-/** USD costs are sub-cent; four decimals keeps `$0.0023`-scale precision readable without noise. */
-const COST_FRACTION_DIGITS = 4;
-
-function formatCost(totalCost: number): string {
-  return `$${totalCost.toFixed(COST_FRACTION_DIGITS)}`;
-}
+import { canRevealGenerationCost, formatCost } from "../lib/message-readout.ts";
 
 /** The revealed readout label: error → n/a, in-flight → ellipsis, settled → the formatted cost. */
 function costLabel(isError: boolean, totalCost: number | undefined): string {
