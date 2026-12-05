@@ -74,9 +74,6 @@ export function googleOptions(
   if (knobs.verbosity !== undefined) {
     warnings.push({ code: "verbosity_dropped", message: "Google has no verbosity option" });
   }
-  if (req.params.advanced?.parallelToolCalls === false) {
-    warnings.push({ code: "sdk_unsupported_tool", message: "Google cannot disable parallel function calls" });
-  }
   return {
     ...standardSampling(
       spellSampling(turn.sampling, { sampling: knobs.sampling, thinking: turn.reasoning.resolved.enabled }, warnings).options,

@@ -64,9 +64,17 @@ const TURN_CASES: { readonly [A in ChatApi]: (root: Root) => Promise<void> } = {
       ok: true,
       candidates: [{ tag: "demanded", option: { stamp: { kind: "none" }, betaRoute: true }, trait: "plain-trailing-row" }],
     });
-    // A model that takes no prefill, and a closed turn, stamp nothing; a seed there drops by name.
+    // A model that takes no prefill cannot continue the row: the continuation is the demanded candidate and the plain
+    // row its fallback, so the loss is a fallback a conflict row names.
     const noPrefill = await planRoute(root, { providerId: "vllm", capability: {} });
-    expect(plan("chat-completions", noPrefill, TRAILING)).toMatchObject({ ok: true, candidates: [{ trait: "plain-trailing-row" }] });
+    expect(plan("chat-completions", noPrefill, TRAILING)).toMatchObject({
+      ok: true,
+      candidates: [
+        { tag: "demanded", trait: "continue-uncarried" },
+        { tag: "fallback", trait: "plain-trailing-row" },
+      ],
+    });
+    // A closed turn stamps nothing and has no continuation to lose; a seed there drops by name.
     const closed = plan("chat-completions", deepseek, { endsOnAssistant: false, prefillReasoning: SEED });
     expect(closed).toMatchObject({ ok: true, candidates: [{ tag: "demanded", trait: "closed" }] });
     expect(warningCodes(closed)).toEqual([WARNING_CODE.prefillReasoningDropped]);
@@ -76,9 +84,18 @@ const TURN_CASES: { readonly [A in ChatApi]: (root: Root) => Promise<void> } = {
     const proposal = plan("responses", vllm, SEEDED);
     expect(proposal).toMatchObject({
       ok: true,
-      candidates: [{ tag: "demanded", option: { stamp: { kind: "none" }, betaRoute: false }, trait: "plain-trailing-row" }],
+      candidates: [
+        { tag: "demanded", option: { stamp: { kind: "none" }, betaRoute: false }, trait: "continue-uncarried" },
+        { tag: "fallback", option: { stamp: { kind: "none" }, betaRoute: false }, trait: "plain-trailing-row" },
+      ],
     });
+    // The seed has no row to ride, and says so under the fallback that sends the row plain.
     expect(warningCodes(proposal)).toEqual([WARNING_CODE.prefillReasoningDropped]);
+    // Control: a turn with no trailing row has no continuation to lose.
+    expect(plan("responses", vllm, { endsOnAssistant: false, prefillReasoning: undefined })).toMatchObject({
+      ok: true,
+      candidates: [{ tag: "demanded", trait: "closed" }],
+    });
   },
   "anthropic-messages": async (root) => {
     const refusing = await planRoute(root, { providerId: "anthropic", model: "claude-opus-4-5-20251101", capability: {} });

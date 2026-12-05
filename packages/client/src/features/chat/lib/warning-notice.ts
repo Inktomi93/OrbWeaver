@@ -422,6 +422,11 @@ function settingsAdjustedNotice(warning: ChatSettingsAdjustedWarning): NotifyNot
           "This turn also runs a tool, and a reply the model continues can't stop and call one at the same time. Your half-written reply was sent as a normal message.",
         title: "Your half-written reply wasn't continued",
       };
+    case "prefill_continuation_lost":
+      return {
+        description: "This connection's route can't continue a half-written reply, so it was sent as a normal message and the model answered it fresh.",
+        title: "Your half-written reply wasn't continued",
+      };
     case "tool_choice_downgraded":
       return {
         description: "This model can't be made to call a tool, so the tools were offered and it chose whether to use one.",

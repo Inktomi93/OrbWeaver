@@ -1,11 +1,12 @@
 // @subject tests/inference-next/parity/register.ts
 // The register's executable half: the entries with a `still-differs` old package that a request can actually observe, 4666, 4668,
-// 4688, 4722, 4756 and 4759.
+// 4688, 4722, 4756, 4759, 4769, 4770 and 4771.
 // 4688's tool carries `inputExamples` into the V4 call and the old package's compatible wire drops them with no warning.
 // The case drives the same tool through BOTH packages' real roots: the old column records the drop, and the new column
 // is the register's expected value, so a port that re-inherits the silence fails here.
-import type { GenerationCapability } from "@orb/contracts/inference";
-import type { WireTool } from "@orb/inference-next";
+import type { Capability, DeclaredCapability, GenerationCapability } from "@orb/contracts/inference";
+import { declaredCapabilitySchema, WARNING_CODE } from "@orb/contracts/inference";
+import type { ChatHistoryMessage, WireTool } from "@orb/inference-next";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
@@ -196,6 +197,144 @@ test("4668, old column: a direct route keeps the floor's guessed window while th
   const direct = await windowOf("deepseek", model);
   expect(direct.window).not.toBe(routerWindow);
   expect(direct.windowEstimated).toBe(true);
+});
+
+// 4769: an offered tool set on a route whose model carries no tools. The register's expected value is one rule on every wire:
+// the turn goes without the tools and names the withdrawal. The forced half (a forced choice, or terminal declarations,
+// refused) cannot be driven here, because a chat turn states no tool choice; `tests/inference-next/plan/tools.int.test.ts`
+// holds it per wire.
+const TOOLLESS_WIRES = [
+  { wire: "openai-compat", api: "chat-completions" },
+  { wire: "anthropic-messages", api: "anthropic-messages" },
+  { wire: "google-generative-ai", api: "google-generative-ai" },
+] as const;
+
+const WITHDRAWN = { kind: "warning", code: WARNING_CODE.sdkUnsupportedTool };
+
+/** Whether a captured body offers the tool at all, whichever field the wire spells tools in. */
+const offersTool = (body: unknown): boolean => JSON.stringify(body).includes(`"${TOOL.name}"`);
+
+/** The same capability with the tools block cleared: only `null` removes what a curated row states for the model. */
+function withoutTools(capability: Capability): DeclaredCapability {
+  if (capability.kind !== "generation") {
+    throw new Error(`a ${capability.kind} capability has no tools block`);
+  }
+  return declaredCapabilitySchema.parse({ ...capability, generation: { ...capability.generation, tools: null }, features: { detectServer: false } });
+}
+
+/** The error a refused turn ends in. The harness's own disposal adds a `SuppressedError` over it, because the scripted
+ *  reply the refused turn never asked for is left unused; the refusal is what it suppressed. */
+async function refusalOf(call: () => Promise<unknown>): Promise<unknown> {
+  try {
+    await call();
+  } catch (thrown) {
+    return thrown instanceof SuppressedError ? thrown.suppressed : thrown;
+  }
+  throw new Error("the turn was sent, not refused");
+}
+
+/** The wires the old package refuses an uncarried offered set on; Google withdraws it. */
+const REFUSING_WIRES = [TOOLLESS_WIRES[0], TOOLLESS_WIRES[1]] as const;
+
+const OLD_CARRYING = oldChatCapability({ tools: { parallel: false } });
+const OLD_TOOLLESS = withoutTools(OLD_CARRYING);
+
+test.each(REFUSING_WIRES)("4769, old column: an offered tool set a route cannot carry is refused on the $wire wire", async (route) => {
+  // The control: a route that carries the tools does put them on the body.
+  expect(offersTool((await driveOld(route, { script: SCRIPT, capability: OLD_CARRYING, tools: [TOOL] })).captured[0])).toBe(true);
+  expect(await refusalOf(() => driveOld(route, { script: SCRIPT, declared: OLD_TOOLLESS, tools: [TOOL] }))).toMatchObject({ kind: "invalid" });
+});
+
+test("4769, old column: Google already sends an offered set its route cannot carry without the tools, and says so", async () => {
+  const route = { wire: "google-generative-ai", api: "google-generative-ai" } as const;
+  expect(offersTool((await driveOld(route, { script: SCRIPT, capability: OLD_CARRYING, tools: [TOOL] })).captured[0])).toBe(true);
+  const turn = await driveOld(route, { script: SCRIPT, declared: OLD_TOOLLESS, tools: [TOOL] });
+  expect(turn.captured.length).toBeGreaterThan(0);
+  expect(offersTool(turn.captured[0])).toBe(false);
+  expect(turn.turn.events).toContainEqual(expect.objectContaining(WITHDRAWN));
+});
+
+test.each(TOOLLESS_WIRES)("4769, new column: an offered tool set a route cannot carry goes without the tools and names it on the $wire wire", async (route) => {
+  const carrying = chatCapability({ tools: { parallel: false } });
+  const control = await driveChat(route, { script: SCRIPT, capability: carrying, tools: [TOOL] });
+  expect(offersTool(control.captured[0])).toBe(true);
+  expect(control.turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.sdkUnsupportedTool)).toEqual([]);
+  const turn = await driveChat(route, { script: SCRIPT, declared: withoutTools(carrying), tools: [TOOL] });
+  expect(turn.captured.length).toBeGreaterThan(0);
+  expect(offersTool(turn.captured[0])).toBe(false);
+  expect(turn.turn.events).toContainEqual(expect.objectContaining(WITHDRAWN));
+});
+
+// 4770: a preset's one-call-at-a-time switch on a Responses turn with tools. The old package sends it on chat
+// completions only.
+const ONE_AT_A_TIME = { advanced: { parallelToolCalls: false } } as const;
+const RESPONSES = { wire: "openai-compat", api: "responses" } as const;
+
+test("4770, old column: the one-call-at-a-time switch is lost on a Responses turn with tools", async () => {
+  const turn = await driveOld(RESPONSES, {
+    script: SCRIPT,
+    capability: oldChatCapability({ tools: { parallel: true } }),
+    tools: [TOOL],
+    params: ONE_AT_A_TIME,
+  });
+  expect(offersTool(turn.captured[0])).toBe(true);
+  expect(JSON.stringify(turn.captured[0])).not.toContain("parallel_tool_calls");
+});
+
+test("4770, new column: a Responses turn with tools carries `parallel_tool_calls: false`, and a server that does not read it is told so", async () => {
+  const turn = await driveChat(RESPONSES, { script: SCRIPT, capability: chatCapability({ tools: { parallel: true } }), tools: [TOOL], params: ONE_AT_A_TIME });
+  expect(offersTool(turn.captured[0])).toBe(true);
+  expect(turn.captured[0]).toMatchObject({ ["parallel_tool_calls"]: false });
+  // Control: a stored `true` is the endpoint's own default and rides nothing.
+  const stored = await driveChat(RESPONSES, {
+    script: SCRIPT,
+    capability: chatCapability({ tools: { parallel: true } }),
+    tools: [TOOL],
+    params: { advanced: { parallelToolCalls: true } },
+  });
+  expect(JSON.stringify(stored.captured[0])).not.toContain("parallel_tool_calls");
+  const unread = await driveChat(RESPONSES, {
+    script: SCRIPT,
+    capability: chatCapability({ tools: { parallel: true, parallelControl: false } }),
+    tools: [TOOL],
+    params: ONE_AT_A_TIME,
+  });
+  expect(JSON.stringify(unread.captured[0])).not.toContain("parallel_tool_calls");
+  expect(unread.turn.events).toContainEqual(expect.objectContaining({ kind: "warning", code: WARNING_CODE.samplingKnobDropped, knob: "parallelToolCalls" }));
+});
+
+test("4770, the chat-completions route keeps the switch the old package sent, and the Messages route spells it its own way", async () => {
+  const params = ONE_AT_A_TIME;
+  const compat = await driveChat(
+    { wire: "openai-compat", api: "chat-completions" },
+    { script: SCRIPT, capability: chatCapability({ tools: { parallel: true } }), tools: [TOOL], params },
+  );
+  expect(compat.captured[0]).toMatchObject({ ["parallel_tool_calls"]: false });
+  const anthropic = await driveChat("anthropic-messages", { script: SCRIPT, capability: chatCapability({ tools: { parallel: true } }), tools: [TOOL], params });
+  expect(JSON.stringify(anthropic.captured[0])).toContain("disable_parallel_tool_use");
+});
+
+// 4771: a turn that ends on an assistant row, on a route that cannot continue it. The old package sends the row plain with
+// no warning; the new column names the lost continuation.
+const CONTINUED_HISTORY = [
+  { role: "user", content: [{ type: "text", text: "Say something." }] },
+  { role: "assistant", content: [{ type: "text", text: "The answer is" }] },
+] as const satisfies readonly ChatHistoryMessage[];
+
+test("4771, old column: a trailing assistant row on the Responses route is sent plain, and nothing says the continuation was lost", async () => {
+  const turn = await driveOld(RESPONSES, { script: SCRIPT, capability: oldChatCapability({}), history: CONTINUED_HISTORY });
+  expect(JSON.stringify(turn.captured[0])).toContain("The answer is");
+  expect(turn.turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.prefillContinuationLost)).toEqual([]);
+  expect(turn.turn.events.filter((event) => event.kind === "warning" && event.message.includes("continu"))).toEqual([]);
+});
+
+test("4771, new column: a trailing assistant row on the Responses route is sent plain and the turn says the continuation was lost", async () => {
+  const turn = await driveChat(RESPONSES, { script: SCRIPT, capability: chatCapability({}), history: CONTINUED_HISTORY });
+  expect(JSON.stringify(turn.captured[0])).toContain("The answer is");
+  expect(turn.turn.events).toContainEqual(expect.objectContaining({ kind: "warning", code: WARNING_CODE.prefillContinuationLost }));
+  // Control: a turn that ends on the user's row has no continuation to lose.
+  const closed = await driveChat(RESPONSES, { script: SCRIPT, capability: chatCapability({}) });
+  expect(closed.turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.prefillContinuationLost)).toEqual([]);
 });
 
 // 4756: `@ai-sdk/openai`'s chat model gates the request on its own side: it removes the samplers a reasoning model refuses and

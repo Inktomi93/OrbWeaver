@@ -86,6 +86,19 @@ function seedDrops(args: TurnsArgs, channel: string): readonly ResolvedWarning[]
   return args.prefillReasoning === undefined ? [] : [prefillSeedDrop(channel, args.connection.model)];
 }
 
+/** A trailing assistant row on a route that cannot continue it. The continuation is the demanded candidate and the plain
+ *  row its fallback, so the `continue-uncarried` row makes the loss a visible fallback the route selector can weigh
+ *  against a route that does continue the row. */
+function continueUncarried(warnings: readonly ResolvedWarning[]): Proposal<TurnOption, TurnTrait> {
+  return {
+    ok: true,
+    candidates: [
+      { tag: "demanded", option: NO_STAMP, trait: "continue-uncarried", warnings: [] },
+      { tag: "fallback", option: NO_STAMP, trait: "plain-trailing-row", warnings },
+    ],
+  };
+}
+
 const CHAT_SEED_DROP: ResolvedWarning = {
   code: WARNING_CODE.prefillReasoningDropped,
   message:
@@ -105,7 +118,7 @@ function chatCompletionsTurns(args: TurnsArgs): Proposal<TurnOption, TurnTrait> 
   const mode = args.connection.features.prefill;
   const owned = userOwnedBodyKeys(args.connection);
   if (!acceptsAssistantPrefill(args.generation)) {
-    return only("plain-trailing-row", seedDrop);
+    return continueUncarried(seedDrop);
   }
   if (owned.has(MESSAGES_KEY)) {
     // Their array is never stamped, but it may hold its own `prefix` row, so a `prefix-flag` turn still rides the
@@ -131,7 +144,9 @@ function chatCompletionsTurns(args: TurnsArgs): Proposal<TurnOption, TurnTrait> 
       ],
     };
   }
-  return only("plain-trailing-row", seedDrop);
+  // A row that names a continue stamp the user's own body already settles is the user's decision; a row that names none
+  // has no way to continue.
+  return mode === "continue-final-message" ? only("plain-trailing-row", seedDrop) : continueUncarried(seedDrop);
 }
 
 /** A wire that continues a trailing assistant row natively, or refuses the turn where the model takes no prefill. */
@@ -148,7 +163,8 @@ const TURN_PLANNERS: { readonly [A in ChatApi]: (args: TurnsArgs) => Proposal<Tu
   "chat-completions": chatCompletionsTurns,
   // This route models no forced continuation (a trailing assistant input item reads continue-LIKE but may restart —
   // `docs/law/deepseek-api-surface.md`), so an authored chain of thought has no row to ride.
-  responses: (args) => only(args.endsOnAssistant ? "plain-trailing-row" : "closed", seedDrops(args, "the /responses protocol")),
+  responses: (args) =>
+    args.endsOnAssistant ? continueUncarried(seedDrops(args, "the /responses protocol")) : only("closed", seedDrops(args, "the /responses protocol")),
   // `claude-opus-5` and `claude-opus-4-6` reject a trailing assistant row with a 400 ("This model does not support
   // assistant message prefill") on both routes, thinking on or off; `claude-opus-4-5` accepts it.
   "anthropic-messages": (args) =>
