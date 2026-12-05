@@ -344,6 +344,13 @@
       "when": 1796498164739,
       "tag": "0048_catalog-refresh-outcome",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "6",
+      "when": 1796500149627,
+      "tag": "0049_stats-estimated-cost",
+      "breakpoints": true
     }
   ]
 }
