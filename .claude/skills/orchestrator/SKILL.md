@@ -173,57 +173,53 @@ The `lane` skill carries the standing lane rules. Restate only the deltas.
 
 ## Work board
 
-Run these from main. Every id list takes many ids; never loop one id per call. Every write formats its files.
+Use the `orb-board` tools for the board in the main session. Use `pnpm doc` only for a verb no tool carries. A lane gets the read tools only; it reports and never writes the board. Run from main. Every id list takes many ids; never loop one id per call. Every write formats its files. `/board` opens a live pane. `.claude/marketplace/plugins/orb-board/README.md` maps each tool to its verb and flags.
 
-The `orb-board` tools (`board_item`, `board_set`, `board_bulk` and the rest) run these verbs for you, and `/board` opens a live pane. `.claude/marketplace/plugins/orb-board/README.md` maps each tool to its verb.
+Never pipe `pnpm doc` output into `jq`, `grep` or a loop to filter the board. Pass the filter to the tool.
 
-| Job | Command |
-| - | - |
-| Read items | `pnpm doc show <id…> [--ids 4218-4228,4230] [--brief \| --sections what,why,done,evidence]`; `--brief` is one line per item |
-| Print item paths | `pnpm doc path <id…>` |
-| See the board | `pnpm doc overview [--status open\|doing\|blocked[,…]] [--area <a>] [--plan <slug>] [--lane <x>] [--ids <list>] [--by plan\|area\|priority\|challenge\|lane]` |
-| Find items | `pnpm doc search [<word>…] [the overview filters] [--json]` |
-| Pick what to build | `pnpm doc next [--plan <slug>] [--area <a>] [--limit <n>]`: open ranked items in plan order, then priority, then id |
-| Count the board | `pnpm doc stats [--days <n>] [--json]`: counts by status, priority, plan, challenge and lane, the oldest open P1 and P2 items, item age and landings per day |
-| Change a plan design | `pnpm doc edit-plan <slug> [--goal <t>] [--shape <t>] [--rejected <t>] [--coupled <t>] [--test-plan <t>] [--rank <n>]` |
-| See what needs action | `pnpm doc drift [--summary [--full]]`; `--summary` counts each drift kind |
-| Mint one item | `pnpm doc item "<title>" --kind bug\|work\|decision\|tooling --scores r,u,ri,p,c --what <t> --why <t> --done <t> [--challenge <rank>] [--priority P0..P3] [--area a] [--plan slug] [--lane x \| --blocked <reason>] [--commit] [--json] [--no-dup-check]`; the rank is the band the five axes earn, and `--challenge` may only sit above it with `--override`; it prints the new ids on one line and warns of a similar title |
-| Mint a batch | `pnpm doc item --from <file.json\|-> [--commit] [--json] [--no-dup-check]`; a JSON array with required keys `title`, `kind`, `scores`, `what`, `why`, `done` and optional keys `challenge`, `override`, `priority`, `area`, `plan`, `lane`, `blocked` |
-| Dry-run a mint | `pnpm doc item … --check` (also with `--from`): judges every text rule, writes nothing, hints each fix; quote a path or identifier in backticks |
-| Change state or fields | `pnpm doc set <id…> [open\|doing\|blocked] [--kind k] [--title <t> (one id)] [--lane x] [--blocked <reason>] [--priority P] [--challenge <rank>] [--area a] [--plan s] [--reviewed x] [--evidence sha] [--commit]` |
-| Clear a field | `--<field> -` or `--<field> none` |
-| Change an item's text | `pnpm doc edit <id> [--what <t>] [--why <t>] [--done <t>] [--commit]` |
-| Land with the work | `pnpm doc land <id…> --stage`, then your own `git commit` |
-| Land after the work | `pnpm doc land <id…> --evidence <sha\|git ref> [--json]`; a ref such as `HEAD` resolves to a short sha; it prints the landed ids on one line |
-| Land from `Closes:` trailers | `pnpm doc land --merged [--head-merge]` |
-| Delete uncited docs | `pnpm doc remove <id\|path…>` |
-| Mint an ADR | `pnpm doc new adr <slug> [--title <t>] [--context <t>] [--decision <t>] [--consequences <t>] [--alternatives <t>]` |
-| Mint a plan | `pnpm doc new plan <slug> --rank <n> [--title <t>] [--goal <t>] [--shape <t>] [--rejected <t>] [--coupled <t>] [--test-plan <t>]` |
-| Mint a law doc | `pnpm doc new law <slug> [--title <t>]` |
-| Change a doc's status | `pnpm doc status <status> <path…> [--by <path>] [--kind <k>] [--blocked <reason>]` |
-| Mark docs reviewed | `pnpm doc review <path\|glob…>` |
-| List stale docs | `pnpm doc due [glob…]` |
-| Regenerate indexes | `pnpm doc index` |
-| Format docs | `pnpm doc format <--check\|--write> [file…]` |
+| Job | Tool | CLI verb |
+| - | - | - |
+| Read items | `board_show` (`ids`, `brief` for one line per item, `sections` for what, why, done, evidence) | `pnpm doc show` |
+| Print item paths | `board_view` with `view: "path"` | `pnpm doc path` |
+| See the board | `board_view` with `view: "overview"`, the filters, and `by` (plan, area, priority, challenge, lane) | `pnpm doc overview` |
+| See what needs action | `board_view` with `view: "drift"`; `summary` counts each drift kind | `pnpm doc drift` |
+| See one lane, or every doing item by lane | `board_view` with `view: "lane"` | `pnpm doc overview --lane <x>` |
+| See the plan work order | `board_view` with `view: "order"` | `docs/plans/README.md` |
+| Find items | `board_search`: `text` (every word must appear), `status`, `plan`, `area`, `kind`, `priority`, `challenge`, `lane`, `ids` | `pnpm doc search` |
+| Pick what to build | `board_next` (`plan`, `area`, `limit`): open ranked items in plan order, then priority, then id | `pnpm doc next` |
+| Count the board | `board_stats` (`days`) | `pnpm doc stats` |
+| Mint items | `board_item` with `items`: each needs `title`, `kind`, `scores`, `what`, `why`, `done`; `check: true` judges the text rules and writes nothing | `pnpm doc item` |
+| Change state or fields | `board_set` (`ids`, `status`, `lane`, `blocked`, `priority`, `area`, `plan`, `challenge`, `scores`, `override`; `null` clears a field) | `pnpm doc set` |
+| Change every item a filter matches | `board_bulk`: a dry run prints the matched ids and each change; apply with `apply: true` and those `ids` | none |
+| Change an item's text, title or kind | `board_edit` | `pnpm doc edit`, `pnpm doc set --title` |
+| Land | `board_land` with `mode`: `stage` (land with your own commit), `evidence` (land after the work, `evidence` a sha or ref), `merged` (from `Closes:` trailers) | `pnpm doc land` |
+| Mint a plan | `plan_new` | `pnpm doc new plan` |
+| Change a plan's design, rank, status or tasks | `plan_edit` (`addTasks`, `removeTasks`, `status` active or parked) | `pnpm doc edit-plan`, `pnpm doc status` |
+| Delete uncited docs | none | `pnpm doc remove <id\|path…>` |
+| Mint an ADR | none | `pnpm doc new adr <slug> [--title <t>] [--context <t>] [--decision <t>] [--consequences <t>] [--alternatives <t>]` |
+| Mint a law doc | none | `pnpm doc new law <slug> [--title <t>]` |
+| Change a doc's status | none | `pnpm doc status <status> <path…> [--by <path>] [--kind <k>] [--blocked <reason>]` |
+| Mark docs reviewed, list stale docs | none | `pnpm doc review <path\|glob…>`, `pnpm doc due [glob…]` |
+| Regenerate indexes, format docs | none | `pnpm doc index`, `pnpm doc format <--check\|--write> [file…]` |
 
-- `--blocked` takes `owner`, `on <id>`, `wake path <repo path>` or `wake gone <repo path>`.
-- `--lane` takes the exact branch name.
-- A mint, a batch entry and an edit refuse a blank What, Why or Done when and the template prompt. `set doing` and `--lane` refuse an item that holds template text.
-- `--scores` is required on a mint and on every batch entry: five axes in `reach,unknowns,risk,proof,coupling` order, and the rank is the band their total earns. `docs/law/challenge-rating.md` names the axes and the bands.
-- `--challenge` may sit above that band only with a recorded `--override S|SS|SSS`; a rank the axes do not earn is refused by the check.
-- `set doing` and `--lane` refuse an item with no rank unless the same `set` carries the axes that earn one (`--scores`).
-- `pnpm doc drift` counts every open, doing or blocked item with a rank but no axes, and every one with neither, with the command that fixes it.
+- `blocked` takes `owner`, `on <id>`, `wake path <repo path>` or `wake gone <repo path>`.
+- `lane` takes the exact branch name.
+- A mint and an edit refuse a blank What, Why or Done when and the template prompt. `doing` and a `lane` refuse an item that holds template text.
+- `scores` is required on every mint: five axes in `reach,unknowns,risk,proof,coupling` order, and the rank is the band their total earns. `docs/law/challenge-rating.md` names the axes and the bands.
+- `challenge` may sit above that band only with a recorded `override` of `S`, `SS` or `SSS`; a rank the axes do not earn is refused.
+- `doing` and a `lane` refuse an item with no rank unless the same change carries the axes that earn one.
+- The drift view counts every open, doing or blocked item with a rank but no axes, and every one with neither, with the fix.
 - Item text refuses dates, counts, issue numbers and banned words. `.claude/rules/writing.md` owns the list.
 - A landing refuses while a doc cites the item. Fix the citer first.
-- `--commit` also commits every other uncommitted change under `docs/work/`, plus generated indexes.
-- `--commit` refuses during a merge, with a staged landing, or with an uncommitted doc outside `docs/work/`. Commit that first.
-- `set --title` cannot take `--commit`, because a retitle rewrites files outside the docs. Commit the old path and the new path in one commit; split across two, the doc check reads two items with one id.
+- `commit: true` also commits every other uncommitted change under `docs/work/`, plus generated indexes.
+- `commit: true` refuses during a merge, with a staged landing, or with an uncommitted doc outside `docs/work/`. Commit that first.
+- A retitle cannot commit, because it rewrites files outside the docs. Commit the old path and the new path in one commit; split across two, the doc check reads two items with one id.
 
 Spend one commit per batch:
 
-1. Start: `pnpm doc set 1 2 doing --lane a; pnpm doc set 3 doing --lane b --commit`.
-2. Land on main: finish the work, run `pnpm doc land <id…> --stage`, stage the work by pathspec, and commit. Paste the printed record and `Closes:` line into the message.
-3. Land a lane: run `git merge --no-ff --no-commit <branch>`, then `pnpm doc land <id…> --stage`, then commit.
+1. Start: one `board_set` per lane with `status: "doing"` and its `lane`; pass `commit: true` on the last.
+2. Land on main: finish the work, call `board_land` with `mode: "stage"`, stage the work by pathspec, and commit. Paste the printed record and `Closes:` line into the message.
+3. Land a lane: run `git merge --no-ff --no-commit <branch>`, then `board_land` with `mode: "stage"`, then commit.
 
 ## Merge trains
 
