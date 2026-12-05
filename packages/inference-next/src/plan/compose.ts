@@ -34,21 +34,24 @@ import type {
   SamplingTrait,
   StructuredTrait,
   ToolsOption,
+  ToolsProposal,
   ToolTrait,
   TurnOption,
   TurnTrait,
 } from "../contract/compose.ts";
 import { COMPOSE_AXES, CONFLICT_ROW_IDS } from "../contract/compose.ts";
 import { assertNever, ProviderError, SCHEMA_REJECTED_DETAIL } from "../contract/errors.ts";
-import type { ResolvedCachePolicy, ResolvedSampling } from "../contract/resolve.ts";
+import type { ResolvedCachePolicy } from "../contract/resolve.ts";
 import type { Resolved } from "../contract/resolved.ts";
-import { generationOf } from "../contract/resolved.ts";
+import type { SamplingPlan } from "../contract/sampling.ts";
 import type { ChatPosture } from "../contract/side-gen.ts";
 import type { StructuredPlan, StructuredRefusal } from "../contract/structured.ts";
 import type { StructuredFit } from "../contract/structured-turn.ts";
 import { planReasoning } from "./reasoning.ts";
 import { resolveChat } from "./request.ts";
+import { planSampling } from "./sampling.ts";
 import { planStructuredFor } from "./structured.ts";
+import { planTools } from "./tools.ts";
 import { planTurns, userDecidesTemplateKwarg } from "./turns.ts";
 
 const ENABLE_THINKING_KEY = "enable_thinking";
@@ -330,12 +333,13 @@ const FORCED_MODES: ReadonlySet<ToolChoice["mode"]> = new Set<ToolChoice["mode"]
 /** What each axis's planner proposes on wire `W`. A mapped type over the tuple, so a new axis fails `tsc` until it has
  *  an option type, a planner and a trait. */
 interface AxisProposals<A extends ChatApi> {
-  /** The one planner that can refuse a turn outright: a route whose model takes no prefill. */
+  /** A planner that can refuse a turn outright: a route whose model takes no prefill. */
   readonly turns: Proposal<TurnOption, TurnTrait>;
   readonly reasoning: Candidates<ReasoningOption<A>, ReasoningTrait>;
   readonly structured: Candidates<StructuredPermission, PermissionTrait>;
-  readonly tools: Candidates<ToolsOption, ToolTrait>;
-  readonly sampling: Candidates<ResolvedSampling, SamplingTrait>;
+  /** A planner that can refuse a turn outright: a route that cannot carry the caller's tools. */
+  readonly tools: ToolsProposal;
+  readonly sampling: Candidates<SamplingPlan, SamplingTrait>;
   readonly cache: Candidates<CachePolicy, CacheTrait>;
 }
 
@@ -374,20 +378,8 @@ function plannersFor<Api extends ChatApi>(): { readonly [A in ComposeAxis]: (con
         ...FALLBACK_PERMISSIONS.map((trait) => ({ tag: "fallback" as const, option: { withheld: PERMISSIONS[trait] }, trait, warnings: [] })),
       ];
     },
-    tools: ({ ask }): Candidates<ToolsOption, ToolTrait> => {
-      if (ask.tools === undefined) {
-        return single<ToolsOption, ToolTrait>({ choice: ask.toolChoice }, "absent");
-      }
-      if (ask.toolChoice === undefined || !FORCED_MODES.has(ask.toolChoice.mode)) {
-        return single<ToolsOption, ToolTrait>({ choice: ask.toolChoice }, "offered");
-      }
-      return [
-        { tag: "demanded", option: { choice: ask.toolChoice }, trait: "forced", warnings: [] },
-        { tag: "fallback", option: { choice: { mode: "auto" } }, trait: "offered", warnings: [] },
-      ];
-    },
-    sampling: ({ knobs }): Candidates<ResolvedSampling, SamplingTrait> =>
-      single<ResolvedSampling, SamplingTrait>(knobs.sampling, Object.values(knobs.sampling).some((value) => value !== undefined) ? "stated" : "stock"),
+    tools: ({ connection, ask }): ToolsProposal => planTools(connection, { tools: ask.tools, toolChoice: ask.toolChoice }),
+    sampling: ({ api, connection, knobs }): Candidates<SamplingPlan, SamplingTrait> => planSampling(api, connection, knobs.sampling),
     cache: ({ ask }): Candidates<CachePolicy, CacheTrait> => single<CachePolicy, CacheTrait>(ask.cache.plan, ask.cache.plan.prefix.action, ask.cache.warnings),
   };
 }
@@ -408,10 +400,10 @@ function structuredTraitOf(plan: StructuredPlan): StructuredTrait {
   }
 }
 
-/** The caller's tools as the materialized plan carries them: absent where none ride (none asked, or a `none` choice
- *  the server cannot carry withdrew them), forced where the plan kept a forcing choice. */
-function toolTraitOf(ask: Pick<ComposeAsk, "tools">, plan: StructuredPlan): ToolTrait {
-  if ((ask.tools ?? []).length === 0 || plan.tools === undefined) {
+/** The caller's tools as the materialized plan carries them: absent where none ride (none asked, or the tools planner
+ *  withheld them), forced where the plan kept a forcing choice. */
+function toolTraitOf(option: ToolsOption, plan: StructuredPlan): ToolTrait {
+  if ((option.tools ?? []).length === 0 || plan.tools === undefined) {
     return "absent";
   }
   return plan.toolChoice !== undefined && FORCED_MODES.has(plan.toolChoice.mode) ? "forced" : "offered";
@@ -420,8 +412,8 @@ function toolTraitOf(ask: Pick<ComposeAsk, "tools">, plan: StructuredPlan): Tool
 type ProposalCandidates<P> = P extends { readonly ok: false } ? never : P extends { readonly ok: true; readonly candidates: infer C } ? C : P;
 type Lists<Api extends ChatApi> = { readonly [A in ComposeAxis]: ProposalCandidates<AxisProposals<Api>[A]> };
 
-function refusedBy(axis: ComposeAxis, reasons: readonly string[]): ComposeRefusal {
-  return { ok: false, refused: [{ axis, reasons }], collisions: [], violations: [] };
+function refusedBy(axis: ComposeAxis, reasons: readonly string[], violations: readonly WireSchemaViolation[] = []): ComposeRefusal {
+  return { ok: false, refused: [{ axis, reasons }], collisions: [], violations };
 }
 
 function causesOf(collisions: readonly Collision[], mode: StructuredPlan["mode"]): readonly WireSchemaViolation[] {
@@ -451,7 +443,10 @@ export function composeTurn<A extends ChatApi>(
   if (!turns.ok) {
     return refusedBy("turns", turns.reasons);
   }
-  const lists: Lists<A> = { turns: turns.candidates, reasoning, structured, tools, sampling, cache };
+  if (!tools.ok) {
+    return refusedBy("tools", tools.reasons, tools.violations);
+  }
+  const lists: Lists<A> = { turns: turns.candidates, reasoning, structured, tools: tools.candidates, sampling, cache };
   const plans = new Map<string, StructuredPlan | StructuredRefusal>();
   const planFor = (indices: AxisIndices): StructuredPlan | StructuredRefusal => {
     const key = `${indices.tools},${indices.structured}`;
@@ -459,10 +454,11 @@ export function composeTurn<A extends ChatApi>(
     if (found !== undefined) {
       return found;
     }
+    const toolsOption = at(lists.tools, indices.tools).option;
     const planned = planStructuredFor(connection, {
       formats: ask.formats,
-      tools: ask.tools,
-      toolChoice: at(lists.tools, indices.tools).option.choice,
+      tools: toolsOption.tools,
+      toolChoice: toolsOption.choice,
       withheld: at(lists.structured, indices.structured).option.withheld,
     });
     plans.set(key, planned);
@@ -482,7 +478,7 @@ export function composeTurn<A extends ChatApi>(
           turns: at(lists.turns, indices.turns).trait,
           reasoning: at(lists.reasoning, indices.reasoning).trait,
           structured: structuredTraitOf(planned),
-          tools: toolTraitOf(ask, planned),
+          tools: toolTraitOf(at(lists.tools, indices.tools).option, planned),
           sampling: at(lists.sampling, indices.sampling).trait,
           cache: at(lists.cache, indices.cache).trait,
         },
@@ -507,11 +503,12 @@ export function composeTurn<A extends ChatApi>(
   const chosenTurn = at(lists.turns, picked.turns);
   const chosenReasoning = at(lists.reasoning, picked.reasoning);
   const chosenCache = at(lists.cache, picked.cache);
+  const chosenTools = at(lists.tools, picked.tools);
   const chosen: ChosenAxes = {
     turns: { tag: chosenTurn.tag, trait: traits.turns },
     reasoning: { tag: chosenReasoning.tag, trait: traits.reasoning },
     structured: { tag: at(lists.structured, picked.structured).tag, trait: traits.structured },
-    tools: { tag: at(lists.tools, picked.tools).tag, trait: traits.tools },
+    tools: { tag: chosenTools.tag, trait: traits.tools },
     sampling: { tag: at(lists.sampling, picked.sampling).tag, trait: traits.sampling },
     cache: { tag: chosenCache.tag, trait: traits.cache },
   };
@@ -531,6 +528,7 @@ export function composeTurn<A extends ChatApi>(
       ...chosenCache.warnings,
       ...chosenTurn.warnings,
       ...chosenReasoning.warnings,
+      ...chosenTools.warnings,
       ...plan.downgrades,
       ...fallbacks.map(fallbackWarning),
     ],
@@ -563,16 +561,6 @@ export function fallbackWarning(fallback: Fallback): ComposedTurn<ChatApi>["warn
   };
 }
 
-/** {@link composeTurn}, or a typed refusal before any byte goes out: a planner's own reasons, or the axes that
- *  collided and the structured violations the client maps. */
-export function requireComposedTurn<A extends ChatApi>(api: A, connection: Resolved, ask: ComposeAsk, label: string): ComposedTurn<A> {
-  const turn = composeTurn(api, connection, generationOf(connection, label), ask);
-  if (turn.ok) {
-    return turn;
-  }
-  throw composeRefusalError(turn, connection, label);
-}
-
 /** What a `/chat/completions` turn tells the body shaper: the stamp, and the template switches the compatible
  *  transport spells (OpenRouter's block carries none). */
 export function plannedChatBody(turn: ComposedTurn<"chat-completions">): PlannedChatBody {
@@ -590,23 +578,26 @@ export function plannedChatBody(turn: ComposedTurn<"chat-completions">): Planned
 
 /** The refusal as the one error class every backend throws. */
 export function composeRefusalError(refusal: ComposeRefusal, connection: Pick<Resolved, "model">, label: string): ProviderError {
-  const refused = refusal.refused.flatMap((entry) => entry.reasons);
-  if (refused.length > 0 && refusal.violations.length === 0) {
-    return new ProviderError({ kind: "invalid", retryable: false, message: `${label}: ${refused.join("; ")}`, model: connection.model });
-  }
-  const collided = refusal.collisions.map((collision) => `${collision.axes.join(" × ")}: ${collision.reason}`);
-  const described = refusal.violations.map(describeWireSchemaViolation);
-  const message =
-    collided.length > 0
-      ? `${label}: this turn's axes collide on this route — ${collided.join("; ")}`
-      : `${label}: the structured request does not fit this model — ${described.join("; ")}`;
   return new ProviderError({
     kind: "invalid",
     retryable: false,
-    message,
+    message: `${label}: ${composeRefusalReason(refusal)}`,
     model: connection.model,
     ...(refusal.violations.length > 0 ? { detail: SCHEMA_REJECTED_DETAIL, violations: refusal.violations } : {}),
   });
+}
+
+/** Why one route refused the turn: a planner's own reasons, the axes that collided, or the structured violations. */
+export function composeRefusalReason(refusal: ComposeRefusal): string {
+  const refused = refusal.refused.flatMap((entry) => entry.reasons);
+  if (refused.length > 0 && refusal.violations.length === 0) {
+    return refused.join("; ");
+  }
+  const collided = refusal.collisions.map((collision) => `${collision.axes.join(" × ")}: ${collision.reason}`);
+  if (collided.length > 0) {
+    return `this turn's axes collide on this route — ${collided.join("; ")}`;
+  }
+  return `the structured request does not fit this model — ${refusal.violations.map(describeWireSchemaViolation).join("; ")}`;
 }
 
 /** A one-format preview of the structured plan under the turn's reasoning posture, through the same conflict rows a

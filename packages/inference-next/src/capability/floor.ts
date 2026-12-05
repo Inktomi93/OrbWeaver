@@ -107,7 +107,7 @@ export interface RouteFacts {
  *  • `reasoning.seedable`: only a `prefix-flag` continue row on the chat-completions route carries the authored chain
  *    of thought (`backends/openai-compat/body.ts` rule 5a), and only where the model takes a prefill.
  *  • `sampling.slopList` and `sampling.slopStrength`: only an openai-compatible connection that declares the antislop
- *    proxy sends them (`backends/openai-compat/sampling.ts`).
+ *    proxy sends them (`plan/sampling.ts`).
  *  • `tools.parallelControl: false` on the agent-sdk wire: the bundled runtime exposes no parallel tool control. */
 export function markRouteFacts(capability: Capability, route: RouteFacts): Capability {
   if (capability.kind !== "generation") {

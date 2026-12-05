@@ -1,8 +1,11 @@
 // Stable, non-secret identity for the concrete encoder configuration that produced a vector generation.
+// This file hashes the identity. Which embedding leaves define a vector space is declared beside the leaf set, in
+// `EMBED_LEAF_DEFINES_SPACE` (`packages/contracts/src/inference/capability/embedding.ts`), and read here; the canonical
+// model key never enters the hashed input.
 
 import type { EmbeddingTask } from "@orb/contracts/embeddings";
 import type { Capability } from "@orb/contracts/inference";
-import { embedDimsOf } from "@orb/contracts/inference";
+import { embedDimsOf, embedSpaceFactsOf } from "@orb/contracts/inference";
 import type { EmbedGenerationId } from "@orb/kit/ids";
 import { brandedId } from "@orb/kit/ids";
 import { stableStringify } from "@orb/kit/stable-stringify";
@@ -24,20 +27,12 @@ interface EmbeddingConnectionIdentity {
   readonly transport: unknown;
 }
 
-/** The capability facts that DEFINE A VECTOR SPACE. The estimation marks (`windowEstimated`, `dimsEstimated`) and
- *  the request limits (`maxInputTokens`, `maxBatchInputs`) say how much text one call may carry and whether a number
- *  is a guess — never what geometry a reply lands in. A cold catalogue flips them without moving a vector, so they
- *  stay out of the identity; every other fact (width, precision, modalities, prefixes, the local encoding recipe)
- *  can change what is embedded, so it rides. */
+// The facts that define a vector space are the embedding leaves `EMBED_LEAF_DEFINES_SPACE` marks; this file only hashes them.
 function spaceFactsOf(capability: Capability): unknown {
   if (capability.kind !== "embedding") {
     return capability;
   }
-  const { dims, mrl, dtype, input, output, instructionAware, localTextEncoding, promptScaffold, retrievalTaskType } = capability.embedding;
-  return {
-    kind: "embedding",
-    embedding: { dims, mrl, dtype, input, output, instructionAware, localTextEncoding, promptScaffold, retrievalTaskType },
-  };
+  return { kind: "embedding", embedding: embedSpaceFactsOf(capability.embedding) };
 }
 
 export function connectionFingerprint(connection: EmbeddingConnectionIdentity): string {

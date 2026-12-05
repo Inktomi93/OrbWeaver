@@ -22,6 +22,7 @@ import type {
   Fact,
   GenerationFacts,
   GenerationValues,
+  LeafKeys,
   Members,
   RerankFacts,
   RerankValues,
@@ -56,6 +57,19 @@ test("turns is a fact per cell, required cells always stated, inside a block tha
 
 test("input is a fact per member of its closed set", () => {
   expectTypeOf<GenerationFacts["input"]>().toEqualTypeOf<Members<GenerationInputModality>>();
+});
+
+test("a leaf key tuple names a fact, never a per-cell level or a mark", () => {
+  expectTypeOf<readonly ["context", "window"]>().toExtend<LeafKeys<"generation">>();
+  expectTypeOf<readonly ["turns", "assistantPrefill"]>().toExtend<LeafKeys<"generation">>();
+  expectTypeOf<readonly ["input"]>().toExtend<LeafKeys<"generation">>();
+  expectTypeOf<readonly ["sampling"]>().toExtend<LeafKeys<"generation">>();
+  expectTypeOf<readonly ["dims"]>().toExtend<LeafKeys<"embedding">>();
+  expectTypeOf<readonly ["reasoning"]>().not.toExtend<LeafKeys<"generation">>();
+  expectTypeOf<readonly ["sampling", "temperature"]>().not.toExtend<LeafKeys<"generation">>();
+  expectTypeOf<readonly ["context", "windowEstimated"]>().not.toExtend<LeafKeys<"generation">>();
+  expectTypeOf<readonly ["dimsEstimated"]>().not.toExtend<LeafKeys<"embedding">>();
+  expectTypeOf<readonly ["context", "window"]>().not.toExtend<LeafKeys<"embedding">>();
 });
 
 test("a mark is no leaf of the record", () => {

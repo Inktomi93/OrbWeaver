@@ -1,12 +1,13 @@
-// `planStructured` — the one structured-output layer. A caller states a need (candidate schemas, or tools and a
-// tool choice); the plan is the one request this endpoint can carry, or every reason it cannot. Pure: backends
-// send the plan and spell nothing of their own; a caller that must choose between shapes asks the same planner.
+// `planStructured` — the one structured-output layer. A caller states a need (candidate schemas, or the tools and tool
+// choice `plan/tools.ts` chose); the plan is the one request this endpoint can carry, or every reason it cannot. Pure:
+// backends send the plan and spell nothing of their own; a caller that must choose between shapes asks the same planner.
+// Which tool choice rides is the tools planner's; this file only sets the choice a tool carrier needs.
 
 import type { ResolvedWarning, StructuredVehicle, WireSchemaMode, WireSchemaViolation } from "@orb/contracts/inference";
 import { countWireSchemas, describeWireSchemaViolation, scrubViolations, scrubWireSchema, WIRE_SUBSETS } from "@orb/contracts/inference";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ToolChoice, WireTool } from "../contract/chat.ts";
-import { assertNever, ProviderError, SCHEMA_REJECTED_DETAIL } from "../contract/errors.ts";
+import { ProviderError, SCHEMA_REJECTED_DETAIL } from "../contract/errors.ts";
 
 import type { Resolved } from "../contract/resolved.ts";
 import type { PlannedTool, StructuredAsk, StructuredPlan, StructuredRefusal, StructuredTarget } from "../contract/structured.ts";
@@ -89,41 +90,6 @@ function planCallerTool(tool: WireTool, target: StructuredTarget, downgrades: Re
   const mode = toolModeOf(target, false);
   const scrub = scrubWireSchema(tool.parameters, mode);
   return { tool: { ...tool, parameters: scrub.schema, strict: false, reshapedPaths: scrub.reshapedPaths }, mode, scrub };
-}
-
-/** A forced choice of a form the model refuses goes out as `auto` over the same tools, loudly: `auto` no longer
- *  guarantees a call, and a caller that relied on the guarantee must be able to see why it lapsed. */
-function servableToolChoice(choice: ToolChoice, target: StructuredTarget, downgrades: ResolvedWarning[]): ToolChoice {
-  switch (choice.mode) {
-    case "auto":
-    case "none":
-      return choice;
-    case "required":
-    case "tool":
-      if (choice.mode === "required" ? target.requiredChoice : target.namedChoice) {
-        return choice;
-      }
-      downgrades.push({
-        code: "tool_choice_downgraded",
-        message: `tool choice "${choice.mode === "tool" ? `tool:${choice.name}` : choice.mode}" sent as "auto": this model rejects forced tool use`,
-      });
-      return { mode: "auto" };
-    default:
-      return assertNever(choice, "servableToolChoice");
-  }
-}
-
-/** A `none` choice the endpoint cannot carry would leave every offered tool callable, so the tools are not offered,
- *  loudly: the caller asked for no call, and only withholding the tools guarantees one. */
-function withdrawnForNone(ask: StructuredAsk, target: StructuredTarget, downgrades: ResolvedWarning[]): boolean {
-  if (ask.toolChoice?.mode !== "none" || target.noneChoice || (ask.tools ?? []).length === 0) {
-    return false;
-  }
-  downgrades.push({
-    code: "tool_choice_downgraded",
-    message: 'tool choice "none" sent as no tools: this model\'s server takes no tool choice, so offered tools would stay callable',
-  });
-  return true;
 }
 
 /** The violations a request's strict schemas break together. */
@@ -217,15 +183,11 @@ function turnTarget(ask: StructuredAsk, endpoint: StructuredTarget): StructuredT
 function planStructured(ask: StructuredAsk, endpoint: StructuredTarget): StructuredPlan | StructuredRefusal {
   const target = turnTarget(ask, endpoint);
   const downgrades: ResolvedWarning[] = [];
-  const withdrawn = withdrawnForNone(ask, target, downgrades);
-  if (!withdrawn && (ask.tools?.length ?? 0) > 0 && !target.toolsSupported) {
-    return { ok: false, violations: [{ kind: "no-vehicle", mode: target.mode, cause: "tools-unsupported" }] };
-  }
   const turn: PlanningTurn = {
     target,
     downgrades,
-    callerTools: (withdrawn ? [] : (ask.tools ?? [])).map((tool) => planCallerTool(carryingExamples(tool, target), target, downgrades)),
-    toolChoice: ask.toolChoice === undefined || withdrawn ? undefined : servableToolChoice(ask.toolChoice, target, downgrades),
+    callerTools: (ask.tools ?? []).map((tool) => planCallerTool(carryingExamples(tool, target), target, downgrades)),
+    toolChoice: ask.toolChoice,
   };
   const formats = ask.formats ?? [];
   return formats.length === 0 ? planToolTurn(turn) : planFormats(formats, turn);
