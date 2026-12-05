@@ -1,6 +1,7 @@
-// The agent-sdk session seam: the saved spend totals, the session-entry writer and the opaque tool server the
-// chat turn mounts.
+// The agent-sdk session seam: the saved spend totals, the session-entry writer and the tool server the chat turn
+// mounts.
 
+import type { McpSdkServerConfigWithInstance } from "@anthropic-ai/claude-agent-sdk";
 import type { ChatId, UserConnectionId } from "@orb/kit/ids";
 import type { AgentSdkSessionId } from "./identity.ts";
 
@@ -35,5 +36,5 @@ export interface SessionEntryWriter {
   readonly update: (entry: { readonly connectionId: UserConnectionId; readonly sdkSessionId: AgentSdkSessionId }) => Promise<void>;
 }
 
-/** The core treats it as opaque; the agent-sdk backend narrows it to its MCP server-config-with-instance. */
-export type AgentToolServer = unknown;
+/** The in-process MCP server `createAgentToolServer` builds. A domain names this type and never imports the SDK. */
+export type AgentToolServer = McpSdkServerConfigWithInstance;

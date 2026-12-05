@@ -94,7 +94,7 @@ function placeCache(args: {
   readonly log: ProviderLogger;
   readonly toolBlocks: number;
   readonly automaticCache: ExplicitCachePlan | null;
-}): { readonly patches: ReadonlyMap<number, Record<string, unknown>>; readonly written: CacheWriteReceipt } {
+}): { readonly patches: ReadonlyMap<number, JSONObject>; readonly written: CacheWriteReceipt } {
   const { plan, req, cachePlan, generation, log, toolBlocks } = args;
   const placed = placeExplicitCacheMarkers({ plan: cachePlan, rows: plan.rows, staticSystem: req.systemPrompt.static.trim(), generation, log });
   return {

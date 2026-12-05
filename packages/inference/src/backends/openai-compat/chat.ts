@@ -127,7 +127,7 @@ interface CacheWriteReceipt {
 }
 
 interface CachePlacement {
-  readonly patches: ReadonlyMap<number, Record<string, unknown>>;
+  readonly patches: ReadonlyMap<number, JSONObject>;
   readonly written: CacheWriteReceipt;
 }
 
@@ -327,7 +327,7 @@ function mergePlugins(compression: JSONObject, extras: Resolved["extras"], warni
     warnings.push({ code: "custom_parameters_ignored", key: "plugins", message: "extras.plugins ignored: not a list of openrouter plugin entries" });
     return [compression];
   }
-  return [compression, ...(parsed.data as readonly JSONObject[])];
+  return [compression, ...parsed.data];
 }
 
 /** `web_search_options` off `extras`, validated; a malformed block drops loudly and is never sent. */

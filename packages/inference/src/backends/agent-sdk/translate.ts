@@ -34,10 +34,10 @@ const PCT_SCALE = 100;
 function firewallBase(): Omit<DisciplineOptions, "env"> {
   return {
     disallowedTools: [...COWORK_DENYLIST],
-    tools: [] as string[],
+    tools: [],
     mcpServers: {},
-    strictMcpConfig: true as const,
-    settingSources: [] as never[],
+    strictMcpConfig: true,
+    settingSources: [],
   };
 }
 

@@ -25,7 +25,7 @@ export function fitToDim(vec: readonly number[], fit: VectorFit, prefix: string)
       width: { stated: fit.dims, measured: vec.length },
     });
   }
-  return l2Normalize(Float32Array.from(vec.length > fit.dims ? vec.slice(0, fit.dims) : vec)) as Float32Array<ArrayBuffer>;
+  return l2Normalize(Float32Array.from(vec.length > fit.dims ? vec.slice(0, fit.dims) : vec));
 }
 
 /** The prompt one input embeds as: the scaffold + instruction the capability says the model was trained on. */

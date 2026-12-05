@@ -54,9 +54,9 @@ const ANTHROPIC_EXTRAS_SCHEMAS = {
   taskBudget: z.object({ type: z.literal("tokens"), total: z.number().int().positive(), remaining: z.number().int().nonnegative().optional() }).strip(),
 } as const;
 
-type AnthropicExtrasKey = keyof typeof ANTHROPIC_EXTRAS_SCHEMAS;
-
-const ALLOWED_KEYS = Object.keys(ANTHROPIC_EXTRAS_SCHEMAS) as readonly AnthropicExtrasKey[];
+function isExtrasKey(key: string): key is keyof typeof ANTHROPIC_EXTRAS_SCHEMAS {
+  return Object.hasOwn(ANTHROPIC_EXTRAS_SCHEMAS, key);
+}
 
 /** The ABUSE-ATTRIBUTION id Anthropic asks for (`metadata.user_id`), and the reason it is NOT plumbed from
  *  `extras`: it is not a user preference, it is a fact about who is spending. Derived here from the
@@ -82,12 +82,12 @@ function anthropicUserIdDigest(ownerId: UserId): string {
 export function anthropicExtras(connection: Resolved, warnings: ResolvedWarning[]): JSONObject {
   const out: JSONObject = { metadata: { userId: anthropicUserIdDigest(connection.ownerId) } };
   for (const [key, value] of Object.entries(connection.extras ?? {})) {
-    const schema = ALLOWED_KEYS.includes(key as AnthropicExtrasKey) ? ANTHROPIC_EXTRAS_SCHEMAS[key as AnthropicExtrasKey] : undefined;
+    const schema = isExtrasKey(key) ? ANTHROPIC_EXTRAS_SCHEMAS[key] : undefined;
     if (schema === undefined) {
       warnings.push({
         code: "custom_parameters_ignored",
         key,
-        message: `extras key "${key}" ignored: the anthropic wire takes ${ALLOWED_KEYS.join(", ")} and nothing else`,
+        message: `extras key "${key}" ignored: the anthropic wire takes ${Object.keys(ANTHROPIC_EXTRAS_SCHEMAS).join(", ")} and nothing else`,
       });
       continue;
     }

@@ -5,11 +5,11 @@
 // delivered assistant row is continued (the server's rendered prompt leaves it open), and the sampler values the
 // server runs when a request leaves a knob unset. Everything else is curated or declared (§5.7, §6.3).
 
-import type { EffortLevel, EmbeddingCapability, EndpointFeatures, ModelKind, StructuredShape } from "@orb/contracts/inference";
+import type { EmbeddingCapability, EndpointFeatures, ModelKind, StructuredShape } from "@orb/contracts/inference";
 import { DEFAULT_SAMPLER_KEYS, EFFORT_LEVELS, SAMPLING_RANGE_KNOBS } from "@orb/contracts/inference";
 import type { EndpointModel } from "#contract";
-import type { AdvertisedPatch, GenerationPatch, Stated } from "#src/contract/capability.ts";
-import { samplingFromOr } from "./openrouter.ts";
+import type { AdvertisedStatement, GenerationPatch, Stated } from "#src/contract/capability.ts";
+import { isEffortLevel, samplingFromOr } from "./openrouter.ts";
 
 /** A stated window, else the server's floor for an unstated one. */
 function advertisedContext(entry: Pick<EndpointModel, "contextLength" | "contextFloor">): Pick<GenerationPatch, "context"> {
@@ -28,7 +28,7 @@ function windowIsFloor(entry: Pick<EndpointModel, "contextLength" | "contextFloo
 function advertisedOutput(entry: Pick<EndpointModel, "maxCompletionTokens" | "structured" | "output">): Pick<GenerationPatch, "output"> {
   const cap = entry.maxCompletionTokens;
   const stated = {
-    ...(entry.structured === true ? { structured: ["schema"] as StructuredShape[] } : {}),
+    ...(entry.structured === true ? { structured: ["schema"] satisfies StructuredShape[] } : {}),
     ...(entry.output === undefined ? {} : { modalities: [...entry.output] }),
   };
   if (cap === null || cap === undefined || cap < 1) {
@@ -67,10 +67,6 @@ function advertisedEmbedding(
   return entry.contextFloor === undefined
     ? { patch: dims, guesses: [] }
     : { patch: { ...dims, maxInputTokens: entry.contextFloor }, guesses: [{ keys: ["maxInputTokens"] }] };
-}
-
-function isEffortLevel(value: boolean | string): value is EffortLevel {
-  return (EFFORT_LEVELS as readonly (boolean | string)[]).includes(value);
 }
 
 /** A stated thinker reasons by a switch, not a budget: `reasoning_effort` (Ollama's `think`) turns it on or off. Its
@@ -119,14 +115,14 @@ export function advertisedFromOpenAiCompat(
   >,
   kind: ModelKind,
   features: EndpointFeatures,
-): Stated<AdvertisedPatch> {
+): AdvertisedStatement {
   if (kind === "embedding") {
-    return advertisedEmbedding(entry);
+    return { kind, ...advertisedEmbedding(entry) };
   }
   if (kind === "rerank") {
-    return { patch: entry.rerankInputTokens === undefined ? {} : { maxInputTokens: entry.rerankInputTokens }, guesses: [] };
+    return { kind, patch: entry.rerankInputTokens === undefined ? {} : { maxInputTokens: entry.rerankInputTokens }, guesses: [] };
   }
-  return { patch: advertisedGeneration(entry, features), guesses: windowIsFloor(entry) ? [{ keys: ["context", "window"] }] : [] };
+  return { kind, patch: advertisedGeneration(entry, features), guesses: windowIsFloor(entry) ? [{ keys: ["context", "window"] }] : [] };
 }
 
 function advertisedGeneration(entry: Parameters<typeof advertisedFromOpenAiCompat>[0], features: EndpointFeatures): GenerationPatch {

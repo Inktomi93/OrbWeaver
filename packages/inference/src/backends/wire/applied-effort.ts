@@ -9,7 +9,7 @@ import type { EffortLevel } from "@orb/contracts/preset";
 import { EFFORT_LEVELS } from "@orb/contracts/preset";
 
 function isEffortLevel(value: string): value is EffortLevel {
-  return (EFFORT_LEVELS as readonly string[]).includes(value);
+  return EFFORT_LEVELS.includes(value);
 }
 
 /** A wire value → our effort word, or `null` when it is not a string in the tuple. */

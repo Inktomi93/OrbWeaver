@@ -4,6 +4,7 @@ import type {
   DeclaredCapability,
   EmbeddingCapability,
   LeafKeys,
+  ModelKind,
   RerankCapability,
   ResolvedWarning,
 } from "@orb/contracts/inference";
@@ -39,13 +40,24 @@ export interface Stated<Patch> {
 }
 
 export type GenerationPatch = NonNullable<CapabilityOverride["generation"]>;
-export type AdvertisedPatch = GenerationPatch | Partial<EmbeddingCapability> | Partial<RerankCapability>;
+
+/** The patch each model kind's advertised statement carries. */
+interface KindPatch {
+  readonly generation: GenerationPatch;
+  readonly embedding: Partial<EmbeddingCapability>;
+  readonly rerank: Partial<RerankCapability>;
+}
+
+/** A model list's statement, keyed by the kind it describes. A fold reads only its own kind's statement, because the
+ *  resolved kind can differ from the list's (a declared kind wins) and a same-named leaf of another kind is no
+ *  evidence about this one. */
+export type AdvertisedStatement = { readonly [K in ModelKind]: Stated<KindPatch[K]> & { readonly kind: K } }[ModelKind];
 
 /** What the resolver assembled for one (connection × model), lowest tier last. */
 export interface Evidence {
   readonly declared?: DeclaredCapability | null | undefined;
   readonly measured?: readonly CapabilityOverride[] | undefined;
-  readonly advertised?: Stated<AdvertisedPatch> | undefined;
+  readonly advertised?: AdvertisedStatement | undefined;
   /** Whether the advertised tier actually read a model list for this row. A builtin catalog, a wire with no list and
    *  a mirror the warm could not fill all read none — their empty advertised arm is "no list", not "no row". */
   readonly catalogRead: boolean;

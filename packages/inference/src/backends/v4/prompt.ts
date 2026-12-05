@@ -183,7 +183,7 @@ export function buildWirePlan(args: BuildPromptArgs): WirePlan {
 /** Stamp a per-message `providerOptions[key]` field onto the plan's prompt at the given wire indices — the
  *  cache placer's writer (both hosted wires read `cacheControl` off the MESSAGE's options). Returns a NEW
  *  prompt; the plan's indices are unchanged. */
-export function withMessageOptions(prompt: LanguageModelV4Prompt, key: string, patches: ReadonlyMap<number, Record<string, unknown>>): LanguageModelV4Prompt {
+export function withMessageOptions(prompt: LanguageModelV4Prompt, key: string, patches: ReadonlyMap<number, JSONObject>): LanguageModelV4Prompt {
   if (patches.size === 0) {
     return prompt;
   }
@@ -193,7 +193,7 @@ export function withMessageOptions(prompt: LanguageModelV4Prompt, key: string, p
       return message;
     }
     const existing = message.providerOptions?.[key] ?? {};
-    return { ...message, providerOptions: { ...message.providerOptions, [key]: { ...existing, ...patch } } } as LanguageModelV4Message;
+    return { ...message, providerOptions: { ...message.providerOptions, [key]: { ...existing, ...patch } } };
   });
 }
 

@@ -1,3 +1,4 @@
+import type { SessionStore } from "@anthropic-ai/claude-agent-sdk";
 import type { CredentialExecutionEvidence, ResolvedSecret } from "@orb/contracts/credentials";
 import type { BeginEmbeddingAccounting } from "@orb/contracts/embeddings";
 import type { Principal } from "@orb/contracts/identity";
@@ -77,6 +78,9 @@ export type ReachabilityProbe = (args: {
 /** A listed model id. A blank one names no model and has no model key, so a row carrying one is unreadable. */
 export const listedIdSchema = z.string().regex(/\S/u, "the id is blank");
 
+/** One sampler default a server states for an unset knob: a scalar or a string list. */
+export const serverDefaultValueSchema = z.union([z.number(), z.string(), z.boolean(), z.array(z.string())]);
+
 const endpointModelSchema = z
   .object({
     id: listedIdSchema,
@@ -143,7 +147,7 @@ const endpointModelSchema = z
     prefill: z.enum(PREFILL_MODES).optional(),
     /** The server's sampler defaults for an unset knob, in the server's own key spelling (llama.cpp
      *  `/props` `default_generation_settings.params`, an Ollama Modelfile's `PARAMETER` lines). Data only. */
-    serverDefaults: z.record(z.string(), z.union([z.number(), z.string(), z.boolean(), z.array(z.string())])).optional(),
+    serverDefaults: z.record(z.string(), serverDefaultValueSchema).optional(),
     /** llama.cpp's `chat_template_caps`: what the loaded chat template can render. */
     templateCaps: z.record(z.string(), z.boolean()).optional(),
     /** The chat template text the server renders with (KoboldCpp `/props`). */
@@ -306,7 +310,7 @@ export interface InferenceDeps {
     readonly query?: AgentSdkQuery;
     readonly spawnClaudeCodeProcess?: AgentSdkSpawn;
     readonly native?: AgentSdkNativeOptions;
-    readonly sessionStore?: unknown;
+    readonly sessionStore?: SessionStore | undefined;
     readonly sessionWriter?: SessionEntryWriter | undefined;
   };
   readonly userRuntimeDir: (ownerId: UserId, scope: ClaudeRuntimeScope) => string;

@@ -174,9 +174,16 @@ export function buildSeedFrames(canon: readonly SeedTurn[], sessionId: AgentSdkS
 const TOOL_USE_MARK = "\u0000tool_use:";
 const TOOL_RESULT_MARK = "\u0000tool_result:";
 
-function blockText(block: { type?: string; text?: string; id?: string; tool_use_id?: string }): string {
+// A stored frame's message: our synthesized block arrays and the SDK's own appended frames, whose content may be a
+// plain string. Only the fields the projection reads are kept.
+const frameBlockSchema = z
+  .object({ type: z.string().optional(), text: z.string().optional(), id: z.string().optional(), tool_use_id: z.string().optional() })
+  .strip();
+const frameMessageSchema = z.object({ content: z.union([z.string(), z.array(frameBlockSchema)]).optional() }).strip();
+
+function blockText(block: z.infer<typeof frameBlockSchema>): string {
   if (block.type === "text") {
-    return typeof block.text === "string" ? block.text : "";
+    return block.text ?? "";
   }
   if (block.type === "tool_use") {
     return `${TOOL_USE_MARK}${block.id ?? ""}`;
@@ -187,18 +194,14 @@ function blockText(block: { type?: string; text?: string; id?: string; tool_use_
   return "";
 }
 
-// Handles both content shapes a stored frame can carry: our synthesized block arrays and the SDK's own
-// appended frames, whose message.content may be a plain string.
+// A frame whose message does not parse projects to nothing, as a frame with no content does.
 function frameText(entry: SessionStoreEntry): string {
-  const message = (entry as { message?: { content?: string | Array<{ type?: string; text?: string; id?: string; tool_use_id?: string }> } }).message;
-  const content = message?.content;
+  const parsed = frameMessageSchema.safeParse(entry["message"]);
+  const content = parsed.success ? parsed.data.content : undefined;
   if (typeof content === "string") {
     return content;
   }
-  if (!Array.isArray(content)) {
-    return "";
-  }
-  return content.map(blockText).join("");
+  return content === undefined ? "" : content.map(blockText).join("");
 }
 
 /** The SEED side of the same projection — routed through {@link toSdkBlocks} so both sides of every comparator
@@ -235,11 +238,11 @@ function mergeRuns(rows: readonly { role: Exclude<MessageRole, "system">; text: 
 }
 
 function entryRow(entry: SessionStoreEntry): { role: Exclude<MessageRole, "system">; text: string } | null {
-  const kind = (entry as { type?: unknown }).type;
+  const kind = entry.type;
   if (kind !== "user" && kind !== "assistant") {
     return null;
   }
-  if ((entry as { isMeta?: boolean }).isMeta === true) {
+  if (entry["isMeta"] === true) {
     return null;
   }
   return { role: kind, text: frameText(entry) };

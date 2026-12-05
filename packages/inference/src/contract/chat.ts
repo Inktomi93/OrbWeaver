@@ -39,6 +39,7 @@ import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatId } from "@orb/kit/ids";
 import type { MessageRole } from "@orb/kit/message-role";
 import type { ZodRawShape } from "zod";
+import type { AgentToolServer } from "./agent.ts";
 import { assertNever } from "./errors.ts";
 import type { ChatEvent, RateLimitSnapshot } from "./events.ts";
 import type { GeneratedImage } from "./generation.ts";
@@ -439,7 +440,7 @@ export type ChatRequest =
       /** Model-visible transcript before this turn, for canon-derived session seeding (D8). */
       readonly seed?: readonly AgentSeedTurn[] | undefined;
       /** The in-process MCP tool server — the STATEFUL wire's tool channel; absent ⇒ the tool-less base. */
-      readonly toolServer?: unknown;
+      readonly toolServer?: AgentToolServer | undefined;
       readonly toolTurnLimit?: number | undefined;
       /** The offer's {@link ChatToolOffer.afterRound}, asked after each round the runtime runs. */
       readonly toolRoundGate?: ChatToolOffer["afterRound"];

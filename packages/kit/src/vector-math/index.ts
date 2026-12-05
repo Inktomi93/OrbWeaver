@@ -63,7 +63,7 @@ export function f32CosineDistance(a: Float32Array, b: Float32Array): number {
 }
 
 /** Return a new L2-normalized copy of `v`. Zero-norm vectors return unchanged (the guard). */
-export function l2Normalize(v: Float32Array): Float32Array {
+export function l2Normalize(v: Float32Array): Float32Array<ArrayBuffer> {
   const dim = v.length;
   let norm = 0;
   for (let d = 0; d < dim; d += 1) {

@@ -13,9 +13,6 @@
 
 import type {
   HookCallback,
-  HookCallbackMatcher,
-  HookEvent,
-  McpSdkServerConfigWithInstance,
   Options,
   Query,
   SDKAssistantMessageError,
@@ -23,6 +20,7 @@ import type {
   SDKMessage,
   SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
+import { HOOK_EVENTS } from "@anthropic-ai/claude-agent-sdk";
 import type { ChatUsage, ResolvedWarning } from "@orb/contracts/inference";
 import { contextLimitSource, outputCeilingOf } from "@orb/contracts/inference";
 import type { ChatId, ModelId } from "@orb/kit/ids";
@@ -135,7 +133,7 @@ function chatToolOptions(req: AgentSdkChatRequest, turnId: string, log: AgentSdk
     "agent-sdk: chat turn mounts the in-process tool server",
   );
   return {
-    mcpServers: { [MCP_NAMESPACE]: req.toolServer as McpSdkServerConfigWithInstance },
+    mcpServers: { [MCP_NAMESPACE]: req.toolServer },
     allowedTools: [`mcp__${MCP_NAMESPACE}__*`],
     ...(req.toolRoundGate === undefined ? {} : { hooks: { ["PostToolBatch"]: [{ hooks: [roundGateHook(req.toolRoundGate)] }] } }),
   };
@@ -156,8 +154,11 @@ function mergeMountedOptions(...fragments: readonly Partial<MountedOptions>[]): 
       continue;
     }
     const acc: NonNullable<Options["hooks"]> = merged.hooks ?? {};
-    for (const [event, matchers] of Object.entries(hooks) as [HookEvent, HookCallbackMatcher[] | undefined][]) {
-      acc[event] = [...(acc[event] ?? []), ...(matchers ?? [])];
+    for (const event of HOOK_EVENTS) {
+      const matchers = hooks[event];
+      if (matchers !== undefined) {
+        acc[event] = [...(acc[event] ?? []), ...matchers];
+      }
     }
     merged.hooks = acc;
   }

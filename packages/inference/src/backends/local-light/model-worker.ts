@@ -123,5 +123,6 @@ async function main(port: MessagePort, options: LocalLightWorkerOptions): Promis
 }
 
 if (parentPort !== null) {
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- law 1: `workerData` arrives untyped from this worker's own spawner (UNSAFE_CAST_HOMES)
   await main(parentPort, workerData as LocalLightWorkerOptions);
 }

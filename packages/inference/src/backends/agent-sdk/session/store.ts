@@ -33,7 +33,7 @@ function composite(key: SessionKey): string {
 }
 
 function canReplace(store: SessionStore): store is ReplaceableSessionStore {
-  return typeof (store as Partial<ReplaceableSessionStore>).replace === "function";
+  return "replace" in store && typeof store.replace === "function";
 }
 
 /**

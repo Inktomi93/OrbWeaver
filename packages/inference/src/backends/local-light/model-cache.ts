@@ -317,8 +317,7 @@ function createMemo<T, K extends string>(
     }
     return entry;
   };
-  const memo = ((key: K): Promise<T> => getEntry(key).promise) as ModelMemo<T, K>;
-  memo.withLease = async <R>(key: K, use: (value: T) => Promise<R>): Promise<R> => {
+  const withLease = async <R>(key: K, use: (value: T) => Promise<R>): Promise<R> => {
     const entry = getEntry(key);
     entry.refs += 1;
     try {
@@ -328,8 +327,8 @@ function createMemo<T, K extends string>(
       disposeEntry(entry);
     }
   };
-  memo.failed = (key: K): boolean => failedIds.has(key);
-  memo.markFailed = (key: K): void => {
+  const failed = (key: K): boolean => failedIds.has(key);
+  const markFailed = (key: K): void => {
     failedIds.add(key);
     const entry = entries.get(key);
     if (entry !== undefined) {
@@ -338,7 +337,11 @@ function createMemo<T, K extends string>(
       disposeEntry(entry);
     }
   };
-  return memo;
+  const memo = (key: K): Promise<T> => getEntry(key).promise;
+  memo.withLease = withLease;
+  memo.failed = failed;
+  memo.markFailed = markFailed;
+  return memo satisfies ModelMemo<T, K>;
 }
 
 /**
@@ -622,7 +625,8 @@ export function createModelCache(config: ModelCacheConfig): LocalLightModelCache
         return await refuseEncoder(model, head.reason, id, log);
       }
       const scorer = head.value;
-      const hiddenSize: unknown = (model.config as { hidden_size?: unknown }).hidden_size;
+      // transformers' `PretrainedConfig` declares no `hidden_size`, though every encoder config carries one.
+      const hiddenSize: unknown = "hidden_size" in model.config ? model.config.hidden_size : undefined;
       if (hiddenSize !== scorer.inputDim) {
         const refusal = rerankLoadError(id, `the encoder's hidden size ${String(hiddenSize)} does not feed the ${String(scorer.inputDim)}-wide scoring head`);
         return await refuseEncoder(model, refusal, id, log);

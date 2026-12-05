@@ -6,6 +6,7 @@
 
 import { toError } from "@orb/kit/error-message";
 import { isFetchFailure } from "@orb/kit/fetch-failure";
+import { isPlainObject } from "@orb/kit/guards";
 import type { Reachability } from "#contract";
 import { ProviderError } from "#contract";
 import type { ProbeTarget, ReachabilityDeps, ReachabilityProber, SleepTarget } from "#src/contract/openai-backend.ts";
@@ -31,11 +32,7 @@ function sleepUrl(baseUrl: string, path: string): string {
 
 /** vLLM answers `{ "is_sleeping": true }`; any truthy `is_sleeping`/`sleeping` reads asleep. */
 function readsAsleep(json: unknown): boolean {
-  if (json === null || typeof json !== "object") {
-    return false;
-  }
-  const record = json as Record<string, unknown>;
-  return record["is_sleeping"] === true || record["sleeping"] === true;
+  return isPlainObject(json) && (json["is_sleeping"] === true || json["sleeping"] === true);
 }
 
 function wakeAborted(cause?: unknown): ProviderError {

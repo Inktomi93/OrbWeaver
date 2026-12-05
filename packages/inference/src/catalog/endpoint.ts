@@ -18,7 +18,7 @@ import type { EndpointFetchArgs } from "../contract/catalog.ts";
 import { assertNever, ProviderError } from "../contract/errors.ts";
 import type { FetchJsonArgs, FetchJsonResult } from "../contract/http.ts";
 import type { EndpointModel } from "../contract/runtime.ts";
-import { listedIdSchema } from "../contract/runtime.ts";
+import { listedIdSchema, serverDefaultValueSchema } from "../contract/runtime.ts";
 import type { UnknownModalities } from "./rows.ts";
 import { decodeRows, reportSkipped, reportUnknownModalities } from "./rows.ts";
 
@@ -866,12 +866,13 @@ function ollamaFacts(args: EndpointFetchArgs, model: string, show: z.infer<typeo
   const capabilities = show?.capabilities;
   const kind = ollamaKind(capabilities);
   if (kind !== "generation" || capabilities === undefined) {
+    const dims = POSITIVE_INT.safeParse(width);
     // Every architecture states an `embedding_length` (a chat model's is its hidden width), so it is a vector
     // width only where the capabilities do not say the model generates. The embed route truncates an input to the
     // same window, so a stated one is the embedder's input limit.
     return {
       ...window,
-      embeddingDims: POSITIVE_INT.safeParse(width).success ? (width as number) : undefined,
+      embeddingDims: dims.success ? dims.data : undefined,
       embedInputTokens: kind === "embedding" ? (window.contextLength ?? undefined) : undefined,
       kind,
     };
@@ -947,13 +948,14 @@ function modalitiesOf(flags: { readonly vision?: boolean | undefined; readonly v
   return ["text", ...(flags.vision === true ? ["image" as const] : []), ...(flags.video === true ? ["video" as const] : [])];
 }
 
-const SERVER_DEFAULT_VALUE = z.union([z.number(), z.string(), z.boolean(), z.array(z.string())]);
-
 /** The launch sampler defaults, keeping the scalar and string-list values (nested blocks such as `lora` objects
  *  are not a knob default). */
 function serverDefaultsOf(params: Readonly<Record<string, unknown>> | undefined): EndpointModel["serverDefaults"] {
-  const kept = Object.entries(params ?? {}).filter(([, value]) => SERVER_DEFAULT_VALUE.safeParse(value).success);
-  return kept.length === 0 ? undefined : (Object.fromEntries(kept) as NonNullable<EndpointModel["serverDefaults"]>);
+  const kept = Object.entries(params ?? {}).flatMap(([key, value]) => {
+    const parsed = serverDefaultValueSchema.safeParse(value);
+    return parsed.success ? [[key, parsed.data] as const] : [];
+  });
+  return kept.length === 0 ? undefined : Object.fromEntries(kept);
 }
 
 interface LlamaCppServerFacts {

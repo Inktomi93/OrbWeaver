@@ -40,6 +40,7 @@
 // exposes no post-convert hook: the request body is parsed ONCE, shaped, captured, re-serialised.
 
 import type { BuddyStepRef } from "@orb/contracts/inference";
+import { isPlainObject } from "@orb/kit/guards";
 import type { ChatId } from "@orb/kit/ids";
 import { parseJsonText } from "@orb/kit/json";
 import type { ProviderScrubSet, Resolved, ResponseMap, WireCaptureScope, WireCaptureSink } from "#contract";
@@ -174,10 +175,13 @@ function withResponseMap(base: FullResponseMap, override: ResponseMap | undefine
 function readPath(root: unknown, path: string): unknown {
   let cur: unknown = root;
   for (const seg of path.split(".")) {
-    if (cur === null || typeof cur !== "object") {
+    if (Array.isArray(cur)) {
+      cur = cur[Number(seg)];
+    } else if (isPlainObject(cur)) {
+      cur = cur[seg];
+    } else {
       return;
     }
-    cur = (cur as Record<string, unknown>)[seg];
   }
   return cur;
 }
