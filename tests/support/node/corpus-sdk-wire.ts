@@ -2,6 +2,7 @@
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import type { AgentSdkSpawn } from "@orb/inference";
 import { z } from "zod";
+import { createSeededIds } from "../iso/ids.ts";
 import {
   CORPUS_SDK_DEFER_EXIT,
   CORPUS_SDK_EMPTY,
@@ -12,6 +13,10 @@ import {
   CORPUS_SDK_REUSE,
 } from "./corpus-sdk-protocol.ts";
 import { createSdkProcessSpawner } from "./sdk-process.ts";
+
+// The executable's session and frame uuids are withheld from publication as private, so they count in their own band and
+// never equal a public id the root mints from the low band, whatever the number of frame names the child registers.
+const SDK_EXECUTABLE_ID_CURSOR = 2 ** 31;
 
 const receiptSchema = z.object({ sessionId: z.uuid(), resume: z.uuid().nullable(), frames: z.array(z.json()), prompt: z.string() });
 
@@ -25,7 +30,11 @@ export function createCorpusSdkExecution(controls: { readonly deferHoldExit?: bo
   readonly eof: Promise<void>;
   readonly releaseHeldExit: () => void;
 } {
-  const execute = createSdkProcessSpawner(new URL("./corpus-sdk-child.ts", import.meta.url), controls.deferHoldExit === true ? [CORPUS_SDK_DEFER_EXIT] : []);
+  const execute = createSdkProcessSpawner(
+    new URL("./corpus-sdk-child.ts", import.meta.url),
+    controls.deferHoldExit === true ? [CORPUS_SDK_DEFER_EXIT] : [],
+    createSeededIds(SDK_EXECUTABLE_ID_CURSOR),
+  );
   const receipts: z.infer<typeof receiptSchema>[] = [];
   const children: ChildProcessWithoutNullStreams[] = [];
   const closes: Promise<void>[] = [];
