@@ -6,6 +6,7 @@
 // accumulator Maps; atomic per-owner replace-write (one db.batch) so a read never sees a half-rebuilt owner.
 // Owner-scoping follows the same retained host/character cohort predicates as the live accounting writers.
 
+import type { TokenProvenance } from "@orb/contracts/chat";
 import { userIdSchema } from "@orb/contracts/identity";
 import type { ProviderId } from "@orb/contracts/inference";
 import { modelIdSchema, responseCacheSchema, storedGenerationUsageLegSchema } from "@orb/contracts/inference";
@@ -187,7 +188,7 @@ export async function scanMessages(db: Db, rooms: SQL, visit: (row: CanonMessage
              v.gen_started_at AS gs, v.gen_finished_at AS gf,
              v.model AS model, v.provider AS provider, v.reasoning AS reasoning,
              json_extract(v.metadata, '$.reasoning_duration') AS reasoningDur,
-             v.cost_usd AS cost, v.cache_read_tokens AS cacheR, v.cache_write_tokens AS cacheW,
+             v.cost_usd AS cost, v.cost_provenance AS costProvenance, v.cache_read_tokens AS cacheR, v.cache_write_tokens AS cacheW,
              v.context_window AS ctx, v.idx AS selectedIdx,
              (SELECT COUNT(*) FROM message_variants vv WHERE vv.message_id = m.id) AS variantCount,
              v.metadata AS metadata,
@@ -267,6 +268,7 @@ async function scanImageSpend(db: Db, ownerId: UserId, a: Accums): Promise<void>
       model: sql<ModelId>`min(${imageryGenerations.model})`,
       provider: sql<ProviderId | null>`min(${imageryGenerations.provider})`,
       costUsd: sql<number | null>`min(${imageryGenerations.costUsd})`,
+      costProvenance: sql<TokenProvenance | null>`min(${imageryGenerations.costProvenance})`,
       createdAt: sql<number>`min(${imageryGenerations.createdAt})`,
       genTimeMs: sql<number | null>`min(${imageryGenerations.genTimeMs})`,
       count: sql<number>`count(*)`,
@@ -275,8 +277,8 @@ async function scanImageSpend(db: Db, ownerId: UserId, a: Accums): Promise<void>
     .innerJoin(assets, eq(assets.id, imageryGenerations.assetId))
     .where(eq(assets.ownerId, ownerId))
     .groupBy(sql`coalesce(${imageryGenerations.callId}, ${imageryGenerations.id})`);
-  for (const call of calls) {
-    foldSpend(imageGenerationSpendDelta({ ownerId, ...call, now: call.createdAt }), a);
+  for (const { costProvenance, ...call } of calls) {
+    foldSpend(imageGenerationSpendDelta({ ownerId, ...call, estimated: costProvenance === "estimated", now: call.createdAt }), a);
   }
 }
 
@@ -291,7 +293,8 @@ const ledgerRowColumns = {
 };
 type LedgerRow = { readonly ownerId: UserId } & Omit<typeof spendLedger.$inferSelect, "id" | "ownerId">;
 
-const ledgerCallDelta = (row: LedgerRow): SpendDelta => ledgerSpendDelta({ ownerId: row.ownerId, costUsd: row.costUsd, now: row.createdAt });
+const ledgerCallDelta = (row: LedgerRow): SpendDelta =>
+  ledgerSpendDelta({ ownerId: row.ownerId, costUsd: row.costUsd, estimated: row.estimated, now: row.createdAt });
 
 // A priced side call is owner and timeline spend; retired canon keeps the model bucket it was paid on. A kind added to
 // the tuple without an arm here fails `tsc`.
@@ -330,6 +333,7 @@ async function scanEmbeddingSpend(db: Db, ownerId: UserId, a: Accums): Promise<v
           provider: call.provider,
           promptTokens: call.promptTokens,
           costUsd: call.costUsd,
+          estimated: call.costProvenance === "estimated",
           now: call.createdAt,
         }),
         a,

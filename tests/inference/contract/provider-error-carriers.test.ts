@@ -7,7 +7,7 @@ import { expect, test } from "@orb/testkit/node";
 
 type Init = ConstructorParameters<typeof ProviderError>[0];
 
-const FINISHED_ITEM = { text: "A summary the batch finished.", usage: { tokensIn: 3, tokensOut: 2, costUsd: null } };
+const FINISHED_ITEM = { text: "A summary the batch finished.", usage: { tokensIn: 3, tokensOut: 2, costUsd: null, costProvenance: "unrecorded" } } as const;
 
 // One value for every field of the constructor's init, so a field added to it fails `tsc` here until it is given one.
 const FULL = {

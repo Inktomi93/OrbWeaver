@@ -56,6 +56,8 @@ const statsDeltaSchema = z.strictObject({
   costUsd: z.number().optional(),
   costSamples: z.number().optional(),
   notionalCostSamples: z.number().optional(),
+  // The part of `costUsd` a route's price estimated because the provider reported no cost.
+  estimatedCostUsd: z.number().optional(),
   genTimeMs: z.number().optional(),
   genSamples: z.number().optional(),
   reasoningGenerations: z.number().optional(),
@@ -100,6 +102,7 @@ const statsDeltaSchema = z.strictObject({
   modelCostUsd: z.number().optional(),
   modelCostSamples: z.number().optional(),
   modelNotionalCostSamples: z.number().optional(),
+  modelEstimatedCostUsd: z.number().optional(),
   modelCacheReadTokens: z.number().optional(),
   modelCacheWriteTokens: z.number().optional(),
 
@@ -122,6 +125,7 @@ export const SPEND_DELTA_FIELDS = [
   "costUsd",
   "costSamples",
   "notionalCostSamples",
+  "estimatedCostUsd",
   "modelGenerations",
   "modelGenSamples",
   "modelGenTimeMs",
@@ -138,6 +142,7 @@ export const SPEND_DELTA_FIELDS = [
   "modelTokensInEstimatedSamples",
   "modelCostSamples",
   "modelNotionalCostSamples",
+  "modelEstimatedCostUsd",
   "tokensOut",
   "tokensOutMeasuredSamples",
   "tokensOutEstimatedSamples",
@@ -162,6 +167,14 @@ export type SpendDelta = Pick<StatsDelta, "ownerId" | "bucketStart" | "model" | 
   readonly provider: ProviderId | null;
 };
 
+/** The delta keys one priced sample's estimated share fills; empty when the provider reported the cost. */
+function estimatedCostSlice(costUsd: number, estimated: boolean, model: boolean): Pick<SpendDelta, "estimatedCostUsd" | "modelEstimatedCostUsd"> {
+  if (!estimated) {
+    return {};
+  }
+  return { estimatedCostUsd: costUsd, ...(model ? { modelEstimatedCostUsd: costUsd } : {}) };
+}
+
 /** One image generation's spend: `count` pictures from one priced provider call, on one model bucket. The call
  *  is one timed sample, however many pictures it returned.
  *  @param costUsd - the call's reported cost; null when the provider reports none (generations still count).
@@ -171,6 +184,8 @@ export function imageGenerationSpendDelta(args: {
   readonly model: ModelId;
   readonly provider: ProviderId | null;
   readonly costUsd: number | null;
+  /** The provider reported no cost, so the route's price produced `costUsd`. */
+  readonly estimated: boolean;
   readonly count: number;
   readonly genTimeMs: number | null;
   readonly now: number;
@@ -184,7 +199,9 @@ export function imageGenerationSpendDelta(args: {
     modelGenerations: args.count,
     now: args.now,
     ...(args.genTimeMs !== null ? { modelGenTimeMs: args.genTimeMs, modelGenSamples: 1 } : {}),
-    ...(args.costUsd !== null ? { costUsd: args.costUsd, costSamples: 1, modelCostUsd: args.costUsd, modelCostSamples: 1 } : {}),
+    ...(args.costUsd !== null
+      ? { costUsd: args.costUsd, costSamples: 1, modelCostUsd: args.costUsd, modelCostSamples: 1, ...estimatedCostSlice(args.costUsd, args.estimated, true) }
+      : {}),
   };
 }
 
@@ -201,6 +218,8 @@ export interface LedgerSpend {
   readonly kind: Exclude<SpendLedgerKind, typeof RETIRED_CANON_KIND>;
   readonly ownerId: UserId;
   readonly costUsd: number;
+  /** The provider reported no cost, so the route's price produced `costUsd`. */
+  readonly estimated: boolean;
   readonly now: number;
 }
 
@@ -211,6 +230,7 @@ export interface RetiredSpend {
   readonly model: ModelId | null;
   readonly provider: ProviderId | null;
   readonly notional: boolean;
+  readonly estimated: boolean;
   readonly now: number;
 }
 
@@ -237,7 +257,7 @@ export type RecordLedgerSpend<Batch, Db> = (batch: Batch, db: Db, spend: LedgerS
 
 /** One priced ledger entry (a compaction pass, an image prompt's extraction or caption): the cost on the owner and
  *  timeline grains only (no character, no model rollup, no turn counters), so a quiet call's spend stays visible. */
-export function ledgerSpendDelta(args: Pick<LedgerSpend, "ownerId" | "costUsd" | "now">): SpendDelta {
+export function ledgerSpendDelta(args: Pick<LedgerSpend, "ownerId" | "costUsd" | "estimated" | "now">): SpendDelta {
   return {
     ownerId: args.ownerId,
     characterId: null,
@@ -246,6 +266,7 @@ export function ledgerSpendDelta(args: Pick<LedgerSpend, "ownerId" | "costUsd" |
     provider: null,
     costUsd: args.costUsd,
     costSamples: 1,
+    ...estimatedCostSlice(args.costUsd, args.estimated, false),
     lastAt: args.now,
     now: args.now,
   };
@@ -265,6 +286,7 @@ export function retiredCanonSpendDelta(spend: RetiredSpend): SpendDelta {
     costUsd: spend.costUsd,
     costSamples: 1,
     ...(notional > 0 ? { notionalCostSamples: notional } : {}),
+    ...estimatedCostSlice(spend.costUsd, spend.estimated, spend.model !== null),
     ...(spend.model === null ? {} : { modelCostUsd: spend.costUsd, modelCostSamples: 1, ...(notional > 0 ? { modelNotionalCostSamples: notional } : {}) }),
     lastAt: spend.now,
     now: spend.now,
@@ -278,6 +300,8 @@ export function embeddingSpendDelta(args: {
   readonly provider: ProviderId;
   readonly promptTokens: number | null;
   readonly costUsd: number | null;
+  /** The provider reported no cost, so the route's price produced `costUsd`. */
+  readonly estimated: boolean;
   readonly now: number;
 }): SpendDelta {
   return {
@@ -298,7 +322,9 @@ export function embeddingSpendDelta(args: {
           modelTokensIn: args.promptTokens,
           modelTokensInMeasuredSamples: 1,
         }),
-    ...(args.costUsd === null ? {} : { costUsd: args.costUsd, costSamples: 1, modelCostUsd: args.costUsd, modelCostSamples: 1 }),
+    ...(args.costUsd === null
+      ? {}
+      : { costUsd: args.costUsd, costSamples: 1, modelCostUsd: args.costUsd, modelCostSamples: 1, ...estimatedCostSlice(args.costUsd, args.estimated, true) }),
   };
 }
 
@@ -348,6 +374,7 @@ export function generationObservationSpendDelta(args: {
           ...(leg.wire === "agent-sdk" ? { notionalCostSamples: sign, modelNotionalCostSamples: sign } : {}),
           modelCostUsd: sign * leg.costUsd,
           modelCostSamples: sign,
+          ...estimatedCostSlice(sign * leg.costUsd, leg.costProvenance === "estimated", true),
         }),
     ...(leg.cacheReadTokens === null ? {} : { cacheReadTokens: sign * leg.cacheReadTokens, modelCacheReadTokens: sign * leg.cacheReadTokens }),
     ...(leg.cacheWriteTokens === null ? {} : { cacheWriteTokens: sign * leg.cacheWriteTokens, modelCacheWriteTokens: sign * leg.cacheWriteTokens }),
@@ -371,9 +398,11 @@ export function variantUsageLegDelta(args: {
   tokens.costUsd = undefined;
   tokens.costSamples = undefined;
   tokens.notionalCostSamples = undefined;
+  tokens.estimatedCostUsd = undefined;
   tokens.modelCostUsd = undefined;
   tokens.modelCostSamples = undefined;
   tokens.modelNotionalCostSamples = undefined;
+  tokens.modelEstimatedCostUsd = undefined;
   tokens.cacheReadTokens = undefined;
   tokens.cacheWriteTokens = undefined;
   tokens.modelCacheReadTokens = undefined;
@@ -547,6 +576,8 @@ export interface ExtraStats {
   reasoningMs: number;
   /** Partial compatible priced subtotal; missing prices are omitted. Null when unavailable or incompatible. */
   costUsd: number | null;
+  /** The part of `costUsd` a route's price estimated; `null` exactly when `costUsd` is. */
+  estimatedCostUsd: number | null;
   forkedChats: number;
   variantMessages: number;
   throughputTps: number;
@@ -637,6 +668,8 @@ export interface ModelStatRow {
   p90TtftMs: number | null;
   throughputTps: number | null;
   costUsd: number | null;
+  /** The part of `costUsd` a route's price estimated; `null` exactly when `costUsd` is. */
+  estimatedCostUsd: number | null;
 }
 
 /** One paid embedding or rerank call from the owner's `embedding_calls` history, with the connection's current label. */
@@ -685,6 +718,8 @@ export interface WrappedSummary {
   swipes: number;
   genTimeMs: number;
   costUsd: number | null;
+  /** The part of `costUsd` a route's price estimated; `null` exactly when `costUsd` is. */
+  estimatedCostUsd: number | null;
   avgSwipeDepth: number;
   swipeRate: number;
   forkedChats: number;
@@ -712,6 +747,7 @@ export interface LatencyStats {
 const extraStatsSchema = z.strictObject({
   reasoningMs: z.number(),
   costUsd: z.number().nullable(),
+  estimatedCostUsd: z.number().nullable(),
   forkedChats: z.number(),
   variantMessages: z.number(),
   throughputTps: z.number(),
@@ -785,6 +821,7 @@ export const modelStatRowSchema = z.strictObject({
   p90TtftMs: z.number().nullable(),
   throughputTps: z.number().nullable(),
   costUsd: z.number().nullable(),
+  estimatedCostUsd: z.number().nullable(),
 }) satisfies z.ZodType<ModelStatRow>;
 
 export const embeddingCallRowSchema = z.strictObject({
@@ -829,6 +866,7 @@ export const wrappedSummarySchema = z.strictObject({
   swipes: z.number(),
   genTimeMs: z.number(),
   costUsd: z.number().nullable(),
+  estimatedCostUsd: z.number().nullable(),
   avgSwipeDepth: z.number(),
   swipeRate: z.number(),
   forkedChats: z.number(),

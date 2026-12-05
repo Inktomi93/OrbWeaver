@@ -452,6 +452,7 @@ function generatedRowEconomics(
   tokensOut: number | null;
   tokenProvenance: TokenProvenance;
   costUsd: number | null;
+  costProvenance: TokenProvenance;
   cacheReadTokens: number | null;
   cacheWriteTokens: number | null;
   contextWindow: number | null;
@@ -471,6 +472,7 @@ function generatedRowEconomics(
     // sample; absence on both axes is the only unrecorded state.
     tokenProvenance: e?.tokenProvenance ?? (tokensIn !== null || tokensOut !== null ? "measured" : "unrecorded"),
     costUsd: e?.costUsd ?? null,
+    costProvenance: e?.costProvenance ?? "unrecorded",
     cacheReadTokens: e?.cacheReadTokens ?? null,
     cacheWriteTokens: e?.cacheWriteTokens ?? null,
     contextWindow: e?.contextWindow ?? null,

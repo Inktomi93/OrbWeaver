@@ -364,7 +364,7 @@ test("the walk reads an open ask past a page of compactions, and a tool entry or
     throw new Error("the hatch made no agent principal");
   }
   const owner = { ownerUserId: principal.userId, agentUserId };
-  const usage = { tokensIn: 100, tokensOut: 10, costUsd: null };
+  const usage = { tokensIn: 100, tokensOut: 10, costUsd: null, costProvenance: "unrecorded" } as const;
   const compaction = { kind: "compaction" as const, summary: "Waiting on the city.", openState: "Waiting.", throughSeq: 1, manual: false, usage };
   const asked = (toolCallId: ToolCallId): Extract<BuddyLoopEntryWrite, { readonly kind: "assistant" }> => ({
     kind: "assistant",
@@ -419,7 +419,7 @@ test("the walk reads an open ask past a page of compactions, and a tool entry or
   await appendLoopEntries(held.db, { owner, branchId: second }, [{ kind: "user", text: "Never mind." }], 4);
   expect(await sessionAsks(held.db, secondScope)).toBe(false);
 
-  const usageRow = { tokensIn: 1, tokensOut: 1, costUsd: null };
+  const usageRow = { tokensIn: 1, tokensOut: 1, costUsd: null, costProvenance: "unrecorded" } as const;
   const refused = { kind: "compaction-refused" as const, manual: false, usage: usageRow };
   const answer = (toolCallId: ToolCallId): BuddyLoopEntryWrite => ({
     kind: "tool",
@@ -475,7 +475,7 @@ test("a non-ask call is no question, a live pending ask waits without a record, 
   }
   const owner = { ownerUserId: principal.userId, agentUserId };
   const scope = { ownerUserId: principal.userId, branchId: sessionId };
-  const usageRow = { tokensIn: 1, tokensOut: 1, costUsd: null };
+  const usageRow = { tokensIn: 1, tokensOut: 1, costUsd: null, costProvenance: "unrecorded" } as const;
 
   // A recorded step whose call is not the ask tool is a build at work, never one waiting on its user.
   await appendLoopEntries(

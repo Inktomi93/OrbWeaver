@@ -13,7 +13,6 @@
 
 import type { ModelStatRow } from "@orb/contracts/stats";
 import { modelDisplayName } from "@orb/kit/model-name";
-import { formatUsd } from "@orb/kit/strings";
 import { BarList } from "@orb/ui/bar-list";
 import { Row, Section, Stack } from "@orb/ui/layout";
 import { ListRow } from "@orb/ui/list-row";
@@ -42,6 +41,7 @@ import {
   formatAccountingLabel,
   formatCompact,
   formatCompactNoun,
+  formatCost,
   formatCostLabel,
   formatMs,
   formatThroughput,
@@ -108,12 +108,13 @@ function ModelsBody(): ReactElement {
                     subtitle={`${model.provider ?? "unknown"} · ${formatCompactNoun(model.generations, "generation", "generations")} · ${model.charactersUsedWith === 1 ? "1 character" : `${model.charactersUsedWith} characters`}`}
                     actions={
                       <Text voice="datumMono" whitespace="nowrap">
-                        {shownValue(formatTokens(model.tokensOut, model.tokensOutProvenance))} · {shownValue(formatUsd(model.costUsd))}
+                        {shownValue(formatTokens(model.tokensOut, model.tokensOutProvenance))} · {shownValue(formatCost(model.costUsd, model.estimatedCostUsd))}
                       </Text>
                     }
                   />
                   <Text voice="gloss">
-                    Aggregate only · {formatAccountingLabel("Output tokens", model.tokensOut, model.tokensOutProvenance)} · {formatCostLabel(model.costUsd)}
+                    Aggregate only · {formatAccountingLabel("Output tokens", model.tokensOut, model.tokensOutProvenance)} ·{" "}
+                    {formatCostLabel(model.costUsd, model.estimatedCostUsd)}
                   </Text>
                   <ModelSpeed model={model} />
                 </Stack>
@@ -168,7 +169,8 @@ function EmbeddingCalls(): ReactElement | null {
                 subtitle={embeddingCallSubtitle(call)}
                 actions={
                   <Text voice="datumMono" whitespace="nowrap">
-                    {shownValue(formatTokens(call.totalTokens, "measured"))} · {shownValue(formatUsd(call.costUsd))}
+                    {shownValue(formatTokens(call.totalTokens, "measured"))} ·{" "}
+                    {shownValue(formatCost(call.costUsd, call.costProvenance === "estimated" ? call.costUsd : null))}
                   </Text>
                 }
               />

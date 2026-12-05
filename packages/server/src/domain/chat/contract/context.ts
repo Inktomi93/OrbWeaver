@@ -203,6 +203,8 @@ export interface ExtractQuietParams {
 export interface ExtractQuietResult {
   readonly text: string;
   readonly costUsd: number | null;
+  /** The provider reported no cost, so the route's price produced `costUsd`. */
+  readonly estimated: boolean;
 }
 export type ExtractQuiet = (p: ExtractQuietParams) => Promise<ExtractQuietResult>;
 
@@ -224,7 +226,7 @@ export interface ExtractQuietDeps {
 /** A QUIET, non-canon generation through the chat's OWN resolved connection/model — NOT the summarizer rail
  *  (`ExtractQuiet`/`summarize`), NOT a chat turn. The one seam managed compaction uses to build its marker
  *  through the same model the chat talks to. Commits NO canon, emits NO bus turn events, spawns NO ghost row;
- *  it streams `runChatTurn` and reduces to `{text, costUsd}`. The caller passes the chat's RESOLVED connection
+ *  it streams `runChatTurn` and reduces to `{text, costUsd, estimated}`. The caller passes the chat's RESOLVED connection
  *  (source-agnostic — whatever the API/runner axis resolves to); a backend that can't serve it surfaces as the
  *  normal resolved-connection/provider failure, never a branch. `systemPrompt` is the static instruction; the
  *  span text rides as one user message; `intent` tunes temp/output length (a low-temp, bounded generation).
@@ -242,6 +244,8 @@ export interface QuietGenerateParams {
 interface QuietGenerateResult {
   readonly text: string;
   readonly costUsd: number | null;
+  /** The provider reported no cost, so the route's price produced `costUsd`. */
+  readonly estimated: boolean;
 }
 export type QuietGenerate = (p: QuietGenerateParams) => Promise<QuietGenerateResult>;
 

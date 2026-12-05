@@ -18,7 +18,7 @@ import type { TokenDetails } from "@orb/contracts/inference";
 import type { CharacterRowIdentity, EmbeddingCallRow } from "@orb/contracts/stats";
 import type { CharacterId, PersonaId } from "@orb/kit/ids";
 import { modelDisplayName } from "@orb/kit/model-name";
-import { NO_VALUE } from "@orb/kit/strings";
+import { formatUsd, NO_VALUE } from "@orb/kit/strings";
 import type { TimeLib } from "@orb/kit/time";
 import { MS_PER_HOUR, MS_PER_MINUTE, MS_PER_SECOND } from "@orb/kit/time";
 import type { BarListItem } from "@orb/ui/bar-list";
@@ -90,9 +90,23 @@ export function formatAccountingLabel(label: string, value: number | null, prove
   return `${label} · ${ACCOUNTING_ORIGINS[origin]}`;
 }
 
-/** Dollar presence cannot distinguish a reported price, configured estimate or subscription notional. */
-export function formatCostLabel(value: number | null): string {
-  return value === null ? "Cost · Unavailable" : "Cost";
+/** A cost total, marked {@link APPROX_DATES_MARK} when any part of it was priced from a route's price rather than reported by the provider. */
+export function formatCost(value: number | null, estimatedUsd: number | null): string {
+  return value !== null && (estimatedUsd ?? 0) > 0 ? `${APPROX_DATES_MARK}${formatUsd(value)}` : formatUsd(value);
+}
+
+/** The cost label names how much of the total is estimated: all of it, a stated share, or none. */
+export function formatCostLabel(value: number | null, estimatedUsd: number | null): string {
+  if (value === null) {
+    return "Cost · Unavailable";
+  }
+  const estimated = estimatedUsd ?? 0;
+  if (estimated <= 0) {
+    return "Cost";
+  }
+  return estimated >= value
+    ? `Cost · ${ACCOUNTING_ORIGINS.estimated}`
+    : `Cost · includes ${APPROX_DATES_MARK}${formatUsd(estimated)} ${ACCOUNTING_ORIGINS.estimated.toLowerCase()}`;
 }
 
 /** A human duration: `340ms` · `1.2s` · `3m 20s` · `2h 5m`. Rounding at a unit boundary CARRIES into the

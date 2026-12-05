@@ -269,12 +269,23 @@ test("new-slot + swipe + continue + reviewed impersonate commit: no drift vs rec
         tokensOutMeasuredSamples: row.tokensOutMeasuredSamples + 1,
         costUsd: row.costUsd + 0.000_016,
         costSamples: row.costSamples + 1,
+        // The provider reported no cost for the draft, so the route's price produced it.
+        estimatedCostUsd: row.estimatedCostUsd + 0.000_016,
       })),
     );
   }
   const observedDraft = await h.root.db.select().from(chatGenerationObservations).where(eq(chatGenerationObservations.chatId, h.chatId));
   expect(observedDraft).toMatchObject([
-    { funderUserId: h.owner.userId, connectionId: connection.id, sourceMessageId: null, sourceVariantId: null, tokensIn: 4, tokensOut: 6, costUsd: 0.000_016 },
+    {
+      funderUserId: h.owner.userId,
+      connectionId: connection.id,
+      sourceMessageId: null,
+      sourceVariantId: null,
+      tokensIn: 4,
+      tokensOut: 6,
+      costUsd: 0.000_016,
+      costProvenance: "estimated",
+    },
   ]);
   expect(observedDraft).toHaveLength(1);
   expect(await h.root.db.select().from(messages).where(eq(messages.chatId, h.chatId)).orderBy(messages.seq)).toEqual(canonBeforeDraft);
@@ -291,7 +302,11 @@ test("new-slot + swipe + continue + reviewed impersonate commit: no drift vs rec
   }
   // Live inverses and a canon rebuild accumulate USD doubles in different orders.
   expect(characterAfter.costUsd).toBeCloseTo(characterBefore.costUsd, 12);
-  expect(reconciledDraft).toEqual({ ...afterDraft, characters: [{ ...characterBefore, costUsd: characterAfter.costUsd }] });
+  expect(characterAfter.estimatedCostUsd).toBeCloseTo(characterBefore.estimatedCostUsd, 12);
+  expect(reconciledDraft).toEqual({
+    ...afterDraft,
+    characters: [{ ...characterBefore, costUsd: characterAfter.costUsd, estimatedCostUsd: characterAfter.estimatedCostUsd }],
+  });
   const committed = await h.root.services.chat.commitMessage({ principal: h.owner, chatId: h.chatId, content: draft });
   expect(committed.aborted).toBe(false);
   expect(committed.messages).toMatchObject([{ role: "user", content: draft, authorUserId: h.owner.userId }]);

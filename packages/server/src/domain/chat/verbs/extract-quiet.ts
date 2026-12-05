@@ -116,6 +116,6 @@ export function createExtractQuiet(input: DbAssemblyInput<ExtractQuietDeps>): Ex
       signal: p.signal,
     });
     const item = res.items[0];
-    return { text: (item?.text ?? "").trim(), costUsd: item?.usage.costUsd ?? null };
+    return { text: (item?.text ?? "").trim(), costUsd: item?.usage.costUsd ?? null, estimated: item?.usage.costProvenance === "estimated" };
   };
 }

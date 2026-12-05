@@ -2,7 +2,7 @@
 // (the `ExtractQuiet`/`postNarratorMessage` Principal-less precedent), NOT a ChatService verb: it takes no
 // principal (its one caller — managed compaction — resolves authority/connection upstream). It runs a bounded
 // generation through the chat's OWN resolved connection via the injected `runChatTurn` role, reducing the stream
-// to `{text, costUsd}`. It COMMITS NOTHING (no canon slot/variant), EMITS NOTHING (no turnStarted/delta/
+// to `{text, costUsd, estimated}`. It COMMITS NOTHING (no canon slot/variant), EMITS NOTHING (no turnStarted/delta/
 // turnCompleted bus events, no ghost row), and RESUMES NOTHING it must clean up — the stateful backend keys its
 // resume cache by chatId, so a quiet generation reuses the chat's session read-only (no session mutation here).
 //
@@ -95,6 +95,7 @@ export function createQuietGenerate(deps: QuietGenerateDeps): QuietGenerate {
 
     let text = "";
     let costUsd: number | null = null;
+    let estimated = false;
     for await (const chunk of stream) {
       if (chunk.kind === "text") {
         text += chunk.text;
@@ -103,9 +104,10 @@ export function createQuietGenerate(deps: QuietGenerateDeps): QuietGenerate {
         // string — never null); economics carry the spend.
         text = chunk.economics.content;
         costUsd = chunk.economics.costUsd ?? null;
+        estimated = chunk.economics.costProvenance === "estimated";
       }
       // reasoning chunks are ignored — a marker generation has no reasoning surface.
     }
-    return { text: text.trim(), costUsd };
+    return { text: text.trim(), costUsd, estimated };
   };
 }

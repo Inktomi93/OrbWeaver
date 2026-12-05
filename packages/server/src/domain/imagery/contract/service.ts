@@ -122,7 +122,7 @@ export interface ImageryContext {
     readonly subjectCharacterId?: CharacterId | undefined;
     readonly timeZone?: IanaTimeZone | undefined;
     readonly signal: AbortSignal;
-  }) => Promise<{ readonly text: string; readonly costUsd: number | null }>;
+  }) => Promise<{ readonly text: string; readonly costUsd: number | null; readonly estimated: boolean }>;
   /** ⑫ — the run-as principal's per-mode EXTRACTION instruction: the mode's `UserSettings.prose` slot override
    *  ⊕ the shipped `@orb/contracts/imagery` catalog default (unset ⇒ byte-identical). Wired at compose
    *  off `settings.loadUserSettings` (the FOREIGN-inputs seam — imagery delegates the settings read). */
@@ -141,7 +141,7 @@ export interface ImageryContext {
     readonly bytes: Uint8Array;
     readonly instruction: string;
     readonly signal: AbortSignal;
-  }) => Promise<{ readonly text: string; readonly costUsd: number | null }>;
+  }) => Promise<{ readonly text: string; readonly costUsd: number | null; readonly estimated: boolean }>;
   /** Owner-gated byte read of the caller's OWN asset (B3 avatar reference + editImage source) — assets'
    *  `readOwnedAssetBytes` (EC-B). Throws assets' not-found on non-owned; imagery does not re-gate. */
   readonly readAsset: ReadOwnedAssetBytes;

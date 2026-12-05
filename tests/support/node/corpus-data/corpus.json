@@ -14384,6 +14384,7 @@
       {
         "reasoningMs": 0,
         "costUsd": 0.000644,
+        "estimatedCostUsd": 0.000644,
         "forkedChats": 2,
         "variantMessages": 1,
         "throughputTps": 0,
@@ -14422,6 +14423,7 @@
         "swipes": 2,
         "genTimeMs": 0,
         "costUsd": 0.000644,
+        "estimatedCostUsd": 0.000644,
         "avgSwipeDepth": 0,
         "swipeRate": 0.03333333333333333,
         "forkedChats": 2,
@@ -14441,7 +14443,8 @@
           "avgTtftMs": 0,
           "p90TtftMs": 0,
           "throughputTps": null,
-          "costUsd": null
+          "costUsd": null,
+          "estimatedCostUsd": null
         },
         {
           "model": "corpus-image-v1",
@@ -14454,7 +14457,8 @@
           "avgTtftMs": null,
           "p90TtftMs": null,
           "throughputTps": null,
-          "costUsd": null
+          "costUsd": null,
+          "estimatedCostUsd": null
         },
         {
           "model": "corpus-lifecycle-text-v1",
@@ -14467,7 +14471,8 @@
           "avgTtftMs": 0,
           "p90TtftMs": 0,
           "throughputTps": null,
-          "costUsd": 0.000353
+          "costUsd": 0.000353,
+          "estimatedCostUsd": 0.000353
         },
         {
           "model": "corpus-output-image-v1",
@@ -14480,7 +14485,8 @@
           "avgTtftMs": null,
           "p90TtftMs": null,
           "throughputTps": null,
-          "costUsd": null
+          "costUsd": null,
+          "estimatedCostUsd": null
         },
         {
           "model": "corpus-rpg-round-v1",
@@ -14493,7 +14499,8 @@
           "avgTtftMs": 0,
           "p90TtftMs": 0,
           "throughputTps": null,
-          "costUsd": null
+          "costUsd": null,
+          "estimatedCostUsd": null
         },
         {
           "model": "corpus-rpg-recursion-v1",
@@ -14506,7 +14513,8 @@
           "avgTtftMs": 0,
           "p90TtftMs": 0,
           "throughputTps": null,
-          "costUsd": null
+          "costUsd": null,
+          "estimatedCostUsd": null
         },
         {
           "model": "corpus-output-edit-v1",
@@ -14519,7 +14527,8 @@
           "avgTtftMs": null,
           "p90TtftMs": null,
           "throughputTps": null,
-          "costUsd": null
+          "costUsd": null,
+          "estimatedCostUsd": null
         },
         {
           "model": "ledger/native-connection",
@@ -14532,7 +14541,8 @@
           "avgTtftMs": 0,
           "p90TtftMs": 0,
           "throughputTps": null,
-          "costUsd": 0.000011
+          "costUsd": 0.000011,
+          "estimatedCostUsd": 0.000011
         },
         {
           "model": "corpus-embed-v2",
@@ -14545,7 +14555,8 @@
           "avgTtftMs": null,
           "p90TtftMs": null,
           "throughputTps": null,
-          "costUsd": null
+          "costUsd": null,
+          "estimatedCostUsd": null
         }
       ]
     ],

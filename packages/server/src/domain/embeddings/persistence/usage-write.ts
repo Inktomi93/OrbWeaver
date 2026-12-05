@@ -53,6 +53,7 @@ export async function appendEmbeddingBatch(
       provider: invocation.providerId,
       promptTokens: fact.usage.promptTokens,
       costUsd: fact.cost.costUsd,
+      estimated: fact.cost.costProvenance === "estimated",
       now,
     }),
   );

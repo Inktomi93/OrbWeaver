@@ -179,6 +179,7 @@ function appendRetirement(batch: BatchStmt[], db: Db, plan: OwnerRetirement, idS
         model: spend.model,
         provider: spend.model === null ? null : spend.provider,
         notional: spend.notional,
+        estimated: spend.estimated,
       }),
     );
   }
@@ -372,6 +373,7 @@ function appendAdmission(batch: BatchStmt[], db: Db, plan: OwnerRetirement, mint
               sql`${spendLedger.model} IS ${spend.model}`,
               sql`${spendLedger.provider} IS ${provider}`,
               eq(spendLedger.notional, spend.notional),
+              eq(spendLedger.estimated, spend.estimated),
             )} ORDER BY ${spendLedger.id} LIMIT 1)`,
           ),
         ),

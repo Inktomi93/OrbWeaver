@@ -31,7 +31,7 @@ import {
   buddyTraceInputSchema,
   buddyTraceReadSchema,
 } from "@orb/contracts/buddy";
-import { toolCallIdSchema } from "@orb/contracts/chat";
+import { tokenProvenanceSchema, toolCallIdSchema } from "@orb/contracts/chat";
 import { agentActionSchema } from "@orb/contracts/identity";
 import { connectionDraftCheckSchema, modelIdSchema, tokenPricingSchema } from "@orb/contracts/inference";
 import type { PluginBudgetUse, PluginOwnerBudgets } from "@orb/contracts/plugin";
@@ -203,7 +203,12 @@ const contextViewSchema = z.strictObject({
   fill: z.number().nullable(),
 }) satisfies z.ZodType<BuddyContextView>;
 
-const usageSchema = z.strictObject({ tokensIn: z.number().nullable(), tokensOut: z.number().nullable(), costUsd: z.number().nullable() });
+const usageSchema = z.strictObject({
+  tokensIn: z.number().nullable(),
+  tokensOut: z.number().nullable(),
+  costUsd: z.number().nullable(),
+  costProvenance: tokenProvenanceSchema,
+});
 
 const loopEntrySchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("user"), seq: z.number(), text: z.string() }),
