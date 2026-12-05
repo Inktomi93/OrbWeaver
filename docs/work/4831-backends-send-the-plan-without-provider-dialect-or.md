@@ -21,7 +21,7 @@ Owner asked "what other shapes are wrong" (deja:46c4a72e-b143-4127-90fd-269d7193
 
 ## Done when
 
-No backend reads a provider id, dialect or model family to decide a body, threshold, metadata reader or error class; each moved fact has a route feature or curated row and a case with a second server on the same wire; the responses runner raises the same own-server refusals as chat-completions; user extras and declared envelope keys pass through on every wire that has a body, with a witness, never filtered against a fixed key list. The ESLint rule from 4830 covers `packages/inference/src/backends/` too, red on a planted site.
+No backend reads a provider id, dialect or model family to decide a body, threshold, metadata reader or error class; each moved fact has a route feature or curated row and a case with a second server on the same wire; the responses runner raises the same own-server refusals as chat-completions; user extras and declared envelope keys pass through on every wire that has a body, with a witness, never filtered against a fixed key list. Provider metadata is one discriminated union keyed by wire (typed known fields per wire plus an opaque raw bag that keeps what is not yet modelled), read by route, so Google, OpenAI, DeepSeek and local servers keep their metadata and the stored reasoning meta has no vendor-named keys; owner asked for metadata that works the same across providers and local models (deja:46c4a72e-b143-4127-90fd-269d7193fc55). The ESLint rule from 4830 covers `packages/inference/src/backends/` too, red on a planted site.
 
 ## Evidence
 
