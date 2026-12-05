@@ -13,12 +13,19 @@
 //     format, with a compatibility warning for each of the first two;
 //   - service tier: `getArgs` refuses `flex` and `priority` on models the capability table does not list, but only for a
 //     tier passed as the typed `serviceTier` option. This package never passes it: a row-stated tier rides the row's
-//     `extras` and reaches the body ungated.
+//     `extras` and reaches the body ungated;
+//   - cache retention: `getArgs` removes `prompt_cache_retention` from any model with a stated reasoning-effort list
+//     (GPT-6 and later) and warns that `promptCacheOptions` is the control there;
+//   - reasoning effort: a GPT-6 model takes only its list (`none` through `max`, with `none` on gpt-6-sol and gpt-6-luna
+//     alone), so `getArgs` removes any other word from the body with a warning that names the list; an earlier model
+//     is not checked;
+//   - output cap: a reasoning model's `max_tokens` is written as `max_completion_tokens`, and any other model keeps
+//     `max_tokens`.
 //
 // The samplers are stated by a declared capability, so the funnel sends them and the SDK is the only gate in the way.
 // The compatible package's route over the same input is the control that the gate is the native factory's.
 import type { ProviderId, SamplingRangeKnob } from "@orb/contracts/inference";
-import { providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";
+import { EFFORT_LEVELS, providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatEvent, ChatHistoryMessage, WireTool } from "@orb/inference-next";
 import type { JsonObject, JsonValue } from "@orb/kit/json";
@@ -62,7 +69,10 @@ interface Turn {
 async function chatTurn(
   providerId: ProviderId,
   model: string,
-  options: Pick<Partial<Connection>, "extras" | "capability"> & { readonly params?: UserIntent; readonly tools?: readonly WireTool[] },
+  options: Pick<Partial<Connection>, "extras" | "capability" | "promptCache" | "declaredFeatures"> & {
+    readonly params?: UserIntent;
+    readonly tools?: readonly WireTool[];
+  },
 ): Promise<Turn> {
   const recorded: RecordedRequest[] = [];
   using server = openAiServer(recorded, () => ({}));
@@ -216,4 +226,109 @@ test("a row-stated service tier reaches the body ungated, because the SDK's tier
   const { body, warnings } = await chatTurn(OPENAI, NO_FLEX_MODEL, { extras: { ["service_tier"]: SERVICE_TIER } });
   expect(body["service_tier"]).toBe(SERVICE_TIER);
   expect(warnings.filter((warning) => warning.message.includes("serviceTier"))).toEqual([]);
+});
+
+// A capability that documents 24h retention, with the settings asking for it, so the retention reaches the SDK as the
+// typed `promptCacheRetention` option and only the SDK's own gate is in the way.
+const RETENTION_STATED = generationCapability({
+  turns: {
+    assistantPrefill: false,
+    midConversationSystem: false,
+    historySystemRows: false,
+    roleHandlingFloor: "strict",
+    explicitPromptCache: false,
+    promptCacheRetentions: ["in_memory", "24h"],
+  },
+});
+const RETENTION = "24h";
+const PROMPT_CACHE = { enabled: true, cacheSystem: false, historyDepth: null, ttl: "1h", retention: RETENTION } as const;
+
+interface RetentionCell {
+  readonly why: string;
+  readonly model: string;
+  readonly sent: boolean;
+}
+
+const RETENTION_CELLS: readonly RetentionCell[] = [
+  { why: "gpt-5.4 sends the retention", model: "gpt-5.4", sent: true },
+  { why: "gpt-4o sends the retention", model: "gpt-4o", sent: true },
+  { why: "gpt-6.1-sol has a stated effort list, so the retention is removed", model: "gpt-6.1-sol", sent: false },
+  { why: "gpt-6-sol has one too", model: "gpt-6-sol", sent: false },
+];
+
+test.for(RETENTION_CELLS)("the native route's prompt-cache retention: $why ($model)", async ({ model, sent }) => {
+  const { body, warnings } = await chatTurn(OPENAI, model, { capability: RETENTION_STATED, promptCache: PROMPT_CACHE });
+  expect(body["prompt_cache_retention"]).toBe(sent ? RETENTION : undefined);
+  const refused = warnings.filter((warning) => warning.code === WARNING_CODE.sdkUnsupportedSetting && warning.message.includes("promptCacheRetention"));
+  expect(refused).toHaveLength(sent ? 0 : 1);
+});
+
+test("the compatible route sends the retention to a gpt-6 model, so the removal is the native factory's", async () => {
+  const { body } = await chatTurn(CUSTOM_OPENAI, "gpt-6.1-sol", { capability: RETENTION_STATED, promptCache: PROMPT_CACHE });
+  expect(body["prompt_cache_retention"]).toBe(RETENTION);
+});
+
+const EFFORTS_STATED = generationCapability({
+  reasoning: { mode: "effort", enabled: true, effortLevels: [...EFFORT_LEVELS], displayModes: ["summarized"] },
+});
+
+interface EffortCell {
+  readonly why: string;
+  readonly model: string;
+  readonly effort: UserIntent["effort"];
+  /** The `reasoning_effort` the body carries; `undefined` is the key removed. */
+  readonly sent: string | undefined;
+}
+
+const EFFORT_CELLS: readonly EffortCell[] = [
+  { why: "gpt-6-sol takes none", model: "gpt-6-sol", effort: "none", sent: "none" },
+  { why: "gpt-6-luna takes none", model: "gpt-6-luna", effort: "none", sent: "none" },
+  { why: "gpt-6.1-sol does not take none", model: "gpt-6.1-sol", effort: "none", sent: undefined },
+  { why: "no gpt-6 model takes minimal", model: "gpt-6-sol", effort: "minimal", sent: undefined },
+  { why: "gpt-6.1-sol takes xhigh", model: "gpt-6.1-sol", effort: "xhigh", sent: "xhigh" },
+  { why: "gpt-6.1-sol takes high", model: "gpt-6.1-sol", effort: "high", sent: "high" },
+  { why: "gpt-5.4 is not checked against a list, so minimal goes out", model: "gpt-5.4", effort: "minimal", sent: "minimal" },
+];
+
+test.for(EFFORT_CELLS)("the native route's reasoning-effort list: $why ($model, effort $effort)", async ({ model, effort, sent }) => {
+  const { body, warnings } = await chatTurn(OPENAI, model, { capability: EFFORTS_STATED, params: { effort } });
+  expect(body["reasoning_effort"]).toBe(sent);
+  const named = warnings.filter((warning) => warning.message.includes("only supports the following reasoning efforts"));
+  expect(named).toHaveLength(sent === undefined ? 1 : 0);
+});
+
+// The OpenAI row declares `max_completion_tokens` for every model it serves, and this package renames the SDK's
+// `max_tokens` to it on that declaration alone. Stating `max_tokens` on the row takes that rename away, so what is left
+// on the body is the SDK's own: a reasoning model's cap written as `max_completion_tokens`, any other model's as
+// `max_tokens`.
+const OUTPUT_CAP = 1024;
+const SDK_SPELLING = { outputCapField: "max_tokens" } as const;
+
+interface CapCell {
+  readonly why: string;
+  readonly model: string;
+  readonly field: "max_tokens" | "max_completion_tokens";
+}
+
+const CAP_CELLS: readonly CapCell[] = [
+  { why: "a reasoning model's cap is renamed", model: "gpt-5.4", field: "max_completion_tokens" },
+  { why: "o3 is a reasoning model too", model: "o3", field: "max_completion_tokens" },
+  { why: "gpt-4o keeps max_tokens", model: "gpt-4o", field: "max_tokens" },
+  { why: "a chat-tuned gpt-5 keeps max_tokens", model: "gpt-5-chat-latest", field: "max_tokens" },
+];
+
+test.for(CAP_CELLS)("the native route's output cap: $why ($model)", async ({ model, field }) => {
+  const { body } = await chatTurn(OPENAI, model, { declaredFeatures: SDK_SPELLING, params: { maxOutputTokens: OUTPUT_CAP } });
+  const other = field === "max_tokens" ? "max_completion_tokens" : "max_tokens";
+  expect(body[field]).toBe(OUTPUT_CAP);
+  expect(body[other]).toBeUndefined();
+});
+
+test("the row's own declaration renames the cap on a model the SDK would leave alone, and the compatible route sends max_tokens to a reasoning model", async () => {
+  const declared = await chatTurn(OPENAI, "gpt-4o", { params: { maxOutputTokens: OUTPUT_CAP } });
+  expect(declared.body["max_completion_tokens"]).toBe(OUTPUT_CAP);
+  expect(declared.body["max_tokens"]).toBeUndefined();
+  const compatible = await chatTurn(CUSTOM_OPENAI, "gpt-5.4", { params: { maxOutputTokens: OUTPUT_CAP } });
+  expect(compatible.body["max_tokens"]).toBe(OUTPUT_CAP);
+  expect(compatible.body["max_completion_tokens"]).toBeUndefined();
 });
