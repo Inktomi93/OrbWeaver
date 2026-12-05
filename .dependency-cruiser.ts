@@ -78,14 +78,23 @@ const MODULE_LOADER_RESOLVERS = {
   "^packages/server/src/infra/plugin-host/broker-preload\\.ts$":
     "takes only syncBuiltinESMExports, so the builtins' ESM views lose the calls the plugin broker's preload removes; it loads nothing",
 } as const satisfies Readonly<Record<string, string>>;
+// Every area directly under `packages/inference-next/src/`, classified once. A grouping area's files are each a module;
+// a directory area is one module behind its front door. An area in neither list fails
+// `tests/tooling/native-inference-next-area-classification.test.ts`, so a new area is never classified by the catch-all.
+export const INFERENCE_NEXT_AREAS = {
+  // Each `contract/` file is its own module, as each ui `lib/` file is: the package's internal type home is its files,
+  // and the barrel stays the deliberate subset the package root forwards. `backends/` holds one module per wire plus
+  // the dispatch point. The per-axis planners are doors too: a caller names the planner it needs, so `plan/index.ts`
+  // would be a hand-kept list (ADR 0015's ruled third exception).
+  grouping: ["backends", "contract", "plan"],
+  directory: ["capability", "catalog", "identity", "resolve", "roles"],
+} as const;
 const GROUPING_DIRS = {
   server: ["entry", "transport", "domain", "infra", "foundation", "primitives"],
   // Each `contract/` file is its own module, as each ui `lib/` file is: the package's internal type home is its files,
   // and the barrel stays the deliberate subset the package root forwards.
   inference: ["backends", "contract"],
-  // The rebuild's per-axis planners are doors too: a caller names the planner it needs, so `plan/index.ts` would be a
-  // hand-kept list (ADR 0015's ruled third exception).
-  "inference-next": ["backends", "contract", "plan"],
+  "inference-next": INFERENCE_NEXT_AREAS.grouping,
   client: ["features"],
   ui: ["*"],
   db: [],

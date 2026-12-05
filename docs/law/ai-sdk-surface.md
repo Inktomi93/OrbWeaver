@@ -84,7 +84,7 @@ Judgments: **necessary** (the SDK cannot), **stricter** (the SDK can, loses a wr
 | `packages/inference/src/backends/v4/fetch.ts wrapFetch`, `packages/inference/src/backends/http/fetch-json.ts` | `postJsonToApi` family | stricter | manual-redirect host pin, scrubbed capped error bodies, non-JSON-2xx as retryable server error, `ProviderError` classification |
 | capped reads (`readCappedStream`, `readCapped`) | `readResponseWithSizeLimit` (provider-utils:1621) | stricter | code-unit cap with the secret-scrub over-read seam (issue 1820); theirs is byte-counted and throws instead of keeping the prefix |
 | SSE parse (`packages/inference/src/backends/http/sse.ts:63`) | `parseJsonEventStream` (provider-utils:3365) | stricter | malformed `data:` must THROW (issue 758); theirs yields a value call sites drop; plus the 1 MiB line cap |
-| `error-classify.ts` | `APICallError.isRetryable` | stricter | theirs is one boolean; ours is the kind table feeding the key-strike rule and the 403 moderation discriminator |
+| `packages/inference/src/backends/http/error-classify.ts` | no installed provider ships an error class, so there is nothing to classify by class; `APICallError.isRetryable` is one boolean | necessary | the kind table is the only classifier: it feeds the key-strike rule and the 403 moderation discriminator |
 | `abort-flatten.ts` | `isAbortError` (provider-utils:543) | necessary | the helper counts `TimeoutError` as abort — the exact conflation the file exists to prevent; `createAbortError` is not even exported |
 | `packages/inference/src/backends/http/retry.ts` pre-commit retry | `retryWithExponentialBackoff` (provider-utils:3737) | stricter | no committed-output gate: the SDK loop would replay deltas that already hit the bus |
 | `packages/inference/src/backends/v4/prompt.ts buildWirePlan` | `standardizePrompt` internal; no `ModelMessage` layer here | necessary | the plan's row indices are the contract the placer and shaper share |
@@ -94,25 +94,22 @@ Judgments: **necessary** (the SDK cannot), **stricter** (the SDK can, loses a wr
 | google usage reads (`packages/inference/src/backends/google/usage.ts`) | normalized shape coerces absence to 0, drops modalities, never surfaces `modelVersion` | necessary | we read raw chunks to keep null-vs-0 and served-model identity |
 | `parallel_tool_calls:false`, `top_k`/`min_p`, prefill, image detail on compatible wire | untyped; pass-through survives them | hand-rolled (SDK silent) | nothing to adopt; the pass-through is the SDK's extension seam |
 
-**Adopt list (the SDK genuinely has the door):**
+**Adopted from the SDK (the SDK has the door and the code uses it):**
 
-1. `convertUsage` (openai-compatible config, dist js:372-373): the default mapper drops `cache_write_tokens`
-   (dist:40-60) — a fact our own `chat.ts:82` comments — and we then hand-roll `nativeOpenAiUsageOverlay` gated
-   to `providerId === "openai"`, so endpoints that DO report the field currently yield `null`. The hook is the
-   supported home for that read.
-2. `extractReasoningMiddleware` literal-delimiter form (ai dist index.d.ts:9696-9698: `tagName` accepts
-   `{ opening, closing }`; shipped since 7.0.128, we pin above). `think-tags.ts:20-23` claims a preset's
-   `[thinking]`/`[/thinking]` pair is "INEXPRESSIBLE" — stale; bracket presets silently miss the stream-time
-   split. Fix `tagNameOf`; keep the `reasoningKeys` guard; the post-hoc split stays as fallback.
-3. `promptCacheKey`/`promptCacheOptions`/`promptCacheRetention` on `/responses` — fully typed and written by
-   `@ai-sdk/openai` (dist js:4361-4383 → 6425-6427) while `responses.ts` passes none. Needs a ruling first
-   (below).
-4. Smaller, each with a ruling: `supportsMultiPartToolContent` (off ⇒ structured tool results arrive
-   JSON-stringified, dist:228), `metadataExtractor` (**LANDED** —
-   `packages/inference/src/backends/openai-compat/system-fingerprint.ts`
-   reads the raw body's `system_fingerprint`; its readers are the `provider.finish` span attribute
-   `systemFingerprint` and the persisted `message_variants.metadata.system_fingerprint`), per-part `imageDetail`
-   on `createOpenAI().chat()` (dist js:571).
+1. `convertUsage` on both compatible factories (`packages/inference/src/backends/openai-compat/model.ts`). The
+   default mapper drops `cache_write_tokens` and zero-coerces absent axes, so
+   `packages/inference/src/backends/openai-compat/usage.ts` states the reading and the null-versus-zero rule.
+2. The literal-delimiter form of `extractReasoningMiddleware`
+   (`packages/inference/src/backends/openai-compat/think-tags.ts`). `tagNameOf` passes a preset's
+   `[thinking]`/`[/thinking]` pair as `{ opening, closing }`. A pair with an empty side or two identical
+   delimiters falls to the post-hoc split. The `reasoningKeys` guard stays.
+3. `promptCacheKey`, `promptCacheOptions` and `promptCacheRetention` on `/responses`
+   (`packages/inference/src/backends/openai-compat/responses.ts`), under the capability gates the chat route uses.
+4. `supportsMultiPartToolContent` (`model.ts`, off means structured tool results arrive JSON-stringified),
+   `metadataExtractor` (`packages/inference/src/backends/openai-compat/system-fingerprint.ts` reads the raw body's
+   `system_fingerprint`; its readers are the `provider.finish` span attribute `systemFingerprint` and the persisted
+   `message_variants.metadata.system_fingerprint`) and per-part `imageDetail` on the shaped body
+   (`packages/inference/src/backends/openai-compat/body.ts`).
 
 ## Unused capability worth a look (not defects)
 
@@ -124,11 +121,6 @@ Judgments: **necessary** (the SDK cannot), **stricter** (the SDK can, loses a wr
   would land in `providerMetadata` (`GoogleProviderMetadata` carries `groundingMetadata`/`safetyRatings`).
 - **Anthropic `safeguards`** (dist js:3839, beta header js:3932) and `iterations[]` per-model billing rows
   (js:1914-1934) which our cost fold ignores. `anthropicBeta` has no modeled path for an unmodeled beta.
-- **V4 stream parts this graph does not model**: `packages/inference/src/backends/v4/stream.ts` folds the content
-  and control parts every turn runs on. Tool-input delta triples are safe by contract (the terminal `tool-call`
-  is mandatory, provider dist:3370-3382) but the code does not say so, and a deltas-only wire would yield zero
-  tool calls silently — one comment plus one guard owed. `source` parts (web-search citations; OR emits them,
-  anthropic 7 sites) ride into `ChatResult.sources`; the fold keeps them (ruling 2 below).
 - Model families we simply do not run (realtime, speech, transcription, video, files, batch, interactions)
   account for most of the 481 unimported core names and the google 41.
 
@@ -153,6 +145,19 @@ Judgments: **necessary** (the SDK cannot), **stricter** (the SDK can, loses a wr
   is spread beside the SDK's own writes (:496-499, :735-738). The extractor therefore chooses its own key; ours
   is the same `providerOptionsKey` derivation the fold reads. It is passed to the chat model only (:1493) —
   embedding and image models never call it.
+- **`parseProviderOptions` throws on a bag that fails the provider's schema.** Each SDK model parses
+  `providerOptions[<key>]` with its provider's zod schema inside `getArgs` and throws `InvalidArgumentError`
+  ("invalid <key> provider options") before any request leaves. The compatible chat model parses under four keys
+  (`openai-compatible`, `openaiCompatible`, the provider name and its camel-case form). A hand-built bag must
+  satisfy that schema or the turn fails at call time, so build a bag only under the key and shape the schema
+  accepts (`@ai-sdk/provider-utils@5.0.65`, `@ai-sdk/openai-compatible@3.0.75`).
+- **The compatible chat converter degrades silently.** `getArgs` writes `json_object` in place of `json_schema`
+  unless `supportsStructuredOutputs === true`, so a schema never reaches the wire and only an `unsupported`
+  `responseFormat` warning says so. It also never writes a V4 `topK` to the body, again only an `unsupported`
+  warning. Both compatible factories set `supportsStructuredOutputs: true` in
+  `packages/inference/src/backends/openai-compat/model.ts`, because the structured plan decides whether a response
+  format rides and the SDK must not downgrade one. `topK` rides the body, spelled by
+  `packages/inference/src/backends/openai-compat/sampling.ts`, and `v4Sampling` removes it from the V4 options.
 - `openai-compatible`'s `languageModel(id, config)` accepts a per-model `config` that the implementation IGNORES
   (dist js:1485) despite the types. Build nothing on it.
 - Header citation drift, closed: every drift site (provider-metadata's OR type cites, abort-flatten's probe-package
