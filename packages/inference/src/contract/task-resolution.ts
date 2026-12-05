@@ -29,7 +29,7 @@ export type ResolveArgs = ResolveTaskParams & {
   readonly listFacts?: boolean | undefined;
 };
 
-/** Whose daemon catalog a read names: the owner, and the row and key that choose the sign-in scope it lists under. */
+/** Whose daemon catalog a read names: the owner, the key it lists under, and the row whose sign-in decides that it can. */
 export interface AgentSdkCatalogTenant {
   readonly ownerId: UserId;
   readonly provider: ProviderDef;
@@ -43,8 +43,8 @@ export interface ResolverContext {
   readonly openRouterCatalog: Mirror<ModelCatalogEntry[]>;
   /** The endpoint mirror for one (URL × reader) — a reader's facts never leak into another reader's rows. */
   readonly endpointModels: (baseUrl: string, modelInfoApi: ModelInfoApi | undefined, tenant: string | null) => Mirror<EndpointModel[]>;
-  /** The daemon catalog one owner's key lists, under the key's sign-in scope (D372); `undefined` for a row with no key,
-   *  or one whose sign-in the agent-sdk wire refuses, which no spawn can list under. */
+  /** The daemon catalog one owner's key lists (D372); `undefined` for a row with no key, or one whose sign-in the
+   *  agent-sdk wire refuses, which no spawn can list under. */
   readonly agentSdkCatalog: (tenant: AgentSdkCatalogTenant) => Mirror<AgentSdkModel[]> | undefined;
   readonly warmOpenRouter: () => Promise<void>;
   /** Fetch a row's model list. `modelProbes` also runs the connection's own model's per-model probes, which can load or wake it. */

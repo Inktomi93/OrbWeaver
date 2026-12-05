@@ -191,7 +191,7 @@ function advertisedFor(
   };
 }
 
-/** The daemon catalog this row reads: its owner's, under the sign-in scope of the row's key, the one its warm fills. */
+/** The daemon catalog this row reads: its owner's, for the row's own key, the one its warm fills. */
 function agentSdkCatalogOf(ctx: ResolverContext, provider: ProviderDef, connection: UserConnection): Mirror<AgentSdkModel[]> | undefined {
   return ctx.agentSdkCatalog({ ownerId: connection.ownerId, provider, credentialId: connection.credentialId });
 }

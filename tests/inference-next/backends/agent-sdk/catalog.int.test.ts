@@ -13,9 +13,10 @@ import {
   ownersSeeTheirOwnCatalog,
   refreshAsksEveryKeyAgain,
   refusedKeyNeverListsOnAnotherOwnersSuccess,
-  removedSubscriptionListsAfresh,
+  refusedTokenNeverListsOnOwnersOtherToken,
   replacedKeyListsAfresh,
   replacedKeySnapshotDoesNotOutliveRestart,
+  replacedSharedTokenListsAfresh,
 } from "./catalog-tenancy.fixtures.ts";
 import { physicalSdkScenario } from "./regression-edge.fixtures.ts";
 
@@ -145,6 +146,10 @@ test("an operator refresh asks every key again, in the running process and after
   await expect(refreshAsksEveryKeyAgain(createServerHarness)).resolves.toBeUndefined();
 });
 
-test("removing the last subscription token clears the subscription's cached listing", async () => {
-  await expect(removedSubscriptionListsAfresh(createServerHarness)).resolves.toBeUndefined();
+test("one owner's refused subscription token never lists as healthy on the owner's other token", async () => {
+  await expect(refusedTokenNeverListsOnOwnersOtherToken(createServerHarness)).resolves.toBeUndefined();
+});
+
+test("replacing a subscription token clears its cached listing while another token shares the directory", async () => {
+  await expect(replacedSharedTokenListsAfresh(createServerHarness)).resolves.toBeUndefined();
 });

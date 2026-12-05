@@ -1,8 +1,8 @@
-// Whose daemon catalog a read is answered from (D372): the owner and the sign-in scope its key runs in, the owner's
-// subscription for a token and the key itself for an API key. A held success, a held failure or a stored snapshot of one
-// owner's key never answers another owner's read, and a replaced or removed key's listing goes with its runtime scope. The
-// scripted executable answers per credential, so each case reads which key's answer a listing or a resolve carries. The
-// shipped and the rebuilt package run the same cases; each suite passes its own root builder.
+// Whose daemon catalog a read is answered from (D372): the owner and the one key it lists under, a subscription token or
+// an API key. A held success, a held failure or a stored snapshot of one key never answers another key's read, the same
+// owner's or another's, and a replaced key's listing goes with that key even while its runtime directory stays shared.
+// The scripted executable answers per credential, so each case reads which key's answer a listing or a resolve carries.
+// The shipped and the rebuilt package run the same cases; each suite passes its own root builder.
 import type { AgentSdkAuth, ModelListing } from "@orb/contracts/inference";
 import { declaredCapabilitySchema } from "@orb/contracts/inference";
 import { ANTHROPIC_API_KEY_ENV, CLAUDE_OAUTH_TOKEN_ENV } from "@orb/contracts/preset";
@@ -19,12 +19,14 @@ import { physicalSdkScenario } from "./regression-edge.fixtures.ts";
 // Synthetic secrets of no real shape: the scripted executable picks its answer by exactly these values.
 const FIRST_SECRET = "catalog-tenancy-first-secret-0123456789";
 const SECOND_SECRET = "catalog-tenancy-second-secret-0123456789";
+const SHARING_SECRET = "catalog-tenancy-sharing-secret-0123456789";
 // Each key's daemon lists a different model, so a listing names whose answer it is.
 const FIRST_MODELS = [{ value: "sonnet", resolvedModel: "claude-sonnet-4-5", displayName: "Sonnet", description: "first key's model" }];
 const SECOND_MODELS = [{ value: "opus", resolvedModel: "claude-opus-4-1", displayName: "Opus", description: "second key's model" }];
 // Account text the runtime quotes back on a refusal: one owner's, which no other owner may read.
 const FIRST_REFUSAL = "organization catalog-tenancy-first is over its spend limit";
 const SECOND_REFUSAL = "invalid x-api-key";
+const TOKEN_REFUSAL = "OAuth token has been revoked";
 
 /** One saved key: its owner, the sign-in it was saved for and its id. */
 interface OwnedKey {
@@ -224,9 +226,28 @@ export async function refreshAsksEveryKeyAgain(rootFor: RootFor): Promise<void> 
   expect(await draftListing(restarted, key)).toMatchObject({ listed: true, models: [{ id: "sonnet" }] });
 }
 
-/** Removing the owner's last subscription token releases the subscription scope, so a token saved after it lists from its
- *  own account and never from the removed one's held or stored answer. */
-export async function removedSubscriptionListsAfresh(rootFor: RootFor): Promise<void> {
+/** One owner's two subscription tokens share a runtime directory but never a catalog: a token the runtime refuses never
+ *  lists as healthy on the owner's other token's held success. */
+export async function refusedTokenNeverListsOnOwnersOtherToken(rootFor: RootFor): Promise<void> {
+  await using first = physicalSdkScenario({ models: FIRST_MODELS });
+  await using second = physicalSdkScenario({ catalogError: TOKEN_REFUSAL });
+  const sdkSpawn = perCredentialSpawn(
+    new Map([
+      [FIRST_SECRET, first.spawn],
+      [SECOND_SECRET, second.spawn],
+    ]),
+  );
+  await using root = await rootFor({ secretBoxKey: SECRET_BOX_TEST_KEY, sdkSpawn, startJobs: false });
+  const firstToken = await savedKey(root, root.ownerId, "oauthToken", FIRST_SECRET);
+  const secondToken = await savedKey(root, root.ownerId, "oauthToken", SECOND_SECRET);
+
+  expect(await draftListing(root, firstToken)).toMatchObject({ listed: true, models: [{ id: "sonnet" }] });
+  expect(await draftListing(root, secondToken)).toMatchObject({ listed: false, reason: expect.stringContaining(TOKEN_REFUSAL) });
+}
+
+/** Replacing a subscription token drops what the old secret listed even while another token keeps the shared runtime
+ *  directory, so the next read asks the new secret. */
+export async function replacedSharedTokenListsAfresh(rootFor: RootFor): Promise<void> {
   await using first = physicalSdkScenario({ models: FIRST_MODELS });
   await using second = physicalSdkScenario({ models: SECOND_MODELS });
   const sdkSpawn = perCredentialSpawn(
@@ -236,10 +257,11 @@ export async function removedSubscriptionListsAfresh(rootFor: RootFor): Promise<
     ]),
   );
   await using root = await rootFor({ secretBoxKey: SECRET_BOX_TEST_KEY, sdkSpawn, startJobs: false });
-  const removed = await savedKey(root, root.ownerId, "oauthToken", FIRST_SECRET);
-  expect(await draftListing(root, removed)).toMatchObject({ listed: true, models: [{ id: "sonnet" }] });
+  const token = await savedKey(root, root.ownerId, "oauthToken", FIRST_SECRET);
+  // The owner's other token is never listed; it only keeps the subscription directory shared through the replace.
+  await savedKey(root, root.ownerId, "oauthToken", SHARING_SECRET);
+  expect(await draftListing(root, token)).toMatchObject({ listed: true, models: [{ id: "sonnet" }] });
 
-  await root.services.credentials.remove({ principal: await root.principalFor(root.ownerId), credentialId: removed.credentialId });
-  const next = await savedKey(root, root.ownerId, "oauthToken", SECOND_SECRET);
-  expect(await draftListing(root, next)).toMatchObject({ listed: true, models: [{ id: "opus" }] });
+  await root.services.credentials.replace({ principal: await root.principalFor(root.ownerId), credentialId: token.credentialId, key: SECOND_SECRET });
+  expect(await draftListing(root, token)).toMatchObject({ listed: true, models: [{ id: "opus" }] });
 }

@@ -13,11 +13,12 @@ import type { CredentialStorageStatus, CredentialView, RecordProbeOutcomeOp, Rel
 import type { ProviderId } from "@orb/contracts/inference";
 import type { EmitUserEvent } from "@orb/contracts/user-bus";
 import type { Db } from "@orb/db";
-import type { ClaudeRuntimeScope, InferenceDeps, ProviderRegistry } from "@orb/inference";
+import type { ClaudeRuntimeScope, InferenceDeps, InferenceRuntime, ProviderRegistry } from "@orb/inference";
 import type { UserCredentialId, UserId } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
 import type { AuditEntry, Logger } from "#foundation/observability";
 import type { SecretBox } from "#infra/crypto";
+import type { UserRuntimeDirs } from "#infra/storage";
 import type { CredentialHealthThrottle } from "./health.ts";
 import type {
   AddCredentialParams,
@@ -53,9 +54,10 @@ export interface CredentialContext {
    *  including a plugin provider whose install is disabled (read from the owner's claim, which
    *  {@link CredentialContext.findProvider} does not serve); undefined when its children keep no directory. */
   readonly runtimeScopeOf: (providerId: ProviderId, ownerId: UserId, credentialId: UserCredentialId) => Promise<ClaudeRuntimeScope | undefined>;
-  /** Release one runtime scope of the owner's (D372): its directory and the daemon catalog listed under it, so nothing
-   *  the released key wrote or listed answers for the key that follows it. */
-  readonly releaseRuntimeScope: (ownerId: UserId, scope: ClaudeRuntimeScope) => Promise<void>;
+  /** Remove one runtime directory scope of the owner's (D372). */
+  readonly releaseRuntimeScope: UserRuntimeDirs["remove"];
+  /** Forget the daemon catalog one of the owner's keys listed, held and stored (D372). */
+  readonly releaseAgentSdkCatalog: InferenceRuntime["catalogs"]["releaseAgentSdkCatalog"];
 }
 
 /** The credential surface. The turn-time `resolve` is the only consumer-facing construction of a

@@ -16,7 +16,7 @@ import type {
   UserConnection,
 } from "@orb/contracts/inference";
 import { agentSdkModelSchema, connectionTasks, modelCatalogEntrySchema, providerDialect, providerWire } from "@orb/contracts/inference";
-import type { ModelId, UserId } from "@orb/kit/ids";
+import type { ModelId, UserCredentialId, UserId } from "@orb/kit/ids";
 import { z } from "zod";
 import { findModel } from "#identity";
 import { claudeRuntimeScopeOf } from "./backends/agent-sdk/env.ts";
@@ -45,7 +45,7 @@ import {
   endpointDetectKey,
 } from "./contract/catalog-keys.ts";
 import { ProviderError } from "./contract/errors.ts";
-import type { ClaudeRuntimeScope, DetectedServer, EndpointModel, MirrorWarm, SpawnIdentity } from "./contract/runtime.ts";
+import type { DetectedServer, EndpointModel, MirrorWarm, SpawnIdentity } from "./contract/runtime.ts";
 import { detectedServerSchema, endpointModelsSchema } from "./contract/runtime.ts";
 import type { ResolverContext } from "./contract/task-resolution.ts";
 import type { InferenceDeps } from "./deps.ts";
@@ -259,11 +259,11 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
   };
 
   const openRouterCatalog = createMirror<ModelCatalogEntry[]>({ key: OPENROUTER_CATALOG_KEY, schema: z.array(modelCatalogEntrySchema), deps: mirrorDeps });
-  // One daemon catalog per (owner × sign-in scope), never one per process: a held success, a held failure and a stored
-  // snapshot are one key's answer, so no other owner's read and no other key's read is answered from them (D372).
+  // One daemon catalog per (owner × key), never one per process: a held success, a held failure and a stored snapshot are
+  // one key's answer, so no other owner's read and no other key's read is answered from them (D372).
   const agentSdkMirrors = new Map<AgentSdkCatalogKey, Mirror<AgentSdkModel[]>>();
-  const agentSdkMirror = (ownerId: UserId, scope: ClaudeRuntimeScope): Mirror<AgentSdkModel[]> => {
-    const key = agentSdkCatalogKey(ownerId, scope);
+  const agentSdkMirror = (ownerId: UserId, credentialId: UserCredentialId): Mirror<AgentSdkModel[]> => {
+    const key = agentSdkCatalogKey(ownerId, credentialId);
     const existing = agentSdkMirrors.get(key);
     if (existing !== undefined) {
       return existing;
@@ -272,14 +272,16 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
     agentSdkMirrors.set(key, mirror);
     return mirror;
   };
-  const agentSdkCatalog: ResolverContext["agentSdkCatalog"] = ({ ownerId, provider, credentialId }) => {
-    const scope = credentialId === null ? undefined : claudeRuntimeScopeOf({ wire: providerWire(provider), auth: provider.auth }, credentialId);
-    return scope === undefined ? undefined : agentSdkMirror(ownerId, scope);
-  };
-  /** Forget one released scope's catalog in memory and in the store. The mirror is invalidated first and kept, so a warm
-   *  in flight for the old key cannot publish after the delete, and the next read asks the new key without the snapshot. */
-  const releaseAgentSdkScope = async (ownerId: UserId, scope: ClaudeRuntimeScope): Promise<void> => {
-    const key = agentSdkCatalogKey(ownerId, scope);
+  // Only a key whose row signs in the way the wire takes has a runtime scope, so only it can list; any other has no
+  // catalog to hold.
+  const agentSdkCatalog: ResolverContext["agentSdkCatalog"] = ({ ownerId, provider, credentialId }) =>
+    credentialId === null || claudeRuntimeScopeOf({ wire: providerWire(provider), auth: provider.auth }, credentialId) === undefined
+      ? undefined
+      : agentSdkMirror(ownerId, credentialId);
+  /** Forget one key's catalog in memory and in the store. The mirror is invalidated first and kept, so a warm in flight
+   *  for the old secret cannot publish after the delete, and the next read asks the new secret without the snapshot. */
+  const releaseAgentSdkCatalog = async (ownerId: UserId, credentialId: UserCredentialId): Promise<void> => {
+    const key = agentSdkCatalogKey(ownerId, credentialId);
     agentSdkMirrors.get(key)?.invalidate();
     await deps.snapshotStore.deletePrefix(key);
   };
@@ -500,7 +502,7 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
   };
   // The daemon runs under the USER's token (`identity.credential`, re-read by id through the credentials door,
   // never hand-minted), and the warm's failure reason is scrubbed of that same token. Its answer is held in that
-  // owner's mirror for that key's sign-in scope only.
+  // owner's mirror for that key only.
   const warmAgentSdkCatalog = async (identity: SpawnIdentity): Promise<MirrorWarm<AgentSdkModel[]>> => {
     const agentSdkBackend = built.agentSdk;
     if (agentSdkBackend === undefined) {
@@ -680,7 +682,7 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
         return { models: null };
       },
       invalidateEndpoint,
-      releaseAgentSdkScope,
+      releaseAgentSdkCatalog,
       // A preview has no turn behind it, so behind a proxy each count first asks whether the model is loaded; a stopped
       // one fails the count and the fit falls back to its estimate.
       passageCounter: (resolved, use) =>

@@ -2,39 +2,25 @@
 // a refresh that drops the prefix drops the model list, each reader's facts and the token lookups together.
 
 import type { ModelInfoApi } from "@orb/contracts/inference";
-import type { Branded, UserId } from "@orb/kit/ids";
+import type { Branded, UserCredentialId, UserId } from "@orb/kit/ids";
 import { brandedId } from "@orb/kit/ids";
 import { trimEndWhile } from "@orb/kit/strings";
-import type { ClaudeRuntimeScope } from "../contract/runtime.ts";
 
 export const ENDPOINT_CATALOG_PREFIX = "catalog:endpoint:";
 /** Every agent-sdk daemon catalog's snapshot starts with this prefix. A snapshot under the bare `catalog:agent-sdk` key
  *  held whichever owner warmed first, so the `#` family never reads it. */
 export const AGENT_SDK_CATALOG_PREFIX = "catalog:agent-sdk#";
 
-/** One owner's daemon catalog under one sign-in scope; the mirrors map is keyed by it, so a lookup by a bare string or by
- *  an owner alone does not compile. */
+/** One owner's daemon catalog under one key; the mirrors map is keyed by it, so a lookup by a bare string or by an owner
+ *  alone does not compile. */
 export type AgentSdkCatalogKey = Branded<"AgentSdkCatalogKey">;
 const agentSdkCatalogKeySchema = brandedId("AgentSdkCatalogKey");
 
-// The segment each sign-in scope names (D372): the owner's one subscription, or one API key.
-function scopeSegment(scope: ClaudeRuntimeScope): string {
-  switch (scope.tool) {
-    case "claude":
-      return scope.tool;
-    case "claude-api":
-      return `${scope.tool}/${scope.credentialId}`;
-    default: {
-      const exhaustive: never = scope;
-      throw new Error(`agentSdkCatalogKey: unknown scope ${JSON.stringify(exhaustive)}`);
-    }
-  }
-}
-
-/** The daemon catalog of one owner's sign-in scope: what one key, or the owner's subscription, lists. The key ends in
- *  `#`, so no scope's key is a prefix of another's and one scope's snapshot delete drops only its own. */
-export function agentSdkCatalogKey(ownerId: UserId, scope: ClaudeRuntimeScope): AgentSdkCatalogKey {
-  return agentSdkCatalogKeySchema.parse(`${AGENT_SDK_CATALOG_PREFIX}${ownerId}/${scopeSegment(scope)}#`);
+/** The daemon catalog one key lists, a subscription token or an API key (D372). It is the key's own even where the
+ *  owner's subscription tokens share a runtime directory: two tokens can be two accounts, and a refused one must never
+ *  read the other's answer. The key ends in `#`, so one key's snapshot delete drops only its own. */
+export function agentSdkCatalogKey(ownerId: UserId, credentialId: UserCredentialId): AgentSdkCatalogKey {
+  return agentSdkCatalogKeySchema.parse(`${AGENT_SDK_CATALOG_PREFIX}${ownerId}/${credentialId}#`);
 }
 const TOKENS_SEGMENT = "tokens:";
 // A new segment whenever identification changes what it names, so an answer the earlier probes wrote is never read again
