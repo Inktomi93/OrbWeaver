@@ -8,12 +8,18 @@ import { PROVIDER_TASK_LABELS } from "@orb/client/lib";
 import type { CapabilityExplanation, Task } from "@orb/contracts/inference";
 import { builtinProvider, providerIdSchema } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
+import { TOKEN_COUNT_MECHANISMS } from "@orb/kit/tokens";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { Locator, Page } from "@playwright/test";
-import { CONNECTION_EDITOR_TIER_TITLES, CONNECTION_EXPLAIN_SOURCES, CONNECTION_EXPLAIN_TASK_NAME } from "#client/features/credentials/lib/credentials-names.ts";
+import {
+  CONNECTION_EDITOR_TIER_TITLES,
+  CONNECTION_EXPLAIN_SOURCES,
+  CONNECTION_EXPLAIN_TASK_NAME,
+  TOKEN_COUNT_WORDS,
+} from "#client/features/credentials/lib/credentials-names.ts";
 import type { ConnectionActionGroupsStory } from "./_connection-action-groups-stories.tsx";
 
 const STORY = "tests/client/features/credentials/components/_connection-action-groups-stories/ConnectionActionGroupsStory";
@@ -228,3 +234,48 @@ test("switching back to a task already read neither shows a skeleton nor moves t
   expect(seen.skeleton).toBe(false);
   expect(seen.heights).toHaveLength(1);
 });
+
+// How a connection counts tokens is the route's own fact, so the block prints it beside the task's facts. The server's
+// explanation is served with each mechanism in turn, at the narrowest phone and at a desktop width, so a row that read a
+// fixed word instead of the explanation's own would show the same word for both.
+const EXPLAIN_WIDTHS = [390, 1280] as const;
+for (const width of EXPLAIN_WIDTHS) {
+  for (const mechanism of TOKEN_COUNT_MECHANISMS) {
+    test(`the explain block says the connection's token counts are ${TOKEN_COUNT_WORDS[mechanism].value}, at ${String(width)} wide`, async ({
+      mount,
+      page,
+    }) => {
+      const providerFetch = routerWire();
+      await using root = await createServerHarness({
+        secretBoxKey: Buffer.alloc(32, 17),
+        startJobs: false,
+        providerFetch,
+        networkExecution: { fetch: providerFetch, resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
+      });
+      const caller = await root.internalCallerFor(root.ownerId);
+      const credential = await caller.credentials.add({ provider: "openrouter", key: "synthetic-explain-task-key" });
+      const created = await caller.connection.create({ providerId: "openrouter", credentialId: credential.id, baseUrl: null, model: MODEL, label: LABEL });
+      await caller.connection.update({ connectionId: created.id, patch: { modelCheck: "listed" } });
+      const counted = {
+        connection: {
+          resolveExplain: async (input: Parameters<typeof caller.connection.resolveExplain>[0]): Promise<CapabilityExplanation> => ({
+            ...(await caller.connection.resolveExplain(input)),
+            countMechanism: mechanism,
+          }),
+        },
+      };
+      await routeTrpc(page, { ...serveCorpusProcedures(caller, SERVED), ...serveCorpusProcedures(counted, ["connection.resolveExplain"]) });
+      await mount<typeof ConnectionActionGroupsStory>(STORY, { width, appearance: appearanceSettingsSchema.parse({}) });
+      await openAdvanced(page);
+
+      const row = page.locator('[data-slot="connection-explain"] [data-fact="countMechanism"]');
+      await expect(row).toContainText(TOKEN_COUNT_WORDS[mechanism].value);
+      await expect(row).toContainText(TOKEN_COUNT_WORDS[mechanism].note);
+      const other = TOKEN_COUNT_MECHANISMS.find((candidate) => candidate !== mechanism);
+      if (other === undefined) {
+        throw new Error("the count mechanisms are a single one");
+      }
+      await expect(row).not.toContainText(TOKEN_COUNT_WORDS[other].note);
+    });
+  }
+}

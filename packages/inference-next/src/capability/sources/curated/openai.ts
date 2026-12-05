@@ -75,6 +75,31 @@ const OPENAI_LONG_CONTEXT_PRICES: readonly { readonly model: string; readonly sh
   { model: "gpt-5.4-pro", short: { input: 30, output: 180 }, long: { input: 60, output: 270 } },
 ];
 
+/** The direct models the vendor prices flat, per 1M tokens, Standard processing. A model with no cached-input rate
+ *  (the `-pro` models) states none. */
+const OPENAI_FLAT_PRICES: readonly { readonly model: string; readonly price: PerMTok }[] = [
+  { model: "gpt-5.4-mini", price: { input: 0.75, output: 4.5, cacheRead: 0.075 } },
+  { model: "gpt-5.4-nano", price: { input: 0.2, output: 1.25, cacheRead: 0.02 } },
+  { model: "gpt-5.2", price: { input: 1.75, output: 14, cacheRead: 0.175 } },
+  { model: "gpt-5.2-pro", price: { input: 21, output: 168 } },
+  { model: "gpt-5.1", price: { input: 1.25, output: 10, cacheRead: 0.125 } },
+  { model: "gpt-5", price: { input: 1.25, output: 10, cacheRead: 0.125 } },
+  { model: "gpt-5-mini", price: { input: 0.25, output: 2, cacheRead: 0.025 } },
+  { model: "gpt-5-nano", price: { input: 0.05, output: 0.4, cacheRead: 0.005 } },
+  { model: "gpt-5-pro", price: { input: 15, output: 120 } },
+  { model: "gpt-4.1", price: { input: 2, output: 8, cacheRead: 0.5 } },
+  { model: "gpt-4.1-mini", price: { input: 0.4, output: 1.6, cacheRead: 0.1 } },
+  { model: "gpt-4o", price: { input: 2.5, output: 10, cacheRead: 1.25 } },
+  { model: "gpt-4o-mini", price: { input: 0.15, output: 0.6, cacheRead: 0.075 } },
+  { model: "o3-pro", price: { input: 20, output: 80 } },
+  { model: "o3", price: { input: 2, output: 8, cacheRead: 0.5 } },
+];
+
+/** The anchored pattern for one exact model key, so `gpt-5` never reads `gpt-5-mini`'s row. */
+function exactModel(model: string): string {
+  return `^${model.replaceAll(".", "\\.")}$`;
+}
+
 export const openaiRows = [
   ...(["openai", "openrouter"] as const).map(
     (provider) =>
@@ -603,7 +628,7 @@ export const openaiRows = [
   },
   ...OPENAI_LONG_CONTEXT_PRICES.map(
     ({ model, short, long }): CapabilityOverrideInput => ({
-      match: { model: `^${model.replaceAll(".", "\\.")}$`, provider: "openai", wire: "openai-compat" },
+      match: { model: exactModel(model), provider: "openai", wire: "openai-compat" },
       features: {
         pricing: {
           inputPerMTok: short.input,
@@ -625,6 +650,23 @@ export const openaiRows = [
         tier: "curated",
         dated: "2026-12-04",
         cite: "https://developers.openai.com/api/docs/pricing, Standard table: short context is <=272K input tokens and long context >272K, each with its own input, output, cached-input and 30m-write rates per 1M tokens; a model with no 30m-write column states none",
+      },
+    }),
+  ),
+  ...OPENAI_FLAT_PRICES.map(
+    ({ model, price }): CapabilityOverrideInput => ({
+      match: { model: exactModel(model), provider: "openai", wire: "openai-compat" },
+      features: {
+        pricing: {
+          inputPerMTok: price.input,
+          outputPerMTok: price.output,
+          ...(price.cacheRead === undefined ? {} : { cacheReadPerMTok: price.cacheRead }),
+        },
+      },
+      evidence: {
+        tier: "curated",
+        dated: "2026-12-04",
+        cite: "https://developers.openai.com/api/docs/pricing, Standard table, the models listed with one input, output and cached-input rate per 1M tokens and no context-length split; Fast, Flex and Batch processing bill other rates and are not the route a turn sends",
       },
     }),
   ),

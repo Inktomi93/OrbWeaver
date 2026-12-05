@@ -15,6 +15,8 @@ import { MACRO_CARD_FIELDS, MACRO_DIAGNOSTIC_CODES, MACRO_DIAGNOSTIC_SEVERITIES 
 import type { MessageKind, RoomStanding } from "@orb/kit/message-author";
 import type { MessageRole } from "@orb/kit/message-role";
 import type { PersonaDescriptionPlacement } from "@orb/kit/persona";
+import type { TokenCountMechanism } from "@orb/kit/tokens";
+import { TOKEN_COUNT_MECHANISMS } from "@orb/kit/tokens";
 import type { AuthorsNoteEdge, EntryKeyMode, EntryPosition } from "@orb/kit/world-info";
 import { AUTHORS_NOTE_EDGES, ENTRY_POSITIONS } from "@orb/kit/world-info";
 import { z } from "zod";
@@ -458,6 +460,9 @@ export interface AssemblyBudgetPreview {
    *  declared no window). The FIT still runs against it (we never trim blind), but a surface MUST NOT present
    *  it as a real denominator: show the used total and say the window is unknown (D41 no-silent-degrade). */
   ceilingEstimated: boolean;
+  /** How the history row's tokens were counted: `endpoint` when the route's tokenize endpoint measured them,
+   *  `quad-chars` when they are the advisory estimate. The other sources are always the estimate. */
+  countMechanism: TokenCountMechanism;
   totalTokens: number;
   /** Prompt-ordered, EMPTY sources omitted — a plain (non-game) chat carries no `game-state` row. */
   sources: readonly AssemblyBudgetSlice[];
@@ -568,6 +573,8 @@ export interface ContextFitPreview {
   /** The ceiling is a fallback GUESS rather than the connected model's published window — see
    *  {@link AssemblyBudgetPreview.ceilingEstimated}. Any "N of M used" line must say so. */
   ceilingEstimated: boolean;
+  /** How `usedTokens` was counted — see {@link AssemblyBudgetPreview.countMechanism}. */
+  countMechanism: TokenCountMechanism;
   reserveOutputTokens: number;
   limit: ContextLimit | null;
   /** The chat's LINEAR-tier compaction summary (`chats.compactSummary`) when it covers the span ABOVE the fit
@@ -1001,6 +1008,7 @@ export const assemblyBudgetPreviewSchema = z.strictObject({
   reserveOutputTokens: z.number(),
   limit: contextLimitSchema.nullable(),
   ceilingEstimated: z.boolean(),
+  countMechanism: z.enum(TOKEN_COUNT_MECHANISMS),
   totalTokens: z.number(),
   sources: z.array(assemblyBudgetSliceSchema).readonly(),
   sections: z.array(assemblySectionCostSchema).readonly(),
@@ -1029,6 +1037,7 @@ const contextFitPreviewSchema = z.strictObject({
   usedTokens: z.number(),
   ceilingTokens: z.number(),
   ceilingEstimated: z.boolean(),
+  countMechanism: z.enum(TOKEN_COUNT_MECHANISMS),
   reserveOutputTokens: z.number(),
   limit: contextLimitSchema.nullable(),
   compactSummary: z.string().nullable(),

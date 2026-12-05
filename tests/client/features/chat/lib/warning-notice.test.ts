@@ -122,3 +122,21 @@ test("a dropped ratio and seed are one notice that names both settings and carri
   expect(seedOnly.title).not.toContain("21:9");
   expect(new Set([both.title, ratioOnly.title, seedOnly.title, warningNotice({ code }).title]).size).toBe(4);
 });
+
+test("a clamped context window names the window asked and the window applied, and each figure changes the notice", () => {
+  const clamped = (askedWindow: number, appliedWindow: number): ChatWarning => ({
+    code: SETTINGS_ADJUSTED_CODE,
+    adjustment: WARNING_CODE.contextWindowClamped,
+    askedWindow,
+    appliedWindow,
+  });
+  const base = warningNotice(clamped(300_000, 150_000));
+  expect(base.description).toContain("300000");
+  expect(base.description).toContain("150000");
+  expect(warningNotice(clamped(400_000, 150_000)).description).not.toEqual(base.description);
+  expect(warningNotice(clamped(300_000, 100_000)).description).not.toEqual(base.description);
+  // A warning without its figures still says it ran at the window, and reads differently from the figured one.
+  const bare = warningNotice({ code: SETTINGS_ADJUSTED_CODE, adjustment: WARNING_CODE.contextWindowClamped });
+  expect(bare.title).toEqual(base.title);
+  expect(bare.description).not.toEqual(base.description);
+});

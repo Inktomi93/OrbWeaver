@@ -12,6 +12,7 @@ import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import type { Locator, Page } from "@playwright/test";
 import { CONNECTIONS_GROUP_LABEL } from "#client/features/credentials/lib/credentials-names.ts";
+import { DIALOG_VERBS } from "#client/lib/dialog-verbs.ts";
 
 const STORY = "tests/support/browser/ct-shell-reads-stories/ShellAmbientStory";
 const READS = [
@@ -68,6 +69,9 @@ test.describe("desktop shell", () => {
     await expect(header.getByRole("heading", { level: 2, name: LABEL, exact: true })).toHaveCount(1);
     const back = header.getByRole("button", { name: BACK, exact: true });
     await expect(back).toBeVisible();
+    // The editor autosaves, so Back is its one way out: a Done beside it would be a second name for the same action.
+    await expect(header.getByRole("button", { name: DIALOG_VERBS.done, exact: true })).toHaveCount(0);
+    await expect(header.getByRole("button")).toHaveCount(1);
     const name = header.locator('[aria-hidden="true"]').filter({ hasText: LABEL });
     await expect(name).toBeVisible();
     const [height, lineHeight] = await name.evaluate((element) => [
@@ -92,6 +96,8 @@ test.describe("phone shell", () => {
     await expect(topbar.getByRole("button", { name: BACK, exact: true })).toBeVisible();
     await expect(topbar.getByRole("button", { name: sectionBackName(SECTION_LABELS.settings), exact: true })).toHaveCount(0);
     await expect(header.getByRole("button", { name: BACK, exact: true })).toBeHidden();
+    await expect(header.getByRole("button", { name: DIALOG_VERBS.done, exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: DIALOG_VERBS.done, exact: true }).and(page.locator(":visible"))).toHaveCount(0);
     await expect(page.getByRole("button", { name: /^Back to /u }).and(page.locator(":visible"))).toHaveCount(1);
     await topbar.getByRole("button", { name: BACK, exact: true }).click();
     await expect(header).toHaveCount(0);

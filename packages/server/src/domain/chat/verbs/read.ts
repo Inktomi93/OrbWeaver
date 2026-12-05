@@ -96,6 +96,7 @@ import { globalMacroRegistry, resolveRowMacros } from "@orb/kit/macro";
 import { NO_SEATS } from "@orb/kit/message-author";
 import { DEFAULT_PERSONA_NAME } from "@orb/kit/persona";
 import type { IanaTimeZone } from "@orb/kit/time";
+import type { TokenCountMechanism } from "@orb/kit/tokens";
 import { estimateTokens } from "@orb/kit/tokens";
 import { getLog } from "#foundation/observability";
 import { captureParticipantRole } from "#primitives/role-data";
@@ -1404,7 +1405,12 @@ async function fitShapedHistory(args: {
   };
   readonly ctx: ChatContext;
   readonly signal: AbortSignal;
-}): Promise<{ shaped: ReturnType<typeof shapeTurn>; fitted: ReturnType<typeof fitHistory>; budget: ReturnType<typeof buildHistoryBudget> }> {
+}): Promise<{
+  shaped: ReturnType<typeof shapeTurn>;
+  fitted: ReturnType<typeof fitHistory>;
+  budget: ReturnType<typeof buildHistoryBudget>;
+  countMechanism: TokenCountMechanism;
+}> {
   const params = args.assembleContext.promptConfig.params;
   const systemTokens = estimateTokens([args.assembled.static, args.assembled.dynamic].join("\n\n"));
   const budget = buildHistoryBudget({
@@ -1437,14 +1443,14 @@ async function fitShapedHistory(args: {
     // on exactly the chats this feature creates. LAZY: untouched on a history with no model-emitted image.
     loadInlineReplyAssetIds: () => loadInlineReplyAssetIds(args.ctx.db, args.convert.chatId),
   };
-  const { shaped, fitted, fitBudget } = await shapeConvertFit({
+  const { shaped, fitted, fitBudget, countMechanism } = await shapeConvertFit({
     passage: { counter: args.next.passageCounter, system: [args.assembled.static, args.assembled.dynamic], signal: args.signal },
     canon: args.next.rows,
     shape: args.next.shape,
     convert: (rows) => buildWireHistory(convertEnv, rows),
     budget,
   });
-  return { shaped, fitted, budget: fitBudget };
+  return { shaped, fitted, budget: fitBudget, countMechanism };
 }
 
 /** Is the fit's ceiling a GUESS rather than the connected model's real window? True only when the capability's
@@ -1507,7 +1513,11 @@ function createPreviewAssembly(ctx: ChatContext, deps: ReadDeps): ChatService["p
     const { assembleContext, cardKeepLastX } = await buildPreviewContext(ctx, inputs, chatId, { deps, macros, timeZone, signal });
     const { prompt, slices } = buildPromptWithSlices(inputs.foreign.promptConfig, assembleContext, previewRender(registry));
     const { canon, ...next } = await shapeNextTurn(ctx, { chatId, inputs, assembleContext, assembled: prompt, historyMemo: null });
-    const { fitted, budget: fitBudget } = await fitShapedHistory({
+    const {
+      fitted,
+      budget: fitBudget,
+      countMechanism,
+    } = await fitShapedHistory({
       assembleContext,
       assembled: prompt,
       capability: inputs.capability,
@@ -1528,6 +1538,7 @@ function createPreviewAssembly(ctx: ChatContext, deps: ReadDeps): ChatService["p
       reserveOutputTokens: fitBudget.reserveOutputTokens,
       limit: contextLimitOf(fitBudget),
       ceilingEstimated: ceilingIsEstimated(inputs.capability, assembleContext.promptConfig.params.maxContextTokens),
+      countMechanism,
     });
     // Route through the host-audience redaction seam (D59). The verdict is DERIVED
     // from the membership `requireHost` already loaded (no second read) — provably `true` today, but if this
@@ -1622,6 +1633,8 @@ function resolveContextFitPreview(env: {
   /** The connected model's window was a guess, so the divider's "N of M used" must say so (same verdict the
    *  Preview tab's budget carries — one rule, both surfaces). */
   readonly ceilingEstimated: boolean;
+  /** How the fit counted `usedTokens`, so the divider's figure never reads as measured when it is the estimate. */
+  readonly countMechanism: TokenCountMechanism;
 }): ContextFitPreview {
   const { fitted, canon, compactSummary, coveragePoint } = env;
   const hasSummary = compactSummary !== null && compactSummary.length > 0;
@@ -1630,6 +1643,7 @@ function resolveContextFitPreview(env: {
     usedTokens: env.budget.systemTokens + fitted.usedTokens,
     ceilingTokens: fitted.ceilingTokens ?? 0,
     ceilingEstimated: env.ceilingEstimated,
+    countMechanism: env.countMechanism,
     reserveOutputTokens: env.budget.reserveOutputTokens,
     limit: contextLimitOf(env.budget),
   };
@@ -1676,7 +1690,7 @@ function createPreviewContextFit(ctx: ChatContext, deps: ReadDeps): ChatService[
     const { canon, ...next } = await shapeNextTurn(ctx, { chatId, inputs, assembleContext, assembled, historyMemo: historyMemos.forRoom(chatId) });
     // SHAPE → CONVERT → FIT — the same sequence, in the same order, over the same rows the engine's turn pipeline
     // runs (one home: `fitShapedHistory` → `substrate/wire-history` shapeConvertFit).
-    const { fitted, budget } = await fitShapedHistory({
+    const { fitted, budget, countMechanism } = await fitShapedHistory({
       assembleContext,
       assembled,
       capability: inputs.capability,
@@ -1686,7 +1700,13 @@ function createPreviewContextFit(ctx: ChatContext, deps: ReadDeps): ChatService[
       signal,
     });
     return {
-      preview: { fitted, budget, canon, ceilingEstimated: ceilingIsEstimated(inputs.capability, assembleContext.promptConfig.params.maxContextTokens) },
+      preview: {
+        fitted,
+        budget,
+        canon,
+        ceilingEstimated: ceilingIsEstimated(inputs.capability, assembleContext.promptConfig.params.maxContextTokens),
+        countMechanism,
+      },
       chatRow: await loadChatRow(ctx.db, chatId),
     };
   };

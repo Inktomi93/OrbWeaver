@@ -382,3 +382,50 @@ test("a partial banned-phrase drop the server cannot ban as written opens Params
   // The door lands on the knob that holds the phrases: its add box takes focus.
   await expect(page.getByRole("textbox", { name: sequenceAddName(PRESET_BANNED_PHRASE_NOUN), exact: true })).toBeFocused();
 });
+
+// A preset's Max context past the model's window runs at the window, and the room says both figures. The notice and its
+// door to the Params must fit the narrowest real phone as well as the desktop.
+const CLAMPED_ASKED = 300_000;
+const CLAMPED_APPLIED = 150_000;
+const CLAMPED: ChatWarning = {
+  code: SETTINGS_ADJUSTED_CODE,
+  adjustment: WARNING_CODE.contextWindowClamped,
+  askedWindow: CLAMPED_ASKED,
+  appliedWindow: CLAMPED_APPLIED,
+};
+const CLAMP_VIEWPORTS = [
+  { label: "desktop", viewport: { width: 1280, height: 1000 }, touch: false },
+  { label: "phone", viewport: { width: 390, height: 844 }, touch: true },
+] as const;
+
+for (const { label, viewport, touch } of CLAMP_VIEWPORTS) {
+  test.describe(`a clamped context window at ${label} width`, () => {
+    test.use({ viewport, isMobile: touch, hasTouch: touch });
+
+    test("raises one notice that names the window asked and the window applied, and offers the Params door", async ({ corpus, mount, page }) => {
+      await using root = await createCorpusHarness();
+      const host = await root.internalCallerFor(root.ownerId);
+      const chatId = await findHostedRoom(host);
+      const frames = turnFrames({ root, chatId }, { model: MODEL, warnings: [CLAMPED], from: FIRST_SEQ });
+      await serveRoom(page, { root, corpus, host, chatId });
+      const socket = await routeOrbSocket(page, {
+        awaitRooms: [{ channel: "chat", chatId }, { channel: "user" }],
+        dropConnectionCount: RECONNECTS_UNTIL_CLOSED,
+        frames: (): Promise<readonly StreamFrame[]> => Promise.resolve(frames),
+      });
+      await mount<typeof TurnDropsRoomStory>(STORY, { chatId });
+      await socket.served();
+      const toasts = page.getByRole("region", { name: ALERTS_REGION_NAME, exact: true }).locator('[data-slot="toast-root"]');
+      const notice = noticeToast(page, warningNotice(CLAMPED));
+      await expect(notice).toBeVisible();
+      await expect(notice).toContainText(String(CLAMPED_ASKED));
+      await expect(notice).toContainText(String(CLAMPED_APPLIED));
+      await expect(notice.getByRole("button", { name: OPEN_PARAMS_NAME, exact: true })).toBeVisible();
+      await expect(toasts).toHaveCount(1);
+      const box = await notice.boundingBox();
+      expect(box).not.toBeNull();
+      expect(box?.x).toBeGreaterThanOrEqual(0);
+      expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(viewport.width);
+    });
+  });
+}

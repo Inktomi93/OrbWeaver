@@ -10,7 +10,7 @@ import type { ReactElement, RefObject } from "react";
 import { useRef, useState } from "react";
 import { ConfirmDialog, DetailHeader } from "#components";
 import type { Invalidation, Trpc } from "#data";
-import { DIALOG_VERBS, sectionBackName, useFocusOnSwap } from "#lib";
+import { sectionBackName, useFocusOnSwap } from "#lib";
 import { openConfigTo } from "#state";
 import { useRemoveConnection } from "../hooks/use-connections-mutations.ts";
 import { CONNECTIONS_GROUP_LABEL } from "../lib/credentials-names.ts";
@@ -26,19 +26,9 @@ interface ConnectionEditorUnavailableProps {
   readonly invalidation: Invalidation;
 }
 
-/** Navigation shared by the available and unavailable saved-connection editors: the drilled member's own header, whose Back the shell's topbar runs on a phone. */
+/** Navigation shared by the available and unavailable saved-connection editors: the drilled member's own header, whose Back the shell's topbar runs on a phone. The editor autosaves, so Back is its one way out, as in every other autosaving drill-in. */
 export function ConnectionEditorHeader({ label, onDone }: { readonly label: string; readonly onDone: () => void }): ReactElement {
-  return (
-    <DetailHeader
-      actions={
-        <Button variant="outline" onClick={onDone} size="sm">
-          {DIALOG_VERBS.done}
-        </Button>
-      }
-      back={{ label: sectionBackName(CONNECTIONS_GROUP_LABEL), onClick: onDone }}
-      title={label}
-    />
-  );
+  return <DetailHeader back={{ label: sectionBackName(CONNECTIONS_GROUP_LABEL), onClick: onDone }} title={label} />;
 }
 
 /** Keeps removal available when the saved connection's provider is absent from the caller's registry. */

@@ -148,10 +148,25 @@ function buildGenerationOptions(resolved: ResolvedChatKnobs, warnings: ResolvedW
   return options;
 }
 
+// A preset's Max context past the resolved window is clamped to the window, with a warning naming both figures: the
+// history fit budgets against the window, so the runtime never compacts past it.
+function compactionWindowOf(asked: number | undefined, window: number, warnings: ResolvedWarning[]): number | undefined {
+  if (asked === undefined || asked <= window) {
+    return asked;
+  }
+  warnings.push({
+    code: "context_window_clamped",
+    message: `Max context ${String(asked)} exceeds this model's ${String(window)}-token window: native compaction runs at the window`,
+    askedWindow: asked,
+    appliedWindow: window,
+  });
+  return window;
+}
+
 // COMPACTION MODE → SDK env: managed/absent → DISABLE_AUTO_COMPACT (WE own compaction via the LINEAR marker);
 // auto → SDK-native compaction at the pct. `maxContextTokens` rides ONLY when auto-compact is LIVE — with it
 // disabled the runtime has no mechanism to honour the cap and fails the turn.
-function buildEnvOverrides(params: UserIntent, resolved: ResolvedChatKnobs): ClaudeRuntimeOverrides {
+function buildEnvOverrides(params: UserIntent, resolved: ResolvedChatKnobs, compactionWindow: number | undefined): ClaudeRuntimeOverrides {
   const compMode = params.compaction?.mode;
   const disableAutoCompact = compMode === "managed" || compMode === undefined;
   const thresholdPct = params.compaction?.thresholdPct;
@@ -162,7 +177,7 @@ function buildEnvOverrides(params: UserIntent, resolved: ResolvedChatKnobs): Cla
     disableThinking: resolved.reasoning.enabled ? false : undefined,
     ...(disableAutoCompact
       ? { disableAutoCompact: true }
-      : { ...(params.maxContextTokens !== undefined ? { maxContextTokens: params.maxContextTokens } : {}), autoCompactPct }),
+      : { ...(compactionWindow !== undefined ? { maxContextTokens: compactionWindow } : {}), autoCompactPct }),
     ...(params.advanced?.claudeEnv !== undefined ? { userEnv: params.advanced.claudeEnv } : {}),
   };
 }
@@ -217,8 +232,10 @@ export function toSdkGeneration(
 } {
   const resolved = resolveChat(params, capability, { posture, wire: "agent-sdk" });
   const warnings = [...resolved.warnings, ...droppedSamplerWarnings(resolved)];
+  // Only a live native compaction carries the cap, so only it can have clamped one.
+  const compactionWindow = params.compaction?.mode === "auto" ? compactionWindowOf(params.maxContextTokens, capability.context.window, warnings) : undefined;
   return {
-    envOverrides: buildEnvOverrides(params, resolved),
+    envOverrides: buildEnvOverrides(params, resolved, compactionWindow),
     options: buildGenerationOptions(resolved, warnings),
     warnings,
     turnId: resolved.turnId,
