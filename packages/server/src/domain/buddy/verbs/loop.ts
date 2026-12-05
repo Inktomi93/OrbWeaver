@@ -54,6 +54,7 @@ import type { ChatResult, ChatTurnInput, ProviderErrorKind, Resolved, ResolvedRe
 import {
   effectiveKnobReadings,
   generationOf,
+  generationReadOf,
   ProviderError,
   resolveCarryReasoning,
   resolveChat,
@@ -531,7 +532,8 @@ async function storeStep(
   // `runChatTurn` applies, so the record reads the same `params`, `posture` and `wire` the backend does. A field that
   // projection starts carrying reaches both sides or neither; it cannot leave the record behind.
   const request = toChatRequest(input);
-  const resolved = resolveChat(request.params, generation, { posture: request.posture, wire: request.connection.wire });
+  const read = generationReadOf(turn.resolved);
+  const resolved = resolveChat(request.params, read, { posture: request.posture, wire: request.connection.wire });
   turn.ctx.recordTrace({
     kind: "step",
     step,
@@ -544,11 +546,11 @@ async function storeStep(
     tokensIn: usage.tokensIn,
     tokensOut: usage.tokensOut,
     // What this step was told it had, and who said so: the loop's own view, and the window's source read off
-    // the capability BEFORE `windowForPreset` — a guessed route folds its window down to the user's number and drops
-    // `windowEstimated`, so the windowed copy would report a guess as stated.
+    // the facts BEFORE `windowForPreset` — a guessed route folds its window down to the user's number as a stated
+    // `preset-window` attempt, so the windowed copy would report a guess as stated.
     context: {
       window: view.window,
-      windowSource: contextLimitSource(generation),
+      windowSource: contextLimitSource(read),
       size: view.size,
       requested: view.requested,
       clampReason: view.clampReason,
@@ -596,10 +598,11 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { ste
   live.stepTrace = step;
   const scope = { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id };
   const view = await contextViewOf(ctx.db, owned.owner.agentUserId, turn.resolved);
-  const generation = generationOf(turn.resolved);
+  const read = generationReadOf(turn.resolved);
+  const generation = read.generation;
   // What the request may hold beside the reply cap it sends, from the one helper: the room the refusal and the
   // compaction point below both read.
-  const room = promptRoomOf(view.size, generation, turn.params.maxOutputTokens);
+  const room = promptRoomOf(view.size, read, turn.params.maxOutputTokens);
   const refusedCompaction = await compactFirst(turn, owned, offer, { size: view.size, room, step });
   if (refusedCompaction !== undefined) {
     return refusedCompaction;

@@ -14,6 +14,7 @@ export function toResolvedView(resolved: Resolved): ResolvedConnectionView {
     api: resolved.api,
     model: resolved.model,
     capability: resolved.capability,
+    facts: resolved.facts,
     requirement: resolved.requirement,
   };
 }

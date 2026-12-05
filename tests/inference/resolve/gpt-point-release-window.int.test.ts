@@ -2,9 +2,10 @@
 // One GPT-6 generation carries its point releases: gpt-6.2-sol (and gpt-6.2-astra) inherit the 6 family's stated
 // total window, its Chat Completions tool restriction and its explicit prompt-cache rows instead of falling to the
 // 8,192-token family floor or paying full price on every repeated prefix. The vendor states only the pair (total
-// context and max output), so the window row marks the input cap derived from it. OpenRouter's catalog states its
-// own 1,050,000-token window for the slug, and the advertised tier wins there.
-import type { GenerationCapability } from "@orb/contracts/inference";
+// context and max output), so the window row derives the input cap from it, as its own `input-limit` attempt.
+// OpenRouter's catalog states its own 1,050,000-token window for the slug, and the advertised tier wins there.
+import type { GenerationLeaves, GenerationRead } from "@orb/contracts/inference";
+import { contextLimitSource, leafAt, outputLimitSource, requireGenerationRead, winnerOf } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
@@ -19,8 +20,13 @@ function catalog(rows: readonly Record<string, unknown>[]): typeof fetch {
   };
 }
 
+/** The source the input cap's winning attempt names. */
+function inputCapSource(leaves: GenerationLeaves): string | undefined {
+  return winnerOf(leafAt(leaves, ["context", "maxInputTokens"]))?.source;
+}
+
 /** Resolve one direct OpenAI row by id, offline; the declaration states the kind so no list is dialed. */
-async function directGeneration(root: Awaited<ReturnType<typeof createRuntimeRoot>>, model: string): Promise<GenerationCapability> {
+async function directRead(root: Awaited<ReturnType<typeof createRuntimeRoot>>, model: string): Promise<GenerationRead> {
   const principal = await root.principalFor(root.ownerId);
   const created = await root.services.connection.create({
     principal,
@@ -30,23 +36,20 @@ async function directGeneration(root: Awaited<ReturnType<typeof createRuntimeRoo
     model,
     declared: { kind: "generation", features: { detectServer: false } },
   });
-  const { capability } = await root.services.connection.capabilities({ principal, connectionId: created.id, signal: new AbortController().signal });
-  if (capability.kind !== "generation") {
-    throw new Error(`${model} resolved as ${capability.kind}`);
-  }
-  return capability.generation;
+  return requireGenerationRead(await root.services.connection.capabilities({ principal, connectionId: created.id, signal: new AbortController().signal }));
 }
 
 test("a GPT-6 point release resolves the generation's stated window and tool restriction, not the floor", async () => {
   await using root = await createRuntimeRoot({ providerFetch: () => Promise.reject(new Error("the capability read must not reach the network")) });
-  const generation = await directGeneration(root, "gpt-6.2-sol");
+  const read = await directRead(root, "gpt-6.2-sol");
+  const { generation } = read;
 
   expect(generation.context.window).toBe(1_050_000);
-  expect(generation.context.windowEstimated).toBeUndefined();
+  expect(contextLimitSource(read)).toBe("reported");
   expect(generation.context.maxInputTokens).toBe(922_000);
-  expect(generation.context.inputDerived).toBe(true);
+  expect(inputCapSource(read.leaves)).toBe("input-limit");
   expect(generation.output.maxTokens).toEqual({ min: 1, max: 128_000 });
-  expect(generation.output.maxTokensEstimated).toBeUndefined();
+  expect(outputLimitSource(read.leaves)).toBe("reported");
   expect(generation.tools).toBeUndefined();
   expect(generation.reasoning).toMatchObject({
     mode: "effort",
@@ -59,18 +62,19 @@ test("a GPT-6 point release resolves the generation's stated window and tool res
 
 test("a dated snapshot of the point release keeps the same generation facts", async () => {
   await using root = await createRuntimeRoot({ providerFetch: () => Promise.reject(new Error("the capability read must not reach the network")) });
-  const generation = await directGeneration(root, "gpt-6.2-sol-2026-11-17");
+  const read = await directRead(root, "gpt-6.2-sol-2026-11-17");
 
-  expect(generation.context.window).toBe(1_050_000);
-  expect(generation.context.windowEstimated).toBeUndefined();
-  expect(generation.context).toMatchObject({ maxInputTokens: 922_000, inputDerived: true });
-  expect(generation.tools).toBeUndefined();
+  expect(read.generation.context.window).toBe(1_050_000);
+  expect(contextLimitSource(read)).toBe("reported");
+  expect(read.generation.context.maxInputTokens).toBe(922_000);
+  expect(inputCapSource(read.leaves)).toBe("input-limit");
+  expect(read.generation.tools).toBeUndefined();
 });
 
 test("a GPT-6.2 point release resolves the generation's explicit prompt-cache markers", async () => {
   await using root = await createRuntimeRoot({ providerFetch: () => Promise.reject(new Error("the capability read must not reach the network")) });
   for (const model of ["gpt-6.2-sol", "gpt-6.2-astra"]) {
-    const generation = await directGeneration(root, model);
+    const { generation } = await directRead(root, model);
     expect(generation.turns).toMatchObject({
       promptCacheKey: true,
       explicitPromptCache: true,
@@ -98,16 +102,16 @@ test("the OpenRouter catalog's stated window wins over the curated one for the s
   const principal = await root.principalFor(root.ownerId);
   const credential = await root.services.credentials.add({ principal, provider: OPENROUTER, key: RUNTIME_KEY });
   const created = await root.services.connection.create({ principal, providerId: OPENROUTER, credentialId: credential.id, baseUrl: null, model: SOL });
-  const { capability } = await root.services.connection.capabilities({ principal, connectionId: created.id, signal: new AbortController().signal });
-  if (capability.kind !== "generation") {
-    throw new Error(`${SOL} resolved as ${capability.kind}`);
-  }
+  const read = requireGenerationRead(
+    await root.services.connection.capabilities({ principal, connectionId: created.id, signal: new AbortController().signal }),
+  );
 
-  expect(capability.generation.context).toMatchObject({ window: 1_050_000, maxInputTokens: 922_000, inputDerived: true });
-  expect(capability.generation.context.windowEstimated).toBeUndefined();
-  expect(capability.generation.output.maxTokens).toEqual({ min: 1, max: 128_000 });
-  expect(capability.generation.tools).toEqual({ parallel: true });
-  expect(capability.generation.reasoning).toMatchObject({
+  expect(read.generation.context).toMatchObject({ window: 1_050_000, maxInputTokens: 922_000 });
+  expect(winnerOf(leafAt(read.leaves, ["context", "window"]))).toMatchObject({ source: "advertised", outcome: "stated" });
+  expect(inputCapSource(read.leaves)).toBe("input-limit");
+  expect(read.generation.output.maxTokens).toEqual({ min: 1, max: 128_000 });
+  expect(read.generation.tools).toEqual({ parallel: true });
+  expect(read.generation.reasoning).toMatchObject({
     mode: "effort",
     mandatory: true,
     effortLevels: ["low", "medium", "high", "xhigh", "max"],
@@ -117,8 +121,8 @@ test("the OpenRouter catalog's stated window wins over the curated one for the s
 test("the widened generation pattern stops at the documented point releases", async () => {
   await using root = await createRuntimeRoot({ providerFetch: () => Promise.reject(new Error("the capability read must not reach the network")) });
   for (const model of ["gpt-6.3-sol", "gpt-6"]) {
-    const generation = await directGeneration(root, model);
-    expect(generation.context.window).toBe(8192);
-    expect(generation.context.windowEstimated).toBe(true);
+    const read = await directRead(root, model);
+    expect(read.generation.context.window).toBe(8192);
+    expect(contextLimitSource(read)).toBe("guessed");
   }
 });

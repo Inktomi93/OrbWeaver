@@ -4,6 +4,7 @@
 // `ResolvedConnectionView`, never the `Resolved` a backend consumes.
 
 import type { CapabilityExplanation, CapabilityTarget, ResolveChatCapabilityParams, ResolvedConnectionView, TokenizeResult } from "@orb/contracts/inference";
+import { requireGenerationRead } from "@orb/contracts/inference";
 import type { ResolveOutcome } from "@orb/inference";
 import { cachePolicyContextOf, NoConnectionError, resolveCachePolicy, responseReplaySupportedFor } from "@orb/inference";
 import { ConnectionNotFoundError, RoleModelUnsetError } from "../contract/errors.ts";
@@ -89,13 +90,14 @@ export function createCapabilities(ctx: ConnectionContext): ConnectionService["c
     });
     const cache = resolveCachePolicy({
       context: read.cacheContext,
-      ...(read.capability.kind === "generation" ? { generation: read.capability.generation } : {}),
+      ...(read.capability.kind === "generation" ? { generation: requireGenerationRead(read) } : {}),
     });
     return {
       cache: cache.plan,
       cacheWarnings: cache.warnings,
       warnings: read.warnings,
       capability: read.capability,
+      facts: read.facts,
       baseline: read.baseline,
       tasks: read.tasks,
       ...(read.detectedProviderId === undefined ? {} : { detectedProviderId: read.detectedProviderId }),

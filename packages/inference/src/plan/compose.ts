@@ -43,6 +43,7 @@ import { COMPOSE_AXES, CONFLICT_ROW_IDS } from "../contract/compose.ts";
 import { assertNever, ProviderError, SCHEMA_REJECTED_DETAIL } from "../contract/errors.ts";
 import type { ResolvedCachePolicy } from "../contract/resolve.ts";
 import type { Resolved } from "../contract/resolved.ts";
+import { generationReadOf } from "../contract/resolved.ts";
 import type { SamplingPlan } from "../contract/sampling.ts";
 import type { ChatPosture } from "../contract/side-gen.ts";
 import type { StructuredPlan, StructuredRefusal } from "../contract/structured.ts";
@@ -470,7 +471,7 @@ export function composeTurn<A extends ChatApi>(
   generation: GenerationCapability,
   ask: ComposeAsk,
 ): ComposedTurn<A> | ComposeRefusal {
-  const knobs = resolveChat(ask.params, generation, { posture: ask.posture, wire: connection.wire });
+  const knobs = resolveChat(ask.params, { generation, leaves: generationReadOf(connection).leaves }, { posture: ask.posture, wire: connection.wire });
   const context: PlannerContext<A> = { api, connection, generation, ask, knobs };
   const planners = plannersFor<A>();
   const turns = planners.turns(context);

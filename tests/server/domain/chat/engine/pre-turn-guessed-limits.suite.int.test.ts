@@ -1,6 +1,7 @@
 // @subject packages/server/src/domain/chat/engine/engine.ts
 // The pre-turn managed-compaction ceiling reads the limits the turn runs with: a guessed window yields to the preset's
 // Max context tokens, and a guessed max output beside a stated window reserves what the turn sends, not the guess.
+import { GENERATION_FLOOR } from "@orb/contracts/inference";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import { makePromptConfig } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -34,7 +35,7 @@ test("a guessed max output beside a stated window reserves the reply the turn se
 
 test("a long chat on a guessed window is not compacted to the guess once the preset asks for more context", async () => {
   const params = { maxOutputTokens: SMALL_REPLY, maxContextTokens: PRESET_CONTEXT };
-  expect(await compacts({ history: LONG_HISTORY, window: 8192, windowGuessed: true }, params)).toBe(false);
+  expect(await compacts({ history: LONG_HISTORY, windowGuessed: true, model: UNLISTED_MODEL }, params)).toBe(false);
   // Positive control: the same chat on a window the user stated is compacted at it.
-  expect(await compacts({ history: LONG_HISTORY, window: 8192 }, params)).toBe(true);
+  expect(await compacts({ history: LONG_HISTORY, window: GENERATION_FLOOR.context.window, model: UNLISTED_MODEL }, params)).toBe(true);
 });

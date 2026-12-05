@@ -59,39 +59,55 @@ test("the window and the input the router states for this exact model fill a sil
   const record = foldOf({ siblingRoute: siblingFromOpenRouter([routerRow()], MODEL, HOSTED), catalogRead: false });
   const generation = generationOf(valuesOf(record));
   expect(generation.context.window).toBe(WINDOW);
-  expect(generation.context.windowEstimated).toBeUndefined();
   expect(generation.input).toEqual(["text", "image"]);
-  expect(generation.modalitiesEstimated).toBeUndefined();
   expect(winnerAt(record, ["context", "window"])).toMatchObject({ source: "sibling-route", outcome: "stated", value: WINDOW });
+  expect(
+    attemptsAt(record, ["input"])
+      .filter((attempt) => attempt.won)
+      .map(({ source, outcome }) => ({ source, outcome })),
+  ).toEqual([
+    { source: "sibling-route", outcome: "stated" },
+    { source: "sibling-route", outcome: "stated" },
+    { source: "sibling-route", outcome: "absent" },
+  ]);
   // The control: with nothing from another route the window is the kind floor's guess.
-  const floor = generationOf(valuesOf(foldOf({ catalogRead: false })));
-  expect(floor.context).toEqual({ window: GENERATION_FLOOR.context.window, windowEstimated: true });
+  const floor = foldOf({ catalogRead: false });
+  expect(winnerAt(floor, ["context", "window"])).toMatchObject({ source: "kind-floor", outcome: "estimated", value: GENERATION_FLOOR.context.window });
 });
 
 test("a value the router states only under the model's key is a guess, marked as one", () => {
   const record = foldOf({ siblingRoute: siblingFromOpenRouter([routerRow({ id: "zeta/zeta-9.1-chat" })], "zeta-9-1-chat", HOSTED), catalogRead: false });
   const generation = generationOf(valuesOf(record));
-  expect(generation.context).toEqual({ window: WINDOW, windowEstimated: true });
-  expect(generation.modalitiesEstimated).toEqual(["text", "image"]);
+  expect(generation.context).toEqual({ window: WINDOW });
+  expect(generation.input).toEqual(["text", "image"]);
   expect(winnerAt(record, ["context", "window"])).toMatchObject({ source: "sibling-route", outcome: "estimated", value: WINDOW });
+  // Each member the router states under the key is its own guess; the member it leaves out it states absent.
+  expect(
+    attemptsAt(record, ["input"])
+      .filter((attempt) => attempt.won && attempt.source === "sibling-route")
+      .map((attempt) => attempt.outcome),
+  ).toEqual(["estimated", "estimated", "absent"]);
 });
 
 test("neither the window nor modalities cross onto an own-server row, whose server alone states what it serves", () => {
   const record = foldOf({ siblingRoute: siblingFromOpenRouter([routerRow()], MODEL, ENDPOINT), catalogRead: false });
-  expect(generationOf(valuesOf(record)).context).toEqual({ window: GENERATION_FLOOR.context.window, windowEstimated: true });
-  expect(attemptsAt(record, ["context", "window"]).map((attempt) => attempt.source)).toEqual(["kind-floor"]);
+  expect(generationOf(valuesOf(record)).context).toEqual({ window: GENERATION_FLOOR.context.window });
+  expect(attemptsAt(record, ["context", "window"]).map(({ source, outcome }) => ({ source, outcome }))).toEqual([
+    { source: "kind-floor", outcome: "estimated" },
+  ]);
   expect(siblingFromOpenRouter([routerRow()], MODEL, ENDPOINT)).toBeUndefined();
   // The control: the same row onto a hosted route carries the window and the input.
-  expect(siblingFromOpenRouter([routerRow()], MODEL, HOSTED)).toEqual({ context: { window: WINDOW }, input: ["text", "image"] });
+  expect(siblingFromOpenRouter([routerRow()], MODEL, HOSTED)).toEqual({ patch: { context: { window: WINDOW }, input: ["text", "image"] }, guesses: [] });
 });
 
 test("the output cap is never taken from the router's upstream, and no maximum input is invented", () => {
   const record = foldOf({ siblingRoute: siblingFromOpenRouter([routerRow()], MODEL, HOSTED), catalogRead: false });
   const generation = generationOf(valuesOf(record));
   expect(generation.output.maxTokens).toEqual(GENERATION_FLOOR.output.maxTokens);
-  expect(generation.output.maxTokensEstimated).toBe(true);
   expect(generation.context.maxInputTokens).toBeUndefined();
-  expect(attemptsAt(record, ["output", "maxTokens"]).map((attempt) => attempt.source)).toEqual(["kind-floor"]);
+  expect(attemptsAt(record, ["output", "maxTokens"]).map(({ source, outcome }) => ({ source, outcome }))).toEqual([
+    { source: "kind-floor", outcome: "estimated" },
+  ]);
   // The control: the row did carry an upstream cap, and the same window reached the record.
   expect(routerRow().maxCompletionTokens).toBe(ROUTER_CAP);
   expect(generation.context.window).toBe(WINDOW);
@@ -104,19 +120,16 @@ test("a row with nothing the whitelist takes, an alias, a vector row and an unli
   expect(siblingFromOpenRouter([routerRow()], "zeta-10-chat", HOSTED)).toBeUndefined();
   // A stored row from a list that names no kind is a chat row.
   const { kind: _kind, ...kindless } = routerRow();
-  expect(siblingFromOpenRouter([kindless], MODEL, HOSTED)?.context).toEqual({ window: WINDOW });
+  expect(siblingFromOpenRouter([kindless], MODEL, HOSTED)?.patch.context).toEqual({ window: WINDOW });
   // The control: the same row, plain, states the window.
-  expect(siblingFromOpenRouter([routerRow()], MODEL, HOSTED)?.context).toEqual({ window: WINDOW });
+  expect(siblingFromOpenRouter([routerRow()], MODEL, HOSTED)?.patch.context).toEqual({ window: WINDOW });
 });
 
 /** The evidence one tier above the sibling states a whole generation value with. A `Record` over the tiers above it, so
  *  a tier joining the ladder fails `tsc` here until it has a case. */
-const OUTRANKING: Record<
-  Exclude<EvidenceTier, "sibling-route" | "family-floor" | "kind-floor">,
-  (stated: GenerationCapability) => Omit<Evidence, "catalogRead">
-> = {
+const OUTRANKING: Record<Exclude<EvidenceTier, "sibling-route" | "kind-floor">, (stated: GenerationCapability) => Omit<Evidence, "catalogRead">> = {
   curated: (stated) => ({ curated: [capabilityOverrideSchema.parse({ generation: stated })] }),
-  advertised: (stated) => ({ advertised: stated }),
+  advertised: (stated) => ({ advertised: { patch: stated, guesses: [] } }),
   measured: (stated) => ({ measured: [capabilityOverrideSchema.parse({ generation: stated })] }),
   declared: (stated) => ({ declared: { generation: stated } }),
 };
@@ -137,7 +150,7 @@ test.each(TIERS)("no stated $tier value ever loses to the router's statement", (
   let differed = 0;
   fc.assert(
     fc.property(generationCapabilities, generationCapabilities, (stated, router) => {
-      const sibling = { context: { window: router.context.window }, input: router.input };
+      const sibling = { patch: { context: { window: router.context.window }, input: router.input }, guesses: [] };
       const record = foldOf({ ...evidence(stated), siblingRoute: sibling, catalogRead: false });
       const generation = generationOf(valuesOf(record));
       differed += stated.context.window === router.context.window ? 0 : 1;
@@ -153,7 +166,7 @@ test.each(TIERS)("no stated $tier value ever loses to the router's statement", (
 test("an embedding fold never reads the sibling tier, whatever the evidence carries", () => {
   const sibling = siblingFromOpenRouter([routerRow()], MODEL, HOSTED);
   const carried = synthesizeCapability("embedding", { siblingRoute: sibling, catalogRead: false }).record;
-  expect(valuesOf(carried)).toStrictEqual({ kind: "embedding", embedding: { ...EMBEDDING_FLOOR, dimsEstimated: true } });
+  expect(valuesOf(carried)).toStrictEqual({ kind: "embedding", embedding: EMBEDDING_FLOOR });
   if (carried.kind !== "embedding") {
     throw new Error(`an embedding fold wrote a ${carried.kind} record`);
   }

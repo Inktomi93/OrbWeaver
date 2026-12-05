@@ -14,33 +14,30 @@
 // replace a lower tier's `budget` mode. A catalog that spells every reasoning model `effort` says only that the route
 // takes a token budget, never which mode the model thinks in (`budgetOverEffortMode`).
 //
-// Two leaves are derived after the fold, each an attempt from its derivation stage: the input cap a row marks
-// `inputDerived` (window − output, from two stated halves), and a reranker's minimum pair window.
+// Two leaves are derived after the fold, each an attempt from its derivation stage: the input cap a row derives
+// (`derive: ["input-limit"]`, window − output from two stated halves), and a reranker's minimum pair window.
 
 import type { CapabilityOverride, EmbeddingCapability, EvidenceTier, ModelKind, RerankCapability, ResolvedWarning } from "@orb/contracts/inference";
 import { EMBEDDING_FLOOR, EVIDENCE_TIERS, GENERATION_FLOOR, RERANK_FLOOR, RERANK_MIN_WINDOW_TOKENS } from "@orb/contracts/inference";
-import type { Evidence } from "../contract/capability.ts";
+import type { Evidence, GenerationPatch, Stated } from "../contract/capability.ts";
 import { assertNever } from "../contract/errors.ts";
-import type { AttemptCite, CapabilityRecord } from "./record.ts";
+import type { CapabilityRecord, PatchStatement } from "./record.ts";
 import { derive, FoldWriter, valuesOf, winnerAt } from "./record.ts";
 import { SIBLING_ROUTE_CITE } from "./sources/sibling-route/openrouter.ts";
 
-type GenerationPatch = NonNullable<CapabilityOverride["generation"]>;
-
 /** The tiers that carry evidence rows. The kind floor is code, seeded before the fold. */
-type FoldTier = Exclude<EvidenceTier, "family-floor" | "kind-floor">;
+type FoldTier = Exclude<EvidenceTier, "kind-floor">;
 
 /** The tiers a connection's evidence rows fill; `sibling-route` is read from another route's listing, generation only. */
 type RowTier = Exclude<FoldTier, "sibling-route">;
 
-/** Which tiers the fold applies, highest first; the two floors are seeded, never folded. */
+/** Which tiers the fold applies, highest first; the kind floor is seeded, never folded. */
 const LADDER_PLACES = {
   declared: ["declared"],
   measured: ["measured"],
   advertised: ["advertised"],
   curated: ["curated"],
   "sibling-route": ["sibling-route"],
-  "family-floor": [],
   "kind-floor": [],
 } as const satisfies Record<EvidenceTier, readonly FoldTier[]>;
 
@@ -60,10 +57,10 @@ export interface SynthesizedRecord {
   readonly warnings: readonly ResolvedWarning[];
 }
 
-/** One patch, with the cite of the evidence row it came from. A list's arm and a declaration are no row. */
-interface TierPatch<P> {
+/** One patch, with the cite of the evidence row it came from and the leaves its source states only as a guess. A
+ *  list's arm and a declaration are no row. */
+interface TierPatch<P> extends PatchStatement {
   readonly patch: P;
-  readonly cite?: AttemptCite;
 }
 
 /** One kind's patches per tier: `curated` and `measured` hold rows, `advertised` and `declared` one patch. The record
@@ -71,7 +68,7 @@ interface TierPatch<P> {
 function patchesByTier<P extends object>(
   evidence: Evidence,
   armOf: (row: CapabilityOverride) => P | undefined,
-  advertised: P | undefined,
+  advertised: Stated<P> | undefined,
   declared: P | undefined,
 ): Record<RowTier, readonly TierPatch<P>[]> {
   const uncited = (patch: P | undefined): TierPatch<P>[] => (patch === undefined ? [] : [{ patch }]);
@@ -85,7 +82,7 @@ function patchesByTier<P extends object>(
   return {
     declared: uncited(declared),
     measured: (evidence.measured ?? []).flatMap(cited),
-    advertised: uncited(advertised),
+    advertised: advertised === undefined ? [] : [{ patch: advertised.patch, guesses: advertised.guesses }],
     curated: (evidence.curated ?? []).flatMap(cited),
   };
 }
@@ -120,10 +117,11 @@ function budgetOverEffortMode(record: CapabilityRecord, advertised: GenerationPa
 function synthesizeGeneration(evidence: Evidence): SynthesizedRecord {
   const writer = new FoldWriter("generation", GENERATION_FLOOR);
   const declared = evidence.declared?.generation;
-  const byTier = patchesByTier(evidence, (row) => row.generation, evidence.advertised as GenerationPatch | undefined, declared);
+  const byTier = patchesByTier(evidence, (row) => row.generation, evidence.advertised as Stated<GenerationPatch> | undefined, declared);
+  const sibling = evidence.siblingRoute;
   const ladder: Record<FoldTier, readonly TierPatch<GenerationPatch>[]> = {
     ...byTier,
-    "sibling-route": evidence.siblingRoute === undefined ? [] : [{ patch: evidence.siblingRoute, cite: SIBLING_ROUTE_CITE }],
+    "sibling-route": sibling === undefined ? [] : [{ patch: sibling.patch, cite: SIBLING_ROUTE_CITE, guesses: sibling.guesses }],
   };
   for (const tier of FOLD_ORDER) {
     // A list that WAS read and carries no row for this model is a named miss a guessed floor below it can cite. A wire
@@ -131,25 +129,25 @@ function synthesizeGeneration(evidence: Evidence): SynthesizedRecord {
     if (tier === "advertised" && byTier.advertised.length === 0 && evidence.catalogRead) {
       writer.catalogMiss(CATALOG_SILENT_GENERATION);
     }
-    for (const { patch, cite } of ladder[tier]) {
-      writer.patch(tier, tier === "advertised" ? budgetOverEffortMode(writer.record(), patch) : patch, cite);
+    for (const { patch, ...filed } of ladder[tier]) {
+      writer.patch(tier, tier === "advertised" ? budgetOverEffortMode(writer.record(), patch) : patch, filed);
     }
   }
   return {
-    record: withInputLimit(writer.record(), inFoldOrder(ladder)),
+    record: withDerivedInputLimit(writer.record(), inFoldOrder(ladder), [...(evidence.curated ?? []), ...(evidence.measured ?? [])]),
     warnings: declaredOverridesMeasured(declared, measuredPatches(byTier)),
   };
 }
 
-/** The input cap a vendor states only as the pair: window − max output. A row marks the rule `inputDerived`; an
- *  explicit `maxInputTokens` from any tier outranks it. The arithmetic needs BOTH halves stated: a guessed window or a
- *  guessed cap derives nothing, so the leaf stays unstated rather than invented (D68). */
-function withInputLimit(record: CapabilityRecord, patches: readonly GenerationPatch[]): CapabilityRecord {
+/** The input cap a vendor states only as the pair: window − max output, an `input-limit` attempt of its own. A row
+ *  names the rule (`derive`); an explicit `maxInputTokens` from any tier outranks it. The arithmetic needs BOTH halves
+ *  stated: a guessed window or a guessed cap derives nothing, so the leaf stays unstated rather than invented (D68). */
+function withDerivedInputLimit(record: CapabilityRecord, patches: readonly GenerationPatch[], rows: readonly CapabilityOverride[]): CapabilityRecord {
   if (record.kind !== "generation") {
     return record;
   }
   const explicit = patches.some((patch) => patch.context?.maxInputTokens !== undefined);
-  const marked = patches.findLast((patch) => patch.context?.inputDerived !== undefined)?.context?.inputDerived === true;
+  const marked = rows.some((row) => row.derive?.includes("input-limit") === true);
   const window = winnerAt(record, ["context", "window"]);
   const cap = winnerAt(record, ["output", "maxTokens"]);
   const folded = valuesOf(record);
@@ -163,7 +161,7 @@ function withInputLimit(record: CapabilityRecord, patches: readonly GenerationPa
 function synthesizeEmbedding(evidence: Evidence): SynthesizedRecord {
   const writer = new FoldWriter("embedding", EMBEDDING_FLOOR);
   const declared = evidence.declared?.embedding;
-  const byTier = patchesByTier(evidence, (row) => row.embedding, evidence.advertised as Partial<EmbeddingCapability> | undefined, declared);
+  const byTier = patchesByTier(evidence, (row) => row.embedding, evidence.advertised as Stated<Partial<EmbeddingCapability>> | undefined, declared);
   writeInFoldOrder(writer, { ...byTier, "sibling-route": NO_SIBLING });
   return { record: writer.record(), warnings: declaredOverridesMeasured(declared, measuredPatches(byTier)) };
 }
@@ -171,7 +169,7 @@ function synthesizeEmbedding(evidence: Evidence): SynthesizedRecord {
 function synthesizeRerank(evidence: Evidence): SynthesizedRecord {
   const writer = new FoldWriter("rerank", RERANK_FLOOR);
   const declared = evidence.declared?.rerank;
-  const byTier = patchesByTier(evidence, (row) => row.rerank, evidence.advertised as Partial<RerankCapability> | undefined, declared);
+  const byTier = patchesByTier(evidence, (row) => row.rerank, evidence.advertised as Stated<Partial<RerankCapability>> | undefined, declared);
   writeInFoldOrder(writer, { ...byTier, "sibling-route": NO_SIBLING });
   return { record: withMinimumWindow(writer.record()), warnings: declaredOverridesMeasured(declared, measuredPatches(byTier)) };
 }
@@ -183,8 +181,8 @@ function measuredPatches<P>(byTier: Record<RowTier, readonly TierPatch<P>[]>): r
 /** Every patch into the record, lowest tier first, each filed under its tier with its row's cite. */
 function writeInFoldOrder(writer: FoldWriter, byTier: Record<FoldTier, readonly TierPatch<Readonly<Record<string, unknown>>>[]>): void {
   for (const tier of FOLD_ORDER) {
-    for (const { patch, cite } of byTier[tier]) {
-      writer.patch(tier, patch, cite);
+    for (const { patch, ...filed } of byTier[tier]) {
+      writer.patch(tier, patch, filed);
     }
   }
 }

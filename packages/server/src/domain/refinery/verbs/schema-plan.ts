@@ -1,6 +1,6 @@
 import { canFund } from "@orb/contracts/inference";
 import { schemaPlanReasonOf } from "@orb/contracts/refinery";
-import { NoConnectionError, resolveChat, structuredFitFor } from "@orb/inference";
+import { generationReadOf, NoConnectionError, resolveChat, structuredFitFor } from "@orb/inference";
 import type { ResolveStructuredBinding, SchemaPlanDeps, StructuredBindingDeps } from "../contract/planning.ts";
 import type { RefineryContext } from "../contract/service.ts";
 
@@ -33,9 +33,9 @@ export function createPlanSchema(deps: SchemaPlanDeps): RefineryContext["planSch
     const params = await deps.resolveUtilityPresetParams(ownerId);
     // The preview composes under the posture a structured side-gen turn takes, so a preset that turns reasoning off
     // previews the carriers a reasoning-off turn may use.
-    const generation = connection.capability.kind === "generation" ? connection.capability.generation : undefined;
     const reasoningOff =
-      generation !== undefined && resolveChat(params ?? {}, generation, { posture: "side-gen", wire: connection.wire }).reasoning.offChosen === true;
+      connection.capability.kind === "generation" &&
+      resolveChat(params ?? {}, generationReadOf(connection), { posture: "side-gen", wire: connection.wire }).reasoning.offChosen === true;
     const preview = structuredFitFor(connection, { name: "refinery_schema_preview", schema }, reasoningOff);
     if (preview.ok) {
       return { outcome: "sends", model: connection.model, carrier: preview.native ? "native" : "tool" };

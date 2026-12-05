@@ -1,80 +1,55 @@
-// The capability fact record: every leaf of a kind's block, per `LEAF_GRANULARITY`, holding its value and every attempt
-// that touched it in the order the resolver tried them. The fold writes it and the stages after the fold append to it;
-// `valuesOf` projects it to the `Capability` every consumer reads, and the explainer reads its attempts.
+// The capability fact record: every leaf of a kind's block, per the one walk in `@orb/contracts/inference`
+// (`FACT_SPECS`), holding its value and every attempt that touched it in the order the resolver tried them. The fold
+// writes it and the stages after the fold append to it; `valuesOf` projects it to the `Capability` every consumer
+// reads, and `factsOf` to the leaf facts the wire carries.
 //
 // Rulings this file holds:
 // - A leaf is addressed by a key tuple typed against its block, never by a dotted path (type law 8).
 // - Absence is an outcome. A required leaf is always stated, by type; an optional one is stated or absent. A per-cell
 //   group is always opened, by type: the fold seeds the kind floor, which states `turns`, so no record is built without it.
-// - An attempt carries the guess, not a mark: one source can state a leaf as a fact or as a guess (the advertised
-//   `contextFloor` window, the OpenRouter `text` fallback), so `estimated` is an attempt outcome. Whether an attempt
-//   derives its value is a property of its source ({@link SOURCE_ROLES}).
-// - The ten mark leaves are not facts. {@link MARK_ROWS} derives each from the attempts of the leaf it marks, and the
-//   same table read backwards turns a marked value into attempts (`restate`).
+// - A guess is an attempt's outcome, said by the source or stage that wrote it ({@link Stated}, {@link StageGuesses}):
+//   one source can state a leaf as a fact or as a guess (the advertised `contextFloor` window, the OpenRouter `text`
+//   fallback). The kind floor states every leaf as a guess. Whether an attempt derives its value is its source's role.
 // - The projection walks the record generically and its output is parsed by the block's own schema, so the typed
 //   value comes from a parse and never from a cast.
 
 import { isDeepStrictEqual } from "node:util";
-import type { BlockKeys, Capability, CapabilityBlockName, CapabilityBlocks, CapabilityOverride, FactSource, GranularityOf } from "@orb/contracts/inference";
-import { embeddingCapabilitySchema, generationCapabilitySchema, granularityOf, rerankCapabilitySchema } from "@orb/contracts/inference";
+import type {
+  AttemptCite,
+  AttemptOutcome,
+  BlockKeys,
+  Capability,
+  CapabilityBlockName,
+  CapabilityBlocks,
+  CellsSpec,
+  DerivationSource,
+  FactSource,
+  FactSpec,
+  GranularityOf,
+  LeafKeys,
+  LeafRef,
+  MembersSpec,
+  NodeSpec,
+} from "@orb/contracts/inference";
+import {
+  ATTEMPT_OUTCOMES,
+  embeddingCapabilitySchema,
+  FACT_SPECS,
+  generationCapabilitySchema,
+  isLeafKeys,
+  leavesUnder,
+  rerankCapabilitySchema,
+  specAt,
+} from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
-import { z } from "zod";
+import type { ValueAt } from "@orb/kit/objects";
+import type { LeafPick } from "../contract/capability.ts";
 import { assertNever } from "../contract/errors.ts";
 
-const ATTEMPT_OUTCOMES = ["stated", "estimated", "absent", "catalog-miss"] as const;
-export type AttemptOutcome = (typeof ATTEMPT_OUTCOMES)[number];
 type ValueOutcome = Extract<AttemptOutcome, "stated" | "estimated">;
 
-/** The stages that compute a leaf from other leaves rather than read it from a source. */
-const DERIVATION_STAGES = ["input-limit", "rerank-min-window"] as const;
-export type DerivationStage = (typeof DERIVATION_STAGES)[number];
-/** The post-fold stages the wire's source list has no word for: the local encoder's served dtype. */
-const UNLISTED_STAGES = ["served-dtype"] as const;
-type UnlistedStage = (typeof UNLISTED_STAGES)[number];
-
-export type RecordSource = FactSource | DerivationStage | UnlistedStage;
-
-/** What a source is to the record: `tier` evidence (and the floors) always explains, a post-fold `stage` explains only
- *  where it changed a value, and a `derivation` computes a leaf and has no wire source. */
-const SOURCE_ROLE_KINDS = ["tier", "stage", "derivation"] as const;
-export type SourceRole = (typeof SOURCE_ROLE_KINDS)[number];
-
-export const SOURCE_ROLES = {
-  "kind-floor": "tier",
-  curated: "tier",
-  advertised: "tier",
-  measured: "tier",
-  declared: "tier",
-  "family-floor": "tier",
-  "endpoint-posture": "stage",
-  "server-tool-choice": "stage",
-  "trained-window": "stage",
-  "served-window": "stage",
-  route: "stage",
-  "served-dtype": "stage",
-  "sibling-route": "tier",
-  "input-limit": "derivation",
-  "rerank-min-window": "derivation",
-} as const satisfies Record<RecordSource, SourceRole>;
-
-/** The sources the explain wire has no word for: a derivation, and a stage the wire's list lacks. */
-const UNWIRED_SOURCES: readonly (DerivationStage | UnlistedStage)[] = [...DERIVATION_STAGES, ...UNLISTED_STAGES];
-
-function isWireSource(source: RecordSource): source is FactSource {
-  return !UNWIRED_SOURCES.some((unwired) => unwired === source);
-}
-
-/** The source an attempt names on the wire, or `undefined` for a source the wire has no word for. */
-export function wireSourceOf(source: RecordSource): FactSource | undefined {
-  return isWireSource(source) ? source : undefined;
-}
-
-/** Where a statement can be checked: its citation, and the date an evidence row states it was checked. A snapshot the
- *  sibling-route tier reads carries no date of its own. */
-export type AttemptCite = Pick<NonNullable<CapabilityOverride["evidence"]>, "cite"> & Partial<Pick<NonNullable<CapabilityOverride["evidence"]>, "dated">>;
-
 interface AttemptBase {
-  readonly source: RecordSource;
+  readonly source: FactSource;
   /** The resolver's application index: attempts that share a step were written by one patch or one stage. */
   readonly step: number;
   readonly won: boolean;
@@ -110,43 +85,6 @@ export interface Cells<Leaves> {
   readonly cells: Leaves;
 }
 
-/** How a mark leaf derives from the leaf it marks. `estimated`: the winning attempt is a guess (a list mark names the
- *  members or cells that are). `declared`: the user's `declared` block stated the winning value. `derived`: a derivation
- *  stage computed it. `fromPatch`: a source's own patch may state the guess beside the value. */
-type MarkReading =
-  | { readonly reads: "estimated"; readonly fromPatch: boolean }
-  | { readonly reads: "declared" }
-  | { readonly reads: "derived"; readonly stage: DerivationStage };
-
-export type MarkRow = {
-  readonly [Name in CapabilityBlockName]: {
-    readonly block: Name;
-    readonly mark: BlockKeys<CapabilityBlocks[Name]>;
-    readonly leaf: BlockKeys<CapabilityBlocks[Name]>;
-  } & MarkReading;
-}[CapabilityBlockName];
-
-/** The ten marks the swap deletes, each derived from its leaf's attempts. */
-export const MARK_ROWS = [
-  { block: "generation", mark: ["context", "windowEstimated"], leaf: ["context", "window"], reads: "estimated", fromPatch: true },
-  { block: "generation", mark: ["context", "windowDeclared"], leaf: ["context", "window"], reads: "declared" },
-  { block: "generation", mark: ["context", "inputDerived"], leaf: ["context", "maxInputTokens"], reads: "derived", stage: "input-limit" },
-  { block: "generation", mark: ["output", "maxTokensEstimated"], leaf: ["output", "maxTokens"], reads: "estimated", fromPatch: false },
-  { block: "generation", mark: ["output", "maxTokensDeclared"], leaf: ["output", "maxTokens"], reads: "declared" },
-  { block: "generation", mark: ["modalitiesEstimated"], leaf: ["input"], reads: "estimated", fromPatch: true },
-  { block: "generation", mark: ["turnsEstimated"], leaf: ["turns"], reads: "estimated", fromPatch: false },
-  { block: "embedding", mark: ["windowEstimated"], leaf: ["maxInputTokens"], reads: "estimated", fromPatch: true },
-  { block: "embedding", mark: ["dimsEstimated"], leaf: ["dims"], reads: "estimated", fromPatch: false },
-  { block: "rerank", mark: ["windowEstimated"], leaf: ["maxInputTokens"], reads: "estimated", fromPatch: true },
-] as const satisfies readonly MarkRow[];
-
-type DeclaredMark = (typeof MARK_ROWS)[number];
-type MarkKeysAt<Name extends CapabilityBlockName, Prefix extends readonly string[]> = Extract<DeclaredMark, { readonly block: Name }>["mark"] extends infer Path
-  ? Path extends readonly [...Prefix, infer Last extends string]
-    ? Last
-    : never
-  : never;
-
 type ElementOf<Value> = Value extends readonly (infer Element)[] ? Element : never;
 type IsRequiredKey<Block, Key extends keyof Block> = undefined extends Block[Key] ? false : true;
 
@@ -159,14 +97,14 @@ type NodeOf<Name extends CapabilityBlockName, Keys extends readonly string[], Va
         ? StatedFact<Value>
         : Fact<Exclude<Value, undefined>>;
 
-/** The facts of one object level of a block: every key but the marks, each by its granularity. */
+/** The facts of one object level of a block: every key, each by its granularity. */
 type LeavesOf<Name extends CapabilityBlockName, Prefix extends readonly string[], Level> = {
-  readonly [Key in Exclude<keyof Level & string, MarkKeysAt<Name, Prefix>>]-?: NodeOf<Name, readonly [...Prefix, Key], Level[Key], IsRequiredKey<Level, Key>>;
+  readonly [Key in keyof Level & string]-?: NodeOf<Name, readonly [...Prefix, Key], Level[Key], IsRequiredKey<Level, Key>>;
 };
 
 export type GenerationFacts = LeavesOf<"generation", readonly [], CapabilityBlocks["generation"]>;
-export type EmbeddingFacts = LeavesOf<"embedding", readonly [], CapabilityBlocks["embedding"]>;
-export type RerankFacts = LeavesOf<"rerank", readonly [], CapabilityBlocks["rerank"]>;
+type EmbeddingFacts = LeavesOf<"embedding", readonly [], CapabilityBlocks["embedding"]>;
+type RerankFacts = LeavesOf<"rerank", readonly [], CapabilityBlocks["rerank"]>;
 interface BlockFacts {
   readonly generation: GenerationFacts;
   readonly embedding: EmbeddingFacts;
@@ -189,7 +127,6 @@ type LevelValues<Facts, Optional extends keyof Facts> = { -readonly [Key in Excl
 };
 
 type CellsOf<Node> = Extract<Node, Cells<unknown>>["cells"];
-type Generation = CapabilityBlocks["generation"];
 
 type ReasoningValues = LevelValues<
   CellsOf<GenerationFacts["reasoning"]>,
@@ -207,15 +144,8 @@ type ReasoningValues = LevelValues<
   | "supportsMaxTokens"
   | "seedable"
 >;
-type OutputValues = LevelValues<CellsOf<GenerationFacts["output"]>, "structured" | "structuredLimitsFrom" | "structuredLimits"> & {
-  maxTokensEstimated?: boolean | undefined;
-  maxTokensDeclared?: boolean | undefined;
-};
-type ContextValues = LevelValues<CellsOf<GenerationFacts["context"]>, "maxInputTokens" | "settable" | "sendsWindow"> & {
-  windowEstimated?: boolean | undefined;
-  windowDeclared?: boolean | undefined;
-  inputDerived?: boolean | undefined;
-};
+type OutputValues = LevelValues<CellsOf<GenerationFacts["output"]>, "structured" | "structuredLimitsFrom" | "structuredLimits">;
+type ContextValues = LevelValues<CellsOf<GenerationFacts["context"]>, "maxInputTokens" | "settable" | "sendsWindow">;
 type TurnsValues = LevelValues<
   CellsOf<GenerationFacts["turns"]>,
   | "promptCacheFormat"
@@ -241,18 +171,13 @@ export type GenerationValues = LevelValues<
   output: OutputValues;
   context: ContextValues;
   turns?: TurnsValues | undefined;
-  modalitiesEstimated?: NonNullable<Generation["modalitiesEstimated"]> | undefined;
-  turnsEstimated?: NonNullable<Generation["turnsEstimated"]> | undefined;
 };
 
 /** The embedding block a record projects to. */
-export type EmbeddingValues = LevelValues<EmbeddingFacts, "maxBatchInputs" | "dtype" | "localTextEncoding" | "promptScaffold" | "retrievalTaskType"> & {
-  windowEstimated?: boolean | undefined;
-  dimsEstimated?: boolean | undefined;
-};
+export type EmbeddingValues = LevelValues<EmbeddingFacts, "maxBatchInputs" | "dtype" | "localTextEncoding" | "promptScaffold" | "retrievalTaskType">;
 
 /** The rerank block a record projects to. */
-export type RerankValues = LevelValues<RerankFacts, "onnx"> & { windowEstimated?: boolean | undefined };
+export type RerankValues = LevelValues<RerankFacts, "onnx">;
 
 /** One kind's record. `steps` is the next free application index. */
 export type CapabilityRecord = {
@@ -266,121 +191,24 @@ type AnyAttempt = Attempt<unknown>;
 type TreeNode = Fact<unknown> | { readonly members: Readonly<Record<string, Fact<number>>> } | Cells<Tree>;
 type Tree = Readonly<Record<string, TreeNode>>;
 
-/** The leaf specification a block's zod schema and `LEAF_GRANULARITY` produce together, built once per block. */
-interface FactSpec {
-  readonly node: "fact";
-  readonly keys: readonly string[];
-  readonly schema: z.ZodType;
-  readonly required: boolean;
-  readonly merge: boolean;
-}
-interface MembersSpec {
-  readonly node: "members";
-  readonly keys: readonly string[];
-  readonly options: readonly string[];
-}
-interface CellsSpec {
-  readonly node: "cells";
-  readonly keys: readonly string[];
-  readonly children: readonly (readonly [string, NodeSpec])[];
-}
-type NodeSpec = FactSpec | MembersSpec | CellsSpec;
-
-const BLOCK_SCHEMAS = {
-  generation: generationCapabilitySchema,
-  embedding: embeddingCapabilitySchema,
-  rerank: rerankCapabilitySchema,
-} satisfies { readonly [Name in CapabilityBlockName]: z.ZodType<CapabilityBlocks[Name]> };
-
 function sameKeys(left: readonly string[], right: readonly string[]): boolean {
   return left.length === right.length && left.every((key, index) => key === right[index]);
 }
 
-function marksOf(block: CapabilityBlockName): readonly DeclaredMark[] {
-  return MARK_ROWS.filter((row) => row.block === block);
+/** Whether a statement's pick names a leaf: its keys, and its member where the pick names one. */
+function picks(pick: LeafPick, leaf: LeafRef): boolean {
+  return sameKeys(pick.keys, leaf.spec.keys) && (pick.member === undefined || ("member" in leaf && leaf.member === pick.member));
 }
 
-function isMarkKey(block: CapabilityBlockName, keys: readonly string[]): boolean {
-  return marksOf(block).some((row) => sameKeys(row.mark, keys));
-}
-
-/** A field's own schema with an `.optional()` wrapper removed. */
-function unwrapped(field: z.ZodType): z.ZodType {
-  if (!(field instanceof z.ZodOptional)) {
-    return field;
-  }
-  const inner: unknown = field.unwrap();
-  return inner instanceof z.ZodType ? inner : field;
-}
-
-/** The members of an array-of-enum schema, or `undefined` when the schema is not a closed set. */
-function closedSetOf(schema: z.ZodType): readonly string[] | undefined {
-  if (!(schema instanceof z.ZodArray && schema.element instanceof z.ZodEnum)) {
-    return;
-  }
-  const options: unknown = schema.element.options;
-  return Array.isArray(options) ? options.filter((option: unknown): option is string => typeof option === "string") : undefined;
-}
-
-// zod types an object's shape loosely; every value of a built schema's shape is a schema.
-function fieldsOf(schema: z.ZodObject): readonly (readonly [string, z.ZodType])[] {
-  return Object.entries<unknown>(schema.shape).flatMap(([key, field]): (readonly [string, z.ZodType])[] => (field instanceof z.ZodType ? [[key, field]] : []));
-}
-
-function specOf(block: CapabilityBlockName, schema: z.ZodObject, prefix: readonly string[]): CellsSpec {
-  const children = fieldsOf(schema).flatMap(([key, field]): (readonly [string, NodeSpec])[] => {
-    const keys = [...prefix, key];
-    if (isMarkKey(block, keys)) {
-      return [];
-    }
-    const optional = field instanceof z.ZodOptional;
-    const inner = unwrapped(field);
-    const mode = granularityOf(block, keys);
-    if (mode === "perCell") {
-      if (!(inner instanceof z.ZodObject)) {
-        throw new Error(`LEAF_GRANULARITY declares ${keys.join(" > ")} per cell, and its schema is not an object`);
-      }
-      return [[key, specOf(block, inner, keys)]];
-    }
-    if (mode === "perMember") {
-      const options = closedSetOf(inner);
-      if (options === undefined) {
-        throw new Error(`LEAF_GRANULARITY declares ${keys.join(" > ")} per member, and its schema is not a closed set`);
-      }
-      return [[key, { node: "members", keys, options }]];
-    }
-    return [[key, { node: "fact", keys, schema: inner, required: !optional, merge: mode === "fieldMerged" }]];
-  });
-  return { node: "cells", keys: prefix, children };
-}
-
-const SPECS: { readonly [Name in CapabilityBlockName]: CellsSpec } = {
-  generation: specOf("generation", generationCapabilitySchema, []),
-  embedding: specOf("embedding", embeddingCapabilitySchema, []),
-  rerank: specOf("rerank", rerankCapabilitySchema, []),
-};
-
-/** The spec of the node a key tuple names, or `undefined` when the block has no such node. */
-function specAt(block: CapabilityBlockName, keys: readonly string[]): NodeSpec | undefined {
-  let node: NodeSpec = SPECS[block];
-  for (const key of keys) {
-    if (node.node !== "cells") {
-      return;
-    }
-    const child: readonly [string, NodeSpec] | undefined = node.children.find(([name]) => name === key);
-    if (child === undefined) {
-      return;
-    }
-    node = child[1];
-  }
-  return node;
+function pickedIn(list: readonly LeafPick[] | undefined, leaf: LeafRef): boolean {
+  return list?.some((pick) => picks(pick, leaf)) === true;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The builder: attempts collected per leaf while a record is written, then frozen into the record shape.
 
 interface RawAttempt {
-  readonly source: RecordSource;
+  readonly source: FactSource;
   readonly step: number;
   readonly outcome: AttemptOutcome;
   readonly value?: unknown;
@@ -389,21 +217,6 @@ interface RawAttempt {
 
 function citeField(attempt: { readonly cite?: AttemptCite }): { readonly cite?: AttemptCite } {
   return attempt.cite === undefined ? {} : { cite: attempt.cite };
-}
-
-/** A leaf's identity inside a builder: a fact spec, or a members spec with one of its members. */
-type LeafRef = { readonly spec: FactSpec } | { readonly spec: MembersSpec; readonly member: string };
-
-/** Every leaf under a spec, in schema order. */
-function leavesUnder(spec: NodeSpec): readonly LeafRef[] {
-  switch (spec.node) {
-    case "fact":
-      return [{ spec }];
-    case "members":
-      return spec.options.map((member) => ({ spec, member }));
-    case "cells":
-      return spec.children.flatMap(([, child]) => leavesUnder(child));
-  }
 }
 
 function winnerOf<Raw extends { readonly outcome: AttemptOutcome; readonly step: number }>(
@@ -509,7 +322,7 @@ function positionOf(value: unknown): number {
 /** Whether a frozen tree is the block's record: every leaf the spec names, each with the shape its granularity gives,
  *  every value the leaf's own schema accepts. */
 function isFactsOf<Name extends CapabilityBlockName>(block: Name, tree: unknown): tree is BlockFacts[Name] {
-  return isPlainObject(tree) && cellsMatch(SPECS[block], tree);
+  return isPlainObject(tree) && cellsMatch(FACT_SPECS[block], tree);
 }
 
 function cellsMatch(spec: CellsSpec, cells: Record<string, unknown>): boolean {
@@ -560,7 +373,7 @@ function attemptOutcomeOf(attempt: Record<string, unknown>): AttemptOutcome {
 }
 
 function freeze(builder: RecordBuilder): CapabilityRecord {
-  const facts = frozenNode(builder, SPECS[builder.block]);
+  const facts = frozenNode(builder, FACT_SPECS[builder.block]);
   const tree = "cells" in facts ? facts.cells : undefined;
   switch (builder.block) {
     case "generation":
@@ -586,7 +399,7 @@ function freeze(builder: RecordBuilder): CapabilityRecord {
 function builderOf(record: CapabilityRecord): RecordBuilder {
   const builder = new RecordBuilder(record.kind, record.steps);
   const tree: Tree = record.facts;
-  readInto(builder, SPECS[record.kind], { outcome: "stated", cells: tree });
+  readInto(builder, FACT_SPECS[record.kind], { outcome: "stated", cells: tree });
   return builder;
 }
 
@@ -640,50 +453,11 @@ function plainAt(value: Plain, keys: readonly string[]): unknown {
   return current;
 }
 
-/** The members or cells a list mark names in `value`, or whether a boolean mark is set. */
-function markStates(value: Plain, row: DeclaredMark, member?: string): boolean {
-  const mark = plainAt(value, row.mark);
-  return member === undefined ? mark === true : Array.isArray(mark) && mark.includes(member);
-}
-
-function markRowsFor(block: CapabilityBlockName, keys: readonly string[]): readonly DeclaredMark[] {
-  return marksOf(block).filter((row) => sameKeys(row.leaf, keys) || (row.leaf.length < keys.length && sameKeys(row.leaf, keys.slice(0, row.leaf.length))));
-}
-
-/** The member or cell name a list mark would carry for a leaf: a members spec's member, or a cell's key under the
- *  marked leaf. */
-function markMemberOf(row: DeclaredMark, leaf: LeafRef): string | undefined {
-  if ("member" in leaf) {
-    return leaf.member;
-  }
-  return row.leaf.length < leaf.spec.keys.length ? leaf.spec.keys[row.leaf.length] : undefined;
-}
-
-/** Whether a list mark may name this member or cell: its schema's own option list. */
-function markCanName(row: DeclaredMark, name: string): boolean {
-  const field = row.mark.reduce<z.ZodType | undefined>((schema, key) => {
-    const object = schema === undefined ? undefined : unwrapped(schema);
-    const next: unknown = object instanceof z.ZodObject ? object.shape[key] : undefined;
-    return next instanceof z.ZodType ? next : undefined;
-  }, BLOCK_SCHEMAS[row.block]);
-  return field !== undefined && (closedSetOf(unwrapped(field))?.includes(name) ?? false);
-}
-
-function estimatedIn(block: CapabilityBlockName, value: Plain, leaf: LeafRef, patchOnly: boolean): boolean {
-  return markRowsFor(block, leaf.spec.keys).some((row) => {
-    if (row.reads !== "estimated" || (patchOnly && !row.fromPatch)) {
-      return false;
-    }
-    const member = markMemberOf(row, leaf);
-    return member === undefined ? markStates(value, row) : markStates(value, row, member);
-  });
-}
-
 /** Seeds a builder with the kind floor: every leaf the floor states, each a guess. */
 function seeded(block: CapabilityBlockName, floor: Plain): RecordBuilder {
   const builder = new RecordBuilder(block, 0);
   const step = builder.nextStep();
-  for (const leaf of leavesUnder(SPECS[block])) {
+  for (const leaf of leavesUnder(FACT_SPECS[block])) {
     const value = leafValueOf(floor, leaf);
     builder.push(leaf, value === undefined ? { source: "kind-floor", step, outcome: "absent" } : { source: "kind-floor", step, outcome: "estimated", value });
   }
@@ -700,12 +474,30 @@ function leafValueOf(value: Plain, leaf: LeafRef): unknown {
   return position < 0 ? undefined : position;
 }
 
+/** How a tier's patch is filed: its row's cite, and the leaves it states only as a guess. */
+export interface PatchStatement {
+  readonly cite?: AttemptCite | undefined;
+  readonly guesses?: readonly LeafPick[] | undefined;
+}
+
+/** One source's statement of a whole or partial block value, written in one step. */
+interface Statement {
+  readonly source: FactSource;
+  readonly step: number;
+  readonly cite?: AttemptCite;
+  readonly guesses: readonly LeafPick[];
+}
+
+function outcomeIn(statement: Statement, leaf: LeafRef): ValueOutcome {
+  return pickedIn(statement.guesses, leaf) ? "estimated" : "stated";
+}
+
 /** A tier's patch: an attempt on every leaf it states, in one step, each carrying the patch's cite. A field-merged leaf's
  *  attempt holds the merged value, which is what the source left the leaf at; `null` states an absence. A set states
  *  every member. */
-function writePatch(builder: RecordBuilder, source: RecordSource, patch: Plain, cite: AttemptCite | undefined): void {
-  const statement: Statement = { block: builder.block, value: patch, source, step: builder.nextStep(), ...(cite === undefined ? {} : { cite }) };
-  patchCells(builder, statement, SPECS[builder.block], patch);
+function writePatch(builder: RecordBuilder, source: FactSource, patch: Plain, filed: PatchStatement): void {
+  const statement: Statement = { source, step: builder.nextStep(), guesses: filed.guesses ?? [], ...(filed.cite === undefined ? {} : { cite: filed.cite }) };
+  patchCells(builder, statement, FACT_SPECS[builder.block], patch);
 }
 
 function patchCells(builder: RecordBuilder, statement: Statement, spec: CellsSpec, level: Plain): void {
@@ -734,20 +526,20 @@ function patchCells(builder: RecordBuilder, statement: Statement, spec: CellsSpe
 
 /** A stated set states every member: a listed one at its position, every other one absent. */
 function patchMembers(builder: RecordBuilder, statement: Statement, spec: MembersSpec, stated: unknown): void {
-  const { block, value, source, step } = statement;
+  const { source, step } = statement;
   for (const member of spec.options) {
     const leaf = { spec, member };
     const position = Array.isArray(stated) ? stated.indexOf(member) : -1;
     if (position < 0) {
       builder.push(leaf, { source, step, outcome: "absent", ...citeField(statement) });
     } else {
-      builder.push(leaf, { source, step, outcome: estimatedIn(block, value, leaf, true) ? "estimated" : "stated", value: position, ...citeField(statement) });
+      builder.push(leaf, { source, step, outcome: outcomeIn(statement, leaf), value: position, ...citeField(statement) });
     }
   }
 }
 
 function patchFact(builder: RecordBuilder, statement: Statement, spec: FactSpec, stated: unknown): void {
-  const { block, value, source, step } = statement;
+  const { source, step } = statement;
   const leaf = { spec };
   if (stated === null) {
     builder.push(leaf, { source, step, outcome: "absent", ...citeField(statement) });
@@ -755,68 +547,30 @@ function patchFact(builder: RecordBuilder, statement: Statement, spec: FactSpec,
   }
   const prior = builder.winner(leaf);
   const merged = spec.merge && isPlainObject(stated) && hasValue(prior) && isPlainObject(prior?.value) ? { ...prior.value, ...stated } : stated;
-  builder.push(leaf, { source, step, outcome: estimatedIn(block, value, leaf, true) ? "estimated" : "stated", value: merged, ...citeField(statement) });
-}
-
-/** One source's statement of a whole or partial block value, written in one step. */
-interface Statement {
-  readonly block: CapabilityBlockName;
-  readonly value: Plain;
-  readonly source: RecordSource;
-  readonly step: number;
-  readonly cite?: AttemptCite;
+  builder.push(leaf, { source, step, outcome: outcomeIn(statement, leaf), value: merged, ...citeField(statement) });
 }
 
 /** A model list that was read and carries no row: a miss on every leaf the list could have stated. */
 function writeCatalogMiss(builder: RecordBuilder, silent: readonly (readonly string[])[]): void {
   const step = builder.nextStep();
-  for (const leaf of leavesUnder(SPECS[builder.block])) {
+  for (const leaf of leavesUnder(FACT_SPECS[builder.block])) {
     if (!silent.some((keys) => sameKeys(keys, leaf.spec.keys.slice(0, keys.length)))) {
       builder.push(leaf, { source: "advertised", step, outcome: "catalog-miss" });
     }
   }
 }
 
-/** The attempt a whole value implies for one leaf: its value, a guess where a mark says so, and the `declared` tier or
- *  a derivation stage where a mark names one instead of `source`. */
-function impliedAttempt(statement: Statement, leaf: LeafRef): RawAttempt {
-  const { block, value, source, step } = statement;
-  const leafValue = leafValueOf(value, leaf);
-  if (leafValue === undefined) {
-    return { source, step, outcome: "absent" };
-  }
-  return { source: impliedSource(statement, leaf), step, outcome: estimatedIn(block, value, leaf, false) ? "estimated" : "stated", value: leafValue };
+/** What a stage says beyond the value it leaves: the leaves it leaves as a guess, and the guessed leaves it states as
+ *  fact. A leaf it changes and names in neither list is stated. */
+export interface StageGuesses {
+  readonly estimated?: readonly LeafPick[];
+  readonly stated?: readonly LeafPick[];
 }
 
-/** The source a marked value names for a leaf: `declared` or a derivation stage where its mark says so. */
-function impliedSource({ block, value, source }: Statement, leaf: LeafRef): RecordSource {
-  const rows = markRowsFor(block, leaf.spec.keys);
-  if (rows.some((row) => row.reads === "declared" && markStates(value, row))) {
-    return "declared";
-  }
-  const derivation = rows.find((row) => row.reads === "derived" && markStates(value, row));
-  return derivation?.reads === "derived" ? derivation.stage : source;
-}
-
-/** Whether two attempts on a leaf say different things, as far as the block's value and marks can tell them apart. */
-function differs(block: CapabilityBlockName, leaf: LeafRef, current: RawAttempt | undefined, implied: RawAttempt): boolean {
-  if (hasValue(current) !== hasValue(implied) || (hasValue(implied) && !isDeepStrictEqual(current?.value, implied.value))) {
-    return true;
-  }
-  if (!hasValue(implied)) {
-    return false;
-  }
-  return markRowsFor(block, leaf.spec.keys).some((row) => {
-    if (row.reads === "estimated") {
-      const member = markMemberOf(row, leaf);
-      return (member === undefined || markCanName(row, member)) && markHolds(row, current) !== markHolds(row, implied);
-    }
-    return markHolds(row, current) !== markHolds(row, implied);
-  });
-}
-
-function isDeclared(attempt: RawAttempt | undefined): boolean {
-  return attempt?.source === "declared" && attempt.outcome === "stated";
+/** A stage's answer: the capability it produced from {@link valuesOf} of the record, and what it says of its guesses. */
+export interface Restatement {
+  readonly capability: Capability;
+  readonly guesses?: StageGuesses;
 }
 
 function blockValueOf(capability: Capability): { readonly block: CapabilityBlockName; readonly value: Plain } {
@@ -830,41 +584,49 @@ function blockValueOf(capability: Capability): { readonly block: CapabilityBlock
   }
 }
 
-/** A stage's restatement: `after` is the capability the stage produced from {@link valuesOf} of `record`. Every leaf it
- *  left at a different value, guess, declaration or derivation gains one attempt from `source`. */
-export function restate(record: CapabilityRecord, source: RecordSource, after: Capability): CapabilityRecord {
-  const { block, value } = blockValueOf(after);
+/** The attempt a stage's answer implies for one leaf: its value, a guess where the stage names it one. */
+function impliedAttempt(
+  { source, step, value, guesses }: { readonly source: FactSource; readonly step: number; readonly value: Plain; readonly guesses: StageGuesses },
+  leaf: LeafRef,
+): RawAttempt {
+  const leafValue = leafValueOf(value, leaf);
+  if (leafValue === undefined) {
+    return { source, step, outcome: "absent" };
+  }
+  return { source, step, outcome: pickedIn(guesses.estimated, leaf) ? "estimated" : "stated", value: leafValue };
+}
+
+/** Whether a stage's answer moves a leaf: a different value, or a guess the stage names as a guess or as fact. */
+function differs(current: RawAttempt | undefined, implied: RawAttempt, named: boolean): boolean {
+  if (hasValue(current) !== hasValue(implied) || (hasValue(implied) && !isDeepStrictEqual(current?.value, implied.value))) {
+    return true;
+  }
+  return named && hasValue(implied) && current?.outcome !== implied.outcome;
+}
+
+/** A stage's restatement: every leaf its answer left at a different value, or whose guess it names, gains one attempt
+ *  from `source`. */
+export function restate(record: CapabilityRecord, source: FactSource, { capability, guesses = {} }: Restatement): CapabilityRecord {
+  const { block, value } = blockValueOf(capability);
   if (block !== record.kind) {
     throw new Error(`a ${source} stage turned a ${record.kind} capability into a ${block} one`);
   }
   const builder = builderOf(record);
-  restateInto(builder, source, value);
-  return freeze(builder);
-}
-
-function restateInto(builder: RecordBuilder, source: RecordSource, value: Plain): void {
-  const statement: Statement = { block: builder.block, value, source, step: builder.nextStep() };
-  for (const leaf of leavesUnder(SPECS[builder.block])) {
-    const implied = impliedAttempt(statement, leaf);
-    if (differs(builder.block, leaf, builder.winner(leaf), implied)) {
+  const step = builder.nextStep();
+  for (const leaf of leavesUnder(FACT_SPECS[builder.block])) {
+    const implied = impliedAttempt({ source, step, value, guesses }, leaf);
+    const named = pickedIn(guesses.estimated, leaf) || pickedIn(guesses.stated, leaf);
+    if (differs(builder.winner(leaf), implied, named)) {
       builder.push(leaf, implied);
     }
   }
+  return freeze(builder);
 }
-
-/** The leaf value type a key tuple names in a block. */
-export type ValueAt<Block, Keys> = Keys extends readonly [infer Key extends keyof Block]
-  ? NonNullable<Block[Key]>
-  : Keys extends readonly [infer Key extends keyof Block, infer Inner]
-    ? Inner extends keyof NonNullable<Block[Key]>
-      ? NonNullable<NonNullable<Block[Key]>[Inner]>
-      : never
-    : never;
 
 /** One derivation's attempt on one fact leaf, in a step of its own. */
 export function derive<Name extends CapabilityBlockName, const Keys extends BlockKeys<CapabilityBlocks[Name]>>(
   record: Extract<CapabilityRecord, { readonly kind: Name }>,
-  stage: DerivationStage,
+  stage: DerivationSource,
   keys: Keys,
   derived: { readonly value: ValueAt<CapabilityBlocks[Name], Keys>; readonly outcome: ValueOutcome },
 ): CapabilityRecord {
@@ -913,14 +675,6 @@ export function attemptsAt<Name extends CapabilityBlockName>(
     );
 }
 
-type FactKeysOf<Facts, Prefix extends readonly string[]> = {
-  readonly [Key in keyof Facts & string]-?: Facts[Key] extends Cells<infer Inner> ? FactKeysOf<Inner, readonly [...Prefix, Key]> : readonly [...Prefix, Key];
-}[keyof Facts & string];
-
-/** The key tuple of every fact a block's record holds: a fact's own keys, or a closed set's keys for its members. A
- *  key above a per-cell level or a mark is no leaf, so it is no member of this union. */
-export type LeafKeys<Name extends CapabilityBlockName> = FactKeysOf<BlockFacts[Name], readonly []>;
-
 /** One fact of a record by its key tuple; a closed set's fact also names its member. */
 export interface RecordLeaf<Name extends CapabilityBlockName> {
   readonly keys: LeafKeys<Name>;
@@ -928,16 +682,11 @@ export interface RecordLeaf<Name extends CapabilityBlockName> {
   readonly fact: Fact<unknown>;
 }
 
-function isLeafKeys<Name extends CapabilityBlockName>(block: Name, keys: readonly string[]): keys is LeafKeys<Name> {
-  const spec = specAt(block, keys);
-  return spec !== undefined && spec.node !== "cells";
-}
-
-/** Every fact of a record, in schema order: the one walk the explainer reads. */
+/** Every fact of a record, in schema order: the one walk the wire facts read. */
 export function leavesOf<Name extends CapabilityBlockName>(record: Extract<CapabilityRecord, { readonly kind: Name }>): readonly RecordLeaf<Name>[] {
   const builder = builderOf(record);
   const block: Name = record.kind;
-  return leavesUnder(SPECS[block]).map((leaf): RecordLeaf<Name> => {
+  return leavesUnder(FACT_SPECS[block]).map((leaf): RecordLeaf<Name> => {
     const keys = leaf.spec.keys;
     if (!isLeafKeys(block, keys)) {
       throw new Error(`the ${block} record holds a fact at ${keys.join(" > ")}, deeper than a key tuple names`);
@@ -958,8 +707,8 @@ export class FoldWriter {
     this.builder = seeded(block, floor);
   }
 
-  patch(source: RecordSource, patch: Plain, cite?: AttemptCite): void {
-    writePatch(this.builder, source, patch, cite);
+  patch(source: FactSource, patch: Plain, filed: PatchStatement = {}): void {
+    writePatch(this.builder, source, patch, filed);
   }
 
   catalogMiss(silent: readonly (readonly string[])[]): void {
@@ -972,7 +721,7 @@ export class FoldWriter {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// The projection.
+// The projections.
 
 /** The value a node projects to, through `through` (inclusive): the winning value of each fact, each set's present
  *  members by their position, each cell group. `undefined` for an absent leaf. Position alone orders a set: a
@@ -1002,73 +751,9 @@ function projectNode(spec: NodeSpec, builder: RecordBuilder, through: number): u
   }
 }
 
-/** The marks a block's record derives, written into its projected value. */
-function withMarks(block: CapabilityBlockName, builder: RecordBuilder, value: Record<string, unknown>, through: number): void {
-  for (const row of marksOf(block)) {
-    const spec = specAt(block, row.leaf);
-    if (spec === undefined) {
-      continue;
-    }
-    const mark = markValue(row, spec, builder, through);
-    if (mark === undefined) {
-      continue;
-    }
-    const parent = row.mark.slice(0, -1).reduce<unknown>((level, step) => (isPlainObject(level) ? level[step] : undefined), value);
-    const markKey = row.mark.at(-1);
-    if (isPlainObject(parent) && markKey !== undefined) {
-      parent[markKey] = mark;
-    }
-  }
-}
-
-function markValue(row: DeclaredMark, spec: NodeSpec, builder: RecordBuilder, through: number): true | string[] | undefined {
-  if (spec.node === "fact") {
-    return markHolds(row, builder.winner({ spec }, through)) ? true : undefined;
-  }
-  return row.reads === "estimated" ? listMarkValue(row, spec, builder, through) : undefined;
-}
-
-/** Whether a boolean mark holds for the attempt that won its leaf. */
-function markHolds(row: DeclaredMark, winner: RawAttempt | undefined): boolean {
-  if (!hasValue(winner)) {
-    return false;
-  }
-  switch (row.reads) {
-    case "estimated":
-      return winner?.outcome === "estimated";
-    case "declared":
-      return isDeclared(winner);
-    case "derived":
-      return winner?.source === row.stage;
-    default:
-      return assertNever(row, "markHolds");
-  }
-}
-
-/** The members or cells a list mark names: those whose winning attempt is a guess, members by position and cells in
- *  schema order. */
-function listMarkValue(row: DeclaredMark, spec: MembersSpec | CellsSpec, builder: RecordBuilder, through: number): string[] | undefined {
-  const named = leavesUnder(spec).flatMap((leaf) => {
-    const winner = builder.winner(leaf, through);
-    const name = markMemberOf(row, leaf);
-    return name !== undefined && winner?.outcome === "estimated" && markCanName(row, name)
-      ? [{ name, position: "member" in leaf ? positionOf(winner.value) : 0 }]
-      : [];
-  });
-  const ordered = named.toSorted((left, right) => left.position - right.position);
-  return ordered.length === 0 ? undefined : ordered.map(({ name }) => name);
-}
-
-function projectedBlock(builder: RecordBuilder, through: number): Record<string, unknown> {
-  const projected = projectNode(SPECS[builder.block], builder, through);
-  const value: Record<string, unknown> = isPlainObject(projected) ? { ...projected } : {};
-  withMarks(builder.block, builder, value, through);
-  return value;
-}
-
-/** The capability a record projects to, marks included, as it stood after step `through` (every step when omitted). */
+/** The capability a record projects to, as it stood after step `through` (every step when omitted). */
 export function valuesOf(record: CapabilityRecord, through = Number.POSITIVE_INFINITY): Capability {
-  const value = projectedBlock(builderOf(record), through);
+  const value = projectNode(FACT_SPECS[record.kind], builderOf(record), through);
   // Each projection type is assigned from the parse and back into the capability, so both directions hold in `tsc`.
   switch (record.kind) {
     case "generation": {

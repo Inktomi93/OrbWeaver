@@ -4,6 +4,7 @@
 import {
   contextLimitSource,
   GENERATION_FLOOR,
+  leafAt,
   maxInputTokensOf,
   maxOutputCoversThinking,
   outputCeilingOf,
@@ -11,8 +12,9 @@ import {
   SETTABLE_WINDOW_FLOOR,
   windowFloorRaises,
   windowForPreset,
+  winnerOf,
 } from "@orb/contracts/inference";
-import { makeGenerationCapability } from "@orb/testkit/iso";
+import { makeGenerationCapability, makeGenerationRead } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 
 const STATED_MAX = 32_768;
@@ -20,27 +22,28 @@ const STATED_WINDOW = 200_000;
 const PRESET_WINDOW = 128_000;
 const TRAINED_MAX = 262_144;
 
-const stated = makeGenerationCapability({
+const WINDOW = { keys: ["context", "window"] };
+const MAX_TOKENS = { keys: ["output", "maxTokens"] };
+
+const statedLimits = makeGenerationCapability({
   output: { ...GENERATION_FLOOR.output, maxTokens: { min: 1, max: STATED_MAX } },
   context: { window: STATED_WINDOW },
 });
-const guessed = makeGenerationCapability({
-  output: { ...GENERATION_FLOOR.output, maxTokensEstimated: true },
-  context: { window: GENERATION_FLOOR.context.window, windowEstimated: true },
-});
-const declared = makeGenerationCapability({
-  output: { ...GENERATION_FLOOR.output, maxTokens: { min: 1, max: STATED_MAX }, maxTokensDeclared: true },
-  context: { window: STATED_WINDOW, windowDeclared: true },
-});
+const stated = makeGenerationRead(statedLimits);
+// Both limits at the kind floor's value, which the fold leaves standing on the floor's guess.
+const guessed = makeGenerationRead(makeGenerationCapability());
+const declared = makeGenerationRead(statedLimits, { source: "declared" });
 
 test("a limit is reported unless a guess or the user's own declaration stands behind it", () => {
-  expect([outputLimitSource(stated), contextLimitSource(stated)]).toEqual(["reported", "reported"]);
-  expect([outputLimitSource(declared), contextLimitSource(declared)]).toEqual(["override", "override"]);
-  expect([outputLimitSource(guessed), contextLimitSource(guessed)]).toEqual(["guessed", "guessed"]);
+  expect([outputLimitSource(stated.leaves), contextLimitSource(stated)]).toEqual(["reported", "reported"]);
+  expect([outputLimitSource(declared.leaves), contextLimitSource(declared)]).toEqual(["override", "override"]);
+  expect([outputLimitSource(guessed.leaves), contextLimitSource(guessed)]).toEqual(["guessed", "guessed"]);
 });
 
 test("a route that sends the window reports its ceiling whatever the window was folded from", () => {
-  const sent = makeGenerationCapability({ context: { ...guessed.context, settable: { max: TRAINED_MAX } } });
+  const sent = makeGenerationRead(makeGenerationCapability({ context: { ...guessed.generation.context, settable: { max: TRAINED_MAX } } }), {
+    estimated: [WINDOW],
+  });
   expect(contextLimitSource(sent)).toBe("reported");
 });
 
@@ -51,49 +54,55 @@ test("a stated or declared max output holds a request to it, and a guess with a 
 });
 
 test("a guessed max output beside a stated window holds a reply to half the window, whoever stated it", () => {
-  const unreportedCap = { ...GENERATION_FLOOR.output, maxTokensEstimated: true };
-  expect(outputCeilingOf(makeGenerationCapability({ output: unreportedCap, context: { window: STATED_WINDOW } }))).toBe(STATED_WINDOW / 2);
-  expect(outputCeilingOf(makeGenerationCapability({ output: unreportedCap, context: { window: STATED_WINDOW, windowDeclared: true } }))).toBe(
-    STATED_WINDOW / 2,
-  );
+  const statedWindow = makeGenerationCapability({ context: { window: STATED_WINDOW } });
+  expect(outputCeilingOf(makeGenerationRead(statedWindow))).toBe(STATED_WINDOW / 2);
+  expect(outputCeilingOf(makeGenerationRead(statedWindow, { source: "declared", estimated: [MAX_TOKENS] }))).toBe(STATED_WINDOW / 2);
   // The preset's own Max context tokens is the window the turn runs once it replaces a guessed one.
   expect(outputCeilingOf(windowForPreset(guessed, PRESET_WINDOW))).toBe(PRESET_WINDOW / 2);
 });
 
-test("a preset's Max context tokens becomes a guessed window, and a stated window stays", () => {
+test("a preset's Max context tokens becomes a guessed window as a winning preset-window attempt, and a stated window stays", () => {
   const windowed = windowForPreset(guessed, PRESET_WINDOW);
-  expect(windowed.context).toEqual({ window: PRESET_WINDOW });
+  expect(windowed.generation.context).toEqual({ window: PRESET_WINDOW });
   expect(contextLimitSource(windowed)).toBe("reported");
+  expect(winnerOf(leafAt(windowed.leaves, ["context", "window"]))).toMatchObject({ source: "preset-window", outcome: "stated", value: PRESET_WINDOW });
+  // The reply cap a guessed window held to nothing is held to what the preset's window leaves.
+  expect(outputCeilingOf(guessed)).toBeUndefined();
+  expect(outputCeilingOf(windowed)).toBe(PRESET_WINDOW / 2);
   expect(windowForPreset(guessed, undefined)).toBe(guessed);
   expect(windowForPreset(stated, PRESET_WINDOW)).toBe(stated);
   expect(windowForPreset(declared, PRESET_WINDOW)).toBe(declared);
 });
 
 test("a settable window still runs the preset's number within the trained maximum", () => {
-  const settable = makeGenerationCapability({ context: { window: 4096, settable: { max: TRAINED_MAX } } });
-  expect(windowForPreset(settable, PRESET_WINDOW).context.window).toBe(PRESET_WINDOW);
-  expect(windowForPreset(settable, TRAINED_MAX * 2).context.window).toBe(TRAINED_MAX);
+  const settable = makeGenerationRead(makeGenerationCapability({ context: { window: 4096, settable: { max: TRAINED_MAX } } }));
+  expect(windowForPreset(settable, PRESET_WINDOW).generation.context.window).toBe(PRESET_WINDOW);
+  expect(windowForPreset(settable, TRAINED_MAX * 2).generation.context.window).toBe(TRAINED_MAX);
 });
 
 test("a stated input cap rides the turn's window, and the read bounds it by the window the turn runs", () => {
-  const capped = makeGenerationCapability({
-    context: { window: STATED_WINDOW, maxInputTokens: STATED_WINDOW - STATED_MAX, settable: { max: TRAINED_MAX } },
-  });
-  const turn = windowForPreset(capped, PRESET_WINDOW);
+  const capped = makeGenerationRead(
+    makeGenerationCapability({
+      context: { window: STATED_WINDOW, maxInputTokens: STATED_WINDOW - STATED_MAX, settable: { max: TRAINED_MAX } },
+    }),
+  );
+  const turn = windowForPreset(capped, PRESET_WINDOW).generation;
   expect(turn.context).toMatchObject({ window: PRESET_WINDOW, settable: { max: TRAINED_MAX }, maxInputTokens: STATED_WINDOW - STATED_MAX });
   // The cap is the model's, but the turn's window is the preset's: prompt room never exceeds what this turn sends.
   expect(maxInputTokensOf(turn)).toBe(PRESET_WINDOW);
   // No tier stated one on this fixture, so the read invents nothing.
-  expect(maxInputTokensOf(stated)).toBeUndefined();
+  expect(maxInputTokensOf(stated.generation)).toBeUndefined();
 });
 
 test("the floor raises the window only on a route that sends one, and only below the floor", () => {
-  const settable = makeGenerationCapability({ context: { window: TRAINED_MAX, settable: { max: TRAINED_MAX } } });
+  const settable = makeGenerationRead(makeGenerationCapability({ context: { window: TRAINED_MAX, settable: { max: TRAINED_MAX } } }));
   expect(windowFloorRaises(settable, SETTABLE_WINDOW_FLOOR - 1)).toBe(true);
   expect(windowFloorRaises(settable, SETTABLE_WINDOW_FLOOR)).toBe(false);
   expect(windowFloorRaises(settable, undefined)).toBe(false);
   // No trained maximum stated: the guessed window yields to the preset's number, which the native send then floors.
-  const sendsOnly = makeGenerationCapability({ context: { ...guessed.context, sendsWindow: true } });
+  const sendsOnly = makeGenerationRead(makeGenerationCapability({ context: { ...guessed.generation.context, sendsWindow: true } }), {
+    estimated: [WINDOW],
+  });
   expect(windowFloorRaises(sendsOnly, SETTABLE_WINDOW_FLOOR - 1)).toBe(true);
   expect(windowFloorRaises(sendsOnly, SETTABLE_WINDOW_FLOOR)).toBe(false);
   // A route that sends no window never runs the floor, whatever the preset asks.
@@ -109,5 +118,5 @@ test("max output covers the thinking on a model that thinks, except a budget-mod
   expect(maxOutputCoversThinking(adaptiveModel, "anthropic-messages")).toBe(true);
   expect(maxOutputCoversThinking(budgetModel, "openai-compat")).toBe(true);
   expect(maxOutputCoversThinking(budgetModel, "anthropic-messages")).toBe(false);
-  expect(maxOutputCoversThinking(stated, "openai-compat")).toBe(false);
+  expect(maxOutputCoversThinking(stated.generation, "openai-compat")).toBe(false);
 });

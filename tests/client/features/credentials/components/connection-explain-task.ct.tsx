@@ -4,9 +4,9 @@
 // the switch: the picker names the pick at once, and the editor keeps the previous facts, marked busy, until the new
 // answer lands. A task already read swaps with no skeleton and no change in the block's height.
 
-import { PROVIDER_TASK_LABELS } from "@orb/client/lib";
+import { factRowId, PROVIDER_TASK_LABELS } from "@orb/client/lib";
 import type { CapabilityExplanation, Task } from "@orb/contracts/inference";
-import { builtinProvider, providerIdSchema } from "@orb/contracts/inference";
+import { builtinProvider, capabilityFactsSchema, leafNameOf, providerIdSchema } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { TOKEN_COUNT_MECHANISMS } from "@orb/kit/tokens";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
@@ -23,6 +23,7 @@ import {
 import type { ConnectionActionGroupsStory } from "./_connection-action-groups-stories.tsx";
 
 const STORY = "tests/client/features/credentials/components/_connection-action-groups-stories/ConnectionActionGroupsStory";
+const WINDOW_FACT = leafNameOf(["context", "window"]);
 const SERVED = [
   "sessions.me",
   "settings.getUserSettings",
@@ -40,7 +41,7 @@ const LABEL = "Hosted explain row";
 const MODEL = "vendor/explain-task-model";
 const OPENING_TASK: Task = "chat";
 const PICKED_TASK: Task = "summarize";
-const WINDOW_ROW = "generation.context.window";
+const WINDOW_ROW = factRowId(["generation", "context", "window"]);
 
 /** The router's list: one chat row that states its window, so the opening explanation names the list as its source. */
 function routerWire(): typeof fetch {
@@ -72,16 +73,18 @@ function explainedPerTask(explanation: CapabilityExplanation, task: Task): Capab
   if (task === OPENING_TASK) {
     return explanation;
   }
-  return {
-    ...explanation,
-    facts: explanation.facts.map((fact) => {
-      if (fact.fact !== "window") {
-        return fact;
-      }
-      const decided = fact.attempts.at(-1);
-      return decided === undefined ? fact : { ...fact, attempts: [...fact.attempts.slice(0, -1), { ...decided, source: "declared" }] };
-    }),
-  };
+  const { facts } = explanation;
+  if (facts.kind !== "generation") {
+    return explanation;
+  }
+  const leaves = facts.leaves.map((leaf) => {
+    if (leafNameOf(leaf.keys) !== WINDOW_FACT) {
+      return leaf;
+    }
+    const decided = leaf.attempts.at(-1);
+    return decided === undefined ? leaf : { ...leaf, attempts: [...leaf.attempts.slice(0, -1), { ...decided, source: "declared" as const }] };
+  });
+  return { ...explanation, facts: capabilityFactsSchema.parse({ kind: facts.kind, leaves }) };
 }
 
 async function openAdvanced(page: Page): Promise<void> {

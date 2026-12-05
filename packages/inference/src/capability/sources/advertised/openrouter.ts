@@ -7,18 +7,9 @@
 // statement only. The sampling NAMES are advertised-tier evidence, never the last word: a dated measured row
 // outranks them where OR strips upstream what it lists (opus-5 / opus-4.8, `../measured/openrouter.ts`).
 
-import type {
-  CapabilityOverride,
-  EffortLevel,
-  EmbeddingCapability,
-  ModelCatalogEntry,
-  ReasoningCapability,
-  RerankCapability,
-  SamplingCapability,
-} from "@orb/contracts/inference";
+import type { EffortLevel, EmbeddingCapability, ModelCatalogEntry, ReasoningCapability, RerankCapability, SamplingCapability } from "@orb/contracts/inference";
 import { EFFORT_LEVELS, generationInputOf, parseModalities } from "@orb/contracts/inference";
-
-type GenerationPatch = NonNullable<CapabilityOverride["generation"]>;
+import type { AdvertisedPatch, GenerationPatch, Stated } from "#src/contract/capability.ts";
 
 const TEMP_RANGE = { min: 0, max: 2 };
 const TOP_P_RANGE = { min: 0, max: 1 };
@@ -98,30 +89,49 @@ function advertisedVectorFromOpenRouter(entry: ModelCatalogEntry): Partial<Embed
   };
 }
 
-/** The advertised PARTIAL, shaped by the row's KIND: only what the catalog states. The window's absence marks
- *  the fold `windowEstimated` downstream (a cold snapshot is the norm on a fresh install). */
-export function advertisedFromOpenRouter(entry: ModelCatalogEntry): GenerationPatch | Partial<EmbeddingCapability> | Partial<RerankCapability> {
+/** The advertised PARTIAL, shaped by the row's KIND: only what the catalog states. An unstated window leaves the kind
+ *  floor's guess standing (a cold snapshot is the norm on a fresh install). */
+export function advertisedFromOpenRouter(entry: ModelCatalogEntry): Stated<AdvertisedPatch> {
   if (entry.kind === "embedding" || entry.kind === "rerank") {
-    return advertisedVectorFromOpenRouter(entry);
+    return { patch: advertisedVectorFromOpenRouter(entry), guesses: [] };
   }
   return advertisedGenerationFromOpenRouter(entry);
 }
 
-function advertisedGenerationFromOpenRouter(entry: ModelCatalogEntry): GenerationPatch {
+function advertisedGenerationFromOpenRouter(entry: ModelCatalogEntry): Stated<GenerationPatch> {
   const supported = new Set(entry.supportedParameters);
   const input = parseModalities(entry.inputModalities);
   const output = parseModalities(entry.outputModalities);
   // A word the parser does not know is dropped; the members it kept are the catalog's own statement. Only the `text`
-  // fallback a row with no carriable input lands on is this tier's guess, and it is marked as that member.
+  // fallback a row with no carriable input lands on is this tier's guess, and it is stated as a guess of that member.
   const statedInput = generationInputOf(input.modalities);
   const inputModalities = statedInput.length > 0 ? statedInput : ["text" as const];
   const outputModalities = output.modalities.length > 0 ? [...output.modalities] : ["text" as const];
   const cap = outputCapOf(entry);
   return {
+    patch: generationPatchOf(entry, { supported, inputModalities, outputModalities, cap }),
+    guesses: statedInput.length === 0 ? [{ keys: ["input"], member: "text" }] : [],
+  };
+}
+
+function generationPatchOf(
+  entry: ModelCatalogEntry,
+  {
+    supported,
+    inputModalities,
+    outputModalities,
+    cap,
+  }: {
+    readonly supported: ReadonlySet<string>;
+    readonly inputModalities: NonNullable<GenerationPatch["input"]>;
+    readonly outputModalities: NonNullable<NonNullable<GenerationPatch["output"]>["modalities"]>;
+    readonly cap: number | undefined;
+  },
+): GenerationPatch {
+  return {
     sampling: samplingFromOr(supported),
     ...(entry.reasoning !== null && entry.reasoning !== undefined ? { reasoning: reasoningFromOr(entry.reasoning) } : {}),
     input: inputModalities,
-    ...(statedInput.length === 0 ? { modalitiesEstimated: ["text" as const] } : {}),
     ...(supported.has("tools") ? { tools: { parallel: true } } : {}),
     output: {
       ...(cap === undefined ? {} : { maxTokens: { min: MIN_OUTPUT, max: cap } }),

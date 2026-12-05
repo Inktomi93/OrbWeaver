@@ -54,3 +54,116 @@ export function omitKey<T>(record: Readonly<Record<string, T>>, key: string): Re
 export function writeOwnKey<T>(record: Record<string, T>, key: string, value: NoInfer<T>): void {
   Object.defineProperty(record, key, { value, writable: true, enumerable: true, configurable: true });
 }
+
+// The steps a key chain may take, one per entry, so a recursive shape cannot make the type unbounded.
+type ChainBudget = readonly [unknown, unknown, unknown, unknown, unknown, unknown];
+
+/** Every key chain into `Root`: an object key or a list index, then a chain into what it holds. A pointer into a typed
+ *  shape is one of these tuples, never a dotted string, so a renamed or deleted key fails `tsc` where it is named. */
+export type KeyChain<Root, Budget extends readonly unknown[] = ChainBudget> = Budget extends readonly [unknown, ...infer Left]
+  ? NonNullable<Root> extends readonly (infer Element)[]
+    ? readonly [number] | readonly [number, ...KeyChain<Element, Left>]
+    : NonNullable<Root> extends object
+      ? // A one-step chain is one tuple over every key, so a key read off a list of the record's keys names a chain.
+          | readonly [keyof NonNullable<Root> & string]
+          | {
+              readonly [Key in keyof NonNullable<Root> & string]-?: readonly [Key, ...KeyChain<NonNullable<NonNullable<Root>[Key]>, Left>];
+            }[keyof NonNullable<Root> & string]
+      : never
+  : never;
+
+/** The value a key chain names in `Root`, absence removed: what a read of a present leaf holds, a stated `null` included. */
+export type ValueAt<Root, Chain> = Chain extends readonly []
+  ? Exclude<Root, undefined>
+  : Chain extends readonly [infer Key, ...infer Rest]
+    ? NonNullable<Root> extends readonly (infer Element)[]
+      ? Key extends number
+        ? ValueAt<Element, Rest>
+        : never
+      : Key extends keyof NonNullable<Root>
+        ? ValueAt<NonNullable<Root>[Key], Rest>
+        : never
+    : never;
+
+/** One step of a key chain at runtime: an own key of a record, or an index into a list. */
+type ChainKey = string | number;
+
+function isPlainRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** What `node` holds at one step: a list member for an index, a record's own member for a key, else `undefined`. */
+function stepInto(node: unknown, key: ChainKey): unknown {
+  if (typeof key === "number") {
+    return Array.isArray(node) ? node[key] : undefined;
+  }
+  return isPlainRecord(node) ? readOwnKey(node, key) : undefined;
+}
+
+/** The value at `chain` in `root`, or `undefined` where the root holds nothing there. Only own members are read. */
+export function valueAt<Root, const Chain extends KeyChain<Root>>(root: Root | null | undefined, chain: Chain): ValueAt<Root, Chain> | undefined;
+export function valueAt(root: unknown, chain: readonly ChainKey[]): unknown {
+  let node: unknown = root;
+  for (const key of chain) {
+    node = stepInto(node, key);
+  }
+  return node;
+}
+
+function setIn(node: unknown, chain: readonly ChainKey[], value: unknown): unknown {
+  const [head, ...rest] = chain;
+  if (head === undefined) {
+    return value;
+  }
+  const child = setIn(stepInto(node, head), rest, value);
+  if (typeof head === "number") {
+    const list: unknown[] = Array.isArray(node) ? [...node] : [];
+    list[head] = child;
+    return list;
+  }
+  const record: Record<string, unknown> = isPlainRecord(node) ? { ...node } : {};
+  writeOwnKey(record, head, child);
+  return record;
+}
+
+/** A copy of `root` with `value` at `chain`, minting every record and list the chain passes through. */
+export function withValueAt(root: Readonly<Record<string, unknown>>, chain: readonly ChainKey[], value: unknown): Record<string, unknown> {
+  const written = setIn(root, chain, value);
+  return isPlainRecord(written) ? { ...written } : { ...root };
+}
+
+/** What `node` holds once `chain` is dropped, or `undefined` when nothing is left of it. */
+function pruned(node: unknown, chain: readonly ChainKey[]): unknown {
+  const [head, ...rest] = chain;
+  if (head === undefined) {
+    return undefined;
+  }
+  if (Array.isArray(node)) {
+    if (typeof head !== "number" || head >= node.length) {
+      return node;
+    }
+    const kept = node.flatMap((member: unknown, at) => {
+      const left = at === head ? pruned(member, rest) : member;
+      return left === undefined ? [] : [left];
+    });
+    return kept.length === 0 ? undefined : kept;
+  }
+  if (typeof head === "number" || !isPlainRecord(node) || !Object.hasOwn(node, head)) {
+    return node;
+  }
+  const left = pruned(node[head], rest);
+  if (left === undefined) {
+    const remaining = omitKey(node, head);
+    return Object.keys(remaining).length === 0 ? undefined : remaining;
+  }
+  const record: Record<string, unknown> = { ...node };
+  writeOwnKey(record, head, left);
+  return record;
+}
+
+/** A copy of `root` without `chain`, pruning every record and list the drop empties, so a dropped leaf leaves no empty
+ *  ancestor that would still read as stated. A chain that names nothing leaves the root as it was. */
+export function withoutValueAt(root: Readonly<Record<string, unknown>>, chain: readonly ChainKey[]): Record<string, unknown> {
+  const left = pruned(root, chain);
+  return isPlainRecord(left) ? { ...left } : {};
+}

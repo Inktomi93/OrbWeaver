@@ -1,10 +1,10 @@
 // @subject packages/inference/src/capability/explain.ts
-// `resolveExplain` is the resolver's OWN record: each fact carries the sources it tried in application order with
+// `resolveExplain` is the resolver's OWN record: each leaf carries the sources it tried in application order with
 // the value each left and which one won, and the winner equals what a turn actually sends. A declared window keeps
 // the floor it replaced in the record; a model list with no row for the model is a named miss, not a bare number.
 
-import type { CapabilityExplanation, ExplainedFact } from "@orb/contracts/inference";
-import { SYSTEM_ROW_PLACEMENT } from "@orb/contracts/inference";
+import type { CapabilityExplanation, LeafAttempt } from "@orb/contracts/inference";
+import { ESTIMABLE_TURNS, SYSTEM_ROW_PLACEMENT } from "@orb/contracts/inference";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { seedRecallRoom } from "@orb/testkit/node/composed";
@@ -76,19 +76,37 @@ function ollamaWire(recorded: RecordedRequest[]): typeof fetch {
   };
 }
 
-function factOf<K extends ExplainedFact["fact"]>(explanation: CapabilityExplanation, fact: K): Extract<ExplainedFact, { readonly fact: K }> {
-  const found = explanation.facts.find((candidate): candidate is Extract<ExplainedFact, { readonly fact: K }> => candidate.fact === fact);
+/** A leaf as every block's wire carries it, read without its block's value types. */
+interface WireLeaf {
+  readonly keys: readonly string[];
+  readonly member?: string;
+  readonly outcome: string;
+  readonly value?: unknown;
+  readonly attempts: readonly LeafAttempt<unknown>[];
+}
+
+function leavesOf(explanation: CapabilityExplanation): readonly WireLeaf[] {
+  return explanation.facts.leaves;
+}
+
+function leafOf(explanation: CapabilityExplanation, keys: readonly string[]): WireLeaf {
+  const found = leavesOf(explanation).find((leaf) => leaf.member === undefined && leaf.keys.join(">") === keys.join(">"));
   if (found === undefined) {
-    throw new Error(`the explanation carries no ${fact} fact`);
+    throw new Error(`the explanation carries no ${keys.join(" > ")} leaf`);
   }
   return found;
 }
 
-/** Exactly one attempt won, and it is the last one that stated a value (a trailing miss never wins). */
-function expectOneWinner(fact: ExplainedFact): void {
-  const winners = fact.attempts.filter((attempt) => attempt.won);
-  expect(winners).toHaveLength(1);
-  expect(winners[0]).toBe(fact.attempts.findLast((attempt) => attempt.outcome === "stated"));
+/** The attempts as a reader compares them: the source, what it left the leaf as and whether it won. */
+function shown(leaf: WireLeaf): readonly { readonly source: string; readonly outcome: string; readonly won: boolean }[] {
+  return leaf.attempts.map(({ source, outcome, won }) => ({ source, outcome, won }));
+}
+
+/** Exactly one attempt won on a stated leaf, and it is the last one that left a value (a trailing miss never wins). */
+function expectOneWinner(leaf: WireLeaf): void {
+  const winners = leaf.attempts.filter((attempt) => attempt.won);
+  expect(winners, leaf.keys.join(" > ")).toHaveLength(1);
+  expect(winners[0]).toBe(leaf.attempts.findLast((attempt) => attempt.outcome === "stated" || attempt.outcome === "estimated"));
 }
 
 test("a declared window keeps the floor it replaced, and the winning values are the ones a turn sends", async () => {
@@ -120,8 +138,9 @@ test("a declared window keeps the floor it replaced, and the winning values are 
     signal: new AbortController().signal,
   });
 
-  const windowFact = factOf(explanation, "window");
-  expect(windowFact.value).toMatchObject({ window: DECLARED_WINDOW, estimated: false, declared: true, sendsWindow: true });
+  const windowFact = leafOf(explanation, ["context", "window"]);
+  expect(windowFact.value).toBe(DECLARED_WINDOW);
+  expect(leafOf(explanation, ["context", "sendsWindow"]).value).toBe(true);
   // The built-in floor and the server's own estimated floor both tried first and lost; the declaration is last.
   expect(windowFact.attempts.map((attempt) => attempt.source)).toEqual(["kind-floor", "advertised", "declared"]);
   expect(windowFact.attempts[0]).toMatchObject({ source: "kind-floor", value: FLOOR_WINDOW, won: false });
@@ -130,41 +149,38 @@ test("a declared window keeps the floor it replaced, and the winning values are 
   expect(windowFact.attempts[1]?.value).toBeLessThan(DECLARED_WINDOW);
   expect(windowFact.attempts.at(-1)).toMatchObject({ source: "declared", value: DECLARED_WINDOW, won: true });
 
-  const outputFact = factOf(explanation, "maxOutput");
-  expect(outputFact.value).toMatchObject({ max: DECLARED_MAX_OUTPUT, estimated: false, declared: true });
-  expect(outputFact.attempts).toEqual([
-    { source: "kind-floor", outcome: "stated", value: FLOOR_MAX_OUTPUT, won: false },
-    { source: "declared", outcome: "stated", value: DECLARED_MAX_OUTPUT, won: true },
+  const outputFact = leafOf(explanation, ["output", "maxTokens"]);
+  expect(outputFact.value).toEqual({ min: 1, max: DECLARED_MAX_OUTPUT });
+  expect(outputFact.attempts.map(({ source, outcome, value, won }) => ({ source, outcome, value, won }))).toEqual([
+    { source: "kind-floor", outcome: "estimated", value: { min: 1, max: FLOOR_MAX_OUTPUT }, won: false },
+    { source: "declared", outcome: "stated", value: { min: 1, max: DECLARED_MAX_OUTPUT }, won: true },
   ]);
-  const samplers = factOf(explanation, "samplers");
-  expect(samplers.value["temperature"]).toEqual({ min: 0, max: 1 });
+  const samplers = leafOf(explanation, ["sampling"]);
+  expect(samplers.value).toMatchObject({ temperature: { min: 0, max: 1 } });
   // The curated Ollama row states a sampler envelope first; the connection's declaration replaces it.
-  expect(samplers.attempts.map(({ source, outcome, won }) => ({ source, outcome, won }))).toEqual([
-    { source: "kind-floor", outcome: "stated", won: false },
+  expect(shown(samplers)).toEqual([
+    { source: "kind-floor", outcome: "estimated", won: false },
     { source: "curated", outcome: "stated", won: false },
     { source: "declared", outcome: "stated", won: true },
   ]);
   expect(samplers.attempts.at(-1)?.value).toEqual({ temperature: { min: 0, max: 1 } });
   // The curated Ollama row states tools; the endpoint posture adds the local silence fact at its own stage.
-  expect(factOf(explanation, "tools").attempts.map(({ source, outcome, won }) => ({ source, outcome, won }))).toEqual([
-    { source: "kind-floor", outcome: "stated", won: false },
+  expect(shown(leafOf(explanation, ["tools"]))).toEqual([
+    { source: "kind-floor", outcome: "absent", won: false },
     { source: "curated", outcome: "stated", won: false },
     { source: "endpoint-posture", outcome: "stated", won: true },
   ]);
-  expect(factOf(explanation, "structured").attempts).toEqual([
-    { source: "kind-floor", outcome: "stated", value: null, won: false },
-    { source: "curated", outcome: "stated", value: ["schema"], won: true },
+  expect(shown(leafOf(explanation, ["output", "structured"]))).toEqual([
+    { source: "kind-floor", outcome: "absent", won: false },
+    { source: "curated", outcome: "stated", won: true },
   ]);
-  // A declaration that restates the floor's value still wins the fact, because it STATED it.
-  expect(factOf(explanation, "reasoning").attempts).toEqual([
-    { source: "kind-floor", outcome: "stated", value: { mode: "none", enabled: false }, won: false },
-    { source: "declared", outcome: "stated", value: { mode: "none", enabled: false }, won: true },
+  // A declaration that restates the floor's value still wins the leaf, because it STATED it.
+  expect(leafOf(explanation, ["reasoning", "enabled"]).attempts.map(({ source, outcome, value, won }) => ({ source, outcome, value, won }))).toEqual([
+    { source: "kind-floor", outcome: "estimated", value: false, won: false },
+    { source: "declared", outcome: "stated", value: false, won: true },
   ]);
-  expectOneWinner(windowFact);
-  expectOneWinner(outputFact);
-  expectOneWinner(samplers);
-  for (const fact of explanation.facts) {
-    expectOneWinner(fact);
+  for (const leaf of leavesOf(explanation).filter((candidate) => candidate.outcome === "stated" && candidate.member === undefined)) {
+    expectOneWinner(leaf);
   }
 
   // What the resolver says is what the turn sends: the same window as `num_ctx`, the declared sampler on the
@@ -192,8 +208,8 @@ test("a declared window keeps the floor it replaced, and the winning values are 
     onDelta: (): void => undefined,
   });
   expect(recorded[0]?.body["options"]).toMatchObject({
-    ["num_ctx"]: windowFact.value.window,
-    ["num_predict"]: outputFact.value.max,
+    ["num_ctx"]: DECLARED_WINDOW,
+    ["num_predict"]: DECLARED_MAX_OUTPUT,
     temperature: TEMPERATURE,
   });
 });
@@ -219,20 +235,19 @@ test("a route-stated sampler records the route stage, above every tier", async (
 
   // The antislop switch is the route's alone: the sampler block the curated fold held gains the two list cells at
   // `route`, and the route's attempt is the winner.
-  const samplers = factOf(explanation, "samplers");
-  expect(samplers.attempts.map(({ source, outcome, won }) => ({ source, outcome, won }))).toEqual([
-    { source: "kind-floor", outcome: "stated", won: false },
+  const samplers = leafOf(explanation, ["sampling"]);
+  expect(shown(samplers)).toEqual([
+    { source: "kind-floor", outcome: "estimated", won: false },
     { source: "curated", outcome: "stated", won: false },
     { source: "route", outcome: "stated", won: true },
   ]);
   expect(samplers.attempts.at(-1)?.value).toMatchObject({ slopList: true, slopStrength: true });
   expect(present(samplers.attempts.at(-2)).value).not.toMatchObject({ slopList: true });
-  // No tier states an output cap, so the fact keeps the floor and is marked as the estimate it is.
-  const output = factOf(explanation, "maxOutput");
-  expect(output.value).toMatchObject({ estimated: true, declared: false });
-  expect(output.attempts.map((attempt) => attempt.source)).toEqual(["kind-floor"]);
-  // A fact the route left alone records no `route` attempt, so an unchanged stage can never claim a source.
-  expect(factOf(explanation, "reasoning").attempts.map((attempt) => attempt.source)).not.toContain("route");
+  // No tier states an output cap, so the leaf keeps the floor's guess.
+  const output = leafOf(explanation, ["output", "maxTokens"]);
+  expect(shown(output)).toEqual([{ source: "kind-floor", outcome: "estimated", won: true }]);
+  // A leaf the route left alone records no `route` attempt, so an unchanged stage can never claim a source.
+  expect(leafOf(explanation, ["reasoning", "mode"]).attempts.map((attempt) => attempt.source)).not.toContain("route");
 });
 
 test("DeepSeek's prefix-flag continue records the route's reasoning seed above the curated fold", async () => {
@@ -253,10 +268,10 @@ test("DeepSeek's prefix-flag continue records the route's reasoning seed above t
     signal: new AbortController().signal,
   });
 
-  const reasoning = factOf(explanation, "reasoning");
-  expect(reasoning.value).toMatchObject({ seedable: true });
-  expect(reasoning.attempts.at(-1)).toMatchObject({ source: "route", outcome: "stated", won: true });
-  expectOneWinner(reasoning);
+  const seedable = leafOf(explanation, ["reasoning", "seedable"]);
+  expect(seedable.value).toBe(true);
+  expect(seedable.attempts.at(-1)).toMatchObject({ source: "route", outcome: "stated", won: true });
+  expectOneWinner(seedable);
 });
 
 test("a hosted model list's window is the advertised source, above the floor it replaced", async () => {
@@ -276,18 +291,24 @@ test("a hosted model list's window is the advertised source, above the floor it 
     task: "chat",
     signal: new AbortController().signal,
   });
-  const windowFact = factOf(explanation, "window");
-  expect(windowFact.value).toMatchObject({ window: HOSTED_WINDOW, estimated: false, declared: false, sendsWindow: false });
+  const windowFact = leafOf(explanation, ["context", "window"]);
+  expect(windowFact.value).toBe(HOSTED_WINDOW);
+  expect(leafOf(explanation, ["context", "sendsWindow"]).outcome).toBe("absent");
   expect(windowFact.attempts.map((attempt) => attempt.source)).toEqual(["kind-floor", "advertised"]);
   expect(windowFact.attempts[0]).toMatchObject({ value: FLOOR_WINDOW, won: false });
-  expect(windowFact.attempts.at(-1)).toMatchObject({ source: "advertised", value: HOSTED_WINDOW, won: true });
+  expect(windowFact.attempts.at(-1)).toMatchObject({ source: "advertised", outcome: "stated", value: HOSTED_WINDOW, won: true });
   // OpenRouter's advertised tier states the output cap the row carries; nothing declares one.
-  const outputFact = factOf(explanation, "maxOutput");
-  expect(outputFact.value).toMatchObject({ max: HOSTED_OUTPUT, estimated: false, declared: false });
-  expect(outputFact.attempts.map((attempt) => attempt.source)).toEqual(["kind-floor", "advertised"]);
+  const outputFact = leafOf(explanation, ["output", "maxTokens"]);
+  expect(outputFact.value).toMatchObject({ max: HOSTED_OUTPUT });
+  expect(shown(outputFact)).toEqual([
+    { source: "kind-floor", outcome: "estimated", won: false },
+    { source: "advertised", outcome: "stated", won: true },
+  ]);
   expect(explanation.task).toBe("chat");
   expect(explanation.model).toBe(HOSTED_MODEL);
   expect(explanation.capability).toMatchObject({ kind: "generation" });
+  // The explanation names the route its facts were folded for.
+  expect(explanation.route).toMatchObject({ provider: "openrouter", wire: "openai-compat" });
 });
 
 test("a Claude model whose list already states schema output is decided by the list, over the curated row", async () => {
@@ -309,8 +330,8 @@ test("a Claude model whose list already states schema output is decided by the l
     signal: new AbortController().signal,
   });
   // The curated row and the list both say `schema`; the list is the later tier, so it wins, and no other stage records the fact.
-  expect(factOf(explanation, "structured").attempts).toEqual([
-    { source: "kind-floor", outcome: "stated", value: null, won: false },
+  expect(leafOf(explanation, ["output", "structured"]).attempts.map(({ source, outcome, value, won }) => ({ source, outcome, value, won }))).toEqual([
+    { source: "kind-floor", outcome: "absent", value: undefined, won: false },
     { source: "curated", outcome: "stated", value: ["schema"], won: false },
     { source: "advertised", outcome: "stated", value: ["schema"], won: true },
   ]);
@@ -318,7 +339,7 @@ test("a Claude model whose list already states schema output is decided by the l
 
 /** Every attempt that says the advertised tier was consulted and carried no row. */
 function catalogMisses(explanation: CapabilityExplanation): readonly { readonly source: string; readonly outcome: string }[] {
-  return explanation.facts.flatMap((fact) => fact.attempts.filter((attempt) => attempt.outcome === "catalog-miss"));
+  return leavesOf(explanation).flatMap((leaf) => leaf.attempts.filter((attempt) => attempt.outcome === "catalog-miss"));
 }
 
 test("a wire that reads no model list records no catalog miss", async () => {
@@ -340,7 +361,7 @@ test("a wire that reads no model list records no catalog miss", async () => {
     task: "chat",
     signal: new AbortController().signal,
   });
-  expect(explanation.facts.length).toBeGreaterThan(0);
+  expect(leavesOf(explanation).length).toBeGreaterThan(0);
   expect(catalogMisses(explanation)).toEqual([]);
 });
 
@@ -381,11 +402,11 @@ test("a model list with no row for the model names the miss instead of showing a
     task: "chat",
     signal: new AbortController().signal,
   });
-  const windowFact = factOf(explanation, "window");
-  expect(windowFact.value).toMatchObject({ window: FLOOR_WINDOW, estimated: true });
+  const windowFact = leafOf(explanation, ["context", "window"]);
+  expect(windowFact.value).toBe(FLOOR_WINDOW);
   expect(windowFact.attempts.map((attempt) => ({ source: attempt.source, outcome: attempt.outcome, value: attempt.value }))).toEqual([
-    { source: "kind-floor", outcome: "stated", value: FLOOR_WINDOW },
-    { source: "advertised", outcome: "catalog-miss", value: null },
+    { source: "kind-floor", outcome: "estimated", value: FLOOR_WINDOW },
+    { source: "advertised", outcome: "catalog-miss", value: undefined },
   ]);
   expect(windowFact.attempts[0]?.won).toBe(true);
   expect(windowFact.attempts[1]?.won).toBe(false);
@@ -394,7 +415,7 @@ test("a model list with no row for the model names the miss instead of showing a
 test("a wrong system-row placement is explained by the curated row that folds it", async () => {
   await using root = await createRuntimeRoot({ providerFetch: catalog([]) });
   const principal = await root.principalFor(root.ownerId);
-  // The endpoint route keeps `turnsEstimated` (a hosted route strips it), so the guessed cells stay attributable.
+  // The endpoint route keeps the guessed turn cells as guesses (a hosted route states them), so they stay attributable.
   const connection = await root.services.connection.create({
     principal,
     providerId: "custom-openai",
@@ -409,13 +430,18 @@ test("a wrong system-row placement is explained by the curated row that folds it
     signal: new AbortController().signal,
   });
 
-  const turns = factOf(explanation, "turns");
-  expect(turns.value).toMatchObject({ midConversationSystem: false, historySystemRows: false, roleHandlingFloor: "strict" });
+  const resolved = explanation.capability.kind === "generation" ? explanation.capability.generation.turns : undefined;
+  expect(resolved).toMatchObject({ midConversationSystem: false, historySystemRows: false, roleHandlingFloor: "strict" });
   // A system row inside the delivered history folds: the floor's strict placement, and the two cells the floor guessed.
-  expect(SYSTEM_ROW_PLACEMENT[turns.value.roleHandlingFloor]).toBe("fold");
-  expect(turns.value.estimated).toEqual(["assistantPrefill", "roleHandlingFloor"]);
-  const winner = turns.attempts.findLast((attempt) => attempt.won);
-  expect(winner).toMatchObject({ source: "curated", outcome: "stated" });
-  expect(winner?.value).toMatchObject({ midConversationSystem: false, historySystemRows: false });
-  expectOneWinner(turns);
+  expect(SYSTEM_ROW_PLACEMENT[present(resolved).roleHandlingFloor]).toBe("fold");
+  const guessed = ESTIMABLE_TURNS.filter((cell) => leafOf(explanation, ["turns", cell]).attempts.find((attempt) => attempt.won)?.outcome === "estimated");
+  expect(guessed).toEqual(["assistantPrefill", "roleHandlingFloor"]);
+  for (const cell of ["midConversationSystem", "historySystemRows"] as const) {
+    const leaf = leafOf(explanation, ["turns", cell]);
+    expect(
+      leaf.attempts.find((attempt) => attempt.won),
+      cell,
+    ).toMatchObject({ source: "curated", outcome: "stated", value: false });
+    expectOneWinner(leaf);
+  }
 });

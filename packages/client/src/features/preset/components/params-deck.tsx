@@ -65,7 +65,7 @@ import {
   samplerStagesFor,
   samplingKnobsFor,
 } from "../lib/capability-panel-model.ts";
-import { chatCapabilityOf } from "../lib/chat-capability.ts";
+import { chatReadOf } from "../lib/chat-capability.ts";
 import type { EffectiveProfileRow } from "../lib/effective-knobs.ts";
 import { MIROSTAT_SKIPPED_GLOSS, mirostatSkipped, qualityDeckGloss } from "../lib/effective-knobs.ts";
 import type { PresetEditorValues } from "../lib/preset-editor-values.ts";
@@ -84,7 +84,7 @@ type AppForm = AppFormInstance<PresetEditorValues>;
 /** A knob row whose slider moves in whole steps — it also pages by a range-sized step. */
 const INTEGER_STEP = 1;
 
-export function ParamsDeck({ form, capability, chatConnectionId, chatWire, effective }: ParamsLimitsProps): ReactElement {
+export function ParamsDeck({ form, read, chatConnectionId, chatWire, effective }: ParamsLimitsProps): ReactElement {
   return (
     <>
       {/* THE DECK HAS ITS OWN MEASURE CAP (side-eye 2026-08-19 P2). The editor's content column BREATHES to
@@ -118,7 +118,7 @@ export function ParamsDeck({ form, capability, chatConnectionId, chatWire, effec
         >
           <ModelFedClusters effective={effective} form={form} />
         </QueryBoundary>
-        <ParamsLimits capability={capability} chatConnectionId={chatConnectionId} chatWire={chatWire} effective={effective} form={form} />
+        <ParamsLimits chatConnectionId={chatConnectionId} chatWire={chatWire} effective={effective} form={form} read={read} />
       </EditorPage>
     </>
   );
@@ -130,7 +130,7 @@ export function ParamsDeck({ form, capability, chatConnectionId, chatWire, effec
 function ModelFedClusters({ form, effective }: { readonly form: AppForm; readonly effective: EffectiveProfileRow | undefined }): ReactElement {
   const trpc = useTRPC();
   const { data } = useSuspenseQuery(trpc.connection.resolveChatCapability.queryOptions());
-  const capability = chatCapabilityOf(data);
+  const capability = chatReadOf(data)?.generation;
   if (capability === undefined) {
     return <CapabilityGatePending />;
   }

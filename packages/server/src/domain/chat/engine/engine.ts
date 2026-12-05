@@ -62,7 +62,7 @@ import { statementForOwner } from "@orb/db/wiring-owner";
 // `providerTerminalReason`). Legal in the tier order (domain sits ABOVE infra); the reverse edge is what
 // `infra-below-domain` bans.
 import type { ChatRunnerEvent, Resolved, ResolvedWarning } from "@orb/inference";
-import { GenerationObservationPersistenceError, generationOf, ProviderError, supportsManagedCompaction } from "@orb/inference";
+import { GenerationObservationPersistenceError, generationOf, generationReadOf, ProviderError, supportsManagedCompaction } from "@orb/inference";
 import { concealsBrokenHiddenTag } from "@orb/kit/content";
 import type { DomainOperationDetail } from "@orb/kit/errors";
 import type { AssetId, CharacterId, ChatId, ChatTurnId, HostOwnedAssetId, MessageId, ModelId, UserConnectionId } from "@orb/kit/ids";
@@ -1066,14 +1066,14 @@ function preTurnFitUsage(args: {
   readonly systemTokens: number;
 }): { readonly used: number; readonly ceiling: number } | null {
   // The window the turn will send: a guessed one yields to the preset's own Max context tokens, as the fit's does.
-  const generation = windowForPreset(generationOf(args.connection), args.maxContextTokens);
+  const read = windowForPreset(generationReadOf(args.connection), args.maxContextTokens);
   const budget = buildHistoryBudget({
-    windowTokens: generation.context.window,
-    maxInputTokens: maxInputTokensOf(generation),
+    windowTokens: read.generation.context.window,
+    maxInputTokens: maxInputTokensOf(read.generation),
     maxContextTokens: args.maxContextTokens,
     maxOutputTokens: args.maxOutputTokens,
     systemTokens: args.systemTokens,
-    outputCeiling: outputCeilingOf(generation),
+    outputCeiling: outputCeilingOf(read),
   });
   const ceiling = fitCeiling(budget);
   if (ceiling === null) {

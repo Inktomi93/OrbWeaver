@@ -248,13 +248,28 @@ export const CONNECTION_EXPLAIN_SOURCES: Readonly<Record<FactSource, string>> = 
   advertised: "the model catalog or the server's model list",
   measured: "what we measured on this model",
   declared: "you declared it on this connection",
-  "family-floor": "the model family's floor",
   "endpoint-posture": "the own-server rule",
   "server-tool-choice": "what the server says it forces",
   "trained-window": "the model's trained maximum",
   "served-window": "the window the server runs",
   route: "the route a turn takes",
+  "served-dtype": "the precision the local server runs",
+  "input-limit": "the vendor's window less its max output",
+  "rerank-min-window": "the smallest window a reranker runs at",
+  "preset-window": "your preset's Max context tokens",
 };
+/** A floor guess, not a report — the history fit still runs against it, so the user is told to correct it. */
+const FACT_OVERRIDE_HINT = "Override it with your server's real value.";
+/** A guessed row's source: the members of a set it guessed, or the source that decided a guessed value. */
+export function factAssumedSource(guess: { readonly members: readonly string[] } | { readonly decidedBy: string }): string {
+  return "members" in guess ? `assumed: ${guess.members.join(", ")}. ${FACT_OVERRIDE_HINT}` : `assumed from ${guess.decidedBy}. ${FACT_OVERRIDE_HINT}`;
+}
+/** A row the `input-limit` derivation won names its arithmetic instead of reading as a reported figure. */
+export const FACT_INPUT_LIMIT_SOURCE = "derived, because the vendor states only its context window and max output: window − max output.";
+/** A row the `rerank-min-window` derivation won names the minimum it was raised to. */
+export function factRaisedToMinimumSource(minimum: string): string {
+  return `raised to the ${minimum}-token minimum a reranker runs at.`;
+}
 /** A guessed limit names the size it would run at, never just that it is a guess. */
 export function connectionExplainGuess(kind: "window" | "output", reads: string): string {
   return kind === "window" ? `Guessed, so the history fit runs at ${reads}.` : `Guessed, so we assume a reply cap of ${reads}.`;

@@ -7,6 +7,7 @@ import { SYSTEM_PROMPT_DYNAMIC_BOUNDARY } from "@anthropic-ai/claude-agent-sdk";
 import type { GenerationCapability, ResolvedWarning } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatPosture, Resolved, ResolvedChatKnobs } from "#contract";
+import { generationReadOf } from "#contract";
 import type { ClaudeRuntimeOverrides, DisciplineOptions } from "#src/contract/agent-sdk-backend.ts";
 import type { AgentSdkReasoningSpelling } from "#src/contract/compose.ts";
 import { demandedReasoningOf } from "#src/plan/reasoning.ts";
@@ -163,7 +164,11 @@ export function toSdkGeneration(
   turnId: string;
   knobs: ResolvedChatKnobs;
 } {
-  const resolved = resolveChat(ask.params, capability, { posture: ask.posture, wire: "agent-sdk" });
+  const resolved = resolveChat(
+    ask.params,
+    { generation: capability, leaves: generationReadOf(connection).leaves },
+    { posture: ask.posture, wire: "agent-sdk" },
+  );
   const reasoning = demandedReasoningOf("agent-sdk", connection, capability, {
     params: ask.params,
     posture: ask.posture ?? "chat",

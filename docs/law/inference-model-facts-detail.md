@@ -54,8 +54,8 @@ so the new record and, after the swap, the only fold read one declaration. The t
 A leaf is `{ outcome: "stated", value, attempts } | { outcome: "absent", attempts }`. An attempt is
 `{source, step, value, outcome, won}` in the order it was tried, its outcome `stated`, `estimated`,
 `catalog-miss` or `absent`, so absence is a union outcome and never a missing key. A derivation stage
-is a source, and one total `Record` over the sources names them. Each of the ten marks reads the
-winning attempt of the leaf it marks.
+is a source, and one total `Record` over the sources names them. What a mark said is now
+the winning attempt of the leaf it marked.
 
 **The generic recursion was written and does not round-trip.** Compiled against
 `GenerationCapability` with the repo's flags (`strict`, `exactOptionalPropertyTypes`,
@@ -77,8 +77,8 @@ Four things that are not obvious and are the difference between this and a broke
 1. **Granularity comes from `LEAF_GRANULARITY`** — not from the shape, and not from a local copy.
    Atomic means one fact; field-merged means one fact whose value merges per field; per-cell means
    each cell is a fact, which is what preserves per-member provenance for `turns` and `input`. That
-   provenance is not cosmetic: `turnsEstimated` changes behaviour at `reads.ts:189`, and
-   `modalitiesEstimated` drives a client row.
+   provenance is not cosmetic: a guessed turn cell changes behaviour (`isTurnEstimated` in
+   `packages/contracts/src/inference/capability/reads.ts`), and a guessed input member drives a client row.
 2. **`kind` is never a fact**, and the mapping is per block: `capability.kind === "generation"` still
    narrows.
 3. **`Exclude<V, undefined>` on the stated outcome removes the second absence spelling**, and
@@ -86,8 +86,7 @@ Four things that are not obvious and are the difference between this and a broke
    merge rule.
 4. **The wire needs its own schema, derived.** `valuesOf` crosses as `capabilitySchema` through the
    strict `resolvedConnectionViewSchema` output parser, and per-leaf sources need a `factsSchema`
-   built from `capabilitySchema` by mapping each leaf through `LEAF_GRANULARITY`. That is why the
-   client read lands with the explainer, not with the record's first commit.
+   built from `capabilitySchema` by mapping each leaf through `LEAF_GRANULARITY`.
 
 **What enforces it, because assignability alone cannot catch the depth error:** a `.test-d.ts`
 asserting mutual assignability for every block, **plus one assertion per granularity class** —
@@ -409,8 +408,8 @@ should expect to find.
   deliberately absent, because the credential firewall holds internals behind the door.
 - Identity folding dotted and dashed spellings and a dated snapshot, refusing to merge a free variant
   with its paid model or a preview with its GA id.
-- No capability fact row naming an `estimatedBy` or `derivedBy` mark path, **with a planted control**:
-  deleting a mark fails the case and the same wiring passes before the deletion.
+- No capability fact row naming its leaf with a string: every row's keys sit under a leaf the zod walk
+  enumerates, **with a planted control**: a row naming a leaf its root lacks fails the case.
 - A token count naming the mechanism that produced it; an uncounted route labelled estimated rather
   than measured.
 - A malformed catalog row skipped with a reason, and an unchanged refresh publishing nothing; explain
@@ -595,12 +594,26 @@ test that asserts the projection and the block are mutually assignable.
 
 ## The marks that die with the record
 
-The ten mark leaves: `maxTokensEstimated`, `maxTokensDeclared`, `windowEstimated`, `windowDeclared`,
-`inputDerived`, `modalitiesEstimated` and `turnsEstimated` in generation; `windowEstimated` and
-`dimsEstimated` in embedding; `windowEstimated` in rerank. The post-fold passes that go the same
-way: `withInputLimit`, `withDeclaredLimits` and `withTurnsProvenance`, each a derived fact the fold
-could not keep. The rebuilt package carries neither `withDeclaredNoTools` nor the family floor: the fold
-clears a declared `tools: null`, and the curated Claude row states every leaf the floor added.
+The ten mark leaves are gone from every block schema. Each now reads from the winning attempt of the
+fact it marked, through the readers in `packages/contracts/src/inference/capability/reads.ts`:
+
+| Mark | Carrier: the winning attempt of | Reader |
+| - | - | - |
+| `maxTokensEstimated`, `maxTokensDeclared` | `output > maxTokens`: outcome `estimated`, source `declared` | `outputLimitSource` |
+| `windowEstimated`, `windowDeclared` | `context > window`, the same way | `contextLimitSource`, the `windowGuessed` refusal |
+| `inputDerived` | `context > maxInputTokens`: an `input-limit` derivation, only for a row whose `derive` names it | the row's derivation source |
+| `modalitiesEstimated` | each `input` member's own fact | the image switch, guessed limits |
+| `turnsEstimated` | each `turns` cell's own fact | `isTurnEstimated` |
+| embedding `windowEstimated`, `dimsEstimated` | `maxInputTokens`, `dims` | the client rows, the target sync's `assumed` |
+| rerank `windowEstimated` | `maxInputTokens`, kept a guess when `rerank-min-window` raises one | the client row |
+
+The passes went the same way: `withInputLimit` is the `input-limit` derivation inside the fold, its own
+attempt, never a pass after it; `withDeclaredLimits` is the `declared` tier's attempt; `withTurnsProvenance`
+is the per-cell facts. A preset window that replaces a guessed or settable one is a `preset-window`
+attempt from `windowForPreset`, so the reply cap derived from it names its source. A stored mark key reads
+as no key, because each block schema strips it; no migration rewrites the bytes. Neither
+`withDeclaredNoTools` nor the family floor survives: the fold clears a declared `tools: null`, the curated
+Claude row states what the floor added, and `EVIDENCE_TIERS` names no family floor.
 
 ## The five closed questions
 

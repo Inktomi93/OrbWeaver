@@ -15,7 +15,7 @@ import type { JsonValue } from "@orb/kit/json";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
 import { z } from "zod";
 import type { ChatResult, OpenAiCompatChatRequest, RateLimitSnapshot, Resolved, ResolvedChatKnobs } from "#contract";
-import { generationOf, ProviderError } from "#contract";
+import { generationOf, generationReadOf, ProviderError } from "#contract";
 import type { ChatCompletionsReasoningSpelling, ComposedTurn, ComposeRefusal } from "#src/contract/compose.ts";
 import type { ProviderLogger } from "#src/contract/http.ts";
 import type { ModelCall, OpenAiCompatChatDeps } from "#src/contract/openai-backend.ts";
@@ -636,7 +636,7 @@ export function planChatCompletionsTurn(req: OpenAiCompatChatRequest): ChatCompl
   const anthropicRoute = dialect === "openrouter" && isAnthropicModel(connection);
   const policy = resolveCachePolicy({
     context: cachePolicyContextOf(connection, dialect === "openrouter"),
-    generation,
+    generation: generationReadOf(connection),
     preset: req.params.responseCache,
     request: req.responseCache,
     requestedDepth: req.cacheBreakpointDepth,

@@ -3,6 +3,8 @@
 // server would answer with a failure never reaches Save. Each case reads the row the editor draws, builds the patch the
 // editor would send for a typed value, and compares the row's refusal with the schema's verdict.
 
+import type { DeclaredKeys } from "@orb/client/lib";
+import { factRowId } from "@orb/client/lib";
 import type { Capability, DeclaredCapability, EndpointFeatures } from "@orb/contracts/inference";
 import {
   declaredCapabilitySchema,
@@ -13,6 +15,7 @@ import {
   SUMMARIZE_CONCURRENCY_MAX,
   VLLM_PROVIDER_ID,
 } from "@orb/contracts/inference";
+import { makeCapabilityFacts } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { capabilityFactRows } from "#client/features/credentials/lib/connection-capability-fact-model.ts";
 import type { FactRow } from "#client/features/credentials/lib/connection-fact-model.ts";
@@ -29,15 +32,16 @@ const STATED_QUIRKS: EndpointFeatures = {
   numBatch: 512,
 };
 
-function rowAt(rows: readonly FactRow[], path: string): FactRow {
-  const row = rows.find((candidate) => candidate.path === path);
+function rowAt(rows: readonly FactRow[], keys: DeclaredKeys): FactRow {
+  const row = rows.find((candidate) => factRowId(candidate.keys) === factRowId(keys));
   if (row === undefined) {
-    throw new Error(`the editor draws no row at ${path}`);
+    throw new Error(`the editor draws no row at ${factRowId(keys)}`);
   }
   return row;
 }
 
-const capabilityRows = (capability: Capability): readonly FactRow[] => capabilityFactRows(capability, null, capability, undefined);
+const capabilityRows = (capability: Capability): readonly FactRow[] =>
+  capabilityFactRows({ capability, facts: makeCapabilityFacts(capability), baseline: capability }, null, undefined);
 const quirkRows = (): readonly FactRow[] =>
   quirkFactRows({ layers: [STATED_QUIRKS], label: "Provider", servedAs: providerIdSchema.parse(VLLM_PROVIDER_ID), ownServer: true }, undefined);
 
@@ -54,18 +58,18 @@ function schemaAccepts(row: FactRow, raw: string): boolean {
 const PROBES = ["-5", "-0.5", "0", "0.5", "1", "1.5", "32", "33", "768"] as const;
 
 const FACTS = [
-  { name: "vector width", row: (): FactRow => rowAt(capabilityRows(EMBEDDING), "embedding.dims") },
-  { name: "embedding max input", row: (): FactRow => rowAt(capabilityRows(EMBEDDING), "embedding.maxInputTokens") },
-  { name: "price in", row: (): FactRow => rowAt(quirkRows(), "features.pricing.inputPerMTok") },
-  { name: "price out", row: (): FactRow => rowAt(quirkRows(), "features.pricing.outputPerMTok") },
-  { name: "cache read price", row: (): FactRow => rowAt(quirkRows(), "features.pricing.cacheReadPerMTok") },
-  { name: "cache write price", row: (): FactRow => rowAt(quirkRows(), "features.pricing.cacheWritePerMTok") },
-  { name: "embeddings at once", row: (): FactRow => rowAt(quirkRows(), "features.concurrency.embed") },
-  { name: "utility calls at once", row: (): FactRow => rowAt(quirkRows(), "features.concurrency.summarize") },
-  { name: "embedding batch ceiling", row: (): FactRow => rowAt(quirkRows(), "features.embedBatch.maxTokens") },
-  { name: "embedding slow-server floor", row: (): FactRow => rowAt(quirkRows(), "features.embedBatch.floorTokensPerSec") },
-  { name: "request deadline", row: (): FactRow => rowAt(quirkRows(), "features.requestTimeoutMs") },
-  { name: "prompt batch size", row: (): FactRow => rowAt(quirkRows(), "features.numBatch") },
+  { name: "vector width", row: (): FactRow => rowAt(capabilityRows(EMBEDDING), ["embedding", "dims"] as const) },
+  { name: "embedding max input", row: (): FactRow => rowAt(capabilityRows(EMBEDDING), ["embedding", "maxInputTokens"] as const) },
+  { name: "price in", row: (): FactRow => rowAt(quirkRows(), ["features", "pricing", "inputPerMTok"] as const) },
+  { name: "price out", row: (): FactRow => rowAt(quirkRows(), ["features", "pricing", "outputPerMTok"] as const) },
+  { name: "cache read price", row: (): FactRow => rowAt(quirkRows(), ["features", "pricing", "cacheReadPerMTok"] as const) },
+  { name: "cache write price", row: (): FactRow => rowAt(quirkRows(), ["features", "pricing", "cacheWritePerMTok"] as const) },
+  { name: "embeddings at once", row: (): FactRow => rowAt(quirkRows(), ["features", "concurrency", "embed"] as const) },
+  { name: "utility calls at once", row: (): FactRow => rowAt(quirkRows(), ["features", "concurrency", "summarize"] as const) },
+  { name: "embedding batch ceiling", row: (): FactRow => rowAt(quirkRows(), ["features", "embedBatch", "maxTokens"] as const) },
+  { name: "embedding slow-server floor", row: (): FactRow => rowAt(quirkRows(), ["features", "embedBatch", "floorTokensPerSec"] as const) },
+  { name: "request deadline", row: (): FactRow => rowAt(quirkRows(), ["features", "requestTimeoutMs"] as const) },
+  { name: "prompt batch size", row: (): FactRow => rowAt(quirkRows(), ["features", "numBatch"] as const) },
 ] as const;
 
 test.for(FACTS)("$name refuses exactly the typed values the declared schema refuses", ({ row }) => {
@@ -81,13 +85,13 @@ test.for(FACTS)("$name refuses exactly the typed values the declared schema refu
 });
 
 test("a utility-call count over the contract's ceiling is refused with the ceiling named, and the ceiling itself is taken", () => {
-  const fact = rowAt(quirkRows(), "features.concurrency.summarize");
+  const fact = rowAt(quirkRows(), ["features", "concurrency", "summarize"] as const);
   expect(boundRefusal(fact.edit, String(SUMMARIZE_CONCURRENCY_MAX))).toBeNull();
   expect(boundRefusal(fact.edit, String(SUMMARIZE_CONCURRENCY_MAX + 1))).toContain(String(SUMMARIZE_CONCURRENCY_MAX));
 });
 
 test("a reranker window under the resolver's floor is refused with the floor named, and a fraction is no window", () => {
-  const fact = rowAt(capabilityRows(RERANK), "rerank.maxInputTokens");
+  const fact = rowAt(capabilityRows(RERANK), ["rerank", "maxInputTokens"] as const);
   expect(boundRefusal(fact.edit, String(RERANK_MIN_WINDOW_TOKENS))).toBeNull();
   expect(boundRefusal(fact.edit, String(RERANK_MIN_WINDOW_TOKENS - 1))).toContain(String(RERANK_MIN_WINDOW_TOKENS));
   expect(boundRefusal(fact.edit, "512.5")).not.toBeNull();

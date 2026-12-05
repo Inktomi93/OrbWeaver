@@ -169,7 +169,7 @@ test("the same row on a card that states no window keeps the refusal, naming the
 
   await expect(caller.buddy.hatch({ grants: [], connectionId })).rejects.toMatchObject({
     code: "BAD_REQUEST",
-    cause: { code: CONNECTION_OP_CODES.windowEstimated },
+    cause: { code: CONNECTION_OP_CODES.windowGuessed },
   });
   expect(await caller.buddy.status()).toMatchObject({ hatched: false });
   // Positive control beside the refusal: the card was read and stated no window, so the refusal is about its content.
@@ -254,7 +254,7 @@ test("a configured lane no lane list states a window for keeps the refusal, nami
 
   await expect(caller.buddy.hatch({ grants: [], connectionId })).rejects.toMatchObject({
     code: "BAD_REQUEST",
-    cause: { code: CONNECTION_OP_CODES.windowEstimated },
+    cause: { code: CONNECTION_OP_CODES.windowGuessed },
   });
   expect(await caller.buddy.status()).toMatchObject({ hatched: false });
   // Positive control beside the refusal: the lane list was read and stated no window, so the refusal is about its content.

@@ -5,7 +5,7 @@ import type { BUDDY_TASK } from "@orb/contracts/inference";
 import type { Db } from "@orb/db";
 import { buddySettings } from "@orb/db";
 import type { Resolved } from "@orb/inference";
-import { generationOf } from "@orb/inference";
+import { generationReadOf } from "@orb/inference";
 import type { UserId } from "@orb/kit/ids";
 import { eq } from "drizzle-orm";
 import type { BuddyContextView } from "../contract/loop.ts";
@@ -31,5 +31,5 @@ export async function writeContextTokens(db: Db, agentUserId: UserId, contextTok
 
 /** The context size a step works in: the user's setting against the resolved model's window. */
 export async function contextViewOf(db: Db, agentUserId: UserId, resolved: Resolved<typeof BUDDY_TASK>): Promise<Omit<BuddyContextView, "fill">> {
-  return contextSizeOf(generationOf(resolved), await selectContextTokens(db, agentUserId));
+  return contextSizeOf(generationReadOf(resolved), await selectContextTokens(db, agentUserId));
 }

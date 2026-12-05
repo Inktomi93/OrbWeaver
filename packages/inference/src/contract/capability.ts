@@ -1,4 +1,12 @@
-import type { Capability, CapabilityOverride, DeclaredCapability, EmbeddingCapability, RerankCapability, ResolvedWarning } from "@orb/contracts/inference";
+import type {
+  Capability,
+  CapabilityOverride,
+  DeclaredCapability,
+  EmbeddingCapability,
+  LeafKeys,
+  RerankCapability,
+  ResolvedWarning,
+} from "@orb/contracts/inference";
 import type { LookupText, ModelId } from "@orb/kit/ids";
 import type { RouteKey, RouteScope } from "./identity.ts";
 
@@ -16,17 +24,34 @@ export interface ServerToolChoice {
   readonly parallel: boolean;
 }
 
+/** A leaf a statement names: its keys, and a closed set's member when the statement names one member alone. */
+export interface LeafPick {
+  readonly keys: LeafKeys<"generation"> | LeafKeys<"embedding"> | LeafKeys<"rerank">;
+  readonly member?: string;
+}
+
+/** One source's statement: what it states, and the leaves among them it states only as a guess. One source can state
+ *  a leaf as a fact or as a guess (a server's stated window and its floor for an unstated one), so the guess is the
+ *  source's to say, beside the value. */
+export interface Stated<Patch> {
+  readonly patch: Patch;
+  readonly guesses: readonly LeafPick[];
+}
+
+export type GenerationPatch = NonNullable<CapabilityOverride["generation"]>;
+export type AdvertisedPatch = GenerationPatch | Partial<EmbeddingCapability> | Partial<RerankCapability>;
+
 /** What the resolver assembled for one (connection × model), lowest tier last. */
 export interface Evidence {
   readonly declared?: DeclaredCapability | null | undefined;
   readonly measured?: readonly CapabilityOverride[] | undefined;
-  readonly advertised?: NonNullable<CapabilityOverride["generation"]> | Partial<EmbeddingCapability> | Partial<RerankCapability> | undefined;
+  readonly advertised?: Stated<AdvertisedPatch> | undefined;
   /** Whether the advertised tier actually read a model list for this row. A builtin catalog, a wire with no list and
    *  a mirror the warm could not fill all read none — their empty advertised arm is "no list", not "no row". */
   readonly catalogRead: boolean;
   readonly curated?: readonly CapabilityOverride[] | undefined;
   /** What another route's catalog states about a generation model (`capability/sources/sibling-route/`). */
-  readonly siblingRoute?: NonNullable<CapabilityOverride["generation"]> | undefined;
+  readonly siblingRoute?: Stated<GenerationPatch> | undefined;
 }
 
 export interface SynthesizedCapability {

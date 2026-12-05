@@ -1,7 +1,7 @@
 // Cache directive spelling and shared placement; the funnel owns activation, TTL and depth policy.
 // Conversational depth ignores within-turn tool exchanges and never moves authored prompt content.
 
-import type { CachePolicy, GenerationCapability, PromptCacheTtl } from "@orb/contracts/inference";
+import type { CachePolicy, GenerationCapability, GenerationRead, PromptCacheTtl } from "@orb/contracts/inference";
 import { cacheMinTokensOf } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import { estimateTokens } from "@orb/kit/tokens";
@@ -46,7 +46,7 @@ export function isAnthropicModel(connection: Pick<Resolved, "factsModel">): bool
 /** SHAPE and the compatible wire fold consume the same admitted prefix action and effective role floor. */
 export function preservesCacheBlockEnds(
   connection: Pick<Resolved, "factsModel" | "promptCache" | "transport" | "wire" | "dialect" | "extras">,
-  generation: GenerationCapability,
+  generation: GenerationRead,
   params: UserIntent,
 ): boolean {
   return resolveCachePolicy({

@@ -1359,6 +1359,14 @@ const PACKAGE_TEST_REACHES = {
     "packages/client/src/features/credentials/lib/connection-fact-model.ts":
       "quirkFactRows, parseFactValue, withDeclaredOverride and withoutDeclaredOverride: the feature-private fact grammar whose price-step rows and patches the case builds and parses through the contract's declared schema",
   },
+  "tests/client/features/credentials/lib/capability-rows-leaf-walk.test.ts": {
+    "packages/client/src/features/credentials/lib/connection-capability-fact-model.ts":
+      "CAPABILITY_ROWS: the feature-private row tables, which the case holds to the runtime walk of each block's schema so a table believable to tsc and wrong at runtime fails; no door forwards them",
+  },
+  "tests/client/features/credentials/components/connection-explain.ct.tsx": {
+    "packages/client/src/features/credentials/lib/connection-explain-model.ts":
+      "EXPLAIN_ROWS: the explain block's row ids, whose sources the case reads for every row the block draws; only the block renders them and no door forwards the tuple",
+  },
   "tests/client/features/credentials/lib/connection-capability-fact-model.test.ts": {
     "packages/client/src/features/credentials/lib/connection-capability-fact-model.ts":
       "capabilityFactRows: the feature-private capability rows whose override source the case reads; it proves the line names the current fold rather than a prior reading (4527), and no door forwards the model",

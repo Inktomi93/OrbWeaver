@@ -15,7 +15,7 @@
 import type { ModelId, UserId } from "@orb/kit/ids";
 import type { WireReady } from "@orb/kit/json-schema";
 import { z } from "zod";
-import type { Capability } from "#inference";
+import type { Capability, CapabilityFacts } from "#inference";
 import type { RolePresetParams } from "#preset";
 import type { EmbedResult, RerankResult, SummarizeResult } from "#providers";
 
@@ -111,6 +111,8 @@ export type RoleClientTask = (typeof ROLE_CLIENT_TASKS)[number];
 export interface ResolvedTaskView {
   readonly model: ModelId;
   readonly capability: Capability;
+  /** The attempts behind each leaf of `capability`, which say whether a window or a width was guessed. */
+  readonly facts: CapabilityFacts;
 }
 
 /** The per-FUNDER role-client bundle `roleClientsFor(funder, actor?)` mints: every callable resolves its task

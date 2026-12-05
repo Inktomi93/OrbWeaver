@@ -140,12 +140,12 @@ test("a connection with no stated context window cannot take the buddy role, at 
     declared: { kind: "generation", features: { detectServer: false }, generation: { tools: { parallel: false } } },
   });
 
-  // The hatch refuses before it provisions anything, and writes nothing. The semantic fact is the `windowEstimated`
+  // The hatch refuses before it provisions anything, and writes nothing. The semantic fact is the `windowGuessed`
   // code (the client maps it to the field's home on the connection); the sentence's own words are copy, and the one
   // value it must carry is the guessed size the role would have run at — read from the contract's floor, not restated.
   await expect(caller.buddy.hatch({ grants: [], connectionId: guessed.id })).rejects.toMatchObject({
     code: "BAD_REQUEST",
-    cause: { code: CONNECTION_OP_CODES.windowEstimated },
+    cause: { code: CONNECTION_OP_CODES.windowGuessed },
     message: expect.stringContaining(String(GENERATION_FLOOR.context.window)),
   });
   // The refusal writes nothing, and the hatch's own offer still lists the row: the fix is on the connection, not another model.
@@ -157,7 +157,7 @@ test("a connection with no stated context window cannot take the buddy role, at 
   await caller.buddy.hatch({ grants: [], connectionId: stated });
   await expect(caller.connection.setBinding({ task: BUDDY_TASK, connectionId: guessed.id })).rejects.toMatchObject({
     code: "BAD_REQUEST",
-    cause: { code: CONNECTION_OP_CODES.windowEstimated },
+    cause: { code: CONNECTION_OP_CODES.windowGuessed },
     message: expect.stringContaining(String(GENERATION_FLOOR.context.window)),
   });
 

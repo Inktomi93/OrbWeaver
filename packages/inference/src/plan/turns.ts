@@ -9,6 +9,7 @@ import { acceptsAssistantPrefill, isBeltOwnedBodyKey, WARNING_CODE } from "@orb/
 import { prefillSeedDrop } from "../contract/chat.ts";
 import type { Candidate, Candidates, PlannedChatBody, Proposal, TurnOption, TurnTrait } from "../contract/compose.ts";
 import type { Resolved } from "../contract/resolved.ts";
+import { generationReadOf } from "../contract/resolved.ts";
 
 const MESSAGES_KEY = "messages";
 const CONTINUE_FINAL_MESSAGE_KEY = "continue_final_message";
@@ -117,7 +118,7 @@ function chatCompletionsTurns(args: TurnsArgs): Proposal<TurnOption, TurnTrait> 
   const plain: TurnCandidate & { readonly tag: "fallback" } = { tag: "fallback", option: NO_STAMP, trait: "plain-trailing-row", warnings: seedDrop };
   const mode = args.connection.features.prefill;
   const owned = userOwnedBodyKeys(args.connection);
-  if (!acceptsAssistantPrefill(args.generation)) {
+  if (!acceptsAssistantPrefill(generationReadOf(args.connection))) {
     return continueUncarried(seedDrop);
   }
   if (owned.has(MESSAGES_KEY)) {
@@ -152,7 +153,7 @@ function chatCompletionsTurns(args: TurnsArgs): Proposal<TurnOption, TurnTrait> 
 
 /** A wire that continues a trailing assistant row natively, or refuses the turn where the model takes no prefill. */
 function nativePrefillTurns(args: TurnsArgs, refusal: string, channel: string): Proposal<TurnOption, TurnTrait> {
-  if (args.endsOnAssistant && !acceptsAssistantPrefill(args.generation)) {
+  if (args.endsOnAssistant && !acceptsAssistantPrefill(generationReadOf(args.connection))) {
     return { ok: false, reasons: [refusal] };
   }
   return only(args.endsOnAssistant ? "native-prefill" : "closed", seedDrops(args, channel));

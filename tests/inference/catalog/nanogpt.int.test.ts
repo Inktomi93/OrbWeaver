@@ -1,8 +1,17 @@
 // @subject packages/inference/src/catalog/endpoint.ts
 // NanoGPT states each model's limits only in its detailed list. A stated window and output cap are reported on the
-// connection; a model the list leaves null runs on the floor, marked assumed.
-import type { Capability, DeclaredCapability, ModelListing } from "@orb/contracts/inference";
-import { BUILTIN_PROVIDERS, declaredCapabilitySchema, TOOLS_PARAMETER } from "@orb/contracts/inference";
+// connection; a model the list leaves null runs on the floor, a guess.
+import type { Capability, DeclaredCapability, GenerationRead, ModelListing } from "@orb/contracts/inference";
+import {
+  BUILTIN_PROVIDERS,
+  contextLimitSource,
+  declaredCapabilitySchema,
+  isGuessed,
+  leafAt,
+  outputLimitSource,
+  requireGenerationRead,
+  TOOLS_PARAMETER,
+} from "@orb/contracts/inference";
 import type { Resolved } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -93,11 +102,22 @@ function generationOf(capability: Capability): Extract<Capability, { kind: "gene
   return capability.generation;
 }
 
-async function connectionCapability(root: ServerTestHarness, model: string): Promise<Capability> {
+type CapabilityView = Awaited<ReturnType<ServerTestHarness["services"]["connection"]["capabilities"]>>;
+
+async function connectionView(root: ServerTestHarness, model: string): Promise<CapabilityView> {
   const principal = await root.principalFor(root.ownerId);
   const credential = await root.services.credentials.add({ principal, provider: nanoGpt().id, key: RUNTIME_KEY });
   const row = await root.services.connection.create({ principal, providerId: nanoGpt().id, credentialId: credential.id, baseUrl: null, model });
-  return (await root.services.connection.capabilities({ principal, connectionId: row.id, signal: new AbortController().signal })).capability;
+  return await root.services.connection.capabilities({ principal, connectionId: row.id, signal: new AbortController().signal });
+}
+
+async function connectionCapability(root: ServerTestHarness, model: string): Promise<Capability> {
+  return (await connectionView(root, model)).capability;
+}
+
+/** Where a generation read's window and output cap come from. */
+function limitSources(read: GenerationRead): { readonly window: string; readonly output: string } {
+  return { window: contextLimitSource(read), output: outputLimitSource(read.leaves) };
 }
 
 test("the add dialog reads the detailed list under the typed key and lists each model's stated facts", async () => {
@@ -120,26 +140,19 @@ test("the add dialog reads the detailed list under the typed key and lists each 
 
 test("a connection on a model the list states limits for reports its window and output cap", async () => {
   await using root = await createRuntimeRoot({ providerFetch: nanoGptHost([]) });
-  const capability = await connectionCapability(root, STATED_MODEL);
-  expect(capability).toMatchObject({
+  const view = await connectionView(root, STATED_MODEL);
+  expect(view.capability).toMatchObject({
     kind: "generation",
     generation: { context: { window: STATED_WINDOW }, output: { maxTokens: { max: STATED_OUTPUT }, structured: ["schema"] } },
   });
-  const { context, output } = generationOf(capability);
-  expect(context.windowEstimated).toBeUndefined();
-  expect(output.maxTokensEstimated).toBeUndefined();
+  expect(limitSources(requireGenerationRead(view))).toEqual({ window: "reported", output: "reported" });
 });
 
-test("a connection on a model the list leaves null runs on the floor, marked assumed", async () => {
+test("a connection on a model the list leaves null runs on the floor, a guess", async () => {
   await using root = await createRuntimeRoot({ providerFetch: nanoGptHost([]) });
-  const capability = await connectionCapability(root, UNSTATED_MODEL);
-  expect(capability).toMatchObject({
-    kind: "generation",
-    generation: { context: { windowEstimated: true }, output: { maxTokensEstimated: true } },
-  });
-  // Positive control: the same list's stated row is not marked, so the mark comes from the null.
-  const stated = await connectionCapability(root, STATED_MODEL);
-  expect(generationOf(stated).context.windowEstimated).toBeUndefined();
+  expect(limitSources(requireGenerationRead(await connectionView(root, UNSTATED_MODEL)))).toEqual({ window: "guessed", output: "guessed" });
+  // Positive control: the same list's stated row is no guess, so the guess comes from the null.
+  expect(contextLimitSource(requireGenerationRead(await connectionView(root, STATED_MODEL)))).toBe("reported");
 });
 
 // Rows a list could send beside a good one: each wrong field states nothing and leaves its neighbours stated.
@@ -448,11 +461,9 @@ test("an embed connection on a listed embedder embeds through the row's embeddin
   await using root = await createRuntimeRoot({ providerFetch: nanoGptRoutes([], posted) });
   const resolved = await resolvedOn(root, EMBED_MODEL, "embed");
   expect(resolved.capability).toMatchObject({ kind: "embedding", embedding: { dims: EMBED_DIMS, maxInputTokens: EMBED_INPUT_TOKENS } });
-  const capability = resolved.capability.kind === "embedding" ? resolved.capability.embedding : undefined;
-  expect({ windowEstimated: capability?.windowEstimated, dimsEstimated: capability?.dimsEstimated }).toEqual({
-    windowEstimated: undefined,
-    dimsEstimated: undefined,
-  });
+  const leaves = resolved.facts.kind === "embedding" ? resolved.facts.leaves : [];
+  expect({ window: isGuessed(leafAt(leaves, ["maxInputTokens"])), dims: isGuessed(leafAt(leaves, ["dims"])) }).toEqual({ window: false, dims: false });
+  expect(leaves.length).toBeGreaterThan(0);
   const result = await root.app.runtime.executor.embed({ signal: new AbortController().signal, connection: { ...resolved, task: "embed" }, input: "a memory" });
   expect(result.vectors[0]?.length).toBe(EMBED_DIMS);
   expect(posted).toMatchObject([{ url: `${API_ROOT}/embeddings`, body: { model: EMBED_MODEL } }]);
@@ -486,7 +497,7 @@ test("a rerank connection on a listed reranker posts only the fields the rerank 
   const resolved = await resolvedOn(root, RERANK_MODEL, "rerank");
   expect(resolved.capability).toMatchObject({ kind: "rerank", rerank: { maxInputTokens: RERANK_PAIR_TOKENS } });
   // The list stated the bound, so it reads as stated, not as a floor the user must correct.
-  expect(resolved.capability.kind === "rerank" ? resolved.capability.rerank.windowEstimated : "not a reranker").toBeUndefined();
+  expect(resolved.facts.kind === "rerank" ? isGuessed(leafAt(resolved.facts.leaves, ["maxInputTokens"])) : "not a reranker").toBe(false);
   const result = await root.app.runtime.executor.rerank({
     signal: new AbortController().signal,
     connection: { ...resolved, task: "rerank" },
@@ -505,12 +516,8 @@ test("a rerank connection on a listed reranker posts only the fields the rerank 
 
 test("an output cap above its window leaves the cap assumed while the window is reported", async () => {
   await using root = await createRuntimeRoot({ providerFetch: nanoGptHost([], HOSTILE_LIST) });
-  const { context, output } = generationOf(await connectionCapability(root, "hostile/cap-above-window"));
-  expect({ window: context.window, windowEstimated: context.windowEstimated, maxTokensEstimated: output.maxTokensEstimated }).toEqual({
-    window: 8192,
-    windowEstimated: undefined,
-    maxTokensEstimated: true,
-  });
+  const read = requireGenerationRead(await connectionView(root, "hostile/cap-above-window"));
+  expect({ size: read.generation.context.window, ...limitSources(read) }).toEqual({ size: 8192, window: "reported", output: "guessed" });
 });
 
 // A stated output kind that is not a list says nothing a reader can trust, so the row leaves the chat list; a row that

@@ -4,7 +4,7 @@
 // @subject packages/inference/src/capability/sources/curated/openai.ts
 
 import type { CapabilityExplanation } from "@orb/contracts/inference";
-import { providerIdSchema } from "@orb/contracts/inference";
+import { leafAt, providerIdSchema, requireGenerationRead } from "@orb/contracts/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import { SECRET_BOX_TEST_KEY } from "@orb/testkit/node/helpers";
@@ -52,7 +52,7 @@ test("a 6.2 tool task resolves on the Responses route, which states tools with t
   expect(capability.generation.tools).toMatchObject({ parallel: true });
 
   const explanation = await root.services.connection.explain({ principal, connectionId: responses.id, task: "buddy", signal: new AbortController().signal });
-  const tools = explanation.facts.find((fact) => fact.fact === "tools");
+  const tools = leafAt(requireGenerationRead(explanation).leaves, ["tools"]);
   expect(tools?.value).toMatchObject({ parallel: true });
   // The attempt carries WHO spoke, not the prose that justifies it: the cite is the curated row's evidence, which the
   // explain surface deliberately keeps off the wire. What a reader needs here is that curated is what won.

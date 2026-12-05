@@ -4,7 +4,7 @@
 // refusals the pane surfaces INLINE (§5.3a): a `spend: "background"` task on a row whose `allowBackground` is
 // off (`canFund`, F5 — resolve re-checks because the flag can flip after the binding is written), a task
 // the row's kind cannot serve (`connectionTasks`), and — for the buddy role alone, whose window sizes every
-// familiar step — a model with no window the connection or its server states (`windowEstimated`). (§10-4) re-pointing `embed`/`imageEmbed` re-raises
+// familiar step — a model with no window the connection or its server states (a guessed window, `contextLimitSource`). (§10-4) re-pointing `embed`/`imageEmbed` re-raises
 // the purge+reindex trigger. Any embedder width is admitted that the embedder makes; a stated width it does not make
 // undoes the write and refuses it. A write that can move the owner's index runs in the owner's write queue.
 // The buddy role (D362, D364) belongs only to a user who hatched a buddy while the instance switch is on: before that
@@ -12,7 +12,8 @@
 
 import type { Principal } from "@orb/contracts/identity";
 import type { BindingActorKey, ConnectionBinding, RoutableTask, UserConnection } from "@orb/contracts/inference";
-import { BUDDY_TASK, CONNECTION_OP_CODES, canFund, ROUTABLE_TASKS, taskDef } from "@orb/contracts/inference";
+import { BUDDY_TASK, CONNECTION_OP_CODES, canFund, contextLimitSource, ROUTABLE_TASKS, taskDef } from "@orb/contracts/inference";
+import { generationReadOf } from "@orb/inference";
 import { DomainOperationError } from "@orb/kit/errors";
 import type { UserId } from "@orb/kit/ids";
 import { ConnectionNotFoundError, EmbedUnreachableError } from "../contract/errors.ts";
@@ -197,12 +198,16 @@ async function requireStatedWindow(ctx: ConnectionContext, principal: Principal,
     listFacts: true,
   });
   // A kind the role cannot drive is `requireServable`'s refusal, said in its own words.
-  if (resolved.capability.kind !== "generation" || resolved.capability.generation.context.windowEstimated !== true) {
+  if (resolved.capability.kind !== "generation") {
     return;
   }
-  const { window } = resolved.capability.generation.context;
+  const read = generationReadOf(resolved);
+  if (contextLimitSource(read) !== "guessed") {
+    return;
+  }
+  const { window } = read.generation.context;
   throw new DomainOperationError(
-    CONNECTION_OP_CODES.windowEstimated,
+    CONNECTION_OP_CODES.windowGuessed,
     `"${row.label}" states no context window: its server reports none and the connection sets none, so the familiar would run on a guessed ${String(window)} tokens and compact after every read. Set that connection's Context window in Settings → Connections; the picker has no field for it. Or pick a model whose server states one.`,
   );
 }

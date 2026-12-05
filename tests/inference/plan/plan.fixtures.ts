@@ -5,7 +5,7 @@ import { providerIdSchema } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { Resolved, WireTool } from "@orb/inference";
-import { cachePolicyContextOf, generationOf, resolveCachePolicy } from "@orb/inference";
+import { cachePolicyContextOf, generationOf, generationReadOf, resolveCachePolicy } from "@orb/inference";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { z } from "zod";
@@ -82,6 +82,6 @@ export function askOf(route: PlanRoute, ask: Partial<Omit<ComposeAsk, "cache">> 
     params: {},
     endsOnAssistant: false,
     ...ask,
-    cache: resolveCachePolicy({ context: cachePolicyContextOf(route.connection, false), generation: route.generation }),
+    cache: resolveCachePolicy({ context: cachePolicyContextOf(route.connection, false), generation: generationReadOf(route.connection) }),
   };
 }

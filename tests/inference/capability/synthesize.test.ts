@@ -32,36 +32,50 @@ test("a declared field a dated measurement also states is a warning naming the f
 
 test("a catalog's effort spelling on a token-budget route cannot unseat a stated budget mode", () => {
   const curated = capabilityOverrideSchema.parse({ generation: { reasoning: { mode: "budget", enabled: true } } });
-  const advertised: Evidence["advertised"] = { reasoning: { mode: "effort", enabled: true, supportsMaxTokens: true } };
+  const advertised: Evidence["advertised"] = { patch: { reasoning: { mode: "effort", enabled: true, supportsMaxTokens: true } }, guesses: [] };
   const kept = synthesizeCapability("generation", { curated: [curated], advertised, catalogRead: true });
   expect(generationOf(valuesOf(kept.record)).reasoning).toEqual({ mode: "budget", enabled: true, supportsMaxTokens: true });
   // The control: a catalog that does not say the route takes a budget states the mode.
-  const replaced = synthesizeCapability("generation", { curated: [curated], advertised: { reasoning: { mode: "effort", enabled: true } }, catalogRead: true });
+  const replaced = synthesizeCapability("generation", {
+    curated: [curated],
+    advertised: { patch: { reasoning: { mode: "effort", enabled: true } }, guesses: [] },
+    catalogRead: true,
+  });
   expect(generationOf(valuesOf(replaced.record)).reasoning.mode).toBe("effort");
 });
 
 test("an explicit input cap outranks the pair arithmetic, and a pair with no room derives nothing", () => {
   const marked = capabilityOverrideSchema.parse({
-    generation: { context: { window: WINDOW, inputDerived: true }, output: { maxTokens: { min: 1, max: CAP } } },
+    generation: { context: { window: WINDOW }, output: { maxTokens: { min: 1, max: CAP } } },
+    derive: ["input-limit"],
   });
   const explicit = capabilityOverrideSchema.parse({ generation: { context: { maxInputTokens: 1000 } } });
   const stated = synthesizeCapability("generation", { curated: [marked], measured: [explicit], catalogRead: false }).record;
   expect(generationOf(valuesOf(stated)).context).toEqual({ window: WINDOW, maxInputTokens: 1000 });
 
-  const full = capabilityOverrideSchema.parse({ generation: { context: { window: CAP, inputDerived: true }, output: { maxTokens: { min: 1, max: CAP } } } });
+  const full = capabilityOverrideSchema.parse({
+    generation: { context: { window: CAP }, output: { maxTokens: { min: 1, max: CAP } } },
+    derive: ["input-limit"],
+  });
   const roomless = synthesizeCapability("generation", { curated: [full], catalogRead: false }).record;
   expect(generationOf(valuesOf(roomless)).context).toEqual({ window: CAP });
 
   // The control: one token of room derives a one-token cap.
   const room = capabilityOverrideSchema.parse({
-    generation: { context: { window: CAP + 1, inputDerived: true }, output: { maxTokens: { min: 1, max: CAP } } },
+    generation: { context: { window: CAP + 1 }, output: { maxTokens: { min: 1, max: CAP } } },
+    derive: ["input-limit"],
   });
   const derived = synthesizeCapability("generation", { curated: [room], catalogRead: false }).record;
-  expect(generationOf(valuesOf(derived)).context).toEqual({ window: CAP + 1, maxInputTokens: 1, inputDerived: true });
+  expect(generationOf(valuesOf(derived)).context).toEqual({ window: CAP + 1, maxInputTokens: 1 });
+  expect(derived.kind === "generation" ? winnerAt(derived, ["context", "maxInputTokens"]) : undefined).toMatchObject({
+    source: "input-limit",
+    outcome: "stated",
+    value: 1,
+  });
 });
 
 test("a guessed output cap derives no input cap", () => {
-  const curated = capabilityOverrideSchema.parse({ generation: { context: { window: WINDOW, inputDerived: true } } });
+  const curated = capabilityOverrideSchema.parse({ generation: { context: { window: WINDOW } }, derive: ["input-limit"] });
   const { record } = synthesizeCapability("generation", { curated: [curated], catalogRead: false });
   expect(generationOf(valuesOf(record)).context).toEqual({ window: WINDOW });
 });
@@ -70,32 +84,38 @@ test("an embedder folds each tier over the floor, and a stated width is no guess
   const curated = capabilityOverrideSchema.parse({ embedding: { dims: 1536, maxInputTokens: 8191 } });
   const declared = { embedding: { dims: 512 } };
   const { record } = synthesizeCapability("embedding", { curated: [curated], declared, catalogRead: false });
-  const { windowEstimated: _guessedWindow, ...floor } = EMBEDDING_FLOOR;
-  expect(valuesOf(record)).toStrictEqual({ kind: "embedding", embedding: { ...floor, dims: 512, maxInputTokens: 8191 } });
+  expect(valuesOf(record)).toStrictEqual({ kind: "embedding", embedding: { ...EMBEDDING_FLOOR, dims: 512, maxInputTokens: 8191 } });
   if (record.kind !== "embedding") {
     throw new Error("an embedding fold wrote another kind");
   }
   expect(winnerAt(record, ["dims"])).toMatchObject({ source: "declared", outcome: "stated" });
   // The control: the floor alone is a guessed width and a guessed window.
-  expect(valuesOf(synthesizeCapability("embedding", { catalogRead: false }).record)).toEqual({
-    kind: "embedding",
-    embedding: { ...EMBEDDING_FLOOR, dimsEstimated: true },
-  });
+  const floor = synthesizeCapability("embedding", { catalogRead: false }).record;
+  if (floor.kind !== "embedding") {
+    throw new Error("an embedding fold wrote another kind");
+  }
+  expect([winnerAt(floor, ["dims"])?.outcome, winnerAt(floor, ["maxInputTokens"])?.outcome]).toEqual(["estimated", "estimated"]);
 });
 
 test("a reranker's pair window is raised to its minimum, and a raised guess stays a guess", () => {
-  const stated = synthesizeCapability("rerank", { advertised: { maxInputTokens: 8 }, catalogRead: true }).record;
+  const stated = synthesizeCapability("rerank", { advertised: { patch: { maxInputTokens: 8 }, guesses: [] }, catalogRead: true }).record;
   expect(valuesOf(stated)).toMatchObject({ kind: "rerank", rerank: { maxInputTokens: RERANK_MIN_WINDOW_TOKENS } });
-  expect(valuesOf(stated)).not.toMatchObject({ rerank: { windowEstimated: true } });
   if (stated.kind !== "rerank") {
     throw new Error("a rerank fold wrote another kind");
   }
   expect(winnerAt(stated, ["maxInputTokens"])).toMatchObject({ source: "rerank-min-window", outcome: "stated" });
 
-  const guessed = synthesizeCapability("rerank", { advertised: { maxInputTokens: 8, windowEstimated: true }, catalogRead: true }).record;
-  expect(valuesOf(guessed)).toMatchObject({ kind: "rerank", rerank: { maxInputTokens: RERANK_MIN_WINDOW_TOKENS, windowEstimated: true } });
+  const guessed = synthesizeCapability("rerank", {
+    advertised: { patch: { maxInputTokens: 8 }, guesses: [{ keys: ["maxInputTokens"] }] },
+    catalogRead: true,
+  }).record;
+  expect(valuesOf(guessed)).toMatchObject({ kind: "rerank", rerank: { maxInputTokens: RERANK_MIN_WINDOW_TOKENS } });
+  expect(guessed.kind === "rerank" ? winnerAt(guessed, ["maxInputTokens"]) : undefined).toMatchObject({
+    source: "rerank-min-window",
+    outcome: "estimated",
+  });
 
   // The control: a window exactly at the minimum is the source's own.
-  const exact = synthesizeCapability("rerank", { advertised: { maxInputTokens: RERANK_MIN_WINDOW_TOKENS }, catalogRead: true }).record;
+  const exact = synthesizeCapability("rerank", { advertised: { patch: { maxInputTokens: RERANK_MIN_WINDOW_TOKENS }, guesses: [] }, catalogRead: true }).record;
   expect(exact.kind === "rerank" ? winnerAt(exact, ["maxInputTokens"]) : undefined).toMatchObject({ source: "advertised" });
 });

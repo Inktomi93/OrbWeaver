@@ -5,28 +5,22 @@
 // delivered assistant row is continued (the server's rendered prompt leaves it open), and the sampler values the
 // server runs when a request leaves a knob unset. Everything else is curated or declared (§5.7, §6.3).
 
-import type {
-  CapabilityOverride,
-  EffortLevel,
-  EmbeddingCapability,
-  EndpointFeatures,
-  ModelKind,
-  RerankCapability,
-  StructuredShape,
-} from "@orb/contracts/inference";
+import type { EffortLevel, EmbeddingCapability, EndpointFeatures, ModelKind, StructuredShape } from "@orb/contracts/inference";
 import { DEFAULT_SAMPLER_KEYS, EFFORT_LEVELS, SAMPLING_RANGE_KNOBS } from "@orb/contracts/inference";
 import type { EndpointModel } from "#contract";
+import type { AdvertisedPatch, GenerationPatch, Stated } from "#src/contract/capability.ts";
 import { samplingFromOr } from "./openrouter.ts";
 
-type GenerationPatch = NonNullable<CapabilityOverride["generation"]>;
-
-/** A stated window is reported; a server's floor for an unstated one stays assumed, so the editor marks it and
- *  the user is told to correct it. */
+/** A stated window, else the server's floor for an unstated one. */
 function advertisedContext(entry: Pick<EndpointModel, "contextLength" | "contextFloor">): Pick<GenerationPatch, "context"> {
-  if (entry.contextLength !== null) {
-    return { context: { window: entry.contextLength } };
-  }
-  return entry.contextFloor === undefined ? {} : { context: { window: entry.contextFloor, windowEstimated: true } };
+  const window = entry.contextLength ?? entry.contextFloor;
+  return window === undefined ? {} : { context: { window } };
+}
+
+/** A server's floor for a window it does not state stays assumed, so the editor marks it and the user is told to
+ *  correct it. */
+function windowIsFloor(entry: Pick<EndpointModel, "contextLength" | "contextFloor">): boolean {
+  return entry.contextLength === null && entry.contextFloor !== undefined;
 }
 
 /** A stated output cap is reported; an unstated one is left to the floor, which the fold marks assumed. A stated
@@ -61,16 +55,18 @@ function samplingDefaultsOf(serverDefaults: EndpointModel["serverDefaults"], fea
  *  window it does not state bounds that route too, and stays assumed. */
 function advertisedEmbedding(
   entry: Pick<EndpointModel, "contextFloor" | "embeddingDims" | "embedInputTokens" | "embedMaxInputs" | "embedTruncatable">,
-): Partial<EmbeddingCapability> {
+): Stated<Partial<EmbeddingCapability>> {
   const dims = {
     ...(entry.embeddingDims === undefined ? {} : { dims: entry.embeddingDims }),
     ...(entry.embedMaxInputs === undefined ? {} : { maxBatchInputs: entry.embedMaxInputs }),
     ...(entry.embedTruncatable === undefined ? {} : { mrl: entry.embedTruncatable }),
   };
   if (entry.embedInputTokens !== undefined) {
-    return { ...dims, maxInputTokens: entry.embedInputTokens };
+    return { patch: { ...dims, maxInputTokens: entry.embedInputTokens }, guesses: [] };
   }
-  return entry.contextFloor === undefined ? dims : { ...dims, maxInputTokens: entry.contextFloor, windowEstimated: true };
+  return entry.contextFloor === undefined
+    ? { patch: dims, guesses: [] }
+    : { patch: { ...dims, maxInputTokens: entry.contextFloor }, guesses: [{ keys: ["maxInputTokens"] }] };
 }
 
 function isEffortLevel(value: boolean | string): value is EffortLevel {
@@ -123,13 +119,17 @@ export function advertisedFromOpenAiCompat(
   >,
   kind: ModelKind,
   features: EndpointFeatures,
-): GenerationPatch | Partial<EmbeddingCapability> | Partial<RerankCapability> {
+): Stated<AdvertisedPatch> {
   if (kind === "embedding") {
     return advertisedEmbedding(entry);
   }
   if (kind === "rerank") {
-    return entry.rerankInputTokens === undefined ? {} : { maxInputTokens: entry.rerankInputTokens };
+    return { patch: entry.rerankInputTokens === undefined ? {} : { maxInputTokens: entry.rerankInputTokens }, guesses: [] };
   }
+  return { patch: advertisedGeneration(entry, features), guesses: windowIsFloor(entry) ? [{ keys: ["context", "window"] }] : [] };
+}
+
+function advertisedGeneration(entry: Parameters<typeof advertisedFromOpenAiCompat>[0], features: EndpointFeatures): GenerationPatch {
   const samplingDefaults = samplingDefaultsOf(entry.serverDefaults, features);
   return {
     ...advertisedContext(entry),

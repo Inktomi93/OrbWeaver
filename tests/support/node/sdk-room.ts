@@ -39,7 +39,7 @@ type SdkChild = ChildProcessWithoutNullStreams;
 
 interface SdkRoomOptions extends Omit<ChatRootOptions, "providerFetch" | "transcript"> {
   readonly window?: number;
-  /** The connection's window is a guess, as one no tier stated: declared as estimated, so the fold marks it. */
+  /** The connection declares no window, so on a model no tier describes (`model`) the window is the kind floor's guess. */
   readonly windowGuessed?: true;
   /** A model id the connection names; the default is the curated one every agent-sdk case runs. */
   readonly model?: string;
@@ -210,7 +210,7 @@ async function openSdkRoom(construction: AsyncDisposableStack, spec: OpenSpec): 
     baseUrl: null,
     model,
     allowBackground: true,
-    declared: { kind: "generation", generation: { context: { window, ...(windowGuessed === true ? { windowEstimated: true } : {}) } } },
+    ...(windowGuessed === true ? {} : { declared: { kind: "generation", generation: { context: { window } } } }),
   });
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });
   await h.root.services.stats.reconcile(h.owner.userId);

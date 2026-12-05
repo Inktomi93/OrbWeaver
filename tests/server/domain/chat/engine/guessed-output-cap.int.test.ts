@@ -1,6 +1,7 @@
 // @subject packages/inference/src/plan/request.ts
 // The reply cap a turn sends. A connection whose server states no max output holds the kind floor's guess, and a guess
 // never shortens a preset's own number; a cap the user declares or the server states still does.
+import { outputLimitSource, requireGenerationRead } from "@orb/contracts/inference";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import { makePromptConfig } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -27,11 +28,8 @@ async function bindProxy(h: ChatRoot, declaredCap: number | null): Promise<{ rea
   });
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });
   const view = await h.caller.connection.capabilities({ connectionId: connection.id });
-  if (view.capability.kind !== "generation") {
-    throw new Error("The proxy connection did not resolve a generation model");
-  }
-  const { output } = view.capability.generation;
-  return { guessed: output.maxTokensEstimated === true, cap: output.maxTokens.max };
+  const read = requireGenerationRead(view);
+  return { guessed: outputLimitSource(read.leaves) === "guessed", cap: read.generation.output.maxTokens.max };
 }
 
 async function sentCap(h: ChatRoot): Promise<unknown> {

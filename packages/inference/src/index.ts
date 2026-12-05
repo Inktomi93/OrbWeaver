@@ -121,6 +121,7 @@ export type {
 export {
   GenerationObservationPersistenceError,
   generationOf,
+  generationReadOf,
   LOCAL_LIGHT_MODEL_SLOTS,
   ProviderError,
   postureOfTask,
@@ -656,6 +657,7 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
         const detected = behaveAs(ctx, provider, connection);
         return {
           capability: outcome.resolved.capability,
+          facts: outcome.resolved.facts,
           cacheContext: cachePolicyContextOf(outcome.resolved, responseReplaySupportedFor(outcome.resolved)),
           baseline: outcome.baseline,
           warnings: outcome.warnings,

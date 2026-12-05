@@ -56,9 +56,6 @@ const storedDeclaredSchema = declaredCapabilitySchema.extend({
     .preprocess(
       liftLegacyImage,
       declaredGenerationSchema.extend({
-        // 4648 turned the modality estimate from one boolean into the members it guessed. A stored `true` names no
-        // member, so it reads as unset and the row re-derives the estimate instead of failing the whole read.
-        modalitiesEstimated: declaredGenerationSchema.shape.modalitiesEstimated.catch(undefined),
         output: declaredOutputSchema.extend({ structured: storedStructuredSchema }).optional(),
       }),
     )

@@ -2,7 +2,7 @@
 // is the new deck; the other four are the landed bodies re-homed per the redesign's
 // schema→home map (Data and Transforms simply stack the leaves that used to be sub-tabs).
 
-import type { GenerationCapability, Wire } from "@orb/contracts/inference";
+import type { GenerationRead, Wire } from "@orb/contracts/inference";
 import type { PresetId, UserConnectionId } from "@orb/kit/ids";
 import { Stack } from "@orb/ui/layout";
 import type { ReactElement } from "react";
@@ -21,10 +21,10 @@ import { cachesPrompts } from "./prompt-cache-warning.ts";
 
 export interface ViewContentProps {
   readonly form: AppFormInstance<PresetEditorValues>;
-  readonly capability: GenerationCapability | undefined;
-  /** The connection `capability` was resolved on; the Params deck opens its limit settings. */
+  readonly read: GenerationRead | undefined;
+  /** The connection `read` was resolved on; the Params deck opens its limit settings. */
   readonly chatConnectionId: UserConnectionId | undefined;
-  /** The wire `capability` was resolved on; the Params deck says whether the reply's cap also covers thinking. */
+  /** The wire `read` was resolved on; the Params deck says whether the reply's cap also covers thinking. */
   readonly chatWire: Wire | undefined;
   /** The funnel projected for this preset (§4.3) — undefined while unavailable. */
   readonly effective: EffectiveProfileRow | undefined;
@@ -41,10 +41,10 @@ export interface ViewContentProps {
 /** Render one VIEW's body. Params is the new deck; the other four are the landed bodies re-homed per the
  *  §3 map (Data and Transforms simply stack the leaves that used to be sub-tabs). */
 export function viewContent(id: PresetEditorView["id"], props: ViewContentProps): ReactElement {
-  const { form, capability, chatConnectionId, chatWire, effective, presetId, attachable, onRevealSection } = props;
+  const { form, read, chatConnectionId, chatWire, effective, presetId, attachable, onRevealSection } = props;
   switch (id) {
     case "params":
-      return <ParamsDeck capability={capability} chatConnectionId={chatConnectionId} chatWire={chatWire} effective={effective} form={form} />;
+      return <ParamsDeck read={read} chatConnectionId={chatConnectionId} chatWire={chatWire} effective={effective} form={form} />;
     case "prompt":
       // No `capability` here any more: the one cluster that read it (Collapsing's floor line) moved to
       // Transforms with the rest of the wire-shaping tail (O-17★).
@@ -85,7 +85,7 @@ export function viewContent(id: PresetEditorView["id"], props: ViewContentProps)
           {/* DELIVERY + COLLAPSING lead the view (crunch-list O-17★): they shape the OUTGOING wire, so
               they sit above the prompt-side regex lanes and everything reply-side, in the same execution
               order the Transforms readout prints. */}
-          <PresetStructureTabs capability={capability} form={form} presetId={presetId} tab="delivery" />
+          <PresetStructureTabs read={read} form={form} presetId={presetId} tab="delivery" />
           <RegexTab attachable={attachable} presetId={presetId} />
           <PresetStructureTabs form={form} presetId={presetId} tab="postProcess" />
           <PresetStructureTabs form={form} presetId={presetId} tab="templates" />

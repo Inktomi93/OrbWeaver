@@ -4,7 +4,7 @@
 import type { JSONObject } from "@ai-sdk/provider";
 import type { ResolvedWarning } from "@orb/contracts/inference";
 import type { ChatResult, GoogleBackendDeps, GoogleChatRequest, RateLimitSnapshot } from "#contract";
-import { generationOf, ProviderError } from "#contract";
+import { generationOf, generationReadOf, ProviderError } from "#contract";
 import type { ComposedTurn, ComposeRefusal } from "#src/contract/compose.ts";
 import type { WitnessLog } from "#src/contract/http.ts";
 import type { WirePlan } from "#src/contract/v4.ts";
@@ -58,7 +58,12 @@ export function planGoogleTurn(req: GoogleChatRequest): GoogleTurnPlan {
     toolChoice: req.toolChoice,
     endsOnAssistant: plan.endsOnAssistant,
     prefillReasoning: req.prefillReasoning,
-    cache: resolveCachePolicy({ context: cachePolicyContextOf(connection, false), generation, preset: req.params.responseCache, request: req.responseCache }),
+    cache: resolveCachePolicy({
+      context: cachePolicyContextOf(connection, false),
+      generation: generationReadOf(connection),
+      preset: req.params.responseCache,
+      request: req.responseCache,
+    }),
   });
   return { plan, composed };
 }

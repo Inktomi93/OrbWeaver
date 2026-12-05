@@ -42,7 +42,7 @@ import type {
   ResponseFormat,
   ToolCallInput,
 } from "#contract";
-import { agentSdkSessionIdSchema, normalizeFinishReason, ProviderError } from "#contract";
+import { agentSdkSessionIdSchema, generationReadOf, normalizeFinishReason, ProviderError } from "#contract";
 import type { AgentSdkDeps, AgentSdkLog, SeededSessionDecision, TurnStreamContext } from "#src/contract/agent-sdk-backend.ts";
 import type { IdleAbort } from "#src/contract/http.ts";
 import type { PlannedResponseFormat } from "#src/contract/structured.ts";
@@ -258,8 +258,8 @@ export async function runChatTurn(req: AgentSdkChatRequest, deps: AgentSdkDeps, 
       ...(chatId !== undefined ? { onSessionId: (sessionId: AgentSdkSessionId): void => sessions.record(chatId, connection.connectionId, sessionId) } : {}),
       // What the record states is what the fit and the request used: the capability's own window (a guessed one is no
       // figure, so the runtime's report fills it) and the cap this turn was held under.
-      resolvedContextWindow: contextLimitSource(generation) === "guessed" ? null : generation.context.window,
-      resolvedMaxOutputTokens: gen.knobs.maxOutputTokens ?? outputCeilingOf(generation) ?? null,
+      resolvedContextWindow: contextLimitSource(generationReadOf(connection)) === "guessed" ? null : generation.context.window,
+      resolvedMaxOutputTokens: gen.knobs.maxOutputTokens ?? outputCeilingOf(generationReadOf(connection)) ?? null,
       secrets: resolvedScrubSet(connection),
     },
     log,

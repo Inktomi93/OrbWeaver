@@ -509,17 +509,17 @@ export const openaiRows = [
       cite: "Measured by the orchestrator 2026-10-04 on direct chat completions: gpt-5.1, gpt-5.2, gpt-5.4-mini and gpt-5.5 take temperature 0.7 and top_p 0.9 with reasoning_effort none (200) and refuse them at every other effort ('Only the default (1) value is supported'); gpt-5 and gpt-5-mini refuse them at every effort. gpt-6-sol and gpt-6-luna: developers.openai.com/api/docs/guides/latest-model 'When reasoning effort is not none, remove temperature, top_p, and top_logprobs'. Ranges: developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create (temperature 0 to 2)",
     },
   },
-  // A window row states the model's TOTAL context, and its output cap the page's max output tokens. `inputDerived`
-  // marks the GPT-5-class rule: the vendor states only the pair, and the input limit is the window less the output
-  // cap. The older ids share one window between input and output and carry no marker.
+  // A window row states the model's TOTAL context, and its output cap the page's max output tokens. `derive`
+  // names the GPT-5-class rule: the vendor states only the pair, and the input limit is the window less the output
+  // cap. The older ids share one window between input and output and name no rule.
   {
     match: {
       model: "^(openai/)?gpt-(6(\\.[12])?-(astra|sol|luna)|5\\.6-(sol|terra|luna)|5\\.5|5\\.4)$",
     },
+    derive: ["input-limit"],
     generation: {
       context: {
         window: 1_050_000,
-        inputDerived: true,
       },
       output: {
         maxTokens: { min: 1, max: 128_000 },
@@ -535,10 +535,10 @@ export const openaiRows = [
     match: {
       model: "^(openai/)?gpt-(5(-mini|-nano)?|5\\.1|5\\.2|5\\.3-codex|5\\.4-(mini|nano))$",
     },
+    derive: ["input-limit"],
     generation: {
       context: {
         window: 400_000,
-        inputDerived: true,
       },
       output: {
         maxTokens: { min: 1, max: 128_000 },
@@ -547,7 +547,7 @@ export const openaiRows = [
     evidence: {
       tier: "curated",
       dated: "2026-09-25",
-      cite: "400,000 context window, 128,000 max output tokens: developers.openai.com/api/docs/models/{gpt-5,gpt-5-mini,gpt-5-nano,gpt-5.1,gpt-5.2,gpt-5.3-codex,gpt-5.4-mini,gpt-5.4-nano}; openai.com/index/introducing-gpt-5-for-developers: 'all GPT‑5 models can accept a maximum of 272,000 input tokens' — 400,000 − 128,000 = 272,000, the derivation this row's `inputDerived` states",
+      cite: "400,000 context window, 128,000 max output tokens: developers.openai.com/api/docs/models/{gpt-5,gpt-5-mini,gpt-5-nano,gpt-5.1,gpt-5.2,gpt-5.3-codex,gpt-5.4-mini,gpt-5.4-nano}; openai.com/index/introducing-gpt-5-for-developers: 'all GPT‑5 models can accept a maximum of 272,000 input tokens' — 400,000 − 128,000 = 272,000, the derivation this row's `derive` names",
     },
   },
   {

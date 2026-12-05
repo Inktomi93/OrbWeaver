@@ -21,7 +21,7 @@ import type { Trpc } from "#data";
 import { useSuspenseQuery, useTRPC } from "#data";
 import { CONNECTION_ROLE_LABELS } from "#lib";
 import { CHAT_ROLE_TARGET, effectiveTarget, SWITCHER_ROLES, targetFromValue, targetValue } from "#src/features/preset/lib/capability-target.ts";
-import { chatCapabilityOf } from "#src/features/preset/lib/chat-capability.ts";
+import { chatReadOf } from "#src/features/preset/lib/chat-capability.ts";
 import { mirostatSkipped } from "#src/features/preset/lib/effective-knobs.ts";
 import { PRESET_CAPABILITY_CONNECTION_NAME } from "#src/features/preset/lib/preset-names.ts";
 import { setPresetReadoutTarget, usePresetReadoutTarget } from "#state";
@@ -103,9 +103,10 @@ function DescribedProfile({
   const { data: capability } = useSuspenseQuery(trpc.connection.resolveChatCapability.queryOptions({ target }));
   const { data: effective } = useSuspenseQuery(trpc.preset.resolveEffective.queryOptions({ id: presetId, target }));
   const { data: preset } = useSuspenseQuery(trpc.preset.get.queryOptions({ id: presetId }));
-  const generation = chatCapabilityOf(capability);
+  const read = chatReadOf(capability);
+  const generation = read?.generation;
   // The window a send runs: on a route whose window the request sets, every role sends its preset's Max context.
-  const turnGeneration = generation === undefined ? generation : windowForPreset(generation, preset.config.params.maxContextTokens);
+  const turnGeneration = read === undefined ? undefined : windowForPreset(read, preset.config.params.maxContextTokens).generation;
   return (
     <>
       <EffectiveProfile
@@ -115,7 +116,7 @@ function DescribedProfile({
         skipped={mirostatSkipped(effective, generation?.sampling.mirostatSkips)}
         subject={subjectOf(target)}
       />
-      <CapabilityCard capability={generation} model={effective.model} />
+      <CapabilityCard model={effective.model} read={read} />
       {footer?.(effective)}
     </>
   );

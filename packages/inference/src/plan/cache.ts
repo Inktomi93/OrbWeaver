@@ -11,13 +11,14 @@ function warn(warnings: ResolvedWarning[], message: string): void {
 }
 
 function prefixPlan(args: ResolveCachePolicyInput, warnings: ResolvedWarning[]): CachePolicy["prefix"] {
-  const { context, generation, requestedDepth: depth } = args;
+  const { context, requestedDepth: depth } = args;
+  const generation = args.generation?.generation;
   const settings = context.promptSettings;
   const facts = generation?.turns;
   const format = prefixFormat(context, generation);
   const preservesBlockEnds =
-    generation !== undefined &&
-    clampRoleHandling(turnsLevelFor(generation, args.requestedRoleHandling).roleHandlingFloor, args.requestedRoleHandling) !== "none";
+    args.generation !== undefined &&
+    clampRoleHandling(turnsLevelFor(args.generation, args.requestedRoleHandling).roleHandlingFloor, args.requestedRoleHandling) !== "none";
   const none: CachePolicy["prefix"] = { action: "none", format, ttl: null, cacheSystem: false, historyDepth: null, preservesBlockEnds: false };
   if (!settings.enabled) {
     return none;
@@ -110,7 +111,7 @@ function implicitRetention(args: ResolveCachePolicyInput, warnings: ResolvedWarn
   const requested = args.context.promptSettings.retention;
   const configured = args.context.configuredRetention;
   if (configured.owned) {
-    if (configured.value !== null && args.generation?.turns?.promptCacheRetentions?.includes(configured.value) !== true) {
+    if (configured.value !== null && args.generation?.generation.turns?.promptCacheRetentions?.includes(configured.value) !== true) {
       warn(warnings, "The connection's custom body sets prompt cache retention without documented support on this route; provider acceptance is unknown");
     }
     if (requested !== undefined && requested !== configured.value) {
@@ -121,7 +122,7 @@ function implicitRetention(args: ResolveCachePolicyInput, warnings: ResolvedWarn
   if (requested === undefined) {
     return null;
   }
-  if (args.generation?.turns?.promptCacheRetentions?.includes(requested) !== true) {
+  if (args.generation?.generation.turns?.promptCacheRetentions?.includes(requested) !== true) {
     warn(warnings, "This route does not document the requested prompt cache retention; no retention control was applied");
     return null;
   }
@@ -142,7 +143,7 @@ export function resolveCachePolicy(args: ResolveCachePolicyInput): ResolvedCache
   }
   const warnings: ResolvedWarning[] = [];
   const settings = args.context.promptSettings;
-  const facts = args.generation?.turns;
+  const facts = args.generation?.generation.turns;
   const disableApplied = settings.disableImplicit === true && facts?.disablesImplicitPromptCache === true;
   if (settings.disableImplicit === true && !disableApplied) {
     warn(warnings, "This route cannot disable provider implicit caching; no implicit-disable control was applied");

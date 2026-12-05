@@ -1,8 +1,8 @@
-// Foreign identities owned by inference integrations, and the route key's shape. The brands keep external runtime
-// handles distinct from canonical Orb TypeIDs while their schemas validate the producer boundary that first observes
-// them. The route key is a record of typed members, never a joined string, so nothing parses or mis-splits it.
+// Foreign identities owned by inference integrations, and the route matches built on the route key
+// (`@orb/contracts/inference`). The brands keep external runtime handles distinct from canonical Orb TypeIDs while their
+// schemas validate the producer boundary that first observes them.
 
-import type { ChatApi, NativeChatApi, ProviderId, SamplerEnvelope, Wire } from "@orb/contracts/inference";
+import type { RouteKey } from "@orb/contracts/inference";
 import type { Branded } from "@orb/kit/ids";
 import { brandedId } from "@orb/kit/ids";
 import { z } from "zod";
@@ -12,15 +12,7 @@ export type AgentSdkSessionId = Branded<"AgentSdkSessionId">;
 const foreignAgentSdkSessionId = brandedId("AgentSdkSessionId");
 export const agentSdkSessionIdSchema = z.uuid().transform((value) => foreignAgentSdkSessionId.parse(value)) satisfies z.ZodType<AgentSdkSessionId>;
 
-/** What one endpoint does, and the key every route-scoped fact is read under. `null` is a member the route states
- *  none of: no chat api on a non-chat task, the default chat route, the stock sampler body. */
-export interface RouteKey {
-  readonly provider: ProviderId;
-  readonly wire: Wire;
-  readonly api: ChatApi | null;
-  readonly nativeChat: NativeChatApi | null;
-  readonly samplerEnvelope: SamplerEnvelope | null;
-}
+export type { RouteKey } from "@orb/contracts/inference";
 
 /** The route members a match names; a member it leaves out matches any route. A capability cell's `match` is one. */
 export type RouteMatch = { readonly [Member in keyof RouteKey]?: RouteKey[Member] | undefined };

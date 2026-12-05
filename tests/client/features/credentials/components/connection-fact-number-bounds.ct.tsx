@@ -3,7 +3,7 @@
 // pane asks the server anything. And when the server's preview does refuse a change as input, the pane never answers it with
 // the confirm that says the user's search index will be deleted; only a preview that could not be read keeps that confirm.
 
-import { DIALOG_VERBS, REINDEX_CONFIRM_COPY } from "@orb/client/lib";
+import { DIALOG_VERBS, factRowId, REINDEX_CONFIRM_COPY } from "@orb/client/lib";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { routeTrpc, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -36,8 +36,8 @@ const EMBEDDER_LABEL = "Own embedder";
 const VLLM_LABEL = "Own vLLM box";
 const VECTOR_WIDTH = 768;
 const DEADLINE_MS = 45_000;
-const WIDTH_ROW = "embedding.dims";
-const DEADLINE_ROW = "features.requestTimeoutMs";
+const WIDTH_ROW = factRowId(["embedding", "dims"]);
+const DEADLINE_ROW = factRowId(["features", "requestTimeoutMs"]);
 const namePrefix = (spelled: string): RegExp => new RegExp(`^${RegExp.escape(spelled.trim())}`, "u");
 const nameSuffix = (spelled: string): RegExp => new RegExp(`${RegExp.escape(spelled.trim())}$`, "u");
 

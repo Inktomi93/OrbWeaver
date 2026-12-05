@@ -386,7 +386,7 @@ test("a local engine whose list states no window seeds a row the hatch still ref
     () => null,
     (error: unknown) => stageRefusalReason(error),
   );
-  expect(refusal).toBe(CONNECTION_OP_CODES.windowEstimated);
+  expect(refusal).toBe(CONNECTION_OP_CODES.windowGuessed);
   expect((await api.buddy.status.query()).hatched).toBe(false);
 });
 

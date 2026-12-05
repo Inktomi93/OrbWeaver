@@ -1,7 +1,9 @@
 // Pure fact grammar shared by the connection editor and the Admin provider dialog; the quirk, pricing and capability row
 // builders share one shape.
 
-import type { ProviderId } from "@orb/contracts/inference";
+import type { DeclaredCapability, ProviderId } from "@orb/contracts/inference";
+import { leafNameOf } from "@orb/contracts/inference";
+import type { KeyChain } from "@orb/kit/objects";
 
 /**
  * The control an Override reveals for ONE fact. These kinds cover every row in both blocks — which is WHY
@@ -59,10 +61,24 @@ export interface NumberBound {
   readonly reads: string;
 }
 
+/** A key chain from the `declared` block's root (`["features", "prefill"]`, `["generation", "context", "window"]`). */
+export type DeclaredKeys = KeyChain<DeclaredCapability>;
+
+/** A row's identity on the page: its React key, `data-fact` and the editor's handle for focus and notes. */
+export function factRowId(keys: DeclaredKeys): string {
+  return leafNameOf(keys);
+}
+
+/** A value a write must set beside a row's own leaf, because the schema needs the two together. */
+export interface FactSibling {
+  readonly keys: DeclaredKeys;
+  readonly value: unknown;
+}
+
 export interface FactRow {
-  /** The DOTTED path from the `declared` block's root (`features.prefill`, `generation.context.window`) —
-   *  the React key, the subject of the row's `Override`/`Reset` accessible name, and the write target. */
-  readonly path: string;
+  /** Where the row reads and writes in the `declared` block: the write target, and joined, the React key and the
+   *  row's `data-fact`. */
+  readonly keys: DeclaredKeys;
   /** The key column. Plain words except where the string IS the wire's (§5.3a: `prefill` survives raw). */
   readonly name: string;
   /** The resolved value, formatted for reading. */
@@ -81,25 +97,19 @@ export interface FactRow {
   readonly draft: string;
   /** What the server must be for a yes to be true, and what a wrong yes costs, drawn under the row at all times. */
   readonly needs?: string;
-  /** Paths a write must set ALONGSIDE the leaf because their schema requires them: `rangeSchema` needs
-   *  `min` beside `max`, so a bare `max` write would not parse. Empty on every row but that one. */
-  readonly siblings: Readonly<Record<string, unknown>>;
+  /** What a write must set ALONGSIDE the leaf because the schema requires it: `rangeSchema` needs `min` beside `max`,
+   *  so a bare `max` write would not parse, and a price needs its base pair. */
+  readonly siblings: readonly FactSibling[];
 }
 
-/** One row's static description — the reading name, the control, and how the raw value reads. */
-export interface FactLeaf {
-  readonly path: string;
+/** One row's static description over `Root`: where it sits, the reading name, the control, and how the raw value reads. */
+export interface FactLeaf<Root> {
+  readonly keys: KeyChain<Root>;
   readonly name: string;
   readonly edit: FactEdit;
   readonly format?: (value: unknown) => string;
   /** Present ⇒ the leaf renders even when the fold states no value, reading as this, so it can be declared. */
   readonly unset?: string;
-  /** The flag (a dotted path from the same root) the fold sets when this value is a floor guess. */
-  readonly estimatedBy?: string;
-  /** The flag (a dotted path from the same root) the fold sets when this value is ARITHMETIC the vendor's own pair
-   *  states (a max input that is its context window less its output cap), so the row names the derivation instead
-   *  of reading as a separately reported figure. */
-  readonly derivedBy?: string;
   /** What the server must be for a yes to be true, and what a wrong yes costs, drawn under the row at all times. */
   readonly needs?: string;
   /** Present ⇒ an unset row shows only for the server whose row id passes this (the row the connection is served as, the

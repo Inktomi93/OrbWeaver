@@ -3,6 +3,7 @@
 // load no model, never the per-model probe that can load or wake one. What it states about the model's window is then
 // the window a later chat turn resolves, so a server that states its window is never asked for it.
 
+import { contextLimitSource, requireGenerationRead } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
 
@@ -52,7 +53,7 @@ test("the list read of a just-added local row fetches its list and loads nothing
   expect(listRequests).toEqual(expect.arrayContaining(["/v1/models", "/api/show"]));
   expect(listRequests).not.toContain(MODEL_LOADING_PATH);
   expect(listed.capability).toMatchObject({ kind: "generation", generation: { context: { window: PINNED_WINDOW } } });
-  expect(listed.capability.kind === "generation" ? listed.capability.generation.context.windowEstimated : null).toBeUndefined();
+  expect(contextLimitSource(requireGenerationRead(listed))).toBe("reported");
 
   // Positive control: the plain read is the full warm a turn runs, and it does load the model; it agrees on the window.
   const beforeFull = server.requested.length;
@@ -69,7 +70,7 @@ test("a server whose model list states the window is not asked for it, and a lat
 
   const listed = await caller.connection.capabilities({ connectionId: row.id, listFacts: true });
   expect(listed.capability).toMatchObject({ kind: "generation", generation: { context: { window: VLLM_WINDOW } } });
-  expect(listed.capability.kind === "generation" ? listed.capability.generation.context.windowEstimated : null).toBeUndefined();
+  expect(contextLimitSource(requireGenerationRead(listed))).toBe("reported");
 
   const full = await caller.connection.capabilities({ connectionId: row.id });
   expect(full.capability).toMatchObject({ kind: "generation", generation: { context: { window: VLLM_WINDOW } } });

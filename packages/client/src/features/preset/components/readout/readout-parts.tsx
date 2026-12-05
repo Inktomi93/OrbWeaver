@@ -10,7 +10,8 @@
 // interactions the whole readout carries are the sanctioned SELECTION echoes, and those live on the
 // panels that own a list.
 
-import type { GenerationCapability } from "@orb/contracts/inference";
+import type { GenerationRead } from "@orb/contracts/inference";
+import { contextLimitSource, leafAt, outputLimitSource, winnerOf } from "@orb/contracts/inference";
 import { modelDisplayName } from "@orb/kit/model-name";
 import { Button } from "@orb/ui/button";
 import { Row, Section, Stack } from "@orb/ui/layout";
@@ -196,25 +197,21 @@ export function EffectiveProfileFailure({ error, onRetry }: { readonly error: un
 }
 
 // On a route whose request sends the window, the resolved one is only the default a preset can raise, up to the trained maximum.
-function contextWindowSuffix(context: GenerationCapability["context"]): string | null {
-  if (context.settable !== undefined) {
-    return `default · up to ${formatKnobValue(context.settable.max)}`;
+function contextWindowSuffix(read: GenerationRead): string | null {
+  const { settable } = read.generation.context;
+  if (settable !== undefined) {
+    return `default · up to ${formatKnobValue(settable.max)}`;
   }
-  return context.windowEstimated === true ? PRESET_ESTIMATED_LIMIT_SUFFIX : null;
+  return contextLimitSource(read) === "guessed" ? PRESET_ESTIMATED_LIMIT_SUFFIX : null;
 }
 
 /** Describes the selected readout connection, not which controls its independent Chat editor shows.
- *  The model name comes from the effective read: `GenerationCapability` names neither model nor backend. */
-export function CapabilityCard({
-  capability,
-  model,
-}: {
-  readonly capability: GenerationCapability | undefined;
-  readonly model: string | undefined;
-}): ReactElement | null {
-  if (capability === undefined) {
+ *  The model name comes from the effective read: the capability names neither model nor backend. */
+export function CapabilityCard({ read, model }: { readonly read: GenerationRead | undefined; readonly model: string | undefined }): ReactElement | null {
+  if (read === undefined) {
     return null;
   }
+  const capability = read.generation;
   const honored = honoredKnobLabels(capability.sampling);
   const modelName = model === undefined ? undefined : modelDisplayName(model);
   return (
@@ -224,17 +221,17 @@ export function CapabilityCard({
             wrap this row onto several lines, so the panel states the readable name and leaves the raw
             identifier to Connections, which is its home. */}
         {model === undefined || modelName === undefined ? null : <DatumRow label="Model" value={modelName} />}
-        <DatumRow label="Context window" suffix={contextWindowSuffix(capability.context)} value={formatKnobValue(capability.context.window)} />
+        <DatumRow label="Context window" suffix={contextWindowSuffix(read)} value={formatKnobValue(capability.context.window)} />
         {capability.context.maxInputTokens === undefined ? null : (
           <DatumRow
             label={PRESET_READOUT_MAX_INPUT_LABEL}
-            suffix={capability.context.inputDerived === true ? PRESET_DERIVED_INPUT_SUFFIX : null}
+            suffix={winnerOf(leafAt(read.leaves, ["context", "maxInputTokens"]))?.role === "derivation" ? PRESET_DERIVED_INPUT_SUFFIX : null}
             value={formatKnobValue(capability.context.maxInputTokens)}
           />
         )}
         <DatumRow
           label={PRESET_READOUT_OUTPUT_CAP_LABEL}
-          suffix={capability.output.maxTokensEstimated === true ? PRESET_ESTIMATED_LIMIT_SUFFIX : null}
+          suffix={outputLimitSource(read.leaves) === "guessed" ? PRESET_ESTIMATED_LIMIT_SUFFIX : null}
           value={formatKnobValue(capability.output.maxTokens.max)}
         />
       </Stack>

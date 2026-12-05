@@ -10,13 +10,11 @@
 // A value the catalog states under this exact model name is stated; one it states only under the model's key (a dated
 // or dashed spelling of the same generation) is estimated.
 
-import type { CapabilityOverride, ModelCatalogEntry } from "@orb/contracts/inference";
+import type { AttemptCite, ModelCatalogEntry } from "@orb/contracts/inference";
 import { generationInputOf, parseModalities } from "@orb/contracts/inference";
 import type { LookupText, ModelId } from "@orb/kit/ids";
 import { findSiblingModel } from "#identity";
-import type { AttemptCite } from "#src/capability/record.ts";
-
-type GenerationPatch = NonNullable<CapabilityOverride["generation"]>;
+import type { GenerationPatch, Stated } from "#src/contract/capability.ts";
 
 /** Where every sibling-route statement can be checked: the OpenRouter models API the persisted snapshot is read from. */
 export const SIBLING_ROUTE_CITE = {
@@ -34,7 +32,11 @@ function modelRows(catalog: readonly ModelCatalogEntry[]): readonly ModelCatalog
 }
 
 /** The sibling-route patch for `model`, or `undefined` when the catalog states nothing the whitelist takes. */
-export function siblingFromOpenRouter(catalog: readonly ModelCatalogEntry[], model: LookupText<ModelId>, target: SiblingTarget): GenerationPatch | undefined {
+export function siblingFromOpenRouter(
+  catalog: readonly ModelCatalogEntry[],
+  model: LookupText<ModelId>,
+  target: SiblingTarget,
+): Stated<GenerationPatch> | undefined {
   // An own-server row's window and input are whatever that deployment serves, which no router states.
   const match = target.endpointRow ? undefined : findSiblingModel(modelRows(catalog), model);
   if (match === undefined) {
@@ -43,8 +45,12 @@ export function siblingFromOpenRouter(catalog: readonly ModelCatalogEntry[], mod
   const { row, exact } = match;
   const input = generationInputOf(parseModalities(row.inputModalities).modalities);
   const patch: GenerationPatch = {
-    ...(row.contextLength === null ? {} : { context: { window: row.contextLength, ...(exact ? {} : { windowEstimated: true }) } }),
-    ...(input.length === 0 ? {} : { input, ...(exact ? {} : { modalitiesEstimated: [...input] }) }),
+    ...(row.contextLength === null ? {} : { context: { window: row.contextLength } }),
+    ...(input.length === 0 ? {} : { input }),
   };
-  return Object.keys(patch).length === 0 ? undefined : patch;
+  if (Object.keys(patch).length === 0) {
+    return;
+  }
+  // A row read under the model's key rather than its exact name states every leaf it copies as a guess.
+  return { patch, guesses: exact ? [] : [{ keys: ["context", "window"] }, { keys: ["input"] }] };
 }

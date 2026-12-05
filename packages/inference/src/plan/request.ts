@@ -10,6 +10,7 @@ import { randomUUID } from "node:crypto";
 import type { AdjustedKnob } from "@orb/contracts/chat";
 import type {
   GenerationCapability,
+  GenerationRead,
   Range,
   ResolvedWarning,
   SamplerKnob,
@@ -281,13 +282,14 @@ function resolveReplyImages(params: UserIntent, capability: GenerationCapability
   return true;
 }
 
-export function resolveChat(params: UserIntent, capability: GenerationCapability, options: ResolveChatOptions = {}): ResolvedChatKnobs {
+export function resolveChat(params: UserIntent, read: GenerationRead, options: ResolveChatOptions = {}): ResolvedChatKnobs {
+  const capability = read.generation;
   const warnings: ResolvedWarning[] = [];
   const posture = options.posture ?? "chat";
   const intent = postureIntent(params, capability, posture, warnings);
   // Resolve the output cap FIRST: the budget-mode reasoning clamp fits the reasoning budget against it.
   // A guessed cap is no limit the model stated, so it never shortens the preset's own number.
-  const modelMax = outputCeilingOf(capability) ?? Number.POSITIVE_INFINITY;
+  const modelMax = outputCeilingOf(read) ?? Number.POSITIVE_INFINITY;
   const visible =
     intent.maxOutputTokens !== undefined ? clampRange(intent.maxOutputTokens, { min: capability.output.maxTokens.min, max: modelMax }) : undefined;
   const sizing = outputSizingOf(visible, modelMax, posture, options.wire);

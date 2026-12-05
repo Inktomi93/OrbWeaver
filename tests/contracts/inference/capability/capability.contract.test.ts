@@ -64,15 +64,14 @@ test("a capability refuses another kind's payload", () => {
 });
 
 // 4647: a generation row may declare only what a request path carries; audio and file are not among them.
-test("generation input refuses a modality no turn routes, and estimation is attributable per member", () => {
+test("generation input refuses a modality no turn routes, and a stored guess list states nothing", () => {
   for (const modality of ["audio", "file"]) {
     expect(generationCapabilitySchema.safeParse({ ...GENERATION_FLOOR, input: ["text", modality] }).success).toBe(false);
   }
-  // 4648: a discovered member and a guessed member read apart in one set.
+  // A row stored before the marks died may hold the old per-member guess list; the block reads it as no key at all,
+  // because a member's guess now lives on its own fact.
   const parsed = generationCapabilitySchema.parse({ ...GENERATION_FLOOR, input: ["text", "image"], modalitiesEstimated: ["image"] });
-  expect(parsed.input).toEqual(["text", "image"]);
-  expect(parsed.modalitiesEstimated).toEqual(["image"]);
-  expect(generationCapabilitySchema.safeParse({ ...GENERATION_FLOOR, modalitiesEstimated: ["audio"] }).success).toBe(false);
+  expect(parsed).toEqual({ ...GENERATION_FLOOR, input: ["text", "image"] });
 });
 
 test("the canonical kinds parse and partition all production tasks", () => {

@@ -72,7 +72,7 @@ function roleOf(task: "chat" | "summarize"): (typeof ROLE_ROWS_ORDERED)[number] 
 
 /** The owner hatches a buddy on a connection whose model makes tool calls, which the hatch binds to the buddy's role, so
  *  the pane lists every role row, the buddy's included (D362: none before the hatch). The declared window is stated: the
- *  buddy role refuses a connection whose window is only the resolver's guess (`windowEstimated`). */
+ *  buddy role refuses a connection whose window is only the resolver's guess. */
 async function hatchOwnersBuddy(root: ServerTestHarness): Promise<void> {
   const caller = await root.internalCallerFor(root.ownerId);
   await caller.settings.updateAppSettings({ partial: { buddyEnabled: true } });

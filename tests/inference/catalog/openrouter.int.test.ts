@@ -3,7 +3,7 @@
 // models, and never reaches the catalog mirror, whose stored snapshot the resolve path reads kinds from. A row one
 // list carries but the schema cannot read costs that row alone, and the skip is reported on the catalog's warn line.
 import type { ModelListing } from "@orb/contracts/inference";
-import { BUILTIN_PROVIDERS, providerDialect, TASK_DEFS } from "@orb/contracts/inference";
+import { BUILTIN_PROVIDERS, leafAt, providerDialect, TASK_DEFS, winnerOf } from "@orb/contracts/inference";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -142,9 +142,9 @@ test("a reranker whose catalog row states its window reads that window as stated
   expect(listedIds(await draftList(root))).toContain(RERANK_MODEL);
   const credential = await root.services.credentials.add({ principal, provider: provider.id, key: RUNTIME_KEY });
   const row = await root.services.connection.create({ principal, providerId: provider.id, credentialId: credential.id, baseUrl: null, model: RERANK_MODEL });
-  const { capability } = await root.services.connection.capabilities({ principal, connectionId: row.id, signal: new AbortController().signal });
+  const { capability, facts } = await root.services.connection.capabilities({ principal, connectionId: row.id, signal: new AbortController().signal });
   expect(capability).toMatchObject({ kind: "rerank", rerank: { maxInputTokens: RERANK_WINDOW } });
-  expect(capability.kind === "rerank" ? capability.rerank.windowEstimated : "not a reranker").toBeUndefined();
+  expect(facts.kind === "rerank" ? winnerOf(leafAt(facts.leaves, ["maxInputTokens"])) : undefined).toMatchObject({ source: "advertised", outcome: "stated" });
 });
 
 test("a refresh that loses the embeddings list keeps the stored catalog an embedding connection reads its kind from", async () => {

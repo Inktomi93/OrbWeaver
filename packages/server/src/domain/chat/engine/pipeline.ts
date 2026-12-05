@@ -57,7 +57,7 @@ import type {
   ToolCallInput,
   WireTool,
 } from "@orb/inference";
-import { generationOf, preservesCacheBlockEnds, resolveCarryReasoning, supportsManagedCompaction, withPresetWindow } from "@orb/inference";
+import { generationOf, generationReadOf, preservesCacheBlockEnds, resolveCarryReasoning, supportsManagedCompaction, withPresetWindow } from "@orb/inference";
 import type { CharacterId, ChatId, MessageId, PersonaId, WorldEntryId } from "@orb/kit/ids";
 import type { MacroRegistry, RandomSource, RowCharacterName, RowPersonaName } from "@orb/kit/macro";
 import { globalMacroRegistry } from "@orb/kit/macro";
@@ -336,7 +336,7 @@ function fitBudget(args: RunTurnPipelineArgs, intent: UserIntent, systemTokens: 
     // Materialized in `buildHistoryBudget` to a concrete response length, mirroring the runner's `max_tokens`.
     maxOutputTokens: intent.maxOutputTokens,
     systemTokens,
-    outputCeiling: outputCeilingOf(generation),
+    outputCeiling: outputCeilingOf(generationReadOf(args.connection)),
   });
 }
 
@@ -730,7 +730,7 @@ async function applyDynamicTransform(args: RunTurnPipelineArgs, built: Assembled
  *  until this gate. Both tool channels count: `attachedToolNames` (the executed/recursed set) and
  *  `terminalTools` (the R1 folded set, attached `tool_choice:"auto"` and never recursed). */
 function honorsAssistantPrefill(args: RunTurnPipelineArgs): boolean {
-  return acceptsAssistantPrefill(generationOf(args.connection)) && !turnCarriesTools(args);
+  return acceptsAssistantPrefill(generationReadOf(args.connection)) && !turnCarriesTools(args);
 }
 
 /** The verdict's loud half: an authored tail prefill (an assistant injection at depth 0) that ONLY the tools
@@ -741,7 +741,7 @@ function honorsAssistantPrefill(args: RunTurnPipelineArgs): boolean {
 function prefillStoodDownByTools(args: RunTurnPipelineArgs, inChatInjections: readonly ChatInjection[]): boolean {
   return (
     turnCarriesTools(args) &&
-    acceptsAssistantPrefill(generationOf(args.connection)) &&
+    acceptsAssistantPrefill(generationReadOf(args.connection)) &&
     inChatInjections.some((inj) => inj.role === "assistant" && inj.depth === 0)
   );
 }
@@ -938,9 +938,9 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
         // legal slot is also required. On a model whose cells are estimated the level alone decides. Read through the
         // contract helper — never a second spelling of the capability field. Neither touches narrator canon rows
         // (owner ruling: group narration is the assistant's own voice).
-        ...turnsLevelFor(generationOf(args.connection), effectiveIntent.advanced?.roleHandling),
+        ...turnsLevelFor(generationReadOf(args.connection), effectiveIntent.advanced?.roleHandling),
         roleHandling: effectiveIntent.advanced?.roleHandling,
-        explicitCacheMarkers: preservesCacheBlockEnds(args.connection, generationOf(args.connection), effectiveIntent),
+        explicitCacheMarkers: preservesCacheBlockEnds(args.connection, generationReadOf(args.connection), effectiveIntent),
         replayToolMessageIds: replayToolMessageIds(args.canon, generationOf(args.connection).tools !== undefined),
         squashSystemMessages: effectiveIntent.advanced?.squashSystemMessages,
         // The room host's note frames (PROSE-1) rode onto the ctx at build; SHAPE frames the spliced injections.

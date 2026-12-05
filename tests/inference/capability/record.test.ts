@@ -1,25 +1,24 @@
 // @subject packages/inference/src/capability/record.ts
 // @subject packages/inference/src/capability/synthesize.ts
 // The fact record at runtime. The fold's record holds exactly the zod leaves of its block, at the depth
-// `LEAF_GRANULARITY` declares, with no mark among them; a generated capability survives the trip into the record and
-// back, marks included; each leaf names the source that won it, whether a tier stated it, a measurement did or a
-// derivation computed it; and a stage adds an attempt only where it moved something. The type half is
-// `record.test-d.ts`.
+// `LEAF_GRANULARITY` declares; a generated capability survives the trip into the record and back, guesses included; each
+// leaf names the source that won it, whether a tier stated it, a measurement did or a derivation computed it; and a stage
+// adds an attempt only where it moved a value or named a leaf. The type half is `record.test-d.ts`.
 import type { Capability, CapabilityBlockName } from "@orb/contracts/inference";
 import { capabilityOverrideSchema, granularityOf } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
-import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
-import { markedGenerationCapabilities } from "@orb/testkit/node/arbitraries";
+import { guessedGenerationCapabilities } from "@orb/testkit/node/arbitraries";
 import fc from "fast-check";
 import type { CapabilityRecord } from "#inference/capability/record.ts";
-import { attemptsAt, restate, valuesOf, winnerAt, wireSourceOf } from "#inference/capability/record.ts";
+import { attemptsAt, leavesOf, restate, valuesOf, winnerAt } from "#inference/capability/record.ts";
 import { synthesizeCapability } from "#inference/capability/synthesize.ts";
 import type { Path } from "./record.fixtures.ts";
-import { factLeaves, isPrefix, marksOf, pathText, restatedRecord } from "./record.fixtures.ts";
+import { factLeaves, isPrefix, pathText, restatedRecord } from "./record.fixtures.ts";
 
 const CURATED_WINDOW = 400_000;
 const CURATED_CAP = 128_000;
+const WINDOW = { keys: ["context", "window"] } as const;
 
 /** Every fact the record holds, by where it sits: a fact's own path, a member's path under its set. */
 function recordFacts(node: unknown, prefix: Path = []): readonly { readonly path: Path; readonly member: boolean }[] {
@@ -41,10 +40,9 @@ function floorRecord(kind: CapabilityBlockName): CapabilityRecord {
   return synthesizeCapability(kind, { catalogRead: false }).record;
 }
 
-test.each(["generation", "embedding", "rerank"] as const)("the %s record holds exactly its zod leaves, at the declared depth, and no mark", (kind) => {
+test.each(["generation", "embedding", "rerank"] as const)("the %s record holds exactly its zod leaves, at the declared depth", (kind) => {
   const record = floorRecord(kind);
   const facts = recordFacts(record.facts);
-  const marks = marksOf(kind);
   const leaves = factLeaves(kind);
   // Every schema leaf sits under exactly one fact, and every fact names a schema node.
   for (const leaf of leaves) {
@@ -58,10 +56,6 @@ test.each(["generation", "embedding", "rerank"] as const)("the %s record holds e
       leaves.some((leaf) => isPrefix(fact.path, leaf)),
       pathText(fact.path),
     ).toBe(true);
-    expect(
-      nonEmpty(marks).some((mark) => isPrefix(mark, fact.path)),
-      pathText(fact.path),
-    ).toBe(false);
   }
   // The depth is the declaration's: a fact stops where its key is one fact, a member sits under a per-member set, and
   // every level above either is per cell.
@@ -84,36 +78,32 @@ test("the generation record's granularity classes sit where the declaration puts
   expect(paths).not.toContain("turns");
 });
 
-test("a generated capability, marks included, survives the trip into the record and back", () => {
-  const reached = new Set<string>();
+test("a generated capability, guesses included, survives the trip into the record and back, each guess its leaf's winner", () => {
+  let guessesReached = 0;
   fc.assert(
-    fc.property(markedGenerationCapabilities, (generation) => {
+    fc.property(guessedGenerationCapabilities, ({ generation, estimated }) => {
       const capability: Capability = { kind: "generation", generation };
-      for (const mark of ["windowEstimated", "windowDeclared", "inputDerived"] as const) {
-        if (generation.context[mark] === true) {
-          reached.add(mark);
-        }
+      const record = restatedRecord(capability, "curated", { estimated });
+      expect(valuesOf(record)).toEqual(capability);
+      if (record.kind !== "generation") {
+        throw new Error("a generation capability restated as another kind");
       }
-      for (const mark of ["maxTokensEstimated", "maxTokensDeclared"] as const) {
-        if (generation.output[mark] === true) {
-          reached.add(mark);
-        }
+      const leaves = leavesOf(record);
+      for (const guess of estimated) {
+        const leaf = leaves.find((candidate) => pathText(candidate.keys) === pathText(guess.keys) && candidate.member === guess.member);
+        expect(leaf?.fact.attempts.find((attempt) => attempt.won)?.outcome, pathText(guess.keys)).toBe("estimated");
       }
-      for (const mark of ["modalitiesEstimated", "turnsEstimated", "tools"] as const) {
-        if (generation[mark] !== undefined) {
-          reached.add(mark);
-        }
-      }
-      expect(valuesOf(restatedRecord(capability, "curated"))).toEqual(capability);
+      guessesReached += estimated.length;
     }),
   );
-  // The sample reached every mark the record derives, and a field-merged block.
-  expect(reached.size).toBe(8);
+  // The sample named guesses at all.
+  expect(guessesReached).toBeGreaterThan(0);
 });
 
 test("a stated, a measured and a derived leaf each name the source that won it", () => {
   const curated = capabilityOverrideSchema.parse({
-    generation: { context: { window: CURATED_WINDOW, inputDerived: true }, output: { maxTokens: { min: 1, max: CURATED_CAP } } },
+    generation: { context: { window: CURATED_WINDOW }, output: { maxTokens: { min: 1, max: CURATED_CAP } } },
+    derive: ["input-limit"],
   });
   const measured = capabilityOverrideSchema.parse({ generation: { sampling: { temperature: { min: 0, max: 2 } } } });
   const { record } = synthesizeCapability("generation", { curated: [curated], measured: [measured], catalogRead: false });
@@ -129,18 +119,17 @@ test("a stated, a measured and a derived leaf each name the source that won it",
   expect(projected.kind === "generation" ? projected.generation.context : undefined).toEqual({
     window: CURATED_WINDOW,
     maxInputTokens: CURATED_WINDOW - CURATED_CAP,
-    inputDerived: true,
   });
 
-  // The control: the same row without the derivation mark derives nothing.
+  // The control: the same row without the derivation rule derives nothing.
   const unmarked = capabilityOverrideSchema.parse({ generation: { context: { window: CURATED_WINDOW }, output: { maxTokens: { min: 1, max: CURATED_CAP } } } });
   const plain = synthesizeCapability("generation", { curated: [unmarked], catalogRead: false }).record;
   expect(plain.kind === "generation" ? winnerAt(plain, ["context", "maxInputTokens"]) : undefined).toMatchObject({ source: "kind-floor", outcome: "absent" });
 });
 
 test("a guessed window derives no input cap, and a server's guess stays a guess on the same source", () => {
-  const curated = capabilityOverrideSchema.parse({ generation: { context: { inputDerived: true }, output: { maxTokens: { min: 1, max: CURATED_CAP } } } });
-  const advertised = { context: { window: CURATED_WINDOW, windowEstimated: true } };
+  const curated = capabilityOverrideSchema.parse({ generation: { output: { maxTokens: { min: 1, max: CURATED_CAP } } }, derive: ["input-limit"] });
+  const advertised = { patch: { context: { window: CURATED_WINDOW } }, guesses: [WINDOW] };
   const { record } = synthesizeCapability("generation", { curated: [curated], advertised, catalogRead: true });
   if (record.kind !== "generation") {
     throw new Error("a generation fold wrote another kind");
@@ -148,22 +137,25 @@ test("a guessed window derives no input cap, and a server's guess stays a guess 
   expect(winnerAt(record, ["context", "window"])).toMatchObject({ source: "advertised", outcome: "estimated", value: CURATED_WINDOW });
   expect(winnerAt(record, ["context", "maxInputTokens"])).toMatchObject({ source: "kind-floor", outcome: "absent" });
   const projected = valuesOf(record);
-  expect(projected.kind === "generation" ? projected.generation.context : undefined).toEqual({ window: CURATED_WINDOW, windowEstimated: true });
+  expect(projected.kind === "generation" ? projected.generation.context : undefined).toEqual({ window: CURATED_WINDOW });
 });
 
-test("a stage adds an attempt only where it moved a value or a mark", () => {
+test("a stage adds an attempt only where it moved a value or named a leaf", () => {
   const curated = capabilityOverrideSchema.parse({ generation: { context: { window: CURATED_WINDOW } } });
   const { record } = synthesizeCapability("generation", { curated: [curated], catalogRead: false });
   if (record.kind !== "generation") {
     throw new Error("a generation fold wrote another kind");
   }
   const before = attemptsAt(record, ["context", "window"]).length;
-  const unchanged = restate(record, "route", valuesOf(record));
+  const unchanged = restate(record, "route", { capability: valuesOf(record) });
   expect(unchanged.kind === "generation" ? attemptsAt(unchanged, ["context", "window"]).length : 0).toBe(before);
 
   // A served window a route runs below the stated one, the shape the served-window stage hands back.
   const folded = generationOf(valuesOf(record)).generation;
-  const served = restate(record, "served-window", { kind: "generation", generation: { ...folded, context: { window: 4096, windowEstimated: true } } });
+  const served = restate(record, "served-window", {
+    capability: { kind: "generation", generation: { ...folded, context: { window: 4096 } } },
+    guesses: { estimated: [WINDOW] },
+  });
   expect(served.kind === "generation" ? winnerAt(served, ["context", "window"]) : undefined).toMatchObject({
     source: "served-window",
     outcome: "estimated",
@@ -171,7 +163,7 @@ test("a stage adds an attempt only where it moved a value or a mark", () => {
   });
   expect(served.kind === "generation" ? attemptsAt(served, ["context", "window"]).length : 0).toBe(before + 1);
   const projected = valuesOf(served);
-  expect(projected.kind === "generation" ? projected.generation.context : undefined).toEqual({ window: 4096, windowEstimated: true });
+  expect(projected.kind === "generation" ? projected.generation.context : undefined).toEqual({ window: 4096 });
 });
 
 function generationOf(capability: Capability): Capability & { readonly kind: "generation" } {
@@ -185,27 +177,59 @@ test("a stage that only turns a value into a guess adds an attempt that keeps th
   const curated = capabilityOverrideSchema.parse({ generation: { context: { window: CURATED_WINDOW } } });
   const { record } = synthesizeCapability("generation", { curated: [curated], catalogRead: false });
   const stated = generationOf(valuesOf(record));
-  const guessed = restate(record, "served-window", {
-    kind: "generation",
-    generation: { ...stated.generation, context: { window: CURATED_WINDOW, windowEstimated: true } },
-  });
+  const guessed = restate(record, "served-window", { capability: stated, guesses: { estimated: [WINDOW] } });
   expect(guessed.kind === "generation" ? winnerAt(guessed, ["context", "window"]) : undefined).toMatchObject({
     source: "served-window",
     outcome: "estimated",
     value: CURATED_WINDOW,
   });
-  expect(generationOf(valuesOf(guessed)).generation.context.windowEstimated).toBe(true);
+  expect(generationOf(valuesOf(guessed)).generation.context).toEqual({ window: CURATED_WINDOW });
+  // A stage applied again to its own record, as a reread of a stored record does, names a guess the leaf already holds.
+  const again = restate(guessed, "served-window", { capability: stated, guesses: { estimated: [WINDOW] } });
+  expect(again.kind === "generation" ? attemptsAt(again, ["context", "window"]) : []).toHaveLength(
+    guessed.kind === "generation" ? attemptsAt(guessed, ["context", "window"]).length : -1,
+  );
 });
 
-test("a declared window the declaration itself marks a guess is a guess, and not declared", () => {
-  const { record } = synthesizeCapability("generation", {
-    declared: { generation: { context: { window: CURATED_WINDOW, windowEstimated: true } } },
-    catalogRead: false,
-  });
-  expect(generationOf(valuesOf(record)).generation.context).toEqual({ window: CURATED_WINDOW, windowEstimated: true });
-  // The control: the same declaration stated plainly is declared.
-  const plain = synthesizeCapability("generation", { declared: { generation: { context: { window: CURATED_WINDOW } } }, catalogRead: false }).record;
-  expect(generationOf(valuesOf(plain)).generation.context).toEqual({ window: CURATED_WINDOW, windowDeclared: true });
+test("a guess a stage names on one member of a set leaves the other members and every other leaf as they were", () => {
+  const curated = capabilityOverrideSchema.parse({ generation: { input: ["text", "image"], context: { window: CURATED_WINDOW } } });
+  const { record } = synthesizeCapability("generation", { curated: [curated], catalogRead: false });
+  const guessed = restate(record, "served-window", { capability: valuesOf(record), guesses: { estimated: [{ keys: ["input"], member: "image" }] } });
+  if (guessed.kind !== "generation") {
+    throw new Error("a generation record restated as another kind");
+  }
+  const memberWinner = (member: string): unknown =>
+    leavesOf(guessed)
+      .find((leaf) => pathText(leaf.keys) === "input" && leaf.member === member)
+      ?.fact.attempts.find((attempt) => attempt.won);
+  expect(memberWinner("image")).toMatchObject({ source: "served-window", outcome: "estimated" });
+  expect(memberWinner("text")).toMatchObject({ source: "curated", outcome: "stated" });
+  expect(winnerAt(guessed, ["context", "window"])).toMatchObject({ source: "curated", outcome: "stated", value: CURATED_WINDOW });
+});
+
+test("a stage that carries a guessed value through without naming it leaves the guess standing", () => {
+  const advertised = { patch: { context: { window: CURATED_WINDOW } }, guesses: [WINDOW] };
+  const { record } = synthesizeCapability("generation", { advertised, catalogRead: true });
+  if (record.kind !== "generation") {
+    throw new Error("a generation fold wrote another kind");
+  }
+  const carried = restate(record, "route", { capability: valuesOf(record) });
+  if (carried.kind !== "generation") {
+    throw new Error("a generation record restated as another kind");
+  }
+  expect(winnerAt(carried, ["context", "window"])).toMatchObject({ source: "advertised", outcome: "estimated", value: CURATED_WINDOW });
+  expect(attemptsAt(carried, ["context", "window"])).toHaveLength(attemptsAt(record, ["context", "window"]).length);
+});
+
+test("a declared window wins as the declaration's statement, and a stored mark key states nothing", () => {
+  const { record } = synthesizeCapability("generation", { declared: { generation: { context: { window: CURATED_WINDOW } } }, catalogRead: false });
+  if (record.kind !== "generation") {
+    throw new Error("a generation fold wrote another kind");
+  }
+  expect(winnerAt(record, ["context", "window"])).toMatchObject({ source: "declared", outcome: "stated", value: CURATED_WINDOW });
+  // A row stored before the marks died may still hold one; the declared schema reads it as no key at all.
+  const stored = capabilityOverrideSchema.parse({ generation: { context: { window: CURATED_WINDOW, windowEstimated: true } } });
+  expect(stored.generation?.context).toEqual({ window: CURATED_WINDOW });
 });
 
 test("a model list with no row is a miss on every leaf but the turn cells, and a miss never wins", () => {
@@ -234,7 +258,7 @@ test("attempts under a key come back in application order across their leaves", 
   expect(attemptsAt(record, ["reasoning"]).at(-1)).toMatchObject({ source: "measured", value: true, won: true });
 });
 
-test("embedding and rerank values, marks included, survive the trip into the record and back", () => {
+test("embedding and rerank values survive the trip into the record and back", () => {
   const embedding: Capability = {
     kind: "embedding",
     embedding: {
@@ -244,26 +268,21 @@ test("embedding and rerank values, marks included, survive the trip into the rec
       input: ["text"],
       output: ["vector"],
       instructionAware: true,
-      windowEstimated: true,
-      dimsEstimated: true,
     },
   };
-  const rerank: Capability = { kind: "rerank", rerank: { maxInputTokens: 2048, input: ["text"], instructionAware: false, windowEstimated: true } };
+  const rerank: Capability = { kind: "rerank", rerank: { maxInputTokens: 2048, input: ["text"], instructionAware: false } };
   expect(valuesOf(restatedRecord(embedding, "advertised"))).toEqual(embedding);
   expect(valuesOf(restatedRecord(rerank, "advertised"))).toEqual(rerank);
 });
 
 test("a stage cannot turn one kind's record into another kind", () => {
-  expect(() => restate(floorRecord("generation"), "route", valuesOf(floorRecord("rerank")))).toThrow(/turned a generation capability into a rerank one/u);
+  expect(() => restate(floorRecord("generation"), "route", { capability: valuesOf(floorRecord("rerank")) })).toThrow(
+    /turned a generation capability into a rerank one/u,
+  );
 });
 
 test("a patch value the leaf's own schema refuses never reaches the record", () => {
-  expect(() => synthesizeCapability("generation", { advertised: { context: { window: -1 } }, catalogRead: true })).toThrow(/holds a value the leaf refuses/u);
-});
-
-test("a derivation and an unlisted stage have no wire source, and every other source is its own", () => {
-  expect(wireSourceOf("input-limit")).toBeUndefined();
-  expect(wireSourceOf("rerank-min-window")).toBeUndefined();
-  expect(wireSourceOf("served-dtype")).toBeUndefined();
-  expect(wireSourceOf("served-window")).toBe("served-window");
+  expect(() => synthesizeCapability("generation", { advertised: { patch: { context: { window: -1 } }, guesses: [] }, catalogRead: true })).toThrow(
+    /holds a value the leaf refuses/u,
+  );
 });

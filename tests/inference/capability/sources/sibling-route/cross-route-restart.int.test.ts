@@ -6,8 +6,17 @@
 // stored snapshot; the router's own route keeps its advertised value and never reads a relative's row; a curated cite
 // outranks the router; an own-server row takes nothing from it; and an embedding connection's capability, the input its generation id hashes, is the same with
 // the snapshot warm, cold or edited.
-import type { Capability, GenerationCapability } from "@orb/contracts/inference";
-import { GENERATION_FLOOR, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import type { Capability, GenerationCapability, GenerationRead } from "@orb/contracts/inference";
+import {
+  contextLimitSource,
+  GENERATION_FLOOR,
+  isGuessed,
+  leafAt,
+  outputLimitSource,
+  requireGenerationRead,
+  VLLM_PROVIDER_ID,
+  winnerOf,
+} from "@orb/contracts/inference";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -93,8 +102,9 @@ async function warmRouter(
   return { ownerId: first.ownerId, clock: first.clock, ids: first.ids, connections };
 }
 
-/** The generation a saved connection resolves to on a restarted `root`, reading only held facts or warming in full. */
-async function resolvedGeneration(root: ServerTestHarness, connectionId: ConnectionId | undefined, reach: "held" | "full"): Promise<GenerationCapability> {
+/** The generation a saved connection resolves to on a restarted `root`, with its facts, reading only held facts or
+ *  warming in full. */
+async function resolvedGeneration(root: ServerTestHarness, connectionId: ConnectionId | undefined, reach: "held" | "full"): Promise<GenerationRead> {
   if (connectionId === undefined) {
     throw new Error("the first process saved no such connection");
   }
@@ -106,16 +116,29 @@ async function resolvedGeneration(root: ServerTestHarness, connectionId: Connect
     connectionId,
     cachedFacts: reach === "held",
   });
-  return generationOf(resolved.capability);
+  return requireGenerationRead(resolved);
 }
 
-/** The capability a direct connection resolves to on `root`. */
-async function directCapability(root: ServerTestHarness, providerId: "deepseek" | "openai", model: string): Promise<Capability> {
+type CapabilityView = Awaited<ReturnType<ServerTestHarness["services"]["connection"]["capabilities"]>>;
+
+/** The capability, with its facts, a direct connection resolves to on `root`. */
+async function directView(root: ServerTestHarness, providerId: "deepseek" | "openai", model: string): Promise<CapabilityView> {
   const principal = await root.principalFor(root.ownerId);
   const credential = await root.services.credentials.add({ principal, provider: providerId, key: RUNTIME_KEY });
   const row = await root.services.connection.create({ principal, providerId, credentialId: credential.id, baseUrl: null, model });
-  return (await root.services.connection.capabilities({ principal, connectionId: row.id, signal: new AbortController().signal })).capability;
+  return await root.services.connection.capabilities({ principal, connectionId: row.id, signal: new AbortController().signal });
 }
+
+async function directCapability(root: ServerTestHarness, providerId: "deepseek" | "openai", model: string): Promise<Capability> {
+  return (await directView(root, providerId, model)).capability;
+}
+
+/** The window a read resolves and whether it stands on a guess. */
+function windowOf(read: GenerationRead): { readonly window: number; readonly guessed: boolean } {
+  return { window: read.generation.context.window, guessed: contextLimitSource(read) === "guessed" };
+}
+
+const FLOOR_GUESS = { window: GENERATION_FLOOR.context.window, guessed: true } as const;
 
 function generationOf(capability: Capability): GenerationCapability {
   if (capability.kind !== "generation") {
@@ -135,28 +158,24 @@ test.each(["full", "held"] as const)(
     await using second = await createServerHarness({ db: held.db, providerFetch: restarted.fetch, ...lineage });
 
     const direct = await resolvedGeneration(second, connections.get(DIRECT_MODEL), reach);
-    expect(direct.context.window).toBe(ROUTER_WINDOW);
-    expect(direct.context.windowEstimated).toBeUndefined();
-    expect(direct.input).toEqual(["text", "image"]);
-    // The router's upstream cap is never this route's: the reply cap stays the floor's marked guess.
-    expect(direct.output.maxTokens).toEqual(GENERATION_FLOOR.output.maxTokens);
-    expect(direct.output.maxTokensEstimated).toBe(true);
-    // A text-only statement is the router's own, so the hosted posture does not mark it a guess.
+    expect(windowOf(direct)).toEqual({ window: ROUTER_WINDOW, guessed: false });
+    expect(direct.generation.input).toEqual(["text", "image"]);
+    // The router's upstream cap is never this route's: the reply cap stays the floor's guess.
+    expect(direct.generation.output.maxTokens).toEqual(GENERATION_FLOOR.output.maxTokens);
+    expect(outputLimitSource(direct.leaves)).toBe("guessed");
+    // A text-only statement is the router's own, so the hosted posture does not make it a guess.
     const textOnly = await resolvedGeneration(second, connections.get(TEXT_MODEL), reach);
-    expect(textOnly.input).toEqual(["text"]);
-    expect(textOnly.modalitiesEstimated).toBeUndefined();
+    expect(textOnly.generation.input).toEqual(["text"]);
+    expect(winnerOf(leafAt(textOnly.leaves, ["input"], "text"))).toMatchObject({ source: "sibling-route", outcome: "stated" });
     // The vendor's own cite outranks the router's different figure.
-    expect((await resolvedGeneration(second, connections.get(CURATED_MODEL), reach)).context.window).toBe(CURATED_WINDOW);
+    expect((await resolvedGeneration(second, connections.get(CURATED_MODEL), reach)).generation.context.window).toBe(CURATED_WINDOW);
     // The restarted process read the stored snapshot and never dialed the router.
     expect(restarted.hosts).not.toContain(ROUTER_HOST);
 
     // The control: a process with no stored snapshot has nothing to copy, so the window is the floor's guess.
     using cold = await freshDb();
     await using fresh = await createServerHarness({ db: cold.db, providerFetch: edge([]).fetch });
-    expect(generationOf(await directCapability(fresh, "deepseek", DIRECT_MODEL)).context).toEqual({
-      window: GENERATION_FLOOR.context.window,
-      windowEstimated: true,
-    });
+    expect(windowOf(requireGenerationRead(await directView(fresh, "deepseek", DIRECT_MODEL)))).toEqual(FLOOR_GUESS);
   },
 );
 
@@ -170,11 +189,11 @@ test("a direct route's explanation never crowns the kind floor over the router's
   }
   const principal = await second.principalFor(second.ownerId);
   const explanation = await second.services.connection.explain({ principal, connectionId, task: "chat", signal: new AbortController().signal });
-  const window = present(explanation.facts.find((fact) => fact.fact === "window"));
-  expect(window.value).toMatchObject({ window: ROUTER_WINDOW, estimated: false });
-  expect(window.attempts.map(({ source, value, won }) => ({ source, value, won }))).toEqual([
-    { source: "kind-floor", value: GENERATION_FLOOR.context.window, won: false },
-    { source: "sibling-route", value: ROUTER_WINDOW, won: true },
+  const window = present(leafAt(requireGenerationRead(explanation).leaves, ["context", "window"]));
+  expect(window.value).toBe(ROUTER_WINDOW);
+  expect(window.attempts.map(({ source, outcome, value, won }) => ({ source, outcome, value, won }))).toEqual([
+    { source: "kind-floor", outcome: "estimated", value: GENERATION_FLOOR.context.window, won: false },
+    { source: "sibling-route", outcome: "stated", value: ROUTER_WINDOW, won: true },
   ]);
 });
 
@@ -191,7 +210,7 @@ test("the router's own route keeps its advertised window and never reads a relat
     model: `deepseek/${DIRECT_MODEL}`,
   });
   const explanation = await root.services.connection.explain({ principal, connectionId: listed.id, task: "chat", signal });
-  const window = explanation.facts.find((fact) => fact.fact === "window");
+  const window = leafAt(requireGenerationRead(explanation).leaves, ["context", "window"]);
   expect(window?.attempts.at(-1)).toMatchObject({ source: "advertised", value: ROUTER_WINDOW, won: true });
 
   // A dated id the list does not carry shares its key with the listed row, and the router still states nothing for it.
@@ -203,8 +222,8 @@ test("the router's own route keeps its advertised window and never reads a relat
     model: `deepseek/${DIRECT_MODEL}-20261201`,
     declared: { kind: "generation" },
   });
-  const { capability } = await root.services.connection.capabilities({ principal, connectionId: dated.id, signal });
-  expect(generationOf(capability).context).toEqual({ window: GENERATION_FLOOR.context.window, windowEstimated: true });
+  const view = await root.services.connection.capabilities({ principal, connectionId: dated.id, signal });
+  expect(windowOf(requireGenerationRead(view))).toEqual(FLOOR_GUESS);
 });
 
 test("an embedding connection's capability is the same with the router's snapshot warm, cold and mark-edited", async () => {
@@ -244,9 +263,10 @@ test("an own-server row keeps its guessed window and input while the router's sn
     model: DIRECT_MODEL,
     declared: { kind: "generation", features: { detectServer: false } },
   });
-  const { capability } = await root.services.connection.capabilities({ principal, connectionId: own.id, signal: new AbortController().signal });
-  const generation = generationOf(capability);
-  expect(generation.context).toEqual({ window: GENERATION_FLOOR.context.window, windowEstimated: true });
+  const read = requireGenerationRead(await root.services.connection.capabilities({ principal, connectionId: own.id, signal: new AbortController().signal }));
+  expect(windowOf(read)).toEqual(FLOOR_GUESS);
+  expect(present(leafAt(read.leaves, ["context", "window"])).attempts.map((attempt) => attempt.source)).not.toContain("sibling-route");
   // The router states text and image for the model; a row nobody described keeps the permissive posture instead.
-  expect(generation.input).not.toEqual(["text", "image"]);
+  expect(read.generation.input).not.toEqual(["text", "image"]);
+  expect(isGuessed(leafAt(read.leaves, ["input"], "image"))).toBe(read.generation.input.includes("image"));
 });

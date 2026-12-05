@@ -121,7 +121,7 @@ export function connectionBindingRefusalOf(error: unknown, subject: string, pick
   if (reason === CONNECTION_OP_CODES.backgroundRefused) {
     return `${picked ?? "That connection"} doesn't allow background work, which ${subject} needs. Turn it on, or pick another one.`;
   }
-  if (reason === CONNECTION_OP_CODES.windowEstimated) {
+  if (reason === CONNECTION_OP_CODES.windowGuessed) {
     return `${picked ?? "That connection"} states no context window, so the familiar would run on a guess. Set that connection's Context window in Settings → Connections: the fix is on the connection, not here.`;
   }
   return reason === CONNECTION_OP_CODES.actorTaskUnrouted ? `This no longer uses ${subject}. Reload the page to see what it uses.` : null;

@@ -84,7 +84,7 @@ function ExplainFacts({
   return (
     <Stack aria-busy={busy} gap="tight">
       {rows.map((row) => (
-        <Stack key={row.fact} data-fact={row.fact} data-slot="connection-explain-row" gap="tight">
+        <Stack key={row.id} data-fact={row.id} data-slot="connection-explain-row" gap="tight">
           <Row align="start" alignBelow="stretch-cq-32" gap="field" justify="between" stackBelow="cq-32">
             <Text className="shrink-0" voice="code">
               {row.name}

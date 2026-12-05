@@ -3,6 +3,7 @@ import type {
   CachePolicyContext,
   Capability,
   CapabilityExplanation,
+  CapabilityFacts,
   EmbeddingCapability,
   ModelCatalogEntry,
   ModelKind,
@@ -29,6 +30,8 @@ import type { BindRoleClients, CatalogDraft } from "./runtime.ts";
 import type { ResolveArgs, ResolveOutcome } from "./task-resolution.ts";
 
 export interface CapabilityRead extends SynthesizedCapability {
+  /** Every leaf of `capability` with the attempts that decided it. */
+  readonly facts: CapabilityFacts;
   readonly cacheContext: CachePolicyContext;
   /** The same evidence fold with this row's declaration omitted. */
   readonly baseline: Capability;

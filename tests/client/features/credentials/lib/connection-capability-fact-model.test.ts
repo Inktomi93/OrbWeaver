@@ -3,24 +3,37 @@
 // re-synthesized on current evidence, so a save that moves the model id moves it too: the sentence may name
 // the current fold, but it must never present that fold as a prior reading of the row.
 
-import type { Capability, CapabilityExplanation, DeclaredCapability, FactSource, StructuredShape } from "@orb/contracts/inference";
-import { connectionFieldsSchema, modelIdSchema, STRUCTURED_SHAPES } from "@orb/contracts/inference";
-import { makeCapability, makeGenerationCapability } from "@orb/testkit/iso";
+import { factRowId } from "@orb/client/lib";
+import type { Capability, CapabilityExplanation, DeclaredCapability, FactSource, RouteKey, StructuredShape } from "@orb/contracts/inference";
+import { connectionFieldsSchema, modelIdSchema, providerIdSchema, STRUCTURED_SHAPES } from "@orb/contracts/inference";
+import type { MakeFactsOptions } from "@orb/testkit/iso";
+import { makeCapability, makeCapabilityFacts, makeGenerationCapability } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
-import { capabilityFactRows } from "#client/features/credentials/lib/connection-capability-fact-model.ts";
+import type { CapabilityFactView } from "#client/features/credentials/lib/connection-capability-fact-model.ts";
+import { CONNECTION_EDITOR_FACT_KEYS, capabilityFactRows } from "#client/features/credentials/lib/connection-capability-fact-model.ts";
 import type { FactRow } from "#client/features/credentials/lib/connection-fact-model.ts";
 import { grouped, NOT_STATED, parseFactValue, setDraftOf, tokens, withDeclaredOverride } from "#client/features/credentials/lib/connection-fact-model.ts";
 import { CONNECTION_EXPLAIN_NO_SOURCE, CONNECTION_EXPLAIN_SOURCES, structuredShapesLabel } from "#client/features/credentials/lib/credentials-names.ts";
 
-const WINDOW_PATH = "generation.context.window";
+const WINDOW_ROW = factRowId(CONNECTION_EDITOR_FACT_KEYS["context-window"]);
+const ROUTE: RouteKey = { provider: providerIdSchema.parse("openrouter"), wire: "openai-compat", api: null, nativeChat: null, samplerEnvelope: null };
 
 /** A generation fold at `window`, in the envelope the capability read returns. */
 function generationAt(window: number): Capability {
-  return makeCapability(makeGenerationCapability({ context: { window, windowEstimated: false } }));
+  return makeCapability(makeGenerationCapability({ context: { window } }));
+}
+
+/** The capability read's view of `capability`: its facts as the fold leaves them, and the fold without the declaration. */
+function viewOf(capability: Capability, baseline: Capability = capability, options: MakeFactsOptions = {}): CapabilityFactView {
+  return { capability, facts: makeCapabilityFacts(capability, options), baseline };
+}
+
+function rowAt(view: CapabilityFactView, id: string, declared: DeclaredCapability | null = null, explanation?: CapabilityExplanation): FactRow | undefined {
+  return capabilityFactRows(view, declared, explanation).find((candidate) => factRowId(candidate.keys) === id);
 }
 
 function windowRow(capability: Capability, declared: DeclaredCapability | null, baseline: Capability, explanation?: CapabilityExplanation): FactRow {
-  const row = capabilityFactRows(capability, declared, baseline, explanation).find((candidate) => candidate.path === WINDOW_PATH);
+  const row = rowAt(viewOf(capability, baseline, { stated: [{ keys: ["context", "window"] }] }), WINDOW_ROW, declared, explanation);
   if (row === undefined) {
     throw new Error("the editor draws no context-window row");
   }
@@ -55,44 +68,36 @@ test("a raised override names the value asked for, the floor in effect, and the 
   expect(row.source).toContain(grouped(262_144));
 });
 
-const MAX_INPUT_PATH = "generation.context.maxInputTokens";
+const MAX_INPUT_ROW = factRowId(["generation", "context", "maxInputTokens"]);
+const MAX_INPUT_LEAF = { keys: ["context", "maxInputTokens"] } as const;
 
-/** A generation fold whose input cap (and its provenance mark) the resolver stated. */
-function generationWithInput(maxInputTokens: number, inputDerived: boolean): Capability {
-  return makeCapability(
-    makeGenerationCapability({
-      context: { window: 1_050_000, maxInputTokens, ...(inputDerived ? { inputDerived: true } : {}) },
-    }),
-  );
+/** A generation fold whose input cap the resolver states, from a tier or from the window-minus-output derivation. */
+function inputRow(maxInputTokens: number, derived: boolean): FactRow {
+  const capability = makeCapability(makeGenerationCapability({ context: { window: 1_050_000, maxInputTokens } }));
+  const row = rowAt(viewOf(capability, capability, derived ? { derived: [{ ...MAX_INPUT_LEAF, by: "input-limit" }] } : {}), MAX_INPUT_ROW);
+  if (row === undefined) {
+    throw new Error("the editor draws no max-input row");
+  }
+  return row;
 }
 
 test("a derived max input names the vendor's pair arithmetic, and a stated one does not", () => {
-  const derived = capabilityFactRows(generationWithInput(922_000, true), null, generationWithInput(922_000, true), undefined).find(
-    (candidate) => candidate.path === MAX_INPUT_PATH,
-  );
-  if (derived === undefined) {
-    throw new Error("the editor draws no max-input row");
-  }
+  const derived = inputRow(922_000, true);
   expect(derived.value).toBe(tokens(922_000));
   expect(derived.estimated).toBe(false);
   expect(derived.source).toContain("window − max output");
 
-  // The fold clears the mark when a tier states the number itself, so the row must not repeat the derivation.
-  const stated = capabilityFactRows(generationWithInput(900_000, false), null, generationWithInput(900_000, false), undefined).find(
-    (candidate) => candidate.path === MAX_INPUT_PATH,
-  );
-  if (stated === undefined) {
-    throw new Error("the editor draws no stated max-input row");
-  }
-  expect(stated.source).not.toContain("window − max output");
+  // A tier that states the number itself wins the leaf, so the row must not repeat the derivation.
+  expect(inputRow(900_000, false).source).not.toContain("window − max output");
 });
 
-const STRUCTURED_PATH = "generation.output.structured";
+const STRUCTURED_ROW = factRowId(["generation", "output", "structured"]);
+const INPUT_ROW = factRowId(["generation", "input"]);
 
 function structuredRow(shapes: readonly StructuredShape[] | undefined, explanation?: CapabilityExplanation): FactRow {
   const output = { maxTokens: { min: 1, max: 4096 }, modalities: ["text" as const] };
   const capability = makeCapability(makeGenerationCapability({ output: shapes === undefined ? output : { ...output, structured: [...shapes] } }));
-  const row = capabilityFactRows(capability, null, capability, explanation).find((candidate) => candidate.path === STRUCTURED_PATH);
+  const row = rowAt(viewOf(capability), STRUCTURED_ROW, null, explanation);
   if (row === undefined) {
     throw new Error("the editor draws no structured-output row");
   }
@@ -101,14 +106,16 @@ function structuredRow(shapes: readonly StructuredShape[] | undefined, explanati
 
 /** The resolver's record for a structured fact decided by `source`. */
 function structuredExplanation(source: FactSource, shapes: readonly StructuredShape[]): CapabilityExplanation {
-  const capability = makeCapability();
+  const output = { maxTokens: { min: 1, max: 4096 }, modalities: ["text" as const], structured: [...shapes] };
+  const capability = makeCapability(makeGenerationCapability({ output }));
   return {
     task: "chat",
     model: modelIdSchema.parse("anthropic/claude-test"),
     api: null,
     capability,
     countMechanism: "quad-chars",
-    facts: [{ fact: "structured", attempts: [{ source, outcome: "stated", value: [...shapes], won: true }], value: [...shapes] }],
+    route: ROUTE,
+    facts: makeCapabilityFacts(capability, { source, stated: [{ keys: ["output", "structured"] }] }),
   };
 }
 
@@ -155,32 +162,39 @@ test("the structured-output row lists each carrier once in reading order, and ev
 });
 
 test("a row the resolver explains names the source the explain block names, and says so when it recorded none", () => {
-  const floor = structuredRow(["schema"], structuredExplanation("family-floor", ["schema"]));
-  expect(floor.source).toBe(CONNECTION_EXPLAIN_SOURCES["family-floor"]);
+  const floor = structuredRow(["schema"], structuredExplanation("kind-floor", ["schema"]));
+  expect(floor.source).toBe(CONNECTION_EXPLAIN_SOURCES["kind-floor"]);
   expect(floor.source, "a floor guess is not a report").not.toContain("report");
   // The row follows the winner: the same value decided by another source reads that source.
   expect(structuredRow(["schema"], structuredExplanation("curated", ["schema"])).source).toBe(CONNECTION_EXPLAIN_SOURCES.curated);
-  expect(structuredRow(["schema"], undefined).source).toBe(CONNECTION_EXPLAIN_NO_SOURCE);
+  // With no explanation the row reads the capability read's own facts; a leaf no source stated has no winner to name.
+  expect(structuredRow(["schema"], undefined).source).toBe(CONNECTION_EXPLAIN_SOURCES.advertised);
+  // A closed set's row names the source that won its members.
+  const input = makeCapability(makeGenerationCapability({ input: ["text", "image"] }));
+  expect(rowAt(viewOf(input, input, { source: "curated", stated: [{ keys: ["input"], member: "text" }] }), INPUT_ROW)?.source).toBe(
+    CONNECTION_EXPLAIN_SOURCES.curated,
+  );
+  // The control: an empty facts read has no winner to name.
+  const silent: CapabilityFactView = { capability: input, facts: { kind: "generation", leaves: [] }, baseline: input };
+  expect(rowAt(silent, INPUT_ROW)?.source).toBe(CONNECTION_EXPLAIN_NO_SOURCE);
 });
 
-test("an assumed limit keeps its assumed mark and names the source that decided the guess", () => {
-  const guessed = makeCapability(makeGenerationCapability({ context: { window: 8192, windowEstimated: true } }));
+test("an assumed limit reads as assumed from its fact and names the source that decided the guess", () => {
+  const guessed = makeCapability(makeGenerationCapability({ context: { window: 8192 } }));
   const explanation: CapabilityExplanation = {
     task: "chat",
     model: modelIdSchema.parse("own-model"),
     api: null,
     capability: guessed,
     countMechanism: "quad-chars",
-    facts: [
-      {
-        fact: "window",
-        attempts: [{ source: "kind-floor", outcome: "stated", value: 8192, won: true }],
-        value: { window: 8192, estimated: true, declared: false, sendsWindow: false },
-      },
-    ],
+    route: ROUTE,
+    facts: makeCapabilityFacts(guessed, { estimated: [{ keys: ["context", "window"] }] }),
   };
-  const row = windowRow(guessed, null, guessed, explanation);
-  expect(row.estimated).toBe(true);
-  expect(row.source).toContain(CONNECTION_EXPLAIN_SOURCES["kind-floor"]);
-  expect(row.source).toContain("assumed");
+  const row = rowAt(viewOf(guessed), WINDOW_ROW, null, explanation);
+  expect(row?.estimated).toBe(true);
+  expect(row?.source).toContain(CONNECTION_EXPLAIN_SOURCES["kind-floor"]);
+  expect(row?.source).toContain("assumed");
+  // The control: the same value a tier stated reads as no guess, so the guess came from the fact, not the number.
+  const stated = rowAt(viewOf(guessed, guessed, { stated: [{ keys: ["context", "window"] }] }), WINDOW_ROW);
+  expect(stated?.estimated).toBe(false);
 });

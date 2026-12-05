@@ -455,8 +455,8 @@ export interface AssemblyBudgetPreview {
   reserveOutputTokens: number;
   /** What bounds the room; `null` when nothing does (`ceilingTokens` is then `0`). */
   limit: ContextLimit | null;
-  /** The ceiling is a FALLBACK GUESS, not the connected model's published window (see
-   *  `ModelCapability.context.windowEstimated` — an OR catalog that could not be fetched, a BYO endpoint that
+  /** The ceiling is a FALLBACK GUESS, not the connected model's published window (its window fact's winning attempt
+   *  is a guess, read through `contextLimitSource` — an OR catalog that could not be fetched, a BYO endpoint that
    *  declared no window). The FIT still runs against it (we never trim blind), but a surface MUST NOT present
    *  it as a real denominator: show the used total and say the window is unknown (D41 no-silent-degrade). */
   ceilingEstimated: boolean;

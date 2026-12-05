@@ -4,6 +4,7 @@
 
 import type { EmbeddingTask, PreviewTargetMoveOp } from "@orb/contracts/embeddings";
 import type { EmbedTargetRefusal, UserConnection } from "@orb/contracts/inference";
+import { isGuessed, leafAt } from "@orb/contracts/inference";
 import { ProviderError } from "@orb/inference";
 import type { EmbedGenerationId, UserId } from "@orb/kit/ids";
 import { getLog } from "#foundation/observability";
@@ -42,9 +43,9 @@ async function prove(
     if (!move.moves) {
       return { kind: "skip" };
     }
-    const { capability } = move.connection;
+    const { capability, facts } = move.connection;
     truncatable = capability.kind === "embedding" && capability.embedding.mrl;
-    assumed = capability.kind === "embedding" && capability.embedding.dimsEstimated === true;
+    assumed = facts.kind === "embedding" && isGuessed(leafAt(facts.leaves, ["dims"]));
     await probeWidth(ctx, move.connection, target.via, move.dims);
     return { kind: "move", generationId: move.id };
   } catch (error) {

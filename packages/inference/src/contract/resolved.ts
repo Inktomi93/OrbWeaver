@@ -9,6 +9,7 @@ import type {
   Dialect,
   EndpointFeatures,
   GenerationCapability,
+  GenerationRead,
   PromptCacheSettings,
   ProviderDef,
   ResolvedConnectionView,
@@ -80,7 +81,10 @@ export interface Resolved<T extends Task = Task> extends ResolvedConnectionView 
 
 /** What differs between the routes one connection offers: the route the turn is addressed by and every fact the
  *  fold read through it. Everything else on {@link Resolved} is the row's, the same on every route. */
-export type OfferedRoute = Pick<Resolved, "wire" | "dialect" | "api" | "model" | "factsModel" | "features" | "capability" | "requirement" | "promptCache">;
+export type OfferedRoute = Pick<
+  Resolved,
+  "wire" | "dialect" | "api" | "model" | "factsModel" | "features" | "capability" | "facts" | "requirement" | "promptCache"
+>;
 
 /** Two or more routes: one route is no choice, so the type cannot carry it. */
 export type OfferedRoutes = readonly [OfferedRoute, OfferedRoute, ...OfferedRoute[]];
@@ -97,7 +101,7 @@ export function onRoute<T extends Task>(connection: Resolved<T>, route: OfferedR
  *  generation-kind row (`connectionTasks` refuses the others), so the miss is a program error, not a user one.
  *  A runner passes its provider label (`${providerId} chat (${model})`) so the refusal reads like the turn's
  *  other errors. */
-export function generationOf(resolved: Resolved, label = `connection ${resolved.connectionId}`): GenerationCapability {
+export function generationOf(resolved: Pick<Resolved, "capability" | "connectionId">, label = `connection ${resolved.connectionId}`): GenerationCapability {
   if (resolved.capability.kind !== "generation") {
     throw new ProviderError({
       kind: "invalid",
@@ -113,9 +117,8 @@ export function generationOf(resolved: Resolved, label = `connection ${resolved.
  *  windowed too, because the selector may send the turn on any of them, and so is every unpinned route, which the
  *  selector composes the turn on to say whether `auto` would carry it. The same object elsewhere. */
 export function withPresetWindow(connection: Resolved<"chat">, maxContextTokens: number | undefined): Resolved<"chat"> {
-  const generation = generationOf(connection);
-  const ownWindow = windowForPreset(generation, maxContextTokens);
-  const windowed: Resolved<"chat"> = ownWindow === generation ? connection : { ...connection, capability: { kind: "generation", generation: ownWindow } };
+  generationOf(connection);
+  const windowed = windowedRoute(connection, maxContextTokens);
   const { routes, unpinnedRoutes } = connection;
   if (routes !== undefined) {
     const [first, second, ...rest] = routes;
@@ -132,10 +135,21 @@ export function withPresetWindow(connection: Resolved<"chat">, maxContextTokens:
 }
 
 function windowedRoute<R extends OfferedRoute>(route: R, maxContextTokens: number | undefined): R {
-  if (route.capability.kind !== "generation") {
+  if (route.capability.kind !== "generation" || route.facts.kind !== "generation") {
     return route;
   }
-  const generation = route.capability.generation;
-  const windowed = windowForPreset(generation, maxContextTokens);
-  return windowed === generation ? route : { ...route, capability: { kind: "generation", generation: windowed } };
+  const read: GenerationRead = { generation: route.capability.generation, leaves: route.facts.leaves };
+  const windowed = windowForPreset(read, maxContextTokens);
+  return windowed === read
+    ? route
+    : { ...route, capability: { kind: "generation", generation: windowed.generation }, facts: { kind: "generation", leaves: windowed.leaves } };
+}
+
+/** The generation capability of a chat-shaped resolve beside its facts, as {@link generationOf} reads it. */
+export function generationReadOf(resolved: Pick<Resolved, "capability" | "facts" | "connectionId">, label?: string): GenerationRead {
+  const generation = generationOf(resolved, label);
+  if (resolved.facts.kind !== "generation") {
+    throw new Error("a generation capability was resolved beside another kind's facts");
+  }
+  return { generation, leaves: resolved.facts.leaves };
 }

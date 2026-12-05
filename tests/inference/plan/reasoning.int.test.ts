@@ -4,7 +4,7 @@
 import type { ChatApi } from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
-import { resolveChat } from "@orb/inference";
+import { generationReadOf, resolveChat } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import { planReasoning } from "#inference/plan/reasoning.ts";
 import { createRuntimeRoot } from "../roles/runtime.fixtures.ts";
@@ -14,7 +14,7 @@ import { BUDGET_REASONING, EFFORT_REASONING, planRoute } from "./plan.fixtures.t
 type Root = Awaited<ReturnType<typeof createRuntimeRoot>>;
 
 function plan<A extends ChatApi>(api: A, route: PlanRoute, params: UserIntent): ReturnType<typeof planReasoning<A>> {
-  const knobs = resolveChat(params, route.generation, { posture: "chat", wire: route.connection.wire });
+  const knobs = resolveChat(params, generationReadOf(route.connection), { posture: "chat", wire: route.connection.wire });
   return planReasoning(api, route.connection, route.generation, { params, posture: "chat", terminalToolsAttached: false, knobs });
 }
 

@@ -56,15 +56,12 @@ export const embeddingCapabilitySchema = z
     promptScaffold: z.enum(["chatml", "gemini-retrieval"]).optional(),
     /** The model supports retrieval task types through a native embedding API. */
     retrievalTaskType: z.boolean().optional(),
-    windowEstimated: z.boolean().optional(),
-    /** `dims` is the kind floor's guess: no tier above it stated a width, so the space fit is unproven. */
-    dimsEstimated: z.boolean().optional(),
   })
   .strip();
 export type EmbeddingCapability = z.infer<typeof embeddingCapabilitySchema>;
 
 /** Whether each embedding leaf DEFINES THE VECTOR SPACE. A space-defining leaf can change what geometry a reply lands in, so
- *  it rides the generation identity; the rest say how much text one call may carry or whether a number is a guess, so a
+ *  it rides the generation identity; the rest say how much text one call may carry, so a
  *  cold catalogue flips them without moving a vector. A new leaf fails `tsc` until it states which it is. */
 const EMBED_LEAF_DEFINES_SPACE = {
   dims: true,
@@ -78,8 +75,6 @@ const EMBED_LEAF_DEFINES_SPACE = {
   localTextEncoding: true,
   promptScaffold: true,
   retrievalTaskType: true,
-  windowEstimated: false,
-  dimsEstimated: false,
 } as const satisfies { readonly [Leaf in keyof EmbeddingCapability]-?: boolean };
 
 const SPACE_DEFINING_LEAVES: ReadonlyMap<string, boolean> = new Map(Object.entries(EMBED_LEAF_DEFINES_SPACE));
@@ -119,5 +114,4 @@ export const EMBEDDING_FLOOR: EmbeddingCapability = {
   input: ["text"],
   output: ["vector"],
   instructionAware: false,
-  windowEstimated: true,
 };

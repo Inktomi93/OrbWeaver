@@ -8,24 +8,13 @@ import type {
   EmbeddingCapability,
   GenerationCapability,
   GenerationInputModality,
+  LeafKeys,
   RerankCapability,
   SamplingCapability,
   TurnsCapability,
 } from "@orb/contracts/inference";
 import { expectTypeOf, test } from "vitest";
-import type {
-  Cells,
-  EmbeddingFacts,
-  EmbeddingValues,
-  Fact,
-  GenerationFacts,
-  GenerationValues,
-  LeafKeys,
-  Members,
-  RerankFacts,
-  RerankValues,
-  StatedFact,
-} from "#inference/capability/record.ts";
+import type { Cells, EmbeddingValues, Fact, GenerationFacts, GenerationValues, Members, RerankValues, StatedFact } from "#inference/capability/record.ts";
 
 type TurnCells = Extract<GenerationFacts["turns"], Cells<unknown>>["cells"];
 
@@ -58,7 +47,7 @@ test("input is a fact per member of its closed set", () => {
   expectTypeOf<GenerationFacts["input"]>().toEqualTypeOf<Members<GenerationInputModality>>();
 });
 
-test("a leaf key tuple names a fact, never a per-cell level or a mark", () => {
+test("a leaf key tuple names a fact, never a per-cell level or another block's key", () => {
   expectTypeOf<readonly ["context", "window"]>().toExtend<LeafKeys<"generation">>();
   expectTypeOf<readonly ["turns", "assistantPrefill"]>().toExtend<LeafKeys<"generation">>();
   expectTypeOf<readonly ["input"]>().toExtend<LeafKeys<"generation">>();
@@ -69,11 +58,4 @@ test("a leaf key tuple names a fact, never a per-cell level or a mark", () => {
   expectTypeOf<readonly ["context", "windowEstimated"]>().not.toExtend<LeafKeys<"generation">>();
   expectTypeOf<readonly ["dimsEstimated"]>().not.toExtend<LeafKeys<"embedding">>();
   expectTypeOf<readonly ["context", "window"]>().not.toExtend<LeafKeys<"embedding">>();
-});
-
-test("a mark is no leaf of the record", () => {
-  expectTypeOf<keyof GenerationFacts>().not.toExtend<"modalitiesEstimated" | "turnsEstimated">();
-  expectTypeOf<"windowEstimated">().not.toExtend<keyof Extract<GenerationFacts["context"], Cells<unknown>>["cells"]>();
-  expectTypeOf<"dimsEstimated">().not.toExtend<keyof EmbeddingFacts>();
-  expectTypeOf<"windowEstimated">().not.toExtend<keyof RerankFacts>();
 });

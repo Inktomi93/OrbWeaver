@@ -1,51 +1,83 @@
 // "What this server accepts" — the capability half of the connection editor's fact-row grammar
-// (`connection-fact-model.ts` owns the grammar and the quirk rows). The fold carries no per-field provenance, so a
-// row states the folded value, "assumed" where the fold marks a floor guess, and the baseline the fold would use
-// without the declaration — computed on CURRENT evidence, never a stored prior. A fact the resolver explains takes its
-// source from that explanation, the one winner the explain block prints, so one page never names two sources for a fact.
+// (`connection-fact-model.ts` owns the grammar and the quirk rows). A row states the folded value and reads its source
+// from the winning attempt of the facts it sits on: an estimated winner is assumed, a derivation's winner is derived, and
+// the declaration is the user's override, which restates the baseline the fold would use without it — computed on
+// CURRENT evidence, never a stored prior. With the resolver's explanation of the task the explain block shows, a row reads
+// that explanation's facts, so one page never names two sources for a fact.
 
-import type { Capability, CapabilityExplanation, DeclaredCapability, ExplainedFact, StructuredShape } from "@orb/contracts/inference";
-import { embeddingCapabilitySchema, REASONING_MODES, RERANK_MIN_WINDOW_TOKENS, rerankCapabilitySchema, STRUCTURED_SHAPES } from "@orb/contracts/inference";
+import type {
+  Capability,
+  CapabilityBlockName,
+  CapabilityExplanation,
+  CapabilityFacts,
+  CapabilityWithFacts,
+  DeclaredCapability,
+  DerivationSource,
+  LeafAttempt,
+  LeafName,
+  StructuredShape,
+} from "@orb/contracts/inference";
+import {
+  embeddingCapabilitySchema,
+  isGuessed,
+  REASONING_MODES,
+  RERANK_MIN_WINDOW_TOKENS,
+  rerankCapabilitySchema,
+  STRUCTURED_SHAPES,
+  winnerOf,
+} from "@orb/contracts/inference";
+import { valueAt } from "@orb/kit/objects";
 import { numberEdit } from "#lib";
 import type { ConnectionEditorFact } from "#state";
-import { winningSource } from "./connection-explain-model.ts";
-import type { FactChoice, FactLeaf, FactRow } from "./connection-fact-model.ts";
-import { draftOf, formatLeaf, grouped, NOT_STATED, readPath, tokens, unsetRow, withDeclaredOverride } from "./connection-fact-model.ts";
-import { FACT_NAMES, STRUCTURED_SHAPE_LABELS, structuredShapesInOrder, structuredShapesLabel, VECTOR_WIDTH_FACT_NAME } from "./credentials-names.ts";
+import type { DeclaredKeys, FactChoice, FactLeaf, FactRow } from "./connection-fact-model.ts";
+import { draftOf, formatLeaf, grouped, NOT_STATED, tokens, unsetRow, withDeclaredOverride } from "./connection-fact-model.ts";
+import {
+  CONNECTION_EXPLAIN_NO_SOURCE,
+  CONNECTION_EXPLAIN_SOURCES,
+  FACT_INPUT_LIMIT_SOURCE,
+  FACT_NAMES,
+  factAssumedSource,
+  factRaisedToMinimumSource,
+  STRUCTURED_SHAPE_LABELS,
+  structuredShapesInOrder,
+  structuredShapesLabel,
+  VECTOR_WIDTH_FACT_NAME,
+} from "./credentials-names.ts";
 
-/** The source line for a capability row with no fact in the resolver's explanation (a modality list, an input cap, an embedding
- *  or rerank figure). Deliberately NOT one of the mock's invented strings — see `connection-fact-model.ts`'s header. */
-const CAPABILITY_SOURCE = "what this server and model report";
-/** A floor guess, not a report — the history fit still runs against it, so the user is told to correct it. */
-const OVERRIDE_HINT = "Override it with your server's real value.";
-const ASSUMED_SOURCE = `assumed, because the server doesn't report it. ${OVERRIDE_HINT}`;
-/** The vendor states the pair (total context and max output) and not a separate input figure, so this one is its
- *  arithmetic. Never called "stated": the two numbers it reads are. */
-const DERIVED_SOURCE = "derived, because the vendor states only its context window and max output: window − max output.";
-const UNSTATED_SOURCE = "nobody has stated it, so it counts as no. Override it if your server supports it.";
 const ASSUMED_SUFFIX = " (assumed)";
+const UNSTATED_SOURCE = "nobody has stated it, so it counts as no. Override it if your server supports it.";
+/** What each derivation computes, so a derived row names its arithmetic instead of reading as a reported figure. Never
+ *  called "stated": the numbers it reads are. */
+const DERIVED_SOURCES: Readonly<Record<DerivationSource, string>> = {
+  "input-limit": FACT_INPUT_LIMIT_SOURCE,
+  "rerank-min-window": factRaisedToMinimumSource(grouped(RERANK_MIN_WINDOW_TOKENS)),
+};
 /** The resolver raised a declared number to a floor (a reranker window below its minimum), so the folded value is not
  *  the one the user typed; the row says which one is in effect and why, and names the undeclared fold as CURRENT
  *  evidence rather than as a prior reading. */
 const RAISED_OVERRIDE_SOURCE = (asked: string, floor: string, prior: string): string =>
   `Your override of ${asked} is under the ${floor}-token minimum, so ${floor} is used. Without it, the current connection facts fold to ${prior}.`;
-/** A route whose request sends the window runs the preset's Max context, so that is the window's one home. */
-const WINDOW_PATH = "generation.context.window";
-/** The one leaf whose schema sibling is REQUIRED: `output.maxTokens` is a `rangeSchema`, so a write naming
- *  only `max` would not parse. The sibling rides from the RESOLVED value, which is what the user is
- *  declaring around. */
-const MAX_TOKENS_PATH = "generation.output.maxTokens.max";
-
-/** The fact row each door-named fact lands on. */
-export const CONNECTION_EDITOR_FACT_PATHS: Readonly<Record<ConnectionEditorFact, string>> = {
-  "context-window": WINDOW_PATH,
-  "max-output": MAX_TOKENS_PATH,
-};
-const INPUT_PATH = "generation.input";
 const PRESET_WINDOW_SOURCE = (max: string): string => `Set per preset: Max context tokens (up to ${max})`;
 
+/** A route whose request sends the window runs the preset's Max context, so that is the window's one home. */
+const WINDOW_KEYS = ["generation", "context", "window"] as const satisfies DeclaredKeys;
+/** The one leaf whose schema sibling is REQUIRED: `output.maxTokens` is a `rangeSchema`, so a write naming only `max`
+ *  would not parse. The sibling rides from the RESOLVED value, which is what the user is declaring around. */
+const MAX_TOKENS_KEYS = ["generation", "output", "maxTokens", "max"] as const satisfies DeclaredKeys;
+const MAX_TOKENS_MIN_KEYS = ["generation", "output", "maxTokens", "min"] as const satisfies DeclaredKeys;
+const INPUT_KEYS = ["generation", "input"] as const satisfies DeclaredKeys;
+
+/** The fact row each door-named fact lands on. */
+export const CONNECTION_EDITOR_FACT_KEYS: Readonly<Record<ConnectionEditorFact, DeclaredKeys>> = {
+  "context-window": WINDOW_KEYS,
+  "max-output": MAX_TOKENS_KEYS,
+};
+
+/** The vector-width fact's keys; the editor returns focus to its row after an embedder-change confirm. */
+export const VECTOR_WIDTH_FACT_KEYS = ["embedding", "dims"] as const satisfies DeclaredKeys;
+
 function toolsWith(parallel: boolean): (value: unknown) => boolean {
-  return (value): boolean => readPath(value, "parallel") === parallel;
+  return (value): boolean => typeof value === "object" && value !== null && "parallel" in value && value.parallel === parallel;
 }
 
 /** `tools` present means "accepts tools[]" and `parallel` is its one required field, so each yes writes the
@@ -64,110 +96,216 @@ const STRUCTURED_MEMBERS: readonly { readonly value: StructuredShape; readonly l
   label: STRUCTURED_SHAPE_LABELS[shape],
 }));
 
-/** The fact each Advanced row shares with the explain block, keyed by the row's path. A row on one of these reads its source from
- *  the explanation, so the row and the block name the same winner. */
-const EXPLAINED_FACT_BY_PATH: ReadonlyMap<string, ExplainedFact["fact"]> = new Map([
-  [WINDOW_PATH, "window"],
-  [MAX_TOKENS_PATH, "maxOutput"],
-  ["generation.tools", "tools"],
-  ["generation.output.structured", "structured"],
-  ["generation.reasoning.enabled", "reasoning"],
-  ["generation.reasoning.mode", "reasoning"],
-]);
+/** One capability row: a leaf of the `declared` block, written under the block it overrides. */
+type CapabilityLeaf = FactLeaf<DeclaredCapability>;
 
-const GENERATION_LEAVES: readonly FactLeaf[] = [
-  {
-    path: WINDOW_PATH,
-    name: FACT_NAMES.contextWindow,
-    edit: { kind: "number", count: true },
-    format: tokens,
-    estimatedBy: "generation.context.windowEstimated",
-  },
-  // The window is the total a vendor states; the input cap is the most a request may carry. Where the vendor states
-  // only the pair, the resolver derives it and marks the arithmetic, so the row says which of the two it is.
-  {
-    path: "generation.context.maxInputTokens",
-    name: FACT_NAMES.maxInput,
-    edit: { kind: "number", count: true },
-    format: tokens,
-    derivedBy: "generation.context.inputDerived",
-  },
-  {
-    path: MAX_TOKENS_PATH,
-    name: FACT_NAMES.maxOutput,
-    edit: { kind: "number", count: true },
-    format: tokens,
-    estimatedBy: "generation.output.maxTokensEstimated",
-  },
-  // The endpoint posture widens an undescribed row to image + video and names the members it guessed; a server that
-  // states its modalities (D292) clears the mark, so the row reads reported only when something reported it.
-  { path: INPUT_PATH, name: "takes", edit: { kind: "list" }, estimatedBy: "generation.modalitiesEstimated" },
-  { path: "generation.output.modalities", name: "gives back", edit: { kind: "list" } },
-  { path: "generation.reasoning.enabled", name: FACT_NAMES.thinking, edit: { kind: "boolean" } },
-  { path: "generation.reasoning.mode", name: FACT_NAMES.thinkingDial, edit: { kind: "enum", options: REASONING_MODES } },
-  {
-    path: "generation.output.structured",
-    name: FACT_NAMES.structuredOutput,
-    edit: { kind: "set", members: STRUCTURED_MEMBERS },
-    format: (value): string => structuredShapesLabel(STRUCTURED_SHAPES.filter((shape) => Array.isArray(value) && value.includes(shape))),
-    unset: NOT_STATED,
-  },
-  { path: "generation.tools", name: FACT_NAMES.toolCalls, edit: { kind: "choice", choices: TOOL_CALL_CHOICES }, unset: NOT_STATED },
-];
+/** A block's rows by the fact each reads. Total over the block's facts, so a fact the wire gains is a `tsc` error here
+ *  until it has a row decision; a fact the editor does not offer has none. A row's keys sit under its fact's keys. */
+export type CapabilityRowTable<Name extends CapabilityBlockName> = { readonly [Fact in LeafName<Name>]: readonly CapabilityLeaf[] };
 
-/** The vector-width fact's path; the editor returns focus to its row after an embedder-change confirm. */
-export const VECTOR_WIDTH_FACT_PATH = "embedding.dims";
+const NONE: readonly CapabilityLeaf[] = [];
 
-const EMBEDDING_LEAVES: readonly FactLeaf[] = [
-  {
-    path: VECTOR_WIDTH_FACT_PATH,
-    name: VECTOR_WIDTH_FACT_NAME,
-    edit: numberEdit(embeddingCapabilitySchema.shape.dims),
-    format: (value): string => `${String(value)} numbers`,
-    estimatedBy: "embedding.dimsEstimated",
-  },
-  { path: "embedding.mrl", name: "truncatable", edit: { kind: "boolean" } },
-  {
-    path: "embedding.maxInputTokens",
-    name: "max input",
-    edit: numberEdit(embeddingCapabilitySchema.shape.maxInputTokens),
-    format: tokens,
-    estimatedBy: "embedding.windowEstimated",
-  },
-  { path: "embedding.input", name: "takes", edit: { kind: "list" } },
-];
+/** The generation rows, in the pane's render order. */
+export const GENERATION_ROWS: CapabilityRowTable<"generation"> = {
+  "context>window": [{ keys: WINDOW_KEYS, name: FACT_NAMES.contextWindow, edit: { kind: "number", count: true }, format: tokens }],
+  // The window is the total a vendor states; the input cap is the most a request may carry. Where the vendor states only
+  // the pair, the resolver derives it, so the row says which of the two it is.
+  "context>maxInputTokens": [
+    { keys: ["generation", "context", "maxInputTokens"], name: FACT_NAMES.maxInput, edit: { kind: "number", count: true }, format: tokens },
+  ],
+  "output>maxTokens": [{ keys: MAX_TOKENS_KEYS, name: FACT_NAMES.maxOutput, edit: { kind: "number", count: true }, format: tokens }],
+  // The endpoint posture widens an undescribed row to image + video and guesses each member it adds; a server that states
+  // its modalities (D292) states them, so the row reads reported only when something reported it.
+  input: [{ keys: INPUT_KEYS, name: "takes", edit: { kind: "list" } }],
+  "output>modalities": [{ keys: ["generation", "output", "modalities"], name: "gives back", edit: { kind: "list" } }],
+  "reasoning>enabled": [{ keys: ["generation", "reasoning", "enabled"], name: FACT_NAMES.thinking, edit: { kind: "boolean" } }],
+  "reasoning>mode": [{ keys: ["generation", "reasoning", "mode"], name: FACT_NAMES.thinkingDial, edit: { kind: "enum", options: REASONING_MODES } }],
+  "output>structured": [
+    {
+      keys: ["generation", "output", "structured"],
+      name: FACT_NAMES.structuredOutput,
+      edit: { kind: "set", members: STRUCTURED_MEMBERS },
+      format: (value): string => structuredShapesLabel(STRUCTURED_SHAPES.filter((shape) => Array.isArray(value) && value.includes(shape))),
+      unset: NOT_STATED,
+    },
+  ],
+  tools: [{ keys: ["generation", "tools"], name: FACT_NAMES.toolCalls, edit: { kind: "choice", choices: TOOL_CALL_CHOICES }, unset: NOT_STATED }],
+  // The preset owns every sampling, reasoning-detail and turn fact: its own panels read and explain them.
+  "reasoning>effortLevels": NONE,
+  "reasoning>budgetRange": NONE,
+  "reasoning>displayModes": NONE,
+  "reasoning>mandatory": NONE,
+  "reasoning>offMode": NONE,
+  "reasoning>offOnlySamplers": NONE,
+  "reasoning>defaultEnabled": NONE,
+  "reasoning>defaultEffort": NONE,
+  "reasoning>replay": NONE,
+  "reasoning>prefixBound": NONE,
+  "reasoning>prefixEditSafe": NONE,
+  "reasoning>supportsMaxTokens": NONE,
+  "reasoning>seedable": NONE,
+  sampling: NONE,
+  samplingDefaults: NONE,
+  routeSamplingDefaults: NONE,
+  maxStopSequences: NONE,
+  maxToolDefinitions: NONE,
+  verbosity: NONE,
+  "output>structuredLimitsFrom": NONE,
+  "output>structuredLimits": NONE,
+  image: NONE,
+  "context>settable": NONE,
+  "context>sendsWindow": NONE,
+  contextCompression: NONE,
+  "turns>assistantPrefill": NONE,
+  "turns>midConversationSystem": NONE,
+  "turns>historySystemRows": NONE,
+  "turns>roleHandlingFloor": NONE,
+  "turns>explicitPromptCache": NONE,
+  "turns>promptCacheFormat": NONE,
+  "turns>providerImplicitPromptCache": NONE,
+  "turns>promptCacheRetentions": NONE,
+  "turns>promptCacheKey": NONE,
+  "turns>requestAutomaticPromptCache": NONE,
+  "turns>disablesImplicitPromptCache": NONE,
+  "turns>cacheRetentionRefresh": NONE,
+  "turns>cacheRetentionSeconds": NONE,
+  "turns>cacheMinTokens": NONE,
+  "turns>fixedCacheTtl": NONE,
+  "turns>promptCacheDefaultEnabled": NONE,
+  "turns>clearAt": NONE,
+};
 
-const RERANK_LEAVES: readonly FactLeaf[] = [
-  {
-    path: "rerank.maxInputTokens",
-    name: "max input",
-    // The resolver raises a smaller window to its floor, so a value under it is refused where it is typed.
-    edit: { ...numberEdit(rerankCapabilitySchema.shape.maxInputTokens), min: { value: RERANK_MIN_WINDOW_TOKENS, reads: tokens(RERANK_MIN_WINDOW_TOKENS) } },
-    format: tokens,
-    estimatedBy: "rerank.windowEstimated",
-  },
-  { path: "rerank.input", name: "takes", edit: { kind: "list" } },
-];
+const EMBEDDING_ROWS: CapabilityRowTable<"embedding"> = {
+  dims: [
+    {
+      keys: VECTOR_WIDTH_FACT_KEYS,
+      name: VECTOR_WIDTH_FACT_NAME,
+      edit: numberEdit(embeddingCapabilitySchema.shape.dims),
+      format: (value): string => `${String(value)} numbers`,
+    },
+  ],
+  mrl: [{ keys: ["embedding", "mrl"], name: "truncatable", edit: { kind: "boolean" } }],
+  maxInputTokens: [
+    { keys: ["embedding", "maxInputTokens"], name: "max input", edit: numberEdit(embeddingCapabilitySchema.shape.maxInputTokens), format: tokens },
+  ],
+  input: [{ keys: ["embedding", "input"], name: "takes", edit: { kind: "list" } }],
+  // How the server is called and how a query is framed are the provider row's and the model's, never a connection's.
+  maxBatchInputs: NONE,
+  output: NONE,
+  instructionAware: NONE,
+  dtype: NONE,
+  localTextEncoding: NONE,
+  promptScaffold: NONE,
+  retrievalTaskType: NONE,
+};
 
-// An if-chain with a BARE tail, the `capability/reads.ts::missingClauses` idiom: biome cannot narrow a
-// cross-module discriminated union inside a switch. Exhaustiveness stays compile-time — a fourth kind widens
-// the tail and `.rerank` stops existing on it.
-function leavesOf(capability: Capability): readonly FactLeaf[] {
+const RERANK_ROWS: CapabilityRowTable<"rerank"> = {
+  maxInputTokens: [
+    {
+      keys: ["rerank", "maxInputTokens"],
+      name: "max input",
+      // The resolver raises a smaller window to its floor, so a value under it is refused where it is typed.
+      edit: { ...numberEdit(rerankCapabilitySchema.shape.maxInputTokens), min: { value: RERANK_MIN_WINDOW_TOKENS, reads: tokens(RERANK_MIN_WINDOW_TOKENS) } },
+      format: tokens,
+    },
+  ],
+  input: [{ keys: ["rerank", "input"], name: "takes", edit: { kind: "list" } }],
+  instructionAware: NONE,
+  onnx: NONE,
+};
+
+/** Every block's rows, by block. */
+export const CAPABILITY_ROWS: { readonly [Name in CapabilityBlockName]: CapabilityRowTable<Name> } = {
+  generation: GENERATION_ROWS,
+  embedding: EMBEDDING_ROWS,
+  rerank: RERANK_ROWS,
+};
+
+function rowsOf(capability: Capability): readonly CapabilityLeaf[] {
+  const table: Readonly<Record<string, readonly CapabilityLeaf[]>> = CAPABILITY_ROWS[capability.kind];
+  return Object.values(table).flat();
+}
+
+/** The capability in the `declared` block's shape, so one key chain reads the fold, the baseline and the override. */
+function declaredShapeOf(capability: Capability): DeclaredCapability {
   if (capability.kind === "generation") {
-    return GENERATION_LEAVES;
+    return { generation: capability.generation };
   }
   if (capability.kind === "embedding") {
-    return EMBEDDING_LEAVES;
+    return { embedding: capability.embedding };
   }
-  return RERANK_LEAVES;
+  return { rerank: capability.rerank };
+}
+
+function sameKeys(left: readonly (string | number)[], right: readonly (string | number)[]): boolean {
+  return left.length === right.length && left.every((key, at) => key === right[at]);
+}
+
+/** One fact a row sits on, reduced to what its provenance reads. */
+interface RowFact {
+  readonly member: string | undefined;
+  readonly winner: LeafAttempt<unknown> | undefined;
+  readonly guessed: boolean;
+}
+
+/** The facts a row's keys sit on: the fact whose keys open the row's, or every member of a closed set. */
+function factsUnder(facts: CapabilityFacts, keys: DeclaredKeys): readonly RowFact[] {
+  const [, ...inner] = keys;
+  const leaves: readonly { readonly keys: readonly string[]; readonly attempts: readonly LeafAttempt<unknown>[]; readonly member?: string }[] = facts.leaves;
+  return leaves
+    .filter((leaf) => leaf.keys.length <= inner.length && sameKeys(leaf.keys, inner.slice(0, leaf.keys.length)))
+    .map((leaf) => ({ member: leaf.member, winner: winnerOf(leaf), guessed: isGuessed(leaf) }));
+}
+
+interface CapabilityProvenance {
+  readonly overridden: boolean;
+  readonly settableMax: number | undefined;
+  readonly setElsewhere: boolean;
+  /** The facts under the row whose winner is a guess; empty for an overridden row or one set elsewhere. */
+  readonly guessed: readonly RowFact[];
+  /** The derivation that won the row's fact, when one did. */
+  readonly derivation: DerivationSource | undefined;
+  /** The winning source of the row's fact, in the explain block's words. */
+  readonly decidedBy: string;
+}
+
+function isDerivation(source: LeafAttempt<unknown>["source"]): source is DerivationSource {
+  return Object.hasOwn(DERIVED_SOURCES, source);
+}
+
+/** The sources that won the facts under a row, in the explain block's words: one fact's winner, or every distinct
+ *  winner across a closed set's members. */
+function decidedByOf(facts: readonly RowFact[]): string {
+  const sources = [...new Set(facts.flatMap((fact) => (fact.winner === undefined ? [] : [CONNECTION_EXPLAIN_SOURCES[fact.winner.source]])))];
+  return sources.length === 0 ? CONNECTION_EXPLAIN_NO_SOURCE : sources.join("; ");
+}
+
+/** Which of its states a row is in, read once from the facts and the declaration. A declared value is never a floor
+ *  guess, so only a row nobody overrode can read assumed or derived. */
+function provenanceOf(leaf: CapabilityLeaf, view: CapabilityWithFacts, declared: DeclaredCapability | null): CapabilityProvenance {
+  const overridden = valueAt(declared, leaf.keys) !== undefined;
+  // An override already stored keeps its Reset, so the row can be cleared back to the preset's home.
+  const settableMax = sameKeys(leaf.keys, WINDOW_KEYS) && view.capability.kind === "generation" ? view.capability.generation.context.settable?.max : undefined;
+  const setElsewhere = !overridden && settableMax !== undefined;
+  const facts = factsUnder(view.facts, leaf.keys);
+  const stands = !(overridden || setElsewhere);
+  const winner = facts.length === 1 ? facts[0]?.winner : undefined;
+  return {
+    overridden,
+    settableMax,
+    setElsewhere,
+    guessed: stands ? facts.filter((fact) => fact.guessed) : [],
+    derivation: stands && winner !== undefined && isDerivation(winner.source) ? winner.source : undefined,
+    decidedBy: decidedByOf(facts),
+  };
 }
 
 /** An overridden row restates the undeclared baseline, "not stated" when it lacks the leaf. That baseline is the fold
  *  WITHOUT the declaration, re-synthesized on current evidence (`resolve-task.ts`), so the row must not say "it was":
  *  a model-id change in the same save moves it to a value the row never displayed. When the fold raised the declared
  *  number, the row names both the typed value and the one in effect. */
-function overriddenCapabilitySource(leaf: FactLeaf, baseline: Capability, values: { readonly declared: unknown; readonly folded: unknown }): string {
-  const prior = readPath(baseline, leaf.path);
+function overriddenCapabilitySource(leaf: CapabilityLeaf, baseline: Capability, values: { readonly declared: unknown; readonly folded: unknown }): string {
+  const prior = valueAt(declaredShapeOf(baseline), leaf.keys);
   const priorText = prior === undefined ? NOT_STATED : formatLeaf(leaf, prior);
   if (typeof values.declared === "number" && typeof values.folded === "number" && values.folded > values.declared) {
     return RAISED_OVERRIDE_SOURCE(formatLeaf(leaf, values.declared), grouped(values.folded), priorText);
@@ -175,129 +313,86 @@ function overriddenCapabilitySource(leaf: FactLeaf, baseline: Capability, values
   return `your override; without it, the current connection facts fold to ${priorText}`;
 }
 
-/** A floor guess either marks the value whole (`true`) or names the members it guessed (the input modality set). A whole
- *  guess the resolver explains names the source that decided it, the one the explain block prints. */
-function assumedSource(estimate: unknown, decidedBy: string | undefined): string {
-  if (Array.isArray(estimate) && estimate.length > 0) {
-    return `assumed: ${estimate.map((member) => String(member)).join(", ")}. ${OVERRIDE_HINT}`;
-  }
-  return decidedBy === undefined ? ASSUMED_SOURCE : `assumed from ${decidedBy}. ${OVERRIDE_HINT}`;
+/** A guessed set names the members it guessed; a guessed value names the source that guessed it. */
+function assumedSource(provenance: CapabilityProvenance): string {
+  const members = provenance.guessed.flatMap((fact) => (fact.member === undefined ? [] : [fact.member]));
+  return factAssumedSource(members.length > 0 ? { members } : { decidedBy: provenance.decidedBy });
 }
 
-/** The explain block's own words for the source that decided the leaf's fact, or `undefined` for a leaf the resolver does not explain. */
-function explainedSource(leaf: FactLeaf, explanation: CapabilityExplanation | undefined): string | undefined {
-  const fact = EXPLAINED_FACT_BY_PATH.get(leaf.path);
-  return fact === undefined ? undefined : winningSource(explanation?.facts.find((candidate) => candidate.fact === fact));
-}
-
-/** Which of its states a row is in, read once from the fold and the declaration. A declared value is never a floor guess, so
- *  only a row nobody overrode can read assumed or derived. */
-function provenanceOf(leaf: FactLeaf, capability: Capability, declared: DeclaredCapability | null): CapabilityProvenance {
-  const overridden = readPath(declared, leaf.path) !== undefined;
-  // An override already stored keeps its Reset, so the row can be cleared back to the preset's home.
-  const settableMax = leaf.path === WINDOW_PATH && capability.kind === "generation" ? capability.generation.context.settable?.max : undefined;
-  const setElsewhere = !overridden && settableMax !== undefined;
-  const estimate = overridden || setElsewhere || leaf.estimatedBy === undefined ? undefined : readPath(capability, leaf.estimatedBy);
-  const derived = !(overridden || setElsewhere) && leaf.derivedBy !== undefined && readPath(capability, leaf.derivedBy) === true;
-  return { overridden, settableMax, setElsewhere, estimate, estimated: estimate === true || (Array.isArray(estimate) && estimate.length > 0), derived };
-}
-
-interface CapabilityProvenance {
-  readonly overridden: boolean;
-  readonly settableMax: number | undefined;
-  readonly setElsewhere: boolean;
-  readonly estimate: unknown;
-  readonly estimated: boolean;
-  readonly derived: boolean;
-}
-
-/** The source of a row nobody overrode: what is derived, set by the preset or guessed says so, and anything else reads the
- *  source the explain block names, or the line for a leaf the resolver does not explain. */
-function unoverriddenSource(provenance: CapabilityProvenance, named: { readonly explained: string | undefined; readonly known: boolean }): string {
-  if (provenance.derived) {
-    return DERIVED_SOURCE;
+/** The source of a row nobody overrode: what is derived, set by the preset or guessed says so, and anything else names
+ *  the source that won it. */
+function unoverriddenSource(provenance: CapabilityProvenance): string {
+  if (provenance.derivation !== undefined) {
+    return DERIVED_SOURCES[provenance.derivation];
   }
   if (provenance.settableMax !== undefined) {
     return PRESET_WINDOW_SOURCE(grouped(provenance.settableMax));
   }
-  if (provenance.estimated) {
-    return assumedSource(provenance.estimate, named.known ? named.explained : undefined);
-  }
-  return named.explained ?? CAPABILITY_SOURCE;
+  return provenance.guessed.length > 0 ? assumedSource(provenance) : provenance.decidedBy;
+}
+
+/** The capability read the rows render: the fold, its facts and the fold without the row's declaration. */
+export interface CapabilityFactView extends CapabilityWithFacts {
+  readonly baseline: Capability;
 }
 
 /** One stated leaf's row. */
-function statedCapabilityRow(
-  leaf: FactLeaf,
-  value: unknown,
-  {
-    capability,
-    declared,
-    baseline,
-    explanation,
-  }: {
-    readonly capability: Capability;
-    readonly declared: DeclaredCapability | null;
-    readonly baseline: Capability;
-    readonly explanation: CapabilityExplanation | undefined;
-  },
-): FactRow {
-  const provenance = provenanceOf(leaf, capability, declared);
-  const { overridden, setElsewhere, estimated } = provenance;
-  const source = overridden
-    ? overriddenCapabilitySource(leaf, baseline, { declared: readPath(declared, leaf.path), folded: value })
-    : unoverriddenSource(provenance, { explained: explainedSource(leaf, explanation), known: explanation !== undefined });
+function statedCapabilityRow(leaf: CapabilityLeaf, value: unknown, view: CapabilityFactView, declared: DeclaredCapability | null): FactRow {
+  const provenance = provenanceOf(leaf, view, declared);
+  const estimated = provenance.guessed.length > 0;
   return {
-    path: leaf.path,
+    keys: leaf.keys,
     name: leaf.name,
     value: estimated ? `${formatLeaf(leaf, value)}${ASSUMED_SUFFIX}` : formatLeaf(leaf, value),
-    source,
-    overridden,
-    setElsewhere,
+    source: provenance.overridden
+      ? overriddenCapabilitySource(leaf, view.baseline, { declared: valueAt(declared, leaf.keys), folded: value })
+      : unoverriddenSource(provenance),
+    overridden: provenance.overridden,
+    setElsewhere: provenance.setElsewhere,
     estimated,
     edit: leaf.edit,
     draft: draftOf(leaf.edit, value),
-    siblings: siblingsFor(leaf.path, capability),
+    siblings: siblingsFor(leaf, view.capability),
   };
 }
 
-const MAX_TOKENS_MIN_PATH = "generation.output.maxTokens.min";
-
-function siblingsFor(path: string, capability: Capability): Readonly<Record<string, unknown>> {
-  if (path !== MAX_TOKENS_PATH) {
-    return {};
+function siblingsFor(leaf: CapabilityLeaf, capability: Capability): FactRow["siblings"] {
+  if (!sameKeys(leaf.keys, MAX_TOKENS_KEYS)) {
+    return [];
   }
-  const min = readPath(capability, MAX_TOKENS_MIN_PATH);
-  return min === undefined ? {} : { [MAX_TOKENS_MIN_PATH]: min };
+  const min = valueAt(declaredShapeOf(capability), MAX_TOKENS_MIN_KEYS);
+  return min === undefined ? [] : [{ keys: MAX_TOKENS_MIN_KEYS, value: min }];
 }
 
 /**
  * "What this server accepts" — the same row grammar as the quirks, over the FOLDED capability.
  *
- * `baseline` is the same synthesis computed WITHOUT the row's `declared` (`connection.capabilities` always
- * returns it), so every overridden row restates the value it replaced, exactly as the quirks do. A declarable
- * leaf the fold leaves unstated renders as {@link NOT_STATED}.
+ * `view.baseline` is the same synthesis computed WITHOUT the row's `declared` (`connection.capabilities` always returns
+ * it), so every overridden row restates the value it replaced, exactly as the quirks do. A declarable leaf the fold leaves
+ * unstated renders as {@link NOT_STATED}.
  *
- * `explanation` is the resolver's own record for the task the page explains: a row it explains reads its source from the
- * winner there, never from a line of this model's own. A caller that reads a row's value and never its source passes `undefined`.
+ * `explanation` is the resolver's own record for the task the page explains: a row reads its source from the facts there,
+ * so the row and the explain block name one winner. A caller that reads a row's value and never its source passes
+ * `undefined`, and the rows read the view's own facts.
  */
 export function capabilityFactRows(
-  capability: Capability,
+  view: CapabilityFactView,
   declared: DeclaredCapability | null,
-  baseline: Capability,
   explanation: CapabilityExplanation | undefined,
 ): readonly FactRow[] {
+  const read: CapabilityFactView = explanation?.facts.kind === view.facts.kind ? { ...view, facts: explanation.facts } : view;
+  const folded = declaredShapeOf(view.capability);
   const rows: FactRow[] = [];
-  for (const leaf of leavesOf(capability)) {
+  for (const leaf of rowsOf(view.capability)) {
     // A declared `null` (tool calls: no) folds to an absent leaf; the row still states the override.
-    const value = readPath(declared, leaf.path) === null ? null : readPath(capability, leaf.path);
+    const value = valueAt(declared, leaf.keys) === null ? null : valueAt(folded, leaf.keys);
     if (value === undefined) {
       if (leaf.unset !== undefined) {
-        rows.push(unsetRow(leaf.path, leaf, leaf.unset, UNSTATED_SOURCE));
+        rows.push(unsetRow(leaf.keys, leaf, leaf.unset, UNSTATED_SOURCE));
       }
       continue;
     }
-    rows.push(statedCapabilityRow(leaf, value, { capability, declared, baseline, explanation }));
+    rows.push(statedCapabilityRow(leaf, value, read, declared));
   }
   return rows;
 }
@@ -318,11 +413,12 @@ export interface ImageInputSwitch {
 
 /** The image switch for a generation model, read through the same row the Advanced `takes` list renders, so the two
  *  cannot disagree. Embedding and rerank rows have no image answer to give. */
-export function imageInputSwitch(capability: Capability, declared: DeclaredCapability | null, baseline: Capability): ImageInputSwitch | undefined {
+export function imageInputSwitch(view: CapabilityFactView, declared: DeclaredCapability | null): ImageInputSwitch | undefined {
+  const { capability, baseline } = view;
   if (capability.kind !== "generation") {
     return;
   }
-  const row = capabilityFactRows(capability, declared, baseline, undefined).find((candidate) => candidate.path === INPUT_PATH);
+  const row = capabilityFactRows(view, declared, undefined).find((candidate) => sameKeys(candidate.keys, INPUT_KEYS));
   if (row === undefined) {
     return;
   }
@@ -342,10 +438,10 @@ export function withImageInput(declared: DeclaredCapability | null, answer: Imag
   return withDeclaredOverride(declared, answer.row, on ? [...others, "image"] : others);
 }
 
-/** The two limits the history fit and the reply cap run against, keyed by their fact path. */
+/** The two limits the history fit and the reply cap run against, keyed by their fact row. */
 const LIMIT_KINDS = ["window", "output"] as const;
 type LimitKind = (typeof LIMIT_KINDS)[number];
-const LIMIT_PATH: Readonly<Record<LimitKind, string>> = { window: WINDOW_PATH, output: MAX_TOKENS_PATH };
+const LIMIT_KEYS: Readonly<Record<LimitKind, DeclaredKeys>> = { window: WINDOW_KEYS, output: MAX_TOKENS_KEYS };
 
 /** One limit whose value is a floor guess, with the fact row an override of it writes through. */
 export interface GuessedLimit {
@@ -357,10 +453,10 @@ export interface GuessedLimit {
  *  context window is a floor guess, then the window and, when it is a guess too, the max output. Most servers state no
  *  output cap, so a guessed max output alone is left to the preset's own hint and door. A window the preset sets
  *  (`setElsewhere`) is never a guess. */
-export function guessedLimits(capability: Capability, declared: DeclaredCapability | null, baseline: Capability): readonly GuessedLimit[] {
-  const rows = capabilityFactRows(capability, declared, baseline, undefined);
+export function guessedLimits(view: CapabilityFactView, declared: DeclaredCapability | null): readonly GuessedLimit[] {
+  const rows = capabilityFactRows(view, declared, undefined);
   const guessed = LIMIT_KINDS.flatMap((kind) => {
-    const row = rows.find((candidate) => candidate.path === LIMIT_PATH[kind]);
+    const row = rows.find((candidate) => sameKeys(candidate.keys, LIMIT_KEYS[kind]));
     return row?.estimated === true ? [{ kind, row }] : [];
   });
   return guessed.some((limit) => limit.kind === "window") ? guessed : [];

@@ -1,4 +1,4 @@
-import { itemSwitchName, PROMPT_CACHE_AUTOMATIC_SETTING, PROMPT_CACHE_DISABLE_IMPLICIT_SETTING, PROMPT_CACHE_SYSTEM_SETTING } from "@orb/client/lib";
+import { factRowId, itemSwitchName, PROMPT_CACHE_AUTOMATIC_SETTING, PROMPT_CACHE_DISABLE_IMPLICIT_SETTING, PROMPT_CACHE_SYSTEM_SETTING } from "@orb/client/lib";
 import type { DeclaredCapability, PromptCacheSettings, ProviderId } from "@orb/contracts/inference";
 import { builtinProvider, effectivePromptCache, foldFeatures, providerIdSchema, SUMMARIZE_CONCURRENCY_MAX } from "@orb/contracts/inference";
 import { expectCacheProse } from "@orb/testkit/browser/spec";
@@ -176,7 +176,7 @@ test("native implicit caching explains provider ownership without invented contr
   await expect(tier.getByText(/a tenth/u)).toHaveCount(0);
   await page.getByRole("button", { name: new RegExp(`^${RegExp.escape(CONNECTION_EDITOR_TIER_TITLES.advanced)}`, "u") }).click();
   await expect(page.getByText(ENDPOINT_QUIRKS_LABEL, { exact: true })).toBeVisible();
-  const concurrency = page.locator('[data-fact="features.concurrency.summarize"]');
+  const concurrency = page.locator(`[data-fact="${factRowId(["features", "concurrency", "summarize"])}"]`);
   await expect(concurrency.getByText(String(foldFeatures(builtinProvider("google")?.features).concurrency?.summarize), { exact: true })).toBeVisible();
   await concurrency.getByRole("button", { name: factOverrideName(SUMMARIZE_CONCURRENCY_NAME), exact: true }).click();
   const limit = concurrency.getByRole("textbox", { name: factYourValueName(SUMMARIZE_CONCURRENCY_NAME), exact: true });

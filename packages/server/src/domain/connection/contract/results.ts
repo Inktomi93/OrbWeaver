@@ -3,8 +3,8 @@
 // its credential by id). What this file adds is the pane's DERIVED reads. Each strict schema is its procedure's tRPC
 // output parser: an extra key fails the call instead of reaching the browser.
 
-import type { CachePolicy, Capability, ProviderId, ResolvedWarning, RoutableTask, Task } from "@orb/contracts/inference";
-import { cachePolicySchema, capabilitySchema, emittedWarningSchema, providerIdSchema, taskSchema } from "@orb/contracts/inference";
+import type { CachePolicy, Capability, CapabilityFacts, ProviderId, ResolvedWarning, RoutableTask, Task } from "@orb/contracts/inference";
+import { cachePolicySchema, capabilityFactsSchema, capabilitySchema, emittedWarningSchema, providerIdSchema, taskSchema } from "@orb/contracts/inference";
 import { z } from "zod";
 
 /** The capability read for one row (`runtime.capabilities.for`): the descriptor + the cache plan + the tasks. */
@@ -14,6 +14,8 @@ export interface ConnectionCapabilityView {
   /** What the capability fold says about its own evidence: a declared field that overrides a dated measurement. */
   readonly warnings: readonly ResolvedWarning[];
   readonly capability: Capability;
+  /** Every leaf of `capability` with the attempts that decided it. */
+  readonly facts: CapabilityFacts;
   /** The same evidence fold with this row's declaration omitted. */
   readonly baseline: Capability;
   readonly tasks: readonly Task[];
@@ -26,6 +28,7 @@ export const connectionCapabilityViewSchema = z.strictObject({
   cacheWarnings: z.array(emittedWarningSchema).readonly(),
   warnings: z.array(emittedWarningSchema).readonly(),
   capability: capabilitySchema,
+  facts: capabilityFactsSchema,
   baseline: capabilitySchema,
   tasks: z.array(taskSchema).readonly(),
   detectedProviderId: providerIdSchema.optional(),

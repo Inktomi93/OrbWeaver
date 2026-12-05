@@ -5,7 +5,7 @@
 // @subject packages/inference/src/catalog/detect.ts
 // @subject packages/inference/src/resolve/behave-as.ts
 import type { Capability, ProviderRoute } from "@orb/contracts/inference";
-import { BUILTIN_PROVIDERS, primaryRoute, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import { BUILTIN_PROVIDERS, contextLimitSource, primaryRoute, requireGenerationRead, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ChatHistoryMessage, Resolved } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -156,18 +156,23 @@ async function resolveAt(routes: Routes, { model = MODEL, providerId = "custom-o
     .resolve({ signal: new AbortController().signal, principal, task: "chat", connectionId: row.id })
     .catch(() => undefined);
   const stored = (await root.services.settings.getGlobalSetting(endpointDetectKey(BASE_URL)))?.value;
-  const capability = outcome?.resolved.capability;
   return {
     asked: scripted.asked,
     features: outcome?.resolved.features,
-    capability,
+    capability: outcome?.resolved.capability,
     // The mirror stores its snapshot as JSON text.
     snapshot: typeof stored === "string" ? JSON.parse(stored) : null,
-    window:
-      capability?.kind === "generation"
-        ? { size: capability.generation.context.window, estimated: capability.generation.context.windowEstimated === true }
-        : undefined,
+    window: outcome === undefined ? undefined : windowOf(outcome.resolved),
   };
+}
+
+/** A resolved generation route's window and whether it stands on a guess; another kind has none. */
+function windowOf(resolved: Resolved): { readonly size: number; readonly estimated: boolean } | undefined {
+  if (resolved.capability.kind !== "generation") {
+    return;
+  }
+  const read = requireGenerationRead(resolved);
+  return { size: read.generation.context.window, estimated: contextLimitSource(read) === "guessed" };
 }
 
 test("a llama-swap root is named as the proxy, and a model it has not loaded is never asked for, so it resolves on its own row", async () => {
@@ -622,14 +627,7 @@ async function resolveAfterStop(upstreamList: Route): Promise<Pick<Resolution, "
     task: "chat",
     connectionId: rowId,
   });
-  const capability = resolved.capability;
-  return {
-    asked: scripted.asked.slice(before),
-    window:
-      capability.kind === "generation"
-        ? { size: capability.generation.context.window, estimated: capability.generation.context.windowEstimated === true }
-        : undefined,
-  };
+  return { asked: scripted.asked.slice(before), window: windowOf(resolved) };
 }
 
 test("after a restart, a model the proxy has stopped keeps the window its server stated, read from the stored list with no dial", async () => {

@@ -17,7 +17,7 @@ import type { LanguageModelV4CallOptions, SharedV4ProviderOptions } from "@ai-sd
 import type { ResolvedWarning, ResponseCache } from "@orb/contracts/inference";
 import { DEFAULT_ATTACHMENT_QUALITY } from "@orb/contracts/inference";
 import type { ChatResult, RateLimitSnapshot, ResolvedChatKnobs, ResolvedSampling, ResponsesChatRequest } from "#contract";
-import { generationOf, ProviderError } from "#contract";
+import { generationOf, generationReadOf, ProviderError } from "#contract";
 import type { ComposedTurn, ComposeRefusal, ResponsesReasoningSpelling } from "#src/contract/compose.ts";
 import type { ModelCall, OpenAiCompatChatDeps } from "#src/contract/openai-backend.ts";
 import type { StructuredPlan } from "#src/contract/structured.ts";
@@ -114,7 +114,7 @@ export function planResponsesTurn(req: ResponsesChatRequest): ResponsesTurnPlan 
   // both protocols of this wire. An OpenRouter-dialect row takes OpenRouter's response replay here as on chat.
   const policy = resolveCachePolicy({
     context: cachePolicyContextOf(connection, responseReplaySupportedFor(connection)),
-    generation,
+    generation: generationReadOf(connection),
     preset: req.params.responseCache,
     request: req.responseCache,
     requestedDepth: req.cacheBreakpointDepth,

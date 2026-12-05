@@ -3,7 +3,7 @@
 // turn runs the stricter of the model's floor and this pick, so the Select offers only the levels at or above
 // the floor) and squash system notes (a Switch bound to `params.advanced.squashSystemMessages`).
 
-import type { GenerationCapability, RoleHandling, UserRoleHandling } from "@orb/contracts/inference";
+import type { GenerationRead, RoleHandling, UserRoleHandling } from "@orb/contracts/inference";
 import { isStricterRoleHandling, isTurnEstimated, ROLE_HANDLING, USER_ROLE_HANDLING, userRoleHandlingOptions } from "@orb/contracts/inference";
 import { Badge } from "@orb/ui/badge";
 import { Field } from "@orb/ui/field";
@@ -71,17 +71,11 @@ function isUserRoleHandling(value: string | null): value is UserRoleHandling {
   return USER_ROLE_HANDLING.some((level) => level === value);
 }
 
-export function MessageHandlingSection({
-  form,
-  capability,
-}: {
-  readonly form: AssemblyForm;
-  readonly capability: GenerationCapability | undefined;
-}): ReactElement {
+export function MessageHandlingSection({ form, read }: { readonly form: AssemblyForm; readonly read: GenerationRead | undefined }): ReactElement {
   // An ESTIMATED floor (no tier measured this model) clamps nothing at send, so it neither filters the choices
   // nor announces a constraint; a pick looser than the guess gets the quiet note instead.
-  const estimated = capability !== undefined && isTurnEstimated(capability, "roleHandlingFloor");
-  const guessedFloor = capability?.turns?.roleHandlingFloor;
+  const estimated = read !== undefined && isTurnEstimated(read.leaves, "roleHandlingFloor");
+  const guessedFloor = read?.generation.turns?.roleHandlingFloor;
   const floor = estimated ? undefined : guessedFloor;
 
   // NO ORPHANED LEDE (side-eye F-33): the sentence is what the CLUSTER is, so it belongs to the cluster's own

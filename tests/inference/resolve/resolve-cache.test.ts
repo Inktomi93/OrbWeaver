@@ -7,6 +7,7 @@ import {
   WARNING_CODE,
 } from "@orb/contracts/inference";
 import { resolveCachePolicy } from "@orb/inference";
+import { makeGenerationRead } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 
 test("unsupported replay retains configured retention while the producer clears effective controls", () => {
@@ -47,7 +48,7 @@ test("supported automatic placement replaces saved manual controls and an unsupp
     ...GENERATION_FLOOR,
     turns: { ...GENERATION_FLOOR.turns, explicitPromptCache: true, requestAutomaticPromptCache: true },
   });
-  const automatic = resolveCachePolicy({ context, generation, requestedDepth: 2 });
+  const automatic = resolveCachePolicy({ context, generation: makeGenerationRead(generation), requestedDepth: 2 });
   expect(cachePolicySchema.parse(automatic.plan)).toEqual(automatic.plan);
   expect(automatic.plan.prefix).toEqual({
     action: "automatic-request",
@@ -63,7 +64,7 @@ test("supported automatic placement replaces saved manual controls and an unsupp
       message: "Request-wide automatic prefix caching replaces manual system/history breakpoints; their saved settings are not applied",
     },
   ]);
-  const unsupported = resolveCachePolicy({ context, generation: GENERATION_FLOOR });
+  const unsupported = resolveCachePolicy({ context, generation: makeGenerationRead(GENERATION_FLOOR) });
   expect(cachePolicySchema.parse(unsupported.plan)).toEqual(unsupported.plan);
   expect(unsupported.plan.prefix).toEqual({
     action: "none",
@@ -95,7 +96,7 @@ test("manual placement respects the saved depth floor, absent safe depth and fix
     ...GENERATION_FLOOR,
     turns: { ...GENERATION_FLOOR.turns, explicitPromptCache: true, fixedCacheTtl: "5m" },
   });
-  const manual = resolveCachePolicy({ context, generation, requestedDepth: 2 });
+  const manual = resolveCachePolicy({ context, generation: makeGenerationRead(generation), requestedDepth: 2 });
   expect(cachePolicySchema.parse(manual.plan)).toEqual(manual.plan);
   expect(manual.plan.prefix).toEqual({
     action: "markers",
@@ -108,7 +109,7 @@ test("manual placement respects the saved depth floor, absent safe depth and fix
   expect(manual.warnings).toEqual([
     { code: WARNING_CODE.cacheControlAdjusted, message: "This route applies 5m prefix retention; the saved 1h setting was not applied" },
   ]);
-  const withoutSafeDepth = resolveCachePolicy({ context, generation });
+  const withoutSafeDepth = resolveCachePolicy({ context, generation: makeGenerationRead(generation) });
   expect(cachePolicySchema.parse(withoutSafeDepth.plan)).toEqual(withoutSafeDepth.plan);
   expect(withoutSafeDepth.plan.prefix).toEqual({ ...manual.plan.prefix, historyDepth: null });
 });

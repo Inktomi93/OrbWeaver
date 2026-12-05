@@ -5,7 +5,7 @@ import type {
   CachePolicy,
   CachePolicyContext,
   EffortLevel,
-  GenerationCapability,
+  GenerationRead,
   ReasoningDisplayMode,
   ReasoningMode,
   ReasoningOffMode,
@@ -102,7 +102,7 @@ export interface ResolvedEmbedKnobs {
 
 export interface ResolveCachePolicyInput {
   readonly context: CachePolicyContext;
-  readonly generation?: GenerationCapability | undefined;
+  readonly generation?: GenerationRead | undefined;
   readonly preset?: ResponseCacheSettings | undefined;
   readonly request?: ResponseCacheControl | undefined;
   readonly fresh?: boolean | undefined;

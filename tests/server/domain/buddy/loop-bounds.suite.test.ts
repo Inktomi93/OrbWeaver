@@ -56,10 +56,10 @@ test("a verbatim read is stored whole under the room, else refused by name — n
 
 test("the context size never passes the model's window, and the clamp is named exactly when it happened", () => {
   fc.assert(
-    fc.property(generationRequests, ({ generation, requested }) => {
-      const view = contextSizeOf(generation, requested);
+    fc.property(generationRequests, ({ read, requested }) => {
+      const view = contextSizeOf(read, requested);
       // The window is the preset rule's own clamp, so a changed model and a changed ask share one rule.
-      expect(view.window).toBe(windowForPreset(generation, requested ?? undefined).context.window);
+      expect(view.window).toBe(windowForPreset(read, requested ?? undefined).generation.context.window);
       expect(view.size).toBeLessThanOrEqual(view.window);
       expect(view.size).toBe(requested === null ? view.window : Math.min(requested, view.window));
       expect(view.smallWindow).toBe(view.size < SMALL_WINDOW_TOKENS);

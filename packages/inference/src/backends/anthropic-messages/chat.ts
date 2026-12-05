@@ -19,7 +19,7 @@ import { acceptsTurnScopedSystem } from "@orb/contracts/inference";
 import type { EffortLevel } from "@orb/contracts/preset";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
 import type { AnthropicChatRequest, ChatEvent, ChatHistoryMessage, ChatResult, RateLimitSnapshot } from "#contract";
-import { generationOf, ProviderError } from "#contract";
+import { generationOf, generationReadOf, ProviderError } from "#contract";
 import type { AnthropicCall, AnthropicChatDeps } from "#src/contract/anthropic-backend.ts";
 import type { ComposedTurn, ComposeRefusal } from "#src/contract/compose.ts";
 import type { ProviderLogger } from "#src/contract/http.ts";
@@ -293,7 +293,7 @@ export function planAnthropicTurn(req: AnthropicChatRequest): AnthropicTurnPlan 
     prefillReasoning: req.prefillReasoning,
     cache: resolveCachePolicy({
       context: cachePolicyContextOf(connection, responseReplaySupportedFor(connection)),
-      generation,
+      generation: generationReadOf(connection),
       preset: req.params.responseCache,
       request: req.responseCache,
       requestedDepth: req.cacheBreakpointDepth,
