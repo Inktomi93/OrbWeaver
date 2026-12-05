@@ -159,12 +159,37 @@ export const DIVERGENCE_REGISTER: readonly RegisterEntry[] = [
     observable: { kind: "fixture" },
   },
   {
+    item: 4759,
+    fixture: "a Messages or Google turn whose capability states a sampler the wire has no field for",
+    expected: "the sampler is not sent and the turn names it in a `sampling_knob_dropped` warning, as `/responses` and the agent-sdk already do",
+    source:
+      "the Messages API and Gemini `generationConfig` request references, neither of which has a min-p field; the carriage table in `packages/inference-next/src/plan/sampling.ts` states each api's fields",
+    old: {
+      kind: "still-differs",
+      why: "the old package hands the whole resolved sampling to the V4 options builder, which reads only the fields the V4 options model, so the sampler is lost with no warning; it is frozen",
+    },
+    observable: { kind: "fixture" },
+  },
+  {
     item: 4741,
     fixture: "a Claude connection that declares text-only input",
     expected: "the declaration stands: a declared text-only Claude resolves text-only, because declared outranks every lower tier",
     source:
       "the evidence ladder in `packages/contracts/src/inference/evidence.ts`: the declared tier is the connection's own block and wins; the family floor was the one stage that added over it",
     old: { kind: "still-differs", why: "the shipped family floor ORs `image` onto any recognised Claude id's input, over a declared or listed text-only set" },
+    observable: { kind: "fixture" },
+  },
+  {
+    item: 4668,
+    fixture: "a direct route whose list states no window for a model the router's stored catalog does",
+    expected:
+      "the direct route reads the window, and the input onto a hosted row, from the persisted router snapshot below the curated rows: stated for the model's own name, a guess for a key-only match, never the upstream's output cap",
+    source:
+      "https://openrouter.ai/docs/api/api-reference/models/list-all-models-and-their-properties: a model's `context_length` is its 'Maximum context length in tokens', while `top_provider.max_completion_tokens` is the 'Maximum completion tokens from the top provider'",
+    old: {
+      kind: "still-differs",
+      why: "the shipped fold reads only the route's own tiers, so a direct route the router describes keeps the floor's guessed window",
+    },
     observable: { kind: "fixture" },
   },
   {
@@ -189,6 +214,20 @@ export const DIVERGENCE_REGISTER: readonly RegisterEntry[] = [
     old: {
       kind: "still-differs",
       why: "the old package matches each row's regex against the raw id: only rows that spell an optional date suffix see a dated snapshot, so the explicit-cache rows miss it, and a dashed `gpt-5-5` misses every dotted-only row; it is frozen",
+    },
+    observable: { kind: "fixture" },
+  },
+  {
+    item: 4641,
+    fixture:
+      "an auto OpenAI connection's turn that its chat route refuses: caller tools on gpt-6.1-sol, gpt-6.2-astra or gpt-6.2-sol, and caller tools with thinking on gpt-6-sol or gpt-6-luna",
+    expected:
+      "the turn is sent on the row's Responses route, the first route in row order that composes it; a turn the chat route carries stays there, a pinned connection is never moved, and a turn no route carries is refused naming every route",
+    source:
+      "the curated cells in `packages/inference-next/src/capability/sources/curated/openai.ts`: developers.openai.com/api/docs/models/gpt-6.1-sol and the GPT-6.2 prompt guidance ('tool calling requires Responses'), and the gpt-6-sol and gpt-6-luna pages ('Chat Completions supports function calling only with reasoning_effort set to none')",
+    old: {
+      kind: "still-differs",
+      why: "the old package picks one route per resolve from the task's requirement alone, so a chat-task turn that carries tools stays on the chat route and is refused before it is sent; it is frozen",
     },
     observable: { kind: "fixture" },
   },

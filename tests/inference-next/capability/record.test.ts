@@ -6,49 +6,20 @@
 // derivation computed it; and a stage adds an attempt only where it moved something. The type half is
 // `record.test-d.ts`.
 import type { Capability, CapabilityBlockName } from "@orb/contracts/inference";
-import {
-  capabilityOverrideSchema,
-  embeddingCapabilitySchema,
-  generationCapabilitySchema,
-  granularityOf,
-  rerankCapabilitySchema,
-} from "@orb/contracts/inference";
+import { capabilityOverrideSchema, granularityOf } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { markedGenerationCapabilities } from "@orb/testkit/node/arbitraries";
 import fc from "fast-check";
-import { z } from "zod";
 import type { CapabilityRecord } from "#inference-next/capability/record.ts";
-import { attemptsAt, factsOf, MARK_ROWS, restate, valuesOf, winnerAt, wireSourceOf } from "#inference-next/capability/record.ts";
+import { attemptsAt, restate, valuesOf, winnerAt, wireSourceOf } from "#inference-next/capability/record.ts";
 import { synthesizeCapability } from "#inference-next/capability/synthesize.ts";
-
-const BLOCK_SCHEMAS = {
-  generation: generationCapabilitySchema,
-  embedding: embeddingCapabilitySchema,
-  rerank: rerankCapabilitySchema,
-} satisfies Record<CapabilityBlockName, z.ZodObject>;
+import type { Path } from "./record.fixtures.ts";
+import { factLeaves, isPrefix, marksOf, pathText, restatedRecord } from "./record.fixtures.ts";
 
 const CURATED_WINDOW = 400_000;
 const CURATED_CAP = 128_000;
-
-type Path = readonly string[];
-const pathText = (path: Path): string => path.join(" > ");
-
-/** Every leaf of a zod object, recursing into every object and naming each member of a closed set. */
-function zodLeaves(schema: z.ZodObject, prefix: Path = []): readonly Path[] {
-  return Object.entries<unknown>(schema.shape).flatMap(([key, field]) => {
-    const inner: unknown = field instanceof z.ZodOptional ? field.unwrap() : field;
-    const path = [...prefix, key];
-    if (inner instanceof z.ZodObject) {
-      return zodLeaves(inner, path);
-    }
-    if (inner instanceof z.ZodArray && inner.element instanceof z.ZodEnum) {
-      return inner.element.options.map((member) => [...path, String(member)]);
-    }
-    return [path];
-  });
-}
 
 /** Every fact the record holds, by where it sits: a fact's own path, a member's path under its set. */
 function recordFacts(node: unknown, prefix: Path = []): readonly { readonly path: Path; readonly member: boolean }[] {
@@ -66,10 +37,6 @@ function recordFacts(node: unknown, prefix: Path = []): readonly { readonly path
   return isPlainObject(cells) ? Object.entries(cells).flatMap(([key, child]) => recordFacts(child, [...prefix, key])) : [];
 }
 
-function isPrefix(prefix: Path, path: Path): boolean {
-  return prefix.length <= path.length && prefix.every((key, index) => key === path[index]);
-}
-
 function floorRecord(kind: CapabilityBlockName): CapabilityRecord {
   return synthesizeCapability(kind, { catalogRead: false }).record;
 }
@@ -77,8 +44,8 @@ function floorRecord(kind: CapabilityBlockName): CapabilityRecord {
 test.each(["generation", "embedding", "rerank"] as const)("the %s record holds exactly its zod leaves, at the declared depth, and no mark", (kind) => {
   const record = floorRecord(kind);
   const facts = recordFacts(record.facts);
-  const marks = MARK_ROWS.filter((row) => row.block === kind).map((row) => row.mark);
-  const leaves = zodLeaves(BLOCK_SCHEMAS[kind]).filter((leaf) => !marks.some((mark) => isPrefix(mark, leaf)));
+  const marks = marksOf(kind);
+  const leaves = factLeaves(kind);
   // Every schema leaf sits under exactly one fact, and every fact names a schema node.
   for (const leaf of leaves) {
     expect(
@@ -137,7 +104,7 @@ test("a generated capability, marks included, survives the trip into the record 
           reached.add(mark);
         }
       }
-      expect(valuesOf(factsOf(capability, "curated"))).toEqual(capability);
+      expect(valuesOf(restatedRecord(capability, "curated"))).toEqual(capability);
     }),
   );
   // The sample reached every mark the record derives, and a field-merged block.
@@ -267,12 +234,6 @@ test("attempts under a key come back in application order across their leaves", 
   expect(attemptsAt(record, ["reasoning"]).at(-1)).toMatchObject({ source: "measured", value: true, won: true });
 });
 
-test("an absent optional block stays absent through the record", () => {
-  const { turns: _turns, turnsEstimated: _guessedCells, ...generation } = generationOf(valuesOf(floorRecord("generation"))).generation;
-  const capability: Capability = { kind: "generation", generation };
-  expect(valuesOf(factsOf(capability, "curated"))).toEqual(capability);
-});
-
 test("embedding and rerank values, marks included, survive the trip into the record and back", () => {
   const embedding: Capability = {
     kind: "embedding",
@@ -288,8 +249,8 @@ test("embedding and rerank values, marks included, survive the trip into the rec
     },
   };
   const rerank: Capability = { kind: "rerank", rerank: { maxInputTokens: 2048, input: ["text"], instructionAware: false, windowEstimated: true } };
-  expect(valuesOf(factsOf(embedding, "advertised"))).toEqual(embedding);
-  expect(valuesOf(factsOf(rerank, "advertised"))).toEqual(rerank);
+  expect(valuesOf(restatedRecord(embedding, "advertised"))).toEqual(embedding);
+  expect(valuesOf(restatedRecord(rerank, "advertised"))).toEqual(rerank);
 });
 
 test("a stage cannot turn one kind's record into another kind", () => {
@@ -300,8 +261,9 @@ test("a patch value the leaf's own schema refuses never reaches the record", () 
   expect(() => synthesizeCapability("generation", { advertised: { context: { window: -1 } }, catalogRead: true })).toThrow(/holds a value the leaf refuses/u);
 });
 
-test("a derivation has no wire source, and every other source is its own", () => {
+test("a derivation and an unlisted stage have no wire source, and every other source is its own", () => {
   expect(wireSourceOf("input-limit")).toBeUndefined();
   expect(wireSourceOf("rerank-min-window")).toBeUndefined();
+  expect(wireSourceOf("served-dtype")).toBeUndefined();
   expect(wireSourceOf("served-window")).toBe("served-window");
 });

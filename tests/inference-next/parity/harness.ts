@@ -83,7 +83,7 @@ export interface CellReport {
 }
 
 /** One run over both tables. The observations are kept so a case that reads one turn reads the run's own turn instead
- *  of driving another, which would move the fixtures' seeded id counters between the two sides. */
+ *  of driving another. */
 export interface ParityRun {
   readonly rows: readonly CellReport[];
   readonly counts: Readonly<Record<CellState, number>>;
@@ -237,9 +237,8 @@ function countStates(rows: readonly CellReport[]): Readonly<Record<CellState, nu
   return counts;
 }
 
-/** Run every cell both sides can drive, once. Cells run one after another: each package's fixtures mint ids from one
- *  seeded counter, so two cells in flight on one side would interleave it. The two sides of a cell run together,
- *  because each side's fixtures own their own counter. */
+/** Run every cell both sides can drive, once. Cells run one after another, so one cell's root is gone before the next
+ *  boots; the two sides of a cell run together. Each observation seeds its own ids, so neither order moves a body. */
 export async function parityRun(observers: Observers): Promise<ParityRun> {
   const rows: CellReport[] = [];
   const observed = new Map<CellKey, { readonly old: Observation; readonly next: Observation }>();

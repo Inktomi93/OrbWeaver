@@ -1019,12 +1019,18 @@ const TEST_CONSTANT_HOMES = {
     "fetchGoogleModels: the native Google list read its suite drives over a scripted page, whose per-row skip report no inference door forwards",
   "packages/inference-next/src/catalog/openrouter.ts":
     "fetchOpenRouterCatalog: the keyless catalog read its suite drives over a scripted list, whose per-row skip report no inference door forwards",
+  "packages/inference-next/src/catalog/endpoint.ts":
+    "fetchEndpointModels: the hosted and llama.cpp list read its suite drives over a scripted list, whose per-row unknown-modality report no inference door forwards",
   "packages/inference-next/src/capability/sources/measured/loader.ts":
     "measuredRows: the measured-row lookup its suite drives over a route key the shipped OpenRouter provider has no second route for, which no inference door forwards",
   "packages/inference-next/src/identity/model-key.ts":
-    "modelKeyOf, sameModel and findModel: the model-key fold its unit, property and mutation suites drive over every spelling, which no inference door forwards because nothing outside the package keys a model",
+    "modelKeyOf, sameModel, findModel and findSiblingModel: the model-key fold its unit, property and mutation suites drive over every spelling, which no inference door forwards because nothing outside the package keys a model",
+  "packages/inference-next/src/capability/sources/sibling-route/openrouter.ts":
+    "siblingFromOpenRouter: the sibling-route whitelist its unit and mutation suites drive over catalog rows no shipped route lists, which no inference door forwards until the swap",
   "packages/inference-next/src/capability/record.ts":
-    "the fact record, its per-block types and projection, and restate, factsOf, attemptsAt, winnerAt and wireSourceOf: the record's type case, leaf walk, round-trip property and mutation suites name the internal record, which no inference door forwards until the swap",
+    "the fact record, its per-block types and projection, and restate, derive, attemptsAt, winnerAt, wireSourceOf and MARK_ROWS: the record's type case, leaf walk, round-trip property, explain and mutation suites name the internal record, which no inference door forwards until the swap",
+  "packages/inference-next/src/capability/explain.ts":
+    "explainOf and explainFacts: the per-leaf explanation and its wire projection the explain suite drives over folded records, whose per-leaf view no inference door forwards until the swap",
   "packages/inference-next/src/capability/synthesize.ts":
     "synthesizeCapability and Evidence: the fold the record and mutation suites drive over stated evidence, whose record no inference door forwards until the swap",
   "packages/inference-next/src/plan/tokens.ts":
@@ -1041,8 +1047,16 @@ const TEST_CONSTANT_HOMES = {
     "COMPOSE_AXES, ConflictRowId, ComposedTurn and ComposeRefusal: the axis tuple and the composed turn's shape the compose suite walks, which no inference door forwards because only the backends compose a turn",
   "packages/inference-next/src/plan/compose.ts":
     "composeTurn, composeRefusalError, CONFLICT_ROWS, rowsFor, rowMatches, fallbackWarning and ComposeAsk: the axis composer and its conflict table, which each row case, the completeness property and the mutation target drive, and which no inference door forwards because only the backends compose a turn",
+  "packages/inference-next/src/route/select.ts":
+    "chooseRoute, routeRefusalError and RouteChoice: the route selector its completeness property and mutation target drive over each offered route, which no inference door forwards because only the executor chooses a route",
+  "packages/inference-next/src/contract/resolved.ts":
+    "onRoute and OfferedRoute: a connection addressed by one of its offered routes, which the selector property composes each route through and which no inference door forwards",
   "packages/inference-next/src/plan/reasoning.ts":
     "planReasoning: the reasoning planner whose suite pins each chat api's spelling, which no inference door forwards because only compose and the agent-sdk backend plan reasoning",
+  "packages/inference-next/src/plan/tools.ts":
+    "planTools and ToolsAsk: the tools planner whose suite pins each wire's tool carriage, which no inference door forwards because only compose and the forced round plan tools",
+  "packages/inference-next/src/plan/sampling.ts":
+    "planSampling and spellSampling: the sampling planner and its writer, whose suite pins each chat api's carriage, which no inference door forwards because only compose and the backends plan and spell samplers",
   "packages/inference-next/src/plan/turns.ts":
     "planTurns, agentSdkTurn and TurnsAsk: the turns planner whose suite pins each chat api's trailing-row plan, which no inference door forwards because only compose and the agent-sdk backend plan a turn",
   "packages/inference-next/src/contract/runtime.ts":

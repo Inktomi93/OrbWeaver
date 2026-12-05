@@ -1,5 +1,6 @@
 // @subject tests/inference-next/parity/register.ts
-// The register's executable half: the entries with a `still-differs` old package that a request can actually observe, 4666, 4688 and 4722.
+// The register's executable half: the entries with a `still-differs` old package that a request can actually observe, 4666, 4668,
+// 4688, 4722 and 4759.
 // 4688's tool carries `inputExamples` into the V4 call and the old package's compatible wire drops them with no warning.
 // The case drives the same tool through BOTH packages' real roots: the old column records the drop, and the new column
 // is the register's expected value, so a port that re-inherits the silence fails here.
@@ -9,7 +10,7 @@ import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { mountedDescriptions as oldMountedDescriptions } from "../../inference/backends/agent-sdk/tool-input-examples.fixtures.ts";
 import { driveChat as driveOld, chatCapability as oldChatCapability } from "../../inference/conformance/runtime.fixtures.ts";
-import { createRuntimeRoot as createOldRoot, wireConnection as wireOldConnection } from "../../inference/roles/runtime.fixtures.ts";
+import { createRuntimeRoot as createOldRoot, RUNTIME_KEY as OLD_KEY, wireConnection as wireOldConnection } from "../../inference/roles/runtime.fixtures.ts";
 import {
   mountedDescriptions,
   OFFERED,
@@ -128,4 +129,64 @@ test("4666, old column: a dated snapshot misses the explicit-cache cell and a da
   expect(present(await turnsOf("gpt-5.5")).promptCacheRetentions).toEqual(["24h"]);
   expect(present(await turnsOf("gpt-6.2-sol-2026-11-20")).explicitPromptCache).not.toBe(true);
   expect(present(await turnsOf("gpt-5-5")).promptCacheRetentions).not.toEqual(["24h"]);
+});
+
+// 4759: a sampler the capability states but the wire has no field for. The old package's V4 options builder reads only
+// the modelled fields, so the sampler vanishes; the rebuilt sampling plan names it.
+// Thinking off, because a thinking Claude turn withholds the temperature the cases use as their control.
+const UNCARRIED_SAMPLER = { minP: 0.05 } as const;
+const SAMPLER_WIRES = ["anthropic-messages", "google-generative-ai"] as const;
+
+function namesMinP(events: readonly { readonly kind: string }[]): boolean {
+  return events.some((event) => event.kind === "warning" && "message" in event && typeof event.message === "string" && event.message.includes("minP"));
+}
+
+test.each(SAMPLER_WIRES)("4759, old column: a stated min-p is lost on the %s wire with no warning", async (wire) => {
+  const capability = oldChatCapability({ sampling: { temperature: { min: 0, max: 1 }, minP: { min: 0, max: 1 } } });
+  const turn = await driveOld(wire, { script: SCRIPT, capability, params: { ...UNCARRIED_SAMPLER, temperature: 0.5, effort: "none" } });
+  expect(turn.captured.length).toBeGreaterThan(0);
+  // The control: the stated temperature reaches the body, so the sampling did resolve.
+  expect(JSON.stringify(turn.captured[0])).toContain("0.5");
+  expect(JSON.stringify(turn.captured[0])).not.toContain("0.05");
+  expect(namesMinP(turn.turn.events)).toBe(false);
+});
+
+test.each(SAMPLER_WIRES)("4759, new column: a stated min-p on the %s wire is named in a drop warning", async (wire) => {
+  const capability = chatCapability({ sampling: { temperature: { min: 0, max: 1 }, minP: { min: 0, max: 1 } } });
+  const turn = await driveChat(wire, { script: SCRIPT, capability, params: { ...UNCARRIED_SAMPLER, temperature: 0.5, effort: "none" } });
+  expect(turn.captured.length).toBeGreaterThan(0);
+  expect(JSON.stringify(turn.captured[0])).toContain("0.5");
+  expect(JSON.stringify(turn.captured[0])).not.toContain("0.05");
+  expect(namesMinP(turn.turn.events)).toBe(true);
+});
+
+// 4668: the old package reads only the route's own tiers. The new column is
+// `tests/inference-next/capability/sources/sibling-route/cross-route-restart.int.test.ts`, which drives the same rows
+// through the rebuilt root after a restart.
+test("4668, old column: a direct route keeps the floor's guessed window while the router's catalog states one", async () => {
+  const routerWindow = 640_000;
+  const model = "deepseek-v9-pro";
+  await using root = await createOldRoot({
+    providerFetch: (input, init): Promise<Response> => {
+      const url = new URL(new Request(input, init).url);
+      const rows = url.hostname === "openrouter.ai" && !url.searchParams.has("output_modalities");
+      const routerRow = { id: `deepseek/${model}`, name: model, ["context_length"]: routerWindow, architecture: { ["input_modalities"]: ["text"] } };
+      return Promise.resolve(Response.json({ object: "list", data: rows ? [routerRow] : [{ id: model, object: "model" }] }));
+    },
+  });
+  const principal = await root.principalFor(root.ownerId);
+  const windowOf = async (providerId: "openrouter" | "deepseek", id: string): Promise<GenerationCapability["context"]> => {
+    const credential = await root.services.credentials.add({ principal, provider: providerId, key: OLD_KEY });
+    const row = await root.services.connection.create({ principal, providerId, credentialId: credential.id, baseUrl: null, model: id });
+    const { capability } = await root.services.connection.capabilities({ principal, connectionId: row.id, signal: new AbortController().signal });
+    if (capability.kind !== "generation") {
+      throw new Error(`${id} resolved as ${capability.kind}`);
+    }
+    return capability.generation.context;
+  };
+  // The control: the router's own route reads the window, so the catalog the direct route could read is warm.
+  expect((await windowOf("openrouter", `deepseek/${model}`)).window).toBe(routerWindow);
+  const direct = await windowOf("deepseek", model);
+  expect(direct.window).not.toBe(routerWindow);
+  expect(direct.windowEstimated).toBe(true);
 });

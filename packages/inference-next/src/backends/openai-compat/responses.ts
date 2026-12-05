@@ -15,16 +15,17 @@
 
 import type { LanguageModelV4CallOptions, SharedV4ProviderOptions } from "@ai-sdk/provider";
 import type { ResolvedWarning, ResponseCache } from "@orb/contracts/inference";
-import { BODY_SAMPLER_KNOBS, DEFAULT_ATTACHMENT_QUALITY } from "@orb/contracts/inference";
+import { DEFAULT_ATTACHMENT_QUALITY } from "@orb/contracts/inference";
 import type { ChatResult, RateLimitSnapshot, ResolvedChatKnobs, ResolvedSampling, ResponsesChatRequest } from "#contract";
 import { generationOf, ProviderError } from "#contract";
-import type { ResponsesReasoningSpelling } from "#src/contract/compose.ts";
+import type { ComposedTurn, ComposeRefusal, ResponsesReasoningSpelling } from "#src/contract/compose.ts";
 import type { ModelCall, OpenAiCompatChatDeps } from "#src/contract/openai-backend.ts";
 import type { StructuredPlan } from "#src/contract/structured.ts";
-import type { StreamDrain } from "#src/contract/v4.ts";
+import type { StreamDrain, WirePlan } from "#src/contract/v4.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
-import { requireComposedTurn } from "#src/plan/compose.ts";
+import { composeRefusalError, composeTurn } from "#src/plan/compose.ts";
 import { structuredChatResult } from "#src/plan/reply.ts";
+import { spellSampling } from "#src/plan/sampling.ts";
 import { NO_CHAT_BODY } from "#src/plan/turns.ts";
 import { forbiddenAsRefusal, providerErrorFromHttp, refusalWords, withSchemaRejection } from "../http/error-classify.ts";
 import { observeChatResult } from "../http/generation-observation.ts";
@@ -47,11 +48,10 @@ import { CHAT_REQUEST_WITNESS, requestFieldWarnings } from "../wire/chat-request
 import { OPENAI_PROVIDER_KEY as OPENAI_KEY, responsesModelFor } from "./model.ts";
 import type { RawTap } from "./raw-tap.ts";
 import { foldTap, responsesTap } from "./raw-tap.ts";
-import { v4Sampling } from "./sampling.ts";
 import { resolveWordBias } from "./tokens.ts";
 
-/** What the Responses option builder reads: the composed knobs, the word-biased sampling, the structured plan, and
- *  the composed reasoning word (`plan/reasoning.ts`). */
+/** What the Responses option builder reads: the composed knobs, the samplers the planned options carry, the structured
+ *  plan, and the composed reasoning word (`plan/reasoning.ts`). */
 interface ResponsesTurn {
   readonly knobs: ResolvedChatKnobs;
   readonly sampling: ResolvedSampling;
@@ -66,26 +66,9 @@ interface ResponsesTurn {
  *  on any system row), `store: false` keeps the send stateless, and `strictJsonSchema` carries the PLAN's
  *  strictness because the SDK default (`true`) would hand every schema to the grammar compiler the plan
  *  declined. */
-function responsesOptions(
-  turn: ResponsesTurn,
-  promptCache: ImplicitPromptCacheFields,
-  warnings: ResolvedWarning[],
-): Omit<LanguageModelV4CallOptions, "prompt" | "abortSignal"> {
+function responsesOptions(turn: ResponsesTurn, promptCache: ImplicitPromptCacheFields): Omit<LanguageModelV4CallOptions, "prompt" | "abortSignal"> {
   const { knobs, sampling, structured } = turn;
   const effort = turn.reasoning.word;
-  // The Responses body the SDK builds carries exactly two samplers (in `@ai-sdk/openai` 4.0.99's
-  // responses `prepareRequest`: `temperature`, `top_p`, plus `max_output_tokens`); `stopSequences`,
-  // `seed` and the penalties ride the V4 options and the SDK itself warns each off the body, which lands on
-  // the sampling receipt through `sdkWarnings`. Every knob the chat wire spells in its body (`topK` among
-  // them) and the stage order have no home at all here, so each drops under its own name.
-  for (const knob of BODY_SAMPLER_KNOBS) {
-    if (sampling[knob] !== undefined) {
-      warnings.push({ code: "sampling_knob_dropped", knob, message: `${knob} ignored: the /responses route carries no such sampler field` });
-    }
-  }
-  if (sampling.samplerOrder !== undefined) {
-    warnings.push({ code: "sampling_knob_dropped", knob: "samplerOrder", message: "samplerOrder ignored: the /responses route carries no sampler order" });
-  }
   const strict = structured.responseFormat?.vehicle === "response-format" ? structured.responseFormat.strict : undefined;
   const providerOptions: SharedV4ProviderOptions = {
     [OPENAI_KEY]: {
@@ -102,7 +85,7 @@ function responsesOptions(
     },
   };
   return {
-    ...standardSampling(v4Sampling(sampling), knobs.maxOutputTokens),
+    ...standardSampling(sampling, knobs.maxOutputTokens),
     ...(effort !== undefined ? { reasoning: effort } : {}),
     ...plannedOptions(structured),
     providerOptions,
@@ -112,11 +95,18 @@ function responsesOptions(
 /** The Responses spelling of an app-placed breakpoint (https://developers.openai.com/api/docs/guides/prompt-caching). */
 const EXPLICIT_BREAKPOINT = { mode: "explicit" } as const;
 
-/** Runs one `/responses` turn (the api-narrowed arm this file serves). */
-export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, deps: OpenAiCompatChatDeps): Promise<ChatResult> {
+/** One `/responses` turn as compose plans it, beside the cache policy and the prompt layout its ask read. */
+interface ResponsesTurnPlan {
+  readonly policy: ReturnType<typeof resolveCachePolicy>;
+  readonly plan: WirePlan;
+  readonly composed: ComposedTurn<"responses"> | ComposeRefusal;
+}
+
+/** Compose a `/responses` turn without sending it. The runner sends this plan, and the route selector composes the
+ *  same plan to decide whether this route carries the turn, so both read one ask. */
+export function planResponsesTurn(req: ResponsesChatRequest): ResponsesTurnPlan {
   const { connection } = req;
-  const label = `${connection.providerId} responses (${connection.model})`;
-  const generation = generationOf(connection, label);
+  const generation = generationOf(connection, `${connection.providerId} responses (${connection.model})`);
   // The same policy resolve the chat runner performs (`chat.ts`), so implicit caching is gated identically on
   // both protocols of this wire. An OpenRouter-dialect row takes OpenRouter's response replay here as on chat.
   const policy = resolveCachePolicy({
@@ -127,24 +117,33 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
     requestedDepth: req.cacheBreakpointDepth,
     requestedRoleHandling: req.params.advanced?.roleHandling,
   });
-  const promptCache = implicitPromptCacheFields(policy.plan, generation, req.chatId);
   const plan = buildWirePlan({ systemPrompt: req.systemPrompt, history: req.history });
-  const composed = requireComposedTurn(
-    "responses",
-    connection,
-    {
-      params: req.params,
-      posture: req.posture,
-      terminalToolsAttached: req.terminalToolsAttached,
-      formats: req.responseFormat === undefined ? undefined : [req.responseFormat],
-      tools: req.tools,
-      toolChoice: req.toolChoice,
-      endsOnAssistant: plan.endsOnAssistant,
-      prefillReasoning: req.prefillReasoning,
-      cache: policy,
-    },
-    label,
-  );
+  const composed = composeTurn("responses", connection, generation, {
+    params: req.params,
+    posture: req.posture,
+    terminalToolsAttached: req.terminalToolsAttached,
+    formats: req.responseFormat === undefined ? undefined : [req.responseFormat],
+    tools: req.tools,
+    toolChoice: req.toolChoice,
+    endsOnAssistant: plan.endsOnAssistant,
+    prefillReasoning: req.prefillReasoning,
+    cache: policy,
+  });
+  return { policy, plan, composed };
+}
+
+/** Runs one `/responses` turn (the api-narrowed arm this file serves). */
+export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, deps: OpenAiCompatChatDeps): Promise<ChatResult> {
+  const { connection } = req;
+  const label = `${connection.providerId} responses (${connection.model})`;
+  const generation = generationOf(connection, label);
+  const planned = planResponsesTurn(req);
+  if (!planned.composed.ok) {
+    throw composeRefusalError(planned.composed, connection, label);
+  }
+  const { policy, plan } = planned;
+  const composed = planned.composed;
+  const promptCache = implicitPromptCacheFields(policy.plan, generation, req.chatId);
   const { knobs, structured } = composed;
   const warnings: ResolvedWarning[] = [...composed.warnings, ...requestFieldWarnings(req, CHAT_REQUEST_WITNESS["openai-compat"].responses)];
   const log = providerLogger(deps.log, connection.wire, connection.providerId);
@@ -195,11 +194,11 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
   const sampling = await resolveWordBias({ sampling: knobs.sampling, connection, lexicon: deps.tokens, warnings, signal: req.signal });
   const turnKnobs: ResponsesTurn = {
     knobs,
-    sampling,
+    sampling: spellSampling(composed.sampling, { sampling, thinking: composed.reasoning.resolved.enabled }, warnings).options,
     structured,
     reasoning: composed.reasoning.spelling,
   };
-  const baseOptions = responsesOptions(turnKnobs, promptCache, warnings);
+  const baseOptions = responsesOptions(turnKnobs, promptCache);
   const onDelta = req.onDelta;
   const call: ModelCall = {
     connection,
