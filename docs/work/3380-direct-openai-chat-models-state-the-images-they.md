@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-05
 priority: P3
 challenge: C
 scores: 1,1,2,1,0
 area: inference
+plan: model-facts
 ---
 
 # Direct OpenAI chat models state the images they take

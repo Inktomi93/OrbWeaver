@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-05
 priority: P3
 challenge: B
 scores: 1,1,1,2,1
 area: inference
+plan: model-facts
 ---
 
 # The model picker shows a plain sentence when a model list is malformed

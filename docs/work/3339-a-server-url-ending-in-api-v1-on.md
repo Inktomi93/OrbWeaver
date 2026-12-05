@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-05
 priority: P3
 challenge: D
 scores: 0,0,0,0,0
 area: inference
+plan: model-facts
 ---
 
 # A Server URL ending in /api/v1 on a Custom connection fails for NanoGPT

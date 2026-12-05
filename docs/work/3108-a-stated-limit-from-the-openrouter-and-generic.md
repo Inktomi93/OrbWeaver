@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-05
 priority: P3
 challenge: C
 scores: 1,1,1,1,1
 area: inference
+plan: model-facts
 ---
 
 # A stated limit from the OpenRouter and generic list readers gets the same sanity bound as the hosted readers

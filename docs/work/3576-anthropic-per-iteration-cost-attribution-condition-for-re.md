@@ -1,10 +1,11 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-05
 challenge: B
 scores: 2,1,2,1,1
 area: inference
+plan: model-facts
 ---
 
 # Anthropic per-iteration cost attribution (condition for re-listing fallbacks)

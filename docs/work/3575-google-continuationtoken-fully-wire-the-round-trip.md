@@ -1,10 +1,11 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-05
 challenge: A
 scores: 2,2,2,1,2
 area: inference
+plan: model-facts
 ---
 
 # Google truncation continues via the domain continue path; the record says so

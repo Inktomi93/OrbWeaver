@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-05
 priority: P3
 challenge: A
 scores: 3,2,2,2,2
 area: inference
+plan: model-facts
 ---
 
 # The limits step shows a LiteRouter model's native window beside the context field

@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-05
 priority: P3
 challenge: B
 scores: 1,1,1,2,1
 area: inference
+plan: model-facts
 ---
 
 # A model list that names one id twice shows it once

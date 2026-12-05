@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-05
 priority: P3
 challenge: B
 scores: 2,1,1,1,1
 area: inference
+plan: model-facts
 ---
 
 # The responses runner and anthropic refusal path have tests and comments that match the code
