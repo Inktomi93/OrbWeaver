@@ -287,6 +287,7 @@ const ledgerRowColumns = {
   model: spendLedger.model,
   provider: spendLedger.provider,
   notional: spendLedger.notional,
+  estimated: spendLedger.estimated,
 };
 type LedgerRow = { readonly ownerId: UserId } & Omit<typeof spendLedger.$inferSelect, "id" | "ownerId">;
 
