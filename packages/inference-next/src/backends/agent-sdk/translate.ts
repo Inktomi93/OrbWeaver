@@ -104,8 +104,15 @@ function buildGenerationOptions(spelling: AgentSdkReasoningSpelling): SdkGenerat
 
 // COMPACTION MODE → SDK env: managed/absent → DISABLE_AUTO_COMPACT (WE own compaction via the LINEAR marker);
 // auto → SDK-native compaction at the pct. `maxContextTokens` rides ONLY when auto-compact is LIVE — with it
-// disabled the runtime has no mechanism to honour the cap and fails the turn.
-function buildEnvOverrides(params: UserIntent, resolved: ResolvedChatKnobs, spelling: AgentSdkReasoningSpelling): ClaudeRuntimeOverrides {
+// disabled the runtime has no mechanism to honour the cap and fails the turn. The number it carries is the resolved
+// capability's window, not the preset's raw one: the history fit budgets against that window, so the runtime must
+// compact at it too.
+function buildEnvOverrides(
+  params: UserIntent,
+  resolved: ResolvedChatKnobs,
+  spelling: AgentSdkReasoningSpelling,
+  capability: GenerationCapability,
+): ClaudeRuntimeOverrides {
   const compMode = params.compaction?.mode;
   const disableAutoCompact = compMode === "managed" || compMode === undefined;
   const thresholdPct = params.compaction?.thresholdPct;
@@ -116,7 +123,7 @@ function buildEnvOverrides(params: UserIntent, resolved: ResolvedChatKnobs, spel
     disableThinking: spelling.disableThinking,
     ...(disableAutoCompact
       ? { disableAutoCompact: true }
-      : { ...(params.maxContextTokens !== undefined ? { maxContextTokens: params.maxContextTokens } : {}), autoCompactPct }),
+      : { ...(params.maxContextTokens !== undefined ? { maxContextTokens: capability.context.window } : {}), autoCompactPct }),
     ...(params.advanced?.claudeEnv !== undefined ? { userEnv: params.advanced.claudeEnv } : {}),
   };
 }
@@ -191,7 +198,7 @@ export function toSdkGeneration(
   const [turn] = agentSdkTurn(connection, ask);
   const { spelling } = reasoning.option;
   return {
-    envOverrides: buildEnvOverrides(ask.params, resolved, spelling),
+    envOverrides: buildEnvOverrides(ask.params, resolved, spelling, capability),
     options: buildGenerationOptions(spelling),
     warnings: [...resolved.warnings, ...droppedSamplerWarnings(resolved), ...reasoning.warnings, ...turn.warnings],
     turnId: resolved.turnId,

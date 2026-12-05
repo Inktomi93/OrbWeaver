@@ -208,14 +208,16 @@ export const DIVERGENCE_REGISTER: readonly RegisterEntry[] = [
   {
     item: 4689,
     fixture: "the OpenAI row's chat route reaching its own model's typed options",
-    expected: "the route's factory is a property of its wire and dialect, so a field the row's model types is not dropped",
-    source: "`@ai-sdk/openai`'s chat model, which types `promptCacheKey`, `serviceTier`, `logitBias`, `user` and `prediction`",
-    old: { kind: "still-differs", why: "a branch in `model.ts` picks the compatible factory, which models none of them" },
-    // The cache trio DOES reach the chat body through our own raw-body write, so it cannot stand in for the difference;
-    // what cannot be driven is the typed option itself, and no preset or intent states one of those fields today.
+    expected:
+      "the route's factory is a property of its dialect, so the OpenAI row's chat route is built by `@ai-sdk/openai`'s chat model and states the prompt-cache controls through its typed options, while every other OpenAI-shaped row keeps the compatible package's permissive body; the body names the same cache key, breakpoint, retention and a row-stated service tier on both",
+    source:
+      "`@ai-sdk/openai`'s chat model, which types `promptCacheKey`, `serviceTier`, `logitBias`, `user` and `prediction`; and the live service on 2026-12-04, which accepted that model's chat body on `gpt-4o-mini` and carried `prompt_cache_key` and `service_tier` on the wire (`tests/inference-next/live/openai.int.test.ts`)",
+    old: { kind: "still-differs", why: "the old package builds this route with the compatible factory, which models none of those fields; it is frozen" },
+    // The cache trio reaches the chat body on both factories, so a body cannot tell old from new; the difference is which
+    // factory writes it, and the new package's own case pins that (`openai-native-chat.int.test.ts`).
     observable: {
       kind: "no-surface",
-      why: "the difference is which factory builds the route, not what the body says: the cache trio already reaches chat, and nothing states a service tier, logit bias, user or prediction yet",
+      why: "the difference is which factory builds the route, not what the body says: the cache trio and a row-stated service tier reach the chat body on both, and nothing states a logit bias, user or prediction yet",
     },
   },
 ];

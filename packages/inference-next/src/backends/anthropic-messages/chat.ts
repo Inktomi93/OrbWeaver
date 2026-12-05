@@ -328,6 +328,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
     api: req.api,
     chatId: req.chatId,
     buddyStep: req.buddyStep,
+    turnId: knobs.turnId,
     plannedSchema: nativeSchemaOf(structured),
     cachePolicy: composed.cache,
   };

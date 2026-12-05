@@ -115,6 +115,8 @@ export interface ChatScript {
   readonly costUsd?: number | undefined;
   /** Prompt tokens served from the cache, a part of `tokensIn`. */
   readonly cacheRead?: number | undefined;
+  /** The agent-sdk runtime's own report of its window and output cap, which a case sets apart from the capability's. */
+  readonly runtime?: { readonly contextWindow: number; readonly maxOutputTokens: number } | undefined;
 }
 
 function uncachedInput(script: ChatScript): number {
@@ -207,7 +209,7 @@ function responsesScript(script: ChatScript): SseEvent[] {
   ];
 }
 
-function hostedScript(route: ChatRoute, script: ChatScript): SseEvent[] {
+export function hostedScript(route: ChatRoute, script: ChatScript): SseEvent[] {
   if (route.api === "responses") {
     return responsesScript(script);
   }
@@ -257,8 +259,8 @@ function agentSdkFrames(script: ChatScript, model: string): Record<string, unkno
         cacheCreationInputTokens: 0,
         costUSD,
         webSearchRequests: 0,
-        contextWindow: CONTEXT_WINDOW,
-        maxOutputTokens: MAX_OUTPUT_TOKENS,
+        contextWindow: script.runtime?.contextWindow ?? CONTEXT_WINDOW,
+        maxOutputTokens: script.runtime?.maxOutputTokens ?? MAX_OUTPUT_TOKENS,
       },
     },
   });
