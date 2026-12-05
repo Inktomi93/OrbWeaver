@@ -468,13 +468,17 @@ function kindFactsHeld(ctx: ResolverContext, registered: ProviderDef, behaved: P
 
 /** The kind a row's model is, as the resolver will read it: the catalog warmed first as far as `reach` goes (`held`: only
  *  the facts already held, with no dial), then the declaration, the catalog and the curated rows. `undefined` when no
- *  evidence states one; the row's provider not being registered for its owner reads the same. */
-export async function discoveredKind(ctx: ResolverContext, connection: UserConnection, reach: FactsReach): Promise<ModelKind | undefined> {
+ *  evidence states one; the row's provider not being registered for its owner reads the same. The warm is shared by
+ *  every caller coalesced onto it, so this caller stops waiting on its own abort and leaves the warm running. */
+export async function discoveredKind(ctx: ResolverContext, connection: UserConnection, reach: FactsReach, signal: AbortSignal): Promise<ModelKind | undefined> {
   const provider = ctx.registry.get(connection.providerId, connection.ownerId);
   if (provider === undefined) {
     return;
   }
-  const behaved = reach === "held" ? await heldFacts(ctx, provider, connection) : await warmedOrCached(ctx, provider, connection, reach);
+  const behaved =
+    reach === "held"
+      ? await heldFacts(ctx, provider, connection)
+      : await abortableWait(warmedOrCached(ctx, provider, connection, reach), signal, RESOLUTION_ABORTED_MESSAGE);
   return statedKind(ctx, { provider: behaved, connection });
 }
 

@@ -638,7 +638,7 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
     resolve: (args) => resolveTask(ctx, args),
     availability: (args) => checkAvailability(ctx, built.registry, { probe, loadFailed: built.localLight.loadFailed }, args),
     loadVerdict: (resolved) => loadVerdict(built.localLight.loadFailed, resolved),
-    modelKind: async (connection): Promise<ModelKind> => (await discoveredKind(ctx, connection, "full")) ?? DEFAULT_MODEL_KIND,
+    modelKind: async (connection, signal): Promise<ModelKind> => (await discoveredKind(ctx, connection, "full", signal)) ?? DEFAULT_MODEL_KIND,
     executor,
     wireCapture,
     embeddingExecution,
@@ -648,7 +648,7 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
         const connection = await ownedConnection(connectionId, principal.userId);
         const provider = requireProvider(registry.get(connection.providerId, connection.ownerId), connection.providerId);
         // The same discovered kind the resolve below reads, so the task it picks is one the row serves.
-        const kind = (await discoveredKind(ctx, connection, reach)) ?? DEFAULT_MODEL_KIND;
+        const kind = (await discoveredKind(ctx, connection, reach, signal)) ?? DEFAULT_MODEL_KIND;
         // The ceiling is the registered row's; the detected server states facts, never what the row serves.
         const tasks = connectionTasks(provider, kind);
         const task = tasks[0];
