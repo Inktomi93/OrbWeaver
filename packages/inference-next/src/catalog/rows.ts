@@ -62,6 +62,19 @@ export function reportUnknownModalities(warn: ((message: string) => void) | unde
   );
 }
 
+/** Report the rows that state a negative price. The router uses it to say "no price" (its auto-routing rows state `-1`),
+ *  so each such price reads as unpriced and the line names the row that carried it. */
+export function reportNoPriceMarkers(warn: ((message: string) => void) | undefined, label: string, rows: readonly string[]): void {
+  if (warn === undefined || rows.length === 0) {
+    return;
+  }
+  const shown = rows.slice(0, SKIP_REASONS_SHOWN);
+  const hidden = rows.length - shown.length;
+  warn(
+    `inference: ${label}: ${rows.length} rows state a negative price, the router's no-price marker, so they read as unpriced — ${shown.join("; ")}${hidden === 0 ? "" : ` (+${hidden} more)`}`,
+  );
+}
+
 /** A row that states price overrides this reader does not apply. */
 export interface UnreadPriceOverrides {
   readonly row: string;

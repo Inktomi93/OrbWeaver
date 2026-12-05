@@ -33,11 +33,13 @@ export const modelCatalogEntrySchema = z
     /** Only OpenRouter's catalog carries a kind; every other `/v1/models` is kindless (§5.7 `kindOf`). */
     kind: modelKindSchema.optional(),
     contextLength: z.number().positive().nullable(),
-    /** USD per token (OpenRouter reports as strings — normalized to number here); null when unpriced. */
-    promptPrice: z.number().nullable(),
-    completionPrice: z.number().nullable(),
-    cacheReadPrice: z.number().nullable(),
-    cacheWritePrice: z.number().nullable(),
+    /** USD per token (OpenRouter reports as strings — normalized to number here); null when unpriced. A negative price is
+     *  the router's no-price marker (`-1` on its auto-routing rows), never a rate, so no entry carries one and a stored
+     *  snapshot that does is refused and fetched again. */
+    promptPrice: z.number().nonnegative().nullable(),
+    completionPrice: z.number().nonnegative().nullable(),
+    cacheReadPrice: z.number().nonnegative().nullable(),
+    cacheWritePrice: z.number().nonnegative().nullable(),
     /** The prompt-length steps a router states for this model (OpenRouter's `pricing.overrides` that carry a
      *  `min_prompt_tokens`), USD per token like the four prices above. A request whose prompt is strictly longer than a
      *  step's threshold is charged that step's prices for the whole request. */
