@@ -5,7 +5,9 @@
 // turn recorded from the runtime's own numbers, or sent without the capability's ceiling, fails on the figure it names.
 // The request is read off the wire capture (the SDK query input the spawn env is built from), the record off the turn.
 import type { Capability } from "@orb/contracts/inference";
+import { WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
+import type { ChatEvent } from "@orb/inference-next";
 import { toChatRequest } from "@orb/inference-next";
 import { expect, test } from "@orb/testkit/node";
 import type { RouteTurn } from "../../conformance/runtime.fixtures.ts";
@@ -48,6 +50,10 @@ async function turnOn(params: UserIntent, capability: Capability | undefined): P
   );
 }
 
+function clampsOf(turn: RouteTurn): readonly ChatEvent[] {
+  return turn.turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.contextWindowClamped);
+}
+
 function requestOf(turn: RouteTurn): Record<string, unknown> {
   const [body] = turn.captured;
   if (body === undefined) {
@@ -73,9 +79,25 @@ test("a preset that states an output cap sends it, and the record states the sam
   expect(turn.turn.usage.maxOutputTokens).toBe(PRESET_CAP);
 });
 
-test("native compaction carries the capability's window to the runtime, not the preset's own number", async () => {
-  const turn = await turnOn({ maxContextTokens: PRESET_WINDOW, compaction: { mode: "auto", thresholdPct: 0.8 } }, STATED);
-  expect(requestOf(turn)["maxContextTokens"], "the runtime compacts at the window the history fit budgeted against").toBe(CAPABILITY_WINDOW);
+const AUTO = { mode: "auto", thresholdPct: 0.8 } as const;
+const OVER_WINDOW = CAPABILITY_WINDOW * 2;
+
+test("native compaction runs at the preset's Max context when it fits the window, and says nothing", async () => {
+  const turn = await turnOn({ maxContextTokens: PRESET_WINDOW, compaction: AUTO }, STATED);
+  expect(requestOf(turn)["maxContextTokens"], "the user's smaller setting wins").toBe(PRESET_WINDOW);
+  expect(clampsOf(turn)).toEqual([]);
+});
+
+test("native compaction clamps a Max context past the window to the window and warns with the figure that ran", async () => {
+  const turn = await turnOn({ maxContextTokens: OVER_WINDOW, compaction: AUTO }, STATED);
+  expect(requestOf(turn)["maxContextTokens"]).toBe(CAPABILITY_WINDOW);
+  expect(clampsOf(turn)).toMatchObject([{ appliedWindow: CAPABILITY_WINDOW }]);
+});
+
+test("native compaction with no Max context runs at the resolved window", async () => {
+  const turn = await turnOn({ compaction: AUTO }, STATED);
+  expect(requestOf(turn)["maxContextTokens"]).toBe(CAPABILITY_WINDOW);
+  expect(clampsOf(turn)).toEqual([]);
 });
 
 test("a capability that states no window or ceiling leaves the runtime's own report as the record's source", async () => {

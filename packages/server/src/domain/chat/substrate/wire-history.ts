@@ -33,11 +33,13 @@
 
 import type { ChatContentPart, ChatReasoningPart, ContentClassPolicy, ContentSignatures, MessageView, ToolCallRecord } from "@orb/contracts/chat";
 import { CONTENT_CLASS_POLICY } from "@orb/contracts/chat";
-import type { ChatHistoryMessage, GeneratedImage, InferenceRuntime, ToolCallInput, WireMeta } from "@orb/inference";
+import type { PassageCounter } from "@orb/contracts/inference";
+import type { ChatHistoryMessage, GeneratedImage, ToolCallInput, WireMeta } from "@orb/inference";
 import { cacheDepthCovering, rowIndexAtCacheDepth, toolCallPart, toolResultRow } from "@orb/inference";
 import type { ContentImageRef, ContentSpan, ContentSpanKind } from "@orb/kit/content";
 import { cardWireStub, contentSpanRaw, modelPanels, tokenizeContent } from "@orb/kit/content";
 import type { AssetId, MessageId } from "@orb/kit/ids";
+import type { TokenCountMechanism } from "@orb/kit/tokens";
 import type { LoadInlineReplyAssetIdsOp, ResolveTurnImageUrlOp } from "../contract/engine-context.ts";
 import type { ResolvedMediaRef, TurnEconomics } from "../contract/results.ts";
 import type { shapeTurn, toShapeCanon } from "./assembly-access.ts";
@@ -863,13 +865,12 @@ function withNewChatMarkerAtHead(kept: readonly WireRow[], marker: NonNullable<N
   return [{ row, costRow: { role: "user", content: marker.content, messageId: undefined }, imageDropped: false, videoDropped: false }, ...kept];
 }
 
-type PassageCounter = NonNullable<ReturnType<InferenceRuntime["catalogs"]["passageCounter"]>>;
 type MeasurePassage = (text: string) => Promise<number>;
 
 /** Only the failed endpoint lookup triggers estimate fallback. Conversion and shape errors still surface. */
 class PassageCountUnavailable extends Error {}
 
-function turnPassageCounter(count: PassageCounter, signal: AbortSignal): MeasurePassage {
+function turnPassageCounter(counter: PassageCounter<AbortSignal>, signal: AbortSignal): MeasurePassage {
   const costs = new Map<string, number>();
   return async (text) => {
     if (text === "") {
@@ -880,7 +881,7 @@ function turnPassageCounter(count: PassageCounter, signal: AbortSignal): Measure
       return known;
     }
     try {
-      const tokens = await count(text, signal);
+      const { tokens } = await counter.count(text, signal);
       costs.set(text, tokens);
       return tokens;
     } catch (cause) {
@@ -975,10 +976,13 @@ interface ShapeFitArgs {
   readonly shape: (canon: ShapeCanonRows) => ReturnType<typeof shapeTurn>;
   readonly convert: (history: readonly ShapedHistoryRow[]) => Promise<WireRow[]>;
   readonly budget: Parameters<typeof fitHistory>[1];
-  readonly passage: { readonly count: PassageCounter | null; readonly system: readonly string[]; readonly signal: AbortSignal };
+  readonly passage: { readonly counter: PassageCounter<AbortSignal>; readonly system: readonly string[]; readonly signal: AbortSignal };
 }
 
 type PassageFitNotice = "context_tokenizer_trimmed" | "context_tokenizer_unavailable";
+
+/** The rows' own estimate, which the fit uses whenever the counter did not measure. */
+const ESTIMATE = "quad-chars" satisfies TokenCountMechanism;
 
 /** Unsupported servers use the same estimate. A real endpoint prices text only; opaque media and the provider's own chat template are not tokenized. */
 export async function shapeConvertFit(args: ShapeFitArgs): Promise<
@@ -986,13 +990,16 @@ export async function shapeConvertFit(args: ShapeFitArgs): Promise<
     readonly fitBudget: ShapeFitArgs["budget"];
     readonly notice: PassageFitNotice | null;
     readonly exceedsHardWindow: boolean;
+    /** How the fit's numbers were produced: the counter's mechanism when it measured them, the estimate otherwise. */
+    readonly countMechanism: TokenCountMechanism;
   }
 > {
   const window = args.budget.windowTokens;
-  if (args.passage.count === null || window === undefined || !Number.isFinite(window)) {
-    return { ...(await fitShapedRows(args)), fitBudget: args.budget, notice: null, exceedsHardWindow: false };
+  const { counter } = args.passage;
+  if (counter.mechanism === ESTIMATE || window === undefined || !Number.isFinite(window)) {
+    return { ...(await fitShapedRows(args)), fitBudget: args.budget, notice: null, exceedsHardWindow: false, countMechanism: ESTIMATE };
   }
-  const measure = turnPassageCounter(args.passage.count, args.passage.signal);
+  const measure = turnPassageCounter(counter, args.passage.signal);
   try {
     let systemTokens = 0;
     for (const passage of args.passage.system) {
@@ -1005,12 +1012,19 @@ export async function shapeConvertFit(args: ShapeFitArgs): Promise<
       fitBudget,
       notice: measured.fitted.droppedCount > 0 ? "context_tokenizer_trimmed" : null,
       exceedsHardWindow: systemTokens + measured.fitted.usedTokens + fitBudget.reserveOutputTokens > window,
+      countMechanism: counter.mechanism,
     };
   } catch (error) {
     if (!(error instanceof PassageCountUnavailable)) {
       throw error;
     }
-    return { ...(await fitShapedRows(args)), fitBudget: args.budget, notice: "context_tokenizer_unavailable", exceedsHardWindow: false };
+    return {
+      ...(await fitShapedRows(args)),
+      fitBudget: args.budget,
+      notice: "context_tokenizer_unavailable",
+      exceedsHardWindow: false,
+      countMechanism: ESTIMATE,
+    };
   }
 }
 

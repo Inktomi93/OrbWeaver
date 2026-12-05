@@ -180,6 +180,19 @@ export const DIVERGENCE_REGISTER: readonly RegisterEntry[] = [
     observable: { kind: "fixture" },
   },
   {
+    item: 4668,
+    fixture: "a direct route whose list states no window for a model the router's stored catalog does",
+    expected:
+      "the direct route reads the window, and the input onto a hosted row, from the persisted router snapshot below the curated rows: stated for the model's own name, a guess for a key-only match, never the upstream's output cap",
+    source:
+      "https://openrouter.ai/docs/api/api-reference/models/list-all-models-and-their-properties: a model's `context_length` is its 'Maximum context length in tokens', while `top_provider.max_completion_tokens` is the 'Maximum completion tokens from the top provider'",
+    old: {
+      kind: "still-differs",
+      why: "the shipped fold reads only the route's own tiers, so a direct route the router describes keeps the floor's guessed window",
+    },
+    observable: { kind: "fixture" },
+  },
+  {
     item: 4730,
     fixture: "a chat request that states every field, on each route",
     expected:
@@ -205,15 +218,29 @@ export const DIVERGENCE_REGISTER: readonly RegisterEntry[] = [
     observable: { kind: "fixture" },
   },
   {
+    item: 4641,
+    fixture:
+      "an auto OpenAI connection's turn that its chat route refuses: caller tools on gpt-6.1-sol, gpt-6.2-astra or gpt-6.2-sol, and caller tools with thinking on gpt-6-sol or gpt-6-luna",
+    expected:
+      "the turn is sent on the row's Responses route, the first route in row order that composes it; a turn the chat route carries stays there, a pinned connection is never moved, and a turn no route carries is refused naming every route",
+    source:
+      "the curated cells in `packages/inference-next/src/capability/sources/curated/openai.ts`: developers.openai.com/api/docs/models/gpt-6.1-sol and the GPT-6.2 prompt guidance ('tool calling requires Responses'), and the gpt-6-sol and gpt-6-luna pages ('Chat Completions supports function calling only with reasoning_effort set to none')",
+    old: {
+      kind: "still-differs",
+      why: "the old package picks one route per resolve from the task's requirement alone, so a chat-task turn that carries tools stays on the chat route and is refused before it is sent; it is frozen",
+    },
+    observable: { kind: "fixture" },
+  },
+  {
     item: 4669,
     fixture: "a turn whose axes collide on one route: a trailing assistant row, caller tools, a structured payload and thinking",
     expected:
-      "every fallback the composed turn takes is told with a payload naming the axis, what it ran instead and the row that required it: a stamped prefill beside caller tools rides unstamped with `prefill_suppressed_by_tools`, a structured payload moved off its carrier says `sdk_compatibility` or `tool_choice_downgraded`; a route whose tools need reasoning off reads off from what the wire is told, so a turn whose template is told not to think may carry tools; an empty caller tool list is no tools; and a user-owned `messages` array on a `prefix-flag` row keeps the beta route beside caller tools; a prefill turn whose thinking gave way to the continuation asks the sampler envelope for no `close_thinking`",
+      "every fallback the composed turn takes is told with a payload naming the axis, what it ran instead and the row that required it: a stamped prefill beside caller tools rides unstamped with `prefill_suppressed_by_tools`, a structured payload moved off its carrier says `sdk_compatibility` or `tool_choice_downgraded`; a route whose tools need reasoning off reads off from what the wire is told, so a turn whose template is told not to think may carry tools; an empty caller tool list is no tools; and a user-owned `messages` array on a `prefix-flag` row keeps the beta route beside caller tools; a prefill turn whose thinking gave way to the continuation asks the sampler envelope for no `close_thinking`; and a Messages prefill on a model that takes one sends thinking off with `reasoning_dropped_for_prefill`, or refuses naming turns and reasoning where thinking cannot be turned off",
     source:
-      "`packages/inference-next/src/plan/compose.ts` CONFLICT_TABLE, each row with the vendor rule it rests on: vLLM's measured continue-and-think interlock, the Messages API tool-use docs on manual thinking and a forced choice, its JSON-outputs docs on prefill, and DeepSeek's `/beta` route taking both prefill spellings",
+      "`packages/inference-next/src/plan/compose.ts` CONFLICT_TABLE, each row with the vendor rule it rests on: vLLM's measured continue-and-think interlock, the Messages API tool-use docs on manual thinking and a forced choice, its JSON-outputs docs on prefill, DeepSeek's `/beta` route taking both prefill spellings, and the thinking docs' \"Response prefill and forced tool use\" (https://platform.claude.com/docs/en/build-with-claude/thinking): on models before 4.6 a prefill is refused while thinking is on",
     old: {
       kind: "still-differs",
-      why: "the old package decides each collision inside its backend: it drops the prefill stamp, moves the structured carrier and downgrades the forced choice without a fallback warning, reads reasoning off from the resolved knobs alone, treats an empty tool list as tools, keeps a user-owned array on the prod route when tools ride, and asks for `close_thinking` from the knob the user set; it is frozen",
+      why: "the old package decides each collision inside its backend: it drops the prefill stamp, moves the structured carrier and downgrades the forced choice without a fallback warning, reads reasoning off from the resolved knobs alone, treats an empty tool list as tools, keeps a user-owned array on the prod route when tools ride, asks for `close_thinking` from the knob the user set, and sends a Messages prefill beside thinking, which the API answers with a 400; it is frozen",
     },
     observable: { kind: "fixture" },
   },

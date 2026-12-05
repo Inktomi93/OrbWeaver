@@ -1438,7 +1438,7 @@ async function fitShapedHistory(args: {
     loadInlineReplyAssetIds: () => loadInlineReplyAssetIds(args.ctx.db, args.convert.chatId),
   };
   const { shaped, fitted, fitBudget } = await shapeConvertFit({
-    passage: { count: args.next.passageCounter, system: [args.assembled.static, args.assembled.dynamic], signal: args.signal },
+    passage: { counter: args.next.passageCounter, system: [args.assembled.static, args.assembled.dynamic], signal: args.signal },
     canon: args.next.rows,
     shape: args.next.shape,
     convert: (rows) => buildWireHistory(convertEnv, rows),

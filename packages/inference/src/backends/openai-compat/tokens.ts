@@ -3,9 +3,10 @@
 // bias entry or banned phrase with a warning and are never cached; cancellation aborts the turn.
 
 import type { BannedPhraseCause } from "@orb/contracts/chat";
-import type { ResolvedWarning, TokenizeApi, WordTokens } from "@orb/contracts/inference";
+import type { PassageCounter, ResolvedWarning, TokenizeApi, WordTokens } from "@orb/contracts/inference";
 import { TOKEN_ID_KEY } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
+import { estimateTokens } from "@orb/kit/tokens";
 import { z } from "zod";
 import { endpointTokensKey, endpointTokensPrefix } from "#catalog";
 import type { Resolved, ResolvedSampling } from "#contract";
@@ -114,6 +115,14 @@ async function requestTokens(fetchImpl: typeof fetch, target: TokenTarget, text:
 export function passageCounterFor(fetchImpl: typeof fetch, connection: Resolved): ((text: string, signal: AbortSignal) => Promise<number>) | null {
   const target = tokenTargetOf(connection);
   return target === null ? null : async (text, signal): Promise<number> => (await requestTokens(fetchImpl, target, text, signal)).ids.length;
+}
+
+/** The door's counter: the tokenize endpoint where the route has one, else the labelled estimate. */
+export function labelledCounter(measure: ReturnType<typeof passageCounterFor>): PassageCounter<AbortSignal> {
+  if (measure === null) {
+    return { mechanism: "quad-chars", count: (text) => Promise.resolve({ tokens: estimateTokens(text), mechanism: "quad-chars" }) };
+  }
+  return { mechanism: "endpoint", count: async (text, signal) => ({ tokens: await measure(text, signal), mechanism: "endpoint" }) };
 }
 
 export function createTokenLexicon(deps: { readonly fetch: typeof fetch; readonly snapshotStore: SnapshotStore }): TokenLexicon {

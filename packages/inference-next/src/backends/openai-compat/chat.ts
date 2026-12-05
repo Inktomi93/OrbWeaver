@@ -16,14 +16,14 @@ import type { Clock, ScheduleOp } from "@orb/kit/time";
 import { z } from "zod";
 import type { ChatResult, OpenAiCompatChatRequest, RateLimitSnapshot, Resolved, ResolvedChatKnobs } from "#contract";
 import { generationOf, ProviderError } from "#contract";
-import type { ChatCompletionsReasoningSpelling } from "#src/contract/compose.ts";
+import type { ChatCompletionsReasoningSpelling, ComposedTurn, ComposeRefusal } from "#src/contract/compose.ts";
 import type { ProviderLogger } from "#src/contract/http.ts";
 import type { ModelCall, OpenAiCompatChatDeps } from "#src/contract/openai-backend.ts";
 import type { StructuredPlan } from "#src/contract/structured.ts";
 import type { StreamDrain, WirePlan } from "#src/contract/v4.ts";
 import type { ExplicitCachePlan, OpenRouterRouting } from "#src/contract/wire.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
-import { plannedChatBody, requireComposedTurn } from "#src/plan/compose.ts";
+import { composeRefusalError, composeTurn, plannedChatBody } from "#src/plan/compose.ts";
 import { structuredChatResult } from "#src/plan/reply.ts";
 import type { SpelledSampling } from "#src/plan/sampling.ts";
 import { spellSampling } from "#src/plan/sampling.ts";
@@ -637,6 +637,50 @@ function ownServerRefusals(connection: Resolved): readonly ResolvedWarning[] {
       ];
 }
 
+/** One chat-completions turn as compose plans it, beside the cache policy and the prompt layout its ask read. */
+interface ChatCompletionsTurnPlan {
+  readonly anthropicRoute: boolean;
+  readonly policy: ReturnType<typeof resolveCachePolicy>;
+  readonly prefix: ReturnType<typeof prefixOptions>;
+  readonly plan: WirePlan;
+  readonly composed: ComposedTurn<"chat-completions"> | ComposeRefusal;
+}
+
+/** Compose a chat-completions turn without sending it. The runner sends this plan, and the route selector composes
+ *  the same plan to decide whether this route carries the turn, so both read one ask. */
+export function planChatCompletionsTurn(req: OpenAiCompatChatRequest): ChatCompletionsTurnPlan {
+  const { connection } = req;
+  const generation = generationOf(connection, `${connection.providerId} chat (${connection.model})`);
+  const dialect = effectiveDialectOf(connection);
+  const anthropicRoute = dialect === "openrouter" && isAnthropicModel(connection);
+  const policy = resolveCachePolicy({
+    context: cachePolicyContextOf(connection, dialect === "openrouter"),
+    generation,
+    preset: req.params.responseCache,
+    request: req.responseCache,
+    requestedDepth: req.cacheBreakpointDepth,
+    requestedRoleHandling: req.params.advanced?.roleHandling,
+  });
+  const prefix = prefixOptions(policy.plan, generation, anthropicRoute, req.chatId);
+  const plan = buildWirePlan({
+    systemPrompt: req.systemPrompt,
+    history: req.history,
+    splitSystem: prefix.splitSystem,
+  });
+  const composed = composeTurn("chat-completions", connection, generation, {
+    params: req.params,
+    posture: req.posture,
+    terminalToolsAttached: req.terminalToolsAttached,
+    formats: req.responseFormat === undefined ? undefined : [req.responseFormat],
+    tools: req.tools,
+    toolChoice: req.toolChoice,
+    endsOnAssistant: plan.endsOnAssistant,
+    prefillReasoning: req.prefillReasoning,
+    cache: policy,
+  });
+  return { anthropicRoute, policy, prefix, plan, composed };
+}
+
 /** Runs one chat-completions turn — the only api this wire speaks (`WIRE_DEFS["openai-compat"].apis`). */
 export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps: OpenAiCompatChatDeps): Promise<ChatResult> {
   const { connection } = req;
@@ -664,40 +708,15 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
     tap: undefined,
   };
   const secrets = resolvedScrubSet(connection);
-  const anthropicRoute = dialect === "openrouter" && isAnthropicModel(connection);
-  const policy = resolveCachePolicy({
-    context: cachePolicyContextOf(connection, dialect === "openrouter"),
-    generation,
-    preset: req.params.responseCache,
-    request: req.responseCache,
-    requestedDepth: req.cacheBreakpointDepth,
-    requestedRoleHandling: req.params.advanced?.roleHandling,
-  });
-  const prefix = prefixOptions(policy.plan, generation, anthropicRoute, req.chatId);
+  // Composed once per turn, never per attempt: a retry or the mandatory-reasoning replay must not warn twice.
+  const planned = planChatCompletionsTurn(req);
+  if (!planned.composed.ok) {
+    throw composeRefusalError(planned.composed, connection, label);
+  }
+  const { anthropicRoute, policy, prefix, plan } = planned;
+  const composed = planned.composed;
   const cachePlan = explicitCachePlan(policy.plan);
   const automaticCache = automaticCachePlan(policy.plan);
-  const plan = buildWirePlan({
-    systemPrompt: req.systemPrompt,
-    history: req.history,
-    splitSystem: prefix.splitSystem,
-  });
-  // Composed once per turn, never per attempt: a retry or the mandatory-reasoning replay must not warn twice.
-  const composed = requireComposedTurn(
-    "chat-completions",
-    connection,
-    {
-      params: req.params,
-      posture: req.posture,
-      terminalToolsAttached: req.terminalToolsAttached,
-      formats: req.responseFormat === undefined ? undefined : [req.responseFormat],
-      tools: req.tools,
-      toolChoice: req.toolChoice,
-      endsOnAssistant: plan.endsOnAssistant,
-      prefillReasoning: req.prefillReasoning,
-      cache: policy,
-    },
-    label,
-  );
   const { knobs, structured } = composed;
   const warnings: ResolvedWarning[] = [
     ...composed.warnings,

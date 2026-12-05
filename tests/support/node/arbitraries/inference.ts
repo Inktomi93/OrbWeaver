@@ -3,7 +3,7 @@
 //
 // This module is the registration the plan's test plan names: the record's properties cannot silently skip the package
 // if the module exists before they do. It draws two shapes. A generation capability VALUE, the input to
-// `valuesOf(factsOf(v))` and to the explain walk: every draw is a shape `generationCapabilitySchema` accepts, because a
+// `valuesOf(restate(floor, source, v))` and to the explain walk: every draw is a shape `generationCapabilitySchema` accepts, because a
 // generator that emits an invalid value would make a round-trip property vacuous rather than true. And a MODEL drawn as
 // its parts, with every spelling of it and its canonical key built from those parts: the expected key is assembled
 // here, never computed by the fold under test.
@@ -243,3 +243,20 @@ export const modelIdTexts: fc.Arbitrary<string> = fc.oneof(
     .map(([head, rest]) => `${head}${rest.map(([separator, fragment]) => `${separator}${fragment}`).join("")}`),
   fc.stringMatching(/^[A-Za-z0-9][A-Za-z0-9.:@/-]{0,40}$/u),
 );
+
+const PROSE_UNITS = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", " ", "k", "l", "m", "n", "o", "p", ".", ","] as const;
+
+/** Text from one of the estimate's two classes, or both: prose-like printable ASCII with spaces, or any code point
+ *  (accented, CJK, emoji, control, a lone surrogate). A run of one class beside a run of the other is where a count
+ *  that reads only part of the text drops. */
+const promptText = (minLength: number): fc.Arbitrary<string> =>
+  fc.oneof(
+    fc.string({ unit: fc.constantFrom(...PROSE_UNITS), minLength, maxLength: 300, size: "max" }),
+    fc.string({ unit: "binary", minLength, maxLength: 120, size: "max" }),
+    fc.string({ unit: "binary-ascii", minLength, maxLength: 300, size: "max" }),
+  );
+
+/** A prompt and a longer prompt that starts with it, so an extension can split or join a surrogate pair or a word. */
+export const promptExtensions: fc.Arbitrary<{ readonly prompt: string; readonly longer: string }> = fc
+  .tuple(promptText(0), promptText(1))
+  .map(([prompt, tail]) => ({ prompt, longer: `${prompt}${tail}` }));

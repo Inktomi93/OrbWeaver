@@ -44,6 +44,14 @@ export const MUTATION_TARGETS: readonly MutationTarget[] = [
     reason: "the capability fold: the tier order, the catalog miss, the budget-mode exception and the two derived leaves",
   },
   {
+    file: "packages/inference-next/src/capability/explain.ts",
+    reason: "the explainer: every leaf with its attempts, roles and cites, and the wire projection that marks only the record's own winner",
+  },
+  {
+    file: "packages/inference-next/src/capability/sources/sibling-route/openrouter.ts",
+    reason: "the sibling-route whitelist: the leaves another route's catalog may fill, the ones it never takes, and stated against estimated",
+  },
+  {
     file: "packages/inference-next/src/plan/compose.ts",
     reason:
       "the conflict table and the search that picks each turn's axes: every row, every fallback's justification, and the refusal that names the colliding axes",
@@ -57,6 +65,10 @@ export const MUTATION_TARGETS: readonly MutationTarget[] = [
     file: "packages/inference-next/src/plan/sampling.ts",
     reason:
       "the sampling planner: each api's carriage of a sampler, the row's body spelling with its envelope and stage order, and the drop warning for a sampler carried nowhere",
+  },
+  {
+    file: "packages/inference-next/src/route/select.ts",
+    reason: "the route a turn is sent on: the first offered route in row order that composes it, or the refusal that names every route",
   },
   { file: "packages/server/src/domain/chat/context.ts", reason: "the chat context and the subsystem ops it binds" },
   { file: "packages/server/src/domain/buddy/substrate/context.ts", reason: "the copy, trim and compaction arithmetic every step reads" },

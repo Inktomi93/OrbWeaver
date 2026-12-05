@@ -43,7 +43,6 @@ import { COMPOSE_AXES, CONFLICT_ROW_IDS } from "../contract/compose.ts";
 import { assertNever, ProviderError, SCHEMA_REJECTED_DETAIL } from "../contract/errors.ts";
 import type { ResolvedCachePolicy } from "../contract/resolve.ts";
 import type { Resolved } from "../contract/resolved.ts";
-import { generationOf } from "../contract/resolved.ts";
 import type { SamplingPlan } from "../contract/sampling.ts";
 import type { ChatPosture } from "../contract/side-gen.ts";
 import type { StructuredPlan, StructuredRefusal } from "../contract/structured.ts";
@@ -59,6 +58,8 @@ const ENABLE_THINKING_KEY = "enable_thinking";
 const THINKING_RUNS: readonly ReasoningTrait[] = ["unsent", "on", "manual-budget"];
 const CALLER_TOOLS: readonly ToolTrait[] = ["offered", "forced"];
 const STAMPED: readonly TurnTrait[] = ["continue-final-message", "prefix-flag"];
+// The Messages API thinks only when a turn asks it to, so an unsent thinking block is no thinking there.
+const ANTHROPIC_THINKING: readonly ReasoningTrait[] = ["on", "manual-budget"];
 const MANUAL_THINKING_REFUSES_FORCE = "manual extended thinking refuses a forced tool choice (the Messages API's tool-use docs)";
 
 /** What a route fact reads. */
@@ -130,6 +131,18 @@ const CONFLICT_TABLE: { readonly [Id in ConflictRowId]: ConflictRowBody } = {
     warning: "sdk_compatibility",
     reason: "message prefilling is incompatible with JSON outputs (`output_config.format`); the payload rides a tool",
     cause: "tools-with-prefill",
+  },
+  // Only a model that takes a prefill reaches `native-prefill` (the turns planner refuses the rest), and every such
+  // model refuses one while thinking is on: "On earlier models, you can't prefill the assistant response while
+  // thinking is on" (https://platform.claude.com/docs/en/build-with-claude/thinking, "Response prefill and forced
+  // tool use"). A model that cannot turn thinking off has no fallback, so the turn refuses.
+  "prefill-with-thinking": {
+    wires: ["anthropic-messages"],
+    fact: "any-route",
+    when: { turns: ["native-prefill"], reasoning: ANTHROPIC_THINKING },
+    yields: ["reasoning"],
+    warning: "reasoning_dropped_for_prefill",
+    reason: "this model refuses an assistant prefill while thinking is on, so thinking is off for this turn",
   },
   "reasoning-forbids-tools": {
     wires: WIRES,
@@ -548,16 +561,6 @@ export function fallbackWarning(fallback: Fallback): ComposedTurn<ChatApi>["warn
   };
 }
 
-/** {@link composeTurn}, or a typed refusal before any byte goes out: a planner's own reasons, or the axes that
- *  collided and the structured violations the client maps. */
-export function requireComposedTurn<A extends ChatApi>(api: A, connection: Resolved, ask: ComposeAsk, label: string): ComposedTurn<A> {
-  const turn = composeTurn(api, connection, generationOf(connection, label), ask);
-  if (turn.ok) {
-    return turn;
-  }
-  throw composeRefusalError(turn, connection, label);
-}
-
 /** What a `/chat/completions` turn tells the body shaper: the stamp, and the template switches the compatible
  *  transport spells (OpenRouter's block carries none). */
 export function plannedChatBody(turn: ComposedTurn<"chat-completions">): PlannedChatBody {
@@ -575,23 +578,26 @@ export function plannedChatBody(turn: ComposedTurn<"chat-completions">): Planned
 
 /** The refusal as the one error class every backend throws. */
 export function composeRefusalError(refusal: ComposeRefusal, connection: Pick<Resolved, "model">, label: string): ProviderError {
-  const refused = refusal.refused.flatMap((entry) => entry.reasons);
-  if (refused.length > 0 && refusal.violations.length === 0) {
-    return new ProviderError({ kind: "invalid", retryable: false, message: `${label}: ${refused.join("; ")}`, model: connection.model });
-  }
-  const collided = refusal.collisions.map((collision) => `${collision.axes.join(" × ")}: ${collision.reason}`);
-  const described = refusal.violations.map(describeWireSchemaViolation);
-  const message =
-    collided.length > 0
-      ? `${label}: this turn's axes collide on this route — ${collided.join("; ")}`
-      : `${label}: the structured request does not fit this model — ${described.join("; ")}`;
   return new ProviderError({
     kind: "invalid",
     retryable: false,
-    message,
+    message: `${label}: ${composeRefusalReason(refusal)}`,
     model: connection.model,
     ...(refusal.violations.length > 0 ? { detail: SCHEMA_REJECTED_DETAIL, violations: refusal.violations } : {}),
   });
+}
+
+/** Why one route refused the turn: a planner's own reasons, the axes that collided, or the structured violations. */
+export function composeRefusalReason(refusal: ComposeRefusal): string {
+  const refused = refusal.refused.flatMap((entry) => entry.reasons);
+  if (refused.length > 0 && refusal.violations.length === 0) {
+    return refused.join("; ");
+  }
+  const collided = refusal.collisions.map((collision) => `${collision.axes.join(" × ")}: ${collision.reason}`);
+  if (collided.length > 0) {
+    return `this turn's axes collide on this route — ${collided.join("; ")}`;
+  }
+  return `the structured request does not fit this model — ${refusal.violations.map(describeWireSchemaViolation).join("; ")}`;
 }
 
 /** A one-format preview of the structured plan under the turn's reasoning posture, through the same conflict rows a

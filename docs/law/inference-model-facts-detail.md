@@ -552,7 +552,7 @@ targets it touched, and a zero-kill exit is a violation.
    dashed and dated spelling of one model lands on one key, and two known-distinct pairs never collide
    (a `-free` variant with its paid model, a preview with its GA id). The negative half is the
    valuable one.
-2. **The projection round-trips at runtime** — `valuesOf(factsOf(v))` deep-equals `v` for a generated
+2. **The projection round-trips at runtime** — `valuesOf(restate(floor, source, v))` deep-equals `v` for a generated
    capability. The generated value *is* the expected one, so this does not trip
    `no-subject-derived-expected`.
 3. **Explain covers every leaf** — for a generated block, the walk yields exactly one fact per schema
