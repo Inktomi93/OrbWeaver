@@ -533,6 +533,13 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
   const warmAgentSdk = async (identity: SpawnIdentity): Promise<void> => {
     await warmAgentSdkCatalog(identity);
   };
+  // A draft listing is the owner's check of the key itself, so it asks the daemon every time: a held success would list
+  // a key the account has since refused, or one cleared after a revoke, as healthy. A success is still held for the
+  // resolves that follow, and a refusal leaves nothing of the earlier answer held.
+  const listAgentSdkCatalog = async (identity: SpawnIdentity): Promise<MirrorWarm<AgentSdkModel[]>> => {
+    agentSdkCatalog({ ownerId: identity.ownerId, provider: identity.provider, credentialId: identity.credential.credentialId })?.invalidate();
+    return await warmAgentSdkCatalog(identity);
+  };
   const warmDetect = async (connection: UserConnection, provider: ProviderDef, secret: string | null): Promise<boolean> => {
     const baseUrl = detectionUrl(provider, connection);
     if (baseUrl === null) {
@@ -607,8 +614,8 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
       deps.log.warn(fields, message);
     },
     warmOpenRouter: warmOpenRouterCatalog,
-    get warmAgentSdk(): typeof warmAgentSdkCatalog | undefined {
-      return built.agentSdk === undefined ? undefined : warmAgentSdkCatalog;
+    get listAgentSdk(): typeof listAgentSdkCatalog | undefined {
+      return built.agentSdk === undefined ? undefined : listAgentSdkCatalog;
     },
     listModels: diagnostics.listModels,
   });
