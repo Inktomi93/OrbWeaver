@@ -1,6 +1,6 @@
 import { connectionsKeysSection, connectionsListSection } from "@orb/client/features/credentials";
 import type { AppearanceSettings } from "@orb/contracts/settings/appearance";
-import { CtAppearanceChannels, CtClientProviders } from "@orb/testkit/browser";
+import { CtAppearanceChannels, CtClientProviders, CtUserBus } from "@orb/testkit/browser";
 import { Container } from "@orb/ui/layout";
 import type { ReactElement } from "react";
 
@@ -11,6 +11,17 @@ export function ConnectionActionGroupsStory({ width, appearance }: { readonly wi
       <CtAppearanceChannels settings={appearance}>
         <Container style={{ inlineSize: width }}>{connectionsListSection.body("connection-action-subject")}</Container>
       </CtAppearanceChannels>
+    </CtClientProviders>
+  );
+}
+
+/** The same contribution under the user bus the app root wires, so a server event reaches the reads it invalidates. */
+export function ConnectionEditorBusStory({ width }: { readonly width: number }): ReactElement {
+  return (
+    <CtClientProviders>
+      <CtUserBus>
+        <Container style={{ inlineSize: width }}>{connectionsListSection.body("connection-action-subject")}</Container>
+      </CtUserBus>
     </CtClientProviders>
   );
 }

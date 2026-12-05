@@ -25,6 +25,8 @@ import { fetchAnthropicModels } from "./backends/anthropic-messages/index.ts";
 import { createWireCaptureScope } from "./backends/http/capture-scope.ts";
 import { cachePolicyContextOf, responseReplaySupportedFor } from "./backends/http/response-cache.ts";
 import { NO_PROVIDER_SECRETS, resolvedScrubSet } from "./backends/http/sanitize.ts";
+import type { ProxyReadiness } from "./backends/openai-compat/tokenize-copy.ts";
+import { TOKENIZER_GATE_REASONS } from "./backends/openai-compat/tokenize-copy.ts";
 import { measureTokensFor, tokenTargetOf } from "./backends/openai-compat/tokens.ts";
 import { createProviderRegistry } from "./backends/providers.ts";
 import { scrubbedReason } from "./backends/wire/model-listing.ts";
@@ -203,22 +205,6 @@ function requireOwned(ownerId: UserId, connectionId: UserConnection["id"], reque
     throw connectionNotFound(connectionId);
   }
 }
-
-/** Why an editor read behind a proxy tokenized nothing: dialling the model's own server would start it. */
-const TOKENIZER_NOT_LOADED = "the model is not loaded, so its tokenizer is unavailable";
-/** Why an editor read behind a proxy tokenized nothing when the proxy did not say whether the model is loaded. */
-const TOKENIZER_PROXY_SILENT = "the proxy did not answer whether the model is loaded, so its tokenizer is unavailable";
-
-/** What a proxy said about one model when asked: loaded, not loaded, or nothing at all. */
-const PROXY_READINESS = ["ready", "stopped", "silent"] as const;
-type ProxyReadiness = (typeof PROXY_READINESS)[number];
-
-/** Why a word's tokenize request is not sent, for each answer the proxy gave; a ready model sends it. */
-const TOKENIZER_GATE_REASONS: Record<ProxyReadiness, string | undefined> = {
-  ready: undefined,
-  stopped: TOKENIZER_NOT_LOADED,
-  silent: TOKENIZER_PROXY_SILENT,
-};
 
 // A proxy's per-model answers (its models' servers and their lists) live under its root, so forgetting the proxy's URL
 // forgets them too.

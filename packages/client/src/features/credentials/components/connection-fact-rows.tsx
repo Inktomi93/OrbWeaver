@@ -20,7 +20,7 @@ import type { DeclaredCapability } from "@orb/contracts/inference";
 import { Button } from "@orb/ui/button";
 import { Field } from "@orb/ui/field";
 import { Input } from "@orb/ui/input";
-import { Row, Stack } from "@orb/ui/layout";
+import { Grid, Row, Stack } from "@orb/ui/layout";
 import { Select } from "@orb/ui/select";
 import { Switch } from "@orb/ui/switch";
 import { Text } from "@orb/ui/text";
@@ -73,7 +73,7 @@ export function AssumedRowsGloss({ rows }: { readonly rows: readonly FactRow[] }
 
 export function FactRowList({ rows, busy, onOverride, onReset, note, rowRef }: FactRowListProps): ReactElement {
   return (
-    <Stack gap="row">
+    <Grid cols="factTrack" gap="row" data-slot="connection-fact-list">
       {rows.map((row) => (
         <FactRowView
           key={factRowId(row.keys)}
@@ -85,7 +85,7 @@ export function FactRowList({ rows, busy, onOverride, onReset, note, rowRef }: F
           rowRef={rowRef}
         />
       ))}
-    </Stack>
+    </Grid>
   );
 }
 
@@ -102,87 +102,91 @@ function FactRowView({ row, busy, onOverride, onReset, note, rowRef }: { readonl
     }
   }, [editing]);
 
+  const details = row.needs !== undefined || note !== undefined || editing;
   return (
-    // The row STACKS below the container's `lg` step (512px): the mono key takes its own line, the value and
-    // source follow, and the action moves to a right-aligned line of its own. Measured on the mock at 486:
-    // a 172px key basis + a mono value + a control-height button cannot share a 462px content line without
-    // the source wrapping to three.
+    // The row spans the list's three tracks and re-exposes them, so its value starts at the list's one value edge. Below
+    // the container step the tracks fold to one column: the mono key takes its own line, the value and source follow,
+    // and the action moves to a right-aligned line of its own.
     // Focusable by script only: a confirm that closes over this row returns focus to the row, not to its first button.
-    <Stack
+    <Grid
+      align="start"
+      className="col-span-full grid-cols-subgrid"
       data-slot="connection-fact-row"
       data-fact={factRowId(row.keys)}
       data-overridden={row.overridden}
-      gap="tight"
+      gapBlock="tight"
+      minWidth="shrinks"
       ref={(node): void => rowRef?.(factRowId(row.keys), node)}
       tabIndex={-1}
     >
-      <Row align="start" gap="field" justify="between" stackBelow="cq-32" alignBelow="stretch-cq-32">
-        <Text className="shrink-0" voice="code">
-          {row.name}
+      <Text voice="code">{row.name}</Text>
+      <Stack data-slot="connection-fact-value" minWidth="shrinks" gap="tight">
+        <Text tone={row.overridden ? "info" : undefined} voice="label">
+          {row.value}
         </Text>
-        <Stack minWidth="shrinks" grow="fill" gap="tight">
-          <Text tone={row.overridden ? "info" : undefined} voice="label">
-            {row.value}
-          </Text>
-          <Text voice="gloss">{row.source}</Text>
-        </Stack>
-        <Row className="shrink-0" endBelow="cq-32" gap="field">
-          {edit.kind === "switch" ? (
-            // The switch is the whole control: on declares the capability, off removes the declaration, so it needs no editor and no Reset.
-            // A write in flight makes it read-only, not disabled: a disabled switch drops keyboard focus to the page, and Space could not undo the change.
-            <Switch
-              aria-label={row.name}
-              checked={row.draft === "true"}
-              className="shrink-0"
-              readOnly={busy}
-              onCheckedChange={(checked): void => (checked ? onOverride(row, edit.on) : onReset(row))}
-            />
-          ) : null}
-          {row.overridden && edit.kind !== "switch" ? (
-            <DestructiveAction
-              confirm={{ confirmLabel: FACT_RESET_VERB, description: "Your override is removed.", title: `Reset ${row.name}?` }}
-              onConfirm={(): void => onReset(row)}
-              trigger={
-                <Button aria-label={factResetName(row.name)} disabled={busy} variant="ghost" size="sm">
-                  {FACT_RESET_VERB}
-                </Button>
-              }
-            />
-          ) : null}
-          {row.overridden || row.setElsewhere === true || edit.kind === "switch" ? null : (
-            // Disabled while the editor is open or a write is in flight, yet focusable: native `disabled` drops focus to the page, so
-            // Enter on Override would leave a keyboard user with nowhere for Esc to land.
-            <Button
-              aria-label={factOverrideName(row.name)}
-              disabled={busy || editing}
-              focusableWhenDisabled={true}
-              variant="ghost"
-              onClick={(): void => setEditing(true)}
-              ref={overrideButton}
-              size="sm"
-            >
-              Override
-            </Button>
-          )}
-        </Row>
+        <Text voice="gloss">{row.source}</Text>
+      </Stack>
+      <Row endBelow="cq-32" gap="field">
+        {edit.kind === "switch" ? (
+          // The switch is the whole control: on declares the capability, off removes the declaration, so it needs no editor and no Reset.
+          // A write in flight makes it read-only, not disabled: a disabled switch drops keyboard focus to the page, and Space could not undo the change.
+          <Switch
+            aria-label={row.name}
+            checked={row.draft === "true"}
+            className="shrink-0"
+            readOnly={busy}
+            onCheckedChange={(checked): void => (checked ? onOverride(row, edit.on) : onReset(row))}
+          />
+        ) : null}
+        {row.overridden && edit.kind !== "switch" ? (
+          <DestructiveAction
+            confirm={{ confirmLabel: FACT_RESET_VERB, description: "Your override is removed.", title: `Reset ${row.name}?` }}
+            onConfirm={(): void => onReset(row)}
+            trigger={
+              <Button aria-label={factResetName(row.name)} disabled={busy} variant="ghost" size="sm">
+                {FACT_RESET_VERB}
+              </Button>
+            }
+          />
+        ) : null}
+        {row.overridden || row.setElsewhere === true || edit.kind === "switch" ? null : (
+          // Disabled while the editor is open or a write is in flight, yet focusable: native `disabled` drops focus to the page, so
+          // Enter on Override would leave a keyboard user with nowhere for Esc to land.
+          <Button
+            aria-label={factOverrideName(row.name)}
+            disabled={busy || editing}
+            focusableWhenDisabled={true}
+            variant="ghost"
+            onClick={(): void => setEditing(true)}
+            ref={overrideButton}
+            size="sm"
+          >
+            Override
+          </Button>
+        )}
       </Row>
-      {row.needs === undefined ? null : <Text voice="gloss">{row.needs}</Text>}
-      {note?.content}
-      {editing ? (
-        <FactOverrideEditor
-          row={row}
-          busy={busy}
-          onCancel={(): void => {
-            leftByCancel.current = true;
-            setEditing(false);
-          }}
-          onCommit={(value): void => {
-            setEditing(false);
-            onOverride(row, value);
-          }}
-        />
+      {details ? (
+        // What the row needs, the server's note and the open editor read across the whole row, under all three tracks.
+        <Stack className="col-span-full" gap="tight">
+          {row.needs === undefined ? null : <Text voice="gloss">{row.needs}</Text>}
+          {note?.content}
+          {editing ? (
+            <FactOverrideEditor
+              row={row}
+              busy={busy}
+              onCancel={(): void => {
+                leftByCancel.current = true;
+                setEditing(false);
+              }}
+              onCommit={(value): void => {
+                setEditing(false);
+                onOverride(row, value);
+              }}
+            />
+          ) : null}
+        </Stack>
       ) : null}
-    </Stack>
+    </Grid>
   );
 }
 

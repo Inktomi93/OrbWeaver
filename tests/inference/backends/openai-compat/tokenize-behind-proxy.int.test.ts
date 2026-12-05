@@ -3,7 +3,7 @@
 // no tokenize route. Each tokenize consumer is here: a turn's word bias, phrase ban and passage counter tokenize there
 // with no check, because the turn is about to start the model anyway; the logit-bias editor and a preview's passage
 // counter have no turn behind them, so they ask the proxy before each request and never start a stopped model. The
-// editor tells a stopped model from a proxy that did not answer.
+// editor names what the proxy answered for each word it kept back.
 
 import type { TokenizeResult } from "@orb/contracts/inference";
 import { BUILTIN_PROVIDERS, primaryRoute, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
@@ -15,6 +15,8 @@ import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { openAiServer, recordRequest, toyIds, toyPieces, vllmTokenizeResponse } from "@orb/testkit/node/helpers";
 import { z } from "zod";
+import type { ProxyReadiness } from "#inference/backends/openai-compat/tokenize-copy.ts";
+import { TOKENIZER_GATE_REASONS } from "#inference/backends/openai-compat/tokenize-copy.ts";
 import { createRuntimeRoot, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const BASE_URL = "http://box.local:8703/v1";
@@ -52,7 +54,7 @@ async function proxied(stack: AsyncDisposableStack, turns: number): Promise<Prox
   const chats: RecordedRequest[] = [];
   // biome-ignore lint/nursery/useDisposables: stack.use registers disposal on the caller's `await using` stack.
   const chat = stack.use(openAiServer(chats, () => ({}), turns));
-  let running: "ready" | "stopped" | "silent" = "ready";
+  let running: ProxyReadiness = "ready";
   let shift = 0;
   const root = stack.use(
     await createRuntimeRoot({
@@ -223,20 +225,22 @@ test("the logit-bias editor asks the proxy before each word it tokenizes at the 
   expect(count("/running")).toBe(words.length);
 });
 
-test("the logit-bias editor names a proxy that did not answer apart from a model the proxy stopped", async () => {
-  const reasonWhen = async (proxy: (subject: Proxied) => void): Promise<string | undefined> => {
-    await using stack = new AsyncDisposableStack();
-    const subject = await proxied(stack, 0);
-    proxy(subject);
-    const [word] = (await editorLookup(subject)).result.words;
-    return word?.ok === false ? word.reason : undefined;
-  };
-  const stopped = await reasonWhen((subject) => subject.stop());
-  const silent = await reasonWhen((subject) => subject.silence());
+type UnreadyAnswer = Exclude<ProxyReadiness, "ready">;
 
-  expect(stopped).toBeDefined();
-  expect(silent).toBeDefined();
-  expect(silent).not.toBe(stopped);
+/** How the proxy is made to give each answer that keeps a word from its model's server. */
+const GIVE_ANSWER: Readonly<Record<UnreadyAnswer, (subject: Proxied) => void>> = {
+  stopped: (subject) => subject.stop(),
+  silent: (subject) => subject.silence(),
+};
+const UNREADY_ANSWERS = ["stopped", "silent"] as const satisfies readonly UnreadyAnswer[];
+
+test.for(UNREADY_ANSWERS)("the logit-bias editor says why a word is not tokenized when the proxy answers %s", async (answer) => {
+  await using stack = new AsyncDisposableStack();
+  const subject = await proxied(stack, 0);
+  GIVE_ANSWER[answer](subject);
+  const [word] = (await editorLookup(subject)).result.words;
+
+  expect(word).toMatchObject({ ok: false, word: WORD, reason: TOKENIZER_GATE_REASONS[answer] });
 });
 
 test("Inspect drops the words the model's own server tokenized, so the editor asks the reloaded server again", async () => {

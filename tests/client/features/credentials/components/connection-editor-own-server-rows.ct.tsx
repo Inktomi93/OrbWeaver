@@ -3,7 +3,8 @@
 // switches that write the connection's declared quirks and say what the server needs, the envelope is offered only to a
 // server the row speaks as vLLM, a typed value that is no number is refused where it is typed and kept, a connection with no
 // vector space is never held for a rebuild confirm, and Esc leaves the open editor. The own-server rows read together
-// under one heading and name each other, and an enum fact's editor offers each option by its plain name.
+// under one heading and name each other, an enum fact's editor offers each option by its plain name, and every fact
+// row's value starts at one left edge across all the pane's fact lists at both width ends.
 
 import { factRowId } from "@orb/client/lib";
 import { MODEL_INFO_APIS } from "@orb/contracts/inference";
@@ -274,3 +275,35 @@ test("the model info API row reads its server by name, and its editor offers eve
   const options = page.getByRole("option");
   await expect(options).toHaveText(MODEL_INFO_APIS.map((api) => MODEL_INFO_API_LABELS[api]));
 });
+
+/** The pane at both width ends: folded to one column, where a value starts at its row's own edge, and on the tracks. */
+const EDITOR_WIDTHS = [
+  { width: 390, folded: true },
+  { width: 960, folded: false },
+] as const;
+
+for (const { width, folded } of EDITOR_WIDTHS) {
+  test(`at ${String(width)} px every fact row's value starts at one left edge, across every fact list in the pane`, async ({ mount, page }) => {
+    await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 17) });
+    const caller = await root.internalCallerFor(root.ownerId);
+    await seed(caller);
+    await routeTrpc(page, serveCorpusProcedures(caller, READS));
+    await mount<typeof ConnectionActionGroupsStory>(STORY, { width, appearance: appearanceSettingsSchema.parse({}) });
+    await openAdvanced(page, VLLM_LABEL);
+    await expect(rowAt(page, ANTISLOP_ROW)).toBeVisible();
+
+    const edges = await page.locator('[data-slot="connection-fact-row"]').evaluateAll((rows) => {
+      const lists = [...document.querySelectorAll('[data-slot="connection-fact-list"]')];
+      return rows.map((row) => ({
+        row: row.getBoundingClientRect().left,
+        value: row.querySelector('[data-slot="connection-fact-value"]')?.getBoundingClientRect().left ?? Number.NaN,
+        list: lists.findIndex((list) => list.contains(row)),
+      }));
+    });
+    // The rows come from more than one list: the declared facts, the quirks and the own-server group are separate grids.
+    expect(new Set(edges.map((edge) => edge.list)).size).toBeGreaterThan(2);
+    expect(new Set(edges.map((edge) => Math.round(edge.value))).size).toBe(1);
+    // The control: folded, a value starts at its row's edge; on the tracks, it starts past the name beside it.
+    expect(edges.map((edge) => edge.value - edge.row > 1)).toEqual(edges.map(() => !folded));
+  });
+}
