@@ -8,12 +8,15 @@ import { createServerHarness } from "@orb/testkit/node/composed";
 import { SECRET_BOX_TEST_KEY } from "@orb/testkit/node/helpers";
 import { vi } from "vitest";
 import {
+  clearedRevokedKeyListsLive,
+  keyRefusedAfterSuccessListsRefused,
   ownerFailureStaysWithOwner,
   ownerKeysSeeTheirOwnCatalog,
   ownersSeeTheirOwnCatalog,
   refreshAsksEveryKeyAgain,
   refusedKeyNeverListsOnAnotherOwnersSuccess,
   refusedTokenNeverListsOnOwnersOtherToken,
+  removedKeyDropsOnlyItsStoredRow,
   replacedKeyListsAfresh,
   replacedKeySnapshotDoesNotOutliveRestart,
   replacedSharedTokenListsAfresh,
@@ -140,6 +143,18 @@ test("replacing an API key clears its cached listing", async () => {
 
 test("a replaced key's stored listing is not read after a restart", async () => {
   await expect(replacedKeySnapshotDoesNotOutliveRestart(createServerHarness)).resolves.toBeUndefined();
+});
+
+test("a key the account refuses after one good listing lists as refused", async () => {
+  await expect(keyRefusedAfterSuccessListsRefused(createServerHarness)).resolves.toBeUndefined();
+});
+
+test("a revoked key cleared by its owner lists from a live ask, not the success held before the revoke", async () => {
+  await expect(clearedRevokedKeyListsLive(createServerHarness)).resolves.toBeUndefined();
+});
+
+test("removing a key deletes only that key's stored catalog row", async () => {
+  await expect(removedKeyDropsOnlyItsStoredRow(createServerHarness)).resolves.toBeUndefined();
 });
 
 test("an operator refresh asks every key again, in the running process and after a restart", async () => {

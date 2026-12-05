@@ -199,6 +199,69 @@ export async function replacedKeySnapshotDoesNotOutliveRestart(rootFor: RootFor)
   expect(await draftListing(restarted, key)).toMatchObject({ listed: true, models: [{ id: "opus" }] });
 }
 
+/** A saved key's draft listing asks the daemon every time: a key the account refuses after one good listing lists as
+ *  refused, never from its own held success. */
+export async function keyRefusedAfterSuccessListsRefused(rootFor: RootFor): Promise<void> {
+  await using listing = physicalSdkScenario({ models: FIRST_MODELS });
+  await using refusing = physicalSdkScenario({ catalogError: SECOND_REFUSAL });
+  // The key's daemon answer, swapped between reads: the account refuses the key once it has listed.
+  const answers = new Map([[FIRST_SECRET, listing.spawn]]);
+  await using root = await rootFor({ secretBoxKey: SECRET_BOX_TEST_KEY, sdkSpawn: perCredentialSpawn(answers), startJobs: false });
+  const key = await savedKey(root, root.ownerId, "apiKey", FIRST_SECRET);
+  expect(await draftListing(root, key)).toMatchObject({ listed: true, models: [{ id: "sonnet" }] });
+
+  answers.set(FIRST_SECRET, refusing.spawn);
+  expect(await draftListing(root, key)).toMatchObject({ listed: false, reason: expect.stringContaining(SECOND_REFUSAL) });
+}
+
+/** A key the owner revoked and then cleared lists from a live ask, never from the success held before the revoke. */
+export async function clearedRevokedKeyListsLive(rootFor: RootFor): Promise<void> {
+  await using listing = physicalSdkScenario({ models: FIRST_MODELS });
+  await using refusing = physicalSdkScenario({ catalogError: SECOND_REFUSAL });
+  const answers = new Map([[FIRST_SECRET, listing.spawn]]);
+  await using root = await rootFor({ secretBoxKey: SECRET_BOX_TEST_KEY, sdkSpawn: perCredentialSpawn(answers), startJobs: false });
+  const principal = await root.principalFor(root.ownerId);
+  const key = await savedKey(root, root.ownerId, "apiKey", FIRST_SECRET);
+  expect(await draftListing(root, key)).toMatchObject({ listed: true, models: [{ id: "sonnet" }] });
+
+  await root.services.credentials.markRevokedByUser({ principal, credentialId: key.credentialId });
+  answers.set(FIRST_SECRET, refusing.spawn);
+  await root.services.credentials.clearRevoked({ principal, credentialId: key.credentialId });
+  expect(await draftListing(root, key)).toMatchObject({ listed: false, reason: expect.stringContaining(SECOND_REFUSAL) });
+}
+
+/** The stored catalog rows that name a key, read through the admin settings list. */
+async function storedCatalogRowsOf(root: ServerTestHarness, key: OwnedKey): Promise<readonly string[]> {
+  const admin = await root.internalCallerFor(root.ownerId);
+  const { rows } = await admin.settings.listGlobalSettings();
+  return rows.map((row) => row.key).filter((stored) => stored.includes(key.credentialId));
+}
+
+/** Removing a key deletes its stored catalog row and only its own, even while another token keeps the shared runtime
+ *  directory. */
+export async function removedKeyDropsOnlyItsStoredRow(rootFor: RootFor): Promise<void> {
+  await using first = physicalSdkScenario({ models: FIRST_MODELS });
+  await using second = physicalSdkScenario({ models: SECOND_MODELS });
+  const sdkSpawn = perCredentialSpawn(
+    new Map([
+      [FIRST_SECRET, first.spawn],
+      [SECOND_SECRET, second.spawn],
+    ]),
+  );
+  await using root = await rootFor({ secretBoxKey: SECRET_BOX_TEST_KEY, sdkSpawn, startJobs: false });
+  const removed = await savedKey(root, root.ownerId, "oauthToken", FIRST_SECRET);
+  const kept = await savedKey(root, root.ownerId, "oauthToken", SECOND_SECRET);
+  expect(await draftListing(root, removed)).toMatchObject({ listed: true });
+  expect(await draftListing(root, kept)).toMatchObject({ listed: true });
+  // Positive control: each listing stored one row naming its own key.
+  expect((await storedCatalogRowsOf(root, removed)).length).toBe(1);
+  expect((await storedCatalogRowsOf(root, kept)).length).toBe(1);
+
+  await root.services.credentials.remove({ principal: await root.principalFor(root.ownerId), credentialId: removed.credentialId });
+  expect(await storedCatalogRowsOf(root, removed)).toEqual([]);
+  expect((await storedCatalogRowsOf(root, kept)).length).toBe(1);
+}
+
 /** An operator refresh drops every held catalog and every stored snapshot, so the next read asks its key again, in the
  *  running process and in a restarted one that never read the scope. */
 export async function refreshAsksEveryKeyAgain(rootFor: RootFor): Promise<void> {
@@ -246,7 +309,7 @@ export async function refusedTokenNeverListsOnOwnersOtherToken(rootFor: RootFor)
 }
 
 /** Replacing a subscription token drops what the old secret listed even while another token keeps the shared runtime
- *  directory, so the next read asks the new secret. */
+ *  directory, so the next resolve and the next listing ask the new secret. */
 export async function replacedSharedTokenListsAfresh(rootFor: RootFor): Promise<void> {
   await using first = physicalSdkScenario({ models: FIRST_MODELS });
   await using second = physicalSdkScenario({ models: SECOND_MODELS });
@@ -263,5 +326,7 @@ export async function replacedSharedTokenListsAfresh(rootFor: RootFor): Promise<
   expect(await draftListing(root, token)).toMatchObject({ listed: true, models: [{ id: "sonnet" }] });
 
   await root.services.credentials.replace({ principal: await root.principalFor(root.ownerId), credentialId: token.credentialId, key: SECOND_SECRET });
+  // A resolve warms through the held catalog, unlike a listing, so only the replace's release makes it ask the new secret.
+  expect(await resolvedModel(root, token, "opus")).toBe("claude-opus-4-1");
   expect(await draftListing(root, token)).toMatchObject({ listed: true, models: [{ id: "opus" }] });
 }
