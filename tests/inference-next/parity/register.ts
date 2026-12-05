@@ -256,7 +256,21 @@ export const DIVERGENCE_REGISTER: readonly RegisterEntry[] = [
     // factory writes it, and the new package's own case pins that (`openai-native-chat.int.test.ts`).
     observable: {
       kind: "no-surface",
-      why: "the difference is which factory builds the route, not what the body says: the cache trio and a row-stated service tier reach the chat body on both, and nothing states a logit bias, user or prediction yet",
+      why: "the difference is which factory builds the route, not what the body says: the cache trio, a row-stated service tier and a preset's logit bias reach the chat body on both, and nothing states a user or prediction yet",
     },
+  },
+  {
+    item: 4756,
+    fixture:
+      "an OpenAI-row chat turn that states temperature, top-p and both penalties on a reasoning model, a tool carrying a schema OpenAI's grammar refuses, and a row-stated service tier",
+    expected:
+      "the samplers the model's id says it refuses never leave and each is named in an `sdk_unsupported_setting` warning; the tool's schema is rewritten for OpenAI's grammar and a compatibility warning names what was removed; a row-stated service tier reaches the body as the row states it, because the SDK's tier gate reads an option this package never sets",
+    source:
+      "`@ai-sdk/openai@4.0.99`'s chat model: `getOpenAILanguageModelCapabilities` and `getArgs` (sampler removal and the tier gate) and `normalizeOpenAIJsonSchema` (`propertyNames`, lookaround `pattern`, singleton `allOf` references)",
+    old: {
+      kind: "still-differs",
+      why: "the old package builds this route with the compatible factory, which applies none of these gates: every sampler and the schema go out as stated and no warning names a thing; it is frozen",
+    },
+    observable: { kind: "fixture" },
   },
 ];

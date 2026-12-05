@@ -4,9 +4,12 @@
 // for the whole request. The rates are the vendors' own pages read 2026-12-04: developers.openai.com/api/docs/pricing
 // (above 272K), ai.google.dev/gemini-api/docs/pricing (Gemini 3.1 Pro above 200k) and
 // platform.claude.com/docs/en/about-claude/pricing (Claude Haiku 5.5 above 100,000).
+// A route the vendor prices flat carries one set of rates at every prompt length, read from the same pages on the same date,
+// and a turn on it records an estimated cost from them.
 import { ratesFor } from "@orb/contracts/inference";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
+import { driveChat } from "../../conformance/runtime.fixtures.ts";
 import { createRuntimeRoot, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 interface Rates {
@@ -76,8 +79,152 @@ test("a price the user declares outranks the curated one, and a model the vendor
   const own = await wireConnection(root, { task: "chat", providerId: "openai", model: "gpt-5.5", declaredFeatures: { pricing: declared } });
   expect(own.features.pricing).toEqual(declared);
 
-  const flat = await wireConnection(root, { task: "chat", providerId: "openai", model: "gpt-5.4-mini" });
-  expect(flat.features.pricing).toBeUndefined();
+  // The vendor's pricing page lists no gpt-4.1-nano, so no curated row names it.
+  const unpriced = await wireConnection(root, { task: "chat", providerId: "openai", model: "gpt-4.1-nano" });
+  expect(unpriced.features.pricing).toBeUndefined();
+});
+
+// Each vendor's Standard rates per 1M tokens, as its page lists them, 2026-12-04.
+type OpenAiRow = readonly [model: string, input: number, output: number, cacheRead?: number];
+type ClaudeRow = readonly [model: string, input: number, output: number, cacheRead: number, cacheWrite: number];
+type GeminiRow = readonly [model: string, input: number, output: number, cacheRead: number];
+
+const OPENAI_FLAT: readonly OpenAiRow[] = [
+  ["gpt-5.4-mini", 0.75, 4.5, 0.075],
+  ["gpt-5.4-nano", 0.2, 1.25, 0.02],
+  ["gpt-5.2", 1.75, 14, 0.175],
+  ["gpt-5.2-pro", 21, 168],
+  ["gpt-5.1", 1.25, 10, 0.125],
+  ["gpt-5", 1.25, 10, 0.125],
+  ["gpt-5-mini", 0.25, 2, 0.025],
+  ["gpt-5-nano", 0.05, 0.4, 0.005],
+  ["gpt-5-pro", 15, 120],
+  ["gpt-4.1", 2, 8, 0.5],
+  ["gpt-4.1-mini", 0.4, 1.6, 0.1],
+  ["gpt-4o", 2.5, 10, 1.25],
+  ["gpt-4o-mini", 0.15, 0.6, 0.075],
+  ["o3-pro", 20, 80],
+  ["o3", 2, 8, 0.5],
+];
+
+// The cache-hit rate is 0.025x input on Fable and Mythos 5.1 and 5.2, 0.05x on Opus 5.5 and Sonnet 5.5, 0.1x elsewhere.
+const CLAUDE_FLAT: readonly ClaudeRow[] = [
+  ["claude-fable-5-2", 8, 40, 0.2, 10],
+  ["claude-mythos-5-2", 8, 40, 0.2, 10],
+  ["claude-fable-5-1", 10, 50, 0.25, 12.5],
+  ["claude-mythos-5-1", 10, 50, 0.25, 12.5],
+  ["claude-fable-5", 10, 50, 1, 12.5],
+  ["claude-mythos-5", 10, 50, 1, 12.5],
+  ["claude-opus-5-5", 4, 20, 0.2, 5],
+  ["claude-opus-5", 5, 25, 0.5, 6.25],
+  ["claude-opus-4-8", 5, 25, 0.5, 6.25],
+  ["claude-opus-4-7", 5, 25, 0.5, 6.25],
+  ["claude-opus-4-6", 5, 25, 0.5, 6.25],
+  ["claude-opus-4-5", 5, 25, 0.5, 6.25],
+  ["claude-sonnet-5-5", 2, 10, 0.1, 2.5],
+  ["claude-sonnet-5", 2, 10, 0.2, 2.5],
+  ["claude-sonnet-4-6", 3, 15, 0.3, 3.75],
+  ["claude-haiku-4-5", 1, 5, 0.1, 1.25],
+];
+
+const GEMINI_FLAT: readonly GeminiRow[] = [
+  ["gemini-4-carbon", 4, 20, 0.2],
+  ["gemini-4-neon", 3, 15, 0.15],
+  ["gemini-4-hydrogen", 1.5, 7.5, 0.075],
+  ["gemini-4-argon", 4, 20, 0.2],
+  ["gemini-3.5-flash-lite", 0.3, 2.5, 0.03],
+];
+
+test("every flat OpenAI route carries the Standard rates the page lists, at every prompt length", async () => {
+  await using root = await createRuntimeRoot();
+  for (const [model, input, output, cacheRead] of OPENAI_FLAT) {
+    const resolved = await wireConnection(root, { task: "chat", providerId: "openai", model });
+    expect(resolved.features.pricing, model).toEqual({
+      inputPerMTok: input,
+      outputPerMTok: output,
+      ...(cacheRead === undefined ? {} : { cacheReadPerMTok: cacheRead }),
+    });
+  }
+});
+
+test("every flat Claude route carries the base, 5m write and cache-hit rates the page lists", async () => {
+  await using root = await createRuntimeRoot();
+  for (const [model, input, output, cacheRead, cacheWrite] of CLAUDE_FLAT) {
+    const resolved = await wireConnection(root, { task: "chat", providerId: "anthropic", model });
+    expect(resolved.features.pricing, model).toEqual({
+      inputPerMTok: input,
+      outputPerMTok: output,
+      cacheReadPerMTok: cacheRead,
+      cacheWritePerMTok: cacheWrite,
+    });
+  }
+});
+
+test("every flat Gemini route carries the Standard paid-tier rates the page lists", async () => {
+  await using root = await createRuntimeRoot();
+  for (const [model, input, output, cacheRead] of GEMINI_FLAT) {
+    const resolved = await wireConnection(root, { task: "chat", providerId: "google", model });
+    expect(resolved.features.pricing, model).toEqual({ inputPerMTok: input, outputPerMTok: output, cacheReadPerMTok: cacheRead });
+  }
+});
+
+test("a Gemini model whose price splits by input kind or steps on a date carries none, rather than a rate that misbills part of its turns", async () => {
+  await using root = await createRuntimeRoot();
+  // Gemini 3 Flash Preview bills audio input at twice its text rate; Gemini 3.8 Flash states a second price from a later date.
+  for (const model of ["gemini-3-flash-preview", "gemini-3.8-flash"]) {
+    const resolved = await wireConnection(root, { task: "chat", providerId: "google", model });
+    expect(resolved.features.pricing, model).toBeUndefined();
+  }
+});
+
+test("a dated snapshot reads its generation's price, and the same model through OpenRouter takes no direct price", async () => {
+  await using root = await createRuntimeRoot();
+  const snapshot = await wireConnection(root, { task: "chat", providerId: "openai", model: "gpt-4o-mini-2024-07-18" });
+  expect(snapshot.features.pricing).toEqual({ inputPerMTok: 0.15, outputPerMTok: 0.6, cacheReadPerMTok: 0.075 });
+  const routed = await wireConnection(root, { task: "chat", providerId: "openrouter", model: "openai/gpt-4o-mini" });
+  expect(routed.features.pricing).toBeUndefined();
+});
+
+// 1,000 prompt tokens of which 400 are a cache read, and 500 output: (600 x input + 400 x cache read + 500 x output) / 1M.
+const CACHED_TURN = { deltas: ["ok"], tokensIn: 1000, tokensOut: 500, cacheRead: 400 } as const;
+
+test("an OpenAI turn on a flat route records its cost from the curated price", async () => {
+  // gpt-5-mini: 600 x 0.25 + 400 x 0.025 + 500 x 2 = 1,160 micro-dollars.
+  const { turn } = await driveChat(
+    { wire: "openai-compat", api: "chat-completions" },
+    { providerId: "openai", model: "gpt-5-mini", script: { ...CACHED_TURN, stop: "stop" } },
+  );
+  expect(turn.usage.costUsd).toBeCloseTo(0.001_16, 9);
+  expect(turn.usage.costProvenance).toBe("estimated");
+});
+
+test("an OpenAI turn on a route no curated row prices records no cost", async () => {
+  const { turn } = await driveChat(
+    { wire: "openai-compat", api: "chat-completions" },
+    { providerId: "openai", model: "gpt-4.1-nano", script: { ...CACHED_TURN, stop: "stop" } },
+  );
+  expect(turn.usage.costUsd).toBeNull();
+  expect(turn.usage.costProvenance).toBe("unrecorded");
+});
+
+test("a Claude turn on a flat route records its cost from the curated price, a dated snapshot included", async () => {
+  // claude-sonnet-5-5: 600 x 2 + 400 x 0.1 + 500 x 10 = 6,240 micro-dollars.
+  const { turn } = await driveChat(
+    { wire: "anthropic-messages", api: "anthropic-messages" },
+    { providerId: "anthropic", model: "claude-sonnet-5-5-20261101", script: { ...CACHED_TURN, stop: "end_turn" } },
+  );
+  expect(turn.usage.costUsd).toBeCloseTo(0.006_24, 9);
+  expect(turn.usage.costProvenance).toBe("estimated");
+});
+
+test("a Gemini turn on a flat route records its cost from the curated price", async () => {
+  // gemini-4-neon: 600 x 3 + 400 x 0.15 + 500 x 15 = 9,360 micro-dollars.
+  const { turn } = await driveChat(
+    { wire: "google-generative-ai", api: "google-generative-ai" },
+    { providerId: "google", model: "gemini-4-neon", script: { ...CACHED_TURN, stop: "stop" } },
+  );
+  expect(turn.usage.costUsd).toBeCloseTo(0.009_36, 9);
+  expect(turn.usage.costProvenance).toBe("estimated");
 });
 
 test("the OpenAI price is the direct route's: the same model through OpenRouter takes none from the curated row", async () => {

@@ -4,6 +4,26 @@
 
 import type { CapabilityOverrideInput } from "@orb/contracts/inference";
 
+interface FlatPrice {
+  /** The model key as the key fold spells it, after any `models/` prefix. */
+  readonly model: string;
+  readonly inputPerMTok: number;
+  readonly outputPerMTok: number;
+  readonly cacheReadPerMTok: number;
+}
+
+/** The models priced at one input, one output and one cache-read rate for every input kind and prompt length, per 1M
+ *  tokens, Standard paid tier. A model whose input price splits by modality or steps on a date is not here: one rate
+ *  would misbill part of its turns. */
+const FLAT_PRICES: readonly FlatPrice[] = [
+  { model: "gemini-4-carbon", inputPerMTok: 4, outputPerMTok: 20, cacheReadPerMTok: 0.2 },
+  { model: "gemini-4-neon", inputPerMTok: 3, outputPerMTok: 15, cacheReadPerMTok: 0.15 },
+  { model: "gemini-4-hydrogen", inputPerMTok: 1.5, outputPerMTok: 7.5, cacheReadPerMTok: 0.075 },
+  // Deprecated: the vendor routes its requests to Carbon at Carbon's rates, which are these.
+  { model: "gemini-4-argon", inputPerMTok: 4, outputPerMTok: 20, cacheReadPerMTok: 0.2 },
+  { model: "gemini-3.5-flash-lite", inputPerMTok: 0.3, outputPerMTok: 2.5, cacheReadPerMTok: 0.03 },
+];
+
 export const googleRows = [
   {
     match: {
@@ -491,4 +511,15 @@ export const googleRows = [
       cite: "https://ai.google.dev/gemini-api/docs/pricing#gemini-3.1-pro-preview, Standard paid tier per 1M tokens: input $2.00 and output $12.00 (thinking included) for prompts <= 200k tokens, $4.00 and $18.00 above; context caching $0.20 and $0.40 above; the page states the customtools id on the same row",
     },
   },
+  ...FLAT_PRICES.map(
+    ({ model, ...rates }): CapabilityOverrideInput => ({
+      match: { model: `^(models/)?${model.replaceAll(".", "[-.]")}$`, provider: "google", wire: "google-generative-ai" },
+      features: { pricing: rates },
+      evidence: {
+        tier: "curated",
+        dated: "2026-12-04",
+        cite: "https://ai.google.dev/gemini-api/docs/pricing, Standard paid tier per 1M tokens: input, output (thinking included) and context caching read, one rate each at every prompt length and input kind; the caching storage fee is not a per-token rate and is not carried",
+      },
+    }),
+  ),
 ] as const satisfies readonly CapabilityOverrideInput[];
