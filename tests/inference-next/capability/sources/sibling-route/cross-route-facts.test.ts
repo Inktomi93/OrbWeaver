@@ -76,10 +76,12 @@ test("a value the router states only under the model's key is a guess, marked as
   expect(winnerAt(record, ["context", "window"])).toMatchObject({ source: "sibling-route", outcome: "estimated", value: WINDOW });
 });
 
-test("modalities never cross onto an own-server row, while its window still does", () => {
-  const endpoint = siblingFromOpenRouter([routerRow()], MODEL, ENDPOINT);
-  expect(endpoint).toEqual({ context: { window: WINDOW } });
-  // The control: the same row onto a hosted route carries the input.
+test("neither the window nor modalities cross onto an own-server row, whose server alone states what it serves", () => {
+  const record = foldOf({ siblingRoute: siblingFromOpenRouter([routerRow()], MODEL, ENDPOINT), catalogRead: false });
+  expect(generationOf(valuesOf(record)).context).toEqual({ window: GENERATION_FLOOR.context.window, windowEstimated: true });
+  expect(attemptsAt(record, ["context", "window"]).map((attempt) => attempt.source)).toEqual(["kind-floor"]);
+  expect(siblingFromOpenRouter([routerRow()], MODEL, ENDPOINT)).toBeUndefined();
+  // The control: the same row onto a hosted route carries the window and the input.
   expect(siblingFromOpenRouter([routerRow()], MODEL, HOSTED)).toEqual({ context: { window: WINDOW }, input: ["text", "image"] });
 });
 
