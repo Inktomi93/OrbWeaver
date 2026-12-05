@@ -77,11 +77,11 @@ export type CaptureTarget = z.infer<typeof captureTargetSchema>;
 export const wireCaptureArmInputSchema = z.strictObject({ target: captureTargetSchema, turns: z.int().min(1).max(WIRE_CAPTURE_ARM_TURNS_MAX) });
 
 /** The `GET /api/_debug/wire/capture` response, and the answer to an arm or a disarm: each armed target with the turns it
- *  still captures. `scoped` is false when the server runs the whole-server switch or no capture at all, and then
- *  nothing can be armed. */
+ *  still captures, so a spent target is not listed. `scoped` is false when the server runs the whole-server switch or no
+ *  capture at all, and then nothing can be armed. */
 export const wireCaptureScopeResponseSchema = z.strictObject({
   scoped: z.boolean(),
-  armed: z.array(z.strictObject({ target: captureTargetSchema, remaining: z.int().nonnegative() })).readonly(),
+  armed: z.array(z.strictObject({ target: captureTargetSchema, remaining: z.int().positive() })).readonly(),
 });
 export type WireCaptureScopeResponse = z.infer<typeof wireCaptureScopeResponseSchema>;
 

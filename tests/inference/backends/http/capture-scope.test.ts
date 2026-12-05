@@ -47,13 +47,24 @@ test("a route target admits its route for the armed number of turns and no other
   expect(scope.admits(send(ANTHROPIC, "t4")), "past the budget").toBe(false);
 });
 
-test("a second send of a counted turn rides free, past the budget too", () => {
+test("a second send of a counted turn rides free past the budget, while the spent target leaves the armed list", () => {
   const scope = createWireCaptureScope();
   scope.arm({ route: { wire: "anthropic-messages" } }, 1);
   expect(scope.admits(send(ANTHROPIC, "t1"))).toBe(true);
+  expect(scope.armed()).toEqual([]);
   expect(scope.admits(send(ANTHROPIC, "t1")), "the retry of the counted turn").toBe(true);
   expect(scope.admits(send(ANTHROPIC, "t2")), "a new turn finds the budget spent").toBe(false);
-  expect(scope.armed()).toEqual([{ target: { route: { wire: "anthropic-messages" } }, remaining: 0 }]);
+});
+
+test("the next arm drops a spent target, so its last turn no longer rides", () => {
+  const scope = createWireCaptureScope();
+  scope.arm({ route: { wire: "anthropic-messages" } }, 1);
+  expect(scope.admits(send(ANTHROPIC, "t1"))).toBe(true);
+  // The control: before the next arm, the spent target still takes its own turn's retry.
+  expect(scope.admits(send(ANTHROPIC, "t1"))).toBe(true);
+  scope.arm({ route: { wire: "openai-compat" } }, 1);
+  expect(scope.admits(send(ANTHROPIC, "t1")), "the spent target is gone").toBe(false);
+  expect(scope.armed()).toEqual([{ target: { route: { wire: "openai-compat" } }, remaining: 1 }]);
 });
 
 test("a call with no turn id of its own spends one turn each", () => {

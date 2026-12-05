@@ -4,8 +4,8 @@
 // `WIRE_CAPTURE=scoped` nothing is captured until `/api/_debug/wire/capture/arm` arms a target; a route target captures
 // that route's next turns and leaves another route's turns uncaptured; a connection target does the same by connection;
 // and `WIRE_CAPTURE=on` is the server-wide switch, which captures every turn and arms nothing. Each entry the ring holds
-// names the route that produced it.
-import type { CaptureTarget } from "@orb/contracts/debug";
+// names the route that produced it, and the armed state lists only targets with turns left.
+import type { CaptureTarget, WireCaptureScopeResponse } from "@orb/contracts/debug";
 import { WIRE_CAPTURE_SCOPE_ROUTES, wireCaptureScopeResponseSchema, wireCapturesResponseSchema } from "@orb/contracts/debug";
 import type { Resolved } from "@orb/inference";
 import { toChatRequest } from "@orb/inference";
@@ -59,6 +59,13 @@ async function scopeWrite(
   });
   const parsed = wireCaptureScopeResponseSchema.safeParse(await response.json());
   return { status: response.status, scoped: parsed.success ? parsed.data.scoped : undefined };
+}
+
+/** The armed state `GET /api/_debug/wire/capture` answers with. */
+async function armedState(root: ServerTestHarness): Promise<WireCaptureScopeResponse["armed"]> {
+  const response = await root.http.request(WIRE_CAPTURE_SCOPE_ROUTES.state);
+  expect(response.status).toBe(200);
+  return wireCaptureScopeResponseSchema.parse(await response.json()).armed;
 }
 
 const arm = (root: ServerTestHarness, target: CaptureTarget, turns: number): ReturnType<typeof scopeWrite> => scopeWrite(root, "arm", { target, turns });
@@ -134,4 +141,24 @@ test("an armed scope with no turns left, and a disarmed one, capture nothing mor
   await arm(root, { connectionId: openai.connectionId }, 1);
   await sendTurn(root, openai, chatId);
   expect(await capturedRoutes(root, chatId)).toEqual([OPENAI_ENTRY]);
+});
+
+test("a spent target leaves the armed state, and arming again lists only the live targets", async () => {
+  using plans = new DisposableStack();
+  await using root = await conformanceRoot({
+    wireCapture: "scoped",
+    providerFetch: plans.use(scriptedResponses(replies([OPENAI_ROUTE]))).execute,
+  });
+  const chatId = await seedRecallRoom(await root.internalCallerFor(root.ownerId));
+  const openai = await connectionOn(root, OPENAI_ROUTE, OPENAI_PROVIDER);
+  const byConnection: CaptureTarget = { connectionId: openai.connectionId };
+  const byWire: CaptureTarget = { route: { wire: "anthropic-messages" } };
+  await arm(root, byConnection, 1);
+  // The control: an armed target is listed with its whole budget before its turn.
+  expect(await armedState(root)).toEqual([{ target: byConnection, remaining: 1 }]);
+  await sendTurn(root, openai, chatId);
+  expect(await capturedRoutes(root, chatId)).toEqual([OPENAI_ENTRY]);
+  expect(await armedState(root), "the spent target").toEqual([]);
+  await arm(root, byWire, 2);
+  expect(await armedState(root), "a new arm beside the spent one").toEqual([{ target: byWire, remaining: 2 }]);
 });

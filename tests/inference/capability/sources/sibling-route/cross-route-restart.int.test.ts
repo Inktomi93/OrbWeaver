@@ -4,15 +4,15 @@
 // The sibling-route tier through the real door: one process reads the router's catalog and persists it, and a restarted
 // process resolves a direct route that never dials the router. A window only the router states resolves there from the
 // stored snapshot; the router's own route keeps its advertised value and never reads a relative's row; a curated cite
-// outranks the router; and an embedding connection's capability, the input its generation id hashes, is the same with
+// outranks the router; an own-server row takes nothing from it; and an embedding connection's capability, the input its generation id hashes, is the same with
 // the snapshot warm, cold or edited.
 import type { Capability, GenerationCapability } from "@orb/contracts/inference";
-import { GENERATION_FLOOR } from "@orb/contracts/inference";
+import { GENERATION_FLOOR, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { freshDb } from "@orb/testkit/node/composed";
-import { createServerHarness, RUNTIME_KEY } from "../../../roles/runtime.fixtures.ts";
+import { createServerHarness, RUNTIME_ENDPOINT, RUNTIME_KEY } from "../../../roles/runtime.fixtures.ts";
 
 const ROUTER_HOST = "openrouter.ai";
 const DIRECT_MODEL = "deepseek-v9-pro";
@@ -226,4 +226,27 @@ test("an embedding connection's capability is the same with the router's snapsho
   const lineage = await warmRouter(held, ROUTER_ROWS);
   await using root = await createServerHarness({ db: held.db, providerFetch: edge(ROUTER_ROWS).fetch, ...lineage });
   expect(generationOf(await directCapability(root, "deepseek", DIRECT_MODEL)).context.window).toBe(ROUTER_WINDOW);
+});
+
+test("an own-server row keeps its guessed window and input while the router's snapshot states the same model", async () => {
+  using held = await freshDb();
+  const lineage = await warmRouter(held, ROUTER_ROWS);
+  await using root = await createServerHarness({ db: held.db, providerFetch: edge(ROUTER_ROWS).fetch, ...lineage });
+  // The control: the same warm snapshot reaches a hosted direct route on this restart.
+  expect(generationOf(await directCapability(root, "deepseek", DIRECT_MODEL)).context.window).toBe(ROUTER_WINDOW);
+  const principal = await root.principalFor(root.ownerId);
+  const credential = await root.services.credentials.add({ principal, provider: VLLM_PROVIDER_ID, key: RUNTIME_KEY });
+  const own = await root.services.connection.create({
+    principal,
+    providerId: VLLM_PROVIDER_ID,
+    credentialId: credential.id,
+    baseUrl: RUNTIME_ENDPOINT,
+    model: DIRECT_MODEL,
+    declared: { kind: "generation", features: { detectServer: false } },
+  });
+  const { capability } = await root.services.connection.capabilities({ principal, connectionId: own.id, signal: new AbortController().signal });
+  const generation = generationOf(capability);
+  expect(generation.context).toEqual({ window: GENERATION_FLOOR.context.window, windowEstimated: true });
+  // The router states text and image for the model; a row nobody described keeps the permissive posture instead.
+  expect(generation.input).not.toEqual(["text", "image"]);
 });

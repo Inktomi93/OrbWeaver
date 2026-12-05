@@ -2,8 +2,11 @@
 // @subject packages/inference/src/plan/sampling.ts
 // What a turn states and a wire has no field for is carried another way or named in a warning, never lost in silence:
 // a tool's input examples on the compatible routes (the AI SDK's `addToolInputExamplesMiddleware` exists because those
-// wires have no examples channel), and a sampler the Messages and Google wires have no field for.
-import type { WireTool } from "@orb/inference";
+// wires have no examples channel), a sampler the Messages and Google wires have no field for, an offered tool set a
+// route cannot carry, the one-call-at-a-time switch on each route, and a continuation a route cannot make.
+import type { Capability, DeclaredCapability } from "@orb/contracts/inference";
+import { declaredCapabilitySchema, WARNING_CODE } from "@orb/contracts/inference";
+import type { ChatHistoryMessage, WireTool } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import { chatCapability, driveChat } from "./runtime.fixtures.ts";
 
@@ -51,10 +54,6 @@ test.each(COMPATIBLE_ROUTES)("the $api route carries a tool's input examples or 
 const UNCARRIED_SAMPLER = { minP: 0.05 } as const;
 const SAMPLER_WIRES = ["anthropic-messages", "google-generative-ai"] as const;
 
-function namesMinP(events: readonly { readonly kind: string }[]): boolean {
-  return events.some((event) => event.kind === "warning" && "message" in event && typeof event.message === "string" && event.message.includes("minP"));
-}
-
 test.each(SAMPLER_WIRES)("a stated min-p on the %s wire is named in a drop warning", async (wire) => {
   const capability = chatCapability({ sampling: { temperature: { min: 0, max: 1 }, minP: { min: 0, max: 1 } } });
   const turn = await driveChat(wire, { script: SCRIPT, capability, params: { ...UNCARRIED_SAMPLER, temperature: 0.5, effort: "none" } });
@@ -62,5 +61,105 @@ test.each(SAMPLER_WIRES)("a stated min-p on the %s wire is named in a drop warni
   // The control: the stated temperature reaches the body, so the sampling did resolve.
   expect(JSON.stringify(turn.captured[0])).toContain("0.5");
   expect(JSON.stringify(turn.captured[0])).not.toContain("0.05");
-  expect(namesMinP(turn.turn.events)).toBe(true);
+  expect(turn.turn.events).toContainEqual(expect.objectContaining({ kind: "warning", code: WARNING_CODE.samplingKnobDropped, knob: "minP" }));
+});
+
+// An offered tool set on a route whose model carries no tools goes without the tools and names the withdrawal, on every
+// wire. The forced half (a forced choice, or terminal declarations, refused) is in `tests/inference/plan/tools.int.test.ts`.
+const TOOLLESS_WIRES = [
+  { wire: "openai-compat", api: "chat-completions" },
+  { wire: "anthropic-messages", api: "anthropic-messages" },
+  { wire: "google-generative-ai", api: "google-generative-ai" },
+] as const;
+
+/** Whether a captured body offers the tool at all, whichever field the wire spells tools in. */
+const offersTool = (body: unknown): boolean => JSON.stringify(body).includes(`"${TOOL.name}"`);
+
+/** The same capability with the tools block cleared: only `null` removes what a curated row states for the model. */
+function withoutTools(capability: Capability): DeclaredCapability {
+  if (capability.kind !== "generation") {
+    throw new Error(`a ${capability.kind} capability has no tools block`);
+  }
+  return declaredCapabilitySchema.parse({ ...capability, generation: { ...capability.generation, tools: null }, features: { detectServer: false } });
+}
+
+test.each(TOOLLESS_WIRES)("an offered tool set a route cannot carry goes without the tools and names it on the $wire wire", async (route) => {
+  const carrying = chatCapability({ tools: { parallel: false } });
+  const control = await driveChat(route, { script: SCRIPT, capability: carrying, tools: [TOOL] });
+  expect(offersTool(control.captured[0])).toBe(true);
+  expect(control.turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.sdkUnsupportedTool)).toEqual([]);
+  const turn = await driveChat(route, { script: SCRIPT, declared: withoutTools(carrying), tools: [TOOL] });
+  expect(turn.captured.length).toBeGreaterThan(0);
+  expect(offersTool(turn.captured[0])).toBe(false);
+  expect(turn.turn.events).toContainEqual(expect.objectContaining({ kind: "warning", code: WARNING_CODE.sdkUnsupportedTool }));
+});
+
+// A preset's one-call-at-a-time switch on a turn with tools.
+const ONE_AT_A_TIME = { advanced: { parallelToolCalls: false } } as const;
+const RESPONSES = { wire: "openai-compat", api: "responses" } as const;
+const GOOGLE = { wire: "google-generative-ai", api: "google-generative-ai" } as const;
+
+test("a Responses turn with tools carries `parallel_tool_calls: false`, and a server that does not read it is told so", async () => {
+  const turn = await driveChat(RESPONSES, { script: SCRIPT, capability: chatCapability({ tools: { parallel: true } }), tools: [TOOL], params: ONE_AT_A_TIME });
+  expect(offersTool(turn.captured[0])).toBe(true);
+  expect(turn.captured[0]).toMatchObject({ ["parallel_tool_calls"]: false });
+  // Control: a stored `true` is the endpoint's own default and rides nothing.
+  const stored = await driveChat(RESPONSES, {
+    script: SCRIPT,
+    capability: chatCapability({ tools: { parallel: true } }),
+    tools: [TOOL],
+    params: { advanced: { parallelToolCalls: true } },
+  });
+  expect(JSON.stringify(stored.captured[0])).not.toContain("parallel_tool_calls");
+  const unread = await driveChat(RESPONSES, {
+    script: SCRIPT,
+    capability: chatCapability({ tools: { parallel: true, parallelControl: false } }),
+    tools: [TOOL],
+    params: ONE_AT_A_TIME,
+  });
+  expect(JSON.stringify(unread.captured[0])).not.toContain("parallel_tool_calls");
+  expect(unread.turn.events).toContainEqual(expect.objectContaining({ kind: "warning", code: WARNING_CODE.samplingKnobDropped, knob: "parallelToolCalls" }));
+});
+
+test("the chat-completions route sends the one-call-at-a-time switch, and the Messages route spells it its own way", async () => {
+  const compat = await driveChat(
+    { wire: "openai-compat", api: "chat-completions" },
+    { script: SCRIPT, capability: chatCapability({ tools: { parallel: true } }), tools: [TOOL], params: ONE_AT_A_TIME },
+  );
+  expect(compat.captured[0]).toMatchObject({ ["parallel_tool_calls"]: false });
+  const anthropic = await driveChat("anthropic-messages", {
+    script: SCRIPT,
+    capability: chatCapability({ tools: { parallel: true } }),
+    tools: [TOOL],
+    params: ONE_AT_A_TIME,
+  });
+  expect(JSON.stringify(anthropic.captured[0])).toContain("disable_parallel_tool_use");
+});
+
+// Gemini cannot serialize function calls, so the switch is named as dropped, and only on a turn whose tools ride.
+test("a Google turn whose tools ride names parallelToolCalls in sampling_knob_dropped, and one with no tools says nothing", async () => {
+  const capability = chatCapability({ tools: { parallel: true } });
+  const withTools = await driveChat(GOOGLE, { script: SCRIPT, capability, params: ONE_AT_A_TIME, tools: [TOOL] });
+  expect(withTools.turn.events).toContainEqual(expect.objectContaining({ kind: "warning", code: WARNING_CODE.samplingKnobDropped, knob: "parallelToolCalls" }));
+  expect(withTools.turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.sdkUnsupportedTool)).toEqual([]);
+  // Control: no tools ride, so there is no call to serialize and nothing is said; a stored `true` is the default and says nothing either.
+  const bare = await driveChat(GOOGLE, { script: SCRIPT, capability, params: ONE_AT_A_TIME });
+  expect(bare.turn.events.filter((event) => event.kind === "warning" && event.knob === "parallelToolCalls")).toEqual([]);
+  const stored = await driveChat(GOOGLE, { script: SCRIPT, capability, params: { advanced: { parallelToolCalls: true } }, tools: [TOOL] });
+  expect(stored.turn.events.filter((event) => event.kind === "warning" && event.knob === "parallelToolCalls")).toEqual([]);
+});
+
+// A turn that ends on an assistant row, on a route that cannot continue it, names the lost continuation.
+const CONTINUED_HISTORY = [
+  { role: "user", content: [{ type: "text", text: "Say something." }] },
+  { role: "assistant", content: [{ type: "text", text: "The answer is" }] },
+] as const satisfies readonly ChatHistoryMessage[];
+
+test("a trailing assistant row on the Responses route is sent plain and the turn says the continuation was lost", async () => {
+  const turn = await driveChat(RESPONSES, { script: SCRIPT, capability: chatCapability({}), history: CONTINUED_HISTORY });
+  expect(JSON.stringify(turn.captured[0])).toContain("The answer is");
+  expect(turn.turn.events).toContainEqual(expect.objectContaining({ kind: "warning", code: WARNING_CODE.prefillContinuationLost }));
+  // Control: a turn that ends on the user's row has no continuation to lose.
+  const closed = await driveChat(RESPONSES, { script: SCRIPT, capability: chatCapability({}) });
+  expect(closed.turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.prefillContinuationLost)).toEqual([]);
 });

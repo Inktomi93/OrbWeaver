@@ -5,6 +5,8 @@
 // is read, scrubbed or kept.
 // A turn spends one turn of the budget however many sends it makes (a retry, the mandatory-reasoning replay); a call
 // with no turn id of its own is one turn.
+// A spent target leaves the armed list at once and is dropped at the next arm, not at its last spend: its last turn's
+// retry still rides free until then, and the list stays bounded by what is live.
 
 import type { CaptureTarget } from "@orb/contracts/debug";
 import type { WireCaptureControl, WireCaptureSend } from "#contract";
@@ -17,6 +19,8 @@ interface Armed {
   readonly counted: Set<string>;
 }
 
+const isLive = (entry: Armed): boolean => entry.remaining > 0;
+
 function targets(target: CaptureTarget, send: WireCaptureSend): boolean {
   return "connectionId" in target ? target.connectionId === send.connectionId : routeMatches(target.route, send.route);
 }
@@ -28,12 +32,12 @@ export function createWireCaptureScope(): WireCaptureControl {
       if (!Number.isInteger(turns) || turns < 1) {
         throw new RangeError(`a capture is armed for a whole number of turns of at least 1, not ${String(turns)}`);
       }
-      armed = [...armed, { target, remaining: turns, counted: new Set() }];
+      armed = [...armed.filter(isLive), { target, remaining: turns, counted: new Set() }];
     },
     disarm(): void {
       armed = [];
     },
-    armed: () => armed.map(({ target, remaining }) => ({ target, remaining })),
+    armed: () => armed.filter(isLive).map(({ target, remaining }) => ({ target, remaining })),
     admits: (send): boolean => armed.some((entry) => targets(entry.target, send) && spendTurn(entry, send.turnId)),
   };
 }
