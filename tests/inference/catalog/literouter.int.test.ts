@@ -120,6 +120,16 @@ test.for(WINDOWS)("$model reports window $window, or stays assumed when null", a
   expect({ window: read.generation.context.window, source: contextLimitSource(read) }).toEqual(expected);
 });
 
+test("an assumed window carries the native window beside it as the trained maximum", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: host() });
+  const read = await readOf(root, "lr/base");
+  expect({ window: read.generation.context.window, source: contextLimitSource(read), trained: read.generation.context.trained }).toEqual({
+    window: GENERATION_FLOOR.context.window,
+    source: "guessed",
+    trained: NATIVE,
+  });
+});
+
 test("an assumed window never runs past a small native window", async () => {
   await using root = await createRuntimeRoot({ providerFetch: host() });
   const read = await readOf(root, "lr/small-base");

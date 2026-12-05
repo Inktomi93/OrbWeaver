@@ -28,15 +28,17 @@ function clampInputToWindow(context: GenerationCapability["context"], window: nu
 
 /** A server that states its model's trained maximum clamps any larger window to it at load (Ollama), so a
  *  declared or advertised window above it would budget the history fit past what the server evaluates. A guessed
- *  window the clamp lowers stays a guess. */
+ *  window the clamp lowers stays a guess. The trained maximum is stated on the context either way. */
 export function clampToTrainedWindow(capability: Capability, trained: number | undefined, windowGuessed: boolean): Restatement {
-  if (capability.kind !== "generation" || trained === undefined || capability.generation.context.window <= trained) {
+  if (capability.kind !== "generation" || trained === undefined) {
     return { capability };
   }
   const context = capability.generation.context;
+  const clamped = context.window > trained;
+  const window = clamped ? { ...clampInputToWindow(context, trained), window: trained } : context;
   return {
-    capability: { kind: "generation", generation: { ...capability.generation, context: { ...clampInputToWindow(context, trained), window: trained } } },
-    guesses: windowGuessed ? { estimated: [WINDOW] } : {},
+    capability: { kind: "generation", generation: { ...capability.generation, context: { ...window, trained } } },
+    guesses: clamped && windowGuessed ? { estimated: [WINDOW] } : {},
   };
 }
 

@@ -359,6 +359,11 @@ export const CONNECTION_LIMITS_KEEP_NAME = "Keep the guess";
 export function connectionLimitGuessLabel(guess: string): string {
   return `Our guess: ${guess}.`;
 }
+/** What the window field says beside its guess when the server's list states the model's trained maximum; `trained` is
+ *  that number as the field prints it. */
+export function connectionLimitTrainedLabel(trained: string): string {
+  return `The model takes up to ${trained}.`;
+}
 /** The one switch for image input, in the limits step and the connection editor. It states the same stored fact as the
  *  Advanced `takes` row, so its gloss says where the answer comes from in that row's own words. */
 export const IMAGE_SWITCH_NAME = "Takes images";

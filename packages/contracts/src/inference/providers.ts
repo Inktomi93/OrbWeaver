@@ -12,7 +12,7 @@ import type { LookupText } from "@orb/kit/ids";
 import { z } from "zod";
 import type { ChatApi } from "./apis.ts";
 import { BUILTIN_EXAMPLE_BASE_URLS, BUILTIN_IMAGE_BASE_URLS, BUILTIN_PROVIDER_ROWS } from "./builtin-providers.ts";
-import type { ProviderId } from "./provider-id.ts";
+import type { ProviderId, ProviderOrigin } from "./provider-id.ts";
 import { isPluginProviderId, pluginNameOfProviderId } from "./provider-id.ts";
 import type { Dialect, ProviderDef, ProviderDefInput, ProviderRoute } from "./provider-schema.ts";
 import { providerDefSchema } from "./provider-schema.ts";
@@ -35,6 +35,12 @@ const BUILTIN_BY_ID: ReadonlyMap<LookupText<ProviderId>, ProviderDef> = new Map(
 
 export function builtinProvider(id: LookupText<ProviderId>): ProviderDef | undefined {
   return BUILTIN_BY_ID.get(id);
+}
+
+/** A row's origin, read off its id: the admin door refuses a shipped id and a plugin row's id is namespaced, so an id the
+ *  shipped table does not hold is an authored row's. */
+export function providerOriginOf(id: LookupText<ProviderId>): ProviderOrigin {
+  return builtinProvider(id) === undefined ? "authored" : "builtin";
 }
 
 // The WHATWG URL parser, a global in both the browser and Node. Contracts declares no host types, so the one member read

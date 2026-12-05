@@ -649,6 +649,7 @@ export function planChatCompletionsTurn(req: OpenAiCompatChatRequest): ChatCompl
     splitSystem: prefix.splitSystem,
   });
   const composed = composeTurn("chat-completions", connection, generation, {
+    routeOffer: req.routeOffer,
     params: req.params,
     posture: req.posture,
     terminalToolsAttached: req.terminalToolsAttached,
