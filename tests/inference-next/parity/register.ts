@@ -168,6 +168,19 @@ export const DIVERGENCE_REGISTER: readonly RegisterEntry[] = [
     observable: { kind: "fixture" },
   },
   {
+    item: 4668,
+    fixture: "a direct route whose list states no window for a model the router's stored catalog does",
+    expected:
+      "the direct route reads the window, and the input onto a hosted row, from the persisted router snapshot below the curated rows: stated for the model's own name, a guess for a key-only match, never the upstream's output cap",
+    source:
+      "https://openrouter.ai/docs/api/api-reference/models/list-all-models-and-their-properties: a model's `context_length` is its 'Maximum context length in tokens', while `top_provider.max_completion_tokens` is the 'Maximum completion tokens from the top provider'",
+    old: {
+      kind: "still-differs",
+      why: "the shipped fold reads only the route's own tiers, so a direct route the router describes keeps the floor's guessed window",
+    },
+    observable: { kind: "fixture" },
+  },
+  {
     item: 4730,
     fixture: "a chat request that states every field, on each route",
     expected:
@@ -210,26 +223,28 @@ export const DIVERGENCE_REGISTER: readonly RegisterEntry[] = [
     item: 4669,
     fixture: "a turn whose axes collide on one route: a trailing assistant row, caller tools, a structured payload and thinking",
     expected:
-      "every fallback the composed turn takes is told with a payload naming the axis, what it ran instead and the row that required it: a stamped prefill beside caller tools rides unstamped with `prefill_suppressed_by_tools`, a structured payload moved off its carrier says `sdk_compatibility` or `tool_choice_downgraded`; a route whose tools need reasoning off reads off from what the wire is told, so a turn whose template is told not to think may carry tools; an empty caller tool list is no tools; and a user-owned `messages` array on a `prefix-flag` row keeps the beta route beside caller tools; a prefill turn whose thinking gave way to the continuation asks the sampler envelope for no `close_thinking`",
+      "every fallback the composed turn takes is told with a payload naming the axis, what it ran instead and the row that required it: a stamped prefill beside caller tools rides unstamped with `prefill_suppressed_by_tools`, a structured payload moved off its carrier says `sdk_compatibility` or `tool_choice_downgraded`; a route whose tools need reasoning off reads off from what the wire is told, so a turn whose template is told not to think may carry tools; an empty caller tool list is no tools; and a user-owned `messages` array on a `prefix-flag` row keeps the beta route beside caller tools; a prefill turn whose thinking gave way to the continuation asks the sampler envelope for no `close_thinking`; and a Messages prefill on a model that takes one sends thinking off with `reasoning_dropped_for_prefill`, or refuses naming turns and reasoning where thinking cannot be turned off",
     source:
-      "`packages/inference-next/src/plan/compose.ts` CONFLICT_TABLE, each row with the vendor rule it rests on: vLLM's measured continue-and-think interlock, the Messages API tool-use docs on manual thinking and a forced choice, its JSON-outputs docs on prefill, and DeepSeek's `/beta` route taking both prefill spellings",
+      "`packages/inference-next/src/plan/compose.ts` CONFLICT_TABLE, each row with the vendor rule it rests on: vLLM's measured continue-and-think interlock, the Messages API tool-use docs on manual thinking and a forced choice, its JSON-outputs docs on prefill, DeepSeek's `/beta` route taking both prefill spellings, and the thinking docs' \"Response prefill and forced tool use\" (https://platform.claude.com/docs/en/build-with-claude/thinking): on models before 4.6 a prefill is refused while thinking is on",
     old: {
       kind: "still-differs",
-      why: "the old package decides each collision inside its backend: it drops the prefill stamp, moves the structured carrier and downgrades the forced choice without a fallback warning, reads reasoning off from the resolved knobs alone, treats an empty tool list as tools, keeps a user-owned array on the prod route when tools ride, and asks for `close_thinking` from the knob the user set; it is frozen",
+      why: "the old package decides each collision inside its backend: it drops the prefill stamp, moves the structured carrier and downgrades the forced choice without a fallback warning, reads reasoning off from the resolved knobs alone, treats an empty tool list as tools, keeps a user-owned array on the prod route when tools ride, asks for `close_thinking` from the knob the user set, and sends a Messages prefill beside thinking, which the API answers with a 400; it is frozen",
     },
     observable: { kind: "fixture" },
   },
   {
     item: 4689,
     fixture: "the OpenAI row's chat route reaching its own model's typed options",
-    expected: "the route's factory is a property of its wire and dialect, so a field the row's model types is not dropped",
-    source: "`@ai-sdk/openai`'s chat model, which types `promptCacheKey`, `serviceTier`, `logitBias`, `user` and `prediction`",
-    old: { kind: "still-differs", why: "a branch in `model.ts` picks the compatible factory, which models none of them" },
-    // The cache trio DOES reach the chat body through our own raw-body write, so it cannot stand in for the difference;
-    // what cannot be driven is the typed option itself, and no preset or intent states one of those fields today.
+    expected:
+      "the route's factory is a property of its dialect, so the OpenAI row's chat route is built by `@ai-sdk/openai`'s chat model and states the prompt-cache controls through its typed options, while every other OpenAI-shaped row keeps the compatible package's permissive body; the body names the same cache key, breakpoint, retention and a row-stated service tier on both",
+    source:
+      "`@ai-sdk/openai`'s chat model, which types `promptCacheKey`, `serviceTier`, `logitBias`, `user` and `prediction`; and the live service on 2026-12-04, which accepted that model's chat body on `gpt-4o-mini` and carried `prompt_cache_key` and `service_tier` on the wire (`tests/inference-next/live/openai.int.test.ts`)",
+    old: { kind: "still-differs", why: "the old package builds this route with the compatible factory, which models none of those fields; it is frozen" },
+    // The cache trio reaches the chat body on both factories, so a body cannot tell old from new; the difference is which
+    // factory writes it, and the new package's own case pins that (`openai-native-chat.int.test.ts`).
     observable: {
       kind: "no-surface",
-      why: "the difference is which factory builds the route, not what the body says: the cache trio already reaches chat, and nothing states a service tier, logit bias, user or prediction yet",
+      why: "the difference is which factory builds the route, not what the body says: the cache trio and a row-stated service tier reach the chat body on both, and nothing states a logit bias, user or prediction yet",
     },
   },
 ];

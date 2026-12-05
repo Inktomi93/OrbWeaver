@@ -31,6 +31,7 @@ import { turnAbortSignal } from "../http/idle-timeout.ts";
 import { createLiveEvents } from "../http/live-events.ts";
 import { providerLogger } from "../http/provider-log.ts";
 import { rateLimitCanaryEvent, rateLimitFromHeaders } from "../http/rate-limit-headers.ts";
+import type { ImplicitPromptCacheFields } from "../http/response-cache.ts";
 import { cachePolicyContextOf, effectiveDialectOf, implicitPromptCacheFields, responseCacheOf } from "../http/response-cache.ts";
 import { runWithPreCommitRetry } from "../http/retry.ts";
 import { NO_PROVIDER_SECRETS, resolvedScrubSet } from "../http/sanitize.ts";
@@ -42,7 +43,7 @@ import { drainStream } from "../v4/stream.ts";
 import { effortWordOf } from "../wire/applied-effort.ts";
 import { automaticCachePlan, effectiveProviderRouting, explicitCachePlan, isAnthropicModel, placeExplicitCacheMarkers } from "../wire/cache-control.ts";
 import { CHAT_REQUEST_WITNESS, requestFieldWarnings } from "../wire/chat-request-witness.ts";
-import { languageModelFor, providerOptionsKey } from "./model.ts";
+import { languageModelFor, OPENAI_PROVIDER_KEY, sdkKeyOf } from "./model.ts";
 import type { RawTap } from "./raw-tap.ts";
 import { chatCompletionsTap, foldTap } from "./raw-tap.ts";
 import { isMandatoryReasoningRejection } from "./reasoning.ts";
@@ -208,6 +209,44 @@ function openAiCompatibleShape(turn: TurnKnobs<CompatibleSpelling>, key: string)
       providerOptions,
     },
     extraBody: parallelToolCallsBody(turn),
+    templateOff,
+  };
+}
+
+/** The cache-control body keys the plan resolved, written over the shape's own body for the dialects whose SDK has no
+ *  typed option for them. */
+function withPrefixBody<S extends TurnShape>(shape: S, body: Record<string, unknown>): S {
+  return { ...shape, extraBody: { ...shape.extraBody, ...body } };
+}
+
+/** The `@ai-sdk/openai` chat route: the options that model types ride `providerOptions.openai`. The prompt-cache controls
+ *  are the typed fields the plan resolved (`implicit`), where the compatible shape writes them as raw body keys; the
+ *  unmodelled sampler spellings the compatible package spreads into the body have no option here, so they ride the raw
+ *  body. `systemMessageMode: "system"` keeps the system row's role the compatible body sends: the SDK would otherwise
+ *  send `developer` to the models its catalog calls reasoning models, and an id the catalog does not know resolves to
+ *  nothing, which throws. */
+function openAiNativeShape(turn: TurnKnobs<CompatibleSpelling>, implicit: ImplicitPromptCacheFields): TurnShape {
+  const { knobs, sampling } = turn;
+  const { word: effort, budgetBody: budget, templateOff } = turn.reasoning;
+  const strict = plannedStrict(turn.plan);
+  const providerOptions: SharedV4ProviderOptions = {
+    [OPENAI_PROVIDER_KEY]: {
+      systemMessageMode: "system",
+      ...(knobs.verbosity !== undefined ? { textVerbosity: knobs.verbosity } : {}),
+      ...(strict !== undefined ? { strictJsonSchema: strict } : {}),
+      ...(implicit.key === null ? {} : { promptCacheKey: implicit.key }),
+      ...(implicit.breakpoint === null ? {} : { promptCacheOptions: implicit.breakpoint }),
+      ...(implicit.retention === null ? {} : { promptCacheRetention: implicit.retention }),
+    },
+  };
+  return {
+    options: {
+      ...standardSampling(sampling.v4, knobs.maxOutputTokens),
+      ...(effort !== undefined ? { reasoning: effort } : {}),
+      ...plannedOptions(turn.plan),
+      providerOptions,
+    },
+    extraBody: { ...sampling.body, ...budget, ...parallelToolCallsBody(turn) },
     templateOff,
   };
 }
@@ -543,23 +582,43 @@ async function drainWithReplay(
   }
 }
 
+/** The turn's shape: the planner chose the spelling, the dialect chooses the SDK that writes it. */
+function chatShapeOf(args: {
+  readonly req: OpenAiCompatChatRequest;
+  readonly turn: TurnKnobs;
+  readonly spelling: ChatCompletionsReasoningSpelling;
+  readonly dialect: Dialect;
+  readonly prefix: ReturnType<typeof prefixOptions>;
+  readonly key: string;
+  readonly warnings: ResolvedWarning[];
+  readonly includeReasoning: boolean;
+}): TurnShape {
+  const { spelling, prefix } = args;
+  if (spelling.channel === "openrouter") {
+    return withPrefixBody(openRouterShape(args.req, { ...args.turn, reasoning: spelling }, args.warnings, args.includeReasoning), prefix.body);
+  }
+  const turn = { ...args.turn, reasoning: spelling };
+  return args.dialect === "openai" ? openAiNativeShape(turn, prefix.implicit) : withPrefixBody(openAiCompatibleShape(turn, args.key), prefix.body);
+}
+
 function prefixOptions(
   policy: CachePolicy,
   generation: GenerationCapability,
   anthropicRoute: boolean,
   chatId: OpenAiCompatChatRequest["chatId"],
-): { readonly splitSystem: boolean; readonly body: Record<string, unknown> } {
+): { readonly splitSystem: boolean; readonly body: Record<string, unknown>; readonly implicit: ImplicitPromptCacheFields } {
   const implicit = implicitPromptCacheFields(policy, generation, chatId);
   const common = {
     ...(implicit.retention === null ? {} : { prompt_cache_retention: implicit.retention }),
     ...(implicit.key === null ? {} : { prompt_cache_key: implicit.key }),
   };
   if (implicit.breakpoint === null) {
-    return { splitSystem: anthropicRoute, body: common };
+    return { splitSystem: anthropicRoute, body: common, implicit };
   }
   return {
     splitSystem: policy.prefix.action === "markers",
     body: { ...common, prompt_cache_options: implicit.breakpoint },
+    implicit,
   };
 }
 
@@ -721,17 +780,15 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
   const chatBody = plannedChatBody(composed);
   // The one key derivation this wire writes `providerOptions` under and the compatible SDK files vendor metadata
   // under. The fold reads the same value back, so the bag cannot land under a spelling the reader never asks for.
-  const providerMetadataKey = providerOptionsKey(connection.providerId);
+  const providerMetadataKey = sdkKeyOf(connection);
   const onNativeBody = (body: Readonly<Record<string, unknown>>): void => {
     attempt.nativeBody = body;
   };
   const run = (includeReasoning: boolean): Promise<StreamDrain> =>
     runWithPreCommitRetry(
       (markCommitted) => {
-        const shape =
-          spelling.channel === "openrouter"
-            ? openRouterShape(req, { ...turnKnobs, reasoning: spelling }, warnings, includeReasoning)
-            : openAiCompatibleShape({ ...turnKnobs, reasoning: spelling }, providerMetadataKey);
+        // The planner chose the spelling; the dialect chose the SDK that writes it.
+        const shape = chatShapeOf({ req, turn: turnKnobs, spelling, dialect, prefix, key: providerMetadataKey, warnings, includeReasoning });
         attempt.shape = shape;
         const call: ModelCall = {
           cachePolicy: policy.plan,
@@ -743,6 +800,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
           api: req.api,
           chatId: req.chatId,
           buddyStep: req.buddyStep,
+          turnId: knobs.turnId,
           plan,
           chatBody,
           requiresBetaRoute: composed.betaRoute,
@@ -751,10 +809,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
           replyImages: knobs.replyImages,
           ...(generation.image?.detail === true ? { imageDetail: req.attachmentQuality?.imageDetail ?? DEFAULT_ATTACHMENT_QUALITY.imageDetail } : {}),
           warnings,
-          extraBody: {
-            ...shape.extraBody,
-            ...prefix.body,
-          },
+          extraBody: shape.extraBody,
           cacheMarkers: cache.patches,
           openRouterChat: shape.openRouterChat,
           ...(req.reasoningTags !== undefined ? { reasoningTags: req.reasoningTags } : {}),
@@ -806,6 +861,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
     at: finishedAt,
     label,
     route: `${connection.providerId} ${req.api}`,
+    providerMetadataKey,
     warnings,
     log,
     logged: deps.loggedWitnesses,

@@ -24,8 +24,8 @@ import type {
 import { ProviderError } from "#contract";
 import type { AgentSdkBackend, AgentSdkBackendDeps, AgentSdkDeps, AgentToolSpec, ClaudeRuntimeOverrides } from "#src/contract/agent-sdk-backend.ts";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
+import { imageNormalizerFor } from "#src/plan/media.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
-import { createImageNormalizer, passthroughImageNormalizer } from "../wire/image-normalize.ts";
 import { bareCatalogEntry, failedListing, listingOf } from "../wire/model-listing.ts";
 import { fetchAgentSdkModels, verifyAuth } from "./catalog.ts";
 import { buildClaudeSdkEnv, claudeChildCredential } from "./env.ts";
@@ -48,7 +48,7 @@ export function agentSdkCatalogEntry(row: AgentSdkModel): ModelCatalogEntry {
 
 export function createAgentSdkBackend(deps: AgentSdkBackendDeps): AgentSdkBackend {
   const sessions = new SessionCache(deps.log, isSessionStore(deps.agentSdk.sessionStore) ? deps.agentSdk.sessionStore : undefined, deps.agentSdk.sessionWriter);
-  const normalizeImageBytes: NormalizeImageBytes = deps.imageToPng !== undefined ? createImageNormalizer(deps.imageToPng) : passthroughImageNormalizer;
+  const normalizeImageBytes: NormalizeImageBytes = imageNormalizerFor(deps.imageToPng);
   const childEnv = (connection: SpawnIdentity, overrides?: ClaudeRuntimeOverrides): Record<string, string | undefined> => {
     const { credential, scope } = claudeChildCredential(connection);
     return buildClaudeSdkEnv({
@@ -73,6 +73,7 @@ export function createAgentSdkBackend(deps: AgentSdkBackendDeps): AgentSdkBacken
     scheduleTimeout: deps.scheduleTimeout,
     scheduleIdleTimeout: deps.scheduleIdleTimeout,
     ...(deps.captureWire !== undefined ? { captureWire: deps.captureWire } : {}),
+    ...(deps.captureWireScope !== undefined ? { captureWireScope: deps.captureWireScope } : {}),
     childEnv,
   };
   const logFor = (connection: Pick<Resolved, "providerId">): ReturnType<typeof createAgentSdkLog> => createAgentSdkLog(deps.log, connection.providerId);

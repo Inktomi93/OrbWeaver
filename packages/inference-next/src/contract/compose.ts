@@ -227,6 +227,7 @@ export const CONFLICT_ROW_IDS = [
   "manual-thinking-forced-carrier",
   "prefill-native-format",
   "prefill-native-format-with-tools",
+  "prefill-with-thinking",
   "reasoning-forbids-tools",
   "reasoning-forbids-tool-carriers",
 ] as const;

@@ -104,7 +104,7 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
       attempt.book = witnessBook();
       const { book } = attempt;
       try {
-        const model = googleProviderFor({ connection, deps, label, api: req.api, chatId: req.chatId, buddyStep: req.buddyStep }).chat(
+        const model = googleProviderFor({ connection, deps, label, api: req.api, chatId: req.chatId, buddyStep: req.buddyStep, turnId: knobs.turnId }).chat(
           googleModelId(connection.model),
         );
         const result = await model.doStream({ ...options, includeRawChunks: true, prompt: plan.prompt, abortSignal: idle.signal });

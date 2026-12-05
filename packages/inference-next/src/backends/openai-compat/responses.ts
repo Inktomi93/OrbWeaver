@@ -44,15 +44,11 @@ import { drainStream } from "../v4/stream.ts";
 import { effortWordOf } from "../wire/applied-effort.ts";
 import { explicitCachePlan, placeExplicitCacheMarkers } from "../wire/cache-control.ts";
 import { CHAT_REQUEST_WITNESS, requestFieldWarnings } from "../wire/chat-request-witness.ts";
-import { responsesModelFor } from "./model.ts";
+import { OPENAI_PROVIDER_KEY as OPENAI_KEY, responsesModelFor } from "./model.ts";
 import type { RawTap } from "./raw-tap.ts";
 import { foldTap, responsesTap } from "./raw-tap.ts";
 import { v4Sampling } from "./sampling.ts";
 import { resolveWordBias } from "./tokens.ts";
-
-/** The SDK names this provider `openai` with no overridable `name` (`openai.responses`), so both the
- *  `providerOptions` bag and the vendor metadata it returns are filed under this key. */
-const OPENAI_KEY = "openai";
 
 /** What the Responses option builder reads: the composed knobs, the word-biased sampling, the structured plan, and
  *  the composed reasoning word (`plan/reasoning.ts`). */
@@ -234,6 +230,7 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
     cachePolicy: policy.plan,
     ...(req.chatId !== undefined ? { chatId: req.chatId } : {}),
     ...(req.buddyStep !== undefined ? { buddyStep: req.buddyStep } : {}),
+    turnId: knobs.turnId,
   };
 
   // The idle window is PER ATTEMPT (a pre-commit retry redials): the same discipline as `chat.ts`.
@@ -298,6 +295,7 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
     at: finishedAt,
     label,
     route: `${connection.providerId} ${req.api}`,
+    providerMetadataKey: OPENAI_KEY,
     warnings,
     log,
     logged: deps.loggedWitnesses,

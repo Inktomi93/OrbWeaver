@@ -36,6 +36,22 @@ export const MUTATION_TARGETS: readonly MutationTarget[] = [
     reason: "the one model-key fold every fact lookup reads: each fold rule, each spelling it leaves alone, and the distinct pairs it must never merge",
   },
   {
+    file: "packages/inference-next/src/capability/record.ts",
+    reason: "the capability fact record: each leaf at its declared granularity, every attempt and its winner, and the marks derived from them",
+  },
+  {
+    file: "packages/inference-next/src/capability/synthesize.ts",
+    reason: "the capability fold: the tier order, the catalog miss, the budget-mode exception and the two derived leaves",
+  },
+  {
+    file: "packages/inference-next/src/capability/explain.ts",
+    reason: "the explainer: every leaf with its attempts, roles and cites, and the wire projection that marks only the record's own winner",
+  },
+  {
+    file: "packages/inference-next/src/capability/sources/sibling-route/openrouter.ts",
+    reason: "the sibling-route whitelist: the leaves another route's catalog may fill, the ones it never takes, and stated against estimated",
+  },
+  {
     file: "packages/inference-next/src/plan/compose.ts",
     reason:
       "the conflict table and the search that picks each turn's axes: every row, every fallback's justification, and the refusal that names the colliding axes",

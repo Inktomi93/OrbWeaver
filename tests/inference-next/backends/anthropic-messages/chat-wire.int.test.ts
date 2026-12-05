@@ -306,6 +306,19 @@ test("a delivered trailing assistant row on a model that refuses prefill is a ty
   expect(recorded).toHaveLength(0);
 });
 
+test("a prefill on a model that takes one goes out with thinking off and a warning, because the API refuses a prefill while thinking is on", async () => {
+  const model = "claude-sonnet-4-5";
+  const prefill = [ASK, { role: "assistant", content: [{ type: "text", text: "In Paris it is" }] }] as const satisfies readonly ChatHistoryMessage[];
+  const continued = await drive({ model, reply: textReply, params: { effort: "high" }, history: prefill });
+  expect(thinkingOf(continued.sent)).toEqual({ type: "disabled" });
+  expect(assistantContent(continued.sent)).toMatchObject([{ type: "text", text: "In Paris it is" }]);
+  expect(warningCodes(continued.turn.events)).toContain(WARNING_CODE.reasoningDroppedForPrefill);
+  // Control: the same ask on a turn that ends on the user thinks.
+  const opened = await drive({ model, reply: textReply, params: { effort: "high" } });
+  expect(thinkingOf(opened.sent)).toMatchObject({ type: "enabled" });
+  expect(warningCodes(opened.turn.events)).not.toContain(WARNING_CODE.reasoningDroppedForPrefill);
+});
+
 test("a forced tool choice goes out as auto, with the tools kept and a warning, on every model that rejects it, and unchanged on those that accept it", async () => {
   const forced = [{ mode: "required" }, { mode: "tool", name: "get_weather" }] as const satisfies readonly ToolChoice[];
   for (const model of ["claude-fable-5-1", "claude-mythos-5-1", "claude-opus-5-5", "claude-sonnet-5-5"]) {

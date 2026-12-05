@@ -110,14 +110,14 @@ for (const regime of REGIMES) {
         await opener.click();
         const back = page.getByRole("button", { name: sectionBackName(CONNECTIONS_GROUP_LABEL), exact: true });
         const done = page.getByRole("button", { name: DIALOG_VERBS.done, exact: true });
+        const editor = page.locator(`[data-slot="${unavailable ? "connection-editor-unavailable" : "connection-editor"}"]`);
+        await expect(editor).toBeFocused();
+        await expect(editor.getByRole("heading", { level: 2, name: LABEL, exact: true })).toHaveCount(1);
+        await page.keyboard.press("Tab");
         await expect(back).toBeFocused();
-        await expect(
-          page.locator(`[data-slot="${unavailable ? "connection-editor-unavailable" : "connection-editor"}"]`).getByText(LABEL, { exact: true }),
-        ).toBeVisible();
         await page.keyboard.press("Tab");
         await expect(done).toBeFocused();
-        const editor = page.locator(`[data-slot="${unavailable ? "connection-editor-unavailable" : "connection-editor"}"]`);
-        const header = editor.locator('[data-slot="connection-editor-header"]');
+        const header = editor.locator('[data-slot="config-drill-header"]');
         await expect(header).toHaveCount(1);
         const geometry = await actionGroupGeometry(header, [back, done]);
         await testInfo.attach("actual-connection-header-boxes", {

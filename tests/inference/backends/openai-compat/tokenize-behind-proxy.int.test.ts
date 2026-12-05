@@ -8,6 +8,7 @@ import type { TokenizeResult } from "@orb/contracts/inference";
 import { BUILTIN_PROVIDERS, primaryRoute, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { Resolved } from "@orb/inference";
+import type { TokenCountMechanism } from "@orb/kit/tokens";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
@@ -21,6 +22,7 @@ const UPSTREAM = "/upstream/org/qwen3.8-27b%3Aint8";
 const TOKENIZE_PATH = "/tokenize";
 const WORD = "hello";
 const PHRASE = "her spine";
+const MEASURED = "endpoint" satisfies TokenCountMechanism;
 
 const LLAMA_SWAP_MODELS = { object: "list", data: [{ id: MODEL, object: "model", ["owned_by"]: "llama-swap" }] };
 const VLLM_MODELS = {
@@ -146,9 +148,9 @@ test("a turn's passage counter counts at the model's own server, even after the 
   await using stack = new AsyncDisposableStack();
   const subject = await proxied(stack, 0);
   subject.stop();
-  const count = subject.root.app.runtime.catalogs.passageCounter(subject.connection, "turn");
+  const counter = subject.root.app.runtime.catalogs.passageCounter(subject.connection, "turn");
 
-  expect(await count?.(PHRASE, new AbortController().signal)).toBe(toyIds(PHRASE).length);
+  expect(await counter.count(PHRASE, new AbortController().signal)).toStrictEqual({ tokens: toyIds(PHRASE).length, mechanism: MEASURED });
   expect(subject.asked).toContain(`${UPSTREAM}${TOKENIZE_PATH}`);
   expect(subject.asked).not.toContain(TOKENIZE_PATH);
 });
@@ -156,14 +158,14 @@ test("a turn's passage counter counts at the model's own server, even after the 
 test("a preview's passage counter counts at a loaded model's own server, and for a stopped model fails with no dial", async () => {
   await using stack = new AsyncDisposableStack();
   const subject = await proxied(stack, 0);
-  const count = subject.root.app.runtime.catalogs.passageCounter(subject.connection, "preview");
+  const counter = subject.root.app.runtime.catalogs.passageCounter(subject.connection, "preview");
 
   // Positive control: while the proxy reports the model loaded, the preview counts at its server.
-  expect(await count?.(PHRASE, new AbortController().signal)).toBe(toyIds(PHRASE).length);
+  expect(await counter.count(PHRASE, new AbortController().signal)).toStrictEqual({ tokens: toyIds(PHRASE).length, mechanism: MEASURED });
   subject.stop();
   const before = subject.asked.length;
   // The refusal carries the proxy's answer: this model is not one it has loaded.
-  await expect(count?.(PHRASE, new AbortController().signal)).rejects.toMatchObject({ cause: { message: expect.stringContaining(MODEL) } });
+  await expect(counter.count(PHRASE, new AbortController().signal)).rejects.toMatchObject({ cause: { message: expect.stringContaining(MODEL) } });
   const asked = subject.asked.slice(before);
   expect(asked).toContain("/running");
   expect(asked.filter((path) => path.startsWith("/upstream/") || path === TOKENIZE_PATH)).toStrictEqual([]);

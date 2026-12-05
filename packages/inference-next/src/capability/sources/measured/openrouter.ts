@@ -1,4 +1,6 @@
-// DATED PROBE RECEIPTS measured THROUGH OpenRouter (`match.provider: "openrouter"`, any model family). WHY a tier
+// DATED PROBE RECEIPTS measured THROUGH OpenRouter's chat-completions route (`match.provider: "openrouter"` on the
+// `openai-compat` wire and the `chat-completions` api, any model family). Every row names that route, so another
+// OpenRouter route never inherits a measurement taken on this one. WHY a tier
 // above the advertisement exists at all: OpenRouter's `GET /models` `supported_parameters`
 // is per-model but its upstream normalisation is per-provider, and the two disagree — the list ADVERTISES
 // `temperature` for `anthropic/claude-opus-5` and `claude-opus-4.8` while the body OR
@@ -14,6 +16,8 @@ export const measuredOpenRouterRows = [
   {
     match: {
       provider: "openrouter",
+      wire: "openai-compat",
+      api: "chat-completions",
       model: "^anthropic/claude-opus-5",
     },
     generation: {
@@ -28,6 +32,8 @@ export const measuredOpenRouterRows = [
   {
     match: {
       provider: "openrouter",
+      wire: "openai-compat",
+      api: "chat-completions",
       model: "^anthropic/claude-opus-4[-.]8",
     },
     generation: {
@@ -46,6 +52,8 @@ export const measuredOpenRouterRows = [
   {
     match: {
       provider: "openrouter",
+      wire: "openai-compat",
+      api: "chat-completions",
       model: "^anthropic/claude-(opus-5|fable-5|sonnet-5|opus-4[-.][78])",
     },
     generation: {
@@ -64,6 +72,8 @@ export const measuredOpenRouterRows = [
   {
     match: {
       provider: "openrouter",
+      wire: "openai-compat",
+      api: "chat-completions",
       model: "^anthropic/claude-sonnet-5[-.]5(?![0-9])",
     },
     generation: {

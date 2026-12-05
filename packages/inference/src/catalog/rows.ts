@@ -42,6 +42,38 @@ export function decodeRows<T>(raw: readonly unknown[], schema: ZodType<T>): Deco
   return { rows, skipped };
 }
 
+/** Report the rows that state a negative price. The router uses it to say "no price" (its auto-routing rows state `-1`),
+ *  so each such price reads as unpriced and the line names the row that carried it. */
+export function reportNoPriceMarkers(warn: ((message: string) => void) | undefined, label: string, rows: readonly string[]): void {
+  if (warn === undefined || rows.length === 0) {
+    return;
+  }
+  const shown = rows.slice(0, SKIP_REASONS_SHOWN);
+  const hidden = rows.length - shown.length;
+  warn(
+    `inference: ${label}: ${rows.length} rows state a negative price, the router's no-price marker, so they read as unpriced — ${shown.join("; ")}${hidden === 0 ? "" : ` (+${hidden} more)`}`,
+  );
+}
+
+/** A row that states price overrides this reader does not apply. */
+export interface UnreadPriceOverrides {
+  readonly row: string;
+  readonly count: number;
+}
+
+/** Report the rows whose price overrides are not read as a prompt-length step (a time-of-day window, or no threshold),
+ *  so a price that changes by the clock is said to be unread and never mistaken for a flat one. */
+export function reportUnreadPriceOverrides(warn: ((message: string) => void) | undefined, label: string, unread: readonly UnreadPriceOverrides[]): void {
+  if (warn === undefined || unread.length === 0) {
+    return;
+  }
+  const shown = unread.slice(0, SKIP_REASONS_SHOWN);
+  const hidden = unread.length - shown.length;
+  warn(
+    `inference: ${label}: ${unread.length} rows state a price override that is not a prompt-length step, so the price reads flat — ${shown.map((entry) => `${entry.row}: ${entry.count}`).join("; ")}${hidden === 0 ? "" : ` (+${hidden} more)`}`,
+  );
+}
+
 /** Report one list's skips: how many of how many rows the schema could not read, and why each. */
 export function reportSkipped(warn: ((message: string) => void) | undefined, label: string, total: number, skipped: readonly string[]): void {
   if (warn === undefined || skipped.length === 0) {

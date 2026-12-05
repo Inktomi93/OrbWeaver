@@ -38,9 +38,13 @@
 //     schema. Only when a map or key list is set — the untouched stream passes through by reference otherwise.
 // The openrouter transport ALSO routes its body shaping through here (`shapeBody`), because the OR provider
 // exposes no post-convert hook: the request body is parsed ONCE, shaped, captured, re-serialised.
+
+import type { BuddyStepRef } from "@orb/contracts/inference";
+import type { ChatId } from "@orb/kit/ids";
 import { parseJsonText } from "@orb/kit/json";
-import type { ProviderScrubSet, ResponseMap } from "#contract";
+import type { ProviderScrubSet, Resolved, ResponseMap, WireCaptureScope, WireCaptureSink } from "#contract";
 import { ProviderError } from "#contract";
+import { routeKeyOf } from "#identity";
 import type { WrapFetchArgs } from "#src/contract/v4.ts";
 import { isRedirect } from "../http/fetch-json.ts";
 import { encodeSseData, parseOpenAiSse, SSE_BUFFER_LIMIT, SSE_DONE_LINE, sseDataPayload } from "../http/sse.ts";
@@ -380,6 +384,50 @@ function emitCapture(args: WrapFetchArgs, body: Record<string, unknown> | null, 
     ...(headers !== undefined ? { responseHeaders: capturedHeaders(headers, args.secrets) } : {}),
     ...(came?.reply !== undefined ? { responseBody: scrubToLimit(came.reply, args.secrets) } : {}),
   });
+}
+
+/** What a backend's transport deps carry for capture: the sink, the scope that narrows it, the reply opt-in. */
+interface CaptureDeps {
+  readonly captureWire?: WireCaptureSink | undefined;
+  readonly captureWireScope?: WireCaptureScope | undefined;
+  readonly captureWireReply?: boolean | undefined;
+}
+
+/** What a call states about the send it builds a transport for. */
+interface CaptureCall {
+  readonly connection: Resolved;
+  readonly chatId?: ChatId | undefined;
+  readonly buddyStep?: BuddyStepRef | undefined;
+  readonly api: string;
+  readonly turnId?: string | undefined;
+}
+
+/** The capture arm of one call's `wrapFetch`, or none when the runtime has no sink or its scope does not admit this
+ *  send. The ONE place a backend decides to capture, so a scope narrows every wire the same way. */
+export function captureOf(deps: CaptureDeps, call: CaptureCall): WrapFetchArgs["capture"] {
+  const { captureWire, captureWireScope } = deps;
+  const { connection } = call;
+  if (captureWire === undefined) {
+    return undefined;
+  }
+  const admitted = captureWireScope?.admits({
+    route: routeKeyOf({ provider: connection.providerId, wire: connection.wire, api: connection.api, features: connection.features }),
+    connectionId: connection.connectionId,
+    turnId: call.turnId,
+  });
+  if (admitted === false) {
+    return undefined;
+  }
+  return {
+    sink: captureWire,
+    chatId: call.chatId,
+    buddyStep: call.buddyStep,
+    api: call.api,
+    wire: connection.wire,
+    providerId: connection.providerId,
+    model: connection.model,
+    reply: deps.captureWireReply === true,
+  };
 }
 
 function capturesReply(args: WrapFetchArgs): boolean {

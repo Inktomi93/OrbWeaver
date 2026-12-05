@@ -6,6 +6,7 @@
 import { z } from "zod";
 import { effortLevelSchema } from "./capability/generation.ts";
 import { modelKindSchema } from "./kinds.ts";
+import type { TokenPricing } from "./usage.ts";
 
 // Strip mode: also reads stored rows; the wire parses a strict form (`strictTwin` or a `.strict()` view).
 const googleModelInfoSchema = z
@@ -32,17 +33,34 @@ export const modelCatalogEntrySchema = z
     /** Only OpenRouter's catalog carries a kind; every other `/v1/models` is kindless (§5.7 `kindOf`). */
     kind: modelKindSchema.optional(),
     contextLength: z.number().positive().nullable(),
-    /** USD per token (OpenRouter reports as strings — normalized to number here); null when unpriced. */
-    promptPrice: z.number().nullable(),
-    completionPrice: z.number().nullable(),
-    cacheReadPrice: z.number().nullable(),
-    cacheWritePrice: z.number().nullable(),
+    /** USD per token (OpenRouter reports as strings — normalized to number here); null when unpriced. A negative price is
+     *  the router's no-price marker (`-1` on its auto-routing rows), never a rate, so no entry carries one and a stored
+     *  snapshot that does is refused and fetched again. */
+    promptPrice: z.number().nonnegative().nullable(),
+    completionPrice: z.number().nonnegative().nullable(),
+    cacheReadPrice: z.number().nonnegative().nullable(),
+    cacheWritePrice: z.number().nonnegative().nullable(),
+    /** The prompt-length steps a router states for this model (OpenRouter's `pricing.overrides` that carry a
+     *  `min_prompt_tokens`), USD per token like the four prices above. A request whose prompt is strictly longer than a
+     *  step's threshold is charged that step's prices for the whole request. */
+    priceTiers: z
+      .array(
+        z
+          .object({
+            minPromptTokens: z.int().positive(),
+            promptPrice: z.number().nonnegative(),
+            completionPrice: z.number().nonnegative(),
+            cacheReadPrice: z.number().nonnegative().optional(),
+            cacheWritePrice: z.number().nonnegative().optional(),
+          })
+          .strip(),
+      )
+      .optional(),
     /** Free strings as the catalog spells them; `parseModalities` folds them into `Modality[]`. */
     inputModalities: z.array(z.string()),
     outputModalities: z.array(z.string()).optional(),
     supportedParameters: z.array(z.string()),
     maxCompletionTokens: z.number().nullable().optional(),
-    isModerated: z.boolean().optional(),
     reasoning: z
       .object({
         mandatory: z.boolean(),
@@ -61,6 +79,30 @@ export const modelCatalogEntrySchema = z
   })
   .strip();
 export type ModelCatalogEntry = z.infer<typeof modelCatalogEntrySchema>;
+
+const TOKENS_PER_MTOK = 1_000_000;
+
+/** The route price a router's own catalog row states, per million tokens, steps included. Only a row that states both
+ *  halves is priced: a blank price is unpriced, never free. */
+export function catalogEntryPricing(entry: ModelCatalogEntry | undefined): TokenPricing | undefined {
+  if (entry === undefined || entry.promptPrice === null || entry.completionPrice === null) {
+    return;
+  }
+  const tiers = entry.priceTiers?.map((tier) => ({
+    minPromptTokens: tier.minPromptTokens,
+    inputPerMTok: tier.promptPrice * TOKENS_PER_MTOK,
+    outputPerMTok: tier.completionPrice * TOKENS_PER_MTOK,
+    ...(tier.cacheReadPrice === undefined ? {} : { cacheReadPerMTok: tier.cacheReadPrice * TOKENS_PER_MTOK }),
+    ...(tier.cacheWritePrice === undefined ? {} : { cacheWritePerMTok: tier.cacheWritePrice * TOKENS_PER_MTOK }),
+  }));
+  return {
+    inputPerMTok: entry.promptPrice * TOKENS_PER_MTOK,
+    outputPerMTok: entry.completionPrice * TOKENS_PER_MTOK,
+    ...(entry.cacheReadPrice === null ? {} : { cacheReadPerMTok: entry.cacheReadPrice * TOKENS_PER_MTOK }),
+    ...(entry.cacheWritePrice === null ? {} : { cacheWritePerMTok: entry.cacheWritePrice * TOKENS_PER_MTOK }),
+    ...(tiers === undefined || tiers.length === 0 ? {} : { tiers }),
+  };
+}
 
 /** One model-list answer for a provider, saved row or draft. `listed: false` carries WHY — a failed dial and
  *  an empty list both land here with their own reason, so a failure never reads as "listed no models". Both

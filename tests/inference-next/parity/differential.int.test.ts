@@ -7,9 +7,9 @@
 // sourced claim, and counts what is only parity. A harness that quietly reports "equal" for a cell it never drove, or
 // certifies two packages that agree on a mistake, is the failure this file exists to prevent.
 //
-// Every case reads ONE run, made once in `beforeAll`. A report per case drove each turn twice, and a case that timed out
-// kept driving after the next began, so the fixtures' seeded id counters moved under it and the second report showed a
-// `session_id` difference no package made.
+// Every case reads ONE run, made once in `beforeAll`, so a case that times out cannot keep driving turns under the next.
+// Each observation seeds its own ids: a fixtures module's shared counter also moves with every other file the worker
+// ran, which showed as a `session_id` difference no package made.
 import { WIRE_DEFS, WIRES } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import { nonEmpty } from "@orb/testkit/iso";
@@ -17,8 +17,12 @@ import { expect, test } from "@orb/testkit/node";
 import { budget } from "@orb/tooling/floor/host/load-budget";
 import { LONG_TEST_TIMEOUT_BASE_MS } from "@orb/tooling/floor/testing/test-tags";
 import { beforeAll } from "vitest";
-import { CONFORMANCE_PROMPT as OLD_PROMPT, CONFORMANCE_SYSTEM_PROMPT as OLD_SYSTEM_PROMPT } from "../../inference/conformance/runtime.fixtures.ts";
-import { CONFORMANCE_PROMPT, CONFORMANCE_SYSTEM_PROMPT } from "../conformance/runtime.fixtures.ts";
+import {
+  driveChat as driveOldChat,
+  CONFORMANCE_PROMPT as OLD_PROMPT,
+  CONFORMANCE_SYSTEM_PROMPT as OLD_SYSTEM_PROMPT,
+} from "../../inference/conformance/runtime.fixtures.ts";
+import { CONFORMANCE_PROMPT, CONFORMANCE_SYSTEM_PROMPT, driveChat as driveNextChat } from "../conformance/runtime.fixtures.ts";
 import type { CellReport, ParityRun } from "./harness.ts";
 import { CELL_STATES, cellKeyOf, expectedRowKeys, parityRun, verdictOf } from "./harness.ts";
 import type { Claim, ParityCell, PathKey, Source } from "./matrix.ts";
@@ -125,7 +129,7 @@ test("the register holds every suspected defect once, each with an expected valu
   const items = DIVERGENCE_REGISTER.map((entry) => entry.item);
   expect(new Set(items).size, "one entry per item").toBe(items.length);
   expect(items.toSorted((a, b) => a - b)).toEqual([
-    4641, 4660, 4663, 4666, 4669, 4675, 4688, 4689, 4691, 4692, 4714, 4715, 4716, 4719, 4722, 4727, 4728, 4730, 4736, 4741,
+    4641, 4660, 4663, 4666, 4668, 4669, 4675, 4688, 4689, 4691, 4692, 4714, 4715, 4716, 4719, 4722, 4727, 4728, 4730, 4736, 4741,
   ]);
   for (const entry of DIVERGENCE_REGISTER) {
     expect(entry.fixture.trim(), `item ${String(entry.item)} names its fixture`).not.toBe("");
@@ -141,7 +145,7 @@ test("the register keeps both halves explicit: corrected in place, or still diff
   // Pinned, because the split is the register's whole point: a defect stage 0 corrected must never be listed as a place
   // where parity may pass on both, and one that is still open must never be listed as corrected.
   expect(corrected.toSorted((a, b) => a - b)).toEqual([4660, 4663, 4675, 4691, 4692, 4714, 4715, 4716, 4719, 4727, 4728]);
-  expect(differing.toSorted((a, b) => a - b)).toEqual([4641, 4666, 4669, 4688, 4689, 4722, 4730, 4736, 4741]);
+  expect(differing.toSorted((a, b) => a - b)).toEqual([4641, 4666, 4668, 4669, 4688, 4689, 4722, 4730, 4736, 4741]);
 });
 
 test("the report is total, runs every cell both packages can drive, and claims nothing it did not run", () => {
@@ -311,6 +315,47 @@ test("one old observation is a real turn: a resolved window and a body on the wi
   // The captured body is the request the backend shaped, not a reply: it names a model and carries the history.
   expect(body).toMatchObject({ model: expect.any(String) });
   expect(JSON.stringify(body)).toContain(OLD_PROMPT);
+});
+
+// Vitest runs this project with `isolate: false`, so each package's fixtures module (and its module-level id counter)
+// is shared by every file that lands on the same worker. Which files those are follows the box's load.
+const WORKER_NEIGHBOUR_SCRIPT = { deltas: ["neighbour"], stop: "stop", tokensIn: 1, tokensOut: 1 } as const;
+
+const SIDES_BY_FIXTURES = [
+  { side: "old", observers: OLD_OBSERVERS, neighbour: driveOldChat },
+  { side: "next", observers: NEXT_OBSERVERS, neighbour: driveNextChat },
+] as const;
+
+test("an observation is its own seeded sequence: a turn another case drew on the same fixtures does not move it", { tags: ["slow"] }, async () => {
+  // The two cells the drift showed on: `session_id` is the chat id, and `metadata.user_id` digests the owner id.
+  for (const key of ["openai-compat/chat", "anthropic-messages/chat"] as const) {
+    const cell = PARITY_CELLS.find((candidate) => cellKeyOf(candidate) === key);
+    if (cell === undefined) {
+      throw new Error(`the matrix declares no ${key} cell`);
+    }
+    for (const { side, observers, neighbour } of SIDES_BY_FIXTURES) {
+      const observe = observers[key];
+      if (observe === undefined) {
+        throw new Error(`the ${side} table drives no ${key} cell`);
+      }
+      const before = await observe(cell);
+      await neighbour(cell.wire, { script: WORKER_NEIGHBOUR_SCRIPT });
+      const after = await observe(cell);
+      expect(after, `${side} ${key} moved after another case drew ids`).toEqual(before);
+    }
+  }
+});
+
+test("the control: two turns on one fixtures module's shared counter do not agree, so a shared generator would fail the case above", {
+  tags: ["slow"],
+}, async () => {
+  for (const { side, neighbour } of SIDES_BY_FIXTURES) {
+    for (const wire of ["openai-compat", "anthropic-messages"] as const) {
+      const first = await neighbour(wire, { script: WORKER_NEIGHBOUR_SCRIPT });
+      const second = await neighbour(wire, { script: WORKER_NEIGHBOUR_SCRIPT });
+      expect(second.captured, `${side} ${wire}: the shared counter did not move between two turns`).not.toEqual(first.captured);
+    }
+  }
 });
 
 test("both columns are asked the same request, so a request claim's fixture input holds for each side", () => {

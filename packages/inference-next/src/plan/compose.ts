@@ -54,6 +54,8 @@ const ENABLE_THINKING_KEY = "enable_thinking";
 const THINKING_RUNS: readonly ReasoningTrait[] = ["unsent", "on", "manual-budget"];
 const CALLER_TOOLS: readonly ToolTrait[] = ["offered", "forced"];
 const STAMPED: readonly TurnTrait[] = ["continue-final-message", "prefix-flag"];
+// The Messages API thinks only when a turn asks it to, so an unsent thinking block is no thinking there.
+const ANTHROPIC_THINKING: readonly ReasoningTrait[] = ["on", "manual-budget"];
 const MANUAL_THINKING_REFUSES_FORCE = "manual extended thinking refuses a forced tool choice (the Messages API's tool-use docs)";
 
 /** What a route fact reads. */
@@ -125,6 +127,18 @@ const CONFLICT_TABLE: { readonly [Id in ConflictRowId]: ConflictRowBody } = {
     warning: "sdk_compatibility",
     reason: "message prefilling is incompatible with JSON outputs (`output_config.format`); the payload rides a tool",
     cause: "tools-with-prefill",
+  },
+  // Only a model that takes a prefill reaches `native-prefill` (the turns planner refuses the rest), and every such
+  // model refuses one while thinking is on: "On earlier models, you can't prefill the assistant response while
+  // thinking is on" (https://platform.claude.com/docs/en/build-with-claude/thinking, "Response prefill and forced
+  // tool use"). A model that cannot turn thinking off has no fallback, so the turn refuses.
+  "prefill-with-thinking": {
+    wires: ["anthropic-messages"],
+    fact: "any-route",
+    when: { turns: ["native-prefill"], reasoning: ANTHROPIC_THINKING },
+    yields: ["reasoning"],
+    warning: "reasoning_dropped_for_prefill",
+    reason: "this model refuses an assistant prefill while thinking is on, so thinking is off for this turn",
   },
   "reasoning-forbids-tools": {
     wires: WIRES,

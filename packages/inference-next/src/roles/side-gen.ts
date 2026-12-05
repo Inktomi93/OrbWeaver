@@ -10,8 +10,8 @@ import type { SummarizeResult, SummarizeResultItem } from "@orb/contracts/provid
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import { toError } from "@orb/kit/error-message";
 import type { ChatId, ModelId } from "@orb/kit/ids";
+import { toImageUrl } from "#src/plan/media.ts";
 import { providerLogger } from "../backends/http/provider-log.ts";
-import { toImageUrl } from "../backends/wire/image-normalize.ts";
 import type { ChatHistoryMessage, ChatRequest, ChatResult, GenerationObservationCallback } from "../contract/chat.ts";
 import { GenerationObservationPersistenceError } from "../contract/chat.ts";
 import { ProviderError } from "../contract/errors.ts";

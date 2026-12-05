@@ -51,6 +51,14 @@ const SOME_PHRASES: ChatWarning = {
   droppedCount: 2,
   sentCount: 1,
 };
+// Six stop sequences asked for, four kept: the model's ceiling cut the last two.
+const CLIPPED_STOPS: ChatWarning = {
+  code: SETTINGS_ADJUSTED_CODE,
+  adjustment: WARNING_CODE.samplingKnobDropped,
+  knob: "stop",
+  droppedCount: 2,
+  sentCount: 4,
+};
 const SEQUENCE_PHRASES: ChatWarning = { ...SOME_PHRASES, cause: "sequence" };
 const TOKENIZER_PHRASES: ChatWarning = { ...SOME_PHRASES, cause: "tokenizer" };
 const ALL_PHRASES: ChatWarning = { code: SETTINGS_ADJUSTED_CODE, adjustment: WARNING_CODE.samplingKnobDropped, knob: "bannedStrings" };
@@ -296,6 +304,32 @@ test("a dropped setting's notice opens the host's default preset on Params, and 
   // The preset editor is open on its Params view, on the preset the host's turns run.
   await expect(page.getByRole("tab", { name: PRESET_EDITOR_VIEW_LABELS.params, exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByText(preset.name, { exact: false }).first()).toBeVisible();
+});
+
+test("a stop list clipped to the model's ceiling raises a notice that states the asked and kept counts, apart from the phrase notice", async ({
+  corpus,
+  mount,
+  page,
+}) => {
+  expect(warningNotice(CLIPPED_STOPS).description).not.toEqual(warningNotice(SOME_PHRASES).description);
+  await using root = await createCorpusHarness();
+  const host = await root.internalCallerFor(root.ownerId);
+  const chatId = await findHostedRoom(host);
+  const room = { root, chatId };
+  const phases: readonly (readonly StreamFrame[])[] = [turnFrames(room, { model: MODEL, warnings: [CLIPPED_STOPS], from: FIRST_SEQ })];
+  await serveRoom(page, { root, corpus, host, chatId });
+  const socket = await routeOrbSocket(page, {
+    awaitRooms: [{ channel: "chat", chatId }, { channel: "user" }],
+    dropConnectionCount: RECONNECTS_UNTIL_CLOSED,
+    frames: (): Promise<readonly StreamFrame[]> => Promise.resolve(phases[0] ?? []),
+  });
+  await mount<typeof TurnDropsRoomStory>(STORY, { chatId });
+  await socket.served();
+
+  const clipped = noticeToast(page, warningNotice(CLIPPED_STOPS));
+  await expect(clipped).toBeVisible();
+  await expect(clipped).toContainText(String((CLIPPED_STOPS.droppedCount ?? 0) + (CLIPPED_STOPS.sentCount ?? 0)));
+  await expect(clipped).toContainText(String(CLIPPED_STOPS.sentCount));
 });
 
 test("a partial banned-phrase drop the server cannot ban as written opens Params on the Banned phrases knob, and one its tokenizer could not check offers the connection", async ({
