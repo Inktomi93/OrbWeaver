@@ -10,6 +10,7 @@
 // is recorded in a second book, `lost`, so a stream cut after one is refused rather than retried into the same frame.
 // The tuples are pinned to the installed SDK's union; a new type becomes a row once a witness shows it.
 
+import { isPlainObject } from "@orb/kit/guards";
 import { parseJsonText } from "@orb/kit/json";
 import { sseDataPayload, sseFrameTransform } from "../http/sse.ts";
 import { CONTENT_TYPE, EVENT_STREAM } from "../http/wire-literals.ts";
@@ -53,12 +54,8 @@ const BLOCK_STOP = "content_block_stop";
 /** The replacement of a withheld frame: nothing, not even its separator. */
 const WITHHELD = "";
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 function typeOf(value: unknown): string | undefined {
-  return isRecord(value) && typeof value["type"] === "string" ? value["type"] : undefined;
+  return isPlainObject(value) && typeof value["type"] === "string" ? value["type"] : undefined;
 }
 
 function isKnown(types: readonly string[], type: string): boolean {
@@ -134,7 +131,7 @@ function screenFrame(screen: Screen, frame: string): string | undefined {
     return undefined;
   }
   const event = parseJsonText(payload);
-  return isRecord(event) ? screenEvent(screen, event) : undefined;
+  return isPlainObject(event) ? screenEvent(screen, event) : undefined;
 }
 
 /** The reply translator of one anthropic-messages call: it withholds every frame the SDK cannot model and records what it

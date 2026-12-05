@@ -1,13 +1,13 @@
 // Native Google uses the composed plan (`plan/compose.ts`), the shared prompt, stream reducer and pre-commit retry
 // boundary.
 
-import type { JSONObject } from "@ai-sdk/provider";
 import type { ResolvedWarning } from "@orb/contracts/inference";
 import type { ChatResult, GoogleBackendDeps, GoogleChatRequest, RateLimitSnapshot } from "#contract";
 import { generationOf, generationReadOf, ProviderError } from "#contract";
 import type { ComposedTurn, ComposeRefusal } from "#src/contract/compose.ts";
 import type { WitnessLog } from "#src/contract/http.ts";
 import type { WirePlan } from "#src/contract/v4.ts";
+import { isJsonObject } from "#src/contract/wire.ts";
 import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
 import { composeRefusalError, composeTurn } from "#src/plan/compose.ts";
@@ -33,10 +33,6 @@ import { googleModelId, googleProviderFor } from "./model.ts";
 import { googleOptions } from "./options.ts";
 import { googleRefusalOf } from "./refusal.ts";
 import { googleServedModelOf, googleTokenDetailsOf, googleTokenUsageOf } from "./usage.ts";
-
-function isJsonObject(value: unknown): value is JSONObject {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 /** One Gemini turn as compose plans it, beside the prompt layout its ask read. */
 interface GoogleTurnPlan {

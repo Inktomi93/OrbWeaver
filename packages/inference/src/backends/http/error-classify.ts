@@ -10,6 +10,7 @@
 import { APICallError, JSONParseError, TypeValidationError } from "@ai-sdk/provider";
 import type { WireSchemaMode, WireSchemaViolation } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
+import { isPlainObject } from "@orb/kit/guards";
 import type { ModelId } from "@orb/kit/ids";
 import { parseJsonText } from "@orb/kit/json";
 import type { Clock } from "@orb/kit/time";
@@ -52,11 +53,6 @@ const HTTP_UNPROCESSABLE = 422;
 const HTTP_TOO_MANY_REQUESTS = 429;
 const HTTP_UNAVAILABLE_LEGAL = 451;
 const HTTP_SERVER_ERROR_FLOOR = 500;
-
-// File-local: narrow an unknown to a string-keyed record without an `as` cast (`orb/no-unsafe-cast` refuses one).
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object";
-}
 
 /**
  * Map an HTTP answer → the typed error kind. Exhaustive over the documented codes; an unmapped code →
@@ -123,14 +119,14 @@ function refusalProse(body: unknown): string {
   if (typeof body === "string") {
     return body;
   }
-  if (!isRecord(body)) {
+  if (!isPlainObject(body)) {
     return "";
   }
   const words: string[] = [];
   const inner = body["error"];
   if (typeof inner === "string") {
     words.push(inner);
-  } else if (isRecord(inner) && typeof inner["message"] === "string") {
+  } else if (isPlainObject(inner) && typeof inner["message"] === "string") {
     words.push(inner["message"]);
   }
   if (typeof body["message"] === "string") {
@@ -172,7 +168,7 @@ function classifyTransportName(name: string, message: string): ErrorClassificati
 
 // File-local: the endpoint was out of reach, from the first system code down the cause chain that names it so.
 function classifyUnreachable(error: unknown): ErrorClassification | null {
-  for (let at: unknown = error; isRecord(at); at = at["cause"]) {
+  for (let at: unknown = error; isPlainObject(at); at = at["cause"]) {
     const code = at["code"];
     const retryable = typeof code === "string" ? UNREACHABLE_CODES.get(code) : undefined;
     if (retryable !== undefined) {
@@ -198,12 +194,12 @@ function readBody(error: unknown): string | undefined {
 function moderationReasons(body: string | undefined): unknown {
   // A non-JSON body parses to `undefined`, which is not a moderation block; the caller still classifies the error.
   const parsed = body?.includes("reasons") === true ? parseJsonText(body) : undefined;
-  if (!isRecord(parsed)) {
+  if (!isPlainObject(parsed)) {
     return;
   }
   const inner = parsed["error"];
-  const metadata = isRecord(inner) ? inner["metadata"] : undefined;
-  return isRecord(metadata) ? metadata["reasons"] : undefined;
+  const metadata = isPlainObject(inner) ? inner["metadata"] : undefined;
+  return isPlainObject(metadata) ? metadata["reasons"] : undefined;
 }
 
 /**
@@ -353,7 +349,7 @@ function classifyHttpError(error: unknown): ErrorClassification & { status: numb
  * ORDER: DECODE, SCRUB, then sanitize — never the reverse. See {@link sanitizeApiError}'s file header.
  */
 export function extractHttpErrorDiagnostic(error: unknown, secrets: ProviderScrubSet): HttpErrorDiagnostic {
-  if (!isRecord(error)) {
+  if (!isPlainObject(error)) {
     return {};
   }
   const out: { body?: string; cause?: string } = {};
@@ -455,7 +451,7 @@ const CAUSE_CHAIN_LIMIT = 8;
  *  own frame seam already typed would otherwise reach the runner as an anonymous status-less error and floor to
  *  `unknown`, losing the frame name and the route it carried. Read OUR verdict off the chain first. */
 function causedProviderError(error: unknown): ProviderError | undefined {
-  for (let at: unknown = error, depth = 0; isRecord(at) && depth < CAUSE_CHAIN_LIMIT; at = at["cause"], depth += 1) {
+  for (let at: unknown = error, depth = 0; isPlainObject(at) && depth < CAUSE_CHAIN_LIMIT; at = at["cause"], depth += 1) {
     if (at instanceof ProviderError) {
       return at;
     }

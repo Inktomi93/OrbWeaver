@@ -20,7 +20,7 @@
 
 import type { GoogleProviderMetadata } from "@ai-sdk/google";
 import { z } from "zod";
-import type { ChatEvent } from "#contract";
+import type { RefusalEvent } from "#contract";
 import type { StreamDrain } from "#src/contract/v4.ts";
 import { CONTENT_FILTER_FINISH, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { fieldsReadBy, VENDOR_METADATA_WITNESS } from "../wire/vendor-metadata-witness.ts";
@@ -126,8 +126,6 @@ const googleVendorSchema = z
     finishMessage: z.string().nullable().default(null),
   } satisfies Record<keyof ReadMetadata, z.ZodType>)
   .strip() satisfies z.ZodType<ReadMetadata>;
-
-type RefusalEvent = Extract<ChatEvent, { readonly kind: "refusal" }>;
 
 interface GoogleVendorFacts {
   readonly blockReason: string | undefined;

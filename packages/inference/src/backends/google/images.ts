@@ -6,6 +6,7 @@ import type { JSONObject, JSONValue, LanguageModelV4GenerateResult } from "@ai-s
 import type { GenerationUsage } from "@orb/contracts/inference";
 import type { GoogleBackendDeps, ImageGenerateRequest, ImageGenerateResult } from "#contract";
 import { mediaPart, ProviderError } from "#contract";
+import { isJsonObject } from "#src/contract/wire.ts";
 import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import type { GoogleImagePlan } from "#src/plan/media.ts";
 import { GOOGLE_IMAGES, imageNormalizerFor, imageReplyOf, requireImagePlan, toImageUrl } from "#src/plan/media.ts";
@@ -29,10 +30,6 @@ function imageUsageOf(result: LanguageModelV4GenerateResult): GenerationUsage {
     ...googleTokenUsageOf(result.usage.raw),
     tokenDetails: googleTokenDetailsOf(result.usage.raw),
   };
-}
-
-function isJsonObject(value: JSONValue | undefined): value is JSONObject {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /** The plan's `imageConfig` over the connection's own `imageConfig` extra, so the request wins only on the keys it names. */

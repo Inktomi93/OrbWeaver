@@ -21,6 +21,7 @@ import { assertNever, ProviderError } from "../contract/errors.ts";
 import type { FetchJsonArgs, FetchJsonResult } from "../contract/http.ts";
 import type { EndpointModel } from "../contract/runtime.ts";
 import { listedIdSchema, serverDefaultValueSchema } from "../contract/runtime.ts";
+import { LLAMA_CPP_ROUTER_ROLE, llamaCppPropsSchema } from "./llama-cpp-props.ts";
 import type { UnknownModalities } from "./rows.ts";
 import { decodeRows, reportSkipped, reportUnknownModalities } from "./rows.ts";
 
@@ -902,18 +903,6 @@ function thinkingDescriptor(raw: { readonly values: readonly unknown[]; readonly
 
 // ── llama.cpp server ─────────────────────────────────────────────────────────────────────────────────
 
-const llamaCppPropsSchema = z.looseObject({
-  /** `router` on the multi-model router, whose bare `/props` describes no model. */
-  role: z.string().optional(),
-  // `audio` is not declared: the server may report it, but no request path sends audio, so it never reaches a row.
-  modalities: z.looseObject({ vision: z.boolean().optional(), video: z.boolean().optional() }).optional(),
-  /** Per-template booleans (`supports_tools`, `supports_system_role`, …), kept whole. */
-  chat_template_caps: z.record(z.string(), z.boolean()).optional(),
-  default_generation_settings: z
-    .looseObject({ n_ctx: z.number().int().optional(), params: z.record(z.string(), z.unknown()).nullable().optional() })
-    .optional(),
-  build_info: z.string().optional(),
-});
 /** The llama.cpp spellings on a `/v1/models` row: the loaded slot's window and the trained maximum, and in router
  *  mode the per-model modalities (stated without loading the model). `meta.n_embd` is the hidden size, never read
  *  as an embedding width. */
@@ -923,7 +912,6 @@ const llamaCppRowSchema = z.looseObject({
 });
 const llamaCppErrorSchema = z.looseObject({ error: z.looseObject({ message: z.string(), type: z.string().optional() }) });
 const llamaCppTemplateSchema = z.looseObject({ prompt: z.string() });
-const LLAMA_CPP_ROUTER_ROLE = "router";
 /** `build_info` is `b<number>-<hash>`. */
 const LLAMA_CPP_BUILD_RE = /^b(\d+)/u;
 /** A build past the merge of `response_format` with a JSON schema (grammar-constrained decoding; upstream PR

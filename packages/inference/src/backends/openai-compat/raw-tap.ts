@@ -31,7 +31,7 @@
 
 import type { Dialect, ResolvedWarning } from "@orb/contracts/inference";
 import { z } from "zod";
-import type { ChatEvent } from "#contract";
+import type { RefusalEvent } from "#contract";
 import type { ProviderLogger, WitnessLog } from "#src/contract/http.ts";
 import type { DrainCallbacks, StreamDrain } from "#src/contract/v4.ts";
 import { filteredFinish } from "../v4/stream.ts";
@@ -45,8 +45,6 @@ const REFUSAL_KEY = "refusal";
 const OUTPUT_ITEM_FRAMES = ["response.output_item.added", "response.output_item.done"] as const;
 const OUTPUT_ITEM_DONE = "response.output_item.done";
 const REFUSAL_PART = "refusal";
-
-type RefusalEvent = Extract<ChatEvent, { readonly kind: "refusal" }>;
 
 /** One attempt's reader of the raw stream. */
 export interface RawTap {

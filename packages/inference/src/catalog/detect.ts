@@ -19,6 +19,7 @@ import { MODELS_PATH } from "../backends/http/wire-literals.ts";
 import type { DetectArgs } from "../contract/catalog.ts";
 import type { DetectedServer, DetectionProbe, EndpointModel } from "../contract/runtime.ts";
 import { listedIdSchema } from "../contract/runtime.ts";
+import { llamaCppPropsSchema, namesLlamaCpp } from "./llama-cpp-props.ts";
 
 const KOBOLDCPP_RESULT = "KoboldCpp";
 /** Ollama's root route answers this text (`server/routes.go`); its `/api/version` is a bare `{version}` any server
@@ -34,8 +35,6 @@ const MODEL_LIST_PATH = "/v1/models";
 const UPSTREAM_API_PATH = "/v1";
 
 const koboldVersionSchema = z.looseObject({ result: z.literal(KOBOLDCPP_RESULT) });
-/** `build_info` is llama.cpp's own; KoboldCpp's `/props` carries neither field. */
-const llamaCppPropsSchema = z.union([z.looseObject({ build_info: z.string() }), z.looseObject({ chat_template_caps: z.record(z.string(), z.unknown()) })]);
 const ollamaRootSchema = z.literal(OLLAMA_ROOT_TEXT);
 /** vLLM's model card (`ModelCard` in its OpenAI server) stamps `owned_by: "vllm"` and always serializes `root` and
  *  `permission`; a gateway that relabels or rebuilds the list carries neither. */
@@ -71,7 +70,7 @@ const lmStudioModelsSchema = z.looseObject({
 
 const PROBES = [
   { server: "koboldcpp", path: "/api/extra/version", schema: koboldVersionSchema },
-  { server: "llama-cpp", path: "/props", schema: llamaCppPropsSchema },
+  { server: "llama-cpp", path: "/props", schema: llamaCppPropsSchema.refine(namesLlamaCpp) },
   { server: "ollama", path: "/", body: "text", schema: ollamaRootSchema },
   { server: "lm-studio", path: "/api/v0/models", schema: lmStudioModelsSchema },
   { server: VLLM_PROVIDER_ID, path: MODEL_LIST_PATH, schema: vllmModelsSchema },

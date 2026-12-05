@@ -47,6 +47,7 @@
 // unrelated occurrence of those digits. Over-redaction inside a credential-named subtree is deliberate:
 // the key name declares the semantics, exactly as it does for a custom auth header.
 
+import { isPlainObject } from "@orb/kit/guards";
 import { parseJsonText } from "@orb/kit/json";
 import { replaceAngleSpans } from "@orb/kit/strings";
 import type { ProviderScrubSet } from "#contract";
@@ -162,11 +163,6 @@ function isSecretBodyKey(key: string): boolean {
   return SECRET_BODY_KEYS.has(key.toLowerCase().replace(KEY_SEPARATOR_RE, ""));
 }
 
-// File-local: narrow an unknown to a string-keyed record (arrays are handled before this is reached).
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object";
-}
-
 /** One node of the `includeBody` walk. `secret` = "this node sits inside a credential-named subtree". */
 interface BodyWalkFrame {
   readonly value: unknown;
@@ -179,7 +175,7 @@ function bodyWalkChildren(frame: BodyWalkFrame): BodyWalkFrame[] {
   if (Array.isArray(frame.value)) {
     return frame.value.map((item: unknown): BodyWalkFrame => ({ value: item, secret: frame.secret }));
   }
-  if (isRecord(frame.value)) {
+  if (isPlainObject(frame.value)) {
     return Object.entries(frame.value).map(([key, value]): BodyWalkFrame => ({ value, secret: frame.secret || isSecretBodyKey(key) }));
   }
   return [];

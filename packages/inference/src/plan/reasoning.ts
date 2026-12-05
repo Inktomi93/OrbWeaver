@@ -52,7 +52,7 @@ const CARRY_UNSUPPORTED_WARNING = "carryReasoning ignored: this model does not a
 const CARRY_PREFIX_WARNING =
   "carryReasoning conversation ran as tool-chain: this model binds thinking to its prefix and this route cannot keep a prefix edit from failing the turn (capability.reasoning.prefixEditSafe)";
 
-function clampRange(value: number, range: Range): number {
+export function clampRange(value: number, range: Range): number {
   return Math.min(Math.max(value, range.min), range.max);
 }
 

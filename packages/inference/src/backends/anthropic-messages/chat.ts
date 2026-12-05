@@ -26,7 +26,8 @@ import type { ComposedTurn, ComposeRefusal } from "#src/contract/compose.ts";
 import type { ProviderLogger } from "#src/contract/http.ts";
 import type { StructuredPlan } from "#src/contract/structured.ts";
 import type { StreamDrain, WirePlan } from "#src/contract/v4.ts";
-import type { ExplicitCachePlan } from "#src/contract/wire.ts";
+import type { CacheWriteReceipt, ExplicitCachePlan } from "#src/contract/wire.ts";
+import { isJsonObject } from "#src/contract/wire.ts";
 import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
 import { composeRefusalError, composeTurn } from "#src/plan/compose.ts";
@@ -75,16 +76,6 @@ function rowOptionsFor(generation: GenerationCapability, warnings: ResolvedWarni
     }
     return { [PROVIDER_OPTIONS_KEY.anthropic]: { clearAt: meta.clearAt } satisfies AnthropicSystemMessageProviderOptions };
   };
-}
-
-interface CacheWriteReceipt {
-  readonly requestBlocks: number;
-  readonly historyDepths: readonly number[];
-  readonly systemBlocks: number;
-  /** The TOOL-LIST breakpoint: 1 when a `cacheControl` rode the last tool, else 0. Counted in the
-   *  receipt's `breakpointsPlaced` because a breakpoint nobody counts is a cache write nobody can audit —
-   *  Anthropic's per-request breakpoint budget is small and the receipt is how an operator sees it spent. */
-  readonly toolBlocks: number;
 }
 
 function placeCache(args: {
@@ -184,10 +175,6 @@ function anthropicOptions(
     ...plannedOptions(plan, { cacheLastTool: toolCache }),
     providerOptions: { [PROVIDER_OPTIONS_KEY.anthropic]: anthropic },
   };
-}
-
-function isJsonObject(value: unknown): value is JSONObject {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /** The effort THIS request carried, read off the OPTIONS the builder produced (never recomputed from the

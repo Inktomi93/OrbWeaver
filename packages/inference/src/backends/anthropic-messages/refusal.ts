@@ -8,7 +8,7 @@
 
 import type { AnthropicMessageMetadata, AnthropicUsageIteration } from "@ai-sdk/anthropic";
 import { z } from "zod";
-import type { ChatEvent } from "#contract";
+import type { RefusalEvent } from "#contract";
 import type { StreamDrain } from "#src/contract/v4.ts";
 import { CONTENT_FILTER_FINISH, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 
@@ -29,8 +29,6 @@ const refusalMetadataSchema = z
       .nullish(),
   } satisfies Partial<Record<keyof AnthropicMessageMetadata, z.ZodType>>)
   .strip();
-
-type RefusalEvent = Extract<ChatEvent, { readonly kind: "refusal" }>;
 
 /** The refusal event for a drained turn, or `null` when the turn was not classifier-blocked. */
 export function refusalEventOf(drain: StreamDrain, model: string, at: number): RefusalEvent | null {

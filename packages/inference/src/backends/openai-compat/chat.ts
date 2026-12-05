@@ -25,7 +25,8 @@ import type { ProviderLogger } from "#src/contract/http.ts";
 import type { ModelCall, OpenAiCompatChatDeps } from "#src/contract/openai-backend.ts";
 import type { StructuredPlan } from "#src/contract/structured.ts";
 import type { StreamDrain, WirePlan } from "#src/contract/v4.ts";
-import type { ExplicitCachePlan, OpenRouterRouting } from "#src/contract/wire.ts";
+import type { CacheWriteReceipt, ExplicitCachePlan, OpenRouterRouting } from "#src/contract/wire.ts";
+import { isJsonObject } from "#src/contract/wire.ts";
 import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
 import { composeRefusalError, composeTurn, plannedChatBody } from "#src/plan/compose.ts";
@@ -123,12 +124,6 @@ function templateRoleRefusal(error: unknown, label: string, classified: Provider
 
 // ── cache placement (OpenRouter explicit-cache routes) ────────────────────────────────────────────────────────
 
-interface CacheWriteReceipt {
-  readonly requestBlocks: number;
-  readonly historyDepths: readonly number[];
-  readonly systemBlocks: number;
-}
-
 interface CachePlacement {
   readonly patches: ReadonlyMap<number, JSONObject>;
   readonly written: CacheWriteReceipt;
@@ -155,7 +150,8 @@ function placeCache(args: {
   });
   return {
     patches: placed.patches,
-    written: { historyDepths: placed.historyDepths, systemBlocks: placed.systemBlocks, requestBlocks: args.automaticCache === null ? 0 : 1 },
+    // The explicit-cache routes mark no tool.
+    written: { historyDepths: placed.historyDepths, systemBlocks: placed.systemBlocks, toolBlocks: 0, requestBlocks: args.automaticCache === null ? 0 : 1 },
   };
 }
 
@@ -474,10 +470,6 @@ function openRouterShape(req: OpenAiCompatChatRequest, turn: TurnKnobs<OpenRoute
       ...(strict !== undefined ? { strict } : {}),
     },
   };
-}
-
-function isJsonObject(value: unknown): value is JSONObject {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /** The effort the LAST attempt's options carried, read off the shape (never recomputed from the knobs):
@@ -885,7 +877,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
   // resolved plan says markers (curated openai rows spell `prompt_cache_breakpoint` themselves; OpenRouter
   // rides the SDK's `cache_control` path), so the OR-dialect gate once hid this line from exactly the rows
   // the curator marked explicit-cache while the span below reported their breakpoints.
-  const breakpointsPlaced = cache.written.systemBlocks + cache.written.historyDepths.length + cache.written.requestBlocks;
+  const breakpointsPlaced = cache.written.systemBlocks + cache.written.historyDepths.length + cache.written.toolBlocks + cache.written.requestBlocks;
   emitTurnReceipts({
     log,
     knobs,

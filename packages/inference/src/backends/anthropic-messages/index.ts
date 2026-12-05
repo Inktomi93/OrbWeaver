@@ -2,16 +2,13 @@
 // Serves chat / summarize / structured + the credential probe and the model list (`GET /v1/models`). No
 // agent path (the Claude Code loop needs the runtime — the subscription wire's), no embeddings, no images.
 
-import type { CredentialHealth } from "@orb/contracts/credentials";
 import type { ModelCatalogEntry, ModelListing } from "@orb/contracts/inference";
 import type { SummarizeResult } from "@orb/contracts/providers";
-import { errorMessage } from "@orb/kit/error-message";
 import { z } from "zod";
 import type {
   AnthropicChatRequest,
   ChatRequest,
   ChatResult,
-  DiagnosticRequestCommon,
   ListModelsRequest,
   ModelsDial,
   ProviderBackend,
@@ -23,10 +20,9 @@ import type { AnthropicBackendDeps, AnthropicTransportDeps } from "#src/contract
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import { imageNormalizerFor } from "#src/plan/media.ts";
 import { fetchJson } from "../http/fetch-json.ts";
-import { resolvedScrubSet, sanitizeApiError } from "../http/sanitize.ts";
+import { resolvedScrubSet } from "../http/sanitize.ts";
 import { MODELS_PATH } from "../http/wire-literals.ts";
-import { bareCatalogEntry, failedListing, listingOf } from "../wire/model-listing.ts";
-import { redactSecretsFromText } from "../wire/openai-body.ts";
+import { bareCatalogEntry, credentialHealthOfList, failedListing, listingOf } from "../wire/model-listing.ts";
 import { createWitnessLog } from "../wire/unmodelled-witness.ts";
 import { runAnthropicChatTurn } from "./chat.ts";
 import { anthropicBaseUrl } from "./model.ts";
@@ -34,7 +30,6 @@ import { anthropicBaseUrl } from "./model.ts";
 const API_KEY_HEADER = "x-api-key";
 const VERSION_HEADER = "anthropic-version";
 const API_VERSION = "2023-06-01";
-const AUTH_FAILURE_RE = /\b401\b|\b403\b|unauthor|forbidden|invalid[\s_-]?api[\s_-]?key/iu;
 /** Side-generation items in flight when the row states no `features.concurrency.summarize`. */
 const DEFAULT_CONCURRENCY = 4;
 
@@ -82,17 +77,6 @@ export async function listAnthropicModels(dial: ModelsDial, fetchImpl: typeof fe
   }
 }
 
-async function probe(req: DiagnosticRequestCommon, fetchImpl: typeof fetch, now: () => number): Promise<CredentialHealth> {
-  const checkedAt = now();
-  try {
-    await fetchAnthropicModels(dialOf(req), fetchImpl);
-    return { status: "ok", checkedAt };
-  } catch (err) {
-    const reason = sanitizeApiError(redactSecretsFromText(errorMessage(err), resolvedScrubSet(req.connection)));
-    return AUTH_FAILURE_RE.test(reason) ? { status: "revoked", checkedAt, reason } : { status: "unreachable", checkedAt, reason };
-  }
-}
-
 export function createAnthropicBackend(deps: AnthropicBackendDeps): ProviderBackend {
   const normalize: NormalizeImageBytes = imageNormalizerFor(deps.imageToPng);
   const transport: AnthropicTransportDeps = {
@@ -130,7 +114,7 @@ export function createAnthropicBackend(deps: AnthropicBackendDeps): ProviderBack
     runChatTurn,
     summarize: sideGen,
     structured: sideGen,
-    probe: (req) => probe(req, deps.fetch, deps.now),
+    probe: (req) => credentialHealthOfList(req, () => fetchAnthropicModels(dialOf(req), deps.fetch), deps.now),
     listModels: (req) => listAnthropicModels(dialOf(req), deps.fetch),
   };
 }

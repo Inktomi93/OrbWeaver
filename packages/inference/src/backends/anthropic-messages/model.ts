@@ -16,6 +16,7 @@
 import { createAnthropic } from "@ai-sdk/anthropic";
 import type { LanguageModelV4 } from "@ai-sdk/provider";
 import { builtinProvider } from "@orb/contracts/inference";
+import { isPlainObject } from "@orb/kit/guards";
 import type { Resolved } from "#contract";
 import { ProviderError } from "#contract";
 import type { AnthropicCall } from "#src/contract/anthropic-backend.ts";
@@ -30,15 +31,11 @@ const V1_PATH = "/v1";
 
 const OUTPUT_CONFIG_KEY = "output_config";
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
 /** The request body with the planned schema in `output_config.format`, where the SDK wrote one. */
 function withPlannedSchema(body: Record<string, unknown>, schema: Record<string, unknown>): Record<string, unknown> {
   const config = body[OUTPUT_CONFIG_KEY];
-  const format = isRecord(config) ? config["format"] : undefined;
-  if (!(isRecord(config) && isRecord(format))) {
+  const format = isPlainObject(config) ? config["format"] : undefined;
+  if (!(isPlainObject(config) && isPlainObject(format))) {
     return body;
   }
   return { ...body, [OUTPUT_CONFIG_KEY]: { ...config, format: { ...format, schema } } };

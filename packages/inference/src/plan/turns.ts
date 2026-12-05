@@ -6,6 +6,7 @@
 
 import type { ChatApi, GenerationCapability, ResolvedWarning } from "@orb/contracts/inference";
 import { acceptsAssistantPrefill, isBeltOwnedBodyKey, WARNING_CODE } from "@orb/contracts/inference";
+import { isPlainObject } from "@orb/kit/guards";
 import { prefillSeedDrop } from "../contract/chat.ts";
 import type { Candidate, Candidates, PlannedChatBody, Proposal, TurnOption, TurnTrait } from "../contract/compose.ts";
 import type { Resolved } from "../contract/resolved.ts";
@@ -32,10 +33,6 @@ export function userOwnedBodyKeys(owner: BodyOwner): ReadonlySet<string> {
   return owned;
 }
 
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
 /** The user's own body decides one chat-template kwarg: it excludes `chat_template_kwargs`, sets it to something no
  *  kwarg can merge into, or its kwargs state `key`. The body's kwargs are the `includeBody` block where one is set,
  *  else the admitted `extras` one. */
@@ -51,7 +48,7 @@ export function userDecidesTemplateKwarg(owner: BodyOwner, key: string): boolean
     include !== undefined && CHAT_BODY_KEY.chatTemplateKwargs in include
       ? include[CHAT_BODY_KEY.chatTemplateKwargs]
       : owner.extras?.[CHAT_BODY_KEY.chatTemplateKwargs];
-  return !isRecord(kwargs) || key in kwargs;
+  return !isPlainObject(kwargs) || key in kwargs;
 }
 
 /** What the turns planner reads beyond the route. */

@@ -5,9 +5,9 @@
 // after its tap, so the wire capture holds the native body and the native reply while the SDK reads OpenAI chunks.
 
 import type { ResolvedWarning } from "@orb/contracts/inference";
+import { isPlainObject } from "@orb/kit/guards";
 import { parseJsonText } from "@orb/kit/json";
 import { z } from "zod";
-
 import { ProviderError } from "#contract";
 import type { NativeThinkPlan } from "#src/contract/compose.ts";
 import { EFFORT_OFF } from "#src/contract/compose.ts";
@@ -42,14 +42,10 @@ const DROPPED_KEYS: ReadonlySet<string> = new Set([
 
 type Json = Record<string, unknown>;
 
-function isRecord(value: unknown): value is Json {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
 // ── the request ─────────────────────────────────────────────────────────────────────────────────────────
 
 function imageData(part: Json, label: string): string {
-  const url = isRecord(part["image_url"]) ? part["image_url"]["url"] : undefined;
+  const url = isPlainObject(part["image_url"]) ? part["image_url"]["url"] : undefined;
   const match = typeof url === "string" ? DATA_URL_RE.exec(url) : null;
   if (match?.groups?.["data"] === undefined) {
     // `/api/chat` takes base64 image bytes only; it never fetches a URL.
@@ -63,7 +59,7 @@ function contentOf(content: unknown, label: string): { readonly text: string; re
   if (typeof content === "string" || content === null || content === undefined) {
     return { text: content ?? "", images: [] };
   }
-  const parts = Array.isArray(content) ? content.filter(isRecord) : [];
+  const parts = Array.isArray(content) ? content.filter(isPlainObject) : [];
   const text = parts.flatMap((part) => (part["type"] === "text" && typeof part["text"] === "string" ? [part["text"]] : [])).join(PART_SEPARATOR);
   const images = parts.filter((part) => part["type"] === "image_url").map((part) => imageData(part, label));
   return { text, images };
@@ -88,16 +84,16 @@ function nativeToolCalls(calls: unknown): Json[] | undefined {
   if (!Array.isArray(calls) || calls.length === 0) {
     return;
   }
-  return calls.filter(isRecord).map((call) => {
-    const fn = isRecord(call["function"]) ? call["function"] : {};
+  return calls.filter(isPlainObject).map((call) => {
+    const fn = isPlainObject(call["function"]) ? call["function"] : {};
     return { ...(typeof call["id"] === "string" ? { id: call["id"] } : {}), function: { name: fn["name"], arguments: parsedArguments(fn["arguments"]) } };
   });
 }
 
 /** Remember each call id's tool name, so the tool row that answers it can be named. */
 function rememberToolNames(calls: unknown, toolNames: Map<string, string>): void {
-  for (const call of Array.isArray(calls) ? calls.filter(isRecord) : []) {
-    const name = isRecord(call["function"]) ? call["function"]["name"] : undefined;
+  for (const call of Array.isArray(calls) ? calls.filter(isPlainObject) : []) {
+    const name = isPlainObject(call["function"]) ? call["function"]["name"] : undefined;
     if (typeof call["id"] === "string" && typeof name === "string") {
       toolNames.set(call["id"], name);
     }
@@ -126,7 +122,7 @@ function nativeMessage(row: Json, toolNames: ReadonlyMap<string, string>, label:
  *  At Ollama 42e911bc, llamaServerChatMessage omits the separate thinking field, while the Qwen3.5 renderer can
  *  place it in the prompt. The connection does not report which path handled a request (docs/law/Tier-3b-Providers.md §8). */
 function nativeMessages(messages: unknown, label: string): Json[] {
-  const rows = Array.isArray(messages) ? messages.filter(isRecord) : [];
+  const rows = Array.isArray(messages) ? messages.filter(isPlainObject) : [];
   const toolNames = new Map<string, string>();
   return rows.map((row) => {
     rememberToolNames(row["tool_calls"], toolNames);
@@ -136,13 +132,13 @@ function nativeMessages(messages: unknown, label: string): Json[] {
 
 /** `response_format` as Ollama's `format`: `json` for a JSON object, the schema itself for a JSON schema. */
 function formatOf(responseFormat: unknown): unknown {
-  if (!isRecord(responseFormat)) {
+  if (!isPlainObject(responseFormat)) {
     return;
   }
   if (responseFormat["type"] === "json_object") {
     return "json";
   }
-  return responseFormat["type"] === "json_schema" && isRecord(responseFormat["json_schema"]) ? responseFormat["json_schema"]["schema"] : undefined;
+  return responseFormat["type"] === "json_schema" && isPlainObject(responseFormat["json_schema"]) ? responseFormat["json_schema"]["schema"] : undefined;
 }
 
 /** `reasoning_effort` as Ollama's `think`: off for `none`, a word the user's own body set as they wrote it, and
@@ -177,7 +173,7 @@ const OPTIONS_KEY = "options";
  *  stands as they left it, so none of ours is sent. */
 function nativeOptions(body: Json, ours: Json, userOwned: ReadonlySet<string>): Json {
   const theirs = body[OPTIONS_KEY];
-  if (isRecord(theirs)) {
+  if (isPlainObject(theirs)) {
     return { [OPTIONS_KEY]: { ...ours, ...theirs } };
   }
   if (userOwned.has(OPTIONS_KEY)) {
@@ -294,8 +290,8 @@ function openAiToolCalls(calls: unknown, state: StreamState): Json[] | undefined
   if (!Array.isArray(calls) || calls.length === 0) {
     return;
   }
-  return calls.filter(isRecord).map((call) => {
-    const fn = isRecord(call["function"]) ? call["function"] : {};
+  return calls.filter(isPlainObject).map((call) => {
+    const fn = isPlainObject(call["function"]) ? call["function"] : {};
     const index = state.toolCalls;
     state.toolCalls += 1;
     const args = fn["arguments"];
@@ -320,7 +316,7 @@ function finishReasonOf(line: Json, state: StreamState): string | null {
 
 /** The OpenAI `delta`/`message` slot of one native message. */
 function slotOf(message: unknown, state: StreamState): Json {
-  const msg = isRecord(message) ? message : {};
+  const msg = isPlainObject(message) ? message : {};
   const toolCalls = openAiToolCalls(msg["tool_calls"], state);
   return {
     role: "assistant",
@@ -479,7 +475,7 @@ async function failedResponse(res: Response): Promise<Response> {
   const text = await cappedText(res);
   // A non-JSON error body is still the server's message, handed on whole.
   const parsed = parseJsonText(text);
-  const message = isRecord(parsed) && typeof parsed["error"] === "string" ? parsed["error"] : text;
+  const message = isPlainObject(parsed) && typeof parsed["error"] === "string" ? parsed["error"] : text;
   return new Response(JSON.stringify({ error: { message } }), { status: res.status, statusText: res.statusText, headers: headersWith(res, JSON_CONTENT_TYPE) });
 }
 
