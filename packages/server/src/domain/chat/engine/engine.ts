@@ -2516,6 +2516,7 @@ const RECORD_ONLY_WARNING_CODES: ReadonlySet<WarningCode> = new Set<WarningCode>
   WARNING_CODE.declaredOverridesMeasured,
   WARNING_CODE.unmodelledWireField,
   WARNING_CODE.requestFieldDropped,
+  WARNING_CODE.contextWindowClamped,
 ]);
 
 /** Emit the domain `warning` events for the capability drops the pipeline flagged this turn (image parts,
@@ -2651,6 +2652,7 @@ function toChatWarning(warning: ResolvedWarning): ChatWarning {
     case "declared_overrides_measured":
     case "unmodelled_wire_field":
     case "request_field_dropped":
+    case "context_window_clamped":
       return { code: "background_task_degraded" };
     case "sampling_knob_dropped":
     case "sampling_knob_conflict":

@@ -40,6 +40,9 @@ export const WARNING_CODE = {
   // Carries `key`. Emitted at AUTHORING time by the Extras editor too.
   customParametersIgnored: "custom_parameters_ignored",
   cacheControlAdjusted: "cache_control_adjusted",
+  // A preset's Max context asked for more than the model's resolved window, so the native compaction cap ran at the
+  // window (`appliedWindow`). A diagnostic for the wire-outcome record and the log, never a room notice.
+  contextWindowClamped: "context_window_clamped",
   // A history `tool-result` part carried `isError:true`, which the OpenAI-shaped wires cannot express.
   toolResultErrorDropped: "tool_result_error_dropped",
   // A forced tool choice (`required` / a named `tool`) went out as `auto`: that form cannot be forced on this
@@ -122,6 +125,8 @@ export const resolvedWarningSchema = z.strictObject({
   /** What was asked of the field a drop names; {@link ImageDropValues} types it per field. */
   value: z.union([z.string(), z.number()]).optional(),
   appliedBudget: z.number().optional(),
+  /** The context window, in tokens, that actually ran ({@link WARNING_CODE.contextWindowClamped}). */
+  appliedWindow: z.number().optional(),
   appliedEffort: effortLevelSchema.optional(),
   /** A list knob some of whose entries rode: how many were dropped and how many were sent. Absent ⇒ the whole knob dropped. */
   partial: z.strictObject({ dropped: z.int().positive(), sent: z.int().positive() }).optional(),
@@ -141,6 +146,7 @@ const DETAIL_CODES = {
   field: [...FIELD_ONLY_CODES, WARNING_CODE.imageFeatureDropped, WARNING_CODE.requestFieldDropped],
   value: [WARNING_CODE.imageFeatureDropped],
   appliedBudget: [WARNING_CODE.reasoningBudgetClamped],
+  appliedWindow: [WARNING_CODE.contextWindowClamped],
   appliedEffort: [WARNING_CODE.reasoningMandatoryClamp],
   partial: [WARNING_CODE.samplingKnobDropped],
   cause: [WARNING_CODE.samplingKnobDropped],
@@ -182,7 +188,7 @@ export type ResolvedWarning = DetailedWarning | WarningShape<Exclude<WarningCode
 
 const codesWithDetail: ReadonlySet<WarningCode> = new Set(Object.values(DETAIL_CODES).flat());
 const plainCodes = Object.values(WARNING_CODE).filter((code): code is Exclude<WarningCode, DetailedCode> => !codesWithDetail.has(code));
-const { message, knob, key, route, field, appliedBudget, appliedEffort, partial, cause } = resolvedWarningSchema.shape;
+const { message, knob, key, route, field, appliedBudget, appliedWindow, appliedEffort, partial, cause } = resolvedWarningSchema.shape;
 
 /** A live resolver output may carry only the detail defined for its warning code. */
 export const emittedWarningSchema = z.discriminatedUnion("code", [
@@ -203,5 +209,6 @@ export const emittedWarningSchema = z.discriminatedUnion("code", [
   z.strictObject({ code: z.literal(WARNING_CODE.unmodelledWireField), message, key, route }),
   z.strictObject({ code: z.literal(WARNING_CODE.requestFieldDropped), message, field, route }),
   z.strictObject({ code: z.enum(DETAIL_CODES.appliedBudget), message, appliedBudget }),
+  z.strictObject({ code: z.enum(DETAIL_CODES.appliedWindow), message, appliedWindow }),
   z.strictObject({ code: z.enum(DETAIL_CODES.appliedEffort), message, appliedEffort }),
 ]) satisfies z.ZodType<ResolvedWarning>;
