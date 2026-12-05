@@ -12,6 +12,7 @@ import type { Locator, Page } from "@playwright/test";
 import {
   CONNECTION_EDITOR_TIER_TITLES,
   CONNECTION_EXPLAIN_SOURCES,
+  FACT_ASSUMED_GLOSS,
   FACT_INPUT_LIMIT_SOURCE,
   FACT_NAMES,
   factAssumedSource,
@@ -90,6 +91,9 @@ for (const layout of LAYOUTS) {
       await guessed.scrollIntoViewIfNeeded();
       await expect(guessed.getByText(factAssumedSource({ decidedBy: CONNECTION_EXPLAIN_SOURCES["kind-floor"] }), { exact: true })).toBeInViewport();
       await expect(guessed.getByRole("button", { name: factResetName(FACT_NAMES.contextWindow), exact: true })).toHaveCount(0);
+      // What to do about any assumed row is said once for the list, so no row repeats it.
+      await expect(page.getByText(FACT_ASSUMED_GLOSS, { exact: true })).toHaveCount(1);
+      await expect(page.getByText(FACT_ASSUMED_GLOSS, { exact: true })).toBeVisible();
 
       // The override: the same proxy with a declared window reads as the user's, with its Reset, and no guess.
       await mount<typeof ConnectionActionGroupsStory>(STORY, { width: layout.width, appearance: appearanceSettingsSchema.parse({}) });

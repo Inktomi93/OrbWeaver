@@ -1,4 +1,5 @@
 // A preset knob (PRESET_NUMBER_FORMAT) keeps the whole number when grouped digits are typed, and a decimal alone.
+import { MAX_CONTEXT_NAME } from "@orb/client/lib";
 import { presetDetailSchema } from "@orb/contracts/preset";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -39,7 +40,7 @@ for (const { locale, grouped, decimal, point, shown } of LOCALES) {
       );
       await mount<typeof PresetListLifetimeStory>(STORY, { presetId });
       await page.getByRole("tab", { name: PRESET_EDITOR_VIEW_LABELS.params, exact: true }).click();
-      const tokens = page.getByRole("textbox", { name: "Max context tokens value", exact: true });
+      const tokens = page.getByRole("textbox", { name: `${MAX_CONTEXT_NAME} value`, exact: true });
       await tokens.scrollIntoViewIfNeeded();
       await tokens.fill(grouped);
       await tokens.press("Tab");

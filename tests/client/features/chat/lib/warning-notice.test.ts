@@ -2,11 +2,20 @@
 // What a dropped-setting notice follows: the cause the server raised, the knob's own number, and the counts it was given.
 // Each case reads the notice for a warning and compares it with another notice or with the input, never with spelled copy.
 
-import type { AdjustedKnob, BannedPhraseCause, ChatWarning } from "@orb/contracts/chat";
-import { ADJUSTED_KNOB_NAMES, ADJUSTED_KNOBS, SETTINGS_ADJUSTED_CODE } from "@orb/contracts/chat";
+import type { AdjustedKnob, BannedPhraseCause, ChatWarning, PlainChatWarningCode } from "@orb/contracts/chat";
+import {
+  ADJUSTED_KNOB_NAMES,
+  ADJUSTED_KNOBS,
+  IMAGE_FEATURE_DROPPED_CODE,
+  REGEX_NOT_APPLIED_OVERFLOW_CODE,
+  REGEX_SCRIPT_NOT_APPLIED_CODE,
+  SETTINGS_ADJUSTED_CODE,
+} from "@orb/contracts/chat";
 import { WARNING_CODE } from "@orb/contracts/inference";
+import { groupThousands } from "@orb/kit/strings";
 import { expect, test } from "@orb/testkit/node";
 import { turnDropsNotice, warningNotice } from "#client/features/chat/lib/warning-notice.ts";
+import { CHAT_WARNING_CODES, PROVIDER_ADJUSTMENT_KINDS } from "#contracts/chat/bus.ts";
 
 const KNOB_DROPPED = { code: SETTINGS_ADJUSTED_CODE, adjustment: WARNING_CODE.samplingKnobDropped } as const;
 const dropped = (knob: AdjustedKnob): ChatWarning => ({ ...KNOB_DROPPED, knob });
@@ -123,7 +132,7 @@ test("a dropped ratio and seed are one notice that names both settings and carri
   expect(new Set([both.title, ratioOnly.title, seedOnly.title, warningNotice({ code }).title]).size).toBe(4);
 });
 
-test("a clamped context window names the window asked and the window applied, and each figure changes the notice", () => {
+test("a clamped context window names both windows in its title, so a grouped notice keeps them, and each figure changes the notice", () => {
   const clamped = (askedWindow: number, appliedWindow: number): ChatWarning => ({
     code: SETTINGS_ADJUSTED_CODE,
     adjustment: WARNING_CODE.contextWindowClamped,
@@ -131,12 +140,51 @@ test("a clamped context window names the window asked and the window applied, an
     appliedWindow,
   });
   const base = warningNotice(clamped(300_000, 150_000));
-  expect(base.description).toContain("300000");
-  expect(base.description).toContain("150000");
-  expect(warningNotice(clamped(400_000, 150_000)).description).not.toEqual(base.description);
-  expect(warningNotice(clamped(300_000, 100_000)).description).not.toEqual(base.description);
+  expect(base.title).toContain(groupThousands(300_000));
+  expect(base.title).toContain(groupThousands(150_000));
+  expect(base.title).not.toContain("300000");
+  expect(warningNotice(clamped(400_000, 150_000)).title).not.toEqual(base.title);
+  expect(warningNotice(clamped(300_000, 100_000)).title).not.toEqual(base.title);
   // A warning without its figures still says it ran at the window, and reads differently from the figured one.
   const bare = warningNotice({ code: SETTINGS_ADJUSTED_CODE, adjustment: WARNING_CODE.contextWindowClamped });
-  expect(bare.title).toEqual(base.title);
-  expect(bare.description).not.toEqual(base.description);
+  expect(bare.title).not.toEqual(base.title);
+  const group = turnDropsNotice([clamped(300_000, 150_000), TOP_K]);
+  expect(group.description).toContain(base.title);
+});
+
+test("a thinking budget that was cut names the budget that ran in its title, grouped", () => {
+  const cut = (appliedBudget: number): ChatWarning => ({ code: SETTINGS_ADJUSTED_CODE, adjustment: WARNING_CODE.reasoningBudgetClamped, appliedBudget });
+  const notice = warningNotice(cut(12_000));
+  expect(notice.title).toContain(groupThousands(12_000));
+  expect(warningNotice(cut(8000)).title).not.toEqual(notice.title);
+  expect(warningNotice({ code: SETTINGS_ADJUSTED_CODE, adjustment: WARNING_CODE.reasoningBudgetClamped }).title).not.toEqual(notice.title);
+});
+
+test("a grouped notice keeps the cause of each continuation that was lost, because the two causes have different fixes", () => {
+  const byTools = warningNotice({ code: SETTINGS_ADJUSTED_CODE, adjustment: WARNING_CODE.prefillSuppressedByTools });
+  const byRoute = warningNotice({ code: SETTINGS_ADJUSTED_CODE, adjustment: WARNING_CODE.prefillContinuationLost });
+  expect(byTools.title).not.toEqual(byRoute.title);
+  const grouped = turnDropsNotice([
+    { code: SETTINGS_ADJUSTED_CODE, adjustment: WARNING_CODE.prefillSuppressedByTools },
+    { code: SETTINGS_ADJUSTED_CODE, adjustment: WARNING_CODE.prefillContinuationLost },
+  ]);
+  expect(grouped.description).toContain(byTools.title);
+  expect(grouped.description).toContain(byRoute.title);
+});
+
+// A grouped notice lists titles alone, so two outcomes that share a title read as one the second time they are said.
+test("no two fixed notices share a title", () => {
+  const plain = CHAT_WARNING_CODES.filter(
+    (code): code is PlainChatWarningCode =>
+      code !== SETTINGS_ADJUSTED_CODE &&
+      code !== IMAGE_FEATURE_DROPPED_CODE &&
+      code !== REGEX_SCRIPT_NOT_APPLIED_CODE &&
+      code !== REGEX_NOT_APPLIED_OVERFLOW_CODE,
+  );
+  const titles = [
+    ...plain.map((code) => warningNotice({ code }).title),
+    ...PROVIDER_ADJUSTMENT_KINDS.map((adjustment) => warningNotice({ code: SETTINGS_ADJUSTED_CODE, adjustment }).title),
+  ];
+  expect(plain.length).toBeGreaterThan(0);
+  expect(new Set(titles).size).toBe(titles.length);
 });

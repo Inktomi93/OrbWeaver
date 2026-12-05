@@ -4,7 +4,7 @@
 // the switch: the picker names the pick at once, and the editor keeps the previous facts, marked busy, until the new
 // answer lands. A task already read swaps with no skeleton and no change in the block's height.
 
-import { factRowId, PROVIDER_TASK_LABELS } from "@orb/client/lib";
+import { factRowId, PROVIDER_TASK_LABELS, TOKEN_COUNT_WORDS } from "@orb/client/lib";
 import type { CapabilityExplanation, Task } from "@orb/contracts/inference";
 import { builtinProvider, capabilityFactsSchema, leafNameOf, providerIdSchema } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
@@ -14,12 +14,7 @@ import { expect, test } from "@orb/testkit/ct-corpus";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { Locator, Page } from "@playwright/test";
-import {
-  CONNECTION_EDITOR_TIER_TITLES,
-  CONNECTION_EXPLAIN_SOURCES,
-  CONNECTION_EXPLAIN_TASK_NAME,
-  TOKEN_COUNT_WORDS,
-} from "#client/features/credentials/lib/credentials-names.ts";
+import { CONNECTION_EDITOR_TIER_TITLES, CONNECTION_EXPLAIN_SOURCES, CONNECTION_EXPLAIN_TASK_NAME } from "#client/features/credentials/lib/credentials-names.ts";
 import type { ConnectionActionGroupsStory } from "./_connection-action-groups-stories.tsx";
 
 const STORY = "tests/client/features/credentials/components/_connection-action-groups-stories/ConnectionActionGroupsStory";
@@ -244,7 +239,7 @@ test("switching back to a task already read neither shows a skeleton nor moves t
 const EXPLAIN_WIDTHS = [390, 1280] as const;
 for (const width of EXPLAIN_WIDTHS) {
   for (const mechanism of TOKEN_COUNT_MECHANISMS) {
-    test(`the explain block says the connection's token counts are ${TOKEN_COUNT_WORDS[mechanism].value}, at ${String(width)} wide`, async ({
+    test(`the explain block says the connection's token counts are ${TOKEN_COUNT_WORDS[mechanism].label}, at ${String(width)} wide`, async ({
       mount,
       page,
     }) => {
@@ -272,7 +267,7 @@ for (const width of EXPLAIN_WIDTHS) {
       await openAdvanced(page);
 
       const row = page.locator('[data-slot="connection-explain"] [data-fact="countMechanism"]');
-      await expect(row).toContainText(TOKEN_COUNT_WORDS[mechanism].value);
+      await expect(row).toContainText(TOKEN_COUNT_WORDS[mechanism].label);
       await expect(row).toContainText(TOKEN_COUNT_WORDS[mechanism].note);
       const other = TOKEN_COUNT_MECHANISMS.find((candidate) => candidate !== mechanism);
       if (other === undefined) {

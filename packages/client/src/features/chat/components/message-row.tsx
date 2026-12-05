@@ -131,9 +131,9 @@ export interface MessageRowProps {
   readonly neighbours?: MoveNeighbours | undefined;
   /** True for the one row that is the "last-in-context" boundary; renders a quiet divider above it. */
   readonly contextBoundary?: boolean;
-  /** The present-tense fit budget label ("N of M used · R reserved") shown on the boundary divider when the
-   *  previewFit query has resolved; absent ⇒ the bare "In context from here" line. */
-  readonly contextBoundaryLabel?: string | undefined;
+  /** The present-tense fit budget segments shown on the boundary divider when the previewFit query has resolved;
+   *  absent ⇒ the bare "In context from here" line. */
+  readonly contextBoundarySegments?: readonly string[] | undefined;
   /** The LINEAR-tier compaction summary covering the span ABOVE the boundary (previewFit `compactSummary`),
    *  or null. Non-null ⇒ the divider reports older messages are compacted into a summary + offers a peek at
    *  this text; null ⇒ the plain cutoff line. */
@@ -200,7 +200,7 @@ export function MessageRow({
   messageActions,
   neighbours,
   contextBoundary = false,
-  contextBoundaryLabel,
+  contextBoundarySegments,
   contextBoundaryCompactSummary,
   enterMotion = false,
   surfaceContributors,
@@ -403,7 +403,7 @@ export function MessageRow({
   return (
     // The boundary divider is a sibling before the article, never nested inside role="article".
     <AttachmentUrlProvider chatId={message.chatId} content={message.content}>
-      {renderContextBoundaryDivider(contextBoundary, contextBoundaryLabel, contextBoundaryCompactSummary)}
+      {renderContextBoundaryDivider(contextBoundary, contextBoundarySegments, contextBoundaryCompactSummary)}
       <MessageRowRoot
         skin={skin}
         messageRole={role}

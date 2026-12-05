@@ -1,8 +1,9 @@
 // The words the connection editor, the add dialog and the saved-key rows print and a spec locates them by. A
-// leaf with no runtime import (its imports are types), so a spec of another feature reads them without the component graph.
+// leaf whose runtime imports are other barrel-free name modules, so a spec of another feature reads them without the component graph.
 
 import type { AttemptOutcome, FactSource, ProviderId, StructuredShape } from "@orb/contracts/inference";
-import type { TokenCountMechanism } from "@orb/kit/tokens";
+import { MAX_CONTEXT_NAME } from "#src/lib/context-names.ts";
+import { PROVIDER_DIALECT_LABELS } from "#src/lib/provider-labels.ts";
 
 /** The Connections config group's label: its rail entry and its heading. */
 export const CONNECTIONS_GROUP_LABEL = "Connections";
@@ -188,13 +189,6 @@ export const FACT_NAMES = {
   tokenCounts: "token counts",
 } as const;
 
-/** How a connection counts tokens, in the words the explain block prints. Total over the mechanisms, so a new one fails `tsc`
- *  until it has words. */
-export const TOKEN_COUNT_WORDS: Readonly<Record<TokenCountMechanism, { readonly value: string; readonly note: string }>> = {
-  endpoint: { value: "measured", note: "This connection answers a tokenize request, so history counts come from the model's own tokenizer." },
-  "quad-chars": { value: "estimated", note: "This connection has no tokenizer to ask, so history counts are estimates of about four characters to a token." },
-};
-
 /** How each structured carrier a route accepts reads, for the editor row and the explain block alike. Every label is a noun phrase. */
 export const STRUCTURED_SHAPE_LABELS: Readonly<Record<StructuredShape, string>> = {
   schema: "JSON schema",
@@ -262,7 +256,8 @@ export const CONNECTION_EXPLAIN_TASK_NAME = "Task this answer is for";
 export const CONNECTION_EXPLAIN_SOURCES: Readonly<Record<FactSource, string>> = {
   "kind-floor": "the built-in default for every model",
   curated: "what we ship for this model",
-  "sibling-route": "the same model's listing on another route",
+  // The one other listing the resolver reads is the router's persisted catalog.
+  "sibling-route": `${PROVIDER_DIALECT_LABELS.openrouter}'s listing of this model`,
   advertised: "the model catalog or the server's model list",
   measured: "what we measured on this model",
   declared: "you declared it on this connection",
@@ -274,13 +269,13 @@ export const CONNECTION_EXPLAIN_SOURCES: Readonly<Record<FactSource, string>> = 
   "served-dtype": "the precision the local server runs",
   "input-limit": "the vendor's window less its max output",
   "rerank-min-window": "the smallest window a reranker runs at",
-  "preset-window": "your preset's Max context tokens",
+  "preset-window": `your preset's ${MAX_CONTEXT_NAME}`,
 };
-/** A floor guess, not a report — the history fit still runs against it, so the user is told to correct it. */
-const FACT_OVERRIDE_HINT = "Override it with your server's real value.";
+/** The one line that says what to do about any assumed row, said once under the list's heading and never on each row. */
+export const FACT_ASSUMED_GLOSS = "A row marked assumed is our guess. Override it to state what your server really does.";
 /** A guessed row's source: the members of a set it guessed, or the source that decided a guessed value. */
 export function factAssumedSource(guess: { readonly members: readonly string[] } | { readonly decidedBy: string }): string {
-  return "members" in guess ? `assumed: ${guess.members.join(", ")}. ${FACT_OVERRIDE_HINT}` : `assumed from ${guess.decidedBy}. ${FACT_OVERRIDE_HINT}`;
+  return "members" in guess ? `assumed: ${guess.members.join(", ")}.` : `assumed from ${guess.decidedBy}.`;
 }
 /** A row the `input-limit` derivation won names its arithmetic instead of reading as a reported figure. */
 export const FACT_INPUT_LIMIT_SOURCE = "derived, because the vendor states only its context window and max output: window − max output.";
@@ -288,12 +283,14 @@ export const FACT_INPUT_LIMIT_SOURCE = "derived, because the vendor states only 
 export function factRaisedToMinimumSource(minimum: string): string {
   return `raised to the ${minimum}-token minimum a reranker runs at.`;
 }
-/** A guessed limit names the size it would run at, never just that it is a guess. */
-export function connectionExplainGuess(kind: "window" | "output", reads: string): string {
-  return kind === "window"
-    ? `Guessed. A chat preset's Max context replaces it; with none set, the history fit runs at ${reads}.`
-    : `Guessed, so we assume a reply cap of ${reads}.`;
+/** A guessed window names the preset knob that replaces it. The Purpose note under the editor's tiers owns the remedy, so this says none. */
+export const CONNECTION_EXPLAIN_GUESSED_WINDOW = `Guessed. A chat's ${MAX_CONTEXT_NAME} replaces it.`;
+/** A guessed reply cap names the size it would run at, never just that it is a guess. */
+export function connectionExplainGuessedOutput(reads: string): string {
+  return `Guessed, so we assume a reply cap of ${reads}.`;
 }
+/** A fact the resolver assumed and the block states no figure for, such as whether the model thinks. */
+export const CONNECTION_EXPLAIN_ASSUMED = "Assumed: nothing states it.";
 /** The one miss a fact can name in place of a source: the list was read and has no row for this model. */
 export const CONNECTION_EXPLAIN_CATALOG_MISS = "The model catalog lists no row for this model, so this number is a guess.";
 

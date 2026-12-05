@@ -268,7 +268,7 @@ export function domainReason(error: { cause?: unknown }): string | undefined {
     return error.cause.code;
   }
   // The vocabulary after the prefix is `PROVIDER_ERROR_KINDS` verbatim, a closed union, never a free string. The client
-  // keys its Connections door on three of these reasons (`CONNECTION_FIXABLE_FAILURE_REASONS`): renaming a kind renames it.
+  // keys its Connections door on four of these reasons (`CONNECTION_FIXABLE_FAILURE_REASONS`): renaming a kind renames it.
   return error.cause instanceof ProviderError ? (`${PROVIDER_FAILURE_REASON_PREFIX}${error.cause.kind}` satisfies ProviderFailureReason) : undefined;
 }
 

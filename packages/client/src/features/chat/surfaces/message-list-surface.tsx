@@ -65,7 +65,7 @@ import { resolveRowAttribution } from "../lib/attribution.ts";
 import { CHAT_EMPTY_THREAD_TITLE, CHAT_TRANSCRIPT_NAME } from "../lib/chat-surface-names.ts";
 import { Track } from "../lib/chat-track.tsx";
 import { resolveContextBoundaryMessageId } from "../lib/context-boundary.ts";
-import { contextFitLabel } from "../lib/context-room.ts";
+import { contextFitSegments } from "../lib/context-room.ts";
 import { displayDepthsOf } from "../lib/display-row.ts";
 import { isGreetingWindowOpen, resolveGreetingBinding } from "../lib/greeting-window.ts";
 import { liveCardRowIds } from "../lib/live-card-rows.ts";
@@ -391,7 +391,7 @@ function ChatThread({
   // The budget line the boundary divider carries once the preview resolves: "N of M used · R reserved" — or,
   // when the connected model's window is a fallback GUESS (`ceilingEstimated`, e.g. an unreachable catalog),
   // the used total with the window named unknown. Never a ratio against a fabricated denominator (D41).
-  const contextBoundaryLabel = fit !== undefined ? contextFitLabel(fit) : undefined;
+  const contextBoundarySegments = fit !== undefined ? contextFitSegments(fit) : undefined;
   // The compaction fact: when a compactSummary covers the span above the boundary, the divider says the older
   // messages are compacted into a summary + offers a peek at that text. Null ⇒ nothing above is compacted.
   // (The noun is COMPACTION, not memory — this is `chats.compactSummary`, not the Memory plane.)
@@ -469,7 +469,7 @@ function ChatThread({
             showSwipes={item.view.id === lastRowId}
             lastRow={item.view.id === lastRowId}
             contextBoundary={item.view.id === contextBoundaryMessageId}
-            contextBoundaryLabel={contextBoundaryLabel}
+            contextBoundarySegments={contextBoundarySegments}
             contextBoundaryCompactSummary={contextBoundaryCompactSummary}
             participants={participants}
             narratorRender={chatDetail.narratorRender}

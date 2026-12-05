@@ -25,10 +25,12 @@ import {
   taskDef,
   winnerOf,
 } from "@orb/contracts/inference";
-import { samplerKnobWords } from "#lib";
-import { NOT_STATED, tokens } from "./connection-fact-model.ts";
+import { samplerKnobWords, TOKEN_COUNT_WORDS } from "#lib";
+import { NOT_STATED, PLAIN_BOOLEAN_LABELS, tokens } from "./connection-fact-model.ts";
 import {
+  CONNECTION_EXPLAIN_ASSUMED,
   CONNECTION_EXPLAIN_CATALOG_MISS,
+  CONNECTION_EXPLAIN_GUESSED_WINDOW,
   CONNECTION_EXPLAIN_LOST,
   CONNECTION_EXPLAIN_MEMBER,
   CONNECTION_EXPLAIN_NO_SOURCE,
@@ -40,10 +42,9 @@ import {
   CONNECTION_EXPLAIN_TOOLS_SILENCE,
   CONNECTION_EXPLAIN_WON,
   connectionExplainCite,
-  connectionExplainGuess,
+  connectionExplainGuessedOutput,
   FACT_NAMES,
   structuredShapesLabel,
-  TOKEN_COUNT_WORDS,
 } from "./credentials-names.ts";
 
 /** The block's rows, in the order it prints them. */
@@ -75,21 +76,23 @@ const ROW_NAME: Readonly<Record<ExplainRowId, string>> = {
   turns: FACT_NAMES.turns,
 };
 
-/** The fact whose winner each row names as its source. */
-const ROW_FACT: Readonly<Record<ExplainRowId, LeafKeys<"generation">>> = {
-  window: ["context", "window"],
-  maxOutput: ["output", "maxTokens"],
-  samplers: ["sampling"],
-  tools: ["tools"],
-  structured: ["output", "structured"],
-  reasoning: ["reasoning", "enabled"],
-  turns: ["turns", "roleHandlingFloor"],
+/** The fact whose winner each row names as its source: the one whose value the row shows. */
+const ROW_FACT: Readonly<Record<ExplainRowId, (generation: GenerationCapability) => LeafKeys<"generation">>> = {
+  window: () => ["context", "window"],
+  maxOutput: () => ["output", "maxTokens"],
+  samplers: () => ["sampling"],
+  tools: () => ["tools"],
+  structured: () => ["output", "structured"],
+  // A model that thinks shows its dial, so the dial's source decides the row; one that does not shows the switch.
+  reasoning: (generation) => (generation.reasoning.enabled ? ["reasoning", "mode"] : ["reasoning", "enabled"]),
+  turns: () => ["turns", "roleHandlingFloor"],
 };
 
 /** The line that says how a count on this connection is produced, so a measured figure never reads like a guess. It is
  *  the route's own fact, not a fact of the task's capability, so it has no source to name. */
 export function countMechanismLine(explanation: CapabilityExplanation): { readonly name: string; readonly value: string; readonly note: string } {
-  return { name: FACT_NAMES.tokenCounts, ...TOKEN_COUNT_WORDS[explanation.countMechanism] };
+  const { label, note } = TOKEN_COUNT_WORDS[explanation.countMechanism];
+  return { name: FACT_NAMES.tokenCounts, value: label, note };
 }
 
 /** The block's rows, or none for a task that runs no generation turn. */
@@ -100,7 +103,7 @@ export function explainRows(explanation: CapabilityExplanation): readonly Explai
   }
   const read = { generation: capability.generation, leaves: facts.leaves };
   return EXPLAIN_ROWS.map((id) => {
-    const attempts: readonly LeafAttempt<unknown>[] = leafAt(facts.leaves, ROW_FACT[id])?.attempts ?? [];
+    const attempts: readonly LeafAttempt<unknown>[] = leafAt(facts.leaves, ROW_FACT[id](capability.generation))?.attempts ?? [];
     const line = LINES[id](read, attempts);
     return { id, name: ROW_NAME[id], value: line.value, source: sourceOf(winnerOf({ attempts })), note: line.note };
   });
@@ -229,9 +232,15 @@ const LINES: Readonly<Record<ExplainRowId, LineOf>> = {
     };
   },
   structured: ({ generation }) => ({ value: structuredWord(generation.output.structured), note: undefined }),
-  reasoning: ({ generation }) => {
+  reasoning: ({ generation }, attempts) => {
     const { enabled, mode, effortLevels } = generation.reasoning;
-    return { value: enabled ? mode : "off", note: effortLevels === undefined ? undefined : `Effort levels: ${effortLevels.join(", ")}.` };
+    return {
+      value: enabled ? mode : PLAIN_BOOLEAN_LABELS.no,
+      note: joinNotes(
+        isGuessed({ attempts }) ? CONNECTION_EXPLAIN_ASSUMED : undefined,
+        effortLevels === undefined ? undefined : `Effort levels: ${effortLevels.join(", ")}.`,
+      ),
+    };
   },
   turns: turnsLine,
 };
@@ -240,8 +249,12 @@ const LINES: Readonly<Record<ExplainRowId, LineOf>> = {
 function limitLine(reads: string, attempts: readonly LeafAttempt<unknown>[], kind: "window" | "output"): FactLine {
   return {
     value: reads,
-    note: joinNotes(isGuessed({ attempts }) ? connectionExplainGuess(kind, reads) : undefined, floorMiss(attempts)),
+    note: joinNotes(isGuessed({ attempts }) ? guessedLimitNote(kind, reads) : undefined, floorMiss(attempts)),
   };
+}
+
+function guessedLimitNote(kind: "window" | "output", reads: string): string {
+  return kind === "window" ? CONNECTION_EXPLAIN_GUESSED_WINDOW : connectionExplainGuessedOutput(reads);
 }
 
 function structuredWord(value: readonly StructuredShape[] | undefined): string {

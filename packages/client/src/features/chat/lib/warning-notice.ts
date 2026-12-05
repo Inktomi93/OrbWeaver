@@ -9,6 +9,10 @@
 // to three wrapped lines of bold that nobody scans. The TITLE is the fact — what was dropped, readable
 // in under a second; the DESCRIPTION is the why and the reassurance. `notify.warn` renders the split.
 //
+// A TITLE CARRIES ITS OWN FACT, a figure or a cause, and no two fixed titles are alike: a grouped turn notice lists titles
+// alone, so a fact that lives only in a description is lost the one time a set is said. `tests/client/features/chat/lib/warning-notice.test.ts`
+// refuses a shared title and a grouped line that drops a fact.
+//
 // COPY RULE — name things the way the UI names them. The user has never seen the words "direct", "BYOK"
 // or "custom-BYO": the labels they can actually read are the connection ones in
 // `features/connections/lib/connections-model.ts` ("OpenRouter", "Custom OpenAI-compatible"). A notice
@@ -36,8 +40,10 @@ import type {
 import { ADJUSTED_KNOB_NAMES } from "@orb/contracts/chat";
 import type { ImageDropField } from "@orb/contracts/inference";
 import { IMAGE_DROP_FIELDS } from "@orb/contracts/inference";
+import { groupThousands } from "@orb/kit/strings";
 import type { NotifyNotice } from "#lib";
-import { BUG_REPORT_NAME } from "#lib";
+import { BUG_REPORT_NAME, MAX_CONTEXT_NAME } from "#lib";
+import { CHAT_CONTINUE_REPLY_NAME } from "./chat-surface-names.ts";
 import { regexNotAppliedDescription, regexNotAppliedTitle } from "./regex-stop-copy.ts";
 
 /** The user-visible notice for a chat `warning` — honest, plain-language copy voiced like the
@@ -352,8 +358,8 @@ function settingsAdjustedNotice(warning: ChatSettingsAdjustedWarning): NotifyNot
       const knob = warning.knob;
       return {
         description: "This model rejects that setting together with another one you set, so the other one was kept.",
-        // The knob-less title must differ from `sampling_knob_dropped`'s (the distinct-title pin forbids the
-        // collapse, and "wasn't used" hides that the cause was a CONFLICT the user can resolve).
+        // The knob-less title must differ from `sampling_knob_dropped`'s (`tests/client/features/chat/lib/warning-notice.test.ts`
+        // refuses a shared title, and "wasn't used" hides that the cause was a CONFLICT the user can resolve).
         title: knob === undefined ? "Two generation settings conflicted" : `${ADJUSTED_KNOB_NAMES[knob].label} conflicted with another setting`,
       };
     }
@@ -387,19 +393,15 @@ function settingsAdjustedNotice(warning: ChatSettingsAdjustedWarning): NotifyNot
       };
     case "reasoning_budget_clamped":
       return {
-        description:
-          warning.appliedBudget === undefined
-            ? "A budget that large leaves the reply itself no room, so it was reduced for this turn."
-            : `A budget that large leaves the reply itself no room, so this turn reasoned with ${warning.appliedBudget} tokens.`,
-        title: "Your thinking budget was reduced",
+        description: "A budget that large leaves the reply itself no room, so it was reduced for this turn.",
+        // The figure rides the title, so a grouped notice keeps it.
+        title:
+          warning.appliedBudget === undefined ? "Your thinking budget was reduced" : `Thinking budget cut to ${groupThousands(warning.appliedBudget)} tokens`,
       };
     case "context_window_clamped":
       return {
-        description:
-          warning.askedWindow === undefined || warning.appliedWindow === undefined
-            ? "Your Max context is larger than this model's context window, so the window was used instead."
-            : `You asked for a Max context of ${warning.askedWindow} tokens, but this model's window is ${warning.appliedWindow}, so the window was used.`,
-        title: "Your Max context was reduced to the model's window",
+        description: `Your ${MAX_CONTEXT_NAME} is larger than this model's context window, so the window was used instead.`,
+        title: clampTitle(warning.askedWindow, warning.appliedWindow),
       };
     case "tool_result_error_dropped":
       return {
@@ -416,16 +418,16 @@ function settingsAdjustedNotice(warning: ChatSettingsAdjustedWarning): NotifyNot
         description: "The thinking you wrote can ride only a reply you left half-finished for the model, and this turn had none, so it was not sent.",
         title: "Your written thinking wasn't used",
       };
+    // The two causes differ in their remedy, so each title carries its own: a grouped notice lists titles alone.
     case "prefill_suppressed_by_tools":
       return {
-        description:
-          "This turn also runs a tool, and a reply the model continues can't stop and call one at the same time. Your half-written reply was sent as a normal message.",
-        title: "Your half-written reply wasn't continued",
+        description: `This turn also runs a tool, and a reply the model continues can't stop and call one at the same time. So ${CHAT_CONTINUE_REPLY_NAME} sent the text as a finished message, and the model wrote a new reply.`,
+        title: "Tools were on, so the reply wasn't continued",
       };
     case "prefill_continuation_lost":
       return {
-        description: "This connection's route can't continue a half-written reply, so it was sent as a normal message and the model answered it fresh.",
-        title: "Your half-written reply wasn't continued",
+        description: `So ${CHAT_CONTINUE_REPLY_NAME} sent the text as a finished message, and the model wrote a new reply.`,
+        title: "This connection can't continue a reply",
       };
     case "tool_choice_downgraded":
       return {
@@ -567,4 +569,14 @@ function assertNeverCode(code: never): never {
 
 function assertNeverAdjustment(kind: never): never {
   throw new Error(`warningNotice: unhandled ProviderAdjustmentKind ${JSON.stringify(kind)}`);
+}
+
+/** The clamp's title carries both windows when the server sent them, so a grouped notice, which lists titles alone, keeps them. */
+function clampTitle(asked: number | undefined, applied: number | undefined): string {
+  if (applied === undefined) {
+    return `${MAX_CONTEXT_NAME} cut to the model's window`;
+  }
+  return asked === undefined
+    ? `${MAX_CONTEXT_NAME} cut to ${groupThousands(applied)}`
+    : `${MAX_CONTEXT_NAME} cut from ${groupThousands(asked)} to ${groupThousands(applied)}`;
 }

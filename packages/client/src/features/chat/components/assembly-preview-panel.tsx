@@ -30,8 +30,8 @@ import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
 import { ContextTabBody, QueryBoundary } from "#components";
 import { QueryErrorState, SkeletonRows, useSuspenseQueries, useTRPC } from "#data";
-import { viewerTimeZone } from "#lib";
-import { countGloss, limitOutgrownByReply, noRoomLine, roomExplainer } from "../lib/context-room.ts";
+import { TOKEN_COUNT_WORDS, viewerTimeZone } from "#lib";
+import { limitOutgrownByReply, noRoomLine, roomExplainer } from "../lib/context-room.ts";
 import { AssemblyPreviewDiagnostics } from "./assembly-preview-diagnostics.tsx";
 
 export interface AssemblyPreviewPanelProps {
@@ -91,10 +91,7 @@ function PreviewBody({ chatId }: AssemblyPreviewPanelProps): ReactElement {
 
       {gameState === undefined ? null : <GameStateExcerpt text={gameState.text} />}
 
-      <Text voice="gloss">
-        Counts are estimated locally (QuadChars). The real count is the provider's post-turn usage. Host-only: what the model sees, nothing more, nothing hidden
-        from you.
-      </Text>
+      <Text voice="gloss">The real count is the provider's post-turn usage. Host-only: what the model sees, nothing more, nothing hidden from you.</Text>
 
       <AssemblyPreviewDiagnostics injections={prompt.afterHistory} shapeTrace={shapeTrace} trace={trace} />
     </Stack>
@@ -153,7 +150,7 @@ function ContextBudget({ budget }: { readonly budget: AssemblyBudgetPreview }): 
         </Row>
         <SegmentBar segments={segments} {...(roomKnown ? { total: budget.ceilingTokens } : {})} />
         {budgetGloss(budget, roomKnown)}
-        <Text voice="gloss">{countGloss(budget.countMechanism)}</Text>
+        <Text voice="gloss">{TOKEN_COUNT_WORDS[budget.countMechanism].gloss}</Text>
       </Stack>
     </Card>
   );

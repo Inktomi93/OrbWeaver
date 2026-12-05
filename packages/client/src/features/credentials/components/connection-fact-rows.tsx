@@ -32,6 +32,7 @@ import type { BooleanLabels, FactRow, QuirkProvider } from "../lib/connection-fa
 import { boundRefusal, PLAIN_BOOLEAN_LABELS, parseFactValue, quirkFactRows, setDraftOf, setSelection } from "../lib/connection-fact-model.ts";
 import {
   ENDPOINT_QUIRKS_LABEL,
+  FACT_ASSUMED_GLOSS,
   FACT_CHOSEN_HINT,
   FACT_COUNT_HINT,
   FACT_RESET_VERB,
@@ -62,6 +63,11 @@ type FactRowRef = (path: string, node: HTMLElement | null) => void;
 export interface FactRowNote {
   readonly path: string;
   readonly content: ReactNode;
+}
+
+/** What to do about an assumed row, said once above the list when any row is one, so no row repeats it. */
+export function AssumedRowsGloss({ rows }: { readonly rows: readonly FactRow[] }): ReactElement | null {
+  return rows.some((row) => row.estimated === true) ? <Text voice="gloss">{FACT_ASSUMED_GLOSS}</Text> : null;
 }
 
 export function FactRowList({ rows, busy, onOverride, onReset, note, rowRef }: FactRowListProps): ReactElement {
