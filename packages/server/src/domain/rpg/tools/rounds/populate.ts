@@ -84,7 +84,11 @@ async function resolveHostRoundConnection(
   const host = await deps.resolveHostPrincipal(hostUserId);
   let conn: Resolved<"chat">;
   try {
-    conn = await roomWindowed(deps, chatId, (await deps.connection.resolve({ task: "chat", principal: host, signal })).resolved as Resolved<"chat">);
+    conn = await roomWindowed(
+      deps,
+      chatId,
+      (await deps.connection.resolve({ task: "chat", principal: host, signal, reach: "full" })).resolved as Resolved<"chat">,
+    );
   } catch (err) {
     if (isResolveRefusal(err)) {
       deps.logger.warn({ event: "rpg.populate.unresolvable", chatId }, "rpg populate: the host's chat connection did not resolve — no round");

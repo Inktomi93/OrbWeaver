@@ -1580,7 +1580,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     readPluginLog: (caller, slug) => automationPlugin.plugin.getLogBySlug({ caller, slug }),
     // The resolver answers for the task it was asked, so the buddy task's resolution is a buddy-task connection.
     resolveBuddyConnection: async (principal, signal) =>
-      (await connection.resolve({ task: BUDDY_TASK, principal, signal })).resolved as Resolved<typeof BUDDY_TASK>,
+      (await connection.resolve({ task: BUDDY_TASK, principal, signal, reach: "full" })).resolved as Resolved<typeof BUDDY_TASK>,
     runChatTurn: async (input) => {
       const result = await executor.runChatTurn(toChatRequest(input));
       // A build has no chat, so the chat engine's two outcome call sites never run for it: the step's reply is recorded

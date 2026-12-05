@@ -44,11 +44,7 @@ async function toView(ctx: ConnectionContext, row: UserConnection, read: "held" 
   return {
     ...row,
     providerLabel: provider === undefined ? row.providerId : providerDisplayLabel(provider),
-    tasks: await tasksShownTo(
-      ctx,
-      row.ownerId,
-      await ctx.runtime.modelTasks(row, read === "held" ? { cachedFacts: true } : { cachedFacts: true, listWhenCold: true }),
-    ),
+    tasks: await tasksShownTo(ctx, row.ownerId, await ctx.runtime.modelTasks(row, read === "held" ? { reach: "held" } : { reach: "held", listWhenCold: true })),
   };
 }
 

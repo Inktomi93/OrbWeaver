@@ -112,7 +112,7 @@ async function agentChildEnvs(hostEnv?: Readonly<Record<string, string>>): Promi
     principal: actor.principal,
     connectionId: actor.connection.id,
     task: "chat",
-    cachedFacts: true,
+    reach: "held",
   });
   if (resolved.task !== "chat") {
     throw new Error("the shell-isolation control did not resolve its chat task");

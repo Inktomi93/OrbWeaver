@@ -140,7 +140,7 @@ for (const { label, viewport, touch } of WIDTHS) {
       await row.getByRole("textbox", { name: factYourValueName(FACT_NAMES.contextWindow), exact: true }).fill(String(STATED_WINDOW));
       await row.getByRole("button", { name: factSaveName(FACT_NAMES.contextWindow), exact: true }).click();
       await expect
-        .poll(async () => (await caller.connection.capabilities({ connectionId: native.id })).capability)
+        .poll(async () => (await caller.connection.capabilities({ reach: "full", connectionId: native.id })).capability)
         .toMatchObject({
           generation: { context: { window: STATED_WINDOW } },
         });

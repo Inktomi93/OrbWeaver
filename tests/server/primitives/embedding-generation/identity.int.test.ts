@@ -116,7 +116,7 @@ function catalogHost(up: () => boolean): typeof fetch {
 }
 
 async function resolveEmbed(root: ServerTestHarness, principal: Principal, connectionId: UserConnectionId): Promise<Resolved> {
-  const { resolved } = await root.app.runtime.resolve({ principal, task: "embed", connectionId, signal: new AbortController().signal });
+  const { resolved } = await root.app.runtime.resolve({ reach: "full", principal, task: "embed", connectionId, signal: new AbortController().signal });
   return resolved;
 }
 

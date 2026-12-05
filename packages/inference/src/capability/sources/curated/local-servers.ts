@@ -274,8 +274,8 @@ export const localServerRows = [
   },
 ] as const satisfies readonly CapabilityOverrideInput[];
 
-/** The set a Custom endpoint is offered when no family row states one for its model: an unknown server gets the
- *  vLLM set, a proxied hosted model keeps its family's (D68). */
+/** The set a Custom endpoint, or an authored OpenAI-compatible row, is offered when no family row states one for its
+ *  model: an unknown server gets the vLLM set, a proxied hosted model keeps its family's (D68). */
 export const customEndpointRows = [
   {
     match: { model: ANY_MODEL, provider: "custom-openai" },
@@ -284,6 +284,15 @@ export const customEndpointRows = [
       tier: "curated",
       dated: DATED,
       cite: "an unknown OpenAI-compatible server is offered the vLLM set; a family row states its own, and the connection's declared sampling replaces both",
+    },
+  },
+  {
+    match: { model: ANY_MODEL, origin: "authored", wire: "openai-compat" },
+    generation: { sampling: VLLM_SAMPLING },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-05",
+      cite: "an admin or plugin row on the OpenAI-compatible wire is an unknown server, offered the Custom endpoint's vLLM set; a family row states its own, and the connection's declared sampling replaces both",
     },
   },
 ] as const satisfies readonly CapabilityOverrideInput[];

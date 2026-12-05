@@ -36,7 +36,7 @@ async function savedSummarizer(harness: Awaited<ReturnType<typeof createServerHa
     task: "summarize",
     connectionId: connection.id,
     principal,
-    cachedFacts: true,
+    reach: "held",
   });
   expect(resolved.api).toBe("agent-sdk");
   expect(resolved.task).toBe("summarize");
@@ -703,7 +703,7 @@ test("a turn that ends with no result frame logs the child's stderr tail", async
     task: "chat",
     connectionId: saved.connectionId,
     principal,
-    cachedFacts: true,
+    reach: "held",
   });
   if (resolved.task !== "chat") {
     throw new Error("the saved native connection did not resolve its chat task");
@@ -753,7 +753,7 @@ test.each(["chat", "verify"] as const)("default native startup diagnostics use s
     task: "chat",
     connectionId: saved.connectionId,
     principal,
-    cachedFacts: true,
+    reach: "held",
   });
   if (resolved.task !== "chat") {
     throw new Error("native projection did not resolve its actual chat task");
@@ -845,7 +845,7 @@ test("default native concurrent exit does not relabel an unrelated caller event 
     task: "chat",
     connectionId: saved.connectionId,
     principal,
-    cachedFacts: true,
+    reach: "held",
   });
   if (resolved.task !== "chat") {
     throw new Error("caller failure did not resolve its actual chat task");

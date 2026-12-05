@@ -118,6 +118,9 @@ export const ownerStats = sqliteTable("owner_stats", {
   costUsd: real("cost_usd").notNull().default(0),
   costSamples: integer("cost_samples").notNull().default(0),
   notionalCostSamples: integer("notional_cost_samples").notNull().default(0),
+  // The part of `costUsd` whose cost provenance is `estimated` (no provider bill: a route's price or a subscription's
+  // notional cost); every grain with a `cost_usd` carries its share.
+  estimatedCostUsd: real("estimated_cost_usd").notNull().default(0),
   genTimeMs: integer("gen_time_ms").notNull().default(0),
   genSamples: integer("gen_samples").notNull().default(0),
   reasoningGenerations: integer("reasoning_generations").notNull().default(0),
@@ -168,6 +171,7 @@ export const characterStats = sqliteTable(
     costUsd: real("cost_usd").notNull().default(0),
     costSamples: integer("cost_samples").notNull().default(0),
     notionalCostSamples: integer("notional_cost_samples").notNull().default(0),
+    estimatedCostUsd: real("estimated_cost_usd").notNull().default(0),
     genTimeMs: integer("gen_time_ms").notNull().default(0),
     genSamples: integer("gen_samples").notNull().default(0),
     reasoningGenerations: integer("reasoning_generations").notNull().default(0),
@@ -220,6 +224,7 @@ export const dailyStats = sqliteTable(
     costUsd: real("cost_usd").notNull().default(0),
     costSamples: integer("cost_samples").notNull().default(0),
     notionalCostSamples: integer("notional_cost_samples").notNull().default(0),
+    estimatedCostUsd: real("estimated_cost_usd").notNull().default(0),
     genTimeMs: integer("gen_time_ms").notNull().default(0),
     // Set by the canon rebuild; the live upsert never touches it, so a bucket flagged migration-approximate stays flagged.
     messageDatesApprox: integer("message_dates_approx", { mode: "boolean" }).notNull().default(false),
@@ -261,6 +266,7 @@ export const modelStats = sqliteTable(
     costUsd: real("cost_usd").notNull().default(0),
     costSamples: integer("cost_samples").notNull().default(0),
     notionalCostSamples: integer("notional_cost_samples").notNull().default(0),
+    estimatedCostUsd: real("estimated_cost_usd").notNull().default(0),
     // Cache economics — owner + MODEL grain.
     cacheReadTokens: integer("cache_read_tokens").notNull().default(0),
     cacheWriteTokens: integer("cache_write_tokens").notNull().default(0),
@@ -303,6 +309,8 @@ export const spendLedger = sqliteTable(
     provider: nulFreeText("provider").$type<ProviderId>(),
     // A retired sample's cost was notional (a subscription wire), counted apart from billed cost on every grain.
     notional: integer("notional", { mode: "boolean" }).notNull().default(false),
+    // The cost's provenance is `estimated` (no provider bill), so every grain counts it in its estimated share.
+    estimated: integer("estimated", { mode: "boolean" }).notNull().default(false),
   },
   (t) => [index("spend_ledger_owner_idx").on(t.ownerId, t.createdAt), check("spend_ledger_kind_check", sql.raw(`kind in (${checkList(SPEND_LEDGER_KINDS)})`))],
 );

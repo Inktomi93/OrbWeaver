@@ -27,7 +27,7 @@ test("native resumed transcript identities replay without dropping distinct chil
       principal: actor.principal,
       connectionId: actor.connection.id,
       task: "chat",
-      cachedFacts: true,
+      reach: "held",
     });
     if (resolved.task !== "chat") {
       throw new Error("native SDK identity control lost its chat task");
@@ -137,7 +137,7 @@ test("native SDK root disposal joins its actual held child before closing the co
     principal: actor.principal,
     connectionId: actor.connection.id,
     task: "chat",
-    cachedFacts: true,
+    reach: "held",
   });
   if (resolved.task !== "chat") {
     throw new Error("native SDK disposal did not resolve its actual task");

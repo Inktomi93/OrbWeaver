@@ -188,7 +188,7 @@ export const anthropicRows = [
     evidence: {
       tier: "curated",
       dated: "2026-09-23",
-      cite: "@ai-sdk/anthropic 4.0.71 getModelCapabilities (dist/index.js:5173-5184): supportsAdaptiveThinking, supportsXhighEffort, rejectsSamplingParameters: true; Models API 2026-09-23 max_input_tokens 1,000,000 / max_tokens 128,000 / thinking adaptive only (opus-5 req_011CfKrpkFiR5L4pT2WAm3oB, opus-5-5 req_011CfKrpmWsQRi4sLnPujdx9); cacheMinTokens 512 = a 555-token prefix cached and a 504-token one did not (opus-5 req_011CfKrvqD3Be1mTJTWssMeJ / req_011CfKrudXJBP64sXedecYct, opus-5-5 req_011CfKrw9dKMDf2PWQv4YasA / req_011CfKruzHTfrbWs8aMaoosm)",
+      cite: "@ai-sdk/anthropic@4.0.85 getModelCapabilities (re-read 2026-12-05), the claude-opus-5 entry: supportsAdaptiveThinking, supportsXhighEffort, rejectsSamplingParameters: true; Models API 2026-09-23 max_input_tokens 1,000,000 / max_tokens 128,000 / thinking adaptive only (opus-5 req_011CfKrpkFiR5L4pT2WAm3oB, opus-5-5 req_011CfKrpmWsQRi4sLnPujdx9); cacheMinTokens 512 = a 555-token prefix cached and a 504-token one did not (opus-5 req_011CfKrvqD3Be1mTJTWssMeJ / req_011CfKrudXJBP64sXedecYct, opus-5-5 req_011CfKrw9dKMDf2PWQv4YasA / req_011CfKruzHTfrbWs8aMaoosm)",
     },
   },
   {
@@ -247,7 +247,7 @@ export const anthropicRows = [
     evidence: {
       tier: "curated",
       dated: "2026-09-23",
-      cite: "chat-models.ts Opus 4.8 entry; turns.ts OPUS_48_MIN; sampling {} = @ai-sdk/anthropic 4.0.71 getModelCapabilities (dist/index.js:5209-5220) rejectsSamplingParameters: true; Models API 2026-09-23 max_input_tokens 1,000,000 / max_tokens 128,000 / thinking adaptive only (req_011CfKrpnME92ak8htGAZfQK)",
+      cite: "chat-models.ts Opus 4.8 entry; turns.ts OPUS_48_MIN; sampling {} = @ai-sdk/anthropic@4.0.85 getModelCapabilities (re-read 2026-12-05), the claude-opus-4-8 entry: rejectsSamplingParameters: true; Models API 2026-09-23 max_input_tokens 1,000,000 / max_tokens 128,000 / thinking adaptive only (req_011CfKrpnME92ak8htGAZfQK)",
     },
   },
   {
@@ -278,7 +278,7 @@ export const anthropicRows = [
     evidence: {
       tier: "curated",
       dated: "2026-09-23",
-      cite: "turns.ts OPUS_47_MIN; sampling {} = @ai-sdk/anthropic 4.0.71 getModelCapabilities (dist/index.js:5209-5220) rejectsSamplingParameters: true; Models API 2026-09-23 max_input_tokens 1,000,000 / max_tokens 128,000 / thinking adaptive only (req_011CfKrpo1QuJJXt5KDz6ZRQ)",
+      cite: "turns.ts OPUS_47_MIN; sampling {} = @ai-sdk/anthropic@4.0.85 getModelCapabilities (re-read 2026-12-05), the claude-opus-4-7 entry: rejectsSamplingParameters: true; Models API 2026-09-23 max_input_tokens 1,000,000 / max_tokens 128,000 / thinking adaptive only (req_011CfKrpo1QuJJXt5KDz6ZRQ)",
     },
   },
   {
@@ -353,7 +353,7 @@ export const anthropicRows = [
     evidence: {
       tier: "curated",
       dated: "2026-09-23",
-      cite: "@ai-sdk/anthropic 4.0.71 getModelCapabilities (dist/index.js:5209-5220) rejectsSamplingParameters: true for claude-sonnet-5; :5221-5232 false for sonnet-4-6; Models API 2026-09-23 max_input_tokens 1,000,000 / max_tokens 128,000 / thinking adaptive only (req_011CfKrpqBszB95ktdqBoGas); thinking default On for Sonnet 5: platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting per-model table (fetched 2026-09-25); Sonnet 5 effort includes xhigh: platform.claude.com/docs/en/build-with-claude/effort levels table and supported models (fetched 2026-09-25)",
+      cite: "@ai-sdk/anthropic@4.0.85 getModelCapabilities (re-read 2026-12-05): rejectsSamplingParameters true for claude-sonnet-5, false for claude-sonnet-4-6; Models API 2026-09-23 max_input_tokens 1,000,000 / max_tokens 128,000 / thinking adaptive only (req_011CfKrpqBszB95ktdqBoGas); thinking default On for Sonnet 5: platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting per-model table (fetched 2026-09-25); Sonnet 5 effort includes xhigh: platform.claude.com/docs/en/build-with-claude/effort levels table and supported models (fetched 2026-09-25)",
     },
   },
   {
@@ -480,7 +480,7 @@ export const anthropicRows = [
     evidence: {
       tier: "curated",
       dated: "2026-09-23",
-      cite: "Models API 2026-09-23 max_input_tokens 1,000,000 / max_tokens 128,000 / thinking adaptive only (fable-5 req_011CfKrpofqzmcm2uuqUF1FC, fable-5-1 req_011CfKrppViCfcxQkR1Qiurp); turns.ts FABLE_MYTHOS_MIN; mandatory = direct claude-fable-5-1 thinking.type: disabled → 400 'not supported for this model' (2026-09-19 req_011CfE8JTmHYvCZudukFufdG; 2026-09-20 rec-probe.mjs anth-fable-disabled req_011CfEBkabcoxXWyouHdYDxY), OpenRouter 'Reasoning is mandatory for this endpoint' (2026-09-19); sampling {} = @ai-sdk/anthropic 4.0.71 getModelCapabilities (dist/index.js:5185-5208) rejectsSamplingParameters: true",
+      cite: "Models API 2026-09-23 max_input_tokens 1,000,000 / max_tokens 128,000 / thinking adaptive only (fable-5 req_011CfKrpofqzmcm2uuqUF1FC, fable-5-1 req_011CfKrppViCfcxQkR1Qiurp); turns.ts FABLE_MYTHOS_MIN; mandatory = direct claude-fable-5-1 thinking.type: disabled → 400 'not supported for this model' (2026-09-19 req_011CfE8JTmHYvCZudukFufdG; 2026-09-20 rec-probe.mjs anth-fable-disabled req_011CfEBkabcoxXWyouHdYDxY), OpenRouter 'Reasoning is mandatory for this endpoint' (2026-09-19); sampling {} = @ai-sdk/anthropic@4.0.85 getModelCapabilities (re-read 2026-12-05), the claude-fable-5 and claude-fable-5-1 entries: rejectsSamplingParameters: true",
     },
   },
   {
@@ -574,7 +574,7 @@ export const anthropicRows = [
     evidence: {
       tier: "curated",
       dated: "2026-09-19",
-      cite: "§8.7 mutually-exclusive knobs on the direct wire (a RESTRICTION, compatible with D68 fail-closed — no ranges ship until a dated measured/anthropic.ts entry)",
+      cite: "§8.7 mutually-exclusive knobs on the direct wire (a RESTRICTION, compatible with D68 fail-closed): a measured row in measured/anthropic.ts states each probed model's honoured set and replaces this one; an unprobed Claude id keeps the restriction and no range",
     },
   },
   // The routes where a prefix edit cannot fail a carried turn. OpenRouter is not one: its chat-completions body
@@ -593,7 +593,7 @@ export const anthropicRows = [
     evidence: {
       tier: "curated",
       dated: "2026-09-27",
-      cite: "the direct wire sends thinking.block_binding.prefix_mismatch_behavior drop_block beside adaptive thinking on every carry above off (backends/anthropic-messages/chat.ts withBlockBinding); @ai-sdk/anthropic 4.0.71 dist/index.js:884 admits blockBinding in the adaptive arm, :3697 and :3713 map it to block_binding, :3867 adds thinking-binding-controls-2026-08-01, and the enabled, disabled and between_tools arms carry no blockBinding, so the SDK strips it there. Live: drop_block accepted on opus-5-5 (req_011CfKs6a4VLio7HdQpBMWwz) and fable-5-1 (req_011CfKs7QaWYrtm7Zhq5SnGE); OR-10 (scripts/probes/openrouter/RESULTS.md): each prefix_binding_mismatch drop returned 200",
+      cite: "the direct wire sends thinking.block_binding.prefix_mismatch_behavior drop_block beside adaptive thinking on every carry above off (backends/anthropic-messages/chat.ts withBlockBinding); @ai-sdk/anthropic@4.0.85 (re-read 2026-12-05): the provider options' adaptive thinking arm admits blockBinding, the request builder maps it to block_binding and adds the thinking-binding-controls-2026-08-01 beta, and the enabled, disabled and between_tools arms carry no blockBinding, so the SDK strips it there. Live: drop_block accepted on opus-5-5 (req_011CfKs6a4VLio7HdQpBMWwz) and fable-5-1 (req_011CfKs7QaWYrtm7Zhq5SnGE); OR-10 (scripts/probes/openrouter/RESULTS.md): each prefix_binding_mismatch drop returned 200",
     },
   },
   {

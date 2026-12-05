@@ -56,7 +56,9 @@ async function readOf(root: ServerTestHarness, model: string): Promise<Generatio
   const principal = await root.principalFor(root.ownerId);
   const credential = await root.services.credentials.add({ principal, provider: PROVIDER, key: RUNTIME_KEY });
   const created = await root.services.connection.create({ principal, providerId: PROVIDER, credentialId: credential.id, baseUrl: null, model });
-  return requireGenerationRead(await root.services.connection.capabilities({ principal, connectionId: created.id, signal: new AbortController().signal }));
+  return requireGenerationRead(
+    await root.services.connection.capabilities({ reach: "full", principal, connectionId: created.id, signal: new AbortController().signal }),
+  );
 }
 
 async function capabilityOf(root: ServerTestHarness, model: string): Promise<GenerationCapability> {
@@ -139,7 +141,12 @@ test("the trained window the list states clamps a declared window above it, and 
     model: "ds/pro-like",
     declared: declaredCapabilitySchema.parse({ kind: "generation", generation: { context: { window: 2_000_000 } } }),
   });
-  const { capability: overCap } = await root.services.connection.capabilities({ principal, connectionId: over.id, signal: new AbortController().signal });
+  const { capability: overCap } = await root.services.connection.capabilities({
+    reach: "full",
+    principal,
+    connectionId: over.id,
+    signal: new AbortController().signal,
+  });
   if (overCap.kind !== "generation") {
     throw new Error(`the over-declared connection resolved as ${overCap.kind}`);
   }
@@ -154,7 +161,12 @@ test("the trained window the list states clamps a declared window above it, and 
     model: "ds/pro-like",
     declared: declaredCapabilitySchema.parse({ kind: "generation", generation: { context: { window: WINDOW - 1000 } } }),
   });
-  const { capability: underCap } = await root.services.connection.capabilities({ principal, connectionId: under.id, signal: new AbortController().signal });
+  const { capability: underCap } = await root.services.connection.capabilities({
+    reach: "full",
+    principal,
+    connectionId: under.id,
+    signal: new AbortController().signal,
+  });
   if (underCap.kind !== "generation") {
     throw new Error("the under-declared connection resolved as a non-generation model");
   }

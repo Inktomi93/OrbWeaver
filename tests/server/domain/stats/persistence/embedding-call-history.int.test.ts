@@ -11,9 +11,9 @@ test("the owner's embedding history lists each real call newest first with its t
   harness,
   ownerCaller,
 }) => {
-  const embedding = await fundingConnection({ ownerCaller, harness, task: "embed" });
+  const embedding = await fundingConnection({ reach: "full", ownerCaller, harness, task: "embed" });
   await app.runtime.executor.embed({ signal: new AbortController().signal, connection: embedding, input: "banana" });
-  const reranker = await fundingConnection({ ownerCaller, harness, task: "rerank" });
+  const reranker = await fundingConnection({ reach: "full", ownerCaller, harness, task: "rerank" });
   await app.runtime.executor.rerank({
     signal: new AbortController().signal,
     connection: reranker,

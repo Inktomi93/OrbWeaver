@@ -1,14 +1,48 @@
-// DATED PROBE RECEIPTS ONLY — script name + date + value — for the DIRECT anthropic-messages wire. EMPTY still,
-// deliberately: today's anthropic turn cells are id-regex derivations (D69), i.e. CURATED (`../curated/anthropic.ts`),
-// and `historySystemRows` carries measured per-model values on the curated cell (200 for a tail and legal
-// mid-array row on opus-5/opus-5-5/fable-5/fable-5-1/sonnet-5/opus-4-8; 400 on haiku-4-5) rather than a row
-// here. The first entry here is what a history-system-rows probe against a real key may write (§8.0: only a
-// dated measurement may relax `historySystemRows: false` / `roleHandlingFloor: "strict"`; D68 keeps the direct
-// wire's sampling ranges fail-closed until a probe validates each model's honoured set). Direct-wire probes land
-// on the CURATED cells — the SDK's own capability table is the wire's truth (`@ai-sdk/anthropic` strips before
-// sending) and its mandatory-thinking 400 is cited there — so a measured row here exists only for a fact the
-// curated cell cannot state. Same authoring form as every row module: `as const satisfies`, zod-parsed at load.
+// DATED PROBE RECEIPTS ONLY — script, date and request id — for the DIRECT anthropic-messages wire. A measured row here
+// outranks the curated cell and its stated `sampling` set REPLACES the curated one, so each row states every knob the
+// API honoured for its models on this wire, and a knob it refused stays unstated (D68). The probe sends each field
+// alone on a `max_tokens: 4` request; a 400 naming the field is a refusal, a 400 naming a range is the span, and a 200
+// is an honoured field. The capture, with every request id, is banked in `docs/law/anthropic-api-surface.md`.
+// Same authoring form as every row module: `as const satisfies`, zod-parsed at load.
 
 import type { CapabilityOverrideInput } from "@orb/contracts/inference";
 
-export const measuredAnthropicRows = [] as const satisfies readonly CapabilityOverrideInput[];
+const PROBE = "docs/law/anthropic-api-surface.md, sampler probe";
+
+export const measuredAnthropicRows = [
+  {
+    match: { provider: "anthropic", wire: "anthropic-messages", model: "^claude-(sonnet-4[-.]6|opus-4[-.][56]|haiku-4[-.]5)$" },
+    generation: {
+      sampling: {
+        temperature: { min: 0, max: 1 },
+        topP: { min: 0, max: 1 },
+        // The API refused no top_k value: 0 and 100000 both answered 200, so the span is the measured one.
+        topK: { min: 0, max: 100_000 },
+        stop: true,
+        exclusive: [["temperature", "topP"]],
+      },
+    },
+    evidence: {
+      tier: "measured",
+      dated: "2026-12-05",
+      cite: `${PROBE}: temperature 0, 0.7 and 1, top_p 0 and 0.9, top_k 0, 40 and 100000 and stop_sequences each 200 on claude-sonnet-4-6 (req_011Chj2k1VJeBpkFK46TYdvE, req_011Chj2k5191UwfYegRCTzq5, req_011Chj2k6jpSfQDeMQdFBq43, req_011Chj2k8XURC4Uwx9PFH4M2), claude-opus-4-6, claude-opus-4-5-20251101 and claude-haiku-4-5-20251001 (req_011Chj2kzLsr1KTrdDKeCXYY); temperature 1.5 -> 400 'temperature: range: 0..1' (req_011Chj2k4UtBR64LeA8WBfGc); top_p 1.5 -> 400 'top_p: range: 0..1' (req_011Chj2nKz6r6w8YShC2fPfT); temperature with top_p -> 400 'cannot both be specified for this model' (req_011Chj2kA6UkA16QGAyLnZL6)`,
+    },
+  },
+  {
+    match: {
+      provider: "anthropic",
+      wire: "anthropic-messages",
+      model: "^claude-(opus-4[-.][78]|opus-5([-.]5)?|sonnet-5([-.]5)?|fable-5([-.][12])?|haiku-5[-.]5)$",
+    },
+    generation: {
+      sampling: {
+        stop: true,
+      },
+    },
+    evidence: {
+      tier: "measured",
+      dated: "2026-12-05",
+      cite: `${PROBE}: temperature 0.7, top_p 0.9 and top_k 40 each 400 '\`<field>\` is deprecated for this model' and stop_sequences 200 on claude-opus-4-7, claude-opus-4-8, claude-opus-5 (req_011Chj2j2CwTKDr3bJiY2MMe, req_011Chj2j8fdQqHDrKpnkJCUg, req_011Chj2j9AtbVTioEtUJ4kJY, req_011Chj2j9hPXM7QnV9CrmvWt), claude-opus-5-5 (req_011Chj2imnX9LZEvvqUEPgBo, req_011Chj2iqvZ4p6sU61dRsM44), claude-sonnet-5, claude-sonnet-5-5, claude-fable-5, claude-fable-5-1, claude-fable-5-2 and claude-haiku-5-5; temperature 1, the default, answered 200 on each, so only the default value rides`,
+    },
+  },
+] as const satisfies readonly CapabilityOverrideInput[];

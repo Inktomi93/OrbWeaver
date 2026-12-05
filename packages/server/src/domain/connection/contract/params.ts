@@ -5,6 +5,7 @@ import type {
   ConnectionExtrasDoc,
   ConnectionTransportDoc,
   DeclaredCapability,
+  FactsReach,
   ModelCheck,
   PromptCacheSettings,
   ProviderDef,
@@ -43,10 +44,10 @@ export interface GetConnectionParams extends ActorParams {
   readonly connectionId: UserConnectionId;
 }
 
-/** A capability read; `listFacts` fetches the server's model list and the reads that load no model, never a per-model probe. */
+/** A capability read, reaching the server as far as `reach` goes. */
 export interface ConnectionCapabilitiesParams extends GetConnectionParams {
   readonly signal: AbortSignal;
-  readonly listFacts?: boolean | undefined;
+  readonly reach: FactsReach;
 }
 
 /** `resolveExplain` — the resolver's own per-fact record for one task on this caller's own row. */

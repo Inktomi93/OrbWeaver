@@ -39,7 +39,7 @@ const BOUND_EXECUTE: Record<BoundTask, (roles: RoleClientsWithSignal) => ReturnT
 
 for (const task of BACKGROUND_TASKS) {
   test(`${task} refuses withdrawn consent before the physical call and accounting`, async ({ app, harness, db, ownerCaller, fundingProvider }) => {
-    const captured = await fundingConnection({ ownerCaller, harness, task });
+    const captured = await fundingConnection({ reach: "full", ownerCaller, harness, task });
     const run = EXECUTE[task];
     await run(app.runtime, captured);
     expect(fundingProvider.calls).toHaveLength(1);
@@ -54,7 +54,7 @@ for (const task of BACKGROUND_TASKS) {
 
 for (const task of ["embed", "imageEmbed"] as const) {
   test(`a pinned ${task} snapshot reads current consent on its next call`, async ({ harness, db, ownerCaller, fundingProvider }) => {
-    const captured = await fundingConnection({ ownerCaller, harness, task });
+    const captured = await fundingConnection({ reach: "full", ownerCaller, harness, task });
     const generation = await pinGeneration(harness, task, captured.connectionId);
     const snapshot = generation.connection;
     expect(generation.dims).toBe(3);
@@ -77,7 +77,7 @@ for (const task of ["embed", "imageEmbed"] as const) {
 
 test("a pinned encoder refuses a credential revoked after resolution", async ({ harness, db, ownerCaller, fundingProvider }) => {
   const key = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: FUNDING_KEY });
-  const captured = await fundingConnection({ ownerCaller, harness, task: "embed", credentialId: key.id });
+  const captured = await fundingConnection({ reach: "full", ownerCaller, harness, task: "embed", credentialId: key.id });
   const snapshot = (await pinGeneration(harness, "embed", captured.connectionId)).connection;
   const settledCalls = [...fundingProvider.calls];
   expect((await snapshot.embed("before revoke", { signal: new AbortController().signal })).vectors[0]).toEqual(new Float32Array([1, 0, 0]));
@@ -93,7 +93,7 @@ for (const task of BACKGROUND_TASKS) {
   test(`${task} provider auth failure revokes exactly the dispatched credential once`, async ({ app, harness, db, ownerCaller, fundingProvider }) => {
     const key = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: FUNDING_KEY });
     const spare = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: "unused-funding-test-key" });
-    const captured = await fundingConnection({ ownerCaller, harness, task, credentialId: key.id });
+    const captured = await fundingConnection({ reach: "full", ownerCaller, harness, task, credentialId: key.id });
     fundingProvider.status(401);
     await expect(EXECUTE[task](app.runtime, captured)).toThrowProviderError("auth_failed");
     const keys = await ownerCaller.credentials.list();
@@ -115,7 +115,7 @@ test("a pinned encoder whose real connection was removed refuses without a provi
   ownerCaller,
   fundingProvider,
 }) => {
-  const captured = await fundingConnection({ ownerCaller, harness, task: "embed" });
+  const captured = await fundingConnection({ reach: "full", ownerCaller, harness, task: "embed" });
   const snapshot = (await pinGeneration(harness, "embed", captured.connectionId)).connection;
   const settledCalls = [...fundingProvider.calls];
   const settledAccounting = await db.select().from(embeddingCalls).where(eq(embeddingCalls.ownerId, harness.ownerId));
@@ -141,7 +141,7 @@ forEachNonEmpty(
       ownerCaller,
       fundingProvider,
     }) => {
-      const captured = await fundingConnection({ ownerCaller, harness, task });
+      const captured = await fundingConnection({ reach: "full", ownerCaller, harness, task });
       await ownerCaller.connection.setBinding({ task: bindingTaskOf(task), connectionId: captured.connectionId });
       const roles = await harness.roleClientsFor(harness.ownerId);
       await BOUND_EXECUTE[task](roles);
@@ -164,7 +164,7 @@ for (const task of BACKGROUND_TASKS) {
     fundingProvider,
   }) => {
     const key = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: FUNDING_KEY });
-    const captured = await fundingConnection({ ownerCaller, harness, task, credentialId: key.id });
+    const captured = await fundingConnection({ reach: "full", ownerCaller, harness, task, credentialId: key.id });
     await EXECUTE[task](app.runtime, captured);
     expect(fundingProvider.calls).toHaveLength(1);
     const before = await db.select().from(embeddingCalls).where(eq(embeddingCalls.connectionId, captured.connectionId));
@@ -190,13 +190,13 @@ test("a foreign and then missing real connection have one refusal without provid
     task: "chat",
     principal: await harness.principalFor(other.userId),
     connectionId: foreign.id,
-    cachedFacts: true,
+    reach: "held",
   });
   expect(admitted.resolved.connectionId).toBe(foreign.id);
   const principal = await harness.principalFor(harness.ownerId);
   const requests = [...fundingProvider.requests];
   const before = await db.select().from(embeddingCalls);
-  const denied = await app.runtime.resolve({ signal: new AbortController().signal, task: "chat", principal, connectionId: foreign.id, cachedFacts: true }).then(
+  const denied = await app.runtime.resolve({ signal: new AbortController().signal, task: "chat", principal, connectionId: foreign.id, reach: "held" }).then(
     () => {
       throw new Error("the foreign connection unexpectedly resolved");
     },
@@ -211,7 +211,7 @@ test("a foreign and then missing real connection have one refusal without provid
   expect(fundingProvider.requests).toEqual(requests);
   await otherCaller.connection.remove({ connectionId: foreign.id });
   await expect(
-    app.runtime.resolve({ signal: new AbortController().signal, task: "chat", principal, connectionId: foreign.id, cachedFacts: true }),
+    app.runtime.resolve({ signal: new AbortController().signal, task: "chat", principal, connectionId: foreign.id, reach: "held" }),
   ).rejects.toMatchObject({
     name: denied.name,
     kind: denied.kind,

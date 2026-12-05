@@ -124,6 +124,7 @@ export function planResponsesTurn(req: ResponsesChatRequest): ResponsesTurnPlan 
   });
   const plan = buildWirePlan({ systemPrompt: req.systemPrompt, history: req.history });
   const composed = composeTurn("responses", connection, generation, {
+    routeOffer: req.routeOffer,
     params: req.params,
     posture: req.posture,
     terminalToolsAttached: req.terminalToolsAttached,

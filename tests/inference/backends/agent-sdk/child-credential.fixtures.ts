@@ -252,7 +252,7 @@ export function presetHatchChildEnv(rootFor: RootFor, chatRequest: typeof toChat
     const key = await root.services.credentials.add({ principal, provider: row.id, key: API_KEY_SECRET });
     const connectionId = await savedConnection(root, row.id, key.id);
     const signal = new AbortController().signal;
-    const { resolved } = await root.app.runtime.resolve({ signal, principal, task: "chat", connectionId, cachedFacts: true });
+    const { resolved } = await root.app.runtime.resolve({ signal, principal, task: "chat", connectionId, reach: "held" });
     const turn = root.app.runtime.executor.runChatTurn(
       chatRequest({
         signal,

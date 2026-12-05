@@ -2,6 +2,11 @@
 // folded with its provider row, its secret, its folded features and its capability, in one object. The
 // credential-free half is `ResolvedConnectionView` (`@orb/contracts/inference`); this adds the parts a
 // backend needs and a client must never see. "The connection IS the pick" — there is nothing to heal.
+//
+// `generationOf` and `generationReadOf` are the turn path's generation reads: a miss is a `ProviderError` of kind
+// `invalid`, so a runner's refusal reads like the turn's other errors. The projection of a capability and its facts
+// into a `GenerationRead` is `requireGenerationRead` in `packages/contracts/src/inference/capability/reads.ts`, which a
+// server read that already narrowed the kind calls directly; its miss is a plain `Error`.
 
 import type { ResolvedSecret } from "@orb/contracts/credentials";
 import type {
@@ -15,7 +20,7 @@ import type {
   ResolvedConnectionView,
   Task,
 } from "@orb/contracts/inference";
-import { windowForPreset } from "@orb/contracts/inference";
+import { requireGenerationRead, windowForPreset } from "@orb/contracts/inference";
 import type { ModelId, UserId } from "@orb/kit/ids";
 import type { JsonObject } from "@orb/kit/json";
 import { ProviderError } from "./errors.ts";
@@ -147,9 +152,6 @@ function windowedRoute<R extends OfferedRoute>(route: R, maxContextTokens: numbe
 
 /** The generation capability of a chat-shaped resolve beside its facts, as {@link generationOf} reads it. */
 export function generationReadOf(resolved: Pick<Resolved, "capability" | "facts" | "connectionId">, label?: string): GenerationRead {
-  const generation = generationOf(resolved, label);
-  if (resolved.facts.kind !== "generation") {
-    throw new Error("a generation capability was resolved beside another kind's facts");
-  }
-  return { generation, leaves: resolved.facts.leaves };
+  generationOf(resolved, label);
+  return requireGenerationRead(resolved);
 }

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ADJUSTED_KNOBS, BANNED_PHRASE_CAUSES } from "../chat/adjusted-knobs.ts";
+import { chatApiSchema } from "./apis.ts";
 import { effortLevelSchema } from "./capability/generation.ts";
 
 /** One code per distinct drop site a resolver/transport actually emits; clamps are silent. Every member has a
@@ -53,6 +54,9 @@ export const WARNING_CODE = {
   // cannot keep a prefix edit from failing the turn (`capability.reasoning.prefixEditSafe`), so thinking rides
   // back only inside the turn's own tool loop, where the prefix does not change.
   carryReasoningDowngraded: "carry_reasoning_downgraded",
+  // A pinned route sent the turn with a fallback while another route of the connection would carry it with nothing given
+  // up. The pin still holds; `autoApi` names the route `auto` would have sent on.
+  pinnedRouteFellBack: "pinned_route_fell_back",
   // A CONTENT prefill with thinking on: an empty reply on a server whose folded `features.prefillSuppressesThinking`
   // says so, or a 400 on an Anthropic model that takes a prefill; the prefill wins and thinking is off for the turn.
   reasoningDroppedForPrefill: "reasoning_dropped_for_prefill",
@@ -138,6 +142,8 @@ export const resolvedWarningSchema = z.strictObject({
   partial: z.strictObject({ dropped: z.int().positive(), sent: z.int().positive() }).optional(),
   /** Why the banned phrases did not ride, when the user can act on it ({@link BANNED_PHRASE_CAUSES}). */
   cause: z.enum(BANNED_PHRASE_CAUSES).optional(),
+  /** The route `auto` would have sent a pinned turn on ({@link WARNING_CODE.pinnedRouteFellBack}). */
+  autoApi: chatApiSchema.optional(),
 });
 type WarningWire = z.infer<typeof resolvedWarningSchema>;
 type WarningDetail = Exclude<keyof WarningWire, "message" | "code">;
@@ -157,6 +163,7 @@ const DETAIL_CODES = {
   appliedEffort: [WARNING_CODE.reasoningMandatoryClamp],
   partial: [WARNING_CODE.samplingKnobDropped],
   cause: [WARNING_CODE.samplingKnobDropped],
+  autoApi: [WARNING_CODE.pinnedRouteFellBack],
 } as const satisfies Record<WarningDetail, readonly WarningCode[]>;
 
 type WarningShape<Code extends WarningCode, Detail extends WarningDetail> = {
@@ -198,7 +205,7 @@ export type ResolvedWarning = DetailedWarning | WarningShape<Exclude<WarningCode
 
 const codesWithDetail: ReadonlySet<WarningCode> = new Set(Object.values(DETAIL_CODES).flat());
 const plainCodes = Object.values(WARNING_CODE).filter((code): code is Exclude<WarningCode, DetailedCode> => !codesWithDetail.has(code));
-const { message, knob, key, route, field, appliedBudget, appliedWindow, askedWindow, appliedEffort, partial, cause } = resolvedWarningSchema.shape;
+const { message, knob, key, route, field, appliedBudget, appliedWindow, askedWindow, appliedEffort, partial, cause, autoApi } = resolvedWarningSchema.shape;
 
 /** A live resolver output may carry only the detail defined for its warning code. */
 export const emittedWarningSchema = z.discriminatedUnion("code", [
@@ -221,4 +228,5 @@ export const emittedWarningSchema = z.discriminatedUnion("code", [
   z.strictObject({ code: z.enum(DETAIL_CODES.appliedBudget), message, appliedBudget }),
   z.strictObject({ code: z.literal(WARNING_CODE.contextWindowClamped), message, askedWindow, appliedWindow }),
   z.strictObject({ code: z.enum(DETAIL_CODES.appliedEffort), message, appliedEffort }),
+  z.strictObject({ code: z.literal(WARNING_CODE.pinnedRouteFellBack), message, autoApi }),
 ]) satisfies z.ZodType<ResolvedWarning>;

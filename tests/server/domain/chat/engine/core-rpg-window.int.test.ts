@@ -101,7 +101,7 @@ test("the real post-commit state round sends the character turn's resolved nativ
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });
   await h.root.services.rpg.createGame({ principal: h.owner, chatId: h.chatId, mode: "lite" });
   await h.root.services.rpg.updateConfig({ principal: h.owner, chatId: h.chatId, extractionMode: "cheap", patch: { stateCaptureVehicle: "tools" } });
-  expect(await h.caller.connection.capabilities({ connectionId: connection.id })).toMatchObject({
+  expect(await h.caller.connection.capabilities({ reach: "full", connectionId: connection.id })).toMatchObject({
     capability: { kind: "generation", generation: { context: { window: 4096, settable: { max: TRAINED_WINDOW } } } },
   });
   qualifying = true;

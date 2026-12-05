@@ -5,7 +5,7 @@ import type { ProviderExecutor, ResolveOutcome, RoleClientsWithSignal } from "@o
 import type { UserId } from "@orb/kit/ids";
 import type { ImageryContext } from "./service.ts";
 
-interface GenerateImageResolveParams extends Pick<ResolveTaskParams, "principal" | "actor"> {
+interface GenerateImageResolveParams extends Pick<ResolveTaskParams, "principal" | "actor" | "reach"> {
   readonly task: "generateImage";
   readonly signal: AbortSignal;
 }

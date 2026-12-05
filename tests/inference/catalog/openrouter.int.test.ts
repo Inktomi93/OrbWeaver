@@ -142,7 +142,12 @@ test("a reranker whose catalog row states its window reads that window as stated
   expect(listedIds(await draftList(root))).toContain(RERANK_MODEL);
   const credential = await root.services.credentials.add({ principal, provider: provider.id, key: RUNTIME_KEY });
   const row = await root.services.connection.create({ principal, providerId: provider.id, credentialId: credential.id, baseUrl: null, model: RERANK_MODEL });
-  const { capability, facts } = await root.services.connection.capabilities({ principal, connectionId: row.id, signal: new AbortController().signal });
+  const { capability, facts } = await root.services.connection.capabilities({
+    reach: "full",
+    principal,
+    connectionId: row.id,
+    signal: new AbortController().signal,
+  });
   expect(capability).toMatchObject({ kind: "rerank", rerank: { maxInputTokens: RERANK_WINDOW } });
   expect(facts.kind === "rerank" ? winnerOf(leafAt(facts.leaves, ["maxInputTokens"])) : undefined).toMatchObject({ source: "advertised", outcome: "stated" });
 });

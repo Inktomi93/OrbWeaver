@@ -21,7 +21,13 @@ async function claudeCapability(declared: DeclaredCapability): Promise<Generatio
     model: UNCURATED_CLAUDE,
     declared,
   });
-  const { resolved } = await root.services.connection.resolve({ signal: new AbortController().signal, principal, task: "chat", connectionId: row.id });
+  const { resolved } = await root.services.connection.resolve({
+    reach: "full",
+    signal: new AbortController().signal,
+    principal,
+    task: "chat",
+    connectionId: row.id,
+  });
   if (resolved.capability.kind !== "generation") {
     throw new Error("the connection resolved no generation capability");
   }

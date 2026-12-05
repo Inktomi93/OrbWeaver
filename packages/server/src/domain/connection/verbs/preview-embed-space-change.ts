@@ -36,7 +36,7 @@ async function rebindOf(ctx: ConnectionContext, principal: Principal, change: Ex
   if (change.kind === "everywhere") {
     const row = await requireOwnedRow(ctx, principal, change.connectionId);
     // A row whose kind nothing held states yet may be an embedder once the write warms it, so it previews as one.
-    const tasks = await everywhereTasks(ctx, row, { cachedFacts: true, coldAs: "embedding" });
+    const tasks = await everywhereTasks(ctx, row, { reach: "held", coldAs: "embedding" });
     return new Map(tasks.filter(isVectorTask).map((task) => [task, row.id]));
   }
   if (change.connectionId !== null) {
@@ -101,7 +101,7 @@ async function proposedTargets(ctx: ConnectionContext, principal: Principal, cha
     targets.push({ task: "embed", via: "embed", row: text, inPlace: textNow });
   }
   if (image !== null) {
-    const pixels = await vectorResolutionOf(ctx, principal, "imageEmbed", { connectionId: image.id, previewConnection: image, cachedFacts: true, signal });
+    const pixels = await vectorResolutionOf(ctx, principal, "imageEmbed", { connectionId: image.id, previewConnection: image, reach: "held", signal });
     if (pixels?.servesImages === true || (pixels === null && imageChanged)) {
       targets.push({ task: "imageEmbed", via: "imageEmbed", row: image, inPlace: imageNow });
       return targets;

@@ -446,7 +446,7 @@ test("imagery retains a real dropped-edit warning and a real native dropped-coun
     declared: { kind: "generation", generation: { context: { window: 32_000 }, output: { modalities: ["image"] } } },
   });
   await root.services.connection.setBinding({ principal, task: "generateImage", connectionId: connection.id });
-  const { resolved } = await root.services.connection.resolve({ principal, task: "generateImage", signal: new AbortController().signal });
+  const { resolved } = await root.services.connection.resolve({ reach: "full", principal, task: "generateImage", signal: new AbortController().signal });
   const nativeConnection: Resolved<"generateImage"> = { ...resolved, task: "generateImage" };
   const native = await root.app.runtime.executor.generateImage({
     signal: new AbortController().signal,

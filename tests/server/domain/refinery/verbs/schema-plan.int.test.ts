@@ -27,7 +27,7 @@ test("cached resolution carries the row-derived Principal and only NoConnection 
   const { signal } = new AbortController();
   expect(await binding(ownerId, signal)).toBe(resolved);
   expect(principalOf).toHaveBeenCalledWith(ownerId);
-  expect(resolve).toHaveBeenLastCalledWith({ task: "structured", principal: actor, cachedFacts: true, signal });
+  expect(resolve).toHaveBeenLastCalledWith({ task: "structured", principal: actor, reach: "held", signal });
   resolve.mockRejectedValueOnce(new NoConnectionError("no binding"));
   expect(await binding(ownerId, new AbortController().signal)).toBeNull();
   const failure = new Error("stored resolver failed");

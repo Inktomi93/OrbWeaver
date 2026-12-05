@@ -604,6 +604,35 @@ export const openaiRows = [
       cite: "128,000 context window, 16,384 max output tokens: developers.openai.com/api/docs/models/{gpt-4o,gpt-4o-mini}",
     },
   },
+  // The chat families' input, from each model page's "Input modalities" line. o3-mini is the one swept id that takes
+  // text only, so it states that rather than standing on the kind floor's guess.
+  {
+    match: {
+      model:
+        "^(openai/)?(gpt-4\\.1(-mini|-nano)?|gpt-4o(-mini)?|gpt-5(-mini|-nano)?|gpt-5\\.[125]|gpt-5\\.4(-mini|-nano)?|gpt-5\\.6-(sol|terra|luna)|gpt-6-(astra|sol|luna)|gpt-6\\.1-sol|gpt-6\\.2-(astra|sol)|o1|o3|o4-mini)$",
+    },
+    generation: {
+      input: ["text", "image"],
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-05",
+      cite: "developers.openai.com/api/docs/models/{gpt-4.1,gpt-4.1-mini,gpt-4.1-nano,gpt-4o,gpt-4o-mini,gpt-5,gpt-5-mini,gpt-5-nano,gpt-5.1,gpt-5.2,gpt-5.4,gpt-5.4-mini,gpt-5.4-nano,gpt-5.5,gpt-5.6-sol,gpt-5.6-terra,gpt-5.6-luna,gpt-6-astra,gpt-6-sol,gpt-6-luna,gpt-6.1-sol,gpt-6.2-astra,gpt-6.2-sol,o1,o3,o4-mini} (read 2026-12-05): 'Input modalities: text, image'",
+    },
+  },
+  {
+    match: {
+      model: "^(openai/)?o3-mini$",
+    },
+    generation: {
+      input: ["text"],
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-05",
+      cite: "developers.openai.com/api/docs/models/o3-mini (read 2026-12-05): 'Input modalities: text'",
+    },
+  },
   {
     match: {
       model: "^(openai/)?gpt-image",

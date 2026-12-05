@@ -35,7 +35,12 @@ test("an uncurated router model that takes an image and returns one can edit; on
   const credential = await root.services.credentials.add({ principal, provider: OPENROUTER, key: RUNTIME_KEY });
   const editsOf = async (model: string): Promise<boolean | undefined> => {
     const created = await root.services.connection.create({ principal, providerId: OPENROUTER, credentialId: credential.id, baseUrl: null, model });
-    const { capability } = await root.services.connection.capabilities({ principal, connectionId: created.id, signal: new AbortController().signal });
+    const { capability } = await root.services.connection.capabilities({
+      reach: "full",
+      principal,
+      connectionId: created.id,
+      signal: new AbortController().signal,
+    });
     if (capability.kind !== "generation") {
       throw new Error(`${model} resolved as ${capability.kind}`);
     }

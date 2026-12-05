@@ -69,7 +69,7 @@ export async function liveApiKeyTurn(
       principal,
       task: "chat",
       connectionId: connection.id,
-      cachedFacts: true,
+      reach: "held",
     });
     const turn = await root.app.runtime.executor.runChatTurn(
       chatRequest({
