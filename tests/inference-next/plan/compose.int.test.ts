@@ -147,7 +147,7 @@ const ROW_CASES: { readonly [Id in ConflictRowId]: (root: Root) => Promise<void>
   "prefill-native-format": async (root) => {
     const route = await claude(root, { turns: PREFILL_TURNS });
     const turn = composed(
-      composeTurn("anthropic-messages", route.connection, route.generation, askOf(route, { endsOnAssistant: true, formats: [ANSWER_FORMAT] })),
+      composeTurn("anthropic-messages", route.connection, route.generation, askOf(route, { endsOnAssistant: true, params: OFF, formats: [ANSWER_FORMAT] })),
     );
     expect(turn.structured.responseFormat?.vehicle).toBe("forced-tool");
     expect(turn.fallbacks).toEqual([
@@ -166,7 +166,7 @@ const ROW_CASES: { readonly [Id in ConflictRowId]: (root: Root) => Promise<void>
         "anthropic-messages",
         route.connection,
         route.generation,
-        askOf(route, { endsOnAssistant: true, formats: [ANSWER_FORMAT], tools: [LOOKUP_TOOL] }),
+        askOf(route, { endsOnAssistant: true, params: OFF, formats: [ANSWER_FORMAT], tools: [LOOKUP_TOOL] }),
       ),
     );
     expect(refused).toMatchObject({
@@ -178,6 +178,26 @@ const ROW_CASES: { readonly [Id in ConflictRowId]: (root: Root) => Promise<void>
       composeTurn("anthropic-messages", route.connection, route.generation, askOf(route, { formats: [ANSWER_FORMAT], tools: [LOOKUP_TOOL] })),
     );
     expect(closed.structured.responseFormat?.vehicle).toBe("response-format");
+  },
+  "prefill-with-thinking": async (root) => {
+    const route = await claude(root, { turns: PREFILL_TURNS, reasoning: BUDGET_REASONING });
+    const turn = composed(composeTurn("anthropic-messages", route.connection, route.generation, askOf(route, { endsOnAssistant: true, params: BUDGET })));
+    expect(turn.chosen.reasoning).toEqual({ tag: "fallback", trait: "off" });
+    expect(turn.fallbacks).toEqual([
+      { axis: "reasoning", row: "prefill-with-thinking", warning: WARNING_CODE.reasoningDroppedForPrefill, demanded: "manual-budget", chosen: "off" },
+    ]);
+    expect(turn.warnings).toContainEqual(expect.objectContaining({ code: WARNING_CODE.reasoningDroppedForPrefill }));
+    // A model that cannot turn thinking off has nothing to give way, so the turn refuses naming both axes.
+    const mandatory = await claude(root, { turns: PREFILL_TURNS, reasoning: { ...BUDGET_REASONING, mandatory: true } });
+    const refused = refusal(
+      composeTurn("anthropic-messages", mandatory.connection, mandatory.generation, askOf(mandatory, { endsOnAssistant: true, params: BUDGET })),
+    );
+    expect(refused).toMatchObject({ collisions: [{ row: "prefill-with-thinking", axes: ["turns", "reasoning"] }], violations: [] });
+    // Control: a closed turn keeps its budget, and a prefill on a turn whose thinking is off gives nothing up.
+    const closed = composed(composeTurn("anthropic-messages", route.connection, route.generation, askOf(route, { params: BUDGET })));
+    expect(closed.chosen.reasoning).toEqual({ tag: "demanded", trait: "manual-budget" });
+    const plain = composed(composeTurn("anthropic-messages", route.connection, route.generation, askOf(route, { endsOnAssistant: true, params: OFF })));
+    expect([plain.chosen.reasoning, plain.fallbacks]).toEqual([{ tag: "demanded", trait: "off" }, []]);
   },
   "reasoning-forbids-tools": async (root) => {
     const route = await reasoningOffTools(root, ["schema"]);

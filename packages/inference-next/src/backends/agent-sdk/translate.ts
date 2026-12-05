@@ -104,8 +104,29 @@ function buildGenerationOptions(spelling: AgentSdkReasoningSpelling): SdkGenerat
 
 // COMPACTION MODE → SDK env: managed/absent → DISABLE_AUTO_COMPACT (WE own compaction via the LINEAR marker);
 // auto → SDK-native compaction at the pct. `maxContextTokens` rides ONLY when auto-compact is LIVE — with it
-// disabled the runtime has no mechanism to honour the cap and fails the turn.
-function buildEnvOverrides(params: UserIntent, resolved: ResolvedChatKnobs, spelling: AgentSdkReasoningSpelling): ClaudeRuntimeOverrides {
+// disabled the runtime has no mechanism to honour the cap and fails the turn. The number it carries is the smaller of
+// the preset's Max context and the resolved window (the user's stated setting wins, and the history fit budgets
+// against the window, so the runtime never compacts past it); a preset that states none runs at the window.
+/** The window native compaction runs at: the preset's Max context when it fits the resolved window, else the window,
+ *  with a warning naming the figure that ran. */
+function compactionWindowOf(asked: number | undefined, window: number, warnings: ResolvedWarning[]): number {
+  if (asked === undefined || asked <= window) {
+    return asked ?? window;
+  }
+  warnings.push({
+    code: "context_window_clamped",
+    message: `Max context ${String(asked)} exceeds this model's ${String(window)}-token window: native compaction runs at the window`,
+    appliedWindow: window,
+  });
+  return window;
+}
+
+function buildEnvOverrides(
+  params: UserIntent,
+  resolved: ResolvedChatKnobs,
+  spelling: AgentSdkReasoningSpelling,
+  compactionWindow: number | undefined,
+): ClaudeRuntimeOverrides {
   const compMode = params.compaction?.mode;
   const disableAutoCompact = compMode === "managed" || compMode === undefined;
   const thresholdPct = params.compaction?.thresholdPct;
@@ -114,9 +135,7 @@ function buildEnvOverrides(params: UserIntent, resolved: ResolvedChatKnobs, spel
   return {
     maxOutputTokens: resolved.maxOutputTokens,
     disableThinking: spelling.disableThinking,
-    ...(disableAutoCompact
-      ? { disableAutoCompact: true }
-      : { ...(params.maxContextTokens !== undefined ? { maxContextTokens: params.maxContextTokens } : {}), autoCompactPct }),
+    ...(disableAutoCompact ? { disableAutoCompact: true } : { maxContextTokens: compactionWindow, autoCompactPct }),
     ...(params.advanced?.claudeEnv !== undefined ? { userEnv: params.advanced.claudeEnv } : {}),
   };
 }
@@ -189,11 +208,14 @@ export function toSdkGeneration(
     knobs: resolved,
   });
   const [turn] = agentSdkTurn(connection, ask);
+  const clamps: ResolvedWarning[] = [];
+  const compactionWindow =
+    ask.params.compaction?.mode === "auto" ? compactionWindowOf(ask.params.maxContextTokens, capability.context.window, clamps) : undefined;
   const { spelling } = reasoning.option;
   return {
-    envOverrides: buildEnvOverrides(ask.params, resolved, spelling),
+    envOverrides: buildEnvOverrides(ask.params, resolved, spelling, compactionWindow),
     options: buildGenerationOptions(spelling),
-    warnings: [...resolved.warnings, ...droppedSamplerWarnings(resolved), ...reasoning.warnings, ...turn.warnings],
+    warnings: [...resolved.warnings, ...droppedSamplerWarnings(resolved), ...reasoning.warnings, ...turn.warnings, ...clamps],
     turnId: resolved.turnId,
     knobs: resolved,
   };

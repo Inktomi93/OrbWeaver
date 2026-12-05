@@ -18,7 +18,7 @@ import { fetchJson } from "../backends/http/fetch-json.ts";
 import { NO_PROVIDER_SECRETS } from "../backends/http/sanitize.ts";
 import type { MirrorFetch } from "../contract/runtime.ts";
 import type { UnknownModalities } from "./rows.ts";
-import { decodeRows, reportSkipped, reportUnknownModalities, reportUnreadPriceOverrides } from "./rows.ts";
+import { decodeRows, reportNoPriceMarkers, reportSkipped, reportUnknownModalities, reportUnreadPriceOverrides } from "./rows.ts";
 
 const rowSchema = z.looseObject({
   id: z.string(),
@@ -72,7 +72,16 @@ function toNumberOrNull(value: string | undefined): number | null {
     return null;
   }
   const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : null;
+  // A negative price is the router's no-price marker (`-1` on its auto-routing rows), never a rate.
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+}
+
+/** Whether a row states a negative price, in its base price or in an override, so the line that names it can say why
+ *  the row reads as unpriced. */
+function statesNoPriceMarker(pricing: RawRow["pricing"]): boolean {
+  return [pricing, ...(pricing?.overrides ?? [])].some((source) =>
+    [source?.prompt, source?.completion, source?.input_cache_read, source?.input_cache_write].some((value) => value !== undefined && Number(value) < 0),
+  );
 }
 
 type RawReasoning = NonNullable<z.infer<typeof rowSchema>["reasoning"]>;
@@ -232,6 +241,11 @@ async function fetchList(args: CatalogFetchArgs, list: CatalogList): Promise<Mod
   const { rows, skipped } = decodeRows(listed, rowSchema);
   reportSkipped(args.warn, list.label, listed.length, skipped);
   reportUnknownModalities(args.warn, list.label, rows.flatMap(unknownModalitiesOf));
+  reportNoPriceMarkers(
+    args.warn,
+    list.label,
+    rows.filter((row) => statesNoPriceMarker(row.pricing)).map((row) => row.id),
+  );
   reportUnreadPriceOverrides(
     args.warn,
     list.label,

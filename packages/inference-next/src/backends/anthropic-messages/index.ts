@@ -21,9 +21,9 @@ import type {
 import { ProviderError } from "#contract";
 import type { AnthropicBackendDeps, AnthropicTransportDeps } from "#src/contract/anthropic-backend.ts";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
+import { imageNormalizerFor } from "#src/plan/media.ts";
 import { fetchJson } from "../http/fetch-json.ts";
 import { resolvedScrubSet, sanitizeApiError } from "../http/sanitize.ts";
-import { createImageNormalizer, passthroughImageNormalizer } from "../wire/image-normalize.ts";
 import { bareCatalogEntry, failedListing, listingOf } from "../wire/model-listing.ts";
 import { redactSecretsFromText } from "../wire/openai-body.ts";
 import { createWitnessLog } from "../wire/unmodelled-witness.ts";
@@ -94,10 +94,11 @@ async function probe(req: DiagnosticRequestCommon, fetchImpl: typeof fetch, now:
 }
 
 export function createAnthropicBackend(deps: AnthropicBackendDeps): ProviderBackend {
-  const normalize: NormalizeImageBytes = deps.imageToPng !== undefined ? createImageNormalizer(deps.imageToPng) : passthroughImageNormalizer;
+  const normalize: NormalizeImageBytes = imageNormalizerFor(deps.imageToPng);
   const transport: AnthropicTransportDeps = {
     fetch: deps.fetch,
     ...(deps.captureWire !== undefined ? { captureWire: deps.captureWire } : {}),
+    ...(deps.captureWireScope !== undefined ? { captureWireScope: deps.captureWireScope } : {}),
     ...(deps.captureWireReply !== undefined ? { captureWireReply: deps.captureWireReply } : {}),
   };
   const chatDeps = {

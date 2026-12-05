@@ -15,7 +15,16 @@ import type { ChatId } from "@orb/kit/ids";
 import type { JsonObject } from "@orb/kit/json";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
-import type { AddSpanEvent, ConnectionTransport, ProviderBackend, ProviderScrubSet, Reachability, Resolved, WireCaptureSink } from "#contract";
+import type {
+  AddSpanEvent,
+  ConnectionTransport,
+  ProviderBackend,
+  ProviderScrubSet,
+  Reachability,
+  Resolved,
+  WireCaptureScope,
+  WireCaptureSink,
+} from "#contract";
 import type { EndpointFetchArgs } from "./catalog.ts";
 import type { PlannedChatBody } from "./compose.ts";
 import type { WitnessLog } from "./http.ts";
@@ -106,6 +115,7 @@ export interface OpenAiCompatBackendDeps {
   readonly addSpanEvent?: AddSpanEvent | undefined;
   readonly fetch: typeof fetch;
   readonly captureWire?: InferenceDeps["captureWire"];
+  readonly captureWireScope?: WireCaptureScope | undefined;
   readonly captureWireReply?: InferenceDeps["captureWireReply"];
   readonly app: InferenceDeps["app"];
   readonly imageToPng?: InferenceDeps["imageToPng"];
@@ -129,6 +139,7 @@ export interface OpenAiCompatBackend {
 export interface TransportDeps {
   readonly fetch: typeof fetch;
   readonly captureWire?: WireCaptureSink | undefined;
+  readonly captureWireScope?: WireCaptureScope | undefined;
   /** Tap the reply bytes onto the capture entry too — the process-tier opt-in, off by default. */
   readonly captureWireReply?: boolean | undefined;
   readonly app: { readonly name: string; readonly url: string };
@@ -149,6 +160,8 @@ export interface ModelCall {
   readonly chatId?: ChatId | undefined;
   /** The buddy build step this call serves; every send copies it onto the capture entry. */
   readonly buddyStep?: BuddyStepRef | undefined;
+  /** The turn this call serves, which a capture scope counts once however many sends the turn makes. */
+  readonly turnId?: string | undefined;
   readonly plan: WirePlan | null;
   /** {@link ShapeArgs.chatBody}; a call that is no chat turn passes `NO_CHAT_BODY`. */
   readonly chatBody: PlannedChatBody;

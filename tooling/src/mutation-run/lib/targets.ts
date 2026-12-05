@@ -48,6 +48,10 @@ export const MUTATION_TARGETS: readonly MutationTarget[] = [
     reason: "the explainer: every leaf with its attempts, roles and cites, and the wire projection that marks only the record's own winner",
   },
   {
+    file: "packages/inference-next/src/capability/sources/sibling-route/openrouter.ts",
+    reason: "the sibling-route whitelist: the leaves another route's catalog may fill, the ones it never takes, and stated against estimated",
+  },
+  {
     file: "packages/inference-next/src/plan/compose.ts",
     reason:
       "the conflict table and the search that picks each turn's axes: every row, every fallback's justification, and the refusal that names the colliding axes",

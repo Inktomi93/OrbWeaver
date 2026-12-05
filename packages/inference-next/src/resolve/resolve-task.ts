@@ -42,7 +42,6 @@ import {
   taskDef,
 } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
-import { countMechanismOf } from "@orb/kit/tokens";
 import { findModel, modelKeyOf, routeKeyOf } from "#identity";
 import { googleModelId } from "../backends/google/model.ts";
 import { abortableWait, RESOLUTION_ABORTED_MESSAGE, requireActiveSignal } from "../backends/http/abort-wait.ts";
@@ -63,8 +62,9 @@ import { advertisedFromAgentSdk, agentSdkRowFor } from "../capability/sources/ad
 import { advertisedFromGoogle } from "../capability/sources/advertised/google.ts";
 import { advertisedFromOpenAiCompat, advertisedPricing, advertisedStatesInput } from "../capability/sources/advertised/openai-compat.ts";
 import { advertisedFromOpenRouter } from "../capability/sources/advertised/openrouter.ts";
-import { curatedKind, curatedRows } from "../capability/sources/curated/loader.ts";
+import { curatedKind, curatedPricing, curatedRows } from "../capability/sources/curated/loader.ts";
 import { measuredRows } from "../capability/sources/measured/loader.ts";
+import { siblingFromOpenRouter } from "../capability/sources/sibling-route/openrouter.ts";
 import { synthesizeCapability } from "../capability/synthesize.ts";
 import type { Evidence, ServedWindow } from "../contract/capability.ts";
 import type { Mirror } from "../contract/catalog.ts";
@@ -73,6 +73,7 @@ import type { RouteKey } from "../contract/identity.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import type { EndpointModel } from "../contract/runtime.ts";
 import type { FactsReach, ResolveArgs, ResolveOutcome, ResolverContext } from "../contract/task-resolution.ts";
+import { planTokenCount } from "../plan/tokens.ts";
 import {
   behaveAs,
   behavedFeatures,
@@ -386,6 +387,11 @@ async function warmFacts(
   connection: UserConnection,
   reach: FactsReach,
 ): Promise<{ readonly behaved: ProviderDef; readonly credential: ResolvedSecret }> {
+  if (reach !== "held") {
+    // The sibling-route tier reads the router's persisted snapshot on every route, and a direct route never dials the
+    // router, so a restarted process loads the snapshot here (a `held` read loads it in `heldFacts`).
+    await ctx.openRouterCatalog.hydrate();
+  }
   const { behaved, earlyCredential, reached } = await warmBeforeFacts(ctx, provider, connection, reach);
   const credential =
     earlyCredential ?? (await ctx.deps.resolveCredential({ credentialId: connection.credentialId, ownerId: connection.ownerId, providerId: provider.id }));
@@ -412,12 +418,14 @@ function catalogMirrorOf(ctx: ResolverContext, provider: ProviderDef, connection
   return baseUrl === null ? undefined : ctx.endpointModels(baseUrl, modelInfoApiOf(ctx, provider, connection), endpointMirrorTenant(connection));
 }
 
-/** The row whose facts a `cachedFacts` read reads, with every mirror it reads loaded from its persisted snapshot: what a
- *  warm would read first, so a restarted process agrees with the write that warms. Nothing is dialed. */
+/** The row whose facts a `cachedFacts` read reads, with every mirror it reads loaded from its persisted snapshot (the
+ *  router's catalog among them, which the sibling-route tier reads): what a warm would read first, so a restarted
+ *  process agrees with the write that warms. Nothing is dialed. */
 async function heldFacts(ctx: ResolverContext, provider: ProviderDef, connection: UserConnection): Promise<ProviderDef> {
   await hydrateDetect(ctx, provider, connection);
   const behaved = behaveAs(ctx, provider, connection);
   await catalogMirrorOf(ctx, behaved, connection)?.hydrate();
+  await ctx.openRouterCatalog.hydrate();
   return behaved;
 }
 
@@ -536,6 +544,12 @@ function connectionCapability(
     advertised: advertisedArm.patch,
     catalogRead: advertisedArm.catalogRead,
     curated: curatedRows(rowQuery),
+    // The router's own route reads the same catalog as its advertised tier, so only another route has a sibling. The fold
+    // reads it for a generation model alone.
+    siblingRoute:
+      providerDialect(behaved) === "openrouter"
+        ? undefined
+        : siblingFromOpenRouter(ctx.openRouterCatalog.get() ?? [], model, { endpointRow: behaved.auth === "endpoint" }),
   };
   const synthesized = synthesizeCapability(kind, evidence);
   // The trained maximum rides the server's catalog entry. With no entry (a cold mirror the warm could not
@@ -545,11 +559,12 @@ function connectionCapability(
   // D292: the row's own declaration or its server's advertisement states what a turn may carry; only a row
   // nobody described gets the permissive posture.
   const advertisedInput = advertisedStatesInput(entry);
-  // A hosted catalog (OpenRouter's) states input through the advertised tier, and a curated or measured row through its
-  // own; only the hosted posture reads them, to mark a model none of them describes.
+  // A hosted catalog (OpenRouter's) states input through the advertised tier or as another route's sibling, and a curated
+  // or measured row through its own; only the hosted posture reads them, to mark a model none of them describes.
   const advertised = evidence.advertised;
   const rowsStateInput =
     (advertised !== undefined && "input" in advertised && advertised.input !== undefined) ||
+    evidence.siblingRoute?.input !== undefined ||
     [...(evidence.curated ?? []), ...(evidence.measured ?? [])].some((row) => row.generation?.input !== undefined);
   // The server-side floors, after synthesis: the endpoint posture, the server's tool-choice support, the trained
   // clamp, the window a route that sends none runs, and the window a route that sends one lets the preset set.
@@ -594,12 +609,13 @@ function connectionCapability(
           ),
         );
   // A hosted list's price feeds the cost estimate only where neither the row nor the user declared one. A router's
-  // own catalog prices its own route, steps included; no other route reads it.
+  // own catalog prices its own route, steps included; no other route reads it. A curated row's price stands below a
+  // list's own statement, as every curated fact does.
   const listedPricing =
     providerDialect(behaved) === "openrouter"
       ? catalogEntryPricing(ctx.openRouterCatalog.get()?.find((candidate) => candidate.id === model))
       : advertisedPricing(entry);
-  const pricing = features.pricing ?? listedPricing;
+  const pricing = features.pricing ?? listedPricing ?? curatedPricing(evidence.curated ?? []);
   return {
     wire,
     dialect,
@@ -781,7 +797,7 @@ export async function resolveTaskExplanation(ctx: ResolverContext, args: Resolve
       model: outcome.resolved.model,
       api: outcome.resolved.api,
       capability: outcome.resolved.capability,
-      countMechanism: countMechanismOf(outcome.resolved.features.tokenizeApi),
+      countMechanism: planTokenCount(outcome.resolved).mechanism,
       facts: explainFacts(record, explainOf(record, route)),
     },
   };

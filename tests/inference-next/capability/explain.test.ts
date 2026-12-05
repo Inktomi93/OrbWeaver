@@ -13,6 +13,7 @@ import type { ExplainedLeaf, RecordExplanation } from "#inference-next/capabilit
 import { explainFacts, explainOf } from "#inference-next/capability/explain.ts";
 import type { CapabilityRecord } from "#inference-next/capability/record.ts";
 import { derive, restate, valuesOf } from "#inference-next/capability/record.ts";
+import { SIBLING_ROUTE_CITE } from "#inference-next/capability/sources/sibling-route/openrouter.ts";
 import { synthesizeCapability } from "#inference-next/capability/synthesize.ts";
 import type { RouteKey } from "#inference-next/contract/identity.ts";
 import type { Path } from "./record.fixtures.ts";
@@ -312,6 +313,23 @@ test("a window a preset may set carries the most it may be set to", () => {
   });
   // The control: without the route's statement the window carries no maximum.
   expect(present(explainFacts(record, explainOf(record, ROUTE)).find((fact) => fact.fact === "window")).value).not.toHaveProperty("settableMax");
+});
+
+test("a sibling-route window names the router's models API, and the wire marks nothing won over it", () => {
+  const record = synthesizeCapability("generation", { siblingRoute: { context: { window: MEASURED_WINDOW } }, catalogRead: false }).record;
+  const explanation = explainOf(record, ROUTE);
+  if (explanation.kind !== "generation") {
+    throw new Error("a generation record explained as another kind");
+  }
+  expect(leafAt(explanation.leaves, ["context", "window"]).attempts.find((attempt) => attempt.won)).toMatchObject({
+    source: "sibling-route",
+    role: "tier",
+    value: MEASURED_WINDOW,
+    cite: SIBLING_ROUTE_CITE,
+  });
+  const window = present(explainFacts(record, explanation).find((fact) => fact.fact === "window"));
+  expect(window.value).toMatchObject({ window: MEASURED_WINDOW });
+  expect(window.attempts.map(({ source, won }) => ({ source, won }))).toEqual([{ source: "kind-floor", won: false }]);
 });
 
 test("a stage that only turns the window into a guess shows on the wire as the winner", () => {

@@ -1,7 +1,7 @@
 import type { BuddyStepRef, ModelCatalogEntry, ModelListing } from "@orb/contracts/inference";
 import type { ChatId } from "@orb/kit/ids";
 import type { InferenceDeps } from "../deps.ts";
-import type { ProviderBackend } from "./backend.ts";
+import type { ProviderBackend, WireCaptureScope } from "./backend.ts";
 import type { ModelsDial } from "./diagnostics.ts";
 import type { Resolved } from "./resolved.ts";
 import type { RunSideGen } from "./side-generation.ts";
@@ -20,6 +20,7 @@ export interface GoogleBackendDeps {
   readonly addSpanEvent?: InferenceDeps["addSpanEvent"];
   readonly fetch: typeof fetch;
   readonly captureWire?: InferenceDeps["captureWire"];
+  readonly captureWireScope?: WireCaptureScope | undefined;
   readonly captureWireReply?: InferenceDeps["captureWireReply"];
   readonly imageToPng?: InferenceDeps["imageToPng"];
 }
@@ -32,6 +33,8 @@ export interface GoogleCall {
   readonly chatId?: ChatId | undefined;
   /** The buddy build step this call serves; every send copies it onto the capture entry. */
   readonly buddyStep?: BuddyStepRef | undefined;
+  /** The turn this call serves, which a capture scope counts once however many sends the turn makes. */
+  readonly turnId?: string | undefined;
 }
 
 export type GoogleBackend = {

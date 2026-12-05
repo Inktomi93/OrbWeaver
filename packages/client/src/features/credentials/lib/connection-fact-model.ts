@@ -104,12 +104,20 @@ function writePath(root: Record<string, unknown>, path: string, value: unknown):
   return isRecord(written) ? written : root;
 }
 
+/** The member of a record or list a path segment names, or `undefined` when the node holds neither. */
+function memberOf(node: unknown, segment: string): unknown {
+  if (Array.isArray(node)) {
+    return node[Number(segment)];
+  }
+  return isRecord(node) ? node[segment] : undefined;
+}
+
 function setIn(root: unknown, segments: readonly string[], value: unknown): unknown {
   const [head, ...rest] = segments;
   if (head === undefined) {
     return root;
   }
-  const held: unknown = isRecord(root) || Array.isArray(root) ? (root as Record<string, unknown>)[head] : undefined;
+  const held = memberOf(root, head);
   const child = rest.length === 0 ? value : setIn(held, rest, value);
   if (LIST_INDEX.test(head)) {
     const list = Array.isArray(root) ? [...root] : [];

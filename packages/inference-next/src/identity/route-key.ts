@@ -2,8 +2,8 @@
 // names route members; the cell applies to a route only when every member it names equals the route's, and a member
 // it does not name matches any route.
 
-import type { CapabilityOverride, ChatApi, EndpointFeatures, ProviderId, Wire } from "@orb/contracts/inference";
-import type { RouteKey, RouteScope } from "#src/contract/identity.ts";
+import type { ChatApi, EndpointFeatures, ProviderId, Wire } from "@orb/contracts/inference";
+import type { RouteKey, RouteMatch, RouteScope } from "#src/contract/identity.ts";
 
 /** The key of the route a resolve selected: the provider row, the wire and api it speaks, and the two folded
  *  features that change what the endpoint accepts. */
@@ -23,7 +23,7 @@ export function routeKeyOf(route: {
 }
 
 /** Whether a cell's route members all hold on `route`. */
-export function routeMatches(match: NonNullable<CapabilityOverride["match"]>, route: RouteKey | RouteScope): boolean {
+export function routeMatches(match: RouteMatch, route: RouteKey | RouteScope): boolean {
   return (
     (match.provider === undefined || match.provider === route.provider) &&
     (match.wire === undefined || match.wire === route.wire) &&

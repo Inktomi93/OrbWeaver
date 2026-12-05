@@ -30,7 +30,12 @@ export type DerivationStage = (typeof DERIVATION_STAGES)[number];
 /** The post-fold stages the wire's source list has no word for: the local encoder's served dtype. */
 const UNLISTED_STAGES = ["served-dtype"] as const;
 type UnlistedStage = (typeof UNLISTED_STAGES)[number];
-export type RecordSource = FactSource | DerivationStage | UnlistedStage;
+
+/** The evidence tiers this package adds to the shipped ladder. They join `EVIDENCE_TIERS` and the explain wire's sources
+ *  at the swap: in contracts now they would widen the live package's fold (step 6 of the model-facts plan). */
+const PACKAGE_TIERS = ["sibling-route"] as const;
+export type PackageTier = (typeof PACKAGE_TIERS)[number];
+export type RecordSource = FactSource | PackageTier | DerivationStage | UnlistedStage;
 
 /** What a source is to the record: `tier` evidence (and the floors) always explains, a post-fold `stage` explains only
  *  where it changed a value, and a `derivation` computes a leaf and has no wire source. */
@@ -50,23 +55,27 @@ export const SOURCE_ROLES = {
   "served-window": "stage",
   route: "stage",
   "served-dtype": "stage",
+  "sibling-route": "tier",
   "input-limit": "derivation",
   "rerank-min-window": "derivation",
 } as const satisfies Record<RecordSource, SourceRole>;
 
-const UNWIRED_SOURCES: readonly RecordSource[] = [...DERIVATION_STAGES, ...UNLISTED_STAGES];
+/** The sources the explain wire has no word for: a derivation, a stage the wire's list lacks, and a tier this package
+ *  adds before the swap. */
+const UNWIRED_SOURCES: readonly (DerivationStage | UnlistedStage | PackageTier)[] = [...DERIVATION_STAGES, ...UNLISTED_STAGES, ...PACKAGE_TIERS];
 
 function isWireSource(source: RecordSource): source is FactSource {
-  return !UNWIRED_SOURCES.includes(source);
+  return !UNWIRED_SOURCES.some((unwired) => unwired === source);
 }
 
-/** The source an attempt names on the wire, or `undefined` for a derivation or a stage the wire has no word for. */
+/** The source an attempt names on the wire, or `undefined` for a source the wire has no word for. */
 export function wireSourceOf(source: RecordSource): FactSource | undefined {
   return isWireSource(source) ? source : undefined;
 }
 
-/** Where an evidence row's statement can be checked: the row's date and its citation. */
-export type AttemptCite = Pick<NonNullable<CapabilityOverride["evidence"]>, "dated" | "cite">;
+/** Where a statement can be checked: its citation, and the date an evidence row states it was checked. A snapshot the
+ *  sibling-route tier reads carries no date of its own. */
+export type AttemptCite = Pick<NonNullable<CapabilityOverride["evidence"]>, "cite"> & Partial<Pick<NonNullable<CapabilityOverride["evidence"]>, "dated">>;
 
 interface AttemptBase {
   readonly source: RecordSource;

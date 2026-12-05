@@ -87,7 +87,7 @@ export const BUILTIN_PROVIDER_ROWS = [
     routes: [
       {
         wire: "openai-compat",
-        dialect: "openai-compatible",
+        dialect: "openai",
         apis: ["chat-completions"],
         serves: ["chat", "summarize", "structured", "embed", "generateImage", "buddy"],
         features: {
@@ -101,7 +101,7 @@ export const BUILTIN_PROVIDER_ROWS = [
       },
       {
         wire: "openai-compat",
-        dialect: "openai-compatible",
+        dialect: "openai",
         apis: ["responses"],
         serves: ["chat", "summarize", "structured", "buddy"],
         // Only the spelling this route's body builder reads. The output cap and the strict-JSON mode are the CHAT

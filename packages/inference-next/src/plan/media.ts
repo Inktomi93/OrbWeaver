@@ -1,0 +1,554 @@
+// `planImageRequest` — the image-generation planner, with the two image seams beside it: the outbound image-byte
+// normalizer and the reply's accounting read. A route's image request is the one plan its wire can carry, or every named
+// reason it cannot; a backend sends the plan and spells nothing of its own.
+//
+// `IMAGE_WITNESS` is the one statement of what each image wire does with each thing a request states: carried on the
+// wire's own channel, dropped with the primary source that shows the wire has no channel for it, or refused. It is total
+// over the request's fields, so a new field fails `tsc` until every wire names it, and a new wire fails the `Record`.
+
+import { IMAGE_EDIT_REFERENCES_MAX } from "@orb/contracts/imagery";
+import type { IMAGE_ARMS, ImageSizeTier, ResolvedWarning, TokenDetails, TokenUsage, Wire } from "@orb/contracts/inference";
+import { acceptsImageEdit, IMAGE_SIZE_TIER_EDGE, WARNING_CODE } from "@orb/contracts/inference";
+import type { ImageInput } from "@orb/contracts/role-clients";
+import { sniffMime } from "@orb/kit/image-sniff";
+import { z } from "zod";
+import type { GeneratedImage, ImageGenerateRequest, Resolved } from "#contract";
+import { assertNever, ProviderError } from "#src/contract/errors.ts";
+import type { ImageToPng, NormalizeImageBytes } from "#src/contract/wire.ts";
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The witness table
+
+/** The request fields every image wire carries: the prompt and the negative prompt ride the text, and an edit's image
+ *  and references ride the wire's file channel. Only the capability can strip an edit. */
+const CARRIED_FEATURES = ["prompt", "negativePrompt", "edit"] as const;
+type CarriedFeature = (typeof CARRIED_FEATURES)[number];
+/** The request fields a wire may lack a channel for, plus the edit's inpaint mask, the one edit part a wire may lack. */
+type WireFeature = Exclude<keyof ImageGenerateRequest, "connection" | "signal" | CarriedFeature> | "mask";
+
+const DROPPED_PREFIX = "dropped: ";
+const REFUSED_PREFIX = "refused: ";
+type Dropped = `${typeof DROPPED_PREFIX}${string}`;
+type Witness = "carried" | Dropped | `${typeof REFUSED_PREFIX}${string}`;
+/** Only the mask may be refused: an edit that names a mask means the picture depends on it, while a dropped count, size,
+ *  ratio or seed still gives the picture asked for, with a warning. */
+type ImageWitness = Readonly<Record<CarriedFeature, "carried"> & Record<Exclude<WireFeature, "mask">, "carried" | Dropped> & { readonly mask: Witness }>;
+
+const IMAGE_WIRES = ["openai-images", "openrouter-images", "chat-modalities", "openrouter-chat-modalities", "google"] as const;
+type ImageWire = (typeof IMAGE_WIRES)[number];
+
+const IMAGE_WITNESS = {
+  // OpenAI's `/images` routes and their compatible servers: the SDK model names the ratio and the seed unsupported.
+  "openai-images": {
+    prompt: "carried",
+    n: "carried",
+    negativePrompt: "carried",
+    size: "carried",
+    aspectRatio:
+      "dropped: the images API takes a pixel `size` and no ratio (https://platform.openai.com/docs/api-reference/images/create), and `@ai-sdk/openai-compatible@3.0.75`'s image model refuses `aspectRatio` as unsupported (dist `doGenerate`)",
+    seed: "dropped: the images API has no seed (https://platform.openai.com/docs/api-reference/images/create), and `@ai-sdk/openai-compatible@3.0.75`'s image model refuses `seed` as unsupported (dist `doGenerate`)",
+    edit: "carried",
+    mask: "carried",
+  },
+  // OpenRouter's `/images`: `aspect_ratio` and `seed` are body fields of its own.
+  "openrouter-images": {
+    prompt: "carried",
+    n: "carried",
+    negativePrompt: "carried",
+    size: "carried",
+    aspectRatio: "carried",
+    seed: "carried",
+    edit: "carried",
+    mask: "carried",
+  },
+  // An image-output chat model on a compatible server: the picture rides a chat completion, whose `seed` is the one
+  // image field the request takes.
+  "chat-modalities": {
+    prompt: "carried",
+    n: "dropped: a chat completion's `n` asks for alternative choices, and `@ai-sdk/openai-compatible@3.0.75`'s chat model takes no `n` (dist `getArgs`)",
+    negativePrompt: "carried",
+    size: "dropped: a chat completion has no image size field (https://platform.openai.com/docs/api-reference/chat/create)",
+    aspectRatio: "dropped: a chat completion has no aspect-ratio field (https://platform.openai.com/docs/api-reference/chat/create)",
+    seed: "carried",
+    edit: "carried",
+    mask: "dropped: a chat completion has no inpaint-mask field (https://platform.openai.com/docs/api-reference/chat/create)",
+  },
+  // An image-output chat model on OpenRouter: the ratio rides `image_config.aspect_ratio` and the seed `seed`.
+  "openrouter-chat-modalities": {
+    prompt: "carried",
+    n: "dropped: OpenRouter's chat-completion request has no `n` (https://openrouter.ai/docs/api/api-reference/chat/create-a-chat-completion)",
+    negativePrompt: "carried",
+    size: "dropped: OpenRouter's chat completion carries image options only in the per-model `image_config` map, which names no pixel size (https://openrouter.ai/docs/api/api-reference/chat/create-a-chat-completion, ImageConfig)",
+    aspectRatio: "carried",
+    seed: "carried",
+    edit: "carried",
+    mask: "dropped: OpenRouter's chat-completion request has no inpaint-mask field (https://openrouter.ai/docs/api/api-reference/chat/create-a-chat-completion)",
+  },
+  // `imageConfig.aspectRatio` and `generationConfig.seed`; a pixel size becomes the ratio it has and the nearest tier.
+  google: {
+    prompt: "carried",
+    n: "dropped: a Gemini image model fixes `candidateCount` at 1 (https://discuss.ai.google.dev/t/gemini-3-1-flash-image-generatecontent-enforceable-billing-bounds-for-six-inline-images/187561)",
+    negativePrompt: "carried",
+    size: "carried",
+    aspectRatio: "carried",
+    seed: "carried",
+    edit: "carried",
+    mask: "refused: Gemini image editing takes no inpaint mask; a generate-content request has no mask field (https://ai.google.dev/api/generate-content)",
+  },
+} as const satisfies Record<ImageWire, ImageWitness>;
+
+function verdictReason(verdict: Witness, prefix: typeof DROPPED_PREFIX | typeof REFUSED_PREFIX): string | undefined {
+  return verdict.startsWith(prefix) ? verdict.slice(prefix.length) : undefined;
+}
+
+function carries(wire: ImageWire, feature: WireFeature): boolean {
+  return IMAGE_WITNESS[wire][feature] === "carried";
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The planner
+
+const NEGATIVE_LINE_PREFIX = "\nDo not include: ";
+const DEFAULT_N = 1;
+
+type AspectRatio = NonNullable<ImageGenerateRequest["aspectRatio"]>;
+type PixelSize = `${number}x${number}`;
+
+/** Google's `imageConfig`: the ratio asked or the one a pixel size has, and the size tier nearest that size. */
+interface GoogleImageConfig {
+  readonly aspectRatio: AspectRatio;
+  readonly imageSize?: ImageSizeTier;
+}
+
+interface PlanCommon {
+  /** The prompt with the negative prompt folded in: no hosted image wire has a native negative field. */
+  readonly prompt: string;
+  /** The edit's image and references, in that order; empty when the request edits nothing or the model cannot edit. */
+  readonly sources: readonly ImageInput[];
+  readonly seed?: number | undefined;
+  /** How many pictures the reply should hold. */
+  readonly asked: number;
+  readonly warnings: readonly ResolvedWarning[];
+}
+
+const IMAGE_CONFIG_KEY = "image_config";
+const ASPECT_RATIO_KEY = "aspect_ratio";
+
+/** OpenRouter's chat-completion image options, which no SDK option models, so they ride the body. */
+interface ChatImageBody {
+  readonly [IMAGE_CONFIG_KEY]: { readonly [ASPECT_RATIO_KEY]: AspectRatio };
+}
+
+interface WireSpellings {
+  readonly images: {
+    readonly n: number;
+    readonly size?: PixelSize | undefined;
+    readonly aspectRatio?: AspectRatio | undefined;
+    readonly mask?: ImageInput | undefined;
+  };
+  readonly chat: { readonly extraBody?: ChatImageBody | undefined };
+  readonly google: { readonly imageConfig?: GoogleImageConfig | undefined };
+}
+
+const SPELLING_OF = {
+  "openai-images": "images",
+  "openrouter-images": "images",
+  "chat-modalities": "chat",
+  "openrouter-chat-modalities": "chat",
+  google: "google",
+} as const satisfies Record<ImageWire, keyof WireSpellings>;
+
+/** The one image request a route carries, spelled for its wire. */
+export type ImagePlan = {
+  readonly [W in ImageWire]: { readonly ok: true; readonly wire: W } & PlanCommon & WireSpellings[(typeof SPELLING_OF)[W]];
+}[ImageWire];
+
+const IMAGE_REFUSAL_CAUSES = ["no-image-wire", "no-image-output", "feature-refused", "ratio-unlisted"] as const;
+type ImageRefusalCause = (typeof IMAGE_REFUSAL_CAUSES)[number];
+
+interface ImageRefusal {
+  readonly ok: false;
+  readonly refusals: readonly { readonly cause: ImageRefusalCause; readonly message: string }[];
+}
+
+/** The image wire each openai-compat arm speaks, by whether the row is OpenRouter's dialect. */
+const ARM_WIRE = {
+  "images-api": { openrouter: "openrouter-images", compatible: "openai-images" },
+  "chat-modalities": { openrouter: "openrouter-chat-modalities", compatible: "chat-modalities" },
+} as const satisfies Record<(typeof IMAGE_ARMS)[number], Record<"openrouter" | "compatible", ImageWire>>;
+
+/** The image wire a resolved route speaks: Google's own, or on the openai-compat wire the row's image arm (an
+ *  OpenRouter row defaults to its chat arm) spelled for the row's dialect. `null` when the route has none. */
+const IMAGE_WIRE_OF: Readonly<Record<Wire, (connection: Resolved) => ImageWire | null>> = {
+  "openai-compat": (connection) => {
+    const openrouter = connection.dialect === "openrouter";
+    const arm = connection.features.images ?? (openrouter ? "chat-modalities" : null);
+    return arm === null ? null : ARM_WIRE[arm][openrouter ? "openrouter" : "compatible"];
+  },
+  "google-generative-ai": () => "google",
+  "anthropic-messages": () => null,
+  "agent-sdk": () => null,
+  "local-light": () => null,
+};
+
+type Refusals = { cause: ImageRefusalCause; message: string }[];
+
+function foldNegative(prompt: string, negativePrompt: string | undefined): string {
+  return negativePrompt !== undefined && negativePrompt.length > 0 ? `${prompt}${NEGATIVE_LINE_PREFIX}${negativePrompt}` : prompt;
+}
+
+/** One warning per feature the request states on a wire that drops it. The pixel size, the count and the edit mask
+ *  have codes of their own; a ratio or seed names the field and what was asked. */
+const DROP_WARNING: Readonly<Record<WireFeature, (req: ImageGenerateRequest, note: string, editing: boolean) => ResolvedWarning | undefined>> = {
+  n: (req, note) => (req.n !== undefined && req.n !== DEFAULT_N ? { code: WARNING_CODE.imageCountDropped, message: `${note}; n was ignored` } : undefined),
+  size: (req, note) => (req.size === undefined ? undefined : { code: WARNING_CODE.imageSizeDropped, message: `${note}; size was ignored` }),
+  aspectRatio: (req, note) =>
+    req.aspectRatio === undefined
+      ? undefined
+      : { code: WARNING_CODE.imageFeatureDropped, message: `${note}; aspectRatio was ignored`, field: "aspectRatio", value: req.aspectRatio },
+  seed: (req, note) =>
+    req.seed === undefined ? undefined : { code: WARNING_CODE.imageFeatureDropped, message: `${note}; seed was ignored`, field: "seed", value: req.seed },
+  mask: (req, note, editing) =>
+    req.edit?.mask !== undefined && editing ? { code: WARNING_CODE.imageEditDropped, message: `${note}; the mask was dropped` } : undefined,
+};
+
+function isWireFeature(key: string): key is WireFeature {
+  return Object.hasOwn(DROP_WARNING, key);
+}
+
+// Read off the total `Record`, so a feature the witness gains is walked without a second list to keep.
+const WIRE_FEATURES: readonly WireFeature[] = Object.keys(DROP_WARNING).filter(isWireFeature);
+
+/** The edit belt: the init image and its references, clamped, when the capability admits an edit; else nothing, with a
+ *  warning. */
+function editSources(req: ImageGenerateRequest, canEdit: boolean, warnings: ResolvedWarning[]): readonly ImageInput[] {
+  const { edit } = req;
+  if (edit === undefined) {
+    return [];
+  }
+  const model = req.connection.model;
+  if (!canEdit) {
+    warnings.push({
+      code: WARNING_CODE.imageEditDropped,
+      message: `${model} lacks image-edit capability; generated text→image without the edit/reference input`,
+    });
+    return [];
+  }
+  const sources = [...(edit.image === undefined ? [] : [edit.image]), ...(edit.references ?? []).slice(0, IMAGE_EDIT_REFERENCES_MAX)];
+  if (sources.length === 0) {
+    warnings.push({ code: WARNING_CODE.imageEditDropped, message: `${model}: the edit carried no image this wire can use; generated text→image` });
+  }
+  return sources;
+}
+
+function aspectRatioOf(width: number, height: number): AspectRatio {
+  let a = width;
+  let b = height;
+  while (b !== 0) {
+    const remainder = a % b;
+    a = b;
+    b = remainder;
+  }
+  return `${width / a}:${height / a}`;
+}
+
+/** The ratio the wire sends: the one the request states where the wire carries it, else on Google the one its pixel
+ *  size has. A ratio the model's row does not list is refused, before any request leaves. */
+function plannedRatio(req: ImageGenerateRequest, wire: ImageWire, listed: readonly string[] | undefined, refusals: Refusals): AspectRatio | undefined {
+  const stated = carries(wire, "aspectRatio") ? req.aspectRatio : undefined;
+  const { size } = req;
+  const ratio = stated ?? (wire === "google" && size !== undefined ? aspectRatioOf(size.width, size.height) : undefined);
+  if (ratio !== undefined && listed !== undefined && !listed.includes(ratio)) {
+    const asked = stated !== undefined || size === undefined ? "" : ` (asked ${String(size.width)}x${String(size.height)})`;
+    refusals.push({ cause: "ratio-unlisted", message: `${req.connection.model} takes no ${ratio} aspect ratio${asked}; it takes ${listed.join(", ")}` });
+  }
+  return ratio;
+}
+
+/** The size tier nearest the asked size by its geometric-mean side, so a 2:3 preset at 1024 by 1536 stays on 1K instead
+ *  of rounding up to 2K. Only a model whose row lists tiers takes one. */
+function nearestTier(size: ImageGenerateRequest["size"], tiers: readonly ImageSizeTier[] | undefined): ImageSizeTier | undefined {
+  if (size === undefined) {
+    return undefined;
+  }
+  const side = Math.sqrt(size.width * size.height);
+  const distance = (tier: ImageSizeTier): number => Math.abs(Math.log(side / IMAGE_SIZE_TIER_EDGE[tier]));
+  return tiers?.toSorted((a, b) => distance(a) - distance(b))[0];
+}
+
+/** What a route refuses before its wire is read: a model that makes no pictures. The resolver already refuses a row
+ *  whose kind cannot serve `generateImage`, so only a generation model reaches here. */
+function modelRefusals(connection: Resolved, label: string): Refusals {
+  const { capability } = connection;
+  return capability.kind === "generation" && capability.generation.output.modalities.includes("image")
+    ? []
+    : [{ cause: "no-image-output", message: `${label}: the model does not produce images` }];
+}
+
+/** The mask, when the request names one and the wire refuses it; the witness type lets only the mask be refused. */
+function maskRefusals(wire: ImageWire, req: ImageGenerateRequest): Refusals {
+  const refused = verdictReason(IMAGE_WITNESS[wire].mask, REFUSED_PREFIX);
+  return refused !== undefined && req.edit?.mask !== undefined ? [{ cause: "feature-refused", message: `${req.connection.model}: ${refused}` }] : [];
+}
+
+/** One warning per stated feature the wire drops. */
+function dropWarnings(wire: ImageWire, req: ImageGenerateRequest, editing: boolean): ResolvedWarning[] {
+  return WIRE_FEATURES.flatMap((feature) => {
+    const dropped = verdictReason(IMAGE_WITNESS[wire][feature], DROPPED_PREFIX);
+    return (dropped === undefined ? undefined : DROP_WARNING[feature](req, `${req.connection.model}: ${dropped}`, editing)) ?? [];
+  });
+}
+
+function pixelSize(size: NonNullable<ImageGenerateRequest["size"]>): PixelSize {
+  return `${size.width}x${size.height}`;
+}
+
+/** Plan one image request for `connection`: the one request its wire carries, or every reason it cannot. */
+export function planImageRequest(connection: Resolved, req: ImageGenerateRequest): ImagePlan | ImageRefusal {
+  const label = `${connection.providerId} generateImage (${connection.model})`;
+  const refusals = modelRefusals(connection, label);
+  const wire = IMAGE_WIRE_OF[connection.wire](connection);
+  if (wire === null) {
+    return { ok: false, refusals: [...refusals, { cause: "no-image-wire", message: `${label}: the connection's route declares no image-generation arm` }] };
+  }
+  const generation = connection.capability.kind === "generation" ? connection.capability.generation : undefined;
+  const warnings: ResolvedWarning[] = [];
+  const sources = editSources(req, generation !== undefined && acceptsImageEdit(generation), warnings);
+  warnings.push(...dropWarnings(wire, req, sources.length > 0));
+  refusals.push(...maskRefusals(wire, req));
+  const ratio = plannedRatio(req, wire, generation?.image?.aspectRatios, refusals);
+  if (refusals.length > 0) {
+    return { ok: false, refusals };
+  }
+  const common: PlanCommon = {
+    prompt: foldNegative(req.prompt, req.negativePrompt),
+    sources,
+    ...(carries(wire, "seed") && req.seed !== undefined ? { seed: req.seed } : {}),
+    asked: carries(wire, "n") ? (req.n ?? DEFAULT_N) : DEFAULT_N,
+    warnings,
+  };
+  return spellPlan(wire, common, { req, ratio, tiers: generation?.image?.sizes });
+}
+
+interface SpellingInput {
+  readonly req: ImageGenerateRequest;
+  readonly ratio: AspectRatio | undefined;
+  readonly tiers: readonly ImageSizeTier[] | undefined;
+}
+
+function imagesSpelling({ req, ratio }: SpellingInput, editing: boolean): WireSpellings["images"] {
+  return {
+    n: req.n ?? DEFAULT_N,
+    ...(ratio === undefined ? {} : { aspectRatio: ratio }),
+    ...(req.size === undefined ? {} : { size: pixelSize(req.size) }),
+    ...(req.edit?.mask !== undefined && editing ? { mask: req.edit.mask } : {}),
+  };
+}
+
+function googleSpelling({ req, ratio, tiers }: SpellingInput): WireSpellings["google"] {
+  if (ratio === undefined) {
+    return {};
+  }
+  const imageSize = nearestTier(req.size, tiers);
+  return { imageConfig: imageSize === undefined ? { aspectRatio: ratio } : { aspectRatio: ratio, imageSize } };
+}
+
+/** The plan in its wire's spelling: a pixel size, count and mask on the images API, a ratio on a chat arm that carries
+ *  one, and Google's `imageConfig`. */
+function spellPlan(wire: ImageWire, common: PlanCommon, input: SpellingInput): ImagePlan {
+  switch (wire) {
+    case "openai-images":
+    case "openrouter-images":
+      return { ok: true, wire, ...common, ...imagesSpelling(input, common.sources.length > 0) };
+    case "chat-modalities":
+    case "openrouter-chat-modalities":
+      return {
+        ok: true,
+        wire,
+        ...common,
+        ...(input.ratio === undefined ? {} : { extraBody: { [IMAGE_CONFIG_KEY]: { [ASPECT_RATIO_KEY]: input.ratio } } }),
+      };
+    case "google":
+      return { ok: true, wire, ...common, ...googleSpelling(input) };
+    default:
+      return assertNever(wire, "spellPlan");
+  }
+}
+
+/** The plan a backend sends, or a typed refusal naming every reason before any byte goes out. */
+export function requireImagePlan<W extends ImageWire>(req: ImageGenerateRequest, served: readonly W[]): Extract<ImagePlan, { readonly wire: W }> {
+  const plan = planImageRequest(req.connection, req);
+  if (!plan.ok) {
+    throw new ProviderError({ kind: "invalid", retryable: false, message: plan.refusals.map((refusal) => refusal.message).join("; ") });
+  }
+  if (isServed(plan, served)) {
+    return plan;
+  }
+  throw new ProviderError({ kind: "invalid", retryable: false, message: `${req.connection.model}: the ${plan.wire} image wire is not served by this backend` });
+}
+
+function isServed<W extends ImageWire>(plan: ImagePlan, served: readonly W[]): plan is Extract<ImagePlan, { readonly wire: W }> {
+  return served.some((wire) => wire === plan.wire);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The reply
+
+const reportedCount = z.number().int().nonnegative().nullish().catch(null);
+const imageTokenDetailFieldsSchema = z
+  .object({
+    ["text_tokens"]: reportedCount,
+    ["image_tokens"]: reportedCount,
+    ["audio_tokens"]: reportedCount,
+    ["video_tokens"]: reportedCount,
+    ["file_tokens"]: reportedCount,
+    ["cached_tokens"]: reportedCount,
+    ["cache_write_tokens"]: reportedCount,
+    ["reasoning_tokens"]: reportedCount,
+  })
+  .strip();
+const imageTokenDetailSchema = imageTokenDetailFieldsSchema.nullish().catch(null);
+const imageReplyUsageSchema = z
+  .looseObject({
+    ["input_tokens"]: reportedCount,
+    ["output_tokens"]: reportedCount,
+    ["prompt_tokens"]: reportedCount,
+    ["completion_tokens"]: reportedCount,
+    ["input_tokens_details"]: imageTokenDetailSchema,
+    ["output_tokens_details"]: imageTokenDetailSchema,
+    ["prompt_tokens_details"]: imageTokenDetailSchema,
+    ["completion_tokens_details"]: imageTokenDetailSchema,
+  })
+  .nullish()
+  .catch(null);
+const IMAGE_USAGE_MODALITIES = [
+  ["text_tokens", "text"],
+  ["image_tokens", "image"],
+  ["audio_tokens", "audio"],
+  ["video_tokens", "video"],
+  ["file_tokens", "file"],
+] as const;
+
+type ImageReplyUsage = z.infer<typeof imageReplyUsageSchema>;
+
+function imageTokenDetails(details: z.infer<typeof imageTokenDetailFieldsSchema> | null | undefined): TokenDetails["input"] {
+  if (details === null || details === undefined) {
+    return;
+  }
+  const known = IMAGE_USAGE_MODALITIES.flatMap(([key, modality]) => {
+    const tokens = details[key];
+    return typeof tokens === "number" ? [{ modality, tokens }] : [];
+  });
+  return known.length === 0 ? undefined : known;
+}
+
+/** Which spelling a reply's usage uses: the images API's `input_tokens`, or a chat completion's `prompt_tokens`, which
+ *  OpenRouter's `/images` reply also uses. */
+type ImageUsageSpelling = "input-output" | "prompt-completion";
+
+const USAGE_KEYS = {
+  "input-output": { input: "input_tokens", output: "output_tokens", inputDetails: "input_tokens_details", outputDetails: "output_tokens_details" },
+  "prompt-completion": {
+    input: "prompt_tokens",
+    output: "completion_tokens",
+    inputDetails: "prompt_tokens_details",
+    outputDetails: "completion_tokens_details",
+  },
+} as const satisfies Record<ImageUsageSpelling, Record<"input" | "output" | "inputDetails" | "outputDetails", keyof NonNullable<ImageReplyUsage>>>;
+
+export interface ImageReplyAccounting {
+  /** The reply's `usage` object as it arrived, unknown keys kept, for a cost reader; `null` when it had none. */
+  readonly usage: ImageReplyUsage;
+  readonly tokens: TokenUsage & { readonly tokenDetails: TokenDetails | null };
+}
+
+const imageReplySchema = z.object({ usage: imageReplyUsageSchema }).strip();
+
+/** The token accounting an image reply reports, from a reply that carries a raw `usage`: the images API's body, or a
+ *  chat completion's raw usage under `usage`. Shared by every image wire that reports OpenAI-shaped usage; a malformed
+ *  count reads as unreported, never as a failed turn. */
+export function imageReplyAccounting(reply: unknown, spelling: ImageUsageSpelling): ImageReplyAccounting {
+  const parsed = imageReplySchema.safeParse(reply);
+  const usage = parsed.success ? parsed.data.usage : null;
+  const keys = USAGE_KEYS[spelling];
+  const input = usage?.[keys.inputDetails];
+  const output = usage?.[keys.outputDetails];
+  const inputDetails = imageTokenDetails(input);
+  const outputDetails = imageTokenDetails(output);
+  return {
+    usage,
+    tokens: {
+      tokensIn: usage?.[keys.input] ?? null,
+      tokensOut: usage?.[keys.output] ?? null,
+      cacheReadTokens: input?.cached_tokens ?? null,
+      cacheWriteTokens: input?.cache_write_tokens ?? null,
+      reasoningTokens: output?.reasoning_tokens ?? null,
+      tokenDetails:
+        inputDetails === undefined && outputDetails === undefined
+          ? null
+          : { ...(inputDetails === undefined ? {} : { input: inputDetails }), ...(outputDetails === undefined ? {} : { output: outputDetails }) },
+    },
+  };
+}
+
+/** The pictures a reply returned, checked against the plan: none is a failed call, and fewer than asked is said. */
+export function imageReplyOf(
+  plan: ImagePlan,
+  reply: { readonly images: readonly GeneratedImage[]; readonly label: string; readonly model: string; readonly retryable: boolean },
+): { readonly images: readonly GeneratedImage[]; readonly warnings: readonly ResolvedWarning[] } {
+  if (reply.images.length === 0) {
+    throw new ProviderError({ kind: "server", retryable: reply.retryable, message: `${reply.label}: image generation returned no images` });
+  }
+  // An endpoint may take `n` and still answer with fewer pictures; the room is told, same as a wire with no count channel.
+  const short =
+    reply.images.length < plan.asked
+      ? [{ code: WARNING_CODE.imageCountDropped, message: `${reply.model}: asked for ${plan.asked} images and the endpoint returned ${reply.images.length}` }]
+      : [];
+  return { images: reply.images, warnings: short };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Outbound image bytes
+//
+// A hosted vision, embed or edit turn base64-labels raw bytes into a `data:` URL. A GIF sent as-is is mislabeled and is an
+// animated multi-frame blob most hosted decoders reject, so GIF and unknown bytes are decoded to a single first-frame PNG
+// through an INJECTED sharp transform (the seam that keeps `infra/image` out of a sealed package); the decode also strips
+// all metadata before the bytes leave the box. `@orb/kit/image-sniff` decides synchronously, so the common static-format
+// path never allocates a second buffer.
+
+const BASE64 = "base64";
+const DATA_URL_PREFIX = "data:";
+const PNG_MIME = "image/png";
+const JPEG_MIME = "image/jpeg";
+const WEBP_MIME = "image/webp";
+
+/** Build the image-normalizing wire op. Recognized static formats keep their bytes and exact MIME; GIF and unknown
+ *  bytes are decoded to PNG (metadata stripped) via the injected `toPng`. */
+function createImageNormalizer(toPng: ImageToPng): NormalizeImageBytes {
+  return async (bytes) => {
+    const mime = sniffMime(bytes);
+    if (mime === PNG_MIME || mime === JPEG_MIME || mime === WEBP_MIME) {
+      return { bytes, mediaType: mime };
+    }
+    return { bytes: await toPng(bytes), mediaType: PNG_MIME };
+  };
+}
+
+/** The label-only fallback when no sharp transform is wired: byte-identical passthrough labelled `image/png`, with no
+ *  GIF decode. */
+const passthroughImageNormalizer: NormalizeImageBytes = (bytes) => Promise.resolve({ bytes, mediaType: PNG_MIME });
+
+/** The normalizer a backend uses: the decoding one when a transform is wired, else the passthrough. */
+export function imageNormalizerFor(toPng: ImageToPng | undefined): NormalizeImageBytes {
+  return toPng === undefined ? passthroughImageNormalizer : createImageNormalizer(toPng);
+}
+
+/** One image input as a URL a hosted wire accepts: a string passes through; raw bytes are normalized, then
+ *  base64-encoded into a data URL with the normalized MIME. */
+export async function toImageUrl(image: ImageInput, normalize: NormalizeImageBytes): Promise<string> {
+  if (typeof image === "string") {
+    return image;
+  }
+  const { bytes, mediaType } = await normalize(image);
+  return `${DATA_URL_PREFIX}${mediaType};base64,${Buffer.from(bytes).toString(BASE64)}`;
+}

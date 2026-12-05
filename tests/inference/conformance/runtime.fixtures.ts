@@ -465,19 +465,24 @@ export async function driveChat(cell: Wire | ChatRoute, options: ChatArmOptions)
 
 /** The parity harness's comparable observation for one chat route: the resolved capability the fixture handed the
  *  backend, and the first body that backend put on the wire. One root, one turn — the same request builder the chat
- *  cells drive, so a parity difference is a difference in the package and not in how the two were asked. */
+ *  cells drive, so a parity difference is a difference in the package and not in how the two were asked.
+ *
+ *  The observation draws from a seeded sequence of its own. The module's shared counter moves with every other file this
+ *  worker ran on the same fixtures (the project shares one module registry per worker), so a body that carries a chat or
+ *  owner id would name a position in that history instead of the turn. */
 export async function observeChatArm(cell: Wire | ChatRoute): Promise<{ readonly resolved: Capability; readonly body: JsonValue }> {
   const route = routeOf(cell);
   const script: ChatScript = { deltas: ["Con", "form", "ance."], stop: "stop", tokensIn: 11, tokensOut: 7 };
+  const ownIds = { ids: createSeededIds() };
   // The scripted reply belongs to the wire that spends it. An agent-sdk turn spends the spawned scenario's plan, so
   // building a hosted plan there leaves it unused and its disposal error outranks the turn's own result.
   if (route.wire === "agent-sdk") {
-    await using sdk = await conformanceRoot({ sdkSpawn: physicalSdkScenario({ frames: agentSdkFrames(script, modelForWire(route.wire)) }).spawn });
+    await using sdk = await conformanceRoot({ ...ownIds, sdkSpawn: physicalSdkScenario({ frames: agentSdkFrames(script, modelForWire(route.wire)) }).spawn });
     return await observationOf(sdk, route, script);
   }
   using plans = new DisposableStack();
   const providerFetch = plans.use(scriptedResponses([(): Response => eventResponse(hostedScript(route, script))])).execute;
-  await using root = await conformanceRoot({ providerFetch });
+  await using root = await conformanceRoot({ ...ownIds, providerFetch });
   return await observationOf(root, route, script);
 }
 

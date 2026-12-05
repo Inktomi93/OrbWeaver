@@ -38,7 +38,7 @@ const REACHES = [
 ] as const;
 
 test("every area has a case that pins its classification", () => {
-  const covered = new Set(REACHES.map(({ target }) => target.split("/")[0]));
+  const covered = new Set(REACHES.map(({ target }) => target.slice(0, target.indexOf("/"))));
   expect([...covered].toSorted(byName)).toEqual(REAL_AREAS.toSorted(byName));
 });
 

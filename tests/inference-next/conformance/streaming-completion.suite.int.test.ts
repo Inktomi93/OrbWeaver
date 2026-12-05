@@ -64,10 +64,25 @@ test("openai-compat/chat-completions — the plain dialect's cut is truncated, n
   // the HTTP classifier (which has no status to read) floors it to `unknown`, and the build ends `failed`. The
   // wire CAN tell: the SDK's own sentence names the end, so the reducer must classify it `truncated`.
   const { error, value } = await settledProviderError(() =>
-    driveChat({ wire: "openai-compat", api: "chat-completions" }, { providerId: "openai", script: { deltas: DELTAS, stop: null, tokensIn: 11, tokensOut: 7 } }),
+    driveChat(
+      { wire: "openai-compat", api: "chat-completions" },
+      { providerId: "custom-openai", script: { deltas: DELTAS, stop: null, tokensIn: 11, tokensOut: 7 } },
+    ),
   );
   expect(value, "resolved a truncated stream instead of failing closed").toBeUndefined();
   expect(error?.kind, "a clean close with no terminal frame is a TRUNCATED turn").toBe("truncated");
   expect(error?.retryable, "a truncated turn may be retaken once").toBe(true);
   expect(error?.message, "the operator reads the SDK's own verdict").toContain("Response stream ended without a finish reason.");
+});
+
+test("openai-compat/chat-completions — the OpenAI dialect's cut is truncated too, in the fold's own words", async () => {
+  // `@ai-sdk/openai`'s chat model raises no sentinel: it ends a cut stream with a synthesized finish, which the reducer
+  // already reads as a cut. The kind and retryability are the plain dialect's; only the sentence is ours.
+  const { error, value } = await settledProviderError(() =>
+    driveChat({ wire: "openai-compat", api: "chat-completions" }, { providerId: "openai", script: { deltas: DELTAS, stop: null, tokensIn: 11, tokensOut: 7 } }),
+  );
+  expect(value, "resolved a truncated stream instead of failing closed").toBeUndefined();
+  expect(error?.kind).toBe("truncated");
+  expect(error?.retryable).toBe(true);
+  expect(error?.message).toContain("the stream ended without a finish part");
 });
