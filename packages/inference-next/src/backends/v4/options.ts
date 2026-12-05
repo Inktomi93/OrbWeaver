@@ -1,21 +1,11 @@
 // The funnel's resolved knobs and the structured plan → the V4 `LanguageModelV4CallOptions` slice every V4 wire
-// spells the same way: the standardized sampler fields, the planned tools, tool choice and JSON response format,
-// and the unified effort vocabulary. What a wire spells differently (OR's nested `reasoning`, vLLM's `top_k`/`min_p`
-// via provider options, Anthropic's `thinking`) stays in that wire's own option builder.
+// spells the same way: the standardized sampler fields and the planned tools, tool choice and JSON response format.
+// The reasoning spelling is the plan's (`plan/reasoning.ts`); what a wire spells differently beside it (vLLM's
+// `top_k`/`min_p` via provider options) stays in that wire's own option builder.
 
 import type { JSONObject, LanguageModelV4CallOptions, LanguageModelV4FunctionTool, LanguageModelV4ToolChoice, SharedV4ProviderOptions } from "@ai-sdk/provider";
-import type { EffortLevel } from "@orb/contracts/inference";
 import type { ResolvedSampling, ToolChoice } from "#contract";
 import type { PlannedResponseFormat, PlannedTool, StructuredPlan } from "#src/contract/structured.ts";
-
-/** The V4 `reasoning` vocabulary. Our `max` rides as the wire's `xhigh` unless the row declares the wire
- *  spells `max` itself (`features.effortMaxLiteral` — the V4 vocabulary carries the word and the compatible
- *  transport forwards it verbatim; DeepSeek's `reasoning_effort` takes it, measured 2026-11-16). */
-type WireEffort = Exclude<NonNullable<LanguageModelV4CallOptions["reasoning"]>, "provider-default">;
-
-export function wireEffortOf(effort: EffortLevel, maxLiteral = false): WireEffort {
-  return effort === "max" && !maxLiteral ? "xhigh" : effort;
-}
 
 /** The standardized V4 sampler fields off the resolved sampling. The knobs V4 does NOT model are the wire's to
  *  spell (the openai-compat wire's `wireSampling`); a wire whose capability states none of them sends none. */

@@ -43,6 +43,11 @@ export const MUTATION_TARGETS: readonly MutationTarget[] = [
     file: "packages/inference-next/src/capability/synthesize.ts",
     reason: "the capability fold: the tier order, the catalog miss, the budget-mode exception and the two derived leaves",
   },
+  {
+    file: "packages/inference-next/src/plan/compose.ts",
+    reason:
+      "the conflict table and the search that picks each turn's axes: every row, every fallback's justification, and the refusal that names the colliding axes",
+  },
   { file: "packages/server/src/domain/chat/context.ts", reason: "the chat context and the subsystem ops it binds" },
   { file: "packages/server/src/domain/buddy/substrate/context.ts", reason: "the copy, trim and compaction arithmetic every step reads" },
   {

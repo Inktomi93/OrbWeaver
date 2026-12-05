@@ -1,9 +1,9 @@
 // ONE chat turn on the anthropic-messages wire over the SDK's V4 `doStream`. The converter is the
 // SDK's: it hoists the leading system block(s), places `cacheControl` per message, forwards a mid-history
 // `system` row + its `clearAt` under the betas the curated row enabled, and merges same-role rows
-// (a no-op after our floor). Ours: the funnel, the prompt plan, the cache PLACEMENT (the one placer,
-// `backends/wire/cache-control.ts`), the thinking/effort spelling, the shared reducer and result fold,
-// pre-commit retry.
+// (a no-op after our floor). Ours: the prompt plan, the cache PLACEMENT (the one placer,
+// `backends/wire/cache-control.ts`), the shared reducer and result fold, pre-commit retry. The thinking, effort,
+// prefill and structured carriers are the composed plan's (`plan/compose.ts`); this file emits them.
 //
 // AN ASSISTANT IMAGE IS DROPPED HERE, AND THE REASON IS THE WIRE, NOT THE HOOK. An `image` block on
 // an assistant row is `400 "messages.1.content: 'image' blocks are not permitted within assistant turns"`
@@ -14,21 +14,22 @@
 // would not align here even if the block were legal.)
 
 import type { JSONObject, LanguageModelV4CallOptions, SharedV4Headers, SharedV4ProviderOptions } from "@ai-sdk/provider";
-import type { GenerationCapability, ReasoningOffMode, ResolvedWarning, ResponseCache } from "@orb/contracts/inference";
-import { acceptsAssistantPrefill, acceptsTurnScopedSystem, bindsThinkingToPrefix, REASONING_OFF_DEFAULT } from "@orb/contracts/inference";
+import type { GenerationCapability, ResolvedWarning, ResponseCache } from "@orb/contracts/inference";
+import { acceptsTurnScopedSystem } from "@orb/contracts/inference";
 import type { EffortLevel } from "@orb/contracts/preset";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
-import type { AnthropicChatRequest, ChatEvent, ChatHistoryMessage, ChatResult, RateLimitSnapshot, ResolvedChatKnobs, ResolvedReasoning } from "#contract";
-import { generationOf, ProviderError, prefillSeedDrop } from "#contract";
+import type { AnthropicChatRequest, ChatEvent, ChatHistoryMessage, ChatResult, RateLimitSnapshot } from "#contract";
+import { generationOf, ProviderError } from "#contract";
 import type { AnthropicCall, AnthropicChatDeps } from "#src/contract/anthropic-backend.ts";
+import type { ComposedTurn } from "#src/contract/compose.ts";
 import type { ProviderLogger } from "#src/contract/http.ts";
 import type { StructuredPlan } from "#src/contract/structured.ts";
 import type { StreamDrain, WirePlan } from "#src/contract/v4.ts";
 import type { ExplicitCachePlan } from "#src/contract/wire.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
+import { requireComposedTurn } from "#src/plan/compose.ts";
+import { ANTHROPIC_OFF_THINKING } from "#src/plan/reasoning.ts";
 import { structuredChatResult } from "#src/plan/reply.ts";
-import { resolveChat } from "#src/plan/request.ts";
-import { requireStructuredPlan } from "#src/plan/structured.ts";
 import { providerErrorFromHttp, withSchemaRejection } from "../http/error-classify.ts";
 import { observeChatResult } from "../http/generation-observation.ts";
 import { turnAbortSignal } from "../http/idle-timeout.ts";
@@ -53,21 +54,6 @@ import { anthropicEventStream } from "./events.ts";
 import { anthropicExtras } from "./extras.ts";
 import { ANTHROPIC_KEY, anthropicModelFor } from "./model.ts";
 import { refusalEventOf } from "./refusal.ts";
-
-/** The SDK's effort enum — `minimal` has no arm on this wire and drops with a warning. */
-const SDK_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
-type SdkEffort = (typeof SDK_EFFORTS)[number];
-
-function sdkEffortOf(effort: string | undefined, warnings: ResolvedWarning[]): SdkEffort | undefined {
-  if (effort === undefined) {
-    return;
-  }
-  const found = SDK_EFFORTS.find((candidate) => candidate === effort);
-  if (found === undefined) {
-    warnings.push({ code: "effort_dropped", message: `turn effort "${effort}" ignored: the anthropic wire spells low | medium | high | xhigh | max` });
-  }
-  return found;
-}
 
 /** `wireMeta` → the per-row anthropic provider options: on a mid-history system row the `clearAt` (only when
  *  the curated row says the model honours it). */
@@ -116,47 +102,11 @@ function placeCache(args: {
   };
 }
 
-/** The off `thinking` block per the model's off mode. `between_tools` takes no other thinking field: a `display`
- *  or `block_binding` beside it is a 400. */
-const OFF_THINKING: Readonly<Record<ReasoningOffMode, JSONObject>> = {
-  disabled: { type: "disabled" },
-  "between-tools": { type: "between_tools" },
-};
-
 /** The thinking types that run no thinking before the reply; a turn that sent one ran with reasoning off. */
-const OFF_THINKING_TYPES: readonly unknown[] = Object.values(OFF_THINKING).map((thinking) => thinking["type"]);
+const OFF_THINKING_TYPES: readonly unknown[] = Object.values(ANTHROPIC_OFF_THINKING).map((thinking) => thinking.type);
 
-/** The `thinking` block per the resolved reasoning MODE — the policy already ran in the funnel. */
-function thinkingOf(reasoning: ResolvedReasoning): JSONObject {
-  if (!reasoning.enabled) {
-    return OFF_THINKING[reasoning.offMode ?? REASONING_OFF_DEFAULT];
-  }
-  const display = reasoning.display !== undefined ? { display: reasoning.display } : {};
-  if (reasoning.mode === "budget") {
-    return { type: "enabled", ...(reasoning.budgetTokens !== undefined ? { budgetTokens: reasoning.budgetTokens } : {}) };
-  }
-  return { type: "adaptive", ...display };
-}
-
-/** Manual extended thinking (`thinking: enabled`) refuses a forced `tool_choice` on every model (the Messages API's
- *  tool-use docs), so a turn that sends it asks the plan for no forced choice. */
-function forcedChoiceOf(reasoning: ResolvedReasoning): false | undefined {
-  return reasoning.enabled && reasoning.mode === "budget" ? false : undefined;
-}
-
-/** Preserved thinking: on a prefix-bound model a replayed thinking block whose earlier prefix changed is a 400
- *  unless the request asks the API to drop it. Every carry rung replays thinking, so every rung asks: a missed
- *  edit then costs that block, counted and raised by {@link raiseThinkingDrops}, never the turn. The SDK spells
- *  `block_binding` and adds its beta. The API also takes the field beside `enabled` thinking, but the SDK's
- *  `enabled` and `disabled` arms have no `blockBinding` and strip it, so it rides only beside adaptive thinking. */
-function withBlockBinding(thinking: JSONObject, knobs: ResolvedChatKnobs, generation: GenerationCapability): JSONObject {
-  if (knobs.carryReasoning === "off" || !bindsThinkingToPrefix(generation) || thinking["type"] !== "adaptive") {
-    return thinking;
-  }
-  return { ...thinking, blockBinding: { prefixMismatchBehavior: "drop_block" } };
-}
-
-/** The operator alarm for thinking the API dropped under `drop_block`. The carried history is built append-only,
+/** The operator alarm for thinking the API dropped under `drop_block` (the plan's block binding on a prefix-bound
+ *  model, so a missed edit costs that block and never the turn). The carried history is built append-only,
  *  so every drop names a prefix edit to find; the per-turn count rides the record's provider sidecar
  *  (`thinkingDropped`). Paths only, never content. */
 function raiseThinkingDrops(log: ProviderLogger, drain: StreamDrain, turnId: string, model: string): void {
@@ -195,17 +145,16 @@ function nativeSchemaOf(plan: StructuredPlan | undefined): Record<string, unknow
 
 function anthropicOptions(
   req: AnthropicChatRequest,
-  knobs: ResolvedChatKnobs,
+  turn: ComposedTurn<"anthropic-messages">,
   warnings: ResolvedWarning[],
   model: {
-    readonly generation: GenerationCapability;
     readonly toolCache: SharedV4ProviderOptions | undefined;
-    readonly plan: StructuredPlan;
     readonly automaticCache: ExplicitCachePlan | null;
   },
 ): Omit<LanguageModelV4CallOptions, "prompt" | "abortSignal"> {
-  const { generation, toolCache, plan } = model;
-  const effort = knobs.reasoning.enabled ? sdkEffortOf(knobs.reasoning.effort, warnings) : undefined;
+  const { toolCache } = model;
+  const { knobs, structured: plan } = turn;
+  const { thinking, effort } = turn.reasoning.spelling;
   if (knobs.verbosity !== undefined) {
     warnings.push({ code: "verbosity_dropped", message: "verbosity ignored: the anthropic wire has no verbosity field" });
   }
@@ -218,7 +167,7 @@ function anthropicOptions(
     // `sendReasoning` is deliberately NOT spelled: the SDK defaults it to true (`@ai-sdk/anthropic@4.0.85`'s
     // `convertToAnthropicPrompt`), and the replayed-thinking cases in
     // `tests/inference/backends/anthropic-messages/chat-wire.int.test.ts` go red if that default ever flips.
-    thinking: withBlockBinding(thinkingOf(knobs.reasoning), knobs, generation),
+    thinking,
     ...(effort !== undefined ? { effort } : {}),
     ...(plan.tools !== undefined && parallel === false ? { disableParallelToolUse: true } : {}),
     ...anthropicStructuredOptions(plan),
@@ -228,22 +177,6 @@ function anthropicOptions(
     ...plannedOptions(plan, { cacheLastTool: toolCache }),
     providerOptions: { [ANTHROPIC_KEY]: anthropic },
   };
-}
-
-/** THE PREFILL BELT. The assembly already reshapes a trailing assistant row when the capability says
- *  the model refuses prefill (`needsContinuation`), so this never fires on the normal path — it exists so a
- *  caller that BYPASSES the assembly cannot reach the upstream 400. `claude-opus-5` and
- *  `claude-opus-4-6` reject a trailing assistant row with a 400 — "This model does not support assistant
- *  message prefill" — on both routes, thinking on or off; `claude-opus-4-5` accepts it. A tool exchange is NOT a
- *  prefill (the plan's `endsOnAssistant` already excludes an assistant row that ends in a tool call). */
-function refusePrefill(plan: WirePlan, generation: GenerationCapability, label: string): void {
-  if (plan.endsOnAssistant && !acceptsAssistantPrefill(generation)) {
-    throw new ProviderError({
-      kind: "invalid",
-      retryable: false,
-      message: `${label}: the delivered history ends on an assistant row, and this model does not accept assistant message prefill`,
-    });
-  }
 }
 
 function isJsonObject(value: unknown): value is JSONObject {
@@ -331,11 +264,41 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
   const { connection } = req;
   const label = `${connection.providerId} chat (${connection.model})`;
   const generation = generationOf(connection, label);
-  const knobs = resolveChat(req.params, generation, { posture: req.posture, wire: connection.wire });
+  const rowWarnings: ResolvedWarning[] = [];
+  const plan = buildWirePlan({
+    systemPrompt: req.systemPrompt,
+    history: req.history,
+    rowOptions: rowOptionsFor(generation, rowWarnings),
+    splitSystem: true,
+  });
+  // The prefill refusal and the carriers a trailing assistant row rules out are the composed plan's: a caller that
+  // bypasses the assembly's prefill reshaping is refused before the upstream 400.
+  const composed = requireComposedTurn(
+    "anthropic-messages",
+    connection,
+    {
+      params: req.params,
+      posture: req.posture,
+      formats: req.responseFormat === undefined ? undefined : [req.responseFormat],
+      tools: req.tools,
+      toolChoice: req.toolChoice,
+      endsOnAssistant: plan.endsOnAssistant,
+      prefillReasoning: req.prefillReasoning,
+      cache: resolveCachePolicy({
+        context: cachePolicyContextOf(connection, responseReplaySupportedFor(connection)),
+        generation,
+        preset: req.params.responseCache,
+        request: req.responseCache,
+        requestedDepth: req.cacheBreakpointDepth,
+      }),
+    },
+    label,
+  );
+  const { knobs, structured } = composed;
   const warnings: ResolvedWarning[] = [
-    ...knobs.warnings,
-    ...(req.prefillReasoning === undefined ? [] : [prefillSeedDrop("the anthropic wire (its prefill has no thinking channel)", connection.model)]),
+    ...composed.warnings,
     ...requestFieldWarnings(req, CHAT_REQUEST_WITNESS["anthropic-messages"]["anthropic-messages"]),
+    ...rowWarnings,
   ];
   const log = providerLogger(deps.log, connection.wire, connection.providerId);
   const startedAt = deps.now();
@@ -344,23 +307,8 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
   // after an `await` to its initializer (a property read is re-widened across the call).
   const response: { rateLimit: RateLimitSnapshot | null; responseCache: ResponseCache | undefined } = { rateLimit: null, responseCache: undefined };
   const secrets = resolvedScrubSet(connection);
-  const policy = resolveCachePolicy({
-    context: cachePolicyContextOf(connection, responseReplaySupportedFor(connection)),
-    generation,
-    preset: req.params.responseCache,
-    request: req.responseCache,
-    requestedDepth: req.cacheBreakpointDepth,
-  });
-  warnings.push(...policy.warnings);
-  const cachePlan = explicitCachePlan(policy.plan);
-  const automaticCache = automaticCachePlan(policy.plan);
-  const plan = buildWirePlan({
-    systemPrompt: req.systemPrompt,
-    history: req.history,
-    rowOptions: rowOptionsFor(generation, warnings),
-    splitSystem: true,
-  });
-  refusePrefill(plan, generation, label);
+  const cachePlan = explicitCachePlan(composed.cache);
+  const automaticCache = automaticCachePlan(composed.cache);
   if (plan.assistantMedia.size > 0) {
     warnings.push({
       code: "image_edit_dropped",
@@ -372,20 +320,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
   const toolCache = toolCacheOptions(generation, cachePlan, req.tools !== undefined && req.tools.length > 0);
   const cache = placeCache({ plan, req, cachePlan, generation, log, toolBlocks: toolCache === undefined ? 0 : 1, automaticCache });
   const prompt = withMessageOptions(plan.prompt, ANTHROPIC_KEY, cache.patches);
-  const structured = requireStructuredPlan(
-    connection,
-    {
-      formats: req.responseFormat === undefined ? undefined : [req.responseFormat],
-      tools: req.tools,
-      toolChoice: req.toolChoice,
-      forcedChoice: forcedChoiceOf(knobs.reasoning),
-      // Anthropic: message prefilling is incompatible with JSON outputs.
-      nativeFormat: plan.endsOnAssistant ? false : undefined,
-    },
-    label,
-  );
-  warnings.push(...structured.downgrades);
-  const options = anthropicOptions(req, knobs, warnings, { generation, toolCache, plan: structured, automaticCache });
+  const options = anthropicOptions(req, composed, warnings, { toolCache, automaticCache });
   const call: AnthropicCall = {
     connection,
     deps: deps.transport,
@@ -394,7 +329,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
     chatId: req.chatId,
     buddyStep: req.buddyStep,
     plannedSchema: nativeSchemaOf(structured),
-    cachePolicy: policy.plan,
+    cachePolicy: composed.cache,
   };
   const classify = (err: unknown): ProviderError =>
     err instanceof ProviderError
@@ -424,7 +359,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
         },
         onResponse: (headers) => {
           response.rateLimit = rateLimitFromHeaders(headers, deps.now());
-          response.responseCache = policy.plan.replay.supported ? responseCacheOf(headers, secrets) : undefined;
+          response.responseCache = composed.cache.replay.supported ? responseCacheOf(headers, secrets) : undefined;
           live.onResponse();
         },
       }),

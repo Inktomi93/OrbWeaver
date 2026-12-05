@@ -867,6 +867,16 @@ test("on the envelope a thinking turn asks the server not to end inside its reas
   expect(off.body).not.toHaveProperty("vllm_xargs");
 });
 
+test("on the envelope a prefill turn whose continuation turned thinking off asks nothing about reasoning, though the user asked to think", async () => {
+  const prefill = { capability: prefillCapability(), declaredFeatures: ENVELOPE };
+  const continued = await send({ providerId: VLLM, ...prefill }, { params: { effort: "high" }, history: [USER_LINE, ASSISTANT_OPENING] });
+  expect(continued.body["continue_final_message"]).toBe(true);
+  expect(continued.body).not.toHaveProperty("vllm_xargs");
+  // Control: the same route on a turn that does not continue thinks, and asks the server not to end inside it.
+  const opened = await send({ providerId: VLLM, ...prefill }, { params: { effort: "high" } });
+  expect(opened.body["vllm_xargs"]).toEqual({ ["close_thinking"]: true });
+});
+
 // vLLM's `bad_words` bans the bare phrase and adds the space-led form, the one met mid-sentence, only when it has
 // the bare form's token count (`SamplingParams.update_from_tokenizer`).
 test("on stock vLLM a banned phrase rides bad_words only when vLLM also bans it mid-sentence, and the rest drop by name with counts", async () => {
