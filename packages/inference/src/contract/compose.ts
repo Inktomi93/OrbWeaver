@@ -70,6 +70,8 @@ export type CandidateTag = "demanded" | "fallback";
 
 /** A reasoning word on the OpenAI-shaped wires: an effort level or the explicit off. */
 export type ReasoningWord = EffortLevel | "none";
+/** The word that turns reasoning off. */
+export const EFFORT_OFF = "none" satisfies ReasoningWord;
 
 /** OpenRouter's `reasoning` block key for a token budget. */
 export const OPENROUTER_BUDGET_KEY = "max_tokens";

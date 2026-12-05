@@ -19,8 +19,8 @@ import { resolvedScrubSet } from "../http/sanitize.ts";
 import { embeddingCostOf } from "../wire/embedding-cost.ts";
 import { decodeEmbeddingVector } from "../wire/embedding-decode.ts";
 import { DOC_INSTRUCTION, fitToDim, QUERY_INSTRUCTION } from "../wire/embedding-input.ts";
+import { DIMENSIONS_REJECTED_RE } from "./embed.ts";
 
-const DIMENSIONS_REJECTED_RE = /dimensions/iu;
 const EMBEDDINGS_PATH = "/embeddings";
 
 type ContentPart = { readonly type: "text"; readonly text: string } | { readonly type: "image_url"; readonly image_url: { readonly url: string } };

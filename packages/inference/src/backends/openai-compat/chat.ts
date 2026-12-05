@@ -20,11 +20,13 @@ import { z } from "zod";
 import type { ChatResult, OpenAiCompatChatRequest, RateLimitSnapshot, Resolved, ResolvedChatKnobs } from "#contract";
 import { generationOf, generationReadOf, ProviderError } from "#contract";
 import type { ChatCompletionsReasoningSpelling, ComposedTurn, ComposeRefusal } from "#src/contract/compose.ts";
+import { EFFORT_OFF } from "#src/contract/compose.ts";
 import type { ProviderLogger } from "#src/contract/http.ts";
 import type { ModelCall, OpenAiCompatChatDeps } from "#src/contract/openai-backend.ts";
 import type { StructuredPlan } from "#src/contract/structured.ts";
 import type { StreamDrain, WirePlan } from "#src/contract/v4.ts";
 import type { ExplicitCachePlan, OpenRouterRouting } from "#src/contract/wire.ts";
+import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
 import { composeRefusalError, composeTurn, plannedChatBody } from "#src/plan/compose.ts";
 import { structuredChatResult } from "#src/plan/reply.ts";
@@ -48,7 +50,7 @@ import { drainStream } from "../v4/stream.ts";
 import { effortWordOf } from "../wire/applied-effort.ts";
 import { automaticCachePlan, effectiveProviderRouting, explicitCachePlan, isAnthropicModel, placeExplicitCacheMarkers } from "../wire/cache-control.ts";
 import { CHAT_REQUEST_WITNESS, requestFieldWarnings } from "../wire/chat-request-witness.ts";
-import { languageModelFor, OPENAI_PROVIDER_KEY, sdkKeyOf } from "./model.ts";
+import { languageModelFor, sdkKeyOf } from "./model.ts";
 import type { RawTap } from "./raw-tap.ts";
 import { chatCompletionsTap, foldTap } from "./raw-tap.ts";
 import { isMandatoryReasoningRejection } from "./reasoning.ts";
@@ -68,8 +70,6 @@ const TEMPLATE_ROLE_MESSAGE =
   "the model's chat template refused this conversation's message roles; in the preset's Prompt tab, set Message handling › Adjacent-role merging to a stricter level";
 const CONTEXT_COMPRESSION_PLUGIN = "context-compression";
 const MIDDLE_OUT_ENGINE = "middle-out";
-const OPENROUTER_KEY = "openrouter";
-const REASONING_OFF = "none";
 const OLLAMA_THINK_KEY = "think";
 const SESSION_ID_HEADER = "x-session-id";
 const SESSION_ID_MAX_LENGTH = 256;
@@ -238,7 +238,7 @@ function openAiNativeShape(turn: TurnKnobs<CompatibleSpelling>, implicit: Implic
   const { word: effort, budgetBody: budget, templateOff } = turn.reasoning;
   const strict = plannedStrict(turn.plan);
   const providerOptions: SharedV4ProviderOptions = {
-    [OPENAI_PROVIDER_KEY]: {
+    [PROVIDER_OPTIONS_KEY.openai]: {
       systemMessageMode: "system",
       ...(knobs.verbosity !== undefined ? { textVerbosity: knobs.verbosity } : {}),
       ...(strict !== undefined ? { strictJsonSchema: strict } : {}),
@@ -442,7 +442,7 @@ function openRouterShape(req: OpenAiCompatChatRequest, turn: TurnKnobs<OpenRoute
       ? { id: CONTEXT_COMPRESSION_PLUGIN, enabled: true, engine: MIDDLE_OUT_ENGINE }
       : { id: CONTEXT_COMPRESSION_PLUGIN, enabled: false };
   const providerOptions: SharedV4ProviderOptions = {
-    [OPENROUTER_KEY]: {
+    [PROVIDER_OPTIONS_KEY.openrouter]: {
       // The reasoning block stays outside the bound subset: it sends `max`, which the SDK type lacks and its model
       // spreads into the body unvalidated (see `openRouterBlock`).
       ...(includeReasoning && turn.reasoning.block !== undefined ? { reasoning: { ...turn.reasoning.block } } : {}),
@@ -489,16 +489,16 @@ function isJsonObject(value: unknown): value is JSONObject {
 function appliedEffortOf(shape: TurnShape | undefined, dialect: Dialect, nativeBody: Readonly<Record<string, unknown>> | undefined): EffortLevel | null {
   if (nativeBody !== undefined) {
     const think = nativeBody[OLLAMA_THINK_KEY];
-    return think === false ? REASONING_OFF : effortWordOf(think);
+    return think === false ? EFFORT_OFF : effortWordOf(think);
   }
   if (shape === undefined) {
     return null;
   }
   if (dialect === "openrouter") {
-    const reasoning = shape.options.providerOptions?.[OPENROUTER_KEY]?.["reasoning"];
+    const reasoning = shape.options.providerOptions?.[PROVIDER_OPTIONS_KEY.openrouter]?.["reasoning"];
     return isJsonObject(reasoning) ? effortWordOf(reasoning["effort"]) : null;
   }
-  return shape.templateOff === true ? REASONING_OFF : effortWordOf(shape.options.reasoning);
+  return shape.templateOff === true ? EFFORT_OFF : effortWordOf(shape.options.reasoning);
 }
 
 // ── the stream ────────────────────────────────────────────────────────────────────────────────────────────
@@ -716,7 +716,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
     warnings.push({ code: "tool_result_error_dropped", message: "tool-result isError ignored: the OpenAI-shaped chat wire has no tool-result error field" });
   }
   const cache = placeCache({ plan, req, cachePlan, generation, log, anthropicRoute, automaticCache });
-  const prompt = withMessageOptions(plan.prompt, OPENROUTER_KEY, cache.patches);
+  const prompt = withMessageOptions(plan.prompt, PROVIDER_OPTIONS_KEY.openrouter, cache.patches);
   const forbiddenIsNotCredentialVerdict = connection.features.forbiddenIsNotCredentialVerdict === true;
   const classify = (err: unknown): ProviderError => {
     // SECURITY: an error the stream drain already typed (an error frame's status) meets the same 403 rule as one from

@@ -14,7 +14,9 @@ import { z } from "zod";
 import { sameModel } from "#identity";
 import { deadlineSignal } from "../backends/http/abort-flatten.ts";
 import { authHeaders, fetchJson, openAiPath, SERVER_READ_TIMEOUT_MS, serverRootOf } from "../backends/http/fetch-json.ts";
+import { HTTP_BAD_REQUEST, MODELS_PATH } from "../backends/http/wire-literals.ts";
 import type { EndpointFetchArgs } from "../contract/catalog.ts";
+import { EFFORT_OFF } from "../contract/compose.ts";
 import { assertNever, ProviderError } from "../contract/errors.ts";
 import type { FetchJsonArgs, FetchJsonResult } from "../contract/http.ts";
 import type { EndpointModel } from "../contract/runtime.ts";
@@ -60,7 +62,7 @@ export async function fetchEndpointModels(args: EndpointFetchArgs): Promise<Endp
     return await fetchDeepSeekModels(args);
   }
   const listed = await boundedRead(args, {
-    url: openAiPath(args.baseUrl, "/models"),
+    url: openAiPath(args.baseUrl, MODELS_PATH),
     headers: authHeaders(args.secret, args.headers),
     label: "endpoint models",
   });
@@ -243,7 +245,6 @@ const nanoGptRowSchema = z.looseObject({
 type NanoGptRow = z.infer<typeof nanoGptRowSchema>;
 
 /** The effort word that turns thinking off where a list names it. */
-const EFFORT_OFF = "none";
 
 const NANOGPT_DETAILED_PATH = "/models?detailed=true";
 const TEXT_OUTPUT = "text";
@@ -423,7 +424,7 @@ const EFFORT_DEFAULT_OFF = "off";
 const REASONING_HIDDEN = "none";
 
 async function fetchLiteRouterModels(args: EndpointFetchArgs): Promise<EndpointModel[]> {
-  const rows = await hostedRows(args, { path: "/models", label: "LiteRouter models" }, literouterRowSchema);
+  const rows = await hostedRows(args, { path: MODELS_PATH, label: "LiteRouter models" }, literouterRowSchema);
   reportUnknownModalities(
     args.warn,
     "LiteRouter models",
@@ -518,7 +519,7 @@ function deepseekThinking(row: DeepSeekRow): EndpointModel["thinking"] {
 }
 
 async function fetchDeepSeekModels(args: EndpointFetchArgs): Promise<EndpointModel[]> {
-  const rows = await hostedRows(args, { path: "/models", label: "DeepSeek models" }, deepseekRowSchema);
+  const rows = await hostedRows(args, { path: MODELS_PATH, label: "DeepSeek models" }, deepseekRowSchema);
   reportUnknownModalities(
     args.warn,
     "DeepSeek models",
@@ -933,7 +934,6 @@ const LLAMA_CPP_STRUCTURED_FLOOR_BUILD = 2480;
  *  runs as `auto`. `parallel_tool_calls` is read into the template (server-common.cpp). */
 const LLAMA_CPP_TOOL_CHOICE = { required: true, named: false, none: true, parallel: true } as const;
 const HTTP_NOT_IMPLEMENTED = 501;
-const HTTP_BAD_REQUEST = 400;
 /** The handlers' own refusal text for an empty body, which names what a request must carry. */
 const RERANK_QUERY_MISSING = "query";
 const POOLING_NONE = "Pooling type 'none'";

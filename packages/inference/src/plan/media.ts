@@ -16,6 +16,8 @@ import { z } from "zod";
 import type { GeneratedImage, ImageGenerateRequest, Resolved } from "#contract";
 import { assertNever, ProviderError } from "#src/contract/errors.ts";
 import type { ImageToPng, NormalizeImageBytes } from "#src/contract/wire.ts";
+import type { DroppedVerdict, Witness } from "#src/contract/wire-vocabulary.ts";
+import { BASE64, DROPPED_PREFIX, REFUSED_PREFIX } from "#src/contract/wire-vocabulary.ts";
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The witness table
@@ -27,13 +29,9 @@ type CarriedFeature = (typeof CARRIED_FEATURES)[number];
 /** The request fields a wire may lack a channel for, plus the edit's inpaint mask, the one edit part a wire may lack. */
 type WireFeature = Exclude<keyof ImageGenerateRequest, "connection" | "signal" | CarriedFeature> | "mask";
 
-const DROPPED_PREFIX = "dropped: ";
-const REFUSED_PREFIX = "refused: ";
-type Dropped = `${typeof DROPPED_PREFIX}${string}`;
-type Witness = "carried" | Dropped | `${typeof REFUSED_PREFIX}${string}`;
 /** Only the mask may be refused: an edit that names a mask means the picture depends on it, while a dropped count, size,
  *  ratio or seed still gives the picture asked for, with a warning. */
-type ImageWitness = Readonly<Record<CarriedFeature, "carried"> & Record<Exclude<WireFeature, "mask">, "carried" | Dropped> & { readonly mask: Witness }>;
+type ImageWitness = Readonly<Record<CarriedFeature, "carried"> & Record<Exclude<WireFeature, "mask">, "carried" | DroppedVerdict> & { readonly mask: Witness }>;
 
 const IMAGE_WIRES = ["openai-images", "openrouter-images", "chat-modalities", "openrouter-chat-modalities", "google"] as const;
 type ImageWire = (typeof IMAGE_WIRES)[number];
@@ -557,7 +555,6 @@ export function imageReplyOf(
 // all metadata before the bytes leave the box. `@orb/kit/image-sniff` decides synchronously, so the common static-format
 // path never allocates a second buffer.
 
-const BASE64 = "base64";
 const DATA_URL_PREFIX = "data:";
 const PNG_MIME = "image/png";
 const JPEG_MIME = "image/jpeg";

@@ -4,9 +4,9 @@ import type { GenerationCapability, ImageDetail, ResolvedWarning } from "@orb/co
 import type { GoogleChatRequest, Resolved } from "#contract";
 import { historyCarriesMedia, ProviderError } from "#contract";
 import type { ComposedTurn } from "#src/contract/compose.ts";
+import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { spellSampling } from "#src/plan/sampling.ts";
 import { plannedOptions, standardSampling } from "../v4/options.ts";
-import { GOOGLE_KEY } from "./model.ts";
 
 const GOOGLE_EXTRA_KEYS: ReadonlySet<string> = new Set<keyof GoogleLanguageModelOptions>([
   "cachedContent",
@@ -89,7 +89,7 @@ export function googleOptions(
     ),
     ...plannedOptions(turn.structured),
     providerOptions: {
-      [GOOGLE_KEY]: {
+      [PROVIDER_OPTIONS_KEY.google]: {
         ...googleMediaResolution(req),
         ...googleExtras(req.connection, warnings),
         ...({

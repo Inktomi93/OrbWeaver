@@ -8,6 +8,7 @@ import { clampToTokenBudget, safeTokenWindow } from "@orb/kit/tokens";
 import { z } from "zod";
 import type { EmbedRequest, GoogleBackendDeps, ImageEmbedRequest } from "#contract";
 import { embedRequestTimeoutMs, mediaPart, ProviderError } from "#contract";
+import { BASE64, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { imageNormalizerFor, toImageUrl } from "#src/plan/media.ts";
 import { providerErrorFromHttp } from "../http/error-classify.ts";
 import { turnAbortSignal } from "../http/idle-timeout.ts";
@@ -15,7 +16,7 @@ import { EMBED_CLAMPED_EVENT, providerLogger } from "../http/provider-log.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
 import { embeddingCostOf } from "../wire/embedding-cost.ts";
 import { embeddingPrompt, fitToDim } from "../wire/embedding-input.ts";
-import { GOOGLE_KEY, googleModelId, googleProviderFor } from "./model.ts";
+import { googleModelId, googleProviderFor } from "./model.ts";
 
 const INPUT_RESERVE_TOKENS = 64;
 // GenerateContent embedContent/batchEmbedContents raw response, not the Interactions usage shape.
@@ -51,7 +52,7 @@ async function imageParts(image: ImageInput, deps: GoogleBackendDeps): Promise<E
   }
   if (file.data.type === "data") {
     return [
-      { inlineData: { mimeType: file.mediaType, data: typeof file.data.data === "string" ? file.data.data : Buffer.from(file.data.data).toString("base64") } },
+      { inlineData: { mimeType: file.mediaType, data: typeof file.data.data === "string" ? file.data.data : Buffer.from(file.data.data).toString(BASE64) } },
     ];
   }
   throw new ProviderError({ kind: "invalid", retryable: false, message: "Google embedding requires image bytes or a URL" });
@@ -134,7 +135,7 @@ async function runBatches(model: EmbeddingModelV4, req: EmbedRequest, kept: read
       const result = await model.doEmbed({
         values: batch.map((input) => input.text),
         abortSignal: idle.signal,
-        providerOptions: { [GOOGLE_KEY]: { ...options, ...content } },
+        providerOptions: { [PROVIDER_OPTIONS_KEY.google]: { ...options, ...content } },
       });
       await observeGoogleBatch(req, batch, result);
       storeBatch(batch, result.embeddings, context);

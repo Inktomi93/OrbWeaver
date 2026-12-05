@@ -49,16 +49,13 @@ import { routeKeyOf } from "#identity";
 import type { WrapFetchArgs } from "#src/contract/v4.ts";
 import { isRedirect, redirectRefusal } from "../http/fetch-json.ts";
 import { encodeSseData, parseOpenAiSse, SSE_BUFFER_LIMIT, SSE_DONE_LINE, sseDataPayload } from "../http/sse.ts";
+import { CONTENT_TYPE, ERROR_BODY_LIMIT, EVENT_STREAM, JSON_CONTENT_TYPE } from "../http/wire-literals.ts";
 import { redactSecretsFromText, secretScrubOverhang } from "../wire/openai-body.ts";
 
-const ERROR_BODY_LIMIT = 65_536;
 /** The echo read's bound: one SSE line, the same number the stream reader refuses past. This is where the
  *  reply tap's 64 KiB display cap would be WRONG — a 45k-token prompt echoes back many times larger, and an
  *  echo cut mid-JSON is not a body anyone can read. */
 const ECHO_FRAME_LIMIT = SSE_BUFFER_LIMIT;
-const JSON_CONTENT_TYPE = "application/json";
-const EVENT_STREAM = "text/event-stream";
-const CONTENT_TYPE = "content-type";
 const REASONING_CONTENT_KEY = "reasoning_content";
 const REFUSAL_KEY = "refusal";
 

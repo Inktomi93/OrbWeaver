@@ -12,6 +12,7 @@
 
 import { parseJsonText } from "@orb/kit/json";
 import { sseDataPayload, sseFrameTransform } from "../http/sse.ts";
+import { CONTENT_TYPE, EVENT_STREAM } from "../http/wire-literals.ts";
 import type { WitnessBook } from "../wire/unmodelled-witness.ts";
 
 const EVENT_TYPES = [
@@ -141,7 +142,7 @@ function screenFrame(screen: Screen, frame: string): string | undefined {
  *  error classifier. */
 export function anthropicEventStream(book: WitnessBook, lost: WitnessBook): (res: Response) => Promise<Response> {
   return (res) => {
-    if (res.body === null || !(res.headers.get("content-type") ?? "").includes("text/event-stream")) {
+    if (res.body === null || !(res.headers.get(CONTENT_TYPE) ?? "").includes(EVENT_STREAM)) {
       return Promise.resolve(res);
     }
     const screen: Screen = { book, lost, withheldBlocks: new Set() };

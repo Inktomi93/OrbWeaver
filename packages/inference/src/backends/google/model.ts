@@ -15,11 +15,10 @@ import { createGoogle } from "@ai-sdk/google";
 import type { GoogleCall } from "#contract";
 import { ProviderError } from "#contract";
 import { resolvedScrubSet } from "../http/sanitize.ts";
+import { TRAILING_SLASH_RE } from "../http/wire-literals.ts";
 import { captureOf, wrapFetch } from "../v4/fetch.ts";
 
-export const GOOGLE_KEY = "google";
 const MODEL_PREFIX = "models/";
-const TRAILING_SLASH = /\/$/u;
 
 export function googleModelId(model: string): string {
   return model.startsWith(MODEL_PREFIX) ? model.slice(MODEL_PREFIX.length) : model;
@@ -29,7 +28,7 @@ export function googleBaseUrl(baseUrl: string | null): string {
   if (baseUrl === null) {
     throw new ProviderError({ kind: "invalid", retryable: false, message: "Google connection carries no base URL" });
   }
-  return baseUrl.replace(TRAILING_SLASH, "");
+  return baseUrl.replace(TRAILING_SLASH_RE, "");
 }
 
 export function googleProviderFor(call: GoogleCall): GoogleProvider {

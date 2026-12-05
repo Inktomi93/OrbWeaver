@@ -29,14 +29,13 @@ import { redactSecretsFromText, secretScrubOverhang } from "../wire/openai-body.
 import { classifyHttpStatus, credentialDetail } from "./error-classify.ts";
 import { redirectRefusalCopy } from "./redirect-copy.ts";
 import { decodedJsonText, sanitizeApiError } from "./sanitize.ts";
+import { CONTENT_TYPE, ERROR_BODY_LIMIT, JSON_CONTENT_TYPE, TRAILING_SLASH_RE } from "./wire-literals.ts";
 
 /** How long a server may take to answer a read that loads nothing (its identity, its model list, its sleep state)
  *  before it reads as not answering: the reachability probe's `down`, and the bound on a catalog warm's dials. */
 export const SERVER_READ_TIMEOUT_MS = 3000;
-const ERROR_BODY_LIMIT = 65_536;
 const REDIRECT_MIN = 300;
 const REDIRECT_MAX = 399;
-const JSON_CONTENT_TYPE = "application/json";
 
 /** `Response.body` types its chunks `any`; taking the stream as a `ReadableStream<Uint8Array>` parameter keeps
  *  the byte type on every `read()` of the reader. */
@@ -141,7 +140,7 @@ export async function fetchJson(args: FetchJsonArgs): Promise<FetchJsonResult> {
   const res = await args
     .fetch(args.url, {
       method,
-      headers: { ...(args.body !== undefined ? { "content-type": JSON_CONTENT_TYPE } : {}), ...(args.headers ?? {}) },
+      headers: { ...(args.body !== undefined ? { [CONTENT_TYPE]: JSON_CONTENT_TYPE } : {}), ...(args.headers ?? {}) },
       ...(args.body !== undefined ? { body: JSON.stringify(args.body) } : {}),
       redirect: "manual",
       signal: args.signal,
@@ -178,7 +177,6 @@ export function authHeaders(secret: string | null, extra: Readonly<Record<string
   return { ...(secret !== null && secret.length > 0 ? { authorization: `Bearer ${secret}` } : {}), ...(extra ?? {}) };
 }
 
-const TRAILING_SLASH_RE = /\/$/u;
 const V1_SUFFIX_RE = /\/v1$/u;
 /** A path segment that names an API version: `/v1`, `/v4`, `/v1beta`. */
 const VERSION_SEGMENT_RE = /\/v\d+[a-z]*(?:\/|$)/u;

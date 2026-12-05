@@ -6,13 +6,14 @@ import type { JSONObject, JSONValue, LanguageModelV4GenerateResult } from "@ai-s
 import type { GenerationUsage } from "@orb/contracts/inference";
 import type { GoogleBackendDeps, ImageGenerateRequest, ImageGenerateResult } from "#contract";
 import { mediaPart, ProviderError } from "#contract";
+import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import type { GoogleImagePlan } from "#src/plan/media.ts";
 import { GOOGLE_IMAGES, imageNormalizerFor, imageReplyOf, requireImagePlan, toImageUrl } from "#src/plan/media.ts";
 import { providerErrorFromHttp } from "../http/error-classify.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
 import { generationUsageOf, measuredCostOf, sdkWarnings } from "../v4/result.ts";
 import { generatedImageOf } from "../v4/stream.ts";
-import { GOOGLE_KEY, googleModelId, googleProviderFor } from "./model.ts";
+import { googleModelId, googleProviderFor } from "./model.ts";
 import { googleExtras } from "./options.ts";
 import { googleBlocked } from "./refusal.ts";
 import { googleServedModelOf, googleTokenDetailsOf, googleTokenUsageOf } from "./usage.ts";
@@ -58,7 +59,7 @@ export async function runGoogleGenerateImage(req: ImageGenerateRequest, deps: Go
         prompt: [{ role: "user", content: [{ type: "text", text: plan.prompt }, ...files] }],
         ...(plan.seed === undefined ? {} : { seed: plan.seed }),
         providerOptions: {
-          [GOOGLE_KEY]: {
+          [PROVIDER_OPTIONS_KEY.google]: {
             ...extras,
             ...({ responseModalities: ["TEXT", "IMAGE"] } satisfies GoogleLanguageModelOptions),
             ...(imageConfig === undefined ? {} : { imageConfig }),

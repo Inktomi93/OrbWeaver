@@ -22,13 +22,11 @@ import type { GoogleProviderMetadata } from "@ai-sdk/google";
 import { z } from "zod";
 import type { ChatEvent } from "#contract";
 import type { StreamDrain } from "#src/contract/v4.ts";
+import { CONTENT_FILTER_FINISH, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { fieldsReadBy, VENDOR_METADATA_WITNESS } from "../wire/vendor-metadata-witness.ts";
-import { GOOGLE_KEY } from "./model.ts";
 
 /** The reader name the witness table gives this file. */
 const REFUSAL_READER = "google/refusal";
-
-const CONTENT_FILTER = "content-filter";
 
 /** Every finish or prompt-block reason Google documents (the generate-content API reference's `FinishReason` and
  *  `BlockReason`). */
@@ -101,7 +99,7 @@ function verdictOf(raw: string | undefined): FinishVerdict | undefined {
 /** Whether Google blocked the turn. The vendor's own finish reason decides, and the SDK's `content-filter` still counts
  *  for a reason this table does not list yet. */
 export function googleBlocked(finish: { readonly unified: string; readonly raw: string | undefined }): boolean {
-  return finish.unified === CONTENT_FILTER || verdictOf(finish.raw)?.startsWith(BLOCK_PREFIX) === true;
+  return finish.unified === CONTENT_FILTER_FINISH || verdictOf(finish.raw)?.startsWith(BLOCK_PREFIX) === true;
 }
 
 type ReadMetadata = Pick<GoogleProviderMetadata, "promptFeedback" | "safetyRatings" | "finishMessage">;
@@ -144,7 +142,7 @@ function nonBlank(value: string | null | undefined): string | undefined {
 /** The vendor's facts off the finish part's bag. A bag that stops parsing contributes no facts, never a fault:
  *  the finish reason still names the refusal. */
 function vendorFactsOf(drain: StreamDrain): GoogleVendorFacts {
-  const parsed = googleVendorSchema.safeParse(drain.providerMetadata?.[GOOGLE_KEY]);
+  const parsed = googleVendorSchema.safeParse(drain.providerMetadata?.[PROVIDER_OPTIONS_KEY.google]);
   const bag = parsed.success ? parsed.data : undefined;
   return {
     blockReason: nonBlank(bag?.promptFeedback?.blockReason),

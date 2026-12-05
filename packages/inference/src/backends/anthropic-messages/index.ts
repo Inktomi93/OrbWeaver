@@ -24,6 +24,7 @@ import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import { imageNormalizerFor } from "#src/plan/media.ts";
 import { fetchJson } from "../http/fetch-json.ts";
 import { resolvedScrubSet, sanitizeApiError } from "../http/sanitize.ts";
+import { MODELS_PATH } from "../http/wire-literals.ts";
 import { bareCatalogEntry, failedListing, listingOf } from "../wire/model-listing.ts";
 import { redactSecretsFromText } from "../wire/openai-body.ts";
 import { createWitnessLog } from "../wire/unmodelled-witness.ts";
@@ -33,7 +34,6 @@ import { anthropicBaseUrl } from "./model.ts";
 const API_KEY_HEADER = "x-api-key";
 const VERSION_HEADER = "anthropic-version";
 const API_VERSION = "2023-06-01";
-const MODELS_PATH = "/models";
 const AUTH_FAILURE_RE = /\b401\b|\b403\b|unauthor|forbidden|invalid[\s_-]?api[\s_-]?key/iu;
 /** Side-generation items in flight when the row states no `features.concurrency.summarize`. */
 const DEFAULT_CONCURRENCY = 4;

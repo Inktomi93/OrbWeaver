@@ -15,6 +15,7 @@ import { parseJsonText } from "@orb/kit/json";
 import { z } from "zod";
 import { deadlineSignal } from "../backends/http/abort-flatten.ts";
 import { authHeaders, isRedirect, readCapped, SERVER_READ_TIMEOUT_MS, serverRootOf } from "../backends/http/fetch-json.ts";
+import { MODELS_PATH } from "../backends/http/wire-literals.ts";
 import type { DetectArgs } from "../contract/catalog.ts";
 import type { DetectedServer, DetectionProbe, EndpointModel } from "../contract/runtime.ts";
 import { listedIdSchema } from "../contract/runtime.ts";
@@ -47,7 +48,6 @@ const llamaSwapRunningSchema = z.looseObject({ running: z.array(z.looseObject({ 
 /** The proxy's own lane list (`/models`): a row per lane it is configured to serve, with the window it states for that
  *  lane (`context_length`, and `context_window` from the release that added the spelling) and the aliases it routes to
  *  it. A lane it has never loaded states neither window, or both as null. A malformed `meta` costs only the aliases. */
-const LANE_LIST_PATH = "/models";
 const llamaSwapLanesSchema = z.looseObject({
   data: z.array(
     z.looseObject({
@@ -178,7 +178,7 @@ export async function proxyModelReady(args: DetectArgs, model: string): Promise<
 export async function fetchProxyLane(args: DetectArgs & { readonly model: ModelId }): Promise<EndpointModel | undefined> {
   const deadline = deadlineSignal(args.signal, SERVER_READ_TIMEOUT_MS, args.scheduleTimeout);
   try {
-    const lanes = llamaSwapLanesSchema.safeParse(await answer({ ...args, signal: deadline.signal }, LANE_LIST_PATH, undefined));
+    const lanes = llamaSwapLanesSchema.safeParse(await answer({ ...args, signal: deadline.signal }, MODELS_PATH, undefined));
     if (!lanes.success) {
       return;
     }

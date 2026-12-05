@@ -10,19 +10,16 @@ import { z } from "zod";
 
 import { ProviderError } from "#contract";
 import type { NativeThinkPlan } from "#src/contract/compose.ts";
+import { EFFORT_OFF } from "#src/contract/compose.ts";
+import { CHAT_BODY_KEY, DATA_URL_RE } from "#src/contract/wire-vocabulary.ts";
 import { bodyByteReader, serverRootOf } from "../http/fetch-json.ts";
 import { encodeSseData, SSE_DONE_LINE } from "../http/sse.ts";
+import { CONTENT_TYPE, ERROR_BODY_LIMIT, EVENT_STREAM, JSON_CONTENT_TYPE } from "../http/wire-literals.ts";
 
 const CHAT_COMPLETIONS_SUFFIX = "/chat/completions";
 const NATIVE_CHAT_PATH = "/api/chat";
-const EVENT_STREAM = "text/event-stream";
-const JSON_CONTENT_TYPE = "application/json";
-const CONTENT_TYPE = "content-type";
-const DATA_URL_RE = /^data:[^;,]+;base64,(?<data>.*)$/su;
 /** Text parts of one message join with a blank line, as the same-role fold separates rows. */
 const PART_SEPARATOR = "\n\n";
-const ERROR_BODY_LIMIT = 65_536;
-const REASONING_OFF = "none";
 const THINK_KEY = "think";
 const REASONING_EFFORT_KEY = "reasoning_effort";
 
@@ -32,7 +29,7 @@ const OUTPUT_CAP_KEYS: ReadonlySet<string> = new Set(["max_tokens", "max_complet
 const NUM_PREDICT = "num_predict";
 /** OpenAI-only keys `/api/chat` has no field for; translated above or below, or meaningless here. */
 const DROPPED_KEYS: ReadonlySet<string> = new Set([
-  "messages",
+  CHAT_BODY_KEY.messages,
   "tool_choice",
   "parallel_tool_calls",
   "stream_options",
@@ -156,7 +153,7 @@ function thinkOf(
   userOwned: ReadonlySet<string>,
   warnings: ResolvedWarning[] | undefined,
 ): boolean | string | undefined {
-  if (effort === REASONING_OFF) {
+  if (effort === EFFORT_OFF) {
     return false;
   }
   if (typeof effort !== "string") {
@@ -172,7 +169,6 @@ function thinkOf(
 }
 
 const STREAM_KEY = "stream";
-const MESSAGES_KEY = "messages";
 const FORMAT_KEY = "format";
 const KEEP_ALIVE_KEY = "keep_alive";
 const OPTIONS_KEY = "options";
@@ -205,12 +201,12 @@ function computedTopLevel(
   const computed: [string, () => unknown][] = [
     // `/api/chat` streams unless told otherwise, and the SDK's non-streaming generate sends no `stream` key.
     [STREAM_KEY, (): boolean => body[STREAM_KEY] === true],
-    [MESSAGES_KEY, (): Json[] => nativeMessages(body[MESSAGES_KEY], args.label)],
+    [CHAT_BODY_KEY.messages, (): Json[] => nativeMessages(body[CHAT_BODY_KEY.messages], args.label)],
     [FORMAT_KEY, (): unknown => formatOf(body["response_format"])],
     [THINK_KEY, (): boolean | string | undefined => thinkOf(body[REASONING_EFFORT_KEY], args.think, userOwned, args.warnings)],
     [KEEP_ALIVE_KEY, (): string | undefined => args.keepAlive],
   ];
-  const out: Json = userOwned.has(MESSAGES_KEY) && MESSAGES_KEY in body ? { [MESSAGES_KEY]: body[MESSAGES_KEY] } : {};
+  const out: Json = userOwned.has(CHAT_BODY_KEY.messages) && CHAT_BODY_KEY.messages in body ? { [CHAT_BODY_KEY.messages]: body[CHAT_BODY_KEY.messages] } : {};
   for (const [key, value] of computed) {
     const resolved = userOwned.has(key) ? undefined : value();
     if (resolved !== undefined) {

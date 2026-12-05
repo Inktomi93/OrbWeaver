@@ -23,6 +23,7 @@ import type { ComposedTurn, ComposeRefusal, ResponsesReasoningSpelling } from "#
 import type { ModelCall, OpenAiCompatChatDeps } from "#src/contract/openai-backend.ts";
 import type { StructuredPlan } from "#src/contract/structured.ts";
 import type { StreamDrain, WirePlan } from "#src/contract/v4.ts";
+import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
 import { composeRefusalError, composeTurn } from "#src/plan/compose.ts";
 import { structuredChatResult } from "#src/plan/reply.ts";
@@ -46,7 +47,7 @@ import { drainStream } from "../v4/stream.ts";
 import { effortWordOf } from "../wire/applied-effort.ts";
 import { explicitCachePlan, placeExplicitCacheMarkers } from "../wire/cache-control.ts";
 import { CHAT_REQUEST_WITNESS, requestFieldWarnings } from "../wire/chat-request-witness.ts";
-import { OPENAI_PROVIDER_KEY as OPENAI_KEY, responsesModelFor } from "./model.ts";
+import { responsesModelFor } from "./model.ts";
 import type { RawTap } from "./raw-tap.ts";
 import { foldTap, responsesTap } from "./raw-tap.ts";
 import { resolveWordBias } from "./tokens.ts";
@@ -74,7 +75,7 @@ function responsesOptions(turn: ResponsesTurn, promptCache: ImplicitPromptCacheF
   const effort = turn.reasoning.word;
   const strict = structured.responseFormat?.vehicle === "response-format" ? structured.responseFormat.strict : undefined;
   const providerOptions: SharedV4ProviderOptions = {
-    [OPENAI_KEY]: {
+    [PROVIDER_OPTIONS_KEY.openai]: {
       systemMessageMode: "system",
       store: false,
       ...(turn.parallelOff ? { parallelToolCalls: false } : {}),
@@ -163,7 +164,9 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
   // image, through the SDK's part option (`@ai-sdk/openai@4.0.99` Responses converter, `input_image.detail`).
   const detailed =
     generation.image?.detail === true
-      ? withImagePartOptions(plan.prompt, OPENAI_KEY, { imageDetail: req.attachmentQuality?.imageDetail ?? DEFAULT_ATTACHMENT_QUALITY.imageDetail })
+      ? withImagePartOptions(plan.prompt, PROVIDER_OPTIONS_KEY.openai, {
+          imageDetail: req.attachmentQuality?.imageDetail ?? DEFAULT_ATTACHMENT_QUALITY.imageDetail,
+        })
       : plan.prompt;
   // The shared placer the chat body uses picks the rows; the Responses converter spells each as an explicit
   // `prompt_cache_breakpoint` on that row's last content block. An explicit-mode request with none caches nothing.
@@ -174,7 +177,7 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
     generation,
     log,
   });
-  const prompt = withPartBreakpoints(detailed, OPENAI_KEY, new Set(placed.patches.keys()), { promptCacheBreakpoint: EXPLICIT_BREAKPOINT });
+  const prompt = withPartBreakpoints(detailed, PROVIDER_OPTIONS_KEY.openai, new Set(placed.patches.keys()), { promptCacheBreakpoint: EXPLICIT_BREAKPOINT });
   const breakpointsPlaced = placed.systemBlocks + placed.historyDepths.length;
   if (plan.toolResultErrorDropped) {
     warnings.push({ code: "tool_result_error_dropped", message: "tool-result isError ignored: the OpenAI-shaped chat wire has no tool-result error field" });
@@ -283,7 +286,7 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
     at: finishedAt,
     label,
     route: `${connection.providerId} ${req.api}`,
-    providerMetadataKey: OPENAI_KEY,
+    providerMetadataKey: PROVIDER_OPTIONS_KEY.openai,
     warnings,
     log,
     logged: deps.loggedWitnesses,
@@ -292,7 +295,7 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
   const folded = toChatResult(drain, {
     model: connection.model,
     providerId: connection.providerId,
-    providerMetadataKey: OPENAI_KEY,
+    providerMetadataKey: PROVIDER_OPTIONS_KEY.openai,
     generation,
     maxOutputTokens: knobs.maxOutputTokens,
     startedAt,

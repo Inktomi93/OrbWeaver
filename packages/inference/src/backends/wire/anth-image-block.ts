@@ -8,10 +8,9 @@ import type { ImageInput } from "@orb/contracts/role-clients";
 import type { AnthImageBlock, AnthImageMediaType } from "#contract";
 import { ANTH_IMAGE_MEDIA_TYPES, ProviderError } from "#contract";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
+import { BASE64, DATA_URL_RE } from "#src/contract/wire-vocabulary.ts";
 
-const BASE64 = "base64";
 // data:<mime>;base64,<payload> — the only data-URL form our image seam ever emits.
-const DATA_URL_RE = /^data:(?<mime>[^;,]+);base64,(?<data>.*)$/s;
 
 /** The four image media types the Anthropic Messages wire accepts — its OWN closed set, spelled here so the
  *  block is assignable to the SDK's `ImageBlockParam` without a cast; anything else is refused up front. */

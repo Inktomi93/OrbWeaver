@@ -14,6 +14,7 @@ import { deadlineSignal } from "../http/abort-flatten.ts";
 import { authHeaders, fetchJson, onBaseOrigin, openAiPath, SERVER_READ_TIMEOUT_MS, serverRootOf, transportError } from "../http/fetch-json.ts";
 import { NO_PROVIDER_SECRETS } from "../http/sanitize.ts";
 import { waitForTimeout } from "../http/timers.ts";
+import { MODELS_PATH } from "../http/wire-literals.ts";
 
 const PROBE_TTL_MS = 10_000;
 const WAKE_POLL_MS = 1000;
@@ -86,7 +87,7 @@ async function probeOnce(deps: ReachabilityDeps, target: ProbeTarget, signal: Ab
     if (target.sleepPath !== undefined && (await readsSleeping(deps, target, target.sleepPath, signal))) {
       return "asleep";
     }
-    await readJson(deps, target, { url: openAiPath(target.baseUrl, "/models"), label: "reachability probe" }, signal);
+    await readJson(deps, target, { url: openAiPath(target.baseUrl, MODELS_PATH), label: "reachability probe" }, signal);
     return "up";
   } catch (error) {
     // A model list that does not answer (a classified ProviderError, or a body read that fails on the network or the

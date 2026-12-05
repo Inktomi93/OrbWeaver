@@ -46,6 +46,7 @@ import type { ChatEvent, RateLimitSnapshot } from "./events.ts";
 import type { GeneratedImage } from "./generation.ts";
 import type { Resolved } from "./resolved.ts";
 import type { ChatPosture } from "./side-gen.ts";
+import { DATA_URL_RE, PART_PROVENANCE_KEY, PROVIDER_OPTIONS_KEY } from "./wire-vocabulary.ts";
 
 // `tool` exists only between the engine request seam and a converter; `system` normally rides `systemPrompt` — the
 // ONE exception is a capability-kept mid-conversation system row (`turns.midConversationSystem`), delivered over each
@@ -94,16 +95,11 @@ export interface OutboundMedia {
 }
 
 /** The `providerOptions` keys the provenance rides under, in each converter's own spelling. */
-const GOOGLE_OPTIONS_KEY = "google";
-const ANTHROPIC_OPTIONS_KEY = "anthropic";
-const OPENROUTER_OPTIONS_KEY = "openrouter";
-const REASONING_DETAILS_KEY = "reasoning_details";
-const THOUGHT_SIGNATURE_KEY = "thoughtSignature";
-
-const DATA_URL_RE = /^data:(?<mime>[^;,]+);base64,(?<data>.*)$/su;
 
 function googleSignature(thoughtSignature: string | undefined): { readonly providerOptions?: SharedV4ProviderOptions } {
-  return thoughtSignature === undefined ? {} : { providerOptions: { [GOOGLE_OPTIONS_KEY]: { [THOUGHT_SIGNATURE_KEY]: thoughtSignature } } };
+  return thoughtSignature === undefined
+    ? {}
+    : { providerOptions: { [PROVIDER_OPTIONS_KEY.google]: { [PART_PROVENANCE_KEY.thoughtSignature]: thoughtSignature } } };
 }
 
 /** A text part; a Gemini thought signature, when the reply carried one on this text, rides back with it. */
@@ -113,7 +109,7 @@ export function textPart(text: string, thoughtSignature?: string | undefined): L
 
 /** The Gemini thought signature a text or file part carries, or `undefined`. */
 export function thoughtSignatureOf(part: { readonly providerOptions?: SharedV4ProviderOptions | undefined }): string | undefined {
-  const signature = part.providerOptions?.[GOOGLE_OPTIONS_KEY]?.[THOUGHT_SIGNATURE_KEY];
+  const signature = part.providerOptions?.[PROVIDER_OPTIONS_KEY.google]?.[PART_PROVENANCE_KEY.thoughtSignature];
   return typeof signature === "string" ? signature : undefined;
 }
 
@@ -171,9 +167,11 @@ function provenanceOptions(meta: ReasoningPartMeta): SharedV4ProviderOptions | u
     ...(meta.anthropic?.redactedData === undefined ? {} : { redactedData: meta.anthropic.redactedData }),
   };
   const options: SharedV4ProviderOptions = {
-    ...(meta.google === undefined ? {} : { [GOOGLE_OPTIONS_KEY]: { [THOUGHT_SIGNATURE_KEY]: meta.google.thoughtSignature } }),
-    ...(Object.keys(anthropic).length > 0 ? { [ANTHROPIC_OPTIONS_KEY]: anthropic } : {}),
-    ...(meta.openrouter === undefined ? {} : { [OPENROUTER_OPTIONS_KEY]: { [REASONING_DETAILS_KEY]: [...meta.openrouter.reasoningDetails] } }),
+    ...(meta.google === undefined ? {} : { [PROVIDER_OPTIONS_KEY.google]: { [PART_PROVENANCE_KEY.thoughtSignature]: meta.google.thoughtSignature } }),
+    ...(Object.keys(anthropic).length > 0 ? { [PROVIDER_OPTIONS_KEY.anthropic]: anthropic } : {}),
+    ...(meta.openrouter === undefined
+      ? {}
+      : { [PROVIDER_OPTIONS_KEY.openrouter]: { [PART_PROVENANCE_KEY.reasoningDetails]: [...meta.openrouter.reasoningDetails] } }),
   };
   return Object.keys(options).length > 0 ? options : undefined;
 }

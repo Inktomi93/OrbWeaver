@@ -37,7 +37,8 @@ import { embeddingCostOf } from "../wire/embedding-cost.ts";
 import { embeddingPrompt, fitToDim } from "../wire/embedding-input.ts";
 import { embeddingModelFor } from "./model.ts";
 
-const DIMENSIONS_REJECTED_RE = /dimensions/iu;
+/** An endpoint's refusal of the `dimensions` field, which the embed retries without it. */
+export const DIMENSIONS_REJECTED_RE = /dimensions/iu;
 const PROMPT_SCAFFOLD_RESERVE_TOKENS = 64;
 const DEFAULT_CHUNK_ITEMS = 128;
 const MS_PER_SEC = 1000;

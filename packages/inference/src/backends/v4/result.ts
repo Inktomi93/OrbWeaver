@@ -5,18 +5,16 @@
 
 import type { SharedV4ProviderMetadata, SharedV4Warning } from "@ai-sdk/provider";
 import type { ChatUsage, GenerationCapability, GenerationUsage, NestedUsage, ProviderId, ResolvedWarning } from "@orb/contracts/inference";
-import { cacheMinTokensOf, foldNestedUsage, foldTokenUsage, ratesFor } from "@orb/contracts/inference";
+import { cacheMinTokensOf, foldNestedUsage, foldTokenUsage, ratesFor, TOKENS_PER_MTOK } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
 import { z } from "zod";
 import type { ChatEvent, ChatResult, ResolvedChatKnobs, ResolvedSampling } from "#contract";
 import { finishReasonOfV4 } from "#contract";
 import type { ProviderLogger } from "#src/contract/http.ts";
 import type { MeasuredCost, ResultContext, StreamDrain } from "#src/contract/v4.ts";
+import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { adjustedKnobOf } from "#src/plan/sampling.ts";
 import { systemFingerprintOf, variantProviderMetadataOf } from "../wire/provider-metadata.ts";
-
-const TOKENS_PER_MTOK = 1_000_000;
-const OPENROUTER_KEY = "openrouter";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -101,7 +99,7 @@ export function measuredCostOf(
   providerMetadata: SharedV4ProviderMetadata | undefined,
   rawUsage: Readonly<Record<string, unknown>> | undefined,
 ): MeasuredCost | null {
-  const usage = providerMetadata?.[OPENROUTER_KEY]?.["usage"];
+  const usage = providerMetadata?.[PROVIDER_OPTIONS_KEY.openrouter]?.["usage"];
   if (!isRecord(usage)) {
     return null;
   }

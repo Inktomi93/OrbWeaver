@@ -8,6 +8,7 @@ import { generationOf, generationReadOf, ProviderError } from "#contract";
 import type { ComposedTurn, ComposeRefusal } from "#src/contract/compose.ts";
 import type { WitnessLog } from "#src/contract/http.ts";
 import type { WirePlan } from "#src/contract/v4.ts";
+import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
 import { composeRefusalError, composeTurn } from "#src/plan/compose.ts";
 import { structuredChatResult } from "#src/plan/reply.ts";
@@ -28,7 +29,7 @@ import { effortWordOf } from "../wire/applied-effort.ts";
 import { CHAT_REQUEST_WITNESS, requestFieldWarnings } from "../wire/chat-request-witness.ts";
 import { foldWitnesses, hasAnswer, witnessBook } from "../wire/unmodelled-witness.ts";
 import { witnessUnmodelledGoogleParts } from "./frames.ts";
-import { GOOGLE_KEY, googleModelId, googleProviderFor } from "./model.ts";
+import { googleModelId, googleProviderFor } from "./model.ts";
 import { googleOptions } from "./options.ts";
 import { googleRefusalOf } from "./refusal.ts";
 import { googleServedModelOf, googleTokenDetailsOf, googleTokenUsageOf } from "./usage.ts";
@@ -148,7 +149,7 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
     throw classify(err);
   });
   warnings.push(...sdkWarnings(drain.warnings));
-  const thinking = options.providerOptions?.[GOOGLE_KEY]?.["thinkingConfig"];
+  const thinking = options.providerOptions?.[PROVIDER_OPTIONS_KEY.google]?.["thinkingConfig"];
   let appliedEffort: ChatResult["appliedEffort"] = null;
   if (isJsonObject(thinking)) {
     appliedEffort = thinking["thinkingBudget"] === 0 ? "none" : effortWordOf(thinking["thinkingLevel"]);
@@ -166,7 +167,7 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
   const folded = toChatResult(refusal === null ? drain : filteredFinish(drain), {
     model: connection.model,
     providerId: connection.providerId,
-    providerMetadataKey: GOOGLE_KEY,
+    providerMetadataKey: PROVIDER_OPTIONS_KEY.google,
     generation,
     maxOutputTokens: knobs.maxOutputTokens,
     startedAt,

@@ -27,6 +27,7 @@ import type { ProviderLogger } from "#src/contract/http.ts";
 import type { StructuredPlan } from "#src/contract/structured.ts";
 import type { StreamDrain, WirePlan } from "#src/contract/v4.ts";
 import type { ExplicitCachePlan } from "#src/contract/wire.ts";
+import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
 import { composeRefusalError, composeTurn } from "#src/plan/compose.ts";
 import { ANTHROPIC_OFF_THINKING } from "#src/plan/reasoning.ts";
@@ -54,7 +55,7 @@ import type { WitnessBook } from "../wire/unmodelled-witness.ts";
 import { foldWitnesses, hasAnswer, refuseWitnessedCut, witnessBook } from "../wire/unmodelled-witness.ts";
 import { anthropicEventStream } from "./events.ts";
 import { anthropicExtras } from "./extras.ts";
-import { ANTHROPIC_KEY, anthropicModelFor } from "./model.ts";
+import { anthropicModelFor } from "./model.ts";
 import { refusalEventOf } from "./refusal.ts";
 
 /** `wireMeta` → the per-row anthropic provider options: on a mid-history system row the `clearAt` (only when
@@ -72,7 +73,7 @@ function rowOptionsFor(generation: GenerationCapability, warnings: ResolvedWarni
       warnings.push({ code: "dynamic_context_demoted", message: "clearAt ignored: the curated row does not advertise the clear-at beta for this model" });
       return;
     }
-    return { [ANTHROPIC_KEY]: { clearAt: meta.clearAt } satisfies AnthropicSystemMessageProviderOptions };
+    return { [PROVIDER_OPTIONS_KEY.anthropic]: { clearAt: meta.clearAt } satisfies AnthropicSystemMessageProviderOptions };
   };
 }
 
@@ -111,7 +112,7 @@ const OFF_THINKING_TYPES: readonly unknown[] = Object.values(ANTHROPIC_OFF_THINK
  *  so every drop names a prefix edit to find; the per-turn count rides the record's provider sidecar
  *  (`thinkingDropped`). Paths only, never content. */
 function raiseThinkingDrops(log: ProviderLogger, drain: StreamDrain, turnId: string, model: string): void {
-  const paths = prefixBindingDropsOf(drain.providerMetadata?.[ANTHROPIC_KEY]) ?? [];
+  const paths = prefixBindingDropsOf(drain.providerMetadata?.[PROVIDER_OPTIONS_KEY.anthropic]) ?? [];
   if (paths.length > 0) {
     log.emit("error", "provider.thinking_dropped", { turnId, model, dropped: paths.length, paths });
   }
@@ -125,7 +126,7 @@ function raiseThinkingDrops(log: ProviderLogger, drain: StreamDrain, turnId: str
  *  5m tool marker ahead of a 1h system or history marker is exactly the order the API forbids. */
 function toolCacheOptions(generation: GenerationCapability, cachePlan: ExplicitCachePlan | null, hasTools: boolean): SharedV4ProviderOptions | undefined {
   return hasTools && cachePlan !== null && generation.turns?.explicitPromptCache === true
-    ? { [ANTHROPIC_KEY]: { cacheControl: { ...cachePlan.directive } } satisfies AnthropicLanguageModelOptions }
+    ? { [PROVIDER_OPTIONS_KEY.anthropic]: { cacheControl: { ...cachePlan.directive } } satisfies AnthropicLanguageModelOptions }
     : undefined;
 }
 
@@ -181,7 +182,7 @@ function anthropicOptions(
       knobs.maxOutputTokens,
     ),
     ...plannedOptions(plan, { cacheLastTool: toolCache }),
-    providerOptions: { [ANTHROPIC_KEY]: anthropic },
+    providerOptions: { [PROVIDER_OPTIONS_KEY.anthropic]: anthropic },
   };
 }
 
@@ -194,7 +195,7 @@ function isJsonObject(value: unknown): value is JSONObject {
  *  `minimal` the SDK vocabulary dropped, an adaptive turn with no dial) ⇒ `null` — the model reasoned at its own
  *  default, which is unrecorded. */
 function appliedEffortOf(options: Pick<LanguageModelV4CallOptions, "providerOptions">): EffortLevel | null {
-  const anthropic = options.providerOptions?.[ANTHROPIC_KEY];
+  const anthropic = options.providerOptions?.[PROVIDER_OPTIONS_KEY.anthropic];
   const thinking = anthropic?.["thinking"];
   if (isJsonObject(thinking) && OFF_THINKING_TYPES.includes(thinking["type"])) {
     return "none";
@@ -342,7 +343,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
   // breakpoint the option builder is about to place (Anthropic's per-request breakpoint budget is small).
   const toolCache = toolCacheOptions(generation, cachePlan, req.tools !== undefined && req.tools.length > 0);
   const cache = placeCache({ plan, req, cachePlan, generation, log, toolBlocks: toolCache === undefined ? 0 : 1, automaticCache });
-  const prompt = withMessageOptions(plan.prompt, ANTHROPIC_KEY, cache.patches);
+  const prompt = withMessageOptions(plan.prompt, PROVIDER_OPTIONS_KEY.anthropic, cache.patches);
   const options = anthropicOptions(req, composed, warnings, { toolCache, automaticCache });
   const call: AnthropicCall = {
     connection,
@@ -417,7 +418,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
   const folded = toChatResult(drain, {
     model: connection.model,
     providerId: connection.providerId,
-    providerMetadataKey: ANTHROPIC_KEY,
+    providerMetadataKey: PROVIDER_OPTIONS_KEY.anthropic,
     generation,
     maxOutputTokens: knobs.maxOutputTokens,
     startedAt,

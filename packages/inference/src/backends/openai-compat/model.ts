@@ -26,6 +26,7 @@ import type { Resolved } from "#contract";
 import { ProviderError } from "#contract";
 import type { ModelCall, ShapeArgs } from "#src/contract/openai-backend.ts";
 import type { WrapFetchArgs } from "#src/contract/v4.ts";
+import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
 import { samplerBodyKeys } from "#src/plan/sampling.ts";
 import { userOwnedBodyKeys } from "#src/plan/turns.ts";
@@ -77,7 +78,6 @@ function fetchArgs(call: ModelCall, shapeBody: WrapFetchArgs["shapeBody"]): Wrap
 
 /** The key `@ai-sdk/openai` reads its `providerOptions` from and files its vendor metadata under; it takes no
  *  overridable `name`, so every row it builds shares this one. */
-export const OPENAI_PROVIDER_KEY = "openai";
 
 /** The `providerOptions` key the openai-compatible SDK reads for a provider named `name`. The SDK
  *  accepts BOTH the raw name and its camel form, but pushes a `deprecated` warning on EVERY call when the
@@ -91,7 +91,7 @@ function providerOptionsKey(providerId: ProviderId): string {
 /** The key a chat route's `providerOptions` are written under and its vendor metadata is read back from: the
  *  vendor package's fixed key for the `openai` dialect, the row's own camel id for the compatible package. */
 export function sdkKeyOf(connection: Pick<Resolved, "providerId" | "dialect">): string {
-  return connection.dialect === "openai" ? OPENAI_PROVIDER_KEY : providerOptionsKey(connection.providerId);
+  return connection.dialect === "openai" ? PROVIDER_OPTIONS_KEY.openai : providerOptionsKey(connection.providerId);
 }
 
 /** The row's base URL, which the resolve guarantees for an HTTP wire; a `null` here is an operator error. */
