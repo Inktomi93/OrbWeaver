@@ -51,7 +51,7 @@ import biomeConfig from "./biome.json" with { type: "json" };
 import { appearanceChannelVocabulary } from "./packages/client/appearance-channel.build.ts";
 import { BROWSER_TARGETS, HARMLESS_WHEN_UNSUPPORTED, POLYFILLED_BUILTINS } from "./packages/client/browser-targets.ts";
 import { OWNER_CSS_SHELL_CLASSES } from "./packages/client/owner-css-surface.ts";
-import { inferenceAreas } from "./tooling/src/eslint/inference-tiers.ts";
+import { INFERENCE_AREAS } from "./tooling/src/eslint/inference-tiers.ts";
 import { PRINCIPAL_RULES } from "./tooling/src/eslint/principal.ts";
 import {
   CHAT_ART_GATE_RESTRICTION,
@@ -811,7 +811,7 @@ const TYPE_FORWARD_SYNTAX = [
   "ExportNamedDeclaration[exportKind='value'][source] > ExportSpecifier[exportKind='type']",
 ].map((selector) => ({ selector, message: TYPE_FORWARD_MESSAGE }));
 // The inference doors: every `index.ts`, and each file directly under a grouping area, which is its own module.
-const INFERENCE_DOORS = ["packages/inference/src/**/index.ts", `packages/inference/src/{${inferenceAreas("grouping").join(",")}}/*.ts`];
+const INFERENCE_DOORS = ["packages/inference/src/**/index.ts", `packages/inference/src/{${INFERENCE_AREAS.grouping.join(",")}}/*.ts`];
 // The packaged-FFmpeg probe runs only from `entry/check-media.ts` at install and image build, before any app secret is
 // loaded, and the image copies that file without the env foundation it would need to import.
 const CHILD_ENV_EXEMPT_HOME = homes("packages/server/src/infra/media/runtime/index.ts");

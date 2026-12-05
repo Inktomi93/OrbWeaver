@@ -4,7 +4,7 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
-import { INFERENCE_AREAS } from "../../.dependency-cruiser.ts";
+import { INFERENCE_AREAS } from "../../tooling/src/eslint/inference-tiers.ts";
 import { cruiseRules, fires, unresolvable } from "./_native-cruise.ts";
 
 const RULE = "package-subpath-crossing";
@@ -19,7 +19,7 @@ const REAL_AREAS = readdirSync(join(import.meta.dirname, "../..", SRC), { withFi
   .map((entry) => entry.name);
 
 test("every real area is classified once and no classified area is missing from the tree", () => {
-  const classified = [...INFERENCE_AREAS.grouping, ...INFERENCE_AREAS.directory];
+  const classified = Object.values(INFERENCE_AREAS).flat();
   expect(REAL_AREAS.length).toBeGreaterThan(0);
   expect(classified.toSorted(byName)).toEqual(REAL_AREAS.toSorted(byName));
 });

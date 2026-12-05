@@ -8,10 +8,14 @@
 // per-axis planners are doors too: a caller names the planner it needs, so `plan/index.ts` would be a hand-kept list
 // (ADR 0015's ruled third exception).
 
+// The module shapes an inference area takes.
+const INFERENCE_AREA_SHAPES = ["grouping", "directory"] as const;
+type InferenceAreaShape = (typeof INFERENCE_AREA_SHAPES)[number];
+
 /** One inference area, its module shape and, where its tier needs one, the reason the tier holds. */
-export interface InferenceTier {
+interface InferenceTier {
   readonly area: string;
-  readonly shape: "grouping" | "directory";
+  readonly shape: InferenceAreaShape;
   readonly comment?: string;
 }
 
@@ -28,5 +32,10 @@ export const INFERENCE_TIERS = [
   { area: "contract", shape: "grouping" },
 ] as const satisfies readonly InferenceTier[];
 
-/** The areas of one module shape, in tier order. */
-export const inferenceAreas = (shape: InferenceTier["shape"]): string[] => INFERENCE_TIERS.filter((tier) => tier.shape === shape).map(({ area }) => area);
+const areasShaped = (shape: InferenceAreaShape): string[] => INFERENCE_TIERS.filter((tier) => tier.shape === shape).map(({ area }) => area);
+
+/** The inference areas of each module shape, in tier order. */
+export const INFERENCE_AREAS = {
+  grouping: areasShaped("grouping"),
+  directory: areasShaped("directory"),
+} as const satisfies Record<InferenceAreaShape, string[]>;

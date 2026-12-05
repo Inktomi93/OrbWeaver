@@ -22,7 +22,7 @@ const DIALOG = "JSXOpeningElement[name.name=/^(ConfirmDialog|ModelRunConfirmDial
 const UNDO =
   "CallExpression[callee.object.name='notify'] > ObjectExpression.arguments > Property[key.name='action'] > ObjectExpression:has(> Property[key.name='label'][value.value='Undo']):has(> Property[key.name='onClick'])";
 const MESSAGE = "A control that destroys data needs its own confirmation or undo (docs/law/client-architecture-state-and-gates.md §14).";
-export const CONFIRMED_HOME = /\/packages\/client\/src\/components\/confirmed-action\.ts$/u;
+export const CONFIRMED_HOME = "/packages/client/src/components/confirmed-action.ts";
 const CONFIRMED_TYPE = "ConfirmedAction";
 // biome-ignore lint/suspicious/noBitwiseOperators: TypeScript TypeFlags is a compiler-owned bitfield.
 export const UNPROVEN = ts.TypeFlags.Any | ts.TypeFlags.Unknown | ts.TypeFlags.Never;
@@ -34,7 +34,7 @@ export function confirmedType(program: ts.Program, checker: ts.TypeChecker): ts.
   if (cached !== undefined) {
     return cached;
   }
-  const source = program.getSourceFiles().find(({ fileName }) => fileName.endsWith("/packages/client/src/components/confirmed-action.ts"));
+  const source = program.getSourceFiles().find(({ fileName }) => fileName.endsWith(CONFIRMED_HOME));
   const symbol = source === undefined ? undefined : checker.getSymbolAtLocation(source)?.exports?.get(ts.escapeLeadingUnderscores(CONFIRMED_TYPE));
   const type = symbol === undefined ? null : checker.getDeclaredTypeOfSymbol(symbol);
   confirmedCache.set(program, type);

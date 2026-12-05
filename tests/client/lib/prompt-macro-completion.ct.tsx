@@ -28,6 +28,15 @@ test("typing {{c lists each category once and logs no duplicate-key error", asyn
   expect(errors.filter((text) => text.includes("same key"))).toEqual([]);
 });
 
+test("a block macro reached through search inserts its whole pair with the caret in the body", async ({ mount, page }) => {
+  const component = await mount<typeof BuiltinMacroCompletionStory>(STORY);
+  const field = component.getByRole("textbox", { name: "Macro field", exact: true });
+  await field.pressSequentially("{{upperc");
+  await page.locator('[data-slot="macro-textarea-option"]', { hasText: "{{uppercase}}" }).click();
+  await expect(field).toHaveValue("{{uppercase}}{{/uppercase}}");
+  expect(await field.evaluate((node: HTMLTextAreaElement) => node.selectionStart)).toBe("{{uppercase}}".length);
+});
+
 test("ArrowDown walks the options in the order they are drawn", async ({ mount }) => {
   const component = await mount<typeof BuiltinMacroCompletionStory>(STORY);
   const field = component.getByRole("textbox", { name: "Macro field", exact: true });
