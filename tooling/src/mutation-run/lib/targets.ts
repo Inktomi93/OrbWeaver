@@ -35,6 +35,14 @@ export const MUTATION_TARGETS: readonly MutationTarget[] = [
     file: "packages/inference-next/src/identity/model-key.ts",
     reason: "the one model-key fold every fact lookup reads: each fold rule, each spelling it leaves alone, and the distinct pairs it must never merge",
   },
+  {
+    file: "packages/inference-next/src/capability/record.ts",
+    reason: "the capability fact record: each leaf at its declared granularity, every attempt and its winner, and the marks derived from them",
+  },
+  {
+    file: "packages/inference-next/src/capability/synthesize.ts",
+    reason: "the capability fold: the tier order, the catalog miss, the budget-mode exception and the two derived leaves",
+  },
   { file: "packages/server/src/domain/chat/context.ts", reason: "the chat context and the subsystem ops it binds" },
   { file: "packages/server/src/domain/buddy/substrate/context.ts", reason: "the copy, trim and compaction arithmetic every step reads" },
   {

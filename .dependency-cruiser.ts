@@ -1006,6 +1006,10 @@ const TEST_CONSTANT_HOMES = {
     "fetchOpenRouterCatalog: the keyless catalog read its suite drives over a scripted list, whose per-row skip report no inference door forwards",
   "packages/inference-next/src/identity/model-key.ts":
     "modelKeyOf, sameModel and findModel: the model-key fold its unit, property and mutation suites drive over every spelling, which no inference door forwards because nothing outside the package keys a model",
+  "packages/inference-next/src/capability/record.ts":
+    "the fact record, its per-block types and projection, and restate, factsOf, attemptsAt, winnerAt and wireSourceOf: the record's type case, leaf walk, round-trip property and mutation suites name the internal record, which no inference door forwards until the swap",
+  "packages/inference-next/src/capability/synthesize.ts":
+    "synthesizeCapability and Evidence: the fold the record and mutation suites drive over stated evidence, whose record no inference door forwards until the swap",
   "packages/inference-next/src/contract/identity.ts":
     "RouteKey and RouteScope: the route key's shape the identity type case proves is a record and never a string, which no inference door forwards",
   "packages/inference-next/src/contract/catalog-keys.ts":
