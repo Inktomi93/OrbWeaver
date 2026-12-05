@@ -97,7 +97,7 @@ function readPresetFile({ fileText, fileName }: Pick<ImportPresetFileParams, "fi
       file: { bytes: new TextEncoder().encode(fileText) },
       name: orb.name,
       ...configCounts(orb.config),
-      leftOut: [],
+      leftOut: orb.leftOut.map(clippedLeftOut),
       clamped: [],
       regexScripts: carried?.scripts ?? [],
       refusedScripts: carried?.refused ?? [],

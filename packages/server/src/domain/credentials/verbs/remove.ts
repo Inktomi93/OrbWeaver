@@ -2,13 +2,13 @@
 // `requireOwned` load (not-owned collapses to `CredentialsNotFoundError`); then a plain DELETE. The ONE FK
 // that references credential rows, `user_connections.credential_id`, is SET NULL (schema/connection.ts), so a
 // connection on the removed key survives and reads `no-connection` at send until re-keyed.
-// The owner's runtime state for the key's wire is released only when no other key on that wire remains: two
-// agent-sdk keys share one CLI config directory. Both wires come from `providerWire`, not the registry, so a
-// key on a disabled plugin's provider still names its wire.
+// The runtime directory the key's children ran in is released unless another of the owner's keys runs in it
+// (`releaseUnsharedRuntimeScope`, D372).
 
 import type { RemoveCredentialParams } from "../contract/params.ts";
 import type { CredentialContext, CredentialsService } from "../contract/service.ts";
-import { deleteOwnedCredential, fetchOwnedCredential, listOwnedCredentials } from "../persistence/queries.ts";
+import { deleteOwnedCredential, fetchOwnedCredential } from "../persistence/queries.ts";
+import { releaseUnsharedRuntimeScope } from "../persistence/runtime-scope.ts";
 import { requireOwned } from "../substrate/credential-not-found.ts";
 
 export function createRemove(ctx: CredentialContext): CredentialsService["remove"] {
@@ -17,13 +17,7 @@ export function createRemove(ctx: CredentialContext): CredentialsService["remove
     const { credentialId } = params;
     const removed = requireOwned(await fetchOwnedCredential(ctx.db, ownerId, credentialId), credentialId);
     await deleteOwnedCredential(ctx.db, ownerId, credentialId);
-    const wire = await ctx.providerWire(removed.provider, ownerId);
-    if (wire !== undefined) {
-      const remainingWires = await Promise.all((await listOwnedCredentials(ctx.db, ownerId)).map((row) => ctx.providerWire(row.provider, ownerId)));
-      if (!remainingWires.includes(wire)) {
-        ctx.releaseRuntimeState(ownerId, wire);
-      }
-    }
+    await releaseUnsharedRuntimeScope(ctx, ownerId, removed);
     await ctx.audit({ actorUserId: ownerId, action: "credential.remove", entityType: "credential", entityId: credentialId }, ctx.now());
     ctx.emitUserEvent(ownerId, { type: "credentialsChanged" });
   };

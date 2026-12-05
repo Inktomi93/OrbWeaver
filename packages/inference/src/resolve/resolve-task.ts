@@ -272,7 +272,7 @@ async function warmFor(
     return;
   }
   if (providerWire(provider) === "agent-sdk") {
-    await ctx.warmAgentSdk({ ownerId: connection.ownerId, credential });
+    await ctx.warmAgentSdk({ ownerId: connection.ownerId, credential, provider });
     return;
   }
   if (providerDialect(provider) === "openrouter") {

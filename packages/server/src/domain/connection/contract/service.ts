@@ -18,10 +18,11 @@ import type {
   ConnectionBinding,
   ConnectionDraftCheck,
   ConnectionView,
-  CredentialOwned,
   EmbedSpaceChangePreview,
   JudgeBuddyModelOp,
   ModelListing,
+  OwnedCredentialProvider,
+  ProviderAuth,
   ProviderId,
   ReleaseBuddyRoleOp,
   ResolveChatCapabilityOp,
@@ -83,8 +84,9 @@ export interface ConnectionContext {
   /** THE runtime (`createInferenceRuntime`) — resolution, catalogs, diagnostics and the registry execute there. */
   readonly runtime: InferenceRuntime;
   readonly audit: (entry: AuditEntry, at: number) => Promise<void>;
-  /** Does the caller hold this credential row? Bound to the credentials domain (only it reads its table). */
-  readonly credentialOwned: CredentialOwned;
+  /** The provider the caller's credential row was saved for, or undefined when it is not theirs. Bound to the credentials
+   *  domain (only it reads its table). */
+  readonly ownedCredentialProvider: OwnedCredentialProvider;
   /** Rename the caller's key from `from` to `to` when it still carries `from`. Bound to the credentials domain. */
   readonly relabelCredential: RelabelCredentialOp;
   /** Does any user's saved key, across every owner, still name this provider id? Bound to the credentials domain. Only
@@ -197,15 +199,22 @@ export interface ConnectionService {
   readonly agentCatalog: (params: AgentConnectionCatalogParams) => Promise<AgentConnectionCatalog>;
 }
 
+/** A provider definition's leading wire and its sign-in, the pair a key's runtime directory scope is read from. */
+export interface ClaimedProviderSignIn {
+  readonly wire: Wire;
+  readonly auth: ProviderAuth;
+}
+
 /** Runtime persistence ports; the snapshot adapter delegates storage to the settings owner. */
 export interface ConnectionPorts {
   readonly connections: ConnectionStore;
   readonly bindings: BindingStore;
   readonly providerStore: ProviderStore;
   readonly snapshotStore: SnapshotStore;
-  /** The wire of the definition an owner claimed for a plugin provider id, served or tombstoned; the registry
-   *  serves only enabled installs, so the credentials domain reads a disabled plugin provider's wire here. */
-  readonly claimedProviderWire: (providerId: ProviderId, ownerId: UserId) => Promise<Wire | undefined>;
+  /** The leading route's wire and the sign-in of the definition an owner claimed for a plugin provider id, served or
+   *  tombstoned; the registry serves only enabled installs, so the credentials domain reads a disabled plugin
+   *  provider's sign-in here. */
+  readonly claimedProviderSignIn: (providerId: ProviderId, ownerId: UserId) => Promise<ClaimedProviderSignIn | undefined>;
 }
 
 export interface ConnectionPortsDeps {

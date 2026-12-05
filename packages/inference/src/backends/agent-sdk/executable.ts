@@ -2,7 +2,7 @@
 // This SDK version ships the CLI inside its own bundle (`extractFromBunfs`, no `cli.js` on disk) and spawns
 // it itself unless `pathToClaudeCodeExecutable` overrides the path, so the honest probe is module
 // resolution of the SDK entry — the path the runtime is launched from. `null` ⇒ the wire is not built and
-// every `claude-sub` row reads `runtime-missing` (§5.3a), never a spawn that fails later.
+// every agent-sdk row reads `runtime-missing` (§5.3a), never a spawn that fails later.
 
 import { createRequire } from "node:module";
 
@@ -10,7 +10,7 @@ const SDK_PACKAGE = "@anthropic-ai/claude-agent-sdk";
 const MODULE_NOT_FOUND = "MODULE_NOT_FOUND";
 
 function resolveClaudeExecutable(): string | null {
-  // A module-resolution miss is the answer: null leaves the wire unbuilt and every `claude-sub` row reads
+  // A module-resolution miss is the answer: null leaves the wire unbuilt and every agent-sdk row reads
   // `runtime-missing`. Any other throw is a fault.
   try {
     return createRequire(import.meta.url).resolve(SDK_PACKAGE);

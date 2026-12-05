@@ -11,8 +11,8 @@ import type { ProviderScrubSet } from "./errors.ts";
 import type { Resolved } from "./resolved.ts";
 
 /** What every diagnostic round-trip takes: the probe, the credit read, the endpoint inspector (the ACTUAL shaped
- *  request, headers redacted, plus the raw response) and the subscription auth verify (a tiny SDK turn under THIS
- *  user's claude-sub row). */
+ *  request, headers redacted, plus the raw response) and the agent-sdk sign-in verify (a tiny SDK turn under THIS
+ *  user's agent-sdk row). */
 export interface DiagnosticRequestCommon {
   readonly connection: Resolved;
   readonly signal: AbortSignal;

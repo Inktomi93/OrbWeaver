@@ -217,8 +217,8 @@ const SEND_UNAVAILABLE_REASON: Record<SendRefusalKey, string> = {
   "host-key-revoked": HOST_KEY_REVOKED_COPY,
   // The bound endpoint row's server did not answer its reachability probe (or a wake timed out).
   "endpoint-unreachable": "Can't reach your model's server. It may be down.",
-  // A `claude-sub` row on a deployment where the Claude runtime does not resolve (§5.3a).
-  "runtime-missing": "The Claude subscription runtime isn't installed on this server. Pick another connection to send.",
+  // An agent-sdk row on a deployment where the Claude runtime does not resolve (§5.3a).
+  "runtime-missing": "The Claude runtime isn't installed on this server. Pick another connection to send.",
   // The bound row has `allowBackground` off and the task runs unattended (§5.3a).
   "background-refused": "Your connection doesn't allow background work. Enable it in Settings → Connections.",
   // The bound row's model cannot meet the task's requirement (a text-only model bound to chat with images, …).

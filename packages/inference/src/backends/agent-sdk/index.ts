@@ -1,5 +1,6 @@
-// The `agent-sdk` wire's sealed backend (§8.4): the subscription's bundled Claude runtime, per user, token
-// arm only. Serves chat / summarize / structured + `verifyAuth` + the daemon catalog (`listModels`).
+// The `agent-sdk` wire's sealed backend (§8.4): the bundled Claude runtime, per user, signed in with the
+// connection's own subscription token or Anthropic API key (D372). Serves chat / summarize / structured + `verifyAuth`
+// + the daemon catalog (`listModels`).
 // The SDK is this backend's PRIVATE dep — it never leaks upward (D8). Registration of the wire is "the bundled
 // `claude` executable resolves" (`deps.env.claudeExecutable`), decided by the registry, not here.
 
@@ -28,13 +29,12 @@ import { resolvedScrubSet } from "../http/sanitize.ts";
 import { createImageNormalizer, passthroughImageNormalizer } from "../wire/image-normalize.ts";
 import { bareCatalogEntry, failedListing, listingOf } from "../wire/model-listing.ts";
 import { fetchAgentSdkModels, verifyAuth } from "./catalog.ts";
-import { buildClaudeSdkEnv } from "./env.ts";
+import { buildClaudeSdkEnv, claudeChildCredential } from "./env.ts";
 import { createAgentSdkExecution } from "./execution.ts";
 import { createAgentSdkLog } from "./log.ts";
 import { runChatTurn } from "./runner.ts";
 import { SessionCache } from "./session/index.ts";
 
-const CLAUDE_TOOL = "claude";
 const CLAUDE_SUB_PROVIDER_ID = providerIdSchema.parse("claude-sub");
 
 function isSessionStore(value: unknown): value is SessionStore {
@@ -50,13 +50,15 @@ export function agentSdkCatalogEntry(row: AgentSdkModel): ModelCatalogEntry {
 export function createAgentSdkBackend(deps: AgentSdkBackendDeps): AgentSdkBackend {
   const sessions = new SessionCache(deps.log, isSessionStore(deps.agentSdk.sessionStore) ? deps.agentSdk.sessionStore : undefined, deps.agentSdk.sessionWriter);
   const normalizeImageBytes: NormalizeImageBytes = deps.imageToPng !== undefined ? createImageNormalizer(deps.imageToPng) : passthroughImageNormalizer;
-  const childEnv = (connection: SpawnIdentity, overrides?: ClaudeRuntimeOverrides): Record<string, string | undefined> =>
-    buildClaudeSdkEnv({
+  const childEnv = (connection: SpawnIdentity, overrides?: ClaudeRuntimeOverrides): Record<string, string | undefined> => {
+    const { credential, scope } = claudeChildCredential(connection);
+    return buildClaudeSdkEnv({
       hostEnv: deps.env.hostEnvAllowlist(),
-      token: connection.credential.secret ?? "",
-      configDir: deps.userRuntimeDir(connection.ownerId, CLAUDE_TOOL),
+      credential,
+      configDir: deps.userRuntimeDir(connection.ownerId, scope),
       ...(overrides !== undefined ? { overrides } : {}),
     });
+  };
   const executeQuery = deps.agentSdk.query ?? query;
   const execution = createAgentSdkExecution({
     query: executeQuery,

@@ -1,5 +1,5 @@
 import type { SessionKey, SessionStore, SessionStoreEntry } from "@anthropic-ai/claude-agent-sdk";
-import type { AgentSdkModel, ProviderId } from "@orb/contracts/inference";
+import type { AgentSdkAuth, AgentSdkModel, ProviderId } from "@orb/contracts/inference";
 import type { EffortLevel } from "@orb/contracts/preset";
 import type { ChatId, ModelId } from "@orb/kit/ids";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
@@ -39,12 +39,18 @@ export type ClaudeRuntimeOverrides = {
   | { disableAutoCompact?: false | undefined; maxContextTokens?: number | undefined; autoCompactPct?: number | undefined }
 );
 
+/** The connection's credential as the child carries it: the `auth` its row names and that row's one secret (D372). */
+export interface ClaudeChildCredential {
+  readonly auth: AgentSdkAuth;
+  readonly secret: string;
+}
+
 export interface ClaudeSdkEnvArgs {
   /** The child-env allowlist source (`deps.env.hostEnvAllowlist()`), narrowed here to the supported keys. */
   readonly hostEnv: Readonly<Record<string, string>>;
-  /** The user's pasted `claude setup-token` — the connection's resolved secret. */
-  readonly token: string;
-  /** `<USER_RUNTIME_DIR>/<ownerId>/claude` — the runtime's writable state, per user. */
+  /** The connection's resolved credential; the builder writes it under its auth's one variable and unsets the rest. */
+  readonly credential: ClaudeChildCredential;
+  /** The runtime's writable state: the owner's subscription directory, or the API-key credential's own (`ClaudeRuntimeScope`). */
   readonly configDir: string;
   readonly overrides?: ClaudeRuntimeOverrides | undefined;
 }

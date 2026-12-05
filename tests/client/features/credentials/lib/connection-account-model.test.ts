@@ -1,4 +1,7 @@
-// The sign-in verdict reads the backend and key source the check reached, so a reply from the wrong route is not "signed in".
+// The sign-in verdict reads the backend and key source the check reached, so a reply from the wrong route or under another
+// credential than the row's own sign-in is not "signed in".
+import type { AgentSdkAuth } from "@orb/contracts/inference";
+import { AGENT_SDK_AUTHS } from "@orb/contracts/inference";
 import { ANTHROPIC_API_KEY_ENV } from "@orb/contracts/preset";
 import type { VerifyAuthResult } from "@orb/contracts/providers";
 import { FIRST_PARTY_API_PROVIDER } from "@orb/contracts/providers";
@@ -13,25 +16,33 @@ const HEALTHY: VerifyAuthResult = {
   account: { email: "owner@example.test", subscriptionType: "max", apiProvider: FIRST_PARTY_API_PROVIDER },
 };
 
+// Each sign-in's own key source, and the other sign-in's, which must not read as healthy on this row.
+const KEY_SOURCES: Readonly<Record<AgentSdkAuth, { readonly own: string; readonly other: string }>> = {
+  oauthToken: { own: "none", other: ANTHROPIC_API_KEY_ENV },
+  apiKey: { own: ANTHROPIC_API_KEY_ENV, other: "none" },
+};
+
 test("a first-party subscription sign-in reads healthy with its account", () => {
-  expect(signInVerdict(HEALTHY)).toEqual({ ok: true, title: "Signed in to the Claude subscription.", detail: "owner@example.test · max" });
-  expect(signInVerdict({ ...HEALTHY, apiKeySource: "oauth" }).ok).toBe(true);
+  expect(signInVerdict("oauthToken", HEALTHY)).toEqual({ ok: true, title: "Signed in to the Claude subscription.", detail: "owner@example.test · max" });
+  expect(signInVerdict("oauthToken", { ...HEALTHY, apiKeySource: "oauth" }).ok).toBe(true);
+});
+
+test.each(AGENT_SDK_AUTHS)("a %s row reads healthy only under its own key source, and names any other", (auth) => {
+  const { own, other } = KEY_SOURCES[auth];
+  expect(signInVerdict(auth, { ...HEALTHY, apiKeySource: own }).ok).toBe(true);
+  const stray = signInVerdict(auth, { ...HEALTHY, apiKeySource: other });
+  expect(stray.ok).toBe(false);
+  expect(stray.detail).toContain(`"${other}"`);
 });
 
 test("a reply from a non-first-party backend names the backend and does not read signed in", () => {
-  const verdict = signInVerdict({ ...HEALTHY, account: { ...HEALTHY.account, apiProvider: "bedrock" } });
+  const verdict = signInVerdict("oauthToken", { ...HEALTHY, account: { ...HEALTHY.account, apiProvider: "bedrock" } });
   expect(verdict.ok).toBe(false);
   expect(verdict.title).not.toContain("Signed in");
   expect(verdict.detail).toContain('"bedrock"');
 });
 
-test("an unexpected credential source is named and does not read signed in", () => {
-  const verdict = signInVerdict({ ...HEALTHY, apiKeySource: ANTHROPIC_API_KEY_ENV });
-  expect(verdict.ok).toBe(false);
-  expect(verdict.detail).toContain(`"${ANTHROPIC_API_KEY_ENV}"`);
-});
-
 test("an absent account probe does not flag a backend nobody reported", () => {
   const { account: _probeFailed, ...bare } = HEALTHY;
-  expect(signInVerdict(bare)).toEqual({ ok: true, title: "Signed in to the Claude subscription.", detail: null });
+  expect(signInVerdict("oauthToken", bare)).toEqual({ ok: true, title: "Signed in to the Claude subscription.", detail: null });
 });

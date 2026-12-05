@@ -5,16 +5,16 @@
 // Also the `verifyAuth` diagnostic — ONE trivial prompt through the SAME firewall a real turn uses.
 
 import type { AccountInfo, ApiKeySource, ModelInfo, Query } from "@anthropic-ai/claude-agent-sdk";
-import type { AgentSdkModel } from "@orb/contracts/inference";
+import type { AgentSdkAuth, AgentSdkModel } from "@orb/contracts/inference";
 import { agentSdkModelSchema } from "@orb/contracts/inference";
 import type { VerifyAuthAccount, VerifyAuthResult } from "@orb/contracts/providers";
-import { FIRST_PARTY_API_PROVIDER, SUBSCRIPTION_KEY_SOURCES, verifyAuthAccountSchema } from "@orb/contracts/providers";
-import { errorMessage } from "@orb/kit/error-message";
+import { AGENT_SDK_KEY_SOURCES, FIRST_PARTY_API_PROVIDER, verifyAuthAccountSchema } from "@orb/contracts/providers";
 import type { AgentSdkQueryLease, DiagnosticRequestCommon, ProviderScrubSet, SpawnIdentity } from "#contract";
 import { ProviderError } from "#contract";
 import type { AgentSdkDeps, AgentSdkLog } from "#src/contract/agent-sdk-backend.ts";
 import { resolvedScrubSet, sanitizeApiError } from "../http/sanitize.ts";
 import { redactSecretsFromText } from "../wire/openai-body.ts";
+import { claudeChildCredential } from "./env.ts";
 import { disciplineOptions } from "./translate.ts";
 import { assertSdkMessageRead, isQueryAbort } from "./wire-read.ts";
 
@@ -24,11 +24,11 @@ const INTERRUPT_TIMEOUT_MS = 2000;
 const VERIFY_PROMPT = "Reply with exactly the two characters: ok";
 const ACCOUNT_INFO_PROBE_TIMEOUT_MS = 2000;
 
-// The client reads a sign-in as healthy by these two contract values, over strings it cannot type against the SDK. Typing them
+// The client reads a sign-in as healthy by these contract values, over strings it cannot type against the SDK. Typing them
 // here, where the SDK's unions are visible, makes an SDK rename fail the typecheck instead of marking every healthy sign-in
-// "not through the subscription".
-const SUBSCRIPTION_API_PROVIDER: AccountInfo["apiProvider"] = FIRST_PARTY_API_PROVIDER;
-const SUBSCRIPTION_API_KEY_SOURCES: readonly ApiKeySource[] = SUBSCRIPTION_KEY_SOURCES;
+// as one through another credential.
+const FIRST_PARTY: AccountInfo["apiProvider"] = FIRST_PARTY_API_PROVIDER;
+const EXPECTED_KEY_SOURCES: Readonly<Record<AgentSdkAuth, readonly ApiKeySource[]>> = AGENT_SDK_KEY_SOURCES;
 
 // An empty async generator IS the held-open no-turn prompt.
 async function* heldOpenPrompt(): AsyncGenerator<never> {
@@ -74,8 +74,8 @@ function queryError(err: unknown, secrets: ProviderScrubSet, safeErrorMessage: A
 
 export async function fetchAgentSdkModels(connection: SpawnIdentity, deps: AgentSdkDeps, log: AgentSdkLog, signal: AbortSignal): Promise<AgentSdkModel[]> {
   // `transport: null` is a fact about this wire, not a convenience: the agent-sdk spawn authenticates ONLY
-  // through `buildClaudeSdkEnv`'s token env (`index.ts::childEnv`) — there is no HTTP request here to carry a
-  // user-authored auth header or a key-in-body field, which is why `SpawnIdentity` narrows to owner+credential.
+  // through `buildClaudeSdkEnv`'s credential env (`index.ts::childEnv`) — there is no HTTP request here to carry a
+  // user-authored auth header or a key-in-body field, which is why `SpawnIdentity` narrows to owner, credential and row.
   const secrets = resolvedScrubSet({ credential: connection.credential, transport: null });
   await using lease = deps.execution.open(connection, { prompt: heldOpenPrompt(), options: disciplineOptions(deps.childEnv(connection)) }, signal);
   const stream = lease.query;
@@ -117,8 +117,13 @@ async function reduceVerifyStream(stream: Query): Promise<Pick<VerifyAuthResult,
   return { apiKeySource, reply, ok, costUsd };
 }
 
-/** Best-effort account-identity probe against the LIVE query handle, bounded; only an abort rejects. */
-async function probeAccountInfo(query: Query, deps: AgentSdkDeps): Promise<VerifyAuthAccount | undefined> {
+/** Best-effort account-identity probe against the LIVE query handle, bounded; only an abort rejects. The runtime's
+ *  refusal can quote the credential, so the logged text is the lease's scrubbed projection. */
+async function probeAccountInfo(
+  query: Query,
+  deps: AgentSdkDeps,
+  safeErrorMessage: AgentSdkQueryLease["safeErrorMessage"],
+): Promise<VerifyAuthAccount | undefined> {
   if (typeof query.accountInfo !== "function") {
     return;
   }
@@ -137,16 +142,17 @@ async function probeAccountInfo(query: Query, deps: AgentSdkDeps): Promise<Verif
     if (isQueryAbort(error)) {
       throw error;
     }
-    deps.log.warn({ err: errorMessage(error) }, "agent-sdk: the account-identity probe failed; verify reports no account");
+    deps.log.warn({ err: safeErrorMessage(error) }, "agent-sdk: the account-identity probe failed; verify reports no account");
   } finally {
     cancel?.();
   }
   return account;
 }
 
-/** The subscription auth verify: `maxTurns: 1`, no resume, no tools (the firewall base). */
+/** The sign-in verify: `maxTurns: 1`, no resume, no tools (the firewall base). */
 export async function verifyAuth(req: DiagnosticRequestCommon, deps: AgentSdkDeps): Promise<VerifyAuthResult> {
   const { connection } = req;
+  const expectedSources = EXPECTED_KEY_SOURCES[claudeChildCredential(connection).credential.auth];
   await using lease = deps.execution.open(
     connection,
     {
@@ -171,16 +177,16 @@ export async function verifyAuth(req: DiagnosticRequestCommon, deps: AgentSdkDep
   const { apiKeySource, reply, ok, costUsd } = result;
   let account: VerifyAuthAccount | undefined;
   try {
-    account = await probeAccountInfo(stream, deps);
+    account = await probeAccountInfo(stream, deps, lease.safeErrorMessage);
   } catch (error) {
     throw queryError(error, scrub, lease.safeErrorMessage, "verification");
   }
-  // The canary the client's verdict reads: a probe that reached another backend, or used an API key, is not the subscription login.
-  const throughSubscription =
-    SUBSCRIPTION_API_KEY_SOURCES.some((source) => source === apiKeySource) &&
-    (account?.apiProvider === undefined || account.apiProvider === SUBSCRIPTION_API_PROVIDER);
-  if (!throughSubscription) {
-    deps.log.warn({ apiKeySource, apiProvider: account?.apiProvider }, "agent-sdk: the verify turn did not run through a subscription login");
+  // The canary the client's verdict reads: a probe that reached another backend, or used a credential other than the one
+  // its row's `auth` names, did not run on this connection's sign-in.
+  const throughOwnCredential =
+    expectedSources.some((source) => source === apiKeySource) && (account?.apiProvider === undefined || account.apiProvider === FIRST_PARTY);
+  if (!throughOwnCredential) {
+    deps.log.warn({ apiKeySource, apiProvider: account?.apiProvider }, "agent-sdk: the verify turn did not run on the connection's own credential");
   }
   return { ok, apiKeySource, reply: reply.trim(), costUsd, ...(account !== undefined ? { account } : {}) };
 }

@@ -4,6 +4,7 @@ import type { AutomationRuleId, UserConnectionId, UserCredentialId, UserId } fro
 import type { Principal } from "#identity";
 import type { ResolvedCacheConnectionView } from "./cache-policy.ts";
 import type { BindingActor, CapabilityTarget } from "./connection-ref.ts";
+import type { ProviderId } from "./provider-id.ts";
 import type { SendAvailability } from "./resolved.ts";
 import type { Task } from "./tasks.ts";
 
@@ -34,8 +35,10 @@ export type ResolveChatCapabilityOp<Signal> = (params: ResolveChatCapabilityPara
  *  parameter because this package cannot name `AbortSignal`. */
 export type TaskAvailabilityOp<Signal> = (params: ResolveTaskParams & { readonly signal: Signal }) => Promise<SendAvailability>;
 
-/** Does this user own this credential row? Answered by the credentials producer, asked by connection bindings. */
-export type CredentialOwned = (ownerId: UserId, credentialId: UserCredentialId) => Promise<boolean>;
+/** The provider this user's credential row was saved for, or `undefined` when the row is not theirs or does not exist.
+ *  Answered by the credentials producer, asked by connection admission: the key is sealed to that provider, so a
+ *  connection on another provider could never open it. */
+export type OwnedCredentialProvider = (ownerId: UserId, credentialId: UserCredentialId) => Promise<ProviderId | undefined>;
 
 /** Is this automation rule authored by this user? Answered by automation, asked by connection bindings. */
 export type RuleOwnedBy = (ruleId: AutomationRuleId, userId: UserId) => Promise<boolean>;

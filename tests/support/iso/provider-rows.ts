@@ -1,5 +1,5 @@
-import type { ProviderDef, ProviderDefFlatInput, ProviderDefInput } from "@orb/contracts/inference";
-import { PLUGIN_PROVIDER_ID_PREFIX, providerDefSchema } from "@orb/contracts/inference";
+import type { AgentSdkAuth, ProviderDef, ProviderDefFlatInput, ProviderDefInput } from "@orb/contracts/inference";
+import { BUILTIN_PROVIDERS, PLUGIN_PROVIDER_ID_PREFIX, providerDefSchema, providerWire } from "@orb/contracts/inference";
 
 /** The provider id a plugin's manifest may claim: `plugin:<plugin>/<local>`. */
 export const pluginProviderId = (plugin: string, local: string): string => `${PLUGIN_PROVIDER_ID_PREFIX}${plugin}/${local}`;
@@ -24,6 +24,15 @@ export function makeProviderRowInput(id: string, over: Partial<ProviderDefFlatIn
  *  replacing any field. A row the schema refuses throws here, so a case that needs a refused row spells it raw. */
 export function makeProviderRow(id: string, over: Partial<ProviderDefInput> = {}): ProviderDef {
   return providerDefSchema.parse(makeProviderRowInput(id, over));
+}
+
+/** The built-in agent-sdk row whose sign-in is `auth`, read from the shipped registry so a case never spells its id. */
+export function builtinAgentSdkRow(auth: AgentSdkAuth): ProviderDef {
+  const row = BUILTIN_PROVIDERS.find((provider) => providerWire(provider) === "agent-sdk" && provider.auth === auth);
+  if (row === undefined) {
+    throw new Error(`no built-in agent-sdk row signs in with ${auth}`);
+  }
+  return row;
 }
 
 /** {@link makeProviderRow} under a plugin's namespace, labelled by its local name. */

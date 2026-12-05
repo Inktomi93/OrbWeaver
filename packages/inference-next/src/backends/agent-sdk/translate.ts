@@ -184,7 +184,7 @@ function knobOf(name: string): AdjustedKnob | undefined {
  * row states `sampling: {}`, so the funnel drops each preset knob with its own `sampling_knob_dropped` long
  * before translation runs and `resolved.sampling` arrives empty. That is not a reason to skip it. The capability
  * fold puts `declared` ABOVE curated (§6.2 — "the user's box is the truth about the user's box"), so a user
- * writing a `declared.sampling` block on a `claude-sub` connection widens the axis with no code change and no
+ * writing a `declared.sampling` block on an agent-sdk connection widens the axis with no code change and no
  * review, and the silent path opens for them alone. The guard therefore lives in the code, with the curated row
  * pinned beside it (`tests/inference/conformance/unsupported-settings.suite.int.test.ts`).
  */

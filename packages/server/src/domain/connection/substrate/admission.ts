@@ -1,8 +1,9 @@
 // The write-seam refusals a connection row AND a draft of one both pass before anything is stored or dialed
 // (an admin provider row's fixed base URL passes the same egress admission):
 // the provider is one the caller may use, an endpoint row names an admitted http(s) server (a hosted one
-// names none), and a named credential is the caller's. One home, so `create`/`update` and the draft catalog
-// reads cannot disagree about what a legal draft is — a draft that lists models is a draft that saves.
+// names none), and a named credential is the caller's and saved for the row's provider. One home, so
+// `create`/`update` and the draft catalog reads cannot disagree about what a legal draft is — a draft that lists
+// models is a draft that saves.
 
 import type { ProviderDef, ProviderId } from "@orb/contracts/inference";
 import { CONNECTION_OP_CODES } from "@orb/contracts/inference";
@@ -67,13 +68,21 @@ export async function requireAdmittedUrl(ctx: ConnectionContext, baseUrl: string
   }
 }
 
-/** Not-yours and does-not-exist are ONE refusal (`credentialOwned` answers false for both), so the code is no
- *  existence oracle for a credential id a caller can type. */
-export async function requireCredential(ctx: ConnectionContext, ownerId: UserId, credentialId: UserCredentialId | null): Promise<void> {
+/** Not-yours and does-not-exist are ONE refusal (`ownedCredentialProvider` answers undefined for both), so the code is
+ *  no existence oracle for a credential id a caller can type. A key saved for another provider is refused here rather
+ *  than at the first send: it is sealed to its own provider, so the send could only fail to open it. */
+export async function requireCredential(ctx: ConnectionContext, ownerId: UserId, credentialId: UserCredentialId | null, provider: ProviderDef): Promise<void> {
   if (credentialId === null) {
     return;
   }
-  if (!(await ctx.credentialOwned(ownerId, credentialId))) {
+  const savedFor = await ctx.ownedCredentialProvider(ownerId, credentialId);
+  if (savedFor === undefined) {
     throw new DomainOperationError(CONNECTION_OP_CODES.credentialForeign, `credential ${credentialId} is not yours.`);
+  }
+  if (savedFor !== provider.id) {
+    throw new DomainOperationError(
+      CONNECTION_OP_CODES.credentialProviderMismatch,
+      `credential ${credentialId} is a key for ${savedFor}, not for ${provider.label}.`,
+    );
   }
 }

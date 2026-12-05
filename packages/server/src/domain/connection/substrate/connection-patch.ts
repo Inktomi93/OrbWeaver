@@ -97,7 +97,7 @@ export async function validatedPatch(
   const baseUrl = patch.baseUrl ?? row.baseUrl;
   await requireBaseUrl(ctx, provider, baseUrl);
   const credentialId = patch.credentialId ?? row.credentialId;
-  await requireCredential(ctx, ownerId, credentialId);
+  await requireCredential(ctx, ownerId, credentialId, provider);
   const model = patch.model === undefined ? row.model : requireModelId(patch.model);
   // Judged only when the patch moves the model or the provider: an unrelated edit never re-decides a stored id.
   if (patch.model !== undefined || patch.providerId !== undefined) {
