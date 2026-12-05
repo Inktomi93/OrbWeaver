@@ -1,6 +1,6 @@
 // The spend ledger's backup reads and restore writes. A restore never updates or deletes a row: it adds an entry only
 // while the owner holds fewer entries with the same facts (kind, cost, clock, and a retired row's model, provider and
-// notional flag) than the file carries, so a re-upload, or a restore onto the box that wrote the file, adds nothing.
+// notional and estimated flags) than the file carries, so a re-upload, or a restore onto the box that wrote the file, adds nothing.
 
 import type { PortableSpendLedger } from "@orb/contracts/stats";
 import type { Db } from "@orb/db";
@@ -24,6 +24,7 @@ export async function readOwnedSpendLedger(db: Db, ownerId: UserId): Promise<Por
       model: spendLedger.model,
       provider: spendLedger.provider,
       notional: spendLedger.notional,
+      estimated: spendLedger.estimated,
     })
     .from(spendLedger)
     .where(eq(spendLedger.ownerId, ownerId))
@@ -31,7 +32,7 @@ export async function readOwnedSpendLedger(db: Db, ownerId: UserId): Promise<Por
   return { entries };
 }
 
-// A file written before retired canon existed omits the three columns; they read as the column defaults. A provider
+// A file written before retired canon or estimated spend existed omits those columns; they read as the column defaults. A provider
 // without a model is never stored, matching the retirement writer.
 function factsOf(entry: LedgerEntry): LedgerFacts {
   const model = entry.model ?? null;
@@ -42,11 +43,12 @@ function factsOf(entry: LedgerEntry): LedgerFacts {
     model,
     provider: model === null ? null : (entry.provider ?? null),
     notional: entry.notional ?? false,
+    estimated: entry.estimated ?? false,
   };
 }
 
 function factKey(facts: LedgerFacts): string {
-  return JSON.stringify([facts.kind, facts.costUsd, facts.createdAt, facts.model, facts.provider, facts.notional]);
+  return JSON.stringify([facts.kind, facts.costUsd, facts.createdAt, facts.model, facts.provider, facts.notional, facts.estimated]);
 }
 
 /** Restore the entries the owner lacks. Returns how many rows the restore added. */
