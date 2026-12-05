@@ -304,9 +304,9 @@ interface TurnPipelineResult {
    *  managed-compaction trigger reads this against `fitCeilingTokens` to decide whether usage crossed the
    *  threshold (mirrors what the fit reserved, so "85% used" means the same thing to both). */
   readonly fitUsedTokens: number;
-  /** HOW `fitUsedTokens` was produced: `endpoint` when this route answered a tokenize endpoint for the fit's texts,
-   *  `quad-chars` when the number is the advisory floor. Carried with the number so a guessed length never reads as a
-   *  measured one. */
+  /** HOW `fitUsedTokens` was produced: `endpoint` when this route's tokenize endpoint measured the fit's texts,
+   *  `quad-chars` when the number is the advisory floor, including a fit that fell back after the endpoint failed.
+   *  Carried with the number so a guessed length never reads as a measured one. */
   readonly fitCountMechanism: TokenCountMechanism;
   /** The assembled system prompt's estimated cost, recorded on the reply for the next turn's pre-turn compaction
    *  check. Null off the agent-sdk api, the only route managed compaction runs on. */
@@ -906,8 +906,6 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
   // their head. The oldest stored rows are trimmed before a second SHAPE only when the fitted request still overruns
   // the room AND its newest id-bearing row is a squash of several stored rows, and that trim is kept only when it
   // fits; any other overrun ships as fitted.
-  // Bound once: the counter's PRESENCE is what says whether this turn's numbers are measured or the advisory floor.
-  const passageCount = args.passageCounter(args.connection, "turn");
   const {
     shaped,
     fitted,
@@ -915,8 +913,9 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
     fitBudget: deliveredBudget,
     notice,
     exceedsHardWindow,
+    countMechanism,
   } = await shapeConvertFit({
-    passage: { count: passageCount, system: [assembled.static, assembled.dynamic], signal: args.signal },
+    passage: { counter: args.passageCounter(args.connection, "turn"), system: [assembled.static, assembled.dynamic], signal: args.signal },
     canon: assembled.sendHistory ? toShapeCanon(args.canon, ctx, args.historyMacroNames ?? EMPTY_HISTORY_MACRO_NAMES, promptHistoryEnv(ctx, args)) : [],
     shape: (canon) =>
       shapeTurn({
@@ -1021,7 +1020,7 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
       budget,
       deliveredBudget,
       fitUsedTokens,
-      fitCountMechanism: passageCount === null ? "quad-chars" : "endpoint",
+      fitCountMechanism: countMechanism,
       args,
       ctx,
       imageDropped,

@@ -7,6 +7,7 @@ import type {
   ModelCatalogEntry,
   ModelKind,
   ModelListing,
+  PassageCounter,
   ProviderAvailability,
   ProviderDef,
   ProviderId,
@@ -105,11 +106,12 @@ export interface InferenceRuntime {
     /** What each word tokenizes to on a resolved connection's server, through the same cache a turn reads (the
      *  logit-bias editor's live display). A row with no tokenize endpoint answers `available: false`, no words. */
     readonly tokenize: (resolved: ResolveOutcome["resolved"], words: readonly string[], signal: AbortSignal) => Promise<TokenizeResult>;
-    /** An uncached passage counter for the resolved model, or null when its server exposes no tokenizer.
+    /** An uncached passage counter for the resolved model: its server's tokenizer, or the labelled estimate when it
+     *  exposes none. Every count names its mechanism.
      *  @param use - `turn` only for a call that is itself about to send this model a generation request: it counts at
      *  the model's server even when a proxy has stopped it, since the turn starts it anyway. `preview` (a read with no
      *  turn behind it) counts only while the proxy says the model is loaded, so a stopped one fails the count. */
-    readonly passageCounter: (resolved: ResolveOutcome["resolved"], use: "turn" | "preview") => ((text: string, signal: AbortSignal) => Promise<number>) | null;
+    readonly passageCounter: (resolved: ResolveOutcome["resolved"], use: "turn" | "preview") => PassageCounter<AbortSignal>;
   };
   readonly diagnostics: ProviderDiagnostics;
   readonly providers: {

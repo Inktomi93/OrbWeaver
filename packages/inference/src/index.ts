@@ -21,7 +21,7 @@ import { z } from "zod";
 import { fetchAnthropicModels } from "./backends/anthropic-messages/index.ts";
 import { cachePolicyContextOf, responseReplaySupportedFor } from "./backends/http/response-cache.ts";
 import { NO_PROVIDER_SECRETS, resolvedScrubSet } from "./backends/http/sanitize.ts";
-import { passageCounterFor, tokenTargetOf } from "./backends/openai-compat/tokens.ts";
+import { labelledCounter, passageCounterFor, tokenTargetOf } from "./backends/openai-compat/tokens.ts";
 import { detectServer, fetchProxyLane, ProxyModelNotLoaded, proxyModelReady, proxyUpstreamBase, proxyUpstreamUrl, whileLoaded } from "./catalog/detect.ts";
 import { fetchEndpointModels, probeListedModel, sameModelId } from "./catalog/endpoint.ts";
 import { fetchGoogleModels } from "./catalog/google.ts";
@@ -584,21 +584,23 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
       // A preview has no turn behind it, so behind a proxy each count first asks whether the model is loaded; a stopped
       // one fails the count and the fit falls back to its estimate.
       passageCounter: (resolved, use) =>
-        passageCounterFor(
-          use === "turn" || resolved.modelServerUrl === undefined || resolved.baseUrl === null
-            ? fetchImpl
-            : whileLoaded(
-                {
-                  fetch: fetchImpl,
-                  baseUrl: resolved.baseUrl,
-                  secret: resolved.credential.secret,
-                  headers: resolved.transport?.headers,
-                  scheduleTimeout: deps.scheduleTimeout,
-                  signal: sharedWarmSignal(),
-                },
-                resolved.model,
-              ),
-          resolved,
+        labelledCounter(
+          passageCounterFor(
+            use === "turn" || resolved.modelServerUrl === undefined || resolved.baseUrl === null
+              ? fetchImpl
+              : whileLoaded(
+                  {
+                    fetch: fetchImpl,
+                    baseUrl: resolved.baseUrl,
+                    secret: resolved.credential.secret,
+                    headers: resolved.transport?.headers,
+                    scheduleTimeout: deps.scheduleTimeout,
+                    signal: sharedWarmSignal(),
+                  },
+                  resolved.model,
+                ),
+            resolved,
+          ),
         ),
       tokenize: async (resolved, words, signal): Promise<TokenizeResult> => {
         const target = tokenTargetOf(resolved);

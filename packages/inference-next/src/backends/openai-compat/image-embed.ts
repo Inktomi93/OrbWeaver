@@ -13,12 +13,12 @@ import type { ImageEmbedRequest } from "#contract";
 import { ProviderError } from "#contract";
 import type { ImageEmbedDeps } from "#src/contract/openai-backend.ts";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
+import { toImageUrl } from "#src/plan/media.ts";
 import { authHeaders, fetchJson, openAiPath } from "../http/fetch-json.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
 import { embeddingCostOf } from "../wire/embedding-cost.ts";
 import { decodeEmbeddingVector } from "../wire/embedding-decode.ts";
 import { DOC_INSTRUCTION, fitToDim, QUERY_INSTRUCTION } from "../wire/embedding-input.ts";
-import { toImageUrl } from "../wire/image-normalize.ts";
 
 const DIMENSIONS_REJECTED_RE = /dimensions/iu;
 const EMBEDDINGS_PATH = "/embeddings";
