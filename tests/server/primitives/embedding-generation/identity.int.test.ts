@@ -15,7 +15,7 @@ import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import { SECRET_BOX_TEST_KEY } from "@orb/testkit/node/helpers";
-import { generationIdOf } from "#server/primitives/embedding-generation/index.ts";
+import { connectionFingerprint, generationIdOf, vectorSpaceFingerprint } from "#server/primitives/embedding-generation/index.ts";
 
 type EmbeddingCapability = Extract<Capability, { readonly kind: "embedding" }>["embedding"];
 
@@ -172,4 +172,112 @@ test("the same OpenRouter embedder mints one generation id warm and cold", async
   expect(present(coldCapability).maxInputTokens).not.toBe(CONTEXT_LENGTH);
 
   expect(generationOfSnapshot(root, cold)).toBe(generationOfSnapshot(root, warm));
+});
+
+// Identities minted before the space facts moved onto the leaf set. A change that shifts one re-indexes a stored
+// library, so the literals are the contract: reproduce them from the stored connection shape, never recompute them.
+interface StoredEncoder {
+  readonly name: string;
+  readonly connection: { readonly providerId: string; readonly model: string; readonly baseUrl: string | null; readonly wire?: string };
+  readonly embedding: EmbeddingCapability;
+  readonly space: string;
+  readonly fingerprint: string;
+  readonly vectorSpace: string;
+  readonly generation: string;
+}
+
+const STORED_ENCODERS: readonly StoredEncoder[] = [
+  {
+    name: "a hosted OpenAI embedder at its native width",
+    connection: { providerId: "openai", model: "text-embedding-3-small", baseUrl: "https://api.openai.com/v1" },
+    embedding: { dims: 1536, mrl: true, maxInputTokens: 8191, input: ["text"], output: ["vector"], instructionAware: false },
+    space: "text-embedding-3-small",
+    fingerprint: "7008423e131a6775ead39e3f674a34839f2e42b2e96cc120b6f2df81982a429c",
+    vectorSpace: "daec45f150da2749f34cf462c16ce46d07f84cd4d80ba2f8abffe6027bed5dff",
+    generation: "4fd9cbd05c7202c0d115489248f01e983bc31c9c301bdae7708b2f8222cdd832",
+  },
+  {
+    name: "a self-hosted instruction-aware embedder with a scaffold and a precision",
+    connection: { providerId: "vllm", model: "Qwen/Qwen3-VL-Embedding-2B", baseUrl: "http://127.0.0.1:8704/v1" },
+    embedding: {
+      dims: 2048,
+      mrl: true,
+      maxInputTokens: 32_768,
+      maxBatchInputs: 64,
+      input: ["text", "image"],
+      output: ["vector"],
+      instructionAware: true,
+      dtype: "fp16",
+      promptScaffold: "chatml",
+    },
+    space: "Qwen/Qwen3-VL-Embedding-2B@fp16",
+    fingerprint: "d795577946cd24932d5b56e18ea155eafde6a5c3476355ffc1ff27ee9ddb44a6",
+    vectorSpace: "43e258f862c67ea6a0119ec85ccba1d099b646272abc95c93001810a8928880b",
+    generation: "00ddaeeda143903354c1c770d7f1c38ffab0b764e254bcdad522d28ecd3193bb",
+  },
+  {
+    name: "the same encoder read cold, with its estimation marks set",
+    connection: { providerId: "vllm", model: "Qwen/Qwen3-VL-Embedding-2B", baseUrl: "http://127.0.0.1:8704/v1" },
+    embedding: {
+      dims: 2048,
+      mrl: true,
+      maxInputTokens: 512,
+      windowEstimated: true,
+      dimsEstimated: true,
+      input: ["text", "image"],
+      output: ["vector"],
+      instructionAware: true,
+      dtype: "fp16",
+      promptScaffold: "chatml",
+    },
+    space: "Qwen/Qwen3-VL-Embedding-2B@fp16",
+    fingerprint: "d795577946cd24932d5b56e18ea155eafde6a5c3476355ffc1ff27ee9ddb44a6",
+    vectorSpace: "43e258f862c67ea6a0119ec85ccba1d099b646272abc95c93001810a8928880b",
+    generation: "00ddaeeda143903354c1c770d7f1c38ffab0b764e254bcdad522d28ecd3193bb",
+  },
+  {
+    name: "a Gemini embedder with retrieval task types",
+    connection: { providerId: "google", model: "gemini-embedding-001", wire: "google", baseUrl: "https://generativelanguage.googleapis.com/v1beta" },
+    embedding: {
+      dims: 3072,
+      mrl: true,
+      maxInputTokens: 2048,
+      input: ["text"],
+      output: ["vector"],
+      instructionAware: false,
+      promptScaffold: "gemini-retrieval",
+      retrievalTaskType: true,
+    },
+    space: "gemini-embedding-001",
+    fingerprint: "d74733981f3b43b7780f5f14463817ebbf8aa95f9daa2f46c8fbe40aeff32b3e",
+    vectorSpace: "e85bf13ca00095fcb9e65c1d4c56cfc0f595b97686420ca3609ec42c18c96729",
+    generation: "61df03f06e95799f46cb351aa621c4c7e877227ebca92108ff2ac0407e1e40e5",
+  },
+  {
+    name: "the local text encoder with its encoding recipe",
+    connection: { providerId: "local", model: "Xenova/bge-small-en-v1.5", baseUrl: null },
+    embedding: {
+      dims: 384,
+      mrl: false,
+      maxInputTokens: 512,
+      input: ["text"],
+      output: ["vector"],
+      instructionAware: false,
+      dtype: "q8",
+      localTextEncoding: { version: 1, maxTokens: 512, pooling: "mean-normalized" },
+    },
+    space: "Xenova/bge-small-en-v1.5@q8",
+    fingerprint: "d36f531735fcd6a5940ff4132445444c47cf0040f5a4ccb74904fed9e53fb3d1",
+    vectorSpace: "9715c9553f347009cd4f87387dc05c9398f60f3d0f3d5df4888b42481a089d0c",
+    generation: "48541e666652566a0792c6cb40d5eb3743c757fb4b0a0752edbaf5f6c453393b",
+  },
+];
+
+test.each(STORED_ENCODERS)("the identity of $name is the one already stored", ({ connection, embedding, space, fingerprint, vectorSpace, generation }) => {
+  const identity = { ...CONNECTION, ...connection, capability: { kind: "embedding", embedding } satisfies Capability };
+  expect({
+    fingerprint: connectionFingerprint(identity),
+    vectorSpace: vectorSpaceFingerprint(identity),
+    generation: generationIdOf({ ownerId: "owner_fixture", task: "embed", via: "embed", connection: identity, space }),
+  }).toStrictEqual({ fingerprint, vectorSpace, generation });
 });

@@ -16,15 +16,17 @@ import type { Clock, ScheduleOp } from "@orb/kit/time";
 import { z } from "zod";
 import type { ChatResult, OpenAiCompatChatRequest, RateLimitSnapshot, Resolved, ResolvedChatKnobs } from "#contract";
 import { generationOf, ProviderError } from "#contract";
-import type { ChatCompletionsReasoningSpelling } from "#src/contract/compose.ts";
+import type { ChatCompletionsReasoningSpelling, ComposedTurn, ComposeRefusal } from "#src/contract/compose.ts";
 import type { ProviderLogger } from "#src/contract/http.ts";
 import type { ModelCall, OpenAiCompatChatDeps } from "#src/contract/openai-backend.ts";
 import type { StructuredPlan } from "#src/contract/structured.ts";
 import type { StreamDrain, WirePlan } from "#src/contract/v4.ts";
 import type { ExplicitCachePlan, OpenRouterRouting } from "#src/contract/wire.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
-import { plannedChatBody, requireComposedTurn } from "#src/plan/compose.ts";
+import { composeRefusalError, composeTurn, plannedChatBody } from "#src/plan/compose.ts";
 import { structuredChatResult } from "#src/plan/reply.ts";
+import type { SpelledSampling } from "#src/plan/sampling.ts";
+import { spellSampling } from "#src/plan/sampling.ts";
 import { extractHttpErrorDiagnostic, forbiddenAsRefusal, providerErrorFromHttp, refusalWords, withSchemaRejection } from "../http/error-classify.ts";
 import { observeChatResult } from "../http/generation-observation.ts";
 import { turnAbortSignal } from "../http/idle-timeout.ts";
@@ -47,7 +49,6 @@ import { languageModelFor, OPENAI_PROVIDER_KEY, sdkKeyOf } from "./model.ts";
 import type { RawTap } from "./raw-tap.ts";
 import { chatCompletionsTap, foldTap } from "./raw-tap.ts";
 import { isMandatoryReasoningRejection } from "./reasoning.ts";
-import { wireSampling } from "./sampling.ts";
 import { resolveBannedPhrases, resolveWordBias } from "./tokens.ts";
 
 /** llama.cpp server refuses `tools[]` under `--no-jinja` while its `/props` still reports the template's tool
@@ -164,7 +165,8 @@ type CompatibleSpelling = Extract<ChatCompletionsReasoningSpelling, { readonly c
 interface TurnKnobs<S extends ChatCompletionsReasoningSpelling = ChatCompletionsReasoningSpelling> {
   readonly automaticCache: ExplicitCachePlan | null;
   readonly knobs: ResolvedChatKnobs;
-  readonly sampling: ReturnType<typeof wireSampling>;
+  /** The samplers as the planned spelling writes them: the V4 options and the row's own body fields. */
+  readonly sampling: SpelledSampling;
   /** The composed reasoning spelling (`plan/reasoning.ts`): OpenRouter's block, or the compatible word and switches. */
   readonly reasoning: S;
   /** The turn's tools, tool choice and structured payload as composed. */
@@ -203,7 +205,7 @@ function openAiCompatibleShape(turn: TurnKnobs<CompatibleSpelling>, key: string)
   };
   return {
     options: {
-      ...standardSampling(sampling.v4, knobs.maxOutputTokens),
+      ...standardSampling(sampling.options, knobs.maxOutputTokens),
       ...(effort !== undefined ? { reasoning: effort } : {}),
       ...plannedOptions(turn.plan),
       providerOptions,
@@ -241,7 +243,7 @@ function openAiNativeShape(turn: TurnKnobs<CompatibleSpelling>, implicit: Implic
   };
   return {
     options: {
-      ...standardSampling(sampling.v4, knobs.maxOutputTokens),
+      ...standardSampling(sampling.options, knobs.maxOutputTokens),
       ...(effort !== undefined ? { reasoning: effort } : {}),
       ...plannedOptions(turn.plan),
       providerOptions,
@@ -460,7 +462,7 @@ function openRouterShape(req: OpenAiCompatChatRequest, turn: TurnKnobs<OpenRoute
   };
   return {
     options: {
-      ...standardSampling(sampling.v4, includeReasoning ? knobs.maxOutputTokens : knobs.replayMaxOutputTokens),
+      ...standardSampling(sampling.options, includeReasoning ? knobs.maxOutputTokens : knobs.replayMaxOutputTokens),
       ...plannedOptions(turn.plan),
       providerOptions,
     },
@@ -635,6 +637,50 @@ function ownServerRefusals(connection: Resolved): readonly ResolvedWarning[] {
       ];
 }
 
+/** One chat-completions turn as compose plans it, beside the cache policy and the prompt layout its ask read. */
+interface ChatCompletionsTurnPlan {
+  readonly anthropicRoute: boolean;
+  readonly policy: ReturnType<typeof resolveCachePolicy>;
+  readonly prefix: ReturnType<typeof prefixOptions>;
+  readonly plan: WirePlan;
+  readonly composed: ComposedTurn<"chat-completions"> | ComposeRefusal;
+}
+
+/** Compose a chat-completions turn without sending it. The runner sends this plan, and the route selector composes
+ *  the same plan to decide whether this route carries the turn, so both read one ask. */
+export function planChatCompletionsTurn(req: OpenAiCompatChatRequest): ChatCompletionsTurnPlan {
+  const { connection } = req;
+  const generation = generationOf(connection, `${connection.providerId} chat (${connection.model})`);
+  const dialect = effectiveDialectOf(connection);
+  const anthropicRoute = dialect === "openrouter" && isAnthropicModel(connection);
+  const policy = resolveCachePolicy({
+    context: cachePolicyContextOf(connection, dialect === "openrouter"),
+    generation,
+    preset: req.params.responseCache,
+    request: req.responseCache,
+    requestedDepth: req.cacheBreakpointDepth,
+    requestedRoleHandling: req.params.advanced?.roleHandling,
+  });
+  const prefix = prefixOptions(policy.plan, generation, anthropicRoute, req.chatId);
+  const plan = buildWirePlan({
+    systemPrompt: req.systemPrompt,
+    history: req.history,
+    splitSystem: prefix.splitSystem,
+  });
+  const composed = composeTurn("chat-completions", connection, generation, {
+    params: req.params,
+    posture: req.posture,
+    terminalToolsAttached: req.terminalToolsAttached,
+    formats: req.responseFormat === undefined ? undefined : [req.responseFormat],
+    tools: req.tools,
+    toolChoice: req.toolChoice,
+    endsOnAssistant: plan.endsOnAssistant,
+    prefillReasoning: req.prefillReasoning,
+    cache: policy,
+  });
+  return { anthropicRoute, policy, prefix, plan, composed };
+}
+
 /** Runs one chat-completions turn — the only api this wire speaks (`WIRE_DEFS["openai-compat"].apis`). */
 export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps: OpenAiCompatChatDeps): Promise<ChatResult> {
   const { connection } = req;
@@ -662,40 +708,15 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
     tap: undefined,
   };
   const secrets = resolvedScrubSet(connection);
-  const anthropicRoute = dialect === "openrouter" && isAnthropicModel(connection);
-  const policy = resolveCachePolicy({
-    context: cachePolicyContextOf(connection, dialect === "openrouter"),
-    generation,
-    preset: req.params.responseCache,
-    request: req.responseCache,
-    requestedDepth: req.cacheBreakpointDepth,
-    requestedRoleHandling: req.params.advanced?.roleHandling,
-  });
-  const prefix = prefixOptions(policy.plan, generation, anthropicRoute, req.chatId);
+  // Composed once per turn, never per attempt: a retry or the mandatory-reasoning replay must not warn twice.
+  const planned = planChatCompletionsTurn(req);
+  if (!planned.composed.ok) {
+    throw composeRefusalError(planned.composed, connection, label);
+  }
+  const { anthropicRoute, policy, prefix, plan } = planned;
+  const composed = planned.composed;
   const cachePlan = explicitCachePlan(policy.plan);
   const automaticCache = automaticCachePlan(policy.plan);
-  const plan = buildWirePlan({
-    systemPrompt: req.systemPrompt,
-    history: req.history,
-    splitSystem: prefix.splitSystem,
-  });
-  // Composed once per turn, never per attempt: a retry or the mandatory-reasoning replay must not warn twice.
-  const composed = requireComposedTurn(
-    "chat-completions",
-    connection,
-    {
-      params: req.params,
-      posture: req.posture,
-      terminalToolsAttached: req.terminalToolsAttached,
-      formats: req.responseFormat === undefined ? undefined : [req.responseFormat],
-      tools: req.tools,
-      toolChoice: req.toolChoice,
-      endsOnAssistant: plan.endsOnAssistant,
-      prefillReasoning: req.prefillReasoning,
-      cache: policy,
-    },
-    label,
-  );
   const { knobs, structured } = composed;
   const warnings: ResolvedWarning[] = [
     ...composed.warnings,
@@ -748,11 +769,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
   const turnKnobs: TurnKnobs = {
     automaticCache,
     knobs,
-    sampling: wireSampling(sampling, connection.features, {
-      dialect,
-      warnings,
-      turn: { thinking: composed.reasoning.resolved.enabled, speakerNames: req.speakerNames },
-    }),
+    sampling: spellSampling(composed.sampling, { sampling, thinking: composed.reasoning.resolved.enabled, speakerNames: req.speakerNames }, warnings),
     reasoning: composed.reasoning.spelling,
     plan: structured,
     parallelOff: disablesParallelToolCalls(req, structured, generation, warnings),

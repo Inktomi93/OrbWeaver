@@ -4,8 +4,6 @@
 // `unrecorded` otherwise), and the wire-opaque metadata keyed by provider id.
 
 import type { SharedV4ProviderMetadata, SharedV4Warning } from "@ai-sdk/provider";
-import type { AdjustedKnob } from "@orb/contracts/chat";
-import { ADJUSTED_KNOBS } from "@orb/contracts/chat";
 import type { ChatUsage, GenerationCapability, GenerationUsage, NestedUsage, ProviderId, ResolvedWarning } from "@orb/contracts/inference";
 import { cacheMinTokensOf, foldNestedUsage, foldTokenUsage, ratesFor } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
@@ -14,6 +12,7 @@ import type { ChatEvent, ChatResult, ResolvedChatKnobs, ResolvedSampling } from 
 import { normalizeFinishReason } from "#contract";
 import type { ProviderLogger } from "#src/contract/http.ts";
 import type { MeasuredCost, ResultContext, StreamDrain } from "#src/contract/v4.ts";
+import { adjustedKnobOf } from "#src/plan/sampling.ts";
 import { systemFingerprintOf, variantProviderMetadataOf } from "../wire/provider-metadata.ts";
 
 const TOKENS_PER_MTOK = 1_000_000;
@@ -141,13 +140,6 @@ function isToolFeature(feature: string): boolean {
   return TOOL_FEATURE_PREFIXES.some((prefix) => feature.startsWith(prefix));
 }
 
-/** The SDK's feature name → OUR knob vocabulary when the two agree (`temperature`, `topP`, `topK`, `seed`,
- *  `frequencyPenalty`, `presencePenalty` are spelled identically on both sides). A feature with no knob of
- *  ours rides as prose only — the receipt still names it in the message. */
-function knobOf(feature: string): AdjustedKnob | undefined {
-  return ADJUSTED_KNOBS.find((knob) => knob === feature);
-}
-
 function detailSuffix(details: string | undefined): string {
   return details === undefined ? "" : ` (${details})`;
 }
@@ -161,7 +153,8 @@ function resolvedWarningOf(warning: SharedV4Warning): ResolvedWarning {
     if (isToolFeature(warning.feature)) {
       return { code: "sdk_unsupported_tool", message };
     }
-    const knob = knobOf(warning.feature);
+    // A feature with no knob of ours rides as prose only; the receipt still names it in the message.
+    const knob = adjustedKnobOf(warning.feature);
     return { code: "sdk_unsupported_setting", ...(knob !== undefined ? { knob } : {}), message };
   }
   if (warning.type === "compatibility") {

@@ -8,7 +8,7 @@ import type { ResolvedSampling, ToolChoice } from "#contract";
 import type { PlannedResponseFormat, PlannedTool, StructuredPlan } from "#src/contract/structured.ts";
 
 /** The standardized V4 sampler fields off the resolved sampling. The knobs V4 does NOT model are the wire's to
- *  spell (the openai-compat wire's `wireSampling`); a wire whose capability states none of them sends none. */
+ *  spell (`spellSampling` in `plan/sampling.ts`); a wire whose capability states none of them sends none. */
 export function standardSampling(sampling: ResolvedSampling, maxOutputTokens: number | undefined): Partial<LanguageModelV4CallOptions> {
   return {
     ...(sampling.temperature !== undefined ? { temperature: sampling.temperature } : {}),
