@@ -406,7 +406,9 @@ async function chatRequestFor(root: ServerTestHarness, route: ChatRoute, options
 export function conformanceRoot(options: Parameters<typeof createRuntimeRoot>[0] = {}): Promise<ServerTestHarness> {
   return createRuntimeRoot({
     ids,
-    env: { [AUTH_MODE_KEY]: "single-user", [AUTH_FALLBACK_KEY]: "owner" },
+    // The first authed request (the wire-capture read) would seed the default cards and personas in the background and
+    // the root would wait for that at disposal: roughly half a second per turn, for content no provider case reads.
+    env: { [AUTH_MODE_KEY]: "single-user", [AUTH_FALLBACK_KEY]: "owner", ["SEED_CONTENT"]: "off" },
     physicalPeer: () => "127.0.0.1",
     wireCapture: true,
     // The `provider.*` receipts ride the ring at debug level; the suites reading `receipts` need them held.
