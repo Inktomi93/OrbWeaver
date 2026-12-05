@@ -61,6 +61,14 @@ export interface EmbeddingConnectionSnapshot extends EmbeddingConnectionFacts {
   readonly imageEmbed: (input: ImageEmbedInput, opts: { signal: AbortSignal }) => Promise<ImageEmbedResult>;
 }
 
+/** The boot scan's answer. `owners` holds every owner with a target that differs from what its binding resolves to now,
+ *  or that never finished promoting. `rederived` counts the targets whose stored id differs from the id the current
+ *  identity mints for the same binding: the spaces an identity change moved, which a rebuild that merely died does not. */
+export interface StaleGenerations {
+  readonly owners: readonly UserId[];
+  readonly rederived: number;
+}
+
 export interface PinnedGeneration extends GenerationReceipt {
   readonly connection: EmbeddingConnectionSnapshot;
   /** The width every vector of this generation is written at — the bound embedder's, never the deployment's. */
@@ -176,8 +184,8 @@ export interface EmbeddingsService {
   /** Every stored target in scope (one owner, or every owner for `null`) as one comparable value: two equal
    *  snapshots mean no target in scope moved between them. Read-only. */
   readonly targetSnapshot: TargetSnapshotOp;
-  /** The owners whose stored target generation differs from the one their binding resolves to now. Read-only. */
-  readonly staleGenerationOwners: () => Promise<readonly UserId[]>;
+  /** What boot's catch-up must rebuild. Read-only. */
+  readonly staleGenerationOwners: () => Promise<StaleGenerations>;
   /** How many vectors the owner has stored per scope — what an embedder change would delete and rebuild. */
   readonly countOwnedVectors: (ownerId: UserId) => Promise<Readonly<Record<VectorScope, number>>>;
   /** The only vector inserter for the single-item lenses. Hash-gates on `(key, model)` — a matched
