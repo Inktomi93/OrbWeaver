@@ -77,6 +77,7 @@ export type {
   ChatToolOffer,
   ChatTurnInput,
   ChatTurnTools,
+  ClaudeRuntimeScope,
   EmbeddingExecution,
   ForcedToolRoundInput,
   GeneratedImage,
