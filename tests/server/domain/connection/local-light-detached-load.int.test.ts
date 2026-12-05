@@ -3,16 +3,14 @@
 // the memo and the role client are the shipped ones, and nothing touches the network.
 // @subject packages/inference/src/backends/local-light/model-cache.ts
 
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
+import { ownedTempDir } from "@orb/testkit/node/helpers";
 
 const LOADER_FAILURE = "scripted: the library could not read the model file";
-const WORKER_LOST = "the inference worker stopped unexpectedly";
-const LOG_SCAN_LIMIT = 500;
 
 // The library leaves its file-read rejection on a promise nothing awaits, with its own frames on the stack, and the load
 // that started it never settles: the shape the load guard exists to convert. The real library still loads and carries
@@ -41,8 +39,7 @@ test("a detached loader rejection fails the load that caused it, and the worker 
   tags: ["slow"],
 }, async () => {
   await using construction = new AsyncDisposableStack();
-  const kernelDirectory = await mkdtemp(join(tmpdir(), "orb-detached-kernel-"));
-  construction.defer(() => rm(kernelDirectory, { recursive: true, force: true }));
+  const kernelDirectory = await ownedTempDir(construction, "orb-detached-kernel-");
   const kernelPath = join(kernelDirectory, "detached-kernel.mjs");
   await writeFile(kernelPath, KERNEL_SOURCE);
   const root = construction.use(await createServerHarness({ logLevel: "error", allowRemoteModels: true, modelKernelModule: pathToFileURL(kernelPath).href }));
@@ -50,8 +47,9 @@ test("a detached loader rejection fails the load that caused it, and the worker 
   const clients = await root.roleClientsFor(root.ownerId);
   const embed = (): Promise<unknown> => clients.embed("a lighthouse keeper", { signal: new AbortController().signal });
 
-  await expect(embed()).rejects.toThrow(LOADER_FAILURE);
+  // The load fails with the library's own error, whole. A worker that stopped under the escape would reject with its
+  // worker-lost error, which only quotes the library's message inside its own.
+  await expect(embed()).rejects.toMatchObject({ message: LOADER_FAILURE });
   // The guard's rejector is spent by the first failure, so the second load needs its own conversion to fail the same way.
-  await expect(embed()).rejects.toThrow(LOADER_FAILURE);
-  expect(root.observability.logLines(LOG_SCAN_LIMIT).filter((line) => line.includes(WORKER_LOST))).toEqual([]);
+  await expect(embed()).rejects.toMatchObject({ message: LOADER_FAILURE });
 });

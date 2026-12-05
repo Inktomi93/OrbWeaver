@@ -12,10 +12,11 @@ import { vi } from "vitest";
 import { executeAdmitted } from "../../workloads/funding.fixtures.ts";
 import { memoryWorld } from "./memory-world.fixtures.ts";
 
-// Past two stamp batches, so a stamp pass that obeys the cancel stops with rows still unstamped.
+// Past two stamp batches of `STAMP_WRITE_CHUNK` (`packages/server/src/domain/discovery/themes/backfill.ts`, no door for a test), so a
+// stamp pass that obeys the cancel stops with rows still unstamped; the batch-count control below fails if the chunk outgrows it.
 const WIDENED = 1100;
 
-test("a themes recompute cancelled once its replace has committed stamps every assignment", async () => {
+test("a themes recompute cancelled once its replace has committed stamps every assignment", { tags: ["slow"] }, async () => {
   const { root } = await memoryWorld();
   await using _root = root;
   const owner = await root.principalFor(root.ownerId);

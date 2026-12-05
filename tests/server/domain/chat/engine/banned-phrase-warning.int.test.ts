@@ -6,31 +6,21 @@
 import { SETTINGS_ADJUSTED_CODE } from "@orb/contracts/chat";
 import { WARNING_CODE } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
+import { vllmTokenizeResponse } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import { declareChat, declared, samplerRoom } from "../assembly/sampler-room.fixtures.ts";
 
 const PHRASES = ["her spine", "waving", "glancing"];
 const BAD_WORDS = declared({ bannedStrings: "vllm-bad-words", tokenizeApi: "vllm" }, { temperature: { min: 0, max: 2 }, bannedStrings: true });
 
-// A space-led word is one token; a bare leading word longer than four characters is two, so vLLM bans "her spine"
-// mid-sentence and cannot ban "waving" there.
-const BARE_WORD_SPLIT_LENGTH = 4;
-
-function toyPieces(text: string): readonly string[] {
-  return text
-    .split(/(?= )/u)
-    .flatMap((piece, index) =>
-      index === 0 && !piece.startsWith(" ") && piece.length > BARE_WORD_SPLIT_LENGTH ? [piece.slice(0, 1), piece.slice(1)] : [piece],
-    );
-}
-
+// The toy tokenizer splits a bare leading word of five characters or more in two, so vLLM bans "her spine" mid-sentence
+// and cannot ban "waving" there.
 async function tokenizerEdge(request: Request): Promise<Response | undefined> {
   if (!request.url.endsWith("/tokenize")) {
     return undefined;
   }
   const { prompt } = z.object({ prompt: z.string() }).parse(await request.json());
-  const pieces = toyPieces(prompt);
-  return Response.json({ tokens: pieces.map((piece) => Array.from(piece).reduce((sum, char) => sum + (char.codePointAt(0) ?? 0), 0)), ["token_strs"]: pieces });
+  return vllmTokenizeResponse(prompt);
 }
 
 test("a partial banned-phrase drop reaches the room as counts and a cause, with no phrase on the bus", async () => {

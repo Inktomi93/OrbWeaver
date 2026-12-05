@@ -292,7 +292,7 @@ async function spacedFormVerdicts(lexicon: TokenLexicon, target: TokenTarget | n
         const reason = [bareTokens, spacedTokens].flatMap((answer) => (answer !== undefined && !answer.ok ? [answer.reason] : []))[0];
         return [[phrase, unanswered(reason ?? NO_TOKENIZE_ENDPOINT)]];
       }
-      const kept = spacedTokens.ids.length > 0 && spacedTokens.ids[0] !== bareTokens.ids[0] && spacedTokens.ids.length === bareTokens.ids.length;
+      const kept = spacedTokens.ids[0] !== bareTokens.ids[0] && spacedTokens.ids.length === bareTokens.ids.length;
       return kept ? [] : [[phrase, unbannable(SPACED_FORM_SKIPPED)]];
     }),
   );

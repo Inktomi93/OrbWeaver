@@ -21,7 +21,7 @@ import { jsonObjectSchema } from "@orb/kit/json";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
-import { openAiServer, recordRequest, warningCodes } from "@orb/testkit/node/helpers";
+import { openAiServer, recordRequest, vllmTokenizeResponse, warningCodes } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import { PROVIDER_CACHE_EVENT } from "#inference/backends/http/provider-log.ts";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
@@ -41,22 +41,6 @@ interface Sent {
   readonly receipts: readonly string[];
 }
 
-// A space-led word is one token; a bare leading word longer than four characters is two, as Qwen splits "waving"
-// into "w" + "aving" while " waving" is one token.
-const BARE_WORD_SPLIT_LENGTH = 4;
-
-function toyPieces(text: string): readonly string[] {
-  return text
-    .split(/(?= )/u)
-    .flatMap((piece, index) =>
-      index === 0 && !piece.startsWith(" ") && piece.length > BARE_WORD_SPLIT_LENGTH ? [piece.slice(0, 1), piece.slice(1)] : [piece],
-    );
-}
-
-function toyId(piece: string): number {
-  return Array.from(piece).reduce((sum, char) => sum + (char.codePointAt(0) ?? 0), 0);
-}
-
 /** What vLLM's `/tokenize` answers for a text: the toy tokenizer's pieces and ids, unless a case scripts its own ids. */
 type Tokenizer = (text: string) => readonly number[];
 
@@ -67,8 +51,7 @@ function vllmEdge(chat: { readonly execute: typeof fetch }, tokenized: string[],
     if (request.url.endsWith("/tokenize")) {
       const prompt = z.string().parse((await recordRequest(request)).body["prompt"]);
       tokenized.push(prompt);
-      const pieces = toyPieces(prompt);
-      return Response.json({ tokens: tokenizer?.(prompt) ?? pieces.map(toyId), ["token_strs"]: pieces });
+      return vllmTokenizeResponse(prompt, tokenizer?.(prompt));
     }
     return chat.execute(request);
   };

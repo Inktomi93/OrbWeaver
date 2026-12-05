@@ -12,7 +12,7 @@ import { expect } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { freshDb, physicalSdkScenario } from "@orb/testkit/node/composed";
 import type { SdkScriptSpawn } from "@orb/testkit/node/helpers";
-import { SDK_CATALOG_RELEASE_TYPE, SECRET_BOX_TEST_KEY } from "@orb/testkit/node/helpers";
+import { SECRET_BOX_TEST_KEY } from "@orb/testkit/node/helpers";
 import { vi } from "vitest";
 import type { RootFor } from "./child-credential.fixtures.ts";
 
@@ -449,13 +449,10 @@ export async function replaceDuringTheListingHoldsNothing(rootFor: RootFor): Pro
   await using second = physicalSdkScenario({ models: SECOND_MODELS });
   let replaceWhileListing: (() => Promise<void>) | undefined;
   let replaced: Promise<void> | undefined;
-  // The spawn is the listing starting: the replace runs now, and the daemon answers only once it has finished.
+  // The spawn is the listing starting, and the held daemon never answers: the replace runs now, with the listing in flight.
   const holdingSpawn: SdkScriptSpawn = (input) => {
-    const child = held.spawn(input);
-    replaced = (replaceWhileListing?.() ?? Promise.reject(new Error("the case armed no replace"))).then(() => {
-      child.stdin.write(`${JSON.stringify({ type: SDK_CATALOG_RELEASE_TYPE })}\n`);
-    });
-    return child;
+    replaced = replaceWhileListing?.() ?? Promise.reject(new Error("the case armed no replace"));
+    return held.spawn(input);
   };
   const sdkSpawn = perCredentialSpawn(
     new Map([
@@ -473,10 +470,10 @@ export async function replaceDuringTheListingHoldsNothing(rootFor: RootFor): Pro
   };
 
   expect(await modelResolvedOn(root, connection)).toBe("opus");
-  // Positive control: the replace finished while the old secret's listing was in flight, and that warm failed for it.
+  // Positive control: the replace finished while the old secret's listing was in flight, and this key's warm failed for it.
   await replaced;
   expect(held.environments.length).toBe(1);
-  expect(warned).toHaveBeenCalled();
+  expect(warned).toHaveBeenCalledWith(expect.objectContaining({ cache: expect.stringContaining(key.credentialId) }), expect.any(String));
   expect(await storedCatalogRowsOf(root, key)).toEqual([]);
 
   expect(await modelResolvedOn(root, connection)).toBe("claude-opus-4-1");

@@ -40,7 +40,7 @@ async function redactedRoom(options: { readonly deception: boolean }): Promise<{
   return { room, member };
 }
 
-test("a redacted thinking block marks the agent-sdk reply redacted on every read, and a plain reply is not", async () => {
+test("a redacted thinking block marks the agent-sdk reply redacted on every read, and a plain reply is not", { tags: ["slow"] }, async () => {
   await using plain = await sdkRoom({ server });
   expect((await plain.turn()).aborted).toBe(false);
   expect(await assistantMarks(plain, plain.h.owner, plain.h.chatId), "the premise: an ordinary reply is not marked").toEqual([false]);
@@ -52,7 +52,9 @@ test("a redacted thinking block marks the agent-sdk reply redacted on every read
   expect(JSON.stringify(listed)).not.toContain(REDACTED_PAYLOAD);
 });
 
-test("a host fork of a deception game keeps the redacted mark, and the forker who joined as a member loses it with the reasoning", async () => {
+test("a host fork of a deception game keeps the redacted mark, and the forker who joined as a member loses it with the reasoning", {
+  tags: ["slow"],
+}, async () => {
   const { room, member } = await redactedRoom({ deception: true });
   await using _room = room;
   const { root, owner, chatId } = { root: room.h.root, owner: room.h.owner, chatId: room.h.chatId };
@@ -66,7 +68,7 @@ test("a host fork of a deception game keeps the redacted mark, and the forker wh
   expect(await assistantMarks(room, member, memberFork.chat.id)).toEqual([false]);
 });
 
-test("a non-host fork of a game that is not deception-active still copies the redacted mark", async () => {
+test("a non-host fork of a game that is not deception-active still copies the redacted mark", { tags: ["slow"] }, async () => {
   const { room, member } = await redactedRoom({ deception: false });
   await using _room = room;
   const { root, owner, chatId } = { root: room.h.root, owner: room.h.owner, chatId: room.h.chatId };
