@@ -4,6 +4,7 @@
 // right after the replace answers for the new key, and the old key's failed dials do not count toward revoking it.
 import type { CredentialHealth } from "@orb/contracts/credentials";
 import type { UserCredentialId } from "@orb/kit/ids";
+import { CREDENTIALS_OP_CODES } from "@orb/server/domain/credentials";
 import { testProviderId } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -71,6 +72,45 @@ test("a check right after a replace answers for the new key, not with the old ke
   expect(await subject.check(credentialId, ACCEPTED)).toEqual({ status: "ok", checkedAt });
   // Positive control: inside the new key's own window, a second check is throttled.
   expect(await subject.check(credentialId, ACCEPTED)).toEqual({ status: "throttled", checkedAt });
+});
+
+test("a replace forgets only its own key: a sibling key and another owner's key keep their windows", async () => {
+  await using root = await createServerHarness({ secretBoxKey: SECRET_BOX_TEST_KEY, startJobs: false });
+  const providerId = testProviderId(TEST_PROVIDER_ID);
+  const owner = await root.principalFor(root.ownerId);
+  const other = await root.principalFor((await root.actor()).id);
+  type Principal = typeof owner;
+  const add = async (principal: Principal, key: string): Promise<UserCredentialId> =>
+    (await root.services.credentials.add({ principal, provider: providerId, key, label: key })).id;
+  const check = async (principal: Principal, credentialId: UserCredentialId): Promise<CredentialHealth> =>
+    root.services.credentials.recordProbeOutcome({
+      principal,
+      credential: await makeKeyedEvidence(root, { ownerId: principal.userId, credentialId, providerId }),
+      localEndpoint: false,
+      result: ACCEPTED,
+    });
+  const mine = await add(owner, OLD_KEY);
+  const sibling = await add(owner, OTHER_KEY);
+  const theirs = await add(other, OTHER_KEY);
+  const checkedAt = root.clock.now();
+  for (const [principal, credentialId] of [
+    [owner, mine],
+    [owner, sibling],
+    [other, theirs],
+  ] as const) {
+    expect(await check(principal, credentialId)).toEqual({ status: "ok", checkedAt });
+  }
+
+  await root.services.credentials.replace({ principal: owner, credentialId: mine, key: NEW_KEY });
+  expect(await check(owner, sibling)).toEqual({ status: "throttled", checkedAt });
+  expect(await check(other, theirs)).toEqual({ status: "throttled", checkedAt });
+  // Another owner cannot replace the sibling, so cannot reset its window either.
+  await expect(root.services.credentials.replace({ principal: other, credentialId: sibling, key: NEW_KEY })).rejects.toMatchObject({
+    code: CREDENTIALS_OP_CODES.notFound,
+  });
+  expect(await check(owner, sibling)).toEqual({ status: "throttled", checkedAt });
+  // Positive control: the replaced key itself is checkable at once.
+  expect(await check(owner, mine)).toEqual({ status: "ok", checkedAt });
 });
 
 test("the old key's unreachable streak does not count toward revoking its replacement", async () => {
