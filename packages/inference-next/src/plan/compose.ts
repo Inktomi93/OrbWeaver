@@ -1,0 +1,634 @@
+// `compose` — one turn's axes chosen together. Each planner proposes its candidate spellings as if it were alone; this
+// file enumerates every combination, drops each one a conflict row matches, and keeps the first legal one in the fixed
+// priority order of `COMPOSE_AXES`. A fallback is legal only where a row that names its axis among the axes that may
+// give way matches the same combination with that axis put back to its demanded candidate, so every fallback names
+// the row that required it, and a row that lets nothing give way refuses the turn naming its axes. The rows are data;
+// a new axis, wire, route fact or row id fails `tsc` until the tables name it. Brute force is the method: the product
+// is a few dozen combinations, and an order-free search is what keeps the outcome from depending on which planner ran
+// first.
+
+import type { CachePolicy, ChatApi, GenerationCapability, StructuredVehicle, Wire, WireSchemaViolation } from "@orb/contracts/inference";
+import { describeWireSchemaViolation, WIRES } from "@orb/contracts/inference";
+import type { UserIntent } from "@orb/contracts/preset";
+import type { ResponseFormat } from "@orb/contracts/role-clients";
+import type { ToolChoice, WireTool } from "../contract/chat.ts";
+import type {
+  AxisTraits,
+  CacheTrait,
+  Candidates,
+  ChosenAxes,
+  Collision,
+  ComposeAxis,
+  ComposedTurn,
+  ComposeRefusal,
+  ConflictRow,
+  ConflictRowBody,
+  ConflictRowId,
+  Fallback,
+  FallbackWarningCode,
+  PlannedChatBody,
+  Proposal,
+  ReasoningOption,
+  ReasoningTrait,
+  RouteFact,
+  SamplingTrait,
+  StructuredTrait,
+  ToolsOption,
+  ToolTrait,
+  TurnOption,
+  TurnTrait,
+} from "../contract/compose.ts";
+import { COMPOSE_AXES, CONFLICT_ROW_IDS } from "../contract/compose.ts";
+import { assertNever, ProviderError, SCHEMA_REJECTED_DETAIL } from "../contract/errors.ts";
+import type { ResolvedCachePolicy, ResolvedSampling } from "../contract/resolve.ts";
+import type { Resolved } from "../contract/resolved.ts";
+import { generationOf } from "../contract/resolved.ts";
+import type { ChatPosture } from "../contract/side-gen.ts";
+import type { StructuredPlan, StructuredRefusal } from "../contract/structured.ts";
+import type { StructuredFit } from "../contract/structured-turn.ts";
+import { planReasoning } from "./reasoning.ts";
+import { resolveChat } from "./request.ts";
+import { planStructuredFor } from "./structured.ts";
+import { planTurns, userDecidesTemplateKwarg } from "./turns.ts";
+
+const ENABLE_THINKING_KEY = "enable_thinking";
+const THINKING_RUNS: readonly ReasoningTrait[] = ["unsent", "on", "manual-budget"];
+const CALLER_TOOLS: readonly ToolTrait[] = ["offered", "forced"];
+const STAMPED: readonly TurnTrait[] = ["continue-final-message", "prefix-flag"];
+const MANUAL_THINKING_REFUSES_FORCE = "manual extended thinking refuses a forced tool choice (the Messages API's tool-use docs)";
+
+/** What a route fact reads. */
+interface RouteContext {
+  readonly connection: Resolved;
+  readonly generation: GenerationCapability | undefined;
+}
+
+/** Each route fact a row may hold on. A mapped table, so a new fact fails `tsc` until it is answered here. */
+const ROUTE_FACT_HOLDS: { readonly [F in RouteFact]: (route: RouteContext) => boolean } = {
+  "any-route": () => true,
+  // The measured vLLM interlock. A mandatory model is never told off, and a thinking switch the user's own body
+  // decides stays theirs, so neither collides.
+  "prefill-suppresses-thinking": ({ connection, generation }) =>
+    connection.features.prefillSuppressesThinking === true &&
+    generation?.reasoning.mandatory !== true &&
+    !userDecidesTemplateKwarg(connection, ENABLE_THINKING_KEY),
+  "requires-reasoning-off": ({ generation }) => generation?.tools?.requiresReasoningOff === true,
+};
+
+/** The conflict table. One entry per row id, so a new id fails `tsc` until it is written here. */
+const CONFLICT_TABLE: { readonly [Id in ConflictRowId]: ConflictRowBody } = {
+  "prefill-stamp-with-tools": {
+    wires: ["openai-compat"],
+    fact: "any-route",
+    when: { turns: STAMPED, tools: CALLER_TOOLS },
+    yields: ["turns"],
+    warning: "prefill_suppressed_by_tools",
+    reason: '"continue this row" and "stop and emit a call" cannot end one turn; the row rides unstamped and the tools win',
+  },
+  "prefill-suppresses-thinking": {
+    wires: ["openai-compat"],
+    fact: "prefill-suppresses-thinking",
+    when: { turns: ["continue-final-message"], reasoning: THINKING_RUNS },
+    yields: ["reasoning"],
+    warning: "reasoning_dropped_for_prefill",
+    reason: "a content prefill with thinking on yields an empty reply on this server, so thinking is off for this turn",
+  },
+  "manual-thinking-forced-choice": {
+    wires: ["anthropic-messages"],
+    fact: "any-route",
+    when: { reasoning: ["manual-budget"], tools: ["forced"] },
+    yields: ["tools"],
+    warning: "tool_choice_downgraded",
+    reason: `${MANUAL_THINKING_REFUSES_FORCE}; the tools ride under "auto"`,
+  },
+  "manual-thinking-forced-carrier": {
+    wires: ["anthropic-messages"],
+    fact: "any-route",
+    when: { reasoning: ["manual-budget"], structured: ["forced-tool"] },
+    yields: ["structured"],
+    warning: "tool_choice_downgraded",
+    reason: `${MANUAL_THINKING_REFUSES_FORCE}; the payload rides an offered tool`,
+  },
+  "prefill-native-format": {
+    wires: ["anthropic-messages"],
+    fact: "any-route",
+    when: { turns: ["native-prefill"], structured: ["native"], tools: ["absent"] },
+    yields: ["structured"],
+    warning: "sdk_compatibility",
+    reason: "message prefilling is incompatible with JSON outputs (`output_config.format`); the payload rides a tool",
+    cause: "assistant-prefill",
+  },
+  "prefill-native-format-with-tools": {
+    wires: ["anthropic-messages"],
+    fact: "any-route",
+    when: { turns: ["native-prefill"], structured: ["native"], tools: CALLER_TOOLS },
+    yields: ["structured"],
+    warning: "sdk_compatibility",
+    reason: "message prefilling is incompatible with JSON outputs (`output_config.format`); the payload rides a tool",
+    cause: "tools-with-prefill",
+  },
+  "reasoning-forbids-tools": {
+    wires: WIRES,
+    fact: "requires-reasoning-off",
+    when: { tools: CALLER_TOOLS, reasoning: THINKING_RUNS },
+    yields: [],
+    reason: "tool calls on this API route require reasoning off",
+    cause: "tools-with-reasoning",
+  },
+  "reasoning-forbids-tool-carriers": {
+    wires: WIRES,
+    fact: "requires-reasoning-off",
+    when: { structured: ["forced-tool", "offered-tool"], reasoning: THINKING_RUNS },
+    yields: ["structured"],
+    warning: "sdk_compatibility",
+    reason: "a tool carrier on this API route requires reasoning off; the payload rides the native format",
+    cause: "tools-with-reasoning",
+  },
+};
+
+/** The conflict rows, in id order. */
+export const CONFLICT_ROWS: readonly ConflictRow[] = CONFLICT_ROW_IDS.map((id): ConflictRow => ({ id, ...CONFLICT_TABLE[id] }));
+
+/** The rows that hold on this wire and route. */
+export function rowsFor(wire: Wire, route: RouteContext): readonly ConflictRow[] {
+  return CONFLICT_ROWS.filter((row) => row.wires.includes(wire) && ROUTE_FACT_HOLDS[row.fact](route));
+}
+
+// ── the search ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** One candidate index per axis. */
+export type AxisIndices = { readonly [A in ComposeAxis]: number };
+
+/** A combination's traits, or the structured violations that kept it from materializing. */
+export type Materialized = { readonly ok: true; readonly traits: AxisTraits } | { readonly ok: false; readonly violations: readonly WireSchemaViolation[] };
+
+/** What the search walks: how many candidates each axis offers (index 0 is the demanded one), how a combination
+ *  materializes, and the rows that hold on the route. */
+export interface Search {
+  readonly sizes: { readonly [A in ComposeAxis]: number };
+  readonly materialize: (indices: AxisIndices) => Materialized;
+  readonly rows: readonly ConflictRow[];
+}
+
+export type Choice =
+  | { readonly ok: true; readonly indices: AxisIndices; readonly traits: AxisTraits; readonly fallbacks: readonly Fallback[] }
+  | {
+      readonly ok: false;
+      readonly collisions: readonly Collision[];
+      /** The demanded combination's structured violations, where it did not materialize. */
+      readonly violations: readonly WireSchemaViolation[];
+    };
+
+function axisMatches(row: ConflictRow, traits: AxisTraits, axis: ComposeAxis): boolean {
+  const listed: readonly string[] | undefined = row.when[axis];
+  return listed === undefined || listed.includes(traits[axis]);
+}
+
+/** Does `row` match a combination with these traits? */
+export function rowMatches(row: ConflictRow, traits: AxisTraits): boolean {
+  return COMPOSE_AXES.every((axis) => axisMatches(row, traits, axis));
+}
+
+type YieldingRow = Extract<ConflictRow, { readonly warning: FallbackWarningCode }>;
+
+function isYielding(row: ConflictRow): row is YieldingRow {
+  return row.warning !== undefined;
+}
+
+/** The axes a row names. */
+export function rowAxes(row: ConflictRow): readonly ComposeAxis[] {
+  return COMPOSE_AXES.filter((axis) => row.when[axis] !== undefined);
+}
+
+const DEMANDED: AxisIndices = { turns: 0, reasoning: 0, structured: 0, tools: 0, sampling: 0, cache: 0 };
+
+// Every combination, in the lexicographic order of `COMPOSE_AXES`: the first legal one keeps the earliest axes at
+// their most preferred candidates, which is the priority list, and candidate order breaks every tie.
+function* combinations(sizes: Search["sizes"]): Generator<AxisIndices> {
+  const walk = function* (depth: number, prefix: Partial<Record<ComposeAxis, number>>): Generator<AxisIndices> {
+    const axis = COMPOSE_AXES[depth];
+    if (axis === undefined) {
+      yield { ...DEMANDED, ...prefix };
+      return;
+    }
+    for (let index = 0; index < sizes[axis]; index += 1) {
+      yield* walk(depth + 1, { ...prefix, [axis]: index });
+    }
+  };
+  yield* walk(0, {});
+}
+
+/** The first legal combination in priority order: it materializes, no row matches it, and every fallback in it is
+ *  justified by a row that names its axis among those that may give way. Otherwise the collisions of the demanded
+ *  combination, which name the axes, or its structured violations. */
+export function chooseCombination(search: Search): Choice {
+  const memo = new Map<string, Materialized>();
+  const materialize = (indices: AxisIndices): Materialized => {
+    // An internal memo key over the index tuple; it never leaves this function.
+    const key = COMPOSE_AXES.map((axis) => indices[axis]).join(",");
+    const found = memo.get(key);
+    if (found !== undefined) {
+      return found;
+    }
+    const made = search.materialize(indices);
+    memo.set(key, made);
+    return made;
+  };
+  // The row that justifies `axis` giving way in this combination, and what the axis would have been.
+  const justification = (indices: AxisIndices, axis: ComposeAxis): { readonly row: YieldingRow; readonly asked: AxisTraits } | undefined => {
+    const asked = materialize({ ...indices, [axis]: 0 });
+    if (!asked.ok) {
+      return;
+    }
+    const row = search.rows.filter(isYielding).find((candidate) => candidate.yields.some((yielded) => yielded === axis) && rowMatches(candidate, asked.traits));
+    return row === undefined ? undefined : { row, asked: asked.traits };
+  };
+  for (const indices of combinations(search.sizes)) {
+    const made = materialize(indices);
+    if (!made.ok || search.rows.some((row) => rowMatches(row, made.traits))) {
+      continue;
+    }
+    const fallbacks: Fallback[] = [];
+    const justified = COMPOSE_AXES.every((axis) => {
+      if (indices[axis] === 0) {
+        return true;
+      }
+      const found = justification(indices, axis);
+      if (found !== undefined) {
+        fallbacks.push({ axis, row: found.row.id, warning: found.row.warning, demanded: found.asked[axis], chosen: made.traits[axis] });
+      }
+      return found !== undefined;
+    });
+    if (justified) {
+      return { ok: true, indices, traits: made.traits, fallbacks };
+    }
+  }
+  const demanded = materialize(DEMANDED);
+  if (!demanded.ok) {
+    return { ok: false, collisions: [], violations: demanded.violations };
+  }
+  const collisions = search.rows
+    .filter((row) => rowMatches(row, demanded.traits))
+    .map((row): Collision => ({ row: row.id, axes: rowAxes(row), reason: row.reason }));
+  return { ok: false, collisions, violations: [] };
+}
+
+// ── the planners ───────────────────────────────────────────────────────────────────────────────────────────────
+
+/** What one turn asks of the route. */
+export interface ComposeAsk {
+  readonly params: UserIntent;
+  readonly posture?: ChatPosture | undefined;
+  readonly terminalToolsAttached?: boolean | undefined;
+  readonly formats?: readonly ResponseFormat[] | undefined;
+  readonly tools?: readonly WireTool[] | undefined;
+  readonly toolChoice?: ToolChoice | undefined;
+  /** The delivered array ends on an assistant row that is not a tool exchange. */
+  readonly endsOnAssistant: boolean;
+  readonly prefillReasoning?: string | undefined;
+  /** The turn's resolved cache policy (`plan/cache.ts`). The backend resolves it before compose because its own
+   *  prompt layout reads it (the openai-compat split system block), and that layout decides `endsOnAssistant`. */
+  readonly cache: ResolvedCachePolicy;
+}
+
+/** The carriers a structured candidate rules out. */
+interface StructuredPermission {
+  readonly withheld: readonly StructuredVehicle[];
+}
+
+/** What a structured candidate permits; the trait a row reads is the materialized carrier. */
+const PERMISSION_TRAITS = ["every-carrier", "no-forced-tool", "no-native", "no-native-or-forced-tool", "no-tool-carrier"] as const;
+type PermissionTrait = (typeof PERMISSION_TRAITS)[number];
+
+const PERMISSIONS: { readonly [T in PermissionTrait]: readonly StructuredVehicle[] } = {
+  "every-carrier": [],
+  "no-forced-tool": ["forced-tool"],
+  "no-native": ["response-format"],
+  "no-native-or-forced-tool": ["response-format", "forced-tool"],
+  "no-tool-carrier": ["forced-tool", "offered-tool"],
+};
+
+/** The fallback permissions, in preference order. */
+const FALLBACK_PERMISSIONS = ["no-forced-tool", "no-native", "no-native-or-forced-tool", "no-tool-carrier"] as const satisfies readonly PermissionTrait[];
+
+const FORCED_MODES: ReadonlySet<ToolChoice["mode"]> = new Set<ToolChoice["mode"]>(["required", "tool"]);
+
+/** What each axis's planner proposes on wire `W`. A mapped type over the tuple, so a new axis fails `tsc` until it has
+ *  an option type, a planner and a trait. */
+interface AxisProposals<A extends ChatApi> {
+  /** The one planner that can refuse a turn outright: a route whose model takes no prefill. */
+  readonly turns: Proposal<TurnOption, TurnTrait>;
+  readonly reasoning: Candidates<ReasoningOption<A>, ReasoningTrait>;
+  readonly structured: Candidates<StructuredPermission, PermissionTrait>;
+  readonly tools: Candidates<ToolsOption, ToolTrait>;
+  readonly sampling: Candidates<ResolvedSampling, SamplingTrait>;
+  readonly cache: Candidates<CachePolicy, CacheTrait>;
+}
+
+interface PlannerContext<A extends ChatApi> {
+  readonly api: A;
+  readonly connection: Resolved;
+  readonly generation: GenerationCapability;
+  readonly ask: ComposeAsk;
+  readonly knobs: ReturnType<typeof resolveChat>;
+}
+
+function single<O, T>(option: O, trait: T, warnings: Candidates<O, T>[0]["warnings"] = []): Candidates<O, T> {
+  return [{ tag: "demanded", option, trait, warnings }];
+}
+
+function plannersFor<Api extends ChatApi>(): { readonly [A in ComposeAxis]: (context: PlannerContext<Api>) => AxisProposals<Api>[A] } {
+  return {
+    turns: ({ api, connection, generation, ask }): Proposal<TurnOption, TurnTrait> =>
+      planTurns(api, connection, generation, { endsOnAssistant: ask.endsOnAssistant, prefillReasoning: ask.prefillReasoning }),
+    reasoning: ({ api, connection, generation, ask, knobs }): Candidates<ReasoningOption<Api>, ReasoningTrait> =>
+      planReasoning(api, connection, generation, {
+        params: ask.params,
+        posture: ask.posture ?? "chat",
+        terminalToolsAttached: ask.terminalToolsAttached === true,
+        knobs,
+      }),
+    // A turn with a payload may give up a carrier another axis rules out; the planner materializes each permission
+    // per combination, because which carrier a payload takes depends on the tools it rides beside.
+    structured: ({ ask }): Candidates<StructuredPermission, PermissionTrait> => {
+      const demanded = single<StructuredPermission, PermissionTrait>({ withheld: PERMISSIONS["every-carrier"] }, "every-carrier");
+      if ((ask.formats ?? []).length === 0) {
+        return demanded;
+      }
+      return [
+        ...demanded,
+        ...FALLBACK_PERMISSIONS.map((trait) => ({ tag: "fallback" as const, option: { withheld: PERMISSIONS[trait] }, trait, warnings: [] })),
+      ];
+    },
+    tools: ({ ask }): Candidates<ToolsOption, ToolTrait> => {
+      if (ask.tools === undefined) {
+        return single<ToolsOption, ToolTrait>({ choice: ask.toolChoice }, "absent");
+      }
+      if (ask.toolChoice === undefined || !FORCED_MODES.has(ask.toolChoice.mode)) {
+        return single<ToolsOption, ToolTrait>({ choice: ask.toolChoice }, "offered");
+      }
+      return [
+        { tag: "demanded", option: { choice: ask.toolChoice }, trait: "forced", warnings: [] },
+        { tag: "fallback", option: { choice: { mode: "auto" } }, trait: "offered", warnings: [] },
+      ];
+    },
+    sampling: ({ knobs }): Candidates<ResolvedSampling, SamplingTrait> =>
+      single<ResolvedSampling, SamplingTrait>(knobs.sampling, Object.values(knobs.sampling).some((value) => value !== undefined) ? "stated" : "stock"),
+    cache: ({ ask }): Candidates<CachePolicy, CacheTrait> => single<CachePolicy, CacheTrait>(ask.cache.plan, ask.cache.plan.prefix.action, ask.cache.warnings),
+  };
+}
+
+/** The carrier the materialized plan's payload rides. */
+function structuredTraitOf(plan: StructuredPlan): StructuredTrait {
+  const vehicle = plan.responseFormat?.vehicle;
+  switch (vehicle) {
+    case undefined:
+      return "none";
+    case "response-format":
+      return "native";
+    case "forced-tool":
+    case "offered-tool":
+      return vehicle;
+    default:
+      return assertNever(vehicle, "structuredTraitOf");
+  }
+}
+
+/** The caller's tools as the materialized plan carries them: absent where none ride (none asked, or a `none` choice
+ *  the server cannot carry withdrew them), forced where the plan kept a forcing choice. */
+function toolTraitOf(ask: Pick<ComposeAsk, "tools">, plan: StructuredPlan): ToolTrait {
+  if ((ask.tools ?? []).length === 0 || plan.tools === undefined) {
+    return "absent";
+  }
+  return plan.toolChoice !== undefined && FORCED_MODES.has(plan.toolChoice.mode) ? "forced" : "offered";
+}
+
+type ProposalCandidates<P> = P extends { readonly ok: false } ? never : P extends { readonly ok: true; readonly candidates: infer C } ? C : P;
+type Lists<Api extends ChatApi> = { readonly [A in ComposeAxis]: ProposalCandidates<AxisProposals<Api>[A]> };
+
+function refusedBy(axis: ComposeAxis, reasons: readonly string[]): ComposeRefusal {
+  return { ok: false, refused: [{ axis, reasons }], collisions: [], violations: [] };
+}
+
+function causesOf(collisions: readonly Collision[], mode: StructuredPlan["mode"]): readonly WireSchemaViolation[] {
+  return collisions.flatMap((collision) => {
+    const cause = CONFLICT_TABLE[collision.row].cause;
+    return cause === undefined ? [] : [{ kind: "no-vehicle", mode, cause } as const];
+  });
+}
+
+/** Compose one turn on `api`: every planner's candidates, the conflict rows that hold on the connection's wire and
+ *  route, and the first legal combination in priority order, or the refusal that names what collided. */
+export function composeTurn<A extends ChatApi>(
+  api: A,
+  connection: Resolved,
+  generation: GenerationCapability,
+  ask: ComposeAsk,
+): ComposedTurn<A> | ComposeRefusal {
+  const knobs = resolveChat(ask.params, generation, { posture: ask.posture, wire: connection.wire });
+  const context: PlannerContext<A> = { api, connection, generation, ask, knobs };
+  const planners = plannersFor<A>();
+  const turns = planners.turns(context);
+  const reasoning = planners.reasoning(context);
+  const structured = planners.structured(context);
+  const tools = planners.tools(context);
+  const sampling = planners.sampling(context);
+  const cache = planners.cache(context);
+  if (!turns.ok) {
+    return refusedBy("turns", turns.reasons);
+  }
+  const lists: Lists<A> = { turns: turns.candidates, reasoning, structured, tools, sampling, cache };
+  const plans = new Map<string, StructuredPlan | StructuredRefusal>();
+  const planFor = (indices: AxisIndices): StructuredPlan | StructuredRefusal => {
+    const key = `${indices.tools},${indices.structured}`;
+    const found = plans.get(key);
+    if (found !== undefined) {
+      return found;
+    }
+    const planned = planStructuredFor(connection, {
+      formats: ask.formats,
+      tools: ask.tools,
+      toolChoice: at(lists.tools, indices.tools).option.choice,
+      withheld: at(lists.structured, indices.structured).option.withheld,
+    });
+    plans.set(key, planned);
+    return planned;
+  };
+  const choice = chooseCombination({
+    sizes: sizesOf(lists),
+    rows: rowsFor(connection.wire, { connection, generation }),
+    materialize: (indices) => {
+      const planned = planFor(indices);
+      if (!planned.ok) {
+        return { ok: false, violations: planned.violations };
+      }
+      return {
+        ok: true,
+        traits: {
+          turns: at(lists.turns, indices.turns).trait,
+          reasoning: at(lists.reasoning, indices.reasoning).trait,
+          structured: structuredTraitOf(planned),
+          tools: toolTraitOf(ask, planned),
+          sampling: at(lists.sampling, indices.sampling).trait,
+          cache: at(lists.cache, indices.cache).trait,
+        },
+      };
+    },
+  });
+  if (!choice.ok) {
+    const mode = planFor(DEMANDED);
+    const target = mode.ok ? mode.mode : (connection.features.structuredMode ?? "hosted-common");
+    return { ok: false, refused: [], collisions: choice.collisions, violations: [...choice.violations, ...causesOf(choice.collisions, target)] };
+  }
+  const { indices: picked, traits, fallbacks } = choice;
+  const plan = planFor(picked);
+  if (!plan.ok) {
+    return {
+      ok: false,
+      refused: [{ axis: "structured", reasons: plan.violations.map(describeWireSchemaViolation) }],
+      collisions: [],
+      violations: plan.violations,
+    };
+  }
+  const chosenTurn = at(lists.turns, picked.turns);
+  const chosenReasoning = at(lists.reasoning, picked.reasoning);
+  const chosenCache = at(lists.cache, picked.cache);
+  const chosen: ChosenAxes = {
+    turns: { tag: chosenTurn.tag, trait: traits.turns },
+    reasoning: { tag: chosenReasoning.tag, trait: traits.reasoning },
+    structured: { tag: at(lists.structured, picked.structured).tag, trait: traits.structured },
+    tools: { tag: at(lists.tools, picked.tools).tag, trait: traits.tools },
+    sampling: { tag: at(lists.sampling, picked.sampling).tag, trait: traits.sampling },
+    cache: { tag: chosenCache.tag, trait: traits.cache },
+  };
+  return {
+    ok: true,
+    knobs,
+    reasoning: chosenReasoning.option,
+    structured: plan,
+    turns: chosenTurn.option,
+    betaRoute: chosenTurn.option.betaRoute || plan.tools?.some((tool) => tool.strict === true) === true,
+    cache: chosenCache.option,
+    sampling: at(lists.sampling, picked.sampling).option,
+    chosen,
+    fallbacks,
+    warnings: [
+      ...knobs.warnings,
+      ...chosenCache.warnings,
+      ...chosenTurn.warnings,
+      ...chosenReasoning.warnings,
+      ...plan.downgrades,
+      ...fallbacks.map(fallbackWarning),
+    ],
+  };
+}
+
+function sizesOf<A extends ChatApi>(lists: Lists<A>): Search["sizes"] {
+  return {
+    turns: lists.turns.length,
+    reasoning: lists.reasoning.length,
+    structured: lists.structured.length,
+    tools: lists.tools.length,
+    sampling: lists.sampling.length,
+    cache: lists.cache.length,
+  };
+}
+
+// A candidate the search chose by index. The index came from `sizesOf` the same lists, so it is always in range; the
+// demanded candidate is the type-level fallback for an index past the end.
+function at<C extends readonly [unknown, ...unknown[]]>(list: C, index: number): C[number] {
+  return list[index] ?? list[0];
+}
+
+/** The warning a fallback raises: the row's code, and a message naming the axis, what it ran instead of what was
+ *  demanded, and why. */
+export function fallbackWarning(fallback: Fallback): ComposedTurn<ChatApi>["warnings"][number] {
+  return {
+    code: fallback.warning,
+    message: `${fallback.axis} ran as ${fallback.chosen} instead of ${fallback.demanded}: ${CONFLICT_TABLE[fallback.row].reason}`,
+  };
+}
+
+/** {@link composeTurn}, or a typed refusal before any byte goes out: a planner's own reasons, or the axes that
+ *  collided and the structured violations the client maps. */
+export function requireComposedTurn<A extends ChatApi>(api: A, connection: Resolved, ask: ComposeAsk, label: string): ComposedTurn<A> {
+  const turn = composeTurn(api, connection, generationOf(connection, label), ask);
+  if (turn.ok) {
+    return turn;
+  }
+  throw composeRefusalError(turn, connection, label);
+}
+
+/** What a `/chat/completions` turn tells the body shaper: the stamp, and the template switches the compatible
+ *  transport spells (OpenRouter's block carries none). */
+export function plannedChatBody(turn: ComposedTurn<"chat-completions">): PlannedChatBody {
+  const { spelling } = turn.reasoning;
+  if (spelling.channel === "openrouter") {
+    return { stamp: turn.turns.stamp, templateKwargs: {}, budgetOff: undefined, nativeThink: undefined };
+  }
+  return {
+    stamp: turn.turns.stamp,
+    templateKwargs: spelling.templateKwargs,
+    budgetOff: spelling.budgetOff,
+    nativeThink: spelling.nativeThink,
+  };
+}
+
+/** The refusal as the one error class every backend throws. */
+export function composeRefusalError(refusal: ComposeRefusal, connection: Pick<Resolved, "model">, label: string): ProviderError {
+  const refused = refusal.refused.flatMap((entry) => entry.reasons);
+  if (refused.length > 0 && refusal.violations.length === 0) {
+    return new ProviderError({ kind: "invalid", retryable: false, message: `${label}: ${refused.join("; ")}`, model: connection.model });
+  }
+  const collided = refusal.collisions.map((collision) => `${collision.axes.join(" × ")}: ${collision.reason}`);
+  const described = refusal.violations.map(describeWireSchemaViolation);
+  const message =
+    collided.length > 0
+      ? `${label}: this turn's axes collide on this route — ${collided.join("; ")}`
+      : `${label}: the structured request does not fit this model — ${described.join("; ")}`;
+  return new ProviderError({
+    kind: "invalid",
+    retryable: false,
+    message,
+    model: connection.model,
+    ...(refusal.violations.length > 0 ? { detail: SCHEMA_REJECTED_DETAIL, violations: refusal.violations } : {}),
+  });
+}
+
+/** A one-format preview of the structured plan under the turn's reasoning posture, through the same conflict rows a
+ *  turn composes: the carrier it would ride, or the violations of the first vehicle the plan tried. `reasoningOff` is
+ *  the caller's: the posture is decided by the shell's fold, and the floor may not reach up to read it. */
+export function structuredFitFor(connection: Resolved, format: Pick<ResponseFormat, "name" | "schema">, reasoningOff: boolean): StructuredFit {
+  const generation = connection.capability.kind === "generation" ? connection.capability.generation : undefined;
+  const permissions = PERMISSION_TRAITS.map((trait) => PERMISSIONS[trait]);
+  const planOf = (index: number): StructuredPlan | StructuredRefusal =>
+    planStructuredFor(connection, { formats: [format], withheld: permissions[index] ?? PERMISSIONS["every-carrier"] });
+  const choice = chooseCombination({
+    sizes: { turns: 1, reasoning: 1, structured: permissions.length, tools: 1, sampling: 1, cache: 1 },
+    rows: rowsFor(connection.wire, { connection, generation }),
+    materialize: (indices) => {
+      const plan = planOf(indices.structured);
+      return plan.ok
+        ? {
+            ok: true,
+            traits: {
+              turns: "closed",
+              reasoning: reasoningOff ? "off" : "unsent",
+              structured: structuredTraitOf(plan),
+              tools: "absent",
+              sampling: "stock",
+              cache: "none",
+            },
+          }
+        : { ok: false, violations: plan.violations };
+    },
+  });
+  if (choice.ok) {
+    const plan = planOf(choice.indices.structured);
+    return { ok: true, native: plan.ok && plan.responseFormat?.vehicle === "response-format" };
+  }
+  const first = choice.violations[0]?.vehicle;
+  const demanded = planOf(0);
+  const mode = demanded.ok ? demanded.mode : (choice.violations[0]?.mode ?? "hosted-common");
+  return { ok: false, violations: [...choice.violations.filter((violation) => violation.vehicle === first), ...causesOf(choice.collisions, mode)] };
+}

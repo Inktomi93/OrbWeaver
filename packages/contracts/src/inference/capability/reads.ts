@@ -81,8 +81,9 @@ export function contextLimitSource(capability: GenerationCapability): LimitSourc
 export const WIRES_ADDING_THINKING_BUDGET: ReadonlySet<Wire> = new Set<Wire>(["anthropic-messages"]);
 
 // Wires whose body must state an output cap: the Messages API requires `max_tokens`, and @ai-sdk/anthropic fills an
-// absent one from its own model table, which overrides the route's stated ceiling. The funnel sends that ceiling.
-export const WIRES_REQUIRING_OUTPUT_CAP: ReadonlySet<Wire> = new Set<Wire>(["anthropic-messages"]);
+// absent one from its own model table, which overrides the route's stated ceiling. The bundled Claude runtime does the
+// same with an unset `CLAUDE_CODE_MAX_OUTPUT_TOKENS`. The funnel sends that ceiling.
+export const WIRES_REQUIRING_OUTPUT_CAP: ReadonlySet<Wire> = new Set<Wire>(["anthropic-messages", "agent-sdk"]);
 
 /** Does a request's max output cover the model's thinking as well as its reply on this wire? False on a model that
  *  cannot reason, and where the SDK adds a thinking budget beside the reply's cap, which only a budget-mode model on

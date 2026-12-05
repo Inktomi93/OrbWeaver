@@ -42,7 +42,7 @@ const SCENARIOS: readonly Scenario[] = [
     warnings: [{ code: WARNING_CODE.imageCountDropped }, { code: WARNING_CODE.imageSizeDropped }],
   },
   {
-    title: "a picture that lost its ratio and its seed raises one notice that names both and what was asked",
+    title: "a picture that lost its ratio and its seed raises one notice that names both settings and carries what was asked",
     warnings: [{ code: WARNING_CODE.imageFeatureDropped, aspectRatio: "21:9", seed: 4242 }],
     shown: ["21:9", "4242"],
   },
@@ -78,8 +78,10 @@ for (const scenario of SCENARIOS) {
     for (const warning of scenario.warnings) {
       await expect(noticeToast(page, warningNotice(warning))).toBeVisible();
     }
+    // The title scans in one line, so a value the notice carries sits in its description and never in its title.
     for (const value of scenario.shown ?? []) {
       await expect(page.locator('[data-slot="toast-root"]')).toContainText(value);
+      await expect(page.locator('[data-slot="toast-title"]').filter({ hasText: value })).toHaveCount(0);
     }
   });
 }

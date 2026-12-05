@@ -38,23 +38,30 @@ export function createMirror<T>(args: { readonly key: string; readonly schema: z
     cache = { at, value };
   };
 
-  const readSnapshot = async (startedAt: number): Promise<boolean> => {
+  /** The persisted snapshot as the next warm would accept it: parseable, readable through the schema and inside the
+   *  ceiling. `bytes` is the value as stored, so a fetch compares against what is on disk and not against a re-parse. */
+  const storedSnapshot = async (): Promise<{ readonly fetchedAt: number; readonly bytes: string; readonly value: T } | null> => {
     const raw = await deps.snapshotStore.read(key);
     if (raw === null) {
-      return false;
+      return null;
     }
     const parsed = snapshotSchema.safeParse(JSON.parse(raw));
     if (!parsed.success) {
-      return false;
+      return null;
     }
     const value = schema.safeParse(parsed.data.value);
     if (!value.success || deps.now() - parsed.data.fetchedAt >= ttl) {
+      return null;
+    }
+    return { fetchedAt: parsed.data.fetchedAt, bytes: JSON.stringify(parsed.data.value), value: value.data };
+  };
+
+  const readSnapshot = async (startedAt: number): Promise<boolean> => {
+    const stored = await storedSnapshot();
+    if (stored === null || epoch !== startedAt) {
       return false;
     }
-    if (epoch !== startedAt) {
-      return false;
-    }
-    seed(value.data, parsed.data.fetchedAt);
+    seed(stored.value, stored.fetchedAt);
     return true;
   };
 
@@ -66,13 +73,24 @@ export function createMirror<T>(args: { readonly key: string; readonly schema: z
     return warm;
   };
 
-  /** Hold and store a complete fetch, unless an invalidate superseded the warm that fetched it. */
+  /** Hold and store a complete fetch, unless an invalidate superseded the warm that fetched it. A fetch whose bytes
+   *  equal the readable snapshot already stored is held and never written, so a refresh of an unchanged catalog
+   *  neither rewrites the snapshot nor wakes what reads the store. The snapshot's own age still bounds this: past
+   *  the ceiling the stored copy is unreadable, so identical bytes are written again. */
   const publish = async (value: T, startedAt: number): Promise<MirrorWarm<T>> => {
     if (epoch !== startedAt) {
       return { ok: true, value };
     }
     const at = deps.now();
+    const stored = await storedSnapshot();
+    if (epoch !== startedAt) {
+      return { ok: true, value };
+    }
     seed(value, at);
+    if (stored?.bytes === JSON.stringify(value)) {
+      deps.addSpanEvent?.("cache.warm", { cache: key, outcome: "unchanged" });
+      return { ok: true, value };
+    }
     await deps.snapshotStore.write(key, JSON.stringify({ fetchedAt: at, value }));
     if (epoch !== startedAt) {
       // Invalidated while the write was in flight: the invalidation's snapshot delete may have run first, so

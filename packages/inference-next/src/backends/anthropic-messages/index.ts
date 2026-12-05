@@ -98,6 +98,7 @@ export function createAnthropicBackend(deps: AnthropicBackendDeps): ProviderBack
   const transport: AnthropicTransportDeps = {
     fetch: deps.fetch,
     ...(deps.captureWire !== undefined ? { captureWire: deps.captureWire } : {}),
+    ...(deps.captureWireScope !== undefined ? { captureWireScope: deps.captureWireScope } : {}),
     ...(deps.captureWireReply !== undefined ? { captureWireReply: deps.captureWireReply } : {}),
   };
   const chatDeps = {

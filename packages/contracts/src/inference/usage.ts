@@ -43,13 +43,44 @@ export const responseCacheSchema = z.strictObject({
 });
 export type ResponseCache = z.infer<typeof responseCacheSchema>;
 
-export const tokenPricingSchema = z.strictObject({
+const priceRates = {
   inputPerMTok: usd,
   outputPerMTok: usd,
   cacheReadPerMTok: usd.optional(),
   cacheWritePerMTok: usd.optional(),
-});
+};
+
+/** The rates a request longer than `minPromptTokens` is charged at, for the whole request. A vendor states the
+ *  threshold as a prompt length strictly above it, counting every input token, cache reads and writes included. */
+export const pricingTierSchema = z.strictObject({ minPromptTokens: z.int().positive(), ...priceRates });
+export type PricingTier = z.infer<typeof pricingTierSchema>;
+
+/** One route's price. `tiers` are the prompt-length steps a vendor charges more at; a price with none is flat.
+ *  The same schema is the stored parser for `message_variants.cost_details.pricing` and the connection's declared leaf. */
+export const tokenPricingSchema = z.strictObject({ ...priceRates, tiers: z.array(pricingTierSchema).min(1).optional() });
 export type TokenPricing = z.infer<typeof tokenPricingSchema>;
+
+/** The four rates one request is charged at. */
+export type PriceRates = Pick<TokenPricing, "inputPerMTok" | "outputPerMTok" | "cacheReadPerMTok" | "cacheWritePerMTok">;
+
+/** The rates a request of `promptTokens` input tokens pays: the base rates, or the tier with the highest threshold the
+ *  prompt is strictly longer than (a later tier wins a tie). A tier that states no cache rate keeps the base's. */
+export function ratesFor(pricing: TokenPricing, promptTokens: number): PriceRates {
+  let applied: PricingTier | undefined;
+  for (const tier of pricing.tiers ?? []) {
+    if (promptTokens > tier.minPromptTokens && (applied === undefined || tier.minPromptTokens >= applied.minPromptTokens)) {
+      applied = tier;
+    }
+  }
+  const cacheRead = applied?.cacheReadPerMTok ?? pricing.cacheReadPerMTok;
+  const cacheWrite = applied?.cacheWritePerMTok ?? pricing.cacheWritePerMTok;
+  return {
+    inputPerMTok: applied?.inputPerMTok ?? pricing.inputPerMTok,
+    outputPerMTok: applied?.outputPerMTok ?? pricing.outputPerMTok,
+    ...(cacheRead === undefined ? {} : { cacheReadPerMTok: cacheRead }),
+    ...(cacheWrite === undefined ? {} : { cacheWritePerMTok: cacheWrite }),
+  };
+}
 
 /** Per-phase / per-party upstream cost breakdown — the ONE parser for `message_variants.cost_details`. */
 export const costDetailsSchema = z.strictObject({
@@ -165,6 +196,25 @@ function incompatibleCostBases(rows: readonly (GenerationUsage | GenerationUsage
   return notional && metered;
 }
 
+const RATE_KEYS = ["inputPerMTok", "outputPerMTok", "cacheReadPerMTok", "cacheWritePerMTok"] as const satisfies readonly (keyof PriceRates)[];
+
+function sameRates(a: PriceRates, b: PriceRates): boolean {
+  return RATE_KEYS.every((key) => a[key] === b[key]);
+}
+
+function samePricing(a: TokenPricing, b: TokenPricing): boolean {
+  const aTiers = a.tiers ?? [];
+  const bTiers = b.tiers ?? [];
+  return (
+    sameRates(a, b) &&
+    aTiers.length === bTiers.length &&
+    aTiers.every((tier, index) => {
+      const other = bTiers[index];
+      return other !== undefined && tier.minPromptTokens === other.minPromptTokens && sameRates(tier, other);
+    })
+  );
+}
+
 function projectedCost(rows: readonly (GenerationUsage | GenerationUsageLeg)[]): CostUsage {
   const known = rows.filter((row): row is GenerationUsage & { costUsd: number } => row.costUsd !== null);
   if (incompatibleCostBases(rows) || known.length === 0 || known.length !== rows.length) {
@@ -185,9 +235,7 @@ function projectedCost(rows: readonly (GenerationUsage | GenerationUsageLeg)[]):
   const commonPricing =
     costProvenance === "estimated" &&
     pricing !== undefined &&
-    known.every(
-      (row) => row.costDetails?.pricing !== undefined && tokenPricingSchema.keyof().options.every((key) => row.costDetails?.pricing?.[key] === pricing[key]),
-    );
+    known.every((row) => row.costDetails?.pricing !== undefined && samePricing(row.costDetails.pricing, pricing));
   return {
     costUsd,
     costProvenance,

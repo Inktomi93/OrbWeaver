@@ -53,6 +53,10 @@ const FEATURE_FIELDS = endpointFeaturesSchema.shape;
 const CONCURRENCY_FIELDS = FEATURE_FIELDS.concurrency.unwrap().shape;
 const EMBED_BATCH_FIELDS = FEATURE_FIELDS.embedBatch.unwrap().shape;
 const RATES = tokenPricingSchema.shape;
+const TIER_RATES = RATES.tiers.unwrap().element.shape;
+
+/** The leaf that opens the first prompt-length step; every other leaf of the step exists only once it is stated. */
+export const PRICE_TIER_THRESHOLD_PATH = "pricing.tiers.0.minPromptTokens";
 
 /** The one envelope the switch writes, named so a second envelope never becomes what it writes by tuple position. */
 const VLLM_XARGS_ENVELOPE: SamplerEnvelope = "vllm-xargs";
@@ -100,12 +104,29 @@ export const ENDPOINT_FEATURE_LEAVES_BY_FIELD: Record<keyof Required<EndpointFea
     { path: "sleep.isSleepingPath", name: "sleep check path", edit: { kind: "text" } },
     { path: "sleep.wakePath", name: "wake path", edit: { kind: "text" } },
   ],
-  // Pricing is one required base pair with separately declared optional cache rates.
+  // Pricing is one required base pair with separately declared optional cache rates. The price list can state several
+  // prompt-length steps; the editor offers the first one, which every vendor sheet needs.
   pricing: [
     { path: "pricing.inputPerMTok", name: "price in", edit: numberEdit(RATES.inputPerMTok), format: perMillionTokens },
     { path: "pricing.outputPerMTok", name: "price out", edit: numberEdit(RATES.outputPerMTok), format: perMillionTokens },
     { path: "pricing.cacheReadPerMTok", name: "cache read price", edit: numberEdit(RATES.cacheReadPerMTok), format: perMillionTokens, unset: NOT_SET },
     { path: "pricing.cacheWritePerMTok", name: "cache write price", edit: numberEdit(RATES.cacheWritePerMTok), format: perMillionTokens, unset: NOT_SET },
+    {
+      path: PRICE_TIER_THRESHOLD_PATH,
+      name: "long-prompt threshold",
+      edit: numberEdit(TIER_RATES.minPromptTokens),
+      format: (value): string => `prompts longer than ${String(value)} tokens`,
+      unset: "not set: one flat price",
+    },
+    { path: "pricing.tiers.0.inputPerMTok", name: "long-prompt price in", edit: numberEdit(TIER_RATES.inputPerMTok), format: perMillionTokens },
+    { path: "pricing.tiers.0.outputPerMTok", name: "long-prompt price out", edit: numberEdit(TIER_RATES.outputPerMTok), format: perMillionTokens },
+    { path: "pricing.tiers.0.cacheReadPerMTok", name: "long-prompt cache read price", edit: numberEdit(TIER_RATES.cacheReadPerMTok), format: perMillionTokens },
+    {
+      path: "pricing.tiers.0.cacheWritePerMTok",
+      name: "long-prompt cache write price",
+      edit: numberEdit(TIER_RATES.cacheWritePerMTok),
+      format: perMillionTokens,
+    },
   ],
   concurrency: [
     { path: "concurrency.embed", name: "embeddings at once", edit: numberEdit(CONCURRENCY_FIELDS.embed) },

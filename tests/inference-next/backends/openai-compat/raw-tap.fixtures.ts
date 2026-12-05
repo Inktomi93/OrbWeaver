@@ -14,9 +14,10 @@ const USER_LINE: ChatHistoryMessage = { role: "user", content: [{ type: "text", 
 const EVENT_STREAM = { "content-type": "text/event-stream" };
 const MODEL = "scripted-model";
 
-/** The two chat rows the refusal cases drive: the built-in OpenAI row (its chat route runs through the openai-compatible SDK)
- *  and OpenRouter (its own SDK). */
+/** The three chat dialects the refusal cases drive: the built-in OpenAI row (`@ai-sdk/openai`'s own chat model), the
+ *  plain compatible row (`@ai-sdk/openai-compatible`) and OpenRouter (its own SDK). */
 export const OPENAI: ProviderId = providerIdSchema.parse("openai");
+export const COMPATIBLE: ProviderId = providerIdSchema.parse("custom-openai");
 export const OPENROUTER: ProviderId = providerIdSchema.parse("openrouter");
 const DEEPSEEK: ProviderId = providerIdSchema.parse("deepseek");
 
