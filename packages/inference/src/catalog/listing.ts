@@ -16,6 +16,7 @@ import { providerDialect, providerWire, TOOLS_PARAMETER } from "@orb/contracts/i
 import { agentSdkCatalogEntry } from "../backends/agent-sdk/index.ts";
 import { listAnthropicModels } from "../backends/anthropic-messages/index.ts";
 import { deadlineSignal } from "../backends/http/abort-flatten.ts";
+import { abortableWait } from "../backends/http/abort-wait.ts";
 import { judgesTheKey } from "../backends/http/error-classify.ts";
 import { authHeaders, fetchJson, keyCheckUrl, SERVER_READ_TIMEOUT_MS } from "../backends/http/fetch-json.ts";
 import { resolvedScrubSet } from "../backends/http/sanitize.ts";
@@ -27,6 +28,8 @@ import { assertNever, ProviderError } from "../contract/errors.ts";
 import type { CatalogDraft, EndpointModel } from "../contract/runtime.ts";
 import { fetchEndpointModels } from "./endpoint.ts";
 import { listGoogleModels } from "./google.ts";
+
+const AGENT_SDK_LISTING_CANCELLED = "the Claude runtime model listing was cancelled";
 
 /** A provider's curated rows: the whole of what the in-process runtime can run for it, named and described as
  *  the rows present them. */
@@ -118,7 +121,8 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
       return { listed: false, reason: `${provider.label} needs the bundled Claude runtime, which this server does not have` };
     }
     const credential = await credentialFor(draft, provider, draft.secret.credentialId);
-    const warmed = await deps.listAgentSdk({ ownerId: draft.principal.userId, credential, provider });
+    // The daemon's listing is a shared warm no one caller ends, so this caller stops waiting on its own abort.
+    const warmed = await abortableWait(deps.listAgentSdk({ ownerId: draft.principal.userId, credential, provider }), draft.signal, AGENT_SDK_LISTING_CANCELLED);
     return warmed.ok ? listingOf(warmed.value.map(agentSdkCatalogEntry)) : { listed: false, reason: warmed.reason };
   };
 

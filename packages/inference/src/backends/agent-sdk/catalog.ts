@@ -23,6 +23,7 @@ const DISCOVERY_TIMEOUT_MS = 15_000;
 const INTERRUPT_TIMEOUT_MS = 2000;
 const VERIFY_PROMPT = "Reply with exactly the two characters: ok";
 const ACCOUNT_INFO_PROBE_TIMEOUT_MS = 2000;
+const VERIFY_CANCELLED = "agent-sdk verification was cancelled";
 
 // The client reads a sign-in as healthy by these contract values, over strings it cannot type against the SDK. Typing them
 // here, where the SDK's unions are visible, makes an SDK rename fail the typecheck instead of marking every healthy sign-in
@@ -173,6 +174,10 @@ export async function verifyAuth(req: DiagnosticRequestCommon, deps: AgentSdkDep
   } catch (error) {
     await lease[Symbol.asyncDispose]();
     throw queryError(error, scrub, lease.safeErrorMessage, "verification");
+  }
+  // A stream the abort ended stops short of its result: that is a cancelled verify, never a failed sign-in.
+  if (lease.signal.aborted) {
+    throw new ProviderError({ kind: "aborted", retryable: false, message: VERIFY_CANCELLED });
   }
   const { apiKeySource, reply, ok, costUsd } = result;
   let account: VerifyAuthAccount | undefined;
