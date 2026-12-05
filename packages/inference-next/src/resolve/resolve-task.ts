@@ -64,6 +64,7 @@ import { advertisedFromOpenAiCompat, advertisedPricing, advertisedStatesInput } 
 import { advertisedFromOpenRouter } from "../capability/sources/advertised/openrouter.ts";
 import { curatedKind, curatedPricing, curatedRows } from "../capability/sources/curated/loader.ts";
 import { measuredRows } from "../capability/sources/measured/loader.ts";
+import { siblingFromOpenRouter } from "../capability/sources/sibling-route/openrouter.ts";
 import { synthesizeCapability } from "../capability/synthesize.ts";
 import type { Evidence, ServedWindow } from "../contract/capability.ts";
 import type { Mirror } from "../contract/catalog.ts";
@@ -385,6 +386,11 @@ async function warmFacts(
   connection: UserConnection,
   reach: FactsReach,
 ): Promise<{ readonly behaved: ProviderDef; readonly credential: ResolvedSecret }> {
+  if (reach !== "held") {
+    // The sibling-route tier reads the router's persisted snapshot on every route, and a direct route never dials the
+    // router, so a restarted process loads the snapshot here (a `held` read loads it in `heldFacts`).
+    await ctx.openRouterCatalog.hydrate();
+  }
   const { behaved, earlyCredential, reached } = await warmBeforeFacts(ctx, provider, connection, reach);
   const credential =
     earlyCredential ?? (await ctx.deps.resolveCredential({ credentialId: connection.credentialId, ownerId: connection.ownerId, providerId: provider.id }));
@@ -411,12 +417,14 @@ function catalogMirrorOf(ctx: ResolverContext, provider: ProviderDef, connection
   return baseUrl === null ? undefined : ctx.endpointModels(baseUrl, modelInfoApiOf(ctx, provider, connection), endpointMirrorTenant(connection));
 }
 
-/** The row whose facts a `cachedFacts` read reads, with every mirror it reads loaded from its persisted snapshot: what a
- *  warm would read first, so a restarted process agrees with the write that warms. Nothing is dialed. */
+/** The row whose facts a `cachedFacts` read reads, with every mirror it reads loaded from its persisted snapshot (the
+ *  router's catalog among them, which the sibling-route tier reads): what a warm would read first, so a restarted
+ *  process agrees with the write that warms. Nothing is dialed. */
 async function heldFacts(ctx: ResolverContext, provider: ProviderDef, connection: UserConnection): Promise<ProviderDef> {
   await hydrateDetect(ctx, provider, connection);
   const behaved = behaveAs(ctx, provider, connection);
   await catalogMirrorOf(ctx, behaved, connection)?.hydrate();
+  await ctx.openRouterCatalog.hydrate();
   return behaved;
 }
 
@@ -534,6 +542,12 @@ function connectionCapability(
     advertised: advertisedArm.patch,
     catalogRead: advertisedArm.catalogRead,
     curated: curatedRows(rowQuery),
+    // The router's own route reads the same catalog as its advertised tier, so only another route has a sibling. The fold
+    // reads it for a generation model alone.
+    siblingRoute:
+      providerDialect(behaved) === "openrouter"
+        ? undefined
+        : siblingFromOpenRouter(ctx.openRouterCatalog.get() ?? [], model, { endpointRow: behaved.auth === "endpoint" }),
   };
   const synthesized = synthesizeCapability(kind, evidence);
   // The trained maximum rides the server's catalog entry. With no entry (a cold mirror the warm could not
@@ -543,11 +557,12 @@ function connectionCapability(
   // D292: the row's own declaration or its server's advertisement states what a turn may carry; only a row
   // nobody described gets the permissive posture.
   const advertisedInput = advertisedStatesInput(entry);
-  // A hosted catalog (OpenRouter's) states input through the advertised tier, and a curated or measured row through its
-  // own; only the hosted posture reads them, to mark a model none of them describes.
+  // A hosted catalog (OpenRouter's) states input through the advertised tier or as another route's sibling, and a curated
+  // or measured row through its own; only the hosted posture reads them, to mark a model none of them describes.
   const advertised = evidence.advertised;
   const rowsStateInput =
     (advertised !== undefined && "input" in advertised && advertised.input !== undefined) ||
+    evidence.siblingRoute?.input !== undefined ||
     [...(evidence.curated ?? []), ...(evidence.measured ?? [])].some((row) => row.generation?.input !== undefined);
   // The server-side floors, after synthesis: the endpoint posture, the server's tool-choice support, the trained
   // clamp, the window a route that sends none runs, and the window a route that sends one lets the preset set.

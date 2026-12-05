@@ -25,6 +25,8 @@ export interface Evidence {
    *  a mirror the warm could not fill all read none — their empty advertised arm is "no list", not "no row". */
   readonly catalogRead: boolean;
   readonly curated?: readonly CapabilityOverride[] | undefined;
+  /** What another route's catalog states about a generation model (`capability/sources/sibling-route/`). */
+  readonly siblingRoute?: NonNullable<CapabilityOverride["generation"]> | undefined;
 }
 
 export interface SynthesizedCapability {

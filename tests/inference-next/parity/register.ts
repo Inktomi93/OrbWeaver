@@ -168,6 +168,19 @@ export const DIVERGENCE_REGISTER: readonly RegisterEntry[] = [
     observable: { kind: "fixture" },
   },
   {
+    item: 4668,
+    fixture: "a direct route whose list states no window for a model the router's stored catalog does",
+    expected:
+      "the direct route reads the window, and the input onto a hosted row, from the persisted router snapshot below the curated rows: stated for the model's own name, a guess for a key-only match, never the upstream's output cap",
+    source:
+      "https://openrouter.ai/docs/api/api-reference/models/list-all-models-and-their-properties: a model's `context_length` is its 'Maximum context length in tokens', while `top_provider.max_completion_tokens` is the 'Maximum completion tokens from the top provider'",
+    old: {
+      kind: "still-differs",
+      why: "the shipped fold reads only the route's own tiers, so a direct route the router describes keeps the floor's guessed window",
+    },
+    observable: { kind: "fixture" },
+  },
+  {
     item: 4730,
     fixture: "a chat request that states every field, on each route",
     expected:
