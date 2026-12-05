@@ -275,8 +275,6 @@ const FORGED_BODIES = [
   { kind: "multipart", init: { body: formOf({ password: OWNER_PASSWORD }) } },
   { kind: "octet-stream", init: { headers: { "content-type": "application/octet-stream" }, body: JSON.stringify({ password: OWNER_PASSWORD }) } },
 ] as const;
-const MISDIRECTED = 421;
-const SWITCHED = 200;
 const JSON_BODY = { "content-type": "application/json" };
 
 function formOf(fields: Readonly<Record<string, string>>): FormData {
@@ -299,7 +297,7 @@ test("a cross-site post on the loopback owner fallback is refused by content typ
   const body = JSON.stringify({ password: OWNER_PASSWORD });
   const refused = [
     ...FORGED_BODIES.map(({ kind, init }) => ({ kind, init: init satisfies RequestInit, status: HTTP_STATUS.unsupportedMediaType })),
-    { kind: "foreign Host", init: { headers: { ...JSON_BODY, host: "attacker.example" }, body }, status: MISDIRECTED },
+    { kind: "foreign Host", init: { headers: { ...JSON_BODY, host: "attacker.example" }, body }, status: HTTP_STATUS.misdirectedRequest },
     { kind: "x-forwarded-for", init: { headers: { ...JSON_BODY, "x-forwarded-for": "203.0.113.9" }, body }, status: HTTP_STATUS.unauthorized },
     { kind: "forwarded", init: { headers: { ...JSON_BODY, forwarded: "for=203.0.113.9" }, body }, status: HTTP_STATUS.unauthorized },
   ];
@@ -310,6 +308,6 @@ test("a cross-site post on the loopback owner fallback is refused by content typ
   expect(await ownerSignsIn(just.root, OWNER_PASSWORD)).toBe(false);
 
   // Control: the same body as JSON, with no CSRF header and no cookie, reaches the verb through the owner fallback.
-  expect(await statusOf(just.root, { headers: JSON_BODY, body })).toBe(SWITCHED);
+  expect(await statusOf(just.root, { headers: JSON_BODY, body })).toBe(HTTP_STATUS.ok);
   expect(just.restarts).toEqual([SWITCHED_ENV]);
 });

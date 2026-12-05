@@ -32,7 +32,6 @@ const PNG = "image/png";
 // A value every one of these keys parses, so only the door decides the outcome.
 const FORCED_PORT = "1";
 const MACHINE_NAME = "orb-seam-machine";
-const MISDIRECTED_REQUEST = 421;
 
 test("a seam row's option is the record key boot binds by: the parse refuses a public bind the hatch does not open", async () => {
   expect(ENV_SEAMS.BIND_HOST).toMatchObject({ kind: "seam", option: "bindHost" });
@@ -53,7 +52,7 @@ test("a machine-fact row reaches the Host allowlist: the root answers to its mac
   expect(await statusFor(bareMetal)).toBe(HTTP_STATUS.ok);
   await using container = await createServerHarness({ hostname: MACHINE_NAME, containerMarker: true });
   expect(container.env.INSTALL_KIND).toBe("container");
-  expect(await statusFor(container)).toBe(MISDIRECTED_REQUEST);
+  expect(await statusFor(container)).toBe(HTTP_STATUS.misdirectedRequest);
 });
 
 test("a production record binds every interface, which a root refuses unless allowPublicBind says so", async () => {

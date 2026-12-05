@@ -26,7 +26,6 @@ import {
 import { createNativeIssuer } from "@orb/testkit/node/helpers";
 import { CARD_FRAME_CEILINGS } from "#server/entry/http/frame-handle-store.ts";
 
-const MISS = 404;
 const PANEL = '<div style="color:red">The ford ledger.</div>';
 const TINY = "<p>.</p>";
 
@@ -80,7 +79,9 @@ test("a turn ending in a room drops that room's forming frames and keeps its ord
 
   expect((await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "Go on." })).aborted).toBe(false);
 
-  await expect.poll(async () => [await served(h.root, {}, forming), await served(h.root, {}, secondForming)]).toEqual([MISS, MISS]);
+  await expect
+    .poll(async () => [await served(h.root, {}, forming), await served(h.root, {}, secondForming)])
+    .toEqual([HTTP_STATUS.notFound, HTTP_STATUS.notFound]);
   expect([await served(h.root, {}, ordinary), await served(h.root, {}, otherRoom)]).toEqual([HTTP_STATUS.ok, HTTP_STATUS.ok]);
 });
 
@@ -114,7 +115,7 @@ test("a non-member's forming frame naming a foreign room outlives that room's tu
   expect((await root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "Go on." })).aborted).toBe(false);
 
   // Positive control: the member's forming frame in the same room drops, so the turn end did reach the store.
-  await expect.poll(async () => await served(root, owner.headers, member)).toBe(MISS);
+  await expect.poll(async () => await served(root, owner.headers, member)).toBe(HTTP_STATUS.notFound);
   expect(await served(root, outsider.headers, watching)).toBe(HTTP_STATUS.ok);
 });
 
@@ -130,7 +131,7 @@ test("a forming frame counts toward its account's ceiling: a flood to the ceilin
   }
   expect(await served(root, owner.headers, forming)).toBe(HTTP_STATUS.ok);
   urls.push(await mint(root, owner.headers, { chatId, characterId: null, html: TINY }));
-  expect(await served(root, owner.headers, forming)).toBe(MISS);
+  expect(await served(root, owner.headers, forming)).toBe(HTTP_STATUS.notFound);
   expect([await served(root, owner.headers, present(urls[0])), await served(root, owner.headers, present(urls.at(-1)))]).toEqual([
     HTTP_STATUS.ok,
     HTTP_STATUS.ok,

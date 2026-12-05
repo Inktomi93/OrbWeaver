@@ -37,7 +37,6 @@ const PRECOMPRESSED_ENCODINGS = [
 ] as const;
 const RUNTIME_ENCODINGS = ["gzip", "deflate"] as const;
 const IDENTITY_ENCODING = "identity";
-const NOT_ACCEPTABLE = 406;
 
 function staticFile(distDir: string, path: string, navigation: boolean): string | null {
   let file = join(distDir, path);
@@ -150,7 +149,7 @@ export function registerSpa(app: Hono<PrincipalEnv>, deps: SpaDeps): void {
     const encoding = selectEncoding(original, file, c.req.method === "GET" && c.req.header("Range") === undefined);
     if (encoding === null) {
       c.header("Vary", "Accept-Encoding");
-      return c.body(null, NOT_ACCEPTABLE);
+      return c.body(null, HTTP_STATUS.notAcceptable);
     }
     // Normalize for node-server's literal-token sidecar matcher, then restore the request for outer observers.
     c.req.raw.headers.set("Accept-Encoding", encoding);

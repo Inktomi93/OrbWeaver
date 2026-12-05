@@ -3,8 +3,10 @@
 // the old key's refusal must not strike the new key, and the old key's acceptance must not clear a revoke on the new one.
 // Both wires that read a refusal reach the same row half: an openai-compatible 401 and Google's 400 whose `ErrorInfo`
 // reason names the key.
+
 import type { CredentialHealth } from "@orb/contracts/credentials";
 import type { ProviderId } from "@orb/contracts/inference";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { CREDENTIALS_OP_CODES } from "@orb/server/domain/credentials";
 import { PUBLIC_PEER_ADDRESS, testProviderId } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -14,8 +16,6 @@ import { TEST_PROVIDER_ID } from "@orb/testkit/node/helpers";
 
 const OLD_KEY = "probe-material-old-key";
 const NEW_KEY = "probe-material-new-key";
-const HTTP_UNAUTHORIZED = 401;
-const HTTP_BAD_REQUEST = 400;
 const ENDPOINT = "http://127.0.0.1:9999/v1";
 // Past the one-check-a-minute window, inside the held model list's life.
 const PROBE_GAP_MS = 120_000;
@@ -25,7 +25,7 @@ type Principal = Awaited<ReturnType<ServerTestHarness["principalFor"]>>;
 /** Google's published bad-key answer: the reason sits in an `ErrorInfo` detail. */
 const GOOGLE_KEY_INVALID = {
   error: {
-    code: HTTP_BAD_REQUEST,
+    code: HTTP_STATUS.badRequest,
     message: "API key not valid. Please pass a valid API key.",
     status: "INVALID_ARGUMENT",
     details: [{ ["@type"]: "type.googleapis.com/google.rpc.ErrorInfo", reason: "API_KEY_INVALID", domain: "googleapis.com" }],
@@ -49,14 +49,14 @@ const WIRES = {
     baseUrl: ENDPOINT,
     model: ENCODER,
     accept: () => Response.json({ data: [{ id: ENCODER }] }),
-    refusal: () => Response.json({ error: { message: "Invalid API key" } }, { status: HTTP_UNAUTHORIZED }),
+    refusal: () => Response.json({ error: { message: "Invalid API key" } }, { status: HTTP_STATUS.unauthorized }),
   },
   ["google 400 API_KEY_INVALID"]: {
     providerId: testProviderId("google"),
     baseUrl: null,
     model: GEMINI_ENCODER,
     accept: () => Response.json({ models: [{ name: `models/${GEMINI_ENCODER}`, supportedGenerationMethods: ["embedContent"] }] }),
-    refusal: () => Response.json(GOOGLE_KEY_INVALID, { status: HTTP_BAD_REQUEST }),
+    refusal: () => Response.json(GOOGLE_KEY_INVALID, { status: HTTP_STATUS.badRequest }),
   },
 } as const satisfies Record<string, Wire>;
 

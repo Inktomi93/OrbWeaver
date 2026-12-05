@@ -18,7 +18,6 @@ type Dimension = "bytes" | "entries";
 
 // The largest html the mint schema admits: one flood document is as big as a caller can make it.
 const MAX_HTML = cardFrameMintRequestSchema.shape.html.maxLength ?? 0;
-const MISS = 404;
 const { userBytes, userEntries, totalBytes, totalEntries } = CARD_FRAME_CEILINGS;
 
 // The stored documents of one ten-split reply, measured on the public Sola V4 preset's sizes through the real
@@ -113,7 +112,7 @@ async function tally(root: AuthModeRoot, headers: Headers, urls: readonly string
   for (const url of urls) {
     const status = await served(root, headers, url);
     ok += status === HTTP_STATUS.ok ? 1 : 0;
-    miss += status === MISS ? 1 : 0;
+    miss += status === HTTP_STATUS.notFound ? 1 : 0;
   }
   return { ok, miss };
 }
@@ -141,7 +140,7 @@ test.for(["bytes", "entries"] as const)(
     // Positive control: the whole screen still serves, so the miss below is the flood's doing.
     expect(await tally(root, owner.headers, screen)).toEqual({ ok: SCREEN_DOCUMENTS, miss: 0 });
     const flood = await mintEach(root, owner.headers, FLOODS[dimension]);
-    expect(await served(root, owner.headers, screen[0] ?? "")).toBe(MISS);
+    expect(await served(root, owner.headers, screen[0] ?? "")).toBe(HTTP_STATUS.notFound);
     expect([await served(root, owner.headers, flood.at(-1) ?? ""), await served(root, member.headers, memberOpen)]).toEqual([HTTP_STATUS.ok, HTTP_STATUS.ok]);
   },
 );
@@ -166,7 +165,7 @@ test.for(["bytes", "entries"] as const)(
     expect(await served(root, first?.headers ?? {}, oldest)).toBe(HTTP_STATUS.ok);
     const late = await signedInMember(root);
     const lateUrls = await mintEach(root, late.headers, load);
-    expect(await served(root, first?.headers ?? {}, oldest)).toBe(MISS);
+    expect(await served(root, first?.headers ?? {}, oldest)).toBe(HTTP_STATUS.notFound);
     const newest: number[] = [];
     for (const [index, account] of accounts.entries()) {
       newest.push(await served(root, account.headers, minted[index]?.at(-1) ?? ""));
@@ -189,7 +188,7 @@ test("a foreign, unknown or expired handle answers the same miss document", asyn
   // Positive control: the owner's own serve is the document, not the miss.
   expect(own.status).toBe(HTTP_STATUS.ok);
   expect(foreign.body).not.toBe(own.body);
-  expect([foreign.status, unknown.status, expired.status]).toEqual([MISS, MISS, MISS]);
+  expect([foreign.status, unknown.status, expired.status]).toEqual([HTTP_STATUS.notFound, HTTP_STATUS.notFound, HTTP_STATUS.notFound]);
   expect(unknown.body).toBe(foreign.body);
   expect(expired.body).toBe(foreign.body);
 });
@@ -204,6 +203,6 @@ test("one account's flood of tiny frames evicts its own oldest frame and leaves 
   // More handles than the whole process holds, each a few bytes: only a per-account count ceiling keeps the
   // member's frame.
   await mintEach(root, owner.headers, { html: TINY, count: totalEntries + 1 });
-  expect(await served(root, owner.headers, ownerFirst)).toBe(MISS);
+  expect(await served(root, owner.headers, ownerFirst)).toBe(HTTP_STATUS.notFound);
   expect(await served(root, member.headers, memberOpen)).toBe(HTTP_STATUS.ok);
 });

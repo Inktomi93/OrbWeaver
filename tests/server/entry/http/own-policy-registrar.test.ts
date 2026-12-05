@@ -21,7 +21,6 @@ const REPLY_POLICY = "default-src 'none'; sandbox";
 const APP_REQUIRED_DIRECTIVES = ["default-src 'self'", "object-src 'none'", "frame-ancestors 'none'"] as const;
 const DENY = "DENY";
 const SAME_ORIGIN = "same-origin";
-const SERVER_ERROR = 500;
 const OPTIONS: SecurityHeadersOptions = { dev: false, allowExternalMedia: () => false, trustedProxies: [] };
 const ROUTE = OWN_POLICY_ROUTES.cardFrameDocument;
 const URL_PATH = `${ROUTE.prefix}0f${ROUTE.suffix}`;
@@ -51,7 +50,7 @@ async function serve(answer: Answer | "throw", prepares: { readonly plant: boole
   const app = new Hono();
   const security = securityHeaders(OPTIONS);
   app.use("*", security.middleware);
-  app.onError((_error, c) => c.text("Internal Server Error", SERVER_ERROR));
+  app.onError((_error, c) => c.text("Internal Server Error", HTTP_STATUS.internalServerError));
   security.registerOwnPolicyRoute(app, "cardFrameDocument", (c) => {
     if (prepares.plant) {
       plant(c, prepares.readsResponse);
@@ -90,7 +89,7 @@ test.for([false, true])("a refusal leaves under the whole app header set even wh
 
 test.for([false, true])("a fault after a prepared policy leaves under the whole app header set (reads c.res: %s)", async (readsResponse) => {
   const control = await serve("throw", { plant: false, readsResponse: false });
-  expectAppHeaders(control, SERVER_ERROR);
+  expectAppHeaders(control, HTTP_STATUS.internalServerError);
   expect(await serve("throw", { plant: true, readsResponse })).toEqual(control);
 });
 

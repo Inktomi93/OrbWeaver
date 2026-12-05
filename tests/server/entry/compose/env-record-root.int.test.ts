@@ -21,7 +21,6 @@ const LISTED_PEER = "203.0.113.9";
 const UNLISTED_PEER = "198.51.100.4";
 const PROXY_PEER = "203.0.113.5";
 const OTHER_FORWARDED_CLIENT = "198.51.100.77";
-const MISDIRECTED_REQUEST = 421;
 const FORWARDED_HTTPS = { ["x-forwarded-proto"]: "https" };
 const PUBLIC_NAME = "box.example";
 // A private literal the single-user loopback floor of the endpoint allowlist does not admit.
@@ -104,7 +103,7 @@ describe("every forwarded-header read believes the record's trusted proxies", ()
     await using untrusted = await behindProxy({}, false);
     expect((await untrusted.http.request("/healthz", forwardedHost)).status).toBe(HTTP_STATUS.ok);
     await using trusted = await behindProxy();
-    expect((await trusted.http.request("/healthz", forwardedHost)).status).toBe(MISDIRECTED_REQUEST);
+    expect((await trusted.http.request("/healthz", forwardedHost)).status).toBe(HTTP_STATUS.misdirectedRequest);
   });
 
   test("the auth middleware reads the session cookie of a trusted proxy's https transport", async () => {

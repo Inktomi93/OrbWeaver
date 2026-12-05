@@ -23,7 +23,6 @@ const UPSTREAM_URLS: Record<ReleaseChannel, string> = {
   main: `${UPSTREAM_REPO}/commits/main`,
   stable: `${UPSTREAM_REPO}/releases/latest`,
 };
-const RATE_LIMITED = 403;
 /** A commit or release payload is a few KB; the cap bounds a hostile or redirected body without ever being
  *  reached. */
 const MAX_BYTES = 200_000;
@@ -68,7 +67,8 @@ function isUnreachable(error: unknown): boolean {
 }
 
 function statusReason(channel: ReleaseChannel, status: number): string {
-  if (status === RATE_LIMITED || status === HTTP_STATUS.tooManyRequests) {
+  // GitHub answers an exhausted rate limit with 403 as well as 429.
+  if (status === HTTP_STATUS.forbidden || status === HTTP_STATUS.tooManyRequests) {
     return "GitHub is rate-limiting this box's anonymous requests — try again in a few minutes";
   }
   if (channel === "stable" && status === HTTP_STATUS.notFound) {
