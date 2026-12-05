@@ -1,0 +1,1 @@
+{ "name": "@orb/p", "exports": { ".": "./src/index.ts" } }

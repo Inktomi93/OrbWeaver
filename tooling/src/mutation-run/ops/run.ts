@@ -14,13 +14,22 @@ import { captureProcessGroup, spawnFullPriorityChild } from "../../floor/process
 import { inheritedProcessEnv } from "../../floor/process/process-env.ts";
 import { escalateStop } from "../../floor/process/stop-escalation.ts";
 import { MUTATION_REPORT_HTML, MUTATION_REPORT_JSON, MUTATION_WORLD_ENV, STRYKER_TEMP_DIR } from "../../floor/testing/stryker-config.ts";
-import { instrumentError, printVerdict } from "../../floor/verdict/evidence.ts";
+import { instrumentError, printEvidenceGaps, printVerdict } from "../../floor/verdict/evidence.ts";
 import { aridCensus, readStrykerMutants, readStrykerSurvivors } from "../../mutation-arid/index.ts";
 import { homeFiles, NativeWorld, packageWorlds } from "../../unwired/index.ts";
 import type { MutationPlan } from "../lib/named-files.ts";
 import { planMutationRun } from "../lib/named-files.ts";
 import type { StatusCounts } from "../lib/summary.ts";
-import { countStatuses, exitForCounts, NOT_MEASURED_NOTE, SURVIVOR_NOTE, survivorLines, testedCount, ZERO_KILLED_READINGS } from "../lib/summary.ts";
+import {
+  countStatuses,
+  exitForCounts,
+  NOT_MEASURED_NOTE,
+  SURVIVOR_NOTE,
+  survivorLines,
+  testedCount,
+  untestedReason,
+  ZERO_KILLED_READINGS,
+} from "../lib/summary.ts";
 import { worldOf } from "../lib/world.ts";
 
 refuseDirectInvocation(import.meta.url, "pnpm test:mutation <file...>");
@@ -89,6 +98,10 @@ function summarize(root: string, files: readonly string[]): MutationOutcome {
   const reportPath = join(root, MUTATION_REPORT_JSON);
   const counts = countStatuses(readStrykerMutants(reportPath));
   const tested = testedCount(counts);
+  const untested = untestedReason(counts);
+  if (untested !== null) {
+    printEvidenceGaps([{ evidence: "a tested mutant", detail: untested }]);
+  }
   if (tested > 0) {
     for (const { reason, count } of aridCensus(reportPath).byReason) {
       print(`ignored ${String(count)}: ${reason}`);

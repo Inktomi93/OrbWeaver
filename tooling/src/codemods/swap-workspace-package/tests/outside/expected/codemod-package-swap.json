@@ -1,0 +1,8 @@
+{
+  "retire": "p",
+  "adopt": "p-next",
+  "gates": [],
+  "rows": [],
+  "deleteFiles": [],
+  "cites": { "packages/p/src/old-home.ts": "packages/p/src/plan/home.ts" }
+}

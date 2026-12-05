@@ -86,21 +86,21 @@ interface AttemptBase {
   /** The evidence row the attempt's patch came from; a floor, a list, a declaration or a stage has none. */
   readonly cite?: AttemptCite;
 }
-export interface ValueAttempt<Value> extends AttemptBase {
+interface ValueAttempt<Value> extends AttemptBase {
   readonly outcome: ValueOutcome;
   readonly value: Value;
 }
-export interface SilentAttempt extends AttemptBase {
+interface SilentAttempt extends AttemptBase {
   readonly outcome: Exclude<AttemptOutcome, ValueOutcome>;
 }
-export type Attempt<Value> = ValueAttempt<Value> | SilentAttempt;
+type Attempt<Value> = ValueAttempt<Value> | SilentAttempt;
 
 export interface StatedFact<Value> {
   readonly outcome: "stated";
   readonly value: Value;
   readonly attempts: readonly Attempt<Value>[];
 }
-export interface AbsentFact<Value> {
+interface AbsentFact<Value> {
   readonly outcome: "absent";
   readonly attempts: readonly Attempt<Value>[];
 }
@@ -165,14 +165,14 @@ type NodeOf<Name extends CapabilityBlockName, Keys extends readonly string[], Va
         : Fact<Exclude<Value, undefined>>;
 
 /** The facts of one object level of a block: every key but the marks, each by its granularity. */
-export type LeavesOf<Name extends CapabilityBlockName, Prefix extends readonly string[], Level> = {
+type LeavesOf<Name extends CapabilityBlockName, Prefix extends readonly string[], Level> = {
   readonly [Key in Exclude<keyof Level & string, MarkKeysAt<Name, Prefix>>]-?: NodeOf<Name, readonly [...Prefix, Key], Level[Key], IsRequiredKey<Level, Key>>;
 };
 
 export type GenerationFacts = LeavesOf<"generation", readonly [], CapabilityBlocks["generation"]>;
 export type EmbeddingFacts = LeavesOf<"embedding", readonly [], CapabilityBlocks["embedding"]>;
 export type RerankFacts = LeavesOf<"rerank", readonly [], CapabilityBlocks["rerank"]>;
-export interface BlockFacts {
+interface BlockFacts {
   readonly generation: GenerationFacts;
   readonly embedding: EmbeddingFacts;
   readonly rerank: RerankFacts;

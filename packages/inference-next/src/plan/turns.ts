@@ -65,7 +65,7 @@ interface TurnsArgs extends TurnsAsk {
   readonly generation: GenerationCapability;
 }
 
-export type TurnCandidate = Candidate<TurnOption, TurnTrait>;
+type TurnCandidate = Candidate<TurnOption, TurnTrait>;
 
 const NO_STAMP: TurnOption = { stamp: { kind: "none" }, betaRoute: false };
 

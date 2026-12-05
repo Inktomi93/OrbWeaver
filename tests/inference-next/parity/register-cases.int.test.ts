@@ -1,6 +1,6 @@
 // @subject tests/inference-next/parity/register.ts
 // The register's executable half: the entries with a `still-differs` old package that a request can actually observe, 4666, 4668,
-// 4688, 4722, 4759, 4769 and 4770.
+// 4688, 4722, 4756, 4759, 4769, 4770 and 4771.
 // 4688's tool carries `inputExamples` into the V4 call and the old package's compatible wire drops them with no warning.
 // The case drives the same tool through BOTH packages' real roots: the old column records the drop, and the new column
 // is the register's expected value, so a port that re-inherits the silence fails here.
@@ -9,9 +9,16 @@ import { declaredCapabilitySchema, WARNING_CODE } from "@orb/contracts/inference
 import type { ChatHistoryMessage, WireTool } from "@orb/inference-next";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
+import type { RecordedRequest } from "@orb/testkit/node/helpers";
+import { makeChatId, openAiServer } from "@orb/testkit/node/helpers";
 import { mountedDescriptions as oldMountedDescriptions } from "../../inference/backends/agent-sdk/tool-input-examples.fixtures.ts";
 import { driveChat as driveOld, chatCapability as oldChatCapability } from "../../inference/conformance/runtime.fixtures.ts";
-import { createRuntimeRoot as createOldRoot, RUNTIME_KEY as OLD_KEY, wireConnection as wireOldConnection } from "../../inference/roles/runtime.fixtures.ts";
+import {
+  createRuntimeRoot as createOldRoot,
+  RUNTIME_KEY as OLD_KEY,
+  generationCapability as oldGenerationCapability,
+  wireConnection as wireOldConnection,
+} from "../../inference/roles/runtime.fixtures.ts";
 import {
   mountedDescriptions,
   OFFERED,
@@ -328,4 +335,44 @@ test("4771, new column: a trailing assistant row on the Responses route is sent 
   // Control: a turn that ends on the user's row has no continuation to lose.
   const closed = await driveChat(RESPONSES, { script: SCRIPT, capability: chatCapability({}) });
   expect(closed.turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.prefillContinuationLost)).toEqual([]);
+});
+
+// 4756: `@ai-sdk/openai`'s chat model gates the request on its own side: it removes the samplers a reasoning model refuses and
+// rewrites a schema OpenAI's grammar refuses, with a warning for each. The old package builds the OpenAI row's chat route with
+// the compatible factory, which does neither. The new column is
+// `tests/inference-next/backends/openai-compat/openai-native-gating.int.test.ts`, which drives the same turn through the rebuilt
+// root, a cell for each model the SDK's capability table tells apart.
+test("4756, old column: a reasoning model is sent all four samplers and a tool's schema as written, with no warning", async () => {
+  const recorded: RecordedRequest[] = [];
+  using server = openAiServer(recorded, () => ({}));
+  await using root = await createOldRoot({ providerFetch: server.execute });
+  const schema = {
+    type: "object",
+    properties: { labels: { type: "object", propertyNames: { type: "string" } }, slug: { type: "string", pattern: "^(?=.*[a-z])[a-z-]+$" } },
+  } as const;
+  const connection = await wireOldConnection(root, {
+    task: "chat",
+    providerId: "openai",
+    model: "gpt-5.4",
+    capability: oldGenerationCapability({
+      sampling: { temperature: { min: 0, max: 2 }, topP: { min: 0, max: 1 }, frequencyPenalty: { min: -2, max: 2 }, presencePenalty: { min: -2, max: 2 } },
+    }),
+  });
+  const turn = await root.app.runtime.executor.runChatTurn({
+    signal: new AbortController().signal,
+    api: "chat-completions",
+    connection,
+    chatId: makeChatId(),
+    params: { temperature: 0.7, topP: 0.9, frequencyPenalty: 0.3, presencePenalty: 0.2, effort: "medium" },
+    systemPrompt: { static: "You are a fixture.", dynamic: "" },
+    history: [{ role: "user", content: [{ type: "text", text: "Hello." }] }],
+    tools: [{ name: "lookup", description: "Look one thing up.", parameters: schema }],
+  });
+  const [first] = recorded;
+  // The control: the same body carries the request, so the absences below are the factory and not an empty fixture.
+  expect(first?.body).toMatchObject({ model: "gpt-5.4", ["reasoning_effort"]: "medium" });
+  expect(first?.body).toMatchObject({ temperature: 0.7, ["top_p"]: 0.9, ["frequency_penalty"]: 0.3, ["presence_penalty"]: 0.2 });
+  expect(JSON.stringify(first?.body)).toContain("propertyNames");
+  expect(JSON.stringify(first?.body)).toContain("(?=");
+  expect(turn.events.filter((event) => event.kind === "warning")).toEqual([]);
 });

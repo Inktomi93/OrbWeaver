@@ -20,7 +20,7 @@ import { leavesOf, SOURCE_ROLES, valuesOf, wireSourceOf } from "./record.ts";
 
 /** One attempt on one fact. `value` is what the source left the leaf at; a closed set's member and a silent attempt
  *  carry none. */
-export interface ExplainedAttempt {
+interface ExplainedAttempt {
   readonly source: RecordSource;
   readonly role: SourceRole;
   readonly step: number;

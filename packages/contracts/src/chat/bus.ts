@@ -216,7 +216,7 @@ export type PlainChatWarningCode = (typeof PLAIN_CHAT_WARNING_CODES)[number];
  *  as ONE code carrying STRUCTURED detail rather than ten members: the thing that differs is DATA (which
  *  knob, which value), not copy structure. Filtering them instead would let a user believe a requested
  *  knob/budget/tool result applied when the provider had ignored or clamped it. The detail rides
- *  `adjustment` (+ `knob`/`appliedBudget`/`appliedEffort`); the client renders one notice per class. */
+ *  `adjustment` (+ `knob`/`appliedBudget`/`appliedEffort`/`appliedWindow`/`askedWindow`); the client renders one notice per class. */
 export const SETTINGS_ADJUSTED_CODE = "settings_adjusted";
 
 /** A host regex script a server pass did not apply (D53). HOST-ONLY: a script's existence and name are its owner's,
@@ -277,6 +277,7 @@ export const PROVIDER_ADJUSTMENT_KINDS = [
   WARNING_CODE.dynamicContextDemoted,
   WARNING_CODE.reasoningMandatoryClamp,
   WARNING_CODE.reasoningBudgetClamped,
+  WARNING_CODE.contextWindowClamped,
   WARNING_CODE.toolResultErrorDropped,
   WARNING_CODE.reasoningDroppedForPrefill,
   WARNING_CODE.prefillReasoningDropped,
@@ -344,6 +345,9 @@ export interface ChatSettingsAdjustedWarning {
   knob?: AdjustedKnob | undefined;
   appliedBudget?: number | undefined;
   appliedEffort?: EffortLevel | undefined;
+  /** The context window that ran and the Max context the preset asked for, in tokens (`context_window_clamped`). */
+  appliedWindow?: number | undefined;
+  askedWindow?: number | undefined;
   /** A list setting that partly rode (`sampling_knob_dropped`): how many entries were dropped, and how many sent. */
   droppedCount?: number | undefined;
   sentCount?: number | undefined;
@@ -741,6 +745,9 @@ export type ChatBusEvent =
       appliedBudget?: number | undefined;
       /** The reasoning effort that actually ran (`reasoning_mandatory_clamp`). */
       appliedEffort?: EffortLevel | undefined;
+      /** The context window, in tokens, that ran, and the Max context the preset asked for (`context_window_clamped`). */
+      appliedWindow?: number | undefined;
+      askedWindow?: number | undefined;
       /** A list setting that partly rode: the entries dropped and the entries sent. Counts, never the entries: they
        *  are the host's preset text and this bus is the room's. */
       droppedCount?: number | undefined;

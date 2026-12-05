@@ -1,9 +1,10 @@
 // The SIBLING-ROUTE tier: what the persisted OpenRouter catalog states about a model, offered to a route that is not
 // OpenRouter's, ranked below `curated` so a vendor cite or the route's own statement always wins (decision 8 of the
 // model-facts plan). Generation-only and whitelisted (decision 6), because an embedding or rerank leaf is hashed into a
-// persisted generation id and a copied value would move a live vector space. The whitelist:
+// persisted generation id and a copied value would move a live vector space. Nothing is copied onto an `auth: endpoint`
+// row: its own server is the truth about the window it serves and the input it takes. The whitelist, onto any other row:
 //   • the model's context window, from the row's model-level `context_length`, never a served window;
-//   • the input modalities, only onto a row that is not `auth: endpoint`, whose own server is the truth about it;
+//   • the input modalities;
 //   • never an output cap: the catalog's only cap is its `top_provider`'s, a router upstream's figure, not the model's;
 //   • never a maximum input: the catalog states no model-level one.
 // A value the catalog states under this exact model name is stated; one it states only under the model's key (a dated
@@ -34,12 +35,13 @@ function modelRows(catalog: readonly ModelCatalogEntry[]): readonly ModelCatalog
 
 /** The sibling-route patch for `model`, or `undefined` when the catalog states nothing the whitelist takes. */
 export function siblingFromOpenRouter(catalog: readonly ModelCatalogEntry[], model: LookupText<ModelId>, target: SiblingTarget): GenerationPatch | undefined {
-  const match = findSiblingModel(modelRows(catalog), model);
+  // An own-server row's window and input are whatever that deployment serves, which no router states.
+  const match = target.endpointRow ? undefined : findSiblingModel(modelRows(catalog), model);
   if (match === undefined) {
     return;
   }
   const { row, exact } = match;
-  const input = target.endpointRow ? [] : generationInputOf(parseModalities(row.inputModalities).modalities);
+  const input = generationInputOf(parseModalities(row.inputModalities).modalities);
   const patch: GenerationPatch = {
     ...(row.contextLength === null ? {} : { context: { window: row.contextLength, ...(exact ? {} : { windowEstimated: true }) } }),
     ...(input.length === 0 ? {} : { input, ...(exact ? {} : { modalitiesEstimated: [...input] }) }),

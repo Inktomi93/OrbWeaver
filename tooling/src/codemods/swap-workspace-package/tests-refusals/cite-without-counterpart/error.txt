@@ -1,0 +1,1 @@
+cite packages/p/src/gone.ts has no adopted counterpart and no plan cite

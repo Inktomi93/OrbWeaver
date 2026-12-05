@@ -13,7 +13,7 @@ export function restatedRecord(capability: Capability, source: RecordSource): Ca
   return restate(synthesizeCapability(capability.kind, { catalogRead: false }).record, source, capability);
 }
 
-export const BLOCK_SCHEMAS = {
+const BLOCK_SCHEMAS = {
   generation: generationCapabilitySchema,
   embedding: embeddingCapabilitySchema,
   rerank: rerankCapabilitySchema,
@@ -27,7 +27,7 @@ export function isPrefix(prefix: Path, path: Path): boolean {
 }
 
 /** Every leaf of a zod object, recursing into every object and naming each member of a closed set. */
-export function zodLeaves(schema: z.ZodObject, prefix: Path = []): readonly Path[] {
+function zodLeaves(schema: z.ZodObject, prefix: Path = []): readonly Path[] {
   return Object.entries<unknown>(schema.shape).flatMap(([key, field]) => {
     const inner: unknown = field instanceof z.ZodOptional ? field.unwrap() : field;
     const path = [...prefix, key];

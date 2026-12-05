@@ -334,6 +334,8 @@ export interface ChatArmOptions {
   readonly requestTimeoutMs?: number | undefined;
   /** The built-in row the turn runs on; absent ⇒ the wire's first row. */
   readonly providerId?: string | undefined;
+  /** The model id the connection names; absent ⇒ the wire's conformance model. A case about one model's own facts names it. */
+  readonly model?: string | undefined;
   /** Each event the instant the runner raises it, ahead of the turn's settle: `events` on the result only holds them after. */
   readonly onEvent?: ((event: ChatEvent) => void) | undefined;
 }
@@ -359,7 +361,7 @@ async function chatRequestFor(root: ServerTestHarness, route: ChatRoute, options
   const connection = await wireConnection(root, {
     task: "chat",
     providerId: options.providerId ?? providerRowFor(wire, api).id,
-    model: modelForWire(wire),
+    model: options.model ?? modelForWire(wire),
     api,
     capability,
     ...declaredOf(options),

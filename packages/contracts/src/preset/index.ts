@@ -110,9 +110,9 @@ export const CLAUDE_OAUTH_TOKEN_ENV = "CLAUDE_CODE_OAUTH_TOKEN";
 export const ANTHROPIC_API_KEY_ENV = "ANTHROPIC_API_KEY";
 export const ANTHROPIC_AUTH_TOKEN_ENV = "ANTHROPIC_AUTH_TOKEN";
 export const ANTHROPIC_BASE_URL_ENV = "ANTHROPIC_BASE_URL";
-export const ANTHROPIC_IDENTITY_TOKEN_ENV = "ANTHROPIC_IDENTITY_TOKEN";
-export const ANTHROPIC_IDENTITY_TOKEN_FILE_ENV = "ANTHROPIC_IDENTITY_TOKEN_FILE";
-export const ANTHROPIC_SERVICE_ACCOUNT_ID_ENV = "ANTHROPIC_SERVICE_ACCOUNT_ID";
+const ANTHROPIC_IDENTITY_TOKEN_ENV = "ANTHROPIC_IDENTITY_TOKEN";
+const ANTHROPIC_IDENTITY_TOKEN_FILE_ENV = "ANTHROPIC_IDENTITY_TOKEN_FILE";
+const ANTHROPIC_SERVICE_ACCOUNT_ID_ENV = "ANTHROPIC_SERVICE_ACCOUNT_ID";
 export const CLAUDE_CONFIG_DIR_ENV = "CLAUDE_CONFIG_DIR";
 export const ANTHROPIC_CONFIG_DIR_ENV = "ANTHROPIC_CONFIG_DIR";
 const ANTHROPIC_DEFAULT_OPUS_MODEL_ENV = "ANTHROPIC_DEFAULT_OPUS_MODEL";
@@ -276,7 +276,7 @@ function storedClaudeEnv(params: unknown): Record<string, unknown> | undefined {
 
 /** Each `claudeEnv` name in a stored or imported config the hatch refuses, as an import note. Names only: a value can be a
  *  secret. */
-export function refusedClaudeEnvNotes(config: unknown): ImportFieldNote[] {
+function refusedClaudeEnvNotes(config: unknown): ImportFieldNote[] {
   const env = storedClaudeEnv(isPlainObject(config) ? config["params"] : undefined);
   return env === undefined
     ? []

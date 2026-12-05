@@ -1,0 +1,1 @@
+the adopted tree reaches the retired tree (../p/helper.fixtures.ts)

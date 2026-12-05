@@ -54,7 +54,7 @@ interface CredentialCase {
   readonly runtimeDir: (root: ServerTestHarness, credentialId: UserCredentialId) => string;
 }
 
-export const CREDENTIAL_CASES: Readonly<Record<AgentSdkAuth, CredentialCase>> = {
+const CREDENTIAL_CASES: Readonly<Record<AgentSdkAuth, CredentialCase>> = {
   oauthToken: {
     secret: SUBSCRIPTION_SECRET,
     carries: CLAUDE_OAUTH_TOKEN_ENV,
