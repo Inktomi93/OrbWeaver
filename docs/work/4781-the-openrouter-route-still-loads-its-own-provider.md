@@ -21,7 +21,7 @@ A second provider SDK for one route is a dependency whose only job our own facto
 
 ## Done when
 
-A case shows an OpenRouter turn sends the referer and title headers and the OR routing fields through the compatible factory, `@openrouter/ai-sdk-provider` appears in no manifest or import, and `pnpm knip` passes.
+A case shows an OpenRouter turn through the compatible factory sends the referer and title headers and the OR routing fields, replays `reasoning_details`, surfaces `url_citation` sources and reads the usage bag as the provider package did; `@openrouter/ai-sdk-provider` appears in no manifest or import; `pnpm knip` passes.
 
 ## Evidence
 
