@@ -10,7 +10,7 @@ import { ProviderError } from "#contract";
 import type { DiagnosticRequestCommon } from "#src/contract/diagnostics.ts";
 import type { OpenAiCompatBackend, OpenAiCompatBackendDeps, ReachabilityProber, TransportDeps } from "#src/contract/openai-backend.ts";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
-import { createImageNormalizer, passthroughImageNormalizer } from "../wire/image-normalize.ts";
+import { imageNormalizerFor } from "#src/plan/media.ts";
 import { createWitnessLog } from "../wire/unmodelled-witness.ts";
 import { runOpenAiCompatChatTurn } from "./chat.ts";
 import { inspectOpenAiCompatEndpoint, listOpenAiCompatModels, openRouterCredits, openRouterGenerationCost, probeOpenAiCompat } from "./diagnostics.ts";
@@ -71,11 +71,12 @@ function woken<R extends WakeRequest, T>(awake: (req: WakeRequest) => Promise<vo
 }
 
 export function createOpenAiCompatBackend(deps: OpenAiCompatBackendDeps): OpenAiCompatBackend {
-  const normalize: NormalizeImageBytes = deps.imageToPng !== undefined ? createImageNormalizer(deps.imageToPng) : passthroughImageNormalizer;
+  const normalize: NormalizeImageBytes = imageNormalizerFor(deps.imageToPng);
   const transport: TransportDeps = {
     fetch: deps.fetch,
     app: deps.app,
     ...(deps.captureWire !== undefined ? { captureWire: deps.captureWire } : {}),
+    ...(deps.captureWireScope !== undefined ? { captureWireScope: deps.captureWireScope } : {}),
     ...(deps.captureWireReply !== undefined ? { captureWireReply: deps.captureWireReply } : {}),
   };
   const tokens = createTokenLexicon({ fetch: deps.fetch, snapshotStore: deps.snapshotStore });

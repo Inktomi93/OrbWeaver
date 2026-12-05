@@ -25,6 +25,11 @@ const ANTHROPIC_REASONING_FIELDS = ["signature", "redactedData"] as const;
  *  the SDK's chunk schema strips before any bag is built. The SDK exports no type for it. */
 const OPENAI_COMPATIBLE_CHAT_FIELDS = ["acceptedPredictionTokens", "rejectedPredictionTokens", "systemFingerprint", "serviceTier"] as const;
 
+/** The bag `@ai-sdk/openai@4.0.99`'s chat model files under `providerMetadata.openai` (its chat model, the stream flush).
+ *  The SDK exports no type for it. The vendor's fingerprint is not in it: the chunk schema models none, so the raw-chunk
+ *  tap reads it for the `openai` dialect (`openai-compat/raw-tap.ts`). */
+const OPENAI_CHAT_FIELDS = ["acceptedPredictionTokens", "rejectedPredictionTokens", "logprobs"] as const;
+
 export const VENDOR_METADATA_WITNESS = {
   google: {
     promptFeedback: "read: google/refusal (the prompt's block reason and safety ratings)",
@@ -69,6 +74,11 @@ export const VENDOR_METADATA_WITNESS = {
     reasoningEncryptedContent:
       "not read: the vendor reports it only when a request includes `reasoning.encrypted_content`, and no request does (`openai-compat/responses.ts`)",
   },
+  openaiChat: {
+    acceptedPredictionTokens: "not read: the vendor reports it only for a request that states a `prediction`, and no request does",
+    rejectedPredictionTokens: "not read: the vendor reports it only for a request that states a `prediction`, and no request does",
+    logprobs: "not read: the vendor reports it only for a request that asks for logprobs, and no request does",
+  },
   openaiCompatibleChat: {
     acceptedPredictionTokens: "not read: the vendor reports it only for a request that states a `prediction`, and no request does (work item 4689)",
     rejectedPredictionTokens: "not read: the vendor reports it only for a request that states a `prediction`, and no request does (work item 4689)",
@@ -87,6 +97,7 @@ export const VENDOR_METADATA_WITNESS = {
   readonly anthropicReasoning: Record<(typeof ANTHROPIC_REASONING_FIELDS)[number], MetadataVerdict>;
   readonly openaiResponses: Record<keyof OpenaiResponsesProviderMetadata["openai"], MetadataVerdict>;
   readonly openaiResponsesReasoning: Record<keyof OpenaiResponsesReasoningProviderMetadata["openai"], MetadataVerdict>;
+  readonly openaiChat: Record<(typeof OPENAI_CHAT_FIELDS)[number], MetadataVerdict>;
   readonly openaiCompatibleChat: Record<(typeof OPENAI_COMPATIBLE_CHAT_FIELDS)[number], MetadataVerdict>;
   readonly openrouter: Record<keyof OpenRouterChatBag, MetadataVerdict>;
 };

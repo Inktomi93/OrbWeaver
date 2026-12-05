@@ -91,36 +91,76 @@ export function readPath(root: unknown, path: string): unknown {
   return cursor;
 }
 
+/** A path segment that addresses a member of a stated list, such as the first prompt-length price step. */
+const LIST_INDEX = /^\d+$/u;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 /** Immutably set one dotted path, minting the intermediate objects it needs. */
 function writePath(root: Record<string, unknown>, path: string, value: unknown): Record<string, unknown> {
-  const [head, ...rest] = path.split(".");
+  const written = setIn(root, path.split("."), value);
+  return isRecord(written) ? written : root;
+}
+
+/** The member of a record or list a path segment names, or `undefined` when the node holds neither. */
+function memberOf(node: unknown, segment: string): unknown {
+  if (Array.isArray(node)) {
+    return node[Number(segment)];
+  }
+  return isRecord(node) ? node[segment] : undefined;
+}
+
+function setIn(root: unknown, segments: readonly string[], value: unknown): unknown {
+  const [head, ...rest] = segments;
   if (head === undefined) {
     return root;
   }
-  if (rest.length === 0) {
-    return { ...root, [head]: value };
+  const held = memberOf(root, head);
+  const child = rest.length === 0 ? value : setIn(held, rest, value);
+  if (LIST_INDEX.test(head)) {
+    const list = Array.isArray(root) ? [...root] : [];
+    list[Number(head)] = child;
+    return list;
   }
-  const child = root[head];
-  const branch = typeof child === "object" && child !== null && !Array.isArray(child) ? (child as Record<string, unknown>) : {};
-  return { ...root, [head]: writePath(branch, rest.join("."), value) };
+  return { ...(isRecord(root) ? root : {}), [head]: child };
+}
+
+/** What `node` holds once the path is dropped, or `undefined` when nothing is left of it. A path that names nothing
+ *  leaves the node as it was. */
+function pruned(node: unknown, segments: readonly string[]): unknown {
+  const [head, ...rest] = segments;
+  if (head === undefined) {
+    return undefined;
+  }
+  if (Array.isArray(node)) {
+    const index = LIST_INDEX.test(head) ? Number(head) : -1;
+    if (index < 0 || index >= node.length) {
+      return node;
+    }
+    const kept = node.flatMap((member: unknown, position) => {
+      const left = position === index ? pruned(member, rest) : member;
+      return left === undefined ? [] : [left];
+    });
+    return kept.length === 0 ? undefined : kept;
+  }
+  if (!(isRecord(node) && head in node)) {
+    return node;
+  }
+  const left = pruned(node[head], rest);
+  if (left === undefined) {
+    const remaining = omitKey(node, head);
+    return Object.keys(remaining).length === 0 ? undefined : remaining;
+  }
+  return { ...node, [head]: left };
 }
 
 /** Immutably drop one dotted path, PRUNING every ancestor the drop empties — an override that leaves
  *  `{ generation: { context: {} } }` behind still counts as a stated field to the badge and to the server. */
 function erasePath(root: Record<string, unknown>, path: string): Record<string, unknown> {
-  const [head, ...rest] = path.split(".");
-  if (head === undefined || !(head in root)) {
-    return root;
-  }
-  if (rest.length === 0) {
-    return omitKey(root, head);
-  }
-  const child = root[head];
-  if (typeof child !== "object" || child === null || Array.isArray(child)) {
-    return root;
-  }
-  const pruned = erasePath(child as Record<string, unknown>, rest.join("."));
-  return Object.keys(pruned).length === 0 ? omitKey(root, head) : { ...root, [head]: pruned };
+  const left = pruned(root, path.split("."));
+  return isRecord(left) ? left : {};
 }
 
 const SET_DRAFT_SEPARATOR = ",";

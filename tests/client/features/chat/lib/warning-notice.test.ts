@@ -63,6 +63,27 @@ test("a partial drop says how many were dropped and how many were sent, so each 
   expect(partial({ dropped: 2, sent: 3 }, "tokenizer").description).not.toEqual(base.description);
 });
 
+const stopClip = (counts?: { readonly dropped: number; readonly sent: number }): ChatWarning => ({
+  ...KNOB_DROPPED,
+  knob: "stop",
+  ...(counts === undefined ? {} : { droppedCount: counts.dropped, sentCount: counts.sent }),
+});
+
+test("a clipped stop list states how many were asked for and how many were kept, and not the banned-phrase reason", () => {
+  // Six asked for, four kept: the notice must carry both numbers, and each count moves it.
+  const clipped = warningNotice(stopClip({ dropped: 2, sent: 4 }));
+  expect(clipped.description).toContain("6");
+  expect(clipped.description).toContain("4");
+  expect(warningNotice(stopClip({ dropped: 3, sent: 4 })).description).not.toEqual(clipped.description);
+  expect(warningNotice(stopClip({ dropped: 2, sent: 5 })).description).not.toEqual(clipped.description);
+  // A phrase list with the same counts gives its own reason, and a stop list that did not ride at all keeps the plain notice.
+  expect(clipped.description).not.toEqual(warningNotice(phrases("sequence", { dropped: 2, sent: 4 })).description);
+  const whole = warningNotice(stopClip());
+  expect(whole).not.toEqual(clipped);
+  expect(whole.description).not.toContain("6");
+  expect(whole.description).not.toContain("4");
+});
+
 test("a grouped turn counts a partly sent list apart from the settings that did not ride, and keeps how many were sent", () => {
   const counts = { dropped: 4, sent: 9 };
   const grouped = turnDropsNotice([TOP_K, MIN_P, phrases("sequence", counts)]);
@@ -85,11 +106,14 @@ test("an image setting the wire has no channel for raises a notice of its own, a
   }
 });
 
-test("a dropped ratio and seed are one notice that carries each value, and a picture that lost one says only that one", () => {
+test("a dropped ratio and seed are one notice that names both settings and carries each value, and a picture that lost one says only that one", () => {
   const code = WARNING_CODE.imageFeatureDropped;
   const both = warningNotice({ code, aspectRatio: "21:9", seed: 4242 });
-  expect(both.title).toContain("21:9");
-  expect(both.title).toContain("4242");
+  // Two settings would wrap the title to two bold lines, so it names them and the description carries what was asked.
+  expect(both.title).not.toContain("21:9");
+  expect(both.title).not.toContain("4242");
+  expect(both.description).toContain("21:9");
+  expect(both.description).toContain("4242");
   const ratioOnly = warningNotice({ code, aspectRatio: "21:9" });
   const seedOnly = warningNotice({ code, seed: 4242 });
   expect(ratioOnly.title).toContain("21:9");

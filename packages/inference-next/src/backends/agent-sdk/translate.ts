@@ -1,6 +1,6 @@
 // The request→SDK-options builder: `disciplineOptions` (the firewall base over the per-connection child env),
-// `buildSystemPrompt` (join the static/dynamic halves leak-free), `toSdkGeneration` (map the funnel's decision
-// to SDK shape — every gating/clamp/guard lives in `plan/request.ts`; this file only spells SDK vocab).
+// `buildSystemPrompt` (join the static/dynamic halves leak-free), `toSdkGeneration` (emit the planned reasoning and
+// turn — every gating, clamp and spelling lives in `plan/reasoning.ts` and `plan/turns.ts`; this file only places it).
 
 import type { EffortLevel, HookJSONOutput, Options, ThinkingConfig } from "@anthropic-ai/claude-agent-sdk";
 import { SYSTEM_PROMPT_DYNAMIC_BOUNDARY } from "@anthropic-ai/claude-agent-sdk";
@@ -8,9 +8,12 @@ import type { AdjustedKnob } from "@orb/contracts/chat";
 import { ADJUSTED_KNOBS } from "@orb/contracts/chat";
 import type { GenerationCapability, ResolvedWarning } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
-import type { ChatPosture, ResolvedChatKnobs, ResolvedReasoning } from "#contract";
+import type { ChatPosture, Resolved, ResolvedChatKnobs } from "#contract";
 import type { ClaudeRuntimeOverrides, DisciplineOptions } from "#src/contract/agent-sdk-backend.ts";
+import type { AgentSdkReasoningSpelling } from "#src/contract/compose.ts";
+import { demandedReasoningOf } from "#src/plan/reasoning.ts";
 import { resolveChat } from "#src/plan/request.ts";
+import { agentSdkTurn } from "#src/plan/turns.ts";
 
 // tools:[] alone does NOT remove the cowork bundle (leaks in regardless of env/settingSources); disallowedTools does.
 const COWORK_DENYLIST = ["DesignSync", "Monitor", "PushNotification", "RemoteTrigger"] as const;
@@ -95,63 +98,35 @@ interface SdkGenerationOptions {
   effort?: EffortLevel;
 }
 
-function toSdkEffort(effort: UserIntent["effort"]): EffortLevel | undefined {
-  switch (effort) {
-    case undefined:
-    case "none":
-      return;
-    case "minimal":
-    case "low":
-      return "low";
-    case "medium":
-      return "medium";
-    case "high":
-      return "high";
-    case "xhigh":
-      return "xhigh";
-    case "max":
-      return "max";
-    default:
-      return;
-  }
-}
-
-// Policy already ran in the funnel; pure SDK-shape map. if-blocks not switch: biome under-resolves the union.
-function buildThinking(reasoning: ResolvedReasoning, warnings: ResolvedWarning[]): ThinkingConfig {
-  const display = reasoning.display;
-  if (display === "updates") {
-    warnings.push({ code: "display_dropped", message: "The Agent SDK cannot select the progress-updates display." });
-  }
-  const displayPart = display === undefined || display === "updates" ? {} : { display };
-  const { mode } = reasoning;
-  if (mode === "adaptive") {
-    return { type: "adaptive", ...displayPart };
-  }
-  if (mode === "budget") {
-    return { type: "enabled", ...(reasoning.budgetTokens !== undefined ? { budgetTokens: reasoning.budgetTokens } : {}), ...displayPart };
-  }
-  return { type: "enabled", ...displayPart };
-}
-
-function buildGenerationOptions(resolved: ResolvedChatKnobs, warnings: ResolvedWarning[]): SdkGenerationOptions {
-  const options: SdkGenerationOptions = {};
-  const { reasoning } = resolved;
-  if (reasoning.enabled) {
-    options.thinking = buildThinking(reasoning, warnings);
-    const effort = toSdkEffort(reasoning.effort);
-    if (effort !== undefined) {
-      options.effort = effort;
-    }
-  } else {
-    options.thinking = { type: "disabled" };
-  }
-  return options;
+function buildGenerationOptions(spelling: AgentSdkReasoningSpelling): SdkGenerationOptions {
+  return { thinking: spelling.thinking, ...(spelling.effort !== undefined ? { effort: spelling.effort } : {}) };
 }
 
 // COMPACTION MODE → SDK env: managed/absent → DISABLE_AUTO_COMPACT (WE own compaction via the LINEAR marker);
 // auto → SDK-native compaction at the pct. `maxContextTokens` rides ONLY when auto-compact is LIVE — with it
-// disabled the runtime has no mechanism to honour the cap and fails the turn.
-function buildEnvOverrides(params: UserIntent, resolved: ResolvedChatKnobs): ClaudeRuntimeOverrides {
+// disabled the runtime has no mechanism to honour the cap and fails the turn. The number it carries is the smaller of
+// the preset's Max context and the resolved window (the user's stated setting wins, and the history fit budgets
+// against the window, so the runtime never compacts past it); a preset that states none runs at the window.
+/** The window native compaction runs at: the preset's Max context when it fits the resolved window, else the window,
+ *  with a warning naming the figure that ran. */
+function compactionWindowOf(asked: number | undefined, window: number, warnings: ResolvedWarning[]): number {
+  if (asked === undefined || asked <= window) {
+    return asked ?? window;
+  }
+  warnings.push({
+    code: "context_window_clamped",
+    message: `Max context ${String(asked)} exceeds this model's ${String(window)}-token window: native compaction runs at the window`,
+    appliedWindow: window,
+  });
+  return window;
+}
+
+function buildEnvOverrides(
+  params: UserIntent,
+  resolved: ResolvedChatKnobs,
+  spelling: AgentSdkReasoningSpelling,
+  compactionWindow: number | undefined,
+): ClaudeRuntimeOverrides {
   const compMode = params.compaction?.mode;
   const disableAutoCompact = compMode === "managed" || compMode === undefined;
   const thresholdPct = params.compaction?.thresholdPct;
@@ -159,10 +134,8 @@ function buildEnvOverrides(params: UserIntent, resolved: ResolvedChatKnobs): Cla
 
   return {
     maxOutputTokens: resolved.maxOutputTokens,
-    disableThinking: resolved.reasoning.enabled ? false : undefined,
-    ...(disableAutoCompact
-      ? { disableAutoCompact: true }
-      : { ...(params.maxContextTokens !== undefined ? { maxContextTokens: params.maxContextTokens } : {}), autoCompactPct }),
+    disableThinking: spelling.disableThinking,
+    ...(disableAutoCompact ? { disableAutoCompact: true } : { maxContextTokens: compactionWindow, autoCompactPct }),
     ...(params.advanced?.claudeEnv !== undefined ? { userEnv: params.advanced.claudeEnv } : {}),
   };
 }
@@ -204,10 +177,22 @@ function droppedSamplerWarnings(resolved: ResolvedChatKnobs): ResolvedWarning[] 
   return out;
 }
 
+/** What one agent-sdk turn asks of the planners. */
+export interface AgentSdkTurnAsk {
+  readonly params: UserIntent;
+  readonly posture?: ChatPosture | undefined;
+  readonly terminalToolsAttached: boolean;
+  /** The delivered history ends on an assistant row that is not a tool exchange. */
+  readonly endsOnAssistant: boolean;
+  readonly prefillReasoning: string | undefined;
+}
+
+/** The turn's SDK options and runtime env: the funnel's knobs, the demanded reasoning spelling and the turn plan. No
+ *  conflict row names this wire, so the demanded candidates are the turn. */
 export function toSdkGeneration(
-  params: UserIntent,
+  connection: Resolved,
   capability: GenerationCapability,
-  posture?: ChatPosture | undefined,
+  ask: AgentSdkTurnAsk,
 ): {
   envOverrides: ClaudeRuntimeOverrides;
   options: SdkGenerationOptions;
@@ -215,12 +200,22 @@ export function toSdkGeneration(
   turnId: string;
   knobs: ResolvedChatKnobs;
 } {
-  const resolved = resolveChat(params, capability, { posture, wire: "agent-sdk" });
-  const warnings = [...resolved.warnings, ...droppedSamplerWarnings(resolved)];
+  const resolved = resolveChat(ask.params, capability, { posture: ask.posture, wire: "agent-sdk" });
+  const reasoning = demandedReasoningOf("agent-sdk", connection, capability, {
+    params: ask.params,
+    posture: ask.posture ?? "chat",
+    terminalToolsAttached: ask.terminalToolsAttached,
+    knobs: resolved,
+  });
+  const [turn] = agentSdkTurn(connection, ask);
+  const clamps: ResolvedWarning[] = [];
+  const compactionWindow =
+    ask.params.compaction?.mode === "auto" ? compactionWindowOf(ask.params.maxContextTokens, capability.context.window, clamps) : undefined;
+  const { spelling } = reasoning.option;
   return {
-    envOverrides: buildEnvOverrides(params, resolved),
-    options: buildGenerationOptions(resolved, warnings),
-    warnings,
+    envOverrides: buildEnvOverrides(ask.params, resolved, spelling, compactionWindow),
+    options: buildGenerationOptions(spelling),
+    warnings: [...resolved.warnings, ...droppedSamplerWarnings(resolved), ...reasoning.warnings, ...turn.warnings, ...clamps],
     turnId: resolved.turnId,
     knobs: resolved,
   };

@@ -218,7 +218,6 @@ export const OWNER_CSS_SLOTS = [
   "connection-credits-balance",
   "connection-editor",
   "connection-editor-detected",
-  "connection-editor-header",
   "connection-editor-provider",
   "connection-editor-refusal",
   "connection-editor-tier",

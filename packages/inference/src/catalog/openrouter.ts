@@ -6,7 +6,7 @@
 // `architecture.output_modalities` (`["embeddings"]` / `["rerank"]` / anything else ⇒ generation), which is
 // how "qwen/qwen3-reranker-8b" classifies as a reranker without a name regex. Normalizes the snake_case rows
 // into `ModelCatalogEntry`: pricing strings → numbers (blank → null, the UNPRICED signal, never a free model),
-// modalities + supported parameters stringified, the top provider's real output cap and moderation bit, the
+// modalities + supported parameters stringified, the top provider's real output cap, the
 // per-model reasoning object, and the id a floating alias or a variant row shares its model facts with. Each row
 // decodes alone: one the schema cannot read is skipped and reported, never fatal to the list.
 
@@ -16,7 +16,7 @@ import { z } from "zod";
 import { fetchJson } from "../backends/http/fetch-json.ts";
 import { NO_PROVIDER_SECRETS } from "../backends/http/sanitize.ts";
 import type { MirrorFetch } from "../contract/runtime.ts";
-import { decodeRows, reportSkipped } from "./rows.ts";
+import { decodeRows, reportNoPriceMarkers, reportSkipped, reportUnreadPriceOverrides } from "./rows.ts";
 
 const rowSchema = z.looseObject({
   id: z.string(),
@@ -31,11 +31,26 @@ const rowSchema = z.looseObject({
       completion: z.string().optional(),
       input_cache_read: z.string().optional(),
       input_cache_write: z.string().optional(),
+      /** The conditional exceptions to the base price: a prompt-length threshold, and a time-of-day window we do not apply. */
+      overrides: z
+        .array(
+          z.looseObject({
+            min_prompt_tokens: z.number().optional(),
+            utc_start: z.number().optional(),
+            utc_end: z.number().optional(),
+            utc_days: z.array(z.string()).optional(),
+            prompt: z.string().optional(),
+            completion: z.string().optional(),
+            input_cache_read: z.string().optional(),
+            input_cache_write: z.string().optional(),
+          }),
+        )
+        .optional(),
     })
     .optional(),
   architecture: z.looseObject({ input_modalities: z.array(z.string()).optional(), output_modalities: z.array(z.string()).optional() }).optional(),
   supported_parameters: z.array(z.string()).optional(),
-  top_provider: z.looseObject({ max_completion_tokens: z.number().nullable().optional(), is_moderated: z.boolean().optional() }).optional(),
+  top_provider: z.looseObject({ max_completion_tokens: z.number().nullable().optional() }).optional(),
   reasoning: z
     .looseObject({
       mandatory: z.boolean().optional(),
@@ -55,7 +70,16 @@ function toNumberOrNull(value: string | undefined): number | null {
     return null;
   }
   const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : null;
+  // A negative price is the router's no-price marker (`-1` on its auto-routing rows), never a rate.
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+}
+
+/** Whether a row states a negative price, in its base price or in an override, so the line that names it can say why
+ *  the row reads as unpriced. */
+function statesNoPriceMarker(pricing: RawRow["pricing"]): boolean {
+  return [pricing, ...(pricing?.overrides ?? [])].some((source) =>
+    [source?.prompt, source?.completion, source?.input_cache_read, source?.input_cache_write].some((value) => value !== undefined && Number(value) < 0),
+  );
 }
 
 type RawReasoning = NonNullable<z.infer<typeof rowSchema>["reasoning"]>;
@@ -119,9 +143,40 @@ function aliasOf(row: RawRow, bases: ReadonlyMap<string, string>): string | unde
   return bases.get(row.canonical_slug);
 }
 
+type PriceTier = NonNullable<ModelCatalogEntry["priceTiers"]>[number];
+
+/** A row's overrides read as prompt-length steps, and how many it could not read as one: an override that names a
+ *  time-of-day window, names no positive whole threshold, or leaves a half of the price unstated. A key an override
+ *  omits keeps the base price, as the vendor's own reading says. */
+function priceTiersOf(pricing: RawRow["pricing"]): { readonly tiers: PriceTier[]; readonly unread: number } {
+  const tiers: PriceTier[] = [];
+  let unread = 0;
+  for (const override of pricing?.overrides ?? []) {
+    const timed = override.utc_start !== undefined || override.utc_end !== undefined || override.utc_days !== undefined;
+    const threshold = override.min_prompt_tokens;
+    const promptPrice = toNumberOrNull(override.prompt ?? pricing?.prompt);
+    const completionPrice = toNumberOrNull(override.completion ?? pricing?.completion);
+    if (timed || threshold === undefined || !Number.isInteger(threshold) || threshold <= 0 || promptPrice === null || completionPrice === null) {
+      unread += 1;
+      continue;
+    }
+    const cacheReadPrice = toNumberOrNull(override.input_cache_read ?? pricing?.input_cache_read);
+    const cacheWritePrice = toNumberOrNull(override.input_cache_write ?? pricing?.input_cache_write);
+    tiers.push({
+      minPromptTokens: threshold,
+      promptPrice,
+      completionPrice,
+      ...(cacheReadPrice === null ? {} : { cacheReadPrice }),
+      ...(cacheWritePrice === null ? {} : { cacheWritePrice }),
+    });
+  }
+  return { tiers, unread };
+}
+
 function toEntry(row: RawRow, bases: ReadonlyMap<string, string>): ModelCatalogEntry {
   const reasoning = row.reasoning;
   const alias = aliasOf(row, bases);
+  const { tiers } = priceTiersOf(row.pricing);
   return {
     id: row.id,
     kind: kindOf(row.architecture?.output_modalities ?? []),
@@ -131,11 +186,11 @@ function toEntry(row: RawRow, bases: ReadonlyMap<string, string>): ModelCatalogE
     completionPrice: toNumberOrNull(row.pricing?.completion),
     cacheReadPrice: toNumberOrNull(row.pricing?.input_cache_read),
     cacheWritePrice: toNumberOrNull(row.pricing?.input_cache_write),
+    ...(tiers.length === 0 ? {} : { priceTiers: tiers }),
     inputModalities: row.architecture?.input_modalities ?? [],
     outputModalities: row.architecture?.output_modalities ?? [],
     supportedParameters: row.supported_parameters ?? [],
     maxCompletionTokens: row.top_provider?.max_completion_tokens ?? null,
-    ...(row.top_provider?.is_moderated !== undefined ? { isModerated: row.top_provider.is_moderated } : {}),
     reasoning: reasoning === null || reasoning === undefined ? null : toReasoning(reasoning),
     ...(alias !== undefined ? { aliasOf: alias } : {}),
   };
@@ -174,6 +229,19 @@ async function fetchList(args: CatalogFetchArgs, list: CatalogList): Promise<Mod
   const listed = catalogSchema.parse(result.json).data;
   const { rows, skipped } = decodeRows(listed, rowSchema);
   reportSkipped(args.warn, list.label, listed.length, skipped);
+  reportNoPriceMarkers(
+    args.warn,
+    list.label,
+    rows.filter((row) => statesNoPriceMarker(row.pricing)).map((row) => row.id),
+  );
+  reportUnreadPriceOverrides(
+    args.warn,
+    list.label,
+    rows.flatMap((row) => {
+      const { unread } = priceTiersOf(row.pricing);
+      return unread === 0 ? [] : [{ row: row.id, count: unread }];
+    }),
+  );
   const bases = baseIdsBySlug(rows);
   return rows.map((row) => toEntry(row, bases));
 }

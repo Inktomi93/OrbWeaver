@@ -20,7 +20,6 @@ import type {
   CapabilityExplanation,
   ChatApi,
   EndpointFeatures,
-  FactSource,
   ModelInfoApi,
   ModelKind,
   ProviderDef,
@@ -32,6 +31,7 @@ import type {
 } from "@orb/contracts/inference";
 import {
   canFund,
+  catalogEntryPricing,
   connectionTasks,
   effectivePromptCache,
   modelIdSchema,
@@ -42,12 +42,11 @@ import {
   taskDef,
 } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
-import { countMechanismOf } from "@orb/kit/tokens";
 import { findModel, modelKeyOf, routeKeyOf } from "#identity";
 import { googleModelId } from "../backends/google/model.ts";
 import { abortableWait, RESOLUTION_ABORTED_MESSAGE, requireActiveSignal } from "../backends/http/abort-wait.ts";
 import { resolveEmbedDtype } from "../backends/local-light/model-cache.ts";
-import { ExplanationTrace } from "../capability/explain.ts";
+import { explainFacts } from "../capability/explain.ts";
 import type { RouteFacts } from "../capability/floor.ts";
 import {
   applyEndpointPosture,
@@ -57,6 +56,8 @@ import {
   markRouteFacts,
   markSettableWindow,
 } from "../capability/floor.ts";
+import type { CapabilityRecord, RecordSource } from "../capability/record.ts";
+import { restate, valuesOf } from "../capability/record.ts";
 import { advertisedFromAgentSdk, agentSdkRowFor } from "../capability/sources/advertised/agent-sdk.ts";
 import { advertisedFromGoogle } from "../capability/sources/advertised/google.ts";
 import { advertisedFromOpenAiCompat, advertisedPricing, advertisedStatesInput } from "../capability/sources/advertised/openai-compat.ts";
@@ -70,6 +71,7 @@ import { ProviderError } from "../contract/errors.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import type { EndpointModel } from "../contract/runtime.ts";
 import type { FactsReach, ResolveArgs, ResolveOutcome, ResolverContext } from "../contract/task-resolution.ts";
+import { planTokenCount } from "../plan/tokens.ts";
 import {
   behaveAs,
   behavedFeatures,
@@ -508,8 +510,8 @@ function connectionCapability(
     readonly kind: ModelKind;
     readonly baselineKind?: ModelKind | undefined;
   },
-  explanation?: ExplanationTrace,
 ): Pick<Resolved, "wire" | "dialect" | "api" | "model" | "factsModel" | "features" | "capability"> & {
+  readonly record: CapabilityRecord;
   readonly baseline: Capability | undefined;
   readonly warnings: readonly ResolvedWarning[];
 } {
@@ -533,7 +535,7 @@ function connectionCapability(
     catalogRead: advertisedArm.catalogRead,
     curated: curatedRows(rowQuery),
   };
-  const synthesized = synthesizeCapability(kind, evidence, explanation);
+  const synthesized = synthesizeCapability(kind, evidence);
   // The trained maximum rides the server's catalog entry. With no entry (a cold mirror the warm could not
   // fill, a model the list does not carry, a native read that failed) it is unknown, so the window stays as
   // declared or folded: there is no number to clamp to.
@@ -557,44 +559,45 @@ function connectionCapability(
     prefill: features.prefill,
     antislop: features.antislop === true,
   };
-  const postured = (synthesizedCapability: Capability, inputStated: boolean, windowDeclared: boolean, trace?: ExplanationTrace): Capability => {
-    const step = (source: FactSource, before: Capability, after: Capability): Capability => {
-      trace?.stage(source, before, after);
-      return after;
-    };
-    const posturedCapability = step(
-      "endpoint-posture",
-      synthesizedCapability,
-      applyEndpointPosture(behaved, synthesizedCapability, inputStated, rowsStateInput),
-    );
-    const toolChoices = step("server-tool-choice", posturedCapability, applyServerToolChoice(posturedCapability, entry?.toolChoice));
-    const trained = step("trained-window", toolChoices, clampToTrainedWindow(toolChoices, entry?.contextTrained));
-    const served = step("served-window", trained, clampToServedWindow(trained, servedWindowOf(features, entry, windowDeclared)));
-    // `markSettableWindow` states what a PRESET may set (`settable`) rather than deciding the window itself, so it
-    // appends nothing: the fact's final marks carry it, and the number's source stays the stage that set it.
-    const settable = markSettableWindow(served, features.nativeChat === "ollama", entry?.contextTrained);
-    return step("route", settable, markRouteFacts(settable, route));
+  // Each stage reads the record's projection and its answer is restated into the record, so every leaf it moved gains
+  // an attempt from that stage. `markSettableWindow` states what a PRESET may set, not the window itself, so its attempts
+  // land on `settable` and `sendsWindow` and the window keeps the source that set it.
+  const postured = (synthesizedRecord: CapabilityRecord, inputStated: boolean, windowDeclared: boolean): CapabilityRecord => {
+    const stage = (before: CapabilityRecord, source: RecordSource, apply: (capability: Capability) => Capability): CapabilityRecord =>
+      restate(before, source, apply(valuesOf(before)));
+    const posturedRecord = stage(synthesizedRecord, "endpoint-posture", (capability) => applyEndpointPosture(behaved, capability, inputStated, rowsStateInput));
+    const toolChoices = stage(posturedRecord, "server-tool-choice", (capability) => applyServerToolChoice(capability, entry?.toolChoice));
+    const trained = stage(toolChoices, "trained-window", (capability) => clampToTrainedWindow(capability, entry?.contextTrained));
+    const served = stage(trained, "served-window", (capability) => clampToServedWindow(capability, servedWindowOf(features, entry, windowDeclared)));
+    const settable = stage(served, "route", (capability) => markSettableWindow(capability, features.nativeChat === "ollama", entry?.contextTrained));
+    return stage(settable, "route", (capability) => markRouteFacts(capability, route));
   };
-  const capability = postured(
-    synthesized.capability,
+  const record = postured(
+    synthesized.record,
     declared?.generation?.input !== undefined || advertisedInput,
     declared?.generation?.context?.window !== undefined,
-    explanation,
   );
   const baseline =
     baselineKind === undefined
       ? undefined
-      : postured(
-          synthesizeCapability(baselineKind, {
-            ...evidence,
-            declared: undefined,
-            advertised: advertisedFor(ctx, { provider: behaved, connection, model, kind: baselineKind, features }).patch,
-          }).capability,
-          advertisedInput,
-          false,
+      : valuesOf(
+          postured(
+            synthesizeCapability(baselineKind, {
+              ...evidence,
+              declared: undefined,
+              advertised: advertisedFor(ctx, { provider: behaved, connection, model, kind: baselineKind, features }).patch,
+            }).record,
+            advertisedInput,
+            false,
+          ),
         );
-  // A hosted list's price feeds the cost estimate only where neither the row nor the user declared one.
-  const pricing = features.pricing ?? advertisedPricing(entry);
+  // A hosted list's price feeds the cost estimate only where neither the row nor the user declared one. A router's
+  // own catalog prices its own route, steps included; no other route reads it.
+  const listedPricing =
+    providerDialect(behaved) === "openrouter"
+      ? catalogEntryPricing(ctx.openRouterCatalog.get()?.find((candidate) => candidate.id === model))
+      : advertisedPricing(entry);
+  const pricing = features.pricing ?? listedPricing;
   return {
     wire,
     dialect,
@@ -602,7 +605,8 @@ function connectionCapability(
     model,
     factsModel,
     features: pricing === undefined ? features : { ...features, pricing },
-    capability,
+    capability: valuesOf(record),
+    record,
     baseline,
     warnings: synthesized.warnings,
   };
@@ -640,19 +644,19 @@ interface CapabilityResolveOutcome extends ResolveOutcome {
   readonly baseline: Capability;
 }
 
-async function resolveTaskFold(ctx: ResolverContext, args: ResolveArgs, includeBaseline: false, explanation?: ExplanationTrace): Promise<ResolveOutcome>;
-async function resolveTaskFold(
-  ctx: ResolverContext,
-  args: ResolveArgs,
-  includeBaseline: true,
-  explanation?: ExplanationTrace,
-): Promise<CapabilityResolveOutcome>;
+/** A resolve beside the fact record the winning route folded, which only the explanation reads. */
+interface FoldedResolve<Outcome> {
+  readonly outcome: Outcome;
+  readonly record: CapabilityRecord;
+}
+
+async function resolveTaskFold(ctx: ResolverContext, args: ResolveArgs, includeBaseline: false): Promise<FoldedResolve<ResolveOutcome>>;
+async function resolveTaskFold(ctx: ResolverContext, args: ResolveArgs, includeBaseline: true): Promise<FoldedResolve<CapabilityResolveOutcome>>;
 async function resolveTaskFold(
   ctx: ResolverContext,
   args: ResolveArgs,
   includeBaseline: boolean,
-  explanation?: ExplanationTrace,
-): Promise<ResolveOutcome | CapabilityResolveOutcome> {
+): Promise<FoldedResolve<ResolveOutcome | CapabilityResolveOutcome>> {
   const connection = await connectionFor(ctx, args);
   // Read as the connection's owner, so a row saved on a plugin provider stops resolving once none of that
   // owner's enabled installs contributes it (D147) — the same answer as an unregistered id.
@@ -676,8 +680,8 @@ async function resolveTaskFold(
       message: `connection "${connection.label}" (${provider.id}, ${kind}) cannot serve "${args.task}"`,
     });
   }
-  const foldOf = (target: UserConnection, trace?: ExplanationTrace): ReturnType<typeof connectionCapability> =>
-    connectionCapability(ctx, { provider, behaved, connection: target, kind, baselineKind }, trace);
+  const foldOf = (target: UserConnection): ReturnType<typeof connectionCapability> =>
+    connectionCapability(ctx, { provider, behaved, connection: target, kind, baselineKind });
   const carries = (candidate: ReturnType<typeof foldOf>): RequirementVerdict =>
     withWireRequirement(requirementMet(candidate.capability, taskDef(args.task).requires), args.task, candidate.wire, candidate.features);
   const first = foldOf(connection);
@@ -685,8 +689,7 @@ async function resolveTaskFold(
   // routes that serve it, before the resolve refuses. The trigger is the TASK'S requirement, whatever it names — a
   // missing tool surface, a window, an input modality — so a turn the first route cannot carry reaches the one that
   // can instead of reading as "this model cannot do that". A PINNED api never falls through: the user asked for it.
-  // Every candidate folds WITHOUT the explanation, because a trace belongs to the route that won; filing another
-  // route's attempts under it would be a lie the explain view would repeat. Only the winner folds with it, below.
+  // Each candidate folds its own record, so the explanation reads the attempts of the route that won and never another's.
   const chosen =
     connection.api === "auto"
       ? firstCarrying(
@@ -696,11 +699,19 @@ async function resolveTaskFold(
           (candidate) => carries(candidate).ok,
         )
       : first;
-  const winner = chosen === first ? connection : { ...connection, api: chosen.api ?? connection.api };
-  // With no trace nothing records, so the candidate already folded is the answer.
-  const folded = explanation === undefined ? chosen : foldOf(winner, explanation);
-  const requirement = carries(folded);
-  const { wire, dialect, api, model, factsModel, features, capability: foldedCapability, baseline: foldedBaseline, warnings: synthesisWarnings } = folded;
+  const requirement = carries(chosen);
+  const {
+    wire,
+    dialect,
+    api,
+    model,
+    factsModel,
+    features,
+    capability: foldedCapability,
+    record,
+    baseline: foldedBaseline,
+    warnings: synthesisWarnings,
+  } = chosen;
   const capability = withLocalLightEmbedDtype(foldedCapability, provider, connection.declared?.embedding?.dtype, ctx.deps.localLight?.embedDtype);
   const baseline = foldedBaseline === undefined ? undefined : withLocalLightEmbedDtype(foldedBaseline, provider, undefined, ctx.deps.localLight?.embedDtype);
   const refused = ownServerFeaturesRefused(provider, connection);
@@ -739,31 +750,30 @@ async function resolveTaskFold(
       message: `"${args.task}" is a background task and connection "${connection.label}" does not allow background work`,
     });
   }
-  return baseline === undefined ? { resolved, warnings } : { resolved, warnings, baseline };
+  return { outcome: baseline === undefined ? { resolved, warnings } : { resolved, warnings, baseline }, record };
 }
 
 export async function resolveTask(ctx: ResolverContext, args: ResolveArgs): Promise<ResolveOutcome> {
   requireActiveSignal(args.signal);
-  return await abortableWait(resolveTaskFold(ctx, args, false), args.signal, RESOLUTION_ABORTED_MESSAGE);
+  return (await abortableWait(resolveTaskFold(ctx, args, false), args.signal, RESOLUTION_ABORTED_MESSAGE)).outcome;
 }
 
 /** The capability pane's read: normal resolution plus the same loaded evidence folded without the row's
  * declaration. Kept separate so turn-time resolution does not synthesize an unused baseline. */
 export async function resolveTaskWithBaseline(ctx: ResolverContext, args: ResolveArgs): Promise<CapabilityResolveOutcome> {
   requireActiveSignal(args.signal);
-  return await abortableWait(resolveTaskFold(ctx, args, true), args.signal, RESOLUTION_ABORTED_MESSAGE);
+  return (await abortableWait(resolveTaskFold(ctx, args, true), args.signal, RESOLUTION_ABORTED_MESSAGE)).outcome;
 }
 
-/** The SAME resolve, carrying the resolver's own per-fact record: the fold and every post-synthesis floor feed one
- *  trace as they run, so the explanation cannot drift from the capability it explains. */
+/** The SAME resolve, explained from the fact record the fold and every post-synthesis stage wrote, so the explanation
+ *  cannot drift from the capability it explains. */
 export interface ExplanationResolveOutcome extends ResolveOutcome {
   readonly explanation: CapabilityExplanation;
 }
 
 export async function resolveTaskExplanation(ctx: ResolverContext, args: ResolveArgs): Promise<ExplanationResolveOutcome> {
   requireActiveSignal(args.signal);
-  const trace = new ExplanationTrace();
-  const outcome = await abortableWait(resolveTaskFold(ctx, args, false, trace), args.signal, RESOLUTION_ABORTED_MESSAGE);
+  const { outcome, record } = await abortableWait(resolveTaskFold(ctx, args, false), args.signal, RESOLUTION_ABORTED_MESSAGE);
   return {
     ...outcome,
     explanation: {
@@ -771,8 +781,8 @@ export async function resolveTaskExplanation(ctx: ResolverContext, args: Resolve
       model: outcome.resolved.model,
       api: outcome.resolved.api,
       capability: outcome.resolved.capability,
-      countMechanism: countMechanismOf(outcome.resolved.features.tokenizeApi),
-      facts: trace.finish(outcome.resolved.capability),
+      countMechanism: planTokenCount(outcome.resolved).mechanism,
+      facts: explainFacts(record),
     },
   };
 }
