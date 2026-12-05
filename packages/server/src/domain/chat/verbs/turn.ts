@@ -1569,14 +1569,14 @@ async function assertAttachmentsOwned(
 // via `ChatBehaviorInputs`. The auto-swipe bound is the constant `AUTO_SWIPE_ROUNDS`: a model that keeps producing
 // rejects wants a different prompt, not more rerolls, so no reader would change it.
 
-/** The auxiliary verbs the send's post-round auto-behaviors re-enter (built once at {@link createTurn}). Each
- *  re-runs the full member gate under the SAME principal + registers its OWN abort handle, so a user abort
- *  during a follow-up is caught through the normal `abort(chatId, userId)` path. */
 // The swipe and continue bodies under an id the caller minted, so a follow-up's fault log names the turn the bus
 // accepted. Private to this module: the service's verbs mint their own id and expose no turn-id parameter.
 type AcceptedSwipe = (params: SwipeParams, turnId: ChatTurnId) => Promise<TurnOutcome>;
 type AcceptedContinue = (params: ContinueTurnParams, turnId: ChatTurnId) => Promise<TurnOutcome>;
 
+/** The auxiliary verbs the send's post-round auto-behaviors re-enter (built once at {@link createTurn}). Each
+ *  re-runs the full member gate under the SAME principal + registers its OWN abort handle, so a user abort
+ *  during a follow-up is caught through the normal `abort(chatId, userId)` path. */
 interface AutoBehaviorDeps {
   readonly swipe: AcceptedSwipe;
   readonly continueTurn: AcceptedContinue;

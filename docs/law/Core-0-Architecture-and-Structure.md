@@ -29,8 +29,8 @@ boundaries are physics, not policy.
    wall (`docs/law/inference-model-facts-detail.md`, "The package layout and the gates it must satisfy"). A target
    outside `src` is outside this rule. Dep-cruiser `package-parent-climb` refuses a deeper
    climb, and `package-subpath-crossing` refuses a subpath import into another module's internals.
-   A consumer imports a type from its home. Only a door forwards a type: a module's `index.ts`, a file directly under
-   `src` or under a grouping directory, or a file the package's `exports` map names. A door below a package root never
+   A consumer imports a type from its home. Only a door forwards a type. A door is a module's `index.ts` or a file
+   the package's `exports` map names. A file directly under `src` or under a grouping directory is also a door. A door below a package root never
    forwards another workspace package's type. A server domain's `contract/` is therefore no door for an `@orb/contracts`
    type, and its consumers import that type from `@orb/contracts`. D327 keeps the foundation env policy modules'
    reexports of their contract module. `orb/no-type-forward` refuses a forward outside these doors.

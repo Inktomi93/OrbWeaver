@@ -233,25 +233,29 @@ function isAmbient(declaration: ts.Node): boolean {
   return false;
 }
 
+// A `const` whose declared type is the `unique symbol` keyword itself. An alias typed `typeof Symbol.iterator` is also a
+// unique symbol type, but it names a well-known symbol that real values carry.
+function declaresUniqueSymbol(declaration: ts.VariableDeclaration): boolean {
+  const type = declaration.type;
+  return type !== undefined && ts.isTypeOperatorNode(type) && type.operator === ts.SyntaxKind.UniqueKeyword && type.type.kind === ts.SyntaxKind.SymbolKeyword;
+}
+
 // A property keyed by a house brand mark: a `declare const` unique symbol this program declares. The mark has no runtime value,
-// so no value carries it by accident; a well-known symbol (`[Symbol.iterator]`, `[Symbol.dispose]`), a library's symbol
-// and a real `Symbol()` value key members that real values carry.
+// so no value carries it by accident; a well-known symbol (`[Symbol.iterator]`, `[Symbol.dispose]`) or an alias of one, a
+// library's symbol and a real `Symbol()` value key members that real values carry.
 function isBrandMarkKeyed(program: ts.Program, checker: ts.TypeChecker, property: ts.Symbol): boolean {
   const name = property.valueDeclaration === undefined ? undefined : ts.getNameOfDeclaration(property.valueDeclaration);
   if (name === undefined || !ts.isComputedPropertyName(name) || !ts.isIdentifier(name.expression)) {
     return false;
   }
-  const mark = resolveAlias(checker, checker.getSymbolAtLocation(name.expression));
-  const declarations = mark?.declarations ?? [];
+  const declarations = resolveAlias(checker, checker.getSymbolAtLocation(name.expression))?.declarations ?? [];
   return (
-    mark !== undefined &&
-    // biome-ignore lint/suspicious/noBitwiseOperators: TypeScript TypeFlags is a compiler-owned bitfield.
-    (checker.getTypeOfSymbolAtLocation(mark, name.expression).flags & ts.TypeFlags.UniqueESSymbol) !== 0 &&
     declarations.length > 0 &&
     declarations.every((declaration) => {
       const file = declaration.getSourceFile();
       return (
         ts.isVariableDeclaration(declaration) &&
+        declaresUniqueSymbol(declaration) &&
         isAmbient(declaration) &&
         !(program.isSourceFileDefaultLibrary(file) || program.isSourceFileFromExternalLibrary(file))
       );

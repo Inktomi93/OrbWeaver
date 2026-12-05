@@ -238,6 +238,12 @@ test.for([
     found: null,
   },
   {
+    name: "a member keyed by an ambient alias of a well-known symbol, which real values carry",
+    source:
+      "declare const iter: typeof Symbol.iterator;\ndeclare const shape: Shape;\nexport const a = shape as Shape & { readonly [iter]: () => Iterator<number> };",
+    found: null,
+  },
+  {
     name: "a plain value made a brand by a mark declared in the global scope",
     source:
       "declare global {\n  const globalMark: unique symbol;\n}\ndeclare const shape: Shape;\nexport const a = shape as Shape & { readonly [globalMark]: true };",
