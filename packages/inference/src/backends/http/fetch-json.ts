@@ -159,7 +159,7 @@ export async function fetchJson(args: FetchJsonArgs): Promise<FetchJsonResult> {
   }
   if (!res.ok) {
     const { text, body } = await safeErrorBody(res, args.secrets);
-    const classified = classifyHttpStatus(res.status);
+    const classified = classifyHttpStatus(res.status, body);
     throw new ProviderError({
       kind: classified.kind,
       retryable: classified.retryable,

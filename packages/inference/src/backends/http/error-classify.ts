@@ -59,12 +59,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * Map an HTTP status → the typed error kind. Exhaustive over the documented codes; an unmapped code →
- * `unknown` (non-retryable) so we never silently treat it as transient.
+ * Map an HTTP answer → the typed error kind. Exhaustive over the documented codes; an unmapped code →
+ * `unknown` (non-retryable) so we never silently treat it as transient. A 400 whose parsed body names the key by a
+ * structured code ({@link credentialCodeOf}) is a key refusal: Google answers a bad key that way, never with a 401.
  */
-export function classifyHttpStatus(status: number | undefined): ErrorClassification {
-  if (status === HTTP_UNAUTHORIZED || status === HTTP_FORBIDDEN) {
-    // 401 = bad/missing key; 403 = insufficient perms OR a guardrail block. Non-retryable either way.
+export function classifyHttpStatus(status: number | undefined, body: unknown): ErrorClassification {
+  if (status === HTTP_UNAUTHORIZED || status === HTTP_FORBIDDEN || (status === HTTP_BAD_REQUEST && credentialCodeOf(body) !== undefined)) {
+    // 401 = bad/missing key; 403 = insufficient perms OR a guardrail block; a key-coded 400 = Google's bad key.
+    // Non-retryable in every case.
     return { kind: "auth_failed", retryable: false };
   }
   if (status === HTTP_PAYMENT_REQUIRED) {
@@ -213,19 +215,35 @@ function upstreamBody(error: unknown): unknown {
   return body === undefined ? undefined : parseJsonText(body);
 }
 
-/** The structured `error.code` values that name the key itself: OpenAI's `invalid_api_key`, which NanoGPT also sends,
- *  and NanoGPT's `missing_api_key`. A body that carries only prose names nothing. */
-const CREDENTIAL_ERROR_CODES = ["invalid_api_key", "missing_api_key"] as const;
+/** The structured codes that name the key itself: OpenAI's `error.code` `invalid_api_key`, which NanoGPT also sends,
+ *  NanoGPT's `missing_api_key`, and Google's `google.rpc.ErrorInfo` `reason` `API_KEY_INVALID`. A body that carries
+ *  only prose names nothing. */
+const CREDENTIAL_ERROR_CODES = ["invalid_api_key", "missing_api_key", "API_KEY_INVALID"] as const;
 const credentialCodeSchema = z.enum(CREDENTIAL_ERROR_CODES);
 const credentialCodeBodySchema = z.looseObject({ error: z.looseObject({ code: credentialCodeSchema }) });
+const GOOGLE_ERROR_INFO_TYPE = "type.googleapis.com/google.rpc.ErrorInfo";
+const googleErrorBodySchema = z.looseObject({ error: z.looseObject({ details: z.array(z.unknown()) }) });
+const googleErrorInfoSchema = z.looseObject({ ["@type"]: z.literal(GOOGLE_ERROR_INFO_TYPE), reason: credentialCodeSchema });
+
+/** The structured code a parsed upstream body names the key by, if any. */
+function credentialCodeOf(body: unknown): (typeof CREDENTIAL_ERROR_CODES)[number] | undefined {
+  const openAi = credentialCodeBodySchema.safeParse(body);
+  if (openAi.success) {
+    return openAi.data.error.code;
+  }
+  for (const detail of googleErrorBodySchema.safeParse(body).data?.error.details ?? []) {
+    const info = googleErrorInfoSchema.safeParse(detail);
+    if (info.success) {
+      return info.data.reason;
+    }
+  }
+  return undefined;
+}
 
 /** The `detail` an `auth_failed` failure carries when its parsed upstream body names the key by a structured code. */
 export function credentialDetail(kind: ProviderErrorKind, body: unknown): { readonly detail?: string } {
-  if (kind !== "auth_failed") {
-    return {};
-  }
-  const parsed = credentialCodeBodySchema.safeParse(body);
-  return parsed.success ? { detail: parsed.data.error.code } : {};
+  const code = kind === "auth_failed" ? credentialCodeOf(body) : undefined;
+  return code === undefined ? {} : { detail: code };
 }
 
 /**
@@ -306,7 +324,7 @@ function classifyHttpError(error: unknown): ErrorClassification & { status: numb
     return { kind: "moderation", retryable: false, status };
   }
   if (status !== undefined) {
-    const table = classifyHttpStatus(status);
+    const table = classifyHttpStatus(status, upstreamBody(error));
     if (table.kind === "invalid" && CONTEXT_OVERFLOW_STATUSES.has(status) && overflowsContext(error)) {
       return { kind: "context_overflow", retryable: false, status };
     }

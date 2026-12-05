@@ -461,7 +461,7 @@ function applyControlPart(acc: Accumulator, part: LanguageModelV4StreamPart, cal
     // A payload's numeric `status` is the HTTP status it would have carried before the stream, so the same table
     // picks the kind; a payload without one stays a server fault.
     const status = errorPartStatusSchema.safeParse(part.error).data?.status;
-    const classified = status === undefined ? { kind: "server" as const, retryable: true } : classifyHttpStatus(status);
+    const classified = status === undefined ? { kind: "server" as const, retryable: true } : classifyHttpStatus(status, { error: part.error });
     // The payload is the body's `error` object, so its structured code names the key exactly as a pre-stream body's
     // does, and the wire's 403 rule judges a frame by the same evidence.
     throw new ProviderError({

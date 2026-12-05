@@ -1103,7 +1103,8 @@ function classifyResult(
   }
   const status = message.subtype === "success" ? message.api_error_status : undefined;
   if (typeof status === "number") {
-    return { classified: classifyHttpStatus(status), detail: `http_${status}` };
+    // The SDK result reports the status alone; no upstream body reaches it.
+    return { classified: classifyHttpStatus(status, undefined), detail: `http_${status}` };
   }
   if (message.terminal_reason !== undefined) {
     return { classified: classifyTerminalReason(message.terminal_reason), detail: message.terminal_reason };
