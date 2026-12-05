@@ -20,6 +20,8 @@ const BASE_URL = `${ROOT}/v1`;
 // llama-swap ids often carry a slash and a tag; each must survive into the upstream path and its cache key.
 const MODEL = "org/qwen3.8-27b:int8";
 const UPSTREAM = "/upstream/org/qwen3.8-27b%3Aint8";
+/** A window only the upstream list of a server nothing names states. */
+const UNKNOWN_SERVER_WINDOW = 12_288;
 
 const LLAMA_SWAP_MODELS = { object: "list", data: [{ id: MODEL, object: "model", ["owned_by"]: "llama-swap" }] };
 const LLAMA_SWAP_VERSION = { ["build_date"]: "2026-11-01T00:58:35Z", commit: "9fbc47c", version: "v269" };
@@ -415,15 +417,18 @@ test("behind llama-swap a model that stops after it was named is never asked for
 });
 
 test("behind llama-swap a loaded model whose server names none of the known ones resolves on the Custom row's own reader", async () => {
-  const { asked, features } = await resolveAt({
+  const { asked, features, window } = await resolveAt({
     ...LLAMA_SWAP_ROOT,
     "/running": () => Response.json(running("ready")),
-    [`${UPSTREAM}/v1/models`]: () => Response.json({ object: "list", data: [{ id: MODEL, object: "model", ["owned_by"]: "organization_owner" }] }),
+    [`${UPSTREAM}/v1/models`]: () =>
+      Response.json({ object: "list", data: [{ id: MODEL, object: "model", ["owned_by"]: "organization_owner", ["max_model_len"]: UNKNOWN_SERVER_WINDOW }] }),
   });
 
   expect(asked).toContain(`${UPSTREAM}/v1/models`);
   expect(features).toBeDefined();
   expect(features?.["modelInfoApi"]).toBeUndefined();
+  // An unnamed server is no model server: the list is the proxy's, which states no window.
+  expect(window).toMatchObject({ estimated: true });
 });
 
 /** llama.cpp's router-mode `/props`, as its own `tools/server/tests/unit/test_router.py` asserts it: the role, the
@@ -662,4 +667,110 @@ test("after a restart, a model named while loaded whose list was never stored is
   // Positive control beside the absence: the restarted process asked the proxy whether the model is loaded.
   expect(asked).toContain("/running");
   expect(asked.filter((path) => path.startsWith("/upstream/"))).toStrictEqual([]);
+});
+
+test("behind llama-swap every request a warm sends the model's own server comes right after the proxy said it is loaded", async () => {
+  const { asked } = await resolveAt({
+    ...LLAMA_SWAP_ROOT,
+    "/running": () => Response.json(running("ready")),
+    [`${UPSTREAM}/v1/models`]: () => Response.json(VLLM_MODELS),
+  });
+  const upstream = asked.flatMap((path, index) => (path.startsWith("/upstream/") ? [index] : []));
+
+  // The control: the warm read the model's own server more than once (to name it, for its list, for its probes).
+  expect(upstream.length).toBeGreaterThan(1);
+  expect(upstream.map((index) => asked[index - 1])).toStrictEqual(upstream.map(() => "/running"));
+});
+
+test("a connection that opted out of detection never reads the model server its detecting sibling on the URL found", async () => {
+  const scripted = edge({
+    ...LLAMA_SWAP_ROOT,
+    "/running": () => Response.json(running("ready")),
+    [`${UPSTREAM}/v1/models`]: () => Response.json(VLLM_MODELS),
+  });
+  await using root = await createServerHarness({ providerFetch: scripted.fetch });
+  const principal = await root.principalFor(root.ownerId);
+  const create = (detectServer: boolean): ReturnType<ServerTestHarness["services"]["connection"]["create"]> =>
+    root.services.connection.create({
+      principal,
+      providerId: "custom-openai",
+      credentialId: null,
+      baseUrl: BASE_URL,
+      model: MODEL,
+      declared: { kind: "generation", features: { detectServer } },
+    });
+  const resolve = async (connectionId: Awaited<ReturnType<typeof create>>["id"]): Promise<Resolved> =>
+    (await root.services.connection.resolve({ signal: new AbortController().signal, principal, task: "chat", connectionId })).resolved;
+  const sibling = await resolve((await create(true)).id);
+  // The control: the detecting sibling reads its model's server behind the proxy.
+  expect(sibling.modelServerUrl).toBeDefined();
+
+  const optedOut = await resolve((await create(false)).id);
+  expect(optedOut.modelServerUrl).toBeUndefined();
+  expect(optedOut.features.strictJson).toBeUndefined();
+});
+
+test("Inspect in a running process drops the model server's held list, so the next resolve reads the window it states now", async () => {
+  let window = VLLM_MODELS.data[0]?.["max_model_len"] ?? 0;
+  const scripted = edge({
+    ...LLAMA_SWAP_ROOT,
+    "/running": () => Response.json(running("ready")),
+    [`${UPSTREAM}/v1/models`]: () => Response.json({ ...VLLM_MODELS, data: VLLM_MODELS.data.map((listed) => ({ ...listed, ["max_model_len"]: window })) }),
+  });
+  await using root = await createServerHarness({ providerFetch: scripted.fetch });
+  const principal = await root.principalFor(root.ownerId);
+  const row = await root.services.connection.create({
+    principal,
+    providerId: "custom-openai",
+    credentialId: null,
+    baseUrl: BASE_URL,
+    model: MODEL,
+    declared: { kind: "generation" },
+  });
+  const resolvedWindow = async (): Promise<number | undefined> =>
+    windowOf((await root.services.connection.resolve({ signal: new AbortController().signal, principal, task: "chat", connectionId: row.id })).resolved)?.size;
+  // The control: the first resolve reads the window the server states.
+  expect(await resolvedWindow()).toBe(window);
+
+  window = 65_536;
+  await root.services.connection.inspectEndpoint({ principal, connectionId: row.id, signal: new AbortController().signal });
+  expect(await resolvedWindow()).toBe(window);
+});
+
+test("after a restart, a read that dials nothing still takes the facts of the model server a loaded model was found on", async () => {
+  using held = await freshDb();
+  const scripted = edge({
+    ...LLAMA_SWAP_ROOT,
+    "/running": () => Response.json(running("ready")),
+    [`${UPSTREAM}/v1/models`]: () => Response.json(VLLM_MODELS),
+  });
+  let lineage: Pick<ServerTestHarness, "ownerId" | "clock" | "ids">;
+  let rowId: Awaited<ReturnType<ServerTestHarness["services"]["connection"]["create"]>>["id"];
+  {
+    await using first = await createServerHarness({ db: held.db, providerFetch: scripted.fetch });
+    lineage = { ownerId: first.ownerId, clock: first.clock, ids: first.ids };
+    const principal = await first.principalFor(first.ownerId);
+    const row = await first.services.connection.create({
+      principal,
+      providerId: "custom-openai",
+      credentialId: null,
+      baseUrl: BASE_URL,
+      model: MODEL,
+      declared: { kind: "generation" },
+    });
+    rowId = row.id;
+    await first.services.connection.resolve({ signal: new AbortController().signal, principal, task: "chat", connectionId: row.id });
+  }
+  await using second = await createServerHarness({ db: held.db, providerFetch: scripted.fetch, ...lineage });
+  const before = scripted.asked.length;
+  const { resolved } = await second.app.runtime.resolve({
+    signal: new AbortController().signal,
+    principal: await second.principalFor(second.ownerId),
+    task: "chat",
+    connectionId: rowId,
+    cachedFacts: true,
+  });
+
+  expect(scripted.asked.slice(before)).toStrictEqual([]);
+  expect(resolved.features.strictJson).toBe(apiBlockOf(VLLM_PROVIDER_ID)?.strictJson);
 });

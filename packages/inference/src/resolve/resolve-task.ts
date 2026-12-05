@@ -406,11 +406,56 @@ async function warmFacts(
   connection: UserConnection,
   reach: FactsReach,
 ): Promise<{ readonly behaved: ProviderDef; readonly credential: ResolvedSecret }> {
-  if (reach !== "held") {
-    // The sibling-route tier reads the router's persisted snapshot on every route, and a direct route never dials the
-    // router, so a restarted process loads the snapshot here (a `held` read loads it in `heldFacts`).
-    await ctx.openRouterCatalog.hydrate();
+  if (reach === "held") {
+    // A held read dials nothing, so it gives the row no new facts and tells no one.
+    return await warmedFacts(ctx, provider, connection, reach);
   }
+  // The sibling-route tier reads the router's persisted snapshot on every route, and a direct route never dials the
+  // router, so a restarted process loads the snapshot here (a `held` read loads it in `heldFacts`).
+  await ctx.openRouterCatalog.hydrate();
+  const before = factSourcesOf(ctx, provider, connection);
+  const warmed = await warmedFacts(ctx, provider, connection, reach);
+  const after = factSourcesOf(ctx, provider, connection);
+  if (sourceMoved(before.detect, after.detect) || sourceMoved(before.catalog, after.catalog)) {
+    ctx.deps.onFactsChanged(connection.ownerId);
+  }
+  return warmed;
+}
+
+/** One fact source a row reads, and its revision when read. */
+interface HeldSource {
+  readonly mirror: Pick<Mirror<unknown>, "revision">;
+  readonly revision: number;
+}
+
+/** The fact sources a row reads right now: its detect answer and its catalog, each absent where the row has none. */
+function factSourcesOf(
+  ctx: ResolverContext,
+  provider: ProviderDef,
+  connection: UserConnection,
+): { readonly detect: HeldSource | undefined; readonly catalog: HeldSource | undefined } {
+  const detectUrl = detectionUrl(provider, connection);
+  const heldOf = (mirror: Pick<Mirror<unknown>, "revision"> | undefined): HeldSource | undefined =>
+    mirror === undefined ? undefined : { mirror, revision: mirror.revision() };
+  return {
+    detect: heldOf(detectUrl === null ? undefined : ctx.detectedServer(detectUrl)),
+    catalog: heldOf(catalogMirrorOf(ctx, behaveAs(ctx, provider, connection), connection)),
+  };
+}
+
+/** Whether a warm gave a row new facts from one source: it took a new answer, or the row now reads another source (a
+ *  detect answer that named another server, whose list is another mirror). */
+function sourceMoved(before: HeldSource | undefined, after: HeldSource | undefined): boolean {
+  return before?.mirror !== after?.mirror || before?.revision !== after?.revision;
+}
+
+/** The warms themselves, in the order a row's facts read them. */
+async function warmedFacts(
+  ctx: ResolverContext,
+  provider: ProviderDef,
+  connection: UserConnection,
+  reach: FactsReach,
+): Promise<{ readonly behaved: ProviderDef; readonly credential: ResolvedSecret }> {
   const { behaved, earlyCredential, reached } = await warmBeforeFacts(ctx, provider, connection, reach);
   const credential =
     earlyCredential ?? (await ctx.deps.resolveCredential({ credentialId: connection.credentialId, ownerId: connection.ownerId, providerId: provider.id }));
@@ -423,7 +468,7 @@ async function warmFacts(
 }
 
 /** The mirror `warmFor` fills for this row, or `undefined` where no catalog is read (a builtin row's closed set). */
-function catalogMirrorOf(ctx: ResolverContext, provider: ProviderDef, connection: UserConnection): Pick<Mirror<unknown>, "hydrate"> | undefined {
+function catalogMirrorOf(ctx: ResolverContext, provider: ProviderDef, connection: UserConnection): Pick<Mirror<unknown>, "hydrate" | "revision"> | undefined {
   if (provider.catalog === "builtin") {
     return;
   }

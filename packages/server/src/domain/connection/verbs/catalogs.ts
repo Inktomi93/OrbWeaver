@@ -9,9 +9,8 @@
 //     under, so a re-list by a saved credential opens it (a probe judged under another id cannot decrypt).
 //   • `catalogModels` — a saved row, read through the same draft built from the row.
 
-import type { ModelListing } from "@orb/contracts/inference";
+import type { CatalogRefreshOutcome, ModelListing } from "@orb/contracts/inference";
 import { ConnectionNotFoundError } from "../contract/errors.ts";
-import type { CatalogRefreshOutcome } from "../contract/results.ts";
 import type { ConnectionContext, ConnectionService } from "../contract/service.ts";
 import { fetchOwnedConnection } from "../persistence/connections.ts";
 import { requireBaseUrl, requireCredential, requireProvider } from "../substrate/admission.ts";

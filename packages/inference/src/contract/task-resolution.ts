@@ -2,6 +2,7 @@ import type {
   AgentSdkModel,
   ModelCatalogEntry,
   ModelInfoApi,
+  ModelKind,
   ProviderDef,
   ResolvedWarning,
   ResolveTaskParams,
@@ -51,7 +52,7 @@ interface AgentSdkCatalogTenant {
 export interface ResolverContext {
   readonly deps: InferenceDeps;
   readonly registry: ProviderRegistry;
-  readonly openRouterCatalog: Mirror<ModelCatalogEntry[]>;
+  readonly openRouterCatalog: Mirror<ModelCatalogEntry[], ModelKind>;
   /** The endpoint mirror for one (URL × reader) — a reader's facts never leak into another reader's rows. */
   readonly endpointModels: (baseUrl: string, modelInfoApi: ModelInfoApi | undefined, tenant: string | null) => Mirror<EndpointModel[]>;
   /** The daemon catalog one owner's key lists (D372); `undefined` for a row with no key, or one whose sign-in the

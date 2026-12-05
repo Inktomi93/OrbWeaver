@@ -1,7 +1,7 @@
 // @subject packages/inference/src/backends/wire/model-listing.ts
 // The Anthropic and Google key checks read the provider's model list, and the verdict is the typed failure: a refusal
 // that judges the key reads revoked, and anything else reads unreachable. The error's words are never the verdict, so
-// an outage whose body quotes a bad key leaves the key standing.
+// an outage whose body quotes a bad key leaves the key standing. A connection with no key has none to judge.
 import type { CredentialHealth } from "@orb/contracts/credentials";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -67,3 +67,14 @@ test.for(CASES)("a $providerId key check answered $answer reads $health", async 
   await using root = await createRuntimeRoot({ providerFetch: () => Promise.resolve(Response.json(body, { status })) });
   expect(await keyCheck(root, providerId)).toMatchObject({ status: health });
 });
+
+test.for(["anthropic", "google"] as const satisfies readonly Backend[])(
+  "a %s connection with no key reads unchecked, though its list answers",
+  async (providerId) => {
+    await using root = await createRuntimeRoot({ providerFetch: () => Promise.resolve(Response.json({ data: [], models: [] })) });
+    const principal = await root.principalFor(root.ownerId);
+    const row = await root.services.connection.create({ principal, providerId, credentialId: null, baseUrl: null, model: MODELS[providerId] });
+    const health = await root.services.connection.probe({ signal: new AbortController().signal, principal, connectionId: row.id });
+    expect(health).toMatchObject({ status: "unchecked" });
+  },
+);

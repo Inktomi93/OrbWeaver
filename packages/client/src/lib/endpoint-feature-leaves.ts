@@ -33,7 +33,7 @@ import type { KeyChain } from "@orb/kit/objects";
 import { numberEdit } from "./fact-bounds.ts";
 import { tokens } from "./fact-format.ts";
 import type { FactLeaf } from "./fact-types.ts";
-import { samplerKnobWords } from "./provider-labels.ts";
+import { MODEL_INFO_API_LABELS, samplerKnobWords } from "./provider-labels.ts";
 
 /** What a quirk's control can be: every control but `choice` and `set`, which no quirk uses. */
 type QuirkEdit = Exclude<FactLeaf<EndpointFeatures>["edit"], { readonly kind: "choice" | "set" }>;
@@ -92,7 +92,18 @@ export const ENDPOINT_FEATURE_LEAVES_BY_FIELD: Record<keyof Required<EndpointFea
   forbiddenIsNotCredentialVerdict: [
     { keys: ["forbiddenIsNotCredentialVerdict"], name: "a 403 is not a key failure", edit: { kind: "boolean" }, unset: NOT_SET },
   ],
-  modelInfoApi: [{ keys: ["modelInfoApi"], name: "model info API", edit: { kind: "enum", options: MODEL_INFO_APIS }, unset: NOT_SET }],
+  modelInfoApi: [
+    {
+      keys: ["modelInfoApi"],
+      name: "model info API",
+      edit: { kind: "enum", options: MODEL_INFO_APIS, labels: MODEL_INFO_API_LABELS },
+      format: (value): string => {
+        const api = MODEL_INFO_APIS.find((member) => member === value);
+        return api === undefined ? String(value) : MODEL_INFO_API_LABELS[api];
+      },
+      unset: NOT_SET,
+    },
+  ],
   nativeChat: [{ keys: ["nativeChat"], name: "native chat route", edit: { kind: "enum", options: NATIVE_CHAT_APIS }, unset: "not set: chat uses /v1" }],
   responsesReasoningStream: [
     {

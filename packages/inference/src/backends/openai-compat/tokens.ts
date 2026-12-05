@@ -146,14 +146,15 @@ export function createTokenLexicon(deps: { readonly fetch: typeof fetch; readonl
   };
 
   return {
-    lookup: async (target, words, signal, unreachable): Promise<readonly WordTokens[]> => {
+    lookup: async (target, words, signal, gate): Promise<readonly WordTokens[]> => {
       const key = endpointTokensKey(target.baseUrl, target.model);
       const cached = await load(key);
       const missing = [...new Set(words)].filter((word) => !cached.has(word));
       const asked = await Promise.all(
-        missing.map(
-          (word): Promise<WordTokens> => (unreachable === undefined ? ask(target, word, signal) : Promise.resolve({ ok: false, word, reason: unreachable })),
-        ),
+        missing.map(async (word): Promise<WordTokens> => {
+          const refused = await gate?.();
+          return refused === undefined ? await ask(target, word, signal) : { ok: false, word, reason: refused };
+        }),
       );
       const learned = asked.filter((answer) => answer.ok);
       if (learned.length > 0) {

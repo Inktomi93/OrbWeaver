@@ -11,7 +11,7 @@
 // scrubbed reason, never an empty list.
 
 import type { ResolvedSecret } from "@orb/contracts/credentials";
-import type { ModelCatalogEntry, ModelListing, ProviderDef } from "@orb/contracts/inference";
+import type { CatalogRefreshOutcome, ModelCatalogEntry, ModelKind, ModelListing, ProviderDef } from "@orb/contracts/inference";
 import { providerDialect, providerWire, TOOLS_PARAMETER } from "@orb/contracts/inference";
 import { agentSdkCatalogEntry } from "../backends/agent-sdk/index.ts";
 import { listAnthropicModels } from "../backends/anthropic-messages/index.ts";
@@ -24,7 +24,7 @@ import { curatedIdsFor, curatedKind, curatedRows } from "../capability/sources/c
 import type { CatalogListingDeps } from "../contract/catalog.ts";
 import type { ProviderScrubSet } from "../contract/errors.ts";
 import { assertNever, ProviderError } from "../contract/errors.ts";
-import type { CatalogDraft, EndpointModel } from "../contract/runtime.ts";
+import type { CatalogDraft, EndpointModel, MirrorWarm } from "../contract/runtime.ts";
 import { fetchEndpointModels } from "./endpoint.ts";
 import { listGoogleModels } from "./google.ts";
 
@@ -60,6 +60,16 @@ function endpointCatalogEntry(row: EndpointModel): ModelCatalogEntry {
     ...(row.tools === undefined ? {} : { supportedParameters: [TOOLS_PARAMETER] }),
     ...(row.maxCompletionTokens === undefined ? {} : { maxCompletionTokens: row.maxCompletionTokens }),
   };
+}
+
+/** A forced refresh's warm as the outcome an operator reads: every list, some of them with the kinds lost, or none. */
+export function refreshOutcomeOf(warm: MirrorWarm<readonly ModelCatalogEntry[], ModelKind>): CatalogRefreshOutcome {
+  if (warm.ok) {
+    return { state: "complete", models: warm.value.length };
+  }
+  return warm.partial === null
+    ? { state: "failed", reason: warm.reason }
+    : { state: "partial", models: warm.partial.length, missingKinds: [...warm.missing], reason: warm.reason };
 }
 
 /** A wire whose list authenticates only through a branded `ResolvedSecret` cannot take a raw draft key. */
@@ -126,17 +136,17 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
     if ("key" in draft.secret) {
       // A key typed into the add dialog, before anything is saved: a plain read, no row and no decrypt.
       const { key } = draft.secret;
-      return (providerWire(provider) === "google-generative-ai" ? listGoogleModels : listAnthropicModels)(
-        {
-          baseUrl: provider.baseUrl ?? draft.baseUrl,
-          secret: key,
-          secrets: resolvedScrubSet({ credential: { secret: key }, transport: null }),
-          label: `${provider.id} models`,
-          signal: draft.signal,
-          warn: (message) => deps.warn({ providerId: provider.id }, message),
-        },
-        deps.fetch,
-      );
+      const dial = {
+        baseUrl: provider.baseUrl ?? draft.baseUrl,
+        secret: key,
+        secrets: resolvedScrubSet({ credential: { secret: key }, transport: null }),
+        label: `${provider.id} models`,
+        signal: draft.signal,
+        warn: (message: string): void => deps.warn({ providerId: provider.id }, message),
+      };
+      return providerWire(provider) === "google-generative-ai"
+        ? await listGoogleModels(dial, deps.fetch, provider.id)
+        : await listAnthropicModels(dial, deps.fetch);
     }
     const credential = await credentialFor(draft, provider, draft.secret.credentialId);
     return deps.listModels({
@@ -203,8 +213,8 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
       if (warmed.ok) {
         return listingOf(warmed.value);
       }
-      // A catalog that lost only its embeddings or rerank list still lists the chat models it holds.
-      return warmed.partial === null ? { listed: false, reason: warmed.reason } : listingOf(warmed.partial);
+      // A catalog that lost only its embeddings or rerank list still lists the chat models it holds, and names the kinds it lacks.
+      return warmed.partial === null ? { listed: false, reason: warmed.reason } : listingOf(warmed.partial, warmed.missing);
     }
     // A draft has no `api` pin yet, so the leading route is the one its list reads: a row's routes differ in
     // protocol, never in what its model list is.

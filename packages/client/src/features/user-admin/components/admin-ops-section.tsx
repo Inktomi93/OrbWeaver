@@ -4,6 +4,7 @@
 // floor. The embed has no natural character-ops home in the admin surface, so it takes a raw character id
 // (an admin diagnostic utility, not an end-user flow).
 
+import type { CatalogRefreshOutcome } from "@orb/contracts/inference";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { Button } from "@orb/ui/button";
 import { Input } from "@orb/ui/input";
@@ -12,6 +13,7 @@ import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
 import { useId, useState } from "react";
 import { useInvalidation, useTRPC } from "#data";
+import { catalogRefreshSentence } from "#lib";
 import { useEmbedCharacterCard, useRefreshCatalog } from "../hooks/use-admin-mutations.ts";
 import { ADMIN_CATALOG_SUBCATEGORY, ADMIN_EMBEDDINGS_SUBCATEGORY } from "../lib/admin-ops-nav.ts";
 import { ADMIN_CHARACTER_ID_NAME, ADMIN_EMBED_CARD_NAME } from "../lib/user-admin-names.ts";
@@ -24,6 +26,15 @@ export function AdminCatalogSection({ anchorId }: { readonly anchorId: string })
   const trpc = useTRPC();
   const invalidation = useInvalidation();
   const refreshCatalog = useRefreshCatalog({ trpc, invalidation });
+  // The last refresh's outcome, so a partial or failed fetch is said beside the button and never reads as done.
+  const [outcome, setOutcome] = useState<CatalogRefreshOutcome | null>(null);
+  const onRefresh = (): void => {
+    setOutcome(null);
+    void refreshCatalog
+      .mutateAsync({ providerId: OPENROUTER_PROVIDER_ID })
+      .then(setOutcome)
+      .catch(() => setOutcome(null));
+  };
 
   return (
     <Section container={true} divider={true} heading={ADMIN_CATALOG_SUBCATEGORY.label} id={anchorId}>
@@ -32,15 +43,15 @@ export function AdminCatalogSection({ anchorId }: { readonly anchorId: string })
           Re-fetch the OpenRouter model catalog every OpenRouter connection browses. Runs live against the provider.
         </Text>
         <Row gap="field" align="center" wrap={true}>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={refreshCatalog.isPending}
-            onClick={(): void => refreshCatalog.mutate({ providerId: OPENROUTER_PROVIDER_ID })}
-          >
+          <Button variant="outline" size="sm" disabled={refreshCatalog.isPending} onClick={onRefresh}>
             Refresh OpenRouter catalog
           </Button>
         </Row>
+        {outcome === null ? null : (
+          <Text data-slot="admin-catalog-refresh-outcome" tone={outcome.state === "complete" ? undefined : "warning"} voice="gloss" role="status">
+            {catalogRefreshSentence(outcome)}
+          </Text>
+        )}
       </Stack>
     </Section>
   );

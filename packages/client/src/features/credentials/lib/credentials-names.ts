@@ -48,8 +48,18 @@ export const MODEL_FIELD_NAME = "Model";
 /** The model picker's capability chips: the row badges and the filter toggles. */
 export const MODEL_VISION_LABEL = "Vision";
 export const MODEL_TOOLS_LABEL = "Tools";
-/** A picker row's badge for a model whose list says it makes images and no text, so it serves no chat. */
-export const MODEL_IMAGES_ONLY_LABEL = "Makes images";
+/** What a picker row says a model is when it is not a plain chat model: every mark but `makes-audio` serves no chat,
+ *  so those rows list after the chat models. */
+export const MODEL_MARKS = ["embedding", "rerank", "images-only", "audio-only", "makes-audio"] as const;
+
+/** A picker row's badge for each mark. A mark that serves no chat says so in the badge itself. */
+export const MODEL_MARK_LABELS: Record<(typeof MODEL_MARKS)[number], string> = {
+  embedding: "Search vectors, no chat",
+  rerank: "Reranking, no chat",
+  "images-only": "Images only, no chat",
+  "audio-only": "Audio only, no chat",
+  "makes-audio": "Makes audio",
+};
 
 /** A picker row's badge for a model the key already has a connection for. */
 export const MODEL_ALREADY_ADDED_LABEL = "Already added";

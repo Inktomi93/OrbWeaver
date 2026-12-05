@@ -295,6 +295,7 @@ export {
 } from "./macro-diagnostic-names.ts";
 export type { DisplayRowCall, MessageRenderContext } from "./message-render.ts";
 export { MESSAGE_ROLE_ITEMS, MESSAGE_ROLE_LABELS } from "./message-role-labels.ts";
+export { catalogRefreshSentence, missingKindsNotice } from "./model-list-copy.ts";
 export type { NonEmptyLabel } from "./non-empty-label.ts";
 export type { Notify, NotifyAction, NotifyNotice } from "./notify.ts";
 export { bindNotify, leaseNotify, notify } from "./notify.ts";

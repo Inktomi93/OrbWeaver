@@ -2,7 +2,8 @@
 // A vLLM model behind llama-swap tokenizes at its own server through the proxy's pass-through, since llama-swap serves
 // no tokenize route. Each tokenize consumer is here: a turn's word bias, phrase ban and passage counter tokenize there
 // with no check, because the turn is about to start the model anyway; the logit-bias editor and a preview's passage
-// counter have no turn behind them, so they ask the proxy first and never start a stopped model.
+// counter have no turn behind them, so they ask the proxy before each request and never start a stopped model. The
+// editor tells a stopped model from a proxy that did not answer.
 
 import type { TokenizeResult } from "@orb/contracts/inference";
 import { BUILTIN_PROVIDERS, primaryRoute, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
@@ -30,12 +31,13 @@ const VLLM_MODELS = {
   data: [{ id: MODEL, object: "model", ["owned_by"]: "vllm", root: "/models/qwen", parent: null, ["max_model_len"]: 262_144, permission: [] }],
 };
 
-/** The edge's own toy tokenizer: one token per space-led word, its id the sum of its code points. */
+/** The edge's own toy tokenizer: one token per space-led word, its id the sum of its code points plus `shift`, so a
+ *  reloaded model can tokenize the same word to other ids. */
 function toyPieces(text: string): string[] {
   return text.split(/(?= )/u);
 }
-function toyIds(text: string): number[] {
-  return toyPieces(text).map((piece) => Array.from(piece).reduce((sum, char) => sum + (char.codePointAt(0) ?? 0), 0));
+function toyIds(text: string, shift = 0): number[] {
+  return toyPieces(text).map((piece) => Array.from(piece).reduce((sum, char) => sum + (char.codePointAt(0) ?? 0), shift));
 }
 
 interface Proxied {
@@ -46,6 +48,10 @@ interface Proxied {
   readonly chats: RecordedRequest[];
   /** The proxy stops the model: `/running` says `stopped` from here on. */
   readonly stop: () => void;
+  /** The proxy stops answering `/running` at all. */
+  readonly silence: () => void;
+  /** The model's server is reloaded with a tokenizer that adds `shift` to every id. */
+  readonly reload: (shift: number) => void;
 }
 
 /** llama-swap with one loaded vLLM model, and `turns` scripted chat replies. The connection is resolved once with every
@@ -55,7 +61,8 @@ async function proxied(stack: AsyncDisposableStack, turns: number): Promise<Prox
   const chats: RecordedRequest[] = [];
   // biome-ignore lint/nursery/useDisposables: stack.use registers disposal on the caller's `await using` stack.
   const chat = stack.use(openAiServer(chats, () => ({}), turns));
-  let loaded = true;
+  let running: "ready" | "stopped" | "silent" = "ready";
+  let shift = 0;
   const root = stack.use(
     await createRuntimeRoot({
       providerFetch: async (input, init): Promise<Response> => {
@@ -66,14 +73,17 @@ async function proxied(stack: AsyncDisposableStack, turns: number): Promise<Prox
           case "/v1/models":
             return Response.json(LLAMA_SWAP_MODELS);
           case "/running":
+            if (running === "silent") {
+              throw new TypeError("fetch failed");
+            }
             return Response.json({
-              running: [{ model: MODEL, state: loaded ? "ready" : "stopped", cmd: "docker start -a llm", proxy: "http://llm:8901", ttl: 10_800 }],
+              running: [{ model: MODEL, state: running, cmd: "docker start -a llm", proxy: "http://llm:8901", ttl: 10_800 }],
             });
           case `${UPSTREAM}/v1/models`:
             return Response.json(VLLM_MODELS);
           case `${UPSTREAM}${TOKENIZE_PATH}`: {
             const prompt = z.string().parse((await recordRequest(request)).body["prompt"]);
-            return Response.json({ tokens: toyIds(prompt), ["token_strs"]: toyPieces(prompt) });
+            return Response.json({ tokens: toyIds(prompt, shift), ["token_strs"]: toyPieces(prompt) });
           }
           case "/v1/chat/completions":
             return chat.execute(request);
@@ -93,7 +103,13 @@ async function proxied(stack: AsyncDisposableStack, turns: number): Promise<Prox
     asked,
     chats,
     stop: (): void => {
-      loaded = false;
+      running = "stopped";
+    },
+    silence: (): void => {
+      running = "silent";
+    },
+    reload: (next): void => {
+      shift = next;
     },
   };
 }
@@ -114,12 +130,15 @@ async function turnOnStoppedModel(params: UserIntent): Promise<{ readonly body: 
   return { body: subject.chats[0]?.body, asked: [...subject.asked] };
 }
 
-async function editorLookup(subject: Proxied): Promise<{ readonly result: TokenizeResult; readonly asked: readonly string[] }> {
+async function editorLookup(
+  subject: Proxied,
+  words: readonly string[] = [WORD],
+): Promise<{ readonly result: TokenizeResult; readonly asked: readonly string[] }> {
   const before = subject.asked.length;
   const result = await subject.root.services.connection.tokenizeWords({
     principal: await subject.root.principalFor(subject.root.ownerId),
     target: { kind: "connection", connectionId: subject.connection.connectionId },
-    words: [WORD],
+    words: [...words],
     signal: new AbortController().signal,
   });
   return { result, asked: subject.asked.slice(before) };
@@ -190,4 +209,48 @@ test("the logit-bias editor behind llama-swap dials nothing for a stopped model 
   // Positive control beside the absence: the editor asked the proxy whether the model is loaded.
   expect(asked).toContain("/running");
   expect(asked.filter((path) => path.startsWith("/upstream/") || path === TOKENIZE_PATH)).toStrictEqual([]);
+});
+
+test("the logit-bias editor asks the proxy before each word it tokenizes at the model's own server", async () => {
+  await using stack = new AsyncDisposableStack();
+  const words = [WORD, "world"];
+  const { result, asked } = await editorLookup(await proxied(stack, 0), words);
+
+  expect(result).toMatchObject({ available: true, words: words.map((word) => ({ ok: true, word })) });
+  const count = (path: string): number => asked.filter((seen) => seen === path).length;
+  expect(count(`${UPSTREAM}${TOKENIZE_PATH}`)).toBe(words.length);
+  expect(count("/running")).toBe(words.length);
+});
+
+test("the logit-bias editor names a proxy that did not answer apart from a model the proxy stopped", async () => {
+  const reasonWhen = async (proxy: (subject: Proxied) => void): Promise<string | undefined> => {
+    await using stack = new AsyncDisposableStack();
+    const subject = await proxied(stack, 0);
+    proxy(subject);
+    const [word] = (await editorLookup(subject)).result.words;
+    return word?.ok === false ? word.reason : undefined;
+  };
+  const stopped = await reasonWhen((subject) => subject.stop());
+  const silent = await reasonWhen((subject) => subject.silence());
+
+  expect(stopped).toBeDefined();
+  expect(silent).toBeDefined();
+  expect(silent).not.toBe(stopped);
+});
+
+test("Inspect drops the words the model's own server tokenized, so the editor asks the reloaded server again", async () => {
+  await using stack = new AsyncDisposableStack();
+  // Inspect asks the model one chat probe.
+  const subject = await proxied(stack, 1);
+  const shift = 1000;
+  // The control: the first lookup holds the loaded server's ids.
+  expect((await editorLookup(subject)).result.words).toMatchObject([{ ok: true, ids: toyIds(WORD) }]);
+  subject.reload(shift);
+  await subject.root.services.connection.inspectEndpoint({
+    principal: await subject.root.principalFor(subject.root.ownerId),
+    connectionId: subject.connection.connectionId,
+    signal: new AbortController().signal,
+  });
+
+  expect((await editorLookup(subject)).result.words).toMatchObject([{ ok: true, ids: toyIds(WORD, shift) }]);
 });

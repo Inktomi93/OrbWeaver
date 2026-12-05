@@ -6,6 +6,7 @@ import type {
   EndpointFeatures,
   ImageDetail,
   ModelCatalogEntry,
+  ModelKind,
   PromptCacheFormat,
   ResolvedWarning,
   TokenizeApi,
@@ -74,7 +75,7 @@ export interface DiagnosticsDeps {
     readonly baseUrl: string;
     readonly signal: AbortSignal;
     readonly warn: (message: string) => void;
-  }) => Promise<MirrorFetch<ModelCatalogEntry[]>>;
+  }) => Promise<MirrorFetch<ModelCatalogEntry[], ModelKind>>;
   readonly scheduleTimeout: ScheduleOp;
   readonly fetch: typeof fetch;
   readonly now: Clock;
@@ -218,8 +219,13 @@ export interface TokenTarget {
 
 export interface TokenLexicon {
   /** Each word's tokens, from the cache where held; every missing word is asked once, in parallel, and cached. With
-   *  `unreachable`, nothing is dialled and each word not held fails with that reason. */
-  readonly lookup: (target: TokenTarget, words: readonly string[], signal: AbortSignal, unreachable?: string) => Promise<readonly WordTokens[]>;
+   *  `gate`, it runs before each word's request, and a reason it returns fails that word with it, undialled. */
+  readonly lookup: (
+    target: TokenTarget,
+    words: readonly string[],
+    signal: AbortSignal,
+    gate?: () => Promise<string | undefined>,
+  ) => Promise<readonly WordTokens[]>;
   /** Forget one server's lookups (or every server's), in memory and in the store. */
   readonly forget: (baseUrl: string | undefined) => Promise<void>;
 }

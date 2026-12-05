@@ -1,4 +1,4 @@
-import type { AgentSdkModel, ModelCatalogEntry, ModelInfoApi } from "@orb/contracts/inference";
+import type { AgentSdkModel, ModelCatalogEntry, ModelInfoApi, ModelKind } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
 import type { ProviderDiagnostics } from "./diagnostics.ts";
@@ -40,7 +40,7 @@ export interface CatalogListingDeps {
   readonly fetch: typeof fetch;
   /** Where a failed native model-info read is reported; it never fails the list. */
   readonly warn: InferenceLog["warn"];
-  readonly warmOpenRouter: () => Promise<MirrorWarm<ModelCatalogEntry[]>>;
+  readonly warmOpenRouter: () => Promise<MirrorWarm<ModelCatalogEntry[], ModelKind>>;
   /** The daemon catalog under one user's key, asked live every time and held for later resolves; absent when the wire
    *  is not built. */
   readonly listAgentSdk: ((identity: SpawnIdentity) => Promise<MirrorWarm<AgentSdkModel[]>>) | undefined;
@@ -54,8 +54,12 @@ export interface MirrorDeps {
   readonly warn: InferenceLog["warn"];
 }
 
-export interface Mirror<T> {
+export interface Mirror<T, Missing = unknown> {
   readonly get: () => T | null;
+  /** How many times the held answer has changed: a fetch or an amend whose content differs from the answer held before
+   *  it. A snapshot load, a re-fetch of the same answer and an invalidate leave it, so a reader that compares two reads
+   *  of it sees only a new answer. */
+  readonly revision: () => number;
   /** Warm when cold: the snapshot first, then `fetch`; persists a fresh `complete` fetch. A `partial` fetch is
    *  handed back as `ok: false` with its value, and the held value and the stored snapshot stay as they were.
    *  Returns the mirror's value after the attempt, or why the live fetch failed, scrubbed of `secrets` (the ones
@@ -63,7 +67,11 @@ export interface Mirror<T> {
    *  the reason. A warm that coalesces onto one in flight shares that warm's answer, reason included. `current` says
    *  whether the credential `fetch` dialed with is still the one its key holds; a complete fetch it denies is handed to
    *  the read that asked and never held or stored. */
-  readonly warm: (fetch: () => Promise<MirrorFetch<T>>, secrets: ProviderScrubSet, current?: () => Promise<boolean>) => Promise<MirrorWarm<T>>;
+  readonly warm: (
+    fetch: () => Promise<MirrorFetch<T, Missing>>,
+    secrets: ProviderScrubSet,
+    current?: () => Promise<boolean>,
+  ) => Promise<MirrorWarm<T, Missing>>;
   /** The first half of a warm and nothing more: a cold mirror loads the persisted snapshot, and nothing is dialed. A read
    *  that must not wait on a host still sees what the next warm would read first. `null` when nothing is held. */
   readonly hydrate: () => Promise<T | null>;

@@ -2,7 +2,8 @@
 // The OpenRouter catalog is three lists. A failed embeddings or rerank list still lets the add dialog list the chat
 // models, and never reaches the catalog mirror, whose stored snapshot the resolve path reads kinds from. A row one
 // list carries but the schema cannot read costs that row alone, and the skip is reported on the catalog's warn line.
-import type { ModelListing } from "@orb/contracts/inference";
+// The listing and a forced refresh both name the kinds a partial answer lacks.
+import type { ModelKind, ModelListing } from "@orb/contracts/inference";
 import { BUILTIN_PROVIDERS, leafAt, providerDialect, TASK_DEFS, winnerOf } from "@orb/contracts/inference";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -52,7 +53,7 @@ function catalogHost(down: ReadonlySet<ListName>): typeof fetch {
 }
 
 /** A chat row one field past what the schema reads: the update a vendor ships without warning. */
-const UNREADABLE_CHAT_ROW = { id: "vendor/unreadable-model", ["top_provider"]: { ["max_completion_tokens"]: "unbounded" } };
+const UNREADABLE_CHAT_ROW = { id: "vendor/unreadable-model", ["supported_parameters"]: "tools" };
 
 /** The same host with one chat row the schema cannot read beside the good one. */
 function catalogHostWithUnreadableChat(): typeof fetch {
@@ -99,30 +100,53 @@ test("a chat row the schema cannot read is skipped and reported, and never costs
   const warnings: string[] = [];
   await fetchOpenRouterCatalog({ fetch: host, baseUrl: openRouterBaseUrl(), signal: new AbortController().signal, warn: (message) => warnings.push(message) });
   expect(warnings).toEqual([
-    expect.stringMatching(
-      /^inference: OpenRouter models: skipped 1 of 2 rows the schema cannot read — vendor\/unreadable-model: top_provider\.max_completion_tokens: /u,
-    ),
+    expect.stringMatching(/^inference: OpenRouter models: skipped 1 of 2 rows the schema cannot read — vendor\/unreadable-model: supported_parameters: /u),
   ]);
 });
 
-test("a chat row stating a window of zero is skipped and reported, and never costs the models beside it", async () => {
+test("a chat row stating a window of zero lists with its window assumed, and the warn line names it", async () => {
   const zeroWindowRow = { id: "vendor/zero-window-model", ["context_length"]: 0 };
   const host: typeof fetch = (input, init) => {
     const list = listNameOf(new URL(new Request(input, init).url));
     return Promise.resolve(Response.json({ data: list === "chat" ? [zeroWindowRow, ROWS.chat] : [ROWS[list]] }));
   };
   await using root = await createRuntimeRoot({ providerFetch: host });
-  expect(listedIds(await draftList(root))).toEqual([CHAT_MODEL, EMBEDDING_MODEL, RERANK_MODEL]);
+  const listing = await draftList(root);
+  expect(listedIds(listing)).toEqual([zeroWindowRow.id, CHAT_MODEL, EMBEDDING_MODEL, RERANK_MODEL]);
+  expect(listing.listed ? listing.models.find((model) => model.id === zeroWindowRow.id)?.contextLength : undefined).toBeNull();
 
   const warnings: string[] = [];
   await fetchOpenRouterCatalog({ fetch: host, baseUrl: openRouterBaseUrl(), signal: new AbortController().signal, warn: (message) => warnings.push(message) });
-  expect(warnings).toEqual([expect.stringMatching(/^inference: OpenRouter models: skipped 1 of 2 rows the schema cannot read — vendor\/zero-window-model: /u)]);
+  expect(warnings).toEqual([expect.stringMatching(/^inference: OpenRouter models: 1 stated limits .* — vendor\/zero-window-model: context_length$/u)]);
 });
 
-test.for(KIND_LISTS)("the add dialog lists the chat models when only the %s list fails", async (failed) => {
+/** The kind of model each list apart from the chat list carries, as a listing names a missing one. */
+const KIND_OF_LIST: Record<KindList, ModelKind> = { embeddings: "embedding", rerank: "rerank" };
+
+test.for(KIND_LISTS)("the add dialog lists the chat models when only the %s list fails, and names the kind it lacks", async (failed) => {
   await using root = await createRuntimeRoot({ providerFetch: catalogHost(new Set([failed])) });
   const answered = LIST_NAMES.filter((name) => name !== failed).map((name) => ROWS[name]["id"]);
-  expect(listedIds(await draftList(root))).toEqual(answered);
+  const listing = await draftList(root);
+  expect(listedIds(listing)).toEqual(answered);
+  expect(listing).toMatchObject({ listed: true, missingKinds: [KIND_OF_LIST[failed]] });
+});
+
+test("a whole list names no missing kind", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: catalogHost(new Set<ListName>()) });
+  expect(await draftList(root)).not.toHaveProperty("missingKinds");
+});
+
+test("a forced refresh says whether the catalog answered whole, in part or not at all", async () => {
+  const down = new Set<ListName>();
+  await using root = await createRuntimeRoot({ providerFetch: (input, init) => catalogHost(down)(input, init) });
+  const refresh = (): ReturnType<ServerTestHarness["services"]["connection"]["refreshCatalog"]> =>
+    root.services.connection.refreshCatalog({ providerId: openRouter().id });
+
+  expect(await refresh()).toEqual({ state: "complete", models: LIST_NAMES.length });
+  down.add("embeddings").add("rerank");
+  expect(await refresh()).toMatchObject({ state: "partial", models: 1, missingKinds: [KIND_OF_LIST.embeddings, KIND_OF_LIST.rerank] });
+  down.add("chat");
+  expect(await refresh()).toMatchObject({ state: "failed", reason: expect.stringContaining(openRouter().label) });
 });
 
 test("a failed chat list names the provider and the failure class, never the request path or query", async () => {

@@ -4,6 +4,7 @@ import type {
   Capability,
   CapabilityExplanation,
   CapabilityFacts,
+  CatalogRefreshOutcome,
   EmbeddingCapability,
   ModelCatalogEntry,
   ModelKind,
@@ -101,10 +102,10 @@ export interface InferenceRuntime {
      *  can lag the provider and so admits a typed id. The write seam refuses an id outside a closed set. */
     readonly builtin: (providerId: ProviderId, viewer: UserId) => readonly ModelCatalogEntry[] | null;
     /** Force a live re-fetch of a provider's mirror (the OpenRouter enrichment; every owner's daemon catalog needs
-     *  that owner's key and refreshes on its next `models` read). Returns the mirror's entry count when one was
-     *  warmed, `null` when the strategy has no process-wide mirror. An operator path with no principal, so it
-     *  reaches deployment-wide rows only — never a plugin row. */
-    readonly refresh: (providerId: ProviderId) => Promise<{ readonly models: number | null }>;
+     *  that owner's key and refreshes on its next `models` read). Says whether the fetch answered whole, in part or
+     *  not at all, or that the strategy has no process-wide mirror and only dropped what it held. An operator path
+     *  with no principal, so it reaches deployment-wide rows only — never a plugin row. */
+    readonly refresh: (providerId: ProviderId) => Promise<CatalogRefreshOutcome>;
     /** Forget the daemon catalog one owner's key listed, in memory and in the persisted snapshot (D372). The credentials
      *  domain's runtime-scope release calls it on every replace or remove of an agent-sdk key, whether or not the key's
      *  runtime directory is shared, so the key's next read asks its new secret. */

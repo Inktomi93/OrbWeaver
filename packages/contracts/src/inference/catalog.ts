@@ -104,13 +104,22 @@ export function catalogEntryPricing(entry: ModelCatalogEntry | undefined): Token
   };
 }
 
+/** The kinds a list could not read when the catalog lists them apart (OpenRouter's embeddings and rerank lists). */
+const missingKindsSchema = z.array(modelKindSchema);
+
 /** One model-list answer for a provider, saved row or draft. `listed: false` carries WHY — a failed dial and
  *  an empty list both land here with their own reason, so a failure never reads as "listed no models". Both
  *  branches are strict: a stray `models` on `listed: false` is a wrong answer, and it is rejected, not stripped.
  *  `keyRefused` says the provider refused the key the list was read under, by the rule a chat turn strikes a key by.
- *  `keyUnchecked` says a list that answers without a key listed, but the row's key check got no verdict on the key. */
+ *  `keyUnchecked` says a list that answers without a key listed, but the row's key check got no verdict on the key.
+ *  `missingKinds` says the list answered without the models of those kinds, which a list of its own carries. */
 export const modelListingSchema = z.discriminatedUnion("listed", [
-  z.strictObject({ listed: z.literal(true), models: z.array(modelCatalogEntrySchema), keyUnchecked: z.literal(true).optional() }),
+  z.strictObject({
+    listed: z.literal(true),
+    models: z.array(modelCatalogEntrySchema),
+    keyUnchecked: z.literal(true).optional(),
+    missingKinds: missingKindsSchema.optional(),
+  }),
   z.strictObject({ listed: z.literal(false), reason: z.string(), keyRefused: z.literal(true).optional() }),
 ]);
 export type ModelListing = z.infer<typeof modelListingSchema>;
@@ -131,16 +140,23 @@ export const agentSdkModelSchema = z
   .strip();
 export type AgentSdkModel = z.infer<typeof agentSdkModelSchema>;
 
-/** The `refresh-model-catalog` workload's COUNTS-ONLY result: no provider entry shape leaks into the queue's
- *  wire. `null` = that lane failed (distinct from 0 = a real empty catalog). The agent-sdk lane is `null` BY
- *  DESIGN: the daemon catalog is warmed on demand under a USER's own token — there is no host credential for
- *  a scheduled workload to spawn the runtime with. */
-export interface CatalogRefreshResult {
-  readonly models: number | null;
-  readonly agentSdkModels: number | null;
-}
+/** What one forced catalog refresh did. `complete`: every list answered, `models` counts them. `partial`: the
+ *  catalog answered without the lists of `missingKinds`, so the refresh is not held and the earlier snapshot stays.
+ *  `failed`: nothing answered. `cleared`: a provider whose lists are read on demand (an endpoint row, the agent-sdk
+ *  daemon) dropped what it held, so its next read asks again and there is nothing to count. */
+export const catalogRefreshOutcomeSchema = z.discriminatedUnion("state", [
+  z.strictObject({ state: z.literal("complete"), models: z.int().nonnegative() }),
+  z.strictObject({ state: z.literal("partial"), models: z.int().nonnegative(), missingKinds: missingKindsSchema, reason: z.string() }),
+  z.strictObject({ state: z.literal("failed"), reason: z.string() }),
+  z.strictObject({ state: z.literal("cleared") }),
+]);
+export type CatalogRefreshOutcome = z.infer<typeof catalogRefreshOutcomeSchema>;
 
+/** The `refresh-model-catalog` workload's result: no provider entry shape leaks into the queue's wire. The agent-sdk
+ *  lane is `null` BY DESIGN: the daemon catalog is warmed on demand under a USER's own token — there is no host
+ *  credential for a scheduled workload to spawn the runtime with. */
 export const catalogRefreshResultSchema = z.strictObject({
-  models: z.number().nullable(),
+  catalog: catalogRefreshOutcomeSchema,
   agentSdkModels: z.number().nullable(),
-}) satisfies z.ZodType<CatalogRefreshResult>;
+});
+export type CatalogRefreshResult = z.infer<typeof catalogRefreshResultSchema>;

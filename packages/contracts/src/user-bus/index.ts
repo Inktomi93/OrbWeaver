@@ -11,6 +11,9 @@
 // member is dead wire, so every member below has a real server emit site.
 //   • `connection` emits from every per-user connection CRUD verb and every binding change
 //     (domain/connection/verbs/connections.ts, bindings.ts), AFTER the write commits.
+//   • `connectionFacts` emits from the inference runtime when a warm changes the server facts it holds for one of the
+//     owner's rows (packages/inference/src/resolve/resolve-task.ts, wired in entry/compose/services.ts): a turn, a
+//     capability read or an inspection, none of which writes a row.
 //   • `themes` ride their own member though they live inside the `settings` domain (a distinct client read
 //     surface — the theme list — with its own emit sites in `settings/verbs/*-theme.ts`).
 //   • `settings` / `connection` are one blob and one store: the client path-invalidates
@@ -87,6 +90,9 @@ export type UserBusEvent =
   // The per-user connection store: `user_connections` CRUD and `connection_bindings` changes (see the
   // MEMBERSHIP note) — the client path-invalidates the whole connection domain.
   | { type: "connectionsChanged" }
+  // A warm changed the server facts the runtime holds for one of your rows (its model list, its detected server). No
+  // row changed, so the client re-reads only what judges those facts: the roles readout and the capability reads.
+  | { type: "connectionFactsChanged" }
   // A job you own was queued by the SYSTEM (an embed re-point's rebuild, a seed's sweep) rather than by a request
   // of yours: no client mutation exists to refresh the job list, so the start verb announces it. The
   // client path-invalidates `workloads.list`, and a run's own lifecycle rides its `workloads` room.
@@ -115,6 +121,7 @@ export const USER_BUS_EVENT_TYPES = {
   identityChanged: true,
   pluginSurfaceStateChanged: true,
   connectionsChanged: true,
+  connectionFactsChanged: true,
   workloadsChanged: true,
   firesChanged: true,
 } satisfies Record<UserBusEvent["type"], true>;

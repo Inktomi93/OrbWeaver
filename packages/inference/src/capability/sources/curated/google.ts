@@ -104,6 +104,27 @@ export const googleRows = [
       cite: "§6.7 'go look at nano banana' — a chat model whose output modalities include image and that edits prior pictures across turns",
     },
   },
+  // Google's model list names a speech model and a music model with the same `generateContent` method as a chat model,
+  // so what each answers with is stated here. The live list (2026-12-05) carried gemini-2.5-flash-preview-tts,
+  // gemini-2.5-pro-preview-tts, gemini-3.1-flash-tts-preview, gemini-3.8-flash-tts and gemini-3.8-flash-lite-tts.
+  {
+    match: { model: "^(google/|models/)?gemini-[0-9][-.0-9a-z]*-tts(-preview)?$" },
+    generation: { input: ["text"], output: { modalities: ["audio"] } },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-05",
+      cite: "https://ai.google.dev/gemini-api/docs/speech-generation: 'TTS models accept text-only inputs and produce audio-only outputs'",
+    },
+  },
+  {
+    match: { model: "^(google/|models/)?lyria-" },
+    generation: { output: { modalities: ["audio", "text"] } },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-05",
+      cite: "https://ai.google.dev/gemini-api/docs/music-generation: lyria-3-clip-preview and lyria-3.5 return MP3 audio as output_audio and the lyrics as output_text",
+    },
+  },
   {
     match: { model: "^(google/|models/)?gemini-(2[-.]5-flash-image|3-pro-image)(-preview)?$" },
     generation: { image: { aspectRatios: ["1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"] } },

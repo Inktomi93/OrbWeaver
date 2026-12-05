@@ -26,7 +26,8 @@ type FactEdit =
    *  editor and no Reset, because the switch is its own undo. */
   | { readonly kind: "switch"; readonly on: unknown; readonly labels: BooleanLabels }
   | { readonly kind: "list" }
-  | { readonly kind: "enum"; readonly options: readonly string[] }
+  /** `labels` names an option for a reader where its schema word is not plain words; an option it omits reads as itself. */
+  | { readonly kind: "enum"; readonly options: readonly string[]; readonly labels?: Readonly<Record<string, string>> }
   | { readonly kind: "choice"; readonly choices: readonly FactChoice[] }
   /** A closed list of members the leaf may state any subset of, chosen through a multiple select. An empty selection over
    *  a stated set is a stated empty set. The draft is the chosen member values in `members` order. */

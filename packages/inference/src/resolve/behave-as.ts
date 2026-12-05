@@ -51,10 +51,11 @@ export async function hydrateDetect(ctx: DetectCache, provider: ProviderDef, con
 
 /** Behind a proxy whose model's server is identified, that server's base URL at the proxy's pass-through, where its list
  *  and the routes only it serves are reached; `undefined` when the connection's URL is the server. `provider` is the
- *  registered row or the row it behaves as. */
+ *  registered row or the row it behaves as. The detect answer is read only for a connection that detects: a sibling on
+ *  the same URL that detects holds the URL's answer, and a connection that opted out never reads it. */
 export function modelServerUrl(ctx: DetectCache, provider: ProviderDef, connection: UserConnection): string | undefined {
-  const baseUrl = provider.baseUrl ?? connection.baseUrl;
-  if (baseUrl === null || !provider.routes.some((route) => route.wire === "openai-compat") || ctx.detectedServer(baseUrl).get()?.proxy === undefined) {
+  const baseUrl = detectionUrl(provider, connection);
+  if (baseUrl === null || ctx.detectedServer(baseUrl).get()?.proxy === undefined) {
     return;
   }
   const upstream = proxyUpstreamUrl(baseUrl, connection.model);

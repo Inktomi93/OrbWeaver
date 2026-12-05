@@ -189,6 +189,16 @@ export const USER_BUS_FILTERS: UserBusFilterMap = {
   // context window) are derived from the viewer's resolved connection, so they refetch with it. The buddy hatch's model
   // offer is the connection judge's answer over the viewer's rows, so it refetches with them.
   connectionsChanged: (_e, trpc) => [trpc.connection.pathFilter(), trpc.rpg.getGame.pathFilter(), trpc.buddy.hatchModels.pathFilter()],
+  // A warm changed the held facts, not a row: every read that judges a row against them refetches, and never the model
+  // lists or the diagnostics, which would dial the server again for an answer the warm just gave.
+  connectionFactsChanged: (_e, trpc) => [
+    trpc.connection.listBindings.pathFilter(),
+    trpc.connection.list.pathFilter(),
+    trpc.connection.capabilities.pathFilter(),
+    trpc.connection.resolveChatCapability.pathFilter(),
+    trpc.rpg.getGame.pathFilter(),
+    trpc.buddy.hatchModels.pathFilter(),
+  ],
   // A rebuild starting or ending also moves whether search is paused, which the vector role rows read beside the jobs.
   workloadsChanged: (_e, trpc) => [trpc.workloads.list.pathFilter(), trpc.search.spaceStatus.pathFilter()],
   // The automation fire ledger. The Den's Rule fires tab is owner-scoped and lives OUTSIDE any chat, so the

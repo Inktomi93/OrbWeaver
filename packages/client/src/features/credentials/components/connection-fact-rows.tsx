@@ -272,7 +272,7 @@ function FactEditControl({
   if (edit.kind === "enum") {
     return (
       <FactSelect
-        items={edit.options.map((option) => ({ label: option, value: option }))}
+        items={edit.options.map((option) => ({ label: edit.labels?.[option] ?? option, value: option }))}
         label={label}
         onChange={onChange}
         triggerRef={trigger}

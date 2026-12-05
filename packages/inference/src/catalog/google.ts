@@ -1,13 +1,16 @@
 // Native discovery contributes API-advertised limits and methods; curated rows own model capabilities. Each row
 // of the list decodes alone: one the schema cannot read is skipped and reported, never fatal to the page.
-import type { ModelCatalogEntry, ModelListing } from "@orb/contracts/inference";
+import type { ModelCatalogEntry, ModelListing, ProviderId, Wire } from "@orb/contracts/inference";
 import { z } from "zod";
 import { googleBaseUrl, googleModelId } from "../backends/google/model.ts";
 import { fetchJson } from "../backends/http/fetch-json.ts";
-import { bareCatalogEntry, failedListing, listingOf } from "../backends/wire/model-listing.ts";
+import { bareCatalogEntry, failedListing, listEnvelopeOf, listingOf } from "../backends/wire/model-listing.ts";
+import { curatedOutputModalities } from "../capability/sources/curated/loader.ts";
 import type { ModelsDial } from "../contract/diagnostics.ts";
 import { ProviderError } from "../contract/errors.ts";
 import { decodeRows, reportSkipped } from "./rows.ts";
+
+const GOOGLE_WIRE: Wire = "google-generative-ai";
 
 /** The fields of one listed model this reader keeps. */
 const modelRowSchema = z
@@ -32,7 +35,9 @@ const modelsSchema = z
   })
   .strip();
 
-function catalogEntry(row: GoogleModelRow): ModelCatalogEntry[] {
+/** A listed row as a catalog entry. The list states no output, and a speech or music model lists with the same
+ *  method as a chat model, so a generation row's output is what the curated rows state for it on this provider. */
+function catalogEntry(row: GoogleModelRow, provider: ProviderId): ModelCatalogEntry[] {
   let kind: ModelCatalogEntry["kind"];
   if (row.supportedGenerationMethods.includes("embedContent")) {
     kind = "embedding";
@@ -42,17 +47,20 @@ function catalogEntry(row: GoogleModelRow): ModelCatalogEntry[] {
   if (kind === undefined) {
     return [];
   }
+  const id = googleModelId(row.name);
+  const output = kind === "generation" ? curatedOutputModalities({ model: id, route: { provider, wire: GOOGLE_WIRE } }) : undefined;
   return [
     {
-      ...bareCatalogEntry({ id: googleModelId(row.name), name: row.displayName, contextLength: row.inputTokenLimit ?? null }),
+      ...bareCatalogEntry({ id, name: row.displayName, contextLength: row.inputTokenLimit ?? null }),
       kind,
+      ...(output === undefined ? {} : { outputModalities: [...output] }),
       google: { thinking: row.thinking, maxTemperature: row.maxTemperature, topP: row.topP, topK: row.topK },
       maxCompletionTokens: row.outputTokenLimit ?? null,
     },
   ];
 }
 
-export async function fetchGoogleModels(dial: ModelsDial, fetchImpl: typeof fetch): Promise<ModelCatalogEntry[]> {
+export async function fetchGoogleModels(dial: ModelsDial, fetchImpl: typeof fetch, provider: ProviderId): Promise<ModelCatalogEntry[]> {
   if (dial.secret === null || dial.secret.length === 0) {
     throw new ProviderError({ kind: "invalid", retryable: false, message: "Google model discovery requires an API key" });
   }
@@ -74,9 +82,9 @@ export async function fetchGoogleModels(dial: ModelsDial, fetchImpl: typeof fetc
       label: dial.label,
       signal: dial.signal,
     });
-    const page = modelsSchema.parse(result.json);
+    const page = listEnvelopeOf(modelsSchema, result.json, dial.label);
     const decoded = decodeRows(page.models, modelRowSchema);
-    rows.push(...decoded.rows.flatMap(catalogEntry));
+    rows.push(...decoded.rows.flatMap((row) => catalogEntry(row, provider)));
     skipped.push(...decoded.skipped);
     listed += page.models.length;
     pageToken = page.nextPageToken;
@@ -91,10 +99,10 @@ export async function fetchGoogleModels(dial: ModelsDial, fetchImpl: typeof fetc
   return rows;
 }
 
-export async function listGoogleModels(dial: ModelsDial, fetchImpl: typeof fetch): Promise<ModelListing> {
+export async function listGoogleModels(dial: ModelsDial, fetchImpl: typeof fetch, provider: ProviderId): Promise<ModelListing> {
   // optional discovery returns `failedListing(err, secrets)`, i.e. `{ listed: false, reason }` with the scrubbed reason (backends/wire/model-listing.ts), which the model picker shows as its failed arm; explicit model entry remains available. Ends if discovery becomes required.
   try {
-    return listingOf(await fetchGoogleModels(dial, fetchImpl));
+    return listingOf(await fetchGoogleModels(dial, fetchImpl, provider));
   } catch (err) {
     return failedListing(err, dial.secrets);
   }

@@ -153,8 +153,8 @@ test("native connection catalog, capability and account outputs retain real task
       { kind: "rerank", promptPrice: null },
     ],
   });
-  expect(result.account.refresh).toEqual({ models: 3 });
-  expect(result.account.nullRefresh).toEqual({ models: null });
+  expect(result.account.refresh).toEqual({ state: "complete", models: 3 });
+  expect(result.account.nullRefresh).toEqual({ state: "cleared" });
   expect(result.account.credits).toEqual({ total: 25, used: 4 });
   const assistant = result.account.turn.messages.find((message) => message.role === "assistant");
   if (assistant === undefined) {
@@ -251,7 +251,7 @@ test("native connection corpus spends its recipes after legitimate memory and pe
   const actors = await seedCorpusActors(root);
   const result = await seedCorpusConnection(root, actors, wire);
   expect(result.account.catalog).toEqual(cold);
-  expect(result.account.refresh).toEqual({ models: 3 });
+  expect(result.account.refresh).toEqual({ state: "complete", models: 3 });
   expect(result.account.turn.aborted).toBe(false);
   expect(result.account.cost).toEqual({ totalCost: 0.000_011 });
   expect(result.capabilities.requestsAfterRepeated).toBe(result.capabilities.requestsAfterFirst);

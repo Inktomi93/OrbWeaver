@@ -15,6 +15,7 @@ import type {
   AgentConnectionCatalog,
   BuddyRoleStanding,
   CapabilityExplanation,
+  CatalogRefreshOutcome,
   ConnectionBinding,
   ConnectionDraftCheck,
   ConnectionView,
@@ -73,7 +74,7 @@ import type {
   UpdateConnectionParams,
   UseForEverythingParams,
 } from "./params.ts";
-import type { BindingView, CatalogRefreshOutcome, ConnectionCapabilityView, CredentialHealth, ProviderAvailability } from "./results.ts";
+import type { BindingView, ConnectionCapabilityView, CredentialHealth, ProviderAvailability } from "./results.ts";
 
 /** The DI bundle the connection verbs close over (wired at the entry composition root). */
 export interface ConnectionContext {

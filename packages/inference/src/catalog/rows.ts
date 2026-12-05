@@ -3,6 +3,21 @@
 // through the warn sink a partial list already uses: one line naming how many of how many, and why each.
 import { isPlainObject } from "@orb/kit/guards";
 import type { ZodType } from "zod";
+import { z } from "zod";
+
+/** A stated limit: a positive safe integer, else nothing, so a bad list value leaves the limit assumed. */
+export const STATED_LIMIT = z.int().positive().nullable().optional().catch(null);
+
+/** A window and output cap as a list states them. An output cap above the window cannot be run, so it states
+ *  nothing and the cap stays assumed. */
+export function statedLimits(
+  window: number | null | undefined,
+  output: number | null | undefined,
+): { readonly window: number | null; readonly output: number | undefined } {
+  const stated = window ?? null;
+  const cap = output ?? undefined;
+  return { window: stated, output: cap !== undefined && stated !== null && cap > stated ? undefined : cap };
+}
 
 /** A list's rows as the schema read them, and a line per row it could not. */
 interface DecodedRows<T> {
@@ -91,6 +106,44 @@ export function reportUnreadPriceOverrides(warn: ((message: string) => void) | u
   const hidden = unread.length - shown.length;
   warn(
     `inference: ${label}: ${unread.length} rows state a price override that is not a prompt-length step, so the price reads flat — ${shown.map((entry) => `${entry.row}: ${entry.count}`).join("; ")}${hidden === 0 ? "" : ` (+${hidden} more)`}`,
+  );
+}
+
+/** The field a limit is stated under, as a key path into one raw row. */
+export type LimitField = readonly [string, ...string[]];
+
+function valueAtPath(raw: unknown, path: LimitField): unknown {
+  let value: unknown = raw;
+  for (const key of path) {
+    if (!isPlainObject(value)) {
+      return;
+    }
+    value = value[key];
+  }
+  return value;
+}
+
+/** Each stated limit {@link STATED_LIMIT} refuses, as `row: field`: a value that is present and not a positive safe
+ *  integer. An absent or `null` limit states nothing, so it is never named. */
+export function refusedLimits(raw: readonly unknown[], fields: readonly LimitField[]): string[] {
+  return raw.flatMap((row, index) =>
+    fields.flatMap((field) => {
+      const value = valueAtPath(row, field);
+      return value === undefined || value === null || STATED_LIMIT.safeParse(value).data !== null ? [] : [`${rowName(row, index)}: ${field.join(".")}`];
+    }),
+  );
+}
+
+/** Report the limits a list stated that read as assumed: a value that is not a positive whole number, or an output cap
+ *  above its own window. The row still lists; only the named limit is dropped. */
+export function reportRefusedLimits(warn: ((message: string) => void) | undefined, label: string, refused: readonly string[]): void {
+  if (warn === undefined || refused.length === 0) {
+    return;
+  }
+  const shown = refused.slice(0, SKIP_REASONS_SHOWN);
+  const hidden = refused.length - shown.length;
+  warn(
+    `inference: ${label}: ${refused.length} stated limits are not a positive whole number within the window, so each reads as assumed — ${shown.join("; ")}${hidden === 0 ? "" : ` (+${hidden} more)`}`,
   );
 }
 

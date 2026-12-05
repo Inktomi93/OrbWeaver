@@ -22,7 +22,7 @@ import { imageNormalizerFor } from "#src/plan/media.ts";
 import { fetchJson } from "../http/fetch-json.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
 import { MODELS_PATH } from "../http/wire-literals.ts";
-import { bareCatalogEntry, credentialHealthOfList, failedListing, listingOf } from "../wire/model-listing.ts";
+import { bareCatalogEntry, credentialHealthOfList, failedListing, listEnvelopeOf, listingOf } from "../wire/model-listing.ts";
 import { createWitnessLog } from "../wire/unmodelled-witness.ts";
 import { runAnthropicChatTurn } from "./chat.ts";
 import { anthropicBaseUrl } from "./model.ts";
@@ -63,7 +63,7 @@ export async function fetchAnthropicModels(dial: ModelsDial, fetchImpl: typeof f
     label: dial.label,
     signal: dial.signal,
   });
-  return modelsSchema.parse(result.json).data.map((row) => bareCatalogEntry({ id: row.id, name: row.display_name }));
+  return listEnvelopeOf(modelsSchema, result.json, dial.label).data.map((row) => bareCatalogEntry({ id: row.id, name: row.display_name }));
 }
 
 /** The model list for one dial, a saved row's or a draft's (`catalog/listing.ts`). */
