@@ -7,7 +7,7 @@
 // `@anthropic-ai/claude-agent-sdk`, which is the agent-sdk backend's PRIVATE dep (D8 — the core stays
 // SDK-free) and sits below the backends, so those classifiers live in `backends/agent-sdk`.
 
-import { JSONParseError, TypeValidationError } from "@ai-sdk/provider";
+import { APICallError, JSONParseError, TypeValidationError } from "@ai-sdk/provider";
 import type { WireSchemaMode, WireSchemaViolation } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import type { ModelId } from "@orb/kit/ids";
@@ -56,10 +56,6 @@ const HTTP_SERVER_ERROR_FLOOR = 500;
 // File-local: narrow an unknown to a string-keyed record without an `as` cast (`orb/no-unsafe-cast` refuses one).
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object";
-}
-
-function isStringRecord(value: unknown): value is Record<string, string> {
-  return isRecord(value) && Object.values(value).every((entry) => typeof entry === "string");
 }
 
 /**
@@ -114,10 +110,9 @@ const CONTEXT_OVERFLOW_BODY =
 const CONTEXT_OVERFLOW_TYPE = "exceed_context_size_error";
 const refusalTypeSchema = z.looseObject({ error: z.looseObject({ type: z.string() }) });
 
-// File-local: the reflected body as data — a string body is the wire's JSON, parsed once; a non-JSON string is the
-// refusal's own words, and an already-parsed object passes through.
-function bodyData(body: unknown): unknown {
-  return typeof body === "string" ? (parseJsonText(body) ?? body) : body;
+// File-local: the reflected body as data — the wire's JSON, parsed once; a non-JSON body is the refusal's own words.
+function bodyData(body: string | undefined): unknown {
+  return body === undefined ? undefined : (parseJsonText(body) ?? body);
 }
 
 /** The refusal's own words: an `error.message` envelope, a string `error`, a top-level `message`, or a non-JSON body.
@@ -144,7 +139,7 @@ function refusalProse(body: unknown): string {
 
 // File-local: whether an HTTP failure is a prompt past the window — the structured type first, then the vendors' prose.
 function overflowsContext(error: unknown): boolean {
-  const body = bodyData(isRecord(error) ? readBody(error) : undefined);
+  const body = bodyData(readBody(error));
   const typed = refusalTypeSchema.safeParse(body);
   if (typed.success && typed.data.error.type === CONTEXT_OVERFLOW_TYPE) {
     return true;
@@ -185,26 +180,22 @@ function classifyUnreachable(error: unknown): ErrorClassification | null {
   return null;
 }
 
-// File-local: read a numeric `statusCode` off an error-like object (the Vercel `APICallError` + undici attach it).
+// File-local: the failed response's status. Only the SDK's `APICallError` carries one; a `statusCode` field on any
+// other error is not a provider's answer, so it never classifies.
 function readStatusCode(error: unknown): number | undefined {
-  if (!isRecord(error)) {
-    return;
-  }
-  const status = error["statusCode"];
-  return typeof status === "number" ? status : undefined;
+  return APICallError.isInstance(error) ? error.statusCode : undefined;
 }
 
-// File-local: the reflected upstream body — `responseBody` on the Vercel `APICallError`, `body` on undici.
-function readBody(error: Record<string, unknown>): unknown {
-  return error["responseBody"] ?? error["body"];
+// File-local: the reflected upstream body, raw, as the SDK's `APICallError` keeps it.
+function readBody(error: unknown): string | undefined {
+  return APICallError.isInstance(error) ? error.responseBody : undefined;
 }
 
 // OpenRouter content-moderation blocks arrive as `403 { error: { metadata: { reasons: [...] } } }` — the
-// non-empty `reasons` array is the definitive signal (a plain 403 is a key/permission failure). The SDK
-// attaches `body` as a raw JSON STRING today, but may hand back an already-PARSED object after a version
-// change — accept both shapes (belt) and the discriminator is identical either way.
-function moderationReasons(body: unknown): unknown {
-  const parsed = parseBody(body);
+// non-empty `reasons` array is the definitive signal (a plain 403 is a key/permission failure).
+function moderationReasons(body: string | undefined): unknown {
+  // A non-JSON body parses to `undefined`, which is not a moderation block; the caller still classifies the error.
+  const parsed = body?.includes("reasons") === true ? parseJsonText(body) : undefined;
   if (!isRecord(parsed)) {
     return;
   }
@@ -213,26 +204,13 @@ function moderationReasons(body: unknown): unknown {
   return isRecord(metadata) ? metadata["reasons"] : undefined;
 }
 
-// A string body is JSON-parsed (a non-JSON string isn't a moderation block); an object body passes through.
-function parseBody(body: unknown): unknown {
-  if (isRecord(body)) {
-    return body;
-  }
-  // A non-JSON body parses to `undefined`, which is not a moderation block; the caller still classifies the error.
-  return typeof body === "string" && body.includes("reasons") ? parseJsonText(body) : undefined;
-}
-
 /**
- * The reflected upstream body as data: a JSON string parsed, an already-parsed object as given, `undefined` when the
- * chain carries none or it is not JSON. RAW upstream content: a caller that shows a field of it scrubs and sanitizes
- * that field after reading it.
+ * The reflected upstream body as data: the JSON parsed, `undefined` when the error carries none or it is not JSON.
+ * RAW upstream content: a caller that shows a field of it scrubs and sanitizes that field after reading it.
  */
 function upstreamBody(error: unknown): unknown {
-  if (!isRecord(error)) {
-    return;
-  }
   const body = readBody(error);
-  return typeof body === "string" ? parseJsonText(body) : body;
+  return body === undefined ? undefined : parseJsonText(body);
 }
 
 /** The structured `error.code` values that name the key itself: OpenAI's `invalid_api_key`, which NanoGPT also sends,
@@ -304,9 +282,6 @@ export function refusalWords(body: unknown, secrets: ProviderScrubSet): string |
 }
 
 function isModerationBlock(error: unknown): boolean {
-  if (!isRecord(error)) {
-    return false;
-  }
   const reasons = moderationReasons(readBody(error));
   return Array.isArray(reasons) && reasons.length > 0;
 }
@@ -365,7 +340,7 @@ export function extractHttpErrorDiagnostic(error: unknown, secrets: ProviderScru
   }
   const out: { body?: string; cause?: string } = {};
   const body = readBody(error);
-  if (typeof body === "string" && body.length > 0) {
+  if (body !== undefined && body.length > 0) {
     out.body = sanitizeApiError(redactSecretsFromText(decodedJsonText(body), secrets));
   }
   const cause = error["cause"];
@@ -494,8 +469,8 @@ export function providerErrorFromHttp(error: unknown, prefix: string, secrets: P
   const { kind, retryable, status } = classifyHttpError(error);
   // A rate limit's `retry-after` (seconds or an HTTP date) is when the service takes the request again; the retry
   // policy waits until then. The SDK's `APICallError` carries the failed response's headers.
-  const headers = isRecord(error) ? error["responseHeaders"] : undefined;
-  const resetsAt = kind === "rate_limit" && now !== undefined && isStringRecord(headers) ? retryAfterResetsAt(headers, now()) : undefined;
+  const headers = APICallError.isInstance(error) ? error.responseHeaders : undefined;
+  const resetsAt = kind === "rate_limit" && now !== undefined && headers !== undefined ? retryAfterResetsAt(headers, now()) : undefined;
   // A refused credential's message is the body's own words where the SDK kept only the status text (a bare-string
   // `error`, as LiteRouter sends), so a 403 the executor reads as a refusal still says what the service said.
   const words = kind === "auth_failed" ? refusalWords(upstreamBody(error), secrets) : undefined;
