@@ -25,7 +25,7 @@ export type TokenizeResult = z.infer<typeof tokenizeResultSchema>;
 export const TOKEN_ID_KEY = /^\d+$/u;
 
 /** A token number with the mechanism that produced it, so a guess never reads as a measurement. */
-export interface TokenCount {
+interface TokenCount {
   readonly tokens: number;
   readonly mechanism: TokenCountMechanism;
 }

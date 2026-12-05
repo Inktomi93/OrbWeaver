@@ -17,23 +17,23 @@ export type ComposeAxis = (typeof COMPOSE_AXES)[number];
 
 /** How a turn's trailing assistant row rides: no trailing row, one of the two stamped continuations, a wire that
  *  continues the row natively, or the row sent as a plain message the model may or may not continue. */
-export const TURN_TRAITS = ["closed", "continue-final-message", "prefix-flag", "native-prefill", "plain-trailing-row"] as const;
+const TURN_TRAITS = ["closed", "continue-final-message", "prefix-flag", "native-prefill", "plain-trailing-row"] as const;
 export type TurnTrait = (typeof TURN_TRAITS)[number];
 
 /** What the wire is told about thinking: nothing, an explicit off, on, or on with a manual token budget. */
-export const REASONING_TRAITS = ["unsent", "off", "on", "manual-budget"] as const;
+const REASONING_TRAITS = ["unsent", "off", "on", "manual-budget"] as const;
 export type ReasoningTrait = (typeof REASONING_TRAITS)[number];
 
 /** Which carrier the materialized structured plan uses for its payload; `none` for a turn with no payload. */
-export const STRUCTURED_TRAITS = ["none", "native", "forced-tool", "offered-tool"] as const;
+const STRUCTURED_TRAITS = ["none", "native", "forced-tool", "offered-tool"] as const;
 export type StructuredTrait = (typeof STRUCTURED_TRAITS)[number];
 
 /** The caller's tools: none, offered under a non-forcing choice, or offered under a forced one. */
-export const TOOL_TRAITS = ["absent", "offered", "forced"] as const;
+const TOOL_TRAITS = ["absent", "offered", "forced"] as const;
 export type ToolTrait = (typeof TOOL_TRAITS)[number];
 
 /** Whether the resolved sampling states any knob. */
-export const SAMPLING_TRAITS = ["stock", "stated"] as const;
+const SAMPLING_TRAITS = ["stock", "stated"] as const;
 export type SamplingTrait = (typeof SAMPLING_TRAITS)[number];
 
 /** The resolved prompt-cache action. */
@@ -119,13 +119,13 @@ export type AnthropicThinking =
 export const ANTHROPIC_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 export type AnthropicEffort = (typeof ANTHROPIC_EFFORTS)[number];
 
-export interface AnthropicReasoningSpelling {
+interface AnthropicReasoningSpelling {
   readonly thinking: AnthropicThinking;
   readonly effort: AnthropicEffort | undefined;
 }
 
 /** Google's `thinkingConfig`. */
-export type GoogleThinkingConfig =
+type GoogleThinkingConfig =
   | { readonly thinkingBudget: 0 }
   | { readonly includeThoughts: true; readonly thinkingBudget: number }
   | { readonly includeThoughts: true; readonly thinkingLevel?: EffortLevel | undefined };
@@ -166,7 +166,7 @@ export interface ReasoningOption<A extends ChatApi> {
 // ── turns ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** The continuation stamp the OpenAI-shaped body carries for a trailing assistant row. */
-export type PrefillStamp =
+type PrefillStamp =
   | { readonly kind: "none" }
   | { readonly kind: "continue-final-message" }
   /** DeepSeek's `prefix: true` on the trailing row, with the authored chain of thought as its `reasoning_content`. */
@@ -226,7 +226,7 @@ export type ToolsProposal =
 // ── conflict rows ──────────────────────────────────────────────────────────────────────────────────────────────
 
 /** A route fact a row reads beside its traits; a `Record` of predicates in `plan/compose.ts` answers each. */
-export const ROUTE_FACTS = ["any-route", "prefill-suppresses-thinking", "requires-reasoning-off"] as const;
+const ROUTE_FACTS = ["any-route", "prefill-suppresses-thinking", "requires-reasoning-off"] as const;
 export type RouteFact = (typeof ROUTE_FACTS)[number];
 
 export const CONFLICT_ROW_IDS = [

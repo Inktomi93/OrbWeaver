@@ -52,8 +52,8 @@ const priceRates = {
 
 /** The rates a request longer than `minPromptTokens` is charged at, for the whole request. A vendor states the
  *  threshold as a prompt length strictly above it, counting every input token, cache reads and writes included. */
-export const pricingTierSchema = z.strictObject({ minPromptTokens: z.int().positive(), ...priceRates });
-export type PricingTier = z.infer<typeof pricingTierSchema>;
+const pricingTierSchema = z.strictObject({ minPromptTokens: z.int().positive(), ...priceRates });
+type PricingTier = z.infer<typeof pricingTierSchema>;
 
 /** One route's price. `tiers` are the prompt-length steps a vendor charges more at; a price with none is flat.
  *  The same schema is the stored parser for `message_variants.cost_details.pricing` and the connection's declared leaf. */

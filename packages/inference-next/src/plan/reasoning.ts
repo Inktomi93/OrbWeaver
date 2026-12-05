@@ -210,7 +210,7 @@ function reasoningEnabledFor(
  *  tools, because a folded turn needs prose and state in one completion and a template that thinks answers with
  *  the calls alone, unless the model's reasoning is mandatory, which is never told off; otherwise `undefined`,
  *  and the server's own default stands as it always has. A side-generation posture always chooses. */
-export function templateThinkingFor(
+function templateThinkingFor(
   params: UserIntent,
   capability: GenerationCapability,
   terminalToolsAttached: boolean,
@@ -337,7 +337,7 @@ function budgetIntent(capability: GenerationCapability, budget: number, warnings
 const VISIBLE_RESERVE_MIN = 1024;
 const VISIBLE_RESERVE_MAX = 4096;
 
-export function visibleReserve(visible: number): number {
+function visibleReserve(visible: number): number {
   return Math.min(visible, Math.min(Math.max(Math.round(visible / 2), VISIBLE_RESERVE_MIN), VISIBLE_RESERVE_MAX));
 }
 

@@ -174,20 +174,20 @@ export function rowsFor(wire: Wire, route: RouteContext): readonly ConflictRow[]
 // ── the search ─────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** One candidate index per axis. */
-export type AxisIndices = { readonly [A in ComposeAxis]: number };
+type AxisIndices = { readonly [A in ComposeAxis]: number };
 
 /** A combination's traits, or the structured violations that kept it from materializing. */
-export type Materialized = { readonly ok: true; readonly traits: AxisTraits } | { readonly ok: false; readonly violations: readonly WireSchemaViolation[] };
+type Materialized = { readonly ok: true; readonly traits: AxisTraits } | { readonly ok: false; readonly violations: readonly WireSchemaViolation[] };
 
 /** What the search walks: how many candidates each axis offers (index 0 is the demanded one), how a combination
  *  materializes, and the rows that hold on the route. */
-export interface Search {
+interface Search {
   readonly sizes: { readonly [A in ComposeAxis]: number };
   readonly materialize: (indices: AxisIndices) => Materialized;
   readonly rows: readonly ConflictRow[];
 }
 
-export type Choice =
+type Choice =
   | { readonly ok: true; readonly indices: AxisIndices; readonly traits: AxisTraits; readonly fallbacks: readonly Fallback[] }
   | {
       readonly ok: false;
@@ -213,7 +213,7 @@ function isYielding(row: ConflictRow): row is YieldingRow {
 }
 
 /** The axes a row names. */
-export function rowAxes(row: ConflictRow): readonly ComposeAxis[] {
+function rowAxes(row: ConflictRow): readonly ComposeAxis[] {
   return COMPOSE_AXES.filter((axis) => row.when[axis] !== undefined);
 }
 
@@ -238,7 +238,7 @@ function* combinations(sizes: Search["sizes"]): Generator<AxisIndices> {
 /** The first legal combination in priority order: it materializes, no row matches it, and every fallback in it is
  *  justified by a row that names its axis among those that may give way. Otherwise the collisions of the demanded
  *  combination, which name the axes, or its structured violations. */
-export function chooseCombination(search: Search): Choice {
+function chooseCombination(search: Search): Choice {
   const memo = new Map<string, Materialized>();
   const materialize = (indices: AxisIndices): Materialized => {
     // An internal memo key over the index tuple; it never leaves this function.
