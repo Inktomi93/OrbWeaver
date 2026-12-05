@@ -1,6 +1,5 @@
-// @orb/contracts/chat/bus — the chat stream delta + the room-public `ChatBusEvent` union, the provider-send
-// content-part shape (D45), the domain warning-code taxonomy (D41), the turn-origin/initiator vocabulary,
-// and the D50 synchronous PromptTransform seam.
+// @orb/contracts/chat/bus — the chat stream delta + the room-public `ChatBusEvent` union, the domain warning-code
+// taxonomy (D41), the turn-origin/initiator vocabulary, and the D50 synchronous PromptTransform seam.
 //
 // LAWS honored here:
 //   • Turn identity (D19): no bus event carries a caller id — turn attribution rides the turn path
@@ -16,7 +15,7 @@ import type { WiBusEvent } from "#world-info";
 import { WARNING_CODE } from "../inference/warnings.ts";
 import type { AdjustedKnob, BannedPhraseCause } from "./adjusted-knobs.ts";
 
-import type { ChatReasoningPart, MessageView, ReasoningPartMeta, ToolCallId } from "./messages.ts";
+import type { MessageView } from "./messages.ts";
 import type { ReactionEmoji } from "./reactions.ts";
 
 // ═══════════════════════════════════════════════════════════════════════════════════════════════════════
@@ -31,52 +30,6 @@ import type { ReactionEmoji } from "./reactions.ts";
  *  concept of a canon slot, so a `seq` on this type could only be fabricated. The anchor rides the BUS member
  *  instead (`ChatBusEvent`'s `delta` arm → `slotSeq`), stamped by the ONE domain emit site that knows it. */
 export type ChatDeltaEvent = ModelDelta & { readonly chatId: ChatId };
-
-/** One part of a history turn's content on the PROVIDER-SEND path (D45). A turn is ALWAYS a content-part
- *  array; a text-only turn is a one-element `[{ type:"text" }]` (no `if(hasImage)` branch — the no-special-case
- *  discipline). `image.url` is the resolved, model-fetchable URL/data-URI the chat domain produced at the
- *  engine REQUEST seam (asset→CAS URL or a gated external URL); a non-vision model never receives image parts
- *  (the engine drops them, gated by `ModelCapability.input.vision`, + emits a `warning` bus event), and a
- *  non-video model never receives video parts (`input.video`, `video_dropped` — the image arm's twin). This is
- *  the ONE home (D45 "the cross-boundary message DTOs in `@orb/contracts/chat` carry the same"); the infra
- *  `ChatHistoryMessage` imports it. Distinct from the D294 RENDER `MessageContentBlock` (display ⇆ client). */
-export type ChatContentPart =
-  | { readonly type: "text"; readonly text: string; readonly thoughtSignature?: string }
-  /* The model's own THINKING, kept so a tool loop can replay it. Content, not display: the
-   * rendered reasoning a user reads is the variant's `reasoning` string — this part exists because every
-   * hosted provider verifies its prior reasoning by an opaque signature and a loop that drops it hands the
-   * model an amnesiac transcript (and, on the arms that enforce verification, a 400). `text` may be EMPTY:
-   * a redacted thinking block is signature-only. */
-  | ChatReasoningPart
-  | { readonly type: "image"; readonly url: string; readonly thoughtSignature?: string }
-  /* The video sibling of the image part — same resolve seam, same attachment-only rule, gated by
-   * `ModelCapability.input.video` instead of `input.vision`. The MEDIA KIND is a fact of the stored asset
-   * (mime, plus the animated byte-fact for gif-as-motion), classified ONCE by the engine's injected
-   * resolver — a translator dispatches on `type` and never re-sniffs. `url` is a data URI/model-fetchable
-   * URL exactly like `image.url`. */
-  | { readonly type: "video"; readonly url: string }
-  /* The D48 tool exchange: parts are the WIRE form only — persisted form is
-   * `ToolCallRecord[]` on the variant (never markdown in a body, never a slot row); assembly MATERIALIZES
-   * a recorded exchange into `assistant(tool-call)` + `tool(tool-result)` messages at the engine REQUEST
-   * seam, so the string-shaped assemble/SHAPE transforms stay parts-blind (the D51 law, both directions). */
-  | {
-      readonly type: "tool-call"; // assistant emits — one per model-requested call
-      readonly toolCallId: ToolCallId;
-      readonly name: string;
-      /** RAW model-emitted JSON string (parsed once, at execute). */
-      readonly arguments: string;
-      /** Opaque transport provenance required by the next tool round; never a public tool record. */
-      readonly thoughtSignature?: string;
-      readonly openrouter?: ReasoningPartMeta["openrouter"];
-    }
-  | {
-      readonly type: "tool-result"; // the wire `tool` role carries — one per executed call
-      /** Joins back to the originating tool-call. */
-      readonly toolCallId: ToolCallId;
-      /** The record's `result` JSON document. */
-      readonly content: string;
-      readonly isError?: boolean | undefined;
-    };
 
 // The warning codes whose user-facing notice is written from the CODE ALONE — every degrade except the
 //  `settings_adjusted` carrier, which needs its payload. Its own tuple rather than an

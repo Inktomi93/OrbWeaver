@@ -12,11 +12,11 @@ Chat attachments reached models only as images. Users attach video files and ani
 
 ## Decision
 
-`ChatContentPart` in `packages/contracts/src/chat/bus.ts` has a `video` member beside `image`. The model's `video` input modality gates it (`packages/contracts/src/inference/capability/reads.ts`), in the same way `vision` gates images. The media kind is classified once, in `packages/server/src/domain/chat/verbs/resolve-media-ref.ts`: a `video/*` asset is video, an animated `image/gif` (kit `isAnimated`) is video, and every other image is an image. Backend translators dispatch on `type` and never sniff bytes again. This extends ADR 0045, whose content-part list names only `text` and `image`.
+A video attachment is a `file` part of the SDK prompt model (D45) whose media type is `video/*`, beside the `image/*` file part. The model's `video` input modality gates it (`packages/contracts/src/inference/capability/reads.ts`), in the same way `vision` gates images. The media kind is classified once, in `packages/server/src/domain/chat/verbs/resolve-media-ref.ts`: a `video/*` asset is video, an animated `image/gif` is video and is prepared as `video/mp4`, and every other image is an image. The media type the resolver writes is therefore the classification: `mediaKindOf` in `packages/inference/src/contract/chat.ts` reads it, and no wire sniffs bytes again.
 
 ## Consequences
 
-Each backend translator handles `video` as its own case. A static gif stays an image.
+Each wire reads the kind off the part's media type. A static gif stays an image.
 
 ## Alternatives rejected
 

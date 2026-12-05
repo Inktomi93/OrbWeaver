@@ -19,7 +19,7 @@ const sceneParametersSchema = z.object({ properties: z.object({ weather: z.objec
 
 function weatherWriteKeys(): string[] {
   const scene = buildToolRoundWireTools(REFS, CONFIG, {}).find((tool) => tool.name === "update_scene");
-  return Object.keys(sceneParametersSchema.parse(scene?.parameters).properties.weather.properties);
+  return Object.keys(sceneParametersSchema.parse(scene?.inputSchema).properties.weather.properties);
 }
 
 test("a stored sky keeps its label, temperature and visibility, drops the keys no step writes, and fills what a bare row leaves out", () => {

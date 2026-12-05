@@ -13,7 +13,7 @@ import type { ChatId, ModelId } from "@orb/kit/ids";
 import { toImageUrl } from "#src/plan/media.ts";
 import { providerLogger } from "../backends/http/provider-log.ts";
 import type { ChatHistoryMessage, ChatRequest, ChatResult, GenerationObservationCallback } from "../contract/chat.ts";
-import { GenerationObservationPersistenceError } from "../contract/chat.ts";
+import { GenerationObservationPersistenceError, mediaPart, textPart } from "../contract/chat.ts";
 import { ProviderError } from "../contract/errors.ts";
 
 import type { Resolved } from "../contract/resolved.ts";
@@ -70,7 +70,7 @@ export function sideGenChatRequest(args: {
   }
   const row: ChatHistoryMessage = {
     role: "user",
-    content: [{ type: "text", text: item.userPrompt }, ...images.map((url) => ({ type: "image", url }) as const)],
+    content: [textPart(item.userPrompt), ...images.map((url) => mediaPart({ kind: "image", url }))],
   };
   return {
     ...common,

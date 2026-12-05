@@ -32,6 +32,7 @@
 // reworded text measures the rewording, not the guide.
 
 import { everyRow } from "@orb/kit/guards";
+import type { JsonObject } from "@orb/kit/json";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import type { ProseOverrides } from "#prose-slot";
 import { resolveProseFrom, spliceProseTokens } from "#prose-slot";
@@ -340,7 +341,7 @@ export const RPG_BASELINE_TOOL_DESCRIPTIONS: ReadonlyMap<string, string> = build
  *  (no tracker or actor refs) and carry every field `constrainExtractionSchema` can mark required on a scene
  *  (location, timeOfDay, a non-empty presentUpsert), so each validates against the schema in every establish state;
  *  an invalid example is a provider 400. */
-const UPDATE_SCENE_INPUT_EXAMPLES: readonly Record<string, unknown>[] = [
+const UPDATE_SCENE_INPUT_EXAMPLES: readonly JsonObject[] = [
   {
     location: "Chapel of Ash",
     timeOfDay: "evening",
@@ -370,7 +371,7 @@ const UPDATE_SCENE_INPUT_EXAMPLES: readonly Record<string, unknown>[] = [
  *  refused header on the cheap round costs that round's state write; on the folded character turn it would fail
  *  the whole turn, so the folded turn mounts the plain tools. */
 export function withStateToolExamples(tools: readonly RpgStateRoundTool[]): RpgStateRoundTool[] {
-  return tools.map((tool) => (tool.name === "update_scene" ? { ...tool, inputExamples: UPDATE_SCENE_INPUT_EXAMPLES } : tool));
+  return tools.map((tool) => (tool.name === "update_scene" ? { ...tool, inputExamples: UPDATE_SCENE_INPUT_EXAMPLES.map((input) => ({ input })) } : tool));
 }
 
 /** Build the per-game, per-actor wire tools for a state round / a folded turn. The parameters come
@@ -399,23 +400,24 @@ export function buildToolRoundWireTools(refs: ExtractionRefs, config: RpgGameCon
   const descriptions = buildRpgToolDescriptions({ config, prose });
   const describeTool = (name: string): string => descriptions.get(name) ?? "";
   const tools: RpgStateRoundTool[] = [
-    { name: "update_party", description: describeTool("update_party"), parameters: itemSchemaOf("party") ?? { type: "object" } },
-    { name: "update_inventory", description: describeTool("update_inventory"), parameters: itemSchemaOf("inventory") ?? { type: "object" } },
-    { name: "update_scene", description: describeTool("update_scene"), parameters: sceneSchema },
+    { type: "function", name: "update_party", description: describeTool("update_party"), inputSchema: itemSchemaOf("party") ?? { type: "object" } },
+    { type: "function", name: "update_inventory", description: describeTool("update_inventory"), inputSchema: itemSchemaOf("inventory") ?? { type: "object" } },
+    { type: "function", name: "update_scene", description: describeTool("update_scene"), inputSchema: sceneSchema },
   ];
   // The game-subject tracker tool — present ONLY when this game defines one (a disabled feature's tool is
   // omitted entirely). `itemSchemaOf` returns undefined exactly when the constraint pruned the plane.
   const trackerParams = itemSchemaOf("trackers");
   if (trackerParams !== undefined) {
-    tools.push({ name: "set_tracker", description: describeTool("set_tracker"), parameters: trackerParams });
+    tools.push({ type: "function", name: "set_tracker", description: describeTool("set_tracker"), inputSchema: trackerParams });
   }
   tools.push(
-    { name: "upsert_quest", description: describeTool("upsert_quest"), parameters: itemSchemaOf("quests") ?? { type: "object" } },
-    { name: "add_journal_entry", description: describeTool("add_journal_entry"), parameters: itemSchemaOf("journal") ?? { type: "object" } },
+    { type: "function", name: "upsert_quest", description: describeTool("upsert_quest"), inputSchema: itemSchemaOf("quests") ?? { type: "object" } },
+    { type: "function", name: "add_journal_entry", description: describeTool("add_journal_entry"), inputSchema: itemSchemaOf("journal") ?? { type: "object" } },
     {
+      type: "function",
       name: RPG_NO_CHANGES_TOOL,
       description: rpgProse({ config, prose }, "rpg.extract.tool.noChanges"),
-      parameters: { type: "object", properties: {}, additionalProperties: false },
+      inputSchema: { type: "object", properties: {}, additionalProperties: false },
     },
   );
   return tools;

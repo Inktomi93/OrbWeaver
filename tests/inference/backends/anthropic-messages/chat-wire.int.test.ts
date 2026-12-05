@@ -10,8 +10,8 @@ import { WARNING_CODE } from "@orb/contracts/inference";
 import type { ResponseCacheControl, UserIntent } from "@orb/contracts/preset";
 import type { ExtractionRefs } from "@orb/contracts/rpg";
 import { buildToolRoundWireTools, rpgGameConfigSchema, withStateToolExamples } from "@orb/contracts/rpg";
-import type { ChatHistoryMessage, ChatRequest, ChatResult, WireTool } from "@orb/inference";
-import { ProviderError } from "@orb/inference";
+import type { ChatHistoryMessage, ChatRequest, ChatResult, ChatTool } from "@orb/inference";
+import { ProviderError, reasoningPart, toolCallPart } from "@orb/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import type { UserId } from "@orb/kit/ids";
 import type { JsonValue } from "@orb/kit/json";
@@ -36,7 +36,12 @@ import { anthropicOwnerDigest, createRuntimeRoot, generationCapability, OPENROUT
 const THINKING = "The signed thought.";
 const SIGNATURE = "signed-by-the-provider";
 const RESET = "2026-09-20T06:04:11Z";
-const WEATHER: WireTool = { name: "get_weather", description: "Weather for a city.", parameters: { type: "object", properties: { city: { type: "string" } } } };
+const WEATHER: ChatTool = {
+  type: "function",
+  name: "get_weather",
+  description: "Weather for a city.",
+  inputSchema: { type: "object", properties: { city: { type: "string" } } },
+};
 const STATED_CEILING = 8192;
 const PRESET_CAP = 2000;
 const ASK: ChatHistoryMessage = { role: "user", content: [{ type: "text", text: "What is the weather in Paris?" }] };
@@ -73,7 +78,7 @@ interface Drive {
   readonly reply: (model: string) => AnthropicStreamEvent[];
   readonly params?: UserIntent;
   readonly history?: readonly ChatHistoryMessage[];
-  readonly tools?: readonly WireTool[];
+  readonly tools?: readonly ChatTool[];
   readonly toolChoice?: ToolChoice;
   readonly systemPrompt?: { readonly static: string; readonly dynamic: string };
   readonly headers?: Readonly<Record<string, string>>;
@@ -163,11 +168,16 @@ test("a thinking and tool loop sends the first leg's reasoning back with its sig
       {
         role: "assistant",
         content: [
-          ...(first.turn.reasoningParts ?? []),
-          { type: "tool-call", toolCallId: toolCallIdSchema.parse("toolu_1"), name: "get_weather", arguments: '{"city":"Paris"}' },
+          ...(first.turn.reasoningParts ?? []).map(reasoningPart),
+          toolCallPart({ toolCallId: toolCallIdSchema.parse("toolu_1"), name: "get_weather", arguments: '{"city":"Paris"}' }),
         ],
       },
-      { role: "tool", content: [{ type: "tool-result", toolCallId: toolCallIdSchema.parse("toolu_1"), content: "18C, clear." }] },
+      {
+        role: "tool",
+        content: [
+          { type: "tool-result", toolCallId: toolCallIdSchema.parse("toolu_1"), toolName: "get_weather", output: { type: "text", value: "18C, clear." } },
+        ],
+      },
     ],
   });
 
@@ -191,7 +201,7 @@ test("a prior turn's replayed thinking leads its assistant row, and the same row
   const prose: ChatHistoryMessage = { role: "assistant", content: [{ type: "text", text: "The map is genuine." }] };
   const reasoning: ChatHistoryMessage = {
     role: "assistant",
-    content: [{ type: "reasoning", text: THINKING, meta: { anthropic: { signature: SIGNATURE } } }, ...prose.content],
+    content: [reasoningPart({ type: "reasoning", text: THINKING, meta: { anthropic: { signature: SIGNATURE } } }), ...prose.content],
   };
   const doubt: ChatHistoryMessage = { role: "user", content: [{ type: "text", text: "Are you sure?" }] };
   const carried = await drive({ model: "claude-opus-5", reply: textReply, history: [ASK, reasoning, doubt] });
@@ -320,32 +330,32 @@ test("a prefill on a model that takes one goes out with thinking off and a warni
 });
 
 test("a forced tool choice goes out as auto, with the tools kept and a warning, on every model that rejects it, and unchanged on those that accept it", async () => {
-  const forced = [{ mode: "required" }, { mode: "tool", name: "get_weather" }] as const satisfies readonly ToolChoice[];
+  const forced = [{ type: "required" }, { type: "tool", toolName: "get_weather" }] as const satisfies readonly ToolChoice[];
   for (const model of ["claude-fable-5-1", "claude-mythos-5-1", "claude-opus-5-5", "claude-sonnet-5-5"]) {
     for (const toolChoice of forced) {
       const { turn, sent } = await drive({ model, reply: textReply, tools: [WEATHER], toolChoice });
-      expect(sent.body["tool_choice"], `${model} ${toolChoice.mode}`).toMatchObject({ type: "auto" });
+      expect(sent.body["tool_choice"], `${model} ${toolChoice.type}`).toMatchObject({ type: "auto" });
       expect(sent.body["tools"], model).toMatchObject([{ name: "get_weather" }]);
-      expect(warningCodes(turn.events), `${model} ${toolChoice.mode}`).toContain(WARNING_CODE.toolChoiceDowngraded);
+      expect(warningCodes(turn.events), `${model} ${toolChoice.type}`).toContain(WARNING_CODE.toolChoiceDowngraded);
     }
   }
   for (const model of ["claude-opus-5", "claude-fable-5"]) {
-    const required = await drive({ model, reply: textReply, tools: [WEATHER], toolChoice: { mode: "required" } });
+    const required = await drive({ model, reply: textReply, tools: [WEATHER], toolChoice: { type: "required" } });
     expect(required.sent.body["tool_choice"], model).toMatchObject({ type: "any" });
     expect(warningCodes(required.turn.events), model).not.toContain(WARNING_CODE.toolChoiceDowngraded);
-    const named = await drive({ model, reply: textReply, tools: [WEATHER], toolChoice: { mode: "tool", name: "get_weather" } });
+    const named = await drive({ model, reply: textReply, tools: [WEATHER], toolChoice: { type: "tool", toolName: "get_weather" } });
     expect(named.sent.body["tool_choice"], model).toMatchObject({ type: "tool", name: "get_weather" });
   }
 });
 
 test("manual extended thinking refuses a forced tool choice: a budget-thinking turn sends auto, and the same model with thinking off keeps it", async () => {
   const model = "claude-sonnet-4-5";
-  const thinking = await drive({ model, reply: textReply, tools: [WEATHER], toolChoice: { mode: "required" }, params: { effort: "high" } });
+  const thinking = await drive({ model, reply: textReply, tools: [WEATHER], toolChoice: { type: "required" }, params: { effort: "high" } });
   expect(thinkingOf(thinking.sent)).toMatchObject({ type: "enabled" });
   expect(thinking.sent.body["tool_choice"]).toMatchObject({ type: "auto" });
   expect(warningCodes(thinking.turn.events)).toContain(WARNING_CODE.toolChoiceDowngraded);
 
-  const off = await drive({ model, reply: textReply, tools: [WEATHER], toolChoice: { mode: "required" }, params: { effort: "none" } });
+  const off = await drive({ model, reply: textReply, tools: [WEATHER], toolChoice: { type: "required" }, params: { effort: "none" } });
   expect(off.sent.body["tool_choice"]).toMatchObject({ type: "any" });
 });
 
@@ -424,7 +434,7 @@ test("a turn-scoped system cue after a user row reaches the wire with clear_at u
     reply: textReply,
     history: [
       { role: "user", content: [{ type: "text", text: "Where to?" }] },
-      { role: "system", content: [{ type: "text", text: "CUE" }], wireMeta: { clearAt: "next_user_message" } },
+      { role: "system", content: "CUE", wireMeta: { clearAt: "next_user_message" } },
     ],
   });
 
@@ -452,8 +462,15 @@ test("the parallel-tool switch off sends disable_parallel_tool_use, and unset se
 });
 
 test("the cache marker rides the last tool alone, a tool's strict and input examples reach the wire, and tool input streams eagerly", async () => {
-  const tick: WireTool = { name: "tick_clock", description: "d", parameters: { type: "object" }, strict: true, inputExamples: [{ minutes: 30 }] };
-  const roll: WireTool = { name: "roll_dice", description: "d", parameters: { type: "object" } };
+  const tick: ChatTool = {
+    type: "function",
+    name: "tick_clock",
+    description: "d",
+    inputSchema: { type: "object" },
+    strict: true,
+    inputExamples: [{ input: { minutes: 30 } }],
+  };
+  const roll: ChatTool = { type: "function", name: "roll_dice", description: "d", inputSchema: { type: "object" } };
   const { sent } = await drive({ model: "claude-opus-5", reply: textReply, tools: [tick, roll] });
 
   const tools = sent.body["tools"];
@@ -486,7 +503,7 @@ test("the cheap state round's tools reach the wire under a cached static system 
       model: "claude-opus-5",
       reply: textReply,
       tools,
-      toolChoice: { mode: "auto" },
+      toolChoice: { type: "auto" },
       systemPrompt: { static: "STATE ROUND SYSTEM", dynamic: "" },
     });
 

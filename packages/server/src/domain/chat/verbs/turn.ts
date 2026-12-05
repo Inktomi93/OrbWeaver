@@ -67,7 +67,7 @@ import type { GenerationType, GuidedImpersonatePerson, UserMacroSpec, UserMacroV
 import { PRESET_FORMAT_SLOT_IDS, SIDE_GEN_POSTURES } from "@orb/contracts/preset";
 import { composeProse, legacyProseOverrides, resolveProseText } from "@orb/contracts/prose";
 import { batchMany, isConstraintViolation } from "@orb/db/query";
-import type { Resolved, WireTool } from "@orb/inference";
+import type { ChatTool, Resolved } from "@orb/inference";
 import { ProviderError, resolveSideGenSampling } from "@orb/inference";
 import { createCelMeter } from "@orb/kit/cel";
 import type { HiddenSpanStreamScrubber } from "@orb/kit/content";
@@ -454,7 +454,7 @@ interface BuiltTurnContext {
   readonly attachedToolNames: readonly string[];
   /** The TERMINAL wire tools a game turn's GATHER contributed (R1 — the folded state extraction), threaded
    *  onto the PERSISTING lifecycle's prep only. `undefined` for a non-game / non-folded turn (byte-identical). */
-  readonly terminalTools: readonly WireTool[] | undefined;
+  readonly terminalTools: readonly ChatTool[] | undefined;
   /** D58 slot-adjacency (threaded onto `TurnPrep` → the engine marks the turn dice-eligible after
    *  minting `turnId`). False for a non-game / ineligible turn (byte-identical). */
   readonly respondsToLatestUserTurn: boolean;
@@ -2111,7 +2111,7 @@ interface TurnBase {
   readonly attachedToolNames: readonly string[];
   /** A game turn's gather-contributed TERMINAL tools (R1) — threaded onto each PERSISTING auxiliary prep
    *  (swipe/continue/generate); `undefined` for a non-game / non-folded turn. */
-  readonly terminalTools: readonly WireTool[] | undefined;
+  readonly terminalTools: readonly ChatTool[] | undefined;
   /** The M2 card wire knob (parity-plus §3.5) — threaded onto each auxiliary prep. `undefined` for a non-game
    *  turn (no window — every stored card rides whole); a game contributes a number, `0` = every card stubs. */
   readonly cardKeepLastX: number | undefined;

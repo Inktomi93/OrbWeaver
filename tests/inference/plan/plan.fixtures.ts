@@ -4,7 +4,7 @@ import type { EndpointFeatures, GenerationCapability, ProviderId } from "@orb/co
 import { providerIdSchema } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
-import type { Resolved, WireTool } from "@orb/inference";
+import type { ChatTool, Resolved } from "@orb/inference";
 import { cachePolicyContextOf, generationOf, generationReadOf, resolveCachePolicy } from "@orb/inference";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -68,13 +68,14 @@ export const PREFILL_TURNS: GenerationCapability["turns"] = {
 export const EFFORT_REASONING: GenerationCapability["reasoning"] = { mode: "effort", enabled: true, effortLevels: ["low", "medium", "high"] };
 export const BUDGET_REASONING: GenerationCapability["reasoning"] = { mode: "budget", enabled: true, budgetRange: { min: 1024, max: 32_000 } };
 
-export const LOOKUP_TOOL: WireTool = {
+export const LOOKUP_TOOL: ChatTool = {
+  type: "function",
   name: "lookup",
   description: "Look up a fact",
-  parameters: { type: "object", properties: {}, additionalProperties: false },
+  inputSchema: { type: "object", properties: {}, additionalProperties: false },
 };
 export const ANSWER_FORMAT: ResponseFormat = { name: "answer", schema: projectJsonSchema(z.strictObject({ answer: z.string() })) };
-export const FORCED: NonNullable<ComposeAsk["toolChoice"]> = { mode: "required" };
+export const FORCED: NonNullable<ComposeAsk["toolChoice"]> = { type: "required" };
 
 /** A turn ask over a route: the cache policy production resolves for it, and the rest as the case states. */
 export function askOf(route: PlanRoute, ask: Partial<Omit<ComposeAsk, "cache">> & { readonly params?: UserIntent }): ComposeAsk {

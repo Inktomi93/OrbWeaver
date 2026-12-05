@@ -143,7 +143,7 @@ export function createAutomationRuntimeOps<TSet>(deps: AutomationRuntimeDeps<TSe
       const resolved = deps.toolUse.resolveDrivableTools(userId, names);
       return deps.toolUse
         .toToolDefinitions(resolved)
-        .map(({ name, description, parameters }) => automationRuleToolViewSchema.parse({ name, description, parameters }));
+        .map(({ name, description, inputSchema }) => automationRuleToolViewSchema.parse({ name, description, parameters: inputSchema }));
     },
   };
 }

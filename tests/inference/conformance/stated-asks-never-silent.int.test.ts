@@ -6,17 +6,18 @@
 // route cannot carry, the one-call-at-a-time switch on each route, and a continuation a route cannot make.
 import type { Capability, DeclaredCapability } from "@orb/contracts/inference";
 import { declaredCapabilitySchema, WARNING_CODE } from "@orb/contracts/inference";
-import type { ChatHistoryMessage, WireTool } from "@orb/inference";
+import type { ChatHistoryMessage, ChatTool } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import { chatCapability, driveChat } from "./runtime.fixtures.ts";
 
 const EXAMPLE = "lantern-under-the-stairs";
 
-const TOOL: WireTool = {
+const TOOL: ChatTool = {
+  type: "function",
   name: "lookup",
   description: "Look one thing up.",
-  parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
-  inputExamples: [{ query: EXAMPLE }],
+  inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
+  inputExamples: [{ input: { query: EXAMPLE } }],
 };
 
 const SCRIPT = { deltas: ["done"], stop: "stop", tokensIn: 9, tokensOut: 2 } as const;

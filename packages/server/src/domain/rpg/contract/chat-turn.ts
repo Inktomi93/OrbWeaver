@@ -23,14 +23,14 @@ import type {
 } from "@orb/contracts/chat";
 import type { CancelStateRoundsOp } from "@orb/contracts/rpg";
 import type { StatementToken } from "@orb/db/wiring";
-import type { Resolved, ToolCallInput, WireTool } from "@orb/inference";
+import type { ChatTool, Resolved, ToolCallInput } from "@orb/inference";
 
 /** The completed turn's facts with the runtime values rpg's post-commit round runs on. */
 export type RpgTurnContext = RpgTurnRuntime<Resolved<"chat">, ToolCallInput, AbortSignal>;
 
 /** What a game turn's gather returns to chat: the data contribution plus the terminal tools chat mounts on this
  *  turn and never executes. */
-export type RpgGatherResult = RpgGatherWithTools<WireTool>;
+export type RpgGatherResult = RpgGatherWithTools<ChatTool>;
 
 /** The ops rpg exposes to chat's turn, room and handoff seams (D58). Each is principal-free (chat gated the caller)
  *  and a byte-identical no-op for a non-game chat. */

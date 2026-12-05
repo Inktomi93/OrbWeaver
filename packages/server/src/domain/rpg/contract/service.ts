@@ -62,7 +62,7 @@ import type {
 } from "@orb/contracts/rpg";
 import type { Db, rpgCheckpoints, rpgGames, rpgJournal, rpgSheets, rpgSnapshots, rpgTurnToolCalls } from "@orb/db";
 import type { DbAssemblyInput, StatementToken } from "@orb/db/wiring";
-import type { WireTool } from "@orb/inference";
+import type { ChatTool } from "@orb/inference";
 import type {
   CharacterHandle,
   CharacterId,
@@ -478,7 +478,7 @@ type RpgBuildFoldedTurn = (input: {
    *  and the round it replaces must teach one vocabulary, and this is what makes that structural. `{}` ⇒ every
    *  slot resolves to its shipped default (byte-identical to pre-PROSE-1). */
   readonly prose: ProseOverrides;
-}) => Promise<{ readonly tools: readonly WireTool[]; readonly reconcileNote: string | null }>;
+}) => Promise<{ readonly tools: readonly ChatTool[]; readonly reconcileNote: string | null }>;
 
 /** R1 — fold the character turn's co-emitted TERMINAL tool calls into the SAME `RpgStateDelta` the dedicated
  *  rounds produce, with NO model call of its own (the calls were already paid for by the narrative turn). The

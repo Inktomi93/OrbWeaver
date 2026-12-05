@@ -93,11 +93,9 @@ export const MESSAGE_MACRO_BUDGET_OP_CODE = "message_macro_budget" as const;
  *    OR provider re-validates it and strips entries whose signature is missing, so round-tripping the exact
  *    bytes is the whole contract. `JsonValue` (not `unknown`) keeps it serializable and re-parsable.
  *
- *  HOMED HERE, beside the variant DTO whose `reasoning_parts` column persists them, rather than in `bus.ts`
- *  where the content-part union lives: this module also owns {@link chatReasoningPartSchema}, the read seam
- *  for that column, and the import may only run bus → messages (bus already reads `MessageView`; the reverse
- *  is a cycle three gates refuse). `bus.ts` imports {@link ChatReasoningPart} as the `ChatContentPart`
- *  reasoning arm, so there is still exactly ONE spelling of the shape.
+ *  HOMED HERE, beside the variant DTO whose `reasoning_parts` column persists them: this module also owns
+ *  {@link chatReasoningPartSchema}, the read seam for that column. This is the RECORD shape; the prompt part a
+ *  tool loop replays is the AI SDK's reasoning part, built from it by `reasoningPart` in the inference contract.
  *
  *  DELIBERATELY NOT ON `MessageView`: the parts are HOST-SIDE replay material, not a render surface, and a
  *  signature / encrypted-reasoning blob has no business crossing to a browser. The assembly reads them
@@ -108,9 +106,9 @@ export interface ReasoningPartMeta {
   readonly openrouter?: { readonly reasoningDetails: readonly JsonValue[] } | undefined;
 }
 
-/** The model's own THINKING as one content part — the `reasoning` arm of `ChatContentPart` (which references
- *  this type rather than re-spelling it). Content, not display: the rendered reasoning a user reads is the
- *  variant's `reasoning` string. `text` may be EMPTY — a redacted thinking block is provenance only. */
+/** The model's own THINKING as one stored block, the record a replayed reasoning part is built from. Content, not
+ *  display: the rendered reasoning a user reads is the variant's `reasoning` string. `text` may be EMPTY — a
+ *  redacted thinking block is provenance only. */
 export interface ChatReasoningPart {
   readonly type: "reasoning";
   readonly text: string;

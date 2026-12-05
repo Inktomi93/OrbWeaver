@@ -104,11 +104,11 @@ const CHILD_HANDLERS: Readonly<Record<ChildKind, (visit: ChildVisit) => void>> =
 
 /** A tool's parameter branches (one, or one per `oneOf` arm — the per-actor tracker split), each with its leaves
  *  keyed by field path. Map-keyed, so a model-sent `constructor` or `toString` finds nothing. */
-function toolBranches(tool: Pick<RpgStateRoundTool, "parameters">): {
+function toolBranches(tool: Pick<RpgStateRoundTool, "inputSchema">): {
   readonly branches: readonly ReadonlyMap<string, PatchLeaf>[];
 } {
-  const arms = unionArms(tool.parameters);
-  const roots = arms !== null && arms.length > 0 ? arms : [tool.parameters];
+  const arms = unionArms(tool.inputSchema);
+  const roots = arms !== null && arms.length > 0 ? arms : [tool.inputSchema];
   const branches = roots.map((root) => {
     const leaves: PatchLeaf[] = [];
     collectLeaves(root, { segments: [], arrayAt: null }, leaves);
@@ -118,7 +118,7 @@ function toolBranches(tool: Pick<RpgStateRoundTool, "parameters">): {
 }
 
 // Every field path a tool's patch entries may name, in schema order, across its branches.
-function patchFieldPaths(tool: Pick<RpgStateRoundTool, "parameters">): readonly string[] {
+function patchFieldPaths(tool: Pick<RpgStateRoundTool, "inputSchema">): readonly string[] {
   return [...new Set(toolBranches(tool).branches.flatMap((branch) => [...branch.keys()]))];
 }
 
@@ -182,7 +182,7 @@ function mergedHint(path: string, branches: readonly ReadonlyMap<string, PatchLe
 /** A tool's field paths as the prompt teaches them: each path, with the values it accepts where they are closed or
  *  numeric, merged across per-actor branches. The grammar cannot carry these (every value is text), so the prompt
  *  carries them. */
-export function describePatchFields(tool: Pick<RpgStateRoundTool, "parameters">): readonly string[] {
+export function describePatchFields(tool: Pick<RpgStateRoundTool, "inputSchema">): readonly string[] {
   const { branches } = toolBranches(tool);
   const owners = branchOwners(branches);
   return patchFieldPaths(tool).map((path) => {
@@ -257,7 +257,7 @@ function shapeValue(node: SchemaNode, raw: string): unknown {
 
 /** A tool's writable leaves by field path, across its per-actor branches (they share paths and types and differ only
  *  in per-round enums, which the shared parse never sees). Map-keyed, so a model-sent `constructor` finds nothing. */
-function toolLeaves(tool: Pick<RpgStateRoundTool, "parameters">): ReadonlyMap<string, PatchLeaf> {
+function toolLeaves(tool: Pick<RpgStateRoundTool, "inputSchema">): ReadonlyMap<string, PatchLeaf> {
   const leaves = new Map<string, PatchLeaf>();
   for (const branch of toolBranches(tool).branches) {
     for (const [path, leaf] of branch) {

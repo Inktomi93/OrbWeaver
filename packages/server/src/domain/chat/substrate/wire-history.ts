@@ -31,11 +31,21 @@
 // row's thinking. The later replies' thinking never reaches the model, and nothing reports it. One message
 // holding every reply's thinking is refused on both OpenRouter endpoints (OR-9, the OpenRouter probe).
 
-import type { ChatContentPart, ChatReasoningPart, ContentClassPolicy, ContentSignatures, MessageView, ToolCallRecord } from "@orb/contracts/chat";
+import type { ChatReasoningPart, ContentClassPolicy, ContentSignatures, MessageView, ToolCallRecord } from "@orb/contracts/chat";
 import { CONTENT_CLASS_POLICY } from "@orb/contracts/chat";
 import type { PassageCounter } from "@orb/contracts/inference";
-import type { ChatHistoryMessage, GeneratedImage, ToolCallInput, WireMeta } from "@orb/inference";
-import { cacheDepthCovering, rowIndexAtCacheDepth, toolCallPart, toolResultRow } from "@orb/inference";
+import type { AssistantContentPart, ChatHistoryMessage, GeneratedImage, HistoryRow, ToolCallInput, UserContentPart, WireMeta } from "@orb/inference";
+import {
+  cacheDepthCovering,
+  mediaPart,
+  reasoningPart,
+  rowIndexAtCacheDepth,
+  textPart,
+  thoughtSignatureOf,
+  toolCallPart,
+  toolResultRow,
+  toolResultText,
+} from "@orb/inference";
 import type { ContentImageRef, ContentSpan, ContentSpanKind } from "@orb/kit/content";
 import { cardWireStub, contentSpanRaw, modelPanels, tokenizeContent } from "@orb/kit/content";
 import type { AssetId, MessageId } from "@orb/kit/ids";
@@ -289,7 +299,7 @@ function windowed(canonCards: readonly ContentSpan[], keepLastX: number | undefi
   return canonCards.slice(Math.floor(overflow / keepLastX) * keepLastX);
 }
 
-type WirePartResult = ChatContentPart | { droppedAlt: string; droppedMedia: ResolvedMediaRef["media"] } | null;
+type WirePartResult = AssistantContentPart | { droppedAlt: string; droppedMedia: ResolvedMediaRef["media"] } | null;
 type WireClass = ContentClassPolicy["wire"];
 type KindsWithWire<W extends WireClass> = {
   readonly [K in ContentSpanKind]: (typeof CONTENT_CLASS_POLICY)[K]["wire"] extends W ? K : never;
@@ -307,7 +317,7 @@ async function imageWirePart(span: Extract<ContentSpan, { readonly kind: "image"
     // DISPLAY-ONLY, unconditionally — not a capability drop, so it never flags `imageDropped` (the
     // `image_dropped` warning means "your model can't see the image you attached", and nagging it on
     // every turn of a chat whose greeting embeds a picture would be a lie).
-    return { type: "text", text: displayOnlyImageText(span.alt) };
+    return textPart(displayOnlyImageText(span.alt));
   }
   if (!(env.visionOk || env.videoOk)) {
     // Cheap short-circuit — a media-blind model must not pay asset I/O on every history re-resolve,
@@ -324,14 +334,14 @@ async function imageWirePart(span: Extract<ContentSpan, { readonly kind: "image"
   }
   const url = typeof resolved.url === "string" ? resolved.url : await resolved.url();
   if (resolved.media === "video") {
-    return { type: "video", url };
+    return mediaPart({ kind: "video", url });
   }
   const assetId = span.ref.kind === "asset" ? span.ref.assetId : undefined;
   const signature =
     row.role === "assistant" && row.messageId !== undefined
       ? env.contentSignatures?.get(row.messageId)?.images.find((image) => image.assetId === assetId)?.thoughtSignature
       : undefined;
-  return { type: "image", url, ...(signature === undefined ? {} : { thoughtSignature: signature }) };
+  return mediaPart({ kind: "image", url }, signature);
 }
 
 /** The WIRE plane (§3.5): one handler per `wire` class of {@link CONTENT_CLASS_POLICY}, the table that picks
@@ -343,10 +353,10 @@ const WIRE_CLASS_HANDLERS: { readonly [W in WireClass]: WireClassHandler<W> } = 
   // The stored bytes: hidden and directive bytes ride so the model remembers its own lie and the true event.
   full: (span) => {
     const raw = contentSpanRaw(span);
-    return raw.length > 0 ? { type: "text", text: raw } : null;
+    return raw.length > 0 ? textPart(raw) : null;
   },
   // The reader keeps the rich card forever; the model gets the deterministic stub outside the M2 keep-last-X window.
-  stub: (span, env) => ({ type: "text", text: env.fullCards.has(span) ? span.raw : cardWireStub(span.title) }),
+  stub: (span, env) => textPart(env.fullCards.has(span) ? span.raw : cardWireStub(span.title)),
   // A CYOA fence must not re-pile unselected options into context on later turns.
   drop: (span, env, row) => (span.kind === "image" ? imageWirePart(span, env, row) : null),
 };
@@ -386,7 +396,7 @@ async function toContentParts(
   spans: readonly ContentSpan[],
   env: WirePartsEnv,
   row: WireRowFacts,
-): Promise<{ parts: ChatContentPart[]; imageDropped: boolean; videoDropped: boolean; source: ResolvedSpanParts }> {
+): Promise<{ parts: AssistantContentPart[]; imageDropped: boolean; videoDropped: boolean; source: ResolvedSpanParts }> {
   const resolved = await Promise.all(spans.map((span) => spanToWirePart(span, env, row)));
   return { ...joinedParts(resolved), source: { spans, resolved } };
 }
@@ -396,8 +406,8 @@ interface ResolvedSpanParts {
   readonly resolved: readonly WirePartResult[];
 }
 
-function joinedParts(resolved: readonly WirePartResult[]): { parts: ChatContentPart[]; imageDropped: boolean; videoDropped: boolean } {
-  const parts: ChatContentPart[] = [];
+function joinedParts(resolved: readonly WirePartResult[]): { parts: AssistantContentPart[]; imageDropped: boolean; videoDropped: boolean } {
+  const parts: AssistantContentPart[] = [];
   let mergeBlocked = false;
   const droppedMedia: DroppedMedia[] = [];
   for (const r of resolved) {
@@ -413,7 +423,7 @@ function joinedParts(resolved: readonly WirePartResult[]): { parts: ChatContentP
     }
     const prev = parts.at(-1);
     if (!mergeBlocked && r.type === "text" && prev !== undefined && prev.type === "text") {
-      parts[parts.length - 1] = { type: "text", text: prev.text + r.text };
+      parts[parts.length - 1] = textPart(prev.text + r.text);
       continue;
     }
     mergeBlocked = false;
@@ -421,7 +431,7 @@ function joinedParts(resolved: readonly WirePartResult[]): { parts: ChatContentP
   }
   if (parts.length === 0) {
     // Only substitute a placeholder when a drop emptied the row; a genuinely empty body keeps its empty text part.
-    parts.push({ type: "text", text: droppedMedia.length > 0 ? droppedMediaPlaceholder(droppedMedia) : "" });
+    parts.push(textPart(droppedMedia.length > 0 ? droppedMediaPlaceholder(droppedMedia) : ""));
   }
   return {
     parts,
@@ -456,11 +466,11 @@ interface WireRow {
  *  ONLY ASSISTANT ROWS, and only rows that already carry something: a row whose body converted to nothing is
  *  about to be dropped (`dropEmptyWireRows`), and prepending thinking to it would resurrect a row the model
  *  never wrote as an assistant turn made of pure thinking — which every converter refuses. */
-function carryReasoningParts(parts: readonly ChatContentPart[], stored: readonly ChatReasoningPart[] | undefined): readonly ChatContentPart[] {
+function carryReasoningParts(parts: readonly AssistantContentPart[], stored: readonly ChatReasoningPart[] | undefined): readonly AssistantContentPart[] {
   if (stored === undefined || stored.length === 0 || isEmptyPartList(parts)) {
     return parts;
   }
-  return [...stored, ...parts];
+  return [...stored.map(reasoningPart), ...parts];
 }
 
 /** The wire text a row costs the model — prose, reasoning, and replayed tool payloads.
@@ -474,25 +484,68 @@ function carryReasoningParts(parts: readonly ChatContentPart[], stored: readonly
  *  it was fitted to. Its opaque provenance (an Anthropic signature, an encrypted-reasoning blob) is not
  *  priceable from here and is not estimated — absence over a fabricated number, the same posture as the
  *  economics fields. */
-function wireCostText(parts: readonly ChatContentPart[]): string {
+function wireCostText(parts: readonly AssistantContentPart[]): string {
   return parts.flatMap(wirePartCost).join("");
 }
 
-function wirePartCost(p: ChatContentPart): readonly string[] {
+// A tool call costs the arguments the converter re-serializes from its `input`, which is what the provider bills.
+function wirePartCost(p: AssistantContentPart): readonly string[] {
   switch (p.type) {
     case "text":
     case "reasoning":
       return [p.text];
     case "tool-call":
-      return [p.name, p.toolCallId, p.arguments];
+      return [p.toolName, p.toolCallId, JSON.stringify(p.input)];
     case "tool-result":
-      return [p.toolCallId, p.content];
-    case "image":
-    case "video":
+      return [p.toolCallId, toolResultText(p)];
+    case "file":
+    case "reasoning-file":
+    case "custom":
       return [];
     default: {
       const exhausted: never = p;
       throw new Error(`unhandled content part ${JSON.stringify(exhausted)}`);
+    }
+  }
+}
+
+/** The wire text one built row costs: a system row's string, a tool row's results, every other row's parts. */
+function rowCostText(row: ChatHistoryMessage): string {
+  switch (row.role) {
+    case "system":
+      return row.content;
+    case "tool":
+      return row.content.flatMap((part) => (part.type === "tool-result" ? [part.toolCallId, toolResultText(part)] : [])).join("");
+    case "user":
+    case "assistant":
+      return wireCostText(row.content);
+    default: {
+      const exhausted: never = row;
+      throw new Error(`unhandled history row ${JSON.stringify(exhausted)}`);
+    }
+  }
+}
+
+/** What a shaped row states besides its role and parts. */
+type RowFacts = Pick<ChatHistoryMessage, "name" | "wireMeta" | "toolExchange">;
+
+function isUserPart(part: AssistantContentPart): part is UserContentPart {
+  return part.type === "text" || part.type === "file";
+}
+
+/** A converted row's parts as the SDK message of its role. A system row's text is its string, and a user row keeps the
+ *  parts a user message carries: the reasoning a fold re-roled to `user` never rides as the user speaking. */
+function historyRow(role: ShapedHistoryRow["role"], parts: readonly AssistantContentPart[], facts: RowFacts): ChatHistoryMessage {
+  switch (role) {
+    case "system":
+      return { ...facts, role, content: parts.map((part) => (part.type === "text" ? part.text : "")).join("") };
+    case "user":
+      return { ...facts, role, content: parts.filter(isUserPart) };
+    case "assistant":
+      return { ...facts, role, content: [...parts] };
+    default: {
+      const exhausted: never = role;
+      throw new Error(`unhandled history role ${JSON.stringify(exhausted)}`);
     }
   }
 }
@@ -513,7 +566,7 @@ export function replayToolMessageIds(canon: readonly MessageView[], toolsOk: boo
 }
 
 function replayToolRows(
-  row: ChatHistoryMessage,
+  row: { readonly role: ShapedHistoryRow["role"]; readonly facts: RowFacts; readonly parts: readonly AssistantContentPart[] },
   records: readonly ToolCallRecord[],
   options: {
     readonly canonical: string;
@@ -525,7 +578,7 @@ function replayToolRows(
   },
 ): ChatHistoryMessage[] {
   const { canonical, signatures, shapedContent, source } = options;
-  const thinking = row.content.filter((part) => part.type === "reasoning");
+  const thinking = row.parts.filter((part) => part.type === "reasoning");
   const origin = shapedContent.indexOf(canonical);
   const exact = canonical.length > 0 && origin !== -1;
   const groups = Map.groupBy(records, (record, index) => `${record.turnId ?? "legacy"}:${record.exchangeOrdinal ?? record.callOrdinal ?? index}`);
@@ -542,18 +595,20 @@ function replayToolRows(
     row.role === "assistant" ? signatures : undefined,
   );
   if (!isEmptyPartList(remaining) && remaining.length > 0) {
-    output.push({ ...row, content: [...thinking, ...remaining] });
+    output.push(historyRow(row.role, [...thinking, ...remaining], row.facts));
   }
   return output;
 }
 
 function replayToolBatch(
-  row: ChatHistoryMessage,
+  row: Parameters<typeof replayToolRows>[0],
   batch: readonly ToolCallRecord[],
   options: Parameters<typeof replayToolRows>[2] & { readonly origin: number; readonly exact: boolean; readonly start: number },
-): { readonly parts: readonly ChatContentPart[]; readonly end: number } {
+): { readonly parts: readonly AssistantContentPart[]; readonly end: number } {
   const { signatures, allRecords, source } = options;
-  const parts: ChatContentPart[] = options.carryToolReasoning ? [...(toolProvenance(batch[0], signatures, allRecords)?.reasoningParts ?? [])] : [];
+  const parts: AssistantContentPart[] = options.carryToolReasoning
+    ? (toolProvenance(batch[0], signatures, allRecords)?.reasoningParts ?? []).map(reasoningPart)
+    : [];
   const proseSignatures = row.role === "assistant" ? signatures : undefined;
   let consumed = options.start;
   for (const record of batch) {
@@ -591,7 +646,7 @@ export function receivedToolExchangeMessages(input: {
       ordinal: call.partOrdinal ?? images.length + index,
     })),
   ].toSorted((a, b) => a.ordinal - b.ordinal);
-  const parts: ChatContentPart[] = [...input.reasoning];
+  const parts: AssistantContentPart[] = input.reasoning.map(reasoningPart);
   const signatures: ContentSignatures = { text: [...(input.economics?.textSignatures ?? [])], images: [] };
   let cursor = 0;
   for (const event of events) {
@@ -602,13 +657,13 @@ export function receivedToolExchangeMessages(input: {
   return [{ role: "assistant", toolExchange: true, content: parts }, ...input.records.map((record) => toolResultRow(record, { materialized: true }))];
 }
 
-function receivedProse(text: string, signatures: ContentSignatures): readonly ChatContentPart[] {
-  return text.length === 0 ? [] : replayTextSignatures([{ type: "text", text }], signatures);
+function receivedProse(text: string, signatures: ContentSignatures): readonly AssistantContentPart[] {
+  return text.length === 0 ? [] : replayTextSignatures([textPart(text)], signatures);
 }
 
-function generatedReplyImagePart(image: GeneratedImage): ChatContentPart | null {
+function generatedReplyImagePart(image: GeneratedImage): AssistantContentPart | null {
   const url = image.url ?? (image.mediaType !== undefined ? `data:${image.mediaType};base64,${image.base64}` : undefined);
-  return url === undefined ? null : { type: "image", url, ...(image.thoughtSignature === undefined ? {} : { thoughtSignature: image.thoughtSignature }) };
+  return url === undefined ? null : mediaPart({ kind: "image", url }, image.thoughtSignature);
 }
 
 function resolvedBetween(source: ResolvedSpanParts, from: number, to: number): readonly WirePartResult[] {
@@ -619,26 +674,26 @@ function resolvedBetween(source: ResolvedSpanParts, from: number, to: number): r
     const part = source.resolved[index] ?? null;
     if (part !== null && "type" in part && part.type === "text" && part.text === contentSpanRaw(span)) {
       const text = part.text.slice(Math.max(0, from - start), Math.min(part.text.length, to - start));
-      return start < to && cursor > from && text.length > 0 ? [{ type: "text", text }] : [];
+      return start < to && cursor > from && text.length > 0 ? [textPart(text)] : [];
     }
     return start >= from && start < to ? [part] : [];
   });
 }
 
-function replayProseBetween(source: ResolvedSpanParts, from: number, to: number, signatures: ContentSignatures | undefined): readonly ChatContentPart[] {
+function replayProseBetween(source: ResolvedSpanParts, from: number, to: number, signatures: ContentSignatures | undefined): readonly AssistantContentPart[] {
   const parts = replayTextSignatures(joinedParts(resolvedBetween(source, from, to)).parts, signatures);
   return isEmptyPartList(parts) ? [] : parts;
 }
 
-function pushToolCallFrame(output: ChatHistoryMessage[], row: ChatHistoryMessage, parts: readonly ChatContentPart[]): void {
+function pushToolCallFrame(output: ChatHistoryMessage[], row: Parameters<typeof replayToolRows>[0], parts: readonly AssistantContentPart[]): void {
   if (row.role === "assistant") {
     // The stored row's own prose stays counted (SHAPE saw it); the frame materialized here does not.
-    output.push({ ...row, toolExchange: true, content: parts });
+    output.push(historyRow("assistant", parts, { ...row.facts, toolExchange: true }));
     return;
   }
   const prose = parts.filter((part) => part.type !== "tool-call" && part.type !== "reasoning");
   if (prose.length > 0) {
-    output.push({ ...row, content: prose });
+    output.push(historyRow(row.role, prose, row.facts));
   }
   output.push({ role: "assistant", toolExchange: true, content: parts.filter((part) => part.type === "tool-call") });
 }
@@ -662,14 +717,25 @@ function toolProvenance(
   return legacy.length === occurrences.length ? legacy[occurrences.indexOf(record)] : undefined;
 }
 
-function withToolReplay(wire: WireRow, h: ShapedHistoryRow, env: Parameters<typeof buildWireHistory>[0], source: ResolvedSpanParts): WireRow {
+// The row as projected, beside the role, facts and parts a tool replay rebuilds it from.
+interface ProjectedRow {
+  readonly wire: WireRow;
+  readonly converted: Parameters<typeof replayToolRows>[0];
+}
+
+function withToolReplay(
+  { wire, converted }: ProjectedRow,
+  h: ShapedHistoryRow,
+  env: Parameters<typeof buildWireHistory>[0],
+  source: ResolvedSpanParts,
+): WireRow {
   const stored = h.messageId === undefined ? undefined : env.canon.find((message) => message.id === h.messageId);
   const records = env.toolsOk === true && stored?.role === "assistant" ? replayableToolCalls(stored.toolCalls) : [];
   if (records.length === 0) {
     return wire;
   }
   const signatures = h.messageId === undefined ? undefined : env.contentSignaturesByMessage?.get(h.messageId);
-  const replay = replayToolRows(wire.row, records, {
+  const replay = replayToolRows(converted, records, {
     canonical: stored?.content ?? "",
     shapedContent: h.content,
     source,
@@ -677,7 +743,7 @@ function withToolReplay(wire: WireRow, h: ShapedHistoryRow, env: Parameters<type
     allRecords: stored?.toolCalls ?? [],
     carryToolReasoning: env.carryToolReasoning === true && h.role === "assistant",
   });
-  const content = replay.map((message) => wireCostText(message.content)).join("");
+  const content = replay.map(rowCostText).join("");
 
   return {
     ...wire,
@@ -688,7 +754,7 @@ function withToolReplay(wire: WireRow, h: ShapedHistoryRow, env: Parameters<type
 }
 
 function extraFrameTokens(frames: readonly ChatHistoryMessage[], content: string): number {
-  return frames.reduce((sum, frame) => sum + historyTurnTokens({ content: wireCostText(frame.content) }), 0) - historyTurnTokens({ content });
+  return frames.reduce((sum, frame) => sum + historyTurnTokens({ content: rowCostText(frame) }), 0) - historyTurnTokens({ content });
 }
 
 /** The REQUEST-step history build: tokenize each shaped row ONCE, resolve the keep-last-X card window over
@@ -782,19 +848,18 @@ export async function buildWireHistory(
         h.role === "assistant" && h.messageId !== undefined ? replayTextSignatures(bodyParts, env.contentSignaturesByMessage?.get(h.messageId)) : bodyParts;
       const parts =
         h.role === "assistant" && h.messageId !== undefined ? carryReasoningParts(signedParts, env.reasoningByMessage.get(h.messageId)) : signedParts;
-      const row: ChatHistoryMessage = {
-        role: h.role,
-        content: parts,
+      const facts: RowFacts = {
         ...(h.name === undefined ? {} : { name: h.name }),
         ...(h.turnScoped === true ? { wireMeta: TURN_SCOPED } : {}),
       };
+      const row = historyRow(h.role, parts, facts);
       const costRow: ShapedHistoryRow = {
         role: h.role,
         content: wireCostText(parts),
         ...(h.name === undefined ? {} : { name: h.name }),
         messageId: h.messageId,
       };
-      return withToolReplay({ row, costRow, imageDropped, videoDropped }, h, env, source);
+      return withToolReplay({ wire: { row, costRow, imageDropped, videoDropped }, converted: { role: h.role, facts, parts } }, h, env, source);
     }),
   );
 }
@@ -802,12 +867,29 @@ export async function buildWireHistory(
 /** A converted row that carries NOTHING for the provider: one empty text part, which is what
  *  `toContentParts` emits when every span was `wire:"drop"`ped and no media drop left a placeholder. */
 function isEmptyWireRow(wire: WireRow): boolean {
-  return (wire.prefixRows?.length ?? 0) === 0 && isEmptyPartList(wire.row.content);
+  return (wire.prefixRows?.length ?? 0) === 0 && isEmptyRow(wire.row);
+}
+
+// A system row converts to its string, so its empty form is the empty string.
+function isEmptyRow(row: ChatHistoryMessage): boolean {
+  switch (row.role) {
+    case "system":
+      return row.content.length === 0;
+    case "user":
+    case "assistant":
+      return isEmptyPartList(row.content);
+    case "tool":
+      return false;
+    default: {
+      const exhausted: never = row;
+      throw new Error(`unhandled history row ${JSON.stringify(exhausted)}`);
+    }
+  }
 }
 
 /** The part-list half of {@link isEmptyWireRow}, so the §8.8 carry can ask the same question BEFORE the row
  *  exists (it must not resurrect a would-be-dropped row as a turn made of pure thinking). */
-function isEmptyPartList(parts: readonly ChatContentPart[]): boolean {
+function isEmptyPartList(parts: readonly AssistantContentPart[]): boolean {
   return parts.length === 1 && parts[0]?.type === "text" && parts[0].text.length === 0;
 }
 
@@ -847,11 +929,10 @@ function withNewChatMarkerAtHead(kept: readonly WireRow[], marker: NonNullable<N
   if (head !== undefined && opening?.role === "user" && marker.mergeSeparator !== null) {
     const lead = `${marker.content}${marker.mergeSeparator}`;
     const [first, ...parts] = opening.content;
-    const content: ChatContentPart[] =
-      first?.type === "text" && first.thoughtSignature === undefined
-        ? [{ type: "text", text: lead + first.text }, ...parts]
-        : [{ type: "text", text: lead }, ...opening.content];
-    const frames = [...(head.prefixRows ?? []), head.row].map((frame, index) => (index === 0 ? { ...frame, content } : frame));
+    const content: UserContentPart[] =
+      first?.type === "text" && thoughtSignatureOf(first) === undefined ? [textPart(lead + first.text), ...parts] : [textPart(lead), ...opening.content];
+    const opened: HistoryRow<"user"> = { ...opening, content };
+    const frames = [opened, ...[...(head.prefixRows ?? []), head.row].slice(1)];
     const costContent = lead + head.costRow.content;
     const merged: WireRow = {
       ...head,
@@ -861,7 +942,7 @@ function withNewChatMarkerAtHead(kept: readonly WireRow[], marker: NonNullable<N
     };
     return kept.map((wire, index) => (index === at ? merged : wire));
   }
-  const row: ChatHistoryMessage = { role: "user", content: [{ type: "text", text: marker.content }] };
+  const row: ChatHistoryMessage = { role: "user", content: [textPart(marker.content)] };
   return [{ row, costRow: { role: "user", content: marker.content, messageId: undefined }, imageDropped: false, videoDropped: false }, ...kept];
 }
 
@@ -901,7 +982,7 @@ async function measuredRows(rows: WireRow[], measure: MeasurePassage | undefined
     const frames = [...(wire.prefixRows ?? []), wire.row];
     let passageTokens = 0;
     for (const frame of frames) {
-      passageTokens += await measure(wireCostText(frame.content));
+      passageTokens += await measure(rowCostText(frame));
     }
     const extraTokens = (frames.length - 1) * historyTurnTokens({ content: "" });
     result.push({ ...wire, costRow: { ...wire.costRow, passageTokens, extraTokens } });
@@ -1114,11 +1195,11 @@ function wireCostRows(converted: readonly WireRow[]): ShapedHistoryRow[] {
 }
 
 /** Signed boundaries must cover a complete canonical text run; edits cannot acquire a signature by substring. */
-function replayTextSignatures(parts: readonly ChatContentPart[], signatures: ContentSignatures | undefined): readonly ChatContentPart[] {
+function replayTextSignatures(parts: readonly AssistantContentPart[], signatures: ContentSignatures | undefined): readonly AssistantContentPart[] {
   if (signatures === undefined) {
     return parts;
   }
-  return parts.flatMap((part): readonly ChatContentPart[] => {
+  return parts.flatMap((part): readonly AssistantContentPart[] => {
     if (part.type !== "text") {
       return [part];
     }
@@ -1131,15 +1212,9 @@ function replayTextSignatures(parts: readonly ChatContentPart[], signatures: Con
     const before = part.text.slice(0, start);
     const after = part.text.slice(start + text.length);
     return [
-      ...(before.length === 0 ? [] : [{ type: "text" as const, text: before }]),
-      ...matched.map(
-        (item): ChatContentPart => ({
-          type: "text",
-          text: item.text,
-          ...(item.thoughtSignature === undefined ? {} : { thoughtSignature: item.thoughtSignature }),
-        }),
-      ),
-      ...(after.length === 0 ? [] : [{ type: "text" as const, text: after }]),
+      ...(before.length === 0 ? [] : [textPart(before)]),
+      ...matched.map((item) => textPart(item.text, item.thoughtSignature)),
+      ...(after.length === 0 ? [] : [textPart(after)]),
     ];
   });
 }

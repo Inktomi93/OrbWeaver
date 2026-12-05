@@ -1,7 +1,7 @@
 // Native session membership comes from actual canon, resolution, Query and the connection-owned writer.
 import { declaredCapabilitySchema } from "@orb/contracts/inference";
-import type { ChatResult, Resolved } from "@orb/inference";
-import { toChatRequest } from "@orb/inference";
+import type { ChatHistoryMessage, ChatResult, Resolved } from "@orb/inference";
+import { textPart, toChatRequest } from "@orb/inference";
 import type { ChatId, UserConnectionId } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { seedCorpusAccount } from "./corpus-auth.ts";
@@ -78,10 +78,10 @@ export async function seedCorpusSdkSessions(root: ServerTestHarness, wire: Retur
   const captured = (chatId: ChatId, connectionId = connection.id): ReturnType<typeof captureSdkSessionRows> =>
     captureSdkSessionRows(root.db, chatId, connectionId);
   const runCanon = async (chatId: ChatId, connectionId = connection.id): Promise<ChatResult> => {
-    const history = (await caller.chat.listMessages({ chatId })).messages.map((message) => ({
-      role: message.role,
-      content: [{ type: "text" as const, text: message.content }],
-    }));
+    const history = (await caller.chat.listMessages({ chatId })).messages.map(
+      (message): ChatHistoryMessage =>
+        message.role === "system" ? { role: "system", content: message.content } : { role: message.role, content: [textPart(message.content)] },
+    );
     return await root.app.runtime.executor.runChatTurn(
       toChatRequest({
         signal: new AbortController().signal,

@@ -6,7 +6,7 @@
 import type { ChatApi } from "@orb/contracts/inference";
 import type { ChatId } from "@orb/kit/ids";
 import type { ProviderExecutor } from "../contract/backend.ts";
-import type { ChatRequest, ForcedToolRoundInput, StructuredChatInput, ToolChoice, WireTool } from "../contract/chat.ts";
+import type { ChatRequest, ChatTool, ForcedToolRoundInput, LanguageModelV4ToolChoice, StructuredChatInput } from "../contract/chat.ts";
 import { ProviderError } from "../contract/errors.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import { planStructuredFor } from "../plan/structured.ts";
@@ -17,7 +17,7 @@ import { sideGenChatRequest, sideGenReplyOf } from "./side-gen.ts";
 
 /** A forced round's demand: the model answers with calls, never prose. The tools planner sends it as `auto` where
  *  the model rejects forced tool use, and says so. */
-const FORCED_TOOL_CHOICE: ToolChoice = { mode: "required" };
+const FORCED_TOOL_CHOICE: LanguageModelV4ToolChoice = { type: "required" };
 
 /** The request arm a forced round rides per chat api, `null` where there is none — a mapped Record, so a new
  *  `CHAT_APIS` member is a missing key here and fails `tsc`. The Agent SDK mounts tools as an MCP server it
@@ -40,7 +40,7 @@ export function carriesForcedToolRound(connection: Resolved<"chat">): boolean {
 
 /** The forced round's request with no turn behind it, for asking where the round would go: the tools and the forced
  *  choice are the round's own, and the history is one empty user row. */
-function probeForcedRound(connection: Resolved<"chat">, tools: readonly WireTool[]): ChatRequest | null {
+function probeForcedRound(connection: Resolved<"chat">, tools: readonly ChatTool[]): ChatRequest | null {
   const api = connection.api === null ? null : FORCED_TOOL_ROUND[connection.api];
   return api === null
     ? null
@@ -57,7 +57,7 @@ function probeForcedRound(connection: Resolved<"chat">, tools: readonly WireTool
  *  `required` as `auto` (the model may then answer without a call), or the route or the structured plan refuses the
  *  tools outright. It judges the route the selector sends the round on, which an `auto` row may move off the first
  *  route, so a caller's fallback and the wire agree. */
-export function forcesToolRound(connection: Resolved<"chat">, tools: readonly WireTool[]): boolean {
+export function forcesToolRound(connection: Resolved<"chat">, tools: readonly ChatTool[]): boolean {
   const probe = probeForcedRound(connection, tools);
   if (probe === null) {
     return false;

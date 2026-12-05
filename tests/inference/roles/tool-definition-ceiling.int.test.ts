@@ -6,7 +6,7 @@
 // dropping a definition changes what the model can call.
 // @subject packages/inference/src/roles/executor.ts
 
-import type { ChatRequest, Resolved, WireTool } from "@orb/inference";
+import type { ChatRequest, ChatTool, Resolved } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
@@ -15,7 +15,7 @@ import { createRuntimeRoot, generationCapability, wireConnection } from "./runti
 
 const USER_LINE = { role: "user" as const, content: [{ type: "text" as const, text: "Hello." }] };
 
-const WIRE_TOOL = (name: string): WireTool => ({ name, description: `${name} tool.`, parameters: { type: "object", properties: {} } });
+const WIRE_TOOL = (name: string): ChatTool => ({ type: "function", name, description: `${name} tool.`, inputSchema: { type: "object", properties: {} } });
 
 /** A turn that ends at once: one content delta, one finish frame, usage on the last. */
 function immediateReply(): Response {
@@ -54,7 +54,7 @@ function requestOf(connection: Resolved<"chat">, count: number): ChatRequest {
     systemPrompt: { static: "You are a fixture.", dynamic: "" },
     history: [USER_LINE],
     tools: Array.from({ length: count }, (_, index) => WIRE_TOOL(`t${String(index)}`)),
-    toolChoice: { mode: "auto" },
+    toolChoice: { type: "auto" },
   };
 }
 

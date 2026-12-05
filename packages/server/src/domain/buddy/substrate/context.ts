@@ -18,14 +18,13 @@
 // writes each call and result as text. The Agent SDK runs every offered tool itself and has
 // no tool choice that forbids a call, so offering the tools under such a choice is no route on every wire.
 
-import type { ChatContentPart } from "@orb/contracts/chat";
 import type { GenerationRead } from "@orb/contracts/inference";
 import { maxInputTokensOf, outputCeilingOf, windowForPreset } from "@orb/contracts/inference";
 import type { CarryReasoning } from "@orb/contracts/preset";
 import { DEFAULT_MAX_OUTPUT_TOKENS } from "@orb/contracts/preset";
 import type { BuddyBuildSpend } from "@orb/contracts/workloads";
-import type { ChatHistoryMessage } from "@orb/inference";
-import { cacheDepthCovering, toolCallPart, toolResultRow } from "@orb/inference";
+import type { AssistantContentPart, ChatHistoryMessage, LanguageModelV4ToolCallPart, UserContentPart } from "@orb/inference";
+import { cacheDepthCovering, reasoningPart, textPart, toolCallPart, toolResultRow, toolResultText } from "@orb/inference";
 import { estimateTokens, windowInputRoom } from "@orb/kit/tokens";
 import type { BuddyContextView, BuddyLoopEntry, BuddyStepUsage, BuddyTranscriptEntry } from "../contract/loop.ts";
 import { BATCH_NUDGE_AFTER, KEEP_RECENT_STEPS, reportedTokens, SMALL_WINDOW_TOKENS, TRIM_START_SHARE } from "../contract/loop.ts";
@@ -199,11 +198,11 @@ function carriedEntries(rest: readonly BuddyLoopEntry[], carry: CarryReasoning):
 function rowsOf(entry: BuddyLoopEntry): ChatHistoryMessage[] {
   switch (entry.kind) {
     case "user":
-      return [{ role: "user", content: [{ type: "text", text: entry.text }] }];
+      return [{ role: "user", content: [textPart(entry.text)] }];
     case "assistant": {
-      const content: ChatContentPart[] = [
-        ...entry.reasoning,
-        ...(entry.text === "" ? [] : [{ type: "text", text: entry.text } as const]),
+      const content: AssistantContentPart[] = [
+        ...entry.reasoning.map(reasoningPart),
+        ...(entry.text === "" ? [] : [textPart(entry.text)]),
         ...entry.calls.map((call) => toolCallPart(call, call)),
       ];
       return content.length === 0 ? [] : [{ role: "assistant", content }];
@@ -258,9 +257,9 @@ export function sendCopy(
   const history: readonly ChatHistoryMessage[] = [
     ...(compaction === undefined
       ? []
-      : [{ role: "user", content: [{ type: "text", text: compactionRowText(compaction.summary, compaction.openState) }] } as const]),
+      : [{ role: "user", content: [textPart(compactionRowText(compaction.summary, compaction.openState))] } satisfies ChatHistoryMessage]),
     ...shaped.flatMap(rowsOf),
-    ...tail.map((text) => ({ role: "user", content: [{ type: "text", text }] }) as const),
+    ...tail.map((text): ChatHistoryMessage => ({ role: "user", content: [textPart(text)] })),
   ];
   // The pin sits on the last row the record wrote, above this turn's synthetic tail. A tail line repeats byte for
   // byte only until the next turn rewrites it, so pinning one is a guaranteed wasted cache write; the depth comes
@@ -272,29 +271,62 @@ export function sendCopy(
   };
 }
 
-// A call or a result as the text a compaction turn reads in place of its tool block.
-function flatPart(part: ChatContentPart): ChatContentPart[] {
+// A call's arguments as the model wrote them: the parsed object re-serialized, or the raw string that did not parse.
+function callArguments(part: LanguageModelV4ToolCallPart): string {
+  return typeof part.input === "string" ? part.input : JSON.stringify(part.input);
+}
+
+// A call as the text a compaction turn reads in place of its tool block; reasoning is not sent.
+function flatAssistantPart(part: AssistantContentPart): AssistantContentPart[] {
   switch (part.type) {
     case "reasoning":
+    case "reasoning-file":
       return [];
     case "tool-call":
-      return [{ type: "text", text: `[called ${part.name} ${part.arguments}]` }];
+      return [textPart(`[called ${part.toolName} ${callArguments(part)}]`)];
     case "tool-result":
-      return [{ type: "text", text: `[${part.isError === true ? "failed" : "result"}: ${part.content}]` }];
+      return [textPart(flatResult(part))];
     case "text":
-    case "image":
-    case "video":
+    case "file":
+    case "custom":
       return [part];
+    default: {
+      const exhausted: never = part;
+      throw new Error(`unhandled content part ${JSON.stringify(exhausted)}`);
+    }
+  }
+}
+
+// A result as the text a compaction turn reads in place of its tool block.
+function flatResult(part: Extract<AssistantContentPart, { readonly type: "tool-result" }>): string {
+  return `[${part.output.type === "error-text" ? "failed" : "result"}: ${toolResultText(part)}]`;
+}
+
+// One row of the step copy with its tool blocks written as text. A tool row becomes the user text it reads as.
+function flatRow(message: ChatHistoryMessage): ChatHistoryMessage[] {
+  switch (message.role) {
+    case "system":
+    case "user":
+      return [message];
+    case "assistant": {
+      const content = message.content.flatMap(flatAssistantPart);
+      return content.length === 0 ? [] : [{ role: "assistant", content }];
+    }
+    case "tool": {
+      const content: UserContentPart[] = message.content.flatMap((part) => (part.type === "tool-result" ? [textPart(flatResult(part))] : []));
+      return content.length === 0 ? [] : [{ role: "user", content }];
+    }
+    default: {
+      const exhausted: never = message;
+      throw new Error(`unhandled history row ${JSON.stringify(exhausted)}`);
+    }
   }
 }
 
 /** A compaction turn's copy: the step copy with every tool block written as text and no reasoning, so the turn needs
  *  no tools on any wire. The record is unchanged. */
 export function compactionCopy(entries: readonly BuddyLoopEntry[], size: number): readonly ChatHistoryMessage[] {
-  return sendCopy(entries, size, "off").history.flatMap((message): ChatHistoryMessage[] => {
-    const content = message.content.flatMap(flatPart);
-    return content.length === 0 ? [] : [{ role: message.role === "tool" ? "user" : message.role, content }];
-  });
+  return sendCopy(entries, size, "off").history.flatMap(flatRow);
 }
 
 // A local connection has no money check: it still counts tokens, and its spend carries no money.

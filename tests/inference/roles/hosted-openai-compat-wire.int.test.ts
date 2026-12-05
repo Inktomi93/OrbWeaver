@@ -3,7 +3,7 @@
 // chosen effort out and its reasoning back, and each service's own error bodies reach a named failure.
 import type { ModelDelta, SamplerKnob } from "@orb/contracts/inference";
 import { BUILTIN_PROVIDERS, DEFAULT_SAMPLER_KEYS, primaryRoute, SAMPLER_KNOBS, WARNING_CODE } from "@orb/contracts/inference";
-import type { ProviderErrorKind } from "@orb/inference";
+import type { ChatTool, ProviderErrorKind } from "@orb/inference";
 import { MS_PER_SECOND } from "@orb/kit/time";
 import { FROZEN_AT_MS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -121,7 +121,12 @@ test("a NanoGPT turn sends the chosen effort as reasoning_effort and streams the
 
 // NanoGPT's Streaming Protocol page: "Tool calls stream via `delta.tool_calls[]`. Accumulate `function.arguments`
 // across frames for the same `tool_calls[index]`."
-const LOOKUP_TOOL = { name: "lookup", description: "Look a city up.", parameters: { type: "object", properties: { city: { type: "string" } } } };
+const LOOKUP_TOOL: ChatTool = {
+  type: "function",
+  name: "lookup",
+  description: "Look a city up.",
+  inputSchema: { type: "object", properties: { city: { type: "string" } } },
+};
 const LOOKUP_ARGUMENTS = '{"city":"Paris"}';
 
 test("a NanoGPT tool call streamed in argument pieces comes back as one call with the whole arguments", async () => {

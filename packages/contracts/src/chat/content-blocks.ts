@@ -1,6 +1,6 @@
 // @orb/contracts/chat/content-blocks — the D294, UI-Theming-and-Content §12.4 message-content RENDER model: a
 // message body is a typed SEQUENCE of content blocks (markdown / gated media / trust-tiered html-card), NOT one
-// HTML string. Distinct from the provider-send model (`ChatContentPart`, D45 — what the model receives), which
+// HTML string. Distinct from the provider-send model (the AI SDK's prompt parts, D45 — what the model receives), which
 // shares one stored asset but is the opposite direction. Also the `contentSpansToBlocks` projection off the kit
 // content-span grammar (D51), which DEGRADES, never throws.
 

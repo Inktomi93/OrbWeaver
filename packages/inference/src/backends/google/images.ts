@@ -4,12 +4,11 @@
 import type { JSONObject, JSONValue, LanguageModelV4GenerateResult } from "@ai-sdk/provider";
 import type { GenerationUsage } from "@orb/contracts/inference";
 import type { GoogleBackendDeps, ImageGenerateRequest, ImageGenerateResult } from "#contract";
-import { ProviderError } from "#contract";
+import { mediaPart, ProviderError } from "#contract";
 import type { GoogleImagePlan } from "#src/plan/media.ts";
 import { GOOGLE_IMAGES, imageNormalizerFor, imageReplyOf, requireImagePlan, toImageUrl } from "#src/plan/media.ts";
 import { providerErrorFromHttp } from "../http/error-classify.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
-import { mediaFilePart } from "../v4/prompt.ts";
 import { generationUsageOf, measuredCostOf, sdkWarnings } from "../v4/result.ts";
 import { generatedImageOf } from "../v4/stream.ts";
 import { GOOGLE_KEY, googleModelId, googleProviderFor } from "./model.ts";
@@ -51,7 +50,7 @@ export async function runGoogleGenerateImage(req: ImageGenerateRequest, deps: Go
   const imageConfig = imageConfigOf(plan, extras["imageConfig"]);
   const normalize = imageNormalizerFor(deps.imageToPng);
   try {
-    const files = await Promise.all(plan.sources.map(async (image) => mediaFilePart({ kind: "image", url: await toImageUrl(image, normalize) })));
+    const files = await Promise.all(plan.sources.map(async (image) => mediaPart({ kind: "image", url: await toImageUrl(image, normalize) })));
     const result = await googleProviderFor({ connection, deps, label, api: "generateImage" })
       .chat(googleModelId(connection.model))
       .doGenerate({

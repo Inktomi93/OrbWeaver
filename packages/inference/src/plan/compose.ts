@@ -20,7 +20,7 @@ import type {
 import { CONFLICT_ROW_IDS, describeWireSchemaViolation, WIRES } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
-import type { ToolChoice, WireTool } from "../contract/chat.ts";
+import type { ChatTool, LanguageModelV4ToolChoice } from "../contract/chat.ts";
 import type {
   AxisTraits,
   CacheTrait,
@@ -337,8 +337,8 @@ export interface ComposeAsk {
   readonly posture?: ChatPosture | undefined;
   readonly terminalToolsAttached?: boolean | undefined;
   readonly formats?: readonly ResponseFormat[] | undefined;
-  readonly tools?: readonly WireTool[] | undefined;
-  readonly toolChoice?: ToolChoice | undefined;
+  readonly tools?: readonly ChatTool[] | undefined;
+  readonly toolChoice?: LanguageModelV4ToolChoice | undefined;
   /** The delivered array ends on an assistant row that is not a tool exchange. */
   readonly endsOnAssistant: boolean;
   readonly prefillReasoning?: string | undefined;
@@ -367,7 +367,7 @@ const PERMISSIONS: { readonly [T in PermissionTrait]: readonly StructuredVehicle
 /** The fallback permissions, in preference order. */
 const FALLBACK_PERMISSIONS = ["no-forced-tool", "no-native", "no-native-or-forced-tool", "no-tool-carrier"] as const satisfies readonly PermissionTrait[];
 
-const FORCED_MODES: ReadonlySet<ToolChoice["mode"]> = new Set<ToolChoice["mode"]>(["required", "tool"]);
+const FORCED_MODES: ReadonlySet<LanguageModelV4ToolChoice["type"]> = new Set<LanguageModelV4ToolChoice["type"]>(["required", "tool"]);
 
 /** What each axis's planner proposes on wire `W`. A mapped type over the tuple, so a new axis fails `tsc` until it has
  *  an option type, a planner and a trait. */
@@ -451,7 +451,7 @@ function toolTraitOf(option: ToolsOption, plan: StructuredPlan): ToolTrait {
   if ((option.tools ?? []).length === 0 || plan.tools === undefined) {
     return "absent";
   }
-  if (plan.toolChoice !== undefined && FORCED_MODES.has(plan.toolChoice.mode)) {
+  if (plan.toolChoice !== undefined && FORCED_MODES.has(plan.toolChoice.type)) {
     return "forced";
   }
   return option.terminal ? "required" : "offered";

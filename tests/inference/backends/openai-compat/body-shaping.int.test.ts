@@ -14,6 +14,7 @@ import {
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatEvent, ChatHistoryMessage } from "@orb/inference";
+import { mediaPart, reasoningPart, toolCallPart } from "@orb/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import type { JsonObject } from "@orb/kit/json";
 import { jsonObjectSchema } from "@orb/kit/json";
@@ -410,18 +411,12 @@ test("participant names, a prior reply's image and the image detail ride the wir
     {
       role: "user",
       name: "Mira",
-      content: [
-        { type: "text", text: "Look." },
-        { type: "image", url: picture },
-      ],
+      content: [{ type: "text", text: "Look." }, mediaPart({ kind: "image", url: picture })],
     },
     {
       role: "assistant",
       name: "Aria",
-      content: [
-        { type: "text", text: "Seen." },
-        { type: "image", url: picture },
-      ],
+      content: [{ type: "text", text: "Seen." }, mediaPart({ kind: "image", url: picture })],
     },
     { role: "user", content: [{ type: "text", text: "Again." }] },
   ];
@@ -440,6 +435,24 @@ test("participant names, a prior reply's image and the image detail ride the wir
   const theirs = [{ role: "user", content: "Their own row." }];
   const owned = await send({ capability: SEES_IMAGES, transport: { includeBody: { messages: theirs } } }, { history });
   expect(owned.body["messages"]).toEqual(theirs);
+});
+
+// Tier-3b-Providers §8: motion goes out as video. The media resolver hands an animated GIF over as `video/mp4`, so
+// both a user row and a prior reply that carry one send `video_url`, never `image_url`.
+test("a moving picture on a user row and on a prior reply both ride the wire as video", async () => {
+  const motion = "data:video/mp4;base64,AAAA";
+  const history: ChatHistoryMessage[] = [
+    { role: "user", content: [{ type: "text", text: "Watch." }, mediaPart({ kind: "video", url: motion })] },
+    { role: "assistant", content: [{ type: "text", text: "Watched." }, mediaPart({ kind: "video", url: motion })] },
+    { role: "user", content: [{ type: "text", text: "Again." }] },
+  ];
+  const sent = await send({ capability: generationCapability({ input: ["text", "image", "video"] }) }, { history });
+  const [, user, reply] = wireRows(sent.body);
+  for (const row of [user, reply]) {
+    const parts = Array.isArray(row?.["content"]) ? row["content"] : [];
+    expect(parts).toContainEqual({ type: "video_url", ["video_url"]: { url: motion } });
+    expect(parts.filter((part) => isPlainObject(part) && "image_url" in part)).toEqual([]);
+  }
 });
 
 // The placement floor sits below the fixture's tiny rows, so a requested depth places its breakpoint.
@@ -489,8 +502,12 @@ test("an OpenRouter cache breakpoint rides its row's last text part, and a tool 
     { role: "user", content: [{ type: "text", text: "One." }] },
     { role: "assistant", content: [{ type: "text", text: "Two." }] },
     // A within-turn exchange: it postdates the depth's computation, so it is transparent to it.
-    { role: "assistant", toolExchange: true, content: [{ type: "tool-call", toolCallId: toolCallIdSchema.parse("c1"), name: "look", arguments: "{}" }] },
-    { role: "tool", toolExchange: true, content: [{ type: "tool-result", toolCallId: toolCallIdSchema.parse("c1"), content: "{}" }] },
+    { role: "assistant", toolExchange: true, content: [toolCallPart({ toolCallId: toolCallIdSchema.parse("c1"), name: "look", arguments: "{}" })] },
+    {
+      role: "tool",
+      toolExchange: true,
+      content: [{ type: "tool-result", toolCallId: toolCallIdSchema.parse("c1"), toolName: "look", output: { type: "text", value: "{}" } }],
+    },
     { role: "user", content: [{ type: "text", text: "Three." }] },
   ];
   // A tool exchange is transparent to depth, so the breakpoint lands on the last conversational row before it.
@@ -554,13 +571,13 @@ test("a named row, a tool-call row and a replayed-reasoning row keep their own m
     { role: "user", content: [{ type: "text", text: "One." }] },
     { role: "user", name: "Mira", content: [{ type: "text", text: "Two." }] },
     { role: "assistant", content: [{ type: "text", text: "Three." }] },
-    { role: "assistant", content: [{ type: "tool-call", toolCallId: toolCallIdSchema.parse("c1"), name: "look", arguments: "{}" }] },
-    { role: "tool", content: [{ type: "tool-result", toolCallId: toolCallIdSchema.parse("c1"), content: "{}" }] },
+    { role: "assistant", content: [toolCallPart({ toolCallId: toolCallIdSchema.parse("c1"), name: "look", arguments: "{}" })] },
+    { role: "tool", content: [{ type: "tool-result", toolCallId: toolCallIdSchema.parse("c1"), toolName: "look", output: { type: "text", value: "{}" } }] },
     { role: "assistant", content: [{ type: "text", text: "Four." }] },
     {
       role: "assistant",
       content: [
-        { type: "reasoning", text: "A thought.", meta: { openrouter: { reasoningDetails: [{ type: "reasoning.text", text: "A thought." }] } } },
+        reasoningPart({ type: "reasoning", text: "A thought.", meta: { openrouter: { reasoningDetails: [{ type: "reasoning.text", text: "A thought." }] } } }),
         { type: "text", text: "Five." },
       ],
     },
@@ -589,10 +606,7 @@ test("an image detail is stamped only where the capability admits one", async ()
   const history: ChatHistoryMessage[] = [
     {
       role: "user",
-      content: [
-        { type: "text", text: "Look." },
-        { type: "image", url: picture },
-      ],
+      content: [{ type: "text", text: "Look." }, mediaPart({ kind: "image", url: picture })],
     },
   ];
   const without = generationCapability({ input: ["text", "image"] });

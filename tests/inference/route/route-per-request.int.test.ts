@@ -8,7 +8,7 @@ import type { ChatApi, ConflictRowId, DeclaredCapability, ProviderId } from "@or
 import { declaredCapabilitySchema, providerIdSchema, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import { statedIntent } from "@orb/contracts/preset";
-import type { ChatHistoryMessage, ChatRequest, ChatResult, Resolved, WireTool } from "@orb/inference";
+import type { ChatHistoryMessage, ChatRequest, ChatResult, ChatTool, Resolved } from "@orb/inference";
 import { forcesToolRound, generationOf, ProviderError } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
@@ -42,11 +42,16 @@ const STATED_KIND_ONLY: DeclaredCapability = declaredCapabilitySchema.parse({ ki
 
 const USER_LINE: ChatHistoryMessage = { role: "user", content: [{ type: "text", text: "Look it up." }] };
 const ASSISTANT_OPENING: ChatHistoryMessage = { role: "assistant", content: [{ type: "text", text: "The answer is" }] };
-const LOOKUP: WireTool = { name: "lookup", description: "Look up a fact", parameters: { type: "object", properties: {}, additionalProperties: false } };
+const LOOKUP: ChatTool = {
+  type: "function",
+  name: "lookup",
+  description: "Look up a fact",
+  inputSchema: { type: "object", properties: {}, additionalProperties: false },
+};
 
 interface Shape {
   readonly params?: UserIntent;
-  readonly tools?: readonly WireTool[];
+  readonly tools?: readonly ChatTool[];
   readonly endsOnAssistant?: boolean;
 }
 
@@ -107,7 +112,7 @@ async function sendThrough(
     params: shape.params ?? {},
     systemPrompt: { static: "You are a fixture.", dynamic: "" },
     history: shape.endsOnAssistant === true ? [USER_LINE, ASSISTANT_OPENING] : [USER_LINE],
-    ...(shape.tools === undefined ? {} : { tools: shape.tools, toolChoice: { mode: "auto" as const } }),
+    ...(shape.tools === undefined ? {} : { tools: shape.tools, toolChoice: { type: "auto" as const } }),
   });
   const [first] = recorded;
   const api = first === undefined ? undefined : reachedApi(first.url);
@@ -136,7 +141,7 @@ async function refused(row: Row, shape: Shape): Promise<ProviderError> {
       params: shape.params ?? {},
       systemPrompt: { static: "You are a fixture.", dynamic: "" },
       history: shape.endsOnAssistant === true ? [USER_LINE, ASSISTANT_OPENING] : [USER_LINE],
-      ...(shape.tools === undefined ? {} : { tools: shape.tools, toolChoice: { mode: "auto" as const } }),
+      ...(shape.tools === undefined ? {} : { tools: shape.tools, toolChoice: { type: "auto" as const } }),
     })
     .then(
       () => undefined,
@@ -303,7 +308,7 @@ test("a one-route row offers no choice, so its turn goes where it went before", 
     systemPrompt: { static: "You are a fixture.", dynamic: "" },
     history: [USER_LINE],
     tools: [LOOKUP],
-    toolChoice: { mode: "auto" },
+    toolChoice: { type: "auto" },
   });
   expect(recorded.map((request) => reachedApi(request.url))).toEqual(["chat-completions"]);
 });

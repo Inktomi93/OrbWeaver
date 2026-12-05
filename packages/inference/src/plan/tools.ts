@@ -13,7 +13,7 @@
 import type { ResolvedWarning, Wire } from "@orb/contracts/inference";
 import { honoursParallelControl, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
-import type { ToolChoice, WireTool } from "../contract/chat.ts";
+import type { ChatTool, LanguageModelV4ToolChoice } from "../contract/chat.ts";
 import type { Candidates, ToolsOption, ToolsProposal, ToolTrait } from "../contract/compose.ts";
 import { assertNever } from "../contract/errors.ts";
 import type { Resolved } from "../contract/resolved.ts";
@@ -22,19 +22,19 @@ import { structuredTargetOf } from "./target.ts";
 
 /** What the caller asks of the tools axis. */
 export interface ToolsAsk {
-  readonly tools?: readonly WireTool[] | undefined;
+  readonly tools?: readonly ChatTool[] | undefined;
   /** The caller's demand. Absent on offered tools means the model decides (`auto`). */
-  readonly toolChoice?: ToolChoice | undefined;
+  readonly toolChoice?: LanguageModelV4ToolChoice | undefined;
   /** The tools are terminal declarations: the turn states its result through them, so it cannot do without them. */
   readonly terminal?: boolean | undefined;
   /** The turn's intent: its `advanced.parallelToolCalls`, where only `false` asks for one call at a time. */
   readonly params?: UserIntent | undefined;
 }
 
-type ForcedChoice = Extract<ToolChoice, { readonly mode: "required" | "tool" }>;
+type ForcedChoice = Extract<LanguageModelV4ToolChoice, { readonly type: "required" | "tool" }>;
 
 /** A turn's offered tools let the model decide. */
-const MODEL_DECIDES: ToolChoice = { mode: "auto" };
+const MODEL_DECIDES: LanguageModelV4ToolChoice = { type: "auto" };
 
 const NO_TOOLS: ToolsOption = { tools: undefined, choice: undefined, terminal: false, parallelOff: false };
 
@@ -108,22 +108,22 @@ function only(option: ToolsOption, trait: ToolTrait, warnings: readonly Resolved
   return { ok: true, candidates };
 }
 
-function isForced(choice: ToolChoice | undefined): choice is ForcedChoice {
-  return choice?.mode === "required" || choice?.mode === "tool";
+function isForced(choice: LanguageModelV4ToolChoice | undefined): choice is ForcedChoice {
+  return choice?.type === "required" || choice?.type === "tool";
 }
 
 function forcedLabel(choice: ForcedChoice): string {
-  return choice.mode === "tool" ? `tool:${choice.name}` : choice.mode;
+  return choice.type === "tool" ? `tool:${choice.toolName}` : choice.type;
 }
 
 /** The tools as they ride: the caller's, under `choice`, with the parallel switch the wire carries. */
 interface Ride {
-  readonly tools: readonly WireTool[];
+  readonly tools: readonly ChatTool[];
   readonly terminal: boolean;
   readonly parallel: ParallelPlan;
 }
 
-function rides({ tools, terminal, parallel }: Ride, choice: ToolChoice): ToolsOption {
+function rides({ tools, terminal, parallel }: Ride, choice: LanguageModelV4ToolChoice): ToolsOption {
   return { tools, choice, terminal, parallelOff: parallel.off };
 }
 
@@ -131,7 +131,7 @@ function rides({ tools, terminal, parallel }: Ride, choice: ToolChoice): ToolsOp
  *  `auto` no longer guarantees a call, and a caller that relied on the guarantee must be able to see why it lapsed. */
 function forced(ride: Ride, choice: ForcedChoice, target: StructuredTarget): ToolsProposal {
   const offered = rides(ride, MODEL_DECIDES);
-  if (!(choice.mode === "required" ? target.requiredChoice : target.namedChoice)) {
+  if (!(choice.type === "required" ? target.requiredChoice : target.namedChoice)) {
     return only(offered, "offered", [
       ...ride.parallel.warnings,
       { code: WARNING_CODE.toolChoiceDowngraded, message: `tool choice "${forcedLabel(choice)}" sent as "auto": this model rejects forced tool use` },
@@ -150,7 +150,7 @@ function forced(ride: Ride, choice: ForcedChoice, target: StructuredTarget): Too
  *  rows see it; only an offered set has the withdrawal behind it. A forced choice has none, because a row that gives a
  *  forced choice up (manual thinking refuses one) would otherwise justify dropping the tools themselves, and a turn
  *  that cannot do without its tools is refused. */
-function uncarried(ride: Ride, choice: ToolChoice): ToolsProposal {
+function uncarried(ride: Ride, choice: LanguageModelV4ToolChoice): ToolsProposal {
   const asked = rides({ ...ride, parallel: { off: false, warnings: [] } }, choice);
   if (isForced(choice)) {
     return only(asked, "forced");
@@ -178,7 +178,7 @@ export function planTools(connection: Resolved, ask: ToolsAsk): ToolsProposal {
   if (!target.toolsSupported) {
     return uncarried(ride, choice);
   }
-  switch (choice.mode) {
+  switch (choice.type) {
     case "auto":
       return only(rides(ride, choice), "offered", ride.parallel.warnings);
     case "none":

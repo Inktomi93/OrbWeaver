@@ -49,13 +49,13 @@ import { DEFAULT_NAMES_BEHAVIOR, foldGenerationParams, materializeMaxOutput, sta
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type {
   ChatRunnerEvent,
+  ChatTool,
   ChatToolExecution,
   ChatToolOffer,
   GenerationObservationCallback,
   Resolved,
   ResolvedWarning,
   ToolCallInput,
-  WireTool,
 } from "@orb/inference";
 import { generationOf, generationReadOf, preservesCacheBlockEnds, resolveCarryReasoning, supportsManagedCompaction, withPresetWindow } from "@orb/inference";
 import type { CharacterId, ChatId, MessageId, PersonaId, WorldEntryId } from "@orb/kit/ids";
@@ -192,7 +192,7 @@ interface RunTurnPipelineArgs {
    *  turn but a folded-mode game's character turn). A turn may carry both these and `attachedToolNames`, so the two
    *  classes are partitioned by tool NAME at {@link attachTerminalTools} and every reader downstream is blind to the
    *  other class. */
-  readonly terminalTools?: readonly WireTool[] | undefined;
+  readonly terminalTools?: readonly ChatTool[] | undefined;
   /** A structured-output request for this turn (D79). Absent on every turn today — the chat loop sets `tools`,
    *  never `responseFormat` (mutually exclusive by construction, 04 §8); a future structured chat consumer
    *  (agents CW2) sets it, and the gate below drops+warns when the model can't honor it. */

@@ -444,7 +444,7 @@ test("the context size clamps to the window with a reason, a small size turns sm
   // An empty session is already as full as the prompt and tools its first step sends: the static prompt and every
   // buddy tool definition, strict, with no record and no build preamble (the empty fallback). Pinned because a
   // request cannot show the fallback: a small window sends only its core commands, and the estimate counts them all.
-  expect(fresh.fill).toBe(2628);
+  expect(fresh.fill).toBe(2351);
   await buddy.bind(8000);
   expect(await buddy.caller.buddy.context({})).toMatchObject({ size: 8000, window: 8000, requested: 10_000, clampReason: expect.stringMatching(/8000/u) });
   await buddy.caller.buddy.setContextSize({ tokens: null });
