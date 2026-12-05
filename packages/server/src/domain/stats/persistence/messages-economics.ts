@@ -57,6 +57,7 @@ async function readSelectedCostSamples(db: Db, ownerId: UserId): Promise<Selecte
         model: messageVariants.model,
         provider: messageVariants.provider,
         costUsd: messageVariants.costUsd,
+        costProvenance: messageVariants.costProvenance,
         metadata: messageVariants.metadata,
       })
       .from(messages)
@@ -143,6 +144,6 @@ export async function readCharacterModelEconomics(db: Db, ownerId: UserId): Prom
     tokensOutProvenance: aggregateTokenProvenance(r.tokensOutMeasuredSamples, r.tokensOutEstimatedSamples),
     genTimeMs: r.genTimeMs,
     genSamples: r.genSamples,
-    costUsd: costOfSamples(costSamples.get(modelCostKey(r.characterId, r.model, r.provider))),
+    ...costOfSamples(costSamples.get(modelCostKey(r.characterId, r.model, r.provider))),
   }));
 }

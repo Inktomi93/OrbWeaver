@@ -25,12 +25,11 @@ import { selectCorpusArtifact, selectCorpusCharacter } from "#state";
 import { formatCount } from "../lib/corpus-analysis-state.ts";
 import { chartLabelWithDenominator, toBarItems, topRanked } from "../lib/corpus-charts.ts";
 import { CORPUS_MODEL_ROUTES_NAME, CORPUS_READ_LABELS } from "../lib/corpus-control-names.ts";
+import { markedRouteCost } from "../lib/route-cost.ts";
 import { CharacterAvatar } from "./character-avatar.tsx";
 
 type UnusedCharacter = inferOutput<Trpc["discovery"]["unusedCharacters"]>[number];
 type ModelRoute = inferOutput<Trpc["discovery"]["modelRouting"]>[number];
-
-const MONEY_PRECISION = 2;
 
 /** How many never-played rows the page shows before "Show all". */
 const NEVER_PLAYED_HEAD = 8;
@@ -40,10 +39,6 @@ const SKELETON_ROWS = 3;
  *  the 4,304px block a previous pass deleted); the head is the reading and the denominator carries the
  *  rest. Matched to the keyword cap so the two below-fold charts are one visual weight. */
 const ROUTE_BAR_CAP = 12;
-
-function money(value: number): string {
-  return `$${value.toFixed(MONEY_PRECISION)}`;
-}
 
 /** Never-played characters — a below-fold read under its own boundary, so it owns a skeleton, an error, and an absence
  *  without holding the overview's boundary. */
@@ -156,7 +151,8 @@ function costClause(routes: readonly ModelRoute[]): string[] {
     return [];
   }
   const total = priced.reduce((sum, route) => sum + (route.costUsd ?? 0), 0);
-  const reach = `${money(total)} reported across ${formatCount(priced.length)} of ${formatCount(routes.length)} routes`;
+  const estimated = priced.reduce((sum, route) => sum + (route.estimatedCostUsd ?? 0), 0);
+  const reach = `${markedRouteCost(total, estimated)} recorded across ${formatCount(priced.length)} of ${formatCount(routes.length)} routes`;
   const only = priced[0];
   return priced.length === 1 && only !== undefined ? [`${reach} (${only.genre} → ${modelDisplayName(only.model)})`] : [reach];
 }
@@ -165,7 +161,7 @@ function costClause(routes: readonly ModelRoute[]): string[] {
  *  the rider on a bar measured in generations — never the bar itself, which is the whole of [P1-1]. */
 function routeLabel(route: ModelRoute): string {
   const name = `${route.genre} → ${modelDisplayName(route.model)}`;
-  return route.costUsd === null || route.costUsd <= 0 ? name : `${name} · ${money(route.costUsd)}`;
+  return route.costUsd === null || route.costUsd <= 0 ? name : `${name} · ${markedRouteCost(route.costUsd, route.estimatedCostUsd)}`;
 }
 
 /**

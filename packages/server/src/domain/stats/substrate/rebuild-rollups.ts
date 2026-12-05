@@ -3,7 +3,7 @@
 
 import { legacyNotionalCostSamples, parseVariantMetadata } from "@orb/contracts/chat";
 import type { GenerationUsageLeg } from "@orb/contracts/inference";
-import { generationUsageLegSchema, modelIdSchema, providerIdSchema } from "@orb/contracts/inference";
+import { modelIdSchema, providerIdSchema, storedGenerationUsageLegSchema } from "@orb/contracts/inference";
 import type { RetiredSpend, SpendDeltaField, StatsDelta } from "@orb/contracts/stats";
 import { SPEND_DELTA_FIELDS, variantUsageLegDelta } from "@orb/contracts/stats";
 import type { characterStats, dailyStats, modelStats, ownerStats } from "@orb/db";
@@ -197,9 +197,10 @@ function modelIdentity(model: string | null, provider: string | null): Omit<Mode
   };
 }
 
-/** SQLite returns serialized JSON only for the array arm selected by both scans. */
+/** SQLite returns serialized JSON only for the array arm selected by both scans. The stored schema reads a leg written
+ *  before an unrecorded cost carried its reason, so one old leg never drops the variant's others. */
 function usageLegsOf(raw: string | null): readonly GenerationUsageLeg[] {
-  return raw === null ? [] : (generationUsageLegSchema.array().safeParse(JSON.parse(raw)).data ?? []);
+  return raw === null ? [] : (storedGenerationUsageLegSchema.array().safeParse(JSON.parse(raw)).data ?? []);
 }
 
 /** The ordered retained usage legs credit the same grains as their live accounting deltas. */

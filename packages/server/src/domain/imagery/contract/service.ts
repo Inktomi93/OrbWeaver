@@ -7,7 +7,7 @@ import type { CharacterCard, CharacterOwnedOp } from "@orb/contracts/character";
 import type { CallerInChatOp, ResolveRoomRunAsOp } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
 import type { ExtractionMode, GeneratePicture, MultimodalCaptionMode, PromptTemplateMode } from "@orb/contracts/imagery";
-import type { BindingActor, GenerationCapability, GenerationUsage } from "@orb/contracts/inference";
+import type { BindingActor, GenerationCapability, ImageGenerationUsage } from "@orb/contracts/inference";
 import type { ApplyStatsDelta, RecordLedgerSpend } from "@orb/contracts/stats";
 import type { Db } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
@@ -76,7 +76,7 @@ export interface ImageGenerateResult {
   readonly images: readonly GeneratedImage[];
   /** Provider-reported foreign id; `runGeneration` validates/brands it before any persistence. */
   readonly model: ModelId;
-  readonly usage: GenerationUsage;
+  readonly usage: ImageGenerationUsage;
   readonly warnings: readonly ImageryWarning[];
 }
 

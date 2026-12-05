@@ -113,7 +113,8 @@ function ModelsBody(): ReactElement {
                     }
                   />
                   <Text voice="gloss">
-                    Aggregate only · {formatAccountingLabel("Output tokens", model.tokensOut, model.tokensOutProvenance)} ·{" "}
+                    Aggregate only · {formatAccountingLabel("Input tokens", model.tokensIn, model.tokensInProvenance)} ·{" "}
+                    {formatAccountingLabel("Output tokens", model.tokensOut, model.tokensOutProvenance)} ·{" "}
                     {formatCostLabel(model.costUsd, model.estimatedCostUsd)}
                   </Text>
                   <ModelSpeed model={model} />

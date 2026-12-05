@@ -27,6 +27,7 @@ import type { HistogramBucket } from "@orb/ui/histogram";
 import { qualifiedTitleName } from "@orb/ui/list-row";
 import { characterRowQualifier, PROVIDER_WIRE_LABELS } from "#lib";
 import { APPROX_DATES_MARK } from "./analytics-copy.ts";
+import { ANALYTICS_COST_LABEL_LEAD } from "./analytics-names.ts";
 
 /** Sun..Sat, index 0 = Sunday — matches the server's `dayOfWeek` / heatmap row ordering.
  *
@@ -98,15 +99,15 @@ export function formatCost(value: number | null, estimatedUsd: number | null): s
 /** The cost label names how much of the total is estimated: all of it, a stated share, or none. */
 export function formatCostLabel(value: number | null, estimatedUsd: number | null): string {
   if (value === null) {
-    return "Cost · Unavailable";
+    return `${ANALYTICS_COST_LABEL_LEAD} · Unavailable`;
   }
   const estimated = estimatedUsd ?? 0;
   if (estimated <= 0) {
-    return "Cost";
+    return ANALYTICS_COST_LABEL_LEAD;
   }
   return estimated >= value
-    ? `Cost · ${ACCOUNTING_ORIGINS.estimated}`
-    : `Cost · includes ${APPROX_DATES_MARK}${formatUsd(estimated)} ${ACCOUNTING_ORIGINS.estimated.toLowerCase()}`;
+    ? `${ANALYTICS_COST_LABEL_LEAD} · ${ACCOUNTING_ORIGINS.estimated}`
+    : `${ANALYTICS_COST_LABEL_LEAD} · includes ${APPROX_DATES_MARK}${formatUsd(estimated)} ${ACCOUNTING_ORIGINS.estimated.toLowerCase()}`;
 }
 
 /** A human duration: `340ms` · `1.2s` · `3m 20s` · `2h 5m`. Rounding at a unit boundary CARRIES into the
@@ -316,6 +317,24 @@ export function dailyTokenBuckets(
     label: markedDayLabel(point, recorded[index - 1]?.point.day, format),
     count: tokens,
   }));
+}
+
+/** Daily points with a recorded cost → a cost histogram in date order. A day with no recorded cost is omitted, like an
+ *  unrecorded token day. */
+export function dailyCostBuckets(
+  points: readonly { readonly day: string; readonly start: number; readonly approx: boolean; readonly costUsd: number | null }[],
+  format: DayLabelFormat,
+): HistogramBucket[] {
+  const recorded = points.flatMap((point) => (point.costUsd === null ? [] : [{ point, costUsd: point.costUsd }]));
+  return recorded.map(({ point, costUsd }, index) => ({
+    label: markedDayLabel(point, recorded[index - 1]?.point.day, format),
+    count: costUsd,
+  }));
+}
+
+/** Whether any day's cost in the series was estimated, so the cost chart marks its figures like every cost readout. */
+export function seriesCostEstimated(points: readonly { readonly estimatedCostUsd: number | null }[]): boolean {
+  return points.some((point) => (point.estimatedCostUsd ?? 0) > 0);
 }
 
 /** Per-model rows → ranked generation-count bars. The axis paints the readable name, which drops the vendor

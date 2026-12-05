@@ -6,7 +6,6 @@
 // accumulator Maps; atomic per-owner replace-write (one db.batch) so a read never sees a half-rebuilt owner.
 // Owner-scoping follows the same retained host/character cohort predicates as the live accounting writers.
 
-import type { TokenProvenance } from "@orb/contracts/chat";
 import { userIdSchema } from "@orb/contracts/identity";
 import type { ProviderId } from "@orb/contracts/inference";
 import { modelIdSchema, responseCacheSchema, storedGenerationUsageLegSchema } from "@orb/contracts/inference";
@@ -268,7 +267,6 @@ async function scanImageSpend(db: Db, ownerId: UserId, a: Accums): Promise<void>
       model: sql<ModelId>`min(${imageryGenerations.model})`,
       provider: sql<ProviderId | null>`min(${imageryGenerations.provider})`,
       costUsd: sql<number | null>`min(${imageryGenerations.costUsd})`,
-      costProvenance: sql<TokenProvenance | null>`min(${imageryGenerations.costProvenance})`,
       createdAt: sql<number>`min(${imageryGenerations.createdAt})`,
       genTimeMs: sql<number | null>`min(${imageryGenerations.genTimeMs})`,
       count: sql<number>`count(*)`,
@@ -277,8 +275,8 @@ async function scanImageSpend(db: Db, ownerId: UserId, a: Accums): Promise<void>
     .innerJoin(assets, eq(assets.id, imageryGenerations.assetId))
     .where(eq(assets.ownerId, ownerId))
     .groupBy(sql`coalesce(${imageryGenerations.callId}, ${imageryGenerations.id})`);
-  for (const { costProvenance, ...call } of calls) {
-    foldSpend(imageGenerationSpendDelta({ ownerId, ...call, estimated: costProvenance === "estimated", now: call.createdAt }), a);
+  for (const call of calls) {
+    foldSpend(imageGenerationSpendDelta({ ownerId, ...call, now: call.createdAt }), a);
   }
 }
 

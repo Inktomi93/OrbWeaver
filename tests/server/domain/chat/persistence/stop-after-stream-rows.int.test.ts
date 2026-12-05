@@ -11,7 +11,7 @@ import type { ChatRoot, HeldStatement } from "@orb/testkit/node/composed";
 import { freshHeldDb, readRoomCanon } from "@orb/testkit/node/composed";
 import { terminalSseLine } from "@orb/testkit/node/helpers";
 import { eq } from "drizzle-orm";
-import { coreFrame, coreHttpRoom, corePartialReply, coreSse } from "../engine/core-physical.ts";
+import { coreFrame, coreHttpRoom, corePartialReply, coreSse, coreUsdAt, priceCoreChat } from "../engine/core-physical.ts";
 
 const FULL = "The whole reply arrived before the Stop.";
 const USER_STOP = "user" satisfies TurnAbortReason;
@@ -119,6 +119,7 @@ test("a Stop whose kept reply loses its lease before the save still records the 
   const cut = "The lantern gutters";
   const partial = corePartialReply([coreFrame({ choices: [{ delta: { content: cut } }] })]);
   await using h = await coreHttpRoom([partial.respond]);
+  await priceCoreChat(h);
   const streamed = Promise.withResolvers<void>();
   using subscription = new DisposableStack();
   subscription.defer(
@@ -148,4 +149,9 @@ test("a Stop whose kept reply loses its lease before the save still records the 
   const stats = await h.root.services.stats.overview(h.owner.userId);
   expect(stats).toMatchObject({ tokensInProvenance: "estimated", tokensOutProvenance: "estimated" });
   expect(stats?.tokensOut).toBeGreaterThan(0);
+  // The spend is the cut call's counts at the room's price, all of it estimated.
+  const spent = coreUsdAt(stats?.tokensIn ?? 0, stats?.tokensOut ?? 0);
+  expect(spent).toBeGreaterThan(0);
+  expect(stats?.costUsd).toBeCloseTo(spent, 12);
+  expect(stats?.estimatedCostUsd).toBeCloseTo(spent, 12);
 });

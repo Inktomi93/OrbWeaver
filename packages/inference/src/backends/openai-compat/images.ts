@@ -6,7 +6,7 @@
 //     `file` parts (the arm for image-output CHAT models with no images-API listing).
 
 import type { ImageModelV4File } from "@ai-sdk/provider";
-import type { GenerationUsage, ResolvedWarning, ResponseCache } from "@orb/contracts/inference";
+import type { ImageGenerationUsage, ResolvedWarning, ResponseCache } from "@orb/contracts/inference";
 import { builtinImageBaseUrl } from "@orb/contracts/inference";
 import type { ImageInput } from "@orb/contracts/role-clients";
 import type { GeneratedImage, ImageGenerateRequest, ImageGenerateResult, ProviderScrubSet } from "#contract";
@@ -29,7 +29,7 @@ import { imageModelFor, languageModelFor } from "./model.ts";
 const PNG_MEDIA = "image/png";
 
 /** The reply's usage with its cost: OpenRouter's own cost when it reported one, nothing spent on a response-cache hit. */
-function imageUsage(accounting: ImageReplyAccounting, measured: MeasuredCost | null, responseCache: ResponseCache | undefined): GenerationUsage {
+function imageUsage(accounting: ImageReplyAccounting, measured: MeasuredCost | null, responseCache: ResponseCache | undefined): ImageGenerationUsage {
   const cost = measured ?? (responseCache?.status === "hit" ? { costUsd: 0, costDetails: { totalUsd: 0 } } : null);
   return {
     ...generationUsageOf(undefined, undefined, cost),
@@ -39,7 +39,7 @@ function imageUsage(accounting: ImageReplyAccounting, measured: MeasuredCost | n
 }
 
 /** The images API reply's accounting; the SDK still receives the original response. */
-function imageApiUsage(body: unknown, headers: Headers, openrouter: boolean, secrets: ProviderScrubSet): GenerationUsage {
+function imageApiUsage(body: unknown, headers: Headers, openrouter: boolean, secrets: ProviderScrubSet): ImageGenerationUsage {
   // OpenRouter's `/images` reports a chat completion's `prompt_tokens`; OpenAI's reports `input_tokens`.
   const accounting = imageReplyAccounting(body, openrouter ? "prompt-completion" : "input-output");
   return imageUsage(

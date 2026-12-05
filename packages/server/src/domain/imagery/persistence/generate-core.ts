@@ -130,7 +130,6 @@ export async function runGeneration(ctx: ImageryContext, req: ImageGenerateReque
       model,
       provider: req.connection.providerId,
       costUsd: result.usage.costUsd,
-      estimated: result.usage.costProvenance === "estimated",
       count: images.length,
       genTimeMs,
       now: createdAt,

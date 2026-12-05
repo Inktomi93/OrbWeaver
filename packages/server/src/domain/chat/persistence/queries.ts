@@ -47,7 +47,7 @@ import {
   variableDeltaSchema,
 } from "@orb/contracts/chat";
 import type { ParticipantRoleState } from "@orb/contracts/identity";
-import { costDetailsSchema, tokenDetailsSchema, unpricedReasonOf } from "@orb/contracts/inference";
+import { costDetailsSchema, costUsageOf, tokenDetailsSchema, unpricedReasonOf } from "@orb/contracts/inference";
 import type { UserMacroValues } from "@orb/contracts/preset";
 import { userIntentSchema, userMacroValuesSchema } from "@orb/contracts/preset";
 import type { Db } from "@orb/db";
@@ -245,7 +245,8 @@ function toMessageView(
     outputCapReached: providerMetadata?.provider === "claude-sub" && providerMetadata.outputCapReached === true,
     reportedContextFill: providerMetadata?.provider === "claude-sub" ? (providerMetadata.contextFill ?? null) : null,
     modalitySplit: modalitySplitOf(tokenDetailsSchema.nullable().catch(null).parse(tokenDetails)),
-    unpricedReason: unpricedReasonOf(costDetailsSchema.nullable().catch(null).parse(costDetails)),
+    // An unrecorded row written before costs carried their reason reads as `unstated`, never as no reason.
+    unpricedReason: unpricedReasonOf(costUsageOf(view.costUsd, view.costProvenance, costDetailsSchema.nullable().catch(null).parse(costDetails)).costDetails),
     toolCalls: activeToolCalls(row.toolCalls, metadata, row.content),
   };
 }

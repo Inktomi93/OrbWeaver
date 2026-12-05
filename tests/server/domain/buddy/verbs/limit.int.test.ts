@@ -9,6 +9,7 @@
 import { spawn } from "node:child_process";
 import { BUDDY_REACTION_COOLDOWN_MS, BUDDY_REACTION_FORMAT_NAME } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
+import type { TokenPricing } from "@orb/contracts/inference";
 import { BUDDY_TASK, builtinProvider } from "@orb/contracts/inference";
 import type { PluginManifest } from "@orb/contracts/plugin";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
@@ -36,8 +37,10 @@ type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<ty
 const USAGE = { promptTokens: 100, completionTokens: 10 };
 const STEP_TOKENS = USAGE.promptTokens + USAGE.completionTokens;
 // A metered provider's connection carries a cost: a money limit applies to it and each of the buddy's calls charges the
-// ledger. The service reports each call's money on the wire, a whole number of dollars here so sums stay exact.
-const HOSTED_PROVIDER = "openrouter";
+// ledger. `hosted` reports each call's money on the wire, a whole number of dollars here so sums stay exact; `estimating`
+// reports none, so its calls are charged at the connection's declared price.
+const HOSTED_PROVIDERS = { hosted: "openrouter", estimating: "literouter" } as const;
+type Hosted = keyof typeof HOSTED_PROVIDERS;
 const STEP_USD = 2;
 const priced = (reply: CorpusProviderCompletion, costUsd: number): CorpusProviderCompletion => ({ ...reply, usage: { ...USAGE, costUsd } });
 
@@ -70,8 +73,8 @@ interface LimitUser {
 }
 
 // `hosted` scripts the model at the hosted provider's own address, the only place a connection with a cost runs.
-async function limitHarness(replies: { readonly take: () => CorpusProviderCompletion }, hosted?: "hosted"): Promise<ServerTestHarness> {
-  const hostedUrl = hosted === undefined ? undefined : present(builtinProvider(HOSTED_PROVIDER)?.baseUrl);
+async function limitHarness(replies: { readonly take: () => CorpusProviderCompletion }, hosted?: Hosted): Promise<ServerTestHarness> {
+  const hostedUrl = hosted === undefined ? undefined : present(builtinProvider(HOSTED_PROVIDERS[hosted])?.baseUrl);
   const provider = createCorpusProviderExecution({
     ...(hostedUrl === undefined ? {} : { baseUrl: hostedUrl }),
     modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
@@ -99,16 +102,16 @@ async function limitHarness(replies: { readonly take: () => CorpusProviderComple
 }
 
 // A member with a hatched, granted buddy bound to the scripted connection, or with `hosted` to the hosted one that has a cost.
-async function limitUser(root: ServerTestHarness, hosted?: "hosted"): Promise<LimitUser> {
+async function limitUser(root: ServerTestHarness, hosted?: Hosted, pricing?: TokenPricing): Promise<LimitUser> {
   await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
   const user = await root.actor();
   const principal = await root.principalFor(user.id);
   const caller = await root.internalCallerFor(user.id);
   await caller.buddy.hatch({ grants: ["workspace-write", "build", "test-run"], connectionId: await buddyModel(caller) });
-  const credential = hosted === undefined ? null : await root.services.credentials.add({ principal, provider: HOSTED_PROVIDER, key: "limit-key" });
+  const credential = hosted === undefined ? null : await root.services.credentials.add({ principal, provider: HOSTED_PROVIDERS[hosted], key: "limit-key" });
   const connection = await root.services.connection.create({
     principal,
-    providerId: hosted === undefined ? "custom-openai" : HOSTED_PROVIDER,
+    providerId: hosted === undefined ? "custom-openai" : HOSTED_PROVIDERS[hosted],
     credentialId: credential?.id ?? null,
     baseUrl: hosted === undefined ? CORPUS_PROVIDER_ENDPOINT : null,
     model: CORPUS_TEXT_MODEL,
@@ -116,7 +119,7 @@ async function limitUser(root: ServerTestHarness, hosted?: "hosted"): Promise<Li
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: false } },
-      features: { detectServer: false },
+      features: { detectServer: false, ...(pricing === undefined ? {} : { pricing }) },
     },
   });
   await caller.connection.setBinding({ task: BUDDY_TASK, connectionId: connection.id });
@@ -236,7 +239,8 @@ test("a model with a cost spends a money limit, charges the owner's cost, and a 
   // The control: a limit above the spend lets the next build run, and its step is charged too.
   await caller.buddy.setLimit({ sessionId, limit: { tokens: null, usd: 2 * STEP_USD + 1 } });
   expect(builtResult(await runBuild(root, principal, { sessionId, text: "Again." }))).toMatchObject({ reply: "Again." });
-  expect((await root.services.stats.overview(principal.userId))?.costUsd).toBe(3 * STEP_USD);
+  // The service reported each call's money, so none of it is an estimate.
+  expect(await root.services.stats.overview(principal.userId)).toMatchObject({ costUsd: 3 * STEP_USD, estimatedCostUsd: 0 });
 
   // A call the service reports at no cost spends tokens and no money, and owes the ledger nothing.
   const free = await limitUser(root, "hosted");
@@ -244,6 +248,30 @@ test("a model with a cost spends a money limit, charges the owner's cost, and a 
   expect(builtResult(await runBuild(root, free.principal, { sessionId: freeSession, text: "Free." }))).toMatchObject({ reply: "Free." });
   await expect(free.caller.buddy.budget({ sessionId: freeSession })).resolves.toMatchObject({ workspace: { spent: { tokens: STEP_TOKENS, usd: 0 } } });
   expect((await root.services.stats.overview(free.principal.userId))?.costUsd ?? null).toBeNull();
+});
+
+test("a call the service reports no money for is charged at the connection's price as estimated spend, live and after Recompute", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  const pricing = { inputPerMTok: 3, outputPerMTok: 15 };
+  const estimatedUsd = (USAGE.promptTokens * pricing.inputPerMTok + USAGE.completionTokens * pricing.outputPerMTok) / 1_000_000;
+  using replies = finiteReplies("estimated-spend", [done("Estimated."), done("Again.")]);
+  await using root = await limitHarness(replies, "estimating");
+  const { principal, caller } = await limitUser(root, "estimating", pricing);
+  const sessionId = (await caller.buddy.startSession({ name: "estimated" })).id;
+  const shown = async (): Promise<unknown> => {
+    const overview = await root.services.stats.overview(principal.userId);
+    return { costUsd: overview?.costUsd, estimatedCostUsd: overview?.estimatedCostUsd };
+  };
+
+  expect(builtResult(await runBuild(root, principal, { sessionId, text: "Go." }))).toMatchObject({ reply: "Estimated." });
+  expect(await shown()).toEqual({ costUsd: estimatedUsd, estimatedCostUsd: estimatedUsd });
+  expect(builtResult(await runBuild(root, principal, { sessionId, text: "Again." }))).toMatchObject({ reply: "Again." });
+  const both = { costUsd: 2 * estimatedUsd, estimatedCostUsd: 2 * estimatedUsd };
+  expect(await shown()).toEqual(both);
+  await root.services.stats.reconcile(principal.userId);
+  expect(await shown()).toEqual(both);
 });
 
 test("a build stopped at its limit shows on the companion and the greeting by its workspace: short of it a warning, at it reached, and none once it goes on", {

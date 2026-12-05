@@ -7,9 +7,8 @@
 
 import type { ChatBusEvent, MessageView, TurnAbortReason } from "@orb/contracts/chat";
 import { CHAT_REACT_TOOL_NAME, reactToolArgsSchema } from "@orb/contracts/chat";
-import { declaredCapabilitySchema } from "@orb/contracts/inference";
 import { createRegexScriptSchema } from "@orb/contracts/regex";
-import type { ActivityBucket, ModelStatRow, OwnerStatsView } from "@orb/contracts/stats";
+import type { ActivityBucket, CharacterStatsView, ModelStatRow, OwnerStatsView } from "@orb/contracts/stats";
 import { streamConnectInputSchema } from "@orb/contracts/stream";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
@@ -17,7 +16,7 @@ import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL, readRoomCanon, seedChatInv
 import { terminalSseLine } from "@orb/testkit/node/helpers";
 import { TAIL_ROSTER } from "../verbs/turn-lifetimes-roster.ts";
 import type { CoreWireReply } from "./core-physical.ts";
-import { coreFrame, coreHeldReply, coreHttpRoom, corePartialReply, coreProse, coreSse } from "./core-physical.ts";
+import { CORE_RATES, coreFrame, coreHeldReply, coreHttpRoom, corePartialReply, coreProse, coreSse, coreUsdAt, priceCoreChat } from "./core-physical.ts";
 
 const KEPT = "The lantern gutters as the door";
 const USER_STOP = "user" satisfies TurnAbortReason;
@@ -115,59 +114,57 @@ test("a Stop after streamed text commits it as the reply, marked stopped, with t
   expect(await h.root.services.stats.overview(h.owner.userId)).toEqual(live);
 });
 
-const RATES = { inputPerMTok: 1, outputPerMTok: 2 } as const;
-
-/** Declare `RATES` on the room's chat connection, the price a stop's estimate is charged at. */
-async function priceChat(h: ChatRoot): Promise<void> {
-  const bindings = await h.root.services.connection.listBindings({ signal: new AbortController().signal, principal: h.owner });
-  const connectionId = bindings.find(({ task }) => task === "chat")?.binding?.connectionId;
-  if (connectionId === undefined || connectionId === null) {
-    throw new Error("the core room has no chat connection");
-  }
-  const connection = await h.root.services.connection.get({ principal: h.owner, connectionId });
-  await h.root.services.connection.update({
-    principal: h.owner,
-    connectionId,
-    patch: { declared: declaredCapabilitySchema.parse({ ...connection.declared, features: { ...connection.declared?.features, pricing: RATES } }) },
-  });
-}
-
-/** The owner, per-model and daily stats views, the three grains a stop's estimate lands on. */
-async function statsViews(
-  h: ChatRoot,
-): Promise<{ readonly overview: OwnerStatsView | null; readonly models: readonly ModelStatRow[]; readonly days: readonly ActivityBucket[] }> {
+/** The owner, per-model, daily and per-character stats views, the four grains a stop's estimate lands on. */
+async function statsViews(h: ChatRoot): Promise<{
+  readonly overview: OwnerStatsView | null;
+  readonly models: readonly ModelStatRow[];
+  readonly days: readonly ActivityBucket[];
+  readonly characters: readonly (CharacterStatsView | null)[];
+}> {
   const stats = h.root.services.stats;
-  return { overview: await stats.overview(h.owner.userId), models: await stats.byModel(h.owner.userId), days: await stats.timeseries(h.owner.userId) };
-}
-
-function usdAt(tokensIn: number, tokensOut: number): number {
-  return (tokensIn * RATES.inputPerMTok + tokensOut * RATES.outputPerMTok) / 1_000_000;
+  return {
+    overview: await stats.overview(h.owner.userId),
+    models: await stats.byModel(h.owner.userId),
+    days: await stats.timeseries(h.owner.userId),
+    characters: await Promise.all(h.characters.map(({ id }) => stats.character(h.owner.userId, id))),
+  };
 }
 
 test("a kept reply on a priced connection carries the cut call's cost, priced from its estimate and marked estimated", async () => {
   const partial = corePartialReply([textFrame(KEPT)]);
   await using h = await coreHttpRoom([partial.respond]);
-  await priceChat(h);
+  await priceCoreChat(h);
   await stopOnceStreamed(h, KEPT, send(h));
   await partial.closed;
   const kept = lastAssistant(await readRoomCanon(h.root, h.owner, h.chatId));
   expect(kept).toMatchObject({ content: KEPT, tokenProvenance: "estimated", costProvenance: "estimated" });
   expect(kept.tokensIn).toBeGreaterThan(0);
-  const priced = usdAt(kept.tokensIn ?? 0, kept.tokensOut ?? 0);
+  const priced = coreUsdAt(kept.tokensIn ?? 0, kept.tokensOut ?? 0);
   expect(kept.costUsd).toBeCloseTo(priced, 12);
   // Every stats grain counts the whole cost as estimated, and a rebuild from canon agrees on each.
   const live = await statsViews(h);
   expect(live.overview?.estimatedCostUsd).toBeCloseTo(priced, 12);
-  expect(live.models).toMatchObject([{ tokensOutProvenance: "estimated" }]);
+  expect(live.models).toMatchObject([{ tokensIn: kept.tokensIn, tokensInProvenance: "estimated", tokensOutProvenance: "estimated" }]);
   expect(live.models[0]?.estimatedCostUsd).toBeCloseTo(priced, 12);
   expect(live.days).toMatchObject([{ tokensInProvenance: "estimated", tokensOutProvenance: "estimated" }]);
   expect(live.days[0]?.tokensIn).toBe(kept.tokensIn);
+  expect(live.days[0]?.estimatedCostUsd).toBeCloseTo(priced, 12);
+  expect(live.characters).toMatchObject([{ tokensIn: kept.tokensIn, tokensInProvenance: "estimated", tokensOutProvenance: "estimated" }]);
+  expect(live.characters[0]?.estimatedCostUsd).toBeCloseTo(priced, 12);
+  // The per-(character, model) economics discovery's routes read carry the same estimated share.
+  const [economics] = await h.root.services.stats.characterModelEconomics(h.owner.userId);
+  expect(economics?.costUsd).toBeCloseTo(priced, 12);
+  expect(economics?.estimatedCostUsd).toBeCloseTo(priced, 12);
   await h.root.services.stats.reconcile(h.owner.userId);
   expect(await statsViews(h)).toEqual(live);
 });
 
-test("a kept reply stopped after a completed tool call bills that call's priced cost plus the cut call's estimate", async () => {
-  // The first call completes with a character reaction and its measured usage; the second is cut by the Stop.
+/** Stop a turn on its second call, after a first call that completed with a character reaction and reported `usage`
+ *  (none when omitted), on a connection that declares `pricing` (no price when omitted); return the kept reply. */
+async function keptAfterToolCall(
+  usage: { readonly promptTokens: number; readonly completionTokens: number } | undefined,
+  pricing: typeof CORE_RATES | undefined,
+): Promise<MessageView> {
   const reaction = JSON.stringify(reactToolArgsSchema.parse({ character: "Aria", emoji: "👍" }));
   const toolCall = (): Response =>
     coreSse([
@@ -181,7 +178,7 @@ test("a kept reply stopped after a completed tool call bills that call's priced 
           },
         ],
       }),
-      terminalSseLine({ finishReason: "tool_calls", usage: { promptTokens: 4, completionTokens: 2 } }),
+      terminalSseLine({ finishReason: "tool_calls", ...(usage === undefined ? {} : { usage }) }),
     ]);
   const partial = corePartialReply([textFrame(KEPT)]);
   await using h = await coreHttpRoom([toolCall, partial.respond]);
@@ -194,26 +191,40 @@ test("a kept reply stopped after a completed tool call bills that call's priced 
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: true, silencesProse: false } },
-      features: { detectServer: false, pricing: RATES },
+      features: { detectServer: false, ...(pricing === undefined ? {} : { pricing }) },
     },
   });
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });
   await h.root.services.chat.setCharactersCanReact({ principal: h.owner, chatId: h.chatId, enabled: true });
   await stopOnceStreamed(h, KEPT, send(h));
   await partial.closed;
-  const kept = lastAssistant(await readRoomCanon(h.root, h.owner, h.chatId));
-  expect(kept).toMatchObject({ tokenProvenance: "estimated", costProvenance: "estimated" });
+  return lastAssistant(await readRoomCanon(h.root, h.owner, h.chatId));
+}
+
+test("a kept reply stopped after a completed tool call bills that call's priced cost plus the cut call's estimate", async () => {
+  const kept = await keptAfterToolCall({ promptTokens: 4, completionTokens: 2 }, CORE_RATES);
+  expect(kept).toMatchObject({ tokenProvenance: "estimated", costProvenance: "estimated", unpricedReason: null });
   expect(kept.content.endsWith(KEPT)).toBe(true);
   expect(kept.toolCalls).toHaveLength(1);
   // The completed call's 4 in and 2 out are part of the reply's counts, and the cost covers both calls at the price.
   expect(kept.tokensIn).toBeGreaterThan(4);
-  expect(kept.costUsd).toBeCloseTo(usdAt(kept.tokensIn ?? 0, kept.tokensOut ?? 0), 12);
+  expect(kept.costUsd).toBeCloseTo(coreUsdAt(kept.tokensIn ?? 0, kept.tokensOut ?? 0), 12);
+});
+
+test("a kept reply whose cut call has no price records no cost, with the cut call's own reason", async () => {
+  const kept = await keptAfterToolCall({ promptTokens: 4, completionTokens: 2 }, undefined);
+  expect(kept).toMatchObject({ costUsd: null, costProvenance: "unrecorded", unpricedReason: "no-price" });
+});
+
+test("a kept reply whose completed call reported no counts records no cost, though the cut call is priced", async () => {
+  const kept = await keptAfterToolCall(undefined, CORE_RATES);
+  expect(kept).toMatchObject({ costUsd: null, costProvenance: "unrecorded", unpricedReason: "call-unpriced" });
 });
 
 test("a swipe over a kept reply moves its estimated cost off the stats with the rest of its cost", async () => {
   const partial = corePartialReply([textFrame(KEPT)]);
   await using h = await coreHttpRoom([partial.respond, (): Response => coreProse("The door holds.")]);
-  await priceChat(h);
+  await priceCoreChat(h);
   await stopOnceStreamed(h, KEPT, send(h));
   await partial.closed;
   const kept = lastAssistant(await readRoomCanon(h.root, h.owner, h.chatId));
@@ -224,7 +235,7 @@ test("a swipe over a kept reply moves its estimated cost off the stats with the 
   // The provider reported tokens and no cost, so the declared price produced the swipe's cost.
   expect(swiped).toMatchObject({ tokenProvenance: "measured", costProvenance: "estimated" });
   const live = await statsViews(h);
-  expect(live.overview?.estimatedCostUsd).toBeCloseTo(usdAt(swiped.tokensIn ?? 0, swiped.tokensOut ?? 0), 12);
+  expect(live.overview?.estimatedCostUsd).toBeCloseTo(coreUsdAt(swiped.tokensIn ?? 0, swiped.tokensOut ?? 0), 12);
   await h.root.services.stats.reconcile(h.owner.userId);
   expect(await statsViews(h)).toEqual(live);
 });
@@ -232,7 +243,7 @@ test("a swipe over a kept reply moves its estimated cost off the stats with the 
 test("a Stop that keeps no reply still records the cut call's spend as an estimate on the owner's stats", async () => {
   const held = coreHeldReply();
   await using h = await coreHttpRoom([held.respond]);
-  await priceChat(h);
+  await priceCoreChat(h);
   const before = await h.root.services.stats.overview(h.owner.userId);
   const running = send(h)();
   const settled = Promise.allSettled([running]);
@@ -250,7 +261,7 @@ test("a Stop that keeps no reply still records the cut call's spend as an estima
   // Nothing streamed, so the estimate is the prompt the call sent and no output.
   expect(live).toMatchObject({ tokensOut: 0, tokensInProvenance: "estimated", tokensOutProvenance: "estimated" });
   expect(live?.tokensIn).toBeGreaterThan(0);
-  expect(live?.costUsd).toBeCloseTo(usdAt(live?.tokensIn ?? 0, 0), 12);
+  expect(live?.costUsd).toBeCloseTo(coreUsdAt(live?.tokensIn ?? 0, 0), 12);
   expect(live?.estimatedCostUsd).toBe(live?.costUsd);
   const views = await statsViews(h);
   expect(views.models).toMatchObject([{ generations: 0, tokensOut: 0, tokensOutProvenance: "estimated" }]);

@@ -98,6 +98,7 @@ interface RoutingBucket {
   genTimeMs: number;
   genSamples: number;
   costUsd: number | null;
+  estimatedCostUsd: number | null;
 }
 
 /** Add one recorded nullable total without turning two absent observations into zero. */
@@ -138,6 +139,7 @@ async function modelRouting(ctx: DiscoveryContext, ownerId: UserId): Promise<Mod
         genTimeMs: e.genTimeMs,
         genSamples: e.genSamples,
         costUsd: e.costUsd,
+        estimatedCostUsd: e.estimatedCostUsd,
       });
     } else {
       bucket.generations += e.generations;
@@ -146,6 +148,7 @@ async function modelRouting(ctx: DiscoveryContext, ownerId: UserId): Promise<Mod
       bucket.genTimeMs += e.genTimeMs;
       bucket.genSamples += e.genSamples;
       bucket.costUsd = addRecorded(bucket.costUsd, e.costUsd);
+      bucket.estimatedCostUsd = addRecorded(bucket.estimatedCostUsd, e.estimatedCostUsd);
     }
   }
   return [...buckets.values()]
@@ -160,6 +163,7 @@ async function modelRouting(ctx: DiscoveryContext, ownerId: UserId): Promise<Mod
         avgGenTimeMs: b.genSamples > 0 ? b.genTimeMs / b.genSamples : null,
         genTimeSamples: b.genSamples,
         costUsd: b.costUsd,
+        estimatedCostUsd: b.estimatedCostUsd,
       }),
     )
     .sort((a, b) => a.genre.localeCompare(b.genre) || b.generations - a.generations);

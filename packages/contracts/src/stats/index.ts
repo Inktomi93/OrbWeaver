@@ -184,8 +184,6 @@ export function imageGenerationSpendDelta(args: {
   readonly model: ModelId;
   readonly provider: ProviderId | null;
   readonly costUsd: number | null;
-  /** The provider reported no cost, so the route's price produced `costUsd`. */
-  readonly estimated: boolean;
   readonly count: number;
   readonly genTimeMs: number | null;
   readonly now: number;
@@ -199,9 +197,7 @@ export function imageGenerationSpendDelta(args: {
     modelGenerations: args.count,
     now: args.now,
     ...(args.genTimeMs !== null ? { modelGenTimeMs: args.genTimeMs, modelGenSamples: 1 } : {}),
-    ...(args.costUsd !== null
-      ? { costUsd: args.costUsd, costSamples: 1, modelCostUsd: args.costUsd, modelCostSamples: 1, ...estimatedCostSlice(args.costUsd, args.estimated, true) }
-      : {}),
+    ...(args.costUsd !== null ? { costUsd: args.costUsd, costSamples: 1, modelCostUsd: args.costUsd, modelCostSamples: 1 } : {}),
   };
 }
 
@@ -561,6 +557,8 @@ export interface CharacterModelEconomics {
   readonly genTimeMs: number;
   readonly genSamples: number;
   readonly costUsd: number | null;
+  /** The part of `costUsd` a route's price estimated; `null` exactly when `costUsd` is. */
+  readonly estimatedCostUsd: number | null;
 }
 
 // ── The `reconcile-stats` workload's terminal result: authored by the OWNING domain. The same rebuild also
@@ -654,6 +652,10 @@ export interface ActivityBucket {
   tokensInProvenance: TokenProvenance;
   tokensOut: number | null;
   tokensOutProvenance: TokenProvenance;
+  /** `null` when the bucket recorded no cost, or mixes a subscription's notional cost with metered spend. */
+  costUsd: number | null;
+  /** The part of `costUsd` a route's price estimated; `null` exactly when `costUsd` is. */
+  estimatedCostUsd: number | null;
   messageDatesApprox: boolean;
 }
 
@@ -663,6 +665,8 @@ export interface ModelStatRow {
   generations: number;
   /** Distinct characters generated for; model_stats is character-less, so this is a separate GROUP BY. */
   charactersUsedWith: number;
+  tokensIn: number | null;
+  tokensInProvenance: TokenProvenance;
   tokensOut: number | null;
   tokensOutProvenance: TokenProvenance;
   totalGenTimeMs: number;
@@ -810,6 +814,8 @@ export const activityBucketSchema = z.strictObject({
   tokensInProvenance: tokenProvenanceSchema,
   tokensOut: z.number().nullable(),
   tokensOutProvenance: tokenProvenanceSchema,
+  costUsd: z.number().nullable(),
+  estimatedCostUsd: z.number().nullable(),
   messageDatesApprox: z.boolean(),
 }) satisfies z.ZodType<ActivityBucket>;
 
@@ -818,6 +824,8 @@ export const modelStatRowSchema = z.strictObject({
   provider: statsDeltaSchema.shape.provider,
   generations: z.number(),
   charactersUsedWith: z.number(),
+  tokensIn: z.number().nullable(),
+  tokensInProvenance: tokenProvenanceSchema,
   tokensOut: z.number().nullable(),
   tokensOutProvenance: tokenProvenanceSchema,
   totalGenTimeMs: z.number(),

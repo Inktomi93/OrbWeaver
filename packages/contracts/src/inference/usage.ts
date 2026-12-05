@@ -340,14 +340,18 @@ export type CostUsage = Readonly<z.infer<typeof costUsageSchema>>;
 export type UnpricedCostUsage = Extract<CostUsage, { readonly costProvenance: typeof UNRECORDED_COST_PROVENANCE }>;
 
 // Rows and files written before an unrecorded cost carried its reason read as `unstated`; such a row's cost figure, if
-// any, was never trusted, so it reads as none.
+// any, was never trusted, so it reads as none. A priced provenance with no figure states nothing either, and reads the same.
 function withStatedReason(value: unknown): unknown {
-  if (typeof value !== "object" || value === null || !("costProvenance" in value) || value.costProvenance !== UNRECORDED_COST_PROVENANCE) {
+  if (typeof value !== "object" || value === null || !("costProvenance" in value)) {
+    return value;
+  }
+  const figureless = !("costUsd" in value) || value.costUsd === null;
+  if (value.costProvenance !== UNRECORDED_COST_PROVENANCE && !figureless) {
     return value;
   }
   const details = "costDetails" in value ? value.costDetails : null;
   const stated = typeof details === "object" && details !== null && "unpricedReason" in details;
-  return { ...value, costUsd: null, costDetails: stated ? details : { unpricedReason: "unstated" } };
+  return { ...value, costUsd: null, costProvenance: UNRECORDED_COST_PROVENANCE, costDetails: stated ? details : { unpricedReason: "unstated" } };
 }
 
 type CostArms<Shape extends z.ZodRawShape, Mode extends z.core.$ZodObjectConfig> = z.ZodDiscriminatedUnion<
@@ -396,6 +400,9 @@ const generationUsageShape = {
 };
 export const generationUsageSchema = withCost(generationUsageShape);
 export type GenerationUsage = z.infer<typeof generationUsageSchema>;
+/** An image call's usage. A token price cannot price image output, so its cost is the wire's figure or none, never an
+ *  estimate; a route that learns to estimate one widens this type, and every image spend writer then fails `tsc`. */
+export type ImageGenerationUsage = GenerationUsage & { readonly costProvenance: Exclude<TokenProvenance, "estimated"> };
 
 /** Database rows include private identity columns; project the normalized fields without widening wire output. */
 export const storedGenerationUsageSchema = storedWithCost(generationUsageShape) satisfies z.ZodType<GenerationUsage>;

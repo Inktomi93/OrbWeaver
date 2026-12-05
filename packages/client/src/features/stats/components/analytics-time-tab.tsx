@@ -16,14 +16,22 @@ import { ContextTabBody, MutedLine, QueryBoundary } from "#components";
 import { QueryErrorState, SkeletonRows, useSuspenseQuery, useTRPC } from "#data";
 import { testId, timeLib } from "#lib";
 import { APPROX_DATES_NOTE } from "../lib/analytics-copy.ts";
-import { ANALYTICS_INPUT_TOKENS_PER_DAY_NAME, ANALYTICS_TOKENS_PER_DAY_NAME, ANALYTICS_TURNS_PER_DAY_NAME } from "../lib/analytics-names.ts";
+import {
+  ANALYTICS_COST_PER_DAY_NAME,
+  ANALYTICS_INPUT_TOKENS_PER_DAY_NAME,
+  ANALYTICS_TOKENS_PER_DAY_NAME,
+  ANALYTICS_TURNS_PER_DAY_NAME,
+} from "../lib/analytics-names.ts";
 import {
   activityHeatmapMatrix,
+  dailyCostBuckets,
   dailyTokenBuckets,
   dailyTurnBuckets,
   formatCompact,
+  formatCost,
   formatCount,
   formatPeak,
+  seriesCostEstimated,
   seriesTokenProvenance,
   UNRECORDED_NOTE,
   weekdayBarItems,
@@ -58,6 +66,8 @@ function TimeBody(): ReactElement {
   const inputBuckets = dailyTokenBuckets(timeline.days, "in", timeLib);
   const tokensOutProvenance = seriesTokenProvenance(timeline.days, "out");
   const tokenBuckets = dailyTokenBuckets(timeline.days, "out", timeLib);
+  const costBuckets = dailyCostBuckets(timeline.days, timeLib);
+  const costEstimated = seriesCostEstimated(timeline.days);
 
   return (
     <Stack gap="section">
@@ -90,6 +100,14 @@ function TimeBody(): ReactElement {
           <Histogram buckets={tokenBuckets} countFormatter={(count): string => formatCount(count, tokensOutProvenance)} label={ANALYTICS_TOKENS_PER_DAY_NAME} />
         )}
         <Text voice="gloss">Aggregate only. Each chart omits the days its tokens went unrecorded. {UNRECORDED_NOTE}</Text>
+      </Section>
+
+      <Section heading="Daily cost">
+        {costBuckets.length === 0 ? (
+          <MutedLine>No cost recorded in this period.</MutedLine>
+        ) : (
+          <Histogram buckets={costBuckets} countFormatter={(cost): string => formatCost(cost, costEstimated ? cost : 0)} label={ANALYTICS_COST_PER_DAY_NAME} />
+        )}
       </Section>
 
       <RhythmFigures rhythm={rhythmOf(timeline.days)} />

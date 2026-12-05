@@ -18,6 +18,7 @@ import { CompareResult } from "../components/corpus-compare-tab.tsx";
 import { CorpusSearchResults } from "../components/corpus-search-results.tsx";
 import { corpusFamilyAnalysisLabel } from "../lib/corpus-archetype-presentation.ts";
 import { percent } from "../lib/corpus-vocabulary.ts";
+import { markedRouteCost, ROUTE_COST_LEAD, routeCostOrigin } from "../lib/route-cost.ts";
 import { localThemeTimeline } from "../lib/story-time-folds.ts";
 import { CorpusDossierSurface } from "./corpus-dossier-surface.tsx";
 import { CorpusMomentSurface } from "./corpus-moment-surface.tsx";
@@ -66,7 +67,12 @@ export function CorpusArtifactSurface({ destination }: { readonly destination: C
             Returned tokens:{" "}
             {destination.route.tokensOut === null ? "not recorded" : `${destination.route.tokensOut} (${destination.route.tokensOutProvenance})`}
           </Text>
-          <Text>Cost: {destination.route.costUsd === null ? "not recorded" : `$${destination.route.costUsd.toFixed(2)} reported`}</Text>
+          <Text>
+            {ROUTE_COST_LEAD}{" "}
+            {destination.route.costUsd === null
+              ? "not recorded"
+              : `${markedRouteCost(destination.route.costUsd, destination.route.estimatedCostUsd)}, ${routeCostOrigin(destination.route.costUsd, destination.route.estimatedCostUsd)}`}
+          </Text>
           <Text>Average generation time: {destination.route.avgGenTimeMs === null ? "not recorded" : `${destination.route.avgGenTimeMs} ms`}</Text>
           <Text voice="gloss">
             Timing denominator: {destination.route.genTimeSamples} generations with both timestamps, out of {destination.route.generations} generations in this

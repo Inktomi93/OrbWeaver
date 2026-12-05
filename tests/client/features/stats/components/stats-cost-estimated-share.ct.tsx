@@ -22,6 +22,7 @@ import {
 import { anthropicTextReply } from "@orb/testkit/node/helpers";
 import type { Locator, Page, PlaywrightTestArgs } from "@playwright/test";
 import { APPROX_DATES_MARK } from "#client/features/stats/lib/analytics-copy.ts";
+import { ANALYTICS_COST_LABEL_LEAD } from "#client/features/stats/lib/analytics-names.ts";
 import type { AccountingCoverageStory } from "./_accounting-coverage-stories.tsx";
 
 const STORY = "tests/client/features/stats/components/_accounting-coverage-stories/AccountingCoverageStory";
@@ -113,7 +114,7 @@ async function mountInsights(page: Page, h: ChatRoot, mount: PlaywrightTestArgs[
 function costFigure(page: Page): Locator {
   return page
     .locator('[data-slot="accounting-content-subject"] [data-slot="stat-figure"]')
-    .filter({ has: page.locator('[data-slot="stat-figure-label"]', { hasText: /^Cost/u }) });
+    .filter({ has: page.locator('[data-slot="stat-figure-label"]', { hasText: new RegExp(`^${ANALYTICS_COST_LABEL_LEAD}`, "u") }) });
 }
 
 function modelRow(page: Page, model: string): Locator {

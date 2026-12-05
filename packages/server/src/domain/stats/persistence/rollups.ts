@@ -201,17 +201,22 @@ export async function readTimeseries(db: Db, ownerId: UserId, opts: TimeseriesOp
     .from(dailyStats)
     .where(and(...where))
     .orderBy(dailyStats.bucketStart);
-  return rows.map((r) => ({
-    bucketStart: r.bucketStart,
-    chatsCreated: r.chatsCreated,
-    userTurns: r.userTurns,
-    assistantTurns: r.assistantTurns,
-    tokensIn: recordedTokens(r.tokensIn, r.tokensInMeasuredSamples, r.tokensInEstimatedSamples),
-    tokensInProvenance: aggregateTokenProvenance(r.tokensInMeasuredSamples, r.tokensInEstimatedSamples),
-    tokensOut: recordedTokens(r.tokensOut, r.tokensOutMeasuredSamples, r.tokensOutEstimatedSamples),
-    tokensOutProvenance: aggregateTokenProvenance(r.tokensOutMeasuredSamples, r.tokensOutEstimatedSamples),
-    messageDatesApprox: r.messageDatesApprox,
-  }));
+  return rows.map((r): ActivityBucket => {
+    const costUsd = recordedCost(r.costUsd, r.costSamples, r.notionalCostSamples);
+    return {
+      bucketStart: r.bucketStart,
+      chatsCreated: r.chatsCreated,
+      userTurns: r.userTurns,
+      assistantTurns: r.assistantTurns,
+      tokensIn: recordedTokens(r.tokensIn, r.tokensInMeasuredSamples, r.tokensInEstimatedSamples),
+      tokensInProvenance: aggregateTokenProvenance(r.tokensInMeasuredSamples, r.tokensInEstimatedSamples),
+      tokensOut: recordedTokens(r.tokensOut, r.tokensOutMeasuredSamples, r.tokensOutEstimatedSamples),
+      tokensOutProvenance: aggregateTokenProvenance(r.tokensOutMeasuredSamples, r.tokensOutEstimatedSamples),
+      costUsd,
+      estimatedCostUsd: recordedEstimatedCost(costUsd, r.estimatedCostUsd),
+      messageDatesApprox: r.messageDatesApprox,
+    };
+  });
 }
 
 export async function readByModel(db: Db, ownerId: UserId, opts: { limit?: number | undefined } = {}): Promise<ModelStatRow[]> {
@@ -252,6 +257,8 @@ export async function readByModel(db: Db, ownerId: UserId, opts: { limit?: numbe
       provider: r.provider,
       generations: r.generations,
       charactersUsedWith: reach[key] ?? 0,
+      tokensIn: recordedTokens(r.tokensIn, r.tokensInMeasuredSamples, r.tokensInEstimatedSamples),
+      tokensInProvenance: aggregateTokenProvenance(r.tokensInMeasuredSamples, r.tokensInEstimatedSamples),
       tokensOut: recordedTokens(r.tokensOut, r.tokensOutMeasuredSamples, r.tokensOutEstimatedSamples),
       tokensOutProvenance: aggregateTokenProvenance(r.tokensOutMeasuredSamples, r.tokensOutEstimatedSamples),
       totalGenTimeMs: r.genTimeMs,

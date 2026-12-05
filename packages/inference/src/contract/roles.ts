@@ -3,7 +3,7 @@
 // `connection` + `signal`. RESULT shapes live in `@orb/contracts/providers`, not redeclared here.
 
 import type { EmbeddingAccounting } from "@orb/contracts/embeddings";
-import type { EndpointFeatures, GenerationUsage, ResolvedWarning, Task } from "@orb/contracts/inference";
+import type { EndpointFeatures, ImageGenerationUsage, ResolvedWarning, Task } from "@orb/contracts/inference";
 import type { RolePresetParams } from "@orb/contracts/preset";
 import type { RerankResult, SummarizeResult } from "@orb/contracts/providers";
 import type {
@@ -128,7 +128,7 @@ export interface ImageGenerateRequest extends TaskRequestCommon<"generateImage">
 export interface ImageGenerateResult {
   readonly images: readonly GeneratedImage[];
   readonly model: ModelId;
-  readonly usage: GenerationUsage;
+  readonly usage: ImageGenerationUsage;
   readonly warnings: readonly ResolvedWarning[];
 }
 

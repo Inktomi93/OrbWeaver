@@ -910,6 +910,8 @@ const TEST_CONSTANT_HOMES = {
     "ANALYTICS_LEADERBOARD_NAME and its siblings: the Insights leaderboard list, models tab and figure names",
   "packages/client/src/features/stats/lib/analytics-copy.ts":
     "APPROX_DATES_MARK and APPROX_DATES_NOTE: the mark and note Insights prints for approximate message dates",
+  "packages/client/src/features/discovery/lib/route-cost.ts":
+    "ROUTE_COST_LEAD, ROUTE_COST_REPORTED, ROUTE_COST_ESTIMATED, ROUTE_COST_ESTIMATED_MARK and routeMoney: the words and figure a model route's cost line prints",
   "packages/client/src/lib/app-ready-attribute.ts": "APP_READY_ATTR: the readiness attribute the boot veil exits on",
   "packages/client/src/lib/flank-names.ts":
     "SIDECAR_PANELS_LABEL and SIDECAR_PANELS_NOUN: the names the sidecar column, its edge control and its sheet print, which the room journey locates them by",

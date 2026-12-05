@@ -3,14 +3,17 @@
 // connection's declared price and the cost fold. A price with no steps is still the price it was, a step parses and
 // round-trips, and the fold's choice of step is strictly-greater on the prompt length. A dated step takes over from its
 // first instant, and a modality billed apart is charged only on the tokens the provider reported for it.
-import type { GenerationUsage, TokenPricing } from "@orb/contracts/inference";
+import type { GenerationUsage, GenerationUsageLeg, TokenPricing, Wire } from "@orb/contracts/inference";
 import {
   costDetailsSchema,
+  costUsageOf,
   estimatedCostOf,
+  generationUsageLegSchema,
   projectGenerationUsage,
   ratesFor,
   storedGenerationUsageSchema,
   tokenPricingSchema,
+  unpricedCost,
 } from "@orb/contracts/inference";
 import { FROZEN_AT_MS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -150,6 +153,20 @@ test("a modality-split price records why it has no cost where the turn cannot sa
   const priced = estimatedCostOf(AUDIO_CACHED, split, FROZEN_AT_MS);
   expect(priced.costProvenance).toBe("estimated");
   expect(priced.costUsd).toBeCloseTo(0.003_53, 12);
+  // A cache split that claims more cached audio than the turn's audio holds is not a count any price can bill.
+  const overlapping = {
+    ...split,
+    cacheReadTokens: 500,
+    tokenDetails: { ...split.tokenDetails, cacheRead: [{ modality: "audio" as const, tokens: 500 }] },
+  };
+  expect(estimatedCostOf(AUDIO_CACHED, overlapping, FROZEN_AT_MS)).toEqual(unpriced("counts-overlap"));
+  // The control: every audio token cached is a count the price bills, all at the audio cache rate.
+  const allCached = {
+    ...split,
+    cacheReadTokens: 400,
+    tokenDetails: { ...split.tokenDetails, cacheRead: [{ modality: "audio" as const, tokens: 400 }] },
+  };
+  expect(estimatedCostOf(AUDIO_CACHED, allCached, FROZEN_AT_MS).costProvenance).toBe("estimated");
   // A cached turn with no audio in it needs no cache split.
   const cachedText = { ...cachedAudio, tokenDetails: { input: [{ modality: "text" as const, tokens: 1000 }] } };
   expect(estimatedCostOf(AUDIO_SPLIT, cachedText, FROZEN_AT_MS).costProvenance).toBe("estimated");
@@ -170,12 +187,66 @@ test("every other unpriced estimate states its own reason", () => {
   });
 });
 
+function legOf(wire: Wire, cost: Pick<GenerationUsage, "costUsd" | "costDetails" | "costProvenance">): GenerationUsageLeg {
+  return generationUsageLegSchema.parse({
+    ...usageRow(FLAT),
+    ...cost,
+    model: "leg-model",
+    provider: "openrouter",
+    wire,
+    observedAt: FROZEN_AT_MS,
+    contextWindow: null,
+    maxOutputTokens: null,
+    modelCalls: null,
+    durationApiMs: null,
+    ttftMs: null,
+    finishReason: null,
+    stopReason: null,
+    terminalReason: null,
+    generationId: null,
+  });
+}
+
+test("a turn's cost sums its calls, unless one call has no cost, which gives its reason, or the calls mix cost bases", () => {
+  const priced = { costUsd: 0.01, costDetails: { totalUsd: 0.01 }, costProvenance: "measured" } as const;
+  expect(projectGenerationUsage([legOf("openai-compat", priced), legOf("openai-compat", priced)])).toMatchObject({
+    costUsd: 0.02,
+    costProvenance: "measured",
+  });
+  // One call with no price leaves the sum unknown for that call's own reason.
+  const noPrice = unpricedCost("no-price");
+  expect(projectGenerationUsage([legOf("openai-compat", priced), legOf("openai-compat", noPrice)]).costDetails).toEqual({ unpricedReason: "no-price" });
+  // A subscription's notional cost and a metered charge are not one sum, even when both are priced.
+  expect(projectGenerationUsage([legOf("openai-compat", priced), legOf("agent-sdk", priced)]).costDetails).toEqual({ unpricedReason: "mixed-cost-bases" });
+});
+
+test("loose stored cost columns with no figure read as unrecorded, for the sidecar's reason or else unstated", () => {
+  expect(costUsageOf(null, "unrecorded", null).costDetails).toEqual({ unpricedReason: "unstated" });
+  expect(costUsageOf(null, "measured", null).costDetails).toEqual({ unpricedReason: "unstated" });
+  expect(costUsageOf(null, "unrecorded", { unpricedReason: "count-unknown" }).costDetails).toEqual({ unpricedReason: "count-unknown" });
+  // The control: a figure with a priced provenance keeps its breakdown.
+  expect(costUsageOf(0.01, "estimated", { totalUsd: 0.01 })).toEqual({ costUsd: 0.01, costProvenance: "estimated", costDetails: { totalUsd: 0.01 } });
+});
+
 test("a stored row written before an unrecorded cost carried its reason reads as unstated", () => {
   const legacy = { ...UNCACHED, reasoningTokens: null, servedModel: null, tokenDetails: null, costUsd: null, costDetails: null, costProvenance: "unrecorded" };
   expect(storedGenerationUsageSchema.parse(legacy)).toMatchObject({ costUsd: null, costDetails: { unpricedReason: "unstated" } });
   // A row that states its reason keeps it.
   expect(storedGenerationUsageSchema.parse({ ...legacy, costDetails: { unpricedReason: "no-price" } })).toMatchObject({
     costDetails: { unpricedReason: "no-price" },
+  });
+  // An unrecorded row's stray figure was never a cost.
+  expect(storedGenerationUsageSchema.parse({ ...legacy, costUsd: 0.01 })).toMatchObject({ costUsd: null, costDetails: { unpricedReason: "unstated" } });
+  // A priced provenance with no figure states no cost either.
+  expect(storedGenerationUsageSchema.parse({ ...legacy, costProvenance: "measured" })).toMatchObject({
+    costProvenance: "unrecorded",
+    costDetails: { unpricedReason: "unstated" },
+  });
+  // The control: a priced row with its figure keeps both.
+  expect(storedGenerationUsageSchema.parse({ ...legacy, costUsd: 0.01, costProvenance: "measured" })).toMatchObject({
+    costUsd: 0.01,
+    costProvenance: "measured",
+    costDetails: null,
   });
 });
 

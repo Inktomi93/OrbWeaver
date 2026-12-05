@@ -4,7 +4,7 @@
 // `unrecorded` otherwise), and the wire-opaque metadata keyed by provider id.
 
 import type { SharedV4ProviderMetadata, SharedV4Warning } from "@ai-sdk/provider";
-import type { ChatUsage, CostUsage, GenerationCapability, GenerationUsage, NestedUsage, ProviderId, ResolvedWarning } from "@orb/contracts/inference";
+import type { ChatUsage, CostUsage, GenerationCapability, ImageGenerationUsage, NestedUsage, ProviderId, ResolvedWarning } from "@orb/contracts/inference";
 import { cacheMinTokensOf, estimatedCostOf, foldNestedUsage, foldTokenUsage, unpricedCost } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import type { ModelId } from "@orb/kit/ids";
@@ -76,7 +76,7 @@ export function rawMeasuredOpenRouterCostOf(rawUsage: unknown): MeasuredCost | n
 }
 
 /** Image output has modality-specific prices: configured flat chat rates cannot establish its cost. */
-export function generationUsageOf(usage: NestedUsage | undefined, servedModel: string | undefined, measured: MeasuredCost | null): GenerationUsage {
+export function generationUsageOf(usage: NestedUsage | undefined, servedModel: string | undefined, measured: MeasuredCost | null): ImageGenerationUsage {
   return {
     ...foldTokenUsage(usage),
     servedModel: servedModel ?? null,

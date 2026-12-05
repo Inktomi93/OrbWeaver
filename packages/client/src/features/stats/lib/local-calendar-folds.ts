@@ -24,6 +24,10 @@ export interface LocalDay {
   /** `null` when no bucket that day recorded output usage. */
   readonly tokensOut: number | null;
   readonly tokensOutProvenance: TokenProvenance;
+  /** `null` when no bucket that day recorded a cost. */
+  readonly costUsd: number | null;
+  /** The part of `costUsd` a route's price estimated; `null` exactly when `costUsd` is. */
+  readonly estimatedCostUsd: number | null;
   /** Turns exchanged plus chats opened: the rhythm figures' and weekday bars' definition of activity. */
   readonly activity: number;
   /** Some bucket that day holds a message with an approximate date. */
@@ -57,6 +61,8 @@ export function localTimeline(
     | "tokensInProvenance"
     | "tokensOut"
     | "tokensOutProvenance"
+    | "costUsd"
+    | "estimatedCostUsd"
     | "messageDatesApprox"
   >[],
   position: (epochMs: number) => CalendarPosition,
@@ -84,7 +90,15 @@ function addBucketToDay(
   day: string,
   bucket: Pick<
     ActivityBucket,
-    "bucketStart" | "assistantTurns" | "tokensIn" | "tokensInProvenance" | "tokensOut" | "tokensOutProvenance" | "messageDatesApprox"
+    | "bucketStart"
+    | "assistantTurns"
+    | "tokensIn"
+    | "tokensInProvenance"
+    | "tokensOut"
+    | "tokensOutProvenance"
+    | "costUsd"
+    | "estimatedCostUsd"
+    | "messageDatesApprox"
   >,
   activity: number,
 ): LocalDay {
@@ -97,6 +111,8 @@ function addBucketToDay(
       tokensInProvenance: bucket.tokensInProvenance,
       tokensOut: bucket.tokensOut,
       tokensOutProvenance: bucket.tokensOutProvenance,
+      costUsd: bucket.costUsd,
+      estimatedCostUsd: bucket.estimatedCostUsd,
       activity,
       approx: bucket.messageDatesApprox,
     };
@@ -109,6 +125,8 @@ function addBucketToDay(
     tokensInProvenance: combineTokenProvenance(prior.tokensInProvenance, bucket.tokensInProvenance),
     tokensOut: recordedSum(prior.tokensOut, bucket.tokensOut),
     tokensOutProvenance: combineTokenProvenance(prior.tokensOutProvenance, bucket.tokensOutProvenance),
+    costUsd: recordedSum(prior.costUsd, bucket.costUsd),
+    estimatedCostUsd: recordedSum(prior.estimatedCostUsd, bucket.estimatedCostUsd),
     activity: prior.activity + activity,
     approx: prior.approx || bucket.messageDatesApprox,
   };
