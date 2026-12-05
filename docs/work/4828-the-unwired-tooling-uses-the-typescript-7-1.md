@@ -1,0 +1,27 @@
+---
+kind: tooling
+status: open
+updated: 2026-12-05
+priority: P3
+challenge: C
+scores: 1,1,1,1,1
+area: tooling
+---
+
+# The unwired tooling uses the TypeScript 7.1 AST and checker helpers instead of hand walks
+
+## What
+
+The 7.1 release candidate adds `findAncestor`, `getCombinedNodeFlags` and `canHaveModifiers` to `@typescript/native/ast` and `isUniqueESSymbolType` with a `UniqueESSymbolType` and `ConditionalTypeRoot` to the checker API. The unwired tooling hand-rolls each: the const-declaration test `isVariableDeclarationList(parent) && hasFlag(parent.flags, NodeFlags.Const)` in `tooling/src/unwired/open-sends.ts`, `tooling/src/unwired/graph/stand-ins.ts`, `tooling/src/unwired/graph/params.ts` and `tooling/src/unwired/graph/build.ts`; the parent-walk loops in `tooling/src/unwired/graph/worlds-check.ts`, `tooling/src/unwired/graph/flows.ts` and `tooling/src/unwired/literal-hits.ts`; the export-modifier read in `tooling/src/unwired/forgotten-exports.ts`; and the `__@` name parse for unique-symbol members in `tooling/src/unwired/native.ts`. Replace each with the shipped helper where it answers the same question, comparing case by case per `.claude/rules/tooling.md` (shared code facts and readers). Lands after 4822 moves the native compiler to 7.1.
+
+## Why
+
+Owner asked whether the 7.1 additions help the unwired tool; four copies of one const test and a name-string parse are the twin shape the repo folds.
+
+## Done when
+
+Each listed site calls the 7.1 helper or the report records why the helper answers differently; `tests/tooling/unwired` passes; the unique-symbol lookup keeps its members found, with a case.
+
+## Evidence
+
+Filled at landing: what ran and where its output is.

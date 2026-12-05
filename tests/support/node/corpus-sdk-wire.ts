@@ -2,6 +2,7 @@
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import type { AgentSdkSpawn } from "@orb/inference";
 import { z } from "zod";
+import { createSeededIds, SDK_EXECUTABLE_ID_CURSOR } from "../iso/ids.ts";
 import {
   CORPUS_SDK_DEFER_EXIT,
   CORPUS_SDK_EMPTY,
@@ -25,7 +26,11 @@ export function createCorpusSdkExecution(controls: { readonly deferHoldExit?: bo
   readonly eof: Promise<void>;
   readonly releaseHeldExit: () => void;
 } {
-  const execute = createSdkProcessSpawner(new URL("./corpus-sdk-child.ts", import.meta.url), controls.deferHoldExit === true ? [CORPUS_SDK_DEFER_EXIT] : []);
+  const execute = createSdkProcessSpawner(
+    new URL("./corpus-sdk-child.ts", import.meta.url),
+    controls.deferHoldExit === true ? [CORPUS_SDK_DEFER_EXIT] : [],
+    createSeededIds(SDK_EXECUTABLE_ID_CURSOR),
+  );
   const receipts: z.infer<typeof receiptSchema>[] = [];
   const children: ChildProcessWithoutNullStreams[] = [];
   const closes: Promise<void>[] = [];

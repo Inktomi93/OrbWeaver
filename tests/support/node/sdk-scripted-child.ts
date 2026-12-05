@@ -465,6 +465,9 @@ async function framesLine(session: FramesSession, line: string): Promise<boolean
   const message = framesInputSchema.parse(JSON.parse(line));
   if (message.type === "control_request" && message.request?.subtype === "initialize") {
     session.servers.push(...(message.request.sdkMcpServers ?? []));
+    if (scenario.catalogHold === true) {
+      return false;
+    }
     writeLine({ type: "control_response", response: catalogReply(scenario, message["request_id"]) });
     return false;
   }
@@ -487,7 +490,13 @@ async function framesLine(session: FramesSession, line: string): Promise<boolean
 }
 
 async function serveFrames(scenario: SdkFrames, input: SdkScriptInput): Promise<void> {
-  const session: FramesSession = { scenario, input, stream: { uuid: input.frameId("stream"), index: 0 }, servers: [], probe: null };
+  const session: FramesSession = {
+    scenario,
+    input,
+    stream: { uuid: input.frameId("stream"), index: 0 },
+    servers: [],
+    probe: null,
+  };
   for await (const line of input.lines) {
     if (await framesLine(session, line)) {
       return;

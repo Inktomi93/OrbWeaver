@@ -123,7 +123,9 @@ export {
   surfaceNativeTimeout,
   surfaceRunConfigSchema,
 } from "./surface-run.ts";
+export { ownedTempDir } from "./temp-dir.ts";
 export type { TlsAnswer } from "./tls-hop.ts";
 export { tlsRequest } from "./tls-hop.ts";
+export { toyIds, toyPieces, vllmTokenizeResponse } from "./vllm-tokenizer.ts";
 export { webVitalsSource } from "./web-vitals-source.ts";
 export { GENERAL_NAME_IP_TAG, ipBytes, ipCertificatePem, readCsr } from "./x509.ts";
