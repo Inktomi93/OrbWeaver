@@ -1,4 +1,5 @@
-// The runtime directory a key's children wrote is released once no other key the owner holds runs in it (D372). The
+// The runtime directory a key's children wrote, and the daemon catalog listed under the same scope, are released once no
+// other key the owner holds runs in it (D372). The
 // owner's subscription keys share one directory, so it goes with the last of them; an API key's directory is its own,
 // so it goes with that key. The scope comes from each key's own sign-in, never from its wire, because both sign-ins share
 // the agent-sdk wire.
@@ -36,6 +37,6 @@ export async function releaseUnsharedRuntimeScope(
   const others = (await listOwnedCredentials(ctx.db, ownerId)).filter((row) => row.id !== released.id);
   const otherScopes = await Promise.all(others.map((row) => ctx.runtimeScopeOf(row.provider, ownerId, row.id)));
   if (!otherScopes.some((other) => other !== undefined && sameScope(scope, other))) {
-    ctx.releaseRuntimeScope(ownerId, scope);
+    await ctx.releaseRuntimeScope(ownerId, scope);
   }
 }

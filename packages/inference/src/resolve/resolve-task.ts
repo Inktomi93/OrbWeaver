@@ -16,6 +16,7 @@
 
 import type { ResolvedSecret } from "@orb/contracts/credentials";
 import type {
+  AgentSdkModel,
   Capability,
   CapabilityExplanation,
   ChatApi,
@@ -171,7 +172,7 @@ function advertisedFor(
 ): AdvertisedArm {
   const wire = providerWire(provider);
   if (wire === "agent-sdk") {
-    const catalog = ctx.agentSdkCatalog.get();
+    const catalog = agentSdkRowsOf(ctx, provider, connection);
     const row = agentSdkRowFor(model, catalog);
     return { patch: row === undefined ? undefined : advertisedFromAgentSdk(row), catalogRead: catalog !== null };
   }
@@ -188,6 +189,16 @@ function advertisedFor(
     patch: entry === undefined ? undefined : advertisedFromOpenAiCompat(entry, kind, features),
     catalogRead: listRead,
   };
+}
+
+/** The daemon catalog this row reads: its owner's, under the sign-in scope of the row's key, the one its warm fills. */
+function agentSdkCatalogOf(ctx: ResolverContext, provider: ProviderDef, connection: UserConnection): Mirror<AgentSdkModel[]> | undefined {
+  return ctx.agentSdkCatalog({ ownerId: connection.ownerId, provider, credentialId: connection.credentialId });
+}
+
+/** The rows that catalog holds, or `null` when it holds none. */
+function agentSdkRowsOf(ctx: ResolverContext, provider: ProviderDef, connection: UserConnection): AgentSdkModel[] | null {
+  return agentSdkCatalogOf(ctx, provider, connection)?.get() ?? null;
 }
 
 /** The endpoint mirror's row for this connection's model, on the two wires whose list the mirror holds, beside whether
@@ -408,7 +419,7 @@ function catalogMirrorOf(ctx: ResolverContext, provider: ProviderDef, connection
     return;
   }
   if (providerWire(provider) === "agent-sdk") {
-    return ctx.agentSdkCatalog;
+    return agentSdkCatalogOf(ctx, provider, connection);
   }
   if (providerDialect(provider) === "openrouter") {
     return ctx.openRouterCatalog;
@@ -525,7 +536,7 @@ function connectionCapability(
   const { route: selectedRoute, api } = selectRoute(provider, connection, kind);
   const wire = selectedRoute.wire;
   const dialect = selectedRoute.dialect ?? "openai-compatible";
-  const model = normalizeModelId(connection.model, wire === "agent-sdk" ? ctx.agentSdkCatalog.get() : null);
+  const model = normalizeModelId(connection.model, wire === "agent-sdk" ? agentSdkRowsOf(ctx, provider, connection) : null);
   const factsModel = factsModelFor(ctx, behaved, model);
   const family = detectModelFamily(factsModel);
   const features = behavedFeatures(provider, selectedRoute, behaved, connection);

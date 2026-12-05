@@ -18,7 +18,6 @@ import type { UserCredentialId, UserId } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
 import type { AuditEntry, Logger } from "#foundation/observability";
 import type { SecretBox } from "#infra/crypto";
-import type { UserRuntimeDirs } from "#infra/storage";
 import type { CredentialHealthThrottle } from "./health.ts";
 import type {
   AddCredentialParams,
@@ -54,8 +53,9 @@ export interface CredentialContext {
    *  including a plugin provider whose install is disabled (read from the owner's claim, which
    *  {@link CredentialContext.findProvider} does not serve); undefined when its children keep no directory. */
   readonly runtimeScopeOf: (providerId: ProviderId, ownerId: UserId, credentialId: UserCredentialId) => Promise<ClaudeRuntimeScope | undefined>;
-  /** Remove one runtime directory scope of the owner's (D372). */
-  readonly releaseRuntimeScope: UserRuntimeDirs["remove"];
+  /** Release one runtime scope of the owner's (D372): its directory and the daemon catalog listed under it, so nothing
+   *  the released key wrote or listed answers for the key that follows it. */
+  readonly releaseRuntimeScope: (ownerId: UserId, scope: ClaudeRuntimeScope) => Promise<void>;
 }
 
 /** The credential surface. The turn-time `resolve` is the only consumer-facing construction of a

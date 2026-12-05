@@ -713,7 +713,10 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
       const signIn = row === undefined ? await ports.claimedProviderSignIn(providerId, ownerId) : { wire: providerWire(row), auth: row.auth };
       return signIn === undefined ? undefined : claudeRuntimeScopeOf(signIn, credentialId);
     },
-    releaseRuntimeScope: (ownerId, scope) => userRuntimeDirs.remove(ownerId, scope),
+    releaseRuntimeScope: async (ownerId, scope) => {
+      userRuntimeDirs.remove(ownerId, scope);
+      await runtimeRef().catalogs.releaseAgentSdkScope(ownerId, scope);
+    },
   });
 
   const buildRuntime = deps.inferenceRuntime ?? createInferenceRuntime;
