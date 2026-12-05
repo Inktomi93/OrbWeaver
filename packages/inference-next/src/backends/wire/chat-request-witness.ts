@@ -5,6 +5,9 @@
 // the request states is reported by name through `requestFieldWarnings`, which every chat runner calls with its row; a
 // field with a drop code of its own (`OWN_DROP_CODES`) is reported by its runner under that code instead.
 //
+// `toolChoice` is carried with `tools`: a forced choice that names no tool to call is refused by the tools planner
+// (`plan/tools.ts`) before any route reads it, so no row here states what a route does with it.
+//
 // The keys that are not statements to the model (the sinks, the abort, the correlation keys, the reply-reading hints)
 // are `CHAT_REQUEST_PLUMBING`, each with what it is instead.
 

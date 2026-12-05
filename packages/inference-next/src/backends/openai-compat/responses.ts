@@ -57,6 +57,8 @@ interface ResponsesTurn {
   readonly sampling: ResolvedSampling;
   readonly structured: StructuredPlan;
   readonly reasoning: ResponsesReasoningSpelling;
+  /** One tool call at a time: the tools planner chose it (`plan/tools.ts`). */
+  readonly parallelOff: boolean;
 }
 
 /** The turn's V4 call options, built ONCE (no mandatory-reasoning replay on this route, so every attempt
@@ -74,6 +76,7 @@ function responsesOptions(turn: ResponsesTurn, promptCache: ImplicitPromptCacheF
     [OPENAI_KEY]: {
       systemMessageMode: "system",
       store: false,
+      ...(turn.parallelOff ? { parallelToolCalls: false } : {}),
       ...(strict !== undefined ? { strictJsonSchema: strict } : {}),
       ...(knobs.verbosity !== undefined ? { textVerbosity: knobs.verbosity } : {}),
       // The prompt-cache controls, on the same gates the chat body applies (`implicitPromptCacheFields`): the
@@ -197,6 +200,7 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
     sampling: spellSampling(composed.sampling, { sampling, thinking: composed.reasoning.resolved.enabled }, warnings).options,
     structured,
     reasoning: composed.reasoning.spelling,
+    parallelOff: composed.tools.parallelOff,
   };
   const baseOptions = responsesOptions(turnKnobs, promptCache);
   const onDelta = req.onDelta;

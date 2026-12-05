@@ -229,6 +229,46 @@ const ROW_CASES: { readonly [Id in ConflictRowId]: (root: Root) => Promise<void>
     const off = composed(composeTurn("chat-completions", route.connection, route.generation, askOf(route, { params: OFF, formats: [ANSWER_FORMAT] })));
     expect(off.structured.responseFormat?.vehicle).toBe("forced-tool");
   },
+  "tools-uncarried-offered": async (root) => {
+    const toolless = await planRoute(root, { providerId: "vllm", capability: { tools: undefined } });
+    const turn = composed(composeTurn("chat-completions", toolless.connection, toolless.generation, askOf(toolless, { tools: [LOOKUP_TOOL] })));
+    expect(turn.structured.tools).toBeUndefined();
+    expect(turn.chosen.tools).toEqual({ tag: "fallback", trait: "absent" });
+    expect(turn.fallbacks).toEqual([
+      { axis: "tools", row: "tools-uncarried-offered", warning: WARNING_CODE.sdkUnsupportedTool, demanded: "offered", chosen: "absent" },
+    ]);
+    expect(turn.warnings).toContainEqual(expect.objectContaining({ code: WARNING_CODE.sdkUnsupportedTool }));
+    // Control: a route that carries tools keeps them, with nothing given up.
+    const carrying = await vllm(root);
+    const kept = composed(composeTurn("chat-completions", carrying.connection, carrying.generation, askOf(carrying, { params: OFF, tools: [LOOKUP_TOOL] })));
+    expect([kept.structured.tools?.map((tool) => tool.name), kept.fallbacks]).toEqual([[LOOKUP_TOOL.name], []]);
+  },
+  "tools-uncarried-required": async (root) => {
+    const toolless = await planRoute(root, { providerId: "vllm", capability: { tools: undefined } });
+    // A forced choice and terminal declarations are both turns that cannot go without their tools.
+    for (const ask of [
+      { tools: [LOOKUP_TOOL], toolChoice: FORCED },
+      { tools: [LOOKUP_TOOL], terminalToolsAttached: true },
+    ]) {
+      const refused = refusal(composeTurn("chat-completions", toolless.connection, toolless.generation, askOf(toolless, ask)));
+      expect(refused).toMatchObject({
+        collisions: [{ row: "tools-uncarried-required", axes: ["tools"] }],
+        violations: [{ kind: "no-vehicle", cause: "tools-unsupported" }],
+      });
+      expect(composeRefusalError(refused, toolless.connection, ROUTE_LABEL).detail).toBe(SCHEMA_REJECTED_DETAIL);
+    }
+    // Control: the same terminal declarations on a route that carries tools compose, as required tools.
+    const carrying = await vllm(root);
+    const terminal = composed(
+      composeTurn(
+        "chat-completions",
+        carrying.connection,
+        carrying.generation,
+        askOf(carrying, { params: OFF, tools: [LOOKUP_TOOL], terminalToolsAttached: true }),
+      ),
+    );
+    expect(terminal.chosen.tools).toEqual({ tag: "demanded", trait: "required" });
+  },
 };
 
 for (const [row, drive] of Object.entries(ROW_CASES)) {

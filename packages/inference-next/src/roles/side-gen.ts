@@ -20,6 +20,7 @@ import type { Resolved } from "../contract/resolved.ts";
 import { generationOf, withPresetWindow } from "../contract/resolved.ts";
 import type { StructuredRequest, SummarizeRequest } from "../contract/roles.ts";
 import type { SideGenDeps, SideGenItem } from "../contract/side-generation.ts";
+import type { IntentOn } from "../route/select.ts";
 import { routedChatRequest } from "../route/select.ts";
 
 const SIDE_GEN_POSTURE = "side-gen";
@@ -28,6 +29,12 @@ const SIDE_GEN_POSTURE = "side-gen";
  *  carry (`splittableTagPair`). A structured item does not: a literal tag inside a JSON string value is
  *  the payload's own content. */
 const PROSE_REASONING_TAGS = { prefix: THINK_PREFIX_DEFAULT, suffix: THINK_SUFFIX_DEFAULT } as const;
+
+/** The caller's intent as one route's model carries it: a value whose control that model does not take never reaches the
+ *  turn (D68). The route that carries the turn is chosen after this, so each route filters for itself. */
+function sideGenIntentOn(params: UserIntent): IntentOn {
+  return (connection) => statedIntent(params, generationOf(connection));
+}
 
 /** The request one item sends: a non-delivered chat turn on the connection's own api, with the role's params. */
 export function sideGenChatRequest(args: {
@@ -50,8 +57,8 @@ export function sideGenChatRequest(args: {
   const common = {
     connection,
     onObservedResult: args.onObservedResult,
-    // A value whose control this model does not take never reaches the turn (D68).
-    params: statedIntent(args.params, generationOf(connection)),
+    // The caller's own intent: the route that carries the turn filters it for its own model (`intentOn`, D68).
+    params: args.params,
     posture: SIDE_GEN_POSTURE,
     systemPrompt: { static: item.systemPrompt, dynamic: "" },
     ...(args.chatId !== undefined ? { chatId: args.chatId } : {}),
@@ -139,7 +146,7 @@ export async function runSideGen(req: SummarizeRequest | StructuredRequest, deps
         speakerNames: req.speakerNames,
         signal: req.signal,
       });
-      const result = await deps.runChatTurn(routedChatRequest(asked, (route) => route.wire === connection.wire));
+      const result = await deps.runChatTurn(routedChatRequest(asked, (route) => route.wire === connection.wire, sideGenIntentOn(params)));
       for (const event of result.events) {
         if (event.kind === "warning" && !seen.has(warningKey(event))) {
           seen.add(warningKey(event));

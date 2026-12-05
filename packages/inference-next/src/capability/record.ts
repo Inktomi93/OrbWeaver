@@ -4,7 +4,8 @@
 //
 // Rulings this file holds:
 // - A leaf is addressed by a key tuple typed against its block, never by a dotted path (type law 8).
-// - Absence is an outcome. A required leaf is always stated, by type; an optional one is stated or absent.
+// - Absence is an outcome. A required leaf is always stated, by type; an optional one is stated or absent. A per-cell
+//   group is always opened, by type: the fold seeds the kind floor, which states `turns`, so no record is built without it.
 // - An attempt carries the guess, not a mark: one source can state a leaf as a fact or as a guess (the advertised
 //   `contextFloor` window, the OpenRouter `text` fallback), so `estimated` is an attempt outcome. Whether an attempt
 //   derives its value is a property of its source ({@link SOURCE_ROLES}).
@@ -113,9 +114,6 @@ export interface Cells<Leaves> {
   readonly outcome: "stated";
   readonly cells: Leaves;
 }
-export interface AbsentCells {
-  readonly outcome: "absent";
-}
 
 /** How a mark leaf derives from the leaf it marks. `estimated`: the winning attempt is a guess (a list mark names the
  *  members or cells that are). `declared`: the user's `declared` block stated the winning value. `derived`: a derivation
@@ -159,9 +157,7 @@ type IsRequiredKey<Block, Key extends keyof Block> = undefined extends Block[Key
 
 type NodeOf<Name extends CapabilityBlockName, Keys extends readonly string[], Value, IsRequired extends boolean> =
   GranularityOf<Name, Keys> extends "perCell"
-    ? IsRequired extends true
-      ? Cells<LeavesOf<Name, Keys, NonNullable<Value>>>
-      : Cells<LeavesOf<Name, Keys, NonNullable<Value>>> | AbsentCells
+    ? Cells<LeavesOf<Name, Keys, NonNullable<Value>>>
     : GranularityOf<Name, Keys> extends "perMember"
       ? Members<ElementOf<NonNullable<Value>> & string>
       : IsRequired extends true
@@ -272,7 +268,7 @@ export type CapabilityRecord = {
 // The generic view. Every block's facts are assignable to it, so the walkers below read any record without a cast.
 
 type AnyAttempt = Attempt<unknown>;
-type TreeNode = Fact<unknown> | { readonly members: Readonly<Record<string, Fact<number>>> } | Cells<Tree> | AbsentCells;
+type TreeNode = Fact<unknown> | { readonly members: Readonly<Record<string, Fact<number>>> } | Cells<Tree>;
 type Tree = Readonly<Record<string, TreeNode>>;
 
 /** The leaf specification a block's zod schema and `LEAF_GRANULARITY` produce together, built once per block. */
@@ -291,7 +287,6 @@ interface MembersSpec {
 interface CellsSpec {
   readonly node: "cells";
   readonly keys: readonly string[];
-  readonly required: boolean;
   readonly children: readonly (readonly [string, NodeSpec])[];
 }
 type NodeSpec = FactSpec | MembersSpec | CellsSpec;
@@ -337,7 +332,7 @@ function fieldsOf(schema: z.ZodObject): readonly (readonly [string, z.ZodType])[
   return Object.entries<unknown>(schema.shape).flatMap(([key, field]): (readonly [string, z.ZodType])[] => (field instanceof z.ZodType ? [[key, field]] : []));
 }
 
-function specOf(block: CapabilityBlockName, schema: z.ZodObject, prefix: readonly string[], required: boolean): CellsSpec {
+function specOf(block: CapabilityBlockName, schema: z.ZodObject, prefix: readonly string[]): CellsSpec {
   const children = fieldsOf(schema).flatMap(([key, field]): (readonly [string, NodeSpec])[] => {
     const keys = [...prefix, key];
     if (isMarkKey(block, keys)) {
@@ -350,7 +345,7 @@ function specOf(block: CapabilityBlockName, schema: z.ZodObject, prefix: readonl
       if (!(inner instanceof z.ZodObject)) {
         throw new Error(`LEAF_GRANULARITY declares ${keys.join(" > ")} per cell, and its schema is not an object`);
       }
-      return [[key, specOf(block, inner, keys, !optional)]];
+      return [[key, specOf(block, inner, keys)]];
     }
     if (mode === "perMember") {
       const options = closedSetOf(inner);
@@ -361,13 +356,13 @@ function specOf(block: CapabilityBlockName, schema: z.ZodObject, prefix: readonl
     }
     return [[key, { node: "fact", keys, schema: inner, required: !optional, merge: mode === "fieldMerged" }]];
   });
-  return { node: "cells", keys: prefix, required, children };
+  return { node: "cells", keys: prefix, children };
 }
 
 const SPECS: { readonly [Name in CapabilityBlockName]: CellsSpec } = {
-  generation: specOf("generation", generationCapabilitySchema, [], true),
-  embedding: specOf("embedding", embeddingCapabilitySchema, [], true),
-  rerank: specOf("rerank", rerankCapabilitySchema, [], true),
+  generation: specOf("generation", generationCapabilitySchema, []),
+  embedding: specOf("embedding", embeddingCapabilitySchema, []),
+  rerank: specOf("rerank", rerankCapabilitySchema, []),
 };
 
 /** The spec of the node a key tuple names, or `undefined` when the block has no such node. */
@@ -498,8 +493,7 @@ function frozenNode(builder: RecordBuilder, spec: NodeSpec): TreeNode {
       return { members: Object.fromEntries(spec.options.map((member) => [member, frozenMemberFact(builder.attemptsOf({ spec, member }))])) };
     case "cells": {
       const cells: Tree = Object.fromEntries(spec.children.map(([key, child]) => [key, frozenNode(builder, child)]));
-      const opened = spec.required || leavesUnder(spec).some((leaf) => builder.attemptsOf(leaf).length > 0);
-      return opened ? { outcome: "stated", cells } : { outcome: "absent" };
+      return { outcome: "stated", cells };
     }
   }
 }
@@ -543,9 +537,6 @@ function nodeMatches(spec: NodeSpec, node: unknown): boolean {
       );
     }
     case "cells": {
-      if (node["outcome"] === "absent") {
-        return !spec.required;
-      }
       const cells = node["cells"];
       return node["outcome"] === "stated" && isPlainObject(cells) && cellsMatch(spec, cells);
     }
@@ -928,9 +919,7 @@ export function attemptsAt<Name extends CapabilityBlockName>(
 }
 
 type FactKeysOf<Facts, Prefix extends readonly string[]> = {
-  readonly [Key in keyof Facts & string]-?: Facts[Key] extends Cells<infer Inner> | AbsentCells
-    ? FactKeysOf<Inner, readonly [...Prefix, Key]>
-    : readonly [...Prefix, Key];
+  readonly [Key in keyof Facts & string]-?: Facts[Key] extends Cells<infer Inner> ? FactKeysOf<Inner, readonly [...Prefix, Key]> : readonly [...Prefix, Key];
 }[keyof Facts & string];
 
 /** The key tuple of every fact a block's record holds: a fact's own keys, or a closed set's keys for its members. A
@@ -991,7 +980,7 @@ export class FoldWriter {
 // The projection.
 
 /** The value a node projects to, through `through` (inclusive): the winning value of each fact, each set's present
- *  members by their position, each opened cell group. `undefined` for an absent leaf. Position alone orders a set: a
+ *  members by their position, each cell group. `undefined` for an absent leaf. Position alone orders a set: a
  *  patch restates every member in one step, and a restatement rewrites each member whose position moved, so the
  *  positions standing after any step are the indexes of one list. */
 function projectNode(spec: NodeSpec, builder: RecordBuilder, through: number): unknown {
@@ -1008,18 +997,13 @@ function projectNode(spec: NodeSpec, builder: RecordBuilder, through: number): u
         })
         .toSorted((left, right) => left.position - right.position)
         .map(({ member }) => member);
-    case "cells": {
-      const opened = spec.required || leavesUnder(spec).some((leaf) => hasValue(builder.winner(leaf, through)));
-      if (!opened) {
-        return;
-      }
+    case "cells":
       return Object.fromEntries(
         spec.children.flatMap(([key, child]) => {
           const projected = projectNode(child, builder, through);
           return projected === undefined ? [] : [[key, projected]];
         }),
       );
-    }
   }
 }
 

@@ -15,8 +15,8 @@ import { assertNever } from "#src/contract/errors.ts";
 import type { ImagesDeps, ModelCall } from "#src/contract/openai-backend.ts";
 import type { MeasuredCost } from "#src/contract/v4.ts";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
-import type { ImagePlan, ImageReplyAccounting } from "#src/plan/media.ts";
-import { imageReplyAccounting, imageReplyOf, requireImagePlan, toImageUrl } from "#src/plan/media.ts";
+import type { ImagePlan, ImageReplyAccounting, OpenAiCompatImagePlan } from "#src/plan/media.ts";
+import { imageReplyAccounting, imageReplyOf, OPENAI_COMPAT_IMAGES, requireImagePlan, toImageUrl } from "#src/plan/media.ts";
 import { NO_CHAT_BODY } from "#src/plan/turns.ts";
 import { providerErrorFromHttp } from "../http/error-classify.ts";
 import { responseCacheOf } from "../http/response-cache.ts";
@@ -24,9 +24,6 @@ import { resolvedScrubSet } from "../http/sanitize.ts";
 import { generationUsageOf, measuredCostOf, rawMeasuredOpenRouterCostOf, sdkWarnings } from "../v4/result.ts";
 import { generatedImageOf } from "../v4/stream.ts";
 import { imageModelFor, languageModelFor } from "./model.ts";
-
-const OPENAI_COMPAT_IMAGE_WIRES = ["openai-images", "openrouter-images", "chat-modalities", "openrouter-chat-modalities"] as const;
-type OpenAiCompatImagePlan = Extract<ImagePlan, { readonly wire: (typeof OPENAI_COMPAT_IMAGE_WIRES)[number] }>;
 
 const PNG_MEDIA = "image/png";
 const DATA_URL_RE = /^data:(?<mime>[^;,]+);base64,(?<data>.*)$/su;
@@ -184,7 +181,7 @@ function sendPlan(plan: OpenAiCompatImagePlan, req: ImageGenerateRequest, deps: 
 export async function runOpenAiCompatGenerateImage(req: ImageGenerateRequest, deps: ImagesDeps): Promise<ImageGenerateResult> {
   const { connection } = req;
   const label = `${connection.providerId} generateImage (${connection.model})`;
-  const plan = requireImagePlan(req, OPENAI_COMPAT_IMAGE_WIRES);
+  const plan = requireImagePlan(req, OPENAI_COMPAT_IMAGES);
   const warnings: ResolvedWarning[] = [];
   const call: ModelCall = {
     connection: imageConnection(connection),

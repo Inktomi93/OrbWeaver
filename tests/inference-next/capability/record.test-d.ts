@@ -15,7 +15,6 @@ import type {
 } from "@orb/contracts/inference";
 import { expectTypeOf, test } from "vitest";
 import type {
-  AbsentCells,
   Cells,
   EmbeddingFacts,
   EmbeddingValues,
@@ -48,8 +47,9 @@ test("tools is one fact that is stated or absent as a whole", () => {
   expectTypeOf<GenerationFacts["tools"]>().toEqualTypeOf<Fact<ToolsCapability>>();
 });
 
-test("turns is a fact per cell, required cells always stated, inside a block that may be absent", () => {
-  expectTypeOf<GenerationFacts["turns"]>().toExtend<Cells<unknown> | AbsentCells>();
+test("turns is a fact per cell, required cells always stated, inside a group the record always opens", () => {
+  expectTypeOf<GenerationFacts["turns"]>().toExtend<Cells<unknown>>();
+  expectTypeOf<GenerationFacts["turns"]["outcome"]>().toEqualTypeOf<"stated">();
   expectTypeOf<TurnCells["assistantPrefill"]>().toEqualTypeOf<StatedFact<boolean>>();
   expectTypeOf<TurnCells["roleHandlingFloor"]>().toEqualTypeOf<StatedFact<TurnsCapability["roleHandlingFloor"]>>();
   expectTypeOf<TurnCells["promptCacheKey"]>().toEqualTypeOf<Fact<boolean>>();

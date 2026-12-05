@@ -2,7 +2,7 @@
 
 import { wireCapturesResponseSchema } from "@orb/contracts/debug";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
-import type { Capability, ChatApi, GenerationCapability, ModelDelta, Task, Wire } from "@orb/contracts/inference";
+import type { Capability, ChatApi, DeclaredCapability, GenerationCapability, ModelDelta, Task, Wire } from "@orb/contracts/inference";
 import { BUILTIN_PROVIDERS, EMBEDDING_FLOOR, WIRE_DEFS, WIRES } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
@@ -309,6 +309,8 @@ export interface ChatArmOptions {
   readonly signal?: AbortSignal | undefined;
   readonly params?: UserIntent | undefined;
   readonly capability?: Capability | undefined;
+  /** The row's declared capability as written, for a leaf only `null` clears (a curated row's tools block); wins over `capability`. */
+  readonly declared?: DeclaredCapability | undefined;
   /** Give the connection row shipped pricing, so the `estimated` cost arm has an input. */
   readonly pricing?: boolean | undefined;
   /** A request whose typed chat id is removed immediately before the executor call, as an untyped consumer would:
@@ -350,6 +352,7 @@ async function chatRequestFor(root: ServerTestHarness, route: ChatRoute, options
     model: modelForWire(wire),
     api,
     capability,
+    ...(options.declared === undefined ? {} : { declared: options.declared }),
     declaredFeatures: {
       ...(options.pricing === true ? { pricing: PRICING } : {}),
       ...(options.requestTimeoutMs === undefined ? {} : { requestTimeoutMs: options.requestTimeoutMs }),

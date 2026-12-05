@@ -102,7 +102,7 @@ are the route's.
 | axis | capability | planner | request | reply | state |
 | - | - | - | - | - | - |
 | sampling | ranges + 33 `SamplerKnob` spellings | `plan/sampling.ts` above the knob stage: each api's carriage in one table, the row's body spelling, a drop warning for a sampler carried nowhere | the plan's writer, called once the tokenizer has resolved a word bias | — | 4675: 8 stated against 33 |
-| tools | block + `SENDS_TOOLS` | `plan/tools.ts`: forced, `auto` or `none`, each demanded or a fallback, or the reasons the route carries no tools; the structured planner carries the chosen choice | per api | normaliser | 4672: the api choice. Reasoning against a forced choice is a conflict row in `plan/compose.ts` |
+| tools | block + `SENDS_TOOLS` | `plan/tools.ts`: forced, `auto` or `none`, each demanded or a fallback (the withdrawal of an uncarried offered set is one), or the reason a forced choice has no tool to force; the structured planner carries the chosen choice | per api | normaliser | 4672: the api choice. Reasoning against a forced choice is a conflict row in `plan/compose.ts` |
 | two axes at once | — | **nobody** | — | — | 4669 must own it: `requiresReasoningOff` is the only link between tools and reasoning, and "a turn needing tools *and* a schema *and* a reasoning level" has no home |
 | token count | `features.tokenizeApi`, declared **server-level** though it is the route's | **none — a backend owns it** (`openai-compat/tokens.ts:114`, reached from the history fit at `chat/engine/pipeline.ts:912`) | the route's `/tokenize` | — | 4686: the counter exists, in the wrong place and at the wrong level |
 | image generation | **five leaves exist** (`generation.ts:432-439`) plus `features.images` | **none** | `openai-compat/images.ts` spells it | the backend's own schemas | 4682 is a **reshape**: the leaves move out of the chat generation block |
@@ -460,7 +460,7 @@ ignored two layers down.
 | `createImageNormalizer` (`backends/wire/image-normalize.ts:25`) | a real normaliser, half of the media axis | `plan/media.ts`, joined by the request and reply sides |
 | `effectiveKnobReadings` (`funnel/effective-knobs.ts:153`) | a knob **stage**, refuses nothing | stays a stage; the planner above it decides |
 | `effortWordOf` (`backends/wire/applied-effort.ts:16`) | a **read-back** — it reads a plan off a request | stays a read-back; it is how we prove a backend emitted what the planner chose |
-| **tools** | `plan/tools.ts`: the choice offered tools ride under, a forced choice's `auto` fallback, and each wire's answer to tools its route cannot carry | `plan/tools.ts` |
+| **tools** | `plan/tools.ts`: the choice offered tools ride under, a forced choice's `auto` fallback, the one rule every wire answers tools its route cannot carry with (an offered set is withdrawn with a warning, a forced choice or terminal declarations are refused, both as `tools-uncarried-*` conflict rows), and the parallel tool-call switch with a per-wire row | `plan/tools.ts` |
 | **reasoning** | policy in `funnel/resolve-chat.ts`, spellings split across backends | `plan/reasoning.ts` |
 | **turns** | prefill and beta path spelled in the history builders | `plan/turns.ts` |
 | **sampling** | `plan/sampling.ts`: each api's carriage, the row's keys, envelope and stage order, and the drop warning | `plan/sampling.ts` |

@@ -100,10 +100,16 @@ interface Checked {
   readonly broken: readonly string[];
 }
 
-/** The selector's invariant for one turn: the route it chose composes and every route before it refuses; a refusal
- *  lists every route in row order and its error names each one. */
+/** Whether a route's plan gave an axis up outright, as a route that cannot carry the caller's tools does. */
+function givesAxisUp(composed: ComposedTurn<ChatApi> | ComposeRefusal): boolean {
+  return composed.ok && composed.fallbacks.some((fallback) => fallback.chosen === "absent");
+}
+
+/** The selector's invariant for one turn: it chose the first route that composes without giving an axis up, else the
+ *  first that composes; a refusal lists every route in row order and its error names each one. */
 function checkChoice(connection: Resolved, routes: readonly Route[], shape: Shape, choice: RouteChoice<Route>): Checked {
-  const outcomes = routes.map((route) => composedOn(connection, route, shape).ok);
+  const composed = routes.map((route) => composedOn(connection, route, shape));
+  const outcomes = composed.map((turn) => turn.ok);
   if (!choice.ok) {
     const message = routeRefusalError(choice.refusals, connection).message;
     return {
@@ -122,7 +128,8 @@ function checkChoice(connection: Resolved, routes: readonly Route[], shape: Shap
     outcome: index === 0 ? "first-route" : "later-route",
     broken: [
       ...(outcomes[index] === true ? [] : ["chose a route that refuses the turn"]),
-      ...(outcomes.slice(0, index).some(Boolean) ? ["skipped an earlier route that carries the turn"] : []),
+      ...(composed.slice(0, index).some((turn) => turn.ok && !givesAxisUp(turn)) ? ["skipped an earlier route that carries the turn whole"] : []),
+      ...(givesAxisUp(choice.composed) && composed.some((turn) => turn.ok && !givesAxisUp(turn)) ? ["gave an axis up where a later route keeps it"] : []),
     ],
   };
 }

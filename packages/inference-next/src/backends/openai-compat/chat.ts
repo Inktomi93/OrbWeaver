@@ -8,7 +8,7 @@
 
 import type { JSONObject, LanguageModelV4CallOptions, SharedV4Headers, SharedV4ProviderOptions } from "@ai-sdk/provider";
 import type { CachePolicy, Dialect, GenerationCapability, ResolvedWarning, ResponseCache } from "@orb/contracts/inference";
-import { cacheMinTokensOf, DEFAULT_ATTACHMENT_QUALITY, honoursParallelControl } from "@orb/contracts/inference";
+import { cacheMinTokensOf, DEFAULT_ATTACHMENT_QUALITY } from "@orb/contracts/inference";
 import type { EffortLevel } from "@orb/contracts/preset";
 import { errorMessage } from "@orb/kit/error-message";
 import type { JsonValue } from "@orb/kit/json";
@@ -171,7 +171,7 @@ interface TurnKnobs<S extends ChatCompletionsReasoningSpelling = ChatCompletions
   readonly reasoning: S;
   /** The turn's tools, tool choice and structured payload as composed. */
   readonly plan: StructuredPlan;
-  /** `parallel_tool_calls: false` rides ({@link disablesParallelToolCalls}). */
+  /** `parallel_tool_calls: false` rides: the tools planner chose it (`plan/tools.ts`). */
   readonly parallelOff: boolean;
 }
 
@@ -251,25 +251,6 @@ function openAiNativeShape(turn: TurnKnobs<CompatibleSpelling>, implicit: Implic
     extraBody: { ...sampling.body, ...budget, ...parallelToolCallsBody(turn) },
     templateOff,
   };
-}
-
-/** The preset asked for one tool call at a time on a tools request. Only `false` goes out: a stored `true` is the
- *  endpoint's own default, and some OpenAI-compatible layers refuse the field (Gemini answers
- *  `Unknown name "parallel_tool_calls"`). A server that does not read the field (`tools.parallelControl: false`)
- *  is not sent it, and the turn says so: no local serialization makes the model emit one call. */
-function disablesParallelToolCalls(req: OpenAiCompatChatRequest, plan: StructuredPlan, generation: GenerationCapability, warnings: ResolvedWarning[]): boolean {
-  if (plan.tools === undefined || req.params.advanced?.parallelToolCalls !== false) {
-    return false;
-  }
-  if (honoursParallelControl(generation)) {
-    return true;
-  }
-  warnings.push({
-    code: "sampling_knob_dropped",
-    knob: "parallelToolCalls",
-    message: "parallelToolCalls ignored: this server does not read parallel_tool_calls, so the model may still call several tools at once",
-  });
-  return false;
 }
 
 // The @ai-sdk/openai-compatible provider models no `parallel_tool_calls`, so the switch rides the raw body.
@@ -772,7 +753,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
     sampling: spellSampling(composed.sampling, { sampling, thinking: composed.reasoning.resolved.enabled, speakerNames: req.speakerNames }, warnings),
     reasoning: composed.reasoning.spelling,
     plan: structured,
-    parallelOff: disablesParallelToolCalls(req, structured, generation, warnings),
+    parallelOff: composed.tools.parallelOff,
   };
   const spelling = composed.reasoning.spelling;
   const chatBody = plannedChatBody(composed);

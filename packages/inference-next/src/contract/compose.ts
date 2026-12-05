@@ -28,8 +28,10 @@ export type ReasoningTrait = (typeof REASONING_TRAITS)[number];
 export const STRUCTURED_TRAITS = ["none", "native", "forced-tool", "offered-tool"] as const;
 export type StructuredTrait = (typeof STRUCTURED_TRAITS)[number];
 
-/** The caller's tools: none, offered under a non-forcing choice, or offered under a forced one. */
-export const TOOL_TRAITS = ["absent", "offered", "forced"] as const;
+/** The caller's tools: none, offered under a non-forcing choice, terminal declarations the turn states its result
+ *  through, or offered under a forced choice. A route that cannot carry the tools withdraws an offered set and refuses
+ *  the other two, because the turn cannot do without them. */
+export const TOOL_TRAITS = ["absent", "offered", "required", "forced"] as const;
 export type ToolTrait = (typeof TOOL_TRAITS)[number];
 
 /** Whether the resolved sampling states any knob. */
@@ -194,6 +196,10 @@ export interface PlannedChatBody {
 export interface ToolsOption {
   readonly tools: readonly WireTool[] | undefined;
   readonly choice: ToolChoice | undefined;
+  /** The tools are terminal declarations: the turn states its result through them. */
+  readonly terminal: boolean;
+  /** One tool call at a time: the caller asked for it and the wire carries it. */
+  readonly parallelOff: boolean;
 }
 
 // ── a candidate and a proposal ───────────────────────────────────────────────────────────────────────────────
@@ -217,16 +223,14 @@ export type Proposal<Option, Trait> =
   | { readonly ok: true; readonly candidates: Candidates<Option, Trait> }
   | { readonly ok: false; readonly reasons: readonly [string, ...string[]] };
 
-/** The tools planner's answer. A route that cannot carry the caller's tools refuses with the structured violation the
- *  client maps, beside its reasons. */
-export type ToolsProposal =
-  | { readonly ok: true; readonly candidates: Candidates<ToolsOption, ToolTrait> }
-  | { readonly ok: false; readonly reasons: readonly [string, ...string[]]; readonly violations: readonly [WireSchemaViolation, ...WireSchemaViolation[]] };
+/** The tools planner's answer: a forced choice that names no tool to call is refused here; a route that cannot carry
+ *  the caller's tools is the `tools-uncarried` rows' business in `plan/compose.ts`. */
+export type ToolsProposal = Proposal<ToolsOption, ToolTrait>;
 
 // ── conflict rows ──────────────────────────────────────────────────────────────────────────────────────────────
 
 /** A route fact a row reads beside its traits; a `Record` of predicates in `plan/compose.ts` answers each. */
-export const ROUTE_FACTS = ["any-route", "prefill-suppresses-thinking", "requires-reasoning-off"] as const;
+export const ROUTE_FACTS = ["any-route", "prefill-suppresses-thinking", "requires-reasoning-off", "tools-uncarried"] as const;
 export type RouteFact = (typeof ROUTE_FACTS)[number];
 
 export const CONFLICT_ROW_IDS = [
@@ -239,6 +243,8 @@ export const CONFLICT_ROW_IDS = [
   "prefill-with-thinking",
   "reasoning-forbids-tools",
   "reasoning-forbids-tool-carriers",
+  "tools-uncarried-offered",
+  "tools-uncarried-required",
 ] as const;
 export type ConflictRowId = (typeof CONFLICT_ROW_IDS)[number];
 
@@ -266,6 +272,7 @@ export type ConflictRow = ConflictRowBody & { readonly id: ConflictRowId };
 /** The warning codes a fallback is told under: plain codes, whose payload is the message and the turn's
  *  {@link ComposedTurn.fallbacks}. */
 const FALLBACK_WARNING_CODES = [
+  WARNING_CODE.sdkUnsupportedTool,
   WARNING_CODE.prefillSuppressedByTools,
   WARNING_CODE.reasoningDroppedForPrefill,
   WARNING_CODE.toolChoiceDowngraded,
@@ -293,6 +300,8 @@ export interface ComposedTurn<A extends ChatApi> {
   readonly knobs: ResolvedChatKnobs;
   readonly reasoning: ReasoningOption<A>;
   readonly structured: StructuredPlan;
+  /** The caller's tools as the tools planner chose to send them. */
+  readonly tools: ToolsOption;
   readonly turns: TurnOption;
   /** The call carries a vendor beta field — the `prefix-flag` stamp or a `strict: true` tool — so a row with
    *  `features.betaChatPath` builds it against that route. */

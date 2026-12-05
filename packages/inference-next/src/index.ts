@@ -40,20 +40,25 @@ import { detectedServerSchema, endpointModelsSchema } from "./contract/runtime.t
 import type { ResolverContext } from "./contract/task-resolution.ts";
 import type { InferenceDeps } from "./deps.ts";
 import { passageCounterOf, planTokenCount } from "./plan/tokens.ts";
-import { checkAvailability, loadVerdict } from "./resolve/availability.ts";
-import { behaveAs, catalogUrl, detectionUrl, hydrateDetect, serverDetectUrl } from "./resolve/behave-as.ts";
-import { resolveEmbed } from "./resolve/embed.ts";
-import { embeddingExecution } from "./resolve/operation-capabilities.ts";
 import {
+  behaveAs,
+  catalogUrl,
+  checkAvailability,
   connectionNotFoundMessage,
+  detectionUrl,
   discoveredKind,
+  embeddingExecution,
   endpointMirrorTenant,
+  hydrateDetect,
+  loadVerdict,
   modelInfoApiOf,
   modelTasks,
+  resolveEmbed,
   resolveTask,
   resolveTaskExplanation,
   resolveTaskWithBaseline,
-} from "./resolve/resolve-task.ts";
+  serverDetectUrl,
+} from "./resolve/index.ts";
 import { buildBackends } from "./roles/backends.ts";
 import { createProviderDiagnostics } from "./roles/diagnostics.ts";
 import { createProviderExecutor } from "./roles/executor.ts";
@@ -128,10 +133,14 @@ export { resolveChat } from "./plan/request.ts";
 export { planStructuredFor } from "./plan/structured.ts";
 // The label half of the funnel's answer: `resolveChat` says what a turn sends, and this says which rung produced
 // each value. The preset deck and a build step's trace both read it, so neither can drift from the other.
-export { effectiveKnobReadings } from "./resolve/effective-knobs.ts";
-export { requiresHubModelId, supportsManagedCompaction } from "./resolve/operation-capabilities.ts";
-export { isResolveRefusal, NoConnectionError } from "./resolve/resolve-task.ts";
-export { resolveSideGenSampling } from "./resolve/side-gen.ts";
+export {
+  effectiveKnobReadings,
+  isResolveRefusal,
+  NoConnectionError,
+  requiresHubModelId,
+  resolveSideGenSampling,
+  supportsManagedCompaction,
+} from "./resolve/index.ts";
 // The chat turn's ONE neutral-to-backend projection: a caller hands over a history array and its tools as
 // definitions + an execute callback, and never branches on the connection's wire itself.
 export { toChatRequest, wireToolsOf } from "./roles/chat-request.ts";
