@@ -1572,9 +1572,14 @@ async function assertAttachmentsOwned(
 /** The auxiliary verbs the send's post-round auto-behaviors re-enter (built once at {@link createTurn}). Each
  *  re-runs the full member gate under the SAME principal + registers its OWN abort handle, so a user abort
  *  during a follow-up is caught through the normal `abort(chatId, userId)` path. */
+// The swipe and continue bodies under an id the caller minted, so a follow-up's fault log names the turn the bus
+// accepted. Private to this module: the service's verbs mint their own id and expose no turn-id parameter.
+type AcceptedSwipe = (params: SwipeParams, turnId: ChatTurnId) => Promise<TurnOutcome>;
+type AcceptedContinue = (params: ContinueTurnParams, turnId: ChatTurnId) => Promise<TurnOutcome>;
+
 interface AutoBehaviorDeps {
-  readonly swipe: ChatService["swipe"];
-  readonly continueTurn: ChatService["continueTurn"];
+  readonly swipe: AcceptedSwipe;
+  readonly continueTurn: AcceptedContinue;
 }
 
 /** The tail assistant reply of a committed set — the row the auto-behaviors inspect (neo reads `.at(-1)`). */
@@ -1594,15 +1599,21 @@ function isAutoSwipeRejected(content: string, cfg: ChatBehaviorInputs["autoSwipe
  *  non-fatal, mirroring neo: the already-committed reply stands and the loop stops. A refusal or a provider failure
  *  stays quiet; a fault (an invariant tripwire, a database error, a defect) is logged at error, and the send still
  *  answers with its committed reply: background housekeeping stays silent to the person. */
-async function runAutoFollowUp(frame: AutoFrame, kind: AutoFollowUpKind, target: MessageView, run: () => Promise<TurnOutcome>): Promise<MessageView | null> {
+async function runAutoFollowUp(
+  frame: AutoFrame,
+  kind: AutoFollowUpKind,
+  target: MessageView,
+  run: (turnId: ChatTurnId) => Promise<TurnOutcome>,
+): Promise<MessageView | null> {
+  const turnId = frame.newTurnId();
   try {
-    const outcome = await run();
+    const outcome = await run(turnId);
     return outcome.messages.at(-1) ?? null;
   } catch (error) {
     const refused = (error instanceof DomainError && !(error instanceof DomainInternalFaultError)) || error instanceof ProviderError;
     if (!refused) {
       getLog(frame.logger).error(
-        { err: error, chatId: frame.chatId, messageId: target.id, followUp: kind },
+        { err: error, chatId: frame.chatId, messageId: target.id, turnId, followUp: kind },
         "chat: an auto follow-up faulted after the reply committed; the send answers with the committed reply",
       );
     }
@@ -1621,6 +1632,7 @@ interface AutoFrame {
   readonly timeZone: SendParams["timeZone"];
   readonly signal: AbortSignal;
   readonly logger: ChatContext["logger"];
+  readonly newTurnId: ChatContext["newChatTurnId"];
 }
 
 /** One send regenerates a rejected reply at most this many times: each regeneration is a full generation. */
@@ -1634,8 +1646,8 @@ async function runAutoSwipe(auto: AutoBehaviorDeps, frame: AutoFrame, tip: Messa
   let current = tip;
   for (let i = 0; i < AUTO_SWIPE_ROUNDS && !frame.signal.aborted; i += 1) {
     const target = current;
-    const next = await runAutoFollowUp(frame, "auto-swipe", target, () =>
-      auto.swipe({ principal: frame.principal, chatId: frame.chatId, messageId: target.id, timeZone: frame.timeZone }),
+    const next = await runAutoFollowUp(frame, "auto-swipe", target, (turnId) =>
+      auto.swipe({ principal: frame.principal, chatId: frame.chatId, messageId: target.id, timeZone: frame.timeZone }, turnId),
     );
     if (next === null) {
       break;
@@ -1659,8 +1671,8 @@ async function runAutoContinue(auto: AutoBehaviorDeps, frame: AutoFrame, tip: Me
       break;
     }
     const target = current;
-    const next = await runAutoFollowUp(frame, "auto-continue", target, () =>
-      auto.continueTurn({ principal: frame.principal, chatId: frame.chatId, messageId: target.id, timeZone: frame.timeZone }),
+    const next = await runAutoFollowUp(frame, "auto-continue", target, (turnId) =>
+      auto.continueTurn({ principal: frame.principal, chatId: frame.chatId, messageId: target.id, timeZone: frame.timeZone }, turnId),
     );
     if (next === null) {
       break;
@@ -1944,7 +1956,7 @@ function createSend(ctx: ChatContext, deps: TurnDeps, auto: AutoBehaviorDeps): C
     // NON-HOST member who ran this turn must not receive the truth bytes in the HTTP return (the bus + list
     // reads already strip — this closes the mutation-return sibling). The host reads verbatim.
     const outcome = await assembleSendResult(auto, {
-      frame: { principal, chatId, timeZone, signal: handle.signal, logger: ctx.logger },
+      frame: { principal, chatId, timeZone, signal: handle.signal, logger: ctx.logger, newTurnId: ctx.newChatTurnId },
       userView,
       round,
       behavior: chatBehavior,
@@ -2366,8 +2378,8 @@ async function closeSlotOnThrow<T>(
 /** `swipe` — reroll an assistant slot: regenerate from the context before the slot and append the result as
  *  a new selected variant. A guided rewrite also reads the slot's selected reply. `regenerate` is swipe on the
  *  last assistant message. A non-assistant / missing target is NOT_FOUND. */
-function createSwipe(ctx: ChatContext, deps: TurnDeps): ChatService["swipe"] {
-  return async ({ principal, chatId, messageId, guided, timeZone }: SwipeParams): Promise<TurnOutcome> => {
+function createSwipe(ctx: ChatContext, deps: TurnDeps): AcceptedSwipe {
+  return async ({ principal, chatId, messageId, guided, timeZone }: SwipeParams, turnId: ChatTurnId): Promise<TurnOutcome> => {
     const membership = await requireParticipant(ctx, principal, chatId);
     // RECORDED TWIN: `continueTurn` opens with the same guard. Two sites, and each one's COMMENT is
     // the point — the leak-free NOT_FOUND means something different per verb (swipe-append vs extend-in-place)
@@ -2388,7 +2400,6 @@ function createSwipe(ctx: ChatContext, deps: TurnDeps): ChatService["swipe"] {
     // ACCEPTED: the target is real and the caller is a member, so this swipe IS happening — open the client's
     // ghost slot on `messageId` NOW, before the multi-second `resolveTurnBase`. Ordered AFTER the NOT_FOUND
     // throw above so a bad slot id never opens a slot at all.
-    const turnId = ctx.newChatTurnId();
     const built = await withAcceptedSlot(deps, { chatId, turnId, kind: "swipe", speakerCharacterId: target.characterId, targetMessageId: messageId }, () =>
       resolveTurnBase(ctx, deps, {
         admission: membership.admission,
@@ -2432,8 +2443,8 @@ function createSwipe(ctx: ChatContext, deps: TurnDeps): ChatService["swipe"] {
 /** `continueTurn` — extend an assistant slot's selected variant in place: the model sees the canon THROUGH the
  *  slot (+ a continue nudge) and the generated text is APPENDED to the variant, snapshotting `preContinue*` so
  *  `undoContinue` can restore it (D26). A non-assistant / missing target is a leak-free NOT_FOUND. */
-function createContinueTurn(ctx: ChatContext, deps: TurnDeps): ChatService["continueTurn"] {
-  return async ({ principal, chatId, messageId, guided, timeZone }: ContinueTurnParams): Promise<TurnOutcome> => {
+function createContinueTurn(ctx: ChatContext, deps: TurnDeps): AcceptedContinue {
+  return async ({ principal, chatId, messageId, guided, timeZone }: ContinueTurnParams, turnId: ChatTurnId): Promise<TurnOutcome> => {
     const membership = await requireParticipant(ctx, principal, chatId);
     // Chat-scoped load: a messageId from another chat matches nothing, so a member can't continue-append another room's canon.
     const target = await loadSlotTarget(ctx.db, chatId, messageId);
@@ -2442,7 +2453,6 @@ function createContinueTurn(ctx: ChatContext, deps: TurnDeps): ChatService["cont
     }
     // ACCEPTED (same instant as swipe's): the target is real, so the client's ghost slot for `messageId` opens
     // before `resolveTurnBase`, not after. A bad slot id threw above and never opened one.
-    const turnId = ctx.newChatTurnId();
     const built = await withAcceptedSlot(deps, { chatId, turnId, kind: "continue", speakerCharacterId: target.characterId, targetMessageId: messageId }, () =>
       resolveTurnBase(ctx, deps, {
         admission: membership.admission,
@@ -3365,12 +3375,15 @@ export function createRequestTurn(ctx: ChatContext, deps: TurnDeps): RequestTurn
 
 /** The turn-running verb bundle the root spreads into the full service. */
 export function createTurn(ctx: ChatContext, deps: TurnDeps): TurnVerbs {
-  // Built once so `send`'s post-round auto-behaviors re-enter the SAME swipe/continue verbs the
-  // service exposes (one home; the follow-ups clear every belt exactly like a manual swipe/continue).
-  const swipe = createSwipe(ctx, deps);
-  const continueTurn = createContinueTurn(ctx, deps);
+  // Built once so `send`'s post-round auto-behaviors re-enter the SAME swipe/continue bodies the
+  // service exposes (one home; the follow-ups clear every belt exactly like a manual swipe/continue). Each path
+  // mints its turn id once: the service verb here, a follow-up in `runAutoFollowUp`.
+  const acceptedSwipe = createSwipe(ctx, deps);
+  const acceptedContinue = createContinueTurn(ctx, deps);
+  const swipe: ChatService["swipe"] = (params) => acceptedSwipe(params, ctx.newChatTurnId());
+  const continueTurn: ChatService["continueTurn"] = (params) => acceptedContinue(params, ctx.newChatTurnId());
   return {
-    send: createSend(ctx, deps, { swipe, continueTurn }),
+    send: createSend(ctx, deps, { swipe: acceptedSwipe, continueTurn: acceptedContinue }),
     commitMessage: createCommitMessage(ctx, deps),
     forceCharacterTurn: createForceCharacterTurn(ctx, deps),
     abort: createAbort(ctx, deps),

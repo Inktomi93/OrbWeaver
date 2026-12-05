@@ -1,5 +1,6 @@
 // @subject packages/server/src/domain/chat/verbs/turn.ts
 // Native finish reasons and saved settings distinguish in-place continuation, reroll precedence and bounded spend.
+import type { ChatBusEvent } from "@orb/contracts/chat";
 import type { UserSettings } from "@orb/contracts/settings";
 import { messageVariants } from "@orb/db";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
@@ -253,10 +254,11 @@ const followUpLogSchema = z.looseObject({
   level: z.string(),
   followUp: z.string(),
   messageId: typeIdSchema(ID_PREFIX.message),
+  turnId: typeIdSchema(ID_PREFIX.chatTurn),
   err: z.looseObject({ message: z.string() }),
 });
 
-test("a fault in the auto-continue is logged at error and the send still answers with its committed reply", async () => {
+test("a fault in the auto-continue is logged at error under the follow-up's accepted turn, and the send still answers with its committed reply", async () => {
   await using h = await followupRoom(
     [
       { text: CUT_REPLY, finishReason: "length" },
@@ -272,9 +274,17 @@ test("a fault in the auto-continue is logged at error and the send still answers
     message: FOLLOWUP_FAULT,
     when: `NEW.content LIKE '%${CONTINUATION.trim()}%'`,
   });
-  const outcome = await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "go" });
+  const accepted: Extract<ChatBusEvent, { type: "turnAccepted" }>[] = [];
+  const unsubscribe = h.root.app.liveBuses.chat.subscribeAllChatEvents(({ event }) => {
+    if (event.chatId === h.chatId && event.type === "turnAccepted") {
+      accepted.push(event);
+    }
+  });
+  const outcome = await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "go" }).finally(unsubscribe);
   await h.root.settleBackground();
   expect(outcome.aborted).toBe(false);
+  // The send's own round and the continue each open one slot; the continue's slot targets the cut reply.
+  expect(accepted.map(({ intent }) => intent)).toEqual(["send", "continue"]);
   const replies = outcome.messages.filter(({ role }) => role === "assistant");
   expect(replies.map(({ content }) => content)).toEqual([CUT_REPLY]);
   const faults = h.root.observability
@@ -282,7 +292,13 @@ test("a fault in the auto-continue is logged at error and the send still answers
     .map((line) => followUpLogSchema.safeParse(JSON.parse(line)))
     .flatMap((record) => (record.success ? [record.data] : []));
   expect(faults).toMatchObject([
-    { level: "error", followUp: "auto-continue", messageId: replies[0]?.id, err: { message: expect.stringContaining(FOLLOWUP_FAULT) } },
+    {
+      level: "error",
+      followUp: "auto-continue",
+      messageId: replies[0]?.id,
+      turnId: accepted[1]?.turnId,
+      err: { message: expect.stringContaining(FOLLOWUP_FAULT) },
+    },
   ]);
 });
 
