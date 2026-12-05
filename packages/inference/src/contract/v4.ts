@@ -9,10 +9,10 @@ import type {
 import type { ChatReasoningPart, ChatSource, TextSignature } from "@orb/contracts/chat";
 import type {
   BuddyStepRef,
-  CostDetails,
   CostUsage,
   EndpointFeatures,
   GenerationCapability,
+  PricedCostDetails,
   ProviderGenerationId,
   ProviderId,
   ResolvedWarning,
@@ -101,7 +101,7 @@ export interface BuildPromptArgs {
 /** A wire-reported cost WITH its breakdown — what `costProvenance: "measured"` records. */
 export interface MeasuredCost {
   readonly costUsd: number;
-  readonly costDetails: CostDetails;
+  readonly costDetails: PricedCostDetails;
 }
 
 export interface ResultContext {

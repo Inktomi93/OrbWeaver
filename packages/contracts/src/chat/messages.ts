@@ -16,8 +16,8 @@ import type { NormalizedFinishReason } from "../inference/finish-reasons.ts";
 import { normalizedFinishReasonSchema } from "../inference/finish-reasons.ts";
 import type { ProviderId } from "../inference/provider-id.ts";
 import { providerIdSchema } from "../inference/provider-id.ts";
-import type { ProviderGenerationId, TokenDetails } from "../inference/usage.ts";
-import { generationUsageLegSchema, modalityTokensSchema, providerGenerationIdSchema } from "../inference/usage.ts";
+import type { ProviderGenerationId, TokenDetails, UnpricedReason } from "../inference/usage.ts";
+import { modalityTokensSchema, providerGenerationIdSchema, storedGenerationUsageLegSchema, unpricedReasonSchema } from "../inference/usage.ts";
 import { messageKindSchema, messageRoleSchema } from "./participants.ts";
 import type { TokenProvenance } from "./token-provenance.ts";
 import { tokenProvenanceSchema } from "./token-provenance.ts";
@@ -411,7 +411,7 @@ const variantMetadataSchema = z
     systemTokens: z.number().optional(),
     providerMetadata: variantProviderMetadataSchema.optional(),
     /** Ordered normalized executions for this operation; funding context never rides in this copied sidecar. */
-    usageLegs: z.array(generationUsageLegSchema).optional(),
+    usageLegs: z.array(storedGenerationUsageLegSchema).optional(),
     contentSignatures: contentSignaturesSchema.optional(),
     /** Explicit phase survives lossy member projections; missing phase is a legacy body-equality read. */
     continuationTools: z
@@ -710,6 +710,9 @@ export interface MessageView {
    *  × normalized tokens, `unrecorded` = neither. The cost pill needs it to say whether its number is a
    *  receipt or an estimate, and the commit-time view has always carried it — this is the read half. */
   costProvenance: TokenProvenance;
+  /** Why the swipe recorded no cost, from the variant sidecar at the server read seam; null when it recorded one, or when
+   *  the row holds no sidecar. */
+  unpricedReason: UnpricedReason | null;
   ttftMs: number | null;
   /** Generation-window bounds (epoch-ms) for this swipe — the wall time the turn engine began/finished
    *  the model call. Both null on a non-generated row (user/system/draft-greeting). `gf − gs` (when both
@@ -798,6 +801,7 @@ export const messageViewSchema: z.ZodType<MessageView> = z.strictObject({
   contextBoundaryMessageId: typeIdSchema(ID_PREFIX.message).nullable(),
   costUsd: z.number().nullable(),
   costProvenance: tokenProvenanceSchema,
+  unpricedReason: unpricedReasonSchema.nullable(),
   ttftMs: z.number().nullable(),
   genStartedAt: z.number().nullable(),
   genFinishedAt: z.number().nullable(),

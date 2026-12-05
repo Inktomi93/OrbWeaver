@@ -16,7 +16,7 @@ import { ContextTabBody, MutedLine, QueryBoundary } from "#components";
 import { QueryErrorState, SkeletonRows, useSuspenseQuery, useTRPC } from "#data";
 import { testId, timeLib } from "#lib";
 import { APPROX_DATES_NOTE } from "../lib/analytics-copy.ts";
-import { ANALYTICS_TOKENS_PER_DAY_NAME, ANALYTICS_TURNS_PER_DAY_NAME } from "../lib/analytics-names.ts";
+import { ANALYTICS_INPUT_TOKENS_PER_DAY_NAME, ANALYTICS_TOKENS_PER_DAY_NAME, ANALYTICS_TURNS_PER_DAY_NAME } from "../lib/analytics-names.ts";
 import {
   activityHeatmapMatrix,
   dailyTokenBuckets,
@@ -54,8 +54,10 @@ function TimeBody(): ReactElement {
   const trpc = useTRPC();
   const { data: buckets } = useSuspenseQuery(trpc.stats.timeseries.queryOptions());
   const timeline = localTimeline(buckets, timeLib.calendarPosition);
-  const tokensOutProvenance = seriesTokenProvenance(timeline.days);
-  const tokenBuckets = dailyTokenBuckets(timeline.days, timeLib);
+  const tokensInProvenance = seriesTokenProvenance(timeline.days, "in");
+  const inputBuckets = dailyTokenBuckets(timeline.days, "in", timeLib);
+  const tokensOutProvenance = seriesTokenProvenance(timeline.days, "out");
+  const tokenBuckets = dailyTokenBuckets(timeline.days, "out", timeLib);
 
   return (
     <Stack gap="section">
@@ -73,12 +75,21 @@ function TimeBody(): ReactElement {
       </Section>
 
       <Section heading="Daily tokens">
+        {inputBuckets.length === 0 ? (
+          <MutedLine>No input token accounting recorded in this period.</MutedLine>
+        ) : (
+          <Histogram
+            buckets={inputBuckets}
+            countFormatter={(count): string => formatCount(count, tokensInProvenance)}
+            label={ANALYTICS_INPUT_TOKENS_PER_DAY_NAME}
+          />
+        )}
         {tokenBuckets.length === 0 ? (
           <MutedLine>No output token accounting recorded in this period.</MutedLine>
         ) : (
           <Histogram buckets={tokenBuckets} countFormatter={(count): string => formatCount(count, tokensOutProvenance)} label={ANALYTICS_TOKENS_PER_DAY_NAME} />
         )}
-        <Text voice="gloss">Aggregate only. Days with unrecorded output tokens are omitted. {UNRECORDED_NOTE}</Text>
+        <Text voice="gloss">Aggregate only. Each chart omits the days its tokens went unrecorded. {UNRECORDED_NOTE}</Text>
       </Section>
 
       <RhythmFigures rhythm={rhythmOf(timeline.days)} />

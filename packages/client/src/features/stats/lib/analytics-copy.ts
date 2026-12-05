@@ -15,12 +15,13 @@ export const ACCOUNTING_COVERAGE_NAME = "Accounting coverage";
 /** The disclosure's paragraphs, in the order they read. The scope paragraph is the library's or one character's. */
 export const ACCOUNTING_PRICES_TEXT =
   "Costs sum available compatible prices and omit missing prices. They may include provider-reported prices, configured-rate estimates or subscription-notional estimates, not invoice charges.";
-export const ACCOUNTING_OMITTED_TEXT = "Prompt extraction and captioning costs are omitted. Background-work accounting is incomplete.";
+export const ACCOUNTING_BACKGROUND_TEXT =
+  "Prompt extraction, captioning and Familiar costs are counted. Memory digests, generated greetings, theme naming, and plugin and automation model calls are not.";
 export const ACCOUNTING_LIBRARY_TEXT =
-  "Figures use retained message generations, image-generation records, observed embedding batches and compaction spend. Image costs may lack counted samples.";
+  "Figures use retained message generations, image-generation records, observed embedding batches, and compaction, prompt extraction, captioning and Familiar spend. Image costs may lack counted samples.";
 export const ACCOUNTING_CHARACTER_TEXT = "Character costs cover recorded message generations only; image generation and compaction are library-level activity.";
 export const ACCOUNTING_RETENTION_TEXT =
-  "Deleted images can lose their cost records on Recompute. Image-generation history is included in backup and restore; embedding and compaction spend history are not.";
+  "Deleted images can lose their cost records on Recompute. Image-generation history and compaction, prompt extraction, captioning and Familiar spend are included in backup and restore; embedding history is not.";
 export const ACCOUNTING_AVERAGES_TEXT = "Generation averages do not cover every operation. Last active can include chat-setting changes, not just replies.";
 
 /** The scope paragraph, by whether the pane is one character's. */

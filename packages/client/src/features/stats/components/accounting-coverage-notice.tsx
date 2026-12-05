@@ -4,9 +4,9 @@ import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
 import {
   ACCOUNTING_AVERAGES_TEXT,
+  ACCOUNTING_BACKGROUND_TEXT,
   ACCOUNTING_COVERAGE_NAME,
   ACCOUNTING_IDENTITY_TEXT,
-  ACCOUNTING_OMITTED_TEXT,
   ACCOUNTING_PRICES_TEXT,
   ACCOUNTING_RETENTION_TEXT,
   ACCOUNTING_SUMMARY_TEXT,
@@ -29,7 +29,7 @@ export function AccountingCoverageNotice({ characterOnly = false }: { readonly c
               {ACCOUNTING_PRICES_TEXT}
             </Text>
             <Text voice="quiet" cap="prose">
-              {ACCOUNTING_OMITTED_TEXT}
+              {ACCOUNTING_BACKGROUND_TEXT}
             </Text>
             <Text voice="quiet" cap="prose">
               {accountingScopeText(characterOnly)} {ACCOUNTING_RETENTION_TEXT}

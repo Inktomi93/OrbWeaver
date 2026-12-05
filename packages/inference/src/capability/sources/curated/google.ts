@@ -24,12 +24,12 @@ const FLAT_PRICES: readonly FlatPrice[] = [
   { model: "gemini-3.5-flash-lite", inputPerMTok: 0.3, outputPerMTok: 2.5, cacheReadPerMTok: 0.03 },
 ];
 
-/** The models whose audio input costs more than text, image and video input, per 1M tokens, Standard paid tier; output
- *  is one rate. The page's higher audio cache rate is not carried: no wire reports a cache read's modality. */
-const AUDIO_SPLIT_PRICES: readonly (FlatPrice & { readonly audio: { readonly inputPerMTok: number } })[] = [
-  { model: "gemini-3-flash-preview", inputPerMTok: 0.5, outputPerMTok: 3, cacheReadPerMTok: 0.05, audio: { inputPerMTok: 1 } },
-  { model: "gemini-3.1-flash-lite", inputPerMTok: 0.25, outputPerMTok: 1.5, cacheReadPerMTok: 0.025, audio: { inputPerMTok: 0.5 } },
-  { model: "gemini-2.5-flash-lite", inputPerMTok: 0.1, outputPerMTok: 0.4, cacheReadPerMTok: 0.01, audio: { inputPerMTok: 0.3 } },
+/** The models whose audio input and its cache reads cost more than text, image and video input, per 1M tokens, Standard
+ *  paid tier; output is one rate. */
+const AUDIO_SPLIT_PRICES: readonly (FlatPrice & { readonly audio: { readonly inputPerMTok: number; readonly cacheReadPerMTok: number } })[] = [
+  { model: "gemini-3-flash-preview", inputPerMTok: 0.5, outputPerMTok: 3, cacheReadPerMTok: 0.05, audio: { inputPerMTok: 1, cacheReadPerMTok: 0.1 } },
+  { model: "gemini-3.1-flash-lite", inputPerMTok: 0.25, outputPerMTok: 1.5, cacheReadPerMTok: 0.025, audio: { inputPerMTok: 0.5, cacheReadPerMTok: 0.05 } },
+  { model: "gemini-2.5-flash-lite", inputPerMTok: 0.1, outputPerMTok: 0.4, cacheReadPerMTok: 0.01, audio: { inputPerMTok: 0.3, cacheReadPerMTok: 0.03 } },
 ];
 
 export const googleRows = [
@@ -537,7 +537,7 @@ export const googleRows = [
       evidence: {
         tier: "curated",
         dated: "2026-12-05",
-        cite: "https://ai.google.dev/gemini-api/docs/pricing, Standard paid tier per 1M tokens: one input and context-caching rate for text, image and video and a higher one for audio, one output rate (thinking included), each at every prompt length; the audio cache rate and the caching storage fee are not carried",
+        cite: "https://ai.google.dev/gemini-api/docs/pricing, Standard paid tier per 1M tokens: one input and context-caching rate for text, image and video and a higher one for audio, one output rate (thinking included), each at every prompt length; the caching storage fee is not a per-token rate and is not carried",
       },
     }),
   ),

@@ -114,6 +114,8 @@ export interface ChatScript {
   readonly cacheRead?: number | undefined;
   /** GenerateContent's per-modality prompt counts (`promptTokensDetails`), in the wire's own upper-case words. */
   readonly promptModalities?: readonly { readonly modality: string; readonly tokenCount: number }[] | undefined;
+  /** GenerateContent's per-modality cache-read counts (`cacheTokensDetails`), a part of `promptModalities`. */
+  readonly cacheModalities?: readonly { readonly modality: string; readonly tokenCount: number }[] | undefined;
   /** The agent-sdk runtime's own report of its window and output cap, which a case sets apart from the capability's. */
   readonly runtime?: { readonly contextWindow: number; readonly maxOutputTokens: number } | undefined;
 }
@@ -169,6 +171,7 @@ function googleScript(script: ChatScript): SseEvent[] {
           totalTokenCount: script.tokensIn + script.tokensOut,
           cachedContentTokenCount: script.cacheRead ?? 0,
           ...(script.promptModalities === undefined ? {} : { promptTokensDetails: script.promptModalities }),
+          ...(script.cacheModalities === undefined ? {} : { cacheTokensDetails: script.cacheModalities }),
         },
       },
     });

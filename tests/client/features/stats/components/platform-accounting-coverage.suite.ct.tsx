@@ -9,11 +9,11 @@ import { TOKENS } from "@orb/ui/tokens";
 import type { Locator, Page, TestInfo } from "@playwright/test";
 import {
   ACCOUNTING_AVERAGES_TEXT,
+  ACCOUNTING_BACKGROUND_TEXT,
   ACCOUNTING_CHARACTER_TEXT,
   ACCOUNTING_COVERAGE_NAME,
   ACCOUNTING_IDENTITY_TEXT,
   ACCOUNTING_LIBRARY_TEXT,
-  ACCOUNTING_OMITTED_TEXT,
   ACCOUNTING_PRICES_TEXT,
   ACCOUNTING_RETENTION_TEXT,
   ACCOUNTING_SUMMARY_TEXT,
@@ -32,7 +32,7 @@ const STORY = "tests/client/features/stats/components/_accounting-coverage-stori
 const IDENTITY = ACCOUNTING_IDENTITY_TEXT;
 const SUMMARY = ACCOUNTING_SUMMARY_TEXT;
 const PRICES = ACCOUNTING_PRICES_TEXT;
-const OMITTED = ACCOUNTING_OMITTED_TEXT;
+const BACKGROUND = ACCOUNTING_BACKGROUND_TEXT;
 const RETENTION = ACCOUNTING_RETENTION_TEXT;
 const LIBRARY = ACCOUNTING_LIBRARY_TEXT;
 const CHARACTER = ACCOUNTING_CHARACTER_TEXT;
@@ -85,7 +85,7 @@ async function expectIndependentDisclosure(subject: ReadingSubject, others: read
   await page.keyboard.press("Enter");
   await expect(trigger).toHaveAttribute("aria-expanded", "true");
   await expect(notice.getByText(PRICES, { exact: true })).toBeVisible();
-  await expect(notice.getByText(OMITTED, { exact: true })).toBeVisible();
+  await expect(notice.getByText(BACKGROUND, { exact: true })).toBeVisible();
   await expect(notice.getByText(`${characterOnly ? CHARACTER : LIBRARY} ${RETENTION}`, { exact: true })).toBeVisible();
   await expect(notice.getByText(AVERAGES, { exact: true })).toBeVisible();
   for (const other of others) {
@@ -97,7 +97,7 @@ async function expectIndependentDisclosure(subject: ReadingSubject, others: read
   await expect(trigger).toBeFocused();
   // All caveats remain accessible above; full paragraphs must leave the reading flow when closed.
   await expect(notice.getByText(PRICES, { exact: true })).toBeHidden();
-  await expect(notice.getByText(OMITTED, { exact: true })).toBeHidden();
+  await expect(notice.getByText(BACKGROUND, { exact: true })).toBeHidden();
   await expect(notice.getByText(SUMMARY, { exact: true })).toBeVisible();
   await expect.poll(() => contentPosition(scroller, following)).toBeLessThan(expandedPosition);
   const geometry = await actionGroupGeometry(pane, [trigger]);

@@ -206,6 +206,8 @@ export async function readTimeseries(db: Db, ownerId: UserId, opts: TimeseriesOp
     chatsCreated: r.chatsCreated,
     userTurns: r.userTurns,
     assistantTurns: r.assistantTurns,
+    tokensIn: recordedTokens(r.tokensIn, r.tokensInMeasuredSamples, r.tokensInEstimatedSamples),
+    tokensInProvenance: aggregateTokenProvenance(r.tokensInMeasuredSamples, r.tokensInEstimatedSamples),
     tokensOut: recordedTokens(r.tokensOut, r.tokensOutMeasuredSamples, r.tokensOutEstimatedSamples),
     tokensOutProvenance: aggregateTokenProvenance(r.tokensOutMeasuredSamples, r.tokensOutEstimatedSamples),
     messageDatesApprox: r.messageDatesApprox,

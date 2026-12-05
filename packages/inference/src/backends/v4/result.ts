@@ -4,8 +4,8 @@
 // `unrecorded` otherwise), and the wire-opaque metadata keyed by provider id.
 
 import type { SharedV4ProviderMetadata, SharedV4Warning } from "@ai-sdk/provider";
-import type { ChatUsage, GenerationCapability, GenerationUsage, NestedUsage, ProviderId, ResolvedWarning } from "@orb/contracts/inference";
-import { cacheMinTokensOf, estimatedCostOf, foldNestedUsage, foldTokenUsage } from "@orb/contracts/inference";
+import type { ChatUsage, CostUsage, GenerationCapability, GenerationUsage, NestedUsage, ProviderId, ResolvedWarning } from "@orb/contracts/inference";
+import { cacheMinTokensOf, estimatedCostOf, foldNestedUsage, foldTokenUsage, unpricedCost } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import type { ModelId } from "@orb/kit/ids";
 import { z } from "zod";
@@ -81,9 +81,9 @@ export function generationUsageOf(usage: NestedUsage | undefined, servedModel: s
     ...foldTokenUsage(usage),
     servedModel: servedModel ?? null,
     tokenDetails: null,
-    costUsd: measured === null ? null : measured.costUsd,
-    costDetails: measured === null ? null : measured.costDetails,
-    costProvenance: measured === null ? "unrecorded" : "measured",
+    ...(measured === null
+      ? unpricedCost("media-unpriced")
+      : { costUsd: measured.costUsd, costDetails: measured.costDetails, costProvenance: "measured" as const }),
   };
 }
 
@@ -266,10 +266,7 @@ export function emitTurnReceipts(args: TurnReceiptArgs): void {
   });
 }
 
-function costOf(
-  core: Omit<ChatUsage, "costUsd" | "costDetails" | "costProvenance">,
-  ctx: ResultContext,
-): Pick<ChatUsage, "costUsd" | "costDetails" | "costProvenance"> {
+function costOf(core: Omit<ChatUsage, "costUsd" | "costDetails" | "costProvenance">, ctx: ResultContext): CostUsage {
   if (ctx.measuredCost !== null) {
     return { costUsd: ctx.measuredCost.costUsd, costDetails: ctx.measuredCost.costDetails, costProvenance: "measured" };
   }

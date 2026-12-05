@@ -12,7 +12,7 @@
 
 import type { MessageView, TurnAbortReason } from "@orb/contracts/chat";
 import { builtinProvider, providerDialect } from "@orb/contracts/inference";
-import { ESTIMATED_COST_MARK, ESTIMATED_COST_WORD, modalityTokensLabel } from "./message-readout-names.ts";
+import { ESTIMATED_COST_MARK, ESTIMATED_COST_WORD, modalityTokensLabel, UNPRICED_COST_LEAD, UNPRICED_COST_WORDS } from "./message-readout-names.ts";
 
 const READER_STOP = "user" satisfies TurnAbortReason;
 
@@ -25,10 +25,12 @@ export function formatCost(usd: number): string {
 }
 
 /** The cost recorded on the shown swipe: a provider's figure as it is, an estimate from the route's price marked
- *  {@link ESTIMATED_COST_MARK} and named {@link ESTIMATED_COST_WORD}, so a priced guess never reads as a bill. Null when the swipe recorded no cost. */
-export function recordedCostLabel(message: Pick<MessageView, "costUsd" | "costProvenance">): string | null {
+ *  {@link ESTIMATED_COST_MARK} and named {@link ESTIMATED_COST_WORD}, so a priced guess never reads as a bill. With no cost,
+ *  the reason the swipe gives, after {@link UNPRICED_COST_LEAD}; null when it gives none worth stating. */
+export function costLabel(message: Pick<MessageView, "costUsd" | "costProvenance" | "unpricedReason">): string | null {
   if (message.costUsd === null || message.costProvenance === "unrecorded") {
-    return null;
+    const words = message.unpricedReason === null ? null : UNPRICED_COST_WORDS[message.unpricedReason];
+    return words === null ? null : `${UNPRICED_COST_LEAD} ${words}`;
   }
   return message.costProvenance === "estimated" ? `${ESTIMATED_COST_MARK}${formatCost(message.costUsd)} ${ESTIMATED_COST_WORD}` : formatCost(message.costUsd);
 }

@@ -644,7 +644,13 @@ test("a fallback turn's cache reads and writes count on every iteration and are 
 
 test("a fallback iteration on a model the route has no price for leaves the turn's cost unrecorded, never the priced part alone", async () => {
   const { turn } = await drive({ model: ASKED, reply: fallbackReply("claude-unpriced-9") });
-  expect(turn.usage).toMatchObject({ tokensIn: 2000, tokensOut: 210, costUsd: null, costDetails: null, costProvenance: "unrecorded" });
+  expect(turn.usage).toMatchObject({
+    tokensIn: 2000,
+    tokensOut: 210,
+    costUsd: null,
+    costDetails: { unpricedReason: "no-price" },
+    costProvenance: "unrecorded",
+  });
   const priced = await drive({ model: ASKED, reply: fallbackReply(FALLBACK) });
   expect(priced.turn.usage.costProvenance).toBe("estimated");
 });

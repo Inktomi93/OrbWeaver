@@ -15,7 +15,7 @@ import type { HookCallback, Options, SDKAssistantMessageError, SDKMessage, SDKUs
 import { HOOK_EVENTS } from "@anthropic-ai/claude-agent-sdk";
 import type { ReportedContextFill } from "@orb/contracts/chat";
 import type { ChatUsage, ResolvedWarning } from "@orb/contracts/inference";
-import { contextLimitSource, outputCeilingOf } from "@orb/contracts/inference";
+import { contextLimitSource, outputCeilingOf, unpricedCost } from "@orb/contracts/inference";
 import type { ChatId, ModelId } from "@orb/kit/ids";
 import { secondsToMs } from "@orb/kit/time";
 import type {
@@ -606,9 +606,10 @@ class TurnAccumulator {
       tokenDetails: null,
       ...this.usageAcc,
       reasoningTokens: this.reasoningTokens,
-      costDetails: null,
       // A subscription's SDK-computed price is notional — no invoice exists (§8.4-7 (a)).
-      costProvenance: this.usageAcc.costUsd !== null ? "estimated" : "unrecorded",
+      ...(this.usageAcc.costUsd === null
+        ? unpricedCost("sdk-unreported")
+        : { costUsd: this.usageAcc.costUsd, costDetails: null, costProvenance: "estimated" as const }),
     };
   }
 

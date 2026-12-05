@@ -47,7 +47,7 @@ import {
   variableDeltaSchema,
 } from "@orb/contracts/chat";
 import type { ParticipantRoleState } from "@orb/contracts/identity";
-import { tokenDetailsSchema } from "@orb/contracts/inference";
+import { costDetailsSchema, tokenDetailsSchema, unpricedReasonOf } from "@orb/contracts/inference";
 import type { UserMacroValues } from "@orb/contracts/preset";
 import { userIntentSchema, userMacroValuesSchema } from "@orb/contracts/preset";
 import type { Db } from "@orb/db";
@@ -165,6 +165,8 @@ const messageViewSelection = {
   contextBoundaryMessageId: messageVariants.contextBoundaryMessageId,
   costUsd: messageVariants.costUsd,
   costProvenance: messageVariants.costProvenance,
+  // The JSON sidecar, reduced in `toMessageView` to the reason an unrecorded cost gives.
+  costDetails: messageVariants.costDetails,
   ttftMs: messageVariants.ttftMs,
   genStartedAt: messageVariants.genStartedAt,
   genFinishedAt: messageVariants.genFinishedAt,
@@ -213,16 +215,25 @@ export function normalizeToolOrdinals(records: readonly ToolCallRecord[]): reado
 function toMessageView(
   row: Omit<
     MessageView,
-    "toolCalls" | "hasContinuation" | "hasGeneratedVariant" | "outputCapReached" | "reasoningRedacted" | "rateLimit" | "modalitySplit" | "reportedContextFill"
+    | "toolCalls"
+    | "hasContinuation"
+    | "hasGeneratedVariant"
+    | "outputCapReached"
+    | "reasoningRedacted"
+    | "rateLimit"
+    | "modalitySplit"
+    | "reportedContextFill"
+    | "unpricedReason"
   > & {
     tokenDetails: unknown;
+    costDetails: unknown;
     toolCalls: readonly ToolCallRecord[] | null;
     hasContinuation: number;
     hasGeneratedVariant: number;
     variantMetadata: VariantMetadata | null;
   },
 ): MessageView {
-  const { variantMetadata, tokenDetails, ...view } = row;
+  const { variantMetadata, tokenDetails, costDetails, ...view } = row;
   const metadata = parseVariantMetadata(variantMetadata);
   const providerMetadata = metadata.providerMetadata;
   return {
@@ -234,6 +245,7 @@ function toMessageView(
     outputCapReached: providerMetadata?.provider === "claude-sub" && providerMetadata.outputCapReached === true,
     reportedContextFill: providerMetadata?.provider === "claude-sub" ? (providerMetadata.contextFill ?? null) : null,
     modalitySplit: modalitySplitOf(tokenDetailsSchema.nullable().catch(null).parse(tokenDetails)),
+    unpricedReason: unpricedReasonOf(costDetailsSchema.nullable().catch(null).parse(costDetails)),
     toolCalls: activeToolCalls(row.toolCalls, metadata, row.content),
   };
 }

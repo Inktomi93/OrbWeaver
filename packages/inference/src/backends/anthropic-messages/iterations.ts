@@ -37,8 +37,6 @@ export interface IterationUsage {
   readonly cost: CostUsage;
 }
 
-const UNRECORDED: CostUsage = { costUsd: null, costDetails: null, costProvenance: "unrecorded" };
-
 function pricingFor(iteration: Iteration, connection: Pick<Resolved, "model" | "features">, routePriceOf: RoutePriceOf): TokenPricing | undefined {
   return iteration.model === undefined || sameModel(iteration.model, connection.model) ? connection.features.pricing : routePriceOf(iteration.model);
 }
@@ -64,8 +62,9 @@ function costOfIterations(
       },
       at,
     );
-    if (cost.costUsd === null) {
-      return UNRECORDED;
+    // One unpriced iteration leaves the turn's sum unknown, for the reason that iteration gives.
+    if (cost.costProvenance === "unrecorded") {
+      return cost;
     }
     totalUsd += cost.costUsd;
     promptUsd += cost.costDetails?.promptUsd ?? 0;

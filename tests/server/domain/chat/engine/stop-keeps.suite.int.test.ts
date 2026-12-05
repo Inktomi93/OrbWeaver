@@ -160,7 +160,8 @@ test("a kept reply on a priced connection carries the cut call's cost, priced fr
   expect(live.overview?.estimatedCostUsd).toBeCloseTo(priced, 12);
   expect(live.models).toMatchObject([{ tokensOutProvenance: "estimated" }]);
   expect(live.models[0]?.estimatedCostUsd).toBeCloseTo(priced, 12);
-  expect(live.days).toMatchObject([{ tokensOutProvenance: "estimated" }]);
+  expect(live.days).toMatchObject([{ tokensInProvenance: "estimated", tokensOutProvenance: "estimated" }]);
+  expect(live.days[0]?.tokensIn).toBe(kept.tokensIn);
   await h.root.services.stats.reconcile(h.owner.userId);
   expect(await statsViews(h)).toEqual(live);
 });
@@ -253,7 +254,9 @@ test("a Stop that keeps no reply still records the cut call's spend as an estima
   expect(live?.estimatedCostUsd).toBe(live?.costUsd);
   const views = await statsViews(h);
   expect(views.models).toMatchObject([{ generations: 0, tokensOut: 0, tokensOutProvenance: "estimated" }]);
-  expect(views.days).toMatchObject([{ assistantTurns: 0, tokensOut: 0, tokensOutProvenance: "estimated" }]);
+  expect(views.days).toMatchObject([
+    { assistantTurns: 0, tokensIn: live?.tokensIn, tokensInProvenance: "estimated", tokensOut: 0, tokensOutProvenance: "estimated" },
+  ]);
   await h.root.services.stats.reconcile(h.owner.userId);
   expect(await statsViews(h)).toEqual(views);
 });

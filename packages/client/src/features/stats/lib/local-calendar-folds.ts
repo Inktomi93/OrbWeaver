@@ -18,7 +18,10 @@ export interface LocalDay {
   /** The day's first bucket start: an instant on this local day, so the time seam can name the day. */
   readonly start: number;
   readonly assistantTurns: number;
-  /** `null` when no bucket that day recorded output usage — absent accounting, never a measured zero. */
+  /** `null` when no bucket that day recorded input usage — absent accounting, never a measured zero. */
+  readonly tokensIn: number | null;
+  readonly tokensInProvenance: TokenProvenance;
+  /** `null` when no bucket that day recorded output usage. */
   readonly tokensOut: number | null;
   readonly tokensOutProvenance: TokenProvenance;
   /** Turns exchanged plus chats opened: the rhythm figures' and weekday bars' definition of activity. */
@@ -46,7 +49,15 @@ export interface LocalTimeline {
 export function localTimeline(
   buckets: readonly Pick<
     ActivityBucket,
-    "bucketStart" | "chatsCreated" | "userTurns" | "assistantTurns" | "tokensOut" | "tokensOutProvenance" | "messageDatesApprox"
+    | "bucketStart"
+    | "chatsCreated"
+    | "userTurns"
+    | "assistantTurns"
+    | "tokensIn"
+    | "tokensInProvenance"
+    | "tokensOut"
+    | "tokensOutProvenance"
+    | "messageDatesApprox"
   >[],
   position: (epochMs: number) => CalendarPosition,
 ): LocalTimeline {
@@ -71,7 +82,10 @@ export function localTimeline(
 function addBucketToDay(
   prior: LocalDay | undefined,
   day: string,
-  bucket: Pick<ActivityBucket, "bucketStart" | "assistantTurns" | "tokensOut" | "tokensOutProvenance" | "messageDatesApprox">,
+  bucket: Pick<
+    ActivityBucket,
+    "bucketStart" | "assistantTurns" | "tokensIn" | "tokensInProvenance" | "tokensOut" | "tokensOutProvenance" | "messageDatesApprox"
+  >,
   activity: number,
 ): LocalDay {
   if (prior === undefined) {
@@ -79,6 +93,8 @@ function addBucketToDay(
       day,
       start: bucket.bucketStart,
       assistantTurns: bucket.assistantTurns,
+      tokensIn: bucket.tokensIn,
+      tokensInProvenance: bucket.tokensInProvenance,
       tokensOut: bucket.tokensOut,
       tokensOutProvenance: bucket.tokensOutProvenance,
       activity,
@@ -89,11 +105,18 @@ function addBucketToDay(
     day,
     start: prior.start,
     assistantTurns: prior.assistantTurns + bucket.assistantTurns,
-    tokensOut: bucket.tokensOut === null ? prior.tokensOut : (prior.tokensOut ?? 0) + bucket.tokensOut,
+    tokensIn: recordedSum(prior.tokensIn, bucket.tokensIn),
+    tokensInProvenance: combineTokenProvenance(prior.tokensInProvenance, bucket.tokensInProvenance),
+    tokensOut: recordedSum(prior.tokensOut, bucket.tokensOut),
     tokensOutProvenance: combineTokenProvenance(prior.tokensOutProvenance, bucket.tokensOutProvenance),
     activity: prior.activity + activity,
     approx: prior.approx || bucket.messageDatesApprox,
   };
+}
+
+// A day's count is known once any of its buckets recorded one; an unrecorded bucket adds nothing.
+function recordedSum(prior: number | null, next: number | null): number | null {
+  return next === null ? prior : (prior ?? 0) + next;
 }
 
 function peakCell(matrix: readonly (readonly number[])[]): LocalTimeline["peak"] {

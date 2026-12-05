@@ -2,7 +2,7 @@
 // counts or rates remain unknown, and a provider-reported charge wins over configured estimates.
 
 import type { CostUsage, TokenPricing } from "@orb/contracts/inference";
-import { ratesFor, TOKENS_PER_MTOK } from "@orb/contracts/inference";
+import { ratesFor, TOKENS_PER_MTOK, unpricedCost } from "@orb/contracts/inference";
 import type { MeasuredCost } from "#src/contract/v4.ts";
 
 /** One embedding call's charge inputs; `at` (epoch ms) picks the price in force when the call ran. */
@@ -18,9 +18,15 @@ export function embeddingCostOf({ promptTokens, pricing, measured, textOnly, at 
   if (measured !== null) {
     return { costUsd: measured.costUsd, costDetails: measured.costDetails, costProvenance: "measured" };
   }
-  if (textOnly && promptTokens !== null && pricing !== undefined) {
-    const promptUsd = (promptTokens * ratesFor(pricing, promptTokens, at).inputPerMTok) / TOKENS_PER_MTOK;
-    return { costUsd: promptUsd, costDetails: { totalUsd: promptUsd, promptUsd, pricing }, costProvenance: "estimated" };
+  if (pricing === undefined) {
+    return unpricedCost("no-price");
   }
-  return { costUsd: null, costDetails: null, costProvenance: "unrecorded" };
+  if (!textOnly) {
+    return unpricedCost("media-unpriced");
+  }
+  if (promptTokens === null) {
+    return unpricedCost("count-unknown");
+  }
+  const promptUsd = (promptTokens * ratesFor(pricing, promptTokens, at).inputPerMTok) / TOKENS_PER_MTOK;
+  return { costUsd: promptUsd, costDetails: { totalUsd: promptUsd, promptUsd, pricing }, costProvenance: "estimated" };
 }

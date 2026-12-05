@@ -11,7 +11,7 @@ import type { ReactElement } from "react";
 import { Fragment } from "react";
 import { cacheTokensLabel, timeLib } from "#lib";
 import { durationLabel, genDurationLabel } from "../lib/gen-duration.ts";
-import { canRevealGenerationCost, messageNumberLabel, modalitySplitLabel, readerStoppedReply, recordedCostLabel } from "../lib/message-readout.ts";
+import { canRevealGenerationCost, costLabel, messageNumberLabel, modalitySplitLabel, readerStoppedReply } from "../lib/message-readout.ts";
 import { MESSAGE_STOPPED_MARK, messageRateLimitLabel } from "../lib/transcript-copy.ts";
 import { MessageCostReadout } from "./message-cost-readout.tsx";
 
@@ -103,12 +103,12 @@ function tokenData(message: MessageView): readonly ReactElement[] {
   return items;
 }
 
-/** The cost the swipe recorded, then the on-demand settled-cost readout, whose paid fetch fires only on the user's reveal
+/** The cost the swipe recorded or why it has none, then the on-demand settled-cost readout, whose paid fetch fires only on the user's reveal
  *  click. The slot gate is the readout's OWN predicate rather than a second spelling of it: the provider's response id
  *  rides every hosted wire, so an id check would push an item whose child renders null, a `·` with nothing after it. */
 function costData(message: MessageView): readonly ReactElement[] {
   const items: ReactElement[] = [];
-  const recorded = recordedCostLabel(message);
+  const recorded = costLabel(message);
   if (recorded !== null) {
     items.push(<Fragment key="recorded-cost">{metadatum("message-metadata-recorded-cost", recorded)}</Fragment>);
   }

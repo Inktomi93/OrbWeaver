@@ -43,7 +43,15 @@ import {
   VARIANT_METADATA_SYSTEM_FINGERPRINT_KEY,
 } from "@orb/contracts/chat";
 import type { CostUsage, NormalizedFinishReason, ProviderId, WarningCode } from "@orb/contracts/inference";
-import { estimatedCostOf, maxInputTokensOf, outputCeilingOf, projectGenerationUsage, WARNING_CODE, windowForPreset } from "@orb/contracts/inference";
+import {
+  estimatedCostOf,
+  maxInputTokensOf,
+  outputCeilingOf,
+  projectGenerationUsage,
+  unpricedCost,
+  WARNING_CODE,
+  windowForPreset,
+} from "@orb/contracts/inference";
 import type { ContinuePostfix, UserIntent } from "@orb/contracts/preset";
 import {
   DEFAULT_COMPACT_INSTRUCTIONS,
@@ -287,8 +295,11 @@ function withCutCallCost(e: TurnEconomics | null, completedCalls: number, cut: C
   if (completedCalls === 0) {
     return cut;
   }
-  if (e?.costUsd === null || e?.costUsd === undefined || cut.costUsd === null) {
-    return { costUsd: null, costDetails: null, costProvenance: "unrecorded" };
+  if (cut.costProvenance === "unrecorded") {
+    return cut;
+  }
+  if (e?.costUsd === null || e?.costUsd === undefined) {
+    return unpricedCost("call-unpriced");
   }
   const costUsd = e.costUsd + cut.costUsd;
   return { costUsd, costDetails: { totalUsd: costUsd }, costProvenance: "estimated" };

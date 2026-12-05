@@ -33,6 +33,7 @@ import {
   VARIANT_METADATA_REASONING_REDACTED_KEY,
 } from "@orb/contracts/chat";
 import type { CostDetails, NormalizedFinishReason, ProviderGenerationId, ProviderId, ResponseCache, TokenDetails } from "@orb/contracts/inference";
+import { unpricedReasonOf } from "@orb/contracts/inference";
 import type { EffortLevel, UserIntent } from "@orb/contracts/preset";
 import type { Db } from "@orb/db";
 import { chatParticipants, chats, messageAssets, messages, messageVariants } from "@orb/db";
@@ -943,6 +944,7 @@ export function buildCommittedMessageView(params: InsertCanonMessageParams): Mes
     outputCapReached: providerMetadata?.provider === "claude-sub" && providerMetadata.outputCapReached === true,
     reportedContextFill: providerMetadata?.provider === "claude-sub" ? (providerMetadata.contextFill ?? null) : null,
     modalitySplit: modalitySplitOf(params.variant.tokenDetails ?? null),
+    unpricedReason: unpricedReasonOf(params.variant.costDetails ?? null),
     reasoningRedacted: metadata[VARIANT_METADATA_REASONING_REDACTED_KEY] === true,
     rateLimit: metadata[VARIANT_METADATA_RATE_LIMIT_KEY] ?? null,
     ...economics,

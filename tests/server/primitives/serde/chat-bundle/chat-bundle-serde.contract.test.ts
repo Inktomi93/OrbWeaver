@@ -59,7 +59,7 @@ const usage = (over: Record<string, unknown> = {}): Record<string, unknown> => (
   servedModel: null,
   tokenDetails: null,
   costUsd: null,
-  costDetails: null,
+  costDetails: { unpricedReason: "no-price" },
   costProvenance: "unrecorded",
   ...over,
 });
@@ -71,7 +71,7 @@ function observation(over: Partial<PendingGenerationObservationInput> = {}): Pen
     sourceMessageIndex: 0,
     sourceVariantIdx: 0,
     leg: generationUsageLegSchema.parse({
-      ...usage({ costUsd: 0.125, costProvenance: "measured", tokensIn: 70, tokensOut: 2048, reasoningTokens: 2048 }),
+      ...usage({ costUsd: 0.125, costDetails: null, costProvenance: "measured", tokensIn: 70, tokensOut: 2048, reasoningTokens: 2048 }),
       model: "gemini-3.1-pro-preview",
       provider: "google",
       wire: "google-generative-ai",
@@ -267,6 +267,16 @@ describe("generation observations and usage", () => {
     // Positive control: the agreeing copy (the fixture's own 120 in, 42 out) is accepted.
     variantOf(wire)["usage"] = generationUsageSchema.parse(usage({ tokensIn: 120, tokensOut: 42 }));
     expect(parseChatBundleFile(bytesOf(wire))).toMatchObject({ ok: true });
+  });
+
+  test("a bundle written before an unrecorded cost carried its reason reads it as unstated, never a refused file", () => {
+    const wire = wireOf();
+    variantOf(wire)["usage"] = usage({ tokensIn: 120, tokensOut: 42, costDetails: null });
+    expect(must(parseChatBundleFile(bytesOf(wire))).messages[0]?.variants[0]?.usage).toMatchObject({
+      costUsd: null,
+      costDetails: { unpricedReason: "unstated" },
+      costProvenance: "unrecorded",
+    });
   });
 
   test("a provenance label that contradicts the recorded axes is re-derived for that variant, never a refusal", () => {

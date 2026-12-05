@@ -216,8 +216,8 @@ export function formatThroughput(rate: number | null, provenance: TokenProvenanc
 }
 
 /** Dominant origin for a series whose chart uses one shared value formatter. */
-export function seriesTokenProvenance(points: readonly { readonly tokensOutProvenance: TokenProvenance }[]): TokenProvenance {
-  return points.reduce<TokenProvenance>((combined, point) => combineTokenProvenance(combined, point.tokensOutProvenance), "unrecorded");
+export function seriesTokenProvenance(points: readonly DayTokenCounts[], side: TokenSide): TokenProvenance {
+  return points.reduce<TokenProvenance>((combined, point) => combineTokenProvenance(combined, SIDE_COUNT[side](point).provenance), "unrecorded");
 }
 
 interface MomentumBarRow extends Readonly<CharacterRowIdentity> {
@@ -285,32 +285,36 @@ export function dailyTurnBuckets(
   }));
 }
 
-/** Daily points with recorded output usage → an output-token histogram in date order. Unrecorded days are
- *  omitted: a zero-height bar would turn missing accounting into a measured zero. */
+/** The two sides of a call's token count a daily chart draws. */
+const TOKEN_SIDES = ["in", "out"] as const;
+export type TokenSide = (typeof TOKEN_SIDES)[number];
+
+interface DayTokenCounts {
+  readonly tokensIn: number | null;
+  readonly tokensInProvenance: TokenProvenance;
+  readonly tokensOut: number | null;
+  readonly tokensOutProvenance: TokenProvenance;
+}
+
+const SIDE_COUNT: Readonly<Record<TokenSide, (point: DayTokenCounts) => { readonly tokens: number | null; readonly provenance: TokenProvenance }>> = {
+  in: (point) => ({ tokens: point.tokensIn, provenance: point.tokensInProvenance }),
+  out: (point) => ({ tokens: point.tokensOut, provenance: point.tokensOutProvenance }),
+};
+
+/** Daily points with recorded usage on one side → a token histogram in date order. Unrecorded days are omitted: a
+ *  zero-height bar would turn missing accounting into a measured zero. */
 export function dailyTokenBuckets(
-  points: readonly {
-    readonly day: string;
-    readonly start: number;
-    readonly tokensOut: number | null;
-    readonly tokensOutProvenance: TokenProvenance;
-    readonly approx: boolean;
-  }[],
+  points: readonly (DayTokenCounts & { readonly day: string; readonly start: number; readonly approx: boolean })[],
+  side: TokenSide,
   format: DayLabelFormat,
 ): HistogramBucket[] {
-  const recorded = points.filter(
-    (
-      point,
-    ): point is {
-      readonly day: string;
-      readonly start: number;
-      readonly tokensOut: number;
-      readonly tokensOutProvenance: TokenProvenance;
-      readonly approx: boolean;
-    } => point.tokensOut !== null && point.tokensOutProvenance !== "unrecorded",
-  );
-  return recorded.map((point, index) => ({
-    label: markedDayLabel(point, recorded[index - 1]?.day, format),
-    count: point.tokensOut,
+  const recorded = points.flatMap((point) => {
+    const { tokens, provenance } = SIDE_COUNT[side](point);
+    return tokens === null || provenance === "unrecorded" ? [] : [{ point, tokens }];
+  });
+  return recorded.map(({ point, tokens }, index) => ({
+    label: markedDayLabel(point, recorded[index - 1]?.point.day, format),
+    count: tokens,
   }));
 }
 

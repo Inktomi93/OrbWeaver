@@ -10,7 +10,12 @@ import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import type { Page } from "@playwright/test";
 import { ANALYTICS_BUSIEST_DAY_LEAD, APPROX_DATES_MARK, APPROX_DATES_NOTE } from "#client/features/stats/lib/analytics-copy.ts";
-import { ANALYTICS_RHYTHM_HEADING, ANALYTICS_TOKENS_PER_DAY_NAME, ANALYTICS_TURNS_PER_DAY_NAME } from "#client/features/stats/lib/analytics-names.ts";
+import {
+  ANALYTICS_INPUT_TOKENS_PER_DAY_NAME,
+  ANALYTICS_RHYTHM_HEADING,
+  ANALYTICS_TOKENS_PER_DAY_NAME,
+  ANALYTICS_TURNS_PER_DAY_NAME,
+} from "#client/features/stats/lib/analytics-names.ts";
 import type { ApproximateDatesStory } from "./_approximate-dates-stories.tsx";
 
 const STORY = "tests/client/features/stats/components/_approximate-dates-stories/ApproximateDatesStory";
@@ -61,7 +66,7 @@ for (const approximate of [true, false]) {
     await using root = await createCorpusHarness(undefined, { startJobs: false });
     await routeTimeline(page, root, approximate);
     const component = await mount<typeof ApproximateDatesStory>(STORY, { view: "time" });
-    for (const chart of [ANALYTICS_TURNS_PER_DAY_NAME, ANALYTICS_TOKENS_PER_DAY_NAME]) {
+    for (const chart of [ANALYTICS_TURNS_PER_DAY_NAME, ANALYTICS_INPUT_TOKENS_PER_DAY_NAME, ANALYTICS_TOKENS_PER_DAY_NAME]) {
       const days = component.getByRole("table", { name: chart, exact: true }).getByRole("rowheader");
       // Both days are on the axis either way; only the later day's dates differ.
       await expect(days).toHaveCount(2);

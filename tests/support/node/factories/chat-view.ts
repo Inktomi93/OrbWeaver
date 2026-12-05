@@ -152,6 +152,7 @@ export function makeMessageView(overrides: Partial<MessageView> & Pick<MessageVi
       contextBoundaryMessageId: null,
       costUsd: null,
       costProvenance: "unrecorded",
+      unpricedReason: null,
       ttftMs: null,
       genStartedAt: null,
       genFinishedAt: null,

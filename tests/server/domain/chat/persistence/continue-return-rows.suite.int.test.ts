@@ -300,7 +300,8 @@ test.for(METHODS)("restore-first %s retains paid signed/tool state before the ne
     tokenDetails: { output: [{ modality: "text", tokens: 0 }] },
     responseCache: null,
     costUsd: null,
-    costDetails: null,
+    // The continuation reported no prompt count, so its cost states that as the reason.
+    costDetails: { unpricedReason: "count-unknown" },
     costProvenance: "unrecorded",
   });
   expectNativeB(next, f.before, undo);

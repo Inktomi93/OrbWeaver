@@ -650,6 +650,8 @@ export interface ActivityBucket {
   chatsCreated: number;
   userTurns: number;
   assistantTurns: number;
+  tokensIn: number | null;
+  tokensInProvenance: TokenProvenance;
   tokensOut: number | null;
   tokensOutProvenance: TokenProvenance;
   messageDatesApprox: boolean;
@@ -804,6 +806,8 @@ export const activityBucketSchema = z.strictObject({
   chatsCreated: z.number(),
   userTurns: z.number(),
   assistantTurns: z.number(),
+  tokensIn: z.number().nullable(),
+  tokensInProvenance: tokenProvenanceSchema,
   tokensOut: z.number().nullable(),
   tokensOutProvenance: tokenProvenanceSchema,
   messageDatesApprox: z.boolean(),

@@ -16,6 +16,7 @@ const rawUsageSchema = z
     toolUsePromptTokenCount: count,
     promptTokensDetails: z.array(modalityCount).optional().catch(undefined),
     candidatesTokensDetails: z.array(modalityCount).optional().catch(undefined),
+    cacheTokensDetails: z.array(modalityCount).optional().catch(undefined),
   })
   .strip();
 const responseIdentitySchema = z.object({ modelVersion: z.string().min(1).optional() }).strip();
@@ -53,10 +54,11 @@ export function googleTokenDetailsOf(raw: unknown): TokenDetails | null {
   if (!parsed.success) {
     return null;
   }
-  const { promptTokensDetails, candidatesTokensDetails } = parsed.data;
+  const { promptTokensDetails, candidatesTokensDetails, cacheTokensDetails } = parsed.data;
   const details = {
     ...(promptTokensDetails === undefined ? {} : { input: modalityCountsOf(promptTokensDetails) }),
     ...(candidatesTokensDetails === undefined ? {} : { output: modalityCountsOf(candidatesTokensDetails) }),
+    ...(cacheTokensDetails === undefined ? {} : { cacheRead: modalityCountsOf(cacheTokensDetails) }),
   };
   return Object.keys(details).length > 0 ? details : null;
 }

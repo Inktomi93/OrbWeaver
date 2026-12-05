@@ -170,23 +170,23 @@ test("every flat Gemini route carries the Standard paid-tier rates the page list
 
 // Each model's text, image and video rate and cache read beside its audio input rate, then output, Standard paid tier
 // per 1M tokens, read from ai.google.dev/gemini-api/docs/pricing 2026-12-05.
-type GeminiAudioRow = readonly [model: string, input: number, cacheRead: number, audioInput: number, output: number];
+type GeminiAudioRow = readonly [model: string, input: number, cacheRead: number, audioInput: number, audioCacheRead: number, output: number];
 
 const GEMINI_AUDIO_SPLIT: readonly GeminiAudioRow[] = [
-  ["gemini-3-flash-preview", 0.5, 0.05, 1, 3],
-  ["gemini-3.1-flash-lite", 0.25, 0.025, 0.5, 1.5],
-  ["gemini-2.5-flash-lite", 0.1, 0.01, 0.3, 0.4],
+  ["gemini-3-flash-preview", 0.5, 0.05, 1, 0.1, 3],
+  ["gemini-3.1-flash-lite", 0.25, 0.025, 0.5, 0.05, 1.5],
+  ["gemini-2.5-flash-lite", 0.1, 0.01, 0.3, 0.03, 0.4],
 ];
 
-test("a Gemini model that bills audio input above text carries both rates", async () => {
+test("a Gemini model that bills audio input and its cache reads above text carries both sets of rates", async () => {
   await using root = await createRuntimeRoot();
-  for (const [model, input, cacheRead, audioInput, output] of GEMINI_AUDIO_SPLIT) {
+  for (const [model, input, cacheRead, audioInput, audioCacheRead, output] of GEMINI_AUDIO_SPLIT) {
     const resolved = await wireConnection(root, { task: "chat", providerId: "google", model });
     expect(resolved.features.pricing, model).toEqual({
       inputPerMTok: input,
       outputPerMTok: output,
       cacheReadPerMTok: cacheRead,
-      inputByModality: { audio: { inputPerMTok: audioInput } },
+      inputByModality: { audio: { inputPerMTok: audioInput, cacheReadPerMTok: audioCacheRead } },
     });
   }
 });
@@ -230,8 +230,7 @@ test("an OpenAI turn on a route no curated row prices records no cost", async ()
     { wire: "openai-compat", api: "chat-completions" },
     { providerId: "openai", model: "gpt-4.1-nano", script: { ...CACHED_TURN, stop: "stop" } },
   );
-  expect(turn.usage.costUsd).toBeNull();
-  expect(turn.usage.costProvenance).toBe("unrecorded");
+  expect(turn.usage).toMatchObject({ costUsd: null, costProvenance: "unrecorded", costDetails: { unpricedReason: "no-price" } });
 });
 
 test("a Claude turn on a flat route records its cost from the curated price, a dated snapshot included", async () => {
@@ -278,6 +277,48 @@ test("a Gemini turn that carried audio pays the audio rate on the audio tokens a
   });
   expect(turn.usage.costUsd).toBeCloseTo(0.0011, 9);
   expect(turn.usage.costProvenance).toBe("estimated");
+});
+
+// A cached audio turn as GenerateContent reports it: 1,000 prompt tokens, 400 of them a cache read, split by modality on
+// both the prompt (`promptTokensDetails`) and the cache read (`cacheTokensDetails`).
+const CACHED_AUDIO_TURN = {
+  ...UNCACHED_TURN,
+  cacheRead: 400,
+  promptModalities: [
+    { modality: "TEXT", tokenCount: 600 },
+    { modality: "AUDIO", tokenCount: 400 },
+  ],
+} as const;
+
+test("a cached Gemini audio turn pays each modality's cache rate on its cached tokens and its input rate on the rest", async () => {
+  // gemini-3.1-flash-lite: audio 100 uncached x 0.5 + 300 cached x 0.05; text 500 uncached x 0.25 + 100 cached x 0.025;
+  // output 500 x 1.5. That is 50 + 15 + 125 + 2.5 + 750 = 942.5 micro-dollars.
+  const { turn } = await driveChat(GEMINI_ROUTE, {
+    providerId: "google",
+    model: "gemini-3.1-flash-lite",
+    script: {
+      ...CACHED_AUDIO_TURN,
+      cacheModalities: [
+        { modality: "TEXT", tokenCount: 100 },
+        { modality: "AUDIO", tokenCount: 300 },
+      ],
+    },
+  });
+  expect(turn.usage).toMatchObject({
+    costProvenance: "estimated",
+    tokenDetails: {
+      cacheRead: [
+        { modality: "text", tokens: 100 },
+        { modality: "audio", tokens: 300 },
+      ],
+    },
+  });
+  expect(turn.usage.costUsd).toBeCloseTo(0.000_942_5, 12);
+});
+
+test("a cached Gemini audio turn whose cache read the provider did not split records why it has no cost", async () => {
+  const { turn } = await driveChat(GEMINI_ROUTE, { providerId: "google", model: "gemini-3.1-flash-lite", script: CACHED_AUDIO_TURN });
+  expect(turn.usage).toMatchObject({ costUsd: null, costProvenance: "unrecorded", costDetails: { unpricedReason: "cache-modality-split-missing" } });
 });
 
 test("a Gemini text turn on an audio-split price pays the text rate throughout", async () => {

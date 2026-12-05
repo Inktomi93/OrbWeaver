@@ -8,6 +8,8 @@
 // `costProvenance` REUSES `TOKEN_PROVENANCES` (never a second tuple beside `measured`): `measured` = the
 // wire reported a cost; `estimated` = catalog/declared pricing × tokens, AND a subscription's SDK-computed
 // notional price (no invoice exists — a rollup must not sum it with a metered figure); `unrecorded` = neither.
+// `CostUsage` is a union on it: a recorded cost carries its figure and breakdown, an unrecorded one no figure and its
+// `unpricedReason` in `costDetails`, so a reader cannot take one for the other.
 //
 // `costDetails` is ALSO the read-seam parser for `message_variants.cost_details` (a PARSED JSON sidecar, §5.3c
 // class 3 — `costDetailsSchema` is its one parser, a malformed blob degrades at the reader, never a cast).
@@ -19,10 +21,12 @@
 // `cost`) + upstreamUsd (the provider's charge)`; on a passthrough turn `totalUsd` is OR's `cost` and the two
 // are absent.
 
+import { everyMember } from "@orb/kit/guards";
 import type { Branded, ModelId } from "@orb/kit/ids";
 import { brandedId } from "@orb/kit/ids";
 import { stableStringify } from "@orb/kit/stable-stringify";
 import { z } from "zod";
+import type { TokenProvenance } from "../chat/token-provenance.ts";
 import { tokenProvenanceSchema } from "../chat/token-provenance.ts";
 import { normalizedFinishReasonSchema } from "./finish-reasons.ts";
 import { modalitySchema } from "./modalities.ts";
@@ -47,10 +51,11 @@ export const responseCacheSchema = z.strictObject({
 });
 export type ResponseCache = z.infer<typeof responseCacheSchema>;
 
-/** The rate one input modality is charged at apart from the base input rate; a modality the price does not name pays
- *  the base rate. It carries no cache rate: no wire reports a cache read's modality, so a cached turn that carried a
- *  modality billed apart is never priced (`promptUsdOf`). */
-const modalityRateSchema = z.strictObject({ inputPerMTok: usd });
+/** The rates one input modality is charged at apart from the base rates; a modality the price does not name pays the
+ *  base rates. A cache read of the modality pays its own cache rate, so a price that bills a modality apart needs one
+ *  before a cached turn carrying that modality can be priced. */
+const modalityRateSchema = z.strictObject({ inputPerMTok: usd, cacheReadPerMTok: usd.optional() });
+type ModalityRate = z.infer<typeof modalityRateSchema>;
 
 const priceRates = {
   inputPerMTok: usd,
@@ -125,74 +130,171 @@ export function ratesFor(pricing: TokenPricing, promptTokens: number, at: number
   };
 }
 
-const UNRECORDED_COST = { costUsd: null, costDetails: null, costProvenance: "unrecorded" } as const satisfies CostUsage;
+/** Why a call's cost went unrecorded. */
+const UNPRICED_REASONS = [
+  // The route has no price, and no provider reported a charge.
+  "no-price",
+  // A token count the price needs is unknown.
+  "count-unknown",
+  // The provider's counts contradict each other: cache counts past the prompt, or a modality split past its side.
+  "counts-overlap",
+  "cache-read-rate-missing",
+  "cache-write-rate-missing",
+  // The price bills a modality apart and the provider did not split the prompt by modality.
+  "modality-split-missing",
+  // The price bills a modality apart and the provider did not split the cache reads (or writes) by modality.
+  "cache-modality-split-missing",
+  // A cached modality billed apart has no cache-read rate.
+  "cache-modality-rate-missing",
+  // The price is large enough that the sum is not a finite number.
+  "cost-overflow",
+  // A subscription's notional calls and metered calls cannot be summed into one cost.
+  "mixed-cost-bases",
+  // One call of a turn that made several has no cost, so the turn's sum would understate it.
+  "call-unpriced",
+  // The price covers text and the call carried, or made, other media.
+  "media-unpriced",
+  // The agent runtime reported no cost for the turn.
+  "sdk-unreported",
+  // Written before an unrecorded cost carried its reason.
+  "unstated",
+] as const;
+export type UnpricedReason = (typeof UNPRICED_REASONS)[number];
+export const unpricedReasonSchema = z.enum(UNPRICED_REASONS);
 
-/** What an estimate prices: the counts, and the provider's input split for a price that bills a modality apart. */
+/** What an estimate prices: the counts, and the provider's modality splits for a price that bills a modality apart. */
 export type PricedUsage = Pick<TokenUsage, "tokensIn" | "tokensOut" | "cacheReadTokens" | "cacheWriteTokens"> & {
   readonly tokenDetails: TokenDetails | null;
 };
 
-// The prompt's dollars at the applied rates, or null when the counts cannot establish a complete price.
-function promptUsdOf(usage: PricedUsage & Readonly<Record<"tokensIn" | "cacheReadTokens" | "cacheWriteTokens", number>>, rates: PriceRates): number | null {
-  const uncached = usage.tokensIn - usage.cacheReadTokens - usage.cacheWriteTokens;
-  // Overlapping provider creation/read counts, or a cache count with no applicable rate, cannot establish a price.
-  if (
-    uncached < 0 ||
-    (usage.cacheReadTokens > 0 && rates.cacheReadPerMTok === undefined) ||
-    (usage.cacheWriteTokens > 0 && rates.cacheWritePerMTok === undefined)
-  ) {
-    return null;
+type PromptPrice = { readonly usd: number } | { readonly unpriced: UnpricedReason };
+
+function modalityTokens(entries: readonly { readonly modality: string; readonly tokens: number }[], modality: string): number {
+  return entries.filter((entry) => entry.modality === modality).reduce((sum, entry) => sum + entry.tokens, 0);
+}
+
+interface RatedShare {
+  readonly uncached: number;
+  readonly cached: number;
+  readonly dollars: number;
+}
+
+type CachedPromptUsage = PricedUsage & Readonly<Record<"cacheReadTokens" | "cacheWriteTokens", number>>;
+
+// One rated modality's share of the prompt. A provider's input split counts the modality's cached tokens with the rest, so
+// its cache split says how many of them pay the modality's cache rate.
+function modalityShareOf(usage: CachedPromptUsage, tokens: number, modality: string, rate: ModalityRate): RatedShare | UnpricedReason {
+  const cachedSplit = usage.tokenDetails?.cacheRead;
+  // No provider splits a cache write by modality, and a cached turn needs the read split to price the modality.
+  if (usage.cacheWriteTokens > 0 || (usage.cacheReadTokens > 0 && cachedSplit === undefined)) {
+    return "cache-modality-split-missing";
   }
-  const cached = usage.cacheReadTokens * (rates.cacheReadPerMTok ?? 0) + usage.cacheWriteTokens * (rates.cacheWritePerMTok ?? 0);
-  const rated = Object.entries(rates.inputByModality ?? {});
-  if (rated.length === 0) {
-    return (uncached * rates.inputPerMTok + cached) / TOKENS_PER_MTOK;
+  const read = cachedSplit === undefined ? 0 : modalityTokens(cachedSplit, modality);
+  if (read > tokens) {
+    return "counts-overlap";
   }
-  // A modality billed apart needs the provider's own input split; without it the turn may have carried that modality.
+  if (read > 0 && rate.cacheReadPerMTok === undefined) {
+    return "cache-modality-rate-missing";
+  }
+  return { uncached: tokens - read, cached: read, dollars: (tokens - read) * rate.inputPerMTok + read * (rate.cacheReadPerMTok ?? 0) };
+}
+
+// The prompt tokens of the modalities the price bills apart, and their dollars.
+function ratedShareOf(usage: CachedPromptUsage, rates: PriceRates): RatedShare | UnpricedReason {
   const reported = usage.tokenDetails?.input;
   if (reported === undefined) {
-    return null;
+    return "modality-split-missing";
   }
-  let ratedTokens = 0;
-  let ratedUsd = 0;
-  for (const [modality, rate] of rated) {
-    const tokens = reported.filter((entry) => entry.modality === modality).reduce((sum, entry) => sum + entry.tokens, 0);
-    ratedTokens += tokens;
-    ratedUsd += tokens * rate.inputPerMTok;
+  let total: RatedShare = { uncached: 0, cached: 0, dollars: 0 };
+  for (const [modality, rate] of Object.entries(rates.inputByModality ?? {})) {
+    const tokens = modalityTokens(reported, modality);
+    if (tokens === 0) {
+      continue;
+    }
+    const share = modalityShareOf(usage, tokens, modality, rate);
+    if (typeof share === "string") {
+      return share;
+    }
+    total = { uncached: total.uncached + share.uncached, cached: total.cached + share.cached, dollars: total.dollars + share.dollars };
   }
-  // The split counts cached tokens with the rest and no per-modality cache split is kept, so a cached turn that carried
-  // a modality billed apart cannot say which rate its cached tokens owe.
-  if (ratedTokens > uncached || (ratedTokens > 0 && usage.cacheReadTokens + usage.cacheWriteTokens > 0)) {
-    return null;
+  return total;
+}
+
+// The prompt's dollars at the applied rates, or why the counts cannot establish a complete price.
+function promptPriceOf(usage: PricedUsage & Readonly<Record<"tokensIn" | "cacheReadTokens" | "cacheWriteTokens", number>>, rates: PriceRates): PromptPrice {
+  const uncached = usage.tokensIn - usage.cacheReadTokens - usage.cacheWriteTokens;
+  if (uncached < 0) {
+    return { unpriced: "counts-overlap" };
   }
-  return ((uncached - ratedTokens) * rates.inputPerMTok + ratedUsd + cached) / TOKENS_PER_MTOK;
+  if (usage.cacheWriteTokens > 0 && rates.cacheWritePerMTok === undefined) {
+    return { unpriced: "cache-write-rate-missing" };
+  }
+  const rated =
+    rates.inputByModality === undefined || Object.keys(rates.inputByModality).length === 0
+      ? { uncached: 0, cached: 0, dollars: 0 }
+      : ratedShareOf(usage, rates);
+  if (typeof rated === "string") {
+    return { unpriced: rated };
+  }
+  if (rated.uncached > uncached || rated.cached > usage.cacheReadTokens) {
+    return { unpriced: "counts-overlap" };
+  }
+  // Only the cache reads no modality rate took pay the base cache rate.
+  const baseCached = usage.cacheReadTokens - rated.cached;
+  if (baseCached > 0 && rates.cacheReadPerMTok === undefined) {
+    return { unpriced: "cache-read-rate-missing" };
+  }
+  const baseUsd = (uncached - rated.uncached) * rates.inputPerMTok + baseCached * (rates.cacheReadPerMTok ?? 0);
+  return { usd: (baseUsd + rated.dollars + usage.cacheWriteTokens * (rates.cacheWritePerMTok ?? 0)) / TOKENS_PER_MTOK };
+}
+
+/** A cost no provider reported and no price could establish, with the reason. */
+export function unpricedCost(unpricedReason: UnpricedReason): UnpricedCostUsage {
+  return { costUsd: null, costDetails: { unpricedReason }, costProvenance: UNRECORDED_COST_PROVENANCE };
+}
+
+/** A cost from loose stored columns: a figure with a priced provenance keeps its breakdown; anything else is unrecorded,
+ *  for the reason its sidecar gives or, written before reasons were kept, `unstated`. */
+export function costUsageOf(costUsd: number | null, costProvenance: TokenProvenance, costDetails: CostDetails | null): CostUsage {
+  if (costUsd === null || costProvenance === UNRECORDED_COST_PROVENANCE) {
+    return unpricedCost(unpricedReasonOf(costDetails) ?? "unstated");
+  }
+  return { costUsd, costProvenance, costDetails: costDetails !== null && "unpricedReason" in costDetails ? null : costDetails };
 }
 
 /**
  * The estimated cost of `usage` at a route's configured `pricing`, at the price in force at `at` (epoch ms). It is an
- * estimate whatever the counts' own provenance, since no provider stated the charge, and `unrecorded` when a count is
- * unknown, no price applies, or the counts cannot establish a complete price: a partial sum is never presented as the cost.
+ * estimate whatever the counts' own provenance, since no provider stated the charge, and unrecorded with its reason when a
+ * count is unknown, no price applies, or the counts cannot establish a complete price: a partial sum is never presented
+ * as the cost.
  */
 export function estimatedCostOf(pricing: TokenPricing | undefined, usage: PricedUsage, at: number): CostUsage {
   const { tokensIn, tokensOut, cacheReadTokens, cacheWriteTokens } = usage;
-  if (pricing === undefined || tokensIn === null || tokensOut === null || cacheReadTokens === null || cacheWriteTokens === null) {
-    return UNRECORDED_COST;
+  if (pricing === undefined) {
+    return unpricedCost("no-price");
+  }
+  if (tokensIn === null || tokensOut === null || cacheReadTokens === null || cacheWriteTokens === null) {
+    return unpricedCost("count-unknown");
   }
   // The whole request is charged at the tier its prompt fell in; the prompt counts every input token, cache reads
   // and writes included.
   const rates = ratesFor(pricing, tokensIn, at);
-  const promptUsd = promptUsdOf({ ...usage, tokensIn, cacheReadTokens, cacheWriteTokens }, rates);
+  const prompt = promptPriceOf({ ...usage, tokensIn, cacheReadTokens, cacheWriteTokens }, rates);
+  if ("unpriced" in prompt) {
+    return unpricedCost(prompt.unpriced);
+  }
+  const promptUsd = prompt.usd;
   const completionUsd = (tokensOut / TOKENS_PER_MTOK) * rates.outputPerMTok;
   // A declared or listed price can be large enough to overflow; an infinite cost is no estimate.
-  if (promptUsd === null || !Number.isFinite(promptUsd + completionUsd)) {
-    return UNRECORDED_COST;
+  if (!Number.isFinite(promptUsd + completionUsd)) {
+    return unpricedCost("cost-overflow");
   }
   const totalUsd = promptUsd + completionUsd;
   return { costUsd: totalUsd, costDetails: { totalUsd, promptUsd, completionUsd, pricing }, costProvenance: "estimated" };
 }
 
-/** Per-phase / per-party upstream cost breakdown — the ONE parser for `message_variants.cost_details`. */
-export const costDetailsSchema = z.strictObject({
+/** Per-phase / per-party upstream cost breakdown of a recorded cost. */
+const pricedCostDetailsSchema = z.strictObject({
   totalUsd: usd.optional(),
   /** The inference split, when a wire reports one or the estimated arm derives one. */
   promptUsd: usd.optional(),
@@ -203,14 +305,66 @@ export const costDetailsSchema = z.strictObject({
   /** Applied configured rates for an estimate, not a provider invoice or automatic price lookup. */
   pricing: tokenPricingSchema.optional(),
 });
+export type PricedCostDetails = z.infer<typeof pricedCostDetailsSchema>;
+
+/** Why an unrecorded cost has no figure. */
+const unpricedCostDetailsSchema = z.strictObject({ unpricedReason: unpricedReasonSchema });
+
+/** The ONE parser for a stored `cost_details` sidecar: a recorded cost's breakdown or an unrecorded cost's reason. */
+export const costDetailsSchema = z.union([unpricedCostDetailsSchema, pricedCostDetailsSchema]);
 export type CostDetails = z.infer<typeof costDetailsSchema>;
 
-export const costUsageSchema = z.strictObject({
-  costUsd: usd.nullable(),
-  costDetails: costDetailsSchema.nullable(),
-  costProvenance: tokenProvenanceSchema,
-});
+/** The reason a stored sidecar gives for an unrecorded cost, or null when it holds a recorded cost's breakdown or nothing. */
+export function unpricedReasonOf(details: CostDetails | null): UnpricedReason | null {
+  return details !== null && "unpricedReason" in details ? details.unpricedReason : null;
+}
+
+const UNRECORDED_COST_PROVENANCE = "unrecorded" satisfies TokenProvenance;
+// A provenance added to the tuple must be placed on one cost arm or the other before this compiles.
+const PRICED_COST_PROVENANCES = everyMember<Exclude<TokenProvenance, typeof UNRECORDED_COST_PROVENANCE>>()(["measured", "estimated"]);
+
+const pricedCostShape = {
+  costUsd: usd,
+  costDetails: pricedCostDetailsSchema.nullable(),
+  costProvenance: z.enum(PRICED_COST_PROVENANCES),
+};
+const unpricedCostShape = {
+  costUsd: z.null(),
+  costDetails: unpricedCostDetailsSchema,
+  costProvenance: z.literal(UNRECORDED_COST_PROVENANCE),
+};
+
+/** A cost and where it came from: a recorded figure with its breakdown, or no figure and the reason. */
+export const costUsageSchema = z.discriminatedUnion("costProvenance", [z.strictObject(pricedCostShape), z.strictObject(unpricedCostShape)]);
 export type CostUsage = Readonly<z.infer<typeof costUsageSchema>>;
+export type UnpricedCostUsage = Extract<CostUsage, { readonly costProvenance: typeof UNRECORDED_COST_PROVENANCE }>;
+
+// Rows and files written before an unrecorded cost carried its reason read as `unstated`; such a row's cost figure, if
+// any, was never trusted, so it reads as none.
+function withStatedReason(value: unknown): unknown {
+  if (typeof value !== "object" || value === null || !("costProvenance" in value) || value.costProvenance !== UNRECORDED_COST_PROVENANCE) {
+    return value;
+  }
+  const details = "costDetails" in value ? value.costDetails : null;
+  const stated = typeof details === "object" && details !== null && "unpricedReason" in details;
+  return { ...value, costUsd: null, costDetails: stated ? details : { unpricedReason: "unstated" } };
+}
+
+type CostArms<Shape extends z.ZodRawShape, Mode extends z.core.$ZodObjectConfig> = z.ZodDiscriminatedUnion<
+  [z.ZodObject<z.util.Writeable<Shape & typeof pricedCostShape>, Mode>, z.ZodObject<z.util.Writeable<Shape & typeof unpricedCostShape>, Mode>],
+  "costProvenance"
+>;
+
+// The two cost arms over one shape, strict for what this process writes and stripping for what it stored or was handed.
+function withCost<Shape extends z.ZodRawShape>(shape: Shape): CostArms<Shape, z.core.$strict> {
+  return z.discriminatedUnion("costProvenance", [z.strictObject({ ...shape, ...pricedCostShape }), z.strictObject({ ...shape, ...unpricedCostShape })]);
+}
+function storedWithCost<Shape extends z.ZodRawShape>(shape: Shape): z.ZodPreprocess<CostArms<Shape, z.core.$strip>> {
+  return z.preprocess(
+    withStatedReason,
+    z.discriminatedUnion("costProvenance", [z.object({ ...shape, ...pricedCostShape }).strip(), z.object({ ...shape, ...unpricedCostShape }).strip()]),
+  );
+}
 
 const tokenUsageSchema = z.strictObject({
   tokensIn: z.int().nonnegative().nullable(),
@@ -229,23 +383,27 @@ export const modalityTokensSchema = z.strictObject({ modality: modalitySchema, t
 export const tokenDetailsSchema = z.strictObject({
   input: z.array(modalityTokensSchema).optional(),
   output: z.array(modalityTokensSchema).optional(),
+  /** The cache reads' modalities, a subset of `input`'s counts. */
+  cacheRead: z.array(modalityTokensSchema).optional(),
 });
 export type TokenDetails = z.infer<typeof tokenDetailsSchema>;
 
-export const generationUsageSchema = tokenUsageSchema.extend({
+const generationUsageShape = {
+  ...tokenUsageSchema.shape,
   responseCache: responseCacheSchema.optional(),
   servedModel: z.string().min(1).nullable(),
   tokenDetails: tokenDetailsSchema.nullable(),
-  ...costUsageSchema.shape,
-});
+};
+export const generationUsageSchema = withCost(generationUsageShape);
 export type GenerationUsage = z.infer<typeof generationUsageSchema>;
 
 /** Database rows include private identity columns; project the normalized fields without widening wire output. */
-export const storedGenerationUsageSchema = generationUsageSchema.strip() satisfies z.ZodType<GenerationUsage>;
+export const storedGenerationUsageSchema = storedWithCost(generationUsageShape) satisfies z.ZodType<GenerationUsage>;
 
 /** One completed SDK observation. numTurns/modelCalls is reported SDK cardinality, not inferred HTTP calls.
  * Private funding/connection context belongs to the retained chat observation, never this copied provenance. */
-export const generationUsageLegSchema = generationUsageSchema.extend({
+const generationUsageLegShape = {
+  ...generationUsageShape,
   /** `estimated` on a call a stop cut short, which no provider reported; a leg stored before the field read `measured`. */
   tokenProvenance: tokenProvenanceSchema.default("measured"),
   model: brandedId("ModelId"),
@@ -261,11 +419,12 @@ export const generationUsageLegSchema = generationUsageSchema.extend({
   stopReason: z.string().nullable(),
   terminalReason: z.string().nullable(),
   generationId: providerGenerationIdSchema.nullable(),
-});
+};
+export const generationUsageLegSchema = withCost(generationUsageLegShape);
 export type GenerationUsageLeg = z.infer<typeof generationUsageLegSchema>;
 
 /** Stored observation scope stays on its parent row, never on the copied accounting leg. */
-export const storedGenerationUsageLegSchema = generationUsageLegSchema.strip() satisfies z.ZodType<GenerationUsageLeg>;
+export const storedGenerationUsageLegSchema = storedWithCost(generationUsageLegShape) satisfies z.ZodType<GenerationUsageLeg>;
 
 function countSum(rows: readonly GenerationUsage[], key: keyof TokenUsage): number | null {
   let sum = 0;
@@ -281,8 +440,10 @@ function countSum(rows: readonly GenerationUsage[], key: keyof TokenUsage): numb
   return known ? sum : null;
 }
 
-const costComponentSchema = costDetailsSchema.omit({ totalUsd: true, pricing: true }).keyof();
-function detailSum(rows: readonly GenerationUsage[], key: z.infer<typeof costComponentSchema>): number | null {
+type PricedRow = Exclude<GenerationUsage | GenerationUsageLeg, UnpricedCostUsage>;
+
+const costComponentSchema = pricedCostDetailsSchema.omit({ totalUsd: true, pricing: true }).keyof();
+function detailSum(rows: readonly PricedRow[], key: z.infer<typeof costComponentSchema>): number | null {
   let sum = 0;
   for (const row of rows) {
     const value = row.costDetails?.[key];
@@ -316,17 +477,20 @@ function samePricing(a: TokenPricing, b: TokenPricing): boolean {
 }
 
 function projectedCost(rows: readonly (GenerationUsage | GenerationUsageLeg)[]): CostUsage {
-  const known = rows.filter((row): row is GenerationUsage & { costUsd: number } => row.costUsd !== null);
-  if (incompatibleCostBases(rows) || known.length === 0 || known.length !== rows.length) {
-    return { costUsd: null, costDetails: null, costProvenance: "unrecorded" };
+  if (incompatibleCostBases(rows)) {
+    return unpricedCost("mixed-cost-bases");
+  }
+  // One unpriced call leaves the whole sum unknown, for the reason that call gives.
+  const unpriced = rows.find((row): row is Extract<typeof row, UnpricedCostUsage> => row.costProvenance === UNRECORDED_COST_PROVENANCE);
+  if (unpriced !== undefined) {
+    return unpricedCost(unpriced.costDetails.unpricedReason);
+  }
+  const known = rows.filter((row): row is PricedRow => row.costProvenance !== UNRECORDED_COST_PROVENANCE);
+  if (known.length === 0) {
+    return unpricedCost("count-unknown");
   }
   const costUsd = known.reduce((sum, row) => sum + row.costUsd, 0);
-  let costProvenance: CostUsage["costProvenance"] = "measured";
-  if (known.some((row) => row.costProvenance === "unrecorded")) {
-    costProvenance = "unrecorded";
-  } else if (known.some((row) => row.costProvenance === "estimated")) {
-    costProvenance = "estimated";
-  }
+  const costProvenance = known.some((row) => row.costProvenance === "estimated") ? "estimated" : "measured";
   const promptUsd = detailSum(known, "promptUsd");
   const completionUsd = detailSum(known, "completionUsd");
   const upstreamUsd = detailSum(known, "upstreamUsd");
@@ -381,18 +545,20 @@ export function projectGenerationUsage(rows: readonly (GenerationUsage | Generat
 }
 
 /** Image provenance already has a scalar cost. Rows written without a recorded source keep it unknown, never fabricated. */
-export const generationUsageDetailsSchema = generationUsageSchema.omit({ costUsd: true }).extend({
+export const generationUsageDetailsSchema = z.strictObject({
+  ...generationUsageShape,
   cacheReadTokens: tokenUsageSchema.shape.cacheReadTokens.nullable(),
   cacheWriteTokens: tokenUsageSchema.shape.cacheWriteTokens.nullable(),
+  costDetails: costDetailsSchema.nullable(),
   costProvenance: tokenProvenanceSchema.nullable(),
 });
 export type GenerationUsageDetails = z.infer<typeof generationUsageDetailsSchema>;
 
-export interface ChatUsage extends GenerationUsage {
+export type ChatUsage = GenerationUsage & {
   readonly model: ModelId;
   readonly contextWindow: number | null;
   readonly maxOutputTokens: number | null;
-}
+};
 
 /** The V4-shaped nested usage the Vercel SDK reports, re-spelled structurally so the fold has one input
  *  shape per hosted wire and no `@ai-sdk/provider` type crosses the contract. */
