@@ -1,7 +1,7 @@
 // @subject packages/contracts/src/inference/features.ts
 // Every path a row declares rides its key and is joined to or resolved against the base URL, so the parse admits a
 // plain path and refuses every shape that names another host or leaves the path the row names.
-import type { EndpointFeatures } from "@orb/contracts/inference";
+import type { ProviderDefFlatInput } from "@orb/contracts/inference";
 import { BUILTIN_PROVIDERS, endpointFeaturesSchema } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 
@@ -29,18 +29,20 @@ const REFUSED = [
 
 const PLAIN = "/rerank";
 
+type FeaturesInput = NonNullable<ProviderDefFlatInput["features"]>;
+
 // Each declared path field, as the features block that sets it to `path` and the issue path a refusal names.
 const FIELDS = [
-  { field: "keyCheckPath", features: (path: string): EndpointFeatures => ({ keyCheckPath: path }), issue: ["keyCheckPath"] },
-  { field: "rerankPath", features: (path: string): EndpointFeatures => ({ rerankPath: path }), issue: ["rerankPath"] },
+  { field: "keyCheckPath", features: (path: string): FeaturesInput => ({ keyCheckPath: path }), issue: ["keyCheckPath"] },
+  { field: "rerankPath", features: (path: string): FeaturesInput => ({ rerankPath: path }), issue: ["rerankPath"] },
   {
     field: "sleep.isSleepingPath",
-    features: (path: string): EndpointFeatures => ({ sleep: { isSleepingPath: path, wakePath: PLAIN } }),
+    features: (path: string): FeaturesInput => ({ sleep: { isSleepingPath: path, wakePath: PLAIN } }),
     issue: ["sleep", "isSleepingPath"],
   },
   {
     field: "sleep.wakePath",
-    features: (path: string): EndpointFeatures => ({ sleep: { isSleepingPath: PLAIN, wakePath: path } }),
+    features: (path: string): FeaturesInput => ({ sleep: { isSleepingPath: PLAIN, wakePath: path } }),
     issue: ["sleep", "wakePath"],
   },
 ] as const;

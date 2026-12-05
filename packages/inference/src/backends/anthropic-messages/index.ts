@@ -61,6 +61,7 @@ export async function fetchAnthropicModels(dial: ModelsDial, fetchImpl: typeof f
     headers: headersOf(dial.secret),
     secrets: dial.secrets,
     label: dial.label,
+    wire: "anthropic-messages",
     signal: dial.signal,
   });
   return modelsSchema.parse(result.json).data.map((row) => bareCatalogEntry({ id: row.id, name: row.display_name }));

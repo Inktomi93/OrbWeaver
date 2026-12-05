@@ -451,6 +451,16 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
       return false;
     }
   };
+  // An authenticated list is its key's: a warm that listed with a secret the key no longer holds publishes nothing, so a
+  // replace's release is not re-seeded by a warm already in flight. The key is re-read and compared in memory, so no stamp
+  // or hash of it is held. A list no key signs in to has no secret to go stale.
+  const endpointListedWithCurrentSecret = (connection: UserConnection, provider: ProviderDef, secret: string | null): (() => Promise<boolean>) | undefined => {
+    const { credentialId } = connection;
+    if (credentialId === null) {
+      return undefined;
+    }
+    return async () => (await deps.resolveCredential({ credentialId, ownerId: connection.ownerId, providerId: provider.id })).secret === secret;
+  };
   const warmEndpoint: ResolverContext["warmEndpoint"] = async (connection, provider, secret, { modelProbes: probing }) => {
     const baseUrl = provider.baseUrl ?? connection.baseUrl;
     if (baseUrl === null) {
@@ -499,7 +509,7 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
     ) {
       return;
     }
-    const warm = await mirror.warm(async () => ({ complete: await fetchRows() }), secrets);
+    const warm = await mirror.warm(async () => ({ complete: await fetchRows() }), secrets, endpointListedWithCurrentSecret(connection, provider, secret));
     await fillStatedLane({
       warm,
       detected: detectedServer(baseUrl).get(),

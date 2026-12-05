@@ -3,7 +3,7 @@
 // answered while its model downloads shows that and asks again by itself.
 // @subject packages/client/src/features/discovery/components/corpus-search-results.tsx
 
-import { modelIdSchema } from "@orb/contracts/inference";
+import { declaredCapabilitySchema, modelIdSchema } from "@orb/contracts/inference";
 import { SEARCH_MODEL_DOWNLOADING } from "@orb/contracts/search";
 import { createShellAmbientReads, holdCorpusProcedure, routeTrpc, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -84,11 +84,11 @@ async function seededHarness(withReranker: boolean): Promise<Awaited<ReturnType<
       baseUrl: CORPUS_PROVIDER_ENDPOINT,
       model: RERANK_MODEL,
       allowBackground: true,
-      declared: {
+      declared: declaredCapabilitySchema.parse({
         kind: "rerank",
         rerank: { maxInputTokens: 8192, input: ["text"], instructionAware: false },
         features: { detectServer: false, rerankPath: "/rerank" },
-      },
+      }),
     });
     await root.services.connection.setBinding({ principal, task: "rerank", connectionId: reranker.id });
   }

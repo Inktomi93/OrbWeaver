@@ -4,7 +4,7 @@
 //      followed — Node's default follow re-sends `Authorization: Bearer …` to whatever host `Location` names.
 //   3. Error bodies are read capped at 64 KiB with `reader.cancel()` past it, then handed to the SDK as a
 //      re-framed `Response` so its own failed-response handler classifies the (scrubbed) text. The read
-//      OVER-reads by `secretScrubOverhang` and scrubs before it slices — see `scrubToLimit`.
+//      OVER-reads by `secretScrubReach` and scrubs before it slices — see `scrubToLimit`.
 //   4. Wire-capture bodies are SECRET-SCRUBBED BY VALUE before the ring (`transport.includeBody` can carry
 //      key-in-body auth), and the entry is emitted AFTER the attempt so the RESPONSE HEADERS ride with it
 //      (Anthropic's `request-id` + rate-limit budget, OpenRouter's `x-openrouter-*` routing trail).
@@ -43,6 +43,7 @@ import type { BuddyStepRef } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import type { ChatId } from "@orb/kit/ids";
 import { parseJsonText } from "@orb/kit/json";
+import { secretScrubReach } from "@orb/kit/secret-redaction";
 import type { ProviderScrubSet, Resolved, ResponseMap, WireCaptureScope, WireCaptureSink } from "#contract";
 import { ProviderError } from "#contract";
 import { routeKeyOf } from "#identity";
@@ -50,7 +51,7 @@ import type { WrapFetchArgs } from "#src/contract/v4.ts";
 import { isRedirect, redirectRefusal } from "../http/fetch-json.ts";
 import { encodeSseData, parseOpenAiSse, SSE_BUFFER_LIMIT, SSE_DONE_LINE, sseDataPayload } from "../http/sse.ts";
 import { CONTENT_TYPE, ERROR_BODY_LIMIT, EVENT_STREAM, JSON_CONTENT_TYPE } from "../http/wire-literals.ts";
-import { redactSecretsFromText, secretScrubOverhang } from "../wire/openai-body.ts";
+import { redactSecretsFromText } from "../wire/openai-body.ts";
 
 /** The echo read's bound: one SSE line, the same number the stream reader refuses past. This is where the
  *  reply tap's 64 KiB display cap would be WRONG — a 45k-token prompt echoes back many times larger, and an
@@ -70,7 +71,7 @@ interface CappedRead {
 }
 
 /** Read one stream to `limit` UTF-16 code units, cancelling the source past it rather than draining it.
- *  `limit` is the DISPLAY cap PLUS `secretScrubOverhang` — see `scrubToLimit`. */
+ *  `limit` is the DISPLAY cap PLUS `secretScrubReach` — see `scrubToLimit`. */
 async function readCappedStream(body: ReadableStream<Uint8Array>, limit: number): Promise<CappedRead> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
@@ -100,10 +101,10 @@ async function readCappedStream(body: ReadableStream<Uint8Array>, limit: number)
 
 /** SCRUB BEFORE YOU MANGLE: a reader that truncates FIRST and scrubs SECOND cannot be saved by any later
  *  belt — a credential straddling the cut matches neither spelling, and its surviving PREFIX is real key
- *  material. So every read here OVER-reads by `secretScrubOverhang`, scrubs the WHOLE buffer, and only then
+ *  material. So every read here OVER-reads by `secretScrubReach`, scrubs the WHOLE buffer, and only then
  *  slices to the display cap. Both byte directions of this file go through this one pair. */
 function overreadLimit(secrets: ProviderScrubSet): number {
-  return ERROR_BODY_LIMIT + secretScrubOverhang(secrets);
+  return ERROR_BODY_LIMIT + secretScrubReach(secrets);
 }
 
 function scrubToLimit(text: string, secrets: ProviderScrubSet): string {

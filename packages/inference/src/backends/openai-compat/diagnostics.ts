@@ -5,24 +5,24 @@
 // (scrubbed, over-read-then-cut) response back, never a throw.
 
 import type { CredentialHealth } from "@orb/contracts/credentials";
-import type { ModelCatalogEntry, ModelListing } from "@orb/contracts/inference";
+import type { DeclaredPath, ModelCatalogEntry, ModelListing } from "@orb/contracts/inference";
 import { foldFeatures } from "@orb/contracts/inference";
 import type { AccountCredits, EndpointInspection, GenerationCost } from "@orb/contracts/providers";
 import { errorMessage } from "@orb/kit/error-message";
 import { isFetchFailure } from "@orb/kit/fetch-failure";
+import { secretScrubReach } from "@orb/kit/secret-redaction";
 import { z } from "zod";
 import type { DiagnosticRequestCommon, GenerationCostRequest, ListModelsRequest, ProviderScrubSet, Resolved } from "#contract";
 import { ProviderError } from "#contract";
 import type { DiagnosticsDeps, InspectDeps } from "#src/contract/openai-backend.ts";
 import type { MirrorFetch } from "#src/contract/runtime.ts";
 import { NO_CHAT_BODY } from "#src/plan/turns.ts";
-import { judgesTheKey } from "../http/error-classify.ts";
 import { authHeaders, bodyByteReader, fetchJson, keyCheckUrl, openAiPath } from "../http/fetch-json.ts";
 import { turnAbortSignal } from "../http/idle-timeout.ts";
 import { resolvedScrubSet, sanitizeApiError } from "../http/sanitize.ts";
 import { MODELS_PATH, TRAILING_SLASH_RE } from "../http/wire-literals.ts";
-import { bareCatalogEntry, failedListing, listingOf } from "../wire/model-listing.ts";
-import { redactHeaders, redactSecretsFromText, secretScrubOverhang } from "../wire/openai-body.ts";
+import { bareCatalogEntry, credentialHealthOfList, failedListing, listingOf } from "../wire/model-listing.ts";
+import { redactHeaders, redactSecretsFromText } from "../wire/openai-body.ts";
 import { languageModelFor } from "./model.ts";
 
 const PING_CONTENT = "ping";
@@ -55,14 +55,13 @@ function requireOpenRouter(connection: Resolved, label: string): string {
 interface ReadArgs {
   readonly connection: Resolved;
   /** Under the base URL, or a path from its origin (a row's `keyCheckPath`). */
-  readonly path: string | { readonly fromOrigin: string };
+  readonly path: string | { readonly fromOrigin: DeclaredPath };
   readonly label: string;
   readonly signal: AbortSignal;
 }
 
 function readUrl(connection: Resolved, baseUrl: string, path: ReadArgs["path"]): string {
   if (typeof path !== "string") {
-    // The origin guard's throw reads as `unchecked` in the probe: nothing is sent, healthy or struck.
     return keyCheckUrl(baseUrl, path.fromOrigin);
   }
   return connection.dialect === "openrouter" ? `${baseUrl.replace(TRAILING_SLASH_RE, "")}${path}` : openAiPath(baseUrl, path);
@@ -79,32 +78,9 @@ async function authenticatedRead(deps: DiagnosticsDeps, args: ReadArgs): Promise
     secrets: resolvedScrubSet(connection),
     label,
     signal,
+    wire: connection.wire,
   });
   return result.json;
-}
-
-const PROGRAMMING_ERRORS = [TypeError, RangeError, ReferenceError, SyntaxError];
-
-/** The error at the end of the `cause` chain: what the transport, or our own code, actually raised. */
-function rootCauseOf(error: unknown): unknown {
-  let current = error;
-  while (current instanceof Error && current.cause !== undefined) {
-    current = current.cause;
-  }
-  return current;
-}
-
-/**
- * A request our own code broke is no evidence about the engine. The transport raises its refusals as system errors
- * that carry a code (`ECONNREFUSED`), also beneath undici's `TypeError: fetch failed`; a programming error at the end
- * of the chain carries none.
- */
-function brokenBeforeTheWire(error: unknown): boolean {
-  const root = rootCauseOf(error);
-  if (!(root instanceof Error)) {
-    return false;
-  }
-  return PROGRAMMING_ERRORS.some((kind) => root instanceof kind) && !("code" in root && typeof root.code === "string");
 }
 
 function keyCheckPathOf(connection: Resolved): ReadArgs["path"] {
@@ -116,29 +92,14 @@ function keyCheckPathOf(connection: Resolved): ReadArgs["path"] {
 }
 
 /** Credential health by the cheapest authenticated read the row admits: `/credits` on openrouter, the row's
- *  `keyCheckPath` where its models list answers without a key, `/models` elsewhere. Success → `ok`; an answer that
- *  judges the key ({@link judgesTheKey}, the rule a chat turn strikes by) → `revoked`; a failure of our own request → `unchecked`;
- *  anything else → `unreachable`, carrying the status when the server answered. Upstream
- *  prose is never classification evidence: a 5xx body may mention another request's invalid API key. */
-export async function probeOpenAiCompat(req: DiagnosticRequestCommon, deps: DiagnosticsDeps): Promise<CredentialHealth> {
-  const checkedAt = deps.now();
-  const { connection } = req;
-  const path = keyCheckPathOf(connection);
-  try {
-    await authenticatedRead(deps, { connection, path, label: "credential probe", signal: req.signal });
-    return { status: "ok", checkedAt };
-  } catch (err) {
-    const reason = sanitizeApiError(redactSecretsFromText(errorMessage(err), resolvedScrubSet(connection)));
-    const httpStatus = err instanceof ProviderError ? err.apiErrorStatus : undefined;
-    if (err instanceof ProviderError && judgesTheKey(err, connection.features.forbiddenIsNotCredentialVerdict === true)) {
-      return { status: "revoked", checkedAt, reason };
-    }
-    if (brokenBeforeTheWire(err)) {
-      return { status: "unchecked", checkedAt, reason };
-    }
-    // A status means the server answered: up, but this request failed (a wrong path is a 404, not a dead box).
-    return httpStatus === undefined ? { status: "unreachable", checkedAt, reason } : { status: "unreachable", checkedAt, reason, httpStatus };
-  }
+ *  `keyCheckPath` where its models list answers without a key, `/models` elsewhere, judged by the one key check
+ *  ({@link credentialHealthOfList}). */
+export function probeOpenAiCompat(req: DiagnosticRequestCommon, deps: DiagnosticsDeps): Promise<CredentialHealth> {
+  return credentialHealthOfList(
+    req,
+    () => authenticatedRead(deps, { connection: req.connection, path: keyCheckPathOf(req.connection), label: "credential probe", signal: req.signal }),
+    deps.now,
+  );
 }
 
 export async function openRouterCredits(req: DiagnosticRequestCommon, deps: DiagnosticsDeps): Promise<AccountCredits> {
@@ -315,7 +276,7 @@ async function inspectionOf(observed: Observed, secrets: ProviderScrubSet): Prom
   }
   // A body that dies mid-read (fetch's `TypeError`, or the abort of the send's own deadline) degrades to an explicit
   // empty preview while status and headers remain inspectable. Any other fault rejects.
-  const text = await readBodyPreview(reply, secretScrubOverhang(secrets)).catch((error: unknown): string => {
+  const text = await readBodyPreview(reply, secretScrubReach(secrets)).catch((error: unknown): string => {
     if (!isFetchFailure(error)) {
       throw error;
     }

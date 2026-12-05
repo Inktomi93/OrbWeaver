@@ -6,6 +6,7 @@ import type {
   BindingActor,
   BindingActorKey,
   ConnectionBinding,
+  DeclaredPath,
   LocalLightCpuPercent,
   ProviderDef,
   ProviderId,
@@ -72,7 +73,7 @@ export type ReachabilityProbe = (args: {
   readonly baseUrl: string;
   readonly secret: string | null;
   readonly headers: Readonly<Record<string, string>> | undefined;
-  readonly sleepPath: string | undefined;
+  readonly sleepPath: DeclaredPath | undefined;
 }) => Promise<Reachability>;
 
 /** A listed model id. A blank one names no model and has no model key, so a row carrying one is unreadable. */

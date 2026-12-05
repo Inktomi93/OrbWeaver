@@ -32,6 +32,7 @@ import type {
   RuleOwnedBy,
   TaskAvailabilityOp,
   TokenizeResult,
+  UserConnection,
   Wire,
 } from "@orb/contracts/inference";
 import type { AccountCredits, EndpointInspection, GenerationCost, VerifyAuthResult } from "@orb/contracts/providers";
@@ -40,7 +41,7 @@ import type { EmitUserEvent } from "@orb/contracts/user-bus";
 import type { Db } from "@orb/db";
 import type { DbAssemblyInput } from "@orb/db/wiring";
 import type { BindingStore, ConnectionStore, InferenceRuntime, ProviderStore, ResolveOutcome, SnapshotStore } from "@orb/inference";
-import type { ConnectionBindingId, PluginId, UserConnectionId, UserId } from "@orb/kit/ids";
+import type { ConnectionBindingId, PluginId, UserConnectionId, UserCredentialId, UserId } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
 import type { AuditEntry } from "#foundation/observability";
 import type { ScopedEgress } from "#infra/network";
@@ -215,6 +216,9 @@ export interface ConnectionPorts {
    *  tombstoned; the registry serves only enabled installs, so the credentials domain reads a disabled plugin
    *  provider's sign-in here. */
   readonly claimedProviderSignIn: (providerId: ProviderId, ownerId: UserId) => Promise<ClaimedProviderSignIn | undefined>;
+  /** The owner's connections that sign in with one key: the rows whose endpoint lists the credentials domain releases
+   *  when that key is replaced or removed. */
+  readonly connectionsOnCredential: (ownerId: UserId, credentialId: UserCredentialId) => Promise<readonly UserConnection[]>;
 }
 
 export interface ConnectionPortsDeps {

@@ -142,7 +142,7 @@ function ProviderFormBody({ editing, onDone }: { readonly editing: ProviderDef |
       if (editing === undefined) {
         await create.mutateAsync({ provider: draft.draft });
       } else {
-        await update.mutateAsync({ providerId: editing.id, patch: adminProviderPatch(editing, draft.draft) });
+        await update.mutateAsync({ providerId: editing.id, patch: adminProviderPatch(editing, draft) });
       }
     } catch (error) {
       // A refusal from the server is said in the dialog; anything else is a fault and goes on up.

@@ -13,7 +13,7 @@
 // bites the moment a third is added. The two ORDER laws that govern the composition below:
 //   • OVER-READ, THEN SCRUB, THEN SLICE. A reader that truncates first cannot be saved by any later
 //     belt: a credential straddling the cut is half-present, so neither of its spellings matches and the
-//     surviving PREFIX is real key material. `secretScrubOverhang` is the derived over-read distance.
+//     surviving PREFIX is real key material. `secretScrubReach` is the derived over-read distance.
 //   • SCRUB BEFORE YOU MANGLE. `sanitizeApiError` mutates (tag strip, control strip, whitespace
 //     collapse, hard cap), each of which can bite a known literal in half, so the by-value belt reads
 //     INTACT text and the cap applies to already-scrubbed bytes.
@@ -21,12 +21,14 @@
 // `answerAnyStatus` is for a probe whose status is the answer: the host pin holds (a redirect is never followed), but a
 // redirect, a non-2xx and a non-JSON body return as `{ status, json }`, so no upstream prose reaches a message.
 
+import type { DeclaredPath } from "@orb/contracts/inference";
 import { parseJsonText } from "@orb/kit/json";
+import { secretScrubReach } from "@orb/kit/secret-redaction";
 import type { ProviderScrubSet } from "#contract";
 import { ProviderError } from "#contract";
 import type { FetchJsonArgs, FetchJsonResult } from "#src/contract/http.ts";
-import { redactSecretsFromText, secretScrubOverhang } from "../wire/openai-body.ts";
-import { classifyHttpStatus, credentialDetail } from "./error-classify.ts";
+import { redactSecretsFromText } from "../wire/openai-body.ts";
+import { classifyHttpAnswer, credentialDetail } from "./error-classify.ts";
 import { redirectRefusalCopy } from "./redirect-copy.ts";
 import { decodedJsonText, sanitizeApiError } from "./sanitize.ts";
 import { CONTENT_TYPE, ERROR_BODY_LIMIT, JSON_CONTENT_TYPE, TRAILING_SLASH_RE } from "./wire-literals.ts";
@@ -77,7 +79,7 @@ export async function readCapped(res: Response, limit: number): Promise<string> 
  *  escapes → by-value scrub → slice to the read bound → sanitize (which applies the 500-char cap every provider
  *  message obeys). The order is the laws in this file's header and `sanitize.ts`'s; do not reorder. */
 async function safeErrorBody(res: Response, secrets: ProviderScrubSet): Promise<{ readonly text: string; readonly body: unknown }> {
-  const raw = await readCapped(res, ERROR_BODY_LIMIT + secretScrubOverhang(secrets));
+  const raw = await readCapped(res, ERROR_BODY_LIMIT + secretScrubReach(secrets));
   // `body` is data a classifier reads a structured code from, never shown; `text` is the shown copy.
   return { text: sanitizeApiError(redactSecretsFromText(decodedJsonText(raw), secrets).slice(0, ERROR_BODY_LIMIT)), body: parseJsonText(raw) };
 }
@@ -159,13 +161,13 @@ export async function fetchJson(args: FetchJsonArgs): Promise<FetchJsonResult> {
   }
   if (!res.ok) {
     const { text, body } = await safeErrorBody(res, args.secrets);
-    const classified = classifyHttpStatus(res.status, body);
+    const classified = classifyHttpAnswer(res.status, body, args.wire);
     throw new ProviderError({
       kind: classified.kind,
       retryable: classified.retryable,
       message: `${args.label}: HTTP ${res.status}${text.length > 0 ? ` — ${text}` : ""}`,
       apiErrorStatus: res.status,
-      ...credentialDetail(classified.kind, body),
+      ...credentialDetail(classified.kind, body, args.wire),
     });
   }
   const text = await res.text();
@@ -197,36 +199,11 @@ export function serverRootOf(baseUrl: string): string {
 }
 
 /**
- * `url`, a request built from `baseUrl` and a row's declared path, once it is checked to stay on the base URL's origin.
- *
- * @remarks SECURITY: a declared path rides the row's key, and joining strings lets a path extend the host
- * (`http://box.local` + `.evil.example/collect`). The features parse admits only a plain path; this check holds for a
- * stored or folded row that parse never saw. A refused URL sends nothing and fails the task as `invalid`.
- */
-export function onBaseOrigin(baseUrl: string, url: string, label: string): string {
-  const origin = URL.parse(baseUrl)?.origin;
-  if (origin === undefined || URL.parse(url)?.origin !== origin) {
-    throw new ProviderError({
-      kind: "invalid",
-      retryable: false,
-      message: `${label}: the row's declared path leaves the base URL's host, so nothing was sent`,
-    });
-  }
-  return url;
-}
-
-/**
  * The URL of a row's key check read: `fromOrigin` resolved against the base URL's origin.
  *
- * @remarks SECURITY: the read carries the key, so it never resolves off the base URL's origin, whatever a stored row
- * holds (`//host`, `/\host` and a parser-dropped tab all name another host). The throw is our own request breaking
- * before the wire: nothing is sent, and the key check reads it as no verdict.
+ * @remarks SECURITY: the read carries the key. A {@link DeclaredPath} is a plain `/`-led path the features parse admitted
+ * (no empty, `.` or `..` segment, no backslash, `@`, `%` or control character), so it resolves on the base URL's origin.
  */
-export function keyCheckUrl(baseUrl: string, fromOrigin: string): string {
-  const url = new URL(fromOrigin, baseUrl);
-  const origin = new URL(baseUrl).origin;
-  if (url.origin !== origin) {
-    throw new TypeError(`the key check path leaves ${origin}, so nothing was sent`);
-  }
-  return url.toString();
+export function keyCheckUrl(baseUrl: string, fromOrigin: DeclaredPath): string {
+  return new URL(fromOrigin, baseUrl).toString();
 }

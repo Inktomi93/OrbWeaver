@@ -19,7 +19,7 @@ import { ProviderError } from "#contract";
 import type { RerankDeps } from "#src/contract/openai-backend.ts";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import { toImageUrl } from "#src/plan/media.ts";
-import { authHeaders, fetchJson, onBaseOrigin } from "../http/fetch-json.ts";
+import { authHeaders, fetchJson } from "../http/fetch-json.ts";
 import { providerLogger } from "../http/provider-log.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
 import { TRAILING_SLASH_RE } from "../http/wire-literals.ts";
@@ -157,7 +157,7 @@ export async function runOpenAiCompatRerank(req: RerankRequest, deps: RerankDeps
   const { query, documents } = await wireSides(req, docs, sides, deps.normalize);
   const result = await fetchJson({
     fetch: deps.fetch,
-    url: onBaseOrigin(connection.baseUrl, `${connection.baseUrl.replace(TRAILING_SLASH_RE, "")}${path}`, label),
+    url: `${connection.baseUrl.replace(TRAILING_SLASH_RE, "")}${path}`,
     method: "POST",
     headers: authHeaders(connection.credential.secret, connection.transport?.headers),
     body: {
@@ -168,6 +168,7 @@ export async function runOpenAiCompatRerank(req: RerankRequest, deps: RerankDeps
       ...(req.instruction !== undefined && capability.instructionAware ? { instruction: req.instruction } : {}),
     },
     secrets: resolvedScrubSet(connection),
+    wire: connection.wire,
     label,
     signal: req.signal,
   });

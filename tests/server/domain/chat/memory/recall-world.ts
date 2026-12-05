@@ -4,7 +4,7 @@
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { MemoryItemKey, MemoryItemView, MemoryRecallCandidate, MemoryRecallSlice, MemoryRecallVerdict, MemoryView } from "@orb/contracts/chat";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
-import { modelIdSchema } from "@orb/contracts/inference";
+import { declaredCapabilitySchema, modelIdSchema } from "@orb/contracts/inference";
 import { resolveProseText } from "@orb/contracts/prose";
 import type { StartWorkloadInput } from "@orb/contracts/workloads";
 import type { ChatMemoryStrikeId } from "@orb/kit/ids";
@@ -181,11 +181,11 @@ export const world: World = {
       model: RERANK_MODEL,
       label: "Corpus reranker",
       allowBackground: true,
-      declared: {
+      declared: declaredCapabilitySchema.parse({
         kind: "rerank",
         rerank: { maxInputTokens: RERANK_WINDOW_TOKENS, input: ["text"], instructionAware: false },
         features: { detectServer: false, rerankPath: "/rerank" },
-      },
+      }),
     });
     await h.caller.connection.setBinding({ task: "rerank", connectionId: connection.id });
     const keeper = h.characters[0];
