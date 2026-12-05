@@ -1018,7 +1018,9 @@ const TEST_CONSTANT_HOMES = {
   "packages/inference-next/src/identity/model-key.ts":
     "modelKeyOf, sameModel and findModel: the model-key fold its unit, property and mutation suites drive over every spelling, which no inference door forwards because nothing outside the package keys a model",
   "packages/inference-next/src/capability/record.ts":
-    "the fact record, its per-block types and projection, and restate, factsOf, attemptsAt, winnerAt and wireSourceOf: the record's type case, leaf walk, round-trip property and mutation suites name the internal record, which no inference door forwards until the swap",
+    "the fact record, its per-block types and projection, and restate, derive, attemptsAt, winnerAt, wireSourceOf and MARK_ROWS: the record's type case, leaf walk, round-trip property, explain and mutation suites name the internal record, which no inference door forwards until the swap",
+  "packages/inference-next/src/capability/explain.ts":
+    "explainOf and explainFacts: the per-leaf explanation and its wire projection the explain suite drives over folded records, whose per-leaf view no inference door forwards until the swap",
   "packages/inference-next/src/capability/synthesize.ts":
     "synthesizeCapability and Evidence: the fold the record and mutation suites drive over stated evidence, whose record no inference door forwards until the swap",
   "packages/inference-next/src/contract/identity.ts":

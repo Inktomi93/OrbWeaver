@@ -21,7 +21,7 @@ import type { CapabilityOverride, EmbeddingCapability, EvidenceTier, ModelKind, 
 import { EMBEDDING_FLOOR, EVIDENCE_TIERS, GENERATION_FLOOR, RERANK_FLOOR, RERANK_MIN_WINDOW_TOKENS } from "@orb/contracts/inference";
 import type { Evidence } from "../contract/capability.ts";
 import { assertNever } from "../contract/errors.ts";
-import type { CapabilityRecord } from "./record.ts";
+import type { AttemptCite, CapabilityRecord } from "./record.ts";
 import { derive, FoldWriter, valuesOf, winnerAt } from "./record.ts";
 
 type GenerationPatch = NonNullable<CapabilityOverride["generation"]>;
@@ -41,6 +41,12 @@ export interface SynthesizedRecord {
   readonly warnings: readonly ResolvedWarning[];
 }
 
+/** One patch, with the cite of the evidence row it came from. A list's arm and a declaration are no row. */
+interface TierPatch<P> {
+  readonly patch: P;
+  readonly cite?: AttemptCite;
+}
+
 /** One kind's patches per tier: `curated` and `measured` hold rows, `advertised` and `declared` one patch. The record
  *  type fails `tsc` when a tier joins the ladder without a source here. */
 function patchesByTier<P extends object>(
@@ -48,19 +54,26 @@ function patchesByTier<P extends object>(
   armOf: (row: CapabilityOverride) => P | undefined,
   advertised: P | undefined,
   declared: P | undefined,
-): Record<FoldTier, readonly P[]> {
-  const present = (patch: P | undefined): patch is P => patch !== undefined;
+): Record<FoldTier, readonly TierPatch<P>[]> {
+  const uncited = (patch: P | undefined): TierPatch<P>[] => (patch === undefined ? [] : [{ patch }]);
+  const cited = (row: CapabilityOverride): TierPatch<P>[] => {
+    const patch = armOf(row);
+    if (patch === undefined) {
+      return [];
+    }
+    return row.evidence === undefined ? [{ patch }] : [{ patch, cite: { dated: row.evidence.dated, cite: row.evidence.cite } }];
+  };
   return {
-    declared: [declared].filter(present),
-    measured: (evidence.measured ?? []).map(armOf).filter(present),
-    advertised: [advertised].filter(present),
-    curated: (evidence.curated ?? []).map(armOf).filter(present),
+    declared: uncited(declared),
+    measured: (evidence.measured ?? []).flatMap(cited),
+    advertised: uncited(advertised),
+    curated: (evidence.curated ?? []).flatMap(cited),
   };
 }
 
 /** Every patch, lowest tier first. */
-function inFoldOrder<P>(byTier: Record<FoldTier, readonly P[]>): readonly P[] {
-  return FOLD_ORDER.flatMap((tier) => byTier[tier]);
+function inFoldOrder<P>(byTier: Record<FoldTier, readonly TierPatch<P>[]>): readonly P[] {
+  return FOLD_ORDER.flatMap((tier) => byTier[tier].map(({ patch }) => patch));
 }
 
 /** The fields a `declared` block states that a measured row ALSO states — each is a warning, never silent. */
@@ -95,13 +108,13 @@ function synthesizeGeneration(evidence: Evidence): SynthesizedRecord {
     if (tier === "advertised" && byTier.advertised.length === 0 && evidence.catalogRead) {
       writer.catalogMiss(CATALOG_SILENT_GENERATION);
     }
-    for (const patch of byTier[tier]) {
-      writer.patch(tier, tier === "advertised" ? budgetOverEffortMode(writer.record(), patch) : patch);
+    for (const { patch, cite } of byTier[tier]) {
+      writer.patch(tier, tier === "advertised" ? budgetOverEffortMode(writer.record(), patch) : patch, cite);
     }
   }
   return {
     record: withInputLimit(writer.record(), inFoldOrder(byTier)),
-    warnings: declaredOverridesMeasured(declared, byTier.measured),
+    warnings: declaredOverridesMeasured(declared, measuredPatches(byTier)),
   };
 }
 
@@ -129,7 +142,7 @@ function synthesizeEmbedding(evidence: Evidence): SynthesizedRecord {
   const declared = evidence.declared?.embedding;
   const byTier = patchesByTier(evidence, (row) => row.embedding, evidence.advertised as Partial<EmbeddingCapability> | undefined, declared);
   writeInFoldOrder(writer, byTier);
-  return { record: writer.record(), warnings: declaredOverridesMeasured(declared, byTier.measured) };
+  return { record: writer.record(), warnings: declaredOverridesMeasured(declared, measuredPatches(byTier)) };
 }
 
 function synthesizeRerank(evidence: Evidence): SynthesizedRecord {
@@ -137,14 +150,18 @@ function synthesizeRerank(evidence: Evidence): SynthesizedRecord {
   const declared = evidence.declared?.rerank;
   const byTier = patchesByTier(evidence, (row) => row.rerank, evidence.advertised as Partial<RerankCapability> | undefined, declared);
   writeInFoldOrder(writer, byTier);
-  return { record: withMinimumWindow(writer.record()), warnings: declaredOverridesMeasured(declared, byTier.measured) };
+  return { record: withMinimumWindow(writer.record()), warnings: declaredOverridesMeasured(declared, measuredPatches(byTier)) };
 }
 
-/** Every patch into the record, lowest tier first, each filed under its tier. */
-function writeInFoldOrder(writer: FoldWriter, byTier: Record<FoldTier, readonly Readonly<Record<string, unknown>>[]>): void {
+function measuredPatches<P>(byTier: Record<FoldTier, readonly TierPatch<P>[]>): readonly P[] {
+  return byTier.measured.map(({ patch }) => patch);
+}
+
+/** Every patch into the record, lowest tier first, each filed under its tier with its row's cite. */
+function writeInFoldOrder(writer: FoldWriter, byTier: Record<FoldTier, readonly TierPatch<Readonly<Record<string, unknown>>>[]>): void {
   for (const tier of FOLD_ORDER) {
-    for (const patch of byTier[tier]) {
-      writer.patch(tier, patch);
+    for (const { patch, cite } of byTier[tier]) {
+      writer.patch(tier, patch, cite);
     }
   }
 }

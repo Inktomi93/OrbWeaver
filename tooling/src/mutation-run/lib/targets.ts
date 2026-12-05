@@ -44,6 +44,10 @@ export const MUTATION_TARGETS: readonly MutationTarget[] = [
     reason: "the capability fold: the tier order, the catalog miss, the budget-mode exception and the two derived leaves",
   },
   {
+    file: "packages/inference-next/src/capability/explain.ts",
+    reason: "the explainer: every leaf with its attempts, roles and cites, and the wire projection that marks only the record's own winner",
+  },
+  {
     file: "packages/inference-next/src/plan/compose.ts",
     reason:
       "the conflict table and the search that picks each turn's axes: every row, every fallback's justification, and the refusal that names the colliding axes",
