@@ -7,6 +7,17 @@ import { expect, test } from "@orb/testkit/node";
 import { SECRET_BOX_TEST_KEY } from "@orb/testkit/node/helpers";
 import { vi } from "vitest";
 import { createServerHarness } from "../../roles/runtime.fixtures.ts";
+import {
+  ownerFailureStaysWithOwner,
+  ownerKeysSeeTheirOwnCatalog,
+  ownersSeeTheirOwnCatalog,
+  refreshAsksEveryKeyAgain,
+  refusedKeyNeverListsOnAnotherOwnersSuccess,
+  refusedTokenNeverListsOnOwnersOtherToken,
+  replacedKeyListsAfresh,
+  replacedKeySnapshotDoesNotOutliveRestart,
+  replacedSharedTokenListsAfresh,
+} from "./catalog-tenancy.fixtures.ts";
 import { physicalSdkScenario } from "./regression-edge.fixtures.ts";
 
 // A synthetic token of the real shape: the controlled daemon must see and redact exactly this value, so it cannot be an env read.
@@ -104,4 +115,41 @@ test("native catalog error prose remains readable, markup-free, control-free and
   expect(listing.reason).not.toContain("<h1>");
   expect(listing.reason).not.toContain("\u0007");
   expect(listing.reason.length).toBeLessThan(600);
+});
+
+// The tenancy cases are shared with the shipped package (catalog-tenancy.fixtures.ts owns them).
+test("two owners on two keys each list and resolve from their own key's catalog", async () => {
+  await expect(ownersSeeTheirOwnCatalog(createServerHarness)).resolves.toBeUndefined();
+});
+
+test("one owner's two API keys each list from their own key's catalog", async () => {
+  await expect(ownerKeysSeeTheirOwnCatalog(createServerHarness)).resolves.toBeUndefined();
+});
+
+test("one owner's refused catalog read never answers another owner's", async () => {
+  await expect(ownerFailureStaysWithOwner(createServerHarness)).resolves.toBeUndefined();
+});
+
+test("a key the runtime refuses never lists as healthy on another owner's held success", async () => {
+  await expect(refusedKeyNeverListsOnAnotherOwnersSuccess(createServerHarness)).resolves.toBeUndefined();
+});
+
+test("replacing an API key clears its cached listing", async () => {
+  await expect(replacedKeyListsAfresh(createServerHarness)).resolves.toBeUndefined();
+});
+
+test("a replaced key's stored listing is not read after a restart", async () => {
+  await expect(replacedKeySnapshotDoesNotOutliveRestart(createServerHarness)).resolves.toBeUndefined();
+});
+
+test("an operator refresh asks every key again, in the running process and after a restart", async () => {
+  await expect(refreshAsksEveryKeyAgain(createServerHarness)).resolves.toBeUndefined();
+});
+
+test("one owner's refused subscription token never lists as healthy on the owner's other token", async () => {
+  await expect(refusedTokenNeverListsOnOwnersOtherToken(createServerHarness)).resolves.toBeUndefined();
+});
+
+test("replacing a subscription token clears its cached listing while another token shares the directory", async () => {
+  await expect(replacedSharedTokenListsAfresh(createServerHarness)).resolves.toBeUndefined();
 });

@@ -16,7 +16,7 @@ import type {
   TokenizeResult,
   UserConnection,
 } from "@orb/contracts/inference";
-import type { UserId } from "@orb/kit/ids";
+import type { UserCredentialId, UserId } from "@orb/kit/ids";
 import type { ProviderExecutor } from "./backend.ts";
 import type { SynthesizedCapability } from "./capability.ts";
 import type { ProviderDiagnostics } from "./diagnostics.ts";
@@ -94,11 +94,15 @@ export interface InferenceRuntime {
     /** A `builtin` provider's closed model set (the curated rows), or `null` for a `url` provider, whose list
      *  can lag the provider and so admits a typed id. The write seam refuses an id outside a closed set. */
     readonly builtin: (providerId: ProviderId, viewer: UserId) => readonly ModelCatalogEntry[] | null;
-    /** Force a live re-fetch of a provider's mirror (the OpenRouter enrichment; the daemon catalog needs a
-     *  connection and refreshes on its next `models` read after `invalidate`). Returns the mirror's entry
-     *  count when one was warmed, `null` when the strategy has no process-wide mirror. An operator path with
-     *  no principal, so it reaches deployment-wide rows only — never a plugin row. */
+    /** Force a live re-fetch of a provider's mirror (the OpenRouter enrichment; every owner's daemon catalog needs
+     *  that owner's key and refreshes on its next `models` read). Returns the mirror's entry count when one was
+     *  warmed, `null` when the strategy has no process-wide mirror. An operator path with no principal, so it
+     *  reaches deployment-wide rows only — never a plugin row. */
     readonly refresh: (providerId: ProviderId) => Promise<{ readonly models: number | null }>;
+    /** Forget the daemon catalog one owner's key listed, in memory and in the persisted snapshot (D372). The credentials
+     *  domain's runtime-scope release calls it on every replace or remove of an agent-sdk key, whether or not the key's
+     *  runtime directory is shared, so the key's next read asks its new secret. */
+    readonly releaseAgentSdkCatalog: (ownerId: UserId, credentialId: UserCredentialId) => Promise<void>;
     /** Forget what one connection's server last advertised, in memory and in the persisted snapshot, so its
      *  next resolve dials the server again — the hook a save or an endpoint inspection runs, because a server
      *  restarted without its projector or `--jinja` keeps its earlier facts until something asks again. */
