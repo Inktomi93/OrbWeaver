@@ -3,6 +3,7 @@
 
 import type { ContextFitPreview, ContextLimit } from "@orb/contracts/chat";
 import { groupThousands } from "@orb/kit/strings";
+import type { TokenCountMechanism } from "@orb/kit/tokens";
 
 /** The limit when the reply reserve is at least it — no history fits beside the reply and only the newest
  *  message is sent — else `null`. */
@@ -27,17 +28,43 @@ export function noRoomLine(limit: ContextLimit, reserveOutputTokens: number): st
   return `No room for history: the reply (${groupThousands(reserveOutputTokens)}) is larger than the context limit (${groupThousands(limit.tokens)}). Only the newest message is sent.`;
 }
 
+/** What a count is called beside its figure. Total over the mechanisms, so a new one fails `tsc` until it has words. */
+const COUNT_NAMES: Readonly<Record<TokenCountMechanism, string>> = { endpoint: "measured count", "quad-chars": "estimated count" };
+
+/** The label that sits beside a figure, saying whether the connection's tokenizer measured it or it is the estimate. */
+export function countName(mechanism: TokenCountMechanism): string {
+  return COUNT_NAMES[mechanism];
+}
+
+/** The Preview's line on how its figures were counted: the history is the row a tokenizer can measure, and every other
+ *  source is always the estimate. */
+export function countGloss(mechanism: TokenCountMechanism): string {
+  switch (mechanism) {
+    case "endpoint":
+      return "The history is counted by this connection's tokenizer. Every other source is an estimate.";
+    case "quad-chars":
+      return "These counts are estimates, about four characters to a token. This connection has no tokenizer to measure them with.";
+    default:
+      return assertNeverMechanism(mechanism);
+  }
+}
+
+function assertNeverMechanism(mechanism: never): never {
+  throw new Error(`countGloss: unhandled count mechanism ${JSON.stringify(mechanism)}`);
+}
+
 /** The context-boundary divider's budget line: the system prompt plus kept history against the fit's room, the
  *  same pair the Preview bar draws. A ratio is drawn ONLY against a real room: when the window is a fallback
  *  guess (`ceilingEstimated`) the line names the window unknown (D41 no-silent-degrade), and when the reply
  *  outgrows the limit it says only the newest message fits instead of a ratio against 1. */
 export function contextFitLabel(fit: ContextFitPreview): string {
   const reply = `${groupThousands(fit.reserveOutputTokens)} for the reply`;
+  const counted = countName(fit.countMechanism);
   const outgrown = limitOutgrownByReply(fit.limit, fit.reserveOutputTokens);
   if (outgrown !== null) {
     return `Only the newest message fits · reply ${groupThousands(fit.reserveOutputTokens)} > limit ${groupThousands(outgrown.tokens)}`;
   }
   return fit.ceilingEstimated
-    ? `${groupThousands(fit.usedTokens)} · window unknown · ${reply}`
-    : `${groupThousands(fit.usedTokens)} of ${groupThousands(fit.ceilingTokens)} · ${reply}`;
+    ? `${groupThousands(fit.usedTokens)} · window unknown · ${counted} · ${reply}`
+    : `${groupThousands(fit.usedTokens)} of ${groupThousands(fit.ceilingTokens)} · ${counted} · ${reply}`;
 }

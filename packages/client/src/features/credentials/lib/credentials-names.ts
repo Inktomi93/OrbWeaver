@@ -1,7 +1,8 @@
 // The words the connection editor, the add dialog and the saved-key rows print and a spec locates them by. A
-// leaf with no runtime import (its one import is a type), so a spec of another feature reads them without the component graph.
+// leaf with no runtime import (its imports are types), so a spec of another feature reads them without the component graph.
 
 import type { FactSource, ProviderId, StructuredShape } from "@orb/contracts/inference";
+import type { TokenCountMechanism } from "@orb/kit/tokens";
 
 /** The Connections config group's label: its rail entry and its heading. */
 export const CONNECTIONS_GROUP_LABEL = "Connections";
@@ -184,7 +185,15 @@ export const FACT_NAMES = {
   thinking: "thinking",
   thinkingDial: "thinking dial",
   turns: "message handling",
+  tokenCounts: "token counts",
 } as const;
+
+/** How a connection counts tokens, in the words the explain block prints. Total over the mechanisms, so a new one fails `tsc`
+ *  until it has words. */
+export const TOKEN_COUNT_WORDS: Readonly<Record<TokenCountMechanism, { readonly value: string; readonly note: string }>> = {
+  endpoint: { value: "measured", note: "This connection answers a tokenize request, so history counts come from the model's own tokenizer." },
+  "quad-chars": { value: "estimated", note: "This connection has no tokenizer to ask, so history counts are estimates of about four characters to a token." },
+};
 
 /** How each structured carrier a route accepts reads, for the editor row and the explain block alike. Every label is a noun phrase. */
 export const STRUCTURED_SHAPE_LABELS: Readonly<Record<StructuredShape, string>> = {

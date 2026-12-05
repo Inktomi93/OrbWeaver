@@ -41,7 +41,7 @@ export const WARNING_CODE = {
   customParametersIgnored: "custom_parameters_ignored",
   cacheControlAdjusted: "cache_control_adjusted",
   // A preset's Max context asked for more than the model's resolved window, so the native compaction cap ran at the
-  // window (`appliedWindow`). A diagnostic for the wire-outcome record and the log, never a room notice.
+  // window (`appliedWindow`), where it asked for `askedWindow`. The room shows it as a `settings_adjusted` notice.
   contextWindowClamped: "context_window_clamped",
   // A history `tool-result` part carried `isError:true`, which the OpenAI-shaped wires cannot express.
   toolResultErrorDropped: "tool_result_error_dropped",
@@ -127,6 +127,8 @@ export const resolvedWarningSchema = z.strictObject({
   appliedBudget: z.number().optional(),
   /** The context window, in tokens, that actually ran ({@link WARNING_CODE.contextWindowClamped}). */
   appliedWindow: z.number().optional(),
+  /** The Max context, in tokens, the preset asked for ({@link WARNING_CODE.contextWindowClamped}). */
+  askedWindow: z.number().optional(),
   appliedEffort: effortLevelSchema.optional(),
   /** A list knob some of whose entries rode: how many were dropped and how many were sent. Absent ⇒ the whole knob dropped. */
   partial: z.strictObject({ dropped: z.int().positive(), sent: z.int().positive() }).optional(),
@@ -147,6 +149,7 @@ const DETAIL_CODES = {
   value: [WARNING_CODE.imageFeatureDropped],
   appliedBudget: [WARNING_CODE.reasoningBudgetClamped],
   appliedWindow: [WARNING_CODE.contextWindowClamped],
+  askedWindow: [WARNING_CODE.contextWindowClamped],
   appliedEffort: [WARNING_CODE.reasoningMandatoryClamp],
   partial: [WARNING_CODE.samplingKnobDropped],
   cause: [WARNING_CODE.samplingKnobDropped],
@@ -162,10 +165,12 @@ type KnobDropped = typeof WARNING_CODE.samplingKnobDropped;
 type ImageFeatureDropped = typeof WARNING_CODE.imageFeatureDropped;
 type UnmodelledField = typeof WARNING_CODE.unmodelledWireField;
 type RequestFieldDropped = typeof WARNING_CODE.requestFieldDropped;
-// The four codes that carry several details: the knob drop (`knob`, `partial` and `cause`), the image feature drop
-// (`field` and `value`), the unmodelled wire field (`key` and `route`) and the dropped request field (`field` and
-// `route`). Every other code carries one, and gets one shape per detail field.
-type SingleDetail = Exclude<WarningDetail, "partial" | "cause" | "value" | "route">;
+type ContextWindowClamped = typeof WARNING_CODE.contextWindowClamped;
+// The five codes that carry several details: the knob drop (`knob`, `partial` and `cause`), the image feature drop
+// (`field` and `value`), the unmodelled wire field (`key` and `route`), the dropped request field (`field` and
+// `route`) and the clamped window (`askedWindow` and `appliedWindow`). Every other code carries one, and gets one
+// shape per detail field.
+type SingleDetail = Exclude<WarningDetail, "partial" | "cause" | "value" | "route" | "askedWindow" | "appliedWindow">;
 type ImageFeatureDroppedWarning = {
   readonly [Field in ImageDropField]: {
     readonly code: ImageFeatureDropped;
@@ -178,6 +183,7 @@ type DetailedWarning =
   | {
       [Field in SingleDetail]: WarningShape<Exclude<(typeof DETAIL_CODES)[Field][number], KnobDropped | ImageFeatureDropped | RequestFieldDropped>, Field>;
     }[SingleDetail]
+  | WarningShape<ContextWindowClamped, "askedWindow" | "appliedWindow">
   | WarningShape<KnobDropped, "knob" | "partial" | "cause">
   | ImageFeatureDroppedWarning
   | WarningShape<UnmodelledField, "key" | "route">
@@ -188,7 +194,7 @@ export type ResolvedWarning = DetailedWarning | WarningShape<Exclude<WarningCode
 
 const codesWithDetail: ReadonlySet<WarningCode> = new Set(Object.values(DETAIL_CODES).flat());
 const plainCodes = Object.values(WARNING_CODE).filter((code): code is Exclude<WarningCode, DetailedCode> => !codesWithDetail.has(code));
-const { message, knob, key, route, field, appliedBudget, appliedWindow, appliedEffort, partial, cause } = resolvedWarningSchema.shape;
+const { message, knob, key, route, field, appliedBudget, appliedWindow, askedWindow, appliedEffort, partial, cause } = resolvedWarningSchema.shape;
 
 /** A live resolver output may carry only the detail defined for its warning code. */
 export const emittedWarningSchema = z.discriminatedUnion("code", [
@@ -209,6 +215,6 @@ export const emittedWarningSchema = z.discriminatedUnion("code", [
   z.strictObject({ code: z.literal(WARNING_CODE.unmodelledWireField), message, key, route }),
   z.strictObject({ code: z.literal(WARNING_CODE.requestFieldDropped), message, field, route }),
   z.strictObject({ code: z.enum(DETAIL_CODES.appliedBudget), message, appliedBudget }),
-  z.strictObject({ code: z.enum(DETAIL_CODES.appliedWindow), message, appliedWindow }),
+  z.strictObject({ code: z.literal(WARNING_CODE.contextWindowClamped), message, askedWindow, appliedWindow }),
   z.strictObject({ code: z.enum(DETAIL_CODES.appliedEffort), message, appliedEffort }),
 ]) satisfies z.ZodType<ResolvedWarning>;
