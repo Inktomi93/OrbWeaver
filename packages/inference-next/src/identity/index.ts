@@ -1,2 +1,2 @@
-export { findModel, modelKeyOf, sameModel } from "./model-key.ts";
+export { findModel, findSiblingModel, modelKeyOf, sameModel } from "./model-key.ts";
 export { routeKeyOf, routeMatches } from "./route-key.ts";

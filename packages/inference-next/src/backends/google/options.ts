@@ -3,7 +3,7 @@ import type { GenerationCapability, ImageDetail, ResolvedWarning } from "@orb/co
 import type { GoogleChatRequest, Resolved } from "#contract";
 import { ProviderError } from "#contract";
 import type { ComposedTurn } from "#src/contract/compose.ts";
-import type { StructuredAsk } from "#src/contract/structured.ts";
+import { spellSampling } from "#src/plan/sampling.ts";
 import { plannedOptions, standardSampling } from "../v4/options.ts";
 import { GOOGLE_KEY } from "./model.ts";
 
@@ -60,22 +60,6 @@ function googleMediaResolution(req: GoogleChatRequest): JSONObject {
   return resolution === null || !carriesImage ? {} : { mediaResolution: resolution };
 }
 
-/** The turn's tools and tool choice, or neither where the model takes no function tools (said, not dropped). */
-export function googleToolAsk(
-  req: GoogleChatRequest,
-  generation: GenerationCapability,
-  warnings: ResolvedWarning[],
-): Pick<StructuredAsk, "tools" | "toolChoice"> {
-  if (req.tools === undefined) {
-    return {};
-  }
-  if (generation.tools === undefined) {
-    warnings.push({ code: "sdk_unsupported_tool", message: "The selected model does not support function tools" });
-    return {};
-  }
-  return { tools: req.tools, toolChoice: req.toolChoice };
-}
-
 /** The turn's call options: the composed plan's thinking config, samplers and structured carriers, beside the row's
  *  allowlisted extras. A `cachedContent` reference is checked before anything is spelled. */
 export function googleOptions(
@@ -94,7 +78,10 @@ export function googleOptions(
     warnings.push({ code: "sdk_unsupported_tool", message: "Google cannot disable parallel function calls" });
   }
   return {
-    ...standardSampling(knobs.sampling, knobs.maxOutputTokens),
+    ...standardSampling(
+      spellSampling(turn.sampling, { sampling: knobs.sampling, thinking: turn.reasoning.resolved.enabled }, warnings).options,
+      knobs.maxOutputTokens,
+    ),
     ...plannedOptions(turn.structured),
     providerOptions: {
       [GOOGLE_KEY]: {

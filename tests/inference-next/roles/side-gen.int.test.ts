@@ -512,6 +512,9 @@ test("(3) a wedged agent-sdk item with no caller signal is aborted at the row's 
   expect(cancelledChild.exitCode ?? cancelledChild.signalCode ?? null).not.toBeNull();
 });
 
+// One item past the default cap of 4, so a peak of 4 reads as the cap and not as the item count. Every item is a real child process.
+const FAN_OUT_ITEMS = 5;
+
 test("(3) agent-sdk side generation fans out to the connection's utility calls at once, 4 when it states none", async () => {
   const model = "claude-opus-5";
   const run = async (declaredFeatures: { readonly concurrency?: { readonly summarize: number } }): Promise<number> => {
@@ -525,7 +528,7 @@ test("(3) agent-sdk side generation fans out to the connection's utility calls a
       key: "sk-ant-oat-not-a-real-token",
       declaredFeatures,
     });
-    await executor.summarize({ signal: new AbortController().signal, connection, inputs: Array.from({ length: 10 }, () => ITEM) });
+    await executor.summarize({ signal: new AbortController().signal, connection, inputs: Array.from({ length: FAN_OUT_ITEMS }, () => ITEM) });
     return edge.peak();
   };
   expect(await run({})).toBe(4);

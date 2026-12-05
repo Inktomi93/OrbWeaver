@@ -1,7 +1,8 @@
 // The EMBEDDING capability — the admission facts for a vector model. `dtype` folds into the space tag
 // `model[@dtype]` (two providers serving the same weights at the same dtype ARE one space, so there is
 // deliberately no provider id here). `dims` IS the owner's space width; it rides the generation identity, not
-// the tag. A vector is never padded. An MRL model is asked for exactly `dims` and only its longer vector is
+// the tag. Which leaves define the vector space is declared here, per leaf, in `EMBED_LEAF_DEFINES_SPACE`; the server's
+// `packages/server/src/primitives/embedding-generation/index.ts` hashes what it selects. A vector is never padded. An MRL model is asked for exactly `dims` and only its longer vector is
 // cut to that width; any other width mismatch is refused, which is how a declared shorter width is honoured.
 
 // Strip mode: these schemas also read stored rows, which can carry keys this release does not declare; the wire parses a strict form (`strictTwin` or a `.strict()` view).
@@ -61,6 +62,32 @@ export const embeddingCapabilitySchema = z
   })
   .strip();
 export type EmbeddingCapability = z.infer<typeof embeddingCapabilitySchema>;
+
+/** Whether each embedding leaf DEFINES THE VECTOR SPACE. A space-defining leaf can change what geometry a reply lands in, so
+ *  it rides the generation identity; the rest say how much text one call may carry or whether a number is a guess, so a
+ *  cold catalogue flips them without moving a vector. A new leaf fails `tsc` until it states which it is. */
+export const EMBED_LEAF_DEFINES_SPACE = {
+  dims: true,
+  mrl: true,
+  maxInputTokens: false,
+  maxBatchInputs: false,
+  input: true,
+  output: true,
+  instructionAware: true,
+  dtype: true,
+  localTextEncoding: true,
+  promptScaffold: true,
+  retrievalTaskType: true,
+  windowEstimated: false,
+  dimsEstimated: false,
+} as const satisfies { readonly [Leaf in keyof EmbeddingCapability]-?: boolean };
+
+const SPACE_DEFINING_LEAVES: ReadonlyMap<string, boolean> = new Map(Object.entries(EMBED_LEAF_DEFINES_SPACE));
+
+/** The embedding leaves that define the vector space, with their values; every other leaf is dropped. */
+export function embedSpaceFactsOf(embedding: EmbeddingCapability): Readonly<Record<string, unknown>> {
+  return Object.fromEntries(Object.entries(embedding).filter(([leaf]) => SPACE_DEFINING_LEAVES.get(leaf) === true));
+}
 
 /** The connection-row fields a vector space's identity is derived from. A patch touching none of them cannot move
  *  an owner to a new embedding generation, so neither the server preview nor the pane's confirm needs to ask. */
