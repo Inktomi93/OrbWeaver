@@ -298,7 +298,7 @@ export function declaredVariants(root: string, sources: readonly Source[]): Decl
   const unread = new Set<string>();
   const dirs = doorDirs(root);
   for (const [door, dir] of dirs) {
-    const files = sources.filter((source) => source.layer === "ui" && posix.dirname(source.path) === dir && /variants\.ts$/u.test(source.path));
+    const files = sources.filter((source) => source.layer === "ui" && posix.dirname(source.path) === dir && source.path.endsWith("variants.ts"));
     const read = doorAxes(door, files, index);
     if (read.axes.size > 0) {
       axes.set(door, read.axes);

@@ -694,6 +694,7 @@ export const BIOME_POLICY = {
     {
       includes: [
         "packages/inference/src/backends/agent-sdk/runner.ts",
+        "packages/inference/src/backends/agent-sdk/session/frames.ts",
         "packages/inference/src/backends/agent-sdk/wire-read.ts",
         "packages/inference/src/backends/anthropic-messages/index.ts",
         "packages/inference/src/backends/local-light/st-head.ts",
@@ -701,9 +702,7 @@ export const BIOME_POLICY = {
         "packages/inference/src/backends/openai-compat/chat.ts",
         "packages/inference/src/backends/openai-compat/diagnostics.ts",
         "packages/inference/src/backends/openai-compat/embed.ts",
-        "packages/inference/src/backends/openai-compat/images.ts",
         "packages/inference/src/backends/openai-compat/ollama-native.ts",
-        "packages/inference/src/backends/openai-compat/reasoning.ts",
         "packages/inference/src/backends/openai-compat/tokens.ts",
         "packages/inference/src/backends/v4/fetch.ts",
         "packages/inference/src/backends/v4/result.ts",
@@ -737,12 +736,7 @@ export const BIOME_POLICY = {
       },
     },
     {
-      includes: [
-        "packages/inference/src/backends/agent-sdk/verify.ts",
-        "packages/inference/src/contract/local-light.ts",
-        "packages/inference/src/contract/runtime.ts",
-        "packages/inference/src/contract/wire.ts",
-      ],
+      includes: ["packages/inference/src/contract/local-light.ts", "packages/inference/src/contract/runtime.ts", "packages/inference/src/contract/wire.ts"],
       linter: {
         rules: {
           style: {
@@ -753,7 +747,6 @@ export const BIOME_POLICY = {
     },
     {
       includes: [
-        "packages/inference/src/backends/agent-sdk/session/frames.ts",
         "packages/inference/src/backends/local-light/model-cache.ts",
         "packages/inference/src/backends/openai-compat/image-embed.ts",
         "packages/inference/src/backends/openai-compat/rerank.ts",

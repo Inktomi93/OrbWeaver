@@ -55,7 +55,7 @@ export function buildStructureCohort(all: readonly FileFacts[]): Cohort {
   const listSlots = listSlotSurfaces(all);
   const bySection = new Map<string, FileFacts[]>();
   for (const facts of all) {
-    if (/^packages\/client\/src\/features\//u.test(facts.source.path)) {
+    if (facts.source.path.startsWith("packages/client/src/features/")) {
       bySection.set(facts.source.section, [...(bySection.get(facts.source.section) ?? []), facts]);
     }
   }

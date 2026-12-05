@@ -25,11 +25,11 @@ const NAME_OF_PREFIX: ReadonlyMap<string, string> = new Map(Object.entries(ID_PR
 export const TYPE_ID_BRANDS: readonly string[] = [...NAME_OF_PREFIX.values()];
 
 // The phantom key every brand carries, its value the brand's label, and the key a session-verified sub-brand adds.
-const BRAND_LABEL_KEY = /^__@brand@/u;
-const PROOF_KEY = /^__@sessionVerified@/u;
+const BRAND_LABEL_KEY = "__@brand@";
+const PROOF_KEY = "__@sessionVerified@";
 
 /** Whether a property name is one of a brand's phantom keys, the only properties {@link brandOfPhantomKeys} reads. */
-export const isPhantomKey = (name: string): boolean => BRAND_LABEL_KEY.test(name) || PROOF_KEY.test(name);
+export const isPhantomKey = (name: string): boolean => name.startsWith(BRAND_LABEL_KEY) || name.startsWith(PROOF_KEY);
 
 /** A phantom key as a compiler API hands it over: its name, and its type's string literal when it has one. */
 export interface PhantomKey {
@@ -42,12 +42,12 @@ export interface PhantomKey {
  *  (`type ChatHandle = Branded<"PluginChatHandle">`) is the brand its label names. Undefined for a brand with no literal
  *  label, which the caller names by the checker's spelling. */
 export function brandOfPhantomKeys(keys: readonly PhantomKey[]): string | undefined {
-  const label = keys.find((key) => BRAND_LABEL_KEY.test(key.name))?.literal;
+  const label = keys.find((key) => key.name.startsWith(BRAND_LABEL_KEY))?.literal;
   return label === undefined
     ? undefined
     : brandOfLabel(
         label,
-        keys.some((key) => PROOF_KEY.test(key.name)),
+        keys.some((key) => key.name.startsWith(PROOF_KEY)),
       );
 }
 

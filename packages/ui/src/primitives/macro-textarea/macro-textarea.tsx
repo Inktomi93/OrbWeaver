@@ -90,9 +90,6 @@ function getMacroSearch(suggestions: readonly MacroSuggestion[]): MiniSearch<Mac
     // A macro's name is already unique, so it is the document id.
     idField: "name",
     fields: ["name", "description"],
-    // `insertTemplate` is stored (never indexed): the picked row is reconstructed from the STORED fields,
-    // so a block macro reached through search must carry its insertion with it or it inserts a bare call.
-    storeFields: ["name", "description", "category", "args", "insertTemplate", "source"],
     searchOptions: {
       prefix: true,
       fuzzy: 0.2,
@@ -172,18 +169,14 @@ function resolveSuggestions(trigger: MacroTrigger | null, suggestions: readonly 
     return groupByCategory(suggestions.slice(0, MAX_SUGGESTIONS));
   }
   const hits = getMacroSearch(suggestions).search(q, { combineWith: "AND" });
-  // Explicit projection rather than a blanket cast — MiniSearch hits also carry score/terms/match.
+  // A hit's id is the macro's name (the index's `idField`), so each hit is the very suggestion it indexed, with
+  // every field a picked row inserts, a block macro's `insertTemplate` included.
+  const byName = new Map(suggestions.map((suggestion) => [suggestion.name, suggestion]));
   return groupByCategory(
-    hits.slice(0, MAX_SUGGESTIONS).map(
-      (h): MacroSuggestion => ({
-        name: h["name"] as string,
-        ...(h["description"] !== undefined ? { description: h["description"] as string } : {}),
-        ...(h["category"] !== undefined ? { category: h["category"] as string } : {}),
-        ...(Array.isArray(h["args"]) ? { args: h["args"].filter((arg): arg is string => typeof arg === "string") } : {}),
-        ...(h["insertTemplate"] !== undefined ? { insertTemplate: h["insertTemplate"] as string } : {}),
-        ...(h["source"] !== undefined ? { source: h["source"] as string } : {}),
-      }),
-    ),
+    hits
+      .map((hit) => (typeof hit.id === "string" ? byName.get(hit.id) : undefined))
+      .filter((suggestion) => suggestion !== undefined)
+      .slice(0, MAX_SUGGESTIONS),
   );
 }
 

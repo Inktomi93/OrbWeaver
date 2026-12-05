@@ -48,7 +48,12 @@ export function ChatStyleCards({ value, onPick }: ChatStyleCardsProps): ReactEle
       aria-label={configSettingLabel(APPEARANCE_MESSAGE_STYLE_SUBCATEGORY, "chatStyle")}
       data-slot="chat-style-cards"
       detail={true}
-      onValueChange={(next): void => onPick(next as ChatStyle)}
+      onValueChange={(next): void => {
+        const picked = THEME_CHAT_STYLES.find((style) => style === next);
+        if (picked !== undefined) {
+          onPick(picked);
+        }
+      }}
       value={value}
     >
       {THEME_CHAT_STYLES.map((style) => {

@@ -26,7 +26,7 @@ const MIN_STEP = /^@cq-(\d+):$/u;
 // Padding on one inline edge: a box's axis, so on a primitive that is no box it has no owner and stays a row.
 const ONE_SIDED_INLINE = /^p[se]-/u;
 /** A zero step is structure, not a design number: the restricted-classes rule admits it, and no arm is asked for it. */
-const ZERO_STEP = /-0$/u;
+const ZERO_STEP = "-0";
 
 /** The `@orb/ui` component a class is written on: what the census and the lint both judge a class against. */
 export interface Wearer {
@@ -226,7 +226,7 @@ export function writingAxis(wearer: Wearer | null, token: string, siblings: read
 /** The axis whose ramp a class of this family belongs on, whether or not an arm writes the class: what the census asks a new arm of and what the lint refuses. */
 export function axisChoosing(recipe: ComponentRecipe | undefined, token: string): readonly [string, ArmClasses] | undefined {
   const { base } = baseOf(token);
-  return ZERO_STEP.test(base) ? undefined : rootAxes(recipe).find(([, arms]) => picksFamily(arms, base) && alternatives(arms));
+  return base.endsWith(ZERO_STEP) ? undefined : rootAxes(recipe).find(([, arms]) => picksFamily(arms, base) && alternatives(arms));
 }
 
 /** The class tells this arm from its siblings: an arm beside it does not write it, or the arm stands alone against the prop's absence. */
@@ -414,7 +414,7 @@ function ownDoorJudgement(wearer: Wearer | null, token: string, components: Comp
  * rule admits, or when no table chooses its family.
  */
 export function ownerRow(wearer: Wearer | null, { token, guarded, siblings }: WrittenClass, components: ComponentTables): Judgement | null {
-  if (ZERO_STEP.test(baseOf(token).base)) {
+  if (baseOf(token).base.endsWith(ZERO_STEP)) {
     return null;
   }
   const chosen =
@@ -443,7 +443,7 @@ export function ownerRow(wearer: Wearer | null, { token, guarded, siblings }: Wr
  */
 function homelessRow(wearer: Wearer | null, token: string, components: ComponentTables): Judgement | null {
   const { base } = baseOf(token);
-  if (wearer === null || ZERO_STEP.test(base)) {
+  if (wearer === null || base.endsWith(ZERO_STEP)) {
     return null;
   }
   const held = baseEvicted(recipeOf(wearer, components), base);

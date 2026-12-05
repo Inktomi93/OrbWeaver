@@ -11,6 +11,7 @@ import kitPackage from "./packages/kit/package.json" with { type: "json" };
 import serverPackage from "./packages/server/package.json" with { type: "json" };
 import uiPackage from "./packages/ui/package.json" with { type: "json" };
 import workbenchPackage from "./packages/workbench/package.json" with { type: "json" };
+import { INFERENCE_TIERS, inferenceAreas } from "./tooling/src/eslint/inference-tiers.ts";
 import { CONFIRMED_ACTION_MINT_HOMES } from "./tooling/src/eslint/ui-feature-policy.ts";
 import { exactPathPattern } from "./tooling/src/floor/paths/exact-path-pattern.ts";
 import { BROWSER_TEST_SUFFIXES, TEST_KIND_DEFINITIONS, TEST_KIND_SUFFIXES } from "./tooling/src/floor/testing/test-kinds.ts";
@@ -76,17 +77,9 @@ const MODULE_LOADER_RESOLVERS = {
   "^packages/server/src/infra/plugin-host/broker-preload\\.ts$":
     "takes only syncBuiltinESMExports, so the builtins' ESM views lose the calls the plugin broker's preload removes; it loads nothing",
 } as const satisfies Readonly<Record<string, string>>;
-// Every area directly under `packages/inference/src/`, classified once. A grouping area's files are each a module;
-// a directory area is one module behind its front door. An area in neither list fails
-// `tests/tooling/native-inference-area-classification.test.ts`, so a new area is never classified by the catch-all.
-export const INFERENCE_AREAS = {
-  // Each `contract/` file is its own module, as each ui `lib/` file is: the package's internal type home is its files,
-  // and the barrel stays the deliberate subset the package root forwards. `backends/` holds one module per wire plus
-  // the dispatch point. The per-axis planners are doors too: a caller names the planner it needs, so `plan/index.ts`
-  // would be a hand-kept list (ADR 0015's ruled third exception).
-  grouping: ["backends", "contract", "plan"],
-  directory: ["capability", "catalog", "identity", "resolve", "roles", "route"],
-} as const;
+// The inference areas in tier order (`tooling/src/eslint/inference-tiers.ts`), split by module shape for the subpath
+// rule and `tests/tooling/native-inference-area-classification.test.ts`.
+export const INFERENCE_AREAS = { grouping: inferenceAreas("grouping"), directory: inferenceAreas("directory") };
 const GROUPING_DIRS = {
   server: ["entry", "transport", "domain", "infra", "foundation", "primitives"],
   inference: INFERENCE_AREAS.grouping,
@@ -277,7 +270,33 @@ const PACKAGE_DIRECTION = [
   { name: "ui-cake", from: "^packages/ui/", allowed: "^packages/(ui|kit)/" },
 ].map(({ name, from, allowed }): IForbiddenRuleType => ({ name, severity: "error", from: { path: from }, to: { path: "^packages/", pathNot: allowed } }));
 
-const LAYER_DIRECTION = [
+// A layer rule before it becomes a forbidden rule: the importer path, the paths it may not import, and whether a
+// type-only import is allowed.
+interface LayerRow {
+  readonly name: string;
+  readonly from: string;
+  readonly to: string | string[];
+  readonly comment?: string;
+  readonly allowTypeOnly?: boolean;
+}
+
+// One rule per inference area below the top: it refuses every area above it, read from INFERENCE_TIERS.
+const INFERENCE_TIER_RULES = INFERENCE_TIERS.flatMap((tier, index): LayerRow[] => {
+  const above = INFERENCE_TIERS.slice(0, index).map(({ area }) => area);
+  const nearest = above.at(-1);
+  return nearest === undefined
+    ? []
+    : [
+        {
+          name: `inference-${tier.area}-below-${nearest}`,
+          ...("comment" in tier ? { comment: tier.comment } : {}),
+          from: `${INFERENCE}${tier.area}/`,
+          to: `${INFERENCE}(${above.join("|")})/`,
+        },
+      ];
+});
+
+const LAYER_ROWS: LayerRow[] = [
   {
     name: "ui-lib-tokens-floor",
     from: "^packages/ui/src/(lib|tokens)/",
@@ -310,54 +329,14 @@ const LAYER_DIRECTION = [
   { name: "infra-below-domain", from: "^packages/server/src/infra/", to: "^packages/server/src/(entry|transport|domain)/" },
   { name: "domain-below-drivers", from: "^packages/server/src/domain/", to: "^packages/server/src/(entry|transport)/" },
   { name: "transport-below-entry", from: "^packages/server/src/transport/", to: "^packages/server/src/entry/" },
-  {
-    name: "inference-resolve-below-roles",
-    from: `${INFERENCE}resolve/`,
-    to: `${INFERENCE}roles/`,
-  },
-  {
-    name: "inference-route-below-resolve",
-    from: `${INFERENCE}route/`,
-    to: `${INFERENCE}(roles|resolve)/`,
-  },
-  {
-    name: "inference-catalog-below-route",
-    from: `${INFERENCE}catalog/`,
-    to: `${INFERENCE}(roles|resolve|route)/`,
-  },
-  {
-    name: "inference-backends-floor-only",
-    comment: "A wire sends the plan; it reads the floor and nothing in the shell.",
-    from: `${INFERENCE}backends/`,
-    to: `${INFERENCE}(roles|resolve|route|catalog)/`,
-  },
-  {
-    name: "inference-floor-below-wire",
-    comment: "The floor is pure: it reads kit and contracts, never a wire or the shell.",
-    from: `${INFERENCE}(plan|capability|identity|contract)/`,
-    to: `${INFERENCE}(roles|resolve|route|catalog|backends)/`,
-  },
-  {
-    name: "inference-capability-below-plan",
-    from: `${INFERENCE}capability/`,
-    to: `${INFERENCE}plan/`,
-  },
-  {
-    name: "inference-identity-below-capability",
-    from: `${INFERENCE}identity/`,
-    to: `${INFERENCE}(plan|capability)/`,
-  },
-  {
-    name: "inference-contract-below-identity",
-    from: `${INFERENCE}contract/`,
-    to: `${INFERENCE}(plan|capability|identity)/`,
-  },
+  ...INFERENCE_TIER_RULES,
   {
     name: "server-primitives-reaches-up-to-nothing",
     from: "^packages/server/src/primitives/",
     to: "^packages/server/src/(entry|transport|domain|infra|foundation)/",
   },
-].map(
+];
+const LAYER_DIRECTION = LAYER_ROWS.map(
   ({ name, from, to, allowTypeOnly, comment }): IForbiddenRuleType => ({
     name,
     severity: "error",
@@ -2630,11 +2609,36 @@ const EXECUTOR_BOUNDARIES = [
     name: "providers-public-surface-only",
     comment: "Deep imports bypass the public inference surface and can expose credential-bearing backend internals.",
     severity: "error",
-    from: { pathNot: [INFERENCE, "^tooling/", TEST_TREES] },
+    from: { pathNot: [INFERENCE, TEST_TREES] },
     to: {
       path: INFERENCE,
       pathNot: `${INFERENCE}index\\.ts$`,
     },
+  },
+  {
+    name: "inference-area-classified",
+    comment:
+      "Every inference module sits in an area INFERENCE_TIERS places, or is the package door (ADR 0015); a loose root file or an unplaced area would relay an edge past every tier rule.",
+    severity: "error",
+    from: {},
+    to: {
+      path: INFERENCE,
+      pathNot: [`${INFERENCE}(${INFERENCE_TIERS.map(({ area }) => area).join("|")})/`, `${INFERENCE}index\\.ts$`],
+    },
+  },
+  {
+    name: "inference-no-own-door",
+    comment: "The package door re-exports every tier, so an inference module that imports it reaches the shell from any tier.",
+    severity: "error",
+    from: { path: INFERENCE },
+    to: { path: `${INFERENCE}index\\.ts$` },
+  },
+  {
+    name: "inference-wire-below-backends-root",
+    comment: "A loose backends file sits above the wires and may import any of them, so a wire that imports one reaches its siblings through it (Tier-3b §11).",
+    severity: "error",
+    from: { path: `${INFERENCE}backends/[^/]+/` },
+    to: { path: `${INFERENCE}backends/[^/]+\\.ts$` },
   },
   {
     name: "tests-providers-public-surface-only",
@@ -2742,16 +2746,6 @@ const TOOLING_BOUNDARIES = [
     severity: "error",
     from: { path: "^tooling/src/floor/" },
     to: { path: "^tooling/src/", pathNot: "^tooling/src/floor/" },
-  },
-  {
-    name: "tooling-no-provider-families",
-    comment: "Tools may inspect inference public APIs, not credential-bearing backend or contract internals.",
-    severity: "error",
-    from: { path: "^tooling/" },
-    to: {
-      path: `${INFERENCE}(backends|contract)/`,
-      pathNot: `${INFERENCE}contract/index\\.ts$`,
-    },
   },
   {
     name: "package-subpath-crossing",

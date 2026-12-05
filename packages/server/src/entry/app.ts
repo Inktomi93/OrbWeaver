@@ -557,7 +557,7 @@ export function createApp(deps: AppDeps): Hono<PrincipalEnv> {
     appSettingRows: () => readGlobalSettings(deps.db),
     // The multiplexed-socket counter (SSE-1 §12) — the starvation regression pin. Injected as data because
     // foundation sits BELOW transport in the tier list and may not import it.
-    sockets: { liveSocketCount: (userId) => deps.sockets.liveSocketCount(userId === undefined ? undefined : userId) },
+    sockets: { liveSocketCount: (userId) => deps.sockets.liveSocketCount(userId) },
     // The SAME live read every other consumer above uses — so the /config probes report the deployment tier
     // the server is actually running on, and a character on "Inherit default" resolves to a real
     // verdict instead of leaving the reader to infer what it inherits.

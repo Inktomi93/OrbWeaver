@@ -145,7 +145,7 @@ function kindOf(tag: string, imports: ReadonlyMap<string, ImportedName>): TagKin
   if (door !== null) {
     return { kind: "ui", door, imported };
   }
-  const composite = imported.source === "#components" || /\/components\//u.test(imported.source);
+  const composite = imported.source === "#components" || imported.source.includes("/components/");
   return { kind: composite ? "composite" : "local", door: null, imported };
 }
 
