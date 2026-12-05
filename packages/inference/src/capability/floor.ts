@@ -59,23 +59,22 @@ export function clampToServedWindow(capability: Capability, served: ServedWindow
 }
 
 /** A route that sends the window with each request (Ollama's native `num_ctx`) runs the one the preset asks for, up to
- *  the trained maximum; `windowForPreset` applies it per turn. With no trained maximum stated the route is not marked
- *  settable, so `windowForPreset` treats its window like any other row's: a guessed window takes the preset's number as
- *  given for budgeting and a stated or declared one stands. The native row sends the window that results as `num_ctx`,
- *  held to the settable floor either way (`nativeWindow`). `sendsWindow` marks the route whatever the server states, so the preset
- *  editor can say when the floor raises the window; `settable` marks the trained maximum. Both are the route's alone: a stated one elsewhere is dropped. */
-export function markSettableWindow(capability: Capability, sendsWindow: boolean, trained: number | undefined): Restatement {
+ *  the trained maximum the trained-window stage stated (`settableWindowMax`); `windowForPreset` applies it per turn. With
+ *  no trained maximum stated, `windowForPreset` treats its window like any other row's: a guessed window takes the
+ *  preset's number as given for budgeting and a stated or declared one stands. The native row sends the window that
+ *  results as `num_ctx`, held to the settable floor either way (`nativeWindow`). `sendsWindow` is the route's alone: a
+ *  stated one elsewhere is dropped. */
+export function markSentWindow(capability: Capability, sendsWindow: boolean): Restatement {
   if (capability.kind !== "generation") {
     return { capability };
   }
-  const { settable: held, sendsWindow: marked, ...context } = capability.generation.context;
-  if (!sendsWindow && held === undefined && marked === undefined) {
+  const { sendsWindow: marked, ...context } = capability.generation.context;
+  if (!sendsWindow && marked === undefined) {
     return { capability };
   }
-  const marks: Partial<Pick<GenerationCapability["context"], "sendsWindow" | "settable">> = sendsWindow
-    ? { sendsWindow: true, ...(trained === undefined ? {} : { settable: { max: trained } }) }
-    : {};
-  return { capability: { kind: "generation", generation: { ...capability.generation, context: { ...context, ...marks } } } };
+  return {
+    capability: { kind: "generation", generation: { ...capability.generation, context: { ...context, ...(sendsWindow ? { sendsWindow: true } : {}) } } },
+  };
 }
 
 /** A server's own tool-choice support, from the catalog entry its reader filled, laid onto whatever tools block

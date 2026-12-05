@@ -52,14 +52,7 @@ import { abortableWait, RESOLUTION_ABORTED_MESSAGE, requireActiveSignal } from "
 import { resolveEmbedDtype } from "../backends/local-light/model-cache.ts";
 import { explainOf } from "../capability/explain.ts";
 import type { RouteFacts } from "../capability/floor.ts";
-import {
-  applyEndpointPosture,
-  applyServerToolChoice,
-  clampToServedWindow,
-  clampToTrainedWindow,
-  markRouteFacts,
-  markSettableWindow,
-} from "../capability/floor.ts";
+import { applyEndpointPosture, applyServerToolChoice, clampToServedWindow, clampToTrainedWindow, markRouteFacts, markSentWindow } from "../capability/floor.ts";
 import type { CapabilityRecord, Restatement } from "../capability/record.ts";
 import { restate, valuesOf, winnerAt } from "../capability/record.ts";
 import { advertisedFromAgentSdk, agentSdkRowFor } from "../capability/sources/advertised/agent-sdk.ts";
@@ -70,6 +63,7 @@ import { curatedKind, curatedPricing, curatedRows } from "../capability/sources/
 import { measuredRows } from "../capability/sources/measured/loader.ts";
 import { siblingFromOpenRouter } from "../capability/sources/sibling-route/openrouter.ts";
 import { synthesizeCapability } from "../capability/synthesize.ts";
+import type { ModelTasksRead } from "../contract/api.ts";
 import type { AdvertisedStatement, Evidence, ServedWindow } from "../contract/capability.ts";
 import type { Mirror } from "../contract/catalog.ts";
 import { ProviderError } from "../contract/errors.ts";
@@ -614,8 +608,8 @@ function connectionCapability(
     antislop: features.antislop === true,
   };
   // Each stage reads the record's projection and its answer is restated into the record, so every leaf it moved gains
-  // an attempt from that stage. `markSettableWindow` states what a PRESET may set, not the window itself, so its attempts
-  // land on `settable` and `sendsWindow` and the window keeps the source that set it.
+  // an attempt from that stage. `markSentWindow` states what the route sends, not the window itself, so its attempts
+  // land on `sendsWindow` and the window keeps the source that set it.
   const postured = (synthesizedRecord: CapabilityRecord, inputStated: boolean, windowIsDeclared: boolean): CapabilityRecord => {
     const stage = (before: CapabilityRecord, source: FactSource, apply: (capability: Capability, record: CapabilityRecord) => Restatement): CapabilityRecord =>
       restate(before, source, apply(valuesOf(before), before));
@@ -625,8 +619,8 @@ function connectionCapability(
       clampToTrainedWindow(capability, entry?.contextTrained, before.kind === "generation" && winnerAt(before, ["context", "window"])?.outcome === "estimated"),
     );
     const served = stage(trained, "served-window", (capability) => clampToServedWindow(capability, servedWindowOf(features, entry, windowIsDeclared)));
-    const settable = stage(served, "route", (capability) => markSettableWindow(capability, features.nativeChat === "ollama", entry?.contextTrained));
-    return stage(settable, "route", (capability, before) => {
+    const sent = stage(served, "route", (capability) => markSentWindow(capability, features.nativeChat === "ollama"));
+    return stage(sent, "route", (capability, before) => {
       const facts = explainOf(before);
       return markRouteFacts(capability, route, facts.kind === "generation" ? facts.leaves : undefined);
     });
@@ -675,23 +669,18 @@ function connectionCapability(
 }
 
 /** Model-supported tasks from the same capability fold as execution, without opening credentials on a cached read. */
-export async function modelTasks(
-  ctx: ResolverContext,
-  connection: UserConnection,
-  options: { readonly reach: FactsReach; readonly coldAs?: ModelKind | undefined; readonly listWhenCold?: boolean | undefined },
-): Promise<readonly Task[]> {
+export async function modelTasks(ctx: ResolverContext, connection: UserConnection, read: ModelTasksRead): Promise<readonly Task[]> {
   const provider = ctx.registry.get(connection.providerId, connection.ownerId);
   if (provider === undefined) {
     return [];
   }
-  const { reach } = options;
-  let behaved = reach === "held" ? await heldFacts(ctx, provider, connection) : await warmedOrCached(ctx, provider, connection, reach);
+  let behaved = read.reach === "held" ? await heldFacts(ctx, provider, connection) : await warmedOrCached(ctx, provider, connection, read.reach);
   let held = connection.declared?.kind !== undefined || kindFactsHeld(ctx, provider, behaved, connection);
-  if (!held && options.listWhenCold === true) {
+  if (!held && read.reach === "held" && read.listWhenCold === true) {
     behaved = await warmedOrCached(ctx, provider, connection, "list");
     held = kindFactsHeld(ctx, provider, behaved, connection);
   }
-  const kind = (!held && reach === "held" ? options.coldAs : undefined) ?? statedKind(ctx, { provider: behaved, connection }) ?? "generation";
+  const kind = (!held && read.reach === "held" ? read.coldAs : undefined) ?? statedKind(ctx, { provider: behaved, connection }) ?? "generation";
   // The ceiling is the REGISTERED row's, not the detected server's: detection states facts, never the tasks a
   // deployment's row declares it serves.
   const tasks = connectionTasks(provider, kind);

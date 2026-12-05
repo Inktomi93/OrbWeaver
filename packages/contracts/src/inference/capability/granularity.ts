@@ -49,7 +49,6 @@ const LEAF_GRANULARITY = [
   { block: "generation", keys: ["image"], mode: "fieldMerged" },
   { block: "generation", keys: ["output", "maxTokens"], mode: "atomic" },
   { block: "generation", keys: ["output", "structuredLimits"], mode: "fieldMerged" },
-  { block: "generation", keys: ["context", "settable"], mode: "atomic" },
   { block: "generation", keys: ["input"], mode: "perMember" },
   { block: "generation", keys: ["output", "modalities"], mode: "perMember" },
   { block: "generation", keys: ["turns"], mode: "perCell" },

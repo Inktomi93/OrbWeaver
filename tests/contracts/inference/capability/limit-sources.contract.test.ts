@@ -41,7 +41,7 @@ test("a limit is reported unless a guess or the user's own declaration stands be
 });
 
 test("a route that sends the window reports its ceiling whatever the window was folded from", () => {
-  const sent = makeGenerationRead(makeGenerationCapability({ context: { ...guessed.generation.context, settable: { max: TRAINED_MAX } } }), {
+  const sent = makeGenerationRead(makeGenerationCapability({ context: { ...guessed.generation.context, sendsWindow: true, trained: TRAINED_MAX } }), {
     estimated: [WINDOW],
   });
   expect(contextLimitSource(sent)).toBe("reported");
@@ -79,7 +79,7 @@ test("a preset's Max context tokens becomes a guessed window as a winning preset
 });
 
 test("a settable window still runs the preset's number within the trained maximum", () => {
-  const settable = makeGenerationRead(makeGenerationCapability({ context: { window: 4096, settable: { max: TRAINED_MAX } } }));
+  const settable = makeGenerationRead(makeGenerationCapability({ context: { window: 4096, sendsWindow: true, trained: TRAINED_MAX } }));
   expect(windowForPreset(settable, PRESET_WINDOW).generation.context.window).toBe(PRESET_WINDOW);
   expect(windowForPreset(settable, TRAINED_MAX * 2).generation.context.window).toBe(TRAINED_MAX);
 });
@@ -87,11 +87,11 @@ test("a settable window still runs the preset's number within the trained maximu
 test("a stated input cap rides the turn's window, and the read bounds it by the window the turn runs", () => {
   const capped = makeGenerationRead(
     makeGenerationCapability({
-      context: { window: STATED_WINDOW, maxInputTokens: STATED_WINDOW - STATED_MAX, settable: { max: TRAINED_MAX } },
+      context: { window: STATED_WINDOW, maxInputTokens: STATED_WINDOW - STATED_MAX, sendsWindow: true, trained: TRAINED_MAX },
     }),
   );
   const turn = windowForPreset(capped, PRESET_WINDOW).generation;
-  expect(turn.context).toMatchObject({ window: PRESET_WINDOW, settable: { max: TRAINED_MAX }, maxInputTokens: STATED_WINDOW - STATED_MAX });
+  expect(turn.context).toMatchObject({ window: PRESET_WINDOW, sendsWindow: true, trained: TRAINED_MAX, maxInputTokens: STATED_WINDOW - STATED_MAX });
   // The cap is the model's, but the turn's window is the preset's: prompt room never exceeds what this turn sends.
   expect(maxInputTokensOf(turn)).toBe(PRESET_WINDOW);
   // No tier stated one on this fixture, so the read invents nothing.
@@ -99,7 +99,7 @@ test("a stated input cap rides the turn's window, and the read bounds it by the 
 });
 
 test("the floor raises the window only on a route that sends one, and only below the floor", () => {
-  const settable = makeGenerationRead(makeGenerationCapability({ context: { window: TRAINED_MAX, settable: { max: TRAINED_MAX } } }));
+  const settable = makeGenerationRead(makeGenerationCapability({ context: { window: TRAINED_MAX, sendsWindow: true, trained: TRAINED_MAX } }));
   expect(windowFloorRaises(settable, SETTABLE_WINDOW_FLOOR - 1)).toBe(true);
   expect(windowFloorRaises(settable, SETTABLE_WINDOW_FLOOR)).toBe(false);
   expect(windowFloorRaises(settable, undefined)).toBe(false);

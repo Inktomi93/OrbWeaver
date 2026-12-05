@@ -13,6 +13,7 @@ import {
   outputLimitSource,
   requireGenerationRead,
   SETTABLE_WINDOW_FLOOR,
+  settableWindowMax,
 } from "@orb/contracts/inference";
 import { DEFAULT_MAX_OUTPUT_TOKENS, DEFAULT_PROMPT_CONFIG, tryImportStChatCompletionPreset } from "@orb/contracts/preset";
 import type { PresetId, UserConnectionId } from "@orb/kit/ids";
@@ -609,7 +610,7 @@ test("a route that sends the window hides the context limit door and says the se
   const read = requireGenerationRead(await caller.connection.resolveChatCapability());
   const capability = read.generation;
   // Control: the route is the window-sending one, so the deck's rows below are not the plain-connection arm.
-  expect(capability.context.settable).toEqual({ max: OLLAMA_TRAINED });
+  expect(settableWindowMax(capability.context)).toBe(OLLAMA_TRAINED);
   const preset = await caller.preset.create({ name: "Sent window", kind: "generation" });
   await mountDeck(page, mount, preset.id, caller);
 
@@ -647,7 +648,7 @@ test("a Max context below the floor says the floor goes out, on a route with a s
   const caller = await root.internalCallerFor(root.ownerId);
   const { generation } = await ollamaConnection(caller, OLLAMA_ORIGIN);
   // Control: the settable branch, so this case is not the route that sends a window with no maximum.
-  expect(generation.context.settable).toEqual({ max: OLLAMA_TRAINED });
+  expect(settableWindowMax(generation.context)).toBe(OLLAMA_TRAINED);
   const preset = await caller.preset.create({ name: "Below the floor", kind: "generation" });
   await mountDeck(page, mount, preset.id, caller);
 
@@ -662,7 +663,7 @@ test("a Max context below the floor says the floor goes out, on Ollama's native 
   const caller = await root.internalCallerFor(root.ownerId);
   const read = await ollamaConnection(caller, UNTRAINED_ORIGIN);
   // Control: the route sends the window but nothing marks it settable, and its window is a guess the preset's number replaces.
-  expect(read.generation.context.settable).toBeUndefined();
+  expect(settableWindowMax(read.generation.context)).toBeUndefined();
   expect(read.generation.context.sendsWindow).toBe(true);
   expect(contextLimitSource(read)).toBe("guessed");
   const preset = await caller.preset.create({ name: "Below the floor, no maximum", kind: "generation" });
