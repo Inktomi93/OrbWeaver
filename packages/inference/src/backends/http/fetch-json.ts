@@ -27,6 +27,7 @@ import { ProviderError } from "#contract";
 import type { FetchJsonArgs, FetchJsonResult } from "#src/contract/http.ts";
 import { redactSecretsFromText, secretScrubOverhang } from "../wire/openai-body.ts";
 import { classifyHttpStatus, credentialDetail } from "./error-classify.ts";
+import { redirectRefusalCopy } from "./redirect-copy.ts";
 import { decodedJsonText, sanitizeApiError } from "./sanitize.ts";
 
 /** How long a server may take to answer a read that loads nothing (its identity, its model list, its sleep state)
@@ -87,6 +88,24 @@ export function isRedirect(res: Response): boolean {
   return res.type === "opaqueredirect" || (res.status >= REDIRECT_MIN && res.status <= REDIRECT_MAX);
 }
 
+const HTTP_ORIGIN_PROTOCOLS: readonly string[] = ["http:", "https:"];
+
+/** The refusal of a redirect, for both fetches that pin the host: it names where the server pointed so the user can type
+ *  that address as the Server URL. Only the target's origin is shown, resolved against the request URL, so a path or a
+ *  query string the server chose never reaches the message; the secret scrub still runs over it, because the server
+ *  holds our credential and chooses the host it names. A target that is no http(s) address is not named. */
+export function redirectRefusal(args: Pick<FetchJsonArgs, "label" | "secrets">, res: Response, requestUrl: string): ProviderError {
+  const location = res.headers.get("location");
+  const target = location === null ? null : URL.parse(location, requestUrl);
+  const address = target !== null && HTTP_ORIGIN_PROTOCOLS.includes(target.protocol) ? redactSecretsFromText(target.origin, args.secrets) : null;
+  return new ProviderError({
+    kind: "invalid",
+    retryable: false,
+    message: redirectRefusalCopy(args.label, res.status, address),
+    apiErrorStatus: res.status,
+  });
+}
+
 /** A thrown `fetch` → the typed error, cancellation bound to THIS request's signal (never the error's text). Every
  *  rejection of an injected fetch is its transport's answer, a refused endpoint included: inference cannot name the
  *  server's egress refusal. */
@@ -134,12 +153,7 @@ export async function fetchJson(args: FetchJsonArgs): Promise<FetchJsonResult> {
     if (args.answerAnyStatus === true) {
       return { status: res.status, json: null };
     }
-    throw new ProviderError({
-      kind: "invalid",
-      retryable: false,
-      message: `${args.label}: the endpoint answered ${res.status} with a redirect, which is never followed (host pin)`,
-      apiErrorStatus: res.status,
-    });
+    throw redirectRefusal(args, res, args.url);
   }
   if (args.answerAnyStatus === true) {
     return { status: res.status, json: parseJsonText(await res.text()) ?? null };

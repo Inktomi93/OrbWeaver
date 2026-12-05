@@ -46,7 +46,7 @@ import type { ProviderScrubSet, Resolved, ResponseMap, WireCaptureScope, WireCap
 import { ProviderError } from "#contract";
 import { routeKeyOf } from "#identity";
 import type { WrapFetchArgs } from "#src/contract/v4.ts";
-import { isRedirect } from "../http/fetch-json.ts";
+import { isRedirect, redirectRefusal } from "../http/fetch-json.ts";
 import { encodeSseData, parseOpenAiSse, SSE_BUFFER_LIMIT, SSE_DONE_LINE, sseDataPayload } from "../http/sse.ts";
 import { redactSecretsFromText, secretScrubOverhang } from "../wire/openai-body.ts";
 
@@ -495,13 +495,12 @@ function tapResponse(res: Response, args: WrapFetchArgs, body: Record<string, un
   return new Response(downstream, { status: res.status, statusText: res.statusText, headers: res.headers });
 }
 
-function redirectRefused(args: WrapFetchArgs, res: Response): ProviderError {
-  return new ProviderError({
-    kind: "invalid",
-    retryable: false,
-    message: `${args.label}: the endpoint answered ${res.status} with a redirect, which is never followed (host pin)`,
-    apiErrorStatus: res.status,
-  });
+/** The URL a `fetch` input names, which a relative redirect resolves against. */
+function requestUrlOf(input: Parameters<typeof fetch>[0]): string {
+  if (typeof input === "string") {
+    return input;
+  }
+  return input instanceof URL ? input.href : input.url;
 }
 
 /** Control 3: capped + scrubbed, then re-framed so the SDK's failed-response handler reads a bounded body.
@@ -533,7 +532,7 @@ export function wrapFetch(args: WrapFetchArgs): typeof fetch {
     if (isRedirect(res)) {
       // A redirect's body is never read, so there is nothing to defer for: emit now.
       emitCapture(args, prepared.capturedBody, res.headers, undefined);
-      throw redirectRefused(args, res);
+      throw redirectRefusal(args, res, requestUrlOf(input));
     }
     if (!res.ok) {
       return await failedResponse(args, res, prepared.capturedBody);

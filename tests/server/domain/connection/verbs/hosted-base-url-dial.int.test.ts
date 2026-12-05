@@ -1,7 +1,8 @@
 // @subject packages/inference/src/backends/http/fetch-json.ts
 // A hosted OpenAI-compatible server typed two ways, a website host with a versioned path and an API host bare, through
 // the composed root's draft catalog dial with a scripted transport and resolver: both pass admission and reach the
-// model list each spelling names, and a redirect from the host the user typed is refused, never followed.
+// model list each spelling names, and a redirect from the host the user typed is refused, never followed, with a failure
+// that names the address it pointed at.
 import type { ModelListing } from "@orb/contracts/inference";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -62,6 +63,9 @@ test("a redirect from the host the user typed is refused with a reason, and its 
     throw new Error("The redirected dial listed models");
   }
   expect(listing.reason).toMatch(new RegExp(String(HTTP_MOVED), "u"));
+  // The failure line the picker shows names the address the redirect pointed at, as the origin to type, and nothing of its path.
+  expect(listing.reason).toContain(`https://${API.host}`);
+  expect(listing.reason).not.toContain(WEBSITE.models);
   expect(requested).toContain(`https://${WEBSITE.host}${WEBSITE.models}`);
   expect(nonEmpty(requested).some((href) => new URL(href).hostname === API.host)).toBe(false);
 });
