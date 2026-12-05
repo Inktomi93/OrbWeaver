@@ -6,19 +6,29 @@
 // the same member the agent-sdk wire emits from its `model_refusal_*` frames — so a consumer reads one shape.
 // Branch on the FINISH REASON, never on `stop_details` presence: the API may refuse with no details at all.
 
+import type { AnthropicMessageMetadata, AnthropicUsageIteration } from "@ai-sdk/anthropic";
 import { z } from "zod";
 import type { ChatEvent } from "#contract";
 import type { StreamDrain } from "#src/contract/v4.ts";
 import { ANTHROPIC_KEY } from "./model.ts";
 
 const CONTENT_FILTER = "content-filter";
-const FALLBACK_ITERATION = "fallback_message";
+const FALLBACK_ITERATION = "fallback_message" satisfies AnthropicUsageIteration["type"];
 
+// Each shape's keys are bound to the SDK type, so a field the SDK renames fails `tsc`. Only the read fields are parsed,
+// so a bag missing an unread field still yields the refusal's words.
 const refusalMetadataSchema = z
   .object({
-    stopDetails: z.object({ category: z.string().optional(), explanation: z.string().optional() }).strip().optional(),
-    iterations: z.array(z.object({ type: z.string(), model: z.string().optional() }).strip()).nullish(),
-  })
+    stopDetails: z
+      .object({ category: z.string().optional(), explanation: z.string().optional() } satisfies Partial<
+        Record<keyof NonNullable<AnthropicMessageMetadata["stopDetails"]>, z.ZodType>
+      >)
+      .strip()
+      .optional(),
+    iterations: z
+      .array(z.object({ type: z.string(), model: z.string().optional() } satisfies Partial<Record<keyof AnthropicUsageIteration, z.ZodType>>).strip())
+      .nullish(),
+  } satisfies Partial<Record<keyof AnthropicMessageMetadata, z.ZodType>>)
   .strip();
 
 type RefusalEvent = Extract<ChatEvent, { readonly kind: "refusal" }>;

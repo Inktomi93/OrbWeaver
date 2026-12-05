@@ -9,7 +9,7 @@ import { cacheMinTokensOf, foldNestedUsage, foldTokenUsage, ratesFor } from "@or
 import type { ModelId } from "@orb/kit/ids";
 import { z } from "zod";
 import type { ChatEvent, ChatResult, ResolvedChatKnobs, ResolvedSampling } from "#contract";
-import { normalizeFinishReason } from "#contract";
+import { finishReasonOfV4 } from "#contract";
 import type { ProviderLogger } from "#src/contract/http.ts";
 import type { MeasuredCost, ResultContext, StreamDrain } from "#src/contract/v4.ts";
 import { adjustedKnobOf } from "#src/plan/sampling.ts";
@@ -350,7 +350,7 @@ export function toChatResult(drain: StreamDrain, ctx: ResultContext): ChatResult
     stopReason: raw,
     terminalReason: null,
     // Surfaced calls ARE the finish signal on every wire (a tool-calling turn may terminate `stop`).
-    finishReason: toolCalls !== undefined ? "tool" : normalizeFinishReason(drain.finish.unified),
+    finishReason: toolCalls !== undefined ? "tool" : finishReasonOfV4(drain.finish.unified),
     ttftMs: ctx.firstDeltaAt !== undefined ? ctx.firstDeltaAt - ctx.startedAt : null,
     durationApiMs: ctx.now - ctx.startedAt,
     apiErrorStatus: null,

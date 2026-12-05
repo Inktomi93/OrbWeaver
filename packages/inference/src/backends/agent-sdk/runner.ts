@@ -40,7 +40,7 @@ import type {
   ResponseFormat,
   ToolCallInput,
 } from "#contract";
-import { agentSdkSessionIdSchema, generationReadOf, normalizeFinishReason, ProviderError } from "#contract";
+import { agentSdkSessionIdSchema, generationReadOf, ProviderError } from "#contract";
 import type { AgentSdkDeps, AgentSdkLog, SeededSessionDecision, TurnStreamContext } from "#src/contract/agent-sdk-backend.ts";
 import type { IdleAbort } from "#src/contract/http.ts";
 import type { PlannedResponseFormat } from "#src/contract/structured.ts";
@@ -62,7 +62,7 @@ import type { SessionCache } from "./session/index.ts";
 import { NO_SAVED_TOTALS } from "./session/index.ts";
 import { isTerminalToolCall, terminalToolOptions, toTerminalCall } from "./terminal-tools.ts";
 import { buildSystemPrompt, disciplineOptions, hookContextOf, MCP_NAMESPACE, tailSystemOptions, toSdkGeneration } from "./translate.ts";
-import { classifyAssistantError, classifyResultSubtype, classifyTerminalReason } from "./verify.ts";
+import { agentSdkFinishReasonOf, classifyAssistantError, classifyResultSubtype, classifyTerminalReason } from "./verify.ts";
 import { assertSdkMessageRead, isQueryAbort } from "./wire-read.ts";
 
 /** The SDK query options for a turn's structured request: the planned schema as `outputFormat`, refused before
@@ -743,7 +743,7 @@ class TurnAccumulator {
       reasoningRedacted: this.redactedThinkingBlocks > 0,
       stopReason: this.stopReason,
       terminalReason: this.terminalReason,
-      finishReason: normalizeFinishReason(this.stopReason ?? this.terminalReason),
+      finishReason: agentSdkFinishReasonOf(this.stopReason ?? this.terminalReason),
       ttftMs: this.ttftMs,
       durationApiMs: this.durationApiMs,
       apiErrorStatus: this.apiErrorStatus,

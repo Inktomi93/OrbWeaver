@@ -18,6 +18,7 @@
 // THE FIELD TABLE. What Google reports beside a reply, and who reads each field, is the `google` table in
 // `backends/wire/vendor-metadata-witness.ts`; this file is the reader its `google/refusal` verdicts name.
 
+import type { GoogleProviderMetadata } from "@ai-sdk/google";
 import { z } from "zod";
 import type { ChatEvent } from "#contract";
 import type { StreamDrain } from "#src/contract/v4.ts";
@@ -103,17 +104,30 @@ export function googleBlocked(finish: { readonly unified: string; readonly raw: 
   return finish.unified === CONTENT_FILTER || verdictOf(finish.raw)?.startsWith(BLOCK_PREFIX) === true;
 }
 
-const safetyRatingSchema = z.object({ category: z.string().optional(), probability: z.string().optional(), blocked: z.boolean().optional() }).strip();
+type ReadMetadata = Pick<GoogleProviderMetadata, "promptFeedback" | "safetyRatings" | "finishMessage">;
+type SafetyRating = NonNullable<GoogleProviderMetadata["safetyRatings"]>[number];
+type PromptFeedback = NonNullable<GoogleProviderMetadata["promptFeedback"]>;
+
+// Each shape's keys are bound to the SDK type and the bag's output to its `Pick`, so a field the SDK renames or retypes
+// fails `tsc`. An absent field reads as the `null` the SDK writes for it.
+const safetyRatingSchema = z
+  .object({ category: z.string().optional(), probability: z.string().optional(), blocked: z.boolean().optional() } satisfies Partial<
+    Record<keyof SafetyRating, z.ZodType>
+  >)
+  .strip();
 const googleVendorSchema = z
   .object({
     promptFeedback: z
-      .object({ blockReason: z.string().nullish(), safetyRatings: z.array(safetyRatingSchema).nullish() })
+      .object({ blockReason: z.string().nullish(), safetyRatings: z.array(safetyRatingSchema).nullish() } satisfies Partial<
+        Record<keyof PromptFeedback, z.ZodType>
+      >)
       .strip()
-      .nullish(),
-    safetyRatings: z.array(safetyRatingSchema).nullish(),
-    finishMessage: z.string().nullish(),
-  })
-  .strip();
+      .nullable()
+      .default(null),
+    safetyRatings: z.array(safetyRatingSchema).nullable().default(null),
+    finishMessage: z.string().nullable().default(null),
+  } satisfies Record<keyof ReadMetadata, z.ZodType>)
+  .strip() satisfies z.ZodType<ReadMetadata>;
 
 type RefusalEvent = Extract<ChatEvent, { readonly kind: "refusal" }>;
 

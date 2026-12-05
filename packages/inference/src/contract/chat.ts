@@ -11,6 +11,7 @@
 import type {
   JSONObject,
   LanguageModelV4FilePart,
+  LanguageModelV4FinishReason,
   LanguageModelV4FunctionTool,
   LanguageModelV4Message,
   LanguageModelV4ReasoningPart,
@@ -515,37 +516,19 @@ export type ResponsesChatRequest = ChatRequest & { readonly api: "responses" };
 export type GoogleChatRequest = ChatRequest & { readonly api: "google-generative-ai" };
 export type AnthropicChatRequest = ChatRequest & { readonly api: "anthropic-messages" };
 
-/** The per-wire raw → normalized fold. `other` is a NAMED arm for a recognised-but-unclassified value; an
- *  unrecognised non-empty string ALSO lands on `other`, and the raw string rides `stopReason` beside it. */
-const FINISH_REASON_MAP: ReadonlyMap<string, NormalizedFinishReason> = new Map<string, NormalizedFinishReason>([
-  ["end_turn", "stop"],
-  ["stop", "stop"],
-  ["stop_sequence", "stop"],
-  ["completed", "stop"],
-  ["max_tokens", "length"],
-  ["length", "length"],
-  ["max_output_tokens", "length"],
-  ["model_context_window_exceeded", "length"],
-  ["prompt_too_long", "length"],
-  ["budget_exhausted", "length"],
-  ["content_filter", "filter"],
-  ["refusal", "filter"],
-  ["tool_use", "tool"],
-  ["tool_calls", "tool"],
-  ["function_call", "tool"],
-  // The Vercel V4 vocabulary (`LanguageModelV4FinishReason`).
-  ["tool-calls", "tool"],
-  ["content-filter", "filter"],
-  ["error", "other"],
-  ["other", "other"],
-  ["unknown", "other"],
-]);
+/** Each V4 unified finish reason as the reason a turn records. Total over the SDK's union, so a reason the SDK adds
+ *  fails `tsc` here; the vendor's raw word rides `stopReason` beside it. */
+const V4_FINISH_REASON = {
+  stop: "stop",
+  length: "length",
+  "content-filter": "filter",
+  "tool-calls": "tool",
+  error: "other",
+  other: "other",
+} as const satisfies Readonly<Record<LanguageModelV4FinishReason["unified"], NormalizedFinishReason>>;
 
-export function normalizeFinishReason(raw: string | null | undefined): NormalizedFinishReason | null {
-  if (raw === null || raw === undefined || raw === "") {
-    return null;
-  }
-  return FINISH_REASON_MAP.get(raw.toLowerCase()) ?? "other";
+export function finishReasonOfV4(unified: LanguageModelV4FinishReason["unified"]): NormalizedFinishReason {
+  return V4_FINISH_REASON[unified];
 }
 
 /** The authored chain of thought (`prefillReasoning`) has no channel on a wire without a continue row: the

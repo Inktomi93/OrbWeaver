@@ -4,7 +4,8 @@
 // in the shared `backends/http` and `backends/wire` (SDK-free OpenAI-wire helpers). They map onto the SDK-free
 // `ProviderErrorKind` vocab so the runner builds one `ProviderError` surface for every caller.
 
-import type { SDKAssistantMessageError, SDKResultError, TerminalReason } from "@anthropic-ai/claude-agent-sdk";
+import type { SDKAssistantMessage, SDKAssistantMessageError, SDKResultError, TerminalReason } from "@anthropic-ai/claude-agent-sdk";
+import type { NormalizedFinishReason } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import type { ErrorClassification } from "#src/contract/http.ts";
 
@@ -93,6 +94,53 @@ export function classifyResultSubtype(subtype: SDKResultError["subtype"]): Error
  * backoff). Both keep `kind:"rate_limit"`; the specific member rides `terminalReason`/`detail` provenance
  * so a consumer distinguishes them without a new error kind.
  */
+type StopReason = NonNullable<SDKAssistantMessage["message"]["stop_reason"]>;
+
+/** Each stop and terminal reason the SDK reports as the reason a turn records. Total over both unions, so a reason
+ *  the SDK adds fails `tsc` here. */
+const AGENT_SDK_FINISH_REASON = {
+  ["end_turn"]: "stop",
+  ["stop_sequence"]: "stop",
+  ["max_tokens"]: "length",
+  ["model_context_window_exceeded"]: "length",
+  ["tool_use"]: "tool",
+  ["refusal"]: "filter",
+  ["pause_turn"]: "other",
+  compaction: "other",
+  completed: "stop",
+  ["prompt_too_long"]: "length",
+  ["budget_exhausted"]: "length",
+  ["blocking_limit"]: "other",
+  ["rapid_refill_breaker"]: "other",
+  ["image_error"]: "other",
+  ["model_error"]: "other",
+  ["api_error"]: "other",
+  ["malformed_tool_use_exhausted"]: "other",
+  ["aborted_streaming"]: "other",
+  ["aborted_tools"]: "other",
+  ["stop_hook_prevented"]: "other",
+  ["hook_stopped"]: "other",
+  ["tool_deferred"]: "other",
+  ["max_turns"]: "other",
+  ["background_requested"]: "other",
+  ["structured_output_retry_exhausted"]: "other",
+  ["tool_deferred_unavailable"]: "other",
+  ["turn_setup_failed"]: "other",
+} as const satisfies Readonly<Record<StopReason | TerminalReason, NormalizedFinishReason>>;
+
+function isAgentSdkReason(raw: string): raw is keyof typeof AGENT_SDK_FINISH_REASON {
+  return Object.hasOwn(AGENT_SDK_FINISH_REASON, raw);
+}
+
+/** The reason a turn records from the raw stop or terminal reason, `null` when the SDK reported neither. The result
+ *  frame types its `stop_reason` as a plain string, so a word outside both unions records `other` beside the raw one. */
+export function agentSdkFinishReasonOf(raw: string | null): NormalizedFinishReason | null {
+  if (raw === null || raw === "") {
+    return null;
+  }
+  return isAgentSdkReason(raw) ? AGENT_SDK_FINISH_REASON[raw] : "other";
+}
+
 export function classifyTerminalReason(reason: TerminalReason): ErrorClassification {
   switch (reason) {
     case "blocking_limit":
