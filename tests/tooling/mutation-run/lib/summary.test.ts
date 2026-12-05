@@ -1,7 +1,7 @@
 import { expect, test } from "@orb/testkit/tooling";
 import { EXIT } from "@orb/tooling/floor/cli/exit-contract";
 import type { MutantStatus } from "@orb/tooling/mutation-arid";
-import { countStatuses, exitForCounts, survivorLines, testedCount } from "@orb/tooling/mutation-run";
+import { countStatuses, exitForCounts, survivorLines, testedCount, untestedReason } from "@orb/tooling/mutation-run";
 
 function mutants(...statuses: readonly MutantStatus[]): readonly { readonly status: MutantStatus }[] {
   return statuses.map((status) => ({ status }));
@@ -22,6 +22,18 @@ test("zero killed is never clean: an escaped sandbox and useless tests read the 
 test("ignored and compile-error mutants never count as tested", () => {
   expect(testedCount(countStatuses(mutants("Ignored", "CompileError", "Pending")))).toBe(0);
   expect(testedCount(countStatuses(mutants("Killed", "Survived", "NoCoverage", "Timeout", "RuntimeError", "Ignored")))).toBe(5);
+});
+
+test("a run that tested no mutant is no verdict and names why: compile errors, ignored mutants or no mutant at all", () => {
+  const compileErrors = countStatuses(mutants("CompileError", "CompileError", "Ignored"));
+  expect(exitForCounts(compileErrors)).toBe(EXIT.toolError);
+  expect(untestedReason(compileErrors)).toContain("2 CompileError, 1 Ignored");
+  const empty = countStatuses([]);
+  expect(exitForCounts(empty)).toBe(EXIT.toolError);
+  expect(untestedReason(empty)).toContain("generated no mutant");
+  const tested = countStatuses(mutants("Killed", "CompileError"));
+  expect(untestedReason(tested)).toBeNull();
+  expect(exitForCounts(tested)).toBe(EXIT.clean);
 });
 
 test("a survivor whose run completed no test is no evidence: counted apart, untested, and never clean", () => {
