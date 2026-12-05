@@ -206,6 +206,22 @@ test.for([
     found: null,
   },
   {
+    name: "a shape cast to itself and an iterable, whose symbol member is the platform's",
+    source: "declare const shape: Shape;\nexport const a = shape as Shape & Iterable<number>;",
+    found: null,
+  },
+  { name: "a shape cast to itself and a disposable", source: "declare const shape: Shape;\nexport const a = shape as Shape & Disposable;", found: null },
+  {
+    name: "a guard that narrows a shape to a disposable one",
+    source: "export const a = (value: Shape): value is Shape & Disposable => Symbol.dispose in value;",
+    found: null,
+  },
+  {
+    name: "a shape cast to itself and a member keyed by a runtime symbol, which values carry",
+    source: 'const tag: unique symbol = Symbol("tag");\nexport const a = (value: Shape) => value as Shape & { readonly [tag]: true };',
+    found: null,
+  },
+  {
     name: "an intersection with a named member, which is no brand",
     source: "type Tagged = Shape & { readonly label: string };\ndeclare const shape: Shape;\nexport const a = shape as Tagged;",
     found: null,

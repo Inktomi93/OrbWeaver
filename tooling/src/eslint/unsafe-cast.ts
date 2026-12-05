@@ -213,27 +213,51 @@ function isPrimitiveTarget(type: ts.Type): boolean {
   return isPrimitive(type);
 }
 
-// A property keyed by a `unique symbol`, which the compiler names `__@<name>@<id>`: no value carries one by accident.
-const isSymbolKeyed = (property: ts.Symbol): boolean => ts.unescapeLeadingUnderscores(property.escapedName).startsWith("__@");
+// The symbol an identifier names, through any import alias.
+function resolveAlias(checker: ts.TypeChecker, symbol: ts.Symbol | undefined): ts.Symbol | undefined {
+  // biome-ignore lint/suspicious/noBitwiseOperators: TypeScript SymbolFlags is a compiler-owned bitfield.
+  return symbol !== undefined && (symbol.flags & ts.SymbolFlags.Alias) !== 0 ? checker.getAliasedSymbol(symbol) : symbol;
+}
 
-// A phantom brand on any base: an intersection of a base type with an object type whose every member is symbol-keyed,
-// as `number & { readonly [floor]: true }` or `readonly string[] & { readonly [scrubSet]: true }`.
-function isPhantomBrand(checker: ts.TypeChecker, type: ts.Type): boolean {
+// A property keyed by a house brand mark: a `declare const` symbol this program declares. The mark has no runtime value,
+// so no value carries it by accident; a well-known symbol (`[Symbol.iterator]`, `[Symbol.dispose]`), a library's symbol
+// and a real `Symbol()` value key members that real values carry.
+function isBrandMarkKeyed(program: ts.Program, checker: ts.TypeChecker, property: ts.Symbol): boolean {
+  const name = property.valueDeclaration === undefined ? undefined : ts.getNameOfDeclaration(property.valueDeclaration);
+  if (name === undefined || !ts.isComputedPropertyName(name) || !ts.isIdentifier(name.expression)) {
+    return false;
+  }
+  const declarations = resolveAlias(checker, checker.getSymbolAtLocation(name.expression))?.declarations ?? [];
+  return (
+    declarations.length > 0 &&
+    declarations.every((declaration) => {
+      const file = declaration.getSourceFile();
+      return (
+        ts.isVariableDeclaration(declaration) &&
+        // biome-ignore lint/suspicious/noBitwiseOperators: TypeScript ModifierFlags is a compiler-owned bitfield.
+        (ts.getCombinedModifierFlags(declaration) & ts.ModifierFlags.Ambient) !== 0 &&
+        !(program.isSourceFileDefaultLibrary(file) || program.isSourceFileFromExternalLibrary(file))
+      );
+    })
+  );
+}
+
+// A phantom brand on any base: an intersection of a base type with an object type whose every member is keyed by a
+// house brand mark, as `number & { readonly [floor]: true }` or `readonly string[] & { readonly [scrubSet]: true }`.
+function isPhantomBrand(program: ts.Program, checker: ts.TypeChecker, type: ts.Type): boolean {
   if (!type.isIntersection()) {
     return false;
   }
   const marks = type.types.filter((member) => {
     const properties = isObjectFlagged(member) ? checker.getPropertiesOfType(member) : [];
-    return properties.length > 0 && properties.every(isSymbolKeyed);
+    return properties.length > 0 && properties.every((property) => isBrandMarkKeyed(program, checker, property));
   });
   return marks.length > 0 && marks.length < type.types.length;
 }
 
 // `castId` imported from the kit id module, through any import alias; a local function of the same name is not it.
 function isKitCastId(checker: ts.TypeChecker, callee: ts.Node): boolean {
-  const symbol = checker.getSymbolAtLocation(callee);
-  // biome-ignore lint/suspicious/noBitwiseOperators: TypeScript SymbolFlags is a compiler-owned bitfield.
-  const target = symbol !== undefined && (symbol.flags & ts.SymbolFlags.Alias) !== 0 ? checker.getAliasedSymbol(symbol) : symbol;
+  const target = resolveAlias(checker, checker.getSymbolAtLocation(callee));
   return (
     target?.getName() === "castId" &&
     (target.declarations ?? []).some((declaration) => declaration.getSourceFile().fileName.replaceAll("\\", "/").endsWith(KIT_IDS))
@@ -320,7 +344,7 @@ export function noUnsafeCastRule(
           if (isUntyped(type) || isNever(type)) {
             return false;
           }
-          return isPhantomBrand(checker, type) || (brand !== null && checker.isTypeAssignableTo(type, brand));
+          return isPhantomBrand(program, checker, type) || (brand !== null && checker.isTypeAssignableTo(type, brand));
         },
         mints: Object.hasOwn(mintHomes, filename),
       };
