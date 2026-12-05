@@ -21,14 +21,26 @@ import { RETIRED_TASKS, taskSchema } from "./tasks.ts";
 import type { Wire } from "./wires.ts";
 import { WIRE_DEFS, WIRES } from "./wires.ts";
 
-/** WHICH TRANSPORT PACKAGE speaks the `openai-compat` wire — nothing else. A server's quirks are `features`. */
-export const DIALECTS = ["openai-compatible", "openrouter"] as const;
+/** WHICH TRANSPORT PACKAGE speaks the `openai-compat` wire — nothing else. A server's quirks are `features`.
+ *  `openai` builds the route with `@ai-sdk/openai`'s own models, which type the fields the compatible package does
+ *  not (the prompt-cache controls, a service tier, a logit bias); `openai-compatible` is the permissive body every
+ *  other OpenAI-shaped server takes; `openrouter` is OpenRouter's own package. */
+export const DIALECTS = ["openai", "openai-compatible", "openrouter"] as const;
 export type Dialect = (typeof DIALECTS)[number];
 
 /** How a row authenticates. `endpoint` = a base URL + an OPTIONAL bearer (vLLM `--api-key`, LM Studio, a
  *  proxied Ollama); `oauthToken` = a pasted `claude setup-token`; `none` = in-process. */
 export const PROVIDER_AUTHS = ["apiKey", "oauthToken", "endpoint", "none"] as const;
 export type ProviderAuth = (typeof PROVIDER_AUTHS)[number];
+
+/** The sign-ins the agent-sdk wire's child can carry: the subscription's pasted token or an Anthropic API key (D372).
+ *  The row's `auth` chooses one; the child is never told which by the secret's shape. */
+export const AGENT_SDK_AUTHS = ["oauthToken", "apiKey"] as const satisfies readonly ProviderAuth[];
+export type AgentSdkAuth = (typeof AGENT_SDK_AUTHS)[number];
+
+export function isAgentSdkAuth(auth: ProviderAuth): auth is AgentSdkAuth {
+  return AGENT_SDK_AUTHS.some((member) => member === auth);
+}
 
 /** Where a row's model list comes from. `url` = `GET <baseUrl>/v1/models` (the provider's fixed URL for a
  *  hosted row, the CONNECTION's for an endpoint row) with the typed-id fallback when it fails or lists

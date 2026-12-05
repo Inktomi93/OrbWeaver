@@ -5,6 +5,8 @@
 
 // Strip mode: these schemas also read upstream responses, which can carry keys this release does not declare; the wire parses a strict form (`strictTwin` or a `.strict()` view).
 import { z } from "zod";
+import type { AgentSdkAuth } from "../inference/provider-schema.ts";
+import { ANTHROPIC_API_KEY_ENV } from "../preset/index.ts";
 
 /** One embedding vector. Single binary type across all families (the OR runner converts `number[]` →
  *  `Float32Array` at its boundary). */
@@ -140,20 +142,25 @@ export type VerifyAuthAccount = z.infer<typeof verifyAuthAccountSchema>;
 /** The `apiProvider` of Anthropic's own API, the only backend a subscription sign-in applies to. */
 export const FIRST_PARTY_API_PROVIDER = "firstParty";
 
-/** The `apiKeySource` values a subscription sign-in reports: the token login names no API key. Literal members, so the inference
- *  backend can pin them against the agent SDK's own `ApiKeySource` union. */
-export const SUBSCRIPTION_KEY_SOURCES = ["none", "oauth"] as const;
-export type SubscriptionKeySource = (typeof SUBSCRIPTION_KEY_SOURCES)[number];
+/** The `apiKeySource` values each agent-sdk sign-in reports: the token login names no API key, and an API-key row names the
+ *  variable its key rides. Literal members, so the inference backend can pin them against the agent SDK's own `ApiKeySource`
+ *  union. */
+export const AGENT_SDK_KEY_SOURCES = {
+  oauthToken: ["none", "oauth"],
+  apiKey: [ANTHROPIC_API_KEY_ENV],
+} as const satisfies Readonly<Record<AgentSdkAuth, readonly string[]>>;
 
-/** Whether a reported `apiKeySource` is one a subscription sign-in names. The wire carries an open string, so a source the SDK adds reads as not-subscription. */
-export function isSubscriptionKeySource(source: string): source is SubscriptionKeySource {
-  return SUBSCRIPTION_KEY_SOURCES.some((member) => member === source);
+/** Whether a reported `apiKeySource` is the one a row with this `auth` should report. The wire carries an open string, so a
+ *  source the SDK adds reads as unexpected. */
+export function isExpectedKeySource(auth: AgentSdkAuth, source: string): boolean {
+  const expected: readonly string[] = AGENT_SDK_KEY_SOURCES[auth];
+  return expected.includes(source);
 }
 
 export const verifyAuthResultSchema = z.strictObject({
   ok: z.boolean(),
-  /** Which credential the spawned runtime used: a member of {@link SUBSCRIPTION_KEY_SOURCES} is the healthy
-   *  subscription answer; any other name means an API key reached the spawn. */
+  /** Which credential the spawned runtime used: the healthy answer is a member of {@link AGENT_SDK_KEY_SOURCES} for the
+   *  row's `auth`; any other name means a credential the connection does not carry reached the spawn. */
   apiKeySource: z.string(),
   /** The trimmed probe reply (expected `"ok"`). */
   reply: z.string(),

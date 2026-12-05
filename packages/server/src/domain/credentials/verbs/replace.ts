@@ -6,6 +6,7 @@ import type { ReplaceCredentialParams } from "../contract/params.ts";
 import type { CredentialContext, CredentialsService } from "../contract/service.ts";
 import { aadFor } from "../persistence/aad.ts";
 import { fetchOwnedCredential, rotateSealed } from "../persistence/queries.ts";
+import { releaseUnsharedRuntimeScope } from "../persistence/runtime-scope.ts";
 import { reloadView, requireStorage } from "../persistence/stored.ts";
 import { requireOwned } from "../substrate/credential-not-found.ts";
 
@@ -18,6 +19,8 @@ export function createReplace(ctx: CredentialContext): CredentialsService["repla
     const sealed = ctx.box.encrypt(params.key.trim(), aadFor(ownerId, row.provider));
     const now = ctx.now();
     await rotateSealed(ctx.db, { ownerId, credentialId, sealed, now });
+    // The new secret may sign in to another account or organization, so the old one's runtime state must not carry over.
+    await releaseUnsharedRuntimeScope(ctx, ownerId, row);
     await ctx.audit(
       {
         actorUserId: ownerId,

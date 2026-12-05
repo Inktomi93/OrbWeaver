@@ -7,7 +7,7 @@ import type { SharedV4ProviderMetadata, SharedV4Warning } from "@ai-sdk/provider
 import type { AdjustedKnob } from "@orb/contracts/chat";
 import { ADJUSTED_KNOBS } from "@orb/contracts/chat";
 import type { ChatUsage, GenerationCapability, GenerationUsage, NestedUsage, ProviderId, ResolvedWarning } from "@orb/contracts/inference";
-import { cacheMinTokensOf, foldNestedUsage, foldTokenUsage } from "@orb/contracts/inference";
+import { cacheMinTokensOf, foldNestedUsage, foldTokenUsage, ratesFor } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
 import { z } from "zod";
 import type { ChatEvent, ChatResult, ResolvedChatKnobs, ResolvedSampling } from "#contract";
@@ -287,21 +287,22 @@ function costOf(
   }
   if (ctx.pricing !== undefined && core.tokensIn !== null && core.tokensOut !== null && core.cacheReadTokens !== null && core.cacheWriteTokens !== null) {
     const uncachedTokens = core.tokensIn - core.cacheReadTokens - core.cacheWriteTokens;
-    // Only compatible non-overlapping counters establish this flat-rate estimate. Overlapping provider
+    // The whole request is charged at the tier its prompt fell in; the prompt counts every input token, cache reads
+    // and writes included.
+    const rates = ratesFor(ctx.pricing, core.tokensIn);
+    // Only compatible non-overlapping counters establish this estimate. Overlapping provider
     // creation/read counts or an absent applicable rate cannot establish a complete price.
     if (
       uncachedTokens < 0 ||
-      (core.cacheReadTokens > 0 && ctx.pricing.cacheReadPerMTok === undefined) ||
-      (core.cacheWriteTokens > 0 && ctx.pricing.cacheWritePerMTok === undefined)
+      (core.cacheReadTokens > 0 && rates.cacheReadPerMTok === undefined) ||
+      (core.cacheWriteTokens > 0 && rates.cacheWritePerMTok === undefined)
     ) {
       return { costUsd: null, costDetails: null, costProvenance: "unrecorded" };
     }
     const promptUsd =
-      (uncachedTokens * ctx.pricing.inputPerMTok +
-        core.cacheReadTokens * (ctx.pricing.cacheReadPerMTok ?? 0) +
-        core.cacheWriteTokens * (ctx.pricing.cacheWritePerMTok ?? 0)) /
+      (uncachedTokens * rates.inputPerMTok + core.cacheReadTokens * (rates.cacheReadPerMTok ?? 0) + core.cacheWriteTokens * (rates.cacheWritePerMTok ?? 0)) /
       TOKENS_PER_MTOK;
-    const completionUsd = (core.tokensOut / TOKENS_PER_MTOK) * ctx.pricing.outputPerMTok;
+    const completionUsd = (core.tokensOut / TOKENS_PER_MTOK) * rates.outputPerMTok;
     // A declared or listed price can be large enough to overflow; an infinite cost is no estimate.
     if (!Number.isFinite(promptUsd + completionUsd)) {
       return { costUsd: null, costDetails: null, costProvenance: "unrecorded" };

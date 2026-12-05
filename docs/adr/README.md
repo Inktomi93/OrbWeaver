@@ -318,3 +318,4 @@ On any conflict a decision here wins over every other doc. Cite one as a bare `D
 | D369 | [The buddy's workspace is one database behind one file door](0369-buddy-workspace-is-one-database-behind-one-file-door.md) | active |
 | D370 | [A buddy's ask holds its turn, and the answer resumes the same build](0370-buddy-ask-holds-the-turn.md) | active |
 | D371 | [A familiar's build starts without a plan gate](0371-a-familiar-s-build-starts-without-a-plan-gate.md) | active |
+| D372 | [The agent-sdk wire takes an API-key provider row](0372-agent-sdk-wire-takes-an-api-key-provider-row.md) | active |

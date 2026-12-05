@@ -65,20 +65,24 @@ const COMPAT_STRIPS = "the openai-compatible SDK's chunk schema strips it";
 const OPENROUTER_STRIPS = "the openrouter SDK's chunk schema has no such key";
 const REFUSAL_READ = "read: the raw-chunk tap turns it into a refusal event";
 
+const COMPATIBLE_DELTA_HANDLING = {
+  role: "forwarded: the SDK's delta schema reads it",
+  content: "forwarded: the SDK folds it into text",
+  ["reasoning_content"]: "forwarded: the SDK folds it into reasoning",
+  reasoning: "forwarded: the SDK folds it into reasoning",
+  ["tool_calls"]: "forwarded: the SDK assembles the tool calls",
+  refusal: REFUSAL_READ,
+  ["reasoning_details"]: `witnessed: ${COMPAT_STRIPS}`,
+  images: `witnessed: ${COMPAT_STRIPS}`,
+  annotations: `witnessed: ${COMPAT_STRIPS}`,
+} as const satisfies Record<ChatDeltaKey, DeltaHandling>;
+
 /** The verdict per delta key and dialect. Total over both axes, so a key added to the tuple needs a verdict in every
  *  dialect and a dialect added to the union needs a table. */
 const CHAT_DELTA_HANDLING = {
-  "openai-compatible": {
-    role: "forwarded: the SDK's delta schema reads it",
-    content: "forwarded: the SDK folds it into text",
-    ["reasoning_content"]: "forwarded: the SDK folds it into reasoning",
-    reasoning: "forwarded: the SDK folds it into reasoning",
-    ["tool_calls"]: "forwarded: the SDK assembles the tool calls",
-    refusal: REFUSAL_READ,
-    ["reasoning_details"]: `witnessed: ${COMPAT_STRIPS}`,
-    images: `witnessed: ${COMPAT_STRIPS}`,
-    annotations: `witnessed: ${COMPAT_STRIPS}`,
-  },
+  // The shared provider rows name `openai` for the OpenAI row; this package builds that row as the compatible dialect.
+  openai: COMPATIBLE_DELTA_HANDLING,
+  "openai-compatible": COMPATIBLE_DELTA_HANDLING,
   openrouter: {
     role: "forwarded: the SDK's delta schema reads it",
     content: "forwarded: the SDK folds it into text",

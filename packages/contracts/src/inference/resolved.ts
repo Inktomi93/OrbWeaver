@@ -76,7 +76,7 @@ export const unavailableCauseSchema = z.enum(UNAVAILABLE_CAUSES) satisfies z.Zod
 export type SendAvailability = { readonly available: true } | { readonly available: false; readonly cause: UnavailableCause };
 
 /** What the picker may OFFER, per provider row (§3.3 `providers.available`): a row on a wire whose backend is
- *  not built reads `unavailable`; `claude-sub` with no `claude` executable reads `runtime-missing` and renders
+ *  not built reads `unavailable`; an agent-sdk row with no `claude` executable reads `runtime-missing` and renders
  *  DISABLED with its reason (§5.3a). The picker never offers a source that is not wired. */
 export interface ProviderAvailability {
   readonly provider: ProviderDef;

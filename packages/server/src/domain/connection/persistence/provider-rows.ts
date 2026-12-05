@@ -2,7 +2,7 @@
 // deployment-wide; a plugin row is content a user reaches only through their OWN claim (D147, D265), so one
 // user's plugin can never fix, shadow or block a provider id for another. Claim owners come from `plugins`.
 
-import type { AdminProviderView, ProviderDef, ProviderId, Wire } from "@orb/contracts/inference";
+import type { AdminProviderView, ProviderDef, ProviderId } from "@orb/contracts/inference";
 import { storedProviderDefSchema } from "@orb/contracts/inference";
 import type { Db } from "@orb/db";
 import { pluginProviderClaims, plugins, providerRows, userConnections } from "@orb/db";
@@ -13,6 +13,7 @@ import { bootDatabaseForOwner } from "@orb/db/wiring-owner";
 import type { ProviderSnapshot } from "@orb/inference";
 import type { PluginId, UserId } from "@orb/kit/ids";
 import { and, eq, inArray, isNotNull, isNull, notExists, notInArray, sql } from "drizzle-orm";
+import type { ClaimedProviderSignIn } from "../contract/service.ts";
 import { conflictingProviderDefinition, providerDefinitionHash } from "../substrate/provider-definitions.ts";
 
 type ProviderRow = typeof providerRows.$inferSelect;
@@ -286,16 +287,17 @@ export async function rehashProviderDefinitions(handle: BootDatabaseHandle): Pro
   return moved;
 }
 
-/** The leading route's wire of the definition `ownerId` claimed for a plugin provider id, whether an enabled
- *  install serves the claim or it is a tombstone; `undefined` when the owner never claimed the id. The registry
+/** The leading route's wire and the sign-in of the definition `ownerId` claimed for a plugin provider id, whether an
+ *  enabled install serves the claim or it is a tombstone; `undefined` when the owner never claimed the id. The registry
  *  serves only enabled installs, so a reader that must know what a disabled plugin's provider was reads it here. */
-export async function claimedProviderWire(db: Db, ownerId: UserId, providerId: ProviderId): Promise<Wire | undefined> {
+export async function claimedProviderSignIn(db: Db, ownerId: UserId, providerId: ProviderId): Promise<ClaimedProviderSignIn | undefined> {
   const [row] = await db
-    .select({ routes: providerRows.routes })
+    .select({ routes: providerRows.routes, auth: providerRows.auth })
     .from(pluginProviderClaims)
     .innerJoin(providerRows, and(eq(providerRows.id, pluginProviderClaims.providerId), eq(providerRows.definitionHash, pluginProviderClaims.definitionHash)))
     .where(and(eq(pluginProviderClaims.ownerId, ownerId), eq(pluginProviderClaims.providerId, providerId)));
-  return row?.routes[0]?.wire;
+  const wire = row?.routes[0]?.wire;
+  return row === undefined || wire === undefined ? undefined : { wire, auth: row.auth };
 }
 
 /** Unlink every claim this install serves. The claims stay as their owner's tombstones. */

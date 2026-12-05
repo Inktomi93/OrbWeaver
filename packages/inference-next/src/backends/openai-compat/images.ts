@@ -17,6 +17,7 @@ import type { MeasuredCost } from "#src/contract/v4.ts";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import type { ImagePlan, ImageReplyAccounting } from "#src/plan/media.ts";
 import { imageReplyAccounting, imageReplyOf, requireImagePlan, toImageUrl } from "#src/plan/media.ts";
+import { NO_CHAT_BODY } from "#src/plan/turns.ts";
 import { providerErrorFromHttp } from "../http/error-classify.ts";
 import { responseCacheOf } from "../http/response-cache.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
@@ -191,9 +192,7 @@ export async function runOpenAiCompatGenerateImage(req: ImageGenerateRequest, de
     label,
     api: "generateImage",
     plan: null,
-    prefillAllowed: false,
-    templateThinking: undefined,
-    templatePreserveReasoning: undefined,
+    chatBody: NO_CHAT_BODY,
     foldSameRole: false,
     replyImages: false,
     warnings,

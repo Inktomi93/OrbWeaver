@@ -1,5 +1,5 @@
 import type { SessionKey, SessionStore, SessionStoreEntry } from "@anthropic-ai/claude-agent-sdk";
-import type { AgentSdkModel, ProviderId } from "@orb/contracts/inference";
+import type { AgentSdkAuth, AgentSdkModel, ProviderId } from "@orb/contracts/inference";
 import type { EffortLevel } from "@orb/contracts/preset";
 import type { ChatId, ModelId } from "@orb/kit/ids";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
@@ -16,6 +16,7 @@ import type {
   ProviderError,
   ProviderScrubSet,
   SpawnIdentity,
+  WireCaptureScope,
   WireCaptureSink,
 } from "#contract";
 import type { AgentSdkQueryLease } from "./agent-sdk-execution.ts";
@@ -39,12 +40,18 @@ export type ClaudeRuntimeOverrides = {
   | { disableAutoCompact?: false | undefined; maxContextTokens?: number | undefined; autoCompactPct?: number | undefined }
 );
 
+/** The connection's credential as the child carries it: the `auth` its row names and that row's one secret (D372). */
+export interface ClaudeChildCredential {
+  readonly auth: AgentSdkAuth;
+  readonly secret: string;
+}
+
 export interface ClaudeSdkEnvArgs {
   /** The child-env allowlist source (`deps.env.hostEnvAllowlist()`), narrowed here to the supported keys. */
   readonly hostEnv: Readonly<Record<string, string>>;
-  /** The user's pasted `claude setup-token` — the connection's resolved secret. */
-  readonly token: string;
-  /** `<USER_RUNTIME_DIR>/<ownerId>/claude` — the runtime's writable state, per user. */
+  /** The connection's resolved credential; the builder writes it under its auth's one variable and unsets the rest. */
+  readonly credential: ClaudeChildCredential;
+  /** The runtime's writable state: the owner's subscription directory, or the API-key credential's own (`ClaudeRuntimeScope`). */
   readonly configDir: string;
   readonly overrides?: ClaudeRuntimeOverrides | undefined;
 }
@@ -58,6 +65,7 @@ export interface AgentSdkBackendDeps {
   readonly userRuntimeDir: InferenceDeps["userRuntimeDir"];
   readonly agentSdk: InferenceDeps["agentSdk"];
   readonly captureWire?: InferenceDeps["captureWire"];
+  readonly captureWireScope?: WireCaptureScope | undefined;
   readonly imageToPng?: InferenceDeps["imageToPng"];
   /** The bounded-probe/watchdog timer seam; the root passes its unref'd scheduler. */
   readonly scheduleTimeout: AgentSdkDeps["scheduleTimeout"];
@@ -136,6 +144,7 @@ export interface AgentSdkDeps {
   readonly scheduleTimeout: ScheduleOp;
   readonly scheduleIdleTimeout: ScheduleOp;
   readonly captureWire?: WireCaptureSink | undefined;
+  readonly captureWireScope?: WireCaptureScope | undefined;
   /** The per-connection spawn env: the connection's token + the funder's runtime dir + the host baseline. */
   readonly childEnv: (connection: SpawnIdentity, overrides?: ClaudeRuntimeOverrides) => Record<string, string | undefined>;
 }
@@ -157,8 +166,10 @@ export interface TurnStreamContext {
   readonly onEvent?: ChatRequestBase["onEvent"];
   readonly onDelta?: ChatDeltaSubscription["onDelta"];
   readonly onSessionId?: ((sessionId: AgentSdkSessionId) => void) | undefined;
-  readonly configuredMaxOutputTokens?: number | null | undefined;
-  readonly configuredMaxContextTokens?: number | null | undefined;
+  /** The resolved capability's window and the output cap the turn was held under: what the record states. Null when
+   *  the capability states no figure of its own, which leaves the runtime's reported one as the record's source. */
+  readonly resolvedContextWindow: number | null;
+  readonly resolvedMaxOutputTokens: number | null;
   readonly probeContextUsage?: (() => Promise<ContextUsage | undefined>) | undefined;
   readonly stderrTail?: AgentSdkQueryLease["stderrTail"];
   readonly safeErrorMessage?: AgentSdkQueryLease["safeErrorMessage"];

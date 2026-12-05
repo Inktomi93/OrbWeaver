@@ -50,9 +50,14 @@ export interface ProviderOrigin {
   readonly pluginName: string;
 }
 
-/** What a spawn needs from the connection: WHOSE runtime dir and WHICH token — the catalog warm runs before a
- *  full `Resolved` exists, so this is the narrow shape both it and a turn hand in. */
-export type SpawnIdentity = Pick<Resolved, "ownerId" | "credential">;
+/** What a spawn needs from the connection: WHOSE runtime dir, WHICH credential and the row whose `auth` says what that
+ *  credential is. The catalog warm runs before a full `Resolved` exists, so this is the narrow shape both it and a turn
+ *  hand in. */
+export type SpawnIdentity = Pick<Resolved, "ownerId" | "credential" | "provider">;
+
+/** Where one agent-sdk child keeps its writable state: the owner's subscription directory, or one per API-key credential,
+ *  because the runtime writes the key's organization caches there (D372). */
+export type ClaudeRuntimeScope = { readonly tool: "claude" } | { readonly tool: "claude-api"; readonly credentialId: UserCredentialId };
 
 export const LOCAL_LIGHT_MODEL_SLOTS = ["rerank", "embed"] as const;
 export type LocalLightModelSlot = (typeof LOCAL_LIGHT_MODEL_SLOTS)[number];
@@ -292,6 +297,9 @@ export interface InferenceDeps {
   readonly bindings: BindingStore;
   readonly providerStore: ProviderStore;
   readonly captureWire?: WireCaptureSink | undefined;
+  /** Capture only what an operator armed on the runtime's `wireCapture`. Absent or false ⇒ the sink sees every send, the
+   *  server-wide switch. Meaningless without a sink. */
+  readonly captureWireScoped?: boolean | undefined;
   readonly captureWireReply?: boolean | undefined;
   readonly imageToPng?: ImageToPng | undefined;
   readonly agentSdk: {
@@ -301,7 +309,7 @@ export interface InferenceDeps {
     readonly sessionStore?: unknown;
     readonly sessionWriter?: SessionEntryWriter | undefined;
   };
-  readonly userRuntimeDir: (ownerId: UserId, tool: "claude") => string;
+  readonly userRuntimeDir: (ownerId: UserId, scope: ClaudeRuntimeScope) => string;
   readonly localLight?:
     | {
         readonly kernelModule?: string | undefined;

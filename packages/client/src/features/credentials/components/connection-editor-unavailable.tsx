@@ -3,13 +3,12 @@
 
 import { isPluginProviderId } from "@orb/contracts/inference";
 import { Button } from "@orb/ui/button";
-import { ArrowLeft, Icon } from "@orb/ui/icons";
 import { Container, Row, Stack } from "@orb/ui/layout";
 import { Heading, Text } from "@orb/ui/text";
 import type { inferOutput } from "@trpc/tanstack-react-query";
 import type { ReactElement, RefObject } from "react";
 import { useRef, useState } from "react";
-import { ConfirmDialog } from "#components";
+import { ConfirmDialog, DetailHeader } from "#components";
 import type { Invalidation, Trpc } from "#data";
 import { DIALOG_VERBS, sectionBackName, useFocusOnSwap } from "#lib";
 import { openConfigTo } from "#state";
@@ -27,34 +26,18 @@ interface ConnectionEditorUnavailableProps {
   readonly invalidation: Invalidation;
 }
 
-/** Navigation shared by the available and unavailable saved-connection editors. */
+/** Navigation shared by the available and unavailable saved-connection editors: the drilled member's own header, whose Back the shell's topbar runs on a phone. */
 export function ConnectionEditorHeader({ label, onDone }: { readonly label: string; readonly onDone: () => void }): ReactElement {
-  const backRef = useRef<HTMLButtonElement>(null);
-  useFocusOnSwap(backRef);
   return (
-    <Row align="center" wrap={true} data-slot="connection-editor-header" gap="field">
-      <Row align="center" minWidth="shrinks" floor="title" grow={true} gap="field">
-        <Button
-          aria-label={sectionBackName(CONNECTIONS_GROUP_LABEL)}
-          className="shrink-0"
-          variant="ghost"
-          onClick={onDone}
-          ref={backRef}
-          size="sm"
-          square={true}
-        >
-          <Icon icon={ArrowLeft} size="sm" />
-        </Button>
-        <Text className="min-inline-0" wrap="anywhere" voice="label">
-          {label}
-        </Text>
-      </Row>
-      <Row grow="fill" gap="field" justify="end">
+    <DetailHeader
+      actions={
         <Button variant="outline" onClick={onDone} size="sm">
           {DIALOG_VERBS.done}
         </Button>
-      </Row>
-    </Row>
+      }
+      back={{ label: sectionBackName(CONNECTIONS_GROUP_LABEL), onClick: onDone }}
+      title={label}
+    />
   );
 }
 
@@ -62,6 +45,8 @@ export function ConnectionEditorHeader({ label, onDone }: { readonly label: stri
 export function ConnectionEditorUnavailable({ connection, onDone, onRemoved, finalFocus, trpc, invalidation }: ConnectionEditorUnavailableProps): ReactElement {
   const remove = useRemoveConnection({ trpc, invalidation, failureShownInline: "the remove-connection confirm's alert line" });
   const removed = useRef(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  useFocusOnSwap(rootRef);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const reason = isPluginProviderId(connection.providerId)
     ? "No enabled plugin on your account currently supplies this provider. This connection can't run or be edited until you enable that provider again."
@@ -69,7 +54,7 @@ export function ConnectionEditorUnavailable({ connection, onDone, onRemoved, fin
 
   return (
     <Container name="connection-editor">
-      <Stack data-slot="connection-editor-unavailable" gap="block">
+      <Stack data-slot="connection-editor-unavailable" focusTarget={true} gap="block" ref={rootRef} tabIndex={-1}>
         <ConnectionEditorHeader label={connection.label} onDone={onDone} />
 
         <Stack gap="row">

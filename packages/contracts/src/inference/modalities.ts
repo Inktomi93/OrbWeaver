@@ -12,20 +12,24 @@ const MODALITY_SET: ReadonlySet<string> = new Set<string>(MODALITIES);
 
 /** Parse a catalog's free modality strings into members, DROPPING what it does not know and saying so.
  *  A catalog (OpenRouter stores `architecture.inputModalities.map(String)`) can grow a word tomorrow; the
- *  unknown-value rule is a parse OUTCOME — `estimated: true` — never a throw and never a silent `Set.has`
- *  miss (D41). */
-export function parseModalities(raw: readonly string[] | undefined): { readonly modalities: readonly Modality[]; readonly estimated: boolean } {
+ *  unknown-value rule is a parse OUTCOME — `estimated: true` and the dropped words in `unknown` — never a throw and
+ *  never a silent `Set.has` miss (D41). */
+export function parseModalities(raw: readonly string[] | undefined): {
+  readonly modalities: readonly Modality[];
+  readonly estimated: boolean;
+  readonly unknown: readonly string[];
+} {
   if (raw === undefined) {
-    return { modalities: [], estimated: true };
+    return { modalities: [], estimated: true, unknown: [] };
   }
   const known: Modality[] = [];
-  let estimated = false;
+  const unknown: string[] = [];
   for (const value of raw) {
     if (MODALITY_SET.has(value)) {
       known.push(value as Modality);
     } else {
-      estimated = true;
+      unknown.push(value);
     }
   }
-  return { modalities: known, estimated };
+  return { modalities: known, estimated: unknown.length > 0, unknown };
 }

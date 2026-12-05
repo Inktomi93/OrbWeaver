@@ -61,6 +61,19 @@ export const BUILTIN_PROVIDER_ROWS = [
     docsUrl: "https://docs.anthropic.com/en/docs/claude-code",
   },
   {
+    // The same bundled runtime, authorized by an Anthropic API key instead of the subscription token, and billed per
+    // request (D372).
+    id: "claude-api",
+    label: "Claude Agent SDK (API key)",
+    wire: "agent-sdk",
+    auth: "apiKey",
+    apis: ["agent-sdk"],
+    features: { structuredMode: "anthropic-format", concurrency: { summarize: 4 } },
+    catalog: "url",
+    metered: true,
+    docsUrl: "https://docs.anthropic.com/en/docs/claude-code/sdk",
+  },
+  {
     id: "openai",
     label: "OpenAI",
     auth: "apiKey",
@@ -74,7 +87,7 @@ export const BUILTIN_PROVIDER_ROWS = [
     routes: [
       {
         wire: "openai-compat",
-        dialect: "openai-compatible",
+        dialect: "openai",
         apis: ["chat-completions"],
         serves: ["chat", "summarize", "structured", "embed", "generateImage", "buddy"],
         features: {
@@ -88,7 +101,7 @@ export const BUILTIN_PROVIDER_ROWS = [
       },
       {
         wire: "openai-compat",
-        dialect: "openai-compatible",
+        dialect: "openai",
         apis: ["responses"],
         serves: ["chat", "summarize", "structured", "buddy"],
         // Only the spelling this route's body builder reads. The output cap and the strict-JSON mode are the CHAT
