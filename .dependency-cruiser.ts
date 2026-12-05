@@ -1016,6 +1016,10 @@ const TEST_CONSTANT_HOMES = {
     "COMPOSE_AXES, ConflictRowId, ComposedTurn and ComposeRefusal: the axis tuple and the composed turn's shape the compose suite walks, which no inference door forwards because only the backends compose a turn",
   "packages/inference-next/src/plan/compose.ts":
     "composeTurn, composeRefusalError, CONFLICT_ROWS, rowsFor, rowMatches, fallbackWarning and ComposeAsk: the axis composer and its conflict table, which each row case, the completeness property and the mutation target drive, and which no inference door forwards because only the backends compose a turn",
+  "packages/inference-next/src/route/select.ts":
+    "chooseRoute, routeRefusalError and RouteChoice: the route selector its completeness property and mutation target drive over each offered route, which no inference door forwards because only the executor chooses a route",
+  "packages/inference-next/src/contract/resolved.ts":
+    "onRoute and OfferedRoute: a connection addressed by one of its offered routes, which the selector property composes each route through and which no inference door forwards",
   "packages/inference-next/src/plan/reasoning.ts":
     "planReasoning: the reasoning planner whose suite pins each chat api's spelling, which no inference door forwards because only compose and the agent-sdk backend plan reasoning",
   "packages/inference-next/src/plan/turns.ts":

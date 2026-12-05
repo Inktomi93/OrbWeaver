@@ -67,7 +67,7 @@ import { synthesizeCapability } from "../capability/synthesize.ts";
 import type { Evidence, ServedWindow } from "../contract/capability.ts";
 import type { Mirror } from "../contract/catalog.ts";
 import { ProviderError } from "../contract/errors.ts";
-import type { Resolved } from "../contract/resolved.ts";
+import type { OfferedRoute, OfferedRoutes, Resolved } from "../contract/resolved.ts";
 import type { EndpointModel } from "../contract/runtime.ts";
 import type { FactsReach, ResolveArgs, ResolveOutcome, ResolverContext } from "../contract/task-resolution.ts";
 import {
@@ -478,19 +478,26 @@ function alternativeApis(provider: ProviderDef, chosen: ChatApi | null, task: Ta
     .filter((api) => api !== chosen);
 }
 
-/** The first candidate a verdict accepts, or `initial` when none does. Pure: the caller supplies both the fold and the
- *  verdict, so the choice has no branches of its own to accumulate. */
-function firstCarrying<T>(initial: T, candidates: readonly ChatApi[], fold: (api: ChatApi) => T, accepted: (candidate: T) => boolean): T {
-  if (accepted(initial)) {
-    return initial;
+/** `resolved` offering every route that carries its task, in row order: the chosen one as the resolved fields describe
+ *  it, every other through `sliceOf`. One route is no choice, so it offers none. */
+function offering<C>(resolved: Resolved, carrying: readonly C[], chosen: C, sliceOf: (candidate: C) => OfferedRoute): Resolved {
+  const { wire, dialect, api, model, factsModel, features, capability, requirement, promptCache } = resolved;
+  const own: OfferedRoute = { wire, dialect, api, model, factsModel, features, capability, requirement, promptCache };
+  const [first, second, ...rest] = carrying.map((candidate) => (candidate === chosen ? own : sliceOf(candidate)));
+  if (first === undefined || second === undefined) {
+    return resolved;
   }
-  for (const api of candidates) {
-    const candidate = fold(api);
-    if (accepted(candidate)) {
-      return candidate;
-    }
-  }
-  return initial;
+  const routes: OfferedRoutes = [first, second, ...rest];
+  return { ...resolved, routes };
+}
+
+/** The connection's prompt-cache settings on a route whose model folded to `capability`. */
+function promptCacheOf(connection: UserConnection, capability: Capability): Resolved["promptCache"] {
+  return effectivePromptCache(
+    connection.promptCache,
+    capability.kind === "generation" ? capability.generation.turns?.promptCacheDefaultEnabled : undefined,
+    capability.kind === "generation" ? capability.generation.turns?.fixedCacheTtl : undefined,
+  );
 }
 
 function connectionCapability(
@@ -681,21 +688,20 @@ async function resolveTaskFold(
   const carries = (candidate: ReturnType<typeof foldOf>): RequirementVerdict =>
     withWireRequirement(requirementMet(candidate.capability, taskDef(args.task).requires), args.task, candidate.wire, candidate.features);
   const first = foldOf(connection);
-  // The interim selector (4641 replaces it): on `auto`, a task the first route cannot carry is offered the row's other
-  // routes that serve it, before the resolve refuses. The trigger is the TASK'S requirement, whatever it names — a
-  // missing tool surface, a window, an input modality — so a turn the first route cannot carry reaches the one that
-  // can instead of reading as "this model cannot do that". A PINNED api never falls through: the user asked for it.
-  // Every candidate folds WITHOUT the explanation, because a trace belongs to the route that won; filing another
-  // route's attempts under it would be a lie the explain view would repeat. Only the winner folds with it, below.
-  const chosen =
-    connection.api === "auto"
-      ? firstCarrying(
-          first,
-          alternativeApis(provider, first.api, args.task),
-          (candidateApi) => foldOf({ ...connection, api: candidateApi }),
+  // On `auto`, every route that serves the task and meets its requirement is offered, in row order, and each turn is
+  // composed on them in that order (`route/select.ts`); the trigger is the TASK'S requirement, whatever it names — a
+  // missing tool surface, a window, an input modality. With none carrying, the first route stands and the requirement
+  // verdict says why. A PINNED api offers its own route only: the user asked for it. A kind no chat api reaches has
+  // one route, the one serving its task. Every candidate folds WITHOUT the explanation, because a trace belongs to the
+  // route the fields describe; filing another route's attempts under it would be a lie the explain view would repeat.
+  // Only that route folds with it, below.
+  const carrying =
+    connection.api === "auto" && first.api !== null
+      ? [first, ...alternativeApis(provider, first.api, args.task).map((candidateApi) => foldOf({ ...connection, api: candidateApi }))].filter(
           (candidate) => carries(candidate).ok,
         )
-      : first;
+      : [];
+  const chosen = carrying[0] ?? first;
   const winner = chosen === first ? connection : { ...connection, api: chosen.api ?? connection.api };
   // With no trace nothing records, so the candidate already folded is the answer.
   const folded = explanation === undefined ? chosen : foldOf(winner, explanation);
@@ -723,15 +729,22 @@ async function resolveTaskFold(
     extras: connection.extras,
     transport: connection.transport,
     allowBackground: connection.allowBackground,
-    promptCache: effectivePromptCache(
-      connection.promptCache,
-      capability.kind === "generation" ? capability.generation.turns?.promptCacheDefaultEnabled : undefined,
-      capability.kind === "generation" ? capability.generation.turns?.fixedCacheTtl : undefined,
-    ),
+    promptCache: promptCacheOf(connection, capability),
     factsModel,
     ...(refused.length > 0 ? { refusedOwnServerFeatures: refused } : {}),
     ...(modelServer === undefined ? {} : { modelServerUrl: modelServer }),
   };
+  const offered = offering(resolved, carrying, chosen, (candidate) => ({
+    wire: candidate.wire,
+    dialect: candidate.dialect,
+    api: candidate.api,
+    model: candidate.model,
+    factsModel: candidate.factsModel,
+    features: candidate.features,
+    capability: candidate.capability,
+    requirement: carries(candidate),
+    promptCache: promptCacheOf(connection, candidate.capability),
+  }));
   const warnings: ResolvedWarning[] = [...synthesisWarnings];
   if (!canFund(connection, args.task)) {
     warnings.push({
@@ -739,7 +752,7 @@ async function resolveTaskFold(
       message: `"${args.task}" is a background task and connection "${connection.label}" does not allow background work`,
     });
   }
-  return baseline === undefined ? { resolved, warnings } : { resolved, warnings, baseline };
+  return baseline === undefined ? { resolved: offered, warnings } : { resolved: offered, warnings, baseline };
 }
 
 export async function resolveTask(ctx: ResolverContext, args: ResolveArgs): Promise<ResolveOutcome> {

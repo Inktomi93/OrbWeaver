@@ -40,6 +40,10 @@ export const MUTATION_TARGETS: readonly MutationTarget[] = [
     reason:
       "the conflict table and the search that picks each turn's axes: every row, every fallback's justification, and the refusal that names the colliding axes",
   },
+  {
+    file: "packages/inference-next/src/route/select.ts",
+    reason: "the route a turn is sent on: the first offered route in row order that composes it, or the refusal that names every route",
+  },
   { file: "packages/server/src/domain/chat/context.ts", reason: "the chat context and the subsystem ops it binds" },
   { file: "packages/server/src/domain/buddy/substrate/context.ts", reason: "the copy, trim and compaction arithmetic every step reads" },
   {

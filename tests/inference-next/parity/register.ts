@@ -193,6 +193,20 @@ export const DIVERGENCE_REGISTER: readonly RegisterEntry[] = [
     observable: { kind: "fixture" },
   },
   {
+    item: 4641,
+    fixture:
+      "an auto OpenAI connection's turn that its chat route refuses: caller tools on gpt-6.1-sol, gpt-6.2-astra or gpt-6.2-sol, and caller tools with thinking on gpt-6-sol or gpt-6-luna",
+    expected:
+      "the turn is sent on the row's Responses route, the first route in row order that composes it; a turn the chat route carries stays there, a pinned connection is never moved, and a turn no route carries is refused naming every route",
+    source:
+      "the curated cells in `packages/inference-next/src/capability/sources/curated/openai.ts`: developers.openai.com/api/docs/models/gpt-6.1-sol and the GPT-6.2 prompt guidance ('tool calling requires Responses'), and the gpt-6-sol and gpt-6-luna pages ('Chat Completions supports function calling only with reasoning_effort set to none')",
+    old: {
+      kind: "still-differs",
+      why: "the old package picks one route per resolve from the task's requirement alone, so a chat-task turn that carries tools stays on the chat route and is refused before it is sent; it is frozen",
+    },
+    observable: { kind: "fixture" },
+  },
+  {
     item: 4669,
     fixture: "a turn whose axes collide on one route: a trailing assistant row, caller tools, a structured payload and thinking",
     expected:

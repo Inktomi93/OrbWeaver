@@ -1,0 +1,246 @@
+// An `auto` connection's chat route is chosen per turn: the executor composes the turn on each route the row offers, in
+// row order, and sends it on the first that yields a plan. Each case runs a shipped multi-route row through the real
+// resolver and the real executor, and reads which endpoint the turn reached; the other endpoint is unscripted, so a turn
+// sent there fails the case. A pinned connection and a one-route row are never moved.
+// @subject packages/inference-next/src/route/select.ts
+import type { ChatApi, DeclaredCapability, ProviderId } from "@orb/contracts/inference";
+import { declaredCapabilitySchema, providerIdSchema, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
+import type { UserIntent } from "@orb/contracts/preset";
+import type { ChatHistoryMessage, ChatResult, Resolved, WireTool } from "@orb/inference-next";
+import { ProviderError } from "@orb/inference-next";
+import { expect, test } from "@orb/testkit/node";
+import type { RecordedRequest } from "@orb/testkit/node/helpers";
+import { openAiResponsesServer, openAiServer } from "@orb/testkit/node/helpers";
+import type { ConflictRow, ConflictRowId } from "#inference-next/contract/compose.ts";
+import { CONFLICT_ROWS } from "#inference-next/plan/compose.ts";
+import { createRuntimeRoot, generationCapability, RUNTIME_ENDPOINT, wireConnection } from "../roles/runtime.fixtures.ts";
+
+const REASONING_FORBIDS_TOOLS = requireRow("reasoning-forbids-tools");
+
+function requireRow(id: ConflictRowId): ConflictRow {
+  const row = CONFLICT_ROWS.find((candidate) => candidate.id === id);
+  if (row === undefined) {
+    throw new Error(`no conflict row ${id}`);
+  }
+  return row;
+}
+
+const OPENAI: ProviderId = providerIdSchema.parse("openai");
+const DEEPSEEK: ProviderId = providerIdSchema.parse("deepseek");
+const VLLM: ProviderId = providerIdSchema.parse(VLLM_PROVIDER_ID);
+
+/** The two protocols the shipped multi-route rows offer, and the path each answers on. */
+const OFFERED_APIS = ["chat-completions", "responses"] as const satisfies readonly ChatApi[];
+type OfferedApi = (typeof OFFERED_APIS)[number];
+const ENDPOINT_PATH: { readonly [A in OfferedApi]: string } = { "chat-completions": "/chat/completions", responses: "/responses" };
+
+/** A model whose facts come from the curated cells alone: the row states only its kind. */
+const STATED_KIND_ONLY: DeclaredCapability = declaredCapabilitySchema.parse({ kind: "generation", features: { detectServer: false } });
+
+const USER_LINE: ChatHistoryMessage = { role: "user", content: [{ type: "text", text: "Look it up." }] };
+const ASSISTANT_OPENING: ChatHistoryMessage = { role: "assistant", content: [{ type: "text", text: "The answer is" }] };
+const LOOKUP: WireTool = { name: "lookup", description: "Look up a fact", parameters: { type: "object", properties: {}, additionalProperties: false } };
+
+interface Shape {
+  readonly params?: UserIntent;
+  readonly tools?: readonly WireTool[];
+  readonly endsOnAssistant?: boolean;
+}
+
+interface Row {
+  readonly providerId: ProviderId;
+  readonly model: string;
+  readonly declared?: DeclaredCapability;
+  readonly api?: ChatApi | "auto";
+}
+
+interface Sent {
+  readonly api: OfferedApi;
+  readonly connection: Resolved<"chat">;
+  readonly turn: ChatResult;
+}
+
+/** The api a recorded request reached, read off its path. */
+function reachedApi(url: string): OfferedApi | undefined {
+  const { pathname } = new URL(url);
+  return OFFERED_APIS.find((api) => pathname.endsWith(ENDPOINT_PATH[api]));
+}
+
+/** One turn against an endpoint scripted for `expected` only; a turn sent to the other protocol finds nothing there. */
+async function send(row: Row, shape: Shape, expected: OfferedApi): Promise<Sent> {
+  const recorded: RecordedRequest[] = [];
+  if (expected === "responses") {
+    using server = openAiResponsesServer(recorded, () => ({ kind: "text", text: "Found it." }));
+    return await sendThrough({ execute: server.execute, recorded, expected }, row, shape);
+  }
+  using server = openAiServer(recorded, () => ({ content: "Found it." }));
+  return await sendThrough({ execute: server.execute, recorded, expected }, row, shape);
+}
+
+async function sendThrough(
+  { execute, recorded, expected }: { readonly execute: typeof fetch; readonly recorded: readonly RecordedRequest[]; readonly expected: OfferedApi },
+  row: Row,
+  shape: Shape,
+): Promise<Sent> {
+  const providerFetch: typeof fetch = async (input, init) => {
+    const request = new Request(input, init);
+    if (reachedApi(request.url) !== expected) {
+      throw new Error(`the turn reached ${request.url}, where the case expected ${ENDPOINT_PATH[expected]}`);
+    }
+    return await execute(request);
+  };
+  await using root = await createRuntimeRoot({ providerFetch });
+  const connection = await wireConnection(root, {
+    task: "chat",
+    providerId: row.providerId,
+    model: row.model,
+    api: row.api ?? "auto",
+    ...(row.declared === undefined ? { declared: STATED_KIND_ONLY } : { declared: row.declared }),
+  });
+  const turn = await root.app.runtime.executor.runChatTurn({
+    api: "chat-completions",
+    connection,
+    signal: new AbortController().signal,
+    params: shape.params ?? {},
+    systemPrompt: { static: "You are a fixture.", dynamic: "" },
+    history: shape.endsOnAssistant === true ? [USER_LINE, ASSISTANT_OPENING] : [USER_LINE],
+    ...(shape.tools === undefined ? {} : { tools: shape.tools, toolChoice: { mode: "auto" as const } }),
+  });
+  const [first] = recorded;
+  const api = first === undefined ? undefined : reachedApi(first.url);
+  if (api === undefined) {
+    throw new Error("the turn reached no scripted endpoint");
+  }
+  return { api, connection, turn };
+}
+
+async function refused(row: Row, shape: Shape): Promise<ProviderError> {
+  await using root = await createRuntimeRoot({
+    providerFetch: (input, init) => Promise.reject(new Error(`a refused turn dialed ${new Request(input, init).url}`)),
+  });
+  const connection = await wireConnection(root, {
+    task: "chat",
+    providerId: row.providerId,
+    model: row.model,
+    api: row.api ?? "auto",
+    declared: row.declared ?? STATED_KIND_ONLY,
+  });
+  const error = await root.app.runtime.executor
+    .runChatTurn({
+      api: "chat-completions",
+      connection,
+      signal: new AbortController().signal,
+      params: shape.params ?? {},
+      systemPrompt: { static: "You are a fixture.", dynamic: "" },
+      history: shape.endsOnAssistant === true ? [USER_LINE, ASSISTANT_OPENING] : [USER_LINE],
+      ...(shape.tools === undefined ? {} : { tools: shape.tools, toolChoice: { mode: "auto" as const } }),
+    })
+    .then(
+      () => undefined,
+      (failure: unknown) => failure,
+    );
+  if (!(error instanceof ProviderError)) {
+    throw new Error("the turn did not refuse with a ProviderError", { cause: error });
+  }
+  return error;
+}
+
+const GPT_TOOLS_ON_RESPONSES: Row = { providerId: OPENAI, model: "gpt-6.2-sol" };
+const GPT_TOOLS_NEED_REASONING_OFF: Row = { providerId: OPENAI, model: "gpt-6-sol" };
+const DEEPSEEK_ROW: Row = { providerId: DEEPSEEK, model: "deepseek-v4-pro" };
+/** A vLLM model that continues a prefill and thinks: the row's chat route turns thinking off under a prefill. */
+const VLLM_THINKING: Row = {
+  providerId: VLLM,
+  model: "qwen3-32b",
+  declared: declaredCapabilitySchema.parse({
+    ...generationCapability({
+      reasoning: { mode: "effort", enabled: true, effortLevels: ["low", "medium", "high"] },
+      turns: { assistantPrefill: true, midConversationSystem: false, historySystemRows: false, roleHandlingFloor: "strict", explicitPromptCache: false },
+    }),
+    features: { detectServer: false },
+  }),
+};
+
+test("OpenAI 6.2: a plain turn stays on chat completions, and a turn with tools moves to the Responses route that carries them", async () => {
+  const plain = await send(GPT_TOOLS_ON_RESPONSES, {}, "chat-completions");
+  expect(plain.api).toBe("chat-completions");
+  // The resolve offers both routes; the selector, not the resolve, moved the tool turn.
+  expect(plain.connection.routes?.map((route) => route.api)).toEqual(["chat-completions", "responses"]);
+  expect(plain.connection.api).toBe("chat-completions");
+
+  const tools = await send(GPT_TOOLS_ON_RESPONSES, { tools: [LOOKUP] }, "responses");
+  expect(tools.api).toBe("responses");
+});
+
+test("OpenAI 6: tools with thinking move to Responses, and the same tools with thinking off stay on chat completions", async () => {
+  expect((await send(GPT_TOOLS_NEED_REASONING_OFF, { tools: [LOOKUP], params: { effort: "high" } }, "responses")).api).toBe("responses");
+  expect((await send(GPT_TOOLS_NEED_REASONING_OFF, { tools: [LOOKUP], params: { effort: "none" } }, "chat-completions")).api).toBe("chat-completions");
+});
+
+test("DeepSeek: a continued turn with tools stays on chat completions and says the stamp gave way to the tools", async () => {
+  const sent = await send(DEEPSEEK_ROW, { tools: [LOOKUP], endsOnAssistant: true }, "chat-completions");
+  expect(sent.api).toBe("chat-completions");
+  // Route order outranks a clean composition later in the row: the first route carries the turn with a fallback, and
+  // the fallback's warning names the axis and what it ran instead.
+  expect(sent.turn.events).toContainEqual(expect.objectContaining({ kind: "warning", code: WARNING_CODE.prefillSuppressedByTools }));
+  expect((await send(DEEPSEEK_ROW, {}, "chat-completions")).api).toBe("chat-completions");
+});
+
+test("vLLM: a continued thinking turn stays on chat completions with thinking off for the turn, and says so", async () => {
+  const sent = await send(VLLM_THINKING, { params: { effort: "high" }, endsOnAssistant: true }, "chat-completions");
+  expect(sent.api).toBe("chat-completions");
+  expect(sent.turn.events).toContainEqual(expect.objectContaining({ kind: "warning", code: WARNING_CODE.reasoningDroppedForPrefill }));
+});
+
+test("a turn no offered route carries is refused naming each route and what collided there", async () => {
+  // The row's own declaration says tool calls need reasoning off, so it holds on both of the server's routes.
+  const declared = declaredCapabilitySchema.parse({
+    ...generationCapability({
+      reasoning: { mode: "effort", enabled: true, effortLevels: ["low", "medium", "high"] },
+      tools: { parallel: true, requiresReasoningOff: true },
+    }),
+    features: { detectServer: false },
+  });
+  const error = await refused({ providerId: VLLM, model: "qwen3-32b", declared }, { tools: [LOOKUP], params: { effort: "high" } });
+  expect(error.kind).toBe("invalid");
+  // Each route is named with the row that collided there, and each route's collision carries its cause for the client.
+  expect(error.message).toContain("chat-completions: ");
+  expect(error.message).toContain("responses: ");
+  expect(error.message.split(REASONING_FORBIDS_TOOLS.reason).length - 1).toBe(2);
+  expect(error.violations).toEqual([
+    { kind: "no-vehicle", mode: "guided-decoding", cause: "tools-with-reasoning" },
+    { kind: "no-vehicle", mode: "guided-decoding", cause: "tools-with-reasoning" },
+  ]);
+});
+
+test("a pinned connection is never moved: its own route refuses the turn the auto connection sends on Responses", async () => {
+  const error = await refused({ ...GPT_TOOLS_ON_RESPONSES, api: "chat-completions" }, { tools: [LOOKUP] });
+  // The refusal is the pinned route's own, not the selector's.
+  expect(error.message).not.toContain("no route this connection offers");
+  expect(error.violations).toContainEqual(expect.objectContaining({ kind: "no-vehicle", cause: "tools-unsupported" }));
+});
+
+test("a one-route row offers no choice, so its turn goes where it went before", async () => {
+  const recorded: RecordedRequest[] = [];
+  using server = openAiServer(recorded, () => ({ content: "ok" }));
+  await using root = await createRuntimeRoot({ providerFetch: server.execute });
+  const connection = await wireConnection(root, {
+    task: "chat",
+    providerId: providerIdSchema.parse("custom-openai"),
+    model: "local",
+    baseUrl: RUNTIME_ENDPOINT,
+    capability: generationCapability(),
+  });
+  expect(connection.routes).toBeUndefined();
+  await root.app.runtime.executor.runChatTurn({
+    api: "chat-completions",
+    connection,
+    signal: new AbortController().signal,
+    params: {},
+    systemPrompt: { static: "You are a fixture.", dynamic: "" },
+    history: [USER_LINE],
+    tools: [LOOKUP],
+    toolChoice: { mode: "auto" },
+  });
+  expect(recorded.map((request) => reachedApi(request.url))).toEqual(["chat-completions"]);
+});

@@ -66,6 +66,23 @@ export interface Resolved<T extends Task = Task> extends ResolvedConnectionView 
    *  (tokenize) go. A dial there starts a stopped model, so a read with no turn behind it asks the proxy first.
    *  Absent: `baseUrl` is the server. */
   readonly modelServerUrl?: string | undefined;
+  /** Every route an `auto` connection offers this task, folded, in row order: the routes that serve the task and
+   *  meet its requirement. As resolved, the fields above describe the first; the selector (`route/select.ts`) composes
+   *  each turn on them in order and sends the first that yields a plan. Absent: the connection offers one route
+   *  (a pin, or a row with one route that carries the task), so there is nothing to choose. */
+  readonly routes?: OfferedRoutes | undefined;
+}
+
+/** What differs between the routes one connection offers: the route the turn is addressed by and every fact the
+ *  fold read through it. Everything else on {@link Resolved} is the row's, the same on every route. */
+export type OfferedRoute = Pick<Resolved, "wire" | "dialect" | "api" | "model" | "factsModel" | "features" | "capability" | "requirement" | "promptCache">;
+
+/** Two or more routes: one route is no choice, so the type cannot carry it. */
+export type OfferedRoutes = readonly [OfferedRoute, OfferedRoute, ...OfferedRoute[]];
+
+/** The connection addressed by one of its offered routes. */
+export function onRoute<T extends Task>(connection: Resolved<T>, route: OfferedRoute): Resolved<T> {
+  return { ...connection, ...route };
 }
 
 /** The GENERATION half of a chat-shaped resolve. The resolver only hands a chat/summarize/structured task a
@@ -84,9 +101,28 @@ export function generationOf(resolved: Resolved, label = `connection ${resolved.
 }
 
 /** The chat connection a turn sends: on a route whose window the request sets, carrying the preset's Max context as its
- *  window ({@link windowForPreset}), so the history fit and the request read one value. The same object elsewhere. */
+ *  window ({@link windowForPreset}), so the history fit and the request read one value. Every offered route is
+ *  windowed too, because the selector may send the turn on any of them. The same object elsewhere. */
 export function withPresetWindow(connection: Resolved<"chat">, maxContextTokens: number | undefined): Resolved<"chat"> {
   const generation = generationOf(connection);
+  const ownWindow = windowForPreset(generation, maxContextTokens);
+  const windowed: Resolved<"chat"> = ownWindow === generation ? connection : { ...connection, capability: { kind: "generation", generation: ownWindow } };
+  const routes = connection.routes;
+  if (routes === undefined) {
+    return windowed;
+  }
+  const [first, second, ...rest] = routes;
+  return {
+    ...windowed,
+    routes: [windowedRoute(first, maxContextTokens), windowedRoute(second, maxContextTokens), ...rest.map((route) => windowedRoute(route, maxContextTokens))],
+  };
+}
+
+function windowedRoute<R extends OfferedRoute>(route: R, maxContextTokens: number | undefined): R {
+  if (route.capability.kind !== "generation") {
+    return route;
+  }
+  const generation = route.capability.generation;
   const windowed = windowForPreset(generation, maxContextTokens);
-  return windowed === generation ? connection : { ...connection, capability: { kind: "generation", generation: windowed } };
+  return windowed === generation ? route : { ...route, capability: { kind: "generation", generation: windowed } };
 }
