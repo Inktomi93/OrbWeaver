@@ -21,7 +21,7 @@ Decision 4 gives each route entry its own api features, so one server can serve 
 
 ## Done when
 
-No planner branches on a model name; each listed site reads a route feature or capability fact, with a case where a non-Anthropic server on the messages wire and a vLLM responses route get their own answer; the structured-mode fallback reads the wire default table; a resolved display the route cannot carry raises a drop warning. The compiler enforces it: every api feature a planner reads is required on the route entry (Spine-TypeScript §4), so a new route or server fails `tsc` until it states it, and an ESLint rule refuses `Record` over `ChatApi`, `detectModelFamily` and provider-id or dialect comparisons under `packages/inference/src/plan/`, each red on a planted site.
+No planner branches on a model name; each listed site reads a route feature or capability fact, with a case where a non-Anthropic server on the messages wire and a vLLM responses route get their own answer; the structured-mode fallback reads the wire default table; a resolved display the route cannot carry raises a drop warning. The compiler enforces it: every api feature a planner reads is required in the resolved route features after the fold (declared, measured, advertised, curated, then the wire default), while a user-authored row may state none of them, so a fold source that stops covering a field fails `tsc` and a bare custom connection still resolves, with a case for a custom openai-compat row that states only a base URL; an ESLint rule refuses `Record` over `ChatApi`, `detectModelFamily` and provider-id or dialect comparisons under `packages/inference/src/plan/`, each red on a planted site.
 
 ## Evidence
 
