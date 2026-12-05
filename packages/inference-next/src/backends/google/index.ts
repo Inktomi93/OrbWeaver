@@ -14,8 +14,8 @@ import type {
   SummarizeRequest,
 } from "#contract";
 import { ProviderError } from "#contract";
+import { imageNormalizerFor } from "#src/plan/media.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
-import { createImageNormalizer, passthroughImageNormalizer } from "../wire/image-normalize.ts";
 import { scrubbedReason } from "../wire/model-listing.ts";
 import { createWitnessLog } from "../wire/unmodelled-witness.ts";
 import { runGoogleChat } from "./chat.ts";
@@ -57,7 +57,7 @@ function isGoogleRequest(req: ChatRequest): req is GoogleChatRequest {
 
 export function createGoogleBackend(deps: GoogleBackendDeps): GoogleBackend {
   const logged = createWitnessLog();
-  const normalize = deps.imageToPng === undefined ? passthroughImageNormalizer : createImageNormalizer(deps.imageToPng);
+  const normalize = imageNormalizerFor(deps.imageToPng);
   const runChatTurn = (req: ChatRequest): Promise<ChatResult> => {
     if (!isGoogleRequest(req)) {
       return Promise.reject(new ProviderError({ kind: "invalid", retryable: false, message: `Google backend received api=${req.api}` }));

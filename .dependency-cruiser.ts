@@ -637,6 +637,10 @@ const TEST_CONSTANT_HOMES = {
     "aggregateEconomics: the per-leg economics fold its unit suite drives directly, which the chat door does not forward",
   "packages/server/src/domain/chat/persistence/canon-write.ts":
     "appendVariantStatements: the canon writer's variant statements its persistence suite commits against the real sidecar column",
+  "packages/server/src/domain/chat/substrate/wire-history.ts":
+    "shapeConvertFit and buildWireHistory: the fit whose count mechanism its suite asserts, which no chat door shows",
+  "packages/server/src/domain/chat/substrate/assembly-access.ts": "shapeTurn: the SHAPE pass the fit suite hands the fit, as the turn pipeline does",
+  "packages/server/src/domain/chat/assembly/history-budget.ts": "buildHistoryBudget: the room the fit suite fits a turn into, as the turn pipeline builds it",
   "packages/server/src/domain/discovery/substrate/hub-math.ts":
     "computeGroupHubs and HUB_YIELD_WORK_BUDGET: the hub math whose yield budget and cancellation the suite holds it to",
   "packages/server/src/domain/discovery/themes/name-prompt.ts": "THEME_NAME_KEYWORDS_LEAD: the lead the scripted provider recognises a naming request by",
@@ -1023,6 +1027,10 @@ const TEST_CONSTANT_HOMES = {
     "the fact record, its per-block types and projection, and restate, factsOf, attemptsAt, winnerAt and wireSourceOf: the record's type case, leaf walk, round-trip property and mutation suites name the internal record, which no inference door forwards until the swap",
   "packages/inference-next/src/capability/synthesize.ts":
     "synthesizeCapability and Evidence: the fold the record and mutation suites drive over stated evidence, whose record no inference door forwards until the swap",
+  "packages/inference-next/src/plan/tokens.ts":
+    "planTokenCount: the token-count planner its per-route suite reads the plan and its causes from, which the door shows only as a counter",
+  "packages/inference-next/src/plan/media.ts":
+    "planImageRequest: the image planner its per-wire suite reads plans and refusals from, which no inference door forwards",
   "packages/inference-next/src/contract/identity.ts":
     "RouteKey and RouteScope: the route key's shape the identity type case proves is a record and never a string, which no inference door forwards",
   "packages/inference-next/src/contract/catalog-keys.ts":

@@ -17,6 +17,14 @@ export {
   toolResultInputs,
 } from "./buddy.ts";
 export type { ModelSpellingForm } from "./inference.ts";
-export { DISTINCT_SUFFIXES, distinctModels, generationCapabilities, markedGenerationCapabilities, modelIdTexts, modelSpellings } from "./inference.ts";
+export {
+  DISTINCT_SUFFIXES,
+  distinctModels,
+  generationCapabilities,
+  markedGenerationCapabilities,
+  modelIdTexts,
+  modelSpellings,
+  promptExtensions,
+} from "./inference.ts";
 export { celPrograms, safePatternAndSubject } from "./kit.ts";
 export { exportCardFields } from "./server.ts";

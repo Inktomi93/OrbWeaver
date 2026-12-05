@@ -18,11 +18,11 @@ import type { RerankRequest } from "#contract";
 import { ProviderError } from "#contract";
 import type { RerankDeps } from "#src/contract/openai-backend.ts";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
+import { toImageUrl } from "#src/plan/media.ts";
 import { authHeaders, fetchJson, onBaseOrigin } from "../http/fetch-json.ts";
 import { providerLogger } from "../http/provider-log.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
 import { embeddingCostOf } from "../wire/embedding-cost.ts";
-import { toImageUrl } from "../wire/image-normalize.ts";
 
 const RERANK_SCAFFOLD_RESERVE_TOKENS = 128;
 const TRAILING_SLASH_RE = /\/$/u;
