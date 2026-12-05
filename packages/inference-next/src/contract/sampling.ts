@@ -1,0 +1,26 @@
+// The sampling plan: where each resolved sampler rides on one chat api. Only `plan/sampling.ts` builds a plan and spells
+// it; a backend hands the plan and the turn's resolved values to that file's writer and emits what comes back.
+
+import type { EndpointFeatures, SamplerKnob } from "@orb/contracts/inference";
+
+/** Which samplers the V4 call options carry: none, the set the V4 options model, or that set with `topK`, which only
+ *  some SDK transports spell from the option. */
+const SAMPLER_OPTION_SETS = ["none", "standard", "standard-with-top-k"] as const;
+export type SamplerOptionSet = (typeof SAMPLER_OPTION_SETS)[number];
+
+/** The row's sampler spelling: its keys and aliases, its stage-order vocabulary, its envelope, and where its phrase ban
+ *  rides. */
+export type SamplerFeatures = Pick<EndpointFeatures, "samplerKeys" | "samplerAliases" | "samplerOrder" | "samplerEnvelope" | "bannedStrings" | "antislop">;
+
+/** The samplers a request body carries under the row's own spelling, beside the stage order and the antislop fields. */
+interface SamplerBody {
+  readonly knobs: readonly SamplerKnob[];
+  readonly features: SamplerFeatures;
+}
+
+/** Where a turn's samplers ride: the option set, and either the row's body spelling or, on an api with no body field for
+ *  a sampler, why each stated sampler the options do not carry is named in a drop warning instead. */
+export type SamplingPlan = { readonly options: SamplerOptionSet } & (
+  | { readonly body: SamplerBody; readonly dropped?: never }
+  | { readonly body?: never; readonly dropped: string }
+);

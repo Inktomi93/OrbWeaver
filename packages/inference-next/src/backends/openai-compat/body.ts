@@ -40,11 +40,12 @@
 // Warnings are collected on a per-call sink the caller folds into the turn's `warning` events (D41).
 
 import type { ImageDetail, ResolvedWarning } from "@orb/contracts/inference";
-import { DEFAULT_SAMPLER_KEYS, isBeltOwnedBodyKey, WARNING_CODE } from "@orb/contracts/inference";
+import { isBeltOwnedBodyKey, SAMPLER_KNOBS, WARNING_CODE } from "@orb/contracts/inference";
 import { deepMergeRequestBody } from "@orb/kit/custom-parameters";
 
 import type { ShapeArgs } from "#src/contract/openai-backend.ts";
 import type { OutboundMedia, WirePlan } from "#src/contract/v4.ts";
+import { samplerKeysOf } from "#src/plan/sampling.ts";
 import { userOwnedBodyKeys } from "#src/plan/turns.ts";
 import { applyIncludeExclude } from "../wire/openai-body.ts";
 
@@ -112,11 +113,13 @@ function mergeExtras(body: Record<string, unknown>, args: ShapeArgs): Record<str
 /** Rule 2b: a sampler spelled several ways, one of which the user's own body settles, keeps only the spellings the
  *  user owns. */
 function applySamplerAliasOwnership(body: Record<string, unknown>, args: ShapeArgs, owned: ReadonlySet<string>): Record<string, unknown> {
-  const keys: Readonly<Record<string, string>> = { ...DEFAULT_SAMPLER_KEYS, ...args.features.samplerKeys };
   let out = body;
-  for (const [knob, aliases] of Object.entries(args.features.samplerAliases ?? {})) {
-    const spellings = [keys[knob], ...aliases];
-    if (spellings.some((key) => key !== undefined && owned.has(key))) {
+  for (const knob of SAMPLER_KNOBS) {
+    if (args.features.samplerAliases?.[knob] === undefined) {
+      continue;
+    }
+    const spellings = samplerKeysOf(args.features, knob);
+    if (spellings.some((key) => owned.has(key))) {
       out = Object.fromEntries(Object.entries(out).filter(([key]) => owned.has(key) || !spellings.includes(key)));
     }
   }
