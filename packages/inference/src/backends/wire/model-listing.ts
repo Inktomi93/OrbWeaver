@@ -9,10 +9,13 @@ import type { ModelCatalogEntry, ModelKind, ModelListing } from "@orb/contracts/
 import { errorMessage } from "@orb/kit/error-message";
 import type { ZodType } from "zod";
 import { z } from "zod";
-import type { DiagnosticRequestCommon, ProviderScrubSet } from "#contract";
+import { curatedUnlisted } from "#capability";
+import type { DiagnosticRequestCommon, ModelsDial, ProviderScrubSet } from "#contract";
 import { ProviderError } from "#contract";
+import type { RouteScope } from "#src/contract/identity.ts";
 import { judgesTheKey } from "../http/error-classify.ts";
 import { resolvedScrubSet, sanitizeApiError } from "../http/sanitize.ts";
+import { reportUnlisted } from "./list-rows.ts";
 import { redactSecretsFromText } from "./openai-body.ts";
 
 const NO_MODELS_LISTED = "the provider listed no models";
@@ -46,15 +49,27 @@ export function bareCatalogEntry(
   };
 }
 
-/** A list as the picker reads it. A list that names one id twice keeps its first row, because the picker keys its rows
- *  by id and a model has one row. `missingKinds` names the kinds a catalog that lists them apart answered without. */
-export function listingOf(models: readonly ModelCatalogEntry[], missingKinds: readonly ModelKind[] = []): ModelListing {
+/** Where one list was read: the route its models' curated rows match, the label its warn line names, and that line. */
+export interface ListingDoor extends Pick<ModelsDial, "label" | "warn"> {
+  readonly route: RouteScope;
+}
+
+/** A list as the picker reads it, the one door every list passes. A list that names one id twice keeps its first row,
+ *  because the picker keys its rows by id and a model has one row. A model a curated row marks unlisted for this route
+ *  is left off and named on the warn line. `missingKinds` names the kinds a catalog that lists them apart answered
+ *  without. */
+export function listingOf(models: readonly ModelCatalogEntry[], door: ListingDoor, missingKinds: readonly ModelKind[] = []): ModelListing {
   const byId = new Map<string, ModelCatalogEntry>();
+  const unlisted: string[] = [];
   for (const model of models) {
-    if (!byId.has(model.id)) {
+    const off = curatedUnlisted({ model: model.id, route: door.route });
+    if (off !== undefined) {
+      unlisted.push(`${model.id}: ${off.reason}`);
+    } else if (!byId.has(model.id)) {
       byId.set(model.id, model);
     }
   }
+  reportUnlisted(door.warn, door.label, models.length, unlisted);
   if (byId.size === 0) {
     return { listed: false, reason: NO_MODELS_LISTED };
   }

@@ -102,7 +102,7 @@ export async function fetchGoogleModels(dial: ModelsDial, fetchImpl: typeof fetc
 export async function listGoogleModels(dial: ModelsDial, fetchImpl: typeof fetch, provider: ProviderId): Promise<ModelListing> {
   // optional discovery returns `failedListing(err, secrets)`, i.e. `{ listed: false, reason }` with the scrubbed reason (backends/wire/model-listing.ts), which the model picker shows as its failed arm; explicit model entry remains available. Ends if discovery becomes required.
   try {
-    return listingOf(await fetchGoogleModels(dial, fetchImpl, provider));
+    return listingOf(await fetchGoogleModels(dial, fetchImpl, provider), { route: { provider, wire: GOOGLE_WIRE }, label: dial.label, warn: dial.warn });
   } catch (err) {
     return failedListing(err, dial.secrets);
   }

@@ -28,7 +28,7 @@ import type { KeyboardEvent, ReactElement, ReactNode, RefObject } from "react";
 import { useEffect, useRef, useState } from "react";
 import { DestructiveAction } from "#components";
 import type { BooleanLabels, FactRow } from "#lib";
-import { DIALOG_VERBS, factRowId } from "#lib";
+import { DIALOG_VERBS, FACT_GROUP_LABELS, FACT_GROUPS, factRowId } from "#lib";
 import type { QuirkProvider } from "../lib/connection-fact-model.ts";
 import { boundRefusal, PLAIN_BOOLEAN_LABELS, parseFactValue, quirkFactRows, setDraftOf, setSelection } from "../lib/connection-fact-model.ts";
 import {
@@ -272,7 +272,7 @@ function FactEditControl({
   if (edit.kind === "enum") {
     return (
       <FactSelect
-        items={edit.options.map((option) => ({ label: edit.labels?.[option] ?? option, value: option }))}
+        items={edit.options.map((option) => ({ label: edit.labelOf?.(option) ?? option, value: option }))}
         label={label}
         onChange={onChange}
         triggerRef={trigger}
@@ -382,13 +382,25 @@ export function QuirksBlock({
   if (rows.length === 0) {
     return null;
   }
+  const listProps = { busy, note, onOverride, onReset, rowRef };
   return (
     <Stack gap="tight">
       <Text voice="label">{ENDPOINT_QUIRKS_LABEL}</Text>
       <Text voice="gloss">
         How this kind of server behaves, and where each answer came from. Read-only: override a line only when this box differs from the others of its kind.
       </Text>
-      <FactRowList busy={busy} note={note} onOverride={onOverride} onReset={onReset} rowRef={rowRef} rows={rows} />
+      <FactRowList {...listProps} rows={rows.filter((row) => row.group === undefined)} />
+      {FACT_GROUPS.map((group) => {
+        const grouped = rows.filter((row) => row.group === group);
+        return grouped.length === 0 ? null : (
+          // The rows that only work together read under one heading, so a reader looking for why one did nothing finds the others.
+          <Stack data-fact-group={group} data-slot="connection-fact-group" gap="tight" key={group}>
+            <Text voice="label">{FACT_GROUP_LABELS[group].label}</Text>
+            <Text voice="gloss">{FACT_GROUP_LABELS[group].gloss}</Text>
+            <FactRowList {...listProps} rows={grouped} />
+          </Stack>
+        );
+      })}
     </Stack>
   );
 }

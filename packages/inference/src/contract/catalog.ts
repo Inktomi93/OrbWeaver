@@ -52,14 +52,15 @@ export interface MirrorDeps {
   readonly snapshotStore: SnapshotStore;
   readonly addSpanEvent?: InferenceDeps["addSpanEvent"];
   readonly warn: InferenceLog["warn"];
+  /** A mirror took an answer whose content differs from the one it held: a fetch or an amend. A snapshot load, a re-fetch
+   *  of the same answer and an invalidate never call it, so it fires only on new facts, whoever's read brought them. */
+  readonly onRevised: (key: string) => void;
 }
 
 export interface Mirror<T, Missing = unknown> {
+  /** The snapshot key, and the name {@link MirrorDeps.onRevised} reports this mirror by. */
+  readonly key: string;
   readonly get: () => T | null;
-  /** How many times the held answer has changed: a fetch or an amend whose content differs from the answer held before
-   *  it. A snapshot load, a re-fetch of the same answer and an invalidate leave it, so a reader that compares two reads
-   *  of it sees only a new answer. */
-  readonly revision: () => number;
   /** Warm when cold: the snapshot first, then `fetch`; persists a fresh `complete` fetch. A `partial` fetch is
    *  handed back as `ok: false` with its value, and the held value and the stored snapshot stay as they were.
    *  Returns the mirror's value after the attempt, or why the live fetch failed, scrubbed of `secrets` (the ones

@@ -2,9 +2,11 @@
 // The connection editor's own-server rows and the fact editor around them: the sampler envelope and antislop proxy are
 // switches that write the connection's declared quirks and say what the server needs, the envelope is offered only to a
 // server the row speaks as vLLM, a typed value that is no number is refused where it is typed and kept, a connection with no
-// vector space is never held for a rebuild confirm, and Esc leaves the open editor.
+// vector space is never held for a rebuild confirm, and Esc leaves the open editor. The own-server rows read together
+// under one heading and name each other, and an enum fact's editor offers each option by its plain name.
 
 import { factRowId } from "@orb/client/lib";
+import { MODEL_INFO_APIS } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -12,7 +14,15 @@ import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { Locator, Page } from "@playwright/test";
 import { CONNECTION_EDITOR_TIER_TITLES, factOverrideName, factSaveName, factYourValueName } from "#client/features/credentials/lib/credentials-names.ts";
-import { ANTISLOP_NEEDS, SAMPLER_ENVELOPE_NEEDS } from "#client/lib/endpoint-feature-leaves.ts";
+import {
+  ANTISLOP_NAME,
+  ANTISLOP_NEEDS,
+  BANNED_PHRASES_FORM_NAME,
+  BANNED_PHRASES_FORM_NEEDS,
+  FACT_GROUP_LABELS,
+  SAMPLER_ENVELOPE_NEEDS,
+} from "#client/lib/endpoint-feature-leaves.ts";
+import { MODEL_INFO_API_LABELS } from "#client/lib/provider-labels.ts";
 import type { ConnectionActionGroupsStory } from "./_connection-action-groups-stories.tsx";
 
 const STORY = "tests/client/features/credentials/components/_connection-action-groups-stories/ConnectionActionGroupsStory";
@@ -37,6 +47,8 @@ const ENVELOPE_ROW = factRowId(["features", "samplerEnvelope"]);
 const ANTISLOP_ROW = factRowId(["features", "antislop"]);
 const DEADLINE_ROW = factRowId(["features", "requestTimeoutMs"]);
 const PHRASE_FORM_ROW = factRowId(["features", "bannedStrings"]);
+const MODEL_INFO_ROW = factRowId(["features", "modelInfoApi"]);
+const OWN_SERVER_GROUP = FACT_GROUP_LABELS["own-server"];
 const SWITCH_ROWS = [
   { row: ENVELOPE_ROW, needs: SAMPLER_ENVELOPE_NEEDS },
   { row: ANTISLOP_ROW, needs: ANTISLOP_NEEDS },
@@ -224,4 +236,41 @@ test("Esc leaves the open editor, Override is unavailable while it is open, and 
   await expect(choice).toBeVisible();
   await choice.press("Escape");
   await expect(choice).toHaveCount(0);
+});
+
+test("the own-server rows read together under their heading, each names the other, and the other quirks stay above", async ({ mount, page }) => {
+  await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 17) });
+  const caller = await root.internalCallerFor(root.ownerId);
+  await seed(caller);
+  await routeTrpc(page, serveCorpusProcedures(caller, READS));
+  await mount<typeof ConnectionActionGroupsStory>(STORY, { width: 390, appearance: appearanceSettingsSchema.parse({}) });
+  await openAdvanced(page, VLLM_LABEL);
+
+  const group = page.locator('[data-slot="connection-fact-group"]');
+  await expect(group.getByText(OWN_SERVER_GROUP.label, { exact: true })).toBeVisible();
+  for (const path of [ENVELOPE_ROW, ANTISLOP_ROW, PHRASE_FORM_ROW]) {
+    await expect(group.locator(`[data-fact="${path}"]`)).toBeVisible();
+  }
+  // The control: a quirk of the server's own behaviour is on the list, outside the heading.
+  await expect(rowAt(page, DEADLINE_ROW)).toBeVisible();
+  await expect(group.locator(`[data-fact="${DEADLINE_ROW}"]`)).toHaveCount(0);
+  // The antislop row names the phrase form row, and the phrase form row names the antislop row.
+  await expect(rowAt(page, ANTISLOP_ROW).getByText(ANTISLOP_NEEDS, { exact: true })).toContainText(BANNED_PHRASES_FORM_NAME);
+  await expect(rowAt(page, PHRASE_FORM_ROW).getByText(BANNED_PHRASES_FORM_NEEDS, { exact: true })).toContainText(ANTISLOP_NAME);
+});
+
+test("the model info API row reads its server by name, and its editor offers every reader by name", async ({ mount, page }) => {
+  await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 17) });
+  const caller = await root.internalCallerFor(root.ownerId);
+  await seed(caller);
+  await routeTrpc(page, serveCorpusProcedures(caller, READS));
+  await mount<typeof ConnectionActionGroupsStory>(STORY, { width: 390, appearance: appearanceSettingsSchema.parse({}) });
+  await openAdvanced(page, OLLAMA_LABEL);
+
+  const row = rowAt(page, MODEL_INFO_ROW);
+  await expect(row.getByText(MODEL_INFO_API_LABELS.ollama, { exact: true })).toBeVisible();
+  await overrideOf(row).click();
+  await row.getByRole("combobox").click();
+  const options = page.getByRole("option");
+  await expect(options).toHaveText(MODEL_INFO_APIS.map((api) => MODEL_INFO_API_LABELS[api]));
 });

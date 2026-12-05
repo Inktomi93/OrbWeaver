@@ -8,7 +8,8 @@ import type { Capability, ProviderRoute } from "@orb/contracts/inference";
 import { BUILTIN_PROVIDERS, contextLimitSource, primaryRoute, requireGenerationRead, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import type { UserBusEvent } from "@orb/contracts/user-bus";
 import type { ChatHistoryMessage, Resolved } from "@orb/inference";
-import { MS_PER_MINUTE } from "@orb/kit/time";
+import type { UserId } from "@orb/kit/ids";
+import { MS_PER_MINUTE, MS_PER_WEEK } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { freshDb, plantForeignCatalogSnapshot } from "@orb/testkit/node/composed";
@@ -24,6 +25,8 @@ const MODEL = "org/qwen3.8-27b:int8";
 const UPSTREAM = "/upstream/org/qwen3.8-27b%3Aint8";
 /** A window only the upstream list of a server nothing names states. */
 const UNKNOWN_SERVER_WINDOW = 12_288;
+/** Published after an act so a listener knows where the act's own events end; the bus is live-only. */
+const HEARD_END: UserBusEvent = { type: "charactersChanged" };
 
 const LLAMA_SWAP_MODELS = { object: "list", data: [{ id: MODEL, object: "model", ["owned_by"]: "llama-swap" }] };
 const LLAMA_SWAP_VERSION = { ["build_date"]: "2026-11-01T00:58:35Z", commit: "9fbc47c", version: "v269" };
@@ -686,58 +689,54 @@ test("after a restart, a model named while loaded whose list was never stored is
   expect(asked.filter((path) => path.startsWith("/upstream/"))).toStrictEqual([]);
 });
 
-test("behind llama-swap every request a warm sends the model's own server comes right after the proxy said it is loaded", async () => {
-  const { asked } = await resolveAt({
-    ...LLAMA_SWAP_ROOT,
-    "/running": () => Response.json(running("ready")),
-    [`${UPSTREAM}/v1/models`]: () => Response.json(VLLM_MODELS),
-  });
-  const upstream = asked.flatMap((path, index) => (path.startsWith("/upstream/") ? [index] : []));
+// llama.cpp's warm reads its list and then its native `/props` for the model, so its list warm sends the model's server
+// more than one request of its own, past the detect probes.
+const SERVERS_BEHIND_THE_PROXY = [
+  { name: "vLLM", providerId: "custom-openai", routes: { [`${UPSTREAM}/v1/models`]: (): Response => Response.json(VLLM_MODELS) } },
+  {
+    name: "llama.cpp",
+    providerId: "llama-cpp",
+    routes: {
+      [`${UPSTREAM}/props`]: (): Response => Response.json(LLAMA_CPP_PROPS),
+      [`${UPSTREAM}/v1/models`]: (): Response => Response.json(LLAMA_CPP_MODELS),
+    },
+  },
+] as const satisfies readonly { readonly name: string; readonly providerId: ResolveOptions["providerId"]; readonly routes: Routes }[];
 
-  // The control: the warm read the model's own server more than once (to name it, for its list, for its probes).
-  expect(upstream.length).toBeGreaterThan(1);
-  expect(upstream.map((index) => asked[index - 1])).toStrictEqual(upstream.map(() => "/running"));
-});
+test.for(SERVERS_BEHIND_THE_PROXY)(
+  "behind llama-swap every request a warm sends a $name model's own server comes right after the proxy said it is loaded",
+  async ({ providerId, routes }) => {
+    const { asked } = await resolveAt({ ...LLAMA_SWAP_ROOT, "/running": () => Response.json(running("ready")), ...routes }, { providerId });
+    const upstream = asked.flatMap((path, index) => (path.startsWith("/upstream/") ? [index] : []));
+
+    // The control: the warm read the model's own server more than once (to name it, for its list, for its probes).
+    expect(upstream.length).toBeGreaterThan(1);
+    expect(upstream.map((index) => asked[index - 1])).toStrictEqual(upstream.map(() => "/running"));
+  },
+);
 
 test("a warm that names the server behind the proxy tells the owner once, though both lists were read once each", async () => {
   let state = "stopped";
   const scripted = edge({
     ...LLAMA_SWAP_ROOT,
-    "/running": () => Response.json(running(state)),
-    [`${UPSTREAM}/v1/models`]: () => Response.json(VLLM_MODELS),
+    "/running": (): Response => Response.json(running(state)),
+    [`${UPSTREAM}/v1/models`]: (): Response => Response.json(VLLM_MODELS),
   });
   await using root = await createServerHarness({ providerFetch: scripted.fetch });
-  const principal = await root.principalFor(root.ownerId);
-  const row = await root.services.connection.create({
-    principal,
-    providerId: "custom-openai",
-    credentialId: null,
-    baseUrl: BASE_URL,
-    model: MODEL,
-    declared: { kind: "generation" },
-  });
+  const resolve = await detectingRow(root, root.ownerId);
   // The model is stopped, so its server stays unknown and the list read is the proxy's own.
-  const stopped = await root.services.connection.resolve({ signal: new AbortController().signal, principal, task: "chat", connectionId: row.id });
-  expect(stopped.resolved.modelServerUrl).toBeUndefined();
-  const stop = new AbortController();
-  const heard: UserBusEvent["type"][] = [];
-  const loop = (async (): Promise<void> => {
-    for await (const event of root.app.liveBuses.user.subscribeUserEvents(root.ownerId, stop.signal)) {
-      heard.push(event.type);
-    }
-  })();
+  expect((await resolve()).modelServerUrl).toBeUndefined();
+  const owner = listen(root, root.ownerId);
   try {
     // Loaded now: the warm names its server and reads that server's list. The proxy's own answer did not change, and the
-    // server's list is read once just as the proxy's was, so only the switch of list tells this warm moved the facts.
+    // server's list is read once just as the proxy's was, so only the new detect answer tells this warm moved the facts.
     // Past the short hold on the unknown server's answer, so this warm asks the proxy again.
     state = "ready";
     root.clock.advance(MS_PER_MINUTE);
-    const { resolved } = await root.services.connection.resolve({ signal: new AbortController().signal, principal, task: "chat", connectionId: row.id });
-    expect(resolved.modelServerUrl).toBeDefined();
-    await expect.poll(() => heard.filter((type) => type === "connectionFactsChanged")).toEqual(["connectionFactsChanged"]);
+    expect((await resolve()).modelServerUrl).toBeDefined();
+    expect(await owner.since()).toEqual(["connectionFactsChanged"]);
   } finally {
-    stop.abort();
-    await Promise.allSettled([loop]);
+    owner.stop();
   }
 });
 
@@ -759,7 +758,7 @@ test("a connection that opted out of detection never reads the model server its 
       declared: { kind: "generation", features: { detectServer } },
     });
   const resolve = async (connectionId: Awaited<ReturnType<typeof create>>["id"]): Promise<Resolved> =>
-    (await root.services.connection.resolve({ signal: new AbortController().signal, principal, task: "chat", connectionId })).resolved;
+    (await root.services.connection.resolve({ reach: "full", signal: new AbortController().signal, principal, task: "chat", connectionId })).resolved;
   const sibling = await resolve((await create(true)).id);
   // The control: the detecting sibling reads its model's server behind the proxy.
   expect(sibling.modelServerUrl).toBeDefined();
@@ -787,7 +786,9 @@ test("Inspect in a running process drops the model server's held list, so the ne
     declared: { kind: "generation" },
   });
   const resolvedWindow = async (): Promise<number | undefined> =>
-    windowOf((await root.services.connection.resolve({ signal: new AbortController().signal, principal, task: "chat", connectionId: row.id })).resolved)?.size;
+    windowOf(
+      (await root.services.connection.resolve({ reach: "full", signal: new AbortController().signal, principal, task: "chat", connectionId: row.id })).resolved,
+    )?.size;
   // The control: the first resolve reads the window the server states.
   expect(await resolvedWindow()).toBe(window);
 
@@ -818,7 +819,7 @@ test("after a restart, a read that dials nothing still takes the facts of the mo
       declared: { kind: "generation" },
     });
     rowId = row.id;
-    await first.services.connection.resolve({ signal: new AbortController().signal, principal, task: "chat", connectionId: row.id });
+    await first.services.connection.resolve({ reach: "full", signal: new AbortController().signal, principal, task: "chat", connectionId: row.id });
   }
   await using second = await createServerHarness({ db: held.db, providerFetch: scripted.fetch, ...lineage });
   const before = scripted.asked.length;
@@ -827,9 +828,129 @@ test("after a restart, a read that dials nothing still takes the facts of the mo
     principal: await second.principalFor(second.ownerId),
     task: "chat",
     connectionId: rowId,
-    cachedFacts: true,
+    reach: "held",
   });
 
   expect(scripted.asked.slice(before)).toStrictEqual([]);
   expect(resolved.features.strictJson).toBe(apiBlockOf(VLLM_PROVIDER_ID)?.strictJson);
+});
+
+/** A detecting row on {@link BASE_URL} for `ownerId`, and its resolve. */
+async function detectingRow(root: ServerTestHarness, ownerId: UserId): Promise<() => Promise<Resolved>> {
+  const principal = await root.principalFor(ownerId);
+  const row = await root.services.connection.create({
+    principal,
+    providerId: "custom-openai",
+    credentialId: null,
+    baseUrl: BASE_URL,
+    model: MODEL,
+    declared: { kind: "generation" },
+  });
+  return async (): Promise<Resolved> =>
+    (await root.services.connection.resolve({ reach: "full", signal: new AbortController().signal, principal, task: "chat", connectionId: row.id })).resolved;
+}
+
+/** What one owner hears on the user bus: `since()` answers the event types heard since its last call. */
+function listen(root: ServerTestHarness, ownerId: UserId): { readonly since: () => Promise<UserBusEvent["type"][]>; readonly stop: () => void } {
+  const stop = new AbortController();
+  const events = root.app.liveBuses.user.subscribeUserEvents(ownerId, stop.signal)[Symbol.asyncIterator]();
+  return {
+    since: async (): Promise<UserBusEvent["type"][]> => {
+      root.app.liveBuses.user.publishUserEvent(ownerId, HEARD_END);
+      const types: UserBusEvent["type"][] = [];
+      for (let next = await events.next(); !next.done && next.value !== HEARD_END; next = await events.next()) {
+        types.push(next.value.type);
+      }
+      return types;
+    },
+    stop: (): void => {
+      stop.abort();
+    },
+  };
+}
+
+/** Which server answers at a URL: Ollama at first, then vLLM. */
+type ServerAt = "ollama" | "vllm";
+
+/** The answers of the server at `root` while `at.current` names it: Ollama's root line, or vLLM's list. */
+function serverRoutes(root: string, at: { current: ServerAt }): Routes {
+  return {
+    [`${root}/`]: (): Response =>
+      at.current === "ollama"
+        ? new Response(OLLAMA_ROOT_TEXT, { headers: { "content-type": "text/plain; charset=utf-8" } })
+        : new Response(null, { status: 404 }),
+    [`${root}/v1/models`]: (): Response => (at.current === "vllm" ? Response.json(VLLM_MODELS) : new Response(null, { status: 404 })),
+  };
+}
+
+// The URL's own server, and a loaded model's server behind the proxy: each is a detect answer every row on the URL reads.
+// `heard` is one event per source of the first row's that changed: at the URL both its answer and the list it read at
+// that URL; behind the proxy only the model's server's answer, since its list was not read there yet.
+const SERVER_SWITCHES = [
+  {
+    name: "the server at the URL",
+    routes: (at: { current: ServerAt }): Routes => serverRoutes("", at),
+    heard: ["connectionFactsChanged", "connectionFactsChanged"],
+  },
+  {
+    name: "the model's server behind the proxy",
+    heard: ["connectionFactsChanged"],
+    routes: (at: { current: ServerAt }): Routes => ({
+      ...LLAMA_SWAP_ROOT,
+      "/running": (): Response => Response.json(running("ready")),
+      ...serverRoutes(UPSTREAM, at),
+    }),
+  },
+] as const satisfies readonly {
+  readonly name: string;
+  readonly routes: (at: { current: ServerAt }) => Routes;
+  readonly heard: readonly UserBusEvent["type"][];
+}[];
+
+test.for(SERVER_SWITCHES)("another owner's warm that finds $name changed tells the owner whose row read it", async ({ routes, heard }) => {
+  const at: { current: ServerAt } = { current: "ollama" };
+  await using root = await createServerHarness({ providerFetch: edge(routes(at)).fetch });
+  const ownerB = (await root.actor()).id;
+  const resolveA = await detectingRow(root, root.ownerId);
+  // Positive control: the first owner's row read the server as Ollama.
+  expect((await resolveA()).features.modelInfoApi).toBe("ollama");
+  const a = listen(root, root.ownerId);
+  try {
+    at.current = "vllm";
+    root.clock.advance(MS_PER_WEEK);
+    // The second owner's row on the same URL warms the shared detect answer; the first owner's list is untouched.
+    await (await detectingRow(root, ownerB))();
+    expect(await a.since()).toEqual(heard);
+    expect((await resolveA()).features.modelInfoApi).toBeUndefined();
+  } finally {
+    a.stop();
+  }
+});
+
+test("a row a warm moved onto the model server's list is told when another owner's warm changes that list", async () => {
+  let state = "stopped";
+  let window = VLLM_MODELS.data[0]?.["max_model_len"] ?? 0;
+  const scripted = edge({
+    ...LLAMA_SWAP_ROOT,
+    "/running": (): Response => Response.json(running(state)),
+    [`${UPSTREAM}/v1/models`]: (): Response => Response.json({ ...VLLM_MODELS, data: VLLM_MODELS.data.map((row) => ({ ...row, ["max_model_len"]: window })) }),
+  });
+  await using root = await createServerHarness({ providerFetch: scripted.fetch });
+  const ownerB = (await root.actor()).id;
+  const resolveA = await detectingRow(root, root.ownerId);
+  await resolveA();
+  // Loaded now, past the short hold on the unknown server: this warm moves the row onto the model server's list.
+  state = "ready";
+  root.clock.advance(MS_PER_MINUTE);
+  expect((await resolveA()).modelServerUrl).toBeDefined();
+  const a = listen(root, root.ownerId);
+  try {
+    window /= 2;
+    root.clock.advance(MS_PER_WEEK);
+    await (await detectingRow(root, ownerB))();
+    expect(await a.since()).toEqual(["connectionFactsChanged"]);
+    expect(windowOf(await resolveA())?.size).toBe(window);
+  } finally {
+    a.stop();
+  }
 });

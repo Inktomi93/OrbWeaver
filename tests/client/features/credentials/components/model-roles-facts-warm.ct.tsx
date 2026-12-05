@@ -7,7 +7,7 @@ import { BUILTIN_PROVIDERS } from "@orb/contracts/inference";
 import { MS_PER_WEEK } from "@orb/kit/time";
 import { createShellAmbientReads, routeTrpc, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
-import { nonEmpty } from "@orb/testkit/iso";
+import { nonEmpty, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import { forwardUserEvent } from "../../../components/_forward-user-event.ts";
 import type { ModelRolesBusStory } from "./_model-roles-stories.tsx";
@@ -17,10 +17,11 @@ const PROVIDER = "nanogpt";
 const MODEL = "vendor/captioner";
 const KEY = "synthetic-facts-warm-key";
 const CAPTION_CLAUSE = "image input";
-const DETAILED_LIST = "/api/v1/models";
 const NOT_FOUND = 404;
-const PUBLIC_ADDRESS = "93.184.215.14";
-const NANOGPT_HOST = new URL(nonEmpty(BUILTIN_PROVIDERS.filter((provider) => provider.id === PROVIDER))[0].baseUrl ?? "").hostname;
+const NANOGPT_BASE = new URL(nonEmpty(BUILTIN_PROVIDERS.filter((provider) => provider.id === PROVIDER))[0].baseUrl ?? "");
+const NANOGPT_HOST = NANOGPT_BASE.hostname;
+/** The detailed list: the models route under the row's own base path. */
+const DETAILED_LIST = `${NANOGPT_BASE.pathname}/models`;
 
 /** NanoGPT's detailed list, stating the model's input as `input` reads it now; its embedding and rerank lists are empty. */
 function nanoGpt(input: { current: readonly string[] }): typeof fetch {
@@ -56,7 +57,7 @@ test("a warm that finds the model sees images moves the Utility role's image-inp
     networkExecution: {
       fetch: nanoGpt(input),
       resolver: (hostname: string): Promise<string[]> =>
-        hostname === NANOGPT_HOST ? Promise.resolve([PUBLIC_ADDRESS]) : Promise.reject(new Error(`Unscripted address: ${hostname}`)),
+        hostname === NANOGPT_HOST ? Promise.resolve([PUBLIC_PEER_ADDRESS]) : Promise.reject(new Error(`Unscripted address: ${hostname}`)),
     },
     secretBoxKey: Buffer.alloc(32, 29),
   });
@@ -94,7 +95,7 @@ test("a warm that finds the model sees images moves the Utility role's image-inp
   // The server now states image input; past the mirror's ceiling the editor's capability read warms the list again.
   input.current = ["text", "image"];
   root.clock.advance(MS_PER_WEEK);
-  const warmed = await caller.connection.capabilities({ connectionId: created.id, listFacts: true });
+  const warmed = await caller.connection.capabilities({ connectionId: created.id, reach: "list" });
   // The control: the warm itself read the new answer, so a rail that stays unmet is a readout nobody refreshed.
   expect(warmed.capability).toMatchObject({ generation: { input: ["text", "image"] } });
 

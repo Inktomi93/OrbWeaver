@@ -194,6 +194,7 @@ export const USER_BUS_FILTERS: UserBusFilterMap = {
   connectionFactsChanged: (_e, trpc) => [
     trpc.connection.listBindings.pathFilter(),
     trpc.connection.list.pathFilter(),
+    trpc.connection.get.pathFilter(),
     trpc.connection.capabilities.pathFilter(),
     trpc.connection.resolveChatCapability.pathFilter(),
     trpc.rpg.getGame.pathFilter(),

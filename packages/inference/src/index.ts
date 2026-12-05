@@ -17,7 +17,7 @@ import type {
   UserConnection,
 } from "@orb/contracts/inference";
 import { agentSdkModelSchema, connectionTasks, modelCatalogEntrySchema, providerDialect, providerWire } from "@orb/contracts/inference";
-import type { ModelId, UserCredentialId, UserId } from "@orb/kit/ids";
+import type { ModelId, UserConnectionId, UserCredentialId, UserId } from "@orb/kit/ids";
 import { z } from "zod";
 import { findModel } from "#identity";
 import { claudeRuntimeScopeOf } from "./backends/agent-sdk/env.ts";
@@ -281,12 +281,35 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
   // which is only ever on the mirror's degrade path (`catalog/mirror.ts` warmOnce's catch). A catalog warm that
   // fails for an ordinary reason must degrade to the marked-estimated fallback; a throw from inside its own catch
   // surfaces as an unmapped 500.
+  // The rows that read each mirror, by mirror key, with each row's owner. A mirror is shared (the router catalog by every
+  // row, a detect answer or keyless list by every row on its URL), and any read can bring it a new answer: a turn, a
+  // model-list read, the admin refresh or another owner's warm. So the change is told from the mirror to every reader's
+  // owner, never by the read that caused it. A row leaves every set when it is saved or removed; its next read records it
+  // again where it reads then.
+  const factReaders = new Map<string, Map<UserConnectionId, UserId>>();
+  const readsFacts: ResolverContext["readsFacts"] = ({ id, ownerId }, mirrors) => {
+    for (const { key } of mirrors) {
+      const readers = factReaders.get(key) ?? new Map<UserConnectionId, UserId>();
+      readers.set(id, ownerId);
+      factReaders.set(key, readers);
+    }
+  };
+  const forgetFactReader = (connectionId: UserConnectionId): void => {
+    for (const readers of factReaders.values()) {
+      readers.delete(connectionId);
+    }
+  };
   const mirrorDeps: MirrorDeps = {
     now: deps.now,
     snapshotStore: deps.snapshotStore,
     addSpanEvent: deps.addSpanEvent,
     warn: (fields, message) => {
       deps.log.warn(fields, message);
+    },
+    onRevised: (key) => {
+      for (const ownerId of new Set(factReaders.get(key)?.values())) {
+        deps.onFactsChanged(ownerId);
+      }
     },
   };
 
@@ -624,6 +647,7 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
     warmEndpoint,
     warmAgentSdk,
     detectedServer,
+    readsFacts,
     warmDetect,
   };
   const ownedConnection = async (connectionId: UserConnection["id"], ownerId: UserId): Promise<UserConnection> => {
@@ -742,6 +766,7 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
       },
       invalidateEndpoint,
       releaseAgentSdkCatalog,
+      forgetFactReader,
       // A preview has no turn behind it, so behind a proxy each count first asks whether the model is loaded; a stopped
       // one fails the count and the fit falls back to its estimate.
       passageCounter: (resolved, use) =>

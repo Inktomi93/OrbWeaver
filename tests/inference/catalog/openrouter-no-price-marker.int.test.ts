@@ -139,6 +139,7 @@ test("a stored snapshot carrying a negative price is refused and the list is fet
         deletePrefix: () => Promise.resolve(),
       },
       warn: () => undefined,
+      onRevised: () => undefined,
     },
   });
   const warmed = await mirror.warm(() => {

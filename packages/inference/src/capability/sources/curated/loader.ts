@@ -8,7 +8,7 @@
 //
 // Adding a model is a row edit + the table test. A malformed row is a boot failure, never a runtime one.
 
-import type { CapabilityOverride, Modality, ProviderId, TokenPricing } from "@orb/contracts/inference";
+import type { CapabilityOverride, CatalogUnlisted, Modality, ProviderId, TokenPricing } from "@orb/contracts/inference";
 import type { CompiledRow, RowQuery } from "#src/contract/capability.ts";
 import { compileRows, matchingRows } from "../rows.ts";
 import { anthropicRows } from "./anthropic.ts";
@@ -62,6 +62,11 @@ export function curatedKind(query: RowQuery): CapabilityOverride["kind"] | undef
  *  with where the list itself does not. */
 export function curatedOutputModalities(query: RowQuery): readonly Modality[] | undefined {
   return curatedRows(query).findLast((row) => row.generation?.output?.modalities !== undefined)?.generation?.output?.modalities;
+}
+
+/** Why no list carries this (model × route), when a curated row says so: the last row that states it wins. */
+export function curatedUnlisted(query: RowQuery): CatalogUnlisted | undefined {
+  return curatedRows(query).findLast((row) => row.catalog?.unlisted !== undefined)?.catalog?.unlisted;
 }
 
 /** The price a (model × route)'s matching curated rows state, prompt-length steps included. The last row that states

@@ -211,8 +211,8 @@ export function unsetRow(keys: DeclaredKeys, leaf: LeafReading, value: string, s
   return { keys, name: leaf.name, value, source, overridden: false, edit: leaf.edit, draft: draftOf(leaf.edit, undefined), siblings: [], ...needsOf(leaf) };
 }
 
-function needsOf(leaf: LeafReading): Pick<FactRow, "needs"> {
-  return leaf.needs === undefined ? {} : { needs: leaf.needs };
+function needsOf(leaf: LeafReading): Pick<FactRow, "needs" | "group"> {
+  return { ...(leaf.needs === undefined ? {} : { needs: leaf.needs }), ...(leaf.group === undefined ? {} : { group: leaf.group }) };
 }
 
 /** An overridden row's source line — it restates the value it REPLACED whenever that value is knowable, so

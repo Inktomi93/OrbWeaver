@@ -42,7 +42,7 @@ import type { ImageDropField } from "@orb/contracts/inference";
 import { IMAGE_DROP_FIELDS } from "@orb/contracts/inference";
 import { groupThousands } from "@orb/kit/strings";
 import type { NotifyNotice } from "#lib";
-import { BUG_REPORT_NAME, CHAT_API_LABELS, MAX_CONTEXT_NAME } from "#lib";
+import { ANTISLOP_NAME, BUG_REPORT_NAME, CHAT_API_LABELS, MAX_CONTEXT_NAME, OWN_SERVER_OPTIONS_LABEL, SAMPLER_ENVELOPE_NAME } from "#lib";
 import { CHAT_CONTINUE_REPLY_NAME, PINNED_ROUTE_FELL_BACK_TITLE, pinnedRouteFellBackDescription } from "./chat-surface-names.ts";
 import { regexNotAppliedDescription, regexNotAppliedTitle } from "./regex-stop-copy.ts";
 
@@ -215,8 +215,7 @@ function plainNotice(code: PlainChatWarningCode): NotifyNotice {
       };
     case "own_server_features_ignored":
       return {
-        description:
-          "This connection is a paid service, so the sampler and banned-phrase options meant for your own server weren't sent. Turn them off in the connection's settings.",
+        description: `This connection is a paid service, so its ${OWN_SERVER_OPTIONS_LABEL} weren't sent: the ${SAMPLER_ENVELOPE_NAME} and the ${ANTISLOP_NAME}. Turn them off under ${OWN_SERVER_OPTIONS_LABEL} in the connection's Advanced settings.`,
         title: "Your own-server options weren't used",
       };
     case "smart_arbitration_degraded":

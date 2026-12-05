@@ -65,11 +65,21 @@ const deepPartialGeneration = generationCapabilitySchema.partial().extend({
   tools: generationCapabilitySchema.shape.tools.unwrap().nullable().optional(),
 });
 
-/** How a built-in catalog presents the model in the picker: a readable name and one line on when to pick it. */
+/** Why a model a provider's list names serves no task this app sends on that wire: it is reached only through another of
+ *  the vendor's APIs, or its only input is one no task sends. */
+const UNLISTED_REASONS = ["api-not-on-wire", "input-no-task-sends"] as const;
+
+/** A model every list reader leaves off the list, why, and the vendor's own words for it. */
+const catalogUnlistedSchema = z.object({ reason: z.enum(UNLISTED_REASONS), cite: z.string().min(1) }).strip();
+export type CatalogUnlisted = z.infer<typeof catalogUnlistedSchema>;
+
+/** How a catalog presents the model in the picker: a readable name and one line on when to pick it, or that no picker
+ *  lists it at all. */
 const catalogPresentationSchema = z
   .object({
     name: z.string().min(1).optional(),
     description: z.string().min(1).optional(),
+    unlisted: catalogUnlistedSchema.optional(),
   })
   .strip();
 

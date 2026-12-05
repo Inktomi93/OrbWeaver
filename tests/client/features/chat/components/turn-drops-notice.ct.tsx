@@ -70,6 +70,7 @@ const ALL_PHRASES: ChatWarning = { code: SETTINGS_ADJUSTED_CODE, adjustment: WAR
 // A warning with its own notice: once it shows, every frame sent before it was handled.
 const SENTINEL: ChatWarning = { code: "provider_refused" };
 const DOWNGRADED: ChatWarning = { code: "model_downgraded" };
+const OWN_SERVER_IGNORED: ChatWarning = { code: WARNING_CODE.ownServerFeaturesIgnored };
 // The reads the preset editor makes once the notice's door has opened it.
 const PRESET_PROCEDURES = [
   "settings.getUserSettings",
@@ -514,3 +515,23 @@ for (const { label, viewport, touch } of CLAMP_VIEWPORTS) {
     });
   });
 }
+
+// The own-server options a paid service never receives are the connection's to turn off, so the notice offers the connection door.
+test("own-server options a paid connection did not send raise a notice that opens Connections", async ({ corpus, mount, page }) => {
+  await using root = await createCorpusHarness();
+  const host = await root.internalCallerFor(root.ownerId);
+  const chatId = await findHostedRoom(host);
+  await serveRoom(page, { root, corpus, host, chatId });
+  const socket = await routeOrbSocket(page, {
+    awaitRooms: [{ channel: "chat", chatId }, { channel: "user" }],
+    dropConnectionCount: RECONNECTS_UNTIL_CLOSED,
+    frames: (): Promise<readonly StreamFrame[]> =>
+      Promise.resolve(turnFrames({ root, chatId }, { model: MODEL, warnings: [OWN_SERVER_IGNORED], from: FIRST_SEQ })),
+  });
+  await mount<typeof TurnDropsRoomStory>(STORY, { chatId });
+  await socket.served();
+
+  const notice = noticeToast(page, warningNotice(OWN_SERVER_IGNORED));
+  await expect(notice).toBeVisible();
+  await expect(notice.getByRole("button", { name: OPEN_CONNECTIONS_NAME, exact: true })).toBeVisible();
+});

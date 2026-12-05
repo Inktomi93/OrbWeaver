@@ -40,17 +40,16 @@ export function createMirror<T, Missing = unknown>(args: {
   // current, so a fetch that was in flight when the connection changed cannot re-seed what the invalidate dropped.
   let epoch = 0;
 
-  // The bytes of the last answer held, and how many times a held answer has differed from the one before it. A snapshot
-  // load records its bytes without a bump: it is what the process held before, not a new answer.
+  // The bytes of the last answer held. A snapshot load records its bytes without reporting a change: it is what the
+  // process held before, not a new answer.
   let heldBytes: string | null = null;
-  let revision = 0;
 
   const get = (): T | null => (cache !== null && deps.now() - cache.at < ttl ? cache.value : null);
   const seed = (value: T, at: number, bytes: string): void => {
     cache = { at, value };
     if (heldBytes !== bytes) {
-      revision += 1;
       heldBytes = bytes;
+      deps.onRevised(key);
     }
   };
 
@@ -179,8 +178,8 @@ export function createMirror<T, Missing = unknown>(args: {
   };
 
   return {
+    key,
     get,
-    revision: (): number => revision,
     hydrate,
     amend,
     invalidate: (): void => {
