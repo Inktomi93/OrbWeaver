@@ -8,6 +8,9 @@
 // A PARTIAL fetch (a catalog that lost one of its lists) is handed to the read that asked and never held or
 // stored: held, it would read as the whole catalog for the snapshot's week-long life, and the resolve path would
 // lose every row of the missing list. The earlier snapshot stays for the next warm.
+// A complete fetch is held and stored only while the credential it dialed with is still its key's (`current`). The epoch
+// alone cannot see a replaced secret: a replace rotates the key before it invalidates, so a warm that read the old
+// secret can start after the invalidate.
 
 import { z } from "zod";
 import { scrubbedReason } from "../backends/wire/model-listing.ts";
@@ -77,8 +80,13 @@ export function createMirror<T>(args: { readonly key: string; readonly schema: z
    *  equal the readable snapshot already stored is held and never written, so a refresh of an unchanged catalog
    *  neither rewrites the snapshot nor wakes what reads the store. The snapshot's own age still bounds this: past
    *  the ceiling the stored copy is unreadable, so identical bytes are written again. */
-  const publish = async (value: T, startedAt: number): Promise<MirrorWarm<T>> => {
+  const publish = async (value: T, startedAt: number, current: (() => Promise<boolean>) | undefined): Promise<MirrorWarm<T>> => {
     if (epoch !== startedAt) {
+      return { ok: true, value };
+    }
+    // Every later step re-reads the epoch, so a replace that rotates after this read is caught by its invalidate.
+    if (current !== undefined && !(await current())) {
+      deps.addSpanEvent?.("cache.warm", { cache: key, outcome: "superseded" });
       return { ok: true, value };
     }
     const at = deps.now();
@@ -102,7 +110,11 @@ export function createMirror<T>(args: { readonly key: string; readonly schema: z
     return { ok: true, value };
   };
 
-  const warmOnce = async (fetch: () => Promise<MirrorFetch<T>>, secrets: ProviderScrubSet): Promise<MirrorWarm<T>> => {
+  const warmOnce = async (
+    fetch: () => Promise<MirrorFetch<T>>,
+    secrets: ProviderScrubSet,
+    current: (() => Promise<boolean>) | undefined,
+  ): Promise<MirrorWarm<T>> => {
     const startedAt = epoch;
     // the failure is warned (`deps.warn` below) and returned as `{ ok: false, reason }`, which the model-list read reports as `listed: false` and the resolve degrades on; `failed` holds it so a burst shares it.
     // Ends if a caller needs a throw.
@@ -116,7 +128,7 @@ export function createMirror<T>(args: { readonly key: string; readonly schema: z
       }
       const fetched = await fetch();
       if ("complete" in fetched) {
-        return await publish(fetched.complete, startedAt);
+        return await publish(fetched.complete, startedAt, current);
       }
       deps.addSpanEvent?.("cache.warm", { cache: key, outcome: "partial" });
       const reason = scrubbedReason(fetched.reason, secrets);
@@ -163,7 +175,7 @@ export function createMirror<T>(args: { readonly key: string; readonly schema: z
       // The next warm must fetch under the new epoch, not coalesce onto a warm that will not publish.
       inFlight = null;
     },
-    warm: async (fetch, secrets): Promise<MirrorWarm<T>> => {
+    warm: async (fetch, secrets, current): Promise<MirrorWarm<T>> => {
       const hit = get();
       if (hit !== null) {
         deps.addSpanEvent?.("cache.hit", { cache: key });
@@ -178,7 +190,7 @@ export function createMirror<T>(args: { readonly key: string; readonly schema: z
         deps.addSpanEvent?.("cache.warm.coalesced", { cache: key });
         return await inFlight;
       }
-      const run: Promise<MirrorWarm<T>> = warmOnce(fetch, secrets).finally(() => {
+      const run: Promise<MirrorWarm<T>> = warmOnce(fetch, secrets, current).finally(() => {
         if (inFlight === run) {
           inFlight = null;
         }

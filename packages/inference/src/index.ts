@@ -298,7 +298,9 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
       ? undefined
       : agentSdkMirror(ownerId, credentialId);
   /** Forget one key's catalog in memory and in the store. The mirror is invalidated first and kept, so a warm in flight
-   *  for the old secret cannot publish after the delete, and the next read asks the new secret without the snapshot. */
+   *  for the old secret cannot publish after the delete, and the next read asks the new secret without the snapshot. A
+   *  warm that read the old secret and starts after the release is dropped by the secret check in
+   *  {@link warmAgentSdkCatalog}. */
   const releaseAgentSdkCatalog = async (ownerId: UserId, credentialId: UserCredentialId): Promise<void> => {
     const key = agentSdkCatalogKey(ownerId, credentialId);
     agentSdkMirrors.get(key)?.invalidate();
@@ -529,9 +531,14 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
     }
     const secrets = resolvedScrubSet({ credential: identity.credential, transport: null });
     const listModels = (): Promise<AgentSdkModel[]> => agentSdkBackend.catalog(identity, sharedWarmSignal());
-    const mirror = agentSdkCatalog({ ownerId: identity.ownerId, provider: identity.provider, credentialId: identity.credential.credentialId });
+    const { credentialId } = identity.credential;
+    const mirror = agentSdkCatalog({ ownerId: identity.ownerId, provider: identity.provider, credentialId });
     if (mirror !== undefined) {
-      return await mirror.warm(async () => ({ complete: await listModels() }), secrets);
+      // The secret is the key's version: the key is re-read through the credentials door and compared in memory, so no
+      // stamp or hash of it is held, logged or stored. A key that no longer resolves throws into the warm's failure.
+      const listedWithCurrentSecret = async (): Promise<boolean> =>
+        (await deps.resolveCredential({ credentialId, ownerId: identity.ownerId, providerId: identity.provider.id })).secret === identity.credential.secret;
+      return await mirror.warm(async () => ({ complete: await listModels() }), secrets, listedWithCurrentSecret);
     }
     // No sign-in scope: no key, or a sign-in the wire refuses. The spawn states that refusal, and nothing is held for it.
     try {
