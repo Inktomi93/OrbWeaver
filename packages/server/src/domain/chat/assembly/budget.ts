@@ -23,6 +23,7 @@ import type {
 } from "@orb/contracts/chat";
 import { ASSEMBLY_SOURCES } from "@orb/contracts/chat";
 import type { PromptSection } from "@orb/contracts/preset";
+import type { TokenCountMechanism } from "@orb/kit/tokens";
 import { estimateTokens } from "@orb/kit/tokens";
 import type { AssemblySlice, HistoryBudgetInput } from "../contract/results.ts";
 
@@ -223,6 +224,8 @@ export function buildAssemblyBudget(args: {
   /** The ceiling came from a GUESSED model window (`capability.context.windowEstimated`) — carried through so
    *  the surface can refuse to draw a ratio against it. */
   readonly ceilingEstimated: boolean;
+  /** How the fit counted the history row, from the same counter the next turn's fit uses. */
+  readonly countMechanism: TokenCountMechanism;
 }): AssemblyBudgetPreview {
   const bySource = new Map<AssemblySource, AssemblySlice[]>();
   for (const slice of args.slices) {
@@ -258,6 +261,7 @@ export function buildAssemblyBudget(args: {
     reserveOutputTokens: args.reserveOutputTokens,
     limit: args.limit,
     ceilingEstimated: args.ceilingEstimated,
+    countMechanism: args.countMechanism,
     totalTokens: sources.reduce((sum, s) => sum + s.tokens, 0),
     sources,
     sections: buildSectionCosts({ sections: args.sections, slices: args.slices, history: args.history }),

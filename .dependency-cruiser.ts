@@ -809,6 +809,8 @@ const TEST_CONSTANT_HOMES = {
     "characterRefusalCopy: the copy a coded character refusal raises, which a notice case reads its expected toast from",
   "packages/client/src/features/chat/lib/warning-notice.ts":
     "warningNotice: the notice each chat warning code raises, which a notice case reads its expected toast from",
+  "packages/client/src/features/chat/lib/context-room.ts":
+    "contextFitLabel, countName and countGloss: the words the divider's budget line and the Preview tab name a count's mechanism by, which the readout cases read their expected text from",
   "packages/client/src/features/chat/lib/regex-stop-copy.ts":
     "the On screen roster's marks and reasons for a script this browser stopped or a server pass skipped",
   "packages/client/src/features/config/lib/config-copy.ts": "CONFIG_SECTION_LABEL: the settings section labels",

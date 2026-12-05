@@ -31,7 +31,7 @@ import type { ReactElement } from "react";
 import { ContextTabBody, QueryBoundary } from "#components";
 import { QueryErrorState, SkeletonRows, useSuspenseQueries, useTRPC } from "#data";
 import { viewerTimeZone } from "#lib";
-import { limitOutgrownByReply, noRoomLine, roomExplainer } from "../lib/context-room.ts";
+import { countGloss, limitOutgrownByReply, noRoomLine, roomExplainer } from "../lib/context-room.ts";
 import { AssemblyPreviewDiagnostics } from "./assembly-preview-diagnostics.tsx";
 
 export interface AssemblyPreviewPanelProps {
@@ -153,6 +153,7 @@ function ContextBudget({ budget }: { readonly budget: AssemblyBudgetPreview }): 
         </Row>
         <SegmentBar segments={segments} {...(roomKnown ? { total: budget.ceilingTokens } : {})} />
         {budgetGloss(budget, roomKnown)}
+        <Text voice="gloss">{countGloss(budget.countMechanism)}</Text>
       </Stack>
     </Card>
   );

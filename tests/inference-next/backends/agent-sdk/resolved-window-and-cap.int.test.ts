@@ -91,7 +91,7 @@ test("native compaction runs at the preset's Max context when it fits the window
 test("native compaction clamps a Max context past the window to the window and warns with the figure that ran", async () => {
   const turn = await turnOn({ maxContextTokens: OVER_WINDOW, compaction: AUTO }, STATED);
   expect(requestOf(turn)["maxContextTokens"]).toBe(CAPABILITY_WINDOW);
-  expect(clampsOf(turn)).toMatchObject([{ appliedWindow: CAPABILITY_WINDOW }]);
+  expect(clampsOf(turn)).toMatchObject([{ askedWindow: OVER_WINDOW, appliedWindow: CAPABILITY_WINDOW }]);
 });
 
 test("native compaction with no Max context runs at the resolved window", async () => {
