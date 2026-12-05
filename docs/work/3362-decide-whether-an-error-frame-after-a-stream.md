@@ -1,13 +1,13 @@
 ---
 kind: decision
 status: open
-updated: 2026-12-01
+updated: 2026-12-05
 priority: P3
 challenge: SS
 scores: 2,2,2,1,1
 override: SS
 area: inference
-plan: cross-surface-consistency
+plan: model-facts
 ---
 
 # Decide whether an error frame after a stream has begun may revoke a key

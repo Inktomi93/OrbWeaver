@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-05
 priority: P3
 challenge: C
 scores: 1,1,0,0,1
 area: tests
+plan: model-facts
 ---
 
 # The sampler coverage guard asserts each provider's exact sampler set

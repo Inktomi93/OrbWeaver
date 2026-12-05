@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-05
 priority: P3
 challenge: B
 scores: 2,1,1,2,1
 area: connection
+plan: model-facts
 ---
 
 # The role readout keeps showing stated facts after a turn warms the row

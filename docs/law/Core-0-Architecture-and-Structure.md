@@ -22,10 +22,12 @@ boundaries are physics, not policy.
 2. **`#` intra-package, packages cross-package, zero `paths` aliases.** Native Node subpath imports
    (`#domain`, `#primitives`, …) inside a package; workspace package names across packages. **No tsconfig
    `paths`** anywhere (that was neo-tavern's `@/` shadcn tax). One resolution model, all native.
-   Another module is entered only through its front door, `#<module>`. `#src/<path>` names a file in the
+   An aliased import enters another module only through its front door, `#<module>`. `#src/<path>` names a file in the
    importer's own module and never crosses into another one. A file directly under a grouping directory is its
    own module, and `#src/<file>` is its front door. Inside a package's `src`, a parent-relative import climbs at most one
-   directory; a target outside `src` is outside this rule. Dep-cruiser `package-parent-climb` refuses a deeper
+   directory, and that one climb may reach a sibling module's internal file: a module's `index.ts` is a door, not a
+   wall (`docs/law/inference-model-facts-detail.md`, "The package layout and the gates it must satisfy"). A target
+   outside `src` is outside this rule. Dep-cruiser `package-parent-climb` refuses a deeper
    climb, and `package-subpath-crossing` refuses a subpath import into another module's internals.
 3. **Name by role; no `_` junk drawers.** Folders are named for what they are (`foundation`, `infra`,
    `primitives`, `contract`, `query`, `http`). Only the `@orb/kit` package is called `kit`; a package-local

@@ -13,7 +13,7 @@ plan: model-facts
 
 ## What
 
-packages/contracts/src/inference/capability/reads.ts exports requireGenerationCapability, which throws a plain Error when a capability has no generation half; packages/inference/src/contract/resolved.ts exports generationOf, the one generation read every inference runner now calls. The preset resolver in packages/server/src/domain/preset/verbs/resolve-effective.ts calls the contracts copy.
+`packages/contracts/src/inference/capability/reads.ts` exports `requireGenerationRead`, built on a private `requireGenerationCapability` that throws a plain `Error` when a capability has no generation half. `packages/inference/src/contract/resolved.ts` exports `generationOf`, which throws `ProviderError`, and `generationReadOf`, a third read. The preset resolver in `packages/server/src/domain/preset/verbs/resolve-effective.ts` calls the contracts read. Neither file header names the other.
 
 ## Why
 

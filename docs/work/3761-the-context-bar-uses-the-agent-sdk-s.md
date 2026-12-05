@@ -1,18 +1,19 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-05
 priority: P3
 challenge: B
 scores: 3,2,1,1,1
 area: chat
+plan: model-facts
 ---
 
 # The context bar uses the agent SDK's real context fill
 
 ## What
 
-The context bar (packages/client/src/features/chat/lib/context-room.ts) runs on the app's token estimate. On a Claude subscription turn the agent SDK reports the real fill through probeContextUsage (packages/inference/src/backends/agent-sdk/runner.ts), and it only reaches a log line.
+The context bar (`packages/client/src/features/chat/lib/context-room.ts`) runs on the app's token estimate. On a Claude subscription turn the agent SDK reports the real fill through `probeContextUsage` (`packages/inference/src/backends/agent-sdk/runner.ts`), and it already rides `ChatResult.contextUsage` (`packages/inference/src/contract/chat.ts`), but no server or client code reads that field.
 
 ## Why
 

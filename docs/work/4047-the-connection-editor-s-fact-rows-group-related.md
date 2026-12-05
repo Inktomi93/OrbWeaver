@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-05
 priority: P3
 challenge: B
 scores: 2,1,1,2,2
 area: client
+plan: model-facts
 ---
 
 # The connection editor's fact rows group related settings and point at their fix

@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-05
 priority: P3
 challenge: B
 scores: 2,1,2,2,1
 area: connections
+plan: model-facts
 ---
 
 # llama-swap detection review follow-ups: opted-out rows, one readiness check per request, the editor's wording and mutant gaps

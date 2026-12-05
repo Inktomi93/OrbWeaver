@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-05
 priority: P3
 challenge: B
 scores: 1,2,2,1,1
 area: server
+plan: model-facts
 ---
 
 # An aborted reply records no spend for the output the provider billed

@@ -6,6 +6,7 @@ priority: P3
 challenge: C
 scores: 1,1,1,1,1
 area: tooling
+plan: model-facts
 ---
 
 # The blind-catch rule skips three packages

@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-05
 priority: P3
 challenge: B
 scores: 1,1,1,2,2
 area: client
+plan: model-facts
 ---
 
 # The image-only badge says the model serves no chat
