@@ -13,6 +13,7 @@
 // hoists the leading system block out of `messages[]`, so the openai-compat transport's plan-index walk
 // would not align here even if the block were legal.)
 
+import type { AnthropicLanguageModelOptions, AnthropicSystemMessageProviderOptions } from "@ai-sdk/anthropic";
 import type { JSONObject, LanguageModelV4CallOptions, SharedV4Headers, SharedV4ProviderOptions } from "@ai-sdk/provider";
 import type { GenerationCapability, ResolvedWarning, ResponseCache } from "@orb/contracts/inference";
 import { acceptsTurnScopedSystem } from "@orb/contracts/inference";
@@ -64,15 +65,14 @@ function rowOptionsFor(generation: GenerationCapability, warnings: ResolvedWarni
     if (meta === undefined) {
       return;
     }
-    const options: JSONObject = {};
-    if (row.role === "system" && meta.clearAt !== undefined) {
-      if (acceptsTurnScopedSystem(generation)) {
-        options["clearAt"] = meta.clearAt;
-      } else {
-        warnings.push({ code: "dynamic_context_demoted", message: "clearAt ignored: the curated row does not advertise the clear-at beta for this model" });
-      }
+    if (row.role !== "system" || meta.clearAt === undefined) {
+      return;
     }
-    return Object.keys(options).length > 0 ? { [ANTHROPIC_KEY]: options } : undefined;
+    if (!acceptsTurnScopedSystem(generation)) {
+      warnings.push({ code: "dynamic_context_demoted", message: "clearAt ignored: the curated row does not advertise the clear-at beta for this model" });
+      return;
+    }
+    return { [ANTHROPIC_KEY]: { clearAt: meta.clearAt } satisfies AnthropicSystemMessageProviderOptions };
   };
 }
 
@@ -125,13 +125,13 @@ function raiseThinkingDrops(log: ProviderLogger, drain: StreamDrain, turnId: str
  *  5m tool marker ahead of a 1h system or history marker is exactly the order the API forbids. */
 function toolCacheOptions(generation: GenerationCapability, cachePlan: ExplicitCachePlan | null, hasTools: boolean): SharedV4ProviderOptions | undefined {
   return hasTools && cachePlan !== null && generation.turns?.explicitPromptCache === true
-    ? { [ANTHROPIC_KEY]: { cacheControl: { ...cachePlan.directive } } }
+    ? { [ANTHROPIC_KEY]: { cacheControl: { ...cachePlan.directive } } satisfies AnthropicLanguageModelOptions }
     : undefined;
 }
 
 /** How the SDK carries a planned payload: `outputFormat` (`output_config.format`) for a native format, so the SDK
  *  never picks a vehicle itself, and one call with parallel use off for a tool vehicle. */
-function anthropicStructuredOptions(plan: StructuredPlan): JSONObject {
+function anthropicStructuredOptions(plan: StructuredPlan): Pick<AnthropicLanguageModelOptions, "structuredOutputMode" | "disableParallelToolUse"> {
   const vehicle = plan.responseFormat?.vehicle;
   if (vehicle === undefined) {
     return {};
@@ -159,10 +159,7 @@ function anthropicOptions(
   if (knobs.verbosity !== undefined) {
     warnings.push({ code: "verbosity_dropped", message: "verbosity ignored: the anthropic wire has no verbosity field" });
   }
-  const anthropic: JSONObject = {
-    // The allowlisted `extras` slice FIRST, so nothing a connection declares can displace a modelled
-    // knob below it (D311: a row with no custom body keeps an allowlist that excludes every modelled key).
-    ...anthropicExtras(req.connection, warnings),
+  const modelled = {
     ...(model.automaticCache === null ? {} : { cacheControl: { ...model.automaticCache.directive } }),
     // `sendReasoning` is deliberately NOT spelled: the SDK defaults it to true (`@ai-sdk/anthropic@4.0.85`'s
     // `convertToAnthropicPrompt`), and the replayed-thinking cases in
@@ -171,6 +168,12 @@ function anthropicOptions(
     ...(effort !== undefined ? { effort } : {}),
     ...(turn.tools.parallelOff ? { disableParallelToolUse: true } : {}),
     ...anthropicStructuredOptions(plan),
+  } satisfies AnthropicLanguageModelOptions;
+  const anthropic: JSONObject = {
+    // The allowlisted `extras` slice FIRST, so nothing a connection declares can displace a modelled
+    // knob below it (D311: a row with no custom body keeps an allowlist that excludes every modelled key).
+    ...anthropicExtras(req.connection, warnings),
+    ...modelled,
   };
   return {
     ...standardSampling(

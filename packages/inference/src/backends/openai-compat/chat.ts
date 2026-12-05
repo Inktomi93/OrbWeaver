@@ -6,7 +6,10 @@
 // openrouter mandatory-reasoning strip-and-replay-once ride `runWithPreCommitRetry`; every degrade is a
 // `warning` event (D41).
 
+import type { OpenAILanguageModelChatOptions } from "@ai-sdk/openai";
+import type { OpenAICompatibleLanguageModelChatOptions } from "@ai-sdk/openai-compatible";
 import type { JSONObject, LanguageModelV4CallOptions, SharedV4Headers, SharedV4ProviderOptions } from "@ai-sdk/provider";
+import type { OpenRouterProviderOptions } from "@openrouter/ai-sdk-provider";
 import type { CachePolicy, Dialect, GenerationCapability, ResolvedWarning, ResponseCache } from "@orb/contracts/inference";
 import { cacheMinTokensOf, DEFAULT_ATTACHMENT_QUALITY } from "@orb/contracts/inference";
 import type { EffortLevel } from "@orb/contracts/preset";
@@ -197,10 +200,13 @@ function openAiCompatibleShape(turn: TurnKnobs<CompatibleSpelling>, key: string)
   const strict = plannedStrict(turn.plan);
   const providerOptions: SharedV4ProviderOptions = {
     [key]: {
+      // The row's own sampler and budget spellings ride beside the typed options; the SDK spreads them into the body.
       ...sampling.body,
       ...budget,
-      ...(knobs.verbosity !== undefined ? { textVerbosity: knobs.verbosity } : {}),
-      ...(strict !== undefined ? { strictJsonSchema: strict } : {}),
+      ...({
+        ...(knobs.verbosity !== undefined ? { textVerbosity: knobs.verbosity } : {}),
+        ...(strict !== undefined ? { strictJsonSchema: strict } : {}),
+      } satisfies OpenAICompatibleLanguageModelChatOptions),
     },
   };
   return {
@@ -239,7 +245,7 @@ function openAiNativeShape(turn: TurnKnobs<CompatibleSpelling>, implicit: Implic
       ...(implicit.key === null ? {} : { promptCacheKey: implicit.key }),
       ...(implicit.breakpoint === null ? {} : { promptCacheOptions: implicit.breakpoint }),
       ...(implicit.retention === null ? {} : { promptCacheRetention: implicit.retention }),
-    },
+    } satisfies OpenAILanguageModelChatOptions,
   };
   return {
     options: {
@@ -437,8 +443,10 @@ function openRouterShape(req: OpenAiCompatChatRequest, turn: TurnKnobs<OpenRoute
       : { id: CONTEXT_COMPRESSION_PLUGIN, enabled: false };
   const providerOptions: SharedV4ProviderOptions = {
     [OPENROUTER_KEY]: {
+      // The reasoning block stays outside the bound subset: it sends `max`, which the SDK type lacks and its model
+      // spreads into the body unvalidated (see `openRouterBlock`).
       ...(includeReasoning && turn.reasoning.block !== undefined ? { reasoning: { ...turn.reasoning.block } } : {}),
-      ...(models !== undefined ? { models: [...models] } : {}),
+      ...((models !== undefined ? { models: [...models] } : {}) satisfies OpenRouterProviderOptions),
     },
   };
   return {

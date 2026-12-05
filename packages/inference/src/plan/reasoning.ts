@@ -14,6 +14,7 @@ import {
   reasoningOffModeOf,
   reasoningReplayOf,
   survivesPrefixEdit,
+  WARNING_CODE,
   WIRES_ADDING_THINKING_BUDGET,
   WIRES_REQUIRING_OUTPUT_CAP,
 } from "@orb/contracts/inference";
@@ -36,7 +37,7 @@ import type {
   ReasoningTrait,
   ReasoningWord,
 } from "../contract/compose.ts";
-import { ANTHROPIC_EFFORTS, OPENROUTER_BUDGET_KEY } from "../contract/compose.ts";
+import { ANTHROPIC_EFFORTS, GOOGLE_THINKING_LEVEL, OPENROUTER_BUDGET_KEY } from "../contract/compose.ts";
 import type { ResolvedChatKnobs, ResolvedReasoning } from "../contract/resolve.ts";
 import { ADAPTIVE_DEFAULT_EFFORT } from "../contract/resolve.ts";
 import type { Resolved } from "../contract/resolved.ts";
@@ -689,7 +690,18 @@ function googleSpelling(args: SpellArgs): Spelled<"google-generative-ai"> {
   if (resolved.mode === "budget") {
     return { spelling: spell({ includeThoughts: true, thinkingBudget: resolved.budgetTokens ?? -1 }), trait: "manual-budget" };
   }
-  return { spelling: spell({ includeThoughts: true, ...(resolved.effort === undefined ? {} : { thinkingLevel: resolved.effort }) }), trait: "on" };
+  const effort = resolved.effort;
+  if (effort === undefined) {
+    return { spelling: spell({ includeThoughts: true }), trait: "on" };
+  }
+  const thinkingLevel = GOOGLE_THINKING_LEVEL[effort];
+  if (thinkingLevel !== effort) {
+    args.warnings.push({
+      code: WARNING_CODE.effortDropped,
+      message: `turn effort "${effort}" sent as "${thinkingLevel}": Gemini thinks at minimal | low | medium | high`,
+    });
+  }
+  return { spelling: spell({ includeThoughts: true, thinkingLevel }), trait: "on" };
 }
 
 // The Agent SDK's effort vocabulary: `minimal` rides as `low`.

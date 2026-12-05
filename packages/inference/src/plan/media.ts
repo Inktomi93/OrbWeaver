@@ -6,6 +6,7 @@
 // wire's own channel, dropped with the primary source that shows the wire has no channel for it, or refused. It is total
 // over the request's fields, so a new field fails `tsc` until every wire names it, and a new wire fails the `Record`.
 
+import type { GoogleLanguageModelOptions } from "@ai-sdk/google";
 import { IMAGE_EDIT_REFERENCES_MAX } from "@orb/contracts/imagery";
 import type { IMAGE_ARMS, ImageSizeTier, ResolvedWarning, TokenDetails, TokenUsage } from "@orb/contracts/inference";
 import { acceptsImageEdit, IMAGE_SIZE_TIER_EDGE, WARNING_CODE } from "@orb/contracts/inference";
@@ -114,9 +115,34 @@ const DEFAULT_N = 1;
 type AspectRatio = NonNullable<ImageGenerateRequest["aspectRatio"]>;
 type PixelSize = `${number}x${number}`;
 
+/** The aspect ratios `@ai-sdk/google` takes. */
+type GoogleAspectRatio = NonNullable<NonNullable<GoogleLanguageModelOptions["imageConfig"]>["aspectRatio"]>;
+
+// A total record over the SDK's ratios, so a ratio it adds or drops fails `tsc` here.
+const GOOGLE_ASPECT_RATIOS: Readonly<Record<GoogleAspectRatio, true>> = {
+  "1:1": true,
+  "2:3": true,
+  "3:2": true,
+  "3:4": true,
+  "4:3": true,
+  "4:5": true,
+  "5:4": true,
+  "9:16": true,
+  "16:9": true,
+  "21:9": true,
+  "1:8": true,
+  "8:1": true,
+  "1:4": true,
+  "4:1": true,
+};
+
+function isGoogleAspectRatio(ratio: string): ratio is GoogleAspectRatio {
+  return Object.hasOwn(GOOGLE_ASPECT_RATIOS, ratio);
+}
+
 /** Google's `imageConfig`: the ratio asked or the one a pixel size has, and the size tier nearest that size. */
 interface GoogleImageConfig {
-  readonly aspectRatio: AspectRatio;
+  readonly aspectRatio: GoogleAspectRatio;
   readonly imageSize?: ImageSizeTier;
 }
 
@@ -221,7 +247,7 @@ export const OPENAI_COMPAT_IMAGES: ImageBackend<OpenAiCompatImagePlan> = {
 /** The Google backend's one wire. */
 export const GOOGLE_IMAGES: ImageBackend<GoogleImagePlan> = {
   wireOf: () => "google",
-  spell: (wire, common, input) => ({ ok: true, wire, ...common, ...googleSpelling(input) }),
+  spell: (wire, common, input) => ({ ok: true, wire, ...common, ...googleSpelling(input, common.warnings) }),
 };
 
 type Refusals = { cause: ImageRefusalCause; message: string }[];
@@ -379,12 +405,22 @@ function imagesSpelling({ req, ratio }: SpellingInput, editing: boolean): WireSp
   };
 }
 
-function googleSpelling({ req, ratio, tiers }: SpellingInput): WireSpellings["google"] {
+/** A ratio the SDK does not take is dropped with a warning: the SDK would refuse the whole request before it left. */
+function googleSpelling({ req, ratio, tiers }: SpellingInput, warnings: readonly ResolvedWarning[]): WireSpellings["google"] & Pick<PlanCommon, "warnings"> {
   if (ratio === undefined) {
-    return {};
+    return { warnings };
+  }
+  if (!isGoogleAspectRatio(ratio)) {
+    const dropped: ResolvedWarning = {
+      code: WARNING_CODE.imageFeatureDropped,
+      message: `${req.connection.model}: Gemini takes no ${ratio} aspect ratio; aspectRatio was ignored`,
+      field: "aspectRatio",
+      value: ratio,
+    };
+    return { warnings: [...warnings, dropped] };
   }
   const imageSize = nearestTier(req.size, tiers);
-  return { imageConfig: imageSize === undefined ? { aspectRatio: ratio } : { aspectRatio: ratio, imageSize } };
+  return { imageConfig: imageSize === undefined ? { aspectRatio: ratio } : { aspectRatio: ratio, imageSize }, warnings };
 }
 
 /** The plan a backend sends, or a typed refusal naming every reason before any byte goes out. */

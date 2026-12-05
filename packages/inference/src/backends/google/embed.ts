@@ -1,5 +1,5 @@
 import type { GoogleEmbeddingModelOptions } from "@ai-sdk/google";
-import type { EmbeddingModelV4, EmbeddingModelV4Result, JSONObject } from "@ai-sdk/provider";
+import type { EmbeddingModelV4, EmbeddingModelV4Result } from "@ai-sdk/provider";
 import type { EmbeddingCapability } from "@orb/contracts/inference";
 import { canEmbedImages } from "@orb/contracts/inference";
 import type { EmbedResult, ImageEmbedResult } from "@orb/contracts/providers";
@@ -122,10 +122,10 @@ async function observeGoogleBatch(req: EmbedRequest, batch: readonly KeptInput[]
 async function runBatches(model: EmbeddingModelV4, req: EmbedRequest, kept: readonly KeptInput[], context: BatchContext): Promise<void> {
   const { capability, dimension } = context;
   const limit = (await Promise.resolve(model.maxEmbeddingsPerCall)) ?? kept.length;
-  const options: JSONObject = {
+  const options = {
     ...(capability.mrl ? { outputDimensionality: dimension } : {}),
     ...(capability.retrievalTaskType === true ? { taskType: req.inputType === "query" ? "RETRIEVAL_QUERY" : "RETRIEVAL_DOCUMENT" } : {}),
-  };
+  } satisfies GoogleEmbeddingModelOptions;
   for (let start = 0; start < kept.length; start += limit) {
     const batch = kept.slice(start, start + limit);
     const idle = turnAbortSignal(req.signal, embedRequestTimeoutMs(req.connection.features), context.scheduleTimeout);

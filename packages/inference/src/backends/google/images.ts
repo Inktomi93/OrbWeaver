@@ -1,6 +1,7 @@
 // The `generateImage` task on the Google wire. The image planner (`plan/media.ts`) spells the request; this file sends it
 // as a generate-content call asking for an image response, with the plan's `imageConfig` merged over the connection's own.
 
+import type { GoogleLanguageModelOptions } from "@ai-sdk/google";
 import type { JSONObject, JSONValue, LanguageModelV4GenerateResult } from "@ai-sdk/provider";
 import type { GenerationUsage } from "@orb/contracts/inference";
 import type { GoogleBackendDeps, ImageGenerateRequest, ImageGenerateResult } from "#contract";
@@ -38,7 +39,7 @@ function imageConfigOf(plan: GoogleImagePlan, extra: JSONValue | undefined): JSO
   if (plan.imageConfig === undefined) {
     return undefined;
   }
-  return { ...(isJsonObject(extra) ? extra : {}), ...plan.imageConfig };
+  return { ...(isJsonObject(extra) ? extra : {}), ...(plan.imageConfig satisfies GoogleLanguageModelOptions["imageConfig"]) };
 }
 
 export async function runGoogleGenerateImage(req: ImageGenerateRequest, deps: GoogleBackendDeps): Promise<ImageGenerateResult> {
@@ -59,7 +60,7 @@ export async function runGoogleGenerateImage(req: ImageGenerateRequest, deps: Go
         providerOptions: {
           [GOOGLE_KEY]: {
             ...extras,
-            responseModalities: ["TEXT", "IMAGE"],
+            ...({ responseModalities: ["TEXT", "IMAGE"] } satisfies GoogleLanguageModelOptions),
             ...(imageConfig === undefined ? {} : { imageConfig }),
           },
         },

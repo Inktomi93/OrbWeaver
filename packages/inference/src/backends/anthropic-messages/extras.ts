@@ -36,15 +36,15 @@
 // (`packages/server/src/domain/chat/verbs/compaction.ts`) stays the only context-edit mechanism the wire runs.
 
 import { createHash } from "node:crypto";
+import type { AnthropicLanguageModelOptions } from "@ai-sdk/anthropic";
 import type { JSONObject } from "@ai-sdk/provider";
 import type { ResolvedWarning } from "@orb/contracts/inference";
 import type { UserId } from "@orb/kit/ids";
 import { z } from "zod";
 import type { Resolved } from "#contract";
 
-/** The keys a connection's `extras` may carry on this wire, each validated against the
- *  `anthropicLanguageModelOptions` shape (`@ai-sdk/anthropic@4.0.85`). Open enums stay `z.string()` where the dist
- *  models an open one and are pinned where it models a closed one. */
+/** The keys a connection's `extras` may carry on this wire. Each schema's output is bound to the SDK's own option type,
+ *  so a key the SDK renames or a value it narrows fails `tsc`. */
 const ANTHROPIC_EXTRAS_SCHEMAS = {
   /** `fast | standard` — the latency/price tier. */
   speed: z.enum(["fast", "standard"]),
@@ -52,7 +52,7 @@ const ANTHROPIC_EXTRAS_SCHEMAS = {
   inferenceGeo: z.enum(["us", "global"]),
   /** A token budget for a whole agentic TASK, which the API decrements across calls. */
   taskBudget: z.object({ type: z.literal("tokens"), total: z.number().int().positive(), remaining: z.number().int().nonnegative().optional() }).strip(),
-} as const;
+} as const satisfies { readonly [K in keyof AnthropicLanguageModelOptions]?: z.ZodType<NonNullable<AnthropicLanguageModelOptions[K]>> };
 
 function isExtrasKey(key: string): key is keyof typeof ANTHROPIC_EXTRAS_SCHEMAS {
   return Object.hasOwn(ANTHROPIC_EXTRAS_SCHEMAS, key);

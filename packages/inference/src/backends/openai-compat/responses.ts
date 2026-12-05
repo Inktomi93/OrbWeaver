@@ -13,6 +13,7 @@
 // serves this route), and the unmodelled sampler knobs — the Responses body models no `top_k`/`min_p`/
 // `logit_bias` arm, so each rides a loud `sampling_knob_dropped`.
 
+import type { OpenAILanguageModelResponsesOptions } from "@ai-sdk/openai";
 import type { LanguageModelV4CallOptions, SharedV4ProviderOptions } from "@ai-sdk/provider";
 import type { ResolvedWarning, ResponseCache } from "@orb/contracts/inference";
 import { DEFAULT_ATTACHMENT_QUALITY } from "@orb/contracts/inference";
@@ -85,7 +86,7 @@ function responsesOptions(turn: ResponsesTurn, promptCache: ImplicitPromptCacheF
       ...(promptCache.key === null ? {} : { promptCacheKey: promptCache.key }),
       ...(promptCache.breakpoint === null ? {} : { promptCacheOptions: promptCache.breakpoint }),
       ...(promptCache.retention === null ? {} : { promptCacheRetention: promptCache.retention }),
-    },
+    } satisfies OpenAILanguageModelResponsesOptions,
   };
   return {
     ...standardSampling(sampling, knobs.maxOutputTokens),

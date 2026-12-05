@@ -14,6 +14,7 @@
 // Empty inputs filter to `null` (the `EmbedResult` contract); vectors land L2-normalized (the same primitive
 // local-light uses — the local↔hosted swap needs byte-identical norms).
 
+import type { OpenAICompatibleEmbeddingModelOptions } from "@ai-sdk/openai-compatible";
 import type { EmbeddingModelV4, EmbeddingModelV4Result, JSONObject } from "@ai-sdk/provider";
 import type { EmbeddingBatchObservation } from "@orb/contracts/embeddings";
 import type { EmbeddingCapability } from "@orb/contracts/inference";
@@ -119,7 +120,7 @@ interface EmbedOnceArgs {
 }
 
 async function embedOnce(args: EmbedOnceArgs): Promise<EmbeddingModelV4Result> {
-  const options = (dims: number | undefined): JSONObject => (dims !== undefined ? { dimensions: dims } : {});
+  const options = (dims: number | undefined): JSONObject => (dims !== undefined ? { dimensions: dims } : {}) satisfies OpenAICompatibleEmbeddingModelOptions;
   const run = (dims: number | undefined): Promise<EmbeddingModelV4Result> =>
     Promise.resolve(args.model.doEmbed({ values: [...args.values], abortSignal: args.signal, providerOptions: { [args.key]: options(dims) } }));
   try {
