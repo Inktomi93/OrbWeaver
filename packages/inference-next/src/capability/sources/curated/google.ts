@@ -475,4 +475,20 @@ export const googleRows = [
       cite: "scripts/probes/gemini-capabilities/RESULTS.md: current OpenRouter endpoint rows advertise no parallel_tool_calls; default routing emitted two calls with the field false on both model ids. Strict parameter routing returned 404; the precise refusal wording is unclassified.",
     },
   },
+  {
+    match: { model: "^(models/)?gemini-3[-.]1-pro-preview(-customtools)?$", provider: "google", wire: "google-generative-ai" },
+    features: {
+      pricing: {
+        inputPerMTok: 2,
+        outputPerMTok: 12,
+        cacheReadPerMTok: 0.2,
+        tiers: [{ minPromptTokens: 200_000, inputPerMTok: 4, outputPerMTok: 18, cacheReadPerMTok: 0.4 }],
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-04",
+      cite: "https://ai.google.dev/gemini-api/docs/pricing#gemini-3.1-pro-preview, Standard paid tier per 1M tokens: input $2.00 and output $12.00 (thinking included) for prompts <= 200k tokens, $4.00 and $18.00 above; context caching $0.20 and $0.40 above; the page states the customtools id on the same row",
+    },
+  },
 ] as const satisfies readonly CapabilityOverrideInput[];

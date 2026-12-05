@@ -62,7 +62,7 @@ import { advertisedFromAgentSdk, agentSdkRowFor } from "../capability/sources/ad
 import { advertisedFromGoogle } from "../capability/sources/advertised/google.ts";
 import { advertisedFromOpenAiCompat, advertisedPricing, advertisedStatesInput } from "../capability/sources/advertised/openai-compat.ts";
 import { advertisedFromOpenRouter } from "../capability/sources/advertised/openrouter.ts";
-import { curatedKind, curatedRows } from "../capability/sources/curated/loader.ts";
+import { curatedKind, curatedPricing, curatedRows } from "../capability/sources/curated/loader.ts";
 import { measuredRows } from "../capability/sources/measured/loader.ts";
 import { synthesizeCapability } from "../capability/synthesize.ts";
 import type { Evidence, ServedWindow } from "../contract/capability.ts";
@@ -592,12 +592,13 @@ function connectionCapability(
           ),
         );
   // A hosted list's price feeds the cost estimate only where neither the row nor the user declared one. A router's
-  // own catalog prices its own route, steps included; no other route reads it.
+  // own catalog prices its own route, steps included; no other route reads it. A curated row's price stands below a
+  // list's own statement, as every curated fact does.
   const listedPricing =
     providerDialect(behaved) === "openrouter"
       ? catalogEntryPricing(ctx.openRouterCatalog.get()?.find((candidate) => candidate.id === model))
       : advertisedPricing(entry);
-  const pricing = features.pricing ?? listedPricing;
+  const pricing = features.pricing ?? listedPricing ?? curatedPricing(evidence.curated ?? []);
   return {
     wire,
     dialect,
