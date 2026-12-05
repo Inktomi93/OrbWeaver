@@ -21,7 +21,7 @@ import { jsonObjectSchema } from "@orb/kit/json";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
-import { openAiServer, recordRequest, warningCodes } from "@orb/testkit/node/helpers";
+import { openAiServer, recordRequest, vllmTokenizeResponse, warningCodes } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import { PROVIDER_CACHE_EVENT } from "#inference/backends/http/provider-log.ts";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
@@ -41,31 +41,17 @@ interface Sent {
   readonly receipts: readonly string[];
 }
 
-// A space-led word is one token; a bare leading word longer than four characters is two, as Qwen splits "waving"
-// into "w" + "aving" while " waving" is one token.
-const BARE_WORD_SPLIT_LENGTH = 4;
-
-function toyPieces(text: string): readonly string[] {
-  return text
-    .split(/(?= )/u)
-    .flatMap((piece, index) =>
-      index === 0 && !piece.startsWith(" ") && piece.length > BARE_WORD_SPLIT_LENGTH ? [piece.slice(0, 1), piece.slice(1)] : [piece],
-    );
-}
-
-function toyId(piece: string): number {
-  return Array.from(piece).reduce((sum, char) => sum + (char.codePointAt(0) ?? 0), 0);
-}
+/** What vLLM's `/tokenize` answers for a text: the toy tokenizer's pieces and ids, unless a case scripts its own ids. */
+type Tokenizer = (text: string) => readonly number[];
 
 /** The provider edge: vLLM's `/tokenize` answers from the toy tokenizer, every other request is the scripted chat. */
-function vllmEdge(chat: { readonly execute: typeof fetch }, tokenized: string[]): typeof fetch {
+function vllmEdge(chat: { readonly execute: typeof fetch }, tokenized: string[], tokenizer?: Tokenizer): typeof fetch {
   return async (input, init) => {
     const request = new Request(input, init);
     if (request.url.endsWith("/tokenize")) {
       const prompt = z.string().parse((await recordRequest(request)).body["prompt"]);
       tokenized.push(prompt);
-      const pieces = toyPieces(prompt);
-      return Response.json({ tokens: pieces.map(toyId), ["token_strs"]: pieces });
+      return vllmTokenizeResponse(prompt, tokenizer?.(prompt));
     }
     return chat.execute(request);
   };
@@ -83,11 +69,13 @@ async function send(
     readonly speakerNames?: readonly string[];
     /** Collects every text the turn asked the server to tokenize. */
     readonly tokenized?: string[];
+    /** The ids the server's tokenizer answers, where a case needs a split the toy tokenizer cannot make. */
+    readonly tokenizer?: Tokenizer;
   } = {},
 ): Promise<Sent> {
   const recorded: RecordedRequest[] = [];
   using server = openAiServer(recorded, () => ({}));
-  await using root = await createRuntimeRoot({ providerFetch: vllmEdge(server, options.tokenized ?? []), logLevel: "debug" });
+  await using root = await createRuntimeRoot({ providerFetch: vllmEdge(server, options.tokenized ?? [], options.tokenizer), logLevel: "debug" });
   const connection = await wireConnection(root, { ...row, task: "chat", providerId: row.providerId ?? "custom-openai", model: row.model ?? "shaping-model" });
   const turn = await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
@@ -925,6 +913,55 @@ test("a banned phrase on a row with no tokenize endpoint drops whole with the to
   expect(droppedPhraseCauses(unchecked.events)).toEqual(["tokenizer"]);
 });
 
+// The space-led form must start on another token than the bare phrase: a spaced form that begins on the same token is
+// the bare phrase again, banned only where no space precedes it.
+test("on stock vLLM a phrase whose space-led form starts on the bare phrase's own token is dropped, though the token counts agree", async () => {
+  const ids = new Map<string, readonly number[]>([
+    ["her spine", [1, 2]],
+    [" her spine", [1, 3]],
+    ["kept phrase", [10, 11]],
+    [" kept phrase", [12, 13]],
+  ]);
+  const sent = await send({ providerId: VLLM }, { params: { bannedStrings: ["her spine", "kept phrase"] }, tokenizer: (text) => ids.get(text) ?? [] });
+  expect(sent.body["bad_words"]).toEqual(["kept phrase"]);
+  const [dropped] = droppedPhraseWarnings(sent.events);
+  expect(dropped).toContain('"her spine"');
+  expect(dropped).not.toContain("kept phrase");
+  expect(droppedPhraseCounts(sent.events)).toEqual([{ dropped: 1, sent: 1 }]);
+  expect(droppedPhraseCauses(sent.events)).toEqual(["sequence"]);
+});
+
+test("on stock vLLM every phrase vLLM also bans mid-sentence rides bad_words, and a turn that drops none says nothing about the knob", async () => {
+  const sent = await send({ providerId: VLLM }, { params: { bannedStrings: ["her spine", "his gaze"] } });
+  expect(sent.body["bad_words"]).toEqual(["her spine", "his gaze"]);
+  expect(droppedPhraseWarnings(sent.events)).toEqual([]);
+  expect(droppedKnobs(sent.events)).toEqual([]);
+});
+
+// A `list` row, which a row names no other spelling for, takes the phrases whole under its own key: nothing to tokenize.
+test("a row that spells the phrase ban as a list sends every phrase whole and asks its server to tokenize nothing", async () => {
+  const phrases = ["her spine", "waving"];
+  for (const declaredFeatures of [{ detectServer: false }, { detectServer: false, bannedStrings: "list" }] as const satisfies readonly EndpointFeatures[]) {
+    const tokenized: string[] = [];
+    const sent = await send(
+      { capability: generationCapability({ sampling: { bannedStrings: true } }), declaredFeatures },
+      { params: { bannedStrings: phrases }, tokenized },
+    );
+    expect(sent.body["banned_strings"]).toEqual(phrases);
+    expect(tokenized).toEqual([]);
+    expect(droppedPhraseWarnings(sent.events)).toEqual([]);
+  }
+});
+
+test("a word-keyed logit bias on the vLLM envelope rides as its words' token ids beside the id keys, never as a word key", async () => {
+  const tokenized: string[] = [];
+  const sent = await send({ providerId: VLLM, declaredFeatures: ENVELOPE }, { params: { logitBias: { waving: -5, "42": 2 } }, tokenized });
+  // The toy tokenizer splits a bare "waving" into "w" (119) and "aving" (533), and the server's own bias takes ids only.
+  expect(tokenized).toEqual(["waving"]);
+  expect(sent.body["vllm_xargs"]).toEqual({ ["bias_token_ids"]: [42, 119, 533], ["bias_logprobs"]: [2, -5, -5] });
+  expect(sent.body).not.toHaveProperty("logit_bias");
+});
+
 const SLOP_FIELDS = ["slop_list", "slop_strength", "slop_allow"] as const;
 
 /** The knobs a turn reported it did not apply. */
@@ -983,6 +1020,26 @@ test("a metered row never sends the own-server fields, whatever its connection d
   }
   expect(warningCodes(metered.events)).toContain(WARNING_CODE.ownServerFeaturesIgnored);
   expect(warningCodes(control.events)).not.toContain(WARNING_CODE.ownServerFeaturesIgnored);
+});
+
+/** What each own-server notice on the turn names as ignored. */
+function ownServerNotices(events: readonly ChatEvent[]): string[] {
+  return events.flatMap((event) => (event.kind === "warning" && event.code === WARNING_CODE.ownServerFeaturesIgnored ? [event.message] : []));
+}
+
+test("a metered row's turn names only the own-server features its connection declared, and none when it declared none of them", async () => {
+  const openai = providerIdSchema.parse("openai");
+  const only = await send({ providerId: openai, capability: generationCapability(), declaredFeatures: { antislop: true } });
+  const [notice, ...more] = ownServerNotices(only.events);
+  expect(notice).toMatch(/^antislop ignored: /u);
+  expect(notice).not.toContain("samplerEnvelope");
+  expect(more).toEqual([]);
+
+  // Control: a declaration with no own-server feature on the same row raises nothing, so the notice above is the feature's.
+  const unrelated = await send({ providerId: openai, capability: generationCapability(), declaredFeatures: { requestTimeoutMs: 30_000 } });
+  expect(ownServerNotices(unrelated.events)).toEqual([]);
+  const undeclared = await send({ providerId: openai, capability: generationCapability() });
+  expect(ownServerNotices(undeclared.events)).toEqual([]);
 });
 
 test("a turn carrying a strict tool rides the row's beta route; without a beta path the same strict body rides the base", async () => {

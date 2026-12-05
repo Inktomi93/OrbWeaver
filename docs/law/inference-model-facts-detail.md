@@ -97,7 +97,7 @@ are the route's.
 
 | axis | capability | planner | request | reply | state |
 | - | - | - | - | - | - |
-| sampling | ranges + 33 `SamplerKnob` spellings | `packages/inference/src/plan/sampling.ts` above the knob stage: each api's carriage in one table, the row's body spelling, a drop warning for a sampler carried nowhere | the plan's writer, called once the tokenizer has resolved a word bias | — | 4675: 8 stated against 33 |
+| sampling | ranges + 33 `SamplerKnob` spellings | `packages/inference/src/plan/sampling.ts` above the knob stage: the carriage the resolved route entry states, the row's body spelling, a drop warning for a sampler carried nowhere | the plan's writer, called once the tokenizer has resolved a word bias | — | 4675: 8 stated against 33 |
 | tools | block + `SENDS_TOOLS` | `packages/inference/src/plan/tools.ts`: forced, `auto` or `none`, each demanded or a fallback (the withdrawal of an uncarried offered set is one), or the reason a forced choice has no tool to force; the structured planner carries the chosen choice | per api | normaliser | 4672: the api choice. Reasoning against a forced choice is a conflict row in `packages/inference/src/plan/compose.ts` |
 | two axes at once | — | **nobody** | — | — | 4669 must own it: `requiresReasoningOff` is the only link between tools and reasoning, and "a turn needing tools *and* a schema *and* a reasoning level" has no home |
 | token count | `features.tokenizeApi`, declared **server-level** though it is the route's | **none — a backend owns it** (`packages/inference/src/backends/openai-compat/tokens.ts:115`, reached from the history fit at `packages/server/src/domain/chat/engine/pipeline.ts`) | the route's `/tokenize` | — | 4686: the counter exists, in the wrong place and at the wrong level |
@@ -319,6 +319,8 @@ The plan's test section expects these cases.
 - Every planner returning a plan or named reasons, each wire's mapping pinned, and a new wire failing
   `tsc` in every `Record<Wire, …>`; a tool task on an OpenAI model that states tools only on Responses
   sending there.
+- Two servers on one wire and api that state different route features, each planner and backend giving
+  each its own answer; a vLLM-style row carrying its own-server samplers on every api it serves.
 - The record: mutual assignability for every block, one assertion per granularity class, and the
   runtime leaf walk. This names internal types that no door forwards, so it reaches them through the
   `TEST_CONSTANT_HOMES` row for `packages/inference/src/capability/record.ts`.
@@ -383,9 +385,9 @@ ignored two layers down.
 | `effectiveKnobReadings` | `packages/inference/src/resolve/effective-knobs.ts` | a knob stage that refuses nothing; the planner above it decides |
 | `effortWordOf` | `packages/inference/src/backends/wire/applied-effort.ts` | a read-back of a plan off a request; it proves a backend emitted what the planner chose |
 | tools | `packages/inference/src/plan/tools.ts` | the choice offered tools ride under, a forced choice's `auto` fallback, the one rule every wire answers tools its route cannot carry with (an offered set is withdrawn with a warning, a forced choice or terminal declarations are refused, both as `tools-uncarried-*` conflict rows), and the parallel tool-call switch with a per-wire row |
-| reasoning | `packages/inference/src/plan/reasoning.ts` | the reasoning policy; each wire spells it |
+| reasoning | `packages/inference/src/plan/reasoning.ts` | the reasoning policy; each route entry states its spelling, with the wire's as the default |
 | turns | `packages/inference/src/plan/turns.ts` | the prefill and beta path |
-| sampling | `packages/inference/src/plan/sampling.ts` | each api's carriage, the row's keys, envelope and stage order, and the drop warning |
+| sampling | `packages/inference/src/plan/sampling.ts` | the route entry's carriage, keys, envelope and stage order, and the drop warning |
 | token counting | `packages/inference/src/plan/tokens.ts` | the count plan; the backend that owns the route's `/tokenize` counts |
 | combining the axes | `packages/inference/src/plan/compose.ts` | the one composer; a turn needing several axes at once is composed there |
 
@@ -406,7 +408,7 @@ rethrows its refusal at disposal — so a case cannot pass by making a request t
 a spare reply cannot claim a request that did not. The three gates that forbid the alternatives are
 `CLOCK_SYNTAX`, `sole-env-reader` and `no-raw-egress`.
 
-**A change should be one edit.** Every wire difference is a table row, every axis is one file in
+**A change should be one edit.** A difference shared by every server on a wire is a table row, a difference one server states is a route feature or a curated row, every axis is one file in
 `plan/`, every leaf is one entry in the record, and a new capability leaf fails `tsc` until the
 record, the projection test and the client row agree. If a change needs two files in two areas, one of
 them is in the wrong place.

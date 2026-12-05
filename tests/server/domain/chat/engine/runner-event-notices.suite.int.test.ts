@@ -31,7 +31,7 @@ const billed = (model: string): Record<string, JsonValue> => ({
 
 const REFUSAL_DETAIL = { ["api_refusal_category"]: "cyber", ["api_refusal_explanation"]: "The request asked for a working exploit." };
 const FALLBACK_FRAME = {
-  slot: "bad-meta-fallback",
+  slot: "frame-1",
   frame: {
     type: "system",
     subtype: "model_refusal_fallback",
@@ -44,13 +44,13 @@ const FALLBACK_FRAME = {
   },
 };
 const NO_FALLBACK_FRAME = {
-  slot: "bad-meta-refusal",
+  slot: "frame-1",
   frame: { type: "system", subtype: "model_refusal_no_fallback", ["original_model"]: SDK_ROOM_MODEL, ["request_id"]: null, content: "", ...REFUSAL_DETAIL },
 };
 const AUTH_ERROR_TAIL = "was rejected by the account service";
 const DIAGNOSTIC_FRAMES = [
   {
-    slot: "bad-meta-compact",
+    slot: "frame-1",
     frame: {
       type: "system",
       subtype: "compact_boundary",
@@ -58,15 +58,15 @@ const DIAGNOSTIC_FRAMES = [
     },
   },
   {
-    slot: "bad-meta-retry",
+    slot: "frame-2",
     frame: { type: "system", subtype: "api_retry", error: "overloaded", attempt: 1, ["max_retries"]: 3, ["retry_delay_ms"]: 250, ["error_status"]: 529 },
   },
-  { slot: "bad-meta-status", frame: { type: "system", subtype: "status", status: "compacting", ["compact_result"]: "success" } },
+  { slot: "frame-3", frame: { type: "system", subtype: "status", status: "compacting", ["compact_result"]: "success" } },
   {
-    slot: "bad-meta-limit",
+    slot: "frame-4",
     frame: { type: "rate_limit_event", ["rate_limit_info"]: { status: "allowed_warning", utilization: 0.9, isUsingOverage: false, resetsAt: 1_900_000_000 } },
   },
-  { slot: "bad-meta-auth", frame: { type: "auth_status", isAuthenticating: false, output: [], error: `token ${SDK_ROOM_CREDENTIAL} ${AUTH_ERROR_TAIL}` } },
+  { slot: "frame-5", frame: { type: "auth_status", isAuthenticating: false, output: [], error: `token ${SDK_ROOM_CREDENTIAL} ${AUTH_ERROR_TAIL}` } },
 ];
 
 type Room = Awaited<ReturnType<typeof sdkRoom>>;

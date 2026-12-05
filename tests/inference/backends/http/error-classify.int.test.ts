@@ -7,7 +7,7 @@ import { APICallError, JSONParseError, TypeValidationError } from "@ai-sdk/provi
 import type { ProviderError } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import { assertSdkMessageRead } from "#inference/backends/agent-sdk/wire-read.ts";
-import { providerErrorFromHttp } from "#inference/backends/http/error-classify.ts";
+import { judgesTheKey, providerErrorFromHttp } from "#inference/backends/http/error-classify.ts";
 import { NO_PROVIDER_SECRETS } from "#inference/backends/http/sanitize.ts";
 
 /** llama.cpp's recorded refusal, served by llama-server 2026-02-21 (ggml-org/llama.cpp issue 19774; commits
@@ -76,6 +76,28 @@ test("a status field on an error the SDK did not throw is not a provider's statu
   // Positive control: the same status on the SDK's own failure is a rate limit.
   const sdk = providerErrorFromHttp(refused(429, { error: "slow down" }), "fixture", NO_PROVIDER_SECRETS);
   expect({ kind: sdk.kind, status: sdk.apiErrorStatus }).toEqual({ kind: "rate_limit", status: 429 });
+});
+
+/** OpenRouter's moderation refusal: a 403 whose `error.metadata.reasons` names what the guardrail flagged. */
+const OPENROUTER_MODERATION = {
+  error: {
+    code: 403,
+    message: 'openai/gpt-5 requires moderation on OpenRouter. Your input was flagged for "violence".',
+    metadata: { reasons: ["violence"], ["flagged_input"]: "a duel at dawn", ["provider_name"]: "OpenAI", ["model_slug"]: "openai/gpt-5" },
+  },
+};
+/** A plain credential 403: no moderation reasons, so the status is a verdict on the key. */
+const CREDENTIAL_FORBIDDEN = { error: { code: 403, message: "Key is disabled" } };
+
+test("a 403 whose body names moderation reasons stays a moderation refusal and strikes no key, and a plain 403 strikes", () => {
+  const moderated = providerErrorFromHttp(refused(403, OPENROUTER_MODERATION), "openrouter", NO_PROVIDER_SECRETS);
+  expect({ kind: moderated.kind, strikes: judgesTheKey(moderated, false) }).toEqual({ kind: "moderation", strikes: false });
+  // Positive control: the same status without reasons is a credential refusal, which the key check and a turn strike.
+  const credential = providerErrorFromHttp(refused(403, CREDENTIAL_FORBIDDEN), "openrouter", NO_PROVIDER_SECRETS);
+  expect({ kind: credential.kind, strikes: judgesTheKey(credential, false) }).toEqual({ kind: "auth_failed", strikes: true });
+  // An empty reasons list flags nothing.
+  const empty = { error: { ...OPENROUTER_MODERATION.error, metadata: { ...OPENROUTER_MODERATION.error.metadata, reasons: [] } } };
+  expect(kindOf(refused(403, empty))).toBe("auth_failed");
 });
 
 // A body that does not parse or validate is malformed whatever its bytes say: the SDK quotes the provider reply in its
