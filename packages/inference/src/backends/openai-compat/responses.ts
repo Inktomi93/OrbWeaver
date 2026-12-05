@@ -78,15 +78,15 @@ function responsesOptions(turn: ResponsesTurn, promptCache: ImplicitPromptCacheF
     [PROVIDER_OPTIONS_KEY.openai]: {
       systemMessageMode: "system",
       store: false,
-      ...(turn.parallelOff ? { parallelToolCalls: false } : {}),
-      ...(strict !== undefined ? { strictJsonSchema: strict } : {}),
-      ...(knobs.verbosity !== undefined ? { textVerbosity: knobs.verbosity } : {}),
+      ...(turn.parallelOff ? ({ parallelToolCalls: false } satisfies Partial<OpenAILanguageModelResponsesOptions>) : {}),
+      ...(strict !== undefined ? ({ strictJsonSchema: strict } satisfies Partial<OpenAILanguageModelResponsesOptions>) : {}),
+      ...(knobs.verbosity !== undefined ? ({ textVerbosity: knobs.verbosity } satisfies Partial<OpenAILanguageModelResponsesOptions>) : {}),
       // The prompt-cache controls, on the same gates the chat body applies (`implicitPromptCacheFields`): the
       // SDK spells these three as `prompt_cache_key`/`prompt_cache_options`/`prompt_cache_retention`, written
       // from `promptCacheKey`/`promptCacheOptions`/`promptCacheRetention` (`@ai-sdk/openai@4.0.99`).
-      ...(promptCache.key === null ? {} : { promptCacheKey: promptCache.key }),
-      ...(promptCache.breakpoint === null ? {} : { promptCacheOptions: promptCache.breakpoint }),
-      ...(promptCache.retention === null ? {} : { promptCacheRetention: promptCache.retention }),
+      ...(promptCache.key === null ? {} : ({ promptCacheKey: promptCache.key } satisfies Partial<OpenAILanguageModelResponsesOptions>)),
+      ...(promptCache.breakpoint === null ? {} : ({ promptCacheOptions: promptCache.breakpoint } satisfies Partial<OpenAILanguageModelResponsesOptions>)),
+      ...(promptCache.retention === null ? {} : ({ promptCacheRetention: promptCache.retention } satisfies Partial<OpenAILanguageModelResponsesOptions>)),
     } satisfies OpenAILanguageModelResponsesOptions,
   };
   return {

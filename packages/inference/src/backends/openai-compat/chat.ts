@@ -200,8 +200,8 @@ function openAiCompatibleShape(turn: TurnKnobs<CompatibleSpelling>, key: string)
       ...sampling.body,
       ...budget,
       ...({
-        ...(knobs.verbosity !== undefined ? { textVerbosity: knobs.verbosity } : {}),
-        ...(strict !== undefined ? { strictJsonSchema: strict } : {}),
+        ...(knobs.verbosity !== undefined ? ({ textVerbosity: knobs.verbosity } satisfies Partial<OpenAICompatibleLanguageModelChatOptions>) : {}),
+        ...(strict !== undefined ? ({ strictJsonSchema: strict } satisfies Partial<OpenAICompatibleLanguageModelChatOptions>) : {}),
       } satisfies OpenAICompatibleLanguageModelChatOptions),
     },
   };
@@ -236,11 +236,11 @@ function openAiNativeShape(turn: TurnKnobs<CompatibleSpelling>, implicit: Implic
   const providerOptions: SharedV4ProviderOptions = {
     [PROVIDER_OPTIONS_KEY.openai]: {
       systemMessageMode: "system",
-      ...(knobs.verbosity !== undefined ? { textVerbosity: knobs.verbosity } : {}),
-      ...(strict !== undefined ? { strictJsonSchema: strict } : {}),
-      ...(implicit.key === null ? {} : { promptCacheKey: implicit.key }),
-      ...(implicit.breakpoint === null ? {} : { promptCacheOptions: implicit.breakpoint }),
-      ...(implicit.retention === null ? {} : { promptCacheRetention: implicit.retention }),
+      ...(knobs.verbosity !== undefined ? ({ textVerbosity: knobs.verbosity } satisfies Partial<OpenAILanguageModelChatOptions>) : {}),
+      ...(strict !== undefined ? ({ strictJsonSchema: strict } satisfies Partial<OpenAILanguageModelChatOptions>) : {}),
+      ...(implicit.key === null ? {} : ({ promptCacheKey: implicit.key } satisfies Partial<OpenAILanguageModelChatOptions>)),
+      ...(implicit.breakpoint === null ? {} : ({ promptCacheOptions: implicit.breakpoint } satisfies Partial<OpenAILanguageModelChatOptions>)),
+      ...(implicit.retention === null ? {} : ({ promptCacheRetention: implicit.retention } satisfies Partial<OpenAILanguageModelChatOptions>)),
     } satisfies OpenAILanguageModelChatOptions,
   };
   return {

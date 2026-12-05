@@ -33,7 +33,9 @@ const assistantRowSchema = z.object({
 });
 const bodySchema = z.object({ messages: z.array(assistantRowSchema.loose()) });
 
-test("a tool call's reasoning details return on the answering leg and from the stored turn", async () => {
+// The case starts a real plugin child, so its runtime is the child's boot and not its work: it takes the slow budget
+// rather than the 5 second default that a loaded box overruns.
+test("a tool call's reasoning details return on the answering leg and from the stored turn", { tags: ["slow"] }, async () => {
   const hostedUrl = `${(builtinProvider("openrouter")?.baseUrl ?? "").replace(/\/$/u, "")}/chat/completions`;
   const bodies: z.infer<typeof bodySchema>[] = [];
   await using h = await createChatRoot({

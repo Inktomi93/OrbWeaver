@@ -395,3 +395,122 @@ export async function warmWithoutReplaceStores(rootFor: RootFor): Promise<void> 
   expect(await modelResolvedOn(root, connection)).toBe("claude-sonnet-4-5");
   expect(first.environments.length).toBe(spawns);
 }
+
+/** A resolve warm whose own re-read of the key saw the old secret, and a replace that lands right after it: the warm has
+ *  passed the secret check, so only the epoch re-reads after it keep the old secret's list out of the held answer and the
+ *  store. */
+export async function replaceAfterTheWarmsRereadStoresNothing(rootFor: RootFor): Promise<void> {
+  await using first = physicalSdkScenario({ models: FIRST_MODELS });
+  await using second = physicalSdkScenario({ models: SECOND_MODELS });
+  const sdkSpawn = perCredentialSpawn(
+    new Map([
+      [FIRST_SECRET, first.spawn],
+      [SECOND_SECRET, second.spawn],
+    ]),
+  );
+  await using root = await rootFor({ secretBoxKey: SECRET_BOX_TEST_KEY, sdkSpawn, startJobs: false });
+  const principal = await root.principalFor(root.ownerId);
+  const key = await savedKey(root, root.ownerId, "apiKey", FIRST_SECRET);
+  const connection = await connectionOn(root, key, "opus");
+  const { credentials } = root.services;
+  const resolveSaved = credentials.resolve;
+  const oldSecretSpawns = first.environments.length;
+  let reads = 0;
+  let replacedAfterReread = false;
+  // The resolve's own read of the key is the first, and the warm's re-read after its listing is the second: it still
+  // returns the old secret, and the replace rotates and releases the key right behind it.
+  using interleave = vi.spyOn(credentials, "resolve").mockImplementation(async (params) => {
+    const secret = await resolveSaved(params);
+    reads += 1;
+    if (reads === 2) {
+      await credentials.replace({ principal, credentialId: key.credentialId, key: SECOND_SECRET });
+      replacedAfterReread = true;
+    }
+    return secret;
+  });
+
+  expect(await modelResolvedOn(root, connection)).toBe("opus");
+  // Positive control: the warm listed with the old secret, and the replace ran after the re-read that approved it.
+  expect(interleave).toHaveBeenCalledTimes(2);
+  expect(replacedAfterReread).toBe(true);
+  expect(first.environments.length).toBe(oldSecretSpawns + 1);
+  expect(await storedCatalogRowsOf(root, key)).toEqual([]);
+
+  interleave.mockRestore();
+  expect(await modelResolvedOn(root, connection)).toBe("claude-opus-4-1");
+  expect(await draftListing(root, key)).toMatchObject({ listed: true, models: [{ id: "opus" }] });
+}
+
+/** A key replaced while its listing is in flight: the replace releases the runtime scope under the listing, so the old
+ *  secret's warm fails after the key's catalog was released. Neither its failure nor an answer is held or stored for the
+ *  key, so the next resolve and listing ask the new secret instead of being served a failure or the old list. */
+export async function replaceDuringTheListingHoldsNothing(rootFor: RootFor): Promise<void> {
+  await using held = physicalSdkScenario({ models: FIRST_MODELS, catalogHold: true });
+  await using second = physicalSdkScenario({ models: SECOND_MODELS });
+  let replaceWhileListing: (() => Promise<void>) | undefined;
+  let replaced: Promise<void> | undefined;
+  // The spawn is the listing starting, and the held daemon never answers: the replace runs now, with the listing in flight.
+  const holdingSpawn: SdkScriptSpawn = (input) => {
+    replaced = replaceWhileListing?.() ?? Promise.reject(new Error("the case armed no replace"));
+    return held.spawn(input);
+  };
+  const sdkSpawn = perCredentialSpawn(
+    new Map([
+      [FIRST_SECRET, holdingSpawn],
+      [SECOND_SECRET, second.spawn],
+    ]),
+  );
+  await using root = await rootFor({ secretBoxKey: SECRET_BOX_TEST_KEY, sdkSpawn, startJobs: false });
+  const principal = await root.principalFor(root.ownerId);
+  const key = await savedKey(root, root.ownerId, "apiKey", FIRST_SECRET);
+  const connection = await connectionOn(root, key, "opus");
+  using warned = vi.spyOn(root.logger, "warn");
+  replaceWhileListing = async (): Promise<void> => {
+    await root.services.credentials.replace({ principal, credentialId: key.credentialId, key: SECOND_SECRET });
+  };
+
+  expect(await modelResolvedOn(root, connection)).toBe("opus");
+  // Positive control: the replace finished while the old secret's listing was in flight, and this key's warm failed for it.
+  await replaced;
+  expect(held.environments.length).toBe(1);
+  expect(warned).toHaveBeenCalledWith(expect.objectContaining({ cache: expect.stringContaining(key.credentialId) }), expect.any(String));
+  expect(await storedCatalogRowsOf(root, key)).toEqual([]);
+
+  expect(await modelResolvedOn(root, connection)).toBe("claude-opus-4-1");
+  expect(await draftListing(root, key)).toMatchObject({ listed: true, models: [{ id: "opus" }] });
+}
+
+/** A key removed after its listing came back and before the warm re-reads it: the re-read finds no key, the listing
+ *  reads as a failure, and nothing is left stored under the removed key. */
+export async function removeBeforeTheRereadStoresNothing(rootFor: RootFor): Promise<void> {
+  await using first = physicalSdkScenario({ models: FIRST_MODELS });
+  await using root = await rootFor({
+    secretBoxKey: SECRET_BOX_TEST_KEY,
+    sdkSpawn: perCredentialSpawn(new Map([[FIRST_SECRET, first.spawn]])),
+    startJobs: false,
+  });
+  const principal = await root.principalFor(root.ownerId);
+  const key = await savedKey(root, root.ownerId, "apiKey", FIRST_SECRET);
+  const { credentials } = root.services;
+  const resolveSaved = credentials.resolve;
+  let reads = 0;
+  let removedBeforeReread = false;
+  // The listing's own read of the key is the first; the warm's re-read after the daemon answers is the second, and the key
+  // is removed just before it.
+  using interleave = vi.spyOn(credentials, "resolve").mockImplementation(async (params) => {
+    reads += 1;
+    if (reads === 2) {
+      await credentials.remove({ principal, credentialId: key.credentialId });
+      removedBeforeReread = true;
+    }
+    return await resolveSaved(params);
+  });
+
+  const listing = await draftListing(root, key);
+  // Positive control: the daemon was asked, and the key was gone when the warm came to re-read it.
+  expect(interleave).toHaveBeenCalledTimes(2);
+  expect(removedBeforeReread).toBe(true);
+  expect(first.environments.length).toBe(1);
+  expect(listing).toMatchObject({ listed: false });
+  expect(await storedCatalogRowsOf(root, key)).toEqual([]);
+}

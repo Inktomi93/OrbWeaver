@@ -3,24 +3,11 @@
 // renders it, a one-macro name broken into its words beside the whole name, every input form split out, repeats
 // dropped. The server compares strings and knows no `{{char}}`, so an unrendered breaker never breaks anything.
 
-import { createCharacterSchema } from "@orb/contracts/character";
-import type { DeclaredCapability, EndpointFeatures } from "@orb/contracts/inference";
-import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
+import type { EndpointFeatures } from "@orb/contracts/inference";
 import { DEFAULT_PERSONA_NAME } from "@orb/kit/persona";
 import { expect, test } from "@orb/testkit/node";
-import type { ChatRoot } from "@orb/testkit/node/composed";
-import {
-  CORPUS_EMBED_MODEL,
-  CORPUS_EMBEDDING_VECTOR,
-  CORPUS_STRUCTURED_REPLIES,
-  CORPUS_TEXT_MODEL,
-  createChatRoot,
-  createCorpusProviderExecution,
-} from "@orb/testkit/node/composed";
-import { z } from "zod";
-import { wireOf } from "../scenario-physical.ts";
+import { CHARACTER, declared, samplerRoom, turnBody } from "./sampler-room.fixtures.ts";
 
-const CHARACTER = "Mary Jane Watson";
 // A list entry, the same macro twice, a speaker tag, SillyTavern's JSON array string and text-generation-webui's
 // quoted comma form.
 const BREAKERS = ["\n", "{{char}}", "{{user}}:", '["*", "\\""]', "{{char}}", '"-", "~"'];
@@ -29,56 +16,32 @@ const DRY = { min: 0, max: 5 };
 
 /** The corpus connection's own declaration with the DRY samplers stated, so the breakers ride the top level as the
  *  llama.cpp and KoboldCpp rows spell them, or with the vLLM envelope declared instead. */
-function declared(features: EndpointFeatures): DeclaredCapability {
-  return {
-    kind: "generation",
-    generation: {
-      input: ["text", "image"],
-      context: { window: 32_000 },
-      output: { structured: ["schema"] },
-      ...(features.samplerEnvelope === undefined ? { sampling: { temperature: { min: 0, max: 2 }, dryMultiplier: DRY, drySequenceBreakers: true } } : {}),
-    },
-    features: { detectServer: false, structuredMode: "guided-decoding", ...features },
-  };
+function dryDeclaration(features: EndpointFeatures): ReturnType<typeof declared> {
+  return declared(
+    features,
+    features.samplerEnvelope === undefined ? { temperature: { min: 0, max: 2 }, dryMultiplier: DRY, drySequenceBreakers: true } : undefined,
+  );
 }
 
-async function room(): Promise<ChatRoot> {
-  const physical = createCorpusProviderExecution({
-    modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
-    embedding: CORPUS_EMBEDDING_VECTOR,
-    chatText: "A reply.",
-    structuredReplies: CORPUS_STRUCTURED_REPLIES,
-    images: [],
-  });
-  return await createChatRoot({
-    memoryEnabled: false,
-    characters: [createCharacterSchema.parse({ handle: "mj", name: CHARACTER, description: "A photographer." })],
-    promptConfig: { ...DEFAULT_PROMPT_CONFIG, params: { dryMultiplier: 0.8, drySequenceBreakers: BREAKERS } },
-    providerFetch: (input, init) => physical.execute(new Request(input, init)),
-  });
-}
-
-/** The first chat-completions body the room's turn sent, on its chat connection declared as given. */
-async function turnBody(h: ChatRoot, features: EndpointFeatures): Promise<Record<string, unknown>> {
-  const bindings = await h.root.services.connection.listBindings({ signal: new AbortController().signal, principal: h.owner });
-  const connectionId = bindings.find(({ task }) => task === "chat")?.binding?.connectionId;
-  if (connectionId === undefined || connectionId === null) {
-    throw new Error("the composed room has no chat connection");
-  }
-  await h.root.services.connection.update({ principal: h.owner, connectionId, patch: { declared: declared(features) } });
-  const sent = await wireOf(h, () => h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "Hello." }));
-  return z.record(z.string(), z.unknown()).parse(sent.bodies[0]);
-}
+const room = (breakers: string[] = BREAKERS): ReturnType<typeof samplerRoom> => samplerRoom({ params: { dryMultiplier: 0.8, drySequenceBreakers: breakers } });
 
 test("a breaker list with {{char}}, {{user}} and a JSON array entry rides the top level as resolved literals with the name's words", async () => {
   await using h = await room();
-  const body = await turnBody(h, {});
+  const body = await turnBody(h, dryDeclaration({}));
   expect(body["dry_sequence_breakers"]).toEqual(LITERAL);
 });
 
 test("the vLLM envelope carries the same resolved literals", async () => {
   await using h = await room();
-  const body = await turnBody(h, { samplerEnvelope: "vllm-xargs" });
+  const body = await turnBody(h, dryDeclaration({ samplerEnvelope: "vllm-xargs" }));
   expect(body["vllm_xargs"]).toMatchObject({ ["dry_sequence_breakers"]: LITERAL });
   expect(body).not.toHaveProperty("dry_sequence_breakers");
+});
+
+// A name's words break a repeat only when the whole entry is the one macro: text around it is another string, whose
+// words are not a name's.
+test("a macro with text around it renders whole and adds no name words, while the bare macro beside it does", async () => {
+  await using h = await room(["{{char}}:", "talks to {{char}}", "{{char}}"]);
+  const body = await turnBody(h, dryDeclaration({}));
+  expect(body["dry_sequence_breakers"]).toEqual([`${CHARACTER}:`, `talks to ${CHARACTER}`, CHARACTER, "Mary", "Jane", "Watson"]);
 });

@@ -1,5 +1,6 @@
 // One room with a turn held mid-stream by a scripted provider, and real sockets read as the browser reads them.
 
+import type { AutomationBusEvent } from "@orb/contracts/automation";
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { ChatBusEvent } from "@orb/contracts/chat";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/identity";
@@ -41,6 +42,7 @@ export const OPENING = "The opening stays public.";
 const HOST_PASSWORD = "a-real-late-join-host-password";
 
 const frameSchema = z.object({ chatId: typeIdSchema(ID_PREFIX.chat), seq: z.number().nullable(), event: z.custom<ChatBusEvent>() });
+const automationFrameSchema = z.object({ event: z.custom<AutomationBusEvent>() });
 const wireEnvelopeSchema = z.object({
   channel: z.string().optional(),
   type: z.string().optional(),
@@ -79,12 +81,18 @@ export interface Device {
   readonly lags: readonly { readonly cursor: number | null; readonly chatFramesBefore: number }[];
   /** Every `user` room event the socket delivered, in arrival order: its type and the tag or chat it names, if any. */
   readonly userEvents: readonly UserEventRecord[];
+  /** Every `automation` room event the socket delivered, in arrival order. */
+  readonly automationEvents: readonly AutomationBusEvent[];
   readonly attach: () => Promise<void>;
   /** Attach the account's own `user` room, and return once the socket confirms it. */
   readonly attachUser: () => Promise<void>;
+  /** Attach the chat's `automation` room, and return once the socket confirms it. */
+  readonly attachAutomation: () => Promise<void>;
   readonly waitFor: (done: (frames: readonly Frame[]) => boolean) => Promise<void>;
   /** Pull the socket until `done` holds over the `user` room events it has delivered. */
   readonly waitForUser: (done: (events: readonly UserEventRecord[]) => boolean) => Promise<void>;
+  /** Pull the socket until `done` holds over the `automation` room events it has delivered. */
+  readonly waitForAutomation: (done: (events: readonly AutomationBusEvent[]) => boolean) => Promise<void>;
   readonly close: () => Promise<void>;
 }
 
@@ -115,6 +123,7 @@ interface SocketLog {
   readonly frames: Frame[];
   readonly lags: { readonly cursor: number | null; readonly chatFramesBefore: number }[];
   readonly userEvents: UserEventRecord[];
+  readonly automationEvents: AutomationBusEvent[];
   readonly controls: Set<string | undefined>;
   readonly attachedChannels: Set<string>;
   /** Count of `tagsChanged` events delivered: the delivery barrier creates a tag and waits for the count to move. */
@@ -144,6 +153,8 @@ function logWireLine(log: SocketLog, line: string): void {
   const envelope = wireEnvelopeSchema.parse(raw);
   if (envelope.channel === "chat") {
     log.frames.push(frameSchema.parse(raw));
+  } else if (envelope.channel === "automation") {
+    log.automationEvents.push(automationFrameSchema.parse(raw).event);
   } else if (envelope.channel !== "user") {
     logControl(log, envelope);
   } else {
@@ -169,7 +180,7 @@ async function openSocket(root: ServerTestHarness, account: Account): Promise<Ro
     throw new Error("the socket omitted its stream");
   }
   const decoder = new TextDecoder();
-  const log: SocketLog = { frames: [], lags: [], userEvents: [], controls: new Set(), attachedChannels: new Set(), tagEvents: 0 };
+  const log: SocketLog = { frames: [], lags: [], userEvents: [], automationEvents: [], controls: new Set(), attachedChannels: new Set(), tagEvents: 0 };
   let pending = "";
   const pull = async (): Promise<void> => {
     const next = await reader.read();
@@ -206,6 +217,7 @@ function seatedDevice(room: Room, socket: RoomSocket, seat: Seat): Device {
     frames: socket.log.frames,
     lags: socket.log.lags,
     userEvents: socket.log.userEvents,
+    automationEvents: socket.log.automationEvents,
     attach: async (): Promise<void> => {
       const caller = await room.root.internalCallerFor(seat.id);
       await caller.stream.attach({ socketId: socket.socketId, ref: { channel: "chat", chatId: room.chatId } });
@@ -215,8 +227,14 @@ function seatedDevice(room: Room, socket: RoomSocket, seat: Seat): Device {
       await caller.stream.attach({ socketId: socket.socketId, ref: { channel: "user" } });
       await socket.pullUntil(() => socket.log.attachedChannels.has("user"));
     },
+    attachAutomation: async (): Promise<void> => {
+      const caller = await room.root.internalCallerFor(seat.id);
+      await caller.stream.attach({ socketId: socket.socketId, ref: { channel: "automation", chatId: room.chatId } });
+      await socket.pullUntil(() => socket.log.attachedChannels.has("automation"));
+    },
     waitFor: (done) => socket.pullUntil(() => done(socket.log.frames)),
     waitForUser: (done) => socket.pullUntil(() => done(socket.log.userEvents)),
+    waitForAutomation: (done) => socket.pullUntil(() => done(socket.log.automationEvents)),
     close: socket.close,
   };
 }

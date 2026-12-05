@@ -59,7 +59,7 @@ export async function runGoogleGenerateImage(req: ImageGenerateRequest, deps: Go
           [PROVIDER_OPTIONS_KEY.google]: {
             ...extras,
             ...({ responseModalities: ["TEXT", "IMAGE"] } satisfies GoogleLanguageModelOptions),
-            ...(imageConfig === undefined ? {} : { imageConfig }),
+            ...(imageConfig === undefined ? {} : ({ imageConfig } satisfies Partial<GoogleLanguageModelOptions>)),
           },
         },
         abortSignal: req.signal,

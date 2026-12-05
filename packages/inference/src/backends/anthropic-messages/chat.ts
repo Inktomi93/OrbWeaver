@@ -152,13 +152,13 @@ function anthropicOptions(
     warnings.push({ code: "verbosity_dropped", message: "verbosity ignored: the anthropic wire has no verbosity field" });
   }
   const modelled = {
-    ...(model.automaticCache === null ? {} : { cacheControl: { ...model.automaticCache.directive } }),
+    ...(model.automaticCache === null ? {} : ({ cacheControl: { ...model.automaticCache.directive } } satisfies Partial<AnthropicLanguageModelOptions>)),
     // `sendReasoning` is deliberately NOT spelled: the SDK defaults it to true (`@ai-sdk/anthropic@4.0.85`'s
     // `convertToAnthropicPrompt`), and the replayed-thinking cases in
     // `tests/inference/backends/anthropic-messages/chat-wire.int.test.ts` go red if that default ever flips.
     thinking,
-    ...(effort !== undefined ? { effort } : {}),
-    ...(turn.tools.parallelOff ? { disableParallelToolUse: true } : {}),
+    ...(effort !== undefined ? ({ effort } satisfies Partial<AnthropicLanguageModelOptions>) : {}),
+    ...(turn.tools.parallelOff ? ({ disableParallelToolUse: true } satisfies Partial<AnthropicLanguageModelOptions>) : {}),
     ...anthropicStructuredOptions(plan),
   } satisfies AnthropicLanguageModelOptions;
   const anthropic: JSONObject = {

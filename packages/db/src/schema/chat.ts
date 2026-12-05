@@ -1115,6 +1115,8 @@ export const chatGenerationObservations = sqliteTable(
     reasoningTokens: integer("reasoning_tokens"),
     cacheReadTokens: integer("cache_read_tokens"),
     cacheWriteTokens: integer("cache_write_tokens"),
+    // An aborted call's counts are the engine's estimate: no provider reported usage for a stream it never finished.
+    tokenProvenance: text("token_provenance", { enum: TOKEN_PROVENANCES }).$type<TokenProvenance>().notNull().default("measured"),
     tokenDetails: text("token_details", { mode: "json" }).$type<TokenDetails>(),
     responseCache: text("response_cache", { mode: "json" }).$type<ResponseCache>(),
     costUsd: real("cost_usd"),
@@ -1141,6 +1143,7 @@ export const chatGenerationObservations = sqliteTable(
     check("chat_generation_observations_source_shape", sql.raw("source_variant_id is null or source_message_id is not null")),
     check("chat_generation_observations_wire_check", sql.raw(`wire in (${checkList(WIRES)})`)),
     check("chat_generation_observations_cost_provenance_check", sql.raw(`cost_provenance in (${checkList(TOKEN_PROVENANCES)})`)),
+    check("chat_generation_observations_token_provenance_check", sql.raw(`token_provenance in (${checkList(TOKEN_PROVENANCES)})`)),
     check("chat_generation_observations_finish_reason_check", sql.raw(`finish_reason is null or finish_reason in (${checkList(NORMALIZED_FINISH_REASONS)})`)),
   ],
 );

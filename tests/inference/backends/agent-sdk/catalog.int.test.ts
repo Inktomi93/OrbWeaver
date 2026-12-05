@@ -17,7 +17,10 @@ import {
   refreshAsksEveryKeyAgain,
   refusedKeyNeverListsOnAnotherOwnersSuccess,
   refusedTokenNeverListsOnOwnersOtherToken,
+  removeBeforeTheRereadStoresNothing,
   removedKeyDropsOnlyItsStoredRow,
+  replaceAfterTheWarmsRereadStoresNothing,
+  replaceDuringTheListingHoldsNothing,
   replacedKeyListsAfresh,
   replacedKeySnapshotDoesNotOutliveRestart,
   replacedSharedTokenListsAfresh,
@@ -177,4 +180,16 @@ test("a resolve warm that read a key's secret before a replace stores nothing fo
 
 test("a resolve warm with no replace beside it stores the key's answer", async () => {
   await expect(warmWithoutReplaceStores(createServerHarness)).resolves.toBeUndefined();
+});
+
+test("a replace right after a warm's re-read of the key stores nothing and holds nothing of the old secret", async () => {
+  await expect(replaceAfterTheWarmsRereadStoresNothing(createServerHarness)).resolves.toBeUndefined();
+});
+
+test("a replace while a listing is in flight holds and stores nothing for the key", async () => {
+  await expect(replaceDuringTheListingHoldsNothing(createServerHarness)).resolves.toBeUndefined();
+});
+
+test("a key removed before the warm re-reads it leaves nothing stored", async () => {
+  await expect(removeBeforeTheRereadStoresNothing(createServerHarness)).resolves.toBeUndefined();
 });

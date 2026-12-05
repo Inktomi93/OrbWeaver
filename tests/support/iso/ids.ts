@@ -20,6 +20,9 @@ export const SEEDED_ID_MAX_CURSOR = 2 ** (COUNTER_BYTE_LENGTH * 8) - 1;
 /** Start a fixture's named ids here when a story and a CT must agree on them in both worlds: builder sequences
  *  count up from zero, one id per mint, and no run mints 2^31 ids, so this band never meets a builder's id. */
 export const FIXTURE_ID_CURSOR = 2 ** 31;
+/** The scripted SDK executable's session and frame ids count here, a band of their own below the peer band
+ *  (`2 ** 30`) and the fixture band: the corpus withholds them as private, so none may equal an id a root or a fixture mints. */
+export const SDK_EXECUTABLE_ID_CURSOR = 2 ** 29;
 
 export interface SeededIds {
   readonly next: (prefix?: string) => string;
