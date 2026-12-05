@@ -9,6 +9,7 @@ import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/id
 import { CARD_REFUSAL_CODES, cardImportResultSchema } from "@orb/contracts/import";
 import { exportCharacterPath, PORTABILITY_ROUTES } from "@orb/contracts/portability";
 import { UPLOAD_FILE_FIELD } from "@orb/contracts/uploads";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { ID_PREFIX } from "@orb/kit/ids";
 import type { ShellAmbientStory } from "@orb/testkit/browser";
 import { seedShellState } from "@orb/testkit/browser/spec";
@@ -31,7 +32,6 @@ const FILE_INPUT = 'input[type="file"]';
 const CARD_FILE = "harbor-keeper.png";
 const CARD_NAME = "Harbor Keeper";
 const REFUSED_FILE = "broken.png";
-const HTTP_OK = 200;
 
 test.use({ viewport: { width: 1440, height: 1000 } });
 
@@ -52,7 +52,7 @@ async function ownCard(root: Root): Promise<{ readonly principal: Principal; rea
     input: createCharacterSchema.parse({ handle: "harbor-keeper", name: CARD_NAME, description: "Keeps the light." }),
   });
   const card = await root.http.request(exportCharacterPath(character.id));
-  expect(card.status).toBe(HTTP_OK);
+  expect(card.status).toBe(HTTP_STATUS.ok);
   return { principal, characterId: character.id, bytes: Buffer.from(await card.arrayBuffer()) };
 }
 
@@ -112,7 +112,7 @@ test("a held card renamed since it was imported is named by its new name when th
   const form = new FormData();
   form.append(UPLOAD_FILE_FIELD, new File([new Uint8Array(bytes)], CARD_FILE));
   const response = await root.http.request(PORTABILITY_ROUTES.importCards, { method: "POST", headers: { [CSRF_HEADER]: "1" }, body: form });
-  expect(response.status).toBe(HTTP_OK);
+  expect(response.status).toBe(HTTP_STATUS.ok);
   const [landed] = cardImportResultSchema.parse(await response.json()).imported;
   if (landed?.created !== true) {
     throw new Error("the export did not land as a character of its own");

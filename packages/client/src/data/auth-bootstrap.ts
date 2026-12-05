@@ -21,6 +21,7 @@ import {
 } from "@orb/contracts/chat";
 import type { AuthLogoutResult, AuthMe } from "@orb/contracts/identity";
 import { authErrorResponseSchema, authLogoutResultSchema, authMeSchema, CSRF_HEADER } from "@orb/contracts/identity";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { ChatId, Handle } from "@orb/kit/ids";
 import { queryOptions } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
@@ -130,8 +131,6 @@ export async function signUpWithInvite(
   const parsed = await optionalAuthBody(res, authErrorResponseSchema);
   return { ok: false, code: isSignupErrorCode(parsed?.error) ? parsed.error : null };
 }
-
-const NOT_FOUND = 404;
 const PENDING_JOIN_PREVIEW_KEY = ["auth", "pendingJoin"] as const;
 
 /** D259 — the room a pending OIDC join opens, or null when there is no live pending join (no pending cookie, past
@@ -143,7 +142,7 @@ async function previewPendingJoin(): Promise<SignedOutInvitePreview | null> {
     credentials: "same-origin",
     headers: { [CSRF_HEADER]: "1" },
   });
-  if (res.status === NOT_FOUND) {
+  if (res.status === HTTP_STATUS.notFound) {
     return null;
   }
   if (!res.ok) {
@@ -170,7 +169,7 @@ async function previewSignupInvite(token: string): Promise<SignedOutInvitePrevie
     headers: { [CSRF_HEADER]: "1", "content-type": "application/json" },
     body: JSON.stringify({ token } satisfies SignupPreviewRequest),
   });
-  if (res.status === NOT_FOUND) {
+  if (res.status === HTTP_STATUS.notFound) {
     return null;
   }
   if (!res.ok) {

@@ -2,6 +2,7 @@ import { lookup as dnsLookup } from "node:dns";
 import type { LookupFunction } from "node:net";
 import { errnoCode } from "@orb/kit/guards";
 import { effectiveHttpPort, parseTcpPort } from "@orb/kit/http-endpoint";
+import { HTTP_STATUS_CLASS } from "@orb/kit/http-status";
 import { parseIp } from "@orb/kit/ip";
 import { Agent, buildConnector, getGlobalDispatcher, setGlobalDispatcher } from "undici";
 import type { Env } from "#foundation/env/record";
@@ -9,7 +10,6 @@ import { parseTrustedPrivateRanges } from "#foundation/env/record";
 import type { Logger } from "#src/foundation/observability/contract/logging.ts";
 import { getLog, securityEvent } from "#src/foundation/observability/logger.ts";
 import { createDetachedSupervision } from "#src/foundation/observability/tracing.ts";
-
 import type {
   EgressAllowlistWarning,
   EgressBlockReason,
@@ -58,10 +58,6 @@ import { createOwnedResponseBody } from "./response-body.ts";
 // HTTP(S)_PROXY. It is admitted because no user input reaches any URL it dials: the first is the constant
 // `LETS_ENCRYPT_DIRECTORY`, and every later one is a resource URL that directory's own TLS-authenticated answers name.
 // The owner's address is only an order payload field and the CSR's SAN, never a host this server connects to.
-
-const OK_STATUS_MIN = 200;
-const REDIRECT_STATUS_MIN = 300;
-const REDIRECT_STATUS_MAX = 400;
 const DEFAULT_MAX_BYTES = 5_000_000;
 const DEFAULT_MAX_REDIRECTS = 3;
 // S5: a total request deadline ALWAYS exists (a forgotten caller signal is no longer an unbounded hang).
@@ -1145,7 +1141,7 @@ async function fetchImageBytesFor(context: EgressContext, url: string, signal: A
       ...(maxBytes !== undefined ? { maxBytes } : {}),
       signal,
     });
-    if (res.status < OK_STATUS_MIN || res.status >= REDIRECT_STATUS_MIN) {
+    if (res.status < HTTP_STATUS_CLASS.success || res.status >= HTTP_STATUS_CLASS.redirection) {
       res.dispose?.(); // drop the non-2xx body + close the pinned Agent (don't wait for the deadline timer)
       return null;
     }
@@ -1166,7 +1162,7 @@ async function fetchImageBytesFor(context: EgressContext, url: string, signal: A
 // whether to log the cause). The byte cap is bound HERE, not caller-suppliable.
 async function fetchWebDocumentFor(context: EgressContext, url: string, signal: AbortSignal): Promise<Uint8Array> {
   const res = await safeFetchFor(context, url, { allowedHosts: ANY_HOST, method: "GET", maxBytes: DEFAULT_MAX_BYTES, signal });
-  if (res.status < OK_STATUS_MIN || res.status >= REDIRECT_STATUS_MIN) {
+  if (res.status < HTTP_STATUS_CLASS.success || res.status >= HTTP_STATUS_CLASS.redirection) {
     res.dispose?.(); // drop the non-2xx body + close the pinned Agent before throwing
     throw new Error(`fetchWebDocument: non-2xx response (HTTP ${res.status})`);
   }
@@ -1196,7 +1192,7 @@ async function fetchPluginBundleFor(context: EgressContext, url: string): Promis
     maxBytes: PLUGIN_BUNDLE_FETCH_MAX_BYTES,
     signal: new AbortController().signal,
   });
-  if (res.status < OK_STATUS_MIN || res.status >= REDIRECT_STATUS_MIN) {
+  if (res.status < HTTP_STATUS_CLASS.success || res.status >= HTTP_STATUS_CLASS.redirection) {
     res.dispose?.(); // drop the non-2xx body + close the pinned Agent before throwing
     throw new Error(`fetchPluginBundle: non-2xx response (HTTP ${res.status})`);
   }
@@ -1224,7 +1220,7 @@ async function fetchPinnedDownloadFor(context: EgressContext, url: string, limit
     signal: new AbortController().signal,
   });
   const { status } = opened.response;
-  if (status < OK_STATUS_MIN || status >= REDIRECT_STATUS_MIN) {
+  if (status < HTTP_STATUS_CLASS.success || status >= HTTP_STATUS_CLASS.redirection) {
     opened.discard();
     return new Response(null, { status });
   }
@@ -1474,7 +1470,7 @@ async function followRedirectsFor(context: EgressContext, { start, maxRedirects,
     validateUrl(context.log, current, options);
     const agent = await resolveValidatePinFor(context, current);
     const res = await fetchHopFor(context, current, buildHopInit({ options, dispatcher: agent, signal, headers: hopHeaders, hop }), agent);
-    const isRedirect = res.status >= REDIRECT_STATUS_MIN && res.status < REDIRECT_STATUS_MAX;
+    const isRedirect = res.status >= HTTP_STATUS_CLASS.redirection && res.status < HTTP_STATUS_CLASS.clientError;
     const loc = isRedirect ? res.headers.get("location") : null;
     if (loc === null) {
       return { response: res, agent };

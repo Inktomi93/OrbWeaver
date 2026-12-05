@@ -4,11 +4,11 @@
 // the window a later chat turn resolves, so a server that states its window is never asked for it.
 
 import { contextLimitSource, requireGenerationRead } from "@orb/contracts/inference";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
 
 const BASE_URL = "http://127.0.0.1:11434/v1";
-const HTTP_NOT_FOUND = 404;
 const OLLAMA_MODEL = "qwen2.5:0.5b";
 const PINNED_WINDOW = 8192;
 const VLLM_MODEL = "Qwen/Qwen3-8B";
@@ -24,7 +24,7 @@ function recordingServer(answers: Answers): { readonly fetch: typeof fetch; read
     const url = new URL(new Request(input, init).url);
     requested.push(url.pathname);
     const answer = answers.get(url.pathname);
-    return Promise.resolve(answer === undefined ? new Response("{}", { status: HTTP_NOT_FOUND }) : answer());
+    return Promise.resolve(answer === undefined ? new Response("{}", { status: HTTP_STATUS.notFound }) : answer());
   };
   return { fetch: scripted, requested };
 }

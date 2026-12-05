@@ -1,12 +1,11 @@
 // @subject packages/inference/src/backends/openai-compat/diagnostics.ts
 // A probe reads `unreachable` only when the engine did not answer. A failure of our own request is no verdict.
 import { createServer } from "node:net";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { makeGenerationCapability } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
-
-const HTTP_NOT_FOUND = 404;
 
 /** A loopback port nothing listens on: the real fetch against it fails with the transport's own refusal. */
 async function refusedPort(): Promise<number> {
@@ -41,8 +40,8 @@ test("a refused connection reads unreachable, with no HTTP status", async () => 
 });
 
 test("an engine that answers with a client error reads unreachable, carrying the status it answered", async () => {
-  await using root = await createServerHarness({ providerFetch: () => Promise.resolve(new Response("{}", { status: HTTP_NOT_FOUND })) });
-  expect(await probeAt(root, "http://127.0.0.1:9999/v1")).toMatchObject({ status: "unreachable", httpStatus: HTTP_NOT_FOUND });
+  await using root = await createServerHarness({ providerFetch: () => Promise.resolve(new Response("{}", { status: HTTP_STATUS.notFound })) });
+  expect(await probeAt(root, "http://127.0.0.1:9999/v1")).toMatchObject({ status: "unreachable", httpStatus: HTTP_STATUS.notFound });
 });
 
 test("a failure of our own request reads unchecked, never unreachable", async () => {

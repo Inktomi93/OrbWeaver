@@ -7,6 +7,7 @@ import { createCharacterSchema } from "@orb/contracts/character";
 import { CARD_FRAME_ROUTE, cardFrameMintResponseSchema } from "@orb/contracts/chat";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/identity";
 import { DomainNotFoundError } from "@orb/kit/errors";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { CharacterId, ChatId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { finiteReplies, present } from "@orb/testkit/iso";
@@ -25,7 +26,6 @@ import {
 import { createNativeIssuer } from "@orb/testkit/node/helpers";
 import { CARD_FRAME_CEILINGS } from "#server/entry/http/frame-handle-store.ts";
 
-const OK = 200;
 const MISS = 404;
 const PANEL = '<div style="color:red">The ford ledger.</div>';
 const TINY = "<p>.</p>";
@@ -43,7 +43,7 @@ async function mint(root: ServerTestHarness, headers: SignedIn["headers"], body:
     headers: { ...headers, [CSRF_HEADER]: "1", "content-type": "application/json" },
     body: JSON.stringify(body),
   });
-  expect(response.status).toBe(OK);
+  expect(response.status).toBe(HTTP_STATUS.ok);
   return cardFrameMintResponseSchema.parse(await response.json()).url;
 }
 
@@ -76,12 +76,12 @@ test("a turn ending in a room drops that room's forming frames and keeps its ord
   const ordinary = await mint(h.root, {}, { chatId: h.chatId, characterId, html: PANEL });
   const otherRoom = await mint(h.root, {}, { chatId: elsewhere, characterId: null, html: PANEL, forming: true });
   // Positive control: every handle serves before the turn, so a miss after it is the release.
-  expect([await served(h.root, {}, forming), await served(h.root, {}, secondForming)]).toEqual([OK, OK]);
+  expect([await served(h.root, {}, forming), await served(h.root, {}, secondForming)]).toEqual([HTTP_STATUS.ok, HTTP_STATUS.ok]);
 
   expect((await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "Go on." })).aborted).toBe(false);
 
   await expect.poll(async () => [await served(h.root, {}, forming), await served(h.root, {}, secondForming)]).toEqual([MISS, MISS]);
-  expect([await served(h.root, {}, ordinary), await served(h.root, {}, otherRoom)]).toEqual([OK, OK]);
+  expect([await served(h.root, {}, ordinary), await served(h.root, {}, otherRoom)]).toEqual([HTTP_STATUS.ok, HTTP_STATUS.ok]);
 });
 
 test("a non-member's forming frame naming a foreign room outlives that room's turn end, so it cannot time the room's turns", async () => {
@@ -109,13 +109,13 @@ test("a non-member's forming frame naming a foreign room outlives that room's tu
   await expect(root.services.chat.getChat({ principal: outsider.principal, chatId: h.chatId })).rejects.toThrow(DomainNotFoundError);
   const watching = await mint(root, outsider.headers, { chatId: h.chatId, characterId: null, html: TINY, forming: true });
   const member = await mint(root, owner.headers, { chatId: h.chatId, characterId: null, html: TINY, forming: true });
-  expect([await served(root, outsider.headers, watching), await served(root, owner.headers, member)]).toEqual([OK, OK]);
+  expect([await served(root, outsider.headers, watching), await served(root, owner.headers, member)]).toEqual([HTTP_STATUS.ok, HTTP_STATUS.ok]);
 
   expect((await root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "Go on." })).aborted).toBe(false);
 
   // Positive control: the member's forming frame in the same room drops, so the turn end did reach the store.
   await expect.poll(async () => await served(root, owner.headers, member)).toBe(MISS);
-  expect(await served(root, outsider.headers, watching)).toBe(OK);
+  expect(await served(root, outsider.headers, watching)).toBe(HTTP_STATUS.ok);
 });
 
 test("a forming frame counts toward its account's ceiling: a flood to the ceiling evicts it first", { tags: ["slow"] }, async () => {
@@ -128,8 +128,11 @@ test("a forming frame counts toward its account's ceiling: a flood to the ceilin
   for (let index = 0; index < CARD_FRAME_CEILINGS.userEntries - 1; index += 1) {
     urls.push(await mint(root, owner.headers, { chatId, characterId: null, html: TINY }));
   }
-  expect(await served(root, owner.headers, forming)).toBe(OK);
+  expect(await served(root, owner.headers, forming)).toBe(HTTP_STATUS.ok);
   urls.push(await mint(root, owner.headers, { chatId, characterId: null, html: TINY }));
   expect(await served(root, owner.headers, forming)).toBe(MISS);
-  expect([await served(root, owner.headers, present(urls[0])), await served(root, owner.headers, present(urls.at(-1)))]).toEqual([OK, OK]);
+  expect([await served(root, owner.headers, present(urls[0])), await served(root, owner.headers, present(urls.at(-1)))]).toEqual([
+    HTTP_STATUS.ok,
+    HTTP_STATUS.ok,
+  ]);
 });

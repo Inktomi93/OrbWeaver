@@ -4,6 +4,7 @@
 // resource keeps its reply's policy. A context copy on a refusal used to make the middleware read the response as the
 // route's own and skip every app header.
 
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { expect, test } from "@orb/testkit/node";
 import type { Context } from "hono";
 import { Hono } from "hono";
@@ -20,8 +21,6 @@ const REPLY_POLICY = "default-src 'none'; sandbox";
 const APP_REQUIRED_DIRECTIVES = ["default-src 'self'", "object-src 'none'", "frame-ancestors 'none'"] as const;
 const DENY = "DENY";
 const SAME_ORIGIN = "same-origin";
-const OK = 200;
-const UNAUTHORIZED = 401;
 const SERVER_ERROR = 500;
 const OPTIONS: SecurityHeadersOptions = { dev: false, allowExternalMedia: () => false, trustedProxies: [] };
 const ROUTE = OWN_POLICY_ROUTES.cardFrameDocument;
@@ -36,9 +35,9 @@ interface Served {
 
 type Answer = () => OwnPolicyReply;
 
-const refusal: Answer = () => ({ kind: "refusal", status: UNAUTHORIZED });
-const documentReply: Answer = () => ({ kind: "document", status: OK, body: "<p>doc</p>", headers: {}, policy: REPLY_POLICY });
-const resourceReply: Answer = () => ({ kind: "resource", status: OK, body: new Uint8Array([1, 2, 3]), headers: {}, policy: REPLY_POLICY });
+const refusal: Answer = () => ({ kind: "refusal", status: HTTP_STATUS.unauthorized });
+const documentReply: Answer = () => ({ kind: "document", status: HTTP_STATUS.ok, body: "<p>doc</p>", headers: {}, policy: REPLY_POLICY });
+const resourceReply: Answer = () => ({ kind: "resource", status: HTTP_STATUS.ok, body: new Uint8Array([1, 2, 3]), headers: {}, policy: REPLY_POLICY });
 
 // The planted handler: it prepares the policy header on the context, optionally reads `c.res` (which moves prepared
 // headers onto the context's response), then answers or throws.
@@ -83,9 +82,9 @@ function expectAppHeaders(served: Served, status: number): void {
 
 test.for([false, true])("a refusal leaves under the whole app header set even when the handler prepared a policy (reads c.res: %s)", async (readsResponse) => {
   const control = await serve(refusal, { plant: false, readsResponse: false });
-  expectAppHeaders(control, UNAUTHORIZED);
+  expectAppHeaders(control, HTTP_STATUS.unauthorized);
   const planted = await serve(refusal, { plant: true, readsResponse });
-  expectAppHeaders(planted, UNAUTHORIZED);
+  expectAppHeaders(planted, HTTP_STATUS.unauthorized);
   expect(planted).toEqual(control);
 });
 
@@ -102,6 +101,6 @@ test.for([
   ["resource", true, resourceReply],
 ] as const)("a %s carries its reply's policy, never one the handler prepared (reads c.res: %s)", async ([, readsResponse, answer]) => {
   const control = await serve(answer, { plant: false, readsResponse: false });
-  expect(control).toEqual({ status: OK, policy: REPLY_POLICY, frameOptions: null, resourcePolicy: null });
+  expect(control).toEqual({ status: HTTP_STATUS.ok, policy: REPLY_POLICY, frameOptions: null, resourcePolicy: null });
   expect(await serve(answer, { plant: true, readsResponse })).toEqual(control);
 });

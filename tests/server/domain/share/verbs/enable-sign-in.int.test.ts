@@ -23,6 +23,7 @@ import {
 } from "@orb/contracts/identity";
 import { settings } from "@orb/db";
 import { DomainOperationError } from "@orb/kit/errors";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { expect, test } from "@orb/testkit/node";
 import { signInWithPassword } from "@orb/testkit/node/auth";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -274,9 +275,7 @@ const FORGED_BODIES = [
   { kind: "multipart", init: { body: formOf({ password: OWNER_PASSWORD }) } },
   { kind: "octet-stream", init: { headers: { "content-type": "application/octet-stream" }, body: JSON.stringify({ password: OWNER_PASSWORD }) } },
 ] as const;
-const UNSUPPORTED_MEDIA = 415;
 const MISDIRECTED = 421;
-const UNAUTHORIZED = 401;
 const SWITCHED = 200;
 const JSON_BODY = { "content-type": "application/json" };
 
@@ -299,10 +298,10 @@ test("a cross-site post on the loopback owner fallback is refused by content typ
   const just = await justMeRoot(owner);
   const body = JSON.stringify({ password: OWNER_PASSWORD });
   const refused = [
-    ...FORGED_BODIES.map(({ kind, init }) => ({ kind, init: init satisfies RequestInit, status: UNSUPPORTED_MEDIA })),
+    ...FORGED_BODIES.map(({ kind, init }) => ({ kind, init: init satisfies RequestInit, status: HTTP_STATUS.unsupportedMediaType })),
     { kind: "foreign Host", init: { headers: { ...JSON_BODY, host: "attacker.example" }, body }, status: MISDIRECTED },
-    { kind: "x-forwarded-for", init: { headers: { ...JSON_BODY, "x-forwarded-for": "203.0.113.9" }, body }, status: UNAUTHORIZED },
-    { kind: "forwarded", init: { headers: { ...JSON_BODY, forwarded: "for=203.0.113.9" }, body }, status: UNAUTHORIZED },
+    { kind: "x-forwarded-for", init: { headers: { ...JSON_BODY, "x-forwarded-for": "203.0.113.9" }, body }, status: HTTP_STATUS.unauthorized },
+    { kind: "forwarded", init: { headers: { ...JSON_BODY, forwarded: "for=203.0.113.9" }, body }, status: HTTP_STATUS.unauthorized },
   ];
   for (const { kind, init, status } of refused) {
     expect(await statusOf(just.root, init), kind).toBe(status);

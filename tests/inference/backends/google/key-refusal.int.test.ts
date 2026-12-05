@@ -4,12 +4,12 @@
 // call (an embed through the executor strikes the stored key) and our own read (the model list says the key was
 // refused). A 400 INVALID_ARGUMENT without it is a bad request and leaves the key alone.
 import type { Capability } from "@orb/contracts/inference";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { settledProviderError } from "../../conformance/runtime.fixtures.ts";
 import { createRuntimeRoot, RUNTIME_KEY, wireConnection } from "../../roles/runtime.fixtures.ts";
 
-const HTTP_BAD_REQUEST = 400;
 const MODEL = "gemini-embedding-001";
 const KEY_WORDS = "API key not valid. Please pass a valid API key.";
 const FIELD_WORDS = "Invalid value at 'content' (type.googleapis.com/google.ai.generativelanguage.v1beta.Content)";
@@ -17,7 +17,7 @@ const FIELD_WORDS = "Invalid value at 'content' (type.googleapis.com/google.ai.g
 /** Google's published bad-key answer: the reason sits in an `ErrorInfo` detail beside a localized copy of the words. */
 const KEY_INVALID_BODY = {
   error: {
-    code: HTTP_BAD_REQUEST,
+    code: HTTP_STATUS.badRequest,
     message: KEY_WORDS,
     status: "INVALID_ARGUMENT",
     details: [
@@ -34,7 +34,7 @@ const KEY_INVALID_BODY = {
 /** A malformed request: the same status and status name, with a field violation in place of the key reason. */
 const BAD_FIELD_BODY = {
   error: {
-    code: HTTP_BAD_REQUEST,
+    code: HTTP_STATUS.badRequest,
     message: FIELD_WORDS,
     status: "INVALID_ARGUMENT",
     details: [{ ["@type"]: "type.googleapis.com/google.rpc.BadRequest", fieldViolations: [{ field: "content", description: FIELD_WORDS }] }],
@@ -47,7 +47,7 @@ const EMBEDDING: Capability = {
 };
 
 function answering(body: unknown): typeof fetch {
-  return () => Promise.resolve(Response.json(body, { status: HTTP_BAD_REQUEST }));
+  return () => Promise.resolve(Response.json(body, { status: HTTP_STATUS.badRequest }));
 }
 
 const CASES = [
@@ -63,7 +63,7 @@ test.for(CASES)("a Google embed answered 400 with $answer fails as $kind, and st
   expect(others).toEqual([]);
   expect(credential?.revokedReason ?? null).toBe(struck ? "auth_failed" : null);
   const error = present(settled.error);
-  expect({ kind: error.kind, status: error.apiErrorStatus }).toEqual({ kind, status: HTTP_BAD_REQUEST });
+  expect({ kind: error.kind, status: error.apiErrorStatus }).toEqual({ kind, status: HTTP_STATUS.badRequest });
 });
 
 test.for(CASES)("a Google model list answered 400 with $answer says the key was refused: $refused", async ({ body, refused }) => {

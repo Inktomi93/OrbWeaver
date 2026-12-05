@@ -4,8 +4,8 @@
 
 import type { PluginBridge, PluginInvocationLiveness } from "@orb/contracts/plugin";
 import { DomainUnavailableError } from "@orb/kit/errors";
+import { HTTP_STATUS_CLASS } from "@orb/kit/http-status";
 import type { SafeFetchOptions, ScopedEgress } from "../network/contract/egress.ts";
-
 import { isAllowedImageBuffer } from "../network/image-guard.ts";
 import { HOST_FN_DEADLINE_MS, PLUGIN_ASSET_MAX_BYTES, PLUGIN_NET_MAX_BYTES } from "./budgets.ts";
 import type { PluginNetEgress, PluginNetResponse } from "./contract/net-egress.ts";
@@ -16,8 +16,6 @@ export interface PluginEgressBridge extends Pick<PluginBridge, "admitEgress" | "
 }
 
 // The 2xx status window `net.fetchAsset` requires (a non-2xx has no asset to return).
-const HTTP_OK_MIN = 200;
-const HTTP_OK_MAX = 300;
 
 // Stateless without `{stream}`, so one shared instance is safe.
 const NET_TEXT_DECODER = new TextDecoder();
@@ -39,7 +37,7 @@ export function createPluginNetEgress(netHosts: readonly string[], bridge: Plugi
       bridge.admitAssetEgress();
       using cancel = livenessSignal(liveness);
       const res = await fetchImpl(url, buildAssetFetchOptions(netHosts, cancel.signal));
-      if (res.status < HTTP_OK_MIN || res.status >= HTTP_OK_MAX) {
+      if (res.status < HTTP_STATUS_CLASS.success || res.status >= HTTP_STATUS_CLASS.redirection) {
         res.dispose?.();
         throw new DomainUnavailableError(`plugin host: net.fetchAsset got a non-2xx response (HTTP ${res.status})`);
       }

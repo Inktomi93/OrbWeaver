@@ -11,6 +11,7 @@ import { APICallError, JSONParseError, TypeValidationError } from "@ai-sdk/provi
 import type { WireSchemaMode, WireSchemaViolation } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import { isPlainObject } from "@orb/kit/guards";
+import { HTTP_STATUS, HTTP_STATUS_CLASS } from "@orb/kit/http-status";
 import type { ModelId } from "@orb/kit/ids";
 import { parseJsonText } from "@orb/kit/json";
 import type { Clock } from "@orb/kit/time";
@@ -22,7 +23,6 @@ import { redactSecretsFromText } from "../wire/openai-body.ts";
 import { isIdleTrip } from "./idle-timeout.ts";
 import { retryAfterResetsAt } from "./rate-limit-headers.ts";
 import { decodedJsonText, NO_PROVIDER_SECRETS, sanitizeApiError } from "./sanitize.ts";
-import { HTTP_BAD_REQUEST } from "./wire-literals.ts";
 
 // Transport-name patterns on the hot error-classification path.
 const TRANSIENT_TRANSPORT_RE = /timeout|connection|network|overload/i;
@@ -42,49 +42,37 @@ const UNREACHABLE_CODES: ReadonlyMap<string, boolean> = new Map([
   ["ETIMEDOUT", true],
 ]);
 
-// Documented OpenAI/OpenRouter/Anthropic status codes (named per noMagicNumbers).
-const HTTP_UNAUTHORIZED = 401;
-const HTTP_FORBIDDEN = 403;
-const HTTP_PAYMENT_REQUIRED = 402;
-const HTTP_NOT_FOUND = 404;
-const HTTP_TIMEOUT = 408;
-const HTTP_PAYLOAD_TOO_LARGE = 413;
-const HTTP_UNPROCESSABLE = 422;
-const HTTP_TOO_MANY_REQUESTS = 429;
-const HTTP_UNAVAILABLE_LEGAL = 451;
-const HTTP_SERVER_ERROR_FLOOR = 500;
-
 /**
  * Map an HTTP answer → the typed error kind. Exhaustive over the documented codes; an unmapped code →
  * `unknown` (non-retryable) so we never silently treat it as transient. A 400 whose parsed body names the key by a
  * structured code ({@link credentialCodeOf}) is a key refusal: Google answers a bad key that way, never with a 401.
  */
 export function classifyHttpStatus(status: number | undefined, body: unknown): ErrorClassification {
-  if (status === HTTP_UNAUTHORIZED || status === HTTP_FORBIDDEN || (status === HTTP_BAD_REQUEST && credentialCodeOf(body) !== undefined)) {
+  if (status === HTTP_STATUS.unauthorized || status === HTTP_STATUS.forbidden || (status === HTTP_STATUS.badRequest && credentialCodeOf(body) !== undefined)) {
     // 401 = bad/missing key; 403 = insufficient perms OR a guardrail block; a key-coded 400 = Google's bad key.
     // Non-retryable in every case.
     return { kind: "auth_failed", retryable: false };
   }
-  if (status === HTTP_PAYMENT_REQUIRED) {
+  if (status === HTTP_STATUS.paymentRequired) {
     return { kind: "billing", retryable: false };
   }
-  if (status === HTTP_NOT_FOUND) {
+  if (status === HTTP_STATUS.notFound) {
     return { kind: "model_unavailable", retryable: false };
   }
-  if (status === HTTP_TOO_MANY_REQUESTS) {
+  if (status === HTTP_STATUS.tooManyRequests) {
     return { kind: "rate_limit", retryable: true };
   }
   if (
-    status === HTTP_BAD_REQUEST ||
-    status === HTTP_PAYLOAD_TOO_LARGE ||
-    status === HTTP_UNPROCESSABLE ||
+    status === HTTP_STATUS.badRequest ||
+    status === HTTP_STATUS.contentTooLarge ||
+    status === HTTP_STATUS.unprocessableContent ||
     // RFC 7725 "Unavailable For Legal Reasons" — a permanent content/jurisdiction block. Map to
     // `invalid` (not the generic `unknown`) so the UI says "this request can't be served".
-    status === HTTP_UNAVAILABLE_LEGAL
+    status === HTTP_STATUS.unavailableForLegalReasons
   ) {
     return { kind: "invalid", retryable: false };
   }
-  if (status === HTTP_TIMEOUT || (status !== undefined && status >= HTTP_SERVER_ERROR_FLOOR)) {
+  if (status === HTTP_STATUS.requestTimeout || (status !== undefined && status >= HTTP_STATUS_CLASS.serverError)) {
     // 408 Request Timeout + 5xx — all transient.
     return { kind: "server", retryable: true };
   }
@@ -92,7 +80,7 @@ export function classifyHttpStatus(status: number | undefined, body: unknown): E
 }
 
 /** The statuses a vendor answers a too-long prompt with: a malformed-looking request is how most APIs spell it. */
-const CONTEXT_OVERFLOW_STATUSES: ReadonlySet<number> = new Set([HTTP_BAD_REQUEST, HTTP_PAYLOAD_TOO_LARGE, HTTP_UNPROCESSABLE]);
+const CONTEXT_OVERFLOW_STATUSES: ReadonlySet<number> = new Set([HTTP_STATUS.badRequest, HTTP_STATUS.contentTooLarge, HTTP_STATUS.unprocessableContent]);
 
 /** The vendors' words for a prompt past the model's context window. Sources: Anthropic's "prompt is too long: N tokens
  *  \> M maximum", OpenAI's "maximum context length is N tokens", vLLM's "maximum context length" refusal, llama.cpp's
@@ -251,7 +239,7 @@ export function judgesTheKey(failure: ProviderError, forbiddenIsNotCredentialVer
   if (failure.kind !== "auth_failed") {
     return false;
   }
-  if (failure.apiErrorStatus !== HTTP_FORBIDDEN || !forbiddenIsNotCredentialVerdict) {
+  if (failure.apiErrorStatus !== HTTP_STATUS.forbidden || !forbiddenIsNotCredentialVerdict) {
     return true;
   }
   return credentialCodeSchema.safeParse(failure.detail).success;
@@ -277,7 +265,7 @@ export function forbiddenAsRefusal(args: {
     kind: "invalid",
     retryable: false,
     message: words === undefined ? classified.message : `${args.label}: ${words}`,
-    apiErrorStatus: HTTP_FORBIDDEN,
+    apiErrorStatus: HTTP_STATUS.forbidden,
     cause: classified,
   });
 }

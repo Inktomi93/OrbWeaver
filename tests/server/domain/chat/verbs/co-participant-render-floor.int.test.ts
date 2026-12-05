@@ -15,6 +15,7 @@ import type { Principal } from "@orb/contracts/identity";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
 import { createPersonaSchema } from "@orb/contracts/persona";
 import { contentSpanRaw } from "@orb/kit/content";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { AssetId, ChatId, Handle, MessageId, PersonaId, UserId } from "@orb/kit/ids";
 import { castId, ID_PREFIX } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
@@ -36,8 +37,6 @@ import { signedInMember } from "../../../entry/_auth-roots.ts";
 const PNG = "image/png";
 /** Any positive width snaps to a rung on every variant ladder, so this asks the `?w=` door rather than a size. */
 const VARIANT_WIDTH = 64;
-const OK = 200;
-const NOT_FOUND = 404;
 
 /** A room member with the cookie a real password login minted for them. */
 interface Member {
@@ -155,8 +154,8 @@ function everyRoute(status: number): ServedStatus {
   return { original: status, variants: variantKindSchema.options.map((kind) => [kind, status] as const) };
 }
 
-const SERVES = everyRoute(OK);
-const REFUSES = everyRoute(NOT_FOUND);
+const SERVES = everyRoute(HTTP_STATUS.ok);
+const REFUSES = everyRoute(HTTP_STATUS.notFound);
 
 /** What the member can render of an attachment: the routed chat ref resolve, and the blob routes by hash. */
 async function renders(room: Room, viewer: Member, picture: Picture): Promise<ServedStatus & { readonly refs: AssetId[] }> {

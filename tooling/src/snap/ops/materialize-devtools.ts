@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { stdout } from "node:process";
 import { fileURLToPath } from "node:url";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { Page } from "@playwright/test";
 import { launchProbeSession, withProbeSession } from "../../floor/browser/browser.ts";
 import { refuseDirectInvocation } from "../../floor/cli/entrypoint.ts";
@@ -32,11 +33,6 @@ const ROOT = fileURLToPath(new URL("../lib/devtools-frontend", import.meta.url))
 const SOURCE_ORIGIN = "https://chrome-devtools-frontend.appspot.com";
 const GITILES = "https://chromium.googlesource.com/devtools/devtools-frontend";
 const SHA256_RE = /^[a-f0-9]{64}$/u;
-const HTTP_OK = 200;
-const HTTP_TOO_MANY_REQUESTS = 429;
-const HTTP_METHOD_NOT_ALLOWED = 405;
-const HTTP_BAD_GATEWAY = 502;
-const HTTP_SERVICE_UNAVAILABLE = 503;
 const DEBUG_PORT_ATTEMPTS = 100;
 const DEBUG_PORT_RETRY_MS = 25;
 const FRONTEND_ATTACH_MS = 3000;
@@ -74,12 +70,12 @@ async function fetchAsset(path: string): Promise<CachedAsset> {
     // each failed attempt is kept as lastError and the exhausted loop throws it with the asset path; a later successful attempt supersedes an earlier failure on purpose. Ends if exhaustion stops throwing lastError.
     try {
       const response = await fetch(`${SOURCE_ORIGIN}${path}`, { redirect: "manual", signal: AbortSignal.timeout(CEILINGS_MS.resourceFetchTimeout) });
-      if (response.status === HTTP_OK && !response.headers.has("location")) {
+      if (response.status === HTTP_STATUS.ok && !response.headers.has("location")) {
         const mimeType = (response.headers.get("content-type") ?? "application/octet-stream").split(";", 1)[0] ?? "application/octet-stream";
         return { body: Buffer.from(await response.arrayBuffer()), mimeType };
       }
       lastError = new Error(`returned ${response.status} or redirected`);
-      if (response.status !== HTTP_TOO_MANY_REQUESTS && response.status !== HTTP_SERVICE_UNAVAILABLE) {
+      if (response.status !== HTTP_STATUS.tooManyRequests && response.status !== HTTP_STATUS.serviceUnavailable) {
         break;
       }
     } catch (error) {
@@ -148,18 +144,18 @@ async function startDiscoveryProxy(revision: string, cache: Map<string, Promise<
       // a request failure is pushed to the shared failures array and answered with HTTP 502; materializeDevToolsAssets throws 'asset discovery failures' when failures is non-empty after discovery. Ends if that check is removed.
       try {
         if (request.method !== "GET") {
-          response.writeHead(HTTP_METHOD_NOT_ALLOWED).end();
+          response.writeHead(HTTP_STATUS.methodNotAllowed).end();
           return;
         }
         const path = pathForDevToolsRequest(request.url, revision);
         const pending = cache.get(path) ?? fetchAsset(path);
         cache.set(path, pending);
         const asset = await pending;
-        response.writeHead(HTTP_OK, { "content-type": asset.mimeType, "x-content-type-options": "nosniff" }).end(asset.body);
+        response.writeHead(HTTP_STATUS.ok, { "content-type": asset.mimeType, "x-content-type-options": "nosniff" }).end(asset.body);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         failures.push(message);
-        response.writeHead(HTTP_BAD_GATEWAY).end(message);
+        response.writeHead(HTTP_STATUS.badGateway).end(message);
       }
     })().catch((unhandled: unknown) => {
       const message = unhandled instanceof Error ? unhandled.message : String(unhandled);
@@ -352,7 +348,7 @@ async function fetchNotice(revision: string, path: string): Promise<Buffer> {
     redirect: "manual",
     signal: AbortSignal.timeout(CEILINGS_MS.resourceFetchTimeout),
   });
-  if (response.status !== HTTP_OK || response.headers.has("location")) {
+  if (response.status !== HTTP_STATUS.ok || response.headers.has("location")) {
     throw new Error(`license fetch failed: ${path} (${response.status})`);
   }
   return Buffer.from(await response.text(), "base64");

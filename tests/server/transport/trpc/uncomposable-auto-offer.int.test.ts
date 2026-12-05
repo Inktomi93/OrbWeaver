@@ -6,6 +6,7 @@
 import { UNCOMPOSABLE_FAILURE_REASON } from "@orb/contracts/chat";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/identity";
 import { builtinProvider, modelIdSchema, UNCOMPOSABLE_DETAIL_KEYS } from "@orb/contracts/inference";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -25,8 +26,6 @@ const GENERATE_ROUTE = "/api/trpc/chat.generate";
 const MODEL = modelIdSchema.parse("gpt-6-sol");
 const CARRIED = "Carried on the pinned route.";
 const CHAT_COMPLETIONS_PATH = "/chat/completions";
-const HTTP_OK = 200;
-const HTTP_BAD_REQUEST = 400;
 const failureSchema = z.looseObject({
   error: z.looseObject({
     data: z.looseObject({ code: z.string(), reason: z.string().optional(), detail: z.record(z.string(), z.unknown()).optional() }),
@@ -90,11 +89,11 @@ test("a pinned route that cannot compose the turn is refused on the wire with th
     });
 
   // Positive control: with no tool offered, the same pinned route carries the turn, so the refusal below is the tool's collision.
-  expect((await generate()).status).toBe(HTTP_OK);
+  expect((await generate()).status).toBe(HTTP_STATUS.ok);
 
   await h.caller.settings.updateUserSettingsSection({ section: "chat", patch: { charactersCanReact: true } });
   const refused = await generate();
-  expect(refused.status).toBe(HTTP_BAD_REQUEST);
+  expect(refused.status).toBe(HTTP_STATUS.badRequest);
   const { data } = failureSchema.parse(await refused.json()).error;
   expect(data.reason).toBe(UNCOMPOSABLE_FAILURE_REASON);
   expect(data.detail).toMatchObject({

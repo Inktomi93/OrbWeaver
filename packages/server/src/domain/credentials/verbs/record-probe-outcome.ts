@@ -10,13 +10,12 @@
 // the dial, on the credential id, so a second ask inside the window answers `throttled` without a row write.
 
 import type { CredentialHealth, RecordProbeOutcomeParams } from "@orb/contracts/credentials";
+import { HTTP_STATUS_CLASS } from "@orb/kit/http-status";
 import type { UserCredentialId, UserId } from "@orb/kit/ids";
 import { getLog } from "#foundation/observability";
 import type { CredentialContext, CredentialsService } from "../contract/service.ts";
 import { clearRevokedOwned, fetchOwnedCredential, setRevokedById } from "../persistence/queries.ts";
 import { requireOwned } from "../substrate/credential-not-found.ts";
-
-const HTTP_SERVER_ERROR_MIN = 500;
 
 interface Outcome {
   readonly ownerId: UserId;
@@ -45,7 +44,7 @@ async function applyOutcome(ctx: CredentialContext, args: Outcome, result: Crede
   if (result.status === "unreachable") {
     // A server that answered with a client error (a wrong path's 404) is up, so it strikes nothing; a 5xx is
     // often a proxy in front of a dead box, so it strikes like a transport failure.
-    const answeredUp = result.httpStatus !== undefined && result.httpStatus < HTTP_SERVER_ERROR_MIN;
+    const answeredUp = result.httpStatus !== undefined && result.httpStatus < HTTP_STATUS_CLASS.serverError;
     if (args.localEndpoint || answeredUp) {
       return { ...result, checkedAt: now };
     }

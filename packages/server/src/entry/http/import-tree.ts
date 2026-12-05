@@ -42,6 +42,7 @@ import { IMPORT_TREE_MAX_FILE_BYTES, IMPORT_TREE_MAX_FILES, IMPORT_TREE_MAX_TOTA
 import type { StartWorkloadInput } from "@orb/contracts/workloads";
 import { DomainConflictError } from "@orb/kit/errors";
 import { errnoCode } from "@orb/kit/guards";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { IdSource } from "@orb/kit/ids";
 import type { Hono, MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -56,13 +57,6 @@ import type { StagedFile } from "#infra/storage";
 import { stagedFileOf, writeStagedManifest } from "#infra/storage";
 import { volumeFold } from "#primitives/volume-fold";
 import type { PrincipalEnv } from "./contract/request-env.ts";
-
-const UNAUTHORIZED = 401;
-const FORBIDDEN = 403;
-const BAD_REQUEST = 400;
-const PAYLOAD_TOO_LARGE = 413;
-const CONFLICT = 409;
-const ACCEPTED = 202;
 /** Staging dirs are per-uploader, so they are created rwx for the app user only. */
 export const OWNER_ONLY_DIR = 0o700;
 
@@ -89,7 +83,7 @@ export interface ImportTreeDeps {
 }
 
 /** The two client-error statuses a fail-closed rejection can carry (literal union so `c.json` accepts it). */
-type RejectStatus = typeof BAD_REQUEST | typeof PAYLOAD_TOO_LARGE;
+type RejectStatus = typeof HTTP_STATUS.badRequest | typeof HTTP_STATUS.contentTooLarge;
 
 /** A fail-closed rejection: nothing was staged, the whole upload fails with this typed reason + status. */
 export class TreeRejected extends Error {
@@ -108,16 +102,16 @@ export class TreeRejected extends Error {
 export const authCsrfGuard: MiddlewareHandler<PrincipalEnv> = async (c, next): ReturnType<MiddlewareHandler> => {
   const principal = c.get("principal");
   if (principal === null) {
-    return c.body(null, UNAUTHORIZED);
+    return c.body(null, HTTP_STATUS.unauthorized);
   }
   if (!hasCsrfHeader(c.req.raw.headers)) {
-    return c.body(null, FORBIDDEN);
+    return c.body(null, HTTP_STATUS.forbidden);
   }
   await next();
 };
 
 function bodyCap(maxBytes: number): ReturnType<typeof bodyLimit> {
-  return bodyLimit({ maxSize: maxBytes, onError: (c) => c.body(null, PAYLOAD_TOO_LARGE) });
+  return bodyLimit({ maxSize: maxBytes, onError: (c) => c.body(null, HTTP_STATUS.contentTooLarge) });
 }
 
 /**
@@ -128,26 +122,26 @@ function bodyCap(maxBytes: number): ReturnType<typeof bodyLimit> {
  */
 export function sanitizeRelPath(raw: string): string {
   if (raw.length === 0) {
-    throw new TreeRejected(BAD_REQUEST, "empty file path");
+    throw new TreeRejected(HTTP_STATUS.badRequest, "empty file path");
   }
   if (raw.includes("\0")) {
-    throw new TreeRejected(BAD_REQUEST, "file path contains a NUL byte");
+    throw new TreeRejected(HTTP_STATUS.badRequest, "file path contains a NUL byte");
   }
   if (raw.includes("\\")) {
-    throw new TreeRejected(BAD_REQUEST, `file path uses a backslash separator: ${raw}`);
+    throw new TreeRejected(HTTP_STATUS.badRequest, `file path uses a backslash separator: ${raw}`);
   }
   if (raw.startsWith("/")) {
-    throw new TreeRejected(BAD_REQUEST, `absolute file path: ${raw}`);
+    throw new TreeRejected(HTTP_STATUS.badRequest, `absolute file path: ${raw}`);
   }
   if (DRIVE_LETTER.test(raw)) {
-    throw new TreeRejected(BAD_REQUEST, `drive-lettered file path: ${raw}`);
+    throw new TreeRejected(HTTP_STATUS.badRequest, `drive-lettered file path: ${raw}`);
   }
   for (const segment of raw.split("/")) {
     if (segment.length === 0) {
-      throw new TreeRejected(BAD_REQUEST, `empty path segment in: ${raw}`);
+      throw new TreeRejected(HTTP_STATUS.badRequest, `empty path segment in: ${raw}`);
     }
     if (segment === "." || segment === "..") {
-      throw new TreeRejected(BAD_REQUEST, `traversing / dot path segment in: ${raw}`);
+      throw new TreeRejected(HTTP_STATUS.badRequest, `traversing / dot path segment in: ${raw}`);
     }
   }
   return raw;
@@ -186,15 +180,15 @@ async function collectParts(form: FormData, logger: Logger): Promise<UploadedFil
     "import-tree: multipart parts received",
   );
   if (files.length === 0) {
-    throw new TreeRejected(BAD_REQUEST, `no "${TREE_FILE_FIELD}" uploads`);
+    throw new TreeRejected(HTTP_STATUS.badRequest, `no "${TREE_FILE_FIELD}" uploads`);
   }
   if (files.length > IMPORT_TREE_MAX_FILES) {
-    throw new TreeRejected(PAYLOAD_TOO_LARGE, `too many files (over ${IMPORT_TREE_MAX_FILES})`);
+    throw new TreeRejected(HTTP_STATUS.contentTooLarge, `too many files (over ${IMPORT_TREE_MAX_FILES})`);
   }
   const parts: UploadedFile[] = [];
   for (const file of files) {
     if (file.size > IMPORT_TREE_MAX_FILE_BYTES) {
-      throw new TreeRejected(PAYLOAD_TOO_LARGE, `"${file.name}" exceeds the ${IMPORT_TREE_MAX_FILE_BYTES} byte per-file cap`);
+      throw new TreeRejected(HTTP_STATUS.contentTooLarge, `"${file.name}" exceeds the ${IMPORT_TREE_MAX_FILE_BYTES} byte per-file cap`);
     }
     const relPath = sanitizeRelPath(file.name);
     parts.push({ relPath, bytes: new Uint8Array(await file.arrayBuffer()) });
@@ -221,7 +215,7 @@ async function writeStaged(path: string, bytes: Uint8Array): Promise<void> {
 export async function stagePart(stagedRoot: string, relTarget: string, bytes: Uint8Array): Promise<void> {
   const target = resolve(stagedRoot, relTarget);
   if (target !== stagedRoot && !target.startsWith(stagedRoot + sep)) {
-    throw new TreeRejected(BAD_REQUEST, `file path escapes the staging root: ${relTarget}`);
+    throw new TreeRejected(HTTP_STATUS.badRequest, `file path escapes the staging root: ${relTarget}`);
   }
   try {
     await mkdir(dirname(target), { recursive: true });
@@ -232,7 +226,7 @@ export async function stagePart(stagedRoot: string, relTarget: string, bytes: Ui
     const code = errnoCode(err);
     if (code === "EEXIST" || code === "ENOTDIR" || code === "EISDIR" || code === "ENAMETOOLONG") {
       // biome-ignore lint/style/useErrorCause: cause IS forwarded — TreeRejected passes its 3rd-arg ErrorOptions to super(); biome only inspects the 2nd constructor arg (same exemption ZipRejectedError carries).
-      throw new TreeRejected(BAD_REQUEST, `conflicting paths in the upload near: ${relTarget}`, {
+      throw new TreeRejected(HTTP_STATUS.badRequest, `conflicting paths in the upload near: ${relTarget}`, {
         cause: err,
       });
     }
@@ -251,7 +245,7 @@ export function refuseCaseTwins(paths: readonly string[]): void {
     // An identical repeat is not a case twin; the staging write refuses it as a conflicting path.
     if (first !== undefined && first !== path) {
       throw new TreeRejected(
-        BAD_REQUEST,
+        HTTP_STATUS.badRequest,
         `these two files differ only in letter case, and a Windows or macOS folder holds them as one file: "${clipImportText(first)}" and "${clipImportText(path)}". Rename one and upload again.`,
       );
     }
@@ -268,7 +262,7 @@ async function stageTree(stagedRoot: string, parts: readonly UploadedFile[], wra
     const relTarget = stagePrefix + stripWrapper(part.relPath, wrapper);
     // A case-insensitive disk holds both spellings at one name, and the manifest is written there last.
     if (volumeFold(relTarget) === volumeFold(STAGED_MANIFEST_FILE)) {
-      throw new TreeRejected(BAD_REQUEST, `reserved file name: ${relTarget}`);
+      throw new TreeRejected(HTTP_STATUS.badRequest, `reserved file name: ${relTarget}`);
     }
     await stagePart(stagedRoot, relTarget, part.bytes);
     files.push(stagedFileOf(relTarget, part.bytes));
@@ -289,7 +283,7 @@ function readCollisionChoices(form: FormData): PersonaCollisionChoices {
   const values = form.getAll(PERSONA_COLLISION_FIELD).filter((v): v is string => typeof v === "string");
   const choices = decodePersonaCollisionChoices(values);
   if (choices === null) {
-    throw new TreeRejected(BAD_REQUEST, `malformed "${PERSONA_COLLISION_FIELD}" field`);
+    throw new TreeRejected(HTTP_STATUS.badRequest, `malformed "${PERSONA_COLLISION_FIELD}" field`);
   }
   return choices;
 }
@@ -303,7 +297,7 @@ function readLayoutDeclaration(form: FormData): TreeLayoutDeclaration | null {
   }
   const parsed = values.length === 1 ? treeLayoutDeclarationSchema.safeParse(values[0]) : null;
   if (parsed?.success !== true) {
-    throw new TreeRejected(BAD_REQUEST, `malformed "${TREE_LAYOUT_FIELD}" field`);
+    throw new TreeRejected(HTTP_STATUS.badRequest, `malformed "${TREE_LAYOUT_FIELD}" field`);
   }
   return parsed.data;
 }
@@ -316,7 +310,7 @@ function readDryRun(form: FormData): boolean {
     return false;
   }
   if (values.length !== 1 || values[0] !== TREE_DRY_RUN_VALUE) {
-    throw new TreeRejected(BAD_REQUEST, `malformed "${TREE_DRY_RUN_FIELD}" field`);
+    throw new TreeRejected(HTTP_STATUS.badRequest, `malformed "${TREE_DRY_RUN_FIELD}" field`);
   }
   return true;
 }
@@ -343,10 +337,10 @@ async function stageUpload(
   );
   if (layout.kind === "reject") {
     const found = layout.found.join(", ") || "nothing";
-    throw new TreeRejected(BAD_REQUEST, `unrecognized library layout (found: ${found})`);
+    throw new TreeRejected(HTTP_STATUS.badRequest, `unrecognized library layout (found: ${found})`);
   }
   if (fields.dryRun && layout.kind !== "st") {
-    throw new TreeRejected(BAD_REQUEST, "a dry run reads a SillyTavern profile only");
+    throw new TreeRejected(HTTP_STATUS.badRequest, "a dry run reads a SillyTavern profile only");
   }
   await mkdir(staging.root, { recursive: true, mode: OWNER_ONLY_DIR });
   const token = `${STAGED_TREE_PREFIX}${staging.newOpaqueId()}`;
@@ -367,14 +361,14 @@ function errorResponse(c: TreeContext, err: unknown): Response {
     return c.json({ error: err.message }, err.status);
   }
   if (err instanceof DomainConflictError) {
-    return c.json({ error: "a library import is already running for this account" }, CONFLICT);
+    return c.json({ error: "a library import is already running for this account" }, HTTP_STATUS.conflict);
   }
   throw err;
 }
 
 /** The Hono context slice this route reads (the `c.json` shape `errorResponse` needs). */
 interface TreeContext {
-  readonly json: (body: ImportRefusal, status: RejectStatus | typeof CONFLICT) => Response;
+  readonly json: (body: ImportRefusal, status: RejectStatus | typeof HTTP_STATUS.conflict) => Response;
 }
 
 /** The registry's entity-dir names, the native directory set layout admission reads. */
@@ -389,7 +383,7 @@ export function registerImportTree(app: Hono<PrincipalEnv>, deps: ImportTreeDeps
   app.post(PORTABILITY_ROUTES.importTree, authCsrfGuard, bodyCap(IMPORT_TREE_MAX_TOTAL_BYTES), async (c) => {
     const principal = c.get("principal");
     if (principal === null) {
-      return c.body(null, UNAUTHORIZED);
+      return c.body(null, HTTP_STATUS.unauthorized);
     }
     // owned by errorResponse: it answers TreeRejected and DomainConflictError as typed responses and rethrows every other error to the app's onError. Ends if errorResponse stops rethrowing unknown errors.
     try {
@@ -408,7 +402,7 @@ export function registerImportTree(app: Hono<PrincipalEnv>, deps: ImportTreeDeps
           mode: "singular",
           ownerId: principal.userId,
         });
-        return c.json(importStartedSchema.parse({ workloadId: id }), ACCEPTED);
+        return c.json(importStartedSchema.parse({ workloadId: id }), HTTP_STATUS.accepted);
       } catch (err) {
         await rm(stagedRoot, { recursive: true, force: true });
         throw err;
@@ -427,7 +421,7 @@ function registerPersonaReview(app: Hono<PrincipalEnv>, deps: ImportTreeDeps): v
   app.post(PORTABILITY_ROUTES.importTreeReview, authCsrfGuard, bodyCap(IMPORT_TREE_MAX_TOTAL_BYTES), async (c) => {
     const principal = c.get("principal");
     if (principal === null) {
-      return c.body(null, UNAUTHORIZED);
+      return c.body(null, HTTP_STATUS.unauthorized);
     }
     // owned by errorResponse: it answers TreeRejected and DomainConflictError as typed responses and rethrows every other error to the app's onError. Ends if errorResponse stops rethrowing unknown errors.
     try {

@@ -15,6 +15,7 @@ import {
   PLUGIN_UI_HOST_CALL_CODES,
   pluginManifestSchema,
 } from "@orb/contracts/plugin";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness, makePluginBundle, seedCorpusActors, seedInstalledPlugin, seedPluginGrant } from "@orb/testkit/node/composed";
@@ -22,7 +23,6 @@ import { strToU8 } from "fflate";
 import { z } from "zod";
 
 const LOG_SCAN_LIMIT = 2000;
-const BAD_REQUEST = 400;
 const logRecordSchema = z.looseObject({ level: z.string() });
 const refusalSchema = z.looseObject({ error: z.looseObject({ data: z.looseObject({ code: z.string(), reason: z.string() }) }) });
 
@@ -86,7 +86,7 @@ test("a storage write past the key cap answers a client error with the storage-c
   await existing.arrayBuffer();
 
   const refused = await relay(root, { pluginId, fn: "storage.set", argsJson: JSON.stringify(["one-too-many", "v"]) });
-  expect(refused.status).toBe(BAD_REQUEST);
+  expect(refused.status).toBe(HTTP_STATUS.badRequest);
   expect(refusalSchema.parse(await refused.json()).error.data).toMatchObject({ code: "BAD_REQUEST", reason: PLUGIN_UI_HOST_CALL_CODES.storageCap });
   expect(errorRecords(root)).toBe(logged);
 });
@@ -132,7 +132,7 @@ test.for([
     await stored.arrayBuffer();
 
     const refused = await relay(root, { pluginId, fn, argsJson: JSON.stringify(past) });
-    expect(refused.status).toBe(BAD_REQUEST);
+    expect(refused.status).toBe(HTTP_STATUS.badRequest);
     expect(refusalSchema.parse(await refused.json()).error.data).toMatchObject({ code: "BAD_REQUEST", reason: PLUGIN_UI_HOST_CALL_CODES.argsInvalid });
     expect(errorRecords(root)).toBe(logged);
 
@@ -165,7 +165,7 @@ test("a chat-scoped call with no room answers a client error with the scope code
   await scoped.arrayBuffer();
 
   const refused = await relay(root, { pluginId, fn: "chat.getVariables", argsJson: "[]" });
-  expect(refused.status).toBe(BAD_REQUEST);
+  expect(refused.status).toBe(HTTP_STATUS.badRequest);
   expect(refusalSchema.parse(await refused.json()).error.data).toMatchObject({ code: "BAD_REQUEST", reason: PLUGIN_UI_HOST_CALL_CODES.scopeRequired });
   expect(errorRecords(root)).toBe(logged);
 });

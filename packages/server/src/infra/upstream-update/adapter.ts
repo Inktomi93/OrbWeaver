@@ -1,6 +1,7 @@
 // Fixed, anonymous GitHub GETs only; safeFetch pins the host on every redirect and bounds the body.
 // Foreign payloads and network failures become named refusals, never a guessed upstream.
 
+import { HTTP_STATUS, HTTP_STATUS_CLASS } from "@orb/kit/http-status";
 import { parseJsonText } from "@orb/kit/json";
 import { SEMVER_RE } from "@orb/kit/semver";
 import type { ReleaseChannel, Upstream, UpstreamOf, UpstreamProbeResult, UpstreamProbes } from "@orb/kit/version-identity";
@@ -9,7 +10,6 @@ import { z } from "zod";
 import { APP_NAME, APP_URL } from "#foundation/config";
 import type { SafeFetchResult } from "#infra/network";
 import { EgressBlockedError } from "#infra/network";
-
 import type { UpstreamFetchDeps } from "./contract.ts";
 
 /** The upstream this build is compared against — the repo `APP_URL` already names. Constants rather than
@@ -23,12 +23,7 @@ const UPSTREAM_URLS: Record<ReleaseChannel, string> = {
   main: `${UPSTREAM_REPO}/commits/main`,
   stable: `${UPSTREAM_REPO}/releases/latest`,
 };
-
-const OK_STATUS_MIN = 200;
-const OK_STATUS_MAX = 300;
 const RATE_LIMITED = 403;
-const NOT_FOUND = 404;
-const TOO_MANY_REQUESTS = 429;
 /** A commit or release payload is a few KB; the cap bounds a hostile or redirected body without ever being
  *  reached. */
 const MAX_BYTES = 200_000;
@@ -73,10 +68,10 @@ function isUnreachable(error: unknown): boolean {
 }
 
 function statusReason(channel: ReleaseChannel, status: number): string {
-  if (status === RATE_LIMITED || status === TOO_MANY_REQUESTS) {
+  if (status === RATE_LIMITED || status === HTTP_STATUS.tooManyRequests) {
     return "GitHub is rate-limiting this box's anonymous requests — try again in a few minutes";
   }
-  if (channel === "stable" && status === NOT_FOUND) {
+  if (channel === "stable" && status === HTTP_STATUS.notFound) {
     return "no stable release has been published on GitHub yet";
   }
   return `GitHub answered ${String(status)}`;
@@ -111,7 +106,7 @@ export function createUpstreamFetches(deps: UpstreamFetchDeps): UpstreamProbes {
       }
       return { ok: false, reason: "couldn't reach GitHub — this box may be offline" };
     }
-    if (res.status < OK_STATUS_MIN || res.status >= OK_STATUS_MAX) {
+    if (res.status < HTTP_STATUS_CLASS.success || res.status >= HTTP_STATUS_CLASS.redirection) {
       res.dispose?.();
       return { ok: false, reason: statusReason(channel, res.status) };
     }

@@ -25,6 +25,7 @@
 
 import { CARD_FRAME_ROUTE, cardFrameMintResponseSchema } from "@orb/contracts/chat";
 import { buildCardFrameCsp } from "@orb/kit/card-frame";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { CharacterHandle, CharacterId, ChatId, MessageId } from "@orb/kit/ids";
 import { castId } from "@orb/kit/ids";
 import { revealActionName } from "@orb/ui/lib";
@@ -176,7 +177,7 @@ const CARD_TITLE = "Zandik's letter";
 const CARD_MARKER = "MEET·ME·AT·THE·DOCKS·CAPSTONE";
 const CARD_FENCE = `:::card title="${CARD_TITLE}"\n<p>${CARD_MARKER}</p>\n:::`;
 const CARD_FRAME_SELECTOR = '[data-slot="sandbox-frame"]';
-const MINT_REFUSED_STATUS = 503;
+const MINT_REFUSED_STATUS = HTTP_STATUS.serviceUnavailable;
 // The reviewed sandbox grants, spelled out on purpose: they are the contract under test, so a widened production
 // constant must fail here rather than flow into both the expectation and the frame.
 const ROUTED_SANDBOX_GRANT = "allow-scripts";

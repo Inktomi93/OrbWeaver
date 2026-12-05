@@ -25,6 +25,7 @@ import {
 import { PORTABILITY_ROUTES, PORTABLE_DIRECTORIES } from "@orb/contracts/portability";
 import { IMPORT_TREE_MAX_FILE_BYTES, IMPORT_TREE_MAX_FILES, IMPORT_TREE_MAX_TOTAL_BYTES } from "@orb/contracts/uploads";
 import { DomainNotFoundError } from "@orb/kit/errors";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { UserId, WorkloadId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import { createAuthModeRoot, mintMember, ownerSubject, signIn } from "@orb/testkit/node/auth";
@@ -39,11 +40,8 @@ import { admit, bothKindFolders, finishRun, harness, stagedEntries } from "./_st
 const ZIP_MTIME = new Date("2025-07-01T12:00:00Z");
 // The profile sits two folders down, the way a zip of a whole SillyTavern install holds it.
 const NESTED = "SillyTavern/data/default-user/";
-const ACCEPTED = 202;
-const NO_CONTENT = 204;
 const REFUSED = 400;
 const TOO_LARGE = 413;
-const CONFLICT = 409;
 const SERVER_FAILED = 500;
 
 const ST_AI_OUTPUT = 2;
@@ -112,7 +110,7 @@ async function stagedPaths(root: ServerTestHarness, ownerId?: UserId): Promise<r
 
 async function admitZip(root: ServerTestHarness, body: Uint8Array, options: ZipPost = {}): Promise<WorkloadId> {
   const response = await postZip(root, body, options);
-  expect(response.status).toBe(ACCEPTED);
+  expect(response.status).toBe(HTTP_STATUS.accepted);
   return profileZipStartedSchema.parse(await response.json()).workloadId;
 }
 
@@ -222,7 +220,7 @@ test.each(Object.entries(NOT_ZIPS))("a file that is not a zip (%s) is refused by
   expect(await stagedEntries(root)).toEqual([]);
   expect(await jobsOf(root)).toBe(0);
   // The positive control: the zip it was made from is admitted.
-  expect((await postZip(root, zip, { dryRun: true })).status).toBe(ACCEPTED);
+  expect((await postZip(root, zip, { dryRun: true })).status).toBe(HTTP_STATUS.accepted);
 });
 
 test("a declared length over the tree total is refused before a byte is read, with nothing staged", async () => {
@@ -241,7 +239,7 @@ test("a declared length over the tree total is refused before a byte is read, wi
 test("an Orbweaver backup zip is not a profile: the door answers no content, stages nothing and starts no job", async () => {
   await using root = await harness();
   const backup = zipSync({ [`backup/${PORTABLE_DIRECTORIES.regex}tidy.json`]: strToU8("{}") }, { mtime: ZIP_MTIME });
-  expect((await postZip(root, backup, { dryRun: true })).status).toBe(NO_CONTENT);
+  expect((await postZip(root, backup, { dryRun: true })).status).toBe(HTTP_STATUS.noContent);
   expect(await stagedEntries(root)).toEqual([]);
   expect(await jobsOf(root)).toBe(0);
 });
@@ -269,7 +267,7 @@ test.each(Object.entries(ESCAPING_NAMES))(
     expect(await stagedEntries(root)).toEqual([]);
     expect(await jobsOf(root)).toBe(0);
     // The control: the same zip without that entry is admitted.
-    expect((await postZip(root, profileZip(files), { dryRun: true })).status).toBe(ACCEPTED);
+    expect((await postZip(root, profileZip(files), { dryRun: true })).status).toBe(HTTP_STATUS.accepted);
   },
 );
 
@@ -277,7 +275,7 @@ test("a credentials file in any letter case, at any depth of the profile, is nev
   await using root = await harness();
   const credentials = '{"api_key_openai":"sk-never"}';
   const zip = profileZip({ ...bothKindFolders(root).held, "SECRETS.JSON": credentials, "worlds/Secrets.Json": credentials });
-  expect((await postZip(root, zip, { dryRun: true })).status).toBe(ACCEPTED);
+  expect((await postZip(root, zip, { dryRun: true })).status).toBe(HTTP_STATUS.accepted);
   const staged = await stagedPaths(root);
   expect(staged.filter((path) => path.toLowerCase().endsWith("secrets.json"))).toEqual([]);
   // The control: the admitted dry run's tree is still staged, its settings file and world books included.
@@ -295,7 +293,7 @@ test("a zip with more entries than the tree door admits is refused as too large,
   expect(await stagedEntries(root)).toEqual([]);
   expect(await jobsOf(root)).toBe(0);
   // The control: the profile without the padding is admitted.
-  expect((await postZip(root, profileZip(files), { dryRun: true })).status).toBe(ACCEPTED);
+  expect((await postZip(root, profileZip(files), { dryRun: true })).status).toBe(HTTP_STATUS.accepted);
 });
 
 test("a zip stages only under the account that sent it, and another account can neither see the stage nor read the job", async () => {
@@ -351,13 +349,13 @@ test("a second zip from one account is refused before its body is read, even wit
   // A body with no declared length is streamed by the door itself, so the slot answers before one byte is pulled.
   using second = observedBody(IMPORT_TREE_MAX_TOTAL_BYTES);
   const refused = await bodyRequest(root, route, second.body);
-  expect(refused.status).toBe(CONFLICT);
+  expect(refused.status).toBe(HTTP_STATUS.conflict);
   await refused.arrayBuffer();
   expect(second.snapshot().pulls).toBe(0);
 
   // The control: the held upload, itself sent with no declared length, finishes and is admitted.
   first.release();
-  expect((await firstAnswer).status).toBe(ACCEPTED);
+  expect((await firstAnswer).status).toBe(HTTP_STATUS.accepted);
 });
 
 test("a zip of SillyTavern's data folder stages only its profiles' own planes, never the files beside them", async () => {
@@ -369,7 +367,7 @@ test("a zip of SillyTavern's data folder stages only its profiles' own planes, n
     [`${data}_storage/user`]: '{"handle":"user","password":"scrypt-hash","salt":"salt"}',
     [`${data}default-user/movingUI/layout.json`]: "{}",
   });
-  expect((await postZip(root, zip, { dryRun: true })).status).toBe(ACCEPTED);
+  expect((await postZip(root, zip, { dryRun: true })).status).toBe(HTTP_STATUS.accepted);
   const staged = await stagedPaths(root);
   expect(staged.filter((path) => path.includes("cookie-secret") || path.includes("_storage") || path.includes("movingUI"))).toEqual([]);
   // The control: both profiles' settings files are staged.
@@ -400,6 +398,6 @@ test("a dry run whose persona review fails leaves no stage behind", async () => 
   expect(await stagedEntries(root)).toEqual([]);
   expect(await jobsOf(root)).toBe(0);
   // The control: with the review answering, the same dry run stages its tree.
-  expect((await postZip(root, zip, { dryRun: true })).status).toBe(ACCEPTED);
+  expect((await postZip(root, zip, { dryRun: true })).status).toBe(HTTP_STATUS.accepted);
   expect(await stagedPaths(root)).toContain(`profile/${ST_SETTINGS_FILE}`);
 });

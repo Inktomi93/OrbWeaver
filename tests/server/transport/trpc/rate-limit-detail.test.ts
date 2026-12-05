@@ -7,6 +7,7 @@
 import { PROVIDER_FAILURE_REASON_PREFIX, RATE_LIMIT_RESETS_AT_DETAIL_KEY, UNCOMPOSABLE_FAILURE_REASON } from "@orb/contracts/chat";
 import { UNCOMPOSABLE_DETAIL_KEYS } from "@orb/contracts/inference";
 import { ProviderError } from "@orb/inference";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { appRouter, classifyDomainError } from "@orb/server/transport/trpc";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -14,7 +15,6 @@ import { expect, test } from "@orb/testkit/node";
 const RESETS_AT = 1_900_000_000_000;
 // tRPC's JSON-RPC code for TOO_MANY_REQUESTS and its HTTP status, the numbers the error shape carries.
 const TOO_MANY_REQUESTS_RPC_CODE = -32_029;
-const TOO_MANY_REQUESTS_STATUS = 429;
 
 /** What the production error formatter puts on the wire for a failure the classifier maps. */
 function wireDataOf(failure: ProviderError): { readonly message: string; readonly reason: string | undefined; readonly detail: unknown } {
@@ -25,7 +25,7 @@ function wireDataOf(failure: ProviderError): { readonly message: string; readonl
     path: "chat.generate",
     input: undefined,
     ctx: undefined,
-    shape: { message: mapped.message, code: TOO_MANY_REQUESTS_RPC_CODE, data: { code: mapped.code, httpStatus: TOO_MANY_REQUESTS_STATUS } },
+    shape: { message: mapped.message, code: TOO_MANY_REQUESTS_RPC_CODE, data: { code: mapped.code, httpStatus: HTTP_STATUS.tooManyRequests } },
   });
   return { message: mapped.message, reason: data.reason, detail: data.detail };
 }

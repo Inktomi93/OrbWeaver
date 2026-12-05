@@ -6,15 +6,14 @@ import type { AssetKind, AssetUploadRefusal, AssetUploadRefusalCode, StoredAsset
 import { assetUploadRefusalSchema, storedAssetSchema } from "@orb/contracts/assets";
 import { CSRF_HEADER } from "@orb/contracts/identity";
 import { UPLOAD_FILE_FIELD } from "@orb/contracts/uploads";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { parseJsonText } from "@orb/kit/json";
 import { HttpError, isHttpFailure, throwHttpError } from "./http-error.ts";
 
 const UPLOAD_URL = "/api/assets/upload";
 const KIND_FIELD = "kind";
-const PAYLOAD_TOO_LARGE = 413;
-const UNSUPPORTED_MEDIA_TYPE = 415;
 /** The statuses the route answers a person-fixable refusal with (over the cap, wrong contents). */
-const REFUSAL_STATUSES: ReadonlySet<number> = new Set([PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE]);
+const REFUSAL_STATUSES: ReadonlySet<number> = new Set([HTTP_STATUS.contentTooLarge, HTTP_STATUS.unsupportedMediaType]);
 
 /** The server refused the file for a reason the person can act on. `sentence` is the server's own clause; `reason` is the
  *  refusal's code (`null` when the server sent none), which a caller keys its words on. */

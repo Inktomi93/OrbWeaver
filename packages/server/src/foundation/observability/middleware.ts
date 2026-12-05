@@ -10,6 +10,7 @@
 import { randomUUID } from "node:crypto";
 import { performance } from "node:perf_hooks";
 import { REQUEST_ID_HEADER } from "@orb/contracts/diagnostics";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { Handle, UserId } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
 import type { Context, ErrorHandler, MiddlewareHandler } from "hono";
@@ -18,7 +19,6 @@ import { bindRequestUser, getLog, getRequestUserId, runInRequest } from "./logge
 import { recordThrownRequest, withRequestSpan } from "./tracing.ts";
 
 const DEBUG_PREFIX = "/api/_debug";
-const INTERNAL_ERROR_STATUS = 500;
 const INTERNAL_ERROR_TEXT = "Internal Server Error";
 
 // The Hono contexts whose request scope THIS middleware opened. A WeakSet keyed on the context object needs
@@ -158,11 +158,11 @@ function observeThrowAboveScope(
       id: requestId,
       method,
       path,
-      status: INTERNAL_ERROR_STATUS,
+      status: HTTP_STATUS.internalServerError,
       durationMs: 0,
       at: now(),
     });
-    return c.text(INTERNAL_ERROR_TEXT, INTERNAL_ERROR_STATUS);
+    return c.text(INTERNAL_ERROR_TEXT, HTTP_STATUS.internalServerError);
   });
 }
 
@@ -183,7 +183,7 @@ function observeThrownRequest(log: Logger, rings: ObservabilityRings, now: Clock
     }
     recordThrownRequest(err);
     getLog(log).error({ err }, "request.thrown");
-    return c.text(INTERNAL_ERROR_TEXT, INTERNAL_ERROR_STATUS);
+    return c.text(INTERNAL_ERROR_TEXT, HTTP_STATUS.internalServerError);
   };
 }
 
