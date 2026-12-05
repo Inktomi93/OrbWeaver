@@ -314,6 +314,30 @@ test("4770, the chat-completions route keeps the switch the old package sent, an
   expect(JSON.stringify(anthropic.captured[0])).toContain("disable_parallel_tool_use");
 });
 
+// 4770: Gemini cannot serialize function calls. The old package raises `sdk_unsupported_tool` on every Google turn whose
+// preset asks for one call at a time; the new one names the knob in `sampling_knob_dropped`, and only on a turn whose tools ride.
+const GOOGLE = { wire: "google-generative-ai", api: "google-generative-ai" } as const;
+
+test("4770, old column: a Google turn asking for one call at a time raises sdk_unsupported_tool, tools or not", async () => {
+  const capability = oldChatCapability({ tools: { parallel: true } });
+  for (const tools of [[TOOL], undefined]) {
+    const turn = await driveOld(GOOGLE, { script: SCRIPT, capability, params: ONE_AT_A_TIME, ...(tools === undefined ? {} : { tools }) });
+    expect(turn.turn.events).toContainEqual(expect.objectContaining({ kind: "warning", code: WARNING_CODE.sdkUnsupportedTool }));
+  }
+});
+
+test("4770, new column: a Google turn whose tools ride names parallelToolCalls in sampling_knob_dropped, and one with no tools says nothing", async () => {
+  const capability = chatCapability({ tools: { parallel: true } });
+  const withTools = await driveChat(GOOGLE, { script: SCRIPT, capability, params: ONE_AT_A_TIME, tools: [TOOL] });
+  expect(withTools.turn.events).toContainEqual(expect.objectContaining({ kind: "warning", code: WARNING_CODE.samplingKnobDropped, knob: "parallelToolCalls" }));
+  expect(withTools.turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.sdkUnsupportedTool)).toEqual([]);
+  // Control: no tools ride, so there is no call to serialize and nothing is said; a stored `true` is the default and says nothing either.
+  const bare = await driveChat(GOOGLE, { script: SCRIPT, capability, params: ONE_AT_A_TIME });
+  expect(bare.turn.events.filter((event) => event.kind === "warning" && event.knob === "parallelToolCalls")).toEqual([]);
+  const stored = await driveChat(GOOGLE, { script: SCRIPT, capability, params: { advanced: { parallelToolCalls: true } }, tools: [TOOL] });
+  expect(stored.turn.events.filter((event) => event.kind === "warning" && event.knob === "parallelToolCalls")).toEqual([]);
+});
+
 // 4771: a turn that ends on an assistant row, on a route that cannot continue it. The old package sends the row plain with
 // no warning; the new column names the lost continuation.
 const CONTINUED_HISTORY = [

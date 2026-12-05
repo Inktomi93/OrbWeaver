@@ -144,9 +144,10 @@ function chatCompletionsTurns(args: TurnsArgs): Proposal<TurnOption, TurnTrait> 
       ],
     };
   }
-  // A row that names a continue stamp the user's own body already settles is the user's decision; a row that names none
-  // has no way to continue.
-  return mode === "continue-final-message" ? only("plain-trailing-row", seedDrop) : continueUncarried(seedDrop);
+  // The model takes a prefill and the row names no stamp to write: either the user's own body settles the stamp, or the
+  // server continues a trailing row as it is (`prefill: "none"` is that, not "cannot continue"). The row rides plain and
+  // nothing is lost; only a model that takes no prefill, above, loses the continuation.
+  return only("plain-trailing-row", seedDrop);
 }
 
 /** A wire that continues a trailing assistant row natively, or refuses the turn where the model takes no prefill. */

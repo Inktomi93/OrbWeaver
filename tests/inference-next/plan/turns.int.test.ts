@@ -1,14 +1,15 @@
 // The turns planner per chat api: how a trailing assistant row rides, where an authored chain of thought may ride with
 // it, and which routes refuse the turn outright.
 // @subject packages/inference-next/src/plan/turns.ts
-import type { ChatApi } from "@orb/contracts/inference";
+import type { ChatApi, ModelInfoApi } from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
+import { composeTurn } from "#inference-next/plan/compose.ts";
 import type { TurnsAsk } from "#inference-next/plan/turns.ts";
 import { agentSdkTurn, planTurns } from "#inference-next/plan/turns.ts";
 import { createRuntimeRoot } from "../roles/runtime.fixtures.ts";
 import type { PlanRoute } from "./plan.fixtures.ts";
-import { PREFILL_TURNS, planRoute } from "./plan.fixtures.ts";
+import { askOf, PREFILL_TURNS, planRoute } from "./plan.fixtures.ts";
 
 type Root = Awaited<ReturnType<typeof createRuntimeRoot>>;
 
@@ -132,6 +133,28 @@ const TURN_CASES: { readonly [A in ChatApi]: (root: Root) => Promise<void> } = {
     expect(agentSdkTurn(sub.connection, { endsOnAssistant: false, prefillReasoning: SEED })).toMatchObject([closed]);
   },
 };
+
+// A local server's row names no continue stamp (`prefill: "none"`), and a model on it that takes a prefill continues a trailing
+// row as it is. Nothing is lost, so the row is demanded plain, with no fallback and no warning.
+const STAMPLESS_SERVERS = ["llama-cpp", "koboldcpp", "ollama", "lm-studio"] as const satisfies readonly ModelInfoApi[];
+
+test.for(STAMPLESS_SERVERS)("%s: a trailing row on a model that takes a prefill rides plain and loses nothing", async (providerId) => {
+  await using root = await createRuntimeRoot();
+  const route = await planRoute(root, { providerId, capability: { turns: PREFILL_TURNS } });
+  // The control: the row states no stamp, so it is the row and not the model that leaves the stamp out.
+  expect(route.connection.features.prefill).toBe("none");
+  expect(plan("chat-completions", route, SEEDED)).toMatchObject({
+    ok: true,
+    candidates: [{ tag: "demanded", trait: "plain-trailing-row", warnings: [{ code: WARNING_CODE.prefillReasoningDropped }] }],
+  });
+  const turn = composeTurn("chat-completions", route.connection, route.generation, askOf(route, { endsOnAssistant: true }));
+  expect(turn).toMatchObject({ ok: true, fallbacks: [] });
+  expect(turn.ok ? turn.warnings.map((warning) => warning.code) : []).not.toContain(WARNING_CODE.prefillContinuationLost);
+  // The same server with a model that takes no prefill does lose the continuation, and says so.
+  const noPrefill = await planRoute(root, { providerId, capability: {} });
+  const lost = composeTurn("chat-completions", noPrefill.connection, noPrefill.generation, askOf(noPrefill, { endsOnAssistant: true }));
+  expect(lost).toMatchObject({ ok: true, fallbacks: [{ row: "continue-uncarried", warning: WARNING_CODE.prefillContinuationLost }] });
+});
 
 for (const [api, drive] of Object.entries(TURN_CASES)) {
   test(`the ${api} api plans a trailing assistant row and a stated seed as its route carries them`, async () => {
