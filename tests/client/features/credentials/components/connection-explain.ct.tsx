@@ -13,15 +13,17 @@ import { createServerHarness } from "@orb/testkit/node/composed";
 import type { Locator, Page } from "@playwright/test";
 import { EXPLAIN_ROWS } from "#client/features/credentials/lib/connection-explain-model.ts";
 import {
+  CONNECTION_EXPLAIN_ASSUMED,
+  CONNECTION_EXPLAIN_GUESSED_WINDOW,
   CONNECTION_EXPLAIN_LABEL,
   CONNECTION_EXPLAIN_LEAVES_NAME,
   CONNECTION_EXPLAIN_SOURCES,
-  connectionExplainGuess,
+  connectionExplainGuessedOutput,
 } from "#client/features/credentials/lib/credentials-names.ts";
 import type { ConnectionsListStory } from "./_connections-list-stories.tsx";
 
 const STORY = "tests/client/features/credentials/components/_connections-list-stories/ConnectionsListStory";
-const GUESSED_OUTPUT = connectionExplainGuess("output", tokens(GENERATION_FLOOR.output.maxTokens.max));
+const GUESSED_OUTPUT = connectionExplainGuessedOutput(tokens(GENERATION_FLOOR.output.maxTokens.max));
 const SERVED = [
   "sessions.me",
   "settings.getUserSettings",
@@ -217,10 +219,11 @@ for (const { label, viewport, touch } of WIDTHS) {
 
       await mount<typeof ConnectionsListStory>(STORY, {});
       await openConnection(page, connectionSummary(await caller.connection.get({ connectionId: guessed.id })));
-      const note = page
-        .locator('[data-slot="connection-explain"] [data-fact="window"]')
-        .getByText(connectionExplainGuess("window", tokens(GENERATION_FLOOR.context.window)), { exact: true });
+      const note = page.locator('[data-slot="connection-explain"] [data-fact="window"]').getByText(CONNECTION_EXPLAIN_GUESSED_WINDOW, { exact: true });
       await expect(note).toBeVisible();
+      // The thinking row of a guessed model says it is a guess too, beside its source.
+      const thinking = page.locator('[data-slot="connection-explain"] [data-fact="reasoning"]');
+      await expect(thinking.getByText(CONNECTION_EXPLAIN_ASSUMED, { exact: true })).toBeVisible();
       const box = await note.boundingBox();
       expect((box?.x ?? Number.POSITIVE_INFINITY) + (box?.width ?? 0)).toBeLessThanOrEqual(viewport.width);
 
@@ -228,7 +231,7 @@ for (const { label, viewport, touch } of WIDTHS) {
       await openConnection(page, connectionSummary(await caller.connection.get({ connectionId: declared.id })));
       const stated = page.locator('[data-slot="connection-explain"] [data-fact="window"]');
       await expect(stated.getByText(tokens(DECLARED_WINDOW), { exact: true })).toBeVisible();
-      await expect(stated.getByText(connectionExplainGuess("window", tokens(DECLARED_WINDOW)), { exact: true })).toHaveCount(0);
+      await expect(stated.getByText(CONNECTION_EXPLAIN_GUESSED_WINDOW, { exact: true })).toHaveCount(0);
     });
   });
 }

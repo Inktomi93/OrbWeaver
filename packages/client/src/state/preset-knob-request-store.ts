@@ -1,11 +1,12 @@
 // A request to land on one knob of the preset editor's Params view, made from outside it (the partial banned-phrase
-// notice). The knob that matches takes the request once, scrolls itself into view and takes focus; a Params view that
-// draws no such knob drops it, so a request never waits for a later mount.
+// notice, the clamped-window notice). The knob that matches takes the request once, scrolls itself into view and takes
+// focus; a Params view that draws no such knob drops it, so a request never waits for a later mount.
 
 import { createGatedStore } from "./create-gated-store.ts";
 
-/** The knobs a door can land on: the banned phrase list, whose rewording is the way out of a partial drop. */
-export type PresetKnobTarget = "bannedStrings";
+/** The knobs a door can land on: the banned phrase list, whose rewording is the way out of a partial drop, and the Max
+ *  context tokens row, whose number a clamped window names. */
+export type PresetKnobTarget = "bannedStrings" | "maxContextTokens";
 
 interface PresetKnobRequestState {
   readonly requested: PresetKnobTarget | null;

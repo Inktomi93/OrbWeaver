@@ -64,7 +64,7 @@ import type { ReactElement } from "react";
 import { useEffect } from "react";
 import { SettingRowGroup, SettingTrackRow } from "#components";
 import type { AppFormInstance } from "#forms/editor";
-import { CONNECTIONS_LIST_ADDRESS } from "#lib";
+import { CONNECTIONS_LIST_ADDRESS, MAX_CONTEXT_NAME } from "#lib";
 import type { ConnectionEditorFact } from "#state";
 import { clearPresetKnobRequest, openConfigTo, requestConnectionEditor, useRequestedPresetKnob } from "#state";
 import { pageStep, verbosityLevelsFor } from "../lib/capability-panel-model.ts";
@@ -74,7 +74,6 @@ import type { PresetEditorValues } from "../lib/preset-editor-values.ts";
 import {
   PRESET_ADVANCED_NAME,
   PRESET_CONTEXT_LIMIT_NAME,
-  PRESET_MAX_CONTEXT_LABEL,
   PRESET_MAX_OUTPUT_LABEL,
   PRESET_OUTPUT_COVERS_THINKING_NOTE,
   PRESET_OUTPUT_LIMIT_NAME,
@@ -114,9 +113,9 @@ export interface ParamsLimitsProps {
 
 export function ParamsLimits({ form, read, effective, chatConnectionId, chatWire }: ParamsLimitsProps): ReactElement {
   const capability = read?.generation;
-  // A door asked to land on a knob this connection's model does not state (D68 omits it), so no row will take the request.
+  // A door asked to land on a banned phrase list this connection's model does not state (D68 omits it), so no row will take the request.
   const requestedKnob = useRequestedPresetKnob();
-  const dropped = capability !== undefined && requestedKnob !== null && !statesKnob(capability, requestedKnob);
+  const dropped = capability !== undefined && requestedKnob === "bannedStrings" && !statesKnob(capability, requestedKnob);
   useEffect(() => {
     if (dropped) {
       clearPresetKnobRequest();
@@ -218,7 +217,8 @@ function OutputCluster({
                     maxContextTokens: limits.maxContextTokens,
                     windowGuessed,
                   })}
-                  label={PRESET_MAX_CONTEXT_LABEL}
+                  label={MAX_CONTEXT_NAME}
+                  lands="maxContextTokens"
                   largeStep={pageStep(1, contextMax)}
                   max={contextMax}
                   min={1}

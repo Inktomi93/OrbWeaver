@@ -6,6 +6,7 @@
 // The server's own answers are served over a corpus root; the room's chat binding and its preset are set through the
 // product's verbs.
 
+import { MAX_CONTEXT_NAME } from "@orb/client/lib";
 import { groupThousands } from "@orb/kit/strings";
 import { seedShellState } from "@orb/testkit/browser/spec";
 import {
@@ -28,7 +29,6 @@ import {
   createCorpusHarness,
   createCorpusProviderExecution,
 } from "@orb/testkit/node/composed";
-import { PRESET_WINDOW_NAME } from "#client/features/chat/lib/context-room.ts";
 import type { AssemblyPreviewTabStory } from "./_assembly-preview-stories.tsx";
 import type { TurnDropsRoomStory } from "./_turn-drops-notice-stories.tsx";
 import { findHostedRoom } from "./hosted-room.fixtures.ts";
@@ -52,7 +52,7 @@ const WIDTHS = [
 const PRESET_CONTEXT = 1024;
 const PRESET_REPLY = 128;
 // The knob's name beside the preset's own number: a readout that names it beside the room's smaller figure fails.
-const PRESET_FIGURE = `${groupThousands(PRESET_CONTEXT)} ${PRESET_WINDOW_NAME}`;
+const PRESET_FIGURE = `${groupThousands(PRESET_CONTEXT)} ${MAX_CONTEXT_NAME}`;
 
 type Harness = Awaited<ReturnType<typeof createCorpusHarness>>;
 type Caller = Awaited<ReturnType<Harness["internalCallerFor"]>>;

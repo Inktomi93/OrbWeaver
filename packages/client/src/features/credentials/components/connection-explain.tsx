@@ -88,37 +88,45 @@ function ExplainFacts({
   return (
     <Stack aria-busy={busy} gap="tight">
       {rows.map((row) => (
-        <Stack key={row.id} data-fact={row.id} data-slot="connection-explain-row" gap="tight">
-          <Row align="start" alignBelow="stretch-cq-32" gap="field" justify="between" stackBelow="cq-32">
-            <Text className="shrink-0" voice="code">
-              {row.name}
-            </Text>
-            <Stack grow="fill" gap="tight" minWidth="shrinks">
-              <Text voice="label">{row.value}</Text>
-              <Text data-slot="connection-explain-source" voice="gloss">
-                {row.source}
-              </Text>
-              {row.note === undefined ? null : <Text voice="gloss">{row.note}</Text>}
-            </Stack>
-          </Row>
-        </Stack>
+        <ExplainRowView key={row.id} fact={row.id} name={row.name} note={row.note} source={row.source} value={row.value} />
       ))}
-      {explainsTurn(task) ? <CountMechanismRow line={countMechanismLine(data)} /> : null}
+      {explainsTurn(task) ? <ExplainRowView fact={COUNT_MECHANISM_FACT} {...countMechanismLine(data)} /> : null}
       <ExplainLeaves leaves={explainLeaves(data)} />
     </Stack>
   );
 }
 
-function CountMechanismRow({ line }: { readonly line: ReturnType<typeof countMechanismLine> }): ReactElement {
+/** The `data-fact` of the count line, which names no leaf of the capability. */
+const COUNT_MECHANISM_FACT = "countMechanism";
+
+/** One line of the block: the fact's name, its value, and under it the source that decided it, when it has one, and a note. */
+function ExplainRowView({
+  fact,
+  name,
+  value,
+  source,
+  note,
+}: {
+  readonly fact: string;
+  readonly name: string;
+  readonly value: string;
+  readonly source?: string | undefined;
+  readonly note?: string | undefined;
+}): ReactElement {
   return (
-    <Stack data-fact="countMechanism" data-slot="connection-explain-row" gap="tight">
+    <Stack data-fact={fact} data-slot="connection-explain-row" gap="tight">
       <Row align="start" alignBelow="stretch-cq-32" gap="field" justify="between" stackBelow="cq-32">
         <Text className="shrink-0" voice="code">
-          {line.name}
+          {name}
         </Text>
         <Stack grow="fill" gap="tight" minWidth="shrinks">
-          <Text voice="label">{line.value}</Text>
-          <Text voice="gloss">{line.note}</Text>
+          <Text voice="label">{value}</Text>
+          {source === undefined ? null : (
+            <Text data-slot="connection-explain-source" voice="gloss">
+              {source}
+            </Text>
+          )}
+          {note === undefined ? null : <Text voice="gloss">{note}</Text>}
         </Stack>
       </Row>
     </Stack>

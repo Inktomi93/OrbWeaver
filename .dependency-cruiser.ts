@@ -223,6 +223,9 @@ const SUBPATH_LEAF_IMPORTERS = [
   "packages/client/src/features/chat/lib/message-render-context.ts",
   "packages/client/src/features/credentials/lib/connection-editor-model.ts",
   "packages/client/src/features/credentials/lib/connections-model.ts",
+  // The two name leaves a node-side spec reads without the component graph; each takes the knob's name and the provider labels from their own leaves.
+  "packages/client/src/features/credentials/lib/credentials-names.ts",
+  "packages/client/src/features/preset/lib/preset-names.ts",
   "packages/ui/src/primitives/icons/orb-web.ts",
   // The lib barrel deliberately omits the display pipeline that runs scripts on the calling thread; only the
   // Worker-backed display hook reads it.
@@ -766,7 +769,7 @@ const TEST_CONSTANT_HOMES = {
   "packages/client/src/features/chat/lib/warning-notice.ts":
     "warningNotice: the notice each chat warning code raises, which a notice case reads its expected toast from",
   "packages/client/src/features/chat/lib/context-room.ts":
-    "contextFitLabel, countName and countGloss: the words the divider's budget line and the Preview tab name a count's mechanism by, which the readout cases read their expected text from",
+    "contextFitSegments: the segments of the divider's budget line, which the readout case reads its expected text from",
   "packages/client/src/features/chat/lib/regex-stop-copy.ts":
     "the On screen roster's marks and reasons for a script this browser stopped or a server pass skipped",
   "packages/client/src/features/config/lib/config-copy.ts": "CONFIG_SECTION_LABEL: the settings section labels",
@@ -1366,6 +1369,10 @@ const PACKAGE_TEST_REACHES = {
   "tests/client/features/credentials/components/connection-explain.ct.tsx": {
     "packages/client/src/features/credentials/lib/connection-explain-model.ts":
       "EXPLAIN_ROWS: the explain block's row ids, whose sources the case reads for every row the block draws; only the block renders them and no door forwards the tuple",
+  },
+  "tests/client/features/credentials/lib/connection-explain-model.test.ts": {
+    "packages/client/src/features/credentials/lib/connection-explain-model.ts":
+      "explainRows and countMechanismLine: the feature-private rows the explain block draws, whose source and guess note the case reads from a built explanation; no door forwards the model",
   },
   "tests/client/features/credentials/lib/connection-capability-fact-model.test.ts": {
     "packages/client/src/features/credentials/lib/connection-capability-fact-model.ts":

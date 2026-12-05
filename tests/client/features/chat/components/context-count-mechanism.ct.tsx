@@ -4,6 +4,7 @@
 // so a readout that printed one fixed word, or none, fails on the mechanism the other case serves. The room, the shell and
 // the Preview tab are the production ones over a corpus root.
 
+import { TOKEN_COUNT_WORDS } from "@orb/client/lib";
 import { TOKEN_COUNT_MECHANISMS } from "@orb/kit/tokens";
 import { seedShellState } from "@orb/testkit/browser/spec";
 import {
@@ -26,7 +27,6 @@ import {
   createCorpusHarness,
   createCorpusProviderExecution,
 } from "@orb/testkit/node/composed";
-import { countGloss, countName } from "#client/features/chat/lib/context-room.ts";
 import type { AssemblyPreviewTabStory } from "./_assembly-preview-stories.tsx";
 import type { TurnDropsRoomStory } from "./_turn-drops-notice-stories.tsx";
 import { findHostedRoom } from "./hosted-room.fixtures.ts";
@@ -70,7 +70,7 @@ for (const { label, viewport, touch } of WIDTHS) {
         throw new Error("the count mechanisms are a single one");
       }
 
-      test(`the Preview tab says its counts are the ${countName(mechanism)}`, async ({ mount, page }) => {
+      test(`the Preview tab says its counts are ${TOKEN_COUNT_WORDS[mechanism].label}`, async ({ mount, page }) => {
         using plan = finiteReplies("context-count-preview", []);
         await using root = await corpusRoot(plan);
         const caller = await root.internalCallerFor(root.ownerId);
@@ -86,15 +86,18 @@ for (const { label, viewport, touch } of WIDTHS) {
         await routeTrpc(page, { ...serveCorpusProcedures(caller, PREVIEW_PROCEDURES), ...serveCorpusProcedures(counted, ["chat.previewAssembly"]) });
         await mount<typeof AssemblyPreviewTabStory>(PREVIEW_STORY, { chatId });
 
-        const gloss = page.getByText(countGloss(mechanism), { exact: true });
+        const gloss = page.getByText(TOKEN_COUNT_WORDS[mechanism].gloss, { exact: true });
         await expect(gloss).toBeVisible();
-        await expect(page.getByText(countGloss(other), { exact: true })).toHaveCount(0);
+        await expect(page.getByText(TOKEN_COUNT_WORDS[other].gloss, { exact: true })).toHaveCount(0);
+        // Nothing else on the tab names the other mechanism's count: the footer once said its counts were estimated
+        // beside a gloss that said the tokenizer measured them.
+        await expect(page.getByText(TOKEN_COUNT_WORDS[other].label)).toHaveCount(0);
         const box = await gloss.boundingBox();
         expect(box).not.toBeNull();
         expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(viewport.width);
       });
 
-      test(`the transcript divider's budget line says its count is the ${countName(mechanism)}`, async ({ corpus, mount, page }) => {
+      test(`the transcript divider budget line says its count is ${TOKEN_COUNT_WORDS[mechanism].label}`, async ({ corpus, mount, page }) => {
         using plan = finiteReplies("context-count-divider", []);
         await using root = await corpusRoot(plan);
         const host = await root.internalCallerFor(root.ownerId);
@@ -128,11 +131,16 @@ for (const { label, viewport, touch } of WIDTHS) {
         await mount<typeof TurnDropsRoomStory>(ROOM_STORY, { chatId });
 
         const divider = page.locator('[data-slot="context-boundary-divider"]');
-        await expect(divider).toContainText(countName(mechanism));
-        await expect(divider).not.toContainText(countName(other));
+        await expect(divider).toContainText(TOKEN_COUNT_WORDS[mechanism].label);
+        await expect(divider).not.toContainText(TOKEN_COUNT_WORDS[other].label);
         const box = await divider.boundingBox();
         expect(box).not.toBeNull();
         expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(viewport.width);
+        // A narrow line breaks between the budget's segments, never inside one: each segment is one line box.
+        const segments = divider.locator("span");
+        expect(await segments.count()).toBeGreaterThan(1);
+        const linesOfEach = await segments.evaluateAll((runs) => runs.map((run) => run.getClientRects().length));
+        expect(linesOfEach.filter((lines) => lines !== 1)).toEqual([]);
       });
     }
   });

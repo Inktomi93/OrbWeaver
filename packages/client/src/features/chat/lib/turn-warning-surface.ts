@@ -15,6 +15,7 @@
 
 import type { ChatRegexNotAppliedWarning, ChatSettingsAdjustedWarning, ChatWarning } from "@orb/contracts/chat";
 import { REGEX_NOT_APPLIED_OVERFLOW_CODE, REGEX_SCRIPT_NOT_APPLIED_CODE, SETTINGS_ADJUSTED_CODE } from "@orb/contracts/chat";
+import { WARNING_CODE } from "@orb/contracts/inference";
 import type { RegexScriptRow } from "@orb/contracts/regex";
 import type { ChatId, PresetId, RegexScriptId } from "@orb/kit/ids";
 import type { ChatBusDeps } from "#data";
@@ -57,14 +58,17 @@ export function createWarningSurface(deps: WarningSurfaceDeps): WarningCallbacks
     ["smart_arbitration_degraded", deps.openUtilityModel],
     ["speaker_rerank_unavailable", deps.openRerankModel],
   ]);
-  // A dropped setting is the preset's: its notice offers the preset's Params, for the host who owns that preset. A banned
-  // phrase list the server cannot ban as written is fixed in its own knob, so the door lands there.
+  // A dropped setting is the preset's: its notice offers the preset's Params, for the host who owns that preset. A setting
+  // with a knob of its own is fixed there, so the door lands on that knob.
   const paramsDoor = (warnings: readonly ChatWarning[], chatId: ChatId): NotifyAction | undefined => {
     const presetId = deps.presetOf(chatId);
     if (presetId === null || !warnings.some(namesParamsSetting)) {
       return undefined;
     }
-    return warnings.some(isUnbannablePhrases) ? deps.openParams(presetId, BANNED_PHRASES_KNOB) : deps.openParams(presetId);
+    return deps.openParams(
+      presetId,
+      warnings.map(knobToFix).find((knob) => knob !== undefined),
+    );
   };
   // A tokenizer that could not answer is the connection's to fix, for the host and a member alike.
   const tokenizerDoor = (warnings: readonly ChatWarning[]): NotifyAction | undefined => (warnings.some(isUnansweredPhrases) ? deps.openConnections : undefined);
@@ -128,6 +132,16 @@ export function createWarningSurface(deps: WarningSurfaceDeps): WarningCallbacks
 }
 
 const BANNED_PHRASES_KNOB = "bannedStrings" satisfies PresetKnobTarget;
+const MAX_CONTEXT_KNOB = "maxContextTokens" satisfies PresetKnobTarget;
+
+/** The preset knob whose number is the way out of this drop, when it has one: a banned phrase list the server cannot ban as
+ *  written is reworded, and a Max context past the model's window is lowered. */
+function knobToFix(warning: ChatWarning): PresetKnobTarget | undefined {
+  if (isUnbannablePhrases(warning)) {
+    return BANNED_PHRASES_KNOB;
+  }
+  return warning.code === SETTINGS_ADJUSTED_CODE && warning.adjustment === WARNING_CODE.contextWindowClamped ? MAX_CONTEXT_KNOB : undefined;
+}
 
 /** Banned phrases the server cannot ban as written: the preset's list is what to change. */
 function isUnbannablePhrases(warning: ChatWarning): boolean {

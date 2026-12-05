@@ -39,9 +39,11 @@ import { Grid, Row } from "@orb/ui/layout";
 import { NumberField } from "@orb/ui/number-field";
 import { Slider, SliderRailEnd } from "@orb/ui/slider";
 import { Text } from "@orb/ui/text";
-import type { ReactElement, ReactNode } from "react";
-import { useId } from "react";
+import type { ReactElement, ReactNode, RefObject } from "react";
+import { useId, useRef } from "react";
 import type { AppFormInstance } from "#forms/editor";
+import type { PresetKnobTarget } from "#state";
+import { useKnobLanding } from "../hooks/use-knob-landing.ts";
 import type { EffectiveKnobRow, KnobGhost } from "../lib/effective-knobs.ts";
 import { clampGloss, knobGhost } from "../lib/effective-knobs.ts";
 import { PRESET_NUMBER_FORMAT } from "../lib/format-count.ts";
@@ -97,6 +99,8 @@ export interface KnobRowProps {
   /** `max` is a guessed ceiling, not a limit the model holds: the number box keeps a typed value past it and the rail
    *  pins at its end. A drag still sets a value on the rail. Without it, `max` bounds a typed value too. */
   readonly storesPastRail?: true | undefined;
+  /** The door request this row answers: it scrolls to its number box and takes focus there once, then clears the request. */
+  readonly lands?: PresetKnobTarget | undefined;
 }
 
 /** The tracks a cluster of `KnobRow`s are cells of. ONE per cluster: the name track is content-sized, so
@@ -112,7 +116,9 @@ export function KnobGrid({ children }: { readonly children: ReactNode }): ReactE
 }
 
 export function KnobRow(props: KnobRowProps): ReactElement {
-  const { form, name, label, hint, min, max, step, largeStep, effective, quality, note, noteTone, storesPastRail } = props;
+  const { form, name, label, hint, min, max, step, largeStep, effective, quality, note, noteTone, storesPastRail, lands } = props;
+  const numberBox = useRef<HTMLInputElement>(null);
+  useKnobLanding(lands, numberBox);
   // ONE id per row for the provenance line. Both modalities point at it (§4.1's gloss belongs to the
   // VALUE), which is what stops a column of loose glosses from fusing into one run of text for a screen
   // reader — a gloss reads as this row's, or it does not reach the row at all (side-eye F-21).
@@ -147,6 +153,7 @@ export function KnobRow(props: KnobRowProps): ReactElement {
               largeStep={largeStep}
               max={max}
               min={min}
+              numberBox={numberBox}
               onChange={(next): void => field.handleChange(next)}
               step={step}
               storesPastRail={storesPastRail === true}
@@ -176,9 +183,11 @@ function KnobControls({
   step,
   largeStep,
   describedBy,
+  numberBox,
   onChange,
   storesPastRail,
 }: {
+  readonly numberBox: RefObject<HTMLInputElement | null>;
   readonly storesPastRail: boolean;
   readonly value: number | undefined;
   readonly explicit: boolean;
@@ -260,6 +269,7 @@ function KnobControls({
           // role's job to announce (F-27), and `value` is what this box is — the exact datum, typed.
           aria-label={`${label} value`}
           format={PRESET_NUMBER_FORMAT}
+          inputRef={numberBox}
           max={storesPastRail ? undefined : max}
           min={min}
           onValueChange={(next): void => onChange(next ?? undefined)}
