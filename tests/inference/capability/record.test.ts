@@ -18,6 +18,7 @@ import { factLeaves, isPrefix, pathText, restatedRecord } from "./record.fixture
 
 const CURATED_WINDOW = 400_000;
 const CURATED_CAP = 128_000;
+const NEGATIVE_WINDOW = -5;
 const WINDOW = { keys: ["context", "window"] } as const;
 
 /** Every fact the record holds, by where it sits: a fact's own path, a member's path under its set. */
@@ -164,6 +165,18 @@ test("a stage adds an attempt only where it moved a value or named a leaf", () =
   expect(served.kind === "generation" ? attemptsAt(served, ["context", "window"]).length : 0).toBe(before + 1);
   const projected = valuesOf(served);
   expect(projected.kind === "generation" ? projected.generation.context : undefined).toEqual({ window: 4096 });
+});
+
+test("a stage that restates a value the leaf refuses is refused by the record's own freeze check, before any projection parses it", () => {
+  const curated = capabilityOverrideSchema.parse({ generation: { context: { window: CURATED_WINDOW } } });
+  const { record } = synthesizeCapability("generation", { curated: [curated], catalogRead: false });
+  const folded = generationOf(valuesOf(record)).generation;
+  const restatedWindow = (window: number): CapabilityRecord =>
+    restate(record, "served-window", { capability: { kind: "generation", generation: { ...folded, context: { window } } } });
+  // Positive control: a window the leaf accepts freezes, so the refusal below is the value and not the restatement.
+  const accepted = restatedWindow(4096);
+  expect(accepted.kind === "generation" ? winnerAt(accepted, ["context", "window"]) : undefined).toMatchObject({ source: "served-window", value: 4096 });
+  expect(() => restatedWindow(NEGATIVE_WINDOW)).toThrow(/holds a value the leaf refuses/u);
 });
 
 function generationOf(capability: Capability): Capability & { readonly kind: "generation" } {
