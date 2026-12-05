@@ -36,6 +36,7 @@ import {
   outputCeilingOf,
   outputLimitSource,
   SETTABLE_WINDOW_FLOOR,
+  settableWindowMax,
   statesKnob,
   windowFloorRaises,
   windowForPreset,
@@ -152,13 +153,14 @@ function OutputCluster({
   const outputMax = capability.output.maxTokens.max;
   const window = capability.context.window;
   // On a route that sends the window (Ollama's native `num_ctx`) this knob sets it, so it reaches the trained maximum.
-  const contextMax = capability.context.settable?.max ?? window;
+  const settableMax = settableWindowMax(capability.context);
+  const contextMax = settableMax ?? window;
   // A ceiling no tier stated is the kind floor's guess; a window the preset itself sends is no guess to correct here.
   const outputSource = outputLimitSource(read.leaves);
   const contextSource = contextLimitSource(read);
   const outputGuessed = outputSource === "guessed";
   const windowGuessed = contextSource === "guessed";
-  const sentByServer = capability.context.settable !== undefined;
+  const sentByServer = settableMax !== undefined;
   return (
     <Section kicker="Output">
       {/* The two LONGEST names on the deck live here, and the fixed label box clipped both at every pane
@@ -208,7 +210,7 @@ function OutputCluster({
                   storesPastRail={outputGuessed ? true : undefined}
                 />
                 <KnobRow
-                  effective={{ value: window, provenance: capability.context.settable === undefined ? "window" : SENT_WINDOW_PROVENANCE }}
+                  effective={{ value: window, provenance: sentByServer ? SENT_WINDOW_PROVENANCE : "window" }}
                   form={form}
                   hint={maxContextHint(capability.context, {
                     window: turn.generation.context.window,
@@ -426,14 +428,15 @@ function maxContextHint(
     readonly windowGuessed: boolean;
   },
 ): string {
-  const { window, settable } = context;
+  const { window } = context;
+  const settableMax = settableWindowMax(context);
   const { window: turnWindow, reserveOutputTokens, maxInputTokens, maxContextTokens, windowGuessed } = turn;
   // The room is the turn's own: a guessed window yields to the preset's Max context tokens, so the guess is shown but never counted against. A stated input cap already excludes the reply, so it is not reduced by the reserve again.
   const room = windowInputRoom(turnWindow, reserveOutputTokens, maxInputTokens);
   const base =
-    settable === undefined
+    settableMax === undefined
       ? presetMaxContextHint(groupThousands(window), groupThousands(room), windowGuessed)
-      : presetSentWindowHint(groupThousands(settable.max), groupThousands(window));
+      : presetSentWindowHint(groupThousands(settableMax), groupThousands(window));
   return maxContextTokens !== undefined && maxContextTokens <= reserveOutputTokens
     ? `${base} ${presetReplyExceedsCapNote(groupThousands(reserveOutputTokens))}`
     : base;
