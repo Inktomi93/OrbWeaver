@@ -9,8 +9,9 @@
 // terminal frame carries the whole reply, so a max-length turn can outgrow the limit in its last frame, and
 // refusing there would fail a complete turn; the SDK downstream frames those bytes itself.
 
+import { SSE_DONE } from "./wire-literals.ts";
+
 const SSE_DATA_PREFIX = "data:";
-const SSE_DONE = "[DONE]";
 /** The most one SSE line may hold. Exported because a reader that wants a payload's HEAD (the wire capture's
  *  echo, `backends/v4/fetch.ts`) is bounded by the same number the stream reader itself refuses past. */
 export const SSE_BUFFER_LIMIT = 1_048_576;

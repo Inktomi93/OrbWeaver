@@ -225,5 +225,3 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
     }
   };
 }
-
-export type { CatalogListingDeps } from "../contract/catalog.ts";

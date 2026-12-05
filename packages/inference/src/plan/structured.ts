@@ -3,10 +3,11 @@
 // backends send the plan and spell nothing of their own; a caller that must choose between shapes asks the same planner.
 // Which tool choice rides is the tools planner's; this file only sets the choice a tool carrier needs.
 
+import type { LanguageModelV4ToolChoice } from "@ai-sdk/provider";
 import type { ResolvedWarning, StructuredVehicle, WireSchemaMode, WireSchemaViolation } from "@orb/contracts/inference";
 import { countWireSchemas, describeWireSchemaViolation, scrubViolations, scrubWireSchema, WIRE_SUBSETS } from "@orb/contracts/inference";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
-import type { ChatTool, LanguageModelV4ToolChoice } from "../contract/chat.ts";
+import type { ChatTool } from "../contract/chat.ts";
 import { ProviderError, SCHEMA_REJECTED_DETAIL } from "../contract/errors.ts";
 
 import type { Resolved } from "../contract/resolved.ts";
@@ -279,5 +280,3 @@ export function requireStructuredPlan(connection: Resolved, ask: StructuredAsk, 
     violations: plan.violations,
   });
 }
-
-export type { StructuredAsk, StructuredPlan, StructuredRefusal } from "../contract/structured.ts";

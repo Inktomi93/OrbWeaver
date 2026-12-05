@@ -1,6 +1,6 @@
 // The `/responses` route sends the SAME implicit prompt-cache controls the chat route sends, on the same gates.
-// The SDK writes them as `prompt_cache_key` / `prompt_cache_options` / `prompt_cache_retention`
-// (`@ai-sdk/openai` dist `index.js:6425-6427`, option schemas :4361/:4368/:4383), so the two bodies are
+// The SDK writes the `promptCacheKey`, `promptCacheOptions` and `promptCacheRetention` options as
+// `prompt_cache_key` / `prompt_cache_options` / `prompt_cache_retention` (`@ai-sdk/openai@4.0.99`), so the two bodies are
 // compared key-for-key here instead of restating each gate as an expectation: one shared decision
 // (`implicitPromptCacheFields`, `backends/http/response-cache.ts`) is what keeps them from drifting.
 // @subject packages/inference/src/backends/openai-compat/responses.ts

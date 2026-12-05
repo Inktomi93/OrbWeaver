@@ -1,9 +1,7 @@
-import type { CredentialHealth } from "@orb/contracts/credentials";
 import type { SummarizeResult } from "@orb/contracts/providers";
 import type {
   ChatRequest,
   ChatResult,
-  DiagnosticRequestCommon,
   GoogleBackend,
   GoogleBackendDeps,
   GoogleChatRequest,
@@ -16,13 +14,11 @@ import type {
 import { ProviderError } from "#contract";
 import { imageNormalizerFor } from "#src/plan/media.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
-import { scrubbedReason } from "../wire/model-listing.ts";
+import { credentialHealthOfList } from "../wire/model-listing.ts";
 import { createWitnessLog } from "../wire/unmodelled-witness.ts";
 import { runGoogleChat } from "./chat.ts";
 import { runGoogleEmbed, runGoogleImageEmbed } from "./embed.ts";
 import { runGoogleGenerateImage } from "./images.ts";
-
-const AUTH_FAILURE = /\b401\b|\b403\b|unauthor|forbidden|api.key.not.valid/iu;
 
 /** Where a listed row this reader cannot decode is reported, named by the connection's provider. */
 function warnOf(connection: Pick<Resolved, "providerId">, log: GoogleBackendDeps["log"]): (message: string) => void {
@@ -38,17 +34,6 @@ function dialOf(req: ListModelsRequest, warn: (message: string) => void): Models
     signal: req.signal,
     warn,
   };
-}
-
-async function probe(req: DiagnosticRequestCommon, deps: GoogleBackendDeps): Promise<CredentialHealth> {
-  const checkedAt = deps.now();
-  try {
-    await deps.fetchGoogleModels(dialOf(req, warnOf(req.connection, deps.log)), deps.fetch);
-    return { status: "ok", checkedAt };
-  } catch (err) {
-    const reason = scrubbedReason(err, resolvedScrubSet(req.connection));
-    return { status: AUTH_FAILURE.test(reason) ? "revoked" : "unreachable", checkedAt, reason };
-  }
 }
 
 function isGoogleRequest(req: ChatRequest): req is GoogleChatRequest {
@@ -74,7 +59,7 @@ export function createGoogleBackend(deps: GoogleBackendDeps): GoogleBackend {
     embed: (req) => runGoogleEmbed(req, deps),
     imageEmbed: (req) => runGoogleImageEmbed(req, deps),
     generateImage: (req) => runGoogleGenerateImage(req, deps),
-    probe: (req) => probe(req, deps),
+    probe: (req) => credentialHealthOfList(req, () => deps.fetchGoogleModels(dialOf(req, warnOf(req.connection, deps.log)), deps.fetch), deps.now),
     listModels: (req) => deps.listGoogleModels(dialOf(req, warnOf(req.connection, deps.log)), deps.fetch),
   };
 }

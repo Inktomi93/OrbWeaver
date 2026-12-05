@@ -3,10 +3,11 @@
 // tool round (`toForcedToolRoundRequest`, gated by `carriesForcedToolRound`). Which request arm serves each backend
 // is decided here; what to ask for and when to ask stays with the caller.
 
+import type { LanguageModelV4ToolChoice } from "@ai-sdk/provider";
 import type { ChatApi } from "@orb/contracts/inference";
 import type { ChatId } from "@orb/kit/ids";
 import type { ProviderExecutor } from "../contract/backend.ts";
-import type { ChatRequest, ChatTool, ForcedToolRoundInput, LanguageModelV4ToolChoice, StructuredChatInput } from "../contract/chat.ts";
+import type { ChatRequest, ChatTool, ForcedToolRoundInput, StructuredChatInput } from "../contract/chat.ts";
 import { ProviderError } from "../contract/errors.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import { planStructuredFor } from "../plan/structured.ts";

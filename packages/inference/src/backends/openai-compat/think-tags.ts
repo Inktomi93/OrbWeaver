@@ -17,12 +17,11 @@
 //   • `features.reasoningKeys` must be ABSENT. A row that names its reasoning delta field has a NATIVE
 //     channel; running the tag split over it would look for tags in text that never contains any, and on a
 //     model that emits BOTH would double-count the trace.
-//   • the preset's tag pair must be SPLITTABLE: an XML-shaped `<X>`/`</X>` (the middleware builds the pair
-//     from the bare name), or a literal pair such as a user's `[thinking]`/`[/thinking]` (the middleware
-//     takes `{ opening, closing }` verbatim — `ai@7.0.148` `dist/index.d.ts` declares `tagName` as either
-//     form). Only a pair with an empty side, or two identical delimiters, yields no middleware; that pair
-//     falls to the post-hoc split, which still serves every case. Mapping a pair wrongly would silently
-//     strip nothing while claiming the channel was handled.
+//   • the preset's tag pair must be SPLITTABLE: a matched XML `<X>`/`</X>` (the middleware builds the pair
+//     from the bare name), or any other pair taken verbatim as `{ opening, closing }`, such as a user's
+//     `[thinking]`/`[/thinking]` or a mismatched `<think>`/`</reasoning>` (`ai@7.0.148` declares `tagName` as
+//     either form). Only a pair with an empty side, or two identical delimiters, yields no middleware; that pair
+//     falls to the post-hoc split, which still serves every case.
 // The preset stays the user control either way (`reasoningParse.autoParse` gates both halves).
 
 import type { ReasoningTagPair } from "@orb/contracts/preset";
@@ -31,15 +30,17 @@ import { extractReasoningMiddleware } from "ai";
 
 const XML_OPEN_RE = /^<(?<name>[A-Za-z][\w:-]*)>$/u;
 
-/** The middleware's `tagName`: the bare name for `<X>`/`</X>`, the literal delimiters for any other non-empty,
- *  unequal pair, `undefined` for a malformed one (the post-hoc split keeps that case). */
-function tagNameOf(tags: ReasoningTagPair | undefined): string | { opening: string; closing: string } | undefined {
+type TagName = Parameters<typeof extractReasoningMiddleware>[0]["tagName"];
+
+/** The middleware's `tagName`: the bare name for a matched `<X>`/`</X>`, the literal delimiters for any other
+ *  non-empty, unequal pair, `undefined` for a malformed one (the post-hoc split keeps that case). */
+function tagNameOf(tags: ReasoningTagPair | undefined): TagName | undefined {
   if (tags === undefined) {
     return;
   }
   const name = XML_OPEN_RE.exec(tags.prefix)?.groups?.["name"];
-  if (name !== undefined) {
-    return tags.suffix === `</${name}>` ? name : undefined;
+  if (name !== undefined && tags.suffix === `</${name}>`) {
+    return name;
   }
   return tags.prefix.length > 0 && tags.suffix.length > 0 && tags.prefix !== tags.suffix ? { opening: tags.prefix, closing: tags.suffix } : undefined;
 }

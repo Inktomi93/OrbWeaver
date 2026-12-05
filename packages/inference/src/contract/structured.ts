@@ -1,3 +1,4 @@
+import type { LanguageModelV4ToolChoice } from "@ai-sdk/provider";
 import type {
   EndpointFeatures,
   ResolvedWarning,
@@ -7,7 +8,7 @@ import type {
   WireSchemaViolation,
 } from "@orb/contracts/inference";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
-import type { ChatTool, LanguageModelV4ToolChoice } from "./chat.ts";
+import type { ChatTool } from "./chat.ts";
 
 /** What a caller needs. A plan with `formats` produces one structured payload; `tools` alone is a tool turn. */
 export interface StructuredAsk {

@@ -21,8 +21,8 @@
 
 import type { WireEmbedding } from "#contract";
 import { ProviderError } from "#contract";
+import { BASE64 } from "#src/contract/wire-vocabulary.ts";
 
-const BASE64 = "base64";
 const BYTES_PER_FLOAT32 = 4;
 
 function invalid(message: string): ProviderError {

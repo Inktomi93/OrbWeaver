@@ -5,6 +5,7 @@
 // guarantee casing); every other value is left exactly as the model wrote it.
 
 import { ARRAY_ITEMS_SEGMENT, MAP_VALUES_SEGMENT } from "@orb/contracts/inference";
+import { isPlainObject } from "@orb/kit/guards";
 import { parseJsonText } from "@orb/kit/json";
 import type { ChatResult } from "../contract/chat.ts";
 import type { PlannedResponseFormat, PlannedTool, StructuredPlan } from "../contract/structured.ts";
@@ -50,10 +51,6 @@ function unquoted(literal: string, path: string): string {
   return name;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
 // Copy-on-write: the caller's value (an SDK result object) is never mutated.
 function dropAt(value: unknown, segments: readonly Segment[]): unknown {
   const [head, ...tail] = segments;
@@ -63,7 +60,7 @@ function dropAt(value: unknown, segments: readonly Segment[]): unknown {
   if (head.kind === "items") {
     return Array.isArray(value) ? value.map((item) => dropAt(item, tail)) : value;
   }
-  if (!isRecord(value)) {
+  if (!isPlainObject(value)) {
     return value;
   }
   if (head.kind === "values") {
@@ -87,13 +84,13 @@ const MAX_REF_HOPS = 32;
 // The node a local `$ref` names, followed to a node that is not a reference.
 function resolved(node: unknown, root: unknown): unknown {
   let current = node;
-  for (let hop = 0; hop < MAX_REF_HOPS && isRecord(current) && typeof current["$ref"] === "string"; hop += 1) {
+  for (let hop = 0; hop < MAX_REF_HOPS && isPlainObject(current) && typeof current["$ref"] === "string"; hop += 1) {
     const ref = current["$ref"];
     current = ref.startsWith("#/")
       ? ref
           .slice(2)
           .split("/")
-          .reduce<unknown>((at, segment) => (isRecord(at) ? at[segment.replaceAll("~1", "/").replaceAll("~0", "~")] : undefined), root)
+          .reduce<unknown>((at, segment) => (isPlainObject(at) ? at[segment.replaceAll("~1", "/").replaceAll("~0", "~")] : undefined), root)
       : undefined;
   }
   return current;
@@ -102,7 +99,7 @@ function resolved(node: unknown, root: unknown): unknown {
 function unionArms(node: Record<string, unknown>, root: unknown): readonly Record<string, unknown>[] {
   return ["anyOf", "oneOf"].flatMap((key) => {
     const arms = node[key];
-    return Array.isArray(arms) ? arms.map((arm) => resolved(arm, root)).filter(isRecord) : [];
+    return Array.isArray(arms) ? arms.map((arm) => resolved(arm, root)).filter(isPlainObject) : [];
   });
 }
 
@@ -152,7 +149,7 @@ function containerArm(node: Record<string, unknown>, root: unknown, isArray: boo
 // Copy-on-write: an unchanged subtree keeps its identity, so the caller can tell nothing was fixed.
 function fixCasing(schema: unknown, value: unknown, root: unknown): unknown {
   const node = resolved(schema, root);
-  if (!isRecord(node)) {
+  if (!isPlainObject(node)) {
     return value;
   }
   if (typeof value === "string") {
@@ -163,11 +160,11 @@ function fixCasing(schema: unknown, value: unknown, root: unknown): unknown {
     const fixed = value.map((item) => fixCasing(items, item, root));
     return fixed.every((item, i) => item === value[i]) ? value : fixed;
   }
-  if (!isRecord(value)) {
+  if (!isPlainObject(value)) {
     return value;
   }
   const container = containerArm(node, root, false);
-  const properties = isRecord(container["properties"]) ? container["properties"] : {};
+  const properties = isPlainObject(container["properties"]) ? container["properties"] : {};
   const entries = Object.entries(value).map(([key, item]): [string, unknown] => [
     key,
     fixCasing(properties[key] ?? container["additionalProperties"], item, root),

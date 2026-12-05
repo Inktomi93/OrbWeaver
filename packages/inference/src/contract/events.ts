@@ -32,6 +32,9 @@ export interface RateLimitSnapshot {
   readonly errorCode: string | undefined;
 }
 
+/** The refusal a wire lands on the turn record, in one shape for every wire. */
+export type RefusalEvent = Extract<ChatEvent, { readonly kind: "refusal" }>;
+
 export type ChatEvent =
   | {
       readonly kind: "compaction";

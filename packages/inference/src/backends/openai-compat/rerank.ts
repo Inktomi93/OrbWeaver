@@ -22,10 +22,10 @@ import { toImageUrl } from "#src/plan/media.ts";
 import { authHeaders, fetchJson, onBaseOrigin } from "../http/fetch-json.ts";
 import { providerLogger } from "../http/provider-log.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
+import { TRAILING_SLASH_RE } from "../http/wire-literals.ts";
 import { embeddingCostOf } from "../wire/embedding-cost.ts";
 
 const RERANK_SCAFFOLD_RESERVE_TOKENS = 128;
-const TRAILING_SLASH_RE = /\/$/u;
 
 const rerankResponseSchema = z.looseObject({
   results: z.array(z.looseObject({ index: z.number(), relevance_score: z.number() })),
@@ -175,5 +175,3 @@ export async function runOpenAiCompatRerank(req: RerankRequest, deps: RerankDeps
   await req.embeddingAccounting?.recordBatch(batchObservationOf(req, docs, response));
   return toResult(response, docs, req);
 }
-
-export type { RerankDeps } from "#src/contract/openai-backend.ts";

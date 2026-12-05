@@ -6,7 +6,7 @@
 
 import type { CredentialHealth } from "@orb/contracts/credentials";
 import type { CaptureTarget } from "@orb/contracts/debug";
-import type { BuddyStepRef, ModelListing, ProviderId, UserConnection, Wire } from "@orb/contracts/inference";
+import type { BuddyStepRef, ModelListing, ProviderId, RouteKey, UserConnection, Wire } from "@orb/contracts/inference";
 import type {
   AccountCredits,
   EmbedResult,
@@ -20,7 +20,6 @@ import type {
 import type { ChatId, ModelId, UserConnectionId, UserId } from "@orb/kit/ids";
 import type { ChatRequest, ChatResult } from "./chat.ts";
 import type { DiagnosticRequestCommon, GenerationCostRequest, ListModelsRequest } from "./diagnostics.ts";
-import type { RouteKey } from "./identity.ts";
 import type {
   EmbedRequest,
   ImageEmbedRequest,

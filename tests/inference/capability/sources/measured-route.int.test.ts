@@ -2,11 +2,12 @@
 // A measurement is evidence about the route it was taken on. The OpenRouter rows were probed on its chat-completions
 // route, so a route that is the same provider on another wire or api reads none of them, and the chat route still
 // reads each row through a real resolve.
+
+import type { RouteKey } from "@orb/contracts/inference";
 import { modelIdSchema } from "@orb/contracts/inference";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { measuredRows } from "#inference/capability/sources/measured/loader.ts";
-import type { RouteKey } from "#inference/contract/identity.ts";
 import { createRuntimeRoot, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const OPENROUTER = "openrouter";

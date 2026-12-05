@@ -181,5 +181,3 @@ export function applyEndpointPosture(provider: ProviderDef, capability: Capabili
   }
   return { capability: { kind: "generation", generation } };
 }
-
-export type { ServedWindow, ServerToolChoice } from "../contract/capability.ts";

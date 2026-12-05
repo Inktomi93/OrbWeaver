@@ -6,7 +6,10 @@
 // openrouter mandatory-reasoning strip-and-replay-once ride `runWithPreCommitRetry`; every degrade is a
 // `warning` event (D41).
 
+import type { OpenAILanguageModelChatOptions } from "@ai-sdk/openai";
+import type { OpenAICompatibleLanguageModelChatOptions } from "@ai-sdk/openai-compatible";
 import type { JSONObject, LanguageModelV4CallOptions, SharedV4Headers, SharedV4ProviderOptions } from "@ai-sdk/provider";
+import type { OpenRouterProviderOptions } from "@openrouter/ai-sdk-provider";
 import type { CachePolicy, Dialect, GenerationCapability, ResolvedWarning, ResponseCache } from "@orb/contracts/inference";
 import { cacheMinTokensOf, DEFAULT_ATTACHMENT_QUALITY } from "@orb/contracts/inference";
 import type { EffortLevel } from "@orb/contracts/preset";
@@ -17,11 +20,14 @@ import { z } from "zod";
 import type { ChatResult, OpenAiCompatChatRequest, RateLimitSnapshot, Resolved, ResolvedChatKnobs } from "#contract";
 import { generationOf, generationReadOf, ProviderError } from "#contract";
 import type { ChatCompletionsReasoningSpelling, ComposedTurn, ComposeRefusal } from "#src/contract/compose.ts";
+import { EFFORT_OFF } from "#src/contract/compose.ts";
 import type { ProviderLogger } from "#src/contract/http.ts";
 import type { ModelCall, OpenAiCompatChatDeps } from "#src/contract/openai-backend.ts";
 import type { StructuredPlan } from "#src/contract/structured.ts";
 import type { StreamDrain, WirePlan } from "#src/contract/v4.ts";
-import type { ExplicitCachePlan, OpenRouterRouting } from "#src/contract/wire.ts";
+import type { CacheWriteReceipt, ExplicitCachePlan, OpenRouterRouting } from "#src/contract/wire.ts";
+import { isJsonObject } from "#src/contract/wire.ts";
+import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
 import { composeRefusalError, composeTurn, plannedChatBody } from "#src/plan/compose.ts";
 import { structuredChatResult } from "#src/plan/reply.ts";
@@ -45,7 +51,7 @@ import { drainStream } from "../v4/stream.ts";
 import { effortWordOf } from "../wire/applied-effort.ts";
 import { automaticCachePlan, effectiveProviderRouting, explicitCachePlan, isAnthropicModel, placeExplicitCacheMarkers } from "../wire/cache-control.ts";
 import { CHAT_REQUEST_WITNESS, requestFieldWarnings } from "../wire/chat-request-witness.ts";
-import { languageModelFor, OPENAI_PROVIDER_KEY, sdkKeyOf } from "./model.ts";
+import { languageModelFor, sdkKeyOf } from "./model.ts";
 import type { RawTap } from "./raw-tap.ts";
 import { chatCompletionsTap, foldTap } from "./raw-tap.ts";
 import { isMandatoryReasoningRejection } from "./reasoning.ts";
@@ -65,8 +71,6 @@ const TEMPLATE_ROLE_MESSAGE =
   "the model's chat template refused this conversation's message roles; in the preset's Prompt tab, set Message handling › Adjacent-role merging to a stricter level";
 const CONTEXT_COMPRESSION_PLUGIN = "context-compression";
 const MIDDLE_OUT_ENGINE = "middle-out";
-const OPENROUTER_KEY = "openrouter";
-const REASONING_OFF = "none";
 const OLLAMA_THINK_KEY = "think";
 const SESSION_ID_HEADER = "x-session-id";
 const SESSION_ID_MAX_LENGTH = 256;
@@ -120,14 +124,8 @@ function templateRoleRefusal(error: unknown, label: string, classified: Provider
 
 // ── cache placement (OpenRouter explicit-cache routes) ────────────────────────────────────────────────────────
 
-interface CacheWriteReceipt {
-  readonly requestBlocks: number;
-  readonly historyDepths: readonly number[];
-  readonly systemBlocks: number;
-}
-
 interface CachePlacement {
-  readonly patches: ReadonlyMap<number, Record<string, unknown>>;
+  readonly patches: ReadonlyMap<number, JSONObject>;
   readonly written: CacheWriteReceipt;
 }
 
@@ -152,7 +150,8 @@ function placeCache(args: {
   });
   return {
     patches: placed.patches,
-    written: { historyDepths: placed.historyDepths, systemBlocks: placed.systemBlocks, requestBlocks: args.automaticCache === null ? 0 : 1 },
+    // The explicit-cache routes mark no tool.
+    written: { historyDepths: placed.historyDepths, systemBlocks: placed.systemBlocks, toolBlocks: 0, requestBlocks: args.automaticCache === null ? 0 : 1 },
   };
 }
 
@@ -197,10 +196,13 @@ function openAiCompatibleShape(turn: TurnKnobs<CompatibleSpelling>, key: string)
   const strict = plannedStrict(turn.plan);
   const providerOptions: SharedV4ProviderOptions = {
     [key]: {
+      // The row's own sampler and budget spellings ride beside the typed options; the SDK spreads them into the body.
       ...sampling.body,
       ...budget,
-      ...(knobs.verbosity !== undefined ? { textVerbosity: knobs.verbosity } : {}),
-      ...(strict !== undefined ? { strictJsonSchema: strict } : {}),
+      ...({
+        ...(knobs.verbosity !== undefined ? { textVerbosity: knobs.verbosity } : {}),
+        ...(strict !== undefined ? { strictJsonSchema: strict } : {}),
+      } satisfies OpenAICompatibleLanguageModelChatOptions),
     },
   };
   return {
@@ -232,14 +234,14 @@ function openAiNativeShape(turn: TurnKnobs<CompatibleSpelling>, implicit: Implic
   const { word: effort, budgetBody: budget, templateOff } = turn.reasoning;
   const strict = plannedStrict(turn.plan);
   const providerOptions: SharedV4ProviderOptions = {
-    [OPENAI_PROVIDER_KEY]: {
+    [PROVIDER_OPTIONS_KEY.openai]: {
       systemMessageMode: "system",
       ...(knobs.verbosity !== undefined ? { textVerbosity: knobs.verbosity } : {}),
       ...(strict !== undefined ? { strictJsonSchema: strict } : {}),
       ...(implicit.key === null ? {} : { promptCacheKey: implicit.key }),
       ...(implicit.breakpoint === null ? {} : { promptCacheOptions: implicit.breakpoint }),
       ...(implicit.retention === null ? {} : { promptCacheRetention: implicit.retention }),
-    },
+    } satisfies OpenAILanguageModelChatOptions,
   };
   return {
     options: {
@@ -327,7 +329,7 @@ function mergePlugins(compression: JSONObject, extras: Resolved["extras"], warni
     warnings.push({ code: "custom_parameters_ignored", key: "plugins", message: "extras.plugins ignored: not a list of openrouter plugin entries" });
     return [compression];
   }
-  return [compression, ...(parsed.data as readonly JSONObject[])];
+  return [compression, ...parsed.data];
 }
 
 /** `web_search_options` off `extras`, validated; a malformed block drops loudly and is never sent. */
@@ -436,9 +438,11 @@ function openRouterShape(req: OpenAiCompatChatRequest, turn: TurnKnobs<OpenRoute
       ? { id: CONTEXT_COMPRESSION_PLUGIN, enabled: true, engine: MIDDLE_OUT_ENGINE }
       : { id: CONTEXT_COMPRESSION_PLUGIN, enabled: false };
   const providerOptions: SharedV4ProviderOptions = {
-    [OPENROUTER_KEY]: {
+    [PROVIDER_OPTIONS_KEY.openrouter]: {
+      // The reasoning block stays outside the bound subset: it sends `max`, which the SDK type lacks and its model
+      // spreads into the body unvalidated (see `openRouterBlock`).
       ...(includeReasoning && turn.reasoning.block !== undefined ? { reasoning: { ...turn.reasoning.block } } : {}),
-      ...(models !== undefined ? { models: [...models] } : {}),
+      ...((models !== undefined ? { models: [...models] } : {}) satisfies OpenRouterProviderOptions),
     },
   };
   return {
@@ -468,10 +472,6 @@ function openRouterShape(req: OpenAiCompatChatRequest, turn: TurnKnobs<OpenRoute
   };
 }
 
-function isJsonObject(value: unknown): value is JSONObject {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 /** The effort the LAST attempt's options carried, read off the shape (never recomputed from the knobs):
  *  openrouter — `providerOptions.openrouter.reasoning.effort` (`"none"` when off; a budget or the mandatory
  *  replay carries no effort word ⇒ `null`); openai-compatible — the V4 `reasoning` word when the row spells
@@ -481,16 +481,16 @@ function isJsonObject(value: unknown): value is JSONObject {
 function appliedEffortOf(shape: TurnShape | undefined, dialect: Dialect, nativeBody: Readonly<Record<string, unknown>> | undefined): EffortLevel | null {
   if (nativeBody !== undefined) {
     const think = nativeBody[OLLAMA_THINK_KEY];
-    return think === false ? REASONING_OFF : effortWordOf(think);
+    return think === false ? EFFORT_OFF : effortWordOf(think);
   }
   if (shape === undefined) {
     return null;
   }
   if (dialect === "openrouter") {
-    const reasoning = shape.options.providerOptions?.[OPENROUTER_KEY]?.["reasoning"];
+    const reasoning = shape.options.providerOptions?.[PROVIDER_OPTIONS_KEY.openrouter]?.["reasoning"];
     return isJsonObject(reasoning) ? effortWordOf(reasoning["effort"]) : null;
   }
-  return shape.templateOff === true ? REASONING_OFF : effortWordOf(shape.options.reasoning);
+  return shape.templateOff === true ? EFFORT_OFF : effortWordOf(shape.options.reasoning);
 }
 
 // ── the stream ────────────────────────────────────────────────────────────────────────────────────────────
@@ -708,7 +708,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
     warnings.push({ code: "tool_result_error_dropped", message: "tool-result isError ignored: the OpenAI-shaped chat wire has no tool-result error field" });
   }
   const cache = placeCache({ plan, req, cachePlan, generation, log, anthropicRoute, automaticCache });
-  const prompt = withMessageOptions(plan.prompt, OPENROUTER_KEY, cache.patches);
+  const prompt = withMessageOptions(plan.prompt, PROVIDER_OPTIONS_KEY.openrouter, cache.patches);
   const forbiddenIsNotCredentialVerdict = connection.features.forbiddenIsNotCredentialVerdict === true;
   const classify = (err: unknown): ProviderError => {
     // SECURITY: an error the stream drain already typed (an error frame's status) meets the same 403 rule as one from
@@ -877,7 +877,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
   // resolved plan says markers (curated openai rows spell `prompt_cache_breakpoint` themselves; OpenRouter
   // rides the SDK's `cache_control` path), so the OR-dialect gate once hid this line from exactly the rows
   // the curator marked explicit-cache while the span below reported their breakpoints.
-  const breakpointsPlaced = cache.written.systemBlocks + cache.written.historyDepths.length + cache.written.requestBlocks;
+  const breakpointsPlaced = cache.written.systemBlocks + cache.written.historyDepths.length + cache.written.toolBlocks + cache.written.requestBlocks;
   emitTurnReceipts({
     log,
     knobs,
@@ -914,5 +914,3 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
   });
   return live.settle(turn);
 }
-
-export type { OpenAiCompatChatDeps } from "#src/contract/openai-backend.ts";

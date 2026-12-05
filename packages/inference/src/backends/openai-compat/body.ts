@@ -42,28 +42,26 @@
 import type { ImageDetail, ResolvedWarning } from "@orb/contracts/inference";
 import { isBeltOwnedBodyKey, SAMPLER_KNOBS, WARNING_CODE } from "@orb/contracts/inference";
 import { deepMergeRequestBody } from "@orb/kit/custom-parameters";
+import { isPlainObject } from "@orb/kit/guards";
 import type { OutboundMedia } from "#contract";
 import type { ShapeArgs } from "#src/contract/openai-backend.ts";
 import type { WirePlan } from "#src/contract/v4.ts";
+import { CHAT_BODY_KEY } from "#src/contract/wire-vocabulary.ts";
 import { samplerKeysOf } from "#src/plan/sampling.ts";
 import { userOwnedBodyKeys } from "#src/plan/turns.ts";
 import { applyIncludeExclude } from "../wire/openai-body.ts";
 
 const MAX_TOKENS_KEY = "max_tokens";
 const MAX_COMPLETION_TOKENS_KEY = "max_completion_tokens";
-const CONTINUE_FINAL_MESSAGE_KEY = "continue_final_message";
-const ADD_GENERATION_PROMPT_KEY = "add_generation_prompt";
 const PREFIX_FLAG_KEY = "prefix";
 const PREFILL_REASONING_KEY = "reasoning_content";
 const MODALITIES_KEY = "modalities";
 const REPLY_MODALITIES = ["text", "image"] as const;
-const CHAT_TEMPLATE_KWARGS_KEY = "chat_template_kwargs";
 const IMAGE_URL_TYPE = "image_url";
 const VIDEO_URL_TYPE = "video_url";
 const TEXT_TYPE = "text";
 const CACHE_CONTROL_KEY = "cache_control";
 const PROMPT_CACHE_BREAKPOINT_KEY = "prompt_cache_breakpoint";
-const MESSAGES_KEY = "messages";
 
 /** The keys the `openrouter` transport MODELS off `extras` — everything else is dropped loudly.
  *
@@ -74,10 +72,6 @@ const MESSAGES_KEY = "messages";
  *  not claim it was dropped, or the user gets a `settings_adjusted` notice about a field that rode the wire
  *  perfectly. A new extras door adds its key HERE in the same commit. */
 const OPENROUTER_EXTRAS_KEYS = ["provider", "models", "plugins", "web_search_options", "debug", "session_id", "prompt_cache_key"] as const;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
 
 function mergeExtras(body: Record<string, unknown>, args: ShapeArgs): Record<string, unknown> {
   if (args.extras === null) {
@@ -140,7 +134,7 @@ function contentParts(content: unknown): unknown[] {
 }
 
 function patchRow(message: unknown, name: string | undefined, media: readonly OutboundMedia[] | undefined): unknown {
-  if (!isRecord(message) || (name === undefined && media === undefined)) {
+  if (!isPlainObject(message) || (name === undefined && media === undefined)) {
     return message;
   }
   const content = media === undefined ? message["content"] : [...contentParts(message["content"]), ...media.map(mediaPart)];
@@ -151,7 +145,7 @@ function patchRow(message: unknown, name: string | undefined, media: readonly Ou
  *  that ever merged or split a row would misalign every later index, so a mismatch applies NOTHING and warns
  *  rather than stamping a name or a picture on the wrong row. */
 function reattachRows(body: Record<string, unknown>, plan: WirePlan, warnings: ResolvedWarning[]): Record<string, unknown> {
-  const messages = body[MESSAGES_KEY];
+  const messages = body[CHAT_BODY_KEY.messages];
   if (!Array.isArray(messages) || (plan.names.size === 0 && plan.assistantMedia.size === 0)) {
     return body;
   }
@@ -171,7 +165,7 @@ function applyPrefill(body: Record<string, unknown>, args: ShapeArgs): Record<st
   if (args.plan === null || !args.plan.endsOnAssistant || args.chatBody.stamp.kind !== "continue-final-message") {
     return body;
   }
-  return { ...body, [CONTINUE_FINAL_MESSAGE_KEY]: true, [ADD_GENERATION_PROMPT_KEY]: false };
+  return { ...body, [CHAT_BODY_KEY.continueFinalMessage]: true, [CHAT_BODY_KEY.addGenerationPrompt]: false };
 }
 
 /** Rule 5a: DeepSeek's beta-route continue stamps the converted trailing-assistant message with `prefix: true` (the
@@ -183,10 +177,10 @@ function applyPrefixFlag(body: Record<string, unknown>, args: ShapeArgs): Record
   if (args.plan === null || !args.plan.endsOnAssistant || stamp.kind !== "prefix-flag") {
     return body;
   }
-  const messages = body[MESSAGES_KEY];
+  const messages = body[CHAT_BODY_KEY.messages];
   const rows = Array.isArray(messages) ? messages : [];
   const last = rows.at(-1);
-  if (!isRecord(last) || last["role"] !== "assistant") {
+  if (!isPlainObject(last) || last["role"] !== "assistant") {
     if (stamp.seed !== undefined) {
       args.warnings.push({
         code: WARNING_CODE.prefillReasoningDropped,
@@ -200,17 +194,18 @@ function applyPrefixFlag(body: Record<string, unknown>, args: ShapeArgs): Record
     [PREFIX_FLAG_KEY]: true,
     ...(stamp.seed === undefined ? {} : { [PREFILL_REASONING_KEY]: stamp.seed }),
   };
-  return { ...body, [MESSAGES_KEY]: [...rows.slice(0, -1), stamped] };
+  return { ...body, [CHAT_BODY_KEY.messages]: [...rows.slice(0, -1), stamped] };
 }
 
 /** Rules 5b-5d: the planned template switches merged into the body's kwargs, beside the user's own (the plan
  *  writes no key their body decides), and the planned budget field sent at 0. */
 function applyTemplateSwitches(body: Record<string, unknown>, args: ShapeArgs): Record<string, unknown> {
   const { templateKwargs, budgetOff } = args.chatBody;
-  const kwargs = isRecord(body[CHAT_TEMPLATE_KWARGS_KEY]) ? body[CHAT_TEMPLATE_KWARGS_KEY] : {};
+  const stated = body[CHAT_BODY_KEY.chatTemplateKwargs];
+  const kwargs = isPlainObject(stated) ? stated : {};
   return {
     ...body,
-    ...(Object.keys(templateKwargs).length === 0 ? {} : { [CHAT_TEMPLATE_KWARGS_KEY]: { ...kwargs, ...templateKwargs } }),
+    ...(Object.keys(templateKwargs).length === 0 ? {} : { [CHAT_BODY_KEY.chatTemplateKwargs]: { ...kwargs, ...templateKwargs } }),
     ...(budgetOff === undefined ? {} : { [budgetOff]: 0 }),
   };
 }
@@ -227,11 +222,11 @@ function applyOutputCapSpelling(body: Record<string, unknown>, args: ShapeArgs, 
 }
 
 function isTextPart(part: unknown): part is Record<string, unknown> {
-  return isRecord(part) && part["type"] === TEXT_TYPE;
+  return isPlainObject(part) && part["type"] === TEXT_TYPE;
 }
 
 function applyPlannedCacheMarkers(body: Record<string, unknown>, args: ShapeArgs): Record<string, unknown> {
-  const messages = body[MESSAGES_KEY];
+  const messages = body[CHAT_BODY_KEY.messages];
   if (args.dialect === "openrouter" || args.cacheMarkers === undefined || args.cacheMarkers.size === 0 || !Array.isArray(messages)) {
     return body;
   }
@@ -243,7 +238,7 @@ function applyPlannedCacheMarkers(body: Record<string, unknown>, args: ShapeArgs
     ...body,
     messages: messages.map((message: unknown, index) => {
       const marker = args.cacheMarkers?.get(index)?.["cacheControl"];
-      if (!isRecord(message) || marker === undefined) {
+      if (!isPlainObject(message) || marker === undefined) {
         return message;
       }
       return { ...message, [CACHE_CONTROL_KEY]: marker };
@@ -252,13 +247,14 @@ function applyPlannedCacheMarkers(body: Record<string, unknown>, args: ShapeArgs
 }
 
 function translateCacheMarkers(body: Record<string, unknown>, args: ShapeArgs): Record<string, unknown> {
-  if (args.cacheFormat !== "openai-breakpoint" || !Array.isArray(body[MESSAGES_KEY])) {
+  const messages = body[CHAT_BODY_KEY.messages];
+  if (args.cacheFormat !== "openai-breakpoint" || !Array.isArray(messages)) {
     return body;
   }
   return {
     ...body,
-    messages: body[MESSAGES_KEY].map((message: unknown) => {
-      if (!(isRecord(message) && Array.isArray(message["content"]))) {
+    [CHAT_BODY_KEY.messages]: messages.map((message: unknown) => {
+      if (!(isPlainObject(message) && Array.isArray(message["content"]))) {
         return message;
       }
       return {
@@ -281,7 +277,7 @@ function translateCacheMarkers(body: Record<string, unknown>, args: ShapeArgs): 
  *  still a valid cache entry (measured: gen-1790145899-YEYx8CfmJdExgPTOB9u4 dropped, gen-1790145901-ZwS0tawK8pqSw284khqj
  *  forwarded). A row that already carries a part marker absorbs a moved one; two never stack. */
 function applyCacheMarkerSpelling(body: Record<string, unknown>, args: ShapeArgs): Record<string, unknown> {
-  const messages = body[MESSAGES_KEY];
+  const messages = body[CHAT_BODY_KEY.messages];
   if ((args.dialect !== "openrouter" && args.cacheFormat === undefined) || !Array.isArray(messages)) {
     return body;
   }
@@ -289,7 +285,7 @@ function applyCacheMarkerSpelling(body: Record<string, unknown>, args: ShapeArgs
   let pending: unknown;
   for (let i = out.length - 1; i >= 0; i -= 1) {
     const message = out[i];
-    if (!isRecord(message)) {
+    if (!isPlainObject(message)) {
       continue;
     }
     const { [CACHE_CONTROL_KEY]: own, ...rest } = message;
@@ -321,13 +317,15 @@ const PLAIN_ROW_KEYS: ReadonlySet<string> = new Set(["role", "content"]);
 // openai-compatible converter spells an absent field as an `undefined` key, which is not a field.
 function isPlainTurn(message: unknown): message is Record<string, unknown> {
   return (
-    isRecord(message) && FOLDABLE_ROLES.has(message["role"]) && Object.entries(message).every(([key, value]) => value === undefined || PLAIN_ROW_KEYS.has(key))
+    isPlainObject(message) &&
+    FOLDABLE_ROLES.has(message["role"]) &&
+    Object.entries(message).every(([key, value]) => value === undefined || PLAIN_ROW_KEYS.has(key))
   );
 }
 
 /** Rule 9: fold consecutive plain same-role rows into one message of parts, one text part per row. */
 function applySameRoleFold(body: Record<string, unknown>, args: ShapeArgs): Record<string, unknown> {
-  const messages = body[MESSAGES_KEY];
+  const messages = body[CHAT_BODY_KEY.messages];
   if (!(args.foldSameRole && Array.isArray(messages))) {
     return body;
   }
@@ -357,7 +355,7 @@ export function shapeOutboundBody(raw: Record<string, unknown>, args: ShapeArgs)
   let body = mergeExtras(raw, args);
   body = applyIncludeExclude(body, args.transport?.includeBody ?? null, args.transport?.excludeBody ?? null);
   body = applySamplerAliasOwnership(body, args, owned);
-  const rowsOwned = owned.has(MESSAGES_KEY);
+  const rowsOwned = owned.has(CHAT_BODY_KEY.messages);
   if (args.plan !== null && !rowsOwned) {
     body = reattachRows(body, args.plan, args.warnings);
   }
@@ -373,20 +371,20 @@ export function shapeOutboundBody(raw: Record<string, unknown>, args: ShapeArgs)
 }
 
 function applyImageDetail(body: Record<string, unknown>, detail: ImageDetail | undefined): Record<string, unknown> {
-  const messages = body[MESSAGES_KEY];
+  const messages = body[CHAT_BODY_KEY.messages];
   if (detail === undefined || !Array.isArray(messages)) {
     return body;
   }
   return {
     ...body,
     messages: messages.map((message: unknown) => {
-      if (!(isRecord(message) && Array.isArray(message["content"]))) {
+      if (!(isPlainObject(message) && Array.isArray(message["content"]))) {
         return message;
       }
       return {
         ...message,
         content: message["content"].map((part: unknown) =>
-          isRecord(part) && part["type"] === IMAGE_URL_TYPE && isRecord(part[IMAGE_URL_TYPE])
+          isPlainObject(part) && part["type"] === IMAGE_URL_TYPE && isPlainObject(part[IMAGE_URL_TYPE])
             ? { ...part, [IMAGE_URL_TYPE]: { ...part[IMAGE_URL_TYPE], detail } }
             : part,
         ),
@@ -394,5 +392,3 @@ function applyImageDetail(body: Record<string, unknown>, detail: ImageDetail | u
     }),
   };
 }
-
-export type { ShapeArgs } from "#src/contract/openai-backend.ts";

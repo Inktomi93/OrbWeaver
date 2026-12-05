@@ -16,6 +16,7 @@ import { errorMessage } from "@orb/kit/error-message";
 import { z } from "zod";
 import { fetchJson } from "../backends/http/fetch-json.ts";
 import { NO_PROVIDER_SECRETS } from "../backends/http/sanitize.ts";
+import { MODELS_PATH, TRAILING_SLASH_RE } from "../backends/http/wire-literals.ts";
 import type { MirrorFetch } from "../contract/runtime.ts";
 import type { UnknownModalities } from "./rows.ts";
 import { decodeRows, reportNoPriceMarkers, reportSkipped, reportUnknownModalities, reportUnreadPriceOverrides } from "./rows.ts";
@@ -232,7 +233,7 @@ interface CatalogFetchArgs {
 async function fetchList(args: CatalogFetchArgs, list: CatalogList): Promise<ModelCatalogEntry[]> {
   const result = await fetchJson({
     fetch: args.fetch,
-    url: `${args.baseUrl.replace(/\/$/u, "")}/models${list.query}`,
+    url: `${args.baseUrl.replace(TRAILING_SLASH_RE, "")}${MODELS_PATH}${list.query}`,
     secrets: NO_PROVIDER_SECRETS,
     label: list.label,
     signal: args.signal,
