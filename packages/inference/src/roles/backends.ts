@@ -15,7 +15,7 @@ import type { BackendRegistry, ProviderBackend, WireCaptureScope } from "../cont
 import type { LocalLightBackend } from "../contract/local-light.ts";
 import type { OpenAiCompatBackend } from "../contract/openai-backend.ts";
 import type { BackendDef } from "../contract/registry.ts";
-import type { InferenceDeps } from "../deps.ts";
+import type { InferenceDeps } from "../contract/runtime.ts";
 import { runSideGen } from "./index.ts";
 
 const ALWAYS = (): null => null;

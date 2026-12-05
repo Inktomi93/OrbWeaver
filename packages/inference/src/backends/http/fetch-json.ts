@@ -232,5 +232,3 @@ export function keyCheckUrl(baseUrl: string, fromOrigin: string): string {
   }
   return url.toString();
 }
-
-export type { FetchJsonArgs, FetchJsonResult } from "#src/contract/http.ts";

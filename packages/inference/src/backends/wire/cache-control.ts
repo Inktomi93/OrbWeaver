@@ -267,5 +267,3 @@ export function placeExplicitCacheMarkers(args: {
   }
   return { patches, historyDepths, systemBlocks };
 }
-
-export type { CacheMarkerPlacement, CacheMarkerRow, ExplicitCachePlan, OpenRouterRouting } from "#src/contract/wire.ts";

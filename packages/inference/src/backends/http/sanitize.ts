@@ -205,5 +205,3 @@ function includeBodySecretLiterals(includeBody: Readonly<Record<string, unknown>
   }
   return out;
 }
-
-export type { ScrubSource } from "#src/contract/http.ts";

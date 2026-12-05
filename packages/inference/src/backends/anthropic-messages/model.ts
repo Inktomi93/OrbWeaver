@@ -87,5 +87,3 @@ export function anthropicModelFor(call: AnthropicCall): LanguageModelV4 {
   });
   return provider.chat(connection.model);
 }
-
-export type { AnthropicCall } from "#src/contract/anthropic-backend.ts";

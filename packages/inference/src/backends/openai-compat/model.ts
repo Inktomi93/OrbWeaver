@@ -341,5 +341,3 @@ export function embeddingModelFor(call: ModelCall): EmbeddingModelV4 {
 export function imageModelFor(call: ModelCall): ImageModelV4 {
   return TRANSPORTS[effectiveDialectOf(call.connection)].image(call);
 }
-
-export type { ModelCall } from "#src/contract/openai-backend.ts";

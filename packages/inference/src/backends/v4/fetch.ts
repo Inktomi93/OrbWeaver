@@ -554,5 +554,3 @@ export function wrapFetch(args: WrapFetchArgs): typeof fetch {
     return needsReshape(args) ? await reshapedResponse(reply, args) : reply;
   };
 }
-
-export type { WrapFetchArgs } from "#src/contract/v4.ts";

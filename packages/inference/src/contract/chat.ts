@@ -47,15 +47,6 @@ import type { GeneratedImage } from "./generation.ts";
 import type { Resolved } from "./resolved.ts";
 import type { ChatPosture } from "./side-gen.ts";
 
-export type {
-  LanguageModelV4FilePart,
-  LanguageModelV4ReasoningPart,
-  LanguageModelV4TextPart,
-  LanguageModelV4ToolCallPart,
-  LanguageModelV4ToolChoice,
-  LanguageModelV4ToolResultPart,
-} from "@ai-sdk/provider";
-
 // `tool` exists only between the engine request seam and a converter; `system` normally rides `systemPrompt` — the
 // ONE exception is a capability-kept mid-conversation system row (`turns.midConversationSystem`), delivered over each
 // wire's own system-authority channel. Never kit `MESSAGE_ROLES`, which has no `tool`.

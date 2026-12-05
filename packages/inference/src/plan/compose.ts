@@ -7,6 +7,7 @@
 // is a few dozen combinations, and an order-free search is what keeps the outcome from depending on which planner ran
 // first.
 
+import type { LanguageModelV4ToolChoice } from "@ai-sdk/provider";
 import type {
   CachePolicy,
   ChatApi,
@@ -20,7 +21,7 @@ import type {
 import { CONFLICT_ROW_IDS, describeWireSchemaViolation, WIRES } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
-import type { ChatTool, LanguageModelV4ToolChoice } from "../contract/chat.ts";
+import type { ChatTool } from "../contract/chat.ts";
 import type {
   AxisTraits,
   CacheTrait,

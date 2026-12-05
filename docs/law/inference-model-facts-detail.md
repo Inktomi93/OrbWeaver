@@ -203,7 +203,7 @@ beside the old one and adopted the name `@orb/inference` at the swap, which dele
 
 ```
 src/
-  index.ts  deps.ts        the door and the composition seam
+  index.ts                 the door, which also forwards the injected port types
   contract/                internal types — the floor
   identity/   NEW          model key, route key, alias fold (4666); pure, kit only
   capability/              record.ts (4667), synthesize, floor, families, explain, sources/{advertised,curated,measured}
@@ -298,7 +298,7 @@ The table below holds each concept's home and its reason.
 | **tool execution** | `server/src/domain/tool-use/` | running a tool and holding an approval is a domain; the tools capability and request are inference's |
 | **the connection lifecycle** | `server/src/domain/connection/` | a user's server, key, bindings, admin rows and boot rehash are app state; inference is handed a resolved connection |
 | **memory** | `server/src/domain/chat/memory/` | digest and recall are features; "memory" never means context compaction |
-| **the buddy's shell** | `packages/workbench/` | a permission-locked child process (D363), server-only, injected through `deps.ts` |
+| **the buddy's shell** | `packages/workbench/` | a permission-locked child process (D363), server-only, injected through `InferenceDeps` (`packages/inference/src/contract/runtime.ts`) |
 | **the token estimate** | `kit/src/tokens` | labelled, never billing truth; the count planner (4686) is inference's because the mechanism is the route's |
 | **the preset axis** | `contracts/src/preset` | postures are product settings; a route says whether it honours a knob, never which posture to want |
 | **plugin authoring** | `plugin-sdk`, `plugin-toolchain`, `showcase-plugins`, `default-content` | authoring and shipped content, not a request |
@@ -534,7 +534,7 @@ Every leaf is addressed by a **key tuple typed against its block** (type law 8),
 `LEAF_GRANULARITY`. No `as` at a boundary and no suppression: `orb/no-raw-id` and `orb/no-unsafe-cast`
 already enforce the first, and the port adds neither a hatch nor a `HOMES` entry.
 
-**The seam carries what a test must control.** `deps.ts` injects `fetch`, `now`, `ids` and the stream
+**The seam carries what a test must control.** `InferenceDeps` injects `fetch`, `now`, `ids` and the stream
 source, so a real wire runs against a **scripted reply plan** with no network and no clock.
 `finiteReplies` (`@orb/testkit/iso`) refuses past the end, **refuses a plan with replies left**, and
 rethrows its refusal at disposal — so a case cannot pass by making a request that never happened, and

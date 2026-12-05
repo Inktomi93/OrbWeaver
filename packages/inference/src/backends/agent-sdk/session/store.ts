@@ -6,7 +6,7 @@ import type { SessionKey, SessionStore, SessionStoreEntry } from "@anthropic-ai/
 import type { ChatId, UserConnectionId } from "@orb/kit/ids";
 import type { AgentSdkSessionId, AgentSdkSessionTotals, SessionEntryWriter } from "#contract";
 import type { ReplaceableSessionStore, SeededSessionDecision, SeedTurn } from "#src/contract/agent-sdk-backend.ts";
-import type { InferenceLog } from "#src/deps.ts";
+import type { InferenceLog } from "#src/contract/runtime.ts";
 import {
   buildSeedFrames,
   isBranchDivergence,
@@ -278,5 +278,3 @@ export class SessionCache {
     return (await this.store.load({ projectKey: INTERNAL_PROJECT_KEY, sessionId })) ?? [];
   }
 }
-
-export type { SeededSessionDecision } from "#src/contract/agent-sdk-backend.ts";

@@ -240,5 +240,3 @@ export function createReachabilityProber(deps: ReachabilityDeps): ReachabilityPr
 
   return { probe, asleep, wake };
 }
-
-export type { ReachabilityDeps, ReachabilityProber } from "#src/contract/openai-backend.ts";

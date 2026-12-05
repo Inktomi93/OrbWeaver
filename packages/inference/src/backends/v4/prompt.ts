@@ -256,5 +256,3 @@ export function withPartBreakpoints(prompt: LanguageModelV4Prompt, key: string, 
     }
   });
 }
-
-export type { BuildPromptArgs, WirePlan } from "#src/contract/v4.ts";

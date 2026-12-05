@@ -475,5 +475,3 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
   });
   return live.settle(turn);
 }
-
-export type { AnthropicChatDeps } from "#src/contract/anthropic-backend.ts";

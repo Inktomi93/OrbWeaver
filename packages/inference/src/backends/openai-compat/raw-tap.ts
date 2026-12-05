@@ -32,9 +32,8 @@
 import type { Dialect, ResolvedWarning } from "@orb/contracts/inference";
 import { z } from "zod";
 import type { ChatEvent } from "#contract";
-import type { WitnessLog } from "#src/contract/http.ts";
+import type { ProviderLogger, WitnessLog } from "#src/contract/http.ts";
 import type { DrainCallbacks, StreamDrain } from "#src/contract/v4.ts";
-import type { ProviderLogger } from "../http/provider-log.ts";
 import { filteredFinish } from "../v4/stream.ts";
 import type { WitnessBook } from "../wire/unmodelled-witness.ts";
 import { foldWitnesses, hasAnswer, witnessBook } from "../wire/unmodelled-witness.ts";

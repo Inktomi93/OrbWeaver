@@ -209,5 +209,3 @@ export function synthesizeCapability(kind: ModelKind, evidence: Evidence): Synth
       return assertNever(kind, "synthesizeCapability");
   }
 }
-
-export type { Evidence } from "../contract/capability.ts";

@@ -178,5 +178,3 @@ export function agentSdkVariantMetadata(providerId: ProviderId, facts: AgentSdkT
     ...(has(facts.servedModel) ? { servedModel: facts.servedModel } : {}),
   };
 }
-
-export type { AgentSdkTurnFacts } from "#src/contract/wire.ts";

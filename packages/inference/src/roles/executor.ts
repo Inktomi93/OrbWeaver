@@ -14,7 +14,7 @@ import type { ChatRequest, ChatResult } from "../contract/chat.ts";
 import { ProviderError } from "../contract/errors.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import { generationOf } from "../contract/resolved.ts";
-import type { InferenceDeps, SpanFn } from "../deps.ts";
+import type { InferenceDeps, SpanFn } from "../contract/runtime.ts";
 import { routedChatRequest } from "../route/index.ts";
 import { unavailableRefusal } from "./role-clients.ts";
 

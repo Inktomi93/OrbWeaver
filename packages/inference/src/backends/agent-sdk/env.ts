@@ -235,5 +235,3 @@ export function buildClaudeSdkEnv(args: ClaudeSdkEnvArgs): Record<string, string
     [CREDENTIAL_ENV[args.credential.auth]]: args.credential.secret,
   };
 }
-
-export type { ClaudeSdkEnvArgs } from "#src/contract/agent-sdk-backend.ts";

@@ -365,5 +365,3 @@ export function toChatResult(drain: StreamDrain, ctx: ResultContext): ChatResult
     rateLimit: ctx.rateLimit,
   };
 }
-
-export type { MeasuredCost, ResultContext } from "#src/contract/v4.ts";

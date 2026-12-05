@@ -257,5 +257,3 @@ export async function runOpenAiCompatEmbed(req: EmbedRequest, deps: EmbedDeps): 
   await Promise.all(Array.from({ length: Math.min(connection.features.concurrency?.embed ?? 1, batches.length) }, () => worker()));
   return { vectors, model: connection.model };
 }
-
-export type { EmbedDeps } from "#src/contract/openai-backend.ts";

@@ -58,5 +58,3 @@ export function emitTurnSpanEvents(args: {
     ...(total === null || readTokens === null ? {} : { hitRatio: total > 0 ? readTokens / total : 0 }),
   });
 }
-
-export type { TurnCacheSpan } from "#src/contract/http.ts";

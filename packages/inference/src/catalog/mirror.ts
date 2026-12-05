@@ -188,5 +188,3 @@ export function createMirror<T>(args: { readonly key: string; readonly schema: z
     },
   };
 }
-
-export type { Mirror, MirrorDeps } from "../contract/catalog.ts";

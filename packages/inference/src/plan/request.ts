@@ -313,5 +313,3 @@ export function resolveChat(params: UserIntent, read: GenerationRead, options: R
     warnings,
   };
 }
-
-export type { ResolveChatOptions } from "../contract/funnel.ts";

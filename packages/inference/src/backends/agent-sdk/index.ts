@@ -123,5 +123,3 @@ export function createAgentToolServer(opts: { readonly name: string; readonly ve
   );
   return createSdkMcpServer({ name: opts.name, version: opts.version, tools: sdkTools });
 }
-
-export type { AgentSdkBackend, AgentSdkBackendDeps, AgentToolSpec } from "#src/contract/agent-sdk-backend.ts";

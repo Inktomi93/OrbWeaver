@@ -331,5 +331,3 @@ async function inspectionOf(observed: Observed, secrets: ProviderScrubSet): Prom
     },
   };
 }
-
-export type { DiagnosticsDeps, InspectDeps } from "#src/contract/openai-backend.ts";

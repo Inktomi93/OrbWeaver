@@ -39,5 +39,3 @@ export function embeddingPrompt(text: string, req: EmbedRequest, capability: Emb
   }
   return capability.instructionAware && req.instruction !== undefined ? `${req.instruction} ${text}` : text;
 }
-
-export type { VectorFit } from "#src/contract/wire.ts";

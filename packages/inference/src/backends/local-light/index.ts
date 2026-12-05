@@ -104,5 +104,3 @@ export function createLocalLightBackend(deps: LocalLightBackendDeps): LocalLight
     settle,
   };
 }
-
-export type { LocalLightBackend, LocalLightBackendDeps } from "#src/contract/local-light.ts";

@@ -6,8 +6,8 @@ import type { Capability } from "@orb/contracts/inference";
 import { capabilityOverrideSchema, EMBEDDING_FLOOR, RERANK_MIN_WINDOW_TOKENS, WARNING_CODE } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { valuesOf, winnerAt } from "#inference/capability/record.ts";
-import type { Evidence } from "#inference/capability/synthesize.ts";
 import { synthesizeCapability } from "#inference/capability/synthesize.ts";
+import type { Evidence } from "#inference/contract/capability.ts";
 
 const WINDOW = 200_000;
 const CAP = 64_000;

@@ -922,5 +922,3 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
   });
   return live.settle(turn);
 }
-
-export type { OpenAiCompatChatDeps } from "#src/contract/openai-backend.ts";

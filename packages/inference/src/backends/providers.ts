@@ -14,8 +14,7 @@ import type { UserId } from "@orb/kit/ids";
 import { z } from "zod";
 import { ProviderError } from "../contract/errors.ts";
 import type { ProviderRegistry } from "../contract/registry.ts";
-import type { ProviderOrigin, ProviderSnapshot } from "../contract/runtime.ts";
-import type { ProviderStore } from "../deps.ts";
+import type { ProviderOrigin, ProviderSnapshot, ProviderStore } from "../contract/runtime.ts";
 
 function servedByOwner(snapshot: ProviderSnapshot): Map<UserId, ReadonlyMap<string, ProviderDef>> {
   const byOwner = new Map<UserId, Map<string, ProviderDef>>();

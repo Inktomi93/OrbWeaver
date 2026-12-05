@@ -175,5 +175,3 @@ export async function runOpenAiCompatRerank(req: RerankRequest, deps: RerankDeps
   await req.embeddingAccounting?.recordBatch(batchObservationOf(req, docs, response));
   return toResult(response, docs, req);
 }
-
-export type { RerankDeps } from "#src/contract/openai-backend.ts";

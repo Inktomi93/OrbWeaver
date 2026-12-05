@@ -18,7 +18,7 @@ import type {
   LocalLightWorkerOptions,
   LocalLightWorkerValue,
 } from "#src/contract/local-light-worker.ts";
-import type { InferenceLog } from "#src/deps.ts";
+import type { InferenceLog } from "#src/contract/runtime.ts";
 
 // How long `close` waits for the worker to exit: one embed or rerank run returns well inside it. A model load
 // in progress can outlast it; the process exit then tears the worker down mid-run and aborts (exit 134).
@@ -295,5 +295,3 @@ export function createWorkerModelCache(config: WorkerModelCacheConfig): WorkerMo
     },
   };
 }
-
-export type { WorkerModelCache } from "#src/contract/local-light.ts";

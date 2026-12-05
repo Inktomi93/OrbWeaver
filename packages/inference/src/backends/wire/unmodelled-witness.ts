@@ -12,9 +12,8 @@
 import type { ResolvedWarning } from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
 import { ProviderError } from "#contract";
-import type { WitnessLog } from "#src/contract/http.ts";
+import type { ProviderLogger, WitnessLog } from "#src/contract/http.ts";
 import type { StreamDrain } from "#src/contract/v4.ts";
-import type { ProviderLogger } from "../http/provider-log.ts";
 import { PROVIDER_UNMODELLED_EVENT } from "../http/provider-log.ts";
 
 /** A real vendor change adds one or two names; a turn that names more than this is a route whose names vary per

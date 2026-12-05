@@ -27,6 +27,7 @@ import type {
   ProviderDef,
   RequirementVerdict,
   ResolvedWarning,
+  RouteKey,
   Task,
   UserConnection,
   Wire,
@@ -71,7 +72,6 @@ import { synthesizeCapability } from "../capability/synthesize.ts";
 import type { AdvertisedStatement, Evidence, ServedWindow } from "../contract/capability.ts";
 import type { Mirror } from "../contract/catalog.ts";
 import { ProviderError } from "../contract/errors.ts";
-import type { RouteKey } from "../contract/identity.ts";
 import type { OfferedRoute, OfferedRoutes, Resolved, UnpinnedRoutes } from "../contract/resolved.ts";
 import type { EndpointModel } from "../contract/runtime.ts";
 import type { FactsReach, ResolveArgs, ResolveOutcome, ResolverContext } from "../contract/task-resolution.ts";
@@ -866,5 +866,3 @@ export async function resolveTaskExplanation(ctx: ResolverContext, args: Resolve
     },
   };
 }
-
-export type { ResolverContext } from "../contract/task-resolution.ts";

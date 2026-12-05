@@ -196,5 +196,3 @@ export async function fetchProxyLane(args: DetectArgs & { readonly model: ModelI
     deadline.dispose();
   }
 }
-
-export type { DetectArgs } from "../contract/catalog.ts";

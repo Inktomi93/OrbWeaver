@@ -152,5 +152,3 @@ export async function runOpenAiCompatImageEmbed(req: ImageEmbedRequest, deps: Im
   await Promise.all(Array.from({ length: workerCount }, () => worker()));
   return { vectors, model: connection.model };
 }
-
-export type { ImageEmbedDeps } from "#src/contract/openai-backend.ts";

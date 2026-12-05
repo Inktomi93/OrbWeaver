@@ -134,5 +134,3 @@ export function createAnthropicBackend(deps: AnthropicBackendDeps): ProviderBack
     listModels: (req) => listAnthropicModels(dialOf(req), deps.fetch),
   };
 }
-
-export type { AnthropicBackendDeps } from "#src/contract/anthropic-backend.ts";

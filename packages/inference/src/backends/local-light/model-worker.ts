@@ -15,7 +15,7 @@ import type {
   LocalLightWorkerOptions,
   LocalLightWorkerValue,
 } from "#src/contract/local-light-worker.ts";
-import type { InferenceLog } from "#src/deps.ts";
+import type { InferenceLog } from "#src/contract/runtime.ts";
 import { toWorkerFailure } from "./worker-cache.ts";
 
 // While idle, the worker collects garbage this often: a finished model load keeps allocating for tens of seconds.

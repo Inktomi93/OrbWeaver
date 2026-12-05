@@ -394,5 +394,3 @@ function applyImageDetail(body: Record<string, unknown>, detail: ImageDetail | u
     }),
   };
 }
-
-export type { ShapeArgs } from "#src/contract/openai-backend.ts";

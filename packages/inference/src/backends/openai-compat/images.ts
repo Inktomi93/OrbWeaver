@@ -201,5 +201,3 @@ export async function runOpenAiCompatGenerateImage(req: ImageGenerateRequest, de
     throw err instanceof ProviderError ? err : providerErrorFromHttp(err, label, resolvedScrubSet(connection));
   }
 }
-
-export type { ImagesDeps } from "#src/contract/openai-backend.ts";

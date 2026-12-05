@@ -989,13 +989,15 @@ const TEST_CONSTANT_HOMES = {
   "packages/inference/src/capability/explain.ts":
     "explainOf and explainFacts: the per-leaf explanation and its wire projection the explain suite drives over folded records, whose per-leaf view no inference door forwards until the swap",
   "packages/inference/src/capability/synthesize.ts":
-    "synthesizeCapability and Evidence: the fold the record and mutation suites drive over stated evidence, whose record no inference door forwards until the swap",
+    "synthesizeCapability: the fold the record and mutation suites drive over stated evidence, whose record no inference door forwards",
+  "packages/inference/src/contract/capability.ts":
+    "Evidence: the stated evidence the synthesize and cross-route suites hand the fold, which no inference door forwards because only the resolver gathers it",
   "packages/inference/src/plan/tokens.ts":
     "planTokenCount: the token-count planner its per-route suite reads the plan and its causes from, which the door shows only as a counter",
   "packages/inference/src/plan/media.ts":
     "planImageRequest: the image planner its per-wire suite reads plans and refusals from, which no inference door forwards",
   "packages/inference/src/contract/identity.ts":
-    "RouteKey and RouteScope: the route key's shape the identity type case proves is a record and never a string, which no inference door forwards",
+    "RouteScope: the route scope the identity type case proves is a record and never a string, which no inference door forwards",
   "packages/inference/src/contract/catalog-keys.ts":
     "endpointDetectKey: the store key a detecting row's server answer sits under, which detect suites read back",
   "packages/inference/src/contract/errors.ts":

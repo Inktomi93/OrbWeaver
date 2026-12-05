@@ -7,9 +7,10 @@ import type {
   ModelKind,
   RerankCapability,
   ResolvedWarning,
+  RouteKey,
 } from "@orb/contracts/inference";
 import type { LookupText, ModelId } from "@orb/kit/ids";
-import type { RouteKey, RouteScope } from "./identity.ts";
+import type { RouteScope } from "./identity.ts";
 
 /** The window a server runs where the request cannot set one, and whether that figure is only its floor. */
 export interface ServedWindow {

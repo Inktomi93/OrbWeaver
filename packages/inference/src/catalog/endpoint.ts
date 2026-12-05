@@ -1281,5 +1281,3 @@ async function lmStudioModelFacts(args: EndpointFetchArgs, row: EndpointModel): 
   const width = row.kind === "embedding" ? await nativeRead(args, () => measuredWidth(args, row.id)) : undefined;
   return { embeddingDims: width ?? undefined, probed: true };
 }
-
-export type { EndpointFetchArgs } from "../contract/catalog.ts";

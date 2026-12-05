@@ -44,7 +44,7 @@ The package now owns RESOLUTION as well as execution, deliberately: selection is
 
 1. **`@orb/inference` resolves and executes; `domain/connection` owns its rows and the door.** The domain owns write-time admission, servable bindings, embedding-space move checks and credential-free projection. It delegates API coherence, funding, diagnostic tasks and backend operation capabilities to contracts or the runtime. Trusted server resolution retains the credential-bearing `Resolved`; client and bus projections use `ResolvedConnectionView`.
 2. **The executor never selects.** `createProviderExecutor` dispatches the resolved connection and rechecks current funding and credential authority before execution (`packages/inference/src/roles/executor.ts`).
-3. **The package knows no domain or persistence.** The server injects connection, binding, provider and snapshot ports. Settings owns the snapshot KV mechanism; connection adapts its registered tenant port. Observability and provider transport remain injected (`packages/inference/src/deps.ts`).
+3. **The package knows no domain or persistence.** The server injects connection, binding, provider and snapshot ports. Settings owns the snapshot KV mechanism; connection adapts its registered tenant port. Observability and provider transport remain injected through the port types in `packages/inference/src/contract/runtime.ts`.
 
 **Resolution, in one line:** `(task, principal, actor?) → Resolved` = the binding fold over the funder's own rows → the connection row (must be the funder's) → the provider row → the model's kind → `connectionTasks` → api coherence → the credential by id → the catalog warm → the evidence synthesis → the feature fold → the `requirement`/`canFund` VERDICTS (`packages/inference/src/resolve/resolve-task.ts`). There is **no born default**: the fold ends at the funder's own rows and answers `no-connection` (`packages/inference/src/resolve/precedence.ts`).
 
@@ -87,7 +87,7 @@ The package layout and the gates it must satisfy are in `docs/law/inference-mode
 
 This split matters: `ResolvedConnectionView` must stay importable by a bus contract, and the secret-bearing half must not (D16 confines secret-bearing shapes to `#credentials`).
 
-`packages/inference/src/deps.ts` is the exact D15 package-root composition seam. It re-exports the port shapes owned by `packages/inference/src/contract/runtime.ts`; it is not permission for another root module or another type home. D333 retires custom static type-home enforcement; the ownership rule remains.
+`packages/inference/src/index.ts` is the one package-root module (D15). It forwards the port shapes owned by `packages/inference/src/contract/runtime.ts` as it forwards every door type; no other module re-exports them. D333 retires custom static type-home enforcement; the ownership rule remains.
 
 ## 7. The composition seam
 

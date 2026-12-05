@@ -1,9 +1,9 @@
 import type { BuddyStepRef, ModelCatalogEntry, ModelListing } from "@orb/contracts/inference";
 import type { ChatId } from "@orb/kit/ids";
-import type { InferenceDeps } from "../deps.ts";
 import type { ProviderBackend, WireCaptureScope } from "./backend.ts";
 import type { ModelsDial } from "./diagnostics.ts";
 import type { Resolved } from "./resolved.ts";
+import type { InferenceDeps } from "./runtime.ts";
 import type { RunSideGen } from "./side-generation.ts";
 
 export interface GoogleBackendDeps {

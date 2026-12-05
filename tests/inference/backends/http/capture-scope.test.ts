@@ -2,12 +2,13 @@
 // A scoped capture spends its budget in turns, not sends: a retry or a replay of a counted turn rides free, a turn of
 // the budget's own target spends one, and nothing outside the target is ever admitted. The route and connection members
 // are the ones a capability cell matches by (`identity/route-key.ts`).
+
+import type { RouteKey } from "@orb/contracts/inference";
 import { providerIdSchema } from "@orb/contracts/inference";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { createSeededIds } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createWireCaptureScope } from "#inference/backends/http/capture-scope.ts";
-import type { RouteKey } from "#inference/contract/identity.ts";
 
 type WireCaptureSend = Parameters<ReturnType<typeof createWireCaptureScope>["admits"]>[0];
 

@@ -671,5 +671,3 @@ export async function drainStream(stream: ReadableStream<LanguageModelV4StreamPa
 export function filteredFinish(drain: StreamDrain): StreamDrain {
   return { ...drain, finish: { ...drain.finish, unified: "content-filter" } };
 }
-
-export type { DrainCallbacks, StreamDrain } from "#src/contract/v4.ts";

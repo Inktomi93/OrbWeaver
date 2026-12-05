@@ -4,6 +4,7 @@
 // each backend reads exactly the arm of the api it serves.
 
 import type { GoogleLanguageModelOptions } from "@ai-sdk/google";
+import type { LanguageModelV4ToolChoice } from "@ai-sdk/provider";
 import type {
   CachePolicy,
   ChatApi,
@@ -15,7 +16,7 @@ import type {
   WireSchemaViolation,
 } from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
-import type { ChatTool, LanguageModelV4ToolChoice } from "./chat.ts";
+import type { ChatTool } from "./chat.ts";
 import type { ResolvedChatKnobs, ResolvedReasoning } from "./resolve.ts";
 import type { SamplingPlan } from "./sampling.ts";
 import type { StructuredPlan } from "./structured.ts";
