@@ -34,6 +34,8 @@ const VLLM_OVERFLOW = {
 const ANTHROPIC_OVERFLOW = { type: "error", error: { type: "invalid_request_error", message: "prompt is too long: 211111 tokens > 200000 maximum" } };
 
 const ENDPOINT = "http://127.0.0.1:8080/v1/chat/completions";
+/** A keyless llama.cpp server answers on the openai-compatible wire. */
+const ENDPOINT_ANSWER = { secrets: NO_PROVIDER_SECRETS, wire: "openai-compat" } as const;
 
 /** The failure every SDK model throws for an HTTP error: the status and the raw upstream body. */
 function refused(statusCode: number, body: unknown): APICallError {
@@ -48,7 +50,7 @@ class ForeignStatusError extends Error {
 }
 
 function kindOf(error: unknown): ProviderError["kind"] {
-  return providerErrorFromHttp(error, "llama.cpp", NO_PROVIDER_SECRETS).kind;
+  return providerErrorFromHttp(error, "llama.cpp", ENDPOINT_ANSWER).kind;
 }
 
 test("llama.cpp's structured exceed_context_size_error classifies as a context overflow", () => {
@@ -71,26 +73,22 @@ test("a 400 whose echoed request mentions the context window stays invalid", () 
 });
 
 test("a status field on an error the SDK did not throw is not a provider's status", () => {
-  const foreign = providerErrorFromHttp(new ForeignStatusError("socket hang up"), "fixture", NO_PROVIDER_SECRETS);
+  const foreign = providerErrorFromHttp(new ForeignStatusError("socket hang up"), "fixture", ENDPOINT_ANSWER);
   expect({ kind: foreign.kind, status: foreign.apiErrorStatus }).toEqual({ kind: "unknown", status: undefined });
   // Positive control: the same status on the SDK's own failure is a rate limit.
-  const sdk = providerErrorFromHttp(refused(429, { error: "slow down" }), "fixture", NO_PROVIDER_SECRETS);
+  const sdk = providerErrorFromHttp(refused(429, { error: "slow down" }), "fixture", ENDPOINT_ANSWER);
   expect({ kind: sdk.kind, status: sdk.apiErrorStatus }).toEqual({ kind: "rate_limit", status: 429 });
 });
 
 // A body that does not parse or validate is malformed whatever its bytes say: the SDK quotes the provider reply in its
 // message, so a refusal reading "upstream timeout" must not be retried as a transient fault. The class decides.
 test("a malformed provider body is non-retryable whatever its text says", () => {
-  const parse = providerErrorFromHttp(
-    new JSONParseError({ text: '{"message":"upstream timeout"}', cause: new Error("bad json") }),
-    "fixture",
-    NO_PROVIDER_SECRETS,
-  );
+  const parse = providerErrorFromHttp(new JSONParseError({ text: '{"message":"upstream timeout"}', cause: new Error("bad json") }), "fixture", ENDPOINT_ANSWER);
   expect({ kind: parse.kind, retryable: parse.retryable }).toEqual({ kind: "invalid", retryable: false });
   const validation = providerErrorFromHttp(
     new TypeValidationError({ value: { message: "connection reset" }, cause: new Error("schema") }),
     "fixture",
-    NO_PROVIDER_SECRETS,
+    ENDPOINT_ANSWER,
   );
   expect({ kind: validation.kind, retryable: validation.retryable }).toEqual({ kind: "invalid", retryable: false });
 });

@@ -61,9 +61,34 @@ export function failedListing(err: unknown, secrets: ProviderScrubSet, forbidden
   return { listed: false, reason: scrubbedReason(err, secrets), ...(keyRefused ? { keyRefused } : {}) };
 }
 
-/** Credential health by one authenticated model-list read. A refusal that judges the key ({@link judgesTheKey}, the
- *  rule a chat turn strikes by) is `revoked`; any other failure is `unreachable`. The verdict is the typed failure,
- *  never the error's prose: a 5xx body may quote another request's invalid key. */
+const PROGRAMMING_ERRORS = [TypeError, RangeError, ReferenceError, SyntaxError];
+
+/** The error at the end of the `cause` chain: what the transport, or our own code, actually raised. */
+function rootCauseOf(error: unknown): unknown {
+  let current = error;
+  while (current instanceof Error && current.cause !== undefined) {
+    current = current.cause;
+  }
+  return current;
+}
+
+/**
+ * A request our own code broke is no evidence about the server. The transport raises its refusals as system errors
+ * that carry a code (`ECONNREFUSED`), also beneath undici's `TypeError: fetch failed`; a programming error at the end
+ * of the chain carries none.
+ */
+function brokenBeforeTheWire(error: unknown): boolean {
+  const root = rootCauseOf(error);
+  if (!(root instanceof Error)) {
+    return false;
+  }
+  return PROGRAMMING_ERRORS.some((kind) => root instanceof kind) && !("code" in root && typeof root.code === "string");
+}
+
+/** Credential health by one authenticated read, the one key check every wire's probe runs. Success → `ok`; a refusal
+ *  that judges the key ({@link judgesTheKey}, the rule a chat turn strikes by) → `revoked`; a failure of our own request
+ *  → `unchecked`; anything else → `unreachable`, carrying the status when the server answered. The verdict is the typed
+ *  failure, never the error's prose: a 5xx body may quote another request's invalid key. */
 export async function credentialHealthOfList(req: DiagnosticRequestCommon, read: () => Promise<unknown>, now: () => number): Promise<CredentialHealth> {
   const checkedAt = now();
   const { connection } = req;
@@ -72,7 +97,14 @@ export async function credentialHealthOfList(req: DiagnosticRequestCommon, read:
     return { status: "ok", checkedAt };
   } catch (err) {
     const reason = scrubbedReason(err, resolvedScrubSet(connection));
-    const revoked = err instanceof ProviderError && judgesTheKey(err, connection.features.forbiddenIsNotCredentialVerdict === true);
-    return { status: revoked ? "revoked" : "unreachable", checkedAt, reason };
+    if (err instanceof ProviderError && judgesTheKey(err, connection.features.forbiddenIsNotCredentialVerdict === true)) {
+      return { status: "revoked", checkedAt, reason };
+    }
+    if (brokenBeforeTheWire(err)) {
+      return { status: "unchecked", checkedAt, reason };
+    }
+    // A status means the server answered: up, but this request failed (a wrong path is a 404, not a dead box).
+    const httpStatus = err instanceof ProviderError ? err.apiErrorStatus : undefined;
+    return httpStatus === undefined ? { status: "unreachable", checkedAt, reason } : { status: "unreachable", checkedAt, reason, httpStatus };
   }
 }

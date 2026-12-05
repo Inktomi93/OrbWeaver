@@ -716,7 +716,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
     if (err instanceof ProviderError) {
       return forbiddenAsRefusal({ error: err, classified: err, label, secrets, forbiddenIsNotCredentialVerdict });
     }
-    const classified = withSchemaRejection(providerErrorFromHttp(err, label, secrets, deps.now), err, {
+    const classified = withSchemaRejection(providerErrorFromHttp(err, label, { secrets, wire: connection.wire, now: deps.now }), err, {
       log,
       model: connection.model,
       mode: structured.mode,

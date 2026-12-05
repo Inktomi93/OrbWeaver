@@ -2,17 +2,22 @@
 // Google refuses a bad key with HTTP 400 INVALID_ARGUMENT, never a 401, and names the key only in the body's structured
 // `google.rpc.ErrorInfo` reason. That reason judges the key on both doors that read a Google answer: the SDK's failed
 // call (an embed through the executor strikes the stored key) and our own read (the model list says the key was
-// refused). A 400 INVALID_ARGUMENT without it is a bad request and leaves the key alone.
-import type { Capability } from "@orb/contracts/inference";
-import { present } from "@orb/testkit/iso";
+// refused). A 400 INVALID_ARGUMENT without it is a bad request and leaves the key alone, and so is the token named
+// anywhere but that reason. Only the native Google wire reads it: a relay on another wire that forwards Google's body
+// holds its own Google key, so the same body there judges a key that is not ours.
+import type { Capability, ProviderId } from "@orb/contracts/inference";
+import { present, testProviderId } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { settledProviderError } from "../../conformance/runtime.fixtures.ts";
 import { createRuntimeRoot, RUNTIME_KEY, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const HTTP_BAD_REQUEST = 400;
-const MODEL = "gemini-embedding-001";
+const GOOGLE_MODEL = "gemini-embedding-001";
+const RELAY_MODEL = "relay/gemini-embedding-001";
 const KEY_WORDS = "API key not valid. Please pass a valid API key.";
 const FIELD_WORDS = "Invalid value at 'content' (type.googleapis.com/google.ai.generativelanguage.v1beta.Content)";
+const KEY_REASON = "API_KEY_INVALID";
+const ERROR_INFO_TYPE = "type.googleapis.com/google.rpc.ErrorInfo";
 
 /** Google's published bad-key answer: the reason sits in an `ErrorInfo` detail beside a localized copy of the words. */
 const KEY_INVALID_BODY = {
@@ -22,8 +27,8 @@ const KEY_INVALID_BODY = {
     status: "INVALID_ARGUMENT",
     details: [
       {
-        ["@type"]: "type.googleapis.com/google.rpc.ErrorInfo",
-        reason: "API_KEY_INVALID",
+        ["@type"]: ERROR_INFO_TYPE,
+        reason: KEY_REASON,
         domain: "googleapis.com",
         metadata: { service: "generativelanguage.googleapis.com" },
       },
@@ -40,6 +45,18 @@ const BAD_FIELD_BODY = {
     details: [{ ["@type"]: "type.googleapis.com/google.rpc.BadRequest", fieldViolations: [{ field: "content", description: FIELD_WORDS }] }],
   },
 };
+/** The key token in the message, a field violation and a detail of another type: everywhere but an `ErrorInfo` reason. */
+const TOKEN_ELSEWHERE_BODY = {
+  error: {
+    code: HTTP_BAD_REQUEST,
+    message: `${KEY_REASON}: ${FIELD_WORDS}`,
+    status: "INVALID_ARGUMENT",
+    details: [
+      { ["@type"]: "type.googleapis.com/google.rpc.BadRequest", fieldViolations: [{ field: "key", description: KEY_REASON }] },
+      { ["@type"]: "type.googleapis.com/google.rpc.Help", reason: KEY_REASON },
+    ],
+  },
+};
 
 const EMBEDDING: Capability = {
   kind: "embedding",
@@ -50,30 +67,48 @@ function answering(body: unknown): typeof fetch {
   return () => Promise.resolve(Response.json(body, { status: HTTP_BAD_REQUEST }));
 }
 
+interface Answer {
+  readonly answer: string;
+  readonly providerId: ProviderId;
+  readonly model: string;
+  readonly body: unknown;
+  readonly kind: "auth_failed" | "invalid";
+  readonly struck: boolean;
+}
+
+const GOOGLE = testProviderId("google");
+const RELAY = testProviderId("custom-openai");
+
 const CASES = [
-  { answer: "the key reason", body: KEY_INVALID_BODY, kind: "auth_failed", struck: true, refused: true },
-  { answer: "a field violation", body: BAD_FIELD_BODY, kind: "invalid", struck: false, refused: false },
-] as const;
+  { answer: "the key reason", providerId: GOOGLE, model: GOOGLE_MODEL, body: KEY_INVALID_BODY, kind: "auth_failed", struck: true },
+  { answer: "a field violation", providerId: GOOGLE, model: GOOGLE_MODEL, body: BAD_FIELD_BODY, kind: "invalid", struck: false },
+  { answer: "the key token outside the reason", providerId: GOOGLE, model: GOOGLE_MODEL, body: TOKEN_ELSEWHERE_BODY, kind: "invalid", struck: false },
+  { answer: "Google's key reason relayed", providerId: RELAY, model: RELAY_MODEL, body: KEY_INVALID_BODY, kind: "invalid", struck: false },
+] as const satisfies readonly Answer[];
 
-test.for(CASES)("a Google embed answered 400 with $answer fails as $kind, and strikes the key: $struck", async ({ body, kind, struck }) => {
-  await using root = await createRuntimeRoot({ providerFetch: answering(body) });
-  const connection = await wireConnection(root, { task: "embed", providerId: "google", model: MODEL, capability: EMBEDDING, key: RUNTIME_KEY });
-  const settled = await settledProviderError(() => root.app.runtime.executor.embed({ signal: new AbortController().signal, connection, input: "a memory" }));
-  const [credential, ...others] = await (await root.internalCallerFor(root.ownerId)).credentials.list();
-  expect(others).toEqual([]);
-  expect(credential?.revokedReason ?? null).toBe(struck ? "auth_failed" : null);
-  const error = present(settled.error);
-  expect({ kind: error.kind, status: error.apiErrorStatus }).toEqual({ kind, status: HTTP_BAD_REQUEST });
-});
+test.for(CASES)(
+  "a $providerId embed answered 400 with $answer fails as $kind, and strikes the key: $struck",
+  async ({ providerId, model, body, kind, struck }) => {
+    await using root = await createRuntimeRoot({ providerFetch: answering(body) });
+    const connection = await wireConnection(root, { task: "embed", providerId, model, capability: EMBEDDING, key: RUNTIME_KEY });
+    const settled = await settledProviderError(() => root.app.runtime.executor.embed({ signal: new AbortController().signal, connection, input: "a memory" }));
+    const [credential, ...others] = await (await root.internalCallerFor(root.ownerId)).credentials.list();
+    expect(others).toEqual([]);
+    expect(credential?.revokedReason ?? null).toBe(struck ? "auth_failed" : null);
+    const error = present(settled.error);
+    expect({ kind: error.kind, status: error.apiErrorStatus }).toEqual({ kind, status: HTTP_BAD_REQUEST });
+  },
+);
 
-test.for(CASES)("a Google model list answered 400 with $answer says the key was refused: $refused", async ({ body, refused }) => {
+test.for(CASES)("a $providerId model list answered 400 with $answer says the key was refused: $struck", async ({ providerId, body, struck }) => {
   await using root = await createRuntimeRoot({ providerFetch: answering(body) });
   const listing = await root.services.connection.draftCatalogModels({
     principal: await root.principalFor(root.ownerId),
-    providerId: "google",
+    providerId,
     key: RUNTIME_KEY,
+    ...(providerId === "google" ? {} : { baseUrl: "http://box.local/v1" }),
     signal: new AbortController().signal,
   });
   expect(listing).toMatchObject({ listed: false });
-  expect(!listing.listed && listing.keyRefused === true).toBe(refused);
+  expect(!listing.listed && listing.keyRefused === true).toBe(struck);
 });

@@ -12,9 +12,12 @@
 // scrubbing (audited across the providers tier, `infra/network`, and `foundation/observability` —
 // the only base64 there is image payloads, and no credential reaches a query string), and a belt for a shape
 // nothing produces is pure over-redaction. A caller that starts emitting one widens this function, not itself.
-// STATED LIMIT: exactly ONE level of escaping. A document serialized TWICE (a JSON string nested inside a JSON
-// document) spells the credential `a\\\"b`, and no finite expansion covers every depth — the answer to a
-// nested document is to scrub each layer as it is produced, not to guess the nesting depth here.
+// ESCAPED SPELLINGS — an upstream that echoes a key may also escape any character of it (`\u0061` for `a`), and a relay
+// that wraps an upstream body as a JSON string escapes it again (`\\u0061`). No finite set of literals lists those, so
+// the scrub decodes JSON string escapes up to {@link ESCAPE_DEPTH} levels, finds a literal in the decoded text, and
+// replaces the run of source text that spells it. Only the bytes of the key change. A deeper nesting is past the
+// stated limit; the answer to it is to scrub each layer as it is produced. A reader that cuts a text before the scrub
+// over-reads by {@link secretScrubReach}, the longest run one literal can occupy at that depth.
 //
 // SHAPES — `redactSecretShapes` is the other half: text that holds a credential this box was never told, such as a key a
 // user pastes into a buddy session, scrubbed by the shapes credentials take before it is stored. It is a best effort
@@ -58,9 +61,129 @@ export function secretSafeRedactionMarker(secrets: readonly string[]): string {
   return MARKER_CANDIDATES.find((candidate) => literals.every((secret) => !candidate.includes(secret))) ?? "";
 }
 
-/** Remove every non-empty known literal — in both spellings — and verify the result before it may leave the
- *  trust boundary. The verification reads the SAME expanded set, or it is blind to exactly the class the
- *  removal just widened for. */
+/** The JSON string escaping levels the scrub undoes: a key escaped inside a JSON string, and that string escaped again
+ *  inside a JSON document (a relay's wrapped upstream body). */
+const ESCAPE_DEPTH = 2;
+/** The longest source run one decoded code unit takes per level: `\uXXXX`. */
+const ESCAPE_WIDTH = 6;
+const JSON_ESCAPE = /\\(?:u([0-9a-fA-F]{4})|(["\\/bfnrt]))/g;
+const SIMPLE_ESCAPES: ReadonlyMap<string, string> = new Map([
+  ['"', '"'],
+  ["\\", "\\"],
+  ["/", "/"],
+  ["b", "\b"],
+  ["f", "\f"],
+  ["n", "\n"],
+  ["r", "\r"],
+  ["t", "\t"],
+]);
+
+/** One level of JSON string escapes undone, and where each undone escape sat: its code unit's index in `text` and the
+ *  width of the run it was spelled with. A text with no escape decodes to itself. */
+interface Decoded {
+  readonly text: string;
+  readonly escapes: readonly { readonly at: number; readonly width: number }[];
+}
+
+function decodeEscapes(text: string): Decoded {
+  const escapes: { at: number; width: number }[] = [];
+  let out = "";
+  let last = 0;
+  for (const match of text.matchAll(JSON_ESCAPE)) {
+    out += text.slice(last, match.index);
+    escapes.push({ at: out.length, width: match[0].length });
+    const [, hex, simple] = match;
+    out += hex === undefined ? (SIMPLE_ESCAPES.get(simple ?? "") ?? "") : String.fromCharCode(Number.parseInt(hex, 16));
+    last = match.index + match[0].length;
+  }
+  return { text: out + text.slice(last), escapes };
+}
+
+/** The offset in the level below that `offset` in `decoded` starts at: every escape before it widens it. */
+function encodedOffset(decoded: Decoded, offset: number): number {
+  let widened = offset;
+  for (const undone of decoded.escapes) {
+    if (undone.at >= offset) {
+      break;
+    }
+    widened += undone.width - 1;
+  }
+  return widened;
+}
+
+/** The text at each escaping level, the source first. A level that undoes nothing ends the list. */
+function escapeLevels(text: string): Decoded[] {
+  const levels: Decoded[] = [{ text, escapes: [] }];
+  for (let depth = 0; depth < ESCAPE_DEPTH; depth += 1) {
+    const below = levels.at(-1)?.text ?? text;
+    const decoded = decodeEscapes(below);
+    if (decoded.escapes.length === 0) {
+      break;
+    }
+    levels.push(decoded);
+  }
+  return levels;
+}
+
+/** Each source run that spells a literal at some escaping level, as `[start, end)` source offsets. */
+function escapedSpans(levels: readonly Decoded[], literals: readonly string[]): [number, number][] {
+  const spans: [number, number][] = [];
+  for (const [depth, level] of levels.entries()) {
+    for (const literal of literals) {
+      for (let found = level.text.indexOf(literal); found !== -1; found = level.text.indexOf(literal, found + 1)) {
+        let start = found;
+        let end = found + literal.length;
+        for (let down = depth; down > 0; down -= 1) {
+          const decoded = levels[down] ?? level;
+          start = encodedOffset(decoded, start);
+          end = encodedOffset(decoded, end);
+        }
+        spans.push([start, end]);
+      }
+    }
+  }
+  return spans;
+}
+
+/** `text` with each span replaced by `marker`; overlapping spans join into one. */
+function maskSpans(text: string, spans: readonly [number, number][], marker: string): string {
+  const sorted = spans.toSorted((left, right) => left[0] - right[0]);
+  let out = "";
+  let from = 0;
+  for (const [start, end] of sorted) {
+    if (end <= from) {
+      continue;
+    }
+    out += text.slice(from, Math.max(start, from)) + marker;
+    from = end;
+  }
+  return out + text.slice(from);
+}
+
+function holdsLiteral(levels: readonly Decoded[], literals: readonly string[]): boolean {
+  return levels.some((level) => literals.some((literal) => level.text.includes(literal)));
+}
+
+/**
+ * How far past a display cut a truncating reader must read before it hands the text to the scrub: the longest run one
+ * known literal can occupy in any spelling the scrub undoes. A reader that truncates first leaves a literal straddling
+ * the cut half present, so no spelling matches and the surviving prefix is real key material; it over-reads by this
+ * much, scrubs the whole buffer, and only then slices to its own limit.
+ *
+ * The number is derived from the expanded literal set and the escape depth, so it stays correct if either widens. It
+ * sizes the by-value guarantee only: a shape sweep for a token we hold no literal for has no known length. The caller
+ * counts in UTF-16 code units, the unit `String.includes` matches in; a byte-counted read against a code-unit slice
+ * reopens the straddle for any text with multi-byte content ahead of the literal.
+ */
+export function secretScrubReach(secrets: readonly string[]): number {
+  const longest = secretRedactionLiterals(secrets).reduce((most, literal) => Math.max(most, literal.length), 0);
+  return longest * ESCAPE_WIDTH ** ESCAPE_DEPTH;
+}
+
+/** Remove every non-empty known literal — in its raw and JSON-escaped spellings, and in any spelling up to
+ *  {@link ESCAPE_DEPTH} levels of JSON string escaping — and verify the result before it may leave the trust boundary.
+ *  The verification reads the SAME expanded set at every level, or it is blind to exactly the class the removal just
+ *  widened for. */
 export function redactKnownSecrets(text: string, secrets: readonly string[]): string {
   const literals = secretRedactionLiterals(secrets);
   if (literals.length === 0) {
@@ -73,7 +196,11 @@ export function redactKnownSecrets(text: string, secrets: readonly string[]): st
       scrubbed = scrubbed.replaceAll(secret, marker);
     }
   }
-  return literals.some((secret) => scrubbed.includes(secret)) ? "" : scrubbed;
+  const levels = escapeLevels(scrubbed);
+  if (levels.length > 1 && holdsLiteral(levels, literals)) {
+    scrubbed = maskSpans(scrubbed, escapedSpans(levels, literals), marker);
+  }
+  return holdsLiteral(escapeLevels(scrubbed), literals) ? "" : scrubbed;
 }
 
 /** What {@link redactSecretShapes} writes in place of each credential it finds. It holds no digit and no run a shape

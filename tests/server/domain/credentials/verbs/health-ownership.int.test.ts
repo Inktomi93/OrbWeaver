@@ -1,8 +1,8 @@
 import type { CredentialHealth } from "@orb/contracts/credentials";
-import { createSeededIds, FIXTURE_ID_CURSOR } from "@orb/testkit/iso";
+import { createSeededIds, FIXTURE_ID_CURSOR, testProviderId } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
-import { createServerHarness, SECRET_BOX_TEST_KEY } from "@orb/testkit/node/composed";
+import { createServerHarness, makeKeyedEvidence, SECRET_BOX_TEST_KEY } from "@orb/testkit/node/composed";
 import { TEST_PROVIDER_ID } from "@orb/testkit/node/helpers";
 
 const MODEL = "health-ownership-encoder";
@@ -62,8 +62,13 @@ test("same-ID remote failure streaks trip independently and disposal preserves t
   const firstKey = await credential(first);
   const secondKey = await credential(second);
   expect(firstKey.saved.id).toBe(secondKey.saved.id);
-  const strike = (root: ServerTestHarness, key: CredentialOwner): Promise<CredentialHealth> =>
-    root.services.credentials.recordProbeOutcome({ principal: key.principal, credentialId: key.saved.id, localEndpoint: false, result: UNREACHABLE });
+  const strike = async (root: ServerTestHarness, key: CredentialOwner): Promise<CredentialHealth> =>
+    await root.services.credentials.recordProbeOutcome({
+      principal: key.principal,
+      credential: await makeKeyedEvidence(root, { ownerId: key.principal.userId, credentialId: key.saved.id, providerId: testProviderId(TEST_PROVIDER_ID) }),
+      localEndpoint: false,
+      result: UNREACHABLE,
+    });
   expect(await strike(first, firstKey)).toMatchObject({ status: "unreachable", checkedAt: first.clock.now() });
   second.clock.advance(PROBE_GAP_MS);
   expect(await strike(second, secondKey)).toMatchObject({ status: "unreachable", checkedAt: second.clock.now() });

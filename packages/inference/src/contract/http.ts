@@ -1,4 +1,4 @@
-import type { ProviderId, WireSchemaMode } from "@orb/contracts/inference";
+import type { ProviderId, Wire, WireSchemaMode } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
@@ -17,6 +17,14 @@ export interface FlattenedAbort {
 export interface ErrorClassification {
   readonly kind: ProviderErrorKind;
   readonly retryable: boolean;
+}
+
+/** Who answered a failed HTTP call, for {@link providerErrorFromHttp}: the scrub set of what the call carried, the wire
+ *  whose structured key codes the body is read for, and the clock a rate limit's `retry-after` is read against. */
+export interface HttpAnswerContext {
+  readonly secrets: ProviderScrubSet;
+  readonly wire: Wire;
+  readonly now?: Clock | undefined;
 }
 
 /** Structured diagnostic peeled off an HTTP-error chain — safe to put on a log record (sanitized). */
@@ -46,6 +54,8 @@ export interface FetchJsonArgs {
   readonly secrets: ProviderScrubSet;
   /** Names the call in error messages (`openrouter credits`, `endpoint models`). */
   readonly label: string;
+  /** The wire whose answer this is: a refusal body is read for the structured key codes that wire speaks. */
+  readonly wire: Wire;
   /** The status is the answer (a probe's 501 refusal, a 400 naming a missing field): a redirect, a non-2xx and a
    *  body that is not JSON come back as `{ status, json }` with `json` null where it did not parse, never thrown.
    *  Only a request that gets no answer at all throws. */

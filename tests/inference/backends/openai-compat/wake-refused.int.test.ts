@@ -3,7 +3,8 @@
 // the bounded wake poll, and the poll decides. Here the server's egress refuses the POST (its host resolves to a
 // never-admissible address for that one request) while another client wakes the engine, so the poll finds it up and
 // the task runs. A wake POST that rejected the task with the raw refusal would skip the poll.
-import type { ProviderError, Resolved } from "@orb/inference";
+import { declaredCapabilitySchema } from "@orb/contracts/inference";
+import type { ProviderError } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerHarnessOptions } from "@orb/testkit/node/composed";
 import { settledProviderError } from "../../conformance/runtime.fixtures.ts";
@@ -71,13 +72,16 @@ async function rerankOn(subject: Engine): Promise<ProviderError | null> {
     model: "vendor/reranker",
     baseUrl: ENGINE_ROOT,
     key: RUNTIME_KEY,
-    declared: { kind: "rerank", rerank: { maxInputTokens: 8192, input: ["text"], instructionAware: false }, features: { detectServer: false } },
+    declared: declaredCapabilitySchema.parse({
+      kind: "rerank",
+      rerank: { maxInputTokens: 8192, input: ["text"], instructionAware: false },
+      features: { detectServer: false, sleep: { isSleepingPath: ASLEEP_PATH, wakePath: WAKE_PATH } },
+    }),
   });
-  const sleeping: Resolved<"rerank"> = { ...connection, features: { ...connection.features, sleep: { isSleepingPath: ASLEEP_PATH, wakePath: WAKE_PATH } } };
   const settled = await settledProviderError(() =>
     root.app.runtime.executor.rerank({
       signal: new AbortController().signal,
-      connection: sleeping,
+      connection,
       query: "control",
       documents: [{ id: "document", text: "control" }],
     }),

@@ -19,8 +19,10 @@ export function createReplace(ctx: CredentialContext): CredentialsService["repla
     const sealed = ctx.box.encrypt(params.key.trim(), aadFor(ownerId, row.provider));
     const now = ctx.now();
     await rotateSealed(ctx.db, { ownerId, credentialId, sealed, now });
-    // The new secret may sign in to another account or organization, so the old one's runtime state must not carry over.
+    // The new secret may sign in to another account or organization, so the old one's runtime state and the model lists
+    // it read must not carry over. A warm still listing with the old secret publishes nothing once the rotate lands.
     await releaseUnsharedRuntimeScope(ctx, ownerId, row);
+    await ctx.releaseEndpointCatalogs(ownerId, credentialId);
     await ctx.audit(
       {
         actorUserId: ownerId,

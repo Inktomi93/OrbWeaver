@@ -4,6 +4,7 @@
 // task the backend asks `asleep` afresh and, when it is, `wake` POSTs `wakePath` once per server and polls until it answers awake — nothing here knows the word vLLM. The `up | down` cache is per
 // base URL with a short TTL so a burst of availability reads (every composer render) shares one probe.
 
+import type { DeclaredPath } from "@orb/contracts/inference";
 import { toError } from "@orb/kit/error-message";
 import { isFetchFailure } from "@orb/kit/fetch-failure";
 import { isPlainObject } from "@orb/kit/guards";
@@ -11,7 +12,7 @@ import type { Reachability } from "#contract";
 import { ProviderError } from "#contract";
 import type { ProbeTarget, ReachabilityDeps, ReachabilityProber, SleepTarget } from "#src/contract/openai-backend.ts";
 import { deadlineSignal } from "../http/abort-flatten.ts";
-import { authHeaders, fetchJson, onBaseOrigin, openAiPath, SERVER_READ_TIMEOUT_MS, serverRootOf, transportError } from "../http/fetch-json.ts";
+import { authHeaders, fetchJson, openAiPath, SERVER_READ_TIMEOUT_MS, serverRootOf, transportError } from "../http/fetch-json.ts";
 import { NO_PROVIDER_SECRETS } from "../http/sanitize.ts";
 import { waitForTimeout } from "../http/timers.ts";
 import { MODELS_PATH } from "../http/wire-literals.ts";
@@ -25,10 +26,10 @@ interface CacheEntry {
   readonly state: Reachability;
 }
 
-// vLLM serves its sleep pair at the server root, never under `/v1`. An off-origin sleep check reads awake (the catch in
-// `readsSleeping`); an off-origin wake fails the task before the POST.
-function sleepUrl(baseUrl: string, path: string): string {
-  return onBaseOrigin(baseUrl, `${serverRootOf(baseUrl)}${path}`, "sleep path");
+// vLLM serves its sleep pair at the server root, never under `/v1`. SECURITY: the request carries the key; a
+// `DeclaredPath` opens with `/` and holds no `@`, `\` or `%`, so the joined URL stays on the server root's origin.
+function sleepUrl(baseUrl: string, path: DeclaredPath): string {
+  return `${serverRootOf(baseUrl)}${path}`;
 }
 
 /** vLLM answers `{ "is_sleeping": true }`; any truthy `is_sleeping`/`sleeping` reads asleep. */
@@ -55,6 +56,7 @@ async function readJson(
       headers: authHeaders(target.secret, target.headers),
       secrets: NO_PROVIDER_SECRETS,
       label,
+      wire: "openai-compat",
       signal: read.signal,
     });
     return answer.json;
@@ -65,7 +67,7 @@ async function readJson(
 
 /** Whether the server says it sleeps. The sleep route is optional evidence: a server or proxy that does not serve it
  *  is not asleep, and only the model list can call that server down. */
-async function readsSleeping(deps: ReachabilityDeps, target: ProbeTarget, sleepPath: string, signal: AbortSignal): Promise<boolean> {
+async function readsSleeping(deps: ReachabilityDeps, target: ProbeTarget, sleepPath: DeclaredPath, signal: AbortSignal): Promise<boolean> {
   // A sleep read the server does not answer is `false`: `probeOnce` then asks the model list, and `wakeBeforeSend` in
   // openai-compat/index.ts lets the task run, where it meets the same server and rejects with its own classified
   // ProviderError. A cancel is rethrown here as `wakeAborted`, and any fault that is not an unanswered read rejects.

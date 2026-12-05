@@ -39,10 +39,11 @@ export const credentialHealthSchema = z.discriminatedUnion("status", [
 
 /** The ROW half of a connection probe. `result` is the diagnostic's verdict (the connection domain dialled);
  *  `localEndpoint` says the dialled host was loopback/LAN — an offline box there is a REACHABILITY fact, never
- *  a credential problem, so it must not feed the auto-revoke strike counter (owner ruling). */
+ *  a credential problem, so it must not feed the auto-revoke strike counter (owner ruling). `credential` is the key the
+ *  probe sent, with the opaque evidence of its material, so a verdict lands only on that material. */
 export interface RecordProbeOutcomeParams {
   readonly principal: Principal;
-  readonly credentialId: UserCredentialId;
+  readonly credential: KeyedExecutionEvidence;
   readonly result: CredentialHealth;
   readonly localEndpoint: boolean;
 }
@@ -139,11 +140,14 @@ export type CredentialExecutionEvidence =
   | { readonly credentialId: null; readonly executionWitness: null }
   | { readonly credentialId: UserCredentialId; readonly executionWitness: CredentialExecutionWitness };
 
+/** The evidence of one keyed execution: a stored key and the material it sent. */
+export type KeyedExecutionEvidence = Extract<CredentialExecutionEvidence, { credentialId: UserCredentialId }>;
+
 /** Decrypted authority minted by the credentials domain after ownership and AAD verification. It carries no secret
  *  kind: whether the key is an API key, a setup token or a bearer is the provider row's `auth`, its one home. */
 export type ResolvedSecret = { readonly [secretBrand]: true } & (
   | (Extract<CredentialExecutionEvidence, { credentialId: null }> & { readonly secret: null })
-  | (Extract<CredentialExecutionEvidence, { credentialId: UserCredentialId }> & { readonly secret: string })
+  | (KeyedExecutionEvidence & { readonly secret: string })
 );
 
 /** Project dispatched-key evidence without forwarding decrypted material to the strike-out operation. */

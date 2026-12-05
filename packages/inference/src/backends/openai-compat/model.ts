@@ -30,7 +30,7 @@ import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
 import { samplerBodyKeys } from "#src/plan/sampling.ts";
 import { userOwnedBodyKeys } from "#src/plan/turns.ts";
-import { authHeaders, onBaseOrigin, openAiPath } from "../http/fetch-json.ts";
+import { authHeaders, openAiPath } from "../http/fetch-json.ts";
 import { cachePolicyContextOf, effectiveDialectOf, responseCacheHeaders } from "../http/response-cache.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
 import { captureOf, wrapFetch } from "../v4/fetch.ts";
@@ -105,16 +105,14 @@ function baseUrlOf(call: ModelCall): string {
 
 /** The chat base for this call: the row's own, or the beta route named by `features.betaChatPath` when the turn
  *  sends a beta-gated field (the `prefix-flag` prefill stamp or a strict tool — the factory is per call, so the
- *  hop is scoped to the request that needs it). The declared path is checked to stay on the base URL's origin
- *  before anything is sent, like every other declared path. */
+ *  hop is scoped to the request that needs it). The declared path resolves on the base URL's origin by its type. */
 function chatBaseOf(call: ModelCall): string {
   const base = baseUrlOf(call);
   const betaPath = call.requiresBetaRoute === true ? call.connection.features.betaChatPath : undefined;
   if (betaPath === undefined) {
     return openAiPath(base, "");
   }
-  const checked = onBaseOrigin(base, new URL(betaPath, base).toString(), call.label);
-  return openAiPath(checked, "");
+  return openAiPath(new URL(betaPath, base).toString(), "");
 }
 
 interface Transport {

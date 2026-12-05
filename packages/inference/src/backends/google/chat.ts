@@ -92,7 +92,12 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
   const classify = (err: unknown): ProviderError =>
     err instanceof ProviderError
       ? err
-      : withSchemaRejection(providerErrorFromHttp(err, label, secrets, deps.now), err, { log, model: connection.model, mode: structured.mode, secrets });
+      : withSchemaRejection(providerErrorFromHttp(err, label, { secrets, wire: connection.wire, now: deps.now }), err, {
+          log,
+          model: connection.model,
+          mode: structured.mode,
+          secrets,
+        });
   const live = createLiveEvents(req.onEvent, deps.now);
   const drain = await runWithPreCommitRetry(
     async (markCommitted) => {

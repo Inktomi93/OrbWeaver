@@ -463,34 +463,32 @@ test.for(STRIKES)("$name fails the turn as $kind once, and strikes the key: $str
   expect(recorded).toHaveLength(1);
 });
 
-// The same rule holds on either side of the stream start: an error frame's 403 strikes the key on a NanoGPT or
-// LiteRouter row only when its structured code names the key, and a 401 frame strikes on every row, as before the
-// stream. A row without the 403 rule (OpenRouter) strikes on any 403 frame.
+// An error frame never judges the key, wherever it sits in the stream: the stream's own answer already accepted the key,
+// so a 401 or 403 frame, even one whose structured code names a key, is a relayed upstream's refusal of a key that is not
+// ours. It fails the turn in the service's words, carries its status, and strikes nothing (Tier-3b-Providers §10.13).
 const FRAME_POSITIONS = [
   { position: "after streamed text", lead: [chunk({ role: "assistant", content: "Hel" }, null).data] },
   { position: "before any text", lead: [] },
 ] as const;
 const FRAME_VERDICTS = [
-  { providerId: "nanogpt", status: 403, code: "model_not_allowed", kind: "invalid", struck: false },
-  { providerId: "nanogpt", status: 403, code: "invalid_api_key", kind: "auth_failed", struck: true },
-  { providerId: "nanogpt", status: 401, code: "unauthorized", kind: "auth_failed", struck: true },
-  { providerId: "literouter", status: 403, code: "model_not_allowed", kind: "invalid", struck: false },
-  { providerId: "literouter", status: 403, code: "invalid_api_key", kind: "auth_failed", struck: true },
-  { providerId: "literouter", status: 401, code: "unauthorized", kind: "auth_failed", struck: true },
-  { providerId: "openrouter", status: 403, code: "model_not_allowed", kind: "auth_failed", struck: true },
-  { providerId: "openrouter", status: 401, code: "unauthorized", kind: "auth_failed", struck: true },
+  { providerId: "nanogpt", status: 403, code: "model_not_allowed" },
+  { providerId: "nanogpt", status: 403, code: "invalid_api_key" },
+  { providerId: "nanogpt", status: 401, code: "unauthorized" },
+  { providerId: "literouter", status: 403, code: "model_not_allowed" },
+  { providerId: "literouter", status: 403, code: "invalid_api_key" },
+  { providerId: "literouter", status: 401, code: "unauthorized" },
+  { providerId: "openrouter", status: 403, code: "model_not_allowed" },
+  { providerId: "openrouter", status: 401, code: "unauthorized" },
 ] as const satisfies readonly {
   readonly providerId: string;
   readonly status: number;
   readonly code: string;
-  readonly kind: ProviderErrorKind;
-  readonly struck: boolean;
 }[];
 const FRAME_STRIKES = FRAME_POSITIONS.flatMap(({ position, lead }) => FRAME_VERDICTS.map((verdict) => ({ ...verdict, position, lead })));
 
 test.for(FRAME_STRIKES)(
-  "a $providerId $status frame coded $code $position fails the turn as $kind, and strikes the key: $struck",
-  async ({ providerId, status, code, kind, struck, lead }) => {
+  "a $providerId $status frame coded $code $position fails the turn as invalid and strikes nothing",
+  async ({ providerId, status, code, lead }) => {
     const frames = [...lead, { ...MID_STREAM_ERROR, error: { status, message: "Stopped.", code } }];
     const reply = (): Response =>
       new Response(`${frames.map((entry) => `data: ${JSON.stringify(entry)}\n\n`).join("")}data: [DONE]\n\n`, {
@@ -512,8 +510,8 @@ test.for(FRAME_STRIKES)(
     );
     const [credential, ...others] = await (await root.internalCallerFor(root.ownerId)).credentials.list();
     expect(others).toEqual([]);
-    expect(credential?.revokedReason ?? null).toBe(struck ? "auth_failed" : null);
-    expect(settled.error?.kind).toBe(kind);
+    expect(credential?.revokedReason ?? null).toBeNull();
+    expect(settled.error?.kind).toBe("invalid");
     expect(settled.error?.apiErrorStatus).toBe(status);
     expect(recorded).toHaveLength(1);
   },

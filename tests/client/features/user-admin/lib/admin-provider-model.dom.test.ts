@@ -47,9 +47,9 @@ test("a stated quirk reaches the row, an edit patch carries the quirks only when
   expect(stated.row.features).toEqual({ rerankPath: "/rerank", concurrency: { embed: 2 } });
   expect(stated.row.routes[0]?.features).toBeUndefined();
   const bare = draftOf(HOSTED);
-  expect(adminProviderPatch(stated.row, stated.draft)).toEqual({});
-  expect(adminProviderPatch(bare.row, stated.draft)).toEqual({ features: stated.draft.features });
-  expect(adminProviderPatch(stated.row, bare.draft)).toEqual({ features: null });
+  expect(adminProviderPatch(stated.row, stated)).toEqual({});
+  expect(adminProviderPatch(bare.row, stated)).toEqual({ features: stated.draft.features });
+  expect(adminProviderPatch(stated.row, bare)).toEqual({ features: null });
 
   const hostile = adminProviderDraft({ ...HOSTED, featureDrafts: { ...HOSTED.featureDrafts, rerankPath: "//evil.test/rerank" } });
   expect(hostile).toMatchObject({ ok: false, problems: [{ field: null, leafId: "rerankPath" }] });

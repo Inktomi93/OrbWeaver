@@ -715,6 +715,11 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     },
     releaseRuntimeScope: (ownerId, scope) => userRuntimeDirs.remove(ownerId, scope),
     releaseAgentSdkCatalog: (ownerId, credentialId) => runtimeRef().catalogs.releaseAgentSdkCatalog(ownerId, credentialId),
+    releaseEndpointCatalogs: async (ownerId, credentialId) => {
+      for (const connection of await ports.connectionsOnCredential(ownerId, credentialId)) {
+        await runtimeRef().catalogs.invalidateEndpoint(connection);
+      }
+    },
   });
 
   const runtime = await createInferenceRuntime({

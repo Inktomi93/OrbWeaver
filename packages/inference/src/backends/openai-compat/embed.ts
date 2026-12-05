@@ -183,7 +183,7 @@ async function runBatch(run: BatchRun, batch: readonly KeptInput[]): Promise<voi
       key: req.connection.providerId,
       signal: post.signal,
     }).catch((err: unknown) => {
-      throw err instanceof ProviderError ? err : providerErrorFromHttp(err, label, secrets);
+      throw err instanceof ProviderError ? err : providerErrorFromHttp(err, label, { secrets, wire: req.connection.wire });
     });
     const observation = batchObservationOf(req, result, batch.length);
     await req.embeddingAccounting?.recordBatch(observation);
