@@ -21,7 +21,7 @@ Owner asked "what other shapes are wrong" (deja:46c4a72e-b143-4127-90fd-269d7193
 
 ## Done when
 
-No backend reads a provider id, dialect or model family to decide a body, threshold, metadata reader or error class; each moved fact has a route feature or curated row and a case with a second server on the same wire; the responses runner raises the same own-server refusals as chat-completions.
+No backend reads a provider id, dialect or model family to decide a body, threshold, metadata reader or error class; each moved fact has a route feature or curated row and a case with a second server on the same wire; the responses runner raises the same own-server refusals as chat-completions. The ESLint rule from 4830 covers `packages/inference/src/backends/` too, red on a planted site.
 
 ## Evidence
 
