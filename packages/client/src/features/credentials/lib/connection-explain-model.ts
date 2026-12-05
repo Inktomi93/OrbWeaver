@@ -25,8 +25,8 @@ import {
   taskDef,
   winnerOf,
 } from "@orb/contracts/inference";
-import { samplerKnobWords, TOKEN_COUNT_WORDS } from "#lib";
-import { NOT_STATED, PLAIN_BOOLEAN_LABELS, tokens } from "./connection-fact-model.ts";
+import { samplerKnobWords, TOKEN_COUNT_WORDS, tokens } from "#lib";
+import { NOT_STATED, PLAIN_BOOLEAN_LABELS } from "./connection-fact-model.ts";
 import {
   CONNECTION_EXPLAIN_ASSUMED,
   CONNECTION_EXPLAIN_CATALOG_MISS,

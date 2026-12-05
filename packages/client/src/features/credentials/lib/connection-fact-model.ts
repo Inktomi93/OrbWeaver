@@ -31,14 +31,9 @@ import type { KeyChain } from "@orb/kit/objects";
 import { valueAt, withoutValueAt, withValueAt } from "@orb/kit/objects";
 import { parseCount } from "@orb/kit/strings";
 import type { BooleanLabels, DeclaredKeys, FactLeaf, FactRow, QuirkLeaf } from "#lib";
-import { ENDPOINT_FEATURE_LEAVES_BY_FIELD, grouped as formatGrouped, tokens as formatTokens, PRICE_TIER_THRESHOLD_KEYS } from "#lib";
+import { ENDPOINT_FEATURE_LEAVES_BY_FIELD, PRICE_TIER_THRESHOLD_KEYS } from "#lib";
 import { pricingSiblings } from "./connection-pricing.ts";
 import { FACT_COUNT_INVALID, FACT_NUMBER_INVALID, FACT_POSITIVE_INVALID, FACT_WHOLE_INVALID, factMaximumLabel, factMinimumLabel } from "./credentials-names.ts";
-
-export type { BooleanLabels, DeclaredKeys, FactChoice, FactLeaf, FactRow } from "#lib";
-
-export const grouped = formatGrouped;
-export const tokens = formatTokens;
 
 // ── the Advanced tier: ONE fact-row grammar for both blocks ────────────────────────────────────────────
 

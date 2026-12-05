@@ -3,7 +3,7 @@
 // server would answer with a failure never reaches Save. Each case reads the row the editor draws, builds the patch the
 // editor would send for a typed value, and compares the row's refusal with the schema's verdict.
 
-import type { DeclaredKeys } from "@orb/client/lib";
+import type { DeclaredKeys, FactRow } from "@orb/client/lib";
 import { factRowId } from "@orb/client/lib";
 import type { Capability, DeclaredCapability, EndpointFeatures } from "@orb/contracts/inference";
 import {
@@ -18,7 +18,6 @@ import {
 import { makeCapabilityFacts } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { capabilityFactRows } from "#client/features/credentials/lib/connection-capability-fact-model.ts";
-import type { FactRow } from "#client/features/credentials/lib/connection-fact-model.ts";
 import { boundRefusal, parseFactValue, quirkFactRows, withDeclaredOverride } from "#client/features/credentials/lib/connection-fact-model.ts";
 
 const EMBEDDING: Capability = { kind: "embedding", embedding: EMBEDDING_FLOOR };

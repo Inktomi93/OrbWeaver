@@ -3,12 +3,11 @@
 // price and is then edited leaf by leaf, a price the provider row already states keeps its steps when one leaf is
 // overridden, Reset removes a declared step whole, and every patch the editor builds parses through the declared schema.
 
-import type { DeclaredKeys } from "@orb/client/lib";
+import type { DeclaredKeys, FactRow } from "@orb/client/lib";
 import { factRowId } from "@orb/client/lib";
 import type { DeclaredCapability, EndpointFeatures } from "@orb/contracts/inference";
 import { declaredCapabilitySchema, providerIdSchema, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
-import type { FactRow } from "#client/features/credentials/lib/connection-fact-model.ts";
 import { parseFactValue, quirkFactRows, withDeclaredOverride, withoutDeclaredOverride } from "#client/features/credentials/lib/connection-fact-model.ts";
 
 const THRESHOLD = ["features", "pricing", "tiers", 0, "minPromptTokens"] as const;
