@@ -6,6 +6,7 @@ priority: P3
 challenge: B
 scores: 2,1,1,1,1
 area: tooling
+plan: model-facts
 ---
 
 # The cast lint misses narrowed unknowns, primitive targets and brands on non-string types

@@ -1,13 +1,13 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-05
 priority: P3
 challenge: S
 scores: 2,1,3,1,1
 override: S
 area: server
-plan: cross-surface-consistency
+plan: model-facts
 ---
 
 # Provider SDK traffic stops following redirects

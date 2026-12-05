@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-05
 priority: P3
 challenge: A
 scores: 3,2,2,1,1
 area: ui
+plan: model-facts
 ---
 
 # A stopped reply's spend has no cost, only estimated tokens

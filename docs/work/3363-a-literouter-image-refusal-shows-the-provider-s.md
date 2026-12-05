@@ -1,12 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-05
 priority: P3
 challenge: B
 scores: 2,1,1,1,1
 area: inference
-plan: cross-surface-consistency
+plan: model-facts
 ---
 
 # A LiteRouter image refusal shows the provider's words

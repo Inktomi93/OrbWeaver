@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-05
 priority: P3
 challenge: B
 scores: 2,1,1,2,0
 area: credentials
+plan: model-facts
 ---
 
 # The model picker shows output and cache prices

@@ -1,12 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-05
 priority: P3
 challenge: A
 scores: 2,2,1,2,2
 area: inference
-plan: inference-flow
+plan: model-facts
 ---
 
 # The provider echo is one vendor's field name, not a declared capability

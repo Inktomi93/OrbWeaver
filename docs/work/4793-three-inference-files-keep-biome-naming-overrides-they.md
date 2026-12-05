@@ -6,6 +6,7 @@ priority: P3
 challenge: D
 scores: 0,0,0,1,0
 area: tooling
+plan: model-facts
 ---
 
 # Three inference files keep Biome naming overrides they no longer need

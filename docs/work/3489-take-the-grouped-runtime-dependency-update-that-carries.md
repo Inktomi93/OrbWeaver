@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-05
 priority: P2
 challenge: B
 scores: 2,1,2,1,1
 area: tooling
+plan: model-facts
 ---
 
 # Take the grouped runtime dependency update that carries the AI SDK

@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-05
 priority: P2
 challenge: B
 scores: 2,2,1,2,1
 area: connections
+plan: model-facts
 ---
 
 # The model list for a new chat connection mixes in models that cannot chat

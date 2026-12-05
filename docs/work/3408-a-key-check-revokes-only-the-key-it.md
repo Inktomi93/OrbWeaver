@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-05
 priority: P3
 challenge: B
 scores: 2,1,2,1,1
 area: connections
+plan: model-facts
 ---
 
 # A key check revokes only the key it sent

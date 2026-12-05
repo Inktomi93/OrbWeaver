@@ -1,12 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-05
 priority: P3
 challenge: A
 scores: 3,2,2,2,2
 area: inference
-plan: cross-surface-consistency
+plan: model-facts
 ---
 
 # A partial model-list refresh is reported, in the refresh result and in the picker

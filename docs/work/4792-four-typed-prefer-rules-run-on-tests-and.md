@@ -6,6 +6,7 @@ priority: P3
 challenge: B
 scores: 2,1,1,1,1
 area: tooling
+plan: model-facts
 ---
 
 # Four typed prefer rules run on tests and tools but on no product package
