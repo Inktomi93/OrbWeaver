@@ -13,7 +13,7 @@ plan: model-facts
 
 ## What
 
-When a provider's chat list answers and its embeddings or rerank list fails, the catalog refresh in `packages/inference/src/index.ts` returns no models, the same as a total failure, so the admin refresh button and the scheduled refresh both record a silent success. The add dialog lists the chat models with nothing to say that embedding and rerank models are missing for now; the model listing wire shape has no field for it.
+When a provider's chat list answers and its embeddings or rerank list fails, the catalog refresh in `packages/inference/src/index.ts` returns only a model count, null on a partial warm, the same as a total failure, so the admin refresh button and the scheduled refresh both record a silent success. The partial signal already exists inside the package: `MirrorFetch` carries `partial` and its reason (`packages/inference/src/catalog/openrouter.ts`) and `packages/inference/src/catalog/listing.ts` reads it. The refresh result and the `ModelListing` wire shape in `packages/contracts/src/inference/catalog.ts` carry neither, so the add dialog lists the chat models with nothing to say that embedding and rerank models are missing.
 
 ## Why
 

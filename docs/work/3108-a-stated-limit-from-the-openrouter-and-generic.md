@@ -13,7 +13,7 @@ plan: model-facts
 
 ## What
 
-A stated window or output cap should count only when it is a positive safe integer, and an output cap above its window should be dropped. The OpenRouter catalog reader and the generic `/v1/models` row schema in `packages/inference/src/catalog/endpoint.ts` take any number, so a list can state a fractional, negative or impossible pair and have it reported as the limit.
+A stated window or output cap should count only when it is a positive safe integer, and an output cap above its window should be dropped. The hosted readers already apply that bound through `STATED_LIMIT` and `statedLimits` in `packages/inference/src/catalog/endpoint.ts`. The generic `/v1/models` row schema there takes any positive number for its window, and the OpenRouter reader in `packages/inference/src/catalog/openrouter.ts` takes `context_length` as any positive number and `max_completion_tokens` as any number with no check against the window. Reuse the hosted bound; the cap-above-window check applies to OpenRouter, because the generic row states a window only.
 
 ## Why
 

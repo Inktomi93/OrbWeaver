@@ -13,7 +13,7 @@ plan: model-facts
 
 ## What
 
-The prompt pass already carries reasoning parts: packages/server/src/domain/chat/substrate/wire-history.ts carries them on the conversation step and packages/inference/src/funnel/resolve-chat.ts resolves the text, off and unsupported-replay steps. No ADR or law clause records this behaviour as the ruling.
+The prompt pass already carries reasoning parts. `carryReasoningParts` in `packages/server/src/domain/chat/substrate/wire-history.ts` carries them on the conversation step, and `resolveCarryReasoning` in `packages/inference/src/plan/reasoning.ts` resolves the off, tool-chain and conversation steps and the unsupported replay, with the `carry_reasoning_downgraded` warning. No ADR or law clause records this behaviour as the ruling; `docs/law/Tier-3b-Providers.md` names an optional reasoning carry in passing only.
 
 ## Why
 

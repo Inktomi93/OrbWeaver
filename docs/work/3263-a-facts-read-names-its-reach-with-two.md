@@ -13,7 +13,7 @@ plan: model-facts
 
 ## What
 
-The resolver's read args carry cachedFacts (held facts only) and listFacts (the model list, no per-model probe) as two optional booleans, with held outranking list. Inside the resolver they fold to one three-valued reach. A single reach field on the resolve args would close the combination by type, but it renames cachedFacts across many suites that pass it to the runtime.
+The resolver's read args carry `cachedFacts` (held facts only) and `listFacts` (the model list, no per-model probe) as two optional booleans in `packages/inference/src/contract/task-resolution.ts`, with held outranking list. `packages/inference/src/resolve/resolve-task.ts` folds them to the internal `FactsReach` (`held`, `list`, `full`). A single reach field on the resolve args closes the combination by type; the callers are the connection verbs, the refinery schema plan and the connection router.
 
 ## Why
 

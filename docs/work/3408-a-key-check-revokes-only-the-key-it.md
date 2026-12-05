@@ -13,7 +13,7 @@ plan: model-facts
 
 ## What
 
-The key check at add and on a saved connection strikes the stored key on a rejection without tying the verdict to the key material the request carried. A key replaced while the check is in flight can be struck by the old key's answer.
+The key check on a saved connection (`packages/server/src/domain/connection/verbs/diagnostics.ts`) records a rejection through `packages/server/src/domain/credentials/verbs/record-probe-outcome.ts`, which revokes by credential id alone. A key replaced while the check is in flight can be struck by the old key's answer. The chat strike is already bound to the key material (`strikeCredentialExecution` in `packages/server/src/domain/credentials/persistence/queries.ts`); the probe path should take the same material check. The check at add holds no stored key and only returns `keyRefused` to the client.
 
 ## Why
 

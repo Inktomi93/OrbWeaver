@@ -13,7 +13,7 @@ plan: model-facts
 
 ## What
 
-When Stop keeps a streamed reply, the row records estimated tokens (provenance estimated) but cost stays unrecorded, because no backend reports usage on an aborted stream and the per-model price formula is private to packages/inference/src/backends/v4/result.ts.
+When Stop keeps a streamed reply, the row records estimated tokens (provenance estimated) but cost stays unrecorded (`packages/server/src/domain/chat/engine/engine.ts`), because no backend reports usage on an aborted stream. The rates are public (`ratesFor` in `@orb/contracts/inference`), but the formula that prices a usage, `costOf`, is a local in `packages/inference/src/backends/v4/result.ts`, and the package door exports no pricing read.
 
 ## Why
 
