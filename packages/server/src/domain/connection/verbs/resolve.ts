@@ -34,7 +34,7 @@ async function resolveChatTarget(
   const target = params.target ?? CHAT_ROLE;
   if (target.kind === "role") {
     try {
-      return (await ctx.runtime.resolve({ task: target.task, principal: params.principal, signal: params.signal })).resolved;
+      return (await ctx.runtime.resolve({ task: target.task, principal: params.principal, signal: params.signal, reach: "full" })).resolved;
     } catch (error) {
       // A role read names no row, so its only no-row outcomes are an unbound role or a binding to a row that is gone; both
       // mean the role has no model, which the client says in its own words.
@@ -47,7 +47,8 @@ async function resolveChatTarget(
   if ((await fetchOwnedConnection(ctx.db, params.principal.userId, target.connectionId)) === null) {
     throw new ConnectionNotFoundError(target.connectionId);
   }
-  return (await ctx.runtime.resolve({ task: "chat", principal: params.principal, connectionId: target.connectionId, signal: params.signal })).resolved;
+  return (await ctx.runtime.resolve({ task: "chat", principal: params.principal, connectionId: target.connectionId, signal: params.signal, reach: "full" }))
+    .resolved;
 }
 
 export function createResolveChatCapability(ctx: ConnectionContext): ConnectionService["resolveChatCapability"] {
@@ -86,7 +87,7 @@ export function createCapabilities(ctx: ConnectionContext): ConnectionService["c
       connectionId: params.connectionId,
       principal: params.principal,
       signal: params.signal,
-      listFacts: params.listFacts,
+      reach: params.reach,
     });
     const cache = resolveCachePolicy({
       context: read.cacheContext,

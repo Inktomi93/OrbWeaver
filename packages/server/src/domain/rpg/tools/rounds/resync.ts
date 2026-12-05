@@ -249,7 +249,11 @@ export function buildRunResyncExtraction(input: RpgRoundsAssemblyDeps): RpgConte
     const host = await deps.resolveHostPrincipal(hostUserId);
     let conn: Resolved<"chat">;
     try {
-      conn = await roomWindowed(deps, chatId, (await deps.connection.resolve({ task: "chat", principal: host, signal })).resolved as Resolved<"chat">);
+      conn = await roomWindowed(
+        deps,
+        chatId,
+        (await deps.connection.resolve({ task: "chat", principal: host, signal, reach: "full" })).resolved as Resolved<"chat">,
+      );
     } catch (err) {
       if (isResolveRefusal(err)) {
         deps.logger.warn({ event: "rpg.resync.unresolvable", chatId }, "rpg resync: the host's chat connection did not resolve — no rebuild");

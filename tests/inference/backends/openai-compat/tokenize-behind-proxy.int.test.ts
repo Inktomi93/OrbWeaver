@@ -86,7 +86,13 @@ async function proxied(stack: AsyncDisposableStack, turns: number): Promise<Prox
   );
   const wired = await wireConnection(root, { task: "chat", providerId: "custom-openai", model: MODEL, baseUrl: BASE_URL, declared: { kind: "generation" } });
   const principal = await root.principalFor(root.ownerId);
-  const { resolved } = await root.app.runtime.resolve({ signal: new AbortController().signal, principal, task: "chat", connectionId: wired.connectionId });
+  const { resolved } = await root.app.runtime.resolve({
+    reach: "full",
+    signal: new AbortController().signal,
+    principal,
+    task: "chat",
+    connectionId: wired.connectionId,
+  });
   return {
     root,
     connection: { ...resolved, task: "chat" },

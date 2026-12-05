@@ -23,7 +23,7 @@ function createTaskWindowReaders(deps: {
   // `resolved()` reads null for every reason the task cannot run; the availability verdict names the first one,
   // so the funder is told what to fix instead of always "nothing is bound".
   const refusalFor = async (funderUserId: UserId, task: "summarize" | "embed", signal: AbortSignal): Promise<NoConnectionError> => {
-    const verdict = await deps.availability({ task, principal: await deps.resolveHostPrincipal(funderUserId), signal });
+    const verdict = await deps.availability({ task, principal: await deps.resolveHostPrincipal(funderUserId), signal, reach: "full" });
     return unavailableRefusal(task, verdict.available ? "no-connection" : verdict.cause);
   };
   return {
@@ -79,6 +79,7 @@ export function createChatInferenceOps(deps: ChatInferenceDeps): ChatInferenceOp
       task: "chat",
       principal: await deps.resolveHostPrincipal(funderUserId),
       signal,
+      reach: "full",
       ...(actor === undefined ? {} : { actor }),
     });
     return resolved as Resolved<"chat">;
@@ -93,11 +94,11 @@ export function createChatInferenceOps(deps: ChatInferenceDeps): ChatInferenceOp
     resolveChat: (params) => resolveChatFor(params.funderUserId, params.signal),
     resolveConnection: ({ funderUserId, actor, signal }) => resolveChatFor(funderUserId, signal, actor),
     checkSendAvailability: async ({ funderUserId, signal }) =>
-      deps.connection.availability({ task: "chat", principal: await deps.resolveHostPrincipal(funderUserId), signal }),
+      deps.connection.availability({ task: "chat", principal: await deps.resolveHostPrincipal(funderUserId), signal, reach: "full" }),
     summarizerContextTokens: taskWindows.summarize,
     embedContextTokens: taskWindows.embed,
     summarizeAvailability: async (funderUserId, signal) =>
-      deps.connection.availability({ task: "summarize", principal: await deps.resolveHostPrincipal(funderUserId), signal }),
+      deps.connection.availability({ task: "summarize", principal: await deps.resolveHostPrincipal(funderUserId), signal, reach: "full" }),
     summarize: async (funderUserId, ...args) => (await deps.roleClientsFor(funderUserId)).summarize(...args),
     resolveSpeakerReranker: async (funderUserId, signal): ReturnType<ChatInferenceOps["resolveSpeakerReranker"]> => {
       const roles = await deps.roleClientsFor(funderUserId);

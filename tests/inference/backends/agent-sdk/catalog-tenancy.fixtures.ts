@@ -79,7 +79,13 @@ async function connectionOn(root: ServerTestHarness, key: OwnedKey, model: strin
  *  itself when the catalog read holds no row for it. */
 async function modelResolvedOn(root: ServerTestHarness, connection: ConnectionView): Promise<string> {
   const principal = await root.principalFor(connection.ownerId);
-  const { resolved } = await root.app.runtime.resolve({ signal: new AbortController().signal, principal, task: "chat", connectionId: connection.id });
+  const { resolved } = await root.app.runtime.resolve({
+    reach: "full",
+    signal: new AbortController().signal,
+    principal,
+    task: "chat",
+    connectionId: connection.id,
+  });
   return resolved.model;
 }
 

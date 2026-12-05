@@ -26,6 +26,7 @@ export * from "./model-schema.ts";
 export type {
   BindBuddyRoleOp,
   BuddyRoleStanding,
+  FactsReach,
   JudgeBuddyModelOp,
   ListOwnConnectionIdsOp,
   OwnedCredentialProvider,
@@ -36,6 +37,7 @@ export type {
   RuleOwnedBy,
   TaskAvailabilityOp,
 } from "./owner-ops.ts";
+export { FACTS_REACHES } from "./owner-ops.ts";
 export * from "./policy.ts";
 export * from "./prompt-cache.ts";
 export * from "./provider-id.ts";

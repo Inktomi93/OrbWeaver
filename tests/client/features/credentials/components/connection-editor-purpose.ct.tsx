@@ -66,7 +66,7 @@ for (const { model, serves, foreign } of CASES) {
       throw new Error(`The corpus binds no connection to ${serves}`);
     }
     const connection = await caller.connection.get({ connectionId });
-    const view = await caller.connection.capabilities({ connectionId });
+    const view = await caller.connection.capabilities({ reach: "full", connectionId });
     const servable = ROLE_ROWS_ORDERED.filter((row) => view.tasks.includes(row.task)).map((row) => row.label);
     expect(servable).toContain(roleLabel(serves));
     expect(servable).not.toContain(roleLabel(foreign));

@@ -5,15 +5,13 @@
 // stamp the user's body already decides is no candidate at all.
 
 import type { ChatApi, GenerationCapability, ResolvedWarning } from "@orb/contracts/inference";
-import { acceptsAssistantPrefill, isBeltOwnedBodyKey, WARNING_CODE } from "@orb/contracts/inference";
+import { acceptsAssistantPrefill, isBeltOwnedBodyKey, OPENROUTER_DIALECT, WARNING_CODE } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import { prefillSeedDrop } from "../contract/chat.ts";
 import type { Candidate, Candidates, PlannedChatBody, Proposal, TurnOption, TurnTrait } from "../contract/compose.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import { generationReadOf } from "../contract/resolved.ts";
 import { CHAT_BODY_KEY } from "../contract/wire-vocabulary.ts";
-
-const OPENROUTER_DIALECT = "openrouter";
 
 /** The connection fields that decide which body keys the user's own body settles. */
 export type BodyOwner = Pick<Resolved, "dialect" | "extras" | "transport">;

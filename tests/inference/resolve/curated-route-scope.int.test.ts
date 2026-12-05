@@ -26,7 +26,12 @@ async function generationOf(root: ServerTestHarness, providerId: ProviderId, bas
     model: MODEL,
     declared: { kind: "generation", features: { detectServer: false } },
   });
-  const { capability } = await root.services.connection.capabilities({ principal, connectionId: created.id, signal: new AbortController().signal });
+  const { capability } = await root.services.connection.capabilities({
+    reach: "full",
+    principal,
+    connectionId: created.id,
+    signal: new AbortController().signal,
+  });
   if (capability.kind !== "generation") {
     throw new Error(`the connection resolved as ${capability.kind}`);
   }

@@ -10,6 +10,7 @@ import type { ChatApi, EffortLevel, GenerationCapability, Range, ResolvedWarning
 import {
   bindsThinkingToPrefix,
   EFFORT_LEVELS,
+  OPENROUTER_DIALECT,
   REASONING_OFF_DEFAULT,
   reasoningOffModeOf,
   reasoningReplayOf,
@@ -471,7 +472,6 @@ const ENABLE_THINKING_KWARG = "enable_thinking";
 const PRESERVE_REASONING_KWARG = "preserve_reasoning";
 const THINKING_SWITCH_NONE = "none";
 const EFFORT_WORD_SWITCH = "reasoning_effort";
-const OPENROUTER_DIALECT = "openrouter";
 const OLLAMA_NATIVE = "ollama";
 const EFFORT_UNSENT = "effort ignored: this endpoint's row spells no reasoning-effort field";
 const BUDGET_UNSENT = "thinkingBudgetTokens ignored: this endpoint's row spells no reasoning-budget field";

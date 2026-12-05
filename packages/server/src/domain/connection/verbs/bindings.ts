@@ -74,10 +74,10 @@ async function requireBuddyRole(ctx: ConnectionContext, params: SetBindingParams
 async function requireServable(ctx: ConnectionContext, row: UserConnection, task: RoutableTask): Promise<void> {
   // Only a vector role can move the owner's index, so only its write waits on the server for the freshest kind.
   const vector = VECTOR_TASKS.includes(task);
-  const servable = await servableTasks(ctx, row, { cachedFacts: !vector });
+  const servable = await servableTasks(ctx, row, { reach: vector ? "full" : "held" });
   if (!servable.includes(task)) {
     // A server that did not answer left the kind unknown; that is the refusal, not a claim about what the model is.
-    if (vector && (await servableTasks(ctx, row, { cachedFacts: true, coldAs: taskDef(task).kind })).includes(task)) {
+    if (vector && (await servableTasks(ctx, row, { reach: "held", coldAs: taskDef(task).kind })).includes(task)) {
       throw new EmbedUnreachableError();
     }
     // A model that serves a sibling of the same kind fails only on tool calls, the one clause no other routable role states.
@@ -124,7 +124,7 @@ async function bindingReadout(
     task,
     principal: params.principal,
     signal: params.signal,
-    cachedFacts: true,
+    reach: "held" as const,
     ...(params.actor !== undefined ? { actor: params.actor } : {}),
   };
   // a resolve REFUSAL is the readout's other arm — the availability
@@ -184,7 +184,7 @@ async function requireBindableRow(ctx: ConnectionContext, params: SetBindingPara
 /** The buddy role runs the familiar at the model's window, so a window the resolver only GUESSED sizes every step: the
  *  loop compacts after each read at the fallback and ends `step-limit` having built nothing. The connection states one
  *  (its Context window, in Settings → Connections) or the model's server does; until then the role is refused, naming
- *  the size it would have run at. The read is `listFacts`: it asks the server its model list, where a local engine's
+ *  the size it would have run at. The read is a `list` read: it asks the server its model list, where a local engine's
  *  own card states the window it runs, and runs no per-model probe, so a write never loads or wakes the model it
  *  judges — and behind a proxy every model-server dial waits on the proxy reporting the model loaded. A lane that
  *  card leaves out, because the engine has not loaded it, is read from the engine's own lane list, which states it
@@ -195,7 +195,7 @@ async function requireStatedWindow(ctx: ConnectionContext, principal: Principal,
     task: BUDDY_TASK,
     connectionId: row.id,
     signal: new AbortController().signal,
-    listFacts: true,
+    reach: "list",
   });
   // A kind the role cannot drive is `requireServable`'s refusal, said in its own words.
   if (resolved.capability.kind !== "generation") {
@@ -282,7 +282,7 @@ function createUseForEverything(ctx: ConnectionContext, ownerWrites: OwnerWriteQ
 /** Bind every task the row can serve. It may move the owner's embed space, so it settles before the next write. */
 async function bindEverywhere(ctx: ConnectionContext, principal: Principal, row: UserConnection): Promise<readonly ConnectionBinding[]> {
   const userId = principal.userId;
-  const tasks = await tasksShownTo(ctx, userId, await everywhereTasks(ctx, row));
+  const tasks = await tasksShownTo(ctx, userId, await everywhereTasks(ctx, row, { reach: "full" }));
   const actor: BindingActorKey = { actorKind: "user", actorId: userId };
   const before = tasks.some((task) => VECTOR_TASKS.includes(task)) ? await vectorSpacesOf(ctx, principal) : null;
   const priors = new Map<RoutableTask, ConnectionBinding["connectionId"]>();

@@ -100,6 +100,7 @@ export function createResolveEmbeddingConnection(runtime: EmbeddingRuntime, prin
         task,
         principal,
         signal,
+        reach: "full",
         ...(connectionId === undefined ? {} : { connectionId }),
         ...(previewConnection === undefined ? {} : { previewConnection }),
       });

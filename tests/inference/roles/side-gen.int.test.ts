@@ -781,7 +781,13 @@ test("(11) a Utility preset's Max context 16384 on an unpinned Ollama native row
     allowBackground: true,
     declared: { kind: "generation", generation: { reasoning: { mode: "none", enabled: false }, context: { window: 4096 } } },
   });
-  const { resolved } = await root.app.runtime.resolve({ signal: new AbortController().signal, principal, task: "summarize", connectionId: row.id });
+  const { resolved } = await root.app.runtime.resolve({
+    reach: "full",
+    signal: new AbortController().signal,
+    principal,
+    task: "summarize",
+    connectionId: row.id,
+  });
   const connection = { ...resolved, task: "summarize" as const };
   expect(connection.capability).toMatchObject({ kind: "generation", generation: { context: { window: 4096, settable: { max: 32_768 } } } });
   await executor.summarize({ signal: new AbortController().signal, connection, inputs: [ITEM], maxContextTokens: 16_384 });
@@ -803,7 +809,13 @@ test("(12) a Utility preset's Max context of 100 on an Ollama native row with no
     allowBackground: true,
     declared: { kind: "generation", generation: { reasoning: { mode: "none", enabled: false } } },
   });
-  const { resolved } = await root.app.runtime.resolve({ signal: new AbortController().signal, principal, task: "summarize", connectionId: row.id });
+  const { resolved } = await root.app.runtime.resolve({
+    reach: "full",
+    signal: new AbortController().signal,
+    principal,
+    task: "summarize",
+    connectionId: row.id,
+  });
   const connection = { ...resolved, task: "summarize" as const };
   // Control: no trained maximum, so the route is not settable and the window is the floor's guess.
   expect(contextLimitSource(requireGenerationRead(connection))).toBe("guessed");

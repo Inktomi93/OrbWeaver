@@ -38,13 +38,13 @@ test("a cleared real embedding binding refuses implicit resolution while its own
   const principal = await root.principalFor(root.ownerId);
   await root.services.connection.setBinding({ principal, task: "embed", connectionId: connection.connectionId });
   await root.settleBackground();
-  const implicit = await root.app.runtime.resolve({ principal, task: "embed", cachedFacts: true, signal: new AbortController().signal });
+  const implicit = await root.app.runtime.resolve({ principal, task: "embed", reach: "held", signal: new AbortController().signal });
   const explicit = await root.app.runtime.resolve({
     signal: new AbortController().signal,
     principal,
     task: "embed",
     connectionId: connection.connectionId,
-    cachedFacts: true,
+    reach: "held",
   });
   expect(implicit.resolved.connectionId).toBe(connection.connectionId);
   expect(explicit.resolved.connectionId).toBe(implicit.resolved.connectionId);
@@ -65,7 +65,7 @@ test("a cleared real embedding binding refuses implicit resolution while its own
   expect(beforeAccounting).toEqual(
     expect.arrayContaining([expect.objectContaining({ ownerId: root.ownerId, connectionId: connection.connectionId, task: "embed" })]),
   );
-  await expect(root.app.runtime.resolve({ principal, task: "embed", cachedFacts: true, signal: new AbortController().signal })).rejects.toBeInstanceOf(
+  await expect(root.app.runtime.resolve({ principal, task: "embed", reach: "held", signal: new AbortController().signal })).rejects.toBeInstanceOf(
     NoConnectionError,
   );
   expect(
@@ -75,7 +75,7 @@ test("a cleared real embedding binding refuses implicit resolution while its own
         principal,
         task: "embed",
         connectionId: connection.connectionId,
-        cachedFacts: true,
+        reach: "held",
       })
     ).resolved.connectionId,
   ).toBe(connection.connectionId);

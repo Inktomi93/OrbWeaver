@@ -254,6 +254,20 @@ Doc pages quote request fields; every `https://api-docs.deepseek.com` path below
 - `user_id` (chat `user_id`, `/responses` `user`): at most 512 bytes, `[a-zA-Z0-9_-]`; a concurrency-isolation
   key. Docs \[/quick_start/rate_limit]
 
+## Top-level `verbosity`
+
+`/v1/chat/completions` accepts a top-level `verbosity` field and drops it in silence: the value `bogus` answers 200, and `low` and `high` leave the reply length where the request with no field put it. OpenAI proper parses the same field (`docs/law/openai-api-surface.md`). Probe.
+
+The probe sends the prompt `Explain why the sky is blue.` to `deepseek-flash` with `reasoning_effort: low`, once with no field and once per value. The capture holds each request body without its message, the status, the response id, the error, the usage and the reply length in characters.
+
+```jsonl
+{"dated":"2026-12-05","prompt":"Explain why the sky is blue."}
+{"request":{"model":"deepseek-flash","max_tokens":600,"reasoning_effort":"low"},"status":200,"requestId":"e9b197a3-cf68-42c3-8007-0019998f517f","error":null,"usage":{"prompt_tokens":37,"completion_tokens":316,"total_tokens":353,"prompt_tokens_details":{"cached_tokens":0},"completion_tokens_details":{"reasoning_tokens":78},"prompt_cache_hit_tokens":0,"prompt_cache_miss_tokens":37},"replyChars":1185}
+{"request":{"model":"deepseek-flash","max_tokens":600,"reasoning_effort":"low","verbosity":"low"},"status":200,"requestId":"309c4e11-321f-4386-8d0e-7f757c18dc43","error":null,"usage":{"prompt_tokens":37,"completion_tokens":327,"total_tokens":364,"prompt_tokens_details":{"cached_tokens":0},"completion_tokens_details":{"reasoning_tokens":96},"prompt_cache_hit_tokens":0,"prompt_cache_miss_tokens":37},"replyChars":1131}
+{"request":{"model":"deepseek-flash","max_tokens":600,"reasoning_effort":"low","verbosity":"high"},"status":200,"requestId":"b06b2bb0-81e4-447d-a59a-87546f8b6197","error":null,"usage":{"prompt_tokens":37,"completion_tokens":327,"total_tokens":364,"prompt_tokens_details":{"cached_tokens":0},"completion_tokens_details":{"reasoning_tokens":81},"prompt_cache_hit_tokens":0,"prompt_cache_miss_tokens":37},"replyChars":1214}
+{"request":{"model":"deepseek-flash","max_tokens":600,"reasoning_effort":"low","verbosity":"bogus"},"status":200,"requestId":"f2ba2b84-d840-4c9e-a0b7-ac1691fbf3fa","error":null,"usage":{"prompt_tokens":37,"completion_tokens":324,"total_tokens":361,"prompt_tokens_details":{"cached_tokens":0},"completion_tokens_details":{"reasoning_tokens":120},"prompt_cache_hit_tokens":0,"prompt_cache_miss_tokens":37},"replyChars":950}
+```
+
 ## Errors and in-band signals
 
 | HTTP | Meaning | Vendor's word |

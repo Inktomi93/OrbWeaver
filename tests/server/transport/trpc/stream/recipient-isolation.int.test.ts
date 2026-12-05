@@ -40,7 +40,7 @@ test("actual authenticated multiplexing enforces socket ownership and withholds 
       task: "chat",
       connectionId: connection.id,
       principal: await harness.principalFor(userId),
-      cachedFacts: true,
+      reach: "held",
     });
     await caller.connection.setBinding({ task: "chat", connectionId: connection.id });
   }

@@ -27,7 +27,7 @@ test("the composed imagery orchestrator stores real image provenance and strikes
   fundingProvider,
 }) => {
   const key = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: FUNDING_KEY });
-  const connection = await fundingConnection({ ownerCaller, harness, task: "generateImage", credentialId: key.id, allowBackground: false });
+  const connection = await fundingConnection({ reach: "full", ownerCaller, harness, task: "generateImage", credentialId: key.id, allowBackground: false });
   await ownerCaller.connection.setBinding({ task: "generateImage", connectionId: connection.connectionId });
   fundingProvider.image(makeAssetBytes(harness.idSource.typeId(ID_PREFIX.asset)));
   const caller = await harness.principalFor(harness.ownerId);
@@ -65,7 +65,14 @@ for (const vehicle of ["structured", "tools"] as const) {
     });
     const caller = await root.internalCallerFor(root.ownerId);
     const key = await caller.credentials.add({ provider: TEST_PROVIDER_ID, key: FUNDING_KEY });
-    const connection = await fundingConnection({ ownerCaller: caller, harness: root, task: "chat", credentialId: key.id, allowBackground: false });
+    const connection = await fundingConnection({
+      reach: "full",
+      ownerCaller: caller,
+      harness: root,
+      task: "chat",
+      credentialId: key.id,
+      allowBackground: false,
+    });
     await caller.connection.setBinding({ task: "chat", connectionId: connection.connectionId });
     const chatId = await fundingRoom(caller);
     await caller.rpg.createGame({ chatId, mode: "lite" });
@@ -122,7 +129,7 @@ test("the real host populate caller reports a provider refusal without overwriti
   fundingProvider,
 }) => {
   const key = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: FUNDING_KEY });
-  const connection = await fundingConnection({ ownerCaller, harness, task: "chat", credentialId: key.id, allowBackground: false });
+  const connection = await fundingConnection({ reach: "full", ownerCaller, harness, task: "chat", credentialId: key.id, allowBackground: false });
   await ownerCaller.connection.setBinding({ task: "chat", connectionId: connection.connectionId });
   const character = await ownerCaller.character.create({
     input: createCharacterSchema.parse({ handle: "funding-populate", name: "Funding archivist", description: "The archivist begins at level two." }),

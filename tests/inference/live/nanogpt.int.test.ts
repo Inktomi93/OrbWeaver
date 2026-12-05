@@ -35,7 +35,12 @@ test.skipIf(KEY === undefined)(
     const credential = await root.services.credentials.add({ principal, provider: PROVIDER, key });
     const row = await root.services.connection.create({ principal, providerId: PROVIDER, credentialId: credential.id, baseUrl: null, model: THINKER });
     expect(await root.services.connection.probe({ signal: new AbortController().signal, principal, connectionId: row.id })).toMatchObject({ status: "ok" });
-    const { capability } = await root.services.connection.capabilities({ principal, connectionId: row.id, signal: new AbortController().signal });
+    const { capability } = await root.services.connection.capabilities({
+      reach: "full",
+      principal,
+      connectionId: row.id,
+      signal: new AbortController().signal,
+    });
     expect(capability).toMatchObject({ kind: "generation", generation: { reasoning: { mode: "effort", enabled: true } } });
     expect(capability.kind === "generation" ? capability.generation.reasoning.effortLevels : []).not.toEqual([]);
   },
