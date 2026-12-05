@@ -41,6 +41,7 @@ import { PORTABILITY_ROUTES } from "@orb/contracts/portability";
 import { IMPORT_TREE_MAX_FILE_BYTES, IMPORT_TREE_MAX_FILES, IMPORT_TREE_MAX_TOTAL_BYTES } from "@orb/contracts/uploads";
 import type { StartWorkloadInput } from "@orb/contracts/workloads";
 import { DomainConflictError } from "@orb/kit/errors";
+import { errnoCode } from "@orb/kit/guards";
 import type { IdSource } from "@orb/kit/ids";
 import type { Hono, MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -53,7 +54,6 @@ import { getLog } from "#foundation/observability";
 import { hasCsrfHeader } from "#infra/auth";
 import type { StagedFile } from "#infra/storage";
 import { stagedFileOf, writeStagedManifest } from "#infra/storage";
-import { errnoCode } from "#primitives/errno";
 import { volumeFold } from "#primitives/volume-fold";
 import type { PrincipalEnv } from "./contract/request-env.ts";
 

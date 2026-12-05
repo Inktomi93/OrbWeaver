@@ -5,9 +5,9 @@
 
 import { portableCharacterHandle } from "@orb/contracts/character";
 import { assets, characterDocuments, characters, characterTags, chatDocuments, chatParticipants, documents, globalDocuments, tags } from "@orb/db";
+import { isMissingFile } from "@orb/kit/guards";
 import type { ChatId } from "@orb/kit/ids";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
-import { isMissingFile } from "#primitives/errno";
 import type { ListStCardsParams, ListStDocumentsParams, OwnedBlobParams, OwnedBlobsParams, StDocumentTextParams } from "../contract/params.ts";
 import type { StCardRef, StDocumentRef } from "../contract/results.ts";
 import type { ExportContext, ExportService } from "../contract/service.ts";

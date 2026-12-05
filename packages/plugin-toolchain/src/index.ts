@@ -19,6 +19,7 @@ import type {
 import { declaredSurfaceProblems } from "./declared-surfaces.ts";
 import { collectHostCalls } from "./host-calls.ts";
 import { checkManifest } from "./manifest.ts";
+import { isMissingFile } from "./missing-file.ts";
 import { registrationProblems } from "./registration-schemas.ts";
 import { PLUGIN_AUTHOR_SUPPORT } from "./support.generated.ts";
 import type { SurfaceRegistrations } from "./surface-links.ts";
@@ -349,10 +350,6 @@ function outputFor(sourcePath: string, outputDirectory: string): string {
 
 async function fileExists(files: FileSource, path: string): Promise<boolean> {
   return (await files.readBytes(path)) !== undefined;
-}
-
-function isMissingFile(error: unknown): boolean {
-  return error instanceof Error && "code" in error && error.code === "ENOENT";
 }
 
 async function readOptionalText(files: FileSource, path: string): Promise<string | undefined> {

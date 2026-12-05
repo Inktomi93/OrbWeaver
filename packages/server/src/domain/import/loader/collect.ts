@@ -14,6 +14,7 @@ import { chatDirCardCandidates, ST_DATABANK_PLANE, ST_GALLERY_PLANE, ST_SETTINGS
 import { THEME_SCHEMA_KIND } from "@orb/contracts/portability";
 import type { RegexScriptCard } from "@orb/contracts/regex";
 import { ASSET_UPLOAD_MAX_BYTES } from "@orb/contracts/uploads";
+import { errnoCode, isMissingFile } from "@orb/kit/guards";
 import type { CharacterHandle } from "@orb/kit/ids";
 import { slugifyHandle } from "@orb/kit/slug";
 import { sha256Hex } from "#primitives/content-hash";
@@ -212,11 +213,7 @@ function rethrowProfileLimit(error: unknown): void {
  *  error (a `JSON.parse` `SyntaxError` — the corrupt-FORMAT case) both stay swallowed; anything else
  *  (`EACCES`, `EISDIR`, `EIO`, `ELOOP`, a permission/hardware/mount fault) is an INFRASTRUCTURE failure. */
 function isInfraFailure(error: unknown): boolean {
-  if (!(error instanceof Error && "code" in error)) {
-    return false;
-  }
-  const code = (error as NodeJS.ErrnoException).code;
-  return typeof code === "string" && code !== "ENOENT";
+  return error instanceof Error && errnoCode(error) !== undefined && !isMissingFile(error);
 }
 
 /** The shared catch-arm guard for every best-effort staged-file read below: a `ProfileImportLimitError`

@@ -1,8 +1,8 @@
 // Avatar preparation is shared by event delivery and sweeps, before any caption or vector inference.
 import { EMBEDDABLE_ASSET_KINDS } from "@orb/contracts/assets";
 import type { StoreResult } from "@orb/contracts/embeddings";
+import { isMissingFile } from "@orb/kit/guards";
 import type { AssetId, UserId } from "@orb/kit/ids";
-import { isMissingFile } from "#primitives/errno";
 import { AssetFileCorruptError, AssetFileMissingError } from "../contract/errors.ts";
 import type { AvatarAnalysis } from "../contract/results.ts";
 import type { EmbeddingsContext, EmbeddingsService, PinnedGeneration, PinnedImageSpace } from "../contract/service.ts";
