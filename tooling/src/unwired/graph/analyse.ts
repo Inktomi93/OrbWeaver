@@ -136,8 +136,8 @@ const AMBIENT_KINDS: ReadonlySet<SyntaxKind> = new Set([...TYPE_UNITS, ...RUNTIM
 // A written `data-*` member reaches the DOM as an attribute: used where a counted reader reads that attribute by name (a
 // sheet or string selector, an attribute call, a `dataset` read, a test id lookup), else a send no receiver reads. A
 // written `aria-*` member is read by the platform's accessibility tree.
-const DATA_ATTRIBUTE = /^data-/u;
-const ARIA_ATTRIBUTE = /^aria-/u;
+const DATA_ATTRIBUTE = "data-";
+const ARIA_ATTRIBUTE = "aria-";
 // What another world's role does to a member, as its note says it; a write there adds nothing to a product bucket.
 export const OUTSIDE_NOTES: Readonly<Record<Exclude<Role, "write">, string>> = {
   read: "read outside the product: tests or tooling",
@@ -884,10 +884,10 @@ const runtimeName = (state: GraphFacts, key: DeclKey, info: DeclInfo): string =>
 
 // The bucket of a written or sent attribute member the DOM carries, or undefined for any other member.
 function attributeBucket(name: string, attributeRead: boolean, product: ReadonlySet<Role>): MemberBucket | null | undefined {
-  if (ARIA_ATTRIBUTE.test(name) && product.has("write")) {
+  if (name.startsWith(ARIA_ATTRIBUTE) && product.has("write")) {
     return null;
   }
-  if (DATA_ATTRIBUTE.test(name) && (product.has("write") || product.has("escape"))) {
+  if (name.startsWith(DATA_ATTRIBUTE) && (product.has("write") || product.has("escape"))) {
     return attributeRead ? null : "member-sent-only";
   }
   return undefined;

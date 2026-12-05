@@ -16,7 +16,7 @@ import { chatApiSchema } from "../apis.ts";
 import { evidenceTierSchema } from "../evidence.ts";
 import { endpointFeaturesSchema, NATIVE_CHAT_APIS, SAMPLER_ENVELOPES } from "../features.ts";
 import { modelKindSchema } from "../kinds.ts";
-import { providerIdSchema } from "../provider-id.ts";
+import { PROVIDER_ORIGINS, providerIdSchema } from "../provider-id.ts";
 import { WIRES } from "../wires.ts";
 import { embeddingCapabilitySchema } from "./embedding.ts";
 import { ROW_DERIVATIONS } from "./facts.ts";
@@ -33,6 +33,8 @@ const matchRouteFields = {
   /** The envelope the connection's folded `features.samplerEnvelope` names: its server's own processors take samplers
    *  the stock server does not. */
   samplerEnvelope: z.enum(SAMPLER_ENVELOPES).optional(),
+  /** The provider row's origin (`providerOriginOf`): an authored row matches a row written for every server of its kind. */
+  origin: z.enum(PROVIDER_ORIGINS).optional(),
 };
 
 const capabilityMatchSchema = z.union(

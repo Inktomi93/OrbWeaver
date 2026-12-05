@@ -9,11 +9,12 @@
 
 import type { AdjustedKnob } from "@orb/contracts/chat";
 import { ADJUSTED_KNOBS } from "@orb/contracts/chat";
-import type { ChatApi, Dialect, EndpointFeatures, ResolvedWarning, SamplerKnob, SamplerStage } from "@orb/contracts/inference";
+import type { ChatApi, EndpointFeatures, ResolvedWarning, SamplerKnob, SamplerStage } from "@orb/contracts/inference";
 import {
   ANTISLOP_FIELDS,
   BODY_SAMPLER_KNOBS,
   DEFAULT_SAMPLER_KEYS,
+  OPENROUTER_DIALECT,
   SAMPLER_ENVELOPE_SPELLINGS,
   SAMPLER_KNOBS,
   SAMPLER_ORDER_TOKENS,
@@ -24,7 +25,6 @@ import type { ResolvedSampling } from "../contract/resolve.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import type { SamplerFeatures, SamplerOptionSet, SamplingPlan } from "../contract/sampling.ts";
 
-const OPENROUTER_DIALECT: Dialect = "openrouter";
 const TOP_K: SamplerKnob = "topK";
 export const LOGIT_BIAS_BAN: NonNullable<EndpointFeatures["bannedStrings"]> = "logit-bias-ban";
 export const VLLM_BAD_WORDS: NonNullable<EndpointFeatures["bannedStrings"]> = "vllm-bad-words";

@@ -3,6 +3,7 @@
 // it does not name matches any route.
 
 import type { ChatApi, EndpointFeatures, ProviderId, RouteKey, Wire } from "@orb/contracts/inference";
+import { providerOriginOf } from "@orb/contracts/inference";
 import type { RouteMatch, RouteScope } from "#src/contract/identity.ts";
 
 /** The key of the route a resolve selected: the provider row, the wire and api it speaks, and the two folded
@@ -29,6 +30,7 @@ export function routeMatches(match: RouteMatch, route: RouteKey | RouteScope): b
     (match.wire === undefined || match.wire === route.wire) &&
     (match.api === undefined || match.api === route.api) &&
     (match.nativeChat === undefined || match.nativeChat === route.nativeChat) &&
-    (match.samplerEnvelope === undefined || match.samplerEnvelope === route.samplerEnvelope)
+    (match.samplerEnvelope === undefined || match.samplerEnvelope === route.samplerEnvelope) &&
+    (match.origin === undefined || match.origin === providerOriginOf(route.provider))
   );
 }

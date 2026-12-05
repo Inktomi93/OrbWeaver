@@ -101,8 +101,8 @@ test("an unpinned native model's guessed window refuses the familiar though the 
   await using h = await nativeRoom(undefined, undefined);
   const connectionId = await chatConnectionOf(h);
   // The route sends the window, and the window it would send is the floor's guess.
-  expect(await h.caller.connection.capabilities({ connectionId })).toMatchObject({
-    capability: { kind: "generation", generation: { context: { settable: { max: TRAINED_WINDOW } } } },
+  expect(await h.caller.connection.capabilities({ reach: "full", connectionId })).toMatchObject({
+    capability: { kind: "generation", generation: { context: { sendsWindow: true, trained: TRAINED_WINDOW } } },
   });
   expect(await hatchOn(h, connectionId)).toMatchObject({ code: "BAD_REQUEST", cause: { code: CONNECTION_OP_CODES.windowGuessed } });
   const bound = (await h.caller.connection.listBindings()).find((view) => view.task === BUDDY_TASK);
@@ -112,8 +112,8 @@ test("an unpinned native model's guessed window refuses the familiar though the 
 test("a pinned native model states its window, so the familiar hatches on it", async () => {
   await using h = await nativeRoom(PINNED_WINDOW, undefined);
   const connectionId = await chatConnectionOf(h);
-  expect(await h.caller.connection.capabilities({ connectionId })).toMatchObject({
-    capability: { kind: "generation", generation: { context: { window: PINNED_WINDOW, settable: { max: TRAINED_WINDOW } } } },
+  expect(await h.caller.connection.capabilities({ reach: "full", connectionId })).toMatchObject({
+    capability: { kind: "generation", generation: { context: { window: PINNED_WINDOW, sendsWindow: true, trained: TRAINED_WINDOW } } },
   });
   expect(await hatchOn(h, connectionId)).toBe("hatched");
 });
@@ -132,8 +132,8 @@ test("the chat preview calls an unpinned native model's window unknown until a p
 test("the connection's own window states the number an unpinned native model runs, so the familiar hatches on it", async () => {
   await using h = await nativeRoom(undefined, undefined, DECLARED_WINDOW);
   const connectionId = await chatConnectionOf(h);
-  expect(await h.caller.connection.capabilities({ connectionId })).toMatchObject({
-    capability: { kind: "generation", generation: { context: { window: DECLARED_WINDOW, settable: { max: TRAINED_WINDOW } } } },
+  expect(await h.caller.connection.capabilities({ reach: "full", connectionId })).toMatchObject({
+    capability: { kind: "generation", generation: { context: { window: DECLARED_WINDOW, sendsWindow: true, trained: TRAINED_WINDOW } } },
   });
   expect(await hatchOn(h, connectionId)).toBe("hatched");
 });

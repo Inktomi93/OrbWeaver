@@ -446,7 +446,7 @@ function reexports(world: NativeWorld): readonly UnwiredShape[] {
 
 // D367: a contracts op, a function type alias, that two server domains read keeps its params in contracts. The credit
 // covers each params type the op's parameters name and every base those extend, as `file:name` keys of the types.
-const CONTRACTS_FILE = /^packages\/contracts\/src\//u;
+const CONTRACTS_FILE = "packages/contracts/src/";
 const DOMAIN_FILE = /^packages\/server\/src\/domain\/([^/]+)\//u;
 const OP_READERS = 2;
 
@@ -474,7 +474,7 @@ function opParams(world: NativeWorld, types: readonly Declared[]): ReadonlySet<s
       return;
     }
     const file = world.siteOf(node.name).file;
-    if (CONTRACTS_FILE.test(file)) {
+    if (file.startsWith(CONTRACTS_FILE)) {
       const named = node.type.parameters.flatMap(({ type }) =>
         type !== undefined && isTypeReferenceNode(type) && isIdentifier(type.typeName) ? [type.typeName] : [],
       );

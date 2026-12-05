@@ -4,20 +4,21 @@
 
 import type { RoutableTask, UserConnection } from "@orb/contracts/inference";
 import { canFund, isRoutableTask } from "@orb/contracts/inference";
+import type { ModelTasksRead } from "@orb/inference";
 import type { ConnectionContext } from "../contract/service.ts";
 
 // How fresh a kind read must be. A write that may move the index warms the catalog first; a read that lists rows,
 // previews a change or binds a non-vector role reads only the facts already held, so a host that does not answer
 // cannot hold it.
-type KindRead = Parameters<ConnectionContext["runtime"]["modelTasks"]>[1];
+type KindRead = ModelTasksRead;
 
 /** The tasks this row may be bound to — provider × the model's kind. */
-export async function servableTasks(ctx: Pick<ConnectionContext, "runtime">, row: UserConnection, read: KindRead = {}): Promise<readonly RoutableTask[]> {
+export async function servableTasks(ctx: Pick<ConnectionContext, "runtime">, row: UserConnection, read: KindRead): Promise<readonly RoutableTask[]> {
   return (await ctx.runtime.modelTasks(row, read)).filter(isRoutableTask);
 }
 
 /** The tasks "use for everything" binds: every task the row can serve AND fund. A background task on a row with
  *  the flag off is skipped, not refused — the user asked for everything it can serve, and it cannot serve that. */
-export async function everywhereTasks(ctx: Pick<ConnectionContext, "runtime">, row: UserConnection, read: KindRead = {}): Promise<readonly RoutableTask[]> {
+export async function everywhereTasks(ctx: Pick<ConnectionContext, "runtime">, row: UserConnection, read: KindRead): Promise<readonly RoutableTask[]> {
   return (await servableTasks(ctx, row, read)).filter((task) => canFund(row, task));
 }

@@ -57,6 +57,7 @@ test("one server, one credential: each pin selects the route that speaks it and 
   const resolveOn = async (connectionId: UserConnectionId): Promise<Resolved> =>
     (
       await root.app.runtime.resolve({
+        reach: "full",
         principal,
         task: "chat",
         connectionId,

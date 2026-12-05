@@ -190,7 +190,7 @@ test("a declared window keeps the floor it replaced, and the winning values are 
     principal,
     task: "chat",
     connectionId: connection.id,
-    cachedFacts: true,
+    reach: "held",
   });
   expect(resolved.capability.kind).toBe("generation");
   // The ollama row's chat route is the OpenAI-compatible wire, translated to `/api/chat` by the native switch.

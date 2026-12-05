@@ -33,6 +33,7 @@ test("a 6.2 tool task resolves on the Responses route, which states tools with t
 
   // Chat is the strike: the same model on that api states no tools, which is why the route exists.
   const chat = await root.app.runtime.resolve({
+    reach: "full",
     principal,
     task: "buddy",
     connectionId: (await connect("chat-completions")).id,
@@ -43,7 +44,13 @@ test("a 6.2 tool task resolves on the Responses route, which states tools with t
 
   // Responses carries them, and the fact's winning attempt is the curated cite the item asks for.
   const responses = await connect("responses");
-  const resolved = await root.app.runtime.resolve({ principal, task: "buddy", connectionId: responses.id, signal: new AbortController().signal });
+  const resolved = await root.app.runtime.resolve({
+    reach: "full",
+    principal,
+    task: "buddy",
+    connectionId: responses.id,
+    signal: new AbortController().signal,
+  });
   expect(resolved.resolved.api).toBe("responses");
   const capability = resolved.resolved.capability;
   if (capability.kind !== "generation") {
@@ -72,7 +79,7 @@ test("an auto connection falls through to the route that carries the task, and s
     api: "auto",
   });
   const on = async (task: "chat" | "buddy"): Promise<Awaited<ReturnType<typeof root.app.runtime.resolve>>["resolved"]> =>
-    (await root.app.runtime.resolve({ principal, task, connectionId: auto.id, signal: new AbortController().signal })).resolved;
+    (await root.app.runtime.resolve({ reach: "full", principal, task, connectionId: auto.id, signal: new AbortController().signal })).resolved;
 
   // A tool task cannot ride the chat route for this model, so `auto` offers the row's other routes before refusing.
   const buddy = await on("buddy");

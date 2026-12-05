@@ -688,8 +688,8 @@ async function samplerTurn(providerId: HostedRow, listed: Record<string, unknown
   const model = String(listed["id"]);
   const row = await root.services.connection.create({ principal, providerId, credentialId: credential.id, baseUrl: null, model });
   const signal = new AbortController().signal;
-  await root.services.connection.capabilities({ principal, connectionId: row.id, signal });
-  const { resolved } = await root.app.runtime.resolve({ signal, principal, task: "chat", connectionId: row.id, cachedFacts: true });
+  await root.services.connection.capabilities({ reach: "full", principal, connectionId: row.id, signal });
+  const { resolved } = await root.app.runtime.resolve({ signal, principal, task: "chat", connectionId: row.id, reach: "held" });
   const turn = await root.app.runtime.executor.runChatTurn({
     api: "chat-completions",
     connection: { ...resolved, task: "chat" },

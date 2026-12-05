@@ -337,7 +337,7 @@ export const UNNAMED = "{…}";
 
 // TypeScript's convention, kept by noUnusedLocals and Biome's noUnusedVariables: a leading underscore marks a binding
 // never read on purpose (a compile-time pin, a disposal held by `using`).
-const UNREAD_ON_PURPOSE = /^_/u;
+const UNREAD_ON_PURPOSE = "_";
 const THIS_PARAMETER = "this";
 
 // An identifier in these positions binds or forwards a name; its use is the later reference, resolved through the alias.
@@ -1719,7 +1719,7 @@ class Walker {
       // a used type keeps its members' types
       this.#sink.edge("typ", holder, key);
     }
-    if (isVariableDeclaration(node) && top && UNREAD_ON_PURPOSE.test(bindingText(node.name))) {
+    if (isVariableDeclaration(node) && top && bindingText(node.name).startsWith(UNREAD_ON_PURPOSE)) {
       this.#sink.pin(key);
     }
     if (isPropertyDeclaration(node) && node.initializer !== undefined) {
@@ -1738,7 +1738,7 @@ class Walker {
     }
     // tsc judges no binding in an ambient context: a declaration file, `declare module`, `declare global`
     const found = hasFlag(node.flags, NodeFlags.Ambient) ? null : bindingOf(node, this.#frame.stack.length === 1);
-    if (found !== null && isIdentifier(found.name) && !UNREAD_ON_PURPOSE.test(found.name.text)) {
+    if (found !== null && isIdentifier(found.name) && !found.name.text.startsWith(UNREAD_ON_PURPOSE)) {
       const line = editorLineOf(this.#source, found.name.getStart(this.#source));
       this.#sites.bindings.push({ key: this.#sink.keyOf(node), holder: this.#holder, name: found.name.text, kind: found.kind, line });
     }

@@ -104,11 +104,15 @@ export const config = {
       // the installed module and its exact-version compatibility fence.
       ignoreDependencies: ["chrome-devtools-mcp"],
     },
-    "packages/kit": { includeEntryExports: true, project: ["src/**/*.ts!"] },
-    "packages/contracts": { includeEntryExports: true, project: ["src/**/*.ts!"] },
-    "packages/db": { includeEntryExports: true, project: ["src/**/*.ts!"] },
-    // The door is judged like every other package's: an export the application does not import is dead.
+    // Each library's exports map names its every door, so the entry list is empty: knip's default `src/{index,cli,main}`
+    // glob would make a new `src/cli.ts` or `src/main.ts` an entry that no unused-file check judges.
+    "packages/kit": { entry: [], includeEntryExports: true, project: ["src/**/*.ts!"] },
+    "packages/contracts": { entry: [], includeEntryExports: true, project: ["src/**/*.ts!"] },
+    "packages/db": { entry: [], includeEntryExports: true, project: ["src/**/*.ts!"] },
+    // The door is judged like every other package's: an export the application does not import is dead. The exports
+    // map's `.` is the one entry (ADR 0015), for the libraries' reason above.
     "packages/inference": {
+      entry: [],
       includeEntryExports: true,
       project: ["src/**/*.ts!"],
       // Every import of the provider spec is `import type`, and the production view drops type-only imports, so strict

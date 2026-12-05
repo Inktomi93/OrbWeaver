@@ -9,7 +9,7 @@ import type { RefineryContext } from "../contract/service.ts";
 export function createResolveStructuredBinding(deps: StructuredBindingDeps): ResolveStructuredBinding {
   return async (ownerId, signal) => {
     try {
-      return (await deps.resolve({ task: "structured", principal: await deps.principalOf(ownerId), cachedFacts: true, signal })).resolved;
+      return (await deps.resolve({ task: "structured", principal: await deps.principalOf(ownerId), reach: "held", signal })).resolved;
     } catch (error) {
       if (error instanceof NoConnectionError) {
         return null;

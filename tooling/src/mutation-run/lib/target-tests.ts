@@ -8,7 +8,7 @@ import { classifyTestFilename, SEMANTIC_CORPUS_RESOURCE } from "../../floor/test
 import { mirrorDir } from "./named-files.ts";
 
 const TESTS_DIR = "tests";
-const VITEST_FILE = /\.test\.ts$/u;
+const VITEST_FILE = ".test.ts";
 // `vitest.stryker.config.ts` drops the tooling project from a mutation run, so a tooling test can never kill a mutant.
 const DROPPED_TREE = "tests/tooling/";
 const SKIPPED_DIRS: ReadonlySet<string> = new Set(["node_modules"]);
@@ -45,7 +45,7 @@ function walk(root: string, dir: string, found: string[]): void {
     const path = posix.join(dir, entry.name);
     if (entry.isDirectory() && !SKIPPED_DIRS.has(entry.name)) {
       walk(root, path, found);
-    } else if (entry.isFile() && VITEST_FILE.test(entry.name)) {
+    } else if (entry.isFile() && entry.name.endsWith(VITEST_FILE)) {
       found.push(path);
     }
   }

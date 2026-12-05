@@ -145,7 +145,7 @@ type ReasoningValues = LevelValues<
   | "seedable"
 >;
 type OutputValues = LevelValues<CellsOf<GenerationFacts["output"]>, "structured" | "structuredLimitsFrom" | "structuredLimits">;
-type ContextValues = LevelValues<CellsOf<GenerationFacts["context"]>, "maxInputTokens" | "settable" | "sendsWindow">;
+type ContextValues = LevelValues<CellsOf<GenerationFacts["context"]>, "maxInputTokens" | "sendsWindow" | "trained">;
 type TurnsValues = LevelValues<
   CellsOf<GenerationFacts["turns"]>,
   | "promptCacheFormat"

@@ -95,6 +95,7 @@ try {
   const avatars = [...DEFAULT_CHARACTER_CARDS.map((card) => card.input.handle), castId<CharacterHandle>("persona-you")];
   // Image embedding runs through the executor, as every production image embed does.
   const { resolved: imageEncoder } = await built.runtime.resolve({
+    reach: "full",
     signal,
     task: "imageEmbed",
     principal: author,

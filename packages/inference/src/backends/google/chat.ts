@@ -47,6 +47,7 @@ export function planGoogleTurn(req: GoogleChatRequest): GoogleTurnPlan {
   const generation = generationOf(connection, `${connection.providerId} chat (${connection.model})`);
   const plan = buildWirePlan({ systemPrompt: req.systemPrompt, history: req.history, includeAssistantMedia: true });
   const composed = composeTurn("google-generative-ai", connection, generation, {
+    routeOffer: req.routeOffer,
     params: req.params,
     posture: req.posture,
     terminalToolsAttached: req.terminalToolsAttached,

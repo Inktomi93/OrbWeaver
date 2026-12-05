@@ -160,7 +160,7 @@ test("a window only the router's catalog states reads as the same model's listin
   // A router connection's read persists the router's catalog, which a direct route then reads as its sibling.
   const routerCredential = await caller.credentials.add({ provider: "openrouter", key: "synthetic-explain-key" });
   const routerRow = await caller.connection.create({ providerId: "openrouter", credentialId: routerCredential.id, baseUrl: null, model: HOSTED_MODEL });
-  await caller.connection.capabilities({ connectionId: routerRow.id });
+  await caller.connection.capabilities({ reach: "full", connectionId: routerRow.id });
   const directCredential = await caller.credentials.add({ provider: "deepseek", key: "synthetic-sibling-key" });
   const directRow = await caller.connection.create({
     providerId: "deepseek",
@@ -261,7 +261,7 @@ for (const { label, viewport, touch } of WIDTHS) {
       const caller = await root.internalCallerFor(root.ownerId);
       const routerCredential = await caller.credentials.add({ provider: "openrouter", key: "synthetic-explain-key" });
       const routerRow = await caller.connection.create({ providerId: "openrouter", credentialId: routerCredential.id, baseUrl: null, model: HOSTED_MODEL });
-      await caller.connection.capabilities({ connectionId: routerRow.id });
+      await caller.connection.capabilities({ reach: "full", connectionId: routerRow.id });
       const directCredential = await caller.credentials.add({ provider: "deepseek", key: "synthetic-sibling-key" });
       const directRow = await caller.connection.create({ providerId: "deepseek", credentialId: directCredential.id, baseUrl: null, model: SIBLING_MODEL });
       await routeTrpc(page, serveCorpusProcedures(caller, SERVED));

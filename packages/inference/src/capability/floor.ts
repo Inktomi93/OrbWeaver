@@ -28,15 +28,17 @@ function clampInputToWindow(context: GenerationCapability["context"], window: nu
 
 /** A server that states its model's trained maximum clamps any larger window to it at load (Ollama), so a
  *  declared or advertised window above it would budget the history fit past what the server evaluates. A guessed
- *  window the clamp lowers stays a guess. */
+ *  window the clamp lowers stays a guess. The trained maximum is stated on the context either way. */
 export function clampToTrainedWindow(capability: Capability, trained: number | undefined, windowGuessed: boolean): Restatement {
-  if (capability.kind !== "generation" || trained === undefined || capability.generation.context.window <= trained) {
+  if (capability.kind !== "generation" || trained === undefined) {
     return { capability };
   }
   const context = capability.generation.context;
+  const clamped = context.window > trained;
+  const window = clamped ? { ...clampInputToWindow(context, trained), window: trained } : context;
   return {
-    capability: { kind: "generation", generation: { ...capability.generation, context: { ...clampInputToWindow(context, trained), window: trained } } },
-    guesses: windowGuessed ? { estimated: [WINDOW] } : {},
+    capability: { kind: "generation", generation: { ...capability.generation, context: { ...window, trained } } },
+    guesses: clamped && windowGuessed ? { estimated: [WINDOW] } : {},
   };
 }
 
@@ -57,23 +59,22 @@ export function clampToServedWindow(capability: Capability, served: ServedWindow
 }
 
 /** A route that sends the window with each request (Ollama's native `num_ctx`) runs the one the preset asks for, up to
- *  the trained maximum; `windowForPreset` applies it per turn. With no trained maximum stated the route is not marked
- *  settable, so `windowForPreset` treats its window like any other row's: a guessed window takes the preset's number as
- *  given for budgeting and a stated or declared one stands. The native row sends the window that results as `num_ctx`,
- *  held to the settable floor either way (`nativeWindow`). `sendsWindow` marks the route whatever the server states, so the preset
- *  editor can say when the floor raises the window; `settable` marks the trained maximum. Both are the route's alone: a stated one elsewhere is dropped. */
-export function markSettableWindow(capability: Capability, sendsWindow: boolean, trained: number | undefined): Restatement {
+ *  the trained maximum the trained-window stage stated (`settableWindowMax`); `windowForPreset` applies it per turn. With
+ *  no trained maximum stated, `windowForPreset` treats its window like any other row's: a guessed window takes the
+ *  preset's number as given for budgeting and a stated or declared one stands. The native row sends the window that
+ *  results as `num_ctx`, held to the settable floor either way (`nativeWindow`). `sendsWindow` is the route's alone: a
+ *  stated one elsewhere is dropped. */
+export function markSentWindow(capability: Capability, sendsWindow: boolean): Restatement {
   if (capability.kind !== "generation") {
     return { capability };
   }
-  const { settable: held, sendsWindow: marked, ...context } = capability.generation.context;
-  if (!sendsWindow && held === undefined && marked === undefined) {
+  const { sendsWindow: marked, ...context } = capability.generation.context;
+  if (!sendsWindow && marked === undefined) {
     return { capability };
   }
-  const marks: Partial<Pick<GenerationCapability["context"], "sendsWindow" | "settable">> = sendsWindow
-    ? { sendsWindow: true, ...(trained === undefined ? {} : { settable: { max: trained } }) }
-    : {};
-  return { capability: { kind: "generation", generation: { ...capability.generation, context: { ...context, ...marks } } } };
+  return {
+    capability: { kind: "generation", generation: { ...capability.generation, context: { ...context, ...(sendsWindow ? { sendsWindow: true } : {}) } } },
+  };
 }
 
 /** A server's own tool-choice support, from the catalog entry its reader filled, laid onto whatever tools block

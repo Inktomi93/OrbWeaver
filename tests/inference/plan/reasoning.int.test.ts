@@ -1,9 +1,9 @@
 // The reasoning planner's spelling per chat api: what each route sends for the turn's thinking, and the off fallback a
 // conflict row may choose. Each case pins the spelling a backend emits verbatim.
 // @subject packages/inference/src/plan/reasoning.ts
-import type { ChatApi } from "@orb/contracts/inference";
+import type { ChatApi, GenerationCapability, WarningCode } from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
-import type { UserIntent } from "@orb/contracts/preset";
+import type { CarryReasoning, UserIntent } from "@orb/contracts/preset";
 import { generationReadOf, resolveChat } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import { planReasoning } from "#inference/plan/reasoning.ts";
@@ -206,3 +206,66 @@ test("a mandatory model offers no off fallback, and a demanded off is the only c
   expect(plan("chat-completions", optional, { effort: "high" }).map((candidate) => candidate.tag)).toEqual(["demanded", "fallback"]);
   expect(plan("chat-completions", optional, { effort: "none" }).map((candidate) => candidate.tag)).toEqual(["demanded"]);
 });
+
+/** Each step of the reasoning carry ruling (D373): the carry the turn runs and the warning that names a step it gave up. */
+const CARRY_STEPS = [
+  {
+    step: "a carry the user left unset stays off and asks nothing",
+    reasoning: { ...EFFORT_REASONING, replay: "text" },
+    params: { effort: "high" },
+    rung: "off",
+    warning: null,
+  },
+  {
+    step: "a conversation carry on a text-replay route replays prior turns",
+    reasoning: { ...EFFORT_REASONING, replay: "text" },
+    params: { effort: "high", carryReasoning: "conversation" },
+    rung: "conversation",
+    warning: null,
+  },
+  {
+    step: "a turn with reasoning off has no thinking to carry",
+    reasoning: { ...EFFORT_REASONING, replay: "text" },
+    params: { effort: "none", carryReasoning: "conversation" },
+    rung: "off",
+    warning: WARNING_CODE.samplingKnobDropped,
+  },
+  {
+    step: "a route whose replay is none takes no thinking back",
+    reasoning: { ...EFFORT_REASONING, replay: "none" },
+    params: { effort: "high", carryReasoning: "conversation" },
+    rung: "off",
+    warning: WARNING_CODE.samplingKnobDropped,
+  },
+  {
+    step: "a prefix-bound model on a route that cannot survive a prefix edit carries the tool chain only",
+    reasoning: { ...EFFORT_REASONING, replay: "signed", prefixBound: true },
+    params: { effort: "high", carryReasoning: "conversation" },
+    rung: "tool-chain",
+    warning: WARNING_CODE.carryReasoningDowngraded,
+  },
+  {
+    step: "a prefix-bound model on a route that survives a prefix edit replays prior turns",
+    reasoning: { ...EFFORT_REASONING, replay: "signed", prefixBound: true, prefixEditSafe: true },
+    params: { effort: "high", carryReasoning: "conversation" },
+    rung: "conversation",
+    warning: null,
+  },
+] as const satisfies readonly {
+  readonly step: string;
+  readonly reasoning: GenerationCapability["reasoning"];
+  readonly params: UserIntent;
+  readonly rung: CarryReasoning;
+  readonly warning: WarningCode | null;
+}[];
+
+for (const { step, reasoning, params, rung, warning } of CARRY_STEPS) {
+  test(`the reasoning carry: ${step}`, async () => {
+    await using root = await createRuntimeRoot();
+    const route = await planRoute(root, { providerId: "vllm", capability: { reasoning } });
+    const knobs = resolveChat(params, generationReadOf(route.connection), { posture: "chat", wire: route.connection.wire });
+    expect(knobs.carryReasoning).toBe(rung);
+    const carryWarnings = knobs.warnings.filter((entry) => "knob" in entry && entry.knob === "carryReasoning").map((entry) => entry.code);
+    expect(carryWarnings).toEqual(warning === null ? [] : [warning]);
+  });
+}

@@ -51,6 +51,7 @@ import biomeConfig from "./biome.json" with { type: "json" };
 import { appearanceChannelVocabulary } from "./packages/client/appearance-channel.build.ts";
 import { BROWSER_TARGETS, HARMLESS_WHEN_UNSUPPORTED, POLYFILLED_BUILTINS } from "./packages/client/browser-targets.ts";
 import { OWNER_CSS_SHELL_CLASSES } from "./packages/client/owner-css-surface.ts";
+import { inferenceAreas } from "./tooling/src/eslint/inference-tiers.ts";
 import { PRINCIPAL_RULES } from "./tooling/src/eslint/principal.ts";
 import {
   CHAT_ART_GATE_RESTRICTION,
@@ -650,6 +651,10 @@ const TYPE_SAFETY_RULES: Linter.RulesRecord = {
     },
   ],
   "@typescript-eslint/prefer-promise-reject-errors": "error",
+  "@typescript-eslint/prefer-includes": "error",
+  "@typescript-eslint/prefer-regexp-exec": "error",
+  "@typescript-eslint/prefer-nullish-coalescing": "error",
+  "@typescript-eslint/prefer-string-starts-ends-with": "error",
   "@typescript-eslint/no-misused-spread": "error",
   // Arrow shorthand stays legal so `onClick={() => setX()}` reads as written; only a void value used as a value reports.
   "@typescript-eslint/no-confusing-void-expression": ["error", { ignoreArrowShorthand: true }],
@@ -662,12 +667,8 @@ const ASYNC_SAFETY_RULES: Linter.RulesRecord = {
   "@typescript-eslint/await-thenable": "error",
   "@typescript-eslint/no-unnecessary-condition": "error",
   "@typescript-eslint/require-array-sort-compare": ["error", { ignoreStringArrays: true }],
-  "@typescript-eslint/prefer-includes": "error",
   "@typescript-eslint/no-base-to-string": "error",
   "@typescript-eslint/no-unnecessary-type-conversion": "error",
-  "@typescript-eslint/prefer-regexp-exec": "error",
-  "@typescript-eslint/prefer-nullish-coalescing": "error",
-  "@typescript-eslint/prefer-string-starts-ends-with": "error",
   "@typescript-eslint/switch-exhaustiveness-check": "error",
   "@typescript-eslint/restrict-template-expressions": "error",
   "@typescript-eslint/no-deprecated": "error",
@@ -799,6 +800,18 @@ const CHILD_ENV_SYNTAX = {
     "Pass `env` inline: an inheriting child takes childProcessEnv from packages/server/src/foundation/env/index.ts; a child without it inherits every reserved and secret name.",
 };
 const SERVER_SYNTAX = [...SERVER_BASE_SYNTAX, CHILD_ENV_SYNTAX];
+// One home per type: only a door forwards a type. Knip keeps a dead `export type { X } from` alive whenever a used
+// export of the same file names `X`, so a forward outside a door is a second door no other check judges. Each spelling
+// of a type forward with a source is refused: the declaration, a type star and a `type` specifier.
+const TYPE_FORWARD_MESSAGE =
+  "Import the type from its home where it is used; only a door forwards a type: a module's index.ts or a file directly under a grouping area.";
+const TYPE_FORWARD_SYNTAX = [
+  "ExportNamedDeclaration[exportKind='type'][source]",
+  "ExportAllDeclaration[exportKind='type']",
+  "ExportNamedDeclaration[exportKind='value'][source] > ExportSpecifier[exportKind='type']",
+].map((selector) => ({ selector, message: TYPE_FORWARD_MESSAGE }));
+// The inference doors: every `index.ts`, and each file directly under a grouping area, which is its own module.
+const INFERENCE_DOORS = ["packages/inference/src/**/index.ts", `packages/inference/src/{${inferenceAreas("grouping").join(",")}}/*.ts`];
 // The packaged-FFmpeg probe runs only from `entry/check-media.ts` at install and image build, before any app secret is
 // loaded, and the image copies that file without the env foundation it would need to import.
 const CHILD_ENV_EXEMPT_HOME = homes("packages/server/src/infra/media/runtime/index.ts");
@@ -2561,6 +2574,11 @@ export default [
     rules: { "no-restricted-syntax": restrictedSyntax(...SERVER_SYNTAX, CLOCK_SYNTAX) },
   },
   {
+    files: rootSources("@inference"),
+    ignores: INFERENCE_DOORS,
+    rules: { "no-restricted-syntax": restrictedSyntax(...SERVER_SYNTAX, CLOCK_SYNTAX, ...TYPE_FORWARD_SYNTAX) },
+  },
+  {
     files: rootSources("@server"),
     ignores: [
       ...SERVER_CLOCK_HOME,
@@ -2684,7 +2702,19 @@ export default [
     rules: { "orb/detached-work-traced": "error" },
   },
   {
-    files: rootSources("@server", "@inference", "@workbench", "@db", "@client", "@kit", "@contracts", "@ui"),
+    files: rootSources(
+      "@server",
+      "@inference",
+      "@workbench",
+      "@db",
+      "@client",
+      "@kit",
+      "@contracts",
+      "@ui",
+      "@default-content",
+      "@showcase",
+      "@plugin-toolchain",
+    ),
     plugins: { orb: localPlugin },
     rules: { "orb/no-blind-catch": "error" },
   },

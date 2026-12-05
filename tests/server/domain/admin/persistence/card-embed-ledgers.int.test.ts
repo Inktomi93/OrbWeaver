@@ -58,7 +58,7 @@ test("admin authority does not widen card ownership; foreign and synthetic refus
   });
   await caller.connection.setBinding({ task: "embed", connectionId: connection.id });
   const boxCaller = await root.internalCallerFor(root.ownerId);
-  const boxConnection = await fundingConnection({ ownerCaller: boxCaller, harness: root, task: "embed" });
+  const boxConnection = await fundingConnection({ reach: "full", ownerCaller: boxCaller, harness: root, task: "embed" });
   await boxCaller.connection.setBinding({ task: "embed", connectionId: boxConnection.connectionId });
   await root.settleBackground();
   const beforeRequests = [...fundingProvider.requests];
@@ -129,9 +129,9 @@ test("the inline admin producer follows the owner's changed binding and persists
     }),
   });
   await root.settleBackground();
-  const first = await fundingConnection({ ownerCaller: caller, harness: root, task: "embed" });
+  const first = await fundingConnection({ reach: "full", ownerCaller: caller, harness: root, task: "embed" });
   fundingProvider.embedding(REBOUND_MODEL, [0, 1, 0]);
-  const second = await fundingConnection({ ownerCaller: caller, harness: root, task: "embed", model: REBOUND_MODEL });
+  const second = await fundingConnection({ reach: "full", ownerCaller: caller, harness: root, task: "embed", model: REBOUND_MODEL });
   await caller.connection.setBinding({ task: "embed", connectionId: first.connectionId });
   await root.settleBackground();
   const text = await root.services.character.loadCardText(card.id);

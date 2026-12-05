@@ -27,6 +27,8 @@ import { WIRE_DEFS, WIRES } from "./wires.ts";
  *  other OpenAI-shaped server takes; `openrouter` is OpenRouter's own package. */
 export const DIALECTS = ["openai", "openai-compatible", "openrouter"] as const;
 export type Dialect = (typeof DIALECTS)[number];
+/** The OpenRouter dialect: its own transport package, distinct from the `openrouter` provider id. */
+export const OPENROUTER_DIALECT = "openrouter" satisfies Dialect;
 
 /** How a row authenticates. `endpoint` = a base URL + an OPTIONAL bearer (vLLM `--api-key`, LM Studio, a
  *  proxied Ollama); `oauthToken` = a pasted `claude setup-token`; `none` = in-process. */

@@ -1,6 +1,7 @@
 // `orb/no-unsafe-cast` refuses a cast the checker cannot hold to account: a double cast through `unknown`, a parsed JSON
-// blob named as a type, an untyped value named as a contract, row, brand or object type, a brand stripped with `as string`,
-// and a plain string made a brand, by a cast or a type predicate, outside a mint home.
+// blob named as a type, an untyped value (`unknown`, `any`, a guard's `object` or `{}`, an open record of unknown values)
+// named as a contract, row, brand, object type or primitive, a brand stripped with `as string`, and a plain value made a
+// brand on any base, by a cast or a type predicate, outside a mint home.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
@@ -55,6 +56,14 @@ const importsFor = (file: string): string => {
   ].join("\n");
 };
 
+// Brands on a number and on a list: an intersection with an object whose every member is keyed by a unique symbol.
+const PHANTOM_BRANDS = [
+  "declare const floorMark: unique symbol;",
+  "type FloorSeq = number & { readonly [floorMark]: true };",
+  "declare const scrubMark: unique symbol;",
+  "type ScrubSet = readonly string[] & { readonly [scrubMark]: true };",
+].join("\n");
+
 const PREDICATE_HOME_FILE = "packages/contracts/src/probe-name.ts";
 const homes = {
   [HOME_FILE]: { boundary: "the probe host reads guest JSON that arrives untyped by construction" },
@@ -87,7 +96,7 @@ function lint(root: string, file: string, source: string): readonly string[] {
     text,
     {
       files: ["**/*.ts"],
-      plugins: { orb: { rules: { "no-unsafe-cast": noUnsafeCastRule(homes, mintHomes) } } },
+      plugins: { orb: { rules: { "no-unsafe-cast": noUnsafeCastRule(homes, mintHomes, { opaqueCarriers: true }) } } },
       languageOptions: { parser: tseslint.parser, parserOptions: { programs: [program], project: false, projectService: false } },
       rules: { [RULE]: "error" },
     },
@@ -147,7 +156,60 @@ test.for([
     source: 'export const a = (value: unknown): value is ProbeId => typeof value === "string";',
     found: "type predicate that adds a brand",
   },
+  // A guard narrows `unknown` to `object` or `{}`, and an open record of unknown values holds nothing more.
+  {
+    name: "an object-narrowed value named as a contract",
+    source: "declare const held: object;\nexport const a = held as ProbeView;",
+    found: "contract, row or branded",
+  },
+  {
+    name: "a present-or-null value named as a shape",
+    source: "declare const held: {} | null;\nexport const a = held as Shape;",
+    found: "named as an object type",
+  },
+  {
+    name: "an open record of unknown values named as a shape",
+    source: "declare const held: Record<string, unknown>;\nexport const a = held as Shape;",
+    found: "named as an object type",
+  },
+  { name: "an unknown value named as a primitive", source: "export const a = loose as string;", found: "named as a primitive" },
+  { name: "an unknown value named as a primitive union", source: "export const a = loose as string | number;", found: "named as a primitive" },
+  {
+    name: "an object-narrowed value named as a number",
+    source: "declare const held: object | null;\nexport const a = held as number;",
+    found: "named as a primitive",
+  },
+  {
+    name: "a plain number named as a number brand",
+    source: `${PHANTOM_BRANDS}\ndeclare const seq: number;\nexport const a = seq as FloorSeq;`,
+    found: "plain value named as a brand",
+  },
+  {
+    name: "a plain list named as a list brand",
+    source: `${PHANTOM_BRANDS}\ndeclare const words: readonly string[];\nexport const a = words as ScrubSet;`,
+    found: "plain value named as a brand",
+  },
+  {
+    name: "an unknown value named as a number brand",
+    source: `${PHANTOM_BRANDS}\nexport const a = loose as FloorSeq;`,
+    found: "contract, row or branded",
+  },
+  {
+    name: "a type predicate that makes a plain number a brand",
+    source: `${PHANTOM_BRANDS}\nexport const a = (value: number): value is FloorSeq => value >= 0;`,
+    found: "type predicate that adds a brand",
+  },
   // Controls: the shapes the rule must leave alone.
+  {
+    name: "a number brand cast to its own brand",
+    source: `${PHANTOM_BRANDS}\ndeclare const seq: FloorSeq | null;\nexport const a = seq as FloorSeq;`,
+    found: null,
+  },
+  {
+    name: "an intersection with a named member, which is no brand",
+    source: "type Tagged = Shape & { readonly label: string };\ndeclare const shape: Shape;\nexport const a = shape as Tagged;",
+    found: null,
+  },
   {
     name: "a type predicate that drops null from a brand",
     source: "export const a = (value: ProbeId | null): value is ProbeId => value !== null;",
@@ -159,7 +221,6 @@ test.for([
   { name: "a widened list used for includes", source: 'export const a = (names as readonly string[]).includes("a");', found: null },
   { name: "a widened list stored beyond includes", source: "export const a = names as readonly string[];", found: null },
   { name: "a plain string cast to string", source: "export const a = raw as string;", found: null },
-  { name: "an unknown value narrowed to a primitive", source: "export const a = loose as string;", found: null },
   {
     name: "a typed value cast to its own wider contract field type",
     source: "declare const view: ProbeView;\nexport const a = view.id as string;",
@@ -169,7 +230,6 @@ test.for([
   { name: "a nullable brand asserted non-null", source: "declare const maybe: ProbeId | null;\nexport const a = maybe as ProbeId;", found: null },
   { name: "a satisfies check on a local shape", source: "export const a = { n: 1 } satisfies Shape;", found: null },
   { name: "a cast between two compatible local types", source: "declare const shape: Shape;\nexport const a = shape as WiderShape;", found: null },
-  { name: "an unknown value narrowed to a primitive union", source: "export const a = loose as string | number;", found: null },
   { name: "another export of the kit id module", source: "export const a = probeIdOf(raw);", found: null },
   {
     name: "a local function that shadows castId",
@@ -187,6 +247,12 @@ test.for([
   const messages = lint(scratch, FILE, source);
   expect(messages).toHaveLength(found === null ? 0 : 1);
   expect(messages.filter((message) => !message.includes(found ?? ""))).toEqual([]);
+});
+
+test("a mint home makes a number brand from a plain number; the same line elsewhere is refused", ({ scratch }) => {
+  const source = `${PHANTOM_BRANDS}\ndeclare const seq: number;\nexport const a = seq as FloorSeq;`;
+  expect(lint(scratch, MINT_FILE, source)).toEqual([]);
+  expect(lint(scratch, FILE, source)).toEqual([expect.stringContaining("plain value named as a brand")]);
 });
 
 test("a mint home makes a brand from a plain string; the same lines elsewhere are refused", ({ scratch }) => {

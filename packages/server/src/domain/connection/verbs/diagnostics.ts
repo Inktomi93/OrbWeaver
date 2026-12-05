@@ -24,7 +24,7 @@ async function resolveRow(ctx: ConnectionContext, principal: Principal, connecti
     throw new ConnectionNotFoundError(connectionId);
   }
   const task = DIAGNOSTIC_TASK_BY_KIND[await ctx.runtime.modelKind(row)];
-  return (await ctx.runtime.resolve({ task, principal, connectionId, signal })).resolved;
+  return (await ctx.runtime.resolve({ task, principal, connectionId, signal, reach: "full" })).resolved;
 }
 
 /** True when the dialled host is loopback or LAN — an offline box there strikes NOTHING (owner ruling). */

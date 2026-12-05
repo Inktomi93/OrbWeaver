@@ -25,7 +25,7 @@ test("a role-client call names its signal", () => {
 });
 
 test("the runtime resolve and a search op name their signal", () => {
-  expectTypeOf(runtime.resolve).toBeCallableWith({ task: "chat", principal, signal });
+  expectTypeOf(runtime.resolve).toBeCallableWith({ reach: "full", task: "chat", principal, signal });
   // @ts-expect-error the resolve is the model wake a cancel must reach
   expectTypeOf(runtime.resolve).toBeCallableWith({ task: "chat", principal });
   expectTypeOf(documents).toBeCallableWith({ scope: { ownerId }, ownerId, queryText: "q", signal });

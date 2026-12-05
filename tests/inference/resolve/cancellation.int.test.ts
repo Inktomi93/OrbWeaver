@@ -24,12 +24,12 @@ test("cancelling one connection waiter leaves the shared catalog and another cal
     declared: { kind: "generation", features: { detectServer: false }, generation: makeGenerationCapability() },
   });
   const cancelled = new AbortController();
-  const first = root.services.connection.resolve({ principal, task: "chat", connectionId: row.id, signal: cancelled.signal });
+  const first = root.services.connection.resolve({ reach: "full", principal, task: "chat", connectionId: row.id, signal: cancelled.signal });
   const settled = first.then(
     () => "resolved",
     (error: unknown) => error,
   );
-  const second = root.services.connection.resolve({ signal: new AbortController().signal, principal, task: "chat", connectionId: row.id });
+  const second = root.services.connection.resolve({ reach: "full", signal: new AbortController().signal, principal, task: "chat", connectionId: row.id });
   await started.promise;
   try {
     cancelled.abort();
@@ -59,7 +59,7 @@ test("already-aborted resolve and availability refuse before catalog requests or
     model: "owned-model",
     declared: { kind: "generation", features: { detectServer: false }, generation: makeGenerationCapability() },
   });
-  const params = { principal, task: "chat", connectionId: row.id, signal: AbortSignal.abort() } as const;
+  const params = { principal, task: "chat", connectionId: row.id, signal: AbortSignal.abort(), reach: "full" } as const;
   await expect(root.services.connection.resolve(params)).rejects.toMatchObject({ kind: "aborted" });
   await expect(root.services.connection.availability(params)).rejects.toMatchObject({ kind: "aborted" });
   expect(requests).toBe(0);

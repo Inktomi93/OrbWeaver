@@ -391,7 +391,7 @@ test("the installer lists models, saves a connection and generates through its o
   await root.services.connection.setBinding({ principal: installer, task: "chat", connectionId: saved.id });
   await root.services.connection.setBinding({ principal: installer, task: "summarize", connectionId: saved.id });
 
-  const { resolved } = await root.services.connection.resolve({ task: "chat", principal: installer, signal: new AbortController().signal });
+  const { resolved } = await root.services.connection.resolve({ reach: "full", task: "chat", principal: installer, signal: new AbortController().signal });
   expect(resolved).toMatchObject({ providerId: relayId, baseUrl: RELAY_BASE_URL, model: RELAY_MODEL });
   const summary = await (await root.roleClientsFor(installer.userId)).summarize([{ systemPrompt: "be brief", userPrompt: "hello" }], {
     signal: new AbortController().signal,
@@ -448,9 +448,11 @@ test("a retained connection stops resolving at every read and at turn time once 
   await root.services.connection.setBinding({ principal: installer, task: "summarize", connectionId: retained.id });
   // Positive control: while the install is enabled the same reads succeed.
   await expect(
-    root.services.connection.capabilities({ signal: new AbortController().signal, principal: installer, connectionId: retained.id }),
+    root.services.connection.capabilities({ reach: "full", signal: new AbortController().signal, principal: installer, connectionId: retained.id }),
   ).resolves.toBeDefined();
-  await expect(root.services.connection.resolve({ task: "chat", principal: installer, signal: new AbortController().signal })).resolves.toMatchObject({
+  await expect(
+    root.services.connection.resolve({ reach: "full", task: "chat", principal: installer, signal: new AbortController().signal }),
+  ).resolves.toMatchObject({
     resolved: { connectionId: retained.id },
   });
 
@@ -462,13 +464,13 @@ test("a retained connection stops resolving at every read and at turn time once 
   const spent = sent.length;
 
   await expect(
-    root.services.connection.capabilities({ signal: new AbortController().signal, principal: installer, connectionId: retained.id }),
+    root.services.connection.capabilities({ reach: "full", signal: new AbortController().signal, principal: installer, connectionId: retained.id }),
   ).rejects.toBeInstanceOf(ProviderError);
-  await expect(root.services.connection.resolve({ task: "chat", principal: installer, signal: new AbortController().signal })).rejects.toBeInstanceOf(
-    NoConnectionError,
-  );
   await expect(
-    root.services.connection.resolve({ signal: new AbortController().signal, task: "chat", principal: installer, connectionId: retained.id }),
+    root.services.connection.resolve({ reach: "full", task: "chat", principal: installer, signal: new AbortController().signal }),
+  ).rejects.toBeInstanceOf(NoConnectionError);
+  await expect(
+    root.services.connection.resolve({ reach: "full", signal: new AbortController().signal, task: "chat", principal: installer, connectionId: retained.id }),
   ).rejects.toBeInstanceOf(NoConnectionError);
   await expect(
     (await root.roleClientsFor(installer.userId)).summarize([{ systemPrompt: "s", userPrompt: "u" }], { signal: new AbortController().signal }),

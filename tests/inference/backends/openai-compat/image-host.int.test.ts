@@ -41,8 +41,8 @@ async function literouterImage(root: ServerTestHarness): Promise<Resolved<"gener
   const credential = await root.services.credentials.add({ principal, provider: "literouter", key: RUNTIME_KEY });
   const row = await root.services.connection.create({ principal, providerId: "literouter", credentialId: credential.id, baseUrl: null, model: IMAGE_MODEL });
   const signal = new AbortController().signal;
-  await root.services.connection.capabilities({ principal, connectionId: row.id, signal });
-  const { resolved } = await root.app.runtime.resolve({ signal, principal, task: "generateImage", connectionId: row.id, cachedFacts: true });
+  await root.services.connection.capabilities({ reach: "full", principal, connectionId: row.id, signal });
+  const { resolved } = await root.app.runtime.resolve({ signal, principal, task: "generateImage", connectionId: row.id, reach: "held" });
   return { ...resolved, task: "generateImage" };
 }
 

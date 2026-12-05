@@ -122,7 +122,7 @@ const POINTER_STORE_FILE = /\/state\/(?:[\w-]+-selection-store|active-chat-store
  * The shell store mixes selection pointers with device and transient state (viewport regime, context tab), so
  * only its named pointer hooks count: the active section and the open modal (ui-architecture-state-and-stack.md §5.1).
  */
-const SHELL_STORE_FILE = /\/state\/shell-store\.ts$/u;
+const SHELL_STORE_FILE = "/state/shell-store.ts";
 const SHELL_POINTER_HOOKS: ReadonlySet<string> = new Set(["useActiveSection", "useOpenModal"]);
 
 const EFFECT_HOOK = /^use(?:Layout)?Effect$/u;
@@ -172,7 +172,7 @@ function declaredInPointerStore(symbol: ts.Symbol | undefined, checker: ts.TypeC
   const target = resolvedSymbol(symbol, checker);
   const declarations = target === undefined || !HOOK_NAME.test(target.name) ? [] : (target.declarations ?? []);
   const isPointerFile = (file: string): boolean =>
-    POINTER_STORE_FILE.test(file) || (SHELL_STORE_FILE.test(file) && SHELL_POINTER_HOOKS.has(target?.name ?? ""));
+    POINTER_STORE_FILE.test(file) || (file.endsWith(SHELL_STORE_FILE) && SHELL_POINTER_HOOKS.has(target?.name ?? ""));
   if (declarations.some((declaration) => isPointerFile(declaration.getSourceFile().fileName))) {
     return true;
   }

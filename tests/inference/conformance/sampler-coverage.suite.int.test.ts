@@ -1,38 +1,45 @@
 // @subject packages/contracts/src/inference/builtin-providers.ts
 // @subject packages/inference/src/capability/sources/curated/loader.ts
+// @subject packages/inference/src/capability/sources/measured/loader.ts
 // The generation floor's sampler set is empty and a stated set replaces it, so a built-in chat row reaches a sampler
 // only through a source that states one. Every built-in row names where its samplers come from, keyed by the row
-// table's own ids so a new row fails to compile until it says, and each case proves that source through the
-// production resolve: a provider row for any model, a catalog list's supported parameters, a model family's row, or
-// none because the wire exposes no sampler knob.
-import { BUILTIN_PROVIDERS, providerTasks } from "@orb/contracts/inference";
+// table's own ids so a new row fails to compile until it says, and each case proves through the production resolve
+// that the connection takes exactly the knob set this suite states for that source: a provider row for any model, a
+// catalog list's supported parameters, a model family's or a measured row, or none because the wire exposes no sampler
+// knob. The sets are written here, not read through the row lookup, so a broken route match or a fold that drops a knob
+// fails here. A family also states the set for a model it does not describe, which is empty: a row that matches past
+// its route (an authored-row set reaching a built-in row) fills it.
+import type { SamplerKnob } from "@orb/contracts/inference";
+import { BUILTIN_PROVIDERS, providerTasks, SAMPLER_KNOBS } from "@orb/contracts/inference";
 import { forEachNonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { BUILTIN_PROVIDER_ROWS } from "#contracts/inference/builtin-providers.ts";
 import { createRuntimeRoot, RUNTIME_ENDPOINT, RUNTIME_KEY, RUNTIME_TOKEN } from "../roles/runtime.fixtures.ts";
 
 type BuiltinProviderId = (typeof BUILTIN_PROVIDER_ROWS)[number]["id"];
+type Knobs = readonly SamplerKnob[];
 
-/** Where a row's samplers come from. `family` names a model id its family row covers; `emptyOnPurpose` names a family
- *  that states an empty set with the reason; `waitsOn` marks a family that states no ranges yet, with the ruling. */
+/** One model a family or measured row describes, and the knob set its source states for it. */
+interface Described {
+  readonly model: string;
+  readonly expected: Knobs;
+}
+
+/** Where a row's samplers come from, with the knob set each case expects. A family names at least one model whose set
+ *  is not empty, the control that an empty resolve fails, and the set a model it does not describe takes. */
 type SamplerSource =
-  | { readonly kind: "provider-row" }
+  | { readonly kind: "provider-row"; readonly expected: Knobs }
   | { readonly kind: "catalog"; readonly listed: (model: string, parameters: readonly string[]) => unknown }
-  | {
-      readonly kind: "family";
-      readonly model: string;
-      readonly emptyOnPurpose?: { readonly model: string; readonly why: string };
-      readonly waitsOn?: string;
-    }
+  | { readonly kind: "family"; readonly models: readonly [Described, ...Described[]]; readonly undescribed: Knobs }
   | { readonly kind: "none-by-wire"; readonly why: string }
   | { readonly kind: "no-chat" };
 
 const PLAIN_MODEL = "vendor/plain-model";
 const LISTED_PARAMETERS = ["max_tokens", "temperature", "min_p"] as const;
-const LISTED_KNOBS = ["temperature", "minP"];
+const LISTED_KNOBS: Knobs = ["temperature", "minP"];
 
 const SOURCES = {
-  google: { kind: "family", model: "gemini-2.5-flash" },
+  google: { kind: "family", models: [{ model: "gemini-2.5-flash", expected: ["seed", "stop", "temperature", "topK", "topP"] }], undescribed: [] },
   // OpenRouter's catalog states each model's `supported_parameters` (advertised/openrouter.ts).
   openrouter: {
     kind: "catalog",
@@ -40,27 +47,150 @@ const SOURCES = {
       data: [{ id: model, architecture: { ["input_modalities"]: ["text"], ["output_modalities"]: ["text"] }, ["supported_parameters"]: parameters }],
     }),
   },
-  // curated/anthropic.ts states only the temperature and top_p exclusivity on the direct wire: "no ranges ship until a
-  // dated measured/anthropic.ts entry". Its case pins that, so the measured entry rewrites it on purpose.
-  anthropic: { kind: "family", model: "claude-sonnet-4-5", waitsOn: "direct Anthropic states no ranges until a measured entry (D68)" },
-  // curated/anthropic.ts: the Claude runtime exposes no sampler knob.
+  // The direct wire's sets are the probe's measured rows: a 4.6 model takes the samplers, a 5 model only `stop`.
+  anthropic: {
+    kind: "family",
+    models: [
+      { model: "claude-sonnet-4-6", expected: ["stop", "temperature", "topK", "topP"] },
+      { model: "claude-opus-5", expected: ["stop"] },
+    ],
+    undescribed: [],
+  },
   "claude-sub": { kind: "none-by-wire", why: "the Claude runtime exposes no sampler knob" },
   "claude-api": { kind: "none-by-wire", why: "the Claude runtime exposes no sampler knob" },
+  // gpt-4.1 takes OpenAI's own set; the gpt-5 family refuses temperature and the other samplers.
   openai: {
     kind: "family",
-    model: "gpt-4.1",
-    emptyOnPurpose: { model: "gpt-5", why: "the gpt-5 family refuses temperature and the other samplers" },
+    models: [
+      { model: "gpt-4.1", expected: ["frequencyPenalty", "logitBias", "presencePenalty", "seed", "stop", "temperature", "topP"] },
+      { model: "gpt-5", expected: [] },
+    ],
+    undescribed: [],
   },
-  nanogpt: { kind: "provider-row" },
-  literouter: { kind: "provider-row" },
+  nanogpt: {
+    kind: "provider-row",
+    expected: [
+      "banEos",
+      "frequencyPenalty",
+      "logitBias",
+      "minP",
+      "mirostatEta",
+      "mirostatMode",
+      "mirostatTau",
+      "presencePenalty",
+      "repetitionPenalty",
+      "seed",
+      "stop",
+      "temperature",
+      "topA",
+      "topK",
+      "topP",
+      "typicalP",
+    ],
+  },
+  literouter: { kind: "provider-row", expected: ["temperature"] },
   // curated/deepseek.ts states the ranges the service's own range errors gave, for its direct ids.
-  deepseek: { kind: "family", model: "deepseek-flash" },
-  vllm: { kind: "provider-row" },
-  "lm-studio": { kind: "provider-row" },
-  ollama: { kind: "provider-row" },
-  "llama-cpp": { kind: "provider-row" },
-  koboldcpp: { kind: "provider-row" },
-  "custom-openai": { kind: "provider-row" },
+  deepseek: { kind: "family", models: [{ model: "deepseek-flash", expected: ["stop", "temperature", "topP"] }], undescribed: [] },
+  vllm: {
+    kind: "provider-row",
+    expected: [
+      "banEos",
+      "bannedStrings",
+      "frequencyPenalty",
+      "logitBias",
+      "minP",
+      "presencePenalty",
+      "repetitionPenalty",
+      "seed",
+      "stop",
+      "temperature",
+      "topK",
+      "topP",
+    ],
+  },
+  "lm-studio": {
+    kind: "provider-row",
+    expected: ["frequencyPenalty", "logitBias", "presencePenalty", "repetitionPenalty", "seed", "stop", "temperature", "topK", "topP"],
+  },
+  ollama: {
+    kind: "provider-row",
+    expected: ["frequencyPenalty", "minP", "presencePenalty", "repetitionPenalty", "repetitionPenaltyRange", "seed", "stop", "temperature", "topK", "topP"],
+  },
+  "llama-cpp": {
+    kind: "provider-row",
+    expected: [
+      "adaptiveDecay",
+      "adaptiveTarget",
+      "banEos",
+      "bannedStrings",
+      "dryAllowedLength",
+      "dryBase",
+      "dryMultiplier",
+      "dryPenaltyLastN",
+      "drySequenceBreakers",
+      "dynatempExponent",
+      "dynatempRange",
+      "frequencyPenalty",
+      "logitBias",
+      "minKeep",
+      "minP",
+      "mirostatEta",
+      "mirostatMode",
+      "mirostatTau",
+      "presencePenalty",
+      "repetitionPenalty",
+      "repetitionPenaltyRange",
+      "seed",
+      "stop",
+      "temperature",
+      "topK",
+      "topNSigma",
+      "topP",
+      "typicalP",
+      "xtcProbability",
+      "xtcThreshold",
+    ],
+  },
+  koboldcpp: {
+    kind: "provider-row",
+    expected: [
+      "adaptiveDecay",
+      "adaptiveTarget",
+      "banEos",
+      "bannedStrings",
+      "dryAllowedLength",
+      "dryBase",
+      "dryMultiplier",
+      "dryPenaltyLastN",
+      "drySequenceBreakers",
+      "dynatempExponent",
+      "dynatempRange",
+      "logitBias",
+      "minP",
+      "mirostatEta",
+      "mirostatMode",
+      "mirostatTau",
+      "presencePenalty",
+      "repetitionPenalty",
+      "repetitionPenaltyRange",
+      "seed",
+      "smoothingCurve",
+      "smoothingFactor",
+      "stop",
+      "temperature",
+      "topA",
+      "topK",
+      "topNSigma",
+      "topP",
+      "typicalP",
+      "xtcProbability",
+      "xtcThreshold",
+    ],
+  },
+  "custom-openai": {
+    kind: "provider-row",
+    expected: ["frequencyPenalty", "logitBias", "minP", "presencePenalty", "repetitionPenalty", "seed", "stop", "temperature", "topK", "topP"],
+  },
   "local-light": { kind: "no-chat" },
 } as const satisfies Record<BuiltinProviderId, SamplerSource>;
 
@@ -73,6 +203,14 @@ const LITEROUTER_CATALOG: SamplerSource = {
 
 const ROWS = BUILTIN_PROVIDERS.map((row) => ({ id: row.id, row, source: SOURCE_OF[row.id] }));
 
+/** The knobs a sampling set takes: a range or a flag set on. `exclusive` and the order and Mirostat lists name no knob. */
+function takenKnobs(sampling: Readonly<Record<string, unknown>> | undefined): Knobs {
+  return SAMPLER_KNOBS.filter((knob) => {
+    const value = sampling?.[knob];
+    return value !== undefined && value !== false;
+  }).toSorted();
+}
+
 function keyFor(auth: (typeof BUILTIN_PROVIDERS)[number]["auth"]): { readonly key?: string } {
   if (auth === "apiKey") {
     return { key: RUNTIME_KEY };
@@ -82,17 +220,20 @@ function keyFor(auth: (typeof BUILTIN_PROVIDERS)[number]["auth"]): { readonly ke
 
 const EMPTY_LIST = { object: "list", data: [], models: [] };
 
-async function samplersOf(row: (typeof BUILTIN_PROVIDERS)[number], model: string, list: unknown = EMPTY_LIST): Promise<readonly string[]> {
+async function samplersOf(row: (typeof BUILTIN_PROVIDERS)[number], model: string, list: unknown = EMPTY_LIST): Promise<Knobs> {
   await using root = await createRuntimeRoot({ providerFetch: () => Promise.resolve(Response.json(list)) });
   const principal = await root.principalFor(root.ownerId);
   const { key } = keyFor(row.auth);
   const credential = key === undefined ? null : await root.services.credentials.add({ principal, provider: row.id, key });
   const baseUrl = row.auth === "endpoint" ? RUNTIME_ENDPOINT : null;
   const created = await root.services.connection.create({ principal, providerId: row.id, credentialId: credential?.id ?? null, baseUrl, model });
-  const { capability } = await root.services.connection.capabilities({ principal, connectionId: created.id, signal: new AbortController().signal });
-  const sampling = capability.kind === "generation" ? capability.generation.sampling : {};
-  // `exclusive` pairs knobs a model rejects together; it names no knob the model takes.
-  return Object.keys(sampling).filter((knob) => knob !== "exclusive");
+  const { capability } = await root.services.connection.capabilities({
+    reach: "full",
+    principal,
+    connectionId: created.id,
+    signal: new AbortController().signal,
+  });
+  return takenKnobs(capability.kind === "generation" ? capability.generation.sampling : undefined);
 }
 
 test("every built-in row states its sampler source, and only a row that serves no chat says no-chat", () => {
@@ -101,12 +242,22 @@ test("every built-in row states its sampler source, and only a row that serves n
   expect(ROWS.filter(({ source }) => source?.kind === "no-chat").map(({ id }) => id)).toEqual(chatless);
 });
 
+test("every provider row and every family states a set that is not empty, so an empty resolve fails its case", () => {
+  const empty = ROWS.flatMap(({ id, source }) => {
+    if (source?.kind === "provider-row") {
+      return source.expected.length === 0 ? [id] : [];
+    }
+    return source?.kind === "family" && source.models.every(({ expected }) => expected.length === 0) ? [id] : [];
+  });
+  expect(empty).toEqual([]);
+});
+
 forEachNonEmpty(
-  ROWS.filter(({ source }) => source?.kind === "provider-row"),
+  ROWS.flatMap(({ id, row, source }) => (source?.kind === "provider-row" ? [{ id, row, expected: source.expected }] : [])),
   "provider rows",
-  ({ id, row }) => {
-    test(`${id} states samplers for a model nothing else describes`, async () => {
-      expect(await samplersOf(row, PLAIN_MODEL)).not.toEqual([]);
+  ({ id, row, expected }) => {
+    test(`${id} takes exactly the samplers its provider row states, for a model nothing else describes`, async () => {
+      expect(await samplersOf(row, PLAIN_MODEL)).toEqual(expected.toSorted());
     });
   },
 );
@@ -121,39 +272,21 @@ forEachNonEmpty(
   "catalog rows",
   ({ id, row, listed }) => {
     test(`${id} takes a model's samplers from the parameters its list states`, async () => {
-      expect((await samplersOf(row, PLAIN_MODEL, listed(PLAIN_MODEL, LISTED_PARAMETERS))).toSorted()).toEqual(LISTED_KNOBS.toSorted());
-    });
-  },
-);
-
-const FAMILY_ROWS = ROWS.flatMap(({ id, row, source }) => (source?.kind === "family" ? [{ id, row, source }] : []));
-
-forEachNonEmpty(
-  FAMILY_ROWS.filter(({ source }) => source.waitsOn === undefined),
-  "family rows",
-  ({ id, row, source }) => {
-    test(`${id} states samplers for a model its family row covers`, async () => {
-      expect(await samplersOf(row, source.model)).not.toEqual([]);
+      expect(await samplersOf(row, PLAIN_MODEL, listed(PLAIN_MODEL, LISTED_PARAMETERS))).toEqual(LISTED_KNOBS.toSorted());
     });
   },
 );
 
 forEachNonEmpty(
-  FAMILY_ROWS.flatMap(({ id, row, source }) => (source.emptyOnPurpose === undefined ? [] : [{ id, row, ...source.emptyOnPurpose }])),
-  "families that refuse samplers",
-  ({ id, row, model, why }) => {
-    test(`${id} states no sampler for ${model}, whose family refuses them`, async () => {
-      expect(await samplersOf(row, model), why).toEqual([]);
-    });
-  },
-);
-
-forEachNonEmpty(
-  FAMILY_ROWS.flatMap(({ row, source }) => (source.waitsOn === undefined ? [] : [{ row, model: source.model, waitsOn: source.waitsOn }])),
-  "families waiting on a ruling",
-  ({ row, model, waitsOn }) => {
-    test(waitsOn, async () => {
-      expect(await samplersOf(row, model)).toEqual([]);
+  ROWS.flatMap(({ id, row, source }) =>
+    source?.kind === "family"
+      ? [...source.models, { model: PLAIN_MODEL, expected: source.undescribed }].map(({ model, expected }) => ({ id, row, model, expected }))
+      : [],
+  ),
+  "family and measured rows",
+  ({ id, row, model, expected }) => {
+    test(`${id} takes exactly the samplers its source states for ${model}`, async () => {
+      expect(await samplersOf(row, model)).toEqual(expected.toSorted());
     });
   },
 );

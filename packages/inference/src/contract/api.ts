@@ -5,6 +5,7 @@ import type {
   CapabilityExplanation,
   CapabilityFacts,
   EmbeddingCapability,
+  FactsReach,
   ModelCatalogEntry,
   ModelKind,
   ModelListing,
@@ -43,6 +44,13 @@ export interface CapabilityRead extends SynthesizedCapability {
   readonly detectedProviderId?: ProviderDef["id"] | undefined;
 }
 
+/** How far a model-tasks read reaches. Only a `held` read takes the cold-read policy, because a list or full read warms
+ *  the facts that would otherwise stand in for it: `coldAs` is the kind it answers while a warm could still change it,
+ *  and `listWhenCold` fetches the server's model list when nothing held or declared says what the model is. */
+export type ModelTasksRead =
+  | { readonly reach: "held"; readonly coldAs?: ModelKind | undefined; readonly listWhenCold?: boolean | undefined }
+  | { readonly reach: Exclude<FactsReach, "held">; readonly coldAs?: never; readonly listWhenCold?: never };
+
 export interface InferenceRuntime {
   readonly resolve: (args: ResolveArgs) => Promise<ResolveOutcome>;
   readonly availability: (args: ResolveArgs) => Promise<SendAvailability>;
@@ -52,16 +60,9 @@ export interface InferenceRuntime {
   /** The kind a saved row's model is, as the resolver reads it: the row's declaration, its server's or catalog's
    *  stated kind (warmed first), the curated rows, else `generation`. */
   readonly modelKind: (connection: UserConnection) => Promise<ModelKind>;
-  /** Tasks whose actual capability requirements this model meets. `cachedFacts` reads only the facts already held,
-   *  in memory or persisted, and dials nothing, for a read that lists rows or previews a change; it never opens
-   *  credentials. `coldAs` is the kind such a read answers while a warm could still change it (anything short of the
-   *  row's own declaration): a preview that must err toward the change that asks the user first. `listWhenCold`, on a
-   *  `cachedFacts` read, fetches the server's model list (no per-model probe) when nothing held or declared says what
-   *  the model is: a row just saved, whose list is the only word on whether it makes text or images. */
-  readonly modelTasks: (
-    connection: UserConnection,
-    options?: { readonly cachedFacts?: boolean | undefined; readonly coldAs?: ModelKind | undefined; readonly listWhenCold?: boolean | undefined },
-  ) => Promise<readonly Task[]>;
+  /** Tasks whose actual capability requirements this model meets, read as far as {@link ModelTasksRead} reaches. A `held`
+   *  read never opens credentials, for a read that lists rows or previews a change. */
+  readonly modelTasks: (connection: UserConnection, read: ModelTasksRead) => Promise<readonly Task[]>;
   readonly executor: ProviderExecutor;
   /** Which turns the wire-capture sink sees, armed per connection or route. Present only on a runtime built with
    *  `captureWireScoped`; the server-wide switch has no control because it captures everything. */
@@ -69,14 +70,13 @@ export interface InferenceRuntime {
   readonly embeddingExecution: (connection: Pick<ResolveOutcome["resolved"], "wire" | "features">) => EmbeddingExecution;
   readonly capabilities: {
     /** provider row + declared overrides + catalog row → one descriptor, for a connection the principal owns
-     *  (the credential is resolved so an endpoint's own `/v1/models` window can be read). `listFacts` fetches the
-     *  server's model list and the reads that load no model, and runs no per-model probe, so nothing loads or wakes a
-     *  local model: the add flow's read right after a save. */
+     *  (the credential is resolved so an endpoint's own `/v1/models` window can be read), read as far as `reach`
+     *  goes: the add flow's read right after a save is a `list` read, so nothing loads or wakes a local model. */
     readonly for: (args: {
       readonly connectionId: UserConnection["id"];
       readonly principal: Principal;
       readonly signal: AbortSignal;
-      readonly listFacts?: boolean | undefined;
+      readonly reach: FactsReach;
     }) => Promise<CapabilityRead>;
     /** The resolver's own record for one task: the final capability plus, per fact, every source it tried in
      *  order with the value that source left and which one won. The SAME resolve a turn takes, not a second

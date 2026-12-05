@@ -137,7 +137,7 @@ test("a model whose window the key's list does not state asks for the real limit
 
   const step = limitsStep(page);
   await expect(step.getByLabel(CONNECTION_LIMIT_FIELD_NAMES.window, { exact: true })).toBeVisible();
-  expect(calls.inputs("connection.capabilities")).toContainEqual(expect.objectContaining({ listFacts: true }));
+  expect(calls.inputs("connection.capabilities")).toContainEqual(expect.objectContaining({ reach: "list" }));
   await step.getByLabel(CONNECTION_LIMIT_FIELD_NAMES.window, { exact: true }).fill(TYPED.window);
   await step.getByRole("button", { name: DIALOG_VERBS.save, exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -157,10 +157,10 @@ test("a model whose window the key's list states adds with no limits step", asyn
 
   await expect(page.getByRole("dialog")).toHaveCount(0);
   // The step's own read ran and found nothing to ask, and the row it read states the provider's window.
-  expect(calls.inputs("connection.capabilities")).toContainEqual(expect.objectContaining({ listFacts: true }));
+  expect(calls.inputs("connection.capabilities")).toContainEqual(expect.objectContaining({ reach: "list" }));
   const added = await addedConnection(caller, STATED_MODEL);
   expect(added.declared?.generation).toBeUndefined();
-  const view = await caller.connection.capabilities({ connectionId: added.id, listFacts: true });
+  const view = await caller.connection.capabilities({ connectionId: added.id, reach: "list" });
   expect(view.capability).toMatchObject({ generation: { context: { window: STATED_WINDOW } } });
 });
 

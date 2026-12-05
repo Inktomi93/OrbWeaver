@@ -485,14 +485,14 @@ export const generationCapabilitySchema = z
          *  and the preset hint read this for prompt room, and subtracting the reply reserve from `window` on a route
          *  whose input cap already excludes it loses that room twice. Read through {@link maxInputTokensOf}. */
         maxInputTokens: z.int().positive().optional(),
-        /** The route sends the window with each request (Ollama's native `num_ctx`), so a preset's Max context tokens
-         *  sets the window the server runs, up to `max`, the model's trained maximum. Absent (another route, or a server
-         *  that states no trained maximum) ⇒ the window stands and the preset can only lower the fit. Read through
-         *  `windowForPreset`. */
-        settable: z.object({ max: z.number() }).strip().optional(),
-        /** The route sends the window with each request, whether or not the server states a trained maximum. A route that
-         *  sends one never runs below {@link SETTABLE_WINDOW_FLOOR}; read through `windowFloorRaises`. */
+        /** The route sends the window with each request (Ollama's native `num_ctx`), whether or not the server states a
+         *  trained maximum. A route that sends one never runs below {@link SETTABLE_WINDOW_FLOOR}; read through
+         *  `windowFloorRaises`. With `trained` stated too, a preset's Max context tokens sets the window the server runs,
+         *  up to `trained`; read through `settableWindowMax` and `windowForPreset`. */
         sendsWindow: z.boolean().optional(),
+        /** The model's trained maximum, where the server's list states one. The window never exceeds it, a route that
+         *  sends the window lets a preset raise it this far, and a surface that shows a guessed window shows this beside it. */
+        trained: z.int().positive().optional(),
       })
       .strip(),
     /** The route shortens the chat on the provider's side when a preset asks (`providerContextCompression`). A

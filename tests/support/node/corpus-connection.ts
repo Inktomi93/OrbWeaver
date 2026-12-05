@@ -170,9 +170,9 @@ async function ownedEndpoint(root: ServerTestHarness, ownerId: ServerTestHarness
 
 async function capabilityReads(root: ServerTestHarness, caller: Caller, own: OwnedConnection, wire: Wire): Promise<ConnectionCapabilities> {
   wire.models(CORPUS_CONNECTION_KEY);
-  const view = await caller.connection.capabilities({ connectionId: own.row.id });
+  const view = await caller.connection.capabilities({ reach: "full", connectionId: own.row.id });
   const requestsAfterFirst = wire.requests.length;
-  const repeated = await caller.connection.capabilities({ connectionId: own.row.id });
+  const repeated = await caller.connection.capabilities({ reach: "full", connectionId: own.row.id });
   const requestsAfterRepeated = wire.requests.length;
   const snapshots = await root.db.select().from(settings).orderBy(settings.key);
   const set = await caller.connection.setBinding({ task: "summarize", connectionId: own.row.id });
@@ -341,13 +341,13 @@ async function refusalReads(root: ServerTestHarness, parties: ConnectionParties,
     declared: { kind: "generation", features: { detectServer: false } },
   });
   wire.models(CORPUS_CONNECTION_KEY);
-  await caller.connection.capabilities({ connectionId: own.row.id });
+  await caller.connection.capabilities({ reach: "full", connectionId: own.row.id });
   const before = await effects(root);
   const requestsBefore = wire.requests.length;
   const errors = await Promise.all([
     refused(other.connection.get({ connectionId: own.row.id })),
     refused(other.connection.catalogModels({ connectionId: own.row.id })),
-    refused(other.connection.capabilities({ connectionId: own.row.id })),
+    refused(other.connection.capabilities({ reach: "full", connectionId: own.row.id })),
     refused(other.connection.resolveChatCapability({ target: { kind: "connection", connectionId: own.row.id } })),
     refused(other.connection.inspectEndpoint({ connectionId: own.row.id })),
     refused(other.connection.probe({ connectionId: own.row.id })),

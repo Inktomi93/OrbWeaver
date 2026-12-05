@@ -64,7 +64,7 @@ async function prepareRoute(api: OrbApi, spec: RouteSpec, key: string | null, ro
     model: spec.model,
   });
   rows.add(() => api.connection.remove.mutate({ connectionId: connection.id }));
-  const { capability } = await api.connection.capabilities.query({ connectionId: connection.id });
+  const { capability } = await api.connection.capabilities.query({ reach: "full", connectionId: connection.id });
   if (capability.kind !== "generation" || capability.generation.turns?.explicitPromptCache !== true) {
     return { kind: "refused", verdict: "ERROR", reason: `${spec.model} on ${spec.providerId} states no explicit prompt cache; nothing to measure` };
   }

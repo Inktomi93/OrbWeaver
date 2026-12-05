@@ -34,7 +34,7 @@ export function confirmedType(program: ts.Program, checker: ts.TypeChecker): ts.
   if (cached !== undefined) {
     return cached;
   }
-  const source = program.getSourceFiles().find(({ fileName }) => CONFIRMED_HOME.test(fileName));
+  const source = program.getSourceFiles().find(({ fileName }) => fileName.endsWith("/packages/client/src/components/confirmed-action.ts"));
   const symbol = source === undefined ? undefined : checker.getSymbolAtLocation(source)?.exports?.get(ts.escapeLeadingUnderscores(CONFIRMED_TYPE));
   const type = symbol === undefined ? null : checker.getDeclaredTypeOfSymbol(symbol);
   confirmedCache.set(program, type);

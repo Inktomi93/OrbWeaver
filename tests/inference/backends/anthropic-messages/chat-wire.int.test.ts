@@ -648,3 +648,16 @@ test("a fallback iteration on a model the route has no price for leaves the turn
   const priced = await drive({ model: ASKED, reply: fallbackReply(FALLBACK) });
   expect(priced.turn.usage.costProvenance).toBe("estimated");
 });
+
+test("a direct turn sends the temperature and top_k the user set on a model the probe measured, and none on one that refuses them", async () => {
+  const honoured = await drive({ model: "claude-sonnet-4-6", reply: textReply, params: { temperature: 0.7, topK: 40 } });
+  expect(honoured.sent.body["temperature"]).toBe(0.7);
+  expect(honoured.sent.body["top_k"]).toBe(40);
+  expect(warningCodes(honoured.turn.events)).not.toContain(WARNING_CODE.samplingKnobDropped);
+
+  // Positive control: a model whose API answers 400 for both carries neither, and the turn names the drop.
+  const refused = await drive({ model: "claude-opus-5", reply: textReply, params: { temperature: 0.7, topK: 40 } });
+  expect(refused.sent.body["temperature"]).toBeUndefined();
+  expect(refused.sent.body["top_k"]).toBeUndefined();
+  expect(warningCodes(refused.turn.events)).toContain(WARNING_CODE.samplingKnobDropped);
+});

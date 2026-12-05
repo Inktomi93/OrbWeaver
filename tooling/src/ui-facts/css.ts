@@ -57,16 +57,16 @@ function declarationSites(source: Source, line: number, property: string, value:
   const out: Site[] = [];
   const definesToken = property.startsWith("--");
   const detail = `${property}: ${value}`;
-  if (/!important/u.test(value)) {
+  if (value.includes("!important")) {
     out.push(site(source, line, "css-important", detail));
   }
   if (!definesToken) {
     const byProperty = PROPERTY_KINDS.find(([pattern]) => pattern.test(property));
-    const literal = !/^var\(/u.test(value) && /\d/u.test(value);
+    const literal = !value.startsWith("var(") && /\d/u.test(value);
     if (byProperty !== undefined && literal) {
       out.push(site(source, line, byProperty[1], detail));
     }
-    if (/gradient\(/u.test(value)) {
+    if (value.includes("gradient(")) {
       out.push(site(source, line, "css-gradient", detail));
     }
     if (LENGTH.test(value.replace(/var\([^)]*\)/gu, ""))) {

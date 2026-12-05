@@ -108,7 +108,7 @@ async function connectionView(root: ServerTestHarness, model: string): Promise<C
   const principal = await root.principalFor(root.ownerId);
   const credential = await root.services.credentials.add({ principal, provider: nanoGpt().id, key: RUNTIME_KEY });
   const row = await root.services.connection.create({ principal, providerId: nanoGpt().id, credentialId: credential.id, baseUrl: null, model });
-  return await root.services.connection.capabilities({ principal, connectionId: row.id, signal: new AbortController().signal });
+  return await root.services.connection.capabilities({ reach: "full", principal, connectionId: row.id, signal: new AbortController().signal });
 }
 
 async function connectionCapability(root: ServerTestHarness, model: string): Promise<Capability> {
@@ -247,8 +247,8 @@ async function turnUsage(
   const row = await root.services.connection.create({ principal, providerId: nanoGpt().id, credentialId: credential.id, baseUrl: null, model, declared });
   const signal = new AbortController().signal;
   // The capability read warms the list the turn's resolve then reads.
-  await root.services.connection.capabilities({ principal, connectionId: row.id, signal });
-  const { resolved } = await root.app.runtime.resolve({ signal, principal, task: "chat", connectionId: row.id, cachedFacts: true });
+  await root.services.connection.capabilities({ reach: "full", principal, connectionId: row.id, signal });
+  const { resolved } = await root.app.runtime.resolve({ signal, principal, task: "chat", connectionId: row.id, reach: "held" });
   const turn = await root.app.runtime.executor.runChatTurn({
     api: "chat-completions",
     connection: { ...resolved, task: "chat" },
@@ -452,8 +452,8 @@ async function resolvedOn(root: ServerTestHarness, model: string, task: "embed" 
     allowBackground: true,
   });
   const signal = new AbortController().signal;
-  await root.services.connection.capabilities({ principal, connectionId: row.id, signal });
-  return (await root.app.runtime.resolve({ signal, principal, task, connectionId: row.id, cachedFacts: true })).resolved;
+  await root.services.connection.capabilities({ reach: "full", principal, connectionId: row.id, signal });
+  return (await root.app.runtime.resolve({ signal, principal, task, connectionId: row.id, reach: "held" })).resolved;
 }
 
 test("an embed connection on a listed embedder embeds through the row's embeddings route at the stated width", async () => {

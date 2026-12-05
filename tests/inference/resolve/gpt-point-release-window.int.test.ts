@@ -36,7 +36,9 @@ async function directRead(root: Awaited<ReturnType<typeof createRuntimeRoot>>, m
     model,
     declared: { kind: "generation", features: { detectServer: false } },
   });
-  return requireGenerationRead(await root.services.connection.capabilities({ principal, connectionId: created.id, signal: new AbortController().signal }));
+  return requireGenerationRead(
+    await root.services.connection.capabilities({ reach: "full", principal, connectionId: created.id, signal: new AbortController().signal }),
+  );
 }
 
 test("a GPT-6 point release resolves the generation's stated window and tool restriction, not the floor", async () => {
@@ -103,7 +105,7 @@ test("the OpenRouter catalog's stated window wins over the curated one for the s
   const credential = await root.services.credentials.add({ principal, provider: OPENROUTER, key: RUNTIME_KEY });
   const created = await root.services.connection.create({ principal, providerId: OPENROUTER, credentialId: credential.id, baseUrl: null, model: SOL });
   const read = requireGenerationRead(
-    await root.services.connection.capabilities({ principal, connectionId: created.id, signal: new AbortController().signal }),
+    await root.services.connection.capabilities({ reach: "full", principal, connectionId: created.id, signal: new AbortController().signal }),
   );
 
   expect(read.generation.context).toMatchObject({ window: 1_050_000, maxInputTokens: 922_000 });

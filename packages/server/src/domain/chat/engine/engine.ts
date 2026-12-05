@@ -2794,6 +2794,9 @@ function toChatWarning(warning: ResolvedWarning): ChatWarning {
     // different sentence ("it ran, but not as asked") and therefore its own chat kind.
     case "sdk_compatibility":
       return { adjustment: "provider_compatibility_mode", code: "settings_adjusted", knob: warning.knob };
+    // The route `auto` would have sent the pinned turn on rides through as the enum the client names it by.
+    case "pinned_route_fell_back":
+      return { adjustment: code, code: "settings_adjusted", autoApi: warning.autoApi };
     default:
       return assertNeverWarningCode(code);
   }

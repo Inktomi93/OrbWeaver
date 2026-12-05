@@ -14,7 +14,7 @@ import { inFunctionSite } from "./function-site.ts";
 import type { OrbRule, OrbRuleContext } from "./syntax.ts";
 
 const KIT_JSON = "packages/kit/src/json/index.ts";
-const KIT_JSON_FILE = /\/packages\/kit\/src\/json\/index\.ts$/u;
+const KIT_JSON_FILE = "/packages/kit/src/json/index.ts";
 // The private method `JsonNarrowing` declares; a type carries the brand when this member reaches it from the kit.
 const BRAND_MEMBER = "jsonNarrowing";
 
@@ -31,7 +31,7 @@ function carriesBrand(checker: ts.TypeChecker, type: ts.Type): boolean {
     return type.types.some((part) => carriesBrand(checker, part));
   }
   const member = checker.getPropertyOfType(type, BRAND_MEMBER);
-  return (member?.declarations ?? []).some((declaration) => KIT_JSON_FILE.test(declaration.getSourceFile().fileName.replaceAll("\\", "/")));
+  return (member?.declarations ?? []).some((declaration) => declaration.getSourceFile().fileName.replaceAll("\\", "/").endsWith(KIT_JSON_FILE));
 }
 
 const isObjectAssign = (callee: TSESTree.Expression): boolean =>

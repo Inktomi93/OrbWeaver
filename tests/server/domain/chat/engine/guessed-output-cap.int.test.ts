@@ -27,7 +27,7 @@ async function bindProxy(h: ChatRoot, declaredCap: number | null): Promise<{ rea
     },
   });
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });
-  const view = await h.caller.connection.capabilities({ connectionId: connection.id });
+  const view = await h.caller.connection.capabilities({ reach: "full", connectionId: connection.id });
   const read = requireGenerationRead(view);
   return { guessed: outputLimitSource(read.leaves) === "guessed", cap: read.generation.output.maxTokens.max };
 }

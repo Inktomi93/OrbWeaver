@@ -640,17 +640,17 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
     resolve: (args) => resolveTask(ctx, args),
     availability: (args) => checkAvailability(ctx, built.registry, { probe, loadFailed: built.localLight.loadFailed }, args),
     loadVerdict: (resolved) => loadVerdict(built.localLight.loadFailed, resolved),
-    modelKind: async (connection): Promise<ModelKind> => (await discoveredKind(ctx, connection)) ?? DEFAULT_MODEL_KIND,
+    modelKind: async (connection): Promise<ModelKind> => (await discoveredKind(ctx, connection, "full")) ?? DEFAULT_MODEL_KIND,
     executor,
     wireCapture,
     embeddingExecution,
-    modelTasks: (connection, options) => modelTasks(ctx, connection, options),
+    modelTasks: (connection, read) => modelTasks(ctx, connection, read),
     capabilities: {
-      for: async ({ connectionId, principal, signal, listFacts }): Promise<CapabilityRead> => {
+      for: async ({ connectionId, principal, signal, reach }): Promise<CapabilityRead> => {
         const connection = await ownedConnection(connectionId, principal.userId);
         const provider = requireProvider(registry.get(connection.providerId, connection.ownerId), connection.providerId);
         // The same discovered kind the resolve below reads, so the task it picks is one the row serves.
-        const kind = (await discoveredKind(ctx, connection, listFacts === true ? "list" : "full")) ?? DEFAULT_MODEL_KIND;
+        const kind = (await discoveredKind(ctx, connection, reach)) ?? DEFAULT_MODEL_KIND;
         // The ceiling is the registered row's; the detected server states facts, never what the row serves.
         const tasks = connectionTasks(provider, kind);
         const task = tasks[0];
@@ -666,7 +666,7 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
           principal,
           connectionId,
           signal,
-          ...(listFacts === true ? { listFacts } : {}),
+          reach,
         });
         const detected = behaveAs(ctx, provider, connection);
         return {
@@ -675,13 +675,13 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
           cacheContext: cachePolicyContextOf(outcome.resolved, responseReplaySupportedFor(outcome.resolved)),
           baseline: outcome.baseline,
           warnings: outcome.warnings,
-          tasks: await modelTasks(ctx, connection, { cachedFacts: true }),
+          tasks: await modelTasks(ctx, connection, { reach: "held" }),
           ...(detected === provider ? {} : { detectedProviderId: detected.id }),
         };
       },
       explain: async ({ connectionId, task, principal, signal }): Promise<CapabilityExplanation> => {
         await ownedConnection(connectionId, principal.userId);
-        return (await resolveTaskExplanation(ctx, { task, principal, connectionId, signal })).explanation;
+        return (await resolveTaskExplanation(ctx, { task, principal, connectionId, signal, reach: "full" })).explanation;
       },
     },
     funnel: {
@@ -782,4 +782,4 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
   };
 }
 
-export type { InferenceRuntime } from "./contract/api.ts";
+export type { InferenceRuntime, ModelTasksRead } from "./contract/api.ts";
