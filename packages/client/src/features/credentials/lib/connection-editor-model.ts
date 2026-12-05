@@ -26,6 +26,7 @@ import { effectiveHttpPort } from "@orb/kit/http-endpoint";
 import type { UserCredentialId } from "@orb/kit/ids";
 // Direct, not through `#lib`: node-side CT specs import this module.
 import { ROLE_ROWS_ORDERED } from "#src/lib/connection-roles.ts";
+import { MAX_CONTEXT_NAME } from "#src/lib/context-names.ts";
 import { grouped } from "./connection-fact-model.ts";
 import { fieldText, parsePastedObject } from "./pasted-fields.ts";
 
@@ -136,7 +137,7 @@ export function purposeNotes({ capability, facts }: CapabilityWithFacts, ownServ
     notes.push(
       generation.context.settable === undefined
         ? `This server doesn't report its context size, so we assume ${grouped(generation.context.window)} tokens. If the server's real size is smaller, long chats lose their start; set the context window under Advanced.`
-        : `Chats here use ${grouped(generation.context.window)} tokens of context. To use more, raise Max context tokens in your preset (Presets › Params), up to ${grouped(generation.context.settable.max)}.`,
+        : `Chats here use ${grouped(generation.context.window)} tokens of context. To use more, raise ${MAX_CONTEXT_NAME} in your preset (Presets › Params), up to ${grouped(generation.context.settable.max)}.`,
     );
   }
   return notes;

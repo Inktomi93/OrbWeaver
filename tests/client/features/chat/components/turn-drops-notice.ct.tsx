@@ -4,12 +4,14 @@
 // notice's door opens the host's default preset on its Params view; a cache control, which is no setting of the preset,
 // offers no such door. The turns arrive over the room's scripted socket as the server sends them.
 
+import { MAX_CONTEXT_NAME } from "@orb/client/lib";
 import type { ChatWarning } from "@orb/contracts/chat";
 import { SETTINGS_ADJUSTED_CODE } from "@orb/contracts/chat";
 import { BUILTIN_PROVIDERS, WARNING_CODE } from "@orb/contracts/inference";
 import type { StreamFrame } from "@orb/contracts/stream";
 import type { ChatId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
+import { groupThousands } from "@orb/kit/strings";
 import { seedShellState } from "@orb/testkit/browser/spec";
 import type { TrpcRecorder } from "@orb/testkit/ct";
 import {
@@ -27,7 +29,7 @@ import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import type { Page } from "@playwright/test";
 import { OPEN_CONNECTIONS_NAME } from "#client/features/chat/lib/send-failure-copy.ts";
-import { OPEN_PARAMS_NAME, warningNotice } from "#client/features/chat/lib/warning-notice.ts";
+import { OPEN_PARAMS_NAME, turnDropsNotice, warningNotice } from "#client/features/chat/lib/warning-notice.ts";
 import { PRESET_BANNED_PHRASE_NOUN, PRESET_EDITOR_VIEW_LABELS, sequenceAddName } from "#client/features/preset/lib/preset-names.ts";
 import { ALERTS_REGION_NAME, TOAST_CLOSE_NAME } from "#ui/primitives/toast/toast-names.ts";
 import type { TurnDropsRoomStory } from "./_turn-drops-notice-stories.tsx";
@@ -393,6 +395,8 @@ const CLAMPED: ChatWarning = {
   askedWindow: CLAMPED_ASKED,
   appliedWindow: CLAMPED_APPLIED,
 };
+const PREFILL_BY_TOOLS: ChatWarning = { code: SETTINGS_ADJUSTED_CODE, adjustment: WARNING_CODE.prefillSuppressedByTools };
+const PREFILL_LOST: ChatWarning = { code: SETTINGS_ADJUSTED_CODE, adjustment: WARNING_CODE.prefillContinuationLost };
 const CLAMP_VIEWPORTS = [
   { label: "desktop", viewport: { width: 1280, height: 1000 }, touch: false },
   { label: "phone", viewport: { width: 390, height: 844 }, touch: true },
@@ -402,10 +406,25 @@ for (const { label, viewport, touch } of CLAMP_VIEWPORTS) {
   test.describe(`a clamped context window at ${label} width`, () => {
     test.use({ viewport, isMobile: touch, hasTouch: touch });
 
-    test("raises one notice that names the window asked and the window applied, and offers the Params door", async ({ corpus, mount, page }) => {
+    test("raises one notice that names the window asked and the window applied, and opens Params on the Max context tokens row", async ({
+      corpus,
+      mount,
+      page,
+    }) => {
       await using root = await createCorpusHarness();
       const host = await root.internalCallerFor(root.ownerId);
       const chatId = await findHostedRoom(host);
+      const preset = await host.preset.create({ name: "Clamp default", kind: "generation" });
+      await host.settings.updateUserSettingsSection({ section: "seeds", patch: { defaultPresetId: preset.id } });
+      // A vLLM server states a window, so the preset's Params draws the Max context tokens row.
+      const server = await host.connection.create({
+        providerId: "vllm",
+        credentialId: null,
+        baseUrl: "http://127.0.0.1:8000/v1",
+        model: "clamp-model",
+        label: "Clamp box",
+      });
+      await host.connection.setBinding({ task: "chat", connectionId: server.id });
       const frames = turnFrames({ root, chatId }, { model: MODEL, warnings: [CLAMPED], from: FIRST_SEQ });
       await serveRoom(page, { root, corpus, host, chatId });
       const socket = await routeOrbSocket(page, {
@@ -418,13 +437,51 @@ for (const { label, viewport, touch } of CLAMP_VIEWPORTS) {
       const toasts = page.getByRole("region", { name: ALERTS_REGION_NAME, exact: true }).locator('[data-slot="toast-root"]');
       const notice = noticeToast(page, warningNotice(CLAMPED));
       await expect(notice).toBeVisible();
-      await expect(notice).toContainText(String(CLAMPED_ASKED));
-      await expect(notice).toContainText(String(CLAMPED_APPLIED));
+      await expect(notice).toContainText(groupThousands(CLAMPED_ASKED));
+      await expect(notice).toContainText(groupThousands(CLAMPED_APPLIED));
       await expect(notice.getByRole("button", { name: OPEN_PARAMS_NAME, exact: true })).toBeVisible();
       await expect(toasts).toHaveCount(1);
       const box = await notice.boundingBox();
       expect(box).not.toBeNull();
       expect(box?.x).toBeGreaterThanOrEqual(0);
+      expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(viewport.width);
+
+      await notice.getByRole("button", { name: OPEN_PARAMS_NAME, exact: true }).click();
+      await expect(page.getByRole("tab", { name: PRESET_EDITOR_VIEW_LABELS.params, exact: true })).toHaveAttribute("aria-selected", "true");
+      // The door lands on the number the notice names: its box takes focus.
+      await expect(page.getByRole("textbox", { name: `${MAX_CONTEXT_NAME} value`, exact: true })).toBeFocused();
+    });
+
+    test("a turn that raised several drops says each one's own fact, so the clamp's windows and the continuation's cause survive the group", async ({
+      corpus,
+      mount,
+      page,
+    }) => {
+      await using root = await createCorpusHarness();
+      const host = await root.internalCallerFor(root.ownerId);
+      const chatId = await findHostedRoom(host);
+      const drops = [CLAMPED, PREFILL_BY_TOOLS, PREFILL_LOST];
+      const frames = turnFrames({ root, chatId }, { model: MODEL, warnings: drops, from: FIRST_SEQ });
+      await serveRoom(page, { root, corpus, host, chatId });
+      const socket = await routeOrbSocket(page, {
+        awaitRooms: [{ channel: "chat", chatId }, { channel: "user" }],
+        dropConnectionCount: RECONNECTS_UNTIL_CLOSED,
+        frames: (): Promise<readonly StreamFrame[]> => Promise.resolve(frames),
+      });
+      await mount<typeof TurnDropsRoomStory>(STORY, { chatId });
+      await socket.served();
+      // The cadence orders a group's drops, so the notice is found by its title and read for each drop.
+      const notice = page
+        .getByRole("region", { name: ALERTS_REGION_NAME, exact: true })
+        .locator('[data-slot="toast-root"]')
+        .filter({ has: page.locator('[data-slot="toast-title"]').filter({ hasText: turnDropsNotice(drops).title }) });
+      await expect(notice).toBeVisible();
+      for (const drop of drops) {
+        await expect(notice).toContainText(warningNotice(drop).title);
+      }
+      expect(new Set(drops.map((drop) => warningNotice(drop).title)).size).toBe(drops.length);
+      const box = await notice.boundingBox();
+      expect(box).not.toBeNull();
       expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(viewport.width);
     });
   });

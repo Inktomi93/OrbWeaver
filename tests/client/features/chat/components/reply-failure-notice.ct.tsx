@@ -69,21 +69,19 @@ const DRAFT = "Open the door.";
 
 type Harness = Awaited<ReturnType<typeof createCorpusHarness>>;
 type Caller = Awaited<ReturnType<Harness["internalCallerFor"]>>;
-type FixableReason = (typeof CONNECTION_FIXABLE_FAILURE_REASONS)[number];
+/** The fixable reasons a provider's own HTTP status produces. The uncomposable turn is no HTTP answer: the server refuses it
+ *  before it dials, so its case drives that real refusal below. */
+type HttpFixableReason = Exclude<(typeof CONNECTION_FIXABLE_FAILURE_REASONS)[number], typeof UNCOMPOSABLE_FAILURE_REASON>;
 
-/** The provider HTTP status the server classifies as `reason`. The switch covers every fixable reason, so a new one needs its status here. */
-function refusalStatus(reason: FixableReason): number {
-  switch (reason) {
-    case "provider_auth_failed":
-      return 401;
-    case "provider_billing":
-      return 402;
-    case "provider_model_unavailable":
-      return 404;
-  }
-}
+/** The provider HTTP status the server classifies as each reason. A new HTTP-driven reason fails `tsc` until it has its status here. */
+const REFUSAL_STATUS: Readonly<Record<HttpFixableReason, number>> = {
+  ["provider_auth_failed"]: 401,
+  ["provider_billing"]: 402,
+  ["provider_model_unavailable"]: 404,
+};
 
 const REJECTED_KEY = CONNECTION_FIXABLE_FAILURE_REASONS[0];
+const REJECTED_KEY_STATUS = REFUSAL_STATUS[REJECTED_KEY];
 
 interface FailingProvider {
   readonly fetch: typeof fetch;
@@ -116,9 +114,9 @@ function providerAnswering(answer: () => Response): FailingProvider {
   };
 }
 
-/** Every chat completion is refused as `reason`. */
-function failingProvider(reason: FixableReason): FailingProvider {
-  return providerAnswering(() => Response.json({ error: { message: "upstream refusal" } }, { status: refusalStatus(reason) }));
+/** Every chat completion is refused with this provider HTTP status. */
+function failingProvider(status: number): FailingProvider {
+  return providerAnswering(() => Response.json({ error: { message: "upstream refusal" } }, { status }));
 }
 
 /** Every chat completion ends with no prose and this finish reason: a model out of output limit, one that called tools only, or one that said nothing. */
@@ -234,12 +232,12 @@ async function send(page: Page): Promise<void> {
   await page.getByRole("button", { name: CHAT_SEND_NAME, exact: true }).click();
 }
 
-for (const refusal of CONNECTION_FIXABLE_FAILURE_REASONS) {
+for (const [refusal, status] of Object.entries(REFUSAL_STATUS)) {
   test(`a reply that fails with ${refusal} after the message landed says why on the composer line, offers Connections, and raises no toast`, async ({
     mount,
     page,
   }) => {
-    const provider = failingProvider(refusal);
+    const provider = failingProvider(status);
     await using root = await createCorpusHarness(undefined, { providerFetch: provider.fetch });
     const { host, chatId } = await failingRoom(root);
     const reason = await serverReason(host, chatId);
@@ -266,7 +264,7 @@ for (const refusal of CONNECTION_FIXABLE_FAILURE_REASONS) {
 // server half of this case is `tests/server/domain/chat/engine/rate-limit-failure.int.test.ts`, which reads the real
 // formatter's detail for a real 429. This case scripts the wire answer that formatter produces.
 test("a Generate reply the provider rate-limited says when the limit resets", async ({ mount, page }) => {
-  const provider = failingProvider(REJECTED_KEY);
+  const provider = failingProvider(REJECTED_KEY_STATUS);
   await using root = await createCorpusHarness(undefined, { providerFetch: provider.fetch });
   const { host, chatId } = await failingRoom(root);
   const resetsAt = RESET_AT_MS;
@@ -301,7 +299,7 @@ const transformRefusal = (): ReturnType<typeof trpcError> =>
   });
 
 test("a send a prompt transform refused toasts the transform's own sentence, not a generic failure", async ({ mount, page }) => {
-  const provider = failingProvider(REJECTED_KEY);
+  const provider = failingProvider(REJECTED_KEY_STATUS);
   await using root = await createCorpusHarness(undefined, { providerFetch: provider.fetch });
   const { host, chatId } = await failingRoom(root);
   await openRoom(page, root, { viewer: host, chatId, provider, bus: false, sendFailure: transformRefusal() });
@@ -314,7 +312,7 @@ test("a send a prompt transform refused toasts the transform's own sentence, not
 });
 
 test("a Generate reply a prompt transform refused says so on the composer line, in the transform's own sentence", async ({ mount, page }) => {
-  const provider = failingProvider(REJECTED_KEY);
+  const provider = failingProvider(REJECTED_KEY_STATUS);
   await using root = await createCorpusHarness(undefined, { providerFetch: provider.fetch });
   const { host, chatId } = await failingRoom(root);
   await openRoom(page, root, { viewer: host, chatId, provider, bus: false, generateFailure: transformRefusal() });
@@ -328,7 +326,7 @@ test("a Generate reply a prompt transform refused says so on the composer line, 
 });
 
 test("a rejected key's failure line states no reset", async ({ mount, page }) => {
-  const provider = failingProvider(REJECTED_KEY);
+  const provider = failingProvider(REJECTED_KEY_STATUS);
   await using root = await createCorpusHarness(undefined, { providerFetch: provider.fetch });
   const { host, chatId } = await failingRoom(root);
   await openRoom(page, root, { viewer: host, chatId, provider, bus: true });
@@ -340,7 +338,7 @@ test("a rejected key's failure line states no reset", async ({ mount, page }) =>
 });
 
 test("a send whose message the client never saw land keeps the failed-send toast, with the provider's reason under it", async ({ mount, page }) => {
-  const provider = failingProvider(REJECTED_KEY);
+  const provider = failingProvider(REJECTED_KEY_STATUS);
   await using root = await createCorpusHarness(undefined, { providerFetch: provider.fetch });
   const { host, chatId } = await failingRoom(root);
   const reason = await serverReason(host, chatId);
@@ -374,7 +372,7 @@ async function memberRoom(
 }
 
 test("a member whose reply fails on the host's connection is told so, without the host's detail or a Connections door", async ({ corpus, mount, page }) => {
-  const provider = failingProvider(REJECTED_KEY);
+  const provider = failingProvider(REJECTED_KEY_STATUS);
   await using root = await createCorpusHarness(undefined, { providerFetch: provider.fetch });
   using shared = await memberRoom(root, corpus.memberIdentities?.sharedMember.viewer.userId);
   const chatId = shared.chatId;
@@ -393,7 +391,7 @@ test("a member whose reply fails on the host's connection is told so, without th
 });
 
 test("a member whose send the client never saw land reads the failed-send toast without the host's detail", async ({ corpus, mount, page }) => {
-  const provider = failingProvider(REJECTED_KEY);
+  const provider = failingProvider(REJECTED_KEY_STATUS);
   await using root = await createCorpusHarness(undefined, { providerFetch: provider.fetch });
   using shared = await memberRoom(root, corpus.memberIdentities?.sharedMember.viewer.userId);
   const chatId = shared.chatId;
@@ -466,7 +464,7 @@ test("a Generate reply refused by the provider names the action, the provider's 
   mount,
   page,
 }) => {
-  const provider = failingProvider(REJECTED_KEY);
+  const provider = failingProvider(REJECTED_KEY_STATUS);
   await using root = await createCorpusHarness(undefined, { providerFetch: provider.fetch });
   const { host, chatId } = await failingRoom(root);
   const reason = await generateReason(host, chatId);
@@ -585,7 +583,7 @@ for (const { label, viewport, touch } of WIDTHS) {
     test.use({ viewport, isMobile: touch, hasTouch: touch });
 
     test("the host reads the protocols in the picker's words, switches to Auto, and then reads Retry", async ({ mount, page }) => {
-      const provider = failingProvider(REJECTED_KEY);
+      const provider = failingProvider(REJECTED_KEY_STATUS);
       await using root = await createCorpusHarness(undefined, { providerFetch: provider.fetch });
       const { chatId } = await failingRoom(root);
       const connectionId = await uncomposableChat(root, true);
@@ -618,25 +616,35 @@ for (const { label, viewport, touch } of WIDTHS) {
   });
 }
 
-test("a turn no protocol of the connection carries offers no switch, and keeps Retry", async ({ mount, page }) => {
-  const provider = failingProvider(REJECTED_KEY);
-  await using root = await createCorpusHarness(undefined, { providerFetch: provider.fetch });
-  const { chatId } = await failingRoom(root);
-  await uncomposableChat(root, false);
-  const host = await root.internalCallerFor(root.ownerId);
-  await openRoom(page, root, { viewer: host, chatId, provider, bus: true });
-  await mount<typeof ChatRoomShellStory>(STORY, { chatId, socket: true });
-  await send(page);
+for (const { label, viewport, touch } of WIDTHS) {
+  test.describe(`a turn no protocol of the connection carries at ${label} width`, () => {
+    test.use({ viewport, isMobile: touch, hasTouch: touch });
 
-  const line = page.locator(LINE);
-  // The line stated the failure before the switch's absence is read.
-  await expect(line).toHaveAttribute("data-reason", UNCOMPOSABLE_FAILURE_REASON);
-  await expect(line.getByRole("button", { name: RETRY_REPLY_NAME, exact: true })).toBeVisible();
-  await expect(line.getByRole("button", { name: SWITCH_TO_AUTO_NAME, exact: true })).toHaveCount(0);
-});
+    // The real refusal: the server's planner refuses the turn before it dials, so no provider status stands in for it.
+    test("offers no switch, keeps Retry, and sends the host to Connections, the only place the fix is", async ({ mount, page }) => {
+      const provider = failingProvider(REJECTED_KEY_STATUS);
+      await using root = await createCorpusHarness(undefined, { providerFetch: provider.fetch });
+      const { chatId } = await failingRoom(root);
+      await uncomposableChat(root, false);
+      const host = await root.internalCallerFor(root.ownerId);
+      await openRoom(page, root, { viewer: host, chatId, provider, bus: true, viewport });
+      await mount<typeof ChatRoomShellStory>(STORY, { chatId, socket: true });
+      await send(page);
+
+      const line = page.locator(LINE);
+      // The line stated the failure before the switch's absence is read.
+      await expect(line).toHaveAttribute("data-reason", UNCOMPOSABLE_FAILURE_REASON);
+      await expect(line.getByRole("button", { name: RETRY_REPLY_NAME, exact: true })).toBeVisible();
+      await expect(line.getByRole("button", { name: SWITCH_TO_AUTO_NAME, exact: true })).toHaveCount(0);
+      await expect(line.getByRole("button", { name: OPEN_CONNECTIONS_NAME, exact: true })).toBeVisible();
+      const box = await line.boundingBox();
+      expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(viewport.width);
+    });
+  });
+}
 
 test("a member reads no switch to Auto: the connection is the host's", async ({ corpus, mount, page }) => {
-  const provider = failingProvider(REJECTED_KEY);
+  const provider = failingProvider(REJECTED_KEY_STATUS);
   await using root = await createCorpusHarness(undefined, { providerFetch: provider.fetch });
   using shared = await memberRoom(root, corpus.memberIdentities?.sharedMember.viewer.userId);
   await uncomposableChat(root, true);
@@ -649,4 +657,5 @@ test("a member reads no switch to Auto: the connection is the host's", async ({ 
   await expect(line).toHaveAttribute("data-reason", UNCOMPOSABLE_FAILURE_REASON);
   await expect(line).toContainText(HOST_CONNECTION_FAILED_COPY);
   await expect(line.getByRole("button", { name: SWITCH_TO_AUTO_NAME, exact: true })).toHaveCount(0);
+  await expect(line.getByRole("button", { name: OPEN_CONNECTIONS_NAME, exact: true })).toHaveCount(0);
 });

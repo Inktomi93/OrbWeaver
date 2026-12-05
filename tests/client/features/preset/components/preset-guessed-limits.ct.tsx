@@ -4,7 +4,7 @@
 // settings. A reported or overridden ceiling is a hard cap on what is typed; a guessed one is passed with a warning. A
 // blank row names what it falls to, and a thinking model says its Max output covers the thinking too.
 
-import { CONNECTIONS_LIST_ADDRESS } from "@orb/client/lib";
+import { CONNECTIONS_LIST_ADDRESS, MAX_CONTEXT_NAME } from "@orb/client/lib";
 import type { DeclaredCapability, GenerationCapability, GenerationRead, LimitSource } from "@orb/contracts/inference";
 import {
   BUILTIN_PROVIDERS,
@@ -30,7 +30,6 @@ import {
   PRESET_BANNED_PHRASES_LABEL,
   PRESET_CONTEXT_LIMIT_NAME,
   PRESET_EDITOR_VIEW_LABELS,
-  PRESET_MAX_CONTEXT_LABEL,
   PRESET_MAX_OUTPUT_LABEL,
   PRESET_OUTPUT_COVERS_THINKING_NOTE,
   PRESET_OUTPUT_LIMIT_NAME,
@@ -274,7 +273,7 @@ test("a guessed ceiling says it is a guess in both hints", async ({ mount, page 
   await expect(hintOf(page, PRESET_MAX_OUTPUT_LABEL)).toHaveAccessibleDescription(presetMaxOutputHint(groupThousands(capability.output.maxTokens.max), true));
   const window = capability.context.window;
   const reply = Math.min(DEFAULT_MAX_OUTPUT_TOKENS, capability.output.maxTokens.max);
-  await expect(hintOf(page, PRESET_MAX_CONTEXT_LABEL)).toHaveAccessibleDescription(
+  await expect(hintOf(page, MAX_CONTEXT_NAME)).toHaveAccessibleDescription(
     presetMaxContextHint(groupThousands(window), groupThousands(windowInputRoom(window, reply)), true),
   );
 });
@@ -288,7 +287,7 @@ test("a Max context hint counts the room against the window the preset itself se
   const presetId = await importedPreset(caller, OWN_WINDOW);
   await mountDeck(page, mount, presetId, caller);
 
-  await expect(hintOf(page, PRESET_MAX_CONTEXT_LABEL)).toHaveAccessibleDescription(
+  await expect(hintOf(page, MAX_CONTEXT_NAME)).toHaveAccessibleDescription(
     presetMaxContextHint(groupThousands(guess), groupThousands(windowInputRoom(OWN_WINDOW.context, OWN_WINDOW.output)), true),
   );
 });
@@ -304,7 +303,7 @@ test("a slider parked at a guess announces the saved value past it", async ({ mo
     "aria-valuetext",
     presetPastGuessValueText(groupThousands(IMPORTED.output), groupThousands(capability.output.maxTokens.max)),
   );
-  await expect(page.getByRole("slider", { name: PRESET_MAX_CONTEXT_LABEL, exact: true })).toHaveAttribute(
+  await expect(page.getByRole("slider", { name: MAX_CONTEXT_NAME, exact: true })).toHaveAttribute(
     "aria-valuetext",
     presetPastGuessValueText(groupThousands(IMPORTED.context), groupThousands(capability.context.window)),
   );
@@ -637,7 +636,7 @@ const FLOOR_NOTE = presetWindowFloorNote(groupThousands(BELOW_FLOOR), groupThous
 
 /** Types a Max context and waits for the row to hold it, so the note beside it has had its chance to appear. */
 async function typeMaxContext(page: Page, value: number): Promise<void> {
-  const box = valueBox(page, PRESET_MAX_CONTEXT_LABEL);
+  const box = valueBox(page, MAX_CONTEXT_NAME);
   await box.fill(String(value));
   await box.blur();
   await expect(box).toHaveValue(String(value));

@@ -27,7 +27,7 @@ import {
   winnerOf,
 } from "@orb/contracts/inference";
 import { valueAt } from "@orb/kit/objects";
-import { numberEdit } from "#lib";
+import { MAX_CONTEXT_NAME, numberEdit } from "#lib";
 import type { ConnectionEditorFact } from "#state";
 import type { DeclaredKeys, FactChoice, FactLeaf, FactRow } from "./connection-fact-model.ts";
 import { draftOf, formatLeaf, grouped, NOT_STATED, tokens, unsetRow, withDeclaredOverride } from "./connection-fact-model.ts";
@@ -57,12 +57,12 @@ const DERIVED_SOURCES: Readonly<Record<DerivationSource, string>> = {
  *  evidence rather than as a prior reading. */
 const RAISED_OVERRIDE_SOURCE = (asked: string, floor: string, prior: string): string =>
   `Your override of ${asked} is under the ${floor}-token minimum, so ${floor} is used. Without it, the current connection facts fold to ${prior}.`;
-const PRESET_WINDOW_SOURCE = (max: string): string => `Set per preset: Max context tokens (up to ${max})`;
+const PRESET_WINDOW_SOURCE = (max: string): string => `Set per preset: ${MAX_CONTEXT_NAME} (up to ${max})`;
 /** A sent window nobody stated: a chat preset still sets it, and everything that runs without one runs the guess. */
 const PRESET_GUESSED_WINDOW_SOURCE = (max: string): string =>
   `${PRESET_WINDOW_SOURCE(max)}. Where no preset sets it, such as for the familiar, it runs a guess. Override it to state the window.`;
 /** An override of a sent window: it states the window wherever no preset sets one, and a chat preset still replaces it. */
-const PRESET_REPLACES_OVERRIDE = " A chat preset's Max context tokens still replaces it per chat.";
+const PRESET_REPLACES_OVERRIDE = ` A chat preset's ${MAX_CONTEXT_NAME} still replaces it per chat.`;
 
 /** A route whose request sends the window runs the preset's Max context, so that is the window's home for a chat. A
  *  window nobody stated keeps its Override: what runs with no preset (the familiar) reads the stated one. */
@@ -270,6 +270,8 @@ interface CapabilityProvenance {
   readonly setElsewhere: boolean;
   /** The facts under the row whose winner is a guess; empty for an overridden row or one set elsewhere. */
   readonly guessed: readonly RowFact[];
+  /** Every fact under the row is a guess, so the row names the guessing source and no member. */
+  readonly guessedWhole: boolean;
   /** The derivation that won the row's fact, when one did. */
   readonly derivation: DerivationSource | undefined;
   /** The winning source of the row's fact, in the explain block's words. */
@@ -303,6 +305,7 @@ function provenanceOf(leaf: CapabilityLeaf, view: CapabilityWithFacts, declared:
     settableMax,
     setElsewhere,
     guessed: stands ? facts.filter((fact) => fact.guessed) : [],
+    guessedWhole: stands && facts.length > 0 && facts.every((fact) => fact.guessed),
     derivation: stands && winner !== undefined && isDerivation(winner.source) ? winner.source : undefined,
     decidedBy: decidedByOf(facts),
   };
@@ -321,10 +324,10 @@ function overriddenCapabilitySource(leaf: CapabilityLeaf, baseline: Capability, 
   return `your override; without it, the current connection facts fold to ${priorText}`;
 }
 
-/** A guessed set names the members it guessed; a guessed value names the source that guessed it. */
+/** A guessed value, or a set guessed whole, names the source that guessed it; a set guessed in part names the members it guessed, which its value line does not tell from the stated ones. */
 function assumedSource(provenance: CapabilityProvenance): string {
   const members = provenance.guessed.flatMap((fact) => (fact.member === undefined ? [] : [fact.member]));
-  return factAssumedSource(members.length > 0 ? { members } : { decidedBy: provenance.decidedBy });
+  return factAssumedSource(members.length > 0 && !provenance.guessedWhole ? { members } : { decidedBy: provenance.decidedBy });
 }
 
 /** The source of a row nobody overrode: what is derived, set by the preset or guessed says so, and anything else names

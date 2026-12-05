@@ -56,7 +56,7 @@ import { EditorFailureLine, TopEmbedderNote } from "./connection-editor-refusal.
 import { ConnectionEditorHeader, ConnectionEditorUnavailable } from "./connection-editor-unavailable.tsx";
 import { ConnectionExplain } from "./connection-explain.tsx";
 import { ConnectionExtrasBlock } from "./connection-extras-editor.tsx";
-import { FactRowList, QuirksBlock } from "./connection-fact-rows.tsx";
+import { AssumedRowsGloss, FactRowList, QuirksBlock } from "./connection-fact-rows.tsx";
 import { ConnectionImageSwitch } from "./connection-image-switch.tsx";
 import { ConnectionInspector } from "./connection-inspector.tsx";
 import { ConnectionPromptCache } from "./connection-prompt-cache.tsx";
@@ -247,6 +247,7 @@ function AvailableConnectionEditorBody({
     patch({ declared: withDeclaredOverride(declared, row, value) }, factRowId(row.keys), row.edit.kind !== "switch");
   const resetFact = (row: FactRow): void => patch({ declared: withoutDeclaredOverride(declared, row) }, factRowId(row.keys), row.edit.kind !== "switch");
   const factNote = factNoteOf(checking, embedRefusal);
+  const capabilityRows = capabilityFactRows(capabilityView, declared, explanation);
 
   return (
     // THE NAMED CONTAINER (see the header): every reflow below keys off THIS box, not the viewport.
@@ -410,14 +411,8 @@ function AvailableConnectionEditorBody({
                 What we measured or were told about this model. It is a statement about the server, not a setting. Changing a line here tells us what to
                 believe, it does not change what the server does.
               </Text>
-              <FactRowList
-                busy={busy}
-                note={factNote}
-                onOverride={overrideFact}
-                onReset={resetFact}
-                rowRef={registerFact}
-                rows={capabilityFactRows(capabilityView, declared, explanation)}
-              />
+              <AssumedRowsGloss rows={capabilityRows} />
+              <FactRowList busy={busy} note={factNote} onOverride={overrideFact} onReset={resetFact} rowRef={registerFact} rows={capabilityRows} />
             </Stack>
             <QuirksBlock
               busy={busy}

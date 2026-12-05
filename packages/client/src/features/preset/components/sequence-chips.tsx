@@ -12,10 +12,10 @@ import { Input } from "@orb/ui/input";
 import { Row } from "@orb/ui/layout";
 import { removeActionName } from "@orb/ui/lib";
 import type { KeyboardEvent, ReactElement } from "react";
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import type { AppFormInstance } from "#forms/editor";
 import type { PresetKnobTarget } from "#state";
-import { clearPresetKnobRequest, useRequestedPresetKnob } from "#state";
+import { useKnobLanding } from "../hooks/use-knob-landing.ts";
 import type { PresetEditorValues } from "../lib/preset-editor-values.ts";
 import { PRESET_BANNED_PHRASE_NOUN, PRESET_DRY_BREAKER_NOUN, PRESET_STOP_SEQUENCE_NOUN, sequenceAddName, sequenceChipSubject } from "../lib/preset-names.ts";
 import { SAMPLING_FLAG_LABELS } from "../lib/sampling-knob-catalog.ts";
@@ -89,19 +89,7 @@ export function BannedPhrases({ form }: { readonly form: AppForm }): ReactElemen
  *  the landed tag-chip anatomy. */
 function SequenceChips({ form, name, legend, hint, noun, unsetWhenEmpty, lands }: SequenceChipsProps): ReactElement {
   const addBox = useRef<HTMLInputElement>(null);
-  const requestedKnob = useRequestedPresetKnob();
-  const requested = lands !== undefined && requestedKnob === lands;
-  useEffect(() => {
-    if (!requested) {
-      return;
-    }
-    // The editor takes focus for itself on mount, after its children's effects have run, so the landing waits for that to end.
-    queueMicrotask(() => {
-      addBox.current?.scrollIntoView({ block: "center" });
-      addBox.current?.focus({ preventScroll: true });
-      clearPresetKnobRequest();
-    });
-  }, [requested]);
+  useKnobLanding(lands, addBox);
   return (
     <form.AppField name={name}>
       {(field): ReactElement => {

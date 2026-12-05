@@ -16,7 +16,7 @@ export function ContextDividerStory({ art, theme }: { readonly art?: keyof typeo
           data-has-bg-image={art === undefined ? undefined : ""}
           style={{ backgroundColor: art === undefined ? `var(${TOKENS["color.background"].cssVar})` : ART[art], padding: "1rem" }}
         >
-          {renderContextBoundaryDivider(true, "12k of 32k")}
+          {renderContextBoundaryDivider(true, ["12k of 32k"])}
         </div>
         <span data-probe="transparent" style={{ backgroundColor: "transparent" }} />
         <span data-probe="reading-plate" style={{ backgroundColor: `var(${TOKENS["color.reading-plate"].cssVar})` }} />

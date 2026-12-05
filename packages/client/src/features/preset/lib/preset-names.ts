@@ -4,6 +4,7 @@
 import { ADJUSTED_KNOB_NAMES } from "@orb/contracts/chat";
 import type { LimitSource } from "@orb/contracts/inference";
 import type { TemplateKind } from "@orb/contracts/preset";
+import { MAX_CONTEXT_NAME } from "#src/lib/context-names.ts";
 
 /** The Actions readout's trailing sentence under a template shown without a chat, per kind. A kind's tokens are not all chat
  *  macros (an extraction row's are data the state round splices in), so each kind states only what is true of it. */
@@ -293,9 +294,8 @@ export function sequenceAddName(noun: string): string {
 /** The Context cluster's count of the newest messages a summary leaves word for word. */
 export const PRESET_VERBATIM_TAIL_LABEL = "Messages kept word-for-word";
 
-/** The Output cluster's two token caps. */
+/** The Output cluster's reply cap; its context knob is named {@link MAX_CONTEXT_NAME}. */
 export const PRESET_MAX_OUTPUT_LABEL = "Max output tokens";
-export const PRESET_MAX_CONTEXT_LABEL = "Max context tokens";
 
 /** The readout's capability rows for the model's input and reply caps, and the tags a limit no tier stated (the kind
  *  floor's guess) or one the vendor's pair only implies carries. */
@@ -397,7 +397,7 @@ export function presetHeldToWindowNote(stored: string, heldTo: string, window: s
 
 /** A reply as large as the guessed window: nothing is left for history until the real window is set. */
 export function presetFillsGuessedWindowNote(stored: string, window: string): string {
-  return `A reply of ${stored} tokens fills the ${window}-token window this connection is guessed to have, so only the newest message is sent. Set the real window or Max context tokens.`;
+  return `A reply of ${stored} tokens fills the ${window}-token window this connection is guessed to have, so only the newest message is sent. Set the real window or ${MAX_CONTEXT_NAME}.`;
 }
 
 /** A blank Max context tokens row: what the history is trimmed to when the preset sets nothing. */
