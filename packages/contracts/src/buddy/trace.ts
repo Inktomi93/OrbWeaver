@@ -253,12 +253,13 @@ export type BuddyStepTrace = z.infer<typeof buddyStepTraceSchema>;
 
 /** The owner-only per-build read: every record the ring still holds for the build, newest first, and each step the
  *  build's records or wire entries name, ascending by step. */
-export const buddyTraceReadSchema = z.strictObject({
+const buddyTraceReadObjectSchema = z.strictObject({
   runId: typeIdSchema(ID_PREFIX.workload),
   records: z.array(buddyTraceRecordSchema).readonly(),
   steps: z.array(buddyStepTraceSchema).readonly(),
 });
-export type BuddyTraceRead = z.infer<typeof buddyTraceReadSchema>;
+export interface BuddyTraceRead extends z.output<typeof buddyTraceReadObjectSchema> {}
+export const buddyTraceReadSchema: z.ZodType<BuddyTraceRead> = buddyTraceReadObjectSchema;
 
 export const buddyTraceInputSchema = z.strictObject({
   workloadId: typeIdSchema(ID_PREFIX.workload),

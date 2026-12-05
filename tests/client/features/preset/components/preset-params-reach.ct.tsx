@@ -1,7 +1,7 @@
 // @subject packages/client/src/features/preset/components/knob-row.tsx
 // The Params deck on a phone at enlarged text: a knob's info button neither lies over its number field nor sits under the editor's pinned band.
 
-import { presetDetailSchema } from "@orb/contracts/preset";
+import { presetSummarySchema } from "@orb/contracts/preset";
 import { setRootFontScale } from "@orb/testkit/browser/spec";
 import { channelName, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -34,7 +34,7 @@ for (const factor of FONT_SCALES) {
       throw new Error("The committed corpus omitted the preset library");
     }
     await using root = await createCorpusHarness();
-    const presetId = presetDetailSchema.shape.id.parse(library.reads.presetDetail.output.id);
+    const presetId = presetSummarySchema.shape.id.parse(library.reads.presetDetail.output.id);
     await routeTrpc(page, serveCorpusProcedures(await root.internalCallerFor(root.ownerId), PROCEDURES));
     await mount<typeof PresetListLifetimeStory>(STORY, { presetId });
     await page.getByRole("tab", { name: PRESET_EDITOR_VIEW_LABELS.params, exact: true }).click();

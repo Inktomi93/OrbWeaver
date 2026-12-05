@@ -81,10 +81,11 @@ const draftBaseUrlSchema = z
   });
 
 /** The fields an agent's draft may fill: the door's own schemas for each, and nothing that holds or routes a secret. */
-export const connectionDraftSchema = strictTwin(
+const connectionDraftObjectSchema = strictTwin(
   connectionFieldsSchema.pick({ label: true, providerId: true, model: true, api: true, declared: true }).extend({ baseUrl: draftBaseUrlSchema.nullable() }),
 );
-export type ConnectionDraft = z.infer<typeof connectionDraftSchema>;
+export interface ConnectionDraft extends z.infer<typeof connectionDraftObjectSchema> {}
+export const connectionDraftSchema: z.ZodType<ConnectionDraft> = connectionDraftObjectSchema;
 
 const KEY_NEEDS = ["required", "optional", "none"] as const;
 /** Whether the provider takes a key: `required` for a hosted key or token, `optional` for a user's own server, `none`

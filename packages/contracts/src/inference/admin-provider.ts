@@ -52,10 +52,11 @@ export type AdminProviderPatch = z.infer<typeof adminProviderPatchSchema>;
 
 /** One admin row as the Admin pane lists it. `originUserId` is the admin who added it, `null` once that account is
  *  gone; `connectionCount` is how many connections, across every user, name the row. */
-export const adminProviderViewSchema = z.strictObject({
+const adminProviderViewObjectSchema = z.strictObject({
   provider: providerDefSchema,
   originUserId: brandedId("UserId").nullable(),
   createdAt: z.int().nonnegative(),
   connectionCount: z.int().nonnegative(),
 });
-export type AdminProviderView = z.infer<typeof adminProviderViewSchema>;
+export interface AdminProviderView extends z.output<typeof adminProviderViewObjectSchema> {}
+export const adminProviderViewSchema: z.ZodType<AdminProviderView> = adminProviderViewObjectSchema;

@@ -1,7 +1,7 @@
 // @subject packages/ui/src/primitives/sortable/variants.ts
 // The prompt rack at 200% text on a phone: each row's stacked grip sits nearer its own row than the row above it.
 
-import { presetDetailSchema } from "@orb/contracts/preset";
+import { presetSummarySchema } from "@orb/contracts/preset";
 import { boxOf, setRootFontScale } from "@orb/testkit/browser/spec";
 import { channelName, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -32,7 +32,7 @@ test("at 200% text on a phone each rack grip is nearer its own row than the row 
     throw new Error("The committed corpus omitted the preset library");
   }
   await using root = await createCorpusHarness();
-  const presetId = presetDetailSchema.shape.id.parse(library.reads.presetDetail.output.id);
+  const presetId = presetSummarySchema.shape.id.parse(library.reads.presetDetail.output.id);
   await routeTrpc(page, serveCorpusProcedures(await root.internalCallerFor(root.ownerId), PROCEDURES));
   await mount<typeof PresetListLifetimeStory>(STORY, { presetId });
   await page.getByRole("tab", { name: PRESET_EDITOR_VIEW_LABELS.prompt, exact: true }).click();

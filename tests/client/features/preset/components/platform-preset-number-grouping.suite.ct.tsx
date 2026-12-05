@@ -1,6 +1,6 @@
 // A preset knob (PRESET_NUMBER_FORMAT) keeps the whole number when grouped digits are typed, and a decimal alone.
 import { MAX_CONTEXT_NAME } from "@orb/client/lib";
-import { presetDetailSchema } from "@orb/contracts/preset";
+import { presetSummarySchema } from "@orb/contracts/preset";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
@@ -23,7 +23,7 @@ for (const { locale, grouped, decimal, point, shown } of LOCALES) {
         throw new Error("The committed corpus omitted the preset library");
       }
       await using root = await createCorpusHarness();
-      const presetId = presetDetailSchema.shape.id.parse(library.reads.presetDetail.output.id);
+      const presetId = presetSummarySchema.shape.id.parse(library.reads.presetDetail.output.id);
       await routeTrpc(
         page,
         serveCorpusProcedures(await root.internalCallerFor(root.ownerId), [

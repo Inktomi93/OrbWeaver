@@ -93,11 +93,11 @@ export interface PluginBundleReview {
   readonly widening: PluginReachWidening | null;
 }
 
-export const pluginBundleReviewSchema = z.strictObject({
+export const pluginBundleReviewSchema: z.ZodType<PluginBundleReview> = z.strictObject({
   manifest: pluginManifestSchema,
   installed: pluginViewSchema.nullable(),
   widening: pluginReachWideningSchema.nullable(),
-}) satisfies z.ZodType<PluginBundleReview>;
+});
 
 /** One registered UI surface as the CALLER's client renders it (`listSurfaces`): the
  *  serializable registration meta (id/anchor/title/tier/spec — the `onAction` handle stays server-side) plus the

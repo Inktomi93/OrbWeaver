@@ -31,7 +31,7 @@ export interface PluginGitPreview {
   readonly sourceCommit: string;
 }
 
-export const pluginGitPreviewSchema = z.strictObject({ manifest: pluginManifestSchema, sourceCommit: z.string() }) satisfies z.ZodType<PluginGitPreview>;
+export const pluginGitPreviewSchema: z.ZodType<PluginGitPreview> = z.strictObject({ manifest: pluginManifestSchema, sourceCommit: z.string() });
 
 /** A URL consent preview binds the displayed manifest to the complete fetched zip. */
 export interface PluginUrlPreview {
@@ -39,10 +39,10 @@ export interface PluginUrlPreview {
   readonly bundleHash: PluginBundleHash;
 }
 
-export const pluginUrlPreviewSchema = z.strictObject({
+export const pluginUrlPreviewSchema: z.ZodType<PluginUrlPreview> = z.strictObject({
   manifest: pluginManifestSchema,
   bundleHash: pluginBundleHashSchema,
-}) satisfies z.ZodType<PluginUrlPreview>;
+});
 
 /** Bytes served to an isolated frame after current ownership, consent, residency, path and MIME checks. */
 export interface PluginFrameAsset {

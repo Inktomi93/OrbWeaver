@@ -1,5 +1,5 @@
 // The replay lifetime field shows its whole placeholder: a numeric field is narrow, so its empty hint must fit the box.
-import { presetDetailSchema } from "@orb/contracts/preset";
+import { presetSummarySchema } from "@orb/contracts/preset";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
@@ -18,7 +18,7 @@ for (const coarse of [false, true]) {
         throw new Error("The committed corpus omitted the preset library");
       }
       await using root = await createCorpusHarness();
-      const presetId = presetDetailSchema.shape.id.parse(library.reads.presetDetail.output.id);
+      const presetId = presetSummarySchema.shape.id.parse(library.reads.presetDetail.output.id);
       await routeTrpc(
         page,
         serveCorpusProcedures(await root.internalCallerFor(root.ownerId), [

@@ -188,11 +188,11 @@ const buddyRulePresetProposalViewSchema = z.strictObject({
  *  name and description, the trigger and the arms — so the one card renders all three without knowing the mode. */
 export type BuddyRuleProposalView = BuddyRuleCreateProposal | BuddyRuleEditProposal | BuddyRulePresetProposalView;
 
-export const buddyRuleProposalViewSchema = z.union([
+export const buddyRuleProposalViewSchema: z.ZodType<BuddyRuleProposalView> = z.union([
   buddyRuleCreateProposalSchema,
   buddyRuleEditProposalSchema,
   buddyRulePresetProposalViewSchema,
-]) satisfies z.ZodType<BuddyRuleProposalView>;
+]);
 
 /** Every field a rule proposal may carry. The editable half is DERIVED from `automationRuleEditableSchema`, so a
  *  field added there is described without a second spelling. */

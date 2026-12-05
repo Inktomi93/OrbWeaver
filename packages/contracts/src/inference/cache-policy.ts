@@ -3,7 +3,7 @@ import { responseCacheControlSchema, responseCacheTtlSchema } from "../preset/re
 import { modelIdSchema } from "./model-schema.ts";
 import { PROMPT_CACHE_FORMATS, PROMPT_CACHE_RETENTIONS, PROMPT_CACHE_TTLS, promptCacheSettingsSchema } from "./prompt-cache.ts";
 import { DIALECTS } from "./provider-schema.ts";
-import { resolvedConnectionViewSchema } from "./resolved.ts";
+import type { ResolvedConnectionView } from "./resolved.ts";
 import { wireSchema } from "./wires.ts";
 
 const PREFIX_CACHE_ACTIONS = ["none", "markers", "automatic-request"] as const;
@@ -22,8 +22,9 @@ export const cachePolicyContextSchema = z.strictObject({
 export type CachePolicyContext = z.infer<typeof cachePolicyContextSchema>;
 
 // Internal capability port: the public resolved view remains unchanged.
-const resolvedCacheConnectionViewSchema = resolvedConnectionViewSchema.extend({ cacheContext: cachePolicyContextSchema });
-export type ResolvedCacheConnectionView = z.infer<typeof resolvedCacheConnectionViewSchema>;
+export interface ResolvedCacheConnectionView extends ResolvedConnectionView {
+  readonly cacheContext: CachePolicyContext;
+}
 
 const prefixCacheSchemas = {
   none: z.strictObject({
