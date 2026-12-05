@@ -1,9 +1,9 @@
 // Whose daemon catalog a read is answered from (D372): the owner and the one key it lists under, a subscription token or
 // an API key. A held success, a held failure or a stored snapshot of one key never answers another key's read, the same
-// owner's or another's, and a replaced key's listing goes with that key even while its runtime directory stays shared.
+// owner's or another's, and a replaced key's listing goes with that key even while its runtime directory stays shared. A
+// warm that read the key's old secret stores nothing once the key holds another.
 // The scripted executable answers per credential, so each case reads which key's answer a listing or a resolve carries.
-// The shipped and the rebuilt package run the same cases; each suite passes its own root builder.
-import type { AgentSdkAuth, ModelListing } from "@orb/contracts/inference";
+import type { AgentSdkAuth, ConnectionView, ModelListing } from "@orb/contracts/inference";
 import { declaredCapabilitySchema } from "@orb/contracts/inference";
 import { ANTHROPIC_API_KEY_ENV, CLAUDE_OAUTH_TOKEN_ENV } from "@orb/contracts/preset";
 import type { UserCredentialId, UserId } from "@orb/kit/ids";
@@ -13,6 +13,7 @@ import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { freshDb, physicalSdkScenario } from "@orb/testkit/node/composed";
 import type { SdkScriptSpawn } from "@orb/testkit/node/helpers";
 import { SECRET_BOX_TEST_KEY } from "@orb/testkit/node/helpers";
+import { vi } from "vitest";
 import type { RootFor } from "./child-credential.fixtures.ts";
 
 // Synthetic secrets of no real shape: the scripted executable picks its answer by exactly these values.
@@ -61,12 +62,10 @@ async function draftListing(root: ServerTestHarness, key: OwnedKey): Promise<Mod
   });
 }
 
-/** The model a turn on a new connection of this key sends: the daemon alias read through the catalog that key answered,
- *  or the alias itself when the catalog read holds no row for it. */
-async function resolvedModel(root: ServerTestHarness, key: OwnedKey, model: string): Promise<string> {
-  const principal = await root.principalFor(key.ownerId);
-  const connection = await root.services.connection.create({
-    principal,
+/** A new connection of this key on the daemon alias `model`. */
+async function connectionOn(root: ServerTestHarness, key: OwnedKey, model: string): Promise<ConnectionView> {
+  return await root.services.connection.create({
+    principal: await root.principalFor(key.ownerId),
     providerId: builtinAgentSdkRow(key.auth).id,
     credentialId: key.credentialId,
     baseUrl: null,
@@ -74,8 +73,18 @@ async function resolvedModel(root: ServerTestHarness, key: OwnedKey, model: stri
     allowBackground: true,
     declared: declaredCapabilitySchema.parse({ kind: "generation", generation: { input: ["text"] } }),
   });
+}
+
+/** The model a turn on the connection sends: the daemon alias read through the catalog its key answered, or the alias
+ *  itself when the catalog read holds no row for it. */
+async function modelResolvedOn(root: ServerTestHarness, connection: ConnectionView): Promise<string> {
+  const principal = await root.principalFor(connection.ownerId);
   const { resolved } = await root.app.runtime.resolve({ signal: new AbortController().signal, principal, task: "chat", connectionId: connection.id });
   return resolved.model;
+}
+
+async function resolvedModel(root: ServerTestHarness, key: OwnedKey, model: string): Promise<string> {
+  return await modelResolvedOn(root, await connectionOn(root, key, model));
 }
 
 /** Two owners on two API keys: each listing and each resolve reads the answer of the owner's own key. */
@@ -328,4 +337,61 @@ export async function replacedSharedTokenListsAfresh(rootFor: RootFor): Promise<
   // A resolve warms through the held catalog, unlike a listing, so only the replace's release makes it ask the new secret.
   expect(await resolvedModel(root, token, "opus")).toBe("claude-opus-4-1");
   expect(await draftListing(root, token)).toMatchObject({ listed: true, models: [{ id: "opus" }] });
+}
+
+/** A resolve warm that read the key's secret just before a replace rotated it, and lists after the replace released the
+ *  key's catalog, holds and stores nothing of the old secret's answer: the next resolve and listing ask the new secret. */
+export async function warmReadBeforeReplaceStoresNothing(rootFor: RootFor): Promise<void> {
+  await using first = physicalSdkScenario({ models: FIRST_MODELS });
+  await using second = physicalSdkScenario({ models: SECOND_MODELS });
+  const sdkSpawn = perCredentialSpawn(
+    new Map([
+      [FIRST_SECRET, first.spawn],
+      [SECOND_SECRET, second.spawn],
+    ]),
+  );
+  await using root = await rootFor({ secretBoxKey: SECRET_BOX_TEST_KEY, sdkSpawn, startJobs: false });
+  const principal = await root.principalFor(root.ownerId);
+  const key = await savedKey(root, root.ownerId, "apiKey", FIRST_SECRET);
+  const connection = await connectionOn(root, key, "opus");
+  const { credentials } = root.services;
+  const resolveSaved = credentials.resolve;
+  const oldSecretSpawns = first.environments.length;
+  // The resolve's read of the key returns the old secret only once the replace has rotated the key and released its
+  // catalog, so the warm that lists with it starts after the release.
+  using interleave = vi.spyOn(credentials, "resolve").mockImplementationOnce(async (params) => {
+    const old = await resolveSaved(params);
+    await credentials.replace({ principal, credentialId: key.credentialId, key: SECOND_SECRET });
+    return old;
+  });
+
+  expect(await modelResolvedOn(root, connection)).toBe("opus");
+  // Positive control: the replace ran inside the resolve, and the warm after it listed with the old secret.
+  expect(interleave).toHaveBeenCalled();
+  expect(first.environments.length).toBe(oldSecretSpawns + 1);
+  expect(await storedCatalogRowsOf(root, key)).toEqual([]);
+
+  expect(await modelResolvedOn(root, connection)).toBe("claude-opus-4-1");
+  expect((await storedCatalogRowsOf(root, key)).length).toBe(1);
+  expect(await draftListing(root, key)).toMatchObject({ listed: true, models: [{ id: "opus" }] });
+}
+
+/** The control: a resolve warm with no replace beside it holds and stores the key's answer. */
+export async function warmWithoutReplaceStores(rootFor: RootFor): Promise<void> {
+  await using first = physicalSdkScenario({ models: FIRST_MODELS });
+  await using root = await rootFor({
+    secretBoxKey: SECRET_BOX_TEST_KEY,
+    sdkSpawn: perCredentialSpawn(new Map([[FIRST_SECRET, first.spawn]])),
+    startJobs: false,
+  });
+  const key = await savedKey(root, root.ownerId, "apiKey", FIRST_SECRET);
+  const connection = await connectionOn(root, key, "sonnet");
+  expect(await storedCatalogRowsOf(root, key)).toEqual([]);
+
+  expect(await modelResolvedOn(root, connection)).toBe("claude-sonnet-4-5");
+  expect((await storedCatalogRowsOf(root, key)).length).toBe(1);
+  // The held answer serves the next resolve without asking the daemon again.
+  const spawns = first.environments.length;
+  expect(await modelResolvedOn(root, connection)).toBe("claude-sonnet-4-5");
+  expect(first.environments.length).toBe(spawns);
 }

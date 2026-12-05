@@ -21,6 +21,8 @@ import {
   replacedKeyListsAfresh,
   replacedKeySnapshotDoesNotOutliveRestart,
   replacedSharedTokenListsAfresh,
+  warmReadBeforeReplaceStoresNothing,
+  warmWithoutReplaceStores,
 } from "./catalog-tenancy.fixtures.ts";
 
 // A synthetic token of the real shape: the controlled daemon must see and redact exactly this value, so it cannot be an env read.
@@ -120,7 +122,7 @@ test("native catalog error prose remains readable, markup-free, control-free and
   expect(listing.reason.length).toBeLessThan(600);
 });
 
-// The tenancy cases are shared with the shipped package (catalog-tenancy.fixtures.ts owns them).
+// catalog-tenancy.fixtures.ts owns the tenancy cases.
 test("two owners on two keys each list and resolve from their own key's catalog", async () => {
   await expect(ownersSeeTheirOwnCatalog(createServerHarness)).resolves.toBeUndefined();
 });
@@ -167,4 +169,12 @@ test("one owner's refused subscription token never lists as healthy on the owner
 
 test("replacing a subscription token clears its cached listing while another token shares the directory", async () => {
   await expect(replacedSharedTokenListsAfresh(createServerHarness)).resolves.toBeUndefined();
+});
+
+test("a resolve warm that read a key's secret before a replace stores nothing for the old secret", async () => {
+  await expect(warmReadBeforeReplaceStoresNothing(createServerHarness)).resolves.toBeUndefined();
+});
+
+test("a resolve warm with no replace beside it stores the key's answer", async () => {
+  await expect(warmWithoutReplaceStores(createServerHarness)).resolves.toBeUndefined();
 });
