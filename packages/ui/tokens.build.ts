@@ -27,6 +27,8 @@ import {
   toneSeedResets,
 } from "./tokens.tones.ts";
 
+export type { GeneratedCssValue } from "./token-contract.ts";
+
 const HERE = dirname(fileURLToPath(import.meta.url));
 const THEME_CSS = join(HERE, TOKEN_ARTIFACT_PATHS.themeCss);
 const TOKENS_TS = join(HERE, TOKEN_ARTIFACT_PATHS.tokensTs);

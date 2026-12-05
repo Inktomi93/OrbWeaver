@@ -175,7 +175,7 @@ function parseKeepsake(answer: string): Keepsake | null {
     const prompt = isRecord(parsed) && typeof parsed["imagePrompt"] === "string" ? parsed["imagePrompt"].trim().slice(0, PROMPT_MAX_CHARS) : "";
     return title.length > 0 && prompt.length > 0 ? { title, prompt } : null;
   } catch (error) {
-    // Only a malformed stored value answers null; any other fault is a bug that must surface.
+    // Only a model answer that is not JSON answers null; any other fault is a bug that must surface.
     if (!(error instanceof SyntaxError)) {
       throw error;
     }

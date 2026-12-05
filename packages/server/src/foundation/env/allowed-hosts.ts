@@ -78,3 +78,5 @@ export function allowedHostsEntryRefusal(entry: string): string {
     "localhost and IP addresses are always allowed and need no entry."
   );
 }
+
+export type { AllowedHostsInput } from "./contract.ts";

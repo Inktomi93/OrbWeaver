@@ -30,9 +30,10 @@ boundaries are physics, not policy.
    outside `src` is outside this rule. Dep-cruiser `package-parent-climb` refuses a deeper
    climb, and `package-subpath-crossing` refuses a subpath import into another module's internals.
    A consumer imports a type from its home. Only a door forwards a type: a module's `index.ts`, a file directly under
-   a grouping directory, or a file the package's `exports` map names. A door below a package root never forwards
-   another workspace package's type, so a server domain's `contract/` is no door for an `@orb/contracts` type and its
-   consumers import that type from `@orb/contracts`. `orb/no-type-forward` refuses a forward outside these doors.
+   `src` or under a grouping directory, or a file the package's `exports` map names. A door below a package root never
+   forwards another workspace package's type. A server domain's `contract/` is therefore no door for an `@orb/contracts`
+   type, and its consumers import that type from `@orb/contracts`. D327 keeps the foundation env policy modules'
+   reexports of their contract module. `orb/no-type-forward` refuses a forward outside these doors.
 3. **Name by role; no `_` junk drawers.** Folders are named for what they are (`foundation`, `infra`,
    `primitives`, `contract`, `query`, `http`). Only the `@orb/kit` package is called `kit`; a package-local
    helper folder is named by its role. There is **no `_shared` services drawer** — cross-feature *services*

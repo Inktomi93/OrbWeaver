@@ -803,11 +803,14 @@ const CHILD_ENV_SYNTAX = {
 const SERVER_SYNTAX = [...SERVER_BASE_SYNTAX, CHILD_ENV_SYNTAX];
 // One home per type: only a door forwards a type. Knip keeps a dead `export type { X } from` alive whenever a used
 // export of the same file names `X`, so a forward outside a door is a second door no other check judges. Each spelling
-// of a type forward with a source is refused: the declaration, a type star and a `type` specifier.
+// of a type forward is refused: the declaration, a type star, a `type` specifier, and an export of a type import.
 // The doors that may forward a type: a module's index file and each file that is a module of its own. A package root,
 // a file its exports map names, may also forward another workspace package's type; a door below it may not (Core-0 §1.2).
 const MODULE_DOORS = moduleDoorGlobs();
 const PACKAGE_ROOT_DOORS = packageRootDoors(ROOT);
+// D327: each foundation env policy module keeps type-only reexports of its own contract module's declarations.
+const FOUNDATION_ENV_POLICY_MODULES = ["allowed-hosts", "bind", "diagnostics", "fallback-peers"].map((name) => `packages/server/src/foundation/env/${name}.ts`);
+const FOUNDATION_ENV_CONTRACT = "./contract.ts";
 const PACKAGE_SOURCES = [
   ...rootSources("@server", "@inference", "@workbench", "@db", "@client", "@kit", "@contracts", "@ui", "@default-content", "@showcase", "@plugin-toolchain"),
   "packages/*/*.{ts,tsx}",
@@ -2717,6 +2720,7 @@ export default [
     rules: { "orb/no-blind-catch": "error" },
   },
   { files: PACKAGE_SOURCES, ignores: [...MODULE_DOORS, ...PACKAGE_ROOT_DOORS], plugins: { orb: localPlugin }, rules: { "orb/no-type-forward": "error" } },
+  { files: FOUNDATION_ENV_POLICY_MODULES, rules: { "orb/no-type-forward": ["error", { contractHome: FOUNDATION_ENV_CONTRACT }] } },
   {
     files: MODULE_DOORS,
     ignores: PACKAGE_ROOT_DOORS,

@@ -219,7 +219,21 @@ function resolveAlias(checker: ts.TypeChecker, symbol: ts.Symbol | undefined): t
   return symbol !== undefined && (symbol.flags & ts.SymbolFlags.Alias) !== 0 ? checker.getAliasedSymbol(symbol) : symbol;
 }
 
-// A property keyed by a house brand mark: a `declare const` symbol this program declares. The mark has no runtime value,
+// A declaration with no runtime value: in a declaration file, or under a `declare` modifier on itself or on an
+// enclosing declaration, which covers a mark inside `declare global` as well as a top-level `declare const`.
+function isAmbient(declaration: ts.Node): boolean {
+  if (declaration.getSourceFile().isDeclarationFile) {
+    return true;
+  }
+  for (let node: ts.Node = declaration; !ts.isSourceFile(node); node = node.parent) {
+    if (ts.canHaveModifiers(node) && (ts.getModifiers(node) ?? []).some((modifier) => modifier.kind === ts.SyntaxKind.DeclareKeyword)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// A property keyed by a house brand mark: a `declare const` unique symbol this program declares. The mark has no runtime value,
 // so no value carries it by accident; a well-known symbol (`[Symbol.iterator]`, `[Symbol.dispose]`), a library's symbol
 // and a real `Symbol()` value key members that real values carry.
 function isBrandMarkKeyed(program: ts.Program, checker: ts.TypeChecker, property: ts.Symbol): boolean {
@@ -227,15 +241,18 @@ function isBrandMarkKeyed(program: ts.Program, checker: ts.TypeChecker, property
   if (name === undefined || !ts.isComputedPropertyName(name) || !ts.isIdentifier(name.expression)) {
     return false;
   }
-  const declarations = resolveAlias(checker, checker.getSymbolAtLocation(name.expression))?.declarations ?? [];
+  const mark = resolveAlias(checker, checker.getSymbolAtLocation(name.expression));
+  const declarations = mark?.declarations ?? [];
   return (
+    mark !== undefined &&
+    // biome-ignore lint/suspicious/noBitwiseOperators: TypeScript TypeFlags is a compiler-owned bitfield.
+    (checker.getTypeOfSymbolAtLocation(mark, name.expression).flags & ts.TypeFlags.UniqueESSymbol) !== 0 &&
     declarations.length > 0 &&
     declarations.every((declaration) => {
       const file = declaration.getSourceFile();
       return (
         ts.isVariableDeclaration(declaration) &&
-        // biome-ignore lint/suspicious/noBitwiseOperators: TypeScript ModifierFlags is a compiler-owned bitfield.
-        (ts.getCombinedModifierFlags(declaration) & ts.ModifierFlags.Ambient) !== 0 &&
+        isAmbient(declaration) &&
         !(program.isSourceFileDefaultLibrary(file) || program.isSourceFileFromExternalLibrary(file))
       );
     })

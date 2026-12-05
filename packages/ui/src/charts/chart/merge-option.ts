@@ -1,8 +1,7 @@
 // The pure option-merge logic behind <Chart> (split out so it's unit-testable without mounting a
 // live ECharts instance — CT can't read a mounted instance's methods back across the Playwright
 // component-test RPC boundary, so the reduced-motion/aria wiring is proven here instead).
-import type { EChartsOption as OrbChartOption } from "echarts";
-
+import type { EChartsOption } from "echarts";
 import type { ChartColors } from "./use-chart-theme.ts";
 
 /** Shared axis-label bounds, independent from ECharts runtime registration. */
@@ -28,7 +27,7 @@ export interface MergeChartOptionParams {
  * overridable when `reducedMotion` is true; otherwise the caller's `option.animation` is honored,
  * defaulting to `true`).
  */
-export function mergeChartOption(option: OrbChartOption, { label, reducedMotion }: MergeChartOptionParams): OrbChartOption {
+export function mergeChartOption(option: EChartsOption, { label, reducedMotion }: MergeChartOptionParams): EChartsOption {
   return {
     aria: { enabled: true, decal: { show: false }, label: { description: label } },
     ...option,

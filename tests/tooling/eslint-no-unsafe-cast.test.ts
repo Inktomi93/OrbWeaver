@@ -71,7 +71,7 @@ const homes = {
 };
 const mintHomes = { [MINT_FILE]: "the probe id module owns the probe id's validation" };
 
-function lint(root: string, file: string, source: string): readonly string[] {
+function lint(root: string, file: string, source: string, library?: { readonly name: string; readonly declarations: string }): readonly string[] {
   const options: ts.CompilerOptions = {
     strict: true,
     target: ts.ScriptTarget.ESNext,
@@ -90,6 +90,12 @@ function lint(root: string, file: string, source: string): readonly string[] {
   ] as const) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), body);
+  }
+  if (library !== undefined) {
+    const home = join(root, "node_modules", library.name);
+    mkdirSync(home, { recursive: true });
+    writeFileSync(join(home, "package.json"), JSON.stringify({ name: library.name, types: "index.d.ts" }));
+    writeFileSync(join(home, "index.d.ts"), library.declarations);
   }
   const program = ts.createProgram({ rootNames: [KIT, CONTRACT, ROWS, file].map((path) => join(root, path)), options });
   const found = new Linter({ cwd: root }).verify(
@@ -222,6 +228,22 @@ test.for([
     found: null,
   },
   {
+    name: "a member keyed by an ambient string constant, which names a plain property",
+    source: 'declare const k: "label";\ndeclare const shape: Shape;\nexport const a = shape as Shape & { readonly [k]: string };',
+    found: null,
+  },
+  {
+    name: "a member keyed by an ambient number constant, which names a plain property",
+    source: "declare const k: 7;\ndeclare const shape: Shape;\nexport const a = shape as Shape & { readonly [k]: string };",
+    found: null,
+  },
+  {
+    name: "a plain value made a brand by a mark declared in the global scope",
+    source:
+      "declare global {\n  const globalMark: unique symbol;\n}\ndeclare const shape: Shape;\nexport const a = shape as Shape & { readonly [globalMark]: true };",
+    found: "plain value named as a brand",
+  },
+  {
     name: "an intersection with a named member, which is no brand",
     source: "type Tagged = Shape & { readonly label: string };\ndeclare const shape: Shape;\nexport const a = shape as Tagged;",
     found: null,
@@ -294,4 +316,11 @@ test("a nested copy of a trusted path cannot cast or mint", ({ scratch }) => {
   const casts = lint(scratch, `copy/${HOME_FILE}`, "export const a = boundary as ProbeView;");
   const mints = lint(scratch, `copy/${MINT_FILE}`, "export const a = castId<ProbeId>(raw);");
   expect([casts, mints]).toEqual([[expect.stringContaining("contract, row or branded")], [expect.stringContaining("plain string named as a brand")]]);
+});
+
+test("a member keyed by a library's declared symbol is no brand mark: values the library makes carry it", ({ scratch }) => {
+  const library = { name: "probe-library", declarations: "export declare const entityKind: unique symbol;" };
+  const source =
+    'import { entityKind } from "probe-library";\ndeclare const shape: Shape;\nexport const a = shape as Shape & { readonly [entityKind]: string };';
+  expect(lint(scratch, FILE, source, library)).toEqual([]);
 });
