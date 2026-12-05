@@ -208,9 +208,10 @@ function AvailableConnectionEditorBody({
   const declared = connection.declared;
   const imageSwitch = imageInputSwitch(capabilityView.capability, declared, capabilityView.baseline);
   const busy = update.isPending;
-  // The editor takes focus as a whole on arrival: the header's Back is DetailHeader's own, so it has no ref to take it.
+  // The editor takes focus as a whole on arrival: the header's Back is DetailHeader's own, so it has no ref to take it. A
+  // door that names a fact has already focused that row, and this effect runs after the row's, so it stands down.
   const rootRef = useRef<HTMLDivElement>(null);
-  useFocusOnSwap(rootRef);
+  useFocusOnSwap(rootRef, arrivalFact === undefined);
 
   // A patch to an identity field of the user's embedder can rebuild their index, so the server is asked first; any other
   // field is written straight through. A fact row's Override or Reset button goes away with the change, so focus returns

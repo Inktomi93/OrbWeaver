@@ -40,7 +40,7 @@ for (const regime of REGIMES) {
   test.describe(regime.name, () => {
     test.use({ viewport: regime.viewport, isMobile: regime.coarse, hasTouch: regime.coarse });
     for (const unavailable of [false, true]) {
-      test(`${unavailable ? "unavailable" : "available"} connection keeps Back and Done contained and returns keyboard focus to its row`, async ({
+      test(`${unavailable ? "unavailable" : "available"} connection keeps Back contained and returns keyboard focus to its row`, async ({
         mount,
         page,
       }, testInfo) => {
@@ -109,23 +109,21 @@ for (const regime of REGIMES) {
         const opener = page.locator('[data-slot="list-row-body"]').filter({ hasText: LABEL });
         await opener.click();
         const back = page.getByRole("button", { name: sectionBackName(CONNECTIONS_GROUP_LABEL), exact: true });
-        const done = page.getByRole("button", { name: DIALOG_VERBS.done, exact: true });
         const editor = page.locator(`[data-slot="${unavailable ? "connection-editor-unavailable" : "connection-editor"}"]`);
         await expect(editor).toBeFocused();
         await expect(editor.getByRole("heading", { level: 2, name: LABEL, exact: true })).toHaveCount(1);
         await page.keyboard.press("Tab");
         await expect(back).toBeFocused();
-        await page.keyboard.press("Tab");
-        await expect(done).toBeFocused();
+        await expect(page.getByRole("button", { name: DIALOG_VERBS.done, exact: true })).toHaveCount(0);
         const header = editor.locator('[data-slot="config-drill-header"]');
         await expect(header).toHaveCount(1);
-        const geometry = await actionGroupGeometry(header, [back, done]);
+        const geometry = await actionGroupGeometry(header, [back]);
         await testInfo.attach("actual-connection-header-boxes", {
           body: JSON.stringify({ connectionId: connection.id, unavailable, ...geometry }),
           contentType: "application/json",
         });
         expect(geometry.inlineOverflow).toBeLessThanOrEqual(1);
-        await expect(done).toBeInViewport({ ratio: 1 });
+        await expect(back).toBeInViewport({ ratio: 1 });
         await page.keyboard.press("Enter");
         await expect(back).toHaveCount(0);
         await expect(opener).toBeFocused();
