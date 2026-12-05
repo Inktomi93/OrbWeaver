@@ -4,7 +4,6 @@
 // The SDK is this backend's PRIVATE dep — it never leaks upward (D8). Registration of the wire is "the bundled
 // `claude` executable resolves" (`deps.env.claudeExecutable`), decided by the registry, not here.
 
-import type { SessionStore } from "@anthropic-ai/claude-agent-sdk";
 import { createSdkMcpServer, query, tool } from "@anthropic-ai/claude-agent-sdk";
 import type { AgentSdkModel, ModelCatalogEntry, ModelListing } from "@orb/contracts/inference";
 import { providerIdSchema } from "@orb/contracts/inference";
@@ -36,10 +35,6 @@ import { SessionCache } from "./session/index.ts";
 
 const CLAUDE_SUB_PROVIDER_ID = providerIdSchema.parse("claude-sub");
 
-function isSessionStore(value: unknown): value is SessionStore {
-  return value !== null && typeof value === "object" && "append" in value && "load" in value;
-}
-
 /** A daemon catalog row as a catalog entry: the alias, its display name and the daemon's own description of it. Nothing
  *  else about the model is known here. */
 export function agentSdkCatalogEntry(row: AgentSdkModel): ModelCatalogEntry {
@@ -47,7 +42,7 @@ export function agentSdkCatalogEntry(row: AgentSdkModel): ModelCatalogEntry {
 }
 
 export function createAgentSdkBackend(deps: AgentSdkBackendDeps): AgentSdkBackend {
-  const sessions = new SessionCache(deps.log, isSessionStore(deps.agentSdk.sessionStore) ? deps.agentSdk.sessionStore : undefined, deps.agentSdk.sessionWriter);
+  const sessions = new SessionCache(deps.log, deps.agentSdk.sessionStore, deps.agentSdk.sessionWriter);
   const normalizeImageBytes: NormalizeImageBytes = imageNormalizerFor(deps.imageToPng);
   const childEnv = (connection: SpawnIdentity, overrides?: ClaudeRuntimeOverrides): Record<string, string | undefined> => {
     const { credential, scope } = claudeChildCredential(connection);
@@ -128,5 +123,3 @@ export function createAgentToolServer(opts: { readonly name: string; readonly ve
   );
   return createSdkMcpServer({ name: opts.name, version: opts.version, tools: sdkTools });
 }
-
-export type { AgentSdkBackend, AgentSdkBackendDeps, AgentToolSpec } from "#src/contract/agent-sdk-backend.ts";

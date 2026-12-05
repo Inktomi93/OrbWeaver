@@ -4,12 +4,13 @@
 // list yields (an id, maybe a display name and a window, nothing else). Shared by every backend's `listModels`
 // and the runtime's catalog read.
 
+import type { CredentialHealth } from "@orb/contracts/credentials";
 import type { ModelCatalogEntry, ModelListing } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
-import type { ProviderScrubSet } from "#contract";
+import type { DiagnosticRequestCommon, ProviderScrubSet } from "#contract";
 import { ProviderError } from "#contract";
 import { judgesTheKey } from "../http/error-classify.ts";
-import { sanitizeApiError } from "../http/sanitize.ts";
+import { resolvedScrubSet, sanitizeApiError } from "../http/sanitize.ts";
 import { redactSecretsFromText } from "./openai-body.ts";
 
 const NO_MODELS_LISTED = "the provider listed no models";
@@ -58,4 +59,20 @@ export function scrubbedReason(err: unknown, secrets: ProviderScrubSet): string 
 export function failedListing(err: unknown, secrets: ProviderScrubSet, forbiddenIsNotCredentialVerdict = false): ModelListing {
   const keyRefused = err instanceof ProviderError && judgesTheKey(err, forbiddenIsNotCredentialVerdict);
   return { listed: false, reason: scrubbedReason(err, secrets), ...(keyRefused ? { keyRefused } : {}) };
+}
+
+/** Credential health by one authenticated model-list read. A refusal that judges the key ({@link judgesTheKey}, the
+ *  rule a chat turn strikes by) is `revoked`; any other failure is `unreachable`. The verdict is the typed failure,
+ *  never the error's prose: a 5xx body may quote another request's invalid key. */
+export async function credentialHealthOfList(req: DiagnosticRequestCommon, read: () => Promise<unknown>, now: () => number): Promise<CredentialHealth> {
+  const checkedAt = now();
+  const { connection } = req;
+  try {
+    await read();
+    return { status: "ok", checkedAt };
+  } catch (err) {
+    const reason = scrubbedReason(err, resolvedScrubSet(connection));
+    const revoked = err instanceof ProviderError && judgesTheKey(err, connection.features.forbiddenIsNotCredentialVerdict === true);
+    return { status: revoked ? "revoked" : "unreachable", checkedAt, reason };
+  }
 }

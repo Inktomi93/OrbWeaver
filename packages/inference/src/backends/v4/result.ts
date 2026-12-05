@@ -5,22 +5,17 @@
 
 import type { SharedV4ProviderMetadata, SharedV4Warning } from "@ai-sdk/provider";
 import type { ChatUsage, GenerationCapability, GenerationUsage, NestedUsage, ProviderId, ResolvedWarning } from "@orb/contracts/inference";
-import { cacheMinTokensOf, foldNestedUsage, foldTokenUsage, ratesFor } from "@orb/contracts/inference";
+import { cacheMinTokensOf, foldNestedUsage, foldTokenUsage, ratesFor, TOKENS_PER_MTOK } from "@orb/contracts/inference";
+import { isPlainObject } from "@orb/kit/guards";
 import type { ModelId } from "@orb/kit/ids";
 import { z } from "zod";
 import type { ChatEvent, ChatResult, ResolvedChatKnobs, ResolvedSampling } from "#contract";
-import { normalizeFinishReason } from "#contract";
+import { finishReasonOfV4 } from "#contract";
 import type { ProviderLogger } from "#src/contract/http.ts";
 import type { MeasuredCost, ResultContext, StreamDrain } from "#src/contract/v4.ts";
+import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { adjustedKnobOf } from "#src/plan/sampling.ts";
 import { systemFingerprintOf, variantProviderMetadataOf } from "../wire/provider-metadata.ts";
-
-const TOKENS_PER_MTOK = 1_000_000;
-const OPENROUTER_KEY = "openrouter";
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
 
 /** What OpenRouter puts on the V4 `usage.raw` beyond the SDK's typed mapping (measured 2026-09-20,
  *  `gen-1789884256-ZeulFgkGknjAbAgCKe1S`): the per-phase upstream split and the BYOK bit. Optional throughout —
@@ -101,8 +96,8 @@ export function measuredCostOf(
   providerMetadata: SharedV4ProviderMetadata | undefined,
   rawUsage: Readonly<Record<string, unknown>> | undefined,
 ): MeasuredCost | null {
-  const usage = providerMetadata?.[OPENROUTER_KEY]?.["usage"];
-  if (!isRecord(usage)) {
+  const usage = providerMetadata?.[PROVIDER_OPTIONS_KEY.openrouter]?.["usage"];
+  if (!isPlainObject(usage)) {
     return null;
   }
   const cost = reportedUsd.parse(usage["cost"]);
@@ -112,7 +107,7 @@ export function measuredCostOf(
   const details = usage["costDetails"];
   const raw = openRouterRawUsageSchema.safeParse(rawUsage);
   const upstreamCost =
-    reportedUsd.parse(isRecord(details) ? details["upstreamInferenceCost"] : undefined) ??
+    reportedUsd.parse(isPlainObject(details) ? details["upstreamInferenceCost"] : undefined) ??
     (raw.success ? raw.data.cost_details?.upstream_inference_cost : undefined);
   const byok = raw.success && raw.data.is_byok === true;
   if (byok && (upstreamCost === null || upstreamCost === undefined)) {
@@ -350,7 +345,7 @@ export function toChatResult(drain: StreamDrain, ctx: ResultContext): ChatResult
     stopReason: raw,
     terminalReason: null,
     // Surfaced calls ARE the finish signal on every wire (a tool-calling turn may terminate `stop`).
-    finishReason: toolCalls !== undefined ? "tool" : normalizeFinishReason(drain.finish.unified),
+    finishReason: toolCalls !== undefined ? "tool" : finishReasonOfV4(drain.finish.unified),
     ttftMs: ctx.firstDeltaAt !== undefined ? ctx.firstDeltaAt - ctx.startedAt : null,
     durationApiMs: ctx.now - ctx.startedAt,
     apiErrorStatus: null,
@@ -365,5 +360,3 @@ export function toChatResult(drain: StreamDrain, ctx: ResultContext): ChatResult
     rateLimit: ctx.rateLimit,
   };
 }
-
-export type { MeasuredCost, ResultContext } from "#src/contract/v4.ts";

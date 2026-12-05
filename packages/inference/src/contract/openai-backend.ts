@@ -1,3 +1,4 @@
+import type { JSONObject } from "@ai-sdk/provider";
 import type {
   BuddyStepRef,
   CachePolicy,
@@ -34,7 +35,7 @@ import type { WirePlan, WrapFetchArgs } from "./v4.ts";
 import type { NormalizeImageBytes } from "./wire.ts";
 
 export interface ShapeArgs {
-  readonly cacheMarkers?: ReadonlyMap<number, Record<string, unknown>> | undefined;
+  readonly cacheMarkers?: ReadonlyMap<number, JSONObject> | undefined;
   readonly cacheFormat?: PromptCacheFormat | undefined;
   readonly plan: WirePlan | null;
   readonly features: EndpointFeatures;
@@ -148,7 +149,7 @@ export interface TransportDeps {
 /** Everything one call needs the hooks to know. `plan` is null on the non-chat surfaces (no re-attach). */
 export interface ModelCall {
   readonly cachePolicy?: CachePolicy | undefined;
-  readonly cacheMarkers?: ReadonlyMap<number, Record<string, unknown>> | undefined;
+  readonly cacheMarkers?: ReadonlyMap<number, JSONObject> | undefined;
   readonly responseCache?: ResponseCacheControl | undefined;
   readonly responseCacheSettings?: ResponseCacheSettings | undefined;
   readonly translateResponse?: WrapFetchArgs["translateResponse"];

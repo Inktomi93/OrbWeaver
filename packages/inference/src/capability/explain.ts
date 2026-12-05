@@ -6,10 +6,8 @@
 
 import type { CapabilityBlockName, CapabilityFacts, LeafAttempt } from "@orb/contracts/inference";
 import { factsSchema, SOURCE_ROLES } from "@orb/contracts/inference";
-import type { CapabilityRecord, Fact, RecordLeaf } from "./record.ts";
+import type { AnyAttempt, CapabilityRecord, RecordLeaf } from "./record.ts";
 import { leavesOf } from "./record.ts";
-
-type AnyAttempt = Fact<unknown>["attempts"][number];
 
 function explainedAttempt(attempt: AnyAttempt, member: boolean): LeafAttempt<unknown> {
   const shown = {

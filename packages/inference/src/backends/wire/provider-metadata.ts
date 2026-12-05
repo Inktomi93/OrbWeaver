@@ -25,12 +25,15 @@
 // A provider that is none of these contributes NO sidecar — absence, never an empty arm, so "has provenance"
 // stays a real question about the row.
 
+import type { AnthropicMessageMetadata } from "@ai-sdk/anthropic";
+import type { OpenRouterUsageAccounting } from "@openrouter/ai-sdk-provider";
 import type { VariantProviderMetadata } from "@orb/contracts/chat";
 import { variantProviderMetadataSchema } from "@orb/contracts/chat";
 import type { ProviderId } from "@orb/contracts/inference";
 import { isPluginProviderId } from "@orb/contracts/inference";
 import { z } from "zod";
 import type { AgentSdkTurnFacts } from "#src/contract/wire.ts";
+import type { OpenRouterChatBag } from "./vendor-metadata-witness.ts";
 
 /** The registry ids with a first-party arm. Bound to the union by the returns below: misspell one and the
  *  constructed object stops matching `VariantProviderMetadata`, so `tsc` refuses a switch key that can never
@@ -40,22 +43,30 @@ const ANTHROPIC = "anthropic";
 const CLAUDE_SUB = "claude-sub";
 
 /** OpenRouter's bag, narrowed to the two facts no column holds. `nullish` throughout: the SDK omits the whole
- *  `usage` block on an endpoint with accounting off. */
+ *  `usage` block on an endpoint with accounting off. Each shape's keys are bound to the SDK type, so a field the SDK
+ *  renames fails `tsc`. */
 const openRouterBagSchema = z
   .object({
     provider: z.string().nullish(),
     usage: z
-      .object({ costDetails: z.object({ upstreamInferenceCost: z.number().nullish() }).strip().nullish() })
+      .object({
+        costDetails: z
+          .object({ upstreamInferenceCost: z.number().nullish() } satisfies Partial<
+            Record<keyof NonNullable<OpenRouterUsageAccounting["costDetails"]>, z.ZodType>
+          >)
+          .strip()
+          .nullish(),
+      } satisfies Partial<Record<keyof OpenRouterUsageAccounting, z.ZodType>>)
       .strip()
       .nullish(),
-  })
+  } satisfies Partial<Record<keyof OpenRouterChatBag, z.ZodType>>)
   .strip();
 
 /** The `reason` the API gives for a thinking block it dropped because the prefix before it changed. */
 const PREFIX_BINDING_MISMATCH = "prefix_binding_mismatch";
 
-/** Anthropic's bag. `usage` keeps the WIRE's own snake_cased keys (the SDK passes it through raw and loose), which
- *  is why they are spelled here and nowhere else in this package; `inputTransformations` is the SDK's own key. */
+/** Anthropic's bag. `usage` keeps the WIRE's own snake_cased keys (the SDK types it as a loose `JSONObject`), which
+ *  is why they are spelled here and nowhere else in this package; the bag's own keys are bound to the SDK type. */
 const anthropicBagSchema = z
   .object({
     usage: z
@@ -64,8 +75,17 @@ const anthropicBagSchema = z
       })
       .strip()
       .nullish(),
-    inputTransformations: z.array(z.object({ type: z.string(), path: z.string(), reason: z.string() }).strip()).nullish(),
-  })
+    inputTransformations: z
+      .array(
+        z
+          .object({ type: z.string(), path: z.string(), reason: z.string() } satisfies Record<
+            keyof NonNullable<AnthropicMessageMetadata["inputTransformations"]>[number],
+            z.ZodType
+          >)
+          .strip(),
+      )
+      .nullish(),
+  } satisfies Partial<Record<keyof AnthropicMessageMetadata, z.ZodType>>)
   .strip();
 
 /** The request paths of the thinking blocks the API dropped for a prefix mismatch (`thinking.block_binding` set
@@ -178,5 +198,3 @@ export function agentSdkVariantMetadata(providerId: ProviderId, facts: AgentSdkT
     ...(has(facts.servedModel) ? { servedModel: facts.servedModel } : {}),
   };
 }
-
-export type { AgentSdkTurnFacts } from "#src/contract/wire.ts";

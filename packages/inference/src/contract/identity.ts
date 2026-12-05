@@ -12,8 +12,6 @@ export type AgentSdkSessionId = Branded<"AgentSdkSessionId">;
 const foreignAgentSdkSessionId = brandedId("AgentSdkSessionId");
 export const agentSdkSessionIdSchema = z.uuid().transform((value) => foreignAgentSdkSessionId.parse(value)) satisfies z.ZodType<AgentSdkSessionId>;
 
-export type { RouteKey } from "@orb/contracts/inference";
-
 /** The route members a match names; a member it leaves out matches any route. A capability cell's `match` is one. */
 export type RouteMatch = { readonly [Member in keyof RouteKey]?: RouteKey[Member] | undefined };
 

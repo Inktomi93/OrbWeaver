@@ -82,5 +82,3 @@ export function turnAbortSignal(external: AbortSignal, idleWindowMs: number | un
 
   return { signal: controller.signal, reset, dispose };
 }
-
-export type { IdleAbort } from "#src/contract/http.ts";

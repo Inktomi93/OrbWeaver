@@ -42,5 +42,3 @@ export function createLocalLightPrefetch(deps: LocalLightPrefetchDeps): LocalLig
     },
   };
 }
-
-export type { LocalLightPrefetchDeps, LocalLightPrefetchHandle } from "#src/contract/local-light.ts";

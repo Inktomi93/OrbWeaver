@@ -130,7 +130,7 @@ test("a stated, a measured and a derived leaf each name the source that won it",
 
 test("a guessed window derives no input cap, and a server's guess stays a guess on the same source", () => {
   const curated = capabilityOverrideSchema.parse({ generation: { output: { maxTokens: { min: 1, max: CURATED_CAP } } }, derive: ["input-limit"] });
-  const advertised = { patch: { context: { window: CURATED_WINDOW } }, guesses: [WINDOW] };
+  const advertised = { kind: "generation" as const, patch: { context: { window: CURATED_WINDOW } }, guesses: [WINDOW] };
   const { record } = synthesizeCapability("generation", { curated: [curated], advertised, catalogRead: true });
   if (record.kind !== "generation") {
     throw new Error("a generation fold wrote another kind");
@@ -221,7 +221,7 @@ test("a guess a stage names on one member of a set leaves the other members and 
 });
 
 test("a stage that carries a guessed value through without naming it leaves the guess standing", () => {
-  const advertised = { patch: { context: { window: CURATED_WINDOW } }, guesses: [WINDOW] };
+  const advertised = { kind: "generation" as const, patch: { context: { window: CURATED_WINDOW } }, guesses: [WINDOW] };
   const { record } = synthesizeCapability("generation", { advertised, catalogRead: true });
   if (record.kind !== "generation") {
     throw new Error("a generation fold wrote another kind");
@@ -295,7 +295,7 @@ test("a stage cannot turn one kind's record into another kind", () => {
 });
 
 test("a patch value the leaf's own schema refuses never reaches the record", () => {
-  expect(() => synthesizeCapability("generation", { advertised: { patch: { context: { window: -1 } }, guesses: [] }, catalogRead: true })).toThrow(
-    /holds a value the leaf refuses/u,
-  );
+  expect(() =>
+    synthesizeCapability("generation", { advertised: { kind: "generation", patch: { context: { window: -1 } }, guesses: [] }, catalogRead: true }),
+  ).toThrow(/holds a value the leaf refuses/u);
 });

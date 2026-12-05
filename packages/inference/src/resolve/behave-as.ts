@@ -118,5 +118,3 @@ export function ownServerFeaturesRefused(registered: ProviderDef, connection: Us
   const declared = connection.declared?.features;
   return registered.metered && declared !== undefined ? OWN_SERVER_FEATURES.filter((key) => declared[key] !== undefined) : [];
 }
-
-export type { DetectCache } from "../contract/task-resolution.ts";

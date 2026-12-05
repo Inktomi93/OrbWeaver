@@ -1,6 +1,7 @@
 // Cache directive spelling and shared placement; the funnel owns activation, TTL and depth policy.
 // Conversational depth ignores within-turn tool exchanges and never moves authored prompt content.
 
+import type { JSONObject } from "@ai-sdk/provider";
 import type { CachePolicy, GenerationCapability, GenerationRead, PromptCacheTtl } from "@orb/contracts/inference";
 import { cacheMinTokensOf } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
@@ -232,7 +233,7 @@ export function placeExplicitCacheMarkers(args: {
   if (plan === null) {
     return NO_CACHE_MARKERS;
   }
-  const patches = new Map<number, { readonly cacheControl: AnthropicCacheDirective }>();
+  const patches = new Map<number, JSONObject>();
   let systemBlocks = 0;
   if (plan.cacheSystem && staticSystem.length > 0 && rows[0]?.role === SYSTEM_ROLE && rows[0].text !== staticSystem) {
     args.log?.emit("warn", "provider.cache_system_dynamic", {
@@ -266,5 +267,3 @@ export function placeExplicitCacheMarkers(args: {
   }
   return { patches, historyDepths, systemBlocks };
 }
-
-export type { CacheMarkerPlacement, CacheMarkerRow, ExplicitCachePlan, OpenRouterRouting } from "#src/contract/wire.ts";

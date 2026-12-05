@@ -135,5 +135,3 @@ export function createOpenAiCompatBackend(deps: OpenAiCompatBackendDeps): OpenAi
     },
   };
 }
-
-export type { OpenAiCompatBackend, OpenAiCompatBackendDeps } from "#src/contract/openai-backend.ts";

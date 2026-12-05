@@ -15,6 +15,7 @@ import { assertNever } from "#src/contract/errors.ts";
 import type { ImagesDeps, ModelCall } from "#src/contract/openai-backend.ts";
 import type { MeasuredCost } from "#src/contract/v4.ts";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
+import { BASE64, DATA_URL_RE } from "#src/contract/wire-vocabulary.ts";
 import type { ImagePlan, ImageReplyAccounting, OpenAiCompatImagePlan } from "#src/plan/media.ts";
 import { imageReplyAccounting, imageReplyOf, OPENAI_COMPAT_IMAGES, requireImagePlan, toImageUrl } from "#src/plan/media.ts";
 import { NO_CHAT_BODY } from "#src/plan/turns.ts";
@@ -26,7 +27,6 @@ import { generatedImageOf } from "../v4/stream.ts";
 import { imageModelFor, languageModelFor } from "./model.ts";
 
 const PNG_MEDIA = "image/png";
-const DATA_URL_RE = /^data:(?<mime>[^;,]+);base64,(?<data>.*)$/su;
 
 /** The reply's usage with its cost: OpenRouter's own cost when it reported one, nothing spent on a response-cache hit. */
 function imageUsage(accounting: ImageReplyAccounting, measured: MeasuredCost | null, responseCache: ResponseCache | undefined): GenerationUsage {
@@ -96,7 +96,7 @@ async function runImagesApi(
   });
   const reply = imageReplyOf(plan, {
     images: result.images.map(
-      (image): GeneratedImage => ({ url: undefined, base64: typeof image === "string" ? image : Buffer.from(image).toString("base64"), mediaType: PNG_MEDIA }),
+      (image): GeneratedImage => ({ url: undefined, base64: typeof image === "string" ? image : Buffer.from(image).toString(BASE64), mediaType: PNG_MEDIA }),
     ),
     label: call.label,
     model: req.connection.model,
@@ -201,5 +201,3 @@ export async function runOpenAiCompatGenerateImage(req: ImageGenerateRequest, de
     throw err instanceof ProviderError ? err : providerErrorFromHttp(err, label, resolvedScrubSet(connection));
   }
 }
-
-export type { ImagesDeps } from "#src/contract/openai-backend.ts";

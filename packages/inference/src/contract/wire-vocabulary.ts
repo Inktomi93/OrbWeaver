@@ -1,0 +1,33 @@
+// The vocabulary the wires share: the namespace each SDK provider files options and metadata under, the provenance
+// keys a part carries there, the openai-compatible body keys the planner and the body writer both spell, a witness
+// row's verdict, the data-URL shape and the content-filter finish.
+
+import type { LanguageModelV4FinishReason } from "@ai-sdk/provider";
+
+/** The `providerOptions` and `providerMetadata` namespace each SDK provider files under. */
+export const PROVIDER_OPTIONS_KEY = { anthropic: "anthropic", google: "google", openai: "openai", openrouter: "openrouter" } as const;
+
+/** The provenance keys a part carries inside its provider's namespace, in each converter's own spelling. */
+export const PART_PROVENANCE_KEY = { thoughtSignature: "thoughtSignature", reasoningDetails: "reasoning_details" } as const;
+
+/** The openai-compatible chat body keys the turns planner decides and the body writer spells. */
+export const CHAT_BODY_KEY = {
+  messages: "messages",
+  continueFinalMessage: "continue_final_message",
+  addGenerationPrompt: "add_generation_prompt",
+  chatTemplateKwargs: "chat_template_kwargs",
+} as const;
+
+/** A witness row's verdict: the field rides, or the wire drops or refuses it and says why after the prefix. */
+export const DROPPED_PREFIX = "dropped: ";
+export const REFUSED_PREFIX = "refused: ";
+export type DroppedVerdict = `${typeof DROPPED_PREFIX}${string}`;
+export type RefusedVerdict = `${typeof REFUSED_PREFIX}${string}`;
+export type Witness = "carried" | DroppedVerdict | RefusedVerdict;
+
+/** A base64 data URL: its media type and its payload. */
+export const DATA_URL_RE = /^data:(?<mime>[^;,]+);base64,(?<data>.*)$/su;
+export const BASE64 = "base64";
+
+/** The V4 finish a vendor's content block normalises to. */
+export const CONTENT_FILTER_FINISH = "content-filter" satisfies LanguageModelV4FinishReason["unified"];

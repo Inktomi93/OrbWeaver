@@ -1,4 +1,13 @@
-import type { AgentSdkModel, ModelCatalogEntry, ModelInfoApi, ProviderDef, ResolvedWarning, ResolveTaskParams, UserConnection } from "@orb/contracts/inference";
+import type {
+  AgentSdkModel,
+  ModelCatalogEntry,
+  ModelInfoApi,
+  ProviderDef,
+  ResolvedWarning,
+  ResolveTaskParams,
+  Task,
+  UserConnection,
+} from "@orb/contracts/inference";
 import type { UserCredentialId, UserId } from "@orb/kit/ids";
 import type { Mirror } from "./catalog.ts";
 import type { ProviderRegistry } from "./registry.ts";
@@ -16,7 +25,9 @@ export interface DetectCache {
 const FACTS_REACHES = ["held", "list", "full"] as const;
 export type FactsReach = (typeof FACTS_REACHES)[number];
 
-export type ResolveArgs = ResolveTaskParams & {
+/** One resolve's arguments; `T` carries the task the caller asked for through to {@link ResolveOutcome}. */
+export type ResolveArgs<T extends Task = Task> = ResolveTaskParams & {
+  readonly task: T;
   readonly signal: AbortSignal;
   /** A validated, uncommitted edit. Resolution still verifies the persisted row and its owner. */
   readonly previewConnection?: UserConnection | undefined;
@@ -61,7 +72,7 @@ export interface ResolverContext {
   readonly warmDetect: (connection: UserConnection, provider: ProviderDef, secret: string | null) => Promise<boolean>;
 }
 
-export interface ResolveOutcome {
-  readonly resolved: Resolved;
+export interface ResolveOutcome<T extends Task = Task> {
+  readonly resolved: Resolved<T>;
   readonly warnings: readonly ResolvedWarning[];
 }

@@ -178,5 +178,3 @@ export function scoreHiddenStates(head: StHead, hidden: Float32Array, dims: read
     return applyDense(head.score, normed)[0] ?? 0;
   });
 }
-
-export type { StHead } from "#src/contract/local-light.ts";

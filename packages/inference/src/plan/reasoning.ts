@@ -14,6 +14,7 @@ import {
   reasoningOffModeOf,
   reasoningReplayOf,
   survivesPrefixEdit,
+  WARNING_CODE,
   WIRES_ADDING_THINKING_BUDGET,
   WIRES_REQUIRING_OUTPUT_CAP,
 } from "@orb/contracts/inference";
@@ -36,14 +37,14 @@ import type {
   ReasoningTrait,
   ReasoningWord,
 } from "../contract/compose.ts";
-import { ANTHROPIC_EFFORTS, OPENROUTER_BUDGET_KEY } from "../contract/compose.ts";
+import { ANTHROPIC_EFFORTS, EFFORT_OFF, GOOGLE_THINKING_LEVEL, OPENROUTER_BUDGET_KEY } from "../contract/compose.ts";
 import type { ResolvedChatKnobs, ResolvedReasoning } from "../contract/resolve.ts";
 import { ADAPTIVE_DEFAULT_EFFORT } from "../contract/resolve.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import type { ChatPosture } from "../contract/side-gen.ts";
+import { CHAT_BODY_KEY } from "../contract/wire-vocabulary.ts";
 import { userDecidesTemplateKwarg, userOwnedBodyKeys } from "./turns.ts";
 
-const EFFORT_OFF = "none";
 const ADAPTIVE_BUDGET_WARNING = "reasoning budget ignored: adaptive model takes effort only (an explicit budget 400s the model)";
 const EFFORT_BUDGET_WARNING = "reasoning budget ignored: this model reasons by EFFORT LEVEL and exposes no token-budget field — set the effort dial instead";
 const CARRY_NEEDS_REASONING_WARNING = "carryReasoning ignored: reasoning is off for this turn, so there is no thinking to carry back";
@@ -51,7 +52,7 @@ const CARRY_UNSUPPORTED_WARNING = "carryReasoning ignored: this model does not a
 const CARRY_PREFIX_WARNING =
   "carryReasoning conversation ran as tool-chain: this model binds thinking to its prefix and this route cannot keep a prefix edit from failing the turn (capability.reasoning.prefixEditSafe)";
 
-function clampRange(value: number, range: Range): number {
+export function clampRange(value: number, range: Range): number {
   return Math.min(Math.max(value, range.min), range.max);
 }
 
@@ -466,7 +467,6 @@ function wireEffortOf(effort: EffortLevel, maxLiteral: boolean): EffortLevel {
   return effort === "max" && !maxLiteral ? "xhigh" : effort;
 }
 
-const TEMPLATE_KWARGS_SWITCH = "chat_template_kwargs";
 const ENABLE_THINKING_KWARG = "enable_thinking";
 const PRESERVE_REASONING_KWARG = "preserve_reasoning";
 const THINKING_SWITCH_NONE = "none";
@@ -511,7 +511,7 @@ function effortWord(args: SpellArgs): ReasoningWord | undefined {
   if (args.resolved.enabled) {
     return args.resolved.effort === undefined ? undefined : wireEffortOf(args.resolved.effort, features.effortMaxLiteral === true);
   }
-  if (args.templateThinking === false && features.thinkingOff === TEMPLATE_KWARGS_SWITCH) {
+  if (args.templateThinking === false && features.thinkingOff === CHAT_BODY_KEY.chatTemplateKwargs) {
     return;
   }
   return args.resolved.offChosen === true ? EFFORT_OFF : undefined;
@@ -588,7 +588,7 @@ function chatCompletionsSpelling(args: SpellArgs): Spelled<"chat-completions"> {
     return { spelling: { channel: "openrouter", block, replay }, trait: traitOf(args.resolved) };
   }
   const word = compatibleWord(args);
-  const templateOff = word === undefined && args.templateThinking === false && args.connection.features.thinkingOff === TEMPLATE_KWARGS_SWITCH;
+  const templateOff = word === undefined && args.templateThinking === false && args.connection.features.thinkingOff === CHAT_BODY_KEY.chatTemplateKwargs;
   const spelling: ChatCompletionsReasoningSpelling = {
     channel: "compatible",
     word,
@@ -611,7 +611,7 @@ function chatCompletionsSpelling(args: SpellArgs): Spelled<"chat-completions"> {
  *    thinking-on the user's own body set, so their switch leaves the budget alone. */
 function templateSwitches(args: SpellArgs): Pick<ChatCompletionsReasoningSpelling & { readonly channel: "compatible" }, "templateKwargs" | "budgetOff"> {
   const { features } = args.connection;
-  const kwargsSwitch = args.templateThinking !== undefined && features.thinkingOff === TEMPLATE_KWARGS_SWITCH;
+  const kwargsSwitch = args.templateThinking !== undefined && features.thinkingOff === CHAT_BODY_KEY.chatTemplateKwargs;
   const userThinking = userDecidesTemplateKwarg(args.connection, ENABLE_THINKING_KWARG);
   const templateKwargs = {
     ...(kwargsSwitch && !userThinking ? { [ENABLE_THINKING_KWARG]: args.templateThinking } : {}),
@@ -689,7 +689,18 @@ function googleSpelling(args: SpellArgs): Spelled<"google-generative-ai"> {
   if (resolved.mode === "budget") {
     return { spelling: spell({ includeThoughts: true, thinkingBudget: resolved.budgetTokens ?? -1 }), trait: "manual-budget" };
   }
-  return { spelling: spell({ includeThoughts: true, ...(resolved.effort === undefined ? {} : { thinkingLevel: resolved.effort }) }), trait: "on" };
+  const effort = resolved.effort;
+  if (effort === undefined) {
+    return { spelling: spell({ includeThoughts: true }), trait: "on" };
+  }
+  const thinkingLevel = GOOGLE_THINKING_LEVEL[effort];
+  if (thinkingLevel !== effort) {
+    args.warnings.push({
+      code: WARNING_CODE.effortDropped,
+      message: `turn effort "${effort}" sent as "${thinkingLevel}": Gemini thinks at minimal | low | medium | high`,
+    });
+  }
+  return { spelling: spell({ includeThoughts: true, thinkingLevel }), trait: "on" };
 }
 
 // The Agent SDK's effort vocabulary: `minimal` rides as `low`.

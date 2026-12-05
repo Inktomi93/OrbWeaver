@@ -12,6 +12,7 @@ import type { GenerationCapability } from "@orb/contracts/inference";
 import { SAMPLING_RANGE_KNOBS } from "@orb/contracts/inference";
 import type { EffectiveKnob, EffectiveKnobReading, EffectiveProvenance, UserIntent } from "@orb/contracts/preset";
 import { DEFAULT_MAX_OUTPUT_TOKENS, EFFECTIVE_KNOBS, QUALITY_EFFORT, QUALITY_SAMPLING } from "@orb/contracts/preset";
+import { EFFORT_OFF } from "../contract/compose.ts";
 import type { ResolvedChatKnobs } from "../contract/resolve.ts";
 
 /** The `replyMedia` value that asks the model for pictures beside its prose. */
@@ -19,7 +20,6 @@ const REPLY_MEDIA_IMAGE = "text+image" satisfies UserIntent["replyMedia"];
 
 /** The user-intent effort value that means "reasoning off" — the one string the funnel treats as a disable
  *  rather than a level (`resolve-chat`'s `EFFORT_OFF`). */
-const EFFORT_OFF = "none";
 
 /** What the projection knows about ONE knob: the three rungs it compares, plus the documented engine floor
  *  that stands when the funnel itself produces nothing. */

@@ -27,6 +27,7 @@ import type {
   ProviderDef,
   RequirementVerdict,
   ResolvedWarning,
+  RouteKey,
   Task,
   UserConnection,
   Wire,
@@ -68,10 +69,9 @@ import { curatedKind, curatedPricing, curatedRows } from "../capability/sources/
 import { measuredRows } from "../capability/sources/measured/loader.ts";
 import { siblingFromOpenRouter } from "../capability/sources/sibling-route/openrouter.ts";
 import { synthesizeCapability } from "../capability/synthesize.ts";
-import type { AdvertisedPatch, Evidence, ServedWindow } from "../contract/capability.ts";
+import type { AdvertisedStatement, Evidence, ServedWindow } from "../contract/capability.ts";
 import type { Mirror } from "../contract/catalog.ts";
 import { ProviderError } from "../contract/errors.ts";
-import type { RouteKey } from "../contract/identity.ts";
 import type { OfferedRoute, OfferedRoutes, Resolved, UnpinnedRoutes } from "../contract/resolved.ts";
 import type { EndpointModel } from "../contract/runtime.ts";
 import type { FactsReach, ResolveArgs, ResolveOutcome, ResolverContext } from "../contract/task-resolution.ts";
@@ -175,7 +175,10 @@ function advertisedFor(
   if (wire === "agent-sdk") {
     const catalog = agentSdkRowsOf(ctx, provider, connection);
     const row = agentSdkRowFor(model, catalog);
-    return { statement: row === undefined ? undefined : { patch: advertisedFromAgentSdk(row), guesses: [] }, catalogRead: catalog !== null };
+    return {
+      statement: row === undefined ? undefined : { kind: "generation", patch: advertisedFromAgentSdk(row), guesses: [] },
+      catalogRead: catalog !== null,
+    };
   }
   if (providerDialect(provider) === "openrouter") {
     const catalog = ctx.openRouterCatalog.get();
@@ -184,8 +187,7 @@ function advertisedFor(
   }
   const { entry, listRead } = endpointEntryFor(ctx, { provider, connection, model });
   if (wire === "google-generative-ai") {
-    const google = googleAdvertised(entry, provider, model);
-    return { statement: google === undefined ? undefined : { patch: google, guesses: [] }, catalogRead: listRead };
+    return { statement: googleAdvertised(entry, provider, model), catalogRead: listRead };
   }
   return {
     statement: entry === undefined ? undefined : advertisedFromOpenAiCompat(entry, kind, features),
@@ -253,14 +255,18 @@ export function modelInfoApiOf(ctx: Pick<ResolverContext, "detectedServer">, pro
   return behavedServerFeatures(provider, behaveAs(ctx, provider, connection), connection).modelInfoApi;
 }
 
-function googleAdvertised(entry: EndpointModel | undefined, provider: ProviderDef, model: ModelId): AdvertisedPatch | undefined {
+function googleAdvertised(entry: EndpointModel | undefined, provider: ProviderDef, model: ModelId): AdvertisedStatement | undefined {
   if (entry === undefined) {
     return;
   }
   if (entry.kind === "embedding") {
-    return entry.contextLength === null ? {} : { maxInputTokens: entry.contextLength };
+    return { kind: "embedding", patch: entry.contextLength === null ? {} : { maxInputTokens: entry.contextLength }, guesses: [] };
   }
-  return advertisedFromGoogle(entry, curatedRows({ model, route: { provider: provider.id, wire: providerWire(provider) } }));
+  return {
+    kind: "generation",
+    patch: advertisedFromGoogle(entry, curatedRows({ model, route: { provider: provider.id, wire: providerWire(provider) } })),
+    guesses: [],
+  };
 }
 
 /** The id OpenRouter's catalog row says this model shares its facts with (a floating alias's target, a `:batch`
@@ -514,7 +520,7 @@ function otherCarrying<C extends { readonly api: ChatApi | null }>(
 
 /** `resolved` offering every route that carries its task, in row order: the chosen one as the resolved fields describe
  *  it, every other through `sliceOf`. One route is no choice, so it offers none. */
-function offering<C>(resolved: Resolved, carrying: readonly C[], chosen: C, sliceOf: (candidate: C) => OfferedRoute): Resolved {
+function offering<C, R extends Resolved>(resolved: R, carrying: readonly C[], chosen: C, sliceOf: (candidate: C) => OfferedRoute): R {
   const { wire, dialect, api, model, factsModel, features, capability, facts, requirement, promptCache } = resolved;
   const own: OfferedRoute = { wire, dialect, api, model, factsModel, features, capability, facts, requirement, promptCache };
   const [first, second, ...rest] = carrying.map((candidate) => (candidate === chosen ? own : sliceOf(candidate)));
@@ -526,7 +532,7 @@ function offering<C>(resolved: Resolved, carrying: readonly C[], chosen: C, slic
 }
 
 /** A pinned `resolved` carrying its row's other carrying routes, in row order. None is no offer, so it carries none. */
-function unpinning(resolved: Resolved, others: readonly OfferedRoute[]): Resolved {
+function unpinning<R extends Resolved>(resolved: R, others: readonly OfferedRoute[]): R {
   const [first, ...rest] = others;
   if (first === undefined) {
     return resolved;
@@ -705,7 +711,7 @@ export async function modelTasks(
   return tasks.filter((task) => withWireRequirement(requirementMet(capability, taskDef(task).requires), task, wire, features).ok);
 }
 
-interface CapabilityResolveOutcome extends ResolveOutcome {
+interface CapabilityResolveOutcome<T extends Task = Task> extends ResolveOutcome<T> {
   readonly baseline: Capability;
 }
 
@@ -715,13 +721,17 @@ interface FoldedResolve<Outcome> {
   readonly route: RouteKey;
 }
 
-async function resolveTaskFold(ctx: ResolverContext, args: ResolveArgs, includeBaseline: false): Promise<FoldedResolve<ResolveOutcome>>;
-async function resolveTaskFold(ctx: ResolverContext, args: ResolveArgs, includeBaseline: true): Promise<FoldedResolve<CapabilityResolveOutcome>>;
-async function resolveTaskFold(
+async function resolveTaskFold<T extends Task>(ctx: ResolverContext, args: ResolveArgs<T>, includeBaseline: false): Promise<FoldedResolve<ResolveOutcome<T>>>;
+async function resolveTaskFold<T extends Task>(
   ctx: ResolverContext,
-  args: ResolveArgs,
+  args: ResolveArgs<T>,
+  includeBaseline: true,
+): Promise<FoldedResolve<CapabilityResolveOutcome<T>>>;
+async function resolveTaskFold<T extends Task>(
+  ctx: ResolverContext,
+  args: ResolveArgs<T>,
   includeBaseline: boolean,
-): Promise<FoldedResolve<ResolveOutcome | CapabilityResolveOutcome>> {
+): Promise<FoldedResolve<ResolveOutcome<T> | CapabilityResolveOutcome<T>>> {
   const connection = await connectionFor(ctx, args);
   // Read as the connection's owner, so a row saved on a plugin provider stops resolving once none of that
   // owner's enabled installs contributes it (D147) — the same answer as an unregistered id.
@@ -775,7 +785,7 @@ async function resolveTaskFold(
   const baseline = foldedBaseline === undefined ? undefined : withLocalLightEmbedDtype(foldedBaseline, provider, undefined, ctx.deps.localLight?.embedDtype);
   const refused = ownServerFeaturesRefused(provider, connection);
   const modelServer = modelServerUrl(ctx, behaved, connection);
-  const resolved: Resolved = {
+  const resolved: Resolved<T> = {
     task: args.task,
     ownerId: connection.ownerId,
     connectionId: connection.id,
@@ -822,7 +832,7 @@ async function resolveTaskFold(
   return { outcome: baseline === undefined ? { resolved: offered, warnings } : { resolved: offered, warnings, baseline }, route };
 }
 
-export async function resolveTask(ctx: ResolverContext, args: ResolveArgs): Promise<ResolveOutcome> {
+export async function resolveTask<T extends Task>(ctx: ResolverContext, args: ResolveArgs<T>): Promise<ResolveOutcome<T>> {
   requireActiveSignal(args.signal);
   return (await abortableWait(resolveTaskFold(ctx, args, false), args.signal, RESOLUTION_ABORTED_MESSAGE)).outcome;
 }
@@ -856,5 +866,3 @@ export async function resolveTaskExplanation(ctx: ResolverContext, args: Resolve
     },
   };
 }
-
-export type { ResolverContext } from "../contract/task-resolution.ts";

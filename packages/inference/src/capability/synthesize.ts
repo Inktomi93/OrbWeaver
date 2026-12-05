@@ -17,7 +17,7 @@
 // Two leaves are derived after the fold, each an attempt from its derivation stage: the input cap a row derives
 // (`derive: ["input-limit"]`, window − output from two stated halves), and a reranker's minimum pair window.
 
-import type { CapabilityOverride, EmbeddingCapability, EvidenceTier, ModelKind, RerankCapability, ResolvedWarning } from "@orb/contracts/inference";
+import type { CapabilityOverride, EvidenceTier, ModelKind, ResolvedWarning } from "@orb/contracts/inference";
 import { EMBEDDING_FLOOR, EVIDENCE_TIERS, GENERATION_FLOOR, RERANK_FLOOR, RERANK_MIN_WINDOW_TOKENS } from "@orb/contracts/inference";
 import type { Evidence, GenerationPatch, Stated } from "../contract/capability.ts";
 import { assertNever } from "../contract/errors.ts";
@@ -117,14 +117,14 @@ function budgetOverEffortMode(record: CapabilityRecord, advertised: GenerationPa
 function synthesizeGeneration(evidence: Evidence): SynthesizedRecord {
   const writer = new FoldWriter("generation", GENERATION_FLOOR);
   const declared = evidence.declared?.generation;
-  const byTier = patchesByTier(evidence, (row) => row.generation, evidence.advertised as Stated<GenerationPatch> | undefined, declared);
+  const byTier = patchesByTier(evidence, (row) => row.generation, evidence.advertised?.kind === "generation" ? evidence.advertised : undefined, declared);
   const sibling = evidence.siblingRoute;
   const ladder: Record<FoldTier, readonly TierPatch<GenerationPatch>[]> = {
     ...byTier,
     "sibling-route": sibling === undefined ? [] : [{ patch: sibling.patch, cite: SIBLING_ROUTE_CITE, guesses: sibling.guesses }],
   };
   for (const tier of FOLD_ORDER) {
-    // A list that WAS read and carries no row for this model is a named miss a guessed floor below it can cite. A wire
+    // A list that WAS read and carries no generation row for this model is a named miss a guessed floor below it can cite. A wire
     // that reads no list, or a mirror the warm could not fill, has no catalog to miss.
     if (tier === "advertised" && byTier.advertised.length === 0 && evidence.catalogRead) {
       writer.catalogMiss(CATALOG_SILENT_GENERATION);
@@ -161,7 +161,7 @@ function withDerivedInputLimit(record: CapabilityRecord, patches: readonly Gener
 function synthesizeEmbedding(evidence: Evidence): SynthesizedRecord {
   const writer = new FoldWriter("embedding", EMBEDDING_FLOOR);
   const declared = evidence.declared?.embedding;
-  const byTier = patchesByTier(evidence, (row) => row.embedding, evidence.advertised as Stated<Partial<EmbeddingCapability>> | undefined, declared);
+  const byTier = patchesByTier(evidence, (row) => row.embedding, evidence.advertised?.kind === "embedding" ? evidence.advertised : undefined, declared);
   writeInFoldOrder(writer, { ...byTier, "sibling-route": NO_SIBLING });
   return { record: writer.record(), warnings: declaredOverridesMeasured(declared, measuredPatches(byTier)) };
 }
@@ -169,7 +169,7 @@ function synthesizeEmbedding(evidence: Evidence): SynthesizedRecord {
 function synthesizeRerank(evidence: Evidence): SynthesizedRecord {
   const writer = new FoldWriter("rerank", RERANK_FLOOR);
   const declared = evidence.declared?.rerank;
-  const byTier = patchesByTier(evidence, (row) => row.rerank, evidence.advertised as Stated<Partial<RerankCapability>> | undefined, declared);
+  const byTier = patchesByTier(evidence, (row) => row.rerank, evidence.advertised?.kind === "rerank" ? evidence.advertised : undefined, declared);
   writeInFoldOrder(writer, { ...byTier, "sibling-route": NO_SIBLING });
   return { record: withMinimumWindow(writer.record()), warnings: declaredOverridesMeasured(declared, measuredPatches(byTier)) };
 }
@@ -209,5 +209,3 @@ export function synthesizeCapability(kind: ModelKind, evidence: Evidence): Synth
       return assertNever(kind, "synthesizeCapability");
   }
 }
-
-export type { Evidence } from "../contract/capability.ts";

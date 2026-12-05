@@ -1,3 +1,4 @@
+import type { JSONObject, JSONValue } from "@ai-sdk/provider";
 import type { PromptCacheTtl } from "@orb/contracts/inference";
 import type { HistoryRole } from "./chat.ts";
 import type { AgentSdkSessionId } from "./identity.ts";
@@ -32,7 +33,7 @@ export interface CacheMarkerRow {
 /** What a turn's placement wrote: the wire-array patches (index → the message's `cacheControl` option) and the
  *  receipt counts the runners log. */
 export interface CacheMarkerPlacement {
-  readonly patches: Map<number, { readonly cacheControl: AnthropicCacheDirective }>;
+  readonly patches: ReadonlyMap<number, JSONObject>;
   readonly historyDepths: readonly number[];
   readonly systemBlocks: number;
 }
@@ -78,3 +79,18 @@ interface NormalizedImageBytes {
 }
 
 export const EPHEMERAL = "ephemeral";
+
+/** The cache breakpoints one request placed, which the turn's cache receipt counts. */
+export interface CacheWriteReceipt {
+  readonly requestBlocks: number;
+  readonly historyDepths: readonly number[];
+  readonly systemBlocks: number;
+  /** The tool-list breakpoint: 1 when a cache marker rode the last tool, else 0. A breakpoint nobody counts is a cache
+   *  write nobody can audit, and the vendor's per-request breakpoint budget is small. */
+  readonly toolBlocks: number;
+}
+
+/** A JSON value that is an object: the SDK's own option and metadata values narrowed for a key read. */
+export function isJsonObject(value: JSONValue | undefined): value is JSONObject {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}

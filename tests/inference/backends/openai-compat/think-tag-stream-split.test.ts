@@ -78,8 +78,13 @@ test("a pair the middleware cannot carry falls back to the post-hoc split", () =
   expect(thinkTagMiddleware({ reasoningKeys: undefined, tags: { prefix: "", suffix: "[/thinking]" } })).toEqual([]);
   expect(thinkTagMiddleware({ reasoningKeys: undefined, tags: { prefix: "[thinking]", suffix: "" } })).toEqual([]);
   expect(thinkTagMiddleware({ reasoningKeys: undefined, tags: { prefix: "|||", suffix: "|||" } })).toEqual([]);
-  // An XML opening with a mismatched closing tag is not a pair the preset spelled, so it is never mapped literally.
-  expect(thinkTagMiddleware({ reasoningKeys: undefined, tags: { prefix: "<think>", suffix: "</other>" } })).toEqual([]);
+});
+
+test("an XML opening with a different closing tag splits as the literal pair the preset spelled", async () => {
+  expect(await splitThrough({ prefix: "<think>", suffix: "</reasoning>" }, ["<thi", "nk>hidden</reasoning>visible"])).toEqual({
+    reasoning: "hidden",
+    text: "visible",
+  });
 });
 
 test("a tag name keeps the characters its XML spelling allows", async () => {
