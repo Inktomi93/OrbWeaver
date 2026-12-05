@@ -43,6 +43,44 @@ export function decodeRows<T>(raw: readonly unknown[], schema: ZodType<T>): Deco
   return { rows, skipped };
 }
 
+/** A row that states modality words the closed modality tuple lacks. */
+export interface UnknownModalities {
+  readonly row: string;
+  readonly words: readonly string[];
+}
+
+/** Report the rows that state a modality the app does not know. The row's other modalities still apply; the unknown
+ *  word is dropped, so a model that states one reads as if it stated less and the line says which row and which word. */
+export function reportUnknownModalities(warn: ((message: string) => void) | undefined, label: string, unknown: readonly UnknownModalities[]): void {
+  if (warn === undefined || unknown.length === 0) {
+    return;
+  }
+  const shown = unknown.slice(0, SKIP_REASONS_SHOWN);
+  const hidden = unknown.length - shown.length;
+  warn(
+    `inference: ${label}: ${unknown.length} rows state a modality the app does not know and ignores — ${shown.map((entry) => `${entry.row}: ${entry.words.join(", ")}`).join("; ")}${hidden === 0 ? "" : ` (+${hidden} more)`}`,
+  );
+}
+
+/** A row that states price overrides this reader does not apply. */
+export interface UnreadPriceOverrides {
+  readonly row: string;
+  readonly count: number;
+}
+
+/** Report the rows whose price overrides are not read as a prompt-length step (a time-of-day window, or no threshold),
+ *  so a price that changes by the clock is said to be unread and never mistaken for a flat one. */
+export function reportUnreadPriceOverrides(warn: ((message: string) => void) | undefined, label: string, unread: readonly UnreadPriceOverrides[]): void {
+  if (warn === undefined || unread.length === 0) {
+    return;
+  }
+  const shown = unread.slice(0, SKIP_REASONS_SHOWN);
+  const hidden = unread.length - shown.length;
+  warn(
+    `inference: ${label}: ${unread.length} rows state a price override that is not a prompt-length step, so the price reads flat — ${shown.map((entry) => `${entry.row}: ${entry.count}`).join("; ")}${hidden === 0 ? "" : ` (+${hidden} more)`}`,
+  );
+}
+
 /** Report one list's skips: how many of how many rows the schema could not read, and why each. */
 export function reportSkipped(warn: ((message: string) => void) | undefined, label: string, total: number, skipped: readonly string[]): void {
   if (warn === undefined || skipped.length === 0) {

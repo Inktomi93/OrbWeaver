@@ -20,9 +20,10 @@ import type { ModelId, UserId } from "@orb/kit/ids";
 import { z } from "zod";
 import { findModel } from "#identity";
 import { fetchAnthropicModels } from "./backends/anthropic-messages/index.ts";
+import { createWireCaptureScope } from "./backends/http/capture-scope.ts";
 import { cachePolicyContextOf, responseReplaySupportedFor } from "./backends/http/response-cache.ts";
 import { NO_PROVIDER_SECRETS, resolvedScrubSet } from "./backends/http/sanitize.ts";
-import { passageCounterFor, tokenTargetOf } from "./backends/openai-compat/tokens.ts";
+import { measureTokensFor, tokenTargetOf } from "./backends/openai-compat/tokens.ts";
 import { createProviderRegistry } from "./backends/providers.ts";
 import { detectServer, fetchProxyLane, ProxyModelNotLoaded, proxyModelReady, proxyUpstreamBase, proxyUpstreamUrl, whileLoaded } from "./catalog/detect.ts";
 import { fetchEndpointModels, probeListedModel } from "./catalog/endpoint.ts";
@@ -38,6 +39,7 @@ import type { DetectedServer, EndpointModel, MirrorWarm, SpawnIdentity } from ".
 import { detectedServerSchema, endpointModelsSchema } from "./contract/runtime.ts";
 import type { ResolverContext } from "./contract/task-resolution.ts";
 import type { InferenceDeps } from "./deps.ts";
+import { passageCounterOf, planTokenCount } from "./plan/tokens.ts";
 import { checkAvailability, loadVerdict } from "./resolve/availability.ts";
 import { behaveAs, catalogUrl, detectionUrl, hydrateDetect, serverDetectUrl } from "./resolve/behave-as.ts";
 import { resolveEmbed } from "./resolve/embed.ts";
@@ -77,6 +79,7 @@ export type {
   ChatToolOffer,
   ChatTurnInput,
   ChatTurnTools,
+  ClaudeRuntimeScope,
   EmbeddingExecution,
   ForcedToolRoundInput,
   GeneratedImage,
@@ -119,8 +122,10 @@ export { resolveCachePolicy } from "./plan/cache.ts";
 // `resolveCarryReasoning` is exported BESIDE the whole funnel because the chat engine needs exactly one of
 // its answers BEFORE the first wire call: the `conversation` rung materializes prior thinking at the
 // history-build seam, which runs upstream of `resolveChat`. One policy home, two readers (§8.8).
-export { resolveCarryReasoning, resolveChat } from "./plan/request.ts";
-export { planStructuredFor, structuredFitFor } from "./plan/structured.ts";
+export { structuredFitFor } from "./plan/compose.ts";
+export { resolveCarryReasoning } from "./plan/reasoning.ts";
+export { resolveChat } from "./plan/request.ts";
+export { planStructuredFor } from "./plan/structured.ts";
 // The label half of the funnel's answer: `resolveChat` says what a turn sends, and this says which rung produced
 // each value. The preset deck and a build step's trace both read it, so neither can drift from the other.
 export { effectiveKnobReadings } from "./resolve/effective-knobs.ts";
@@ -226,7 +231,9 @@ async function fillStatedLane(args: {
 
 export async function createInferenceRuntime(deps: InferenceDeps): Promise<InferenceRuntime> {
   const registry = await createProviderRegistry(deps.providerStore);
-  const built = buildBackends(deps);
+  // Scoped capture is the runtime's own: it holds the control the operator arms, so the sink sees nothing until then.
+  const wireCapture = deps.captureWire !== undefined && deps.captureWireScoped === true ? createWireCaptureScope() : undefined;
+  const built = buildBackends(deps, wireCapture);
   const fetchImpl = deps.sdkFetch;
   // `warn` is WRAPPED, never passed as a bare method reference: pino's level methods read `this[writeSym]`, so a
   // detached `deps.log.warn` throws `TypeError: this[writeSym] is not a function` the first time it is CALLED —
@@ -559,6 +566,7 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
     loadVerdict: (resolved) => loadVerdict(built.localLight.loadFailed, resolved),
     modelKind: async (connection): Promise<ModelKind> => (await discoveredKind(ctx, connection)) ?? DEFAULT_MODEL_KIND,
     executor,
+    wireCapture,
     embeddingExecution,
     modelTasks: (connection, options) => modelTasks(ctx, connection, options),
     capabilities: {
@@ -629,21 +637,24 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
       // A preview has no turn behind it, so behind a proxy each count first asks whether the model is loaded; a stopped
       // one fails the count and the fit falls back to its estimate.
       passageCounter: (resolved, use) =>
-        passageCounterFor(
-          use === "turn" || resolved.modelServerUrl === undefined || resolved.baseUrl === null
-            ? fetchImpl
-            : whileLoaded(
-                {
-                  fetch: fetchImpl,
-                  baseUrl: resolved.baseUrl,
-                  secret: resolved.credential.secret,
-                  headers: resolved.transport?.headers,
-                  scheduleTimeout: deps.scheduleTimeout,
-                  signal: sharedWarmSignal(),
-                },
-                resolved.model,
-              ),
-          resolved,
+        passageCounterOf(
+          planTokenCount(resolved),
+          measureTokensFor(
+            use === "turn" || resolved.modelServerUrl === undefined || resolved.baseUrl === null
+              ? fetchImpl
+              : whileLoaded(
+                  {
+                    fetch: fetchImpl,
+                    baseUrl: resolved.baseUrl,
+                    secret: resolved.credential.secret,
+                    headers: resolved.transport?.headers,
+                    scheduleTimeout: deps.scheduleTimeout,
+                    signal: sharedWarmSignal(),
+                  },
+                  resolved.model,
+                ),
+            resolved,
+          ),
         ),
       tokenize: async (resolved, words, signal): Promise<TokenizeResult> => {
         const target = tokenTargetOf(resolved);

@@ -22,6 +22,9 @@ export interface RouteKey {
   readonly samplerEnvelope: SamplerEnvelope | null;
 }
 
+/** The route members a match names; a member it leaves out matches any route. A capability cell's `match` is one. */
+export type RouteMatch = { readonly [Member in keyof RouteKey]?: RouteKey[Member] | undefined };
+
 /** A route known only by its provider and wire, read before a route entry is chosen (the model's kind, a builtin
  *  catalog's presentation). It carries no other member, so a row that names one never matches it. */
 export type RouteScope = Pick<RouteKey, "provider" | "wire"> & { readonly [Member in Exclude<keyof RouteKey, "provider" | "wire">]?: never };

@@ -9,7 +9,7 @@ import { parseJsonText } from "@orb/kit/json";
 import { z } from "zod";
 
 import { ProviderError } from "#contract";
-import type { NativeThink } from "#src/contract/openai-backend.ts";
+import type { NativeThinkPlan } from "#src/contract/compose.ts";
 import { bodyByteReader, serverRootOf } from "../http/fetch-json.ts";
 import { encodeSseData, SSE_DONE_LINE } from "../http/sse.ts";
 
@@ -148,26 +148,27 @@ function formatOf(responseFormat: unknown): unknown {
   return responseFormat["type"] === "json_schema" && isRecord(responseFormat["json_schema"]) ? responseFormat["json_schema"]["schema"] : undefined;
 }
 
-/** `reasoning_effort` as Ollama's `think`: off for `none`, and a word the user's own body set rides as they wrote it.
- *  Our word rides as the resolved level where the model names it (so `max` stays `max`, never the OpenAI route's
- *  `xhigh`); a model that names no level takes `true`, which runs no particular level, and the turn is told. An
- *  on/off-only model switched on with no word takes `true`. */
-function thinkOf(effort: unknown, think: NativeThink, userOwned: ReadonlySet<string>, warnings: ResolvedWarning[] | undefined): boolean | string | undefined {
+/** `reasoning_effort` as Ollama's `think`: off for `none`, a word the user's own body set as they wrote it, and
+ *  otherwise what the reasoning plan spelled for this route (`plan/reasoning.ts`) for a body with a word or with none. */
+function thinkOf(
+  effort: unknown,
+  think: NativeThinkPlan | undefined,
+  userOwned: ReadonlySet<string>,
+  warnings: ResolvedWarning[] | undefined,
+): boolean | string | undefined {
   if (effort === REASONING_OFF) {
     return false;
   }
   if (typeof effort !== "string") {
-    return think.on === true && think.levels?.length === 0 ? true : undefined;
+    return think?.bare;
   }
-  if (userOwned.has(REASONING_EFFORT_KEY)) {
+  if (userOwned.has(REASONING_EFFORT_KEY) || think === undefined) {
     return effort;
   }
-  const level = think.effort ?? effort;
-  if (think.levels?.some((named) => named === level) === true) {
-    return level;
+  if (think.leveled.warning !== undefined) {
+    warnings?.push(think.leveled.warning);
   }
-  warnings?.push({ code: "effort_dropped", message: `effort "${level}" sent as on: Ollama states no thinking level for this model, so it runs its own` });
-  return true;
+  return think.leveled.value;
 }
 
 const STREAM_KEY = "stream";
@@ -195,7 +196,7 @@ function computedTopLevel(
   body: Json,
   args: {
     readonly label: string;
-    readonly think?: NativeThink | undefined;
+    readonly think?: NativeThinkPlan | undefined;
     readonly keepAlive?: string | undefined;
     readonly warnings?: ResolvedWarning[] | undefined;
   },
@@ -206,7 +207,7 @@ function computedTopLevel(
     [STREAM_KEY, (): boolean => body[STREAM_KEY] === true],
     [MESSAGES_KEY, (): Json[] => nativeMessages(body[MESSAGES_KEY], args.label)],
     [FORMAT_KEY, (): unknown => formatOf(body["response_format"])],
-    [THINK_KEY, (): boolean | string | undefined => thinkOf(body[REASONING_EFFORT_KEY], args.think ?? {}, userOwned, args.warnings)],
+    [THINK_KEY, (): boolean | string | undefined => thinkOf(body[REASONING_EFFORT_KEY], args.think, userOwned, args.warnings)],
     [KEEP_ALIVE_KEY, (): string | undefined => args.keepAlive],
   ];
   const out: Json = userOwned.has(MESSAGES_KEY) && MESSAGES_KEY in body ? { [MESSAGES_KEY]: body[MESSAGES_KEY] } : {};
@@ -226,7 +227,7 @@ function computedTopLevel(
  * `keepAlive` and `numBatch` are the connection's own (`features.keepAlive`, `features.numBatch`). Keys
  * this file does not know pass through unchanged, so a native field set in `includeBody` reaches the server,
  * and an `options` object set there wins over the translated one key by key. `userOwned` is every top-level key
- * the user's body set or excluded (`userOwnedKeys`): no key this file computes (`stream`, `messages`, `format`,
+ * the user's body set or excluded (`userOwnedBodyKeys`): no key this file computes (`stream`, `messages`, `format`,
  * `think`, `keep_alive`) is written over one of them, so a set key stands as the user wrote it, untranslated, and
  * an excluded one stays absent.
  */
@@ -236,7 +237,7 @@ export function toOllamaChat(
     readonly numCtx: number | undefined;
     readonly samplerKeys: ReadonlySet<string>;
     readonly label: string;
-    readonly think?: NativeThink | undefined;
+    readonly think?: NativeThinkPlan | undefined;
     readonly userOwned?: ReadonlySet<string> | undefined;
     readonly keepAlive?: string | undefined;
     readonly numBatch?: number | undefined;
@@ -516,5 +517,3 @@ export function ollamaNativeFetch(inner: typeof fetch, args: { readonly baseUrl:
   return async (input, init): Promise<Response> =>
     await inner(urlOf(input).endsWith(CHAT_COMPLETIONS_SUFFIX) ? `${serverRootOf(args.baseUrl)}${NATIVE_CHAT_PATH}` : input, init);
 }
-
-export type { NativeThink } from "#src/contract/openai-backend.ts";

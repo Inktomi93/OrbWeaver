@@ -287,12 +287,16 @@ export function responsesModelFor(call: ModelCall, reasoningEffort: EffortLevel 
   }).responses(call.connection.model);
 }
 
+const COMPATIBLE_TRANSPORT: Transport = {
+  language: (call) => openAiCompatibleProvider(call).chatModel(call.connection.model),
+  embedding: (call) => openAiCompatibleProvider(call).embeddingModel(call.connection.model),
+  image: (call) => openAiCompatibleProvider(call).imageModel(call.connection.model),
+};
+
 const TRANSPORTS: Record<Dialect, Transport> = {
-  "openai-compatible": {
-    language: (call) => openAiCompatibleProvider(call).chatModel(call.connection.model),
-    embedding: (call) => openAiCompatibleProvider(call).embeddingModel(call.connection.model),
-    image: (call) => openAiCompatibleProvider(call).imageModel(call.connection.model),
-  },
+  // The shared provider rows name `openai` for the OpenAI row; this package builds that row as it always has.
+  openai: COMPATIBLE_TRANSPORT,
+  "openai-compatible": COMPATIBLE_TRANSPORT,
   openrouter: {
     language: (call) =>
       openRouterProvider(call, true).chat(call.connection.model, {

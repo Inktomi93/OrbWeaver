@@ -8,7 +8,15 @@
 // its parts, with every spelling of it and its canonical key built from those parts: the expected key is assembled
 // here, never computed by the fold under test.
 import type { GenerationCapability } from "@orb/contracts/inference";
-import { GENERATION_FLOOR, GENERATION_INPUT_MODALITIES, modalitySchema, REASONING_MODES, TURNS_FLOOR } from "@orb/contracts/inference";
+import {
+  ESTIMABLE_TURNS,
+  GENERATION_FLOOR,
+  GENERATION_INPUT_MODALITIES,
+  modalitySchema,
+  REASONING_MODES,
+  STRUCTURED_SHAPES,
+  TURNS_FLOOR,
+} from "@orb/contracts/inference";
 import fc from "fast-check";
 
 /** A window a route could state: small enough to stay a domain value, never zero or negative. */
@@ -55,6 +63,49 @@ export const generationCapabilities: fc.Arbitrary<GenerationCapability> = fc
     turns: drawn.turns ?? TURNS_FLOOR,
     reasoning: drawn.reasoning ?? GENERATION_FLOOR.reasoning,
   }));
+
+/** How a drawn limit was reached: stated by a source, a guess, or the user's own declaration. The two marks on one limit
+ *  exclude each other, because a declared figure the user marked a guess reads as a guess. */
+const limitStanding = fc.constantFrom("stated", "estimated", "declared");
+const toolsBlock = fc.record({ parallel: fc.boolean(), requiredChoice: fc.boolean(), silencesProse: fc.boolean() }, { requiredKeys: ["parallel"] });
+
+/** A generation capability with its marks, the shape a resolve hands every consumer: each limit stated, guessed or
+ *  declared, an input cap stated or derived from the pair, a subset of the input members and of the estimable turn
+ *  cells marked as guesses, and the optional blocks present or absent. Every mark is drawn consistent with the value it
+ *  marks, so the draw is a value the record can hold. */
+export const markedGenerationCapabilities: fc.Arbitrary<GenerationCapability> = fc
+  .record({
+    base: generationCapabilities,
+    window: limitStanding,
+    cap: limitStanding,
+    inputCap: fc.constantFrom("none", "stated", "derived"),
+    guessedInput: fc.boolean(),
+    guessedTurns: fc.subarray([...ESTIMABLE_TURNS]),
+    tools: fc.option(toolsBlock, { nil: undefined }),
+    structured: fc.option(fc.subarray([...STRUCTURED_SHAPES], { minLength: 1 }), { nil: undefined }),
+  })
+  .map(({ base, window, cap, inputCap, guessedInput, guessedTurns, tools, structured }) => {
+    const maxInputTokens = Math.max(1, base.context.window - base.output.maxTokens.max);
+    return {
+      ...base,
+      context: {
+        ...base.context,
+        ...(window === "estimated" ? { windowEstimated: true } : {}),
+        ...(window === "declared" ? { windowDeclared: true } : {}),
+        ...(inputCap === "none" ? {} : { maxInputTokens }),
+        ...(inputCap === "derived" ? { inputDerived: true } : {}),
+      },
+      output: {
+        ...base.output,
+        ...(cap === "estimated" ? { maxTokensEstimated: true } : {}),
+        ...(cap === "declared" ? { maxTokensDeclared: true } : {}),
+        ...(structured === undefined ? {} : { structured: [...structured] }),
+      },
+      ...(guessedInput ? { modalitiesEstimated: [...base.input] } : {}),
+      ...(guessedTurns.length === 0 ? {} : { turnsEstimated: guessedTurns }),
+      ...(tools === undefined ? {} : { tools }),
+    };
+  });
 
 /** How one spelling of a drawn model writes its version and its date, so a property can show its sample reached
  *  each form. */
@@ -192,3 +243,20 @@ export const modelIdTexts: fc.Arbitrary<string> = fc.oneof(
     .map(([head, rest]) => `${head}${rest.map(([separator, fragment]) => `${separator}${fragment}`).join("")}`),
   fc.stringMatching(/^[A-Za-z0-9][A-Za-z0-9.:@/-]{0,40}$/u),
 );
+
+const PROSE_UNITS = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", " ", "k", "l", "m", "n", "o", "p", ".", ","] as const;
+
+/** Text from one of the estimate's two classes, or both: prose-like printable ASCII with spaces, or any code point
+ *  (accented, CJK, emoji, control, a lone surrogate). A run of one class beside a run of the other is where a count
+ *  that reads only part of the text drops. */
+const promptText = (minLength: number): fc.Arbitrary<string> =>
+  fc.oneof(
+    fc.string({ unit: fc.constantFrom(...PROSE_UNITS), minLength, maxLength: 300, size: "max" }),
+    fc.string({ unit: "binary", minLength, maxLength: 120, size: "max" }),
+    fc.string({ unit: "binary-ascii", minLength, maxLength: 300, size: "max" }),
+  );
+
+/** A prompt and a longer prompt that starts with it, so an extension can split or join a surrogate pair or a word. */
+export const promptExtensions: fc.Arbitrary<{ readonly prompt: string; readonly longer: string }> = fc
+  .tuple(promptText(0), promptText(1))
+  .map(([prompt, tail]) => ({ prompt, longer: `${prompt}${tail}` }));
