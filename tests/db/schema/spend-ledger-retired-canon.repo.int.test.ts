@@ -45,7 +45,7 @@ test("the retired-canon migration keeps every earlier ledger row as it was, with
 
   await expect(assertReferentialIntegrity(db)).resolves.toBeUndefined();
   expect(await db.select().from(spendLedger).orderBy(spendLedger.createdAt)).toEqual(
-    stored.map((row) => ({ ...row, model: null, provider: null, notional: false })),
+    stored.map((row) => ({ ...row, model: null, provider: null, notional: false, estimated: false })),
   );
   await db.insert(spendLedger).values({ id: ids.typeId(ID_PREFIX.spendLedger), ownerId: owner.id, kind: RETIRED_CANON_KIND, costUsd: 1, createdAt: 5000 });
   expect(await db.select().from(spendLedger)).toHaveLength(stored.length + 1);
