@@ -334,20 +334,22 @@ export const googleRows = [
   },
   {
     match: { model: "^(models/)?gemini-4(?!.*(image|transcribe|tts|live))", provider: "custom-openai" },
-    generation: { reasoning: { mode: "effort", enabled: true, mandatory: true, effortLevels: ["low", "medium", "high"], replay: "none" } },
+    generation: {
+      reasoning: { mode: "effort", enabled: true, mandatory: true, effortLevels: ["low", "medium", "high"], defaultEffort: "medium", replay: "none" },
+    },
     evidence: {
       tier: "curated",
       dated: "2026-12-06",
-      cite: "ai.google.dev/gemini-api/docs/openai 'Thinking': reasoning_effort maps to thinking_level on Gemini 4; none disables thinking on 2.5 only. docs/law/google-gemini-api-surface.md probe: MINIMAL answers 400 on every Gemini 4",
+      cite: "ai.google.dev/gemini-api/docs/openai 'Thinking': reasoning_effort maps to thinking_level on Gemini 4; none disables thinking on 2.5 only. Defaults per model from /docs/models (Carbon medium). docs/law/google-gemini-api-surface.md probe: MINIMAL answers 400 on every Gemini 4",
     },
   },
   {
     match: { model: "^(models/)?gemini-4-(neon|hydrogen)(?!.*(image|transcribe|tts|live))", provider: "custom-openai" },
-    generation: { reasoning: { effortLevels: ["low", "medium", "high", "xhigh"] } },
+    generation: { reasoning: { effortLevels: ["low", "medium", "high", "xhigh"], defaultEffort: "high" } },
     evidence: {
       tier: "curated",
       dated: "2026-12-06",
-      cite: "ai.google.dev/gemini-api/docs/openai 'Thinking': xhigh maps to xhigh on gemini-4-neon and gemini-4-hydrogen only",
+      cite: "ai.google.dev/gemini-api/docs/openai 'Thinking': xhigh maps to xhigh on gemini-4-neon and gemini-4-hydrogen only; their default level is high (/docs/models/gemini-4-neon, /gemini-4-hydrogen)",
     },
   },
   {

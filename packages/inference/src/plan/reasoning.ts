@@ -44,7 +44,14 @@ import type {
   ReasoningSpelling,
   ReasoningWord,
 } from "../contract/compose.ts";
-import { ANTHROPIC_EFFORTS, EFFORT_OFF, GOOGLE_THINKING_LEVEL, OPENROUTER_BUDGET_KEY, spellingRidesApi } from "../contract/compose.ts";
+import {
+  ANTHROPIC_EFFORTS,
+  EFFORT_OFF,
+  GOOGLE_THINKING_LEVEL,
+  GOOGLE_UNLISTED_THINKING_LEVEL,
+  OPENROUTER_BUDGET_KEY,
+  spellingRidesApi,
+} from "../contract/compose.ts";
 import { ProviderError } from "../contract/errors.ts";
 import type { OutputRoute } from "../contract/funnel.ts";
 import type { ResolvedChatKnobs, ResolvedReasoning } from "../contract/resolve.ts";
@@ -739,9 +746,11 @@ function googleSpelling(args: SpellArgs): Spelled<"google-thinking-config"> {
   if (effort === undefined) {
     return { spelling: spell({ includeThoughts: true }), trait: "on" };
   }
-  const thinkingLevel = GOOGLE_THINKING_LEVEL[effort];
+  const listed = args.generation.reasoning.effortLevels !== undefined;
+  const thinkingLevel = (listed ? GOOGLE_THINKING_LEVEL : GOOGLE_UNLISTED_THINKING_LEVEL)[effort];
   if (thinkingLevel !== effort) {
-    dropEffort(args, `turn effort "${effort}" sent as "${thinkingLevel}": Gemini thinks at minimal | low | medium | high | xhigh`);
+    const levels = listed ? "minimal | low | medium | high | xhigh" : "low | medium | high on a model whose row lists no levels";
+    dropEffort(args, `turn effort "${effort}" sent as "${thinkingLevel}": Gemini thinks at ${levels}`);
   }
   return { spelling: spell({ includeThoughts: true, thinkingLevel }), trait: "on" };
 }

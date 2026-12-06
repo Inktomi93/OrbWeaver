@@ -262,6 +262,17 @@ const SPELLING_CASES: { readonly [C in ReasoningChannel]: (root: Root) => Promis
       option: { spelling: { thinkingConfig: { thinkingLevel: "high" } } },
       warnings: [],
     });
+    // A cell that lists no levels is held to the ones every Gemini thinking model takes: Gemini 3 and Carbon answer 400 to
+    // `xhigh`, and Gemini 4 to `minimal`.
+    const unlisted = await planRoute(root, { providerId: "google", capability: { reasoning: { mode: "effort", enabled: true } } });
+    const xhigh = first("google-generative-ai", unlisted, { effort: "xhigh" });
+    expect(xhigh.option.spelling).toEqual({ channel: "google-thinking-config", thinkingConfig: { includeThoughts: true, thinkingLevel: "high" } });
+    expect(xhigh.warnings).toEqual([{ code: WARNING_CODE.effortDropped, message: expect.stringContaining(`"xhigh" sent as "high"`) }]);
+    expect(first("google-generative-ai", unlisted, { effort: "minimal" }).option.spelling).toMatchObject({ thinkingConfig: { thinkingLevel: "low" } });
+    expect(first("google-generative-ai", unlisted, { effort: "medium" })).toMatchObject({
+      option: { spelling: { thinkingConfig: { thinkingLevel: "medium" } } },
+      warnings: [],
+    });
   },
   "agent-sdk-thinking": async (root) => {
     const sub = await planRoute(root, {

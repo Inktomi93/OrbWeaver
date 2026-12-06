@@ -84,6 +84,19 @@ test("Gemini 4 reasons by effort level: xhigh on Neon and Hydrogen only, never m
   expect(carbon.effortLevels?.toSorted()).toEqual(["high", "low", "medium"]);
 });
 
+test("Google's OpenAI-compatible layer states the same Gemini 4 levels and defaults, with no reasoning replay", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: () => Promise.resolve(Response.json({ data: [] })) });
+  const reasoningOf = async (model: string): Promise<GenerationCapability["reasoning"]> =>
+    generation((await wireConnection(root, { task: "chat", providerId: "custom-openai", model })).capability).reasoning;
+
+  const neon = await reasoningOf("gemini-4-neon");
+  expect(neon).toMatchObject({ mode: "effort", mandatory: true, replay: "none", defaultEffort: "high" });
+  expect(neon.effortLevels?.toSorted()).toEqual(["high", "low", "medium", "xhigh"]);
+  const carbon = await reasoningOf("gemini-4-carbon");
+  expect(carbon).toMatchObject({ mode: "effort", mandatory: true, replay: "none", defaultEffort: "medium" });
+  expect(carbon.effortLevels?.toSorted()).toEqual(["high", "low", "medium"]);
+});
+
 test("the effort the user picks reaches the Gemini 4 wire as its thinkingLevel, with the thought summary on", async () => {
   const neon = await geminiTurn("gemini-4-neon", { effort: "xhigh" });
   expect(neon.body).toHaveProperty(THINKING_CONFIG, { includeThoughts: true, thinkingLevel: "xhigh" });
