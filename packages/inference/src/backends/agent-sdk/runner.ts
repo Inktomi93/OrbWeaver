@@ -669,10 +669,10 @@ class TurnAccumulator {
   snapshot(normalize = false): ChatResult {
     const planned = normalize ? this.ctx.structured : undefined;
     const structuredReply = planned === undefined ? undefined : JSON.stringify(normalizeStructuredValue(this.structuredOutput, planned));
-    // The subscription's own receipts, narrowed to the closed per-provider sidecar the variant stores
+    // The subscription's own receipts, narrowed to the closed per-wire sidecar the variant stores
     // (`backends/wire/provider-metadata.ts`). `apiKeySource` stays OUT of the record on purpose:
     // it is a turn-LOG canary (sub vs key) with no meaning on a stored generation.
-    const providerMetadata = agentSdkVariantMetadata(this.ctx.providerId, {
+    const providerMetadata = agentSdkVariantMetadata({
       cacheCreation5mTokens: this.meta.cacheCreation5mTokens,
       cacheCreation1hTokens: this.meta.cacheCreation1hTokens,
       webSearchRequests: this.meta.webSearchRequests,
@@ -699,9 +699,11 @@ class TurnAccumulator {
       generationId: null,
       appliedEffort: this.ctx.appliedEffort,
       usage: this.buildUsage(),
-      ...(providerMetadata !== undefined ? { providerMetadata } : {}),
+      providerMetadata,
       events: this.events,
       rateLimit: this.rateLimit,
+      // The SDK subprocess hands back no HTTP response, so no header names a request.
+      requestIds: null,
     };
   }
 

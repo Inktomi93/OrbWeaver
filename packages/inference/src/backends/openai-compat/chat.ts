@@ -9,7 +9,8 @@
 import type { OpenAILanguageModelChatOptions } from "@ai-sdk/openai";
 import type { OpenAICompatibleLanguageModelChatOptions } from "@ai-sdk/openai-compatible";
 import type { JSONObject, LanguageModelV4CallOptions, SharedV4Headers, SharedV4ProviderOptions } from "@ai-sdk/provider";
-import type { CachePolicy, Dialect, GenerationCapability, ResolvedWarning, ResponseCache } from "@orb/contracts/inference";
+import type { RequestIds } from "@orb/contracts/chat";
+import type { CachePolicy, GenerationCapability, ResolvedWarning, ResponseCache } from "@orb/contracts/inference";
 import { cacheMinTokensOf, DEFAULT_ATTACHMENT_QUALITY } from "@orb/contracts/inference";
 import type { IntentEffortLevel } from "@orb/contracts/preset";
 import { isPlainObject } from "@orb/kit/guards";
@@ -35,15 +36,9 @@ import { turnAbortSignal } from "../http/idle-timeout.ts";
 import { createLiveEvents } from "../http/live-events.ts";
 import { providerLogger } from "../http/provider-log.ts";
 import { rateLimitCanaryEvent, rateLimitFromHeaders } from "../http/rate-limit-headers.ts";
+import { requestIdsFromHeaders } from "../http/request-ids.ts";
 import type { ImplicitPromptCacheFields } from "../http/response-cache.ts";
-import {
-  cachePolicyContextOf,
-  effectiveDialectOf,
-  implicitPromptCacheFields,
-  responseCacheOf,
-  responseReplaySupportedFor,
-  speaksResponseReplay,
-} from "../http/response-cache.ts";
+import { cachePolicyContextOf, implicitPromptCacheFields, responseCacheOf, responseReplaySupportedFor, speaksResponseReplay } from "../http/response-cache.ts";
 import { runWithPreCommitRetry } from "../http/retry.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
 import { emitTurnSpanEvents } from "../http/turn-span.ts";
@@ -55,7 +50,7 @@ import { effortWordOf } from "../wire/applied-effort.ts";
 import { automaticCachePlan, explicitCachePlan, placeExplicitCacheMarkers } from "../wire/cache-control.ts";
 import { CHAT_REQUEST_WITNESS, requestFieldWarnings } from "../wire/chat-request-witness.ts";
 import { ownedBodyKeysOf } from "./body.ts";
-import { languageModelFor, sdkKeyOf } from "./model.ts";
+import { languageModelFor, sdkKeyOf, transportFactsOf } from "./model.ts";
 import type { RawTap } from "./raw-tap.ts";
 import { chatCompletionsTap, foldTap } from "./raw-tap.ts";
 import { isMandatoryReasoningRejection } from "./reasoning.ts";
@@ -357,12 +352,12 @@ async function drainWithReplay(
   }
 }
 
-/** The turn's shape: the planner chose the spelling, the dialect chooses the SDK that writes it. */
+/** The turn's shape: the planner chose the spelling, the route's transport chooses the SDK that writes it. */
 function chatShapeOf(args: {
   readonly req: OpenAiCompatChatRequest;
   readonly turn: TurnKnobs;
   readonly spelling: ChatCompletionsReasoningSpelling;
-  readonly dialect: Dialect;
+  readonly transport: ReturnType<typeof transportFactsOf>;
   readonly prefix: ReturnType<typeof prefixOptions>;
   readonly key: string;
   readonly warnings: ResolvedWarning[];
@@ -373,7 +368,9 @@ function chatShapeOf(args: {
     return withPrefixBody(openRouterShape(args.req, { ...args.turn, reasoning: spelling }, args.key, args.includeReasoning), prefix.body);
   }
   const turn = { ...args.turn, reasoning: spelling };
-  return args.dialect === "openai" ? openAiNativeShape(turn, prefix.implicit) : withPrefixBody(openAiCompatibleShape(turn, args.key), prefix.body);
+  return args.transport.chatOptions === "openai"
+    ? openAiNativeShape(turn, prefix.implicit)
+    : withPrefixBody(openAiCompatibleShape(turn, args.key), prefix.body);
 }
 
 function prefixOptions(
@@ -441,7 +438,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
   const { connection } = req;
   const label = `${connection.providerId} chat (${connection.model})`;
   const generation = generationOf(connection, label);
-  const dialect = effectiveDialectOf(connection);
+  const transport = transportFactsOf(connection);
   const log = providerLogger(deps.log, connection.wire, connection.providerId);
   const startedAt = deps.now();
   let firstDeltaAt: number | undefined;
@@ -453,12 +450,14 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
     shape: TurnShape | undefined;
     nativeBody: Readonly<Record<string, unknown>> | undefined;
     rateLimit: RateLimitSnapshot | null;
+    requestIds: RequestIds | null;
     responseCache: ResponseCache | undefined;
     tap: RawTap | undefined;
   } = {
     shape: undefined,
     nativeBody: undefined,
     rateLimit: null,
+    requestIds: null,
     responseCache: undefined,
     tap: undefined,
   };
@@ -535,8 +534,8 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
   const run = (includeReasoning: boolean): Promise<StreamDrain> =>
     runWithPreCommitRetry(
       (markCommitted) => {
-        // The planner chose the spelling; the dialect chose the SDK that writes it.
-        const shape = chatShapeOf({ req, turn: turnKnobs, spelling, dialect, prefix, key: providerMetadataKey, warnings, includeReasoning });
+        // The planner chose the spelling; the route's transport chose the SDK that writes it.
+        const shape = chatShapeOf({ req, turn: turnKnobs, spelling, transport, prefix, key: providerMetadataKey, warnings, includeReasoning });
         attempt.shape = shape;
         const call: ModelCall = {
           cachePolicy: policy.plan,
@@ -561,7 +560,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
           ...(req.reasoningTags !== undefined ? { reasoningTags: req.reasoningTags } : {}),
         };
         // Per attempt: a redial must not inherit the first attempt's words.
-        const tap = chatCompletionsTap({ dialect, reasoningKeys: connection.features.reasoningKeys });
+        const tap = chatCompletionsTap({ dialect: connection.dialect, fingerprint: transport.fingerprint, reasoningKeys: connection.features.reasoningKeys });
         attempt.tap = tap;
         return streamOnce({
           scheduleTimeout: deps.scheduleTimeout,
@@ -578,6 +577,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
           },
           onResponse: (headers) => {
             attempt.rateLimit = rateLimitFromHeaders(headers, deps.now());
+            attempt.requestIds = requestIdsFromHeaders(headers);
             live.onResponse();
             attempt.responseCache = speaksResponseReplay(connection) ? responseCacheOf(headers, secrets) : undefined;
           },
@@ -618,6 +618,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
   const folded = toChatResult(drain, {
     model: connection.model,
     providerId: connection.providerId,
+    wire: connection.wire,
     providerMetadataKey,
     generation,
     maxOutputTokens: knobs.maxOutputTokens,
@@ -632,6 +633,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
     generationId: drain.responseId ?? null,
     appliedEffort: appliedEffortOf(attempt.shape, spelling.channel, attempt.nativeBody),
     rateLimit: attempt.rateLimit,
+    requestIds: attempt.requestIds,
     warnings,
   });
   const canary = rateLimitCanaryEvent(attempt.rateLimit, finishedAt);

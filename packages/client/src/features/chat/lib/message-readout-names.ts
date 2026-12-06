@@ -38,3 +38,13 @@ export const MESSAGE_RESPONSE_ID_FIELD_NAME = "Provider response id";
 export function messageResponseIdLabel(responseId: string): string {
   return `Response ${responseId}`;
 }
+
+/** What a request id's copy control copies, as the tail of its name. */
+export const MESSAGE_REQUEST_ID_COPY_SUBJECT = "the provider request id";
+/** The manual-copy field's name for a request id, when a copy failed. */
+export const MESSAGE_REQUEST_ID_FIELD_NAME = "Provider request id";
+
+/** A request id as the metadata row prints it. */
+export function messageRequestIdLabel(requestId: string): string {
+  return `Request ${requestId}`;
+}

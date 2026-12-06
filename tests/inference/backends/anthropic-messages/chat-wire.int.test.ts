@@ -436,11 +436,11 @@ test("a thinking block the API dropped for a prefix mismatch is counted on the r
   const params = { effort: "high", carryReasoning: "conversation" } satisfies UserIntent;
 
   const dropped = await drive({ model: "claude-fable-5-1", reply: (model) => textReply(model, "ok", transformations), params });
-  expect(dropped.turn.providerMetadata).toMatchObject({ provider: "anthropic", thinkingDropped: 2 });
+  expect(dropped.turn.providerMetadata).toMatchObject({ wire: "anthropic-messages", thinkingDropped: 2 });
   expect(dropped.errorLog.find((line) => line["event"] === "provider.thinking_dropped")).toMatchObject({ dropped: 2, paths, model: "claude-fable-5-1" });
 
   const clean = await drive({ model: "claude-fable-5-1", reply: (model) => textReply(model, "ok", []), params });
-  expect(clean.turn.providerMetadata).toMatchObject({ provider: "anthropic", thinkingDropped: 0 });
+  expect(clean.turn.providerMetadata).toMatchObject({ wire: "anthropic-messages", thinkingDropped: 0 });
   expect(clean.errorLog).toEqual([]);
 });
 

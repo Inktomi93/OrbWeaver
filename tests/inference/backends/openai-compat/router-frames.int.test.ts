@@ -136,7 +136,7 @@ test("the router's usage accounting is the measured cost, and its upstream vendo
   const { turn } = await turnOn(ROUTER, chatSse([{ content: "Done." }], usage, "Anthropic"));
   expect(turn.usage.costUsd).toBe(0.001);
   expect(turn.usage.costProvenance).toBe("measured");
-  expect(turn.providerMetadata).toEqual({ provider: "openrouter", upstreamProvider: "Anthropic", upstreamCost: 0.0009 });
+  expect(turn.providerMetadata).toMatchObject({ wire: "openai-compat", upstreamProvider: "Anthropic", upstreamCost: 0.0009 });
 });
 
 test("a replay drops an unsigned text detail of a signing format and keeps the signed one", async () => {

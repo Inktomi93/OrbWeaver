@@ -268,7 +268,7 @@ export function toChatResult(drain: StreamDrain, ctx: ResultContext): ChatResult
   // is the one thing a per-provider record may not do. `reportedCostOf` keeps its own unconditional read of that
   // key: a COST is the same number whoever routed it.
   const vendorBag = drain.providerMetadata?.[ctx.providerMetadataKey];
-  const providerMetadata = variantProviderMetadataOf(ctx.providerId, vendorBag, drain.usage?.raw);
+  const providerMetadata = variantProviderMetadataOf(ctx.wire, vendorBag, drain.usage?.raw);
   return {
     reply: drain.reply,
     ...(drain.textSignatures.length === 0 ? {} : { textSignatures: drain.textSignatures }),
@@ -298,5 +298,6 @@ export function toChatResult(drain: StreamDrain, ctx: ResultContext): ChatResult
     ...(drain.images.length > 0 ? { images: drain.images } : {}),
     events: warningEvents(ctx.warnings, ctx.now),
     rateLimit: ctx.rateLimit,
+    requestIds: ctx.requestIds,
   };
 }

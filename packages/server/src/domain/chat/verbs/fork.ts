@@ -271,6 +271,7 @@ function forkVariantValues(args: {
     genStartedAt: variant.genStartedAt,
     genFinishedAt: variant.genFinishedAt,
     generationId: variant.generationId,
+    requestIds: variant.requestIds,
     // `toolCalls` is on `MessageView` (the client's only tool read surface — members render the chips), so it
     // is member-plane by construction. `variableDelta` is the runtime-variable op-log whose folded state a
     // member already reads UNCLAMPED (`getRuntimeVariables` is member-gated; the D79 baseline below leans on

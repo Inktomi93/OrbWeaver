@@ -15,6 +15,7 @@
 
 import type { OpenAILanguageModelResponsesOptions } from "@ai-sdk/openai";
 import type { LanguageModelV4CallOptions, SharedV4ProviderOptions } from "@ai-sdk/provider";
+import type { RequestIds } from "@orb/contracts/chat";
 import type { ResolvedWarning, ResponseCache } from "@orb/contracts/inference";
 import { DEFAULT_ATTACHMENT_QUALITY } from "@orb/contracts/inference";
 import type { ChatResult, RateLimitSnapshot, ResolvedChatKnobs, ResolvedSampling, ResponsesChatRequest } from "#contract";
@@ -35,6 +36,7 @@ import { turnAbortSignal } from "../http/idle-timeout.ts";
 import { createLiveEvents } from "../http/live-events.ts";
 import { providerLogger } from "../http/provider-log.ts";
 import { rateLimitCanaryEvent, rateLimitFromHeaders } from "../http/rate-limit-headers.ts";
+import { requestIdsFromHeaders } from "../http/request-ids.ts";
 import type { ImplicitPromptCacheFields } from "../http/response-cache.ts";
 import { cachePolicyContextOf, implicitPromptCacheFields, responseCacheOf, responseReplaySupportedFor, speaksResponseReplay } from "../http/response-cache.ts";
 import { runWithPreCommitRetry } from "../http/retry.ts";
@@ -161,8 +163,9 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
   const log = providerLogger(deps.log, connection.wire, connection.providerId);
   const startedAt = deps.now();
   let firstDeltaAt: number | undefined;
-  const attempt: { rateLimit: RateLimitSnapshot | null; tap: RawTap | undefined; responseCache: ResponseCache | undefined } = {
+  const attempt: { rateLimit: RateLimitSnapshot | null; requestIds: RequestIds | null; tap: RawTap | undefined; responseCache: ResponseCache | undefined } = {
     rateLimit: null,
+    requestIds: null,
     tap: undefined,
     responseCache: undefined,
   };
@@ -256,6 +259,7 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
     try {
       const { stream, response } = await model.doStream({ ...baseOptions, includeRawChunks: true, prompt, abortSignal: idle.signal });
       attempt.rateLimit = rateLimitFromHeaders(response?.headers, deps.now());
+      attempt.requestIds = requestIdsFromHeaders(response?.headers);
       attempt.responseCache = speaksResponseReplay(connection) ? responseCacheOf(response?.headers, secrets) : undefined;
       live.onResponse();
       return await drainStream(stream, {
@@ -309,6 +313,7 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
   const folded = toChatResult(drain, {
     model: connection.model,
     providerId: connection.providerId,
+    wire: connection.wire,
     providerMetadataKey: PROVIDER_OPTIONS_KEY.openai,
     generation,
     maxOutputTokens: knobs.maxOutputTokens,
@@ -323,6 +328,7 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
     // What the built options carried — what was asked, read off the body that went out, never recomputed.
     appliedEffort: effortWordOf(baseOptions.reasoning),
     rateLimit: attempt.rateLimit,
+    requestIds: attempt.requestIds,
     warnings,
   });
   const canary = rateLimitCanaryEvent(attempt.rateLimit, finishedAt);

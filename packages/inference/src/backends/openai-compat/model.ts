@@ -30,7 +30,7 @@ import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
 import { samplerBodyKeys } from "#src/plan/sampling.ts";
 import { authHeaders, openAiPath } from "../http/fetch-json.ts";
-import { cachePolicyContextOf, effectiveDialectOf, responseCacheHeaders, speaksResponseReplay } from "../http/response-cache.ts";
+import { cachePolicyContextOf, responseCacheHeaders, speaksResponseReplay } from "../http/response-cache.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
 import { captureOf, wrapFetch } from "../v4/fetch.ts";
 import { upstreamEchoOf } from "../wire/upstream-echo.ts";
@@ -104,10 +104,17 @@ function providerOptionsKey(providerId: ProviderId): string {
   return providerId.replace(/[_-]([a-z])/gu, (_match, letter: string) => letter.toUpperCase());
 }
 
-/** The key a chat route's `providerOptions` are written under and its vendor metadata is read back from: the
- *  vendor package's fixed key for the `openai` dialect, the row's own camel id for the compatible package. */
+/** The key a chat route's `providerOptions` are written under and its vendor metadata is read back from, as the
+ *  route's transport package states it. */
 export function sdkKeyOf(connection: Pick<Resolved, "providerId" | "dialect">): string {
-  return connection.dialect === "openai" ? PROVIDER_OPTIONS_KEY.openai : providerOptionsKey(connection.providerId);
+  return TRANSPORTS[connection.dialect].sdkKey(connection.providerId);
+}
+
+/** What the route's transport package decides beyond its models: which option builder writes a chat turn, and where
+ *  the vendor fingerprint is read. */
+export function transportFactsOf(connection: Pick<Resolved, "dialect">): Pick<Transport, "chatOptions" | "fingerprint"> {
+  const { chatOptions, fingerprint } = TRANSPORTS[connection.dialect];
+  return { chatOptions, fingerprint };
 }
 
 /** The row's base URL, which the resolve guarantees for an HTTP wire; a `null` here is an operator error. */
@@ -128,6 +135,13 @@ interface Transport {
   readonly language: (call: ModelCall) => LanguageModelV4;
   readonly embedding: (call: ModelCall) => EmbeddingModelV4;
   readonly image: (call: ModelCall) => ImageModelV4;
+  /** The `providerOptions` key: the vendor package's fixed one, or the row's camel id for the compatible package. */
+  readonly sdkKey: (providerId: ProviderId) => string;
+  /** `openai`: the vendor package models the turn's options natively. `compatible`: the compatible body carries them. */
+  readonly chatOptions: "openai" | "compatible";
+  /** `raw-chunk`: the package's chunk schema models no `system_fingerprint`, so the raw tap reads it. `extractor`: the
+   *  compatible package's metadata hook files it. */
+  readonly fingerprint: "raw-chunk" | "extractor";
 }
 
 function openAiCompatibleProvider(call: ModelCall): ReturnType<typeof createOpenAICompatible> {
@@ -321,14 +335,18 @@ const COMPATIBLE_TRANSPORT: Transport = {
   language: (call) => openAiCompatibleProvider(call).chatModel(call.connection.model),
   embedding: (call) => openAiCompatibleProvider(call).embeddingModel(call.connection.model),
   image: (call) => openAiCompatibleProvider(call).imageModel(call.connection.model),
+  sdkKey: providerOptionsKey,
+  chatOptions: "compatible",
+  fingerprint: "extractor",
 };
 
 const TRANSPORTS: Record<Dialect, Transport> = {
   // Chat is the vendor's own model; embeddings and images keep the compatible package, whose permissive body the
   // `images-api` and embeddings routes already speak.
-  openai: { ...COMPATIBLE_TRANSPORT, language: openAiChatModel },
+  openai: { ...COMPATIBLE_TRANSPORT, language: openAiChatModel, sdkKey: () => PROVIDER_OPTIONS_KEY.openai, chatOptions: "openai", fingerprint: "raw-chunk" },
   "openai-compatible": COMPATIBLE_TRANSPORT,
   openrouter: {
+    ...COMPATIBLE_TRANSPORT,
     language: (call) =>
       wrapLanguageModel({
         model: routerProvider(call, true).chatModel(call.connection.model),
@@ -343,7 +361,7 @@ export function languageModelFor(call: ModelCall): LanguageModelV4 {
   const model =
     call.connection.features.nativeChat === "ollama"
       ? ollamaNativeProvider(call).chatModel(call.connection.model)
-      : TRANSPORTS[effectiveDialectOf(call.connection)].language(call);
+      : TRANSPORTS[call.connection.dialect].language(call);
   // A server with NO native reasoning field and an XML-shaped preset tag pair gets the SDK's stream-time
   // splitter. Empty list ⇒ the bare model, so every other row is byte-identical and
   // pays no wrapper (`wrapLanguageModel` with no middleware would still be a layer on every turn).
@@ -352,9 +370,9 @@ export function languageModelFor(call: ModelCall): LanguageModelV4 {
 }
 
 export function embeddingModelFor(call: ModelCall): EmbeddingModelV4 {
-  return TRANSPORTS[effectiveDialectOf(call.connection)].embedding(call);
+  return TRANSPORTS[call.connection.dialect].embedding(call);
 }
 
 export function imageModelFor(call: ModelCall): ImageModelV4 {
-  return TRANSPORTS[effectiveDialectOf(call.connection)].image(call);
+  return TRANSPORTS[call.connection.dialect].image(call);
 }

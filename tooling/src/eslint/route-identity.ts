@@ -10,6 +10,9 @@
 //   through the folded features.
 // Scope `resolver` (`packages/inference/src/resolve/`) picks routes by api, so an api comparison stays legal there, and a
 // keyed read or a registry lookup by wire is the wire's own fact.
+// Scope `backend` (`packages/inference/src/backends/`) is one wire per folder and picks each api's runner, so a wire or
+// an api comparison stays legal there; a dialect, provider id or model name never decides a body, a threshold, a
+// metadata reader or an error class.
 
 import type { RuleVisitor } from "@eslint/core";
 import type { TSESTree } from "@typescript-eslint/utils";
@@ -20,7 +23,7 @@ import { staticMemberName } from "./static-values.ts";
 import type { OrbRule, OrbRuleContext } from "./syntax.ts";
 
 const MESSAGE =
-  "Read a route feature or a capability fact instead: a planner or the resolver never branches on the route's wire, api, dialect, provider id or model name (docs/plans/model-facts/design.md).";
+  "Read a route feature or a capability fact instead: a planner, the resolver or a backend never branches on the route's wire, api, dialect, provider id or model name (docs/plans/model-facts/design.md).";
 const TABLE_MESSAGE =
   "A planner reads the folded route features, never a table keyed by wire or api: the protocol default is the fold's lowest layer (docs/plans/model-facts/design.md).";
 
@@ -35,13 +38,14 @@ const AXES = [
 ] as const;
 type Axis = (typeof AXES)[number]["axis"];
 
-const SCOPES = ["planner", "resolver"] as const;
+const SCOPES = ["planner", "resolver", "backend"] as const;
 type Scope = (typeof SCOPES)[number];
 
 /** The axes each scope refuses a comparison on. */
 const SCOPE_AXES: { readonly [S in Scope]: ReadonlySet<Axis> } = {
   planner: new Set<Axis>(["wire", "api", "dialect", "provider", "model"]),
   resolver: new Set<Axis>(["wire", "dialect", "provider", "model"]),
+  backend: new Set<Axis>(["dialect", "provider", "model"]),
 };
 
 /** The axes a keyed lookup, a `Record` or a mapped type may not be keyed by in the planner scope. */

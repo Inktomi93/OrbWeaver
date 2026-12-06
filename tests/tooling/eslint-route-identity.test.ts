@@ -2,7 +2,8 @@
 // never who the route is (docs/plans/model-facts/design.md). The checker's type decides, whatever the operand is named:
 // a branch on a wire, an api or a dialect is refused against anything, a provider id or model id only against a literal
 // or a module constant, and a planner may not key a table by wire or api, read the protocol defaults or sniff a model
-// family. The resolver scope picks routes by api, so an api comparison and a keyed wire read stay legal there.
+// family. The resolver scope picks routes by api, so an api comparison and a keyed wire read stay legal there. A backend
+// owns its wire, so it may branch on the wire and api it speaks, but never on a dialect, a provider or a model.
 import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
 import { ESLint, Linter } from "eslint";
@@ -16,6 +17,7 @@ const RULE = "orb/no-route-identity-branch";
 const TSCONFIG = "packages/inference/tsconfig.json";
 const PLANNER = "packages/inference/src/plan/route-identity-probe.ts";
 const RESOLVER = "packages/inference/src/resolve/route-identity-probe.ts";
+const BACKEND = "packages/inference/src/backends/route-identity-probe.ts";
 const eslint = new ESLint({ flags: ["unstable_native_nodejs_ts_config"], cwd: ROOT });
 
 // The first config calculation loads the whole repo config; it must not bill to a test's timeout.
@@ -125,8 +127,22 @@ test("the resolver scope picks routes by api and reads the wire's own facts, but
   }
 });
 
-test("the rule is on for every planner and resolve file, and off outside them", async () => {
+test("the backend scope branches on its own wire and api, but never on a dialect, a provider or a model", async () => {
+  for (const body of [
+    'export const f = (): boolean => route.dialect === "openrouter";',
+    'export const f = (): boolean => route.provider === "anthropic";',
+    'export const f = (): boolean => route.model === "deepseek-chat";',
+  ]) {
+    expect(await findings(BACKEND, body), body).toBe(1);
+  }
+  for (const body of ['export const f = (): boolean => route.wire === "anthropic-messages";', 'export const f = (): boolean => route.api === "responses";']) {
+    expect(await findings(BACKEND, body), body).toBe(0);
+  }
+});
+
+test("the rule is on for every planner, resolve and backend file, and off outside them", async () => {
   expect((await resolvedConfig(eslint, join(ROOT, PLANNER))).rules[RULE]).toEqual([2, { scope: "planner" }]);
   expect((await resolvedConfig(eslint, join(ROOT, RESOLVER))).rules[RULE]).toEqual([2, { scope: "resolver" }]);
-  expect((await resolvedConfig(eslint, join(ROOT, "packages/inference/src/backends/openai-compat/chat.ts"))).rules[RULE]).toBeUndefined();
+  expect((await resolvedConfig(eslint, join(ROOT, "packages/inference/src/backends/openai-compat/chat.ts"))).rules[RULE]).toEqual([2, { scope: "backend" }]);
+  expect((await resolvedConfig(eslint, join(ROOT, "packages/inference/src/roles/chat-rounds.ts"))).rules[RULE]).toBeUndefined();
 });

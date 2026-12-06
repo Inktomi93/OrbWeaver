@@ -17,10 +17,10 @@
 // its raw frames through. A fetch-level rewrite would have to re-encode the SSE bytes to smuggle a refusal past a
 // schema that has no field for it, and the capture would then hold bytes the vendor never sent.
 //
-// 3. THE FINGERPRINT of the `openai` dialect. `@ai-sdk/openai`'s chat chunk schema models no `system_fingerprint` and its
-//    factory has no metadata hook, so the vendor's per-generation fingerprint is read off the raw chunk here and filed
-//    under the key the fold reads (`foldTap`). The compatible package keeps its own `metadataExtractor` hook for the
-//    same field (`system-fingerprint.ts`), which this dialect's SDK does not have.
+// 3. THE FINGERPRINT on a `raw-chunk` transport (`Transport.fingerprint` in `model.ts`). `@ai-sdk/openai`'s chat chunk
+//    schema models no `system_fingerprint` and its factory has no metadata hook, so the vendor's per-generation
+//    fingerprint is read off the raw chunk here and filed under the key the fold reads (`foldTap`). An `extractor`
+//    transport uses the compatible package's own `metadataExtractor` hook for the same field (`system-fingerprint.ts`).
 //
 // A tap is per ATTEMPT: a pre-commit retry redials and must not inherit the first attempt's words.
 //
@@ -57,7 +57,7 @@ export interface RawTap {
   readonly eventOf: (model: string, at: number) => RefusalEvent | null;
   /** What the stream carried that no table names, once each, in arrival order. */
   readonly witnessed: WitnessBook["report"];
-  /** The vendor's `system_fingerprint` when this tap reads it (the `openai` dialect), else `undefined`. */
+  /** The vendor's `system_fingerprint` when this tap reads it (a `raw-chunk` transport), else `undefined`. */
   readonly fingerprint?: () => string | undefined;
 }
 
@@ -255,7 +255,12 @@ function refusalPieces(): { readonly add: (piece: string) => void; readonly clai
 
 /** The chat-completions tap: reads `delta.refusal` into one refusal and witnesses any other delta key the dialect's
  *  SDK would strip. `reasoningKeys` are the row's own reasoning spellings. */
-export function chatCompletionsTap(args: { readonly dialect: Dialect; readonly reasoningKeys: readonly string[] | undefined }): RawTap {
+export function chatCompletionsTap(args: {
+  readonly dialect: Dialect;
+  /** Where the route's transport reads the vendor fingerprint; `raw-chunk` makes this tap its reader. */
+  readonly fingerprint: "raw-chunk" | "extractor";
+  readonly reasoningKeys: readonly string[] | undefined;
+}): RawTap {
   const book = witnessBook();
   const context: DeltaContext = { dialect: args.dialect, ownReasoning: args.reasoningKeys ?? [], book };
   let words = "";
@@ -278,7 +283,7 @@ export function chatCompletionsTap(args: { readonly dialect: Dialect; readonly r
     claimsText: pieces.claims,
     eventOf: (model, at): RefusalEvent | null => refusalEventOf(words, model, at),
     witnessed: book.report,
-    ...(args.dialect === "openai" ? { fingerprint: (): string | undefined => fingerprint } : {}),
+    ...(args.fingerprint === "raw-chunk" ? { fingerprint: (): string | undefined => fingerprint } : {}),
   };
 }
 

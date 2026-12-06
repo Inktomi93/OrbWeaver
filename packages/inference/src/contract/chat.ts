@@ -21,7 +21,7 @@ import type {
   LanguageModelV4ToolResultPart,
   SharedV4ProviderOptions,
 } from "@ai-sdk/provider";
-import type { ChatReasoningPart, ChatSource, ReasoningPartMeta, TextSignature, ToolCallId, VariantProviderMetadata } from "@orb/contracts/chat";
+import type { ChatReasoningPart, ChatSource, ReasoningPartMeta, RequestIds, TextSignature, ToolCallId, VariantProviderMetadata } from "@orb/contracts/chat";
 import type {
   AttachmentQuality,
   BUDDY_TASK,
@@ -588,7 +588,7 @@ export interface ChatResult {
   readonly appliedEffort: IntentEffortLevel | null;
   readonly usage: ChatUsage;
   /** Wire-opaque facts the normalized core cannot carry (the 5m/1h cache-creation split, warm-spare, the
-   *  OpenRouter upstream vendor + its pre-fee charge) — ALREADY NARROWED to the closed per-provider union
+   *  OpenRouter upstream vendor + its pre-fee charge) — ALREADY NARROWED to the closed per-wire union
    *  `message_variants.metadata.providerMetadata` stores (§5.3c class 3).
    *
    *  WHY THE NARROW HAPPENS HERE AND NOT AT THE CONSUMER: the SDK's bag is `Record<string, unknown>` keyed
@@ -597,10 +597,13 @@ export interface ChatResult {
    *  inversion `Tier-3b-Providers` forbids in the other direction — and would leave an open bag crossing a
    *  package boundary with a closed union sitting one hop away.
    *  So the untyped bag never leaves `backends/**`: `backends/wire/provider-metadata.ts` is its ONE reader,
-   *  and what crosses this contract is a value a reader narrows by `provider` or does not compile. */
+   *  and what crosses this contract is a value a reader narrows by `wire` or does not compile. */
   readonly providerMetadata?: VariantProviderMetadata | undefined;
   /** Inline reply pictures (§6.7) — a chat model whose `output.modalities ∋ image` answered with them. */
   readonly images?: readonly GeneratedImage[] | undefined;
   readonly events: readonly ChatEvent[];
   readonly rateLimit: RateLimitSnapshot | null;
+  /** The request ids the answering response's headers named, from the closed `REQUEST_ID_HEADERS` list; `null` when
+   *  it named none or the wire has no HTTP response (agent-sdk, local-light). */
+  readonly requestIds: RequestIds | null;
 }

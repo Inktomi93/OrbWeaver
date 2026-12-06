@@ -1,45 +1,34 @@
-// THE ONE NARROWING SEAM between a vendor SDK's per-provider metadata bag and the closed sidecar the record
-// stores (`VariantProviderMetadata` — "a parsed JSON sidecar with a zod schema at the read seam
-// AND a producer-side parse on write"). This file is the producer-side half: every backend that finishes a
-// `ChatResult` narrows here, so the SDK's `Record<string, unknown>` never crosses the package boundary and a
-// reader downstream (the OpenRouter cost pill) names a typed field or does not compile.
+// THE ONE NARROWING SEAM between a vendor SDK's per-provider metadata bag and the sidecar the record stores
+// (`VariantProviderMetadata`: a parsed JSON sidecar with a zod schema at the read seam and a producer-side build on
+// write). Every backend that finishes a `ChatResult` narrows here, so the SDK's `Record<string, unknown>` never crosses
+// the package boundary.
 //
-// ADMISSION RULE, restated from the union's own header because it is what keeps this from growing back into
-// the bag: an arm carries ONLY what the normalized core cannot. Cache read/write totals, the `gen-…` handle
-// and the turn cost are `message_variants` COLUMNS — putting them here too would be two homes for one number.
+// ONE BUILDER PER WIRE ({@link WIRE_BUILDERS}), keyed by the route's wire and never by its provider: two servers on one
+// wire report into the same arm, and a field one of them never sends is simply absent. Each arm keeps what no field
+// models in `raw` (the vendor bag and the raw usage frame, whole), so a local server's report is kept like a hosted one.
 //
-// WHAT EACH VENDOR SPELLS (source-pinned against the installed SDKs):
-//   • openrouter → `providerMetadata.openrouter = { provider, reasoning_details? }`, filed by the router frames
-//     (`openai-compat/router-frames.ts`), and the upstream charge on the raw usage frame
-//     (`cost_details.upstream_inference_cost`). Its `provider` is the UPSTREAM vendor name, which collides by
-//     spelling with our discriminator — hence the explicit field-by-field build below, never a spread.
-//   • anthropic  → `providerMetadata.anthropic = { usage: <RAW snake_cased usage>, stopSequence, … }`
-//     (`@ai-sdk/anthropic@4.0.85`'s `AnthropicMessageMetadata`, built field by field off the stream's
-//     `message_stop`). `usage` is a LOOSE
-//     object, so the ephemeral TTL split rides through untyped and is read here by its wire spelling.
-//   • claude-sub → no SDK bag at all: the agent-sdk runner accumulates typed frames, so that arm is built from
-//     a typed input and needs no parse (`agentSdkVariantMetadata`).
-//   • a PLUGIN provider → an unenumerable id and an unknown payload, so its arm is PARSED through the
-//     contract's own schema rather than constructed, and there is no reader by key.
-// A provider that is none of these contributes NO sidecar — absence, never an empty arm, so "has provenance"
-// stays a real question about the row.
+// ADMISSION RULE for a typed field, restated from the union's header: only what the normalized core cannot carry. Cache
+// read and write totals, the `gen-…` handle and the turn cost are `message_variants` COLUMNS.
+//
+// WHAT EACH WIRE'S BAG SPELLS (source-pinned against the installed SDKs):
+//   • openai-compat → a router's frames file `{ provider }` (`openai-compat/router-frames.ts`), the UPSTREAM vendor name,
+//     and the raw usage frame may carry `cost_details.upstream_inference_cost`. The bag's `provider` collides by spelling
+//     with nothing in the arm, which is keyed by `wire`.
+//   • anthropic-messages → `{ usage: <RAW snake_cased usage>, inputTransformations, … }` (`AnthropicMessageMetadata`).
+//     `usage` is a loose object, so the ephemeral TTL split is read here by its wire spelling.
+//   • agent-sdk → no SDK bag at all: the runner accumulates typed frames, so that arm is built from a typed input
+//     (`agentSdkVariantMetadata`).
+// A turn whose wire reported no bag and no usage contributes NO sidecar: absence, never an empty arm.
 
 import type { AnthropicMessageMetadata } from "@ai-sdk/anthropic";
-import type { VariantProviderMetadata } from "@orb/contracts/chat";
-import { variantProviderMetadataSchema } from "@orb/contracts/chat";
-import type { ProviderId } from "@orb/contracts/inference";
-import { isPluginProviderId } from "@orb/contracts/inference";
+import type { VariantProviderMetadata, WireProviderMetadata } from "@orb/contracts/chat";
+import type { Wire } from "@orb/contracts/inference";
+import type { JsonValue } from "@orb/kit/json";
+import { parseJsonText } from "@orb/kit/json";
 import { z } from "zod";
 import type { AgentSdkTurnFacts, RouterFramesBag } from "#src/contract/wire.ts";
 
-/** The registry ids with a first-party arm. Bound to the union by the returns below: misspell one and the
- *  constructed object stops matching `VariantProviderMetadata`, so `tsc` refuses a switch key that can never
- *  fire — the failure mode a bare string case would have shipped silently. */
-const OPENROUTER = "openrouter";
-const ANTHROPIC = "anthropic";
-const CLAUDE_SUB = "claude-sub";
-
-/** OpenRouter's bag, narrowed to the upstream vendor; its keys are bound to the bag the router frames file. */
+/** A router's bag, narrowed to the upstream vendor; its keys are bound to the bag the router frames file. */
 const openRouterBagSchema = z.object({ provider: z.string().nullish() } satisfies Partial<Record<keyof RouterFramesBag, z.ZodType>>).strip();
 
 /** The upstream's pre-fee charge on the raw usage frame. `nullish` throughout: an endpoint with accounting off
@@ -97,64 +86,70 @@ function has<T>(value: T | null | undefined): value is T {
   return value !== null && value !== undefined;
 }
 
-function openRouterArm(bag: unknown, rawUsage: unknown): VariantProviderMetadata | undefined {
-  const parsed = openRouterBagSchema.safeParse(bag);
-  if (!parsed.success) {
-    return;
-  }
-  const upstreamProvider = parsed.data.provider;
-  const usage = upstreamCostSchema.safeParse(rawUsage);
+/** What one wire reported beside a reply: its SDK bag under the wire's own key, and the raw usage frame. */
+interface WireReport {
+  readonly bag: unknown;
+  readonly usage: unknown;
+}
+
+/** A reported value as the stored JSON it becomes: the SDK's JSON types allow an `undefined` property, which the column
+ *  never holds, so the value goes through the same serialisation the column does. */
+function storedJson(value: unknown): JsonValue | undefined {
+  return has(value) ? parseJsonText(JSON.stringify(value)) : undefined;
+}
+
+/** What the wire reported that no field of its arm models, kept whole; absent when it reported nothing. */
+function rawOf(report: WireReport): { readonly raw?: { readonly metadata?: JsonValue; readonly usage?: JsonValue } } {
+  const metadata = storedJson(report.bag);
+  const usage = storedJson(report.usage);
+  return metadata === undefined && usage === undefined
+    ? {}
+    : { raw: { ...(metadata === undefined ? {} : { metadata }), ...(usage === undefined ? {} : { usage }) } };
+}
+
+function openAiCompatArm(report: WireReport): WireProviderMetadata<"openai-compat"> {
+  const parsed = openRouterBagSchema.safeParse(report.bag);
+  const upstreamProvider = parsed.success ? parsed.data.provider : undefined;
+  const usage = upstreamCostSchema.safeParse(report.usage);
   const upstreamCost = usage.success ? usage.data.cost_details?.upstream_inference_cost : undefined;
   return {
-    provider: OPENROUTER,
+    wire: "openai-compat",
     ...(has(upstreamProvider) ? { upstreamProvider } : {}),
     ...(has(upstreamCost) ? { upstreamCost } : {}),
+    ...rawOf(report),
   };
 }
 
-function anthropicArm(bag: unknown): VariantProviderMetadata | undefined {
-  const parsed = anthropicBagSchema.safeParse(bag);
-  if (!parsed.success) {
-    return;
-  }
-  const fiveMinute = parsed.data.usage?.cache_creation?.ephemeral_5m_input_tokens;
-  const oneHour = parsed.data.usage?.cache_creation?.ephemeral_1h_input_tokens;
-  const dropped = prefixBindingDropsOf(bag);
+function messagesArm(report: WireReport): WireProviderMetadata<"anthropic-messages"> {
+  const parsed = anthropicBagSchema.safeParse(report.bag);
+  const fiveMinute = parsed.success ? parsed.data.usage?.cache_creation?.ephemeral_5m_input_tokens : undefined;
+  const oneHour = parsed.success ? parsed.data.usage?.cache_creation?.ephemeral_1h_input_tokens : undefined;
+  const dropped = prefixBindingDropsOf(report.bag);
   return {
-    provider: ANTHROPIC,
+    wire: "anthropic-messages",
     ...(has(fiveMinute) ? { cacheCreation5mTokens: fiveMinute } : {}),
     ...(has(oneHour) ? { cacheCreation1hTokens: oneHour } : {}),
     ...(has(dropped) ? { thinkingDropped: dropped.length } : {}),
+    ...rawOf(report),
   };
 }
 
-/** The plugin arm is the one shape this file cannot CONSTRUCT and have `tsc` check: both halves are runtime
- *  data (an unenumerable id, an unknown payload). So it is PARSED through the contract's own schema — the
- *  producer-side parse the header names — which validates the `plugin:<ns>/<id>` pattern and the payload's
- *  JSON-ness in one step and yields a value already inside the union. The caller's `isPluginProviderId` guard
- *  stays: without it a named id would parse as its own (empty) arm and record provenance about nothing. */
-function pluginArm(providerId: ProviderId, bag: unknown): VariantProviderMetadata | undefined {
-  const parsed = variantProviderMetadataSchema.safeParse({ provider: providerId, raw: bag });
-  return parsed.success ? parsed.data : undefined;
-}
+/** The arm each wire's report becomes. Total over {@link Wire}, and each builder returns its own wire's arm, so a wire
+ *  with no arm in the union, or a builder filed under the wrong wire, fails `tsc`. */
+const WIRE_BUILDERS: { readonly [W in Wire]: (report: WireReport) => WireProviderMetadata<W> } = {
+  "openai-compat": openAiCompatArm,
+  "anthropic-messages": messagesArm,
+  "google-generative-ai": (report) => ({ wire: "google-generative-ai", ...rawOf(report) }),
+  "agent-sdk": (report) => ({ wire: "agent-sdk", ...rawOf(report) }),
+  "local-light": (report) => ({ wire: "local-light", ...rawOf(report) }),
+};
 
 /**
- * The SDK bag under ONE provider's key → the variant's sidecar arm. `bag` is whatever the vendor put at
- * `providerMetadata[<its own key>]`; anything this file does not model yields `undefined` rather than a
- * half-filled arm.
+ * The wire's report → the variant's sidecar arm. `bag` is whatever the vendor put at `providerMetadata[<its own key>]`,
+ * `usage` the raw usage frame; a turn that reported neither yields `undefined`.
  */
-export function variantProviderMetadataOf(providerId: ProviderId, bag: unknown, rawUsage: unknown): VariantProviderMetadata | undefined {
-  if (!has(bag)) {
-    return;
-  }
-  switch (providerId) {
-    case OPENROUTER:
-      return openRouterArm(bag, rawUsage);
-    case ANTHROPIC:
-      return anthropicArm(bag);
-    default:
-      return isPluginProviderId(providerId) ? pluginArm(providerId, bag) : undefined;
-  }
+export function variantProviderMetadataOf(wire: Wire, bag: unknown, usage: unknown): VariantProviderMetadata | undefined {
+  return has(bag) || has(usage) ? WIRE_BUILDERS[wire]({ bag, usage }) : undefined;
 }
 
 /** The extractor's own bag member (`backends/openai-compat/system-fingerprint`): the key it was filed under is
@@ -168,17 +163,10 @@ export function systemFingerprintOf(bag: unknown): string | null {
   return parsed.success ? parsed.data.systemFingerprint : null;
 }
 
-/**
- * The agent-sdk turn's sidecar arm. Guarded by the provider id rather than by the wire: a plugin row may
- * declare the agent-sdk wire, and its payload is `raw` with no reader by key — never the `claude-sub` shape,
- * which names a subscription's own receipts.
- */
-export function agentSdkVariantMetadata(providerId: ProviderId, facts: AgentSdkTurnFacts): VariantProviderMetadata | undefined {
-  if (providerId !== CLAUDE_SUB) {
-    return variantProviderMetadataOf(providerId, { ...facts }, undefined);
-  }
+/** The agent-sdk turn's sidecar arm, built from the runner's typed receipts: the wire has no SDK bag to narrow. */
+export function agentSdkVariantMetadata(facts: AgentSdkTurnFacts): WireProviderMetadata<"agent-sdk"> {
   return {
-    provider: CLAUDE_SUB,
+    wire: "agent-sdk",
     ...(has(facts.cacheCreation5mTokens) ? { cacheCreation5mTokens: facts.cacheCreation5mTokens } : {}),
     ...(has(facts.cacheCreation1hTokens) ? { cacheCreation1hTokens: facts.cacheCreation1hTokens } : {}),
     ...(facts.webSearchRequests > 0 ? { webSearchRequests: facts.webSearchRequests } : {}),
