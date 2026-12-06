@@ -105,9 +105,9 @@ async function embedOne(args: PostArgs): Promise<EmbeddingsResponse> {
   return await post(args.dimensions === undefined ? base : { ...base, dimensions: args.dimensions });
 }
 
-async function observeImageBatch(req: ImageEmbedRequest, slot: EmbeddingBatchSlot | undefined, response: EmbeddingsResponse, at: number): Promise<void> {
+function observeImageBatch(req: ImageEmbedRequest, slot: EmbeddingBatchSlot | undefined, response: EmbeddingsResponse, at: number): void {
   const textOnly = req.input.kind === "text";
-  await slot?.record({
+  slot?.record({
     inputCount: 1,
     inputModalities: textOnly ? ["text"] : ["image", "text"],
     servedModel: response.model ?? null,
@@ -162,7 +162,7 @@ export async function runOpenAiCompatImageEmbed(req: ImageEmbedRequest, deps: Im
       let response: EmbeddingsResponse;
       try {
         response = await embedOne({ req, fetch: post, label, messages, dimensions: mrl ? dim : undefined });
-        await observeImageBatch(req, ledgerSlot, response, deps.now());
+        observeImageBatch(req, ledgerSlot, response, deps.now());
       } finally {
         ledgerSlot?.release();
       }

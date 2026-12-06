@@ -1,5 +1,6 @@
 // The runtime embed path writes one embedding_calls row per owned send: a cleared binding refuses implicit
-// resolution with the ledger unchanged, and a pre-cancelled local-light embed records no row.
+// resolution with the ledger unchanged, concurrent batches land their rows in send order without stalling a freed
+// worker, and a pre-cancelled local-light embed records no row.
 // @subject packages/inference/src/roles/executor.ts
 // @subject packages/inference/src/backends/openai-compat/embed.ts
 // @subject packages/server/src/domain/embeddings/verbs/record-usage.ts
@@ -86,13 +87,15 @@ test("a cleared real embedding binding refuses implicit resolution while its own
   expect(await root.db.select().from(embeddingCalls)).toEqual(beforeAccounting);
 });
 
-test("concurrent embed batches write their ledger rows in send order, whichever the provider answers first", async () => {
+/** One embed of `count` single-input batches. The provider holds the first-sent batch until the last-sent one is
+ *  answered, so the answers arrive in the order a slow first response gives, with no timer. A held batch that blocks a
+ *  worker stalls the last one's send, so that case never releases and times out. */
+async function embedWithFirstBatchHeld(count: number): Promise<readonly number[]> {
   const model = "ordered-ledger-embed";
-  const inputs = ["first batch input", "second batch input"];
-  // The first-sent batch is answered last, so provider order is the reverse of send order.
-  const promptTokensBySent = [11, 22];
-  const answered: string[] = [];
-  const secondAnswered = Promise.withResolvers<void>();
+  const inputs = Array.from({ length: count }, (_, sent) => `ledger batch input ${String(sent)}`);
+  const promptTokensBySent = inputs.map((_, sent) => (sent + 1) * 11);
+  const answered: number[] = [];
+  const lastAnswered = Promise.withResolvers<void>();
   const providerFetch: typeof fetch = async (input, init) => {
     const request = new Request(input, init);
     const url = new URL(request.url);
@@ -103,11 +106,11 @@ test("concurrent embed batches write their ledger rows in send order, whichever 
       const body = await request.text();
       const sent = inputs.findIndex((text) => body.includes(text));
       if (sent === 0) {
-        await secondAnswered.promise;
+        await lastAnswered.promise;
       }
-      answered.push(inputs[sent] ?? "unscripted input");
-      if (sent === 1) {
-        secondAnswered.resolve();
+      answered.push(sent);
+      if (sent === count - 1) {
+        lastAnswered.resolve();
       }
       const promptTokens = promptTokensBySent[sent];
       return Response.json({ model, data: [{ index: 0, embedding: [1, 0, 0] }], usage: { ["prompt_tokens"]: promptTokens, ["total_tokens"]: promptTokens } });
@@ -126,9 +129,18 @@ test("concurrent embed batches write their ledger rows in send order, whichever 
   await root.settleBackground();
   await root.app.runtime.executor.embed({ signal: new AbortController().signal, connection, input: inputs });
   await root.settleBackground();
-  expect(answered).toEqual([inputs[1], inputs[0]]);
   const rows = await root.db.select().from(embeddingCalls).orderBy(asc(embeddingCalls.id));
   expect(rows.map((row) => row.promptTokens)).toEqual(promptTokensBySent);
+  return answered;
+}
+
+test("concurrent embed batches write their ledger rows in send order, whichever the provider answers first", async () => {
+  expect(await embedWithFirstBatchHeld(2)).toEqual([1, 0]);
+});
+
+test("a held first batch does not stop a freed worker from sending the next batch, and the ledger still lands in send order", async () => {
+  // Five batches over the default four workers: the fifth is sent only once a worker is free to take it.
+  expect(await embedWithFirstBatchHeld(5)).toEqual([1, 2, 3, 4, 0]);
 });
 
 test("a pre-cancelled local-light embedding crosses real accounting without loading a model or exposing the caller reason", async () => {

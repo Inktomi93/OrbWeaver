@@ -40,9 +40,10 @@ export interface EmbeddingInvocationContext {
 
 /** A batch's place in the ledger, fixed when the request is issued rather than when its response lands. */
 export interface EmbeddingBatchSlot {
-  /** Append the batch once every earlier slot has recorded or been released. */
-  readonly record: (batch: EmbeddingBatchObservation) => Promise<void>;
-  /** Give the place up when the batch produced no observation. Calling it after `record` is harmless. */
+  /** Queue the append behind every earlier slot and return at once, so a worker is free to send its next batch. A
+   *  durable failure rejects {@link EmbeddingAccounting.drain}, and {@link EmbeddingAccounting.finish} waits for every queued append. */
+  readonly record: (batch: EmbeddingBatchObservation) => void;
+  /** Give the place up when the batch produced no observation. Calling it after `record` changes nothing. */
   readonly release: () => void;
 }
 
@@ -50,8 +51,10 @@ export interface EmbeddingAccounting {
   /** Take the next ledger place for a batch about to be sent. Batches in flight together complete in provider order,
    *  so a caller that sends several at once reserves before each send, then records or releases that slot. */
   readonly reserveBatch: () => EmbeddingBatchSlot;
-  /** Record a batch sent alone: a reserve and a record in one. */
-  readonly recordBatch: EmbeddingBatchSlot["record"];
+  /** Record a batch sent alone: a reserve and a record in one, resolved once the row is written. */
+  readonly recordBatch: (batch: EmbeddingBatchObservation) => Promise<void>;
+  /** Wait for every queued append and reject with the first durable failure, so the call fails before it settles. */
+  readonly drain: () => Promise<void>;
   readonly finish: (succeeded: boolean) => Promise<void>;
 }
 export type BeginEmbeddingAccounting = (context: EmbeddingInvocationContext) => EmbeddingAccounting;

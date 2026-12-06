@@ -181,7 +181,7 @@ async function runBatch(run: BatchRun, batch: readonly KeptInput[]): Promise<voi
       throw err instanceof ProviderError ? err : providerErrorFromHttp(err, label, { secrets, wire: req.connection.wire });
     });
     const observation = batchObservationOf(req, result, batch.length, run.now());
-    await ledgerSlot?.record(observation);
+    ledgerSlot?.record(observation);
     if (result.embeddings.length !== batch.length) {
       throw new ProviderError({
         kind: "invalid",
