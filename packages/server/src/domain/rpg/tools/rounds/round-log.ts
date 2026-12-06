@@ -226,6 +226,32 @@ export function roundFailure(err: unknown): string {
   return `${RPG_STATE_ROUND_FAILED_SUMMARY}: ${errorMessage(err)}`;
 }
 
+/** The provider tail of a round the output cap cut before it made a call. */
+const ROUND_TRUNCATED_REASON =
+  "the model reached its output limit before it made any state change; raise the preset's response length or lower its reasoning effort";
+
+/** A forced round that ended on the output cap with no call is a FAILED round, never a quiet beat: thinking is paid from
+ *  the cap, and folding the empty answer as no-writes would read exactly like a model that chose `no_changes`. Warns and
+ *  returns the failure for the caller's own failure text, or `null` for a round that finished or made a call. */
+export function truncatedRoundFailure(args: {
+  readonly logger: Logger;
+  readonly chatId: ChatId;
+  readonly model: string;
+  readonly api: ChatApi | null;
+  readonly pass: "primary" | "resync";
+  readonly result: ChatResult;
+}): Error | null {
+  const { result } = args;
+  if (result.finishReason !== "length" || (result.toolCalls ?? []).length > 0) {
+    return null;
+  }
+  args.logger.warn(
+    { event: "rpg.toolround.truncated", chatId: args.chatId, model: args.model, api: args.api, pass: args.pass, tokensOut: result.usage.tokensOut },
+    "rpg state round hit the output limit before any tool call — nothing applied",
+  );
+  return new Error(ROUND_TRUNCATED_REASON);
+}
+
 /** Parse structured-output text to a value, or `null` on non-JSON (the schema parse then fails → empty). */
 export function safeJson(text: string): unknown {
   // `null` reaches the salvage decoders, which report it as a `root` drop that each caller logs at warn.

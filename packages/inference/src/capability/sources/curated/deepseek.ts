@@ -221,4 +221,14 @@ export const deepseekRows = [
       cite: "/guides/anthropic_api + /api/create-message: forced and named tool non-thinking only, disable_parallel_tool_use ignored; live 2026-11-17: thinking+tool_use blocks interleave, omitted thinking blocks tolerated on replay (one sample), tool_choice any 400 under thinking with client tools; live 2026-12-05 (coordinator probe ds-probe4): a trailing assistant row is continued natively (200), deepseek-flash and deepseek-v4-pro answer by their own ids",
     },
   },
+  // ROUTE: token logprobs on the OpenAI-shaped routes, thinking on or off. The Messages route has no such field.
+  {
+    match: { provider: "deepseek", model: DIRECT_MODELS, wire: "openai-compat" },
+    generation: { logprobs: { maxDepth: 20 } },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-06",
+      cite: "/api/create-chat-completion and /api/create-response: logprobs and top_logprobs 0 to 20; live 2026-12-06: deepseek-flash and deepseek-v4-pro chat 200 with alternatives streamed and not, thinking on and off; deepseek-flash /v1/responses 200 with output_text logprobs; top_logprobs 21 answers 400 'the valid range of top_logprobs is [0, 20]'",
+    },
+  },
 ] as const satisfies readonly CapabilityOverrideInput[];

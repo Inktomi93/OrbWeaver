@@ -20,6 +20,7 @@ import { localLightExecutionRows, localLightRows } from "./local-light.ts";
 import { customEndpointRows, localServerRows } from "./local-servers.ts";
 import { metaRows } from "./meta.ts";
 import { mistralRows } from "./mistral.ts";
+import { openWeightRows } from "./open-weights.ts";
 import { openaiRows } from "./openai.ts";
 import { qwenRows } from "./qwen.ts";
 import { xaiRows } from "./xai.ts";
@@ -38,6 +39,7 @@ const CURATED: readonly CompiledRow[] = [
   ...compileRows("curated/deepseek.ts", deepseekRows),
   ...compileRows("curated/mistral.ts", mistralRows),
   ...compileRows("curated/xai.ts", xaiRows),
+  ...compileRows("curated/open-weights.ts", openWeightRows),
   ...compileRows("curated/local-light.ts", localLightExecutionRows),
   ...compileRows("curated/local-light.ts", localLightRows),
   ...compileRows("curated/embedders.ts", embeddersRows),

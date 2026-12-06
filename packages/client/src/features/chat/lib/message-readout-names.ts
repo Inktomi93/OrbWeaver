@@ -8,6 +8,7 @@ export const UNPRICED_COST_WORDS: Readonly<Record<UnpricedReason, string | null>
   "no-price": "the route has no price",
   "count-unknown": "the provider reported no token count",
   "counts-overlap": "the provider's token counts disagree",
+  "fast-rate-missing": "the price has no fast-mode rate",
   "cache-read-rate-missing": "the price has no cache-read rate",
   "cache-write-rate-missing": "the price has no cache-write rate",
   "cache-write-1h-rate-missing": "the price has no one-hour cache-write rate",

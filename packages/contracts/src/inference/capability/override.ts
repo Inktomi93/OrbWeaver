@@ -68,6 +68,8 @@ const deepPartialGeneration = generationCapabilitySchema.partial().extend({
   // `parallel` — refused at parse rather than accepted and dropped by the fold. It still MERGES field by field.
   // `null` states the absence a partial cannot: the model takes no `tools[]`, whatever a lower tier reported.
   tools: generationCapabilitySchema.shape.tools.unwrap().nullable().optional(),
+  // `null` states that the route returns no token logprobs, whatever a lower tier reported.
+  logprobs: generationCapabilitySchema.shape.logprobs.unwrap().nullable().optional(),
 });
 
 /** Why a model a provider's list names serves no task this app sends on that wire: it is reached only through another of

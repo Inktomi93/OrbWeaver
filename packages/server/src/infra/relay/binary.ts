@@ -85,7 +85,7 @@ function mismatch(asset: CloudflaredAsset, version: string): DomainOperationErro
 async function fetchAsset(deps: CloudflaredBinaryDeps, asset: CloudflaredAsset, url: string): Promise<ReadableStream<Uint8Array>> {
   let response: Response;
   try {
-    response = await deps.fetch(url, { maxBytes: asset.bytes, deadlineMs: DOWNLOAD_TIMEOUT_MS });
+    response = await deps.fetch(url, { maxBytes: asset.bytes, deadlineMs: DOWNLOAD_TIMEOUT_MS, signal: deps.signal });
   } catch (err) {
     throw refuse("relay_binary_download_failed", `Could not download ${url}: ${err instanceof Error ? err.message : String(err)}`);
   }
