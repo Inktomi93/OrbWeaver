@@ -18,6 +18,8 @@ import type { ReconcileStatsResult } from "#stats";
 import { storedImportWindowSchema } from "../chat/backfill.ts";
 import type { ImportKindCounts, ImportPreview } from "../import/preview.ts";
 import { importKindCountsSchema, importPreviewSchema } from "../import/preview.ts";
+import type { SettingNote } from "../portability/index.ts";
+import { settingNoteSchema } from "../portability/index.ts";
 
 /** A maintenance pass's counts + the `dryRun` echo (assets backfill/gc, import-st). */
 export interface MaintenanceResult {
@@ -61,6 +63,8 @@ export interface BundleImportWorkloadResult {
   readonly skipped: number;
   readonly failed: number;
   readonly notes: readonly string[];
+  /** The settings a restored backup carried that did not land as written. Absent when none. */
+  readonly settingNotes?: readonly SettingNote[];
   /** The span in which this import wrote real conversations, or null when it wrote none (a deduped re-import
    *  writes none). The import enqueues only the free segment pass over it; the client offers "Build memory for
    *  imported chats" over it behind the model-run confirm, as a `memory-backfill` scoped by `importWindow`. */
@@ -148,6 +152,7 @@ export const bundleImportWorkloadResultSchema = z.strictObject({
   skipped: z.number(),
   failed: z.number(),
   notes: z.array(z.string()).readonly(),
+  settingNotes: z.array(settingNoteSchema).readonly().exactOptional(),
   // A stored row can predate the import scope and reads as having none: it offers nothing, and still lists.
   memoryScope: storedImportWindowSchema.nullable().default(null),
 }) satisfies z.ZodType<BundleImportWorkloadResult>;

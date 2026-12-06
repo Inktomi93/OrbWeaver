@@ -80,7 +80,7 @@ function TimeBody(): ReactElement {
 
       {/* `formatCompact` on the value axis, like every figure beside it: the token histogram used to print
           raw digits while the stat rows printed "1.2M" — one surface, two number vocabularies (P2f). */}
-      <Section heading="Daily replies">
+      <Section level={2} heading="Daily replies">
         <Histogram
           buckets={dailyTurnBuckets(timeline.calendar, timeLib)}
           columns={{ bucket: ANALYTICS_DAY_COLUMN, value: ANALYTICS_REPLIES_COLUMN }}
@@ -89,7 +89,7 @@ function TimeBody(): ReactElement {
         />
       </Section>
 
-      <Section heading="Daily tokens">
+      <Section level={2} heading="Daily tokens">
         {recordsAnyBucket(inputBuckets) ? (
           <Histogram
             buckets={inputBuckets}
@@ -115,7 +115,7 @@ function TimeBody(): ReactElement {
         </Text>
       </Section>
 
-      <Section heading="Daily cost">
+      <Section level={2} heading="Daily cost">
         {recordsAnyBucket(costBuckets) ? (
           <>
             <Histogram
@@ -133,11 +133,11 @@ function TimeBody(): ReactElement {
 
       <RhythmFigures rhythm={rhythmOf(timeline.days)} />
 
-      <Section heading="By weekday">
+      <Section level={2} heading="By weekday">
         <BarList items={weekdayBarItems(timeline.weekdayActivity)} label="Messages by weekday" valueFormatter={formatCompact} />
       </Section>
 
-      <Section heading="By weekday and hour">
+      <Section level={2} heading="By weekday and hour">
         {timeline.peak === null ? null : (
           <Text voice="gloss">
             Peak: {formatPeak(timeline.peak)} ({formatCompact(timeline.peak.count)})

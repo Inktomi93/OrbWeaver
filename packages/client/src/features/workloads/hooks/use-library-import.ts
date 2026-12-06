@@ -552,7 +552,7 @@ export function useLibraryImport(): LibraryImport {
   const importFolder = (plan: TreeImportPlan, choices: PersonaCollisionChoices): void => {
     const epoch = ++requestEpoch.current;
     if (plan.batches.length === 0) {
-      finish(epoch, { imported: 0, inLibrary: 0, skipped: 0, merged: 0, failed: 0, outcomes: [], notes: planNotes(plan), memoryScope: null });
+      finish(epoch, { imported: 0, inLibrary: 0, skipped: 0, merged: 0, failed: 0, outcomes: [], notes: planNotes(plan), settingNotes: [], memoryScope: null });
       return;
     }
     const run: FolderRun = {
@@ -560,7 +560,7 @@ export function useLibraryImport(): LibraryImport {
       plan,
       choices,
       index: 0,
-      done: { imported: 0, inLibrary: 0, skipped: 0, mergedKeys: [], failed: 0, notes: [], memoryScope: null },
+      done: { imported: 0, inLibrary: 0, skipped: 0, mergedKeys: [], failed: 0, notes: [], settingNotes: [], memoryScope: null },
     };
     folderRun.current = run;
     sendBatch(run);

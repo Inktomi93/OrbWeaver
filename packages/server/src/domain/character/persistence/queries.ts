@@ -27,7 +27,7 @@ import type { ThemeBackground } from "@orb/contracts/theme";
 import { canonicalBackgroundSource, themeBackgroundSchema, themeOverrideSchema } from "@orb/contracts/theme";
 import type { Db } from "@orb/db";
 import { assets, characterSnapshots, characterSummaries, characters, characterTags, chatParticipants, chats, tags } from "@orb/db";
-import { chatRecencyExpr, escapeLikeTerm, loadAssetKinds, memberVisibleChatScope, parseStringArrayColumn } from "@orb/db/query";
+import { chatRecencyExpr, chunkBoundValues, escapeLikeTerm, loadAssetKinds, memberVisibleChatScope, parseStringArrayColumn } from "@orb/db/query";
 import type { DatabaseHandle } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
 import { DomainOperationError } from "@orb/kit/errors";
@@ -821,14 +821,17 @@ export async function findByOwnerImportedFrom(db: Db, ownerId: UserId, values: r
   if (values.length === 0) {
     return [];
   }
-  const rows = await db
-    .select({ importedFrom: characters.importedFrom, id: characters.id })
-    .from(characters)
-    .where(and(eq(characters.ownerId, ownerId), inArray(characters.importedFrom, [...values])));
   const out: ImportedFromMatch[] = [];
-  for (const row of rows) {
-    if (row.importedFrom !== null) {
-      out.push({ importedFrom: row.importedFrom, characterId: row.id });
+  // One profile can carry more cards than one statement binds; the owner is the statement's other bind.
+  for (const chunk of chunkBoundValues([...new Set(values)], 1)) {
+    const rows = await db
+      .select({ importedFrom: characters.importedFrom, id: characters.id })
+      .from(characters)
+      .where(and(eq(characters.ownerId, ownerId), inArray(characters.importedFrom, chunk)));
+    for (const row of rows) {
+      if (row.importedFrom !== null) {
+        out.push({ importedFrom: row.importedFrom, characterId: row.id });
+      }
     }
   }
   return out;

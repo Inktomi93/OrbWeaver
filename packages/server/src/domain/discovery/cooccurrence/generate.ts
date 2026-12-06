@@ -6,7 +6,7 @@
 import type { Db } from "@orb/db";
 import { characterKeywordProfiles, characters, keywordCooccurrence } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
-import { batchMany, chunkRows } from "@orb/db/query";
+import { batchMany, chunkInsertRows } from "@orb/db/query";
 import type { CharacterId, UserId } from "@orb/kit/ids";
 import { eq, inArray } from "drizzle-orm";
 import type { ComputeCooccurrenceOptions } from "../contract/params.ts";
@@ -20,9 +20,6 @@ import { normalizeKeyword } from "./utils.ts";
 const DEFAULT_MAX_PAIRS = 10_000;
 /** Drop a keyword present in over this fraction of an owner's digests (a hub token — mirrors CSLS). */
 const DEFAULT_HUB_FRACTION = 0.5;
-
-const COOC_COLS = 6;
-const PROFILE_COLS = 5;
 
 type CoocInsert = typeof keywordCooccurrence.$inferInsert;
 type ProfileInsert = typeof characterKeywordProfiles.$inferInsert;
@@ -127,10 +124,10 @@ async function replaceOwner(db: Db, ownerId: UserId, coocRows: readonly CoocInse
       .delete(characterKeywordProfiles)
       .where(inArray(characterKeywordProfiles.characterId, db.select({ id: characters.id }).from(characters).where(eq(characters.ownerId, ownerId)))),
   ];
-  for (const chunk of chunkRows(coocRows, COOC_COLS)) {
+  for (const chunk of chunkInsertRows(keywordCooccurrence, coocRows)) {
     stmts.push(db.insert(keywordCooccurrence).values(chunk));
   }
-  for (const chunk of chunkRows(profileRows, PROFILE_COLS)) {
+  for (const chunk of chunkInsertRows(characterKeywordProfiles, profileRows)) {
     stmts.push(db.insert(characterKeywordProfiles).values(chunk));
   }
   await db.batch(batchMany(stmts));

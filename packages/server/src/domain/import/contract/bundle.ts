@@ -1,13 +1,14 @@
-import type { PortabilityRegistry, PortableImportOutcome, PortableKind } from "@orb/contracts/portability";
+import type { PortabilityRegistry, PortableImportOutcome, PortableKind, PortableSettingsRestoreOutcome } from "@orb/contracts/portability";
 import type { BundleImportWorkloadResult } from "@orb/contracts/workloads";
 import type { UserId } from "@orb/kit/ids";
+import type { Logger } from "#foundation/observability";
 import type { ExtractOptions, StagedArchive, ZipSource } from "#infra/storage";
 
 /** One file's bundle-import outcome, aggregated into the operator-auditable report. `kind: null` marks a
  *  file whose directory matched no registered entity (skipped, not failed); `notes` carries what a file that
  *  DID import still left behind. */
 export type BundleImportFileOutcome =
-  | (Extract<PortableImportOutcome, { readonly ok: true }> & { readonly kind: PortableKind; readonly path: string; readonly notAttempted?: never })
+  | (Extract<PortableSettingsRestoreOutcome, { readonly ok: true }> & { readonly kind: PortableKind; readonly path: string; readonly notAttempted?: never })
   | (Extract<PortableImportOutcome, { readonly ok: false }> & { readonly kind: PortableKind | null; readonly path: string; readonly notAttempted?: true });
 
 /** The per-bundle report the route returns (or the workload records). */
@@ -27,6 +28,8 @@ export interface BundleImportDeps {
   readonly extractArchive: (archive: BundleImportDeps["archive"], options?: ExtractOptions) => Promise<StagedArchive>;
   readonly extractOptions?: ExtractOptions;
   readonly signal: AbortSignal;
+  /** Where a file the database failed is logged with the driver's own words; the report carries only its code. */
+  readonly logger: Logger;
 }
 
 /** What {@link importStagedArchive} needs: an already-staged tree (from `extractZip` OR `stageDirectory`)
@@ -36,4 +39,6 @@ export interface StagedBundleImportDeps {
   readonly ownerId: UserId;
   readonly staged: StagedArchive;
   readonly signal: AbortSignal;
+  /** Where a file the database failed is logged with the driver's own words; the report carries only its code. */
+  readonly logger: Logger;
 }

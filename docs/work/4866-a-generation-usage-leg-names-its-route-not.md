@@ -21,7 +21,7 @@ A loose wire and provider on stored spend is the string-keyed shape the plan rem
 
 ## Done when
 
-New legs store the structured route; old rows read `route: null` without a fabricated value; the notional flag reads the runtime fact with a case for a subprocess route and a hosted one; stats rollups group by provider as before, with live equal to Recompute on old and new rows; the schema change ships as a numbered migration.
+New legs store the structured route and no wire; the `wire` column stays as a read-only historic column, nullable, typed by the wire tuple, with a CHECK that a row carries a route or a historic wire; old rows read `route: null` and nothing is invented; notional reads the runtime fact (subprocess) from the route's wire or the historic wire, with a case for a subprocess route, a hosted route and an old agent-sdk row whose connection is gone; stats rollups group by provider as before, with live equal to Recompute on old and new rows; the schema change ships as a numbered migration. Owner-delegated ruling, option A (deja:46c4a72e-b143-4127-90fd-269d7193fc55).
 
 ## Evidence
 
