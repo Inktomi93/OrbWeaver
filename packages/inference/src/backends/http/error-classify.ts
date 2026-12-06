@@ -502,9 +502,9 @@ export function providerErrorFromHttp(error: unknown, prefix: string, answer: Ht
   // policy waits until then. The SDK's `APICallError` carries the failed response's headers.
   const headers = APICallError.isInstance(error) ? error.responseHeaders : undefined;
   const resetsAt = kind === "rate_limit" && now !== undefined && headers !== undefined ? retryAfterResetsAt(headers, now()) : undefined;
-  // A refused credential's message is the body's own words where the SDK kept only the status text (a bare-string
-  // `error`, as LiteRouter sends), so a 403 the executor reads as a refusal still says what the service said.
-  const words = kind === "auth_failed" ? refusalWords(upstreamBody(error), secrets) : undefined;
+  // Every failure's message is the body's own words where it carries any: the SDK keeps only the status text for a
+  // bare-string `error`, as LiteRouter sends, so a refusal would otherwise show its label alone.
+  const words = refusalWords(upstreamBody(error), secrets);
   const safe = words ?? sanitizeApiError(redactSecretsFromText(errorMessage(error), secrets));
   // Credential-bearing HTTP boundaries must never retain the raw thrown object: SDK/fetch errors can
   // carry reflected bodies, headers and nested causes as enumerable fields that a later logger serializes.

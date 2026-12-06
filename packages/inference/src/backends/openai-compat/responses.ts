@@ -36,13 +36,13 @@ import { createLiveEvents } from "../http/live-events.ts";
 import { providerLogger } from "../http/provider-log.ts";
 import { rateLimitCanaryEvent, rateLimitFromHeaders } from "../http/rate-limit-headers.ts";
 import type { ImplicitPromptCacheFields } from "../http/response-cache.ts";
-import { cachePolicyContextOf, implicitPromptCacheFields, responseCacheOf, responseReplaySupportedFor } from "../http/response-cache.ts";
+import { cachePolicyContextOf, implicitPromptCacheFields, responseCacheOf, responseReplaySupportedFor, speaksResponseReplay } from "../http/response-cache.ts";
 import { runWithPreCommitRetry } from "../http/retry.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
 import { emitTurnSpanEvents } from "../http/turn-span.ts";
 import { plannedOptions, standardSampling } from "../v4/options.ts";
 import { buildWirePlan, withImagePartOptions, withPartBreakpoints } from "../v4/prompt.ts";
-import { emitTurnReceipts, measuredCostOf, sdkWarnings, toChatResult } from "../v4/result.ts";
+import { emitTurnReceipts, reportedCostOf, sdkWarnings, toChatResult } from "../v4/result.ts";
 import { drainStream } from "../v4/stream.ts";
 import { effortWordOf } from "../wire/applied-effort.ts";
 import { explicitCachePlan, placeExplicitCacheMarkers } from "../wire/cache-control.ts";
@@ -244,7 +244,7 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
     try {
       const { stream, response } = await model.doStream({ ...baseOptions, includeRawChunks: true, prompt, abortSignal: idle.signal });
       attempt.rateLimit = rateLimitFromHeaders(response?.headers, deps.now());
-      attempt.responseCache = connection.dialect === "openrouter" ? responseCacheOf(response?.headers, secrets) : undefined;
+      attempt.responseCache = speaksResponseReplay(connection) ? responseCacheOf(response?.headers, secrets) : undefined;
       live.onResponse();
       return await drainStream(stream, {
         label,
@@ -302,7 +302,7 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
     startedAt,
     firstDeltaAt,
     now: finishedAt,
-    measuredCost: measuredCostOf(drain.providerMetadata, drain.usage?.raw),
+    measuredCost: reportedCostOf(drain.usage?.raw),
     responseCache: attempt.responseCache,
     pricing: connection.features.pricing,
     // The Responses envelope's own id (`resp_…`/vendor form) — opaque provenance on the row, same as `gen-…`.

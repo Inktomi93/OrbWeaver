@@ -55,9 +55,8 @@ export function effectiveDialectOf(connection: Pick<Resolved, "dialect">): Diale
   return connection.dialect;
 }
 
-/** Whether the route reaches OpenRouter. The openai-compat wire says so with its dialect. The Messages wire has no
- *  dialect, so a row reaches OpenRouter's `/messages` by pointing its base URL there. */
-function reachesOpenRouter(connection: Pick<Resolved, "wire" | "dialect" | "baseUrl">): boolean {
+/** Whether the route answers the response-replay headers ({@link responseCacheOf}) and takes their controls. */
+export function speaksResponseReplay(connection: Pick<Resolved, "wire" | "dialect" | "baseUrl">): boolean {
   if (connection.wire === "openai-compat") {
     return effectiveDialectOf(connection) === "openrouter";
   }
@@ -73,7 +72,7 @@ function reachesOpenRouter(connection: Pick<Resolved, "wire" | "dialect" | "base
 /** Only implemented OpenRouter endpoints documented by the response-cache contract are eligible: chat completions,
  *  `/responses` and `/messages` (https://openrouter.ai/docs/guides/features/response-caching). */
 export function responseReplaySupportedFor(connection: Pick<Resolved, "wire" | "dialect" | "features" | "task" | "baseUrl">): boolean {
-  if (!reachesOpenRouter(connection)) {
+  if (!speaksResponseReplay(connection)) {
     return false;
   }
   const tasks: Readonly<Record<Task, boolean>> = {

@@ -7,15 +7,12 @@
 import type { AnthropicMessageMetadata } from "@ai-sdk/anthropic";
 import type { GoogleProviderMetadata } from "@ai-sdk/google";
 import type { OpenaiResponsesProviderMetadata, OpenaiResponsesReasoningProviderMetadata } from "@ai-sdk/openai";
-import type { OpenRouterProvider } from "@openrouter/ai-sdk-provider";
+import type { RouterFramesBag } from "#src/contract/wire.ts";
 
 /** A field names its reader, or says that it has none and why. "Unread" with no reason is the promise this table
  *  exists to delete. */
 type MetadataVerdict = `read: ${string}` | `not read: ${string}`;
 const READ_PREFIX = "read: ";
-
-/** The bag the OpenRouter chat model files under `providerMetadata.openrouter`; the SDK names no type for it. */
-export type OpenRouterChatBag = NonNullable<Awaited<ReturnType<ReturnType<OpenRouterProvider["chat"]>["doGenerate"]>>["providerMetadata"]>["openrouter"];
 
 /** The per-part reasoning provenance `@ai-sdk/anthropic@4.0.85` files under `providerMetadata.anthropic` (dist
  *  `index.js`, the reasoning metadata schema); the SDK exports no type for it. */
@@ -89,8 +86,7 @@ export const VENDOR_METADATA_WITNESS = {
   },
   openrouter: {
     provider: "read: wire/provider-metadata (the upstream vendor that served the turn)",
-    usage: "read: wire/provider-metadata (the upstream's pre-fee charge, `costDetails.upstreamInferenceCost`)",
-    ["reasoning_details"]: "read: v4/stream, onto the reasoning part's OpenRouter provenance, which the next leg replays",
+    ["reasoning_details"]: "read: v4/stream, onto the reasoning part's OpenRouter provenance, which the router frames replay on the next leg",
   },
 } as const satisfies {
   readonly google: Record<keyof GoogleProviderMetadata, MetadataVerdict>;
@@ -100,7 +96,7 @@ export const VENDOR_METADATA_WITNESS = {
   readonly openaiResponsesReasoning: Record<keyof OpenaiResponsesReasoningProviderMetadata["openai"], MetadataVerdict>;
   readonly openaiChat: Record<(typeof OPENAI_CHAT_FIELDS)[number], MetadataVerdict>;
   readonly openaiCompatibleChat: Record<(typeof OPENAI_COMPATIBLE_CHAT_FIELDS)[number], MetadataVerdict>;
-  readonly openrouter: Record<keyof OpenRouterChatBag, MetadataVerdict>;
+  readonly openrouter: Record<keyof RouterFramesBag, MetadataVerdict>;
 };
 
 /** The fields of one vendor table the named reader takes, in table order. */

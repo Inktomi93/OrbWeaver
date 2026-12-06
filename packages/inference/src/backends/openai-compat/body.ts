@@ -22,8 +22,8 @@
 //      writes no key the user's own body decides.
 //   6. `modalities: ["text","image"]` when the funnel resolved `replyImages`.
 //   7. the output-cap spelling: `features.outputCapField: "max_completion_tokens"` renames the SDK's `max_tokens`
-//      (OpenAI's reasoning models 400 on the old word). Never on the openrouter dialect, which speaks OR's own body.
-//   8. the cache-marker spelling (openrouter only): a message-level `cache_control` moves onto the row's last
+//      (OpenAI's reasoning models 400 on the old word).
+//   8. the cache-marker spelling (a route with a prompt-cache format): a message-level `cache_control` moves onto the row's last
 //      text part. OpenRouter forwards a marker to Anthropic only from a content part and drops a message-level
 //      one (measured: gen-1790134941-TdEvy3D9exFNfO6cf830 read only the system block; the content-part A/B,
 //      gen-1790135929 vs gen-1790135933, read the history). The provider converter writes assistant and tool
@@ -39,9 +39,8 @@
 // included, which no row rule rewrites), and so does a `chat_template_kwargs.enable_thinking` the user stated.
 // Warnings are collected on a per-call sink the caller folds into the turn's `warning` events (D41).
 
-import type { ImageDetail, ResolvedWarning } from "@orb/contracts/inference";
-import { isBeltOwnedBodyKey, SAMPLER_KNOBS, WARNING_CODE } from "@orb/contracts/inference";
-import { deepMergeRequestBody } from "@orb/kit/custom-parameters";
+import type { Dialect, ImageDetail, ResolvedWarning } from "@orb/contracts/inference";
+import { SAMPLER_KNOBS, WARNING_CODE } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import type { OutboundMedia } from "#contract";
 import type { ShapeArgs } from "#src/contract/openai-backend.ts";
@@ -50,6 +49,7 @@ import { CHAT_BODY_KEY } from "#src/contract/wire-vocabulary.ts";
 import { samplerKeysOf } from "#src/plan/sampling.ts";
 import { userOwnedBodyKeys } from "#src/plan/turns.ts";
 import { applyIncludeExclude } from "../wire/openai-body.ts";
+import { mergeUserBody } from "../wire/user-body.ts";
 
 const MAX_TOKENS_KEY = "max_tokens";
 const MAX_COMPLETION_TOKENS_KEY = "max_completion_tokens";
@@ -62,47 +62,10 @@ const VIDEO_URL_TYPE = "video_url";
 const TEXT_TYPE = "text";
 const CACHE_CONTROL_KEY = "cache_control";
 const PROMPT_CACHE_BREAKPOINT_KEY = "prompt_cache_breakpoint";
-
-/** The keys the `openrouter` transport MODELS off `extras` — everything else is dropped loudly.
- *
- *  EVERY entry here is read, VALIDATED and placed by `openai-compat/chat.ts` (`openRouterExtras`,
- *  `mergePlugins`, `webSearchOptions`, `debugOptions`), which is why none of them is merged from here: the
- *  raw user value would overwrite the validated copy the chat surface already put on the body. The list's
- *  only job is deciding whether a key gets the "ignored" WARNING — and a key this transport DOES send must
- *  not claim it was dropped, or the user gets a `settings_adjusted` notice about a field that rode the wire
- *  perfectly. A new extras door adds its key HERE in the same commit. */
-const OPENROUTER_EXTRAS_KEYS = ["provider", "models", "plugins", "web_search_options", "debug", "session_id", "prompt_cache_key"] as const;
-
-function mergeExtras(body: Record<string, unknown>, args: ShapeArgs): Record<string, unknown> {
-  if (args.extras === null) {
-    return body;
-  }
-  // Collect the admitted keys, then merge through the Layer-2 prototype-pollution defense — a raw spread
-  // of user-authored extras is exactly the hole `deepMergeRequestBody` exists to close (its header).
-  const admitted: Record<string, unknown> = {};
-  const modelled = args.dialect === "openrouter" ? new Set<string>(OPENROUTER_EXTRAS_KEYS) : null;
-  for (const [key, value] of Object.entries(args.extras)) {
-    if (modelled !== null) {
-      // Every modelled key was already read, validated and placed by the chat surface; every other key has
-      // no home on this transport. Either way nothing merges from here — see the list's own note.
-      if (!modelled.has(key)) {
-        args.warnings.push({
-          code: "custom_parameters_ignored",
-          key,
-          message: `extras key "${key}" ignored: the openrouter transport takes only ${[...modelled].join(", ")}`,
-        });
-      }
-      continue;
-    }
-    if (isBeltOwnedBodyKey(key)) {
-      args.warnings.push({ code: "custom_parameters_ignored", key, message: `extras key "${key}" ignored: the wire owns it` });
-      continue;
-    }
-    // The user's own body wins over every computed field, a preset knob included: it merges over the SDK's body.
-    admitted[key] = value;
-  }
-  return deepMergeRequestBody(body, admitted);
-}
+/** The compatible SDK models none of the user's keys under names of its own. */
+const NOTHING_PLACED: readonly string[] = [];
+/** Every transport merges the user's whole body; the planner's owner read still takes a dialect. */
+const EXTRAS_MERGING_DIALECT = "openai-compatible" satisfies Dialect;
 
 /** Rule 2b: a sampler spelled several ways, one of which the user's own body settles, keeps only the spellings the
  *  user owns. */
@@ -214,7 +177,7 @@ function applyTemplateSwitches(body: Record<string, unknown>, args: ShapeArgs): 
  *  declares `max_completion_tokens` gets it renamed, nothing else is touched. A `max_tokens` the user's own body
  *  set stays; a `max_completion_tokens` it set or excluded is the cap, and the SDK's `max_tokens` is dropped. */
 function applyOutputCapSpelling(body: Record<string, unknown>, args: ShapeArgs, owned: ReadonlySet<string>): Record<string, unknown> {
-  if (args.dialect === "openrouter" || args.features.outputCapField !== MAX_COMPLETION_TOKENS_KEY || !(MAX_TOKENS_KEY in body) || owned.has(MAX_TOKENS_KEY)) {
+  if (args.features.outputCapField !== MAX_COMPLETION_TOKENS_KEY || !(MAX_TOKENS_KEY in body) || owned.has(MAX_TOKENS_KEY)) {
     return body;
   }
   const { [MAX_TOKENS_KEY]: cap, ...rest } = body;
@@ -227,7 +190,7 @@ function isTextPart(part: unknown): part is Record<string, unknown> {
 
 function applyPlannedCacheMarkers(body: Record<string, unknown>, args: ShapeArgs): Record<string, unknown> {
   const messages = body[CHAT_BODY_KEY.messages];
-  if (args.dialect === "openrouter" || args.cacheMarkers === undefined || args.cacheMarkers.size === 0 || !Array.isArray(messages)) {
+  if (args.cacheMarkers === undefined || args.cacheMarkers.size === 0 || !Array.isArray(messages)) {
     return body;
   }
   if (messages.length !== args.plan?.rows.length) {
@@ -278,7 +241,7 @@ function translateCacheMarkers(body: Record<string, unknown>, args: ShapeArgs): 
  *  forwarded). A row that already carries a part marker absorbs a moved one; two never stack. */
 function applyCacheMarkerSpelling(body: Record<string, unknown>, args: ShapeArgs): Record<string, unknown> {
   const messages = body[CHAT_BODY_KEY.messages];
-  if ((args.dialect !== "openrouter" && args.cacheFormat === undefined) || !Array.isArray(messages)) {
+  if (args.cacheFormat === undefined || !Array.isArray(messages)) {
     return body;
   }
   const out: unknown[] = [...messages];
@@ -346,13 +309,23 @@ function applySameRoleFold(body: Record<string, unknown>, args: ShapeArgs): Reco
  *  (rows, prefill, cache markers) on top of these two; the `/responses` route runs THESE and only these —
  *  its body shape belongs to the SDK, and a chat-shaped rule would corrupt it. */
 export function applyRowExtras(raw: Record<string, unknown>, args: ShapeArgs): Record<string, unknown> {
-  return applyIncludeExclude(mergeExtras(raw, args), args.transport?.includeBody ?? null, args.transport?.excludeBody ?? null);
+  return applyIncludeExclude(
+    mergeUserBody(raw, args.extras, NOTHING_PLACED, args.warnings),
+    args.transport?.includeBody ?? null,
+    args.transport?.excludeBody ?? null,
+  );
+}
+
+/** The top-level body keys the user's own body settles: every `extras`, `includeBody` and `excludeBody` key, as
+ *  {@link shapeOutboundBody} merges them. A computed field never lands over one of these. */
+export function ownedBodyKeysOf(owner: Pick<ShapeArgs, "transport" | "extras">): ReadonlySet<string> {
+  return userOwnedBodyKeys({ transport: owner.transport, extras: owner.extras, dialect: EXTRAS_MERGING_DIALECT });
 }
 
 /** The whole shaper, in rule order. Pure: returns a new object, never mutates the SDK's argument. */
 export function shapeOutboundBody(raw: Record<string, unknown>, args: ShapeArgs): Record<string, unknown> {
-  const owned = userOwnedBodyKeys(args);
-  let body = mergeExtras(raw, args);
+  const owned = ownedBodyKeysOf(args);
+  let body = mergeUserBody(raw, args.extras, NOTHING_PLACED, args.warnings);
   body = applyIncludeExclude(body, args.transport?.includeBody ?? null, args.transport?.excludeBody ?? null);
   body = applySamplerAliasOwnership(body, args, owned);
   const rowsOwned = owned.has(CHAT_BODY_KEY.messages);

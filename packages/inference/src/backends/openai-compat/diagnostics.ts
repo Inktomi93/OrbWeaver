@@ -1,27 +1,23 @@
-// The openai-compat diagnostics: `probe` (credential health by a cheap authenticated read), the two
-// OpenRouter-only plain-fetch surfaces (`accountCredits` → `GET /credits` and the enriched `listModels` →
-// `GET /models`), the `/v1/models` list for every other row,
-// and the "Test endpoint" INSPECTOR — one 1-token chat call on the route chat uses, the redacted request + raw
+// The openai-compat diagnostics: `probe` (credential health by a cheap authenticated read), the account credits
+// read (`GET /credits`), and the "Test endpoint" INSPECTOR — one 1-token chat call on the route chat uses, the redacted request + raw
 // (scrubbed, over-read-then-cut) response back, never a throw.
 
 import type { CredentialHealth } from "@orb/contracts/credentials";
-import type { DeclaredPath, ModelCatalogEntry, ModelListing } from "@orb/contracts/inference";
-import { foldFeatures } from "@orb/contracts/inference";
+import type { DeclaredPath } from "@orb/contracts/inference";
 import type { AccountCredits, EndpointInspection } from "@orb/contracts/providers";
 import { errorMessage } from "@orb/kit/error-message";
 import { isFetchFailure } from "@orb/kit/fetch-failure";
 import { secretScrubReach } from "@orb/kit/secret-redaction";
 import { z } from "zod";
-import type { DiagnosticRequestCommon, ListModelsRequest, ProviderScrubSet, Resolved } from "#contract";
+import type { DiagnosticRequestCommon, ProviderScrubSet, Resolved } from "#contract";
 import { ProviderError } from "#contract";
 import type { DiagnosticsDeps, InspectDeps } from "#src/contract/openai-backend.ts";
-import type { MirrorFetch } from "#src/contract/runtime.ts";
 import { NO_CHAT_BODY } from "#src/plan/turns.ts";
 import { authHeaders, bodyByteReader, fetchJson, keyCheckUrl, openAiPath } from "../http/fetch-json.ts";
 import { turnAbortSignal } from "../http/idle-timeout.ts";
 import { resolvedScrubSet, sanitizeApiError } from "../http/sanitize.ts";
 import { MODELS_PATH, TRAILING_SLASH_RE } from "../http/wire-literals.ts";
-import { bareCatalogEntry, credentialHealthOfList, failedListing, listingOf } from "../wire/model-listing.ts";
+import { credentialHealthOfList } from "../wire/model-listing.ts";
 import { redactHeaders, redactSecretsFromText } from "../wire/openai-body.ts";
 import { languageModelFor } from "./model.ts";
 
@@ -104,51 +100,6 @@ export async function openRouterCredits(req: DiagnosticRequestCommon, deps: Diag
     await authenticatedRead(deps, { connection: req.connection, path: CREDITS_PATH, label: "openrouter credits", signal: req.signal }),
   );
   return { total: parsed.data.total_credits, used: parsed.data.total_usage };
-}
-
-/** The rows an OpenRouter catalog read can list: all of them, or the chat rows a read that lost a kind list kept. */
-function openRouterEntries(read: MirrorFetch<ModelCatalogEntry[]>): ModelCatalogEntry[] {
-  return "complete" in read ? read.complete : read.partial;
-}
-
-/** The model list by the row's dialect: the enriched openrouter catalog, else the `/v1/models` ids. A failed
- *  or empty list is `{ listed: false, reason }` — the pane offers a typed id and says why. */
-export async function listOpenAiCompatModels(req: ListModelsRequest, deps: DiagnosticsDeps): Promise<ModelListing> {
-  const { connection } = req;
-  const baseUrl = requireBaseUrl(connection, "list models");
-  const secrets = resolvedScrubSet(connection);
-  try {
-    const models: ModelCatalogEntry[] =
-      connection.dialect === "openrouter"
-        ? openRouterEntries(
-            await deps.fetchOpenRouterCatalog({
-              fetch: deps.fetch,
-              baseUrl,
-              signal: req.signal,
-              warn: (message) => deps.log.warn({ providerId: connection.providerId }, message),
-            }),
-          )
-        : (
-            await deps.fetchEndpointModels({
-              scheduleTimeout: deps.scheduleTimeout,
-              fetch: deps.fetch,
-              baseUrl,
-              secret: connection.credential.secret,
-              headers: connection.transport?.headers,
-              secrets,
-              // The provider row's reader: a catalog target carries the row, not the folded features.
-              modelInfoApi: foldFeatures(connection.provider.features).modelInfoApi,
-              signal: req.signal,
-            })
-          ).map((row) => bareCatalogEntry(row));
-    return listingOf(models, {
-      route: { provider: connection.providerId, wire: connection.wire },
-      label: `${connection.providerId} models`,
-      warn: (message) => deps.log.warn({ providerId: connection.providerId }, message),
-    });
-  } catch (err) {
-    return failedListing(err, secrets, connection.provider.features?.forbiddenIsNotCredentialVerdict === true);
-  }
 }
 
 // ── the inspector ─────────────────────────────────────────────────────────────────────────────────────────

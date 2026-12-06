@@ -281,24 +281,23 @@ test("a minimal turn sends exactly one request body, so a provider SDK upgrade t
   });
 });
 
-test("extras fallbacks and a context-management edit are refused on this wire: each drops with custom_parameters_ignored naming its key and reaches no body, while an allowlisted key still rides", async () => {
+test("the user's own body rides this wire verbatim: fallbacks and a context edit reach the body, a modelled key rides the SDK's spelling, and a belt key drops", async () => {
+  const fallbacks = [{ model: "claude-sonnet-5" }];
+  const contextManagement = { edits: [{ type: "compact_20260112" }] };
   const { turn, sent } = await drive({
     model: "claude-opus-5",
     reply: textReply,
-    extras: {
-      fallbacks: [{ model: "claude-sonnet-5" }],
-      contextManagement: { edits: [{ type: "compact_20260112" }] },
-      inferenceGeo: "us",
-    },
+    extras: { fallbacks, ["context_management"]: contextManagement, inferenceGeo: "us", stream: false },
   });
 
   const refused = turn.events.flatMap((event) => (event.kind === "warning" && event.code === WARNING_CODE.customParametersIgnored ? [event.key] : []));
-  expect(new Set(refused)).toEqual(new Set(["fallbacks", "contextManagement"]));
-  expect(sent.body).not.toHaveProperty("fallbacks");
-  expect(sent.body).not.toHaveProperty("context_management");
-  // Positive control: the allowlist still carries keys the cost fold prices whole, so the refusal above is
-  // the per-iteration ban firing, not the whole extras block silently going missing.
+  expect(refused).toEqual(["stream"]);
+  expect(sent.body["fallbacks"]).toEqual(fallbacks);
+  expect(sent.body["context_management"]).toEqual(contextManagement);
+  // The SDK models `inferenceGeo` and spells it for the wire, so it rides once, as `inference_geo`.
   expect(sent.body["inference_geo"]).toBe("us");
+  expect(sent.body).not.toHaveProperty("inferenceGeo");
+  expect(sent.body["stream"]).toBe(true);
 });
 
 test("a delivered trailing assistant row on a model that refuses prefill is a typed refusal and nothing is sent", async () => {

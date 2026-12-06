@@ -17,7 +17,7 @@
 import { createOpenAI } from "@ai-sdk/openai";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import type { EmbeddingModelV4, ImageModelV4, LanguageModelV4 } from "@ai-sdk/provider";
-import { createOpenRouter } from "@openrouter/ai-sdk-provider";
+
 import type { CachePolicy, Dialect, ProviderId } from "@orb/contracts/inference";
 import { SETTABLE_WINDOW_FLOOR } from "@orb/contracts/inference";
 import type { EffortLevel } from "@orb/contracts/preset";
@@ -29,28 +29,27 @@ import type { WrapFetchArgs } from "#src/contract/v4.ts";
 import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
 import { samplerBodyKeys } from "#src/plan/sampling.ts";
-import { userOwnedBodyKeys } from "#src/plan/turns.ts";
 import { authHeaders, openAiPath } from "../http/fetch-json.ts";
-import { cachePolicyContextOf, effectiveDialectOf, responseCacheHeaders } from "../http/response-cache.ts";
+import { cachePolicyContextOf, effectiveDialectOf, responseCacheHeaders, speaksResponseReplay } from "../http/response-cache.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
 import { captureOf, wrapFetch } from "../v4/fetch.ts";
-import { applyRowExtras, shapeOutboundBody } from "./body.ts";
+import { applyRowExtras, ownedBodyKeysOf, shapeOutboundBody } from "./body.ts";
 import { fromOllamaChat, ollamaNativeFetch, toOllamaChat } from "./ollama-native.ts";
 import { responsesFrameStream } from "./responses-dialect.ts";
+import { routerFramesMiddleware } from "./router-frames.ts";
 import { systemFingerprintExtractor } from "./system-fingerprint.ts";
 import { thinkTagMiddleware } from "./think-tags.ts";
 import { openAiCompatConvertUsage } from "./usage.ts";
 
-const OR_REFERER_HEADER = "HTTP-Referer";
-const OR_TITLE_HEADER = "X-OpenRouter-Title";
+const ROUTER_REFERER_HEADER = "HTTP-Referer";
+const ROUTER_TITLE_HEADER = "X-OpenRouter-Title";
 
-function shapeArgs(call: ModelCall, dialect: Dialect): ShapeArgs {
+function shapeArgs(call: ModelCall): ShapeArgs {
   return {
     plan: call.plan,
     features: call.connection.features,
     extras: call.connection.extras,
     transport: call.connection.transport,
-    dialect,
     chatBody: call.chatBody,
     foldSameRole: call.foldSameRole,
     replyImages: call.replyImages,
@@ -122,15 +121,21 @@ interface Transport {
 }
 
 function openAiCompatibleProvider(call: ModelCall): ReturnType<typeof createOpenAICompatible> {
+  return compatibleProvider(call, authHeaders(call.connection.credential.secret, call.connection.transport?.headers), true);
+}
+
+/** `includeUsage` asks for the stream's usage frame (`stream_options.include_usage`); a transport whose server sends
+ *  usage on every response leaves it off. */
+function compatibleProvider(call: ModelCall, headers: Record<string, string>, includeUsage: boolean): ReturnType<typeof createOpenAICompatible> {
   const { connection } = call;
-  const args = shapeArgs(call, "openai-compatible");
+  const args = shapeArgs(call);
   const withExtra = (body: Record<string, unknown>): Record<string, unknown> => shapeOutboundBody({ ...body, ...(call.extraBody ?? {}) }, args);
   return createOpenAICompatible({
     name: connection.providerId,
     baseURL: chatBaseOf(call),
-    headers: authHeaders(connection.credential.secret, connection.transport?.headers),
+    headers,
     fetch: wrapFetch(fetchArgs(call, undefined)),
-    includeUsage: true,
+    includeUsage,
     // The vendor's raw frame → our usage axes (the SDK drops `cache_write_tokens` and zero-coerces
     // absent axes; `usage.ts` states the reading and the null-vs-zero discipline).
     convertUsage: openAiCompatConvertUsage,
@@ -164,10 +169,10 @@ function nativeWindow(call: ModelCall): number | undefined {
 function ollamaNativeProvider(call: ModelCall): ReturnType<typeof createOpenAICompatible> {
   const { connection, deps } = call;
   const baseUrl = baseUrlOf(call);
-  const args = shapeArgs(call, "openai-compatible");
+  const args = shapeArgs(call);
   const withExtra = (body: Record<string, unknown>): Record<string, unknown> => shapeOutboundBody({ ...body, ...(call.extraBody ?? {}) }, args);
   const samplerKeys = samplerBodyKeys(connection.features);
-  const userOwned = userOwnedBodyKeys(args);
+  const userOwned = ownedBodyKeysOf(args);
   const toNative = (body: Record<string, unknown>): Record<string, unknown> => {
     const native = toOllamaChat(body, {
       numCtx: nativeWindow(call),
@@ -215,25 +220,27 @@ function responsePolicyFor(call: ModelCall, responseReplaySupported: boolean): C
   return resolved.plan;
 }
 
-function openRouterProvider(call: ModelCall, responseReplaySupported: boolean): ReturnType<typeof createOpenRouter> {
+/** The router transport: the compatible package's body and stream, with the router's attribution headers and its
+ *  response-replay controls on every request. The router's own body fields ride the compatible body shaping, and the
+ *  frames its schema strips are read by {@link routerFramesMiddleware}. The router documents `include_usage` as
+ *  deprecated with no effect: usage rides every response (https://openrouter.ai/docs/use-cases/usage-accounting). */
+function routerProvider(call: ModelCall, responseReplaySupported: boolean): ReturnType<typeof createOpenAICompatible> {
+  return compatibleProvider(call, routerHeadersOf(call, responseReplaySupported), false);
+}
+
+/** The headers every request on the router transport carries: the key, the router's attribution pair and the call's
+ *  response-replay controls over the row's own headers. */
+export function routerHeadersOf(call: ModelCall, responseReplaySupported: boolean): Record<string, string> {
   const { connection, deps } = call;
-  const args = shapeArgs(call, "openrouter");
-  const shapeBody = (body: Record<string, unknown>): Record<string, unknown> => shapeOutboundBody({ ...body, ...(call.extraBody ?? {}) }, args);
-  const headers = new Headers({ [OR_REFERER_HEADER]: deps.app.url, [OR_TITLE_HEADER]: deps.app.name });
-  const policy = responsePolicyFor(call, responseReplaySupported);
-  for (const [key, value] of Object.entries(responseCacheHeaders({ configured: connection.transport?.headers, plan: policy }))) {
+  const headers = new Headers(authHeaders(connection.credential.secret, connection.transport?.headers));
+  headers.set(ROUTER_REFERER_HEADER, deps.app.url);
+  headers.set(ROUTER_TITLE_HEADER, deps.app.name);
+  for (const [key, value] of Object.entries(
+    responseCacheHeaders({ configured: connection.transport?.headers, plan: responsePolicyFor(call, responseReplaySupported) }),
+  )) {
     headers.set(key, value);
   }
-  return createOpenRouter({
-    baseURL: baseUrlOf(call),
-    ...(connection.credential.secret !== null ? { apiKey: connection.credential.secret } : {}),
-    headers: Object.fromEntries(headers),
-    fetch: wrapFetch(fetchArgs(call, shapeBody)),
-    // `strict` only adds `stream_options.include_usage` (`@openrouter/ai-sdk-provider@3.1.0`), which OpenRouter
-    // documents as deprecated with no effect: usage rides every response
-    // (https://openrouter.ai/docs/use-cases/usage-accounting).
-    compatibility: "compatible",
-  });
+  return Object.fromEntries(headers);
 }
 
 /** The chat-completions route built by `@ai-sdk/openai`'s own chat model, for a row whose dialect is `openai`: the
@@ -243,7 +250,7 @@ function openRouterProvider(call: ModelCall, responseReplaySupported: boolean): 
  *  `transformRequestBody` hook; the capture holds the shaped bytes. `apiKey: ""` keeps the factory off the server
  *  process's `OPENAI_API_KEY`, and the caller's own headers win the `Authorization` key. */
 function openAiChatModel(call: ModelCall): LanguageModelV4 {
-  const args = shapeArgs(call, "openai");
+  const args = shapeArgs(call);
   const shapeBody = (body: Record<string, unknown>): Record<string, unknown> => shapeOutboundBody({ ...body, ...(call.extraBody ?? {}) }, args);
   return createOpenAI({
     baseURL: chatBaseOf(call),
@@ -268,7 +275,7 @@ function openAiChatModel(call: ModelCall): LanguageModelV4 {
  *  catalog model that spelled its own is never touched, and the capture sees the final bytes. */
 export function responsesModelFor(call: ModelCall, reasoningEffort: EffortLevel | undefined): LanguageModelV4 {
   const foldsRawReasoning = call.connection.features.responsesReasoningStream === "text";
-  const args = shapeArgs(call, "openai-compatible");
+  const args = shapeArgs(call);
   // The shape-agnostic row-body rules (`extras`, `includeBody`/`excludeBody`) carry on this route too —
   // everything else in `shapeOutboundBody` is chat-body shaped and would corrupt a Responses body.
   const shapeBody = (body: Record<string, unknown>): Record<string, unknown> => {
@@ -281,7 +288,7 @@ export function responsesModelFor(call: ModelCall, reasoningEffort: EffortLevel 
     headers: {
       ...authHeaders(call.connection.credential.secret, call.connection.transport?.headers),
       // OpenRouter's response replay covers `/responses` (https://openrouter.ai/docs/guides/features/response-caching).
-      ...(effectiveDialectOf(call.connection) === "openrouter" && call.cachePolicy !== undefined ? responseCacheHeaders({ plan: call.cachePolicy }) : {}),
+      ...(speaksResponseReplay(call.connection) && call.cachePolicy !== undefined ? responseCacheHeaders({ plan: call.cachePolicy }) : {}),
     },
     fetch: wrapFetch({
       ...fetchArgs(call, shapeBody),
@@ -306,17 +313,9 @@ const TRANSPORTS: Record<Dialect, Transport> = {
   openai: { ...COMPATIBLE_TRANSPORT, language: openAiChatModel },
   "openai-compatible": COMPATIBLE_TRANSPORT,
   openrouter: {
-    language: (call) =>
-      openRouterProvider(call, true).chat(call.connection.model, {
-        ...(call.openRouterChat?.strict !== undefined ? { structuredOutputs: { strict: call.openRouterChat.strict } } : {}),
-        ...(call.openRouterChat?.parallelToolCalls !== undefined ? { parallelToolCalls: call.openRouterChat.parallelToolCalls } : {}),
-      }),
-    embedding: (call) =>
-      openRouterProvider(call, true).textEmbeddingModel(call.connection.model, {
-        ...(call.extraBody !== undefined ? { extraBody: { ...call.extraBody } } : {}),
-      }),
-    image: (call) =>
-      openRouterProvider(call, false).imageModel(call.connection.model, { ...(call.extraBody !== undefined ? { extraBody: { ...call.extraBody } } : {}) }),
+    language: (call) => wrapLanguageModel({ model: routerProvider(call, true).chatModel(call.connection.model), middleware: routerFramesMiddleware }),
+    embedding: (call) => routerProvider(call, true).embeddingModel(call.connection.model),
+    image: (call) => routerProvider(call, false).imageModel(call.connection.model),
   },
 };
 

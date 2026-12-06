@@ -1,0 +1,311 @@
+// The ROUTER FRAMES a router's chat body carries that the compatible SDK's response schema strips: the replayable
+// `reasoning_details` list, generated `images` and `url_citation` `annotations` on a delta or a message, and the
+// upstream `provider` a reply names. A route whose factory is the router transport (`model.ts`) wraps its model in this
+// middleware. Each frame is read off the SDK's raw chunk (stream) or raw body (generate) and becomes the V4 part the
+// fold already reads: a `reasoning-end` and `tool-call` carrying the details under the router's metadata key, a `file`
+// per image, a `source` per citation with its span in the same bag.
+//
+// The next leg's replay goes the other way: the details a stored reasoning or tool-call part carries ride the assistant
+// message as `reasoning_details`, through the compatible converter's message-level metadata (`openaiCompatible`).
+//
+// The details accumulate as the router's own client does (`@openrouter/ai-sdk-provider@3.1.0`): a `reasoning.text` or
+// `reasoning.summary` delta extends the entry before it of the same type; any other type is its own entry. A replayed
+// `reasoning.text` entry of a signing format (Anthropic, Gemini) with no signature is dropped, because the upstream
+// refuses an unsigned one.
+
+import type { JSONObject, LanguageModelV4Content, LanguageModelV4Prompt, LanguageModelV4StreamPart, SharedV4ProviderMetadata } from "@ai-sdk/provider";
+import { jsonObjectSchema } from "@orb/kit/json";
+import type { LanguageModelMiddleware } from "ai";
+import { z } from "zod";
+import { DATA_URL_RE, PART_PROVENANCE_KEY, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
+
+const ROUTER_KEY = PROVIDER_OPTIONS_KEY.openrouter;
+const DETAILS_KEY = PART_PROVENANCE_KEY.reasoningDetails;
+/** The assistant-message field the router reads a replayed turn's reasoning text from. */
+const REASONING_KEY = "reasoning";
+/** The compatible converter's fixed message-metadata key (`getOpenAIMetadata`, `@ai-sdk/openai-compatible@3.0.75`). */
+const COMPATIBLE_MESSAGE_KEY = "openaiCompatible";
+const TEXT_DETAIL = "reasoning.text";
+const SUMMARY_DETAIL = "reasoning.summary";
+const SIGNING_FORMATS: ReadonlySet<unknown> = new Set(["anthropic-claude-v1", "google-gemini-v1"]);
+/** The format a text detail states when it names none (`DEFAULT_REASONING_FORMAT`, `@openrouter/ai-sdk-provider@3.1.0`). */
+const DEFAULT_DETAIL_FORMAT = "anthropic-claude-v1";
+const URL_CITATION = "url_citation";
+const IMAGE_URL = "image_url";
+const PNG_MEDIA = "image/png";
+/** The id of the reasoning block this middleware opens for details that arrived with no reasoning text. */
+const DETAILS_BLOCK_ID = "router-reasoning-details";
+
+const detailSchema = z.looseObject({ type: z.string() });
+type Detail = z.infer<typeof detailSchema>;
+
+const imageSchema = z.looseObject({ type: z.literal(IMAGE_URL), [IMAGE_URL]: z.looseObject({ url: z.string() }) });
+const citationSchema = z.looseObject({
+  type: z.literal(URL_CITATION),
+  [URL_CITATION]: z.looseObject({
+    url: z.string(),
+    title: z.string().optional(),
+    content: z.string().optional(),
+    ["start_index"]: z.number().optional(),
+    ["end_index"]: z.number().optional(),
+  }),
+});
+
+/** The router's own fields on a delta or a message. A member that does not parse is left for the raw tap to witness. */
+const framesSchema = z.looseObject({
+  ["reasoning_details"]: z.array(detailSchema).nullish().catch(null),
+  images: z.array(z.unknown()).nullish().catch(null),
+  annotations: z.array(z.unknown()).nullish().catch(null),
+});
+type Frames = z.infer<typeof framesSchema>;
+
+const chunkSchema = z.looseObject({
+  provider: z.string().nullish().catch(null),
+  choices: z
+    .array(z.looseObject({ delta: framesSchema.nullish().catch(null) }))
+    .nullish()
+    .catch(null),
+});
+const bodySchema = z.looseObject({
+  provider: z.string().nullish().catch(null),
+  choices: z
+    .array(z.looseObject({ message: framesSchema.nullish().catch(null) }))
+    .nullish()
+    .catch(null),
+});
+
+/** A detail as the SDK's JSON: every one came off parsed JSON text. */
+function asJson(value: Detail): JSONObject {
+  return jsonObjectSchema.parse(value);
+}
+
+/** Extend the running list with one delta's details, the router client's way. */
+function accumulate(into: Detail[], deltas: readonly Detail[]): void {
+  for (const detail of deltas) {
+    const last = into.at(-1);
+    if (detail.type === TEXT_DETAIL && last?.type === TEXT_DETAIL) {
+      into[into.length - 1] = {
+        ...last,
+        text: `${stringOf(last["text"])}${stringOf(detail["text"])}`,
+        signature: last["signature"] ?? detail["signature"],
+        format: last["format"] ?? detail["format"],
+      };
+    } else if (detail.type === SUMMARY_DETAIL && last?.type === SUMMARY_DETAIL) {
+      into[into.length - 1] = { ...last, summary: `${stringOf(last["summary"])}${stringOf(detail["summary"])}`, format: last["format"] ?? detail["format"] };
+    } else {
+      into.push({ ...detail });
+    }
+  }
+}
+
+function stringOf(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
+function withRouterBag(metadata: SharedV4ProviderMetadata | undefined, bag: JSONObject): SharedV4ProviderMetadata {
+  return { ...metadata, [ROUTER_KEY]: { ...metadata?.[ROUTER_KEY], ...bag } };
+}
+
+function detailsBag(details: readonly Detail[]): JSONObject {
+  return { [DETAILS_KEY]: details.map(asJson) };
+}
+
+/** One image frame as the file part the fold reads: bytes from a data URL, else the URL itself. */
+function imagePart(value: unknown): Extract<LanguageModelV4Content, { readonly type: "file" }> | null {
+  const image = imageSchema.safeParse(value);
+  if (!image.success) {
+    return null;
+  }
+  const url = image.data[IMAGE_URL].url;
+  const groups = DATA_URL_RE.exec(url)?.groups;
+  if (groups !== undefined) {
+    return { type: "file", mediaType: groups["mime"] ?? PNG_MEDIA, data: { type: "data", data: groups["data"] ?? "" } };
+  }
+  const parsed = URL.parse(url);
+  return parsed === null ? null : { type: "file", mediaType: PNG_MEDIA, data: { type: "url", url: parsed } };
+}
+
+/** One citation frame as the source part the fold reads, its span and passage in the router's bag. */
+function sourcePart(value: unknown, id: string): Extract<LanguageModelV4Content, { readonly type: "source" }> | null {
+  const citation = citationSchema.safeParse(value);
+  if (!citation.success) {
+    return null;
+  }
+  const cited = citation.data[URL_CITATION];
+  const bag: JSONObject = {
+    ...(cited["start_index"] === undefined ? {} : { startIndex: cited["start_index"] }),
+    ...(cited["end_index"] === undefined ? {} : { endIndex: cited["end_index"] }),
+    ...(cited.content === undefined ? {} : { content: cited.content }),
+  };
+  return {
+    type: "source",
+    sourceType: "url",
+    id,
+    url: cited.url,
+    ...(cited.title === undefined ? {} : { title: cited.title }),
+    providerMetadata: { [ROUTER_KEY]: bag },
+  };
+}
+
+/** The parts one delta's or message's images and citations become, numbering citations from `firstSource`. */
+function contentOf(frames: Frames | null | undefined, firstSource: number): Extract<LanguageModelV4Content, { readonly type: "file" | "source" }>[] {
+  const images = (frames?.images ?? []).flatMap((value) => imagePart(value) ?? []);
+  const sources = (frames?.annotations ?? []).flatMap((value, index) => sourcePart(value, `router-source-${firstSource + index}`) ?? []);
+  return [...images, ...sources];
+}
+
+function upstreamBag(provider: string | null | undefined): JSONObject {
+  return provider === null || provider === undefined ? {} : { provider };
+}
+
+/** What one stream has read so far. */
+interface StreamState {
+  readonly details: Detail[];
+  carried: boolean;
+  sources: number;
+  provider: string | null | undefined;
+}
+
+/** The parts one raw chunk adds after itself. */
+function rawFrames(state: StreamState, rawValue: unknown): LanguageModelV4StreamPart[] {
+  const chunk = chunkSchema.safeParse(rawValue);
+  if (!chunk.success) {
+    return [];
+  }
+  state.provider = chunk.data.provider ?? state.provider;
+  return (chunk.data.choices ?? []).flatMap((choice) => {
+    accumulate(state.details, choice.delta?.reasoning_details ?? []);
+    const parts = contentOf(choice.delta, state.sources);
+    state.sources += parts.filter((each) => each.type === "source").length;
+    return parts;
+  });
+}
+
+/** The finish part, behind a block of its own for details that arrived with no reasoning text (an encrypted block),
+ *  so they still replay. */
+function finishFrames(state: StreamState, part: Extract<LanguageModelV4StreamPart, { readonly type: "finish" }>): LanguageModelV4StreamPart[] {
+  const opened: LanguageModelV4StreamPart[] =
+    state.details.length > 0 && !state.carried
+      ? [
+          { type: "reasoning-start", id: DETAILS_BLOCK_ID },
+          { type: "reasoning-end", id: DETAILS_BLOCK_ID, providerMetadata: { [ROUTER_KEY]: detailsBag(state.details) } },
+        ]
+      : [];
+  return [...opened, { ...part, providerMetadata: withRouterBag(part.providerMetadata, upstreamBag(state.provider)) }];
+}
+
+/** What one part becomes. Only a raw chunk, a reasoning end, a tool call and the finish change; every other part
+ *  passes as it came. */
+function framesOf(state: StreamState, part: LanguageModelV4StreamPart): LanguageModelV4StreamPart[] {
+  if (part.type === "raw") {
+    return [part, ...rawFrames(state, part.rawValue)];
+  }
+  if (part.type === "finish") {
+    return finishFrames(state, part);
+  }
+  if ((part.type !== "reasoning-end" && part.type !== "tool-call") || state.details.length === 0) {
+    return [part];
+  }
+  state.carried = state.carried || part.type === "reasoning-end";
+  return [{ ...part, providerMetadata: withRouterBag(part.providerMetadata, detailsBag(state.details)) }];
+}
+
+/** The stream with the router's frames turned into parts. */
+function routerStream(stream: ReadableStream<LanguageModelV4StreamPart>): ReadableStream<LanguageModelV4StreamPart> {
+  const state: StreamState = { details: [], carried: false, sources: 0, provider: undefined };
+  return stream.pipeThrough(
+    new TransformStream<LanguageModelV4StreamPart, LanguageModelV4StreamPart>({
+      transform: (part, controller): void => {
+        for (const each of framesOf(state, part)) {
+          controller.enqueue(each);
+        }
+      },
+    }),
+  );
+}
+
+/** The generated content with the router's frames read off the raw body. */
+function routerContent(
+  content: readonly LanguageModelV4Content[],
+  body: unknown,
+): { readonly content: LanguageModelV4Content[]; readonly provider: string | null | undefined } {
+  const parsed = bodySchema.safeParse(body);
+  const message = parsed.success ? parsed.data.choices?.[0]?.message : undefined;
+  const details: Detail[] = [];
+  accumulate(details, message?.reasoning_details ?? []);
+  const bag = detailsBag(details);
+  const carried = content.map(
+    (part): LanguageModelV4Content =>
+      details.length > 0 && (part.type === "reasoning" || part.type === "tool-call")
+        ? { ...part, providerMetadata: withRouterBag(part.providerMetadata, bag) }
+        : part,
+  );
+  const opened =
+    details.length > 0 && !content.some((part) => part.type === "reasoning")
+      ? [{ type: "reasoning" as const, text: "", providerMetadata: { [ROUTER_KEY]: bag } }]
+      : [];
+  return { content: [...opened, ...carried, ...contentOf(message, 0)], provider: parsed.success ? parsed.data.provider : undefined };
+}
+
+const replayDetailsSchema = z.array(detailSchema);
+
+/** The details a stored assistant message replays: its first reasoning part's, else its first tool call's. */
+function replayedDetails(content: Extract<LanguageModelV4Prompt[number], { readonly role: "assistant" }>["content"]): readonly Detail[] | undefined {
+  for (const kind of ["reasoning", "tool-call"] as const) {
+    for (const part of content) {
+      const parsed = part.type === kind ? replayDetailsSchema.safeParse(part.providerOptions?.[ROUTER_KEY]?.[DETAILS_KEY]) : undefined;
+      if (parsed?.success === true && parsed.data.length > 0) {
+        return parsed.data;
+      }
+    }
+  }
+  return undefined;
+}
+
+/** An unsigned text detail of a signing format is refused upstream, so it never replays. */
+function replayable(detail: Detail): boolean {
+  return detail.type !== TEXT_DETAIL || !SIGNING_FORMATS.has(detail["format"] ?? DEFAULT_DETAIL_FORMAT) || detail["signature"] !== undefined;
+}
+
+/** The prompt with each assistant message spelled as the router reads a replayed turn: its reasoning text as
+ *  `reasoning` and the details its parts stored as `reasoning_details`, both message-level metadata. The compatible
+ *  converter would spell the text `reasoning_content`, which the router does not read, so the reasoning parts leave the
+ *  content. */
+function withReplayedDetails(prompt: LanguageModelV4Prompt): LanguageModelV4Prompt {
+  return prompt.map((message) => {
+    if (message.role !== "assistant") {
+      return message;
+    }
+    const details = (replayedDetails(message.content) ?? []).filter(replayable);
+    const text = message.content.flatMap((part) => (part.type === "reasoning" ? [part.text] : [])).join("");
+    if (details.length === 0 && !message.content.some((part) => part.type === "reasoning")) {
+      return message;
+    }
+    const own: JSONObject = message.providerOptions?.[COMPATIBLE_MESSAGE_KEY] ?? {};
+    const replay: JSONObject = {
+      ...own,
+      ...(text === "" ? {} : { [REASONING_KEY]: text }),
+      ...(details.length === 0 ? {} : { [DETAILS_KEY]: details.map(asJson) }),
+    };
+    return {
+      ...message,
+      content: message.content.filter((part) => part.type !== "reasoning"),
+      providerOptions: { ...message.providerOptions, [COMPATIBLE_MESSAGE_KEY]: replay },
+    };
+  });
+}
+
+/** The middleware a router route's chat model is wrapped in. */
+export const routerFramesMiddleware: LanguageModelMiddleware = {
+  specificationVersion: "v4",
+  transformParams: ({ params }) => Promise.resolve({ ...params, prompt: withReplayedDetails(params.prompt) }),
+  wrapStream: async ({ doStream }) => {
+    const result = await doStream();
+    return { ...result, stream: routerStream(result.stream) };
+  },
+  wrapGenerate: async ({ doGenerate }) => {
+    const result = await doGenerate();
+    const read = routerContent(result.content, result.response?.body);
+    return { ...result, content: read.content, providerMetadata: withRouterBag(result.providerMetadata, upstreamBag(read.provider)) };
+  },
+};

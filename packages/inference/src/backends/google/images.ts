@@ -12,7 +12,7 @@ import type { GoogleImagePlan } from "#src/plan/media.ts";
 import { GOOGLE_IMAGES, imageNormalizerFor, imageReplyOf, requireImagePlan, toImageUrl } from "#src/plan/media.ts";
 import { providerErrorFromHttp } from "../http/error-classify.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
-import { generationUsageOf, measuredCostOf, sdkWarnings } from "../v4/result.ts";
+import { generationUsageOf, reportedCostOf, sdkWarnings } from "../v4/result.ts";
 import { generatedImageOf } from "../v4/stream.ts";
 import { googleModelId, googleProviderFor } from "./model.ts";
 import { googleExtras } from "./options.ts";
@@ -20,7 +20,7 @@ import { googleBlocked } from "./refusal.ts";
 import { googleServedModelOf, googleTokenDetailsOf, googleTokenUsageOf } from "./usage.ts";
 
 function imageUsageOf(result: LanguageModelV4GenerateResult): ImageGenerationUsage {
-  const measured = measuredCostOf(result.providerMetadata, result.usage.raw);
+  const measured = reportedCostOf(result.usage.raw);
   // The served model version is not on the result's `response.modelId` (the SDK fills it off the parsed
   // response and falls back to "", `@ai-sdk/google@4.0.102`'s image `doGenerate`); the raw body's own
   // `modelVersion` carries it.
@@ -45,12 +45,12 @@ export async function runGoogleGenerateImage(req: ImageGenerateRequest, deps: Go
   const label = `${connection.providerId} generateImage (${connection.model})`;
   const plan = requireImagePlan(req, GOOGLE_IMAGES);
   const warnings = [...plan.warnings];
-  const extras = googleExtras(connection, warnings);
+  const extras = googleExtras(connection);
   const imageConfig = imageConfigOf(plan, extras["imageConfig"]);
   const normalize = imageNormalizerFor(deps.imageToPng);
   try {
     const files = await Promise.all(plan.sources.map(async (image) => mediaPart({ kind: "image", url: await toImageUrl(image, normalize) })));
-    const result = await googleProviderFor({ connection, deps, label, api: "generateImage" })
+    const result = await googleProviderFor({ connection, deps, label, api: "generateImage", userBody: warnings })
       .chat(googleModelId(connection.model))
       .doGenerate({
         prompt: [{ role: "user", content: [{ type: "text", text: plan.prompt }, ...files] }],

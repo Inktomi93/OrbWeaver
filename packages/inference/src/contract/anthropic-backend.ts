@@ -1,4 +1,4 @@
-import type { BuddyStepRef, CachePolicy, TokenPricing } from "@orb/contracts/inference";
+import type { BuddyStepRef, CachePolicy, ResolvedWarning, TokenPricing } from "@orb/contracts/inference";
 import type { ChatId, IdSource } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
@@ -68,4 +68,6 @@ export interface AnthropicCall {
   readonly translateResponse?: WrapFetchArgs["translateResponse"];
   /** The resolved cache policy. Its replay arm rides OpenRouter's replay headers when the row points at OpenRouter. */
   readonly cachePolicy?: CachePolicy | undefined;
+  /** The turn's warnings sink; the user's own body reports a belt-owned key it drops here. */
+  readonly warnings: ResolvedWarning[];
 }

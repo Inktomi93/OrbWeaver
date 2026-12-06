@@ -162,7 +162,7 @@ async function embedInputs(req: EmbedRequest, inputs: readonly (EmbeddingInput |
     return { vectors, model: connection.model };
   }
   try {
-    const model = googleProviderFor({ connection, deps, label, api: "embed" }).embedding(googleModelId(connection.model));
+    const model = googleProviderFor({ connection, deps, label, api: "embed", userBody: null }).embedding(googleModelId(connection.model));
     await runBatches(model, req, kept, { vectors, dimension, capability, label, scheduleTimeout: deps.scheduleTimeout, now: deps.now });
     return { vectors, model: connection.model };
   } catch (err) {

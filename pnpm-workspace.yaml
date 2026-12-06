@@ -221,7 +221,6 @@ catalog:
   "@ai-sdk/openai-compatible": 3.0.75
   "@ai-sdk/google": 4.0.102
   "@ai-sdk/anthropic": 4.0.85
-  "@openrouter/ai-sdk-provider": 3.1.0
   # @huggingface/transformers: the in-process local-light tier (transformers.js/ONNX, CPU+CUDA) — the
   # "any box" embed/rerank/imageEmbed path (D39). Pulls onnxruntime-node (native; allowBuilds-approved).
   "@huggingface/transformers": ^4.3.1

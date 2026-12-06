@@ -30,9 +30,9 @@ import { NO_CHAT_BODY } from "#src/plan/turns.ts";
 import { deadlineSignal } from "../http/abort-flatten.ts";
 import { providerErrorFromHttp } from "../http/error-classify.ts";
 import { EMBED_CLAMPED_EVENT, providerLogger } from "../http/provider-log.ts";
-import { responseCacheOf } from "../http/response-cache.ts";
+import { responseCacheOf, speaksResponseReplay } from "../http/response-cache.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
-import { measuredCostOf } from "../v4/result.ts";
+import { reportedCostOf } from "../v4/result.ts";
 import { embeddingCostOf } from "../wire/embedding-cost.ts";
 import { embeddingPrompt, fitToDim } from "../wire/embedding-input.ts";
 import { embeddingModelFor } from "./model.ts";
@@ -153,12 +153,12 @@ interface BatchRun {
 
 function batchObservationOf(req: EmbedRequest, result: EmbeddingModelV4Result, inputCount: number, at: number): EmbeddingBatchObservation {
   const parsed = embeddingResponseSchema.safeParse(result.response?.body);
-  const responseCache = req.connection.dialect === "openrouter" ? responseCacheOf(result.response?.headers, resolvedScrubSet(req.connection)) : undefined;
+  const responseCache = speaksResponseReplay(req.connection) ? responseCacheOf(result.response?.headers, resolvedScrubSet(req.connection)) : undefined;
   const usage = {
     promptTokens: parsed.success ? (parsed.data.usage?.prompt_tokens ?? null) : null,
     totalTokens: parsed.success ? (parsed.data.usage?.total_tokens ?? null) : null,
   };
-  const measured = measuredCostOf(result.providerMetadata, parsed.success ? (parsed.data.usage ?? undefined) : undefined);
+  const measured = reportedCostOf(parsed.success ? parsed.data.usage : undefined);
   const price = measured ?? (responseCache?.status === "hit" ? { costUsd: 0, costDetails: { totalUsd: 0 } } : null);
   return {
     inputCount,
@@ -219,7 +219,6 @@ export async function runOpenAiCompatEmbed(req: EmbedRequest, deps: EmbedDeps): 
   if (kept.length === 0) {
     return { vectors, model: connection.model };
   }
-  const isOpenRouter = connection.dialect === "openrouter";
   const call: ModelCall = {
     connection,
     deps: deps.transport,
@@ -230,7 +229,6 @@ export async function runOpenAiCompatEmbed(req: EmbedRequest, deps: EmbedDeps): 
     foldSameRole: false,
     replyImages: false,
     warnings: [],
-    ...(isOpenRouter && req.dimensions !== undefined ? { extraBody: { dimensions: req.dimensions } } : {}),
   };
   const model = embeddingModelFor(call);
   const maxPerCall = (await Promise.resolve(model.maxEmbeddingsPerCall)) ?? DEFAULT_CHUNK_ITEMS;
@@ -243,7 +241,7 @@ export async function runOpenAiCompatEmbed(req: EmbedRequest, deps: EmbedDeps): 
     model,
     label,
     secrets: resolvedScrubSet(connection),
-    dimensions: isOpenRouter ? undefined : req.dimensions,
+    dimensions: req.dimensions,
     fit: { dims: req.dimensions ?? capability.dims, mrl: capability.mrl },
     vectors,
   };

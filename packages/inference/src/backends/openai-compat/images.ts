@@ -9,6 +9,7 @@ import type { ImageModelV4File } from "@ai-sdk/provider";
 import type { ImageGenerationUsage, ResolvedWarning, ResponseCache } from "@orb/contracts/inference";
 import { builtinImageBaseUrl } from "@orb/contracts/inference";
 import type { ImageInput } from "@orb/contracts/role-clients";
+import { z } from "zod";
 import type { GeneratedImage, ImageGenerateRequest, ImageGenerateResult, ProviderScrubSet } from "#contract";
 import { ProviderError } from "#contract";
 import { assertNever } from "#src/contract/errors.ts";
@@ -20,13 +21,16 @@ import type { ImagePlan, ImageReplyAccounting, OpenAiCompatImagePlan } from "#sr
 import { imageReplyAccounting, imageReplyOf, OPENAI_COMPAT_IMAGES, requireImagePlan, toImageUrl } from "#src/plan/media.ts";
 import { NO_CHAT_BODY } from "#src/plan/turns.ts";
 import { providerErrorFromHttp } from "../http/error-classify.ts";
+import { fetchJson, openAiPath } from "../http/fetch-json.ts";
 import { responseCacheOf } from "../http/response-cache.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
-import { generationUsageOf, measuredCostOf, rawMeasuredOpenRouterCostOf, sdkWarnings } from "../v4/result.ts";
+import { generationUsageOf, reportedCostOf, sdkWarnings } from "../v4/result.ts";
 import { generatedImageOf } from "../v4/stream.ts";
-import { imageModelFor, languageModelFor } from "./model.ts";
+import { imageModelFor, languageModelFor, routerHeadersOf } from "./model.ts";
 
 const PNG_MEDIA = "image/png";
+const IMAGE_URL_PART = "image_url";
+const ROUTER_IMAGES_PATH = "/images";
 
 /** The reply's usage with its cost: OpenRouter's own cost when it reported one, nothing spent on a response-cache hit. */
 function imageUsage(accounting: ImageReplyAccounting, measured: MeasuredCost | null, responseCache: ResponseCache | undefined): ImageGenerationUsage {
@@ -42,11 +46,7 @@ function imageUsage(accounting: ImageReplyAccounting, measured: MeasuredCost | n
 function imageApiUsage(body: unknown, headers: Headers, openrouter: boolean, secrets: ProviderScrubSet): ImageGenerationUsage {
   // OpenRouter's `/images` reports a chat completion's `prompt_tokens`; OpenAI's reports `input_tokens`.
   const accounting = imageReplyAccounting(body, openrouter ? "prompt-completion" : "input-output");
-  return imageUsage(
-    accounting,
-    openrouter ? rawMeasuredOpenRouterCostOf(accounting.usage) : null,
-    openrouter ? responseCacheOf(Object.fromEntries(headers.entries()), secrets) : undefined,
-  );
+  return imageUsage(accounting, reportedCostOf(accounting.usage), openrouter ? responseCacheOf(Object.fromEntries(headers.entries()), secrets) : undefined);
 }
 
 async function toImageFile(image: ImageInput, normalize: NormalizeImageBytes): Promise<ImageModelV4File> {
@@ -61,15 +61,70 @@ async function toImageFile(image: ImageInput, normalize: NormalizeImageBytes): P
   return { type: "file", mediaType, data: bytes };
 }
 
+const routerImagesResponseSchema = z.looseObject({ data: z.array(z.looseObject({ ["b64_json"]: z.string() })) });
+
+/** The router's own image route: a plain POST to `/images` taking the ratio, the seed and the edit sources as
+ *  `input_references` beside the OpenAI fields, base64 bytes back. It takes no mask. */
+async function runRouterImages(
+  plan: Extract<ImagePlan, { readonly wire: "openrouter-images" }>,
+  req: ImageGenerateRequest,
+  deps: ImagesDeps,
+  call: ModelCall,
+): Promise<ImageGenerateResult> {
+  if (plan.mask !== undefined) {
+    throw new ProviderError({ kind: "invalid", retryable: false, message: `${call.label}: the router's image route takes no mask` });
+  }
+  const { connection } = call;
+  const baseUrl = connection.baseUrl;
+  if (baseUrl === null) {
+    throw new ProviderError({ kind: "invalid", retryable: false, message: `${call.label}: the connection carries no base URL` });
+  }
+  const references = await Promise.all(
+    plan.sources.map(async (image) => ({ type: IMAGE_URL_PART, [IMAGE_URL_PART]: { url: await toImageUrl(image, deps.normalize) } })),
+  );
+  const secrets = resolvedScrubSet(req.connection);
+  const result = await fetchJson({
+    fetch: deps.fetch,
+    url: openAiPath(baseUrl, ROUTER_IMAGES_PATH),
+    method: "POST",
+    headers: routerHeadersOf(call, false),
+    body: {
+      model: connection.model,
+      prompt: plan.prompt,
+      n: plan.n,
+      ...(plan.size === undefined ? {} : { size: plan.size }),
+      ...(plan.aspectRatio === undefined ? {} : { ["aspect_ratio"]: plan.aspectRatio }),
+      ...(plan.seed === undefined ? {} : { seed: plan.seed }),
+      ...(references.length === 0 ? {} : { ["input_references"]: references }),
+    },
+    secrets,
+    label: call.label,
+    signal: req.signal,
+    wire: connection.wire,
+  });
+  const parsed = routerImagesResponseSchema.parse(result.json);
+  const reply = imageReplyOf(plan, {
+    images: parsed.data.map((image): GeneratedImage => ({ url: undefined, base64: image["b64_json"], mediaType: PNG_MEDIA })),
+    label: call.label,
+    model: req.connection.model,
+    retryable: true,
+  });
+  return {
+    images: reply.images,
+    model: req.connection.model,
+    usage: imageApiUsage(result.json, result.headers ?? new Headers(), true, secrets),
+    warnings: [...plan.warnings, ...call.warnings, ...reply.warnings],
+  };
+}
+
 async function runImagesApi(
-  plan: Extract<ImagePlan, { readonly wire: "openai-images" | "openrouter-images" }>,
+  plan: Extract<ImagePlan, { readonly wire: "openai-images" }>,
   req: ImageGenerateRequest,
   deps: ImagesDeps,
   call: ModelCall,
 ): Promise<ImageGenerateResult> {
   const files = await Promise.all(plan.sources.map((image) => toImageFile(image, deps.normalize)));
   const mask = plan.mask === undefined ? undefined : await toImageFile(plan.mask, deps.normalize);
-  const openrouter = plan.wire === "openrouter-images";
   let usage = generationUsageOf(undefined, undefined, null);
   const model = imageModelFor({
     ...call,
@@ -79,7 +134,7 @@ async function runImagesApi(
       }
       const bytes = await response.text();
       // ImageModelV4 drops the raw usage; this per-call normalized value settles before its result returns.
-      usage = imageApiUsage(JSON.parse(bytes), response.headers, openrouter, resolvedScrubSet(req.connection));
+      usage = imageApiUsage(JSON.parse(bytes), response.headers, false, resolvedScrubSet(req.connection));
       return new Response(bytes, { status: response.status, statusText: response.statusText, headers: response.headers });
     },
   });
@@ -142,11 +197,7 @@ async function runChatModalities(
     retryable: true,
   });
   const responseCache = plan.wire === "openrouter-chat-modalities" ? responseCacheOf(result.response?.headers, resolvedScrubSet(req.connection)) : undefined;
-  const usage = imageUsage(
-    imageReplyAccounting({ usage: result.usage.raw }, "prompt-completion"),
-    measuredCostOf(result.providerMetadata, result.usage.raw),
-    responseCache,
-  );
+  const usage = imageUsage(imageReplyAccounting({ usage: result.usage.raw }, "prompt-completion"), reportedCostOf(result.usage.raw), responseCache);
   return {
     images: reply.images,
     model: req.connection.model,
@@ -168,8 +219,9 @@ function imageConnection(connection: ImageGenerateRequest["connection"]): ImageG
 function sendPlan(plan: OpenAiCompatImagePlan, req: ImageGenerateRequest, deps: ImagesDeps, call: ModelCall): Promise<ImageGenerateResult> {
   switch (plan.wire) {
     case "openai-images":
-    case "openrouter-images":
       return runImagesApi(plan, req, deps, call);
+    case "openrouter-images":
+      return runRouterImages(plan, req, deps, call);
     case "chat-modalities":
     case "openrouter-chat-modalities":
       return runChatModalities(plan, req, deps, call);

@@ -9,11 +9,10 @@
 // and the turn cost are `message_variants` COLUMNS — putting them here too would be two homes for one number.
 //
 // WHAT EACH VENDOR SPELLS (source-pinned against the installed SDKs):
-//   • openrouter → `providerMetadata.openrouter = { provider, reasoning_details?, usage: OpenRouterUsageAccounting }`
-//     (`@openrouter/ai-sdk-provider@3.1.0`, whose `doGenerate` result declares that bag and whose
-//     `OpenRouterUsageAccounting` is the `usage` type). Its `provider` is
-//     the UPSTREAM vendor name, which collides by spelling with our discriminator — hence the explicit
-//     field-by-field build below, never a spread.
+//   • openrouter → `providerMetadata.openrouter = { provider, reasoning_details? }`, filed by the router frames
+//     (`openai-compat/router-frames.ts`), and the upstream charge on the raw usage frame
+//     (`cost_details.upstream_inference_cost`). Its `provider` is the UPSTREAM vendor name, which collides by
+//     spelling with our discriminator — hence the explicit field-by-field build below, never a spread.
 //   • anthropic  → `providerMetadata.anthropic = { usage: <RAW snake_cased usage>, stopSequence, … }`
 //     (`@ai-sdk/anthropic@4.0.85`'s `AnthropicMessageMetadata`, built field by field off the stream's
 //     `message_stop`). `usage` is a LOOSE
@@ -26,14 +25,12 @@
 // stays a real question about the row.
 
 import type { AnthropicMessageMetadata } from "@ai-sdk/anthropic";
-import type { OpenRouterUsageAccounting } from "@openrouter/ai-sdk-provider";
 import type { VariantProviderMetadata } from "@orb/contracts/chat";
 import { variantProviderMetadataSchema } from "@orb/contracts/chat";
 import type { ProviderId } from "@orb/contracts/inference";
 import { isPluginProviderId } from "@orb/contracts/inference";
 import { z } from "zod";
-import type { AgentSdkTurnFacts } from "#src/contract/wire.ts";
-import type { OpenRouterChatBag } from "./vendor-metadata-witness.ts";
+import type { AgentSdkTurnFacts, RouterFramesBag } from "#src/contract/wire.ts";
 
 /** The registry ids with a first-party arm. Bound to the union by the returns below: misspell one and the
  *  constructed object stops matching `VariantProviderMetadata`, so `tsc` refuses a switch key that can never
@@ -42,24 +39,18 @@ const OPENROUTER = "openrouter";
 const ANTHROPIC = "anthropic";
 const CLAUDE_SUB = "claude-sub";
 
-/** OpenRouter's bag, narrowed to the two facts no column holds. `nullish` throughout: the SDK omits the whole
- *  `usage` block on an endpoint with accounting off. Each shape's keys are bound to the SDK type, so a field the SDK
- *  renames fails `tsc`. */
-const openRouterBagSchema = z
+/** OpenRouter's bag, narrowed to the upstream vendor; its keys are bound to the bag the router frames file. */
+const openRouterBagSchema = z.object({ provider: z.string().nullish() } satisfies Partial<Record<keyof RouterFramesBag, z.ZodType>>).strip();
+
+/** The upstream's pre-fee charge on the raw usage frame. `nullish` throughout: an endpoint with accounting off
+ *  reports none. */
+const upstreamCostSchema = z
   .object({
-    provider: z.string().nullish(),
-    usage: z
-      .object({
-        costDetails: z
-          .object({ upstreamInferenceCost: z.number().nullish() } satisfies Partial<
-            Record<keyof NonNullable<OpenRouterUsageAccounting["costDetails"]>, z.ZodType>
-          >)
-          .strip()
-          .nullish(),
-      } satisfies Partial<Record<keyof OpenRouterUsageAccounting, z.ZodType>>)
+    ["cost_details"]: z
+      .object({ ["upstream_inference_cost"]: z.number().nullish() })
       .strip()
       .nullish(),
-  } satisfies Partial<Record<keyof OpenRouterChatBag, z.ZodType>>)
+  })
   .strip();
 
 /** The `reason` the API gives for a thinking block it dropped because the prefix before it changed. */
@@ -106,13 +97,14 @@ function has<T>(value: T | null | undefined): value is T {
   return value !== null && value !== undefined;
 }
 
-function openRouterArm(bag: unknown): VariantProviderMetadata | undefined {
+function openRouterArm(bag: unknown, rawUsage: unknown): VariantProviderMetadata | undefined {
   const parsed = openRouterBagSchema.safeParse(bag);
   if (!parsed.success) {
     return;
   }
   const upstreamProvider = parsed.data.provider;
-  const upstreamCost = parsed.data.usage?.costDetails?.upstreamInferenceCost;
+  const usage = upstreamCostSchema.safeParse(rawUsage);
+  const upstreamCost = usage.success ? usage.data.cost_details?.upstream_inference_cost : undefined;
   return {
     provider: OPENROUTER,
     ...(has(upstreamProvider) ? { upstreamProvider } : {}),
@@ -151,13 +143,13 @@ function pluginArm(providerId: ProviderId, bag: unknown): VariantProviderMetadat
  * `providerMetadata[<its own key>]`; anything this file does not model yields `undefined` rather than a
  * half-filled arm.
  */
-export function variantProviderMetadataOf(providerId: ProviderId, bag: unknown): VariantProviderMetadata | undefined {
+export function variantProviderMetadataOf(providerId: ProviderId, bag: unknown, rawUsage: unknown): VariantProviderMetadata | undefined {
   if (!has(bag)) {
     return;
   }
   switch (providerId) {
     case OPENROUTER:
-      return openRouterArm(bag);
+      return openRouterArm(bag, rawUsage);
     case ANTHROPIC:
       return anthropicArm(bag);
     default:
@@ -183,7 +175,7 @@ export function systemFingerprintOf(bag: unknown): string | null {
  */
 export function agentSdkVariantMetadata(providerId: ProviderId, facts: AgentSdkTurnFacts): VariantProviderMetadata | undefined {
   if (providerId !== CLAUDE_SUB) {
-    return variantProviderMetadataOf(providerId, { ...facts });
+    return variantProviderMetadataOf(providerId, { ...facts }, undefined);
   }
   return {
     provider: CLAUDE_SUB,

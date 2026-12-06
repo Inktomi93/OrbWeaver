@@ -3,6 +3,7 @@ import type { ReportedContextFill } from "@orb/contracts/chat";
 import type { PromptCacheTtl } from "@orb/contracts/inference";
 import type { HistoryRole } from "./chat.ts";
 import type { AgentSdkSessionId } from "./identity.ts";
+import type { PART_PROVENANCE_KEY } from "./wire-vocabulary.ts";
 
 /** The openrouter routing-prefs slice this pin reads/writes. The full block is validated by the transport's
  *  own zod schema at the call site; this is the structural minimum the pin needs. */
@@ -96,4 +97,11 @@ export interface CacheWriteReceipt {
 /** A JSON value that is an object: the SDK's own option and metadata values narrowed for a key read. */
 export function isJsonObject(value: JSONValue | undefined): value is JSONObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** The members the router frames (`backends/openai-compat/router-frames.ts`) file under the router's metadata key: the
+ *  replayable details on a reasoning or tool-call part, the upstream vendor on the finish. */
+export interface RouterFramesBag {
+  readonly [PART_PROVENANCE_KEY.reasoningDetails]?: JSONValue[];
+  readonly provider?: string;
 }

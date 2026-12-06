@@ -9,14 +9,12 @@
 import type { OpenAILanguageModelChatOptions } from "@ai-sdk/openai";
 import type { OpenAICompatibleLanguageModelChatOptions } from "@ai-sdk/openai-compatible";
 import type { JSONObject, LanguageModelV4CallOptions, SharedV4Headers, SharedV4ProviderOptions } from "@ai-sdk/provider";
-import type { OpenRouterProviderOptions } from "@openrouter/ai-sdk-provider";
 import type { CachePolicy, Dialect, GenerationCapability, ResolvedWarning, ResponseCache } from "@orb/contracts/inference";
 import { cacheMinTokensOf, DEFAULT_ATTACHMENT_QUALITY } from "@orb/contracts/inference";
 import type { EffortLevel } from "@orb/contracts/preset";
 import { errorMessage } from "@orb/kit/error-message";
-import type { JsonValue } from "@orb/kit/json";
+import { isPlainObject } from "@orb/kit/guards";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
-import { z } from "zod";
 import type { ChatResult, OpenAiCompatChatRequest, RateLimitSnapshot, Resolved, ResolvedChatKnobs } from "#contract";
 import { generationOf, generationReadOf, ProviderError } from "#contract";
 import type { ChatCompletionsReasoningSpelling, ComposedTurn, ComposeRefusal } from "#src/contract/compose.ts";
@@ -25,8 +23,7 @@ import type { ProviderLogger } from "#src/contract/http.ts";
 import type { ModelCall, OpenAiCompatChatDeps } from "#src/contract/openai-backend.ts";
 import type { StructuredPlan } from "#src/contract/structured.ts";
 import type { StreamDrain, WirePlan } from "#src/contract/v4.ts";
-import type { CacheWriteReceipt, ExplicitCachePlan, OpenRouterRouting } from "#src/contract/wire.ts";
-import { isJsonObject } from "#src/contract/wire.ts";
+import type { CacheWriteReceipt, ExplicitCachePlan } from "#src/contract/wire.ts";
 import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
 import { composeRefusalError, composeTurn, plannedChatBody } from "#src/plan/compose.ts";
@@ -40,17 +37,18 @@ import { createLiveEvents } from "../http/live-events.ts";
 import { providerLogger } from "../http/provider-log.ts";
 import { rateLimitCanaryEvent, rateLimitFromHeaders } from "../http/rate-limit-headers.ts";
 import type { ImplicitPromptCacheFields } from "../http/response-cache.ts";
-import { cachePolicyContextOf, effectiveDialectOf, implicitPromptCacheFields, responseCacheOf } from "../http/response-cache.ts";
+import { cachePolicyContextOf, effectiveDialectOf, implicitPromptCacheFields, responseCacheOf, speaksResponseReplay } from "../http/response-cache.ts";
 import { runWithPreCommitRetry } from "../http/retry.ts";
 import { NO_PROVIDER_SECRETS, resolvedScrubSet } from "../http/sanitize.ts";
 import { emitTurnSpanEvents } from "../http/turn-span.ts";
 import { plannedOptions, standardSampling } from "../v4/options.ts";
-import { buildWirePlan, withMessageOptions } from "../v4/prompt.ts";
-import { emitTurnReceipts, measuredCostOf, sdkWarnings, toChatResult } from "../v4/result.ts";
+import { buildWirePlan } from "../v4/prompt.ts";
+import { emitTurnReceipts, reportedCostOf, sdkWarnings, toChatResult } from "../v4/result.ts";
 import { drainStream } from "../v4/stream.ts";
 import { effortWordOf } from "../wire/applied-effort.ts";
 import { automaticCachePlan, effectiveProviderRouting, explicitCachePlan, isAnthropicModel, placeExplicitCacheMarkers } from "../wire/cache-control.ts";
 import { CHAT_REQUEST_WITNESS, requestFieldWarnings } from "../wire/chat-request-witness.ts";
+import { ownedBodyKeysOf } from "./body.ts";
 import { languageModelFor, sdkKeyOf } from "./model.ts";
 import type { RawTap } from "./raw-tap.ts";
 import { chatCompletionsTap, foldTap } from "./raw-tap.ts";
@@ -73,25 +71,6 @@ const CONTEXT_COMPRESSION_PLUGIN = "context-compression";
 const MIDDLE_OUT_ENGINE = "middle-out";
 const OLLAMA_THINK_KEY = "think";
 const SESSION_ID_HEADER = "x-session-id";
-const SESSION_ID_MAX_LENGTH = 256;
-const openRouterSessionSchema = z.string().max(SESSION_ID_MAX_LENGTH);
-
-/** The openrouter routing-prefs shape a connection's `extras.provider` may carry (snake_case, OR's own
- *  vocabulary — validated here, the ONE reader). A malformed block is dropped loudly, never sent. */
-const openRouterRoutingSchema = z
-  .object({
-    order: z.array(z.string()),
-    allow_fallbacks: z.boolean(),
-    require_parameters: z.boolean(),
-    data_collection: z.enum(["allow", "deny"]),
-    only: z.array(z.string()),
-    ignore: z.array(z.string()),
-    quantizations: z.array(z.string()),
-    sort: z.enum(["price", "throughput", "latency"]),
-    max_price: z.record(z.string(), z.union([z.number(), z.string()])),
-  })
-  .strip()
-  .partial();
 
 function upstreamText(error: unknown): string {
   const diag = extractHttpErrorDiagnostic(error, NO_PROVIDER_SECRETS);
@@ -179,13 +158,11 @@ function plannedStrict(plan: StructuredPlan): boolean | undefined {
   return plan.responseFormat?.vehicle === "response-format" ? plan.responseFormat.strict : undefined;
 }
 
-type TurnShape = {
+interface TurnShape {
   readonly options: Omit<LanguageModelV4CallOptions, "prompt" | "abortSignal">;
   readonly extraBody: Record<string, unknown>;
-} & (
-  | { readonly openRouterChat: NonNullable<ModelCall["openRouterChat"]>; readonly templateOff?: never }
-  | { readonly openRouterChat?: never; readonly templateOff?: boolean | undefined }
-);
+  readonly templateOff?: boolean | undefined;
+}
 
 /** The openai-compatible transport: the planned effort word and budget field; verbosity rides the SDK's
  *  `textVerbosity` option; the unmodelled sampler knobs ride `providerOptions[name]` under the row's own spelling,
@@ -260,190 +237,37 @@ function parallelToolCallsBody(turn: TurnKnobs): Record<string, unknown> {
   return turn.parallelOff ? { parallel_tool_calls: false } : {};
 }
 
-/** THE OPENROUTER PLUGIN UNION, validated against the provider's own `OpenRouterChatSettings.plugins`
- *  shape (`@openrouter/ai-sdk-provider@3.1.0`) — five ids, each with its own fields. Spelled here
- *  because this file is the ONE reader of `extras` on this transport; a malformed entry drops loudly and is
- *  never sent. `response-healing` is the reason this door is worth opening: it is OpenRouter's server-side
- *  repair for the malformed JSON our non-streaming structured task otherwise has to re-ask for. */
-const openRouterPluginSchema = z.discriminatedUnion("id", [
-  z
-    .object({ id: z.literal("web"), max_results: z.number().int().positive().optional(), search_prompt: z.string().optional(), engine: z.string().optional() })
-    .strip(),
-  z
-    .object({
-      id: z.literal("file-parser"),
-      max_files: z.number().int().positive().optional(),
-      pdf: z.object({ engine: z.string().optional() }).strip().optional(),
-    })
-    .strip(),
-  z.object({ id: z.literal("moderation") }).strip(),
-  z.object({ id: z.literal("response-healing") }).strip(),
-  z.object({ id: z.literal("auto-router"), allowed_models: z.array(z.string()).optional() }).strip(),
-]);
+const OPENROUTER_ROUTING_KEY = "provider";
+const PLUGINS_KEY = "plugins";
+const SESSION_ID_KEY = "session_id";
+const PROMPT_CACHE_KEY = "prompt_cache_key";
 
-/** OR's request DEBUG block (`debug.echo_upstream_body`, `@openrouter/ai-sdk-provider@3.1.0`) — the `debug`
- *  extras door. `echo_upstream_body` makes OpenRouter return, as the FIRST SSE frame, the body it actually
- *  sent upstream after routing and caching: the only way to see what a routed provider received rather than
- *  what we asked OR for. It is a REQUEST BODY field and its payload rides the ordinary stream, so the wire
- *  capture's own reply tap (`WIRE_CAPTURE_REPLY`, `backends/v4/fetch.ts` control 4b) is what surfaces it —
- *  the SDK's `includeRawChunks` is NOT involved, and deliberately not taken (that file's header records why).
- *  Streaming-only per the dist's own note; a non-streaming call simply gets nothing back. */
-const openRouterDebugSchema = z.object({ echo_upstream_body: z.boolean().optional() }).strip();
-
-/** OR's built-in web-search options (`web_search_options`, `@openrouter/ai-sdk-provider@3.1.0`) — a sibling of the `web`
- *  plugin, not a duplicate of it: the plugin ADDS search to a model that has none, these options configure a
- *  model whose own search is native. */
-const openRouterWebSearchSchema = z
-  .object({
-    max_results: z.number().int().positive().optional(),
-    search_prompt: z.string().optional(),
-    engine: z.string().optional(),
-  })
-  .strip();
-
-/** THE PLUGIN MERGE: the turn-owned context-compression entry FIRST, then the user's declared
- *  plugins. Order is the precedence, and compression leads on purpose — it is the one plugin whose value
- *  this layer decides (off `params.providerContextCompression`), so a user entry re-declaring
- *  `context-compression` must not silently take the turn's decision away. Such an entry is dropped with the
- *  belt's own `custom_parameters_ignored` code: a hosted row's allowlist never takes a modelled knob (D311). */
-function mergePlugins(compression: JSONObject, extras: Resolved["extras"], warnings: ResolvedWarning[]): readonly JSONObject[] {
-  const declared = extras?.["plugins"];
-  if (declared === undefined) {
-    return [compression];
-  }
-  // The turn-owned entry is stripped BEFORE the union parse, not after: `context-compression` is deliberately
-  // absent from the modelled union, so leaving a user's copy in would fail the WHOLE block with a generic
-  // "not a plugin list" message instead of naming the one entry this layer owns.
-  const list: readonly JsonValue[] = Array.isArray(declared) ? declared : [];
-  const isOwn = (entry: JsonValue): boolean =>
-    entry !== null && typeof entry === "object" && !Array.isArray(entry) && entry["id"] === CONTEXT_COMPRESSION_PLUGIN;
-  if (list.some(isOwn)) {
-    warnings.push({
-      code: "custom_parameters_ignored",
-      key: "plugins",
-      message: `extras.plugins entry "${CONTEXT_COMPRESSION_PLUGIN}" ignored: the turn owns context compression (the preset's providerContextCompression knob)`,
-    });
-  }
-  const parsed = z.array(openRouterPluginSchema).safeParse(Array.isArray(declared) ? list.filter((entry) => !isOwn(entry)) : declared);
-  if (!parsed.success) {
-    warnings.push({ code: "custom_parameters_ignored", key: "plugins", message: "extras.plugins ignored: not a list of openrouter plugin entries" });
-    return [compression];
-  }
-  return [compression, ...parsed.data];
-}
-
-/** `web_search_options` off `extras`, validated; a malformed block drops loudly and is never sent. */
-function webSearchOptions(extras: Resolved["extras"], warnings: ResolvedWarning[]): JSONObject | undefined {
-  const declared = extras?.["web_search_options"];
-  if (declared === undefined) {
-    return;
-  }
-  const parsed = openRouterWebSearchSchema.safeParse(declared);
-  if (!parsed.success) {
-    warnings.push({
-      code: "custom_parameters_ignored",
-      key: "web_search_options",
-      message: "extras.web_search_options ignored: not a valid openrouter web-search block",
-    });
-    return;
-  }
-  return parsed.data;
-}
-
-/** `debug` off `extras`, validated; a malformed block drops loudly and is never sent. */
-function debugOptions(extras: Resolved["extras"], warnings: ResolvedWarning[]): JSONObject | undefined {
-  const declared = extras?.["debug"];
-  if (declared === undefined) {
-    return;
-  }
-  const parsed = openRouterDebugSchema.safeParse(declared);
-  if (!parsed.success) {
-    warnings.push({ code: "custom_parameters_ignored", key: "debug", message: "extras.debug ignored: not a valid openrouter debug block" });
-    return;
-  }
-  return parsed.data;
-}
-
-/** The two extras keys the openrouter transport MODELS (`provider` routing prefs, `models` fallback chain),
- *  validated here — a malformed block is dropped loudly, never sent. The Anthropic pin folds in when the
- *  user set no routing (`effectiveProviderRouting`). */
-function openRouterExtras(
-  connection: Resolved,
-  warnings: ResolvedWarning[],
-): { readonly routing: OpenRouterRouting | undefined; readonly models: readonly string[] | undefined } {
-  const extras = connection.extras ?? {};
-  const parsedRouting = extras["provider"] === undefined ? undefined : openRouterRoutingSchema.safeParse(extras["provider"]);
-  if (parsedRouting?.success === false) {
-    warnings.push({ code: "custom_parameters_ignored", key: "provider", message: "extras.provider ignored: not a valid openrouter routing block" });
-  }
-  const parsedModels = extras["models"] === undefined ? undefined : z.array(z.string()).min(1).safeParse(extras["models"]);
-  if (parsedModels?.success === false) {
-    warnings.push({ code: "custom_parameters_ignored", key: "models", message: "extras.models ignored: not a non-empty list of model ids" });
-  }
-  return {
-    routing: effectiveProviderRouting(connection, parsedRouting?.success === true ? parsedRouting.data : undefined),
-    models: parsedModels?.success === true ? parsedModels.data : undefined,
-  };
-}
-
-function openRouterSession(req: OpenAiCompatChatRequest): Record<string, unknown> {
-  const extras = req.connection.extras;
-  const bodySession = extras?.["session_id"];
+/** The router's session id: the chat's, unless the user's own body or headers name a session or a cache key. */
+function routerSession(req: OpenAiCompatChatRequest, owned: ReadonlySet<string>): Record<string, unknown> {
   const headerSession = new Headers(req.connection.transport?.headers).get(SESSION_ID_HEADER);
-  if (bodySession !== undefined) {
-    const parsed = openRouterSessionSchema.safeParse(bodySession);
-    if (!parsed.success) {
-      throw new ProviderError({ kind: "invalid", retryable: false, message: "OpenRouter session_id must be a string of at most 256 characters" });
-    }
-    return { session_id: parsed.data };
-  }
-  if (headerSession !== null) {
-    if (!openRouterSessionSchema.safeParse(headerSession).success) {
-      throw new ProviderError({ kind: "invalid", retryable: false, message: "OpenRouter x-session-id must be at most 256 characters" });
-    }
+  if (req.chatId === undefined || headerSession !== null || owned.has(SESSION_ID_KEY) || owned.has(PROMPT_CACHE_KEY)) {
     return {};
   }
-  const cacheKey = extras?.["prompt_cache_key"];
-  if (cacheKey !== undefined) {
-    if (typeof cacheKey !== "string") {
-      throw new ProviderError({ kind: "invalid", retryable: false, message: "OpenRouter prompt_cache_key must be a string" });
-    }
-    return { prompt_cache_key: cacheKey };
-  }
-  if (req.chatId === undefined) {
-    return {};
-  }
-  return { session_id: req.chatId };
+  return { [SESSION_ID_KEY]: req.chatId };
 }
 
-/** The openrouter transport: reasoning nested under `providerOptions.openrouter`, routing + the fallback
- *  chain off `extras`, the managed context-compression plugin, `parallel_tool_calls` beside a tools request,
- *  the hosted-common schema subset, `strict` caller-set only.
- *
- *  VERBOSITY RIDES `extraBody`. The OR provider models no verbosity option, but OR FORWARDS an
- *  unmodelled body field to the upstream — verified via `debug.echo_upstream_body`:
- *  `openai/gpt-5.4` with `extraBody: { verbosity: "low" }` produced an upstream Responses body carrying
- *  `text: { verbosity: "low" }`. The funnel has already gated it (`knobs.verbosity` is present only when the
- *  resolved capability advertises the level), so the old unconditional `verbosity_dropped` was a lie on
- *  every OR turn. */
-function openRouterShape(req: OpenAiCompatChatRequest, turn: TurnKnobs<OpenRouterSpelling>, warnings: ResolvedWarning[], includeReasoning: boolean): TurnShape {
+/** The router transport: the compatible package with the router's reasoning block, the managed context-compression
+ *  plugin, its session id and the upstream pin the cache needs, as body fields. Verbosity rides the body too: the
+ *  router forwards an unmodelled field to the upstream (`debug.echo_upstream_body` showed `verbosity: "low"` reach an
+ *  upstream Responses body as `text.verbosity`). The user's own body merges last and wins every key it states, so a
+ *  computed field it owns is not written at all. */
+function openRouterShape(req: OpenAiCompatChatRequest, turn: TurnKnobs<OpenRouterSpelling>, key: string, includeReasoning: boolean): TurnShape {
   const { connection } = req;
   const { knobs, sampling } = turn;
-  const { routing, models } = openRouterExtras(connection, warnings);
+  const owned = ownedBodyKeysOf(connection);
   const strict = plannedStrict(turn.plan);
-  const search = webSearchOptions(connection.extras, warnings);
-  const debug = debugOptions(connection.extras, warnings);
+  const routing = owned.has(OPENROUTER_ROUTING_KEY) ? undefined : effectiveProviderRouting(connection, undefined);
   const compression =
     req.params.providerContextCompression === true
       ? { id: CONTEXT_COMPRESSION_PLUGIN, enabled: true, engine: MIDDLE_OUT_ENGINE }
       : { id: CONTEXT_COMPRESSION_PLUGIN, enabled: false };
   const providerOptions: SharedV4ProviderOptions = {
-    [PROVIDER_OPTIONS_KEY.openrouter]: {
-      // The reasoning block stays outside the bound subset: it sends `max`, which the SDK type lacks and its model
-      // spreads into the body unvalidated (see `openRouterBlock`).
-      ...(includeReasoning && turn.reasoning.block !== undefined ? { reasoning: { ...turn.reasoning.block } } : {}),
-      ...((models !== undefined ? { models: [...models] } : {}) satisfies OpenRouterProviderOptions),
-    },
+    [key]: { ...(strict !== undefined ? { strictJsonSchema: strict } : {}) } satisfies OpenAICompatibleLanguageModelChatOptions,
   };
   return {
     options: {
@@ -453,32 +277,29 @@ function openRouterShape(req: OpenAiCompatChatRequest, turn: TurnKnobs<OpenRoute
     },
     extraBody: {
       ...sampling.body,
-      ...openRouterSession(req),
+      ...routerSession(req, owned),
+      // The reasoning block stays outside the SDK's options: it sends `max`, which no typed effort set holds (`openRouterBlock`).
+      ...(includeReasoning && turn.reasoning.block !== undefined ? { reasoning: { ...turn.reasoning.block } } : {}),
       ...(turn.automaticCache === null ? {} : { cache_control: { ...turn.automaticCache.directive } }),
       ...(knobs.verbosity !== undefined ? { verbosity: knobs.verbosity } : {}),
-      ...(routing !== undefined ? { provider: routing } : {}),
-      // The turn-owned compression entry MERGED with the user's declared plugins (validated against the
-      // provider dist's own five-id union); `web_search_options` is the sibling knob for a model whose
-      // search is native. Both ride `extraBody` beside `provider` because that is where this transport
-      // already puts every OR body field the SDK models at the MODEL level — one home, one merge order.
-      plugins: mergePlugins(compression, connection.extras, warnings),
-      ...(search !== undefined ? { web_search_options: search } : {}),
-      ...(debug !== undefined ? { debug } : {}),
-    },
-    openRouterChat: {
-      ...(turn.parallelOff || turn.plan.parallelToolCalls === false ? { parallelToolCalls: false } : {}),
-      ...(strict !== undefined ? { strict } : {}),
+      ...(routing !== undefined ? { [OPENROUTER_ROUTING_KEY]: routing } : {}),
+      [PLUGINS_KEY]: [compression],
+      ...(turn.parallelOff || turn.plan.parallelToolCalls === false ? { parallel_tool_calls: false } : {}),
     },
   };
 }
 
 /** The effort the LAST attempt's options carried, read off the shape (never recomputed from the knobs):
- *  openrouter — `providerOptions.openrouter.reasoning.effort` (`"none"` when off; a budget or the mandatory
+ *  the router block — the body's `reasoning.effort` (`"none"` when off; a budget or the mandatory
  *  replay carries no effort word ⇒ `null`); openai-compatible — the V4 `reasoning` word when the row spells
  *  `reasoning_effort`, `none` where the template kwarg alone spelled thinking off, else nothing was sent ⇒ `null`. A
  *  native route records what its own body carried: Ollama's `think` as sent, where `false` is off and `true` is on at
  *  no level. That is what was asked, not what ran. */
-function appliedEffortOf(shape: TurnShape | undefined, dialect: Dialect, nativeBody: Readonly<Record<string, unknown>> | undefined): EffortLevel | null {
+function appliedEffortOf(
+  shape: TurnShape | undefined,
+  channel: ChatCompletionsReasoningSpelling["channel"],
+  nativeBody: Readonly<Record<string, unknown>> | undefined,
+): EffortLevel | null {
   if (nativeBody !== undefined) {
     const think = nativeBody[OLLAMA_THINK_KEY];
     return think === false ? EFFORT_OFF : effortWordOf(think);
@@ -486,9 +307,9 @@ function appliedEffortOf(shape: TurnShape | undefined, dialect: Dialect, nativeB
   if (shape === undefined) {
     return null;
   }
-  if (dialect === "openrouter") {
-    const reasoning = shape.options.providerOptions?.[PROVIDER_OPTIONS_KEY.openrouter]?.["reasoning"];
-    return isJsonObject(reasoning) ? effortWordOf(reasoning["effort"]) : null;
+  if (channel === "openrouter") {
+    const reasoning = shape.extraBody["reasoning"];
+    return isPlainObject(reasoning) ? effortWordOf(reasoning["effort"]) : null;
   }
   return shape.templateOff === true ? EFFORT_OFF : effortWordOf(shape.options.reasoning);
 }
@@ -578,7 +399,7 @@ function chatShapeOf(args: {
 }): TurnShape {
   const { spelling, prefix } = args;
   if (spelling.channel === "openrouter") {
-    return withPrefixBody(openRouterShape(args.req, { ...args.turn, reasoning: spelling }, args.warnings, args.includeReasoning), prefix.body);
+    return withPrefixBody(openRouterShape(args.req, { ...args.turn, reasoning: spelling }, args.key, args.includeReasoning), prefix.body);
   }
   const turn = { ...args.turn, reasoning: spelling };
   return args.dialect === "openai" ? openAiNativeShape(turn, prefix.implicit) : withPrefixBody(openAiCompatibleShape(turn, args.key), prefix.body);
@@ -710,7 +531,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
     warnings.push({ code: "tool_result_error_dropped", message: "tool-result isError ignored: the OpenAI-shaped chat wire has no tool-result error field" });
   }
   const cache = placeCache({ plan, req, cachePlan, generation, log, anthropicRoute, automaticCache });
-  const prompt = withMessageOptions(plan.prompt, PROVIDER_OPTIONS_KEY.openrouter, cache.patches);
+  const prompt = plan.prompt;
   const forbiddenIsNotCredentialVerdict = connection.features.forbiddenIsNotCredentialVerdict === true;
   const classify = (err: unknown): ProviderError => {
     // SECURITY: an error the stream drain already typed (an error frame's status) meets the same 403 rule as one from
@@ -792,7 +613,6 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
           warnings,
           extraBody: shape.extraBody,
           cacheMarkers: cache.patches,
-          openRouterChat: shape.openRouterChat,
           ...(req.reasoningTags !== undefined ? { reasoningTags: req.reasoningTags } : {}),
         };
         // Per attempt: a redial must not inherit the first attempt's words.
@@ -813,7 +633,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
           onResponse: (headers) => {
             attempt.rateLimit = rateLimitFromHeaders(headers, deps.now());
             live.onResponse();
-            attempt.responseCache = dialect === "openrouter" ? responseCacheOf(headers, secrets) : undefined;
+            attempt.responseCache = speaksResponseReplay(connection) ? responseCacheOf(headers, secrets) : undefined;
           },
         });
       },
@@ -858,13 +678,13 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
     startedAt,
     firstDeltaAt,
     now: finishedAt,
-    measuredCost: measuredCostOf(drain.providerMetadata, drain.usage?.raw),
+    measuredCost: reportedCostOf(drain.usage?.raw),
     responseCache: attempt.responseCache,
     pricing: connection.features.pricing,
     // The provider's response id: OpenRouter's `gen-…` (the cost-settlement key) or an endpoint's own
     // `chatcmpl-…` — both opaque provenance on the row.
     generationId: drain.responseId ?? null,
-    appliedEffort: appliedEffortOf(attempt.shape, dialect, attempt.nativeBody),
+    appliedEffort: appliedEffortOf(attempt.shape, spelling.channel, attempt.nativeBody),
     rateLimit: attempt.rateLimit,
     warnings,
   });

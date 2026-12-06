@@ -84,8 +84,9 @@ test("(1) an OpenRouter Claude summarize with no routing of its own is pinned to
   expect(recorded[0]?.body["provider"]).toEqual({ order: [ANTHROPIC_PROVIDER_NAME], ["allow_fallbacks"]: false });
 });
 
-test("(2) an extras key the OpenRouter transport cannot take is named on the item's log, not dropped silently", async () => {
-  using server = openAiServer([], () => ({}));
+test("(2) an extras key on an OpenRouter connection rides the item's request body, and nothing is logged as dropped", async () => {
+  const recorded: RecordedRequest[] = [];
+  using server = openAiServer(recorded, () => ({}));
   await using root = await createRuntimeRoot({ providerFetch: server.execute });
   using warning = vi.spyOn(root.logger, "warn");
   const executor = root.app.runtime.executor;
@@ -96,7 +97,8 @@ test("(2) an extras key the OpenRouter transport cannot take is named on the ite
     effort: "none",
     maxTokens: 128,
   });
-  expect(warnedCodes(warning.mock.calls)).toContain(WARNING_CODE.customParametersIgnored);
+  expect(recorded[0]?.body["top_secret_knob"]).toBe(1);
+  expect(warnedCodes(warning.mock.calls)).not.toContain(WARNING_CODE.customParametersIgnored);
 });
 
 test("(3) a 429 on one item is retried before anything streamed, and the batch completes", async () => {

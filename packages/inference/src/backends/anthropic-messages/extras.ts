@@ -1,37 +1,10 @@
-// The ALLOWLISTED Anthropic `providerOptions.anthropic` extras — the direct wire's twin of the
-// openrouter transport's `provider`/`models` readers. A hosted row has no body hook, so without this file
-// every `extras` key on an `anthropic` connection would be dropped wholesale; some of them are real, modelled
-// options the SDK already spells, and dropping them leaves the user's own connection unable to say things the
-// API accepts.
+// The Anthropic `extras` keys the SDK models under its own option names (`providerOptions.anthropic`), read into the
+// SDK's typed spelling. Every other `extras` key is the user's own body (D311) and rides verbatim through the wire's
+// body hook (`wire/user-body.ts`), `fallbacks` and `context_management` included: when one fires, the API bills per
+// iteration (`usage.iterations[]`), which `iterations.ts` folds into the turn's tokens and cost.
 //
-// PRECEDENCE (D311): an allowlisted key is still BEHIND the belt. Nothing here can
-// reach a knob the funnel owns (`thinking`, `effort`, `disableParallelToolUse`, `cacheControl`,
-// `structuredOutputMode`, `sendReasoning`) — those are not in the allowlist at all, so a user cannot use an
-// extras key to take a modelled decision away from the turn. Every other key is dropped LOUDLY with
-// `custom_parameters_ignored{key}`, exactly as the openrouter transport drops its whole extras block.
-//
-// WHAT IS NOT EXPOSED, AND WHY (the three the SDK models and this file refuses):
-//   • `mcpServers` — a URL-and-bearer-token list the PROVIDER connects out to on our behalf. That is an
-//     egress decision and a second credential store, both of which are the deployment's to make, not a
-//     connection row's; admitting it here would route around the egress belt by way of Anthropic.
-//   • `container` — the code-execution sandbox and its skill list. Tool execution in this product happens
-//     under the HOST principal in our own engine (D152); a provider-side executor is a different trust
-//     model and is an owner fork, not an extras key.
-//   • `toolStreaming` — eager (fine-grained) streaming of tool INPUT. The SDK turns it ON by default for every
-//     streamed call, so each function tool carries `eager_input_streaming: true` and the API does not check the
-//     input's JSON. The engine parses and schema-validates every call before it runs
-//     (`packages/server/src/domain/tool-use/verbs/execute-tool-calls.ts`, `register.ts`), so the default is safe. Our reducer drops
-//     `tool-input-delta`, so a toggle would change nothing a user sees.
-// All three are agent-shaped: they make the PROVIDER act, which is the one thing `anthropic-messages` is not
-// for (the subscription wire is the agent path, and an API-key row has none).
-//
-// `fallbacks` and `contextManagement` are refused from the allowlist (ruling 6 of `ai-sdk-surface.md`) even
-// though the SDK models both and the schemas below parse them. When a server-side fallback or a context edit
-// fires, the API bills PER ITERATION (`usage.iterations[]` rows on the response); `iterations.ts` folds those rows
-// into the turn's tokens and cost, so billing no longer blocks them, but re-listing either key is its own ruling
-// and has not been made. Until then they drop through the loud path below with `custom_parameters_ignored`, like
-// any other refused key. Our own compaction (`packages/server/src/domain/chat/verbs/compaction.ts`) stays the only
-// context-edit mechanism the wire runs.
+// The user's body merges over the SDK's, so it wins a collision with a modelled knob, as on every other wire. The belt's
+// denylist still drops its infra-owned keys loudly.
 
 import { createHash } from "node:crypto";
 import type { AnthropicLanguageModelOptions } from "@ai-sdk/anthropic";
@@ -56,6 +29,9 @@ function isExtrasKey(key: string): key is keyof typeof ANTHROPIC_EXTRAS_SCHEMAS 
   return Object.hasOwn(ANTHROPIC_EXTRAS_SCHEMAS, key);
 }
 
+/** The `extras` keys {@link anthropicExtras} places through the SDK, which the body hook therefore does not merge. */
+export const ANTHROPIC_PLACED_EXTRAS: readonly string[] = Object.keys(ANTHROPIC_EXTRAS_SCHEMAS);
+
 /** The ABUSE-ATTRIBUTION id Anthropic asks for (`metadata.user_id`), and the reason it is NOT plumbed from
  *  `extras`: it is not a user preference, it is a fact about who is spending. Derived here from the
  *  connection's OWNER (the funder) as a SHA-256 hex digest — the API's docs say an opaque
@@ -74,19 +50,13 @@ function anthropicUserIdDigest(ownerId: UserId): string {
   return createHash("sha256").update(`${USER_ID_DIGEST_DOMAIN}:${ownerId}`).digest("hex");
 }
 
-/** Fold a connection's `extras` into the allowlisted `providerOptions.anthropic` slice. Every key outside the
- *  allowlist — and every allowlisted key whose value does not parse — drops with `custom_parameters_ignored`,
- *  which is the same code and the same posture the openai-compatible belt uses for a rejected body key. */
+/** The connection's SDK-modelled `extras` keys as the `providerOptions.anthropic` slice, beside the abuse-attribution
+ *  id. A modelled key whose value does not parse drops with `custom_parameters_ignored`; every other key rides the body. */
 export function anthropicExtras(connection: Resolved, warnings: ResolvedWarning[]): JSONObject {
   const out: JSONObject = { metadata: { userId: anthropicUserIdDigest(connection.ownerId) } };
   for (const [key, value] of Object.entries(connection.extras ?? {})) {
     const schema = isExtrasKey(key) ? ANTHROPIC_EXTRAS_SCHEMAS[key] : undefined;
     if (schema === undefined) {
-      warnings.push({
-        code: "custom_parameters_ignored",
-        key,
-        message: `extras key "${key}" ignored: the anthropic wire takes ${Object.keys(ANTHROPIC_EXTRAS_SCHEMAS).join(", ")} and nothing else`,
-      });
       continue;
     }
     const parsed = schema.safeParse(value);

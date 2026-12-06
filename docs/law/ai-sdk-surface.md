@@ -33,7 +33,6 @@ Runtime counts are the root entry's `Object.keys`. Type-only counts are the root
 | `@ai-sdk/openai-compatible` | 3.0.75 | 6 | 15 | `internal` 5 | 1 + 1 | `packages/inference/src/backends/openai-compat/model.ts`, `packages/inference/src/backends/openai-compat/system-fingerprint.ts` |
 | `@ai-sdk/anthropic` | 4.0.85 | 4 | 10 | `internal` 8 | 1 + 1 | `packages/inference/src/backends/anthropic-messages/model.ts`, `packages/inference/src/backends/wire/vendor-metadata-witness.ts` |
 | `@ai-sdk/google` | 4.0.102 | 8 | 36 | `internal` 8 | 1 + 3 | `packages/inference/src/backends/google/model.ts`, `packages/inference/src/backends/google/embed.ts`, `packages/inference/src/backends/wire/vendor-metadata-witness.ts` |
-| `@openrouter/ai-sdk-provider` | 3.1.0 | 3 | 19 | `internal` 6 | 1 + 1 | `packages/inference/src/backends/openai-compat/model.ts`, `packages/inference/src/backends/wire/vendor-metadata-witness.ts` |
 
 What the unimported exports are:
 
@@ -57,7 +56,7 @@ All three patches exist for `exactOptionalPropertyTypes: true` (`tsconfig.base.j
 
 ## The `compatibility` setting belongs to the OpenRouter provider
 
-The `compatibility: "strict" | "compatible"` mode is not a feature of `@ai-sdk/openai` or `@ai-sdk/openai-compatible`. The compatible dist has no `compatibility` string, and `@ai-sdk/openai` keeps only an unrelated warning type (`@ai-sdk/openai/dist/index.js:991`). It is the OpenRouter provider's setting, and it changes one thing there: `stream_options.include_usage` is sent in `strict` and dropped otherwise (`@openrouter/ai-sdk-provider/dist/index.js:4567,:5373`). Our `createOpenRouter` call in `packages/inference/src/backends/openai-compat/model.ts` passes `compatible`, because OpenRouter documents `include_usage` as deprecated with no effect: usage rides every response. On the compatible package, `includeUsage` governs the same field, and the same file passes it.
+The `compatibility: "strict" | "compatible"` mode is not a feature of `@ai-sdk/openai` or `@ai-sdk/openai-compatible`. The compatible dist has no `compatibility` string, and `@ai-sdk/openai` keeps only an unrelated warning type (`@ai-sdk/openai/dist/index.js:991`). It was the retired OpenRouter provider's setting. The OpenRouter route now runs on the compatible package, whose `includeUsage` governs the same field. `packages/inference/src/backends/openai-compat/model.ts` leaves it off on the router transport, because OpenRouter documents `include_usage` as deprecated with no effect: usage rides every response, and passes it on every other compatible route.
 
 ## Hand-roll ledger
 
@@ -123,12 +122,11 @@ Verdicts: **necessary** (the SDK cannot do it at our floor, or the package direc
 - **`parseProviderOptions` throws on a bag that fails the provider's schema.** Each SDK model parses `providerOptions[<key>]` with its provider's zod schema inside `getArgs` and throws `InvalidArgumentError` ("invalid <key> provider options") before any request leaves. The compatible chat model parses under four keys (`openai-compatible`, `openaiCompatible`, the provider name and its camel form). Build a bag only under the key and shape the schema accepts.
 - **The compatible chat converter degrades silently.** `getArgs` writes `json_object` in place of `json_schema` unless `supportsStructuredOutputs === true`, and only an `unsupported` `responseFormat` warning says so. It never writes a V4 `topK` to the body, again with only an `unsupported` warning. Both compatible factories set `supportsStructuredOutputs: true` in `packages/inference/src/backends/openai-compat/model.ts`, because the structured plan decides whether a response format rides. `topK` rides the body, spelled by `packages/inference/src/plan/sampling.ts`.
 - **`openai-compatible`'s `languageModel(id)` takes no per-model config.** `createLanguageModel` forwards the id alone (dist `index.js:1485`), whatever a caller passes beside it. Build nothing on a second argument.
-- **The OpenRouter typed `reasoning.effort` set lacks `"max"`** (`@openrouter/ai-sdk-provider/dist/index.d.ts:509`). `packages/inference/src/plan/reasoning.ts` sends it only because the raw body goes past the SDK's schema.
 - **`zodSchema` projects the input side.** It calls `toJSONSchema` with `io: "input"`, while `projectJsonSchema` uses zod's default output side. A field with a `.default()` is optional on the input side and required on the output side, so the two projections of one schema can differ in `required`.
 
 ## How code cites the SDK dists: intent, not coordinates
 
-A code comment names the fact the trap rests on: the behaviour in present tense, the identifier a re-measurer searches for (the function, string literal or field name), and the provenance stamp `@pkg@version`. A code comment carries no line numbers into dist files: a shipped `index.js` reflows on every patch release, and a drifted line number is a worse citation than none. The line-number inventory lives here and in plan docs, where the re-mine at each bump refreshes it. Bad: a line range into the provider's shipped bundle, quoted as if it were a fact. Good: "the `url_citation` annotation builder defaults missing spans to 0 (`@openrouter/ai-sdk-provider@3.1.0`)".
+A code comment names the fact the trap rests on: the behaviour in present tense, the identifier a re-measurer searches for (the function, string literal or field name), and the provenance stamp `@pkg@version`. A code comment carries no line numbers into dist files: a shipped `index.js` reflows on every patch release, and a drifted line number is a worse citation than none. The line-number inventory lives here and in plan docs, where the re-mine at each bump refreshes it. Bad: a line range into the provider's shipped bundle, quoted as if it were a fact. Good: "the stream flush enqueues an `InvalidResponseDataError` when no chunk carried a `finish_reason` (`@ai-sdk/openai-compatible@3.0.75`)".
 
 ## Rulings on the open questions
 
@@ -137,8 +135,8 @@ A code comment names the fact the trap rests on: the behaviour in present tense,
 3. Google `continuationToken`: the domain path wins. A truncated reply continues through the existing `continue` turn intent (`autoContinueRounds` / `runAutoContinue`, gated on `finishReason === "length"`), not a new backend leg loop. The owner ruled the leg loop over-engineered: its resume fidelity and invisibility do not pay for a capability cell, a funnel policy and a ledger row, and its billing is a wash against the continue's canon re-send. The leg-loop design stays parked under `docs/plans/` until resume quality is shown to be a problem.
 4. Google server-side retrieval tools: **not supported** by owner decision. Nothing in the architecture needs re-reading, because nothing reaches the rule.
 5. Anthropic safeguards: **declined**. The owner's users are roleplaying catgirls, not paying for a compliance classifier. No feature, no inventory, no code; the betas stay unreachable by omission.
-6. Anthropic `fallbacks`/`contextManagement`: **banned from the extras allowlist** until per-iteration cost attribution exists. The allowlist may not carry a key whose effect the cost fold miscounts. The attribution work is the condition for re-listing.
-7. `metadataExtractor`: **adopted** on the openai-compatible chat model for `system_fingerprint` only. The compatible SDK's response schema strips the field before our drain sees it, and no hook on `@ai-sdk/openai` or `@openrouter/ai-sdk-provider` models it. The extractor's bag key and the fold read share `providerOptionsKey`.
+6. Anthropic `fallbacks` and `context_management`: **ride the user's own body** (D311). `iterations.ts` folds the per-iteration rows into the turn's tokens and cost, which was the condition this ruling set.
+7. `metadataExtractor`: **adopted** on the openai-compatible chat model for `system_fingerprint` only. The compatible SDK's response schema strips the field before our drain sees it, and no hook on `@ai-sdk/openai` models it. The router frames that schema strips are read by `packages/inference/src/backends/openai-compat/router-frames.ts`. The extractor's bag key and the fold read share `providerOptionsKey`.
 
 ## Per-endpoint per-call options, and what a route can be told
 

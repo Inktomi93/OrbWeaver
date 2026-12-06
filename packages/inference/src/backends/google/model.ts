@@ -17,6 +17,8 @@ import { ProviderError } from "#contract";
 import { resolvedScrubSet } from "../http/sanitize.ts";
 import { TRAILING_SLASH_RE } from "../http/wire-literals.ts";
 import { captureOf, wrapFetch } from "../v4/fetch.ts";
+import { mergeUserBody } from "../wire/user-body.ts";
+import { GOOGLE_PLACED_EXTRAS } from "./options.ts";
 
 const MODEL_PREFIX = "models/";
 
@@ -32,7 +34,7 @@ export function googleBaseUrl(baseUrl: string | null): string {
 }
 
 export function googleProviderFor(call: GoogleCall): GoogleProvider {
-  const { connection, deps } = call;
+  const { connection, deps, userBody } = call;
   if (connection.credential.secret === null || connection.credential.secret.length === 0) {
     throw new ProviderError({ kind: "invalid", retryable: false, message: "Google connection requires an API key" });
   }
@@ -47,6 +49,9 @@ export function googleProviderFor(call: GoogleCall): GoogleProvider {
       label: call.label,
       responseMap: undefined,
       reasoningKeys: undefined,
+      ...(userBody === null
+        ? {}
+        : { shapeBody: (body: Record<string, unknown>): Record<string, unknown> => mergeUserBody(body, connection.extras, GOOGLE_PLACED_EXTRAS, userBody) }),
       capture: captureOf(deps, call),
     }),
   });

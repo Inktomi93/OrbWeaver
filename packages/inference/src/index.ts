@@ -344,9 +344,7 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
   // Only a key whose row signs in the way the wire takes has a runtime scope, so only it can list; any other has no
   // catalog to hold.
   const agentSdkCatalog: ResolverContext["agentSdkCatalog"] = ({ ownerId, provider, credentialId }) =>
-    credentialId === null || claudeRuntimeScopeOf({ wire: providerWire(provider), auth: provider.auth }, credentialId) === undefined
-      ? undefined
-      : agentSdkMirror(ownerId, credentialId);
+    credentialId === null || claudeRuntimeScopeOf(provider, credentialId) === undefined ? undefined : agentSdkMirror(ownerId, credentialId);
   /** Forget one key's catalog in memory and in the store. The mirror is invalidated first and kept, so a warm in flight
    *  for the old secret cannot publish after the delete, and the next read asks the new secret without the snapshot. A
    *  warm that read the old secret and starts after the release is dropped by the secret check in

@@ -60,10 +60,8 @@ function isStreamEndedError(error: Error): boolean {
 const IMAGE_PREFIX = "image/";
 const SIGNATURE_KEY = "signature";
 const REDACTED_DATA_KEY = "redactedData";
-/** The OpenRouter wire's own span keys under `providerMetadata.openrouter`, built from the response's
- *  `url_citation` annotation (`@openrouter/ai-sdk-provider@3.1.0`'s annotation builder). The provider
- *  substitutes `0` for a missing index and `""` for a missing title/content, so a zero-width span and an
- *  empty string both read as "the wire supplied none". */
+/** The router's span keys under `providerMetadata.openrouter`, filed from the response's `url_citation` annotation
+ *  by `openai-compat/router-frames.ts`. A zero-width span and an empty string both read as "the wire supplied none". */
 const START_INDEX_KEY = "startIndex";
 const END_INDEX_KEY = "endIndex";
 const SOURCE_CONTENT_KEY = "content";
@@ -174,8 +172,8 @@ function stringAt(bag: JSONObject | undefined, key: string): string | undefined 
   return typeof value === "string" ? value : undefined;
 }
 
-/** A wire-supplied string where the EMPTY STRING means "not supplied" — OpenRouter's `?? ""` substitution for
- *  a missing `title` or `content` on a `url_citation` (`@openrouter/ai-sdk-provider@3.1.0`). */
+/** A wire-supplied string where the EMPTY STRING means "not supplied", as an empty `title` or `content` on a
+ *  `url_citation` does. */
 function suppliedAt(value: string | undefined): string | undefined {
   return value === undefined || value === "" ? undefined : value;
 }
@@ -369,8 +367,8 @@ function recordToolInput(acc: Accumulator, part: LanguageModelV4StreamPart): voi
 
 /** Records which text/reasoning blocks are OPEN, so the drain can refuse a stream whose channel it recognised but
  *  whose terminal part never arrived. Every installed wire closes its blocks before its `finish` part
- *  (`@ai-sdk/openai-compatible@3.0.75`, `@ai-sdk/openai@4.0.99`, `@ai-sdk/anthropic@4.0.85`,
- *  `@ai-sdk/google@4.0.102` and `@openrouter/ai-sdk-provider@3.1.0` all pair `*-start` with `*-end`, and their
+ *  (`@ai-sdk/openai-compatible@3.0.75`, `@ai-sdk/openai@4.0.99`, `@ai-sdk/anthropic@4.0.85`
+ *  and `@ai-sdk/google@4.0.102` all pair `*-start` with `*-end`, and their
  *  flush arms close whatever is still open), so a start with no end is a provider contract violation and the
  *  turn fails closed instead of committing the prose around it. A delta is itself a promise of a block, the same
  *  way a tool-input delta is a promise of a call, so it opens the channel too. */
@@ -507,13 +505,10 @@ function reasoningPartsOf(acc: Accumulator): readonly ChatReasoningPart[] {
 /**
  * THE SYNTHESIZED FINISH.
  *
- * `acc.finish === undefined` is the honest guard for a stream that closed with no finish part, and two of the
- * three V4 wires reach it directly:
- *   · `@ai-sdk/anthropic@4.0.85` — its `message_stop` arm is the ONLY place that enqueues a `finish` part, so
- *     a truncated Anthropic stream genuinely has none and this guard fires.
- *   · `@openrouter/ai-sdk-provider@3.1.0` — its flush emits the default `{ unified: "other", raw: undefined }`
- *     with no tokens, which {@link isSynthesizedFinish} calls a cut.
- * The third, `@ai-sdk/openai-compatible@3.0.75`'s CHAT transform, takes a different road and is why the
+ * `acc.finish === undefined` is the honest guard for a stream that closed with no finish part, and
+ * `@ai-sdk/anthropic@4.0.85` reaches it directly: its `message_stop` arm is the ONLY place that enqueues a `finish`
+ * part, so a truncated Anthropic stream genuinely has none and this guard fires.
+ * The other, `@ai-sdk/openai-compatible@3.0.75`'s CHAT transform, takes a different road and is why the
  * sentinel arm in `applyControlPart` exists: its `doStream` leaves `finishReason` UNDEFINED, and when no chunk
  * ever carried a `finish_reason` its `flush` enqueues an `InvalidResponseDataError` (`data: void 0`, message
  * "Response stream ended without a finish reason.") BEFORE the synthesized finish part. The fold therefore

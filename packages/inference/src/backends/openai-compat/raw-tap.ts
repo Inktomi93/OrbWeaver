@@ -2,7 +2,7 @@
 //
 // 1. A REFUSAL is MAPPED. OpenAI streams a refusal on its own channel: `delta.refusal` on chat-completions,
 //    `response.refusal.*` on `/responses`, and the refusal parts of a finished message item. No SDK models any of
-//    them (`@ai-sdk/openai-compatible` and `@openrouter/ai-sdk-provider` strip the delta key; `@ai-sdk/openai`'s
+//    them (`@ai-sdk/openai-compatible` strips the delta key; `@ai-sdk/openai`'s
 //    catch-all drops the frames and its message item schema drops the content), so a refused turn resolved with an
 //    empty reply and a plain `stop`. It now lands on the EXISTING `refusal` ChatEvent that the anthropic-messages and
 //    google wires emit, and the turn's finish becomes `content-filter` (`filteredFinish`).
@@ -68,7 +68,7 @@ const WITNESSED_PREFIX = "witnessed: ";
 
 const COMPAT_STRIPS = "the openai-compatible SDK's chunk schema strips it";
 const OPENAI_STRIPS = "the openai SDK's chat chunk schema has no such key";
-const OPENROUTER_STRIPS = "the openrouter SDK's chunk schema has no such key";
+const ROUTER_FRAMES_READ = "forwarded: the router frames read it (`openai-compat/router-frames.ts`)";
 const REFUSAL_READ = "read: the raw-chunk tap turns it into a refusal event";
 
 /** The verdict per delta key and dialect. Total over both axes, so a key added to the tuple needs a verdict in every
@@ -99,13 +99,13 @@ const CHAT_DELTA_HANDLING = {
   openrouter: {
     role: "forwarded: the SDK's delta schema reads it",
     content: "forwarded: the SDK folds it into text",
-    ["reasoning_content"]: `witnessed: ${OPENROUTER_STRIPS}`,
+    ["reasoning_content"]: "forwarded: the SDK folds it into reasoning",
     reasoning: "forwarded: the SDK folds it into reasoning",
     ["tool_calls"]: "forwarded: the SDK assembles the tool calls",
     refusal: REFUSAL_READ,
-    ["reasoning_details"]: "forwarded: the SDK keeps the replayable reasoning details",
-    images: "forwarded: the SDK emits them as files",
-    annotations: "forwarded: the SDK emits them as sources",
+    ["reasoning_details"]: ROUTER_FRAMES_READ,
+    images: ROUTER_FRAMES_READ,
+    annotations: ROUTER_FRAMES_READ,
   },
 } as const satisfies Record<Dialect, Record<ChatDeltaKey, DeltaHandling>>;
 

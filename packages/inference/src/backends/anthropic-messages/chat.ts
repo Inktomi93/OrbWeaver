@@ -47,7 +47,7 @@ import { resolvedScrubSet } from "../http/sanitize.ts";
 import { emitTurnSpanEvents } from "../http/turn-span.ts";
 import { plannedOptions, standardSampling } from "../v4/options.ts";
 import { buildWirePlan, withMessageOptions } from "../v4/prompt.ts";
-import { emitTurnReceipts, measuredCostOf, sdkWarnings, toChatResult } from "../v4/result.ts";
+import { emitTurnReceipts, reportedCostOf, sdkWarnings, toChatResult } from "../v4/result.ts";
 import { drainStream } from "../v4/stream.ts";
 import { effortWordOf } from "../wire/applied-effort.ts";
 import { automaticCachePlan, explicitCachePlan, placeExplicitCacheMarkers } from "../wire/cache-control.ts";
@@ -164,8 +164,7 @@ function anthropicOptions(
     ...anthropicStructuredOptions(plan),
   } satisfies AnthropicLanguageModelOptions;
   const anthropic: JSONObject = {
-    // The allowlisted `extras` slice FIRST, so nothing a connection declares can displace a modelled
-    // knob below it (D311: a row with no custom body keeps an allowlist that excludes every modelled key).
+    // The SDK-modelled `extras` slice; the rest of the user's body merges over the built body (`anthropicModelFor`).
     ...anthropicExtras(req.connection, warnings),
     ...modelled,
   };
@@ -345,6 +344,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
     turnId: knobs.turnId,
     plannedSchema: nativeSchemaOf(structured),
     cachePolicy: composed.cache,
+    warnings,
   };
   const classify = (err: unknown): ProviderError =>
     err instanceof ProviderError
@@ -421,7 +421,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
     startedAt,
     firstDeltaAt,
     now: finishedAt,
-    measuredCost: measuredCostOf(drain.providerMetadata, drain.usage?.raw),
+    measuredCost: reportedCostOf(drain.usage?.raw),
     pricing: connection.features.pricing,
     // The `msg_…` response id — the support handle; OpenRouter's is the `gen-…` on its own transport.
     generationId: drain.responseId ?? null,
