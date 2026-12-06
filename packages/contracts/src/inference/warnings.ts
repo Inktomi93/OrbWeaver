@@ -2,6 +2,8 @@ import { z } from "zod";
 import { ADJUSTED_KNOBS, BANNED_PHRASE_CAUSES } from "../chat/adjusted-knobs.ts";
 import { chatApiSchema } from "./apis.ts";
 import { effortLevelSchema } from "./capability/generation.ts";
+import type { OwnServerFeature } from "./features.ts";
+import { OWN_SERVER_FEATURES } from "./features.ts";
 
 /** One code per distinct drop site a resolver/transport actually emits; clamps are silent. Every member has a
  *  NAMED client home (§5.3a): the ambient capability panel, the aggregated per-turn notice, the Extras row,
@@ -79,7 +81,7 @@ export const WARNING_CODE = {
   // A background task (digests/caption/…) had no fundable row: the shared "nothing ran" notice.
   backgroundTaskDegraded: "background_task_degraded",
   // A metered provider's connection declared a feature meant for the user's own server (`OWN_SERVER_FEATURES`):
-  // the turn sent the stock body without it.
+  // the turn sent the stock body without it. Carries `features`, the ones it dropped.
   ownServerFeaturesIgnored: "own_server_features_ignored",
   // ── the SDK's OWN drops ──────────────────────────────────────────────────────────────────────────────
   // These three carry what the Vercel provider strips AFTER our funnel runs, a SECOND gate the capability
@@ -144,6 +146,8 @@ export const resolvedWarningSchema = z.strictObject({
   cause: z.enum(BANNED_PHRASE_CAUSES).optional(),
   /** The route `auto` would have sent a pinned turn on ({@link WARNING_CODE.pinnedRouteFellBack}). */
   autoApi: chatApiSchema.optional(),
+  /** The own-server features a metered row dropped ({@link WARNING_CODE.ownServerFeaturesIgnored}). */
+  features: z.array(z.enum(OWN_SERVER_FEATURES)).optional(),
 });
 type WarningWire = z.infer<typeof resolvedWarningSchema>;
 type WarningDetail = Exclude<keyof WarningWire, "message" | "code">;
@@ -164,6 +168,7 @@ const DETAIL_CODES = {
   partial: [WARNING_CODE.samplingKnobDropped],
   cause: [WARNING_CODE.samplingKnobDropped],
   autoApi: [WARNING_CODE.pinnedRouteFellBack],
+  features: [WARNING_CODE.ownServerFeaturesIgnored],
 } as const satisfies Record<WarningDetail, readonly WarningCode[]>;
 
 type WarningShape<Code extends WarningCode, Detail extends WarningDetail> = {
@@ -181,7 +186,13 @@ type ContextWindowClamped = typeof WARNING_CODE.contextWindowClamped;
 // (`field` and `value`), the unmodelled wire field (`key` and `route`), the dropped request field (`field` and
 // `route`) and the clamped window (`askedWindow` and `appliedWindow`). Every other code carries one, and gets one
 // shape per detail field.
-type SingleDetail = Exclude<WarningDetail, "partial" | "cause" | "value" | "route" | "askedWindow" | "appliedWindow">;
+type SingleDetail = Exclude<WarningDetail, "partial" | "cause" | "value" | "route" | "askedWindow" | "appliedWindow" | "features">;
+// The dropped features are required: a turn that dropped none raised no warning.
+type OwnServerFeaturesIgnoredWarning = {
+  readonly code: typeof WARNING_CODE.ownServerFeaturesIgnored;
+  readonly message: string;
+  readonly features: readonly OwnServerFeature[];
+} & { readonly [Other in Exclude<WarningDetail, "features">]?: never };
 type ImageFeatureDroppedWarning = {
   readonly [Field in ImageDropField]: {
     readonly code: ImageFeatureDropped;
@@ -197,6 +208,7 @@ type DetailedWarning =
   | WarningShape<ContextWindowClamped, "askedWindow" | "appliedWindow">
   | WarningShape<KnobDropped, "knob" | "partial" | "cause">
   | ImageFeatureDroppedWarning
+  | OwnServerFeaturesIgnoredWarning
   | WarningShape<UnmodelledField, "key" | "route">
   | WarningShape<RequestFieldDropped, "field" | "route">;
 
@@ -206,6 +218,7 @@ export type ResolvedWarning = DetailedWarning | WarningShape<Exclude<WarningCode
 const codesWithDetail: ReadonlySet<WarningCode> = new Set(Object.values(DETAIL_CODES).flat());
 const plainCodes = Object.values(WARNING_CODE).filter((code): code is Exclude<WarningCode, DetailedCode> => !codesWithDetail.has(code));
 const { message, knob, key, route, field, appliedBudget, appliedWindow, askedWindow, appliedEffort, partial, cause, autoApi } = resolvedWarningSchema.shape;
+const features = z.array(z.enum(OWN_SERVER_FEATURES)).min(1).readonly();
 
 /** A live resolver output may carry only the detail defined for its warning code. */
 export const emittedWarningSchema = z.discriminatedUnion("code", [
@@ -229,4 +242,5 @@ export const emittedWarningSchema = z.discriminatedUnion("code", [
   z.strictObject({ code: z.literal(WARNING_CODE.contextWindowClamped), message, askedWindow, appliedWindow }),
   z.strictObject({ code: z.enum(DETAIL_CODES.appliedEffort), message, appliedEffort }),
   z.strictObject({ code: z.literal(WARNING_CODE.pinnedRouteFellBack), message, autoApi }),
+  z.strictObject({ code: z.literal(WARNING_CODE.ownServerFeaturesIgnored), message, features }),
 ]) satisfies z.ZodType<ResolvedWarning>;

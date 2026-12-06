@@ -2,6 +2,7 @@
 // The live DeepSeek list states each model's window, output cap, input modalities and effort levels as fields
 // beside the id (live GET /v1/models, 2026-11-16). The reader keeps exactly those facts, each field parses
 // alone, and where the list says nothing the reader states nothing — the curated rows and the floor fill.
+// A row the reader cannot read at all costs that row, and the skip is named on the catalog's warn line.
 import type { GenerationCapability, GenerationRead, ModelListing } from "@orb/contracts/inference";
 import { contextLimitSource, declaredCapabilitySchema, GENERATION_FLOOR, requireGenerationRead } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
@@ -11,6 +12,7 @@ import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 const PROVIDER = "deepseek";
 const WINDOW = 1_048_576;
 const OUTPUT = 393_216;
+const LOG_SCAN_LIMIT = 200;
 
 // The live row shape (trimmed), under ids no curated row names, so every asserted figure comes from the list.
 function row(id: string, extra: Record<string, unknown> = {}): Record<string, unknown> {
@@ -196,4 +198,20 @@ test("the reader's facts and the curated rows compose on a real id: stated limit
   // Measured: DeepSeek takes `json_object` and refuses a JSON schema, so it states the carrier it has.
   expect(flash.output.structured).toEqual(["json-object"]);
   expect(flash.sampling.temperature).toEqual({ min: 0, max: 2 });
+});
+
+test("a listed row the reader cannot read is skipped and named on the warn line, and the row beside it still lists", async () => {
+  const page = { object: "list", data: [row("  "), row("ds/pro-like")] };
+  await using root = await createRuntimeRoot({ providerFetch: () => Promise.resolve(Response.json(page)), logLevel: "warn" });
+  const listing = await root.services.connection.draftCatalogModels({
+    principal: await root.principalFor(root.ownerId),
+    providerId: PROVIDER,
+    key: RUNTIME_KEY,
+    signal: new AbortController().signal,
+  });
+
+  expect(listing.listed ? listing.models.map((model) => model.id) : listing).toEqual(["ds/pro-like"]);
+  expect(root.observability.logLines(LOG_SCAN_LIMIT).join("\n")).toMatch(
+    /DeepSeek models: skipped 1 of 2 rows the schema cannot read — .*id: the id is blank/u,
+  );
 });

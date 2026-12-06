@@ -2,10 +2,11 @@
 // game's context-window notice). The list owns which row is being edited; it takes the request once and clears it.
 
 import type { UserConnectionId } from "@orb/kit/ids";
+import type { FactGroup } from "#lib";
 import { createGatedStore } from "./create-gated-store.ts";
 
-/** A stated fact a door names: the editor scrolls to its row and moves focus there. */
-export type ConnectionEditorFact = "context-window" | "max-output";
+/** A stated fact or a group of fact rows a door names: the editor scrolls to its row or group and moves focus there. */
+export type ConnectionEditorFact = "context-window" | "max-output" | FactGroup;
 
 /** Which editor to open, and whether to land with its Advanced tier expanded (where the stated facts, such as the
  *  context window, are set). A named fact opens that tier too. */

@@ -4,7 +4,7 @@
 // and the server parses again. An edit sends only `AdminProviderPatch` fields, because the endpoint is fixed once created.
 
 import type {
-  AdminProviderPatch,
+  AdminProviderPatchInput,
   CatalogStrategy,
   ChatApi,
   Dialect,
@@ -186,8 +186,10 @@ export function adminProviderDraft(
 }
 
 /** The edit's patch: each field the form's flat draft changes against the stored row (its first route beside the
- *  server-level block), with `null` clearing an optional one. */
-export function adminProviderPatch(row: ProviderDef, next: ProviderDefFlatInput): AdminProviderPatch {
+ *  server-level block), with `null` clearing an optional one. The quirks are compared parsed row to parsed row; the
+ *  patch carries the draft's own spelling, which the router parses again. */
+export function adminProviderPatch(row: ProviderDef, parsed: { readonly draft: ProviderDefFlatInput; readonly row: ProviderDef }): AdminProviderPatchInput {
+  const next = parsed.draft;
   const route = primaryRoute(row);
   const same = (a: readonly string[] | undefined, b: readonly string[] | undefined): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
   return {
@@ -198,7 +200,9 @@ export function adminProviderPatch(row: ProviderDef, next: ProviderDefFlatInput)
     ...(next.metered === row.metered ? {} : { metered: next.metered }),
     ...(next.docsUrl === row.docsUrl ? {} : { docsUrl: next.docsUrl ?? null }),
     // Compared as drafts: both sides are written in the leaf table's order, so key order cannot make an unchanged block read as an edit.
-    ...(JSON.stringify(featureDraftsOf(next.features)) === JSON.stringify(featureDraftsOf(flatFeaturesOf(row))) ? {} : { features: next.features ?? null }),
+    ...(JSON.stringify(featureDraftsOf(flatFeaturesOf(parsed.row))) === JSON.stringify(featureDraftsOf(flatFeaturesOf(row)))
+      ? {}
+      : { features: next.features ?? null }),
   };
 }
 

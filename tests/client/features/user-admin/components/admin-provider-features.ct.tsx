@@ -1,8 +1,9 @@
 // The admin provider dialog edits a row's server quirks through the schema's own fields: a quirk set in the dialog is
 // stored by the admin update verb and seeds the dialog again, and a declared path that names a host is refused on its own
-// field before the row changes.
+// field before the row changes. The model-info API is offered by the plain name of the server that answers it.
 // @subject packages/client/src/features/user-admin/components/admin-provider-dialog.tsx
 
+import type { ModelInfoApi } from "@orb/contracts/inference";
 import { PREFILL_MODES } from "@orb/contracts/inference";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -16,6 +17,7 @@ import {
   adminProviderActionsName,
   adminProviderSubmitLabel,
 } from "#client/features/user-admin/lib/user-admin-names.ts";
+import { MODEL_INFO_API_LABELS } from "#client/lib/provider-labels.ts";
 import type { AdminProvidersStory } from "./_admin-providers-stories.tsx";
 import { ADMIN_PROVIDER_DIALOG_READS } from "./admin-provider-dialog-driver.ts";
 
@@ -108,4 +110,23 @@ test("a declared path that names a host is refused on its own field and stores n
   await save(dialog).click();
   await expect(dialog).toBeHidden();
   expect(nonEmpty(await caller.connection.adminProviders())[0].provider.features).toEqual({ rerankPath: RERANK_PATH });
+});
+
+test("the model info API is picked by its plain name and stored as the schema's word", async ({ page, mount }) => {
+  await using root = await createServerHarness({ startJobs: false });
+  const caller = await root.internalCallerFor(root.ownerId);
+  await caller.connection.createAdminProvider({ provider: SEEDED });
+  await serveAsOwner(page, root);
+  await mount<typeof AdminProvidersStory>(STORY, {});
+  const api: ModelInfoApi = "llama-cpp";
+
+  const dialog = await openEdit(page);
+  const field = dialog.getByRole("combobox", { name: labelOf("modelInfoApi"), exact: true });
+  await field.click();
+  // The schema's own word is never an option's name: the plain name is.
+  await expect(page.getByRole("option", { name: api, exact: true })).toHaveCount(0);
+  await page.getByRole("option", { name: MODEL_INFO_API_LABELS[api], exact: true }).click();
+  await save(dialog).click();
+  await expect(dialog).toBeHidden();
+  expect(nonEmpty(await caller.connection.adminProviders())[0].provider.features).toEqual({ modelInfoApi: api });
 });

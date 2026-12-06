@@ -1,8 +1,9 @@
 // @subject packages/client/src/features/credentials/components/connection-explain.tsx
 // The connection page's read-only block is the resolver's own answer: it names the value a turn would send for the
-// selected task with the source that decided it, and states the size of a guess. A declared window and a catalog
-// window therefore read different source words. Behind a disclosure it walks every fact of every kind, the winner with
-// its evidence and every attempt it beat.
+// selected task with the source that decided it, and states the size of a guess. Behind a disclosure it walks every
+// fact of every kind, the winner with its evidence and every attempt it beat, so a declared window and a catalog window
+// read different source words there. The window has no summary line: its home is the Advanced tier's row. The block's
+// lines sit on that tier's value edge.
 
 import { connectionSummary, tokens } from "@orb/client/lib";
 import { builtinProvider, GENERATION_FLOOR, leafIdOf, providerIdSchema } from "@orb/contracts/inference";
@@ -13,12 +14,13 @@ import { createServerHarness } from "@orb/testkit/node/composed";
 import type { Locator, Page } from "@playwright/test";
 import { EXPLAIN_ROWS } from "#client/features/credentials/lib/connection-explain-model.ts";
 import {
+  CONNECTION_EDITOR_TIER_TITLES,
   CONNECTION_EXPLAIN_ASSUMED,
-  CONNECTION_EXPLAIN_GUESSED_WINDOW,
   CONNECTION_EXPLAIN_LABEL,
   CONNECTION_EXPLAIN_LEAVES_NAME,
   CONNECTION_EXPLAIN_SOURCES,
   connectionExplainGuessedOutput,
+  FACT_NAMES,
 } from "#client/features/credentials/lib/credentials-names.ts";
 import type { ConnectionsListStory } from "./_connections-list-stories.tsx";
 
@@ -125,59 +127,40 @@ test("the block names the task and each fact's source, and a declared window rea
   const hostedSummary = connectionSummary(await caller.connection.get({ connectionId: hostedRow.id }));
   await routeTrpc(page, serveCorpusProcedures(caller, SERVED));
 
-  // A window declared on the row: the block names the declaration, not the floor under it, and the guessed reply
-  // cap states the size we assume.
+  // A window declared on the row: the walk names the declaration, not the floor under it, and the guessed reply cap
+  // states the size we assume. Every summary line names its source.
   await mount<typeof ConnectionsListStory>(STORY, {});
   await openConnection(page, declaredSummary);
   const declaredBlock = page.locator('[data-slot="connection-explain"]');
   await expect(declaredBlock.getByText(CONNECTION_EXPLAIN_LABEL, { exact: true })).toBeVisible();
-  const declaredWindow = declaredBlock.locator('[data-fact="window"]');
-  await expect(declaredWindow.getByText("32,768 tokens", { exact: true })).toBeVisible();
-  await expect(declaredWindow.locator('[data-slot="connection-explain-source"]')).toHaveText(CONNECTION_EXPLAIN_SOURCES.declared);
   await expect(declaredBlock.locator('[data-fact="maxOutput"]').getByText(GUESSED_OUTPUT, { exact: true })).toBeVisible();
-  for (const fact of EXPLAIN_ROWS.filter((candidate) => candidate !== "window" && candidate !== "maxOutput")) {
+  await expect(declaredBlock.locator('[data-slot="connection-explain-row"]')).toHaveCount(EXPLAIN_ROWS.length + 1);
+  for (const fact of EXPLAIN_ROWS.filter((candidate) => candidate !== "maxOutput")) {
     await expect(declaredBlock.locator(`[data-fact="${fact}"] [data-slot="connection-explain-source"]`)).not.toBeEmpty();
   }
+  await openLeaves(declaredBlock);
+  await expect(windowLeaf(declaredBlock)).toContainText(String(DECLARED_WINDOW));
+  await expect(windowWinner(declaredBlock)).toContainText(CONNECTION_EXPLAIN_SOURCES.declared);
 
   // The same block on a hosted row whose model list states the window: the source words differ.
   await mount<typeof ConnectionsListStory>(STORY, {});
   await openConnection(page, hostedSummary);
-  const hostedWindow = page.locator('[data-fact="window"]');
-  await expect(hostedWindow.getByText("750,000 tokens", { exact: true })).toBeVisible();
-  await expect(hostedWindow.locator('[data-slot="connection-explain-source"]')).toHaveText(CONNECTION_EXPLAIN_SOURCES.advertised);
+  const hostedBlock = page.locator('[data-slot="connection-explain"]');
+  await openLeaves(hostedBlock);
+  await expect(windowLeaf(hostedBlock)).toContainText(String(HOSTED_WINDOW));
+  await expect(windowWinner(hostedBlock)).toContainText(CONNECTION_EXPLAIN_SOURCES.advertised);
   expect(CONNECTION_EXPLAIN_SOURCES.declared).not.toBe(CONNECTION_EXPLAIN_SOURCES.advertised);
 });
 
-test("a window only the router's catalog states reads as the same model's listing on another route", async ({ mount, page }) => {
-  const providerFetch = wire();
-  await using root = await createServerHarness({
-    secretBoxKey: Buffer.alloc(32, 17),
-    startJobs: false,
-    providerFetch,
-    networkExecution: { fetch: providerFetch, resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
-  });
-  const caller = await root.internalCallerFor(root.ownerId);
-  // A router connection's read persists the router's catalog, which a direct route then reads as its sibling.
-  const routerCredential = await caller.credentials.add({ provider: "openrouter", key: "synthetic-explain-key" });
-  const routerRow = await caller.connection.create({ providerId: "openrouter", credentialId: routerCredential.id, baseUrl: null, model: HOSTED_MODEL });
-  await caller.connection.capabilities({ reach: "full", connectionId: routerRow.id });
-  const directCredential = await caller.credentials.add({ provider: "deepseek", key: "synthetic-sibling-key" });
-  const directRow = await caller.connection.create({
-    providerId: "deepseek",
-    credentialId: directCredential.id,
-    baseUrl: null,
-    model: SIBLING_MODEL,
-    label: "Direct sibling row",
-  });
-  const directSummary = connectionSummary(await caller.connection.get({ connectionId: directRow.id }));
-  await routeTrpc(page, serveCorpusProcedures(caller, SERVED));
+/** The walk's context-window fact. */
+function windowLeaf(block: Locator): Locator {
+  return block.locator(`[data-slot="connection-explain-leaf"][data-fact="${leafIdOf({ keys: ["context", "window"] })}"]`);
+}
 
-  await mount<typeof ConnectionsListStory>(STORY, {});
-  await openConnection(page, directSummary);
-  const window = page.locator('[data-slot="connection-explain"] [data-fact="window"]');
-  await expect(window.getByText(tokens(SIBLING_WINDOW), { exact: true })).toBeVisible();
-  await expect(window.locator('[data-slot="connection-explain-source"]')).toHaveText(CONNECTION_EXPLAIN_SOURCES["sibling-route"]);
-});
+/** The attempt that decided the window. */
+function windowWinner(block: Locator): Locator {
+  return windowLeaf(block).locator('[data-slot="connection-explain-attempt"][data-won="true"]');
+}
 
 const WIDTHS = [
   { label: "phone", viewport: { width: 390, height: 844 }, touch: true },
@@ -188,9 +171,9 @@ for (const { label, viewport, touch } of WIDTHS) {
   test.describe(`at ${label} width`, () => {
     test.use({ viewport, isMobile: touch, hasTouch: touch });
 
-    // The connection has no preset to read, so it says the window is a guess a chat's preset replaces, and names the
-    // number only for a chat with none set. The control: a declared window carries no guess note.
-    test("a guessed window says a chat preset's Max context replaces it", async ({ mount, page }) => {
+    // The block's lines share the fact rows' value edge, so the pane reads one value column; the window is left to its row.
+    // A guessed model's thinking line says it is a guess, beside its source.
+    test("the block's values start at the fact rows' value edge, and the window is its fact row's alone", async ({ mount, page }) => {
       const providerFetch = wire();
       await using root = await createServerHarness({
         secretBoxKey: Buffer.alloc(32, 17),
@@ -207,31 +190,27 @@ for (const { label, viewport, touch } of WIDTHS) {
         label: "Unstated vLLM box",
         declared: { kind: "generation", features: { detectServer: false } },
       });
-      const declared = await caller.connection.create({
-        providerId: "vllm",
-        credentialId: null,
-        baseUrl: "http://127.0.0.1:8000/v1",
-        model: LOCAL_MODEL,
-        label: "Stated vLLM box",
-        declared: { kind: "generation", features: { detectServer: false }, generation: { context: { window: DECLARED_WINDOW } } },
-      });
       await routeTrpc(page, serveCorpusProcedures(caller, SERVED));
 
       await mount<typeof ConnectionsListStory>(STORY, {});
       await openConnection(page, connectionSummary(await caller.connection.get({ connectionId: guessed.id })));
-      const note = page.locator('[data-slot="connection-explain"] [data-fact="window"]').getByText(CONNECTION_EXPLAIN_GUESSED_WINDOW, { exact: true });
-      await expect(note).toBeVisible();
-      // The thinking row of a guessed model says it is a guess too, beside its source.
-      const thinking = page.locator('[data-slot="connection-explain"] [data-fact="reasoning"]');
+      const block = page.locator('[data-slot="connection-explain"]');
+      const thinking = block.locator('[data-fact="reasoning"]');
       await expect(thinking.getByText(CONNECTION_EXPLAIN_ASSUMED, { exact: true })).toBeVisible();
-      const box = await note.boundingBox();
-      expect((box?.x ?? Number.POSITIVE_INFINITY) + (box?.width ?? 0)).toBeLessThanOrEqual(viewport.width);
+      await expect(block.locator('[data-slot="connection-explain-row"]').getByText(FACT_NAMES.contextWindow, { exact: true })).toHaveCount(0);
 
-      await mount<typeof ConnectionsListStory>(STORY, {});
-      await openConnection(page, connectionSummary(await caller.connection.get({ connectionId: declared.id })));
-      const stated = page.locator('[data-slot="connection-explain"] [data-fact="window"]');
-      await expect(stated.getByText(tokens(DECLARED_WINDOW), { exact: true })).toBeVisible();
-      await expect(stated.getByText(CONNECTION_EXPLAIN_GUESSED_WINDOW, { exact: true })).toHaveCount(0);
+      const advanced = page.getByRole("button", { name: new RegExp(`^${RegExp.escape(CONNECTION_EDITOR_TIER_TITLES.advanced)}`, "u") });
+      await advanced.focus();
+      await advanced.press("Enter");
+      const factValues = page.locator('[data-slot="connection-fact-row"] [data-slot="connection-fact-value"]');
+      await expect(factValues.first()).toBeVisible();
+      const lefts = async (locator: Locator): Promise<number[]> =>
+        await locator.evaluateAll((nodes) => nodes.map((node) => Math.round(node.getBoundingClientRect().left)));
+      const explainValues = block.locator('[data-slot="connection-explain-row"] > :nth-child(2)');
+      const edges = new Set([...(await lefts(factValues)), ...(await lefts(explainValues))]);
+      expect(edges.size).toBe(1);
+      const box = await thinking.boundingBox();
+      expect((box?.x ?? Number.POSITIVE_INFINITY) + (box?.width ?? 0)).toBeLessThanOrEqual(viewport.width);
     });
   });
 }

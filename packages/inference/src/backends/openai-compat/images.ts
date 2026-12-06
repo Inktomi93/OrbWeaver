@@ -198,6 +198,6 @@ export async function runOpenAiCompatGenerateImage(req: ImageGenerateRequest, de
   try {
     return await sendPlan(plan, req, deps, call);
   } catch (err) {
-    throw err instanceof ProviderError ? err : providerErrorFromHttp(err, label, resolvedScrubSet(connection));
+    throw err instanceof ProviderError ? err : providerErrorFromHttp(err, label, { secrets: resolvedScrubSet(connection), wire: connection.wire });
   }
 }

@@ -8,6 +8,7 @@ import type { Db } from "@orb/db";
 import { userCredentials } from "@orb/db";
 import { fetchOwned } from "@orb/db/query";
 import type { UserCredentialId, UserId } from "@orb/kit/ids";
+import type { SQL } from "drizzle-orm";
 import { and, asc, eq, sql } from "drizzle-orm";
 import type { Sealed } from "#infra/crypto";
 import type { CapturedCredentialExecution, CredentialExecutionStrike } from "../contract/execution-witness.ts";
@@ -140,13 +141,14 @@ export function setRevokedById(
     .returning({ id: userCredentials.id });
 }
 
+// The row still holds the sealed material an execution sent; a replace re-seals under a fresh IV, so it never matches.
+function holdsMaterial(sealed: Readonly<Sealed>): SQL | undefined {
+  return and(eq(userCredentials.ciphertext, sealed.ciphertext), eq(userCredentials.iv, sealed.iv), eq(userCredentials.tag, sealed.tag));
+}
+
 /** Apply rejection only to the dispatched material; a same-id replacement remains untouched atomically. */
 export function strikeCredentialExecution(db: Db, captured: CapturedCredentialExecution, revokedAt: number): Promise<CredentialExecutionStrike[]> {
-  const sameMaterial = and(
-    eq(userCredentials.ciphertext, captured.sealed.ciphertext),
-    eq(userCredentials.iv, captured.sealed.iv),
-    eq(userCredentials.tag, captured.sealed.tag),
-  );
+  const sameMaterial = holdsMaterial(captured.sealed);
   return db
     .update(userCredentials)
     .set({
@@ -156,6 +158,21 @@ export function strikeCredentialExecution(db: Db, captured: CapturedCredentialEx
     })
     .where(and(eq(userCredentials.id, captured.credentialId), eq(userCredentials.ownerId, captured.ownerId)))
     .returning({ applied: sql`case when ${sameMaterial} then 1 else 0 end`.mapWith(Boolean) });
+}
+
+/** Clear a revocation only while the row holds the material an accepted execution sent: an answer about a replaced key
+ *  says nothing about its replacement. Returns the row it cleared, none when the key changed first. */
+export function clearRevokedExecution(db: Db, captured: CapturedCredentialExecution, now: number): Promise<{ id: UserCredentialId }[]> {
+  return db
+    .update(userCredentials)
+    .set({ ...CLEARED_REVOCATION, updatedAt: now })
+    .where(and(eq(userCredentials.id, captured.credentialId), eq(userCredentials.ownerId, captured.ownerId), holdsMaterial(captured.sealed)))
+    .returning({ id: userCredentials.id });
+}
+
+/** Whether a fetched row still holds the material an execution sent. */
+export function holdsExecutionMaterial(row: Pick<CredentialRow, "ciphertext" | "iv" | "tag">, captured: CapturedCredentialExecution): boolean {
+  return row.ciphertext === captured.sealed.ciphertext && row.iv === captured.sealed.iv && row.tag === captured.sealed.tag;
 }
 
 /** Clear a revocation (owner-scoped) — the user knows the key is good again. */

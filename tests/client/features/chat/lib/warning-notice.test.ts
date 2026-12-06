@@ -7,14 +7,17 @@ import {
   ADJUSTED_KNOB_NAMES,
   ADJUSTED_KNOBS,
   IMAGE_FEATURE_DROPPED_CODE,
+  OWN_SERVER_FEATURES_IGNORED_CODE,
   REGEX_NOT_APPLIED_OVERFLOW_CODE,
   REGEX_SCRIPT_NOT_APPLIED_CODE,
   SETTINGS_ADJUSTED_CODE,
 } from "@orb/contracts/chat";
-import { WARNING_CODE } from "@orb/contracts/inference";
+import type { OwnServerFeature } from "@orb/contracts/inference";
+import { OWN_SERVER_FEATURES, WARNING_CODE } from "@orb/contracts/inference";
 import { groupThousands } from "@orb/kit/strings";
 import { expect, test } from "@orb/testkit/node";
 import { turnDropsNotice, warningNotice } from "#client/features/chat/lib/warning-notice.ts";
+import { ANTISLOP_NAME, SAMPLER_ENVELOPE_NAME } from "#client/lib/endpoint-feature-leaves.ts";
 import { CHAT_WARNING_CODES, PROVIDER_ADJUSTMENT_KINDS } from "#contracts/chat/bus.ts";
 
 const KNOB_DROPPED = { code: SETTINGS_ADJUSTED_CODE, adjustment: WARNING_CODE.samplingKnobDropped } as const;
@@ -172,18 +175,42 @@ test("a grouped notice keeps the cause of each continuation that was lost, becau
   expect(grouped.description).toContain(byRoute.title);
 });
 
+/** The name each own-server feature's row carries, which the notice must use to send the user to it. */
+const OWN_SERVER_ROW_NAMES: Readonly<Record<OwnServerFeature, string>> = { samplerEnvelope: SAMPLER_ENVELOPE_NAME, antislop: ANTISLOP_NAME };
+const ownServer = (features: OwnServerFeature[]): ChatWarning => ({ code: OWN_SERVER_FEATURES_IGNORED_CODE, features });
+
+// A user told to turn off two options, who set one, finds the other already off and cannot tell what the notice meant.
+test("a dropped own-server option names only the options the turn dropped, by their rows' names", () => {
+  for (const feature of OWN_SERVER_FEATURES) {
+    const notice = warningNotice(ownServer([feature]));
+    expect(notice.description, feature).toContain(OWN_SERVER_ROW_NAMES[feature]);
+    for (const other of OWN_SERVER_FEATURES.filter((candidate) => candidate !== feature)) {
+      expect(notice.description, feature).not.toContain(OWN_SERVER_ROW_NAMES[other]);
+    }
+  }
+  const all = warningNotice(ownServer([...OWN_SERVER_FEATURES]));
+  for (const feature of OWN_SERVER_FEATURES) {
+    expect(all.description).toContain(OWN_SERVER_ROW_NAMES[feature]);
+  }
+  // One option and several read differently, so a grouped notice keeps which it was.
+  expect(all.title).not.toEqual(warningNotice(ownServer(["antislop"])).title);
+});
+
 // A grouped notice lists titles alone, so two outcomes that share a title read as one the second time they are said.
 test("no two fixed notices share a title", () => {
   const plain = CHAT_WARNING_CODES.filter(
     (code): code is PlainChatWarningCode =>
       code !== SETTINGS_ADJUSTED_CODE &&
       code !== IMAGE_FEATURE_DROPPED_CODE &&
+      code !== OWN_SERVER_FEATURES_IGNORED_CODE &&
       code !== REGEX_SCRIPT_NOT_APPLIED_CODE &&
       code !== REGEX_NOT_APPLIED_OVERFLOW_CODE,
   );
   const titles = [
     ...plain.map((code) => warningNotice({ code }).title),
     ...PROVIDER_ADJUSTMENT_KINDS.map((adjustment) => warningNotice({ code: SETTINGS_ADJUSTED_CODE, adjustment }).title),
+    warningNotice(ownServer(["antislop"])).title,
+    warningNotice(ownServer([...OWN_SERVER_FEATURES])).title,
   ];
   expect(plain.length).toBeGreaterThan(0);
   expect(new Set(titles).size).toBe(titles.length);

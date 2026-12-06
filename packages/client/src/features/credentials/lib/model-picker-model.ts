@@ -10,10 +10,11 @@
 // the provider, so a typed id is always offered beside it and saved `unlisted`. A `builtin` catalog
 // IS the set the in-process runtime can run, so a typed id there names a model nothing can load.
 
-import type { ModelCatalogEntry, ModelCheck, ModelListing, ProviderDef, TokenPricing } from "@orb/contracts/inference";
+import type { ModelCatalogEntry, ModelCheck, ModelKind, ModelListing, ProviderDef, TokenPricing } from "@orb/contracts/inference";
 import { catalogEntryPricing, TOOLS_PARAMETER } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import { isSpaceChar, trimEndWhile } from "@orb/kit/strings";
+import type { MODEL_MARKS } from "./credentials-names.ts";
 import { KEY_REFUSED_MODEL_NOTICE, MODEL_PRICE_WORDS } from "./credentials-names.ts";
 
 /** Where the picker's models come from, as the caller last saw it. `unlisted` is a source with no list to
@@ -22,7 +23,13 @@ import { KEY_REFUSED_MODEL_NOTICE, MODEL_PRICE_WORDS } from "./credentials-names
  *  it from `ModelPickerProps["source"]`, and a new arm is a `tsc` error at each of them. */
 type ModelCatalogSource =
   | { readonly status: "loading" }
-  | { readonly status: "listed"; readonly models: readonly ModelCatalogEntry[]; readonly keyUnchecked?: true }
+  | {
+      readonly status: "listed";
+      readonly models: readonly ModelCatalogEntry[];
+      readonly keyUnchecked?: true;
+      /** The kinds the list answered without (`ModelListing`'s `missingKinds`). */
+      readonly missingKinds?: readonly ModelKind[];
+    }
   | { readonly status: "failed"; readonly reason: string; readonly retry: (() => void) | null; readonly keyRefused?: true }
   | { readonly status: "unlisted"; readonly reason: string };
 
@@ -32,6 +39,8 @@ type ModelCatalogSource =
 export interface PickerEntry {
   readonly id: string;
   readonly label: string;
+  /** The kind the list states, `null` where it states none. */
+  readonly kind: ModelKind | null;
   readonly contextLength: number | null;
   /** The route price the catalog states, per million tokens; undefined when it states no input and output price. */
   readonly pricing: TokenPricing | undefined;
@@ -55,6 +64,7 @@ export function pickerEntryOf(entry: ModelCatalogEntry): PickerEntry {
   return {
     id: entry.id,
     label: modelEntryLabel(entry),
+    kind: entry.kind ?? null,
     contextLength: entry.contextLength,
     pricing: catalogEntryPricing(entry),
     inputModalities: entry.inputModalities,
@@ -120,9 +130,36 @@ export function hasVision(entry: Pick<PickerEntry, "inputModalities">): boolean 
   return entry.inputModalities.includes("image");
 }
 
-/** `true` when an entry's list states image output and no text: an image model, which serves no chat. */
-export function makesImagesOnly(entry: Pick<PickerEntry, "outputModalities">): boolean {
-  return entry.outputModalities.includes("image") && !entry.outputModalities.includes("text");
+const IMAGE_OUTPUT = "image";
+const AUDIO_OUTPUT = "audio";
+const TEXT_OUTPUT = "text";
+
+/** What an entry is when it is not a plain chat model, from its stated kind and output; `null` for a chat model. An
+ *  entry whose list states no output reads as a text model. */
+export function modelMarkOf(entry: Pick<PickerEntry, "kind" | "outputModalities">): (typeof MODEL_MARKS)[number] | null {
+  if (entry.kind === "embedding" || entry.kind === "rerank") {
+    return entry.kind;
+  }
+  const output = entry.outputModalities;
+  const text = output.length === 0 || output.includes(TEXT_OUTPUT);
+  if (!text && output.includes(IMAGE_OUTPUT)) {
+    return "images-only";
+  }
+  if (output.includes(AUDIO_OUTPUT)) {
+    return text ? "makes-audio" : "audio-only";
+  }
+  return null;
+}
+
+/** Whether an entry can answer a chat turn: every mark but `makes-audio` says it cannot. */
+export function servesChat(entry: Pick<PickerEntry, "kind" | "outputModalities">): boolean {
+  const mark = modelMarkOf(entry);
+  return mark === null || mark === "makes-audio";
+}
+
+/** The entries in list order with every chat model first, so a chat connection's picks lead the list and its cap. */
+export function chatModelsFirst<T extends PickerEntry>(entries: readonly T[]): readonly T[] {
+  return [...entries.filter(servesChat), ...entries.filter((entry) => !servesChat(entry))];
 }
 
 /** `true` when an entry advertises tool use (the Tools chip / filter). */
@@ -473,7 +510,12 @@ export function failedCatalogSource(error: unknown, retry: (() => void) | null):
  *  the typed field and the retry beside it. */
 export function modelListSource(result: ModelListing, retry: (() => void) | null): ModelCatalogSource {
   if (result.listed) {
-    return result.keyUnchecked === true ? { status: "listed", models: result.models, keyUnchecked: true } : { status: "listed", models: result.models };
+    return {
+      status: "listed",
+      models: result.models,
+      ...(result.keyUnchecked === true ? { keyUnchecked: true } : {}),
+      ...(result.missingKinds === undefined || result.missingKinds.length === 0 ? {} : { missingKinds: result.missingKinds }),
+    };
   }
   return result.keyRefused === true
     ? { status: "failed", reason: result.reason, retry: null, keyRefused: true }

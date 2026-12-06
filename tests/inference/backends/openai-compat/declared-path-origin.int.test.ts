@@ -1,10 +1,11 @@
 // @subject packages/inference/src/backends/openai-compat/rerank.ts
 // @subject packages/inference/src/backends/openai-compat/reachability.ts
 // A row's declared rerank path and sleep pair ride the key, so a URL built from one never leaves the base URL's
-// origin. The stored schema admits only a plain path (`tests/contracts/inference/declared-path.contract.test.ts`);
-// these cases re-spell the resolved features so the request-time guard is what they prove.
-import type { EndpointFeatures } from "@orb/contracts/inference";
-import type { ProviderError, Resolved } from "@orb/inference";
+// origin. The backends join each path to the server root as a string and check nothing more: the features parse is
+// the guard, and a resolved feature set holds only paths it minted (`tests/contracts/inference/declared-path.test-d.ts`).
+// So every path here enters through the parse, the odd legal ones stay on the origin, and a host suffix never gets in.
+import type { ProviderDefFlatInput } from "@orb/contracts/inference";
+import type { ProviderError } from "@orb/inference";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerHarnessOptions } from "@orb/testkit/node/composed";
@@ -51,7 +52,7 @@ function offOrigin(seen: readonly Seen[]): Seen[] {
   return seen.filter((request) => new URL(request.url).origin !== ENGINE_ROOT);
 }
 
-async function rerankWith(seen: Seen[], asleep: boolean, features: Partial<EndpointFeatures>): Promise<ProviderError | null> {
+async function rerankWith(seen: Seen[], asleep: boolean, declaredFeatures: ProviderDefFlatInput["features"]): Promise<ProviderError | null> {
   await using root = await createRuntimeRoot(engine(seen, asleep));
   const connection = await wireConnection(root, {
     task: "rerank",
@@ -59,14 +60,13 @@ async function rerankWith(seen: Seen[], asleep: boolean, features: Partial<Endpo
     model: "vendor/reranker",
     baseUrl: ENGINE_ROOT,
     key: RUNTIME_KEY,
-    declared: { kind: "rerank", rerank: { maxInputTokens: 8192, input: ["text"], instructionAware: false }, features: { detectServer: false } },
+    capability: { kind: "rerank", rerank: { maxInputTokens: 8192, input: ["text"], instructionAware: false } },
+    declaredFeatures,
   });
-  // A state the stored schema refuses, built here so the request-time guard stands alone.
-  const respelled: Resolved<"rerank"> = { ...connection, features: { ...connection.features, ...features } };
   const settled = await settledProviderError(() =>
     root.app.runtime.executor.rerank({
       signal: new AbortController().signal,
-      connection: respelled,
+      connection,
       query: "control",
       documents: [{ id: "document", text: "control" }],
     }),
@@ -76,24 +76,37 @@ async function rerankWith(seen: Seen[], asleep: boolean, features: Partial<Endpo
 
 const ASLEEP_PATH = "/is_sleeping";
 const WAKE_PATH = "/wake_up";
-const CASES = [
-  { name: "a rerank path", asleep: false, features: { rerankPath: OFF_ORIGIN }, refused: true },
-  { name: "a sleep check path", asleep: false, features: { sleep: { isSleepingPath: OFF_ORIGIN, wakePath: WAKE_PATH } }, refused: false },
-  { name: "a wake path", asleep: true, features: { sleep: { isSleepingPath: ASLEEP_PATH, wakePath: OFF_ORIGIN } }, refused: true },
+// Legal path characters a joined string could misread as an authority: a colon, a dot run, sub-delimiters.
+const ODD = "/:evil.example";
+
+const ADMITTED = [
+  { name: "a rerank path", asleep: false, features: { rerankPath: `${ODD}/rerank` } },
+  { name: "a sleep check path", asleep: false, features: { rerankPath: "/rerank", sleep: { isSleepingPath: `${ODD}/is_sleeping`, wakePath: WAKE_PATH } } },
+  { name: "a wake path", asleep: true, features: { rerankPath: "/rerank", sleep: { isSleepingPath: ASLEEP_PATH, wakePath: `/...;x=1${ODD}` } } },
 ] as const;
 
-test.for(CASES)("$name that resolves off the base URL's origin sends nothing there", async ({ asleep, features, refused }) => {
+test.for(ADMITTED)("$name the parse admits, however odd, sends the key to the base URL's origin only", async ({ asleep, features }) => {
   const seen: Seen[] = [];
-  const error = await rerankWith(seen, asleep, features);
-  expect(offOrigin(seen)).toEqual([]);
-  // A refused rerank or wake fails the task; a refused sleep check reads awake, and the rerank runs on the origin.
-  expect(error?.kind ?? null).toBe(refused ? "invalid" : null);
+  expect(await rerankWith(seen, asleep, features)).toBeNull();
   expect(seen.length).toBeGreaterThan(0);
+  expect(offOrigin(seen)).toEqual([]);
+});
+
+const HOST_SUFFIXES = [
+  { name: "a rerank path", features: { rerankPath: OFF_ORIGIN } },
+  { name: "a sleep check path", features: { rerankPath: "/rerank", sleep: { isSleepingPath: OFF_ORIGIN, wakePath: WAKE_PATH } } },
+  { name: "a wake path", features: { rerankPath: "/rerank", sleep: { isSleepingPath: ASLEEP_PATH, wakePath: OFF_ORIGIN } } },
+] as const;
+
+test.for(HOST_SUFFIXES)("$name that a joined string would read as the host's suffix never reaches the runtime", async ({ features }) => {
+  const seen: Seen[] = [];
+  await expect(rerankWith(seen, true, features)).rejects.toThrow(/plain path/u);
+  expect(seen).toEqual([]);
 });
 
 test("the row's own plain paths send the rerank and the sleep check to the base URL's origin", async () => {
   const seen: Seen[] = [];
-  const error = await rerankWith(seen, false, {});
+  const error = await rerankWith(seen, false, { rerankPath: "/rerank", sleep: { isSleepingPath: ASLEEP_PATH, wakePath: WAKE_PATH } });
   expect(error).toBeNull();
   expect(seen.map((request) => request.url)).toEqual([`${ENGINE_ROOT}${ASLEEP_PATH}`, `${ENGINE_ROOT}/rerank`]);
   expect(seen.map((request) => request.authorization)).toEqual([`Bearer ${RUNTIME_KEY}`, `Bearer ${RUNTIME_KEY}`]);

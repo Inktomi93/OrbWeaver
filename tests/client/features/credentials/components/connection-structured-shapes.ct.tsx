@@ -245,9 +245,8 @@ test.describe("on a phone", () => {
       await expect(explainedSource("structured")).toHaveText(CONNECTION_EXPLAIN_SOURCES[decidedBy]);
       await expect(rowAt(page, STRUCTURED_ROW).getByText(CONNECTION_EXPLAIN_SOURCES[decidedBy], { exact: true })).toBeVisible();
 
-      // Every Advanced row the block explains names the source the block names for that fact.
+      // Every Advanced row the block explains names the source the block names for that fact; the window is its row's alone.
       const rowsOfFact = {
-        window: [factRowId(["generation", "context", "window"])],
         maxOutput: [factRowId(["generation", "output", "maxTokens", "max"])],
         tools: [factRowId(["generation", "tools"])],
         structured: [STRUCTURED_ROW],

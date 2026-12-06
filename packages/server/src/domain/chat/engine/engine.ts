@@ -2754,7 +2754,7 @@ function toChatWarning(warning: ResolvedWarning): ChatWarning {
     case "background_task_degraded":
       return { code: "background_task_degraded" };
     case "own_server_features_ignored":
-      return { code: "own_server_features_ignored" };
+      return { code: "own_server_features_ignored", features: [...warning.features] };
     // Filtered upstream (§5.3a — a connection-row badge, never the turn stream; a wire witness for the record and the
     // log); listed so the tail stays total.
     case "declared_overrides_measured":

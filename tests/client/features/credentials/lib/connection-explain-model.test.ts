@@ -2,19 +2,14 @@
 // The explain block names, for each row, the source of the fact whose value the row shows, so one page never prints a
 // value from one leaf beside another leaf's source. A guessed row says so, in the row's own note.
 
-import { MAX_CONTEXT_NAME, TOKEN_COUNT_WORDS } from "@orb/client/lib";
+import { TOKEN_COUNT_WORDS } from "@orb/client/lib";
 import type { CapabilityExplanation, FactSource, RouteKey } from "@orb/contracts/inference";
 import { modelIdSchema, providerIdSchema } from "@orb/contracts/inference";
 import type { MakeFactsOptions } from "@orb/testkit/iso";
 import { makeCapability, makeCapabilityFacts, makeGenerationCapability } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { countMechanismLine, explainRows } from "#client/features/credentials/lib/connection-explain-model.ts";
-import {
-  CONNECTION_EXPLAIN_ASSUMED,
-  CONNECTION_EXPLAIN_GUESSED_WINDOW,
-  CONNECTION_EXPLAIN_SOURCES,
-  FACT_NAMES,
-} from "#client/features/credentials/lib/credentials-names.ts";
+import { CONNECTION_EXPLAIN_ASSUMED, CONNECTION_EXPLAIN_SOURCES, FACT_NAMES } from "#client/features/credentials/lib/credentials-names.ts";
 
 const ROUTE: RouteKey = { provider: providerIdSchema.parse("vllm"), wire: "openai-compat", api: null, nativeChat: null, samplerEnvelope: null };
 const FLOOR_REASONING = makeGenerationCapability().reasoning;
@@ -62,12 +57,15 @@ test("a model that does not think shows the switch's own word, source and guess 
   expect(stated.note ?? "").not.toContain(CONNECTION_EXPLAIN_ASSUMED);
 });
 
-test("a guessed window's note names the preset knob that replaces it", () => {
-  const row = explainRows(explanationOf({ context: { window: 8192 } }, { estimated: [{ keys: ["context", "window"] }] })).find(
-    (candidate) => candidate.id === "window",
-  );
-  expect(row?.note).toContain(CONNECTION_EXPLAIN_GUESSED_WINDOW);
-  expect(CONNECTION_EXPLAIN_GUESSED_WINDOW).toContain(MAX_CONTEXT_NAME);
+// The window's home is the Advanced tier's row, where it is overridden and where it names its source; a second display
+// here is a second place to keep in step.
+test("the summary leaves the context window to its fact row, guessed or stated", () => {
+  for (const estimated of [[{ keys: ["context", "window"] as const }], []]) {
+    const names = explainRows(explanationOf({ context: { window: 8192 } }, { estimated })).map((row) => row.name);
+    expect(names).not.toContain(FACT_NAMES.contextWindow);
+    // The control: the reply cap beside it still has its line.
+    expect(names).toContain(FACT_NAMES.maxOutput);
+  }
 });
 
 test("the count line reads the table the readouts read", () => {

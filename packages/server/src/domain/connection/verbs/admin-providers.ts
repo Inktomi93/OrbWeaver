@@ -22,7 +22,6 @@ import {
   builtinProvider,
   CONNECTION_LABEL_SEPARATOR,
   CONNECTION_OP_CODES,
-  endpointFeaturesSchema,
   isPluginProviderId,
   primaryRoute,
   providerDefSchema,
@@ -177,12 +176,8 @@ function createCreate(ctx: ConnectionContext): ConnectionService["createAdminPro
 function createUpdate(ctx: ConnectionContext): ConnectionService["updateAdminProvider"] {
   return async ({ principal, providerId, patch }): Promise<AdminProviderView> => {
     const admin = ctx.requireAdmin(principal);
-    // The split parses the flat block with the same two level schemas, so a hostile path there would throw a raw
-    // ZodError past the domain's own gate. Run that parse here and report the domain's code for it.
-    const features = patch.features === null || patch.features === undefined ? null : endpointFeaturesSchema.safeParse(patch.features);
-    if (features !== null && !features.success) {
-      throw new DomainOperationError(CONNECTION_OP_CODES.providerRowInvalid, z.prettifyError(features.error));
-    }
+    // The patch's features are already the features parse's output, so their declared paths are minted (the
+    // `DeclaredPath` brand) and the split's level parses accept them; only the whole row below can still fail.
     const next = patched(requireAdminRow(ctx, providerId), patch);
     requireSeparatorFreeLabel(next.label);
     const parsed = providerDefSchema.safeParse(next);

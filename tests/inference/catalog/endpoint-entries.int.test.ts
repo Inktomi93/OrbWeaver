@@ -111,21 +111,57 @@ function windowsOf(listing: ModelListing): unknown {
   return listing.listed ? listing.models.map((model) => [model.id, model.contextLength]) : listing;
 }
 
-test("a listed row stating a window of zero is skipped with its reason, and the models beside it still list", async () => {
+test("a listed window that is not a positive whole number lists its row with the window assumed, named on the warn line", async () => {
   const { listing, log } = await listedWithWarnings(
     "vllm",
     localServer({
       [MODELS_PATH]: {
         data: [
           { id: "served/zero", ["max_model_len"]: 0 },
+          { id: "served/fraction", ["context_length"]: 4096.5 },
+          { id: "served/unsafe", ["max_model_len"]: Number.MAX_SAFE_INTEGER + 2 },
           { id: "served/model", ["max_model_len"]: 8192 },
         ],
       },
     }),
   );
-  expect(windowsOf(listing)).toEqual([["served/model", 8192]]);
-  // The skip is on the catalog's warn line with the row and the field, so a vendor's bad number is findable.
-  expect(log).toMatch(/skipped 1 of 2 rows the schema cannot read — served\/zero: max_model_len: /u);
+  // The control: the well-formed row keeps its window beside the three refused ones.
+  expect(windowsOf(listing)).toEqual([
+    ["served/zero", null],
+    ["served/fraction", null],
+    ["served/unsafe", null],
+    ["served/model", 8192],
+  ]);
+  expect(log).toMatch(/3 stated limits .* — served\/zero: max_model_len; served\/fraction: context_length; served\/unsafe: max_model_len/u);
+});
+
+test("a list that names one id twice lists it once, with its first row", async () => {
+  const { listing } = await listedWithWarnings(
+    "vllm",
+    localServer({
+      [MODELS_PATH]: {
+        data: [
+          { id: "served/model", ["max_model_len"]: 8192 },
+          { id: "served/other", ["max_model_len"]: 2048 },
+          { id: "served/model", ["max_model_len"]: 4096 },
+        ],
+      },
+    }),
+  );
+  expect(windowsOf(listing)).toEqual([
+    ["served/model", 8192],
+    ["served/other", 2048],
+  ]);
+});
+
+test("a list whose data is not an array fails in one plain sentence, with no parser output", async () => {
+  const { listing } = await listedWithWarnings("vllm", localServer({ [MODELS_PATH]: { data: { id: "served/model" } } }));
+  if (listing.listed) {
+    throw new Error("a malformed list listed models");
+  }
+  expect(listing.reason).toMatch(/not a model list/u);
+  // The zod issue list is JSON: brackets, braces and a line per issue. None of it reaches the reason.
+  expect(listing.reason).not.toMatch(/[[\]{}\n]/u);
 });
 
 test("an Ollama model pinning num_ctx 0 is read as unpinned and named on the warn line, and a real pin still reads", async () => {

@@ -1,7 +1,7 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-06
 priority: P3
 challenge: A
 scores: 2,2,1,2,2
@@ -12,7 +12,7 @@ area: client
 
 ## What
 
-Reads that dial a provider or endpoint on the server: chat.checkSendAvailability, chat.previewContextFit, connection.catalogModels, connection.accountCredits, connection.generationCost, connection.tokenizeWords, connection.capabilities and connection.resolveChatCapability on a cold endpoint mirror, search.search. Each sits in a surface owned by another lane (credentials connection editor, preset params deck and logit-bias editor, discovery corpus search results and dossier, chat composer next-turn line and message list). For each, read its mount beside the surface's suspense reads and either tag the read the surface paints from, or record that the dialing read mounts after the first paint.
+Reads that dial a provider or endpoint on the server: chat.checkSendAvailability, chat.previewContextFit, connection.catalogModels, connection.accountCredits, connection.tokenizeWords, connection.capabilities and connection.resolveChatCapability on a cold endpoint mirror, search.search. Each sits in a surface owned by another lane (credentials connection editor, preset params deck and logit-bias editor, discovery corpus search results and dossier, chat composer next-turn line and message list). For each, read its mount beside the surface's suspense reads and either tag the read the surface paints from, or record that the dialing read mounts after the first paint.
 
 ## Why
 

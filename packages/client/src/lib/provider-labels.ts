@@ -2,7 +2,7 @@
 // serves. One home for the Connections pane and the Admin provider dialog, so a word names one thing in both. Pure and
 // barrel-free, because node-side CT specs import it.
 
-import type { CatalogStrategy, ChatApi, Dialect, ProviderAuth, SamplerKnob, Task, Wire } from "@orb/contracts/inference";
+import type { CatalogStrategy, ChatApi, Dialect, ModelInfoApi, ProviderAuth, SamplerKnob, Task, Wire } from "@orb/contracts/inference";
 import { CONNECTION_ROLE_LABELS } from "./connection-roles.ts";
 
 /** What each sign-in is called: the Connections picker's group names, and the Admin dialog's Sign-in options. */
@@ -37,6 +37,17 @@ export const PROVIDER_DIALECT_LABELS: Record<Dialect, string> = {
   openai: "OpenAI",
   "openai-compatible": "Standard",
   openrouter: "OpenRouter",
+};
+
+/** Whose model-info API a row reads beside its model list, by the server or service that answers it. */
+export const MODEL_INFO_API_LABELS: Record<ModelInfoApi, string> = {
+  ollama: "Ollama",
+  "llama-cpp": "llama.cpp",
+  koboldcpp: "KoboldCpp",
+  "lm-studio": "LM Studio",
+  nanogpt: "NanoGPT",
+  literouter: "LiteRouter",
+  deepseek: "DeepSeek",
 };
 
 /** Where a row's model list comes from. */

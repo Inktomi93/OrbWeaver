@@ -13,6 +13,8 @@
 // greys the belt keys) and `@orb/inference` is node-only.
 
 // Strip mode: these schemas also read imported files and stored rows, which can carry keys this release does not declare; the wire parses a strict form (`strictTwin` or a `.strict()` view).
+import type { Branded } from "@orb/kit/ids";
+import { brandedId } from "@orb/kit/ids";
 import { z } from "zod";
 import type { SamplerKnob, SamplerStage } from "./capability/generation.ts";
 import { SAMPLER_KNOBS } from "./capability/generation.ts";
@@ -127,6 +129,7 @@ export const ANTISLOP_FIELDS = { bannedStrings: "banned_strings", slopList: "slo
 /** The features that drive a user's own server's samplers. A metered provider row never takes them: they would send
  *  fields a paid service does not define, so the resolver drops them there with a warning. */
 export const OWN_SERVER_FEATURES = ["samplerEnvelope", "antislop"] as const satisfies readonly (keyof EndpointFeatures)[];
+export type OwnServerFeature = (typeof OWN_SERVER_FEATURES)[number];
 
 /** The tokenize endpoint a server answers, which turns a word-keyed logit bias into token ids and shows the
  *  editor what a word maps to. `wordKeysNative` = the server's own `logit_bias` takes word keys as they are. */
@@ -235,10 +238,17 @@ export const SUMMARIZE_CONCURRENCY_MAX = 32;
  *  drops a tab or newline). */
 const DECLARED_PATH_RE = /^(?:\/(?!\.{1,2}(?:\/|$))[\w\-.~!$&'()*+,;=:]+)+\/?$/u;
 
-// SECURITY: every declared path rides the row's key, so a path the parse admits never names another host. The backends
-// check the built URL's origin again before they send (`onBaseOrigin` in packages/inference/src/backends/http/fetch-json.ts,
-// and the key check's `readUrl`).
-const declaredPathSchema = z.string().regex(DECLARED_PATH_RE, "a declared path is a plain path such as /v1/me, with no host");
+/** A request path the features parse admitted: only {@link declaredPathSchema} mints one, so a resolved feature set
+ *  cannot hold a path no parse has seen. */
+export type DeclaredPath = Branded<"DeclaredPath">;
+
+// SECURITY: every declared path rides the row's key, so a path the parse admits never names another host, whether a
+// backend joins it to the base URL as a string or resolves it against the base URL. The brand is the guarantee: a
+// resolved feature set holds only paths this parse minted, so no backend checks the origin again.
+const declaredPathSchema: z.ZodType<DeclaredPath, string> = z
+  .string()
+  .regex(DECLARED_PATH_RE, "a declared path is a plain path such as /v1/me, with no host")
+  .pipe(brandedId("DeclaredPath"));
 
 /** The SERVER-level block: what describes the server itself, one copy on the row because every route of one
  *  server shares it. These leaves also set the catalog mirror key, so they cannot differ per route. */

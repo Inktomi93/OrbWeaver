@@ -669,6 +669,12 @@ export const gridVariants = tv({
       // and never a viewport media query. Requires an ancestor `<Container>`; `SettingRowGroup` renders one
       // (an element cannot query itself).
       settingTrack: "grid-cols-1 @cq-32:grid-cols-[var(--width-control-col)_var(--width-control-col)_auto_minmax(0,1fr)]",
+      // A fact row's three tracks, shared by subgrid: name · value and its source · the row's action. The name track is
+      // the settings row's FIXED label token, so every fact list starts its values at one x whatever wrapper each row has
+      // and however many lists a pane holds; a name longer than the token wraps rather than moving the value column. The
+      // value track takes the rest, and the action track is as wide as its widest action. Below the container step the
+      // tracks fold to one column. Requires an ancestor `<Container>` (an element cannot query itself).
+      factTrack: "grid-cols-1 @cq-32:grid-cols-[var(--width-control-col)_minmax(0,1fr)_auto]",
       // Short selection lists share an intrinsic label track and a natural-sized mark, even in a narrow host.
       choiceTrack: "grid-cols-[fit-content(var(--width-control-col))_fit-content(var(--size-touch-target))]",
       // `pair`'s THREE-column sibling, same contract and same reason (added 2026-08-19, the refinery

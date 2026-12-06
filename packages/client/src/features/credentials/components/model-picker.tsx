@@ -21,11 +21,12 @@ import { Toggle } from "@orb/ui/toggle";
 import { ToggleGroup } from "@orb/ui/toggle-group";
 import type { KeyboardEvent, PointerEvent, ReactElement, RefObject } from "react";
 import { useDeferredValue, useId, useRef, useState } from "react";
-import { useFocusOnSwap } from "#lib";
+import { missingKindsNotice, useFocusOnSwap } from "#lib";
 import { useRecentModels } from "#state";
 import { MODEL_SEARCH_PLACEHOLDER, MODEL_TOOLS_LABEL, MODEL_VISION_LABEL } from "../lib/credentials-names.ts";
 import type { ModelPickerView, modelCheckOf, PickerEntry } from "../lib/model-picker-model.ts";
 import {
+  chatModelsFirst,
   filterByChips,
   groupModelEntries,
   hasMultiModelVendor,
@@ -108,8 +109,9 @@ export function ModelPicker(props: ModelPickerProps): ReactElement {
           setRetrying({ view, loadSeen: false });
           retry();
         };
+  const missingKinds = props.source.status === "listed" ? (props.source.missingKinds ?? []) : [];
   return view.notice === null ? (
-    <ListedPicker {...props} models={view.models} />
+    <ListedPicker {...props} gap={missingKinds.length === 0 ? null : missingKindsNotice(props.listOwner, missingKinds)} models={view.models} />
   ) : (
     <TypedModelField {...props} busy={false} notice={view.notice} onRetry={onRetry} view={view} />
   );
@@ -123,8 +125,8 @@ function useSearchCaret(searchRef: RefObject<HTMLInputElement | null>, listReady
 }
 
 /** The searchable list. `models: null` is the loading arm: the same frame with skeleton rows in it, so the
- *  dialog does not jump when the catalog lands. */
-function ListedPicker(props: ModelPickerProps & { readonly models: readonly ModelCatalogEntry[] | null }): ReactElement {
+ *  dialog does not jump when the catalog lands. `gap` says which kinds of model the list answered without. */
+function ListedPicker(props: ModelPickerProps & { readonly models: readonly ModelCatalogEntry[] | null; readonly gap: string | null }): ReactElement {
   const { value, onValueChange, typedAllowed, listOwner, error, recentKey, models, focusOnList = true } = props;
   const labelId = useId();
   const errorId = useId();
@@ -199,6 +201,7 @@ function ListedPicker(props: ModelPickerProps & { readonly models: readonly Mode
       <Text as="span" id={labelId} voice="label">
         Model
       </Text>
+      <ListGap gap={props.gap} />
       <Command aria-labelledby={labelId} label={searchName} onKeyDown={onKeyDown} onValueChange={onHighlight} shouldFilter={false} value={commandValue}>
         <CommandInput
           aria-describedby={error === null ? undefined : errorId}
@@ -261,6 +264,15 @@ function ListedPicker(props: ModelPickerProps & { readonly models: readonly Mode
       </Command>
       <PickedLine error={error} errorId={errorId} listOwner={listOwner} models={models} value={value} />
     </Stack>
+  );
+}
+
+/** What the list answered without, said above the search box. */
+function ListGap({ gap }: { readonly gap: string | null }): ReactElement | null {
+  return gap === null ? null : (
+    <Text data-slot="model-picker-missing-kinds" tone="warning" cap="prose" prose={true} role="status" voice="gloss">
+      {gap}
+    </Text>
   );
 }
 
@@ -335,7 +347,7 @@ function usePickerView(args: {
   const deferredQuery = useDeferredValue(args.term);
   const matched = useFuzzySearch(models, deferredQuery, { fields: ["name", "id"], limit: models.length });
   const searched = deferredQuery.trim() === "" ? pool : matched.map(pickerEntryOf);
-  const chipFiltered = filterByChips(searched, args.chips, offered);
+  const chipFiltered = chatModelsFirst(filterByChips(searched, args.chips, offered));
   const recentEntries = resolveRecentEntries(args.recentIds, new Map(pool.map((entry) => [entry.id, entry] as const)), args.term.trim() === "");
   const inRecent = new Set(recentEntries.map((entry) => entry.id));
   const grouped = groupModelEntries(

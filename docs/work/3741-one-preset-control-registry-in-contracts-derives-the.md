@@ -1,12 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-05
 priority: P2
 challenge: S
 scores: 3,2,2,2,3
 area: preset
-plan: typed-enforcers
+plan: model-facts
 ---
 
 # One preset control registry in contracts derives the control, capability, adjusted and chat-only lists

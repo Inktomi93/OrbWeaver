@@ -715,6 +715,11 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     },
     releaseRuntimeScope: (ownerId, scope) => userRuntimeDirs.remove(ownerId, scope),
     releaseAgentSdkCatalog: (ownerId, credentialId) => runtimeRef().catalogs.releaseAgentSdkCatalog(ownerId, credentialId),
+    releaseEndpointCatalogs: async (ownerId, credentialId) => {
+      for (const connection of await ports.connectionsOnCredential(ownerId, credentialId)) {
+        await runtimeRef().catalogs.invalidateEndpoint(connection);
+      }
+    },
   });
 
   const runtime = await createInferenceRuntime({
@@ -753,6 +758,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     // `ProviderErrorKind` plus the credentialId the call authenticated with, which is exactly
     // `MaybeRevokeParams`; an adapter here could only re-derive a fact it was handed.
     onAuthFailed: credentials.maybeRevokeOnAuthFailed,
+    onFactsChanged: (ownerId) => publishUserEvent(ownerId, { type: "connectionFactsChanged" }),
     // The sink stamps `at` from the injected clock (Spine-Testing §3) and forwards to the process ring.
     ...(wireCaptureOn ? { captureWire: (entry): void => recordWireCapture(deps.rings.wireCaptures, { ...entry, at: now() }, wireSpill) } : {}),
     // The reply tap lives at the SEND BOUNDARY (it owns the 64 KiB cap and the by-value scrub); compose only

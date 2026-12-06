@@ -6,6 +6,7 @@ import type {
   BindingActor,
   BindingActorKey,
   ConnectionBinding,
+  DeclaredPath,
   LocalLightCpuPercent,
   ProviderDef,
   ProviderId,
@@ -72,7 +73,7 @@ export type ReachabilityProbe = (args: {
   readonly baseUrl: string;
   readonly secret: string | null;
   readonly headers: Readonly<Record<string, string>> | undefined;
-  readonly sleepPath: string | undefined;
+  readonly sleepPath: DeclaredPath | undefined;
 }) => Promise<Reachability>;
 
 /** A listed model id. A blank one names no model and has no model key, so a row carrying one is unreadable. */
@@ -187,15 +188,20 @@ export const endpointModelsSchema = z.array(endpointModelSchema) satisfies z.Zod
 export type BindRoleClients = (funder: Principal, actor?: BindingActor) => RoleClientsWithSignal;
 
 /** What one live fetch for a mirror answered. A `partial` answer lost part of what the mirror holds (one of a
- *  catalog's lists), so it carries no `complete` field and the mirror can neither cache nor store it. */
-export type MirrorFetch<T> = { readonly complete: T } | { readonly partial: T; readonly reason: string };
+ *  catalog's lists), so it carries no `complete` field and the mirror can neither cache nor store it. `missing` names
+ *  the lists it lost where a mirror's lists are named (`Missing`); a mirror with no named lists states an empty one. */
+export type MirrorFetch<T, Missing = unknown> =
+  | { readonly complete: T }
+  | { readonly partial: T; readonly reason: string; readonly missing: readonly Missing[] };
 
 /** One catalog mirror warm: the value it now holds, or why the live fetch failed, already scrubbed of the
  *  secrets that warm dialed with. Every caller coalesced onto one warm shares this one answer, so the reason is
  *  scrubbed where the secret is known, never by a later reader. The resolve path degrades on `ok: false`; the
  *  model-list read lists `partial` when a fetch answered part of its lists, and otherwise reports the reason as
- *  its `listed: false` reason. `partial` is null when the fetch answered nothing. */
-export type MirrorWarm<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly reason: string; readonly partial: T | null };
+ *  its `listed: false` reason. `partial` is null, and `missing` empty, when the fetch answered nothing. */
+export type MirrorWarm<T, Missing = unknown> =
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly reason: string; readonly partial: T | null; readonly missing: readonly Missing[] };
 
 /** The secret a model-list read dials with: the CALLER's saved credential by id (re-read through the credentials
  *  domain, never hand-minted), or a raw key typed into a draft that has not been saved yet. */
@@ -297,6 +303,9 @@ export interface InferenceDeps {
         },
       ) => Promise<void>)
     | undefined;
+  /** A warm changed the server facts held for one of this owner's rows. Fired after the warm, never for a read that
+   *  dialed nothing or found what it already held. */
+  readonly onFactsChanged: (ownerId: UserId) => void;
   readonly connections: ConnectionStore;
   readonly bindings: BindingStore;
   readonly providerStore: ProviderStore;

@@ -17,6 +17,7 @@ import {
   bindingViewSchema,
   capabilityExplanationSchema,
   capabilityTargetSchema,
+  catalogRefreshOutcomeSchema,
   connectionBindingSchema,
   connectionFieldsSchema,
   connectionRefSchema,
@@ -38,7 +39,7 @@ import { accountCreditsSchema, endpointInspectionSchema, verifyAuthResultSchema 
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { strictTwin } from "@orb/kit/zod-schema";
 import { z } from "zod";
-import { catalogRefreshOutcomeSchema, connectionCapabilityViewSchema } from "#domain/connection";
+import { connectionCapabilityViewSchema } from "#domain/connection";
 import { adminProcedure, authedProcedure, procedureSignal, t } from "../trpc.ts";
 
 const connectionId = connectionRefSchema.shape.connectionId;

@@ -9,10 +9,11 @@ import type { Principal } from "@orb/contracts/identity";
 import { CSRF_HEADER } from "@orb/contracts/identity";
 import type { UnavailableCause } from "@orb/contracts/inference";
 import type { ChatId, UserCredentialId } from "@orb/kit/ids";
+import { testProviderId } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { AuthModeRoot, SignedIn } from "@orb/testkit/node/auth";
 import { createAuthModeRoot, mintMember, signIn } from "@orb/testkit/node/auth";
-import { seedChat, seedChatInvite, seedInvitedChatParticipant } from "@orb/testkit/node/composed";
+import { makeKeyedEvidence, seedChat, seedChatInvite, seedInvitedChatParticipant } from "@orb/testkit/node/composed";
 import { SECRET_BOX_TEST_KEY } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 
@@ -21,6 +22,7 @@ const AVAILABILITY_ROUTE = "/api/trpc/chat.checkSendAvailability";
 const PROBE_GAP_MS = 2 * 60_000;
 // Far past any strike limit: the loop stops at the first probe that revokes.
 const STRIKES_MAX = 10;
+const HOST_PROVIDER = testProviderId("openai");
 // Well past the window in which availability reads share one endpoint verdict, so every read below asks afresh.
 const PAST_SHARED_VERDICT_MS = 60_000;
 
@@ -37,12 +39,14 @@ const HOST_CAUSES: Record<CredRevokedReason, UnavailableCause> = {
 const REVOKE: Record<CredRevokedReason, (root: AuthModeRoot, principal: Principal, credentialId: UserCredentialId) => Promise<void>> = {
   ["auth_failed"]: async (root, principal, credentialId) => {
     const result = { status: "revoked", checkedAt: 0, reason: "scripted provider rejection" } satisfies CredentialHealth;
-    await root.services.credentials.recordProbeOutcome({ principal, credentialId, localEndpoint: false, result });
+    const credential = await makeKeyedEvidence(root, { ownerId: principal.userId, credentialId, providerId: HOST_PROVIDER });
+    await root.services.credentials.recordProbeOutcome({ principal, credential, localEndpoint: false, result });
   },
   unreachable: async (root, principal, credentialId) => {
     const result = { status: "unreachable", checkedAt: 0, reason: "scripted remote transport failure" } satisfies CredentialHealth;
+    const credential = await makeKeyedEvidence(root, { ownerId: principal.userId, credentialId, providerId: HOST_PROVIDER });
     for (let strike = 0; strike < STRIKES_MAX; strike += 1) {
-      if ((await root.services.credentials.recordProbeOutcome({ principal, credentialId, localEndpoint: false, result })).status === "revoked") {
+      if ((await root.services.credentials.recordProbeOutcome({ principal, credential, localEndpoint: false, result })).status === "revoked") {
         return;
       }
       root.clock.advance(PROBE_GAP_MS);
@@ -75,7 +79,7 @@ test.for(CRED_REVOKED_REASONS)("a member reads the host's key revoked for %s as 
   const player = await mintMember(root);
   const hostPrincipal = await root.principalFor(host.userId);
   const playerPrincipal = await root.principalFor(player.userId);
-  const key = await root.services.credentials.add({ principal: hostPrincipal, provider: "openai", key: "sk-host-fixture-key-000000000000" });
+  const key = await root.services.credentials.add({ principal: hostPrincipal, provider: HOST_PROVIDER, key: "sk-host-fixture-key-000000000000" });
   const row = await root.services.connection.create({
     principal: hostPrincipal,
     providerId: "openai",

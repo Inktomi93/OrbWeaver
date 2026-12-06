@@ -61,3 +61,30 @@ test("a row stating is_moderated reads as the same entry without it", async () =
   expect(entries[0]).toMatchObject({ id: "vendor/moderated", maxCompletionTokens: 4096 });
   expect(entries[0]).not.toHaveProperty("isModerated");
 });
+
+test("a window that is not a positive whole number, or an output cap above the window, reads as assumed and is named", async () => {
+  const limited = (id: string, window: unknown, cap: unknown): Record<string, unknown> => ({
+    ...chatRow(id, ["text"]),
+    ["context_length"]: window,
+    ["top_provider"]: { ["max_completion_tokens"]: cap },
+  });
+  const { entries, warnings } = await read([
+    limited("vendor/fraction", 8192.5, 1024),
+    limited("vendor/negative", -1, 1024),
+    limited("vendor/cap-above", 8192, 16_384),
+    limited("vendor/sound", 8192, 4096),
+  ]);
+  const limits = entries.map((entry) => [entry["id"], entry["contextLength"], entry["maxCompletionTokens"]]);
+  // The control: the sound row keeps both limits, and a refused window leaves the cap it states.
+  expect(limits).toEqual([
+    ["vendor/fraction", null, 1024],
+    ["vendor/negative", null, 1024],
+    ["vendor/cap-above", 8192, null],
+    ["vendor/sound", 8192, 4096],
+  ]);
+  expect(warnings).toEqual([
+    expect.stringMatching(
+      /3 stated limits .* — vendor\/fraction: context_length; vendor\/negative: context_length; vendor\/cap-above: top_provider\.max_completion_tokens$/u,
+    ),
+  ]);
+});

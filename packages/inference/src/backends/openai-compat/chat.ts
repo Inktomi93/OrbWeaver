@@ -614,6 +614,7 @@ function ownServerRefusals(connection: Resolved): readonly ResolvedWarning[] {
         {
           code: "own_server_features_ignored",
           message: `${refused.join(", ")} ignored: ${connection.providerId} is a metered service, and these drive the user's own server`,
+          features: refused,
         },
       ];
 }
@@ -717,7 +718,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
     if (err instanceof ProviderError) {
       return forbiddenAsRefusal({ error: err, classified: err, label, secrets, forbiddenIsNotCredentialVerdict });
     }
-    const classified = withSchemaRejection(providerErrorFromHttp(err, label, secrets, deps.now), err, {
+    const classified = withSchemaRejection(providerErrorFromHttp(err, label, { secrets, wire: connection.wire, now: deps.now }), err, {
       log,
       model: connection.model,
       mode: structured.mode,

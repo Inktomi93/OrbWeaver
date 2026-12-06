@@ -25,20 +25,32 @@ const FAILED_WARM_HOLD_MS = 10_000;
 
 const snapshotSchema = z.object({ fetchedAt: z.number(), value: z.unknown() }).strip();
 
-export function createMirror<T>(args: { readonly key: string; readonly schema: z.ZodType<T>; readonly deps: MirrorDeps }): Mirror<T> {
+export function createMirror<T, Missing = unknown>(args: {
+  readonly key: string;
+  readonly schema: z.ZodType<T>;
+  readonly deps: MirrorDeps;
+}): Mirror<T, Missing> {
   const { key, schema, deps } = args;
   const ttl = MS_PER_WEEK;
   let cache: { readonly at: number; readonly value: T } | null = null;
-  let inFlight: Promise<MirrorWarm<T>> | null = null;
-  let failed: { readonly at: number; readonly warm: MirrorWarm<T> } | null = null;
+  let inFlight: Promise<MirrorWarm<T, Missing>> | null = null;
+  let failed: { readonly at: number; readonly warm: MirrorWarm<T, Missing> } | null = null;
   let skipSnapshotOnce = false;
   // Bumped by every invalidate. A warm publishes (cache + snapshot) only if the epoch it started under is still
   // current, so a fetch that was in flight when the connection changed cannot re-seed what the invalidate dropped.
   let epoch = 0;
 
+  // The bytes of the last answer held. A snapshot load records its bytes without reporting a change: it is what the
+  // process held before, not a new answer.
+  let heldBytes: string | null = null;
+
   const get = (): T | null => (cache !== null && deps.now() - cache.at < ttl ? cache.value : null);
-  const seed = (value: T, at: number): void => {
+  const seed = async (value: T, at: number, bytes: string): Promise<void> => {
     cache = { at, value };
+    if (heldBytes !== bytes) {
+      heldBytes = bytes;
+      await deps.onRevised(key);
+    }
   };
 
   /** The persisted snapshot as the next warm would accept it: parseable, readable through the schema and inside the
@@ -64,12 +76,13 @@ export function createMirror<T>(args: { readonly key: string; readonly schema: z
     if (stored === null || epoch !== startedAt) {
       return false;
     }
-    seed(stored.value, stored.fetchedAt);
+    cache = { at: stored.fetchedAt, value: stored.value };
+    heldBytes ??= stored.bytes;
     return true;
   };
 
   /** Hold a failed or partial answer so a burst shares it, unless an invalidate superseded the warm. */
-  const holdFailure = (warm: MirrorWarm<T>, startedAt: number): MirrorWarm<T> => {
+  const holdFailure = (warm: MirrorWarm<T, Missing>, startedAt: number): MirrorWarm<T, Missing> => {
     if (epoch === startedAt) {
       failed = { at: deps.now(), warm };
     }
@@ -80,7 +93,7 @@ export function createMirror<T>(args: { readonly key: string; readonly schema: z
    *  equal the readable snapshot already stored is held and never written, so a refresh of an unchanged catalog
    *  neither rewrites the snapshot nor wakes what reads the store. The snapshot's own age still bounds this: past
    *  the ceiling the stored copy is unreadable, so identical bytes are written again. */
-  const publish = async (value: T, startedAt: number, current: (() => Promise<boolean>) | undefined): Promise<MirrorWarm<T>> => {
+  const publish = async (value: T, startedAt: number, current: (() => Promise<boolean>) | undefined): Promise<MirrorWarm<T, Missing>> => {
     if (epoch !== startedAt) {
       return { ok: true, value };
     }
@@ -94,8 +107,9 @@ export function createMirror<T>(args: { readonly key: string; readonly schema: z
     if (epoch !== startedAt) {
       return { ok: true, value };
     }
-    seed(value, at);
-    if (stored?.bytes === JSON.stringify(value)) {
+    const bytes = JSON.stringify(value);
+    await seed(value, at, bytes);
+    if (stored?.bytes === bytes) {
       deps.addSpanEvent?.("cache.warm", { cache: key, outcome: "unchanged" });
       return { ok: true, value };
     }
@@ -111,10 +125,10 @@ export function createMirror<T>(args: { readonly key: string; readonly schema: z
   };
 
   const warmOnce = async (
-    fetch: () => Promise<MirrorFetch<T>>,
+    fetch: () => Promise<MirrorFetch<T, Missing>>,
     secrets: ProviderScrubSet,
     current: (() => Promise<boolean>) | undefined,
-  ): Promise<MirrorWarm<T>> => {
+  ): Promise<MirrorWarm<T, Missing>> => {
     const startedAt = epoch;
     // the failure is warned (`deps.warn` below) and returned as `{ ok: false, reason }`, which the model-list read reports as `listed: false` and the resolve degrades on; `failed` holds it so a burst shares it.
     // Ends if a caller needs a throw.
@@ -133,11 +147,11 @@ export function createMirror<T>(args: { readonly key: string; readonly schema: z
       deps.addSpanEvent?.("cache.warm", { cache: key, outcome: "partial" });
       const reason = scrubbedReason(fetched.reason, secrets);
       deps.warn({ cache: key, reason }, "inference: catalog warm answered part of its lists — served to the read that asked, never held or stored");
-      return holdFailure({ ok: false, reason, partial: fetched.partial }, startedAt);
+      return holdFailure({ ok: false, reason, partial: fetched.partial, missing: fetched.missing }, startedAt);
     } catch (err) {
       deps.addSpanEvent?.("cache.warm", { cache: key, outcome: "failed" });
       deps.warn({ cache: key, err }, "inference: catalog cold-warm failed — capability degrades to the marked-estimated fallback");
-      return holdFailure({ ok: false, reason: scrubbedReason(err, secrets), partial: null }, startedAt);
+      return holdFailure({ ok: false, reason: scrubbedReason(err, secrets), partial: null, missing: [] }, startedAt);
     }
   };
 
@@ -148,7 +162,7 @@ export function createMirror<T>(args: { readonly key: string; readonly schema: z
     }
     const startedAt = epoch;
     const value = update(held.value);
-    seed(value, held.at);
+    await seed(value, held.at, JSON.stringify(value));
     await deps.snapshotStore.write(key, JSON.stringify({ fetchedAt: held.at, value }));
     if (epoch !== startedAt) {
       await deps.snapshotStore.deletePrefix(key);
@@ -164,6 +178,7 @@ export function createMirror<T>(args: { readonly key: string; readonly schema: z
   };
 
   return {
+    key,
     get,
     hydrate,
     amend,
@@ -175,7 +190,7 @@ export function createMirror<T>(args: { readonly key: string; readonly schema: z
       // The next warm must fetch under the new epoch, not coalesce onto a warm that will not publish.
       inFlight = null;
     },
-    warm: async (fetch, secrets, current): Promise<MirrorWarm<T>> => {
+    warm: async (fetch, secrets, current): Promise<MirrorWarm<T, Missing>> => {
       const hit = get();
       if (hit !== null) {
         deps.addSpanEvent?.("cache.hit", { cache: key });
@@ -190,7 +205,7 @@ export function createMirror<T>(args: { readonly key: string; readonly schema: z
         deps.addSpanEvent?.("cache.warm.coalesced", { cache: key });
         return await inFlight;
       }
-      const run: Promise<MirrorWarm<T>> = warmOnce(fetch, secrets, current).finally(() => {
+      const run: Promise<MirrorWarm<T, Missing>> = warmOnce(fetch, secrets, current).finally(() => {
         if (inFlight === run) {
           inFlight = null;
         }

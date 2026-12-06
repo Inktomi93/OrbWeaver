@@ -5,7 +5,7 @@ import type { UserConnection } from "@orb/contracts/inference";
 import type { Db } from "@orb/db";
 import { userConnections } from "@orb/db";
 import type { StoredConnectionRead } from "@orb/inference";
-import type { UserConnectionId, UserId } from "@orb/kit/ids";
+import type { UserConnectionId, UserCredentialId, UserId } from "@orb/kit/ids";
 import { and, asc, eq, getTableColumns, isNull, sql } from "drizzle-orm";
 import type { StoredConnectionRow } from "../contract/stored.ts";
 import { parseStoredConnection } from "../contract/stored.ts";
@@ -51,6 +51,15 @@ export async function fetchConnectionById(db: Db, connectionId: UserConnectionId
 /** Every connection the user owns, ordered by label for a stable list. */
 export async function listOwnedConnections(db: Db, ownerId: UserId): Promise<readonly UserConnection[]> {
   const rows = await db.select(storedColumns).from(userConnections).where(eq(userConnections.ownerId, ownerId)).orderBy(asc(userConnections.label));
+  return rows.map(parseStoredConnection);
+}
+
+/** Every connection the user owns that signs in with one of their keys. */
+export async function listConnectionsOnCredential(db: Db, ownerId: UserId, credentialId: UserCredentialId): Promise<readonly UserConnection[]> {
+  const rows = await db
+    .select(storedColumns)
+    .from(userConnections)
+    .where(and(eq(userConnections.ownerId, ownerId), eq(userConnections.credentialId, credentialId)));
   return rows.map(parseStoredConnection);
 }
 

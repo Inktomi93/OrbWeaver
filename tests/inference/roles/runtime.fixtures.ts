@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { Capability, DeclaredCapability, EndpointFeatures, GenerationCapability, ProviderDef, Task } from "@orb/contracts/inference";
+import type { Capability, DeclaredCapability, GenerationCapability, ProviderDef, ProviderDefFlatInput, Task } from "@orb/contracts/inference";
 import { BUILTIN_PROVIDERS, builtinImageBaseUrl, declaredCapabilitySchema, providerDefSchema, taskDef } from "@orb/contracts/inference";
 import type { Resolved } from "@orb/inference";
 import type { UserId } from "@orb/kit/ids";
@@ -216,7 +216,8 @@ export interface WireConnectionInput<T extends Task> extends Omit<ConnectionFiel
   /** The account that funds this connection; the root's owner unless a case names another. */
   readonly owner?: UserId;
   readonly capability?: Capability;
-  readonly declaredFeatures?: EndpointFeatures;
+  /** Features as a row author writes them; the fixture mints them through the production parse. */
+  readonly declaredFeatures?: ProviderDefFlatInput["features"];
   readonly declared?: DeclaredCapability;
 }
 

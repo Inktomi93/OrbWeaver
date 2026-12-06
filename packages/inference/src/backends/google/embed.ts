@@ -166,7 +166,7 @@ async function embedInputs(req: EmbedRequest, inputs: readonly (EmbeddingInput |
     await runBatches(model, req, kept, { vectors, dimension, capability, label, scheduleTimeout: deps.scheduleTimeout, now: deps.now });
     return { vectors, model: connection.model };
   } catch (err) {
-    throw err instanceof ProviderError ? err : providerErrorFromHttp(err, label, resolvedScrubSet(connection));
+    throw err instanceof ProviderError ? err : providerErrorFromHttp(err, label, { secrets: resolvedScrubSet(connection), wire: connection.wire });
   }
 }
 
