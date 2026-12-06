@@ -18,7 +18,7 @@ import {
   worldBookTags,
 } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
-import { batchMany, fetchOwned } from "@orb/db/query";
+import { batchMany, chunkInsertRows, fetchOwned } from "@orb/db/query";
 import type { CharacterId, TagId, UserId } from "@orb/kit/ids";
 import { and, eq, inArray, notExists, sql } from "drizzle-orm";
 import type { SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
@@ -133,12 +133,16 @@ export async function restoreOwnedTags(db: Db, ownerId: UserId, values: readonly
   if (fresh.length === 0) {
     return 0;
   }
-  const inserted = await db
-    .insert(tags)
-    .values([...fresh])
-    .onConflictDoNothing({ target: [tags.ownerId, sql`lower(${tags.name})`] })
-    .returning({ id: tags.id });
-  return inserted.length;
+  let inserted = 0;
+  for (const chunk of chunkInsertRows(tags, fresh)) {
+    const landed = await db
+      .insert(tags)
+      .values(chunk)
+      .onConflictDoNothing({ target: [tags.ownerId, sql`lower(${tags.name})`] })
+      .returning({ id: tags.id });
+    inserted += landed.length;
+  }
+  return inserted;
 }
 
 /** Apply an owner-scoped partial patch; returns the updated row, or `undefined` if no owned row matched. */

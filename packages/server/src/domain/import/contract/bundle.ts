@@ -1,6 +1,7 @@
 import type { PortabilityRegistry, PortableImportOutcome, PortableKind, PortableSettingsRestoreOutcome } from "@orb/contracts/portability";
 import type { BundleImportWorkloadResult } from "@orb/contracts/workloads";
 import type { UserId } from "@orb/kit/ids";
+import type { Logger } from "#foundation/observability";
 import type { ExtractOptions, StagedArchive, ZipSource } from "#infra/storage";
 
 /** One file's bundle-import outcome, aggregated into the operator-auditable report. `kind: null` marks a
@@ -27,6 +28,8 @@ export interface BundleImportDeps {
   readonly extractArchive: (archive: BundleImportDeps["archive"], options?: ExtractOptions) => Promise<StagedArchive>;
   readonly extractOptions?: ExtractOptions;
   readonly signal: AbortSignal;
+  /** Where a file the database failed is logged with the driver's own words; the report carries only its code. */
+  readonly logger: Logger;
 }
 
 /** What {@link importStagedArchive} needs: an already-staged tree (from `extractZip` OR `stageDirectory`)
@@ -36,4 +39,6 @@ export interface StagedBundleImportDeps {
   readonly ownerId: UserId;
   readonly staged: StagedArchive;
   readonly signal: AbortSignal;
+  /** Where a file the database failed is logged with the driver's own words; the report carries only its code. */
+  readonly logger: Logger;
 }

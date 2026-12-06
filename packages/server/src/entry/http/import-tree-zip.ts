@@ -38,12 +38,11 @@ import {
   TREE_DRY_RUN_FIELD,
   TREE_DRY_RUN_VALUE,
 } from "@orb/contracts/import";
-import { PORTABILITY_ROUTES, PORTABLE_BACKUP_FORMAT_FILE, PORTABLE_BACKUP_FORMAT_VERSION, portableBackupFormatSchema } from "@orb/contracts/portability";
+import { backupFormatVerdict, PORTABILITY_ROUTES, PORTABLE_BACKUP_FORMAT_FILE, PORTABLE_BACKUP_FORMAT_VERSION } from "@orb/contracts/portability";
 import { IMPORT_TREE_MAX_FILE_BYTES, IMPORT_TREE_MAX_FILES, IMPORT_TREE_MAX_TOTAL_BYTES } from "@orb/contracts/uploads";
 import { DomainConflictError } from "@orb/kit/errors";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { UserId } from "@orb/kit/ids";
-import { parseJsonText } from "@orb/kit/json";
 import type { Context, Hono } from "hono";
 import type { UploadedFile } from "#domain/import";
 import { DEFAULT_IMPORT_STAGING_DIR, incomingPersonasOf, STAGED_BUNDLE_PREFIX, STAGED_TREE_PREFIX, stagedOwnerRoot } from "#domain/import";
@@ -321,15 +320,17 @@ type ZipOutcome =
 
 /** Refuse a backup whose format file this build cannot restore: one it cannot read, or one a newer build wrote. */
 async function assertRestorableFormat(directory: ZipDirectory, record: CentralRecord): Promise<void> {
-  const format = portableBackupFormatSchema.safeParse(parseJsonText(new TextDecoder().decode(await directory.inflate(record))));
-  if (!format.success) {
-    throw new ProfileZipRefused("damaged", `this backup's ${PORTABLE_BACKUP_FORMAT_FILE} cannot be read`);
-  }
-  if (format.data.version > PORTABLE_BACKUP_FORMAT_VERSION) {
-    throw new ProfileZipRefused(
-      "newer-backup",
-      `this backup is format ${String(format.data.version)}; this build restores up to ${String(PORTABLE_BACKUP_FORMAT_VERSION)}`,
-    );
+  const verdict = backupFormatVerdict(new TextDecoder().decode(await directory.inflate(record)));
+  switch (verdict.kind) {
+    case "restorable":
+      return;
+    case "unreadable":
+      throw new ProfileZipRefused("damaged", `this backup's ${PORTABLE_BACKUP_FORMAT_FILE} cannot be read`);
+    case "newer":
+      throw new ProfileZipRefused(
+        "newer-backup",
+        `this backup is format ${String(verdict.version)}; this build restores up to ${String(PORTABLE_BACKUP_FORMAT_VERSION)}`,
+      );
   }
 }
 

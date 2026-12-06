@@ -14,7 +14,7 @@
 
 import type { StProfileHandledEntry, TreeLayoutDeclaration } from "@orb/contracts/import";
 import { admitTreeBatch, chatDirCardCandidates, isStSecretsFile, ST_SECRETS_FILE, ST_SETTINGS_FILE, stProfileEntryDisposition } from "@orb/contracts/import";
-import { PORTABLE_DIRECTORIES, PORTABLE_IMPORT_ORDER } from "@orb/contracts/portability";
+import { PORTABLE_BACKUP_FORMAT_FILE, PORTABLE_DIRECTORIES, PORTABLE_IMPORT_ORDER } from "@orb/contracts/portability";
 import { parseJsonText } from "@orb/kit/json";
 import { slugifyHandle } from "@orb/kit/slug";
 import { z } from "zod";
@@ -173,10 +173,14 @@ function packGeneric(
   return finishPlan(packer, skipped);
 }
 
-/** Each native directory's position in the loader's dependency order; an entry outside every one sorts last. */
+/** Each native directory's position in the loader's dependency order; an entry outside every one sorts last. The
+ *  format file sorts first, so the upload the server reads its version from comes before any that writes a row. */
 const NATIVE_IMPORT_RANK: ReadonlyMap<string, number> = new Map(PORTABLE_IMPORT_ORDER.map((kind, rank) => [PORTABLE_DIRECTORIES[kind].slice(0, -1), rank]));
 
 function nativeImportRank(f: PlannedFile): number {
+  if (f.path === PORTABLE_BACKUP_FORMAT_FILE) {
+    return -1;
+  }
   return NATIVE_IMPORT_RANK.get(f.segments[0] ?? "") ?? PORTABLE_IMPORT_ORDER.length;
 }
 

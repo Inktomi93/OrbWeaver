@@ -10,6 +10,7 @@ import {
   portableBackupFormatSchema,
   portableExportReportSchema,
 } from "@orb/contracts/portability";
+import type { LogLevel } from "@orb/contracts/settings";
 import type { BundleImportWorkloadResult } from "@orb/contracts/workloads";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { ModelId, WorkloadId } from "@orb/kit/ids";
@@ -32,6 +33,8 @@ export interface SignedInBoxOptions {
   readonly providerFetch?: typeof fetch;
   /** The key the box seals provider credentials with; a box without one refuses to store a credential. */
   readonly secretBoxKey?: Buffer;
+  /** The root logger's level, for a case that reads what the box logged; the harness default logs nothing. */
+  readonly logLevel?: LogLevel;
 }
 
 /** A local-auth box with no background jobs, after its owner's first-login seed has settled. */
@@ -45,6 +48,7 @@ export async function signedInBox(options: SignedInBoxOptions = {}): Promise<Ser
       ...(options.ids === undefined ? {} : { ids: options.ids }),
       ...(options.providerFetch === undefined ? {} : { providerFetch: options.providerFetch }),
       ...(options.secretBoxKey === undefined ? {} : { secretBoxKey: options.secretBoxKey }),
+      ...(options.logLevel === undefined ? {} : { logLevel: options.logLevel }),
     }),
   );
   const response = await root.http.request(SIGNED_IN_ROUTE, { headers: { [CSRF_HEADER]: "1" } });
@@ -98,11 +102,15 @@ export async function readLibraryExport(root: ServerTestHarness, kinds?: readonl
   }
 }
 
-/** Upload the bundle and run its import workload to the end; the workload's own status and its whole tally. */
-export async function restoreBundleTally(
-  root: ServerTestHarness,
-  bundle: Uint8Array,
-): Promise<{ readonly status: string } & Partial<Pick<BundleImportWorkloadResult, "imported" | "inLibrary" | "skipped" | "failed">>> {
+/** A finished restore as its workload row stores it: the status, the stored failure, and the result when it has one. */
+export interface BundleRestoreRun {
+  readonly status: string;
+  readonly error: string | null;
+  readonly result: BundleImportWorkloadResult | null;
+}
+
+/** Upload the bundle through the bundle route and run its import workload to the end. */
+export async function restoreBundleRun(root: ServerTestHarness, bundle: Uint8Array): Promise<BundleRestoreRun> {
   const response = await root.http.request(PORTABILITY_ROUTES.importBundle, { method: "POST", headers: { [CSRF_HEADER]: "1" }, body: Uint8Array.from(bundle) });
   if (response.status !== HTTP_STATUS.accepted) {
     throw new Error(`the bundle upload answered ${response.status}`);
@@ -117,10 +125,16 @@ export async function restoreBundleTally(
   if (row.kind !== "import-bundle" || row.poison) {
     throw new Error("the bundle upload left no typed import-bundle workload");
   }
-  const result = row.result;
-  return result === null
-    ? { status: row.status }
-    : { status: row.status, imported: result.imported, inLibrary: result.inLibrary, skipped: result.skipped, failed: result.failed };
+  return { status: row.status, error: row.error, result: row.result };
+}
+
+/** Upload the bundle and run its import workload to the end; the workload's own status and its whole tally. */
+export async function restoreBundleTally(
+  root: ServerTestHarness,
+  bundle: Uint8Array,
+): Promise<{ readonly status: string } & Partial<Pick<BundleImportWorkloadResult, "imported" | "inLibrary" | "skipped" | "failed">>> {
+  const { status, result } = await restoreBundleRun(root, bundle);
+  return result === null ? { status } : { status, imported: result.imported, inLibrary: result.inLibrary, skipped: result.skipped, failed: result.failed };
 }
 
 /** Upload the bundle and run its import workload to the end; the workload's own status and its skip and failure tallies. */

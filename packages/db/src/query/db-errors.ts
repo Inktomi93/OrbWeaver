@@ -92,7 +92,8 @@ export function isConstraintViolation(err: unknown): ConstraintViolation | undef
 }
 
 /** Whether SQLite itself reported a failure anywhere in `err`'s cause chain: a statement the database refused or could
- *  not run, as opposed to a refusal a caller raised above it. */
+ *  not run. A caller's own error that wraps such a failure as its cause classifies too, since the storage failure is
+ *  still what stopped it; a refusal raised with no driver error beneath it does not. */
 export function isDatabaseFailure(err: unknown): boolean {
   for (const level of causeChain(err)) {
     if (level instanceof DbDriverError) {
