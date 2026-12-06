@@ -100,6 +100,23 @@ test.for(CASES)(
   },
 );
 
+/** Google's live answer to a request naming a `cachedContents` id that does not exist: a 403 with no `ErrorInfo`. */
+const MISSING_CACHE_BODY = { error: { code: HTTP_STATUS.forbidden, message: "CachedContent not found (or permission denied)", status: "PERMISSION_DENIED" } };
+
+test("a Google 403 about a resource fails as a refusal and leaves the key alone, while the bad-key 400 still strikes it", async () => {
+  const embedAnswered = async (body: unknown, status: number): Promise<{ readonly kind: string; readonly status: unknown; readonly struck: boolean }> => {
+    await using root = await createRuntimeRoot({ providerFetch: () => Promise.resolve(Response.json(body, { status })) });
+    const connection = await wireConnection(root, { task: "embed", providerId: GOOGLE, model: GOOGLE_MODEL, capability: EMBEDDING, key: RUNTIME_KEY });
+    const settled = await settledProviderError(() => root.app.runtime.executor.embed({ signal: new AbortController().signal, connection, input: "a memory" }));
+    const [credential] = await (await root.internalCallerFor(root.ownerId)).credentials.list();
+    const error = present(settled.error);
+    return { kind: error.kind, status: error.apiErrorStatus, struck: credential?.revokedReason === "auth_failed" };
+  };
+
+  expect(await embedAnswered(MISSING_CACHE_BODY, HTTP_STATUS.forbidden)).toEqual({ kind: "invalid", status: HTTP_STATUS.forbidden, struck: false });
+  expect(await embedAnswered(KEY_INVALID_BODY, HTTP_STATUS.badRequest)).toEqual({ kind: "auth_failed", status: HTTP_STATUS.badRequest, struck: true });
+});
+
 test.for(CASES)("a $providerId model list answered 400 with $answer says the key was refused: $struck", async ({ providerId, body, struck }) => {
   await using root = await createRuntimeRoot({ providerFetch: answering(body) });
   const listing = await root.services.connection.draftCatalogModels({

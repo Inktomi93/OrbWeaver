@@ -18,7 +18,13 @@ export const BUILTIN_PROVIDER_ROWS = [
     auth: "apiKey",
     baseUrl: "https://generativelanguage.googleapis.com/v1beta",
     apis: ["google-generative-ai"],
-    features: { diagnostics: "google", structuredMode: "gemini-schema" },
+    features: {
+      diagnostics: "google",
+      structuredMode: "gemini-schema",
+      // A bad key answers 400 with the `ErrorInfo` reason `API_KEY_INVALID`. A 403 PERMISSION_DENIED with no reason is
+      // about a resource, such as an expired `cachedContents` id or a missing file (docs/law/google-gemini-api-surface.md).
+      forbiddenIsNotCredentialVerdict: true,
+    },
     catalog: "url",
     metered: true,
     docsUrl: "https://ai.google.dev/gemini-api/docs",
