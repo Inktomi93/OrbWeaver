@@ -53,6 +53,25 @@ export const modelCatalogEntrySchema = z
       .strip()
       .nullable()
       .optional(),
+    /** The router's per-model endpoint list: the URL it was read from, and what each upstream the router may send this
+     *  model to states for itself. Absent ⇒ that list was not read, so only the model-level row speaks; no endpoints ⇒ it
+     *  was read and named none. */
+    upstreams: z
+      .object({
+        url: z.url(),
+        endpoints: z.array(
+          z
+            .object({
+              supportedParameters: z.array(z.string()),
+              /** Which `tool_choice` forms this upstream honours; absent ⇒ it states none. */
+              toolChoice: z.object({ required: z.boolean(), named: z.boolean(), none: z.boolean() }).strip().optional(),
+              implicitCaching: z.boolean().optional(),
+            })
+            .strip(),
+        ),
+      })
+      .strip()
+      .optional(),
     /** The catalog id whose MODEL facts this row shares, when the catalog itself says so: a floating alias's named
      *  target, or the base id a variant suffix (`:batch`) shares a canonical slug with. The capability rows match
      *  on it; the row's own advertised fields still describe the row. Absent ⇒ the id is its own model. */

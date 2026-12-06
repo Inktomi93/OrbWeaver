@@ -954,7 +954,11 @@ const TEST_CONSTANT_HOMES = {
   "packages/inference/src/catalog/google.ts":
     "fetchGoogleModels: the native Google list read its suite drives over a scripted page, whose per-row skip report no inference door forwards",
   "packages/inference/src/catalog/openrouter.ts":
-    "fetchOpenRouterCatalog: the keyless catalog read its suite drives over a scripted list, whose per-row skip report no inference door forwards",
+    "fetchOpenRouterCatalog and fetchOpenRouterUpstreams: the keyless catalog read and one model's per-upstream list, which its suites drive over scripted and recorded lists, whose per-row skip report and upstream list no inference door forwards",
+  "packages/inference/src/capability/sources/advertised/openrouter.ts":
+    "advertisedFromOpenRouter: the advertised tier's own statement over a catalog row and its upstream list, which its unit suite drives over recorded router answers. The door's leaves show only the folded value, and a curated row states the same refused tool-choice forms for Sonnet 5.5, so the door cannot pin this tier's statement",
+  "packages/inference/src/backends/http/fetch-json.ts":
+    "SERVER_READ_TIMEOUT_MS: the deadline of a read that loads nothing, whose window the upstream-list suite fires to end a list that does not answer",
   "packages/inference/src/catalog/endpoint.ts":
     "fetchEndpointModels: the hosted and llama.cpp list read its suite drives over a scripted list, whose per-row unknown-modality report no inference door forwards",
   "packages/inference/src/capability/sources/curated/anthropic.ts":

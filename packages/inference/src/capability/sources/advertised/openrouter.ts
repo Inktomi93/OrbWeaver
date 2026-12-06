@@ -7,8 +7,17 @@
 // where OR forwards `text.verbosity` upstream. The list cannot tell the two apart, so the knob stays a curated/measured
 // statement only. The sampling NAMES are advertised-tier evidence, never the last word: a dated measured row
 // outranks them where OR strips upstream what it lists (opus-5 / opus-4.8, `../measured/openrouter.ts`).
+//
+// The model-level row states the UNION of its upstreams, and a turn may land on any of them. Where the per-upstream list
+// was read, a fact the router does not route on is stated only as far as every upstream states it: the sampling knobs,
+// the parallel switch, the forced and `none` tool-choice forms, and implicit caching. Three facts keep the union, because
+// the router sends a request that uses them only to an upstream that takes them: `tools` and a structured
+// `response_format` (provider-selection docs, "Default parameter preferences"), and the output cap (a set `max_tokens`
+// "will only route to providers that support a response of that length"). A forced form is stated only as refused,
+// so the list narrows a curated statement and never widens one. No upstream pin is read (decision 2 of the model-facts
+// plan), so a route that pins one still folds every upstream.
 
-import type { EffortLevel, ModelCatalogEntry, ReasoningCapability, RerankCapability, SamplingCapability } from "@orb/contracts/inference";
+import type { AttemptCite, EffortLevel, ModelCatalogEntry, ReasoningCapability, RerankCapability, SamplingCapability } from "@orb/contracts/inference";
 import { EFFORT_LEVELS, generationInputOf, parseModalities, TOOLS_PARAMETER } from "@orb/contracts/inference";
 import type { AdvertisedStatement, GenerationPatch, Stated } from "#src/contract/capability.ts";
 
@@ -22,6 +31,58 @@ const TOP_A_RANGE = { min: 0, max: 1 };
 const MIN_OUTPUT = 1;
 /** The `supported_parameters` member that says a model takes the parallel tool-call switch. */
 const PARALLEL_TOOL_CALLS_PARAMETER = "parallel_tool_calls";
+/** The `supported_parameters` member without which an upstream ignores every `tool_choice` form. */
+const TOOL_CHOICE_PARAMETER = "tool_choice";
+const STRUCTURED_OUTPUTS_PARAMETER = "structured_outputs";
+
+type UpstreamList = NonNullable<ModelCatalogEntry["upstreams"]>;
+type Upstream = UpstreamList["endpoints"][number];
+
+/** The cite on the facts the provider list decided, worded for the explain pane, at the URL the list was read from. */
+function upstreamsCite(model: string, read: UpstreamList, named: boolean): AttemptCite {
+  const list = `OpenRouter's list of providers for ${model} (${read.url})`;
+  return {
+    cite: named ? `${list}: a setting counts only where every provider takes it` : `${list} names no provider, so the model's own settings stand`,
+  };
+}
+
+/** The upstreams the per-model list named, or `undefined` when it was not read or named none. */
+function listedUpstreams(entry: ModelCatalogEntry): readonly [Upstream, ...Upstream[]] | undefined {
+  const [first, ...rest] = entry.upstreams?.endpoints ?? [];
+  return first === undefined ? undefined : [first, ...rest];
+}
+
+/** The parameters every upstream takes. */
+function everyUpstreamTakes(upstreams: readonly [Upstream, ...Upstream[]]): ReadonlySet<string> {
+  const [first, ...rest] = upstreams;
+  return new Set(first.supportedParameters.filter((parameter) => rest.every((upstream) => upstream.supportedParameters.includes(parameter))));
+}
+
+/** The tool facts of the upstreams a tool request can reach: the parallel switch where every one takes it, and each
+ *  forced or `none` form some one refuses, stated `false`. An upstream that takes no `tool_choice` refuses every form;
+ *  one that states no forms states nothing. With no upstream listing tools, no upstream vouches for the parallel switch. */
+function toolFactsOf(upstreams: readonly Upstream[]): NonNullable<GenerationPatch["tools"]> {
+  const reachable = upstreams.filter((upstream) => upstream.supportedParameters.includes(TOOLS_PARAMETER));
+  if (reachable.length === 0) {
+    return { parallel: false };
+  }
+  const refuses = (form: "required" | "named" | "none"): boolean =>
+    reachable.some((upstream) => !upstream.supportedParameters.includes(TOOL_CHOICE_PARAMETER) || upstream.toolChoice?.[form] === false);
+  return {
+    parallel: reachable.every((upstream) => upstream.supportedParameters.includes(PARALLEL_TOOL_CALLS_PARAMETER)),
+    ...(refuses("required") ? { requiredChoice: false } : {}),
+    ...(refuses("named") ? { namedChoice: false } : {}),
+    ...(refuses("none") ? { noneChoice: false } : {}),
+  };
+}
+
+/** Implicit caching where every upstream states it alike, else unstated. */
+function implicitCachingOf(upstreams: readonly Upstream[]): boolean | undefined {
+  if (upstreams.some((upstream) => upstream.implicitCaching === false)) {
+    return false;
+  }
+  return upstreams.every((upstream) => upstream.implicitCaching === true) ? true : undefined;
+}
 
 /** Whether a catalog's effort word is one of the model effort levels (`EFFORT_LEVELS`). A server's thinking descriptor also
  *  states `true`/`false`, which are switches, never levels. */
@@ -60,9 +121,11 @@ function reasoningFromOr(reasoning: NonNullable<ModelCatalogEntry["reasoning"]>)
 /** A cold/empty `supported` set yields the permissive baseline (temperature + top_p). The names are OpenRouter's
  *  `supported_parameters`, which LiteRouter's list states in the same vocabulary. */
 export function samplingFromOr(supported: ReadonlySet<string>): SamplingCapability {
-  if (supported.size === 0) {
-    return { temperature: TEMP_RANGE, topP: TOP_P_RANGE };
-  }
+  return supported.size === 0 ? { temperature: TEMP_RANGE, topP: TOP_P_RANGE } : listedKnobs(supported);
+}
+
+/** The knobs a parameter list names, and no others: an empty list names none. */
+function listedKnobs(supported: ReadonlySet<string>): SamplingCapability {
   return {
     ...(supported.has("temperature") ? { temperature: TEMP_RANGE } : {}),
     ...(supported.has("top_p") ? { topP: TOP_P_RANGE } : {}),
@@ -109,7 +172,7 @@ export function advertisedFromOpenRouter(entry: ModelCatalogEntry): AdvertisedSt
 }
 
 function advertisedGenerationFromOpenRouter(entry: ModelCatalogEntry): Stated<GenerationPatch> {
-  const supported = new Set(entry.supportedParameters);
+  const upstreams = listedUpstreams(entry);
   const input = parseModalities(entry.inputModalities);
   const output = parseModalities(entry.outputModalities);
   // A word the parser does not know is dropped; the members it kept are the catalog's own statement. Only the `text`
@@ -118,36 +181,62 @@ function advertisedGenerationFromOpenRouter(entry: ModelCatalogEntry): Stated<Ge
   const inputModalities = statedInput.length > 0 ? statedInput : ["text" as const];
   const outputModalities = output.modalities.length > 0 ? [...output.modalities] : ["text" as const];
   const cap = outputCapOf(entry);
+  const routed = new Set(entry.supportedParameters);
+  const patch = generationPatchOf(entry, { routed, sampling: samplingFromOr(routed), inputModalities, outputModalities, cap });
+  const guesses = statedInput.length === 0 ? [{ keys: ["input"], member: "text" } as const] : [];
+  if (entry.upstreams === undefined) {
+    return { patch, guesses };
+  }
+  // The provider list was read, so the facts it decides are stated apart, with its cite, and only those.
+  const { sampling: _modelSampling, tools: _modelTools, ...rest } = patch;
+  const decided = upstreams === undefined ? { sampling: patch.sampling } : upstreamFacts(patch, upstreams);
   return {
-    patch: generationPatchOf(entry, { supported, inputModalities, outputModalities, cap }),
-    guesses: statedInput.length === 0 ? [{ keys: ["input"], member: "text" }] : [],
+    patch: { ...rest, ...(patch.tools === undefined || "tools" in decided ? {} : { tools: patch.tools }) },
+    guesses,
+    cited: { patch: decided, cite: upstreamsCite(entry.id, entry.upstreams, upstreams !== undefined) },
+  };
+}
+
+/** The facts the provider list decides: the knobs every provider takes (none, never the cold-row baseline, where they
+ *  share none), the tool facts of the providers a tool request reaches, on a model that takes tools, and implicit
+ *  caching. */
+function upstreamFacts(patch: GenerationPatch, upstreams: readonly [Upstream, ...Upstream[]]): GenerationPatch {
+  const implicit = implicitCachingOf(upstreams);
+  return {
+    sampling: listedKnobs(everyUpstreamTakes(upstreams)),
+    ...(patch.tools === undefined ? {} : { tools: toolFactsOf(upstreams) }),
+    ...(implicit === undefined ? {} : { turns: { providerImplicitPromptCache: implicit } }),
   };
 }
 
 function generationPatchOf(
   entry: ModelCatalogEntry,
   {
-    supported,
+    routed,
+    sampling,
     inputModalities,
     outputModalities,
     cap,
   }: {
-    readonly supported: ReadonlySet<string>;
+    /** The model row's parameters, what some upstream takes: the router sends a request that uses tools or a structured
+     *  format only where it is taken. */
+    readonly routed: ReadonlySet<string>;
+    readonly sampling: SamplingCapability;
     readonly inputModalities: NonNullable<GenerationPatch["input"]>;
     readonly outputModalities: NonNullable<NonNullable<GenerationPatch["output"]>["modalities"]>;
     readonly cap: number | undefined;
   },
 ): GenerationPatch {
   return {
-    sampling: samplingFromOr(supported),
+    sampling,
     ...(entry.reasoning !== null && entry.reasoning !== undefined ? { reasoning: reasoningFromOr(entry.reasoning) } : {}),
     input: inputModalities,
     // Most tool models list no `parallel_tool_calls`, and the cell cannot say "unknown", so parallel calls are claimed
-    // only where the list names the switch.
-    ...(supported.has(TOOLS_PARAMETER) ? { tools: { parallel: supported.has(PARALLEL_TOOL_CALLS_PARAMETER) } } : {}),
+    // only where the list names the switch. Where the upstream list was read, its tool facts replace this cell.
+    ...(routed.has(TOOLS_PARAMETER) ? { tools: { parallel: routed.has(PARALLEL_TOOL_CALLS_PARAMETER) } } : {}),
     output: {
       ...(cap === undefined ? {} : { maxTokens: { min: MIN_OUTPUT, max: cap } }),
-      ...(supported.has("structured_outputs") ? { structured: ["schema"] } : {}),
+      ...(routed.has(STRUCTURED_OUTPUTS_PARAMETER) ? { structured: ["schema"] } : {}),
       modalities: outputModalities,
     },
     ...(entry.contextLength !== null ? { context: { window: entry.contextLength } } : {}),

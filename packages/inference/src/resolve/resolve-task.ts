@@ -319,7 +319,8 @@ async function warmFor(
     return;
   }
   if (reader === "openrouter") {
-    await ctx.warmOpenRouter(signal);
+    // A full warm also reads which upstreams serve the model, because the model-level row states their union.
+    await ctx.warmOpenRouter(signal, reach === "full" ? connection.model : undefined);
     return;
   }
   await ctx.warmEndpoint(connection, provider, credential.secret, { modelProbes: reach === "full", signal });

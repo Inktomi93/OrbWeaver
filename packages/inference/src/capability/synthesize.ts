@@ -44,7 +44,7 @@ const LADDER_PLACES = {
 /** The fold applies the lowest tier first, so a higher tier overrides it: the reverse of the ladder. */
 const FOLD_ORDER: readonly FoldTier[] = EVIDENCE_TIERS.flatMap((tier): readonly FoldTier[] => LADDER_PLACES[tier]).toReversed();
 
-/** The generation leaves a model list never states, so its silence is no miss about them. */
+/** The generation leaves a model list's row never states, so a missing row is no miss about them. */
 const CATALOG_SILENT_GENERATION = [["turns"]] as const;
 
 /** The sibling-route tier is generation-only: an embedding or rerank leaf is hashed into a persisted generation id, so a
@@ -63,9 +63,9 @@ interface TierPatch<P> extends PatchStatement {
   readonly patch: P;
 }
 
-/** One kind's patches per tier: `curated` and `measured` hold rows, `advertised` one patch, and `declared` the
- *  connection's own patches, lowest first. The record type fails `tsc` when a tier joins the ladder without a source
- *  here. */
+/** One kind's patches per tier: `curated` and `measured` hold rows, `advertised` the list's patch then the patch a second
+ *  list of the same source decided under that list's cite, and `declared` the connection's own patches, lowest first.
+ *  The record type fails `tsc` when a tier joins the ladder without a source here. */
 function patchesByTier<P extends object>(
   evidence: Evidence,
   armOf: (row: CapabilityOverride) => P | undefined,
@@ -83,7 +83,13 @@ function patchesByTier<P extends object>(
   return {
     declared: declared.flatMap(uncited),
     measured: (evidence.measured ?? []).flatMap(cited),
-    advertised: advertised === undefined ? [] : [{ patch: advertised.patch, guesses: advertised.guesses }],
+    advertised:
+      advertised === undefined
+        ? []
+        : [
+            { patch: advertised.patch, guesses: advertised.guesses },
+            ...(advertised.cited === undefined ? [] : [{ patch: advertised.cited.patch, cite: advertised.cited.cite }]),
+          ],
     curated: (evidence.curated ?? []).flatMap(cited),
   };
 }
