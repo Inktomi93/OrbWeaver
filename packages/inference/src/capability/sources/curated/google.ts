@@ -514,23 +514,24 @@ export const googleRows = [
     },
   },
   // A conversation that ends on a model turn: continued by the older ids, refused by the newer ones, the same split on
-  // the native API, Google's OpenAI-compatible layer and OpenRouter.
+  // the native API, Google's OpenAI-compatible layer and OpenRouter. `gemini-3.5-flash` and `gemini-3.7-flash` are
+  // served by 3.6 and 3.8 Flash, so they take those models' answer.
   {
-    match: { model: "^(google/|models/)?gemini-(3-flash-preview|3[-.]1-flash-lite|3[-.]5-flash)$" },
+    match: { model: "^(google/|models/)?gemini-(3-flash-preview|3[-.]1-flash-lite)$" },
     generation: { turns: { assistantPrefill: true } },
     evidence: {
       tier: "curated",
-      dated: "2026-10-03",
-      cite: "scripts/probes/hosted-families/RESULTS.md, case c5 (assistant tail 'A B C D E'): CONTINUES on gemini-3-flash-preview, 3.1-flash-lite and 3.5-flash through native generateContent, the OpenAI-compatible layer and OpenRouter. Earlier, native 3-flash-preview took the final model prefix 'The secret word is' and returned only ' ORBIT.' under an exact-response prompt (2026-09-30)",
+      dated: "2026-12-06",
+      cite: "scripts/probes/hosted-families/RESULTS.md, case c5 (assistant tail 'A B C D E'): CONTINUES on gemini-3-flash-preview and 3.1-flash-lite through native generateContent, the OpenAI-compatible layer and OpenRouter; docs/law/google-gemini-api-surface.md probe: both still continue the model turn with 200 on native generateContent",
     },
   },
   {
-    match: { model: "^(google/|models/)?gemini-(3[-.]5-flash-lite|3[-.][678]-flash)$" },
+    match: { model: "^(google/|models/)?gemini-(3[-.]5-flash-lite|3[-.][5-8]-flash|4-(?!live)[a-z]+)$" },
     generation: { turns: { assistantPrefill: false } },
     evidence: {
       tier: "curated",
-      dated: "2026-10-03",
-      cite: "scripts/probes/hosted-families/RESULTS.md, case c5: 400 'Requests ending with a model turn are not supported.' on gemini-3.5-flash-lite, 3.6-flash, 3.7-flash and 3.8-flash through native generateContent, the OpenAI-compatible layer and OpenRouter",
+      dated: "2026-12-06",
+      cite: "scripts/probes/hosted-families/RESULTS.md, case c5: 400 'Requests ending with a model turn are not supported.' on gemini-3.5-flash-lite, 3.6-flash, 3.7-flash and 3.8-flash through native generateContent, the OpenAI-compatible layer and OpenRouter. docs/law/google-gemini-api-surface.md probe: the same 400 on gemini-4-hydrogen and on gemini-3.5-flash, whose replies report modelVersion gemini-3.6-flash",
     },
   },
   {
