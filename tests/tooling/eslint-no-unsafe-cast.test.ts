@@ -352,6 +352,27 @@ test.for([
     found: "contract, row or branded",
   },
   {
+    name: "a platform global named as a local table of contracts under a string index",
+    source: 'interface Holder { readonly [key: string]: ProbeView }\nexport const a = Reflect.get(globalThis, "probeGlobal") as Holder;',
+    found: "contract, row or branded",
+  },
+  {
+    name: "a platform global named as a local table of brands under a string index",
+    source: 'type Holder = { readonly [key: string]: ProbeId };\nexport const a = Reflect.get(globalThis, "probeGlobal") as Holder;',
+    found: "contract, row or branded",
+  },
+  {
+    name: "a platform global named as a local list-like of rows under a number index",
+    source:
+      'interface Holder { readonly [index: number]: ProbeRow; readonly length: number }\nexport const a = Reflect.get(globalThis, "probeGlobal") as Holder;',
+    found: "contract, row or branded",
+  },
+  {
+    name: "a platform global named as a local shape whose method takes a contract",
+    source: 'interface Sink { write(view: ProbeView): void }\nexport const a = Reflect.get(globalThis, "probeGlobal") as Sink;',
+    found: "contract, row or branded",
+  },
+  {
     name: "an object literal under a computed key, whose type is an index signature of strings, named as a shape",
     source: 'declare const key: string;\nexport const a = { [key]: "x" } as Shape;',
     found: "named as an object type",
@@ -371,7 +392,7 @@ test.for([
   {
     name: "a platform global named as a local shape of platform members only",
     source:
-      'interface LocalNode { readonly name: string; readonly parent: LocalNode | null; readonly bytes: ArrayLike<number>; read(): Promise<string> }\nexport const a = Reflect.get(globalThis, "probeGlobal") as LocalNode;',
+      'interface LocalNode { readonly [key: string]: unknown; readonly name: string; readonly parent: LocalNode | null; readonly bytes: ArrayLike<number>; read(): Promise<string>; write(text: string, into: LocalNode): void }\nexport const a = Reflect.get(globalThis, "probeGlobal") as LocalNode;',
     found: null,
   },
   {

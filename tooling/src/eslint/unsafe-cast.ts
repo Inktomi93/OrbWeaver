@@ -436,8 +436,8 @@ const copiedFromContractOrRow = (property: ts.Symbol, file: ts.SourceFile): bool
 
 // Whether a type a stand-in's cast names is, or wraps, another file's contract, a row or a brand: itself, an arm of its
 // union or intersection, its element, or, for a shape the asserting file declares, a member it copies from one, a
-// member's type or what its call and construct signatures return. A wrapper declared here would otherwise pass the cast
-// the wrapped type fails. A platform or library type ends the walk: it is the supplier's own. A contracts module's own
+// member's type, an index signature's value, or what its call and construct signatures take and return. A wrapper
+// declared here would otherwise pass the cast the wrapped type fails. A platform or library type ends the walk: it is the supplier's own. A contracts module's own
 // shapes are judged by `standInReason`.
 function wrapsForeign(judge: Judge, type: ts.Type, file: ts.SourceFile, seen = new Set<ts.Type>()): boolean {
   const { checker, isBrand } = judge;
@@ -465,8 +465,12 @@ function wrapsForeign(judge: Judge, type: ts.Type, file: ts.SourceFile, seen = n
     return false;
   }
   const signatures = [...type.getCallSignatures(), ...type.getConstructSignatures()];
+  const parameters = signatures.flatMap((signature) => signature.getParameters());
   return (
-    properties.some((property) => inner(checker.getTypeOfSymbolAtLocation(property, file))) || signatures.some((signature) => inner(signature.getReturnType()))
+    properties.some((property) => inner(checker.getTypeOfSymbolAtLocation(property, file))) ||
+    checker.getIndexInfosOfType(type).some((info) => inner(info.type)) ||
+    signatures.some((signature) => inner(signature.getReturnType())) ||
+    parameters.some((parameter) => inner(checker.getTypeOfSymbolAtLocation(parameter, file)))
   );
 }
 
