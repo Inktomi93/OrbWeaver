@@ -12,7 +12,7 @@ One table per axis group, current Claude models as rows. Each vendor cell carrie
 
 | Tag | Source |
 | - | - |
-| SDK | `@ai-sdk/anthropic` at the pin in `pnpm-workspace.yaml`: the `languageModelDefinitions` table and the request builder in its `dist/index.js` |
+| SDK | `@ai-sdk/anthropic` at the pin in `pnpm-workspace.yaml`: the `languageModelDefinitions` table and the request builder in its published bundle |
 | DOCS | `https://platform.claude.com/docs/en` plus the path given |
 | LIST | Anthropic `GET /v1/models` with the operator probe key; for the OpenRouter route, OpenRouter `GET /api/v1/models` and `GET /api/v1/models/<id>/endpoints` |
 | PROBE | A live call; the request id is in "Probe capture" below or in the capture of the two surface docs |
@@ -87,7 +87,7 @@ Ours, every model and route: `tools.parallel: true` (`anthropic.ts:117-119`), `n
 | - | - | - | - |
 | Opus 5.5 | 400 (PROBE, DOCS, SDK `forcedToolUse: false`) | MATCH `requiredChoice: false`, `namedChoice: false` (`anthropic.ts:217-244`) | MATCH (curated row and the list) |
 | Sonnet 5.5 | 400 (DOCS, SDK) | MATCH (`anthropic.ts:393-418`) | MATCH |
-| Fable 5.1, Mythos 5.1 | 400 (PROBE on Fable 5.1, DOCS, SDK) | MATCH (`anthropic.ts:540-563`) | MATCH |
+| Fable 5.1, Mythos 5.1 | 400 (DOCS, SDK, PROBE on Fable 5.1) | MATCH (`anthropic.ts:540-563`) | MATCH |
 | Fable 5.2 | 400 (PROBE, DOCS, SDK) | WRONG: accepted; the 5.1 row's `(?![0-9])` anchor excludes 5.2 | MATCH: the list states `required: false`, `function: false` on every upstream |
 | Mythos 5.2 | 400 (DOCS) | WRONG: accepted | not checked: no endpoints listed |
 | Haiku 5.5 | 200 with a `tool_use` block (PROBE) | MATCH (accepted) | WRONG: the list states `required: false`, `function: false` on every upstream, and the advertised tier narrows to refused; `required` and a named function answer 200 through OpenRouter pinned to Anthropic (PROBE) |
