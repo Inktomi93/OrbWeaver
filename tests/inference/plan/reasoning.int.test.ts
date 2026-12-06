@@ -265,6 +265,27 @@ for (const [channel, drive] of Object.entries(SPELLING_CASES)) {
   });
 }
 
+test("a thinking display the route's reasoning field cannot carry is dropped by name, and a route that carries it sends it", async () => {
+  await using root = await createRuntimeRoot();
+  const adaptive: GenerationCapability["reasoning"] = {
+    mode: "adaptive",
+    enabled: true,
+    effortLevels: ["low", "medium", "high"],
+    displayModes: ["summarized", "omitted"],
+  };
+  const ask: UserIntent = { effort: "medium", thinkingDisplay: "omitted" };
+  // One model's capability on two servers: the effort word has no display field, the Messages thinking block has one.
+  const effortWord = await planRoute(root, { providerId: "vllm", capability: { reasoning: adaptive } });
+  const dropped = first("chat-completions", effortWord, ask);
+  expect(dropped.warnings).toContainEqual({ code: WARNING_CODE.displayDropped, message: expect.stringMatching(/\S/u) });
+  const messages = await planRoute(root, { providerId: "anthropic", model: "claude-opus-4-5-20251101", capability: { reasoning: adaptive } });
+  const carried = first("anthropic-messages", messages, ask);
+  expect(carried.option.spelling).toMatchObject({ thinking: { type: "adaptive", display: "omitted" } });
+  expect(codes(carried)).not.toContain(WARNING_CODE.displayDropped);
+  // The control: a turn that asks no display is told nothing on the route that has no field for one.
+  expect(codes(first("chat-completions", effortWord, { effort: "medium" }))).not.toContain(WARNING_CODE.displayDropped);
+});
+
 test("a mandatory model offers no off fallback, and a demanded off is the only candidate", async () => {
   await using root = await createRuntimeRoot();
   const mandatory = await planRoute(root, { providerId: "vllm", capability: { reasoning: { ...EFFORT_REASONING, mandatory: true } } });

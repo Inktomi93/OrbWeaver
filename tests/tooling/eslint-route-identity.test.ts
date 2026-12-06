@@ -62,6 +62,10 @@ async function findings(path: string, body: string): Promise<number> {
 test.for([
   ["a wire compared with a literal", 'export const f = (): boolean => route.wire === "anthropic";'],
   ["a narrowed wire", 'export const f = (): boolean => narrowed !== "google";'],
+  [
+    "a named type derived from the wire",
+    'type HistoryWire = Exclude<Wire, "agent-sdk">;\ndeclare const history: HistoryWire;\nexport const f = (): boolean => history === "google";',
+  ],
   ["an api compared with a literal", 'export const f = (): boolean => route.api === "responses";'],
   ["a dialect comparison", 'export const f = (): boolean => route.dialect === "openrouter";'],
   ["a provider id against a module constant", "export const f = (): boolean => route.provider === ANTHROPIC;"],
@@ -92,6 +96,14 @@ test.for([
   ["a provider id compared with another route's", "export const f = (): boolean => route.provider === other.provider;"],
   ["a presence test on the api", "export const f = (): boolean => route.api === null;"],
   ["an openrouter literal that is no dialect", 'export const f = (reader: "openrouter" | "none"): boolean => reader === "openrouter";'],
+  [
+    "a route feature whose members a dialect shares",
+    'import type { ImageSpelling } from "@orb/contracts/inference";\nexport const f = (s: ImageSpelling): boolean => s !== "openai" && s === "openrouter";',
+  ],
+  [
+    "a catalog reader narrowed to the router",
+    'import type { CatalogReader } from "@orb/contracts/inference";\nexport const f = (reader: CatalogReader): boolean => reader === "openrouter";',
+  ],
 ] as const)("the planner scope passes %s", async ([, body]) => {
   expect(await findings(PLANNER, body)).toBe(0);
 });

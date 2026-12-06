@@ -580,7 +580,8 @@ function offering<C, R extends Resolved>(resolved: R, carrying: readonly C[], ch
   return { ...resolved, routes };
 }
 
-/** A pinned `resolved` carrying its row's other carrying routes, in row order. None is no offer, so it carries none. */
+/** A pinned `resolved` carrying its row's carrying routes of other apis, in row order. None is no offer, so it carries
+ *  none. */
 function unpinning<R extends Resolved>(resolved: R, others: readonly OfferedRoute[]): R {
   const [first, ...rest] = others;
   if (first === undefined) {
@@ -810,15 +811,17 @@ async function resolveTaskFold<T extends Task>(
   // On `auto`, every route that serves the task and meets its requirement is offered, in row order, and each turn is
   // composed on them in that order (`route/select.ts`); the trigger is the TASK'S requirement, whatever it names — a
   // missing tool surface, a window, an input modality. With none carrying, the first route stands and the requirement
-  // verdict says why. A PINNED api sends on its own route only: the user asked for it. Its row's other carrying routes
-  // fold too, never to send on, only so a turn the pin cannot compose can say whether `auto` would carry it. A kind no
-  // chat api reaches has one route, the one serving its task. Each candidate folds its own record, so the explanation
-  // reads the attempts of the route the resolved fields describe and never another's.
+  // verdict says why. A PINNED connection names an api, not a route (decision 3): it offers every carrying route of that
+  // api, in row order, so two paths of one api (a plain base and its /beta) stay one pin. Its row's carrying routes of
+  // other apis fold too, never to send on, only so a turn the pin cannot compose can say whether `auto` would carry it.
+  // A kind no chat api reaches has one route, the one serving its task. Each candidate folds its own record, so the
+  // explanation reads the attempts of the route the resolved fields describe and never another's.
   const others = alternativeRoutes(provider, selected, args.task)
     .map(foldOf)
     .filter((candidate) => carries(candidate).ok);
   const pinned = connection.api !== "auto";
-  const carrying = pinned ? [] : [...[first].filter((candidate) => carries(candidate).ok), ...others];
+  const offeredOthers = pinned ? others.filter((candidate) => candidate.api === selected.api) : others;
+  const carrying = [...[first].filter((candidate) => carries(candidate).ok), ...offeredOthers];
   const chosen = carrying[0] ?? first;
   const requirement = carries(chosen);
   const {
@@ -882,7 +885,8 @@ async function resolveTaskFold<T extends Task>(
     requirement: carries(candidate),
     promptCache: promptCacheOf(connection, candidate.capability),
   });
-  const offered = pinned ? unpinning(resolved, others.map(sliceOf)) : offering(resolved, carrying, chosen, sliceOf);
+  const routed = offering(resolved, carrying, chosen, sliceOf);
+  const offered = pinned ? unpinning(routed, others.filter((candidate) => candidate.api !== selected.api).map(sliceOf)) : routed;
   const warnings: ResolvedWarning[] = [...synthesisWarnings];
   if (!canFund(connection, args.task)) {
     warnings.push({

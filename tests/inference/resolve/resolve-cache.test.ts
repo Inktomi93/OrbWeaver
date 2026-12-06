@@ -1,3 +1,4 @@
+import type { CachePolicyContext } from "@orb/contracts/inference";
 import {
   cachePolicyContextSchema,
   cachePolicySchema,
@@ -11,6 +12,7 @@ import { makeGenerationRead } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 
 const ANTHROPIC_ROUTE = { provider: "anthropic", wire: "anthropic-messages", api: "anthropic-messages", path: null, nativeChat: null, samplerEnvelope: null };
+const OPENROUTER_ROUTE = { provider: "openrouter", wire: "openai-compat", api: "chat-completions", path: null, nativeChat: null, samplerEnvelope: null };
 
 test("unsupported replay retains configured retention while the producer clears effective controls", () => {
   const context = cachePolicyContextSchema.parse({
@@ -116,4 +118,25 @@ test("manual placement respects the saved depth floor, absent safe depth and fix
   const withoutSafeDepth = resolveCachePolicy({ context, generation: makeGenerationRead(generation) });
   expect(cachePolicySchema.parse(withoutSafeDepth.plan)).toEqual(withoutSafeDepth.plan);
   expect(withoutSafeDepth.plan.prefix).toEqual({ ...manual.plan.prefix, historyDepth: null });
+});
+
+test("a model's cache upstream is pinned on a route that takes an upstream preference, and on no route that does not", () => {
+  const generation = generationCapabilitySchema.parse({
+    ...GENERATION_FLOOR,
+    turns: { ...GENERATION_FLOOR.turns, explicitPromptCache: true, promptCacheFormat: "cache-control", cacheUpstream: "Anthropic" },
+  });
+  const contextOn = (route: typeof OPENROUTER_ROUTE | typeof ANTHROPIC_ROUTE, upstreamRouting: CachePolicyContext["upstreamRouting"]): CachePolicyContext =>
+    cachePolicyContextSchema.parse({
+      route,
+      upstreamRouting,
+      promptSettings: { ...SHIPPED_PROMPT_CACHE, enabled: true },
+      responseReplaySupported: false,
+      configuredReplay: {},
+      configuredRetention: { owned: false, value: null },
+    });
+  // Two servers, one model: the router's route states the preference; the vendor's own route has no upstream to pick.
+  const router = resolveCachePolicy({ context: contextOn(OPENROUTER_ROUTE, "openrouter-provider"), generation: makeGenerationRead(generation) });
+  expect(router.plan.prefix).toMatchObject({ action: "markers", upstreamPin: ["Anthropic"] });
+  const direct = resolveCachePolicy({ context: contextOn(ANTHROPIC_ROUTE, null), generation: makeGenerationRead(generation) });
+  expect(direct.plan.prefix).toMatchObject({ action: "markers", upstreamPin: null });
 });

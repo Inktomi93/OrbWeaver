@@ -205,6 +205,21 @@ test("DeepSeek: a continued turn the plain chat route cannot continue goes to th
   expect(continued.turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.prefillContinuationLost)).toEqual([]);
 });
 
+test("DeepSeek pinned to chat completions: a pin names the api, so a continued turn still reaches the /beta path of it", async () => {
+  const pinned: Row = { ...DEEPSEEK_ROW, api: "chat-completions" };
+  const closed = await send(pinned, {}, "chat-completions");
+  // The pin offers both paths of its api, and the routes of other apis only answer for auto.
+  expect(closed.connection.routes?.map((route) => [route.api, route.route.path])).toEqual([
+    ["chat-completions", null],
+    ["chat-completions", "/beta"],
+  ]);
+  expect(closed.connection.unpinnedRoutes?.map((route) => route.api)).toEqual(["responses", "anthropic-messages"]);
+  expect(closed.path.startsWith("/beta/")).toBe(false);
+  const continued = await send(pinned, { endsOnAssistant: true }, "chat-completions");
+  expect([continued.api, continued.path.startsWith("/beta/")]).toEqual(["chat-completions", true]);
+  expect(continued.turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.prefillContinuationLost)).toEqual([]);
+});
+
 test("DeepSeek: a continued turn with tools that no route carries whole rides the first route and says what it gave up", async () => {
   const sent = await send(DEEPSEEK_ROW, { tools: [LOOKUP], endsOnAssistant: true }, "chat-completions");
   // The /beta route's stamp gives way to the tools and the plain route cannot continue the row, so row order decides: the

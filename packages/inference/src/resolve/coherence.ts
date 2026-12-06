@@ -4,8 +4,9 @@
 // the picker offers `coherentApis(provider)`.
 //
 // This picks the route a resolve's fields describe: one connection is one server, one model, one key and one pin. On
-// `auto` the resolver also offers every other route that carries the task (`resolve/resolve-task.ts`), and each turn
-// is composed on them in row order to choose the one it is sent on (`route/select.ts`).
+// `auto` the resolver also offers every other route that carries the task, and on a pin every other route of the pinned
+// api (`resolve/resolve-task.ts`); each turn is composed on them in row order to choose the one it is sent on
+// (`route/select.ts`).
 
 import type { ChatApi, ModelKind, ProviderDef, ProviderRoute, Task, UserConnection } from "@orb/contracts/inference";
 import { connectionTasks, routeTasks } from "@orb/contracts/inference";
@@ -27,7 +28,7 @@ function firstServing(provider: ProviderDef, kind: ModelKind): ProviderRoute | u
 /**
  * The route this connection's turn takes, for a model of `kind`. A non-chat kind reaches no chat api, so its
  * route is chosen by the task alone and `api` stays `null`. On a generation model the connection's pin picks the
- * route that speaks it; `auto` takes the first route, in row order, that serves the kind.
+ * first route, in row order, that speaks it and serves the kind; `auto` takes the first route that serves the kind.
  */
 export function selectRoute(provider: ProviderDef, connection: UserConnection, kind: ModelKind): SelectedRoute {
   const ofKind: readonly Task[] = connectionTasks(provider, kind);
@@ -42,7 +43,10 @@ export function selectRoute(provider: ProviderDef, connection: UserConnection, k
       }
       return { route, api: null };
     }
-    const route = provider.routes.find((candidate) => candidate.apis.includes(pinned));
+    // A pin names an api, not a route: the first route of it that serves the kind leads, and the resolver offers its
+    // other routes of that api beside it.
+    const speaking = provider.routes.filter((candidate) => candidate.apis.includes(pinned));
+    const route = speaking.find((candidate) => routeTasks(candidate).some((task) => ofKind.includes(task))) ?? speaking[0];
     if (route === undefined) {
       throw new ProviderError({
         kind: "invalid",

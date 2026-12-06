@@ -4,7 +4,7 @@
 // are the ones a capability cell matches by (`identity/route-key.ts`).
 
 import type { RouteKey } from "@orb/contracts/inference";
-import { providerIdSchema } from "@orb/contracts/inference";
+import { declaredPathSchema, providerIdSchema } from "@orb/contracts/inference";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { createSeededIds } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -48,6 +48,19 @@ test("a route target admits its route for the armed number of turns and no other
   expect(scope.admits(send(OPENAI, "t2")), "another route's turn").toBe(false);
   expect(scope.admits(send(ANTHROPIC, "t3")), "the second turn").toBe(true);
   expect(scope.admits(send(ANTHROPIC, "t4")), "past the budget").toBe(false);
+});
+
+test("a route target that names a path admits that path of its api and not the same api on another path", () => {
+  const beta: RouteKey = { ...OPENAI, path: declaredPathSchema.parse("/beta") };
+  const onBeta = createWireCaptureScope();
+  onBeta.arm({ route: { api: "chat-completions", path: beta.path } }, 2);
+  expect(onBeta.admits(send(OPENAI, "t1")), "the base path").toBe(false);
+  expect(onBeta.admits(send(beta, "t2")), "the named path").toBe(true);
+  // A `null` path is a route that states none: the base, never the beta path.
+  const onBase = createWireCaptureScope();
+  onBase.arm({ route: { api: "chat-completions", path: null } }, 2);
+  expect(onBase.admits(send(beta, "t1")), "the beta path").toBe(false);
+  expect(onBase.admits(send(OPENAI, "t2")), "the base path").toBe(true);
 });
 
 test("a second send of a counted turn rides free past the budget, while the spent target leaves the armed list", () => {

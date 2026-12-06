@@ -106,24 +106,69 @@ export const routeIdentityRule: OrbRule = {
     const planner = scope === "planner";
     const { program, checker, esTreeNodeToTSNodeMap: toTs } = requireTypeServices(context);
     const types = axisTypes(program, checker);
-    // The axis a type belongs to, its nullish members and a type parameter's constraint set aside.
-    const axisOfType = (type: ts.Type): AxisType | undefined => {
+    const target = (symbol: ts.Symbol): ts.Symbol =>
+      // biome-ignore lint/suspicious/noBitwiseOperators: TypeScript SymbolFlags is a compiler-owned bitfield.
+      (symbol.flags & ts.SymbolFlags.Alias) === 0 ? symbol : checker.getAliasedSymbol(symbol);
+    // Whether a type node names the axis type anywhere (`Exclude<Wire, "agent-sdk">`).
+    const names = (node: ts.Node, axis: ts.Symbol): boolean => {
+      if (ts.isTypeReferenceNode(node)) {
+        const symbol = checker.getSymbolAtLocation(node.typeName);
+        if (symbol !== undefined && target(symbol) === axis) {
+          return true;
+        }
+      }
+      return ts.forEachChild(node, (child) => names(child, axis)) === true;
+    };
+    // Whether a type alias's declaration is written from the axis type.
+    const declaredFrom = (named: ts.Symbol, axis: ts.Symbol): boolean =>
+      (named.declarations ?? []).some((declaration) => ts.isTypeAliasDeclaration(declaration) && names(declaration.type, axis));
+    // The axis a type belongs to, its nullish members and a type parameter's constraint set aside. `annotated` is the type
+    // alias a declaration names, which an interned union does not remember.
+    const axisOfType = (type: ts.Type, annotated?: ts.Symbol): AxisType | undefined => {
       const resolved = type.isTypeParameter() ? (checker.getBaseConstraintOfType(type) ?? type) : type;
       const members = (resolved.isUnion() ? resolved.types : [resolved]).filter((member) => !isNullish(member));
       return types.find(({ type: home, alias }) => {
-        if (resolved === home || resolved.aliasSymbol === alias) {
+        if (resolved === home || resolved.aliasSymbol === alias || annotated === alias) {
           return true;
         }
         const homeMembers = home.isUnion() ? home.types : [home];
         // A narrowed or re-derived subset of a closed union (`"openai-compat" | "google-generative-ai"`) is still that
-        // axis; an open branded string matches only itself.
+        // axis; an open branded string matches only itself. A named type of its own is another vocabulary whose members
+        // happen to be spelled alike (a route's image spelling shares `"openai"` with the dialect) unless its
+        // declaration is written from the axis.
+        const named = annotated ?? resolved.aliasSymbol;
+        if (named !== undefined && !declaredFrom(named, alias)) {
+          return false;
+        }
         return home.isUnion() && members.length > 0 && members.every((member) => homeMembers.includes(member));
       });
+    };
+    const annotationOf = (declaration: ts.Declaration | undefined): ts.TypeReferenceNode | undefined => {
+      const typed =
+        declaration !== undefined &&
+        (ts.isVariableDeclaration(declaration) || ts.isParameter(declaration) || ts.isPropertySignature(declaration) || ts.isPropertyDeclaration(declaration))
+          ? declaration.type
+          : undefined;
+      return typed !== undefined && ts.isTypeReferenceNode(typed) ? typed : undefined;
+    };
+    // A name is judged by the type it is declared with, not the type control flow narrowed it to, so a narrowed route
+    // feature keeps its own vocabulary and a narrowed wire stays a wire.
+    const declaredAxis = (node: TSESTree.Node): AxisType | undefined => {
+      const tsNode = toTs.get(node);
+      const symbol = checker.getSymbolAtLocation(ts.isPropertyAccessExpression(tsNode) ? tsNode.name : tsNode);
+      if (symbol === undefined) {
+        return axisOfType(checker.getTypeAtLocation(tsNode));
+      }
+      const annotation = annotationOf(symbol.valueDeclaration);
+      // An annotation that spells the axis in its own arguments (`Exclude<Wire, "agent-sdk">`) is judged by its type alone.
+      const ownSpelling = annotation !== undefined && types.some(({ alias }) => names(annotation, alias));
+      const annotated = annotation === undefined || ownSpelling ? undefined : checker.getSymbolAtLocation(annotation.typeName);
+      return axisOfType(checker.getTypeOfSymbol(symbol), annotated === undefined ? undefined : target(annotated));
     };
     // A literal expression is never an axis by itself: `"openrouter"` spells a catalog reader as well as a dialect, so
     // only the operand it is compared with decides.
     const axisOf = (node: TSESTree.Node): AxisType | undefined =>
-      node.type === AST_NODE_TYPES.Literal || node.type === AST_NODE_TYPES.TemplateLiteral ? undefined : axisOfType(checker.getTypeAtLocation(toTs.get(node)));
+      node.type === AST_NODE_TYPES.Literal || node.type === AST_NODE_TYPES.TemplateLiteral ? undefined : declaredAxis(node);
     const refusedAxis = (node: TSESTree.Node): AxisType | undefined => {
       const found = axisOf(node);
       return found !== undefined && refused.has(found.axis) ? found : undefined;
