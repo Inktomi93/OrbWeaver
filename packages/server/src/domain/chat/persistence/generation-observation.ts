@@ -321,7 +321,8 @@ async function attachGenerationObservations(
       and (select count(*) from ${messageVariants} where ${messageVariants.messageId} = ${slot.id}) = ${stored.variantCount}
     )`;
   const statements = [...session.transferStatements(facts, predicate)];
-  appendRetainedVariantEconomics(ctx, statements, { scope, slot, before: variant, after: next, variantCount: stored.variantCount });
+  // `variant` is the raw column read; the delta builders read the parsed sidecar, as every other reader of the row does.
+  appendRetainedVariantEconomics(ctx, statements, { scope, slot, before: { ...variant, metadata }, after: next, variantCount: stored.variantCount });
   statements.push(
     batchStmt(
       ctx.db

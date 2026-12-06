@@ -6,8 +6,9 @@
 //   readers fall back to them (`legacyNotionalCostSamples` in `packages/contracts/src/chat/messages.ts`).
 
 import type { TokenProvenance } from "@orb/contracts/chat";
-import { messageVariants } from "@orb/db";
-import type { MessageVariantId } from "@orb/kit/ids";
+import { RETIRED_CANON_KIND } from "@orb/contracts/stats";
+import { messageVariants, spendLedger } from "@orb/db";
+import type { MessageVariantId, UserId } from "@orb/kit/ids";
 import { and, eq, sql } from "drizzle-orm";
 import type { ServerProducerRoot } from "../server.ts";
 
@@ -37,6 +38,14 @@ export async function plantReasonlessUnpricedLeg(
 /** The reply's own cost as a build before unpriced reasons stored a reply it could not price: no figure, no sidecar. */
 export async function plantReasonlessUnpricedVariant(root: ServerProducerRoot, variantId: MessageVariantId): Promise<void> {
   await root.db.update(messageVariants).set({ costUsd: null, costProvenance: "unrecorded", costDetails: null }).where(eq(messageVariants.id, variantId));
+}
+
+/** The owner's retired spend rows as a build before the `estimated` flag stored them: every row holds the column's default. */
+export async function plantPreEstimatedFlagRetiredSpend(root: ServerProducerRoot, ownerId: UserId): Promise<void> {
+  await root.db
+    .update(spendLedger)
+    .set({ estimated: false })
+    .where(and(eq(spendLedger.ownerId, ownerId), eq(spendLedger.kind, RETIRED_CANON_KIND)));
 }
 
 /** The reply as a build before usage legs stored it: no legs, only its own cost columns. */

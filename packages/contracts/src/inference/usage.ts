@@ -551,13 +551,15 @@ export function projectGenerationUsage(rows: readonly (GenerationUsage | Generat
   };
 }
 
-/** Image provenance already has a scalar cost. Rows written without a recorded source keep it unknown, never fabricated. */
+/** Image provenance already has a scalar cost. Rows written without a recorded source keep it unknown, never fabricated.
+ *  The cost provenance is {@link ImageGenerationUsage}'s: the stats rebuild reads an image's cost with no estimated share,
+ *  so a file stating an estimated one is refused rather than restored as spend that reads as reported. */
 export const generationUsageDetailsSchema = z.strictObject({
   ...generationUsageShape,
   cacheReadTokens: tokenUsageSchema.shape.cacheReadTokens.nullable(),
   cacheWriteTokens: tokenUsageSchema.shape.cacheWriteTokens.nullable(),
   costDetails: costDetailsSchema.nullable(),
-  costProvenance: tokenProvenanceSchema.nullable(),
+  costProvenance: tokenProvenanceSchema.exclude(["estimated"]).nullable(),
 });
 export type GenerationUsageDetails = z.infer<typeof generationUsageDetailsSchema>;
 

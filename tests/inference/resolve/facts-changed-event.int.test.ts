@@ -303,6 +303,41 @@ test("a row removed while its read waits on the host is told nothing more once t
   expect({ a: await a.heard(), b: await b.heard() }).toEqual({ a: [FACTS_CHANGED], b: [] });
 });
 
+test("a row whose first read joins another owner's fetch of the shared catalog is told what it brought, once that fetch ends", async () => {
+  const input: StatedInput = { current: ["text"] };
+  const host = openRouterHost(input);
+  let hold: { readonly reached: PromiseWithResolvers<void>; readonly release: Promise<void> } | null = null;
+  const held: typeof fetch = async (request, init) => {
+    if (hold !== null) {
+      hold.reached.resolve();
+      await hold.release;
+    }
+    return await host(request, init);
+  };
+  await using root = await createRuntimeRoot({ providerFetch: held });
+  const ownerB = (await root.actor()).id;
+  const rowA = await rowFor(root, root.ownerId, openRouterId());
+  await rowA.read();
+  // B's row exists and has read nothing yet, so no warm has noted it a reader of the catalog.
+  const rowB = await rowFor(root, ownerB, openRouterId());
+  using a = hearUserBus(root, root.ownerId);
+  using b = hearUserBus(root, ownerB);
+
+  // A's read starts the fetch of the new answer and waits on the host; B's first read joins that fetch.
+  input.current = ["text", "image"];
+  root.clock.advance(MS_PER_WEEK);
+  const release = Promise.withResolvers<void>();
+  hold = { reached: Promise.withResolvers<void>(), release: release.promise };
+  const readingA = rowA.read();
+  await hold.reached.promise;
+  const readingB = rowB.read();
+  hold = null;
+  release.resolve();
+  expect(await readingB).toEqual(["text", "image"]);
+  await readingA;
+  expect({ a: await a.heard(), b: await b.heard() }).toEqual({ a: [FACTS_CHANGED], b: [FACTS_CHANGED] });
+});
+
 const SERVER_URL = "http://8.8.8.8:9999/v1";
 const OTHER_SERVER_URL = "http://8.8.4.4:9999/v1";
 const SERVER_MODEL = "org/qwen3.8-27b:int8";

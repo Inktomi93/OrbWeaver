@@ -18,7 +18,7 @@ export type { CompactionMarker } from "./chat/compaction-marker.ts";
 export { readCompactionMarker } from "./chat/compaction-marker.ts";
 export type { ChatRoot, ChatRootOptions } from "./chat/composed.ts";
 export { createChatRoot } from "./chat/composed.ts";
-export { meteredEstimateUsd, meteredRoom } from "./chat/metered-room.ts";
+export { meteredRoom } from "./chat/metered-room.ts";
 export {
   assertPrivateCorpusNetwork,
   assertPrivateCorpusOutput,
@@ -98,7 +98,12 @@ export {
 export { plantLegacyZeroCanon } from "./factories/legacy-canon.ts";
 export { plantLegacyCheckpoint } from "./factories/legacy-checkpoint.ts";
 export { plantMemberOperatorRun, plantMemberOperatorSchedule } from "./factories/legacy-operator-runs.ts";
-export { plantLeglessReplyCost, plantReasonlessUnpricedLeg, plantReasonlessUnpricedVariant } from "./factories/legacy-usage.ts";
+export {
+  plantLeglessReplyCost,
+  plantPreEstimatedFlagRetiredSpend,
+  plantReasonlessUnpricedLeg,
+  plantReasonlessUnpricedVariant,
+} from "./factories/legacy-usage.ts";
 // The memory-backfill room whose provider answers each summarize call, shared by the estimate suites.
 export { createMemoryBackfillRoom, MEMORY_BACKFILL_BLOCK_SIZE, memoryBackfillLines } from "./factories/memory-backfill-room.ts";
 export { seedMessage } from "./factories/message.ts";

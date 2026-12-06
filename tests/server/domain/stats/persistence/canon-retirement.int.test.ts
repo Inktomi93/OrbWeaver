@@ -16,7 +16,14 @@ import { dailyStats, modelStats, spendLedger } from "@orb/db";
 import type { ChatId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
-import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL, exportLibrary, restoreBundleTally, SIGNED_IN_ROUTE } from "@orb/testkit/node/composed";
+import {
+  CORPUS_PROVIDER_ENDPOINT,
+  CORPUS_TEXT_MODEL,
+  exportLibrary,
+  plantPreEstimatedFlagRetiredSpend,
+  restoreBundleTally,
+  SIGNED_IN_ROUTE,
+} from "@orb/testkit/node/composed";
 import { and, eq } from "drizzle-orm";
 import { textRoom } from "../../chat/scenario-physical.ts";
 
@@ -189,6 +196,22 @@ test("re-seating a room after its only character is deleted counts its paid turn
     expect(again).toEqual(live);
     gone = heir;
   }
+});
+
+test("a retired spend row stored before the estimated flag existed still leaves when its room is re-seated, so a rebuild shows the spend once", async () => {
+  const { h, leaving, staying } = await twoPaidRooms();
+  await using _room = h;
+  await h.root.services.character.remove({ principal: h.owner, characterId: leaving.id });
+  // The retirement stored the leaving room's estimated sample as estimated; a build before the flag held its default.
+  await plantPreEstimatedFlagRetiredSpend(h.root, h.owner.userId);
+  expect(await retiredRows(h)).toBe(1);
+
+  const heir = await reseat(h, "heir");
+  const [live, rebuilt] = await liveThenRebuiltTwice(h, [staying, heir]);
+  expect(await retiredRows(h)).toBe(0);
+  expect(live.overview?.costUsd).toBeCloseTo(2 * TURN_USD, 12);
+  expect(rebuilt.overview?.costUsd).toBeCloseTo(2 * TURN_USD, 12);
+  expect(rebuilt).toEqual(live);
 });
 
 test("re-seating an emptied room stamps the timeline and model rows it recreates with the clock at the seat", async () => {

@@ -28,6 +28,8 @@ export interface FundingProvider {
   readonly fetch: typeof fetch;
   readonly span: InferenceDeps["span"];
   embedding: (model: string, vector: readonly number[]) => void;
+  /** The cost the provider states on each embedding response, as OpenRouter does; none until set. */
+  embeddingCost: (usd: number) => void;
   reply: (text: string) => void;
   image: (bytes: Uint8Array) => void;
   toolReply: (name: string, argumentsJson: string) => void;
@@ -71,7 +73,7 @@ function authenticationFailure(status: number): Response {
   );
 }
 
-function embeddingResponse(body: string | null, vectors: ReadonlyMap<string, readonly number[]>): Response {
+function embeddingResponse(body: string | null, vectors: ReadonlyMap<string, readonly number[]>, statedCostUsd: number | null): Response {
   if (body === null) {
     throw new Error("the physical embedding request carried no body");
   }
@@ -90,9 +92,10 @@ function embeddingResponse(body: string | null, vectors: ReadonlyMap<string, rea
   }
   const count = Array.isArray(input) ? input.length : 1;
   return Response.json({
+    object: "list",
     model: vectors.has(model) ? model : FUNDING_MODEL,
-    data: Array.from({ length: count }, (_value, index) => ({ index, embedding: vectors.get(model) ?? [1, 0, 0] })),
-    usage: { ["prompt_tokens"]: count, ["total_tokens"]: count },
+    data: Array.from({ length: count }, (_value, index) => ({ object: "embedding", index, embedding: vectors.get(model) ?? [1, 0, 0] })),
+    usage: { ["prompt_tokens"]: count, ["total_tokens"]: count, ...(statedCostUsd === null ? {} : { cost: statedCostUsd }) },
   });
 }
 
@@ -103,6 +106,7 @@ function createFundingProvider(): FundingProvider {
   const requestBodies: string[] = [];
   const errors: Error[] = [];
   const vectors = new Map<string, readonly number[]>();
+  let embeddingCostUsd: number | null = null;
   let reply = JSON.stringify({ answer: "funded" });
   let image = "AA==";
   let toolReply: { readonly name: string; readonly argumentsJson: string } | null = null;
@@ -139,7 +143,7 @@ function createFundingProvider(): FundingProvider {
   };
   const successResponse = (path: string, body: string | null): Response => {
     if (path.endsWith("/embeddings")) {
-      return embeddingResponse(body, vectors);
+      return embeddingResponse(body, vectors, embeddingCostUsd);
     }
     if (path.endsWith("/rerank")) {
       return Response.json({ results: [{ index: 0, ["relevance_score"]: 1 }], usage: { ["total_tokens"]: 1 } });
@@ -174,6 +178,9 @@ function createFundingProvider(): FundingProvider {
     errors,
     embedding: (model, vector): void => {
       vectors.set(model, vector);
+    },
+    embeddingCost: (usd): void => {
+      embeddingCostUsd = usd;
     },
     wrapFailures: (next): void => {
       wrap = next;

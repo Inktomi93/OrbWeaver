@@ -356,7 +356,8 @@ function appendAdmission(batch: BatchStmt[], db: Db, plan: OwnerRetirement, mint
     }
   }
   // Retired rows are facts with no identity of their own: two with equal facts are interchangeable for every figure,
-  // so each paid sample takes away any one row that states it.
+  // so each paid sample takes away any one row that states it. The `estimated` flag is no part of that identity: a row
+  // retired before the column existed holds its default, while the sample re-derives the flag from its provenance.
   for (const spend of plan.kept) {
     const provider = spend.model === null ? null : spend.provider;
     batch.push(
@@ -373,7 +374,6 @@ function appendAdmission(batch: BatchStmt[], db: Db, plan: OwnerRetirement, mint
               sql`${spendLedger.model} IS ${spend.model}`,
               sql`${spendLedger.provider} IS ${provider}`,
               eq(spendLedger.notional, spend.notional),
-              eq(spendLedger.estimated, spend.estimated),
             )} ORDER BY ${spendLedger.id} LIMIT 1)`,
           ),
         ),

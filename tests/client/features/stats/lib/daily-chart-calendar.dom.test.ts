@@ -6,7 +6,7 @@
 
 import type { ActivityBucket } from "@orb/contracts/stats";
 import { formatUsd } from "@orb/kit/strings";
-import { createTimeLib, wallClockToMs } from "@orb/kit/time";
+import { createTimeLib, MS_PER_HOUR, wallClockToMs } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/node";
 import { dailyCostBuckets, dailyTokenBuckets, dailyTurnBuckets } from "#client/features/stats/lib/analytics-view-model.ts";
 import { localTimeline } from "#client/features/stats/lib/local-calendar-folds.ts";
@@ -81,6 +81,53 @@ test("the daily charts share one calendar across a gap and a daylight-saving cha
     expect(buckets.map((bucket) => bucket.label)).toEqual(axis);
     expect(buckets.map((bucket) => bucket.count === null)).toEqual([false, true, true, true, false]);
   }
+});
+
+test("a local day holding several UTC buckets keeps every bucket's turns, tokens and cost, and the estimate wins its provenance", () => {
+  const quarterHour = MS_PER_HOUR / 4;
+  const later: DayBucket = {
+    ...ESTIMATED,
+    bucketStart: REPORTED.bucketStart + quarterHour,
+    userTurns: 1,
+    assistantTurns: 1,
+    tokensIn: 10,
+    tokensInProvenance: "measured",
+    tokensOut: 20,
+    tokensOutProvenance: "estimated",
+    costUsd: 0.5,
+    estimatedCostUsd: 0.1,
+    messageDatesApprox: true,
+  };
+  // A bucket that recorded no usage adds nothing, and does not erase what its neighbours recorded.
+  const quiet: DayBucket = {
+    ...REPORTED,
+    bucketStart: REPORTED.bucketStart + 2 * quarterHour,
+    userTurns: 0,
+    assistantTurns: 0,
+    tokensIn: null,
+    tokensInProvenance: "unrecorded",
+    tokensOut: null,
+    tokensOutProvenance: "unrecorded",
+    costUsd: null,
+    estimatedCostUsd: null,
+  };
+  const { days } = localTimeline([REPORTED, later, quiet], timeLib.calendarPosition);
+  expect(days).toHaveLength(1);
+  expect(days[0]).toMatchObject({
+    day: "2026-10-30",
+    start: REPORTED.bucketStart,
+    assistantTurns: 3,
+    tokensIn: 50,
+    tokensInProvenance: "measured",
+    tokensOut: 70,
+    tokensOutProvenance: "estimated",
+    costUsd: 0.75,
+    estimatedCostUsd: 0.1,
+    activity: 6,
+    approx: true,
+  });
+  // The control: a day none of whose buckets holds an approximate date reads exact, whatever else it folds.
+  expect(localTimeline([REPORTED, quiet], timeLib.calendarPosition).days[0]).toMatchObject({ costUsd: 0.25, approx: false });
 });
 
 test("only the day whose own figure was estimated reads as an estimate, and the reported day beside it reads plain", () => {

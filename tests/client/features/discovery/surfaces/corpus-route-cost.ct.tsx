@@ -10,7 +10,7 @@
 
 import { routeTrpc, SECTION_PROCEDURES, SHELL_MOUNT_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
-import { meteredEstimateUsd, meteredRoom, seedCharacterDistillations } from "@orb/testkit/node/composed";
+import { meteredRoom, seedCharacterDistillations } from "@orb/testkit/node/composed";
 import { ROUTE_COST_ESTIMATED, ROUTE_COST_LEAD, ROUTE_COST_REPORTED, routeMoney } from "#client/features/discovery/lib/route-cost.ts";
 import { ESTIMATE_MARK } from "#client/lib/estimate-mark.ts";
 import type { CorpusDestinationContextStory, CorpusDestinationStory } from "./_corpus-destination-stories.tsx";
@@ -30,7 +30,8 @@ const SERVED = [
 const CALL = { promptTokens: 10, completionTokens: 20 } as const;
 // A whole dollar the provider reports, beside a call it reports no money for, which the declared price charges.
 const REPORTED_USD = 1;
-const ESTIMATED_USD = meteredEstimateUsd(CALL.promptTokens, CALL.completionTokens);
+// What the estimated route charges that call, at one cent per input token and two per output token: 10 x 0.01 + 20 x 0.02.
+const ESTIMATED_USD = 0.5;
 const REPORTED_CALL = { ...CALL, costUsd: REPORTED_USD } as const;
 
 test.use({ hasTouch: false, isMobile: false, viewport: { width: 1440, height: 900 } });

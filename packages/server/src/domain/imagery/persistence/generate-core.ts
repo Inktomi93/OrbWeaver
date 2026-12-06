@@ -4,7 +4,7 @@
 // verb-specific parts (prompt resolution, reuse gate, the B3/edit capability gates, the request build) live in
 // each verb; this is the spend-and-persist core, so the store-then-provenance GC ordering has ONE home.
 
-import type { GenerationUsage, ProviderId } from "@orb/contracts/inference";
+import type { ImageGenerationUsage, ProviderId } from "@orb/contracts/inference";
 import { modelIdSchema } from "@orb/contracts/inference";
 import { imageGenerationSpendDelta } from "@orb/contracts/stats";
 import type { BatchStmt } from "@orb/db/query";
@@ -53,7 +53,7 @@ async function storeImage(
     readonly providerId: ProviderId;
     readonly connectionId: UserConnectionId;
     readonly costUsd: number | null;
-    readonly usage: GenerationUsage;
+    readonly usage: ImageGenerationUsage;
     readonly createdAt: number;
     readonly genTimeMs: number;
     readonly callId: ImageryCallId;

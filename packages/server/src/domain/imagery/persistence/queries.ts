@@ -5,7 +5,7 @@
 // lookup + the provenance read both JOIN `assets` and gate on `ownerId` (no cross-owner leak, no ownerId dup).
 
 import type { PromptTemplateMode } from "@orb/contracts/imagery";
-import type { GenerationUsage, ProviderId } from "@orb/contracts/inference";
+import type { ImageGenerationUsage, ProviderId } from "@orb/contracts/inference";
 import { costDetailsSchema, responseCacheSchema, tokenDetailsSchema } from "@orb/contracts/inference";
 import type { Db } from "@orb/db";
 import { assets, imageryGenerations } from "@orb/db";
@@ -28,7 +28,7 @@ interface InsertGenerationInput {
   readonly providerId: ProviderId;
   readonly connectionId: UserConnectionId;
   readonly costUsd: number | null;
-  readonly usage: GenerationUsage;
+  readonly usage: ImageGenerationUsage;
   readonly edited: boolean;
   readonly createdAt: number;
   readonly genTimeMs: number;

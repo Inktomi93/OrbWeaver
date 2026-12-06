@@ -167,6 +167,12 @@ test("a modality-split price records why it has no cost where the turn cannot sa
     tokenDetails: { ...split.tokenDetails, cacheRead: [{ modality: "audio" as const, tokens: 400 }] },
   };
   expect(estimatedCostOf(AUDIO_CACHED, allCached, FROZEN_AT_MS).costProvenance).toBe("estimated");
+  // A cache write the price rates still cannot be split by modality: no provider reports which modality it wrote.
+  const written = { ...UNCACHED, cacheWriteTokens: 100, tokenDetails: cachedAudio.tokenDetails };
+  const writeRated: TokenPricing = { ...AUDIO_CACHED, cacheWritePerMTok: 1.25 };
+  expect(estimatedCostOf(writeRated, written, FROZEN_AT_MS)).toEqual(unpriced("cache-modality-split-missing"));
+  // The control: the same price with no cache write is a count it bills.
+  expect(estimatedCostOf(writeRated, { ...written, cacheWriteTokens: 0 }, FROZEN_AT_MS).costProvenance).toBe("estimated");
   // A cached turn with no audio in it needs no cache split.
   const cachedText = { ...cachedAudio, tokenDetails: { input: [{ modality: "text" as const, tokens: 1000 }] } };
   expect(estimatedCostOf(AUDIO_SPLIT, cachedText, FROZEN_AT_MS).costProvenance).toBe("estimated");
