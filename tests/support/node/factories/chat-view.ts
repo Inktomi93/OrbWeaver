@@ -158,6 +158,7 @@ export function makeMessageView(overrides: Partial<MessageView> & Pick<MessageVi
       genFinishedAt: null,
       hasGeneratedVariant: false,
       generationId: null,
+      requestIds: null,
       connectionAttributionProvenance: "unrecorded",
       connectionId: null,
       toolCalls: [],

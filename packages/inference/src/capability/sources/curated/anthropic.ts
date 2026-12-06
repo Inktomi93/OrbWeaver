@@ -36,29 +36,31 @@ interface FlatPrice {
   readonly inputPerMTok: number;
   readonly outputPerMTok: number;
   readonly cacheReadPerMTok: number;
-  /** The 5m write rate, the retention a turn sends. */
+  /** The 5m write rate, what a write sent with no retention pays. */
   readonly cacheWritePerMTok: number;
+  /** The 1h write rate, what a write sent with one-hour retention pays. */
+  readonly cacheWrite1hPerMTok: number;
 }
 
 /** The direct models priced flat per 1M tokens at every prompt length. The retired generations (Opus 4.1 and 4, Sonnet 4.5
  *  and 4) are absent: the direct API no longer serves them. */
 const FLAT_PRICES: readonly FlatPrice[] = [
-  { model: "fable-5.2", inputPerMTok: 8, outputPerMTok: 40, cacheReadPerMTok: 0.2, cacheWritePerMTok: 10 },
-  { model: "mythos-5.2", inputPerMTok: 8, outputPerMTok: 40, cacheReadPerMTok: 0.2, cacheWritePerMTok: 10 },
-  { model: "fable-5.1", inputPerMTok: 10, outputPerMTok: 50, cacheReadPerMTok: 0.25, cacheWritePerMTok: 12.5 },
-  { model: "mythos-5.1", inputPerMTok: 10, outputPerMTok: 50, cacheReadPerMTok: 0.25, cacheWritePerMTok: 12.5 },
-  { model: "fable-5", inputPerMTok: 10, outputPerMTok: 50, cacheReadPerMTok: 1, cacheWritePerMTok: 12.5 },
-  { model: "mythos-5", inputPerMTok: 10, outputPerMTok: 50, cacheReadPerMTok: 1, cacheWritePerMTok: 12.5 },
-  { model: "opus-5.5", inputPerMTok: 4, outputPerMTok: 20, cacheReadPerMTok: 0.2, cacheWritePerMTok: 5 },
-  { model: "opus-5", inputPerMTok: 5, outputPerMTok: 25, cacheReadPerMTok: 0.5, cacheWritePerMTok: 6.25 },
-  { model: "opus-4.8", inputPerMTok: 5, outputPerMTok: 25, cacheReadPerMTok: 0.5, cacheWritePerMTok: 6.25 },
-  { model: "opus-4.7", inputPerMTok: 5, outputPerMTok: 25, cacheReadPerMTok: 0.5, cacheWritePerMTok: 6.25 },
-  { model: "opus-4.6", inputPerMTok: 5, outputPerMTok: 25, cacheReadPerMTok: 0.5, cacheWritePerMTok: 6.25 },
-  { model: "opus-4.5", inputPerMTok: 5, outputPerMTok: 25, cacheReadPerMTok: 0.5, cacheWritePerMTok: 6.25 },
-  { model: "sonnet-5.5", inputPerMTok: 2, outputPerMTok: 10, cacheReadPerMTok: 0.1, cacheWritePerMTok: 2.5 },
-  { model: "sonnet-5", inputPerMTok: 2, outputPerMTok: 10, cacheReadPerMTok: 0.2, cacheWritePerMTok: 2.5 },
-  { model: "sonnet-4.6", inputPerMTok: 3, outputPerMTok: 15, cacheReadPerMTok: 0.3, cacheWritePerMTok: 3.75 },
-  { model: "haiku-4.5", inputPerMTok: 1, outputPerMTok: 5, cacheReadPerMTok: 0.1, cacheWritePerMTok: 1.25 },
+  { model: "fable-5.2", inputPerMTok: 8, outputPerMTok: 40, cacheReadPerMTok: 0.2, cacheWritePerMTok: 10, cacheWrite1hPerMTok: 16 },
+  { model: "mythos-5.2", inputPerMTok: 8, outputPerMTok: 40, cacheReadPerMTok: 0.2, cacheWritePerMTok: 10, cacheWrite1hPerMTok: 16 },
+  { model: "fable-5.1", inputPerMTok: 10, outputPerMTok: 50, cacheReadPerMTok: 0.25, cacheWritePerMTok: 12.5, cacheWrite1hPerMTok: 20 },
+  { model: "mythos-5.1", inputPerMTok: 10, outputPerMTok: 50, cacheReadPerMTok: 0.25, cacheWritePerMTok: 12.5, cacheWrite1hPerMTok: 20 },
+  { model: "fable-5", inputPerMTok: 10, outputPerMTok: 50, cacheReadPerMTok: 1, cacheWritePerMTok: 12.5, cacheWrite1hPerMTok: 20 },
+  { model: "mythos-5", inputPerMTok: 10, outputPerMTok: 50, cacheReadPerMTok: 1, cacheWritePerMTok: 12.5, cacheWrite1hPerMTok: 20 },
+  { model: "opus-5.5", inputPerMTok: 4, outputPerMTok: 20, cacheReadPerMTok: 0.2, cacheWritePerMTok: 5, cacheWrite1hPerMTok: 8 },
+  { model: "opus-5", inputPerMTok: 5, outputPerMTok: 25, cacheReadPerMTok: 0.5, cacheWritePerMTok: 6.25, cacheWrite1hPerMTok: 10 },
+  { model: "opus-4.8", inputPerMTok: 5, outputPerMTok: 25, cacheReadPerMTok: 0.5, cacheWritePerMTok: 6.25, cacheWrite1hPerMTok: 10 },
+  { model: "opus-4.7", inputPerMTok: 5, outputPerMTok: 25, cacheReadPerMTok: 0.5, cacheWritePerMTok: 6.25, cacheWrite1hPerMTok: 10 },
+  { model: "opus-4.6", inputPerMTok: 5, outputPerMTok: 25, cacheReadPerMTok: 0.5, cacheWritePerMTok: 6.25, cacheWrite1hPerMTok: 10 },
+  { model: "opus-4.5", inputPerMTok: 5, outputPerMTok: 25, cacheReadPerMTok: 0.5, cacheWritePerMTok: 6.25, cacheWrite1hPerMTok: 10 },
+  { model: "sonnet-5.5", inputPerMTok: 2, outputPerMTok: 10, cacheReadPerMTok: 0.1, cacheWritePerMTok: 2.5, cacheWrite1hPerMTok: 4 },
+  { model: "sonnet-5", inputPerMTok: 2, outputPerMTok: 10, cacheReadPerMTok: 0.2, cacheWritePerMTok: 2.5, cacheWrite1hPerMTok: 4 },
+  { model: "sonnet-4.6", inputPerMTok: 3, outputPerMTok: 15, cacheReadPerMTok: 0.3, cacheWritePerMTok: 3.75, cacheWrite1hPerMTok: 6 },
+  { model: "haiku-4.5", inputPerMTok: 1, outputPerMTok: 5, cacheReadPerMTok: 0.1, cacheWritePerMTok: 1.25, cacheWrite1hPerMTok: 2 },
 ];
 
 /** OpenRouter's name for Anthropic as an upstream, the one a Claude model's cache keeps its turn on. */
@@ -828,13 +830,14 @@ export const anthropicRows = [
         outputPerMTok: 0.5,
         cacheReadPerMTok: 0.01,
         cacheWritePerMTok: 0.125,
-        tiers: [{ minPromptTokens: 100_000, inputPerMTok: 0.5, outputPerMTok: 2.5, cacheReadPerMTok: 0.05, cacheWritePerMTok: 0.625 }],
+        cacheWrite1hPerMTok: 0.2,
+        tiers: [{ minPromptTokens: 100_000, inputPerMTok: 0.5, outputPerMTok: 2.5, cacheReadPerMTok: 0.05, cacheWritePerMTok: 0.625, cacheWrite1hPerMTok: 1 }],
       },
     },
     evidence: {
       tier: "curated",
-      dated: "2026-12-04",
-      cite: "https://platform.claude.com/docs/en/about-claude/pricing#long-context-pricing: Claude Haiku 5.5 charges $0.10 input, $0.125 5m cache write, $0.01 cache read and $0.50 output per MTok for prompts up to 100,000 tokens and $0.50, $0.625, $0.05 and $2.50 above, the prompt counting cache reads and writes; the 1h write rate is not the one a turn sends",
+      dated: "2026-12-06",
+      cite: "https://platform.claude.com/docs/en/about-claude/pricing#long-context-pricing: Claude Haiku 5.5 charges $0.10 input, $0.125 5m cache write, $0.20 1h cache write, $0.01 cache read and $0.50 output per MTok for prompts up to 100,000 tokens and $0.50, $0.625, $1, $0.05 and $2.50 above, the prompt counting cache reads and writes",
     },
   },
   ...FLAT_PRICES.map(
@@ -843,8 +846,8 @@ export const anthropicRows = [
       features: { pricing: rates },
       evidence: {
         tier: "curated",
-        dated: "2026-12-04",
-        cite: "https://platform.claude.com/docs/en/about-claude/pricing#model-pricing, base rates per MTok: input, 5m cache write, cache hits and output; Claude 4.6 and later models bill the full 1M-token window at these rates ('Long context pricing'); cache hits are 0.025x input on Fable and Mythos 5.1 and 5.2, 0.05x on Opus 5.5 and Sonnet 5.5, 0.1x elsewhere; US-only inference_geo (1.1x) and the 1h write rate are not the ones a turn sends",
+        dated: "2026-12-06",
+        cite: "https://platform.claude.com/docs/en/about-claude/pricing#model-pricing, base rates per MTok: input, 5m cache write, 1h cache write (2x input), cache hits and output; Claude 4.6 and later models bill the full 1M-token window at these rates ('Long context pricing'); cache hits are 0.025x input on Fable and Mythos 5.1 and 5.2, 0.05x on Opus 5.5 and Sonnet 5.5, 0.1x elsewhere; US-only inference_geo (1.1x) is not the one a turn sends",
       },
     }),
   ),

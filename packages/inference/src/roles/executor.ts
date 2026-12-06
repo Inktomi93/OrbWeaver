@@ -44,6 +44,8 @@ async function accounted<T>(accounting: EmbeddingAccounting, run: () => Promise<
   let result: T;
   try {
     result = await run();
+    // A queued ledger write has no awaiter; a billed batch's failed write fails the call here, as an awaited one would.
+    await accounting.drain();
   } catch (error) {
     try {
       await accounting.finish(false);

@@ -1,5 +1,7 @@
 // @subject packages/server/src/transport/trpc/router.ts
 // @subject packages/kit/src/zod-schema/index.ts
+// @subject packages/server/src/transport/trpc/routers/connection.ts
+import type { DeclaredCapability } from "@orb/contracts/inference";
 import { streamConnectInputSchema } from "@orb/contracts/stream";
 import { themeOverrideSchema } from "@orb/contracts/theme";
 import { strictTwin } from "@orb/kit/zod-schema";
@@ -78,4 +80,24 @@ test("the real caller refuses an undeclared key on an input-only schema and on a
   expect(themeOverrideSchema.parse(theme)).toEqual({ background: "#112233" });
   const updated = await caller.character.update({ characterId: card.id, input: { themeOverride: { background: "#112233" } } });
   expect(updated.themeOverride).toEqual({ background: "#112233" });
+});
+
+test("the connection doors refuse a declaration in a shape the read does not take, and never store it stripped", async () => {
+  await using root = await createServerHarness();
+  const caller = await root.internalCallerFor(root.ownerId);
+  const fields = { providerId: "custom-openai", credentialId: null, baseUrl: "http://127.0.0.1:9999/v1", model: "owned-model" } as const;
+  // A flat top-level `features` block, which the stored read would drop: its server and route statements would go nowhere.
+  const flat = { kind: "generation", features: { detectServer: false, toolCarriage: "none" } } as const;
+  await expect(caller.connection.create({ ...fields, declared: flat })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  expect((await caller.connection.list()).filter((listed) => listed.model === fields.model)).toEqual([]);
+  // The control: the same statements in the shape the read takes are stored and read back.
+  const scoped: DeclaredCapability = {
+    kind: "generation",
+    server: { detectServer: false },
+    routes: [{ route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { toolCarriage: "none" } }],
+  };
+  const row = await caller.connection.create({ ...fields, declared: scoped });
+  expect(row.declared).toEqual(scoped);
+  await expect(caller.connection.update({ connectionId: row.id, patch: { declared: flat } })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  expect((await caller.connection.get({ connectionId: row.id })).declared).toEqual(scoped);
 });

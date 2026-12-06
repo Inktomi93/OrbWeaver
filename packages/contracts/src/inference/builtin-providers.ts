@@ -5,6 +5,10 @@
 
 import { OPENROUTER_PROVIDER_ID, VLLM_PROVIDER_ID } from "./provider-id.ts";
 import type { ProviderDefInput } from "./provider-schema.ts";
+import type { ServerDiagnostics } from "./wires.ts";
+
+// A shipped row states the protocol its server is probed by, never leaving it to the wires its routes speak.
+type StatedProtocolRow = ProviderDefInput & { readonly features: { readonly diagnostics: ServerDiagnostics } };
 
 export const BUILTIN_PROVIDER_ROWS = [
   {
@@ -14,7 +18,7 @@ export const BUILTIN_PROVIDER_ROWS = [
     auth: "apiKey",
     baseUrl: "https://generativelanguage.googleapis.com/v1beta",
     apis: ["google-generative-ai"],
-    features: { structuredMode: "gemini-schema" },
+    features: { diagnostics: "google", structuredMode: "gemini-schema" },
     catalog: "url",
     metered: true,
     docsUrl: "https://ai.google.dev/gemini-api/docs",
@@ -22,22 +26,15 @@ export const BUILTIN_PROVIDER_ROWS = [
   {
     id: OPENROUTER_PROVIDER_ID,
     label: "OpenRouter",
-    wire: "openai-compat",
-    dialect: "openrouter",
     auth: "apiKey",
     baseUrl: "https://openrouter.ai/api/v1",
-    apis: ["chat-completions"],
-    // The whole wire set. `rerank` rides the wire's plain-POST arm: OpenRouter answers `POST /rerank` with
-    // the same `{ results: [{ index, relevance_score }] }` shape vLLM does, but takes its own request body
-    // (https://openrouter.ai/docs/api-reference/rerank: a string query, documents as strings or `{ text, image }`).
+    // The server's own facts, the same on every route.
     features: {
+      diagnostics: "openai",
       rerankPath: "/rerank",
       rerankRequest: "text-query-image-documents",
       // The facts read OpenRouter's own shared catalog (https://openrouter.ai/docs/api-reference/list-available-models).
       catalogReader: "openrouter",
-      // The adapter drops strict tool flags; response-format strictness is independent.
-      structuredMode: "strict-compatible",
-      strictJson: "never",
       // https://openrouter.ai/docs/guides/features/response-caching: replay is asked and reported in headers.
       responseReplay: "openrouter-headers",
       // https://openrouter.ai/docs/api-reference/get-credits. Any key reads it, so it is the key check too.
@@ -48,19 +45,54 @@ export const BUILTIN_PROVIDER_ROWS = [
       forbiddenIsNotCredentialVerdict: true,
       // https://openrouter.ai/docs/api-reference/overview: `debug.echo_upstream_body` returns the upstream request.
       upstreamEcho: "openrouter-debug",
-      // https://openrouter.ai/docs/features/provider-routing: the body's `provider` object.
-      upstreamRouting: "openrouter-provider",
-      // https://openrouter.ai/docs/use-cases/reasoning-tokens: the nested `reasoning` block.
-      reasoningChannel: "openrouter-block",
-      // The route runs on the compatible package, whose body hook carries every sampler and the user's whole body (D311).
-      samplerCarriage: "body",
-      mergesExtras: true,
-      // https://openrouter.ai/docs/features/message-transforms: the `middle-out` transform.
-      contextCompression: true,
-      // https://openrouter.ai/docs/guides/overview/multimodal/image-generation: images come from a chat completion.
-      images: "chat-modalities",
-      imageSpelling: "openrouter",
     },
+    // Every text model serves all three protocols, and each takes the `provider` routing block, the `models` fallback
+    // and reports its billed cost (D288). Auto takes them in this order, so chat completions carries every turn it
+    // composes; the other routes serve a pinned connection and the turns chat refuses.
+    routes: [
+      {
+        wire: "openai-compat",
+        dialect: "openrouter",
+        apis: ["chat-completions"],
+        // The whole wire set. `rerank` rides the wire's plain-POST arm: OpenRouter answers `POST /rerank` with
+        // the same `{ results: [{ index, relevance_score }] }` shape vLLM does, but takes its own request body
+        // (https://openrouter.ai/docs/api-reference/rerank: a string query, documents as strings or `{ text, image }`).
+        features: {
+          // The adapter drops strict tool flags; response-format strictness is independent.
+          structuredMode: "strict-compatible",
+          strictJson: "never",
+          // https://openrouter.ai/docs/features/provider-routing: the body's `provider` object.
+          upstreamRouting: "openrouter-provider",
+          // https://openrouter.ai/docs/use-cases/reasoning-tokens: the nested `reasoning` block.
+          reasoningChannel: "openrouter-block",
+          // The route runs on the compatible package, whose body hook carries every sampler and the user's whole body (D311).
+          samplerCarriage: "body",
+          mergesExtras: true,
+          // https://openrouter.ai/docs/features/message-transforms: the `middle-out` transform.
+          contextCompression: true,
+          // https://openrouter.ai/docs/guides/overview/multimodal/image-generation: images come from a chat completion.
+          images: "chat-modalities",
+          imageSpelling: "openrouter",
+        },
+      },
+      {
+        // https://openrouter.ai/docs/api-reference/responses-api/overview: `POST /api/v1/responses`.
+        wire: "openai-compat",
+        dialect: "openrouter",
+        apis: ["responses"],
+        serves: ["chat", "summarize", "structured", "buddy"],
+        features: { effort: "reasoning_effort", upstreamRouting: "openrouter-provider" },
+      },
+      {
+        // https://openrouter.ai/docs/api-reference/messages: `POST /api/v1/messages`, so the wire's `/v1/messages` dials
+        // under the origin's `/api`.
+        wire: "anthropic-messages",
+        apis: ["anthropic-messages"],
+        path: "/api",
+        serves: ["chat", "summarize", "structured", "buddy"],
+        features: { upstreamRouting: "openrouter-provider" },
+      },
+    ],
     catalog: "url",
     metered: true,
     docsUrl: "https://openrouter.ai/docs",
@@ -73,7 +105,7 @@ export const BUILTIN_PROVIDER_ROWS = [
     baseUrl: "https://api.anthropic.com",
     apis: ["anthropic-messages"],
     // https://platform.claude.com/docs/en/agents-and-tools/tool-use/implement-tool-use: a tool's `input_examples` slot.
-    features: { structuredMode: "anthropic-format", toolInputExamples: true },
+    features: { diagnostics: "anthropic", structuredMode: "anthropic-format", toolInputExamples: true },
     catalog: "url",
     metered: true,
     docsUrl: "https://docs.anthropic.com",
@@ -85,7 +117,7 @@ export const BUILTIN_PROVIDER_ROWS = [
     auth: "oauthToken",
     apis: ["agent-sdk"],
     // Each utility call is its own Claude subprocess, so the fan-out stays below the wire default.
-    features: { structuredMode: "anthropic-format", concurrency: { summarize: 4 } },
+    features: { diagnostics: "agent-sdk", structuredMode: "anthropic-format", concurrency: { summarize: 4 } },
     catalog: "url",
     metered: false,
     docsUrl: "https://docs.anthropic.com/en/docs/claude-code",
@@ -98,7 +130,7 @@ export const BUILTIN_PROVIDER_ROWS = [
     wire: "agent-sdk",
     auth: "apiKey",
     apis: ["agent-sdk"],
-    features: { structuredMode: "anthropic-format", concurrency: { summarize: 4 } },
+    features: { diagnostics: "agent-sdk", structuredMode: "anthropic-format", concurrency: { summarize: 4 } },
     catalog: "url",
     metered: true,
     docsUrl: "https://docs.anthropic.com/en/docs/claude-code/sdk",
@@ -108,6 +140,7 @@ export const BUILTIN_PROVIDER_ROWS = [
     label: "OpenAI",
     auth: "apiKey",
     baseUrl: "https://api.openai.com/v1",
+    features: { diagnostics: "openai" },
     catalog: "url",
     metered: true,
     docsUrl: "https://platform.openai.com/docs",
@@ -155,6 +188,7 @@ export const BUILTIN_PROVIDER_ROWS = [
     // give as a wire form, so `imageEmbed` stays off.
     serves: ["chat", "summarize", "structured", "embed", "rerank", "buddy"],
     features: {
+      diagnostics: "openai",
       effort: "reasoning_effort",
       modelInfoApi: "nanogpt",
       // The Rerank page: `POST /api/v1/rerank` answers `{ results: [{ index, relevance_score }] }`.
@@ -183,6 +217,7 @@ export const BUILTIN_PROVIDER_ROWS = [
     // Image models answer on a separate host ({@link BUILTIN_IMAGE_BASE_URLS}), and the docs name no embedding route.
     serves: ["chat", "summarize", "structured", "generateImage", "buddy"],
     features: {
+      diagnostics: "openai",
       effort: "reasoning_effort",
       // The image host's OpenAI-format `POST /v1/images/generations` (Image Generation page): one `b64_json` image back.
       images: "images-api",
@@ -203,7 +238,7 @@ export const BUILTIN_PROVIDER_ROWS = [
     // The documented base (api-docs.deepseek.com, no `/v1`). The OpenAI-shaped routes dial `/v1/...` under it by the
     // transports' version convention; those forms answer (live 2026-12-05) though the docs print the bare paths.
     baseUrl: "https://api.deepseek.com",
-    features: { modelInfoApi: "deepseek" },
+    features: { diagnostics: "openai", modelInfoApi: "deepseek" },
     // Four endpoints on one server, each with its own facts (docs/law/deepseek-api-surface.md). The two chat routes
     // differ by path alone: only `/beta` serves the `prefix` continue and strict tools, so a continue turn the plain
     // route refuses composes on the `/beta` route by these rows, never by code. Per-model facts live in
@@ -300,6 +335,7 @@ export const BUILTIN_PROVIDER_ROWS = [
     label: "vLLM",
     auth: "endpoint",
     features: {
+      diagnostics: "openai",
       // A vLLM server is often put behind llama-swap, which lists its models under `owned_by: "llama-swap"` and leaves
       // the window out. Probing names the proxy, and the resolver then reads the model's own server at its upstream for
       // the window it really runs, instead of falling back to the guessed one.
@@ -359,13 +395,15 @@ export const BUILTIN_PROVIDER_ROWS = [
       },
       {
         // `POST /v1/messages` (vllm `entrypoints/anthropic/api_router.py` at 19d5513c311412275c2e054e2ed4221a8f93c1a1). Its
-        // request reads `output_config.format`, `thinking`, `tool_choice` and `top_k` (`entrypoints/anthropic/protocol.py`),
-        // so the protocol's own defaults hold, but one: `entrypoints/anthropic/serving.py` builds its chat request with no
-        // `continue_final_message`, so a trailing assistant row is answered, not continued.
+        // request reads `output_config.format`, `thinking`, `tool_choice` and `top_k` (`entrypoints/anthropic/protocol.py`):
+        // `serving.py` `_convert_tool_choice` maps every form and `disable_parallel_tool_use`, and `_handle_thinking` maps an
+        // enabled block's budget and a disabled block's off, so the protocol's own defaults hold but two. The chat request
+        // it builds has no `continue_final_message`, so a trailing assistant row is answered, not continued; and nothing
+        // refuses a forced choice beside manual thinking, as the vendor does.
         wire: "anthropic-messages",
         apis: ["anthropic-messages"],
         serves: ["chat", "summarize", "structured", "buddy"],
-        features: { prefill: "uncarried" },
+        features: { prefill: "uncarried", forcedToolRefusedByManualThinking: false },
       },
     ],
     catalog: "url",
@@ -377,6 +415,7 @@ export const BUILTIN_PROVIDER_ROWS = [
     label: "LM Studio",
     auth: "endpoint",
     features: {
+      diagnostics: "openai",
       // A connection's LM Studio row is often the server behind llama-swap, whose list leaves the window out: the
       // proxy's `/v1/models` is OpenAI-shaped. Probing names the proxy, and the resolver reads the model's own
       // `/api/v0/models` at its upstream for the window and kind it states.
@@ -409,11 +448,12 @@ export const BUILTIN_PROVIDER_ROWS = [
       {
         // https://lmstudio.ai/docs/developer/anthropic-compat/messages (LM Studio 0.4.1). The page names no
         // `output_config.format`, so a structured turn rides the tool carrier here, and no prefill, so a trailing assistant
-        // row is not stated as continued.
+        // row is not stated as continued. Its tools example sends `tool_choice: {"type": "any"}`, the one form it names; it
+        // names no parallel switch and no `thinking` or effort field, so none is stated as reaching the model.
         wire: "anthropic-messages",
         apis: ["anthropic-messages"],
         serves: ["chat", "summarize", "structured", "buddy"],
-        features: { structuredCarrier: "none", prefill: "uncarried" },
+        features: { structuredCarrier: "none", prefill: "uncarried", toolChoiceForms: ["required"], parallelToolControl: "none", thinkingReads: [] },
       },
     ],
     catalog: "url",
@@ -425,6 +465,7 @@ export const BUILTIN_PROVIDER_ROWS = [
     label: "Ollama",
     auth: "endpoint",
     features: {
+      diagnostics: "openai",
       // A connection's ollama row is often the server behind llama-swap, whose list leaves the window out. Probing
       // names the proxy, and the resolver reads the model's own `/api/show` at its upstream for the `num_ctx` it
       // really runs instead of the row's guess.
@@ -462,11 +503,19 @@ export const BUILTIN_PROVIDER_ROWS = [
       },
       {
         // `anthropic/anthropic.go` `FromMessagesRequest` reads `thinking` and `top_k`; its `output_config` holds only
-        // `effort`, so a structured turn rides the tool carrier here.
+        // `effort`, so a structured turn rides the tool carrier here. It parses `tool_choice` and never reads it, so no
+        // forced form and no parallel switch reaches the model. An enabled block turns `think` on without its budget, a
+        // disabled one turns it off, and with no block the effort becomes `think`.
         wire: "anthropic-messages",
         apis: ["anthropic-messages"],
         serves: ["chat", "summarize", "structured", "buddy"],
-        features: { structuredCarrier: "none" },
+        features: {
+          structuredCarrier: "none",
+          toolChoiceForms: [],
+          parallelToolControl: "none",
+          thinkingReads: ["off", "effort"],
+          forcedToolRefusedByManualThinking: false,
+        },
       },
     ],
     catalog: "url",
@@ -481,6 +530,7 @@ export const BUILTIN_PROVIDER_ROWS = [
     // `--no-jinja` while refusing `tools[]` with "tools param requires --jinja flag"; the row states that spelling, so
     // the backend maps the refusal to a readable error, and the user overrides tool calls to no under Advanced.
     features: {
+      diagnostics: "openai",
       // A llama.cpp server is often put behind llama-swap, whose list stamps the models as its own and leaves the
       // window out. Probing names the proxy, and the resolver reads the model's own `/props` at its upstream for the
       // window, the template's tool support and the structured-output floor it really runs.
@@ -521,11 +571,19 @@ export const BUILTIN_PROVIDER_ROWS = [
       },
       {
         // `server_chat_convert_anthropic_to_oai` carries `thinking.budget_tokens`, `top_k` and `chat_template_kwargs`
-        // onto the chat body, and of `output_config` only `effort`, so a structured turn rides the tool carrier here.
+        // onto the chat body, and of `output_config` only `effort`, so a structured turn rides the tool carrier here. It
+        // maps `tool_choice` `auto` as itself and `any` and a named tool both to `required`, drops `none` and
+        // `disable_parallel_tool_use`, and reads no disabled `thinking` block.
         wire: "anthropic-messages",
         apis: ["anthropic-messages"],
         serves: ["chat", "summarize", "structured", "buddy"],
-        features: { structuredCarrier: "none" },
+        features: {
+          structuredCarrier: "none",
+          toolChoiceForms: ["required"],
+          parallelToolControl: "none",
+          thinkingReads: ["budget", "effort"],
+          forcedToolRefusedByManualThinking: false,
+        },
       },
     ],
     catalog: "url",
@@ -537,6 +595,7 @@ export const BUILTIN_PROVIDER_ROWS = [
     label: "KoboldCpp",
     auth: "endpoint",
     features: {
+      diagnostics: "openai",
       // A KoboldCpp server is often put behind llama-swap, whose list leaves the window out. Probing names the proxy
       // (KoboldCpp's `/api/extra/version` answers first), and the resolver reads the model's own `n_ctx` at its
       // upstream instead of the row's guess.
@@ -582,11 +641,19 @@ export const BUILTIN_PROVIDER_ROWS = [
       },
       {
         // The Messages request is rebuilt as a chat one from its messages, system, stop sequences and tools; no
-        // `output_config` is read, so a structured turn rides the tool carrier here.
+        // `output_config` is read, so a structured turn rides the tool carrier here. Its `tool_choice` reaches the chat
+        // path, where `filter_tools_for_tool_choice` honours `none` on every launch, while `required` and a named tool are
+        // forced only without `--jinja`; `disable_parallel_tool_use` and `thinking` are not read.
         wire: "anthropic-messages",
         apis: ["anthropic-messages"],
         serves: ["chat", "summarize", "structured", "buddy"],
-        features: { structuredCarrier: "none" },
+        features: {
+          structuredCarrier: "none",
+          toolChoiceForms: ["none"],
+          parallelToolControl: "none",
+          thinkingReads: [],
+          forcedToolRefusedByManualThinking: false,
+        },
       },
     ],
     catalog: "url",
@@ -606,6 +673,7 @@ export const BUILTIN_PROVIDER_ROWS = [
     // A self-hosted multimodal embedder behind this row is a vLLM-shaped server, so the image embed keeps that body; a
     // connection to another shape declares its own.
     features: {
+      diagnostics: "openai",
       detectServer: true,
       thinkingOff: "chat_template_kwargs",
       structuredMode: "hosted-common",
@@ -621,10 +689,11 @@ export const BUILTIN_PROVIDER_ROWS = [
     wire: "local-light",
     auth: "none",
     apis: [],
+    features: { diagnostics: "none" },
     catalog: "builtin",
     metered: false,
   },
-] as const satisfies readonly ProviderDefInput[];
+] as const satisfies readonly StatedProtocolRow[];
 
 /**
  * The base URL a built-in row's image generation answers on, where its service puts images on another host than chat.

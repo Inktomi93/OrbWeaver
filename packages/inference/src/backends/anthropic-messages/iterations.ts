@@ -6,7 +6,7 @@
 // rows that do have one.
 
 import type { AnthropicUsageIteration } from "@ai-sdk/anthropic";
-import type { CostUsage, TokenPricing, TokenUsage } from "@orb/contracts/inference";
+import type { CostUsage, PromptCacheTtl, TokenPricing, TokenUsage } from "@orb/contracts/inference";
 import { estimatedCostOf } from "@orb/contracts/inference";
 import { z } from "zod";
 import type { Resolved } from "#contract";
@@ -41,11 +41,17 @@ function pricingFor(iteration: Iteration, connection: Pick<Resolved, "model" | "
   return iteration.model === undefined || sameModel(iteration.model, connection.model) ? connection.features.pricing : routePriceOf(iteration.model);
 }
 
+/** When the turn ran (epoch ms), which picks the price in force, and the retention its cache marks were sent with. */
+export interface IterationsSent {
+  readonly at: number;
+  readonly cacheWriteTtl: PromptCacheTtl | null;
+}
+
 function costOfIterations(
   iterations: readonly Iteration[],
   connection: Pick<Resolved, "model" | "features">,
   routePriceOf: RoutePriceOf,
-  at: number,
+  { at, cacheWriteTtl }: IterationsSent,
 ): CostUsage {
   let totalUsd = 0;
   let promptUsd = 0;
@@ -58,7 +64,10 @@ function costOfIterations(
         tokensOut: iteration.outputTokens,
         cacheReadTokens: iteration.cacheReadInputTokens ?? 0,
         cacheWriteTokens: iteration.cacheCreationInputTokens ?? 0,
+        // An iteration row counts no reasoning apart from its output, and no Claude price bills reasoning apart.
+        reasoningTokens: null,
         tokenDetails: null,
+        cacheWriteTtl,
       },
       at,
     );
@@ -83,12 +92,12 @@ function costOfIterations(
   };
 }
 
-/** The usage the API billed across every iteration of the turn, at `at` (epoch ms), or null when it listed none. */
+/** The usage the API billed across every iteration of the turn, or null when it listed none. */
 export function iterationUsageOf(
   drain: Pick<StreamDrain, "providerMetadata">,
   connection: Pick<Resolved, "model" | "features">,
   routePriceOf: RoutePriceOf,
-  at: number,
+  sent: IterationsSent,
 ): IterationUsage | null {
   const parsed = iterationsMetadataSchema.safeParse(drain.providerMetadata?.[PROVIDER_OPTIONS_KEY.anthropic]);
   const iterations = parsed.success ? (parsed.data.iterations ?? []) : [];
@@ -107,6 +116,6 @@ export function iterationUsageOf(
   }
   return {
     tokenUsage: { tokensIn: input + cacheRead + cacheWrite, tokensOut: output, cacheReadTokens: cacheRead, cacheWriteTokens: cacheWrite },
-    cost: costOfIterations(iterations, connection, routePriceOf, at),
+    cost: costOfIterations(iterations, connection, routePriceOf, sent),
   };
 }

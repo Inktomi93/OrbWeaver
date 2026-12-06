@@ -1,12 +1,27 @@
-// verbs: resolve · availability · resolveChatCapability · resolvePresetCarriage · capabilities — THIN DELEGATIONS to the runtime
+// verbs: resolve · availability · resolveChatCapability · resolvePresetPreview · capabilities — THIN DELEGATIONS to the runtime
 // (inference program §3.3: "connection is the domain door; resolution executes in `@orb/inference`"). The one
 // thing decided here is the PROJECTION: `resolveChatCapability` hands back the credential-free
 // `ResolvedConnectionView`, never the `Resolved` a backend consumes.
 
-import type { CapabilityExplanation, CapabilityTarget, ResolveChatCapabilityParams, ResolvedConnectionView, TokenizeResult } from "@orb/contracts/inference";
+import type {
+  CachePolicyContext,
+  CapabilityExplanation,
+  CapabilityTarget,
+  ResolveChatCapabilityParams,
+  ResolvedConnectionView,
+  TokenizeResult,
+} from "@orb/contracts/inference";
 import { requireGenerationRead } from "@orb/contracts/inference";
-import type { ResolveOutcome } from "@orb/inference";
-import { cachePolicyContextOf, NoConnectionError, presetCarriageOf, resolveCachePolicy, responseReplaySupportedFor } from "@orb/inference";
+import type { Resolved, ResolveOutcome } from "@orb/inference";
+import {
+  cachePolicyContextOf,
+  NoConnectionError,
+  presetCarriageOf,
+  presetRouteOf,
+  resolveCachePolicy,
+  responseReplaySupportedFor,
+  statedOnConnection,
+} from "@orb/inference";
 import { ConnectionNotFoundError, RoleModelUnsetError } from "../contract/errors.ts";
 import type { TokenizeWordsParams } from "../contract/params.ts";
 import type { ConnectionCapabilityView } from "../contract/results.ts";
@@ -55,23 +70,23 @@ export function createResolveChatCapability(ctx: ConnectionContext): ConnectionS
   return async (params): Promise<ResolvedConnectionView> => toResolvedView(await resolveChatTarget(ctx, params));
 }
 
-export function createResolveChatCacheContext(ctx: ConnectionContext): ConnectionService["resolveChatCacheContext"] {
-  return async (params) => {
-    const resolved = await resolveChatTarget(ctx, params);
-    const { thinkingBudgetAddsToCap, outputCapRequired } = resolved.features;
-    return {
-      ...toResolvedView(resolved),
-      cacheContext: cachePolicyContextOf(resolved, responseReplaySupportedFor(resolved)),
-      features: { thinkingBudgetAddsToCap, outputCapRequired },
-    };
-  };
+function cacheContextOf(resolved: Resolved): CachePolicyContext {
+  return cachePolicyContextOf(resolved, responseReplaySupportedFor(resolved));
 }
 
-/** What a preset's controls can do on the targeted connection: the turn's own planners asked on every offered route. */
-export function createResolvePresetCarriage(ctx: ConnectionContext): ConnectionService["resolvePresetCarriage"] {
+/** What the preset readout previews on the targeted connection: the route the selector would send the preset's next turn
+ *  on, the params that turn carries, and what each control can do, the turn's own planners asked on every offered route. */
+export function createResolvePresetPreview(ctx: ConnectionContext): ConnectionService["resolvePresetPreview"] {
   return async (params) => {
     const resolved = await resolveChatTarget(ctx, params);
-    return presetCarriageOf(resolved, params.params, cachePolicyContextOf(resolved, responseReplaySupportedFor(resolved)));
+    const cacheContext = cacheContextOf(resolved);
+    const route = presetRouteOf(resolved, params.params, cacheContext);
+    const { thinkingBudgetAddsToCap, outputCapRequired } = route.features;
+    return {
+      route: { ...toResolvedView(route), cacheContext: cacheContextOf(route), features: { thinkingBudgetAddsToCap, outputCapRequired } },
+      intent: statedOnConnection(params.params, resolved),
+      carriage: presetCarriageOf(resolved, params.params, cacheContext),
+    };
   };
 }
 

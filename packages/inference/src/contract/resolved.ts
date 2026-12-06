@@ -29,6 +29,17 @@ import type { ModelId, UserId } from "@orb/kit/ids";
 import type { JsonObject } from "@orb/kit/json";
 import { ProviderError } from "./errors.ts";
 
+/** Why the fold drops a stated own-server feature: the row is a metered service, or the route's runner writes no
+ *  sampler body for the envelope to ride. */
+export const OWN_SERVER_REFUSAL_CAUSES = ["metered", "uncarried"] as const;
+export type OwnServerRefusalCause = (typeof OWN_SERVER_REFUSAL_CAUSES)[number];
+
+/** The own-server features one route refused, and the one cause. */
+export interface OwnServerRefusal {
+  readonly features: readonly OwnServerFeature[];
+  readonly cause: OwnServerRefusalCause;
+}
+
 /** A custom endpoint's REQUEST/RESPONSE transforms on the resolved route: the connection's headers and its dot-path map
  *  that reshapes a non-OpenAI reply into one the shared stream reducer can read, beside the route entry's body pair, a
  *  set/strip applied AFTER `extras` as the endpoint's final word. Shown only on `auth: endpoint` rows. */
@@ -68,9 +79,8 @@ export interface Resolved<T extends Task = Task> extends ResolvedConnectionView 
    *  with its spelling folded. The capability fold read it, so every wire decision keyed on the vendor (routing, cache
    *  placement) reads it too, never the raw `model`. It never names what a request sends: `model` does. */
   readonly factsModel: ModelId;
-  /** The own-server features this metered row's connection declared and the fold dropped, so each turn can say so.
-   *  Absent ⇒ none. */
-  readonly refusedOwnServerFeatures?: readonly OwnServerFeature[] | undefined;
+  /** The own-server features the fold dropped from this route, and why, so each turn can say so. Absent ⇒ none. */
+  readonly refusedOwnServerFeatures?: OwnServerRefusal | undefined;
   /** Behind a model proxy, the model's own server at the proxy's pass-through, where routes only that server serves
    *  (tokenize) go. A dial there starts a stopped model, so a read with no turn behind it asks the proxy first.
    *  Absent: `baseUrl` is the server. */

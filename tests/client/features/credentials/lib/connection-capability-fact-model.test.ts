@@ -6,14 +6,20 @@
 import type { FactRow } from "@orb/client/lib";
 import { factRowId, grouped, tokens } from "@orb/client/lib";
 import type { Capability, CapabilityExplanation, DeclaredCapability, FactSource, RouteKey, StructuredShape } from "@orb/contracts/inference";
-import { connectionFieldsSchema, modelIdSchema, providerIdSchema, STRUCTURED_SHAPES } from "@orb/contracts/inference";
+import { connectionFieldsSchema, modelIdSchema, providerIdSchema, STRUCTURED_SHAPES, WARNING_CODE } from "@orb/contracts/inference";
 import type { MakeFactsOptions } from "@orb/testkit/iso";
 import { makeCapability, makeCapabilityFacts, makeGenerationCapability } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { CapabilityFactView } from "#client/features/credentials/lib/connection-capability-fact-model.ts";
-import { CONNECTION_EDITOR_FACT_KEYS, capabilityFactRows } from "#client/features/credentials/lib/connection-capability-fact-model.ts";
+import { CONNECTION_EDITOR_FACT_KEYS, capabilityFactRows, purposeWarningNote } from "#client/features/credentials/lib/connection-capability-fact-model.ts";
 import { NOT_STATED, parseFactValue, setDraftOf, withDeclaredOverride } from "#client/features/credentials/lib/connection-fact-model.ts";
-import { CONNECTION_EXPLAIN_NO_SOURCE, CONNECTION_EXPLAIN_SOURCES, structuredShapesLabel } from "#client/features/credentials/lib/credentials-names.ts";
+import {
+  CONNECTION_EXPLAIN_NO_SOURCE,
+  CONNECTION_EXPLAIN_SOURCES,
+  declaredOverridesMeasuredNote,
+  FACT_NAMES,
+  structuredShapesLabel,
+} from "#client/features/credentials/lib/credentials-names.ts";
 
 const WINDOW_ROW = factRowId(CONNECTION_EDITOR_FACT_KEYS["context-window"]);
 const ROUTE: RouteKey = {
@@ -200,4 +206,19 @@ test("an assumed limit reads as assumed from its fact and names the source that 
   // The control: the same value a tier stated reads as no guess, so the guess came from the fact, not the number.
   const stated = rowAt(viewOf(guessed, guessed), WINDOW_ROW);
   expect(stated?.estimated).toBe(false);
+});
+
+// The explain walk's half of the one name is `connection-explain-model.test.ts`.
+test("the Purpose note names a fact as its editor row does, and by the explain walk's keys where the editor draws no row", () => {
+  const cases = [
+    { leaf: ["context", "window"], name: FACT_NAMES.contextWindow },
+    { leaf: ["sampling"], name: factRowId(["sampling"]) },
+    // A leaf of several keys is where a spelling of its own would part from the walk's.
+    { leaf: ["reasoning", "budgetRange"], name: factRowId(["reasoning", "budgetRange"]) },
+  ] as const;
+  for (const { leaf, name } of cases) {
+    const note = purposeWarningNote("generation", { code: WARNING_CODE.declaredOverridesMeasured, leaf, message: "sent" });
+    expect(note.text, leaf.join(".")).toBe(declaredOverridesMeasuredNote(name));
+    expect(note.fact, leaf.join(".")).toBe(factRowId(["generation", ...leaf]));
+  }
 });

@@ -10,9 +10,9 @@ export interface OutputRoute {
 export interface ResolveChatOptions {
   /** {@link ChatPosture}; absent is a delivered chat turn. */
   readonly posture?: ChatPosture | undefined;
-  /** The route the turn rides, whose features say how a reasoning budget and the output cap combine. Absent: a read
-   *  with no route behind it, where neither the budget grows the cap nor the cap is required. */
-  readonly route?: OutputRoute | undefined;
+  /** The route the turn rides, whose features say how a reasoning budget and the output cap combine. Required: a caller
+   *  that left it out would size the cap as if neither held, which is a wrong cap on a route where one does. */
+  readonly route: OutputRoute;
 }
 
 export interface EmbedOptions {

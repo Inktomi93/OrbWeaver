@@ -3,7 +3,7 @@
 // (`features.errorSpellings`), on chat-completions and responses alike. Two servers on the openai-compat wire answer
 // the same words: the one that states the spelling names the fix and is not retried; the one that does not keeps the
 // shared classifier's reading. The jinja refusal answers only a turn that carries tools. Both apis also warn when a
-// metered service ignores an own-server feature.
+// metered service, or a route that cannot carry it, ignores an own-server feature.
 import type { ChatApi } from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
 import type { ChatTool } from "@orb/inference";
@@ -76,7 +76,9 @@ test.for(CASES)(
 test.for([
   { providerId: "deepseek", api: "chat-completions", warned: true },
   { providerId: "deepseek", api: "responses", warned: true },
-  { providerId: "vllm", api: "responses", warned: false },
+  // An own server keeps the antislop proxy only on a route whose plan builds the whole body (D359).
+  { providerId: "vllm", api: "chat-completions", warned: false },
+  { providerId: "vllm", api: "responses", warned: true },
 ] as const)("a $providerId $api turn that states an own-server feature warns that it was ignored: $warned", async ({ providerId, api, warned }) => {
   const { events } = await driveChat(
     { wire: "openai-compat", api },

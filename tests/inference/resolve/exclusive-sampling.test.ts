@@ -4,14 +4,16 @@
 
 import { capabilityOverrideSchema, WARNING_CODE } from "@orb/contracts/inference";
 import { resolveChat } from "@orb/inference";
-import { makeGenerationCapability, makeGenerationRead } from "@orb/testkit/iso";
+import { makeGenerationCapability, makeGenerationRead, makeOutputRoute } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 
 const KNOBS = { temperature: { min: 0, max: 2 }, topP: { min: 0, max: 1 } };
 const INTENT = { temperature: 0.7, topP: 0.9 };
 
 test("an exclusive pair keeps the first-listed knob, drops the other with a conflict warning and leaves the rest of the sampling alone", () => {
-  const resolved = resolveChat(INTENT, makeGenerationRead(makeGenerationCapability({ sampling: { ...KNOBS, exclusive: [["temperature", "topP"]] } })));
+  const resolved = resolveChat(INTENT, makeGenerationRead(makeGenerationCapability({ sampling: { ...KNOBS, exclusive: [["temperature", "topP"]] } })), {
+    route: makeOutputRoute(),
+  });
   expect(resolved.sampling).toEqual({ temperature: 0.7 });
   expect(resolved.warnings).toContainEqual({
     code: WARNING_CODE.samplingKnobConflict,
@@ -21,7 +23,7 @@ test("an exclusive pair keeps the first-listed knob, drops the other with a conf
 });
 
 test("a model that declares no exclusive pair keeps both knobs and warns of nothing", () => {
-  const resolved = resolveChat(INTENT, makeGenerationRead(makeGenerationCapability({ sampling: KNOBS })));
+  const resolved = resolveChat(INTENT, makeGenerationRead(makeGenerationCapability({ sampling: KNOBS })), { route: makeOutputRoute() });
   expect(resolved.sampling).toEqual({ temperature: 0.7, topP: 0.9 });
   expect(resolved.warnings).toEqual([]);
 });
