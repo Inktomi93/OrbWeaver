@@ -1,8 +1,8 @@
 // @subject packages/contracts/src/inference/builtin-providers.ts
 // The hosted OpenAI-compatible rows chat with only a key: each stream ends with its usage, NanoGPT carries the
 // chosen effort out and its reasoning back, and each service's own error bodies reach a named failure.
-import type { ModelDelta, SamplerKnob } from "@orb/contracts/inference";
-import { BUILTIN_PROVIDERS, DEFAULT_SAMPLER_KEYS, primaryRoute, SAMPLER_KNOBS, WARNING_CODE } from "@orb/contracts/inference";
+import type { ModelDelta, PromptCacheSettings, SamplerKnob } from "@orb/contracts/inference";
+import { BUILTIN_PROVIDERS, DEFAULT_SAMPLER_KEYS, primaryRoute, SAMPLER_KNOBS, SHIPPED_PROMPT_CACHE, WARNING_CODE } from "@orb/contracts/inference";
 import type { ChatTool, ProviderErrorKind } from "@orb/inference";
 import { MS_PER_SECOND } from "@orb/kit/time";
 import { FROZEN_AT_MS } from "@orb/testkit/iso";
@@ -793,10 +793,96 @@ test("a LiteRouter turn on a model its list leaves undescribed sends temperature
   expect(turn.dropped).toEqual(["topP"]);
 });
 
+const NANOGPT_CLAUDE = "anthropic/claude-haiku-5.5";
+const CACHE_ON: PromptCacheSettings = { ...SHIPPED_PROMPT_CACHE, enabled: true };
+
+/** The messages a Claude turn on NanoGPT sends, on a connection that stores `promptCache` (`undefined` stores none). */
+async function nanoGptClaudeMessages(promptCache: PromptCacheSettings | undefined): Promise<string> {
+  const recorded: RecordedRequest[] = [];
+  using server = scriptedResponses([(): Response => streamOf([{ role: "assistant", content: "Hi" }])], recorded);
+  await using root = await createRuntimeRoot({ providerFetch: server.execute });
+  const connection = await wireConnection(root, {
+    task: "chat",
+    providerId: "nanogpt",
+    model: NANOGPT_CLAUDE,
+    ...(promptCache === undefined ? {} : { promptCache }),
+  });
+  await root.app.runtime.executor.runChatTurn({
+    api: "chat-completions",
+    connection,
+    signal: new AbortController().signal,
+    params: {},
+    systemPrompt: { static: "You are a fixture.", dynamic: "" },
+    history: [USER_LINE],
+  });
+  return JSON.stringify(recorded[0]?.body["messages"] ?? null);
+}
+
+// NanoGPT's Prompt Caching page: explicit cache controls on Chat Completions bill the request pay-as-you-go, outside a
+// subscription. A connection turns caching on to state that it pays as it goes; one that stores no choice sends none.
+test("a Claude turn on NanoGPT carries cache markers once the connection turns caching on, and none when it stores no choice", async () => {
+  const paygo = await nanoGptClaudeMessages(CACHE_ON);
+  expect(paygo).toContain('"cache_control":{"type":"ephemeral"');
+  const unstated = await nanoGptClaudeMessages(undefined);
+  expect(unstated).toContain("You are a fixture.");
+  expect(unstated).not.toContain("cache_control");
+});
+
 test("a LiteRouter turn on a model its list describes sends the samplers the list names in place of the row's", async () => {
   const set: SetSampler = { temperature: 0.7, topP: 0.9, minP: 0.05, repetitionPenalty: 1.1 };
   const listed = { ...LITEROUTER_ROW, ["supported_parameters"]: ["max_tokens", "temperature", "top_p", "min_p"] };
   const turn = await samplerTurn("literouter", listed, set);
   expect(sentSamplers("literouter", turn, { temperature: 0.7, topP: 0.9, minP: 0.05 })).toEqual({ temperature: 0.7, topP: 0.9, minP: 0.05 });
   expect(turn.dropped).toEqual(["repetitionPenalty"]);
+});
+
+// NanoGPT's detailed list as probed for `mistralai/devstral-small-2505`: a `declared` sampler list with no Mirostat,
+// `top_a` or `typical_p` (docs/law/nanogpt-api-surface.md, Model lists).
+const DECLARED_SAMPLERS = {
+  status: "declared",
+  scope: "automatic_routes",
+  ["supported_parameters"]: ["temperature", "top_p", "max_tokens", "repetition_penalty", "min_p", "stop", "seed"],
+  constraints: { temperature: { minimum: 0, maximum: 2 }, ["max_tokens"]: { maximum: 32_768 } },
+};
+
+test("a NanoGPT turn on a model whose list declares its samplers sends those and leaves out and reports top_k", async () => {
+  const set: SetSampler = { temperature: 0.7, topP: 0.9, topK: 40, minP: 0.05, mirostatMode: 2 };
+  const turn = await samplerTurn("nanogpt", { id: "vendor/declared-samplers", ["sampling_parameters"]: DECLARED_SAMPLERS }, set);
+  expect(sentSamplers("nanogpt", turn, { temperature: 0.7, topP: 0.9, minP: 0.05 })).toEqual({ temperature: 0.7, topP: 0.9, minP: 0.05 });
+  expect(turn.body[wireKey("nanogpt", "topK")]).toBeUndefined();
+  expect(turn.dropped).toEqual(["topK", "mirostatMode"]);
+});
+
+test("a NanoGPT turn on a model whose list status is unknown keeps every sampler the chat page names", async () => {
+  const turn = await samplerTurn("nanogpt", { id: "vendor/unknown-samplers", ["sampling_parameters"]: { status: "unknown" } }, { topK: 40, mirostatMode: 2 });
+  expect(sentSamplers("nanogpt", turn, { topK: 40, mirostatMode: 2 })).toEqual({ topK: 40, mirostatMode: 2 });
+  expect(turn.dropped).toEqual([]);
+});
+
+// The probed reply's report on its final chunk, beside `usage` (docs/law/nanogpt-api-surface.md, Samplers), plus one
+// sampler a route ran at its own minimum.
+const SAMPLER_REPORT = {
+  ["dropped_sampler_parameters"]: ["top_a", "typical_p", "mirostat_mode", "mirostat_tau"],
+  ["effective_sampler_parameters"]: [
+    { parameter: "top_a", requested: 0.2, effective: null, reason: "unsupported_parameter" },
+    { parameter: "typical_p", requested: 0.5, effective: null, reason: "unsupported_parameter" },
+    { parameter: "mirostat_mode", requested: 2, effective: null, reason: "unsupported_parameter" },
+    { parameter: "mirostat_tau", requested: 5, effective: null, reason: "unsupported_parameter" },
+    { parameter: "top_p", requested: 0, effective: 0.01, reason: "provider_minimum" },
+  ],
+};
+
+test("a NanoGPT reply that names dropped samplers shows a warning for each, and one for a sampler it ran at another value", async () => {
+  const usage = { ["prompt_tokens"]: TOKENS_IN, ["completion_tokens"]: TOKENS_OUT, ["total_tokens"]: TOKENS_IN + TOKENS_OUT };
+  const final = chunk({}, "stop", usage);
+  const reply = (): Response => eventResponse([chunk({ role: "assistant", content: "Hi" }, null), { ...final, data: { ...final.data, ...SAMPLER_REPORT } }]);
+  const { turn } = await chatTurn("nanogpt", reply);
+  const left = turn.events.flatMap((event) => (event.kind === "warning" && event.code === WARNING_CODE.sdkUnsupportedSetting ? [event.knob] : []));
+  expect(left).toEqual(["topA", "typicalP", "mirostatMode", "mirostatTau"]);
+  const ranOtherwise = turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.sdkCompatibility);
+  expect(ranOtherwise).toHaveLength(1);
+  // Positive control: a reply that names none shows none.
+  const quiet = await chatTurn("nanogpt", () => streamOf([{ role: "assistant", content: "Hi" }]));
+  expect(quiet.turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.sdkUnsupportedSetting)).toEqual([]);
+  expect(quiet.turn.reply).toBe("Hi");
 });

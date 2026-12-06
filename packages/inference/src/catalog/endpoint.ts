@@ -7,8 +7,17 @@
 // trailing assistant row is continued, and the server's sampler defaults. Every native read is optional
 // evidence: a server that does not answer it still lists, the reason goes to `warn`, and the facts stay unreported.
 
-import type { GenerationInputModality, ModelKind } from "@orb/contracts/inference";
-import { EFFORT_LEVELS, generationInputOf, parseModalities } from "@orb/contracts/inference";
+import type { GenerationInputModality, ModelKind, Range, SamplerKnob, SamplingCapability } from "@orb/contracts/inference";
+import {
+  builtinProvider,
+  DEFAULT_SAMPLER_KEYS,
+  EFFORT_LEVELS,
+  generationInputOf,
+  parseModalities,
+  primaryRoute,
+  SAMPLER_KNOBS,
+  samplingCapabilitySchema,
+} from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { z } from "zod";
@@ -18,6 +27,7 @@ import { authHeaders, fetchJson, openAiPath, SERVER_READ_TIMEOUT_MS, serverRootO
 import { MODELS_PATH } from "../backends/http/wire-literals.ts";
 import { decodeRows, reportSkipped } from "../backends/wire/list-rows.ts";
 import { listEnvelopeOf } from "../backends/wire/model-listing.ts";
+import { NANOGPT_SAMPLER_SPANS } from "../capability/sources/curated/hosted-routers.ts";
 import type { EndpointFetchArgs } from "../contract/catalog.ts";
 import { EFFORT_OFF } from "../contract/compose.ts";
 import { assertNever, ProviderError } from "../contract/errors.ts";
@@ -235,6 +245,25 @@ const nanoGptRowSchema = z.looseObject({
     .catch(undefined),
   /** The effort words the model takes; the service refuses any other with a 400 before the turn runs. */
   reasoning_efforts: STATED_NAMES,
+  /** The samplers the model's automatic routes take. Only a `declared` status carries the list; `partial` and `unknown`
+   *  do not mean unsupported. `constraints` holds a stated span per parameter. */
+  sampling_parameters: z
+    .looseObject({
+      status: STATED_TEXT,
+      supported_parameters: STATED_NAMES,
+      constraints: z
+        .record(
+          z.string(),
+          z
+            .looseObject({ minimum: z.number().optional().catch(undefined), maximum: z.number().optional().catch(undefined) })
+            .optional()
+            .catch(undefined),
+        )
+        .optional()
+        .catch(undefined),
+    })
+    .optional()
+    .catch(undefined),
   /** The day the model retires and the model the service names to move to; both `null` on a model with none announced. */
   retirement_date: STATED_DATE,
   successor: STATED_TEXT,
@@ -334,6 +363,42 @@ function nanoGptThinking(row: NanoGptRow): EndpointModel["thinking"] {
   return { values: [...levels, ...(switchable ? [false] : [])], default: !switchable };
 }
 
+const NANOGPT_DECLARED = "declared";
+const NANOGPT_PROVIDER = builtinProvider("nanogpt");
+/** Each sampler knob under the name NanoGPT's list and request spell it: the row's own spellings over the shared ones. */
+const NANOGPT_SAMPLER_NAMES: Readonly<Record<SamplerKnob, string>> = {
+  ...DEFAULT_SAMPLER_KEYS,
+  ...(NANOGPT_PROVIDER === undefined ? {} : primaryRoute(NANOGPT_PROVIDER).features?.samplerKeys),
+};
+
+/** The span a sampler runs at: the list's stated bound where it states one, else the curated span. */
+function statedSpan(span: Range, stated: { readonly minimum?: number | undefined; readonly maximum?: number | undefined } | undefined): Range {
+  return { min: stated?.minimum ?? span.min, max: stated?.maximum ?? span.max };
+}
+
+const NANOGPT_SPANS: SamplingCapability = NANOGPT_SAMPLER_SPANS;
+
+/** The samplers a `declared` row names, each at its stated or curated span. A row with any other status, or no list,
+ *  states none, and the curated row offers every sampler the chat page names. A stated span the capability cannot hold
+ *  (a minimum above its maximum) states nothing, so the curated row stands. */
+function nanoGptSampling(row: NanoGptRow): EndpointModel["sampling"] {
+  const declared = row.sampling_parameters;
+  const names = declared?.supported_parameters;
+  if (declared?.status !== NANOGPT_DECLARED || names === undefined) {
+    return;
+  }
+  const knobs = SAMPLER_KNOBS.flatMap((knob) => {
+    const span = NANOGPT_SPANS[knob];
+    const name = NANOGPT_SAMPLER_NAMES[knob];
+    if (span === undefined || !names.includes(name)) {
+      return [];
+    }
+    return [[knob, typeof span === "boolean" ? span : statedSpan(span, declared.constraints?.[name])] as const];
+  });
+  const sampling = samplingCapabilitySchema.safeParse(Object.fromEntries(knobs));
+  return sampling.success ? sampling.data : undefined;
+}
+
 function nanoGptModel(row: NanoGptRow): EndpointModel {
   const flags = row.capabilities;
   const limits = statedLimits(row.context_length, row.max_output_tokens);
@@ -348,6 +413,7 @@ function nanoGptModel(row: NanoGptRow): EndpointModel {
       structured: flags?.structured_output,
       thinks: flags?.reasoning === true ? true : undefined,
       thinking: flags?.reasoning === true ? nanoGptThinking(row) : undefined,
+      sampling: nanoGptSampling(row),
       pricing: listedPriceOf(row.pricing?.prompt, row.pricing?.completion, {
         read: perMillionOfThousand(row.pricing?.cacheReadInputPer1kTokens),
         write: perMillionOfThousand(row.pricing?.cacheWriteInputPer1kTokens),

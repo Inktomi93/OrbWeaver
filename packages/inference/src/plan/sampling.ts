@@ -122,6 +122,11 @@ export function samplerKeysOf(features: Pick<SamplerFeatures, "samplerKeys" | "s
   return [samplerKeyOf(features, knob), ...(features.samplerAliases?.[knob] ?? [])];
 }
 
+/** The knob a top-level body key carries on this row, or `undefined` when the key is no sampler's. */
+export function samplerKnobOfKey(features: Pick<SamplerFeatures, "samplerKeys" | "samplerAliases">, key: string): SamplerKnob | undefined {
+  return SAMPLER_KNOBS.find((knob) => samplerKeysOf(features, knob).includes(key));
+}
+
 /** Every body key a sampler can ride under on this row: what a translating route (Ollama's `/api/chat`, which takes them
  *  all in `options`) moves out of the OpenAI body. */
 export function samplerBodyKeys(features: EndpointFeatures): ReadonlySet<string> {

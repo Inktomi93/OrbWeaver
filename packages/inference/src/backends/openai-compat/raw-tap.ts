@@ -29,11 +29,13 @@
 // `reasoning_content` before the SDK parses. A key a route is seen to send that no table names becomes a table row once a
 // witness shows it.
 
-import type { ResolvedWarning, RouteKey } from "@orb/contracts/inference";
+import type { ResolvedWarning, RouteKey, SamplerKnob } from "@orb/contracts/inference";
+import { WARNING_CODE } from "@orb/contracts/inference";
 import { z } from "zod";
 import type { RefusalEvent } from "#contract";
 import type { ProviderLogger, WitnessLog } from "#src/contract/http.ts";
 import type { DrainCallbacks, StreamDrain } from "#src/contract/v4.ts";
+import { adjustedKnobOf } from "#src/plan/sampling.ts";
 import { filteredFinish } from "../v4/stream.ts";
 import type { WitnessBook } from "../wire/unmodelled-witness.ts";
 import { foldWitnesses, hasAnswer, witnessBook } from "../wire/unmodelled-witness.ts";
@@ -59,6 +61,8 @@ export interface RawTap {
   readonly witnessed: WitnessBook["report"];
   /** The vendor's `system_fingerprint` when this tap reads it (a `raw-chunk` transport), else `undefined`. */
   readonly fingerprint?: () => string | undefined;
+  /** One warning per sampler the server reported it left out or ran at another value. */
+  readonly samplerWarnings: () => readonly ResolvedWarning[];
 }
 
 /** Every delta key a chat-completions vendor is known to send that either SDK models, or that a route was seen to
@@ -173,9 +177,25 @@ const RESPONSES_ITEM_HANDLING = {
   ["web_search_call"]: "a provider-executed tool call",
 } as const satisfies Record<ResponsesItemKind, string>;
 
+/** One sampler the server changed: `effective` is `null` when it was left out. */
+const samplerChangeSchema = z.looseObject({
+  parameter: z.string(),
+  requested: z.unknown(),
+  effective: z.unknown(),
+  reason: z.string().optional().catch(undefined),
+});
+type SamplerChange = z.infer<typeof samplerChangeSchema>;
+
 const chatChunkSchema = z.looseObject({
   choices: z.array(z.looseObject({ delta: z.record(z.string(), z.unknown()).nullish() })).nullish(),
   ["system_fingerprint"]: z.string().min(1).nullish().catch(null),
+  // A router that omits or clamps a sampler names it on the chunk that carries the usage (NanoGPT's chat page).
+  ["dropped_sampler_parameters"]: z.array(z.string()).nullish().catch(null),
+  ["effective_sampler_parameters"]: z
+    .array(z.unknown())
+    .transform((values) => values.flatMap((value) => samplerChangeSchema.safeParse(value).data ?? []))
+    .nullish()
+    .catch(null),
 });
 
 const responsesFrameSchema = z.looseObject({
@@ -259,6 +279,38 @@ function refusalPieces(): { readonly add: (piece: string) => void; readonly clai
   };
 }
 
+function jsonText(value: unknown): string {
+  return value === undefined ? "nothing" : JSON.stringify(value);
+}
+
+/** The warnings a server's own sampler report earns: a left-out sampler names its knob where the route's spelling
+ *  maps back to one, and a sampler run at another value says what ran. */
+function samplerWarningsOf(
+  dropped: ReadonlySet<string>,
+  changes: readonly SamplerChange[],
+  knobOfKey: (key: string) => SamplerKnob | undefined,
+): ResolvedWarning[] {
+  const left = new Set([...dropped, ...changes.filter((change) => change.effective === null).map((change) => change.parameter)]);
+  const leftOut = [...left].map((name): ResolvedWarning => {
+    const sampler = knobOfKey(name);
+    const knob = sampler === undefined ? undefined : adjustedKnobOf(sampler);
+    return {
+      code: WARNING_CODE.sdkUnsupportedSetting,
+      ...(knob === undefined ? {} : { knob }),
+      message: `the server left out "${name}": no route it chose for this model takes it`,
+    };
+  });
+  const changed = changes
+    .filter((change) => change.effective !== null && !left.has(change.parameter))
+    .map(
+      (change): ResolvedWarning => ({
+        code: WARNING_CODE.sdkCompatibility,
+        message: `the server ran "${change.parameter}" at ${jsonText(change.effective)} where ${jsonText(change.requested)} was asked${change.reason === undefined ? "" : ` (${change.reason})`}`,
+      }),
+    );
+  return [...leftOut, ...changed];
+}
+
 /** The chat-completions tap: reads `delta.refusal` into one refusal and witnesses any other delta key the route's
  *  SDK would strip. `reasoningKeys` are the row's own reasoning spellings. */
 export function chatCompletionsTap(args: {
@@ -267,12 +319,16 @@ export function chatCompletionsTap(args: {
   /** Where the route's transport reads the vendor fingerprint; `raw-chunk` makes this tap its reader. */
   readonly fingerprint: "raw-chunk" | "extractor";
   readonly reasoningKeys: readonly string[] | undefined;
+  /** The knob a body key this route spells carries, so a server's report of a key names the knob. */
+  readonly samplerKnobOfKey: (key: string) => SamplerKnob | undefined;
 }): RawTap {
   const book = witnessBook();
   const context: DeltaContext = { handling: args.handling, ownReasoning: args.reasoningKeys ?? [], book };
   let words = "";
   const pieces = refusalPieces();
   let fingerprint: string | undefined;
+  const dropped = new Set<string>();
+  const changes: SamplerChange[] = [];
   return {
     onRaw: (raw): void => {
       const chunk = chatChunkSchema.safeParse(raw);
@@ -280,6 +336,10 @@ export function chatCompletionsTap(args: {
         return;
       }
       fingerprint = fingerprint ?? chunk.data["system_fingerprint"] ?? undefined;
+      for (const name of chunk.data["dropped_sampler_parameters"] ?? []) {
+        dropped.add(name);
+      }
+      changes.push(...(chunk.data["effective_sampler_parameters"] ?? []));
       const deltas = (chunk.data.choices ?? []).flatMap((choice) => Object.entries(choice.delta ?? {}));
       for (const [key, value] of deltas) {
         const piece = refusalWordsOfDeltaKey(context, key, value);
@@ -291,6 +351,7 @@ export function chatCompletionsTap(args: {
     eventOf: (model, at): RefusalEvent | null => refusalEventOf(words, model, at),
     witnessed: book.report,
     ...(args.fingerprint === "raw-chunk" ? { fingerprint: (): string | undefined => fingerprint } : {}),
+    samplerWarnings: () => samplerWarningsOf(dropped, changes, args.samplerKnobOfKey),
   };
 }
 
@@ -335,6 +396,7 @@ export function responsesTap(): RawTap {
     },
     eventOf: (model, at): RefusalEvent | null => refusalEventOf(final ?? (streamed === "" ? inItems : streamed), model, at),
     witnessed: book.report,
+    samplerWarnings: () => [],
   };
 }
 
@@ -360,6 +422,7 @@ interface FoldTapArgs {
 export function foldTap(args: FoldTapArgs): { readonly drain: StreamDrain; readonly events: readonly RefusalEvent[] } {
   const { tap, drained } = args;
   const refusal = tap?.eventOf(args.model, args.at) ?? null;
+  args.warnings.push(...(tap?.samplerWarnings() ?? []));
   foldWitnesses({
     report: tap?.witnessed() ?? { things: [], truncated: false },
     answered: refusal !== null || hasAnswer(drained),

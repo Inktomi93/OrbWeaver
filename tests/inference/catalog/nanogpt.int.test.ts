@@ -588,6 +588,37 @@ test("a row whose stated output kind is not a list lists as no chat model", asyn
   expect(listing.listed ? listing.models.map((model) => model.id) : []).toEqual(["kind/text", "kind/unstated"]);
 });
 
+// The probed `sampling_parameters` shapes: a declared list without `top_k` whose temperature span is narrower than the
+// chat page's, and a model whose routes state nothing.
+const SAMPLER_LIST = {
+  object: "list",
+  data: [
+    {
+      id: "vendor/declared",
+      ["sampling_parameters"]: {
+        status: "declared",
+        ["supported_parameters"]: ["temperature", "top_p", "max_tokens", "min_p", "stop", "seed", "ignore_eos"],
+        constraints: { temperature: { minimum: 0, maximum: 1 }, ["max_tokens"]: { maximum: 32_768 } },
+      },
+    },
+    { id: "vendor/unknown", ["sampling_parameters"]: { status: "unknown", scope: "automatic_routes" } },
+  ],
+};
+
+test("a model whose list declares its samplers offers those at the list's spans, and an undeclared one keeps the page's set", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: nanoGptHost([], SAMPLER_LIST) });
+  expect(generationOf(await connectionCapability(root, "vendor/declared")).sampling).toEqual({
+    temperature: { min: 0, max: 1 },
+    topP: { min: 0, max: 1 },
+    minP: { min: 0, max: 1 },
+    stop: true,
+    seed: true,
+    banEos: true,
+  });
+  const undeclared = generationOf(await connectionCapability(root, "vendor/unknown")).sampling;
+  expect(undeclared).toMatchObject({ topK: { min: 1, max: 200 }, mirostatMode: { min: 0, max: 2 }, temperature: { min: 0, max: 2 } });
+});
+
 // The live list's paused TEE entry (`available: false`, `status: "paused"`), which answers every request 503
 // `tee_verification_unavailable`, beside an active row that states the field and one that omits it.
 const PAUSED_LIST = {

@@ -26,6 +26,7 @@ import { PromptCacheAutosaveForm } from "../hooks/use-prompt-cache-form.ts";
 import {
   PROMPT_CACHE_DEPTH_NAME,
   PROMPT_CACHE_IMPLICIT_GLOSS,
+  PROMPT_CACHE_PAY_AS_YOU_GO_NOTE,
   PROMPT_CACHE_PREFIX_REQUEST_LEAD,
   PROMPT_CACHE_REPLAY_LEAD,
   PROMPT_CACHE_RETENTION_FIELD_LABEL,
@@ -142,6 +143,11 @@ function PrefixControls(props: ControlProps): ReactElement {
                 )}
               </form.Field>
             </SettingLine>
+            {generation?.turns?.cacheMarkersBillPayAsYouGo === true ? (
+              <Text cap="prose" data-slot="prompt-cache-billing-note" prose={true} role="note" tone="warning" voice="gloss">
+                {PROMPT_CACHE_PAY_AS_YOU_GO_NOTE}
+              </Text>
+            ) : null}
             {generation?.turns?.requestAutomaticPromptCache === true ? (
               <SettingLine
                 label={PROMPT_CACHE_AUTOMATIC_SETTING}

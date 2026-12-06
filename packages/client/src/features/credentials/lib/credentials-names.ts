@@ -163,6 +163,10 @@ export const PROMPT_CACHE_IMPLICIT_GLOSS = {
   unknown: "Provider-managed implicit prefix cache support is unknown for this route.",
 } as const;
 
+/** The Prompt caching tier's warning on a route that bills a cached request pay-as-you-go. */
+export const PROMPT_CACHE_PAY_AS_YOU_GO_NOTE =
+  "On this provider, a request that asks for prompt caching is billed pay-as-you-go, even on a subscription. Turn caching on only if you pay as you go.";
+
 /** The lead of the Prompt caching tier's line naming the app's own prefix request. */
 export const PROMPT_CACHE_PREFIX_REQUEST_LEAD = "App prefix request:";
 

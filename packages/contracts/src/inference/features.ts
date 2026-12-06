@@ -354,8 +354,9 @@ export const RERANK_REQUESTS = ["score-params", "text-query-image-documents"] as
 export type RerankRequestShape = (typeof RERANK_REQUESTS)[number];
 
 /** The route that embeds an image: `vllm-messages` = vLLM's chat-shaped embeddings body, one `messages` array per
- *  input. */
-export const IMAGE_EMBED_APIS = ["vllm-messages"] as const;
+ *  input; `embedding-items` = the OpenAI embeddings `input` array, one item per request, in the item form the model's
+ *  embedding capability states (`imageItem`). */
+export const IMAGE_EMBED_APIS = ["vllm-messages", "embedding-items"] as const;
 
 /** How a router takes an upstream preference on this route: `openrouter-provider` = OpenRouter's `provider` block
  *  (`order`, `allow_fallbacks`). */
