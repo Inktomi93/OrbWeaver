@@ -273,6 +273,70 @@ const STORED_ENCODERS: readonly StoredEncoder[] = [
   },
 ];
 
+// Built-in rows resolved through the product, every space-defining leaf declared so no catalog read can move one. The
+// whole resolved `features` object joins the identity, so these literals also pin each row's features: a feature added
+// to a row re-indexes every embedder on it. The NanoGPT text embedder and the Google embedder carry the fingerprints
+// their stored generations were minted with; NanoGPT's Cohere Embed 5 and Nemotron 3.5 Embed moved once, when their
+// rows gained image input.
+interface ResolvedEncoder {
+  readonly providerId: string;
+  readonly model: string;
+  readonly declared: Partial<EmbeddingCapability>;
+  readonly fingerprint: string;
+}
+
+const TEXT_ONLY = { mrl: false, output: ["vector"], instructionAware: false } as const satisfies Partial<EmbeddingCapability>;
+
+const RESOLVED_ENCODERS: readonly ResolvedEncoder[] = [
+  {
+    providerId: "nanogpt",
+    model: "qwen/qwen3-embedding-8b",
+    declared: { ...TEXT_ONLY, dims: 4096, input: ["text"] },
+    fingerprint: "f56c4c037e84cb0bf8c7bce32b96d77ecbd8fe015e13273e4426c373ffe1c937",
+  },
+  {
+    providerId: "google",
+    model: "gemini-embedding-001",
+    declared: { ...TEXT_ONLY, dims: 3072, input: ["text"] },
+    fingerprint: "c126f4d0eb12b2da99c281d4309dd0d7199f04eb290ebbe33f3a050d302eb22b",
+  },
+  {
+    providerId: "nanogpt",
+    model: "cohere/embed-5-fast",
+    declared: { ...TEXT_ONLY, dims: 2048 },
+    fingerprint: "cb7ec80119323836dd6c6044be23fad7abefb4a9e0313940f3636f5b76dd23d4",
+  },
+  {
+    providerId: "nanogpt",
+    model: "nvidia/Nemotron-3.5-Embed-1B-BF16",
+    declared: { ...TEXT_ONLY, dims: 2048 },
+    fingerprint: "634bb4a72343a3bb13a71ba6281f75e0fc61c92bbc9a3e313f298ad3cdef9470",
+  },
+];
+
+test.each(RESOLVED_ENCODERS)("the built-in $providerId row's $model keeps its generation identity", async ({ providerId, model, declared, fingerprint }) => {
+  const refused: typeof fetch = () => Promise.reject(new TypeError("fetch failed"));
+  await using root = await createServerHarness({
+    startJobs: false,
+    secretBoxKey: SECRET_BOX_TEST_KEY,
+    providerFetch: refused,
+    networkExecution: { fetch: refused, resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
+  });
+  const principal = await root.principalFor(root.ownerId);
+  const credential = await root.services.credentials.add({ principal, provider: providerId, key: KEY });
+  const row = await root.services.connection.create({
+    principal,
+    providerId,
+    credentialId: credential.id,
+    baseUrl: null,
+    model,
+    declared: { kind: "embedding", embedding: declared },
+    allowBackground: true,
+  });
+  const resolved = await resolveEmbed(root, principal, row.id);
+  expect(connectionFingerprint(resolved)).toBe(fingerprint);
+});
+
 test.each(STORED_ENCODERS)("the identity of $name is the one already stored", ({ connection, embedding, space, fingerprint, vectorSpace, generation }) => {
   const identity = { ...CONNECTION, ...connection, capability: { kind: "embedding", embedding } satisfies Capability };
   expect({

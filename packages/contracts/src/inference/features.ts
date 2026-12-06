@@ -462,7 +462,8 @@ export const serverFeaturesSchema = z
     errorSpellings: z.array(z.enum(ERROR_SPELLINGS)).readonly().optional(),
     /** How this server echoes its upstream body on request ({@link ECHO_SPELLINGS}); absent ⇒ it echoes none. */
     upstreamEcho: z.enum(UPSTREAM_ECHOES).optional(),
-    /** The route an image embeds through ({@link IMAGE_EMBED_APIS}); absent ⇒ the server embeds no image. */
+    /** The route an image embeds through ({@link IMAGE_EMBED_APIS}); absent ⇒ only a model whose embedding capability
+     *  states its `imageItem` embeds an image, through `embedding-items`. */
     imageEmbedApi: z.enum(IMAGE_EMBED_APIS).optional(),
   })
   .strip();
