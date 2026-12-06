@@ -58,6 +58,7 @@ async function costOf(
     now: 1,
     measuredCost: null,
     pricing,
+    cacheWriteTtl: null,
     generationId: null,
     appliedEffort: null,
     rateLimit: null,

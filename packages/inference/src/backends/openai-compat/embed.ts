@@ -158,7 +158,7 @@ function batchObservationOf(req: EmbedRequest, result: EmbeddingModelV4Result, i
     servedModel: parsed.success ? (parsed.data.model ?? null) : null,
     usage,
     tokenDetails: null,
-    cost: embeddingCostOf({ promptTokens: usage.promptTokens, pricing: req.connection.features.pricing, measured: price, textOnly: true, at }),
+    cost: embeddingCostOf({ promptTokens: usage.promptTokens, requestUnits: 1, pricing: req.connection.features.pricing, measured: price, textOnly: true, at }),
   };
 }
 

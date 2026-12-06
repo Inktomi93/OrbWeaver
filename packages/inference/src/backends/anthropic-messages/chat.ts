@@ -398,7 +398,10 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
   const finishedAt = deps.now();
   const refusal = refusalEventOf(drain, connection.model, finishedAt);
   const { route } = connection;
-  const iterated = iterationUsageOf(drain, connection, (model) => deps.routePricing({ model, route }), finishedAt);
+  const iterated = iterationUsageOf(drain, connection, (model) => deps.routePricing({ model, route }), {
+    at: finishedAt,
+    cacheWriteTtl: composed.cache.prefix.ttl,
+  });
   // A stream event the SDK cannot model went by with a warning; the turn is refused only when it ended with no content.
   foldWitnesses({
     report,
@@ -420,6 +423,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
     now: finishedAt,
     measuredCost: reportedCostOf(drain.usage?.raw),
     pricing: connection.features.pricing,
+    cacheWriteTtl: composed.cache.prefix.ttl,
     // The `msg_…` response id — the support handle; OpenRouter's is the `gen-…` on its own transport.
     generationId: drain.responseId ?? null,
     appliedEffort: appliedEffortOf(options),

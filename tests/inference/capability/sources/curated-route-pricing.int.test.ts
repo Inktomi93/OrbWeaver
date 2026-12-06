@@ -17,6 +17,7 @@ interface Rates {
   readonly outputPerMTok: number;
   readonly cacheReadPerMTok?: number;
   readonly cacheWritePerMTok?: number;
+  readonly cacheWrite1hPerMTok?: number;
 }
 
 interface PricedRoute {
@@ -58,8 +59,8 @@ const ROUTES: readonly PricedRoute[] = [
     providerId: "anthropic",
     model: "claude-haiku-5-5",
     threshold: 100_000,
-    short: { inputPerMTok: 0.1, outputPerMTok: 0.5, cacheReadPerMTok: 0.01, cacheWritePerMTok: 0.125 },
-    long: { inputPerMTok: 0.5, outputPerMTok: 2.5, cacheReadPerMTok: 0.05, cacheWritePerMTok: 0.625 },
+    short: { inputPerMTok: 0.1, outputPerMTok: 0.5, cacheReadPerMTok: 0.01, cacheWritePerMTok: 0.125, cacheWrite1hPerMTok: 0.2 },
+    long: { inputPerMTok: 0.5, outputPerMTok: 2.5, cacheReadPerMTok: 0.05, cacheWritePerMTok: 0.625, cacheWrite1hPerMTok: 1 },
   },
 ];
 
@@ -86,7 +87,7 @@ test("a price the user declares outranks the curated one, and a model the vendor
 
 // Each vendor's Standard rates per 1M tokens, as its page lists them, 2026-12-04.
 type OpenAiRow = readonly [model: string, input: number, output: number, cacheRead?: number];
-type ClaudeRow = readonly [model: string, input: number, output: number, cacheRead: number, cacheWrite: number];
+type ClaudeRow = readonly [model: string, input: number, output: number, cacheRead: number, cacheWrite: number, cacheWrite1h: number];
 type GeminiRow = readonly [model: string, input: number, output: number, cacheRead: number];
 
 const OPENAI_FLAT: readonly OpenAiRow[] = [
@@ -109,22 +110,22 @@ const OPENAI_FLAT: readonly OpenAiRow[] = [
 
 // The cache-hit rate is 0.025x input on Fable and Mythos 5.1 and 5.2, 0.05x on Opus 5.5 and Sonnet 5.5, 0.1x elsewhere.
 const CLAUDE_FLAT: readonly ClaudeRow[] = [
-  ["claude-fable-5-2", 8, 40, 0.2, 10],
-  ["claude-mythos-5-2", 8, 40, 0.2, 10],
-  ["claude-fable-5-1", 10, 50, 0.25, 12.5],
-  ["claude-mythos-5-1", 10, 50, 0.25, 12.5],
-  ["claude-fable-5", 10, 50, 1, 12.5],
-  ["claude-mythos-5", 10, 50, 1, 12.5],
-  ["claude-opus-5-5", 4, 20, 0.2, 5],
-  ["claude-opus-5", 5, 25, 0.5, 6.25],
-  ["claude-opus-4-8", 5, 25, 0.5, 6.25],
-  ["claude-opus-4-7", 5, 25, 0.5, 6.25],
-  ["claude-opus-4-6", 5, 25, 0.5, 6.25],
-  ["claude-opus-4-5", 5, 25, 0.5, 6.25],
-  ["claude-sonnet-5-5", 2, 10, 0.1, 2.5],
-  ["claude-sonnet-5", 2, 10, 0.2, 2.5],
-  ["claude-sonnet-4-6", 3, 15, 0.3, 3.75],
-  ["claude-haiku-4-5", 1, 5, 0.1, 1.25],
+  ["claude-fable-5-2", 8, 40, 0.2, 10, 16],
+  ["claude-mythos-5-2", 8, 40, 0.2, 10, 16],
+  ["claude-fable-5-1", 10, 50, 0.25, 12.5, 20],
+  ["claude-mythos-5-1", 10, 50, 0.25, 12.5, 20],
+  ["claude-fable-5", 10, 50, 1, 12.5, 20],
+  ["claude-mythos-5", 10, 50, 1, 12.5, 20],
+  ["claude-opus-5-5", 4, 20, 0.2, 5, 8],
+  ["claude-opus-5", 5, 25, 0.5, 6.25, 10],
+  ["claude-opus-4-8", 5, 25, 0.5, 6.25, 10],
+  ["claude-opus-4-7", 5, 25, 0.5, 6.25, 10],
+  ["claude-opus-4-6", 5, 25, 0.5, 6.25, 10],
+  ["claude-opus-4-5", 5, 25, 0.5, 6.25, 10],
+  ["claude-sonnet-5-5", 2, 10, 0.1, 2.5, 4],
+  ["claude-sonnet-5", 2, 10, 0.2, 2.5, 4],
+  ["claude-sonnet-4-6", 3, 15, 0.3, 3.75, 6],
+  ["claude-haiku-4-5", 1, 5, 0.1, 1.25, 2],
 ];
 
 const GEMINI_FLAT: readonly GeminiRow[] = [
@@ -147,15 +148,16 @@ test("every flat OpenAI route carries the Standard rates the page lists, at ever
   }
 });
 
-test("every flat Claude route carries the base, 5m write and cache-hit rates the page lists", async () => {
+test("every flat Claude route carries the base, 5m write, 1h write and cache-hit rates the page lists", async () => {
   await using root = await createRuntimeRoot();
-  for (const [model, input, output, cacheRead, cacheWrite] of CLAUDE_FLAT) {
+  for (const [model, input, output, cacheRead, cacheWrite, cacheWrite1h] of CLAUDE_FLAT) {
     const resolved = await wireConnection(root, { task: "chat", providerId: "anthropic", model });
     expect(resolved.features.pricing, model).toEqual({
       inputPerMTok: input,
       outputPerMTok: output,
       cacheReadPerMTok: cacheRead,
       cacheWritePerMTok: cacheWrite,
+      cacheWrite1hPerMTok: cacheWrite1h,
     });
   }
 });

@@ -627,6 +627,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
     measuredCost: reportedCostOf(drain.usage?.raw),
     responseCache: attempt.responseCache,
     pricing: connection.features.pricing,
+    cacheWriteTtl: composed.cache.prefix.ttl,
     // The provider's response id: OpenRouter's `gen-…` (the cost-settlement key) or an endpoint's own
     // `chatcmpl-…` — both opaque provenance on the row.
     generationId: drain.responseId ?? null,

@@ -37,7 +37,8 @@ const RERANK_API = "rerank";
 
 const rerankResponseSchema = z.looseObject({
   results: z.array(z.looseObject({ index: z.number(), relevance_score: z.number() })),
-  usage: z.looseObject({ total_tokens: z.number().optional() }).optional(),
+  /** `search_units` is what a per-search-unit fee multiplies (OpenRouter's Cohere and Bedrock rerankers). */
+  usage: z.looseObject({ total_tokens: z.number().optional(), search_units: z.int().nonnegative().optional() }).optional(),
 });
 type RerankResponse = z.infer<typeof rerankResponseSchema>;
 
@@ -104,9 +105,11 @@ function toResult(response: RerankResponse, documents: readonly RerankDocument[]
   };
 }
 
-/** One reranker call is one batch: the sent documents are its inputs, and the wire states only a total token count. */
+/** One reranker call is one batch: the sent documents are its inputs, and the wire states a total token count and, on a
+ *  server that bills by search unit, the units. */
 function batchObservationOf(req: RerankRequest, docs: readonly RerankDocument[], response: RerankResponse, at: number): EmbeddingBatchObservation {
   const totalTokens = response.usage?.total_tokens ?? null;
+  const searchUnits = response.usage?.search_units ?? null;
   const carriesImage = (typeof req.query !== "string" && req.query.image !== undefined) || docs.some((doc) => doc.image !== undefined);
   return {
     inputCount: docs.length,
@@ -114,7 +117,14 @@ function batchObservationOf(req: RerankRequest, docs: readonly RerankDocument[],
     servedModel: null,
     usage: { promptTokens: null, totalTokens },
     tokenDetails: null,
-    cost: embeddingCostOf({ promptTokens: totalTokens, pricing: req.connection.features.pricing, measured: null, textOnly: !carriesImage, at }),
+    cost: embeddingCostOf({
+      promptTokens: totalTokens,
+      requestUnits: searchUnits,
+      pricing: req.connection.features.pricing,
+      measured: null,
+      textOnly: !carriesImage,
+      at,
+    }),
   };
 }
 

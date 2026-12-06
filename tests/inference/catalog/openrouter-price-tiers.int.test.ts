@@ -2,6 +2,7 @@
 // OpenRouter states a price that changes with the request: `pricing.overrides` entries that carry a prompt-length
 // threshold are the route's price steps, and an override on a time-of-day window is named as unread. The steps reach the
 // route price a resolve folds, which is where the cost estimate reads them.
+import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { fetchOpenRouterCatalog } from "#inference/catalog/openrouter.ts";
 import { createRuntimeRoot, wireConnection } from "../roles/runtime.fixtures.ts";
@@ -78,7 +79,7 @@ test("the route price a resolve folds on OpenRouter carries the router's steps, 
   expect(flat.features.pricing).not.toHaveProperty("tiers");
 });
 
-test("a row that charges per request is unpriced, never free, though its token rates read zero", async () => {
+test("a row that charges per request is priced by its fee, never free, though its token rates read zero", async () => {
   const reranker = {
     id: "vendor/reranker",
     architecture: { ["input_modalities"]: ["text"], ["output_modalities"]: ["rerank"] },
@@ -94,7 +95,56 @@ test("a row that charges per request is unpriced, never free, though its token r
   if (!("complete" in catalog)) {
     throw new Error(`the catalog answered part of its lists: ${catalog.reason}`);
   }
-  expect(catalog.complete.find((entry) => entry.id === "vendor/reranker")).not.toHaveProperty("pricing");
+  expect(catalog.complete.find((entry) => entry.id === "vendor/reranker")?.pricing).toEqual({ inputPerMTok: 0, outputPerMTok: 0, perRequestUsd: 0.002 });
   // The control: a zero request fee is no fee, so the zero token rates are a stated free price.
   expect(catalog.complete.find((entry) => entry.id === "vendor/free-reranker")?.pricing).toEqual({ inputPerMTok: 0, outputPerMTok: 0 });
+});
+
+test("a row's one-hour cache-write and reasoning rates are read, base and step, and a row that states neither carries neither", async () => {
+  const claude = {
+    id: "vendor/claude-like",
+    architecture: CHAT_ROW.architecture,
+    pricing: {
+      prompt: "0.000003",
+      completion: "0.000015",
+      ["input_cache_write"]: "0.00000375",
+      ["input_cache_write_1h"]: "0.000006",
+      ["internal_reasoning"]: "0.000009",
+      overrides: [{ ["min_prompt_tokens"]: LONG_PROMPT, prompt: "0.000006", completion: "0.0000225", ["input_cache_write_1h"]: "0.000012" }],
+    },
+  };
+  // A reasoning rate equal to the completion rate bills nothing apart, so a step that raises the completion rate
+  // cannot leave the step's reasoning at the base rate.
+  const sameReasoning = { ...claude, id: "vendor/same-reasoning", pricing: { ...claude.pricing, ["internal_reasoning"]: claude.pricing.completion } };
+  const catalog = await fetchOpenRouterCatalog({
+    fetch: host([claude, sameReasoning, FLAT_ROW]),
+    baseUrl: BASE_URL,
+    signal: new AbortController().signal,
+    warn: () => undefined,
+  });
+  if (!("complete" in catalog)) {
+    throw new Error(`the catalog answered part of its lists: ${catalog.reason}`);
+  }
+  expect(catalog.complete.find((entry) => entry.id === "vendor/claude-like")?.pricing).toEqual({
+    inputPerMTok: expect.closeTo(3, 9),
+    outputPerMTok: expect.closeTo(15, 9),
+    cacheWritePerMTok: expect.closeTo(3.75, 9),
+    cacheWrite1hPerMTok: expect.closeTo(6, 9),
+    reasoningPerMTok: expect.closeTo(9, 9),
+    tiers: [
+      {
+        minPromptTokens: LONG_PROMPT,
+        inputPerMTok: expect.closeTo(6, 9),
+        outputPerMTok: expect.closeTo(22.5, 9),
+        cacheWritePerMTok: expect.closeTo(3.75, 9),
+        cacheWrite1hPerMTok: expect.closeTo(12, 9),
+      },
+    ],
+  });
+  expect(present(present(catalog.complete.find((entry) => entry.id === "vendor/same-reasoning")).pricing)).not.toHaveProperty("reasoningPerMTok");
+  // The control: a row that states only its token rates carries no write, reasoning or fee rate.
+  expect(catalog.complete.find((entry) => entry.id === "vendor/flat")?.pricing).toEqual({
+    inputPerMTok: expect.closeTo(1, 9),
+    outputPerMTok: expect.closeTo(2, 9),
+  });
 });

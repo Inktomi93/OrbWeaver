@@ -284,7 +284,15 @@ function observedResult(
 function cutCallCost(estimate: StoppedCallEstimate, at: number): CostUsage {
   return estimatedCostOf(
     estimate.sentOn.features.pricing,
-    { tokensIn: estimate.tokensIn, tokensOut: estimate.tokensOut, cacheReadTokens: 0, cacheWriteTokens: 0, tokenDetails: null },
+    {
+      tokensIn: estimate.tokensIn,
+      tokensOut: estimate.tokensOut,
+      cacheReadTokens: 0,
+      cacheWriteTokens: 0,
+      reasoningTokens: null,
+      tokenDetails: null,
+      cacheWriteTtl: null,
+    },
     at,
   );
 }

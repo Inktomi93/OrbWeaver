@@ -112,7 +112,14 @@ async function observeImageBatch(req: ImageEmbedRequest, response: EmbeddingsRes
     servedModel: response.model ?? null,
     usage: { promptTokens: response.usage?.prompt_tokens ?? null, totalTokens: response.usage?.total_tokens ?? null },
     tokenDetails: null,
-    cost: embeddingCostOf({ promptTokens: response.usage?.prompt_tokens ?? null, pricing: req.connection.features.pricing, measured: null, textOnly, at }),
+    cost: embeddingCostOf({
+      promptTokens: response.usage?.prompt_tokens ?? null,
+      requestUnits: 1,
+      pricing: req.connection.features.pricing,
+      measured: null,
+      textOnly,
+      at,
+    }),
   });
 }
 

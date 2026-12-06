@@ -14,6 +14,7 @@ import type {
   EndpointFeatures,
   GenerationCapability,
   PricedCostDetails,
+  PromptCacheTtl,
   ProviderGenerationId,
   ProviderId,
   ResolvedWarning,
@@ -124,6 +125,9 @@ export interface ResultContext {
   readonly measuredCost: MeasuredCost | null;
   /** The row's shipped pricing — the `estimated` arm when nothing was measured. */
   readonly pricing: EndpointFeatures["pricing"];
+  /** The retention the turn's cache marks were sent with (the resolved cache policy's prefix TTL), which picks the
+   *  write rate an estimate charges; `null` when none was sent. */
+  readonly cacheWriteTtl: PromptCacheTtl | null;
   readonly generationId: ProviderGenerationId | null;
   /** What the wire carried for effort (`ChatResult.appliedEffort`) — read off the built options by the transport. */
   readonly appliedEffort: IntentEffortLevel | null;

@@ -15,7 +15,14 @@ const priceRates = {
   inputPerMTok: usd,
   outputPerMTok: usd,
   cacheReadPerMTok: usd.optional(),
+  /** The default (five-minute) cache-write rate, and the rate of a write sent with no retention. */
   cacheWritePerMTok: usd.optional(),
+  /** The rate of a cache write sent with one-hour retention, on a vendor that bills that retention apart. */
+  cacheWrite1hPerMTok: usd.optional(),
+  /** The rate of the reasoning share of the output tokens, on a vendor that bills it apart from the output rate. */
+  reasoningPerMTok: usd.optional(),
+  /** A flat fee each request pays beside its token rates; on a rerank route, the fee per search unit. */
+  perRequestUsd: usd.optional(),
   inputByModality: z.partialRecord(modalitySchema, modalityRateSchema).optional(),
 };
 
@@ -39,4 +46,4 @@ export const tokenPricingSchema = z.strictObject({
 export type TokenPricing = z.infer<typeof tokenPricingSchema>;
 
 /** The rates one request is charged at. */
-export type PriceRates = Pick<TokenPricing, "inputPerMTok" | "outputPerMTok" | "cacheReadPerMTok" | "cacheWritePerMTok" | "inputByModality">;
+export type PriceRates = Omit<TokenPricing, "tiers" | "datedSteps">;

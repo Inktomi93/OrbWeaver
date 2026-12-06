@@ -318,6 +318,7 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
     measuredCost: reportedCostOf(drain.usage?.raw),
     responseCache: attempt.responseCache,
     pricing: connection.features.pricing,
+    cacheWriteTtl: composed.cache.prefix.ttl,
     // The Responses envelope's own id (`resp_…`/vendor form) — opaque provenance on the row, same as `gen-…`.
     generationId: drain.responseId ?? null,
     // What the built options carried — what was asked, read off the body that went out, never recomputed.
