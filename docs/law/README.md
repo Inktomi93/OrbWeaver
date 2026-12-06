@@ -32,6 +32,8 @@ The locked principles are the first section of Core-0, the enforcement catalog i
 | [Anthropic model matrix — per-model facts on every route, against what we resolve](model-matrix-anthropic.md) | active |
 | [DeepSeek model matrix — per-model facts on each route](model-matrix-deepseek.md) | active |
 | [Google Gemini model matrix — per-model facts on each route](model-matrix-google-gemini.md) | active |
+| [Model matrix — open and third-party families, thinking to caching](model-matrix-open-families-2.md) | active |
+| [Model matrix — open and third-party families on the hosted routers](model-matrix-open-families.md) | active |
 | [OpenAI model fact matrix — probe record](model-matrix-openai-2.md) | active |
 | [OpenAI model fact matrix — every current model, per route](model-matrix-openai.md) | active |
 | [Motion & Animation Guide](motion-and-animation-guide.md) | active |
