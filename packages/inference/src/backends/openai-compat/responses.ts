@@ -49,10 +49,12 @@ import { drainStream } from "../v4/stream.ts";
 import { effortWordOf } from "../wire/applied-effort.ts";
 import { explicitCachePlan, placeExplicitCacheMarkers } from "../wire/cache-control.ts";
 import { CHAT_REQUEST_WITNESS, requestFieldWarnings } from "../wire/chat-request-witness.ts";
+import { ownServerRefusals } from "../wire/own-server-refusals.ts";
+import { upstreamRoutingBody } from "../wire/upstream-routing.ts";
 import { responsesModelFor } from "./model.ts";
 import type { RawTap } from "./raw-tap.ts";
 import { foldTap, responsesTap } from "./raw-tap.ts";
-import { ownServerRefusals, spelledServerRefusal } from "./server-refusals.ts";
+import { spelledServerRefusal } from "./server-refusals.ts";
 import { resolveWordBias } from "./tokens.ts";
 
 /** What the Responses option builder reads: the composed knobs, the samplers the planned options carry, the structured
@@ -238,7 +240,7 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
     replyImages: knobs.replyImages,
     warnings,
     // The knobs the SDK does not model, the server's own sampler envelope among them, as the plan spelled them.
-    extraBody: spelled.body,
+    extraBody: { ...spelled.body, ...upstreamRoutingBody(connection, policy.plan.prefix.upstreamPin) },
     cachePolicy: policy.plan,
     ...(req.chatId !== undefined ? { chatId: req.chatId } : {}),
     ...(req.buddyStep !== undefined ? { buddyStep: req.buddyStep } : {}),
@@ -329,6 +331,7 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
     measuredCost: reportedCostOf(drain.usage?.raw),
     responseCache: attempt.responseCache,
     pricing: connection.features.pricing,
+    cacheWriteTtl: composed.cache.prefix.ttl,
     // The Responses envelope's own id (`resp_…`/vendor form) — opaque provenance on the row, same as `gen-…`.
     generationId: drain.responseId ?? null,
     // What the built options carried — what was asked, read off the body that went out, never recomputed.

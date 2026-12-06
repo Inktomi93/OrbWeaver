@@ -15,7 +15,7 @@ export { HIT_EXTENT_WALK_SOURCE, PSEUDO_ENVELOPE_SOURCE } from "./hit-extent-wal
 export type { SeededIds } from "./ids.ts";
 export { createSeededIds, FIXTURE_ID_CURSOR } from "./ids.ts";
 export type { MakeFactsOptions } from "./inference-capability.ts";
-export { makeCapability, makeCapabilityFacts, makeGenerationCapability, makeGenerationRead } from "./inference-capability.ts";
+export { makeCapability, makeCapabilityFacts, makeGenerationCapability, makeGenerationRead, makeOutputRoute } from "./inference-capability.ts";
 export { DEFAULT_EMBED_MODEL, testModelId, testProviderId } from "./inference-identities.ts";
 export type { InvalidationReading } from "./invalidation-probe.ts";
 export { INVALIDATION_PROBE_KEY } from "./invalidation-probe.ts";

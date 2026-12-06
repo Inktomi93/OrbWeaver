@@ -19,7 +19,7 @@ import { providerIdSchema } from "../inference/provider-id.ts";
 import type { RouteOrigin } from "../inference/route-key.ts";
 import { routeOriginSchema } from "../inference/route-key.ts";
 import type { ProviderGenerationId, TokenDetails, UnpricedReason } from "../inference/usage.ts";
-import { modalityTokensSchema, providerGenerationIdSchema, storedGenerationUsageLegSchema, unpricedReasonSchema } from "../inference/usage.ts";
+import { isNotionalWire, modalityTokensSchema, providerGenerationIdSchema, storedGenerationUsageLegSchema, unpricedReasonSchema } from "../inference/usage.ts";
 import type { Wire } from "../inference/wires.ts";
 import { messageKindSchema, messageRoleSchema } from "./participants.ts";
 import type { TokenProvenance } from "./token-provenance.ts";
@@ -226,6 +226,9 @@ export type RequestIds = z.infer<typeof requestIdsSchema>;
  *  kept whole as received. Opaque by declaration: stored and re-parsed, never read by key. */
 const unmodelledProviderFactsSchema = z.object({ metadata: jsonValueSchema.optional(), usage: jsonValueSchema.optional() }).strip();
 
+// The `wire` of the sidecar arm whose wire the record cannot name.
+const UNKNOWN_SIDECAR_WIRE = "unknown";
+
 // Strip mode: also reads stored rows and upstream responses.
 /** The per-generation sidecar a variant carries, one arm per WIRE (`message_variants.provider` already names who served
  *  it): typed fields for what a reader names, and `raw` for what the wire reported that no field models, so the record
@@ -288,7 +291,7 @@ export const variantProviderMetadataSchema = z.discriminatedUnion("wire", [
     })
     .strip(),
   z.object({ wire: z.literal("local-light"), raw: unmodelledProviderFactsSchema.optional() }).strip(),
-  z.object({ wire: z.literal("unknown"), raw: jsonValueSchema }).strip(),
+  z.object({ wire: z.literal(UNKNOWN_SIDECAR_WIRE), raw: jsonValueSchema }).strip(),
 ]);
 /** The parsed sidecar arm a reader narrows on by `wire`. */
 export type VariantProviderMetadata = z.infer<typeof variantProviderMetadataSchema>;
@@ -516,9 +519,12 @@ export function parseVariantMetadata(raw: unknown): VariantMetadata {
   return variantMetadataSchema.catch(EMPTY_VARIANT_METADATA).parse(raw);
 }
 
-/** Only the parsed agent-sdk receipt proves a no-leg legacy price is notional. */
+/** A no-leg legacy price is notional only where its parsed sidecar names the wire it ran over and that wire's cost is
+ *  notional ({@link isNotionalWire}); a sidecar of no known wire proves nothing. */
 export function legacyNotionalCostSamples(costUsd: number | null | undefined, metadata: VariantMetadata | null | undefined): number {
-  return costUsd !== null && costUsd !== undefined && (metadata?.usageLegs?.length ?? 0) === 0 && metadata?.providerMetadata?.wire === "agent-sdk" ? 1 : 0;
+  const sidecar = metadata?.providerMetadata;
+  const wire = sidecar === undefined || sidecar.wire === UNKNOWN_SIDECAR_WIRE ? null : sidecar.wire;
+  return costUsd !== null && costUsd !== undefined && (metadata?.usageLegs?.length ?? 0) === 0 && wire !== null && isNotionalWire(wire) ? 1 : 0;
 }
 
 // Strip mode: also reads plugin guest data, imported files and stored rows.

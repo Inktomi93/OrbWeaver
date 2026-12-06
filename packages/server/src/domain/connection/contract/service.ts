@@ -28,7 +28,6 @@ import type {
   ProviderAvailability,
   ProviderId,
   ReleaseBuddyRoleOp,
-  ResolveChatCapabilityOp,
   ResolveChatCapabilityParams,
   ResolvedConnectionView,
   RoutableTask,
@@ -38,7 +37,7 @@ import type {
   UserConnection,
   Wire,
 } from "@orb/contracts/inference";
-import type { ResolvePresetCarriageOp } from "@orb/contracts/preset";
+import type { ResolvePresetPreviewOp } from "@orb/contracts/preset";
 import type { AccountCredits, EndpointInspection, VerifyAuthResult } from "@orb/contracts/providers";
 import type { SettingsKvPort } from "@orb/contracts/settings";
 import type { EmitUserEvent } from "@orb/contracts/user-bus";
@@ -144,9 +143,9 @@ export interface ConnectionService {
   readonly availability: TaskAvailabilityOp<AbortSignal>;
   /** The caller's OWN chat connection end-to-end, credential-free (`ResolvedConnectionView`). */
   readonly resolveChatCapability: (params: ResolveChatCapabilityParams & { readonly signal: AbortSignal }) => Promise<ResolvedConnectionView>;
-  readonly resolveChatCacheContext: ResolveChatCapabilityOp<AbortSignal>;
-  /** What a preset's controls can do on the caller's own connection, every offered route asked. */
-  readonly resolvePresetCarriage: ResolvePresetCarriageOp<AbortSignal>;
+  /** What the preset readout previews on the caller's own connection: the route a send would take, every offered route
+   *  asked. */
+  readonly resolvePresetPreview: ResolvePresetPreviewOp<AbortSignal>;
   readonly capabilities: (params: ConnectionCapabilitiesParams) => Promise<ConnectionCapabilityView>;
   /** The resolver's own per-fact record for one task: what a turn sends and which source decided each value. */
   readonly explain: (params: ConnectionExplainParams) => Promise<CapabilityExplanation>;

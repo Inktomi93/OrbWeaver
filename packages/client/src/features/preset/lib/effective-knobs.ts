@@ -11,7 +11,8 @@
 // tRPC-inferred at the call site, never a re-declared contract): the effective wire view lives in
 // `@orb/contracts/preset`.
 
-import type { GenerationCapability } from "@orb/contracts/inference";
+import type { DeclaredRouteKey, GenerationCapability } from "@orb/contracts/inference";
+import { describeDeclaredRoute } from "@orb/contracts/inference";
 import type { EffectiveKnob, ResponseCacheSettings } from "@orb/contracts/preset";
 import { EFFECTIVE_PROVENANCES } from "@orb/contracts/preset";
 import { modelDisplayName } from "@orb/kit/model-name";
@@ -23,7 +24,7 @@ import { SAMPLING_FLAG_LABELS, SAMPLING_KNOBS } from "./sampling-knob-catalog.ts
 
 export type EffectiveProfileRow = Pick<
   inferOutput<Trpc["preset"]["resolveEffective"]>,
-  "cache" | "cacheWarnings" | "carriage" | "model" | "knobs" | "outputCoversThinking" | "qualityMapping"
+  "cache" | "cacheWarnings" | "carriage" | "model" | "knobs" | "outputCoversThinking" | "qualityMapping" | "route"
 >;
 
 /** The client-supplied rung for Max context on a route whose window the request sends: unset, the resolved window
@@ -219,6 +220,13 @@ export function provenanceSuffix(provenance: GhostProvenance): string | null {
  *  and gloss the full identifier where it belongs (a `title`), so nothing is lost. */
 export function resolvedForLabel(model: string): string {
   return `resolved for ${modelDisplayName(model)}`;
+}
+
+/** The route the readout previews, read after {@link resolvedForLabel}: the one the route selector would send the next
+ *  turn on, which on a connection that offers several is not always the first. It names the route in the words the
+ *  connection editor's route picker uses. */
+export function previewRouteLabel(route: DeclaredRouteKey): string {
+  return `on ${describeDeclaredRoute(route)}`;
 }
 
 /** The dial's OFF arm, as the deck AND the readout state it (owner ruling O-18). "No quality" is a REAL,

@@ -226,7 +226,8 @@ export interface SeededMessageRow extends MessageRow {
 }
 
 /** The D26 circular-FK write: slot, then variant idx 0, then the `selectedVariantId` pointer. An absent
- *  `chatId` inserts a bare room first so the slot lands FK-clean on an empty database. */
+ *  `chatId` inserts a bare room first so the slot lands FK-clean on an empty database. The variant writes only the
+ *  columns the database has, so a migration case can seed a line into a chain cut before a later variant column. */
 export async function seedMessageRow(db: Db, overrides: SeedMessageRowOptions = {}, source: IdSource = ids): Promise<SeededMessageRow> {
   const { content, ...slotOverrides } = overrides;
   const chatId = slotOverrides.chatId ?? (await seedChatRow(db, {}, source)).id;
@@ -234,7 +235,13 @@ export async function seedMessageRow(db: Db, overrides: SeedMessageRowOptions = 
   await db.insert(messages).values(slot);
   const variantId = source.typeId(ID_PREFIX.messageVariant);
   const body = content ?? `body-${slot.seq}`;
-  await db.insert(messageVariants).values({ id: variantId, messageId: slot.id, idx: 0, content: body, createdAt: FROZEN_AT_MS });
+  await insertPresentColumns({
+    db,
+    table: messageVariants,
+    columns: getTableColumns(messageVariants),
+    row: { id: variantId, messageId: slot.id, idx: 0, content: body, createdAt: FROZEN_AT_MS },
+    overrides: [],
+  });
   await db.update(messages).set({ selectedVariantId: variantId }).where(eq(messages.id, slot.id));
   return { ...slot, selectedVariantId: variantId, variantId, content: body };
 }

@@ -4,6 +4,7 @@
 // the resolver did not produce and never names a source it did not record.
 
 import type {
+  CapabilityBlockName,
   CapabilityExplanation,
   EstimableTurn,
   FactOutcome,
@@ -15,6 +16,7 @@ import type {
 } from "@orb/contracts/inference";
 import { ESTIMABLE_TURNS, isGuessed, leafAt, SAMPLER_KNOBS, SYSTEM_ROW_PLACEMENT, taskDef, turnsOf, winnerOf } from "@orb/contracts/inference";
 import { factRowId, samplerKnobWords, TOKEN_COUNT_WORDS } from "#lib";
+import { capabilityFactName } from "./connection-capability-fact-model.ts";
 import { NOT_STATED } from "./connection-fact-model.ts";
 import {
   CONNECTION_EXPLAIN_LOST,
@@ -161,8 +163,8 @@ const LEAF_VALUE: Readonly<Record<FactOutcome, (value: unknown) => string>> = {
   absent: () => NOT_STATED,
 };
 
-function explainedLeaf(leaf: WalkedLeaf): ExplainedLeaf {
-  const name = factRowId(leaf.keys);
+function explainedLeaf(block: CapabilityBlockName, leaf: WalkedLeaf): ExplainedLeaf {
+  const name = capabilityFactName(block, leaf.keys);
   if (leaf.member !== undefined) {
     return {
       id: factRowId(leaf.keys, leaf.member),
@@ -172,7 +174,7 @@ function explainedLeaf(leaf: WalkedLeaf): ExplainedLeaf {
     };
   }
   return {
-    id: name,
+    id: factRowId(leaf.keys),
     name,
     value: LEAF_VALUE[leaf.outcome](leaf.value),
     attempts: leaf.attempts.map(explainedAttempt),
@@ -182,7 +184,7 @@ function explainedLeaf(leaf: WalkedLeaf): ExplainedLeaf {
 /** Every fact of the explained record, for every kind, with every attempt that touched it. */
 export function explainLeaves(explanation: CapabilityExplanation): readonly ExplainedLeaf[] {
   const leaves: readonly WalkedLeaf[] = explanation.facts.leaves;
-  return leaves.map(explainedLeaf);
+  return leaves.map((leaf) => explainedLeaf(explanation.facts.kind, leaf));
 }
 
 interface GenerationExplained {

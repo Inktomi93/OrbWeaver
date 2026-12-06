@@ -1,5 +1,5 @@
-// An embedding prices input only. A flat token rate cannot price a mixed-modality request; missing
-// counts or rates remain unknown, and a provider-reported charge wins over configured estimates.
+// An embedding or rerank call prices its input and any per-request fee. A flat token rate cannot price a mixed-modality
+// request; missing counts or rates remain unknown, and a provider-reported charge wins over configured estimates.
 
 import type { CostUsage, TokenPricing } from "@orb/contracts/inference";
 import { ratesFor, TOKENS_PER_MTOK, unpricedCost } from "@orb/contracts/inference";
@@ -8,13 +8,16 @@ import type { MeasuredCost } from "#src/contract/v4.ts";
 /** One embedding call's charge inputs; `at` (epoch ms) picks the price in force when the call ran. */
 interface EmbeddingCharge {
   readonly promptTokens: number | null;
+  /** How many times the price's per-request fee applies: one for an embedding call, a rerank's search units, or `null`
+   *  where the provider reported no count. */
+  readonly requestUnits: number | null;
   readonly pricing: TokenPricing | undefined;
   readonly measured: MeasuredCost | null;
   readonly textOnly: boolean;
   readonly at: number;
 }
 
-export function embeddingCostOf({ promptTokens, pricing, measured, textOnly, at }: EmbeddingCharge): CostUsage {
+export function embeddingCostOf({ promptTokens, requestUnits, pricing, measured, textOnly, at }: EmbeddingCharge): CostUsage {
   if (measured !== null) {
     return { costUsd: measured.costUsd, costDetails: measured.costDetails, costProvenance: "measured" };
   }
@@ -27,6 +30,12 @@ export function embeddingCostOf({ promptTokens, pricing, measured, textOnly, at 
   if (promptTokens === null) {
     return unpricedCost("count-unknown");
   }
-  const promptUsd = (promptTokens * ratesFor(pricing, promptTokens, at).inputPerMTok) / TOKENS_PER_MTOK;
-  return { costUsd: promptUsd, costDetails: { totalUsd: promptUsd, promptUsd, pricing }, costProvenance: "estimated" };
+  const rates = ratesFor(pricing, promptTokens, at);
+  const fee = rates.perRequestUsd ?? 0;
+  if (fee > 0 && requestUnits === null) {
+    return unpricedCost("count-unknown");
+  }
+  const promptUsd = (promptTokens * rates.inputPerMTok) / TOKENS_PER_MTOK;
+  const totalUsd = promptUsd + fee * (requestUnits ?? 0);
+  return { costUsd: totalUsd, costDetails: { totalUsd, promptUsd, pricing }, costProvenance: "estimated" };
 }

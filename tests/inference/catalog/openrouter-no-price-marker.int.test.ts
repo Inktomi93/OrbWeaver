@@ -69,6 +69,7 @@ async function turnCost(pricing: ResultContext["pricing"]): Promise<{ readonly c
     now: 1,
     measuredCost: null,
     pricing,
+    cacheWriteTtl: null,
     generationId: null,
     appliedEffort: null,
     rateLimit: null,

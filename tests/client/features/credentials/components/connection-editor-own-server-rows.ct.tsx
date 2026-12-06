@@ -149,7 +149,7 @@ test("the envelope and antislop rows are switches that write the declared quirk 
   expect(declaredRouteOf((await caller.connection.get({ connectionId: vllm.id })).declared, VLLM_CHAT_ROUTE)?.features?.antislop).toBe(true);
 });
 
-test("a route fact is written to the route the editor names, and the other route keeps its own", async ({ mount, page }) => {
+test("a route fact is written to the route the editor names, the other route keeps its own, and each route offers what it carries", async ({ mount, page }) => {
   await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 17) });
   const caller = await root.internalCallerFor(root.ownerId);
   const { vllm } = await seed(caller);
@@ -164,18 +164,21 @@ test("a route fact is written to the route the editor names, and the other route
   await expect(picker).toHaveText(describeDeclaredRoute(VLLM_CHAT_ROUTE));
   await picker.click();
   await page.getByRole("option", { name: describeDeclaredRoute(VLLM_RESPONSES_ROUTE), exact: true }).click();
-  const antislop = rowAt(page, ANTISLOP_ROW).getByRole("switch");
-  await antislop.click();
-  await expect(antislop).toBeChecked();
-  const stored = async (route: typeof VLLM_CHAT_ROUTE | typeof VLLM_RESPONSES_ROUTE): Promise<boolean | undefined> =>
-    declaredRouteOf((await caller.connection.get({ connectionId: vllm.id })).declared, route)?.features?.antislop;
-  await expect.poll(() => stored(VLLM_RESPONSES_ROUTE)).toBe(true);
+  const envelope = rowAt(page, ENVELOPE_ROW).getByRole("switch");
+  await envelope.click();
+  await expect(envelope).toBeChecked();
+  // The Responses route has no body for the antislop fields to ride, so its rows do not offer the proxy.
+  await expect(rowAt(page, ANTISLOP_ROW)).toHaveCount(0);
+  const stored = async (route: typeof VLLM_CHAT_ROUTE | typeof VLLM_RESPONSES_ROUTE): Promise<string | undefined> =>
+    declaredRouteOf((await caller.connection.get({ connectionId: vllm.id })).declared, route)?.features?.samplerEnvelope;
+  await expect.poll(() => stored(VLLM_RESPONSES_ROUTE)).toBe("vllm-xargs");
   expect(await stored(VLLM_CHAT_ROUTE)).toBeUndefined();
 
-  // Back on the chat route the switch reads that route's own statement, which the write left alone.
+  // Back on the chat route the switch reads that route's own statement, which the write left alone, and the proxy is offered.
   await picker.click();
   await page.getByRole("option", { name: describeDeclaredRoute(VLLM_CHAT_ROUTE), exact: true }).click();
-  await expect(antislop).not.toBeChecked();
+  await expect(envelope).not.toBeChecked();
+  await expect(rowAt(page, ANTISLOP_ROW).getByRole("switch")).toBeVisible();
 });
 
 test("a custom server's chat route is offered the envelope, which a server with the same logits processors can use", async ({ mount, page }) => {
@@ -196,7 +199,10 @@ test("a custom server's chat route is offered the envelope, which a server with 
   await expect(rowAt(page, ANTISLOP_ROW).getByRole("switch")).toBeVisible();
 });
 
-test("an own server pinned to a protocol whose body carries no sampler envelope is not offered it, and keeps the antislop proxy", async ({ mount, page }) => {
+test("an own server pinned to the Responses protocol is offered the sampler envelope its body carries, and not the antislop proxy it cannot", async ({
+  mount,
+  page,
+}) => {
   await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 17) });
   const caller = await root.internalCallerFor(root.ownerId);
   await caller.connection.create({
@@ -210,9 +216,9 @@ test("an own server pinned to a protocol whose body carries no sampler envelope 
   await routeTrpc(page, serveCorpusProcedures(caller, READS));
   await mount<typeof ConnectionActionGroupsStory>(STORY, { width: 390, appearance: appearanceSettingsSchema.parse({}) });
   await openAdvanced(page, VLLM_LABEL);
-  // The positive control: the same list does offer the antislop proxy, so an absent envelope is a decision and not an empty list.
-  await expect(rowAt(page, ANTISLOP_ROW).getByRole("switch")).toBeVisible();
-  await expect(rowAt(page, ENVELOPE_ROW)).toHaveCount(0);
+  // The positive control: the same list offers the envelope, so an absent antislop row is a decision and not an empty list.
+  await expect(rowAt(page, ENVELOPE_ROW).getByRole("switch")).toBeVisible();
+  await expect(rowAt(page, ANTISLOP_ROW)).toHaveCount(0);
 });
 
 // A declared tokenize endpoint says which endpoint answers counts; it neither hides the envelope from a chat route nor

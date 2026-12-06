@@ -4,6 +4,7 @@
 // 32,768, and the stated window still holds the reply to its own share.
 import { contextLimitSource, outputCeilingOf, outputLimitSource, requireGenerationRead } from "@orb/contracts/inference";
 import { resolveChat } from "@orb/inference";
+import { makeOutputRoute } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
@@ -41,5 +42,5 @@ test("a router row with no stated output cap keeps the cap assumed and sends a p
   expect(read.generation.output.maxTokens.max).toBe(4096);
   // The stated window is still a limit — a guessed cap beside it is held to half the window — never to 32,768.
   expect(outputCeilingOf(read)).toBe(100_000);
-  expect(resolveChat({ maxOutputTokens: ASKED_REPLY }, read).maxOutputTokens).toBe(ASKED_REPLY);
+  expect(resolveChat({ maxOutputTokens: ASKED_REPLY }, read, { route: makeOutputRoute() }).maxOutputTokens).toBe(ASKED_REPLY);
 });

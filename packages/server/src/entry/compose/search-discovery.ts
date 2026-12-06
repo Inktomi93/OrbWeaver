@@ -115,8 +115,7 @@ export interface SearchDiscoveryComposeDeps {
   /** preset's ONE cross-feature op: the caller's chat-role capability, for `preset.resolveEffective`'s
    *  projection of the generation funnel. `connection` composes BEFORE this seam at the keystone, so it is a
    *  plain dep, not a forward-ref. */
-  readonly resolveChatCapability: PresetAssemblyContext["resolveChatCapability"];
-  readonly resolvePresetCarriage: PresetAssemblyContext["resolvePresetCarriage"];
+  readonly resolvePresetPreview: PresetAssemblyContext["resolvePresetPreview"];
   readonly importPresetScripts: PresetAssemblyContext["importPresetScripts"];
   readonly planPresetScripts: PresetAssemblyContext["planPresetScripts"];
   readonly listPresetScriptKeys: PresetAssemblyContext["listPresetScriptKeys"];
@@ -274,8 +273,7 @@ export function buildSearchDiscovery(deps: SearchDiscoveryComposeDeps): SearchDi
     newPresetId: minter(ID_PREFIX.preset, deps.idSource),
     audit,
     emitUserEvent: deps.emitUserEvent,
-    resolveChatCapability: deps.resolveChatCapability,
-    resolvePresetCarriage: deps.resolvePresetCarriage,
+    resolvePresetPreview: deps.resolvePresetPreview,
     importPresetScripts: deps.importPresetScripts,
     planPresetScripts: deps.planPresetScripts,
     listPresetScriptKeys: deps.listPresetScriptKeys,

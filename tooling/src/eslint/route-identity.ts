@@ -16,6 +16,9 @@
 // keyed dialect read is {@link TRANSPORT_TABLE}: the dialect names the SDK package a call is built with, and that table
 // holds each package's factories and the facts that differ by package (its options key, its body shape, where it
 // reads the fingerprint). Any other dialect fact is a route feature.
+// Scope `server` (`packages/server/src/`) asks `@orb/inference` for every route fact, so it refuses a comparison, switch,
+// membership test or string probe on all five axes. A file whose job is one named provider row holds an axis by a row
+// of {@link SERVER_ALLOWANCES}, with its reason, never by an inline suppression.
 
 import type { RuleVisitor } from "@eslint/core";
 import type { TSESTree } from "@typescript-eslint/utils";
@@ -26,7 +29,7 @@ import { staticMemberName } from "./static-values.ts";
 import type { OrbRule, OrbRuleContext } from "./syntax.ts";
 
 const MESSAGE =
-  "Read a route feature or a capability fact instead: a planner, the resolver or a backend never branches on the route's wire, api, dialect, provider id or model name (docs/plans/model-facts/design.md).";
+  "Read a route feature or a capability fact instead: a planner, the resolver, a backend or a server domain never branches on the route's wire, api, dialect, provider id or model name (docs/plans/model-facts/design.md).";
 const TABLE_MESSAGE =
   "A planner reads the folded route features, never a table keyed by wire or api: the protocol default is the fold's lowest layer (docs/plans/model-facts/design.md).";
 
@@ -41,7 +44,7 @@ const AXES = [
 ] as const;
 type Axis = (typeof AXES)[number]["axis"];
 
-const SCOPES = ["planner", "resolver", "backend"] as const;
+const SCOPES = ["planner", "resolver", "backend", "server"] as const;
 type Scope = (typeof SCOPES)[number];
 
 /** The axes each scope refuses a comparison on. */
@@ -49,7 +52,18 @@ const SCOPE_AXES: { readonly [S in Scope]: ReadonlySet<Axis> } = {
   planner: new Set<Axis>(["wire", "api", "dialect", "provider", "model"]),
   resolver: new Set<Axis>(["wire", "dialect", "provider", "model"]),
   backend: new Set<Axis>(["dialect", "provider", "model"]),
+  server: new Set<Axis>(["wire", "api", "dialect", "provider", "model"]),
 };
+
+/** The server files whose job is one named provider row rather than a route fact, and the axis each may branch on there.
+ *  Every other server file asks `@orb/inference` for the fact. */
+const SERVER_ALLOWANCES: readonly { readonly file: string; readonly axis: Axis; readonly reason: string }[] = [
+  {
+    file: "/packages/server/src/entry/boot/seed-credential.ts",
+    axis: "provider",
+    reason: "the boot seed stores the OpenRouter env key on the OpenRouter row, and finds an existing key by that row's id",
+  },
+];
 
 /** The axes a keyed lookup, a `Record` or a mapped type may not be keyed by in the planner scope. */
 const TABLE_AXES: ReadonlySet<Axis> = new Set<Axis>(["wire", "api"]);
@@ -110,9 +124,12 @@ export const routeIdentityRule: OrbRule = {
   meta: { type: "problem", schema: [{ type: "object", properties: { scope: { enum: [...SCOPES] } }, additionalProperties: false }] },
   create(context: OrbRuleContext): RuleVisitor {
     const scope = scopeOf(context.options);
-    const refused = SCOPE_AXES[scope];
+    const filename = context.filename.replaceAll("\\", "/");
+    const allowed = new Set(scope === "server" ? SERVER_ALLOWANCES.filter(({ file }) => filename.endsWith(file)).map(({ axis }) => axis) : []);
+    const refused = new Set([...SCOPE_AXES[scope]].filter((axis) => !allowed.has(axis)));
     const planner = scope === "planner";
     const backend = scope === "backend";
+    const server = scope === "server";
     const { program, checker, esTreeNodeToTSNodeMap: toTs } = requireTypeServices(context);
     const types = axisTypes(program, checker);
     const target = (symbol: ts.Symbol): ts.Symbol =>
@@ -190,7 +207,8 @@ export const routeIdentityRule: OrbRule = {
       const tsNode = toTs.get(node);
       const name = ts.isPropertyAccessExpression(tsNode) ? tsNode.name : tsNode;
       const symbol = checker.getSymbolAtLocation(name);
-      const declaration = symbol?.valueDeclaration;
+      // An imported constant is an alias whose declaration sits at its home module.
+      const declaration = symbol === undefined ? undefined : target(symbol).valueDeclaration;
       return (
         declaration !== undefined &&
         ts.isVariableDeclaration(declaration) &&
@@ -241,7 +259,7 @@ export const routeIdentityRule: OrbRule = {
           return;
         }
         if (
-          (planner || backend) &&
+          (planner || backend || server) &&
           probe !== undefined &&
           probe.type !== AST_NODE_TYPES.SpreadElement &&
           MEMBERSHIP_READS.has(name) &&

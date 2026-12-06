@@ -80,7 +80,15 @@ const DATED_AND_AUDIO = {
     datedSteps: [{ from: "2027-01-01", inputPerMTok: 1.5, outputPerMTok: 7.5 }],
   },
 } as const satisfies EndpointFeatures;
-const MILLION_IN: PricedUsage = { tokensIn: TOKENS_PER_MTOK, tokensOut: 0, cacheReadTokens: 0, cacheWriteTokens: 0, tokenDetails: null };
+const MILLION_IN: PricedUsage = {
+  tokensIn: TOKENS_PER_MTOK,
+  tokensOut: 0,
+  cacheReadTokens: 0,
+  cacheWriteTokens: 0,
+  reasoningTokens: null,
+  tokenDetails: null,
+  cacheWriteTtl: null,
+};
 const MILLION_AUDIO_IN: PricedUsage = { ...MILLION_IN, tokenDetails: { input: [{ modality: "audio", tokens: TOKENS_PER_MTOK }] } };
 
 test("a declared price is the whole price for the route: no step or modality rate the editor cannot show bills it", () => {

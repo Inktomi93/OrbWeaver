@@ -3,7 +3,7 @@
 import { wireCapturesResponseSchema } from "@orb/contracts/debug";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
 import type { Capability, ChatApi, DeclaredCapability, GenerationCapability, ModelDelta, Task, Wire } from "@orb/contracts/inference";
-import { BUILTIN_PROVIDERS, EMBEDDING_FLOOR, WIRE_DEFS, WIRES } from "@orb/contracts/inference";
+import { BUILTIN_PROVIDERS, EMBEDDING_FLOOR, OPENROUTER_PROVIDER_ID, WIRE_DEFS, WIRES } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatEvent, ChatHistoryMessage, ChatRequest, ChatTool, ProviderExecutor } from "@orb/inference";
@@ -79,8 +79,28 @@ function routeLabel(route: ChatRoute): string {
   return route.api === routeOf(route.wire).api ? route.wire : `${route.wire}/${route.api}`;
 }
 
+// The shipped row each cell runs on: the protocol's own service where one ships it, so a router that also serves a
+// protocol never takes over that protocol's cells. A bare wire runs on its reference row.
+const API_ROWS: Readonly<Record<ChatApi, string>> = {
+  "chat-completions": OPENROUTER_PROVIDER_ID,
+  responses: "openai",
+  "anthropic-messages": "anthropic",
+  "google-generative-ai": "google",
+  "agent-sdk": "claude-sub",
+};
+const WIRE_ROWS: Readonly<Record<Wire, string>> = {
+  "openai-compat": OPENROUTER_PROVIDER_ID,
+  "anthropic-messages": "anthropic",
+  "google-generative-ai": "google",
+  "agent-sdk": "claude-sub",
+  "local-light": "local-light",
+};
+
 function providerRowFor(wire: Wire, api?: ChatApi): (typeof BUILTIN_PROVIDERS)[number] {
-  const row = BUILTIN_PROVIDERS.find((provider) => provider.routes.some((route) => route.wire === wire && (api === undefined || route.apis.includes(api))));
+  const id = api === undefined ? WIRE_ROWS[wire] : API_ROWS[api];
+  const row = BUILTIN_PROVIDERS.find(
+    (provider) => provider.id === id && provider.routes.some((route) => route.wire === wire && (api === undefined || route.apis.includes(api))),
+  );
   if (row === undefined) {
     throw new Error(`conformance: no built-in provider row for the "${wire}" wire${api === undefined ? "" : ` and the "${api}" api`}`);
   }
@@ -110,6 +130,8 @@ export interface ChatScript {
   readonly tokensOut: number;
   /** A cost figure on the wire's own accounting channel, where it has one. */
   readonly costUsd?: number | undefined;
+  /** A billed cost on a Responses or Messages usage frame, which only a router (OpenRouter) writes there. */
+  readonly routerCostUsd?: number | undefined;
   /** Prompt tokens served from the cache, a part of `tokensIn`. */
   readonly cacheRead?: number | undefined;
   /** GenerateContent's per-modality prompt counts (`promptTokensDetails`), in the wire's own upper-case words. */
@@ -155,7 +177,16 @@ function openAiCompatScript(script: ChatScript): SseEvent[] {
 
 function anthropicScript(script: ChatScript): AnthropicStreamEvent[] {
   const out = [messageStart("m", { input: uncachedInput(script), cacheRead: script.cacheRead ?? 0 }), ...textBlock(0, ...script.deltas)];
-  return script.stop === null ? out : [...out, ...messageEnd({ stopReason: script.stop, outputTokens: script.tokensOut })];
+  return script.stop === null
+    ? out
+    : [
+        ...out,
+        ...messageEnd({
+          stopReason: script.stop,
+          outputTokens: script.tokensOut,
+          ...(script.routerCostUsd === undefined ? {} : { costUsd: script.routerCostUsd }),
+        }),
+      ];
 }
 
 function googleScript(script: ChatScript): SseEvent[] {
@@ -200,6 +231,7 @@ function responsesScript(script: ChatScript): SseEvent[] {
     ["input_tokens"]: script.tokensIn,
     ["output_tokens"]: script.tokensOut,
     ...(script.cacheRead !== undefined ? { ["input_tokens_details"]: { ["cached_tokens"]: script.cacheRead } } : {}),
+    ...(script.routerCostUsd !== undefined ? { cost: script.routerCostUsd } : {}),
   };
   const terminal =
     script.stop === "stop"

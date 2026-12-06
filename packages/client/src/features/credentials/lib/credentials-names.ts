@@ -4,6 +4,7 @@
 import type { AttemptOutcome, FactSource, PromptCacheRetention, ProviderId, StructuredShape } from "@orb/contracts/inference";
 import { MAX_CONTEXT_NAME } from "#src/lib/context-names.ts";
 import { PROVIDER_DIALECT_LABELS } from "#src/lib/provider-labels.ts";
+import type { FactScope } from "./connection-route-scope.ts";
 
 /** The Connections config group's label: its rail entry and its heading. */
 export const CONNECTIONS_GROUP_LABEL = "Connections";
@@ -20,6 +21,14 @@ export const CONNECTION_NAME_FIELD_NAME = "Name";
 
 /** The label of the editor's field for the address of the user's own server. */
 export const CONNECTION_SERVER_URL_FIELD_NAME = "Server URL";
+
+/** The label of the editor's picker for where its model-fact rows write. */
+export const CONNECTION_FACT_SCOPE_FIELD_NAME = "Model facts apply to";
+
+/** How the fact-scope picker names each place, the picked route by its own name. */
+export function factScopeLabel(scope: FactScope, route: string): string {
+  return scope === "route" ? `${route} only` : "Every route";
+}
 
 /** The label of the editor's picker for the route its route-scoped statements are written for. */
 export const CONNECTION_ROUTE_FIELD_NAME = "Route";

@@ -1,12 +1,14 @@
 import type {
   Capability,
   CapabilityFacts,
+  ChatApi,
   EmbeddingCapability,
   FactSource,
   GenerationCapability,
   GenerationRead,
   LeafRef,
   RerankCapability,
+  ResolvedRouteFeatures,
 } from "@orb/contracts/inference";
 import {
   capabilityFactsSchema,
@@ -14,6 +16,7 @@ import {
   EMBEDDING_FLOOR,
   embeddingCapabilitySchema,
   FACT_SPECS,
+  foldRouteFeatures,
   GENERATION_FLOOR,
   generationCapabilitySchema,
   generationLeavesOf,
@@ -129,4 +132,12 @@ export function makeCapabilityFacts(capability: Capability, options: MakeFactsOp
 /** A generation capability beside its facts, as the per-turn readers take it. */
 export function makeGenerationRead(generation: GenerationCapability = makeGenerationCapability(), options: MakeFactsOptions = {}): GenerationRead {
   return { generation, leaves: generationLeavesOf(makeCapabilityFacts(makeCapability(generation), options)) };
+}
+
+/** The output facts of `api`'s protocol-default route, folded as the resolver folds a row that states none: the route a
+ *  turn sizes its cap against when nothing on it changes how a reasoning budget and the cap combine. */
+export function makeOutputRoute(api: ChatApi = "chat-completions"): {
+  readonly features: Pick<ResolvedRouteFeatures, "thinkingBudgetAddsToCap" | "outputCapRequired">;
+} {
+  return { features: foldRouteFeatures(api) };
 }

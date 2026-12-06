@@ -8,6 +8,7 @@ import type {
   ApiFeatures,
   ConnectionTransportDoc,
   DeclaredCapability,
+  DeclaredCapabilityPatch,
   DeclaredRoute,
   DeclaredRouteKey,
   EndpointFeatures,
@@ -148,6 +149,71 @@ function withRouteEntry(
 /** The stored block without one route's entry. */
 export function withoutRouteEntry(declared: DeclaredCapability | null, route: DeclaredRouteKey): DeclaredCapability | null {
   return withRouteEntry(declared, route, () => ({ route }));
+}
+
+/** Where the editor's model-fact rows write: the facts shared by every route, or the picked route's own entry. */
+export const FACT_SCOPES = ["every-route", "route"] as const;
+export type FactScope = (typeof FACT_SCOPES)[number];
+
+// The model facts the connection states for one route alone, as the flat view the fact rows read: the shared kind, and
+// the entry's own capability patch.
+function routeCapabilityOf(declared: DeclaredCapability | null, route: DeclaredRouteKey): RouteDeclared | null {
+  const capability = declaredRouteOf(declared, route)?.capability;
+  if (capability === undefined) {
+    return declared?.kind === undefined ? null : { kind: declared.kind };
+  }
+  return declared?.kind === undefined ? capability : { kind: declared.kind, ...capability };
+}
+
+// The stored block after the fact rows wrote `view` for one route alone: its model facts become the entry's capability
+// patch, and every other part of the block stays.
+function withRouteCapability(declared: DeclaredCapability | null, route: DeclaredRouteKey, view: RouteDeclared | null): DeclaredCapability | null {
+  const patch: DeclaredCapabilityPatch = {
+    ...(view?.generation === undefined ? {} : { generation: view.generation }),
+    ...(view?.embedding === undefined ? {} : { embedding: view.embedding }),
+    ...(view?.rerank === undefined ? {} : { rerank: view.rerank }),
+  };
+  return withRouteEntry(declared, route, ({ capability: _old, ...entry }) => (Object.keys(patch).length === 0 ? entry : { ...entry, capability: patch }));
+}
+
+/** The model facts the fact rows read, and how a view they write lands in the stored block: the picked route's own entry
+ *  when `routeOnly`, else the facts every route shares. */
+export function factScopeOf(
+  declared: DeclaredCapability | null,
+  route: DeclaredRouteKey,
+  routeView: RouteDeclared | null,
+  routeOnly: boolean,
+): { readonly facts: RouteDeclared | null; readonly write: (view: RouteDeclared | null) => DeclaredCapability | null } {
+  if (routeOnly) {
+    return { facts: routeCapabilityOf(declared, route), write: (view) => withRouteCapability(declared, route, view) };
+  }
+  return { facts: routeView, write: (view) => declaredFromRouteView(declared, route, view) };
+}
+
+/** What a connection states about the server it reaches, for another connection on the same key and server: the server
+ *  block, and each route's quirks and body fields. The model's kind and facts, a route's model facts, its price and its
+ *  extra body fields are the model's or the user's choice for that model, so they stay behind. An entry for a route the
+ *  row no longer offers stays behind too: the source keeps it unchanged, but on a new connection it is a statement for
+ *  a route the row lacks, which the create refuses. */
+export function serverStatementsOf(declared: DeclaredCapability | null, provider: Pick<ProviderDef, "routes">): DeclaredCapability | null {
+  const offered = declaredRouteKeysOf(provider);
+  const routes = (declared?.routes ?? []).flatMap(({ route, features, transport }): DeclaredRoute[] => {
+    if (!offered.some((key) => sameDeclaredRoute(key, route))) {
+      return [];
+    }
+    const { pricing: _price, ...quirks } = features ?? {};
+    const entry: DeclaredRoute = {
+      route,
+      ...(Object.keys(quirks).length === 0 ? {} : { features: quirks }),
+      ...(transport === undefined ? {} : { transport }),
+    };
+    return statesSomething(entry) ? [entry] : [];
+  });
+  const block: DeclaredCapability = {
+    ...(declared?.server === undefined ? {} : { server: declared.server }),
+    ...(routes.length === 0 ? {} : { routes }),
+  };
+  return Object.keys(block).length === 0 ? null : block;
 }
 
 /** The extra body fields the connection sends on one route; `null` when it states none. */

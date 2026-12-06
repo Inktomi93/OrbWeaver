@@ -2457,6 +2457,11 @@ const LOCAL_RULE_BLOCKS: FlatConfig.Config[] = (
       files: ["packages/inference/src/backends/**/*.ts"],
       rules: { "orb/no-route-identity-branch": ["error", { scope: "backend" }] },
     },
+    // A server domain asks `@orb/inference` for a route fact and never re-decides one from who the route is.
+    {
+      files: ["packages/server/src/**/*.ts"],
+      rules: { "orb/no-route-identity-branch": ["error", { scope: "server" }] },
+    },
     {
       files: AUTHORED_SRC,
       rules: { "orb/no-raw-id": "error", "orb/no-inline-union-alias": "error" },

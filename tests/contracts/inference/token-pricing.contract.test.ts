@@ -2,7 +2,8 @@
 // The route price is one schema three readers share: the stored parser of `message_variants.cost_details.pricing`, the
 // connection's declared price and the cost fold. A price with no steps is still the price it was, a step parses and
 // round-trips, and the fold's choice of step is strictly-greater on the prompt length. A dated step takes over from its
-// first instant, and a modality billed apart is charged only on the tokens the provider reported for it.
+// first instant, and a modality billed apart is charged only on the tokens the provider reported for it. A request fee,
+// a one-hour cache write and a reasoning share each pay their own rate.
 import type { GenerationUsage, GenerationUsageLeg, RouteKey, TokenPricing, Wire } from "@orb/contracts/inference";
 import {
   costDetailsSchema,
@@ -108,7 +109,7 @@ test("a dated step is the price from its first instant on, and a step states its
   expect(ratesFor(DATED, 10, STEP_AT)).toEqual({ inputPerMTok: 2, outputPerMTok: 8 });
 });
 
-const UNCACHED = { tokensIn: 1000, tokensOut: 500, cacheReadTokens: 0, cacheWriteTokens: 0 } as const;
+const UNCACHED = { tokensIn: 1000, tokensOut: 500, cacheReadTokens: 0, cacheWriteTokens: 0, reasoningTokens: null, cacheWriteTtl: null } as const;
 
 test("a modality billed apart is charged on the provider's own count of it, and the rest at the base rate", () => {
   // 600 x 1 + 400 x 3 + 500 x 4 = 3,800 micro-dollars.
@@ -316,4 +317,75 @@ test("a prompt-length step's own modality rate replaces the base's, and a step t
   expect(ratesFor(stepped, 100, FROZEN_AT_MS).inputByModality).toEqual({ audio: { inputPerMTok: 3 } });
   expect(ratesFor(stepped, 101, FROZEN_AT_MS).inputByModality).toEqual({ audio: { inputPerMTok: 5 } });
   expect(ratesFor(stepped, 1001, FROZEN_AT_MS).inputByModality).toEqual({ audio: { inputPerMTok: 3 } });
+});
+
+const FEE: TokenPricing = { ...FLAT, perRequestUsd: 0.002 };
+
+test("a per-request fee is added once to the call's token cost", () => {
+  // 1,000 x 1 + 500 x 4 = 3,000 micro-dollars of tokens, and the $0.002 fee beside them.
+  const charged = estimatedCostOf(FEE, { ...UNCACHED, tokenDetails: null }, FROZEN_AT_MS);
+  expect(charged).toMatchObject({ costProvenance: "estimated", costDetails: { promptUsd: 0.001, completionUsd: 0.002, pricing: FEE } });
+  expect(charged.costUsd).toBeCloseTo(0.005, 12);
+  expect(charged.costDetails).toMatchObject({ totalUsd: charged.costUsd });
+  // The control: the same price with no fee is the token cost alone.
+  expect(estimatedCostOf(FLAT, { ...UNCACHED, tokenDetails: null }, FROZEN_AT_MS).costUsd).toBeCloseTo(0.003, 12);
+});
+
+const WRITE_RATED: TokenPricing = { inputPerMTok: 5, outputPerMTok: 25, cacheWritePerMTok: 6.25, cacheWrite1hPerMTok: 10 };
+const WRITTEN = { ...UNCACHED, tokensIn: 2000, tokensOut: 0, cacheWriteTokens: 1000, tokenDetails: null } as const;
+
+test("a cache write sent with one-hour retention pays the one-hour write rate, and any other write the default rate", () => {
+  // 1,000 uncached x 5 + 1,000 written x 10.
+  expect(estimatedCostOf(WRITE_RATED, { ...WRITTEN, cacheWriteTtl: "1h" }, FROZEN_AT_MS).costUsd).toBeCloseTo(0.015, 12);
+  // The control: a five-minute write and a write sent with no retention pay 6.25.
+  expect(estimatedCostOf(WRITE_RATED, { ...WRITTEN, cacheWriteTtl: "5m" }, FROZEN_AT_MS).costUsd).toBeCloseTo(0.011_25, 12);
+  expect(estimatedCostOf(WRITE_RATED, WRITTEN, FROZEN_AT_MS).costUsd).toBeCloseTo(0.011_25, 12);
+  // A price with no one-hour rate cannot say what a one-hour write costs; the default rate would under-report it.
+  const { cacheWrite1hPerMTok: _oneHour, ...defaultWritesOnly } = WRITE_RATED;
+  expect(estimatedCostOf(defaultWritesOnly, { ...WRITTEN, cacheWriteTtl: "1h" }, FROZEN_AT_MS).costDetails).toEqual({
+    unpricedReason: "cache-write-1h-rate-missing",
+  });
+  // The control: the same price still prices a five-minute write, and a one-hour turn that wrote nothing.
+  expect(estimatedCostOf(defaultWritesOnly, { ...WRITTEN, cacheWriteTtl: "5m" }, FROZEN_AT_MS).costUsd).toBeCloseTo(0.011_25, 12);
+  expect(estimatedCostOf(defaultWritesOnly, { ...UNCACHED, cacheWriteTtl: "1h", tokenDetails: null }, FROZEN_AT_MS).costProvenance).toBe("estimated");
+});
+
+const REASONING_RATED: TokenPricing = { inputPerMTok: 2, outputPerMTok: 8, reasoningPerMTok: 3 };
+
+test("the reasoning share of the output pays the reasoning rate where the price bills it apart", () => {
+  // 1,000 x 2 + 100 visible x 8 + 400 reasoning x 3 = 4,000 micro-dollars.
+  const priced = estimatedCostOf(REASONING_RATED, { ...UNCACHED, reasoningTokens: 400, tokenDetails: null }, FROZEN_AT_MS);
+  expect(priced.costUsd).toBeCloseTo(0.004, 12);
+  expect(priced.costDetails).toMatchObject({ completionUsd: expect.closeTo(0.002, 12) });
+  // An unknown reasoning count cannot say which rate the output owes, and a count past the output is no count.
+  expect(estimatedCostOf(REASONING_RATED, { ...UNCACHED, tokenDetails: null }, FROZEN_AT_MS).costDetails).toEqual({ unpricedReason: "count-unknown" });
+  expect(estimatedCostOf(REASONING_RATED, { ...UNCACHED, reasoningTokens: 600, tokenDetails: null }, FROZEN_AT_MS).costDetails).toEqual({
+    unpricedReason: "counts-overlap",
+  });
+  // The control: a reasoning rate equal to the output rate bills no split, so it needs no count.
+  const same: TokenPricing = { ...REASONING_RATED, reasoningPerMTok: 8 };
+  expect(estimatedCostOf(same, { ...UNCACHED, tokenDetails: null }, FROZEN_AT_MS).costUsd).toBeCloseTo(0.006, 12);
+});
+
+test("a stored price with a fee, a one-hour write rate and a reasoning rate round-trips, and a step keeps the base's", () => {
+  const full: TokenPricing = {
+    ...FLAT,
+    cacheWritePerMTok: 1.25,
+    cacheWrite1hPerMTok: 2,
+    reasoningPerMTok: 3,
+    perRequestUsd: 0.01,
+    tiers: [{ minPromptTokens: 100, inputPerMTok: 2, outputPerMTok: 8, cacheWrite1hPerMTok: 4 }],
+  };
+  expect(costDetailsSchema.parse({ totalUsd: 0.01, pricing: full })).toEqual({ totalUsd: 0.01, pricing: full });
+  expect(ratesFor(full, 101, FROZEN_AT_MS)).toEqual({
+    inputPerMTok: 2,
+    outputPerMTok: 8,
+    cacheReadPerMTok: 0.1,
+    cacheWritePerMTok: 1.25,
+    cacheWrite1hPerMTok: 4,
+    reasoningPerMTok: 3,
+    perRequestUsd: 0.01,
+  });
+  // A fee is a price, never a negative one.
+  expect(tokenPricingSchema.safeParse({ ...FLAT, perRequestUsd: -1 }).success).toBe(false);
 });

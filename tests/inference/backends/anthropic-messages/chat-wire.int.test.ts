@@ -5,8 +5,8 @@
 // @subject packages/inference/src/backends/anthropic-messages/chat.ts
 
 import { toolCallIdSchema } from "@orb/contracts/chat";
-import type { Capability, ProviderDef } from "@orb/contracts/inference";
-import { WARNING_CODE } from "@orb/contracts/inference";
+import type { Capability, PromptCacheSettings, ProviderDef } from "@orb/contracts/inference";
+import { SHIPPED_PROMPT_CACHE, WARNING_CODE } from "@orb/contracts/inference";
 import type { ResponseCacheControl, UserIntent } from "@orb/contracts/preset";
 import type { ExtractionRefs } from "@orb/contracts/rpg";
 import { buildToolRoundWireTools, rpgGameConfigSchema, withStateToolExamples } from "@orb/contracts/rpg";
@@ -91,6 +91,8 @@ interface Drive {
   readonly responseCache?: ResponseCacheControl;
   /** The connection's own request headers. */
   readonly rowHeaders?: Readonly<Record<string, string>>;
+  /** The connection's prompt-cache settings; unset is the shipped behavior. */
+  readonly promptCache?: PromptCacheSettings;
 }
 
 interface Driven {
@@ -121,6 +123,7 @@ async function drive(options: Drive): Promise<Driven> {
     ...(options.extras === undefined ? {} : { extras: options.extras }),
     ...(options.capability === undefined ? {} : { capability: options.capability }),
     ...(options.rowHeaders === undefined ? {} : { transport: { headers: options.rowHeaders } }),
+    ...(options.promptCache === undefined ? {} : { promptCache: options.promptCache }),
   });
   const turn = await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
@@ -284,6 +287,23 @@ test("a minimal turn sends exactly one request body, so a provider SDK upgrade t
     messages: [{ role: "user", content: [{ type: "text", text: "What is the weather in Paris?" }] }],
     stream: true,
   });
+});
+
+test("a turn's cache writes are priced at the rate of the retention its marks were sent with", async () => {
+  // Opus 5's curated price: input 5, five-minute write 6.25, one-hour write 10 and output 25 per MTok.
+  const reply = (model: string): AnthropicStreamEvent[] => [
+    messageStart(model, { input: 10, cacheWrite: 1000 }),
+    ...textBlock(0, "ok"),
+    ...messageEnd({ stopReason: "end_turn", outputTokens: 3 }),
+  ];
+  const oneHour = await drive({ model: "claude-opus-5", reply });
+  expect(oneHour.sent.body["system"]).toMatchObject([{ ["cache_control"]: { ttl: "1h" } }]);
+  // 10 x 5 + 1,000 x 10 + 3 x 25.
+  expect(oneHour.turn.usage).toMatchObject({ cacheWriteTokens: 1000, costProvenance: "estimated", costUsd: expect.closeTo(0.010_125, 12) });
+  // The control: the same counts on a connection that sends five-minute marks pay the five-minute write rate.
+  const fiveMinute = await drive({ model: "claude-opus-5", reply, promptCache: { ...SHIPPED_PROMPT_CACHE, ttl: "5m" } });
+  expect(fiveMinute.sent.body["system"]).toMatchObject([{ ["cache_control"]: { ttl: "5m" } }]);
+  expect(fiveMinute.turn.usage).toMatchObject({ cacheWriteTokens: 1000, costProvenance: "estimated", costUsd: expect.closeTo(0.006_375, 12) });
 });
 
 test("the user's own body rides this wire verbatim: fallbacks and a context edit reach the body, a modelled key rides the SDK's spelling, and a belt key drops", async () => {

@@ -29,6 +29,7 @@ import { emitTurnReceipts, reportedCostOf, sdkWarnings, toChatResult } from "../
 import { drainStream, filteredFinish } from "../v4/stream.ts";
 import { effortWordOf } from "../wire/applied-effort.ts";
 import { CHAT_REQUEST_WITNESS, requestFieldWarnings } from "../wire/chat-request-witness.ts";
+import { ownServerRefusals } from "../wire/own-server-refusals.ts";
 import { foldWitnesses, hasAnswer, witnessBook } from "../wire/unmodelled-witness.ts";
 import { witnessUnmodelledGoogleParts } from "./frames.ts";
 import { googleModelId, googleProviderFor } from "./model.ts";
@@ -83,6 +84,7 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
   const { knobs, structured } = composed;
   const warnings: ResolvedWarning[] = [
     ...composed.warnings,
+    ...ownServerRefusals(connection),
     ...requestFieldWarnings(req, CHAT_REQUEST_WITNESS["google-generative-ai"]["google-generative-ai"]),
   ];
   const log = providerLogger(deps.log, connection.wire, connection.providerId);
@@ -191,6 +193,7 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
     now: deps.now(),
     measuredCost: reportedCostOf(drain.usage?.raw),
     pricing: connection.features.pricing,
+    cacheWriteTtl: composed.cache.prefix.ttl,
     generationId: drain.responseId ?? null,
     appliedEffort,
     rateLimit: response.rateLimit,

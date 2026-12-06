@@ -53,6 +53,7 @@ function resultContext(): ResultContext {
     now: 1,
     measuredCost: null,
     pricing: undefined,
+    cacheWriteTtl: null,
     generationId: null,
     appliedEffort: null,
     rateLimit: null,

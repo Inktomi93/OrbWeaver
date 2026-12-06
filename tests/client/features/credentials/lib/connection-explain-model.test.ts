@@ -1,14 +1,15 @@
 // @subject packages/client/src/features/credentials/lib/connection-explain-model.ts
 // The explain block names, for each row, the source of the fact whose value the row shows, so one page never prints a
-// value from one leaf beside another leaf's source. A guessed row says so, in the row's own note.
+// value from one leaf beside another leaf's source. A guessed row says so, in the row's own note. The walk names a fact
+// as the editor's row does, or by its keys where the editor draws no row.
 
-import { TOKEN_COUNT_WORDS } from "@orb/client/lib";
+import { factRowId, TOKEN_COUNT_WORDS } from "@orb/client/lib";
 import type { CapabilityExplanation, FactSource, RouteKey } from "@orb/contracts/inference";
 import { modelIdSchema, providerIdSchema } from "@orb/contracts/inference";
 import type { MakeFactsOptions } from "@orb/testkit/iso";
 import { makeCapability, makeCapabilityFacts, makeGenerationCapability } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
-import { countMechanismLine, explainRows } from "#client/features/credentials/lib/connection-explain-model.ts";
+import { countMechanismLine, explainLeaves, explainRows } from "#client/features/credentials/lib/connection-explain-model.ts";
 import { FACT_NAMES } from "#client/features/credentials/lib/credentials-names.ts";
 
 const ROUTE: RouteKey = { provider: providerIdSchema.parse("vllm"), wire: "openai-compat", api: null, path: null, nativeChat: null, samplerEnvelope: null };
@@ -45,5 +46,19 @@ test("the count line reads the table the readouts read", () => {
     expect(name).toBe(FACT_NAMES.tokenCounts);
     expect(value).toBe(TOKEN_COUNT_WORDS[countMechanism].label);
     expect(note).toBe(TOKEN_COUNT_WORDS[countMechanism].note);
+  }
+});
+
+// The Purpose note's half of the one name is `connection-capability-fact-model.test.ts`.
+test("the explain walk names a fact as its editor row does, and by its keys where the editor draws no row", () => {
+  const explanation = explanationOf({ sampling: { temperature: { min: 0, max: 2 } } }, {});
+  const walked = explainLeaves(explanation);
+  // The window has its editor row, so both name it by the row; the sampler set is the preset's, so both name it by its keys.
+  const cases = [
+    { leaf: ["context", "window"], name: FACT_NAMES.contextWindow },
+    { leaf: ["sampling"], name: factRowId(["sampling"]) },
+  ] as const;
+  for (const { leaf, name } of cases) {
+    expect(walked.find((entry) => entry.id === factRowId(leaf))?.name, leaf.join(".")).toBe(name);
   }
 });

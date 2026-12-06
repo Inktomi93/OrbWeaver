@@ -49,12 +49,14 @@ import { drainStream } from "../v4/stream.ts";
 import { effortWordOf } from "../wire/applied-effort.ts";
 import { automaticCachePlan, explicitCachePlan, placeExplicitCacheMarkers } from "../wire/cache-control.ts";
 import { CHAT_REQUEST_WITNESS, requestFieldWarnings } from "../wire/chat-request-witness.ts";
+import { ownServerRefusals } from "../wire/own-server-refusals.ts";
+import { upstreamRoutingBody } from "../wire/upstream-routing.ts";
 import { ownedBodyKeysOf } from "./body.ts";
 import { languageModelFor, sdkKeyOf, transportFactsOf } from "./model.ts";
 import type { RawTap } from "./raw-tap.ts";
 import { chatCompletionsTap, foldTap } from "./raw-tap.ts";
 import { isMandatoryReasoningRejection } from "./reasoning.ts";
-import { ownServerRefusals, spelledServerRefusal } from "./server-refusals.ts";
+import { spelledServerRefusal } from "./server-refusals.ts";
 import { resolveBannedPhrases, resolveWordBias } from "./tokens.ts";
 
 const CONTEXT_COMPRESSION_PLUGIN = "context-compression";
@@ -199,7 +201,6 @@ function parallelToolCallsBody(turn: TurnKnobs): Record<string, unknown> {
   return turn.parallelOff ? { parallel_tool_calls: false } : {};
 }
 
-const OPENROUTER_ROUTING_KEY = "provider";
 const PLUGINS_KEY = "plugins";
 const SESSION_ID_KEY = "session_id";
 const PROMPT_CACHE_KEY = "prompt_cache_key";
@@ -223,9 +224,6 @@ function openRouterShape(req: OpenAiCompatChatRequest, turn: TurnKnobs<OpenRoute
   const { knobs, sampling } = turn;
   const owned = ownedBodyKeysOf(connection);
   const strict = plannedStrict(turn.plan);
-  // The pin is `order` plus no fallbacks: `order` alone lets a turn walk to another upstream and re-bill the prefix
-  // (Tier-3b-Providers.md §10). The user's own `provider` block wins the key outright.
-  const routing = owned.has(OPENROUTER_ROUTING_KEY) || turn.upstreamPin === null ? undefined : { order: turn.upstreamPin, ["allow_fallbacks"]: false };
   const compression =
     req.params.providerContextCompression === true
       ? { id: CONTEXT_COMPRESSION_PLUGIN, enabled: true, engine: MIDDLE_OUT_ENGINE }
@@ -246,7 +244,7 @@ function openRouterShape(req: OpenAiCompatChatRequest, turn: TurnKnobs<OpenRoute
       ...(includeReasoning && turn.reasoning.block !== undefined ? { reasoning: { ...turn.reasoning.block } } : {}),
       ...(turn.automaticCache === null ? {} : { cache_control: { ...turn.automaticCache.directive } }),
       ...(knobs.verbosity !== undefined ? { verbosity: knobs.verbosity } : {}),
-      ...(routing !== undefined ? { [OPENROUTER_ROUTING_KEY]: routing } : {}),
+      ...upstreamRoutingBody(connection, turn.upstreamPin),
       [PLUGINS_KEY]: [compression],
       ...(turn.parallelOff || turn.plan.parallelToolCalls === false ? { parallel_tool_calls: false } : {}),
     },
@@ -634,6 +632,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
     measuredCost: reportedCostOf(drain.usage?.raw),
     responseCache: attempt.responseCache,
     pricing: connection.features.pricing,
+    cacheWriteTtl: composed.cache.prefix.ttl,
     // The provider's response id: OpenRouter's `gen-…` (the cost-settlement key) or an endpoint's own
     // `chatcmpl-…` — both opaque provenance on the row.
     generationId: drain.responseId ?? null,
