@@ -5,7 +5,15 @@ import { Badge } from "@orb/ui/badge";
 import { Container, Row, Stack } from "@orb/ui/layout";
 import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
-import { MODEL_ALREADY_ADDED_LABEL, MODEL_MARK_LABELS, MODEL_SELECTED_LABEL, MODEL_TOOLS_LABEL, MODEL_VISION_LABEL } from "../lib/credentials-names.ts";
+import {
+  MODEL_ALREADY_ADDED_LABEL,
+  MODEL_MARK_LABELS,
+  MODEL_RETIRES_LABEL,
+  MODEL_SELECTED_LABEL,
+  MODEL_SUCCESSOR_LABEL,
+  MODEL_TOOLS_LABEL,
+  MODEL_VISION_LABEL,
+} from "../lib/credentials-names.ts";
 import type { PickerEntry } from "../lib/model-picker-model.ts";
 import { formatCachePrice, formatContextLength, formatRowPrice, hasTools, hasVision, modelMarkOf, servesChat } from "../lib/model-picker-model.ts";
 
@@ -28,6 +36,11 @@ export function ModelPickerRow({ entry, picked, current }: { readonly entry: Pic
             </Text>
           )}
           <CachePrice entry={entry} />
+          {entry.retirement?.successor === undefined ? null : (
+            <Text as="span" voice="gloss">
+              {MODEL_SUCCESSOR_LABEL} {entry.retirement.successor}
+            </Text>
+          )}
         </Stack>
         <ModelMetadata entry={entry} current={current} picked={picked} />
       </Row>
@@ -50,11 +63,16 @@ function ModelMetadata({ entry, picked, current }: Parameters<typeof ModelPicker
   const vision = hasVision(entry);
   const tools = hasTools(entry);
   const mark = modelMarkOf(entry);
-  if (!(mark !== null || vision || tools || context !== null || price !== null || current || picked)) {
+  if (!(mark !== null || entry.retirement !== null || vision || tools || context !== null || price !== null || current || picked)) {
     return null;
   }
   return (
     <Row align="center" className="@cq-32:shrink-0" minWidth="shrinks" wrap={true} gap="field">
+      {entry.retirement === null ? null : (
+        <Badge tone="warning" size="sm">
+          {MODEL_RETIRES_LABEL} {entry.retirement.date}
+        </Badge>
+      )}
       {mark === null ? null : (
         <Badge tone={servesChat(entry) ? "info" : "warning"} size="sm">
           {MODEL_MARK_LABELS[mark]}

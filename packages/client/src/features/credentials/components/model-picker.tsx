@@ -35,6 +35,7 @@ import {
   offeredChips,
   pickerEntryOf,
   resolveRecentEntries,
+  retirementNoticeOf,
   TOOLS_CHIP,
   typedOption,
   unlistedModelSentence,
@@ -391,10 +392,17 @@ function PickedLine({
   if (picked !== null || models === null) {
     const entry = picked === null ? null : pickerEntryOf(picked);
     return (
-      <Text data-slot="model-picker-picked" cap="prose" prose={true} role="status" voice="gloss">
-        Picked: {entry === null ? value : entry.label}
-        {entry !== null && entry.label !== entry.id ? ` (${entry.id})` : ""}
-      </Text>
+      <Stack gap="field">
+        <Text data-slot="model-picker-picked" cap="prose" prose={true} role="status" voice="gloss">
+          Picked: {entry === null ? value : entry.label}
+          {entry !== null && entry.label !== entry.id ? ` (${entry.id})` : ""}
+        </Text>
+        {entry === null || entry.retirement === null ? null : (
+          <Text tone="warning" cap="prose" data-slot="model-picker-retirement" prose={true} role="status" voice="gloss">
+            {retirementNoticeOf(entry.retirement)}
+          </Text>
+        )}
+      </Stack>
     );
   }
   return (

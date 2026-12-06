@@ -101,6 +101,7 @@ const endpointModelSchema = z
     contextTrained: z.number().int().positive().optional(),
     kind: modelCatalogEntrySchema.shape.kind,
     google: modelCatalogEntrySchema.shape.google,
+    retirement: modelCatalogEntrySchema.shape.retirement,
     maxCompletionTokens: modelCatalogEntrySchema.shape.maxCompletionTokens,
     /** An embedder's vector width, where the server's native model info states it. */
     embeddingDims: z.number().int().positive().optional(),

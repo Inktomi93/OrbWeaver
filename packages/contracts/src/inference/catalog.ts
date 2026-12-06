@@ -22,6 +22,17 @@ const googleModelInfoSchema = z
  *  tool support in another field is written with too. */
 export const TOOLS_PARAMETER = "tools";
 
+/** A retirement a vendor's list announces for a model: the UTC day it stops answering, and the model the vendor names
+ *  to move to where it names one. Every list reader folds its own spelling (OpenAI `shutdown_date`, OpenRouter
+ *  `expiration_date`, NanoGPT `retirement_date` and `successor`) into this one shape. */
+export const modelRetirementSchema = z
+  .object({
+    date: z.iso.date(),
+    successor: z.string().min(1).optional(),
+  })
+  .strip();
+export type ModelRetirement = z.infer<typeof modelRetirementSchema>;
+
 // Strip mode: also reads stored rows; the wire parses a strict form (`strictTwin` or a `.strict()` view).
 export const modelCatalogEntrySchema = z
   .object({
@@ -57,6 +68,8 @@ export const modelCatalogEntrySchema = z
      *  target, or the base id a variant suffix (`:batch`) shares a canonical slug with. The capability rows match
      *  on it; the row's own advertised fields still describe the row. Absent ⇒ the id is its own model. */
     aliasOf: z.string().optional(),
+    /** The shutdown the list announces for this model. Absent ⇒ none announced. */
+    retirement: modelRetirementSchema.optional(),
   })
   .strip();
 export type ModelCatalogEntry = z.infer<typeof modelCatalogEntrySchema>;

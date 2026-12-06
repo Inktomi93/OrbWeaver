@@ -10,12 +10,12 @@
 // the provider, so a typed id is always offered beside it and saved `unlisted`. A `builtin` catalog
 // IS the set the in-process runtime can run, so a typed id there names a model nothing can load.
 
-import type { ModelCatalogEntry, ModelCheck, ModelKind, ModelListing, ProviderDef, TokenPricing } from "@orb/contracts/inference";
+import type { ModelCatalogEntry, ModelCheck, ModelKind, ModelListing, ModelRetirement, ProviderDef, TokenPricing } from "@orb/contracts/inference";
 import { TOOLS_PARAMETER } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import { isSpaceChar, trimEndWhile } from "@orb/kit/strings";
 import type { MODEL_MARKS } from "./credentials-names.ts";
-import { KEY_REFUSED_MODEL_NOTICE, MODEL_PRICE_WORDS } from "./credentials-names.ts";
+import { KEY_REFUSED_MODEL_NOTICE, MODEL_PRICE_WORDS, MODEL_RETIRES_LABEL, MODEL_SUCCESSOR_LABEL } from "./credentials-names.ts";
 
 /** Where the picker's models come from, as the caller last saw it. `unlisted` is a source with no list to
  *  offer (nothing fetched yet, or no catalog door for this draft); `failed` is a list read that errored.
@@ -50,6 +50,8 @@ export interface PickerEntry {
   readonly supportedParameters: readonly string[];
   /** When to pick this model over its neighbours, where the catalog says. */
   readonly description: string | null;
+  /** The shutdown the list announces, `null` where it announces none. */
+  readonly retirement: ModelRetirement | null;
 }
 
 /** A catalog row's display name. Most `/v1/models` lists carry no name, so theirs is the id.
@@ -71,7 +73,14 @@ export function pickerEntryOf(entry: ModelCatalogEntry): PickerEntry {
     outputModalities: entry.outputModalities ?? [],
     supportedParameters: entry.supportedParameters,
     description: entry.description ?? null,
+    retirement: entry.retirement ?? null,
   };
+}
+
+/** The sentence a picked model's announced shutdown reads as: the day, and the model the list points to where it names one. */
+export function retirementNoticeOf(retirement: ModelRetirement): string {
+  const successor = retirement.successor === undefined ? "" : ` ${MODEL_SUCCESSOR_LABEL} ${retirement.successor}`;
+  return `${MODEL_RETIRES_LABEL} ${retirement.date}.${successor}`;
 }
 
 /** The render cap across ALL provider groups together — a large catalog is sliced so the list never mounts
