@@ -6,8 +6,8 @@ import type { Dirent } from "node:fs";
 import { lstat, readdir, realpath, rm } from "node:fs/promises";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { DomainOperationError } from "@orb/kit/errors";
+import { isAbsentPath, isMissingFile } from "@orb/kit/guards";
 import { isStrictDescendant } from "@orb/kit/path-containment";
-import { isAbsentPath, isMissingFile } from "#primitives/errno";
 
 // The lexical containment pass runs on the host's own separator; `realpath` below is the authoritative half.
 const HOST_PATH = { sep };

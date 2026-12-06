@@ -8,11 +8,12 @@
 // never retry-looped; a malformed/absent-article response (no extract) collapses the same way. Stamps: origin
 // 'wiki', sourceUrl = the requested article URL, name = the article title from the API (fallback: the URL title).
 
+import type { UploadResult } from "@orb/contracts/databank";
 import { z } from "zod";
 import { getLog } from "#foundation/observability";
 import { ScrapeFailedError } from "#src/domain/databank/contract/errors.ts";
 import type { ScrapeWikiParams } from "#src/domain/databank/contract/params.ts";
-import type { UploadResult } from "#src/domain/databank/contract/results.ts";
+
 import type { DatabankContext, DatabankService } from "#src/domain/databank/contract/service.ts";
 import { finalizeScrape } from "#src/domain/databank/persistence/scrape-canon.ts";
 

@@ -66,7 +66,11 @@ async function freshOmen(): Promise<string | null> {
       return null;
     }
     return host.clock.nowEpochMs() - parsed["atMs"] <= OMEN_FRESH_MS ? parsed["card"] : null;
-  } catch {
+  } catch (error) {
+    // Only a malformed stored value answers null; any other fault is a bug that must surface.
+    if (!(error instanceof SyntaxError)) {
+      throw error;
+    }
     return null;
   }
 }

@@ -66,6 +66,7 @@ import {
 import type { CardFrameMediaPolicy } from "@orb/kit/card-frame";
 import { buildCardFrameCsp, buildCardFrameDocument, cardFrameResponseHeaders } from "@orb/kit/card-frame";
 import { DomainNotFoundError } from "@orb/kit/errors";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { Clock } from "@orb/kit/time";
 import type { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -74,14 +75,6 @@ import { hasCsrfHeader } from "#infra/auth";
 import type { PrincipalEnv } from "./contract/request-env.ts";
 import { createFrameHandleStore, FRAME_HANDLE_SHAPE, FRAME_HANDLE_TTL_MS, PLUGIN_FRAME_CEILINGS } from "./frame-handle-store.ts";
 import type { OwnPolicyRegistrar, OwnPolicyReply } from "./security-headers.ts";
-
-const OK = 200;
-const UNAUTHORIZED = 401;
-const FORBIDDEN = 403;
-const NOT_FOUND = 404;
-const BAD_REQUEST = 400;
-const PAYLOAD_TOO_LARGE = 413;
-const NO_CONTENT = 204;
 
 /** This doorway serves only the four raster extensions `getFrameAsset`'s mime-sniff can ever answer
  *  with (PNG/JPEG/GIF/WebP). Checked HERE, at the query-string boundary,
@@ -102,7 +95,7 @@ const PLUGIN_FRAME_MEDIA: CardFrameMediaPolicy = { allowExternalMedia: false, al
  *  policy depends on nothing a request can select. */
 export const PLUGIN_FRAME_CSP = buildCardFrameCsp(PLUGIN_FRAME_MEDIA, "document", "interactive");
 
-function frameDocument(status: typeof OK | typeof NOT_FOUND, body: string): OwnPolicyReply {
+function frameDocument(status: typeof HTTP_STATUS.ok | typeof HTTP_STATUS.notFound, body: string): OwnPolicyReply {
   return { kind: "document", status, body, headers: cardFrameResponseHeaders(), policy: PLUGIN_FRAME_CSP };
 }
 
@@ -144,7 +137,7 @@ export const PLUGIN_FRAME_ASSET_CSP = "default-src 'none'; sandbox";
 /** The opaque-origin frame loads the asset cross-origin, so only the successful asset reply carries this. */
 const PLUGIN_FRAME_ASSET_RESOURCE_POLICY = "cross-origin";
 /** Every asset refusal is the same bare 404, under the app policy. */
-const ASSET_MISS: OwnPolicyReply = { kind: "refusal", status: NOT_FOUND };
+const ASSET_MISS: OwnPolicyReply = { kind: "refusal", status: HTTP_STATUS.notFound };
 
 function assetHeaders(mime: string, byteLength: number): Record<string, string> {
   return {
@@ -169,64 +162,68 @@ function assetUrlBootstrap(id: string): string {
 export function registerPluginFrame(app: Hono<PrincipalEnv>, deps: PluginFrameDeps): void {
   const store = createFrameHandleStore(deps.now, PLUGIN_FRAME_CEILINGS);
 
-  app.post(PLUGIN_FRAME_ROUTE, bodyLimit({ maxSize: PLUGIN_FRAME_MINT_BODY_MAX_BYTES, onError: (c) => c.body(null, PAYLOAD_TOO_LARGE) }), async (c) => {
-    const principal = c.get("principal");
-    if (principal === null) {
-      return c.body(null, UNAUTHORIZED);
-    }
-    // The same custom-header CSRF belt the auth routes and the card mint use: a cross-site form POST cannot set
-    // it, and the mint is the only state-adding verb on this route pair.
-    if (!hasCsrfHeader(c.req.raw.headers)) {
-      return c.json({ error: "missing CSRF header" }, FORBIDDEN);
-    }
-    let raw: unknown;
-    // client-input — a malformed JSON body answers the caller a leak-free 400, the standard HTTP body-parse refusal. Ends if this stops being an entry-point body parse.
-    try {
-      raw = await c.req.json();
-    } catch {
-      return c.json({ error: "invalid JSON body" }, BAD_REQUEST);
-    }
-    const parsed = pluginFrameMintRequestSchema.safeParse(raw);
-    if (!parsed.success) {
-      return c.json({ error: "invalid plugin-frame mint" }, BAD_REQUEST);
-    }
-    const body = parsed.data;
-    let frame: PluginFrameBody | null;
-    try {
-      frame = await deps.surfaces.getFrameBody({ caller: principal, pluginId: body.pluginId, surfaceId: body.surfaceId });
-    } catch (error) {
-      // A foreign or unknown pluginId throws `PluginNotFoundError` out of the owner-scoped load. It resolves to the
-      // same answer as "no such surface" and "the grant was revoked", the card-frame doorway's fail-closed posture.
-      frame = notFoundAsNull(error);
-    }
-    if (frame === null) {
-      return c.json({ error: "no such plugin frame" }, NOT_FOUND);
-    }
-    // The theme clamps run inside `buildCardFrameDocument`, on OUR side of the boundary, on every call
-    // regardless of what the caller already did — the same rule the card mint states. So the only
-    // client-supplied content that reaches the document is `--*` values that passed `isSafeColor` and a
-    // font-family list that passed the kit grammar.
-    const render = (handleId: string, current: PluginFrameBody): string =>
-      buildCardFrameDocument({
-        html: `${assetUrlBootstrap(handleId)}${current.html}`,
-        css: current.css,
-        themeTokens: body.themeTokens,
-        // The schema admitted only the card frame's closed slice, each value past its own grammar; this clamp
-        // still runs here and is the one that bounds the root size to the appearance range.
-        styleTokens: body.styleTokens,
-        fontFamily: body.fontFamily,
-        // A plugin surface draws its own markup; the transcript's skin channels are not its.
-        rootAttributes: undefined,
+  app.post(
+    PLUGIN_FRAME_ROUTE,
+    bodyLimit({ maxSize: PLUGIN_FRAME_MINT_BODY_MAX_BYTES, onError: (c) => c.body(null, HTTP_STATUS.contentTooLarge) }),
+    async (c) => {
+      const principal = c.get("principal");
+      if (principal === null) {
+        return c.body(null, HTTP_STATUS.unauthorized);
+      }
+      // The same custom-header CSRF belt the auth routes and the card mint use: a cross-site form POST cannot set
+      // it, and the mint is the only state-adding verb on this route pair.
+      if (!hasCsrfHeader(c.req.raw.headers)) {
+        return c.json({ error: "missing CSRF header" }, HTTP_STATUS.forbidden);
+      }
+      let raw: unknown;
+      // client-input — a malformed JSON body answers the caller a leak-free 400, the standard HTTP body-parse refusal. Ends if this stops being an entry-point body parse.
+      try {
+        raw = await c.req.json();
+      } catch {
+        return c.json({ error: "invalid JSON body" }, HTTP_STATUS.badRequest);
+      }
+      const parsed = pluginFrameMintRequestSchema.safeParse(raw);
+      if (!parsed.success) {
+        return c.json({ error: "invalid plugin-frame mint" }, HTTP_STATUS.badRequest);
+      }
+      const body = parsed.data;
+      let frame: PluginFrameBody | null;
+      try {
+        frame = await deps.surfaces.getFrameBody({ caller: principal, pluginId: body.pluginId, surfaceId: body.surfaceId });
+      } catch (error) {
+        // A foreign or unknown pluginId throws `PluginNotFoundError` out of the owner-scoped load. It resolves to the
+        // same answer as "no such surface" and "the grant was revoked", the card-frame doorway's fail-closed posture.
+        frame = notFoundAsNull(error);
+      }
+      if (frame === null) {
+        return c.json({ error: "no such plugin frame" }, HTTP_STATUS.notFound);
+      }
+      // The theme clamps run inside `buildCardFrameDocument`, on OUR side of the boundary, on every call
+      // regardless of what the caller already did — the same rule the card mint states. So the only
+      // client-supplied content that reaches the document is `--*` values that passed `isSafeColor` and a
+      // font-family list that passed the kit grammar.
+      const render = (handleId: string, current: PluginFrameBody): string =>
+        buildCardFrameDocument({
+          html: `${assetUrlBootstrap(handleId)}${current.html}`,
+          css: current.css,
+          themeTokens: body.themeTokens,
+          // The schema admitted only the card frame's closed slice, each value past its own grammar; this clamp
+          // still runs here and is the one that bounds the root size to the appearance range.
+          styleTokens: body.styleTokens,
+          fontFamily: body.fontFamily,
+          // A plugin surface draws its own markup; the transcript's skin channels are not its.
+          rootAttributes: undefined,
+        });
+      const id = store.put({
+        userId: principal.userId,
+        plugin: { caller: principal, pluginId: body.pluginId, surfaceId: body.surfaceId, render },
+        doc: (handleId) => render(handleId, frame),
+        csp: PLUGIN_FRAME_CSP,
+        expiresAt: deps.now() + FRAME_HANDLE_TTL_MS,
       });
-    const id = store.put({
-      userId: principal.userId,
-      plugin: { caller: principal, pluginId: body.pluginId, surfaceId: body.surfaceId, render },
-      doc: (handleId) => render(handleId, frame),
-      csp: PLUGIN_FRAME_CSP,
-      expiresAt: deps.now() + FRAME_HANDLE_TTL_MS,
-    });
-    return c.json({ url: pluginFrameUrl(id), expiresInMs: FRAME_HANDLE_TTL_MS });
-  });
+      return c.json({ url: pluginFrameUrl(id), expiresInMs: FRAME_HANDLE_TTL_MS });
+    },
+  );
 
   // Opaque-origin frame subresources cannot carry the app's SameSite session cookie. The unguessable ACTIVE
   // handle is therefore the credential on this one passive-image route. If a session is present, it must still
@@ -265,7 +262,7 @@ export function registerPluginFrame(app: Hono<PrincipalEnv>, deps: PluginFrameDe
     store.touch(id);
     return {
       kind: "resource",
-      status: OK,
+      status: HTTP_STATUS.ok,
       body: new Uint8Array(asset.bytes),
       headers: assetHeaders(asset.mime, asset.bytes.byteLength),
       policy: PLUGIN_FRAME_ASSET_CSP,
@@ -275,28 +272,28 @@ export function registerPluginFrame(app: Hono<PrincipalEnv>, deps: PluginFrameDe
   app.delete(`${PLUGIN_FRAME_ROUTE}/:id`, (c) => {
     const principal = c.get("principal");
     if (principal === null) {
-      return c.body(null, UNAUTHORIZED);
+      return c.body(null, HTTP_STATUS.unauthorized);
     }
     if (!hasCsrfHeader(c.req.raw.headers)) {
-      return c.body(null, FORBIDDEN);
+      return c.body(null, HTTP_STATUS.forbidden);
     }
     const id = c.req.param("id");
     if (FRAME_HANDLE_SHAPE.test(id)) {
       store.drop(id, principal.userId);
     }
-    return c.body(null, NO_CONTENT);
+    return c.body(null, HTTP_STATUS.noContent);
   });
 
   deps.registerOwnPolicyRoute(app, "pluginFrameDocument", async (c, id) => {
     const principal = c.get("principal");
     if (principal === null) {
-      return { kind: "refusal", status: UNAUTHORIZED };
+      return { kind: "refusal", status: HTTP_STATUS.unauthorized };
     }
     // Shape FIRST: a handle that is not 32 hex chars never reaches the store, so a traversal attempt is refused
     // by grammar rather than by lookup.
     const entry = FRAME_HANDLE_SHAPE.test(id) ? store.take(id, principal.userId) : undefined;
     if (entry === undefined) {
-      return frameDocument(NOT_FOUND, MISS_DOC);
+      return frameDocument(HTTP_STATUS.notFound, MISS_DOC);
     }
     if (entry.plugin !== undefined) {
       // A handle is not a snapshot of consent or of code. Recheck current residency/grant so disable and uninstall
@@ -311,10 +308,10 @@ export function registerPluginFrame(app: Hono<PrincipalEnv>, deps: PluginFrameDe
       }
       if (live === null) {
         store.drop(id, principal.userId);
-        return frameDocument(NOT_FOUND, MISS_DOC);
+        return frameDocument(HTTP_STATUS.notFound, MISS_DOC);
       }
-      return frameDocument(OK, entry.plugin.render(id, live));
+      return frameDocument(HTTP_STATUS.ok, entry.plugin.render(id, live));
     }
-    return frameDocument(OK, entry.doc);
+    return frameDocument(HTTP_STATUS.ok, entry.doc);
   });
 }

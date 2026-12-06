@@ -12,7 +12,7 @@ import type { JSONObject, LanguageModelV4CallOptions, SharedV4Headers, SharedV4P
 import type { OpenRouterProviderOptions } from "@openrouter/ai-sdk-provider";
 import type { CachePolicy, Dialect, GenerationCapability, ResolvedWarning, ResponseCache } from "@orb/contracts/inference";
 import { cacheMinTokensOf, DEFAULT_ATTACHMENT_QUALITY } from "@orb/contracts/inference";
-import type { EffortLevel } from "@orb/contracts/preset";
+import type { IntentEffortLevel } from "@orb/contracts/preset";
 import { errorMessage } from "@orb/kit/error-message";
 import type { JsonValue } from "@orb/kit/json";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
@@ -478,7 +478,7 @@ function openRouterShape(req: OpenAiCompatChatRequest, turn: TurnKnobs<OpenRoute
  *  `reasoning_effort`, `none` where the template kwarg alone spelled thinking off, else nothing was sent ⇒ `null`. A
  *  native route records what its own body carried: Ollama's `think` as sent, where `false` is off and `true` is on at
  *  no level. That is what was asked, not what ran. */
-function appliedEffortOf(shape: TurnShape | undefined, dialect: Dialect, nativeBody: Readonly<Record<string, unknown>> | undefined): EffortLevel | null {
+function appliedEffortOf(shape: TurnShape | undefined, dialect: Dialect, nativeBody: Readonly<Record<string, unknown>> | undefined): IntentEffortLevel | null {
   if (nativeBody !== undefined) {
     const think = nativeBody[OLLAMA_THINK_KEY];
     return think === false ? EFFORT_OFF : effortWordOf(think);

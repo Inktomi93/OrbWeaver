@@ -14,6 +14,7 @@ import type { PortableExportNote } from "@orb/contracts/portability";
 import { exportCharacterPath, PORTABLE_DIRECTORIES, PORTABLE_EXPORT_CARRY } from "@orb/contracts/portability";
 import { VERSIONED_PARSE_FAILURES } from "@orb/contracts/versioned-config";
 import { worldEntries } from "@orb/db";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { slugifyHandle } from "@orb/kit/slug";
 import { expect, test } from "@orb/testkit/node";
 import { readLibraryExport, signedInBox } from "@orb/testkit/node/composed";
@@ -46,8 +47,6 @@ test("a stored lore entry's metadata reads back as stored, undeclared keys and a
 const BOOK = "Atlas";
 const ENTRY = "Harbor";
 const CHARACTER = "Harbor Keeper";
-const CONFLICT = 409;
-const OK = 200;
 
 const unreadable = (kind: PortableExportNote["kind"], rowId: PortableExportNote["rowId"], item: string): PortableExportNote => ({
   kind,
@@ -80,12 +79,12 @@ test("lore entry metadata holding text that is not JSON is carried without it an
   }
   const card = async (): Promise<{ readonly status: number; readonly body: unknown }> => {
     const response = await box.http.request(`${exportCharacterPath(character.id)}?format=json`);
-    return { status: response.status, body: response.status === OK ? null : await response.json() };
+    return { status: response.status, body: response.status === HTTP_STATUS.ok ? null : await response.json() };
   };
   // Positive control: the readable entry exports through every door and the library reports nothing.
   expect((await readLibraryExport(box, ["world-info", "character"])).report).toBeNull();
   expect(await box.services.worldInfo.exportBook({ principal, bookId: book.id })).not.toBeNull();
-  expect(await card()).toEqual({ status: OK, body: null });
+  expect(await card()).toEqual({ status: HTTP_STATUS.ok, body: null });
 
   await box.db
     .update(worldEntries)
@@ -132,11 +131,14 @@ test("lore entry metadata holding text that is not JSON is carried without it an
 
   const named = expect.stringContaining(`"${BOOK}: ${ENTRY}"`);
   await expect(box.services.worldInfo.exportBook({ principal, bookId: book.id })).rejects.toMatchObject({ code: STORED_CONFIG_UNREADABLE, message: named });
-  expect(await card()).toEqual({ status: CONFLICT, body: { code: STORED_CONFIG_UNREADABLE, error: expect.stringContaining(`"${CHARACTER}: ${ENTRY}"`) } });
+  expect(await card()).toEqual({
+    status: HTTP_STATUS.conflict,
+    body: { code: STORED_CONFIG_UNREADABLE, error: expect.stringContaining(`"${CHARACTER}: ${ENTRY}"`) },
+  });
 
   // The entry editor's save sends a whole metadata blob, which repairs the entry, and every door delivers again.
   await caller.worldInfo.updateEntry({ entryId: entry.id, input: { metadata: { position: "before" } } });
   expect(await box.services.worldInfo.exportBook({ principal, bookId: book.id })).not.toBeNull();
-  expect(await card()).toEqual({ status: OK, body: null });
+  expect(await card()).toEqual({ status: HTTP_STATUS.ok, body: null });
   expect((await readLibraryExport(box, ["world-info", "character"])).report).toBeNull();
 });

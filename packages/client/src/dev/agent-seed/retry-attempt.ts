@@ -1,7 +1,7 @@
 import type { RpgRuleset } from "@orb/contracts/rpg";
 import { toError } from "@orb/kit/error-message";
 import type { ChatId } from "@orb/kit/ids";
-import type { OrbSeedHandle } from "#src/lib/agent-bridge.ts";
+import type { OrbSeedHandle } from "#src/lib/agent-bridge-handles.ts";
 
 type SeedStep = () => Promise<void>;
 // What `__orb.seed.game` resolves with: the handle's own result, which snap and browser agents read.

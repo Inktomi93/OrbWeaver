@@ -11,6 +11,7 @@ import { AUTH_MODE_KEY } from "@orb/contracts/identity";
 import { BUDDY_TASK } from "@orb/contracts/inference";
 import type { PluginManifest } from "@orb/contracts/plugin";
 import { PLUGIN_BUNDLE_ROUTE, PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { BuddyBranchId, PluginId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { finiteReplies, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
@@ -39,7 +40,6 @@ const SLOW = { tags: ["slow" as const], timeout: 180_000 };
 const USAGE = { promptTokens: 100, completionTokens: 10 };
 const SLUG = "weather-note";
 const MAIN = "// weather\n";
-const NOT_FOUND = 404;
 const PASSWORD = "buddy-share-password";
 
 const step = (calls: readonly { readonly name: string; readonly args: Record<string, unknown> }[], text = ""): CorpusProviderCompletion => ({
@@ -220,8 +220,8 @@ test("a buddy-made install and a hand install of its file share through one path
   expect(handResponse.status).toBe(200);
   expect(shareHeaders(handResponse)).toStrictEqual(headers);
   expect(new Uint8Array(await handResponse.arrayBuffer())).toStrictEqual(shared);
-  expect(await refused(root, pluginRoute(handMade), user)).toStrictEqual({ status: NOT_FOUND, body: "" });
-  expect(await refused(root, pluginRoute(buddyMade), friend)).toStrictEqual({ status: NOT_FOUND, body: "" });
+  expect(await refused(root, pluginRoute(handMade), user)).toStrictEqual({ status: HTTP_STATUS.notFound, body: "" });
+  expect(await refused(root, pluginRoute(buddyMade), friend)).toStrictEqual({ status: HTTP_STATUS.notFound, body: "" });
 
   // The admin distributes the file to every account; a distributed copy is its recipient's own row to share.
   const recipient = await share.person();
@@ -239,7 +239,7 @@ test("a buddy-made install and a hand install of its file share through one path
     throw new Error("the distribution landed no copy for the recipient");
   }
   expect(await zipBytes(root, pluginRoute(copy.id), recipient)).toStrictEqual(shared);
-  expect(await refused(root, pluginRoute(copy.id), user)).toStrictEqual({ status: NOT_FOUND, body: "" });
+  expect(await refused(root, pluginRoute(copy.id), user)).toStrictEqual({ status: HTTP_STATUS.notFound, body: "" });
 });
 
 test("a shared buddy-made plugin carries the bundle and nothing of the session it came from", SLOW, async () => {
@@ -319,7 +319,7 @@ test("the share door answers the owner, an admin, another member, an unknown id 
   ];
   for (const [label, other] of Object.entries({ owner, admin, member })) {
     for (const path of paths) {
-      expect({ label, path, ...(await refused(root, path, other)) }).toStrictEqual({ label, path, status: NOT_FOUND, body: "" });
+      expect({ label, path, ...(await refused(root, path, other)) }).toStrictEqual({ label, path, status: HTTP_STATUS.notFound, body: "" });
     }
   }
   expect((await root.http.request(pluginRoute(installedId))).status).toBe(401);

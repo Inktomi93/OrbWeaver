@@ -4,13 +4,12 @@
 // sleep route, which many OpenAI-compatible servers and proxies do not serve, says only whether it is asleep.
 import type { RoomSendAvailability } from "@orb/contracts/chat";
 import { builtinProvider } from "@orb/contracts/inference";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness, servePhysicalPeer } from "@orb/testkit/node/composed";
 
 const ENGINE_PROVIDER = "vllm";
 const MODELS_PATH = "/v1/models";
-const HTTP_NOT_FOUND = 404;
-const HTTP_UNAVAILABLE = 503;
 
 /** A captured llama-swap `GET /v1/models` body: extra fields beside the OpenAI row, and no `max_model_len`. */
 const LLAMA_SWAP_MODELS = String.raw`{"data":[{"id":"qwen3.8-27b","object":"model","created":1794058770,"owned_by":"llama-swap","description":"Qwen3.8-27B Orca uncensored INT8, both GPUs, 262K, MTP-2","architecture":{"input_modalities":["text"],"modality":"text-\u003etext","output_modalities":["text"]},"context_length":262144,"context_window":262144,"meta":{"llamaswap":{"type":"model","upstream":"vllm"},"n_ctx":262144},"status":{"value":"loaded"}},{"id":"qwen3.8-27b-solo","object":"model","created":1794058770,"owned_by":"llama-swap","description":"Qwen3.8-27B Orca INT8 on GPU 1 only, 64K; coexists with ComfyUI on GPU 0","architecture":{"input_modalities":["text"],"modality":"text-\u003etext","output_modalities":["text"]},"context_length":65536,"context_window":65536,"meta":{"llamaswap":{"type":"model","upstream":"vllm"},"n_ctx":65536},"status":{"value":"unloaded"}},{"id":"qwen3.8-flash-next","object":"model","created":1794058770,"owned_by":"llama-swap","description":"Qwen3.8-Flash-Next Orca uncensored, both GPUs, 262K, MTP-3","architecture":{"input_modalities":["text"],"modality":"text-\u003etext","output_modalities":["text"]},"context_length":262144,"context_window":262144,"meta":{"llamaswap":{"aliases":["qwen3.8-flash-next-low","qwen3.8-flash-next-medium","qwen3.8-flash-next-high","qwen3.8-flash-next-xhigh"],"type":"model","upstream":"vllm"},"n_ctx":262144},"status":{"value":"unloaded"}}],"object":"list"}`;
@@ -26,11 +25,11 @@ function sleepPath(): string {
 }
 
 function routeMissing(): Response {
-  return new Response("404 page not found\n", { status: HTTP_NOT_FOUND, headers: { "content-type": "text/plain; charset=utf-8" } });
+  return new Response("404 page not found\n", { status: HTTP_STATUS.notFound, headers: { "content-type": "text/plain; charset=utf-8" } });
 }
 
 function serviceDown(): Response {
-  return new Response("upstream is down", { status: HTTP_UNAVAILABLE });
+  return new Response("upstream is down", { status: HTTP_STATUS.serviceUnavailable });
 }
 
 function modelsListed(): Response {

@@ -38,7 +38,7 @@ import { NOTIFICATIONS_LIST_MAX_LIMIT } from "@orb/contracts/notifications";
 import type { StreamDataFrame } from "@orb/contracts/stream";
 import type { NotificationsService } from "#domain/notifications";
 import type { NotificationPublication } from "#src/transport/trpc/contract/live-buses.ts";
-import type { RoomSourceDef } from "../room-source.ts";
+import type { RoomSourceDef } from "#src/transport/trpc/contract/room-source.ts";
 
 // The replay's page size. TIED to the read's own ceiling on purpose: `replaySince` clamps to
 // `NOTIFICATIONS_LIST_MAX_LIMIT`, and the loop below reads a SHORT page as "the durable log is exhausted" —

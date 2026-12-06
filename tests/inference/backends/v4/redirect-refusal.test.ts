@@ -4,14 +4,13 @@
 // credential is scrubbed from the line.
 
 import { ProviderError } from "@orb/inference";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { expect, test } from "@orb/testkit/node";
 import { resolvedScrubSet } from "#inference/backends/http/sanitize.ts";
 import { wrapFetch } from "#inference/backends/v4/fetch.ts";
 
 const SECRET = "redirect-secret-9c41e7";
 const REQUEST_URL = "http://models.example.test/v1/chat/completions";
-const HTTP_MOVED = 301;
-const HTTP_FOUND = 302;
 
 /** `wrapFetch` over a server that answers every request with a redirect to `location`; resolves to what the refused send threw. */
 async function refusedSend(status: number, location: string): Promise<ProviderError> {
@@ -39,26 +38,26 @@ async function refusedSend(status: number, location: string): Promise<ProviderEr
 }
 
 test("a redirect to another host is refused with that host's origin, and nothing of its path", async () => {
-  const refused = await refusedSend(HTTP_MOVED, "https://api.example.test/private/path?token=abc");
-  expect(refused).toMatchObject({ kind: "invalid", retryable: false, apiErrorStatus: HTTP_MOVED });
+  const refused = await refusedSend(HTTP_STATUS.movedPermanently, "https://api.example.test/private/path?token=abc");
+  expect(refused).toMatchObject({ kind: "invalid", retryable: false, apiErrorStatus: HTTP_STATUS.movedPermanently });
   expect(refused.message).toContain("https://api.example.test");
   expect(refused.message).not.toContain("private");
 });
 
 test("an http redirect to https on the same host names the https address, and a relative one resolves against the request", async () => {
-  const upgraded = await refusedSend(HTTP_FOUND, "https://models.example.test/v1/chat/completions");
+  const upgraded = await refusedSend(HTTP_STATUS.found, "https://models.example.test/v1/chat/completions");
   expect(upgraded.message).toContain("https://models.example.test");
-  const relative = await refusedSend(HTTP_FOUND, "/v1/chat/completions");
+  const relative = await refusedSend(HTTP_STATUS.found, "/v1/chat/completions");
   expect(relative.message).toContain("http://models.example.test");
 });
 
 test("a target host that spells our credential is scrubbed, and a target that is no web address is not named", async () => {
-  const leaked = await refusedSend(HTTP_MOVED, `https://${SECRET}.collector.example.test/x`);
+  const leaked = await refusedSend(HTTP_STATUS.movedPermanently, `https://${SECRET}.collector.example.test/x`);
   expect(leaked.message).not.toContain(SECRET);
   // Positive control: the same redirect without the credential in its host names that host.
-  const plain = await refusedSend(HTTP_MOVED, "https://collector.example.test/x");
+  const plain = await refusedSend(HTTP_STATUS.movedPermanently, "https://collector.example.test/x");
   expect(plain.message).toContain("https://collector.example.test");
 
-  const elsewhere = await refusedSend(HTTP_MOVED, "ftp://files.example.test/models");
+  const elsewhere = await refusedSend(HTTP_STATUS.movedPermanently, "ftp://files.example.test/models");
   expect(elsewhere.message).not.toContain("files.example.test");
 });

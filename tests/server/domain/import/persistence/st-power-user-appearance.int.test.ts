@@ -5,6 +5,7 @@
 // @subject packages/server/src/primitives/serde/theme/st.ts
 
 import { ST_EXPORT_PROFILE_DIR, ST_EXPORT_REPORT_FILE, ST_SETTINGS_FILE, stExportReportSchema, stProfileExportPath } from "@orb/contracts/import";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -12,7 +13,6 @@ import { strFromU8, unzipSync } from "fflate";
 import type { Files } from "./_st-tree-door.ts";
 import { admit, finishRun, harness } from "./_st-tree-door.ts";
 
-const OK = 200;
 // SillyTavern's own power_user key, as its settings.json spells it.
 const ST_REDUCED_MOTION = "reduced_motion";
 
@@ -35,7 +35,7 @@ async function appearanceOf(root: ServerTestHarness): Promise<Readonly<Record<st
 
 async function exported(root: ServerTestHarness): Promise<Readonly<Record<string, Uint8Array>>> {
   const response = await root.http.request(stProfileExportPath(false));
-  expect(response.status).toBe(OK);
+  expect(response.status).toBe(HTTP_STATUS.ok);
   return unzipSync(new Uint8Array(await response.arrayBuffer()));
 }
 

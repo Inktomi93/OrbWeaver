@@ -7,6 +7,7 @@ import { readdir } from "node:fs/promises";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
 import { IMPORT_PREVIEW_TEXT_MAX, ST_SETTINGS_FILE, TREE_DRY_RUN_FIELD, TREE_DRY_RUN_VALUE, TREE_FILE_FIELD } from "@orb/contracts/import";
 import { PORTABILITY_ROUTES } from "@orb/contracts/portability";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
@@ -14,8 +15,7 @@ import { CSRF_HEADERS } from "./_body-limit-inputs.ts";
 
 const WRAPPER = "default-user";
 const CARD_BYTES = new TextEncoder().encode("a card");
-const REFUSED_STATUS = 400;
-const ACCEPTED_STATUS = 202;
+const REFUSED_STATUS = HTTP_STATUS.badRequest;
 
 function harness(): Promise<ServerTestHarness> {
   return createServerHarness({
@@ -104,7 +104,7 @@ test("a folder holding Straße and Strasse stages both, because neither volume f
 
   const response = await postProfile(root, ["Straße.png", "Strasse.png"]);
 
-  expect(response.status).toBe(ACCEPTED_STATUS);
+  expect(response.status).toBe(HTTP_STATUS.accepted);
   expect(await stagedEntries(root)).not.toEqual([]);
 });
 
@@ -113,6 +113,6 @@ test("the same folder with its second card named apart stages, so the refusal is
 
   const response = await postProfile(root, ["Aria.png", "Bram.png"]);
 
-  expect(response.status).toBe(ACCEPTED_STATUS);
+  expect(response.status).toBe(HTTP_STATUS.accepted);
   expect(await stagedEntries(root)).not.toEqual([]);
 });

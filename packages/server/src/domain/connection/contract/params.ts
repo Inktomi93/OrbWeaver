@@ -15,7 +15,7 @@ import type {
   Task,
 } from "@orb/contracts/inference";
 import type { Db } from "@orb/db";
-import type { ResolveArgs } from "@orb/inference";
+import type { InferenceRuntime, ResolveArgs } from "@orb/inference";
 import type { AutomationRuleId, ConnectionBindingId, LookupText, PluginId, UserConnectionId, UserCredentialId } from "@orb/kit/ids";
 import type { JsonObject } from "@orb/kit/json";
 import type { Clock } from "@orb/kit/time";
@@ -181,10 +181,12 @@ export interface CheckConnectionDraftParams extends ActorParams {
 
 export interface AgentConnectionCatalogParams extends ActorParams {}
 
-/** The local-light convenience seed's deps (inference program §7.2) — the db + clock + the two id minters. */
+/** The local-light convenience seed's deps (inference program §7.2) — the db + clock + the two id minters, and the
+ *  runtime's task read, which decides every task the seed binds a row to. */
 export interface LocalLightSeedDeps {
   readonly db: Db;
   readonly now: Clock;
   readonly newConnectionId: () => UserConnectionId;
   readonly newBindingId: () => ConnectionBindingId;
+  readonly modelTasks: InferenceRuntime["modelTasks"];
 }

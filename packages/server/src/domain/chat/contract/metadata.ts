@@ -9,8 +9,8 @@ import type { ChatMetadata } from "@orb/contracts/chat";
 import { regexTierAllowSchema, roomOverridesSchema, storedGroupConfigSchema } from "@orb/contracts/chat";
 import { chatDocumentVisibilitySchema } from "@orb/contracts/databank";
 import { chatRpgPointerSchema } from "@orb/contracts/rpg";
-
 import { themeBackgroundSchema } from "@orb/contracts/theme";
+import { isPlainObject } from "@orb/kit/guards";
 import { stripUndefined } from "@orb/kit/objects";
 import { z } from "zod";
 
@@ -60,7 +60,7 @@ const chatMetadataSchema = z.looseObject({
 }) satisfies z.ZodType<{ [K in keyof ChatMetadata]?: ChatMetadata[K] | undefined }>;
 
 function asRecord(raw: unknown): Record<string, unknown> {
-  return raw !== null && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  return isPlainObject(raw) ? raw : {};
 }
 
 /** Fault-isolated read of the `chats.metadata` column. Never throws on a corrupt blob — the hot send path

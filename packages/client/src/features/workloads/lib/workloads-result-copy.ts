@@ -18,6 +18,7 @@
 
 import type { AnalyticsEmptyReason } from "@orb/contracts/discovery";
 import type { WorkloadKind, WorkloadResultByKind } from "@orb/contracts/workloads";
+import { isPlainObject } from "@orb/kit/guards";
 import { catalogRefreshSentence, inLibraryClause } from "#lib";
 
 /** What a succeeded row says when no renderer can speak for its result. */
@@ -54,7 +55,7 @@ function tallyIfAny(value: unknown, label: string): string | null {
 /** Read the `changed` field of a NESTED blob object without trusting it to be there — an older shape must
  *  degrade to the fallback, never throw inside a render. */
 function changedOf(source: unknown): unknown {
-  return typeof source === "object" && source !== null ? (source as Record<string, unknown>)["changed"] : undefined;
+  return isPlainObject(source) ? source["changed"] : undefined;
 }
 
 /** Join the phrases a renderer could actually build; NO readable phrase means no summary (→ the fallback). */

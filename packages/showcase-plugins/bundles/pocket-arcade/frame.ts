@@ -24,11 +24,21 @@
   const pendingCalls = new Map<string, { readonly resolve: (value: unknown) => void; readonly reject: () => void }>();
   let nextCallId = 0;
 
+  // The one rejection the bridge raises: the host refused the call.
+  class HostCallRefused extends Error {}
+
+  // A refused call leaves the best score unsaved; any other fault is a bug that must surface.
+  function unlessRefused(error: unknown): void {
+    if (!(error instanceof HostCallRefused)) {
+      throw error;
+    }
+  }
+
   function hostCall(fn: string, args: readonly unknown[]): Promise<unknown> {
     nextCallId += 1;
     const callId = `call-${String(nextCallId)}`;
     return new Promise((resolve, reject) => {
-      pendingCalls.set(callId, { resolve, reject: (): void => reject(new Error(`${fn} was refused`)) });
+      pendingCalls.set(callId, { resolve, reject: (): void => reject(new HostCallRefused(`${fn} was refused`)) });
       const message: OrbPluginFrameCall = { orbPluginFrameCall: { callId, fn, args } };
       parent.postMessage(message, "*");
     });
@@ -67,7 +77,7 @@
     saving = true;
     unsaved = false;
     hostCall("storage.set", [bestScoreKey, String(best)])
-      .catch(() => undefined)
+      .catch(unlessRefused)
       .finally(() => {
         saving = false;
         if (unsaved) {
@@ -85,7 +95,7 @@
           draw();
         }
       })
-      .catch(() => undefined);
+      .catch(unlessRefused);
   }
 
   function element(id: string): HTMLElement {

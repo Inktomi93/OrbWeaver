@@ -48,7 +48,6 @@ import {
   backfillPluginProvenanceOnBoot,
   backfillSubjectIssuersOnBoot,
   composeBootDisclaimer,
-  handOffBootOwnerSweeps,
   healLegacyBackgroundPinsOnBoot,
   migrateDataLayout,
   migrateHandoffOfferVocabOnBoot,
@@ -64,12 +63,12 @@ import {
   repairStaleJoinSeqOnBoot,
   runBootMigrations,
   runBuddyBootMigrations,
+  seedBootAccounts,
   seedCasSchedules,
   seedCredentialFromEnv,
   seedDefaultBackgrounds,
   seedDefaultPreset,
   seedExamplePlugins,
-  seedLocalLightOnBoot,
   seedThemes,
   seedUserContent,
   settleBootSecrets,
@@ -476,13 +475,13 @@ export function createLifecycle(options: LifecycleOptions = {}): Lifecycle {
 
     // Owner-INDEPENDENT boot seeds: these need only the db and never touch a user row. The local-light SWEEP
     // (§7.2: the two convenience rows + their `user` bindings for every account that EXISTS NOW, idempotent)
-    // rides here because a user row may predate the connection table on this pre-launch box. It is half the
-    // story — accounts minted after this point are seeded by the per-user op wired into the minting verbs
-    //, not by a later boot.
+    // rides here because a user row may predate the connection table on this pre-launch box, and it is the only seed
+    // the owner `prepareBootOwner` minted before compose gets: the seed asks the runtime which tasks a row serves. It is
+    // half the story — accounts minted after this point are seeded by the per-user op wired into the minting verbs,
+    // not by a later boot.
     await seedDefaultPreset({ logger: seams.logger, db: wiringDb, now });
     await seedThemes({ logger: seams.logger, db: bootDb, now });
-    await seedLocalLightOnBoot({ logger: seams.logger, db: bootDb, now, idSource: seams.idSource, onEmbedSpaceBound: built.detachEmbedReindex });
-    handOffBootOwnerSweeps(preparedOwner, built.detachEmbedReindex);
+    await seedBootAccounts({ logger: seams.logger, db: bootDb, now, idSource: seams.idSource, composed: built });
     // An owner whose stored generation no longer matches their binding (a release moved generation identity), or
     // whose rebuild died before promotion, has no user action to raise the re-index trigger, so boot raises it.
     // Idempotent: a rebuilt, promoted owner matches.

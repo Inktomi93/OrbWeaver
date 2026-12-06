@@ -9,20 +9,3 @@ export type DigestSourceRow = Pick<CorpusDigestSource, "text" | "chatTitle" | "s
 export interface FieldIndexResult extends Omit<FieldSearchResult, "hits"> {
   readonly hits: readonly Pick<FieldSearchHit, "characterId" | "score">[];
 }
-
-export type {
-  CharacterCardHit,
-  CorpusHit,
-  DigestSearchHit,
-  DigestSourceHit,
-  DiscoverResult,
-  DiscoverSegment,
-  DocumentChunkHit,
-  FieldSearchResult,
-  ImageSearchHit,
-  SearchHit,
-  SearchSuggestion,
-  SimilarArtHit,
-  UnifiedSearchResult,
-  UnifiedSearchRows,
-} from "@orb/contracts/search";

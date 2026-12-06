@@ -9,11 +9,10 @@
 // `runTurn` callback's TurnPrep. ban-last/allowSelfResponses live inside the injected `nextSpeaker`, so this
 // loop is policy-free orchestration.
 
-import type { MessageView, SpeakerRef } from "@orb/contracts/chat";
+import type { MessageView, SpeakerRef, TurnOutcome } from "@orb/contracts/chat";
 import type { AutoModeResult, SpeakerCandidate } from "../contract/arbitration.ts";
 import type { DelayOp } from "../contract/engine-context.ts";
 import { CHAT_OP_CODES, ChatOperationError } from "../contract/errors.ts";
-import type { TurnOutcome } from "../contract/results.ts";
 
 interface AutoModeParams {
   readonly maxTurns: number;

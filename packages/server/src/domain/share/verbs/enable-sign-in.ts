@@ -37,7 +37,7 @@ import {
 } from "@orb/contracts/identity";
 import type { EnvEdit } from "@orb/kit/env-file";
 import { DomainConflictError, DomainOperationError } from "@orb/kit/errors";
-import { errnoCode } from "#primitives/errno";
+import { errnoCode } from "@orb/kit/guards";
 import type { EnableSignInParams } from "../contract/params.ts";
 import type { ShareContext, ShareService } from "../contract/service.ts";
 

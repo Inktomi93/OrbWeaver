@@ -3,16 +3,24 @@ import type { EmbeddingConnectionFacts, EmbeddingTask, ResolveEmbeddingConnectio
 import type { ImageEmbedResult } from "@orb/contracts/providers";
 import type { ImageEmbedInput, RoleClients, RoleClientsFor } from "@orb/contracts/role-clients";
 import type {
+  CharacterCardHit,
   CorpusSource,
+  DiscoverResult,
   DocumentSearchParams,
+  FieldSearchResult,
+  ImageSearchHit,
   ResolveActiveDocumentIdsOp,
   ResolveCorpusSourceState,
   SearchCorpusHitsOp,
   SearchDigestHitsOp,
   SearchDocumentsOp,
+  SearchHit,
   SearchSpaceStatus,
+  SearchSuggestion,
+  SimilarArtHit,
   SimilarCharactersOp,
   Tier0RangeOp,
+  UnifiedSearchResult,
 } from "@orb/contracts/search";
 import type { ReadOnlyDb } from "@orb/db";
 import type { EmbedGenerationId, UserId } from "@orb/kit/ids";
@@ -30,18 +38,6 @@ import type {
   SuggestParams,
   UnifiedSearchParams,
 } from "./params.ts";
-import type {
-  CharacterCardHit,
-  DiscoverResult,
-  FieldSearchResult,
-  ImageSearchHit,
-  SearchHit,
-  SearchSuggestion,
-  SimilarArtHit,
-  UnifiedSearchResult,
-} from "./results.ts";
-
-export type { DigestSearchEvents } from "@orb/contracts/search";
 
 // domain/search/contract/service — typed API surface: SearchContext (the DI bundle, which is also the
 // entry-root input) and SearchService (the verb interface).

@@ -30,7 +30,12 @@ const KIT_SOURCE = [
   "}",
 ].join("\n");
 
-const CONTRACT_SOURCE = "export interface ProbeView { readonly id: string; readonly name: string }";
+const CONTRACT_SOURCE = [
+  "export interface ProbeView { readonly id: string; readonly name: string }",
+  "export type ProbeOp = (id: string) => Promise<ProbeView>;",
+  "export interface ProbeHybrid { (id: string): void; readonly name: string }",
+  "export declare class ProbeClass { readonly id: string }",
+].join("\n");
 const ROWS_SOURCE = "export interface ProbeRow { readonly id: string }";
 const LOCAL_TYPES = [
   "interface SnapshotRow { readonly id: string }",
@@ -44,7 +49,8 @@ const importsFor = (file: string): string => {
     `import type { ProbeId } from "${from(KIT)}";`,
     `import { castId, castId as toId, probeIdOf } from "${from(KIT)}";`,
     `import * as ids from "${from(KIT)}";`,
-    `import type { ProbeView } from "${from(CONTRACT)}";`,
+    `import type { ProbeHybrid, ProbeOp, ProbeView } from "${from(CONTRACT)}";`,
+    `import { ProbeClass } from "${from(CONTRACT)}";`,
     `import type { ProbeRow } from "${from(ROWS)}";`,
     "declare const raw: string;",
     "declare const loose: unknown;",
@@ -71,7 +77,7 @@ const homes = {
 };
 const mintHomes = { [MINT_FILE]: "the probe id module owns the probe id's validation" };
 
-function lint(root: string, file: string, source: string): readonly string[] {
+function lint(root: string, file: string, source: string, library?: { readonly name: string; readonly declarations: string }): readonly string[] {
   const options: ts.CompilerOptions = {
     strict: true,
     target: ts.ScriptTarget.ESNext,
@@ -91,12 +97,18 @@ function lint(root: string, file: string, source: string): readonly string[] {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), body);
   }
+  if (library !== undefined) {
+    const home = join(root, "node_modules", library.name);
+    mkdirSync(home, { recursive: true });
+    writeFileSync(join(home, "package.json"), JSON.stringify({ name: library.name, types: "index.d.ts" }));
+    writeFileSync(join(home, "index.d.ts"), library.declarations);
+  }
   const program = ts.createProgram({ rootNames: [KIT, CONTRACT, ROWS, file].map((path) => join(root, path)), options });
   const found = new Linter({ cwd: root }).verify(
     text,
     {
       files: ["**/*.ts"],
-      plugins: { orb: { rules: { "no-unsafe-cast": noUnsafeCastRule(homes, mintHomes, { opaqueCarriers: true }) } } },
+      plugins: { orb: { rules: { "no-unsafe-cast": noUnsafeCastRule(homes, mintHomes) } } },
       languageOptions: { parser: tseslint.parser, parserOptions: { programs: [program], project: false, projectService: false } },
       rules: { [RULE]: "error" },
     },
@@ -168,8 +180,84 @@ test.for([
     found: "named as an object type",
   },
   {
+    name: "a platform global read through Reflect and minted as a brand",
+    source: 'export const a = Reflect.get(globalThis, "probeGlobal") as ProbeId;',
+    found: "contract, row or branded",
+  },
+  {
+    name: "a platform global read through Reflect and named as a contract",
+    source: 'export const a = Reflect.get(globalThis, "probeGlobal") as ProbeView;',
+    found: "contract, row or branded",
+  },
+  {
+    name: "a platform global read through Reflect and named as a list of rows",
+    source: 'export const a = Reflect.get(globalThis, "probeGlobal") as readonly ProbeRow[];',
+    found: "contract, row or branded",
+  },
+  {
+    name: "a platform global read through Reflect and named as an optional row",
+    source: 'export const a = Reflect.get(globalThis, "probeGlobal") as ProbeRow | undefined;',
+    found: "contract, row or branded",
+  },
+  {
+    name: "a platform global read through Reflect and named as a contract operation",
+    source: 'export const a = Reflect.get(globalThis, "probeGlobal") as ProbeOp;',
+    found: "contract, row or branded",
+  },
+  {
+    name: "a platform global read through Reflect and named as a callable contract with members",
+    source: 'export const a = Reflect.get(globalThis, "probeGlobal") as ProbeHybrid;',
+    found: "contract, row or branded",
+  },
+  {
+    name: "a platform global read through Reflect and named as a contract class",
+    source: 'export const a = Reflect.get(globalThis, "probeGlobal") as typeof ProbeClass;',
+    found: "contract, row or branded",
+  },
+  {
+    name: "a platform global read through Reflect and named as an optional brand",
+    source: 'export const a = Reflect.get(globalThis, "probeGlobal") as ProbeId | undefined;',
+    found: "contract, row or branded",
+  },
+  { name: "the platform's global object double cast to a contract", source: "export const a = globalThis as unknown as ProbeView;", found: "double cast" },
+  {
+    name: "a transformer's tree an outside library hands in, minted as a brand",
+    source: "export function plugin(this: unknown) {\n  return (tree: unknown): ProbeId => tree as ProbeId;\n}",
+    found: "contract, row or branded",
+  },
+  {
+    name: "a plugin's outside-bound `this` double cast to a row",
+    source: "export function plugin(this: unknown): ProbeRow {\n  return this as unknown as ProbeRow;\n}",
+    found: "double cast",
+  },
+  {
+    name: "an object literal spreading a parsed JSON blob, named as a contract",
+    source: "export const a = { ...JSON.parse(raw) } as ProbeView;",
+    found: "contract, row or branded",
+  },
+  {
+    name: "an object literal spreading an any value, named as a contract",
+    source: "export const a = { ...anything } as ProbeView;",
+    found: "contract, row or branded",
+  },
+  {
+    name: "an object literal spreading an open record, named as a shape",
+    source: "declare const held: Record<string, unknown>;\nexport const a = { ...held } as Shape;",
+    found: "named as an object type",
+  },
+  {
     name: "an open record of unknown values named as a shape",
     source: "declare const held: Record<string, unknown>;\nexport const a = held as Shape;",
+    found: "named as an object type",
+  },
+  {
+    name: "a table of plain strings, whose values name no members, named as a shape",
+    source: "declare const held: Record<string, string>;\nexport const a = held as Shape;",
+    found: "named as an object type",
+  },
+  {
+    name: "an unknown value bound to a local named like a platform global",
+    source: "const self = loose;\nexport const a = self as Shape;",
     found: "named as an object type",
   },
   { name: "an unknown value named as a primitive", source: "export const a = loose as string;", found: "named as a primitive" },
@@ -204,6 +292,67 @@ test.for([
     name: "a number brand cast to its own brand",
     source: `${PHANTOM_BRANDS}\ndeclare const seq: FloorSeq | null;\nexport const a = seq as FloorSeq;`,
     found: null,
+  },
+  {
+    name: "a shape cast to itself and an iterable, whose symbol member is the platform's",
+    source: "declare const shape: Shape;\nexport const a = shape as Shape & Iterable<number>;",
+    found: null,
+  },
+  { name: "a shape cast to itself and a disposable", source: "declare const shape: Shape;\nexport const a = shape as Shape & Disposable;", found: null },
+  { name: "an empty object literal built here and filled after the cast", source: "export const a = {} as Shape;", found: null },
+  { name: "an absent value named as an optional shape", source: "export const a = undefined as Shape | undefined;", found: null },
+  {
+    name: "a table whose values name their members, cast to a table of a wider shape",
+    source: "declare const held: Record<string, Shape>;\nexport const a = held as Record<string, WiderShape>;",
+    found: null,
+  },
+  {
+    name: "a platform global the platform supplies, read through Reflect and named as a shape",
+    source: 'export const a = Reflect.get(globalThis, "probeGlobal") as Shape;',
+    found: null,
+  },
+  { name: "the platform's global object named as a shape it supplies", source: "export const a = globalThis as Shape;", found: null },
+  {
+    name: "a plugin's `this`, which a library outside the tree binds, named as its processor",
+    source: "export function plugin(this: unknown): Shape {\n  return this as Shape;\n}",
+    found: null,
+  },
+  {
+    name: "a transformer's tree, which the library that binds the plugin hands in, named as its node",
+    source: "export function plugin(this: unknown) {\n  return (tree: unknown): Shape => tree as Shape;\n}",
+    found: null,
+  },
+  {
+    name: "a guard that narrows a shape to a disposable one",
+    source: "export const a = (value: Shape): value is Shape & Disposable => Symbol.dispose in value;",
+    found: null,
+  },
+  {
+    name: "a shape cast to itself and a member keyed by a runtime symbol, which values carry",
+    source: 'const tag: unique symbol = Symbol("tag");\nexport const a = (value: Shape) => value as Shape & { readonly [tag]: true };',
+    found: null,
+  },
+  {
+    name: "a member keyed by an ambient string constant, which names a plain property",
+    source: 'declare const k: "label";\ndeclare const shape: Shape;\nexport const a = shape as Shape & { readonly [k]: string };',
+    found: null,
+  },
+  {
+    name: "a member keyed by an ambient number constant, which names a plain property",
+    source: "declare const k: 7;\ndeclare const shape: Shape;\nexport const a = shape as Shape & { readonly [k]: string };",
+    found: null,
+  },
+  {
+    name: "a member keyed by an ambient alias of a well-known symbol, which real values carry",
+    source:
+      "declare const iter: typeof Symbol.iterator;\ndeclare const shape: Shape;\nexport const a = shape as Shape & { readonly [iter]: () => Iterator<number> };",
+    found: null,
+  },
+  {
+    name: "a plain value made a brand by a mark declared in the global scope",
+    source:
+      "declare global {\n  const globalMark: unique symbol;\n}\ndeclare const shape: Shape;\nexport const a = shape as Shape & { readonly [globalMark]: true };",
+    found: "plain value named as a brand",
   },
   {
     name: "an intersection with a named member, which is no brand",
@@ -269,6 +418,18 @@ test("a home keeps its one validating predicate and no other in that file", ({ s
   expect(lint(scratch, PREDICATE_HOME_FILE, `${homed}\n${other}`)).toEqual([expect.stringContaining("type predicate that adds a brand")]);
 });
 
+test("a contracts module names a platform constructor it reads off the global object, but not a contract", ({ scratch }) => {
+  const file = "packages/contracts/src/plugin/probe-url.ts";
+  const ctor = 'export const Url = Reflect.get(globalThis, "ProbeUrl") as new (input: string) => { readonly hostname: string };';
+  const view = 'export const view = Reflect.get(globalThis, "probeGlobal") as ProbeView;';
+  // A wire shape the module infers and declares itself, as `z.infer` declares one.
+  const inferred =
+    'type Fields = { readonly id: string };\nexport type ProbeInferred = { readonly [K in keyof Fields]: Fields[K] };\nexport const own = Reflect.get(globalThis, "probeGlobal") as ProbeInferred;';
+  expect(lint(scratch, file, ctor)).toEqual([]);
+  expect(lint(scratch, file, `${ctor}\n${view}`)).toEqual([expect.stringContaining("contract, row or branded")]);
+  expect(lint(scratch, file, inferred)).toEqual([expect.stringContaining("contract, row or branded")]);
+});
+
 test("a home keeps its one boundary cast and no other in that file", ({ scratch }) => {
   expect(lint(scratch, HOME_FILE, "export const a = boundary as ProbeView;")).toEqual([]);
   expect(lint(scratch, HOME_FILE, "export const a = boundary as ProbeView;\nexport const b = loose as ProbeView;")).toHaveLength(1);
@@ -278,4 +439,11 @@ test("a nested copy of a trusted path cannot cast or mint", ({ scratch }) => {
   const casts = lint(scratch, `copy/${HOME_FILE}`, "export const a = boundary as ProbeView;");
   const mints = lint(scratch, `copy/${MINT_FILE}`, "export const a = castId<ProbeId>(raw);");
   expect([casts, mints]).toEqual([[expect.stringContaining("contract, row or branded")], [expect.stringContaining("plain string named as a brand")]]);
+});
+
+test("a member keyed by a library's declared symbol is no brand mark: values the library makes carry it", ({ scratch }) => {
+  const library = { name: "probe-library", declarations: "export declare const entityKind: unique symbol;" };
+  const source =
+    'import { entityKind } from "probe-library";\ndeclare const shape: Shape;\nexport const a = shape as Shape & { readonly [entityKind]: string };';
+  expect(lint(scratch, FILE, source, library)).toEqual([]);
 });

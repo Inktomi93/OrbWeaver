@@ -33,8 +33,9 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Symbol as NativeSymbol, Type } from "@typescript/native/sync";
 import { SymbolFlags } from "@typescript/native/sync";
+import { REFLECT, REFLECT_GET } from "../../floor/shared-facts/cast-stand-ins.ts";
 import { aliasTarget, hasFlag, propertyNamed, sameNode } from "../native.ts";
-import { isGlobalScope, REFLECT, REFLECT_GET } from "./library-names.ts";
+import { isGlobalScope } from "./library-names.ts";
 import { unwrap } from "./resolve.ts";
 import type { GraphState } from "./state.ts";
 

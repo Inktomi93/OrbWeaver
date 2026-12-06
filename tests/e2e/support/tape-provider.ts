@@ -8,6 +8,7 @@
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import { createServer } from "node:http";
 import { isPlainObject } from "@orb/kit/guards";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { ProviderTape, ProviderTapeStep } from "@orb/testkit/node/helpers";
 import { PROVIDER_TAPE_RECORD_DIR, providerTapeLeaks, readProviderTape, scrubTapeFrame, writeProviderTape } from "@orb/testkit/node/helpers";
 import { E2E_TAPE_RECORD_KEY, E2E_TAPE_RECORDING, E2E_TAPE_UPSTREAM_API_KEY_ENV, E2E_TAPE_UPSTREAM_URL } from "./modes.ts";
@@ -39,9 +40,6 @@ const MODELS_PATH = "/models";
 const SSE_DATA = "data:";
 const SSE_DONE = "[DONE]";
 const SSE_HEADERS = { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" } as const;
-const HTTP_OK = 200;
-const HTTP_NOT_FOUND = 404;
-const HTTP_UNPROCESSABLE = 422;
 
 export interface TapeProvider extends AsyncDisposable {
   /** The `/v1` base URL a connection names. */
@@ -74,7 +72,7 @@ function requestToolNames(body: string): readonly string[] {
 }
 
 function refuse(res: ServerResponse, message: string): void {
-  res.writeHead(HTTP_UNPROCESSABLE, { "content-type": "application/json" });
+  res.writeHead(HTTP_STATUS.unprocessableContent, { "content-type": "application/json" });
   res.end(JSON.stringify({ error: { message } }));
 }
 
@@ -107,7 +105,7 @@ function replayPlayer(name: string, tape: ProviderTape, failures: string[]): Ste
         return Promise.resolve();
       }
       served += 1;
-      res.writeHead(HTTP_OK, SSE_HEADERS);
+      res.writeHead(HTTP_STATUS.ok, SSE_HEADERS);
       for (const frame of step.frames) {
         res.write(`${SSE_DATA} ${frame}\n\n`);
       }
@@ -167,7 +165,7 @@ function recordPlayer(name: string, plan: TapeStepPlan, failures: string[]): Ste
       const frames = framesOf(text).map((frame) => scrubTapeFrame(frame, TAPE_RECORD_MODEL, toolCallIds));
       // By arrival index, not completion order: a slow step must not swap places with a later one.
       recorded[index] = { step, tools: [...requestToolNames(body)], frames };
-      res.writeHead(HTTP_OK, SSE_HEADERS);
+      res.writeHead(HTTP_STATUS.ok, SSE_HEADERS);
       for (const frame of frames) {
         res.write(`${SSE_DATA} ${frame}\n\n`);
       }
@@ -222,13 +220,13 @@ export function startTapeProvider(name: string, plan: TapeStepPlan): Promise<Tap
   let requests = 0;
   const server: Server = createServer((req, res) => {
     if (req.method === "GET" && req.url?.endsWith(MODELS_PATH) === true) {
-      res.writeHead(HTTP_OK, { "content-type": "application/json" });
+      res.writeHead(HTTP_STATUS.ok, { "content-type": "application/json" });
       // biome-ignore lint/style/useNamingConvention: `owned_by` is the OpenAI model-list wire field.
       res.end(JSON.stringify({ object: "list", data: [{ id: model, object: "model", created: 0, owned_by: "tape" }] }));
       return;
     }
     if (req.method !== "POST" || req.url?.endsWith(CHAT_PATH) !== true) {
-      res.writeHead(HTTP_NOT_FOUND, { "content-type": "application/json" });
+      res.writeHead(HTTP_STATUS.notFound, { "content-type": "application/json" });
       res.end(JSON.stringify({ error: { message: "tape-provider: only POST .../chat/completions is served" } }));
       return;
     }

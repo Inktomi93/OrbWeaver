@@ -3,7 +3,7 @@
 // resolved values (never `var()`/`TOKENS[...].value`), because ECharts paints to Canvas where `var()`
 // can't resolve. The gradient runs `background` → `series` (chart-1), a single-hue sequential ramp that
 // retints with a custom theme.
-import type { OrbChartOption } from "../chart/echarts-setup.ts";
+import type { EChartsOption } from "echarts";
 import { AXIS_LABEL_OUTER_BOUNDS, chartTooltipChrome } from "../chart/merge-option.ts";
 import type { ChartColors } from "../chart/use-chart-theme.ts";
 
@@ -35,7 +35,7 @@ function maxValue(values: readonly (readonly number[])[]): number {
   return max;
 }
 
-export function buildHeatmapOption(matrix: HeatmapMatrix, colors: ChartColors): OrbChartOption {
+export function buildHeatmapOption(matrix: HeatmapMatrix, colors: ChartColors): EChartsOption {
   // ECharts heatmap data is `[colIndex, rowIndex, value]`; rows render bottom-up, so invert the y-axis
   // (below) to keep row 0 at the top, matching the caller's `rows` order.
   const data = matrix.rows.flatMap((_row, rowIndex) => matrix.cols.map((_col, colIndex) => [colIndex, rowIndex, matrix.values[rowIndex]?.[colIndex] ?? 0]));

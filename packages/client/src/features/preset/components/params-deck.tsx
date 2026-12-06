@@ -41,10 +41,9 @@
 // (`--width-label-col`), and the two tokens are deliberately different widths (see their descriptions).
 
 import { ADJUSTED_KNOB_NAMES } from "@orb/contracts/chat";
-import type { EffortLevel, GenerationCapability, Range } from "@orb/contracts/inference";
-import { statesKnob } from "@orb/contracts/inference";
-import type { Quality, ThinkingDisplay } from "@orb/contracts/preset";
-import { CARRY_REASONING_DEFAULT } from "@orb/contracts/preset";
+import type { EffortLevel, GenerationCapability, Range, ReasoningDisplayMode } from "@orb/contracts/inference";
+import type { Quality } from "@orb/contracts/preset";
+import { CARRY_REASONING_DEFAULT, statesKnob } from "@orb/contracts/preset";
 import { Field } from "@orb/ui/field";
 import { Section, Stack } from "@orb/ui/layout";
 import type { SelectItems } from "@orb/ui/select";
@@ -419,7 +418,7 @@ function ThinkingDisplayField({
   readonly form: AppForm;
   readonly effective: EffectiveProfileRow | undefined;
   /** The display modes the model offers; only those are choices. */
-  readonly offered: readonly ThinkingDisplay[];
+  readonly offered: readonly ReasoningDisplayMode[];
 }): ReactElement {
   const resolved = effective?.knobs["thinkingDisplay"]?.value;
   return (

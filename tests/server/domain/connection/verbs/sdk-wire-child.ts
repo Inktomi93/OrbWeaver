@@ -3,6 +3,8 @@ import process from "node:process";
 import { ANTHROPIC_API_KEY_ENV } from "@orb/contracts/preset";
 import { readSdkProcessInput } from "@orb/testkit/node/helpers";
 import { z } from "zod";
+import type { SdkWireHold } from "./sdk-wire-hold.ts";
+import { SDK_WIRE_HOLD_MARK, SDK_WIRE_HOLDS } from "./sdk-wire-hold.ts";
 
 const { sdkSessionId: sessionId, frameId, lines } = await readSdkProcessInput();
 
@@ -15,6 +17,13 @@ const inputSchema = z.object({
 function write(value: object): void {
   process.stdout.write(`${JSON.stringify(value)}\n`);
 }
+
+// A held probe stays in flight until the parent ends the child, so the child outlives its closed stdin.
+function hold(mode: SdkWireHold): void {
+  setInterval(() => undefined, HOLD_KEEPALIVE_MS);
+  process.stderr.write(`${SDK_WIRE_HOLD_MARK}${mode}\n`);
+}
+const HOLD_KEEPALIVE_MS = 60_000;
 
 function writeMetadata(model: string, mode: string, common: Readonly<Record<string, string>>): void {
   const frames = [
@@ -212,6 +221,26 @@ function mcpProbe(servers: readonly string[], finish: (report: string) => void):
   };
 }
 
+function answerControl(subtype: string | undefined, requestId: string | undefined, model: string, mode: string): void {
+  // The catalog reads the init answer, so withholding it holds the listing.
+  if (subtype === "initialize" && mode === SDK_WIRE_HOLDS.catalog) {
+    hold(mode);
+    return;
+  }
+  const response = controlResponse(subtype, model, mode);
+  write({ type: "control_response", response: { subtype: "success", ["request_id"]: requestId, response } });
+}
+
+function answerUser(model: string, mode: string, probe: { readonly begin: () => void } | null): void {
+  if (mode === SDK_WIRE_HOLDS.turn) {
+    hold(mode);
+  } else if (probe === null) {
+    writeTurn(model, mode);
+  } else {
+    probe.begin();
+  }
+}
+
 async function run(): Promise<void> {
   const mode = process.argv[2];
   const model = process.argv[3];
@@ -228,18 +257,13 @@ async function run(): Promise<void> {
     }
     if (message.type === "control_request") {
       servers.push(...(message.request?.sdkMcpServers ?? []));
-      const response = controlResponse(message.request?.subtype, model, mode);
-      write({ type: "control_response", response: { subtype: "success", ["request_id"]: message.request_id, response } });
+      answerControl(message.request?.subtype, message.request_id, model, mode);
       continue;
     }
     if (message.type !== "user") {
       throw new Error("unscripted SDK wire input");
     }
-    if (probe === null || servers.length === 0) {
-      writeTurn(model, mode);
-    } else {
-      probe.begin();
-    }
+    answerUser(model, mode, servers.length === 0 ? null : probe);
   }
 }
 

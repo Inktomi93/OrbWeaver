@@ -11,8 +11,6 @@ import { EventEmitter, on } from "node:events";
 
 import type { BusChannel, FirehoseBusChannel } from "./contract/bus-channel.ts";
 
-export type { BusChannel, FirehoseBusChannel } from "./contract/bus-channel.ts";
-
 // `on()` yields the raw emit-args array (`[event]`); EventEmitter is untyped, so the element is unwrapped and
 // annotated at this single boundary.
 async function* liveEntries<Event>(source: AsyncIterable<unknown[]>): AsyncGenerator<Event> {

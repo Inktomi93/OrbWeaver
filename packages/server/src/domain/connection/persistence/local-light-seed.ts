@@ -1,17 +1,20 @@
 // The convenience seed creates two ordinary connections; text and image tasks share the encoder.
 // Existing bindings, including explicit null choices, are never overwritten.
+// A task is bound to a slot row only when the runtime reads that row's model as serving it; the seed never judges a
+// model by its provider id or name.
 
-import type { LocalLightSeedSlot, ProviderId, RoutableTask } from "@orb/contracts/inference";
+import type { LocalLightSeedSlot, ProviderId, RoutableTask, Task } from "@orb/contracts/inference";
 import { builtinProvider, LOCAL_LIGHT_SEED_ROWS, modelIdSchema, taskDef } from "@orb/contracts/inference";
 import { connectionBindings, userConnections } from "@orb/db";
 import { batchMany, batchStmt } from "@orb/db/query";
 import type { DbAssemblyInput } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
-import type { UserId } from "@orb/kit/ids";
+import type { UserConnectionId, UserId } from "@orb/kit/ids";
 import { and, eq, inArray, isNull, ne, notExists, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import type { LocalLightSeedDeps } from "../contract/params.ts";
 import type { LocalLightSeedResult } from "../contract/results.ts";
+import { fetchOwnedConnection } from "./connections.ts";
 
 function localLightProviderId(): ProviderId {
   const provider = builtinProvider("local-light");
@@ -111,6 +114,24 @@ async function moveSeedRowsOffEarlierModels(deps: LocalLightSeedDeps, ownerId: U
   await db.batch(batchMany(moves));
 }
 
+/** The tasks each slot row's model serves, as the runtime reads it from the facts it already holds: a seed runs at every
+ *  account mint and boot, so it never dials a server. */
+async function servableBySlot(
+  deps: LocalLightSeedDeps,
+  ownerId: UserId,
+  rowBySlot: ReadonlyMap<LocalLightSeedSlot | null, UserConnectionId>,
+): Promise<ReadonlyMap<LocalLightSeedSlot, readonly Task[]>> {
+  const servable = new Map<LocalLightSeedSlot, readonly Task[]>();
+  for (const slot of SEED_SLOTS) {
+    const connectionId = rowBySlot.get(slot);
+    const connection = connectionId === undefined ? null : await fetchOwnedConnection(deps.db, ownerId, connectionId);
+    if (connection !== null) {
+      servable.set(slot, await deps.modelTasks(connection, { reach: "held" }));
+    }
+  }
+  return servable;
+}
+
 /** Seed ONE user's two local-light rows + bindings. Returns how many connection rows were newly inserted and
  *  which tasks this call newly bound. */
 export async function seedLocalLightConnections(input: DbAssemblyInput<LocalLightSeedDeps>, ownerId: UserId): Promise<LocalLightSeedResult> {
@@ -150,7 +171,7 @@ export async function seedLocalLightConnections(input: DbAssemblyInput<LocalLigh
     .returning({ id: userConnections.id });
   // The rows by slot — this call's, an adopted one, or an earlier seed's — and the tasks the user already bound.
   const rows = await db
-    .select({ id: userConnections.id, seedSlot: userConnections.seedSlot, model: userConnections.model, providerId: userConnections.providerId })
+    .select({ id: userConnections.id, seedSlot: userConnections.seedSlot })
     .from(userConnections)
     .where(and(eq(userConnections.ownerId, ownerId), inArray(userConnections.seedSlot, SEED_SLOTS)));
   const bound = await db
@@ -160,13 +181,15 @@ export async function seedLocalLightConnections(input: DbAssemblyInput<LocalLigh
   // query-local membership set over the binding rows this query just returned. Ends if it outlives the call.
   const boundTasks = new Set(bound.map((row) => row.task));
   // query-local slot→id index over the row set this query just returned. Ends if it outlives the call.
-  const rowBySlot = new Map(rows.map((row) => [row.seedSlot, row]));
+  const rowBySlot = new Map(rows.map((row) => [row.seedSlot, row.id]));
+  const servable = await servableBySlot(deps, ownerId, rowBySlot);
   const missing = SEED_BINDINGS.flatMap((seed) => {
-    const row = rowBySlot.get(seed.slot);
-    const editedEncoder = seed.task === "imageEmbed" && (row?.providerId !== LOCAL_LIGHT_PROVIDER_ID || row.model !== LOCAL_LIGHT_SEED_ROWS[0].model);
-    return boundTasks.has(seed.task) || row === undefined || editedEncoder
+    const connectionId = rowBySlot.get(seed.slot);
+    // A slot row the user moved onto another model keeps only the tasks that model serves, so the seed never binds a
+    // task the bindings verb would refuse.
+    return boundTasks.has(seed.task) || connectionId === undefined || servable.get(seed.slot)?.includes(seed.task) !== true
       ? []
-      : [{ id: deps.newBindingId(), actorKind: "user" as const, userId: ownerId, ruleId: null, pluginId: null, task: seed.task, connectionId: row.id }];
+      : [{ id: deps.newBindingId(), actorKind: "user" as const, userId: ownerId, ruleId: null, pluginId: null, task: seed.task, connectionId }];
   });
   const newlyBound =
     missing.length > 0 ? await db.insert(connectionBindings).values(missing).onConflictDoNothing().returning({ task: connectionBindings.task }) : [];

@@ -3,9 +3,10 @@
 // (a foreign chat reads zero rows — no leak). CONTENT-only: the snippet is the SELECTED variant's text; the
 // COUNT never touches an economics column (tokens/cost live on message_variants, stats-private).
 
+import type { SwipeHotspot } from "@orb/contracts/discovery";
 import type { Db } from "@orb/db";
 import type { ChatId, UserId } from "@orb/kit/ids";
-import type { SwipeHotspot } from "../contract/results.ts";
+
 import type { DiscoveryContext, DiscoveryService } from "../contract/service.ts";
 import { readSwipeHotspots } from "../persistence/message-reads.ts";
 

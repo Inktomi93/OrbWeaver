@@ -7,7 +7,7 @@ import { open, readFile, realpath, rename, rm, stat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import type { EnvEdit } from "@orb/kit/env-file";
 import { applyEnvEdits } from "@orb/kit/env-file";
-import { isMissingFile } from "#primitives/errno";
+import { isMissingFile } from "@orb/kit/guards";
 
 // A `.env` the switch creates is readable by its owner alone.
 const NEW_FILE_MODE = 0o600;

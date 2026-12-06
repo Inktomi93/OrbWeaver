@@ -27,9 +27,10 @@ import { estimateTokens } from "@orb/kit/tokens";
 import { getLog } from "#foundation/observability";
 import { GenerationSupersededError } from "#primitives/embedding-generation";
 import type { ChatContext } from "#src/domain/chat/contract/context.ts";
+import type { BlockSpan, DigestRow, MemoryConfig, MemoryPassCounts, MemoryScope, Tier0Counts, WitnessInterval } from "#src/domain/chat/contract/memory.ts";
 import { resolveCfg } from "../constants.ts";
 import { loadCanonThroughSeq, loadChatMeta, loadDigestHashes, loadDigestSpeakers, loadDigestsForScope, loadTranscriptNames } from "../persistence/queries.ts";
-import type { BlockSpan, DigestRow, MemoryConfig, MemoryPassCounts, MemoryScope, Tier0Counts, WitnessInterval } from "../types.ts";
+
 import { parseDigest } from "./substrate/parse.ts";
 import { consolidationSystemPrompt, consolidationUserPrompt, digestSystemPrompt, digestUserPrompt } from "./substrate/prompts.ts";
 import {

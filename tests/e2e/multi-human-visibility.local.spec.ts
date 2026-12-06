@@ -13,6 +13,7 @@
 // clamp arm cannot be a false positive from an empty room or a broken read.
 //
 
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { CharacterHandle, CharacterId, ChatId, Handle, UserId } from "@orb/kit/ids";
 import { castId } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
@@ -29,9 +30,6 @@ import type { TrpcClientOutput, TrpcInput } from "./support/trpc.ts";
 const STREAM_TIMEOUT_MS = 20_000;
 const REPLY_POLL_TIMEOUT_MS = 60_000;
 const REPLY_POLL_INTERVAL_MS = 500;
-const HTTP_BAD_REQUEST = 400;
-const NOT_FOUND = 404;
-const OK = 200;
 
 // ── Wire shapes: derived from the router, never declared. ─────────────────────────────────────────────
 type MessagesPage = TrpcClientOutput<"chat.listMessages">;
@@ -286,13 +284,13 @@ test("EXPORT: the chat transcript download 404s for a seated MEMBER and 200s for
     // caller and the registrar maps that to a BODILESS 404 — no transcript bytes, no existence oracle.
     for (const format of ["jsonl", "txt"]) {
       const refused = await fetch(`${origin}/api/export/chat/${chatId}?format=${format}`, { headers: member.headers });
-      expect(refused.status, `member export (${format})`).toBe(NOT_FOUND);
+      expect(refused.status, `member export (${format})`).toBe(HTTP_STATUS.notFound);
       expect(await refused.text()).toBe("");
     }
 
     // The HOST downloads the same transcript — proving the 404 is a ROLE gate, not a broken route.
     const allowed = await fetch(`${origin}/api/export/chat/${chatId}?format=jsonl`, { headers: host.headers });
-    expect(allowed.status).toBe(OK);
+    expect(allowed.status).toBe(HTTP_STATUS.ok);
     expect(await allowed.text()).toContain(PRE_JOIN);
   } finally {
     await host.trpc.character.remove.mutate({ characterId });
@@ -391,7 +389,7 @@ test("D122 ANCHOR: a HOST-pinned MEMBER-OWNED persona resolves in the room plane
 
     // REFUSAL: re-pinning the room anchor is HOST-only — a member cannot clear the host's pin.
     const refused = await member.expectError("chat.setChatAnchorPersona", { chatId, personaId: null }, "mutation");
-    expect(refused.status).toBeGreaterThanOrEqual(HTTP_BAD_REQUEST);
+    expect(refused.status).toBeGreaterThanOrEqual(HTTP_STATUS.badRequest);
 
     // D315: the pin holds. Once the member leaves, the room still reads their persona as the card's identity, so
     // its name in the card is lawful. Voice stays consent-gated: the host's seat takes the voice part and the departed

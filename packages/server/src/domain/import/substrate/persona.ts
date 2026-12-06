@@ -4,6 +4,7 @@
 // metadata blob so the description lands in the same spot on re-send.
 
 import { isPersonaImportName } from "@orb/contracts/persona";
+import { isPlainObject } from "@orb/kit/guards";
 import { MAX_INJECTION_DEPTH } from "@orb/kit/injection";
 import type { JsonObject } from "@orb/kit/json";
 import { messageRoleFromSt } from "@orb/kit/message-role";
@@ -18,7 +19,7 @@ function nullIfEmpty(s: string): string | null {
   return s.trim().length > 0 ? s : null;
 }
 function asObj(v: unknown): Record<string, unknown> | null {
-  return typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+  return isPlainObject(v) ? v : null;
 }
 
 // ST persona_description_positions: IN_PROMPT 0 · AFTER_CHAR 1 (alias) · TOP_AN 2 · BOTTOM_AN 3 ·

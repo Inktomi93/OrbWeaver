@@ -4,6 +4,7 @@
 // provider states its window goes straight on, and closing at the step never leaves the next open on it.
 
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { TrpcRecorder } from "@orb/testkit/ct";
 import { routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -54,7 +55,6 @@ const STATED_WINDOW = 131_072;
 const REAL = { window: 1_000_000 } as const;
 const TYPED = { window: "1,000,000" } as const;
 const PUBLIC_ADDRESS = "93.184.215.14";
-const HTTP_NOT_FOUND = 404;
 const WIDE = { width: 960, viewport: { width: 1440, height: 1000 } } as const;
 type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
 
@@ -75,7 +75,7 @@ const scriptedServer: typeof fetch = (input, init) => {
     );
   }
   // Every other read (a server-identity probe, a native model-info route) answers as a server without that route.
-  return Promise.resolve(new Response("{}", { status: HTTP_NOT_FOUND }));
+  return Promise.resolve(new Response("{}", { status: HTTP_STATUS.notFound }));
 };
 
 async function freshRoot(): Promise<ServerTestHarness> {

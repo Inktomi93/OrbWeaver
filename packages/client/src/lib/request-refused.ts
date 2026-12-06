@@ -4,16 +4,8 @@
 // `detail` for the log.
 
 import { TRPC_BODY_LIMIT_HEADER } from "@orb/contracts/uploads";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { formatBytes } from "@orb/kit/strings";
-
-const STATUS_UNAUTHORIZED = 401;
-const STATUS_FORBIDDEN = 403;
-const STATUS_PAYLOAD_TOO_LARGE = 413;
-const STATUS_UNSUPPORTED_MEDIA = 415;
-const STATUS_TOO_MANY_REQUESTS = 429;
-const STATUS_BAD_GATEWAY = 502;
-const STATUS_SERVICE_UNAVAILABLE = 503;
-const STATUS_GATEWAY_TIMEOUT = 504;
 
 const REFUSAL_KINDS = [
   "tooLarge",
@@ -92,13 +84,13 @@ class RequestRefusedError extends Error {
 }
 
 const KIND_OF_STATUS: ReadonlyMap<number, Exclude<RefusalKind, "tooLarge" | "tooLargeAtProxy" | "redirected" | "unexpected">> = new Map([
-  [STATUS_UNAUTHORIZED, "signedOut"],
-  [STATUS_FORBIDDEN, "forbidden"],
-  [STATUS_UNSUPPORTED_MEDIA, "unsupportedMedia"],
-  [STATUS_TOO_MANY_REQUESTS, "rateLimited"],
-  [STATUS_BAD_GATEWAY, "unreachable"],
-  [STATUS_SERVICE_UNAVAILABLE, "unreachable"],
-  [STATUS_GATEWAY_TIMEOUT, "unreachable"],
+  [HTTP_STATUS.unauthorized, "signedOut"],
+  [HTTP_STATUS.forbidden, "forbidden"],
+  [HTTP_STATUS.unsupportedMediaType, "unsupportedMedia"],
+  [HTTP_STATUS.tooManyRequests, "rateLimited"],
+  [HTTP_STATUS.badGateway, "unreachable"],
+  [HTTP_STATUS.serviceUnavailable, "unreachable"],
+  [HTTP_STATUS.gatewayTimeout, "unreachable"],
 ]);
 
 /** The limit the app's own 413 states in its header, else null: a 413 without it came from something in front of the app. */
@@ -115,7 +107,7 @@ export function refusalOfAnswer(response: Response): RequestRefusedError {
   if (response.redirected) {
     return new RequestRefusedError("redirected", init);
   }
-  if (response.status === STATUS_PAYLOAD_TOO_LARGE) {
+  if (response.status === HTTP_STATUS.contentTooLarge) {
     const limit = statedLimit(response);
     return limit === null ? new RequestRefusedError("tooLargeAtProxy", init) : new RequestRefusedError("tooLarge", { ...init, limit });
   }

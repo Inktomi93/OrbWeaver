@@ -3,7 +3,8 @@
 // route cannot carry them: OpenRouter's chat route compresses the chat on its side, and a prefix-flag continue (DeepSeek's
 // /beta route) carries a seeded chain of thought. A route that does neither states neither.
 import type { Capability, EndpointFeatures, GenerationCapability } from "@orb/contracts/inference";
-import { statesKnob, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import { VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import { statesKnob } from "@orb/contracts/preset";
 import type { Resolved } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import { createRuntimeRoot, RUNTIME_ENDPOINT, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";

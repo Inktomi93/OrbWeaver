@@ -148,6 +148,7 @@ import {
   NodeFlags,
   SyntaxKind,
 } from "@typescript/native/ast";
+import { GLOBAL_OBJECTS } from "../../floor/shared-facts/cast-stand-ins.ts";
 import { editorLineOf } from "../../floor/typescript/editor-lines.ts";
 import type { StoreWrite } from "../boundaries.ts";
 import { copiedReads, insertSelectWritesAt, storeWritesAt } from "../boundaries.ts";
@@ -157,7 +158,6 @@ import type { DeclKey } from "./decl-key.ts";
 import type { LibraryNames } from "./library-names.ts";
 import {
   CREATE_REQUIRE,
-  GLOBAL_OBJECTS,
   HONO_PACKAGE,
   INSPECT_CUSTOM,
   PAGED_QUERY,

@@ -29,6 +29,7 @@ import type {
   TokenProvenance,
   TurnAbortReason,
   TurnGlobalVariables,
+  TurnOutcome,
   VariantMetadata,
 } from "@orb/contracts/chat";
 import {
@@ -88,7 +89,6 @@ import type {
   ResolvedMediaRef,
   TurnEconomics,
   TurnEngine,
-  TurnOutcome,
   TurnPersist,
   TurnPrep,
 } from "../contract/results.ts";
@@ -1067,8 +1067,8 @@ function fireRpgTurnAborted(ctx: EngineContext, chatId: ChatId, turnId: ChatTurn
  *  marker that stands in for compacted-away history), the sibling of the retrieval-tier digest build and keyed
  *  off the SAME fit boundary.
  *
- *  API-AXIS GATED (owner ruling): compaction GENERATION fires for any `connection.api === "agent-sdk"` chat —
- *  the runner axis, NOT a backend/source name (zero backend-name branches). It rebuilds the marker via the chat's
+ *  ROUTE GATED (owner ruling): compaction GENERATION fires only where inference's `supportsManagedCompaction` says the
+ *  connection's route compacts — the chat never names a backend, source or api for it. It rebuilds the marker via the chat's
  *  OWN model through the injected `runCompaction` → `quietGenerate`. Stateless apis (chat-completions/
  *  anthropic-messages) NEVER generate a marker — the history-budget fit hard-cap is their only trim. The STORED marker is durable chat
  *  state that CARRIES FORWARD on an api swap (the read side is api-moded but source-agnostic; only WRITE is gated).

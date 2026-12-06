@@ -273,7 +273,8 @@ test("native catalog and verify queries close their actual children after native
   };
   await using harness = await createServerHarness({ logLevel: SDK_LOG_LEVEL, secretBoxKey: SECRET_BOX_TEST_KEY, sdkSpawn: spawn });
   const connection = await savedSummarizer(harness);
-  const listing = await harness.app.runtime.diagnostics.listModels({ signal: new AbortController().signal, connection });
+  const principal = await harness.principalFor(harness.ownerId);
+  const listing = await harness.services.connection.catalogModels({ signal: new AbortController().signal, principal, connectionId: connection.connectionId });
   expect(listing).toEqual({ listed: false, reason: "the provider listed no models" });
   expect(children).toHaveLength(1);
   expect(nonEmpty(children).every((child) => closed.has(child) && child.exitCode === 0)).toBe(true);
@@ -841,7 +842,8 @@ test("default native catalog refusal uses safe owned exit diagnostics", async ()
     },
   });
   const connection = await savedSummarizer(harness, PUBLIC_NATIVE_LONG_TOKEN);
-  const result = await harness.app.runtime.diagnostics.listModels({ signal: new AbortController().signal, connection });
+  const principal = await harness.principalFor(harness.ownerId);
+  const result = await harness.services.connection.catalogModels({ signal: new AbortController().signal, principal, connectionId: connection.connectionId });
   expect(result.listed).toBe(false);
   if (result.listed) {
     throw new Error("failed native catalog unexpectedly succeeded");

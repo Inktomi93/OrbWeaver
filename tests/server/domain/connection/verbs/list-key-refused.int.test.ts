@@ -4,26 +4,24 @@
 // Both doors run through the composed root: the dialog's draft list and a saved connection's list.
 import type { ModelListing } from "@orb/contracts/inference";
 import { BUILTIN_PROVIDERS, modelIdSchema, providerIdSchema } from "@orb/contracts/inference";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import { SECRET_BOX_TEST_KEY } from "@orb/testkit/node/helpers";
 
 const PUBLIC_ADDRESS = "93.184.215.14";
 const DRAFT_KEY = "synthetic-draft-key";
-const HTTP_UNAUTHORIZED = 401;
-const HTTP_FORBIDDEN = 403;
-const HTTP_SERVER_ERROR = 500;
 
 const CODED_KEY_BODY = { error: { message: "Incorrect API key provided", type: "invalid_request_error", code: "invalid_api_key" } };
 const PROSE_ONLY_BODY = { error: "Invalid API key" };
 
 // `openai` judges every 401 and 403; `nanogpt` reads a 403 as the key's only when its structured code names the key.
 const CASES = [
-  { provider: "openai", status: HTTP_UNAUTHORIZED, body: CODED_KEY_BODY, keyRefused: true },
-  { provider: "openai", status: HTTP_FORBIDDEN, body: PROSE_ONLY_BODY, keyRefused: true },
-  { provider: "openai", status: HTTP_SERVER_ERROR, body: CODED_KEY_BODY, keyRefused: false },
-  { provider: "nanogpt", status: HTTP_FORBIDDEN, body: CODED_KEY_BODY, keyRefused: true },
-  { provider: "nanogpt", status: HTTP_FORBIDDEN, body: PROSE_ONLY_BODY, keyRefused: false },
+  { provider: "openai", status: HTTP_STATUS.unauthorized, body: CODED_KEY_BODY, keyRefused: true },
+  { provider: "openai", status: HTTP_STATUS.forbidden, body: PROSE_ONLY_BODY, keyRefused: true },
+  { provider: "openai", status: HTTP_STATUS.internalServerError, body: CODED_KEY_BODY, keyRefused: false },
+  { provider: "nanogpt", status: HTTP_STATUS.forbidden, body: CODED_KEY_BODY, keyRefused: true },
+  { provider: "nanogpt", status: HTTP_STATUS.forbidden, body: PROSE_ONLY_BODY, keyRefused: false },
 ] as const;
 
 function refusing(status: number, body: unknown): typeof fetch {
@@ -57,18 +55,18 @@ test.for(CASES)("a $provider list answered $status reads keyRefused $keyRefused 
 const NANOGPT_KEY_CHECK = BUILTIN_PROVIDERS.find((row) => row.id === "nanogpt")?.features?.keyCheckPath ?? "";
 const NETWORK_DOWN = "network";
 const KEY_CHECKS = [
-  { answer: "a 401", check: { status: HTTP_UNAUTHORIZED, body: CODED_KEY_BODY }, reads: { listed: false, keyRefused: true, keyUnchecked: false } },
+  { answer: "a 401", check: { status: HTTP_STATUS.unauthorized, body: CODED_KEY_BODY }, reads: { listed: false, keyRefused: true, keyUnchecked: false } },
   {
     answer: "a 403 coded invalid_api_key",
-    check: { status: HTTP_FORBIDDEN, body: CODED_KEY_BODY },
+    check: { status: HTTP_STATUS.forbidden, body: CODED_KEY_BODY },
     reads: { listed: false, keyRefused: true, keyUnchecked: false },
   },
   {
     answer: "a 403 that names no key",
-    check: { status: HTTP_FORBIDDEN, body: PROSE_ONLY_BODY },
+    check: { status: HTTP_STATUS.forbidden, body: PROSE_ONLY_BODY },
     reads: { listed: true, keyRefused: false, keyUnchecked: true },
   },
-  { answer: "a 500", check: { status: HTTP_SERVER_ERROR, body: CODED_KEY_BODY }, reads: { listed: true, keyRefused: false, keyUnchecked: true } },
+  { answer: "a 500", check: { status: HTTP_STATUS.internalServerError, body: CODED_KEY_BODY }, reads: { listed: true, keyRefused: false, keyUnchecked: true } },
   { answer: "no answer", check: NETWORK_DOWN, reads: { listed: true, keyRefused: false, keyUnchecked: true } },
   { answer: "a 200", check: { status: 200, body: { object: "list", data: [] } }, reads: { listed: true, keyRefused: false, keyUnchecked: false } },
 ] as const;

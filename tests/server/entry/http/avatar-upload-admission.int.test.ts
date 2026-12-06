@@ -6,6 +6,7 @@ import type { AssetKind } from "@orb/contracts/assets";
 import { ASSET_UPLOAD_REFUSAL_CODES, assetUploadRefusalSchema, storedAssetSchema } from "@orb/contracts/assets";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
 import { UPLOAD_FILE_FIELD } from "@orb/contracts/uploads";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { expect, test } from "@orb/testkit/node";
 import type { NativeServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
@@ -13,8 +14,6 @@ import { magicBytes } from "@orb/testkit/node/helpers";
 import { CSRF_HEADERS } from "./_body-limit-inputs.ts";
 
 const UPLOAD_ROUTE = "/api/assets/upload";
-const OK = 200;
-const UNSUPPORTED_MEDIA_TYPE = 415;
 const AVATAR = "avatar" satisfies AssetKind;
 const LIST_LIMIT = 10;
 const TEXT_BYTES = new TextEncoder().encode("a note, not a picture");
@@ -42,7 +41,7 @@ test.for([
 ] as const)("an avatar upload of $name is refused as not an image and stores nothing", async ({ file }) => {
   await using root = await ownerRoot();
   const response = await upload(root, file);
-  expect(response.status).toBe(UNSUPPORTED_MEDIA_TYPE);
+  expect(response.status).toBe(HTTP_STATUS.unsupportedMediaType);
   expect(assetUploadRefusalSchema.parse(await response.json()).reason).toBe(ASSET_UPLOAD_REFUSAL_CODES.notAnImage);
   expect(await ownedAvatars(root)).toBe(0);
 });
@@ -51,7 +50,7 @@ test.for(["png", "jpeg", "gif", "webp"] as const)("an avatar upload of a %s imag
   await using root = await ownerRoot();
   const bytes = magicBytes(format);
   const response = await upload(root, new File([Uint8Array.from(bytes)], `face.${format}`, { type: `image/${format}` }));
-  expect(response.status).toBe(OK);
+  expect(response.status).toBe(HTTP_STATUS.ok);
   const stored = storedAssetSchema.parse(await response.json());
   const principal = await root.principalFor(root.ownerId);
   expect(Array.from((await root.app.assets.readOwnedAssetBytes(principal, stored.assetId)).bytes)).toEqual(Array.from(bytes));

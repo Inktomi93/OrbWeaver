@@ -2,6 +2,7 @@
 // console-annotation parser and diagnostic-draft reader live in run-finding-console-annotation.ts;
 // re-exported here so callers keep one import surface.
 
+import { HTTP_STATUS_CLASS } from "@orb/kit/http-status";
 import { aggregateDimension, exactDimension, exactScope, pageIndex, scopeV1 } from "../../floor/artifacts/artifact-scope.ts";
 import { refuseDirectInvocation } from "../../floor/cli/entrypoint.ts";
 import type { DriveFailure } from "../contract/actions.ts";
@@ -24,8 +25,6 @@ import {
 
 refuseDirectInvocation(import.meta.url, "pnpm snap --report <index>");
 
-const HTTP_ERROR_MIN = 400;
-
 function requestLocation(request: Readonly<Record<string, unknown>> | null): string {
   const method = request?.["method"];
   const url = request?.["url"];
@@ -42,7 +41,7 @@ function requestFailure(value: Readonly<Record<string, unknown>>): string | null
     return value["failed"];
   }
   const status = value["status"];
-  return typeof status === "number" && status >= HTTP_ERROR_MIN ? `HTTP ${String(status)}` : null;
+  return typeof status === "number" && status >= HTTP_STATUS_CLASS.clientError ? `HTTP ${String(status)}` : null;
 }
 
 interface CoreCaptureRows {
@@ -341,7 +340,7 @@ function harFailureText(entry: Readonly<Record<string, unknown>> | null): string
     return failure["errorText"];
   }
   const status = response?.["status"];
-  return typeof status === "number" && status >= HTTP_ERROR_MIN ? `HTTP ${String(status)}` : null;
+  return typeof status === "number" && status >= HTTP_STATUS_CLASS.clientError ? `HTTP ${String(status)}` : null;
 }
 
 function harEntryDraft(value: unknown, artifact: SnapRunArtifact): FindingDraft | null {

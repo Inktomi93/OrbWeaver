@@ -5,6 +5,7 @@
 // never values (zod messages quote model output; the structured-turn header's law). The capture is PER-CALL state
 // (build a fresh parse per run) — a module-cached capture would pool one call's payload onto another's.
 
+import { isPlainObject } from "@orb/kit/guards";
 import { z } from "zod";
 import type { StageParse } from "../contract/prompts.ts";
 
@@ -38,8 +39,8 @@ function walk(input: unknown, output: unknown, prefix: string, out: string[]): v
   if (input === null || typeof input !== "object") {
     return;
   }
-  const outObj = output !== null && typeof output === "object" && !Array.isArray(output) ? (output as Record<string, unknown>) : undefined;
-  for (const [key, value] of Object.entries(input as Record<string, unknown>)) {
+  const outObj = isPlainObject(output) ? output : undefined;
+  for (const [key, value] of Object.entries(input)) {
     const path = prefix === "" ? key : `${prefix}.${key}`;
     if (outObj === undefined || !(key in outObj)) {
       out.push(path);

@@ -6,12 +6,12 @@
 // anywhere but that reason. Only the native Google wire reads it: a relay on another wire that forwards Google's body
 // holds its own Google key, so the same body there judges a key that is not ours.
 import type { Capability, ProviderId } from "@orb/contracts/inference";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { present, testProviderId } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { settledProviderError } from "../../conformance/runtime.fixtures.ts";
 import { createRuntimeRoot, RUNTIME_KEY, wireConnection } from "../../roles/runtime.fixtures.ts";
 
-const HTTP_BAD_REQUEST = 400;
 const GOOGLE_MODEL = "gemini-embedding-001";
 const RELAY_MODEL = "relay/gemini-embedding-001";
 const KEY_WORDS = "API key not valid. Please pass a valid API key.";
@@ -22,7 +22,7 @@ const ERROR_INFO_TYPE = "type.googleapis.com/google.rpc.ErrorInfo";
 /** Google's published bad-key answer: the reason sits in an `ErrorInfo` detail beside a localized copy of the words. */
 const KEY_INVALID_BODY = {
   error: {
-    code: HTTP_BAD_REQUEST,
+    code: HTTP_STATUS.badRequest,
     message: KEY_WORDS,
     status: "INVALID_ARGUMENT",
     details: [
@@ -39,7 +39,7 @@ const KEY_INVALID_BODY = {
 /** A malformed request: the same status and status name, with a field violation in place of the key reason. */
 const BAD_FIELD_BODY = {
   error: {
-    code: HTTP_BAD_REQUEST,
+    code: HTTP_STATUS.badRequest,
     message: FIELD_WORDS,
     status: "INVALID_ARGUMENT",
     details: [{ ["@type"]: "type.googleapis.com/google.rpc.BadRequest", fieldViolations: [{ field: "content", description: FIELD_WORDS }] }],
@@ -48,7 +48,7 @@ const BAD_FIELD_BODY = {
 /** The key token in the message, a field violation and a detail of another type: everywhere but an `ErrorInfo` reason. */
 const TOKEN_ELSEWHERE_BODY = {
   error: {
-    code: HTTP_BAD_REQUEST,
+    code: HTTP_STATUS.badRequest,
     message: `${KEY_REASON}: ${FIELD_WORDS}`,
     status: "INVALID_ARGUMENT",
     details: [
@@ -64,7 +64,7 @@ const EMBEDDING: Capability = {
 };
 
 function answering(body: unknown): typeof fetch {
-  return () => Promise.resolve(Response.json(body, { status: HTTP_BAD_REQUEST }));
+  return () => Promise.resolve(Response.json(body, { status: HTTP_STATUS.badRequest }));
 }
 
 interface Answer {
@@ -96,7 +96,7 @@ test.for(CASES)(
     expect(others).toEqual([]);
     expect(credential?.revokedReason ?? null).toBe(struck ? "auth_failed" : null);
     const error = present(settled.error);
-    expect({ kind: error.kind, status: error.apiErrorStatus }).toEqual({ kind, status: HTTP_BAD_REQUEST });
+    expect({ kind: error.kind, status: error.apiErrorStatus }).toEqual({ kind, status: HTTP_STATUS.badRequest });
   },
 );
 

@@ -174,7 +174,11 @@ function parseKeepsake(answer: string): Keepsake | null {
     const title = isRecord(parsed) && typeof parsed["title"] === "string" ? parsed["title"].trim().slice(0, TITLE_MAX_CHARS) : "";
     const prompt = isRecord(parsed) && typeof parsed["imagePrompt"] === "string" ? parsed["imagePrompt"].trim().slice(0, PROMPT_MAX_CHARS) : "";
     return title.length > 0 && prompt.length > 0 ? { title, prompt } : null;
-  } catch {
+  } catch (error) {
+    // Only a model answer that is not JSON answers null; any other fault is a bug that must surface.
+    if (!(error instanceof SyntaxError)) {
+      throw error;
+    }
     return null;
   }
 }
@@ -370,7 +374,11 @@ function parsedMoment(raw: string | null): StoredMoment | null {
       ...(parsed["mime"] === undefined ? {} : { mime: parsed["mime"] }),
       ...(parsed["sizeBytes"] === undefined ? {} : { sizeBytes: parsed["sizeBytes"] }),
     };
-  } catch {
+  } catch (error) {
+    // Only a malformed stored value answers null; any other fault is a bug that must surface.
+    if (!(error instanceof SyntaxError)) {
+      throw error;
+    }
     return null;
   }
 }
@@ -435,7 +443,8 @@ if (canShoot) {
       let chat: ChatHandle;
       try {
         chat = host.chat.current();
-      } catch {
+      } catch (error) {
+        host.log.info(`snapshot outside a chat: ${String(error)}`);
         await host.ui.toast("warn", "Run the camera inside a chat — it photographs the scene you are in.");
         return;
       }

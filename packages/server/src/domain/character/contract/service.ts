@@ -12,11 +12,16 @@ import type {
   FindCharacterByHandleOp,
   FindCharacterByImportHashOp,
   FindSyntheticGroupCharacterOp,
+  GeneratedGreeting,
   GetCharacterCardOp,
   GetCharacterOp,
+  ListCharactersResult,
+  ListCharacterTagGroupsResult,
   LoadCharacterCardTextOp,
   MintSyntheticGroupCharacterOp,
   SnapshotCharacterOp,
+  SnapshotSummary,
+  SnapshotView,
   UpdateCharacterOp,
 } from "@orb/contracts/character";
 import type { ListCharacterIds } from "@orb/contracts/embeddings";
@@ -53,7 +58,6 @@ import type {
   RewriteGreetingParams,
   StampImportIdentityParams,
 } from "./params.ts";
-import type { GeneratedGreeting, ListCharactersResult, ListCharacterTagGroupsResult, SnapshotSummary, SnapshotView } from "./results.ts";
 
 /** The editable greeting-studio prompt material resolved from the CALLER's preset: the
  *  `greeting_rewrite`/`greeting_new` `guidedActions` template PLUS that preset's `prose` overrides. Wired at

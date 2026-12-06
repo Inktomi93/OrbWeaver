@@ -1,5 +1,6 @@
 import { chatListPageSchema } from "@orb/contracts/chat";
 import { AUTH_MODES, CSRF_HEADER } from "@orb/contracts/identity";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { ChatId, UserId } from "@orb/kit/ids";
 import { resolveBindPosture } from "@orb/server/foundation/env/record";
 import { forEachNonEmpty } from "@orb/testkit/iso";
@@ -19,10 +20,7 @@ import {
 } from "./auth.ts";
 import { expect, test } from "./fixtures.ts";
 
-const UNAUTHORIZED = 401;
-const NOT_FOUND = 404;
 const REFUSED = "SignInRefusal";
-const OK = 200;
 const LOOPBACK_PEER = "127.0.0.1";
 const VIEWER_ROUTE = "/api/trpc/sessions.me";
 const RELAY_TELL = "x-forwarded-for";
@@ -77,8 +75,8 @@ test("a wrong password or another mode's login door gets the product's refusal, 
   await using root = await createAuthModeRoot("local");
   const alice = await mintMember(root);
   expect((await signIn(root, alice)).viewer.userId).toBe(alice.userId);
-  await expect(signIn(root, { ...alice, password: `${alice.password}-wrong` })).rejects.toMatchObject({ name: REFUSED, status: UNAUTHORIZED });
-  await expect(beginOidcLogin(root, root.issuer, { sub: alice.subject })).rejects.toMatchObject({ name: REFUSED, status: NOT_FOUND });
+  await expect(signIn(root, { ...alice, password: `${alice.password}-wrong` })).rejects.toMatchObject({ name: REFUSED, status: HTTP_STATUS.unauthorized });
+  await expect(beginOidcLogin(root, root.issuer, { sub: alice.subject })).rejects.toMatchObject({ name: REFUSED, status: HTTP_STATUS.notFound });
 });
 
 // D255: a mode with a login denies an un-credentialed request by omission, even from loopback.
@@ -86,7 +84,7 @@ test.for(AUTH_MODES)("an un-credentialed loopback request is the owner only in a
   await using root = await createAuthModeRoot(mode, { physicalPeer: () => LOOPBACK_PEER });
   const response = await root.http.request(VIEWER_ROUTE, { headers: CSRF });
   await response.arrayBuffer();
-  expect(response.status).toBe(AUTH_MODE_CAPABILITIES[mode].members ? UNAUTHORIZED : OK);
+  expect(response.status).toBe(AUTH_MODE_CAPABILITIES[mode].members ? HTTP_STATUS.unauthorized : HTTP_STATUS.ok);
 });
 
 // D255: a relayed request is never the operator, so a relay tell refuses the fallback and leaves a credential alone.
@@ -94,7 +92,7 @@ forEachAuthMode("a forwarding header refuses the owner fallback and leaves a cre
   const owner = await signIn(root, await ownerSubject(root));
   const relayed = await root.http.request(VIEWER_ROUTE, { headers: { ...owner.headers, ...CSRF, [RELAY_TELL]: PUBLIC_PEER_ADDRESS } });
   await relayed.arrayBuffer();
-  expect(relayed.status).toBe(capability.members ? OK : UNAUTHORIZED);
+  expect(relayed.status).toBe(capability.members ? HTTP_STATUS.ok : HTTP_STATUS.unauthorized);
 });
 
 forEachNonEmpty(MEMBERLESS_MODES, "modes without members", (mode) => {
@@ -102,7 +100,7 @@ forEachNonEmpty(MEMBERLESS_MODES, "modes without members", (mode) => {
     await using onBox = await createAuthModeRoot(mode);
     expect((await signIn(onBox, await ownerSubject(onBox))).viewer.globalRole).toBe("owner");
     await using offBox = await createAuthModeRoot(mode, { physicalPeer: () => PUBLIC_PEER_ADDRESS });
-    await expect(signIn(offBox, await ownerSubject(offBox))).rejects.toMatchObject({ name: REFUSED, status: UNAUTHORIZED });
+    await expect(signIn(offBox, await ownerSubject(offBox))).rejects.toMatchObject({ name: REFUSED, status: HTTP_STATUS.unauthorized });
   });
 });
 
@@ -110,7 +108,7 @@ forEachNonEmpty(MEMBERLESS_MODES, "modes without members", (mode) => {
   test(`a mode without members answers a member's password login as an unmounted route [${mode}]`, async () => {
     await using root = await createAuthModeRoot(mode);
     expect((await signIn(root, await ownerSubject(root))).viewer.globalRole).toBe("owner");
-    await expect(signIn(root, await mintMember(root))).rejects.toMatchObject({ name: REFUSED, status: NOT_FOUND });
+    await expect(signIn(root, await mintMember(root))).rejects.toMatchObject({ name: REFUSED, status: HTTP_STATUS.notFound });
   });
 });
 

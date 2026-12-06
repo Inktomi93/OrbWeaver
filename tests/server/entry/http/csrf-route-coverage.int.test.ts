@@ -7,6 +7,7 @@
 // credential.
 import type { AuthMode } from "@orb/contracts/identity";
 import { AUTH_FALLBACK_KEY, AUTH_MODES, authMeSchema, CSRF_HEADER, OIDC_BACKCHANNEL_LOGOUT_EVENT, OIDC_LOGOUT_TOKEN_FIELD } from "@orb/contracts/identity";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { CSRF_EXEMPT_ROUTES } from "@orb/server/entry/auth";
 import { appRouter } from "@orb/server/transport/trpc";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
@@ -46,14 +47,8 @@ const FORGED_BODIES: Readonly<Record<"text" | "urlencoded" | "multipart", (segme
 // The body never parses, so no handler past the check acts on it.
 const PROVEN_CONTENT_TYPE = "application/json";
 const UNPARSEABLE_JSON = "{";
-const OK = 200;
-const BAD_REQUEST = 400;
-const UNAUTHORIZED = 401;
-const FORBIDDEN = 403;
-const NOT_FOUND = 404;
-const UNSUPPORTED_MEDIA_TYPE = 415;
-const CSRF_REFUSALS: readonly number[] = [FORBIDDEN, UNSUPPORTED_MEDIA_TYPE];
-const NOT_PAST_THE_CHECK: readonly number[] = [UNAUTHORIZED, ...CSRF_REFUSALS];
+const CSRF_REFUSALS: readonly number[] = [HTTP_STATUS.forbidden, HTTP_STATUS.unsupportedMediaType];
+const NOT_PAST_THE_CHECK: readonly number[] = [HTTP_STATUS.unauthorized, ...CSRF_REFUSALS];
 
 /** A real mutation of the production router that parses an input, so a wildcard row is walked where a handler
  *  answers and the proven request stops at that parse. */
@@ -144,7 +139,7 @@ for (const mode of AUTH_MODES) {
       await answer(await root.http.request(`/api/${segment}/${segment}`, { headers })),
       await answer(await root.http.request(`/${segment}/${segment}`, { headers })),
     ];
-    expect(notFound.map(({ status }) => status)).toEqual([NOT_FOUND, NOT_FOUND]);
+    expect(notFound.map(({ status }) => status)).toEqual([HTTP_STATUS.notFound, HTTP_STATUS.notFound]);
     const refused: string[] = [];
     const failures: string[] = [];
     for (const row of mutatingRows(root).filter(({ method, path }) => !EXEMPT.has(routeKey(method, path)))) {
@@ -213,7 +208,7 @@ const EXEMPTION_PROOFS: { readonly [Key in keyof typeof CSRF_EXEMPT_ROUTES]: (na
       for (const arm of arms) {
         refusals.push(await post(foreignSigned, arm));
       }
-      expect(refusals.map(({ status }) => status)).toEqual(arms.map(() => BAD_REQUEST));
+      expect(refusals.map(({ status }) => status)).toEqual(arms.map(() => HTTP_STATUS.badRequest));
       expect(new Set(refusals.map(({ body }) => body)).size).toBe(1);
       expect(await admits(root, owner.headers)).toBe(true);
 
@@ -225,7 +220,7 @@ const EXEMPTION_PROOFS: { readonly [Key in keyof typeof CSRF_EXEMPT_ROUTES]: (na
         expect(await admits(root, session.headers)).toBe(false);
         expect(await admits(root, owner.headers)).toBe(true);
       }
-      expect(endings.map(({ status }) => status)).toEqual(arms.map(() => OK));
+      expect(endings.map(({ status }) => status)).toEqual(arms.map(() => HTTP_STATUS.ok));
       expect(new Set(endings.map(({ body }) => body)).size).toBe(1);
     }),
 };

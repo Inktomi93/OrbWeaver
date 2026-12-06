@@ -28,6 +28,7 @@
 // and the card wire every import parses. Stored rows hold only the two-axis shape; the old placement-set shape is
 // lifted at the file boundaries, where an older export still arrives.
 
+import { isPlainObject } from "@orb/kit/guards";
 import type { CharacterId, ChatId, PresetId, RegexScriptId, UserId } from "@orb/kit/ids";
 import { brandedId, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { MESSAGE_KINDS, PARTICIPANT_KINDS, PARTICIPANT_ROLES } from "@orb/kit/message-author";
@@ -263,10 +264,10 @@ function readsRetiredDisplay(list: StScriptList, member: number): boolean {
 /** The numbered SillyTavern placements a card-wire script holds that have no target here, in its own order; empty
  *  for a script in this app's own spelling. Every import door names them. */
 export function stPlacementsWithoutTarget(candidate: unknown, list: StScriptList): readonly number[] {
-  if (typeof candidate !== "object" || candidate === null || Array.isArray(candidate)) {
+  if (!isPlainObject(candidate)) {
     return [];
   }
-  const placement = stSpelling(candidate as Record<string, unknown>).placement ?? [];
+  const placement = stSpelling(candidate).placement ?? [];
   return placement.filter((member) => !readsRetiredDisplay(list, member) && ST_REGEX_TARGET_BY_NUMBER[member] === undefined);
 }
 
@@ -280,10 +281,10 @@ function isSubstituteMode(value: unknown): value is SubstituteFindRegex {
  *  as written. SillyTavern keeps a script that does not compile and never runs it, so the lift imports it switched
  *  off, and every import door names it. */
 export function stScriptPatternCompiles(candidate: unknown): boolean {
-  if (typeof candidate !== "object" || candidate === null || Array.isArray(candidate)) {
+  if (!isPlainObject(candidate)) {
     return true;
   }
-  const obj = candidate as Record<string, unknown>;
+  const obj = candidate;
   const findRegex = obj["findRegex"];
   if (!isStDialect(stSpelling(obj)) || typeof findRegex !== "string") {
     return true;
@@ -397,10 +398,10 @@ function isPlacementSetShape(obj: Record<string, unknown>): obj is Record<string
 }
 
 function legacyDepth(historyDepth: unknown): RegexDepth | undefined {
-  if (typeof historyDepth !== "object" || historyDepth === null) {
+  if (!isPlainObject(historyDepth)) {
     return;
   }
-  const { min, max } = historyDepth as Record<string, unknown>;
+  const { min, max } = historyDepth;
   const floor = typeof min === "number" && min !== LEGACY_NO_FLOOR ? min : REGEX_DEPTH_FLOOR;
   const ceiling = typeof max === "number" ? max : null;
   return floor === REGEX_DEPTH_FLOOR && ceiling === null ? undefined : { min: floor, max: ceiling };
@@ -447,18 +448,18 @@ function liftPlacementSetShape(obj: Record<string, unknown>, placement: readonly
 /** Lift a stored or exported behavior in the placement-set shape onto the two axes; any other value passes
  *  through. The numbered migration's data rewrite follows this mapping. */
 function liftPlacementSetBehavior(raw: unknown): unknown {
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+  if (!isPlainObject(raw)) {
     return raw;
   }
-  const obj = raw as Record<string, unknown>;
+  const obj = raw;
   return isPlacementSetShape(obj) ? liftPlacementSetShape(obj, obj.placement) : obj;
 }
 
 function normalizeCardScriptWire(raw: unknown, list: StScriptList): unknown {
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+  if (!isPlainObject(raw)) {
     return raw;
   }
-  const obj = raw as Record<string, unknown>;
+  const obj = raw;
   const st = stSpelling(obj);
   return isStDialect(st) ? liftStScriptWire(obj, st, list) : liftPlacementSetBehavior(obj);
 }
@@ -500,10 +501,10 @@ export interface RegexScriptLimitBreak {
 /** The guard a candidate script breaks, read before the card schema parses it, so an import names the limit instead
  *  of reporting a malformed script. Null when no guard is broken. */
 export function regexScriptLimitBreak(candidate: unknown): RegexScriptLimitBreak | null {
-  if (typeof candidate !== "object" || candidate === null) {
+  if (!isPlainObject(candidate)) {
     return null;
   }
-  const { findRegex, replaceString } = candidate as Record<string, unknown>;
+  const { findRegex, replaceString } = candidate;
   if (typeof replaceString === "string" && replaceString.length > MAX_REPLACE_LENGTH) {
     return { limit: "replace-length", max: MAX_REPLACE_LENGTH, actual: replaceString.length };
   }

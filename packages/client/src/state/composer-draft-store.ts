@@ -53,7 +53,7 @@ export interface ComposerDraftSnapshot {
 
 /** Keep only non-empty string entries, newest-last, capped. Shared by the write path and `migrate` so a
  *  rehydrated blob obeys exactly the same bounds a live write does. */
-function bound(drafts: Readonly<Record<string, string>>): Record<string, string> {
+function bound(drafts: Readonly<Record<string, unknown>>): Record<string, string> {
   const kept = Object.entries(drafts).filter((entry): entry is [string, string] => typeof entry[1] === "string" && entry[1] !== "");
   return Object.fromEntries(kept.slice(-COMPOSER_DRAFT_CAP));
 }
@@ -63,7 +63,7 @@ function migrate(persisted: unknown): ComposerDraftState {
   if (!(isPlainObject(persisted) && isPlainObject(persisted["drafts"]))) {
     return DEFAULT_STATE;
   }
-  return { drafts: bound(persisted["drafts"] as Record<string, string>), revision: 0 };
+  return { drafts: bound(persisted["drafts"]), revision: 0 };
 }
 
 const useComposerDraftStore = createPersistedStore<ComposerDraftState, PersistedComposerDraftState>("composer-draft", (): ComposerDraftState => DEFAULT_STATE, {

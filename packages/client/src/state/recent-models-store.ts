@@ -41,8 +41,7 @@ function migrate(persisted: unknown): RecentModelsState {
   if (!isPlainObject(persisted)) {
     return DEFAULT_STATE;
   }
-  const p = persisted as { bySource?: unknown };
-  return { bySource: sanitize(p.bySource) };
+  return { bySource: sanitize(persisted["bySource"]) };
 }
 
 const useRecentModelsStore = createPersistedStore<RecentModelsState>("recent-models", (): RecentModelsState => DEFAULT_STATE, {

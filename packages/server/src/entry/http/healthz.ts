@@ -2,12 +2,11 @@
 // route reads its already-computed result via an injected getter and never re-runs SecretBox here.
 
 import { HEALTH_STATUSES, healthResponseSchema } from "@orb/contracts/diagnostics";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { VersionIdentity } from "@orb/kit/version-identity";
 import type { Hono } from "hono";
 import { peerIp } from "#infra/network";
 import type { PrincipalEnv } from "./contract/request-env.ts";
-
-const SERVICE_UNAVAILABLE = 503;
 
 export interface HealthzDeps {
   readonly isShuttingDown: () => boolean;
@@ -37,10 +36,10 @@ export function registerHealthz(app: Hono<PrincipalEnv>, deps: HealthzDeps): voi
   app.get("/healthz", (c) => {
     const identity = deps.identityVisible(peerIp(c), c.req.raw.headers) ? { version: deps.version() } : {};
     if (deps.isShuttingDown()) {
-      return c.json(healthResponseSchema.parse({ status: HEALTH_STATUSES[1], ...identity }), SERVICE_UNAVAILABLE);
+      return c.json(healthResponseSchema.parse({ status: HEALTH_STATUSES[1], ...identity }), HTTP_STATUS.serviceUnavailable);
     }
     if (!deps.credentialsKeyOk()) {
-      return c.json(healthResponseSchema.parse({ status: HEALTH_STATUSES[2], ...identity }), SERVICE_UNAVAILABLE);
+      return c.json(healthResponseSchema.parse({ status: HEALTH_STATUSES[2], ...identity }), HTTP_STATUS.serviceUnavailable);
     }
     return c.json(healthResponseSchema.parse({ status: HEALTH_STATUSES[0], harness: deps.isHarnessStack(), ...identity }));
   });

@@ -193,16 +193,16 @@ function editorThemeFactory(context: OrbRuleContext, value: TSESTree.MemberExpre
   return imported?.name === "EditorView" && (imported.source === "codemirror" || imported.source === "@codemirror/view");
 }
 
+// A chart builder returns ECharts' own option type, imported from the library by name.
+const CHART_OPTION_TYPE = "EChartsOption";
+const CHART_LIBRARY = "echarts";
+
 function chartOptionType(context: OrbRuleContext, node: TSESTree.TypeNode | undefined): boolean {
   if (node?.type !== AST_NODE_TYPES.TSTypeReference) {
     return false;
   }
   const imported = importedSymbol(context, node.typeName);
-  return (
-    imported?.name === "OrbChartOption" &&
-    imported.source.startsWith(".") &&
-    posixPath(resolve(dirname(context.filename), imported.source)).endsWith("/packages/ui/src/charts/chart/echarts-setup.ts")
-  );
+  return imported?.name === CHART_OPTION_TYPE && imported.source === CHART_LIBRARY;
 }
 
 function chartStyleObject(context: OrbRuleContext, node: TSESTree.ObjectExpression): boolean {

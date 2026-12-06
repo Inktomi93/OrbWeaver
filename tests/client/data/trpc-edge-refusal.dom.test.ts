@@ -9,6 +9,7 @@ import { createAppQueryClient, createTrpcClient } from "@orb/client/data";
 import { readTextWithin, refuseOversizeFiles, requestRefusalOf } from "@orb/client/lib";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
 import { IMPORT_FILE_TEXT_MAX_CHARS, TRPC_BODY_MAX_BYTES } from "@orb/contracts/uploads";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import { isTRPCClientError } from "@trpc/client";
@@ -23,13 +24,6 @@ const UNLISTED_PEER = "198.51.100.9";
 const SMALL_CAP = 8;
 // A figure with no fraction: a number, a space and a unit, with no digit after a point in front of it.
 const WHOLE_FIGURE = /(?<!\d\.)\b\d+ (?:B|KB|MB|GB)\b/u;
-const OK = 200;
-const FORBIDDEN = 403;
-const PAYLOAD_TOO_LARGE = 413;
-const TOO_MANY_REQUESTS = 429;
-const BAD_GATEWAY = 502;
-const UNAUTHORIZED = 401;
-const UNSUPPORTED_MEDIA = 415;
 const TEAPOT = 418;
 const MEDIA_HTML = { "content-type": "text/html" };
 
@@ -70,7 +64,7 @@ test("a body past the mount cap reaches the caller as a too-large refusal that n
 
   const refusal = await refusalOfCall(previewWith("x".repeat(TRPC_BODY_MAX_BYTES + 1)));
   expect(refusal.kind).toBe("tooLarge");
-  expect(refusal.status).toBe(PAYLOAD_TOO_LARGE);
+  expect(refusal.status).toBe(HTTP_STATUS.contentTooLarge);
   expect(refusal.limit).toBe(TRPC_BODY_MAX_BYTES);
 });
 
@@ -84,7 +78,7 @@ test("a caller outside the IP allowlist reaches the caller as a forbidden refusa
 
   const refusal = await refusalOfCall(previewWith("{}"));
   expect(refusal.kind).toBe("forbidden");
-  expect(refusal.status).toBe(FORBIDDEN);
+  expect(refusal.status).toBe(HTTP_STATUS.forbidden);
 
   // A listed peer passes the allowlist and meets the next gate: the owner fallback admits only a loopback peer, so
   // this one is turned away by a tRPC answer, which is JSON and carries no edge refusal.
@@ -101,14 +95,17 @@ test("a caller outside the IP allowlist reaches the caller as a forbidden refusa
 // exhaustive by type, so a new kind with no scripted answer fails `tsc`. A 413 here has no limit header, which is how a
 // proxy's differs from the app's own.
 const PROXY_ANSWERS: Readonly<Record<Exclude<RefusalKind, "tooLarge" | "forbidden">, { readonly answer: () => Response; readonly status: number }>> = {
-  tooLargeAtProxy: { answer: () => new Response("", { status: PAYLOAD_TOO_LARGE, headers: MEDIA_HTML }), status: PAYLOAD_TOO_LARGE },
-  signedOut: { answer: () => new Response("", { status: UNAUTHORIZED }), status: UNAUTHORIZED },
-  unsupportedMedia: { answer: () => new Response("", { status: UNSUPPORTED_MEDIA }), status: UNSUPPORTED_MEDIA },
-  rateLimited: { answer: () => new Response("", { status: TOO_MANY_REQUESTS }), status: TOO_MANY_REQUESTS },
-  unreachable: { answer: () => new Response("<html>bad gateway</html>", { status: BAD_GATEWAY, headers: MEDIA_HTML }), status: BAD_GATEWAY },
+  tooLargeAtProxy: { answer: () => new Response("", { status: HTTP_STATUS.contentTooLarge, headers: MEDIA_HTML }), status: HTTP_STATUS.contentTooLarge },
+  signedOut: { answer: () => new Response("", { status: HTTP_STATUS.unauthorized }), status: HTTP_STATUS.unauthorized },
+  unsupportedMedia: { answer: () => new Response("", { status: HTTP_STATUS.unsupportedMediaType }), status: HTTP_STATUS.unsupportedMediaType },
+  rateLimited: { answer: () => new Response("", { status: HTTP_STATUS.tooManyRequests }), status: HTTP_STATUS.tooManyRequests },
+  unreachable: {
+    answer: () => new Response("<html>bad gateway</html>", { status: HTTP_STATUS.badGateway, headers: MEDIA_HTML }),
+    status: HTTP_STATUS.badGateway,
+  },
   redirected: {
     answer: () => Object.defineProperty(new Response("<html>sign in</html>", { headers: MEDIA_HTML }), "redirected", { value: true }),
-    status: OK,
+    status: HTTP_STATUS.ok,
   },
   unexpected: { answer: () => new Response("", { status: TEAPOT }), status: TEAPOT },
 };
@@ -129,9 +126,9 @@ test("an answer that is not JSON reaches the caller as the kind its status names
 test("a JSON error page that is not a tRPC envelope is classified by its status, and a tRPC error envelope is left to the link", async () => {
   const jsonPage = (status: number): Response => Response.json({ message: "upstream failure" }, { status });
   for (const [status, kind] of [
-    [BAD_GATEWAY, "unreachable"],
-    [PAYLOAD_TOO_LARGE, "tooLargeAtProxy"],
-    [TOO_MANY_REQUESTS, "rateLimited"],
+    [HTTP_STATUS.badGateway, "unreachable"],
+    [HTTP_STATUS.contentTooLarge, "tooLargeAtProxy"],
+    [HTTP_STATUS.tooManyRequests, "rateLimited"],
   ] as const) {
     vi.stubGlobal("fetch", (): Promise<Response> => Promise.resolve(jsonPage(status)));
     const refusal = await refusalOfCall(previewWith("{}"));

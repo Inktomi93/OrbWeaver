@@ -121,7 +121,7 @@ function migrate(persisted: unknown, _version: number): CharacterLibraryState {
   if (!isPlainObject(persisted)) {
     return DEFAULT_STATE;
   }
-  const p = persisted as Partial<Record<keyof PersistedCharacterLibraryState, unknown>>;
+  const p: Partial<Record<keyof PersistedCharacterLibraryState, unknown>> = persisted;
   return {
     sortMode: isSort(p.sortMode) ? p.sortMode : DEFAULT_STATE.sortMode,
     viewMode: isViewMode(p.viewMode) ? p.viewMode : DEFAULT_STATE.viewMode,

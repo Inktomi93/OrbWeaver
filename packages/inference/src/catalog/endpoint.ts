@@ -10,11 +10,12 @@
 import type { GenerationInputModality, ModelKind } from "@orb/contracts/inference";
 import { EFFORT_LEVELS, generationInputOf, parseModalities } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { z } from "zod";
 import { sameModel } from "#identity";
 import { deadlineSignal } from "../backends/http/abort-flatten.ts";
 import { authHeaders, fetchJson, openAiPath, SERVER_READ_TIMEOUT_MS, serverRootOf } from "../backends/http/fetch-json.ts";
-import { HTTP_BAD_REQUEST, MODELS_PATH } from "../backends/http/wire-literals.ts";
+import { MODELS_PATH } from "../backends/http/wire-literals.ts";
 import { decodeRows, reportSkipped } from "../backends/wire/list-rows.ts";
 import { listEnvelopeOf } from "../backends/wire/model-listing.ts";
 import type { EndpointFetchArgs } from "../contract/catalog.ts";
@@ -911,7 +912,6 @@ const LLAMA_CPP_STRUCTURED_FLOOR_BUILD = 2480;
 /** The server parses `auto`, `none` and `required` (grammar-enforced); a named choice is not a value it parses and
  *  runs as `auto`. `parallel_tool_calls` is read into the template (server-common.cpp). */
 const LLAMA_CPP_TOOL_CHOICE = { required: true, named: false, none: true, parallel: true } as const;
-const HTTP_NOT_IMPLEMENTED = 501;
 /** The handlers' own refusal text for an empty body, which names what a request must carry. */
 const RERANK_QUERY_MISSING = "query";
 const POOLING_NONE = "Pooling type 'none'";
@@ -985,14 +985,14 @@ function refusalMessage(answer: FetchJsonResult): string {
  */
 async function llamaCppKind(args: EndpointFetchArgs): Promise<ModelKind | undefined> {
   const rerank = await probeNative(args, "/rerank", {});
-  if (rerank.status === HTTP_BAD_REQUEST && refusalMessage(rerank).includes(RERANK_QUERY_MISSING)) {
+  if (rerank.status === HTTP_STATUS.badRequest && refusalMessage(rerank).includes(RERANK_QUERY_MISSING)) {
     return "rerank";
   }
   const embed = await probeNative(args, OPENAI_EMBEDDINGS_PATH, {});
-  if (embed.status === HTTP_NOT_IMPLEMENTED) {
+  if (embed.status === HTTP_STATUS.notImplemented) {
     return "generation";
   }
-  return embed.status === HTTP_BAD_REQUEST && !refusalMessage(embed).includes(POOLING_NONE) ? "embedding" : undefined;
+  return embed.status === HTTP_STATUS.badRequest && !refusalMessage(embed).includes(POOLING_NONE) ? "embedding" : undefined;
 }
 
 /** `/apply-template` runs the chat route's own message handling over the loaded template, with no inference. */

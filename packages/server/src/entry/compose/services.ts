@@ -580,7 +580,9 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
   // user-minting domains (sessions below, admin further down) rather than called from one of them —
   // neither may import `domain/connection`.
   // A seed that newly binds the encoder starts that owner's embed sweeps through `embedReindex` (late-bound:
-  // it derefs at call time, a mint, never during compose).
+  // it derefs at call time, a mint, never during compose). The seed's task read derefs the runtime the same way.
+  const runtimeBinding = createBinding<InferenceRuntime>("compose: inference runtime derefed before it was built");
+  const runtimeRef = runtimeBinding.read;
   const seedUserConnections = createLocalLightUserSeed({
     logger: deps.logger,
     idSource,
@@ -589,6 +591,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     onEmbedSpaceBound: (ownerId) => {
       embedReindex.read().detachEmbedReindex(ownerId);
     },
+    modelTasks: (row, read) => runtimeRef().modelTasks(row, read),
   });
   const sessions = createSessionsService({
     logger: deps.logger,
@@ -696,8 +699,6 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
   // derive-task auth failure back to it. `findProvider` is bound to the runtime's registry through a
   // late-bound holder because the registry exists only once the runtime does — a genuine construction cycle,
   // closed one line after `createInferenceRuntime` returns.
-  const runtimeBinding = createBinding<InferenceRuntime>("compose: inference runtime derefed before it was built");
-  const runtimeRef = runtimeBinding.read;
   const credentials = createCredentialsService({
     logger: deps.logger,
     healthThrottle,

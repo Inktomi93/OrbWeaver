@@ -19,5 +19,3 @@ export interface DatabankGatherResult {
   /** The passages that seated in `text`, in the order they read. */
   readonly passages: readonly DatabankPassage[];
 }
-
-export type { ListDocumentsResult, UploadResult } from "@orb/contracts/databank";

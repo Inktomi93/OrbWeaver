@@ -4,13 +4,11 @@
 // body from a stream the test closes, so the mints are in flight together by construction.
 import { CARD_FRAME_MINTS_IN_FLIGHT, CARD_FRAME_ROUTE } from "@orb/contracts/chat";
 import { CSRF_HEADER } from "@orb/contracts/identity";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { AuthModeRoot } from "@orb/testkit/node/auth";
 import { createAuthModeRoot, mintMember, ownerSubject, signIn } from "@orb/testkit/node/auth";
-
-const OK = 200;
-const TOO_MANY_REQUESTS = 429;
 
 interface HeldMint {
   readonly response: Promise<Response>;
@@ -45,20 +43,20 @@ test("an account past its in-flight mints is refused at once, and another accoun
   const member = await signIn(root, await mintMember(root));
   const held = Array.from({ length: CARD_FRAME_MINTS_IN_FLIGHT }, () => heldMint(root, owner.headers));
   const refused = heldMint(root, owner.headers);
-  expect((await refused.response).status).toBe(TOO_MANY_REQUESTS);
+  expect((await refused.response).status).toBe(HTTP_STATUS.tooManyRequests);
   const other = heldMint(root, member.headers);
   other.finish();
-  expect((await other.response).status).toBe(OK);
+  expect((await other.response).status).toBe(HTTP_STATUS.ok);
   for (const mint of held) {
     mint.finish();
   }
   for (const mint of held) {
     const response = await mint.response;
     await response.arrayBuffer();
-    expect(response.status).toBe(OK);
+    expect(response.status).toBe(HTTP_STATUS.ok);
   }
   // The bound is on mints in flight, not on mints: with the held ones answered, the next lands.
   const next = heldMint(root, owner.headers);
   next.finish();
-  expect((await next.response).status).toBe(OK);
+  expect((await next.response).status).toBe(HTTP_STATUS.ok);
 });

@@ -97,5 +97,3 @@ export function createPasswordHasher(pepperSecret: string | null | undefined): P
     },
   };
 }
-
-export type { PasswordHasher } from "./contract.ts";

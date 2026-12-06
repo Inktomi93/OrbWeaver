@@ -21,6 +21,7 @@
 // `.brand()` no longer throws on 4.4.3 and is unused here anyway — see the mechanism note in `./tools`.) So
 // this composed object projects to a structured-output JSON Schema without throwing.
 // Strip mode: these schemas also read model output, which can carry keys this release does not declare.
+import { isPlainObject } from "@orb/kit/guards";
 import { parseJsonText } from "@orb/kit/json";
 import { z } from "zod";
 import { rpgNpcSlug } from "./actor.ts";
@@ -122,28 +123,28 @@ type JsonSchemaNode = Record<string, unknown>;
 // non-empty enum both constrains the value AND documents the valid set to the model; an empty list is a
 // no-op (never an impossible `enum:[]`).
 function constrainStringProperty(node: unknown, values: readonly string[] | undefined): void {
-  if (values === undefined || values.length === 0 || node === null || typeof node !== "object") {
+  if (values === undefined || values.length === 0 || !isPlainObject(node)) {
     return;
   }
-  (node as JsonSchemaNode)["enum"] = [...values];
+  node["enum"] = [...values];
 }
 
 // The `properties` map of an object schema node, or undefined.
 function propsOf(node: unknown): JsonSchemaNode | undefined {
-  if (node === null || typeof node !== "object") {
+  if (!isPlainObject(node)) {
     return;
   }
-  const props = (node as JsonSchemaNode)["properties"];
-  return props !== null && typeof props === "object" ? (props as JsonSchemaNode) : undefined;
+  const props = node["properties"];
+  return isPlainObject(props) ? props : undefined;
 }
 
 // The `items` schema of an array node (the element schema an array field constrains).
 function itemsOf(node: unknown): JsonSchemaNode | undefined {
-  if (node === null || typeof node !== "object") {
+  if (!isPlainObject(node)) {
     return;
   }
-  const items = (node as JsonSchemaNode)["items"];
-  return items !== null && typeof items === "object" ? (items as JsonSchemaNode) : undefined;
+  const items = node["items"];
+  return isPlainObject(items) ? items : undefined;
 }
 
 // Constrain `inventory.items.targetRef` to the given enum, when both the array + its item property exist.
@@ -168,7 +169,8 @@ function removeField(node: unknown, field: string): void {
 }
 
 // Clone the cached projection before applying per-turn constraints.
-function cloneNode(node: JsonSchemaNode): JsonSchemaNode {
+// Generic, so a constrainer hands back the caller's own type (a `WireReady` stays one) without naming it.
+function cloneNode<S extends JsonSchemaNode>(node: S): S {
   return structuredClone(node);
 }
 
@@ -209,7 +211,7 @@ function constrainPartyItem(item: JsonSchemaNode, group: RpgTrackerWriteGroup, c
 function constrainPartyPlane(clone: JsonSchemaNode, refs: ExtractionRefs): void {
   const partyNode = propsOf(clone)?.["party"];
   const item = itemsOf(partyNode);
-  if (item === undefined || partyNode === null || typeof partyNode !== "object") {
+  if (item === undefined || !isPlainObject(partyNode)) {
     return;
   }
   const groups = refs.trackerWriteGroups;
@@ -227,7 +229,7 @@ function constrainPartyPlane(clone: JsonSchemaNode, refs: ExtractionRefs): void 
     constrainPartyItem(branch, group, refs.conditionNames);
     return branch;
   });
-  (partyNode as JsonSchemaNode)["items"] = { oneOf: branches };
+  partyNode["items"] = { oneOf: branches };
 }
 
 /**
@@ -259,10 +261,10 @@ function constrainGameTrackerPlane(clone: JsonSchemaNode, refs: ExtractionRefs):
 // Under a schema-enforcing backend (xgrammar/`strict`) a required field is one the model MUST emit — the lever
 // that makes an otherwise-skippable field populate. No-op on a missing/non-object node.
 function requireField(node: unknown, field: string): void {
-  if (node === null || typeof node !== "object" || propsOf(node)?.[field] === undefined) {
+  if (!isPlainObject(node) || propsOf(node)?.[field] === undefined) {
     return; // never require a field the schema doesn't define (a projection drift would make the grammar impossible)
   }
-  const n = node as JsonSchemaNode;
+  const n = node;
   const req = n["required"];
   const list = Array.isArray(req) ? (req as string[]) : [];
   if (!list.includes(field)) {
@@ -315,8 +317,8 @@ export function constrainExtractionSchema<S extends Record<string, unknown>>(sch
     requireField(clone, "scene");
     requireField(sceneNode, "presentUpsert");
     const presentUpsert = propsOf(sceneNode)?.["presentUpsert"];
-    if (presentUpsert !== null && typeof presentUpsert === "object") {
-      (presentUpsert as JsonSchemaNode)["minItems"] = 1;
+    if (isPlainObject(presentUpsert)) {
+      presentUpsert["minItems"] = 1;
     }
   }
   // PREVENTION WHERE ENFORCEMENT WORKS. `journal[].type` is `.optional()` in the zod (the heal arm,
@@ -329,7 +331,7 @@ export function constrainExtractionSchema<S extends Record<string, unknown>>(sch
   // Brand-transparent: the clone of a projected schema is still projected (enums/required/pruning never
   // re-open an object node), so echo the caller's own type — a `WireReady` in stays `WireReady` out, without
   // this function ever MINTING the brand (`projectJsonSchema` is the one producer).
-  return clone as S;
+  return clone;
 }
 
 /**
@@ -650,10 +652,10 @@ export function salvageExtraction(value: unknown): RpgExtractionSalvage {
   const extraction: RpgExtraction = { party: [], inventory: [], trackers: [], quests: [], journal: [] };
   const dropped: RpgExtractionDrop[] = [];
   const stripped: string[] = [];
-  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+  if (!isPlainObject(value)) {
     return { extraction, dropped: [{ plane: "root", index: null, issues: ["expected a JSON object"] }], stripped };
   }
-  const record = value as Record<string, unknown>;
+  const record = value;
   // ROOT-level strip: a payload whose top-level key names no plane at all (`{"trackerDeltas":[…]}` — the tool
   // ARG vocabulary emitted where a plane belongs) was the most invisible shape of all, since the per-plane
   // walk below simply never looks at it. Named here so the whole-payload loss can't read as a quiet beat.
@@ -772,7 +774,7 @@ export function salvagePopulate(value: unknown): RpgPopulateSalvage {
   // `scene`/`party`/`trackers`/`journal` write gets nothing, by construction.
   const extraction: RpgExtraction = { party: [], inventory: salvaged.extraction.inventory, trackers: [], quests: salvaged.extraction.quests, journal: [] };
   const dropped = salvaged.dropped.filter((drop) => POPULATE_DROP_PARTS[drop.plane] !== null);
-  const rawSheet = value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>)["sheet"] : undefined;
+  const rawSheet = isPlainObject(value) ? value["sheet"] : undefined;
   if (rawSheet === undefined || rawSheet === null) {
     return { sheet: null, extraction, dropped, droppedParts: populateParts(dropped) };
   }
@@ -802,7 +804,7 @@ export function constrainPopulateSchema<S extends Record<string, unknown>>(schem
   requireField(sheetNode, "title");
   requireField(sheetNode, "level");
   // Brand-transparent (see {@link constrainExtractionSchema}): echo the caller's type, never mint the brand.
-  return clone as S;
+  return clone;
 }
 
 /**
@@ -885,7 +887,8 @@ function sentValueAtPath(root: unknown, path: readonly PropertyKey[]): string {
     if (typeof node !== "object" || node === null) {
       return "(absent)";
     }
-    node = (node as Record<PropertyKey, unknown>)[segment];
+    // A path walks arrays by index as well as objects by key, so the read is by any property key.
+    node = Reflect.get(node, segment);
   }
   if (node === undefined) {
     return "(absent)"; // a required field the model omitted — distinct from one it sent wrong
@@ -1206,10 +1209,6 @@ export function markRefusedQuestCalls(calls: readonly RpgRecordedToolCall[], ref
 // parallel schema that could drift; and it is uniform across all three vehicles. Sound here specifically
 // because the arg schemas carry no `.default()`, no `.catch()` and no `.transform()`: on a successful parse the
 // ONLY reason a key present in the input is absent from the output is that the schema did not declare it.
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
 
 // Collect every path in `raw` that did not survive into `parsed`, at any depth. Descends only where both sides
 // are the same container shape (an equal-length array, or two plain objects) — anywhere else the payload was
