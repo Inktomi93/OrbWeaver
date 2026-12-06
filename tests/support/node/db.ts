@@ -108,10 +108,10 @@ export async function schemaStatementsSince(snapshot: SchemaSnapshot, liveSchema
   return await generateSQLiteMigration(snapshot, await generateSQLiteDrizzleJson(liveSchema));
 }
 
-/** A temporary copy of the chain under `chainDir` that stops before `tag`, so a forward-migration test can build
- *  rows at the schema the migration upgrades from. Disposing removes the copy. */
-export async function migrationsBefore(tag: string, chainDir: string = SHIPPED_MIGRATIONS): Promise<AsyncDisposable & { readonly path: string }> {
-  const path = await mkdtemp(join(tmpdir(), "orb-migrations-before-"));
+// A temporary copy of the chain under `chainDir` whose journal keeps its first `count(index)` entries, where `index` is
+// `tag`'s place. Disposing removes the copy.
+async function cutChain(tag: string, chainDir: string, count: (index: number) => number): Promise<AsyncDisposable & { readonly path: string }> {
+  const path = await mkdtemp(join(tmpdir(), "orb-migrations-cut-"));
   try {
     await cp(chainDir, path, { recursive: true });
     const { journal, entries } = await readJournal(path);
@@ -119,12 +119,25 @@ export async function migrationsBefore(tag: string, chainDir: string = SHIPPED_M
     if (index < 1) {
       throw new Error(`migration ${tag} has no preceding chain`);
     }
-    await writeFile(join(path, "meta", "_journal.json"), JSON.stringify({ ...journal, entries: entries.slice(0, index) }));
+    await writeFile(join(path, "meta", "_journal.json"), JSON.stringify({ ...journal, entries: entries.slice(0, count(index)) }));
     return { path, [Symbol.asyncDispose]: () => rm(path, { recursive: true, force: true }) };
   } catch (error) {
     await rm(path, { recursive: true, force: true });
     throw error;
   }
+}
+
+/** A temporary copy of the chain under `chainDir` that stops before `tag`, so a forward-migration test can build
+ *  rows at the schema the migration upgrades from. Disposing removes the copy. */
+export async function migrationsBefore(tag: string, chainDir: string = SHIPPED_MIGRATIONS): Promise<AsyncDisposable & { readonly path: string }> {
+  return await cutChain(tag, chainDir, (index) => index);
+}
+
+/** A temporary copy of the chain under `chainDir` that ends with `tag`: the forward migration a case proves and
+ *  nothing after it, so a byte-for-byte claim about that migration does not also claim every later one. Disposing
+ *  removes the copy. */
+export async function migrationsThrough(tag: string, chainDir: string = SHIPPED_MIGRATIONS): Promise<AsyncDisposable & { readonly path: string }> {
+  return await cutChain(tag, chainDir, (index) => index + 1);
 }
 
 /** The shipped chain with one migration held back, for a suite that needs today's services over rows from before

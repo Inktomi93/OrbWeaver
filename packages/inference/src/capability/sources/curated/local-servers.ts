@@ -68,6 +68,30 @@ const SHARED_LOCAL_SAMPLERS = {
   logitBias: true,
 } as const;
 
+/** The samplers a deployment's own processors read from `vllm_xargs`, with llama.cpp's spans. */
+const VLLM_XARGS_SAMPLING = {
+  minP: PROBABILITY,
+  topA: PROBABILITY,
+  topNSigma: TOP_N_SIGMA,
+  repetitionPenaltyRange: TOKEN_WINDOW,
+  xtcProbability: PROBABILITY,
+  xtcThreshold: PROBABILITY,
+  dryMultiplier: DRY_MULTIPLIER,
+  dryBase: DRY_BASE,
+  dryAllowedLength: DRY_ALLOWED_LENGTH,
+  dryPenaltyLastN: TOKEN_WINDOW,
+  drySequenceBreakers: true,
+  dynatempRange: DYNATEMP_RANGE,
+  dynatempExponent: DYNATEMP_EXPONENT,
+  smoothingFactor: SMOOTHING_FACTOR,
+  smoothingCurve: SMOOTHING_CURVE,
+  adaptiveTarget: PROBABILITY,
+  adaptiveDecay: LLAMA_ADAPTIVE_DECAY,
+} as const;
+
+/** The generating routes besides chat completions whose vLLM request carries the envelope. */
+const ENVELOPE_APIS = ["responses", "anthropic-messages"] as const;
+
 /** vLLM's chat request: the OpenAI set plus its documented extras (`top_k`, `min_p`, `repetition_penalty`). */
 const VLLM_SAMPLING = {
   temperature: OPENAI_TEMPERATURE,
@@ -284,6 +308,18 @@ export const localServerRows = [
       cite: "vllm v0.33.0 chat_completion/protocol.py vllm_xargs reaches SamplingParams.extra_args, read by a deployment's logits processors; key names and spans follow llama.cpp tools/server/server-schema.cpp",
     },
   },
+  // The same envelope on vLLM's other generating routes: `ResponsesRequest` and `AnthropicMessagesRequest` both carry
+  // `vllm_xargs` into `SamplingParams.extra_args`, so the extended samplers ride it there too. These rows state only the
+  // samplers the envelope adds; each route's own row states what its body takes natively.
+  ...ENVELOPE_APIS.map((api) => ({
+    match: { model: ANY_MODEL, api, samplerEnvelope: "vllm-xargs" } as const,
+    generation: { sampling: VLLM_XARGS_SAMPLING },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-06",
+      cite: "vllm main entrypoints/openai/responses/protocol.py ResponsesRequest and entrypoints/anthropic/protocol.py AnthropicMessagesRequest carry vllm_xargs into SamplingParams.extra_args",
+    } as const,
+  })),
 ] as const satisfies readonly CapabilityOverrideInput[];
 
 /** The set a Custom endpoint, or an authored OpenAI-compatible row, is offered when no family row states one for its

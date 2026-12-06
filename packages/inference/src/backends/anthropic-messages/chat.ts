@@ -54,9 +54,11 @@ import { drainStream } from "../v4/stream.ts";
 import { effortWordOf } from "../wire/applied-effort.ts";
 import { automaticCachePlan, explicitCachePlan, placeExplicitCacheMarkers } from "../wire/cache-control.ts";
 import { CHAT_REQUEST_WITNESS, requestFieldWarnings } from "../wire/chat-request-witness.ts";
+import { ownServerRefusals } from "../wire/own-server-refusals.ts";
 import { prefixBindingDropsOf } from "../wire/provider-metadata.ts";
 import type { WitnessBook } from "../wire/unmodelled-witness.ts";
 import { foldWitnesses, hasAnswer, refuseWitnessedCut, witnessBook } from "../wire/unmodelled-witness.ts";
+import { upstreamRoutingBody } from "../wire/upstream-routing.ts";
 import { anthropicEventStream } from "./events.ts";
 import { anthropicExtras } from "./extras.ts";
 import { iterationUsageOf } from "./iterations.ts";
@@ -307,6 +309,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
   const { knobs, structured } = composed;
   const warnings: ResolvedWarning[] = [
     ...composed.warnings,
+    ...ownServerRefusals(connection),
     ...requestFieldWarnings(req, CHAT_REQUEST_WITNESS["anthropic-messages"]["anthropic-messages"]),
     ...rowWarnings,
   ];
@@ -346,7 +349,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
     turnId: knobs.turnId,
     plannedSchema: nativeSchemaOf(structured),
     cachePolicy: composed.cache,
-    samplerBody: spelled.body,
+    samplerBody: { ...spelled.body, ...upstreamRoutingBody(connection, composed.cache.prefix.upstreamPin) },
     warnings,
   };
   const classify = (err: unknown): ProviderError =>

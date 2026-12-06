@@ -68,6 +68,7 @@ export {
   migrationsBefore,
   migrationsBeforeLatest,
   migrationsHolding,
+  migrationsThrough,
   ownBuddyDb,
   ownDb,
   ownFileDb,

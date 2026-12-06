@@ -5,6 +5,7 @@
 import type {
   ApiFeatures,
   ChatApi,
+  EndpointFeatures,
   OwnServerFeature,
   ProviderDef,
   ProviderRoute,
@@ -15,6 +16,7 @@ import type {
 } from "@orb/contracts/inference";
 import {
   BUILTIN_PROVIDERS,
+  carriesOwnServerFeature,
   catalogReaderOf,
   endpointFeaturesSchema,
   foldFeatures,
@@ -24,6 +26,7 @@ import {
   serverFeaturesOf,
 } from "@orb/contracts/inference";
 import { proxyUpstreamBase, proxyUpstreamUrl } from "../catalog/detect.ts";
+import type { OwnServerRefusal } from "../contract/resolved.ts";
 import type { DetectedServer } from "../contract/runtime.ts";
 import type { DetectCache } from "../contract/task-resolution.ts";
 
@@ -114,14 +117,15 @@ export function behavedServerFeatures(registered: ProviderDef, behaved: Provider
 
 /** The fold protocol default ← registered row ← registered route ← detected row ← its route ← the connection's server
  *  block ← its entry for this route, for the route answering `api`: a detecting row keeps its own knobs, takes the detected
- *  server's quirks, and the connection's own declaration still wins. A metered row never keeps an own-server feature
- *  ({@link OWN_SERVER_FEATURES}), whoever declared it; {@link ownServerFeaturesRefused} names the drop. */
+ *  server's quirks, and the connection's own declaration still wins. Two own-server drops are named in `refused`, never
+ *  made in silence: a metered row keeps no own-server feature ({@link OWN_SERVER_FEATURES}) whoever declared it, and a
+ *  route keeps none it cannot carry ({@link carriesOwnServerFeature}). */
 export function behavedFeatures(
   registered: ProviderDef,
   { route, api }: { readonly route: ProviderRoute; readonly api: ChatApi | null },
   behaved: ProviderDef,
   { connection, declaredRoute }: { readonly connection: UserConnection; readonly declaredRoute: ApiFeatures | undefined },
-): ResolvedRouteFeatures {
+): { readonly features: ResolvedRouteFeatures; readonly refused: OwnServerRefusal | undefined } {
   const detected = behaved === registered ? undefined : matchingRoute(behaved, route);
   const layers = [
     registered.features,
@@ -131,46 +135,53 @@ export function behavedFeatures(
     connection.declared?.server,
     declaredRoute,
   ];
-  if (!registered.metered) {
-    return foldRouteFeatures(api, ...layers);
-  }
-  const refused: ReadonlySet<string> = new Set(OWN_SERVER_FEATURES);
   const folded = foldFeatures(...layers);
-  return foldRouteFeatures(api, endpointFeaturesSchema.parse(Object.fromEntries(Object.entries(folded).filter(([key]) => !refused.has(key)))));
+  const refused = ownServerRefusalOf(registered, api, { folded, declaredRoute });
+  if (refused === undefined) {
+    return { features: foldRouteFeatures(api, folded), refused };
+  }
+  // A metered row drops every own-server key, stated or not, so a declaration on another route cannot leak through.
+  const dropped: ReadonlySet<string> = new Set(refused.cause === "metered" ? OWN_SERVER_FEATURES : refused.features);
+  const kept = endpointFeaturesSchema.parse(Object.fromEntries(Object.entries(folded).filter(([key]) => !dropped.has(key))));
+  return { features: foldRouteFeatures(api, kept), refused };
 }
 
-/** Whether each chat api's runner spells the row's sampler body, the only place a sampler envelope reaches the server.
- *  A total record, so a new api fails `tsc` until it says. */
-const SPELLS_SAMPLER_BODY: Readonly<Record<ChatApi, boolean>> = {
-  "chat-completions": true,
-  responses: false,
-  "agent-sdk": false,
-  "anthropic-messages": false,
-  "google-generative-ai": false,
+/** The own-server features this route drops and why: on a metered row, what the connection declared for the route
+ *  (possibly nothing, while every own-server key is still dropped); on an own server, each stated feature the route
+ *  cannot carry ({@link carriesOwnServerFeature}). `undefined` when an own server keeps everything it states. */
+function ownServerRefusalOf(
+  registered: ProviderDef,
+  api: ChatApi | null,
+  { folded, declaredRoute }: { readonly folded: EndpointFeatures; readonly declaredRoute: ApiFeatures | undefined },
+): OwnServerRefusal | undefined {
+  if (registered.metered) {
+    const declared = declaredRoute === undefined ? [] : OWN_SERVER_FEATURES.filter((key) => declaredRoute[key] !== undefined);
+    return { features: declared, cause: "metered" };
+  }
+  const route = { api, features: foldRouteFeatures(api, folded) };
+  const uncarried = OWN_SERVER_FEATURES.filter((feature) => STATES_OWN_SERVER_FEATURE[feature](folded) && !carriesOwnServerFeature(feature, route));
+  return uncarried.length === 0 ? undefined : { features: uncarried, cause: "uncarried" };
+}
+
+/** Whether the connection turned each own-server feature on: an envelope is named, the antislop switch is on. */
+const STATES_OWN_SERVER_FEATURE: Readonly<Record<OwnServerFeature, (features: EndpointFeatures) => boolean>> = {
+  samplerEnvelope: (features) => features.samplerEnvelope !== undefined,
+  antislop: (features) => features.antislop === true,
 };
 
 /** The own-server features a connection can use, for the editor to offer: none on a metered row (they would be dropped,
- *  {@link behavedFeatures}), the sampler envelope only where some route the connection offers spells the sampler body,
- *  and the antislop proxy on any own server. */
+ *  {@link behavedFeatures}), and on an own server each feature some route the connection offers can carry, by the same
+ *  rule the fold refuses it by ({@link carriesOwnServerFeature}). */
 export function ownServerFeaturesOffered(
   resolved: Pick<ResolvedConnectionView, "api"> & {
     readonly provider: ProviderDef;
-    readonly routes?: readonly Pick<ResolvedConnectionView, "api">[] | undefined;
+    readonly features: Pick<ResolvedRouteFeatures, "samplerCarriage">;
+    readonly routes?: readonly (Pick<ResolvedConnectionView, "api"> & { readonly features: Pick<ResolvedRouteFeatures, "samplerCarriage"> })[] | undefined;
   },
 ): readonly OwnServerFeature[] {
   if (resolved.provider.metered) {
     return [];
   }
-  const apis = (resolved.routes ?? [resolved]).map((route) => route.api);
-  const offered: Readonly<Record<OwnServerFeature, boolean>> = {
-    samplerEnvelope: apis.some((api) => api !== null && SPELLS_SAMPLER_BODY[api]),
-    antislop: true,
-  };
-  return OWN_SERVER_FEATURES.filter((feature) => offered[feature]);
-}
-
-/** The own-server features a metered row's connection declared for the resolved route, which {@link behavedFeatures}
- *  dropped. */
-export function ownServerFeaturesRefused(registered: ProviderDef, declaredRoute: ApiFeatures | undefined): readonly OwnServerFeature[] {
-  return registered.metered && declaredRoute !== undefined ? OWN_SERVER_FEATURES.filter((key) => declaredRoute[key] !== undefined) : [];
+  const routes = resolved.routes ?? [resolved];
+  return OWN_SERVER_FEATURES.filter((feature) => routes.some((route) => carriesOwnServerFeature(feature, route)));
 }

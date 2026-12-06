@@ -1,9 +1,9 @@
 // The refusals every generating api on this wire (chat-completions and responses) raises the same way, read from the
-// server's row: own-server features a metered service ignores, and the error spellings the server states
-// (`features.errorSpellings`) re-voiced as the fix they need. A server that states no spelling has its errors read
-// by the shared classifier only, so one server's error prose never names another server's fix.
+// server's row: the error spellings the server states (`features.errorSpellings`) re-voiced as the fix they need. A
+// server that states no spelling has its errors read by the shared classifier only, so one server's error prose never
+// names another server's fix.
 
-import type { ErrorSpelling, ResolvedWarning } from "@orb/contracts/inference";
+import type { ErrorSpelling } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import type { Resolved } from "#contract";
 import { ProviderError } from "#contract";
@@ -73,18 +73,4 @@ export function spelledServerRefusal(args: SpelledRefusalArgs): ProviderError | 
     }
   }
   return null;
-}
-
-/** The own-server features the resolve refused on a metered service, as the turn's warning. */
-export function ownServerRefusals(connection: Pick<Resolved, "refusedOwnServerFeatures" | "providerId">): readonly ResolvedWarning[] {
-  const refused = connection.refusedOwnServerFeatures;
-  return refused === undefined
-    ? []
-    : [
-        {
-          code: "own_server_features_ignored",
-          message: `${refused.join(", ")} ignored: ${connection.providerId} is a metered service, and these drive the user's own server`,
-          features: refused,
-        },
-      ];
 }

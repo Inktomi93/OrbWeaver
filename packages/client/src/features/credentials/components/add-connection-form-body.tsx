@@ -253,7 +253,7 @@ export function AddConnectionFormBody({
     let created: ConnectionView;
     try {
       created = await createConnection.mutateAsync(connectionInput({ provider, values, credentialId: credential?.id ?? null, modelCheck, purpose }));
-      checkSignIn(provider, created.id);
+      checkSignIn(provider, created);
     } catch (err) {
       const reason = trpcErrorReason(err);
       if (reason !== null && URL_REFUSAL_CODES.has(reason)) {
