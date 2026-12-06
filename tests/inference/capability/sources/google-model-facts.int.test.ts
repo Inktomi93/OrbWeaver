@@ -135,6 +135,25 @@ test("a preset temperature on Gemini 4 is dropped by name and never sent, and th
   expect(liteBody).toMatchObject({ temperature: 0.4 });
 });
 
+test("Gemini 4 states implicit prompt caching and its documented window, so a turn carries no cache note", async () => {
+  const host = googleHost();
+  await using root = await createRuntimeRoot({ providerFetch: host.fetch });
+  for (const model of ["gemini-4-carbon", "gemini-4-neon", "gemini-4-hydrogen"]) {
+    const facts = await heldGeneration(root, model);
+    expect.soft({ window: facts.context.window, output: facts.output.maxTokens.max, implicit: facts.turns?.providerImplicitPromptCache }, model).toEqual({
+      window: 1_048_576,
+      output: 65_536,
+      implicit: true,
+    });
+  }
+  const cacheNotes = (turn: ChatResult): number =>
+    turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.cacheControlAdjusted).length;
+  expect(cacheNotes(await turnOn(root, "gemini-4-hydrogen", {}, ASKED))).toBe(0);
+  // Control: the same turn on a model the row already covered says the same.
+  expect(cacheNotes(await turnOn(root, "gemini-3.1-flash-lite", {}, ASKED))).toBe(0);
+  expect(host.sent).toHaveLength(2);
+});
+
 test("Gemini states no tool ceiling, so a turn with 129 declarations reaches the vendor whole", async () => {
   const host = googleHost();
   await using root = await createRuntimeRoot({ providerFetch: host.fetch });

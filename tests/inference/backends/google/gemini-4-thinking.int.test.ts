@@ -16,8 +16,7 @@ import { recordRequest } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const THOUGHT = "Weighing the two readings.";
-// The codes the reasoning planner can raise on these turns. The cache planner's own note about prompt markers rides
-// every turn of a connection with default cache settings and is not this suite's subject.
+// The codes the reasoning planner can raise on these turns; another planner's notes are not this suite's subject.
 const REASONING_CODES: readonly ResolvedWarning["code"][] = [
   WARNING_CODE.effortDropped,
   WARNING_CODE.reasoningMandatoryClamp,

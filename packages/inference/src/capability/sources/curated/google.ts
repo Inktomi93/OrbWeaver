@@ -33,15 +33,16 @@ const AUDIO_SPLIT_PRICES: readonly (FlatPrice & { readonly audio: { readonly inp
 export const googleRows = [
   {
     match: {
-      model: "^(google/|models/)?gemini-(2[-.]5-(flash|flash-lite|pro)|3-flash-preview|3[-.]1-(flash-lite|pro-preview)|3[-.]5-flash(-lite)?|3[-.][678]-flash)$",
+      model:
+        "^(google/|models/)?gemini-(2[-.]5-(flash|flash-lite|pro)|3-flash-preview|3[-.]1-(flash-lite|pro-preview)|3[-.]5-flash(-lite)?|3[-.][678]-flash|4-(?!live)[a-z]+)$",
       provider: "google",
       wire: "google-generative-ai",
     },
     generation: { turns: { providerImplicitPromptCache: true, explicitPromptCache: false, promptCacheDefaultEnabled: false } },
     evidence: {
       tier: "curated",
-      dated: "2026-10-05",
-      cite: "https://ai.google.dev/gemini-api/docs/generate-content/caching: implicit caching automatically enabled on Gemini 2.5 and newer, no hit/savings guarantee and no request opt-in. This row covers current native text models only; managed cachedContents resource creation is owner-parked, not an app marker control.",
+      dated: "2026-12-06",
+      cite: "https://aistudio.google.com/docs/caching?generate-content=true: implicit caching automatically enabled on Gemini 2.5 and newer, no hit/savings guarantee and no request opt-in; Gemini 4 takes no explicit cache. This row covers current native text models only; managed cachedContents resource creation is owner-parked, not an app marker control. docs/law/google-gemini-api-surface.md probe: gemini-4-hydrogen read 14,721 of 16,770 prompt tokens from cache on the second call",
     },
   },
   {
@@ -243,6 +244,15 @@ export const googleRows = [
       tier: "curated",
       dated: "2026-09-25",
       cite: "Input token limit 1,048,576, output token limit 65,536: ai.google.dev/gemini-api/docs/models/<id> for each listed id; the compatibility list shape per discuss.ai.google.dev/t/openai-comp-get-model-details/66120",
+    },
+  },
+  {
+    match: { model: "^(google/|models/)?gemini-4-(carbon|neon|hydrogen)$" },
+    generation: { context: { window: 1_048_576 }, output: { maxTokens: { min: 1, max: 65_536 } } },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-06",
+      cite: "https://aistudio.google.com/docs/models/gemini-4-carbon, /gemini-4-neon and /gemini-4-hydrogen: a 1,048,576-token window and 65,536 output tokens per request. docs/law/google-gemini-api-surface.md probe: models.list states inputTokenLimit 1048576 for every Gemini 4 id",
     },
   },
   {
