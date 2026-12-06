@@ -1,3 +1,4 @@
+import type { SettingNote } from "@orb/contracts/portability";
 import type { ChatId } from "@orb/kit/ids";
 import type { BundleImportReport } from "../contract/bundle.ts";
 
@@ -7,6 +8,11 @@ import type { BundleImportReport } from "../contract/bundle.ts";
  *  itself, so a new note-carrying entity plane is visible everywhere without a second traversal to update. */
 export function bundleImportNotes(report: BundleImportReport): readonly string[] {
   return report.outcomes.flatMap((outcome) => outcome.notes ?? []);
+}
+
+/** Every setting a restored backup carried that did not land as written, in file order. */
+export function bundleImportSettingNotes(report: BundleImportReport): readonly SettingNote[] {
+  return report.outcomes.flatMap((outcome) => (outcome.ok ? (outcome.settingNotes ?? []) : []));
 }
 
 /** Every real conversation the bundle wrote, in file order — the input that decides whether the import has a

@@ -11,7 +11,7 @@ import type { RoleClients, SummarizeInput } from "@orb/contracts/role-clients";
 import type { Db } from "@orb/db";
 import { digestThemeAssignments, themeClusters } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
-import { batchMany, chunkRows } from "@orb/db/query";
+import { batchMany, chunkInsertRows } from "@orb/db/query";
 import { resolveSideGenSampling } from "@orb/inference";
 import type { ThemeClusterId, UserId } from "@orb/kit/ids";
 import { eq } from "drizzle-orm";
@@ -30,8 +30,6 @@ const DEFAULT_SEED = 1;
 // A cluster must have at least this many FULL-space members to be worth naming (else stored with name null).
 const MIN_NAME_SIZE = 2;
 const NAME_KEYWORDS = 12;
-const CLUSTER_COLS = 8;
-const ASSIGN_COLS = 4;
 
 const NAME_SYSTEM =
   "You name emergent themes in a roleplay library. Given the shared keywords of a cluster of scenes, reply with ONLY a concise 2-5 word theme name — no quotes, no punctuation, no explanation.";
@@ -284,10 +282,10 @@ async function replaceAll(db: Db, clusterRows: readonly ClusterRow[], assignRows
         db.delete(themeClusters)
       : db.delete(themeClusters).where(eq(themeClusters.ownerId, ownerId));
   const stmts: BatchStmt[] = [del];
-  for (const chunk of chunkRows(clusterRows, CLUSTER_COLS)) {
+  for (const chunk of chunkInsertRows(themeClusters, clusterRows)) {
     stmts.push(db.insert(themeClusters).values(chunk));
   }
-  for (const chunk of chunkRows(assignRows, ASSIGN_COLS)) {
+  for (const chunk of chunkInsertRows(digestThemeAssignments, assignRows)) {
     stmts.push(db.insert(digestThemeAssignments).values(chunk));
   }
   await db.batch(batchMany(stmts));

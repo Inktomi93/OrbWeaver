@@ -72,6 +72,15 @@ test("a backup restored onto its own library says every file is already in your 
   await page.getByRole("button", { name: IMPORT_CONFIRM_NAMES.file, exact: true }).click();
   await answered;
 
-  const held = summarizeBundleCounts({ imported: 0, inLibrary: files.size, skipped: 0, mergedKeys: [], failed: 0, notes: [], memoryScope: null });
+  const held = summarizeBundleCounts({
+    imported: 0,
+    inLibrary: files.size,
+    skipped: 0,
+    mergedKeys: [],
+    failed: 0,
+    notes: [],
+    settingNotes: [],
+    memoryScope: null,
+  });
   await expect(page.getByTestId(testId("importReport")).getByText(summaryCaption(held), { exact: true })).toBeVisible();
 });

@@ -5,9 +5,10 @@
 
 import type { UserId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
+import { parseJsonText } from "@orb/kit/json";
 import { z } from "zod";
 
-import { versionedParseFailureSchema } from "#versioned-config";
+import { VERSIONED_LEAF_FALLBACKS, versionedParseFailureSchema } from "#versioned-config";
 import type { ImportFieldNote } from "../import/field-note.ts";
 import { importTextSchema } from "../import/preview.ts";
 import type { AppearanceSettings } from "../settings/appearance.ts";
@@ -255,6 +256,45 @@ export const portableExportReportSchema = z.strictObject({ notes: z.array(portab
 
 export type PortableExportReport = z.infer<typeof portableExportReportSchema>;
 
+/** The library zip's format file at the archive root, which every library export writes. It names the archive an
+ *  Orbweaver library backup and the format version that wrote it, so an upload door tells a backup by it rather than
+ *  by guessing from directory names a SillyTavern folder can share. No import reads it as data. */
+export const PORTABLE_BACKUP_FORMAT_FILE = "orbweaver-backup.json";
+
+/** The format version this build writes, and the newest one it restores. */
+export const PORTABLE_BACKUP_FORMAT_VERSION = 1;
+
+const BACKUP_FORMAT_NAME = "orbweaver-library";
+
+/** The body of {@link PORTABLE_BACKUP_FORMAT_FILE}. */
+export const portableBackupFormatSchema = z.strictObject({ format: z.literal(BACKUP_FORMAT_NAME), version: z.int().positive() });
+
+export type PortableBackupFormat = z.infer<typeof portableBackupFormatSchema>;
+
+/** The format file this build writes. */
+export const PORTABLE_BACKUP_FORMAT: PortableBackupFormat = { format: BACKUP_FORMAT_NAME, version: PORTABLE_BACKUP_FORMAT_VERSION };
+
+// Only the two keys every version keeps: a later version may add keys, and its number is read before any shape it owns.
+const backupFormatHeadSchema = z.object({ format: z.literal(BACKUP_FORMAT_NAME), version: z.int().positive() }).strip();
+
+/** What a backup's format file says about restoring it on this build. */
+export type BackupFormatVerdict = { readonly kind: "restorable" } | { readonly kind: "newer"; readonly version: number } | { readonly kind: "unreadable" };
+
+/** Judge the text of a {@link PORTABLE_BACKUP_FORMAT_FILE}. The version is compared before the body is held to a
+ *  shape, so a newer build's file is named newer whatever keys it adds; only a version this build writes is parsed
+ *  strictly. */
+export function backupFormatVerdict(text: string): BackupFormatVerdict {
+  const value = parseJsonText(text);
+  const head = backupFormatHeadSchema.safeParse(value);
+  if (!head.success) {
+    return { kind: "unreadable" };
+  }
+  if (head.data.version > PORTABLE_BACKUP_FORMAT_VERSION) {
+    return { kind: "newer", version: head.data.version };
+  }
+  return portableBackupFormatSchema.safeParse(value).success ? { kind: "restorable" } : { kind: "unreadable" };
+}
+
 // A server-side descriptor, composed from each domain's export + import verbs and its serde. The
 // delivery core iterates a list of these — the only seam between the entity-agnostic core and per-entity logic.
 export interface PortableEntity {
@@ -265,12 +305,17 @@ export interface PortableEntity {
    *  the descriptor — AbortSignal cannot live in this isomorphic, DOM/node-free contract. */
   readonly exportAll: (ownerId: UserId, note: PortableExportNotes) => AsyncIterable<PortableFile>;
   /** Import ONE file into the owner's library (idempotent). Never throws for a malformed file. */
-  readonly importFile: (ownerId: UserId, file: PortableFile) => Promise<PortableImportOutcome>;
+  readonly importFile: (ownerId: UserId, file: PortableFile) => Promise<PortableImportOutcome | PortableSettingsRestoreOutcome>;
 }
 
 /** The registry the delivery core iterates. Assembled ONCE at entry/compose; adding an entity appends its
  *  descriptor. The core imports a full bundle in PORTABLE_IMPORT_ORDER, independent of this array's order. */
 export type PortabilityRegistry = readonly PortableEntity[];
+
+/** A setting a backup carried that did not land as written: its path in the settings blob (`chat.autoSwipe`), and what took
+ *  its place. The path is data; the client names the setting from its own registry and says the outcome in its own words. */
+export const settingNoteSchema = z.strictObject({ path: z.string().min(1), outcome: z.enum(VERSIONED_LEAF_FALLBACKS) });
+export type SettingNote = z.infer<typeof settingNoteSchema>;
 
 export const portableImportOutcomeSchema = z.discriminatedUnion("ok", [
   z.strictObject({
@@ -291,3 +336,9 @@ export const portableImportOutcomeSchema = z.discriminatedUnion("ok", [
     memoryChatIds: z.never().exactOptional(),
   }),
 ]);
+
+/** What a user-settings restore answers: the portable outcome and, on a success, each setting the file carried that did not
+ *  land as written. No other kind's outcome carries the field. */
+export type PortableSettingsRestoreOutcome =
+  | (Extract<PortableImportOutcome, { readonly ok: true }> & { readonly settingNotes?: readonly SettingNote[] })
+  | Extract<PortableImportOutcome, { readonly ok: false }>;

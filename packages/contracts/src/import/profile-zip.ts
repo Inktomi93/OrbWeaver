@@ -7,7 +7,8 @@ import { importRefusalSchema, importStartedSchema } from "./started.ts";
 /**
  * Why the profile zip route refuses an upload, so the client can say what the file is and what to do with it.
  * The first six name a file that is not a zip at all, told apart by its first bytes; the rest name a zip the route
- * will not unpack.
+ * will not unpack, or a backup it cannot hand on: one a newer build wrote, or one with no format file whose names fit
+ * a SillyTavern folder too.
  */
 const PROFILE_ZIP_REFUSALS = [
   "empty",
@@ -22,6 +23,8 @@ const PROFILE_ZIP_REFUSALS = [
   "too-large",
   "layout",
   "case-twins",
+  "newer-backup",
+  "unmarked-backup",
 ] as const;
 export type ProfileZipRefusal = (typeof PROFILE_ZIP_REFUSALS)[number];
 

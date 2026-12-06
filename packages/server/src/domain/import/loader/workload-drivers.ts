@@ -6,7 +6,7 @@ import { databaseForOwner } from "@orb/db/wiring-owner";
 import type { UserId } from "@orb/kit/ids";
 import type { BundleImportReport } from "../contract/bundle.ts";
 import type { ImportDriverDeps, ImportWorkloadDrivers } from "../contract/drivers.ts";
-import { bundleImportMemoryChatIds, bundleImportNotes } from "../substrate/bundle-report.ts";
+import { bundleImportMemoryChatIds, bundleImportNotes, bundleImportSettingNotes } from "../substrate/bundle-report.ts";
 import { formatImportReport } from "../substrate/report.ts";
 
 async function settleBundle(deps: ImportDriverDeps, report: BundleImportReport, ownerId: UserId, from: number): Promise<BundleImportWorkloadResult> {
@@ -14,12 +14,14 @@ async function settleBundle(deps: ImportDriverDeps, report: BundleImportReport, 
   if (report.imported + report.inLibrary > 0) {
     await deps.settleStats({ ownerId });
   }
+  const settingNotes = bundleImportSettingNotes(report);
   return {
     imported: report.imported,
     inLibrary: report.inLibrary,
     skipped: report.skipped,
     failed: report.failed,
     notes: bundleImportNotes(report),
+    ...(settingNotes.length > 0 ? { settingNotes } : {}),
     memoryScope: await deps.settleMemory({ ownerId, from, memoryChatIds: bundleImportMemoryChatIds(report) }),
   };
 }

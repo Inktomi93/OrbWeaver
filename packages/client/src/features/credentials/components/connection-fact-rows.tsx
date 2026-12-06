@@ -239,7 +239,7 @@ function FactRowView({ row, busy, onOverride, onReset, note, rowRef, onSeeAlso }
 
 /** Whether a row draws lines under its tracks: what it needs, its pointer to the row it depends on, or the server's note. */
 function hasLines(row: FactRow, note: FactRowNote | undefined, onSeeAlso: FactRowListProps["onSeeAlso"]): boolean {
-  return row.needs !== undefined || (row.seeAlso !== undefined && onSeeAlso !== undefined) || note !== undefined;
+  return row.needs !== undefined || row.caveat !== undefined || (row.seeAlso !== undefined && onSeeAlso !== undefined) || note !== undefined;
 }
 
 /** The lines under a row: what it needs, why and where it points at the row it depends on, and the server's note. */
@@ -254,9 +254,10 @@ function RowLines({
   readonly note: FactRowNote | undefined;
   readonly onSeeAlso: FactRowListProps["onSeeAlso"];
 }): ReactElement {
-  const { needs, seeAlso } = row;
+  const { needs, caveat, seeAlso } = row;
   return (
     <>
+      {caveat === undefined ? null : <Text voice="gloss">{caveat}</Text>}
       {needs === undefined ? null : (
         <Text id={needsId} voice="gloss">
           {needs}

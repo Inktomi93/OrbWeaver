@@ -38,7 +38,7 @@ import {
   messageVariants,
 } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
-import { batchMany, batchStmt, chunkRows, insertRowsAsJson, isConstraintViolation } from "@orb/db/query";
+import { batchMany, batchStmt, chunkBoundValues, insertRowsAsJson, isConstraintViolation } from "@orb/db/query";
 import { batchHandle, databaseForOwner } from "@orb/db/wiring-owner";
 import { assetIdsInContent } from "@orb/kit/content";
 import { DomainNotFoundError } from "@orb/kit/errors";
@@ -54,7 +54,7 @@ import { carriesAssetBackground, guardedChatId } from "./background-write.ts";
 import { deleteLandingChat, LANDING_STAGE_CHARS, LANDING_STAGE_ROWS } from "./import-landing.ts";
 import { assertSeatableCharacters } from "./seat-characters.ts";
 
-// Budget a scope bind alongside each varying value, so the statement's fixed scope always fits too.
+// The binds an id-list read holds beside its list (an owner, a scope flag), reserved so the whole statement fits the cap.
 const SCOPED_FILTER_BIND_BUDGET = 2;
 // Marks a slot the bulk import wrote, never a requested turn.
 const IMPORT_INITIATOR = "import" satisfies TurnInitiator;
@@ -163,7 +163,7 @@ async function loadExistingImports(db: Db, characterId: CharacterId, hashes: rea
   const seen: Record<string, ExistingImport> = {};
   // query-local dedup of requested import identities. Ends if it outlives the call.
   const uniqueHashes = new Set(hashes);
-  for (const chunk of chunkRows([...uniqueHashes], SCOPED_FILTER_BIND_BUDGET)) {
+  for (const chunk of chunkBoundValues([...uniqueHashes], SCOPED_FILTER_BIND_BUDGET)) {
     // each chunk reserves the character-scope bind under the driver cap. Ends if the driver lifts its bind cap.
     const rows = await db
       .select({ id: chats.id, importHash: chatImportClaims.importHash, anchorPersonaId: chats.anchorPersonaId, landingAt: chats.landingAt })
@@ -851,7 +851,7 @@ async function filterImportedAssetIds(ctx: ChatImportContext, ownerId: UserId, c
     await yieldToLoop();
   }
   const existing: AssetId[] = [];
-  for (const ids of chunkRows([...requested], SCOPED_FILTER_BIND_BUDGET)) {
+  for (const ids of chunkBoundValues([...requested], SCOPED_FILTER_BIND_BUDGET)) {
     existing.push(...(await ctx.filterExistingAssetIds(ownerId, ids)));
   }
   return existing;
@@ -1051,7 +1051,7 @@ export function createFindImportedChatHashes(assembly: Pick<ChatImportAssemblyCo
   return async ({ ownerId, characterId, hashes }): Promise<ReadonlySet<string>> => {
     const found = new Set<string>();
     // each chunk reserves the character and owner binds under the driver cap. Ends if the driver lifts its bind cap.
-    for (const chunk of chunkRows([...new Set(hashes)], SCOPED_FILTER_BIND_BUDGET + 1)) {
+    for (const chunk of chunkBoundValues([...new Set(hashes)], SCOPED_FILTER_BIND_BUDGET + 1)) {
       const rows = await db
         .select({ importHash: chatImportClaims.importHash })
         .from(chatImportClaims)

@@ -18,4 +18,16 @@ export const copyButtonVariants = tv({
     // The chip's type (`Kbd size="command"`), so the field reads as the same text it replaced.
     field: "basis-full font-mono text-code leading-label",
   },
+  variants: {
+    // `wrap` lets the whole control fold under its row. `inline` keeps the subject, the press and the status on one line:
+    // the subject truncates before the control wraps, and a failed copy takes a line of its own so the fallback field has room.
+    layout: {
+      wrap: {},
+      inline: {
+        root: "flex-nowrap max-inline-full min-inline-0 data-[state=failed]:basis-full data-[state=failed]:flex-wrap",
+        subject: "block truncate min-inline-0",
+      },
+    },
+  },
+  defaultVariants: { layout: "wrap" },
 });

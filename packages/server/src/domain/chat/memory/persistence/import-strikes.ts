@@ -20,6 +20,7 @@
 import type { ImportedMemoryStrike, ImportMemoryStrikesOp } from "@orb/contracts/chat";
 import type { Db } from "@orb/db";
 import { chatMemoryStrikes, chatParticipants, messages } from "@orb/db";
+import { chunkBoundValues, chunkInsertRows } from "@orb/db/query";
 import type { DbAssemblyInput } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
 import type { CharacterId, ChatId, MessageId, UserId } from "@orb/kit/ids";
@@ -48,15 +49,26 @@ async function holdsHostSeat(db: Db, chatId: ChatId, userId: UserId): Promise<bo
 
 type PlacedStrike = ImportedMemoryStrike & { readonly seqStart: number; readonly seqEnd: number };
 
+/** The room's messages among `ids`, with their seqs; read in chunks that each fit the bind cap beside the room id. */
+async function heldEndpoints(db: Db, chatId: ChatId, ids: readonly MessageId[]): Promise<{ readonly id: MessageId; readonly seq: number }[]> {
+  const held: { readonly id: MessageId; readonly seq: number }[] = [];
+  for (const chunk of chunkBoundValues(ids, 1)) {
+    held.push(
+      ...(await db
+        .select({ id: messages.id, seq: messages.seq })
+        .from(messages)
+        .where(and(eq(messages.chatId, chatId), inArray(messages.id, chunk)))),
+    );
+  }
+  return held;
+}
+
 /** The strikes whose endpoints belong to the room, with those endpoints' seqs here, each scoped character kept only
  *  when it holds a seat here. */
 async function placeable(db: Db, chatId: ChatId, strikes: readonly ImportedMemoryStrike[]): Promise<PlacedStrike[]> {
   const endpointIds = [...new Set(strikes.flatMap((s) => [s.messageStartId, s.messageEndId]))];
   const [held, seated] = await Promise.all([
-    db
-      .select({ id: messages.id, seq: messages.seq })
-      .from(messages)
-      .where(and(eq(messages.chatId, chatId), inArray(messages.id, endpointIds))),
+    heldEndpoints(db, chatId, endpointIds),
     db
       .select({ characterId: chatParticipants.characterId })
       .from(chatParticipants)
@@ -95,8 +107,8 @@ export function createImportMemoryStrikes(input: DbAssemblyInput<ImportMemoryStr
       topicAnchor: s.topicAnchor,
       createdAt: s.createdAt,
     }));
-    if (rows.length > 0) {
-      await ctx.db.insert(chatMemoryStrikes).values(rows).onConflictDoNothing();
+    for (const chunk of chunkInsertRows(chatMemoryStrikes, rows)) {
+      await ctx.db.insert(chatMemoryStrikes).values(chunk).onConflictDoNothing();
     }
   };
 }

@@ -18,7 +18,8 @@ import { CONNECTION_EDITOR_TIER_TITLES, CONNECTION_EXPLAIN_SOURCES, CONNECTION_E
 import type { ConnectionActionGroupsStory } from "./_connection-action-groups-stories.tsx";
 
 const STORY = "tests/client/features/credentials/components/_connection-action-groups-stories/ConnectionActionGroupsStory";
-const OUTPUT_FACT = ["output", "maxTokens"] as const;
+// The reply cap is an Advanced row and the samplers a block row; the per-task answer moves both, so the block and the rows are told apart from a read of the wrong task.
+const PICKED_FACTS = [["output", "maxTokens"], ["sampling"]] as const;
 const SERVED = [
   "sessions.me",
   "settings.getUserSettings",
@@ -62,7 +63,7 @@ function routerWire(): typeof fetch {
   };
 }
 
-/** The server's own explanation, except that a task other than the opening one reads its reply cap as declared. A real row
+/** The server's own explanation, except that a task other than the opening one reads its reply cap and samplers as declared. A real row
  *  explains every generation task from the same sources, so this is the one place a task's answer is made to differ: only
  *  then can a row that read the wrong task's answer be told from one that read the picked task's. */
 function explainedPerTask(explanation: CapabilityExplanation, task: Task): CapabilityExplanation {
@@ -74,7 +75,7 @@ function explainedPerTask(explanation: CapabilityExplanation, task: Task): Capab
     return explanation;
   }
   const leaves = facts.leaves.map((leaf) => {
-    if (!sameKeys(leaf.keys, OUTPUT_FACT)) {
+    if (!PICKED_FACTS.some((keys) => sameKeys(leaf.keys, keys))) {
       return leaf;
     }
     const decided = leaf.attempts.at(-1);
@@ -111,7 +112,7 @@ test("switching the explain task moves the Advanced rows with the block, and the
   await openAdvanced(page);
 
   const block = page.locator('[data-slot="connection-explain"]');
-  const blockSource: Locator = block.locator('[data-fact="maxOutput"] [data-slot="connection-explain-source"]');
+  const blockSource: Locator = block.locator('[data-fact="samplers"] [data-slot="connection-explain-source"]');
   const outputRow = page.locator(`[data-fact="${OUTPUT_ROW}"]`);
 
   // The opening task: the list states the reply cap, and the row names the block's source.
@@ -156,7 +157,7 @@ test("the explain block shows a pending state from the pick until the picked tas
   await openAdvanced(page);
 
   const block = page.locator('[data-slot="connection-explain"]');
-  const blockSource: Locator = block.locator('[data-fact="maxOutput"] [data-slot="connection-explain-source"]');
+  const blockSource: Locator = block.locator('[data-fact="samplers"] [data-slot="connection-explain-source"]');
   const pending = block.locator('[aria-busy="true"]');
   const trigger = block.getByRole("combobox", { name: CONNECTION_EXPLAIN_TASK_NAME });
   await expect(blockSource).toHaveText(CONNECTION_EXPLAIN_SOURCES.advertised);
@@ -199,7 +200,7 @@ test("switching back to a task already read neither shows a skeleton nor moves t
   await openAdvanced(page);
 
   const block = page.locator('[data-slot="connection-explain"]');
-  const blockSource: Locator = block.locator('[data-fact="maxOutput"] [data-slot="connection-explain-source"]');
+  const blockSource: Locator = block.locator('[data-fact="samplers"] [data-slot="connection-explain-source"]');
   const trigger = block.getByRole("combobox", { name: CONNECTION_EXPLAIN_TASK_NAME });
   await expect(blockSource).toHaveText(CONNECTION_EXPLAIN_SOURCES.advertised);
   await trigger.click();

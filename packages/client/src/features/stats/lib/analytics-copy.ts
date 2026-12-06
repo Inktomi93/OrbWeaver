@@ -15,8 +15,8 @@ export function approxDateLabel(date: string, approx: boolean): string {
 /** Explains the mark and the aggregates that count approximate messages without a per-bucket mark. */
 export const APPROX_DATES_NOTE = `${APPROX_DATE_MARK} marks days with approximate dates. Imported chats can date messages long after the chat began. The rhythm, weekday and hour figures count those messages too.`;
 
-/** The Daily cost chart's key: which days its estimate mark sits on. */
-export const ANALYTICS_COST_PER_DAY_NOTE = `${ESTIMATE_MARK} marks days whose cost includes spend estimated from configured prices.`;
+/** The Daily cost chart's key: which days its estimate mark sits on, and that the Familiar's spend is in the bars, so a day can show cost with no replies. */
+export const ANALYTICS_COST_PER_DAY_NOTE = `${ESTIMATE_MARK} marks days whose cost includes spend estimated from configured prices. Cost includes the Familiar's spend, so a day with no replies can still show cost.`;
 
 /** The Daily tokens charts' key: what a missing bar means. */
 export const ANALYTICS_TOKENS_PER_DAY_NOTE = "Aggregate only. A gap marks a day whose tokens went unrecorded.";

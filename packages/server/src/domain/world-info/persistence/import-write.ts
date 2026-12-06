@@ -148,7 +148,7 @@ async function loadOwnedBooksForDedup(db: Db, ownerId: UserId): Promise<DedupCan
   if (books.length === 0) {
     return [];
   }
-  const bookIds = books.map((b) => b.id);
+  // Joined on the owner rather than listed by id, so the read binds one value however many books the owner holds.
   const entries = await db
     .select({
       worldBookId: worldEntries.worldBookId,
@@ -162,7 +162,8 @@ async function loadOwnedBooksForDedup(db: Db, ownerId: UserId): Promise<DedupCan
       metadata: worldEntries.metadata,
     })
     .from(worldEntries)
-    .where(inArray(worldEntries.worldBookId, bookIds));
+    .innerJoin(worldBooks, eq(worldBooks.id, worldEntries.worldBookId))
+    .where(eq(worldBooks.ownerId, ownerId));
   // query-local grouping of candidate entries by book for the content-dedup planner (the DECISION lives in substrate/book-dedup). Ends if it outlives the call.
   const byBook = new Map<WorldBookId, DedupLoreEntry[]>();
   for (const e of entries) {

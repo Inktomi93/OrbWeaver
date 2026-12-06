@@ -12,6 +12,7 @@ import type {
   CapabilityFacts,
   CapabilityWithFacts,
   DerivationSource,
+  FactSource,
   LeafAttempt,
   LeafTable,
   StructuredShape,
@@ -19,6 +20,7 @@ import type {
 import {
   embeddingCapabilitySchema,
   isGuessed,
+  leafAt,
   REASONING_MODES,
   RERANK_MIN_WINDOW_TOKENS,
   rerankCapabilitySchema,
@@ -33,8 +35,11 @@ import { grouped, MAX_CONTEXT_NAME, numberEdit, tokens } from "#lib";
 import type { ConnectionEditorFact } from "#state";
 import { draftOf, formatLeaf, NOT_STATED, unsetRow, withDeclaredOverride } from "./connection-fact-model.ts";
 import {
+  CONNECTION_EXPLAIN_CATALOG_MISS,
   CONNECTION_EXPLAIN_NO_SOURCE,
   CONNECTION_EXPLAIN_SOURCES,
+  CONNECTION_TOOLS_SILENCE_NOTES,
+  connectionExplainGuessedOutput,
   FACT_INPUT_LIMIT_SOURCE,
   FACT_NAMES,
   factAssumedSource,
@@ -82,6 +87,8 @@ export const CONNECTION_EDITOR_FACT_KEYS: Readonly<Record<Exclude<ConnectionEdit
 
 /** The vector-width fact's keys; the editor returns focus to its row after an embedder-change confirm. */
 export const VECTOR_WIDTH_FACT_KEYS = ["embedding", "dims"] as const satisfies DeclaredKeys;
+
+const TOOLS_KEYS = ["generation", "tools"] as const satisfies DeclaredKeys;
 
 function toolsWith(parallel: boolean): (value: unknown) => boolean {
   return (value): boolean => typeof value === "object" && value !== null && "parallel" in value && value.parallel === parallel;
@@ -162,7 +169,7 @@ export const GENERATION_ROWS: CapabilityRowTable<"generation"> = {
     supportsMaxTokens: NONE,
     seedable: NONE,
   },
-  tools: [{ keys: ["generation", "tools"], name: FACT_NAMES.toolCalls, edit: { kind: "choice", choices: TOOL_CALL_CHOICES }, unset: NOT_STATED }],
+  tools: [{ keys: TOOLS_KEYS, name: FACT_NAMES.toolCalls, edit: { kind: "choice", choices: TOOL_CALL_CHOICES }, unset: NOT_STATED }],
   sampling: NONE,
   samplingDefaults: NONE,
   routeSamplingDefaults: NONE,
@@ -381,7 +388,47 @@ function statedCapabilityRow(leaf: CapabilityLeaf, value: unknown, view: Capabil
     edit: leaf.edit,
     draft: draftOf(leaf.edit, value),
     siblings: siblingsFor(leaf, view.capability),
+    ...caveatOf(leaf, view),
   };
+}
+
+// The sources that put a silence on a tools block nobody stated it on: the floor every model starts from and the endpoint posture.
+const SILENCE_ASSUMING_SOURCES: ReadonlySet<FactSource> = new Set<FactSource>(["kind-floor", "endpoint-posture"]);
+
+/** The line a row draws under its value when its value costs something the value alone does not say. */
+function caveatOf(leaf: CapabilityLeaf, view: CapabilityFactView): Pick<FactRow, "caveat"> {
+  const caveat = sameKeys(leaf.keys, TOOLS_KEYS) ? toolsCaveat(leaf, view) : undefined;
+  const capCaveat = sameKeys(leaf.keys, MAX_TOKENS_KEYS) ? maxOutputCaveat(view) : undefined;
+  const text = caveat ?? capCaveat;
+  return text === undefined ? {} : { caveat: text };
+}
+
+/** A server that goes silent when tools are attached says so, and says whether a source stated it: the endpoint floor adds
+ *  the silence to a tools block that did not carry it, so a floor's win is an assumption, not a report. */
+function toolsCaveat(leaf: CapabilityLeaf, view: CapabilityFactView): string | undefined {
+  const { capability } = view;
+  if (capability.kind !== "generation" || capability.generation.tools?.silencesProse !== true) {
+    return undefined;
+  }
+  const winner = factsUnder(view.facts, leaf.keys)[0]?.winner;
+  const stated = winner !== undefined && winner.outcome !== "estimated" && !SILENCE_ASSUMING_SOURCES.has(winner.source);
+  return CONNECTION_TOOLS_SILENCE_NOTES[stated ? "stated" : "assumed"];
+}
+
+/** A reply cap the resolver only guessed says the size a turn would run at, and a model list that was read and had no row for
+ *  the model says so. */
+function maxOutputCaveat(view: CapabilityFactView): string | undefined {
+  const { capability, facts } = view;
+  if (capability.kind !== "generation" || facts.kind !== "generation") {
+    return undefined;
+  }
+  const fact = leafAt(facts.leaves, ["output", "maxTokens"]);
+  const missed = winnerOf(fact)?.source === "kind-floor" && fact?.attempts.some((attempt) => attempt.outcome === "catalog-miss") === true;
+  const notes = [
+    isGuessed(fact) ? connectionExplainGuessedOutput(tokens(capability.generation.output.maxTokens.max)) : undefined,
+    missed ? CONNECTION_EXPLAIN_CATALOG_MISS : undefined,
+  ].filter((note): note is string => note !== undefined);
+  return notes.length === 0 ? undefined : notes.join(" ");
 }
 
 function siblingsFor(leaf: CapabilityLeaf, capability: Capability): FactRow["siblings"] {

@@ -71,14 +71,6 @@ Our capture is better than a vendor echo and it exists. Three gaps separate "we 
 
 The eleven concepts that stay outside the package — turns as content, the history fit, tool execution, the connection lifecycle, memory, the buddy's shell, the token estimate, the preset axis, plugin authoring, the embedding identity hash — each with its home and the reason it is not inference's, are in `inference-model-facts-detail.md`. So are the three that stay close by for a dependency reason: `contracts`' capability readers and grammar engine, `kit`'s display matcher, and `contract/chat.ts`'s `ToolChoice`.
 
-## Picking this up cold
-
-- **State.** Stages 0 and 1 are closed. Stage 2 holds the matrix, the register and the old column. Stage 3's port is complete in structure — floor, shell, every wire, both folds, the real door — and its test body is a COPY of the old suites, kept as the parity net, not as this package's suite.
-- **Two vendor facts a live probe settled.** 4694 was misdiagnosed: LiteRouter reports **no usage on a streamed reply**, so `null` totals and `costProvenance: "unrecorded"` are correct and the live case asserts them. Its image list now carries `dreamshaper-xl`, not `sdxl-turbo`.
-- **Next.** The authored suite a copy cannot supply: the witness table per wire, then the record's two tests, the harness's new column, and the swap. There is no local-encoder counter today, so 4686 covers two mechanisms.
-- **The decisions that bind every later choice.** 10 (the record's shape and why a leaf is a key), 14 (cut over, never stage), 15 (built beside, and exactly what that does *not* isolate), 16 (a commit may be red, a push may not; the freeze on pushing stands), 18 (no frame may be swallowed).
-- **The one test for a placement question.** Would a different model change this line? If not, it is not inference's.
-
 ## Decisions
 
 Each names its reason, so a later author can overturn it knowingly.
