@@ -1301,6 +1301,9 @@ importers:
       '@orb/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@orb/kit':
+        specifier: workspace:*
+        version: link:../kit
       fflate:
         specifier: 'catalog:'
         version: 0.8.3

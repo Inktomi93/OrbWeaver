@@ -7,24 +7,24 @@
       "ui.js": "b17ba5d6eaa91ce1daebfc19d93e25302a3cc955eee054e58c3c1eef860ac107"
     },
     "card-atlas": {
-      "main.js": "b7629b984a595758756d43b2bf311e08d32632cb48ee7c280c829c0eea1c8427",
-      "manifest.json": "b30eee2fed79d36e24597515effdaa644b9921f29f9bb732630a5cb0f0800669"
+      "main.js": "e15508176e5aa4490d22d667c64dd245d8437bf87ac8048a0d7e0f19246f0335",
+      "manifest.json": "eb815905113a005438ecd405e1d93e31ccc41e5f3baf385dc7dbdafe9b4c707f"
     },
     "draft-polish": {
       "main.js": "ffc6f850db735c80676b63aaa348f637d423de63e8ede855ad155dc738b205d3",
       "manifest.json": "eb6aa3d4ec3ec9ec62195dfde2fcb1456214c51f81c1518fb2037f586fc17413"
     },
     "keepsake-camera": {
-      "main.js": "cf2438c8a620c8644258003098a1a8b7356f38cb162a8ba86d1040213598b15f",
-      "manifest.json": "30e317b39c1b9006145beb670f1b622b8f159b9a5372ee5c3f4ff45403c9c0d8"
+      "main.js": "70ab60a6009bc360a0c007bfcd22956b88e9048f6c993e7f3386149780493e6f",
+      "manifest.json": "0c12bd9ff51ba87663cc064fccb3444f5670be7b5e3c932f315ad5d462d87f18"
     },
     "oracle-deck": {
-      "main.js": "274f6a30ed6bb46138cb875a595322c3d5208a6f8853d8709ed4a988fcadb390",
-      "manifest.json": "0b07f052dbe517d957afb422ddb539229c6e9b53613484ccd3c4514495498038"
+      "main.js": "354066a95640d9235f8dd32dddde0f4d058cbd6af135fa29514501f046376cbe",
+      "manifest.json": "a28a7b2eec2a631c542af7db5583588c6bce5822970d160ce43f0814119b430f"
     },
     "pocket-arcade": {
-      "main.js": "f88d69ec8a6a79a557ba21cc4969984d161aed053b8d4ce794315428a7b4ccf4",
-      "manifest.json": "08959eec0660cde59f0dce24cc33d83199d9a010d4635f82d05a9e4d21acb565"
+      "main.js": "0e80946689675bb336363bc44dd25a7676945f7ec516ab2643436352b7c08013",
+      "manifest.json": "0924a232b27fff70ea29046fd753935744fca17f22e68525512c28fa9bf1c575"
     },
     "research-familiar": {
       "main.js": "5b6dc8be38eaf75c3bc39b984bae09fe6ed78c6a20bbf5fc5bc6c9642f21a785",
@@ -32,12 +32,12 @@
       "ui.js": "543c8a0284e18329d01f7902eb29a6f8542c2bbef4d17e59d3ff7b714fa3a33b"
     },
     "scene-chips": {
-      "main.js": "2d2f6305e0f1eb6f576c5038ca227734ee241147d959afdfd88774da40878afb",
-      "manifest.json": "3d69b406de28aade7a2d320699f536dc8f31ad25f66f84289932ea966d4ca399"
+      "main.js": "f9b341b7879ebea18da4d4444eb89da20036a346fde4afeda35a9d67b2b035a3",
+      "manifest.json": "b45f1d6d96b57b723135975d4337499c23a6f5317c4202134c042d5b124a8f32"
     },
     "story-clocks": {
       "main.js": "6ec4b5c7b0d44138343cd678ea9e4bfe99d2cba22ab5f827bcb4fe8ec2b289a5",
-      "manifest.json": "ae064a3e2c00c18139d1447cea47c0458b5c218fed9ce8a16b02ebaeabe98270"
+      "manifest.json": "9a6c3a5a2f2be2b011819cc5abf7c797876082581af8a6174d61b3314e12ddae"
     }
   }
 }

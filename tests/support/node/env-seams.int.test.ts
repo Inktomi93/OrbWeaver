@@ -10,6 +10,7 @@ import { authConfigSchema } from "@orb/contracts/auth-config";
 import { AUTH_MODE_KEY } from "@orb/contracts/identity";
 import { ANTHROPIC_API_KEY_ENV, ANTHROPIC_BASE_URL_ENV, CLAUDE_CONFIG_DIR_ENV } from "@orb/contracts/preset";
 import type { AgentSdkSpawn } from "@orb/inference";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { APP_SECRET_ENV_KEYS, DEBUG_TOKEN_ENV } from "@orb/server/foundation/env/record";
 import { EnvRefusedError } from "@orb/server/foundation/env/refusal";
@@ -31,8 +32,6 @@ const PNG = "image/png";
 // A value every one of these keys parses, so only the door decides the outcome.
 const FORCED_PORT = "1";
 const MACHINE_NAME = "orb-seam-machine";
-const OK = 200;
-const MISDIRECTED_REQUEST = 421;
 
 test("a seam row's option is the record key boot binds by: the parse refuses a public bind the hatch does not open", async () => {
   expect(ENV_SEAMS.BIND_HOST).toMatchObject({ kind: "seam", option: "bindHost" });
@@ -50,10 +49,10 @@ test("a machine-fact row reaches the Host allowlist: the root answers to its mac
     return response.status;
   };
   await using bareMetal = await createServerHarness({ hostname: MACHINE_NAME });
-  expect(await statusFor(bareMetal)).toBe(OK);
+  expect(await statusFor(bareMetal)).toBe(HTTP_STATUS.ok);
   await using container = await createServerHarness({ hostname: MACHINE_NAME, containerMarker: true });
   expect(container.env.INSTALL_KIND).toBe("container");
-  expect(await statusFor(container)).toBe(MISDIRECTED_REQUEST);
+  expect(await statusFor(container)).toBe(HTTP_STATUS.misdirectedRequest);
 });
 
 test("a production record binds every interface, which a root refuses unless allowPublicBind says so", async () => {

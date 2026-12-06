@@ -667,7 +667,7 @@ function setUi(ctx: QuickJSContext, surface: QuickJSHandle, runtime: MembraneRun
       // A plain JSON object only — an array / scalar / null is an empty state (fail-safe: no throw). The domain
       // op caps the serialized size; the arg-budget belt already bounded the inbound bytes.
       const raw = args[1];
-      const state: Record<string, unknown> = typeof raw === "object" && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+      const state: Record<string, unknown> = isPlainObject(raw) ? raw : {};
       // THE OPTIONAL ROOM DIMENSION. ABSENT (`undefined`/`null`) ⇒ the plugin-wide row every room
       // shares — the U1 shape, unchanged, so every existing guest keeps working byte-for-byte. PRESENT ⇒ it must
       // be the ADMITTED invocation's opaque chat handle, resolved by the SAME `resolveChat` every other
@@ -953,10 +953,11 @@ function buildQuickReplyChoices(raw: unknown): readonly { readonly label: string
     return [];
   }
   return raw.map((entry) => {
-    const e = (typeof entry === "object" && entry !== null ? entry : {}) as { label?: unknown; sendText?: unknown };
+    const e: Record<string, unknown> = isPlainObject(entry) ? entry : {};
+    const { label, sendText } = e;
     return {
-      label: typeof e.label === "string" ? e.label : "",
-      sendText: typeof e.sendText === "string" ? e.sendText : "",
+      label: typeof label === "string" ? label : "",
+      sendText: typeof sendText === "string" ? sendText : "",
     };
   });
 }
@@ -985,9 +986,9 @@ function parsePreconditions(raw: unknown): readonly VariablePrecondition[] | und
 /** Project the guest-supplied `chat.requestTurn` hints to the JSON-safe `{speakerCharacterId?, guided?}` shape.
  *  Only string fields are honored; optional fields stay ABSENT (exactOptionalPropertyTypes), never `undefined`. */
 function buildTurnHints(raw: unknown): { readonly speakerCharacterId?: SandboxWireId<CharacterId>; readonly guided?: string } {
-  const p = (typeof raw === "object" && raw !== null ? raw : {}) as { speakerCharacterId?: unknown; guided?: unknown };
-  const speakerCharacterId = typeof p.speakerCharacterId === "string" ? p.speakerCharacterId : undefined;
-  const guided = typeof p.guided === "string" ? p.guided : undefined;
+  const p: Record<string, unknown> = isPlainObject(raw) ? raw : {};
+  const speakerCharacterId = typeof p["speakerCharacterId"] === "string" ? p["speakerCharacterId"] : undefined;
+  const guided = typeof p["guided"] === "string" ? p["guided"] : undefined;
   return {
     ...(speakerCharacterId !== undefined ? { speakerCharacterId } : {}),
     ...(guided !== undefined ? { guided } : {}),
@@ -1376,11 +1377,12 @@ function setDatabank(ctx: QuickJSContext, surface: QuickJSHandle, runtime: Membr
     log: runtime.log,
     marshal: runtime.marshal,
     impl: async (args, signal) => {
-      const doc = (typeof args[0] === "object" && args[0] !== null ? args[0] : {}) as { name?: unknown; text?: unknown };
-      if (typeof doc.name !== "string" || typeof doc.text !== "string") {
+      const doc = args[0];
+      const { name, text }: Record<string, unknown> = isPlainObject(doc) ? doc : {};
+      if (typeof name !== "string" || typeof text !== "string") {
         throw new Error("plugin host: databank.ingest requires { name: string, text: string }");
       }
-      return await runtime.bridge.databank.ingest({ name: doc.name, text: doc.text }, invocationLiveness(signal));
+      return await runtime.bridge.databank.ingest({ name, text }, invocationLiveness(signal));
     },
   });
   runtime.marshal.setHostProp(surface, "databank", databank);
@@ -1405,11 +1407,11 @@ function setCharacter(ctx: QuickJSContext, surface: QuickJSHandle, runtime: Memb
       const card = args[0];
       // A card is a JSON OBJECT — an array/scalar/null is not a card and is refused here rather than serialized
       // into a shape `parseCardJson` would reject downstream with a less legible error.
-      if (typeof card !== "object" || card === null || Array.isArray(card)) {
+      if (!isPlainObject(card)) {
         throw new Error("plugin host: character.ingest requires a character-card object");
       }
       // The import is a child write of this invocation, chat or not, so its events stamp one deeper.
-      return await runtime.bridge.character.ingest(card as Record<string, unknown>, runtime.currentAutomationDepth() + 1, invocationLiveness(signal));
+      return await runtime.bridge.character.ingest(card, runtime.currentAutomationDepth() + 1, invocationLiveness(signal));
     },
   });
 
@@ -1452,10 +1454,10 @@ function setCharacter(ctx: QuickJSContext, surface: QuickJSHandle, runtime: Memb
         throw new Error("plugin host: character.setCardData requires a characterId string");
       }
       const data = args[1];
-      if (typeof data !== "object" || data === null || Array.isArray(data)) {
+      if (!isPlainObject(data)) {
         throw new Error("plugin host: character.setCardData requires a data object");
       }
-      await runtime.bridge.character.setCardData(characterId, data as Record<string, unknown>, invocationLiveness(signal));
+      await runtime.bridge.character.setCardData(characterId, data, invocationLiveness(signal));
       return null;
     },
   });
@@ -1512,12 +1514,12 @@ function setCharacter(ctx: QuickJSContext, surface: QuickJSHandle, runtime: Memb
  *  What is NOT decided here: whether the schema is liftable and whether those assets exist and belong to the
  *  installer — infra holds neither the projection rule's trust boundary nor a CAS, so both are the DOMAIN's. */
 function buildQuietOptions(raw: unknown): PluginQuietOptions | undefined {
-  if (typeof raw !== "object" || raw === null) {
+  if (!isPlainObject(raw)) {
     return;
   }
-  const bag = raw as { schema?: unknown; imageAssetIds?: unknown };
-  const schema = buildQuietSchema(bag.schema);
-  const ids = Array.isArray(bag.imageAssetIds) ? bag.imageAssetIds.filter((id): id is string => typeof id === "string").slice(0, PLUGIN_QUIET_IMAGES_MAX) : [];
+  const { schema: rawSchema, imageAssetIds } = raw;
+  const schema = buildQuietSchema(rawSchema);
+  const ids = Array.isArray(imageAssetIds) ? imageAssetIds.filter((id): id is string => typeof id === "string").slice(0, PLUGIN_QUIET_IMAGES_MAX) : [];
   if (schema === undefined && ids.length === 0) {
     return;
   }
@@ -1531,17 +1533,17 @@ function buildQuietOptions(raw: unknown): PluginQuietOptions | undefined {
  *  as the guest's RAW JSON-Schema record — the domain lifts + re-projects it (D79), so no unprojected blob can
  *  reach a wire no matter what a guest writes here. */
 function buildQuietSchema(raw: unknown): PluginQuietSchema | undefined {
-  if (typeof raw !== "object" || raw === null) {
+  if (!isPlainObject(raw)) {
     return;
   }
-  const bag = raw as { name?: unknown; description?: unknown; schema?: unknown };
-  if (typeof bag.name !== "string" || typeof bag.schema !== "object" || bag.schema === null || Array.isArray(bag.schema)) {
+  const { name, description, schema } = raw;
+  if (typeof name !== "string" || !isPlainObject(schema)) {
     return;
   }
   return {
-    name: bag.name,
-    schema: bag.schema as Record<string, unknown>,
-    ...(typeof bag.description === "string" ? { description: bag.description } : {}),
+    name,
+    schema,
+    ...(typeof description === "string" ? { description } : {}),
   };
 }
 
@@ -1863,7 +1865,7 @@ function setPubsub(ctx: QuickJSContext, surface: QuickJSHandle, runtime: Membran
       // A plain JSON object only — an array/scalar/null is an empty payload (fail-safe, no throw). The domain bus
       // caps the serialized size; the arg-budget belt already bounded the inbound bytes.
       const raw = args[1];
-      const data: Record<string, unknown> = typeof raw === "object" && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+      const data: Record<string, unknown> = isPlainObject(raw) ? raw : {};
       // The emitter's own slug is stamped DOMAIN-side (the bridge closes it over from the activation manifest),
       // so a guest supplies ONLY name + data and can never publish on another plugin's `plugin:<slug>:<name>`. The
       // deliveries it opens run one deeper than this invocation, which the app checks against the command's authority,

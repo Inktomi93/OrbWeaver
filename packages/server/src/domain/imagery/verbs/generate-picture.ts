@@ -7,7 +7,7 @@
 
 import type { RoomRunAs } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
-import type { PromptSource, RoomPicture, RoomPictureParams } from "@orb/contracts/imagery";
+import type { GeneratedPicture, GeneratePictureParams, ImageryWarning, PromptSource, RoomPicture, RoomPictureParams } from "@orb/contracts/imagery";
 import { isPortraitMode } from "@orb/contracts/imagery";
 import type { GenerationCapability } from "@orb/contracts/inference";
 import { acceptsImageEdit } from "@orb/contracts/inference";
@@ -15,8 +15,8 @@ import type { ImageGenerateRequest } from "@orb/inference";
 import type { CharacterId, HostOwnedAssetId } from "@orb/kit/ids";
 import { castId } from "@orb/kit/ids";
 import { ImageryNotConfiguredError } from "../contract/errors.ts";
-import type { GeneratePictureParams } from "../contract/params.ts";
-import type { GeneratedPicture, ImageryWarning, ReuseRow } from "../contract/results.ts";
+
+import type { ReuseRow } from "../contract/results.ts";
 import type { ImageryContext, ImageryService, ResolvedGenerateImage, ResolvePrompt } from "../contract/service.ts";
 import { runGeneration } from "../persistence/generate-core.ts";
 import { findReusableGeneration } from "../persistence/queries.ts";

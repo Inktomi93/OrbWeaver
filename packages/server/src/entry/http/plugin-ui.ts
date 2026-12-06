@@ -26,13 +26,12 @@
 // exactly the transport-shaped decisions: who is asking, what the id is, and how the response is typed.
 
 import { PLUGIN_UI_ROUTE } from "@orb/contracts/plugin";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import type { Hono } from "hono";
 import type { PluginService } from "#domain/plugin";
 import type { PrincipalEnv } from "./contract/request-env.ts";
 
-const NOT_FOUND = 404;
-const UNAUTHORIZED = 401;
 const OCTET_STREAM = "application/octet-stream";
 const NOSNIFF = "nosniff";
 const ATTACHMENT = "attachment";
@@ -46,7 +45,7 @@ const pluginIdSchema = typeIdSchema(ID_PREFIX.plugin);
 /** The `domain/plugin` front-door slice this route consumes — one verb, the whole gate. */
 export interface PluginUiPort {
   /** The owned plugin's `ui.js` source, or `null` when it ships no client guest. Throws the domain's leak-free
-   *  NOT_FOUND for a plugin the caller does not own. */
+   *  HTTP_STATUS.notFound for a plugin the caller does not own. */
   readonly getUiBundle: PluginService["getUiBundle"];
 }
 
@@ -55,26 +54,26 @@ export function registerPluginUi(app: Hono<PrincipalEnv>, deps: PluginUiPort): v
   app.get(`${PLUGIN_UI_ROUTE}/:pluginId`, async (c) => {
     const principal = c.get("principal");
     if (principal === null) {
-      return c.body(null, UNAUTHORIZED);
+      return c.body(null, HTTP_STATUS.unauthorized);
     }
     // A malformed id is a 404, not a 400: "not a plugin id" and "not your plugin" must be the same answer, or
     // the shape of the refusal becomes an oracle for which ids exist.
     const parsed = pluginIdSchema.safeParse(c.req.param("pluginId"));
     if (!parsed.success) {
-      return c.body(null, NOT_FOUND);
+      return c.body(null, HTTP_STATUS.notFound);
     }
     let source: string | null;
-    // leak-free collapse — documented below: every domain refusal (foreign plugin, torn CAS entry, unparseable bundle) collapses to ONE NOT_FOUND, the same containment `blob.ts` gives a torn blob. Ends if a caller needs to distinguish those causes.
+    // leak-free collapse — documented below: every domain refusal (foreign plugin, torn CAS entry, unparseable bundle) collapses to ONE HTTP_STATUS.notFound, the same containment `blob.ts` gives a torn blob. Ends if a caller needs to distinguish those causes.
     try {
       source = await deps.getUiBundle({ caller: principal, pluginId: parsed.data });
     } catch {
-      // The domain's own refusals (leak-free NOT_FOUND for a foreign plugin, a torn CAS entry, a bundle that no
+      // The domain's own refusals (leak-free HTTP_STATUS.notFound for a foreign plugin, a torn CAS entry, a bundle that no
       // longer parses) all collapse to ONE answer here, deliberately: a caller learns nothing about which of
       // those happened, which is the same containment `blob.ts` gives a torn blob.
-      return c.body(null, NOT_FOUND);
+      return c.body(null, HTTP_STATUS.notFound);
     }
     if (source === null) {
-      return c.body(null, NOT_FOUND);
+      return c.body(null, HTTP_STATUS.notFound);
     }
     // TextEncoder rather than a string body: the length header must be the BYTE count, and a UTF-8 source with
     // any non-ASCII character has more bytes than code units.

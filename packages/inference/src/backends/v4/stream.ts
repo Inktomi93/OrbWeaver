@@ -27,6 +27,7 @@ import type { ChatReasoningPart, ChatSource } from "@orb/contracts/chat";
 import { toolCallIdSchema } from "@orb/contracts/chat";
 import type { ProviderGenerationId } from "@orb/contracts/inference";
 import { providerGenerationIdSchema } from "@orb/contracts/inference";
+import { HTTP_STATUS_CLASS, HTTP_STATUS_MAX } from "@orb/kit/http-status";
 import type { JsonValue } from "@orb/kit/json";
 import { jsonValueSchema } from "@orb/kit/json";
 import { z } from "zod";
@@ -37,9 +38,7 @@ import { BASE64, CONTENT_FILTER_FINISH, PART_PROVENANCE_KEY, PROVIDER_OPTIONS_KE
 import { classifyHttpStatus } from "../http/error-classify.ts";
 
 /** An OpenAI-compatible error frame's payload (NanoGPT's Error Handling page: `{status, message, code}`). */
-const HTTP_ERROR_FLOOR = 400;
-const HTTP_ERROR_CEILING = 599;
-const errorPartStatusSchema = z.looseObject({ status: z.number().int().min(HTTP_ERROR_FLOOR).max(HTTP_ERROR_CEILING) });
+const errorPartStatusSchema = z.looseObject({ status: z.number().int().min(HTTP_STATUS_CLASS.clientError).max(HTTP_STATUS_MAX) });
 
 /** `@ai-sdk/openai-compatible@3.0.75`'s chat `flush` raises this as an ERROR part when the body closed before
  *  any chunk carried a `finish_reason` — `new InvalidResponseDataError({ data: void 0, message: … })` (its

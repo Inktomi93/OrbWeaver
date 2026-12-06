@@ -32,6 +32,7 @@ import type { Stats } from "node:fs";
 import { readFileSync, statSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import process from "node:process";
+import { errnoCode } from "@orb/kit/guards";
 import { parseJsonText } from "@orb/kit/json";
 import type { GitRefFiles, ReleaseChannel, VersionIdentity, VersionStamp } from "@orb/kit/version-identity";
 import {
@@ -46,7 +47,6 @@ import {
   versionStampSchema,
 } from "@orb/kit/version-identity";
 import { z } from "zod";
-import { errnoCode } from "#primitives/errno";
 
 /** The stamp the image build writes beside the runtime file set, relative to the process root. */
 const VERSION_STAMP_FILE = "version.json";

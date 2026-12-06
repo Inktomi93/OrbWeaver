@@ -11,9 +11,7 @@ import { readAppearanceMessageSnapshots } from "./appearance-message-registry.ts
 const MESSAGE_ID = typeIdSchema(ID_PREFIX.message);
 
 function nestedValue(value: unknown, path: string): unknown {
-  return path
-    .split(".")
-    .reduce<unknown>((current, part) => (typeof current === "object" && current !== null ? (current as Record<string, unknown>)[part] : undefined), value);
+  return path.split(".").reduce<unknown>((current, part) => (typeof current === "object" && current !== null ? Reflect.get(current, part) : undefined), value);
 }
 
 function domObservableSamples(observable: Exclude<AppearanceCarrierObservable, { readonly kind: "message-prop" }>): readonly unknown[] {

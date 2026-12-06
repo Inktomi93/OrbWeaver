@@ -25,6 +25,7 @@
 //      the stored value (a nested `depth_prompt` staying inert data, never a promoted column) is the serde tier's
 //      wall (`primitives/serde/card`), unchanged by this write — the value lands in the residual bag verbatim.
 
+import type { PluginCardDataHit, PluginCardDataLookup, PluginCardDataRead, PluginCardDataTarget, PluginCardDataWrite } from "@orb/contracts/character";
 import { PLUGIN_CARD_DATA_FIND_MAX, pluginCardStateKey } from "@orb/contracts/plugin";
 import { characters } from "@orb/db";
 import type { DatabaseHandle } from "@orb/db/wiring";
@@ -32,8 +33,6 @@ import { databaseForOwner } from "@orb/db/wiring-owner";
 import type { CharacterId } from "@orb/kit/ids";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
-import type { PluginCardDataLookup, PluginCardDataTarget } from "../contract/params.ts";
-import type { PluginCardDataHit, PluginCardDataRead, PluginCardDataWrite } from "../contract/results.ts";
 
 const cardStateSchema = z.record(z.string(), z.unknown());
 

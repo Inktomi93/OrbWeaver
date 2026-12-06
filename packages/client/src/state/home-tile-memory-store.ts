@@ -29,7 +29,7 @@ function migrate(persisted: unknown): HomeTileMemoryState {
   if (!isPlainObject(persisted)) {
     return DEFAULT_STATE;
   }
-  const blob = persisted as { hidden?: unknown; regions?: unknown; footPaired?: unknown };
+  const blob: { readonly hidden?: unknown; readonly regions?: unknown; readonly footPaired?: unknown } = persisted;
   const hidden = Array.isArray(blob.hidden) ? blob.hidden.filter((id): id is string => typeof id === "string") : [];
   const regions = isPlainObject(blob.regions)
     ? Object.fromEntries(Object.entries(blob.regions).filter((entry): entry is [string, HomeTileRegion] => isRegion(entry[1])))

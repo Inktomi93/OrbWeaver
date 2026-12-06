@@ -26,6 +26,7 @@ import { ST_EXPORT_DRY_RUN_QUERY, ST_EXPORT_FORMAT } from "@orb/contracts/import
 import type { ExportPersonaOp, ListPersonasOp } from "@orb/contracts/persona";
 import type { PortabilityRegistry, PortableExportNote, PortableExportReport, PortableFile, PortableKind } from "@orb/contracts/portability";
 import { PORTABILITY_ROUTES, PORTABLE_EXPORT_REPORT_FILE, PORTABLE_KINDS, WHOLE_LIBRARY_ONLY_KINDS } from "@orb/contracts/portability";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { UserId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import type { Hono } from "hono";
@@ -37,10 +38,6 @@ import { packZip, ZIP_WRITE_LIMITS } from "#infra/storage";
 import { isStoredConfigUnreadable, refuseExportNote } from "#primitives/stored-config";
 import type { PrincipalEnv } from "./contract/request-env.ts";
 
-const NOT_FOUND = 404;
-const UNAUTHORIZED = 401;
-const BAD_REQUEST = 400;
-const CONFLICT = 409;
 const PNG_MIME = "image/png";
 const JSONL_MIME = "application/x-ndjson";
 const TXT_MIME = "text/plain; charset=utf-8";
@@ -248,7 +245,7 @@ async function* heldZip(files: AsyncIterable<ZipEntry>, release: () => void): As
 async function serveStProfile(deps: ExportDeps, holds: ExportHolds, principal: Principal, dryRun: boolean): Promise<Response> {
   const release = holds.take(principal.userId);
   if (release === null) {
-    return new Response(null, { status: CONFLICT });
+    return new Response(null, { status: HTTP_STATUS.conflict });
   }
   const source = stProfileSource(deps, principal);
   if (dryRun) {
@@ -265,7 +262,7 @@ async function serveStProfile(deps: ExportDeps, holds: ExportHolds, principal: P
 async function serveLibraryDryRun(deps: ExportDeps, holds: ExportHolds, principal: Principal, kinds: ReadonlySet<PortableKind> | null): Promise<Response> {
   const release = holds.take(principal.userId);
   if (release === null) {
-    return new Response(null, { status: CONFLICT });
+    return new Response(null, { status: HTTP_STATUS.conflict });
   }
   try {
     return Response.json(await libraryDryRun(deps.registry, kinds, principal.userId), { headers: DRY_RUN_HEADERS });
@@ -297,12 +294,12 @@ async function serveCard(exporter: ExportDeps["export"], params: Omit<Parameters
     card = await exporter.exportCharacter({ ...params, note: refuseExportNote });
   } catch (err) {
     if (isStoredConfigUnreadable(err)) {
-      return Response.json({ error: err.message, code: err.code }, { status: CONFLICT });
+      return Response.json({ error: err.message, code: err.code }, { status: HTTP_STATUS.conflict });
     }
     throw err;
   }
   if (card === null) {
-    return new Response(null, { status: NOT_FOUND });
+    return new Response(null, { status: HTTP_STATUS.notFound });
   }
   return serveDownload(card.bytes, params.format === "json" ? JSON_MIME : PNG_MIME, card.filename);
 }
@@ -317,18 +314,18 @@ export function registerExport(app: Hono<PrincipalEnv>, deps: ExportDeps): void 
   app.get(PORTABILITY_ROUTES.exportCharacter, async (c) => {
     const principal = c.get("principal");
     if (principal === null) {
-      return c.body(null, UNAUTHORIZED);
+      return c.body(null, HTTP_STATUS.unauthorized);
     }
     // O-5: the format axis the chat door already had. Absent ⇒ png (the ST-parity card).
     const formatRaw = c.req.query(FORMAT_QUERY);
     if (formatRaw !== undefined && !CARD_FORMATS.has(formatRaw)) {
-      return c.json({ error: `invalid "${FORMAT_QUERY}" — expected png or json` }, BAD_REQUEST);
+      return c.json({ error: `invalid "${FORMAT_QUERY}" — expected png or json` }, HTTP_STATUS.badRequest);
     }
     const format = formatRaw as ExportCardFormat | undefined;
     // An id that does not parse names no character, so it answers the same 404 as a foreign one.
     const characterId = typeIdSchema(ID_PREFIX.character).safeParse(c.req.param("characterId")).data;
     if (characterId === undefined) {
-      return c.body(null, NOT_FOUND);
+      return c.body(null, HTTP_STATUS.notFound);
     }
     return await serveCard(deps.export, { principal, characterId, format });
   });
@@ -336,26 +333,26 @@ export function registerExport(app: Hono<PrincipalEnv>, deps: ExportDeps): void 
   app.get(PORTABILITY_ROUTES.exportChat, async (c) => {
     const principal = c.get("principal");
     if (principal === null) {
-      return c.body(null, UNAUTHORIZED);
+      return c.body(null, HTTP_STATUS.unauthorized);
     }
     const formatRaw = c.req.query(FORMAT_QUERY);
     if (formatRaw !== undefined && formatRaw !== CHAT_FORMAT_ORB && !CHAT_FORMATS.has(formatRaw)) {
-      return c.json({ error: `invalid "${FORMAT_QUERY}" — expected jsonl, txt or orb` }, BAD_REQUEST);
+      return c.json({ error: `invalid "${FORMAT_QUERY}" — expected jsonl, txt or orb` }, HTTP_STATUS.badRequest);
     }
     const chatId = typeIdSchema(ID_PREFIX.chat).safeParse(c.req.param("chatId")).data;
     if (chatId === undefined) {
-      return c.body(null, NOT_FOUND);
+      return c.body(null, HTTP_STATUS.notFound);
     }
     if (formatRaw === CHAT_FORMAT_ORB) {
       // The FIDELITY container — the whole room (injections, the tag overlay, room overrides, the
       // variable/macro picks, the rpg campaign), not the ST interchange's message subset.
       const bundle = await deps.export.exportChatBundle({ principal, chatId });
-      return bundle === null ? c.body(null, NOT_FOUND) : serveDownload(bundle.bytes, ORB_BUNDLE_MIME, bundle.filename);
+      return bundle === null ? c.body(null, HTTP_STATUS.notFound) : serveDownload(bundle.bytes, ORB_BUNDLE_MIME, bundle.filename);
     }
     const format = formatRaw as ExportChatFormat | undefined;
     const transcript = await deps.export.exportChat({ principal, chatId, format });
     if (transcript === null) {
-      return c.body(null, NOT_FOUND);
+      return c.body(null, HTTP_STATUS.notFound);
     }
     return serveDownload(transcript.text, transcriptMime(format), transcript.filename);
   });
@@ -363,11 +360,11 @@ export function registerExport(app: Hono<PrincipalEnv>, deps: ExportDeps): void 
   app.get(PORTABILITY_ROUTES.exportLibrary, async (c) => {
     const principal = c.get("principal");
     if (principal === null) {
-      return c.body(null, UNAUTHORIZED);
+      return c.body(null, HTTP_STATUS.unauthorized);
     }
     const request = parseLibraryRequest(c.req.query(FORMAT_QUERY), c.req.query(KINDS_QUERY), c.req.query(ST_EXPORT_DRY_RUN_QUERY));
     if ("error" in request) {
-      return c.json({ error: request.error }, BAD_REQUEST);
+      return c.json({ error: request.error }, HTTP_STATUS.badRequest);
     }
     // Hono answers a HEAD by running this GET handler and dropping its body uncancelled: a stream built here would never
     // end, and a SillyTavern export's hold would stay taken until restart. A HEAD stops before the hold and the stream.

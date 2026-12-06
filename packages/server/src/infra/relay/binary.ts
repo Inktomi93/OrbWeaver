@@ -8,7 +8,7 @@ import { chmod, lstat, mkdir, open, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { RelayBinaryRefusal } from "@orb/contracts/identity";
 import { DomainOperationError } from "@orb/kit/errors";
-import { isMissingFile } from "#primitives/errno";
+import { isMissingFile } from "@orb/kit/guards";
 import type {
   CloudflaredAsset,
   CloudflaredBinary,

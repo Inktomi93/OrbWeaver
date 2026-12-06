@@ -24,9 +24,10 @@
 //   unaffected). ESCALATION, if such a bank ever exists: give embeddings a PHASE-FACTS read of its own so the
 //   predicate never leaves SQL — never a `vector-scope-derived` allowlist row for databank.
 
+import type { ListDocumentsResult } from "@orb/contracts/databank";
 import { DATABANK_LIST_DEFAULT_LIMIT } from "@orb/contracts/databank";
 import type { DocumentListFilter, ListDocumentsParams } from "../contract/params.ts";
-import type { ListDocumentsResult } from "../contract/results.ts";
+
 import type { DatabankContext, DatabankService } from "../contract/service.ts";
 import { countOwnedDocuments, listOwnedMeta, toDocumentView } from "../persistence/queries.ts";
 import { activeSpaceModel } from "../substrate/active-space.ts";

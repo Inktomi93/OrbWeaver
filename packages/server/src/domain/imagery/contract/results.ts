@@ -35,5 +35,3 @@ export interface GenerationOutcome {
   readonly images: readonly GeneratedPictureImage[];
   readonly warnings: readonly ImageryWarning[];
 }
-
-export type { ExtractedPrompt, GeneratedPicture, GeneratedPictureImage, GenerationProvenance, ImageryWarning } from "@orb/contracts/imagery";

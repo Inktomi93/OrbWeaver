@@ -3,10 +3,10 @@
 // in-process fire-and-forget for v1 (assumes single-replica); enforceMagic is the upload boundary's defense
 // — the route passes true, trusted non-HTTP callers omit it.
 
-import type { AssetKind } from "@orb/contracts/assets";
+import type { AssetKind, StoreParams } from "@orb/contracts/assets";
 import { ASSET_UPLOAD_REFUSAL_CODES, EMBEDDABLE_ASSET_KINDS } from "@orb/contracts/assets";
 import { DomainOperationError } from "@orb/kit/errors";
-import type { StoreParams } from "../contract/params.ts";
+
 import type { AssetsContext, AssetsService } from "../contract/service.ts";
 import { storeBlob } from "../persistence/queries.ts";
 import { exceedsAssetCap } from "../substrate/cap.ts";

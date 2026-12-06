@@ -18,6 +18,9 @@ const LANDING_HOST = "landing.test";
 const SECRET = "query-and-header-secret";
 const LOG_SCAN_LIMIT = 2000;
 const SECURITY_EVENT = "egress_blocked";
+const UNRESOLVED_EVENT = "egress_unresolved";
+const DEAD_HOST = "nowhere.test";
+const DEAD_PORT = 8080;
 
 const securityRecordSchema = z.looseObject({ security: z.literal(true), event: z.literal(SECURITY_EVENT), hostname: z.string(), address: z.string() });
 
@@ -40,6 +43,16 @@ function multiUserRoot(script: ReadonlyMap<string, readonly string[]>): Promise<
     env: { [AUTH_MODE_KEY]: "local", [AUTH_FALLBACK_KEY]: "deny" },
     networkExecution: { fetch: systemFetch, resolver: scriptedResolver(script) },
   });
+}
+
+const hostEventSchema = z.looseObject({ event: z.string(), hostname: z.string(), security: z.boolean().optional() });
+
+/** Every log record that names `host`, whatever its event. */
+function hostEvents(root: ServerTestHarness, host: string): z.infer<typeof hostEventSchema>[] {
+  return root.observability
+    .logLines(LOG_SCAN_LIMIT)
+    .map((line) => hostEventSchema.safeParse(JSON.parse(line)))
+    .flatMap((parsed) => (parsed.success && parsed.data.hostname === host ? [parsed.data] : []));
 }
 
 function securityRecords(root: ServerTestHarness): z.infer<typeof securityRecordSchema>[] {
@@ -116,4 +129,19 @@ test("a redirect from an admitted endpoint to a name that resolves private is re
   expect(root.observability.logLines(LOG_SCAN_LIMIT).filter((line) => line.includes(SECRET))).toEqual([]);
   // The admitted first hop is the positive control: the same connector dialled it.
   expect(received).toEqual(["first /start"]);
+});
+
+test("a name that does not resolve writes one network line and no security record", async () => {
+  await using root = await multiUserRoot(new Map());
+  const outcome = await root.app.egress.configuredEndpointFetch(`http://${DEAD_HOST}:${String(DEAD_PORT)}/v1/models`).then(
+    (response) => new Error(`answered ${String(response.status)}`),
+    (rejection: unknown) => rejection,
+  );
+
+  expect(isRecordedEgressBlock(outcome)).toBe(true);
+  const blocked = outcome instanceof Error && !(outcome instanceof EgressBlockedError) ? outcome.cause : outcome;
+  expect(blocked).toMatchObject({ reason: "unresolvable" });
+  const events = hostEvents(root, DEAD_HOST);
+  expect(events).toEqual([expect.objectContaining({ event: UNRESOLVED_EVENT, hostname: DEAD_HOST })]);
+  expect(events.filter(({ security }) => security === true)).toEqual([]);
 });

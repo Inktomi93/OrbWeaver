@@ -11,6 +11,7 @@ import type {
   CharacterListSort,
   CharacterSummary,
   CharacterTagGroupCensus,
+  SnapshotSummary,
   StoredCardBlob,
 } from "@orb/contracts/character";
 import {
@@ -40,7 +41,6 @@ import { z } from "zod";
 import { addSpanEvent } from "#foundation/observability";
 import { AssetNotFoundError } from "../contract/errors.ts";
 import type { CharacterListFilter, StampImportIdentityParams } from "../contract/params.ts";
-import type { SnapshotSummary } from "../contract/results.ts";
 
 const LIMIT_ONE = 1;
 

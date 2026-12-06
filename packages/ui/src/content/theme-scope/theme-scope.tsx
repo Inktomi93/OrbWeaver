@@ -102,7 +102,7 @@ export function ThemeScope({ tokens, children, box, className, density, ambientB
   // property, so neither may enter `vars`; both are emitted ONLY where the clamp decided they are owned
   // (`ClampedTheme.color` states the gate), so an ink-only scope stays byte-identical.
   const style: CSSProperties = {
-    ...(clamped.vars as CSSProperties),
+    ...clamped.vars,
     ...(clamped.colorScheme === undefined ? {} : { colorScheme: clamped.colorScheme }),
     ...(clamped.color === undefined ? {} : { color: clamped.color }),
   };

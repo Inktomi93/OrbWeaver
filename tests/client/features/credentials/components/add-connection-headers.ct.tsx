@@ -4,6 +4,7 @@
 // connection keeps them as its transport headers. A headerless draft is refused by that same server, so the list a
 // person sees is the proof the header rode the read.
 import { providerDisplayLabel } from "@orb/contracts/inference";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createServerHarness } from "@orb/testkit/node/composed";
@@ -40,8 +41,6 @@ const GATEWAY_MODEL = "vendor/gated-model";
 const TOKEN_HEADER = "X-Gateway-Token";
 const TOKEN = "synthetic-gateway-token";
 const PUBLIC_ADDRESS = "93.184.215.14";
-const HTTP_UNAUTHORIZED = 401;
-const HTTP_NOT_FOUND = 404;
 const EXTRA_HEADERS_NAME = "Extra headers";
 
 /** The gateway: it lists its model only for a request that carries its token, and records which requests did. */
@@ -53,10 +52,10 @@ function gatewayServers(seen: { readonly listed: boolean[] }): typeof fetch {
       const carried = request.headers.get(TOKEN_HEADER) === TOKEN;
       seen.listed.push(carried);
       return Promise.resolve(
-        carried ? Response.json({ object: "list", data: [{ id: GATEWAY_MODEL, object: "model" }] }) : new Response("{}", { status: HTTP_UNAUTHORIZED }),
+        carried ? Response.json({ object: "list", data: [{ id: GATEWAY_MODEL, object: "model" }] }) : new Response("{}", { status: HTTP_STATUS.unauthorized }),
       );
     }
-    return Promise.resolve(new Response("{}", { status: HTTP_NOT_FOUND }));
+    return Promise.resolve(new Response("{}", { status: HTTP_STATUS.notFound }));
   };
 }
 

@@ -7,7 +7,7 @@ import type { BuddyTraceRead } from "@orb/contracts/buddy";
 import type { WorkloadId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { trpcErrorMessage } from "#lib";
-import type { OrbBuddyTraceReader, OrbBuddyTraceResult } from "#src/lib/agent-bridge.ts";
+import type { OrbBuddyTraceReader, OrbBuddyTraceResult } from "#src/lib/agent-bridge-handles.ts";
 
 /** The one read this bridge consumes. Keeping the port narrow lets a focused test prove the bridge without
  *  fabricating the rest of AppRouter. */

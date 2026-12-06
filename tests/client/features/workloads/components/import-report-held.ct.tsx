@@ -7,6 +7,7 @@ import { CHARA_CARD_V2_SPEC, createCharacterSchema } from "@orb/contracts/charac
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
 import { exportCharacterPath, PORTABILITY_ROUTES } from "@orb/contracts/portability";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { routeAuthConfig, routeOrbSocket, routeToServer, routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createServerHarness, WORKLOAD_DEADLINE_MS } from "@orb/testkit/node/composed";
@@ -20,7 +21,6 @@ const ROOT_OPTIONS = {
   physicalPeer: () => "127.0.0.1",
   startJobs: false,
 } as const;
-const HTTP_OK = 200;
 const HELD_FILE = "harbor-keeper.png";
 const NEW_FILE = "lamp-warden.json";
 const NEW_CARD = {
@@ -44,7 +44,7 @@ for (const held of [true, false]) {
       input: createCharacterSchema.parse({ handle: "harbor-keeper", name: "Harbor Keeper", description: "Keeps the light." }),
     });
     const exported = await root.http.request(exportCharacterPath(character.id));
-    expect(exported.status).toBe(HTTP_OK);
+    expect(exported.status).toBe(HTTP_STATUS.ok);
     const file = held ? { name: HELD_FILE, mimeType: "image/png", buffer: Buffer.from(await exported.arrayBuffer()) } : NEW_CARD;
     await routeAuthConfig(page, corpus.auth.signedInConfig);
     await routeTrpc(page, {

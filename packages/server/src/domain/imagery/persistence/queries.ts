@@ -4,7 +4,7 @@
 // Ownership is NOT a column on this table (D20) — it DERIVES via `asset_id → assets.ownerId`; the reuse
 // lookup + the provenance read both JOIN `assets` and gate on `ownerId` (no cross-owner leak, no ownerId dup).
 
-import type { PromptTemplateMode } from "@orb/contracts/imagery";
+import type { GenerationProvenance, PromptTemplateMode } from "@orb/contracts/imagery";
 import type { GenerationUsage, ProviderId } from "@orb/contracts/inference";
 import { costDetailsSchema, responseCacheSchema, tokenDetailsSchema } from "@orb/contracts/inference";
 import type { Db } from "@orb/db";
@@ -12,7 +12,7 @@ import { assets, imageryGenerations } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
 import type { AssetId, CharacterId, ChatId, ImageryCallId, ImageryGenerationId, ModelId, UserConnectionId, UserId } from "@orb/kit/ids";
 import { and, desc, eq, gte } from "drizzle-orm";
-import type { GenerationProvenance, ReuseRow } from "../contract/results.ts";
+import type { ReuseRow } from "../contract/results.ts";
 
 interface InsertGenerationInput {
   readonly id: ImageryGenerationId;

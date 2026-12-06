@@ -9,6 +9,7 @@
 import type { InlineServedMime, VariantKind } from "@orb/contracts/assets";
 import { BLOB_ROUTE, INLINE_SERVED_MIMES, variantKindSchema } from "@orb/contracts/assets";
 import type { Principal } from "@orb/contracts/identity";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { sniffMime } from "@orb/kit/image-sniff";
 import type { Hono } from "hono";
 import type { AssetsService } from "#domain/assets";
@@ -20,9 +21,6 @@ import type { PrincipalEnv } from "./contract/request-env.ts";
 
 /** The assets slice this registrar consumes, derived from the service rather than restated. */
 export type BlobAssetsPort = Pick<AssetsService, "getMetadata" | "resolveVariant">;
-
-const NOT_FOUND = 404;
-const UNAUTHORIZED = 401;
 const WEBP_MIME = "image/webp";
 // Per-user cache: the response is scoped to one owner's session, immutable by content-address.
 const CACHE_CONTROL = "private, immutable";
@@ -60,7 +58,7 @@ export function registerBlob(app: Hono<PrincipalEnv>, deps: BlobDeps): void {
   app.get(`${BLOB_ROUTE}/:hash`, async (c) => {
     const principal = c.get("principal");
     if (principal === null) {
-      return c.body(null, UNAUTHORIZED);
+      return c.body(null, HTTP_STATUS.unauthorized);
     }
     const hash = c.req.param("hash");
 
@@ -82,13 +80,13 @@ export function registerBlob(app: Hono<PrincipalEnv>, deps: BlobDeps): void {
 async function serveOriginal(deps: BlobDeps, principal: Principal, hash: string): Promise<Response> {
   const meta = await deps.assets.getMetadata({ principal, hash });
   if (meta === undefined) {
-    return new Response(null, { status: NOT_FOUND });
+    return new Response(null, { status: HTTP_STATUS.notFound });
   }
   // meta.ownerId is set when the asset belongs to a co-participant (roster-avatar exception); on the
   // normal path it is absent and the caller IS the owner.
   const casOwnerId = meta.ownerId ?? principal.userId;
   const bytes = await readTornAsMiss(deps.logger, { ownerId: casOwnerId, hash }, () => deps.cas.read(casOwnerId, hash));
-  return bytes === null ? new Response(null, { status: NOT_FOUND }) : serveBytes(bytes, meta.mime);
+  return bytes === null ? new Response(null, { status: HTTP_STATUS.notFound }) : serveBytes(bytes, meta.mime);
 }
 
 /** Parse the `?v=` variant-kind query value. Omitted ⇒ the `icon` floor; present-but-invalid ⇒
@@ -115,7 +113,7 @@ async function serveVariant(
   const width = Number(widthRaw);
   const kind = parseVariantKind(kindRaw);
   if (!Number.isInteger(width) || width <= 0 || kind === undefined) {
-    return new Response(null, { status: NOT_FOUND });
+    return new Response(null, { status: HTTP_STATUS.notFound });
   }
   let variant: Uint8Array | undefined;
   try {
@@ -125,7 +123,7 @@ async function serveVariant(
     return serveOriginal(deps, principal, hash);
   }
   if (variant === undefined) {
-    return new Response(null, { status: NOT_FOUND });
+    return new Response(null, { status: HTTP_STATUS.notFound });
   }
   // The resolver RE-ENCODES a static original to webp but serves an ANIMATED gif/apng/webp original VERBATIM
   // (sharp's webp encoder drops animation). Sniff the bytes actually being served so an animated gif isn't

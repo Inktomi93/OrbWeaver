@@ -17,6 +17,8 @@ export const SETTINGS_OP_CODES = {
   unsafeCss: "unsafe_css",
   /** A section patch wrote an id pointer that is not a valid id of its family; nothing is written. */
   malformedPointer: "settings_malformed_pointer",
+  /** A settings write merged into a blob the settings schema rejects; nothing is written and the stored blob is kept. */
+  mergeRejected: "settings_merge_rejected",
   /** A settings write found the EXISTING stored blob unreadable and refused rather than overwrite it with
    *  the degraded default the read seam hands out (the silent whole-blob wipe class). The row is
    *  left exactly as it was; the failure reason rides the message. Thrown by `#primitives/stored-config`, which

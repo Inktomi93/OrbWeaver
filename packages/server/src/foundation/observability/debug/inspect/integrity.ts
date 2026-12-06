@@ -8,8 +8,6 @@ import type { IntegrityReport } from "#src/foundation/observability/contract/ins
 import type { Logger } from "#src/foundation/observability/contract/logging.ts";
 import { getLog } from "#src/foundation/observability/logger.ts";
 
-export type { IntegrityReport } from "#src/foundation/observability/contract/inspect.ts";
-
 /** Run both integrity pragmas; a finding warns through the request's logger or else the root's `base`. */
 export async function integrityProbe(db: ReadOnlyDb, base: Logger): Promise<IntegrityReport> {
   const fk = await db

@@ -17,13 +17,13 @@
 // own prose said a seam row "becomes POSSIBLE only once a corpus-recompute event exists (then these entries
 // go stale-RED and get deleted, which is the point)". This is that event.
 
-import type { AnalyticsResult } from "@orb/contracts/discovery";
+import type { AnalyticsResult, DistillStats } from "@orb/contracts/discovery";
 import { computeThemesWorkloadParams, findDuplicatesWorkloadParams } from "@orb/contracts/discovery";
 import type { ModelCallCount, WorkloadKind, WorkloadRunContext } from "@orb/contracts/workloads";
 import { emptyWorkloadParams, requireWorkloadFunder } from "@orb/contracts/workloads";
 import type { UserId } from "@orb/kit/ids";
 import type { WorkloadContribution } from "#domain/workloads";
-import type { DistillStats } from "./contract/results.ts";
+
 import type { DiscoveryWorkloadDeps } from "./contract/service.ts";
 
 /** The cluster count when neither the run nor the triggering user's settings supply a `k`. */

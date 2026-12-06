@@ -8,6 +8,7 @@
 // (default 8788), not through the vite dev proxy.
 import process from "node:process";
 import { errorMessage } from "@orb/kit/error-message";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { DEBUG_TOKEN_ENV } from "@orb/server/foundation/env/record";
 import type { RequestTrace } from "@orb/server/foundation/observability";
 import { refuseDirectInvocation } from "../../floor/cli/entrypoint.ts";
@@ -24,8 +25,6 @@ const PORT = processEnvValue(PORT_ENV) ?? String(DEV_PORTS.server);
 const HOST = processEnvValue("TRACE_TAIL_HOST") ?? `http://127.0.0.1:${PORT}`;
 const DEFAULT_INTERVAL_MS = 2000;
 const LIST_LIMIT = 200;
-const HTTP_UNAUTHORIZED = 401;
-const HTTP_NOT_FOUND = 404;
 const INTERVAL_MS = Number(processEnvValue("TRACE_TAIL_INTERVAL_MS") ?? DEFAULT_INTERVAL_MS);
 
 /** Send the token header only when we actually hold a token (headerless is valid in dev). */
@@ -42,10 +41,10 @@ const seen = new Set<string>();
 let firstPoll = true;
 
 function explainStatus(status: number): string {
-  if (status === HTTP_UNAUTHORIZED) {
+  if (status === HTTP_STATUS.unauthorized) {
     return "401 — token mismatch; pass --token=… or export DEBUG_TOKEN (an owner session cookie also passes)";
   }
-  if (status === HTTP_NOT_FOUND) {
+  if (status === HTTP_STATUS.notFound) {
     return "404 — debug API disabled: server has no DEBUG_TOKEN set AND no owner session reached it";
   }
   return `HTTP ${status}`;

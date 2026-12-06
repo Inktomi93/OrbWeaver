@@ -6,6 +6,7 @@
 import { profileZipRefusalSchema, ST_SETTINGS_FILE, TREE_DRY_RUN_FIELD, TREE_DRY_RUN_VALUE } from "@orb/contracts/import";
 import { PORTABILITY_ROUTES } from "@orb/contracts/portability";
 import { IMPORT_TREE_MAX_FILE_BYTES, IMPORT_TREE_MAX_TOTAL_BYTES } from "@orb/contracts/uploads";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { strToU8, zipSync } from "fflate";
@@ -15,8 +16,6 @@ import { harness, settings, stagedEntries } from "./_st-tree-door.ts";
 // fflate derives the DOS date from local time; a fixed mid-year UTC stamp keeps the archive deterministic.
 const ZIP_MTIME = new Date("2025-07-01T12:00:00Z");
 const PROFILE = "default-user/";
-const ACCEPTED = 202;
-const TOO_LARGE = 413;
 // Each entry sits at the per-file cap, and one more than the total holds whole puts the inflated sum past the total.
 const SHARED_ENTRIES = Math.floor(IMPORT_TREE_MAX_TOTAL_BYTES / IMPORT_TREE_MAX_FILE_BYTES) + 1;
 
@@ -85,11 +84,11 @@ test("entries that share one compressed stream are capped by what they inflate t
 
   const response = await postDryRun(root, amplified);
   const { reason, error } = profileZipRefusalSchema.parse(await response.json());
-  expect({ status: response.status, reason }).toEqual({ status: TOO_LARGE, reason: "too-large" });
+  expect({ status: response.status, reason }).toEqual({ status: HTTP_STATUS.contentTooLarge, reason: "too-large" });
   expect(error).toContain(String(IMPORT_TREE_MAX_TOTAL_BYTES));
   expect(await stagedEntries(root)).toEqual([]);
   expect(await root.services.workloads.list({ caller: await root.principalFor(root.ownerId) })).toEqual([]);
 
   // The control: the same zip before its entries overlap is admitted.
-  expect((await postDryRun(root, honest)).status).toBe(ACCEPTED);
+  expect((await postDryRun(root, honest)).status).toBe(HTTP_STATUS.accepted);
 });

@@ -5,15 +5,13 @@
 // @subject packages/server/src/domain/connection/substrate/embed-space.ts
 
 import { userCredentials } from "@orb/db";
+import { CREDENTIALS_OP_CODES } from "@orb/server/domain/credentials";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import { eq } from "drizzle-orm";
 
 // Any 32-byte key turns on per-user credential storage, so the encoder can carry a key its resolve must open.
 const SECRET_BOX_KEY = Buffer.alloc(32, 7);
-// The credentials domain's typed decrypt failure, named as it crosses into this domain; the connection tests may not
-// import that domain.
-const DECRYPT_FAILURE = "CredentialsDecryptError";
 const FOREIGN_TAG = Buffer.alloc(16, 9).toString("base64");
 
 test("a stored key that no longer decrypts fails a space-moving write instead of reading as no space", async () => {
@@ -39,7 +37,7 @@ test("a stored key that no longer decrypts fails a space-moving write instead of
 
   await root.db.update(userCredentials).set({ tag: FOREIGN_TAG }).where(eq(userCredentials.id, credential.id));
   await expect(root.services.connection.update({ principal, connectionId: encoder.id, patch: { model: "fault-encoder-again" } })).rejects.toMatchObject({
-    name: DECRYPT_FAILURE,
+    code: CREDENTIALS_OP_CODES.decryptFailed,
   });
   expect((await root.services.connection.get({ principal, connectionId: encoder.id })).model).toBe("fault-encoder-moved");
 });

@@ -1,5 +1,6 @@
 // @subject packages/server/src/domain/chat/verbs/turn.ts
 // Native finish reasons and saved settings distinguish in-place continuation, reroll precedence and bounded spend.
+import type { ChatBusEvent } from "@orb/contracts/chat";
 import type { UserSettings } from "@orb/contracts/settings";
 import { messageVariants } from "@orb/db";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
@@ -247,44 +248,93 @@ const COMPARE: Record<(typeof COMPARISONS)[number], (content: string | undefined
 
 const CUT_REPLY = "the thought was";
 const CONTINUATION = " finished at last";
-const FOLLOWUP_FAULT = "controlled auto-continue commit fault";
+const SHORT_REPLY = "nope";
+const SWIPED_REPLY = "a regenerated reply the fault refuses";
 const LOG_SCAN_LIMIT = 200;
 const followUpLogSchema = z.looseObject({
   level: z.string(),
   followUp: z.string(),
   messageId: typeIdSchema(ID_PREFIX.message),
+  turnId: typeIdSchema(ID_PREFIX.chatTurn),
   err: z.looseObject({ message: z.string() }),
 });
 
-test("a fault in the auto-continue is logged at error and the send still answers with its committed reply", async () => {
-  await using h = await followupRoom(
-    [
+interface FollowUpFault {
+  readonly followUp: string;
+  readonly intent: Extract<ChatBusEvent, { type: "turnAccepted" }>["intent"];
+  readonly patch: Partial<UserSettings["chat"]>;
+  readonly replies: readonly PhysicalReply[];
+  /** Text only the follow-up's commit carries, so the send's own reply commits untouched: a continue rewrites the
+   *  reply's variant, and a swipe adds one. */
+  readonly followUpText: string;
+  readonly commitWrite: Parameters<typeof refuseWrites>[1]["event"];
+  readonly committed: string;
+}
+
+const FOLLOWUP_FAULTS = [
+  {
+    followUp: "auto-continue",
+    intent: "continue",
+    patch: { autoContinueRounds: 1 },
+    replies: [
       { text: CUT_REPLY, finishReason: "length" },
       { text: CONTINUATION, finishReason: "stop" },
     ],
-    { group: { output: "per-speaker", policy: "natural" }, server: { logLevel: "error" } },
-  );
-  await h.caller.settings.updateUserSettingsSection({ section: "chat", patch: { autoContinueRounds: 1 } });
-  // Only the continuation's commit carries the continued text, so the send's own reply commits untouched.
-  await using _refusal = await refuseWrites(h.root.db, {
-    table: messageVariants,
-    event: "UPDATE",
-    message: FOLLOWUP_FAULT,
-    when: `NEW.content LIKE '%${CONTINUATION.trim()}%'`,
-  });
-  const outcome = await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "go" });
-  await h.root.settleBackground();
-  expect(outcome.aborted).toBe(false);
-  const replies = outcome.messages.filter(({ role }) => role === "assistant");
-  expect(replies.map(({ content }) => content)).toEqual([CUT_REPLY]);
-  const faults = h.root.observability
-    .logLines(LOG_SCAN_LIMIT)
-    .map((line) => followUpLogSchema.safeParse(JSON.parse(line)))
-    .flatMap((record) => (record.success ? [record.data] : []));
-  expect(faults).toMatchObject([
-    { level: "error", followUp: "auto-continue", messageId: replies[0]?.id, err: { message: expect.stringContaining(FOLLOWUP_FAULT) } },
-  ]);
-});
+    followUpText: CONTINUATION.trim(),
+    commitWrite: "UPDATE",
+    committed: CUT_REPLY,
+  },
+  {
+    followUp: "auto-swipe",
+    intent: "swipe",
+    patch: { autoSwipe: { enabled: true, minLength: SWIPED_REPLY.length - 1, blacklist: [] } },
+    replies: [{ text: SHORT_REPLY }, { text: SWIPED_REPLY }],
+    followUpText: SWIPED_REPLY,
+    commitWrite: "INSERT",
+    committed: SHORT_REPLY,
+  },
+] as const satisfies readonly FollowUpFault[];
+
+test.for(FOLLOWUP_FAULTS)(
+  "a fault in the $followUp is logged at error under the follow-up's accepted turn, and the send still answers with its committed reply",
+  async ({ followUp, intent, patch, replies, followUpText, commitWrite, committed }) => {
+    await using h = await followupRoom(replies, { group: { output: "per-speaker", policy: "natural" }, server: { logLevel: "error" } });
+    await h.caller.settings.updateUserSettingsSection({ section: "chat", patch });
+    const fault = `controlled ${followUp} commit fault`;
+    await using _refusal = await refuseWrites(h.root.db, {
+      table: messageVariants,
+      event: commitWrite,
+      message: fault,
+      when: `NEW.content LIKE '%${followUpText}%'`,
+    });
+    const accepted: Extract<ChatBusEvent, { type: "turnAccepted" }>[] = [];
+    const unsubscribe = h.root.app.liveBuses.chat.subscribeAllChatEvents(({ event }) => {
+      if (event.chatId === h.chatId && event.type === "turnAccepted") {
+        accepted.push(event);
+      }
+    });
+    const outcome = await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "go" }).finally(unsubscribe);
+    await h.root.settleBackground();
+    expect(outcome.aborted).toBe(false);
+    // The send's own round and the follow-up each open one slot; the follow-up's slot targets the committed reply.
+    expect(accepted.map((event) => event.intent)).toEqual(["send", intent]);
+    const replyRows = outcome.messages.filter(({ role }) => role === "assistant");
+    expect(replyRows.map(({ content }) => content)).toEqual([committed]);
+    const faults = h.root.observability
+      .logLines(LOG_SCAN_LIMIT)
+      .map((line) => followUpLogSchema.safeParse(JSON.parse(line)))
+      .flatMap((record) => (record.success ? [record.data] : []));
+    expect(faults).toMatchObject([
+      {
+        level: "error",
+        followUp,
+        messageId: replyRows[0]?.id,
+        turnId: accepted[1]?.turnId,
+        err: { message: expect.stringContaining(fault) },
+      },
+    ]);
+  },
+);
 
 test("a follow-up past the script, which production swallows, still fails the room when it closes", async () => {
   await expect(async () => {

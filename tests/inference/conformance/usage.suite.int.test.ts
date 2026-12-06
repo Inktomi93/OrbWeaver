@@ -4,6 +4,7 @@ import type { TokenProvenance } from "@orb/contracts/chat";
 import { TOKEN_PROVENANCES } from "@orb/contracts/chat";
 
 import type { ChatApi, Wire } from "@orb/contracts/inference";
+import { unpricedReasonOf, unpricedReasonSchema } from "@orb/contracts/inference";
 
 import { expect, test } from "@orb/testkit/node";
 
@@ -42,7 +43,13 @@ for (const route of CONFORMANCE_CHAT_ROUTES) {
     expect(usage.costUsd === null, "costUsd === null must mean `unrecorded`, and `unrecorded` must mean costUsd === null").toBe(
       usage.costProvenance === "unrecorded",
     );
-    expect(usage.costProvenance === "unrecorded" && usage.costDetails !== null, "an unrecorded cost carries no breakdown").toBe(false);
+    // An unrecorded cost carries only the reason it is unpriced, never a priced breakdown; a priced one never carries a reason.
+    const reason = unpricedReasonOf(usage.costDetails);
+    expect(reason !== null, "an unpriced reason rides exactly the unrecorded cost").toBe(usage.costProvenance === "unrecorded");
+    expect(usage.costProvenance === "unrecorded" ? usage.costDetails : null, "an unrecorded cost carries only its unpriced reason").toStrictEqual(
+      reason === null ? null : { unpricedReason: reason },
+    );
+    expect([null, ...unpricedReasonSchema.options], "the unpriced reason, when present, is inside the closed vocabulary").toContain(reason);
   });
 }
 

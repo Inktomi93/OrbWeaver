@@ -1,15 +1,15 @@
 import { lookup as dnsLookup } from "node:dns";
 import type { LookupFunction } from "node:net";
+import { errnoCode } from "@orb/kit/guards";
 import { effectiveHttpPort, parseTcpPort } from "@orb/kit/http-endpoint";
+import { HTTP_STATUS_CLASS } from "@orb/kit/http-status";
 import { parseIp } from "@orb/kit/ip";
 import { Agent, buildConnector, getGlobalDispatcher, setGlobalDispatcher } from "undici";
 import type { Env } from "#foundation/env/record";
 import { parseTrustedPrivateRanges } from "#foundation/env/record";
-import { errnoCode } from "#primitives/errno";
 import type { Logger } from "#src/foundation/observability/contract/logging.ts";
 import { getLog, securityEvent } from "#src/foundation/observability/logger.ts";
 import { createDetachedSupervision } from "#src/foundation/observability/tracing.ts";
-
 import type {
   EgressAllowlistWarning,
   EgressBlockReason,
@@ -58,10 +58,6 @@ import { createOwnedResponseBody } from "./response-body.ts";
 // HTTP(S)_PROXY. It is admitted because no user input reaches any URL it dials: the first is the constant
 // `LETS_ENCRYPT_DIRECTORY`, and every later one is a resource URL that directory's own TLS-authenticated answers name.
 // The owner's address is only an order payload field and the CSR's SAN, never a host this server connects to.
-
-const OK_STATUS_MIN = 200;
-const REDIRECT_STATUS_MIN = 300;
-const REDIRECT_STATUS_MAX = 400;
 const DEFAULT_MAX_BYTES = 5_000_000;
 const DEFAULT_MAX_REDIRECTS = 3;
 // S5: a total request deadline ALWAYS exists (a forgotten caller signal is no longer an unbounded hang).
@@ -901,7 +897,26 @@ async function configuredEndpointPin(context: EgressContext, url: URL): Promise<
  *  hop — this can NEVER be spelled by passing `[]`, it must be named. Compose-bound into the ANY-host
  *  op wirings; never wire/caller-suppliable. */
 
-/** The `egress_blocked` security event a refusal writes as it is constructed: the record's fields and its log line. */
+// A refusal of what the request asked for is a security event. A name that does not resolve is a fact about the
+// network, so it writes its own line, and a dead host never reads as a policy refusal beside the real ones.
+const BLOCK_RECORD_KINDS = {
+  scheme: "security",
+  credentials: "security",
+  "host-not-allowed": "security",
+  "ip-literal": "security",
+  "private-address": "security",
+  unresolvable: "network",
+  "too-many-redirects": "security",
+  deadline: "security",
+  "content-type": "security",
+  "too-large": "security",
+  consumed: "security",
+} as const satisfies Record<EgressBlockReason, "security" | "network">;
+
+// The event a block whose record kind is `network` writes in place of the security event.
+const EGRESS_UNRESOLVED_EVENT = "egress_unresolved";
+
+/** The record a refusal writes as it is constructed: the record's fields, and the security event's log line. */
 interface EgressBlockRecord {
   readonly log: Logger;
   readonly fields: Readonly<Record<string, unknown>>;
@@ -912,25 +927,27 @@ interface EgressBlockRecord {
  *  branching. The message NEVER echoes internal addressing (the resolved private IP) — only the caller-supplied host
  *  and the reason; the address goes to the security record, not the throw.
  *
- *  SECURITY: `recorded` tells a caller to skip its own log line, so it must never be true without the event. The only
+ *  SECURITY: `recorded` tells a caller to skip its own log line, so it must never be true without the record. The only
  *  way to set it is the `record` option, and constructing with a record writes that record's event. */
 export class EgressBlockedError extends Error {
   readonly reason: EgressBlockReason;
-  /** This construction wrote the block's `egress_blocked` security event, so a caller's own log line would be a second record. */
+  /** This construction wrote the block's record, so a caller's own log line would be a second one. */
   readonly recorded: boolean;
   constructor(reason: EgressBlockReason, message: string, options?: ErrorOptions & { readonly record?: EgressBlockRecord }) {
     super(message, options);
     this.name = "EgressBlockedError";
     this.reason = reason;
     const record = options?.record;
-    if (record !== undefined) {
+    if (record !== undefined && BLOCK_RECORD_KINDS[reason] === "network") {
+      getLog(record.log).warn({ event: EGRESS_UNRESOLVED_EVENT, ...record.fields }, "egress: host did not resolve");
+    } else if (record !== undefined) {
       securityEvent("egress_blocked", record.fields, record.message, record.log);
     }
     this.recorded = record !== undefined;
   }
 }
 
-/** Whether a failed fetch is a block the firewall already recorded as a security event: an {@link EgressBlockedError}
+/** Whether a failed fetch is a block the firewall already recorded: an {@link EgressBlockedError}
  *  that wrote one anywhere in the cause chain, which includes the connector's refusal that fetch carries as its cause.
  *  A caller that logs the cause of a failed fetch skips this one, so a blocked egress leaves one record. */
 export function isRecordedEgressBlock(err: unknown): boolean {
@@ -1124,7 +1141,7 @@ async function fetchImageBytesFor(context: EgressContext, url: string, signal: A
       ...(maxBytes !== undefined ? { maxBytes } : {}),
       signal,
     });
-    if (res.status < OK_STATUS_MIN || res.status >= REDIRECT_STATUS_MIN) {
+    if (res.status < HTTP_STATUS_CLASS.success || res.status >= HTTP_STATUS_CLASS.redirection) {
       res.dispose?.(); // drop the non-2xx body + close the pinned Agent (don't wait for the deadline timer)
       return null;
     }
@@ -1145,7 +1162,7 @@ async function fetchImageBytesFor(context: EgressContext, url: string, signal: A
 // whether to log the cause). The byte cap is bound HERE, not caller-suppliable.
 async function fetchWebDocumentFor(context: EgressContext, url: string, signal: AbortSignal): Promise<Uint8Array> {
   const res = await safeFetchFor(context, url, { allowedHosts: ANY_HOST, method: "GET", maxBytes: DEFAULT_MAX_BYTES, signal });
-  if (res.status < OK_STATUS_MIN || res.status >= REDIRECT_STATUS_MIN) {
+  if (res.status < HTTP_STATUS_CLASS.success || res.status >= HTTP_STATUS_CLASS.redirection) {
     res.dispose?.(); // drop the non-2xx body + close the pinned Agent before throwing
     throw new Error(`fetchWebDocument: non-2xx response (HTTP ${res.status})`);
   }
@@ -1175,7 +1192,7 @@ async function fetchPluginBundleFor(context: EgressContext, url: string): Promis
     maxBytes: PLUGIN_BUNDLE_FETCH_MAX_BYTES,
     signal: new AbortController().signal,
   });
-  if (res.status < OK_STATUS_MIN || res.status >= REDIRECT_STATUS_MIN) {
+  if (res.status < HTTP_STATUS_CLASS.success || res.status >= HTTP_STATUS_CLASS.redirection) {
     res.dispose?.(); // drop the non-2xx body + close the pinned Agent before throwing
     throw new Error(`fetchPluginBundle: non-2xx response (HTTP ${res.status})`);
   }
@@ -1203,7 +1220,7 @@ async function fetchPinnedDownloadFor(context: EgressContext, url: string, limit
     signal: new AbortController().signal,
   });
   const { status } = opened.response;
-  if (status < OK_STATUS_MIN || status >= REDIRECT_STATUS_MIN) {
+  if (status < HTTP_STATUS_CLASS.success || status >= HTTP_STATUS_CLASS.redirection) {
     opened.discard();
     return new Response(null, { status });
   }
@@ -1453,7 +1470,7 @@ async function followRedirectsFor(context: EgressContext, { start, maxRedirects,
     validateUrl(context.log, current, options);
     const agent = await resolveValidatePinFor(context, current);
     const res = await fetchHopFor(context, current, buildHopInit({ options, dispatcher: agent, signal, headers: hopHeaders, hop }), agent);
-    const isRedirect = res.status >= REDIRECT_STATUS_MIN && res.status < REDIRECT_STATUS_MAX;
+    const isRedirect = res.status >= HTTP_STATUS_CLASS.redirection && res.status < HTTP_STATUS_CLASS.clientError;
     const loc = isRedirect ? res.headers.get("location") : null;
     if (loc === null) {
       return { response: res, agent };

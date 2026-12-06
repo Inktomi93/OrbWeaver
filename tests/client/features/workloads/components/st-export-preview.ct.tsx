@@ -9,6 +9,7 @@ import { ST_EXPORT_PROFILE_DIR, ST_SETTINGS_FILE, stExportReportSchema, stProfil
 import { createPersonaSchema } from "@orb/contracts/persona";
 import { PORTABILITY_ROUTES } from "@orb/contracts/portability";
 import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/contracts/settings";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { SettingsCompositionStory } from "@orb/testkit/browser";
 import { resolvedLength } from "@orb/testkit/browser/spec";
 import { routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
@@ -35,7 +36,6 @@ import { DIALOG_VERBS } from "#client/lib/dialog-verbs.ts";
 
 const STORY = "tests/support/browser/ct-settings-composition-stories/SettingsCompositionStory";
 const FACELESS = "Faceless";
-const SERVER_ERROR = 500;
 // The export door serves the signed-in owner; single-user mode signs every request in as the owner.
 const ROOT_OPTIONS = {
   env: { [AUTH_MODE_KEY]: "single-user", [AUTH_FALLBACK_KEY]: "owner" },
@@ -53,7 +53,7 @@ async function routeExport(page: Page, root: ServerTestHarness, refuse = 0): Pro
       const url = new URL(route.request().url());
       asked.push(`${url.pathname}${url.search}`);
       if (asked.length <= refuse) {
-        await route.fulfill({ status: SERVER_ERROR, body: '{"error":"the library could not be read"}' });
+        await route.fulfill({ status: HTTP_STATUS.internalServerError, body: '{"error":"the library could not be read"}' });
         return;
       }
       const response = await root.http.request(`${url.pathname}${url.search}`);

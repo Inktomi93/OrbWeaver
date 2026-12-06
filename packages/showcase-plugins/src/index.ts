@@ -9,6 +9,7 @@ import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { PluginManifest } from "@orb/contracts/plugin";
 import { PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
+import { isMissingFile } from "@orb/kit/guards";
 import { unzipSync } from "fflate";
 
 export const SHOWCASE_PLUGIN_SLUGS = [
@@ -38,7 +39,7 @@ export async function readShowcaseSource(slug: string): Promise<ReadonlyMap<stri
   }
   const directory = join(SHOWCASE_SOURCE_DIR, slug);
   const entries = await readdir(directory, { recursive: true, withFileTypes: true }).catch((error: unknown) => {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+    if (isMissingFile(error)) {
       return null;
     }
     throw error;
@@ -70,7 +71,7 @@ function createShowcaseBundleReader(bundleDirectory: string): ShowcaseBundleRead
     try {
       return new Uint8Array(await readFile(join(bundleDirectory, `${slug}.zip`)));
     } catch (error) {
-      if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+      if (isMissingFile(error)) {
         return null;
       }
       throw error;

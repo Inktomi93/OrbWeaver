@@ -58,5 +58,3 @@ export async function* withSubscriptionErrors<TData>(
     } satisfies SubscriptionErrorFrame);
   }
 }
-
-export type { SubscriptionErrorFrame } from "./contract/subscriptions.ts";

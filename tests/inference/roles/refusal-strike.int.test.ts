@@ -6,14 +6,13 @@
 import type { Capability, Task } from "@orb/contracts/inference";
 import { GENERATION_FLOOR } from "@orb/contracts/inference";
 import type { ProviderErrorKind, Resolved } from "@orb/inference";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { settledProviderError } from "../conformance/runtime.fixtures.ts";
 import { createRuntimeRoot, generationCapability, NANOGPT_FORBIDDEN_BODIES, RUNTIME_KEY, wireConnection } from "./runtime.fixtures.ts";
 
-const HTTP_UNAUTHORIZED = 401;
-const HTTP_FORBIDDEN = 403;
 const MODEL = "vendor/model";
 const MODEL_REFUSAL = "Model vendor/model is not allowed on this plan";
 const LITEROUTER_MISSPELLED = "[LiteRouter] Model 'vendor/model' is not available or misspelled";
@@ -83,12 +82,12 @@ const RULED: readonly { readonly task: ServedTask; readonly providerId: string; 
 
 const CASES: readonly Case[] = [
   ...RULED.flatMap(({ task, providerId, refusal, words }): Case[] => [
-    { task, providerId, answer: "a 403 for the model", status: HTTP_FORBIDDEN, body: refusal, kind: "invalid", struck: false, words },
+    { task, providerId, answer: "a 403 for the model", status: HTTP_STATUS.forbidden, body: refusal, kind: "invalid", struck: false, words },
     {
       task,
       providerId,
       answer: "a 401",
-      status: HTTP_UNAUTHORIZED,
+      status: HTTP_STATUS.unauthorized,
       body: UNAUTHORIZED_BODY,
       kind: "auth_failed",
       struck: true,
@@ -98,7 +97,7 @@ const CASES: readonly Case[] = [
       task,
       providerId,
       answer: "a 403 coded invalid_api_key",
-      status: HTTP_FORBIDDEN,
+      status: HTTP_STATUS.forbidden,
       body: wrongKey,
       kind: "auth_failed",
       struck: true,
@@ -108,7 +107,7 @@ const CASES: readonly Case[] = [
       task,
       providerId,
       answer: "a 403 coded missing_api_key",
-      status: HTTP_FORBIDDEN,
+      status: HTTP_STATUS.forbidden,
       body: missingKey,
       kind: "auth_failed",
       struck: true,
@@ -120,7 +119,7 @@ const CASES: readonly Case[] = [
       task,
       providerId: "openrouter",
       answer: "a 403 for the model",
-      status: HTTP_FORBIDDEN,
+      status: HTTP_STATUS.forbidden,
       body: MODEL_REFUSAL_BODY,
       kind: "auth_failed",
       struck: true,
@@ -131,7 +130,7 @@ const CASES: readonly Case[] = [
     task: "embed",
     providerId: "custom-openai",
     answer: "a 403 for the model",
-    status: HTTP_FORBIDDEN,
+    status: HTTP_STATUS.forbidden,
     body: MODEL_REFUSAL_BODY,
     kind: "auth_failed",
     struck: true,

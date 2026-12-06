@@ -1,10 +1,10 @@
 // A torn CAS entry: the asset row stands, its stored bytes are gone. Every reader answers it with the same not-found a
 // foreign or absent asset gets, so the answer is no existence oracle, and the fault goes to the log instead.
 
+import { isMissingFile } from "@orb/kit/guards";
 import type { AssetId, UserId } from "@orb/kit/ids";
 import type { Logger } from "#foundation/observability";
 import { getLog } from "#foundation/observability";
-import { isMissingFile } from "#primitives/errno";
 
 /** The entry a torn read names in its log line: an asset by id, or an owner's blob by content hash. */
 export type TornEntryRef = { readonly assetId: AssetId } | { readonly ownerId: UserId; readonly hash: string };

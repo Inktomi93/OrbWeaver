@@ -8,6 +8,7 @@ import type { Principal } from "@orb/contracts/identity";
 import { PORTABILITY_ROUTES, PORTABLE_DIRECTORIES, WHOLE_LIBRARY_ONLY_KINDS } from "@orb/contracts/portability";
 import type { ModelStatRow, OwnerStatsView } from "@orb/contracts/stats";
 import { characters, chats, dailyStats, spendLedger } from "@orb/db";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { reconcileOwnersMissingTimeline } from "@orb/server/domain/stats";
 import { createFrozenClock } from "@orb/testkit/iso";
@@ -33,7 +34,6 @@ const PROMPT_CALL_USD = (40 * 1 + 15 * 2) / 1_000_000;
 const IMAGE_CALL_MS = 1234;
 const SUMMARY = "The traveller stood beside the loom.";
 const SECRET_BOX_KEY = Buffer.alloc(32, 3);
-const HTTP_BAD_REQUEST = 400;
 
 interface Shown {
   readonly overview: OwnerStatsView | null;
@@ -138,7 +138,7 @@ test("the spend ledger travels only in the whole-library bundle, and a restore a
   // A partial pick never carries the ledger, and naming it in one is refused; the whole library carries it.
   const ledgerFile = (paths: Iterable<string>): boolean => [...paths].some((path) => path.startsWith(PORTABLE_DIRECTORIES.spend));
   expect(ledgerFile((await readLibraryExport(source, ["chat"])).files.keys())).toBe(false);
-  expect((await source.http.request(`${PORTABILITY_ROUTES.exportLibrary}?kinds=${WHOLE_LIBRARY_ONLY_KINDS.join(",")}`)).status).toBe(HTTP_BAD_REQUEST);
+  expect((await source.http.request(`${PORTABILITY_ROUTES.exportLibrary}?kinds=${WHOLE_LIBRARY_ONLY_KINDS.join(",")}`)).status).toBe(HTTP_STATUS.badRequest);
   expect(ledgerFile((await readLibraryExport(source)).files.keys())).toBe(true);
   const bundle = await exportLibrary(source);
   // Restored onto the library that wrote it, every carried entry is already held, so the spend is unchanged on the live

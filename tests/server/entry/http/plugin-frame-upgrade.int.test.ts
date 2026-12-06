@@ -5,13 +5,13 @@
 import { spawn } from "node:child_process";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/identity";
 import { PLUGIN_FRAME_ROUTE, PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginFrameMintResponseSchema, pluginManifestSchema } from "@orb/contracts/plugin";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness, makePluginBundle } from "@orb/testkit/node/composed";
 
 const HEADERS = { [CSRF_HEADER]: "1", "content-type": "application/json" } as const;
 const SURFACE_ID = "ledger";
-const OK = 200;
 
 function bundle(root: ServerTestHarness, version: string, text: string): ReturnType<typeof makePluginBundle> {
   const manifest = pluginManifestSchema.parse({
@@ -47,15 +47,15 @@ test("a frame remounted after a non-widening upgrade serves the upgraded bundle,
     headers: HEADERS,
     body: JSON.stringify({ pluginId: installed.id, surfaceId: SURFACE_ID }),
   });
-  expect(minted.status).toBe(OK);
+  expect(minted.status).toBe(HTTP_STATUS.ok);
   const { url } = pluginFrameMintResponseSchema.parse(await minted.json());
   // Positive control: before the upgrade the handle serves the first bundle's frame.
-  expect(await served(root, url)).toEqual({ status: OK, body: expect.stringContaining("first ledger") });
+  expect(await served(root, url)).toEqual({ status: HTTP_STATUS.ok, body: expect.stringContaining("first ledger") });
 
   const upgraded = await root.services.plugin.upgrade({ caller, pluginId: installed.id, bundle: bundle(root, "1.1.0", "second ledger") });
   expect(upgraded.status).toBe("enabled");
 
   const remounted = await served(root, url);
-  expect(remounted).toEqual({ status: OK, body: expect.stringContaining("second ledger") });
+  expect(remounted).toEqual({ status: HTTP_STATUS.ok, body: expect.stringContaining("second ledger") });
   expect(remounted.body).not.toContain("first ledger");
 });

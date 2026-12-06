@@ -4,6 +4,7 @@
 // model list each spelling names, and a redirect from the host the user typed is refused, never followed, with a failure
 // that names the address it pointed at.
 import type { ModelListing } from "@orb/contracts/inference";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
@@ -13,8 +14,6 @@ const WEBSITE = { typed: "https://nano-gpt.com/api/v1", host: "nano-gpt.com", mo
 const API = { typed: "https://api.nano-gpt.com", host: "api.nano-gpt.com", models: "/v1/models" } as const;
 const MODEL = "vendor/long-context-model";
 const PUBLIC_ADDRESS = "93.184.215.14";
-const HTTP_MOVED = 301;
-const HTTP_NOT_FOUND = 404;
 
 interface Dial {
   readonly listing: ModelListing;
@@ -29,10 +28,10 @@ async function dial(typed: string, websiteAnswer: "list" | "redirect"): Promise<
     requested.push(url.href);
     const listsHere = (url.hostname === API.host && url.pathname === API.models) || (url.hostname === WEBSITE.host && url.pathname === WEBSITE.models);
     if (url.hostname === WEBSITE.host && websiteAnswer === "redirect") {
-      return Promise.resolve(new Response(null, { status: HTTP_MOVED, headers: { location: `https://${API.host}${url.pathname}` } }));
+      return Promise.resolve(new Response(null, { status: HTTP_STATUS.movedPermanently, headers: { location: `https://${API.host}${url.pathname}` } }));
     }
     return Promise.resolve(
-      listsHere ? Response.json({ object: "list", data: [{ id: MODEL, object: "model" }] }) : new Response("{}", { status: HTTP_NOT_FOUND }),
+      listsHere ? Response.json({ object: "list", data: [{ id: MODEL, object: "model" }] }) : new Response("{}", { status: HTTP_STATUS.notFound }),
     );
   };
   await using root = await createServerHarness({
@@ -62,7 +61,7 @@ test("a redirect from the host the user typed is refused with a reason, and its 
   if (listing.listed) {
     throw new Error("The redirected dial listed models");
   }
-  expect(listing.reason).toMatch(new RegExp(String(HTTP_MOVED), "u"));
+  expect(listing.reason).toMatch(new RegExp(String(HTTP_STATUS.movedPermanently), "u"));
   // The failure line the picker shows names the address the redirect pointed at, as the origin to type, and nothing of its path.
   expect(listing.reason).toContain(`https://${API.host}`);
   expect(listing.reason).not.toContain(WEBSITE.models);

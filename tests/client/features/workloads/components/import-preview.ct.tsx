@@ -21,6 +21,7 @@ import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import type { StreamFrame } from "@orb/contracts/stream";
 import type { WorkloadRowAnyKind } from "@orb/contracts/workloads";
 import { DomainNotFoundError } from "@orb/kit/errors";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { WorkloadId } from "@orb/kit/ids";
 import { MAX_FIND_REGEX_LENGTH } from "@orb/kit/regex";
 import { actionGroupGeometry, resolvedLength, watchToastMounts } from "@orb/testkit/browser/spec";
@@ -118,9 +119,6 @@ async function stageFolder(root: ServerTestHarness, folder: string): Promise<voi
     }),
   );
 }
-
-const HTTP_ACCEPTED = 202;
-const HTTP_BAD_REQUEST = 400;
 const PLANTED_REFUSAL = "the planted refusal line";
 
 // A dry run is never listed (it is a transient row), so the run ids are taken off the tree route's own answers.
@@ -181,7 +179,7 @@ async function routeNativeImport(page: Page, root: ServerTestHarness, baseURL: s
         return new Response('{"error":"the import queue failed"}', { status: 500, statusText: "Internal Server Error", headers: cors });
       }
       const response = await root.http.request(request);
-      if (request.method === "POST" && new URL(request.url).pathname === PORTABILITY_ROUTES.importTree && response.status === HTTP_ACCEPTED) {
+      if (request.method === "POST" && new URL(request.url).pathname === PORTABILITY_ROUTES.importTree && response.status === HTTP_STATUS.accepted) {
         admittedOf(root).push(importStartedSchema.parse(await response.clone().json()).workloadId);
       }
       const headers = new Headers(response.headers);
@@ -404,7 +402,7 @@ test("a folder the server refuses at import shows the server's sentence in the r
       await route.fallback();
       return;
     }
-    await route.fulfill({ status: HTTP_BAD_REQUEST, json: importRefusalSchema.parse({ error: PLANTED_REFUSAL }) });
+    await route.fulfill({ status: HTTP_STATUS.badRequest, json: importRefusalSchema.parse({ error: PLANTED_REFUSAL }) });
   });
   await mount<typeof ImportPreviewStory>(STORY, { width: WIDTHS[0].width, appearance: WIDTHS[0].appearance });
 

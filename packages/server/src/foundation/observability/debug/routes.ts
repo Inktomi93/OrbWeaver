@@ -32,6 +32,7 @@ import { databaseForOwner } from "@orb/db/wiring-owner";
 import type { BoundedRing } from "@orb/kit/bounded-ring";
 import type { BugReportRecord } from "@orb/kit/bug-report";
 import { resolveEvidenceWindow } from "@orb/kit/evidence-window";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { parseJsonText } from "@orb/kit/json";
 import type { Context, Env, Hono, MiddlewareHandler, Next } from "hono";
@@ -41,6 +42,7 @@ import { diagnosticsPostureInput, diagnosticsPostureWarnings, resolveDiagnostics
 import { versionIdentity } from "#foundation/version";
 import type { DebugAuthOptions, DebugRoutesOptions } from "../contract/debug.ts";
 import type { Logger } from "../contract/logging.ts";
+import type { WireCaptureFilter, WireOutcome } from "../contract/wire-capture.ts";
 import { securityEvent } from "../logger.ts";
 import { requestRecordRow } from "../rings.ts";
 import { mintBugReportId, readBuildIdentity, secretLiterals, snapshotServerEvidence, writeBugReport } from "./bug-report.ts";
@@ -62,20 +64,12 @@ import {
   userSettingsRows,
 } from "./inspect/index.ts";
 import { ERROR_LEVEL, levelValue, parseLogRingLine, ringLineLevel } from "./log-ring-read.ts";
-import type { WireCaptureFilter, WireOutcome } from "./wire-capture.ts";
 import { recentTurnOutcomes, recentWireCaptures } from "./wire-capture.ts";
 
 const CHAT_ID = typeIdSchema(ID_PREFIX.chat);
 const MAX_RING_READ = 2000;
 const DEFAULT_LOG_LIMIT = 200;
 const DEFAULT_LIST_LIMIT = 100;
-const NOT_FOUND = 404;
-const UNAUTHORIZED = 401;
-const BAD_REQUEST = 400;
-const PAYLOAD_TOO_LARGE = 413;
-const UNSUPPORTED_MEDIA_TYPE = 415;
-const CONFLICT = 409;
-const INTERNAL_ERROR = 500;
 /** The ONE content-type a debug POST may carry (see {@link debugPostJsonOnly}), and the bound on how
  *  much of a rejected one reaches the log ring — the header is attacker-controlled and only header-size
  *  bounded. Both mirror `entry/app.ts`'s tRPC belt, which is the same rule one mount over. */
@@ -147,7 +141,7 @@ function debugPostJsonOnly(log: Logger): MiddlewareHandler {
       "security: an /api/_debug POST rejected — content-type is not application/json (a CORS-simple body is cross-site forgeable)",
       log,
     );
-    return Promise.resolve(c.body(null, UNSUPPORTED_MEDIA_TYPE));
+    return Promise.resolve(c.body(null, HTTP_STATUS.unsupportedMediaType));
   };
 }
 
@@ -273,10 +267,13 @@ function createDebugAuthMiddleware(config: DebugAuthOptions): MiddlewareHandler 
     }
     const provided = c.req.header("x-debug-token");
     if (config.expectedToken === undefined) {
-      return c.json({ error: "debug API disabled — set DEBUG_TOKEN to enable", reason: refusalReason(adminArmConsulted, TOKEN_UNSET) }, NOT_FOUND);
+      return c.json({ error: "debug API disabled — set DEBUG_TOKEN to enable", reason: refusalReason(adminArmConsulted, TOKEN_UNSET) }, HTTP_STATUS.notFound);
     }
     if (!tokenMatches(provided, config.expectedToken)) {
-      return c.json({ error: "unauthorized", reason: refusalReason(adminArmConsulted, provided === undefined ? TOKEN_ABSENT : TOKEN_MISMATCH) }, UNAUTHORIZED);
+      return c.json(
+        { error: "unauthorized", reason: refusalReason(adminArmConsulted, provided === undefined ? TOKEN_ABSENT : TOKEN_MISMATCH) },
+        HTTP_STATUS.unauthorized,
+      );
     }
     await next();
   };
@@ -350,11 +347,11 @@ export function registerDebugRoutes<E extends Env>(app: Hono<E>, options: DebugR
   app.post(
     "/api/_debug/bug-report",
     debugPostJsonOnly(log),
-    bodyLimit({ maxSize: BUG_REPORT_MAX_BODY_BYTES, onError: (c) => c.body(null, PAYLOAD_TOO_LARGE) }),
+    bodyLimit({ maxSize: BUG_REPORT_MAX_BODY_BYTES, onError: (c) => c.body(null, HTTP_STATUS.contentTooLarge) }),
     async (c) => {
       const parsed = bugReportInput.safeParse(await readJsonBody(c));
       if (!parsed.success) {
-        return c.json({ error: "invalid bug report", issues: z.prettifyError(parsed.error) }, BAD_REQUEST);
+        return c.json({ error: "invalid bug report", issues: z.prettifyError(parsed.error) }, HTTP_STATUS.badRequest);
       }
       const capturedAt = new Date(now());
       const repoRoot = process.cwd();
@@ -376,7 +373,7 @@ export function registerDebugRoutes<E extends Env>(app: Hono<E>, options: DebugR
       if (written === null) {
         // The scrub is fail-closed (`redactKnownSecrets` returns "" when a literal survived). A blank file nobody
         // notices is the worse outcome; refuse loudly and let the owner re-report.
-        return c.json({ error: "report refused — the credential scrub could not guarantee removal, nothing was written" }, INTERNAL_ERROR);
+        return c.json({ error: "report refused — the credential scrub could not guarantee removal, nothing was written" }, HTTP_STATUS.internalServerError);
       }
       return c.json({ id: record.id, capturedAt: record.capturedAt, build: record.build, written, sources: record.server.sources });
     },
@@ -452,15 +449,15 @@ export function registerDebugRoutes<E extends Env>(app: Hono<E>, options: DebugR
   // the routes a match names, each for a bounded number of turns; `/wire/captures` reads what they produced. The two
   // writes take the bug report's JSON-only check, so a forged form POST is refused before its body is read.
   const scopeState = (): WireCaptureScopeResponse => ({ scoped: wireCaptureScope !== undefined, armed: wireCaptureScope?.armed() ?? [] });
-  const scopeBodyLimit = bodyLimit({ maxSize: WIRE_CAPTURE_SCOPE_MAX_BODY_BYTES, onError: (c) => c.body(null, PAYLOAD_TOO_LARGE) });
+  const scopeBodyLimit = bodyLimit({ maxSize: WIRE_CAPTURE_SCOPE_MAX_BODY_BYTES, onError: (c) => c.body(null, HTTP_STATUS.contentTooLarge) });
   app.get(WIRE_CAPTURE_SCOPE_ROUTES.state, (c) => c.json(scopeState()));
   app.post(WIRE_CAPTURE_SCOPE_ROUTES.arm, debugPostJsonOnly(log), scopeBodyLimit, async (c) => {
     if (wireCaptureScope === undefined) {
-      return c.json({ error: "this server does not run scoped wire capture (WIRE_CAPTURE=scoped)" }, CONFLICT);
+      return c.json({ error: "this server does not run scoped wire capture (WIRE_CAPTURE=scoped)" }, HTTP_STATUS.conflict);
     }
     const parsed = wireCaptureArmInputSchema.safeParse(await readJsonBody(c));
     if (!parsed.success) {
-      return c.json({ error: "invalid capture target", issues: z.prettifyError(parsed.error) }, BAD_REQUEST);
+      return c.json({ error: "invalid capture target", issues: z.prettifyError(parsed.error) }, HTTP_STATUS.badRequest);
     }
     wireCaptureScope.arm(parsed.data.target, parsed.data.turns);
     return c.json(scopeState());
@@ -493,7 +490,7 @@ export function registerDebugRoutes<E extends Env>(app: Hono<E>, options: DebugR
   });
   app.get("/api/_debug/traces/:requestId", (c) => {
     const traceRecord = rings.traces.get(c.req.param("requestId"));
-    return traceRecord === undefined ? c.json({ error: "no trace recorded for that requestId" }, NOT_FOUND) : c.json(traceRecord);
+    return traceRecord === undefined ? c.json({ error: "no trace recorded for that requestId" }, HTTP_STATUS.notFound) : c.json(traceRecord);
   });
 
   if (appSettingRows !== null) {
@@ -556,7 +553,7 @@ export function registerDebugRoutes<E extends Env>(app: Hono<E>, options: DebugR
       const chatId = CHAT_ID.parse(c.req.param("id"));
       const room = await chatConfigRow(db, chatId);
       if (room === null) {
-        return c.json({ error: "no such chat" }, NOT_FOUND);
+        return c.json({ error: "no such chat" }, HTTP_STATUS.notFound);
       }
       // Room + game together: the two halves are always read as a pair, and a game-less room is a real,
       // frequently-relevant answer (`rpg: null` ≠ "the probe failed").
@@ -570,7 +567,7 @@ export function registerDebugRoutes<E extends Env>(app: Hono<E>, options: DebugR
 
     app.get("/api/_debug/config/character/:id", async (c) => {
       const detail = await characterDetailRow(db, typeIdSchema(ID_PREFIX.character).parse(c.req.param("id")), deploymentFloor());
-      return detail === null ? c.json({ error: "no such character" }, NOT_FOUND) : c.json(detail);
+      return detail === null ? c.json({ error: "no such character" }, HTTP_STATUS.notFound) : c.json(detail);
     });
 
     // Presets carry the section ORDER/depth and the gen settings (`maxOutputTokens`, reasoning effort) — the

@@ -35,6 +35,7 @@ import { externalIdSchema, handleSchema, MIN_PASSWORD_LENGTH, OIDC_LOGOUT_TOKEN_
 import type { DatabaseHandle } from "@orb/db/wiring";
 import { DomainRateLimitError } from "@orb/kit/errors";
 import { admitsHandle, withinHandleLength } from "@orb/kit/handle-key";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { ChatInviteId, ExternalId, Handle, SessionToken, UserId } from "@orb/kit/ids";
 import { parseJsonText } from "@orb/kit/json";
 import type { Clock } from "@orb/kit/time";
@@ -78,13 +79,6 @@ import type { LiveBuses, SocketRegistry } from "#transport/trpc";
 import { CSRF_EXEMPT_ROUTES, readSessionCookie } from "../auth/index.ts";
 import type { PrincipalEnv } from "./contract/request-env.ts";
 
-const UNAUTHORIZED = 401;
-const FORBIDDEN = 403;
-const BAD_REQUEST = 400;
-const CONFLICT = 409;
-const NOT_FOUND = 404;
-const OK = 200;
-const FOUND = 302;
 const PKCE_METHOD = "S256";
 
 const LOGIN_ROUTE = "/api/auth/login";
@@ -95,8 +89,6 @@ const SIGNUP_PREVIEW_ROUTE = "/api/auth/signup/preview";
 // D259 — the per-invite signup axis. The per-handle login axis caps nothing on a signup (the attacker picks the
 // handle), so the second axis keys on the invite the attempt spends against. Same window and knob as login.
 const SIGNUP_INVITE_RATE_SCOPE = "signup-invite";
-const TOO_MANY_REQUESTS = 429;
-const PAYLOAD_TOO_LARGE = 413;
 const LOGIN_BODY_KIB = 4;
 // D259 — the two signup doors also carry the joiner's persona, whose description alone may run to
 // `JOINER_PERSONA_DESCRIPTION_MAX` characters; still small, so an anonymous POST cannot grow it.
@@ -164,7 +156,7 @@ const OIDC_ERROR_CODE_RE = /^[a-z_]{1,64}$/;
  *  a fixed literal above or an already-`sanitizeOidcErrorCode`d value, so it matches `[a-z_]{1,64}` and needs
  *  no further encoding — a top-level navigation never sees raw JSON. */
 function loginErrorRedirect(c: Context, code: string): Response {
-  return c.redirect(`${LOGIN_SURFACE_ROUTE}?authError=${code}`, FOUND);
+  return c.redirect(`${LOGIN_SURFACE_ROUTE}?authError=${code}`, HTTP_STATUS.found);
 }
 
 /** MS-W1 — map a provision deny to its authError code: the collision deny (`account-exists`) gets its own
@@ -601,7 +593,7 @@ function throttledResponse(c: Context, err: DomainRateLimitError): Response {
   if (err.msBeforeNext !== undefined) {
     c.header("Retry-After", String(Math.max(1, Math.ceil(err.msBeforeNext / MS_PER_SECOND))));
   }
-  return c.json({ error: "too many attempts; try again shortly" }, TOO_MANY_REQUESTS);
+  return c.json({ error: "too many attempts; try again shortly" }, HTTP_STATUS.tooManyRequests);
 }
 
 /** Consume one login-throttle point for the caller address; returns a 429 Response when over budget, else null
@@ -691,7 +683,7 @@ function loginHandleThrottler(deps: AuthRoutesDeps): RateLimiter {
  * (data/auth-bootstrap.ts login + firstRunSetup).
  */
 const csrfGuard: MiddlewareHandler = (c, next) =>
-  hasCsrfHeader(c.req.raw.headers) ? next() : Promise.resolve(c.json({ error: "missing CSRF header" }, FORBIDDEN));
+  hasCsrfHeader(c.req.raw.headers) ? next() : Promise.resolve(c.json({ error: "missing CSRF header" }, HTTP_STATUS.forbidden));
 
 /** Register `POST /api/auth/login` (local mode only): CSRF belt → body cap → per-IP throttle → per-HANDLE
  *  throttle → verify → mint cookie. The two throttle axes are independent and BOTH must pass (B1). */
@@ -701,7 +693,7 @@ function registerLoginRoute(app: Hono<PrincipalEnv>, deps: AuthRoutesDeps, authe
   // brute-force + scrypt-CPU-flood.
   const loginLimiter = loginThrottler(deps);
   const handleLimiter = loginHandleThrottler(deps);
-  app.post(LOGIN_ROUTE, csrfGuard, bodyLimit({ maxSize: LOGIN_BODY_MAX_BYTES, onError: (c) => c.body(null, PAYLOAD_TOO_LARGE) }), async (c) => {
+  app.post(LOGIN_ROUTE, csrfGuard, bodyLimit({ maxSize: LOGIN_BODY_MAX_BYTES, onError: (c) => c.body(null, HTTP_STATUS.contentTooLarge) }), async (c) => {
     // CSRF is enforced by the `csrfGuard` belt above (Spine-Identity-and-Auth invariant 9) — it runs before this handler (and
     // before the body is buffered), so a cross-site form-POST is refused before the throttle / scrypt work here.
     // The IP axis stays FIRST — it is the cheaper decision (no body parse) and it is the one that caps the
@@ -714,7 +706,7 @@ function registerLoginRoute(app: Hono<PrincipalEnv>, deps: AuthRoutesDeps, authe
     const handle = typeof body[HANDLE_FIELD] === "string" ? body[HANDLE_FIELD] : "";
     const password = typeof body[PASSWORD_FIELD] === "string" ? body[PASSWORD_FIELD] : "";
     if (handle.length === 0 || password.length === 0) {
-      return c.json({ error: "missing credentials" }, BAD_REQUEST);
+      return c.json({ error: "missing credentials" }, HTTP_STATUS.badRequest);
     }
     // B1 — the handle axis, AFTER the presence check (a credential-less probe mints no bucket) and BEFORE
     // `authenticate` (a throttle that ran after the KDF would have already tested the guess).
@@ -724,7 +716,7 @@ function registerLoginRoute(app: Hono<PrincipalEnv>, deps: AuthRoutesDeps, authe
     }
     const userId = await authenticate(handleSchema.parse(handle), password);
     if (userId === null) {
-      return c.json({ error: "invalid credentials" }, UNAUTHORIZED);
+      return c.json({ error: "invalid credentials" }, HTTP_STATUS.unauthorized);
     }
     const session = await deps.sessions.create({
       userId,
@@ -744,7 +736,7 @@ function registerLoginRoute(app: Hono<PrincipalEnv>, deps: AuthRoutesDeps, authe
 function registerFirstRunRoute(app: Hono<PrincipalEnv>, deps: AuthRoutesDeps, firstRun: FirstRunRouteDeps): void {
   const { trustedProxies } = deps;
   const limiter = loginThrottler(deps);
-  app.post(FIRST_RUN_ROUTE, csrfGuard, bodyLimit({ maxSize: LOGIN_BODY_MAX_BYTES, onError: (c) => c.body(null, PAYLOAD_TOO_LARGE) }), async (c) => {
+  app.post(FIRST_RUN_ROUTE, csrfGuard, bodyLimit({ maxSize: LOGIN_BODY_MAX_BYTES, onError: (c) => c.body(null, HTTP_STATUS.contentTooLarge) }), async (c) => {
     // Peer gate FIRST: an unauthenticated password-set must never be reachable off-box (owner-fallback
     // parity: the LOOPBACK TCP peer, not the client `Host`, and never a relayed request, which is what a
     // same-host tunnel delivers over loopback). A LAN/public local deploy sets LOCAL_INITIAL_PASSWORD instead.
@@ -755,7 +747,7 @@ function registerFirstRunRoute(app: Hono<PrincipalEnv>, deps: AuthRoutesDeps, fi
         "security: first-run owner-password setup from a non-loopback peer or a relayed request — rejecting (set LOCAL_INITIAL_PASSWORD for a LAN, proxied or public local deploy)",
         deps.logger,
       );
-      return c.json({ error: "first-run setup is only available on this machine, not through a proxy or tunnel" }, FORBIDDEN);
+      return c.json({ error: "first-run setup is only available on this machine, not through a proxy or tunnel" }, HTTP_STATUS.forbidden);
     }
     const throttled = await throttleLogin(limiter, c, { trustedProxies, logger: deps.logger });
     if (throttled !== null) {
@@ -764,7 +756,7 @@ function registerFirstRunRoute(app: Hono<PrincipalEnv>, deps: AuthRoutesDeps, fi
     const body = await c.req.parseBody();
     const password = typeof body[PASSWORD_FIELD] === "string" ? body[PASSWORD_FIELD] : "";
     if (password.length < MIN_PASSWORD_LENGTH) {
-      return c.json({ error: `password must be at least ${MIN_PASSWORD_LENGTH} characters` }, BAD_REQUEST);
+      return c.json({ error: `password must be at least ${MIN_PASSWORD_LENGTH} characters` }, HTTP_STATUS.badRequest);
     }
     const userId = await firstRun.setOwnerPassword(password);
     if (userId === null) {
@@ -776,7 +768,7 @@ function registerFirstRunRoute(app: Hono<PrincipalEnv>, deps: AuthRoutesDeps, fi
         "security: first-run owner-password setup attempted but the owner credential is already set — refusing (use admin reset-password to rotate)",
         deps.logger,
       );
-      return c.json({ error: "the owner password is already set" }, CONFLICT);
+      return c.json({ error: "the owner password is already set" }, HTTP_STATUS.conflict);
     }
     const session = await deps.sessions.create({ userId, userAgent: c.req.header("user-agent") ?? null });
     writeMintedSession(c, deps, session);
@@ -785,7 +777,11 @@ function registerFirstRunRoute(app: Hono<PrincipalEnv>, deps: AuthRoutesDeps, fi
 }
 
 /** D259 — one signup refusal on the wire: a fixed code, never a message that could name which gate fired. */
-function signupRefusal(c: Context, code: SignupErrorCode, status: typeof BAD_REQUEST | typeof CONFLICT | typeof NOT_FOUND): Response {
+function signupRefusal(
+  c: Context,
+  code: SignupErrorCode,
+  status: typeof HTTP_STATUS.badRequest | typeof HTTP_STATUS.conflict | typeof HTTP_STATUS.notFound,
+): Response {
   return c.json({ error: code }, status);
 }
 
@@ -839,7 +835,7 @@ function registerSignupRoute(app: Hono<PrincipalEnv>, deps: AuthRoutesDeps, sign
     windowMs: LOGIN_WINDOW_MS,
     now: deps.now,
   });
-  app.post(SIGNUP_ROUTE, csrfGuard, bodyLimit({ maxSize: SIGNUP_BODY_MAX_BYTES, onError: (c) => c.body(null, PAYLOAD_TOO_LARGE) }), async (c) => {
+  app.post(SIGNUP_ROUTE, csrfGuard, bodyLimit({ maxSize: SIGNUP_BODY_MAX_BYTES, onError: (c) => c.body(null, HTTP_STATUS.contentTooLarge) }), async (c) => {
     const request = await admitSignupRequest(c, signup, addressLimiter, { trustedProxies, logger: deps.logger });
     if (request instanceof Response) {
       return request;
@@ -861,7 +857,9 @@ function registerSignupRoute(app: Hono<PrincipalEnv>, deps: AuthRoutesDeps, sign
       persona: request.persona,
     });
     if (outcome.outcome === "refused") {
-      return outcome.reason === "handle-taken" ? signupRefusal(c, "handle_unavailable", CONFLICT) : signupRefusal(c, "invite_unavailable", NOT_FOUND);
+      return outcome.reason === "handle-taken"
+        ? signupRefusal(c, "handle_unavailable", HTTP_STATUS.conflict)
+        : signupRefusal(c, "invite_unavailable", HTTP_STATUS.notFound);
     }
     const session = await deps.sessions.create({ userId: outcome.userId, userAgent: c.req.header("user-agent") ?? null });
     writeMintedSession(c, deps, session);
@@ -885,22 +883,27 @@ function registerSignupPreviewRoute(
   deps: Pick<AuthRoutesDeps, "discreetLogin" | "trustedProxies" | "logger">,
 ): void {
   const { discreetLogin, trustedProxies } = deps;
-  app.post(SIGNUP_PREVIEW_ROUTE, csrfGuard, bodyLimit({ maxSize: SIGNUP_BODY_MAX_BYTES, onError: (c) => c.body(null, PAYLOAD_TOO_LARGE) }), async (c) => {
-    const refused = await admitSignedOutCaller(c, signup, addressLimiter, { trustedProxies, logger: deps.logger });
-    if (refused !== null) {
-      return refused;
-    }
-    const parsed = signupPreviewRequestSchema.safeParse(await readSignupRequest(c));
-    if (!parsed.success) {
-      return signupRefusal(c, "invalid_request", BAD_REQUEST);
-    }
-    const { token } = parsed.data;
-    const preview = (await signup.invites.admits(token)) === null ? null : await signup.invites.previewHash(signup.invites.tokenHashOf(token));
-    if (preview === null) {
-      return signupRefusal(c, "invite_unavailable", NOT_FOUND);
-    }
-    return c.json(signedOutPreview(preview, discreetLogin()));
-  });
+  app.post(
+    SIGNUP_PREVIEW_ROUTE,
+    csrfGuard,
+    bodyLimit({ maxSize: SIGNUP_BODY_MAX_BYTES, onError: (c) => c.body(null, HTTP_STATUS.contentTooLarge) }),
+    async (c) => {
+      const refused = await admitSignedOutCaller(c, signup, addressLimiter, { trustedProxies, logger: deps.logger });
+      if (refused !== null) {
+        return refused;
+      }
+      const parsed = signupPreviewRequestSchema.safeParse(await readSignupRequest(c));
+      if (!parsed.success) {
+        return signupRefusal(c, "invalid_request", HTTP_STATUS.badRequest);
+      }
+      const { token } = parsed.data;
+      const preview = (await signup.invites.admits(token)) === null ? null : await signup.invites.previewHash(signup.invites.tokenHashOf(token));
+      if (preview === null) {
+        return signupRefusal(c, "invite_unavailable", HTTP_STATUS.notFound);
+      }
+      return c.json(signedOutPreview(preview, discreetLogin()));
+    },
+  );
 }
 
 /** D260 — the preview a signed-out door answers: the host handle is left out while discreet login is on, because in
@@ -917,14 +920,14 @@ function signedOutPreview(preview: SignedOutInvitePreview, discreet: boolean): S
  *  bucket and the live-session refusal. Returns the refusal to send, or null. */
 async function admitSignedOutCaller(c: Context, signup: SignupRouteDeps, addressLimiter: RateLimiter, edge: AuthEdge): Promise<Response | null> {
   if (!signup.multiHumanCapable()) {
-    return c.body(null, NOT_FOUND);
+    return c.body(null, HTTP_STATUS.notFound);
   }
   const throttled = await throttleLogin(addressLimiter, c, edge);
   if (throttled !== null) {
     return throttled;
   }
   if (await carriesLiveSession(c, signup, edge.trustedProxies)) {
-    return signupRefusal(c, "already_signed_in", CONFLICT);
+    return signupRefusal(c, "already_signed_in", HTTP_STATUS.conflict);
   }
   return null;
 }
@@ -938,10 +941,10 @@ async function admitSignupRequest(c: Context, signup: SignupRouteDeps, addressLi
   }
   const parsed = signupRequestSchema.safeParse(await readSignupRequest(c));
   if (!parsed.success) {
-    return signupRefusal(c, "invalid_request", BAD_REQUEST);
+    return signupRefusal(c, "invalid_request", HTTP_STATUS.badRequest);
   }
   if (parsed.data.password.length < MIN_PASSWORD_LENGTH) {
-    return signupRefusal(c, "weak_password", BAD_REQUEST);
+    return signupRefusal(c, "weak_password", HTTP_STATUS.badRequest);
   }
   return parsed.data;
 }
@@ -957,14 +960,14 @@ async function admitSignupAttempt(
 ): Promise<Response | null> {
   const inviteId = await signup.invites.admits(attempt.token);
   if (inviteId === null) {
-    return signupRefusal(c, "invite_unavailable", NOT_FOUND);
+    return signupRefusal(c, "invite_unavailable", HTTP_STATUS.notFound);
   }
   const inviteThrottled = await throttleSignupInvite(invite.limiter, c, inviteId, invite.edge);
   if (inviteThrottled !== null) {
     return inviteThrottled;
   }
   if (!admitsHandle(attempt.handle) || signup.isReservedHandle(attempt.handle) || (await signup.handleTaken(attempt.handle))) {
-    return signupRefusal(c, "handle_unavailable", CONFLICT);
+    return signupRefusal(c, "handle_unavailable", HTTP_STATUS.conflict);
   }
   return null;
 }
@@ -988,7 +991,7 @@ export function registerAuthRoutes(app: Hono<PrincipalEnv>, deps: AuthRoutesDeps
     // Logout revokes the session (state-changing), so require the CSRF header like every cookie mutation —
     // else a cross-site top-level POST (SameSite=Lax rides the cookie) could force-logout.
     if (!hasCsrfHeader(c.req.raw.headers)) {
-      return c.json({ error: "missing CSRF header" }, FORBIDDEN);
+      return c.json({ error: "missing CSRF header" }, HTTP_STATUS.forbidden);
     }
     // The SAME reader the seam authenticates with (entry/auth/seam.ts) — a second copy here could revoke a
     // different token than the one that authenticated the request, leaving the live session un-killable.
@@ -1016,7 +1019,7 @@ export function registerAuthRoutes(app: Hono<PrincipalEnv>, deps: AuthRoutesDeps
     // A6 — surface the IdP end-session URL so the client can end the UPSTREAM SSO session after the local
     // revoke (else "sign out → Continue" logs straight back in). Best-effort + null when there is no oidc
     // config or the issuer exposes no end_session_endpoint. The local session is already dead regardless.
-    return c.json({ endSessionUrl: await resolveEndSessionUrl(deps.oidc, endSessionHint, c.req.raw.headers, transport) }, OK);
+    return c.json({ endSessionUrl: await resolveEndSessionUrl(deps.oidc, endSessionHint, c.req.raw.headers, transport) }, HTTP_STATUS.ok);
   });
 
   const oidc = deps.oidc;
@@ -1114,9 +1117,12 @@ function answerOffAllowlistLogin(c: Context, oidc: OidcRoutesDeps, transport: Re
     logger,
   );
   if (loginPage !== null) {
-    return c.redirect(loginPage, FOUND);
+    return c.redirect(loginPage, HTTP_STATUS.found);
   }
-  return c.json({ error: configured === null ? "This origin is not an allowed OIDC callback." : misconfiguredCallback(configured, transport) }, BAD_REQUEST);
+  return c.json(
+    { error: configured === null ? "This origin is not an allowed OIDC callback." : misconfiguredCallback(configured, transport) },
+    HTTP_STATUS.badRequest,
+  );
 }
 
 /** Why a login on the configured host cannot match its callback: the scheme this server saw, or the callback path. */
@@ -1160,7 +1166,7 @@ function registerOidcRoutes(app: Hono<PrincipalEnv>, deps: AuthRoutesDeps, oidc:
       state,
       nonce,
     });
-    return c.redirect(url.href, FOUND);
+    return c.redirect(url.href, HTTP_STATUS.found);
   });
 
   // W7b — an IdP RENAME or a login-time role RE-DERIVE reaches this human's OTHER live devices here, or
@@ -1204,7 +1210,7 @@ function registerOidcRoutes(app: Hono<PrincipalEnv>, deps: AuthRoutesDeps, oidc:
       oidcIdToken: login.idToken,
     });
     writeMintedSession(c, deps, session);
-    return c.redirect("/", FOUND);
+    return c.redirect("/", HTTP_STATUS.found);
   };
 
   // A7 — the callback is a TOP-LEVEL browser navigation, so every failure lands back on /login with a
@@ -1341,11 +1347,15 @@ async function offerPendingJoin(
     { handle: login.identity.handle, externalId: login.identity.externalId },
     "auth: OIDC login held as a pending join (JIT closed, signup invite)",
   );
-  return c.redirect(OIDC_PENDING_JOIN_SURFACE, FOUND);
+  return c.redirect(OIDC_PENDING_JOIN_SURFACE, HTTP_STATUS.found);
 }
 
 /** D259 — one pending-join refusal on the wire: a fixed code, and the pending cookie cleared with it. */
-function pendingJoinRefusal(c: Context, code: PendingJoinErrorCode, status: typeof BAD_REQUEST | typeof CONFLICT | typeof NOT_FOUND): Response {
+function pendingJoinRefusal(
+  c: Context,
+  code: PendingJoinErrorCode,
+  status: typeof HTTP_STATUS.badRequest | typeof HTTP_STATUS.conflict | typeof HTTP_STATUS.notFound,
+): Response {
   writeSetCookies(c, serializeClearedPendingJoinCookies());
   return c.json({ error: code }, status);
 }
@@ -1371,15 +1381,15 @@ async function admitPendingConfirm(
   }
   const token = readSessionCookie(c.req.raw.headers, requestTransport(c, edge.trustedProxies));
   if (token !== null && (await signup.sessionIsLive(token))) {
-    return c.json({ error: "already_signed_in" satisfies PendingJoinErrorCode }, CONFLICT);
+    return c.json({ error: "already_signed_in" satisfies PendingJoinErrorCode }, HTTP_STATUS.conflict);
   }
   // A body that is not JSON reads as undefined, which the strict schema refuses like any other miss.
   const body = pendingJoinConfirmRequestSchema.safeParse(parseJsonText(await c.req.text()));
   if (!body.success) {
-    return c.json({ error: "invalid_request" satisfies PendingJoinErrorCode }, BAD_REQUEST);
+    return c.json({ error: "invalid_request" satisfies PendingJoinErrorCode }, HTTP_STATUS.badRequest);
   }
   const secret = pendingJoinSecret(c, edge.trustedProxies);
-  return secret === null ? pendingJoinRefusal(c, "join_unavailable", NOT_FOUND) : { secret, persona: body.data.persona };
+  return secret === null ? pendingJoinRefusal(c, "join_unavailable", HTTP_STATUS.notFound) : { secret, persona: body.data.persona };
 }
 
 /**
@@ -1392,7 +1402,7 @@ async function admitPendingConfirm(
 function registerOidcPendingJoin(app: Hono<PrincipalEnv>, deps: AuthRoutesDeps, oidc: OidcRoutesDeps, signup: OidcSignupDeps): void {
   const { trustedProxies } = deps;
   const addressLimiter = loginThrottler(deps);
-  const bodyCap = bodyLimit({ maxSize: SIGNUP_BODY_MAX_BYTES, onError: (c) => c.body(null, PAYLOAD_TOO_LARGE) });
+  const bodyCap = bodyLimit({ maxSize: SIGNUP_BODY_MAX_BYTES, onError: (c) => c.body(null, HTTP_STATUS.contentTooLarge) });
   app.post(OIDC_PENDING_PREVIEW_ROUTE, csrfGuard, bodyCap, async (c) => {
     const throttled = await throttleLogin(addressLimiter, c, { trustedProxies, logger: deps.logger });
     if (throttled !== null) {
@@ -1402,7 +1412,7 @@ function registerOidcPendingJoin(app: Hono<PrincipalEnv>, deps: AuthRoutesDeps, 
     const pending = secret === null ? null : await signup.pending.readPendingSignup(secret);
     const preview = pending === null ? null : await signup.invites.previewHash(pending.inviteTokenHash);
     if (preview === null) {
-      return pendingJoinRefusal(c, "join_unavailable", NOT_FOUND);
+      return pendingJoinRefusal(c, "join_unavailable", HTTP_STATUS.notFound);
     }
     return c.json(signedOutPreview(preview, deps.discreetLogin()));
   });
@@ -1413,7 +1423,7 @@ function registerOidcPendingJoin(app: Hono<PrincipalEnv>, deps: AuthRoutesDeps, 
     }
     const plan = await signup.pending.preparePendingSignup({ secret: admitted.secret, requireApproval: oidc.requireApproval });
     if (plan === null) {
-      return pendingJoinRefusal(c, "join_unavailable", NOT_FOUND);
+      return pendingJoinRefusal(c, "join_unavailable", HTTP_STATUS.notFound);
     }
     const outcome = await signup.invites.redeemPending({
       tokenHash: plan.inviteTokenHash,
@@ -1423,7 +1433,9 @@ function registerOidcPendingJoin(app: Hono<PrincipalEnv>, deps: AuthRoutesDeps, 
       statements: plan.statements,
     });
     if (outcome.outcome === "refused") {
-      return outcome.reason === "handle-taken" ? pendingJoinRefusal(c, "account_exists", CONFLICT) : pendingJoinRefusal(c, "join_unavailable", NOT_FOUND);
+      return outcome.reason === "handle-taken"
+        ? pendingJoinRefusal(c, "account_exists", HTTP_STATUS.conflict)
+        : pendingJoinRefusal(c, "join_unavailable", HTTP_STATUS.notFound);
     }
     writeSetCookies(c, serializeClearedPendingJoinCookies());
     if (plan.enabled) {
@@ -1452,46 +1464,51 @@ function registerBackchannelLogout(
   bcl: NonNullable<OidcRoutesDeps["backchannelLogout"]>,
 ): void {
   const route = CSRF_EXEMPT_ROUTES.oidcBackchannelLogout;
-  app.on(route.method, route.path, bodyLimit({ maxSize: OIDC_BACKCHANNEL_BODY_MAX_BYTES, onError: (c) => c.body(null, PAYLOAD_TOO_LARGE) }), async (c) => {
-    c.header("Cache-Control", "no-store");
-    const body = await c.req.parseBody();
-    const logoutToken = typeof body[OIDC_LOGOUT_TOKEN_FIELD] === "string" ? body[OIDC_LOGOUT_TOKEN_FIELD] : "";
-    // Per OIDC BCL §2.7 a failed logout returns 400 with a JSON `error` (error_description is optional and
-    // omitted here — this is a server-to-server call, so a single machine code is enough and keeps the
-    // response body free of a snake_case wire field).
-    if (logoutToken.length === 0) {
-      return c.json({ error: "invalid_request" }, BAD_REQUEST);
-    }
-    const meta = (await oidc.getConfig()).serverMetadata();
-    const jwksUri = meta.jwks_uri;
-    if (typeof jwksUri !== "string" || jwksUri.length === 0) {
-      return c.json({ error: "server_error" }, BAD_REQUEST);
-    }
-    const token = await bcl.verify({ logoutToken, jwks: jwksUri, issuer: meta.issuer, audience: bcl.clientId });
-    if (token === null) {
-      // The verifier already emitted a securityEvent naming the exact violation.
-      return c.json({ error: "invalid_request" }, BAD_REQUEST);
-    }
-    if (token.sub === null) {
-      securityEvent(
-        "oidc_backchannel_sid_unsupported",
-        { hasSid: token.sid !== null },
-        "security: OIDC back-channel logout — refused sid-only token because sessions have no issuer/sid binding",
-        deps.logger,
-      );
-      return c.json({ error: "unsupported_logout_token" }, BAD_REQUEST);
-    }
+  app.on(
+    route.method,
+    route.path,
+    bodyLimit({ maxSize: OIDC_BACKCHANNEL_BODY_MAX_BYTES, onError: (c) => c.body(null, HTTP_STATUS.contentTooLarge) }),
+    async (c) => {
+      c.header("Cache-Control", "no-store");
+      const body = await c.req.parseBody();
+      const logoutToken = typeof body[OIDC_LOGOUT_TOKEN_FIELD] === "string" ? body[OIDC_LOGOUT_TOKEN_FIELD] : "";
+      // Per OIDC BCL §2.7 a failed logout returns 400 with a JSON `error` (error_description is optional and
+      // omitted here — this is a server-to-server call, so a single machine code is enough and keeps the
+      // response body free of a snake_case wire field).
+      if (logoutToken.length === 0) {
+        return c.json({ error: "invalid_request" }, HTTP_STATUS.badRequest);
+      }
+      const meta = (await oidc.getConfig()).serverMetadata();
+      const jwksUri = meta.jwks_uri;
+      if (typeof jwksUri !== "string" || jwksUri.length === 0) {
+        return c.json({ error: "server_error" }, HTTP_STATUS.badRequest);
+      }
+      const token = await bcl.verify({ logoutToken, jwks: jwksUri, issuer: meta.issuer, audience: bcl.clientId });
+      if (token === null) {
+        // The verifier already emitted a securityEvent naming the exact violation.
+        return c.json({ error: "invalid_request" }, HTTP_STATUS.badRequest);
+      }
+      if (token.sub === null) {
+        securityEvent(
+          "oidc_backchannel_sid_unsupported",
+          { hasSid: token.sid !== null },
+          "security: OIDC back-channel logout — refused sid-only token because sessions have no issuer/sid binding",
+          deps.logger,
+        );
+        return c.json({ error: "unsupported_logout_token" }, HTTP_STATUS.badRequest);
+      }
 
-    const { revoked, userIds } = await deps.sessions.revokeByExternalId({ externalId: externalIdSchema.parse(token.sub), externalIssuer: oidc.issuer });
-    bcl.accept(token);
-    // W7a — per USER here, not per session: the IdP has ended the HUMAN's login, and one subject can be
-    // bound to more than one row. It evicts exactly the users whose sessions this delivery revoked.
-    for (const userId of userIds) {
-      deps.sockets.evictUser(userId);
-    }
-    securityEvent("oidc_backchannel_logout", { revoked }, "security: OIDC back-channel logout — revoked all sessions for the subject", deps.logger);
-    return c.body(null, OK);
-  });
+      const { revoked, userIds } = await deps.sessions.revokeByExternalId({ externalId: externalIdSchema.parse(token.sub), externalIssuer: oidc.issuer });
+      bcl.accept(token);
+      // W7a — per USER here, not per session: the IdP has ended the HUMAN's login, and one subject can be
+      // bound to more than one row. It evicts exactly the users whose sessions this delivery revoked.
+      for (const userId of userIds) {
+        deps.sockets.evictUser(userId);
+      }
+      securityEvent("oidc_backchannel_logout", { revoked }, "security: OIDC back-channel logout — revoked all sessions for the subject", deps.logger);
+      return c.body(null, HTTP_STATUS.ok);
+    },
+  );
 }
 
 /** THE group-name normalisation, shared by both claim shapes: trim each name, drop the
@@ -1550,7 +1567,8 @@ function readClaimPath(claims: { readonly [claim: string]: unknown }, path: stri
     if (current === null || typeof current !== "object") {
       return;
     }
-    current = (current as { readonly [k: string]: unknown })[segment];
+    // A path walks arrays by index as well as objects by key.
+    current = Reflect.get(current, segment);
   }
   return current;
 }
@@ -1673,7 +1691,7 @@ interface OidcClaimPolicy {
  *     means `OIDC_UID_CLAIM` names a claim this IdP does not emit — a MISCONFIGURATION, never a legitimate
  *     login. The operator tell already fired inside `identityFromClaims` (`oidc_subject_claim_missing`).
  *
- * OIDC-SCOPED BY CONSTRUCTION, which is why this refusal is SAFE here and FORBIDDEN in the verb. This is the
+ * OIDC-SCOPED BY CONSTRUCTION, which is why this refusal is SAFE here and HTTP_STATUS.forbidden in the verb. This is the
  * oidc-only seam (the callback is registered only when `deps.oidc` is set = AUTH_MODE=oidc); forward-header
  * resolves identity in `infra/auth/modes/forward-header.ts` and never reaches it, so a null subject — the
  * NORMAL forward-header shape, where the proxy is the identity authority — is untouched. The verb must still

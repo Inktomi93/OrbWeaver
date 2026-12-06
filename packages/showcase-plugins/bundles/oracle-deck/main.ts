@@ -151,7 +151,11 @@ function parseSession(raw: string | null): OracleSession | null {
     return isRecord(parsed) && typeof parsed["seed"] === "string" && typeof parsed["dealt"] === "number"
       ? { seed: parsed["seed"], dealt: parsed["dealt"] }
       : null;
-  } catch {
+  } catch (error) {
+    // Only a malformed stored value answers null; any other fault is a bug that must surface.
+    if (!(error instanceof SyntaxError)) {
+      throw error;
+    }
     return null;
   }
 }

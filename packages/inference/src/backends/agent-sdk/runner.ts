@@ -16,6 +16,7 @@ import { HOOK_EVENTS } from "@anthropic-ai/claude-agent-sdk";
 import type { ReportedContextFill } from "@orb/contracts/chat";
 import type { ChatUsage, ResolvedWarning } from "@orb/contracts/inference";
 import { contextLimitSource, outputCeilingOf, unpricedCost } from "@orb/contracts/inference";
+import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatId, ModelId } from "@orb/kit/ids";
 import { secondsToMs } from "@orb/kit/time";
 import type {
@@ -28,7 +29,6 @@ import type {
   ProviderScrubSet,
   RateLimitSnapshot,
   Resolved,
-  ResponseFormat,
   ToolCallInput,
 } from "#contract";
 import { agentSdkSessionIdSchema, generationReadOf, ProviderError } from "#contract";

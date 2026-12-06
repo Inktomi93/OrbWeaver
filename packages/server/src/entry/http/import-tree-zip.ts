@@ -40,6 +40,7 @@ import {
 import { PORTABILITY_ROUTES } from "@orb/contracts/portability";
 import { IMPORT_TREE_MAX_FILE_BYTES, IMPORT_TREE_MAX_FILES, IMPORT_TREE_MAX_TOTAL_BYTES } from "@orb/contracts/uploads";
 import { DomainConflictError } from "@orb/kit/errors";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { UserId } from "@orb/kit/ids";
 import type { Context, Hono } from "hono";
 import type { UploadedFile } from "#domain/import";
@@ -62,20 +63,15 @@ import {
   TreeRejected,
 } from "./import-tree.ts";
 
-const BAD_REQUEST = 400;
-const PAYLOAD_TOO_LARGE = 413;
-const CONFLICT = 409;
-const ACCEPTED = 202;
-const NO_CONTENT = 204;
 const ALREADY_RUNNING = "a library import is already running for this account";
 
 /** A refusal of the upload as a whole, with the reason the client keys its words on. Nothing it staged survives it. */
 class ProfileZipRefused extends Error {
   readonly reason: ProfileZipRefusal;
-  readonly status: typeof BAD_REQUEST | typeof PAYLOAD_TOO_LARGE;
-  constructor(reason: ProfileZipRefusal, message: string, options?: ErrorOptions & { readonly status?: typeof PAYLOAD_TOO_LARGE }) {
+  readonly status: typeof HTTP_STATUS.badRequest | typeof HTTP_STATUS.contentTooLarge;
+  constructor(reason: ProfileZipRefusal, message: string, options?: ErrorOptions & { readonly status?: typeof HTTP_STATUS.contentTooLarge }) {
     super(message, options);
-    this.status = options?.status ?? BAD_REQUEST;
+    this.status = options?.status ?? HTTP_STATUS.badRequest;
     this.name = "ProfileZipRefused";
     this.reason = reason;
   }
@@ -200,12 +196,14 @@ function profileEntries(directory: ZipDirectory): ProfileEntry[] {
   for (const record of files.filter((candidate) => candidate.name.startsWith(root) && !isStSecretsFile(candidate.name))) {
     const relPath = asRefusal("unsafe", () => sanitizeRelPath(record.name.slice(root.length)));
     if (record.uncompressedSize > IMPORT_TREE_MAX_FILE_BYTES) {
-      throw new ProfileZipRefused("too-large", `"${relPath}" is over the ${IMPORT_TREE_MAX_FILE_BYTES} byte per-file cap`, { status: PAYLOAD_TOO_LARGE });
+      throw new ProfileZipRefused("too-large", `"${relPath}" is over the ${IMPORT_TREE_MAX_FILE_BYTES} byte per-file cap`, {
+        status: HTTP_STATUS.contentTooLarge,
+      });
     }
     kept.push({ record, relPath });
   }
   if (kept.length > IMPORT_TREE_MAX_FILES) {
-    throw new ProfileZipRefused("too-large", `too many files (over ${IMPORT_TREE_MAX_FILES})`, { status: PAYLOAD_TOO_LARGE });
+    throw new ProfileZipRefused("too-large", `too many files (over ${IMPORT_TREE_MAX_FILES})`, { status: HTTP_STATUS.contentTooLarge });
   }
   return kept;
 }
@@ -256,7 +254,7 @@ async function stageProfile(
     const bytes = await directory.inflate(record);
     inflated += bytes.length;
     if (inflated > IMPORT_TREE_MAX_TOTAL_BYTES) {
-      throw new ProfileZipRefused("too-large", `this zip unpacks to more than ${IMPORT_TREE_MAX_TOTAL_BYTES} bytes`, { status: PAYLOAD_TOO_LARGE });
+      throw new ProfileZipRefused("too-large", `this zip unpacks to more than ${IMPORT_TREE_MAX_TOTAL_BYTES} bytes`, { status: HTTP_STATUS.contentTooLarge });
     }
     try {
       await stagePart(stagedRoot, relTarget, bytes);
@@ -311,7 +309,7 @@ async function openDirectory(zipPath: string): Promise<{ readonly directory: Zip
     }
     await handle.close();
     // biome-ignore lint/style/useErrorCause: cause IS forwarded — ProfileZipRefused passes its 3rd-arg options to super(); biome only inspects the 2nd constructor arg (same exemption ZipRejectedError carries).
-    throw new ProfileZipRefused(reason, err.message, { cause: err, ...(reason === "too-large" ? { status: PAYLOAD_TOO_LARGE } : {}) });
+    throw new ProfileZipRefused(reason, err.message, { cause: err, ...(reason === "too-large" ? { status: HTTP_STATUS.contentTooLarge } : {}) });
   }
 }
 
@@ -380,11 +378,11 @@ async function importZip({ c, body, principal, fields }: ZipRequest, deps: Impor
   const zipPath = join(ownerRoot, `${STAGED_BUNDLE_PREFIX}${deps.newOpaqueId()}.zip`);
   try {
     if ((await stageCapped(body, zipPath, IMPORT_TREE_MAX_TOTAL_BYTES)) === null) {
-      return c.json({ error: "this zip is over the maximum upload size", reason: "too-large" satisfies ProfileZipRefusal }, PAYLOAD_TOO_LARGE);
+      return c.json({ error: "this zip is over the maximum upload size", reason: "too-large" satisfies ProfileZipRefusal }, HTTP_STATUS.contentTooLarge);
     }
     const outcome = await stageFromZip(zipPath, ownerRoot, deps, nativeDirs);
     if (outcome.kind === "backup") {
-      return c.body(null, NO_CONTENT);
+      return c.body(null, HTTP_STATUS.noContent);
     }
     // The stage is this request's until a job owns it, so a failed review or start removes it.
     try {
@@ -405,7 +403,7 @@ async function importZip({ c, body, principal, fields }: ZipRequest, deps: Impor
         mode: "singular",
         ownerId: principal.userId,
       });
-      return c.json(profileZipStartedSchema.parse({ workloadId: id, collisions }), ACCEPTED);
+      return c.json(profileZipStartedSchema.parse({ workloadId: id, collisions }), HTTP_STATUS.accepted);
     } catch (err) {
       await rm(join(ownerRoot, outcome.token), { recursive: true, force: true });
       throw err;
@@ -426,18 +424,18 @@ export function registerImportTreeZip(app: Hono<PrincipalEnv>, deps: ImportTreeD
     const principal = c.get("principal");
     const body = c.req.raw.body;
     if (principal === null || body === null) {
-      return c.json({ error: "this upload is empty", reason: "empty" satisfies ProfileZipRefusal }, BAD_REQUEST);
+      return c.json({ error: "this upload is empty", reason: "empty" satisfies ProfileZipRefusal }, HTTP_STATUS.badRequest);
     }
     // Hono's body limit would buffer a body with no declared length before this handler runs, so the cap is applied
     // here: a declared length over it is refused unread, and `stageCapped` counts the bytes as they stream to disk.
     if (Number(c.req.header("content-length")) > IMPORT_TREE_MAX_TOTAL_BYTES) {
       await body.cancel();
-      return c.json({ error: "this zip is over the maximum upload size", reason: "too-large" satisfies ProfileZipRefusal }, PAYLOAD_TOO_LARGE);
+      return c.json({ error: "this zip is over the maximum upload size", reason: "too-large" satisfies ProfileZipRefusal }, HTTP_STATUS.contentTooLarge);
     }
     const fields = readFields(c);
     if (typeof fields === "string" || staging.has(principal.userId)) {
       await body.cancel();
-      return typeof fields === "string" ? c.json({ error: fields }, BAD_REQUEST) : c.json({ error: ALREADY_RUNNING }, CONFLICT);
+      return typeof fields === "string" ? c.json({ error: fields }, HTTP_STATUS.badRequest) : c.json({ error: ALREADY_RUNNING }, HTTP_STATUS.conflict);
     }
     staging.add(principal.userId);
     // owned by refusalResponse: it answers a refusal and a held import slot as typed responses and rethrows every
@@ -459,10 +457,10 @@ function refusalResponse(c: Context<PrincipalEnv>, err: unknown): Response {
   }
   // An entry the directory admitted can still fail as it inflates: a bomb, a bad CRC, a broken stream.
   if (err instanceof ZipRejectedError) {
-    return c.json({ error: err.message, reason: ZIP_REFUSAL_OF_KIND[err.kind] }, BAD_REQUEST);
+    return c.json({ error: err.message, reason: ZIP_REFUSAL_OF_KIND[err.kind] }, HTTP_STATUS.badRequest);
   }
   if (err instanceof DomainConflictError) {
-    return c.json({ error: ALREADY_RUNNING }, CONFLICT);
+    return c.json({ error: ALREADY_RUNNING }, HTTP_STATUS.conflict);
   }
   throw err;
 }

@@ -32,15 +32,6 @@ import type {
   UserSettingsRow,
 } from "#src/foundation/observability/contract/inspect.ts";
 
-export type {
-  CharacterDetailRow,
-  ChatConfigRow,
-  PersonaRow,
-  PresetRow,
-  RpgGameRow,
-  UserSettingsRow,
-} from "#src/foundation/observability/contract/inspect.ts";
-
 // A stored-JSON column reads text that is not JSON as its marker; the probe labels it rather than serializing the marker
 // as an object with a `text` key, which reads like a stored blob.
 function storedJsonView(value: unknown): unknown {

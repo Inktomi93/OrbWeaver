@@ -5,11 +5,10 @@
 
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import { createServer } from "node:http";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { ChallengeResponse, OpenChallenge, OpenChallengeResponder } from "./contract.ts";
 
 const CHALLENGE_PATH_PREFIX = "/.well-known/acme-challenge/";
-const OK = 200;
-const NOT_FOUND = 404;
 // A certificate authority sends one small GET; nothing legitimate needs longer.
 const REQUEST_TIMEOUT_MS = 10_000;
 
@@ -19,11 +18,11 @@ function answer(response: ChallengeResponse): (req: IncomingMessage, res: Server
   return (req, res) => {
     const read = req.method === "GET" || req.method === "HEAD";
     if (!read || req.url !== path) {
-      res.writeHead(NOT_FOUND, { "content-type": "text/plain", "content-length": 0 });
+      res.writeHead(HTTP_STATUS.notFound, { "content-type": "text/plain", "content-length": 0 });
       res.end();
       return;
     }
-    res.writeHead(OK, { "content-type": "text/plain", "content-length": body.length });
+    res.writeHead(HTTP_STATUS.ok, { "content-type": "text/plain", "content-length": body.length });
     res.end(req.method === "HEAD" ? undefined : body);
   };
 }

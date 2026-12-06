@@ -4,6 +4,7 @@
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/identity";
 import { TRPC_BATCH_MAX_ITEMS } from "@orb/contracts/rpc";
 import { RATE_LIMIT_CAP_MIN } from "@orb/contracts/settings";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { Handle } from "@orb/kit/ids";
 import { castId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
@@ -11,7 +12,6 @@ import { createServerHarness } from "@orb/testkit/node/composed";
 import { signedInMember } from "./_auth-roots.ts";
 
 const LOOPBACK = "127.0.0.1";
-const TOO_MANY_REQUESTS = 429;
 /** One full batch plus the smallest cap the schema admits, so the budget left after the batches is countable. */
 const AUTHED_CAP = TRPC_BATCH_MAX_ITEMS + RATE_LIMIT_CAP_MIN;
 const METHODS = [
@@ -37,7 +37,7 @@ for (const { method, path } of METHODS) {
     expect(await call(TRPC_BATCH_MAX_ITEMS)).toBe(200);
     // Spend single calls until the gate refuses; the count left is what the two batches did not spend.
     let admitted = 0;
-    while (admitted <= AUTHED_CAP && (await call(1)) !== TOO_MANY_REQUESTS) {
+    while (admitted <= AUTHED_CAP && (await call(1)) !== HTTP_STATUS.tooManyRequests) {
       admitted += 1;
     }
     expect(admitted).toBe(AUTHED_CAP - TRPC_BATCH_MAX_ITEMS);

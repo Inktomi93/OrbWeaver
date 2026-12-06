@@ -17,6 +17,7 @@
 
 import type { StartChatInput } from "@orb/contracts/chat";
 import type { MessageWindowTarget } from "@orb/contracts/search";
+import { isPlainObject } from "@orb/kit/guards";
 import type { ChatId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import type { ChatContextTabId } from "#lib";
@@ -63,14 +64,14 @@ const CHAT_ID = typeIdSchema(ID_PREFIX.chat);
 
 // Creation intent and husk candidacy belong to this page lifetime, not the restored navigation handle.
 function migrate(persisted: unknown): ActiveChatState {
-  if (persisted === null || typeof persisted !== "object") {
+  if (!isPlainObject(persisted)) {
     return DEFAULT_STATE;
   }
-  const candidate = (persisted as { handle?: unknown }).handle;
-  if (candidate === null || typeof candidate !== "object") {
+  const candidate = persisted["handle"];
+  if (!isPlainObject(candidate)) {
     return DEFAULT_STATE;
   }
-  const handle = candidate as { kind?: unknown; id?: unknown };
+  const handle: { readonly kind?: unknown; readonly id?: unknown } = candidate;
   if (handle.kind === "landing") {
     return DEFAULT_STATE;
   }

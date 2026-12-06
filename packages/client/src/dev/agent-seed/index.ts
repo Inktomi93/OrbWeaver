@@ -28,7 +28,8 @@
 import { CHARACTER_LIST_MAX_LIMIT } from "@orb/contracts/character";
 import type { RpgActorOp, RpgActorRef, RpgRuleset } from "@orb/contracts/rpg";
 import type { CharacterId, ChatId } from "@orb/kit/ids";
-import type { OrbSeedHandle } from "#src/lib/agent-bridge.ts";
+import type { OrbSeedHandle } from "#src/lib/agent-bridge-handles.ts";
+
 import type { AgentSeedClient } from "./client.ts";
 import { GameSeedFlights, PendingGameSeed } from "./retry-attempt.ts";
 

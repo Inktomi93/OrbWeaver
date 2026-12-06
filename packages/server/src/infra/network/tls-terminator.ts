@@ -9,10 +9,9 @@ import type { Server } from "node:https";
 import { createServer } from "node:https";
 import type { Socket } from "node:net";
 import { pipeline } from "node:stream";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { TlsTerminator, TlsTerminatorOptions } from "./contract/tls-terminator.ts";
 
-const BAD_REQUEST = 400;
-const BAD_GATEWAY = 502;
 const MIN_TLS_VERSION = "TLSv1.2";
 
 // RFC 9110 section 7.6.1 hop-by-hop fields, plus every name the Connection header lists.
@@ -90,7 +89,7 @@ function forward(
       return;
     }
     if (!isOriginForm(req.url) || req.headers.host === undefined) {
-      res.writeHead(BAD_REQUEST, { "content-length": 0 });
+      res.writeHead(HTTP_STATUS.badRequest, { "content-length": 0 });
       res.end();
       return;
     }
@@ -98,7 +97,7 @@ function forward(
     const outbound = httpRequest(
       { ...target, agent: false, method: req.method, path: req.url, headers: forwardedHeaders(req.headers, req.socket.remoteAddress) },
       (answer) => {
-        res.writeHead(answer.statusCode ?? BAD_GATEWAY, withoutHopByHop(answer.headers, new Set()));
+        res.writeHead(answer.statusCode ?? HTTP_STATUS.badGateway, withoutHopByHop(answer.headers, new Set()));
         pipeline(answer, res, () => undefined);
       },
     );
@@ -124,7 +123,7 @@ function forward(
         res.destroy();
         return;
       }
-      res.writeHead(BAD_GATEWAY, { "content-length": 0 });
+      res.writeHead(HTTP_STATUS.badGateway, { "content-length": 0 });
       res.end();
     });
     res.on("close", () => {
@@ -190,5 +189,3 @@ export function startTlsTerminator(options: TlsTerminatorOptions): Promise<TlsTe
     });
   });
 }
-
-export type { TlsTerminator, TlsTerminatorOptions } from "./contract/tls-terminator.ts";

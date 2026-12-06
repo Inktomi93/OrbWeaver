@@ -1,12 +1,11 @@
 // Provider image refusals drop only the picture; the paid-for reply prose remains deliverable.
 import type { GeneratedImage } from "@orb/inference";
+import { HTTP_STATUS_CLASS } from "@orb/kit/http-status";
 import type { UserId } from "@orb/kit/ids";
 import { getLog } from "#foundation/observability";
 import { ANY_HOST, isAllowedImageBuffer } from "#infra/network";
 import type { InlineReplyImageDeps, StoreInlineReplyImage } from "../contract/materialize.ts";
 
-const OK_STATUS_MIN = 200;
-const OK_STATUS_MAX = 300;
 const BASE64 = "base64";
 
 /** The provider's payload → raw bytes. Inline base64 decodes; a URL is DOWNLOADED THROUGH THE BELT. `null`
@@ -29,7 +28,7 @@ async function materialize(
   // error path — the disclosure this whole module exists to prevent.
   try {
     const res = await deps.fetchImpl(image.url, { allowedHosts: ANY_HOST, method: "GET", maxBytes, signal });
-    if (res.status < OK_STATUS_MIN || res.status >= OK_STATUS_MAX) {
+    if (res.status < HTTP_STATUS_CLASS.success || res.status >= HTTP_STATUS_CLASS.redirection) {
       res.dispose?.();
       return null;
     }

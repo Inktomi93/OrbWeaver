@@ -180,7 +180,8 @@ function collectRootIdentifiers(node: unknown, out: string[]): void {
     }
     return;
   }
-  const { op, args } = node as { readonly op?: unknown; readonly args?: unknown };
+  const op = "op" in node ? node.op : undefined;
+  const args = "args" in node ? node.args : undefined;
   if (op === "id") {
     // An `id` node's payload IS the name (a string, never a child node).
     if (typeof args === "string" && !out.includes(args)) {
