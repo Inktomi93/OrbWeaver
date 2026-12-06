@@ -32,6 +32,8 @@ export interface FundingProvider {
   embedding: (model: string, vector: readonly number[]) => void;
   /** The cost the provider states on each embedding response, as OpenRouter does; none until set. */
   embeddingCost: (usd: number) => void;
+  /** Stop stating search units on rerank responses, as a server that bills none does. */
+  omitSearchUnits: () => void;
   reply: (text: string) => void;
   image: (bytes: Uint8Array) => void;
   toolReply: (name: string, argumentsJson: string) => void;
@@ -109,6 +111,7 @@ function createFundingProvider(): FundingProvider {
   const errors: Error[] = [];
   const vectors = new Map<string, readonly number[]>();
   let embeddingCostUsd: number | null = null;
+  let searchUnits: number | null = FUNDING_RERANK_SEARCH_UNITS;
   let reply = JSON.stringify({ answer: "funded" });
   let image = "AA==";
   let toolReply: { readonly name: string; readonly argumentsJson: string } | null = null;
@@ -148,7 +151,10 @@ function createFundingProvider(): FundingProvider {
       return embeddingResponse(body, vectors, embeddingCostUsd);
     }
     if (path.endsWith("/rerank")) {
-      return Response.json({ results: [{ index: 0, ["relevance_score"]: 1 }], usage: { ["total_tokens"]: 1, ["search_units"]: FUNDING_RERANK_SEARCH_UNITS } });
+      return Response.json({
+        results: [{ index: 0, ["relevance_score"]: 1 }],
+        usage: { ["total_tokens"]: 1, ...(searchUnits === null ? {} : { ["search_units"]: searchUnits }) },
+      });
     }
     if (path.endsWith("/chat/completions")) {
       return chatResponse(body);
@@ -183,6 +189,9 @@ function createFundingProvider(): FundingProvider {
     },
     embeddingCost: (usd): void => {
       embeddingCostUsd = usd;
+    },
+    omitSearchUnits: (): void => {
+      searchUnits = null;
     },
     wrapFailures: (next): void => {
       wrap = next;

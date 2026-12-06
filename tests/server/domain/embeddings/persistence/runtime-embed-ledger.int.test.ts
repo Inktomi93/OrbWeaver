@@ -3,6 +3,7 @@
 // worker, and a pre-cancelled local-light embed records no row.
 // @subject packages/inference/src/roles/executor.ts
 // @subject packages/inference/src/backends/openai-compat/embed.ts
+// @subject packages/inference/src/backends/openai-compat/image-embed.ts
 // @subject packages/server/src/domain/embeddings/verbs/record-usage.ts
 // @subject packages/inference/src/resolve/resolve-task.ts
 
@@ -12,7 +13,7 @@ import { NoConnectionError, ProviderError } from "@orb/inference";
 import { DEFAULT_EMBED_MODEL } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { asc } from "drizzle-orm";
-import { createRuntimeRoot, RUNTIME_ENDPOINT, RUNTIME_KEY, runtimeConnection } from "../../../../inference/roles/runtime.fixtures.ts";
+import { createRuntimeRoot, RUNTIME_ENDPOINT, RUNTIME_KEY, runtimeConnection, wireConnection } from "../../../../inference/roles/runtime.fixtures.ts";
 
 test("a cleared real embedding binding refuses implicit resolution while its owned row remains explicitly resolvable", async () => {
   const requests: string[] = [];
@@ -141,6 +142,50 @@ test("concurrent embed batches write their ledger rows in send order, whichever 
 test("a held first batch does not stop a freed worker from sending the next batch, and the ledger still lands in send order", async () => {
   // Five batches over the default four workers: the fifth is sent only once a worker is free to take it.
   expect(await embedWithFirstBatchHeld(5)).toEqual([1, 2, 3, 4, 0]);
+});
+
+test("concurrent image-embed batches write their ledger rows in send order, whichever the provider answers first", async () => {
+  const model = "ordered-ledger-joint";
+  const inputs = ["a lake at dusk", "the same lake at dawn"];
+  const promptTokensBySent = [11, 22];
+  const answered: number[] = [];
+  const lastAnswered = Promise.withResolvers<void>();
+  const providerFetch: typeof fetch = async (input, init) => {
+    const request = new Request(input, init);
+    if (request.method !== "POST" || !new URL(request.url).pathname.endsWith("/embeddings")) {
+      return Response.json({ ["is_sleeping"]: false, data: [] });
+    }
+    const body = await request.text();
+    const sent = inputs.findIndex((text) => body.includes(text));
+    // The first-sent batch answers only after the last one, so the provider's order is the reverse of the send order.
+    if (sent === 0) {
+      await lastAnswered.promise;
+    }
+    answered.push(sent);
+    if (sent === inputs.length - 1) {
+      lastAnswered.resolve();
+    }
+    const promptTokens = promptTokensBySent[sent];
+    return Response.json({ model, data: [{ index: 0, embedding: [0.6, 0.8] }], usage: { ["prompt_tokens"]: promptTokens, ["total_tokens"]: promptTokens } });
+  };
+  await using root = await createRuntimeRoot({ providerFetch });
+  const connection = await wireConnection(root, {
+    task: "imageEmbed",
+    providerId: "vllm",
+    model,
+    baseUrl: "http://box.local:8080/v1",
+    capability: {
+      kind: "embedding",
+      embedding: { dims: 2, maxInputTokens: 2048, mrl: false, input: ["text", "image"], output: ["vector"], instructionAware: false },
+    },
+  });
+  await root.settleBackground();
+  await root.app.runtime.executor.imageEmbed({ signal: new AbortController().signal, connection, input: { kind: "text", input: inputs } });
+  await root.settleBackground();
+
+  expect(answered).toEqual([1, 0]);
+  const rows = await root.db.select().from(embeddingCalls).orderBy(asc(embeddingCalls.id));
+  expect(rows.map((row) => row.promptTokens)).toEqual(promptTokensBySent);
 });
 
 test("a pre-cancelled local-light embedding crosses real accounting without loading a model or exposing the caller reason", async () => {

@@ -105,6 +105,28 @@ test("a rerank on a connection priced per search unit reads as the fee times the
   expect(await shown()).toEqual({ costUsd: expect.closeTo(estimatedUsd, 12), estimatedCostUsd: expect.closeTo(estimatedUsd, 12) });
 });
 
+test("a rerank on a connection priced per search unit whose server states no units records no cost", async ({ app, fundingProvider, harness, ownerCaller }) => {
+  fundingProvider.omitSearchUnits();
+  const reranker = await fundingConnection({
+    reach: "full",
+    ownerCaller,
+    harness,
+    task: "rerank",
+    pricing: { inputPerMTok: 2, outputPerMTok: 0, perRequestUsd: 0.002 },
+  });
+  await app.runtime.executor.rerank({
+    signal: new AbortController().signal,
+    connection: reranker,
+    query: "control",
+    documents: [{ id: "first", text: "control" }],
+  });
+
+  // The fee applies per search unit, so a call that states none cannot be priced from its tokens alone; the case above,
+  // with units stated, is the priced control.
+  const [call] = await harness.services.stats.embeddingCalls(harness.ownerId);
+  expect(call).toMatchObject({ totalTokens: 1, costUsd: null, costProvenance: "unrecorded" });
+});
+
 // OpenRouter is the route whose embedding response carries a charge, and its endpoint is fixed, so its host resolves
 // to a public address and the funding provider answers whatever the route asks.
 const openRouterTest = test.extend({

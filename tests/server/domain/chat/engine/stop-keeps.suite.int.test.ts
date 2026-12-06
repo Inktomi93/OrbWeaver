@@ -161,6 +161,26 @@ test("a kept reply on a priced connection carries the cut call's cost, priced fr
   expect(await statsViews(h)).toEqual(live);
 });
 
+test("a Stop on a turn's first call stores the cut call as the reply's only leg, and its cost is that leg's estimate alone", async () => {
+  const partial = corePartialReply([textFrame(KEPT)]);
+  await using h = await coreHttpRoom([partial.respond]);
+  await priceCoreChat(h);
+  await stopOnceStreamed(h, KEPT, send(h));
+  await partial.closed;
+  const file = present(await h.root.app.exportService.exportChatBundle({ principal: h.owner, chatId: h.chatId }));
+  const parsed = parseChatBundleFile(file.bytes);
+  if (!parsed.ok) {
+    throw new Error("the room produced no readable chat bundle");
+  }
+  const variant = present(parsed.value.messages.findLast(({ role }) => role === "assistant")?.variants.at(0));
+  const legs = parseVariantMetadata(variant.metadata).usageLegs ?? [];
+  expect(legs).toMatchObject([{ tokenProvenance: "estimated", costProvenance: "estimated", terminalReason: USER_STOP, modelCalls: 1 }]);
+  const kept = lastAssistant(await readRoomCanon(h.root, h.owner, h.chatId));
+  // No call completed, so the reply's cost is the cut leg's, never a sum the missing completed cost would leave unpriced.
+  expect(kept).toMatchObject({ tokensIn: legs[0]?.tokensIn, tokensOut: legs[0]?.tokensOut, costProvenance: "estimated" });
+  expect(kept.costUsd).toBeCloseTo(present(legs[0]?.costUsd), 12);
+});
+
 /** Stop a turn on its second call, after a first call that completed with a character reaction and reported `usage`
  *  (none when omitted), on a connection that declares `pricing` (no price when omitted); return what `read` finds in the room. */
 async function afterToolCallStop<T>(
