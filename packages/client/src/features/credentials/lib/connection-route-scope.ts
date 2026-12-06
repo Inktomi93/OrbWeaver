@@ -192,9 +192,15 @@ export function factScopeOf(
 
 /** What a connection states about the server it reaches, for another connection on the same key and server: the server
  *  block, and each route's quirks and body fields. The model's kind and facts, a route's model facts, its price and its
- *  extra body fields are the model's or the user's choice for that model, so they stay behind. */
-export function serverStatementsOf(declared: DeclaredCapability | null): DeclaredCapability | null {
+ *  extra body fields are the model's or the user's choice for that model, so they stay behind. An entry for a route the
+ *  row no longer offers stays behind too: the source keeps it unchanged, but on a new connection it is a statement for
+ *  a route the row lacks, which the create refuses. */
+export function serverStatementsOf(declared: DeclaredCapability | null, provider: Pick<ProviderDef, "routes">): DeclaredCapability | null {
+  const offered = declaredRouteKeysOf(provider);
   const routes = (declared?.routes ?? []).flatMap(({ route, features, transport }): DeclaredRoute[] => {
+    if (!offered.some((key) => sameDeclaredRoute(key, route))) {
+      return [];
+    }
     const { pricing: _price, ...quirks } = features ?? {};
     const entry: DeclaredRoute = {
       route,

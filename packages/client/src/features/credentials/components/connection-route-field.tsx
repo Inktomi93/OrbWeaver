@@ -37,7 +37,7 @@ export function ConnectionRouteField({
   const at = choices.findIndex((choice) => sameDeclaredRoute(choice.key, route));
   return (
     <Field
-      description="The endpoint quirks, the price, the extra request fields and the body fields below apply on this route only. What the model is and the server's own settings hold on every route."
+      description={`The endpoint quirks, the price, the extra request fields and the body fields below apply on this route only. The model facts hold on the routes "${CONNECTION_FACT_SCOPE_FIELD_NAME}" names, and the server's own settings hold on every route.`}
       label={CONNECTION_ROUTE_FIELD_NAME}
     >
       <Select

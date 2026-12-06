@@ -5,7 +5,6 @@ import type { ConnectionApi, DeclaredCapability, ModelCheck, ProviderDef, UserCo
 import {
   CONNECTION_OP_CODES,
   connectionApiAllowed,
-  declaredCapabilitySchema,
   declaredRouteKeysOf,
   describeDeclaredRoute,
   isHubModelId,
@@ -16,7 +15,6 @@ import { requiresHubModelId } from "@orb/inference";
 import { DomainOperationError } from "@orb/kit/errors";
 import type { ModelId, UserId } from "@orb/kit/ids";
 import { stableStringify } from "@orb/kit/stable-stringify";
-import { strictTwin } from "@orb/kit/zod-schema";
 import type { UpdateConnectionParams } from "../contract/params.ts";
 import type { ConnectionContext } from "../contract/service.ts";
 import { requireBaseUrl, requireCredential, requireProvider } from "./admission.ts";
@@ -59,35 +57,12 @@ export function requireApi(provider: ProviderDef, api: ConnectionApi): void {
   }
 }
 
-// The declaration's own shape with every object strict. The stored read strips, so a key the write let through would be
-// stored and then silently unread; the door refuses it instead, by name.
-const declaredWriteSchema = strictTwin(declaredCapabilitySchema);
-
-// Every field a declaration states is one its shape reads. A key outside the shape (a block an earlier release spelled,
-// a typo) is refused with its path, because the stored read would drop it without a word.
-function requireDeclaredShape(declared: DeclaredCapability | null | undefined): void {
-  if (declared === null || declared === undefined) {
-    return;
-  }
-  const parsed = declaredWriteSchema.safeParse(declared);
-  if (parsed.success) {
-    return;
-  }
-  const where = parsed.error.issues.flatMap((issue) =>
-    issue.code === "unrecognized_keys"
-      ? issue.keys.map((key) => ["declared", ...issue.path.map(String), key].join("."))
-      : [["declared", ...issue.path.map(String)].join(".")],
-  );
-  throw new DomainOperationError(CONNECTION_OP_CODES.declaredShapeRefused, `the declaration states what no read takes: ${where.join(", ")}.`);
-}
-
-/** A declaration's shape holds ({@link requireDeclaredShape}), and it states each route of the row at most once, and a
- *  new statement only for a key the row's resolve reads ({@link declaredRouteKeysOf}): a second or a stray entry would be a statement nothing reads. An entry the row stored
+/** A declaration states each route of the row at most once, and a new statement only for a key the row's resolve reads
+ *  ({@link declaredRouteKeysOf}): a second or a stray entry would be a statement nothing reads. An entry the row stored
  *  before its route went (an admin edit, a plugin update, a provider change) passes unchanged, so the connection's
  *  next edit still saves and the statement holds again if the route returns; the editor names it and offers its
  *  removal. */
-export function requireDeclared(provider: ProviderDef, declared: DeclaredCapability | null | undefined, stored: DeclaredCapability | null): void {
-  requireDeclaredShape(declared);
+export function requireDeclaredRoutes(provider: ProviderDef, declared: DeclaredCapability | null | undefined, stored: DeclaredCapability | null): void {
   const entries = declared?.routes ?? [];
   const keys = declaredRouteKeysOf(provider);
   const storedEntries = new Set((stored?.routes ?? []).map(stableStringify));
@@ -161,7 +136,7 @@ export async function validatedPatch(
   const api = patch.api ?? row.api;
   requireApi(provider, api);
   if (patch.declared !== undefined) {
-    requireDeclared(provider, patch.declared, row.declared);
+    requireDeclaredRoutes(provider, patch.declared, row.declared);
   }
   const baseUrl = patch.baseUrl ?? row.baseUrl;
   await requireBaseUrl(ctx, provider, baseUrl);

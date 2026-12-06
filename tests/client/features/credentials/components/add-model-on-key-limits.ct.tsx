@@ -1,14 +1,17 @@
 // @subject packages/client/src/features/credentials/components/add-model-on-key-dialog.tsx
 // Adding another model on a saved key asks for the real limits when the model's window is a guess, through the same step
 // the new-connection dialog shows, and stores what is typed as that new connection's own declaration. A model whose
-// provider states its window goes straight on, and closing at the step never leaves the next open on it.
+// provider states its window goes straight on, and closing at the step never leaves the next open on it. What the
+// source connection states about its server rides along, except a statement for a route the row stopped offering.
 
-import type { DeclaredCapability, DeclaredRouteKey } from "@orb/contracts/inference";
+import type { DeclaredCapability, DeclaredRoute, DeclaredRouteKey } from "@orb/contracts/inference";
+import { adminRouteMatchOf, primaryRoute, providerDefSchema } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { TrpcRecorder } from "@orb/testkit/ct";
 import { routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
+import { makeProviderRow } from "@orb/testkit/iso";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import { moreActionsName } from "@orb/ui/lib";
@@ -128,12 +131,12 @@ async function mountSavedKey(
   return calls;
 }
 
-/** Opens the add-another-model dialog from the seed row's menu and picks `model` from the key's list. */
-async function openAndPick(page: Page, model: string): Promise<Locator> {
+/** Opens the add-another-model dialog from the seed row's menu and picks `model` from the list the row reaches. */
+async function openAndPick(page: Page, model: string, action: string = ADD_MODEL_ACTION_LABELS.key): Promise<Locator> {
   const row = page.locator('[data-slot="list-row-root"]').filter({ hasText: SEED_LABEL });
   await row.getByRole("button", { name: new RegExp(`^${RegExp.escape(moreActionsName(""))}`, "u") }).click();
-  await page.getByRole("menuitem", { name: new RegExp(`^${RegExp.escape(ADD_MODEL_ACTION_LABELS.key)}`, "u") }).click();
-  const dialog = page.getByRole("dialog", { name: ADD_MODEL_ACTION_LABELS.key, exact: true });
+  await page.getByRole("menuitem", { name: new RegExp(`^${RegExp.escape(action)}`, "u") }).click();
+  const dialog = page.getByRole("dialog", { name: action, exact: true });
   await dialog
     .getByRole("option", { name: new RegExp(RegExp.escape(model), "u") })
     .first()
@@ -230,4 +233,41 @@ test("closing at the limits step opens the next add on the model picker, not the
   await page.getByRole("menuitem", { name: new RegExp(`^${RegExp.escape(ADD_MODEL_ACTION_LABELS.key)}`, "u") }).click();
   await expect(page.getByRole("dialog", { name: ADD_MODEL_ACTION_LABELS.key, exact: true })).toBeVisible();
   await expect(limitsStep(page)).toHaveCount(0);
+});
+
+test("a statement the source keeps for a route its server stopped offering stays behind, and the new model still adds", async ({ mount, page }) => {
+  await using root = await freshRoot();
+  const principal = await root.principalFor(root.ownerId);
+  const caller = await root.internalCallerFor(root.ownerId);
+  const box = makeProviderRow("acme-two", { label: "Acme two", apis: ["chat-completions", "responses"] });
+  await root.services.connection.createAdminProvider({ principal, provider: box });
+  const kept: DeclaredRoute = { route: CHAT_ROUTE, features: { prefill: CARRIED_PREFILL } };
+  const gone: DeclaredRoute = { route: { ...CHAT_ROUTE, api: "responses" }, features: { prefill: CARRIED_PREFILL } };
+  await caller.connection.create({
+    providerId: box.id,
+    credentialId: null,
+    baseUrl: PROXY_URL,
+    model: SEED_MODEL,
+    label: SEED_LABEL,
+    declared: { server: { detectServer: false }, routes: [kept, gone] },
+  });
+  // The admin narrows the row to chat completions; the source keeps its Responses statement unchanged.
+  await root.services.connection.updateAdminProvider({
+    principal,
+    providerId: box.id,
+    patch: { routes: [{ match: adminRouteMatchOf(primaryRoute(providerDefSchema.parse(box))), apis: ["chat-completions"] }] },
+  });
+  await routeTrpc(page, serveCorpusProcedures(caller, [...SECTION_PROCEDURES, ...READS]));
+  await mount<typeof ConnectionLimitsStory>(STORY, { width: WIDE.width, appearance: appearanceSettingsSchema.parse({}) });
+
+  const dialog = await openAndPick(page, ID_ONLY_MODEL, ADD_MODEL_ACTION_LABELS.server);
+  await dialog.getByRole("button", { name: ADD_CONNECTION_NAME, exact: true }).click();
+  const step = limitsStep(page);
+  await step.getByLabel(CONNECTION_LIMIT_FIELD_NAMES.window, { exact: true }).fill(TYPED.window);
+  await step.getByRole("button", { name: DIALOG_VERBS.save, exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  const added = await addedConnection(caller, ID_ONLY_MODEL);
+  expect(added.declared?.routes).toEqual([kept]);
+  expect((await addedConnection(caller, SEED_MODEL)).declared?.routes).toEqual([kept, gone]);
 });

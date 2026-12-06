@@ -213,6 +213,8 @@ test("the Purpose note names a fact as its editor row does, and by the explain w
   const cases = [
     { leaf: ["context", "window"], name: FACT_NAMES.contextWindow },
     { leaf: ["sampling"], name: factRowId(["sampling"]) },
+    // A leaf of several keys is where a spelling of its own would part from the walk's.
+    { leaf: ["reasoning", "budgetRange"], name: factRowId(["reasoning", "budgetRange"]) },
   ] as const;
   for (const { leaf, name } of cases) {
     const note = purposeWarningNote("generation", { code: WARNING_CODE.declaredOverridesMeasured, leaf, message: "sent" });

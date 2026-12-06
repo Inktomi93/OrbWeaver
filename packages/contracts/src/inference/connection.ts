@@ -135,9 +135,6 @@ export const CONNECTION_OP_CODES = {
   providerUnknown: "connection_provider_unknown",
   /** The `api` is not one the provider row lists (coherence is DATA, §7.3). */
   apiIncoherent: "connection_api_incoherent",
-  /** A declaration states a field its shape does not read, such as a block an earlier release spelled: the door
-   *  refuses it rather than store a statement no read would see. */
-  declaredShapeRefused: "connection_declared_shape_refused",
   /** A declared route entry names a route the provider row lacks, or states a route a second time. */
   declaredRouteIncoherent: "connection_declared_route_incoherent",
   /** An `auth: endpoint` provider needs a `baseUrl`; a hosted provider must not carry one. */

@@ -128,7 +128,7 @@ function AddModelOnKeyBody({
     const source: ModelCatalogSource = catalog === undefined ? { status: "loading" } : modelListSource(catalog, null);
     const label = values.label.trim();
     const modelCheck = modelCheckOf(source, values.model);
-    const carried = serverStatementsOf(connection.declared);
+    const carried = serverStatementsOf(connection.declared, provider);
     const created = await createConnection.mutateAsync({
       providerId: connection.providerId,
       credentialId: connection.credentialId,
