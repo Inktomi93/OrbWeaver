@@ -7,8 +7,6 @@ import type { ModelId } from "@orb/kit/ids";
 import type { TokenCountMechanism } from "@orb/kit/tokens";
 import { TOKEN_COUNT_MECHANISMS } from "@orb/kit/tokens";
 import { z } from "zod";
-import type { ChatApi } from "../apis.ts";
-import { chatApiSchema } from "../apis.ts";
 import { modelIdSchema } from "../model-schema.ts";
 import type { RouteKey } from "../route-key.ts";
 import { routeKeySchema } from "../route-key.ts";
@@ -20,11 +18,11 @@ import type { CapabilityFacts } from "./facts.ts";
 import { capabilityFactsSchema } from "./facts.ts";
 
 /** What `resolveExplain` (and the connection page's read-only block) hands back: the task it answered for, the row's
- *  model and api, the same final capability a resolve returns, the route it was folded for and its facts. */
+ *  model, the same final capability a resolve returns, the route it was folded for (its api among the route's members)
+ *  and its facts. */
 export interface CapabilityExplanation {
   readonly task: Task;
   readonly model: ModelId;
-  readonly api: ChatApi | null;
   readonly capability: Capability;
   /** How a token count on THIS route is produced: `endpoint` when it answers a tokenize endpoint, `quad-chars` when
    *  the number is the advisory floor. Named here because the fit's numbers are otherwise indistinguishable — a
@@ -37,7 +35,6 @@ export interface CapabilityExplanation {
 export const capabilityExplanationSchema: z.ZodType<CapabilityExplanation> = z.strictObject({
   task: taskSchema,
   model: modelIdSchema,
-  api: chatApiSchema.nullable(),
   capability: capabilitySchema,
   countMechanism: z.enum(TOKEN_COUNT_MECHANISMS),
   route: routeKeySchema,

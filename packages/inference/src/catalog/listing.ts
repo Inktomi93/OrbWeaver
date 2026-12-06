@@ -12,7 +12,7 @@
 
 import type { ResolvedSecret } from "@orb/contracts/credentials";
 import type { CatalogRefreshOutcome, ModelCatalogEntry, ModelKind, ModelListing, ProviderDef } from "@orb/contracts/inference";
-import { providerDialect, providerWire, TOOLS_PARAMETER } from "@orb/contracts/inference";
+import { catalogReaderOf, leadingRouteKey, providerDialect, providerWire, serverFeaturesOf, TOOLS_PARAMETER } from "@orb/contracts/inference";
 import { agentSdkCatalogEntry } from "../backends/agent-sdk/index.ts";
 import { listAnthropicModels } from "../backends/anthropic-messages/index.ts";
 import { deadlineSignal } from "../backends/http/abort-flatten.ts";
@@ -33,7 +33,7 @@ import { listGoogleModels } from "./google.ts";
  *  the rows present them. */
 export function builtinCatalog(provider: ProviderDef): ModelCatalogEntry[] {
   return curatedIdsFor(provider.id).map((id) => {
-    const query = { model: id, route: { provider: provider.id, wire: providerWire(provider) } };
+    const query = { model: id, route: leadingRouteKey(provider) };
     const kind = curatedKind(query);
     const presentation = curatedRows(query).find((row) => row.catalog !== undefined)?.catalog;
     return {
@@ -54,8 +54,7 @@ function builtinListing(provider: ProviderDef, door: ListingDoor): ModelListing 
 function endpointCatalogEntry(row: EndpointModel): ModelCatalogEntry {
   return {
     ...bareCatalogEntry(row),
-    ...(row.listedPrice?.prompt === undefined ? {} : { promptPrice: row.listedPrice.prompt }),
-    ...(row.listedPrice?.completion === undefined ? {} : { completionPrice: row.listedPrice.completion }),
+    ...(row.pricing === undefined ? {} : { pricing: row.pricing }),
     ...(row.input === undefined ? {} : { inputModalities: [...row.input] }),
     ...(row.output === undefined ? {} : { outputModalities: [...row.output] }),
     ...(row.tools === undefined ? {} : { supportedParameters: [TOOLS_PARAMETER] }),
@@ -92,7 +91,8 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
   // read), so a draft key is judged there by the rule a chat turn strikes by: a refusal names the key, and a check
   // that got no verdict (a timeout, a 5xx, the network) marks the list unchecked and never blocks the add.
   const withKeyVerdict = async (listing: ModelListing, target: KeyVerdictTarget): Promise<ModelListing> => {
-    const path = target.provider.features?.keyCheckPath;
+    const server = serverFeaturesOf(target.provider);
+    const path = server.keyCheckPath;
     if (!listing.listed || path === undefined || target.secret === null || target.secret === "") {
       return listing;
     }
@@ -109,7 +109,7 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
       });
       return listing;
     } catch (err) {
-      const forbiddenIsNotCredentialVerdict = target.provider.features?.forbiddenIsNotCredentialVerdict === true;
+      const forbiddenIsNotCredentialVerdict = server.forbiddenIsNotCredentialVerdict === true;
       if (err instanceof ProviderError && judgesTheKey(err, forbiddenIsNotCredentialVerdict)) {
         return failedListing(err, target.secrets, forbiddenIsNotCredentialVerdict);
       }
@@ -119,9 +119,9 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
     }
   };
 
-  /** Where a draft's list is read: the provider's leading wire, which every route's list shares. */
+  /** Where a draft's list is read: the provider's leading route, whose list every route shares. */
   const doorOf = (provider: ProviderDef): ListingDoor => ({
-    route: { provider: provider.id, wire: providerWire(provider) },
+    route: leadingRouteKey(provider),
     label: `${provider.id} models`,
     warn: (message): void => {
       deps.warn({ providerId: provider.id }, message);
@@ -183,7 +183,7 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
     const secret = "key" in draft.secret ? draft.secret.key : (await credentialFor(draft, provider, draft.secret.credentialId)).secret;
     const secrets = resolvedScrubSet({ credential: { secret }, transport: draft.headers === undefined ? null : { headers: draft.headers } });
     try {
-      // The provider row's reader (a draft has no `declared` block yet), so an Ollama embedder lists as one.
+      // A draft has no declaration yet, so the row is its whole server fold: an Ollama embedder lists as one.
       const rows = await fetchEndpointModels({
         scheduleTimeout: deps.scheduleTimeout,
         fetch: deps.fetch,
@@ -192,7 +192,7 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
         headers: draft.headers,
         secrets,
         signal: draft.signal,
-        modelInfoApi: provider.features?.modelInfoApi,
+        modelInfoApi: serverFeaturesOf(provider).modelInfoApi,
         warn: (message) => {
           deps.warn({ providerId: provider.id }, message);
         },
@@ -207,7 +207,7 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
       });
       // a failed dial is returned as `failedListing(err, secrets)`, i.e. `{ listed: false, reason }` with the scrubbed reason (backends/wire/model-listing.ts); the model picker (client credentials/lib/model-picker-model.ts) turns it into its failed arm with the reason and a retry, and the pane offers a typed id. Ends if callers require a successful catalog.
     } catch (err) {
-      return failedListing(err, secrets, provider.features?.forbiddenIsNotCredentialVerdict === true);
+      return failedListing(err, secrets, serverFeaturesOf(provider).forbiddenIsNotCredentialVerdict === true);
     }
   };
 
@@ -219,7 +219,7 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
     if (provider.catalog === "builtin") {
       return builtinListing(provider, doorOf(provider));
     }
-    if (providerDialect(provider) === "openrouter") {
+    if (catalogReaderOf(provider) === "openrouter") {
       const warmed = await deps.warmOpenRouter();
       if (warmed.ok) {
         return listingOf(warmed.value, doorOf(provider));

@@ -2440,6 +2440,16 @@ const LOCAL_RULE_BLOCKS: FlatConfig.Config[] = (
       ignores: [...ROLE_MEANING_HOME, ...ROLE_DISPLAY_HOME],
       rules: { "orb/no-role-comparison": "error" },
     },
+    // A planner reads the folded capability and the route's folded features; the resolver picks a route by data. Neither
+    // branches on who the route is (docs/plans/model-facts/design.md).
+    {
+      files: ["packages/inference/src/plan/**/*.ts"],
+      rules: { "orb/no-route-identity-branch": ["error", { scope: "planner" }] },
+    },
+    {
+      files: ["packages/inference/src/resolve/**/*.ts"],
+      rules: { "orb/no-route-identity-branch": ["error", { scope: "resolver" }] },
+    },
     {
       files: AUTHORED_SRC,
       rules: { "orb/no-raw-id": "error", "orb/no-inline-union-alias": "error" },

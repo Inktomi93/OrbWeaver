@@ -19,7 +19,7 @@ import {
 } from "@orb/contracts/buddy";
 import type { UserRole } from "@orb/contracts/identity";
 import { GLOBAL_ACTIONS, userRoleSatisfies } from "@orb/contracts/identity";
-import { PROMPT_CACHE_MIN_DEPTH_CEIL } from "@orb/contracts/settings";
+import { PROMPT_CACHE_DEPTH_CEIL } from "@orb/contracts/inference";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { createSeededIds } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -251,7 +251,7 @@ test("a value the field would heal, and a setting named twice, are refused, so t
   expect(instanceIssues([{ key: "corpusAutoindex", value: "yes" }], ADMIN)).toEqual([
     `${BUDDY_INSTANCE_SETTINGS_PROPOSAL_PATH}: corpusAutoindex cannot hold "yes"`,
   ]);
-  const pastCeil = PROMPT_CACHE_MIN_DEPTH_CEIL + 1;
+  const pastCeil = PROMPT_CACHE_DEPTH_CEIL + 1;
   expect(instanceIssues([{ key: "promptCacheMinDepth", value: pastCeil }], ADMIN)).toEqual([
     `${BUDDY_INSTANCE_SETTINGS_PROPOSAL_PATH}: promptCacheMinDepth cannot hold ${String(pastCeil)}`,
   ]);

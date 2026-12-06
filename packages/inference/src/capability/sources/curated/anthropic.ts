@@ -67,6 +67,24 @@ const REQUEST_CACHE = {
 
 export const anthropicRows = [
   {
+    match: { model: "^(anthropic/)?claude[-/]", wire: "anthropic-messages" },
+    generation: { turns: { promptCacheFormat: "cache-control" } },
+    evidence: {
+      tier: "curated",
+      dated: "2026-10-05",
+      cite: "https://platform.claude.com/docs/en/build-with-claude/prompt-caching: a Claude model on the Messages API caches the prefix up to a block's `cache_control` marker",
+    },
+  },
+  {
+    match: { model: "^(anthropic/)?claude[-/]", provider: "openrouter" },
+    generation: { turns: { promptCacheFormat: "cache-control", cacheUpstream: "Anthropic" } },
+    evidence: {
+      tier: "curated",
+      dated: "2026-10-05",
+      cite: "https://openrouter.ai/docs/guides/best-practices/prompt-caching#anthropic-claude: OpenRouter forwards a content-part `cache_control` to Anthropic and drops a message-level one; a cache written on one upstream is read only there, so the turn pins provider `Anthropic` (https://openrouter.ai/docs/features/provider-routing)",
+    },
+  },
+  {
     match: { model: "^(anthropic/)?claude[-/]", provider: "anthropic", wire: "anthropic-messages" },
     generation: REQUEST_CACHE,
     evidence: {
@@ -413,6 +431,37 @@ export const anthropicRows = [
       tier: "curated",
       dated: "2026-09-25",
       cite: "Opus 4.5 and Sonnet 4.5 Extended only, adaptive rejected with 400: platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting per-model table (fetched 2026-09-25); Opus 4.5 is the one extended-only model that takes effort, alongside budget_tokens, and Sonnet 4.5 takes none: platform.claude.com/docs/en/build-with-claude/effort levels table and supported models (fetched 2026-09-25)",
+    },
+  },
+  // The prompt-cache minimums of ids no other row restates, which would otherwise read the 4096 family default.
+  {
+    match: {
+      model: HAIKU_5_5,
+    },
+    generation: {
+      turns: {
+        cacheMinTokens: 512,
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-05",
+      cite: "openrouter.ai/docs/guides/best-practices/prompt-caching, Minimum token requirements (fetched 2026-12-05): 512 tokens for Claude Haiku 5.5, citing platform.claude.com/docs/en/build-with-claude/prompt-caching#cache-limitations",
+    },
+  },
+  {
+    match: {
+      model: "^(anthropic/)?claude[-/](sonnet-4|opus-4([-.]1)?)(:[a-z-]+)?$",
+    },
+    generation: {
+      turns: {
+        cacheMinTokens: 1024,
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-05",
+      cite: "openrouter.ai/docs/guides/best-practices/prompt-caching, Minimum token requirements (fetched 2026-12-05): 1,024 tokens for Claude Opus 4.1, Claude Opus 4 and Claude Sonnet 4, citing platform.claude.com/docs/en/build-with-claude/prompt-caching#cache-limitations",
     },
   },
   {

@@ -58,10 +58,10 @@ export function createResolveEffective(ctx: PresetContext): Pick<PresetService, 
     const capability = read.generation;
     // The readout previews the turn, so it reads the same stated params the turn runs with (D68).
     const intent = statedIntent(storedParams, capability);
-    // The wire and the role's posture both change how a budget and the output cap combine, so the readout
+    // The route and the role's posture both change how a budget and the output cap combine, so the readout
     // resolves with the same two the turn hands `resolveChat`. A connection target resolves as a chat turn.
     const posture = postureOfTask(params.target?.kind === "role" ? params.target.task : "chat");
-    const turn = resolveChat(intent, read, { wire: resolved.wire, posture });
+    const turn = resolveChat(intent, read, { route: resolved, posture });
     const cache = resolveCachePolicy({
       context: resolved.cacheContext,
       generation: read,

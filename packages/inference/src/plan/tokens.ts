@@ -8,7 +8,7 @@ import { assertNever } from "#src/contract/errors.ts";
 import type { MeasureTokens, PlannedPassageCounter, TokenCountPlan, UnmeasuredCause } from "#src/contract/token-count.ts";
 import { UNMEASURED_CAUSES } from "#src/contract/token-count.ts";
 
-type CountedRoute = Pick<Resolved, "features" | "baseUrl" | "modelServerUrl" | "model">;
+type CountedRoute = Pick<Resolved, "baseUrl" | "modelServerUrl" | "model"> & { readonly features: Pick<Resolved["features"], "tokenizeApi"> };
 
 const CAUSE_HOLDS: Readonly<Record<UnmeasuredCause, (route: CountedRoute) => boolean>> = {
   "no-tokenize-endpoint": (route) => route.features.tokenizeApi === undefined,

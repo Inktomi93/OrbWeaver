@@ -18,6 +18,8 @@ import type { ProviderId } from "./provider-id.ts";
 import { providerIdSchema } from "./provider-id.ts";
 import type { ProviderDef } from "./provider-schema.ts";
 import { providerDefSchema } from "./provider-schema.ts";
+import type { RouteKey } from "./route-key.ts";
+import { routeKeySchema } from "./route-key.ts";
 import type { Task } from "./tasks.ts";
 import { taskSchema } from "./tasks.ts";
 import type { Wire } from "./wires.ts";
@@ -30,6 +32,8 @@ export interface ResolvedConnectionView {
   readonly wire: Wire;
   /** The chat protocol the turn is addressed by; `null` for a non-chat kind (embedding/rerank rows have none). */
   readonly api: ChatApi | null;
+  /** The route the resolve selected, as a structured key: what every route-scoped fact was read under. */
+  readonly route: RouteKey;
   readonly model: ModelId;
   readonly capability: Capability;
   /** Every leaf of `capability` with the attempts that decided it: a reader asks a leaf's winner where a value came from. */
@@ -45,6 +49,7 @@ export const resolvedConnectionViewSchema: z.ZodType<ResolvedConnectionView> = z
   providerId: providerIdSchema,
   wire: wireSchema,
   api: chatApiSchema.nullable(),
+  route: routeKeySchema,
   model: modelIdSchema,
   capability: capabilitySchema,
   facts: capabilityFactsSchema,

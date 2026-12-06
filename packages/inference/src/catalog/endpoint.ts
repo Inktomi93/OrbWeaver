@@ -122,31 +122,32 @@ function plausiblePerToken(usd: number): number | undefined {
   return Number.isFinite(usd) && usd <= MAX_LISTED_USD_PER_TOKEN ? usd : undefined;
 }
 
-function perToken(perMillion: number | null | undefined): number | undefined {
-  return perMillion === null || perMillion === undefined ? undefined : plausiblePerToken(perMillion / PER_MILLION);
+function plausiblePerMillion(perMillion: number | null | undefined): number | undefined {
+  return perMillion === null || perMillion === undefined || plausiblePerToken(perMillion / PER_MILLION) === undefined ? undefined : perMillion;
 }
 
 const PER_THOUSAND = 1000;
 
-function perTokenOfThousand(perThousand: number | null | undefined): number | undefined {
-  return perThousand === null || perThousand === undefined ? undefined : plausiblePerToken(perThousand / PER_THOUSAND);
+function perMillionOfThousand(perThousand: number | null | undefined): number | undefined {
+  return perThousand === null || perThousand === undefined ? undefined : plausiblePerMillion(perThousand * (PER_MILLION / PER_THOUSAND));
 }
 
 function listedPriceOf(
   promptPerMillion: number | null | undefined,
   completionPerMillion: number | null | undefined,
   cache: { readonly read?: number | undefined; readonly write?: number | undefined } = {},
-): EndpointModel["listedPrice"] {
-  const prompt = perToken(promptPerMillion);
-  const completion = perToken(completionPerMillion);
-  if (prompt === undefined && completion === undefined) {
+): EndpointModel["pricing"] {
+  const input = plausiblePerMillion(promptPerMillion);
+  const output = plausiblePerMillion(completionPerMillion);
+  // Half a price prices nothing: an estimate needs both rates, and a blank one is unpriced, never free.
+  if (input === undefined || output === undefined) {
     return;
   }
   return {
-    ...(prompt === undefined ? {} : { prompt }),
-    ...(completion === undefined ? {} : { completion }),
-    ...(cache.read === undefined ? {} : { cacheRead: cache.read }),
-    ...(cache.write === undefined ? {} : { cacheWrite: cache.write }),
+    inputPerMTok: input,
+    outputPerMTok: output,
+    ...(cache.read === undefined ? {} : { cacheReadPerMTok: cache.read }),
+    ...(cache.write === undefined ? {} : { cacheWritePerMTok: cache.write }),
   };
 }
 
@@ -287,7 +288,7 @@ async function fetchNanoGptModels(args: EndpointFetchArgs): Promise<EndpointMode
           embedInputTokens: row.max_tokens ?? undefined,
           embedMaxInputs: row.max_inputs ?? undefined,
           embedTruncatable: row.supports_dimensions,
-          listedPrice: listedPriceOf(row.pricing?.per_million_tokens, undefined),
+          pricing: listedPriceOf(row.pricing?.per_million_tokens, undefined),
           probed: true,
         },
       ),
@@ -299,7 +300,7 @@ async function fetchNanoGptModels(args: EndpointFetchArgs): Promise<EndpointMode
           kind: "rerank",
           name: row.name,
           rerankInputTokens: row.max_tokens ?? undefined,
-          listedPrice: listedPriceOf(row.pricing?.per_million_tokens, undefined),
+          pricing: listedPriceOf(row.pricing?.per_million_tokens, undefined),
           probed: true,
         },
       ),
@@ -337,9 +338,9 @@ function nanoGptModel(row: NanoGptRow): EndpointModel {
       structured: flags?.structured_output,
       thinks: flags?.reasoning === true ? true : undefined,
       thinking: flags?.reasoning === true ? nanoGptThinking(row) : undefined,
-      listedPrice: listedPriceOf(row.pricing?.prompt, row.pricing?.completion, {
-        read: perTokenOfThousand(row.pricing?.cacheReadInputPer1kTokens),
-        write: perTokenOfThousand(row.pricing?.cacheWriteInputPer1kTokens),
+      pricing: listedPriceOf(row.pricing?.prompt, row.pricing?.completion, {
+        read: perMillionOfThousand(row.pricing?.cacheReadInputPer1kTokens),
+        write: perMillionOfThousand(row.pricing?.cacheWriteInputPer1kTokens),
       }),
       // A hosted list has no per-model probe: every fact it holds is in this read.
       probed: true,
@@ -470,7 +471,7 @@ function literouterModel(row: LiteRouterRow): EndpointModel {
       structured: flags?.structured_output,
       thinks: thinks ? true : undefined,
       thinking: thinks ? literouterThinking(row) : undefined,
-      listedPrice: listedPriceOf(row.price_usd_per_1m?.input, row.price_usd_per_1m?.output),
+      pricing: listedPriceOf(row.price_usd_per_1m?.input, row.price_usd_per_1m?.output),
       supportedParameters: row.supported_parameters,
       probed: true,
     },

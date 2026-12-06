@@ -13,19 +13,8 @@ import type {
   StructuredShape,
   Task,
 } from "@orb/contracts/inference";
-import {
-  ESTIMABLE_TURNS,
-  isGuessed,
-  leafAt,
-  leafIdOf,
-  leafNameOf,
-  SAMPLER_KNOBS,
-  SYSTEM_ROW_PLACEMENT,
-  TURNS_FLOOR,
-  taskDef,
-  winnerOf,
-} from "@orb/contracts/inference";
-import { samplerKnobWords, TOKEN_COUNT_WORDS, tokens } from "#lib";
+import { ESTIMABLE_TURNS, isGuessed, leafAt, SAMPLER_KNOBS, SYSTEM_ROW_PLACEMENT, TURNS_FLOOR, taskDef, winnerOf } from "@orb/contracts/inference";
+import { factRowId, samplerKnobWords, TOKEN_COUNT_WORDS, tokens } from "#lib";
 import { NOT_STATED, PLAIN_BOOLEAN_LABELS } from "./connection-fact-model.ts";
 import {
   CONNECTION_EXPLAIN_ASSUMED,
@@ -183,10 +172,10 @@ function explainedAttempt(attempt: LeafAttempt<unknown>): ExplainedAttempt {
 }
 
 function explainedLeaf(leaf: WalkedLeaf): ExplainedLeaf {
-  const name = leafNameOf(leaf.keys);
+  const name = factRowId(leaf.keys);
   if (leaf.member !== undefined) {
     return {
-      id: leafIdOf(leaf),
+      id: factRowId(leaf.keys, leaf.member),
       name: `${name}: ${leaf.member}`,
       value: CONNECTION_EXPLAIN_MEMBER[leaf.outcome],
       attempts: leaf.attempts.map(explainedAttempt),

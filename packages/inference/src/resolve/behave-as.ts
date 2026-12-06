@@ -2,8 +2,17 @@
 // whose folded `features.detectServer` is on, the built-in local-server row its server identified as. Facts
 // only: the connection's identity, its `Resolved.providerId` and the credential's AAD stay the registered row's.
 
-import type { EndpointFeatures, OwnServerFeature, ProviderDef, ProviderRoute, ServerFeatures, UserConnection } from "@orb/contracts/inference";
-import { BUILTIN_PROVIDERS, endpointFeaturesSchema, foldFeatures, OWN_SERVER_FEATURES, primaryRoute } from "@orb/contracts/inference";
+import type { ChatApi, OwnServerFeature, ProviderDef, ProviderRoute, ResolvedRouteFeatures, ServerFeatures, UserConnection } from "@orb/contracts/inference";
+import {
+  BUILTIN_PROVIDERS,
+  catalogReaderOf,
+  endpointFeaturesSchema,
+  foldFeatures,
+  foldRouteFeatures,
+  OWN_SERVER_FEATURES,
+  primaryRoute,
+  serverFeaturesOf,
+} from "@orb/contracts/inference";
 import { proxyUpstreamBase, proxyUpstreamUrl } from "../catalog/detect.ts";
 import type { DetectedServer } from "../contract/runtime.ts";
 import type { DetectCache } from "../contract/task-resolution.ts";
@@ -14,11 +23,14 @@ function detectedRow(server: NonNullable<DetectedServer["server"]>): ProviderDef
 }
 
 /** The URL a detecting row probes, or `null` when the row does not detect: the knob is off, the connection
- *  declares its own reader (declared beats detected), or there is no server URL on the openai-compat wire. */
+ *  declares its own reader (declared beats detected), or the server publishes no OpenAI-shaped model list. */
 export function detectionUrl(provider: ProviderDef, connection: UserConnection): string | null {
   const declared = connection.declared?.features;
-  const speaksOpenAiCompat = provider.routes.some((route) => route.wire === "openai-compat");
-  if (!speaksOpenAiCompat || foldFeatures(provider.features, declared).detectServer !== true || declared?.modelInfoApi !== undefined) {
+  if (
+    catalogReaderOf(provider) !== "openai-models" ||
+    foldFeatures(provider.features, declared).detectServer !== true ||
+    declared?.modelInfoApi !== undefined
+  ) {
     return null;
   }
   return provider.baseUrl ?? connection.baseUrl;
@@ -78,40 +90,42 @@ export function behaveAs(ctx: DetectCache, provider: ProviderDef, connection: Us
   return (detected === null || detected === undefined ? undefined : detectedRow(detected)) ?? provider;
 }
 
-/** The detected row's route that answers a registered route: the one speaking one of its apis, else one on its
- *  wire, else its first (every detecting built-in row is a single-route local server). */
+/** The detected row's route that answers a registered route: the first speaking one of its apis, else the detected
+ *  row's leading route, whose server facts still hold for a protocol it does not list. */
 function matchingRoute(row: ProviderDef, route: ProviderRoute): ProviderRoute {
-  return (
-    row.routes.find((candidate) => route.apis.some((api) => candidate.apis.includes(api))) ??
-    row.routes.find((candidate) => candidate.wire === route.wire) ??
-    primaryRoute(row)
-  );
+  return row.routes.find((candidate) => route.apis.some((api) => candidate.apis.includes(api))) ?? primaryRoute(row);
 }
 
-/** The SERVER-level block as a row-wide reader sees it: `wire default ← registered row ← detected row ← declared`.
- *  A server-level leaf is one copy per server, so no route enters this fold. */
+/** The SERVER-level block as a row-wide reader sees it: `registered row ← detected row ← declared`. A server-level leaf
+ *  is one copy per server, so no route enters this fold, and no protocol default exists at this level. */
 export function behavedServerFeatures(registered: ProviderDef, behaved: ProviderDef, connection: UserConnection): ServerFeatures {
-  return foldFeatures(registered.features, behaved === registered ? undefined : behaved.features, connection.declared?.features);
+  return serverFeaturesOf(registered, behaved === registered ? undefined : behaved.features, connection.declared?.features);
 }
 
-/** `wire default ← registered row ← registered route ← detected row ← its route ← connection.declared`: a
- *  detecting row keeps its own knobs, takes the detected server's quirks, and the connection's own declaration
- *  still wins. A metered row never keeps an own-server feature ({@link OWN_SERVER_FEATURES}), whoever declared it;
- *  {@link ownServerFeaturesRefused} names the drop. */
-export function behavedFeatures(registered: ProviderDef, route: ProviderRoute, behaved: ProviderDef, connection: UserConnection): EndpointFeatures {
+/** `protocol default ← registered row ← registered route ← detected row ← its route ← connection.declared`, for the
+ *  route answering `api`: a detecting row keeps its own knobs, takes the detected server's quirks, and the connection's
+ *  own declaration still wins. A metered row never keeps an own-server feature ({@link OWN_SERVER_FEATURES}), whoever
+ *  declared it; {@link ownServerFeaturesRefused} names the drop. */
+export function behavedFeatures(
+  registered: ProviderDef,
+  { route, api }: { readonly route: ProviderRoute; readonly api: ChatApi | null },
+  behaved: ProviderDef,
+  connection: UserConnection,
+): ResolvedRouteFeatures {
   const detected = behaved === registered ? undefined : matchingRoute(behaved, route);
-  const folded = foldFeatures(
+  const layers = [
     registered.features,
     route.features,
     behaved === registered ? undefined : behaved.features,
     detected?.features,
     connection.declared?.features,
-  );
+  ];
   if (!registered.metered) {
-    return folded;
+    return foldRouteFeatures(api, ...layers);
   }
   const refused: ReadonlySet<string> = new Set(OWN_SERVER_FEATURES);
-  return endpointFeaturesSchema.parse(Object.fromEntries(Object.entries(folded).filter(([key]) => !refused.has(key))));
+  const folded = foldFeatures(...layers);
+  return foldRouteFeatures(api, endpointFeaturesSchema.parse(Object.fromEntries(Object.entries(folded).filter(([key]) => !refused.has(key)))));
 }
 
 /** The own-server features a metered row's connection declared, which {@link behavedFeatures} dropped. */

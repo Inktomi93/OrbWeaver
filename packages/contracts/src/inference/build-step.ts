@@ -2,9 +2,8 @@
 // is on. ONE value is the key everywhere — the request capture, the outcome row and the build trace's own records — so
 // a step's model call is attributable without a chat id, which a build has none of.
 //
-// WHY IT LIVES IN THE INFERENCE VOCABULARY, NOT THE DEBUG CONTRACT: the request and the capture ENTRY carry it, and
-// `@orb/inference` must not import the host's debug surface (the same reason `WireCaptureSink` restates its entry
-// rather than importing `WireCapture`). `@orb/contracts/debug` and `@orb/contracts/buddy` both read it from here.
+// It lives in the inference vocabulary because the inference request carries it; the debug contract's capture entry
+// (`@orb/contracts/debug`) and `@orb/contracts/buddy` both read it from here.
 
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { z } from "zod";

@@ -2,7 +2,6 @@ import type { Principal } from "@orb/contracts/identity";
 import type {
   AdminProviderPatch,
   ConnectionApi,
-  ConnectionExtrasDoc,
   ConnectionTransportDoc,
   DeclaredCapability,
   FactsReach,
@@ -18,6 +17,7 @@ import type {
 import type { Db } from "@orb/db";
 import type { ResolveArgs } from "@orb/inference";
 import type { AutomationRuleId, ConnectionBindingId, LookupText, PluginId, UserConnectionId, UserCredentialId } from "@orb/kit/ids";
+import type { JsonObject } from "@orb/kit/json";
 import type { Clock } from "@orb/kit/time";
 
 export type ResolveTaskParams = ResolveAuthority & Pick<ResolveArgs, "signal">;
@@ -65,7 +65,7 @@ export interface ConnectionFields {
   readonly model: string;
   readonly api?: ConnectionApi | undefined;
   readonly declared?: DeclaredCapability | null | undefined;
-  readonly extras?: ConnectionExtrasDoc | null | undefined;
+  readonly extras?: JsonObject | null | undefined;
   readonly transport?: ConnectionTransportDoc | null | undefined;
   readonly modelCheck?: ModelCheck | undefined;
   readonly allowBackground?: boolean | undefined;

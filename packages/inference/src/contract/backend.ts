@@ -5,8 +5,8 @@
 // for a method it lacks.
 
 import type { CredentialHealth } from "@orb/contracts/credentials";
-import type { CaptureTarget } from "@orb/contracts/debug";
-import type { BuddyStepRef, ModelListing, ProviderId, RouteKey, UserConnection, Wire } from "@orb/contracts/inference";
+import type { CaptureTarget, WireCapture } from "@orb/contracts/debug";
+import type { ModelListing, RouteKey, UserConnection, Wire } from "@orb/contracts/inference";
 import type {
   AccountCredits,
   EmbedResult,
@@ -16,7 +16,7 @@ import type {
   SummarizeResult,
   VerifyAuthResult,
 } from "@orb/contracts/providers";
-import type { ChatId, ModelId, UserConnectionId, UserId } from "@orb/kit/ids";
+import type { UserConnectionId, UserId } from "@orb/kit/ids";
 import type { ChatRequest, ChatResult } from "./chat.ts";
 import type { DiagnosticRequestCommon, ListModelsRequest } from "./diagnostics.ts";
 import type {
@@ -48,39 +48,18 @@ export interface ProviderBackend {
   readonly listModels?: ((req: ListModelsRequest) => Promise<ModelListing>) | undefined;
 }
 
-/** The wire-capture sink — the send-boundary hook a backend calls with the FINAL request body, so the
- *  fidelity harness reads the real wire. Compose-injected, never a module global. `body` is the backend's
- *  OWN wire vocabulary (the api axis: the Anthropic and OpenAI wires differ BY DESIGN), SECRET-SCRUBBED BY
- *  VALUE before it is handed here (`transport.includeBody` can carry key-in-body auth). The agent-sdk wire
- *  has no observable HTTP body; its `body` is the SDK query input. */
-export type WireCaptureSink = (entry: {
-  readonly chatId: ChatId | undefined;
-  /** The buddy build step the send belongs to; `undefined` on a chat turn, which carries `chatId` instead. */
-  readonly buddyStep: BuddyStepRef | undefined;
-  readonly api: string;
-  readonly wire: Wire;
-  readonly providerId: ProviderId;
-  readonly model: ModelId;
-  readonly body: Record<string, unknown>;
-  /** WHAT THE PROVIDER SAYS IT FORWARDED, when this connection asked it to echo a body back (OpenRouter's
-   *  `debug.echo_upstream_body`): the request's own fields as the provider's routing and caching rewrote them.
-   *  Secret-scrubbed by value exactly like `body`, and absent when the connection did not ask or the provider
-   *  echoed nothing. */
-  readonly upstreamBody?: Record<string, unknown> | undefined;
-  /** WHAT CAME BACK'S envelope: the response headers, lower-cased, secret-scrubbed by value like the
-   *  body. This is where the support handle and the rate-limit budget live — Anthropic's `request-id` +
-   *  `anthropic-ratelimit-*`, OpenRouter's `x-openrouter-*` routing trail — and without them a captured
-   *  request cannot be correlated with anything the provider logged. Absent when the transport never
-   *  produced a response (a socket failure still records the request that caused it). */
-  readonly responseHeaders?: Readonly<Record<string, string>> | undefined;
-  /** WHAT CAME BACK'S BODY, as literal wire TEXT — the SSE frame stream or the JSON body, head-capped
-   *  and secret-scrubbed by value exactly like `body`. Rides the SAME entry as the request that produced it,
-   *  so one ring row is one send. Present ONLY when the send boundary was asked for it (the reply tap is
-   *  opt-in and independently off — a process-tier decision, never implied by the request capture), and absent
-   *  on the agent-sdk wire, which has no observable HTTP body at all. This is where OpenRouter's
-   *  `debug.echo_upstream_body` first frame lands. */
-  readonly responseBody?: string | undefined;
-}) => void;
+/** The entry a send hands the capture sink: a {@link WireCapture} before the ring stamps its time, every member stated.
+ *  `body` is the backend's own wire vocabulary, secret-scrubbed by value before it is handed over
+ *  (`transport.includeBody` can carry key-in-body auth); the agent-sdk wire has no observable HTTP body, so its `body`
+ *  is the SDK query input and it carries no response members. */
+type WireCaptureEntry = { readonly [K in keyof Omit<WireCapture, "at" | "chatId" | "buddyStep">]: WireCapture[K] } & {
+  readonly chatId: WireCapture["chatId"];
+  readonly buddyStep: WireCapture["buddyStep"];
+};
+
+/** The send-boundary hook a backend calls with the final request, so the fidelity harness reads the real wire.
+ *  Compose-injected, never a module global. */
+export type WireCaptureSink = (entry: WireCaptureEntry) => void;
 
 /** One send a capture scope judges: the route and connection that make it, and the turn it belongs to. */
 export interface WireCaptureSend {

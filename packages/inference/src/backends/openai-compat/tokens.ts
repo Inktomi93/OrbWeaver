@@ -318,8 +318,8 @@ export async function resolveBannedPhrases(args: {
 }): Promise<ResolvedSampling> {
   const { sampling, connection, lexicon, warnings, signal } = args;
   const phrases = sampling.bannedStrings;
-  const spelling = connection.features.bannedStrings;
-  if (phrases === undefined || phrases.length === 0 || connection.features.antislop === true || (spelling !== LOGIT_BIAS_BAN && spelling !== VLLM_BAD_WORDS)) {
+  const spelling = connection.features.bannedStringsSpelling;
+  if (phrases === undefined || phrases.length === 0 || connection.features.antislop || (spelling !== LOGIT_BIAS_BAN && spelling !== VLLM_BAD_WORDS)) {
     return sampling;
   }
   const target = tokenTargetOf(connection);

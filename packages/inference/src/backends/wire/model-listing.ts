@@ -5,7 +5,7 @@
 // and the runtime's catalog read.
 
 import type { CredentialHealth } from "@orb/contracts/credentials";
-import type { ModelCatalogEntry, ModelKind, ModelListing } from "@orb/contracts/inference";
+import type { ModelCatalogEntry, ModelKind, ModelListing, RouteKey } from "@orb/contracts/inference";
 import { keyNeedOf } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import type { ZodType } from "zod";
@@ -38,10 +38,6 @@ export function bareCatalogEntry(
     ...(args.description === undefined ? {} : { description: args.description }),
     ...(args.kind === undefined ? {} : { kind: args.kind }),
     contextLength: args.contextLength ?? null,
-    promptPrice: null,
-    completionPrice: null,
-    cacheReadPrice: null,
-    cacheWritePrice: null,
     inputModalities: [],
     outputModalities: [],
     supportedParameters: [],
@@ -52,7 +48,7 @@ export function bareCatalogEntry(
 
 /** Where one list was read: the route its models' curated rows match, the label its warn line names, and that line. */
 export interface ListingDoor extends Pick<ModelsDial, "label" | "warn"> {
-  readonly route: RouteScope;
+  readonly route: RouteKey | RouteScope;
 }
 
 /** A list as the picker reads it, the one door every list passes. A list that names one id twice keeps its first row,

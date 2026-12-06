@@ -18,7 +18,7 @@ export const wireCaptureSchema = z.strictObject({
   /** The buddy build step that sent this request. Absent for a chat turn, which carries `chatId` instead. */
   buddyStep: buddyStepRefSchema.optional(),
   api: z.string(),
-  wire: z.string(),
+  wire: wireSchema,
   providerId: providerIdSchema,
   model: modelIdSchema,
   at: z.number(),

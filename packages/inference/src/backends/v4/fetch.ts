@@ -46,7 +46,6 @@ import { parseJsonText } from "@orb/kit/json";
 import { secretScrubReach } from "@orb/kit/secret-redaction";
 import type { ProviderScrubSet, Resolved, ResponseMap, WireCaptureScope, WireCaptureSink } from "#contract";
 import { ProviderError } from "#contract";
-import { routeKeyOf } from "#identity";
 import type { WrapFetchArgs } from "#src/contract/v4.ts";
 import { isRedirect, redirectRefusal } from "../http/fetch-json.ts";
 import { encodeSseData, parseOpenAiSse, SSE_BUFFER_LIMIT, SSE_DONE_LINE, sseDataPayload } from "../http/sse.ts";
@@ -409,7 +408,7 @@ export function captureOf(deps: CaptureDeps, call: CaptureCall): WrapFetchArgs["
     return undefined;
   }
   const admitted = captureWireScope?.admits({
-    route: routeKeyOf({ provider: connection.providerId, wire: connection.wire, api: connection.api, features: connection.features }),
+    route: connection.route,
     connectionId: connection.connectionId,
     turnId: call.turnId,
   });

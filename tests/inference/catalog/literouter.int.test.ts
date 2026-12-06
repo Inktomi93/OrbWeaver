@@ -149,11 +149,11 @@ test("the list keeps chat models with each one's stated input, tools and price",
     inputModalities: ["text", "image"],
     supportedParameters: [TOOLS_PARAMETER],
     maxCompletionTokens: OUTPUT,
-    promptPrice: 0.000_003,
-    completionPrice: 0.000_006,
+    pricing: { inputPerMTok: 3, outputPerMTok: 6 },
   });
   // One wrong field states nothing; the row and its other fields stay.
-  expect(entry(listing, "lr/hostile")).toMatchObject({ contextLength: null, supportedParameters: [], inputModalities: ["text", "image"], promptPrice: null });
+  expect(entry(listing, "lr/hostile")).toMatchObject({ contextLength: null, supportedParameters: [], inputModalities: ["text", "image"] });
+  expect(entry(listing, "lr/hostile")).not.toHaveProperty("pricing");
 });
 
 test("a thinker offers only the efforts the service measured as working, and one that cannot stop thinking is mandatory", async () => {

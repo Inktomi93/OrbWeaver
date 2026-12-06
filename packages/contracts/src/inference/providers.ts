@@ -12,12 +12,16 @@ import type { LookupText } from "@orb/kit/ids";
 import { z } from "zod";
 import type { ChatApi } from "./apis.ts";
 import { BUILTIN_EXAMPLE_BASE_URLS, BUILTIN_IMAGE_BASE_URLS, BUILTIN_PROVIDER_ROWS } from "./builtin-providers.ts";
+import type { DeclaredPath, EndpointFeatures, ServerFeatures } from "./features.ts";
+import { foldFeatures } from "./features.ts";
 import type { ProviderId, ProviderOrigin } from "./provider-id.ts";
 import { isPluginProviderId, pluginNameOfProviderId } from "./provider-id.ts";
 import type { Dialect, ProviderDef, ProviderDefInput, ProviderRoute } from "./provider-schema.ts";
 import { providerDefSchema } from "./provider-schema.ts";
+import type { RouteKey } from "./route-key.ts";
+import { routeKeyOf } from "./route-key.ts";
 import type { Task } from "./tasks.ts";
-import type { Wire } from "./wires.ts";
+import type { CatalogReader, Wire } from "./wires.ts";
 import { WIRE_DEFS } from "./wires.ts";
 
 // A built-in row's id is bare — a plugin row's is namespaced. The parse refuses the other spelling in each
@@ -43,10 +47,10 @@ export function providerOriginOf(id: LookupText<ProviderId>): ProviderOrigin {
   return builtinProvider(id) === undefined ? "authored" : "builtin";
 }
 
-// The WHATWG URL parser, a global in both the browser and Node. Contracts declares no host types, so the one member read
-// here is declared locally. A hand-split host would disagree with the parser `fetch` dials through on a crafted URL, and
+// The WHATWG URL parser, a global in both the browser and Node. Contracts declares no host types, so the one member
+// read here is declared locally. A hand-split host would disagree with the parser `fetch` dials through on a crafted URL, and
 // the label would name a host the key never goes to.
-declare const URL: { readonly parse: (url: string) => { readonly host: string } | null };
+declare const URL: { readonly parse: (url: string, base?: string) => { readonly host: string; readonly href: string } | null };
 
 /** What a row with no fixed server of its own says after its label, once an admin added it: the one word that keeps it apart from the built-in row of that name. */
 export const ADMIN_PROVIDER_LABEL_MARKER = "added by an admin";
@@ -93,6 +97,12 @@ export function builtinImageBaseUrl(providerId: LookupText<ProviderId>): string 
   return IMAGE_BASE_BY_ID.get(providerId);
 }
 
+/** The base URL one route dials: the server's base, with the route's own path resolved against its ORIGIN, so
+ *  `/beta` on `https://api.deepseek.com` reads `https://api.deepseek.com/beta`. No base stays none. */
+export function routeBaseUrl(base: string | null, path: DeclaredPath | undefined): string | null {
+  return base === null || path === undefined ? base : (URL.parse(path, base)?.href ?? base);
+}
+
 /** The route a row leads with, in authored order. A row-wide reader (a picker's example label, the catalog's
  *  list reader) names its wire here; a resolve names the route it selected, never this one. The row schema
  *  refuses an empty `routes` list, so every parsed row carries this one. */
@@ -107,6 +117,41 @@ export function primaryRoute(provider: ProviderDef): ProviderRoute {
 /** The wire a row-wide reader names: the leading route's. */
 export function providerWire(provider: ProviderDef): Wire {
   return primaryRoute(provider).wire;
+}
+
+/** The model list a server's facts read: its stated `features.catalogReader`, else the one reader its routes' wires
+ *  imply. A row whose routes imply two readers states one; the row schema refuses it otherwise. */
+export function catalogReaderOf(provider: Pick<ProviderDef, "features" | "routes">): CatalogReader {
+  return provider.features?.catalogReader ?? impliedCatalogReader(provider.routes) ?? "none";
+}
+
+/** The one reader a row's routes imply, or `undefined` when they imply none or two. */
+export function impliedCatalogReader(routes: readonly Pick<ProviderRoute, "wire">[]): CatalogReader | undefined {
+  const readers = new Set(routes.map((route) => WIRE_DEFS[route.wire].catalogReader).filter((reader) => reader !== "none"));
+  const [only, ...rest] = readers;
+  return rest.length > 0 ? undefined : only;
+}
+
+/** A server's own facts: the row's server block under the layers above it, a detected server's block and then the
+ *  connection's declaration. The one reader of a server fact; a draft, which has no declaration yet, reads the row. */
+export function serverFeaturesOf(provider: Pick<ProviderDef, "features">, ...upper: readonly (EndpointFeatures | undefined)[]): ServerFeatures {
+  return foldFeatures(provider.features, ...upper);
+}
+
+/** Every route key the row speaks, route by route and api by api in row order: the keys a fact read before a route is
+ *  chosen is asked under. A route with no chat api has one key, its api `null`. */
+export function routeKeysOf(provider: Pick<ProviderDef, "id" | "routes">): readonly RouteKey[] {
+  return provider.routes.flatMap((route) =>
+    (route.apis.length === 0 ? [null] : route.apis).map((api) =>
+      routeKeyOf({ provider: provider.id, wire: route.wire, api, path: route.path, features: route.features ?? {} }),
+    ),
+  );
+}
+
+/** The key of the row's leading route and api: where a draft, which pins no api, reads its list. */
+export function leadingRouteKey(provider: ProviderDef): RouteKey {
+  const route = primaryRoute(provider);
+  return routeKeyOf({ provider: provider.id, wire: route.wire, api: route.apis[0] ?? null, path: route.path, features: route.features ?? {} });
 }
 
 /** The `openai-compat` transport package the row's server speaks; `undefined` for a row with no such route.

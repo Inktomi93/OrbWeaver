@@ -1,0 +1,121 @@
+// `orb/no-route-identity-branch` through the repository's resolved config: a planner and the resolver read route data,
+// never who the route is (docs/plans/model-facts/design.md). The checker's type decides, whatever the operand is named:
+// a branch on a wire, an api or a dialect is refused against anything, a provider id or model id only against a literal
+// or a module constant, and a planner may not key a table by wire or api, read the protocol defaults or sniff a model
+// family. The resolver scope picks routes by api, so an api comparison and a keyed wire read stay legal there.
+import { join } from "node:path";
+import { expect, test } from "@orb/testkit/tooling";
+import { ESLint, Linter } from "eslint";
+import tseslint from "typescript-eslint";
+import { beforeAll } from "vitest";
+import { resolvedConfig } from "./_eslint-config.ts";
+import { programForSource } from "./_typescript-program.ts";
+
+const ROOT = join(import.meta.dirname, "../..");
+const RULE = "orb/no-route-identity-branch";
+const TSCONFIG = "packages/inference/tsconfig.json";
+const PLANNER = "packages/inference/src/plan/route-identity-probe.ts";
+const RESOLVER = "packages/inference/src/resolve/route-identity-probe.ts";
+const eslint = new ESLint({ flags: ["unstable_native_nodejs_ts_config"], cwd: ROOT });
+
+// The first config calculation loads the whole repo config; it must not bill to a test's timeout.
+beforeAll(async () => {
+  await eslint.calculateConfigForFile(join(ROOT, PLANNER));
+}, 120_000);
+
+const DECLARATIONS = [
+  'import type { ChatApi, Dialect, ProviderId, Wire, PrefillMode } from "@orb/contracts/inference";',
+  'import type { ModelId } from "@orb/kit/ids";',
+  "declare const route: { readonly wire: Wire; readonly api: ChatApi | null; readonly dialect: Dialect; readonly provider: ProviderId; readonly model: ModelId; readonly prefill: PrefillMode };",
+  "declare const other: { readonly provider: ProviderId; readonly model: ModelId };",
+  'declare const narrowed: Exclude<Wire, "agent-sdk">;',
+  "declare const byWire: Readonly<Record<string, number>>;",
+  "declare const apis: readonly ChatApi[];",
+  'const ANTHROPIC = "anthropic" as const;',
+  "export const keep = [byWire, apis, ANTHROPIC, other] as const;",
+].join("\n");
+
+async function findings(path: string, body: string): Promise<number> {
+  const fileName = join(ROOT, path);
+  const source = `${DECLARATIONS}\n${body}\n`;
+  const config = await resolvedConfig(eslint, fileName);
+  const found = new Linter({ cwd: ROOT }).verify(
+    source,
+    {
+      files: ["**/*.ts"],
+      plugins: config.plugins,
+      languageOptions: {
+        parser: tseslint.parser,
+        parserOptions: { project: false, projectService: false, programs: [programForSource(ROOT, TSCONFIG, fileName, source)] },
+      },
+      rules: { [RULE]: config.rules[RULE] ?? "off" },
+    },
+    { filename: fileName },
+  );
+  expect(
+    found.filter(({ fatal }) => fatal === true),
+    body,
+  ).toEqual([]);
+  return found.filter(({ ruleId }) => ruleId === RULE).length;
+}
+
+test.for([
+  ["a wire compared with a literal", 'export const f = (): boolean => route.wire === "anthropic";'],
+  ["a narrowed wire", 'export const f = (): boolean => narrowed !== "google";'],
+  ["an api compared with a literal", 'export const f = (): boolean => route.api === "responses";'],
+  ["a dialect comparison", 'export const f = (): boolean => route.dialect === "openrouter";'],
+  ["a provider id against a module constant", "export const f = (): boolean => route.provider === ANTHROPIC;"],
+  ["a model id against a literal", 'export const f = (): boolean => route.model === "deepseek-chat";'],
+  [
+    "a switch on the wire",
+    'export function f(): number {\n  switch (route.wire) {\n    case "google":\n      return 1;\n    default:\n      return 0;\n  }\n}',
+  ],
+  ["an api membership test", "export const f = (): boolean => route.api !== null && apis.includes(route.api);"],
+  ["a table keyed by wire", "export const f = (): number | undefined => byWire[route.wire];"],
+  [
+    "a Record over the api",
+    'export const table: Record<ChatApi, number> = { "agent-sdk": 0, "chat-completions": 0, responses: 0, "anthropic-messages": 0, "google-generative-ai": 0 };',
+  ],
+  ["a mapped type over the wire", "export type PerWire = { readonly [W in Wire]: number };"],
+  [
+    "a read of the protocol defaults",
+    'import { PROTOCOL_DEFAULT_FEATURES } from "@orb/contracts/inference";\nexport const f = (): unknown => PROTOCOL_DEFAULT_FEATURES["responses"];',
+  ],
+  ["a read of the wire table", 'import { WIRE_DEFS } from "@orb/contracts/inference";\nexport const f = (): unknown => WIRE_DEFS[route.wire].runtime;'],
+  ["a model family sniff", 'import { detectModelFamily } from "../capability/families.ts";\nexport const f = (): unknown => detectModelFamily(route.model);'],
+] as const)("the planner scope refuses %s", async ([, body]) => {
+  expect(await findings(PLANNER, body)).toBeGreaterThan(0);
+});
+
+test.for([
+  ["a route feature read", 'export const f = (): boolean => route.prefill === "prefix-flag";'],
+  ["a provider id compared with another route's", "export const f = (): boolean => route.provider === other.provider;"],
+  ["a presence test on the api", "export const f = (): boolean => route.api === null;"],
+  ["an openrouter literal that is no dialect", 'export const f = (reader: "openrouter" | "none"): boolean => reader === "openrouter";'],
+] as const)("the planner scope passes %s", async ([, body]) => {
+  expect(await findings(PLANNER, body)).toBe(0);
+});
+
+test("the resolver scope picks routes by api and reads the wire's own facts, but never branches on a wire, dialect or name", async () => {
+  // Refused: the same identity branches a planner may not take.
+  for (const body of [
+    'export const f = (): boolean => route.wire === "anthropic";',
+    'export const f = (): boolean => route.dialect === "openrouter";',
+    'export const f = (): boolean => route.model === "deepseek-chat";',
+  ]) {
+    expect(await findings(RESOLVER, body), body).toBe(1);
+  }
+  // Allowed: an api pick, and a keyed read of the wire's own definition.
+  for (const body of [
+    'export const f = (): boolean => route.api === "responses";',
+    'import { WIRE_DEFS } from "@orb/contracts/inference";\nexport const f = (): unknown => WIRE_DEFS[route.wire].runtime;',
+  ]) {
+    expect(await findings(RESOLVER, body), body).toBe(0);
+  }
+});
+
+test("the rule is on for every planner and resolve file, and off outside them", async () => {
+  expect((await resolvedConfig(eslint, join(ROOT, PLANNER))).rules[RULE]).toEqual([2, { scope: "planner" }]);
+  expect((await resolvedConfig(eslint, join(ROOT, RESOLVER))).rules[RULE]).toEqual([2, { scope: "resolver" }]);
+  expect((await resolvedConfig(eslint, join(ROOT, "packages/inference/src/backends/openai-compat/chat.ts"))).rules[RULE]).toBeUndefined();
+});

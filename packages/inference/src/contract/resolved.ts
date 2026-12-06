@@ -12,13 +12,13 @@ import type { ResolvedSecret } from "@orb/contracts/credentials";
 import type {
   ConnectionTransportDoc,
   Dialect,
-  EndpointFeatures,
   GenerationCapability,
   GenerationRead,
   OwnServerFeature,
   PromptCacheSettings,
   ProviderDef,
   ResolvedConnectionView,
+  ResolvedRouteFeatures,
   Task,
 } from "@orb/contracts/inference";
 import { requireGenerationRead, windowForPreset } from "@orb/contracts/inference";
@@ -51,8 +51,8 @@ export interface Resolved<T extends Task = Task> extends ResolvedConnectionView 
   readonly credential: ResolvedSecret;
   /** The provider's fixed URL or the connection's own (`auth: endpoint`); `null` on an in-process wire. */
   readonly baseUrl: string | null;
-  /** `wire default ← provider row ← connection.declared.features`, folded once at resolve. */
-  readonly features: EndpointFeatures;
+  /** The route's folded features (`foldRouteFeatures`): every planner-read feature carries a value. */
+  readonly features: ResolvedRouteFeatures;
   /** The connection's extra BODY fields. On the openai-compatible transport every key but a belt-owned one
    *  merges over the computed body (the user's body wins); the hosted wires read their allowlisted keys. */
   readonly extras: Readonly<JsonObject> | null;
@@ -89,7 +89,7 @@ export interface Resolved<T extends Task = Task> extends ResolvedConnectionView 
  *  fold read through it. Everything else on {@link Resolved} is the row's, the same on every route. */
 export type OfferedRoute = Pick<
   Resolved,
-  "wire" | "dialect" | "api" | "model" | "factsModel" | "features" | "capability" | "facts" | "requirement" | "promptCache"
+  "wire" | "dialect" | "api" | "route" | "baseUrl" | "model" | "factsModel" | "features" | "capability" | "facts" | "requirement" | "promptCache"
 >;
 
 /** Two or more routes: one route is no choice, so the type cannot carry it. */

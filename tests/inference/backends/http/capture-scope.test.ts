@@ -20,6 +20,7 @@ const ANTHROPIC: RouteKey = {
   provider: providerIdSchema.parse("anthropic"),
   wire: "anthropic-messages",
   api: "anthropic-messages",
+  path: null,
   nativeChat: null,
   samplerEnvelope: null,
 };
@@ -27,6 +28,7 @@ const OPENAI: RouteKey = {
   provider: providerIdSchema.parse("openai"),
   wire: "openai-compat",
   api: "chat-completions",
+  path: null,
   nativeChat: null,
   samplerEnvelope: null,
 };

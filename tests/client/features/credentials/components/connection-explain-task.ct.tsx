@@ -6,7 +6,7 @@
 
 import { factRowId, PROVIDER_TASK_LABELS, TOKEN_COUNT_WORDS } from "@orb/client/lib";
 import type { CapabilityExplanation, Task } from "@orb/contracts/inference";
-import { builtinProvider, capabilityFactsSchema, leafNameOf, providerIdSchema } from "@orb/contracts/inference";
+import { builtinProvider, capabilityFactsSchema, providerIdSchema, sameKeys } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { TOKEN_COUNT_MECHANISMS } from "@orb/kit/tokens";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
@@ -18,7 +18,7 @@ import { CONNECTION_EDITOR_TIER_TITLES, CONNECTION_EXPLAIN_SOURCES, CONNECTION_E
 import type { ConnectionActionGroupsStory } from "./_connection-action-groups-stories.tsx";
 
 const STORY = "tests/client/features/credentials/components/_connection-action-groups-stories/ConnectionActionGroupsStory";
-const OUTPUT_FACT = leafNameOf(["output", "maxTokens"]);
+const OUTPUT_FACT = ["output", "maxTokens"] as const;
 const SERVED = [
   "sessions.me",
   "settings.getUserSettings",
@@ -74,7 +74,7 @@ function explainedPerTask(explanation: CapabilityExplanation, task: Task): Capab
     return explanation;
   }
   const leaves = facts.leaves.map((leaf) => {
-    if (leafNameOf(leaf.keys) !== OUTPUT_FACT) {
+    if (!sameKeys(leaf.keys, OUTPUT_FACT)) {
       return leaf;
     }
     const decided = leaf.attempts.at(-1);

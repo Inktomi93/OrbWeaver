@@ -4,6 +4,7 @@ import { chatApiSchema } from "./apis.ts";
 import { effortLevelSchema } from "./capability/generation.ts";
 import type { OwnServerFeature } from "./features.ts";
 import { OWN_SERVER_FEATURES } from "./features.ts";
+import { routeKeySchema } from "./route-key.ts";
 
 /** One code per distinct drop site a resolver/transport actually emits; clamps are silent. Every member has a
  *  NAMED client home (§5.3a): the ambient capability panel, the aggregated per-turn notice, the Extras row,
@@ -129,9 +130,11 @@ export const resolvedWarningSchema = z.strictObject({
   message: z.string(),
   knob: z.enum(ADJUSTED_KNOBS).optional(),
   key: z.string().optional(),
-  /** The provider and api a route is named by, on the code that names the wire it came from. */
-  route: z.string().optional(),
+  /** The route a wire-level code came from, as its key. */
+  route: routeKeySchema.optional(),
   field: z.string().optional(),
+  /** The capability fact a code names, as its key tuple under the block ({@link WARNING_CODE.declaredOverridesMeasured}). */
+  leaf: z.array(z.string()).readonly().optional(),
   /** What was asked of the field a drop names; {@link ImageDropValues} types it per field. */
   value: z.union([z.string(), z.number()]).optional(),
   appliedBudget: z.number().optional(),
@@ -153,13 +156,14 @@ type WarningWire = z.infer<typeof resolvedWarningSchema>;
 type WarningDetail = Exclude<keyof WarningWire, "message" | "code">;
 
 const KNOB_ONLY_CODES = [WARNING_CODE.samplingKnobConflict, WARNING_CODE.carryReasoningDowngraded, WARNING_CODE.sdkUnsupportedSetting] as const;
-const FIELD_ONLY_CODES = [WARNING_CODE.declaredOverridesMeasured] as const;
+const LEAF_CODES = [WARNING_CODE.declaredOverridesMeasured] as const;
 
 const DETAIL_CODES = {
   knob: [WARNING_CODE.samplingKnobDropped, ...KNOB_ONLY_CODES],
   key: [WARNING_CODE.customParametersIgnored],
   route: [WARNING_CODE.unmodelledWireField, WARNING_CODE.requestFieldDropped],
-  field: [...FIELD_ONLY_CODES, WARNING_CODE.imageFeatureDropped, WARNING_CODE.requestFieldDropped],
+  field: [WARNING_CODE.imageFeatureDropped, WARNING_CODE.requestFieldDropped],
+  leaf: LEAF_CODES,
   value: [WARNING_CODE.imageFeatureDropped],
   appliedBudget: [WARNING_CODE.reasoningBudgetClamped],
   appliedWindow: [WARNING_CODE.contextWindowClamped],
@@ -185,8 +189,8 @@ type ContextWindowClamped = typeof WARNING_CODE.contextWindowClamped;
 // The five codes that carry several details: the knob drop (`knob`, `partial` and `cause`), the image feature drop
 // (`field` and `value`), the unmodelled wire field (`key` and `route`), the dropped request field (`field` and
 // `route`) and the clamped window (`askedWindow` and `appliedWindow`). Every other code carries one, and gets one
-// shape per detail field.
-type SingleDetail = Exclude<WarningDetail, "partial" | "cause" | "value" | "route" | "askedWindow" | "appliedWindow" | "features">;
+// shape per detail field; `field` is carried only by two of those five, so it has no single-detail shape.
+type SingleDetail = Exclude<WarningDetail, "partial" | "cause" | "value" | "route" | "field" | "askedWindow" | "appliedWindow" | "features">;
 // The dropped features are required: a turn that dropped none raised no warning.
 type OwnServerFeaturesIgnoredWarning = {
   readonly code: typeof WARNING_CODE.ownServerFeaturesIgnored;
@@ -217,7 +221,8 @@ export type ResolvedWarning = DetailedWarning | WarningShape<Exclude<WarningCode
 
 const codesWithDetail: ReadonlySet<WarningCode> = new Set(Object.values(DETAIL_CODES).flat());
 const plainCodes = Object.values(WARNING_CODE).filter((code): code is Exclude<WarningCode, DetailedCode> => !codesWithDetail.has(code));
-const { message, knob, key, route, field, appliedBudget, appliedWindow, askedWindow, appliedEffort, partial, cause, autoApi } = resolvedWarningSchema.shape;
+const { message, knob, key, route, field, leaf, appliedBudget, appliedWindow, askedWindow, appliedEffort, partial, cause, autoApi } =
+  resolvedWarningSchema.shape;
 const features = z.array(z.enum(OWN_SERVER_FEATURES)).min(1).readonly();
 
 /** A live resolver output may carry only the detail defined for its warning code. */
@@ -226,7 +231,7 @@ export const emittedWarningSchema = z.discriminatedUnion("code", [
   z.strictObject({ code: z.literal(WARNING_CODE.samplingKnobDropped), message, knob, partial, cause }),
   z.strictObject({ code: z.enum(KNOB_ONLY_CODES), message, knob }),
   z.strictObject({ code: z.enum(DETAIL_CODES.key), message, key }),
-  z.strictObject({ code: z.enum(FIELD_ONLY_CODES), message, field }),
+  z.strictObject({ code: z.enum(LEAF_CODES), message, leaf }),
   z.discriminatedUnion("field", [
     z.strictObject({
       code: z.literal(WARNING_CODE.imageFeatureDropped),

@@ -64,6 +64,8 @@ interface Row {
 
 interface Sent {
   readonly api: OfferedApi;
+  /** The path the turn reached, which tells two routes of one api apart by the path each states. */
+  readonly path: string;
   readonly connection: Resolved<"chat">;
   readonly turn: ChatResult;
 }
@@ -116,10 +118,10 @@ async function sendThrough(
   });
   const [first] = recorded;
   const api = first === undefined ? undefined : reachedApi(first.url);
-  if (api === undefined) {
+  if (first === undefined || api === undefined) {
     throw new Error("the turn reached no scripted endpoint");
   }
-  return { api, connection, turn };
+  return { api, path: new URL(first.url).pathname, connection, turn };
 }
 
 async function refused(row: Row, shape: Shape): Promise<ProviderError> {
@@ -185,14 +187,30 @@ test("OpenAI 6: tools with thinking move to Responses, and the same tools with t
   expect((await send(GPT_TOOLS_NEED_REASONING_OFF, { tools: [LOOKUP], params: { effort: "none" } }, "chat-completions")).api).toBe("chat-completions");
 });
 
-test("DeepSeek: a continued turn with tools stays on chat completions and says the stamp gave way to the tools", async () => {
+test("DeepSeek: a continued turn the plain chat route cannot continue goes to the /beta chat route by its data alone", async () => {
+  // The row offers each route it states, in row order: two chat routes told apart by their paths, then the others.
+  const plain = await send(DEEPSEEK_ROW, {}, "chat-completions");
+  expect(plain.connection.routes?.map((route) => [route.api, route.route.path])).toEqual([
+    ["chat-completions", null],
+    ["chat-completions", "/beta"],
+    ["responses", null],
+    ["anthropic-messages", "/anthropic"],
+  ]);
+  // A closed turn composes whole on the first route, the plain base.
+  expect([plain.api, plain.path.startsWith("/beta/")]).toEqual(["chat-completions", false]);
+  // The plain route states no prefix flag, so a continued turn would lose its continuation there; the /beta route states
+  // it, so the selector sends the turn there whole and nothing is given up.
+  const continued = await send(DEEPSEEK_ROW, { endsOnAssistant: true }, "chat-completions");
+  expect([continued.api, continued.path.startsWith("/beta/")]).toEqual(["chat-completions", true]);
+  expect(continued.turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.prefillContinuationLost)).toEqual([]);
+});
+
+test("DeepSeek: a continued turn with tools that no route carries whole rides the first route and says what it gave up", async () => {
   const sent = await send(DEEPSEEK_ROW, { tools: [LOOKUP], endsOnAssistant: true }, "chat-completions");
-  expect(sent.api).toBe("chat-completions");
-  // Neither route of the row carries the continued turn with tools whole (the Responses route cannot continue the row),
-  // so row order decides: the first route carries it with a fallback, and the fallback's warning names the axis and what
-  // it ran instead.
-  expect(sent.turn.events).toContainEqual(expect.objectContaining({ kind: "warning", code: WARNING_CODE.prefillSuppressedByTools }));
-  expect((await send(DEEPSEEK_ROW, {}, "chat-completions")).api).toBe("chat-completions");
+  // The /beta route's stamp gives way to the tools and the plain route cannot continue the row, so row order decides: the
+  // first route carries the turn with its fallback, and the fallback's warning names what it ran instead.
+  expect([sent.api, sent.path.startsWith("/beta/")]).toEqual(["chat-completions", false]);
+  expect(sent.turn.events).toContainEqual(expect.objectContaining({ kind: "warning", code: WARNING_CODE.prefillContinuationLost }));
 });
 
 test("vLLM: a continued thinking turn stays on chat completions with thinking off for the turn, and says so", async () => {

@@ -43,6 +43,8 @@ export async function planRoute(
     readonly capability: Partial<GenerationCapability>;
     readonly declaredFeatures?: EndpointFeatures;
     readonly transport?: Parameters<typeof wireConnection<"chat">>[1]["transport"];
+    /** The api the connection pins; absent lets resolve pick the row's first chat route. */
+    readonly api?: Parameters<typeof wireConnection<"chat">>[1]["api"];
   },
 ): Promise<PlanRoute> {
   const providerId: ProviderId = providerIdSchema.parse(input.providerId);
@@ -53,6 +55,7 @@ export async function planRoute(
     capability: generationCapability(input.capability),
     ...(input.declaredFeatures === undefined ? {} : { declaredFeatures: input.declaredFeatures }),
     ...(input.transport === undefined ? {} : { transport: input.transport }),
+    ...(input.api === undefined ? {} : { api: input.api }),
   });
   return { connection, generation: generationOf(connection, ROUTE_LABEL) };
 }

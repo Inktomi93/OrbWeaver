@@ -32,6 +32,7 @@ import type {
   NormalizedFinishReason,
   ProviderGenerationId,
   ResolvedWarning,
+  StructuredVehicle,
 } from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
 import type { EffortLevel, ReasoningTagPair, ResponseCacheControl, UserIntent } from "@orb/contracts/preset";
@@ -393,6 +394,9 @@ type HistoryChatRequest = ChatRequestCommon & {
   readonly tools?: readonly ChatTool[] | undefined;
   readonly toolChoice?: LanguageModelV4ToolChoice | undefined;
   readonly responseFormat?: ResponseFormat | undefined;
+  /** The structured vehicles the caller will not let `responseFormat` ride, the same set its `carriesStructured` gate
+   *  judged, so the turn sends exactly the vehicle the gate allowed. Absent withholds none. */
+  readonly withheld?: readonly StructuredVehicle[] | undefined;
   /** The assembly's rolling-history cache depth (`computeHistoryBreakpoint`, in ROLE SWITCHES from the end);
    *  the backend's placer turns it into the `d`/`d+2` breakpoint pair when the capability says
    *  `explicitPromptCache`. Absent ⇒ only the static system block (and any `wireMeta.cacheBreakpoint`) caches. */
@@ -477,6 +481,8 @@ export type ChatTurnInput = ChatRequestCommon & {
  */
 export interface StructuredChatInput {
   readonly connection: Resolved<"chat">;
+  /** The vehicles the caller withholds, the same set it asked `carriesStructured` with. */
+  readonly withheld?: readonly StructuredVehicle[] | undefined;
   /** The wire-capture correlation key; only the backends whose request carries a chat id stamp it. */
   readonly chatId: ChatId;
   readonly systemPrompt: string;
