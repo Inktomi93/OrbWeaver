@@ -309,7 +309,7 @@ function breakpointRow(prompt: LanguageModelV4Prompt, index: number): number {
 
 /** Stamp a `providerOptions[key]` patch where `@ai-sdk/openai`'s Responses converter reads a prompt-cache breakpoint
  *  for each marked wire index: on a system message itself, on the last part of a user message, and on the result
- *  parts of a tool message (`@ai-sdk/openai@4.0.99` Responses converter, `promptCacheBreakpoint`). Returns a NEW
+ *  parts of a tool message (`@ai-sdk/openai@4.0.130` Responses converter, `promptCacheBreakpoint`). Returns a NEW
  *  prompt; the plan's indices are unchanged. */
 export function withPartBreakpoints(prompt: LanguageModelV4Prompt, key: string, marked: ReadonlySet<number>, patch: JSONObject): LanguageModelV4Prompt {
   const rows = new Set([...marked].map((index) => breakpointRow(prompt, index)));
