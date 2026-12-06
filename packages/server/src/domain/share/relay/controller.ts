@@ -160,10 +160,12 @@ export function createRelayController(deps: RelayControllerDeps): RelayControlle
       try {
         await launch(gen);
       } catch (err) {
-        if (gen === generation) {
-          generation += 1;
-          status = { state: "off" };
+        // A stop or a newer start superseded this one and cancelled its launch: that is not a failure to report.
+        if (gen !== generation) {
+          return status;
         }
+        generation += 1;
+        status = { state: "off" };
         throw err;
       }
       return status;
