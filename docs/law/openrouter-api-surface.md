@@ -335,6 +335,8 @@ Docs \[/api_reference/errors-and-debugging]. Spec also lists 404, 413, 422, 524 
 
 Probe: the header on a chat call returns `openrouter_metadata` with `strategy: "direct"`, a `region` and a `summary`. The plain top-level `provider` names the serving provider without the header.
 
+The OpenRouter routes do not send the header. `packages/inference/src/backends/wire/provider-metadata.ts` reads the served upstream from the top-level `provider`, and no surface shows strategy, region or attempts. Send the header when a reader for those fields exists.
+
 ## Probe log
 
 Each line is one live call made with an operator inference key; values are the recorded answer, with ids and account data left out.
