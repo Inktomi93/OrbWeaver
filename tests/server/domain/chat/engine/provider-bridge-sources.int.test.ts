@@ -11,7 +11,7 @@ import { makeGenerationCapability, testModelId, testProviderId } from "@orb/test
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { makeResolvedSecret } from "@orb/testkit/node/composed";
-import { makeResolved } from "@orb/testkit/node/helpers";
+import { makeResolved, makeResolvedView } from "@orb/testkit/node/helpers";
 import { toChatResult } from "#inference/backends/v4/result.ts";
 import { drainStream } from "#inference/backends/v4/stream.ts";
 import type { TurnEconomics, TurnRequest, TurnStreamChunk } from "#server/domain/chat/contract/results.ts";
@@ -43,6 +43,8 @@ async function citedResult(parts: readonly StreamPart[]): Promise<ChatResult> {
     providerId: testProviderId("openrouter"),
     providerMetadataKey: "openrouter",
     wire: "openai-compat",
+    route: { provider: testProviderId("openrouter"), wire: "openai-compat", api: "chat-completions", path: null, nativeChat: null, samplerEnvelope: null },
+    connectionId: makeResolvedView().connectionId,
     generation: makeGenerationCapability(),
     maxOutputTokens: 1024,
     startedAt: 0,

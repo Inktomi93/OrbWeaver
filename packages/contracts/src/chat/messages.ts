@@ -16,6 +16,8 @@ import type { NormalizedFinishReason } from "../inference/finish-reasons.ts";
 import { normalizedFinishReasonSchema } from "../inference/finish-reasons.ts";
 import type { ProviderId } from "../inference/provider-id.ts";
 import { providerIdSchema } from "../inference/provider-id.ts";
+import type { ReasoningItemOrigin, RouteOrigin } from "../inference/route-key.ts";
+import { reasoningItemOriginSchema, routeOriginSchema } from "../inference/route-key.ts";
 import type { ProviderGenerationId, TokenDetails, UnpricedReason } from "../inference/usage.ts";
 import { isNotionalWire, modalityTokensSchema, providerGenerationIdSchema, storedGenerationUsageLegSchema, unpricedReasonSchema } from "../inference/usage.ts";
 import type { Wire } from "../inference/wires.ts";
@@ -89,6 +91,10 @@ export const MESSAGE_MACRO_BUDGET_OP_CODE = "message_macro_budget" as const;
  *  • `anthropic` — `signature` on a normal thinking block, `redactedData` on a redacted one
  *    (`@ai-sdk/anthropic` emits them on `reasoning-delta` / `reasoning-start` respectively and requires one
  *    of the two back, else it drops the block with a warning).
+ *  • `openai` — a Responses reasoning item: its `itemId`, which groups the item's summary blocks back into one
+ *    item, and the `encryptedContent` the vendor returned for it, which rides the last block of the item. With nothing
+ *    kept on the vendor's side, the encrypted content is the whole replay. `origin` is the route that produced it: the
+ *    item goes back only to a route of the same origin.
  *  • `openrouter` — the whole `reasoning_details` list verbatim. It is provider-shaped JSON (Anthropic
  *    signatures, Gemini thought signatures, OpenAI encrypted reasoning) that OUR layer never interprets: the
  *    OR provider re-validates it and strips entries whose signature is missing, so round-tripping the exact
@@ -105,7 +111,14 @@ export interface ReasoningPartMeta {
   readonly google?: { readonly thoughtSignature: string } | undefined;
   readonly anthropic?: { readonly signature?: string | undefined; readonly redactedData?: string | undefined } | undefined;
   readonly openrouter?: { readonly reasoningDetails: readonly JsonValue[] } | undefined;
+  readonly openai?:
+    | { readonly itemId: ResponsesItemId; readonly encryptedContent?: string | undefined; readonly origin?: ReasoningItemOrigin | undefined }
+    | undefined;
 }
+
+/** The id a Responses vendor gave one output item (`rs_…`): opaque, and never one of ours. */
+export const responsesItemIdSchema = brandedId("ResponsesItemId");
+export type ResponsesItemId = z.infer<typeof responsesItemIdSchema>;
 
 /** The model's own THINKING as one stored block, the record a replayed reasoning part is built from. Content, not
  *  display: the rendered reasoning a user reads is the variant's `reasoning` string. `text` may be EMPTY — a
@@ -131,6 +144,10 @@ export const chatReasoningPartSchema = z
         anthropic: z.object({ signature: z.string().optional(), redactedData: z.string().optional() }).strip().optional(),
         openrouter: z
           .object({ reasoningDetails: z.array(jsonValueSchema).transform((details): readonly JsonValue[] => details) })
+          .strip()
+          .optional(),
+        openai: z
+          .object({ itemId: responsesItemIdSchema, encryptedContent: z.string().optional(), origin: reasoningItemOriginSchema.optional() })
           .strip()
           .optional(),
       })
@@ -351,6 +368,74 @@ export type ToolCallId = Branded<"ToolCallId">;
 export const toolCallIdSchema = z.string().pipe(z.custom<ToolCallId>());
 /** The one mint of a call handle the host itself composes, for a call no provider named. */
 export const mintToolCallId = (handle: string): ToolCallId => toolCallIdSchema.parse(handle);
+
+/** The vendor's per-part metadata bag, keyed by the SDK's provider key, kept as the stream gave it. */
+export type ProviderItemMetadata = Readonly<Record<string, Readonly<Record<string, JsonValue>>>>;
+
+/** One half of a tool the PROVIDER ran inside its own turn (a server tool: web search, code execution), stored
+ *  with the variant so a later turn sends it back verbatim. Never ours to run: the stream fold keeps these apart
+ *  from `ChatResult.toolCalls`. `input` is the call's JSON text as the stream gave it; `result` is the provider's
+ *  output value, never interpreted here. `origin` is the route that produced it: another vendor's converter rebuilds it
+ *  into a request that vendor refuses, so it goes back only to a route of the same origin. `turnId` and `exchangeOrdinal`
+ *  place it in the tool loop: the item ran in the model call that emitted that turn's tool batch of the same
+ *  {@link ToolCallRecord.exchangeOrdinal}, ahead of the batch's calls. An item of the answering call carries no ordinal.
+ *
+ *  @remarks Host-side replay material like {@link ChatReasoningPart}, so it is not on `MessageView`. Stored in
+ *  `message_variants.provider_items` and read back through {@link providerExecutedItemSchema}. */
+export type ProviderExecutedItem =
+  | {
+      readonly type: "tool-call";
+      readonly toolCallId: ToolCallId;
+      readonly toolName: string;
+      readonly input: string;
+      readonly providerMetadata?: ProviderItemMetadata | undefined;
+      readonly origin?: RouteOrigin | undefined;
+      readonly turnId?: ChatTurnId | undefined;
+      readonly exchangeOrdinal?: number | undefined;
+    }
+  | {
+      readonly type: "tool-result";
+      readonly toolCallId: ToolCallId;
+      readonly toolName: string;
+      readonly result: JsonValue;
+      readonly isError: boolean;
+      readonly providerMetadata?: ProviderItemMetadata | undefined;
+      readonly origin?: RouteOrigin | undefined;
+      readonly turnId?: ChatTurnId | undefined;
+      readonly exchangeOrdinal?: number | undefined;
+    };
+
+const providerItemMetadataSchema = z.record(z.string(), z.record(z.string(), jsonValueSchema));
+
+// Strip mode: also reads stored rows.
+/** The parse-on-read seam for `message_variants.provider_items`. */
+export const providerExecutedItemSchema = z.discriminatedUnion("type", [
+  z
+    .object({
+      type: z.literal("tool-call"),
+      toolCallId: toolCallIdSchema,
+      toolName: z.string(),
+      input: z.string(),
+      providerMetadata: providerItemMetadataSchema.optional(),
+      origin: routeOriginSchema.optional(),
+      turnId: typeIdSchema(ID_PREFIX.chatTurn).optional(),
+      exchangeOrdinal: z.int().nonnegative().optional(),
+    })
+    .strip(),
+  z
+    .object({
+      type: z.literal("tool-result"),
+      toolCallId: toolCallIdSchema,
+      toolName: z.string(),
+      result: jsonValueSchema,
+      isError: z.boolean(),
+      providerMetadata: providerItemMetadataSchema.optional(),
+      origin: routeOriginSchema.optional(),
+      turnId: typeIdSchema(ID_PREFIX.chatTurn).optional(),
+      exchangeOrdinal: z.int().nonnegative().optional(),
+    })
+    .strip(),
+]) satisfies z.ZodType<ProviderExecutedItem>;
 
 const contentSignatureSnapshotSchema = z
   .object({

@@ -17,7 +17,9 @@ import type {
   ConflictRowId,
   EffortLevel,
   ReasoningDisplayMode,
+  ReasoningItemOrigin,
   ResolvedWarning,
+  RouteOrigin,
   SamplerKnob,
   ToolTrait,
   WireSchemaViolation,
@@ -208,6 +210,23 @@ export interface TurnOption {
   readonly stamp: PrefillStamp;
 }
 
+/** What the turns planner chose for the provider-owned items: the backend sends what this says and decides none of it. */
+export interface ItemReplayPlan {
+  /** Ask the vendor to return this turn's reasoning items encrypted. */
+  readonly requestEncryptedReasoning: boolean;
+  /** The origin, connection included, whose encrypted reasoning items ride back; every other item, and every item when
+   *  `null`, is stripped from the prompt, and the planner's warning names the drop. */
+  readonly encryptedReasoning: ReasoningItemOrigin | null;
+  /** The origin whose provider-executed tool calls and results ride back verbatim; the rest are stripped and named. */
+  readonly providerItems: RouteOrigin | null;
+}
+
+/** The history fields an item-replay drop names, in the `history.<field>` form of the request witness. */
+export const REPLAY_DROP_FIELD = {
+  encryptedReasoning: "history.encryptedReasoning",
+  providerExecuted: "history.providerExecuted",
+} as const;
+
 /** What the OpenAI-shaped body is told by the planned turn. A non-chat call (an embed, an image, a diagnostic) states
  *  nothing. */
 export interface PlannedChatBody {
@@ -327,6 +346,8 @@ export interface ComposedTurn<A extends ChatApi> {
   /** The caller's tools as the tools planner chose to send them. */
   readonly tools: ToolsOption;
   readonly turns: TurnOption;
+  /** The provider-owned items the turn sends back and asks for (`plan/turns.ts`). */
+  readonly itemReplay: ItemReplayPlan;
   readonly cache: CachePolicy;
   /** Where each sampler rides; the backend spells it with `spellSampling` once the turn's values are final. */
   readonly sampling: SamplingPlan;

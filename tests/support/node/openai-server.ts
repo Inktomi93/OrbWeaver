@@ -125,11 +125,46 @@ export function openAiServer(recorded: RecordedRequest[], reply: (body: Record<s
 }
 
 /** One scripted reply of the `/responses` protocol: a text turn (optionally reasoned, optionally with a
- *  prompt-cache receipt on the terminal usage), a tool call, or an HTTP error. */
+ *  prompt-cache receipt on the terminal usage), a tool call, or an HTTP error. A reasoned turn's `encryptedContent`
+ *  rides its reasoning item only when the request's `include` asks for it, as the vendor does. */
 export type ResponsesReply =
-  | { readonly kind: "text"; readonly text: string; readonly reasoning?: string; readonly cachedTokens?: number }
+  | {
+      readonly kind: "text";
+      readonly text: string;
+      readonly reasoning?: string;
+      readonly encryptedContent?: string;
+      readonly cachedTokens?: number;
+    }
   | { readonly kind: "tool-call"; readonly name: string; readonly arguments: string }
-  | { readonly kind: "error"; readonly status?: number; readonly message: string };
+  /** `code` is the vendor's `error.code`, as OpenAI names a refusal it can act on. */
+  | { readonly kind: "error"; readonly status?: number; readonly message: string; readonly code?: string };
+
+/** The Responses `include` member that asks for each reasoning item's encrypted content
+ *  (https://developers.openai.com/api/reference/resources/responses). */
+const ENCRYPTED_REASONING_INCLUDE = "reasoning.encrypted_content";
+
+function encryptedAsked(body: z.infer<typeof objectBody>): boolean {
+  const include = body["include"];
+  return Array.isArray(include) && include.includes(ENCRYPTED_REASONING_INCLUDE);
+}
+
+/** One summarized reasoning item as the vendor streams it, its encrypted content on the closing item when there is one. */
+function reasoningFrames(frame: (type: string, payload: Record<string, JsonValue>) => string, text: string, encrypted: string | undefined): readonly string[] {
+  const done: Record<string, JsonValue> = { type: "reasoning", id: "rs-1", ...(encrypted === undefined ? {} : { ["encrypted_content"]: encrypted }) };
+  return [
+    frame("response.output_item.added", { ["output_index"]: 0, item: { type: "reasoning", id: "rs-1" } }),
+    frame("response.reasoning_summary_part.added", { ["item_id"]: "rs-1", ["output_index"]: 0, ["summary_index"]: 0 }),
+    frame("response.reasoning_summary_text.delta", { ["item_id"]: "rs-1", ["output_index"]: 0, ["summary_index"]: 0, delta: text }),
+    frame("response.reasoning_summary_part.done", { ["item_id"]: "rs-1", ["output_index"]: 0, ["summary_index"]: 0 }),
+    frame("response.output_item.done", { ["output_index"]: 0, item: done }),
+  ];
+}
+
+// The vendor's error envelope, with its `code` only when the reply names one.
+function responsesErrorAnswer(answer: Extract<ResponsesReply, { readonly kind: "error" }>): Response {
+  const error = { message: answer.message, type: "invalid_request_error", ...(answer.code === undefined ? {} : { code: answer.code }) };
+  return Response.json({ error }, { status: answer.status ?? 400 });
+}
 
 /**
  * A scripted `/responses` endpoint as a `fetch`, on the same capture discipline as {@link openAiServer}.
@@ -149,7 +184,7 @@ export function openAiResponsesServer(
     recorded.push(captured);
     const answer = respond(captured.body);
     if (answer.kind === "error") {
-      return Promise.resolve(Response.json({ error: { message: answer.message, type: "invalid_request_error" } }, { status: answer.status ?? 400 }));
+      return Promise.resolve(responsesErrorAnswer(answer));
     }
     const frame = (type: string, payload: Record<string, JsonValue>): string => `event: ${type}\ndata: ${JSON.stringify({ type, ...payload })}\n\n`;
     const response: Record<string, JsonValue> = { id: "resp-1", ["created_at"]: 1, model: "m" };
@@ -172,13 +207,7 @@ export function openAiResponsesServer(
     } else {
       let outputIndex = 0;
       if (answer.reasoning !== undefined) {
-        frames.push(
-          frame("response.output_item.added", { ["output_index"]: 0, item: { type: "reasoning", id: "rs-1" } }),
-          frame("response.reasoning_summary_part.added", { ["item_id"]: "rs-1", ["output_index"]: 0, ["summary_index"]: 0 }),
-          frame("response.reasoning_summary_text.delta", { ["item_id"]: "rs-1", ["output_index"]: 0, ["summary_index"]: 0, delta: answer.reasoning }),
-          frame("response.reasoning_summary_part.done", { ["item_id"]: "rs-1", ["output_index"]: 0, ["summary_index"]: 0 }),
-          frame("response.output_item.done", { ["output_index"]: 0, item: { type: "reasoning", id: "rs-1" } }),
-        );
+        frames.push(...reasoningFrames(frame, answer.reasoning, encryptedAsked(captured.body) ? answer.encryptedContent : undefined));
         outputIndex = 1;
       }
       frames.push(

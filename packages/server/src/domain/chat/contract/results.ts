@@ -10,6 +10,7 @@ import type {
   CueRole,
   GroupConfig,
   MessageRateLimit,
+  ProviderExecutedItem,
   ReactAsCharacterResult,
   RegexServerPass,
   RequestIds,
@@ -291,6 +292,9 @@ export interface TurnEconomics {
    *  reasoning; absent/null on a turn that reasoned nothing replayable. The read side (the assembly's
    *  re-materialization onto the assistant row) is `carryReasoning`'s (§8.8). */
   readonly reasoningParts?: readonly ChatReasoningPart[] | null;
+  /** The tools the provider ran itself this turn (`ChatResult.providerItems`), persisted as
+   *  `message_variants.provider_items` and sent back verbatim by a route that takes them. */
+  readonly providerItems?: readonly ProviderExecutedItem[] | null;
   readonly contextWindow?: number | null;
   readonly maxOutputTokens?: number | null;
   /** How many MODEL CALLS the backend made for this ONE chat turn (the provider contract's `numTurns` —

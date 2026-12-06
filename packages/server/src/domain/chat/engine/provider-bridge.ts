@@ -173,6 +173,8 @@ function finalTurnChunk(req: TurnRequest, result: ChatResult): TurnStreamChunk {
       // null` this chunk used to carry above was the same field spelled a second way, disagreeing only on a
       // turn that produced none.
       ...(result.reasoningParts !== undefined ? { reasoningParts: result.reasoningParts } : {}),
+      // Stored on the variant (`provider_items`) and sent back on a later turn by a route that takes them.
+      ...(result.providerItems !== undefined ? { providerItems: result.providerItems } : {}),
     },
   };
 }

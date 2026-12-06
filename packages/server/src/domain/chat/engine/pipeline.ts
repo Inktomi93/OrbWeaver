@@ -29,6 +29,7 @@ import type {
   ChatSource,
   ContentSignatures,
   MessageView,
+  ProviderExecutedItem,
   ToolCallRecord,
   TurnKind,
 } from "@orb/contracts/chat";
@@ -159,6 +160,9 @@ interface RunTurnPipelineArgs {
    *  Injected (the domain holds no db handle) and LAZY — called only when the resolved rung is
    *  `conversation`, so a turn that carries nothing performs no read. */
   readonly loadReasoningParts: () => Promise<ReadonlyMap<MessageId, readonly ChatReasoningPart[]>>;
+  /** This chat's stored provider-executed tool items, keyed by canon slot id. Read on every turn: whether they ride
+   *  is the route's call, and a route that takes none still has to say what it dropped. */
+  readonly loadProviderItems: () => Promise<ReadonlyMap<MessageId, readonly ProviderExecutedItem[]>>;
   /** This chat's stored reply cues, keyed by canon slot id — the prefix-bound carry's replay source
    *  (`substrate/cue-replay`). LAZY like the carry source: read only when a replay applies. */
   readonly loadCues: () => Promise<ReadonlyMap<MessageId, DeliveredCue>>;
@@ -908,6 +912,7 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
     // The `conversation` rung's source, read ONLY on that rung — the op is injected (the domain holds no
     // db handle) and lazy, so every other turn pays nothing for a feature it did not ask for.
     reasoningByMessage: carryReasoning === "conversation" ? await args.loadReasoningParts() : EMPTY_REASONING_BY_MESSAGE,
+    providerItemsByMessage: await args.loadProviderItems(),
     loadInlineReplyAssetIds: args.loadInlineReplyAssetIds,
     contentSignaturesByMessage: await args.loadContentSignatures?.(),
   };
@@ -1433,7 +1438,6 @@ async function runRecurseLoop(input: {
     if (reduced.reasoningMs !== null) {
       reasoningMs = (reasoningMs ?? 0) + reduced.reasoningMs;
     }
-    economics = aggregateEconomics(economics, reduced.economics);
     // THE PARTITION: this depth's calls split by tool identity before either reader sees them.
     const split = partitionToolCalls(reduced.economics, terminalNames);
     terminalCalls.push(...split.terminal);
@@ -1447,9 +1451,11 @@ async function runRecurseLoop(input: {
     });
     replyImages.push(...receipt.images);
     if (calls === null || execute === null) {
+      economics = aggregateEconomics(economics, placedProviderItems(reduced.economics, args.toolExecFrame.turnId, undefined));
       break;
     }
     const firstOrdinal = input.reserveToolOrdinals(calls.length, receipt.callEvents, receipt.endEvent);
+    economics = aggregateEconomics(economics, placedProviderItems(reduced.economics, args.toolExecFrame.turnId, firstOrdinal));
     toolSignatures.push(...toolDepthSignatures(calls, reduced.economics, args.toolExecFrame.turnId, firstOrdinal));
     if (depth >= args.toolRecurseLimit) {
       records.push(
@@ -1598,6 +1604,17 @@ function recordToolBoundary(
   });
 }
 
+/** This depth's provider-executed items stamped with where they ran: the turn, and the exchange ordinal of the tool
+ *  batch the same model call emitted (none for the answering call). The assembly puts each back in that batch's frame by
+ *  the ordinal, which survives a hidden or deleted card where a count of the remaining batches would not. */
+function placedProviderItems(economics: TurnEconomics | null, turnId: ChatToolExecFrame["turnId"], exchangeOrdinal: number | undefined): TurnEconomics | null {
+  const items = economics?.providerItems;
+  if (economics === null || items === undefined || items === null || items.length === 0) {
+    return economics;
+  }
+  return { ...economics, providerItems: items.map((item) => ({ ...item, turnId, ...(exchangeOrdinal === undefined ? {} : { exchangeOrdinal }) })) };
+}
+
 function toolDepthSignatures(
   calls: readonly ToolCallInput[],
   economics: TurnEconomics | null,
@@ -1648,6 +1665,11 @@ function shiftedSources(acc: TurnEconomics, next: TurnEconomics): readonly ChatS
  *  `...next` spread with that last group ON PURPOSE: it is one call's RECEIPT (a session id, a warm-spare
  *  flag, the vendor that served it), not an accumulating count, and the legs of a tool loop may not even
  *  share a provider — summing across arms of a discriminated union would invent a turn that never ran. */
+// Every depth's provider-executed items, in the order the depths ran: each one already names its depth.
+function joinedProviderItems(acc: TurnEconomics, next: TurnEconomics): readonly ProviderExecutedItem[] {
+  return [...(acc.providerItems ?? []), ...(next.providerItems ?? [])];
+}
+
 export function aggregateEconomics(acc: TurnEconomics | null, next: TurnEconomics | null): TurnEconomics | null {
   if (acc === null) {
     return next;
@@ -1674,6 +1696,7 @@ export function aggregateEconomics(acc: TurnEconomics | null, next: TurnEconomic
     // spans point into the wrong part of the turn's own text.
     ...(acc.sources === undefined && next.sources === undefined ? {} : { sources: shiftedSources(acc, next) }),
     reasoning: [acc.reasoning ?? "", next.reasoning ?? ""].join("") || null,
+    providerItems: joinedProviderItems(acc, next),
     ttftMs: acc.ttftMs ?? next.ttftMs ?? null,
   };
 }

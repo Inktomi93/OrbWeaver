@@ -148,6 +148,7 @@ import {
   loadAncestorChain,
   loadCanonCues,
   loadCanonHistory,
+  loadCanonProviderItems,
   loadCanonReasoningParts,
   loadChatEventBounds,
   loadChatEventPage,
@@ -1444,6 +1445,8 @@ async function fitShapedHistory(args: {
       args.capability !== undefined && resolveCarryReasoning(params, args.capability.generation, []) === "conversation"
         ? await loadCanonReasoningParts(args.ctx.db, args.convert.chatId)
         : new Map<MessageId, readonly ChatReasoningPart[]>(),
+    // The preview prices what the turn sends; a route that takes no provider items has them stripped after this.
+    providerItemsByMessage: await loadCanonProviderItems(args.ctx.db, args.convert.chatId),
     // §6.7: the SAME fence input the turn passes, from the SAME query — a preview that priced an
     // assistant-row picture differently from the turn would put the transcript divider in the wrong place
     // on exactly the chats this feature creates. LAZY: untouched on a history with no model-emitted image.

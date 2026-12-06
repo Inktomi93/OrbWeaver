@@ -25,6 +25,7 @@ import type {
   GenerationObservationParent,
   MessageView,
   PlainChatWarningCode,
+  ProviderExecutedItem,
   RpgTurnTranscriptMessage,
   TokenProvenance,
   TurnAbortReason,
@@ -109,6 +110,7 @@ import {
   loadCanonContentSignatures,
   loadCanonCues,
   loadCanonHistory,
+  loadCanonProviderItems,
   loadCanonReasoningParts,
   loadChatRow,
   loadMaxMessageSeq,
@@ -416,6 +418,12 @@ async function recordCutCall(
   }
 }
 
+/** What a later turn sends back of this one: the replayable reasoning blocks (A1), stored beside `reasoning` (the
+ *  rendered text), and the provider-executed tool items. The assembly reads both. */
+function replayMaterialOf(e: TurnEconomics | null): Pick<Parameters<typeof appendVariantStatements>[1]["variant"], "reasoningParts" | "providerItems"> {
+  return { reasoningParts: e?.reasoningParts ?? null, providerItems: e?.providerItems ?? null };
+}
+
 /** Builds the variant payload (content + reasoning + economics + per-swipe snapshot) — every persist mode
  *  writes the same generation record. */
 function variantPayloadOf(
@@ -439,8 +447,7 @@ function variantPayloadOf(
     reasoningEffort: e?.reasoningEffort ?? null,
     reasoningTokens: e?.reasoningTokens ?? null,
     costDetails: e?.costDetails ?? null,
-    // The replayable reasoning blocks (A1) — stored beside `reasoning` (the rendered text), read by the assembly.
-    reasoningParts: e?.reasoningParts ?? null,
+    ...replayMaterialOf(e),
     // The cue SHAPE sent ahead of this reply, replayed verbatim before it on a prefix-bound carry.
     cue: result.cue,
     contextBoundaryMessageId: result.contextBoundaryMessageId,
@@ -2201,6 +2208,7 @@ async function executeTurn(ctx: EngineContext, deps: OwnedEngineDeps, prep: Turn
       loadContentSignatures: (): Promise<ReadonlyMap<MessageId, ContentSignatures>> => loadCanonContentSignatures(ctx.db, prep.chatId),
       // §8.8: the `conversation` carry source, LAZY — the pipeline calls it only on that rung.
       loadReasoningParts: (): Promise<ReadonlyMap<MessageId, readonly ChatReasoningPart[]>> => loadCanonReasoningParts(ctx.db, prep.chatId),
+      loadProviderItems: (): Promise<ReadonlyMap<MessageId, readonly ProviderExecutedItem[]>> => loadCanonProviderItems(ctx.db, prep.chatId),
       loadCues: (): Promise<ReadonlyMap<MessageId, DeliveredCue>> => loadCanonCues(ctx.db, prep.chatId),
       // §6.7: the inline-reply origin set the CONVERT seam's media fence reads, LAZY and chat-scoped — the
       // pipeline asks only when an assistant row actually carries an `asset:` span.
@@ -2553,6 +2561,7 @@ async function generateTextUnpersisted(ctx: EngineContext, prep: TurnPrep, onTex
       loadContentSignatures: (): Promise<ReadonlyMap<MessageId, ContentSignatures>> => loadCanonContentSignatures(ctx.db, prep.chatId),
       // §8.8: the `conversation` carry source, LAZY — the pipeline calls it only on that rung.
       loadReasoningParts: (): Promise<ReadonlyMap<MessageId, readonly ChatReasoningPart[]>> => loadCanonReasoningParts(ctx.db, prep.chatId),
+      loadProviderItems: (): Promise<ReadonlyMap<MessageId, readonly ProviderExecutedItem[]>> => loadCanonProviderItems(ctx.db, prep.chatId),
       loadCues: (): Promise<ReadonlyMap<MessageId, DeliveredCue>> => loadCanonCues(ctx.db, prep.chatId),
       // §6.7: the inline-reply origin set the CONVERT seam's media fence reads, LAZY and chat-scoped — the
       // pipeline asks only when an assistant row actually carries an `asset:` span.

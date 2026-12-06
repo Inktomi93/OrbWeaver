@@ -4,7 +4,7 @@
 import type { RequestIds } from "@orb/contracts/chat";
 import type { ResolvedWarning } from "@orb/contracts/inference";
 import type { ChatResult, GoogleBackendDeps, GoogleChatRequest, RateLimitSnapshot } from "#contract";
-import { generationOf, generationReadOf, ProviderError } from "#contract";
+import { generationOf, generationReadOf, ProviderError, replayCensusOf } from "#contract";
 import type { ComposedTurn, ComposeRefusal } from "#src/contract/compose.ts";
 import type { WitnessLog } from "#src/contract/http.ts";
 import type { WirePlan } from "#src/contract/v4.ts";
@@ -24,7 +24,7 @@ import { cachePolicyContextOf } from "../http/response-cache.ts";
 import { runWithPreCommitRetry } from "../http/retry.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
 import { emitTurnSpanEvents } from "../http/turn-span.ts";
-import { buildWirePlan } from "../v4/prompt.ts";
+import { buildWirePlan, replayedPlan } from "../v4/prompt.ts";
 import { emitTurnReceipts, reportedCostOf, sdkWarnings, toChatResult } from "../v4/result.ts";
 import { drainStream, filteredFinish } from "../v4/stream.ts";
 import { effortWordOf } from "../wire/applied-effort.ts";
@@ -59,6 +59,7 @@ export function planGoogleTurn(req: GoogleChatRequest): GoogleTurnPlan {
     tools: req.tools,
     toolChoice: req.toolChoice,
     endsOnAssistant: plan.endsOnAssistant,
+    replayItems: replayCensusOf(req.history),
     prefillReasoning: req.prefillReasoning,
     cache: resolveCachePolicy({
       context: cachePolicyContextOf(connection, false),
@@ -67,7 +68,7 @@ export function planGoogleTurn(req: GoogleChatRequest): GoogleTurnPlan {
       request: req.responseCache,
     }),
   });
-  return { plan, composed };
+  return { plan: replayedPlan(plan, composed), composed };
 }
 
 export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendDeps, logged: WitnessLog): Promise<ChatResult> {
@@ -183,6 +184,8 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
     model: connection.model,
     providerId: connection.providerId,
     wire: connection.wire,
+    route: connection.route,
+    connectionId: connection.connectionId,
     providerMetadataKey: PROVIDER_OPTIONS_KEY.google,
     generation,
     maxOutputTokens: knobs.maxOutputTokens,

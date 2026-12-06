@@ -6,7 +6,7 @@ import type {
   SharedV4ProviderOptions,
   SharedV4Warning,
 } from "@ai-sdk/provider";
-import type { ChatReasoningPart, ChatSource, RequestIds, TextSignature } from "@orb/contracts/chat";
+import type { ChatReasoningPart, ChatSource, ProviderExecutedItem, RequestIds, TextSignature } from "@orb/contracts/chat";
 import type {
   BuddyStepRef,
   CostUsage,
@@ -19,12 +19,13 @@ import type {
   ProviderId,
   ResolvedWarning,
   ResponseCache,
+  RouteKey,
   TokenDetails,
   TokenUsage,
   Wire,
 } from "@orb/contracts/inference";
 import type { IntentEffortLevel } from "@orb/contracts/preset";
-import type { ChatId, ModelId } from "@orb/kit/ids";
+import type { ChatId, ModelId, UserConnectionId } from "@orb/kit/ids";
 import type {
   ChatHistoryMessage,
   GeneratedImage,
@@ -114,6 +115,10 @@ export interface ResultContext {
   readonly providerId: ProviderId;
   /** The wire whose builder narrows the vendor bag (`backends/wire/provider-metadata.ts`). */
   readonly wire: Wire;
+  /** The route the turn ran on: every provider-owned item the turn received is stamped with its origin. */
+  readonly route: RouteKey;
+  /** The connection the turn ran on: an encrypted reasoning item is stamped with it, since only its key can read it back. */
+  readonly connectionId: UserConnectionId;
   /** The `providerMetadata` key THIS wire's SDK files vendor bags under. A compatible SDK resolves it from the
    *  caller's `providerOptions` key, never from the registry id, so reading it back under the id misses every
    *  hyphenated row. Each runner passes the same derivation it wrote `providerOptions` with. */
@@ -160,6 +165,8 @@ export interface StreamDrain {
    *  wire-opaque provenance the next leg must replay (§A1). Empty when the wire surfaced no reasoning. */
   readonly reasoningParts: readonly ChatReasoningPart[];
   readonly toolCalls: readonly ToolCallInput[];
+  /** The tools the provider ran inside this turn, calls and results in stream order; empty when it ran none. */
+  readonly providerItems: readonly ProviderExecutedItem[];
   readonly images: readonly GeneratedImage[];
   readonly finish: LanguageModelV4FinishReason;
   readonly usage: LanguageModelV4Usage | undefined;

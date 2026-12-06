@@ -209,6 +209,13 @@ function upstreamBody(error: unknown): unknown {
   return body === undefined ? undefined : parseJsonText(body);
 }
 
+const errorCodeBodySchema = z.looseObject({ error: z.looseObject({ code: z.string() }) });
+
+/** The `error.code` a 400 answer's body names, OpenAI's shape; `undefined` for any other status or a body without one. */
+export function badRequestCodeOf(error: unknown): string | undefined {
+  return readStatusCode(error) === HTTP_STATUS.badRequest ? errorCodeBodySchema.safeParse(upstreamBody(error)).data?.error.code : undefined;
+}
+
 /** The structured codes that name the key itself: OpenAI's `error.code` `invalid_api_key`, which NanoGPT also sends,
  *  NanoGPT's `missing_api_key`, and Google's `google.rpc.ErrorInfo` `reason` `API_KEY_INVALID`. A body that carries
  *  only prose names nothing. */

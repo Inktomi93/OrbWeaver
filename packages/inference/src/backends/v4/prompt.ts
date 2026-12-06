@@ -14,12 +14,17 @@
 //   • an EMPTY row is dropped before the index is assigned, and a `tool` row fans out to one message per result, so
 //     the plan and the converted array agree by construction.
 
-import type { JSONObject, LanguageModelV4Message, LanguageModelV4Prompt, SharedV4ProviderOptions } from "@ai-sdk/provider";
+import type { JSONObject, LanguageModelV4Message, LanguageModelV4Prompt, LanguageModelV4ReasoningPart, SharedV4ProviderOptions } from "@ai-sdk/provider";
+import type { ReasoningItemOrigin, RouteOrigin } from "@orb/contracts/inference";
+import { sameReasoningItemOrigin, sameRouteOrigin } from "@orb/contracts/inference";
 import type { ChatHistoryMessage, HistoryRow, OutboundMedia } from "#contract";
 import { historyRowText, mediaKindOf, mediaUrlOf } from "#contract";
+import { isProviderExecutedPart, replayOriginOf, replayReasoningOriginOf, responsesReasoningItemOf } from "#src/contract/chat.ts";
+import type { ItemReplayPlan } from "#src/contract/compose.ts";
 import { assertNever } from "#src/contract/errors.ts";
 import type { BuildPromptArgs, WirePlan } from "#src/contract/v4.ts";
 import type { CacheMarkerRow } from "#src/contract/wire.ts";
+import { PART_PROVENANCE_KEY, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 
 const PROMPT_JOINER = "\n\n";
 const IMAGE_MEDIA = "image";
@@ -212,6 +217,79 @@ export function withImagePartOptions(prompt: LanguageModelV4Prompt, key: string,
           ),
         },
   );
+}
+
+/** The provenance keys that name a Responses reasoning item. */
+const RESPONSES_ITEM_KEYS: ReadonlySet<string> = new Set([PART_PROVENANCE_KEY.itemId, PART_PROVENANCE_KEY.reasoningEncryptedContent]);
+
+// A part without its Responses item: the encrypted item leaves, the reasoning prose and every other provenance stay.
+function withoutOpenAiOptions(part: LanguageModelV4ReasoningPart): LanguageModelV4ReasoningPart {
+  const openai = Object.fromEntries(Object.entries(part.providerOptions?.[PROVIDER_OPTIONS_KEY.openai] ?? {}).filter(([key]) => !RESPONSES_ITEM_KEYS.has(key)));
+  return { ...part, providerOptions: { ...part.providerOptions, [PROVIDER_OPTIONS_KEY.openai]: openai } };
+}
+
+type AssistantPromptPart = Extract<LanguageModelV4Prompt[number], { readonly role: "assistant" }>["content"][number];
+
+// Whether a stored item rides on this route: it names the origin the route takes items back from. An item stored with no
+// origin never rides, because nothing says which vendor's converter can rebuild it.
+function rides(part: AssistantPromptPart, takes: RouteOrigin | null): boolean {
+  const origin = replayOriginOf(part);
+  return origin !== undefined && takes !== null && sameRouteOrigin(origin, takes);
+}
+
+// Whether a stored encrypted reasoning item rides: it names this route and this connection.
+function reasoningRides(part: AssistantPromptPart, takes: ReasoningItemOrigin | null): boolean {
+  const origin = replayReasoningOriginOf(part);
+  return origin !== undefined && takes !== null && sameReasoningItemOrigin(origin, takes);
+}
+
+// One assistant part as the item replay leaves it: gone, stripped of its Responses item, or as it was.
+function replayedPart(part: AssistantPromptPart, plan: ItemReplayPlan): readonly AssistantPromptPart[] {
+  if (isProviderExecutedPart(part)) {
+    return rides(part, plan.providerItems) ? [part] : [];
+  }
+  if (part.type === "reasoning" && responsesReasoningItemOf(part) !== undefined) {
+    return [reasoningRides(part, plan.encryptedReasoning) ? part : withoutOpenAiOptions(part)];
+  }
+  return [part];
+}
+
+/** The prompt with what the turns planner's item replay drops taken out (`plan/turns.ts` `planItemReplay`): an encrypted
+ *  reasoning item rides only to a route that takes items of its origin back, on the connection that produced it, else
+ *  the part keeps its prose without the item; a provider-executed call or result rides only to such a route, else it
+ *  leaves. Returns a NEW prompt; rows and indices are unchanged, since a stored item rides only on a row that holds
+ *  something else. */
+function withItemReplay(prompt: LanguageModelV4Prompt, plan: ItemReplayPlan): LanguageModelV4Prompt {
+  return prompt.map((message) =>
+    message.role !== "assistant" ? message : { ...message, content: message.content.flatMap((part) => replayedPart(part, plan)) },
+  );
+}
+
+/** A built plan whose prompt carries what the composed turn's item replay says; a refused turn sends nothing, so its
+ *  plan stays as built. */
+export function replayedPlan(plan: WirePlan, composed: { readonly ok: true; readonly itemReplay: ItemReplayPlan } | { readonly ok: false }): WirePlan {
+  return composed.ok ? { ...plan, prompt: withItemReplay(plan.prompt, composed.itemReplay) } : plan;
+}
+
+/** The prompt with every Responses reasoning item taken out, and how many distinct items it carried: what a request sends
+ *  again after the vendor refuses an encrypted item it cannot read. The reasoning prose stays. */
+export function withoutEncryptedReasoning(prompt: LanguageModelV4Prompt): { readonly prompt: LanguageModelV4Prompt; readonly items: number } {
+  const items = new Set<string>();
+  const stripped = prompt.map((message) => {
+    if (message.role !== "assistant") {
+      return message;
+    }
+    const content = message.content.map((part) => {
+      const itemId = part.type === "reasoning" ? responsesReasoningItemOf(part) : undefined;
+      if (part.type !== "reasoning" || itemId === undefined) {
+        return part;
+      }
+      items.add(itemId);
+      return withoutOpenAiOptions(part);
+    });
+    return { ...message, content };
+  });
+  return { prompt: stripped, items: items.size };
 }
 
 function withOption<T extends { readonly providerOptions?: SharedV4ProviderOptions | undefined }>(target: T, key: string, patch: JSONObject): T {

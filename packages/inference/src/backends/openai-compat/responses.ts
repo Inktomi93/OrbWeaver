@@ -2,8 +2,8 @@
 // `apis.ts` records the revival ruling). The transport is `@ai-sdk/openai`'s `.responses()` model — the
 // SDK folds the Responses SSE events into the SAME V4 stream parts every other wire emits, so the shared
 // prompt builder, drain, and result mapper ride here unchanged. What differs is spelled here: stateless
-// sends (`store: false` — replay works without item ids: reasoning items replay
-// with id, without id, and omitted alike), effort as `reasoning.effort`, and the structured plan's strict
+// sends (`store: false`: a prior reasoning item rides back as its encrypted content where the turns planner asks the
+// vendor for it, never as an id the vendor kept), effort as `reasoning.effort`, and the structured plan's strict
 // flag made explicit (`strictJsonSchema` defaults TRUE SDK-side, and strict grammar rejects optional
 // properties, so a plan that did not ask for strict must not get it).
 //
@@ -14,23 +14,24 @@
 // `logit_bias` arm, so each rides a loud `sampling_knob_dropped`.
 
 import type { OpenAILanguageModelResponsesOptions } from "@ai-sdk/openai";
-import type { LanguageModelV4CallOptions, SharedV4ProviderOptions } from "@ai-sdk/provider";
+import type { LanguageModelV4CallOptions, LanguageModelV4Prompt, SharedV4ProviderOptions } from "@ai-sdk/provider";
 import type { RequestIds } from "@orb/contracts/chat";
 import type { ResolvedWarning, ResponseCache } from "@orb/contracts/inference";
 import { DEFAULT_ATTACHMENT_QUALITY } from "@orb/contracts/inference";
 import type { ChatResult, RateLimitSnapshot, ResolvedChatKnobs, ResolvedSampling, ResponsesChatRequest } from "#contract";
-import { generationOf, generationReadOf, ProviderError } from "#contract";
+import { generationOf, generationReadOf, ProviderError, replayCensusOf } from "#contract";
 import type { ComposedTurn, ComposeRefusal, ResponsesReasoningSpelling } from "#src/contract/compose.ts";
+import { REPLAY_DROP_FIELD } from "#src/contract/compose.ts";
 import type { ModelCall, OpenAiCompatChatDeps } from "#src/contract/openai-backend.ts";
 import type { StructuredPlan } from "#src/contract/structured.ts";
 import type { StreamDrain, WirePlan } from "#src/contract/v4.ts";
-import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
+import { ENCRYPTED_REASONING_INCLUDE, INVALID_ENCRYPTED_CONTENT_CODE, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
 import { composeRefusalError, composeTurn } from "#src/plan/compose.ts";
 import { structuredChatResult } from "#src/plan/reply.ts";
 import { spellSampling } from "#src/plan/sampling.ts";
-import { NO_CHAT_BODY } from "#src/plan/turns.ts";
-import { forbiddenAsRefusal, providerErrorFromHttp, refusalWords, withSchemaRejection } from "../http/error-classify.ts";
+import { NO_CHAT_BODY, replayDrop } from "#src/plan/turns.ts";
+import { badRequestCodeOf, forbiddenAsRefusal, providerErrorFromHttp, refusalWords, withSchemaRejection } from "../http/error-classify.ts";
 import { observeChatResult } from "../http/generation-observation.ts";
 import { turnAbortSignal } from "../http/idle-timeout.ts";
 import { createLiveEvents } from "../http/live-events.ts";
@@ -43,7 +44,7 @@ import { runWithPreCommitRetry } from "../http/retry.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
 import { emitTurnSpanEvents } from "../http/turn-span.ts";
 import { plannedOptions, standardSampling } from "../v4/options.ts";
-import { buildWirePlan, withImagePartOptions, withPartBreakpoints } from "../v4/prompt.ts";
+import { buildWirePlan, replayedPlan, withImagePartOptions, withoutEncryptedReasoning, withPartBreakpoints } from "../v4/prompt.ts";
 import { emitTurnReceipts, reportedCostOf, sdkWarnings, toChatResult } from "../v4/result.ts";
 import { drainStream } from "../v4/stream.ts";
 import { effortWordOf } from "../wire/applied-effort.ts";
@@ -66,6 +67,35 @@ interface ResponsesTurn {
   readonly reasoning: ResponsesReasoningSpelling;
   /** One tool call at a time: the tools planner chose it (`plan/tools.ts`). */
   readonly parallelOff: boolean;
+  /** Ask for this turn's reasoning items encrypted: the turns planner chose it (`plan/turns.ts`). */
+  readonly requestEncryptedReasoning: boolean;
+}
+
+/** The prompt a turn sends: the built one, or the one without its encrypted reasoning items after the vendor refused them. */
+interface SentPrompt {
+  prompt: LanguageModelV4Prompt;
+}
+
+// OpenAI answers 400 `invalid_encrypted_content` to an encrypted reasoning item it cannot read, and would answer every
+// later turn of the chat the same way, so under the witness rule the request goes once more without the items and the
+// drop is named. Any other failure reaches the retry policy as it came, and so does a second refusal, because the
+// stripped prompt carries no item to take out. It is kept, so a later redial never sends the refused items again.
+async function sentWithoutRefusedReasoning<T>(
+  sent: SentPrompt,
+  send: (prompt: LanguageModelV4Prompt) => Promise<T>,
+  onStrip: (items: number) => void,
+): Promise<T> {
+  try {
+    return await send(sent.prompt);
+  } catch (err) {
+    const stripped = badRequestCodeOf(err) === INVALID_ENCRYPTED_CONTENT_CODE ? withoutEncryptedReasoning(sent.prompt) : null;
+    if (stripped === null || stripped.items === 0) {
+      throw err;
+    }
+    sent.prompt = stripped.prompt;
+    onStrip(stripped.items);
+    return await send(stripped.prompt);
+  }
 }
 
 /** The turn's V4 call options, built ONCE (no mandatory-reasoning replay on this route, so every attempt
@@ -84,6 +114,7 @@ function responsesOptions(turn: ResponsesTurn, promptCache: ImplicitPromptCacheF
       systemMessageMode: "system",
       store: false,
       ...(turn.parallelOff ? ({ parallelToolCalls: false } satisfies Partial<OpenAILanguageModelResponsesOptions>) : {}),
+      ...(turn.requestEncryptedReasoning ? ({ include: [ENCRYPTED_REASONING_INCLUDE] } satisfies Partial<OpenAILanguageModelResponsesOptions>) : {}),
       ...(strict !== undefined ? ({ strictJsonSchema: strict } satisfies Partial<OpenAILanguageModelResponsesOptions>) : {}),
       ...(knobs.verbosity !== undefined ? ({ textVerbosity: knobs.verbosity } satisfies Partial<OpenAILanguageModelResponsesOptions>) : {}),
       // The prompt-cache controls, on the same gates the chat body applies (`implicitPromptCacheFields`): the
@@ -138,10 +169,11 @@ export function planResponsesTurn(req: ResponsesChatRequest): ResponsesTurnPlan 
     tools: req.tools,
     toolChoice: req.toolChoice,
     endsOnAssistant: plan.endsOnAssistant,
+    replayItems: replayCensusOf(req.history),
     prefillReasoning: req.prefillReasoning,
     cache: policy,
   });
-  return { policy, plan, composed };
+  return { policy, plan: replayedPlan(plan, composed), composed };
 }
 
 /** Runs one `/responses` turn (the api-narrowed arm this file serves). */
@@ -221,6 +253,7 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
     structured,
     reasoning: composed.reasoning.spelling,
     parallelOff: composed.tools.parallelOff,
+    requestEncryptedReasoning: composed.itemReplay.requestEncryptedReasoning,
   };
   const baseOptions = responsesOptions(turnKnobs, promptCache);
   const onDelta = req.onDelta;
@@ -244,6 +277,16 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
 
   // The idle window is PER ATTEMPT (a pre-commit retry redials): the same discipline as `chat.ts`.
   const live = createLiveEvents(req.onEvent, deps.now);
+  const sent: SentPrompt = { prompt };
+  const onStrip = (items: number): void => {
+    warnings.push(
+      replayDrop(
+        connection.route,
+        REPLAY_DROP_FIELD.encryptedReasoning,
+        `encrypted reasoning items: ${items} the vendor refused as ${INVALID_ENCRYPTED_CONTENT_CODE}, so the request went again without them`,
+      ),
+    );
+  };
   const streamOnce = async (markCommitted: () => void): Promise<StreamDrain> => {
     const idle = turnAbortSignal(req.signal, connection.features.requestTimeoutMs, deps.scheduleTimeout);
     const model = responsesModelFor(call, effortWordOf(baseOptions.reasoning) ?? undefined);
@@ -259,7 +302,11 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
       markCommitted();
     };
     try {
-      const { stream, response } = await model.doStream({ ...baseOptions, includeRawChunks: true, prompt, abortSignal: idle.signal });
+      const { stream, response } = await sentWithoutRefusedReasoning(
+        sent,
+        async (attempted) => await model.doStream({ ...baseOptions, includeRawChunks: true, prompt: attempted, abortSignal: idle.signal }),
+        onStrip,
+      );
       attempt.rateLimit = rateLimitFromHeaders(response?.headers, deps.now());
       attempt.requestIds = requestIdsFromHeaders(response?.headers);
       attempt.responseCache = speaksResponseReplay(connection) ? responseCacheOf(response?.headers, secrets) : undefined;
@@ -316,6 +363,8 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
     model: connection.model,
     providerId: connection.providerId,
     wire: connection.wire,
+    route: connection.route,
+    connectionId: connection.connectionId,
     providerMetadataKey: PROVIDER_OPTIONS_KEY.openai,
     generation,
     maxOutputTokens: knobs.maxOutputTokens,

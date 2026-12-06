@@ -11,6 +11,7 @@ import type {
   RawMessageStopEvent,
   RefusalStopDetails,
   Usage,
+  WebSearchResultBlock,
 } from "@anthropic-ai/sdk/resources/messages";
 
 /** One billed sampling iteration as the API lists it under `usage.iterations`: a fallback attempt, a context edit or the
@@ -121,6 +122,29 @@ export function toolUseBlock(index: number, call: { readonly id: string; readonl
     { type: "content_block_start", index, ["content_block"]: { type: "tool_use", id: call.id, name: call.name, input: {}, caller: { type: "direct" } } },
     { type: "content_block_delta", index, delta: { type: "input_json_delta", ["partial_json"]: call.inputJson } },
     stop(index),
+  ];
+}
+
+/** A web search the provider runs itself: its `server_tool_use` call, whose input arrives as `inputJson`, then the
+ *  `web_search_tool_result` block answering it with `results`. */
+export function webSearchBlocks(
+  index: number,
+  search: { readonly id: string; readonly inputJson: string; readonly results: readonly WebSearchResultBlock[] },
+): AnthropicStreamEvent[] {
+  return [
+    {
+      type: "content_block_start",
+      index,
+      ["content_block"]: { type: "server_tool_use", id: search.id, name: "web_search", input: {}, caller: { type: "direct" } },
+    },
+    { type: "content_block_delta", index, delta: { type: "input_json_delta", ["partial_json"]: search.inputJson } },
+    stop(index),
+    {
+      type: "content_block_start",
+      index: index + 1,
+      ["content_block"]: { type: "web_search_tool_result", ["tool_use_id"]: search.id, content: [...search.results], caller: { type: "direct" } },
+    },
+    stop(index + 1),
   ];
 }
 

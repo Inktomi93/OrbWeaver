@@ -16,7 +16,7 @@ import type { IntentEffortLevel } from "@orb/contracts/preset";
 import { isPlainObject } from "@orb/kit/guards";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
 import type { ChatResult, OpenAiCompatChatRequest, RateLimitSnapshot, ResolvedChatKnobs } from "#contract";
-import { generationOf, generationReadOf, ProviderError } from "#contract";
+import { generationOf, generationReadOf, ProviderError, replayCensusOf } from "#contract";
 import type { ChatCompletionsReasoningSpelling, ComposedTurn, ComposeRefusal } from "#src/contract/compose.ts";
 import { EFFORT_OFF } from "#src/contract/compose.ts";
 import type { ProviderLogger } from "#src/contract/http.ts";
@@ -43,7 +43,7 @@ import { runWithPreCommitRetry } from "../http/retry.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
 import { emitTurnSpanEvents } from "../http/turn-span.ts";
 import { plannedOptions, standardSampling } from "../v4/options.ts";
-import { buildWirePlan } from "../v4/prompt.ts";
+import { buildWirePlan, replayedPlan } from "../v4/prompt.ts";
 import { emitTurnReceipts, reportedCostOf, sdkWarnings, toChatResult } from "../v4/result.ts";
 import { drainStream } from "../v4/stream.ts";
 import { effortWordOf } from "../wire/applied-effort.ts";
@@ -425,10 +425,11 @@ export function planChatCompletionsTurn(req: OpenAiCompatChatRequest): ChatCompl
     tools: req.tools,
     toolChoice: req.toolChoice,
     endsOnAssistant: plan.endsOnAssistant,
+    replayItems: replayCensusOf(req.history),
     prefillReasoning: req.prefillReasoning,
     cache: policy,
   });
-  return { policy, prefix, plan, composed };
+  return { policy, prefix, plan: replayedPlan(plan, composed), composed };
 }
 
 /** Runs one chat-completions turn — the only api this wire speaks (`WIRE_DEFS["openai-compat"].apis`). */
@@ -626,6 +627,8 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
     model: connection.model,
     providerId: connection.providerId,
     wire: connection.wire,
+    route: connection.route,
+    connectionId: connection.connectionId,
     providerMetadataKey,
     generation,
     maxOutputTokens: knobs.maxOutputTokens,
