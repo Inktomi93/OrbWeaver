@@ -51,7 +51,15 @@ async function bindUtility(
     declared: {
       kind: "generation",
       generation: makeGenerationCapability({ sampling: { temperature: { min: 0, max: 2 } } }),
-      ...(pricing === undefined ? {} : { features: { detectServer: false, pricing } }),
+      ...(pricing === undefined
+        ? {}
+        : {
+            server: { detectServer: false },
+            routes: [
+              { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { pricing } },
+              { route: { wire: "openai-compat", api: null, path: null }, features: { pricing } },
+            ],
+          }),
     },
     allowBackground: true,
   });

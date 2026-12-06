@@ -10,7 +10,8 @@
 // here because the mock is not:
 //   • QUIRKS are fully derivable. `ProviderDef.features` rides to the client on
 //     `connection.providersAvailable`, `foldFeatures`/`WIRE_DEFAULT_FEATURES` are isomorphic
-//     (`@orb/contracts/inference/features.ts`), and the row's own override is `declared.features`. So a quirk
+//     (`@orb/contracts/inference/features.ts`), and the row's own override is the route view's `features`
+//     (`declared.server` with the edited route's entry over it, `connection-route-scope.ts`). So a quirk
 //     row states its true resolved value, its true layer, and — when overridden — the exact value it replaced.
 //   • CAPABILITY rows are NOT. `connection.capabilities` returns the FOLDED descriptor plus a `baseline` (the
 //     same fold without the row's `declared`), and no per-field provenance; the synthesis is node-only. The
@@ -24,12 +25,12 @@
 // overridden. Composite leaves whose schema needs a sibling (`sleep`, `pricing`, `embedBatch`) render only
 // when stated, because a lone half would not parse at the verb.
 
-import type { DeclaredCapability, EndpointFeatures, ProviderId } from "@orb/contracts/inference";
+import type { EndpointFeatures, ProviderId } from "@orb/contracts/inference";
 import { foldFeatures } from "@orb/contracts/inference";
 import { isPrimitive } from "@orb/kit/guards";
 import { valueAt, withoutValueAt, withValueAt } from "@orb/kit/objects";
 import { parseCount } from "@orb/kit/strings";
-import type { BooleanLabels, DeclaredKeys, FactLeaf, FactRow, FeatureKeys, QuirkLeaf } from "#lib";
+import type { BooleanLabels, DeclaredKeys, FactLeaf, FactRow, FeatureKeys, QuirkLeaf, RouteDeclared } from "#lib";
 import { ENDPOINT_FEATURE_LEAVES_BY_FIELD, factRowId, PRICE_TIER_THRESHOLD_KEYS, quirkGroupOf } from "#lib";
 import { pricingSiblings } from "./connection-pricing.ts";
 import { FACT_COUNT_INVALID, FACT_NUMBER_INVALID, FACT_POSITIVE_INVALID, FACT_WHOLE_INVALID, factMaximumLabel, factMinimumLabel } from "./credentials-names.ts";
@@ -175,7 +176,7 @@ export function formatLeaf(leaf: LeafReading, value: unknown): string {
 }
 
 /** Write ONE fact override into the row's `declared` block (the patch `connection.update` takes). */
-export function withDeclaredOverride(declared: DeclaredCapability | null, row: FactRow, value: unknown): DeclaredCapability {
+export function withDeclaredOverride(declared: RouteDeclared | null, row: FactRow, value: unknown): RouteDeclared {
   let next: Record<string, unknown> = { ...(declared ?? {}) };
   for (const sibling of row.siblings) {
     next = withValueAt(next, sibling.keys, sibling.value);
@@ -184,7 +185,7 @@ export function withDeclaredOverride(declared: DeclaredCapability | null, row: F
 }
 
 /** Drop ONE fact override; `null` once the block states nothing at all (the column's "nothing declared"). */
-export function withoutDeclaredOverride(declared: DeclaredCapability | null, row: FactRow): DeclaredCapability | null {
+export function withoutDeclaredOverride(declared: RouteDeclared | null, row: FactRow): RouteDeclared | null {
   if (declared === null) {
     return null;
   }

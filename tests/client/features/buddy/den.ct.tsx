@@ -269,7 +269,7 @@ async function generationModel(
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 }, ...(tools ? { tools: { parallel: false } } : {}) },
-      features: { detectServer: false },
+      server: { detectServer: false },
     },
   });
   return { id: connection.id, summary: connectionSummary(connection) };
@@ -665,7 +665,7 @@ test("a connection whose window is guessed says where to state it, and the same 
     model: CORPUS_TEXT_MODEL,
     label: "My server",
     allowBackground: true,
-    declared: { kind: "generation", generation: { input: ["text"], tools: { parallel: false } }, features: { detectServer: false } },
+    declared: { kind: "generation", generation: { input: ["text"], tools: { parallel: false } }, server: { detectServer: false } },
   });
   await serveDen(page, corpus, caller);
   await denViewport(page, WIDTH);
@@ -691,7 +691,7 @@ test("a connection whose window is guessed says where to state it, and the same 
       declared: {
         kind: "generation",
         generation: { input: ["text"], tools: { parallel: false }, context: { window: 32_000 } },
-        features: { detectServer: false },
+        server: { detectServer: false },
       },
     },
   });

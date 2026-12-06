@@ -372,6 +372,13 @@
       "when": 1796561283870,
       "tag": "0052_usage-leg-route",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "6",
+      "when": 1796565989043,
+      "tag": "0053_route-scoped-declared",
+      "breakpoints": true
     }
   ]
 }

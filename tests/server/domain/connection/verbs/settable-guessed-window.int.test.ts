@@ -73,7 +73,11 @@ async function nativeRoom(pin: number | undefined, maxContextTokens: number | un
     declared: {
       kind: "generation",
       generation: { tools: { parallel: false }, ...(window === undefined ? {} : { context: { window } }) },
-      features: { detectServer: false, nativeChat: "ollama" },
+      server: { detectServer: false },
+      routes: [
+        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { nativeChat: "ollama" } },
+        { route: { wire: "openai-compat", api: null, path: null }, features: { nativeChat: "ollama" } },
+      ],
     },
   });
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });

@@ -35,7 +35,7 @@ test("same-ID native connection probes have independent cooldowns and checkedAt 
       credentialId: key.saved.id,
       baseUrl: "http://127.0.0.1:9999/v1",
       model: MODEL,
-      declared: { kind: "embedding", embedding: { dims: 3 }, features: { detectServer: false } },
+      declared: { kind: "embedding", embedding: { dims: 3 }, server: { detectServer: false } },
     });
   const firstConnection = await connection(first, firstKey);
   const secondConnection = await connection(second, secondKey);

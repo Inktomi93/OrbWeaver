@@ -102,7 +102,7 @@ test("a prompt-pass script on REASONING leaves a signed thought byte-identical, 
         output: { modalities: ["text"], maxTokens: { min: 1, max: 8192 } },
         reasoning: { mode: "budget", enabled: true, budgetRange: { min: 1024, max: 32_000 }, replay: "signed" },
       },
-      features: { detectServer: false },
+      server: { detectServer: false },
     },
   });
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });

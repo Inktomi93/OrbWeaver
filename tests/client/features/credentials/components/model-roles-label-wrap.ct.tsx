@@ -49,7 +49,7 @@ async function addConnection(caller: Caller, model: string, label?: string): Pro
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 }, output: {}, tools: { parallel: true, silencesProse: false, requiredChoice: true } },
-      features: { detectServer: false },
+      server: { detectServer: false },
     },
   });
   return { id: created.id, label: created.label };

@@ -711,7 +711,7 @@ async function storeLanding(room: StyledRoom, landing: SettleLanding): Promise<M
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,
-    declared: { kind: "generation", generation: { input: ["text"], context: { window: 32_000 } }, features: { detectServer: false } },
+    declared: { kind: "generation", generation: { input: ["text"], context: { window: 32_000 } }, server: { detectServer: false } },
   });
   await caller.connection.setBinding({ task: "chat", connectionId: connection.id });
   // A swipe lands as a new variant of the same row, so the list must tell it from the variant it was swiped from.

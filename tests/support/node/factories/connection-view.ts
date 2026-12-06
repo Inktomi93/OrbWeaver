@@ -22,7 +22,6 @@ export function makeConnectionRow(overrides: Partial<ConnectionRowWire> = {}): C
     model: modelIdSchema.parse("openai/gpt-5-mini"),
     api: "auto",
     declared: null,
-    extras: null,
     transport: null,
     modelCheck: "listed",
     allowBackground: true,

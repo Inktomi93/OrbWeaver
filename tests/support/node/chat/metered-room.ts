@@ -110,7 +110,11 @@ export async function meteredRoom(options: MeteredRoomOptions = {}): Promise<Met
       declared: {
         kind: "generation",
         generation: { input: ["text"], context: { window: 32_000 } },
-        features: { detectServer: false, pricing: METERED_RATES, ...options.declaredFeatures },
+        server: { detectServer: false },
+        routes: [
+          { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { pricing: METERED_RATES, ...options.declaredFeatures } },
+          { route: { wire: "openai-compat", api: null, path: null }, features: { pricing: METERED_RATES, ...options.declaredFeatures } },
+        ],
       },
     });
     connections.set(route, connection.id);

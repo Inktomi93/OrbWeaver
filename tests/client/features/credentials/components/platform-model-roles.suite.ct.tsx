@@ -84,7 +84,7 @@ async function hatchOwnersBuddy(root: ServerTestHarness): Promise<void> {
     allowBackground: true,
     declared: {
       kind: "generation",
-      features: { detectServer: false },
+      server: { detectServer: false },
       generation: { tools: { parallel: false }, context: { window: 32_000 } },
     },
   });

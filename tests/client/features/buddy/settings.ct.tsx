@@ -184,7 +184,7 @@ async function toolModel(caller: Caller): Promise<{ readonly id: UserConnectionI
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: MODEL_WINDOW }, tools: { parallel: false } },
-      features: { detectServer: false },
+      server: { detectServer: false },
     },
   });
   return { id: connection.id, summary: connectionSummary(connection) };

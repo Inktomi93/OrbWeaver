@@ -382,7 +382,11 @@ export async function seedCorpusChatLifecycle(
     declared: {
       kind: "generation",
       generation: { input: ["text", "image"], context: { window: 32_000 } },
-      features: { detectServer: false, pricing: { inputPerMTok: 1, outputPerMTok: 2 } },
+      server: { detectServer: false },
+      routes: [
+        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { pricing: { inputPerMTok: 1, outputPerMTok: 2 } } },
+        { route: { wire: "openai-compat", api: null, path: null }, features: { pricing: { inputPerMTok: 1, outputPerMTok: 2 } } },
+      ],
     },
   });
   await caller.connection.setBinding({ task: "chat", connectionId: connection.id });

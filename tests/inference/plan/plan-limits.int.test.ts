@@ -176,7 +176,7 @@ test("a connection's own ceilings merge over its vendor's table field by field",
   const declared = declaredCapabilitySchema.parse({
     kind: "generation",
     generation: { output: { structuredLimits: { maxDepth: 3, maxLongEnumChars: 100 } } },
-    features: { detectServer: false },
+    server: { detectServer: false },
   });
   const connection = await wireConnection(root, { task: "chat", providerId: OPENAI.providerId, model: OPENAI.model, baseUrl: null, declared });
   expect(planStructuredFor(connection, answerAsk(nestedObject(4)))).toMatchObject({

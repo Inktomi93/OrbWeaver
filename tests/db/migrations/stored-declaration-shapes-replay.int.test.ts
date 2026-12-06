@@ -112,9 +112,10 @@ test("a declared path that is not a plain path goes, the sleep pair as one, and 
 
   await runMigrations(chain.db, SHIPPED_MIGRATIONS);
 
-  expect((await declaredOf(chain.db, offOrigin)).features).toStrictEqual({ detectServer: false });
-  expect((await declaredOf(chain.db, dotted)).features).toStrictEqual({});
-  expect((await declaredOf(chain.db, plain)).features).toStrictEqual({ ...PLAIN, detectServer: false });
+  // The chain ends with the server features in `declared.server` (0053_route-scoped-declared), where a block left empty goes.
+  expect((await declaredOf(chain.db, offOrigin)).server).toStrictEqual({ detectServer: false });
+  expect((await declaredOf(chain.db, dotted)).server).toBeUndefined();
+  expect((await declaredOf(chain.db, plain)).server).toStrictEqual({ ...PLAIN, detectServer: false });
 });
 
 test("a summarize fan-out above the cap is clamped to it, and one within it stays", async () => {
@@ -127,6 +128,6 @@ test("a summarize fan-out above the cap is clamped to it, and one within it stay
 
   await runMigrations(chain.db, SHIPPED_MIGRATIONS);
 
-  expect((await declaredOf(chain.db, over)).features).toStrictEqual({ concurrency: { summarize: SUMMARIZE_CONCURRENCY_MAX, embed: 3 } });
-  expect((await declaredOf(chain.db, within)).features).toStrictEqual({ concurrency: { summarize: 2 } });
+  expect((await declaredOf(chain.db, over)).server).toStrictEqual({ concurrency: { summarize: SUMMARIZE_CONCURRENCY_MAX, embed: 3 } });
+  expect((await declaredOf(chain.db, within)).server).toStrictEqual({ concurrency: { summarize: 2 } });
 });

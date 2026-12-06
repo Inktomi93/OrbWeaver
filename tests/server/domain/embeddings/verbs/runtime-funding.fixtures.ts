@@ -1,10 +1,10 @@
 import type { EmbeddingTask } from "@orb/contracts/embeddings";
 import type { FactsReach, ProviderId, Task, TokenPricing } from "@orb/contracts/inference";
-import { declaredCapabilitySchema, TASKS, taskDef } from "@orb/contracts/inference";
+import { builtinProvider, declaredCapabilitySchema, TASKS, taskDef } from "@orb/contracts/inference";
 import { CLAUDE_OAUTH_TOKEN_ENV } from "@orb/contracts/preset";
 import type { DbClient } from "@orb/db";
 import type { InferenceDeps, InferenceRuntime, ProviderExecutor, Resolved } from "@orb/inference";
-import type { UserCredentialId } from "@orb/kit/ids";
+import type { LookupText, UserCredentialId } from "@orb/kit/ids";
 import { jsonValueSchema } from "@orb/kit/json";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import type { AppCaller, Fixtures } from "@orb/testkit/node";
@@ -333,6 +333,10 @@ export const test = baseTest.extend<
   },
 });
 
+function speaksOpenAiCompat(providerId: LookupText<ProviderId>): boolean {
+  return builtinProvider(providerId)?.routes.some((route) => route.wire === "openai-compat" && route.path === undefined) === true;
+}
+
 export async function fundingConnection<T extends Task>(args: {
   readonly ownerCaller: AppCaller;
   readonly harness: Fixtures["harness"];
@@ -347,15 +351,24 @@ export async function fundingConnection<T extends Task>(args: {
   readonly pricing?: TokenPricing;
 }): Promise<Resolved<T>> {
   const { task } = args;
+  const providerId = args.providerId ?? TEST_PROVIDER_ID;
   const declared = declaredCapabilitySchema.parse({
     kind: taskDef(task).kind,
     generation: { tools: { parallel: false }, output: { structured: ["schema"], modalities: ["text", "image"] } },
     embedding: { dims: 3, input: ["text", "image"] },
     rerank: { maxInputTokens: 1024 },
-    features: { detectServer: false, rerankPath: "/rerank", images: "images-api", ...(args.pricing === undefined ? {} : { pricing: args.pricing }) },
+    server: { detectServer: false, rerankPath: "/rerank" },
+    // The chat route as a whole (a vector or image task names no chat api) and its chat api both carry the price, on a
+    // row that offers that route; a native-SDK row has none to state them on.
+    routes: speaksOpenAiCompat(providerId)
+      ? [null, "chat-completions"].map((api) => ({
+          route: { wire: "openai-compat", api, path: null },
+          features: { images: "images-api", ...(args.pricing === undefined ? {} : { pricing: args.pricing }) },
+        }))
+      : [],
   });
   const row = await args.ownerCaller.connection.create({
-    providerId: args.providerId ?? TEST_PROVIDER_ID,
+    providerId,
     model: args.model ?? FUNDING_MODEL,
     credentialId: args.credentialId ?? null,
     baseUrl: args.baseUrl === undefined ? TEST_BASE_URL : args.baseUrl,

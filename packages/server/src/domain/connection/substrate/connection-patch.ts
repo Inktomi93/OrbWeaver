@@ -1,11 +1,20 @@
 // The column rules a connection's create and update both pass: the model id, its catalog, the row's `api`, and the
 // re-validated update patch. A substrate home, so the embed-space preview judges a patch the way `update` writes it.
 
-import type { ConnectionApi, ModelCheck, ProviderDef, UserConnection } from "@orb/contracts/inference";
-import { CONNECTION_OP_CODES, connectionApiAllowed, isHubModelId, modelIdSchema } from "@orb/contracts/inference";
+import type { ConnectionApi, DeclaredCapability, ModelCheck, ProviderDef, UserConnection } from "@orb/contracts/inference";
+import {
+  CONNECTION_OP_CODES,
+  connectionApiAllowed,
+  declaredRouteKeysOf,
+  describeDeclaredRoute,
+  isHubModelId,
+  modelIdSchema,
+  sameDeclaredRoute,
+} from "@orb/contracts/inference";
 import { requiresHubModelId } from "@orb/inference";
 import { DomainOperationError } from "@orb/kit/errors";
 import type { ModelId, UserId } from "@orb/kit/ids";
+import { stableStringify } from "@orb/kit/stable-stringify";
 import type { UpdateConnectionParams } from "../contract/params.ts";
 import type { ConnectionContext } from "../contract/service.ts";
 import { requireBaseUrl, requireCredential, requireProvider } from "./admission.ts";
@@ -48,6 +57,27 @@ export function requireApi(provider: ProviderDef, api: ConnectionApi): void {
   }
 }
 
+/** A declaration states each route of the row at most once, and a new statement only for a key the row's resolve reads
+ *  ({@link declaredRouteKeysOf}): a second or a stray entry would be a statement nothing reads. An entry the row stored
+ *  before its route went (an admin edit, a plugin update, a provider change) passes unchanged, so the connection's
+ *  next edit still saves and the statement holds again if the route returns; the editor names it and offers its
+ *  removal. */
+export function requireDeclaredRoutes(provider: ProviderDef, declared: DeclaredCapability | null | undefined, stored: DeclaredCapability | null): void {
+  const entries = declared?.routes ?? [];
+  const keys = declaredRouteKeysOf(provider);
+  const storedEntries = new Set((stored?.routes ?? []).map(stableStringify));
+  entries.forEach((entry, index) => {
+    const { route } = entry;
+    const readable = keys.some((key) => sameDeclaredRoute(key, route)) || storedEntries.has(stableStringify(entry));
+    if (!readable) {
+      throw new DomainOperationError(CONNECTION_OP_CODES.declaredRouteIncoherent, `${provider.label} has no route ${describeDeclaredRoute(route)}.`);
+    }
+    if (entries.findIndex((other) => sameDeclaredRoute(other.route, route)) !== index) {
+      throw new DomainOperationError(CONNECTION_OP_CODES.declaredRouteIncoherent, `the route ${describeDeclaredRoute(route)} is stated twice.`);
+    }
+  });
+}
+
 /** A new model with no check of its own is `unchecked`: the stored answer was about the previous id. */
 function modelCheckPatch(row: UserConnection, model: ModelId, modelCheck: ModelCheck | undefined): Pick<Partial<UserConnection>, "modelCheck"> {
   if (modelCheck !== undefined) {
@@ -57,16 +87,27 @@ function modelCheckPatch(row: UserConnection, model: ModelId, modelCheck: ModelC
 }
 
 /** A declared reranker window describes the model it was declared on, so a new model without a declaration of
- *  its own sheds it, as the seed's own move does; carried over, it could exceed the new model's positions. */
+ *  its own sheds it, on every route, as the seed's own move does; carried over, it could exceed the new model's
+ *  positions. */
 function declaredPatch(row: UserConnection, model: ModelId, declared: UpdateConnectionParams["patch"]["declared"]): Pick<Partial<UserConnection>, "declared"> {
   if (declared !== undefined) {
     return { declared };
   }
-  if (model === row.model || row.declared?.rerank === undefined) {
+  const stated = row.declared;
+  if (
+    model === row.model ||
+    stated === null ||
+    !(stated.rerank !== undefined || stated.routes?.some((entry) => entry.capability?.rerank !== undefined) === true)
+  ) {
     return {};
   }
-  const { rerank: _earlierModelFacts, ...kept } = row.declared;
-  return { declared: Object.keys(kept).length === 0 ? null : kept };
+  const { rerank: _earlierModelFacts, routes, ...kept } = stated;
+  const keptRoutes = routes?.map(({ capability, ...entry }) => {
+    const { rerank: _earlierRouteFacts, ...rest } = capability ?? {};
+    return Object.keys(rest).length === 0 ? entry : { ...entry, capability: rest };
+  });
+  const next = { ...kept, ...(keptRoutes === undefined ? {} : { routes: keptRoutes }) };
+  return { declared: Object.keys(next).length === 0 ? null : next };
 }
 
 type IdentityColumns = Pick<UserConnection, "providerId" | "credentialId" | "baseUrl" | "model" | "api">;
@@ -94,6 +135,9 @@ export async function validatedPatch(
   const provider = requireProvider(ctx, ownerId, providerId);
   const api = patch.api ?? row.api;
   requireApi(provider, api);
+  if (patch.declared !== undefined) {
+    requireDeclaredRoutes(provider, patch.declared, row.declared);
+  }
   const baseUrl = patch.baseUrl ?? row.baseUrl;
   await requireBaseUrl(ctx, provider, baseUrl);
   const credentialId = patch.credentialId ?? row.credentialId;
@@ -107,7 +151,6 @@ export async function validatedPatch(
     ...(patch.label !== undefined ? { label: requireLabel(patch.label) } : {}),
     ...namedIdentityColumns(patch, { providerId: provider.id, credentialId, baseUrl, model, api }),
     ...declaredPatch(row, model, patch.declared),
-    ...(patch.extras !== undefined ? { extras: patch.extras } : {}),
     ...(patch.transport !== undefined ? { transport: patch.transport } : {}),
     ...modelCheckPatch(row, model, patch.modelCheck),
     ...(patch.allowBackground !== undefined ? { allowBackground: patch.allowBackground } : {}),

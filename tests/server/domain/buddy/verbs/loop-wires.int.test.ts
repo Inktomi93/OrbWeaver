@@ -305,7 +305,7 @@ test("on OpenRouter the reasoning details a call carried ride back on the step t
       declared: {
         kind: "generation",
         generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: true }, reasoning: { replay: "signed" } },
-        features: { detectServer: false },
+        server: { detectServer: false },
       },
     });
   });
@@ -502,7 +502,7 @@ test("on Google a step's call keeps the signature it was signed with, and the ne
           tools: { parallel: false },
           reasoning: { replay: "signed" },
         },
-        features: { detectServer: false },
+        server: { detectServer: false },
       },
     });
   });

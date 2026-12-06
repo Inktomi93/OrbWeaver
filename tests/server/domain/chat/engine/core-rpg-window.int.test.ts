@@ -95,7 +95,11 @@ test("the real post-commit state round sends the character turn's resolved nativ
         context: { window: 4096 },
         tools: { parallel: true, silencesProse: true, requiredChoice: false },
       },
-      features: { detectServer: false, nativeChat: "ollama" },
+      server: { detectServer: false },
+      routes: [
+        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { nativeChat: "ollama" } },
+        { route: { wire: "openai-compat", api: null, path: null }, features: { nativeChat: "ollama" } },
+      ],
     },
   });
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });

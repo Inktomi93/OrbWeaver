@@ -36,7 +36,7 @@ async function generationRow(caller: Caller, args: { readonly tools: boolean; re
     allowBackground: args.allowBackground,
     declared: {
       kind: "generation",
-      features: { detectServer: false },
+      server: { detectServer: false },
       generation: { context: { window: 32_000 }, ...(args.tools ? { tools: { parallel: false } } : {}) },
     },
   });
@@ -137,7 +137,7 @@ test("a connection with no stated context window cannot take the buddy role, at 
     baseUrl: TEST_BASE_URL,
     model: "tool-model",
     allowBackground: true,
-    declared: { kind: "generation", features: { detectServer: false }, generation: { tools: { parallel: false } } },
+    declared: { kind: "generation", server: { detectServer: false }, generation: { tools: { parallel: false } } },
   });
 
   // The hatch refuses before it provisions anything, and writes nothing. The semantic fact is the `windowGuessed`
@@ -164,7 +164,7 @@ test("a connection with no stated context window cannot take the buddy role, at 
   // The connection's own window is the door: the same row declares one and binds.
   await caller.connection.update({
     connectionId: guessed.id,
-    patch: { declared: { kind: "generation", features: { detectServer: false }, generation: { tools: { parallel: false }, context: { window: 32_000 } } } },
+    patch: { declared: { kind: "generation", server: { detectServer: false }, generation: { tools: { parallel: false }, context: { window: 32_000 } } } },
   });
   await caller.connection.setBinding({ task: BUDDY_TASK, connectionId: guessed.id });
   expect((await caller.connection.listBindings()).find((view) => view.task === BUDDY_TASK)).toMatchObject({ binding: { connectionId: guessed.id } });

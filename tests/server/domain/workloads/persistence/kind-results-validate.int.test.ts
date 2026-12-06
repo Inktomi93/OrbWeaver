@@ -96,7 +96,7 @@ async function buddyBuild(root: ServerTestHarness): Promise<WorkloadId> {
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: false } },
-      features: { detectServer: false },
+      server: { detectServer: false },
     },
   });
   await owner.connection.setBinding({ task: BUDDY_TASK, connectionId: connection.id });

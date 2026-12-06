@@ -261,7 +261,7 @@ test("an own-server row keeps its guessed window and input while the router's sn
     credentialId: credential.id,
     baseUrl: RUNTIME_ENDPOINT,
     model: DIRECT_MODEL,
-    declared: { kind: "generation", features: { detectServer: false } },
+    declared: { kind: "generation", server: { detectServer: false } },
   });
   const read = requireGenerationRead(
     await root.services.connection.capabilities({ reach: "full", principal, connectionId: own.id, signal: new AbortController().signal }),

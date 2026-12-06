@@ -81,7 +81,7 @@ function withoutTools(capability: Capability): DeclaredCapability {
   if (capability.kind !== "generation") {
     throw new Error(`a ${capability.kind} capability has no tools block`);
   }
-  return declaredCapabilitySchema.parse({ ...capability, generation: { ...capability.generation, tools: null }, features: { detectServer: false } });
+  return declaredCapabilitySchema.parse({ ...capability, generation: { ...capability.generation, tools: null }, server: { detectServer: false } });
 }
 
 test.each(TOOLLESS_WIRES)("an offered tool set a route cannot carry goes without the tools and names it on the $wire wire", async (route) => {

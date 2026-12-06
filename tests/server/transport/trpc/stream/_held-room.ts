@@ -357,7 +357,11 @@ export async function openRoom(): Promise<Room> {
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 }, reasoning: { mode: "adaptive", enabled: true } },
-      features: { detectServer: false, reasoningKeys: ["reasoning_content"] },
+      server: { detectServer: false },
+      routes: [
+        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { reasoningKeys: ["reasoning_content"] } },
+        { route: { wire: "openai-compat", api: null, path: null }, features: { reasoningKeys: ["reasoning_content"] } },
+      ],
     },
   });
   await (await root.internalCallerFor(host.userId)).connection.setBinding({ task: "chat", connectionId: connection.id });

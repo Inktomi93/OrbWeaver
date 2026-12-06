@@ -53,7 +53,7 @@ async function bind(h: ChatRoot, providerId: "vllm" | "custom-openai"): Promise<
     credentialId: null,
     baseUrl: BOX,
     model: CORPUS_TEXT_MODEL,
-    declared: { kind: "generation", generation: { input: ["text"], context: { window: WINDOW } }, features: { detectServer: false } },
+    declared: { kind: "generation", generation: { input: ["text"], context: { window: WINDOW } }, server: { detectServer: false } },
   });
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });
 }

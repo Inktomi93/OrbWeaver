@@ -246,7 +246,7 @@ test("settled search publication survives native authenticated clone reads and r
       declared: {
         kind: "embedding",
         embedding: { dims: CORPUS_EMBEDDING_VECTOR.length, maxInputTokens: 8192, input: ["text", "image"] },
-        features: { detectServer: false },
+        server: { detectServer: false },
       },
     });
     await caller.connection.setBinding({ task: "imageEmbed", connectionId: temporary.id });

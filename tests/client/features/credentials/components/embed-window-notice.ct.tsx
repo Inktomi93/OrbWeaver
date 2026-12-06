@@ -47,10 +47,10 @@ for (const { label, bound, window, noticed } of CASES) {
     });
     await using root = await createCorpusHarness(undefined, { providerFetch: provider.execute, startJobs: false, localLightCache: LOCAL_LIGHT_CACHE });
     const caller = await root.internalCallerFor(root.ownerId);
-    const declared = (dims: number): { kind: "embedding"; embedding: { dims: number; maxInputTokens: number }; features: { detectServer: false } } => ({
+    const declared = (dims: number): { kind: "embedding"; embedding: { dims: number; maxInputTokens: number }; server: { detectServer: false } } => ({
       kind: "embedding",
       embedding: { dims, maxInputTokens: window },
-      features: { detectServer: false },
+      server: { detectServer: false },
     });
     let embedder: Awaited<ReturnType<typeof caller.connection.get>>;
     if (bound === "local") {

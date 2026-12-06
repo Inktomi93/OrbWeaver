@@ -548,7 +548,18 @@ test("a dropped own-server option's notice opens the host's chat connection with
   // The host's chat connection is a paid row that declared the antislop proxy, which is what the turn dropped.
   const chat = await host.connection.resolveChatCapability();
   const paid = await host.connection.get({ connectionId: chat.connectionId });
-  await host.connection.update({ connectionId: paid.id, patch: { declared: { ...paid.declared, features: { ...paid.declared?.features, antislop: true } } } });
+  await host.connection.update({
+    connectionId: paid.id,
+    patch: {
+      declared: {
+        ...paid.declared,
+        routes: [
+          { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { antislop: true } },
+          { route: { wire: "openai-compat", api: null, path: null }, features: { antislop: true } },
+        ],
+      },
+    },
+  });
   await serveRoom(page, { root, corpus, host, chatId, extra: EDITOR_PROCEDURES });
   const socket = await routeOrbSocket(page, {
     awaitRooms: [{ channel: "chat", chatId }, { channel: "user" }],
