@@ -35,7 +35,6 @@ export { availableClaudeExecutable } from "./backends/agent-sdk/executable.ts";
 export { supportsToolInputExamples } from "./backends/anthropic-messages/model.ts";
 export { cachePolicyContextOf, responseReplaySupportedFor } from "./backends/http/response-cache.ts";
 export { cacheDepthCovering, preservesCacheBlockEnds, rowIndexAtCacheDepth } from "./backends/wire/cache-control.ts";
-export { carriedInputOf } from "./backends/wire/chat-request-witness.ts";
 export type { AgentSdkNativeOptions, AgentSdkQuery, AgentSdkSpawn } from "./contract/agent-sdk-native.ts";
 export type { WireCaptureControl } from "./contract/backend.ts";
 export type {
@@ -118,6 +117,8 @@ export {
   resolveSideGenSampling,
   supportsManagedCompaction,
 } from "./resolve/index.ts";
+export type { AttachmentVerdict } from "./roles/attachment-fit.ts";
+export { attachableTypesOf, attachmentVerdictOf } from "./roles/attachment-fit.ts";
 // The chat turn's ONE neutral-to-backend projection: a caller hands over a history array and its tools as
 // definitions + an execute callback, and never branches on the connection's wire itself.
 export { toChatRequest, wireToolsOf } from "./roles/chat-request.ts";

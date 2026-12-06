@@ -16,6 +16,7 @@ import {
   contextLimitOf as contextLimitOfImpl,
   fitCeilingTokens,
   fitHistoryToWindow,
+  historyRoomTokens as historyRoomTokensImpl,
   historyTurnTokens as historyTurnTokensImpl,
 } from "../assembly/history-budget.ts";
 import {
@@ -171,6 +172,11 @@ export function fitHistory(...args: Parameters<typeof fitHistoryToWindow>): Retu
 /** FIT (cost): what one history row costs the fit — the one cost rule. */
 export function historyTurnTokens(...args: Parameters<typeof historyTurnTokensImpl>): ReturnType<typeof historyTurnTokensImpl> {
   return historyTurnTokensImpl(...args);
+}
+
+/** FIT (room): the most the history can cost beside the system prompt. */
+export function historyRoomTokens(...args: Parameters<typeof historyRoomTokensImpl>): ReturnType<typeof historyRoomTokensImpl> {
+  return historyRoomTokensImpl(...args);
 }
 
 /** FIT (budget): the ONE `HistoryBudget` derivation (window/soft-cap/output-reserve/system) both the engine

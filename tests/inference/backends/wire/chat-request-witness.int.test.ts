@@ -4,11 +4,21 @@
 // projection (`toChatRequest`) and the real executor, and the case reads the provider request (or, on the agent-sdk, the
 // runtime's captured query input) for each marker. A carried field must show its marker; a dropped one must not, and
 // the turn must say so by name. A third walk does the same for each kind of attachment a history row carries.
-import type { ChatApi, EndpointFeatures, ProviderDef, Wire } from "@orb/contracts/inference";
+import { PDF_MIME, PLAIN_TEXT_MIME, WAV_MIME } from "@orb/contracts/assets";
+import type { ChatApi, Dialect, EndpointFeatures, ProviderDef, Wire } from "@orb/contracts/inference";
 import { BUILTIN_PROVIDERS, providerDefSchema, WARNING_CODE, WIRE_DEFS, WIRES } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
-import type { ChatEvent, ChatHistoryMessage, ChatRequest, ChatTool, ChatToolDefinition, ChatTurnInput } from "@orb/inference";
-import { carriedInputOf, mediaPart, toChatRequest } from "@orb/inference";
+import type {
+  AttachmentVerdict,
+  ChatEvent,
+  ChatHistoryMessage,
+  ChatRequest,
+  ChatTool,
+  ChatToolDefinition,
+  ChatTurnInput,
+  HistoryMediaKind,
+} from "@orb/inference";
+import { attachmentVerdictOf, mediaPart, toChatRequest } from "@orb/inference";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import { forEachNonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -18,7 +28,6 @@ import {
   CHAT_REQUEST_FIELDS,
   CHAT_REQUEST_WITNESS,
   droppedReason,
-  HISTORY_MEDIA_WITNESS,
   HISTORY_MESSAGE_WITNESS,
   ownDropCode,
 } from "#inference/backends/wire/chat-request-witness.ts";
@@ -470,84 +479,102 @@ for (const wire of WIRES) {
   }
 }
 
-// The attachments a history row carries: on each history route, a model that takes every kind gets each kind it carries
-// on the wire, its route's carried input names exactly those, and a request that states one it does not carry is refused
-// by name before the converter sees it.
+// The attachments a history row carries: on every built-in chat route and dialect a history reaches, a model that takes
+// every kind is sent one attachment of each type the composer offers, and the turn never fails over one. What the route
+// sends must be what `attachmentVerdictOf` says it does: a part or the file's text in the provider body, or nothing and
+// the kind's drop warning.
 
-type AttachmentKind = keyof (typeof HISTORY_MEDIA_WITNESS)["openai-compat"]["chat-completions"];
+/** One attachment of each type, with what the provider body shows when it rides: its base64 bytes, or a text file's text. */
+const ATTACHMENTS = [
+  { kind: "image", type: "image/png", url: "data:image/png;base64,d2l0bmVzcy1pbWFnZQ==", seen: ["d2l0bmVzcy1pbWFnZQ=="] },
+  { kind: "video", type: "video/mp4", url: "data:video/mp4;base64,d2l0bmVzcy12aWRlbw==", seen: ["d2l0bmVzcy12aWRlbw=="] },
+  { kind: "audio", type: WAV_MIME, url: `data:${WAV_MIME};base64,d2l0bmVzcy1hdWRpbw==`, seen: ["d2l0bmVzcy1hdWRpbw=="] },
+  { kind: "file", type: PDF_MIME, url: `data:${PDF_MIME};base64,d2l0bmVzcy1wZGY=`, seen: ["d2l0bmVzcy1wZGY="] },
+  { kind: "file", type: PLAIN_TEXT_MIME, url: `data:${PLAIN_TEXT_MIME};base64,d2l0bmVzcy10ZXh0`, seen: ["witness-text", "d2l0bmVzcy10ZXh0"] },
+] as const satisfies readonly { readonly kind: HistoryMediaKind; readonly type: string; readonly url: string; readonly seen: readonly string[] }[];
+type Attachment = (typeof ATTACHMENTS)[number];
+const TAKES_EVERY_KIND = chatCapability({ reasoning: { mode: "none", enabled: false }, input: ["text", ...new Set(ATTACHMENTS.map(({ kind }) => kind))] });
+const DROP_CODE_OF = {
+  image: WARNING_CODE.imageWithheld,
+  video: WARNING_CODE.videoWithheld,
+  audio: WARNING_CODE.audioWithheld,
+  file: WARNING_CODE.fileWithheld,
+} as const satisfies Readonly<Record<HistoryMediaKind, string>>;
 
-/** One attachment of each kind, its payload a marker the provider body shows when the part rides. */
-const ATTACHMENTS = {
-  image: { url: "data:image/png;base64,d2l0bmVzcy1pbWFnZQ==", payload: "d2l0bmVzcy1pbWFnZQ==" },
-  video: { url: "data:video/mp4;base64,d2l0bmVzcy12aWRlbw==", payload: "d2l0bmVzcy12aWRlbw==" },
-  audio: { url: "data:audio/wav;base64,d2l0bmVzcy1hdWRpbw==", payload: "d2l0bmVzcy1hdWRpbw==" },
-  file: { url: "data:application/pdf;base64,d2l0bmVzcy1maWxl", payload: "d2l0bmVzcy1maWxl" },
-} as const satisfies Readonly<Record<AttachmentKind, { readonly url: string; readonly payload: string }>>;
-const ATTACHMENT_KINDS = ["image", "video", "audio", "file"] as const satisfies readonly AttachmentKind[];
-const TAKES_EVERY_KIND = chatCapability({ reasoning: { mode: "none", enabled: false }, input: ["text", ...ATTACHMENT_KINDS] });
-
-function attachmentHistory(kind: AttachmentKind): readonly ChatHistoryMessage[] {
-  return [{ role: "user", content: [{ type: "text", text: PROMPT_MARK }, mediaPart({ kind, url: ATTACHMENTS[kind].url })] }];
+interface MediaRoute {
+  readonly wire: Wire;
+  readonly api: ChatApi;
+  readonly providerId: string;
+  readonly dialect: Dialect | undefined;
 }
+
+// One built-in row per route and dialect a history reaches. The agent runtime renders its own markers and takes no
+// history, and a row with a native chat route answers in that route's own stream, which the scripted reply is not.
+const MEDIA_ROUTES: readonly MediaRoute[] = [
+  ...new Map(
+    BUILTIN_PROVIDERS.flatMap((provider) =>
+      provider.routes.flatMap((route) =>
+        route.wire === "agent-sdk" || route.features?.nativeChat !== undefined
+          ? []
+          : route.apis.map((api): [string, MediaRoute] => [
+              `${route.wire}/${api}/${route.dialect ?? "row default"}`,
+              { wire: route.wire, api, providerId: provider.id, dialect: route.dialect },
+            ]),
+      ),
+    ),
+  ).values(),
+];
 
 interface AttachmentTurn {
-  /** The provider body shows the attachment's payload. */
+  /** The provider body shows the attachment's bytes or its text. */
   readonly seen: boolean;
-  /** The executor's refusal message, or `null` when the turn ran. */
-  readonly refusal: string | null;
-  /** What the route's carried input names, from the connection the turn ran on. */
-  readonly carried: readonly string[];
+  /** The drop warnings the turn raised for the attachment's kind. */
+  readonly dropped: number;
+  /** What production says this route does with the type. */
+  readonly verdict: AttachmentVerdict;
 }
 
-// Every message an error carries: a refused turn leaves its reply plan unread, so the plan's disposal can wrap the
-// refusal in a `SuppressedError`.
-function messagesOf(error: unknown): readonly string[] {
-  if (error instanceof SuppressedError) {
-    return [...messagesOf(error.suppressed), ...messagesOf(error.error)];
-  }
-  return error instanceof Error ? [error.message] : [String(error)];
-}
-
-async function observeAttachment(wire: Wire, api: ChatApi, setup: RouteSetup, kind: AttachmentKind): Promise<AttachmentTurn> {
-  let carried: readonly string[] = [];
-  const outcome = await driveRouteTurn(
-    { wire, api },
-    { deltas: [REPLY], stop: wire === "anthropic-messages" ? "end_turn" : "stop", tokensIn: 9, tokensOut: 3 },
+async function observeAttachment(route: MediaRoute, attachment: Attachment): Promise<AttachmentTurn> {
+  let verdict: AttachmentVerdict = "withheld";
+  const observed = await driveRouteTurn(
+    { wire: route.wire, api: route.api },
+    { deltas: [REPLY], stop: route.wire === "anthropic-messages" ? "end_turn" : "stop", tokensIn: 9, tokensOut: 3 },
     async (root, chatId) => {
-      const connection = await wireConnection(root, { task: "chat", providerId: setup.providerId, model: setup.model, api, capability: TAKES_EVERY_KIND });
-      carried = carriedInputOf(connection);
-      const signal = new AbortController().signal;
-      return toChatRequest({ connection, params: {}, systemPrompt: { static: SYSTEM_MARK, dynamic: "" }, history: attachmentHistory(kind), chatId, signal });
+      const connection = await wireConnection(root, {
+        task: "chat",
+        providerId: route.providerId,
+        model: modelForWire(route.wire),
+        api: route.api,
+        capability: TAKES_EVERY_KIND,
+      });
+      verdict = attachmentVerdictOf(connection, attachment.type);
+      const history: readonly ChatHistoryMessage[] = [
+        { role: "user", content: [{ type: "text", text: PROMPT_MARK }, mediaPart({ kind: attachment.kind, url: attachment.url })] },
+      ];
+      return toChatRequest({
+        connection,
+        params: {},
+        systemPrompt: { static: SYSTEM_MARK, dynamic: "" },
+        history,
+        chatId,
+        signal: new AbortController().signal,
+      });
     },
-  ).then(
-    (observed) => ({ seen: JSON.stringify(observed.sent.map((request) => request.body)).includes(ATTACHMENTS[kind].payload), refusal: null }),
-    (error: unknown) => ({ seen: false, refusal: messagesOf(error).join("\n") }),
   );
-  return { ...outcome, carried };
+  return {
+    seen: attachment.seen.some((mark) => JSON.stringify(observed.sent.map((request) => request.body)).includes(mark)),
+    dropped: warningsOf(observed.turn.events).filter((warning) => warning.code === DROP_CODE_OF[attachment.kind]).length,
+    verdict,
+  };
 }
 
-// The agent runtime renders a history attachment as a marker of its own, so its routes are outside this walk.
-const MEDIA_ROUTES = WIRES.flatMap((wire) => WIRE_DEFS[wire].apis.filter((api) => api !== "agent-sdk").map((api) => ({ wire, api })));
-
-forEachNonEmpty(MEDIA_ROUTES, "history attachment routes", ({ wire, api }) => {
-  test(`${wire}/${api}: every carried attachment kind reaches the wire, and every other is refused by name`, async () => {
-    const setup = setupFor(wire, api);
-    const routes: Readonly<Partial<Record<ChatApi, Readonly<Record<AttachmentKind, string>>>>> = HISTORY_MEDIA_WITNESS[wire];
-    const witness = routes[api];
-    if (setup === undefined || witness === undefined) {
-      throw new Error(`${wire}/${api} has no walk setup or media witness row`);
+forEachNonEmpty(MEDIA_ROUTES, "history attachment routes", (route) => {
+  test(`${route.wire}/${route.api} (${route.dialect ?? "row default"}, ${route.providerId}): each attachment rides as the route says, or is left out and named`, async () => {
+    const verdicts: { type: string; verdict: AttachmentVerdict; seen: boolean; dropped: number }[] = [];
+    for (const attachment of ATTACHMENTS) {
+      const turn = await observeAttachment(route, attachment);
+      verdicts.push({ type: attachment.type, ...turn });
     }
-    const verdicts: { kind: AttachmentKind; dropped: boolean; seen: boolean; refused: boolean; inCarried: boolean }[] = [];
-    for (const kind of ATTACHMENT_KINDS) {
-      const turn = await observeAttachment(wire, api, setup, kind);
-      verdicts.push({
-        kind,
-        dropped: witness[kind] !== "carried",
-        seen: turn.seen,
-        refused: turn.refusal?.includes(`the ${kind} attachment`) === true,
-        inCarried: turn.carried.includes(kind),
-      });
-    }
-    expect(verdicts).toEqual(verdicts.map(({ kind, dropped }) => ({ kind, dropped, seen: !dropped, refused: dropped, inCarried: !dropped })));
+    expect(verdicts).toEqual(verdicts.map(({ type, verdict }) => ({ type, verdict, seen: verdict !== "withheld", dropped: verdict === "withheld" ? 1 : 0 })));
   });
 });

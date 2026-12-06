@@ -57,6 +57,12 @@ export const MP3_MIME = "audio/mpeg";
 /** The recording types the store keeps, each verified by its signature: the two every chat wire that takes audio reads. */
 export const STORED_AUDIO_MIMES = [WAV_MIME, MP3_MIME] as const;
 export const PDF_MIME = "application/pdf";
+export const PLAIN_TEXT_MIME = "text/plain";
+
+/** The attachment types a chat composer offers only where the room's route sends them: pictures and video are offered
+ *  everywhere, and a model that cannot see one drops it with a warning. */
+export const CARRIED_ONLY_ATTACHMENT_TYPES = [WAV_MIME, MP3_MIME, PDF_MIME, PLAIN_TEXT_MIME] as const;
+export type CarriedOnlyAttachmentType = (typeof CARRIED_ONLY_ATTACHMENT_TYPES)[number];
 
 /** The stored types the blob route serves inline: the images the store accepts by signature, animated PNG, and the two
  *  video containers. A stored type is served inline only when it equals one of these exactly; every other type

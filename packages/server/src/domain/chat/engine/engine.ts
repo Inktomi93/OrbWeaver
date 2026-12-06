@@ -2636,6 +2636,13 @@ const MEDIA_DROPPED_CODE = {
   file: "file_dropped",
 } as const satisfies Readonly<Record<HistoryMediaKind, PlainChatWarningCode>>;
 const HISTORY_MEDIA_KINDS = Object.keys(MEDIA_DROPPED_CODE) as readonly HistoryMediaKind[];
+/** The room notice each attachment kind the chosen route withheld raises: the pipeline's own drop notice. */
+const ROUTE_WITHHELD_CODE = {
+  [WARNING_CODE.imageWithheld]: MEDIA_DROPPED_CODE.image,
+  [WARNING_CODE.videoWithheld]: MEDIA_DROPPED_CODE.video,
+  [WARNING_CODE.audioWithheld]: MEDIA_DROPPED_CODE.audio,
+  [WARNING_CODE.fileWithheld]: MEDIA_DROPPED_CODE.file,
+} as const satisfies Partial<Readonly<Record<WarningCode, PlainChatWarningCode>>>;
 
 /** Emit the domain `warning` events for the capability drops the pipeline flagged this turn (image parts,
  *  tools) PLUS the INFRA-originated runner warnings it carried up (resolve/wire drops the
@@ -2677,10 +2684,15 @@ async function emitCapabilityDropWarnings(
   // `unmodelled_wire_field` and `request_field_dropped` are witnesses for the wire-outcome record and the log, not
   // something the person can act on (a vendor sent a key we do not read, or a route has no channel for a field the
   // request stated, and the turn went on), so they are filtered the same way.
+  // An attachment drop the pipeline already raised for this kind is not raised twice when the chosen route's fit
+  // withheld another of the same kind.
+  const raised = new Set<string>(HISTORY_MEDIA_KINDS.filter((kind) => result.droppedKinds.has(kind)).map((kind) => MEDIA_DROPPED_CODE[kind]));
   await Promise.all(
     result.runnerWarnings
       .filter((warning) => !RECORD_ONLY_WARNING_CODES.has(warning.code))
-      .map((warning) => emit({ type: "warning", chatId, ...toChatWarning(warning) })),
+      .map(toChatWarning)
+      .filter((warning) => !raised.has(warning.code))
+      .map((warning) => emit({ type: "warning", chatId, ...warning })),
   );
 }
 
@@ -2770,6 +2782,12 @@ function toChatWarning(warning: ResolvedWarning): ChatWarning {
     case "unmodelled_wire_field":
     case "request_field_dropped":
       return { code: "background_task_degraded" };
+    // An attachment the chosen route had no part for: the same notice the pipeline's own drop raises.
+    case "image_withheld":
+    case "video_withheld":
+    case "audio_withheld":
+    case "file_withheld":
+      return { code: ROUTE_WITHHELD_CODE[code] };
     case "sampling_knob_dropped":
     case "sampling_knob_conflict":
     case "effort_dropped":

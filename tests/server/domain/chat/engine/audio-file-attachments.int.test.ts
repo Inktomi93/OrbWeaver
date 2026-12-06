@@ -3,12 +3,14 @@
 // @subject packages/inference/src/backends/wire/chat-request-witness.ts
 // A recording and a PDF attached to a sent message ride to the provider as their own typed parts where the route's
 // capability states `audio` and `file`, and are withheld with one warning per kind where it does not. A kind the
-// capability states but the route's wire cannot carry is withheld the same way.
-import { MP3_MIME, PDF_MIME, WAV_MIME } from "@orb/contracts/assets";
+// capability states but the route's wire cannot carry is withheld the same way. An attachment costs the history fit
+// what the provider bills for it, and one no fit could keep is withheld by name rather than sent.
+import { MP3_MIME, PDF_MIME, PLAIN_TEXT_MIME, WAV_MIME } from "@orb/contracts/assets";
 import type { ChatBusEvent, PlainChatWarningCode } from "@orb/contracts/chat";
 import type { DeclaredCapability } from "@orb/contracts/inference";
 import { builtinProvider } from "@orb/contracts/inference";
 import type { AssetId } from "@orb/kit/ids";
+import { estimateTokens } from "@orb/kit/tokens";
 import { finiteReplies, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
@@ -206,4 +208,68 @@ test("on a route whose wire takes no recording, a stated audio input is withheld
     recordingSent: JSON.stringify(blocks).includes(Buffer.from(magicBytes("wav")).toString("base64")),
     audioDropped: codes.filter((code) => code === "audio_dropped").length,
   }).toEqual({ documents: [{ ["media_type"]: "text/plain", data: NOTES }], recordingSent: false, audioDropped: 1 });
+});
+
+// A text file's tokens are what the fit prices it at; a line of this costs a few tokens however it is counted.
+const FILE_LINE = "The lantern burns blue over the harbour wall.\n";
+const OLDEST_MARK = "oldest-line-mark";
+
+function textOfTokens(tokens: number): string {
+  return FILE_LINE.repeat(Math.ceil(tokens / estimateTokens(FILE_LINE)));
+}
+
+async function storeText(h: ChatRoot, text: string): Promise<AssetId> {
+  const { assetId } = await h.root.app.assets.store({
+    automationDepth: 0,
+    principal: h.owner,
+    kind: "attachment",
+    mime: PLAIN_TEXT_MIME,
+    bytes: new TextEncoder().encode(text),
+    enforceMagic: true,
+  });
+  return assetId;
+}
+
+async function sentBodies(h: ChatRoot): Promise<readonly string[]> {
+  const requests = h.requests.filter((request) => request.method === "POST" && new URL(request.url).pathname.endsWith("/chat/completions"));
+  return await Promise.all(requests.map(async (request) => await request.clone().text()));
+}
+
+test("a text file larger than the window is withheld by name, and the turn still runs", async () => {
+  await using h = await coreHttpRoom([(): Response => coreProse("noted")]);
+  await bind(h, ["text", "file"]);
+  const codes: string[] = [];
+  using subscription = new DisposableStack();
+  subscription.defer(
+    h.root.app.liveBuses.chat.subscribeAllChatEvents(({ event }) => {
+      if (event.type === "warning" && event.chatId === h.chatId) {
+        codes.push(event.code);
+      }
+    }),
+  );
+  const huge = await storeText(h, `${OLDEST_MARK}\n${textOfTokens(WINDOW * 2)}`);
+
+  const outcome = await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "Read this.", attachmentAssetIds: [huge] });
+
+  const bodies = await sentBodies(h);
+  expect({
+    aborted: outcome.aborted,
+    sent: bodies.length,
+    fileSent: bodies.some((body) => body.includes(OLDEST_MARK)),
+    fileDropped: codes.filter((code) => code === "file_dropped").length,
+  }).toEqual({ aborted: false, sent: 1, fileSent: false, fileDropped: 1 });
+});
+
+test("a text file costs the fit its text, so an older line the window can no longer hold beside it is trimmed", async () => {
+  await using h = await coreHttpRoom([(): Response => coreProse("first"), (): Response => coreProse("second"), (): Response => coreProse("third")]);
+  await bind(h, ["text", "file"]);
+  await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: `${OLDEST_MARK}\n${textOfTokens(WINDOW * 0.4)}` });
+  // Positive control: the older line rides beside a small file.
+  const small = await storeText(h, "A short note.");
+  await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "Read this.", attachmentAssetIds: [small] });
+  const large = await storeText(h, textOfTokens(WINDOW * 0.5));
+  await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "Now this.", attachmentAssetIds: [large] });
+
+  const bodies = await sentBodies(h);
+  expect(bodies.map((body) => body.includes(OLDEST_MARK))).toEqual([true, true, false]);
 });

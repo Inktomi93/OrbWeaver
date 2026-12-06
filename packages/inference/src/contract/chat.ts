@@ -138,7 +138,12 @@ export function mediaPart(media: OutboundMedia, thoughtSignature?: string | unde
  *  gif is prepared as `video/mp4`), so the label is the classification; a PDF or any text type is a `file`. `null` for
  *  any other kind. */
 export function mediaKindOf(part: LanguageModelV4FilePart): HistoryMediaKind | null {
-  const base = part.mediaType.split(";", 1)[0]?.trim().toLowerCase() ?? "";
+  return mediaKindOfType(part.mediaType);
+}
+
+/** The media kind of an attachment by its media type, as {@link mediaKindOf} reads a part's. */
+export function mediaKindOfType(mediaType: string): HistoryMediaKind | null {
+  const base = mediaType.split(";", 1)[0]?.trim().toLowerCase() ?? "";
   const top = base.split("/", 1)[0];
   if (top === "image" || top === "video" || top === "audio") {
     return top;
@@ -414,6 +419,9 @@ type HistoryChatRequest = ChatRequestCommon & {
   /** The structured vehicles the caller will not let `responseFormat` ride, the same set its `carriesStructured` gate
    *  judged, so the turn sends exactly the vehicle the gate allowed. Absent withholds none. */
   readonly withheld?: readonly StructuredVehicle[] | undefined;
+  /** The attachment kinds the executor took out of the history because the chosen route's converter has no part for
+   *  them (`fitAttachmentsToRoute`); the runner reports each under its drop code. Absent withheld none. */
+  readonly withheldAttachments?: readonly HistoryMediaKind[] | undefined;
   /** The assembly's rolling-history cache depth (`computeHistoryBreakpoint`, in ROLE SWITCHES from the end);
    *  the backend's placer turns it into the `d`/`d+2` breakpoint pair when the capability says
    *  `explicitPromptCache`. Absent ⇒ only the static system block (and any `wireMeta.cacheBreakpoint`) caches. */

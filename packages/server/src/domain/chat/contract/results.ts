@@ -128,6 +128,8 @@ export type TurnPersist =
 export interface ResolvedMediaRef {
   readonly url: string | (() => Promise<string | null>);
   readonly media: HistoryMediaKind;
+  /** The media type the URL's bytes will carry, known before they are read: what the route's converter is asked about. */
+  readonly mime: string;
 }
 
 /**

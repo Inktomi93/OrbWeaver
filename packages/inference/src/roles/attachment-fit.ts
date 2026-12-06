@@ -1,0 +1,184 @@
+// roles/attachment-fit — what each chat route's SDK converter does with each attachment type a history file part can
+// carry. The chat domain admits by it (`attachmentVerdictOf`), and the executor fits the chosen route's history to it
+// (`fitAttachmentsToRoute`), so an attachment is carried, rides as text, or is withheld and reported
+// (`backends/wire/chat-request-witness.ts`), never thrown. It lives outside `backends/` because the converter is
+// picked by the openai-compat transport table, which no sibling backend may import.
+
+import type { LanguageModelV4FilePart, LanguageModelV4TextPart } from "@ai-sdk/provider";
+import type { CarriedOnlyAttachmentType } from "@orb/contracts/assets";
+import { CARRIED_ONLY_ATTACHMENT_TYPES } from "@orb/contracts/assets";
+import type { ChatApi } from "@orb/contracts/inference";
+import type { AssistantContentPart, ChatHistoryMessage, ChatRequest, HistoryMediaKind, Resolved, UserContentPart } from "#contract";
+import { mediaKindOf, mediaKindOfType } from "#contract";
+import { transportFactsOf } from "../backends/openai-compat/model.ts";
+
+// What each converter does with each attachment media type a history file part can carry. The converter is the SDK
+// arm that turns the part into the provider's own: it is chosen by the route's wire and api and, on `openai-compat`, by
+// the row's dialect and native chat route (`openai-compat/model.ts` TRANSPORTS and `languageModelFor`), so the table is
+// keyed by converter, not by route. A type the converter takes as a part rides; a text file the converter has no text
+// arm for rides as the turn's own text; any other type is withheld before the converter sees it (`fitAttachmentsToRoute`)
+// and reported under its kind's drop code, never thrown. The chat domain admits an attachment only where the capability
+// states its kind AND the leading route's converter takes its type (`attachmentVerdictOf`); the executor applies the same
+// verdicts again for the route the selector chose, which can differ on a row with several routes.
+
+/** What a converter does with one attachment type: rides as a part, rides as the turn's text, or is withheld. */
+const ATTACHMENT_VERDICTS = ["carried", "as-text", "withheld"] as const;
+export type AttachmentVerdict = (typeof ATTACHMENT_VERDICTS)[number];
+
+const MEDIA_CONVERTERS = ["openai-compatible", "openai-chat", "openai-responses", "ollama-native", "anthropic", "google", "agent-runtime"] as const;
+type MediaConverter = (typeof MEDIA_CONVERTERS)[number];
+
+const AUDIO_TYPES: ReadonlySet<string> = new Set(["audio/wav", "audio/mp3", "audio/mpeg"]);
+const PLAIN_TEXT = "text/plain";
+const PDF = "application/pdf";
+
+// The per-type verdict of each converter, from its own source (each cite names the package and its arm). A text file
+// rides `as-text` where the converter would refuse it: the executor turns it into a text part, which every one takes.
+const CONVERTER_TAKES = {
+  // `@ai-sdk/openai-compatible@3.0.100` dist `convertToOpenAICompatibleContentPart`: an image or a video by URL or data,
+  // a WAV or MP3 recording (`getAudioFormat`), a PDF, and any text type as a text part; every other type throws.
+  "openai-compatible": (type, kind) => ((kind === "audio" ? AUDIO_TYPES.has(type) : true) ? "carried" : "withheld"),
+  // `@ai-sdk/openai@4.0.130` dist `convertToOpenAIChatMessages`, the user file arm: an image, a WAV or MP3 recording and
+  // a PDF; a video, any other recording and any text type throw `UnsupportedFunctionalityError`.
+  "openai-chat": (type, kind) => {
+    if (kind === "image" || type === PDF || AUDIO_TYPES.has(type)) {
+      return "carried";
+    }
+    return kind === "file" ? "as-text" : "withheld";
+  },
+  // `@ai-sdk/openai@4.0.130` dist `convertToOpenAIResponsesInput`, the user file arm: an `input_image`, or an
+  // `input_file` that must be a PDF (`passThroughUnsupportedFiles` is never set here); any other type throws.
+  "openai-responses": (type, kind) => {
+    if (kind === "image" || type === PDF) {
+      return "carried";
+    }
+    return kind === "file" ? "as-text" : "withheld";
+  },
+  // The compatible converter first, then `ollama-native.ts` `contentOf`, which keeps only the text parts and the
+  // `image_url` parts: a text file is a text part by then, and every other part would vanish without a word.
+  "ollama-native": (type, kind) => (kind === "image" || (kind === "file" && type !== PDF) ? "carried" : "withheld"),
+  // `@ai-sdk/anthropic@4.0.115` dist, the user file arm: an image block, or a document of a PDF or `text/plain`; any
+  // other type throws `media type:`.
+  anthropic: (type, kind) => {
+    if (kind === "image" || type === PDF || type === PLAIN_TEXT) {
+      return "carried";
+    }
+    return kind === "file" ? "as-text" : "withheld";
+  },
+  // `@ai-sdk/google@4.0.133` dist `convertToGoogleMessages`, the user file arm: every data part rides as `inlineData`
+  // under its own media type.
+  google: () => "carried",
+  // The runtime's prompt carries text and the turn's images (`promptImages`); the projection renders any other file
+  // part as its marker (`agent-sdk/turn-input.ts`), so only a picture reaches the model.
+  "agent-runtime": (_type, kind) => (kind === "image" ? "carried" : "withheld"),
+} as const satisfies Readonly<Record<MediaConverter, (type: string, kind: HistoryMediaKind) => AttachmentVerdict>>;
+
+/** The converter a route's history parts go through. */
+function converterOf(route: Pick<Resolved, "wire" | "dialect" | "features">, api: ChatApi): MediaConverter | null {
+  switch (route.wire) {
+    case "openai-compat":
+      if (api === "responses") {
+        return "openai-responses";
+      }
+      if (route.features.nativeChat === "ollama") {
+        return "ollama-native";
+      }
+      // The transport package that models the chat turn is the one whose converter reads its parts.
+      return transportFactsOf(route).chatOptions === "openai" ? "openai-chat" : "openai-compatible";
+    case "anthropic-messages":
+      return "anthropic";
+    case "google-generative-ai":
+      return "google";
+    case "agent-sdk":
+      return "agent-runtime";
+    case "local-light":
+      return null;
+    default:
+      return route.wire satisfies never;
+  }
+}
+
+function baseTypeOf(mediaType: string): string {
+  return mediaType.split(";", 1)[0]?.trim().toLowerCase() ?? "";
+}
+
+/** What a turn on this connection's leading route does with an attachment of this media type: withheld when the
+ *  capability does not state its kind or the route's converter takes no such part. */
+export function attachmentVerdictOf(connection: Pick<Resolved, "wire" | "api" | "dialect" | "features" | "capability">, mediaType: string): AttachmentVerdict {
+  const kind = mediaKindOfType(mediaType);
+  const converter = connection.api === null ? null : converterOf(connection, connection.api);
+  if (kind === null || converter === null || connection.capability.kind !== "generation" || !connection.capability.generation.input.includes(kind)) {
+    return "withheld";
+  }
+  return CONVERTER_TAKES[converter](baseTypeOf(mediaType), kind);
+}
+
+/** The attachment types a composer offers beside pictures and video that a turn on this connection sends. */
+export function attachableTypesOf(connection: Pick<Resolved, "wire" | "api" | "dialect" | "features" | "capability">): CarriedOnlyAttachmentType[] {
+  return CARRIED_ONLY_ATTACHMENT_TYPES.filter((type) => attachmentVerdictOf(connection, type) !== "withheld");
+}
+
+const TEXT_DECODER = new TextDecoder();
+
+// A file part's bytes as text: the data URL payload the chat domain resolves, or inline bytes.
+function partText(part: LanguageModelV4FilePart): string | null {
+  if (part.data.type !== "data") {
+    return null;
+  }
+  const { data } = part.data;
+  return typeof data === "string" ? TEXT_DECODER.decode(Buffer.from(data, "base64")) : TEXT_DECODER.decode(data);
+}
+
+/** The request with every history attachment its chosen route's converter would refuse handled the way that converter
+ *  allows: a text file the converter has no text arm for rides as a text part, and any other is withheld, its kind
+ *  recorded on `withheldAttachments` so the runner reports it. A route the selector moved the turn to can take less than
+ *  the leading route the chat domain admitted for, and a refused part must never fail the turn. */
+export function fitAttachmentsToRoute(req: ChatRequest): ChatRequest {
+  if (req.api === "agent-sdk") {
+    return req;
+  }
+  const converter = converterOf(req.connection, req.api);
+  if (converter === null) {
+    return req;
+  }
+  // A part with no media kind is not an attachment, and rides as it is.
+  const verdictOf = (part: LanguageModelV4FilePart): AttachmentVerdict => {
+    const kind = mediaKindOf(part);
+    return kind === null ? "carried" : CONVERTER_TAKES[converter](baseTypeOf(part.mediaType), kind);
+  };
+  const refused = req.history.some(
+    (row) => (row.role === "user" || row.role === "assistant") && row.content.some((part) => part.type === "file" && verdictOf(part) !== "carried"),
+  );
+  if (!refused) {
+    return req;
+  }
+  const withheld = new Set<HistoryMediaKind>();
+  // A part the converter takes stays; a text file it has no arm for becomes its text; any other attachment leaves.
+  const fitPart = (part: LanguageModelV4FilePart): (LanguageModelV4FilePart | LanguageModelV4TextPart)[] => {
+    const verdict = verdictOf(part);
+    const kind = mediaKindOf(part);
+    if (verdict === "carried" || kind === null) {
+      return [part];
+    }
+    const text = verdict === "as-text" ? partText(part) : null;
+    if (text !== null) {
+      return [{ type: "text", text }];
+    }
+    withheld.add(kind);
+    return [];
+  };
+  const history = req.history.map((row): ChatHistoryMessage => {
+    switch (row.role) {
+      case "user":
+        return { ...row, content: row.content.flatMap((part): UserContentPart[] => (part.type === "file" ? fitPart(part) : [part])) };
+      case "assistant":
+        return { ...row, content: row.content.flatMap((part): AssistantContentPart[] => (part.type === "file" ? fitPart(part) : [part])) };
+      case "system":
+      case "tool":
+        return row;
+      default:
+        return row satisfies never;
+    }
+  });
+  return { ...req, history, ...(withheld.size === 0 ? {} : { withheldAttachments: [...withheld] }) };
+}

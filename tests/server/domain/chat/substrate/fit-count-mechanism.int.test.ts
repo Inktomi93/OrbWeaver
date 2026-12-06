@@ -73,7 +73,8 @@ async function fitWith(counter: PassageCounter<AbortSignal>): ReturnType<typeof 
     convert: (history) =>
       buildWireHistory(
         {
-          input: ["text"],
+          attachmentVerdict: () => "withheld",
+          attachmentRoomTokens: Number.POSITIVE_INFINITY,
           resolveImageUrl: NO_IMAGES,
           cardKeepLastX: undefined,
           canon: [],

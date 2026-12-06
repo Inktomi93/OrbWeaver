@@ -58,7 +58,7 @@ import type {
   ToolCallInput,
 } from "@orb/inference";
 import {
-  carriedInputOf,
+  attachmentVerdictOf,
   carriesOfferedTools,
   generationOf,
   generationReadOf,
@@ -112,6 +112,7 @@ import {
   buildPrompt,
   buildTurnMacroContext,
   fitCeiling,
+  historyRoomTokens,
   macroRefusalsOf,
   resolveSequenceBreakers,
   shapeContextForSpeaker,
@@ -894,8 +895,15 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
   // regex pass (§3.9 pin: a promptOnly/AI_OUTPUT script sees the FULL card bytes; the stub replaces them for
   // the wire below it). All six connection modes consume the resulting ChatHistoryMessage[], so the collapse is
   // uniform per backend.
+  // FIT — the history-budget tail, priced against the CONVERTED rows (the fitter used to run before
+  // this conversion and charge card bodies and choice blocks the provider never receives). The read verb's
+  // previews run this same sequence through the same substrate module — one conversion, one cost rule. The budget is
+  // read first because the conversion drops an attachment no fit could keep.
+  const systemTokens = estimateTokens([assembled.static, assembled.dynamic].join("\n\n"));
+  const budget = fitBudget(args, effectiveIntent, systemTokens);
   const convertEnv: Parameters<typeof buildWireHistory>[0] = {
-    input: carriedInputOf(args.connection),
+    attachmentVerdict: (mediaType) => attachmentVerdictOf(args.connection, mediaType),
+    attachmentRoomTokens: historyRoomTokens(budget),
     toolsOk: carriesOfferedTools(args.connection),
     carryToolReasoning: carryReasoning === "conversation",
     resolveImageUrl: args.resolveImageUrl,
@@ -907,12 +915,6 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
     loadInlineReplyAssetIds: args.loadInlineReplyAssetIds,
     contentSignaturesByMessage: await args.loadContentSignatures?.(),
   };
-
-  // FIT — the history-budget tail, priced against the CONVERTED rows (the fitter used to run before
-  // this conversion and charge card bodies and choice blocks the provider never receives). The read verb's
-  // previews run this same sequence through the same substrate module — one conversion, one cost rule.
-  const systemTokens = estimateTokens([assembled.static, assembled.dynamic].join("\n\n"));
-  const budget = fitBudget(args, effectiveIntent, systemTokens);
 
   // SHAPE → CONVERT → FIT, one home with the previews. The fit keeps the newest rows and places the new-chat marker at
   // their head. The oldest stored rows are trimmed before a second SHAPE only when the fitted request still overruns

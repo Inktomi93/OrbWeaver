@@ -33,9 +33,10 @@
 
 import type { ChatReasoningPart, ContentClassPolicy, ContentSignatures, MessageView, ToolCallRecord } from "@orb/contracts/chat";
 import { CONTENT_CLASS_POLICY } from "@orb/contracts/chat";
-import type { GenerationInputModality, PassageCounter } from "@orb/contracts/inference";
+import type { PassageCounter } from "@orb/contracts/inference";
 import type {
   AssistantContentPart,
+  AttachmentVerdict,
   ChatHistoryMessage,
   GeneratedImage,
   HistoryMediaKind,
@@ -63,6 +64,7 @@ import type { LoadInlineReplyAssetIdsOp, ResolveTurnImageUrlOp } from "../contra
 import type { ResolvedMediaRef, TurnEconomics } from "../contract/results.ts";
 import type { shapeTurn, toShapeCanon } from "./assembly-access.ts";
 import { fitHistory, historyTurnTokens } from "./assembly-access.ts";
+import { attachmentTokens } from "./attachment-cost.ts";
 
 /** A media-only row whose every part drops must not collapse to an empty text part — the runner's
  *  empty-row wire filter would delete it, ending the delivered history on the prior assistant row (then
@@ -134,6 +136,8 @@ function ridesAsModelMedia(span: { readonly ref: ContentImageRef }, row: WireRow
  *  because this module holds no db handle. EMPTY is the safe value: no asset rides off an assistant row. */
 type InlineReplyAssets = ReadonlyMap<MessageId, ReadonlySet<AssetId>>;
 
+const DATA_URL_PAYLOAD_RE = /^data:(?<type>[^;,]+)(?:;[^,]*)?;base64,(?<data>.*)$/s;
+
 /** The `InlineReplyAssets` a history with no assistant-row `asset:` span needs — nobody is asked, nothing
  *  is loaded, and the predicate answers `false` for every assistant row. */
 const NO_INLINE_REPLY_ASSETS: InlineReplyAssets = new Map<MessageId, ReadonlySet<AssetId>>([]);
@@ -150,8 +154,10 @@ interface DroppedMedia {
 
 /** The per-assembly wire environment for the span→part projection (§3.5 — the WIRE plane). */
 interface WirePartsEnv {
-  /** What the route's capability says a turn may carry: an attachment of a kind outside it drops with a warning. */
-  readonly input: readonly GenerationInputModality[];
+  /** What the route does with an attachment of a media type: a withheld one drops with a warning. */
+  readonly attachmentVerdict: Parameters<typeof buildWireHistory>[0]["attachmentVerdict"];
+  /** An attachment that alone costs more than this drops with a warning. */
+  readonly attachmentRoomTokens: Parameters<typeof buildWireHistory>[0]["attachmentRoomTokens"];
   readonly resolveImageUrl: ResolveTurnImageUrlOp;
   /** The card spans riding FULL this assembly (the M2 keep-last-X window; empty = every card stubs). */
   readonly fullCards: ReadonlySet<ContentSpan>;
@@ -317,9 +323,9 @@ type WireClassHandler<W extends WireClass> = (span: SpanWithWire<W>, env: WirePa
 type AnyWireClassHandler = (span: ContentSpan, env: WirePartsEnv, row: WireRowFacts) => WirePartResult | Promise<WirePartResult>;
 
 // ATTACHMENT-ONLY (owner ruling, ST parity): a non-attachment image is DISPLAY-ONLY and collapses to its short
-// marker; an attachment resolves-or-drops-to-alt gated by the asset's media kind against `input` (`image`, `video` for
-// mp4/webm/animated-gif, `audio` for wav/mp3, `file` for pdf/text). The KIND is only known after resolve; URL preparation waits until
-// the kind-gate admits the resolver's answer.
+// marker; an attachment resolves-or-drops-to-alt gated by the route's verdict on its media type (its kind must be one
+// the capability states, and the route's converter must take it), then by its own cost against the room the fit has.
+// The type is only known after resolve; URL preparation waits until the gate admits the resolver's answer.
 async function imageWirePart(span: Extract<ContentSpan, { readonly kind: "image" }>, env: WirePartsEnv, row: WireRowFacts): Promise<WirePartResult> {
   if (!ridesAsModelMedia(span, row, env.inlineReply)) {
     // DISPLAY-ONLY, unconditionally — not a capability drop, so it never joins `droppedKinds` (the
@@ -333,11 +339,12 @@ async function imageWirePart(span: Extract<ContentSpan, { readonly kind: "image"
   if (resolved === null) {
     return { droppedAlt: span.alt, droppedMedia: "image" };
   }
-  if (!env.input.includes(resolved.media)) {
+  if (env.attachmentVerdict(resolved.mime) === "withheld") {
     return { droppedAlt: span.alt, droppedMedia: resolved.media };
   }
   const url = typeof resolved.url === "string" ? resolved.url : await resolved.url();
-  if (url === null) {
+  // An attachment no fit could keep is not sent: the newest row always rides, so it would overflow every turn.
+  if (url === null || dataUrlTokens(url) > env.attachmentRoomTokens) {
     return { droppedAlt: span.alt, droppedMedia: resolved.media };
   }
   const assetId = span.ref.kind === "asset" ? span.ref.assetId : undefined;
@@ -451,7 +458,7 @@ type ShapedHistoryRow = ReturnType<typeof shapeTurn>["history"][number];
 interface WireRow {
   readonly row: ChatHistoryMessage;
   readonly prefixRows?: readonly ChatHistoryMessage[];
-  readonly costRow: ShapedHistoryRow & { readonly extraTokens?: number; readonly passageTokens?: number };
+  readonly costRow: ShapedHistoryRow & { readonly extraTokens?: number; readonly passageTokens?: number; readonly attachmentTokens?: number };
   /** The kinds of attachment this row dropped because the route's capability does not take them. */
   readonly droppedKinds: ReadonlySet<HistoryMediaKind>;
 }
@@ -485,6 +492,31 @@ function carryReasoningParts(parts: readonly AssistantContentPart[], stored: rea
  *  it was fitted to. Its opaque provenance (an Anthropic signature, an encrypted-reasoning blob) is not
  *  priceable from here and is not estimated — absence over a fabricated number, the same posture as the
  *  economics fields. */
+// The bytes and base type a data URL carries; a URL that holds no data (an external picture) carries none.
+function dataUrlPayload(url: string): { readonly mediaType: string; readonly bytes: Uint8Array } | null {
+  const match = DATA_URL_PAYLOAD_RE.exec(url);
+  const mediaType = match?.groups?.["type"];
+  const data = match?.groups?.["data"];
+  return mediaType === undefined || data === undefined ? null : { mediaType: mediaType.toLowerCase(), bytes: Buffer.from(data, "base64") };
+}
+
+function dataUrlTokens(url: string): number {
+  const payload = dataUrlPayload(url);
+  return payload === null ? 0 : attachmentTokens(payload.mediaType, payload.bytes);
+}
+
+// What a row's attachments cost: each file part's own payload, priced by its type.
+function rowAttachmentTokens(parts: readonly AssistantContentPart[]): number {
+  return parts.reduce((sum, part) => {
+    if (part.type !== "file" || part.data.type !== "data") {
+      return sum;
+    }
+    const { data } = part.data;
+    const bytes = typeof data === "string" ? Buffer.from(data, "base64") : data;
+    return sum + attachmentTokens(part.mediaType.split(";", 1)[0]?.trim().toLowerCase() ?? "", bytes);
+  }, 0);
+}
+
 function wireCostText(parts: readonly AssistantContentPart[]): string {
   return parts.flatMap(wirePartCost).join("");
 }
@@ -782,8 +814,10 @@ export async function buildWireHistory(
   env: {
     readonly toolsOk?: boolean;
     readonly carryToolReasoning?: boolean;
-    /** The route capability's `input`: which attachment kinds resolve into parts. */
-    readonly input: readonly GenerationInputModality[];
+    /** The route's verdict on an attachment's media type (`attachmentVerdictOf`): which attachments resolve into parts. */
+    readonly attachmentVerdict: (mediaType: string) => AttachmentVerdict;
+    /** The most tokens the fit can give the history (`historyRoomTokens`): an attachment that alone costs more drops. */
+    readonly attachmentRoomTokens: number;
     readonly resolveImageUrl: ResolveTurnImageUrlOp;
     /** The M2 keep-last-X card window. ABSENT ≠ ZERO — see {@link resolveFullCards}; contributed only by an
      *  rpg game's gather, so a chat with no game passes `undefined` (no window) on BOTH paths. */
@@ -825,7 +859,8 @@ export async function buildWireHistory(
   // over-loading costs one indexed query, under-loading would silently drop a real picture.
   const mayCarryInlineReply = tokenized.some(({ h, spans }) => h.role === "assistant" && spans.some((s) => s.kind === "image" && s.ref.kind === "asset"));
   const partsEnv: WirePartsEnv = {
-    input: env.input,
+    attachmentVerdict: env.attachmentVerdict,
+    attachmentRoomTokens: env.attachmentRoomTokens,
     resolveImageUrl: env.resolveImageUrl,
     fullCards: resolveFullCards(tokenized, env.cardKeepLastX),
     inlineReply: mayCarryInlineReply ? await env.loadInlineReplyAssetIds() : NO_INLINE_REPLY_ASSETS,
@@ -846,11 +881,13 @@ export async function buildWireHistory(
         ...(h.turnScoped === true ? { wireMeta: TURN_SCOPED } : {}),
       };
       const row = historyRow(h.role, parts, facts);
-      const costRow: ShapedHistoryRow = {
+      const attachmentCost = rowAttachmentTokens(parts);
+      const costRow: WireRow["costRow"] = {
         role: h.role,
         content: wireCostText(parts),
         ...(h.name === undefined ? {} : { name: h.name }),
         messageId: h.messageId,
+        ...(attachmentCost === 0 ? {} : { attachmentTokens: attachmentCost }),
       };
       return withToolReplay({ wire: { row, costRow, droppedKinds }, converted: { role: h.role, facts, parts } }, h, env, source);
     }),

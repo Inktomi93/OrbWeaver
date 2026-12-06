@@ -172,9 +172,9 @@ export interface ChatService {
    *  (never pre-flighted). Member-gated; the composer disables SEND + the guided fire actions on `!available`. A host
    *  outside the room's consent set reads `host_unavailable`, and its connection is never read. */
   readonly checkSendAvailability: (params: CheckSendAvailabilityParams) => Promise<RoomSendAvailability>;
-  /** What the room's next turn can carry: the input modalities the host's chat route carries (inference's
-   *  `carriedInputOf`), so the composer offers only the attachments a turn sends. Member-gated like
-   *  `checkSendAvailability`; a host outside the consent set reads text only, since no turn runs. */
+  /** What the room's next turn can carry beside pictures and video: the attachment types the host's chat route sends
+   *  (inference's `attachableTypesOf`), so the composer offers only the attachments a turn sends. Member-gated like
+   *  `checkSendAvailability`; a host outside the consent set, or one that cannot run a turn, offers none. */
   readonly getRoomInput: (params: GetRoomInputParams) => Promise<RoomInput>;
   /** Read ONE roster character's card, field-clamped to the room's `memberCardVisibility` (D22 — the host
    *  always sees `full`). Member-gated + roster-scoped: a non-participant OR a `characterId` not seated in
