@@ -9,8 +9,15 @@ import { Row, Stack } from "@orb/ui/layout";
 import { Select } from "@orb/ui/select";
 import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
-import type { RouteChoice } from "../lib/connection-route-scope.ts";
-import { CONNECTION_ROUTE_FIELD_NAME, staleRouteNote, staleRouteRemoveName } from "../lib/credentials-names.ts";
+import type { FactScope, RouteChoice } from "../lib/connection-route-scope.ts";
+import { FACT_SCOPES } from "../lib/connection-route-scope.ts";
+import {
+  CONNECTION_FACT_SCOPE_FIELD_NAME,
+  CONNECTION_ROUTE_FIELD_NAME,
+  factScopeLabel,
+  staleRouteNote,
+  staleRouteRemoveName,
+} from "../lib/credentials-names.ts";
 
 /** The route picker, or nothing when the row has one route: one route is no choice. */
 export function ConnectionRouteField({
@@ -44,6 +51,46 @@ export function ConnectionRouteField({
           }
         }}
         value={String(Math.max(at, 0))}
+      />
+    </Field>
+  );
+}
+
+/** Where the model-fact rows write: every route, or the picked route alone. Nothing when the row has one route. */
+export function ConnectionFactScopeField({
+  choices,
+  route,
+  scope,
+  busy,
+  onChange,
+}: {
+  readonly choices: readonly RouteChoice[];
+  /** The picked route's name. */
+  readonly route: string;
+  readonly scope: FactScope;
+  readonly busy: boolean;
+  readonly onChange: (scope: FactScope) => void;
+}): ReactElement | null {
+  if (choices.length < 2) {
+    return null;
+  }
+  return (
+    <Field
+      description="A fact stated for one route holds on that route alone, over the one every route shares. The rows below show and write the place picked here."
+      label={CONNECTION_FACT_SCOPE_FIELD_NAME}
+    >
+      <Select
+        aria-label={CONNECTION_FACT_SCOPE_FIELD_NAME}
+        data-slot="connection-fact-scope"
+        disabled={busy}
+        items={FACT_SCOPES.map((value) => ({ label: factScopeLabel(value, route), value }))}
+        onValueChange={(next): void => {
+          const picked = FACT_SCOPES.find((value) => value === next);
+          if (picked !== undefined) {
+            onChange(picked);
+          }
+        }}
+        value={scope}
       />
     </Field>
   );

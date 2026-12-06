@@ -359,13 +359,15 @@ export const BUILTIN_PROVIDER_ROWS = [
       },
       {
         // `POST /v1/messages` (vllm `entrypoints/anthropic/api_router.py` at 19d5513c311412275c2e054e2ed4221a8f93c1a1). Its
-        // request reads `output_config.format`, `thinking`, `tool_choice` and `top_k` (`entrypoints/anthropic/protocol.py`),
-        // so the protocol's own defaults hold, but one: `entrypoints/anthropic/serving.py` builds its chat request with no
-        // `continue_final_message`, so a trailing assistant row is answered, not continued.
+        // request reads `output_config.format`, `thinking`, `tool_choice` and `top_k` (`entrypoints/anthropic/protocol.py`):
+        // `serving.py` `_convert_tool_choice` maps every form and `disable_parallel_tool_use`, and `_handle_thinking` maps an
+        // enabled block's budget and a disabled block's off, so the protocol's own defaults hold but two. The chat request
+        // it builds has no `continue_final_message`, so a trailing assistant row is answered, not continued; and nothing
+        // refuses a forced choice beside manual thinking, as the vendor does.
         wire: "anthropic-messages",
         apis: ["anthropic-messages"],
         serves: ["chat", "summarize", "structured", "buddy"],
-        features: { prefill: "uncarried" },
+        features: { prefill: "uncarried", forcedToolRefusedByManualThinking: false },
       },
     ],
     catalog: "url",
@@ -409,11 +411,12 @@ export const BUILTIN_PROVIDER_ROWS = [
       {
         // https://lmstudio.ai/docs/developer/anthropic-compat/messages (LM Studio 0.4.1). The page names no
         // `output_config.format`, so a structured turn rides the tool carrier here, and no prefill, so a trailing assistant
-        // row is not stated as continued.
+        // row is not stated as continued. Its tools example sends `tool_choice: {"type": "any"}`, the one form it names; it
+        // names no parallel switch and no `thinking` or effort field, so none is stated as reaching the model.
         wire: "anthropic-messages",
         apis: ["anthropic-messages"],
         serves: ["chat", "summarize", "structured", "buddy"],
-        features: { structuredCarrier: "none", prefill: "uncarried" },
+        features: { structuredCarrier: "none", prefill: "uncarried", toolChoiceForms: ["required"], parallelToolControl: "none", thinkingReads: [] },
       },
     ],
     catalog: "url",
@@ -462,11 +465,19 @@ export const BUILTIN_PROVIDER_ROWS = [
       },
       {
         // `anthropic/anthropic.go` `FromMessagesRequest` reads `thinking` and `top_k`; its `output_config` holds only
-        // `effort`, so a structured turn rides the tool carrier here.
+        // `effort`, so a structured turn rides the tool carrier here. It parses `tool_choice` and never reads it, so no
+        // forced form and no parallel switch reaches the model. An enabled block turns `think` on without its budget, a
+        // disabled one turns it off, and with no block the effort becomes `think`.
         wire: "anthropic-messages",
         apis: ["anthropic-messages"],
         serves: ["chat", "summarize", "structured", "buddy"],
-        features: { structuredCarrier: "none" },
+        features: {
+          structuredCarrier: "none",
+          toolChoiceForms: [],
+          parallelToolControl: "none",
+          thinkingReads: ["off", "effort"],
+          forcedToolRefusedByManualThinking: false,
+        },
       },
     ],
     catalog: "url",
@@ -521,11 +532,19 @@ export const BUILTIN_PROVIDER_ROWS = [
       },
       {
         // `server_chat_convert_anthropic_to_oai` carries `thinking.budget_tokens`, `top_k` and `chat_template_kwargs`
-        // onto the chat body, and of `output_config` only `effort`, so a structured turn rides the tool carrier here.
+        // onto the chat body, and of `output_config` only `effort`, so a structured turn rides the tool carrier here. It
+        // maps `tool_choice` `auto` as itself and `any` and a named tool both to `required`, drops `none` and
+        // `disable_parallel_tool_use`, and reads no disabled `thinking` block.
         wire: "anthropic-messages",
         apis: ["anthropic-messages"],
         serves: ["chat", "summarize", "structured", "buddy"],
-        features: { structuredCarrier: "none" },
+        features: {
+          structuredCarrier: "none",
+          toolChoiceForms: ["required"],
+          parallelToolControl: "none",
+          thinkingReads: ["budget", "effort"],
+          forcedToolRefusedByManualThinking: false,
+        },
       },
     ],
     catalog: "url",
@@ -582,11 +601,19 @@ export const BUILTIN_PROVIDER_ROWS = [
       },
       {
         // The Messages request is rebuilt as a chat one from its messages, system, stop sequences and tools; no
-        // `output_config` is read, so a structured turn rides the tool carrier here.
+        // `output_config` is read, so a structured turn rides the tool carrier here. Its `tool_choice` reaches the chat
+        // path, where `filter_tools_for_tool_choice` honours `none` on every launch, while `required` and a named tool are
+        // forced only without `--jinja`; `disable_parallel_tool_use` and `thinking` are not read.
         wire: "anthropic-messages",
         apis: ["anthropic-messages"],
         serves: ["chat", "summarize", "structured", "buddy"],
-        features: { structuredCarrier: "none" },
+        features: {
+          structuredCarrier: "none",
+          toolChoiceForms: ["none"],
+          parallelToolControl: "none",
+          thinkingReads: [],
+          forcedToolRefusedByManualThinking: false,
+        },
       },
     ],
     catalog: "url",

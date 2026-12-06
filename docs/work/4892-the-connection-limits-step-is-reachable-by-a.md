@@ -25,4 +25,4 @@ A CT drives the limits step through a product flow that sets route facts; the st
 
 ## Evidence
 
-Filled at landing: what ran and where its output is.
+The limits-step half: add-model-on-key now carries the source connection's server block and each route entry's features and body fields (packages/client/src/features/credentials/lib/connection-route-scope.ts serverStatementsOf), and tests/client/features/credentials/components/add-model-on-key-limits.ct.tsx drives the limits step through that flow with route facts set; red with the carry removed. The DeepSeek state-round half is moot: the DeepSeek state-round suite passes on main, so no route choice is open there.

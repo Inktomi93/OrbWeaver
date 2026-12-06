@@ -3,6 +3,7 @@
 // the new-connection dialog shows, and stores what is typed as that new connection's own declaration. A model whose
 // provider states its window goes straight on, and closing at the step never leaves the next open on it.
 
+import type { DeclaredCapability, DeclaredRouteKey } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { TrpcRecorder } from "@orb/testkit/ct";
@@ -55,6 +56,22 @@ const STATED_WINDOW = 131_072;
 const REAL = { window: 1_000_000 } as const;
 const TYPED = { window: "1,000,000" } as const;
 const PUBLIC_ADDRESS = "93.184.215.14";
+// What the seed connection states about its server and its chat route, beside its own model's window and price.
+const CHAT_ROUTE = { wire: "openai-compat", api: "chat-completions", path: null } as const satisfies DeclaredRouteKey;
+const CARRIED_PREFILL = "deliver";
+const CARRIED_BODY = { excludeBody: ["user"] };
+const SERVER_STATEMENTS = {
+  server: { requestTimeoutMs: 240_000 },
+  generation: { context: { window: 64_000 } },
+  routes: [
+    {
+      route: CHAT_ROUTE,
+      features: { prefill: CARRIED_PREFILL, pricing: { inputPerMTok: 1, outputPerMTok: 2 } },
+      capability: { generation: { output: { maxTokens: { min: 1, max: 4096 } } } },
+      transport: CARRIED_BODY,
+    },
+  ],
+} as const satisfies DeclaredCapability;
 const WIDE = { width: 960, viewport: { width: 1440, height: 1000 } } as const;
 type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
 
@@ -92,9 +109,20 @@ async function freshRoot(): Promise<ServerTestHarness> {
 }
 
 /** A saved key with one connection on it, and the Connections list mounted over the root. */
-async function mountSavedKey({ page, mount }: { readonly page: Page; readonly mount: PlaywrightTestArgs["mount"] }, caller: Caller): Promise<TrpcRecorder> {
+async function mountSavedKey(
+  { page, mount }: { readonly page: Page; readonly mount: PlaywrightTestArgs["mount"] },
+  caller: Caller,
+  declared?: DeclaredCapability,
+): Promise<TrpcRecorder> {
   const credential = await caller.credentials.add({ provider: PROXY_PROVIDER, key: PROXY_KEY });
-  await caller.connection.create({ providerId: PROXY_PROVIDER, credentialId: credential.id, baseUrl: PROXY_URL, model: SEED_MODEL, label: SEED_LABEL });
+  await caller.connection.create({
+    providerId: PROXY_PROVIDER,
+    credentialId: credential.id,
+    baseUrl: PROXY_URL,
+    model: SEED_MODEL,
+    label: SEED_LABEL,
+    ...(declared === undefined ? {} : { declared }),
+  });
   const calls = await routeTrpc(page, serveCorpusProcedures(caller, [...SECTION_PROCEDURES, ...READS]));
   await mount<typeof ConnectionLimitsStory>(STORY, { width: WIDE.width, appearance: appearanceSettingsSchema.parse({}) });
   return calls;
@@ -146,6 +174,28 @@ test("a model whose window the key's list does not state asks for the real limit
   expect(added.declared?.generation).toMatchObject({ context: { window: REAL.window } });
   // The seed row is another connection on the same key, and its declaration is untouched.
   expect((await addedConnection(caller, SEED_MODEL)).declared?.generation).toBeUndefined();
+});
+
+test("a new model on the key carries what the source connection states about the server, and the limits step keeps it while it writes the window", async ({
+  mount,
+  page,
+}) => {
+  await using root = await freshRoot();
+  const caller = await root.internalCallerFor(root.ownerId);
+  await mountSavedKey({ page, mount }, caller, SERVER_STATEMENTS);
+  const dialog = await openAndPick(page, ID_ONLY_MODEL);
+  await dialog.getByRole("button", { name: ADD_CONNECTION_NAME, exact: true }).click();
+  const step = limitsStep(page);
+  await step.getByLabel(CONNECTION_LIMIT_FIELD_NAMES.window, { exact: true }).fill(TYPED.window);
+  await step.getByRole("button", { name: DIALOG_VERBS.save, exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  const added = await addedConnection(caller, ID_ONLY_MODEL);
+  // The server block and the route's quirks and body fields describe the server the key reaches, so they ride along.
+  expect(added.declared?.server).toEqual(SERVER_STATEMENTS.server);
+  expect(added.declared?.routes).toEqual([{ route: CHAT_ROUTE, features: { prefill: CARRIED_PREFILL }, transport: CARRIED_BODY }]);
+  // The window the step wrote is the new model's own; the source model's facts and its price stay behind.
+  expect(added.declared?.generation).toEqual({ context: { window: REAL.window } });
 });
 
 test("a model whose window the key's list states adds with no limits step", async ({ mount, page }) => {

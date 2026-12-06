@@ -1,7 +1,7 @@
 // "Add another model on this key" (inference program §5.3a, the second no-defaults survivability action;
 // the connections list mock, Board B). Opened from a saved connection's row menu, it pre-fills
-// everything the new row shares with that one — provider, credential, and for an endpoint row its URL, api and
-// transport — and lands on the model picker. The catalog is the saved row's own `connection.catalogModels`:
+// everything the new row shares with that one — provider, credential, and for an endpoint row its URL, api,
+// transport and what it states about the server (`serverStatementsOf`) — and lands on the model picker. The catalog is the saved row's own `connection.catalogModels`:
 // the new row reads the same key against the same provider, so that list is exactly what the key can reach.
 //
 // A failed or empty catalog is the picker's typed arm, never an error boundary for the dialog: the read dials
@@ -30,6 +30,7 @@ import { useSignInCheckAfterSave } from "../hooks/use-sign-in-check.ts";
 import { ADD_DIALOG_COPY, CONNECTION_FORM_COPY, modelIdExample } from "../lib/add-connection-form-model.ts";
 import type { AddModelOnKeyFormValues, addModelScope } from "../lib/add-model-on-key-form-model.ts";
 import { addModelActionGloss, addModelActionLabel } from "../lib/add-model-on-key-form-model.ts";
+import { serverStatementsOf } from "../lib/connection-route-scope.ts";
 import { failedCatalogSource, modelCheckOf, modelListSource, typedModelAllowed } from "../lib/model-picker-model.ts";
 import { ConnectionLimitsStep } from "./connection-limits-step.tsx";
 import type { ModelPickerProps } from "./model-picker.tsx";
@@ -127,12 +128,14 @@ function AddModelOnKeyBody({
     const source: ModelCatalogSource = catalog === undefined ? { status: "loading" } : modelListSource(catalog, null);
     const label = values.label.trim();
     const modelCheck = modelCheckOf(source, values.model);
+    const carried = serverStatementsOf(connection.declared);
     const created = await createConnection.mutateAsync({
       providerId: connection.providerId,
       credentialId: connection.credentialId,
       baseUrl: connection.baseUrl,
       api: connection.api,
       transport: connection.transport,
+      ...(carried === null ? {} : { declared: carried }),
       model: values.model.trim(),
       ...(label !== "" ? { label } : {}),
       allowBackground: values.allowBackground,

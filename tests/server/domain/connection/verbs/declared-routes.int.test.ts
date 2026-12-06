@@ -1,7 +1,8 @@
 // A connection's route entries name keys its row's resolve reads, each once: the create, update and draft-check doors
 // refuse an entry for a key the row lacks (a route as a whole included, where no task resolves on it without an api) and
 // a second entry for one key, since the fold reads neither. An entry stored before its route went passes an update
-// unchanged, so the connection's next edit still saves; changed, it is refused like any new one.
+// unchanged, so the connection's next edit still saves; changed, it is refused like any new one. A declaration naming a
+// field its shape does not read is refused by name at every door, because the stored read would drop it without a word.
 // @subject packages/server/src/domain/connection/substrate/connection-patch.ts
 
 import type { DeclaredCapability, DeclaredRoute } from "@orb/contracts/inference";
@@ -94,4 +95,33 @@ test("an entry stored before its route went passes the next edit unchanged, and 
   // Removing it saves.
   const removed = await root.services.connection.update({ principal, connectionId: row.id, patch: { declared: declaring([PRICED]) } });
   expect(removed.declared?.routes).toEqual([PRICED]);
+});
+
+test("a declaration with a field its shape does not read is refused by name at every door, never stored stripped", async () => {
+  await using root = await createServerHarness();
+  const principal = await root.principalFor(root.ownerId);
+  const fields = { principal, providerId: "custom-openai", credentialId: null, baseUrl: LOCAL_BASE, model: "owned-model" } as const;
+  const shapeRefusal = { code: CONNECTION_OP_CODES.declaredShapeRefused, message: expect.stringContaining("declared.features") };
+  // The flat block an earlier release spelled, which the read would drop: its server and route statements went nowhere.
+  const flat = { kind: "generation", features: { detectServer: false, toolCarriage: "none" } } as const;
+  await expect(root.services.connection.create({ ...fields, declared: flat })).rejects.toMatchObject(shapeRefusal);
+  // The control: the same statements in the shape the read takes are stored and read back.
+  const scoped = declaring([{ route: CHAT_ROUTE, features: { toolCarriage: "none" } }]);
+  const row = await root.services.connection.create({ ...fields, declared: scoped });
+  expect(row.declared).toEqual(scoped);
+  await expect(root.services.connection.update({ principal, connectionId: row.id, patch: { declared: flat } })).rejects.toMatchObject(shapeRefusal);
+  const checked = await root.services.connection.checkDraft({
+    principal,
+    draft: { providerId: fields.providerId, baseUrl: LOCAL_BASE, model: fields.model, declared: flat },
+  });
+  expect(checked.admitted).toBe(false);
+  // A stray key inside a route entry is named at its own path.
+  const strayEntry = { route: CHAT_ROUTE, quirks: { prefill: "none" } } as const;
+  const strayInEntry = { kind: "generation" as const, routes: [strayEntry] };
+  await expect(root.services.connection.create({ ...fields, declared: strayInEntry })).rejects.toMatchObject({
+    code: CONNECTION_OP_CODES.declaredShapeRefused,
+    message: expect.stringContaining("declared.routes.0.quirks"),
+  });
+  // The refused update left the stored declaration as it was.
+  expect((await root.services.connection.get({ principal, connectionId: row.id })).declared).toEqual(scoped);
 });

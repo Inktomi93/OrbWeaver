@@ -260,20 +260,23 @@ function isRowList(tree: RowTree): tree is readonly CapabilityLeaf[] {
   return Array.isArray(tree);
 }
 
-/** The name of the editor's fact row at `leaf` under `block`, where the editor draws one: the one label a fact goes by. */
-export function capabilityFactName(block: CapabilityBlockName, leaf: readonly string[]): string | undefined {
+/** The one name a fact of `block` goes by on the connection page: the name of the editor's row whose keys open it, or, where
+ *  the editor draws no row for it (the preset owns it), its keys as the explain walk spells them. */
+export function capabilityFactName(block: CapabilityBlockName, leaf: readonly string[]): string {
   const keys = [block, ...leaf];
-  return rowsUnder(CAPABILITY_ROWS[block]).find((row) => row.keys.length === keys.length && row.keys.every((key, index) => key === keys[index]))?.name;
+  const row = rowsUnder(CAPABILITY_ROWS[block]).find(
+    (candidate) => candidate.keys.length <= keys.length && candidate.keys.every((key, index) => key === keys[index]),
+  );
+  return row?.name ?? factRowId(leaf);
 }
 
-/** A resolve warning as a Purpose line. A stated fact that a dated measurement also states is named by its row's name, or
- *  by its keys where the editor draws no row for it, and carries the row's handle; every other warning reads as sent. */
+/** A resolve warning as a Purpose line. A stated fact that a dated measurement also states is named as every surface of
+ *  the editor names it ({@link capabilityFactName}) and carries its handle; every other warning reads as sent. */
 export function purposeWarningNote(block: CapabilityBlockName, warning: ResolvedWarning): PurposeNote {
   if (warning.code !== WARNING_CODE.declaredOverridesMeasured || warning.leaf === undefined) {
     return { text: warning.message };
   }
-  const name = capabilityFactName(block, warning.leaf) ?? warning.leaf.join(" ");
-  return { text: declaredOverridesMeasuredNote(name), fact: factRowId([block, ...warning.leaf]) };
+  return { text: declaredOverridesMeasuredNote(capabilityFactName(block, warning.leaf)), fact: factRowId([block, ...warning.leaf]) };
 }
 
 function rowsOf(capability: Capability): readonly CapabilityLeaf[] {

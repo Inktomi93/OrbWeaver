@@ -13,7 +13,16 @@
 //     editor and the add step can tell it from a model stated as text only.
 //   • A guessed turn cell stays a guess only on an endpoint row: every hosted route states the fail-closed turns floor.
 
-import type { Capability, GenerationCapability, GenerationLeaves, ProviderDef, ResolvedRouteFeatures, SamplerCarriage } from "@orb/contracts/inference";
+import type {
+  Capability,
+  GenerationCapability,
+  GenerationLeaves,
+  ProviderDef,
+  ReasoningCapability,
+  ResolvedRouteFeatures,
+  SamplerCarriage,
+  ToolChoiceForm,
+} from "@orb/contracts/inference";
 import { acceptsAssistantPrefill, ESTIMABLE_TURNS, GENERATION_INPUT_MODALITIES } from "@orb/contracts/inference";
 import type { LeafPick, ServedWindow, ServerToolChoice } from "../contract/capability.ts";
 import type { Restatement } from "./record.ts";
@@ -100,10 +109,54 @@ export function applyServerToolChoice(capability: Capability, toolChoice: Server
     : { capability: { kind: "generation", generation: { ...capability.generation, tools: { ...tools, ...stated } } } };
 }
 
+/** The tool-choice support a turn's route gives: the forms the route states it carries, over what the server's catalog
+ *  reader states for its chat route, because a server that converts another protocol to its chat body can drop a form
+ *  its chat route keeps (llama.cpp's Messages route drops `none`). The parallel switch is the route's
+ *  `parallelToolControl`, which {@link markRouteFacts} applies. */
+export function routeToolChoice(forms: readonly ToolChoiceForm[] | undefined, server: ServerToolChoice | undefined): ServerToolChoice | undefined {
+  if (forms === undefined) {
+    return server;
+  }
+  return { required: forms.includes("required"), named: forms.includes("named"), none: forms.includes("none"), parallel: server?.parallel ?? true };
+}
+
+/** The reasoning a route can steer, where it states which Messages reasoning fields reach its model. With neither a
+ *  budget nor an effort read, no reasoning ask reaches the model, so the fact reads as not steerable and the preset omits
+ *  the controls. A mode whose field the route drops becomes the mode whose field it reads. With no off switch, an off
+ *  ask cannot reach the model, so reasoning is mandatory and the funnel clamps the off up, loudly. */
+function reasoningOnRoute(reasoning: ReasoningCapability, features: RouteFacts["features"]): ReasoningCapability {
+  const reads = features.thinkingReads;
+  if (features.reasoningChannel !== "anthropic-thinking" || reads === undefined || !reasoning.enabled || reasoning.mode === "none") {
+    return reasoning;
+  }
+  const budget = reads.includes("budget");
+  const effort = reads.includes("effort");
+  if (!(budget || effort)) {
+    return { ...reasoning, enabled: false };
+  }
+  const steered = steeredMode(reasoning, budget, effort);
+  return reads.includes("off") ? steered : { ...steered, mandatory: true };
+}
+
+// A mode whose field the route drops becomes the mode whose field it reads; the route reads at least one.
+function steeredMode(reasoning: ReasoningCapability, budget: boolean, effort: boolean): ReasoningCapability {
+  if (reasoning.mode === "budget" && !budget) {
+    const { budgetRange: _dropped, ...withoutBudget } = reasoning;
+    return { ...withoutBudget, mode: "effort" };
+  }
+  if (reasoning.mode !== "budget" && !effort) {
+    return { ...reasoning, mode: "budget" };
+  }
+  return reasoning;
+}
+
 /** The route a connection's turns take, as the route-fact floor reads it: its folded features. A metered row's
  *  `antislop` was already dropped by the fold. */
 export interface RouteFacts {
-  readonly features: Pick<ResolvedRouteFeatures, "contextCompression" | "prefill" | "antislop" | "parallelToolControl" | "samplerCarriage">;
+  readonly features: Pick<
+    ResolvedRouteFeatures,
+    "contextCompression" | "prefill" | "antislop" | "parallelToolControl" | "samplerCarriage" | "reasoningChannel" | "thinkingReads"
+  >;
 }
 
 /** The carriages whose body takes the antislop fields beside the samplers. */
@@ -117,6 +170,7 @@ const BODY_CARRIAGES: ReadonlySet<SamplerCarriage> = new Set<SamplerCarriage>(["
  *  • `sampling.slopList` and `sampling.slopStrength`: only a route with a sampler body whose connection declares the
  *    antislop proxy sends them (`plan/sampling.ts`).
  *  • `tools.parallelControl: false` on a route whose `features.parallelToolControl` is `none`: it carries no switch.
+ *  • `reasoning` narrowed to the Messages reasoning fields the route hands its model (`features.thinkingReads`).
  *  `leaves` are the generation facts the capability was projected from, which say whether the prefill cell is a guess. */
 export function markRouteFacts(capability: Capability, route: RouteFacts, leaves: GenerationLeaves | undefined): Restatement {
   if (capability.kind !== "generation" || leaves === undefined) {
@@ -136,7 +190,7 @@ export function markRouteFacts(capability: Capability, route: RouteFacts, leaves
       generation: {
         ...rest,
         sampling: antislop ? { ...sampling, slopList: true, slopStrength: true } : sampling,
-        reasoning: seedable ? { ...reasoning, seedable: true } : reasoning,
+        reasoning: reasoningOnRoute(seedable ? { ...reasoning, seedable: true } : reasoning, features),
         ...(features.contextCompression ? { contextCompression: true } : {}),
         ...(tools === undefined ? {} : { tools }),
       },

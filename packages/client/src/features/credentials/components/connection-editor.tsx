@@ -53,8 +53,10 @@ import {
 } from "../lib/connection-editor-model.ts";
 import { explainedTask } from "../lib/connection-explain-model.ts";
 import { withDeclaredOverride, withoutDeclaredOverride } from "../lib/connection-fact-model.ts";
+import type { FactScope } from "../lib/connection-route-scope.ts";
 import {
   declaredFromRouteView,
+  factScopeOf,
   routeFeatureLayersOf,
   routeScopeOf,
   routeTransportPatch,
@@ -86,7 +88,7 @@ import { ConnectionImageSwitch } from "./connection-image-switch.tsx";
 import { ConnectionInspector } from "./connection-inspector.tsx";
 import { ConnectionPromptCache } from "./connection-prompt-cache.tsx";
 import { ConnectionReachability } from "./connection-reachability.tsx";
-import { ConnectionRouteField, StaleRouteEntries } from "./connection-route-field.tsx";
+import { ConnectionFactScopeField, ConnectionRouteField, StaleRouteEntries } from "./connection-route-field.tsx";
 import { ConnectionTransportEditor } from "./connection-transport-editor.tsx";
 
 export interface ConnectionEditorProps {
@@ -231,6 +233,8 @@ function AvailableConnectionEditorBody({
   // The route-scoped statements (quirks, price, extra fields, body fields) are edited for one route: the one the connection
   // resolved on, until the user picks another of the row's routes.
   const [pickedRoute, setPickedRoute] = useState<DeclaredRouteKey | undefined>(undefined);
+  // The model-fact rows write for every route until the user scopes them to the picked route alone.
+  const [factScope, setFactScope] = useState<FactScope>("every-route");
   const {
     route,
     choices: routeChoices,
@@ -286,7 +290,13 @@ function AvailableConnectionEditorBody({
     patch({ declared: declaredFromRouteView(stored, route, withoutDeclaredOverride(declared, row)) }, factRowId(row.keys), row.edit.kind !== "switch");
   const routeField = <ConnectionRouteField busy={busy} choices={routeChoices} onChange={setPickedRoute} route={route} />;
   const factNote = factNoteOf(checking, embedRefusal);
-  const capabilityRows = capabilityFactRows(capabilityView, declared, explanation);
+  // A row with one route has no route-only facts to state, so its rows always write for every route.
+  const { facts: factDeclared, write: writeFacts } = factScopeOf(stored, route, declared, factScope === "route" && routeChoices.length > 1);
+  const overrideCapabilityFact = (row: FactRow, value: unknown): void =>
+    patch({ declared: writeFacts(withDeclaredOverride(factDeclared, row, value)) }, factRowId(row.keys), row.edit.kind !== "switch");
+  const resetCapabilityFact = (row: FactRow): void =>
+    patch({ declared: writeFacts(withoutDeclaredOverride(factDeclared, row)) }, factRowId(row.keys), row.edit.kind !== "switch");
+  const capabilityRows = capabilityFactRows(capabilityView, factDeclared, explanation);
 
   return (
     // THE NAMED CONTAINER (see the header): every reflow below keys off THIS box, not the viewport.
@@ -455,8 +465,16 @@ function AvailableConnectionEditorBody({
               gloss="What we measured or were told about this model. It is a statement about the server, not a setting. Changing a line here tells us what to believe, it does not change what the server does."
               label={DECLARED_FACTS_LABEL}
             >
+              <ConnectionFactScopeField busy={busy} choices={routeChoices} onChange={setFactScope} route={routeHandle} scope={factScope} />
               <AssumedRowsGloss rows={capabilityRows} />
-              <FactRowList busy={busy} note={factNote} onOverride={overrideFact} onReset={resetFact} rowRef={registerFact} rows={capabilityRows} />
+              <FactRowList
+                busy={busy}
+                note={factNote}
+                onOverride={overrideCapabilityFact}
+                onReset={resetCapabilityFact}
+                rowRef={registerFact}
+                rows={capabilityRows}
+              />
             </FactBlock>
             <QuirksBlock
               busy={busy}
