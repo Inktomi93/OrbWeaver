@@ -43,7 +43,7 @@ export interface CatalogListingDeps {
   readonly warmOpenRouter: () => Promise<MirrorWarm<ModelCatalogEntry[], ModelKind>>;
   /** The daemon catalog under one user's key, asked live every time and held for later resolves; absent when the wire
    *  is not built. */
-  readonly listAgentSdk: ((identity: SpawnIdentity) => Promise<MirrorWarm<AgentSdkModel[]>>) | undefined;
+  readonly listAgentSdk: ((identity: SpawnIdentity, signal: AbortSignal) => Promise<MirrorWarm<AgentSdkModel[]>>) | undefined;
   readonly listModels: ProviderDiagnostics["listModels"];
 }
 

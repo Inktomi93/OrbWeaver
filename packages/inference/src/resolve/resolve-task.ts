@@ -275,16 +275,27 @@ function catalogAliasOf(ctx: ResolverContext, provider: ProviderDef, model: Mode
 /** The reach a read makes once it dials: the per-model probes run only for a full warm. */
 type WarmReach = Exclude<FactsReach, "held">;
 
+/** How far a facts read reaches, and the caller's abort: it stops this caller's wait on a shared warm, and the last
+ *  waiter's abort ends that warm. */
+interface FactsRead<R extends FactsReach = FactsReach> {
+  readonly reach: R;
+  readonly signal: AbortSignal;
+}
+
+// `modelTasks` takes no abort, so its warms join under a signal that never aborts and hold the warm until it settles.
+const UNABORTED_READ: AbortSignal = new AbortController().signal;
+
 async function warmFor(
   ctx: ResolverContext,
   { provider, connection, credential }: { readonly provider: ProviderDef; readonly connection: UserConnection; readonly credential: ResolvedSecret },
   reach: WarmReach,
+  signal: AbortSignal,
 ): Promise<void> {
   if (provider.catalog === "builtin") {
     return;
   }
   if (providerWire(provider) === "agent-sdk") {
-    await ctx.warmAgentSdk({ ownerId: connection.ownerId, credential, provider });
+    await ctx.warmAgentSdk({ ownerId: connection.ownerId, credential, provider }, signal);
     return;
   }
   if (providerDialect(provider) === "openrouter") {
@@ -366,7 +377,7 @@ async function warmBeforeFacts(
   ctx: ResolverContext,
   provider: ProviderDef,
   connection: UserConnection,
-  reach: FactsReach,
+  { reach, signal }: FactsRead,
 ): Promise<{ readonly behaved: ProviderDef; readonly earlyCredential: ResolvedSecret | null; readonly reached: boolean }> {
   const detecting = detectionUrl(provider, connection) !== null;
   if (reach === "held") {
@@ -379,7 +390,7 @@ async function warmBeforeFacts(
   const reached = detecting ? await ctx.warmDetect(connection, provider, earlyCredential.secret) : true;
   const behaved = behaveAs(ctx, provider, connection);
   if (providerWire(provider) === "google-generative-ai") {
-    await warmFor(ctx, { provider: behaved, connection, credential: earlyCredential }, reach);
+    await warmFor(ctx, { provider: behaved, connection, credential: earlyCredential }, reach, signal);
   }
   return { behaved, earlyCredential, reached };
 }
@@ -390,16 +401,16 @@ async function warmFacts(
   ctx: ResolverContext,
   provider: ProviderDef,
   connection: UserConnection,
-  reach: FactsReach,
+  read: FactsRead,
 ): Promise<{ readonly behaved: ProviderDef; readonly credential: ResolvedSecret }> {
-  if (reach === "held") {
-    return await warmedFacts(ctx, provider, connection, reach);
+  if (read.reach === "held") {
+    return await warmedFacts(ctx, provider, connection, read);
   }
   // The sibling-route tier reads the router's persisted snapshot on every route, and a direct route never dials the
   // router, so a restarted process loads the snapshot here (a `held` read loads it in `heldFacts`).
   await ctx.openRouterCatalog.hydrate();
   return await ctx.oneFactsChange(async () => {
-    const warmed = await warmedFacts(ctx, provider, connection, reach);
+    const warmed = await warmedFacts(ctx, provider, connection, read);
     // After the warm and before its owners are told: a detect answer that names another server moves the row onto
     // another list, and the answers this warm brought tell this owner too.
     noteFactReader(ctx, provider, connection);
@@ -427,15 +438,16 @@ async function warmedFacts(
   ctx: ResolverContext,
   provider: ProviderDef,
   connection: UserConnection,
-  reach: FactsReach,
+  read: FactsRead,
 ): Promise<{ readonly behaved: ProviderDef; readonly credential: ResolvedSecret }> {
-  const { behaved, earlyCredential, reached } = await warmBeforeFacts(ctx, provider, connection, reach);
+  const { reach, signal } = read;
+  const { behaved, earlyCredential, reached } = await warmBeforeFacts(ctx, provider, connection, read);
   const credential =
     earlyCredential ?? (await ctx.deps.resolveCredential({ credentialId: connection.credentialId, ownerId: connection.ownerId, providerId: provider.id }));
   // A server that answered no detect probe will not answer its model list either; dialing it again only waits out
   // the same dead host a second time.
   if (providerWire(provider) !== "google-generative-ai" && reached && reach !== "held") {
-    await warmFor(ctx, { provider: behaved, connection, credential }, reach);
+    await warmFor(ctx, { provider: behaved, connection, credential }, reach, signal);
   }
   return { behaved, credential };
 }
@@ -497,7 +509,7 @@ function kindFactsHeld(ctx: ResolverContext, registered: ProviderDef, behaved: P
 /** The kind a row's model is, as the resolver will read it: the catalog warmed first as far as `reach` goes (`held`: only
  *  the facts already held, with no dial), then the declaration, the catalog and the curated rows. `undefined` when no
  *  evidence states one; the row's provider not being registered for its owner reads the same. The warm is shared by
- *  every caller coalesced onto it, so this caller stops waiting on its own abort and leaves the warm running. */
+ *  every caller joined onto it: this caller stops waiting on its own abort, and the warm ends once no caller waits. */
 export async function discoveredKind(ctx: ResolverContext, connection: UserConnection, reach: FactsReach, signal: AbortSignal): Promise<ModelKind | undefined> {
   const provider = ctx.registry.get(connection.providerId, connection.ownerId);
   if (provider === undefined) {
@@ -506,16 +518,16 @@ export async function discoveredKind(ctx: ResolverContext, connection: UserConne
   const behaved =
     reach === "held"
       ? await heldFacts(ctx, provider, connection)
-      : await abortableWait(warmedOrCached(ctx, provider, connection, reach), signal, RESOLUTION_ABORTED_MESSAGE);
+      : await abortableWait(warmedOrCached(ctx, provider, connection, { reach, signal }), signal, RESOLUTION_ABORTED_MESSAGE);
   return statedKind(ctx, { provider: behaved, connection });
 }
 
 // A kind read gathers evidence and never refuses: a revoked key or a server that does not answer leaves the facts the
 // mirrors already hold, and the task that needs the key refuses with its own reason.
-async function warmedOrCached(ctx: ResolverContext, provider: ProviderDef, connection: UserConnection, reach: WarmReach): Promise<ProviderDef> {
+async function warmedOrCached(ctx: ResolverContext, provider: ProviderDef, connection: UserConnection, read: FactsRead<WarmReach>): Promise<ProviderDef> {
   // a failed warm leaves the kind read on the cached facts; the task that needs the row runs the same uncaught `warmFacts` in `resolveTaskFold`, which throws the failure to its caller. Ends if a caller needs the kind read to refuse.
   try {
-    return (await warmFacts(ctx, provider, connection, reach)).behaved;
+    return (await warmFacts(ctx, provider, connection, read)).behaved;
   } catch {
     return behaveAs(ctx, provider, connection);
   }
@@ -712,10 +724,13 @@ export async function modelTasks(ctx: ResolverContext, connection: UserConnectio
   if (provider === undefined) {
     return [];
   }
-  let behaved = read.reach === "held" ? await heldFacts(ctx, provider, connection) : await warmedOrCached(ctx, provider, connection, read.reach);
+  let behaved =
+    read.reach === "held"
+      ? await heldFacts(ctx, provider, connection)
+      : await warmedOrCached(ctx, provider, connection, { reach: read.reach, signal: UNABORTED_READ });
   let held = connection.declared?.kind !== undefined || kindFactsHeld(ctx, provider, behaved, connection);
   if (!held && read.reach === "held" && read.listWhenCold === true) {
-    behaved = await warmedOrCached(ctx, provider, connection, "list");
+    behaved = await warmedOrCached(ctx, provider, connection, { reach: "list", signal: UNABORTED_READ });
     held = kindFactsHeld(ctx, provider, behaved, connection);
   }
   const kind = (!held && read.reach === "held" ? read.coldAs : undefined) ?? statedKind(ctx, { provider: behaved, connection }) ?? "generation";
@@ -762,7 +777,7 @@ async function resolveTaskFold<T extends Task>(
   // Every fact read below goes through the behaved row; identity (`providerId`, `provider`, the credential and every
   // refusal's wording), the route list and the task ceiling stay the registered row's — detection never widens what a
   // deployment's own row declares.
-  const { behaved, credential } = await warmFacts(ctx, provider, connection, args.reach);
+  const { behaved, credential } = await warmFacts(ctx, provider, connection, { reach: args.reach, signal: args.signal });
   const kind = kindOf(ctx, { task: args.task, provider: behaved, connection });
   const baselineKind = includeBaseline ? kindOf(ctx, { task: args.task, provider: behaved, connection, includeDeclared: false }) : undefined;
   const served = connectionTasks(provider, kind);

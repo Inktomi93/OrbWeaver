@@ -1,5 +1,7 @@
 // A harness whose native SDK stand-in answers from a scripted wire, with its saved connection.
 
+import type { ChildProcessWithoutNullStreams } from "node:child_process";
+import { once } from "node:events";
 import type { AgentSdkAuth } from "@orb/contracts/inference";
 import { declaredCapabilitySchema } from "@orb/contracts/inference";
 import type { Resolved } from "@orb/inference";
@@ -19,43 +21,72 @@ export async function rootFor(mode: string, logLevel: "error" | "warn" = "error"
 }
 
 /** A root whose wire child answers in full until the case arms the hold; every spawn after `arm` holds one probe, and
- *  `holding` settles once a held child reports that it holds. Saving the connection spawns too, so it runs unarmed. */
-export async function heldRootFor(mode: SdkWireHold): Promise<{
-  readonly root: Awaited<ReturnType<typeof createServerHarness>>;
-  readonly arm: () => void;
-  readonly holding: Promise<void>;
-}> {
+ *  `holding` settles with the first held child once it reports that it holds. Saving the connection spawns too, so it
+ *  runs unarmed. `spawned` counts every child the root started, held or answering. Disposing it disposes the root,
+ *  then ends any held child the root left running, so no case leaks one. */
+export async function heldRootFor(mode: SdkWireHold): Promise<
+  AsyncDisposable & {
+    readonly root: Awaited<ReturnType<typeof createServerHarness>>;
+    readonly arm: () => void;
+    readonly holding: Promise<ChildProcessWithoutNullStreams>;
+    readonly spawned: () => number;
+  }
+> {
   const answering = createSdkProcessSpawner(new URL("./sdk-wire-child.ts", import.meta.url), ["valid", MODEL, SDK_TOKEN]);
   const held = createSdkProcessSpawner(new URL("./sdk-wire-child.ts", import.meta.url), [mode, MODEL, SDK_TOKEN]);
-  const { promise: holding, resolve } = Promise.withResolvers<void>();
+  const { promise: holding, resolve } = Promise.withResolvers<ChildProcessWithoutNullStreams>();
+  const children = new Set<ChildProcessWithoutNullStreams>();
   let armed = false;
+  let spawned = 0;
   await using construction = new AsyncDisposableStack();
+  construction.defer(async () => {
+    await Promise.all([...children].map(ended));
+  });
   const root = construction.use(
     await createServerHarness({
       logLevel: "error",
       secretBoxKey: SECRET_BOX_TEST_KEY,
       sdkSpawn: (options) => {
+        spawned += 1;
         if (!armed) {
           return answering(options);
         }
         const child = held(options);
+        children.add(child);
         child.stderr.on("data", (chunk: Buffer) => {
           if (chunk.toString().includes(`${SDK_WIRE_HOLD_MARK}${mode}`)) {
-            resolve();
+            resolve(child);
           }
         });
         return child;
       },
     }),
   );
-  construction.move();
+  const owned = construction.move();
   return {
     root,
     arm: (): void => {
       armed = true;
     },
     holding,
+    spawned: (): number => spawned,
+    [Symbol.asyncDispose]: (): Promise<void> => owned.disposeAsync(),
   };
+}
+
+/** Whether a child has exited. */
+export function hasExited(child: ChildProcessWithoutNullStreams): boolean {
+  return child.exitCode !== null || child.signalCode !== null;
+}
+
+// End a child the root left running and wait for its exit, so it never outlives the case.
+async function ended(child: ChildProcessWithoutNullStreams): Promise<void> {
+  if (hasExited(child)) {
+    return;
+  }
+  const exited = once(child, "exit");
+  child.kill();
+  await exited;
 }
 
 export async function savedConnection(root: Awaited<ReturnType<typeof createServerHarness>>, auth: AgentSdkAuth = "oauthToken"): Promise<Resolved<"chat">> {
