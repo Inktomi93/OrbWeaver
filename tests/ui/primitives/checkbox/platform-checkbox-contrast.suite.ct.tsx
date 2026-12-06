@@ -14,6 +14,7 @@ const CARRIERS = [
   { label: "Radio choice", role: "radio" },
   { label: "Switch", role: "switch" },
   { label: "Input", role: "textbox" },
+  { label: "Select", role: "combobox" },
 ] as const;
 const CASES = [
   ...SEED_SCOPES,

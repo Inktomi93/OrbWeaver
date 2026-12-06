@@ -245,9 +245,14 @@ export function buildPortabilityRunner(deps: PortabilityRunnerComposeDeps): Port
           signal,
           personaCollisions,
         }),
-      bundle: (args) => runBundleImport({ ...args, registry: portability, extractArchive: extractZip }),
+      bundle: (args) => runBundleImport({ ...args, registry: portability, extractArchive: extractZip, logger: deps.logger }),
       staged: async ({ stagedPath, digest, ...args }) =>
-        importStagedArchive({ ...args, registry: portability, staged: stageDirectory(stagedPath, await readStagedManifest(stagedPath, digest)) }),
+        importStagedArchive({
+          ...args,
+          registry: portability,
+          staged: stageDirectory(stagedPath, await readStagedManifest(stagedPath, digest)),
+          logger: deps.logger,
+        }),
       writeReport: (markdown, generatedAt) => writeImportReportFile(markdown, generatedAt, deps.importReportsDir),
       settleStats: settleImportStats,
       settleMemory: settleImportMemory,

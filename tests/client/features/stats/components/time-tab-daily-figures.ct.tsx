@@ -33,6 +33,17 @@ const LATER_ESTIMATED_USD = 0.55;
 
 test.use({ hasTouch: false, isMobile: false, viewport: { width: 1440, height: 900 } });
 
+// The Time tab sits under the page's one h1, so its sections are h2: an h3 straight under the h1 skips a level.
+test("the Time tab's sections head the outline one level below the page title", async ({ mount, page }) => {
+  await using room = await meteredRoom();
+  await room.reply("reported", FIRST);
+  await routeTrpc(page, serveCorpusProcedures(room.caller, SERVED));
+  const component = await mount<typeof ApproximateDatesStory>(STORY, { view: "time" });
+
+  await expect(component.getByRole("heading", { level: 2 }).first()).toBeVisible();
+  await expect(component.getByRole("heading", { level: 3 })).toHaveCount(0);
+});
+
 for (const estimated of [true, false]) {
   test(`the Time tab draws each day's input, output and cost, ${estimated ? "marking only the estimated day" : "marking no day"}`, async ({ mount, page }) => {
     await using room = await meteredRoom();

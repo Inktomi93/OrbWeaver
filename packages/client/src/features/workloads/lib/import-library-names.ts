@@ -2,6 +2,7 @@
 // component graph.
 
 import type { ImportFieldNote, ImportReuse, ProfileZipRefusal } from "@orb/contracts/import";
+import type { VersionedLeafFallback } from "@orb/contracts/versioned-config";
 
 /** The folder picker's visible trigger. */
 export const IMPORT_FOLDER_NAME = "Import a folder…";
@@ -141,6 +142,9 @@ export const IMPORT_ZIP_REFUSAL: Record<ProfileZipRefusal, string> = {
   "too-large": "This zip, or a file in it, is over the import's size limit. Import the folder itself, which is sent in parts.",
   layout: "This zip holds no SillyTavern profile. Zip the SillyTavern user folder, usually data/default-user.",
   "case-twins": "Two files in this zip differ only in letter case, and a Windows or macOS folder holds them as one. Rename one and zip the folder again.",
+  "newer-backup": "This backup was made by a newer version of Orbweaver. Update this install, then restore it.",
+  "unmarked-backup":
+    "This zip could be an older Orbweaver backup or part of a SillyTavern folder, so nothing was imported. For a backup, download a new one from the install that made it. For SillyTavern, zip the whole user folder, usually data/default-user.",
 };
 
 /** The words of a plan note that counts the files a folder import leaves behind. */
@@ -161,3 +165,18 @@ export const COLLISION_KEEP_ALL_NAME = "Keep all";
 /** The titles of a persona collision's two answers. */
 export const COLLISION_MERGE_TITLE = "Merge into your existing persona";
 export const COLLISION_KEEP_BOTH_TITLE = "Keep both";
+
+/** The heading over the settings a restored backup carried that did not land as written. */
+export const IMPORT_SETTING_NOTES_NAME = "Settings not restored as written";
+
+/** What took the place of a setting the backup carried and the app could not read, keyed by the outcome the server reports. */
+export const IMPORT_SETTING_NOTE_WORDS: Readonly<Record<VersionedLeafFallback, string>> = {
+  kept: "the backup's value was not valid, so your current value was kept",
+  default: "the backup's value was not valid, so the setting uses its default",
+  "left-out": "an entry in the backup's list was not valid, so it was left out and the rest was restored",
+};
+
+/** One restored-settings note as a line: the setting's name, then what happened to it. */
+export function importSettingNoteLine(label: string, outcome: VersionedLeafFallback): string {
+  return `${label}: ${IMPORT_SETTING_NOTE_WORDS[outcome]}`;
+}

@@ -21,6 +21,7 @@ import {
   DECLARED_FACTS_LABEL,
   ENDPOINT_QUIRKS_LABEL,
   FACT_CHOOSE_PLACEHOLDER,
+  FACT_NAMES,
   factGoToName,
   factOverrideName,
   factSaveName,
@@ -74,6 +75,12 @@ type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
 const rowAt = (page: Page, path: string): Locator => page.locator(`[data-fact="${path}"]`);
+// Whole row inside the visible viewport: a row can hold focus while the pane's scroll leaves it off screen.
+const inViewport = (row: Locator): Promise<boolean> =>
+  row.evaluate((element) => {
+    const { top, bottom } = element.getBoundingClientRect();
+    return top >= 0 && bottom <= window.innerHeight;
+  });
 const overrideOf = (row: Locator): Locator => row.getByRole("button", { name: namePrefix(factOverrideName("")) });
 const saveOf = (row: Locator): Locator => row.getByRole("button", { name: namePrefix(factSaveName("")) });
 
@@ -320,9 +327,15 @@ test("the antislop row's pointer to the phrase form row moves focus there, and t
   const phraseForm = rowAt(page, PHRASE_FORM_ROW);
   await expect(phraseForm).not.toBeFocused();
   const pointer = rowAt(page, ANTISLOP_ROW).getByRole("button", { name: factGoToName(BANNED_PHRASES_FORM_NAME), exact: true });
+  // The explain block loads above the Advanced rows and pushes them down, so the scroll is judged once its last row has landed.
+  await expect(page.locator('[data-slot="connection-explain-row"]').filter({ hasText: FACT_NAMES.tokenCounts })).toBeVisible();
   await pointer.focus();
+  // Landing on the row is a scroll as well as a focus move: with the pane back at the top the row is off screen, and the key press brings it in.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  expect(await inViewport(phraseForm)).toBe(false);
   await pointer.press("Enter");
   await expect(phraseForm).toBeFocused();
+  await expect.poll(() => inViewport(phraseForm)).toBe(true);
   await expect(phraseForm.getByText(BANNED_PHRASES_FORM_NEEDS, { exact: true })).toContainText(ANTISLOP_NAME);
 });
 

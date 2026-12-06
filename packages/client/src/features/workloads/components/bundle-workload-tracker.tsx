@@ -23,6 +23,7 @@ import type { WorkloadSubscriptionHandlers } from "../hooks/use-workload-subscri
 import { useWorkloadSubscription } from "../hooks/use-workload-subscription.ts";
 import type { BundleCounts } from "../lib/portability-model.ts";
 import { asBundleCounts, asImportPreview } from "../lib/portability-model.ts";
+import { friendlyWorkloadError } from "../lib/workloads-failure-copy.ts";
 import { toProgressView } from "../lib/workloads-model.ts";
 
 export interface BundleWorkloadTrackerProps {
@@ -36,6 +37,11 @@ export interface BundleWorkloadTrackerProps {
 /** The message a failed row shows when the server stored no reason. */
 const UNEXPLAINED_FAILURE = "The import failed. Check the Jobs pane for its status.";
 const CANCELLED_MESSAGE = "The import was cancelled.";
+
+/** What a failed run says: the words for a failure the client knows, else the stored reason, else the fallback. */
+function failureLine(error: string | null): string {
+  return error === null ? UNEXPLAINED_FAILURE : (friendlyWorkloadError(error) ?? error);
+}
 
 /** Tail the import workload; forward progress, and resolve on the terminal event. Renders nothing. */
 export function BundleWorkloadTracker({ workloadId, onProgress, onSucceeded, onFailed }: BundleWorkloadTrackerProps): null {
@@ -92,7 +98,7 @@ export function BundleWorkloadTracker({ workloadId, onProgress, onSucceeded, onF
       return;
     }
     if (row.status === "failed" || row.status === "worker_died") {
-      onFailed(row.error ?? UNEXPLAINED_FAILURE);
+      onFailed(failureLine(row.error));
       return;
     }
     if (row.status === "cancelled") {
@@ -142,7 +148,7 @@ export function BundleWorkloadTracker({ workloadId, onProgress, onSucceeded, onF
       if (event.type === "succeeded") {
         onSucceeded(asBundleCounts(event.result), asImportPreview(event.result));
       } else if (event.type === "failed") {
-        onFailed(event.error.message);
+        onFailed(failureLine(event.error.message));
       } else if (event.type === "cancelled") {
         onFailed(CANCELLED_MESSAGE);
       }

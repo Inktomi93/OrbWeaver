@@ -26,6 +26,7 @@ test("card summaries retain success notes, omit empty or legacy notes, and keep 
     merged: 0,
     failed: 1,
     notes: [],
+    settingNotes: [],
     memoryScope: null,
     outcomes: [
       { path: "created.png", ok: true, detail: "Character card", notes: ["Regex kept"] },

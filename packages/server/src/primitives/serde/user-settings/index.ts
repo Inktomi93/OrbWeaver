@@ -27,7 +27,8 @@
 // gate. A file written before the stamp says version 1 and carries no settings version; its payload is read as the last
 // settings version before the stamp.
 
-import type { PortableParse } from "@orb/contracts/portability";
+import { importNoteLine } from "@orb/contracts/import";
+import type { PortableParse, SettingNote } from "@orb/contracts/portability";
 import { USER_SETTINGS_SCHEMA_KIND } from "@orb/contracts/portability";
 import type { UserSettings, UserSettingsSection } from "@orb/contracts/settings";
 import { USER_SETTINGS_SCHEMA_VERSION, userSettingsConfig } from "@orb/contracts/settings";
@@ -92,6 +93,13 @@ interface BackupFile {
 }
 
 const SETTINGS_FIELD = "settings";
+/** What a rejected setting's note names its path below: the rest of `field` is the path in the settings blob. */
+export const SETTINGS_NOTE_PREFIX = `${SETTINGS_FIELD}.`;
+
+/** One rejected setting as a line of text, for a door with no label registry (a run's progress stream). */
+export function settingNoteLine({ path, outcome }: SettingNote): string {
+  return importNoteLine({ field: `${SETTINGS_NOTE_PREFIX}${path}`, reason: REJECTED_LEAF[outcome] });
+}
 const REJECTED_LEAF: Record<VersionedLeafFallback, string> = {
   kept: "the file's value for this setting is not valid, so it was skipped and your current value was kept",
   default: "the file's value for this setting is not valid, so it was skipped and the setting uses its default",
@@ -118,7 +126,7 @@ function takeShareSafe({ settings: raw, settingsVersion }: BackupFile, kept: Par
   }
   const notes = read.dropped
     .filter(({ path }) => carried.some((ns) => path === ns || path.startsWith(`${ns}.`)))
-    .map(({ path, fallback }) => ({ field: `${SETTINGS_FIELD}.${path}`, reason: REJECTED_LEAF[fallback] }));
+    .map(({ path, fallback }) => ({ field: `${SETTINGS_NOTE_PREFIX}${path}`, reason: REJECTED_LEAF[fallback], fallback }));
   return { ok: true, value: settings, notes };
 }
 

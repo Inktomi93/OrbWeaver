@@ -10,7 +10,13 @@ import { RETRY_NAME } from "@orb/client/lib";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/identity";
 import type { ProfileZipRefusal } from "@orb/contracts/import";
 import { profileZipRefusalSchema } from "@orb/contracts/import";
-import { PORTABILITY_ROUTES } from "@orb/contracts/portability";
+import {
+  PORTABILITY_ROUTES,
+  PORTABLE_BACKUP_FORMAT,
+  PORTABLE_BACKUP_FORMAT_FILE,
+  PORTABLE_BACKUP_FORMAT_VERSION,
+  PORTABLE_DIRECTORIES,
+} from "@orb/contracts/portability";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { routeAuthConfig, routeOrbSocket, routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
@@ -58,6 +64,14 @@ const ZIP_CASES: Record<ProfileZipRefusal, ZipCase> = {
   unsafe: { bytes: "bytes the scripted door calls unsafe", scriptedStatus: HTTP_STATUS.badRequest },
   "too-large": { bytes: "bytes the scripted door calls too large", scriptedStatus: HTTP_STATUS.contentTooLarge },
   "case-twins": { bytes: "bytes the scripted door calls case twins", scriptedStatus: HTTP_STATUS.badRequest },
+  "newer-backup": {
+    bytes: zipSync({
+      [PORTABLE_BACKUP_FORMAT_FILE]: new TextEncoder().encode(JSON.stringify({ ...PORTABLE_BACKUP_FORMAT, version: PORTABLE_BACKUP_FORMAT_VERSION + 1 })),
+      [`${PORTABLE_DIRECTORIES.regex}tidy.json`]: new TextEncoder().encode("{}"),
+    }),
+  },
+  // A characters-only backup made before backups carried a format file reads as a SillyTavern characters folder too.
+  "unmarked-backup": { bytes: zipSync({ [`${PORTABLE_DIRECTORIES.character}keeper.png`]: new TextEncoder().encode("card bytes") }) },
 };
 
 interface DoorCounts {
