@@ -22,7 +22,7 @@ The screen should show what the next turn can carry on this route, from the same
 
 ## Done when
 
-A control the route cannot carry is omitted from every tab, never disabled or marked (D68, `.claude/rules/ui-and-client.md` "Empty, disabled and degraded states"), and the omission follows the composed plan and the control registry, with a CT case for a vLLM row that carries its own-server samplers on chat-completions and a hosted route that refuses them; a new axis, registry entry or reason code without a client case fails `tsc`; no client file re-derives carriage from capability ranges.
+A control the connection cannot carry on any offered route is omitted from every tab, never disabled or marked (D68, `.claude/rules/ui-and-client.md` "Empty, disabled and degraded states"); on an `auto` connection a control shows when any offered route carries it, because the selector sends the turn to that route (owner ruling, deja:46c4a72e-b143-4127-90fd-269d7193fc55), with a case for DeepSeek's reasoning seed carried only by its `/beta` chat route; the omission follows the composed plan (`presetAxesOf`) and the control registry, with a CT case for a vLLM row that carries its own-server samplers on chat-completions and a hosted route that refuses them; a new axis, registry entry or reason code without a client case fails `tsc`; no client file re-derives carriage from capability ranges.
 
 ## Evidence
 
