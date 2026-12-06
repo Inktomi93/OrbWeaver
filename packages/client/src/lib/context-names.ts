@@ -6,6 +6,9 @@ import type { TokenCountMechanism } from "@orb/kit/tokens";
 /** The preset knob that sets how much context a chat runs. Every sentence that names it reads this. */
 export const MAX_CONTEXT_NAME = "Max context tokens";
 
+/** The preset knob that caps a reply. Every sentence that names it reads this. */
+export const MAX_OUTPUT_NAME = "Max output tokens";
+
 /** What each way of counting tokens is called, said where a count is shown. Total over the mechanisms, so a new one fails
  *  `tsc` until it has words. A tokenizer measures only the history; the system prompt and every other source stay estimates. */
 interface TokenCountWords {

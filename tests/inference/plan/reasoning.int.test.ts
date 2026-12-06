@@ -253,11 +253,11 @@ const SPELLING_CASES: { readonly [C in ReasoningChannel]: (root: Root) => Promis
       trait: "off",
       option: { spelling: { thinkingConfig: { thinkingBudget: 0 } } },
     });
-    // An effort above Gemini's levels sends `high` and says so; the SDK refuses any other word before the request leaves.
+    // An effort with no Google word sends the nearest level and says so; the SDK refuses any other word before the request leaves.
     const wide = await planRoute(root, { providerId: "google", capability: { reasoning: { ...EFFORT_REASONING, effortLevels: ["low", "high", "max"] } } });
     const max = first("google-generative-ai", wide, { effort: "max" });
-    expect(max.option.spelling).toEqual({ channel: "google-thinking-config", thinkingConfig: { includeThoughts: true, thinkingLevel: "high" } });
-    expect(max.warnings).toEqual([{ code: WARNING_CODE.effortDropped, message: expect.stringContaining(`"max" sent as "high"`) }]);
+    expect(max.option.spelling).toEqual({ channel: "google-thinking-config", thinkingConfig: { includeThoughts: true, thinkingLevel: "xhigh" } });
+    expect(max.warnings).toEqual([{ code: WARNING_CODE.effortDropped, message: expect.stringContaining(`"max" sent as "xhigh"`) }]);
     expect(first("google-generative-ai", wide, { effort: "high" })).toMatchObject({
       option: { spelling: { thinkingConfig: { thinkingLevel: "high" } } },
       warnings: [],

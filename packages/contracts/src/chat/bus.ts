@@ -233,6 +233,7 @@ export const PROVIDER_ADJUSTMENT_KINDS = [
   WARNING_CODE.dynamicContextDemoted,
   WARNING_CODE.reasoningMandatoryClamp,
   WARNING_CODE.reasoningBudgetClamped,
+  WARNING_CODE.effortMayFillOutputCap,
   WARNING_CODE.contextWindowClamped,
   WARNING_CODE.toolResultErrorDropped,
   WARNING_CODE.reasoningDroppedForPrefill,

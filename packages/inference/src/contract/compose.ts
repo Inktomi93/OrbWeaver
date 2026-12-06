@@ -111,14 +111,15 @@ interface AnthropicReasoningSpelling {
 /** The thinking levels `@ai-sdk/google` takes. */
 export type GoogleThinkingLevel = NonNullable<NonNullable<GoogleLanguageModelOptions["thinkingConfig"]>["thinkingLevel"]>;
 
-/** Each effort word as the Google level it sends: the words above `high` send `high`. */
+/** Each effort word as the Google level it sends: `max` has no Google word and sends `xhigh`. Which levels a model takes
+ *  is its capability row's `effortLevels`; the planner drops an unlisted level before this table is read. */
 export const GOOGLE_THINKING_LEVEL = {
   minimal: "minimal",
   low: "low",
   medium: "medium",
   high: "high",
-  xhigh: "high",
-  max: "high",
+  xhigh: "xhigh",
+  max: "xhigh",
 } as const satisfies Readonly<Record<EffortLevel, GoogleThinkingLevel>>;
 
 /** Google's `thinkingConfig`. */

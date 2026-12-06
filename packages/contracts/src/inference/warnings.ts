@@ -39,6 +39,9 @@ export const WARNING_CODE = {
   // A budget-mode reasoning budget was clamped DOWN to leave visible-output headroom below the resolved
   // `maxOutputTokens` (the budget counts against the output cap on Anthropic/OR-responses).
   reasoningBudgetClamped: "reasoning_budget_clamped",
+  // The turn picked an effort above `high` on a model whose reply cap also holds its thinking, and the cap is below
+  // what that effort can think: the pick rides unchanged, and the reply may end empty at the cap.
+  effortMayFillOutputCap: "effort_may_fill_output_cap",
   // A connection's `extras` key was DROPPED: the openrouter transport takes no extras beyond its modelled
   // ones, and on openai-compatible a belt-owned key is dropped (any other key merges over the computed body).
   // Carries `key`. Emitted at AUTHORING time by the Extras editor too.

@@ -333,6 +333,24 @@ export const googleRows = [
     },
   },
   {
+    match: { model: "^(models/)?gemini-4(?!.*(image|transcribe|tts|live))", provider: "custom-openai" },
+    generation: { reasoning: { mode: "effort", enabled: true, mandatory: true, effortLevels: ["low", "medium", "high"], replay: "none" } },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-06",
+      cite: "ai.google.dev/gemini-api/docs/openai 'Thinking': reasoning_effort maps to thinking_level on Gemini 4; none disables thinking on 2.5 only. docs/law/google-gemini-api-surface.md probe: MINIMAL answers 400 on every Gemini 4",
+    },
+  },
+  {
+    match: { model: "^(models/)?gemini-4-(neon|hydrogen)(?!.*(image|transcribe|tts|live))", provider: "custom-openai" },
+    generation: { reasoning: { effortLevels: ["low", "medium", "high", "xhigh"] } },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-06",
+      cite: "ai.google.dev/gemini-api/docs/openai 'Thinking': xhigh maps to xhigh on gemini-4-neon and gemini-4-hydrogen only",
+    },
+  },
+  {
     match: { model: "^(google/|models/)?gemini-embedding-001$" },
     kind: "embedding",
     embedding: { dims: 3072, mrl: true, maxInputTokens: 2048, input: ["text"], output: ["vector"], instructionAware: false, retrievalTaskType: true },
@@ -369,6 +387,28 @@ export const googleRows = [
     match: { model: "^(google/|models/)?gemini-3(?!.*-image)", wire: "google-generative-ai" },
     generation: { reasoning: { mode: "effort", effortLevels: ["minimal", "low", "medium", "high"], replay: "signed" } },
     evidence: { tier: "curated", dated: "2026-09-30", cite: "https://ai.google.dev/gemini-api/docs/thinking: native Gemini 3 thinkingLevel" },
+  },
+  // Gemini 4 thinks on every turn and answers 400 to a level it lacks, so each model's levels are stated here. A turn
+  // with no pick still names the default level, so `includeThoughts` rides and the thought summary shows.
+  {
+    match: { model: "^(google/|models/)?gemini-4(?!.*(image|transcribe|tts|live))", wire: "google-generative-ai" },
+    generation: {
+      reasoning: { mode: "effort", enabled: true, mandatory: true, effortLevels: ["low", "medium", "high"], defaultEffort: "medium", replay: "signed" },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-06",
+      cite: "https://ai.google.dev/gemini-api/docs/thinking: thinkingLevel is required for Gemini 4, thinking cannot be turned off, minimal is unsupported; gemini-4-carbon levels low, medium, high (default medium). docs/law/google-gemini-api-surface.md probe: MINIMAL and Carbon XHIGH answer 400",
+    },
+  },
+  {
+    match: { model: "^(google/|models/)?gemini-4-(neon|hydrogen)(?!.*(image|transcribe|tts|live))", wire: "google-generative-ai" },
+    generation: { reasoning: { effortLevels: ["low", "medium", "high", "xhigh"], defaultEffort: "high" } },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-06",
+      cite: "https://ai.google.dev/gemini-api/docs/models/gemini-4-neon and /gemini-4-hydrogen: levels low, medium, high, xhigh (default high). docs/law/google-gemini-api-surface.md probe: both take XHIGH",
+    },
   },
   {
     match: { model: "^(google/|models/)?gemini-3(?!.*-image)" },
