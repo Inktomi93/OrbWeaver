@@ -214,6 +214,31 @@ test("a retired spend row stored before the estimated flag existed still leaves 
   expect(rebuilt).toEqual(live);
 });
 
+test("a timeline and model row the re-seat recreates states its estimated share, so a priced turn after it matches a rebuild", async () => {
+  await using h = await textRoom(["The unpriced answer.", "The priced answer."]);
+  const [only] = h.characters;
+  if (only === undefined) {
+    throw new Error("the room seated no character");
+  }
+  h.root.clock.advance(STEP_MS);
+  expect((await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "Speak." })).aborted).toBe(false);
+  await h.root.settleBackground();
+  h.root.clock.advance(STEP_MS);
+  await h.root.services.character.remove({ principal: h.owner, characterId: only.id });
+  const heir = await reseat(h, "heir");
+  await bindPricedConnection(h);
+  h.root.clock.advance(STEP_MS);
+  expect((await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "Speak again." })).aborted).toBe(false);
+  await h.root.settleBackground();
+
+  const [live, rebuilt] = await liveThenRebuiltTwice(h, [heir]);
+  // The priced turn's whole cost is estimated on every grain, on rows the re-seat recreated.
+  expect(live.overview?.estimatedCostUsd).toBeCloseTo(TURN_USD, 12);
+  expect(live.models.map((row) => row.estimatedCostUsd)).toEqual([expect.closeTo(TURN_USD, 12)]);
+  expect(live.timeline.map((bucket) => bucket.estimatedCostUsd).filter((share) => share !== 0)).toEqual([expect.closeTo(TURN_USD, 12)]);
+  expect(rebuilt).toEqual(live);
+});
+
 test("re-seating an emptied room stamps the timeline and model rows it recreates with the clock at the seat", async () => {
   await using h = await textRoom(["The only answer."]);
   const [only] = h.characters;

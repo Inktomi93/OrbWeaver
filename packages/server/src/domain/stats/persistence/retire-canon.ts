@@ -324,6 +324,9 @@ function appendAdmission(batch: BatchStmt[], db: Db, plan: OwnerRetirement, mint
           id: idSource.typeId(ID_PREFIX.dailyStat),
           ownerId,
           bucketStart,
+          // A row is deleted only at zero spend, so the one recreated here holds a known zero share, never NULL: the column
+          // has no default, and NULL reads as a share the row predates.
+          estimatedCostUsd: 0,
           ...(bucket === undefined ? {} : admittedValues(bucket, BUCKET_GRAIN)),
           chatsCreated,
           computedAt: at,
@@ -348,6 +351,7 @@ function appendAdmission(batch: BatchStmt[], db: Db, plan: OwnerRetirement, mint
             ownerId,
             model: entry.model,
             provider: entry.provider ?? MODEL_PROVIDER_UNKNOWN,
+            estimatedCostUsd: 0,
             ...admittedValues(entry.acc, MODEL_GRAIN),
             computedAt: at,
           })
