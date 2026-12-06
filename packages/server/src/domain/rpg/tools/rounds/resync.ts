@@ -18,8 +18,16 @@ import { buildActorRefIndex, extractionToStateDelta } from "../apply.ts";
 import { createExtractionMints } from "../mints.ts";
 import { stateRoundRequestText } from "./delivery.ts";
 import { buildExtractionUserPrompt, extractionSystem, resolveExtractionRefs, toolRoundSystem } from "./prompts.ts";
-import { extractStructured, roomWindowed, withGenerationObservation } from "./round-connection.ts";
-import { logExtractionOutcome, logStrippedKeys, logStructuredFallback, logToolRoundUsage, safeJson, warnIfStructuredUnavailable } from "./round-log.ts";
+import { extractStructured, roomWindowed, stateRoundIntent, withGenerationObservation } from "./round-connection.ts";
+import {
+  logExtractionOutcome,
+  logStrippedKeys,
+  logStructuredFallback,
+  logToolRoundUsage,
+  safeJson,
+  truncatedRoundFailure,
+  warnIfStructuredUnavailable,
+} from "./round-log.ts";
 import { foldRoundCalls, requestStructuredCalls, STRUCTURED_ROUND_VEHICLE, structuredRound, structuredShapes } from "./structured.ts";
 
 // ══════════════════════════════════════════════════════════════════════════════════════════════════
@@ -107,11 +115,16 @@ async function resyncViaToolRound(
         systemPrompt: toolRoundSystem(inputs),
         history: [{ role: "user", content: [{ type: "text", text: userPrompt }] }],
         tools,
+        params: await stateRoundIntent(deps, chatId),
         signal: args.signal,
       }),
     );
     logToolRoundUsage({ logger: deps.logger, chatId, api: conn.api, pass: "resync", result });
     calls = result.toolCalls ?? [];
+    const truncated = truncatedRoundFailure({ logger: deps.logger, chatId, model: conn.model, api: conn.api, pass: "resync", result });
+    if (truncated !== null) {
+      return { ok: false, reason: `${RESYNC_FAILED_REASON} ${errorMessage(truncated)}` };
+    }
   } catch (err) {
     if (err instanceof GenerationObservationPersistenceError) {
       throw err;

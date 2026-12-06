@@ -63,11 +63,13 @@ test("a capability refuses another kind's payload", () => {
   expect(capabilitySchema.parse({ kind: "embedding", embedding: EMBEDDING_FLOOR })).toEqual({ kind: "embedding", embedding: EMBEDDING_FLOOR });
 });
 
-// 4647: a generation row may declare only what a request path carries; audio and file are not among them.
+// 4647: a generation row may declare only what a request path carries. Audio and file attachments are carried (4114);
+// `vector` is an embedding output that no chat turn can send.
 test("generation input refuses a modality no turn routes, and a stored guess list states nothing", () => {
   for (const modality of ["audio", "file"]) {
-    expect(generationCapabilitySchema.safeParse({ ...GENERATION_FLOOR, input: ["text", modality] }).success).toBe(false);
+    expect(generationCapabilitySchema.safeParse({ ...GENERATION_FLOOR, input: ["text", modality] }).success).toBe(true);
   }
+  expect(generationCapabilitySchema.safeParse({ ...GENERATION_FLOOR, input: ["text", "vector"] }).success).toBe(false);
   // A row stored before the marks died may hold the old per-member guess list; the block reads it as no key at all,
   // because a member's guess now lives on its own fact.
   const parsed = generationCapabilitySchema.parse({ ...GENERATION_FLOOR, input: ["text", "image"], modalitiesEstimated: ["image"] });

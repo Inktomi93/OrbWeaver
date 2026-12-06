@@ -864,4 +864,16 @@ export const anthropicRows = [
       },
     }),
   ),
+  // Neither the Messages API nor the Agent SDK returns token logprobs, on any Claude model.
+  ...(["anthropic", "claude-sub", "claude-api"] as const).map(
+    (provider): CapabilityOverrideInput => ({
+      match: { model: ".*", provider },
+      generation: { logprobs: null },
+      evidence: {
+        tier: "curated",
+        dated: "2026-12-06",
+        cite: "https://platform.claude.com/docs/en/api/messages/create (docs/law/anthropic-api-surface.md, Request fields): the POST /v1/messages body has no logprobs field; the Agent SDK drives the same API and its query options name none",
+      },
+    }),
+  ),
 ] as const satisfies readonly CapabilityOverrideInput[];

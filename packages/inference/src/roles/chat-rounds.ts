@@ -10,6 +10,7 @@ import type { ProviderExecutor } from "../contract/backend.ts";
 import type { ChatRequest, ChatTool, ForcedToolRoundInput, StructuredChatInput } from "../contract/chat.ts";
 import { ProviderError } from "../contract/errors.ts";
 import type { Resolved } from "../contract/resolved.ts";
+import { statedOnConnection } from "../contract/resolved.ts";
 import { planStructuredFor } from "../plan/structured.ts";
 import { structuredTargetOf } from "../plan/target.ts";
 import { planTools } from "../plan/tools.ts";
@@ -55,6 +56,7 @@ function probeForcedRound(connection: Resolved<"chat">, tools: readonly ChatTool
         systemPrompt: "",
         history: [{ role: "user", content: [{ type: "text", text: "" }] }],
         tools,
+        params: {},
         signal: new AbortController().signal,
       });
 }
@@ -92,14 +94,15 @@ export function carriesStructured(connection: Resolved, { withheld = [] }: { rea
   return structuredTargetOf(connection).vehicles.some((vehicle) => !withheld.includes(vehicle));
 }
 
-/** The arm of `api` that carries a forced round: the tools under the forced choice, with no params of its own. */
+/** The arm of `api` that carries a forced round: the tools under the forced choice, with the caller's params. */
 function forcedRoundRequest(api: HistoryApi, input: Omit<ForcedToolRoundInput, "chatId"> & { readonly chatId?: ChatId | undefined }): ChatRequest {
   return {
     api,
     onObservedResult: input.onObservedResult,
     chatId: input.chatId,
     connection: input.connection,
-    params: {},
+    // A value no offered route's model takes never reaches the round (D68).
+    params: statedOnConnection(input.params, input.connection),
     systemPrompt: { static: input.systemPrompt, dynamic: "" },
     history: input.history,
     tools: input.tools,
@@ -125,7 +128,7 @@ export async function runStructuredChat(executor: Pick<ProviderExecutor, "runCha
     sideGenChatRequest({
       connection: input.connection,
       item: { systemPrompt: input.systemPrompt, userPrompt: input.userPrompt },
-      params: {},
+      params: input.params,
       responseFormat: input.responseFormat,
       withheld: input.withheld,
       chatId: input.chatId,

@@ -4,7 +4,7 @@
 // Without a row here a router's turns fall to the floor's empty set and every sampler is dropped. Each knob is one the
 // provider's page names; a span the page does not state is the slider span the other curated rows use. Both routers
 // forward a sampler to the model they route to, so whether the model honours it is the upstream model's, not the
-// router's.
+// router's. The last rows state the token logprobs neither router returns.
 
 import type { CapabilityOverrideInput, Range, SamplingCapability } from "@orb/contracts/inference";
 
@@ -62,6 +62,25 @@ export const hostedRouterRows = [
       tier: "curated",
       dated: DATED,
       cite: "docs.literouter.com/making-requests, Request body: temperature, 0-2, optional (default 1)",
+    },
+  },
+  // Both routers take `logprobs` and `top_logprobs` without an error and return no token scores, whatever the model.
+  {
+    match: { model: ANY_MODEL, provider: "nanogpt" },
+    generation: { logprobs: null },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-06",
+      cite: "docs.nano-gpt.com chat-completion names logprobs (boolean or integer); live 2026-12-06 logprobs true, top_logprobs 2 on meta-llama/llama-3.1-8b-instruct, openai/gpt-4.1-mini, deepseek-chat and deepseek/deepseek-v4-flash: 200 with no logprobs, streamed and not",
+    },
+  },
+  {
+    match: { model: ANY_MODEL, provider: "literouter" },
+    generation: { logprobs: null },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-06",
+      cite: "docs.literouter.com/making-requests names no logprobs field; live 2026-12-06 logprobs true, top_logprobs 2 on gpt-4o-mini:full-context, deepseek-v3.2, deepseek-v4-flash and deepseek-v4-flash-0731 (the last two list logprobs in their model rows): 200 with no logprobs, streamed and not",
     },
   },
 ] as const satisfies readonly CapabilityOverrideInput[];

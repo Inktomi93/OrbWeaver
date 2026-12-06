@@ -280,6 +280,15 @@ function withReasoningOrigin(part: ChatReasoningPart, origin: ReasoningItemOrigi
   return part.meta?.openai === undefined ? part : { ...part, meta: { ...part.meta, openai: { ...part.meta.openai, origin } } };
 }
 
+// What the reply carried beside its text, each absent when the turn produced none: the inline pictures and the token
+// logprobs.
+function replyOutputsOf(drain: StreamDrain, ctx: ResultContext): Pick<ChatResult, "images" | "logprobs"> {
+  return {
+    ...(drain.images.length > 0 ? { images: drain.images } : {}),
+    ...(ctx.logprobs === undefined ? {} : { logprobs: ctx.logprobs }),
+  };
+}
+
 export function toChatResult(drain: StreamDrain, ctx: ResultContext): ChatResult {
   const origin = routeOriginOf(ctx.route);
   const reasoningOrigin = reasoningItemOriginOf(ctx.route, ctx.connectionId);
@@ -330,7 +339,7 @@ export function toChatResult(drain: StreamDrain, ctx: ResultContext): ChatResult
     usage: { ...core, ...costOf(core, ctx), ...(ctx.responseCache === undefined ? {} : { responseCache: ctx.responseCache }) },
     ...(providerMetadata !== undefined ? { providerMetadata } : {}),
     systemFingerprint: systemFingerprintOf(vendorBag),
-    ...(drain.images.length > 0 ? { images: drain.images } : {}),
+    ...replyOutputsOf(drain, ctx),
     events: warningEvents(ctx.warnings, ctx.now),
     rateLimit: ctx.rateLimit,
     requestIds: ctx.requestIds,
