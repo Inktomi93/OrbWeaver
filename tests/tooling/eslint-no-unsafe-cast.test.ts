@@ -30,7 +30,12 @@ const KIT_SOURCE = [
   "}",
 ].join("\n");
 
-const CONTRACT_SOURCE = "export interface ProbeView { readonly id: string; readonly name: string }";
+const CONTRACT_SOURCE = [
+  "export interface ProbeView { readonly id: string; readonly name: string }",
+  "export type ProbeOp = (id: string) => Promise<ProbeView>;",
+  "export interface ProbeHybrid { (id: string): void; readonly name: string }",
+  "export declare class ProbeClass { readonly id: string }",
+].join("\n");
 const ROWS_SOURCE = "export interface ProbeRow { readonly id: string }";
 const LOCAL_TYPES = [
   "interface SnapshotRow { readonly id: string }",
@@ -44,7 +49,8 @@ const importsFor = (file: string): string => {
     `import type { ProbeId } from "${from(KIT)}";`,
     `import { castId, castId as toId, probeIdOf } from "${from(KIT)}";`,
     `import * as ids from "${from(KIT)}";`,
-    `import type { ProbeView } from "${from(CONTRACT)}";`,
+    `import type { ProbeHybrid, ProbeOp, ProbeView } from "${from(CONTRACT)}";`,
+    `import { ProbeClass } from "${from(CONTRACT)}";`,
     `import type { ProbeRow } from "${from(ROWS)}";`,
     "declare const raw: string;",
     "declare const loose: unknown;",
@@ -181,6 +187,36 @@ test.for([
   {
     name: "a platform global read through Reflect and named as a contract",
     source: 'export const a = Reflect.get(globalThis, "probeGlobal") as ProbeView;',
+    found: "contract, row or branded",
+  },
+  {
+    name: "a platform global read through Reflect and named as a list of rows",
+    source: 'export const a = Reflect.get(globalThis, "probeGlobal") as readonly ProbeRow[];',
+    found: "contract, row or branded",
+  },
+  {
+    name: "a platform global read through Reflect and named as an optional row",
+    source: 'export const a = Reflect.get(globalThis, "probeGlobal") as ProbeRow | undefined;',
+    found: "contract, row or branded",
+  },
+  {
+    name: "a platform global read through Reflect and named as a contract operation",
+    source: 'export const a = Reflect.get(globalThis, "probeGlobal") as ProbeOp;',
+    found: "contract, row or branded",
+  },
+  {
+    name: "a platform global read through Reflect and named as a callable contract with members",
+    source: 'export const a = Reflect.get(globalThis, "probeGlobal") as ProbeHybrid;',
+    found: "contract, row or branded",
+  },
+  {
+    name: "a platform global read through Reflect and named as a contract class",
+    source: 'export const a = Reflect.get(globalThis, "probeGlobal") as typeof ProbeClass;',
+    found: "contract, row or branded",
+  },
+  {
+    name: "a platform global read through Reflect and named as an optional brand",
+    source: 'export const a = Reflect.get(globalThis, "probeGlobal") as ProbeId | undefined;',
     found: "contract, row or branded",
   },
   { name: "the platform's global object double cast to a contract", source: "export const a = globalThis as unknown as ProbeView;", found: "double cast" },
@@ -386,8 +422,12 @@ test("a contracts module names a platform constructor it reads off the global ob
   const file = "packages/contracts/src/plugin/probe-url.ts";
   const ctor = 'export const Url = Reflect.get(globalThis, "ProbeUrl") as new (input: string) => { readonly hostname: string };';
   const view = 'export const view = Reflect.get(globalThis, "probeGlobal") as ProbeView;';
+  // A wire shape the module infers and declares itself, as `z.infer` declares one.
+  const inferred =
+    'type Fields = { readonly id: string };\nexport type ProbeInferred = { readonly [K in keyof Fields]: Fields[K] };\nexport const own = Reflect.get(globalThis, "probeGlobal") as ProbeInferred;';
   expect(lint(scratch, file, ctor)).toEqual([]);
   expect(lint(scratch, file, `${ctor}\n${view}`)).toEqual([expect.stringContaining("contract, row or branded")]);
+  expect(lint(scratch, file, inferred)).toEqual([expect.stringContaining("contract, row or branded")]);
 });
 
 test("a home keeps its one boundary cast and no other in that file", ({ scratch }) => {

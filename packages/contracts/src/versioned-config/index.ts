@@ -46,6 +46,11 @@
 //     documented whole-group self-heal — they are re-enterable admin overrides, and the tradeoff is stated
 //     at each group in `settings/index.ts`.
 //     Scalar `.catch()` leaves are unchanged: self-heal is right for a scalar.
+//
+// A FILE the user hands in (a settings backup) is read per leaf instead (`parseDroppingRejected`): a leaf the schema
+// rejects is dropped so its default applies, and named, and every leaf the schema accepts is kept. Reading such a file
+// through `parse` would answer the whole default for one bad leaf, and the import would write those defaults over every
+// section the file carried.
 
 // Strip mode: these schemas also read stored rows, which can carry keys this release does not declare.
 import { isPlainObject } from "@orb/kit/guards";
@@ -101,6 +106,12 @@ export type VersionedParseOutcome<T> =
   | { readonly intact: true; readonly value: T }
   | { readonly intact: false; readonly value: T; readonly failure: VersionedParseFailure; readonly issue?: VersionedParseIssue };
 
+/** A file read leaf by leaf: the value, and each rejected leaf that was dropped so its default applies. */
+export interface VersionedLeafParse<T> {
+  readonly value: T;
+  readonly dropped: readonly VersionedParseIssue[];
+}
+
 export interface VersionedConfigDef<T> {
   /** Final-version Zod schema. Must accept the output of the last lift. */
   schema: z.ZodType<T>;
@@ -132,6 +143,12 @@ export interface VersionedConfig<T> {
    * checks "row absent?" first and only then asks this.
    */
   parseOutcome: (raw: unknown, storedVersion?: number) => VersionedParseOutcome<T>;
+  /**
+   * Read a file the user hands in, keeping every leaf the schema accepts: each rejected leaf is dropped so its
+   * default applies, and named in `dropped`. `null` when the lifts break the blob's shape or it is from a newer
+   * build, which no leaf-level drop can repair.
+   */
+  parseDroppingRejected: (raw: Readonly<Record<string, unknown>>, version: number) => VersionedLeafParse<T> | null;
 }
 
 const versionProbeSchema = z.object({ schemaVersion: z.int().optional() }).strip();
@@ -191,6 +208,34 @@ export function liftConfigForward(config: Record<string, unknown>, fromVersion: 
   return { config: out, version };
 }
 
+// Drop the deepest part of `path` the blob still holds: the leaf itself, or, when a required leaf is already gone, its
+// nearest present container. An array element is spliced out. Answers the dropped path, or null when the path names
+// nothing the blob holds, so the walk below always shrinks the blob or stops.
+function dropAt(config: Record<string, unknown>, path: readonly PropertyKey[]): readonly PropertyKey[] | null {
+  const at: PropertyKey[] = [];
+  let parent: object | null = null;
+  let key: PropertyKey | null = null;
+  let node: unknown = config;
+  for (const segment of path) {
+    if (!((isPlainObject(node) || Array.isArray(node)) && Object.hasOwn(node, segment))) {
+      break;
+    }
+    parent = node;
+    key = segment;
+    at.push(segment);
+    node = Reflect.get(node, segment);
+  }
+  if (parent === null || key === null) {
+    return null;
+  }
+  if (Array.isArray(parent) && typeof key === "number") {
+    parent.splice(key, 1);
+  } else {
+    Reflect.deleteProperty(parent, key);
+  }
+  return at;
+}
+
 export function defineVersionedConfig<T>(def: VersionedConfigDef<T>): VersionedConfig<T> {
   const degraded = (failure: VersionedParseFailure): VersionedParseOutcome<T> => ({ intact: false, value: def.default, failure });
 
@@ -206,11 +251,34 @@ export function defineVersionedConfig<T>(def: VersionedConfigDef<T>): VersionedC
     return lifted === null ? degraded(VERSIONED_PARSE_FAILURES.liftBrokeShape) : verdictAfterLifts(def, lifted.config, lifted.version);
   };
 
+  const parseDroppingRejected = (raw: Readonly<Record<string, unknown>>, version: number): VersionedLeafParse<T> | null => {
+    const lifted = liftConfigForward(structuredClone({ ...raw }), version, def.lifts);
+    if (lifted === null || lifted.version > def.version) {
+      return null;
+    }
+    const config = lifted.config;
+    const dropped: VersionedParseIssue[] = [];
+    for (let parsed = def.schema.safeParse(config); ; parsed = def.schema.safeParse(config)) {
+      if (parsed.success) {
+        return { value: parsed.data, dropped };
+      }
+      const issues = parsed.error.issues.flatMap((issue) => {
+        const at = dropAt(config, issue.path);
+        return at === null ? [] : [{ path: at.map(String).join("."), message: issue.message }];
+      });
+      if (issues.length === 0) {
+        return null;
+      }
+      dropped.push(...issues.filter((issue) => !dropped.some((held) => held.path === issue.path)));
+    }
+  };
+
   return {
     parse(raw: unknown, storedVersion?: number): T {
       return parseOutcome(raw, storedVersion).value;
     },
     parseOutcome,
+    parseDroppingRejected,
   };
 }
 

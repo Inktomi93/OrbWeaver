@@ -11,7 +11,9 @@
 // defense-in-depth over an already key-free blob.
 //
 // Restore is a per-namespace merge: parse yields only the namespaces the file actually carried, so the
-// import verb never clobbers a namespace the file omitted.
+// import verb never clobbers a namespace the file omitted. The payload is read leaf by leaf
+// (`parseDroppingRejected`): a leaf the schema rejects keeps its default and is named in the parse's notes, and every
+// other leaf lands as the file carries it, so one bad leaf never turns the carried namespaces into defaults.
 //
 // Round-trip drift guard: buildUserSettingsBackup(parseUserSettingsBackup(buildUserSettingsBackup(x)))
 // deep-equals buildUserSettingsBackup(x).
@@ -22,10 +24,11 @@
 // gate. A file written before the stamp says version 1 and carries no settings version; its payload is read as the last
 // settings version before the stamp.
 
+import type { ImportFieldNote } from "@orb/contracts/import";
 import type { PortableParse } from "@orb/contracts/portability";
 import { USER_SETTINGS_SCHEMA_KIND } from "@orb/contracts/portability";
 import type { UserSettings, UserSettingsSection } from "@orb/contracts/settings";
-import { parseUserSettings, USER_SETTINGS_SCHEMA_VERSION } from "@orb/contracts/settings";
+import { USER_SETTINGS_SCHEMA_VERSION, userSettingsConfig } from "@orb/contracts/settings";
 import { isPlainObject } from "@orb/kit/guards";
 import { z } from "zod";
 import { defineJsonObjectSerde } from "#primitives/serde/lib";
@@ -79,29 +82,47 @@ function takeNamespace<K extends ShareSafeSettingsNamespace>(dst: Partial<Pick<P
   dst[key] = healed[key];
 }
 
+// A read backup: the carried share-safe namespaces, and a note for each leaf the file held that the schema refused.
+interface ReadBackup {
+  readonly settings: Partial<PortableUserSettings>;
+  readonly notes: readonly ImportFieldNote[];
+}
+
+const SETTINGS_FIELD = "settings";
+const REJECTED_LEAF = "this value is not valid here, so the setting keeps its default";
+const UNREADABLE_PAYLOAD = "these settings could not be read, so none of them were imported";
+
 /** The fence, applied at the wire boundary: only the allowlisted namespaces the file actually carried
  *  survive; any non-allowlisted key (a crafted `routing`/`credential`) is never read. */
-function takeShareSafe(raw: unknown, settingsVersion: number): Partial<PortableUserSettings> {
+function takeShareSafe(raw: unknown, settingsVersion: number): ReadBackup {
   const rawObj = isPlainObject(raw) ? raw : {};
-  const healed = parseUserSettings(rawObj, settingsVersion);
-  const out: Partial<PortableUserSettings> = {};
+  const read = userSettingsConfig.parseDroppingRejected(rawObj, settingsVersion);
+  if (read === null) {
+    return { settings: {}, notes: [{ field: SETTINGS_FIELD, reason: UNREADABLE_PAYLOAD }] };
+  }
+  const settings: Partial<PortableUserSettings> = {};
+  const carried: string[] = [];
   for (const ns of SHARE_SAFE_SETTINGS_NAMESPACES) {
     if (Object.hasOwn(rawObj, ns)) {
-      takeNamespace(out, healed, ns);
+      takeNamespace(settings, read.value, ns);
+      carried.push(ns);
     }
   }
-  return out;
+  const notes = read.dropped
+    .filter(({ path }) => carried.some((ns) => path === ns || path.startsWith(`${ns}.`)))
+    .map(({ path }) => ({ field: `${SETTINGS_FIELD}.${path}`, reason: REJECTED_LEAF }));
+  return { settings, notes };
 }
 
 // The fence PROJECTION stays outside the spine (it is this family's security property, not a serde
 // mechanic); the spine owns only the envelope, decode, and version gate.
 // The envelope gate has already accepted `schemaVersion` (a positive integer no newer than this build's) before the body
 // parse reads it here.
-const userSettingsSerde = defineJsonObjectSerde<Partial<PortableUserSettings>, { readonly schemaVersion: number; readonly settings: unknown }>({
+const userSettingsSerde = defineJsonObjectSerde<ReadBackup, { readonly schemaVersion: number; readonly settings: unknown }>({
   schemaKind: USER_SETTINGS_SCHEMA_KIND,
   schemaVersion: USER_SETTINGS_SCHEMA_VERSION,
   bodySchema: z.object({ schemaVersion: z.int().positive(), settings: z.unknown() }).strip(),
-  toWire: (safe) => {
+  toWire: ({ settings: safe }) => {
     const settings: Record<string, unknown> = {};
     for (const ns of SHARE_SAFE_SETTINGS_NAMESPACES) {
       const value = safe[ns];
@@ -118,11 +139,12 @@ const userSettingsSerde = defineJsonObjectSerde<Partial<PortableUserSettings>, {
  *  inverse of `parseUserSettingsBackup`). Emits only the present allowlisted namespaces, in allowlist
  *  order. */
 export function buildUserSettingsBackup(safe: Partial<PortableUserSettings>): Uint8Array {
-  return userSettingsSerde.build(safe);
+  return userSettingsSerde.build({ settings: safe, notes: [] });
 }
 
 /** Parse orb-native user-settings-backup JSON bytes to a `Partial<PortableUserSettings>`, or the typed
  *  reason they were refused. */
 export function parseUserSettingsBackup(bytes: Uint8Array): PortableParse<Partial<PortableUserSettings>> {
-  return userSettingsSerde.parse(bytes);
+  const parsed = userSettingsSerde.parse(bytes);
+  return parsed.ok ? { ok: true, value: parsed.value.settings, notes: parsed.value.notes } : parsed;
 }

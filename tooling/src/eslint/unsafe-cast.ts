@@ -12,7 +12,7 @@ import { isStandIn, opaqueArm } from "../floor/shared-facts/cast-stand-ins.ts";
 import { requireTypeServices } from "./checker.ts";
 import type { OrbRule, OrbRuleContext } from "./syntax.ts";
 import { homeReasons, posixPath } from "./syntax.ts";
-import { declaredInContract } from "./trpc-output.ts";
+import { CONTRACT_FILE, declaredInContract } from "./trpc-output.ts";
 
 // Law 4 in docs/law/Spine-TypeScript-and-Patterns.md: a brand mints only at a trusted seam.
 const MINT_RULING = "law 4 (a brand mints only at its trusted seam)";
@@ -411,12 +411,39 @@ function isSpelledLiteral(judge: Judge, expression: TSESTree.Expression, toTs: (
   });
 }
 
-// What a stand-in's cast may not name: the platform or a library supplies the value, so naming the supplier's shape is
-// not blind, but no supplier outside the tree hands over one of our contracts, rows or brands. A callable or
-// constructable type is no wire contract wherever it is declared: a contracts module may name the platform's `URL`.
-function standInReason({ checker, isBrand }: Judge, target: ts.Type): string | null {
-  const callable = target.getCallSignatures().length > 0 || target.getConstructSignatures().length > 0;
-  return (declaredInContract(checker, target) && !callable) || namesRow(target) || isBrand(target) ? UNTYPED_CAST : null;
+// The arms a stand-in's cast names: each non-nullish member, an array by its element.
+function namedArms(checker: ts.TypeChecker, target: ts.Type): readonly ts.Type[] {
+  return (target.isUnion() ? target.types : [target])
+    .filter((arm) => !isNullish(arm))
+    .map((arm) => (checker.isArrayLikeType(arm) ? (checker.getIndexTypeOfType(arm, ts.IndexKind.Number) ?? arm) : arm));
+}
+
+// A shape the asserting file declares for the supplier's object: every declaration of the arm's alias or symbol sits in
+// that file. A contract, a row or an inferred schema type is declared elsewhere.
+function declaredIn(arm: ts.Type, file: ts.SourceFile): boolean {
+  const declarations = (arm.aliasSymbol ?? arm.getSymbol())?.getDeclarations() ?? [];
+  return declarations.length > 0 && declarations.every((declaration) => declaration.getSourceFile() === file);
+}
+
+// A bare call or construct signature, the platform `URL` constructor's shim: no property a wire shape could carry.
+function isBareSignature(checker: ts.TypeChecker, arm: ts.Type): boolean {
+  return (arm.getCallSignatures().length > 0 || arm.getConstructSignatures().length > 0) && checker.getPropertiesOfType(arm).length === 0;
+}
+
+// What a stand-in's cast may name: a shape the asserting file declares for the platform's or the library's object.
+// Naming it is not blind, since the supplier's declaration is what the shim restates; naming anything declared
+// elsewhere (a contract, a row, an inferred schema type) is judged as any untyped value is, and a brand is never
+// handed over by a supplier outside the tree. In a contracts module or a `contract/` folder, where every local shape is
+// a wire shape, only a bare call or construct signature is a shim.
+function standInReason(judge: Judge, target: ts.Type, file: ts.SourceFile): string | null {
+  const { checker, isBrand } = judge;
+  const arms = namedArms(checker, target);
+  const shim = (arm: ts.Type): boolean => declaredIn(arm, file) && isBareSignature(checker, arm);
+  if (isBrand(target) || arms.some((arm) => isBrand(arm) || namesRow(arm) || (declaredInContract(checker, arm) && !shim(arm)))) {
+    return UNTYPED_CAST;
+  }
+  const shims = arms.every((arm) => declaredIn(arm, file)) && (!CONTRACT_FILE.test(file.fileName) || arms.every(shim));
+  return shims ? null : untypedReason(judge, target);
 }
 
 /** How a cast's operand is supplied: by the platform or a library outside the tree, as an object literal that spells
@@ -427,11 +454,12 @@ type Operand = (typeof OPERANDS)[number];
 interface Cast {
   readonly node: TSESTree.TSAsExpression;
   readonly operand: Operand;
+  readonly file: ts.SourceFile;
 }
 
-function typedReason(judge: Judge, { node, operand }: Cast, target: ts.Type, carried: ts.Type): string | null {
+function typedReason(judge: Judge, { node, operand, file }: Cast, target: ts.Type, carried: ts.Type): string | null {
   if (operand !== "spelled-literal" && isOpaque(judge.checker, carried)) {
-    return operand === "stand-in" ? standInReason(judge, target) : untypedReason(judge, target);
+    return operand === "stand-in" ? standInReason(judge, target, file) : untypedReason(judge, target);
   }
   if (node.typeAnnotation.type === AST_NODE_TYPES.TSStringKeyword && judge.isBrand(carried)) {
     return STRIPPED_BRAND;
@@ -504,7 +532,7 @@ export function noUnsafeCastRule(homes: Readonly<Record<string, Readonly<Record<
           syntacticReason(node) ??
           typedReason(
             scope,
-            { node, operand: operandOf(node.expression) },
+            { node, operand: operandOf(node.expression), file: toTs.get(node).getSourceFile() },
             checker.getTypeFromTypeNode(toTs.get(node.typeAnnotation) as ts.TypeNode),
             checker.getTypeAtLocation(toTs.get(node.expression)),
           );
