@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-06
 priority: P2
 challenge: S
 scores: 3,2,2,3,3
 area: inference
+plan: model-facts
 ---
 
 # A native backtracking phrase ban and slop bias for unmetered local servers

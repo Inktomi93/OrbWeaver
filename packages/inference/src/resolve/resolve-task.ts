@@ -58,7 +58,15 @@ import { abortableWait, RESOLUTION_ABORTED_MESSAGE, requireActiveSignal } from "
 import { resolveEmbedDtype } from "../backends/local-light/model-cache.ts";
 import { explainOf } from "../capability/explain.ts";
 import type { RouteFacts } from "../capability/floor.ts";
-import { applyEndpointPosture, applyServerToolChoice, clampToServedWindow, clampToTrainedWindow, markRouteFacts, markSentWindow } from "../capability/floor.ts";
+import {
+  applyEndpointPosture,
+  applyServerToolChoice,
+  clampToServedWindow,
+  clampToTrainedWindow,
+  markRouteFacts,
+  markSentWindow,
+  routeToolChoice,
+} from "../capability/floor.ts";
 import type { CapabilityRecord, Restatement } from "../capability/record.ts";
 import { restate, valuesOf, winnerAt } from "../capability/record.ts";
 import { advertisedFromAgentSdk, agentSdkRowFor } from "../capability/sources/advertised/agent-sdk.ts";
@@ -709,7 +717,9 @@ function connectionCapability(
     const stage = (before: CapabilityRecord, source: FactSource, apply: (capability: Capability, record: CapabilityRecord) => Restatement): CapabilityRecord =>
       restate(before, source, apply(valuesOf(before), before));
     const posturedRecord = stage(synthesizedRecord, "endpoint-posture", (capability) => applyEndpointPosture(behaved, capability, inputStated, rowsStateInput));
-    const toolChoices = stage(posturedRecord, "server-tool-choice", (capability) => applyServerToolChoice(capability, entry?.toolChoice));
+    const toolChoices = stage(posturedRecord, "server-tool-choice", (capability) =>
+      applyServerToolChoice(capability, routeToolChoice(features.toolChoiceForms, entry?.toolChoice)),
+    );
     const trained = stage(toolChoices, "trained-window", (capability, before) =>
       clampToTrainedWindow(capability, entry?.contextTrained, before.kind === "generation" && winnerAt(before, ["context", "window"])?.outcome === "estimated"),
     );

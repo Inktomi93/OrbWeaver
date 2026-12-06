@@ -36,8 +36,10 @@ import {
   STRICT_JSON_MODES,
   STRUCTURED_CARRIERS,
   THINKING_OFF_SPELLINGS,
+  THINKING_READS,
   TOKENIZE_APIS,
   TOOL_CARRIAGES,
+  TOOL_CHOICE_FORMS,
   tokenPricingSchema,
   UPSTREAM_ECHOES,
   UPSTREAM_ROUTINGS,
@@ -50,8 +52,8 @@ import type { FactGroup, FactLeaf } from "./fact-types.ts";
 import { labelledEnum } from "./fact-types.ts";
 import { MODEL_INFO_API_LABELS, samplerKnobWords } from "./provider-labels.ts";
 
-/** What a quirk's control can be: every control but `choice` and `set`, which no quirk uses. */
-type QuirkEdit = Exclude<FactLeaf<EndpointFeatures>["edit"], { readonly kind: "choice" | "set" }>;
+/** What a quirk's control can be: every control but `choice`, which no quirk uses. */
+type QuirkEdit = Exclude<FactLeaf<EndpointFeatures>["edit"], { readonly kind: "choice" }>;
 
 /** A chain into `features` short enough that, behind the `features` key, it is still a {@link DeclaredKeys} chain: the
  *  price's dated steps reach deeper than any quirk row edits. */
@@ -321,6 +323,22 @@ export const ENDPOINT_FEATURE_LEAVES_BY_FIELD: Record<keyof Required<EndpointFea
   outputCapRequired: [{ keys: ["outputCapRequired"], name: "output cap required", edit: { kind: "boolean" }, unset: NOT_SET }],
   mergesExtras: [{ keys: ["mergesExtras"], name: "merges request extras", edit: { kind: "boolean" }, unset: NOT_SET }],
   contextCompression: [{ keys: ["contextCompression"], name: "context compression", edit: { kind: "boolean" }, unset: NOT_SET }],
+  toolChoiceForms: [
+    {
+      keys: ["toolChoiceForms"],
+      name: "forced tool choices carried",
+      edit: { kind: "set", members: TOOL_CHOICE_FORMS.map((form) => ({ value: form, label: form })) },
+      unset: "not set: what the server states",
+    },
+  ],
+  thinkingReads: [
+    {
+      keys: ["thinkingReads"],
+      name: "thinking fields read",
+      edit: { kind: "set", members: THINKING_READS.map((read) => ({ value: read, label: read })) },
+      unset: "not set: every field",
+    },
+  ],
   forcedToolRefusedByManualThinking: [
     { keys: ["forcedToolRefusedByManualThinking"], name: "manual thinking refuses a forced tool", edit: { kind: "boolean" }, unset: NOT_SET },
   ],

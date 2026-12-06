@@ -6,6 +6,7 @@ priority: P3
 challenge: D
 scores: 0,0,0,1,0
 area: tests
+plan: model-facts
 ---
 
 # The unmeasurable asset-refs suite finishes inside its budget under load
