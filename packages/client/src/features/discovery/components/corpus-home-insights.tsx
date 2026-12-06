@@ -20,7 +20,7 @@ import { useState } from "react";
 import { QueryBoundary } from "#components";
 import type { Trpc } from "#data";
 import { QueryErrorState, SkeletonRows, useSuspenseQuery, useTRPC } from "#data";
-import { ESTIMATED_ROW_PX } from "#lib";
+import { ESTIMATED_ROW_PX, markEstimate } from "#lib";
 import { selectCorpusArtifact, selectCorpusCharacter } from "#state";
 import { formatCount } from "../lib/corpus-analysis-state.ts";
 import { chartLabelWithDenominator, toBarItems, topRanked } from "../lib/corpus-charts.ts";
@@ -138,7 +138,7 @@ function economicsSummary(routes: readonly ModelRoute[]): string {
     `${formatCount(generations)} ${generations === 1 ? "generation" : "generations"} across ${formatCount(models)} ${models === 1 ? "model" : "models"}`,
     counted === 0
       ? "tokens written not recorded"
-      : `${estimated ? "~" : ""}${formatCount(tokens)} tokens written, recorded for ${formatCount(counted)} of ${formatCount(routes.length)} routes`,
+      : `${markEstimate(formatCount(tokens), estimated)} tokens written, recorded for ${formatCount(counted)} of ${formatCount(routes.length)} routes`,
     ...costClause(routes),
   ].join(" · ");
 }

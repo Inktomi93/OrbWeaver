@@ -2,9 +2,6 @@
 
 import type { UnpricedReason } from "@orb/contracts/inference";
 
-/** Prefixes a cost a route's price estimated rather than the provider reported. */
-export const ESTIMATED_COST_MARK = "~";
-
 /** Names an estimated cost after its figure. */
 export const ESTIMATED_COST_WORD = "estimated";
 

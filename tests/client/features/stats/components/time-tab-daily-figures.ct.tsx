@@ -10,8 +10,8 @@ import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import type { Locator } from "@playwright/test";
-import { APPROX_DATES_MARK } from "#client/features/stats/lib/analytics-copy.ts";
 import { ANALYTICS_COST_PER_DAY_NAME, ANALYTICS_INPUT_TOKENS_PER_DAY_NAME, ANALYTICS_TOKENS_PER_DAY_NAME } from "#client/features/stats/lib/analytics-names.ts";
+import { ESTIMATE_MARK } from "#client/lib/estimate-mark.ts";
 import type { ApproximateDatesStory } from "./_approximate-dates-stories.tsx";
 
 const STORY = "tests/client/features/stats/components/_approximate-dates-stories/ApproximateDatesStory";
@@ -65,6 +65,6 @@ for (const estimated of [true, false]) {
     const laterDay = (chart: string): Locator => component.getByRole("table", { name: chart, exact: true }).getByRole("row").last().getByRole("cell");
     await expect(laterDay(ANALYTICS_INPUT_TOKENS_PER_DAY_NAME)).toHaveText(String(LATER.tokensIn));
     await expect(laterDay(ANALYTICS_TOKENS_PER_DAY_NAME)).toHaveText(String(LATER.tokensOut));
-    await expect(laterDay(ANALYTICS_COST_PER_DAY_NAME)).toHaveText(`${estimated ? APPROX_DATES_MARK : ""}${formatUsd(LATER.costUsd)}`);
+    await expect(laterDay(ANALYTICS_COST_PER_DAY_NAME)).toHaveText(`${estimated ? ESTIMATE_MARK : ""}${formatUsd(LATER.costUsd)}`);
   });
 }

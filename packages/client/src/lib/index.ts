@@ -208,6 +208,7 @@ export {
 export type { FeatureKeys, QuirkLeaf } from "./endpoint-feature-leaves.ts";
 export { ENDPOINT_FEATURE_LEAVES_BY_FIELD, PRICE_TIER_THRESHOLD_KEYS } from "./endpoint-feature-leaves.ts";
 export { AppErrorBoundary } from "./error-boundary.tsx";
+export { markEstimate } from "./estimate-mark.ts";
 export { numberEdit } from "./fact-bounds.ts";
 export { grouped, tokens } from "./fact-format.ts";
 export type { BooleanLabels, DeclaredKeys, FactChoice, FactLeaf, FactRow, FactSibling } from "./fact-types.ts";

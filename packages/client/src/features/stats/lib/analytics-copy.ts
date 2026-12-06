@@ -1,11 +1,10 @@
-// The Insights words a spec locates by, in one import-free module so a spec's node side can import them.
+// The Insights words a spec locates by, in one leaf that imports only the import-free estimate mark, so a spec's node side
+// can import them.
 
-/** Prefixes a day label whose activity includes messages with approximate dates; the same mark estimates wear. */
-export const APPROX_DATES_MARK = "~";
+import { ESTIMATE_MARK } from "#src/lib/estimate-mark.ts";
 
 /** Explains the mark and the aggregates that count approximate messages without a per-bucket mark. */
-export const APPROX_DATES_NOTE =
-  "~ marks days with approximate dates. Imported chats can date messages long after the chat began. The rhythm, weekday and hour figures count those messages too.";
+export const APPROX_DATES_NOTE = `${ESTIMATE_MARK} marks days with approximate dates. Imported chats can date messages long after the chat began. The rhythm, weekday and hour figures count those messages too.`;
 
 /** The accounting boundary notice every pane keeps visible: its lead, its summary and its disclosure's name. */
 export const ACCOUNTING_IDENTITY_TEXT = "Partial accounting: not your provider bill";

@@ -219,6 +219,10 @@ const SUBPATH_LEAF_IMPORTERS = [
   // The two name leaves a node-side spec reads without the component graph; each takes the knob's name and the provider labels from their own leaves.
   "packages/client/src/features/credentials/lib/credentials-names.ts",
   "packages/client/src/features/preset/lib/preset-names.ts",
+  // Three more name leaves a node-side spec reads; each takes the estimate mark from its own leaf.
+  "packages/client/src/forms/editor/bound-fields/macro-field-names.ts",
+  "packages/client/src/features/discovery/lib/route-cost.ts",
+  "packages/client/src/features/stats/lib/analytics-copy.ts",
   "packages/ui/src/primitives/icons/orb-web.ts",
   // The lib barrel deliberately omits the display pipeline that runs scripts on the calling thread; only the
   // Worker-backed display hook reads it.
@@ -773,7 +777,7 @@ const TEST_CONSTANT_HOMES = {
   "packages/client/src/features/chat/lib/transcript-copy.ts":
     "CHAT_PRINT_COVERAGE and the history pager's status line: the transcript copy a print or pager case reads",
   "packages/client/src/features/chat/lib/message-readout-names.ts":
-    "ESTIMATED_COST_MARK and its siblings: the mark, word and modality split the metadata row prints beside a reply's cost and tokens",
+    "ESTIMATED_COST_WORD and its siblings: the word and modality split the metadata row prints beside a reply's cost and tokens",
   "packages/client/src/features/chat/lib/chat-surface-names.ts":
     "CHAT_CLEAR_SEARCH_NAME and its siblings: the chat list, composer, gallery, injection and members names",
   "packages/client/src/features/chat/lib/chat-attach-names.ts":
@@ -908,10 +912,10 @@ const TEST_CONSTANT_HOMES = {
   "packages/client/src/features/tag/lib/tag-list-name.ts": "TAG_LIST_NAME and TAG_FILTER_NAME: the Labels finder's list and filter names",
   "packages/client/src/features/stats/lib/analytics-names.ts":
     "ANALYTICS_LEADERBOARD_NAME and its siblings: the Insights leaderboard list, models tab and figure names",
-  "packages/client/src/features/stats/lib/analytics-copy.ts":
-    "APPROX_DATES_MARK and APPROX_DATES_NOTE: the mark and note Insights prints for approximate message dates",
+  "packages/client/src/features/stats/lib/analytics-copy.ts": "APPROX_DATES_NOTE and its siblings: the note Insights prints for approximate message dates",
   "packages/client/src/features/discovery/lib/route-cost.ts":
-    "ROUTE_COST_LEAD, ROUTE_COST_REPORTED, ROUTE_COST_ESTIMATED, ROUTE_COST_ESTIMATED_MARK and routeMoney: the words and figure a model route's cost line prints",
+    "ROUTE_COST_LEAD, ROUTE_COST_REPORTED, ROUTE_COST_ESTIMATED and routeMoney: the words and figure a model route's cost line prints",
+  "packages/client/src/lib/estimate-mark.ts": "ESTIMATE_MARK: the mark every estimated figure wears",
   "packages/client/src/lib/app-ready-attribute.ts": "APP_READY_ATTR: the readiness attribute the boot veil exits on",
   "packages/client/src/lib/flank-names.ts":
     "SIDECAR_PANELS_LABEL and SIDECAR_PANELS_NOUN: the names the sidecar column, its edge control and its sheet print, which the room journey locates them by",

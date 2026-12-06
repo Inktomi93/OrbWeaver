@@ -21,8 +21,8 @@ import {
 } from "@orb/testkit/node/composed";
 import { anthropicTextReply } from "@orb/testkit/node/helpers";
 import type { Locator, Page, PlaywrightTestArgs } from "@playwright/test";
-import { APPROX_DATES_MARK } from "#client/features/stats/lib/analytics-copy.ts";
 import { ANALYTICS_COST_LABEL_LEAD } from "#client/features/stats/lib/analytics-names.ts";
+import { ESTIMATE_MARK } from "#client/lib/estimate-mark.ts";
 import type { AccountingCoverageStory } from "./_accounting-coverage-stories.tsx";
 
 const STORY = "tests/client/features/stats/components/_accounting-coverage-stories/AccountingCoverageStory";
@@ -133,12 +133,12 @@ test("a total holding an estimated reply marks the total and states the estimate
 
   await mountInsights(page, h, mount);
   const figure = costFigure(page);
-  await expect(figure.locator('[data-slot="stat-figure-value"]')).toHaveText(`${APPROX_DATES_MARK}${formatUsd(wrapped.costUsd)}`);
-  await expect(figure.locator('[data-slot="stat-figure-label"]')).toContainText(`${APPROX_DATES_MARK}${formatUsd(wrapped.estimatedCostUsd)}`);
-  await expect(modelRow(page, "claude-opus-5")).toContainText(`${APPROX_DATES_MARK}$`);
+  await expect(figure.locator('[data-slot="stat-figure-value"]')).toHaveText(`${ESTIMATE_MARK}${formatUsd(wrapped.costUsd)}`);
+  await expect(figure.locator('[data-slot="stat-figure-label"]')).toContainText(`${ESTIMATE_MARK}${formatUsd(wrapped.estimatedCostUsd)}`);
+  await expect(modelRow(page, "claude-opus-5")).toContainText(`${ESTIMATE_MARK}$`);
   // The control: the measured model's row on the same screen carries no estimate mark.
   await expect(modelRow(page, "gpt-4.1-mini")).toContainText(formatUsd(MEASURED_COST_USD));
-  await expect(modelRow(page, "gpt-4.1-mini")).not.toContainText(`${APPROX_DATES_MARK}$`);
+  await expect(modelRow(page, "gpt-4.1-mini")).not.toContainText(`${ESTIMATE_MARK}$`);
 });
 
 test("a fully measured total carries no estimate mark and states no estimated share", async ({ mount, page }) => {
@@ -150,5 +150,5 @@ test("a fully measured total carries no estimate mark and states no estimated sh
   const figure = costFigure(page);
   await expect(figure.locator('[data-slot="stat-figure-value"]')).toHaveText(formatUsd(MEASURED_COST_USD));
   await expect(figure.locator('[data-slot="stat-figure-label"]')).not.toContainText("$");
-  await expect(modelRow(page, "gpt-4.1-mini")).not.toContainText(`${APPROX_DATES_MARK}$`);
+  await expect(modelRow(page, "gpt-4.1-mini")).not.toContainText(`${ESTIMATE_MARK}$`);
 });

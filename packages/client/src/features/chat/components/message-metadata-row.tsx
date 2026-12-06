@@ -9,7 +9,7 @@ import { Row } from "@orb/ui/layout";
 import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
 import { Fragment } from "react";
-import { cacheTokensLabel, timeLib } from "#lib";
+import { cacheTokensLabel, markEstimate, timeLib } from "#lib";
 import { durationLabel, genDurationLabel } from "../lib/gen-duration.ts";
 import { canRevealGenerationCost, costLabel, messageNumberLabel, modalitySplitLabel, readerStoppedReply } from "../lib/message-readout.ts";
 import { MESSAGE_STOPPED_MARK, messageRateLimitLabel } from "../lib/transcript-copy.ts";
@@ -89,8 +89,9 @@ function tokenData(message: MessageView): readonly ReactElement[] {
   const items: ReactElement[] = [];
   const tokens = tokenCount(message);
   if (tokens !== null && message.tokenProvenance !== "unrecorded") {
-    const prefix = message.tokenProvenance === "estimated" ? "~" : "";
-    items.push(<Fragment key="tokens">{metadatum("message-metadata-tokens", `${prefix}${tokens} tok`)}</Fragment>);
+    items.push(
+      <Fragment key="tokens">{metadatum("message-metadata-tokens", markEstimate(`${tokens} tok`, message.tokenProvenance === "estimated"))}</Fragment>,
+    );
   }
   const cacheLabel = cacheTokensLabel(message.cacheReadTokens, message.cacheWriteTokens);
   if (cacheLabel !== null) {

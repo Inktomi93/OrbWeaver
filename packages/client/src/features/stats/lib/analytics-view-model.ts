@@ -25,8 +25,7 @@ import type { BarListItem } from "@orb/ui/bar-list";
 import type { HeatmapMatrix } from "@orb/ui/heatmap";
 import type { HistogramBucket } from "@orb/ui/histogram";
 import { qualifiedTitleName } from "@orb/ui/list-row";
-import { characterRowQualifier, PROVIDER_WIRE_LABELS } from "#lib";
-import { APPROX_DATES_MARK } from "./analytics-copy.ts";
+import { characterRowQualifier, markEstimate, PROVIDER_WIRE_LABELS } from "#lib";
 import { ANALYTICS_COST_LABEL_LEAD } from "./analytics-names.ts";
 
 /** Sun..Sat, index 0 = Sunday — matches the server's `dayOfWeek` / heatmap row ordering.
@@ -91,9 +90,9 @@ export function formatAccountingLabel(label: string, value: number | null, prove
   return `${label} · ${ACCOUNTING_ORIGINS[origin]}`;
 }
 
-/** A cost total, marked {@link APPROX_DATES_MARK} when any part of it was priced from a route's price rather than reported by the provider. */
+/** A cost total, marked as an estimate when any part of it was priced from a route's price rather than reported by the provider. */
 export function formatCost(value: number | null, estimatedUsd: number | null): string {
-  return value !== null && (estimatedUsd ?? 0) > 0 ? `${APPROX_DATES_MARK}${formatUsd(value)}` : formatUsd(value);
+  return markEstimate(formatUsd(value), value !== null && (estimatedUsd ?? 0) > 0);
 }
 
 /** The cost label names how much of the total is estimated: all of it, a stated share, or none. */
@@ -107,7 +106,7 @@ export function formatCostLabel(value: number | null, estimatedUsd: number | nul
   }
   return estimated >= value
     ? `${ANALYTICS_COST_LABEL_LEAD} · ${ACCOUNTING_ORIGINS.estimated}`
-    : `${ANALYTICS_COST_LABEL_LEAD} · includes ${APPROX_DATES_MARK}${formatUsd(estimated)} ${ACCOUNTING_ORIGINS.estimated.toLowerCase()}`;
+    : `${ANALYTICS_COST_LABEL_LEAD} · includes ${markEstimate(formatUsd(estimated), true)} ${ACCOUNTING_ORIGINS.estimated.toLowerCase()}`;
 }
 
 /** A human duration: `340ms` · `1.2s` · `3m 20s` · `2h 5m`. Rounding at a unit boundary CARRIES into the
@@ -179,7 +178,7 @@ export function formatCount(n: number | null, provenance?: TokenProvenance): str
   if (n === null || provenance === "unrecorded") {
     return NO_VALUE;
   }
-  return `${provenance === "estimated" ? "~" : ""}${formatCompact(n)}`;
+  return markEstimate(formatCompact(n), provenance === "estimated");
 }
 
 /** A token count WITH its unit, or a bare `—` — the trailing-meta form the dense rows use. The unit rides
@@ -188,7 +187,7 @@ export function formatTokens(n: number | null, provenance: TokenProvenance): str
   if (n === null || provenance === "unrecorded") {
     return NO_VALUE;
   }
-  return `${provenance === "estimated" ? "~" : ""}${formatCompact(n)} tok`;
+  return markEstimate(`${formatCompact(n)} tok`, provenance === "estimated");
 }
 
 /** A 0..1 rate as a whole percent: `0.45` → `45%`; `—` when the rate has no measurement behind it, and
@@ -199,7 +198,7 @@ export function formatPercent(rate: number | null, provenance?: TokenProvenance)
   }
   const whole = Math.round(rate * PERCENT);
   const value = whole === 0 && rate > 0 ? "<1%" : `${whole}%`;
-  return provenance === "estimated" ? `~${value}` : value;
+  return markEstimate(value, provenance === "estimated");
 }
 
 /** Throughput's own provenance. It divides output tokens by recorded generation time, so with no recorded
@@ -213,7 +212,7 @@ export function formatThroughput(rate: number | null, provenance: TokenProvenanc
   if (rate === null || provenance === "unrecorded") {
     return NO_VALUE;
   }
-  return `${provenance === "estimated" ? "~" : ""}${rate.toFixed(1)} t/s`;
+  return markEstimate(`${rate.toFixed(1)} t/s`, provenance === "estimated");
 }
 
 /** Dominant origin for a series whose chart uses one shared value formatter. */
@@ -272,7 +271,7 @@ function markedDayLabel(
   prevDay: string | undefined,
   format: DayLabelFormat,
 ): string {
-  return `${point.approx ? APPROX_DATES_MARK : ""}${formatDayLabel(point, prevDay, format)}`;
+  return markEstimate(formatDayLabel(point, prevDay, format), point.approx);
 }
 
 /** Daily points → an assistant-turn histogram in date order. */

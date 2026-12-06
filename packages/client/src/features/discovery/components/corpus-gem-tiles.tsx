@@ -19,7 +19,7 @@ import type { inferOutput } from "@trpc/tanstack-react-query";
 import type { ReactElement } from "react";
 import { CollectionGrid } from "#components";
 import type { Trpc } from "#data";
-import { timeLib } from "#lib";
+import { markEstimate, timeLib } from "#lib";
 import { selectCorpusCharacter } from "#state";
 import { formatCount } from "../lib/corpus-analysis-state.ts";
 import { CORPUS_GEM_TILES_NAME } from "../lib/corpus-control-names.ts";
@@ -38,7 +38,7 @@ function gemMagnitudes(gem: ForgottenGem): string {
   const tokens =
     gem.tokensOut === null || gem.tokensOutProvenance === "unrecorded"
       ? "tokens not recorded"
-      : `${gem.tokensOutProvenance === "estimated" ? "~" : ""}${formatCount(gem.tokensOut)} tokens written`;
+      : `${markEstimate(formatCount(gem.tokensOut), gem.tokensOutProvenance === "estimated")} tokens written`;
   return `${tokens} · ${exchanges}`;
 }
 

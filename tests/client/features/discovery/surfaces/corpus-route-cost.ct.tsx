@@ -6,13 +6,8 @@
 import { routeTrpc, SECTION_PROCEDURES, SHELL_MOUNT_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
-import {
-  ROUTE_COST_ESTIMATED,
-  ROUTE_COST_ESTIMATED_MARK,
-  ROUTE_COST_LEAD,
-  ROUTE_COST_REPORTED,
-  routeMoney,
-} from "#client/features/discovery/lib/route-cost.ts";
+import { ROUTE_COST_ESTIMATED, ROUTE_COST_LEAD, ROUTE_COST_REPORTED, routeMoney } from "#client/features/discovery/lib/route-cost.ts";
+import { ESTIMATE_MARK } from "#client/lib/estimate-mark.ts";
 import type { CorpusDestinationStory } from "./_corpus-destination-stories.tsx";
 
 const DESTINATION_STORY = "tests/client/features/discovery/surfaces/_corpus-destination-stories/CorpusDestinationStory";
@@ -24,11 +19,11 @@ test.use({ hasTouch: false, isMobile: false, viewport: { width: 1440, height: 90
 
 const CASES = [
   { why: "reported by its providers", estimatedCostUsd: 0, reads: `${routeMoney(COST_USD)}, ${ROUTE_COST_REPORTED}` },
-  { why: "estimated in whole", estimatedCostUsd: COST_USD, reads: `${ROUTE_COST_ESTIMATED_MARK}${routeMoney(COST_USD)}, ${ROUTE_COST_ESTIMATED}` },
+  { why: "estimated in whole", estimatedCostUsd: COST_USD, reads: `${ESTIMATE_MARK}${routeMoney(COST_USD)}, ${ROUTE_COST_ESTIMATED}` },
   {
     why: "estimated in part",
     estimatedCostUsd: SHARE_USD,
-    reads: `${ROUTE_COST_ESTIMATED_MARK}${routeMoney(COST_USD)}, ${ROUTE_COST_ESTIMATED_MARK}${routeMoney(SHARE_USD)} of it ${ROUTE_COST_ESTIMATED}`,
+    reads: `${ESTIMATE_MARK}${routeMoney(COST_USD)}, ${ESTIMATE_MARK}${routeMoney(SHARE_USD)} of it ${ROUTE_COST_ESTIMATED}`,
   },
 ] as const;
 

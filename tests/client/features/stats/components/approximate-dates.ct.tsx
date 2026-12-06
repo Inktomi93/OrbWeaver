@@ -9,13 +9,14 @@ import { expect, test } from "@orb/testkit/ct-corpus";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import type { Page } from "@playwright/test";
-import { ANALYTICS_BUSIEST_DAY_LEAD, APPROX_DATES_MARK, APPROX_DATES_NOTE } from "#client/features/stats/lib/analytics-copy.ts";
+import { ANALYTICS_BUSIEST_DAY_LEAD, APPROX_DATES_NOTE } from "#client/features/stats/lib/analytics-copy.ts";
 import {
   ANALYTICS_INPUT_TOKENS_PER_DAY_NAME,
   ANALYTICS_RHYTHM_HEADING,
   ANALYTICS_TOKENS_PER_DAY_NAME,
   ANALYTICS_TURNS_PER_DAY_NAME,
 } from "#client/features/stats/lib/analytics-names.ts";
+import { ESTIMATE_MARK } from "#client/lib/estimate-mark.ts";
 import type { ApproximateDatesStory } from "./_approximate-dates-stories.tsx";
 
 const STORY = "tests/client/features/stats/components/_approximate-dates-stories/ApproximateDatesStory";
@@ -35,7 +36,7 @@ const BUSIER = 2;
 
 test.use({ hasTouch: false, isMobile: false, viewport: { width: 1440, height: 900 } });
 
-const MARKED_DAY = new RegExp(`^${APPROX_DATES_MARK}`, "u");
+const MARKED_DAY = new RegExp(`^${ESTIMATE_MARK}`, "u");
 
 /** Serve the corpus timeline plus one busier later day, whose dates are approximate only when `approximate` says so. */
 async function routeTimeline(page: Page, root: ServerTestHarness, approximate: boolean): Promise<void> {
@@ -83,7 +84,7 @@ for (const approximate of [true, false]) {
     await expect(component.getByText(APPROX_DATES_NOTE, { exact: true })).toHaveCount(approximate ? 1 : 0);
     // The later day is the busiest, so its mark rides the sentence that names it.
     await expect(component.getByText(new RegExp(`^${RegExp.escape(ANALYTICS_BUSIEST_DAY_LEAD)}`, "u"))).toContainText(
-      approximate ? `was ${APPROX_DATES_MARK}` : /was [A-Z]/u,
+      approximate ? `was ${ESTIMATE_MARK}` : /was [A-Z]/u,
     );
   });
 }
