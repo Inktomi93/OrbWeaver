@@ -89,6 +89,12 @@ function lowestEffort(levels: readonly EffortLevel[] | undefined): EffortLevel {
   return pool.toSorted((a, b) => EFFORT_LEVELS.indexOf(a) - EFFORT_LEVELS.indexOf(b))[0] ?? EFFORT_LEVELS[0];
 }
 
+// An effort the turn states: the user's own, or the one the quality dial feeds. A default the model or the house supplies
+// is not the user's, so a model or a route that cannot take it drops nothing the turn asked for, and says nothing.
+function statesEffort(params: UserIntent): boolean {
+  return params.effort !== undefined || params.quality !== undefined;
+}
+
 function resolveEffort(effort: UserIntent["effort"], levels: readonly EffortLevel[] | undefined, warnings: ResolvedWarning[]): EffortLevel | undefined {
   if (effort === undefined || effort === EFFORT_OFF) {
     return;
@@ -440,7 +446,8 @@ export function resolveReasoning(params: UserIntent, capability: GenerationCapab
         : { code: "sampling_knob_dropped", knob: "thinkingBudgetTokens", message: EFFORT_BUDGET_WARNING },
     );
   }
-  const resolvedEffort = resolveEffort(effort, r.effortLevels, warnings);
+  // A default effort the model does not list is dropped unannounced (`statesEffort`), so its warning goes nowhere.
+  const resolvedEffort = resolveEffort(effort, r.effortLevels, statesEffort(params) ? warnings : []);
   return { mode: r.mode, enabled, ...(resolvedEffort !== undefined ? { effort: resolvedEffort } : {}), ...displayPart };
 }
 
@@ -455,6 +462,8 @@ interface SpellArgs {
   readonly carry: CarryReasoning;
   /** The caller chose a display; a channel with no display field says it dropped one. */
   readonly displayAsked: boolean;
+  /** The turn states its effort (`statesEffort`); a channel that cannot send it says it dropped one. */
+  readonly effortAsked: boolean;
   readonly warnings: ResolvedWarning[];
 }
 
@@ -533,7 +542,7 @@ function effortWord(args: SpellArgs): ReasoningWord | undefined {
 function compatibleWord(args: SpellArgs): ReasoningWord | undefined {
   const spellsEffort = args.connection.features.effort === EFFORT_WORD_SWITCH;
   if (args.resolved.enabled && args.resolved.effort !== undefined && !spellsEffort) {
-    args.warnings.push({ code: "effort_dropped", message: EFFORT_UNSENT });
+    dropEffort(args, EFFORT_UNSENT);
   }
   return spellsEffort ? effortWord(args) : undefined;
 }
@@ -568,13 +577,11 @@ function nativeThinkOf(args: SpellArgs): NativeThinkPlan | undefined {
   if (levels?.includes(effort) === true) {
     return { bare, leveled: { value: effort } };
   }
-  return {
-    bare,
-    leveled: {
-      value: true,
-      warning: { code: "effort_dropped", message: `effort "${effort}" sent as on: Ollama states no thinking level for this model, so it runs its own` },
-    },
+  const warning: ResolvedWarning = {
+    code: WARNING_CODE.effortDropped,
+    message: `effort "${effort}" sent as on: Ollama states no thinking level for this model, so it runs its own`,
   };
+  return { bare, leveled: { value: true, ...(args.effortAsked ? { warning } : {}) } };
 }
 
 // What a word tells the wire: `none` is an off, a level is on, no word leaves the model's default.
@@ -587,6 +594,13 @@ function wordTrait(word: ReasoningWord | undefined, resolved: ResolvedReasoning)
     return budgeted ? "manual-budget" : "unsent";
   }
   return budgeted ? "manual-budget" : "on";
+}
+
+// A resolved effort the channel cannot send is dropped by name, where the turn states it.
+function dropEffort(args: SpellArgs, message: string): void {
+  if (args.effortAsked) {
+    args.warnings.push({ code: WARNING_CODE.effortDropped, message });
+  }
 }
 
 // A resolved display the channel has no field for is dropped by name, where the caller chose one.
@@ -656,13 +670,13 @@ export const ANTHROPIC_OFF_THINKING = {
   "between-tools": { type: "between_tools" },
 } as const satisfies Readonly<Record<NonNullable<ResolvedReasoning["offMode"]>, AnthropicThinking>>;
 
-function anthropicEffortOf(effort: EffortLevel | undefined, warnings: ResolvedWarning[]): AnthropicEffort | undefined {
+function anthropicEffortOf(effort: EffortLevel | undefined, args: SpellArgs): AnthropicEffort | undefined {
   if (effort === undefined) {
     return;
   }
   const found = ANTHROPIC_EFFORTS.find((word) => word === effort);
   if (found === undefined) {
-    warnings.push({ code: "effort_dropped", message: `turn effort "${effort}" ignored: the anthropic wire spells low | medium | high | xhigh | max` });
+    dropEffort(args, `turn effort "${effort}" ignored: the anthropic wire spells low | medium | high | xhigh | max`);
   }
   return found;
 }
@@ -684,7 +698,7 @@ function anthropicSpelling(args: SpellArgs): Spelled<"anthropic-thinking"> {
   }
   const binding = args.carry !== "off" && bindsThinkingToPrefix(args.generation) ? { blockBinding: { prefixMismatchBehavior: "drop_block" } as const } : {};
   const thinking: AnthropicThinking = { type: "adaptive", ...(resolved.display !== undefined ? { display: resolved.display } : {}), ...binding };
-  return { spelling: { channel, thinking, effort: anthropicEffortOf(resolved.effort, args.warnings) }, trait: "on" };
+  return { spelling: { channel, thinking, effort: anthropicEffortOf(resolved.effort, args) }, trait: "on" };
 }
 
 /** Google's `thinkingConfig`: an explicit off is a zero budget; a budget model takes its budget (`-1` lets the model
@@ -705,10 +719,7 @@ function googleSpelling(args: SpellArgs): Spelled<"google-thinking-config"> {
   }
   const thinkingLevel = GOOGLE_THINKING_LEVEL[effort];
   if (thinkingLevel !== effort) {
-    args.warnings.push({
-      code: WARNING_CODE.effortDropped,
-      message: `turn effort "${effort}" sent as "${thinkingLevel}": Gemini thinks at minimal | low | medium | high`,
-    });
+    dropEffort(args, `turn effort "${effort}" sent as "${thinkingLevel}": Gemini thinks at minimal | low | medium | high`);
   }
   return { spelling: spell({ includeThoughts: true, thinkingLevel }), trait: "on" };
 }
@@ -783,7 +794,13 @@ export function planReasoning<A extends ChatApi>(
   generation: GenerationCapability,
   ask: ReasoningAsk,
 ): Proposal<ReasoningOption<A>, ReasoningTrait> {
-  const base = { connection, generation, carry: ask.knobs.carryReasoning, displayAsked: ask.params.thinkingDisplay !== undefined };
+  const base = {
+    connection,
+    generation,
+    carry: ask.knobs.carryReasoning,
+    displayAsked: ask.params.thinkingDisplay !== undefined,
+    effortAsked: statesEffort(ask.params),
+  };
   const demanded = spellCandidate(api, "demanded", {
     ...base,
     resolved: ask.knobs.reasoning,

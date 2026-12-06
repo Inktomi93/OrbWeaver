@@ -481,3 +481,47 @@ test("a pinned turn that composes but drops a stated value names the route auto 
   // Control: a turn that states no display gives nothing up, so the pin raises no offer.
   expect(routeOffers(await turnWith({}))).toEqual([]);
 });
+
+/** A server whose chat-completions route spells no effort field, and whose Anthropic Messages route spells one. */
+const NO_EFFORT_FIELD: ProviderDefInput = {
+  id: "no-effort-field",
+  label: "No effort field",
+  auth: "apiKey",
+  baseUrl: RUNTIME_ENDPOINT,
+  catalog: "url",
+  metered: false,
+  routes: [
+    { wire: "openai-compat", dialect: "openai-compatible", apis: ["chat-completions"] },
+    { wire: "anthropic-messages", apis: ["anthropic-messages"], path: "/anthropic" },
+  ],
+};
+
+test("an effort the preset does not state is no loss where a route cannot send it, while a stated one moves auto and raises the pin's offer", async () => {
+  await using root = await createRuntimeRoot();
+  await (await root.internalCallerFor(root.ownerId)).connection.createAdminProvider({ provider: NO_EFFORT_FIELD });
+  const routed = async (api: ChatApi | "auto", intent: UserIntent): Promise<ChatRequest> => {
+    // The model thinks adaptively, so a turn with no effort stated still resolves the house default effort.
+    const connection = await wireConnection(root, {
+      task: "chat",
+      providerId: providerIdSchema.parse(NO_EFFORT_FIELD.id),
+      model: "effort-model",
+      api,
+      capability: generationCapability(),
+    });
+    return routedChatRequest({
+      api: "chat-completions",
+      connection,
+      signal: new AbortController().signal,
+      params: statedOnConnection(intent, connection),
+      systemPrompt: { static: "You are a fixture.", dynamic: "" },
+      history: [USER_LINE],
+    });
+  };
+  const stated: UserIntent = { effort: "high" };
+  // Auto: the default effort the chat route cannot send keeps the turn there; a stated one moves it to the route that sends it.
+  expect((await routed("auto", {})).api).toBe("chat-completions");
+  expect((await routed("auto", stated)).api).toBe("anthropic-messages");
+  // Pinned: the same default raises no offer; the stated effort names the route that would send it.
+  expect((await routed("chat-completions", {})).routeOffer).toBeUndefined();
+  expect((await routed("chat-completions", stated)).routeOffer).toBe("anthropic-messages");
+});
