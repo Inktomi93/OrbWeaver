@@ -14,11 +14,11 @@ The mined vendor surface of the Gemini Developer API: routes, fields, values, li
 | - | - | - |
 | Docs | <https://aistudio.google.com/docs> and <https://aistudio.google.com/api-reference> (per-page path below) | What the vendor promises |
 | Package | Published sources of `@ai-sdk/google`, pinned in `pnpm-workspace.yaml` | What our transport sends and reads |
-| Probe | None. Every Gemini route, the model list included, needs a key. | Not used here |
+| Probe | Live calls against `https://generativelanguage.googleapis.com/v1beta` with an operator key, run `2026-12-06` | What the vendor does |
 
 `https://ai.google.dev/gemini-api/docs/<page>` redirects to `https://aistudio.google.com/docs/<page>`. Every `[/docs/...]` and `[/api-reference/...]` path below hangs off `https://aistudio.google.com`. A page has two variants: the plain path covers the Interactions API, and `?generate-content=true` covers `generateContent`. Cites below name the `generateContent` variant where one exists. The vendor publishes its full corpus at `https://aistudio.google.com/llms-full.txt`.
 
-Where the docs and the package disagree, the row says so. A row marked unconfirmed has no docs statement behind it.
+Probe outranks Docs. Where they disagree, the row says so. Where the docs and the package disagree, the row says so too.
 
 ## Routes and base paths
 
@@ -56,7 +56,7 @@ Ids the generate route serves, from the model cards. `Window` is input tokens un
 | `gemini-4-carbon` | text, image, video, audio, PDF | `1,048,576` unified input and output | `65,536` per request, up to `1,048,576` with long decode | `low`, `medium`, `high` (`medium`) | Docs \[/docs/models/gemini-4-carbon, /docs/thinking?generate-content=true] |
 | `gemini-4-neon` | text, image, video, audio, PDF | `1,048,576` unified | as Carbon | `low`, `medium`, `high`, `xhigh` (`high`) | Docs \[/docs/models/gemini-4-neon] |
 | `gemini-4-hydrogen` | text, image, video, audio, PDF | `1,048,576` unified | as Carbon | `low`, `medium`, `high`, `xhigh` (`high`) | Docs \[/docs/models/gemini-4-hydrogen] |
-| `gemini-4-argon` | as Carbon | as Carbon | as Carbon | `low`, `medium`, `high` (`medium`) | Deprecated; routes to `gemini-4-carbon` at Carbon rates. Docs \[/docs/deprecations] |
+| `gemini-4-argon` | as Carbon | as Carbon | as Carbon | `low`, `medium`, `high` (`medium`) | Deprecated; routes to `gemini-4-carbon` at Carbon rates. Docs \[/docs/deprecations]. Probe: `404` for a new key (see below) |
 | `gemini-3.8-flash` | text, image, video, audio, PDF | `1,048,576` | `65,536` | `low`, `medium`, `high` (`medium`) | Docs \[/docs/models/gemini-3.8-flash] |
 | `gemini-3.6-flash` | text, image, video, audio, PDF | `1,048,576` | `65,536` | `minimal`, `low`, `medium`, `high` (`medium`) | Docs \[/docs/models/gemini-3.6-flash] |
 | `gemini-3.5-flash-lite` | text, image, video, audio, PDF | `1,048,576` | `65,536` | `minimal`, `low`, `medium`, `high` (`minimal`) | Docs \[/docs/models/gemini-3.5-flash-lite] |
@@ -65,15 +65,19 @@ Ids the generate route serves, from the model cards. `Window` is input tokens un
 | `gemini-3-flash-preview` | text, image, video, audio, PDF | `1,048,576` | `65,536` | `minimal`, `low`, `medium`, `high` (`high`) | Docs \[/docs/models/gemini-3-flash-preview] |
 | `gemini-2.5-flash-lite` | text, image, video, audio, PDF | `1,048,576` | `65,536` | budget `512` to `24576`, off by default | Docs \[/docs/models/gemini-2.5-flash-lite, /docs/thinking?generate-content=true] |
 
-Ids that answer but serve another model:
+Ids the docs say serve another model:
 
-| Id | Served by | Source |
-| - | - | - |
-| `gemini-4-argon` | `gemini-4-carbon`, from `2026-12-15` | Docs \[/docs/deprecations] |
-| `gemini-3.7-flash` | `gemini-3.8-flash` | Docs \[/docs/deprecations] |
-| `gemini-3.5-flash` | `gemini-3.6-flash` | Docs \[/docs/deprecations] |
-| `gemini-2.5-pro` | `gemini-3.8-flash`, from `2026-12-01` | Docs \[/docs/deprecations] |
-| `gemini-2.5-flash` | `gemini-3.5-flash-lite`, from `2026-12-01` | Docs \[/docs/deprecations] |
+| Id | Served by (Docs) | Probe | Source |
+| - | - | - | - |
+| `gemini-4-argon` | `gemini-4-carbon`, from `2026-12-15` | `404 NOT_FOUND`: "no longer available to new users. Please update your code to use models/gemini-4-carbon" | Docs \[/docs/deprecations], Probe |
+| `gemini-3.7-flash` | `gemini-3.8-flash` | `200`, `modelVersion: "gemini-3.8-flash"` | Docs \[/docs/deprecations], Probe |
+| `gemini-3.5-flash` | `gemini-3.6-flash` | `200`, `modelVersion: "gemini-3.6-flash"`; a model-tail request answers `400` | Docs \[/docs/deprecations], Probe |
+| `gemini-2.5-pro` | `gemini-3.8-flash`, from `2026-12-01` | `404`, names `gemini-3.8-flash` as the replacement | Docs \[/docs/deprecations], Probe |
+| `gemini-2.5-flash` | `gemini-3.5-flash-lite`, from `2026-12-01` | `404`, names `gemini-3.5-flash-lite` | Docs \[/docs/deprecations], Probe |
+
+- Probe outranks Docs: for a new key the deprecated `gemini-2.5-*` and `gemini-4-argon` ids do not redirect. They answer `404 NOT_FOUND` with the replacement id in the message and a pointer to the Interactions API. `gemini-2.5-flash-lite` answers the same `404`, naming `gemini-3.5-flash-lite`. Probe
+- `models.list` still lists every one of those `404` ids, with `generateContent` in `supportedGenerationMethods`. A listed id is not proof the key can call it. Probe
+- `modelVersion` names the model that served the request. It is the only field that shows a redirect. Probe
 
 Shut down, earliest dates per the deprecations page: `gemini-3-pro-preview` (`2026-03-09`), `gemini-3.1-flash-lite-preview`, every `gemini-2.0-*`, `text-embedding-004`, `embedding-001`. Scheduled: `gemini-3.1-flash-tts-preview`, `gemini-2.5-flash-preview-tts` and `gemini-2.5-pro-preview-tts` (`2026-12-18`), `gemini-2.5-flash-image` (`2027-03-15`), `gemini-3.1-flash-lite` (`2027-05-07`), `gemini-embedding-001` (`2028-05-14`). Docs \[/docs/deprecations]
 
@@ -109,6 +113,9 @@ Docs \[/docs/pricing, /docs/models, /docs/deprecations]
 | `thinking` | Whether the model supports thinking |
 
 The list states no input or output modalities, no prices and no tool support.
+
+- Probe: `gemini-4-carbon` and `gemini-4-argon` list `outputTokenLimit` `32768`; Neon and Hydrogen list `65536`. Carbon takes `maxOutputTokens: 65536` with `200`. Every Gemini 4 row lists `inputTokenLimit` `1048576` and no `createCachedContent` method.
+- Probe: every Gemini 4 row lists `version` `3.0`. Gemini 4 and 3.x rows all list `topK` `64` and `thinking: true`.
 
 ## Request: `GenerateContentRequest`
 
@@ -152,6 +159,10 @@ Top-level fields. Docs \[/api-reference/generate-content/generate-content]
 | `translationConfig`, `enableAffectiveDialog`, `enableEnhancedCivicAnswers` | Model-specific |
 
 - Gemini 4 and Gemini 3.6 Flash and newer ignore custom `temperature`, `topP` and `topK`, return deprecation warning headers, and are slated to answer `400` in a future release. Earlier Gemini 3 models should keep the defaults. Docs \[/docs/troubleshooting]
+- Probe: the samplers are ignored, not refused. `temperature: 0, topK: 1` on one creative prompt gave four different replies in four calls on `gemini-3.6-flash` and `gemini-4-hydrogen`, and one reply four times on `gemini-3.1-flash-lite`. Each call answered `200` with no warning header.
+- Probe: `presencePenalty` or `frequencyPenalty` answers `400 INVALID_ARGUMENT` "Penalty is not enabled for this model" on `gemini-4-hydrogen`, `gemini-3.6-flash` and `gemini-3.1-flash-lite`.
+- Probe: `serviceTier: "flex"` serves on Flex and reports `usageMetadata.serviceTier: "flex"`. `"priority"` on this key served Standard and reported `"standard"`. Upper-case `"FLEX"` answers `400` on `service_tier`.
+- A request ending with a `model` turn answers `400 INVALID_ARGUMENT` "Requests ending with a model turn are not supported." on `gemini-3.5-flash` (served by `gemini-3.6-flash`). `gemini-4-hydrogen` answers the same `400`. `gemini-3.1-flash-lite` and `gemini-3-flash-preview` continue the model turn with `200`. Probe
 - The troubleshooting table prints `temperature` and `topP` as `0.0` to `1.0`; the reference prints `temperature` as `[0.0, 2.0]`. The reference is the field definition.
 
 `Part` kinds. Docs \[/api-reference/generate-content/generate-content]
@@ -194,6 +205,12 @@ Every part may also carry `thoughtSignature`, `partMetadata`, `mediaResolution`,
 - Output price includes thinking tokens. Thought signatures sent back raise billed input tokens. Docs \[/docs/thinking?generate-content=true]
 - Priority requests that overflow are downgraded to Standard and billed at Standard; the `x-gemini-service-tier` response header says which tier served. Docs \[/docs/priority-inference?generate-content=true]
 - No cache-write count exists: implicit caching has no write surcharge, and explicit cache storage bills on the cache resource. Docs \[/docs/caching?generate-content=true]
+- Probe: absent counts are omitted, not zero. `thoughtsTokenCount` is absent when the model did not think; `candidatesTokenCount` and `candidatesTokensDetails` are absent on an empty `MAX_TOKENS` reply. Gemini 3.x replies omit `candidatesTokensDetails`; Gemini 4 replies carry it.
+- Probe: `totalTokenCount` equals prompt plus candidates plus thoughts on every recorded reply.
+- Probe: the same short prompt counts `50` tokens on `gemini-4-hydrogen` and `17` on `gemini-3.6-flash`; Gemini 4 adds prompt tokens the request does not show.
+- Probe: an inline PDF reports its tokens under `IMAGE`, not `DOCUMENT` (`533` for one page on both `gemini-3.1-flash-lite` and `gemini-4-hydrogen`). Inline WAV reports under `AUDIO`.
+- Probe: on `streamGenerateContent` every event carries `usageMetadata`, cumulative so far. The last event carries `finishReason` and the `thoughtSignature`, on its text part. With `includeThoughts: true` and level `LOW`, the stream sent no thought part while `thoughtsTokenCount` was `140`.
+- Probe: the `x-gemini-service-tier` header is present on every `generateContent` reply, including `400` replies.
 
 ## Finish and block reasons
 
@@ -213,6 +230,10 @@ Every part may also carry `thoughtSignature`, `partMetadata`, `mediaResolution`,
 - `thinkingBudget: 0` turns thinking off and `-1` makes it dynamic on 2.5 models. `gemini-2.5-flash-lite` takes `512` to `24576` and does not think by default.
 - Changing `thinkingLevel` invalidates the whole implicit cache. Docs \[/docs/caching?generate-content=true]
 - `includeThoughts: true` returns thought summaries as `text` parts with `thought: true`. Levels and budgets apply to the raw thoughts, not the summaries. Docs \[/docs/thinking?generate-content=true]
+- Probe: `gemini-4-hydrogen` and `gemini-4-neon` take `XHIGH`. `gemini-4-carbon` answers `400` "Thinking level XHIGH is not supported for this model". `MINIMAL` answers the same `400` on Hydrogen and Neon.
+- Probe: `thinkingBudget` with `thinkingLevel` answers `400` "You can only set only one of thinking budget and thinking level." `thinkingBudget: 0` alone on Hydrogen answers `200` and still thinks.
+- Probe: Gemini 4 and `gemini-3.6-flash` think when `thinkingConfig` is absent. On a short arithmetic task Hydrogen spent about the same thought tokens at the default, `LOW`, `MEDIUM` and `HIGH`. `XHIGH` with `maxOutputTokens: 8192` spent all `8192` on thoughts and finished `MAX_TOKENS` with no text and no `CONTINUATION`.
+- Probe: `includeThoughts: true` on a non-stream Hydrogen reply returns one `thought: true` part, then the answer part carrying the signature.
 
 ### Thought signatures and replay
 
@@ -221,6 +242,7 @@ Every part may also carry `thoughtSignature`, `partMetadata`, `mediaResolution`,
 - Validation covers the current turn: every model `functionCall` after the most recent user message with standard content. A missing signature on the first call of any step in that turn answers `400` (Gemini 3 wording: `Function call ... is missing a thought_signature`). Earlier turns are not validated. The `minimal` level is not exempt.
 - Signatures on non-call parts are recommended, not enforced; omitting them may lower quality.
 - Gemini 2.5 puts its signature on the first part of any type, and returning it is optional.
+- Probe: a replayed `functionCall` with no signature answers `400 INVALID_ARGUMENT` "Function call is missing a thought_signature in functionCall parts" on `gemini-4-hydrogen` and on `gemini-3.1-flash-lite`.
 - Function calls the API did not generate can carry `context_engineering_is_the_way_to_go` or `skip_thought_signature_validator` as the signature to skip validation.
 - Parallel results must follow all calls: `FC1 + signature, FC2, FR1, FR2`. Interleaving `FC1, FR1, FC2, FR2` answers `400`.
 - When streaming a reply with no function call, the signature may arrive on a part with empty text; read until `finishReason`.
@@ -231,6 +253,7 @@ Every part may also carry `thoughtSignature`, `partMetadata`, `mediaResolution`,
 
 - `FunctionDeclaration`: `name` (`a-z`, `A-Z`, `0-9`, `_`, `:`, `.`, `-`; at most `128` chars), `description`, `parameters` (OpenAPI subset `Schema`) or `parametersJsonSchema` (JSON Schema; the two are exclusive), `response` or `responseJsonSchema`, `behavior` (Live only).
 - The docs print no cap on the declaration count. They advise an active set of `10` to `20` tools. Docs \[/docs/function-calling?generate-content=true]
+- Probe: `gemini-3.1-flash-lite` takes `129` and `600` declarations in one request with `200`.
 - `functionCallingConfig.mode`: `AUTO` (default with function tools only), `ANY` (always a call), `NONE` (no calls), `VALIDATED` (call or text, with schema-constrained calls; the default when built-in tools or structured output join function tools). `allowedFunctionNames` holds only with `ANY` or `VALIDATED`.
 - The API returns an `id` on every `functionCall` for Gemini 3; echo it on the matching `functionResponse`.
 - Parallel and compositional calling serve on every listed text model. The request has no switch to disable parallel calls.
@@ -283,6 +306,7 @@ Gemini 4 and 3 combine built-in tools with function calling and with structured 
 - Gemini 4 always processes at least the last `2,050` tokens of a request at the full input rate. A follow-up turn reuses the whole previous request only when it adds at least `2,050` tokens.
 - Gemini 4 serializes a request as: thinking config, structured-output instructions and server tools, function declarations, system instruction, then contents oldest first. A response schema lands just before the latest user turn. Changing `thinkingLevel` invalidates everything; changing tools invalidates the system instruction and the history.
 - Hits report in `usageMetadata.cachedContentTokenCount`.
+- Probe: a stable prefix of about `16,700` tokens, sent three times `8` s apart, hit from the second call on `gemini-3.1-flash-lite` (`14,310` cached) and on `gemini-4-hydrogen` (`14,721` cached). Hits add `cacheTokensDetails`.
 
 ### Explicit (`cachedContents`)
 
@@ -303,6 +327,7 @@ Gemini 4 and 3 combine built-in tools with function calling and with structured 
 | YouTube URL | Public videos, preview; free tier `8` hours a day | Docs \[/docs/video-understanding?generate-content=true] |
 
 - `File` fields: `name`, `displayName`, `mimeType`, `sizeBytes`, `createTime`, `updateTime`, `expirationTime`, `uri`, `downloadUri`, `state` (`PROCESSING`, `ACTIVE`, `FAILED`), `source` (`UPLOADED`, `GENERATED`, `REGISTERED`), `videoMetadata.videoDuration`, `error`. Docs \[/api-reference/files/get-file]
+- Probe: inline PDF (`application/pdf`) and inline WAV (`audio/wav`) answer `200` on `gemini-3.1-flash-lite` and `gemini-4-hydrogen`; both models read the PDF text back.
 - Images: up to `3,600` image files per request. Docs \[/docs/image-understanding?generate-content=true]
 - Audio: up to `9.5` hours of audio per prompt. Docs \[/docs/audio?generate-content=true]
 - Video: up to `10` videos per request on Gemini 2.5 and later. A `1M`-window model takes about `3` hours of video at low resolution, `1` hour at default. Docs \[/docs/video-understanding?generate-content=true]
@@ -328,7 +353,11 @@ Gemini 4 and 3 combine built-in tools with function calling and with structured 
 - `gemini-embedding-2` limits: `8,192` input tokens across modalities, silently truncated past that; up to `6` images (PNG, JPEG); audio up to `180` s (MP3, WAV); video up to `120` s (MP4, MOV), at most `32` frames, audio track ignored; `1` PDF of up to `6` pages, `258` tokens per page plus its text. OCR on PDFs is always on in the Developer API.
 - Several parts in one `Content` give one aggregated vector; several `Content` objects give one vector each.
 - The docs print no per-call input count for `batchEmbedContents`. The package splits at `100` inputs per call. Package `@ai-sdk/google` (its embedding model source)
-- The package sends `taskType` and `outputDimensionality` at the request top level, not inside `embedContentConfig`. Whether the API still honors the top-level spelling is unconfirmed.
+- The package sends `taskType` and `outputDimensionality` at the request top level, not inside `embedContentConfig`.
+- Probe outranks Docs: the top-level spelling is the one the API honors. On `gemini-embedding-001`, top-level `outputDimensionality: 768` returns `768` values and top-level `taskType` changes the vector (query against document cosine `0.877`). The same fields inside `embedContentConfig` are ignored: `3072` values, identical for both task types. `batchEmbedContents` honors the top level the same way.
+- Probe: `gemini-embedding-001` at `768` returns an unnormalized vector (norm about `0.587`); `gemini-embedding-2` returns unit vectors at every width.
+- Probe: `gemini-embedding-2` takes a top-level `taskType` with `200`; it does not refuse it.
+- Probe: `gemini-embedding-001` replies carry no `usageMetadata`. `gemini-embedding-2` replies carry `usageMetadata{promptTokenCount, promptTokenDetails[]}`.
 
 ## Token counting
 
@@ -360,7 +389,7 @@ Per 1M tokens in USD, paid tier. Batch and Flex are half of Standard; Priority i
 - Image models: `gemini-nano-banana-2.1` input 1.50, text output 7.50, image output 30.00; `gemini-3.1-flash-image` input 0.50, text output 3.00, image output 60.00; `gemini-3.1-flash-lite-image` input 0.25, text output 1.50, image output 30.00; `gemini-3-pro-image` input 2.00, text output 12.00, image output 120.00; `gemini-2.5-flash-image` input 0.30, about 0.039 per image.
 - Speech models: `gemini-3.8-flash-tts` input 0.50, audio output 9.00, both doubling on `2027-01-01`; `gemini-3.8-flash-lite-tts` input 0.50, audio output 6.00, same step. Audio runs `25` tokens per second.
 - Batch API is `50%` off. Flex is `50%` off with best-effort latency and no fallback to Standard. Priority is `75%` to `100%` above Standard. Docs \[/docs/flex-inference?generate-content=true, /docs/priority-inference?generate-content=true]
-- Gemini 2.5 Flash, 2.5 Pro, 3.5 Flash and 3.7 Flash have no price row; their requests serve on the models in "Ids that answer but serve another model".
+- Gemini 2.5 Flash, 2.5 Pro, 3.5 Flash and 3.7 Flash have no price row. The table in "Ids the docs say serve another model" shows which still serve and on what.
 
 ## Rate limits
 
@@ -388,6 +417,9 @@ Per 1M tokens in USD, paid tier. Batch and Flex are half of Standard; Priority i
 | 503 | `UNAVAILABLE` | Overloaded; also Flex at capacity | Yes |
 | 504 | `DEADLINE_EXCEEDED` | Prompt too large to finish in time | Yes, with a longer timeout |
 
+- Probe: a wrong or malformed key answers `400 INVALID_ARGUMENT` with `details[]` holding `ErrorInfo{reason: "API_KEY_INVALID", domain: "googleapis.com"}` and a `LocalizedMessage`, on `generateContent` and on `models.list`.
+- Probe: a `403 PERMISSION_DENIED` that is not about the key carries no `details[]`. A missing `cachedContents/{id}` answers "CachedContent not found (or permission denied)"; a missing `files/{id}` answers "You do not have permission to access the File ... or it may not exist." Only the `ErrorInfo.reason` tells a key fault from a resource fault.
+- Probe: an unknown id answers `404 NOT_FOUND` "is not found for API version v1beta". A deprecated id answers `404 NOT_FOUND` naming its replacement. `GET /v1beta/tunedModels/{id}` answers `501 UNIMPLEMENTED`.
 - Retry `429`, `408` and `5xx` with exponential backoff and jitter. Do not retry `400`, `402` or `403`. Docs \[/docs/troubleshooting]
 - `BlockedReason.OTHER` may mean a terms violation.
 - The Interactions API uses a different error body (`{code, message}` with `snake_case` codes such as `rate_limit_exceeded`, `quota_exceeded`, `model_not_found`, `payment_required`). Docs \[/docs/api-errors]
