@@ -2,7 +2,7 @@
 // is the new deck; the other four are the landed bodies re-homed per the redesign's
 // schema→home map (Data and Transforms simply stack the leaves that used to be sub-tabs).
 
-import type { GenerationRead, Wire } from "@orb/contracts/inference";
+import type { GenerationRead } from "@orb/contracts/inference";
 import type { PresetId, UserConnectionId } from "@orb/kit/ids";
 import { Stack } from "@orb/ui/layout";
 import type { ReactElement } from "react";
@@ -24,8 +24,6 @@ export interface ViewContentProps {
   readonly read: GenerationRead | undefined;
   /** The connection `read` was resolved on; the Params deck opens its limit settings. */
   readonly chatConnectionId: UserConnectionId | undefined;
-  /** The wire `read` was resolved on; the Params deck says whether the reply's cap also covers thinking. */
-  readonly chatWire: Wire | undefined;
   /** The funnel projected for this preset (§4.3) — undefined while unavailable. */
   readonly effective: EffectiveProfileRow | undefined;
   /** The preset the Macros body's catalog attributes its macros to. */
@@ -41,10 +39,10 @@ export interface ViewContentProps {
 /** Render one VIEW's body. Params is the new deck; the other four are the landed bodies re-homed per the
  *  §3 map (Data and Transforms simply stack the leaves that used to be sub-tabs). */
 export function viewContent(id: PresetEditorView["id"], props: ViewContentProps): ReactElement {
-  const { form, read, chatConnectionId, chatWire, effective, presetId, attachable, onRevealSection } = props;
+  const { form, read, chatConnectionId, effective, presetId, attachable, onRevealSection } = props;
   switch (id) {
     case "params":
-      return <ParamsDeck read={read} chatConnectionId={chatConnectionId} chatWire={chatWire} effective={effective} form={form} />;
+      return <ParamsDeck read={read} chatConnectionId={chatConnectionId} effective={effective} form={form} presetId={presetId} />;
     case "prompt":
       // No `capability` here any more: the one cluster that read it (Collapsing's floor line) moved to
       // Transforms with the rest of the wire-shaping tail (O-17★).

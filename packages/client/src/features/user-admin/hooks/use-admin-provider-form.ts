@@ -19,9 +19,11 @@ export const useAdminProviderForm = createSavedEntityForm<AdminProviderFormValue
         if (value.label.trim().length === 0) {
           fields["label"] = ADMIN_PROVIDER_REQUIRED_TEXT.label;
         }
-        if (value.apis.length === 0) {
-          fields["apis"] = ADMIN_PROVIDER_REQUIRED_TEXT.apis;
-        }
+        value.routes.forEach((route, at) => {
+          if (route.apis.length === 0) {
+            fields[`routes[${String(at)}].apis`] = ADMIN_PROVIDER_REQUIRED_TEXT.apis;
+          }
+        });
         return Object.keys(fields).length > 0 ? { fields } : undefined;
       },
     },

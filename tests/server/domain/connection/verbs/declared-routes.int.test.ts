@@ -5,7 +5,7 @@
 // @subject packages/server/src/domain/connection/substrate/connection-patch.ts
 
 import type { DeclaredCapability, DeclaredRoute } from "@orb/contracts/inference";
-import { CONNECTION_OP_CODES, declaredRouteKeySchema, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import { adminRouteMatchOf, CONNECTION_OP_CODES, declaredRouteKeySchema, primaryRoute, providerDefSchema, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { makeProviderRow } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
@@ -75,7 +75,12 @@ test("an entry stored before its route went passes the next edit unchanged, and 
     model: "owned-model",
     declared: declaring([PRICED, answered]),
   });
-  await root.services.connection.updateAdminProvider({ principal, providerId: box.id, patch: { apis: ["chat-completions"] } });
+  // The admin narrows the row's one route to chat completions, addressing it by the identity it was stored under.
+  await root.services.connection.updateAdminProvider({
+    principal,
+    providerId: box.id,
+    patch: { routes: [{ match: adminRouteMatchOf(primaryRoute(providerDefSchema.parse(box))), apis: ["chat-completions"] }] },
+  });
 
   // The editor writes the whole block back with a model fact changed: the gone route's entry rides along unchanged.
   const edited: DeclaredCapability = { ...declaring([PRICED, answered]), generation: { context: { window: 4096 } } };

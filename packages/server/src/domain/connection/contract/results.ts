@@ -3,12 +3,23 @@
 // its credential by id). What this file adds is the pane's DERIVED reads. Each strict schema is its procedure's tRPC
 // output parser: an extra key fails the call instead of reaching the browser.
 
-import type { CachePolicy, Capability, CapabilityFacts, ProviderId, ResolvedWarning, RoutableTask, RouteKey, Task } from "@orb/contracts/inference";
+import type {
+  CachePolicy,
+  Capability,
+  CapabilityFacts,
+  OwnServerFeature,
+  ProviderId,
+  ResolvedWarning,
+  RoutableTask,
+  RouteKey,
+  Task,
+} from "@orb/contracts/inference";
 import {
   cachePolicySchema,
   capabilityFactsSchema,
   capabilitySchema,
   emittedWarningSchema,
+  OWN_SERVER_FEATURES,
   providerIdSchema,
   routeKeySchema,
   taskSchema,
@@ -31,6 +42,8 @@ export interface ConnectionCapabilityView {
   readonly tasks: readonly Task[];
   /** The built-in row this row's server was detected as (`features.detectServer`); absent when it reads as itself. */
   readonly detectedProviderId?: ProviderId | undefined;
+  /** The own-server features this connection can use: the editor offers these and no other. */
+  readonly ownServerFeatures: readonly OwnServerFeature[];
 }
 
 export const connectionCapabilityViewSchema: z.ZodType<ConnectionCapabilityView> = z.strictObject({
@@ -43,6 +56,7 @@ export const connectionCapabilityViewSchema: z.ZodType<ConnectionCapabilityView>
   baseline: capabilitySchema,
   tasks: z.array(taskSchema).readonly(),
   detectedProviderId: providerIdSchema.optional(),
+  ownServerFeatures: z.array(z.enum(OWN_SERVER_FEATURES)).readonly(),
 });
 
 export interface EmbedSpace {

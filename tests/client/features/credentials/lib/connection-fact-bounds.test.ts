@@ -9,11 +9,10 @@ import type { Capability, EndpointFeatures } from "@orb/contracts/inference";
 import {
   declaredCapabilitySchema,
   EMBEDDING_FLOOR,
-  providerIdSchema,
+  OWN_SERVER_FEATURES,
   RERANK_FLOOR,
   RERANK_MIN_WINDOW_TOKENS,
   SUMMARIZE_CONCURRENCY_MAX,
-  VLLM_PROVIDER_ID,
 } from "@orb/contracts/inference";
 import { makeCapabilityFacts } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -43,7 +42,7 @@ function rowAt(rows: readonly FactRow[], keys: DeclaredKeys): FactRow {
 const capabilityRows = (capability: Capability): readonly FactRow[] =>
   capabilityFactRows({ capability, facts: makeCapabilityFacts(capability), baseline: capability }, null, undefined);
 const quirkRows = (): readonly FactRow[] =>
-  quirkFactRows({ layers: [STATED_QUIRKS], label: "Provider", servedAs: providerIdSchema.parse(VLLM_PROVIDER_ID), ownServer: true }, undefined);
+  quirkFactRows({ layers: [STATED_QUIRKS], label: "Provider", ownServerFeatures: OWN_SERVER_FEATURES, ownServer: true }, undefined);
 
 // The batch pair parses only whole, so the pair's other half rides under the typed one, as it does where a row already declares both.
 const WHOLE_BATCH: RouteDeclared = { features: { embedBatch: STATED_QUIRKS.embedBatch } };

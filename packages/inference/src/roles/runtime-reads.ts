@@ -25,7 +25,15 @@ import type { ProviderRegistry } from "../contract/registry.ts";
 import type { InferenceDeps } from "../contract/runtime.ts";
 import type { ResolverContext } from "../contract/task-resolution.ts";
 import { passageCounterOf, planTokenCount } from "../plan/tokens.ts";
-import { behaveAs, connectionNotFoundMessage, discoveredKind, modelTasks, resolveTaskExplanation, resolveTaskWithBaseline } from "../resolve/index.ts";
+import {
+  behaveAs,
+  connectionNotFoundMessage,
+  discoveredKind,
+  modelTasks,
+  ownServerFeaturesOffered,
+  resolveTaskExplanation,
+  resolveTaskWithBaseline,
+} from "../resolve/index.ts";
 import type { BuiltBackends } from "./backends.ts";
 import type { CatalogMirrors } from "./catalog-mirrors.ts";
 import type { CatalogWarms } from "./catalog-warms.ts";
@@ -103,6 +111,7 @@ export function capabilityReads(ctx: ResolverContext, ownedConnection: OwnedConn
         warnings: outcome.warnings,
         tasks: await modelTasks(ctx, connection, { reach: "held" }),
         ...(detected === provider ? {} : { detectedProviderId: detected.id }),
+        ownServerFeatures: ownServerFeaturesOffered(outcome.resolved),
       };
     },
     explain: async ({ connectionId, task, principal, signal }): Promise<CapabilityExplanation> => {

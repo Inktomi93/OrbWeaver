@@ -60,7 +60,6 @@ import {
   DEFAULT_CONTINUE_POSTFIX,
   MANAGED_COMPACT_DEFAULT_PCT,
   MANAGED_VERBATIM_TAIL,
-  statedIntent,
 } from "@orb/contracts/preset";
 import type { ProseOverrides } from "@orb/contracts/prose";
 import type { BatchStmt } from "@orb/db/query";
@@ -71,7 +70,7 @@ import { statementForOwner } from "@orb/db/wiring-owner";
 // `providerTerminalReason`). Legal in the tier order (domain sits ABOVE infra); the reverse edge is what
 // `infra-below-domain` bans.
 import type { ChatRunnerEvent, Resolved, ResolvedWarning } from "@orb/inference";
-import { GenerationObservationPersistenceError, generationOf, generationReadOf, ProviderError, supportsManagedCompaction } from "@orb/inference";
+import { GenerationObservationPersistenceError, generationReadOf, ProviderError, statedOnConnection, supportsManagedCompaction } from "@orb/inference";
 import { concealsBrokenHiddenTag } from "@orb/kit/content";
 import type { DomainOperationDetail } from "@orb/kit/errors";
 import type { AssetId, CharacterId, ChatId, ChatTurnId, HostOwnedAssetId, MessageId, ModelId, UserConnectionId } from "@orb/kit/ids";
@@ -1622,7 +1621,7 @@ function captureTurnFault(ctx: EngineContext, prep: TurnPrep, err: unknown, reas
       tokensOut: null,
       maxOutputTokens: null,
       modelCalls: null,
-      reasoningEffort: statedIntent(prep.assembleContext.promptConfig.params, generationOf(prep.connection)).effort ?? null,
+      reasoningEffort: statedOnConnection(prep.assembleContext.promptConfig.params, prep.connection).effort ?? null,
       toolCalls: [],
       // A fault threw out of the pipeline, so no warning or runner event it may have carried survived to this arm.
       warnings: [],
@@ -2739,8 +2738,9 @@ function assertNeverRunnerEvent(event: never): never {
  *  requested knob / reasoning budget / tool result applied when the provider ignored or clamped it.
  *  The owner ruled SURFACE: they ride ONE `settings_adjusted` code carrying the drop's structured detail, which
  *  the client re-voices per class. No `null` arm survives, and no `default: return null` may replace this list
- *  — listing every code one by one is what keeps the `assertNever` honest. A value whose control the model does
- *  not take never reaches the funnel (`statedIntent`, D68), so no warning here names a control the user cannot see. */
+ *  — listing every code one by one is what keeps the `assertNever` honest. A value whose control no offered
+ *  route's model takes never reaches the funnel (`statedOnConnection`, D68), so no warning here names a control the user
+ *  cannot see. */
 function toChatWarning(warning: ResolvedWarning): ChatWarning {
   const code = warning.code;
   switch (code) {

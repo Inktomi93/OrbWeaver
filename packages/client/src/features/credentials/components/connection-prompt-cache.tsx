@@ -2,7 +2,7 @@
 // document, so changes inside one save window land as one write. The depth field commits on blur or Enter, never
 // per keystroke. App controls and provider-managed implicit caching remain distinct.
 
-import type { CachePolicy, GenerationCapability, PromptCacheSettings, PromptCacheTtl } from "@orb/contracts/inference";
+import type { CachePolicy, GenerationCapability, PromptCacheFormat, PromptCacheSettings, PromptCacheTtl } from "@orb/contracts/inference";
 import { effectivePromptCache } from "@orb/contracts/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { Button } from "@orb/ui/button";
@@ -28,10 +28,9 @@ import {
   PROMPT_CACHE_IMPLICIT_GLOSS,
   PROMPT_CACHE_PREFIX_REQUEST_LEAD,
   PROMPT_CACHE_REPLAY_LEAD,
-  PROMPT_CACHE_RETENTION_24H_LABEL,
   PROMPT_CACHE_RETENTION_FIELD_LABEL,
-  PROMPT_CACHE_RETENTION_IN_MEMORY_LABEL,
   PROMPT_CACHE_RETENTION_INHERIT_LABEL,
+  PROMPT_CACHE_RETENTION_LABELS,
   promptCacheReplayState,
   promptCacheRetentionName,
 } from "../lib/credentials-names.ts";
@@ -230,6 +229,13 @@ function ManualMarkers({ session: { form }, connectionLabel, busy, fixedTtl, dis
   );
 }
 
+/** Whether a route's cache format retains each block by its marker's own TTL, which the user picks, or by a
+ *  request-wide retention the provider owns. */
+const RETAINS_BY_MARKER: Readonly<Record<PromptCacheFormat, boolean>> = {
+  "cache-control": true,
+  "openai-breakpoint": false,
+};
+
 function MarkerRetention({ session: { form }, generation, fixedTtl, policy, busy, off }: ControlProps & { readonly off: boolean }): ReactElement {
   const ttlLabelId = useId();
   if (fixedTtl !== undefined) {
@@ -243,7 +249,8 @@ function MarkerRetention({ session: { form }, generation, fixedTtl, policy, busy
       </Stack>
     );
   }
-  if (generation?.turns?.promptCacheFormat === "openai-breakpoint") {
+  const format = generation?.turns?.promptCacheFormat;
+  if (format !== undefined && !RETAINS_BY_MARKER[format]) {
     const minimum = policy.implicit.minimumRetentionSeconds;
     return (
       <Text cap="prose" prose={true} voice="gloss">
@@ -321,7 +328,7 @@ function ProviderControls({ session: { form }, generation, connectionLabel, busy
                 disabled={busy}
                 items={[
                   { value: "provider-default", label: PROMPT_CACHE_RETENTION_INHERIT_LABEL },
-                  ...retentions.map((value) => ({ value, label: value === "24h" ? PROMPT_CACHE_RETENTION_24H_LABEL : PROMPT_CACHE_RETENTION_IN_MEMORY_LABEL })),
+                  ...retentions.map((value) => ({ value, label: PROMPT_CACHE_RETENTION_LABELS[value] })),
                 ]}
                 onValueChange={(value): void => field.handleChange(promptCacheRetentionOf(value))}
                 value={field.state.value ?? "provider-default"}

@@ -8,10 +8,13 @@
 // build step's trace record asks the same question of the same call. This verb resolves NO policy of its
 // own: `QUALITY_SAMPLING`/`QUALITY_EFFORT` are read for the LABEL only, never to compute a value.
 //
+// WHAT EACH CONTROL CAN DO is the connection's answer (`resolvePresetCarriage`): the same planners a turn runs, asked on
+// every route the connection offers, so the deck shows a control exactly where some route carries it.
+//
 // Read-only: no write, no audit, no event.
 
 import type { GenerationCapability } from "@orb/contracts/inference";
-import { requireGenerationRead, windowForPreset } from "@orb/contracts/inference";
+import { maxOutputCoversThinking, requireGenerationRead, windowForPreset } from "@orb/contracts/inference";
 import type { EffectivePreset, QualityMapping, QualityMappingEntry, UserIntent } from "@orb/contracts/preset";
 import { parsePromptConfig, QUALITY_EFFORT, QUALITY_SAMPLING, statedIntent } from "@orb/contracts/preset";
 import { effectiveKnobReadings, postureOfTask, resolveCachePolicy, resolveChat } from "@orb/inference";
@@ -62,6 +65,12 @@ export function createResolveEffective(ctx: PresetContext): Pick<PresetService, 
     // resolves with the same two the turn hands `resolveChat`. A connection target resolves as a chat turn.
     const posture = postureOfTask(params.target?.kind === "role" ? params.target.task : "chat");
     const turn = resolveChat(intent, read, { route: resolved, posture });
+    const carriage = await ctx.resolvePresetCarriage({
+      principal: params.principal,
+      signal: params.signal,
+      params: storedParams,
+      ...(params.target !== undefined ? { target: params.target } : {}),
+    });
     const cache = resolveCachePolicy({
       context: resolved.cacheContext,
       generation: read,
@@ -74,6 +83,8 @@ export function createResolveEffective(ctx: PresetContext): Pick<PresetService, 
       qualityMapping: qualityMappingOf(intent.quality, capability),
       cache: cache.plan,
       cacheWarnings: cache.warnings,
+      carriage,
+      outputCoversThinking: maxOutputCoversThinking(capability, resolved.features),
     };
   }
   return { resolveEffective };

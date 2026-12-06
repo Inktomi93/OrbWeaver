@@ -134,17 +134,17 @@ async function bindingReadout(
     // A row the binding was made on before its list said what the model is (an image model bound to Chat) resolves
     // with an unmet verdict; a turn refuses it, so the readout says so rather than reading it as running.
     if (!outcome.resolved.requirement.ok) {
-      return { task, binding, resolved: null, unavailableCause: "requirement-unmet" };
+      return { task, binding, resolved: null, unavailableCause: "requirement-unmet", unmet: outcome.resolved.requirement.missing };
     }
     // A resolved row can still be unable to serve: its in-process model failed its latest load.
     const loaded = ctx.runtime.loadVerdict(outcome.resolved);
     if (!loaded.available) {
-      return { task, binding, resolved: null, unavailableCause: loaded.cause };
+      return { task, binding, resolved: null, unavailableCause: loaded.cause, unmet: [] };
     }
-    return { task, binding, resolved: toResolvedView(outcome.resolved), unavailableCause: null };
+    return { task, binding, resolved: toResolvedView(outcome.resolved), unavailableCause: null, unmet: [] };
   } catch {
     const availability = await ctx.runtime.availability(args);
-    return { task, binding, resolved: null, unavailableCause: availability.available ? null : availability.cause };
+    return { task, binding, resolved: null, unavailableCause: availability.available ? null : availability.cause, unmet: [] };
   }
 }
 

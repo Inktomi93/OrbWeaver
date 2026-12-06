@@ -7,7 +7,7 @@
 import type { DeclaredKeys, FactRow, RouteDeclared } from "@orb/client/lib";
 import { factRowId } from "@orb/client/lib";
 import type { EndpointFeatures, PricedUsage } from "@orb/contracts/inference";
-import { declaredCapabilitySchema, estimatedCostOf, providerIdSchema, TOKENS_PER_MTOK, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import { declaredCapabilitySchema, estimatedCostOf, OWN_SERVER_FEATURES, TOKENS_PER_MTOK } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { parseFactValue, quirkFactRows, withDeclaredOverride, withoutDeclaredOverride } from "#client/features/credentials/lib/connection-fact-model.ts";
 import { declaredFromRouteView } from "#client/features/credentials/lib/connection-route-scope.ts";
@@ -23,7 +23,7 @@ const FLAT: EndpointFeatures = { pricing: { inputPerMTok: 1, outputPerMTok: 2 } 
 const STEPPED: EndpointFeatures = { pricing: { inputPerMTok: 1, outputPerMTok: 2, tiers: [{ minPromptTokens: 200_000, inputPerMTok: 3, outputPerMTok: 6 }] } };
 
 function rowsOf(provider: EndpointFeatures, declared: RouteDeclared | null): readonly FactRow[] {
-  return quirkFactRows({ layers: [provider], label: "Provider", servedAs: providerIdSchema.parse(VLLM_PROVIDER_ID), ownServer: true }, declared?.features);
+  return quirkFactRows({ layers: [provider], label: "Provider", ownServerFeatures: OWN_SERVER_FEATURES, ownServer: true }, declared?.features);
 }
 
 function rowAt(rows: readonly FactRow[], keys: DeclaredKeys): FactRow {

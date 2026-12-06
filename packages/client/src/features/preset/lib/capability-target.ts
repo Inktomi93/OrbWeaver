@@ -3,12 +3,26 @@
 // values round-trip through one encoder and a removed connection is decided here, not in the component.
 
 import type { CapabilityTarget, RoutableTask } from "@orb/contracts/inference";
+import { ROLE_ROWS_ORDERED } from "#lib";
 
 /** The panel's default: what the next chat turn runs on. */
 export const CHAT_ROLE_TARGET: CapabilityTarget = { kind: "role", task: "chat" };
 
-/** The roles whose connection the funnel's sampling and effort apply to — the text-generation roles. */
-export const SWITCHER_ROLES = ["chat", "summarize"] as const satisfies readonly RoutableTask[];
+/** Whether the panel offers each role: a preset's sampling and effort apply to the roles a preset drives. The buddy
+ *  builds with its own posture, not the open preset, so it is not offered. A total record over the routable tasks, so a
+ *  new task fails `tsc` until it is decided here. */
+const SWITCHABLE: Readonly<Record<RoutableTask, boolean>> = {
+  chat: true,
+  summarize: true,
+  generateImage: false,
+  embed: false,
+  imageEmbed: false,
+  rerank: false,
+  buddy: false,
+};
+
+/** The roles the panel offers, in the Model-roles pane's order. */
+export const SWITCHER_ROLES: readonly RoutableTask[] = ROLE_ROWS_ORDERED.map((row) => row.task).filter((task) => SWITCHABLE[task]);
 
 const ROLE_PREFIX = "role:";
 const CONNECTION_PREFIX = "connection:";

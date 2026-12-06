@@ -1,5 +1,5 @@
 // @subject packages/client/src/features/preset/components/params-deck.tsx
-// The Params deck's model-fed clusters read the chat capability through the shared boundary: a held read shows the gate's skeleton,
+// The Params deck's model-fed clusters read the preset's carriage (`preset.resolveEffective`) through the shared boundary: a held read shows the gate's skeleton,
 // a routing refusal the gate's failure band with a Retry, and Retry shows the sampling knobs. The model-free Context cluster
 // never waits on it; the Quality dial needs the descriptor to say it applies (D68), so it waits with the knobs.
 
@@ -18,7 +18,7 @@ const READS = [
   "preset.get",
   "preset.update",
   "preset.list",
-  "preset.resolveEffective",
+  "connection.resolveChatCapability",
   "connection.providersAvailable",
   "connection.list",
 ] as const;
@@ -26,7 +26,7 @@ const REFUSAL = "incoherent routing for the chat role";
 
 test.use({ viewport: { width: 1280, height: 900 } });
 
-test("a held capability read shows the gate's skeleton, a routing refusal its band with Retry, and Retry shows the sampling knobs", async ({
+test("a held carriage read shows the gate's skeleton, a routing refusal its band with Retry, and Retry shows the sampling knobs", async ({
   corpus,
   mount,
   page,
@@ -42,7 +42,7 @@ test("a held capability read shows the gate's skeleton, a routing refusal its ba
   let phase: "hold" | "refuse" | "serve" = "hold";
   await routeTrpc(page, {
     ...serveCorpusProcedures(caller, READS),
-    ...serveCorpusProcedures(caller, ["connection.resolveChatCapability"], () => {
+    ...serveCorpusProcedures(caller, ["preset.resolveEffective"], () => {
       if (phase === "hold") {
         phase = "refuse";
         return hold;

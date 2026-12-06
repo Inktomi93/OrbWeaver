@@ -202,6 +202,12 @@ export const PRESET_LITERAL_TEXT_LABEL = "Literal text";
 /** The Params view's quality block: its kicker and its select. */
 export const PRESET_QUALITY_LABEL = "Quality";
 
+/** The reasoning effort level, the Params view's select and the readout's row. */
+export const PRESET_EFFORT_LABEL = "Effort";
+
+/** The Params view's authored chain of thought, the seed a continued reply starts its reasoning from. */
+export const PRESET_REASONING_SEED_LABEL = "Seeded reasoning";
+
 /** The response replay lifetime field. */
 export const PRESET_REPLAY_LIFETIME_NAME = "Response replay lifetime (seconds)";
 

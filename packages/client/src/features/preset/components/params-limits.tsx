@@ -3,7 +3,8 @@
 // clusters above it, not a second surface.
 //
 // Each of the two limits names its source under the rows (reported by the connection's server, the user's override, or a
-// guess) beside a door to that connection's limit settings, and a model that thinks says its Max output covers the thinking.
+// guess) beside a door to that connection's limit settings, and where the server says the route's Max output covers the
+// thinking (`outputCoversThinking`), the rows say so.
 // A reported or overridden ceiling bounds what is typed; a guessed one is passed with a warning, and neither the funnel nor
 // the history fit holds a preset's number to a guess (`outputLimitSource`, `windowForPreset`).
 //
@@ -12,27 +13,26 @@
 // .window`, step 1, with a range-sized `largeStep` for keyboard paging — precision entry is the twin's job,
 // so a 0..131072 range needs no log scale.
 //
-// Gap-closes landed here (§10): G2 `params.stop` (a chip list — capability-gated on `sampling.stop`, as
-// the banned-phrase list and the EOS ban are on their own flags),
+// Gap-closes landed here (§10): G2 `params.stop` (a chip list — shown where a route carries `stop`, as
+// the banned-phrase list and the EOS ban are on their own controls),
 // G3 `params.providerContextCompression`, G4 `params.compaction.verbatimTail`. `maxBudgetUsd` has no row
 // here because the FIELD is gone: D6 ("build its OUTPUT editor, or delete the field") was resolved DELETE
 // by the owner, 2026-08-02 — it was reachable from no surface, so nobody could set, read, or clear it.
 // Retired via the v5→v6 config lift in `@orb/contracts/preset`.
 //
-// Every model-fed control here renders only where the descriptor states it (`statesKnob`, D68). CONTEXT's
-// compaction rows are ours, not the model's, and render with no capability; its provider-compression switch and
-// all of ADVANCED are the model's, so ADVANCED is absent with no capability or when neither of its controls
-// applies. ADVANCED is the deck's ONE collapsed disclosure (genuinely rare escape hatches).
+// Every model-fed control here renders only where the server's carriage says some route carries it (D68). CONTEXT's
+// compaction rows are ours, not the model's, and render with no carriage; its provider-compression switch and all of
+// ADVANCED are the model's, so ADVANCED is absent with no carriage or when neither of its controls is carried.
+// ADVANCED is the deck's ONE collapsed disclosure (genuinely rare escape hatches).
 //
 // The `<Field>` rows here ride `SettingRowGroup` + `SettingTrackRow` for the reason params-deck.tsx's header
 // states (`row-void`); what stays OUTSIDE a group is anything that is not a label/control pair:
 // the KnobGrids (their own track set), the stop-sequence `Fieldset` (a group, not a row), the compaction
 // gloss and the vertical `Summary instructions` textarea.
 
-import type { GenerationCapability, GenerationRead, LimitSource, Verbosity, Wire } from "@orb/contracts/inference";
+import type { GenerationCapability, GenerationRead, LimitSource, Verbosity } from "@orb/contracts/inference";
 import {
   contextLimitSource,
-  maxOutputCoversThinking,
   outputCeilingOf,
   outputLimitSource,
   SETTABLE_WINDOW_FLOOR,
@@ -40,14 +40,13 @@ import {
   windowFloorRaises,
   windowForPreset,
 } from "@orb/contracts/inference";
-import type { EffectiveProvenance } from "@orb/contracts/preset";
+import type { ControlsCarriage, EffectiveProvenance } from "@orb/contracts/preset";
 import {
   DEFAULT_COMPACT_INSTRUCTIONS,
   DEFAULT_COMPACTION_MODE,
   DEFAULT_MAX_OUTPUT_TOKENS,
   MANAGED_COMPACT_DEFAULT_PCT,
   MANAGED_VERBATIM_TAIL,
-  statesKnob,
 } from "@orb/contracts/preset";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { groupThousands } from "@orb/kit/strings";
@@ -68,9 +67,9 @@ import type { AppFormInstance } from "#forms/editor";
 import { CONNECTIONS_LIST_ADDRESS, MAX_CONTEXT_NAME } from "#lib";
 import type { ConnectionEditorFact } from "#state";
 import { clearPresetKnobRequest, openConfigTo, requestConnectionEditor, useRequestedPresetKnob } from "#state";
-import { pageStep, verbosityLevelsFor } from "../lib/capability-panel-model.ts";
+import { carries, pageStep, verbosityLevelsFor } from "../lib/capability-panel-model.ts";
 import type { EffectiveKnobRow, EffectiveProfileRow } from "../lib/effective-knobs.ts";
-import { SENT_WINDOW_PROVENANCE } from "../lib/effective-knobs.ts";
+import { FULL_WINDOW_PROVENANCE, SENT_WINDOW_PROVENANCE } from "../lib/effective-knobs.ts";
 import type { PresetEditorValues } from "../lib/preset-editor-values.ts";
 import {
   PRESET_ADVANCED_NAME,
@@ -108,15 +107,13 @@ export interface ParamsLimitsProps {
   readonly effective: EffectiveProfileRow | undefined;
   /** The connection `read` was resolved on, whose limit settings the Output cluster opens. */
   readonly chatConnectionId: UserConnectionId | undefined;
-  /** The wire `read` was resolved on: whether the reply's cap also covers the model's thinking depends on it. */
-  readonly chatWire: Wire | undefined;
 }
 
-export function ParamsLimits({ form, read, effective, chatConnectionId, chatWire }: ParamsLimitsProps): ReactElement {
-  const capability = read?.generation;
-  // A door asked to land on a banned phrase list this connection's model does not state (D68 omits it), so no row will take the request.
+export function ParamsLimits({ form, read, effective, chatConnectionId }: ParamsLimitsProps): ReactElement {
+  const controls = effective?.carriage.controls;
+  // A door asked to land on a banned phrase list no route of this connection carries (D68 omits it), so no row will take the request.
   const requestedKnob = useRequestedPresetKnob();
-  const dropped = capability !== undefined && requestedKnob === "bannedStrings" && !statesKnob(capability, requestedKnob);
+  const dropped = controls !== undefined && requestedKnob === "bannedStrings" && !carries(controls, requestedKnob);
   useEffect(() => {
     if (dropped) {
       clearPresetKnobRequest();
@@ -126,10 +123,10 @@ export function ParamsLimits({ form, read, effective, chatConnectionId, chatWire
     <>
       {/* No capability ⇒ OUTPUT is absent with its two sibling clusters, under the deck's ONE gate note
           (side-eye F-02: three per-cluster notes printed the same sentence three times). */}
-      {read === undefined ? null : <OutputCluster chatConnectionId={chatConnectionId} chatWire={chatWire} effective={effective} form={form} read={read} />}
+      {read === undefined ? null : <OutputCluster chatConnectionId={chatConnectionId} controls={controls} effective={effective} form={form} read={read} />}
       {effective === undefined ? null : <ResponseReplayCluster effective={effective} form={form} />}
-      <ContextCluster capability={capability} form={form} />
-      {capability === undefined ? null : <AdvancedCluster capability={capability} form={form} />}
+      <ContextCluster controls={controls} form={form} />
+      {controls === undefined ? null : <AdvancedCluster controls={controls} form={form} />}
     </>
   );
 }
@@ -140,14 +137,15 @@ function OutputCluster({
   form,
   read,
   effective,
+  controls,
   chatConnectionId,
-  chatWire,
 }: {
   readonly form: AppForm;
   readonly read: GenerationRead;
   readonly effective: EffectiveProfileRow | undefined;
+  /** The preset's carriage on the Chat connection; until it lands no model-fed row renders. */
+  readonly controls: ControlsCarriage | undefined;
   readonly chatConnectionId: UserConnectionId | undefined;
-  readonly chatWire: Wire | undefined;
 }): ReactElement {
   const capability = read.generation;
   const outputMax = capability.output.maxTokens.max;
@@ -210,7 +208,7 @@ function OutputCluster({
                   storesPastRail={outputGuessed ? true : undefined}
                 />
                 <KnobRow
-                  effective={{ value: window, provenance: sentByServer ? SENT_WINDOW_PROVENANCE : "window" }}
+                  effective={{ value: window, provenance: sentByServer ? SENT_WINDOW_PROVENANCE : FULL_WINDOW_PROVENANCE }}
                   form={form}
                   hint={maxContextHint(capability.context, {
                     window: turn.generation.context.window,
@@ -260,18 +258,22 @@ function OutputCluster({
           name={PRESET_CONTEXT_LIMIT_NAME}
           source={contextSource}
         />
-        {chatWire !== undefined && maxOutputCoversThinking(capability, chatWire) ? (
+        {effective?.outputCoversThinking === true ? (
           <Text cap="prose" prose={true} voice="gloss">
             {PRESET_OUTPUT_COVERS_THINKING_NOTE}
           </Text>
         ) : null}
       </Stack>
-      <OutputRows capability={capability} form={form} />
-      {/* OUTSIDE the row group: these are `Fieldset` GROUPS (N chips plus an add box), not label/control
-          rows, so each declares its own block instead of taking the group's label track. */}
-      {statesKnob(capability, "stop") ? <StopSequences form={form} /> : null}
-      {statesKnob(capability, "bannedStrings") ? <BannedPhrases form={form} /> : null}
-      <SlopRows capability={capability} form={form} />
+      {controls === undefined ? null : (
+        <>
+          <OutputRows controls={controls} form={form} />
+          {/* OUTSIDE the row group: these are `Fieldset` GROUPS (N chips plus an add box), not label/control
+              rows, so each declares its own block instead of taking the group's label track. */}
+          {carries(controls, "stop") ? <StopSequences form={form} /> : null}
+          {carries(controls, "bannedStrings") ? <BannedPhrases form={form} /> : null}
+          <SlopRows controls={controls} form={form} />
+        </>
+      )}
     </Section>
   );
 }
@@ -283,9 +285,9 @@ const SLOP_STRENGTH_STEP = 0.1;
 
 /** The antislop proxy's slop list and strength: only on a connection that declares the proxy, so every other
  *  connection omits them (D68). Blank clears the field, since the preset refuses an empty list name. */
-function SlopRows({ form, capability }: { readonly form: AppForm; readonly capability: GenerationCapability }): ReactElement | null {
-  const list = statesKnob(capability, "slopList");
-  const strength = statesKnob(capability, "slopStrength");
+function SlopRows({ form, controls }: { readonly form: AppForm; readonly controls: ControlsCarriage }): ReactElement | null {
+  const list = carries(controls, "slopList");
+  const strength = carries(controls, "slopStrength");
   if (!(list || strength)) {
     return null;
   }
@@ -367,10 +369,10 @@ function LimitSourceLine({
 }
 
 /** OUTPUT's label/control rows: verbosity, reply pictures and the EOS ban, each where the model takes it. */
-function OutputRows({ form, capability }: { readonly form: AppForm; readonly capability: GenerationCapability }): ReactElement | null {
-  const verbosityLevels = verbosityLevelsFor(capability);
-  const pictures = statesKnob(capability, "replyMedia");
-  const banEos = statesKnob(capability, "banEos");
+function OutputRows({ form, controls }: { readonly form: AppForm; readonly controls: ControlsCarriage }): ReactElement | null {
+  const verbosityLevels = verbosityLevelsFor(controls);
+  const pictures = carries(controls, "replyMedia");
+  const banEos = carries(controls, "banEos");
   if (verbosityLevels === undefined && !pictures && !banEos) {
     return null;
   }
@@ -544,9 +546,9 @@ function BanEosRow({ form }: { readonly form: AppForm }): ReactElement {
 
 /** CONTEXT (§4 cluster 5) — compaction mode/threshold/instructions (re-homed from the Compaction leaf),
  *  plus the two knobs that had no editor anywhere: `verbatimTail` (G4) and `providerContextCompression`
- *  (G3). Renders with no capability: compaction is our engine's behavior, not the model's. The provider's own
- *  compression is the route's, so it shows only where the route offers it. */
-function ContextCluster({ form, capability }: { readonly form: AppForm; readonly capability: GenerationCapability | undefined }): ReactElement {
+ *  (G3). Renders with no carriage: compaction is our engine's behavior, not the model's. The provider's own
+ *  compression is the route's, so it shows only where a route carries it. */
+function ContextCluster({ form, controls }: { readonly form: AppForm; readonly controls: ControlsCarriage | undefined }): ReactElement {
   return (
     <Section kicker="Context">
       <SettingRowGroup>
@@ -592,7 +594,7 @@ function ContextCluster({ form, capability }: { readonly form: AppForm; readonly
           </form.AppField>
         </SettingTrackRow>
         {/* G3: the provider's OWN context compression, where the route offers it. */}
-        {capability !== undefined && statesKnob(capability, "providerContextCompression") ? (
+        {controls !== undefined && carries(controls, "providerContextCompression") ? (
           <SettingTrackRow>
             <form.AppField name="params.providerContextCompression">
               {(field): ReactElement => (
@@ -638,9 +640,9 @@ function ContextCluster({ form, capability }: { readonly form: AppForm; readonly
 
 /** ADVANCED (§4 cluster 6) — the deck's ONE collapsed disclosure: the genuinely rare escape hatches, each where
  *  the model takes it. Absent when neither applies. */
-function AdvancedCluster({ form, capability }: { readonly form: AppForm; readonly capability: GenerationCapability }): ReactElement | null {
-  const bias = statesKnob(capability, "logitBias");
-  const parallel = statesKnob(capability, "parallelToolCalls");
+function AdvancedCluster({ form, controls }: { readonly form: AppForm; readonly controls: ControlsCarriage }): ReactElement | null {
+  const bias = carries(controls, "logitBias");
+  const parallel = carries(controls, "parallelToolCalls");
   if (!(bias || parallel)) {
     return null;
   }
