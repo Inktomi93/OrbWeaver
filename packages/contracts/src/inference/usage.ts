@@ -109,6 +109,8 @@ const UNPRICED_REASONS = [
   "counts-overlap",
   "cache-read-rate-missing",
   "cache-write-rate-missing",
+  // The call's cache writes were sent with one-hour retention and the price states no one-hour write rate.
+  "cache-write-1h-rate-missing",
   // The price bills a modality apart and the provider did not split the prompt by modality.
   "modality-split-missing",
   // The price bills a modality apart and the provider did not split the cache reads (or writes) by modality.
@@ -193,10 +195,13 @@ function ratedShareOf(usage: CachedPromptUsage, rates: PriceRates): RatedShare |
 
 const ONE_HOUR_RETENTION = "1h" satisfies PromptCacheTtl;
 
-// The rate the call's cache writes pay. A price that states no one-hour rate is a vendor that bills no retention apart,
-// so a one-hour write there pays the default write rate.
-function cacheWriteRateOf(usage: PricedUsage, rates: PriceRates): number | undefined {
-  return usage.cacheWriteTtl === ONE_HOUR_RETENTION ? (rates.cacheWrite1hPerMTok ?? rates.cacheWritePerMTok) : rates.cacheWritePerMTok;
+// The rate the call's cache writes pay, or why the price cannot say. A one-hour write needs the one-hour rate: billing
+// it at the default rate would under-report a vendor that charges more for the longer retention.
+function cacheWriteRateOf(usage: PricedUsage, rates: PriceRates): number | UnpricedReason {
+  if (usage.cacheWriteTtl === ONE_HOUR_RETENTION) {
+    return rates.cacheWrite1hPerMTok ?? "cache-write-1h-rate-missing";
+  }
+  return rates.cacheWritePerMTok ?? "cache-write-rate-missing";
 }
 
 // The prompt's dollars at the applied rates, or why the counts cannot establish a complete price.
@@ -205,9 +210,9 @@ function promptPriceOf(usage: PricedUsage & Readonly<Record<"tokensIn" | "cacheR
   if (uncached < 0) {
     return { unpriced: "counts-overlap" };
   }
-  const writeRate = cacheWriteRateOf(usage, rates);
-  if (usage.cacheWriteTokens > 0 && writeRate === undefined) {
-    return { unpriced: "cache-write-rate-missing" };
+  const writeRate = usage.cacheWriteTokens > 0 ? cacheWriteRateOf(usage, rates) : 0;
+  if (typeof writeRate === "string") {
+    return { unpriced: writeRate };
   }
   const rated =
     rates.inputByModality === undefined || Object.keys(rates.inputByModality).length === 0
@@ -225,7 +230,7 @@ function promptPriceOf(usage: PricedUsage & Readonly<Record<"tokensIn" | "cacheR
     return { unpriced: "cache-read-rate-missing" };
   }
   const baseUsd = (uncached - rated.uncached) * rates.inputPerMTok + baseCached * (rates.cacheReadPerMTok ?? 0);
-  return { usd: (baseUsd + rated.dollars + usage.cacheWriteTokens * (writeRate ?? 0)) / TOKENS_PER_MTOK };
+  return { usd: (baseUsd + rated.dollars + usage.cacheWriteTokens * writeRate) / TOKENS_PER_MTOK };
 }
 
 /** A cost no provider reported and no price could establish, with the reason. */

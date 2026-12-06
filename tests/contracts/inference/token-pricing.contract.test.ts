@@ -340,9 +340,14 @@ test("a cache write sent with one-hour retention pays the one-hour write rate, a
   // The control: a five-minute write and a write sent with no retention pay 6.25.
   expect(estimatedCostOf(WRITE_RATED, { ...WRITTEN, cacheWriteTtl: "5m" }, FROZEN_AT_MS).costUsd).toBeCloseTo(0.011_25, 12);
   expect(estimatedCostOf(WRITE_RATED, WRITTEN, FROZEN_AT_MS).costUsd).toBeCloseTo(0.011_25, 12);
-  // A price with no one-hour rate is a vendor that bills no retention apart: its one-hour write pays the default rate.
-  const { cacheWrite1hPerMTok: _oneHour, ...flatWrites } = WRITE_RATED;
-  expect(estimatedCostOf(flatWrites, { ...WRITTEN, cacheWriteTtl: "1h" }, FROZEN_AT_MS).costUsd).toBeCloseTo(0.011_25, 12);
+  // A price with no one-hour rate cannot say what a one-hour write costs; the default rate would under-report it.
+  const { cacheWrite1hPerMTok: _oneHour, ...defaultWritesOnly } = WRITE_RATED;
+  expect(estimatedCostOf(defaultWritesOnly, { ...WRITTEN, cacheWriteTtl: "1h" }, FROZEN_AT_MS).costDetails).toEqual({
+    unpricedReason: "cache-write-1h-rate-missing",
+  });
+  // The control: the same price still prices a five-minute write, and a one-hour turn that wrote nothing.
+  expect(estimatedCostOf(defaultWritesOnly, { ...WRITTEN, cacheWriteTtl: "5m" }, FROZEN_AT_MS).costUsd).toBeCloseTo(0.011_25, 12);
+  expect(estimatedCostOf(defaultWritesOnly, { ...UNCACHED, cacheWriteTtl: "1h", tokenDetails: null }, FROZEN_AT_MS).costProvenance).toBe("estimated");
 });
 
 const REASONING_RATED: TokenPricing = { inputPerMTok: 2, outputPerMTok: 8, reasoningPerMTok: 3 };
