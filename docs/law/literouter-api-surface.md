@@ -16,7 +16,7 @@ and the curated sampler row in `packages/inference/src/capability/sources/curate
 | Tag | Source | Use |
 | - | - | - |
 | Docs | <https://docs.literouter.com> (per-page path below) | What the vendor promises |
-| Probe | An unauthenticated public request against `https://api.literouter.com` | What the vendor does without a key |
+| Probe | Requests against `https://api.literouter.com`, with no key and with an operator key, recorded under "Probe log" | What the vendor does |
 | Package | Published sources of `@ai-sdk/openai-compatible`, the package the chat route runs on | Cross-check only |
 
 Probe outranks Docs. Every `Docs` path below hangs off `https://docs.literouter.com`.
@@ -64,6 +64,9 @@ The Making Requests page lists these fields. Docs \[/making-requests]
 - The response follows the OpenAI Chat Completions shape: `id`, `model`, `choices[].message`, `choices[].finish_reason`, and `usage.{prompt_tokens, completion_tokens, total_tokens}`. Docs \[/making-requests]
 - The docs name no tool, structured-output, reasoning or cache field on any route. Model pages tag models with Tool calling and Vision. Docs \[/models]
 - On thinking models the thinking counts toward `max_tokens`. A small value can end the reply inside the thinking with no answer text. Docs \[/errors]
+- Probe: replies carry only the OpenAI `usage` token counts. No reply field or header states credits spent.
+- Probe: Claude ids pass Anthropic's `finish_reason: "end_turn"` through on a non-streaming reply; a tool call reads `tool_calls` and a stream ends with `stop`.
+- Probe: a Claude `-cheap` id ignored `max_tokens: 3` and wrote 43 tokens. A Claude id reports about 300 prompt tokens for a two-word user message, so text the caller did not send reaches the model.
 
 ## Model ids and variants
 
@@ -103,6 +106,9 @@ Docs \[/model-naming]
 - Both sliders start at 1×, a budget of 5,000 tokens. The weighted score `(system + 3 × conversation) / 4` may reach 25, about 125,000 tokens. Docs \[/chat-optimization]
 - Individual messages are never cut. A message past 750 tokens means fewer messages are kept. Docs \[/chat-optimization]
 - Context variants and `:payg` ignore the sliders. Docs \[/chat-optimization, /credits]
+- Probe outranks Docs: with the sliders at their default, a plain id and a `:metered` id do not trim. They answer `200`, `finish_reason: "stop"`, zero usage, and an assistant `content` that is LiteRouter's setup notice (`**Chat memory setup required for this model**`, then a `[LiteRouter]` line naming the dashboard page and the `:full-context`, `:metered:full-context` and `:payg` ids). The notice arrives as the model's reply, not as an error.
+- Probe: the notice fires before the plan check; an ultimate-tier `:metered` id gave the same notice.
+- Probe: a `:free` id trims. A chat of about 5,400 prompt tokens arrived as 940 prompt tokens, and the model no longer saw the first message. `:full-context` and `:32k-context` sent the whole chat (5,366 prompt tokens) and answered from the first message.
 
 ## Server-side prompt changes
 
@@ -131,11 +137,33 @@ These dashboard settings change the request after it leaves the client. Docs \[/
 - `GET /v1/models` returns the public catalog in the OpenAI `/models` shape. It does not filter by the caller's plan. Docs \[/endpoints]
 - Each row includes `minimum_tier`, `model_cost` and `modality`; image models carry `"modality": ["image"]`. Docs \[/endpoints, /image-generation]
 - Being listed does not promise access on the caller's plan or support on every route. Docs \[/endpoints]
-- The docs name no other row field. Any other field is unconfirmed by the docs.
+- Probe: the keyed list returns one row per id and variant. Every row carries these fields:
+
+| Field | Probe value |
+| - | - |
+| `id`, `name`, `display_name`, `object`, `created` | The id carries no vendor prefix; no id contains `/` |
+| `owned_by`, `base_model` | The vendor slug (for example `z-ai`, `anthropic`) and the id without variant |
+| `type`, `modality` | `chat` with `["text"]`, or `image` with `["image"]` |
+| `variant` | `base`, `metered`, `metered:full-context`, `full-context`, `32k-context`, `64k-context`, `128k-context`, `256k-context`, `payg`, `free` |
+| `minimum_tier`, `plan` | `basic`, `standard`, `plus`, `pro`, `elite`, `ultimate` |
+| `model_cost`, `credits` | Credits per request step; null on `:payg` rows |
+| `free`, `metered`, `payg`, `limit` | Variant flags; `limit` is the daily request cap on `:free` rows |
+| `context_window`, `max_output_tokens` | The native window and output cap |
+| `input_modalities`, `output_modalities` | Modality names |
+| `capabilities`, `capability_details` | Flags and per-capability `status` (`supported`, `unsupported`, `unknown`, `reasoning_hidden`) |
+| `supported_parameters`, `default_parameters` | Request fields the model takes; its defaults |
+| `price_usd_per_1m` | The upstream list price (`input`, `output`, `cache_read`, `cache_write`); it matches `enterprise.official_usd_per_1m` |
+| `enterprise` | Discounted per-token prices in USD and credits |
+| `endpoints` | Per route (`chat_completions`, `responses`, `messages`, `generate_content`): `status` `supported`, `converted` or `unknown`, and `path` |
+| `payg_usd_per_1m`, `payg_credits_per_1m`, `payg_credits_per_usd`, `payg_discount_pct` | On `:payg` rows only |
+| `uncensored`, `tokenizer`, `release_date`, `knowledge_cutoff` | Descriptive |
+
+- Probe: no row carries `reasoning_hint`.
 
 ## Streaming
 
 - `"stream": true` returns server-sent events of OpenAI chunks, `data: {"choices":[{"delta":{"content":...}}]}`, ending with `data: [DONE]`. Docs \[/streaming]
+- Probe: a Claude stream with `stream_options.include_usage: true` sent no usage chunk.
 - LiteRouter can switch provider only before a reply starts. A provider that breaks off mid-reply leaves the text where it stopped. Docs \[/errors]
 
 ## Images
@@ -163,3 +191,25 @@ Docs \[/errors]
 - `[LiteRouter]` messages the docs name: `All providers failed. Attempts: Nx. Main provider response: ...`, a request-caused `Provider response: ...`, an upstream safety block, a refused trailing assistant turn, `Processing failed: ...`, `Internal server error...`, and rate limits per plan, per key, per hour on free models, and per concurrent request. Docs \[/errors]
 - Every request has a 16-character id, shown in the dashboard Request History. Docs \[/errors]
 - A higher plan has a shorter wait between messages. Docs \[/errors]
+- Probe: the row records a live `403` for `[LiteRouter] Rate limit exceeded for your tier (...)`, where the docs say `429` (`packages/contracts/src/inference/builtin-providers.ts`). Probe outranks Docs.
+
+## Probe log
+
+Each line is one live call with an operator key on an ultimate-tier account; values are the recorded answer, with ids left out. The long chat is 12 notes of about 400 tokens each, the code word in the first, then a question about it.
+
+```jsonl
+{"dated":"2026-12-06","base":"https://api.literouter.com/v1"}
+{"request":"GET /models","key":false,"status":401,"body":{"error":"[LiteRouter] Invalid or missing API key"}}
+{"request":"GET /models","key":true,"status":200,"rows":1846,"ids_with_slash":0}
+{"request":"POST /chat/completions","model":"gpt-4o-mini","chat":"long","status":200,"finish_reason":"stop","usage":{"prompt_tokens":0,"completion_tokens":0},"content":"**Chat memory setup required for this model** ..."}
+{"request":"POST /chat/completions","model":"gpt-4o-mini:metered","chat":"long","status":200,"finish_reason":"stop","usage":{"prompt_tokens":0,"completion_tokens":0},"content":"**Chat memory setup required for this model** ..."}
+{"request":"POST /chat/completions","model":"gpt-4o-mini:full-context","chat":"long","status":200,"answer":"AZURE","usage":{"prompt_tokens":5366,"completion_tokens":2}}
+{"request":"POST /chat/completions","model":"gpt-4o-mini:32k-context","chat":"long","status":200,"answer":"AZURE","usage":{"prompt_tokens":5366,"cached_tokens":5248}}
+{"request":"POST /chat/completions","model":"deepseek-v4-flash:free","chat":"long","status":200,"answer":"NONE","usage":{"prompt_tokens":940,"completion_tokens":95,"reasoning_tokens":91}}
+{"request":"POST /chat/completions","model":"aion-3.0:metered","minimum_tier":"ultimate","status":200,"content":"**Chat memory setup required for this model** ..."}
+{"request":"POST /chat/completions","model":"claude-sonnet-5-thinking-stable:metered:full-context","minimum_tier":"ultimate","status":200,"finish_reason":"end_turn","usage":{"prompt_tokens":519,"completion_tokens":6}}
+{"request":"POST /chat/completions","model":"gpt-4o-mini:payg","status":200,"usage":{"prompt_tokens":10,"completion_tokens":10}}
+{"request":"POST /chat/completions","model":"claude-opus-5.5-cheap:metered:full-context","max_tokens":3,"status":200,"finish_reason":"end_turn","usage":{"prompt_tokens":313,"completion_tokens":43}}
+{"request":"POST /chat/completions","model":"claude-opus-5.5-cheap:metered:full-context","tools":1,"status":200,"finish_reason":"tool_calls"}
+{"request":"POST /chat/completions","model":"claude-opus-5.5-cheap:metered:full-context","stream":true,"include_usage":true,"status":200,"usage_chunk":false,"last_finish_reason":"stop"}
+```
