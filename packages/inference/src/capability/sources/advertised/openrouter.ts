@@ -59,11 +59,11 @@ function everyUpstreamTakes(upstreams: readonly [Upstream, ...Upstream[]]): Read
 
 /** The tool facts of the upstreams a tool request can reach: the parallel switch where every one takes it, and each
  *  forced or `none` form some one refuses, stated `false`. An upstream that takes no `tool_choice` refuses every form;
- *  one that states no forms states nothing. `undefined` when no upstream lists tools. */
-function toolFactsOf(upstreams: readonly Upstream[]): NonNullable<GenerationPatch["tools"]> | undefined {
+ *  one that states no forms states nothing. With no upstream listing tools, no upstream vouches for the parallel switch. */
+function toolFactsOf(upstreams: readonly Upstream[]): NonNullable<GenerationPatch["tools"]> {
   const reachable = upstreams.filter((upstream) => upstream.supportedParameters.includes(TOOLS_PARAMETER));
   if (reachable.length === 0) {
-    return;
+    return { parallel: false };
   }
   const refuses = (form: "required" | "named" | "none"): boolean =>
     reachable.some((upstream) => !upstream.supportedParameters.includes(TOOL_CHOICE_PARAMETER) || upstream.toolChoice?.[form] === false);
@@ -118,9 +118,11 @@ function reasoningFromOr(reasoning: NonNullable<ModelCatalogEntry["reasoning"]>)
 /** A cold/empty `supported` set yields the permissive baseline (temperature + top_p). The names are OpenRouter's
  *  `supported_parameters`, which LiteRouter's list states in the same vocabulary. */
 export function samplingFromOr(supported: ReadonlySet<string>): SamplingCapability {
-  if (supported.size === 0) {
-    return { temperature: TEMP_RANGE, topP: TOP_P_RANGE };
-  }
+  return supported.size === 0 ? { temperature: TEMP_RANGE, topP: TOP_P_RANGE } : listedKnobs(supported);
+}
+
+/** The knobs a parameter list names, and no others: an empty list names none. */
+function listedKnobs(supported: ReadonlySet<string>): SamplingCapability {
   return {
     ...(supported.has("temperature") ? { temperature: TEMP_RANGE } : {}),
     ...(supported.has("top_p") ? { topP: TOP_P_RANGE } : {}),
@@ -179,7 +181,8 @@ function advertisedGenerationFromOpenRouter(entry: ModelCatalogEntry): Stated<Ge
   const routed = new Set(entry.supportedParameters);
   const patch = generationPatchOf(entry, {
     routed,
-    honoured: upstreams === undefined ? routed : everyUpstreamTakes(upstreams),
+    // The permissive baseline is for a cold row. Upstreams that share no knob state none, never more than the row lists.
+    sampling: upstreams === undefined ? samplingFromOr(routed) : listedKnobs(everyUpstreamTakes(upstreams)),
     inputModalities,
     outputModalities,
     cap,
@@ -207,27 +210,27 @@ function generationPatchOf(
   entry: ModelCatalogEntry,
   {
     routed,
-    honoured,
+    sampling,
     inputModalities,
     outputModalities,
     cap,
   }: {
-    /** What some upstream takes: the router sends a request that uses one of these only where it is taken. */
+    /** The model row's parameters, what some upstream takes: the router sends a request that uses tools or a structured
+     *  format only where it is taken. */
     readonly routed: ReadonlySet<string>;
-    /** What every upstream takes, so a turn landing on any of them is honoured. */
-    readonly honoured: ReadonlySet<string>;
+    readonly sampling: SamplingCapability;
     readonly inputModalities: NonNullable<GenerationPatch["input"]>;
     readonly outputModalities: NonNullable<NonNullable<GenerationPatch["output"]>["modalities"]>;
     readonly cap: number | undefined;
   },
 ): GenerationPatch {
   return {
-    sampling: samplingFromOr(honoured),
+    sampling,
     ...(entry.reasoning !== null && entry.reasoning !== undefined ? { reasoning: reasoningFromOr(entry.reasoning) } : {}),
     input: inputModalities,
     // Most tool models list no `parallel_tool_calls`, and the cell cannot say "unknown", so parallel calls are claimed
-    // only where the list names the switch.
-    ...(routed.has(TOOLS_PARAMETER) ? { tools: { parallel: honoured.has(PARALLEL_TOOL_CALLS_PARAMETER) } } : {}),
+    // only where the list names the switch. Where the upstream list was read, its tool facts replace this cell.
+    ...(routed.has(TOOLS_PARAMETER) ? { tools: { parallel: routed.has(PARALLEL_TOOL_CALLS_PARAMETER) } } : {}),
     output: {
       ...(cap === undefined ? {} : { maxTokens: { min: MIN_OUTPUT, max: cap } }),
       ...(routed.has(STRUCTURED_OUTPUTS_PARAMETER) ? { structured: ["schema"] } : {}),

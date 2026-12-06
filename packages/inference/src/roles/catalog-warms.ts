@@ -8,6 +8,7 @@ import { errorMessage } from "@orb/kit/error-message";
 import type { ModelId } from "@orb/kit/ids";
 import { findModel } from "#identity";
 import { fetchAnthropicModels } from "../backends/anthropic-messages/index.ts";
+import { abortableWait } from "../backends/http/abort-wait.ts";
 import { NO_PROVIDER_SECRETS, resolvedScrubSet } from "../backends/http/sanitize.ts";
 import type { ProxyReadiness } from "../backends/openai-compat/tokenize-copy.ts";
 import { proxySilentLine } from "../backends/openai-compat/tokenize-copy.ts";
@@ -144,8 +145,15 @@ export function createCatalogWarms(deps: InferenceDeps, registry: ProviderRegist
       return pending;
     }
     const warn = (message: string): void => mirrorDeps.warn({ providerId: OPENROUTER_PROVIDER_ID }, message);
-    const run = fetchOpenRouterUpstreams({ fetch: fetchImpl, baseUrl: openRouterBaseUrl(), signal: sharedWarmSignal(), warn }, model).then(
-      (upstreams) => openRouterCatalog.amend((rows) => rows.map((candidate) => (candidate === row ? { ...row, upstreams } : candidate))),
+    // The read is shared by every caller of this row, so it runs under its own deadline, never one caller's abort.
+    const args = { fetch: fetchImpl, baseUrl: openRouterBaseUrl(), signal: sharedWarmSignal(), warn, scheduleTimeout: deps.scheduleTimeout };
+    const run = fetchOpenRouterUpstreams(args, model).then(
+      async (upstreams) => {
+        if (upstreams.length === 0) {
+          warn(`${model}: the per-upstream list names no upstream, so its model-level facts stand`);
+        }
+        await openRouterCatalog.amend((rows) => rows.map((candidate) => (candidate === row ? { ...row, upstreams } : candidate)));
+      },
       (error: unknown) => {
         warn(`${model}: the per-upstream list did not answer, so its model-level facts stand: ${errorMessage(error)}`);
       },
@@ -156,7 +164,7 @@ export function createCatalogWarms(deps: InferenceDeps, registry: ProviderRegist
   const warmOpenRouter: ResolverContext["warmOpenRouter"] = async (signal, upstreamsOf) => {
     const warm = await warmOpenRouterCatalog(signal);
     if (warm.ok && upstreamsOf !== undefined) {
-      await readUpstreams(upstreamsOf);
+      await abortableWait(readUpstreams(upstreamsOf), signal, OPENROUTER_WARM_CANCELLED);
     }
   };
   // One late probe per listed row: a burst of turns on a newly bound model shares one. Keyed by the row object, so a

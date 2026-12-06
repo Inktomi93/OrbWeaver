@@ -4,11 +4,21 @@
 // and the output cap keep the model row's union, because the router sends a request that uses them only where they are
 // taken. With no upstream list the model row's union stands, and the statement's cite says which list it read.
 import type { ModelCatalogEntry } from "@orb/contracts/inference";
+import { createControlledTimers, createFrozenClock } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { advertisedFromOpenRouter } from "#inference/capability/sources/advertised/openrouter.ts";
 import { fetchOpenRouterCatalog, fetchOpenRouterUpstreams } from "#inference/catalog/openrouter.ts";
 import type { RecordedModel } from "../../../catalog/openrouter-upstreams.fixtures.ts";
-import { DEEPSEEK_V3_2, OPUS_5, routerHost, SONNET_5_5 } from "../../../catalog/openrouter-upstreams.fixtures.ts";
+import {
+  DEEPSEEK_V3_2,
+  ERGO_1_0,
+  MIMO_V2_6_FLASH,
+  MYTHOS_5,
+  OPUS_5,
+  QWEN_3_8,
+  routerHost,
+  SONNET_5_5,
+} from "../../../catalog/openrouter-upstreams.fixtures.ts";
 
 const BASE_URL = "https://router.test/api/v1";
 
@@ -22,6 +32,7 @@ async function entryOf(model: RecordedModel, withUpstreams: boolean): Promise<Mo
     baseUrl: BASE_URL,
     signal: new AbortController().signal,
     warn: (line: string): number => warnings.push(line),
+    scheduleTimeout: createControlledTimers(createFrozenClock()).timeout,
   };
   const catalog = await fetchOpenRouterCatalog(args);
   if (!("complete" in catalog) || catalog.complete[0] === undefined) {
@@ -58,6 +69,69 @@ test("DeepSeek V3.2: a sampler knob not every upstream takes is not advertised",
   expect(Object.keys(patch.sampling ?? {}).toSorted()).toEqual(["temperature", "topP"]);
   // Every upstream states implicit caching, so the route states it.
   expect(patch.turns).toEqual({ providerImplicitPromptCache: true });
+});
+
+test("Qwen 3.8: one upstream refusing every choice form and stating no implicit caching is enough to state each refused", async () => {
+  const { patch } = await generationPatchOf(QWEN_3_8, true);
+  expect(patch.tools).toEqual({ parallel: false, requiredChoice: false, namedChoice: false, noneChoice: false });
+  expect(patch.turns).toEqual({ providerImplicitPromptCache: false });
+});
+
+test("MiMo V2.6 Flash: one upstream listing the parallel switch does not vouch for the rest", async () => {
+  const { patch } = await generationPatchOf(MIMO_V2_6_FLASH, true);
+  expect(patch.tools).toEqual({ parallel: false, requiredChoice: false, namedChoice: false, noneChoice: false });
+  expect(patch.turns).toEqual({ providerImplicitPromptCache: true });
+});
+
+test("Ergo 1.0: an upstream that takes no tools refuses no choice form, because a tool request never reaches it", async () => {
+  const { patch } = await generationPatchOf(ERGO_1_0, true);
+  expect(patch.tools).toEqual({ parallel: false });
+});
+
+// The cases below are constructed, not recorded: the DeepSeek row over upstream lists in shapes the list can answer and
+// no recorded model shows.
+
+/** The DeepSeek row, its parameters replaced when `parameters` is given, over `endpoints`. */
+function constructed(endpoints: readonly Readonly<Record<string, unknown>>[], parameters?: readonly string[]): RecordedModel {
+  return { row: parameters === undefined ? DEEPSEEK_V3_2.row : { ...DEEPSEEK_V3_2.row, ["supported_parameters"]: parameters }, endpoints };
+}
+
+test("upstreams that share no sampler knob state none, never the cold-row baseline, and all taking the parallel switch is stated", async () => {
+  const parallel = ["tools", "tool_choice", "parallel_tool_calls"];
+  const { patch } = await generationPatchOf(
+    constructed([{ ["supported_parameters"]: ["temperature", ...parallel] }, { ["supported_parameters"]: ["top_k", ...parallel] }]),
+    true,
+  );
+  expect(patch.sampling).toEqual({});
+  expect(patch.tools).toEqual({ parallel: true });
+});
+
+test("a row that lists tools where no upstream does vouches for no parallel switch", async () => {
+  const { patch } = await generationPatchOf(constructed([{ ["supported_parameters"]: ["temperature"] }]), true);
+  expect(patch.tools).toEqual({ parallel: false });
+});
+
+test("a row with no tools gains no tool cell, and caching one upstream leaves unstated is not stated", async () => {
+  const { patch, cite } = await generationPatchOf(
+    constructed(
+      [
+        { ["supported_parameters"]: ["temperature"], ["supports_implicit_caching"]: true },
+        { ["supported_parameters"]: ["temperature"], ["supports_tool_choice"]: { required: true, function: true, none: true } },
+      ],
+      ["temperature"],
+    ),
+    true,
+  );
+  // The control: the upstream list was read.
+  expect(cite?.cite).toMatch(/\/endpoints: /u);
+  expect(patch).not.toHaveProperty("tools");
+  expect(patch).not.toHaveProperty("turns");
+});
+
+test("Mythos 5: a list that names no upstream leaves the model row's union, and the cite says so", async () => {
+  const { patch, cite } = await generationPatchOf(MYTHOS_5, true);
+  expect(patch.sampling).toEqual({ stop: true });
+  expect(cite?.cite).toMatch(/\/models: .*not read or named none$/u);
 });
 
 test("with no upstream list the model row's union stands, and the cite names the model list", async () => {

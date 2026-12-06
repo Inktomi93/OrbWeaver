@@ -44,7 +44,7 @@ const LADDER_PLACES = {
 /** The fold applies the lowest tier first, so a higher tier overrides it: the reverse of the ladder. */
 const FOLD_ORDER: readonly FoldTier[] = EVIDENCE_TIERS.flatMap((tier): readonly FoldTier[] => LADDER_PLACES[tier]).toReversed();
 
-/** The generation leaves a model list never states, so its silence is no miss about them. */
+/** The generation leaves a model list's row never states, so a missing row is no miss about them. */
 const CATALOG_SILENT_GENERATION = [["turns"]] as const;
 
 /** The sibling-route tier is generation-only: an embedding or rerank leaf is hashed into a persisted generation id, so a

@@ -13,8 +13,10 @@
 import type { ModelCatalogEntry, ModelKind, TokenPricing } from "@orb/contracts/inference";
 import { parseModalities, TOKENS_PER_MTOK } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
+import type { ScheduleOp } from "@orb/kit/time";
 import { z } from "zod";
-import { fetchJson } from "../backends/http/fetch-json.ts";
+import { deadlineSignal } from "../backends/http/abort-flatten.ts";
+import { fetchJson, SERVER_READ_TIMEOUT_MS } from "../backends/http/fetch-json.ts";
 import { NO_PROVIDER_SECRETS } from "../backends/http/sanitize.ts";
 import { MODELS_PATH, TRAILING_SLASH_RE } from "../backends/http/wire-literals.ts";
 import { decodeRows, reportSkipped } from "../backends/wire/list-rows.ts";
@@ -367,17 +369,27 @@ function toUpstream(raw: z.infer<typeof upstreamSchema>): Upstream {
   };
 }
 
-/** What each upstream serving `model` states for itself: `GET /models/{author}/{slug}/endpoints`. One upstream the schema
- *  cannot read fails the whole list, because a fold over the rest would claim what that upstream may refuse. */
-export async function fetchOpenRouterUpstreams(args: CatalogFetchArgs, model: string): Promise<Upstream[]> {
+interface UpstreamFetchArgs extends CatalogFetchArgs {
+  readonly scheduleTimeout: ScheduleOp;
+}
+
+/** What each upstream serving `model` states for itself: `GET /models/{author}/{slug}/endpoints`, bounded by
+ *  {@link SERVER_READ_TIMEOUT_MS} and the caller's cancel. One upstream the schema cannot read fails the whole list,
+ *  because a fold over the rest would claim what that upstream may refuse. */
+export async function fetchOpenRouterUpstreams(args: UpstreamFetchArgs, model: string): Promise<Upstream[]> {
   const path = model.split("/").map(encodeURIComponent).join("/");
-  const result = await fetchJson({
-    fetch: args.fetch,
-    url: `${args.baseUrl.replace(TRAILING_SLASH_RE, "")}${MODELS_PATH}/${path}/${UPSTREAMS_SEGMENT}`,
-    secrets: NO_PROVIDER_SECRETS,
-    label: UPSTREAMS_LABEL,
-    wire: "openai-compat",
-    signal: args.signal,
-  });
-  return upstreamListSchema.parse(result.json).data.endpoints.map(toUpstream);
+  const deadline = deadlineSignal(args.signal, SERVER_READ_TIMEOUT_MS, args.scheduleTimeout);
+  try {
+    const result = await fetchJson({
+      fetch: args.fetch,
+      url: `${args.baseUrl.replace(TRAILING_SLASH_RE, "")}${MODELS_PATH}/${path}/${UPSTREAMS_SEGMENT}`,
+      secrets: NO_PROVIDER_SECRETS,
+      label: UPSTREAMS_LABEL,
+      wire: "openai-compat",
+      signal: deadline.signal,
+    });
+    return upstreamListSchema.parse(result.json).data.endpoints.map(toUpstream);
+  } finally {
+    deadline.dispose();
+  }
 }
