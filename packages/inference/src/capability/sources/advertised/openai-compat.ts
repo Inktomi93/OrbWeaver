@@ -17,6 +17,14 @@ function advertisedContext(entry: Pick<EndpointModel, "contextLength" | "context
   return window === undefined ? {} : { context: { window } };
 }
 
+/** A list that states the model takes no tools states `null`, so no lower tier can claim them for this route. */
+function advertisedTools(tools: EndpointModel["tools"]): Pick<GenerationPatch, "tools"> {
+  if (tools === undefined) {
+    return {};
+  }
+  return { tools: tools === false ? null : { parallel: tools.parallel } };
+}
+
 /** A server's floor for a window it does not state stays assumed, so the editor marks it and the user is told to
  *  correct it. */
 function windowIsFloor(entry: Pick<EndpointModel, "contextLength" | "contextFloor">): boolean {
@@ -130,7 +138,7 @@ function advertisedGeneration(entry: Parameters<typeof advertisedFromOpenAiCompa
   return {
     ...advertisedContext(entry),
     ...(entry.input === undefined ? {} : { input: [...entry.input] }),
-    ...(entry.tools === undefined ? {} : { tools: { parallel: entry.tools.parallel } }),
+    ...advertisedTools(entry.tools),
     ...advertisedOutput(entry),
     ...advertisedReasoning(entry),
     // The server rendered a trailing assistant row and left it open: a delivered prefill is continued.

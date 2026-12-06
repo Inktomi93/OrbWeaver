@@ -95,7 +95,8 @@ const ROUTE_FACT_HOLDS: { readonly [F in RouteFact]: (route: RouteContext) => bo
   "tools-uncarried": ({ connection }) => !structuredTargetOf(connection).toolsSupported,
   "prefill-refused-with-tools": ({ connection }) => connection.features.prefillWithTools === "refused",
   "forced-tool-refused-by-manual-thinking": ({ connection }) => connection.features.forcedToolRefusedByManualThinking,
-  "forced-tool-needs-reasoning-off": ({ connection }) => connection.features.forcedToolNeedsReasoningOff,
+  "forced-tool-needs-reasoning-off": ({ connection, generation }) =>
+    connection.features.forcedToolNeedsReasoningOff || generation?.tools?.forcedNeedsReasoningOff === true,
   "native-format-refused-by-prefill": ({ connection }) => connection.features.nativeFormatRefusedByPrefill,
   "prefill-refused-while-thinking": ({ connection }) => connection.features.prefillRefusedWhileThinking,
 };

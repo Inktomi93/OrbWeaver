@@ -25,11 +25,28 @@ export const openWeightRows = [
       cite: "huggingface.co/moonshotai/Kimi-K2-Instruct docs/tool_call_guidance.md (tool calling on vLLM and the vendor API); platform.moonshot.ai/docs/guide/kimi-k3-tool-calling-best-practice; docs.vllm.ai/en/latest/features/tool_calling `kimi_k2` parser, moonshotai/Kimi-K2-Instruct",
     },
   },
-  // A named tool under thinking is a 400, and thinking is always on for K3 and K2.7 Code and on by default for K2.6. No
-  // capability cell can say "only with reasoning off", so the named form is refused outright: it rides as `auto`, loudly.
+  // A named tool under thinking is a 400. K2.6 can turn thinking off, so its named choice holds on a turn that does not
+  // reason; K3 and K2.7 Code always think, so theirs never holds.
   {
     match: {
-      model: "(^|/)kimi-k2\\.[67]",
+      model: "(^|/)kimi-k2\\.6",
+    },
+    generation: {
+      tools: {
+        parallel: false,
+        requiredChoice: false,
+        forcedNeedsReasoningOff: true,
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-06",
+      cite: "platform.moonshot.ai/docs/api/models-overview: kimi-k2.6 tool_choice 'Passing \"required\" returns an error', thinking on by default and turned off with thinking.type disabled; platform.moonshot.ai/docs/guide/use-tool-choice: 'Forcing a specific tool is currently incompatible with thinking: with thinking enabled, the request returns a 400 error'",
+    },
+  },
+  {
+    match: {
+      model: "(^|/)kimi-k2\\.7",
     },
     generation: {
       tools: {
@@ -41,7 +58,7 @@ export const openWeightRows = [
     evidence: {
       tier: "curated",
       dated: "2026-12-06",
-      cite: "platform.moonshot.ai/docs/api/models-overview tool_choice: kimi-k2.7-code and kimi-k2.6 'Passing \"required\" returns an error'; platform.moonshot.ai/docs/guide/use-tool-choice: 'Forcing a specific tool is currently incompatible with thinking: with thinking enabled, the request returns a 400 error'",
+      cite: "platform.moonshot.ai/docs/api/models-overview: kimi-k2.7-code tool_choice 'Passing \"required\" returns an error', thinking always on; platform.moonshot.ai/docs/guide/use-tool-choice: a specified tool with thinking enabled returns 400",
     },
   },
   {
