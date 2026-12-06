@@ -9,6 +9,9 @@
 // - `cache_write_tokens` is read (`prompt_tokens_details.cache_write_tokens`), which the default never
 //   looks at (its `cacheWrite` is `void 0`). Any endpoint that reports the axis now reports it;
 //   the bytes and the meaning are the same on every row.
+// - The Anthropic-style top-level counts are read where the details object is silent:
+//   `cache_creation_input_tokens` for writes and `cache_read_input_tokens` for reads. NanoGPT reports a Claude
+//   write only there (`docs/law/nanogpt-api-surface.md`, Prompt caching). Both count inside `prompt_tokens`.
 // - Absent axes STAY absent: the default coerces with `prompt_tokens ?? 0` / `reasoning_tokens ?? 0`,
 //   fabricating a reported zero for a frame that said nothing. Here `undefined` leaves the fold's own
 //   rules to answer — `null` for the totals and reasoning (`contracts/inference/usage.ts`
@@ -35,6 +38,8 @@ const usageFrameSchema = z
   .object({
     ["prompt_tokens"]: reportedCount,
     ["completion_tokens"]: reportedCount,
+    ["cache_creation_input_tokens"]: reportedCount,
+    ["cache_read_input_tokens"]: reportedCount,
     ["prompt_tokens_details"]: z
       .object({ ["cached_tokens"]: reportedCount, ["cache_write_tokens"]: reportedCount })
       .strip()
@@ -79,8 +84,8 @@ export function openAiCompatConvertUsage(frame: unknown): LanguageModelV4Usage {
   }
   const prompt = parsed.data["prompt_tokens"] ?? null;
   const completion = parsed.data["completion_tokens"] ?? null;
-  const cacheRead = parsed.data["prompt_tokens_details"]?.["cached_tokens"] ?? null;
-  const cacheWrite = parsed.data["prompt_tokens_details"]?.["cache_write_tokens"] ?? null;
+  const cacheRead = parsed.data["prompt_tokens_details"]?.["cached_tokens"] ?? parsed.data["cache_read_input_tokens"] ?? null;
+  const cacheWrite = parsed.data["prompt_tokens_details"]?.["cache_write_tokens"] ?? parsed.data["cache_creation_input_tokens"] ?? null;
   const reasoning = parsed.data["completion_tokens_details"]?.["reasoning_tokens"] ?? null;
   return {
     inputTokens: {

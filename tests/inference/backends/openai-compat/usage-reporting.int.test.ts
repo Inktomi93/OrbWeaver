@@ -80,6 +80,30 @@ test("the curated openai spelling keeps what the retired overlay read, beside th
   expect(turn.usage.reasoningTokens).toBe(8);
 });
 
+// NanoGPT's Claude usage as probed: the write rides only the Anthropic-style top-level key, the read rides both
+// spellings, and both count inside `prompt_tokens` (`docs/law/nanogpt-api-surface.md`, Prompt caching).
+const NANOGPT_WRITE = { prompt: 6191, completion: 4, cached: 0, vendor: { ["cache_creation_input_tokens"]: 6187, ["cache_read_input_tokens"]: 0 } };
+const NANOGPT_READ_ONLY_TOP_LEVEL = { prompt: 6191, completion: 4, vendor: { ["cache_creation_input_tokens"]: 0, ["cache_read_input_tokens"]: 6187 } };
+
+test("a write reported only as cache_creation_input_tokens reaches the usage record beside the frame's other counts", async () => {
+  const turn = await send({}, NANOGPT_WRITE);
+  expect(turn.usage.cacheWriteTokens).toBe(6187);
+  expect(turn.usage.cacheReadTokens).toBe(0);
+  expect(turn.usage.tokensIn).toBe(6191);
+});
+
+test("a read reported only as cache_read_input_tokens is a cache read, and the details spelling still wins where both ride", async () => {
+  const topLevel = await send({}, NANOGPT_READ_ONLY_TOP_LEVEL);
+  expect(topLevel.usage.cacheReadTokens).toBe(6187);
+  expect(topLevel.usage.cacheWriteTokens).toBe(0);
+  const both = await send(
+    {},
+    { prompt: 1000, completion: 40, cached: 800, cacheWrite: 256, vendor: { ["cache_creation_input_tokens"]: 1, ["cache_read_input_tokens"]: 2 } },
+  );
+  expect(both.usage.cacheReadTokens).toBe(800);
+  expect(both.usage.cacheWriteTokens).toBe(256);
+});
+
 test("an axis the frame does not carry stays absent: reasoning folds null, the cache axes take the fold's no-cache zero", async () => {
   // The null-vs-zero discipline the overlay held and the default mapper violated (`prompt_tokens ?? 0`,
   // `reasoning_tokens ?? 0`): a frame that names no `completion_tokens_details` reports no reasoning —
