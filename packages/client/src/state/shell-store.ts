@@ -150,7 +150,7 @@ function migrate(persisted: unknown): ShellState {
   if (!isPlainObject(persisted)) {
     return DEFAULT_STATE;
   }
-  const p = persisted as Partial<Record<keyof PersistedShellState, unknown>>;
+  const p: Partial<Record<keyof PersistedShellState, unknown>> = persisted;
   return {
     activeSection: resolveStoredSection(p.activeSection),
     panelOverrides: sanitizeOverrides(p.panelOverrides),

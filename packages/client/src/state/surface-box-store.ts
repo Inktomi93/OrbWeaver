@@ -81,7 +81,7 @@ function migrate(persisted: unknown): SurfaceBoxState {
   if (!isPlainObject(persisted)) {
     return DEFAULT_STATE;
   }
-  const { boxes, rows } = persisted as { boxes?: unknown; rows?: unknown };
+  const { boxes, rows } = persisted;
   return { boxes: sanitizeBoxes(boxes), rows: sanitizeRows(rows) };
 }
 

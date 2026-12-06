@@ -10,9 +10,6 @@ import { STORE_DEVTOOLS_ENABLED } from "./create-gated-store.ts";
 import { durableLocalKey, durableLocalWritesAllowed, registerDurableLocalStore } from "./durable-local.ts";
 import type { EntityDraftStore } from "./entity-draft-store-shape.ts";
 
-// Stable no-draft ref: a fresh {} per render would infinite-loop useSyncExternalStore under Object.is.
-const EMPTY: Readonly<Record<string, never>> = Object.freeze({});
-
 const STORAGE_KEY_PREFIX = "orb-draft:";
 const DEFAULT_VERSION = 1;
 const DEFAULT_SCHEMA_VERSION = 0;
@@ -78,7 +75,8 @@ export function createEntityDraftStore<TInput, TKey extends string>(config: Enti
   }
   registeredNames.add(config.name);
 
-  const empty = EMPTY as Readonly<Partial<TInput>>;
+  // Stable no-draft ref: a fresh {} per render would infinite-loop useSyncExternalStore under Object.is.
+  const empty: Readonly<Partial<TInput>> = Object.freeze({});
   const schemaVersion = config.schemaVersion ?? DEFAULT_SCHEMA_VERSION;
 
   // Per-USER key (`durable-local.ts`): a draft is PROSE, so an era-changed identity must never rehydrate a

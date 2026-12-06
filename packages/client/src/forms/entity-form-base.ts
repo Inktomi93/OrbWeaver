@@ -58,23 +58,12 @@ export function formValuesEqual(a: unknown, b: unknown): boolean {
   if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) {
     return false;
   }
-  const aIsArray = Array.isArray(a);
-  if (aIsArray !== Array.isArray(b)) {
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((item, i) => formValuesEqual(item, b[i]));
+  }
+  const aKeys = Object.keys(a);
+  if (aKeys.length !== Object.keys(b).length) {
     return false;
   }
-  if (aIsArray) {
-    const bArr = b as readonly unknown[];
-    const aArr = a as readonly unknown[];
-    if (aArr.length !== bArr.length) {
-      return false;
-    }
-    return aArr.every((item, i) => formValuesEqual(item, bArr[i]));
-  }
-  const aObj = a as Record<string, unknown>;
-  const bObj = b as Record<string, unknown>;
-  const aKeys = Object.keys(aObj);
-  if (aKeys.length !== Object.keys(bObj).length) {
-    return false;
-  }
-  return aKeys.every((key) => Object.hasOwn(bObj, key) && formValuesEqual(aObj[key], bObj[key]));
+  return aKeys.every((key) => Object.hasOwn(b, key) && formValuesEqual(Reflect.get(a, key), Reflect.get(b, key)));
 }
