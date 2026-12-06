@@ -1,6 +1,6 @@
 import type { GoogleEmbeddingModelOptions } from "@ai-sdk/google";
 import type { EmbeddingModelV4, EmbeddingModelV4Result } from "@ai-sdk/provider";
-import type { EmbeddingCapability } from "@orb/contracts/inference";
+import type { EmbeddingCapability, ResolvedWarning } from "@orb/contracts/inference";
 import { canEmbedImages } from "@orb/contracts/inference";
 import type { EmbedResult, ImageEmbedResult } from "@orb/contracts/providers";
 import type { ImageInput } from "@orb/contracts/role-clients";
@@ -12,7 +12,7 @@ import { BASE64, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { imageNormalizerFor, toImageUrl } from "#src/plan/media.ts";
 import { providerErrorFromHttp } from "../http/error-classify.ts";
 import { turnAbortSignal } from "../http/idle-timeout.ts";
-import { EMBED_CLAMPED_EVENT, providerLogger } from "../http/provider-log.ts";
+import { EMBED_CLAMPED_EVENT, logTaskWarnings, providerLogger } from "../http/provider-log.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
 import { embeddingCostOf } from "../wire/embedding-cost.ts";
 import { embeddingPrompt, fitToDim } from "../wire/embedding-input.ts";
@@ -162,8 +162,10 @@ async function embedInputs(req: EmbedRequest, inputs: readonly (EmbeddingInput |
     return { vectors, model: connection.model };
   }
   try {
-    const model = googleProviderFor({ connection, deps, label, api: "embed" }).embedding(googleModelId(connection.model));
+    const warnings: ResolvedWarning[] = [];
+    const model = googleProviderFor({ connection, deps, label, api: "embed", warnings }).embedding(googleModelId(connection.model));
     await runBatches(model, req, kept, { vectors, dimension, capability, label, scheduleTimeout: deps.scheduleTimeout, now: deps.now });
+    logTaskWarnings(providerLogger(deps.log, connection.wire, connection.providerId), connection.model, warnings);
     return { vectors, model: connection.model };
   } catch (err) {
     throw err instanceof ProviderError ? err : providerErrorFromHttp(err, label, { secrets: resolvedScrubSet(connection), wire: connection.wire });

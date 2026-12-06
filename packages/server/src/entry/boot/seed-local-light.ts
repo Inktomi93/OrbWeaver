@@ -71,7 +71,7 @@ export interface SeedLocalLightBootDeps extends SeedLocalLightDeps {
   readonly db: BootDatabaseHandle;
 }
 
-export async function seedLocalLightOnBoot(deps: SeedLocalLightBootDeps): Promise<number> {
+async function seedLocalLightOnBoot(deps: SeedLocalLightBootDeps): Promise<number> {
   return await seedLocalLightAccounts({
     logger: deps.logger,
     seedConnections: (userId) => seedLocalLightConnections(seedDepsFrom(deps), userId),

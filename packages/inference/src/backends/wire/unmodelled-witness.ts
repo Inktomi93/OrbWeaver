@@ -26,8 +26,19 @@ export const MAX_WITNESS_NAME_LENGTH = 120;
  *  for the life of the server. */
 export const MAX_LOGGED_WITNESSES = 256;
 
-const WITNESS_KINDS = ["delta key", "output item type", "frame type", "content part", "event type", "content block type", "delta type"] as const;
-type WitnessKind = (typeof WITNESS_KINDS)[number];
+const WITNESS_KINDS = [
+  "delta key",
+  "output item type",
+  "frame type",
+  "content part",
+  "event type",
+  "content block type",
+  "delta type",
+  "annotation type",
+  "image item",
+  "reasoning detail",
+] as const;
+export type WitnessKind = (typeof WITNESS_KINDS)[number];
 
 /** Something a stream carried that no table names. */
 interface Witnessed {
@@ -105,25 +116,33 @@ interface FoldWitnessesArgs {
   readonly logged: WitnessLog;
 }
 
+/** Each witnessed thing as its `unmodelled_wire_field` warning; the last one says when more arrived than were named. */
+export function unmodelledWarnings(report: WitnessReport, route: RouteKey): ResolvedWarning[] {
+  const named = describeRoute(route);
+  const last = report.things.length - 1;
+  return report.things.map((thing, index) => {
+    const more = report.truncated && index === last ? `; more unmodelled things arrived than the ${String(MAX_WITNESSES_PER_TURN)} named` : "";
+    return {
+      code: WARNING_CODE.unmodelledWireField,
+      key: thing.name,
+      route,
+      message: `the ${named} route sent the ${thing.kind} "${thing.name}", which the SDK does not read; the turn went on${more}`,
+    };
+  });
+}
+
 /** Each witnessed thing becomes a warning (and a log line once per route and name). A turn that was not answered after
  *  something unread arrived is refused, naming the first thing and the route, because that thing may have been the
  *  answer. */
 export function foldWitnesses(args: FoldWitnessesArgs): void {
   const { report, route } = args;
   const named = describeRoute(route);
-  const last = report.things.length - 1;
-  report.things.forEach((thing, index) => {
-    const more = report.truncated && index === last ? `; more unmodelled things arrived than the ${String(MAX_WITNESSES_PER_TURN)} named` : "";
-    args.warnings.push({
-      code: WARNING_CODE.unmodelledWireField,
-      key: thing.name,
-      route,
-      message: `the ${named} route sent the ${thing.kind} "${thing.name}", which the SDK does not read; the turn went on${more}`,
-    });
+  args.warnings.push(...unmodelledWarnings(report, route));
+  for (const thing of report.things) {
     if (args.logged.firstSighting(`${named}|${thing.kind}|${thing.name}`)) {
       args.log.emit("warn", PROVIDER_UNMODELLED_EVENT, { route: named, kind: thing.kind, name: thing.name });
     }
-  });
+  }
   const [first] = report.things;
   if (first !== undefined && !args.answered) {
     throw new ProviderError({

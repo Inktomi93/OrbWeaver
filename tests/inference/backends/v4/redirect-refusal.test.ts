@@ -23,6 +23,7 @@ async function refusedSend(status: number, location: string): Promise<ProviderEr
     secrets: resolvedScrubSet({ credential: { secret: SECRET }, transport: null }),
     label: "redirect test",
     responseMap: undefined,
+    upstreamEcho: null,
     reasoningKeys: undefined,
   });
   const failure = await provider(REQUEST_URL, { method: "POST", body: JSON.stringify({ model: "m" }) }).then(

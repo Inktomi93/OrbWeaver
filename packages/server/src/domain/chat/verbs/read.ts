@@ -90,7 +90,7 @@ import type { ProseOverrides } from "@orb/contracts/prose";
 import { composeProse, isPresetProseSlotId, resolveProseText } from "@orb/contracts/prose";
 import { isRpgEngaged } from "@orb/contracts/rpg";
 import type { Db } from "@orb/db";
-import { generationReadOf, preservesCacheBlockEnds, resolveCarryReasoning } from "@orb/inference";
+import { carriesOfferedTools, generationReadOf, preservesCacheBlockEnds, resolveCarryReasoning } from "@orb/inference";
 import { projectBodyForPreview } from "@orb/kit/content";
 import type { CharacterId, ChatId, ConsentingHostId, MessageId, ModelId, PersonaId, PresetId, UserId } from "@orb/kit/ids";
 import type { MacroRegistry, RowMacroNameContext } from "@orb/kit/macro";
@@ -268,6 +268,8 @@ interface PreviewInputs extends RoomInputs {
   /** The resolved model capability — the SHAPE-trace peek reads its `turns` cell (roleHandlingFloor /
    *  assistantPrefill) to shape faithfully. Undefined when the connection resolver omits it (a test double). */
   readonly capability: GenerationRead | undefined;
+  /** The route offers the turn's tools (inference's {@link carriesOfferedTools}), so stored tool exchanges replay. */
+  readonly toolsCarried: boolean;
   /** The admitted prefix action and effective role floor require stored block ends to survive SHAPE. */
   readonly explicitCacheMarkers: boolean;
 }
@@ -511,6 +513,7 @@ async function resolvePreviewInputs(
     passageCounter: ctx.passageCounter(connection, "preview"),
     // The window the next turn sends and fits: the preset's, on a route whose request sets it.
     capability: windowForPreset(generationReadOf(connection), room.foreign.promptConfig.params.maxContextTokens),
+    toolsCarried: carriesOfferedTools(connection),
     explicitCacheMarkers: preservesCacheBlockEnds(connection, generationReadOf(connection), room.foreign.promptConfig.params),
   };
 }
@@ -1368,7 +1371,7 @@ async function shapeNextTurn(
       roleHandling: params.advanced?.roleHandling,
       roleHandlingFloor: level?.roleHandlingFloor,
       explicitCacheMarkers: inputs.explicitCacheMarkers,
-      replayToolMessageIds: replayToolMessageIds(canon, inputs.capability?.generation.tools !== undefined),
+      replayToolMessageIds: replayToolMessageIds(canon, inputs.toolsCarried),
       squashSystemMessages: params.advanced?.squashSystemMessages,
       prose: assembleContext.prose,
     });
@@ -1393,6 +1396,7 @@ async function fitShapedHistory(args: {
   readonly assembleContext: Awaited<ReturnType<ChatContext["gatherAssembleContext"]>>;
   readonly assembled: AssembledPrompt;
   readonly capability: GenerationRead | undefined;
+  readonly toolsCarried: boolean;
   /** The stored rows and the turn's SHAPE over them ({@link shapeNextTurn}). */
   readonly next: Pick<Awaited<ReturnType<typeof shapeNextTurn>>, "rows" | "shape" | "passageCounter">;
   /** The CONVERT env — the previews' twin of the turn's (`runTurnPipeline`), resolved under the HOST because
@@ -1424,7 +1428,7 @@ async function fitShapedHistory(args: {
     outputCeiling: args.capability === undefined ? undefined : outputCeilingOf(args.capability),
   });
   const convertEnv: Parameters<typeof buildWireHistory>[0] = {
-    toolsOk: args.capability?.generation.tools !== undefined,
+    toolsOk: args.toolsCarried,
     carryToolReasoning: args.capability !== undefined && resolveCarryReasoning(params, args.capability.generation, []) === "conversation",
     visionOk: args.capability !== undefined && acceptsImageInput(args.capability.generation),
     videoOk: args.capability !== undefined && acceptsVideoInput(args.capability.generation),
@@ -1529,6 +1533,7 @@ function createPreviewAssembly(ctx: ChatContext, deps: ReadDeps): ChatService["p
       assembleContext,
       assembled: prompt,
       capability: inputs.capability,
+      toolsCarried: inputs.toolsCarried,
       next,
       convert: { chatId, cardKeepLastX, canon, quality: inputs.foreign.chatBehavior?.attachmentQuality },
       ctx,
@@ -1578,6 +1583,7 @@ function createGetShapeTrace(ctx: ChatContext, deps: ReadDeps): ChatService["get
       assembleContext,
       assembled,
       capability: inputs.capability,
+      toolsCarried: inputs.toolsCarried,
       next,
       convert: { chatId, cardKeepLastX, canon, quality: inputs.foreign.chatBehavior?.attachmentQuality },
       ctx,
@@ -1704,6 +1710,7 @@ function createPreviewContextFit(ctx: ChatContext, deps: ReadDeps): ChatService[
       assembleContext,
       assembled,
       capability: inputs.capability,
+      toolsCarried: inputs.toolsCarried,
       next,
       convert: { chatId, cardKeepLastX, canon, quality: inputs.foreign.chatBehavior?.attachmentQuality },
       ctx,

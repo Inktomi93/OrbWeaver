@@ -1,7 +1,7 @@
 // Request controls override configured cache headers without changing unrelated headers.
 
 import type { CachePolicy, CachePolicyContext, Dialect, GenerationCapability, ResponseCache, Task } from "@orb/contracts/inference";
-import { builtinProvider, PROMPT_CACHE_RETENTIONS, responseCacheSchema } from "@orb/contracts/inference";
+import { PROMPT_CACHE_RETENTIONS, responseCacheSchema } from "@orb/contracts/inference";
 import type { ResponseCacheControl } from "@orb/contracts/preset";
 import { RESPONSE_CACHE_TTL_BOUNDS } from "@orb/contracts/preset";
 import type { ChatId } from "@orb/kit/ids";
@@ -16,13 +16,13 @@ const CACHE_AGE_HEADER = "x-openrouter-cache-age";
 const CACHE_SOURCE_HEADER = "x-openrouter-cache-source-id";
 const PROMPT_RETENTION_KEY = "prompt_cache_retention";
 
-function configuredRetention(connection: Pick<Resolved, "transport" | "extras" | "wire" | "dialect">): CachePolicyContext["configuredRetention"] {
+function configuredRetention(connection: Pick<Resolved, "transport" | "extras" | "features">): CachePolicyContext["configuredRetention"] {
   const transport = connection.transport;
   if (transport?.excludeBody?.includes(PROMPT_RETENTION_KEY) === true) {
     return { owned: true, value: null };
   }
   const included = transport?.includeBody;
-  const extras = connection.wire === "openai-compat" && effectiveDialectOf(connection) !== "openrouter" ? connection.extras : null;
+  const extras = connection.features.mergesExtras ? connection.extras : null;
   const body = included !== undefined && Object.hasOwn(included, PROMPT_RETENTION_KEY) ? included : extras;
   const owned = body !== null && Object.hasOwn(body, PROMPT_RETENTION_KEY);
   return { owned, value: PROMPT_CACHE_RETENTIONS.find((value) => value === body?.[PROMPT_RETENTION_KEY]) ?? null };
@@ -55,25 +55,16 @@ export function effectiveDialectOf(connection: Pick<Resolved, "dialect">): Diale
   return connection.dialect;
 }
 
-/** Whether the route reaches OpenRouter. The openai-compat wire says so with its dialect. The Messages wire has no
- *  dialect, so a row reaches OpenRouter's `/messages` by pointing its base URL there. */
-function reachesOpenRouter(connection: Pick<Resolved, "wire" | "dialect" | "baseUrl">): boolean {
-  if (connection.wire === "openai-compat") {
-    return effectiveDialectOf(connection) === "openrouter";
-  }
-  const openRouterOrigin = builtinProvider("openrouter")?.baseUrl;
-  return (
-    connection.wire === "anthropic-messages" &&
-    connection.baseUrl !== null &&
-    openRouterOrigin !== undefined &&
-    URL.parse(connection.baseUrl)?.origin === URL.parse(openRouterOrigin)?.origin
-  );
+/** Whether the route answers the response-replay headers ({@link responseCacheOf}) and takes their controls: the
+ *  server states it (`features.responseReplay`), on whichever wire it serves. */
+export function speaksResponseReplay(connection: Pick<Resolved, "features">): boolean {
+  return connection.features.responseReplay !== undefined;
 }
 
 /** Only implemented OpenRouter endpoints documented by the response-cache contract are eligible: chat completions,
  *  `/responses` and `/messages` (https://openrouter.ai/docs/guides/features/response-caching). */
-export function responseReplaySupportedFor(connection: Pick<Resolved, "wire" | "dialect" | "features" | "task" | "baseUrl">): boolean {
-  if (!reachesOpenRouter(connection)) {
+export function responseReplaySupportedFor(connection: Pick<Resolved, "features" | "task">): boolean {
+  if (!speaksResponseReplay(connection)) {
     return false;
   }
   const tasks: Readonly<Record<Task, boolean>> = {

@@ -7,7 +7,7 @@ import { resolveProseText } from "@orb/contracts/prose";
 import type { ExtractionRefs } from "@orb/contracts/rpg";
 import { composePopulateTeaching, constrainPopulateSchema, rpgGameConfigSchema, rpgPopulateSchema, salvagePopulate } from "@orb/contracts/rpg";
 import type { Resolved } from "@orb/inference";
-import { generationOf, isResolveRefusal } from "@orb/inference";
+import { isResolveRefusal } from "@orb/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import type { ChatId, UserId } from "@orb/kit/ids";
 import { projectJsonSchema } from "@orb/kit/json-schema";
@@ -96,7 +96,7 @@ async function resolveHostRoundConnection(
     }
     throw err;
   }
-  if (!hasStructuredWriter(generationOf(conn))) {
+  if (!hasStructuredWriter(conn)) {
     deps.logger.warn(
       { event: "rpg.populate.readonly", chatId, model: conn.model, api: conn.api },
       "rpg populate: connection has no structured writer — no round",

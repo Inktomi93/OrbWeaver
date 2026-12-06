@@ -7,8 +7,7 @@
 // • a keyed lookup by a wire or an api, and a `Record` or mapped type over either: a per-api table is the shape the
 //   two-servers-on-one-api case exists to rule out;
 // • a read of the protocol defaults or the wire tables, which are the fold's lowest layer and reach a planner only
-//   through the folded features;
-// • the model-family sniff `detectModelFamily`.
+//   through the folded features.
 // Scope `resolver` (`packages/inference/src/resolve/`) picks routes by api, so an api comparison stays legal there, and a
 // keyed read or a registry lookup by wire is the wire's own fact.
 
@@ -24,7 +23,6 @@ const MESSAGE =
   "Read a route feature or a capability fact instead: a planner or the resolver never branches on the route's wire, api, dialect, provider id or model name (docs/plans/model-facts/design.md).";
 const TABLE_MESSAGE =
   "A planner reads the folded route features, never a table keyed by wire or api: the protocol default is the fold's lowest layer (docs/plans/model-facts/design.md).";
-const SNIFF_MESSAGE = "A model family is a curated capability fact, never a sniff of the model name (docs/plans/model-facts/design.md).";
 
 /** The identity axes, each at the one file that declares its type. `literal` axes are open strings, branched on only
  *  against a literal or a constant; the others are closed unions, refused against anything. */
@@ -56,7 +54,6 @@ const PROTOCOL_TABLES: ReadonlySet<string> = new Set([
   "WIRE_ADDS_THINKING_BUDGET",
   "WIRE_REQUIRES_OUTPUT_CAP",
 ]);
-const SNIFFS: ReadonlySet<string> = new Set(["detectModelFamily"]);
 
 const EQUALITY = new Set(["===", "!==", "==", "!="]);
 const MEMBERSHIP_READS = new Set(["includes", "indexOf", "lastIndexOf", "has"]);
@@ -225,9 +222,6 @@ export const routeIdentityRule: OrbRule = {
           if (found !== undefined && !found.literal) {
             report(node);
           }
-        }
-        if (planner && node.callee.type === AST_NODE_TYPES.Identifier && SNIFFS.has(node.callee.name)) {
-          report(node, SNIFF_MESSAGE);
         }
       },
     };

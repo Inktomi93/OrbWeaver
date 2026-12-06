@@ -3,7 +3,7 @@
 // Most rows are `wire: openai-compat` + a `features` block and need ZERO code; adding a provider is a row
 // here + the table test, never a `Record` entry.
 
-import { VLLM_PROVIDER_ID } from "./provider-id.ts";
+import { OPENROUTER_PROVIDER_ID, VLLM_PROVIDER_ID } from "./provider-id.ts";
 import type { ProviderDefInput } from "./provider-schema.ts";
 
 export const BUILTIN_PROVIDER_ROWS = [
@@ -20,7 +20,7 @@ export const BUILTIN_PROVIDER_ROWS = [
     docsUrl: "https://ai.google.dev/gemini-api/docs",
   },
   {
-    id: "openrouter",
+    id: OPENROUTER_PROVIDER_ID,
     label: "OpenRouter",
     wire: "openai-compat",
     dialect: "openrouter",
@@ -28,10 +28,11 @@ export const BUILTIN_PROVIDER_ROWS = [
     baseUrl: "https://openrouter.ai/api/v1",
     apis: ["chat-completions"],
     // The whole wire set. `rerank` rides the wire's plain-POST arm: OpenRouter answers `POST /rerank` with
-    // the same `{ results: [{ index, relevance_score }] }` shape vLLM does (raw SDK 1.1.8 `rerankRerank`,
-    // `pathToFunc("/rerank")`), so the row names the path like the vllm row does.
+    // the same `{ results: [{ index, relevance_score }] }` shape vLLM does, but takes its own request body
+    // (https://openrouter.ai/docs/api-reference/rerank: a string query, documents as strings or `{ text, image }`).
     features: {
       rerankPath: "/rerank",
+      rerankRequest: "text-query-image-documents",
       // The facts read OpenRouter's own shared catalog (https://openrouter.ai/docs/api-reference/list-available-models).
       catalogReader: "openrouter",
       // The adapter drops strict tool flags; response-format strictness is independent.
@@ -39,18 +40,21 @@ export const BUILTIN_PROVIDER_ROWS = [
       strictJson: "never",
       // https://openrouter.ai/docs/guides/features/response-caching: replay is asked and reported in headers.
       responseReplay: "openrouter-headers",
-      // https://openrouter.ai/docs/api-reference/get-credits
+      // https://openrouter.ai/docs/api-reference/get-credits. Any key reads it, so it is the key check too.
       creditsPath: "/api/v1/credits",
+      keyCheckPath: "/api/v1/credits",
+      // https://openrouter.ai/docs/api-reference/errors: 403 is a guardrail, budget, moderation or permission block, and
+      // 401 is the bad key.
+      forbiddenIsNotCredentialVerdict: true,
       // https://openrouter.ai/docs/api-reference/overview: `debug.echo_upstream_body` returns the upstream request.
       upstreamEcho: "openrouter-debug",
       // https://openrouter.ai/docs/features/provider-routing: the body's `provider` object.
       upstreamRouting: "openrouter-provider",
       // https://openrouter.ai/docs/use-cases/reasoning-tokens: the nested `reasoning` block.
       reasoningChannel: "openrouter-block",
-      // The OpenRouter package spells `top_k` from the call option and the rest ride the body.
-      samplerCarriage: "options-with-top-k-and-body",
-      // The OpenRouter package builds its own body and merges no connection extras.
-      mergesExtras: false,
+      // The route runs on the compatible package, whose body hook carries every sampler and the user's whole body (D311).
+      samplerCarriage: "body",
+      mergesExtras: true,
       // https://openrouter.ai/docs/features/message-transforms: the `middle-out` transform.
       contextCompression: true,
       // https://openrouter.ai/docs/guides/overview/multimodal/image-generation: images come from a chat completion.
@@ -305,6 +309,9 @@ export const BUILTIN_PROVIDER_ROWS = [
         wakePath: "/wake_up",
       },
       rerankPath: "/rerank",
+      imageEmbedApi: "vllm-messages",
+      // vLLM renders the chat template server-side and hands its exception back.
+      errorSpellings: ["chat-template-roles"],
     },
     // Every chat protocol the server speaks for one model: `/v1/chat/completions`, `/v1/responses` and `/v1/messages`
     // (vllm `entrypoints/openai/chat_completion/api_router.py` and `entrypoints/openai/responses/api_router.py` at
@@ -375,6 +382,7 @@ export const BUILTIN_PROVIDER_ROWS = [
       // `/api/v0/models` at its upstream for the window and kind it states.
       detectServer: true,
       modelInfoApi: "lm-studio",
+      errorSpellings: ["chat-template-roles"],
     },
     // LM Studio is closed source, so its API changelog is the source: `POST /v1/responses` since 0.3.29 and
     // `POST /v1/messages` since 0.4.1 (https://lmstudio.ai/docs/developer/api-changelog).
@@ -422,6 +430,7 @@ export const BUILTIN_PROVIDER_ROWS = [
       // really runs instead of the row's guess.
       detectServer: true,
       modelInfoApi: "ollama",
+      errorSpellings: ["chat-template-roles"],
     },
     // `server/routes.go` registers `POST /v1/chat/completions`, `/v1/responses` and `/v1/messages`, each through its own
     // middleware into the one chat handler (ollama 5823000cfc7ce4f4d30b291503eeedd0441a9510, after v0.40.21).
@@ -469,14 +478,15 @@ export const BUILTIN_PROVIDER_ROWS = [
     label: "llama.cpp server",
     auth: "endpoint",
     // The reader states tools from `/props` `chat_template_caps`, which the server reports even under
-    // `--no-jinja` while refusing `tools[]` with "tools param requires --jinja flag"; the chat backend maps
-    // that refusal to a readable error, and the user overrides tool calls to no under Advanced.
+    // `--no-jinja` while refusing `tools[]` with "tools param requires --jinja flag"; the row states that spelling, so
+    // the backend maps the refusal to a readable error, and the user overrides tool calls to no under Advanced.
     features: {
       // A llama.cpp server is often put behind llama-swap, whose list stamps the models as its own and leaves the
       // window out. Probing names the proxy, and the resolver reads the model's own `/props` at its upstream for the
       // window, the template's tool support and the structured-output floor it really runs.
       detectServer: true,
       modelInfoApi: "llama-cpp",
+      errorSpellings: ["llama-cpp-jinja", "chat-template-roles"],
       // server.cpp registers `/rerank` and `/v1/rerank` alike, so the path joins under a root or a `/v1` base URL;
       // the server refuses it unless launched with `--reranking`, and the resolver only routes a rerank-kind model.
       rerankPath: "/rerank",
@@ -532,6 +542,7 @@ export const BUILTIN_PROVIDER_ROWS = [
       // upstream instead of the row's guess.
       detectServer: true,
       modelInfoApi: "koboldcpp",
+      errorSpellings: ["chat-template-roles"],
     },
     // koboldcpp.py's POST dispatch answers `/v1/chat/completions`, `/v1/responses` (api format 8, oai-responses) and
     // `/v1/messages` (format 9, anthropic-messages) (koboldcpp 070417166e8aaf61eb3b9a73c84b3e7d0269e486, after v1.126.1).
@@ -592,7 +603,15 @@ export const BUILTIN_PROVIDER_ROWS = [
     // The template thinking switch rides here too. A proxy that refuses `chat_template_kwargs` is answered by the
     // connection itself: `excludeBody` drops the key, its own body sets another value, or a declared
     // `thinkingOff: "none"` sends nothing. The user's body always wins over the switch (`openai-compat/body.ts`).
-    features: { detectServer: true, thinkingOff: "chat_template_kwargs", structuredMode: "hosted-common" },
+    // A self-hosted multimodal embedder behind this row is a vLLM-shaped server, so the image embed keeps that body; a
+    // connection to another shape declares its own.
+    features: {
+      detectServer: true,
+      thinkingOff: "chat_template_kwargs",
+      structuredMode: "hosted-common",
+      imageEmbedApi: "vllm-messages",
+      errorSpellings: ["chat-template-roles"],
+    },
     catalog: "url",
     metered: false,
   },

@@ -31,6 +31,7 @@ import {
   parseVariantMetadata,
   VARIANT_METADATA_RATE_LIMIT_KEY,
   VARIANT_METADATA_REASONING_REDACTED_KEY,
+  variantRunFactsOf,
 } from "@orb/contracts/chat";
 import type { CostDetails, NormalizedFinishReason, ProviderGenerationId, ProviderId, ResponseCache, TokenDetails } from "@orb/contracts/inference";
 import { costUsageOf, unpricedReasonOf } from "@orb/contracts/inference";
@@ -941,8 +942,7 @@ export function buildCommittedMessageView(params: InsertCanonMessageParams): Mes
     variantCount: 1,
     // A freshly-committed variant has never been continued — its D26 snapshot columns are null.
     hasContinuation: false,
-    outputCapReached: providerMetadata?.provider === "claude-sub" && providerMetadata.outputCapReached === true,
-    reportedContextFill: providerMetadata?.provider === "claude-sub" ? (providerMetadata.contextFill ?? null) : null,
+    ...variantRunFactsOf(providerMetadata),
     modalitySplit: modalitySplitOf(params.variant.tokenDetails ?? null),
     unpricedReason: unpricedReasonOf(costUsageOf(economics.costUsd, economics.costProvenance, params.variant.costDetails ?? null).costDetails),
     reasoningRedacted: metadata[VARIANT_METADATA_REASONING_REDACTED_KEY] === true,

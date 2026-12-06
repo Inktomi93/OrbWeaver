@@ -33,6 +33,7 @@ import { resolveCachePolicy } from "#src/plan/cache.ts";
 import { composeRefusalError, composeTurn } from "#src/plan/compose.ts";
 import { ANTHROPIC_OFF_THINKING } from "#src/plan/reasoning.ts";
 import { structuredChatResult } from "#src/plan/reply.ts";
+import type { SpelledSampling } from "#src/plan/sampling.ts";
 import { spellSampling } from "#src/plan/sampling.ts";
 import { providerErrorFromHttp, withSchemaRejection } from "../http/error-classify.ts";
 import { observeChatResult } from "../http/generation-observation.ts";
@@ -46,7 +47,7 @@ import { resolvedScrubSet } from "../http/sanitize.ts";
 import { emitTurnSpanEvents } from "../http/turn-span.ts";
 import { plannedOptions, standardSampling } from "../v4/options.ts";
 import { buildWirePlan, withMessageOptions } from "../v4/prompt.ts";
-import { emitTurnReceipts, measuredCostOf, sdkWarnings, toChatResult } from "../v4/result.ts";
+import { emitTurnReceipts, reportedCostOf, sdkWarnings, toChatResult } from "../v4/result.ts";
 import { drainStream } from "../v4/stream.ts";
 import { effortWordOf } from "../wire/applied-effort.ts";
 import { automaticCachePlan, explicitCachePlan, placeExplicitCacheMarkers } from "../wire/cache-control.ts";
@@ -144,6 +145,7 @@ function anthropicOptions(
   model: {
     readonly toolCache: SharedV4ProviderOptions | undefined;
     readonly automaticCache: ExplicitCachePlan | null;
+    readonly sampling: SpelledSampling["options"];
   },
 ): Omit<LanguageModelV4CallOptions, "prompt" | "abortSignal"> {
   const { toolCache } = model;
@@ -163,16 +165,12 @@ function anthropicOptions(
     ...anthropicStructuredOptions(plan),
   } satisfies AnthropicLanguageModelOptions;
   const anthropic: JSONObject = {
-    // The allowlisted `extras` slice FIRST, so nothing a connection declares can displace a modelled
-    // knob below it (D311: a row with no custom body keeps an allowlist that excludes every modelled key).
+    // The SDK-modelled `extras` slice; the rest of the user's body merges over the built body (`anthropicModelFor`).
     ...anthropicExtras(req.connection, warnings),
     ...modelled,
   };
   return {
-    ...standardSampling(
-      spellSampling(turn.sampling, { sampling: knobs.sampling, thinking: turn.reasoning.resolved.enabled }, warnings).options,
-      knobs.maxOutputTokens,
-    ),
+    ...standardSampling(model.sampling, knobs.maxOutputTokens),
     ...plannedOptions(plan, { cacheLastTool: toolCache }),
     providerOptions: { [PROVIDER_OPTIONS_KEY.anthropic]: anthropic },
   };
@@ -330,7 +328,8 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
   const toolCache = toolCacheOptions(generation, cachePlan, req.tools !== undefined && req.tools.length > 0);
   const cache = placeCache({ plan, req, cachePlan, generation, log, toolBlocks: toolCache === undefined ? 0 : 1, automaticCache });
   const prompt = withMessageOptions(plan.prompt, PROVIDER_OPTIONS_KEY.anthropic, cache.patches);
-  const options = anthropicOptions(req, composed, warnings, { toolCache, automaticCache });
+  const spelled = spellSampling(composed.sampling, { sampling: composed.knobs.sampling, thinking: composed.reasoning.resolved.enabled }, warnings);
+  const options = anthropicOptions(req, composed, warnings, { toolCache, automaticCache, sampling: spelled.options });
   const call: AnthropicCall = {
     connection,
     deps: deps.transport,
@@ -341,6 +340,8 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
     turnId: knobs.turnId,
     plannedSchema: nativeSchemaOf(structured),
     cachePolicy: composed.cache,
+    samplerBody: spelled.body,
+    warnings,
   };
   const classify = (err: unknown): ProviderError =>
     err instanceof ProviderError
@@ -417,7 +418,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
     startedAt,
     firstDeltaAt,
     now: finishedAt,
-    measuredCost: measuredCostOf(drain.providerMetadata, drain.usage?.raw),
+    measuredCost: reportedCostOf(drain.usage?.raw),
     pricing: connection.features.pricing,
     // The `msg_…` response id — the support handle; OpenRouter's is the `gen-…` on its own transport.
     generationId: drain.responseId ?? null,

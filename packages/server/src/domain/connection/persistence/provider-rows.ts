@@ -287,17 +287,16 @@ export async function rehashProviderDefinitions(handle: BootDatabaseHandle): Pro
   return moved;
 }
 
-/** The leading route's wire and the sign-in of the definition `ownerId` claimed for a plugin provider id, whether an
- *  enabled install serves the claim or it is a tombstone; `undefined` when the owner never claimed the id. The registry
- *  serves only enabled installs, so a reader that must know what a disabled plugin's provider was reads it here. */
+/** The routes and the sign-in of the definition `ownerId` claimed for a plugin provider id, whether an enabled install
+ *  serves the claim or it is a tombstone; `undefined` when the owner never claimed the id. The registry serves only
+ *  enabled installs, so a reader that must know what a disabled plugin's provider was reads it here. */
 export async function claimedProviderSignIn(db: Db, ownerId: UserId, providerId: ProviderId): Promise<ClaimedProviderSignIn | undefined> {
   const [row] = await db
     .select({ routes: providerRows.routes, auth: providerRows.auth })
     .from(pluginProviderClaims)
     .innerJoin(providerRows, and(eq(providerRows.id, pluginProviderClaims.providerId), eq(providerRows.definitionHash, pluginProviderClaims.definitionHash)))
     .where(and(eq(pluginProviderClaims.ownerId, ownerId), eq(pluginProviderClaims.providerId, providerId)));
-  const wire = row?.routes[0]?.wire;
-  return row === undefined || wire === undefined ? undefined : { wire, auth: row.auth };
+  return row;
 }
 
 /** Unlink every claim this install serves. The claims stay as their owner's tombstones. */

@@ -6,17 +6,19 @@
 //
 // The axis differs by RESOLVED mode (NO silent mode-downgrade; the knob is the host's
 // deliberate lever, never secretly re-routed):
-//   • cheap    — needs `capability.tools` (a dedicated TOOL round: parallel state-tool calls, post-commit).
-//   • folded   — needs `capability.tools` too (the R1 fold mounts the SAME tools on the character turn; a
+//   • cheap    — needs a route that offers tools (a dedicated TOOL round: parallel state-tool calls, post-commit).
+//   • folded   — needs the same (the R1 fold mounts the SAME tools on the character turn; a
 //                connection that cannot carry wire `tools[]` on a chat turn falls back to cheap's post-commit
 //                round, which needs the identical capability — so ONE verdict covers both delivery shapes).
 // (The third mode, a dedicated structured-output round, was DELETED — owner ruling; the structured
 // WRITE PATH itself survives as the agent-sdk degrade + the host resync, whose gate is `hasStructuredWriter`.)
-// ABSENT (or an unresolved capability) ⇒ readonly = manual-steering: the model gets NO write path, the host
+// Whether a route carries tools or a structured payload is inference's answer (`carriesOfferedTools`,
+// `carriesStructured`); this module maps the mode onto it and never reads a carrier list itself.
+// ABSENT (or an unresolved connection) ⇒ readonly = manual-steering: the model gets NO write path, the host
 // hand-edits every plane, and those hand values STILL steer via the gather injection (not inert). A caller warns
 // on this verdict; the derivation itself is silent truth.
 
-import type { GenerationCapability } from "@orb/contracts/inference";
+import type { StructuredVehicle } from "@orb/contracts/inference";
 import type {
   RpgEffectiveDelivery,
   RpgExtractionMode,
@@ -26,29 +28,35 @@ import type {
   RpgToolCall,
 } from "@orb/contracts/rpg";
 import { malformedToolCalls, RPG_TOOL_ROUND_TOOL_NAMES } from "@orb/contracts/rpg";
+import type { Resolved } from "@orb/inference";
+import { carriesOfferedTools, carriesStructured } from "@orb/inference";
 import type { StateRoundPlans } from "../contract/params.ts";
 
 /** The per-mode WRITER-capability predicate. A mapped Record, not a switch — a new `RpgExtractionMode` member
  *  without a row is a tsc error (§5.5 string-union dispatch discipline), so the honest-arms verdict can never
  *  silently inherit another mode's answer. */
-const HAS_WRITE_PATH: Readonly<Record<RpgExtractionMode, (capability: GenerationCapability) => boolean>> = {
-  cheap: (capability) => hasToolWriter(capability),
-  folded: (capability) => hasToolWriter(capability),
+const HAS_WRITE_PATH: Readonly<Record<RpgExtractionMode, (conn: Resolved<"chat">) => boolean>> = {
+  cheap: (conn) => hasToolWriter(conn),
+  folded: (conn) => hasToolWriter(conn),
 };
 
-/** Does this connection have the TOOL-CALL write path (wire `tools[]`)? The vehicle both delivery modes ride,
- *  and the host `resyncFromStory` catch-up round's first choice as well: a multi-call tool
- *  round asks for one SMALL schema per plane instead of one 46-optional monolith, which is what the hosted
- *  grammar walls are made of. Same fail-closed contract as the rest of this module. */
-export function hasToolWriter(capability: GenerationCapability | null): boolean {
-  return capability !== null && capability.tools !== undefined;
+/** The vehicle a state round never rides: an offered tool the model may decline promises no patch list. The round's
+ *  gate and its plan both withhold it, so a row the gate admits is a row the plan can serve. */
+export const STATE_ROUND_WITHHELD: readonly StructuredVehicle[] = ["offered-tool"];
+
+/** Does this connection have the TOOL-CALL write path? The vehicle both delivery modes ride, and the host
+ *  `resyncFromStory` catch-up round's first choice as well: a multi-call tool round asks for one SMALL schema per
+ *  plane instead of one 46-optional monolith, which is what the hosted grammar walls are made of. Same fail-closed
+ *  contract as the rest of this module. */
+export function hasToolWriter(conn: Resolved<"chat"> | null): boolean {
+  return conn !== null && carriesOfferedTools(conn);
 }
 
-/** Derive `trackersReadOnly` (= manual-steering: no model write path) from the resolved mode + capability. A
- *  `null` capability (the host connection couldn't be resolved) is readonly by construction — never assume a
- *  write path exists. */
-export function deriveTrackersReadOnly(mode: RpgExtractionMode, capability: GenerationCapability | null): boolean {
-  return capability === null || !HAS_WRITE_PATH[mode](capability);
+/** Derive `trackersReadOnly` (= manual-steering: no model write path) from the resolved mode + connection. A `null`
+ *  connection (the host connection couldn't be resolved) is readonly by construction — never assume a write path
+ *  exists. */
+export function deriveTrackersReadOnly(mode: RpgExtractionMode, conn: Resolved<"chat"> | null): boolean {
+  return conn === null || !HAS_WRITE_PATH[mode](conn);
 }
 
 /** EFF-3 — derive the room's EFFECTIVE state delivery from the knob + the SAME two verdicts the flush and the
@@ -90,27 +98,24 @@ export function deriveEffectiveDelivery(
 }
 
 /** Does the game's state-capture knob ask for a structured round this wire cannot give (no structured output)? The
- *  room-level twin of the round's own `rpg.toolround.vehicle_fallback` warn: both read the same capability, and the
+ *  room-level twin of the round's own `rpg.toolround.vehicle_fallback` warn: both read the same route, and the
  *  patch-list shape carries no optional or union-typed property, so structured output alone decides it. */
-export function structuredVehicleUnavailable(vehicle: RpgStateCaptureVehicle, capability: GenerationCapability | null): boolean {
-  return vehicle === "structured" && !hasStructuredWriter(capability);
+export function structuredVehicleUnavailable(vehicle: RpgStateCaptureVehicle, conn: Resolved<"chat"> | null): boolean {
+  return vehicle === "structured" && !hasStructuredWriter(conn);
 }
 
 /** Does this connection have the STRUCTURED-OUTPUT write path? The gate for the two vehicles that are NOT a
  *  per-turn delivery mode and therefore key on capability alone, not on the host's knob: the host `resyncFromStory`
  *  rebuild, and the agent-sdk degrade a tool-vehicle mode falls into when the wire carries no `tools[]`. Same
- *  fail-closed contract as `deriveTrackersReadOnly` — an unresolved capability has no write path. */
-export function hasStructuredWriter(capability: GenerationCapability | null): boolean {
-  // A carrier the state-capture round can actually constrain: a native schema, or a forced tool whose arguments are
-  // the schema. `json-object` promises only "an object" and `prompted` promises nothing, so neither can write a patch
-  // list — a route stating one of those has no structured writer however many carriers it lists.
-  const carriers = capability?.output.structured ?? [];
-  return carriers.includes("schema") || carriers.includes("tool-forced");
+ *  fail-closed contract as `deriveTrackersReadOnly` — an unresolved connection has no write path. The vehicles the
+ *  round can constrain are inference's answer under {@link STATE_ROUND_WITHHELD}. */
+export function hasStructuredWriter(conn: Resolved<"chat"> | null): boolean {
+  return conn !== null && carriesStructured(conn, { withheld: STATE_ROUND_WITHHELD });
 }
 
 /** The first shape the plan fits on a row with structured output, or `null`. */
-function fittingShape(capability: GenerationCapability, plans: StateRoundPlans): RpgStructuredRoundShape | null {
-  return hasStructuredWriter(capability) ? plans.structuredShape() : null;
+function fittingShape(conn: Resolved<"chat">, plans: StateRoundPlans): RpgStructuredRoundShape | null {
+  return hasStructuredWriter(conn) ? plans.structuredShape() : null;
 }
 
 /** The dedicated state round's PRIMARY vehicle: a structured shape, or `null` for the tool round. Per the game's
@@ -118,14 +123,14 @@ function fittingShape(capability: GenerationCapability, plans: StateRoundPlans):
  *  `auto` takes the structured round only where the round's `required` would go out as `auto` AND the round's
  *  tools fit verbatim (the union shape). A row whose grammar needs the flattened patch list keeps its tool round
  *  under `auto`, and reaches the patch list only through {@link fallbackStateRound} or an explicit `structured`. */
-export function primaryStateRound(vehicle: RpgStateCaptureVehicle, capability: GenerationCapability, plans: StateRoundPlans): RpgStructuredRoundShape | null {
+export function primaryStateRound(vehicle: RpgStateCaptureVehicle, conn: Resolved<"chat">, plans: StateRoundPlans): RpgStructuredRoundShape | null {
   if (vehicle === "tools") {
     return null;
   }
   if (vehicle === "structured") {
-    return fittingShape(capability, plans);
+    return fittingShape(conn, plans);
   }
-  return !plans.toolRoundForced && fittingShape(capability, plans) === "union" ? "union" : null;
+  return !plans.toolRoundForced && fittingShape(conn, plans) === "union" ? "union" : null;
 }
 
 /** A call the fold can use: a state tool (or `no_changes`) whose args parse. An invented tool name is not one. */
@@ -137,9 +142,9 @@ function isUsableCall(call: RpgToolCall): boolean {
  *  came back with no usable call — none, only malformed ones, or only names that are not state tools — so state
  *  capture would otherwise hang on a model that chose not to call. Never after a real `no_changes`: that is the
  *  model answering, not ignoring. */
-export function fallbackStateRound(capability: GenerationCapability, calls: readonly RpgToolCall[], plans: StateRoundPlans): RpgStructuredRoundShape | null {
+export function fallbackStateRound(conn: Resolved<"chat">, calls: readonly RpgToolCall[], plans: StateRoundPlans): RpgStructuredRoundShape | null {
   if (plans.toolRoundForced || calls.some(isUsableCall)) {
     return null;
   }
-  return fittingShape(capability, plans);
+  return fittingShape(conn, plans);
 }

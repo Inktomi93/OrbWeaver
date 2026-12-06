@@ -191,7 +191,7 @@ siblings that import each other.
 
 ```
 src/
-  index.ts                 the door, which also forwards the injected port types
+  index.ts                 the door and the composition root: re-exports and wiring only
   contract/                internal types — the floor
   identity/                model key, route key, alias fold; pure, kit only
   capability/              record.ts, synthesize, floor, families, explain, sources/{advertised,curated,measured}
@@ -201,7 +201,8 @@ src/
   route/                   route entries, api selection, the selector
   resolve/                 task to resolved request: task, chat, embed, side-gen, coherence, precedence,
   │                        availability, behave-as, heal, operation-capabilities, index
-  roles/                   task-level clients: chat, side-gen, structured turn, executor
+  roles/                   task-level clients: chat, side-gen, structured turn, executor; the mirrors, warms and
+  │                        id-taking reads the root wires
   backends/                dispatch.ts + index.ts — the one dispatch point
     agent-sdk/             the SDK host: catalog, env, executable, execution, log, runner
     anthropic-messages/  google/  http/  local-light/  openai-compat/  v4/  wire/
@@ -239,9 +240,9 @@ FLOOR   plan > capability > identity > contract    imports kit and contracts, an
 
 `@huggingface/transformers` **is** the `local-light` wire (D39, the keyless any-box tier): in-process
 transformers.js/ONNX behind a worker, the embedder and cross-encoder reranker every install is seeded
-with. `@openrouter/ai-sdk-provider` is the one droppable dependency: its whole job is `createOpenRouter`
-with a base URL, a key and two headers, while the body shaping is ours, so the plan's decision 17 drops
-it. `ai` stays for `wrapLanguageModel` and `extractReasoningMiddleware`, `@ai-sdk/provider` is the
+with. The OpenRouter route runs on `@ai-sdk/openai-compatible` (the plan's decision 17): the router frames
+middleware in `packages/inference/src/backends/openai-compat/router-frames.ts` reads what the compatible schema
+strips. `ai` stays for `wrapLanguageModel` and `extractReasoningMiddleware`, `@ai-sdk/provider` is the
 abstraction every wire implements and nothing typechecks without it, and `pnpm knip` owns "declared but
 unused" for every workspace.
 

@@ -321,10 +321,10 @@ async function warmFor(
     return;
   }
   if (reader === "openrouter") {
-    await ctx.warmOpenRouter();
+    await ctx.warmOpenRouter(signal);
     return;
   }
-  await ctx.warmEndpoint(connection, provider, credential.secret, { modelProbes: reach === "full" });
+  await ctx.warmEndpoint(connection, provider, credential.secret, { modelProbes: reach === "full", signal });
 }
 
 async function connectionFor(ctx: ResolverContext, args: ResolveArgs): Promise<UserConnection> {
@@ -410,7 +410,7 @@ async function warmBeforeFacts(
     return { behaved: provider, earlyCredential: null, reached: true };
   }
   const earlyCredential = await ctx.deps.resolveCredential({ credentialId: connection.credentialId, ownerId: connection.ownerId, providerId: provider.id });
-  const reached = detecting ? await ctx.warmDetect(connection, provider, earlyCredential.secret) : true;
+  const reached = detecting ? await ctx.warmDetect(connection, provider, earlyCredential.secret, signal) : true;
   const behaved = behaveAs(ctx, provider, connection);
   if (kindFromList) {
     await warmFor(ctx, { provider: behaved, connection, credential: earlyCredential }, reach, signal);

@@ -56,6 +56,9 @@ export const embeddingCapabilitySchema = z
     promptScaffold: z.enum(["chatml", "gemini-retrieval"]).optional(),
     /** The model supports retrieval task types through a native embedding API. */
     retrievalTaskType: z.boolean().optional(),
+    /** The model takes the request's `input_type` (`query` or `document`) on an OpenAI-shaped `/embeddings` body; a
+     *  model that requires it refuses a request without one. */
+    takesInputType: z.boolean().optional(),
   })
   .strip();
 export type EmbeddingCapability = z.infer<typeof embeddingCapabilitySchema>;
@@ -75,6 +78,7 @@ const EMBED_LEAF_DEFINES_SPACE = {
   localTextEncoding: true,
   promptScaffold: true,
   retrievalTaskType: true,
+  takesInputType: true,
 } as const satisfies { readonly [Leaf in keyof EmbeddingCapability]-?: boolean };
 
 const SPACE_DEFINING_LEAVES: ReadonlyMap<string, boolean> = new Map(Object.entries(EMBED_LEAF_DEFINES_SPACE));

@@ -3,14 +3,16 @@
 // connection's declared price and the cost fold. A price with no steps is still the price it was, a step parses and
 // round-trips, and the fold's choice of step is strictly-greater on the prompt length. A dated step takes over from its
 // first instant, and a modality billed apart is charged only on the tokens the provider reported for it.
-import type { GenerationUsage, GenerationUsageLeg, TokenPricing, Wire } from "@orb/contracts/inference";
+import type { GenerationUsage, GenerationUsageLeg, RouteKey, TokenPricing, Wire } from "@orb/contracts/inference";
 import {
   costDetailsSchema,
   costUsageOf,
   estimatedCostOf,
   generationUsageLegSchema,
+  isNotionalLeg,
   projectGenerationUsage,
   ratesFor,
+  routeKeySchema,
   storedGenerationUsageSchema,
   tokenPricingSchema,
   unpricedCost,
@@ -193,13 +195,22 @@ test("every other unpriced estimate states its own reason", () => {
   });
 });
 
-function legOf(wire: Wire, cost: Pick<GenerationUsage, "costUsd" | "costDetails" | "costProvenance">): GenerationUsageLeg {
+/** A route on `wire` with no path or envelope: what a call that named its route stores. */
+function routeOn(wire: Wire): RouteKey {
+  return routeKeySchema.parse({ provider: "openrouter", wire, api: null, path: null, nativeChat: null, samplerEnvelope: null });
+}
+
+/** A leg that ran on a route over `wire`, or, given `{ historic }`, one stored before legs named their route. */
+function legOf(
+  ran: Wire | { readonly historic: Wire },
+  cost: Pick<GenerationUsage, "costUsd" | "costDetails" | "costProvenance"> = PRICED,
+): GenerationUsageLeg {
   return generationUsageLegSchema.parse({
     ...usageRow(FLAT),
     ...cost,
     model: "leg-model",
     provider: "openrouter",
-    wire,
+    ...(typeof ran === "string" ? { route: routeOn(ran) } : { route: null, wire: ran.historic }),
     observedAt: FROZEN_AT_MS,
     contextWindow: null,
     maxOutputTokens: null,
@@ -213,8 +224,18 @@ function legOf(wire: Wire, cost: Pick<GenerationUsage, "costUsd" | "costDetails"
   });
 }
 
+const PRICED = { costUsd: 0.01, costDetails: { totalUsd: 0.01 }, costProvenance: "measured" } as const;
+
+test("a call's cost is notional on a route that runs as a child process, from its route or a stored leg's historic wire", () => {
+  expect(isNotionalLeg(legOf("agent-sdk"))).toBe(true);
+  expect(isNotionalLeg(legOf({ historic: "agent-sdk" }))).toBe(true);
+  // The control: a hosted route and a hosted historic wire are metered.
+  expect(isNotionalLeg(legOf("openai-compat"))).toBe(false);
+  expect(isNotionalLeg(legOf({ historic: "openai-compat" }))).toBe(false);
+});
+
 test("a turn's cost sums its calls, unless one call has no cost, which gives its reason, or the calls mix cost bases", () => {
-  const priced = { costUsd: 0.01, costDetails: { totalUsd: 0.01 }, costProvenance: "measured" } as const;
+  const priced = PRICED;
   expect(projectGenerationUsage([legOf("openai-compat", priced), legOf("openai-compat", priced)])).toMatchObject({
     costUsd: 0.02,
     costProvenance: "measured",

@@ -15,7 +15,7 @@ import { z } from "zod";
 import type { NormalizedFinishReason } from "../inference/finish-reasons.ts";
 import { normalizedFinishReasonSchema } from "../inference/finish-reasons.ts";
 import type { ProviderId } from "../inference/provider-id.ts";
-import { providerIdSchema } from "../inference/provider-id.ts";
+import { OPENROUTER_PROVIDER_ID, providerIdSchema } from "../inference/provider-id.ts";
 import type { ProviderGenerationId, TokenDetails, UnpricedReason } from "../inference/usage.ts";
 import { modalityTokensSchema, providerGenerationIdSchema, storedGenerationUsageLegSchema, unpricedReasonSchema } from "../inference/usage.ts";
 import { messageKindSchema, messageRoleSchema } from "./participants.ts";
@@ -219,7 +219,7 @@ export type ReportedContextFill = z.infer<typeof reportedContextFillSchema>;
 const namedProviderMetadataSchema = z.discriminatedUnion("provider", [
   z
     .object({
-      provider: z.literal("openrouter"),
+      provider: z.literal(OPENROUTER_PROVIDER_ID),
       /** WHICH UPSTREAM actually served the generation ("Anthropic", "DeepInfra", …) — OpenRouter's own
        *  `providerMetadata.openrouter.provider`. NOT our discriminator under another name: `provider` on this
        *  arm (and `message_variants.provider`) is the orbweaver REGISTRY id, always `openrouter` for a routed
@@ -303,6 +303,18 @@ export const variantProviderMetadataSchema = z.union([namedProviderMetadataSchem
 /** The parsed `providerMetadata` arm — what a typed reader (an OpenRouter cost pill, a cache-receipt badge)
  *  narrows on. A plugin provider's arm carries `raw` and NO reader by key. */
 export type VariantProviderMetadata = z.infer<typeof variantProviderMetadataSchema>;
+
+/** The run facts a message view reads off its selected variant's sidecar: whether a model call stopped on the output
+ *  cap and the reply was continued past it, and the context the last call left. The one projection the read seam and
+ *  the commit seam share. */
+export function variantRunFactsOf(metadata: VariantProviderMetadata | null | undefined): {
+  readonly outputCapReached: boolean;
+  readonly reportedContextFill: ReportedContextFill | null;
+} {
+  return metadata?.provider === "claude-sub"
+    ? { outputCapReached: metadata.outputCapReached === true, reportedContextFill: metadata.contextFill ?? null }
+    : { outputCapReached: false, reportedContextFill: null };
+}
 
 // Strip mode: also reads stored rows.
 /** Host-only replay provenance, matched against the selected variant's exact canonical content. */

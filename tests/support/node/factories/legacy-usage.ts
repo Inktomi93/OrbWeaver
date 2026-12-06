@@ -4,10 +4,13 @@
 //   `packages/contracts/src/inference/usage.ts`).
 // - A reply generated before usage legs were recorded (`e255d17b5a`) keeps only its own cost columns, and the stats
 //   readers fall back to them (`legacyNotionalCostSamples` in `packages/contracts/src/chat/messages.ts`).
+// - Every build before usage legs named their route stored a leg, and its observation row, with the wire alone; nothing
+//   backfills a route, so the readers take the runtime fact from that wire (`isNotionalLeg` in
+//   `packages/contracts/src/inference/usage.ts`).
 
 import type { TokenProvenance } from "@orb/contracts/chat";
 import { RETIRED_CANON_KIND } from "@orb/contracts/stats";
-import { characterStats, dailyStats, messageVariants, modelStats, ownerStats, spendLedger } from "@orb/db";
+import { characterStats, chatGenerationObservations, dailyStats, messageVariants, modelStats, ownerStats, spendLedger } from "@orb/db";
 import type { MessageVariantId, UserId } from "@orb/kit/ids";
 import { and, eq, sql } from "drizzle-orm";
 import type { ServerProducerRoot } from "../server.ts";
@@ -55,6 +58,28 @@ export async function plantPreEstimatedShareRollups(root: ServerProducerRoot, ow
   await root.db.update(dailyStats).set(unrecorded).where(eq(dailyStats.ownerId, ownerId));
   await root.db.update(modelStats).set(unrecorded).where(eq(modelStats.ownerId, ownerId));
   await root.db.update(characterStats).set(unrecorded).where(sql`${characterStats.characterId} IN (SELECT id FROM characters WHERE owner_id = ${ownerId})`);
+}
+
+/** The reply's usage legs as a build before legs named their route stored them: no `route`, and the wire the call ran on
+ *  in `wire`, read off the route each leg names now. */
+export async function plantPreRouteUsageLegs(root: ServerProducerRoot, variantId: MessageVariantId): Promise<void> {
+  const planted = await root.db
+    .update(messageVariants)
+    .set({
+      metadata: sql`json_set(${messageVariants.metadata}, '$.usageLegs', (
+        SELECT json_group_array(json_remove(json_set(leg.value, '$.wire', json_extract(leg.value, '$.route.wire')), '$.route'))
+        FROM json_each(${messageVariants.metadata}, '$.usageLegs') AS leg
+      ))`,
+    })
+    .where(and(eq(messageVariants.id, variantId), sql`json_array_length(${messageVariants.metadata}, '$.usageLegs') > 0`))
+    .returning({ id: messageVariants.id });
+  if (planted.length === 0) {
+    throw new Error("the reply stored no usage leg to rewrite");
+  }
+  await root.db
+    .update(chatGenerationObservations)
+    .set({ wire: sql`json_extract(${chatGenerationObservations.route}, '$.wire')`, route: null })
+    .where(eq(chatGenerationObservations.sourceVariantId, variantId));
 }
 
 /** The reply as a build before usage legs stored it: no legs, only its own cost columns. */

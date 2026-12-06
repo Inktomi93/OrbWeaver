@@ -170,7 +170,7 @@ export async function fetchJson(args: FetchJsonArgs): Promise<FetchJsonResult> {
     });
   }
   const text = await res.text();
-  return { status: res.status, json: parseJson(args, res.status, text) };
+  return { status: res.status, json: parseJson(args, res.status, text), headers: res.headers };
 }
 
 /** The header a bearer key rides on. */

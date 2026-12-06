@@ -1,0 +1,201 @@
+// The runtime's id-taking and catalog reads: the owner check every id-taking read answers through, the capability read,
+// the operator's catalog refresh, the token reads and the picker's availability list.
+
+import type {
+  CapabilityExplanation,
+  CatalogRefreshOutcome,
+  ModelCatalogEntry,
+  ModelKind,
+  ProviderAvailability,
+  ProviderDef,
+  ProviderId,
+  TokenizeResult,
+  UserConnection,
+} from "@orb/contracts/inference";
+import { catalogReaderOf, connectionTasks, providerWire } from "@orb/contracts/inference";
+import type { UserId } from "@orb/kit/ids";
+import { cachePolicyContextOf, responseReplaySupportedFor } from "../backends/http/response-cache.ts";
+import { TOKENIZER_GATE_REASONS } from "../backends/openai-compat/tokenize-copy.ts";
+import { measureTokensFor, tokenTargetOf } from "../backends/openai-compat/tokens.ts";
+import { whileLoaded } from "../catalog/detect.ts";
+import { builtinCatalog, refreshOutcomeOf } from "../catalog/listing.ts";
+import type { CapabilityRead, InferenceRuntime } from "../contract/api.ts";
+import { ProviderError } from "../contract/errors.ts";
+import type { ProviderRegistry } from "../contract/registry.ts";
+import type { InferenceDeps } from "../contract/runtime.ts";
+import type { ResolverContext } from "../contract/task-resolution.ts";
+import { passageCounterOf, planTokenCount } from "../plan/tokens.ts";
+import { behaveAs, connectionNotFoundMessage, discoveredKind, modelTasks, resolveTaskExplanation, resolveTaskWithBaseline } from "../resolve/index.ts";
+import type { BuiltBackends } from "./backends.ts";
+import type { CatalogMirrors } from "./catalog-mirrors.ts";
+import type { CatalogWarms } from "./catalog-warms.ts";
+import { sharedWarmSignal } from "./catalog-warms.ts";
+
+/** The kind a row whose model no evidence describes is read as. */
+const DEFAULT_MODEL_KIND: ModelKind = "generation";
+// The catalog refresh is the operator's own action, which no caller's abort ends.
+const REFRESH_SIGNAL: AbortSignal = new AbortController().signal;
+
+/** A saved connection the caller owns, parsed; any other id answers the one not-found refusal. */
+export type OwnedConnectionRead = (connectionId: UserConnection["id"], ownerId: UserId) => Promise<UserConnection>;
+
+function requireProvider(provider: ProviderDef | undefined, providerId: ProviderId): ProviderDef {
+  if (provider === undefined) {
+    throw new ProviderError({ kind: "invalid", retryable: false, message: `provider "${providerId}" is not registered` });
+  }
+  return provider;
+}
+
+/** The ONE refusal an id-taking runtime read answers with when the row is not the caller's — whether it is a
+ *  STRANGER'S row or NO row at all. The two answers are deliberately identical, kind AND text (the text comes
+ *  from the resolver's shared {@link connectionNotFoundMessage}, whose header states the rule): two
+ *  distinguishable refusals are an existence oracle for any id a caller can type, and a kind-only collapse
+ *  would not be enough, because `invalid` is the one arm the transport lets carry its OWN message to the
+ *  caller. The domain door pre-gates every id-taking verb with the same refusal
+ *  (`domain/connection/contract/errors.ts::ConnectionNotFoundError`); this check is the defense-in-depth copy
+ *  behind it and must never answer more precisely than the door it backs. NO `securityEvent` here, unlike the
+ *  resolver's owner check: that one records a BINDING naming a stranger's row, a domain bug no caller can
+ *  provoke, while this id arrives FROM the caller — recording it would let an authenticated stranger fill the
+ *  security log by typing ids. */
+function connectionNotFound(connectionId: UserConnection["id"]): ProviderError {
+  return new ProviderError({ kind: "invalid", retryable: false, message: connectionNotFoundMessage(connectionId) });
+}
+
+export function ownedConnectionRead(deps: InferenceDeps): OwnedConnectionRead {
+  return async (connectionId, ownerId) => {
+    const connection = await deps.connections.get(connectionId);
+    if (connection === null || connection.ownerId !== ownerId) {
+      throw connectionNotFound(connectionId);
+    }
+    return connection.parse();
+  };
+}
+
+export function modelKindRead(ctx: ResolverContext): InferenceRuntime["modelKind"] {
+  return async (connection, signal) => (await discoveredKind(ctx, connection, "full", signal)) ?? DEFAULT_MODEL_KIND;
+}
+
+export function capabilityReads(ctx: ResolverContext, ownedConnection: OwnedConnectionRead): InferenceRuntime["capabilities"] {
+  return {
+    for: async ({ connectionId, principal, signal, reach }): Promise<CapabilityRead> => {
+      const connection = await ownedConnection(connectionId, principal.userId);
+      const provider = requireProvider(ctx.registry.get(connection.providerId, connection.ownerId), connection.providerId);
+      // The same discovered kind the resolve below reads, so the task it picks is one the row serves.
+      const kind = (await discoveredKind(ctx, connection, reach, signal)) ?? DEFAULT_MODEL_KIND;
+      // The ceiling is the registered row's; the detected server states facts, never what the row serves.
+      const tasks = connectionTasks(provider, kind);
+      const task = tasks[0];
+      if (task === undefined) {
+        throw new ProviderError({
+          kind: "forbidden",
+          retryable: false,
+          message: `connection "${connection.label}" (${provider.id}, ${kind}) serves no task`,
+        });
+      }
+      const outcome = await resolveTaskWithBaseline(ctx, { task, principal, connectionId, signal, reach });
+      const detected = behaveAs(ctx, provider, connection);
+      return {
+        capability: outcome.resolved.capability,
+        facts: outcome.resolved.facts,
+        cacheContext: cachePolicyContextOf(outcome.resolved, responseReplaySupportedFor(outcome.resolved)),
+        route: outcome.resolved.route,
+        baseline: outcome.baseline,
+        warnings: outcome.warnings,
+        tasks: await modelTasks(ctx, connection, { reach: "held" }),
+        ...(detected === provider ? {} : { detectedProviderId: detected.id }),
+      };
+    },
+    explain: async ({ connectionId, task, principal, signal }): Promise<CapabilityExplanation> => {
+      await ownedConnection(connectionId, principal.userId);
+      return (await resolveTaskExplanation(ctx, { task, principal, connectionId, signal, reach: "full" })).explanation;
+    },
+  };
+}
+
+export function builtinCatalogRead(registry: ProviderRegistry): InferenceRuntime["catalogs"]["builtin"] {
+  return (providerId, viewer): readonly ModelCatalogEntry[] | null => {
+    const provider = requireProvider(registry.get(providerId, viewer), providerId);
+    return provider.catalog === "builtin" ? builtinCatalog(provider) : null;
+  };
+}
+
+export function catalogRefresh(registry: ProviderRegistry, mirrors: CatalogMirrors, warms: CatalogWarms): InferenceRuntime["catalogs"]["refresh"] {
+  return async (providerId): Promise<CatalogRefreshOutcome> => {
+    const provider = requireProvider(registry.deploymentRow(providerId), providerId);
+    if (catalogReaderOf(provider) === "openrouter") {
+      mirrors.openRouterCatalog.invalidate();
+      return refreshOutcomeOf(await warms.warmOpenRouterCatalog(REFRESH_SIGNAL));
+    }
+    if (catalogReaderOf(provider) === "agent-sdk") {
+      await mirrors.clearAgentSdkCatalogs();
+      return { state: "cleared" };
+    }
+    // A fixed URL names its mirrors across every reader; an endpoint provider has no fixed URL, so every connection's own
+    // mirror is invalidated.
+    await mirrors.invalidateEndpointMirrors(provider.baseUrl);
+    return { state: "cleared" };
+  };
+}
+
+export function tokenReads(deps: InferenceDeps, built: BuiltBackends, warms: CatalogWarms): Pick<InferenceRuntime["catalogs"], "passageCounter" | "tokenize"> {
+  return {
+    // A preview has no turn behind it, so behind a proxy each count first asks whether the model is loaded; a stopped
+    // one fails the count and the fit falls back to its estimate.
+    passageCounter: (resolved, use) =>
+      passageCounterOf(
+        planTokenCount(resolved),
+        measureTokensFor(
+          use === "turn" || resolved.modelServerUrl === undefined || resolved.baseUrl === null
+            ? deps.sdkFetch
+            : whileLoaded(
+                {
+                  fetch: deps.sdkFetch,
+                  baseUrl: resolved.baseUrl,
+                  secret: resolved.credential.secret,
+                  headers: resolved.transport?.headers,
+                  scheduleTimeout: deps.scheduleTimeout,
+                  signal: sharedWarmSignal(),
+                },
+                resolved.model,
+              ),
+          resolved,
+        ),
+      ),
+    tokenize: async (resolved, words, signal): Promise<TokenizeResult> => {
+      const target = tokenTargetOf(resolved);
+      if (target === null) {
+        return { available: false, words: [] };
+      }
+      // No turn stands behind an editor read, so it never starts a stopped model behind a proxy: each word's request
+      // asks the proxy first, and a word not held fails with what the proxy said. Held words still show.
+      const proxyBase = resolved.modelServerUrl === undefined ? null : resolved.baseUrl;
+      const gate =
+        proxyBase === null
+          ? undefined
+          : async (): Promise<string | undefined> => {
+              const readiness = await warms.upstreamReadiness(
+                { model: resolved.model, headers: resolved.transport?.headers },
+                proxyBase,
+                resolved.credential.secret,
+                (message) => {
+                  deps.log.warn({ providerId: resolved.providerId }, message);
+                },
+              );
+              return TOKENIZER_GATE_REASONS[readiness];
+            };
+      return { available: true, words: [...(await built.openAiCompat.tokens.lookup(target, words, signal, gate))] };
+    },
+  };
+}
+
+export function providersAvailable(registry: ProviderRegistry, built: BuiltBackends): InferenceRuntime["providers"]["available"] {
+  return (principal): readonly ProviderAvailability[] =>
+    registry.list(principal.userId).map((provider) => {
+      const wire = providerWire(provider);
+      const skipped = built.skipped.get(wire);
+      if (skipped === undefined) {
+        return { provider, available: true };
+      }
+      return { provider, available: false, cause: wire === "agent-sdk" ? "runtime-missing" : "unavailable" };
+    });
+}

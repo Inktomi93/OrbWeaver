@@ -352,7 +352,8 @@ function refEnumerationLines(inputs: PromptInputs): string {
 // parsed calls fold to the SAME `RpgStateDelta` the structured arm produces (the shared-plane proof). Portable across
 // the connections that carry a forced tool round (`carriesForcedToolRound`); any other connection routes through
 // the SAME structured-output extraction (identical delta by the shared-plane proof — the
-// honest degrade, capability-keyed: cheap needs `capability.tools`, absent ⇒ readonly upstream).
+// honest degrade, route-keyed: cheap needs a route that carries offered tools (`carriesOfferedTools`), none ⇒
+// readonly upstream).
 
 /** The tool-round system prompt — state-focused, aggressive about tool use (no prose to lose). Composes the
  *  SAME per-plane teaching (from the §1.6 registry — plot/trackers/deception-clause) that the

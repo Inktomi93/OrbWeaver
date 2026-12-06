@@ -235,8 +235,6 @@ const nanoGptRowSchema = z.looseObject({
 });
 type NanoGptRow = z.infer<typeof nanoGptRowSchema>;
 
-/** The effort word that turns thinking off where a list names it. */
-
 const NANOGPT_DETAILED_PATH = "/models?detailed=true";
 const TEXT_OUTPUT = "text";
 

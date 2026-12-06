@@ -77,7 +77,9 @@ export const EFFORT_OFF = "none" satisfies ReasoningWord;
 export const OPENROUTER_BUDGET_KEY = "max_tokens";
 
 /** OpenRouter's nested `reasoning` block. */
-export type OpenRouterReasoningBlock = { readonly effort: ReasoningWord } | { readonly [OPENROUTER_BUDGET_KEY]: number };
+/** OpenRouter's `reasoning` block: an effort word, a budget, or `enabled` alone, which runs the model's own default
+ *  effort. */
+export type OpenRouterReasoningBlock = { readonly effort: ReasoningWord } | { readonly [OPENROUTER_BUDGET_KEY]: number } | { readonly enabled: true };
 
 /** What Ollama's native `think` is spelled from when the outbound body carries a word this turn planned (`leveled`)
  *  or carries none (`bare`). A word the user's own body set is translated as written and reads neither. */
