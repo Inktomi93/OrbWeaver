@@ -1,14 +1,14 @@
 // Harness-induced noise, named and fenced OUT of the verdict but never dropped: the sandboxed-frame
 // tracing error, vite's cold-stage dep-optimizer aborts, and the file:// unique-origin note a CDP
 // attach provokes. One partition, every snap path judges alike.
+
+import { HTTP_STATUS, HTTP_STATUS_CLASS } from "@orb/kit/http-status";
 import type { CapturedConsole, CapturedRequest } from "../../floor/browser/browser-capture.ts";
 import { REQUEST_ABORTED } from "../../floor/browser/document-discards.ts";
 import { refuseDirectInvocation } from "../../floor/cli/entrypoint.ts";
 import { isDevToolsFrontendProtocolNoise } from "../lib/devtools-frontend-noise.ts";
 
 refuseDirectInvocation(import.meta.url, "pnpm snap <route>");
-
-const HTTP_ERROR_STATUS_MIN = 400;
 
 export interface ConsoleFailureCounts {
   readonly errors: number;
@@ -53,14 +53,14 @@ export function isSandboxTraceNoise(entry: CapturedConsole): boolean {
 const VITE_DEPS_PATH_RE = /\/(?:node_modules\/)?\.vite(?:-\d+)?\/deps\//u;
 /** Vite's optimizer answers a request for a dep it has just re-bundled with 504 "Outdated Optimize Dep"
  *  and reloads the page; on its own deps path that status is the same churn, never a gateway failure. */
-const VITE_OUTDATED_DEP_STATUS = 504;
+const VITE_OUTDATED_DEP_STATUS = HTTP_STATUS.gatewayTimeout;
 
 export function isViteDepChurn(request: CapturedRequest): boolean {
   if (!VITE_DEPS_PATH_RE.test(request.url)) {
     return false;
   }
   const status = request.status ?? 0;
-  return status === VITE_OUTDATED_DEP_STATUS || (request.failed === REQUEST_ABORTED && status < HTTP_ERROR_STATUS_MIN);
+  return status === VITE_OUTDATED_DEP_STATUS || (request.failed === REQUEST_ABORTED && status < HTTP_STATUS_CLASS.clientError);
 }
 
 /** HARNESS-INDUCED: an abort of a request whose document a later navigation or the page's close discarded
@@ -68,7 +68,7 @@ export function isViteDepChurn(request: CapturedRequest): boolean {
  *  run closes its pages, so the app's long-lived `stream.connect` aborts on nearly every run. Only an abort
  *  qualifies: an HTTP error status or any other failure text on a discarded document still counts. */
 function isNavigationAbort(request: CapturedRequest): boolean {
-  return request.discarded === true && request.failed === REQUEST_ABORTED && (request.status ?? 0) < HTTP_ERROR_STATUS_MIN;
+  return request.discarded === true && request.failed === REQUEST_ABORTED && (request.status ?? 0) < HTTP_STATUS_CLASS.clientError;
 }
 
 /** Split a context's requests into the ones that DECIDE the run and the harness-induced classes that only
@@ -84,7 +84,7 @@ export function partitionFailedRequests(requests: Iterable<CapturedRequest>): {
   const fileOrigin: CapturedRequest[] = [];
   const navigationAborts: CapturedRequest[] = [];
   for (const request of requests) {
-    if (request.failed === null && (request.status ?? 0) < HTTP_ERROR_STATUS_MIN) {
+    if (request.failed === null && (request.status ?? 0) < HTTP_STATUS_CLASS.clientError) {
       continue;
     }
     if (isViteDepChurn(request)) {

@@ -6,6 +6,7 @@
 // Both owner-belt via `characters.ownerId` (a foreign/undistilled character short-circuits to null before any
 // summarize call). Analytics ≠ retrieval — this file calls no search verb.
 
+import type { AskCardAnswer, CharacterComparison, CharacterComparisonDeep, ComparisonNarrative } from "@orb/contracts/discovery";
 import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
 import { resolveProseText } from "@orb/contracts/prose";
 import type { ResponseFormat, StructuredOptions } from "@orb/contracts/role-clients";
@@ -14,7 +15,7 @@ import type { CharacterId, UserId } from "@orb/kit/ids";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import { z } from "zod";
 import { traceStructuredRetry } from "#foundation/observability";
-import type { AskCardAnswer, CharacterComparison, CharacterComparisonDeep, ComparisonNarrative } from "../contract/results.ts";
+
 import type { AnalyzeDeps, DiscoveryContext, DiscoveryService } from "../contract/service.ts";
 import { readCharacterMessageSamples } from "../persistence/message-reads.ts";
 import { readOwnedCardFacet } from "../persistence/summary-reads.ts";

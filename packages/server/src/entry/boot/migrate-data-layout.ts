@@ -19,7 +19,7 @@ import {
 import { dirname, join } from "node:path";
 import process from "node:process";
 import { backupBeforeMigrate, closeDb, createDb, detachWal, listBackupFiles } from "@orb/db";
-import { isPlainObject } from "@orb/kit/guards";
+import { errnoCode, hasErrnoCode, isPlainObject } from "@orb/kit/guards";
 import type { DataLayout, DataLayoutKeeperKey } from "#foundation/data-layout";
 import {
   DATA_LAYOUT_DIRS,
@@ -34,7 +34,6 @@ import type { Env } from "#foundation/env/record";
 import type { Logger } from "#foundation/observability";
 import { getLog } from "#foundation/observability";
 import { keyfileReport, readSessionSecretKeyfile } from "#infra/crypto";
-import { errnoCode, hasErrnoCode } from "#primitives/errno";
 
 /** The in-progress marker at the data root: present only between the first rename and the last. */
 const LAYOUT_JOURNAL = ".layout-migration.json";

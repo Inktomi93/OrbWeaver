@@ -6,13 +6,10 @@ import type { MessageKind } from "@orb/kit/message-author";
 import type { MessageRole } from "@orb/kit/message-role";
 import type { RecorderFilter } from "#foundation/observability";
 
-// domain/chat/contract/memory — the type HOME for the `memory/` subsystem. The
-// `types-in-contract` gate forbids an exported feature type in a subsystem file (verb/substrate/subsystem),
-// so the subsystem's internal types are declared HERE and RE-EXPORTED from `memory/types.ts` (the connection/
-// context.ts precedent — one type home, a conventional-slot re-export). These are subsystem-internal (they
-// never cross a package boundary — the cross-domain wire shapes are `MemoryQueryOptions`/`BlockKey` in
-// `@orb/contracts/search`, and the corpus-sweep RESULTS at the bottom of this file, which DERIVE
-// `@orb/contracts/chat`); they live in `chat/contract/` only to satisfy the one-type-home gate.
+// domain/chat/contract/memory — the type HOME for the `memory/` subsystem, which imports its types from here. These
+// are subsystem-internal (they never cross a package boundary — the cross-domain wire shapes are
+// `MemoryQueryOptions`/`BlockKey` in `@orb/contracts/search`, and the corpus-sweep RESULTS at the bottom of this file,
+// which DERIVE `@orb/contracts/chat`).
 //
 // IMPORT DIRECTION — THIS FILE IS A LEAF, AND THAT IS THE RULE, NOT AN ACCIDENT. `context.ts` (the chat
 // domain's contract hub) imports FROM here; this file imports NOTHING from a sibling in `contract/`. The one

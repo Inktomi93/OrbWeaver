@@ -3,6 +3,8 @@
 // Chromium reports nothing for a request a navigation kills (no `requestfailed`, no CDP `Network.loadingFailed`,
 // and `response.body()` rejects only at close), so a request still unsettled when its document is replaced
 // is recorded here as the abort it is.
+
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { Page, Request } from "@playwright/test";
 import type { CapturedRequest } from "./browser-contract.ts";
 
@@ -10,9 +12,7 @@ import type { CapturedRequest } from "./browser-contract.ts";
 export const REQUEST_ABORTED = "net::ERR_ABORTED";
 
 /** Answers that leave the current document in place: 204 No Content and 205 Reset Content. */
-const HTTP_NO_CONTENT = 204;
-const HTTP_RESET_CONTENT = 205;
-const NO_CONTENT_STATUSES: ReadonlySet<number> = new Set([HTTP_NO_CONTENT, HTTP_RESET_CONTENT]);
+const NO_CONTENT_STATUSES: ReadonlySet<number> = new Set([HTTP_STATUS.noContent, HTTP_STATUS.resetContent]);
 
 /** One committed replacement: the event order at which its navigation started and at which it committed. */
 interface Replacement {

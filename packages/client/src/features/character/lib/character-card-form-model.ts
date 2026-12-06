@@ -147,7 +147,7 @@ function deepEqual(a: unknown, b: unknown): boolean {
   }
   const aKeys = Object.keys(a);
   const bKeys = Object.keys(b);
-  return aKeys.length === bKeys.length && aKeys.every((key) => deepEqual((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]));
+  return aKeys.length === bKeys.length && aKeys.every((key) => deepEqual(Reflect.get(a, key), Reflect.get(b, key)));
 }
 
 /** Keep `[0]` always (the first message, even when empty), drop only trailing empty ALTERNATES. greetings[0]

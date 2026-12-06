@@ -14,9 +14,8 @@ import type { CardLorebookRestoreResult } from "@orb/contracts/import";
 import { cardLorebookRestoreResultSchema } from "@orb/contracts/import";
 import { PORTABILITY_ROUTES } from "@orb/contracts/portability";
 import { UPLOAD_FILE_FIELD } from "@orb/contracts/uploads";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { throwHttpError } from "./http-error.ts";
-
-const BAD_REQUEST = 400;
 
 /** POST one card file's bytes to the restore route and return the server's verdict (`replaced:false` means
  *  the character held no primary book and the card's book landed fresh). The 400 "this
@@ -30,7 +29,7 @@ export async function restoreCardLorebook(file: File): Promise<CardLorebookResto
     body: form,
     headers: { [CSRF_HEADER]: "1" },
   });
-  if (!response.ok && response.status !== BAD_REQUEST) {
+  if (!response.ok && response.status !== HTTP_STATUS.badRequest) {
     await throwHttpError("restoreCardLorebook", response);
   }
   return cardLorebookRestoreResultSchema.parse(await response.json());

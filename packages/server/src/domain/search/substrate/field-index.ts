@@ -3,10 +3,11 @@
 // graph-owned (single-replica assumption); nowMs is always the caller's injected clock.
 
 import { characterIdSchema } from "@orb/contracts/assets";
+import type { SearchSuggestion } from "@orb/contracts/search";
 import type { UserId } from "@orb/kit/ids";
 import MiniSearch from "minisearch";
 import type { FieldIndexCache, FieldIndexCard } from "../contract/field-index.ts";
-import type { FieldIndexResult, SearchSuggestion } from "../contract/results.ts";
+import type { FieldIndexResult } from "../contract/results.ts";
 
 const FIELD_INDEX_TTL_MS = 300_000;
 const FIELD_INDEX_MAX_OWNERS = 32;

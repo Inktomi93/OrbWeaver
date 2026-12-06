@@ -44,8 +44,6 @@ import type { WorkloadReapReason } from "#domain/workloads";
 import { getLog } from "#foundation/observability";
 import type { WorkloadsWorkerDeps } from "./contract/workloads-worker.ts";
 
-export type { WorkloadsWorkerDeps } from "./contract/workloads-worker.ts";
-
 const LOG_COMPONENT = "workloads-worker";
 
 // Idle poll cadence (queue empty). Fast enough that an admin "Run X" starts within the cadence; slow enough

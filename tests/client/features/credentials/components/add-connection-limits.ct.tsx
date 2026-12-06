@@ -21,6 +21,7 @@ import {
   requireGenerationRead,
 } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { setRootFontScale } from "@orb/testkit/browser/spec";
 import type { ServedHold, TrpcRecorder } from "@orb/testkit/ct";
 import { channelName, holdServed, routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
@@ -103,7 +104,6 @@ const NONSENSE = "12 tokens";
 // The fact row each door-named fact lands on, as the Advanced tier stamps it.
 const ADVANCED_TYPED = { refused: "0", read: "128k", stored: 128_000 } as const;
 const PUBLIC_ADDRESS = "93.184.215.14";
-const HTTP_NOT_FOUND = 404;
 const WIDE = { width: 960, viewport: { width: 1440, height: 1000 } } as const;
 const PHONE = { width: 390, height: 844 } as const;
 const ENLARGED_SCALES = [2, 3] as const;
@@ -154,7 +154,7 @@ const scriptedServers: typeof fetch = (input, init) => {
     );
   }
   // Every other read (a server-identity probe, a native model-info route) answers as a server without that route.
-  return Promise.resolve(new Response("{}", { status: HTTP_NOT_FOUND }));
+  return Promise.resolve(new Response("{}", { status: HTTP_STATUS.notFound }));
 };
 
 async function freshRoot(): Promise<ServerTestHarness> {

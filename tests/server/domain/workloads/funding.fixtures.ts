@@ -41,6 +41,7 @@ export async function card(root: ServerTestHarness, principal: Principal): Promi
 }
 
 type CorpusExecution = ReturnType<typeof createCorpusProviderExecution>;
+type CorpusScript = Parameters<typeof createCorpusProviderExecution>[0];
 interface FundingWire extends CorpusExecution {
   readonly funders: (string | null)[];
   readonly bodies: string[];
@@ -51,8 +52,9 @@ export interface HostedFundingRoom {
   readonly connectionId: Awaited<ReturnType<typeof seedCorpusConnections>>["embed"]["id"];
 }
 
-export function physicalWire(): FundingWire {
+export function physicalWire(completion?: CorpusScript["completion"]): FundingWire {
   const physical = createCorpusProviderExecution({
+    ...(completion === undefined ? {} : { completion }),
     modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
     embedding: [...CORPUS_EMBEDDING_VECTOR],
     chatText: "The traveller repairs the loom.",
@@ -83,6 +85,42 @@ export function physicalWire(): FundingWire {
     return await physical.execute(request);
   };
   return { ...physical, execute, funders, bodies };
+}
+
+/** A sweep's structured retry, held. Once armed with a card's marker text, the first summarize request that carries it
+ *  answers with no JSON, so the sweep retries that card; the retry is held until the caller's signal ends it, as a
+ *  provider that never answers is. The promise `arm` returns settles when the retry arrives. */
+export interface HeldRetryWire extends FundingWire {
+  readonly arm: (marker: string) => Promise<void>;
+}
+
+export function heldRetryWire(): HeldRetryWire {
+  let armed: { readonly marker: string; seen: number; readonly held: () => void } | null = null;
+  const wire = physicalWire((body) =>
+    armed !== null && armed.seen === 1 && body.includes(armed.marker) ? { text: "The card reads well.", toolCalls: [] } : undefined,
+  );
+  const execute: typeof fetch = async (input, init) => {
+    const request = new Request(input, init);
+    if (armed !== null && request.method === "POST" && (await request.clone().text()).includes(armed.marker)) {
+      armed.seen += 1;
+      if (armed.seen === 2) {
+        armed.held();
+        const { promise, reject } = Promise.withResolvers<never>();
+        request.signal.addEventListener("abort", () => reject(request.signal.reason), { once: true });
+        return await promise;
+      }
+    }
+    return await wire.execute(request);
+  };
+  return {
+    ...wire,
+    execute,
+    arm: (marker): Promise<void> => {
+      const { promise, resolve } = Promise.withResolvers<void>();
+      armed = { marker, seen: 0, held: resolve };
+      return promise;
+    },
+  };
 }
 
 export async function executeAdmitted(root: ServerTestHarness, id: WorkloadId, signal: AbortSignal = new AbortController().signal): Promise<void> {

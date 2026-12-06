@@ -14,6 +14,7 @@ import {
   stProfileExportPath,
 } from "@orb/contracts/import";
 import { tryImportStChatCompletionPreset } from "@orb/contracts/preset";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { readCardChunk } from "@orb/kit/png-card-chunk";
 import { nonEmpty, present } from "@orb/testkit/iso";
@@ -25,7 +26,6 @@ import { z } from "zod";
 import type { Files } from "./_st-tree-door.ts";
 import { admit, attachmentOf, cardPng, chatOf, exportDryRun, exportedZip, finishRun, harness, presetOf, tableContents, WORLD } from "./_st-tree-door.ts";
 
-const BAD_REQUEST = 400;
 const NOTES = attachmentOf("notes.txt", "Field notes");
 
 // SillyTavern's global regex list entry, as its Regex extension saves one.
@@ -216,5 +216,5 @@ test("the SillyTavern format refuses a kinds filter, since SillyTavern pairs cha
 
   const response = await root.http.request(`${stProfileExportPath(false)}&kinds=character`);
 
-  expect(response.status).toBe(BAD_REQUEST);
+  expect(response.status).toBe(HTTP_STATUS.badRequest);
 });

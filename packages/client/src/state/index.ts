@@ -236,7 +236,7 @@ export {
   useSelectedCorpusDestination,
 } from "./corpus-selection-store.ts";
 export {} from "./create-drill-selection-store.ts";
-export { createEntityDraftStore, type EntityDraftStore } from "./create-entity-draft-store.ts";
+export { createEntityDraftStore } from "./create-entity-draft-store.ts";
 export type { KindedSelection } from "./create-kinded-selection-store.ts";
 export {} from "./create-kinded-selection-store.ts";
 // `IngestPhase`/`INGEST_PHASES` are a `databank.list` input homed in `@orb/contracts/databank`; never re-export them here.
@@ -256,6 +256,7 @@ export { rememberMultiHumanCapable, useMultiHumanCapableHint } from "./deploymen
 export { publishDrillBack, useDrillBack } from "./drill-back-store.ts";
 // D166: room configuration belongs to committed server verbs, not a second local draft model.
 export { activeDurableLocalUserId, bindDurableLocalToUser, durableLocalReadyFor } from "./durable-local.ts";
+export type { EntityDraftStore } from "./entity-draft-store-shape.ts";
 export { setExtensionsSearchQuery, useExtensionsSearchQuery } from "./extensions-search-store.ts";
 export {
   GAME_MODE_KEPT_LINE,

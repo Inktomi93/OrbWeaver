@@ -1666,8 +1666,11 @@ const SOURCES = {
           if (isObj(parsed)) {
             return Promise.resolve(parsed);
           }
-        } catch {
-          // fall through to the field build below.
+        } catch (error) {
+          // A malformed recovered card falls through to the field build below; any other fault surfaces.
+          if (!(error instanceof SyntaxError)) {
+            throw error;
+          }
         }
       } else if (isObj(cardJson)) {
         return Promise.resolve(cardJson);
@@ -1770,14 +1773,18 @@ const canFetchArt = (): boolean => host.grants.includes("net.fetch_asset");
 /** Read the art cache — defensively (the value is our own, but an older version's shape must not wedge an
  *  upgrade). Returns a plain mutable map object. */
 async function loadArtCache(): Promise<ArtCache> {
+  const raw = await host.storage.get(ART_CACHE_KEY);
+  if (raw === null) {
+    return {};
+  }
   try {
-    const raw = await host.storage.get(ART_CACHE_KEY);
-    if (raw === null) {
-      return {};
-    }
     const parsed: unknown = JSON.parse(raw);
     return isObj(parsed) ? parsed : {};
-  } catch {
+  } catch (error) {
+    // A malformed cache starts empty; any other fault is a bug that must surface.
+    if (!(error instanceof SyntaxError)) {
+      throw error;
+    }
     return {};
   }
 }

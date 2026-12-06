@@ -3,6 +3,7 @@
 // redacts the key and every key-shaped header before the request reaches this view.
 
 import type { EndpointInspection } from "@orb/contracts/providers";
+import { HTTP_STATUS_CLASS } from "@orb/kit/http-status";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { Button } from "@orb/ui/button";
 import { Row, Stack } from "@orb/ui/layout";
@@ -42,15 +43,12 @@ export function ConnectionInspector({ connectionId, trpc, invalidation }: Connec
 const VERDICT_KINDS = ["unreachable", "rejected", "unreadable", "ok"] as const;
 type VerdictKind = (typeof VERDICT_KINDS)[number];
 
-const HTTP_SUCCESS_FLOOR = 200;
-const HTTP_SUCCESS_CEILING = 300;
-
 function verdictOf({ response, error }: EndpointInspection): { readonly kind: VerdictKind; readonly text: string } {
   if (response === null) {
     return { kind: "unreachable", text: `The request never got an answer: ${error ?? "no reason was given"}.` };
   }
   const status = `${String(response.status)} ${response.statusText}`;
-  if (response.status < HTTP_SUCCESS_FLOOR || response.status >= HTTP_SUCCESS_CEILING) {
+  if (response.status < HTTP_STATUS_CLASS.success || response.status >= HTTP_STATUS_CLASS.redirection) {
     // The status is named once; the response body below says the rest. Blaming the reply's shape here would
     // send the reader to response mapping when the Server URL, its path or the model id is what was refused.
     return { kind: "rejected", text: `The server refused the request with ${status}. Check the Server URL, its path and the model id.` };

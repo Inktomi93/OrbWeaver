@@ -38,8 +38,8 @@
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isMissingFile } from "@orb/kit/guards";
 import type { CharacterHandle } from "@orb/kit/ids";
-
 import type { SeedAssetBytes, SeedBackgroundPlate } from "./contract/index.ts";
 
 export type { SeedAssetBytes, SeedBackgroundPlate, SeedManifestItem, SeedVectorKind } from "./contract/index.ts";
@@ -49,13 +49,6 @@ export { SEED_MANIFEST } from "./manifest.ts";
 /** The content ROOT — `packages/default-content/`, resolved off THIS module rather than off a repo-relative
  *  literal, so every consumer reaches the bytes the same way node resolves the package. */
 const CONTENT_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
-
-const MISSING_FILE_CODE = "ENOENT";
-
-// A file the pack does not ship; any other read fault is a broken install and fails the seed.
-function isMissingFile(error: unknown): boolean {
-  return typeof error === "object" && error !== null && "code" in error && error.code === MISSING_FILE_CODE;
-}
 
 /** The MIME of a shipped avatar (PNG — matches the card-avatar precedent + the byte signature the assets
  *  store sniffs with `enforceMagic`). */
@@ -71,6 +64,7 @@ export async function readSeedAvatar(handle: CharacterHandle): Promise<SeedAsset
     const buf = await readFile(join(CONTENT_DIR, "avatars", `${handle}.png`));
     return { bytes: new Uint8Array(buf), mime: SEED_AVATAR_MIME };
   } catch (error) {
+    // A file the pack does not ship; any other read fault is a broken install and fails the seed.
     if (isMissingFile(error)) {
       return null;
     }
@@ -109,6 +103,7 @@ export async function readSeedBackground(slug: string): Promise<SeedAssetBytes |
     const buf = await readFile(join(CONTENT_DIR, "backgrounds", `${slug}.jpg`));
     return { bytes: new Uint8Array(buf), mime: SEED_BACKGROUND_MIME };
   } catch (error) {
+    // A file the pack does not ship; any other read fault is a broken install and fails the seed.
     if (isMissingFile(error)) {
       return null;
     }

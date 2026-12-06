@@ -4,6 +4,7 @@
 // the turn's event channel while it lasts, not when the turn settles.
 import type { ChatApi, Wire } from "@orb/contracts/inference";
 import type { ChatEvent } from "@orb/inference";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { MS_PER_SECOND } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/node";
 import { observeRuntimeTimers } from "../roles/runtime.fixtures.ts";
@@ -72,8 +73,7 @@ test.for(ROWS)("a $providerId $api 429 without Retry-After retries after the bac
   expect(reply).toBe("Hi");
 });
 
-const STATUS_RATE_LIMITED = 429;
-const STATUS_UNAVAILABLE = 503;
+const STATUS_RATE_LIMITED = HTTP_STATUS.tooManyRequests;
 
 function failing(status: number): () => Response {
   return () => Response.json({ error: { message: "upstream refused the request", type: "server_error" } }, { status });
@@ -144,9 +144,9 @@ test.for(ROWS)("a $providerId $api 429 announces the retry and the rate limit wh
 });
 
 test.for(ROWS)("a $providerId $api 503 announces the retry while it waits and raises no rate limit", async (row) => {
-  const { atWait, all, recorded } = await liveWaitTurn(row, failing(STATUS_UNAVAILABLE));
+  const { atWait, all, recorded } = await liveWaitTurn(row, failing(HTTP_STATUS.serviceUnavailable));
   expect(atWait.map(describeWait)).toEqual(["api_retry"]);
-  expect(atWait[0]).toMatchObject({ attempt: 1, errorStatus: STATUS_UNAVAILABLE });
+  expect(atWait[0]).toMatchObject({ attempt: 1, errorStatus: HTTP_STATUS.serviceUnavailable });
   expect(all.map(describeWait)).toEqual(["api_retry"]);
   expect(recorded).toEqual(all);
 });

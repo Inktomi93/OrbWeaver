@@ -3,19 +3,16 @@
 // that judges the key reads revoked, and anything else reads unreachable. The error's words are never the verdict, so
 // an outage whose body quotes a bad key leaves the key standing. A connection with no key has none to judge.
 import type { CredentialHealth } from "@orb/contracts/credentials";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createRuntimeRoot, RUNTIME_KEY } from "../../roles/runtime.fixtures.ts";
-
-const HTTP_BAD_REQUEST = 400;
-const HTTP_UNAUTHORIZED = 401;
-const HTTP_SERVICE_UNAVAILABLE = 503;
 
 const ANTHROPIC_KEY_WORDS = "invalid x-api-key";
 const GOOGLE_KEY_WORDS = "API key not valid. Please pass a valid API key.";
 const GOOGLE_KEY_INVALID = {
   error: {
-    code: HTTP_BAD_REQUEST,
+    code: HTTP_STATUS.badRequest,
     message: GOOGLE_KEY_WORDS,
     status: "INVALID_ARGUMENT",
     details: [{ ["@type"]: "type.googleapis.com/google.rpc.ErrorInfo", reason: "API_KEY_INVALID", domain: "googleapis.com" }],
@@ -35,23 +32,23 @@ const CASES: readonly {
   {
     providerId: "anthropic",
     answer: "a 401",
-    status: HTTP_UNAUTHORIZED,
+    status: HTTP_STATUS.unauthorized,
     body: { type: "error", error: { type: "authentication_error", message: ANTHROPIC_KEY_WORDS } },
     health: "revoked",
   },
   {
     providerId: "anthropic",
     answer: "an outage quoting a bad key",
-    status: HTTP_SERVICE_UNAVAILABLE,
+    status: HTTP_STATUS.serviceUnavailable,
     body: { type: "error", error: { type: "overloaded_error", message: `upstream said 401 ${ANTHROPIC_KEY_WORDS}` } },
     health: "unreachable",
   },
-  { providerId: "google", answer: "the key reason", status: HTTP_BAD_REQUEST, body: GOOGLE_KEY_INVALID, health: "revoked" },
+  { providerId: "google", answer: "the key reason", status: HTTP_STATUS.badRequest, body: GOOGLE_KEY_INVALID, health: "revoked" },
   {
     providerId: "google",
     answer: "an outage quoting a bad key",
-    status: HTTP_SERVICE_UNAVAILABLE,
-    body: { error: { code: HTTP_SERVICE_UNAVAILABLE, message: `upstream said 401 ${GOOGLE_KEY_WORDS}`, status: "UNAVAILABLE" } },
+    status: HTTP_STATUS.serviceUnavailable,
+    body: { error: { code: HTTP_STATUS.serviceUnavailable, message: `upstream said 401 ${GOOGLE_KEY_WORDS}`, status: "UNAVAILABLE" } },
     health: "unreachable",
   },
 ];

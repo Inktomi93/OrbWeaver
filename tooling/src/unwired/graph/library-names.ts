@@ -30,6 +30,7 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Symbol as NativeSymbol, NodeHandle } from "@typescript/native/sync";
 import { all, SymbolFlags } from "@typescript/native/sync";
+import { GLOBAL_OBJECT_NAMES, GLOBAL_OBJECTS, REFLECT } from "../../floor/shared-facts/cast-stand-ins.ts";
 import type { NativeWorld } from "../native.ts";
 import { hasFlag, isPlatform, propertiesNamed, sameNode } from "../native.ts";
 
@@ -135,15 +136,9 @@ export const STORING_METHODS: ReadonlySet<string> = new Set(["push", "unshift", 
 export const LIST_WRITES: ReadonlySet<string> = new Set(["push", "unshift", "splice", "fill"]);
 /** The list methods whose callback is handed each element of the receiver as its first parameter. */
 export const ELEMENT_CALLBACKS: ReadonlySet<string> = new Set(["map", "flatMap", "forEach", "filter", "find", "findLast", "findIndex", "some", "every"]);
-/** The global objects a page script reads its own globals off. */
-export const GLOBAL_OBJECTS = ["window", "globalThis", "self"] as const;
-export const GLOBAL_OBJECT_NAMES: ReadonlySet<string> = new Set(GLOBAL_OBJECTS);
 /** The checker's own global scope, `globalThis`, is a module symbol with no declaration; a binding of ours under that
  *  name declares one. */
 export const isGlobalScope = (symbol: NativeSymbol): boolean => symbol.declarations.length === 0 && hasFlag(symbol.flags, SymbolFlags.ValueModule);
-/** The platform's reflection namespace and its member read, `Reflect.get(globalThis, "MutationObserver")`. */
-export const REFLECT = "Reflect";
-export const REFLECT_GET = "get";
 export const MAP = "Map";
 export const OBJECT = "Object";
 export const URL_CONSTRUCTOR = "URL";

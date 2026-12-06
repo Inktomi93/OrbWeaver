@@ -2,6 +2,7 @@
 // A turn whose provider answers nothing past the notice delay tells the room it is waiting, once, and is never ended
 // for it: a large local model's cold start keeps its turn inside the idle window, then streams as usual.
 import type { ChatBusEvent, ProviderWaitPhase } from "@orb/contracts/chat";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { finiteReplies } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import {
@@ -21,8 +22,7 @@ const COLD_START_MS = 120_000;
 const POLL = { timeout: 3000, interval: 10 } as const;
 // One step of the root's scheduler while the released turn settles.
 const TICK_MS = 1000;
-const STATUS_RATE_LIMITED = 429;
-const STATUS_UNAVAILABLE = 503;
+const STATUS_RATE_LIMITED = HTTP_STATUS.tooManyRequests;
 
 type Observed = Extract<ChatBusEvent, { type: "providerWait" | "delta" | "turnAborted" }>;
 
@@ -233,7 +233,7 @@ test("a rate-limited request says so while it waits to retry, and stops saying s
 });
 
 test("a retried request keeps saying so until the retry's first chunk arrives", async () => {
-  const { whileWaiting, whileAnswered, settled } = await retriedTurn(STATUS_UNAVAILABLE, { waiting: 1, answered: 1 });
+  const { whileWaiting, whileAnswered, settled } = await retriedTurn(HTTP_STATUS.serviceUnavailable, { waiting: 1, answered: 1 });
   expect(whileWaiting).toEqual(["retrying"]);
   // Headers alone do not end a retry note: only the reply's first chunk does.
   expect(whileAnswered).toEqual(["retrying"]);

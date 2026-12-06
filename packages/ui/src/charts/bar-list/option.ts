@@ -9,7 +9,7 @@
 // clipped mid-word at x=0. So both budgets are DERIVED here: the value gutter from the MEASURED width of
 // the widest formatted label, the category column from a share of the container width, with the name
 // ellipsized inside it (the untruncated name survives in the tooltip).
-import type { OrbChartOption } from "../chart/echarts-setup.ts";
+import type { EChartsOption } from "echarts";
 import { middleEllipsisLabel, widestChartLabelPx } from "../chart/label-metrics.ts";
 import { AXIS_LABEL_OUTER_BOUNDS, chartTooltipChrome } from "../chart/merge-option.ts";
 import type { ChartColors } from "../chart/use-chart-theme.ts";
@@ -125,7 +125,7 @@ export function buildBarListOption(
   valueFormatter: (value: number) => string,
   colors: ChartColors,
   layout: BarListLayout,
-): OrbChartOption {
+): EChartsOption {
   const valueLabels = items.map((item) => valueFormatter(item.value));
   const baseBudgetPx = categoryLabelBudgetPx(layout.widthPx, colors);
   const labelBudgetPx = layout.truncation === "middle" ? distinctMiddleBudgetPx(items, baseBudgetPx, layout.widthPx, colors) : baseBudgetPx;

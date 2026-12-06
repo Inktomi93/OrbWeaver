@@ -20,6 +20,7 @@ import {
   pluginQuietOptionsSchema,
   pluginWorldEntryUpsertSchema,
 } from "@orb/contracts/plugin";
+import { isPlainObject } from "@orb/kit/guards";
 import type { ChatId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { z } from "zod";
@@ -349,7 +350,7 @@ function numberAt(args: readonly unknown[], index: number, operation: string): n
 
 function recordAt(args: readonly unknown[], index: number, operation: string): Record<string, unknown> {
   const value = args[index];
-  return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : invalid(operation);
+  return isPlainObject(value) ? value : invalid(operation);
 }
 
 function arrayAt(args: readonly unknown[], index: number, operation: string): readonly unknown[] {

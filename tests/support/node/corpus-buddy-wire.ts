@@ -5,6 +5,7 @@
 import { BUDDY_ASK_TOOL, BUDDY_TOOL_NAMES } from "@orb/contracts/buddy";
 import { modelIdSchema } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { BUDDY_FAILED_CHECKS_MAX, LOOP_STEPS_MAX } from "../../../packages/server/src/domain/buddy/contract/loop.ts";
 import type { CorpusProviderCompletion } from "./corpus-provider.ts";
 import type { CorpusWireSpend } from "./corpus-wire-spend.ts";
@@ -33,7 +34,7 @@ const writeFile = (path: string, content: string): CorpusProviderCompletion => s
 const reply = (text: string): CorpusProviderCompletion => step([], text);
 const ask = (question: string): CorpusProviderCompletion => step([{ name: BUDDY_ASK_TOOL, args: { question } }]);
 // The provider refusing the connection's credentials: a refusal no retry repeats, so the build spends one step on it.
-const CREDENTIALS_REFUSED_STATUS = 401;
+const CREDENTIALS_REFUSED_STATUS = HTTP_STATUS.unauthorized;
 const refused: CorpusProviderCompletion = { text: "", toolCalls: [], refusal: CREDENTIALS_REFUSED_STATUS };
 
 // A plugin that asks for nothing, so approving it needs no consent beyond the plugin itself.

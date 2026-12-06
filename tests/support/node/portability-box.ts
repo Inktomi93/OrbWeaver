@@ -5,6 +5,7 @@ import { importStartedSchema } from "@orb/contracts/import";
 import type { PortableExportReport, PortableKind } from "@orb/contracts/portability";
 import { PORTABILITY_ROUTES, PORTABLE_EXPORT_REPORT_FILE, portableExportReportSchema } from "@orb/contracts/portability";
 import type { BundleImportWorkloadResult } from "@orb/contracts/workloads";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { ModelId, WorkloadId } from "@orb/kit/ids";
 import { extractZip } from "@orb/server/infra/storage/zip";
 import type { SeededIds } from "../iso/ids.ts";
@@ -19,8 +20,6 @@ export const SIGNED_IN_ROUTE = "/api/trpc/sessions.me";
 export const WORKLOAD_DEADLINE_MS = 60_000;
 
 const LOOPBACK = "127.0.0.1";
-const HTTP_OK = 200;
-const HTTP_ACCEPTED = 202;
 
 export interface SignedInBoxOptions {
   readonly ids?: SeededIds;
@@ -43,7 +42,7 @@ export async function signedInBox(options: SignedInBoxOptions = {}): Promise<Ser
     }),
   );
   const response = await root.http.request(SIGNED_IN_ROUTE, { headers: { [CSRF_HEADER]: "1" } });
-  if (response.status !== HTTP_OK) {
+  if (response.status !== HTTP_STATUS.ok) {
     throw new Error(`the first signed-in request answered ${response.status}`);
   }
   await root.settleBackground();
@@ -56,7 +55,7 @@ export async function exportLibrary(root: ServerTestHarness, kinds?: readonly Po
   const response = await root.http.request(
     kinds === undefined ? PORTABILITY_ROUTES.exportLibrary : `${PORTABILITY_ROUTES.exportLibrary}?kinds=${kinds.join(",")}`,
   );
-  if (response.status !== HTTP_OK) {
+  if (response.status !== HTTP_STATUS.ok) {
     throw new Error(`the library export answered ${response.status}`);
   }
   return new Uint8Array(await response.arrayBuffer());
@@ -95,7 +94,7 @@ export async function restoreBundleTally(
   bundle: Uint8Array,
 ): Promise<{ readonly status: string } & Partial<Pick<BundleImportWorkloadResult, "imported" | "inLibrary" | "skipped" | "failed">>> {
   const response = await root.http.request(PORTABILITY_ROUTES.importBundle, { method: "POST", headers: { [CSRF_HEADER]: "1" }, body: Uint8Array.from(bundle) });
-  if (response.status !== HTTP_ACCEPTED) {
+  if (response.status !== HTTP_STATUS.accepted) {
     throw new Error(`the bundle upload answered ${response.status}`);
   }
   const id: WorkloadId = importStartedSchema.parse(await response.json()).workloadId;

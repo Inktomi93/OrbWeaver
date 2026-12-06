@@ -32,6 +32,9 @@ import { withoutNul } from "#strings";
 // partially-populated object). This alias carries the real return type.
 const jsonText: (input: unknown) => string | undefined = JSON.stringify;
 
+// `Array.prototype.sort`'s default order, UTF-16 code units, which the identities already stored were written in.
+const byCodeUnits = (a: string, b: string): number => (a < b ? -1 : Number(a > b));
+
 /** Deterministic JSON: object keys sorted recursively (arrays keep order), so two logically-identical
  *  values serialize identically regardless of key insertion order. `undefined` properties are OMITTED
  *  (JSON's own rule), so an absent key and an explicit `null` are DIFFERENT identities — see the header
@@ -46,12 +49,12 @@ export function stableStringify(value: unknown): string {
   if (Array.isArray(value)) {
     return `[${value.map(stableStringify).join(",")}]`;
   }
-  const obj = value as Record<string, unknown>;
-  return `{${Object.keys(obj)
-    .sort()
+  const entries: [string, unknown][] = Object.entries(value);
+  return `{${entries
+    .sort(([a], [b]) => byCodeUnits(a, b))
     // JSON's own object rule: a key whose value is `undefined` is not part of the value. Filtering HERE
     // (rather than mapping it to `null`) is what keeps absent and explicitly-null apart — see the header.
-    .filter((key) => obj[key] !== undefined)
-    .map((key) => `${JSON.stringify(withoutNul(key))}:${stableStringify(obj[key])}`)
+    .filter(([, field]) => field !== undefined)
+    .map(([key, field]) => `${JSON.stringify(withoutNul(key))}:${stableStringify(field)}`)
     .join(",")}}`;
 }

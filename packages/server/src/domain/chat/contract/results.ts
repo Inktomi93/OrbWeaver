@@ -541,8 +541,6 @@ export type CompactResult =
  *  `contract/params.ts::ReactAsCharacterParams`). */
 export type ReactAsCharacterOp = (params: ReactAsCharacterParams) => Promise<ReactAsCharacterResult>;
 
-export type { ReapResult, TurnOutcome } from "@orb/contracts/chat";
-
 export interface StartChatData extends Omit<WireStartChatResult, "chat"> {
   readonly chat: ChatDetailData;
 }

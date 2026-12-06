@@ -9,11 +9,12 @@
 // hostname+path), mime 'text/html'. A re-scrape of a CHANGED page = a new importHash = a NEW document (canon like
 // any upload; the old one stays until removed — no in-place overwrite of canon another chat may have retrieved).
 
+import type { UploadResult } from "@orb/contracts/databank";
 import { getLog } from "#foundation/observability";
 import { isRecordedEgressBlock } from "#infra/network";
 import { ScrapeFailedError } from "#src/domain/databank/contract/errors.ts";
 import type { ScrapeWebParams } from "#src/domain/databank/contract/params.ts";
-import type { UploadResult } from "#src/domain/databank/contract/results.ts";
+
 import type { DatabankContext, DatabankService } from "#src/domain/databank/contract/service.ts";
 import { finalizeScrape } from "#src/domain/databank/persistence/scrape-canon.ts";
 

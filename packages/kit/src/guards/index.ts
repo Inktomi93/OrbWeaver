@@ -39,6 +39,31 @@ export function finiteNumberOrNull(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
+const MISSING_FILE_CODE = "ENOENT";
+const NOT_A_DIRECTORY_CODE = "ENOTDIR";
+
+/** The errno `code` a caught value carries, or `undefined` when it carries none. A Node fs fault is an `Error` with a
+ *  string `code`; kit names no Node type, so the guard reads the field off any object. */
+export function errnoCode(error: unknown): string | undefined {
+  return typeof error === "object" && error !== null && "code" in error && typeof error.code === "string" ? error.code : undefined;
+}
+
+/** True when a caught value carries the errno `code`. */
+export function hasErrnoCode(error: unknown, code: string): boolean {
+  return errnoCode(error) === code;
+}
+
+/** True when a file or directory is absent (`ENOENT`). Any other I/O fault is a different failure. */
+export function isMissingFile(error: unknown): boolean {
+  return hasErrnoCode(error, MISSING_FILE_CODE);
+}
+
+/** True when a path names nothing: its last entry is absent (`ENOENT`), or one of its parents is a regular file
+ *  (`ENOTDIR`), so nothing can sit beneath it. Any other I/O fault is a different failure. */
+export function isAbsentPath(error: unknown): boolean {
+  return isMissingFile(error) || hasErrnoCode(error, NOT_A_DIRECTORY_CODE);
+}
+
 /** True when `T` is a union of two or more members. */
 type IsUnion<T, All = T> = T extends unknown ? ([All] extends [T] ? false : true) : never;
 

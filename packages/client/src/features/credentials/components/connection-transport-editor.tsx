@@ -269,7 +269,8 @@ function resolveDotPath(root: unknown, path: string): unknown {
     if (typeof cursor !== "object" || cursor === null) {
       return;
     }
-    cursor = (cursor as Record<string, unknown>)[segment];
+    // A path walks arrays by index as well as objects by key.
+    cursor = Reflect.get(cursor, segment);
   }
   return cursor;
 }

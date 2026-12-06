@@ -13,6 +13,7 @@ import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/id
 import type { ActivityBucket, CharacterStatsView, ModelStatRow, OwnerStatsView } from "@orb/contracts/stats";
 import { RETIRED_CANON_KIND } from "@orb/contracts/stats";
 import { dailyStats, modelStats, spendLedger } from "@orb/db";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { ChatId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
@@ -24,7 +25,6 @@ const STEP_MS = 60_000;
 // The scripted provider's usage (4 in, 2 out) at the connection's price (1 and 2 per million tokens).
 const TURN_USD = (4 * 1 + 2 * 2) / 1_000_000;
 const LOOPBACK = "127.0.0.1";
-const HTTP_OK = 200;
 
 interface Shown {
   readonly overview: OwnerStatsView | null;
@@ -238,7 +238,7 @@ test("restoring a library onto itself after a room delete adds no retired spend 
     "The later answer.",
   ]);
   await using _room = h;
-  expect((await h.root.http.request(SIGNED_IN_ROUTE, { headers: { [CSRF_HEADER]: "1" } })).status).toBe(HTTP_OK);
+  expect((await h.root.http.request(SIGNED_IN_ROUTE, { headers: { [CSRF_HEADER]: "1" } })).status).toBe(HTTP_STATUS.ok);
   h.root.clock.advance(STEP_MS);
   await h.root.services.chat.delete({ principal: h.owner, chatId: h.chatId });
   const retired = async (): Promise<readonly string[]> =>

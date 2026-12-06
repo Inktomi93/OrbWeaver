@@ -4,6 +4,7 @@
 
 import type { RefusalReason } from "@orb/contracts/refusal";
 import { isRefusalReason } from "@orb/contracts/refusal";
+import { isPlainObject } from "@orb/kit/guards";
 import { CancelledError } from "@tanstack/react-query";
 import { isTRPCClientError } from "@trpc/client";
 
@@ -48,7 +49,7 @@ export function trpcErrorCode(error: unknown): string | undefined {
 function detailValue(error: unknown, key: string): unknown {
   const data = errorData(error);
   const detail = typeof data === "object" && data !== null && "detail" in data ? data.detail : null;
-  return typeof detail === "object" && detail !== null && key in detail ? (detail as Record<string, unknown>)[key] : null;
+  return isPlainObject(detail) && key in detail ? detail[key] : null;
 }
 
 /** One string fact a coded refusal states on `data.detail`, else `null`. */

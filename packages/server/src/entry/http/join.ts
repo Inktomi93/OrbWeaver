@@ -4,11 +4,9 @@
 // the deployment is not multi-human capable — the same leak-free shape `multiHumanProcedure` gives the
 // tRPC verbs.
 
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { Hono } from "hono";
 import type { PrincipalEnv } from "./contract/request-env.ts";
-
-const FOUND = 302;
-const NOT_FOUND = 404;
 
 export interface JoinDeps {
   readonly multiHumanCapable: () => boolean;
@@ -18,9 +16,9 @@ export interface JoinDeps {
 export function registerJoin(app: Hono<PrincipalEnv>, deps: JoinDeps): void {
   app.get("/join/:token", (c) => {
     if (!deps.multiHumanCapable()) {
-      return c.text("Not Found", NOT_FOUND);
+      return c.text("Not Found", HTTP_STATUS.notFound);
     }
     const token = c.req.param("token");
-    return c.redirect(`/?join=${encodeURIComponent(token)}`, FOUND);
+    return c.redirect(`/?join=${encodeURIComponent(token)}`, HTTP_STATUS.found);
   });
 }

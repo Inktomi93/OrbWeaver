@@ -69,8 +69,6 @@ import { RECOVERY_RETRY_BACKOFF_MS } from "./recovery-retry.ts";
 import { roomFailureNotice } from "./room-failure-notice.ts";
 import type { RoomRegistry, RoomSubscriber, RoomTransport, SinceSeqSource } from "./room-registry-contract.ts";
 
-export type { RoomRegistry, RoomSubscriber, SinceSeqSource } from "./room-registry-contract.ts";
-
 /** Resolve a replay request at announce time. */
 function resolveSinceSeq(source: SinceSeqSource | undefined): number | null {
   return typeof source === "function" ? source() : (source ?? null);

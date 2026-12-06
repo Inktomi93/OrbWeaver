@@ -44,7 +44,7 @@ test.for([
   'import { EditorView } from "codemirror"; export const theme = EditorView.theme({".marker": {borderRadius: "9999px"}});',
   'import { EditorView as View } from "codemirror"; export const theme = View.theme({".marker": {padding: "7px"}});',
   'import * as CM from "codemirror"; export const theme = CM.EditorView.theme({".marker": {fontFamily: "Arial"}});',
-  'import type { OrbChartOption } from "../chart/echarts-setup.ts"; export function chart(): OrbChartOption { return {textStyle: {fontSize: 12}}; }',
+  'import type { EChartsOption } from "echarts"; export function chart(): EChartsOption { return {textStyle: {fontSize: 12}}; }',
   'import { Histogram } from "@orb/ui/histogram"; export const C = () => <Histogram height={200} />;',
   'import { Histogram as Plot } from "@orb/ui/histogram"; const sizes = { small: 200 }; export const C = ({size}) => <Plot height={sizes[size]} />;',
 ] as const)("raw design values are refused in %s", async (source) => {
@@ -58,7 +58,7 @@ test.for([
   'const skins = { bad: {width: "7px"}, good: {width: "var(--width-content-col)"} }; export const C = () => <div style={skins.good} />;',
   'export const C = () => <div style={{color: "oklch(from var(--color-ring) l c h / 0.5)"}} />;',
   "const EditorView = { theme: (options) => options }; export const value = EditorView.theme({record: {height: 12}});",
-  'import type { OrbChartOption } from "../chart/echarts-setup.ts"; export function chart(fontSize: number): OrbChartOption { return {textStyle: {fontSize}}; }',
+  'import type { EChartsOption } from "echarts"; export function chart(fontSize: number): EChartsOption { return {textStyle: {fontSize}}; }',
   'import { Histogram } from "@orb/ui/histogram"; export const C = ({height}) => <Histogram height={height} />;',
   'import { Histogram } from "@orb/ui/histogram"; export const C = () => <Histogram height="100%" />;',
   "const Histogram = (props) => <div />; export const C = () => <Histogram height={200} />;",

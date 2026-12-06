@@ -22,6 +22,7 @@
 // redirect, a non-2xx and a non-JSON body return as `{ status, json }`, so no upstream prose reaches a message.
 
 import type { DeclaredPath } from "@orb/contracts/inference";
+import { HTTP_STATUS_CLASS } from "@orb/kit/http-status";
 import { parseJsonText } from "@orb/kit/json";
 import { secretScrubReach } from "@orb/kit/secret-redaction";
 import type { ProviderScrubSet } from "#contract";
@@ -36,8 +37,6 @@ import { CONTENT_TYPE, ERROR_BODY_LIMIT, JSON_CONTENT_TYPE, TRAILING_SLASH_RE } 
 /** How long a server may take to answer a read that loads nothing (its identity, its model list, its sleep state)
  *  before it reads as not answering: the reachability probe's `down`, and the bound on a catalog warm's dials. */
 export const SERVER_READ_TIMEOUT_MS = 3000;
-const REDIRECT_MIN = 300;
-const REDIRECT_MAX = 399;
 
 /** `Response.body` types its chunks `any`; taking the stream as a `ReadableStream<Uint8Array>` parameter keeps
  *  the byte type on every `read()` of the reader. */
@@ -86,7 +85,7 @@ async function safeErrorBody(res: Response, secrets: ProviderScrubSet): Promise<
 
 /** HOST-PIN: a 3xx, or the opaque redirect `redirect: "manual"` yields, is never followed. */
 export function isRedirect(res: Response): boolean {
-  return res.type === "opaqueredirect" || (res.status >= REDIRECT_MIN && res.status <= REDIRECT_MAX);
+  return res.type === "opaqueredirect" || (res.status >= HTTP_STATUS_CLASS.redirection && res.status < HTTP_STATUS_CLASS.clientError);
 }
 
 const HTTP_ORIGIN_PROTOCOLS: readonly string[] = ["http:", "https:"];

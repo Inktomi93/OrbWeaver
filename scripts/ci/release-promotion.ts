@@ -1,11 +1,12 @@
 // A draft retry can recover publication, but never move either stable pointer backwards.
+
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { compareSemver, SEMVER_RE } from "@orb/kit/semver";
 import { runTool } from "@orb/tooling/floor/cli/run-tool";
 import { inheritedProcessEnv } from "@orb/tooling/floor/process/process-env";
 import { z } from "zod";
 
 const API_TIMEOUT_MS = 30_000;
-const HTTP_NOT_FOUND = 404;
 const commitSchema = z.object({ sha: z.string().regex(/^[a-f0-9]{40}$/u) });
 const versionSchema = z.string().regex(SEMVER_RE);
 const releaseSchema = z.object({ ["tag_name"]: z.string(), draft: z.literal(false), prerelease: z.literal(false) });
@@ -58,7 +59,7 @@ await runTool(async () => {
     throw new Error("Obsolete draft cannot promote over the current release version");
   }
   const latest = await api("releases/latest");
-  if (latest.status !== HTTP_NOT_FOUND) {
+  if (latest.status !== HTTP_STATUS.notFound) {
     if (!latest.ok) {
       throw new Error(`Latest release read failed with HTTP ${String(latest.status)}`);
     }

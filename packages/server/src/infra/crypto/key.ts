@@ -2,9 +2,10 @@ import { randomBytes } from "node:crypto";
 import { closeSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import process from "node:process";
+import { hasErrnoCode } from "@orb/kit/guards";
 import { SECRET_FILE_NAMES } from "#foundation/data-layout";
 import type { Env } from "#foundation/env/record";
-import { hasErrnoCode, isDirectorySyncUnsupported } from "#primitives/errno";
+import { isDirectorySyncUnsupported } from "#primitives/errno";
 import type { BootSecretResolution, BootSecretSource, KeyfileReport } from "./contract.ts";
 
 // The boot secrets: the credentials SecretBox key and the SESSION_SECRET pepper. An explicit env value wins;

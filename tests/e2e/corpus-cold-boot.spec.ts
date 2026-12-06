@@ -1,5 +1,7 @@
 // A cold first navigation of the served app, on the committed corpus: the document, its scripts, stylesheets and fonts
 // all load with no failed or refused request. The control aborts one stylesheet and the same watcher must name it.
+
+import { HTTP_STATUS_CLASS } from "@orb/kit/http-status";
 import type { Page, Request } from "@playwright/test";
 import { APP_READY_ATTR } from "#client/lib/app-ready-attribute.ts";
 import { waitForAppReady } from "./support/chat-room.ts";
@@ -7,7 +9,6 @@ import { expect, test } from "./support/corpus-test.ts";
 
 const STYLESHEET_SUFFIX = ".css";
 const UNTOUCHED_URL = "about:blank";
-const HTTP_ERROR_FLOOR = 400;
 
 interface RequestFault {
   readonly url: string;
@@ -21,7 +22,7 @@ function watchFaults(page: Page): readonly RequestFault[] {
     faults.push({ url: request.url(), fault: request.failure()?.errorText ?? "failed" });
   });
   page.on("response", (response) => {
-    if (response.status() >= HTTP_ERROR_FLOOR) {
+    if (response.status() >= HTTP_STATUS_CLASS.clientError) {
       faults.push({ url: response.url(), fault: `status ${String(response.status())}` });
     }
   });

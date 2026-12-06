@@ -8,9 +8,7 @@ import { useShallow } from "zustand/react/shallow";
 import { createStore } from "zustand/vanilla";
 import { STORE_DEVTOOLS_ENABLED } from "./create-gated-store.ts";
 import { durableLocalKey, durableLocalWritesAllowed, registerDurableLocalStore } from "./durable-local.ts";
-
-// Stable no-draft ref: a fresh {} per render would infinite-loop useSyncExternalStore under Object.is.
-const EMPTY: Readonly<Record<string, never>> = Object.freeze({});
+import type { EntityDraftStore } from "./entity-draft-store-shape.ts";
 
 const STORAGE_KEY_PREFIX = "orb-draft:";
 const DEFAULT_VERSION = 1;
@@ -48,29 +46,6 @@ export interface EntityDraftStoreConfig<TInput> {
   readonly storage?: StateStorage;
 }
 
-/** A draft store is keyed by the id of the entity its form edits, so each store names that brand as `TKey`. */
-export interface EntityDraftStore<TInput, TKey extends string> {
-  /** Reactive read — returns the frozen `EMPTY` (stable ref) when no draft exists. Unwraps the envelope
-   *  to `values`; does NOT baseline-gate (a live reactive observer, not the mount-seed gate). */
-  readonly useDraft: (id: TKey) => Readonly<Partial<TInput>>;
-  readonly useHasDraft: (id: TKey) => boolean;
-  /** Reactive: the ids among `ids`, in order, that hold a draft passing the model validator. A list that numbers
-   *  or counts its drafted rows reads this, so it follows every set and clear. */
-  readonly useDraftedIds: (ids: readonly TKey[]) => readonly TKey[];
-  /**
-   * Non-hook read for factory seeding (the autosave form seeds draft-over-server at mount). Returns the
-   * draft ONLY when it validates against the model AND its stamped baseline matches `baselineHash`; a
-   * stale/unverifiable draft is DISCARDED (its dead slot cleared) and `undefined` returned.
-   */
-  readonly readDraft: (id: TKey, baselineHash?: string) => Readonly<Partial<TInput>> | undefined;
-  /** Read provenance only, without clearing/restamping or claiming freshness against a server row. */
-  readonly readDraftBaseline: (id: TKey) => string | undefined;
-  /** Shallow-merge a patch into the id's draft, stamping the current schema version + `baselineHash`. */
-  readonly setDraft: (id: TKey, patch: Partial<TInput>, baselineHash?: string) => void;
-  readonly clearDraft: (id: TKey) => void;
-  readonly hasDraft: (id: TKey) => boolean;
-}
-
 /** Any unrecognized/older persisted shape falls back to a fresh empty map — drafts are cache, not canon.
  *  A pre-envelope (bare-values) persisted shape is NOT lifted: it is unverifiable, so it starts empty. */
 function migrateDrafts<TInput>(persisted: unknown): DraftsState<TInput> {
@@ -100,7 +75,8 @@ export function createEntityDraftStore<TInput, TKey extends string>(config: Enti
   }
   registeredNames.add(config.name);
 
-  const empty = EMPTY as Readonly<Partial<TInput>>;
+  // Stable no-draft ref: a fresh {} per render would infinite-loop useSyncExternalStore under Object.is.
+  const empty: Readonly<Partial<TInput>> = Object.freeze({});
   const schemaVersion = config.schemaVersion ?? DEFAULT_SCHEMA_VERSION;
 
   // Per-USER key (`durable-local.ts`): a draft is PROSE, so an era-changed identity must never rehydrate a

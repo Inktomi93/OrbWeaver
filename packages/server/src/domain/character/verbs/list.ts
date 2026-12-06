@@ -8,10 +8,11 @@
 // ≤150-row client window, so a term that matched nothing on the loaded pages read as "no matches" over a
 // library of hundreds. `sort` was already a server keyset; the filters now compose with it.
 
+import type { CharacterListCursor, CharacterListSort, ListCharactersResult } from "@orb/contracts/character";
 import { CHARACTER_LIST_DEFAULT_LIMIT } from "@orb/contracts/character";
 import { CharacterOperationError } from "../contract/errors.ts";
-import type { CharacterListCursor, CharacterListSort, ListCharactersParams } from "../contract/params.ts";
-import type { ListCharactersResult } from "../contract/results.ts";
+import type { ListCharactersParams } from "../contract/params.ts";
+
 import type { CharacterContext, CharacterService } from "../contract/service.ts";
 import { ambiguousNamesFor, canonicalTagsFor, countOwnedCharacters, listOwnedCharactersWithAvatar, summaryOf } from "../persistence/queries.ts";
 

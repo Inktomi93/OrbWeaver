@@ -11,14 +11,14 @@
 // no write, list or use-for-everything touches it, so an unhatched user holds no buddy binding and sees no buddy row.
 
 import type { Principal } from "@orb/contracts/identity";
-import type { BindingActorKey, ConnectionBinding, RoutableTask, UserConnection } from "@orb/contracts/inference";
+import type { BindingActorKey, BindingView, ConnectionBinding, RoutableTask, UserConnection } from "@orb/contracts/inference";
 import { BUDDY_TASK, CONNECTION_OP_CODES, canFund, isWindowGuessed, ROUTABLE_TASKS, taskDef } from "@orb/contracts/inference";
 import { generationReadOf } from "@orb/inference";
 import { DomainOperationError } from "@orb/kit/errors";
 import type { UserId } from "@orb/kit/ids";
 import { ConnectionNotFoundError, EmbedUnreachableError } from "../contract/errors.ts";
 import type { BindingActorInput, SetBindingParams } from "../contract/params.ts";
-import type { BindingView } from "../contract/results.ts";
+
 import type { ConnectionContext, ConnectionService } from "../contract/service.ts";
 import { deleteBinding, listBindingsForActor, lookupBinding, restoreBindingIf, upsertBinding } from "../persistence/bindings.ts";
 import { fetchOwnedConnection } from "../persistence/connections.ts";

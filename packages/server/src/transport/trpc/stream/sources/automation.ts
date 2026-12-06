@@ -33,7 +33,7 @@
 import type { AutomationBusEvent } from "@orb/contracts/automation";
 import type { StreamDataFrame } from "@orb/contracts/stream";
 
-import type { RoomSourceDef } from "../room-source.ts";
+import type { RoomSourceDef } from "#src/transport/trpc/contract/room-source.ts";
 
 /** The one MEMBER-visible automation-bus event — the transient quick-reply chips. Every OTHER event
  *  (ruleFired/ruleErrored/ruleAutoDisabled/rulesChanged) is the host's hidden hand, filtered out below for a

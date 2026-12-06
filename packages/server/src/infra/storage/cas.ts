@@ -27,12 +27,13 @@ import { dirname, join } from "node:path";
 import process from "node:process";
 import { userIdSchema } from "@orb/contracts/identity";
 import { isAssetHash } from "@orb/kit/assets";
+import { errnoCode, isMissingFile } from "@orb/kit/guards";
 import type { UserId } from "@orb/kit/ids";
 import { MS_PER_SECOND } from "@orb/kit/time";
 import type { Logger } from "#foundation/observability";
 import { getLog } from "#foundation/observability";
 import { sha256Hex } from "#primitives/content-hash";
-import { errnoCode, isDirectorySyncUnsupported, isMissingFile } from "#primitives/errno";
+import { isDirectorySyncUnsupported } from "#primitives/errno";
 import type { Cas, PutResult } from "./contract.ts";
 
 export type { Cas } from "./contract.ts";

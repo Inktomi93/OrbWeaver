@@ -3,7 +3,41 @@
 // writeHubScores seam; characterDossier's neighbours arrive via the injected `similar` search seam (wired at
 // the root — type-only here). analyze/swipes read the SEMANTIC messages projection (content, never economics).
 
-import type { Archetype, ArchetypeMember, DuplicateRelation, ModelRoutingRow, ThemeLevel, ThemeRow, VisualArchetype } from "@orb/contracts/discovery";
+import type {
+  Archetype,
+  ArchetypeMember,
+  AskCardAnswer,
+  BrowseCharactersPage,
+  CatalogStats,
+  CharacterComparison,
+  CharacterComparisonDeep,
+  CharacterDossier,
+  CharacterFacets,
+  CharacterSummaryView,
+  CorpusPoint,
+  DistillStats,
+  DossierNeighbor,
+  DuplicateCharacterPair,
+  DuplicateChatPair,
+  DuplicateRelation,
+  ForgottenGem,
+  HomeView,
+  ImageDuplicatePair,
+  ImageFacetMember,
+  ImageFacets,
+  ImageSkip,
+  KeywordCount,
+  ModelRoutingRow,
+  PortraitAlignmentReport,
+  SimilarChat,
+  SimilarityGraph,
+  SwipeHotspot,
+  ThemeDetail,
+  ThemeDriftBucket,
+  ThemeLevel,
+  ThemeRow,
+  VisualArchetype,
+} from "@orb/contracts/discovery";
 import type { WriteHubScoresOp } from "@orb/contracts/embeddings";
 import type { ResolveUtilityPresetParams } from "@orb/contracts/preset";
 import type { ProseOverrides } from "@orb/contracts/prose";
@@ -42,39 +76,7 @@ import type {
   ThemeNameCeilingOptions,
   ThemeNameEstimateOptions,
 } from "./params.ts";
-import type {
-  AskCardAnswer,
-  BrowseCharactersPage,
-  CatalogStats,
-  CharacterComparison,
-  CharacterComparisonDeep,
-  CharacterDossier,
-  CharacterFacets,
-  CharacterSummaryView,
-  CooccurrenceStats,
-  CorpusPoint,
-  DistillStats,
-  DossierNeighbor,
-  DuplicateCharacterPair,
-  DuplicateChatComputeStats,
-  DuplicateChatPair,
-  DuplicateComputeStats,
-  ForgottenGem,
-  HomeView,
-  HubStats,
-  ImageDuplicatePair,
-  ImageFacetMember,
-  ImageFacets,
-  ImageSkip,
-  KeywordCount,
-  PortraitAlignmentReport,
-  SimilarChat,
-  SimilarityGraph,
-  SwipeHotspot,
-  ThemeComputeStats,
-  ThemeDetail,
-  ThemeDriftBucket,
-} from "./results.ts";
+import type { CooccurrenceStats, DuplicateChatComputeStats, DuplicateComputeStats, HubStats, ThemeComputeStats } from "./results.ts";
 
 // ── injected cross-feature ops (type-only; wired at the root) ─────────────────
 /** The card owner's model-facing PROSE overrides (D132 clause A) — `UserSettings.prose`, resolved at the entry

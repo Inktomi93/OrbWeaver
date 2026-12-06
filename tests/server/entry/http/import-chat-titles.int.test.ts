@@ -7,6 +7,7 @@ import type { ChatImportResult } from "@orb/contracts/import";
 import { chatImportResultSchema } from "@orb/contracts/import";
 import { PORTABILITY_ROUTES } from "@orb/contracts/portability";
 import { UPLOAD_FILE_FIELD } from "@orb/contracts/uploads";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -14,7 +15,6 @@ import { createServerHarness } from "@orb/testkit/node/composed";
 
 const NAME = "Harbor Keeper";
 const SENT = "2024-06-01T12:00:00.000Z";
-const HTTP_OK = 200;
 
 // SillyTavern wire text is snake_case by spec, so the transcript is raw JSON lines.
 const TRANSCRIPT = new TextEncoder().encode(
@@ -29,7 +29,7 @@ async function importChat(root: ServerTestHarness, filename: string, bytes: Uint
   const form = new FormData();
   form.append(UPLOAD_FILE_FIELD, new File([Buffer.from(bytes)], filename));
   const response = await root.http.request(PORTABILITY_ROUTES.importChat, { method: "POST", headers: { [CSRF_HEADER]: "1" }, body: form });
-  expect(response.status).toBe(HTTP_OK);
+  expect(response.status).toBe(HTTP_STATUS.ok);
   return chatImportResultSchema.parse(await response.json());
 }
 

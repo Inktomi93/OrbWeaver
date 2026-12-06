@@ -7,6 +7,7 @@ import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/id
 import { cardImportResultSchema } from "@orb/contracts/import";
 import { PORTABILITY_ROUTES } from "@orb/contracts/portability";
 import { UPLOAD_FILE_FIELD } from "@orb/contracts/uploads";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { ShellAmbientStory } from "@orb/testkit/browser";
 import { seedShellState } from "@orb/testkit/browser/spec";
 import { noticeToast, routeAuthConfig, routeToServer, routeTrpc, SECTION_PROCEDURES, SHELL_MOUNT_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
@@ -27,7 +28,6 @@ const ROOT_OPTIONS = {
   physicalPeer: () => "127.0.0.1",
   startJobs: false,
 } as const;
-const HTTP_OK = 200;
 const CARD_NAME = "Lamp Keeper";
 const BOOK_NAME = "Lamp Archive";
 const BOOK_ENTRIES = 2;
@@ -57,7 +57,7 @@ test("restoring a card's book from its own file names how many entries it holds 
   const form = new FormData();
   form.append(UPLOAD_FILE_FIELD, new File([new Uint8Array(CARD)], "lamp-keeper.json"));
   const imported = await root.http.request(PORTABILITY_ROUTES.importCards, { method: "POST", headers: { [CSRF_HEADER]: "1" }, body: form });
-  expect(imported.status).toBe(HTTP_OK);
+  expect(imported.status).toBe(HTTP_STATUS.ok);
   expect(cardImportResultSchema.parse(await imported.json()).imported).toHaveLength(1);
 
   await routeAuthConfig(page, corpus.auth.signedInConfig);

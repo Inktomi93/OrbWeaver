@@ -1,12 +1,12 @@
 // Imagery owns its capability and warning projection; execution retains the runtime's funding semantics.
 
+import type { ImageryWarning } from "@orb/contracts/imagery";
 import { IMAGERY_PLAIN_WARNING_CODES } from "@orb/contracts/imagery";
 import type { ResolvedWarning } from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
 import type { Resolved } from "@orb/inference";
 import { generationOf } from "@orb/inference";
 import type { ImageProviderDeps, ImageProviderOps } from "../contract/generation-ops.ts";
-import type { ImageryWarning } from "../contract/results.ts";
 
 type ImageFeatureDropWarning = Extract<ResolvedWarning, { readonly code: typeof WARNING_CODE.imageFeatureDropped }>;
 

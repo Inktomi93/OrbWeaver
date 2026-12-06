@@ -10,6 +10,7 @@ import { once } from "node:events";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { AUTH_MODE_KEY } from "@orb/contracts/identity";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { nodeFlagsRefusal, SERVER_NODE_FLAGS } from "@orb/server/entry/node-flags";
 import { expect, test } from "@orb/testkit/node";
 import {
@@ -26,7 +27,6 @@ import { testProcessEnv } from "@orb/tooling/floor/process/process-env";
 const ENTRY = fileURLToPath(new URL("../../../packages/server/src/entry/index.ts", import.meta.url));
 const LISTENING = '"msg":"boot: listening — healthz live"';
 const EXIT_BOOT_FAILURE = 1;
-const OK = 200;
 const BOOT_TIMEOUT_MS = 60_000;
 // Node's documented exit code for an option it refuses.
 const NODE_INVALID_ARGUMENT_EXIT = 9;
@@ -113,7 +113,7 @@ test("a sandboxed sender cannot open the booted app's inspector by SIGUSR1 or _d
   expect(await loopbackListening(controlInspector)).toBe(true);
   // A request the app answers after the sends: its event loop has run every callback the signal queued.
   const health = await fetch(`http://127.0.0.1:${app.port}/healthz`);
-  expect(health.status).toBe(OK);
+  expect(health.status).toBe(HTTP_STATUS.ok);
 
   expect(app.output()).not.toMatch(INSPECTOR_OPENED);
   expect(await loopbackListening(appInspector)).toBe(false);

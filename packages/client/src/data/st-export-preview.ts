@@ -3,15 +3,14 @@
 
 import type { StExportReport } from "@orb/contracts/import";
 import { stExportReportSchema, stProfileExportPath } from "@orb/contracts/import";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { throwHttpError } from "./http-error.ts";
-
-const CONFLICT = 409;
 
 /** What the SillyTavern export would carry and leave behind, or `null` while another export of the owner's library
  *  runs. Throws {@link HttpError} on any other refused read. */
 export async function fetchStExportPreview(signal: AbortSignal): Promise<StExportReport | null> {
   const response = await fetch(stProfileExportPath(true), { credentials: "same-origin", signal });
-  if (response.status === CONFLICT) {
+  if (response.status === HTTP_STATUS.conflict) {
     return null;
   }
   if (!response.ok) {
