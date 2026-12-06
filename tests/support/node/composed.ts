@@ -137,6 +137,7 @@ export {
   imageProvider,
   readLibraryExport,
   restoreBundle,
+  restoreBundleRun,
   restoreBundleTally,
   SIGNED_IN_ROUTE,
   signedInBox,

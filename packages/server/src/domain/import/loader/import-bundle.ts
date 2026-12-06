@@ -1,6 +1,10 @@
+import { IMPORT_STORAGE_FAILED } from "@orb/contracts/import";
 import type { PortabilityRegistry, PortableEntity, PortableImportOutcome, PortableKind, PortableSettingsRestoreOutcome } from "@orb/contracts/portability";
-import { PORTABLE_EXPORT_REPORT_FILE, PORTABLE_IMPORT_ORDER } from "@orb/contracts/portability";
+import { PORTABLE_BACKUP_FORMAT_FILE, PORTABLE_EXPORT_REPORT_FILE, PORTABLE_IMPORT_ORDER } from "@orb/contracts/portability";
+import { isDatabaseFailure } from "@orb/db/query";
 import type { UserId } from "@orb/kit/ids";
+import type { Logger } from "#foundation/observability";
+import { getLog } from "#foundation/observability";
 import type { StagedArchive, StagedEntry } from "#infra/storage";
 
 import type { BundleImportDeps, BundleImportFileOutcome, BundleImportReport, StagedBundleImportDeps } from "../contract/bundle.ts";
@@ -26,8 +30,8 @@ function groupByDir(staged: StagedArchive): {
   const unrouted: string[] = [];
   for (const entry of staged.entries) {
     const dir = leadingDir(entry.path);
-    // The export's own report is advisory and holds no data, so it is neither imported nor counted as a skip.
-    if (entry.path === PORTABLE_EXPORT_REPORT_FILE) {
+    // The export's own report and format file hold no data, so neither is imported nor counted as a skip.
+    if (entry.path === PORTABLE_EXPORT_REPORT_FILE || entry.path === PORTABLE_BACKUP_FORMAT_FILE) {
       continue;
     }
     if (dir === null) {
@@ -69,8 +73,26 @@ function fileOutcome(entity: PortableEntity, path: string, result: PortableImpor
   };
 }
 
+/** What a failed file's outcome says. A database failure is logged here with its own words and reported as its code,
+ *  which the client words; any other failure is its own message. */
+function fileFailure(err: unknown, at: { readonly logger: Logger; readonly ownerId: UserId; readonly path: string }): string {
+  if (isDatabaseFailure(err)) {
+    getLog(at.logger).error({ err, ownerId: at.ownerId, path: at.path }, "bundle import: the library database failed a file; the run goes on");
+    return IMPORT_STORAGE_FAILED;
+  }
+  return err instanceof Error ? err.message : String(err);
+}
+
+/** The run-wide inputs every entity's import shares. */
+interface ImportScope {
+  readonly ownerId: UserId;
+  readonly signal: AbortSignal;
+  readonly logger: Logger;
+}
+
 /** Import every file routed to one entity, isolating per-file failures into outcomes. */
-async function importEntity(entity: PortableEntity, files: readonly StagedFile[], ownerId: UserId, signal: AbortSignal): Promise<BundleImportFileOutcome[]> {
+async function importEntity(entity: PortableEntity, files: readonly StagedFile[], scope: ImportScope): Promise<BundleImportFileOutcome[]> {
+  const { ownerId, signal, logger } = scope;
   const outcomes: BundleImportFileOutcome[] = [];
   for (const [i, staged] of files.entries()) {
     if (signal.aborted) {
@@ -88,12 +110,7 @@ async function importEntity(entity: PortableEntity, files: readonly StagedFile[]
     try {
       outcomes.push(fileOutcome(entity, path, await entity.importFile(ownerId, { filename: staged.filename, bytes })));
     } catch (err) {
-      outcomes.push({
-        kind: entity.kind,
-        path,
-        ok: false,
-        error: err instanceof Error ? err.message : String(err),
-      });
+      outcomes.push({ kind: entity.kind, path, ok: false, error: fileFailure(err, { logger, ownerId, path }) });
     }
   }
   return outcomes;
@@ -104,8 +121,7 @@ async function importEntity(entity: PortableEntity, files: readonly StagedFile[]
 async function importInDepOrder(
   registry: PortabilityRegistry,
   byDir: ReadonlyMap<string, readonly StagedFile[]>,
-  ownerId: UserId,
-  signal: AbortSignal,
+  scope: ImportScope,
 ): Promise<BundleImportFileOutcome[]> {
   const byKind = new Map<PortableKind, PortableEntity>();
   for (const entity of registry) {
@@ -118,12 +134,12 @@ async function importInDepOrder(
     if (entity === undefined || files === undefined || files.length === 0) {
       continue;
     }
-    if (signal.aborted) {
+    if (scope.signal.aborted) {
       // A WHOLE wave the abort landed before: every one of its files is named, not dropped.
       outcomes.push(...notAttemptedFrom(entity, files));
       continue;
     }
-    outcomes.push(...(await importEntity(entity, files, ownerId, signal)));
+    outcomes.push(...(await importEntity(entity, files, scope)));
   }
   return outcomes;
 }
@@ -183,10 +199,10 @@ function tally(outcomes: readonly BundleImportFileOutcome[]): Omit<BundleImportR
  * (`runBundleImport`) and an uploaded folder (`stageDirectory`) — so the entity routing lives in one place.
  */
 export async function importStagedArchive(deps: StagedBundleImportDeps): Promise<BundleImportReport> {
-  const { registry, ownerId, staged, signal } = deps;
+  const { registry, ownerId, staged, signal, logger } = deps;
   try {
     const { byDir, unrouted } = groupByDir(staged);
-    const outcomes = [...(await importInDepOrder(registry, byDir, ownerId, signal)), ...collectSkips(registry, byDir, unrouted)];
+    const outcomes = [...(await importInDepOrder(registry, byDir, { ownerId, signal, logger })), ...collectSkips(registry, byDir, unrouted)];
     return { outcomes, ...tally(outcomes) };
   } finally {
     await staged.dispose();
@@ -199,12 +215,13 @@ export async function importStagedArchive(deps: StagedBundleImportDeps): Promise
  * `ZipRejectedError` if the archive itself is hostile — nothing is imported in that case.
  */
 export async function runBundleImport(deps: BundleImportDeps): Promise<BundleImportReport> {
-  const { registry, ownerId, archive, extractOptions, signal } = deps;
+  const { registry, ownerId, archive, extractOptions, signal, logger } = deps;
   const staged = await deps.extractArchive(archive, extractOptions);
   return await importStagedArchive({
     registry,
     ownerId,
     staged,
     signal,
+    logger,
   });
 }

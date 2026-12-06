@@ -1,8 +1,9 @@
 // Import contributions run owner-composed operations and injected external adapters off-request.
 // Staged handles resolve beneath the row owner's namespace before reads and cleanup; a handle grants no authority.
+// A database failure ends an import run stored as its code, which the client words; the driver's text goes to the log only.
 
 import type { ImportFsPort, ImportPreview } from "@orb/contracts/import";
-import { STAGED_UPLOAD_OUTDATED } from "@orb/contracts/import";
+import { IMPORT_STORAGE_FAILED, STAGED_UPLOAD_OUTDATED } from "@orb/contracts/import";
 import type {
   ActiveWorkloadRow,
   BundleImportWorkloadResult,
@@ -10,8 +11,10 @@ import type {
   MaintenanceResult,
   ReportProgress,
   WorkloadKind,
+  WorkloadParamsByKind,
 } from "@orb/contracts/workloads";
 import { importBundleWorkloadParams, importStWorkloadParams, maintenanceWorkloadParams, readsOperatorTree } from "@orb/contracts/workloads";
+import { isDatabaseFailure } from "@orb/db/query";
 import { DomainOperationError } from "@orb/kit/errors";
 import { isPlainObject } from "@orb/kit/guards";
 import type { UserId } from "@orb/kit/ids";
@@ -94,6 +97,84 @@ async function settleImportRun(args: {
 }
 
 const STAGED_PREFIXES = [STAGED_TREE_PREFIX, STAGED_BUNDLE_PREFIX, ZIP_STAGING_PREFIX];
+
+/** A run's failure as the row stores it. A database failure is logged here with its own text and stored as its code,
+ *  which the client words; any other failure passes through as it is. */
+function importRunFailure(err: unknown, logger: Logger, ownerId: UserId): unknown {
+  if (!isDatabaseFailure(err)) {
+    return err;
+  }
+  getLog(logger).error({ err, ownerId }, "import: the library database failed a statement; the run stops");
+  const failure = new DomainOperationError(IMPORT_STORAGE_FAILED, IMPORT_STORAGE_FAILED);
+  failure.cause = err;
+  return failure;
+}
+
+/** Run one import body, storing a database failure as its code. */
+async function storingImportFailure<T>(logger: Logger, ownerId: UserId, body: () => Promise<T>): Promise<T> {
+  try {
+    return await body();
+  } catch (err) {
+    throw importRunFailure(err, logger, ownerId);
+  }
+}
+
+/** One `import-st` run for its target owner: the profile import, then its settlement. */
+async function runStImport(
+  deps: ImportWorkloadDeps,
+  args: {
+    readonly ownerId: UserId;
+    readonly params: WorkloadParamsByKind["import-st"];
+    readonly report: ReportProgress;
+    readonly signal: AbortSignal;
+  },
+): Promise<MaintenanceResult> {
+  const { ownerId: targetOwnerId, params, report, signal } = args;
+  const dryRun = params.dryRun ?? false;
+  report({ message: dryRun ? "import ST (dry run)" : "importing ST profiles" });
+  // A folder-upload override resolves the server-minted handle to a PROPER STRICT DESCENDANT of the
+  // staging root (throws on any traversal attempt, before any fs read); absent ⇒ the configured root.
+  const ownerRoot = stagedOwnerRoot(deps.stagingRoot, targetOwnerId);
+  const stagedRoot = params.stagedDir === undefined ? null : await resolveStagedPath(ownerRoot, params.stagedDir);
+  let result: Awaited<ReturnType<ImportWorkloadDeps["runProfileDirImport"]>>;
+  try {
+    result = await deps.runProfileDirImport({
+      fs: await profilePort(deps, stagedRoot, params.stagedDigest),
+      ownerId: targetOwnerId,
+      dryRun,
+      signal,
+      personaCollisions: params.personaCollisions,
+    });
+  } finally {
+    // A folder-upload staging tree is owned by this run; remove it (success OR error) through the
+    // contained-rm belt. The configured default profile dir is persistent and is NEVER removed here.
+    if (stagedRoot !== null) {
+      await removeContained(ownerRoot, stagedRoot);
+    }
+  }
+  await settleImportRun({
+    logger: deps.logger,
+    result,
+    dryRun,
+    ownerId: targetOwnerId,
+    report,
+    settleImportStats: deps.settleImportStats,
+    refreshPlannerStats: deps.refreshPlannerStats,
+    emitLibraryChanged: deps.emitLibraryChanged,
+  });
+  return {
+    scanned: result.scanned,
+    changed: result.changed,
+    dryRun,
+    failed: result.failed,
+    ...mergedField(result.mergedKeys),
+    ...(result.reportPath !== undefined ? { reportPath: result.reportPath } : {}),
+    ...(dryRun ? {} : { memoryScope: result.memoryScope }),
+    found: result.found,
+    ...heldFields(result),
+    ...previewField(result.preview),
+  };
+}
 
 type ImportContributions = readonly [
   WorkloadContribution<"import-st">,
@@ -211,50 +292,7 @@ export function createImportWorkloadContributions(deps: ImportWorkloadDeps): Imp
           // `start` guarantees a target for this create-kind; the guard makes "can't mint ownerless rows" explicit.
           throw new DomainOperationError("import_target_required", "import-st: no target owner (a bulk import must designate a targetOwnerId)");
         }
-        const dryRun = params.dryRun ?? false;
-        report({ message: dryRun ? "import ST (dry run)" : "importing ST profiles" });
-        // A folder-upload override resolves the server-minted handle to a PROPER STRICT DESCENDANT of the
-        // staging root (throws on any traversal attempt, before any fs read); absent ⇒ the configured root.
-        const ownerRoot = stagedOwnerRoot(deps.stagingRoot, targetOwnerId);
-        const stagedRoot = params.stagedDir === undefined ? null : await resolveStagedPath(ownerRoot, params.stagedDir);
-        let result: Awaited<ReturnType<ImportWorkloadDeps["runProfileDirImport"]>>;
-        try {
-          result = await deps.runProfileDirImport({
-            fs: await profilePort(deps, stagedRoot, params.stagedDigest),
-            ownerId: targetOwnerId,
-            dryRun,
-            signal,
-            personaCollisions: params.personaCollisions,
-          });
-        } finally {
-          // A folder-upload staging tree is owned by this run; remove it (success OR error) through the
-          // contained-rm belt. The configured default profile dir is persistent and is NEVER removed here.
-          if (stagedRoot !== null) {
-            await removeContained(ownerRoot, stagedRoot);
-          }
-        }
-        await settleImportRun({
-          logger: deps.logger,
-          result,
-          dryRun,
-          ownerId: targetOwnerId,
-          report,
-          settleImportStats: deps.settleImportStats,
-          refreshPlannerStats: deps.refreshPlannerStats,
-          emitLibraryChanged: deps.emitLibraryChanged,
-        });
-        return {
-          scanned: result.scanned,
-          changed: result.changed,
-          dryRun,
-          failed: result.failed,
-          ...mergedField(result.mergedKeys),
-          ...(result.reportPath !== undefined ? { reportPath: result.reportPath } : {}),
-          ...(dryRun ? {} : { memoryScope: result.memoryScope }),
-          found: result.found,
-          ...heldFields(result),
-          ...previewField(result.preview),
-        };
+        return await storingImportFailure(deps.logger, targetOwnerId, () => runStImport(deps, { ownerId: targetOwnerId, params, report, signal }));
       },
     },
     {
@@ -283,36 +321,50 @@ export function createImportWorkloadContributions(deps: ImportWorkloadDeps): Imp
         if (targetOwnerId === null) {
           throw new DomainOperationError("import_target_required", "import-bundle: no target owner (a bundle must be scoped to the uploader)");
         }
-        report({ message: "importing bundle" });
-        const ownerRoot = stagedOwnerRoot(deps.stagingRoot, targetOwnerId);
-        const stagedPath = await resolveStagedPath(ownerRoot, params.token);
-        try {
-          const digest = requireStagedDigest(params.stagedDigest);
-          const report_ =
-            params.source === "dir"
-              ? await deps.runStagedDirImport({ stagedPath, digest, ownerId: targetOwnerId, signal })
-              : await importStagedZip(deps.runBundleImport, { stagedPath, digest, ownerId: targetOwnerId, stagingRoot: ownerRoot, signal });
-          // A background bundle/tree import that wrote canon refreshes the owner's character + chat lists
-          // (the client's own completion invalidation only fires while the import UI stayed mounted).
-          // A held file still re-runs its planes (D290), so it refreshes like a written one.
-          if (report_.imported + report_.inLibrary > 0) {
-            await refreshPlannerAfterImport(deps.refreshPlannerStats, targetOwnerId, report, deps.logger);
-            deps.emitLibraryChanged({ ownerId: targetOwnerId });
-          }
-          // A background run surfaces the SAME per-file notes a sync door would: what a file
-          // that DID import still left behind (a kept edited lorebook, a dropped overlay). Named on the run's
-          // own progress stream, not only buried in the terminal result.
-          for (const note of report_.notes) {
-            report({ message: note });
-          }
-          for (const note of report_.settingNotes ?? []) {
-            report({ message: settingNoteLine(note) });
-          }
-          return report_;
-        } finally {
-          await removeContained(ownerRoot, stagedPath);
-        }
+        return await storingImportFailure(deps.logger, targetOwnerId, () => runStagedBundleImport(deps, { ownerId: targetOwnerId, params, report, signal }));
       },
     },
   ];
+}
+
+/** One `import-bundle` run for its target owner: the staged upload imported, then the lists refreshed. */
+async function runStagedBundleImport(
+  deps: ImportWorkloadDeps,
+  args: {
+    readonly ownerId: UserId;
+    readonly params: WorkloadParamsByKind["import-bundle"];
+    readonly report: ReportProgress;
+    readonly signal: AbortSignal;
+  },
+): Promise<BundleImportWorkloadResult> {
+  const { ownerId: targetOwnerId, params, report, signal } = args;
+  report({ message: "importing bundle" });
+  const ownerRoot = stagedOwnerRoot(deps.stagingRoot, targetOwnerId);
+  const stagedPath = await resolveStagedPath(ownerRoot, params.token);
+  try {
+    const digest = requireStagedDigest(params.stagedDigest);
+    const report_ =
+      params.source === "dir"
+        ? await deps.runStagedDirImport({ stagedPath, digest, ownerId: targetOwnerId, signal })
+        : await importStagedZip(deps.runBundleImport, { stagedPath, digest, ownerId: targetOwnerId, stagingRoot: ownerRoot, signal });
+    // A background bundle/tree import that wrote canon refreshes the owner's character + chat lists
+    // (the client's own completion invalidation only fires while the import UI stayed mounted).
+    // A held file still re-runs its planes (D290), so it refreshes like a written one.
+    if (report_.imported + report_.inLibrary > 0) {
+      await refreshPlannerAfterImport(deps.refreshPlannerStats, targetOwnerId, report, deps.logger);
+      deps.emitLibraryChanged({ ownerId: targetOwnerId });
+    }
+    // A background run surfaces the SAME per-file notes a sync door would: what a file
+    // that DID import still left behind (a kept edited lorebook, a dropped overlay). Named on the run's
+    // own progress stream, not only buried in the terminal result.
+    for (const note of report_.notes) {
+      report({ message: note });
+    }
+    for (const note of report_.settingNotes ?? []) {
+      report({ message: settingNoteLine(note) });
+    }
+    return report_;
+  } finally {
+    await removeContained(ownerRoot, stagedPath);
+  }
 }

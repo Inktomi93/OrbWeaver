@@ -8,7 +8,7 @@ import { createCharacterSchema } from "@orb/contracts/character";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
 import { importStartedSchema, ST_SECRETS_FILE, ST_SETTINGS_FILE, STAGED_MANIFEST_FILE, TREE_FILE_FIELD, TREE_LAYOUT_FIELD } from "@orb/contracts/import";
 import type { PortableKind } from "@orb/contracts/portability";
-import { PORTABILITY_ROUTES, PORTABLE_DIRECTORIES } from "@orb/contracts/portability";
+import { PORTABILITY_ROUTES, PORTABLE_BACKUP_FORMAT_FILE, PORTABLE_DIRECTORIES } from "@orb/contracts/portability";
 import { createRegexScriptSchema } from "@orb/contracts/regex";
 import { createThemeInputSchema } from "@orb/contracts/theme";
 import { UPLOAD_FILE_FIELD } from "@orb/contracts/uploads";
@@ -132,8 +132,10 @@ test("every upload of a split native backup restores through the native importer
     if (workload.kind !== "import-bundle" || workload.poison || workload.result === null) {
       throw new Error("a declared native upload has no canonical bundle result");
     }
-    // A restore of the exporter's own library finds every entry already held, and counts it so (D290).
-    expect(workload.result).toMatchObject({ imported: 0, inLibrary: upload.length, skipped: 0, failed: 0 });
+    // A restore of the exporter's own library finds every data entry already held, and counts it so (D290); the
+    // format file holds no data and is not counted.
+    const data = upload.filter((entry) => entry.path !== PORTABLE_BACKUP_FORMAT_FILE);
+    expect(workload.result).toMatchObject({ imported: 0, inLibrary: data.length, skipped: 0, failed: 0 });
   }
   expect(await root.services.workloads.list({ caller: principal, kind: "import-st" })).toEqual([]);
 });

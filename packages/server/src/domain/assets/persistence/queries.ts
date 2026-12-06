@@ -17,7 +17,7 @@ import type {
 import { EMBEDDABLE_ASSET_KINDS } from "@orb/contracts/assets";
 import type { Db } from "@orb/db";
 import { assetKinds, assets, galleryItems, imageryGenerations } from "@orb/db";
-import { assetUsedAs, loadAssetKinds } from "@orb/db/query";
+import { assetUsedAs, chunkBoundValues, loadAssetKinds } from "@orb/db/query";
 import type { AssetId, CharacterId, ChatId, GalleryItemId, UserId } from "@orb/kit/ids";
 import { sniffImageBytes } from "@orb/kit/image-sniff";
 import type { SQL } from "drizzle-orm";
@@ -87,11 +87,19 @@ export async function selectOwnedAssetIdsByHash(db: Db, ownerId: UserId, hashes:
   if (hashes.length === 0) {
     return new Map();
   }
-  const rows = await db
-    .select({ id: assets.id, hash: assets.hash })
-    .from(assets)
-    .where(and(eq(assets.ownerId, ownerId), inArray(assets.hash, [...hashes])));
-  return new Map(rows.map((r) => [r.hash, r.id]));
+  // query-local accumulator over the chunks of one upload's hashes. Ends if it outlives the call.
+  const held = new Map<string, AssetId>();
+  // One upload can carry more hashes than one statement binds; the owner is the statement's other bind.
+  for (const chunk of chunkBoundValues([...new Set(hashes)], 1)) {
+    const rows = await db
+      .select({ id: assets.id, hash: assets.hash })
+      .from(assets)
+      .where(and(eq(assets.ownerId, ownerId), inArray(assets.hash, chunk)));
+    for (const row of rows) {
+      held.set(row.hash, row.id);
+    }
+  }
+  return held;
 }
 
 /** Every image asset id, all owners when `ownerId` omitted — a trusted system sweep, not user-facing. */
@@ -444,12 +452,20 @@ export async function heldGalleryHashes(
   if (input.hashes.length === 0) {
     return new Set();
   }
-  const rows = await db
-    .select({ hash: assets.hash })
-    .from(galleryItems)
-    .innerJoin(assets, eq(assets.id, galleryItems.assetId))
-    .where(and(eq(assets.ownerId, input.ownerId), eq(galleryItems.subjectCharacterId, input.characterId), inArray(assets.hash, [...input.hashes])));
-  return new Set(rows.map((row) => row.hash));
+  // query-local accumulator over the chunks of one upload's hashes. Ends if it outlives the call.
+  const held = new Set<string>();
+  // One upload can carry more hashes than one statement binds; the owner and the character are its other binds.
+  for (const chunk of chunkBoundValues([...new Set(input.hashes)], 2)) {
+    const rows = await db
+      .select({ hash: assets.hash })
+      .from(galleryItems)
+      .innerJoin(assets, eq(assets.id, galleryItems.assetId))
+      .where(and(eq(assets.ownerId, input.ownerId), eq(galleryItems.subjectCharacterId, input.characterId), inArray(assets.hash, chunk)));
+    for (const row of rows) {
+      held.add(row.hash);
+    }
+  }
+  return held;
 }
 
 /** Gallery v2: the caller's gallery via the asset join, in `input.sort`'s date order, keyset-paged by

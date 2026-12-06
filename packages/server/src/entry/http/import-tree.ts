@@ -37,7 +37,7 @@ import {
   treeLayoutDeclarationSchema,
 } from "@orb/contracts/import";
 import type { PortabilityRegistry } from "@orb/contracts/portability";
-import { PORTABILITY_ROUTES } from "@orb/contracts/portability";
+import { backupFormatVerdict, PORTABILITY_ROUTES, PORTABLE_BACKUP_FORMAT_FILE } from "@orb/contracts/portability";
 import { IMPORT_TREE_MAX_FILE_BYTES, IMPORT_TREE_MAX_FILES, IMPORT_TREE_MAX_TOTAL_BYTES } from "@orb/contracts/uploads";
 import type { StartWorkloadInput } from "@orb/contracts/workloads";
 import { DomainConflictError } from "@orb/kit/errors";
@@ -321,6 +321,29 @@ interface UploadFields {
   readonly dryRun: boolean;
 }
 
+// The words a person reads when a picked backup folder is one this build cannot restore; the tree door's refusal line
+// is shown as it is sent.
+const NEWER_BACKUP_LINE = "This backup was made by a newer version of Orbweaver. Update this install, then restore it.";
+const UNREADABLE_FORMAT_LINE = `This backup's ${PORTABLE_BACKUP_FORMAT_FILE} cannot be read, so nothing was imported. Download a new backup from the install that made it.`;
+
+/** Refuse a native batch whose backup format file this build cannot restore. A split folder sends the file with its
+ *  first upload, so a refusal lands before any row is written. */
+function assertRestorableFormat(parts: readonly UploadedFile[], wrapper: string | null): void {
+  const format = parts.find((part) => stripWrapper(part.relPath, wrapper) === PORTABLE_BACKUP_FORMAT_FILE);
+  if (format === undefined) {
+    return;
+  }
+  const verdict = backupFormatVerdict(new TextDecoder().decode(format.bytes));
+  switch (verdict.kind) {
+    case "restorable":
+      return;
+    case "newer":
+      throw new TreeRejected(HTTP_STATUS.badRequest, NEWER_BACKUP_LINE);
+    case "unreadable":
+      throw new TreeRejected(HTTP_STATUS.badRequest, UNREADABLE_FORMAT_LINE);
+  }
+}
+
 /** Admit + stage the batch into a fresh unique dir. Throws {@link TreeRejected} on an unrecognized layout;
  *  cleans up its OWN partial dir on a staging failure so the caller only owns cleanup after this returns. */
 async function stageUpload(
@@ -341,6 +364,9 @@ async function stageUpload(
   }
   if (fields.dryRun && layout.kind !== "st") {
     throw new TreeRejected(HTTP_STATUS.badRequest, "a dry run reads a SillyTavern profile only");
+  }
+  if (layout.kind === "orb") {
+    assertRestorableFormat(parts, wrapper);
   }
   await mkdir(staging.root, { recursive: true, mode: OWNER_ONLY_DIR });
   const token = `${STAGED_TREE_PREFIX}${staging.newOpaqueId()}`;

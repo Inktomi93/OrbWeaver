@@ -7,7 +7,7 @@
 
 import type { Db } from "@orb/db";
 import { themes, userSettings } from "@orb/db";
-import { isConstraintViolation, readableJson } from "@orb/db/query";
+import { chunkInsertRows, isConstraintViolation, readableJson } from "@orb/db/query";
 import type { ThemeId, UserId } from "@orb/kit/ids";
 import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 
@@ -69,19 +69,23 @@ export async function insertTheme(db: Db, row: ThemeInsert): Promise<void> {
   await db.insert(themes).values(row);
 }
 
-/** Insert the import verb's already-decided rows in one statement and return the ids that landed. The verb
+/** Insert the import verb's already-decided rows, as few statements as the bind cap allows, and return the ids that landed. The verb
  *  owns the collision decision (reuse on equal content, a free name otherwise); the `(ownerId, name)` guard
  *  holds for a concurrent import that took the same free name first — that row is skipped, never an error. */
 export async function insertThemes(db: Db, rows: readonly ThemeInsert[]): Promise<ThemeId[]> {
   if (rows.length === 0) {
     return [];
   }
-  const inserted = await db
-    .insert(themes)
-    .values([...rows])
-    .onConflictDoNothing({ target: [themes.ownerId, themes.name] })
-    .returning({ id: themes.id });
-  return inserted.map((row) => row.id);
+  const ids: ThemeId[] = [];
+  for (const chunk of chunkInsertRows(themes, rows)) {
+    const inserted = await db
+      .insert(themes)
+      .values(chunk)
+      .onConflictDoNothing({ target: [themes.ownerId, themes.name] })
+      .returning({ id: themes.id });
+    ids.push(...inserted.map((row) => row.id));
+  }
+  return ids;
 }
 
 /** Patch an owned row. Returns the updated row, or `undefined` when nothing matched. */

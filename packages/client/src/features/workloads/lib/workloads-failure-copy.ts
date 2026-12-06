@@ -1,7 +1,9 @@
 // workloads-failure-copy — the Workloads pane's friendly failure mapping: a pure client-side lookup from
-// a raw runner exception string to user-actionable copy. DOM-free. The row shows the friendly line,
+// a raw runner exception string, or a coded import failure, to user-actionable copy. DOM-free. The row shows the friendly line,
 // keeps the raw string one disclosure away for support.
 
+import type { ImportRunFailure } from "@orb/contracts/import";
+import { IMPORT_STORAGE_FAILED, importRunFailureOf } from "@orb/contracts/import";
 import { groupThousands } from "@orb/kit/strings";
 
 /** What a delegated admin reads when the account list fails: without it no row can be told from the box owner's, so
@@ -76,8 +78,18 @@ function widthMismatchCopy(raw: string): string | null {
   return null;
 }
 
+/** What a person reads for each coded import failure; the run stores the code, never words of its own. */
+export const IMPORT_RUN_FAILURE_COPY: Readonly<Record<ImportRunFailure, string>> = {
+  [IMPORT_STORAGE_FAILED]:
+    "The library database could not save part of this import, so the import stopped. Files imported before that point are kept. Try the import again.",
+};
+
 /** The user-actionable line for a raw failure string, or `null` when nothing maps. */
 export function friendlyWorkloadError(raw: string): string | null {
+  const coded = importRunFailureOf(raw);
+  if (coded !== null) {
+    return IMPORT_RUN_FAILURE_COPY[coded];
+  }
   const width = widthMismatchCopy(raw);
   if (width !== null) {
     return width;

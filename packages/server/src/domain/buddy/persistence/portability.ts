@@ -20,7 +20,7 @@ import {
   buddySnapshotFiles,
   buddySnapshots,
 } from "@orb/db/buddy-schema";
-import { batchMany, chunkRows } from "@orb/db/query";
+import { batchMany, chunkBoundValues, chunkInsertRows } from "@orb/db/query";
 import type { BuddyBranchId, BuddyBuildLogId, BuddyDraftId, BuddyMemoryId, BuddySnapshotId, UserId, WorkloadId } from "@orb/kit/ids";
 import type { JsonValue } from "@orb/kit/json";
 import { UnreadableJsonText } from "@orb/kit/json";
@@ -32,18 +32,6 @@ import type { WorkspaceAddition, WorkspaceOwner } from "./workspace.ts";
 
 type Branch = PortableBuddySession["branch"];
 type Snapshot = PortableBuddySession["snapshots"][number];
-
-// Columns per inserted row of each table, which sets how many rows one statement may carry.
-const BLOB_COLUMNS = 5;
-const SNAPSHOT_COLUMNS = 11;
-const FILE_COLUMNS = 5;
-const BUILD_COLUMNS = 10;
-const LOG_COLUMNS = 10;
-const ENTRY_COLUMNS = 6;
-const DRAFT_COLUMNS = 6;
-const CHAT_COLUMNS = 5;
-const MEMORY_COLUMNS = 9;
-const MEMORY_CALL_COLUMNS = 7;
 
 // ── the main database: settings ────────────────────────────────────────────────────────────────
 
@@ -151,7 +139,7 @@ export async function selectSnapshotRows(db: BuddyDb, owner: WorkspaceOwner, ids
 
 export async function selectBlobRows(db: BuddyDb, ownerUserId: UserId, hashes: readonly string[]): Promise<PortableBuddySession["blobs"]> {
   const blobs: PortableBuddySession["blobs"][number][] = [];
-  for (const chunk of chunkRows(hashes, 1)) {
+  for (const chunk of chunkBoundValues(hashes, 1)) {
     blobs.push(
       ...(await db
         .select({ hash: buddyBlobs.hash, createdAt: buddyBlobs.createdAt, bytes: buddyBlobs.bytes })
@@ -340,13 +328,13 @@ export async function insertSessionPart(
   const authors = { agent: owner.agentUserId, owner: owner.ownerUserId };
   const fresh = freshSnapshots(part, held);
   const stmts = [
-    ...chunkRows(part.blobs, BLOB_COLUMNS).map((rows) =>
+    ...chunkInsertRows(buddyBlobs, part.blobs).map((rows) =>
       db
         .insert(buddyBlobs)
         .values(rows.map(({ hash, bytes, createdAt }) => ({ ...owner, hash, bytes, createdAt })))
         .onConflictDoNothing(),
     ),
-    ...chunkRows(fresh, SNAPSHOT_COLUMNS).map((rows) =>
+    ...chunkInsertRows(buddySnapshots, fresh).map((rows) =>
       db.insert(buddySnapshots).values(
         rows.map((snapshot) => ({
           id: snapshot.id,
@@ -362,20 +350,20 @@ export async function insertSessionPart(
         })),
       ),
     ),
-    ...chunkRows(
+    ...chunkInsertRows(
+      buddySnapshotFiles,
       fresh.flatMap((snapshot) => Object.entries(snapshot.files).map(([path, blobHash]) => ({ snapshotId: snapshot.id, path, blobHash }))),
-      FILE_COLUMNS,
     ).map((rows) => db.insert(buddySnapshotFiles).values(rows.map((row) => ({ ...row, ...owner })))),
     db.insert(buddyBranches).values({ ...part.branch, name, ...owner }),
-    ...chunkRows(
+    ...chunkInsertRows(
+      buddyBuilds,
       part.builds.filter((build) => !held.builds.has(build.workloadId)),
-      BUILD_COLUMNS,
     ).map((rows) => db.insert(buddyBuilds).values(rows.map((build) => ({ ...build, branchId: part.branch.id, ...owner })))),
-    ...chunkRows(
+    ...chunkInsertRows(
+      buddyBuildLogs,
       part.logs.filter((log) => !held.logs.has(log.id)),
-      LOG_COLUMNS,
     ).map((rows) => db.insert(buddyBuildLogs).values(rows.map((log) => ({ ...log, branchId: part.branch.id, ...owner })))),
-    ...chunkRows(part.entries, ENTRY_COLUMNS).map((rows) =>
+    ...chunkInsertRows(buddyLoopEntries, part.entries).map((rows) =>
       db.insert(buddyLoopEntries).values(rows.map((entry) => ({ ...entry, branchId: part.branch.id, ...owner }))),
     ),
     ...(part.limit === null
@@ -389,7 +377,7 @@ export async function insertSessionPart(
             updatedAt: part.limit.updatedAt,
           }),
         ]),
-    ...chunkRows(part.memoryCalls, MEMORY_CALL_COLUMNS).map((rows) =>
+    ...chunkInsertRows(buddyMemoryCalls, part.memoryCalls).map((rows) =>
       db.insert(buddyMemoryCalls).values(rows.map((call) => ({ ...call, branchId: part.branch.id, ...owner }))),
     ),
   ];
@@ -440,14 +428,14 @@ export async function insertOwnerRows(
   rows: Pick<PortableBuddyAgent, "drafts" | "chatEntries" | "memories">,
 ): Promise<void> {
   const stmts = [
-    ...chunkRows(rows.memories, MEMORY_COLUMNS).map((chunk) =>
+    ...chunkInsertRows(buddyMemories, rows.memories).map((chunk) =>
       db
         .insert(buddyMemories)
         .values(chunk.map((memory) => ({ ...memory, ...owner })))
         .onConflictDoNothing(),
     ),
-    ...chunkRows(rows.drafts, DRAFT_COLUMNS).map((chunk) => db.insert(buddyDrafts).values(chunk.map((draft) => ({ ...draft, ...owner })))),
-    ...chunkRows(rows.chatEntries, CHAT_COLUMNS).map((chunk) => db.insert(buddyChatEntries).values(chunk.map((entry) => ({ ...entry, ...owner })))),
+    ...chunkInsertRows(buddyDrafts, rows.drafts).map((chunk) => db.insert(buddyDrafts).values(chunk.map((draft) => ({ ...draft, ...owner })))),
+    ...chunkInsertRows(buddyChatEntries, rows.chatEntries).map((chunk) => db.insert(buddyChatEntries).values(chunk.map((entry) => ({ ...entry, ...owner })))),
   ];
   if (stmts.length > 0) {
     await db.batch(batchMany(stmts));

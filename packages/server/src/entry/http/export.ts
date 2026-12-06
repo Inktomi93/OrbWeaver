@@ -25,7 +25,14 @@ import type { Principal } from "@orb/contracts/identity";
 import { ST_EXPORT_DRY_RUN_QUERY, ST_EXPORT_FORMAT } from "@orb/contracts/import";
 import type { ExportPersonaOp, ListPersonasOp } from "@orb/contracts/persona";
 import type { PortabilityRegistry, PortableExportNote, PortableExportReport, PortableFile, PortableKind } from "@orb/contracts/portability";
-import { PORTABILITY_ROUTES, PORTABLE_EXPORT_REPORT_FILE, PORTABLE_KINDS, WHOLE_LIBRARY_ONLY_KINDS } from "@orb/contracts/portability";
+import {
+  PORTABILITY_ROUTES,
+  PORTABLE_BACKUP_FORMAT,
+  PORTABLE_BACKUP_FORMAT_FILE,
+  PORTABLE_EXPORT_REPORT_FILE,
+  PORTABLE_KINDS,
+  WHOLE_LIBRARY_ONLY_KINDS,
+} from "@orb/contracts/portability";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { UserId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
@@ -144,6 +151,8 @@ function libraryHeaders(request: LibraryRequest): Readonly<Record<string, string
  *  never breaks the stream: the entity reports it, and the report closes the archive. */
 async function* libraryEntries(registry: PortabilityRegistry, kinds: ReadonlySet<PortableKind> | null, ownerId: Principal["userId"]): AsyncGenerator<ZipEntry> {
   const bundlePath = createBundlePaths();
+  // First, so every library zip says what it is however few kinds it carries.
+  yield { path: bundlePath(PORTABLE_BACKUP_FORMAT_FILE), bytes: new TextEncoder().encode(JSON.stringify(PORTABLE_BACKUP_FORMAT)) };
   const notes: PortableExportNote[] = [];
   for await (const { dir, file } of libraryFiles(registry, kinds, ownerId, notes)) {
     yield { path: bundlePath(`${dir}${file.filename}`), bytes: file.bytes };
