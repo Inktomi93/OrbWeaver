@@ -12,16 +12,35 @@
 // `@orb/contracts/preset`.
 
 import type { GenerationCapability } from "@orb/contracts/inference";
-import type { EffectiveProvenance, ResponseCacheSettings } from "@orb/contracts/preset";
+import type { EffectiveKnob, ResponseCacheSettings } from "@orb/contracts/preset";
+import { EFFECTIVE_PROVENANCES } from "@orb/contracts/preset";
 import { modelDisplayName } from "@orb/kit/model-name";
 import type { inferOutput } from "@trpc/tanstack-react-query";
 import type { Trpc } from "#data";
+import { PRESET_EFFORT_LABEL } from "./preset-names.ts";
+import type { SAMPLING_KNOB_CATALOG } from "./sampling-knob-catalog.ts";
 import { SAMPLING_FLAG_LABELS, SAMPLING_KNOBS } from "./sampling-knob-catalog.ts";
 
-export type EffectiveProfileRow = Pick<inferOutput<Trpc["preset"]["resolveEffective"]>, "cache" | "cacheWarnings" | "model" | "knobs" | "qualityMapping">;
+export type EffectiveProfileRow = Pick<
+  inferOutput<Trpc["preset"]["resolveEffective"]>,
+  "cache" | "cacheWarnings" | "carriage" | "model" | "knobs" | "outputCoversThinking" | "qualityMapping"
+>;
+
+/** The client-supplied rung for Max context on a route whose window the request sends: unset, the resolved window
+ *  is the value sent, so it is a plain default rather than the model's full window. */
+export const SENT_WINDOW_PROVENANCE = "sentWindow";
+
+/** The ONE other client-supplied rung (`params-limits.tsx`): `maxContextTokens` is OUR history soft-cap, not a wire
+ *  knob, so it never enters `resolveChat` and the honest ghost is the model's own window off the capability. Named as
+ *  its own rung so it can never be read as a funnel claim. */
+export const FULL_WINDOW_PROVENANCE = "window";
+
+/** Every rung a ghost or a readout row can name: the funnel's own, then the two the client supplies for Max context. */
+const GHOST_PROVENANCES = [...EFFECTIVE_PROVENANCES, FULL_WINDOW_PROVENANCE, SENT_WINDOW_PROVENANCE] as const;
+type GhostProvenance = (typeof GHOST_PROVENANCES)[number];
 
 /** The ghost also accepts client-only window provenance; its value still derives the actual wire reading. */
-export type EffectiveKnobRow = Pick<WireKnobReading, "value"> & { readonly provenance: string };
+export type EffectiveKnobRow = Pick<WireKnobReading, "value"> & { readonly provenance: GhostProvenance };
 
 type WireKnobReading = NonNullable<EffectiveProfileRow["knobs"][keyof EffectiveProfileRow["knobs"]]>;
 
@@ -40,13 +59,15 @@ export function responseReplayChoice(settings: ResponseCacheSettings | undefined
   return settings.enabled ? "on" : "off";
 }
 
-/** The DISPLAY name for one resolved knob. The read is keyed by SCHEMA names (`maxOutputTokens`), and a
- *  readout that prints those is showing the eye a wire identifier instead of a datum label (side-eye
- *  F-13; the mock reads "max output"). Display only — the read stays the authority on its own keys, and
- *  an unmapped key prints itself rather than being hidden. ONE home: the readout rows and the quality-mapping
- *  gloss both read it, so the surfaces cannot drift on what a knob is called. */
-const KNOB_LABELS: Readonly<Record<string, string>> = {
-  effort: "Effort",
+/** A resolved knob the deck's sampling catalog does not name, and the Context row the readout adds. */
+type LabelledKnob = Exclude<EffectiveKnob, keyof typeof SAMPLING_KNOB_CATALOG | keyof typeof SAMPLING_FLAG_LABELS> | "maxContextTokens";
+
+/** The DISPLAY name for one resolved knob the deck does not name. The read is keyed by SCHEMA names
+ *  (`maxOutputTokens`), and a readout that prints those is showing the eye a wire identifier instead of a datum label.
+ *  A total record, so a new effective knob fails `tsc` until it has a name. ONE home: the readout rows and the
+ *  quality-mapping gloss both read it, so the surfaces cannot drift on what a knob is called. */
+const KNOB_LABELS: Readonly<Record<LabelledKnob, string>> = {
+  effort: PRESET_EFFORT_LABEL,
   thinkingBudgetTokens: "Thinking budget",
   thinkingDisplay: "Reasoning display",
   maxOutputTokens: "Max output",
@@ -65,15 +86,17 @@ export function mirostatSkipped(effective: EffectiveProfileRow | undefined, skip
   return typeof mode === "number" && mode > 0 ? new Set(skips ?? []) : new Set();
 }
 
-/** The read's rung for a value the server advertised for a knob the preset leaves unset. */
-const SERVER_DEFAULT = "serverDefault";
 const SERVER_DEFAULT_GLOSS = "server default";
 
-/** A sampling knob reads as the deck names it; the rest read as {@link KNOB_LABELS}; an unmapped key prints
- *  itself. Sentence case: this is a row label. */
+/** A sampling knob reads as the deck names it; the rest read as {@link KNOB_LABELS}; a key the read carries that
+ *  neither names prints itself. Sentence case: this is a row label. */
 export function knobLabel(knob: string): string {
   const deck = SAMPLING_KNOBS.find((spec) => spec.key === knob)?.label ?? (isFlagKnob(knob) ? SAMPLING_FLAG_LABELS[knob] : undefined);
-  return deck ?? KNOB_LABELS[knob] ?? knob;
+  return deck ?? (isLabelledKnob(knob) ? KNOB_LABELS[knob] : knob);
+}
+
+function isLabelledKnob(knob: string): knob is LabelledKnob {
+  return Object.hasOwn(KNOB_LABELS, knob);
 }
 
 /** The same knob name inside a running sentence or list (`effort high · temp 1.0`): lowercased, except an
@@ -108,10 +131,6 @@ export interface KnobGhost {
   readonly modelDecides: boolean;
 }
 
-/** The client-supplied rung for Max context on a route whose window the request sends: unset, the resolved window
- *  is the value sent, so it is a plain default rather than the model's full window. */
-export const SENT_WINDOW_PROVENANCE = "sentWindow";
-
 /** The clamp gloss for an EXPLICIT knob the capability moved — decision-load-bearing, so it stays VISIBLE
  *  (never behind a hover hint, §4.1). `null` when the stored value survived the funnel intact. */
 export function clampGloss(effective: EffectiveKnobRow | undefined, bounds: { readonly min: number; readonly max: number }): string | null {
@@ -140,63 +159,45 @@ export function knobGhost(effective: EffectiveKnobRow | undefined, quality: stri
 
 /** The rungs whose value the request itself sends, so the model does not pick it: the sent window, and the floor a
  *  blank Max output materializes into the turn. */
-const REQUEST_SENT_PROVENANCES: ReadonlySet<string> = new Set([SENT_WINDOW_PROVENANCE, "floor" satisfies EffectiveProvenance]);
+const REQUEST_SENT_PROVENANCES: ReadonlySet<GhostProvenance> = new Set<GhostProvenance>([SENT_WINDOW_PROVENANCE, "floor"]);
 
-/** The provenance line, keyed by the server's rung vocabulary. An unknown rung reads as no gloss rather
- *  than a fabricated one (the read is the authority on its own labels). */
-function ghostGloss(provenance: string, quality: string | undefined): string | null {
-  if (provenance === "quality") {
-    return quality === undefined ? "← quality" : `← quality (${quality})`;
-  }
-  if (provenance === "modelDefault") {
-    return "model default";
-  }
-  if (provenance === "floor" || provenance === SENT_WINDOW_PROVENANCE) {
-    return "default";
-  }
+/** The deck's provenance line per rung, given the dial's level. `explicit`/`clamped` on an UNSET row means the profile
+ *  is one debounce behind the edit that cleared it (the §4.4 settle-live lag): ghost the value it still resolves to,
+ *  but claim no rung for it. */
+const GHOST_GLOSSES: Readonly<Record<GhostProvenance, (quality: string | undefined) => string | null>> = {
+  explicit: () => null,
+  clamped: () => null,
+  quality: (quality) => (quality === undefined ? "← quality" : `← quality (${quality})`),
+  modelDefault: () => "model default",
+  floor: () => "default",
+  [SENT_WINDOW_PROVENANCE]: () => "default",
   // Not sent: the server runs its own advertised value for an unset knob.
-  if (provenance === SERVER_DEFAULT) {
-    return SERVER_DEFAULT_GLOSS;
-  }
-  // The ONE client-supplied rung (`params-limits.tsx`): `maxContextTokens` is OUR history soft-cap, not a
-  // wire knob — it never enters `resolveChat`, so the funnel reports nothing for it and the honest ghost is
-  // the model's own window off the capability descriptor. Named as its own rung so it can never be read as
-  // a funnel claim.
-  if (provenance === "window") {
-    return "full window";
-  }
-  // `explicit`/`clamped` on an UNSET row means the profile is one debounce behind the edit that cleared it
-  // (the §4.4 settle-live lag). Ghost the value it still resolves to, but claim no rung for it.
-  return null;
+  serverDefault: () => SERVER_DEFAULT_GLOSS,
+  [FULL_WINDOW_PROVENANCE]: () => "full window",
+};
+
+function ghostGloss(provenance: GhostProvenance, quality: string | undefined): string | null {
+  return GHOST_GLOSSES[provenance](quality);
 }
 
-/** The CONTEXT readout's terse provenance suffix for one resolved row (§7 — the `2048 default` /
- *  `high ← quality` column). `null` for an EXPLICIT value: "you set it" is what the absence of a suffix
- *  already says, and a badge on every row you touched is noise. Shares this file's rung vocabulary with
- *  the deck's ghost gloss so the two surfaces cannot drift on what a rung is called. */
-export function provenanceSuffix(provenance: string): string | null {
-  if (provenance === "explicit") {
-    return null;
-  }
-  if (provenance === "quality") {
-    return "← quality";
-  }
-  if (provenance === "modelDefault") {
-    return "model default";
-  }
-  if (provenance === "floor") {
-    return "default";
-  }
-  if (provenance === "window") {
-    return "window";
-  }
-  if (provenance === SERVER_DEFAULT) {
-    return SERVER_DEFAULT_GLOSS;
-  }
-  if (provenance === "clamped") {
-    return "clamped";
-  }
-  return provenance;
+/** The CONTEXT readout's terse provenance suffix per rung (§7 — the `2048 default` / `high ← quality` column). `null`
+ *  for an EXPLICIT value: "you set it" is what the absence of a suffix already says, and a badge on every row you
+ *  touched is noise. Shares this file's rung vocabulary with the deck's ghost gloss so the two surfaces cannot drift on
+ *  what a rung is called. */
+const PROVENANCE_SUFFIXES: Readonly<Record<GhostProvenance, string | null>> = {
+  explicit: null,
+  quality: "← quality",
+  modelDefault: "model default",
+  floor: "default",
+  [SENT_WINDOW_PROVENANCE]: "default",
+  [FULL_WINDOW_PROVENANCE]: "window",
+  serverDefault: SERVER_DEFAULT_GLOSS,
+  clamped: "clamped",
+};
+
+/** The readout's suffix for one resolved row's rung. */
+export function provenanceSuffix(provenance: GhostProvenance): string | null {
+  return PROVENANCE_SUFFIXES[provenance];
 }
 
 /** WHICH MODEL the effective read resolved against, in the ONE grammar both surfaces state it in — the

@@ -88,7 +88,11 @@ export async function seedImageBinding(root: ServerTestHarness, host: Principal,
     declared: {
       kind: "generation",
       generation: { context: { window: 32_000 }, output: { modalities: ["image"] } },
-      features: { detectServer: false, images: "images-api" },
+      server: { detectServer: false },
+      routes: [
+        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { images: "images-api" } },
+        { route: { wire: "openai-compat", api: null, path: null }, features: { images: "images-api" } },
+      ],
     },
   });
   await root.services.connection.setBinding({ principal: host, task: "generateImage", connectionId: image.id });
@@ -121,7 +125,11 @@ export async function policyRoom(
     declared: {
       kind: "generation",
       generation: { input: ["text", "image"], context: { window: 32_000 }, sampling: { temperature: { min: 0, max: 2 } } },
-      features: { detectServer: false, pricing: { inputPerMTok: 1, outputPerMTok: 2 } },
+      server: { detectServer: false },
+      routes: [
+        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { pricing: { inputPerMTok: 1, outputPerMTok: 2 } } },
+        { route: { wire: "openai-compat", api: null, path: null }, features: { pricing: { inputPerMTok: 1, outputPerMTok: 2 } } },
+      ],
     },
   });
   await root.services.connection.setBinding({ principal: host, task: "chat", connectionId: utility.id });

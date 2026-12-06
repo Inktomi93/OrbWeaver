@@ -92,7 +92,11 @@ async function pictureRoom(reportsUsage: boolean): Promise<PictureRoom & AsyncDi
     declared: {
       kind: "generation",
       generation: { context: { window: 32_000 }, output: { modalities: ["image"] } },
-      features: { detectServer: false, images: "images-api" },
+      server: { detectServer: false },
+      routes: [
+        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { images: "images-api" } },
+        { route: { wire: "openai-compat", api: null, path: null }, features: { images: "images-api" } },
+      ],
     },
   });
   await room.caller.connection.setBinding({ task: "generateImage", connectionId: connection.id });

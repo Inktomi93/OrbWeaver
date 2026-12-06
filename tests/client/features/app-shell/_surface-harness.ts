@@ -148,7 +148,7 @@ export async function hatchFamiliarFor(root: Awaited<ReturnType<typeof createCor
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: false } },
-      features: { detectServer: false },
+      server: { detectServer: false },
     },
   });
   await caller.buddy.hatch({ grants: [], connectionId: model.id });

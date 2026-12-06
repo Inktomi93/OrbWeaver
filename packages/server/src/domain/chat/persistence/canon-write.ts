@@ -17,6 +17,7 @@ import type {
   MacroFreezeRecord,
   MessageAssetOrigin,
   MessageView,
+  RequestIds,
   RoomClaim,
   TokenProvenance,
   ToolCallRecord,
@@ -117,6 +118,8 @@ interface CanonVariantInput {
   /** The provider's response id for this generation (OpenRouter `gen-…` — the cost key; Anthropic
    *  `msg_…` — the support handle; B7). Absent/null where the wire reports none (agent-sdk / a user-authored row). */
   readonly generationId?: ProviderGenerationId | null | undefined;
+  /** The request ids the response headers named; absent/null where it named none. */
+  readonly requestIds?: RequestIds | null | undefined;
   readonly ttftMs?: number | null | undefined;
   /** The generation's metadata sidecar (`message_variants.metadata`) — a CLOSED shape (§5.3c class 3), today
    *  carrying exactly one key on this path: the measured reasoning window
@@ -207,6 +210,7 @@ type VariantEconomics = Readonly<
     | "genStartedAt"
     | "genFinishedAt"
     | "generationId"
+    | "requestIds"
   >
 >;
 
@@ -239,6 +243,7 @@ function variantEconomics(v: CanonVariantInput): VariantEconomics {
     genStartedAt: v.genStartedAt ?? null,
     genFinishedAt: v.genFinishedAt ?? null,
     generationId: v.generationId ?? null,
+    requestIds: v.requestIds ?? null,
   };
 }
 

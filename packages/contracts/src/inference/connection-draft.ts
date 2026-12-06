@@ -1,17 +1,16 @@
 // The connection create door's field schema, and the non-secret draft of a new connection an agent may propose.
 //
-// SECURITY: a draft holds no credential and no field that can carry one. `credentialId`, `transport` (its headers),
-// `extras` (body fields) and the consent and server-state columns are absent, and the draft parses through the door's
-// deep-strict twin, so a draft naming any of them is refused, never stripped. A drafted base URL is untrusted: it is
-// printable ASCII (a look-alike Unicode host cannot pose as a known one), and it carries no userinfo, query or fragment,
-// so no part of it is a place for a key. The card shows it as written.
+// SECURITY: a draft holds no credential and no field that can carry one. `credentialId`, `transport` (its headers), a
+// declared route's `extras` and `transport` (body fields) and the consent and server-state columns are absent, and the
+// draft parses through the door's deep-strict twin, so a draft naming any of them is refused, never stripped. A drafted
+// base URL is untrusted: it is printable ASCII (a look-alike Unicode host cannot pose as a known one), and it carries no
+// userinfo, query or fragment, so no part of it is a place for a key. The card shows it as written.
 
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
-import { jsonObjectSchema } from "@orb/kit/json";
 import { strictTwin } from "@orb/kit/zod-schema";
 import { z } from "zod";
 import type { ChatApi } from "./apis.ts";
-import { declaredCapabilitySchema } from "./capability/override.ts";
+import { declaredCapabilitySchema, declaredRouteSchema } from "./capability/override.ts";
 import { connectionApiSchema, connectionTransportSchema, modelCheckSchema } from "./connection.ts";
 import { modelIdSchema } from "./model-schema.ts";
 import { promptCacheSettingsSchema } from "./prompt-cache.ts";
@@ -35,7 +34,6 @@ export const connectionFieldsSchema = z.strictObject({
   model: modelIdSchema,
   api: connectionApiSchema.optional(),
   declared: declaredCapabilitySchema.nullable().optional(),
-  extras: jsonObjectSchema.nullable().optional(),
   transport: connectionTransportSchema.nullable().optional(),
   modelCheck: modelCheckSchema.optional(),
   allowBackground: z.boolean().optional(),
@@ -81,9 +79,16 @@ const draftBaseUrlSchema = z
     }
   });
 
+/** A drafted declaration: every fact the door takes, with no route's body fields or body transforms. */
+const draftDeclaredSchema = declaredCapabilitySchema.extend({
+  routes: z.array(declaredRouteSchema.omit({ extras: true, transport: true })).optional(),
+});
+
 /** The fields an agent's draft may fill: the door's own schemas for each, and nothing that holds or routes a secret. */
 const connectionDraftObjectSchema = strictTwin(
-  connectionFieldsSchema.pick({ label: true, providerId: true, model: true, api: true, declared: true }).extend({ baseUrl: draftBaseUrlSchema.nullable() }),
+  connectionFieldsSchema
+    .pick({ label: true, providerId: true, model: true, api: true })
+    .extend({ declared: draftDeclaredSchema.nullable().optional(), baseUrl: draftBaseUrlSchema.nullable() }),
 );
 export interface ConnectionDraft extends z.infer<typeof connectionDraftObjectSchema> {}
 export const connectionDraftSchema: z.ZodType<ConnectionDraft> = connectionDraftObjectSchema;

@@ -29,7 +29,7 @@ import {
 } from "../persistence/connections.ts";
 import { requireBaseUrl, requireCredential, requireProvider } from "../substrate/admission.ts";
 import { tasksShownTo } from "../substrate/buddy-role.ts";
-import { requireApi, requireCatalogModel, requireModelId, validatedPatch } from "../substrate/connection-patch.ts";
+import { requireApi, requireCatalogModel, requireDeclaredRoutes, requireModelId, validatedPatch } from "../substrate/connection-patch.ts";
 import { SPACE_PATCH_FIELDS, settleEmbedSpace, VECTOR_TASKS, vectorSpacesOf } from "../substrate/embed-space.ts";
 import type { createOwnerWriteQueue } from "../substrate/owner-queue.ts";
 
@@ -71,6 +71,7 @@ function createCreate(ctx: ConnectionContext): ConnectionService["create"] {
     const provider = requireProvider(ctx, ownerId, params.providerId);
     const api = params.api ?? "auto";
     requireApi(provider, api);
+    requireDeclaredRoutes(provider, params.declared, null);
     await requireBaseUrl(ctx, provider, params.baseUrl);
     await requireCredential(ctx, ownerId, params.credentialId, provider);
     const model = requireModelId(params.model);
@@ -88,7 +89,6 @@ function createCreate(ctx: ConnectionContext): ConnectionService["create"] {
       model,
       api,
       declared: params.declared ?? null,
-      extras: params.extras ?? null,
       transport: params.transport ?? null,
       modelCheck: params.modelCheck ?? "unchecked",
       allowBackground: params.allowBackground ?? false,

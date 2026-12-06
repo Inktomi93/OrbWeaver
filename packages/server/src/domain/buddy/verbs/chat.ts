@@ -193,7 +193,7 @@ export function createChatVerbs(ctx: BuddyContext, react: RecordHostEvent): Pick
         const withheld = Object.entries(BUDDY_ROLE_GATED_CHAT_TOOLS).flatMap(([name, action]) => (ctx.allowsGlobal(principal, action) ? [] : [name]));
         const companion = await selectCompanion(ctx.db, agentUserId);
         const voice = companion === undefined ? "" : voiceText(companionVoice(companion, ctx.now()));
-        const params = presetIntent(await ctx.resolveBuddyPresetParams(principal.userId), generationOf(resolved), size);
+        const params = presetIntent(await ctx.resolveBuddyPresetParams(principal.userId), resolved, size);
         const round: ChatRound = { ctx, owner, principal, resolved, offer: ctx.chatTools(withheld), size, signal, voice, params };
         const sentAt = ctx.now();
         await stampSeen(ctx.db, agentUserId, sentAt);

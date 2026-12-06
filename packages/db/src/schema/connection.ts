@@ -2,15 +2,15 @@
 // this table AND the tables in `connection-bindings.ts`, split across two files only because the bindings
 // FK `automation_rules`/`plugins`, whose files import `chat.ts`, which FKs `user_connections` here: one file
 // would be an import cycle). A user's `user_connections` row = label + provider + credential + base URL + model + api
-// pin + declared overrides + extras + transport + the model check + the background-spend flag + the prompt-cache
+// pin + declared overrides + transport + the model check + the background-spend flag + the prompt-cache
 // settings + the local-light seed marks; EVERY actor's pick of a connection for a task is a `connection_bindings` ROW
 // (D61-B6 — a real FK junction, never a JSON id-array). A chat is NOT an actor and neither is an rpg game (F20/§5.3):
 // every turn runs on the TRIGGERING principal's connection, so no room binds one.
 //
-// THE FOUR JSON COLUMNS, each defended (§5.3 "defend or strike"): `declared` is a parsed single-owner
-// capability DOCUMENT in `declaredCapabilitySchema` (never queried by field); `extras` is OPEN by definition
-// (the user's own body fields — its ratchet is the belt denylist applied on write AND read); `transport` is a
-// CLOSED zod object (headers / includeBody / excludeBody / responseMap), one owner, never queried;
+// THE THREE JSON COLUMNS, each defended (§5.3 "defend or strike"): `declared` is a parsed single-owner
+// capability DOCUMENT in `declaredCapabilitySchema` (never queried by field), which also holds each route's extra
+// body fields (OPEN by definition, the user's own; their ratchet is the belt denylist applied on write AND read) and
+// body pair; `transport` is a CLOSED zod object (headers / responseMap), one owner, never queried;
 // `prompt_cache` is a CLOSED zod object (`promptCacheSettingsSchema`), one owner, never queried. NO
 // `budget` column (YAGNI — a ceiling arrives with a real one), NO per-binding `model` override (the model
 // has ONE home, `user_connections.model` — "the connection IS the pick", §7.1).
@@ -26,7 +26,6 @@ import type {
 } from "@orb/contracts/inference";
 import { CHAT_APIS, LOCAL_LIGHT_SEED_ROWS, MODEL_CHECKS } from "@orb/contracts/inference";
 import type { ModelId, UserConnectionId, UserCredentialId, UserId } from "@orb/kit/ids";
-import type { JsonObject } from "@orb/kit/json";
 import { sql } from "drizzle-orm";
 import { check, index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { nulFreeText, stampColumn } from "../custom-types/index.ts";
@@ -68,12 +67,11 @@ export const userConnections = sqliteTable(
     model: nulFreeText("model").$type<ModelId>().notNull(),
     // ∈ PROVIDER.apis (coherence is data, re-checked at resolve); `auto` ⇒ the provider's first api.
     api: text("api", { enum: CONNECTION_APIS }).$type<ConnectionApi>().notNull().default("auto"),
-    // Per-connection capability OVERRIDES in `declaredCapabilitySchema` (kind, modalities, window, dims,
-    // turns, reasoning, tools, pricing, and `features`) — the top rung of `EVIDENCE_TIERS`.
+    // Per-connection capability OVERRIDES in `declaredCapabilitySchema` (kind, modalities, window, dims, turns, reasoning,
+    // tools, the server-level features, and per route its api features, price, extra body fields and body pair) — the top
+    // rung of `EVIDENCE_TIERS`.
     declared: text("declared", { mode: "json" }).$type<DeclaredCapability>(),
-    // Extra BODY fields (today's preset `customParameters`, moved to the connection where the quirk lives).
-    extras: text("extras", { mode: "json" }).$type<JsonObject>(),
-    // The endpoint's request/response shaping — only on `auth: endpoint` rows.
+    // The endpoint's request/response shaping every route shares — only on `auth: endpoint` rows.
     transport: text("transport", { mode: "json" }).$type<ConnectionTransportDoc>(),
     // What the provider's list said about `model` (`ModelCheck`); a row starts `unchecked` until a list answers.
     modelCheck: text("model_check", { enum: MODEL_CHECKS }).$type<ModelCheck>().notNull().default("unchecked"),

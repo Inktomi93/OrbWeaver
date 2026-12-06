@@ -10,8 +10,8 @@
 // interactions the whole readout carries are the sanctioned SELECTION echoes, and those live on the
 // panels that own a list.
 
-import type { GenerationRead } from "@orb/contracts/inference";
-import { contextLimitSource, leafAt, outputLimitSource, settableWindowMax, winnerOf } from "@orb/contracts/inference";
+import type { AxesCarriage, GenerationRead } from "@orb/contracts/inference";
+import { COMPOSE_AXES, contextLimitSource, leafAt, outputLimitSource, settableWindowMax, winnerOf } from "@orb/contracts/inference";
 import { modelDisplayName } from "@orb/kit/model-name";
 import { Button } from "@orb/ui/button";
 import { Row, Section, Stack } from "@orb/ui/layout";
@@ -19,7 +19,7 @@ import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
 import { MutedLine, Notice } from "#components";
 import { SkeletonRows } from "#data";
-import { CONNECTIONS_LIST_ADDRESS, DIALOG_VERBS } from "#lib";
+import { AXIS_REFUSAL_WORDS, COMPOSE_AXIS_LABELS, CONNECTIONS_LIST_ADDRESS, DIALOG_VERBS } from "#lib";
 import type { EffectiveProfileRow } from "#src/features/preset/lib/effective-knobs.ts";
 import { honoredKnobLabels, knobLabel, MIROSTAT_SKIPPED_GLOSS, provenanceSuffix, resolvedForLabel } from "#src/features/preset/lib/effective-knobs.ts";
 import { formatCount } from "#src/features/preset/lib/format-count.ts";
@@ -205,9 +205,28 @@ function contextWindowSuffix(read: GenerationRead): string | null {
   return contextLimitSource(read) === "guessed" ? PRESET_ESTIMATED_LIMIT_SUFFIX : null;
 }
 
+/** One line per compose axis the connection refuses for this preset, naming why: the deck omits the axis's controls
+ *  (D68), so this readout is the one place that says the axis is off. A blocked axis is off because another one refused,
+ *  which that axis's own line already names. */
+function axisRefusalLines(axes: AxesCarriage): readonly string[] {
+  return COMPOSE_AXES.flatMap((axis) => {
+    const carriage = axes[axis];
+    return carriage.status === "refused" ? [`${COMPOSE_AXIS_LABELS[axis]} off: ${carriage.codes.map((code) => AXIS_REFUSAL_WORDS[code]).join("; ")}`] : [];
+  });
+}
+
 /** Describes the selected readout connection, not which controls its independent Chat editor shows.
  *  The model name comes from the effective read: the capability names neither model nor backend. */
-export function CapabilityCard({ read, model }: { readonly read: GenerationRead | undefined; readonly model: string | undefined }): ReactElement | null {
+export function CapabilityCard({
+  read,
+  model,
+  axes,
+}: {
+  readonly read: GenerationRead | undefined;
+  readonly model: string | undefined;
+  /** The preset's axes on this connection, as the turn's planners answer them. */
+  readonly axes: AxesCarriage;
+}): ReactElement | null {
   if (read === undefined) {
     return null;
   }
@@ -237,6 +256,11 @@ export function CapabilityCard({ read, model }: { readonly read: GenerationRead 
       </Stack>
       {/* What the connection cannot take is not named (D68); a connection that takes no sampler has no line. */}
       {honored.length === 0 ? null : <Text voice="gloss">{`honors ${honored.join(" · ")}`}</Text>}
+      {axisRefusalLines(axes).map((line) => (
+        <Text data-slot="capability-axis-refused" key={line} voice="gloss">
+          {line}
+        </Text>
+      ))}
     </Section>
   );
 }

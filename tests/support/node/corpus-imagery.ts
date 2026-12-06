@@ -51,7 +51,11 @@ export async function seedCorpusImagery(root: ServerTestHarness, foreignUserId: 
     declared: {
       kind: "generation",
       generation: { context: { window: 32_000 }, output: { modalities: ["text", "image"] } },
-      features: { images: "images-api", detectServer: false },
+      server: { detectServer: false },
+      routes: [
+        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { images: "images-api" } },
+        { route: { wire: "openai-compat", api: null, path: null }, features: { images: "images-api" } },
+      ],
     },
   });
   await caller.connection.setBinding({ task: "generateImage", connectionId: connection.id });

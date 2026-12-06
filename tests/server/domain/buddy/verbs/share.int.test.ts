@@ -137,7 +137,7 @@ async function shareRoot(replies: { readonly take: () => CorpusProviderCompletio
       declared: {
         kind: "generation",
         generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: false } },
-        features: { detectServer: false },
+        server: { detectServer: false },
       },
     });
     await someone.caller.connection.setBinding({ task: BUDDY_TASK, connectionId: connection.id });

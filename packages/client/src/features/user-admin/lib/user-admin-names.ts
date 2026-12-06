@@ -93,6 +93,13 @@ export const ADMIN_PROVIDER_CATALOG_NAME = "Model list";
 export const ADMIN_PROVIDER_METERED_NAME = "Metered";
 export const ADMIN_PROVIDER_DOCS_URL_NAME = "Docs URL";
 export const ADMIN_PROVIDER_QUIRKS_NAME = "Server quirks";
+/** The quirks of one route's protocol: how it spells its request body and stream. */
+export const ADMIN_PROVIDER_ROUTE_QUIRKS_NAME = "Protocol quirks";
+export const ADMIN_PROVIDER_ROUTE_QUIRKS_NOTE = "How this route spells its requests and replies. Leave a quirk unset to use the protocol's default.";
+/** A route's group name in a provider with several: its place in the row and, when it has one, its path. */
+export function adminProviderRouteLegend(at: number, path: string): string {
+  return path === "" ? `Route ${String(at + 1)}` : `Route ${String(at + 1)} at ${path}`;
+}
 
 /** What the quirks do, and what they cannot do: a path stays on the base URL's own server. */
 export const ADMIN_PROVIDER_QUIRKS_NOTE =
@@ -149,6 +156,7 @@ export const ADMIN_PROVIDER_REFUSAL_TEXT = {
   idReserved: "That id is reserved for built-in and plugin providers. Pick another id.",
   gone: "That provider is gone. Close this dialog to see the current list.",
   invalid: "The chat APIs, tasks or dialect do not fit this wire.",
+  routeMissing: "This provider changed while you were editing it. Close this dialog and open the provider again.",
   labelSeparator:
     "The name cannot contain the dot (·) that separates it from the server in a picker, or a character that looks like it. Use another character.",
   baseUrlMissing: "Enter the server's base URL. A provider you sign in to with a key sends every user's key there.",

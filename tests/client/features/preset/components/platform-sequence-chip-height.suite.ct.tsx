@@ -48,7 +48,7 @@ for (const pointer of POINTERS) {
         baseUrl: CORPUS_PROVIDER_ENDPOINT,
         model: CORPUS_TEXT_MODEL,
         allowBackground: false,
-        declared: { kind: "generation", generation: { input: ["text"], context: { window: 32_000 } }, features: { detectServer: false } },
+        declared: { kind: "generation", generation: { input: ["text"], context: { window: 32_000 } }, server: { detectServer: false } },
       });
       await caller.connection.setBinding({ task: "chat", connectionId: connection.id });
       const preset = await caller.preset.create({ name: "Sequences", kind: "generation" });

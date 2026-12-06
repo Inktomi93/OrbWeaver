@@ -10,10 +10,12 @@ import type {
   ModelCatalogEntry,
   ModelKind,
   ModelListing,
+  OwnServerFeature,
   PassageCounter,
   ProviderAvailability,
   ProviderDef,
   ProviderId,
+  RouteKey,
   SendAvailability,
   Task,
   TokenizeResult,
@@ -35,6 +37,8 @@ export interface CapabilityRead extends SynthesizedCapability {
   /** Every leaf of `capability` with the attempts that decided it. */
   readonly facts: CapabilityFacts;
   readonly cacheContext: CachePolicyContext;
+  /** The route the read resolved on: where the editor reads and writes the connection's route-scoped statements. */
+  readonly route: RouteKey;
   /** The same evidence fold with this row's declaration omitted. */
   readonly baseline: Capability;
   /** The tasks this row may serve (`connectionTasks`), so the pane's requirement badges and the Model-roles
@@ -43,6 +47,8 @@ export interface CapabilityRead extends SynthesizedCapability {
   /** The built-in row a detecting row's server identified as (`features.detectServer`); absent when the row
    *  reads as itself. The editor names it and lists that row's quirks. */
   readonly detectedProviderId?: ProviderDef["id"] | undefined;
+  /** The own-server features the connection can use (`ownServerFeaturesOffered`), so the editor offers exactly those. */
+  readonly ownServerFeatures: readonly OwnServerFeature[];
 }
 
 /** How far a model-tasks read reaches. Only a `held` read takes the cold-read policy, because a list or full read warms

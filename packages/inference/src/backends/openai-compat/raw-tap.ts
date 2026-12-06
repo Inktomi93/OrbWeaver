@@ -17,10 +17,10 @@
 // its raw frames through. A fetch-level rewrite would have to re-encode the SSE bytes to smuggle a refusal past a
 // schema that has no field for it, and the capture would then hold bytes the vendor never sent.
 //
-// 3. THE FINGERPRINT of the `openai` dialect. `@ai-sdk/openai`'s chat chunk schema models no `system_fingerprint` and its
-//    factory has no metadata hook, so the vendor's per-generation fingerprint is read off the raw chunk here and filed
-//    under the key the fold reads (`foldTap`). The compatible package keeps its own `metadataExtractor` hook for the
-//    same field (`system-fingerprint.ts`), which this dialect's SDK does not have.
+// 3. THE FINGERPRINT on a `raw-chunk` transport (`Transport.fingerprint` in `model.ts`). `@ai-sdk/openai`'s chat chunk
+//    schema models no `system_fingerprint` and its factory has no metadata hook, so the vendor's per-generation
+//    fingerprint is read off the raw chunk here and filed under the key the fold reads (`foldTap`). An `extractor`
+//    transport uses the compatible package's own `metadataExtractor` hook for the same field (`system-fingerprint.ts`).
 //
 // A tap is per ATTEMPT: a pre-commit retry redials and must not inherit the first attempt's words.
 //
@@ -29,7 +29,7 @@
 // `reasoning_content` before the SDK parses. A key a route is seen to send that no table names becomes a table row once a
 // witness shows it.
 
-import type { Dialect, ResolvedWarning, RouteKey } from "@orb/contracts/inference";
+import type { ResolvedWarning, RouteKey } from "@orb/contracts/inference";
 import { z } from "zod";
 import type { RefusalEvent } from "#contract";
 import type { ProviderLogger, WitnessLog } from "#src/contract/http.ts";
@@ -57,7 +57,7 @@ export interface RawTap {
   readonly eventOf: (model: string, at: number) => RefusalEvent | null;
   /** What the stream carried that no table names, once each, in arrival order. */
   readonly witnessed: WitnessBook["report"];
-  /** The vendor's `system_fingerprint` when this tap reads it (the `openai` dialect), else `undefined`. */
+  /** The vendor's `system_fingerprint` when this tap reads it (a `raw-chunk` transport), else `undefined`. */
   readonly fingerprint?: () => string | undefined;
 }
 
@@ -65,7 +65,7 @@ export interface RawTap {
  *  send. */
 const CHAT_DELTA_KEYS = ["role", "content", "reasoning_content", "reasoning", "tool_calls", "refusal", "reasoning_details", "images", "annotations"] as const;
 type ChatDeltaKey = (typeof CHAT_DELTA_KEYS)[number];
-/** `forwarded`: the SDK folds it. `read`: this tap folds it. `witnessed`: known, and the dialect's SDK strips it.
+/** `forwarded`: the SDK folds it. `read`: this tap folds it. `witnessed`: known, and the SDK package strips it.
  *  `router`: the router frames read its members, and each member they cannot read is witnessed here. */
 type DeltaHandling = `forwarded: ${string}` | `read: ${string}` | `witnessed: ${string}` | `router: ${string}`;
 const WITNESSED_PREFIX = "witnessed: ";
@@ -76,43 +76,49 @@ const OPENAI_STRIPS = "the openai SDK's chat chunk schema has no such key";
 const ROUTER_FRAMES_READ = "router: the router frames read its members (`openai-compat/router-frames.ts`)";
 const REFUSAL_READ = "read: the raw-chunk tap turns it into a refusal event";
 
-/** The verdict per delta key and dialect. Total over both axes, so a key added to the tuple needs a verdict in every
- *  dialect and a dialect added to the union needs a table. */
-const CHAT_DELTA_HANDLING = {
-  openai: {
-    role: "forwarded: the SDK's delta schema reads it",
-    content: "forwarded: the SDK folds it into text",
-    ["reasoning_content"]: `witnessed: ${OPENAI_STRIPS}`,
-    reasoning: `witnessed: ${OPENAI_STRIPS}`,
-    ["tool_calls"]: "forwarded: the SDK assembles the tool calls",
-    refusal: REFUSAL_READ,
-    ["reasoning_details"]: `witnessed: ${OPENAI_STRIPS}`,
-    images: `witnessed: ${OPENAI_STRIPS}`,
-    annotations: "forwarded: the SDK emits them as sources",
-  },
-  "openai-compatible": {
-    role: "forwarded: the SDK's delta schema reads it",
-    content: "forwarded: the SDK folds it into text",
-    ["reasoning_content"]: "forwarded: the SDK folds it into reasoning",
-    reasoning: "forwarded: the SDK folds it into reasoning",
-    ["tool_calls"]: "forwarded: the SDK assembles the tool calls",
-    refusal: REFUSAL_READ,
-    ["reasoning_details"]: `witnessed: ${COMPAT_STRIPS}`,
-    images: `witnessed: ${COMPAT_STRIPS}`,
-    annotations: `witnessed: ${COMPAT_STRIPS}`,
-  },
-  openrouter: {
-    role: "forwarded: the SDK's delta schema reads it",
-    content: "forwarded: the SDK folds it into text",
-    ["reasoning_content"]: "forwarded: the SDK folds it into reasoning",
-    reasoning: "forwarded: the SDK folds it into reasoning",
-    ["tool_calls"]: "forwarded: the SDK assembles the tool calls",
-    refusal: REFUSAL_READ,
-    ["reasoning_details"]: ROUTER_FRAMES_READ,
-    images: ROUTER_FRAMES_READ,
-    annotations: ROUTER_FRAMES_READ,
-  },
-} as const satisfies Record<Dialect, Record<ChatDeltaKey, DeltaHandling>>;
+/** One SDK package's verdict per delta key. Total over the keys, and each transport (`Transport.deltaHandling` in
+ *  `model.ts`) names its package's table, so a key added to the tuple needs a verdict in every table and a transport
+ *  needs a table. */
+export type ChatDeltaHandling = Readonly<Record<ChatDeltaKey, DeltaHandling>>;
+
+/** `@ai-sdk/openai`'s chat model. */
+export const OPENAI_DELTA_HANDLING: ChatDeltaHandling = {
+  role: "forwarded: the SDK's delta schema reads it",
+  content: "forwarded: the SDK folds it into text",
+  ["reasoning_content"]: `witnessed: ${OPENAI_STRIPS}`,
+  reasoning: `witnessed: ${OPENAI_STRIPS}`,
+  ["tool_calls"]: "forwarded: the SDK assembles the tool calls",
+  refusal: REFUSAL_READ,
+  ["reasoning_details"]: `witnessed: ${OPENAI_STRIPS}`,
+  images: `witnessed: ${OPENAI_STRIPS}`,
+  annotations: "forwarded: the SDK emits them as sources",
+};
+
+/** `@ai-sdk/openai-compatible`'s chat model. */
+export const COMPATIBLE_DELTA_HANDLING: ChatDeltaHandling = {
+  role: "forwarded: the SDK's delta schema reads it",
+  content: "forwarded: the SDK folds it into text",
+  ["reasoning_content"]: "forwarded: the SDK folds it into reasoning",
+  reasoning: "forwarded: the SDK folds it into reasoning",
+  ["tool_calls"]: "forwarded: the SDK assembles the tool calls",
+  refusal: REFUSAL_READ,
+  ["reasoning_details"]: `witnessed: ${COMPAT_STRIPS}`,
+  images: `witnessed: ${COMPAT_STRIPS}`,
+  annotations: `witnessed: ${COMPAT_STRIPS}`,
+};
+
+/** The compatible chat model behind the router frames. */
+export const ROUTER_DELTA_HANDLING: ChatDeltaHandling = {
+  role: "forwarded: the SDK's delta schema reads it",
+  content: "forwarded: the SDK folds it into text",
+  ["reasoning_content"]: "forwarded: the SDK folds it into reasoning",
+  reasoning: "forwarded: the SDK folds it into reasoning",
+  ["tool_calls"]: "forwarded: the SDK assembles the tool calls",
+  refusal: REFUSAL_READ,
+  ["reasoning_details"]: ROUTER_FRAMES_READ,
+  images: ROUTER_FRAMES_READ,
+  annotations: ROUTER_FRAMES_READ,
+};
 
 /** Every output item type the SDK's `response.output_item.added/done` schemas model (`@ai-sdk/openai@4.0.99`,
  *  `openaiResponsesModeledOutputItemTypes`). An item type outside this list is witnessed. */
@@ -184,8 +190,8 @@ const responsesFrameSchema = z.looseObject({
     .optional(),
 });
 
-function deltaHandlingOf(dialect: Dialect, key: string): DeltaHandling | undefined {
-  const table: Readonly<Record<string, DeltaHandling>> = CHAT_DELTA_HANDLING[dialect];
+function deltaHandlingOf(handling: ChatDeltaHandling, key: string): DeltaHandling | undefined {
+  const table: Readonly<Record<string, DeltaHandling>> = handling;
   return table[key];
 }
 
@@ -201,7 +207,7 @@ function refusalEventOf(text: string, model: string, at: number): RefusalEvent |
 }
 
 interface DeltaContext {
-  readonly dialect: Dialect;
+  readonly handling: ChatDeltaHandling;
   readonly ownReasoning: readonly string[];
   readonly book: WitnessBook;
 }
@@ -212,7 +218,7 @@ function refusalWordsOfDeltaKey(context: DeltaContext, key: string, value: unkno
   if (value === null || value === undefined || context.ownReasoning.includes(key)) {
     return "";
   }
-  const handling = deltaHandlingOf(context.dialect, key);
+  const handling = deltaHandlingOf(context.handling, key);
   if (handling === undefined || handling.startsWith(WITNESSED_PREFIX)) {
     context.book.add("delta key", key);
     return "";
@@ -253,11 +259,17 @@ function refusalPieces(): { readonly add: (piece: string) => void; readonly clai
   };
 }
 
-/** The chat-completions tap: reads `delta.refusal` into one refusal and witnesses any other delta key the dialect's
+/** The chat-completions tap: reads `delta.refusal` into one refusal and witnesses any other delta key the route's
  *  SDK would strip. `reasoningKeys` are the row's own reasoning spellings. */
-export function chatCompletionsTap(args: { readonly dialect: Dialect; readonly reasoningKeys: readonly string[] | undefined }): RawTap {
+export function chatCompletionsTap(args: {
+  /** The route's SDK package's delta verdicts (`Transport.deltaHandling`). */
+  readonly handling: ChatDeltaHandling;
+  /** Where the route's transport reads the vendor fingerprint; `raw-chunk` makes this tap its reader. */
+  readonly fingerprint: "raw-chunk" | "extractor";
+  readonly reasoningKeys: readonly string[] | undefined;
+}): RawTap {
   const book = witnessBook();
-  const context: DeltaContext = { dialect: args.dialect, ownReasoning: args.reasoningKeys ?? [], book };
+  const context: DeltaContext = { handling: args.handling, ownReasoning: args.reasoningKeys ?? [], book };
   let words = "";
   const pieces = refusalPieces();
   let fingerprint: string | undefined;
@@ -278,7 +290,7 @@ export function chatCompletionsTap(args: { readonly dialect: Dialect; readonly r
     claimsText: pieces.claims,
     eventOf: (model, at): RefusalEvent | null => refusalEventOf(words, model, at),
     witnessed: book.report,
-    ...(args.dialect === "openai" ? { fingerprint: (): string | undefined => fingerprint } : {}),
+    ...(args.fingerprint === "raw-chunk" ? { fingerprint: (): string | undefined => fingerprint } : {}),
   };
 }
 

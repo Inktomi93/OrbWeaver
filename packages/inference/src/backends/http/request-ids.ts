@@ -1,0 +1,16 @@
+// The request ids a provider's response headers name, read from the closed list in `REQUEST_ID_HEADERS` and nothing
+// else: a header outside the list may carry anything, and the record keeps only what a support ticket or a log search
+// asks for. Every HTTP chat wire reads them where it reads the rate-limit headers, off the answering attempt.
+
+import type { RequestIds } from "@orb/contracts/chat";
+import { REQUEST_ID_HEADERS } from "@orb/contracts/chat";
+
+/** The listed headers a response carried, or `null` when it carried none of them. */
+export function requestIdsFromHeaders(headers: Readonly<Record<string, string>> | undefined): RequestIds | null {
+  const read = new Headers(headers);
+  const found = REQUEST_ID_HEADERS.flatMap((name) => {
+    const value = read.get(name)?.trim();
+    return value === undefined || value === "" ? [] : [[name, value] as const];
+  });
+  return found.length === 0 ? null : Object.fromEntries(found);
+}

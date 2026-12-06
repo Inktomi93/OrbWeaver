@@ -1,7 +1,7 @@
 ---
 kind: adr
 status: active
-updated: 2026-12-05
+updated: 2026-12-06
 ---
 
 # Sampling completeness rides the capability descriptor
@@ -20,7 +20,8 @@ A preset, generation or sampling control renders only where the descriptor of th
 - `statesKnob` in the same file is the one answer to "can this control apply". Every editor gate reads it.
 - A section with no control left is not rendered. No empty-state line replaces it, and no surface lists stored values the model ignores.
 - A stored value for a hidden control stays stored and never affects a generation. A connection whose model takes it shows it again.
-- `statedIntent` in `packages/contracts/src/preset/index.ts` removes every hidden value where a generation forms its params: the chat pipeline's fold, quiet generation and side generation. The readout (`preset.resolveEffective`) previews the turn through the same projection. No reader after it sees the value, so no body field, clamp, warning or recorded param comes from it.
+- `statedOnRoutes` in `packages/contracts/src/preset/index.ts` removes every hidden value where a generation forms its params: the chat pipeline's fold, quiet generation, side generation and the familiar's turn, each through `statedOnConnection` in `packages/inference/src/contract/resolved.ts`. A hidden value is one no offered route's model takes. No reader after it sees the value, so no body field, clamp, warning or recorded param comes from it. The readout (`preset.resolveEffective`) previews the addressed route through `statedIntent`.
+- A value some offered route's model takes rides the turn. The route selector sends the turn to the first route that carries all it states (`carriesWhole` in `packages/inference/src/plan/compose.ts`). The route it is sent on drops the rest with that drop's warning.
 - With no chat connection, no model-fed control renders. The no-model notice and its Connections door stand in their place.
 - A fact the route decides rather than the model is stamped onto the descriptor after synthesis (`markRouteFacts` in `packages/inference/src/capability/floor.ts`): `reasoning.seedable`, `contextCompression` and the agent-sdk wire's missing parallel tool control.
 
@@ -28,7 +29,7 @@ The anth-direct clause shares D67's purge, noted with D121: `ANTH_DIRECT_SAMPLIN
 
 ## Consequences
 
-- A new `UserIntent` field gets a `PRESET_CONTROLS` entry, or `tsc` fails at `statedIntent`. A sampler knob without a sampler entry fails at `PRESET_CONTROLS`. A control that reports its drop and has no name in `ADJUSTED_KNOB_NAMES` fails there.
+- A new `UserIntent` field gets a `PRESET_CONTROLS` entry, or `tsc` fails at `statedOnRoutes`. A sampler knob without a sampler entry fails at `PRESET_CONTROLS`. A control that reports its drop and has no name in `ADJUSTED_KNOB_NAMES` fails there.
 - A preset shared across connections keeps every value, and each connection shows only what it can apply.
 
 ## Alternatives rejected

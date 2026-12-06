@@ -346,7 +346,11 @@ test("the game-state note is taught ABOVE a tail-prefill assistant, leaving the 
         tools: { parallel: true, silencesProse: false },
         turns: { assistantPrefill: true, midConversationSystem: true, historySystemRows: true },
       },
-      features: { detectServer: false, prefill: "prefix-flag" },
+      server: { detectServer: false },
+      routes: [
+        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { prefill: "prefix-flag" } },
+        { route: { wire: "openai-compat", api: null, path: null }, features: { prefill: "prefix-flag" } },
+      ],
     },
   });
   await game.caller.connection.setBinding({ task: "chat", connectionId: prefillRow.id });
@@ -401,7 +405,11 @@ test("a folded turn that carries tools stands the tail prefill down and says so"
         tools: { parallel: true, silencesProse: false },
         turns: { assistantPrefill: true, midConversationSystem: true, historySystemRows: true },
       },
-      features: { detectServer: false, prefill: "prefix-flag" },
+      server: { detectServer: false },
+      routes: [
+        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { prefill: "prefix-flag" } },
+        { route: { wire: "openai-compat", api: null, path: null }, features: { prefill: "prefix-flag" } },
+      ],
     },
   });
   await game.caller.connection.setBinding({ task: "chat", connectionId: prefillRow.id });
@@ -461,7 +469,11 @@ test("a folded turn that carries tools stands the tail prefill down and says so"
         // A seed has a chain of thought to seed only on a model that reasons (D68).
         reasoning: { mode: "effort", enabled: true, effortLevels: ["low", "high"] },
       },
-      features: { detectServer: false, prefill: "prefix-flag" },
+      server: { detectServer: false },
+      routes: [
+        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { prefill: "prefix-flag" } },
+        { route: { wire: "openai-compat", api: null, path: null }, features: { prefill: "prefix-flag" } },
+      ],
     },
   });
   await cheap.caller.connection.setBinding({ task: "chat", connectionId: cheapRow.id });
@@ -510,7 +522,8 @@ test("a folded turn on a route that declares a prefill honored beside tools keep
         tools: { parallel: true, silencesProse: false },
         turns: { assistantPrefill: true, midConversationSystem: true, historySystemRows: true },
       },
-      features: { detectServer: false, prefill: "prefix-flag", prefillWithTools: "honored" },
+      server: { detectServer: false },
+      routes: [{ route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { prefill: "prefix-flag", prefillWithTools: "honored" } }],
     },
   });
   await game.caller.connection.setBinding({ task: "chat", connectionId: honoredRow.id });
@@ -557,7 +570,8 @@ async function bindUncarriedToolsRow(h: ChatRoot): Promise<void> {
         tools: { parallel: true, silencesProse: false },
         turns: { assistantPrefill: true, midConversationSystem: true, historySystemRows: true },
       },
-      features: { detectServer: false, toolCarriage: "none" },
+      server: { detectServer: false },
+      routes: [{ route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { toolCarriage: "none" } }],
     },
   });
   await h.caller.connection.setBinding({ task: "chat", connectionId: row.id });

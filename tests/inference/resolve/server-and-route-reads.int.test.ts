@@ -34,7 +34,7 @@ test("a connection's declared model-info reader is the list its resolve dials", 
       credentialId: null,
       baseUrl: RUNTIME_ENDPOINT,
       model: MODEL,
-      declared: { kind: "generation", features: { detectServer: false, ...features } },
+      declared: { kind: "generation", server: { detectServer: false, ...features } },
     });
     await root.services.connection.resolve({ reach: "full", signal: new AbortController().signal, principal, task: "chat", connectionId: created.id });
   };
@@ -59,7 +59,7 @@ test("a vLLM connection pinned to /responses reads that route's sampler set, and
       baseUrl: RUNTIME_ENDPOINT,
       model: MODEL,
       api,
-      declared: { kind: "generation", features: { detectServer: false } },
+      declared: { kind: "generation", server: { detectServer: false } },
     });
     const { resolved } = await root.services.connection.resolve({
       reach: "full",

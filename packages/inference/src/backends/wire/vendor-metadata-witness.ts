@@ -39,8 +39,7 @@ export const VENDOR_METADATA_WITNESS = {
       "not read: the per-request split of an auto-continued turn's grounding; the sources themselves reach `ChatResult.sources` as `source` parts",
     urlContextMetadata: "not read: the vendor reports it only for the URL-context tool, and this wire sends function tools only (`google/options.ts`)",
     usageMetadata: "read: google/usage, off the SDK's raw usage (`googleTokenUsageOf`, `googleTokenDetailsOf`)",
-    serviceTier:
-      "not read: the closed `VariantProviderMetadata` union (packages/contracts/src/chat/messages.ts) has no Google arm, so `wire/provider-metadata.ts` has nothing to build and the field cannot reach `ChatResult.providerMetadata` without a contracts change",
+    serviceTier: "not read: no field states a tier; the Google arm keeps the bag whole in its `raw` (`wire/provider-metadata.ts`), with no reader by key",
     continuationToken:
       "not read: the SDK attaches it only on a MAX_TOKENS or CONTINUATION finish; a CONTINUATION is auto-resumed inside `continueGoogleStream` and a MAX_TOKENS finish is a length cut, and this package never resumes from a token",
     initialPromptTokenCount:
@@ -50,15 +49,14 @@ export const VENDOR_METADATA_WITNESS = {
     usage: "read: wire/provider-metadata (the 5-minute and 1-hour cache-write split)",
     stopSequence: "not read: the finish reason already says a stop sequence ended the turn, and the record keeps no sequence text",
     inputTransformations: "read: wire/provider-metadata (`prefixBindingDropsOf`, the thinking blocks dropped for a prefix mismatch)",
-    safeguardResults:
-      "not read: the vendor reports it only when the user's own body sends `safeguards`, and the closed `VariantProviderMetadata` union has no field for it",
+    safeguardResults: "not read: the vendor reports it only when the user's own body sends `safeguards`; the Messages arm keeps it in its `raw` bag",
     stopDetails: "read: anthropic-messages/refusal (the refusal's category and explanation)",
     iterations: "read: anthropic-messages/refusal (a server-side fallback's model)",
     container:
-      "not read: the vendor reports it only when the user's own body asks for the code-execution container, and the closed `VariantProviderMetadata` union has no field for it",
+      "not read: the vendor reports it only when the user's own body asks for the code-execution container; the Messages arm keeps it in its `raw` bag",
     contextManagement:
-      "not read: the vendor reports it only when the user's own body sends a context-management edit, and the closed `VariantProviderMetadata` union has no field for it; our own compaction is the one context edit the app sends",
-    serviceTier: "not read: no computed field states a tier, and the closed `VariantProviderMetadata` union has no field for it",
+      "not read: the vendor reports it only when the user's own body sends a context-management edit, and the Messages arm keeps it in its `raw` bag; our own compaction is the one context edit the app sends",
+    serviceTier: "not read: no computed field states a tier; the Messages arm keeps it in its `raw` bag",
   },
   anthropicReasoning: {
     signature: "read: v4/stream, onto the reasoning part's `meta.anthropic.signature`, which the next leg replays",
@@ -67,10 +65,10 @@ export const VENDOR_METADATA_WITNESS = {
   openaiResponses: {
     responseId: "read: v4/stream, off the SDK's `response-metadata` part that carries the same id (`ChatResult.generationId`)",
     logprobs: "not read: the vendor reports it only when a request includes `message.output_text.logprobs`, and no request does (`openai-compat/responses.ts`)",
-    serviceTier: "not read: no request states a service tier (work item 4689), and the closed `VariantProviderMetadata` union has no arm for this route",
+    serviceTier: "not read: no request states a service tier (work item 4689); the openai-compat arm keeps it in its `raw` bag",
     reasoningContext: "not read: the vendor echoes it only for a request that sets `reasoningContext`, and no request does (`openai-compat/responses.ts`)",
-    promptCacheDiagnostics: "not read: the closed `VariantProviderMetadata` union has no arm for this route, so the cache-miss reason cannot reach the record",
-    inputTransformations: "not read: the closed `VariantProviderMetadata` union has no arm for this route, so the transformed inputs cannot reach the record",
+    promptCacheDiagnostics: "not read: no field models the cache-miss reason; the openai-compat arm keeps it in its `raw` bag",
+    inputTransformations: "not read: no field models the transformed inputs; the openai-compat arm keeps them in its `raw` bag",
   },
   openaiResponsesReasoning: {
     itemId: "not read: the route sends `store: false`, so a reasoning item id names nothing the vendor kept for a later turn",
@@ -86,8 +84,7 @@ export const VENDOR_METADATA_WITNESS = {
     acceptedPredictionTokens: "not read: the vendor reports it only for a request that states a `prediction`, and no request does (work item 4689)",
     rejectedPredictionTokens: "not read: the vendor reports it only for a request that states a `prediction`, and no request does (work item 4689)",
     systemFingerprint: "read: wire/provider-metadata (`systemFingerprintOf`, `ChatResult.systemFingerprint`)",
-    serviceTier:
-      "not read: `@ai-sdk/openai-compatible@3.0.75`'s chunk schema strips `service_tier`, no request states a tier (work item 4689), and the closed `VariantProviderMetadata` union has no arm for the field",
+    serviceTier: "not read: `@ai-sdk/openai-compatible@3.0.75`'s chunk schema strips `service_tier` and no request states a tier (work item 4689)",
   },
   openrouter: {
     provider: "read: wire/provider-metadata (the upstream vendor that served the turn)",

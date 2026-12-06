@@ -27,7 +27,7 @@ async function bindToolRow(h: ChatRoot, namedChoice: boolean): Promise<void> {
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 }, output: { structured: [] }, tools: { parallel: false, namedChoice } },
-      features: { detectServer: false },
+      server: { detectServer: false },
     },
   });
   await h.root.services.connection.setBinding({ principal: h.owner, task: "chat", connectionId: row.id });

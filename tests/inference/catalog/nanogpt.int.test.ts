@@ -277,7 +277,16 @@ const DECLARED_PRICING = { inputPerMTok: 4, outputPerMTok: 20, cacheReadPerMTok:
 
 test("a price the user declares on the connection wins over the list's price", async () => {
   await using root = await createRuntimeRoot({ providerFetch: nanoGptListAndChat() });
-  const declared = await turnUsage(root, STATED_MODEL, declaredCapabilitySchema.parse({ features: { pricing: DECLARED_PRICING } }));
+  const declared = await turnUsage(
+    root,
+    STATED_MODEL,
+    declaredCapabilitySchema.parse({
+      routes: [
+        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { pricing: DECLARED_PRICING } },
+        { route: { wire: "openai-compat", api: null, path: null }, features: { pricing: DECLARED_PRICING } },
+      ],
+    }),
+  );
   expect(declared.costProvenance).toBe("estimated");
   const promptUsd = (TOKENS_IN - TOKENS_CACHED) * DECLARED_PRICING.inputPerMTok + TOKENS_CACHED * DECLARED_PRICING.cacheReadPerMTok;
   expect(declared.costUsd).toBeCloseTo((promptUsd + TOKENS_OUT * DECLARED_PRICING.outputPerMTok) / TOKENS_PER_MILLION, 12);
@@ -316,7 +325,16 @@ test.for(LISTED_PRICES)("a $name listed prompt price gives an estimate only when
 test("a declared price whose arithmetic overflows records no cost rather than an infinite one", async () => {
   await using root = await createRuntimeRoot({ providerFetch: nanoGptListAndChat() });
   const pricing = { inputPerMTok: Number.MAX_VALUE, outputPerMTok: Number.MAX_VALUE, cacheReadPerMTok: Number.MAX_VALUE };
-  const usage = await turnUsage(root, STATED_MODEL, declaredCapabilitySchema.parse({ features: { pricing } }));
+  const usage = await turnUsage(
+    root,
+    STATED_MODEL,
+    declaredCapabilitySchema.parse({
+      routes: [
+        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { pricing } },
+        { route: { wire: "openai-compat", api: null, path: null }, features: { pricing } },
+      ],
+    }),
+  );
   expect(usage).toEqual({ costUsd: null, costProvenance: "unrecorded" });
 });
 

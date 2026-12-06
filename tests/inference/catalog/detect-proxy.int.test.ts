@@ -382,7 +382,13 @@ test("a connection's declared sampler envelope and antislop survive detection be
     credentialId: null,
     baseUrl: BASE_URL,
     model: MODEL,
-    declared: { kind: "generation", features: { samplerEnvelope: "vllm-xargs", antislop: true } },
+    declared: {
+      kind: "generation",
+      routes: [
+        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { samplerEnvelope: "vllm-xargs", antislop: true } },
+        { route: { wire: "openai-compat", api: null, path: null }, features: { samplerEnvelope: "vllm-xargs", antislop: true } },
+      ],
+    },
   });
   const { resolved } = await root.services.connection.resolve({
     reach: "full",
@@ -759,7 +765,7 @@ test("a connection that opted out of detection never reads the model server its 
       credentialId: null,
       baseUrl: BASE_URL,
       model: MODEL,
-      declared: { kind: "generation", features: { detectServer } },
+      declared: { kind: "generation", server: { detectServer } },
     });
   const resolve = async (connectionId: Awaited<ReturnType<typeof create>>["id"]): Promise<Resolved> =>
     (await root.services.connection.resolve({ reach: "full", signal: new AbortController().signal, principal, task: "chat", connectionId })).resolved;

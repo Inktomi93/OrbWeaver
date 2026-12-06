@@ -16,7 +16,7 @@ test("a curated null clears the tools block for the model it names and no other"
       credentialId: null,
       baseUrl: null,
       model,
-      declared: { kind: "generation", features: { detectServer: false } },
+      declared: { kind: "generation", server: { detectServer: false } },
     });
     const { resolved } = await root.services.connection.resolve({
       reach: "full",

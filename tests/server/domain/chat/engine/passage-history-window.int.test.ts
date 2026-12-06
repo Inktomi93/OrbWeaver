@@ -65,7 +65,7 @@ test("a tokenizing connection fits the delivered numeric ledger inside its decla
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: ledgerModel,
-    declared: { kind: "generation", generation: { input: ["text"], context: { window: WINDOW } }, features: { detectServer: false } },
+    declared: { kind: "generation", generation: { input: ["text"], context: { window: WINDOW } }, server: { detectServer: false } },
   });
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });
   const { newest: messages } = await appendedBy(requests, () => h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId }));

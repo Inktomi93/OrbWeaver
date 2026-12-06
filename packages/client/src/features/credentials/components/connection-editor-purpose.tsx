@@ -3,7 +3,7 @@
 // the tier's third row (the background switch) stays with the editor, because it is a
 // plain field rather than a derived reading.
 
-import type { DeclaredCapability, ModelKind } from "@orb/contracts/inference";
+import type { ModelKind } from "@orb/contracts/inference";
 import { Badge } from "@orb/ui/badge";
 import { Check, Icon } from "@orb/ui/icons";
 import { Row, Stack } from "@orb/ui/layout";
@@ -12,7 +12,8 @@ import { Text } from "@orb/ui/text";
 import type { ReactElement, ReactNode } from "react";
 import { useId } from "react";
 import { MutedLine } from "#components";
-import type { ServableRole } from "../lib/connection-editor-model.ts";
+import type { RouteDeclared } from "#lib";
+import type { PurposeNote, ServableRole } from "../lib/connection-editor-model.ts";
 import { KIND_VERDICT_ITEMS, KIND_VERDICT_LABELS } from "../lib/connection-editor-model.ts";
 
 /** The INFERRED-KIND VERDICT — a sentence with an inline change control, never a bare select. A "what is
@@ -25,7 +26,7 @@ export function KindVerdict({
   onChange,
 }: {
   readonly kind: ModelKind;
-  readonly declared: DeclaredCapability | null;
+  readonly declared: RouteDeclared | null;
   readonly busy: boolean;
   readonly onChange: (kind: ModelKind) => void;
 }): ReactElement {
@@ -52,15 +53,15 @@ export function KindVerdict({
 
 /** The Purpose tier's notes (`purposeNotes`): each says what an unstated or guessed fact costs and where to
  *  state it. Nothing renders when the fold has nothing to say. */
-export function PurposeNotes({ notes }: { readonly notes: readonly string[] }): ReactElement | null {
+export function PurposeNotes({ notes }: { readonly notes: readonly PurposeNote[] }): ReactElement | null {
   if (notes.length === 0) {
     return null;
   }
   return (
     <Stack data-slot="connection-purpose-notes" gap="tight">
       {notes.map((note) => (
-        <Text tone="warning" cap="prose" key={note} prose={true} voice="gloss">
-          {note}
+        <Text cap="prose" data-fact={note.fact} key={note.text} prose={true} tone="warning" voice="gloss">
+          {note.text}
         </Text>
       ))}
     </Stack>

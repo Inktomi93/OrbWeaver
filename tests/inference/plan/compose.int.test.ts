@@ -3,17 +3,16 @@
 // each fallback named by the row that required it, or refuses naming what collided.
 // @subject packages/inference/src/plan/compose.ts
 import type { ChatApi, ConflictRowId } from "@orb/contracts/inference";
-import { PROTOCOL_DEFAULT_FEATURES, providerDefSchema, WARNING_CODE } from "@orb/contracts/inference";
+import { COMPOSE_AXES, PROTOCOL_DEFAULT_FEATURES, providerDefSchema, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
-import { cachePolicyContextOf, generationOf, ProviderError, prefillFitFor, presetAxesOf, structuredFitFor } from "@orb/inference";
+import { cachePolicyContextOf, generationOf, ProviderError, prefillFitFor, structuredFitFor } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import fc from "fast-check";
 import type { ComposedTurn, ComposeRefusal } from "#inference/contract/compose.ts";
-import { COMPOSE_AXES } from "#inference/contract/compose.ts";
 import { SCHEMA_REJECTED_DETAIL } from "#inference/contract/errors.ts";
 import { onRoute } from "#inference/contract/resolved.ts";
 import type { ComposeAsk } from "#inference/plan/compose.ts";
-import { CONFLICT_ROWS, composeRefusalError, composeTurn, fallbackWarning, rowMatches, rowsFor } from "#inference/plan/compose.ts";
+import { CONFLICT_ROWS, composeRefusalError, composeTurn, fallbackWarning, presetAxesOf, rowMatches, rowsFor } from "#inference/plan/compose.ts";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../roles/runtime.fixtures.ts";
 import type { PlanRoute } from "./plan.fixtures.ts";
 import { ANSWER_FORMAT, askOf, BUDGET_REASONING, EFFORT_REASONING, FORCED, LOOKUP_TOOL, PREFILL_TURNS, planRoute, ROUTE_LABEL } from "./plan.fixtures.ts";

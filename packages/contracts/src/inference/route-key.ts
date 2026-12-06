@@ -32,6 +32,31 @@ export const routeKeySchema = z.strictObject({
   samplerEnvelope: z.enum(SAMPLER_ENVELOPES).nullable(),
 }) satisfies z.ZodType<RouteKey>;
 
+/** The key a connection states a route's facts under: the registered row's route by wire, api and path. The provider is
+ *  the connection's own row, and the two folded members are left out because a declaration can set them: a key read
+ *  through the fold it feeds would move when its own entry is written, and a detected server would rename it. */
+export type DeclaredRouteKey = Pick<RouteKey, "wire" | "api" | "path">;
+
+export const declaredRouteKeySchema = z.strictObject({
+  wire: wireSchema,
+  api: chatApiSchema.nullable(),
+  path: declaredPathSchema.nullable(),
+}) satisfies z.ZodType<DeclaredRouteKey>;
+
+/** The declared key of one route of the registered row, for one of its apis (`null` on a route with no chat api). */
+export function declaredRouteKeyOf(route: { readonly wire: Wire; readonly path?: DeclaredPath | undefined }, api: ChatApi | null): DeclaredRouteKey {
+  return { wire: route.wire, api, path: route.path ?? null };
+}
+
+export function sameDeclaredRoute(a: DeclaredRouteKey, b: DeclaredRouteKey): boolean {
+  return a.wire === b.wire && a.api === b.api && a.path === b.path;
+}
+
+/** A declared route as prose: its api (or its wire where it names no chat api) and its path. Never parsed back. */
+export function describeDeclaredRoute(route: DeclaredRouteKey): string {
+  return [route.api ?? route.wire, ...(route.path === null ? [] : [route.path])].join(" ");
+}
+
 /** A route as prose, for a message or a log line: the provider, the api (or the wire where the route has no chat api)
  *  and its path. Never parsed back: a reader that needs the route reads the {@link RouteKey}. */
 export function describeRoute(route: RouteKey): string {

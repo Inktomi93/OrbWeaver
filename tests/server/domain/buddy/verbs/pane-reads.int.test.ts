@@ -46,15 +46,19 @@ const PRICING = { inputPerMTok: 3, outputPerMTok: 15 };
 const UNPRICED: Declared = {
   kind: "generation",
   generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: false } },
-  features: { detectServer: false },
+  server: { detectServer: false },
 };
 const PRICED: Declared = {
   kind: "generation",
   generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: false } },
-  features: { detectServer: false, pricing: PRICING },
+  server: { detectServer: false },
+  routes: [
+    { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { pricing: PRICING } },
+    { route: { wire: "openai-compat", api: null, path: null }, features: { pricing: PRICING } },
+  ],
 };
 /** A row of the wrong kind for the buddy's chat task: binding it is a real resolve failure, never "no model". */
-const EMBEDDING: Declared = { kind: "embedding", embedding: { dims: 3 }, features: { detectServer: false } };
+const EMBEDDING: Declared = { kind: "embedding", embedding: { dims: 3 }, server: { detectServer: false } };
 /** A compaction entry's body, as the build path writes one: spend the pane counts among a build's turns. */
 const COMPACTION = {
   kind: "compaction",

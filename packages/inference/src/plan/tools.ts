@@ -11,11 +11,11 @@
 // prefer to avoid; the planner offers the withdrawal and names nothing per wire.
 
 import type { LanguageModelV4ToolChoice } from "@ai-sdk/provider";
-import type { ParallelToolControl, ResolvedWarning } from "@orb/contracts/inference";
+import type { ParallelToolControl, ResolvedWarning, ToolTrait } from "@orb/contracts/inference";
 import { honoursParallelControl, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatTool } from "../contract/chat.ts";
-import type { Candidates, ToolsOption, ToolsProposal, ToolTrait } from "../contract/compose.ts";
+import type { Candidates, ToolsOption, ToolsProposal } from "../contract/compose.ts";
 import { assertNever } from "../contract/errors.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import type { StructuredTarget } from "../contract/structured.ts";

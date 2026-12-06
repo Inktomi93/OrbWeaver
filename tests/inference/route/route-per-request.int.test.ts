@@ -4,18 +4,18 @@
 // sent there fails the case. A pinned connection and a one-route row are never moved; a pin's refusal says whether
 // auto would carry the turn, and a pin that sent with a fallback names the route auto would send it on whole.
 // @subject packages/inference/src/route/select.ts
-import type { ChatApi, ConflictRowId, DeclaredCapability, ProviderId } from "@orb/contracts/inference";
+import type { ChatApi, ConflictRowId, DeclaredCapability, ProviderDefInput, ProviderId } from "@orb/contracts/inference";
 import { declaredCapabilitySchema, providerIdSchema, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
-import { statedIntent } from "@orb/contracts/preset";
 import type { ChatHistoryMessage, ChatRequest, ChatResult, ChatTool, Resolved } from "@orb/inference";
-import { forcesToolRound, generationOf, ProviderError } from "@orb/inference";
+import { forcesToolRound, ProviderError, statedOnConnection } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { openAiResponsesServer, openAiServer } from "@orb/testkit/node/helpers";
 import type { ConflictRow } from "#inference/contract/compose.ts";
 import { CONFLICT_ROWS } from "#inference/plan/compose.ts";
 import { routedChatRequest } from "#inference/route/select.ts";
+import { EFFORT_REASONING, PREFILL_TURNS } from "../plan/plan.fixtures.ts";
 import { createRuntimeRoot, generationCapability, RUNTIME_ENDPOINT, wireConnection } from "../roles/runtime.fixtures.ts";
 
 const REASONING_FORBIDS_TOOLS = requireRow("reasoning-forbids-tools");
@@ -38,7 +38,7 @@ type OfferedApi = (typeof OFFERED_APIS)[number];
 const ENDPOINT_PATH: { readonly [A in OfferedApi]: string } = { "chat-completions": "/chat/completions", responses: "/responses" };
 
 /** A model whose facts come from the curated cells alone: the row states only its kind. */
-const STATED_KIND_ONLY: DeclaredCapability = declaredCapabilitySchema.parse({ kind: "generation", features: { detectServer: false } });
+const STATED_KIND_ONLY: DeclaredCapability = declaredCapabilitySchema.parse({ kind: "generation", server: { detectServer: false } });
 
 const USER_LINE: ChatHistoryMessage = { role: "user", content: [{ type: "text", text: "Look it up." }] };
 const ASSISTANT_OPENING: ChatHistoryMessage = { role: "assistant", content: [{ type: "text", text: "The answer is" }] };
@@ -167,7 +167,7 @@ const VLLM_THINKING: Row = {
       reasoning: { mode: "effort", enabled: true, effortLevels: ["low", "medium", "high"] },
       turns: { assistantPrefill: true, midConversationSystem: false, historySystemRows: false, roleHandlingFloor: "strict", explicitPromptCache: false },
     }),
-    features: { detectServer: false },
+    server: { detectServer: false },
   }),
 };
 
@@ -236,7 +236,7 @@ test("vLLM: a continued thinking turn stays on chat completions with thinking of
 
 test("a continued turn no route of the row can continue goes out on the first route and says the continuation was lost", async () => {
   // A model that takes no prefill: the row's routes all send the trailing row as a plain message.
-  const noPrefill = declaredCapabilitySchema.parse({ ...generationCapability(), features: { detectServer: false } });
+  const noPrefill = declaredCapabilitySchema.parse({ ...generationCapability(), server: { detectServer: false } });
   const lost = await send({ providerId: VLLM, model: "qwen3-32b", declared: noPrefill }, { endsOnAssistant: true }, "chat-completions");
   expect(lost.api).toBe("chat-completions");
   expect(lost.turn.events).toContainEqual(expect.objectContaining({ kind: "warning", code: WARNING_CODE.prefillContinuationLost }));
@@ -246,23 +246,25 @@ test("a continued turn no route of the row can continue goes out on the first ro
 });
 
 test("a turn no offered route carries is refused naming each route and what collided there", async () => {
-  // The row's own declaration says tool calls need reasoning off, so it holds on both of the server's routes.
+  // The row's own declaration says tool calls need reasoning off, so it holds on each of the server's three routes.
   const declared = declaredCapabilitySchema.parse({
     ...generationCapability({
       reasoning: { mode: "effort", enabled: true, effortLevels: ["low", "medium", "high"] },
       tools: { parallel: true, requiresReasoningOff: true },
     }),
-    features: { detectServer: false },
+    server: { detectServer: false },
   });
   const error = await refused({ providerId: VLLM, model: "qwen3-32b", declared }, { tools: [LOOKUP], params: { effort: "high" } });
   expect(error.kind).toBe("uncomposable");
   // Each route is named with the row that collided there, and each route's collision carries its cause for the client.
   expect(error.message).toContain("chat-completions: ");
   expect(error.message).toContain("responses: ");
-  expect(error.message.split(REASONING_FORBIDS_TOOLS.reason).length - 1).toBe(2);
+  expect(error.message).toContain("anthropic-messages: ");
+  expect(error.message.split(REASONING_FORBIDS_TOOLS.reason).length - 1).toBe(3);
   expect(error.violations).toEqual([
     { kind: "no-vehicle", mode: "guided-decoding", cause: "tools-with-reasoning" },
     { kind: "no-vehicle", mode: "guided-decoding", cause: "tools-with-reasoning" },
+    { kind: "no-vehicle", mode: "anthropic-format", cause: "tools-with-reasoning" },
   ]);
 });
 
@@ -296,7 +298,7 @@ test("a pinned turn that gave something up names the route auto would send it on
 });
 
 test("a pinned turn that gave something up names no route when every other route would give it up too", async () => {
-  const declared = declaredCapabilitySchema.parse({ kind: "generation", features: { detectServer: false }, generation: { input: ["text"], tools: null } });
+  const declared = declaredCapabilitySchema.parse({ kind: "generation", server: { detectServer: false }, generation: { input: ["text"], tools: null } });
   const pinned: Row = { providerId: VLLM, model: "qwen3-32b", declared, api: "chat-completions" };
   const withdrawn = await send(pinned, { tools: [LOOKUP] }, "chat-completions");
   // The fallback itself is told; the offer is not, because no route of the row carries the tools.
@@ -305,10 +307,10 @@ test("a pinned turn that gave something up names no route when every other route
 });
 
 test("an auto row whose every route cannot carry the tools sends on its first route without them, and cannot force a round", async () => {
-  const declared = declaredCapabilitySchema.parse({ kind: "generation", features: { detectServer: false }, generation: { input: ["text"], tools: null } });
+  const declared = declaredCapabilitySchema.parse({ kind: "generation", server: { detectServer: false }, generation: { input: ["text"], tools: null } });
   const toolless: Row = { providerId: VLLM, model: "qwen3-32b", declared };
   const withdrawn = await send(toolless, { tools: [LOOKUP] }, "chat-completions");
-  expect(withdrawn.connection.routes?.map((route) => route.api)).toEqual(["chat-completions", "responses"]);
+  expect(withdrawn.connection.routes?.map((route) => route.api)).toEqual(["chat-completions", "responses", "anthropic-messages"]);
   expect(withdrawn.turn.events).toContainEqual(expect.objectContaining({ kind: "warning", code: WARNING_CODE.sdkUnsupportedTool }));
   expect(forcesToolRound(withdrawn.connection, [LOOKUP])).toBe(false);
 });
@@ -330,7 +332,7 @@ test("a pinned turn no route of its row carries says auto would not carry it eit
       reasoning: { mode: "effort", enabled: true, effortLevels: ["low", "medium", "high"] },
       tools: { parallel: true, requiresReasoningOff: true },
     }),
-    features: { detectServer: false },
+    server: { detectServer: false },
   });
   const pinned: Row = { providerId: VLLM, model: "qwen3-32b", declared, api: "chat-completions" };
   const error = await refused(pinned, { tools: [LOOKUP], params: { effort: "high" } });
@@ -368,25 +370,69 @@ test("a one-route row offers no choice, so its turn goes where it went before", 
   expect(recorded.map((request) => reachedApi(request.url))).toEqual(["chat-completions"]);
 });
 
-test("the intent a turn carries is the one the chosen route's model takes, not the row's first route's", async () => {
+test("a value only a later route's model takes rides the turn, which the selector sends to the route that carries it", async () => {
   // `parallelToolCalls` is a control only a model that takes tools states: gpt-6.2-sol takes none on chat completions
-  // and does on Responses, so the first route would strip the value from a turn the selector then sends on Responses.
+  // and does on Responses. Stated over the connection's routes, the value stays, because the Responses route takes it.
   const intent: UserIntent = { advanced: { parallelToolCalls: false } };
-  const intentOn = (connection: Resolved): UserIntent => statedIntent(intent, generationOf(connection));
   const sent = await send(GPT_TOOLS_ON_RESPONSES, {}, "chat-completions");
+  const stated = statedOnConnection(intent, sent.connection);
+  expect(stated).toEqual(intent);
   const asked: ChatRequest = {
     api: "chat-completions",
     connection: sent.connection,
     signal: new AbortController().signal,
-    params: intent,
+    params: stated,
     systemPrompt: { static: "You are a fixture.", dynamic: "" },
     history: [USER_LINE],
     tools: [LOOKUP],
   };
-  expect(intentOn(sent.connection)).toEqual({});
-  const routed = routedChatRequest(asked, undefined, intentOn);
-  expect(routed.api).toBe("responses");
-  expect(routed.params).toEqual(intent);
-  // Control: a turn with no tools stays on the first route, whose own model strips the value.
-  expect(routedChatRequest({ ...asked, tools: undefined }, undefined, intentOn)).toMatchObject({ api: "chat-completions", params: {} });
+  expect(routedChatRequest(asked)).toMatchObject({ api: "responses", params: intent });
+  // Control: a turn with no tools asks nothing of the switch, so nothing is given up and it stays on the first route.
+  expect(routedChatRequest({ ...asked, tools: undefined })).toMatchObject({ api: "chat-completions", params: intent });
+  // A value no route's model takes is gone before any route sees it (D68).
+  expect(statedOnConnection({ minP: 0.1 }, sent.connection)).toEqual({});
+});
+
+/** A server whose plain route continues a trailing row as it is and whose `/beta` route stamps a prefix continue. */
+const PLAIN_THEN_PREFIX: ProviderDefInput = {
+  id: "plain-then-prefix",
+  label: "Plain then prefix",
+  auth: "apiKey",
+  baseUrl: RUNTIME_ENDPOINT,
+  catalog: "url",
+  metered: false,
+  routes: [
+    { wire: "openai-compat", dialect: "openai-compatible", apis: ["chat-completions"], features: { prefill: "none" } },
+    { wire: "openai-compat", dialect: "openai-compatible", apis: ["chat-completions"], path: "/beta", features: { prefill: "prefix-flag" } },
+  ],
+};
+const SEED = "AUTHORED-SEED";
+
+test("a continue that composes whole on the first route except for its seed goes to the route that stamps the seed", async () => {
+  await using root = await createRuntimeRoot();
+  await (await root.internalCallerFor(root.ownerId)).connection.createAdminProvider({ provider: PLAIN_THEN_PREFIX });
+  const connection = await wireConnection(root, {
+    task: "chat",
+    providerId: providerIdSchema.parse(PLAIN_THEN_PREFIX.id),
+    model: "seed-model",
+    api: "auto",
+    capability: generationCapability({ reasoning: EFFORT_REASONING, turns: PREFILL_TURNS }),
+  });
+  const params = statedOnConnection({ reasoningSeed: SEED }, connection);
+  const asked: ChatRequest = {
+    api: "chat-completions",
+    connection,
+    signal: new AbortController().signal,
+    params,
+    prefillReasoning: SEED,
+    systemPrompt: { static: "You are a fixture.", dynamic: "" },
+    history: [USER_LINE, ASSISTANT_OPENING],
+  };
+  // The first route's model takes no seed, but the `/beta` route's does, so the value rides the turn.
+  expect(params).toEqual({ reasoningSeed: SEED });
+  // The plain route continues the row with no fallback and drops only the seed, so the route that stamps it wins.
+  expect(routedChatRequest(asked).connection.route.path).toBe("/beta");
+  // Control: with no seed nothing is given up on the first route, so row order keeps the turn there.
+  const unseeded = { ...asked, params: {}, prefillReasoning: undefined };
+  expect(routedChatRequest(unseeded).connection.route.path).toBeNull();
 });

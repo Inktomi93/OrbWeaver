@@ -7297,7 +7297,6 @@
           "model": "jinaai/jina-clip-v2",
           "api": "auto",
           "declared": null,
-          "extras": null,
           "transport": null,
           "modelCheck": "listed",
           "allowBackground": true,
@@ -7317,7 +7316,6 @@
           "model": "cross-encoder/ettin-reranker-32m-v1",
           "api": "auto",
           "declared": null,
-          "extras": null,
           "transport": null,
           "modelCheck": "listed",
           "allowBackground": true,
@@ -8206,6 +8204,12 @@
                   "thinkingOff": "chat_template_kwargs",
                   "reasoningBudgetField": "thinking_token_budget"
                 }
+              },
+              {
+                "wire": "anthropic-messages",
+                "apis": ["anthropic-messages"],
+                "serves": ["chat", "summarize", "structured", "buddy"],
+                "features": { "prefill": "uncarried" }
               }
             ]
           },
@@ -8226,6 +8230,19 @@
                 "dialect": "openai-compatible",
                 "apis": ["chat-completions"],
                 "features": { "prefill": "none", "structuredMode": "hosted-common", "samplerKeys": { "repetitionPenalty": "repeat_penalty" } }
+              },
+              {
+                "wire": "openai-compat",
+                "dialect": "openai-compatible",
+                "apis": ["responses"],
+                "serves": ["chat", "summarize", "structured", "buddy"],
+                "features": { "structuredCarrier": "none" }
+              },
+              {
+                "wire": "anthropic-messages",
+                "apis": ["anthropic-messages"],
+                "serves": ["chat", "summarize", "structured", "buddy"],
+                "features": { "prefill": "uncarried", "structuredCarrier": "none" }
               }
             ]
           },
@@ -8253,6 +8270,19 @@
                   "samplerKeys": { "repetitionPenalty": "repeat_penalty" },
                   "thinkingOff": "reasoning_effort"
                 }
+              },
+              {
+                "wire": "openai-compat",
+                "dialect": "openai-compatible",
+                "apis": ["responses"],
+                "serves": ["chat", "summarize", "structured", "buddy"],
+                "features": { "structuredMode": "gbnf", "thinkingOff": "reasoning_effort" }
+              },
+              {
+                "wire": "anthropic-messages",
+                "apis": ["anthropic-messages"],
+                "serves": ["chat", "summarize", "structured", "buddy"],
+                "features": { "structuredCarrier": "none" }
               }
             ]
           },
@@ -8287,6 +8317,19 @@
                   "thinkingOff": "chat_template_kwargs",
                   "reasoningBudgetField": "thinking_budget_tokens"
                 }
+              },
+              {
+                "wire": "openai-compat",
+                "dialect": "openai-compatible",
+                "apis": ["responses"],
+                "serves": ["chat", "summarize", "structured", "buddy"],
+                "features": { "structuredMode": "gbnf" }
+              },
+              {
+                "wire": "anthropic-messages",
+                "apis": ["anthropic-messages"],
+                "serves": ["chat", "summarize", "structured", "buddy"],
+                "features": { "structuredCarrier": "none" }
               }
             ]
           },
@@ -8322,6 +8365,19 @@
                   "thinkingOff": "chat_template_kwargs",
                   "reasoningBudgetField": "thinking_budget_tokens"
                 }
+              },
+              {
+                "wire": "openai-compat",
+                "dialect": "openai-compatible",
+                "apis": ["responses"],
+                "serves": ["chat", "summarize", "structured", "buddy"],
+                "features": { "effort": "none", "structuredCarrier": "none" }
+              },
+              {
+                "wire": "anthropic-messages",
+                "apis": ["anthropic-messages"],
+                "serves": ["chat", "summarize", "structured", "buddy"],
+                "features": { "structuredCarrier": "none" }
               }
             ]
           },

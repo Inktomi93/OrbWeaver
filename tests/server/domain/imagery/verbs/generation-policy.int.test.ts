@@ -319,7 +319,11 @@ test("a chat-completions image wire warns of the count and size it dropped, a de
     declared: {
       kind: "generation",
       generation: { context: { window: 32_000 }, output: { modalities: ["text", "image"] } },
-      features: { detectServer: false, images: "chat-modalities" },
+      server: { detectServer: false },
+      routes: [
+        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { images: "chat-modalities" } },
+        { route: { wire: "openai-compat", api: null, path: null }, features: { images: "chat-modalities" } },
+      ],
     },
   });
   await root.services.connection.setBinding({ principal: room.host, task: "generateImage", connectionId: modalities.id });

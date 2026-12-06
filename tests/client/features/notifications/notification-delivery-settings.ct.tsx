@@ -48,7 +48,7 @@ test.beforeAll(async () => {
     // would compact after every read. Same fixture rule as the hatch suite's own tooled row.
     declared: {
       kind: "generation",
-      features: { detectServer: false },
+      server: { detectServer: false },
       generation: { context: { window: 32_000 }, tools: { parallel: false } },
     },
   });

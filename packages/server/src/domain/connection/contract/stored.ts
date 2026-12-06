@@ -6,7 +6,7 @@ import type { userConnections } from "@orb/db";
 import { DomainOperationError } from "@orb/kit/errors";
 import { STORED_CONFIG_UNREADABLE } from "#primitives/stored-config";
 
-const CONNECTION_JSON_FIELDS = ["declared", "extras", "transport", "promptCache"] as const satisfies readonly (keyof UserConnection)[];
+const CONNECTION_JSON_FIELDS = ["declared", "transport", "promptCache"] as const satisfies readonly (keyof UserConnection)[];
 type ConnectionJsonField = (typeof CONNECTION_JSON_FIELDS)[number];
 type ConnectionRow = typeof userConnections.$inferSelect;
 export type StoredConnectionRow = Pick<ConnectionRow, Exclude<keyof ConnectionRow, ConnectionJsonField>> & Record<ConnectionJsonField, string | null>;
@@ -22,7 +22,6 @@ export function parseStoredConnection(row: StoredConnectionRow): UserConnection 
     return userConnectionSchema.parse({
       ...row,
       declared: columnJson(row.declared),
-      extras: columnJson(row.extras),
       transport: columnJson(row.transport),
       promptCache: columnJson(row.promptCache),
     });

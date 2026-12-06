@@ -37,7 +37,7 @@ test("a cleared real embedding binding refuses implicit resolution while its own
     baseUrl: RUNTIME_ENDPOINT,
     key: RUNTIME_KEY,
     allowBackground: true,
-    declared: { kind: "embedding", embedding: { dims: 3, input: ["text"] }, features: { detectServer: false } },
+    declared: { kind: "embedding", embedding: { dims: 3, input: ["text"] }, server: { detectServer: false } },
   });
   const principal = await root.principalFor(root.ownerId);
   await root.services.connection.setBinding({ principal, task: "embed", connectionId: connection.connectionId });
@@ -124,7 +124,7 @@ async function embedWithFirstBatchHeld(count: number): Promise<readonly number[]
     baseUrl: RUNTIME_ENDPOINT,
     key: RUNTIME_KEY,
     allowBackground: true,
-    declared: { kind: "embedding", embedding: { dims: 3, input: ["text"], maxBatchInputs: 1 }, features: { detectServer: false } },
+    declared: { kind: "embedding", embedding: { dims: 3, input: ["text"], maxBatchInputs: 1 }, server: { detectServer: false } },
   });
   await root.settleBackground();
   await root.app.runtime.executor.embed({ signal: new AbortController().signal, connection, input: inputs });

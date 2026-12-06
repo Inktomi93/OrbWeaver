@@ -26,7 +26,7 @@ test("a stored key that no longer decrypts fails a space-moving write instead of
     baseUrl: "http://127.0.0.1:9999/v1",
     model: "fault-encoder",
     allowBackground: true,
-    declared: { kind: "embedding", embedding: { dims: 3 }, features: { detectServer: false } },
+    declared: { kind: "embedding", embedding: { dims: 3 }, server: { detectServer: false } },
   });
   await caller.connection.setBinding({ task: "embed", connectionId: encoder.id });
 

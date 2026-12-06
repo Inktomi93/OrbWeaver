@@ -30,7 +30,7 @@ test("runtime operation capabilities retain stateful chat and concrete embedding
     baseUrl: "http://127.0.0.1:9999/v1",
     model: "owned-encoder",
     allowBackground: true,
-    declared: { kind: "embedding", embedding: { dims: 3 }, features: { detectServer: false, requestTimeoutMs: 4321 } },
+    declared: { kind: "embedding", embedding: { dims: 3 }, server: { detectServer: false, requestTimeoutMs: 4321 } },
   });
   const local = await services.connection.create({
     principal: ownerPrincipal,
@@ -187,7 +187,7 @@ test("an endpoint encoder in the packaged vectors' own space embeds a shipped av
     declared: {
       kind: "embedding",
       embedding: { dims: BUILT_IN_EMBED_DIMS, maxInputTokens: 8192, input: ["text", "image"], ...(dtype === undefined ? {} : { dtype }) },
-      features: { detectServer: false },
+      server: { detectServer: false },
     },
   });
   await root.services.connection.setBinding({ principal: owner, task: "imageEmbed", connectionId: endpoint.id });
@@ -223,7 +223,7 @@ test("an explicit connection id that no longer resolves answers null, while the 
     baseUrl: "http://127.0.0.1:9999/v1",
     model: "owned-encoder",
     allowBackground: true,
-    declared: { kind: "embedding", embedding: { dims: 3 }, features: { detectServer: false } },
+    declared: { kind: "embedding", embedding: { dims: 3 }, server: { detectServer: false } },
   });
   expect(await resolveConnection(owner.userId, "embed", { signal: new AbortController().signal, connectionId: encoder.id })).toMatchObject({
     connectionId: encoder.id,
@@ -247,7 +247,7 @@ test("an explicit connection id whose lookup fails for any reason but an unresol
     baseUrl: "http://127.0.0.1:9999/v1",
     model: "owned-encoder",
     allowBackground: true,
-    declared: { kind: "embedding", embedding: { dims: 3 }, features: { detectServer: false } },
+    declared: { kind: "embedding", embedding: { dims: 3 }, server: { detectServer: false } },
   });
   expect(await resolveConnection(owner.userId, "embed", { signal: new AbortController().signal, connectionId: encoder.id })).toMatchObject({
     connectionId: encoder.id,

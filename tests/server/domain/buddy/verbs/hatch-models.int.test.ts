@@ -29,7 +29,10 @@ async function generationRow(
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 }, ...(options.tools ? { tools: { parallel: false } } : {}) },
-      features: { detectServer: false, ...(options.uncarried === true ? { toolCarriage: "none" } : {}) },
+      server: { detectServer: false },
+      ...(options.uncarried === true
+        ? { routes: [{ route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { toolCarriage: "none" } }] }
+        : {}),
     },
   });
   return row.id;

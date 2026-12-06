@@ -15,14 +15,14 @@ test("a stored declaration the parse refuses is unreadable, a lifted shape inclu
     model: modelIdSchema.parse("openai/gpt-4o-mini"),
   });
   // The control: a current declaration reads back as written.
-  const current = { kind: "generation", features: { concurrency: { summarize: SUMMARIZE_CONCURRENCY_MAX, embed: 3 } } };
+  const current = { kind: "generation", server: { concurrency: { summarize: SUMMARIZE_CONCURRENCY_MAX, embed: 3 } } };
   await db.run(sql`update user_connections set declared = ${JSON.stringify(current)} where id = ${row.id}`);
   expect((await ownerCaller.connection.get({ connectionId: row.id })).declared).toEqual(current);
 
   // Each shape the read once lifted: its migration rewrites it, so a row still holding it is refused, never read lifted.
   const refused = [
-    { kind: "generation", features: { concurrency: { summarize: SUMMARIZE_CONCURRENCY_MAX + 1 } } },
-    { kind: "generation", features: { keyCheckPath: "//evil.example/me" } },
+    { kind: "generation", server: { concurrency: { summarize: SUMMARIZE_CONCURRENCY_MAX + 1 } } },
+    { kind: "generation", server: { keyCheckPath: "//evil.example/me" } },
     { kind: "embedding", embedding: { dims: 768, dimsEstimated: true } },
     { kind: "generation", generation: { output: { maxTokens: { min: 1, max: 4096 }, structured: true, modalities: ["text"] } } },
   ];

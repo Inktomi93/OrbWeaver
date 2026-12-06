@@ -179,7 +179,7 @@ async function buddyWorld(take: () => CorpusProviderCompletion): Promise<BuddyWo
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: false } },
-      features: { detectServer: false },
+      server: { detectServer: false },
     },
   });
   // The hatch judges the model and binds it to the buddy role.
