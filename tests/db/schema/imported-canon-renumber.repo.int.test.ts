@@ -7,7 +7,7 @@ import type { ChatId, IdSource, UserId } from "@orb/kit/ids";
 import { createIdSource, ID_PREFIX } from "@orb/kit/ids";
 import { createSeededIds, FROZEN_AT_MS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
-import { migrationsBefore, ownDb, SHIPPED_MIGRATIONS } from "@orb/testkit/node/composed";
+import { migrationsBefore, migrationsThrough, ownDb } from "@orb/testkit/node/composed";
 import { seedCharacterRow, seedChatRow, seedMessageRow, seedPriorUser } from "@orb/testkit/node/rows";
 import { asc, eq, sql } from "drizzle-orm";
 
@@ -119,6 +119,7 @@ async function sidePlanes(db: Db, room: Room): Promise<Record<string, unknown>> 
 
 test("the migration renumbers launched 0-based rooms, keeps a carried bundle marker and leaves 1-based rooms byte for byte", async () => {
   await using previous = await migrationsBefore(MIGRATION);
+  await using through = await migrationsThrough(MIGRATION);
   using opened = ownDb(await createDb(":memory:"));
   const db = opened.db;
   await runMigrations(db, previous.path);
@@ -133,7 +134,7 @@ test("the migration renumbers launched 0-based rooms, keeps a carried bundle mar
   const localRows = await canonSeqs(db, local.chatId);
   const controlBefore = await capture(db, control);
 
-  await runMigrations(db, SHIPPED_MIGRATIONS);
+  await runMigrations(db, through.path);
 
   expect(await canonSeqs(db, bundle.chatId)).toEqual(bundleRows.map((row) => ({ ...row, seq: row.seq + 1 })));
   expect(await canonSeqs(db, local.chatId)).toEqual(localRows.map((row) => ({ ...row, seq: row.seq + 1 })));
