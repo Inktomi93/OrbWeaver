@@ -20,6 +20,7 @@ import type {
 import {
   bindsThinkingToPrefix,
   EFFORT_LEVELS,
+  maxOutputCoversThinking,
   REASONING_OFF_DEFAULT,
   reasoningOffModeOf,
   reasoningReplayOf,
@@ -43,7 +44,14 @@ import type {
   ReasoningSpelling,
   ReasoningWord,
 } from "../contract/compose.ts";
-import { ANTHROPIC_EFFORTS, EFFORT_OFF, GOOGLE_THINKING_LEVEL, OPENROUTER_BUDGET_KEY, spellingRidesApi } from "../contract/compose.ts";
+import {
+  ANTHROPIC_EFFORTS,
+  EFFORT_OFF,
+  GOOGLE_THINKING_LEVEL,
+  GOOGLE_UNLISTED_THINKING_LEVEL,
+  OPENROUTER_BUDGET_KEY,
+  spellingRidesApi,
+} from "../contract/compose.ts";
 import { ProviderError } from "../contract/errors.ts";
 import type { OutputRoute } from "../contract/funnel.ts";
 import type { ResolvedChatKnobs, ResolvedReasoning } from "../contract/resolve.ts";
@@ -409,6 +417,26 @@ function fitBudgetBeside(budgetTokens: number, sizing: OutputSizing, range: Rang
   return applied;
 }
 
+// At `high` and below a model thinks about as much as at its own default (`docs/law/google-gemini-api-surface.md`,
+// Thinking), so the risk of an empty reply is the model's and not the pick's. Only a pick above it gets the note.
+const CAP_NOTE_ABOVE: EffortLevel = "high";
+
+// A picked effort above `CAP_NOTE_ABOVE` whose thinking room passes the reply cap it shares says so. The pick still rides
+// as chosen; a side-generation call grows its cap to fit and needs no note.
+function noteEffortFillsCap(effort: EffortLevel | undefined, capability: GenerationCapability, sizing: OutputSizing, warnings: ResolvedWarning[]): void {
+  const visible = sizing.visible;
+  if (effort === undefined || visible === undefined || sizing.grows || EFFORT_LEVELS.indexOf(effort) <= EFFORT_LEVELS.indexOf(CAP_NOTE_ABOVE)) {
+    return;
+  }
+  const room = budgetForEffort(effort, capability.reasoning.budgetRange ?? REASONING_ALLOWANCE_RANGE);
+  if (visible < room && maxOutputCoversThinking(capability, { thinkingBudgetAddsToCap: sizing.adds })) {
+    warnings.push({
+      code: WARNING_CODE.effortMayFillOutputCap,
+      message: `effort "${effort}" can think for about ${room} tokens, past the ${visible}-token reply cap its thinking shares: the reply may end empty`,
+    });
+  }
+}
+
 // The off turn: no effort, display or budget rides it, so the model's off spelling (`between-tools` takes no other
 // field) is legal whatever the caller's other knobs said. A model that cannot reason has no off to spell.
 function offReasoning(capability: GenerationCapability, chosen: boolean): ResolvedReasoning {
@@ -448,6 +476,7 @@ export function resolveReasoning(params: UserIntent, capability: GenerationCapab
   }
   // A default effort the model does not list is dropped unannounced (`statesEffort`), so its warning goes nowhere.
   const resolvedEffort = resolveEffort(effort, r.effortLevels, statesEffort(params) ? warnings : []);
+  noteEffortFillsCap(statesEffort(params) ? resolvedEffort : undefined, capability, sizing, warnings);
   return { mode: r.mode, enabled, ...(resolvedEffort !== undefined ? { effort: resolvedEffort } : {}), ...displayPart };
 }
 
@@ -717,9 +746,11 @@ function googleSpelling(args: SpellArgs): Spelled<"google-thinking-config"> {
   if (effort === undefined) {
     return { spelling: spell({ includeThoughts: true }), trait: "on" };
   }
-  const thinkingLevel = GOOGLE_THINKING_LEVEL[effort];
+  const listed = args.generation.reasoning.effortLevels !== undefined;
+  const thinkingLevel = (listed ? GOOGLE_THINKING_LEVEL : GOOGLE_UNLISTED_THINKING_LEVEL)[effort];
   if (thinkingLevel !== effort) {
-    dropEffort(args, `turn effort "${effort}" sent as "${thinkingLevel}": Gemini thinks at minimal | low | medium | high`);
+    const levels = listed ? "minimal | low | medium | high | xhigh" : "low | medium | high on a model whose row lists no levels";
+    dropEffort(args, `turn effort "${effort}" sent as "${thinkingLevel}": Gemini thinks at ${levels}`);
   }
   return { spelling: spell({ includeThoughts: true, thinkingLevel }), trait: "on" };
 }
