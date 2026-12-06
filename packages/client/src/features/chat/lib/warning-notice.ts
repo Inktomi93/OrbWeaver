@@ -43,7 +43,7 @@ import type { ImageDropField, OwnServerFeature } from "@orb/contracts/inference"
 import { IMAGE_DROP_FIELDS, OWN_SERVER_FEATURES } from "@orb/contracts/inference";
 import { groupThousands } from "@orb/kit/strings";
 import type { NotifyNotice } from "#lib";
-import { ANTISLOP_NAME, BUG_REPORT_NAME, CHAT_API_LABELS, MAX_CONTEXT_NAME, OWN_SERVER_OPTIONS_LABEL, SAMPLER_ENVELOPE_NAME } from "#lib";
+import { ANTISLOP_NAME, BUG_REPORT_NAME, CHAT_API_LABELS, MAX_CONTEXT_NAME, MAX_OUTPUT_NAME, OWN_SERVER_OPTIONS_LABEL, SAMPLER_ENVELOPE_NAME } from "#lib";
 import { CHAT_CONTINUE_REPLY_NAME, PINNED_ROUTE_FELL_BACK_TITLE, pinnedRouteFellBackDescription } from "./chat-surface-names.ts";
 import { regexNotAppliedDescription, regexNotAppliedTitle } from "./regex-stop-copy.ts";
 
@@ -412,6 +412,11 @@ function settingsAdjustedNotice(warning: ChatSettingsAdjustedWarning): NotifyNot
         // The figure rides the title, so a grouped notice keeps it.
         title:
           warning.appliedBudget === undefined ? "Your thinking budget was reduced" : `Thinking budget cut to ${groupThousands(warning.appliedBudget)} tokens`,
+      };
+    case "effort_may_fill_output_cap":
+      return {
+        description: `This model's thinking counts toward ${MAX_OUTPUT_NAME}, and at this effort it can use all of them, which leaves the reply empty. Raise ${MAX_OUTPUT_NAME} or pick a lower effort.`,
+        title: "The reply may run out of room",
       };
     case "context_window_clamped":
       return {

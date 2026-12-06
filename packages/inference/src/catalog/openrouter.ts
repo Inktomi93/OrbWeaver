@@ -13,8 +13,10 @@
 import type { ModelCatalogEntry, ModelKind, TokenPricing } from "@orb/contracts/inference";
 import { parseModalities, TOKENS_PER_MTOK } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
+import type { ScheduleOp } from "@orb/kit/time";
 import { z } from "zod";
-import { fetchJson } from "../backends/http/fetch-json.ts";
+import { deadlineSignal } from "../backends/http/abort-flatten.ts";
+import { fetchJson, SERVER_READ_TIMEOUT_MS } from "../backends/http/fetch-json.ts";
 import { NO_PROVIDER_SECRETS } from "../backends/http/sanitize.ts";
 import { MODELS_PATH, TRAILING_SLASH_RE } from "../backends/http/wire-literals.ts";
 import { decodeRows, reportSkipped } from "../backends/wire/list-rows.ts";
@@ -369,4 +371,55 @@ export async function fetchOpenRouterCatalog(args: CatalogFetchArgs): Promise<Mi
   return failed.length === 0
     ? { complete: entries }
     : { partial: entries, reason: failed.map((list) => list.reason).join("; "), missing: failed.map((list) => list.kind) };
+}
+
+// ── the per-model upstream list ──────────────────────────────────────────────────────────────────────
+
+const upstreamSchema = z.looseObject({
+  supported_parameters: z.array(z.string()),
+  supports_tool_choice: z.looseObject({ required: z.boolean(), function: z.boolean(), none: z.boolean() }).nullable().optional(),
+  supports_implicit_caching: z.boolean().nullable().optional(),
+});
+
+const upstreamListSchema = z.looseObject({ data: z.looseObject({ endpoints: z.array(upstreamSchema) }) });
+
+const UPSTREAMS_LABEL = "OpenRouter model endpoints";
+const UPSTREAMS_SEGMENT = "endpoints";
+
+type UpstreamList = NonNullable<ModelCatalogEntry["upstreams"]>;
+type Upstream = UpstreamList["endpoints"][number];
+
+function toUpstream(raw: z.infer<typeof upstreamSchema>): Upstream {
+  const choice = raw.supports_tool_choice;
+  return {
+    supportedParameters: raw.supported_parameters,
+    ...(choice === null || choice === undefined ? {} : { toolChoice: { required: choice.required, named: choice.function, none: choice.none } }),
+    ...(typeof raw.supports_implicit_caching === "boolean" ? { implicitCaching: raw.supports_implicit_caching } : {}),
+  };
+}
+
+interface UpstreamFetchArgs extends CatalogFetchArgs {
+  readonly scheduleTimeout: ScheduleOp;
+}
+
+/** What each upstream serving `model` states for itself: `GET /models/{author}/{slug}/endpoints`, bounded by
+ *  {@link SERVER_READ_TIMEOUT_MS} and the caller's cancel. One upstream the schema cannot read fails the whole list,
+ *  because a fold over the rest would claim what that upstream may refuse. */
+export async function fetchOpenRouterUpstreams(args: UpstreamFetchArgs, model: string): Promise<UpstreamList> {
+  const path = model.split("/").map(encodeURIComponent).join("/");
+  const url = `${args.baseUrl.replace(TRAILING_SLASH_RE, "")}${MODELS_PATH}/${path}/${UPSTREAMS_SEGMENT}`;
+  const deadline = deadlineSignal(args.signal, SERVER_READ_TIMEOUT_MS, args.scheduleTimeout);
+  try {
+    const result = await fetchJson({
+      fetch: args.fetch,
+      url,
+      secrets: NO_PROVIDER_SECRETS,
+      label: UPSTREAMS_LABEL,
+      wire: "openai-compat",
+      signal: deadline.signal,
+    });
+    return { url, endpoints: upstreamListSchema.parse(result.json).data.endpoints.map(toUpstream) };
+  } finally {
+    deadline.dispose();
+  }
 }

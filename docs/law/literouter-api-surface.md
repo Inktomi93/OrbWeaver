@@ -108,6 +108,8 @@ Docs \[/model-naming]
 - Context variants and `:payg` ignore the sliders. Docs \[/chat-optimization, /credits]
 - Probe outranks Docs: with the sliders at their default, a plain id and a `:metered` id do not trim. They answer `200`, `finish_reason: "stop"`, zero usage, and an assistant `content` that is LiteRouter's setup notice (`**Chat memory setup required for this model**`, then a `[LiteRouter]` line naming the dashboard page and the `:full-context`, `:metered:full-context` and `:payg` ids). The notice arrives as the model's reply, not as an error.
 - Probe: the notice fires before the plan check; an ultimate-tier `:metered` id gave the same notice.
+- Probe: the notice's text is fixed apart from the model id. Its first line is `**Chat memory setup required for this model**`. The probe log holds the full text for `gpt-4o-mini`.
+- Probe: a streamed notice is one content chunk, then a `stop` chunk and `[DONE]`, with no usage frame even when `stream_options.include_usage` is sent. Its headers, `id`, `model` and `finish_reason` match a real reply's. Real `:full-context`, `:32k-context`, `:payg` and Claude streams also send no usage frame, so on a stream only the text marks the notice.
 - Probe: a `:free` id trims. A chat of about 5,400 prompt tokens arrived as 940 prompt tokens, and the model no longer saw the first message. `:full-context` and `:32k-context` sent the whole chat (5,366 prompt tokens) and answered from the first message.
 
 ## Server-side prompt changes
@@ -212,4 +214,10 @@ Each line is one live call with an operator key on an ultimate-tier account; val
 {"request":"POST /chat/completions","model":"claude-opus-5.5-cheap:metered:full-context","max_tokens":3,"status":200,"finish_reason":"end_turn","usage":{"prompt_tokens":313,"completion_tokens":43}}
 {"request":"POST /chat/completions","model":"claude-opus-5.5-cheap:metered:full-context","tools":1,"status":200,"finish_reason":"tool_calls"}
 {"request":"POST /chat/completions","model":"claude-opus-5.5-cheap:metered:full-context","stream":true,"include_usage":true,"status":200,"usage_chunk":false,"last_finish_reason":"stop"}
+{"request":"POST /chat/completions","model":"gpt-4o-mini:metered","stream":false,"status":200,"finish_reason":"stop","usage":{"prompt_tokens":0,"completion_tokens":0,"total_tokens":0},"content":"**Chat memory setup required for this model**\n\n[LiteRouter] Please log in to your LiteRouter dashboard, open Model settings > Context trimming (General models tab), set System prompt and Chat history above 1, save, then try again.\nDirect link: https://literouter.com/api_dashboard_optimization.php#memory\n\nThis only applies to model names like `gpt-4o-mini` and `gpt-4o-mini:metered`. If you prefer the full context window without this setup, use `gpt-4o-mini:full-context` (charged a flat amount of credits), `gpt-4o-mini:metered:full-context` (charged per 5,000 input tokens), or `gpt-4o-mini:payg` (charged per token)."}
+{"request":"POST /chat/completions","model":"gpt-4o-mini:metered","stream":true,"include_usage":true,"status":200,"chunks":["role and the whole notice","stop"],"usage_chunk":false}
+{"request":"POST /chat/completions","model":"gpt-4o-mini:metered:full-context","stream":true,"include_usage":true,"status":200,"usage_chunk":false,"every_chunk_usage":null,"last_finish_reason":"stop"}
+{"request":"POST /chat/completions","model":"claude-opus-5.5-cheap:metered","stream":true,"include_usage":true,"status":200,"chunks":["role and the whole notice","stop"],"usage_chunk":false}
+{"request":"POST /chat/completions","model":"deepseek-v4-flash:free","stream":true,"include_usage":true,"status":200,"usage_chunk":true,"usage":{"prompt_tokens":36,"completion_tokens":24}}
+{"request":"POST /chat/completions","model":"ministral-3b-2512:full-context","status":403,"body":{"error":"[LiteRouter] Model 'ministral-3b-2512:full-context' is not available or misspelled"}}
 ```

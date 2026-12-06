@@ -111,9 +111,22 @@ interface AnthropicReasoningSpelling {
 /** The thinking levels `@ai-sdk/google` takes. */
 export type GoogleThinkingLevel = NonNullable<NonNullable<GoogleLanguageModelOptions["thinkingConfig"]>["thinkingLevel"]>;
 
-/** Each effort word as the Google level it sends: the words above `high` send `high`. */
+/** Each effort word as the Google level a model whose row lists its levels is sent: `max` has no Google word and sends
+ *  `xhigh`. The planner drops a level the row does not list before this table is read. */
 export const GOOGLE_THINKING_LEVEL = {
   minimal: "minimal",
+  low: "low",
+  medium: "medium",
+  high: "high",
+  xhigh: "xhigh",
+  max: "xhigh",
+} as const satisfies Readonly<Record<EffortLevel, GoogleThinkingLevel>>;
+
+/** Each effort word as the level a model whose row lists no levels is sent: the nearest of `low`, `medium` and `high`,
+ *  the levels every Gemini model that takes `thinkingLevel` serves. Gemini 4 refuses `minimal`; Gemini 3 and Carbon
+ *  refuse `xhigh`. */
+export const GOOGLE_UNLISTED_THINKING_LEVEL = {
+  minimal: "low",
   low: "low",
   medium: "medium",
   high: "high",

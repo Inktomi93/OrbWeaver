@@ -180,6 +180,7 @@ function adjustmentNamesParamsSetting(adjustment: ChatSettingsAdjustedWarning["a
     case "verbosity_dropped":
     case "reasoning_mandatory_clamp":
     case "reasoning_budget_clamped":
+    case "effort_may_fill_output_cap":
     case "context_window_clamped":
     case "carry_reasoning_downgraded":
     case "provider_compatibility_mode":

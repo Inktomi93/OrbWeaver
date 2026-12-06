@@ -2787,6 +2787,7 @@ function toChatWarning(warning: ResolvedWarning): ChatWarning {
     case "dynamic_context_demoted":
     case "reasoning_mandatory_clamp":
     case "reasoning_budget_clamped":
+    case "effort_may_fill_output_cap":
     case "context_window_clamped":
     case "tool_result_error_dropped":
     case "reasoning_dropped_for_prefill":
