@@ -72,11 +72,13 @@ async function survivingAssetIds(root: ServerTestHarness, ids: readonly AssetId[
   return rows.map((row) => row.id).toSorted();
 }
 
+// Every case starts a real plugin guest on enable, and an upgrade starts a second; each start takes about a second on a
+// quiet box and several under load, so every case carries the slow tag.
 async function rootWithPlugins(): Promise<ServerTestHarness> {
   return await createServerHarness({ pluginSpawn: spawn });
 }
 
-test("an upgrade whose reap is refused still lands the new version enabled and keeps every prior asset", async () => {
+test("an upgrade whose reap is refused still lands the new version enabled and keeps every prior asset", { tags: ["slow"] }, async () => {
   await using root = await rootWithPlugins();
   const caller = await root.principalFor(root.ownerId);
   const { pluginId, held } = await enabledInstall(root, caller);
@@ -89,7 +91,7 @@ test("an upgrade whose reap is refused still lands the new version enabled and k
   expect(await survivingAssetIds(root, held)).toEqual(held.toSorted());
 });
 
-test("an uninstall whose reap is refused still removes the plugin and keeps its assets", async () => {
+test("an uninstall whose reap is refused still removes the plugin and keeps its assets", { tags: ["slow"] }, async () => {
   await using root = await rootWithPlugins();
   const caller = await root.principalFor(root.ownerId);
   const { pluginId, held } = await enabledInstall(root, caller);
@@ -101,7 +103,7 @@ test("an uninstall whose reap is refused still removes the plugin and keeps its 
   expect(await survivingAssetIds(root, held)).toEqual(held.toSorted());
 });
 
-test("with readable settings the same upgrade reaps exactly what the old version dropped", async () => {
+test("with readable settings the same upgrade reaps exactly what the old version dropped", { tags: ["slow"] }, async () => {
   await using root = await rootWithPlugins();
   const caller = await root.principalFor(root.ownerId);
   const { pluginId, held } = await enabledInstall(root, caller);
