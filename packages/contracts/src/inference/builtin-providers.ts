@@ -187,10 +187,6 @@ export const BUILTIN_PROVIDER_ROWS = [
     baseUrl: "https://api.nano-gpt.com/api/v1",
     apis: ["chat-completions"],
     // Embedding and rerank models sit in their own lists beside the models list, which the reader reads as their kinds.
-    // The embeddings route takes image items in `input`, in a form that differs by model and that the docs do not give,
-    // so only a model whose curated row states its `imageItem` embeds an image (`docs/law/nanogpt-api-surface.md`). The
-    // row states no `imageEmbedApi`: every feature here is part of each NanoGPT embedder's generation identity
-    // (Tier-3b-Providers.md §9), so a new one would re-index text-only embedders too.
     serves: ["chat", "summarize", "structured", "embed", "imageEmbed", "rerank", "buddy"],
     features: {
       diagnostics: "openai",
@@ -198,6 +194,9 @@ export const BUILTIN_PROVIDER_ROWS = [
       modelInfoApi: "nanogpt",
       // The Rerank page: `POST /api/v1/rerank` answers `{ results: [{ index, relevance_score }] }`.
       rerankPath: "/rerank",
+      // The embeddings route takes image items in `input`, in a form that differs by model; the docs give none, so
+      // only a model whose curated row states its `imageItem` embeds an image (`docs/law/nanogpt-api-surface.md`).
+      imageEmbedApi: "embedding-items",
       // The chat-completion page spells the Mirostat switch `mirostat_mode`.
       samplerKeys: { mirostatMode: "mirostat_mode" },
       // The models list answers without a key, so the key check reads the personalized list, which answers 200 to

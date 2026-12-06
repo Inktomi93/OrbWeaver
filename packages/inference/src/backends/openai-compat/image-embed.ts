@@ -1,6 +1,5 @@
 // The joint image+text embed task on the openai-compat wire: one plain `POST /v1/embeddings` per input, in the body of
-// the route the server states (`features.imageEmbedApi`), else `embedding-items` for a model whose capability states its
-// `imageItem` (a server feature would join every embedder's generation identity, Tier-3b-Providers.md §9):
+// the route the server states (`features.imageEmbedApi`):
 //   • `vllm-messages`: the chat-style `messages` body (vLLM's documented multimodal embedding request: images cannot
 //     ride the raw `input` path; `add_generation_prompt: true` reproduces the official similarity matrix).
 //   • `embedding-items`: the OpenAI `input` array with one item, in the item form the model's capability states
@@ -162,14 +161,13 @@ export async function runOpenAiCompatImageEmbed(req: ImageEmbedRequest, deps: Im
   if (connection.baseUrl === null) {
     throw new ProviderError({ kind: "invalid", retryable: false, message: `${label}: the connection carries no base URL` });
   }
-  const { embedding } = connection.capability;
-  const { imageItem } = embedding;
-  // The body is the server's stated route, else the items route of a model that states its item form; nothing else is
-  // ever sent a guessed shape.
-  const route = connection.features.imageEmbedApi ?? (imageItem === undefined ? undefined : "embedding-items");
+  // The body is the server's route (`features.imageEmbedApi`); a server that states none is never sent a guessed shape.
+  const route = connection.features.imageEmbedApi;
   if (route === undefined) {
     throw new ProviderError({ kind: "invalid", retryable: false, message: `${label}: this server states no image embedding route` });
   }
+  const { embedding } = connection.capability;
+  const { imageItem } = embedding;
   if (route === "embedding-items" && imageItem === undefined) {
     throw new ProviderError({ kind: "invalid", retryable: false, message: `${label}: this model states no image item form for the embeddings route` });
   }

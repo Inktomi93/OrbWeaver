@@ -141,8 +141,9 @@ const IMAGE_SKIP_REASON_CHECK_LIST = checkList(IMAGE_SKIP_REASONS);
 
 const EMBED_GENERATION_TASK_CHECK_LIST = checkList(EMBEDDING_TASKS);
 
-/** Immutable provenance for one actual encoder geometry. The id is a hash of the complete non-secret
- * resolved configuration, so equal model tags on different endpoints remain distinct generations. */
+/** Provenance for one actual encoder geometry. The id and fingerprint hash the non-secret resolved configuration that
+ * defines the space, so equal model tags on different endpoints remain distinct generations. A row stored while the
+ * fingerprint hashed every resolved feature has its fingerprint rewritten once to the current one; its id stays. */
 export const embedGenerations = sqliteTable(
   "embed_generations",
   {

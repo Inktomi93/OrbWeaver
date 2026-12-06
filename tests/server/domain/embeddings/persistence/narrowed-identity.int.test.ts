@@ -1,0 +1,120 @@
+// A library stored before generation identity narrowed to the space-defining features keeps its vectors: its generation
+// row carries the fingerprint hashed over every resolved feature, and search still serves from it, boot re-indexes
+// nothing and rewrites the row to the narrowed fingerprint. A fingerprint neither identity mints is a moved encoder, and
+// search refuses it as re-indexing.
+// @subject packages/server/src/primitives/embedding-generation/index.ts
+// @subject packages/server/src/domain/embeddings/verbs/stale-generation-owners.ts
+// @subject packages/server/src/domain/search/persistence/space.ts
+
+import { createCharacterSchema } from "@orb/contracts/character";
+import { SEARCH_SPACE_REINDEXING } from "@orb/contracts/search";
+import { characterEmbeddings, embedGenerations, embedGenerationTargets } from "@orb/db";
+import type { EmbedGenerationId, UserId } from "@orb/kit/ids";
+import { expect, test } from "@orb/testkit/node";
+import type { ServerTestHarness } from "@orb/testkit/node/composed";
+import {
+  CORPUS_EMBED_MODEL,
+  CORPUS_EMBEDDING_VECTOR,
+  CORPUS_TEXT_MODEL,
+  createCorpusProviderExecution,
+  createServerHarness,
+  seedCorpusConnections,
+} from "@orb/testkit/node/composed";
+import { and, eq } from "drizzle-orm";
+import { executeAdmitted } from "../../workloads/funding.fixtures.ts";
+
+// The fingerprint the corpus embedder's generation was stored with while the identity hashed every resolved feature,
+// read off the code that minted it.
+const STORED_WITH_WHOLE_FEATURES = "e2e54a81f33a797e355228d19a2950bdbeadc28e3db53535e8b50173b3a88840";
+const INDEX_RUNS = [
+  { kind: "index", params: { source: "all" } },
+  { kind: "memory-backfill", params: {} },
+  { kind: "databank-reindex", params: { scope: { kind: "owner" }, mode: "chunk-embed" } },
+] as const;
+
+/** The owner's embed library, fully promoted, and the generation row it is stored under. */
+async function indexedLibrary(
+  root: ServerTestHarness,
+): Promise<{ readonly ownerId: UserId; readonly generationId: EmbedGenerationId; readonly fingerprint: string }> {
+  const principal = await root.principalFor(root.ownerId);
+  const caller = await root.internalCallerFor(root.ownerId);
+  await seedCorpusConnections(root, principal);
+  await caller.settings.updateUserSettingsSection({ section: "memory", patch: { enabled: true } });
+  await caller.character.create({
+    input: createCharacterSchema.parse({ handle: "ledger-keeper", name: "Ledger keeper", description: "Preserves the orbital ledger." }),
+  });
+  for (const input of INDEX_RUNS) {
+    const job = await caller.workloads.start({ input, mode: "singular" });
+    await executeAdmitted(root, job.id);
+    await expect.poll(async () => (await caller.workloads.get({ id: job.id })).status).toBe("succeeded");
+  }
+  await root.settleBackground();
+  const target = await root.db
+    .select({ generationId: embedGenerationTargets.generationId, fingerprint: embedGenerations.fingerprint })
+    .from(embedGenerationTargets)
+    .innerJoin(embedGenerations, eq(embedGenerations.id, embedGenerationTargets.generationId))
+    .where(and(eq(embedGenerationTargets.ownerId, root.ownerId), eq(embedGenerationTargets.task, "embed")))
+    .get();
+  if (target === undefined) {
+    throw new Error("the index runs stored no embed target");
+  }
+  return { ownerId: root.ownerId, ...target };
+}
+
+function searchOf(root: ServerTestHarness, ownerId: UserId): ReturnType<ServerTestHarness["services"]["search"]["search"]> {
+  return root.services.search.search({
+    signal: new AbortController().signal,
+    ownerId,
+    query: "orbital ledger",
+    over: "entities",
+    scope: { kind: "owner" },
+    topN: 5,
+  });
+}
+
+async function storedVectors(root: ServerTestHarness, generationId: EmbedGenerationId): Promise<number> {
+  return (await root.db.select({ id: characterEmbeddings.id }).from(characterEmbeddings).where(eq(characterEmbeddings.generationId, generationId))).length;
+}
+
+function corpusExecution(): ReturnType<typeof createCorpusProviderExecution>["execute"] {
+  return createCorpusProviderExecution({
+    modelIds: [CORPUS_TEXT_MODEL, CORPUS_EMBED_MODEL],
+    embedding: CORPUS_EMBEDDING_VECTOR,
+    chatText: "",
+    structuredReplies: new Map(),
+    images: [],
+  }).execute;
+}
+
+test("a library stored under the whole-features fingerprint keeps serving search, and boot keeps its vectors and rewrites the row", async () => {
+  await using root = await createServerHarness({ providerFetch: corpusExecution(), startJobs: false });
+  const library = await indexedLibrary(root);
+  // Positive control: the narrowed identity stores another fingerprint, so the plant below changes what the row says.
+  expect(library.fingerprint).not.toBe(STORED_WITH_WHOLE_FEATURES);
+  const vectors = await storedVectors(root, library.generationId);
+  expect(vectors).toBeGreaterThan(0);
+  await root.db.update(embedGenerations).set({ fingerprint: STORED_WITH_WHOLE_FEATURES }).where(eq(embedGenerations.id, library.generationId));
+
+  expect((await searchOf(root, library.ownerId)).hits).not.toEqual([]);
+
+  root.app.detachStaleSpaceReindex();
+  await root.settleBackground();
+  const admin = await root.principalFor(root.ownerId);
+  expect(await root.services.workloads.list({ caller: admin, ownerId: library.ownerId, status: "queued" })).toEqual([]);
+  const after = await root.db
+    .select({ generationId: embedGenerationTargets.generationId, fingerprint: embedGenerations.fingerprint })
+    .from(embedGenerationTargets)
+    .innerJoin(embedGenerations, eq(embedGenerations.id, embedGenerationTargets.generationId))
+    .where(and(eq(embedGenerationTargets.ownerId, library.ownerId), eq(embedGenerationTargets.task, "embed")))
+    .get();
+  expect(after).toEqual({ generationId: library.generationId, fingerprint: library.fingerprint });
+  expect(await storedVectors(root, library.generationId)).toBe(vectors);
+  expect((await searchOf(root, library.ownerId)).hits).not.toEqual([]);
+});
+
+test("a library stored under a fingerprint neither identity mints is a moved encoder, and search refuses it as re-indexing", async () => {
+  await using root = await createServerHarness({ providerFetch: corpusExecution(), startJobs: false });
+  const library = await indexedLibrary(root);
+  await root.db.update(embedGenerations).set({ fingerprint: "moved-encoder" }).where(eq(embedGenerations.id, library.generationId));
+  await expect(searchOf(root, library.ownerId)).rejects.toMatchObject({ code: SEARCH_SPACE_REINDEXING });
+});

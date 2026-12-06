@@ -15,7 +15,7 @@ import {
 } from "@orb/db";
 import type { RowsAffectedStmt } from "@orb/db/query";
 import { batchMany, batchStmt } from "@orb/db/query";
-import type { UserId } from "@orb/kit/ids";
+import type { UserConnectionId, UserId } from "@orb/kit/ids";
 import type { SQL } from "drizzle-orm";
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
 
@@ -72,6 +72,9 @@ export async function readGenerationTargets(db: Db): Promise<
     readonly task: EmbeddingTask;
     readonly via: EmbeddingTask;
     readonly generationId: GenerationReceipt["id"];
+    readonly connectionId: UserConnectionId | null;
+    readonly space: string;
+    readonly fingerprint: string;
     readonly promoted: boolean;
   }[]
 > {
@@ -81,6 +84,9 @@ export async function readGenerationTargets(db: Db): Promise<
       task: embedGenerationTargets.task,
       via: embedGenerations.via,
       generationId: embedGenerationTargets.generationId,
+      connectionId: embedGenerations.connectionId,
+      space: embedGenerations.space,
+      fingerprint: embedGenerations.fingerprint,
     })
     .from(embedGenerationTargets)
     .innerJoin(embedGenerations, eq(embedGenerations.id, embedGenerationTargets.generationId));

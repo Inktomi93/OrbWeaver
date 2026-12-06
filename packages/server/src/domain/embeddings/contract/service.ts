@@ -65,8 +65,8 @@ export interface EmbeddingConnectionSnapshot extends EmbeddingConnectionFacts {
 }
 
 /** The boot scan's answer. `owners` holds every owner with a target that differs from what its binding resolves to now,
- *  or that never finished promoting. `rederived` counts the targets whose stored id differs from the id the current
- *  identity mints for the same binding: the spaces an identity change moved, which a rebuild that merely died does not. */
+ *  or that never finished promoting. `rederived` counts the targets the current identity no longer accepts for the same
+ *  binding: the spaces an identity change moved, which a rebuild that merely died does not. */
 export interface StaleGenerations {
   readonly owners: readonly UserId[];
   readonly rederived: number;
