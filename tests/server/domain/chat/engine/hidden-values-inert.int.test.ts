@@ -3,7 +3,7 @@
 // same wire body, the same room warnings and the same reply row. Every control kind is run on a model that takes
 // none of them, and the three readers that once acted on a hidden value are run on the model that reached them.
 import type { ChatBusEvent } from "@orb/contracts/chat";
-import type { CapabilityOverride, GenerationCapability } from "@orb/contracts/inference";
+import type { ApiFeatures, CapabilityOverride, GenerationCapability } from "@orb/contracts/inference";
 import type { CapabilityKnob, UserIntent } from "@orb/contracts/preset";
 import { DEFAULT_PROMPT_CONFIG, statesKnob } from "@orb/contracts/preset";
 import type { JsonValue } from "@orb/kit/json";
@@ -79,7 +79,7 @@ const HIDDEN: Readonly<Record<CapabilityKnob, UserIntent>> = {
   providerContextCompression: { providerContextCompression: true },
 };
 
-async function bind(h: ChatRoot, generation: Declared, features: Record<string, unknown> = {}): Promise<GenerationCapability> {
+async function bind(h: ChatRoot, generation: Declared, features: ApiFeatures = {}): Promise<GenerationCapability> {
   const connection = await h.root.services.connection.create({
     principal: h.owner,
     providerId: "custom-openai",
@@ -173,7 +173,7 @@ const MANDATORY: Declared = { reasoning: { mode: "effort", enabled: true, mandat
 
 async function mandatoryRun(params: UserIntent): Promise<JsonValue> {
   await using h = await coreHttpRoom([response]);
-  expect(statesKnob(await bind(h, MANDATORY, { effortSpelling: "reasoning_effort" }), "reasoning")).toBe(false);
+  expect(statesKnob(await bind(h, MANDATORY, { effort: "reasoning_effort" }), "reasoning")).toBe(false);
   await adoptPreset(h, params);
   using stack = new DisposableStack();
   const warnings = roomWarnings(h, stack);

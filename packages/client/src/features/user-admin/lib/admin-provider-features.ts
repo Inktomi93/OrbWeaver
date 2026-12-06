@@ -47,6 +47,9 @@ function controlOf(edit: QuirkLeaf["edit"]): FeatureControl {
     case "number":
     case "list":
       return { kind: edit.kind };
+    // A closed set is typed as its members' list; the schema refuses a word outside the set on the leaf it came from.
+    case "set":
+      return { kind: "list" };
   }
 }
 

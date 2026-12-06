@@ -240,6 +240,18 @@ export type SamplerCarriage = (typeof SAMPLER_CARRIAGES)[number];
 export const PARALLEL_TOOL_CONTROLS = ["field", "field-where-honoured", "parallel-only", "none"] as const;
 export type ParallelToolControl = (typeof PARALLEL_TOOL_CONTROLS)[number];
 
+/** The forced tool-choice forms a route can carry to the model: `required` = some tool must be called, `named` = one
+ *  named tool must be, `none` = no tool may be. A form a route does not carry reaches the model as `auto`, so the
+ *  capability states it refused and the turn says so. */
+export const TOOL_CHOICE_FORMS = ["required", "named", "none"] as const;
+export type ToolChoiceForm = (typeof TOOL_CHOICE_FORMS)[number];
+
+/** What of the Messages API's reasoning fields a route hands its model: `budget` = an enabled `thinking` block's
+ *  `budget_tokens`, `off` = a disabled block turns thinking off, `effort` = `output_config.effort`. A server that
+ *  converts the request to its own chat body may drop any of them. */
+export const THINKING_READS = ["budget", "off", "effort"] as const;
+export type ThinkingRead = (typeof THINKING_READS)[number];
+
 /** The route's native schema carrier. `compiled` = the vendor compiles it into a grammar, so its ceilings bind;
  *  `validated` = it rides and is checked against the full schema without a grammar (the agent-sdk `outputFormat`);
  *  `none` = the request has no native carrier. */
@@ -525,6 +537,11 @@ export const apiFeaturesSchema = z
     mergesExtras: z.boolean().optional(),
     /** The route sends the middle-out context-compression plugin. */
     contextCompression: z.boolean().optional(),
+    /** The forced tool-choice forms this route carries ({@link TOOL_CHOICE_FORMS}); absent ⇒ what the server's own
+     *  catalog reader states, else every form. */
+    toolChoiceForms: z.array(z.enum(TOOL_CHOICE_FORMS)).optional(),
+    /** The reasoning fields an `anthropic-thinking` route hands its model ({@link THINKING_READS}); absent ⇒ every one. */
+    thinkingReads: z.array(z.enum(THINKING_READS)).optional(),
     /** Manual extended thinking refuses a forced tool choice on this route. */
     forcedToolRefusedByManualThinking: z.boolean().optional(),
     /** A forced tool choice (`required` or a named tool) holds only on a turn that does not reason: under reasoning the
@@ -610,8 +627,8 @@ const DEFAULTED_ROUTE_FEATURES = [
 type DefaultedRouteFeature = (typeof DEFAULTED_ROUTE_FEATURES)[number];
 
 /** The route features a planner reads whose vocabulary has no "none" member, so `undefined` is the value that states
- *  none (no budget field, no tokenize endpoint, no envelope). The key is still required, so the protocol default names
- *  every one. */
+ *  none (no budget field, no tokenize endpoint, no envelope), or for the two route limits (`toolChoiceForms`,
+ *  `thinkingReads`) that the route narrows nothing. The key is still required, so the protocol default names every one. */
 const NONE_STATING_ROUTE_FEATURES = [
   "reasoningBudgetField",
   "tokenizeApi",
@@ -621,6 +638,8 @@ const NONE_STATING_ROUTE_FEATURES = [
   "samplerAliases",
   "upstreamRouting",
   "images",
+  "toolChoiceForms",
+  "thinkingReads",
 ] as const satisfies readonly (keyof ApiFeatures)[];
 type NoneStatingRouteFeature = (typeof NONE_STATING_ROUTE_FEATURES)[number];
 
@@ -670,6 +689,8 @@ const OPENAI_SHAPED_DEFAULTS = {
   samplerAliases: undefined,
   upstreamRouting: undefined,
   images: undefined,
+  toolChoiceForms: undefined,
+  thinkingReads: undefined,
 } as const satisfies Omit<RouteFeatureDefaults, "prefill" | "samplerCarriage">;
 
 /** The Messages API's own rules, which hold for the vendor and are the fallback for any server speaking it: manual
@@ -789,6 +810,8 @@ export function foldRouteFeatures(api: ChatApi | null, ...layers: readonly (Endp
     samplerAliases: statedOr(folded.samplerAliases, base.samplerAliases),
     upstreamRouting: statedOr(folded.upstreamRouting, base.upstreamRouting),
     images: statedOr(folded.images, base.images),
+    toolChoiceForms: statedOr(folded.toolChoiceForms, base.toolChoiceForms),
+    thinkingReads: statedOr(folded.thinkingReads, base.thinkingReads),
   };
 }
 
