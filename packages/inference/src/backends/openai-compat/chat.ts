@@ -560,7 +560,11 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
           ...(req.reasoningTags !== undefined ? { reasoningTags: req.reasoningTags } : {}),
         };
         // Per attempt: a redial must not inherit the first attempt's words.
-        const tap = chatCompletionsTap({ dialect: connection.dialect, fingerprint: transport.fingerprint, reasoningKeys: connection.features.reasoningKeys });
+        const tap = chatCompletionsTap({
+          handling: transport.deltaHandling,
+          fingerprint: transport.fingerprint,
+          reasoningKeys: connection.features.reasoningKeys,
+        });
         attempt.tap = tap;
         return streamOnce({
           scheduleTimeout: deps.scheduleTimeout,

@@ -132,10 +132,19 @@ test("the backend scope branches on its own wire and api, but never on a dialect
     'export const f = (): boolean => route.dialect === "openrouter";',
     'export const f = (): boolean => route.provider === "anthropic";',
     'export const f = (): boolean => route.model === "deepseek-chat";',
+    'export const f = (): boolean => (["openai"] as readonly Dialect[]).includes(route.dialect);',
+    "declare const KEYED: Record<Dialect, number>;\nexport const f = (): number => KEYED[route.dialect];",
+    'export const f = (): boolean => route.provider.startsWith("plugin:");',
+    "declare const BAG: Record<string, number>;\nexport const f = (): number | undefined => BAG[route.provider];",
   ]) {
     expect(await findings(BACKEND, body), body).toBe(1);
   }
-  for (const body of ['export const f = (): boolean => route.wire === "anthropic-messages";', 'export const f = (): boolean => route.api === "responses";']) {
+  for (const body of [
+    'export const f = (): boolean => route.wire === "anthropic-messages";',
+    'export const f = (): boolean => route.api === "responses";',
+    "declare const OPTIONS_KEY: ProviderId;\ndeclare const BAG: Record<string, number>;\nexport const f = (): number | undefined => BAG[OPTIONS_KEY];",
+    'const ROUTER_KEY = "openrouter" as const;\ndeclare const BAG: Record<string, number>;\nexport const f = (): number | undefined => BAG[ROUTER_KEY];',
+  ]) {
     expect(await findings(BACKEND, body), body).toBe(0);
   }
 });

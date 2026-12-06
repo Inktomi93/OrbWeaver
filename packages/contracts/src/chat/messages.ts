@@ -272,6 +272,7 @@ export const variantProviderMetadataSchema = z.discriminatedUnion("wire", [
       // The Anthropic SDK's own session handle, kept as foreign provenance; never the BFF session row id.
       sdkSessionId: brandedId("AgentSdkSessionId").optional(),
       servedModel: z.string().optional(),
+      raw: unmodelledProviderFactsSchema.optional(),
     })
     .strip(),
   z.object({ wire: z.literal("local-light"), raw: unmodelledProviderFactsSchema.optional() }).strip(),

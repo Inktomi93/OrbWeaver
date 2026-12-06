@@ -15,6 +15,7 @@ import { ProviderError, reasoningPart, toolCallPart } from "@orb/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import type { UserId } from "@orb/kit/ids";
 import type { JsonValue } from "@orb/kit/json";
+import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { AnthropicStreamEvent, RecordedRequest } from "@orb/testkit/node/helpers";
 import {
@@ -442,6 +443,14 @@ test("a thinking block the API dropped for a prefix mismatch is counted on the r
   const clean = await drive({ model: "claude-fable-5-1", reply: (model) => textReply(model, "ok", []), params });
   expect(clean.turn.providerMetadata).toMatchObject({ wire: "anthropic-messages", thinkingDropped: 0 });
   expect(clean.errorLog).toEqual([]);
+});
+
+test("the Messages arm keeps the usage frame once, in its raw usage, and the rest of the bag beside it", async () => {
+  const { turn } = await drive({ model: "claude-fable-5-1", reply: (model) => textReply(model, "ok", []), params: { effort: "high" } });
+  const raw = present(turn.providerMetadata?.wire === "anthropic-messages" ? turn.providerMetadata.raw : undefined);
+  expect(raw.usage).toMatchObject({ ["output_tokens"]: expect.any(Number) });
+  expect(raw.metadata).toMatchObject({ inputTransformations: [] });
+  expect(raw.metadata).not.toHaveProperty("usage");
 });
 
 test("a turn-scoped system cue after a user row reaches the wire with clear_at under its beta", async () => {

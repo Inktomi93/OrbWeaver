@@ -563,6 +563,8 @@ class TurnAccumulator {
   lastCall: { readonly tokens: number; readonly model: string } | null = null;
   /** {@link lastCall} against the window the runtime states for its model; null when either is missing. */
   contextFill: ReportedContextFill | null = null;
+  /** The result frame's usage, whole: what no typed field reads rides the sidecar's `raw`. */
+  resultUsage: object | null = null;
   lastRetryError: SDKAssistantMessageError | undefined;
   /** The code on the runtime's synthetic API-error assistant frame, and the upstream request id it names. */
   assistantError: SDKAssistantMessageError | undefined;
@@ -683,6 +685,7 @@ class TurnAccumulator {
       numTurns: this.numTurns,
       outputCapReached: this.outputCapReached,
       contextFill: this.contextFill,
+      resultUsage: this.resultUsage,
     });
     return {
       reply: structuredReply ?? this.reply.trim(),
@@ -942,6 +945,7 @@ function accumulateTurnTokens(acc: TurnAccumulator, usage: Partial<Narrow<"resul
 
 function accumulateUsage(acc: TurnAccumulator, message: Narrow<"result">): void {
   accumulateTurnTokens(acc, message.usage);
+  acc.resultUsage = message.usage;
   // The fill is the last call's own usage: `modelUsage` sums the session on a resumed turn, so only its window is read.
   const window = acc.lastCall === null ? undefined : message.modelUsage[acc.lastCall.model]?.contextWindow;
   acc.contextFill = acc.lastCall === null || window === undefined || window <= 0 ? null : { used: acc.lastCall.tokens, window };

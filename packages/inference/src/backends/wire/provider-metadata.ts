@@ -5,7 +5,8 @@
 //
 // ONE BUILDER PER WIRE ({@link WIRE_BUILDERS}), keyed by the route's wire and never by its provider: two servers on one
 // wire report into the same arm, and a field one of them never sends is simply absent. Each arm keeps what no field
-// models in `raw` (the vendor bag and the raw usage frame, whole), so a local server's report is kept like a hosted one.
+// models in `raw` (the vendor bag and the raw usage frame), so a local server's report is kept like a hosted one. A bag
+// member the record already stores elsewhere is left out of `raw`, never stored twice.
 //
 // ADMISSION RULE for a typed field, restated from the union's header: only what the normalized core cannot carry. Cache
 // read and write totals, the `gen-…` handle and the turn cost are `message_variants` COLUMNS.
@@ -17,10 +18,11 @@
 //   • anthropic-messages → `{ usage: <RAW snake_cased usage>, inputTransformations, … }` (`AnthropicMessageMetadata`).
 //     `usage` is a loose object, so the ephemeral TTL split is read here by its wire spelling.
 //   • agent-sdk → no SDK bag at all: the runner accumulates typed frames, so that arm is built from a typed input
-//     (`agentSdkVariantMetadata`).
+//     (`agentSdkVariantMetadata`), with the result frame's usage in `raw`.
 // A turn whose wire reported no bag and no usage contributes NO sidecar: absence, never an empty arm.
 
 import type { AnthropicMessageMetadata } from "@ai-sdk/anthropic";
+import type { GoogleProviderMetadata } from "@ai-sdk/google";
 import type { VariantProviderMetadata, WireProviderMetadata } from "@orb/contracts/chat";
 import type { Wire } from "@orb/contracts/inference";
 import type { JsonValue } from "@orb/kit/json";
@@ -92,46 +94,72 @@ interface WireReport {
   readonly usage: unknown;
 }
 
+/** The `raw` member every wire arm declares (the `unknown` arm's is the old sidecar instead). */
+type RawFacts = NonNullable<WireProviderMetadata<Wire>["raw"]>;
+
 /** A reported value as the stored JSON it becomes: the SDK's JSON types allow an `undefined` property, which the column
  *  never holds, so the value goes through the same serialisation the column does. */
 function storedJson(value: unknown): JsonValue | undefined {
   return has(value) ? parseJsonText(JSON.stringify(value)) : undefined;
 }
 
-/** What the wire reported that no field of its arm models, kept whole; absent when it reported nothing. */
-function rawOf(report: WireReport): { readonly raw?: { readonly metadata?: JsonValue; readonly usage?: JsonValue } } {
-  const metadata = storedJson(report.bag);
-  const usage = storedJson(report.usage);
-  return metadata === undefined && usage === undefined
-    ? {}
-    : { raw: { ...(metadata === undefined ? {} : { metadata }), ...(usage === undefined ? {} : { usage }) } };
+/** The bag without the members the record already stores elsewhere, or `undefined` when nothing is left. */
+function unstoredBag(bag: unknown, storedElsewhere: readonly string[]): JsonValue | undefined {
+  if (typeof bag !== "object" || bag === null || Array.isArray(bag)) {
+    return storedJson(bag);
+  }
+  const kept = Object.entries(bag).filter(([key]) => !storedElsewhere.includes(key));
+  return kept.length === 0 ? undefined : storedJson(Object.fromEntries(kept));
 }
 
+/** What the wire reported that no field of its arm models, kept whole except the bag members named in
+ *  `storedElsewhere`; `undefined` when the wire reported nothing else. */
+function rawOf(report: WireReport, storedElsewhere: readonly string[]): RawFacts | undefined {
+  const metadata = unstoredBag(report.bag, storedElsewhere);
+  const usage = storedJson(report.usage);
+  return metadata === undefined && usage === undefined ? undefined : { metadata, usage };
+}
+
+// The bag members each wire's record already holds: the Messages and Google bags repeat the raw usage frame that
+// `raw.usage` keeps. A router's replayable details ride its parts, never the finish bag read here.
+const MESSAGES_STORED_ELSEWHERE = ["usage"] as const satisfies readonly (keyof AnthropicMessageMetadata)[];
+const GOOGLE_STORED_ELSEWHERE = ["usageMetadata"] as const satisfies readonly (keyof GoogleProviderMetadata)[];
+
+// Each builder spells its arm as one literal against its declared return type, so a member the arm does not declare
+// (and its parse would strip) fails `tsc`.
 function openAiCompatArm(report: WireReport): WireProviderMetadata<"openai-compat"> {
   const parsed = openRouterBagSchema.safeParse(report.bag);
-  const upstreamProvider = parsed.success ? parsed.data.provider : undefined;
   const usage = upstreamCostSchema.safeParse(report.usage);
-  const upstreamCost = usage.success ? usage.data.cost_details?.upstream_inference_cost : undefined;
   return {
     wire: "openai-compat",
-    ...(has(upstreamProvider) ? { upstreamProvider } : {}),
-    ...(has(upstreamCost) ? { upstreamCost } : {}),
-    ...rawOf(report),
+    upstreamProvider: (parsed.success ? parsed.data.provider : undefined) ?? undefined,
+    upstreamCost: (usage.success ? usage.data.cost_details?.upstream_inference_cost : undefined) ?? undefined,
+    raw: rawOf(report, []),
   };
 }
 
 function messagesArm(report: WireReport): WireProviderMetadata<"anthropic-messages"> {
   const parsed = anthropicBagSchema.safeParse(report.bag);
-  const fiveMinute = parsed.success ? parsed.data.usage?.cache_creation?.ephemeral_5m_input_tokens : undefined;
-  const oneHour = parsed.success ? parsed.data.usage?.cache_creation?.ephemeral_1h_input_tokens : undefined;
-  const dropped = prefixBindingDropsOf(report.bag);
+  const cacheCreation = parsed.success ? parsed.data.usage?.cache_creation : undefined;
   return {
     wire: "anthropic-messages",
-    ...(has(fiveMinute) ? { cacheCreation5mTokens: fiveMinute } : {}),
-    ...(has(oneHour) ? { cacheCreation1hTokens: oneHour } : {}),
-    ...(has(dropped) ? { thinkingDropped: dropped.length } : {}),
-    ...rawOf(report),
+    cacheCreation5mTokens: cacheCreation?.ephemeral_5m_input_tokens ?? undefined,
+    cacheCreation1hTokens: cacheCreation?.ephemeral_1h_input_tokens ?? undefined,
+    thinkingDropped: prefixBindingDropsOf(report.bag)?.length,
+    raw: rawOf(report, MESSAGES_STORED_ELSEWHERE),
   };
+}
+
+function googleArm(report: WireReport): WireProviderMetadata<"google-generative-ai"> {
+  return { wire: "google-generative-ai", raw: rawOf(report, GOOGLE_STORED_ELSEWHERE) };
+}
+
+function agentSdkArm(report: WireReport): WireProviderMetadata<"agent-sdk"> {
+  return { wire: "agent-sdk", raw: rawOf(report, []) };
+}
+
+function localLightArm(report: WireReport): WireProviderMetadata<"local-light"> {
+  return { wire: "local-light", raw: rawOf(report, []) };
 }
 
 /** The arm each wire's report becomes. Total over {@link Wire}, and each builder returns its own wire's arm, so a wire
@@ -139,9 +167,9 @@ function messagesArm(report: WireReport): WireProviderMetadata<"anthropic-messag
 const WIRE_BUILDERS: { readonly [W in Wire]: (report: WireReport) => WireProviderMetadata<W> } = {
   "openai-compat": openAiCompatArm,
   "anthropic-messages": messagesArm,
-  "google-generative-ai": (report) => ({ wire: "google-generative-ai", ...rawOf(report) }),
-  "agent-sdk": (report) => ({ wire: "agent-sdk", ...rawOf(report) }),
-  "local-light": (report) => ({ wire: "local-light", ...rawOf(report) }),
+  "google-generative-ai": googleArm,
+  "agent-sdk": agentSdkArm,
+  "local-light": localLightArm,
 };
 
 /**
@@ -165,17 +193,19 @@ export function systemFingerprintOf(bag: unknown): string | null {
 
 /** The agent-sdk turn's sidecar arm, built from the runner's typed receipts: the wire has no SDK bag to narrow. */
 export function agentSdkVariantMetadata(facts: AgentSdkTurnFacts): WireProviderMetadata<"agent-sdk"> {
+  const usage = storedJson(facts.resultUsage);
   return {
     wire: "agent-sdk",
-    ...(has(facts.cacheCreation5mTokens) ? { cacheCreation5mTokens: facts.cacheCreation5mTokens } : {}),
-    ...(has(facts.cacheCreation1hTokens) ? { cacheCreation1hTokens: facts.cacheCreation1hTokens } : {}),
-    ...(facts.webSearchRequests > 0 ? { webSearchRequests: facts.webSearchRequests } : {}),
-    ...(has(facts.warmSpareClaimed) ? { warmSpareClaimed: facts.warmSpareClaimed } : {}),
-    ...(has(facts.durationApiMs) ? { durationApiMs: facts.durationApiMs } : {}),
-    ...(facts.numTurns > 0 ? { numTurns: facts.numTurns } : {}),
-    ...(facts.outputCapReached ? { outputCapReached: true } : {}),
-    ...(has(facts.contextFill) ? { contextFill: facts.contextFill } : {}),
-    ...(has(facts.sdkSessionId) ? { sdkSessionId: facts.sdkSessionId } : {}),
-    ...(has(facts.servedModel) ? { servedModel: facts.servedModel } : {}),
+    cacheCreation5mTokens: facts.cacheCreation5mTokens ?? undefined,
+    cacheCreation1hTokens: facts.cacheCreation1hTokens ?? undefined,
+    webSearchRequests: facts.webSearchRequests > 0 ? facts.webSearchRequests : undefined,
+    warmSpareClaimed: facts.warmSpareClaimed ?? undefined,
+    durationApiMs: facts.durationApiMs ?? undefined,
+    numTurns: facts.numTurns > 0 ? facts.numTurns : undefined,
+    outputCapReached: facts.outputCapReached ? true : undefined,
+    contextFill: facts.contextFill ?? undefined,
+    sdkSessionId: facts.sdkSessionId ?? undefined,
+    servedModel: facts.servedModel ?? undefined,
+    raw: usage === undefined ? undefined : { usage },
   };
 }

@@ -20,6 +20,19 @@ import { anthropicTextReply } from "@orb/testkit/node/helpers";
 
 const REPLY = "The lamp is lit.";
 const TRACE_HEADER = "x-amzn-trace-id";
+const GOOGLE_STREAM_PATH = ":streamGenerateContent";
+
+/** One streamed Google reply; the corpus answers every other request. */
+function googleStream(): Response {
+  const frames = [
+    { candidates: [{ content: { role: "model", parts: [{ text: REPLY }] } }] },
+    {
+      candidates: [{ content: { role: "model", parts: [] }, finishReason: "STOP" }],
+      usageMetadata: { promptTokenCount: 9, candidatesTokenCount: 3, totalTokenCount: 12 },
+    },
+  ];
+  return new Response(frames.map((frame) => `data: ${JSON.stringify(frame)}\n\n`).join(""), { headers: { "content-type": "text/event-stream" } });
+}
 
 interface WireCase {
   readonly name: string;
@@ -44,6 +57,13 @@ const CASES: readonly WireCase[] = [
     model: "anthropic/claude-opus-5",
     sent: { "x-request-id": "req_9f2c", [TRACE_HEADER]: "Root=1-trace" },
     kept: { "x-request-id": "req_9f2c" },
+  },
+  {
+    name: "the Google wire keeps the x-request-id header",
+    providerId: providerIdSchema.parse("google"),
+    model: "gemini-3-flash",
+    sent: { "x-request-id": "req_g7", [TRACE_HEADER]: "Root=1-trace" },
+    kept: { "x-request-id": "req_g7" },
   },
 ];
 
@@ -70,7 +90,9 @@ for (const wire of CASES) {
       memoryEnabled: false,
       server: { secretBoxKey: SECRET_BOX_TEST_KEY, networkExecution: { resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) } },
       providerFetch: async (input, init) => {
-        const reply = await provider.execute(new Request(input, init));
+        const request = new Request(input, init);
+        const reply =
+          request.method === "POST" && new URL(request.url).pathname.endsWith(GOOGLE_STREAM_PATH) ? googleStream() : await provider.execute(request);
         const headers = new Headers(reply.headers);
         for (const [name, value] of Object.entries(sent)) {
           headers.set(name, value);

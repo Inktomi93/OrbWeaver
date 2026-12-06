@@ -4,7 +4,7 @@
 // loop: the continue sends the cut reply back as history and the room ends with one message whose body is the cut
 // text followed by the continuation, carrying the undo snapshot.
 import { builtinProvider, modelIdSchema } from "@orb/contracts/inference";
-import { appendedBy, makePromptConfig, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
+import { appendedBy, finiteReplies, makePromptConfig, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import {
   CORPUS_EMBEDDING_VECTOR,
@@ -51,7 +51,7 @@ test("a length-cut Google reply continued by the continue turn lands as one exte
     images: [],
     structuredReplies: CORPUS_STRUCTURED_REPLIES,
   });
-  const replies = [googleFrames(CUT_TEXT, "MAX_TOKENS"), googleFrames(CONTINUATION, "STOP")];
+  using replies = finiteReplies("Google stream", [googleFrames(CUT_TEXT, "MAX_TOKENS"), googleFrames(CONTINUATION, "STOP")]);
   const bodies: string[] = [];
   await using h = await createChatRoot({
     promptConfig: makePromptConfig({ params: { effort: "low" } }),
@@ -61,11 +61,7 @@ test("a length-cut Google reply continued by the continue turn lands as one exte
       const request = new Request(input, init);
       if (request.method === "POST" && new URL(request.url).pathname.endsWith(GOOGLE_STREAM_PATH)) {
         bodies.push(await request.text());
-        const reply = replies.shift();
-        if (reply === undefined) {
-          throw new Error("the Google stream was asked for more replies than the case scripts");
-        }
-        return new Response(reply, { headers: { "content-type": "text/event-stream" } });
+        return new Response(replies.take(), { headers: { "content-type": "text/event-stream" } });
       }
       return await physical.execute(request);
     },

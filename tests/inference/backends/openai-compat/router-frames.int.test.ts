@@ -114,6 +114,8 @@ test("streamed reasoning_details merge into one entry on the reasoning part, as 
   expect(turn.reasoningParts?.map((part) => part.meta?.openrouter?.reasoningDetails)).toEqual([
     [{ type: "reasoning.text", text: "Weighing.", format: "anthropic-claude-v1", signature: "sig-1" }],
   ]);
+  // The details live on the reasoning part, so the sidecar's raw bag does not keep a second copy.
+  expect(turn.providerMetadata).toEqual({ wire: "openai-compat", raw: { usage: PLAIN_USAGE } });
 });
 
 test("details with no reasoning text (an encrypted block) still land on a reasoning part, so they replay", async () => {
@@ -136,7 +138,12 @@ test("the router's usage accounting is the measured cost, and its upstream vendo
   const { turn } = await turnOn(ROUTER, chatSse([{ content: "Done." }], usage, "Anthropic"));
   expect(turn.usage.costUsd).toBe(0.001);
   expect(turn.usage.costProvenance).toBe("measured");
-  expect(turn.providerMetadata).toMatchObject({ wire: "openai-compat", upstreamProvider: "Anthropic", upstreamCost: 0.0009 });
+  expect(turn.providerMetadata).toEqual({
+    wire: "openai-compat",
+    upstreamProvider: "Anthropic",
+    upstreamCost: 0.0009,
+    raw: { metadata: { provider: "Anthropic" }, usage },
+  });
 });
 
 test("a replay drops an unsigned text detail of a signing format and keeps the signed one", async () => {

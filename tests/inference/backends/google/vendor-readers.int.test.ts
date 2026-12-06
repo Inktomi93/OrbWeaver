@@ -3,6 +3,7 @@
 // What the Google wire reports that no field models is kept, not dropped: `usageMetadata.serviceTier` has no typed
 // field, so the Google arm keeps the usage frame whole in its `raw` bag. The token counts read from the SAME frame
 // prove it was on the wire and folded.
+import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { googleChatTurn } from "./chat-stream.fixtures.ts";
 
@@ -22,6 +23,9 @@ test("a Google turn that reports a service tier keeps it in its arm's raw usage"
   expect(turn.usage.tokensIn).toBe(9);
   expect(turn.usage.tokensOut).toBe(3);
   expect(turn.providerMetadata).toMatchObject({ wire: "google-generative-ai", raw: { usage: { serviceTier: "standard" } } });
+  // The bag repeats the usage frame; the arm keeps it once.
+  const raw = present(turn.providerMetadata?.wire === "google-generative-ai" ? turn.providerMetadata.raw : undefined);
+  expect(raw.metadata).not.toHaveProperty("usageMetadata");
 });
 
 const MAX_TOKENS_FINISH_FRAME = {

@@ -12,7 +12,10 @@
 // keyed read or a registry lookup by wire is the wire's own fact.
 // Scope `backend` (`packages/inference/src/backends/`) is one wire per folder and picks each api's runner, so a wire or
 // an api comparison stays legal there; a dialect, provider id or model name never decides a body, a threshold, a
-// metadata reader or an error class.
+// metadata reader or an error class, whether by a comparison, a membership test, a string probe or a keyed read. The one
+// keyed dialect read is {@link TRANSPORT_TABLE}: the dialect names the SDK package a call is built with, and that table
+// holds each package's factories and the facts that differ by package (its options key, its body shape, where it
+// reads the fingerprint). Any other dialect fact is a route feature.
 
 import type { RuleVisitor } from "@eslint/core";
 import type { TSESTree } from "@typescript-eslint/utils";
@@ -61,6 +64,10 @@ const PROTOCOL_TABLES: ReadonlySet<string> = new Set([
 
 const EQUALITY = new Set(["===", "!==", "==", "!="]);
 const MEMBERSHIP_READS = new Set(["includes", "indexOf", "lastIndexOf", "has"]);
+/** The string methods that branch an open id on its spelling (`providerId.startsWith("plugin:")`). */
+const STRING_PROBES = new Set(["startsWith", "endsWith", "includes", "match", "search"]);
+/** The backend scope's one sanctioned keyed dialect read: the SDK transport table, at its one declaring file. */
+const TRANSPORT_TABLE = { name: "TRANSPORTS", file: "/packages/inference/src/backends/openai-compat/model.ts" } as const;
 
 interface AxisType {
   readonly axis: Axis;
@@ -105,6 +112,7 @@ export const routeIdentityRule: OrbRule = {
     const scope = scopeOf(context.options);
     const refused = SCOPE_AXES[scope];
     const planner = scope === "planner";
+    const backend = scope === "backend";
     const { program, checker, esTreeNodeToTSNodeMap: toTs } = requireTypeServices(context);
     const types = axisTypes(program, checker);
     const target = (symbol: ts.Symbol): ts.Symbol =>
@@ -199,6 +207,14 @@ export const routeIdentityRule: OrbRule = {
       }
       return rightAxis !== undefined && (!rightAxis.literal || isConstant(left));
     };
+    const isTransportTable = (node: TSESTree.Node): boolean => {
+      const symbol = node.type === AST_NODE_TYPES.Identifier ? checker.getSymbolAtLocation(toTs.get(node)) : undefined;
+      const table = symbol === undefined ? undefined : target(symbol);
+      const declared = table?.valueDeclaration;
+      return (
+        table?.name === TRANSPORT_TABLE.name && declared !== undefined && declared.getSourceFile().fileName.replaceAll("\\", "/").endsWith(TRANSPORT_TABLE.file)
+      );
+    };
     const nullish = (node: TSESTree.Node): boolean => isNullish(checker.getTypeAtLocation(toTs.get(node)));
     const report = (node: TSESTree.Node, message = MESSAGE): void => context.report({ node, message });
     const tableKeyed = (node: TSESTree.TypeNode): boolean => {
@@ -221,14 +237,39 @@ export const routeIdentityRule: OrbRule = {
       CallExpression: (node: TSESTree.CallExpression): void => {
         const [probe] = node.arguments;
         const name = staticMemberName(node.callee);
-        if (planner && probe !== undefined && probe.type !== AST_NODE_TYPES.SpreadElement && typeof name === "string" && MEMBERSHIP_READS.has(name)) {
-          const found = refusedAxis(probe);
-          if (found !== undefined && !found.literal) {
-            report(node);
-          }
+        if (typeof name !== "string") {
+          return;
+        }
+        if (
+          (planner || backend) &&
+          probe !== undefined &&
+          probe.type !== AST_NODE_TYPES.SpreadElement &&
+          MEMBERSHIP_READS.has(name) &&
+          refusedAxis(probe)?.literal === false
+        ) {
+          report(node);
+          return;
+        }
+        // An open id probed by its spelling is a branch on that id, whatever the probe argument is.
+        if (node.callee.type === AST_NODE_TYPES.MemberExpression && STRING_PROBES.has(name) && refusedAxis(node.callee.object)?.literal === true) {
+          report(node);
         }
       },
     };
+    if (backend) {
+      return {
+        ...visitor,
+        // A vendor bag read under one fixed key (`metadata[PROVIDER_OPTIONS_KEY.anthropic]`, a single literal type) names no
+        // route; only a key the route supplies branches on it.
+        MemberExpression: (node: TSESTree.MemberExpression): void => {
+          const found = node.computed ? refusedAxis(node.property) : undefined;
+          const fixedKey = checker.getTypeAtLocation(toTs.get(node.property)).isStringLiteral() || (found?.literal === true && isConstant(node.property));
+          if (found !== undefined && !fixedKey && !isTransportTable(node.object)) {
+            report(node);
+          }
+        },
+      };
+    }
     if (!planner) {
       return visitor;
     }

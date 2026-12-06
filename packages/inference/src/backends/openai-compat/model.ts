@@ -36,6 +36,8 @@ import { captureOf, wrapFetch } from "../v4/fetch.ts";
 import { upstreamEchoOf } from "../wire/upstream-echo.ts";
 import { applyRowExtras, ownedBodyKeysOf, shapeOutboundBody } from "./body.ts";
 import { fromOllamaChat, ollamaNativeFetch, toOllamaChat } from "./ollama-native.ts";
+import type { ChatDeltaHandling } from "./raw-tap.ts";
+import { COMPATIBLE_DELTA_HANDLING, OPENAI_DELTA_HANDLING, ROUTER_DELTA_HANDLING } from "./raw-tap.ts";
 import { responsesFrameStream } from "./responses-dialect.ts";
 import { routerFramesMiddleware } from "./router-frames.ts";
 import { systemFingerprintExtractor } from "./system-fingerprint.ts";
@@ -112,9 +114,9 @@ export function sdkKeyOf(connection: Pick<Resolved, "providerId" | "dialect">): 
 
 /** What the route's transport package decides beyond its models: which option builder writes a chat turn, and where
  *  the vendor fingerprint is read. */
-export function transportFactsOf(connection: Pick<Resolved, "dialect">): Pick<Transport, "chatOptions" | "fingerprint"> {
-  const { chatOptions, fingerprint } = TRANSPORTS[connection.dialect];
-  return { chatOptions, fingerprint };
+export function transportFactsOf(connection: Pick<Resolved, "dialect">): Pick<Transport, "chatOptions" | "fingerprint" | "deltaHandling"> {
+  const { chatOptions, fingerprint, deltaHandling } = TRANSPORTS[connection.dialect];
+  return { chatOptions, fingerprint, deltaHandling };
 }
 
 /** The row's base URL, which the resolve guarantees for an HTTP wire; a `null` here is an operator error. */
@@ -142,6 +144,8 @@ interface Transport {
   /** `raw-chunk`: the package's chunk schema models no `system_fingerprint`, so the raw tap reads it. `extractor`: the
    *  compatible package's metadata hook files it. */
   readonly fingerprint: "raw-chunk" | "extractor";
+  /** What the package's chat chunk schema does with each delta key, for the raw tap's witness. */
+  readonly deltaHandling: ChatDeltaHandling;
 }
 
 function openAiCompatibleProvider(call: ModelCall): ReturnType<typeof createOpenAICompatible> {
@@ -338,15 +342,24 @@ const COMPATIBLE_TRANSPORT: Transport = {
   sdkKey: providerOptionsKey,
   chatOptions: "compatible",
   fingerprint: "extractor",
+  deltaHandling: COMPATIBLE_DELTA_HANDLING,
 };
 
 const TRANSPORTS: Record<Dialect, Transport> = {
   // Chat is the vendor's own model; embeddings and images keep the compatible package, whose permissive body the
   // `images-api` and embeddings routes already speak.
-  openai: { ...COMPATIBLE_TRANSPORT, language: openAiChatModel, sdkKey: () => PROVIDER_OPTIONS_KEY.openai, chatOptions: "openai", fingerprint: "raw-chunk" },
+  openai: {
+    ...COMPATIBLE_TRANSPORT,
+    language: openAiChatModel,
+    sdkKey: () => PROVIDER_OPTIONS_KEY.openai,
+    chatOptions: "openai",
+    fingerprint: "raw-chunk",
+    deltaHandling: OPENAI_DELTA_HANDLING,
+  },
   "openai-compatible": COMPATIBLE_TRANSPORT,
   openrouter: {
     ...COMPATIBLE_TRANSPORT,
+    deltaHandling: ROUTER_DELTA_HANDLING,
     language: (call) =>
       wrapLanguageModel({
         model: routerProvider(call, true).chatModel(call.connection.model),
