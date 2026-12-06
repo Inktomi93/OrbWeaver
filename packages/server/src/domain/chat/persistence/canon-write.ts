@@ -696,7 +696,8 @@ export function freezeVariantContentStatement(
  *  phase survives equal projected bodies. The economics/snapshot
  *  columns are untouched so a restore is reversible by its twin — but the freeze provenance is NOT, because
  *  the snapshot it restores is a continue-era body this variant's raw never produced. (The continue that
- *  created those snapshots already cleared it; this keeps the pair honest if the order ever changes.) */
+ *  created those snapshots already cleared it; this keeps the pair honest if the order ever changes.) The token
+ *  logprobs are cleared too: they score the joined body, and neither half's share can be split back out of them. */
 export function setVariantContentStatement(
   db: Db,
   variantId: MessageVariantId,
@@ -709,6 +710,7 @@ export function setVariantContentStatement(
       .set({
         ...authoredBodyColumns(content),
         reasoning: checkedText("reasoning", reasoning),
+        logprobs: null,
         ...(undoContinuation === undefined
           ? {}
           : {

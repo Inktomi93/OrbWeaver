@@ -30,6 +30,7 @@
 // the KnobGrids (their own track set), the stop-sequence `Fieldset` (a group, not a row), the compaction
 // gloss and the vertical `Summary instructions` textarea.
 
+import { ADJUSTED_KNOB_NAMES } from "@orb/contracts/chat";
 import type { GenerationCapability, GenerationRead, LimitSource, Verbosity } from "@orb/contracts/inference";
 import {
   contextLimitSource,
@@ -67,7 +68,7 @@ import type { AppFormInstance } from "#forms/editor";
 import { CONNECTIONS_LIST_ADDRESS, MAX_CONTEXT_NAME } from "#lib";
 import type { ConnectionEditorFact } from "#state";
 import { clearPresetKnobRequest, openConfigTo, requestConnectionEditor, useRequestedPresetKnob } from "#state";
-import { carries, pageStep, verbosityLevelsFor } from "../lib/capability-panel-model.ts";
+import { carries, logprobDepthFor, pageStep, verbosityLevelsFor } from "../lib/capability-panel-model.ts";
 import type { EffectiveKnobRow, EffectiveProfileRow } from "../lib/effective-knobs.ts";
 import { FULL_WINDOW_PROVENANCE, SENT_WINDOW_PROVENANCE } from "../lib/effective-knobs.ts";
 import type { PresetEditorValues } from "../lib/preset-editor-values.ts";
@@ -368,12 +369,15 @@ function LimitSourceLine({
   );
 }
 
-/** OUTPUT's label/control rows: verbosity, reply pictures and the EOS ban, each where the model takes it. */
+const LOGPROBS_HINT = "Saves a score for each word of the reply, with this many likely alternatives beside it (0 saves the score alone). Blank saves none.";
+
+/** OUTPUT's label/control rows: verbosity, reply pictures, the EOS ban and token logprobs, each where the model takes it. */
 function OutputRows({ form, controls }: { readonly form: AppForm; readonly controls: ControlsCarriage }): ReactElement | null {
   const verbosityLevels = verbosityLevelsFor(controls);
   const pictures = carries(controls, "replyMedia");
   const banEos = carries(controls, "banEos");
-  if (verbosityLevels === undefined && !pictures && !banEos) {
+  const logprobDepth = logprobDepthFor(controls);
+  if (verbosityLevels === undefined && !pictures && !banEos && logprobDepth === undefined) {
     return null;
   }
   return (
@@ -413,6 +417,22 @@ function OutputRows({ form, controls }: { readonly form: AppForm; readonly contr
         </SettingTrackRow>
       ) : null}
       {banEos ? <BanEosRow form={form} /> : null}
+      {logprobDepth === undefined ? null : (
+        <SettingTrackRow>
+          <form.AppField name="params.logprobs">
+            {(field): ReactElement => (
+              <field.NumberField
+                hint={LOGPROBS_HINT}
+                label={ADJUSTED_KNOB_NAMES.logprobs.label}
+                max={logprobDepth.max}
+                min={logprobDepth.min}
+                placeholder="off"
+                step={1}
+              />
+            )}
+          </form.AppField>
+        </SettingTrackRow>
+      )}
     </SettingRowGroup>
   );
 }

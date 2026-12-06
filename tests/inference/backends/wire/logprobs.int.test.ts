@@ -207,7 +207,9 @@ test("a Gemini route that states logprobs sends responseLogprobs with the depth 
   expect(turn.logprobs).toEqual(SCORED);
 });
 
-test("NanoGPT returns no logprobs, so the ask is not sent and the turn names the dropped setting", async () => {
+// The funnel's own refusal, driven at the executor. In the product a one-route NanoGPT connection never reaches it: the
+// preset value is removed before the turn (D68), and the editor omits the row, so no NanoGPT user sees this drop.
+test("a route that states no logprobs gets no ask, and the funnel names the dropped setting", async () => {
   const { body, turn } = await sentTurn({ providerId: NANOGPT, model: "deepseek-chat", api: "chat-completions" }, { logprobs: DEPTH }, UNSCORED_CHAT);
   expect(body).not.toHaveProperty("logprobs");
   expect(body).not.toHaveProperty("top_logprobs");
