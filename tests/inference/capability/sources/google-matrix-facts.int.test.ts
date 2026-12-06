@@ -8,6 +8,7 @@
 import type { Capability, GenerationCapability } from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
+import { THINK_PREFIX_DEFAULT, THINK_SUFFIX_DEFAULT } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatRequest, ChatResult, ChatTool } from "@orb/inference";
 import { textPart } from "@orb/inference";
@@ -74,7 +75,7 @@ async function turnOn(
   root: Root,
   providerId: Route,
   model: string,
-  ask: Partial<Pick<ChatRequest, "tools" | "toolChoice" | "responseFormat">> & { readonly params?: UserIntent } = {},
+  ask: Partial<Pick<ChatRequest, "tools" | "toolChoice" | "responseFormat" | "reasoningTags">> & { readonly params?: UserIntent } = {},
 ): Promise<ChatResult> {
   const { params = {}, ...rest } = ask;
   return await root.app.runtime.executor.runChatTurn({
@@ -255,6 +256,13 @@ test("a Gemma 4 reply on the compatibility layer shows its thought as reasoning,
   // Control: a bare Gemma id names a user's own server, which states no tag pair, so its text stays as written.
   await using local = await createRuntimeRoot({ providerFetch: googleHost(["<thought>mine</thought>Hi!"]).fetch });
   expect((await turnOn(local, "custom-openai", "gemma-4-31b-it")).reply).toBe("<thought>mine</thought>Hi!");
+});
+
+test("the model's own thought pair wins over a preset's tag pair on the compatibility layer", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: googleHost(["<thought>The user wants a greeting.", "</thought>Hi!"]).fetch });
+  const presetPair = { prefix: THINK_PREFIX_DEFAULT, suffix: THINK_SUFFIX_DEFAULT };
+  const turn = await turnOn(root, "custom-openai", "models/gemma-4-31b-it", { reasoningTags: presetPair });
+  expect({ reply: turn.reply, reasoning: turn.reasoning }).toEqual({ reply: "Hi!", reasoning: "The user wants a greeting." });
 });
 
 test("the compatibility layer states audio input, a later system row, json-object, implicit caching and the parallel switch it ignores", async () => {

@@ -133,6 +133,10 @@ const chatRowSelection = {
 
 // Slot ⋈ selected-variant projection. Field names mirror `MessageView` exactly so the read returns the
 // view directly (no re-mapping).
+/** Whether the selected variant's last continue is undone: its body is back to the pre-continue snapshot. SQLite has
+ *  no bool, so 1/0. */
+const CONTINUATION_UNDONE = sql<number>`(case when ${messageVariants.preContinueContent} is not null and ${messageVariants.lastContinuationContent} is not null and ${messageVariants.content} = ${messageVariants.preContinueContent} then 1 else 0 end)`;
+
 const messageViewSelection = {
   id: messages.id,
   chatId: messages.chatId,
@@ -151,6 +155,8 @@ const messageViewSelection = {
   // The selected variant's D26 continue snapshot presence (both content columns set) → the client's
   // undo/revert phase-gate. SQLite has no bool; emit 1/0 and coerce in `toMessageView`.
   hasContinuation: sql<number>`(case when ${messageVariants.preContinueContent} is not null and ${messageVariants.lastContinuationContent} is not null then 1 else 0 end)`,
+  // Whether that continue is undone: the body is back to its pre-continue snapshot. 1/0, read in `toMessageView`.
+  continuationUndone: CONTINUATION_UNDONE,
   // The sidecar stays server-owned; `toMessageView` derives the one member-visible fact the client needs.
   variantMetadata: messageVariants.metadata,
   content: messageVariants.content,
@@ -239,10 +245,11 @@ function toMessageView(
     toolCalls: readonly ToolCallRecord[] | null;
     hasContinuation: number;
     hasGeneratedVariant: number;
+    continuationUndone: number;
     variantMetadata: VariantMetadata | null;
   },
 ): MessageView {
-  const { variantMetadata, tokenDetails, costDetails, ...view } = row;
+  const { variantMetadata, tokenDetails, costDetails, continuationUndone, ...view } = row;
   const metadata = parseVariantMetadata(variantMetadata);
   return {
     ...view,
@@ -250,7 +257,7 @@ function toMessageView(
     reasoningRedacted: metadata[VARIANT_METADATA_REASONING_REDACTED_KEY] === true,
     rateLimit: metadata[VARIANT_METADATA_RATE_LIMIT_KEY] ?? null,
     hasGeneratedVariant: row.hasGeneratedVariant === 1,
-    ...variantRunFactsOf(metadata),
+    ...variantRunFactsOf(metadata, continuationUndone === 1),
     modalitySplit: modalitySplitOf(tokenDetailsSchema.nullable().catch(null).parse(tokenDetails)),
     // An unrecorded row written before costs carried their reason reads as `unstated`, never as no reason.
     unpricedReason: unpricedReasonOf(costUsageOf(view.costUsd, view.costProvenance, costDetailsSchema.nullable().catch(null).parse(costDetails)).costDetails),
@@ -894,6 +901,7 @@ const slotTargetSelection = {
   content: messageVariants.content,
   reasoning: messageVariants.reasoning,
   finishReason: messageVariants.finishReason,
+  continuationUndone: CONTINUATION_UNDONE,
   // Raw JSON — parsed (safeParse-degrade) into `SlotTarget.macroDraws` by `loadSlotTarget`, never surfaced raw.
   macroDraws: messageVariants.macroDraws,
   metadata: messageVariants.metadata,
@@ -916,6 +924,8 @@ interface SlotTarget {
   reasoning: string | null;
   /** How the selected variant's last call ended; a continue reads it to keep that the call stopped on the output cap. */
   finishReason: NormalizedFinishReason | null;
+  /** Whether the selected variant's last continue is undone, so a continue reads the cap fact of the body it extends. */
+  continuationUndone: boolean;
   /** The slot's selected variant's persisted user-macro draw record (WAVE MU) — the swipe/continue path
    *  replays it as kit's `frozenDraws`. `null` on a pre-feature variant OR a malformed blob (safeParse
    *  degrade — never a throw); a fresh draw then happens and is recorded onto the new variant. */
@@ -942,7 +952,7 @@ export async function loadSlotTarget(db: Db, chatId: ChatId, messageId: MessageI
   const parsedDraws = userMacroDrawsSchema.safeParse(row.macroDraws);
   const metadata = parseVariantMetadata(row.metadata);
   const toolCalls = activeToolCalls(row.toolCalls, metadata, row.content);
-  return { ...row, toolCalls, metadata, macroDraws: parsedDraws.success ? parsedDraws.data : null };
+  return { ...row, toolCalls, metadata, continuationUndone: row.continuationUndone === 1, macroDraws: parsedDraws.success ? parsedDraws.data : null };
 }
 
 /** The continue-undo snapshot for a slot's selected variant. All-null ⇒ never continued (undo/revert

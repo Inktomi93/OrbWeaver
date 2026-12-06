@@ -18,13 +18,9 @@ export const BUILTIN_PROVIDER_ROWS = [
     auth: "apiKey",
     baseUrl: "https://generativelanguage.googleapis.com/v1beta",
     apis: ["google-generative-ai"],
-    features: {
-      diagnostics: "google",
-      structuredMode: "gemini-schema",
-      // A bad key answers 400 with the `ErrorInfo` reason `API_KEY_INVALID`. A 403 PERMISSION_DENIED with no reason is
-      // about a resource, such as an expired `cachedContents` id or a missing file (docs/law/google-gemini-api-surface.md).
-      forbiddenIsNotCredentialVerdict: true,
-    },
+    // A 403 judges the key only when its body names the key: the wire's own rule, `classifyHttpAnswer` in
+    // packages/inference/src/backends/http/error-classify.ts, so no `features` key states it.
+    features: { diagnostics: "google", structuredMode: "gemini-schema" },
     catalog: "url",
     metered: true,
     docsUrl: "https://aistudio.google.com/docs",

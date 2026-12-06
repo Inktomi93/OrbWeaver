@@ -248,6 +248,7 @@ export {
   messageViewSchema,
   mintToolCallId,
   modalitySplitOf,
+  OUTPUT_CAP_REACH,
   parseVariantMetadata,
   providerExecutedItemSchema,
   REATTRIBUTE_MESSAGES_MAX,

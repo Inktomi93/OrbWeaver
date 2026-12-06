@@ -39,6 +39,7 @@ import {
   EMPTY_GENERATION_CAUSE,
   HIDDEN_TAG_BROKEN_CODE,
   INLINE_REPLY_ORIGIN,
+  OUTPUT_CAP_REACH,
   VARIANT_METADATA_OUTPUT_CAP_KEY,
   VARIANT_METADATA_RATE_LIMIT_KEY,
   VARIANT_METADATA_REASONING_MS_KEY,
@@ -777,10 +778,13 @@ function buildCommitPlan(args: {
   };
 }
 
-// The continue's sidecar replaces the stopped call's, so a reply continued past its output cap is stamped here.
+// The continue's sidecar replaces the stopped call's, so a reply continued past its output cap is stamped here, with
+// which body ran past it: an undo of this continue clears only what this continue added.
 function withContinuedCapFact(target: SlotTarget, metadata: VariantMetadata | null): VariantMetadata | null {
-  const capped = target.finishReason === BUDGET_FINISH_REASON || variantRunFactsOf(target.metadata).outputCapReached;
-  return capped ? { ...metadata, [VARIANT_METADATA_OUTPUT_CAP_KEY]: true } : metadata;
+  if (variantRunFactsOf(target.metadata, target.continuationUndone).outputCapReached) {
+    return { ...metadata, [VARIANT_METADATA_OUTPUT_CAP_KEY]: OUTPUT_CAP_REACH.carried };
+  }
+  return target.finishReason === BUDGET_FINISH_REASON ? { ...metadata, [VARIANT_METADATA_OUTPUT_CAP_KEY]: OUTPUT_CAP_REACH.lastContinue } : metadata;
 }
 
 /** The warning a committed turn owes for its global plane: a held plane that a macro read or wrote, or staged writes
