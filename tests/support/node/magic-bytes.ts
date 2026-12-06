@@ -9,9 +9,9 @@
 
 /** The formats these fixtures can produce. The first four are what `@orb/kit`'s `sniffMime` recognizes; `svg` and `zip`
  *  are the REFUSAL vocabulary — an SVG (valid UTF-8, no binary signature, and a script carrier) and a nested zip (the
- *  other thing an extension-trusting wall would happily admit); `mp4` and `webm` are the video signatures the asset
- *  store's media check reads. */
-const MAGIC_FORMATS = ["png", "jpeg", "gif", "webp", "svg", "zip", "mp4", "webm"] as const;
+ *  other thing an extension-trusting wall would happily admit); `mp4` and `webm` are the video signatures and `wav`
+ *  and `mp3` the recording signatures the asset store's media check reads. */
+const MAGIC_FORMATS = ["png", "jpeg", "gif", "webp", "svg", "zip", "mp4", "webm", "wav", "mp3", "aac"] as const;
 export type MagicFormat = (typeof MAGIC_FORMATS)[number];
 
 const SIGNATURES: Record<MagicFormat, readonly number[]> = {
@@ -28,6 +28,12 @@ const SIGNATURES: Record<MagicFormat, readonly number[]> = {
   mp4: [0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d],
   // The Matroska/WebM EBML header magic at byte 0.
   webm: [0x1a, 0x45, 0xdf, 0xa3],
+  // "RIFF" + a 4-byte size + "WAVE" — the store reads the form type at byte 8.
+  wav: [0x52, 0x49, 0x46, 0x46, 0x00, 0x00, 0x00, 0x00, 0x57, 0x41, 0x56, 0x45],
+  // A bare MPEG-1 Layer III frame header (no ID3 tag): the sync byte, then version 1 / Layer III / no CRC.
+  mp3: [0xff, 0xfb, 0x90, 0x00],
+  // An AAC ADTS frame header: the same sync byte as MP3, but its layer bits are 00, so it is not an MP3.
+  aac: [0xff, 0xf1, 0x50, 0x80],
 };
 
 /** `size` bytes whose HEAD is the named format's real signature, zero-padded to length. `size` is clamped up

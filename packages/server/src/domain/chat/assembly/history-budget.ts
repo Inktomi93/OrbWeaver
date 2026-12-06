@@ -102,6 +102,12 @@ export function fitCeilingTokens(budget: HistoryBudget): number | null {
   return Number.isFinite(room) ? reportedRoom(room) + budget.reserveOutputTokens : null;
 }
 
+/** The most the history can cost and still fit beside the system prompt: what a row that rides alone must stay under.
+ *  Infinite when no window or soft cap bounds the context. */
+export function historyRoomTokens(budget: HistoryBudget): number {
+  return inputRoom(budget) - budget.systemTokens;
+}
+
 // The trim chunk as a fraction of `ceiling − reserveOutputTokens`, before the hard window's estimator discount:
 //  a larger chunk moves the cut, and so breaks the cached prefix, less often.
 //
@@ -134,10 +140,16 @@ function chunkAlignedCut(history: readonly SquashRow[], minimalCut: number, chun
   return cut;
 }
 
-/** What ONE history row costs the fit: its estimated content tokens plus the per-message wire overhead. The
- *  one cost rule; the marker re-head after a trim (`substrate/wire-history` fitWireHistory) prices with it too. */
-export function historyTurnTokens(turn: { readonly content: string; readonly extraTokens?: number; readonly passageTokens?: number }): number {
-  return (turn.passageTokens ?? estimateTokens(turn.content)) + PER_MESSAGE_OVERHEAD + (turn.extraTokens ?? 0);
+/** What ONE history row costs the fit: its estimated content tokens plus the per-message wire overhead, plus what its
+ *  attachments cost (`substrate/attachment-cost.ts`), which no text count sees. The one cost rule; the marker re-head
+ *  after a trim (`substrate/wire-history` fitWireHistory) prices with it too. */
+export function historyTurnTokens(turn: {
+  readonly content: string;
+  readonly extraTokens?: number;
+  readonly passageTokens?: number;
+  readonly attachmentTokens?: number;
+}): number {
+  return (turn.passageTokens ?? estimateTokens(turn.content)) + PER_MESSAGE_OVERHEAD + (turn.extraTokens ?? 0) + (turn.attachmentTokens ?? 0);
 }
 
 /** Build the `HistoryBudget` from the resolved knobs — the ONE fit-budget derivation the engine turn AND the

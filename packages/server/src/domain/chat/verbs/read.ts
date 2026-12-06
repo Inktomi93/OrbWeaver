@@ -45,6 +45,7 @@ import type {
   ParticipantData,
   RegexDisplayEntry,
   RenderPolicy,
+  RoomInput,
   RoomSendAvailability,
   ShapeTrace,
   TeachingIdentity,
@@ -68,8 +69,6 @@ import type { ParticipantRoleState } from "@orb/contracts/identity";
 import type { FactSource, GenerationRead, UnavailableCause } from "@orb/contracts/inference";
 import {
   acceptsAssistantPrefill,
-  acceptsImageInput,
-  acceptsVideoInput,
   isWindowGuessed,
   maxInputTokensOf,
   outputCeilingOf,
@@ -90,7 +89,7 @@ import type { ProseOverrides } from "@orb/contracts/prose";
 import { composeProse, isPresetProseSlotId, resolveProseText } from "@orb/contracts/prose";
 import { isRpgEngaged } from "@orb/contracts/rpg";
 import type { Db } from "@orb/db";
-import { carriesOfferedTools, generationReadOf, preservesCacheBlockEnds, resolveCarryReasoning } from "@orb/inference";
+import { attachableTypesOf, attachmentVerdictOf, carriesOfferedTools, generationReadOf, preservesCacheBlockEnds, resolveCarryReasoning } from "@orb/inference";
 import { projectBodyForPreview } from "@orb/kit/content";
 import type { CharacterId, ChatId, ConsentingHostId, MessageId, ModelId, PersonaId, PresetId, UserId } from "@orb/kit/ids";
 import type { MacroRegistry, RowMacroNameContext } from "@orb/kit/macro";
@@ -114,6 +113,7 @@ import type {
   GetChatLineageParams,
   GetChatParams,
   GetMemberCardParams,
+  GetRoomInputParams,
   GetShapeTraceParams,
   GetVariantWireParams,
   ListChatsParams,
@@ -172,6 +172,7 @@ import {
   buildTurnMacroContext,
   buildTurnUserMacros,
   contextLimitOf,
+  historyRoomTokens,
   loadCharacterCardLore,
   previewActionText,
   renderMacros,
@@ -235,6 +236,7 @@ type ReadVerbs = Pick<
   | "getChatLineage"
   | "getChat"
   | "checkSendAvailability"
+  | "getRoomInput"
   | "getMemberCard"
   | "previewAssembly"
   | "previewActionTemplates"
@@ -271,6 +273,9 @@ interface PreviewInputs extends RoomInputs {
   readonly capability: GenerationRead | undefined;
   /** The route offers the turn's tools (inference's {@link carriesOfferedTools}), so stored tool exchanges replay. */
   readonly toolsCarried: boolean;
+  /** What the route does with each attachment type (inference's {@link attachmentVerdictOf}), so attachments convert as
+   *  the turn converts them. */
+  readonly attachmentVerdict: Parameters<typeof buildWireHistory>[0]["attachmentVerdict"];
   /** The admitted prefix action and effective role floor require stored block ends to survive SHAPE. */
   readonly explicitCacheMarkers: boolean;
 }
@@ -515,6 +520,7 @@ async function resolvePreviewInputs(
     // The window the next turn sends and fits: the preset's, on a route whose request sets it.
     capability: windowForPreset(generationReadOf(connection), room.foreign.promptConfig.params.maxContextTokens),
     toolsCarried: carriesOfferedTools(connection),
+    attachmentVerdict: (mediaType) => attachmentVerdictOf(connection, mediaType),
     explicitCacheMarkers: preservesCacheBlockEnds(connection, generationReadOf(connection), room.foreign.promptConfig.params),
   };
 }
@@ -907,6 +913,28 @@ function createCheckSendAvailability(ctx: ChatContext, deps: ReadDeps): ChatServ
       return verdict;
     }
     return CRED_REVOKED_REASONS.some((reason) => REVOKED_KEY_CAUSES[reason] === verdict.cause) ? MEMBER_REVOKED_KEY : verdict;
+  };
+}
+
+/** A room whose next turn cannot run carries nothing past its text: the composer offers no attachment a refused send
+ *  would only lose. */
+const NOTHING_ATTACHABLE: RoomInput = { attachable: [] };
+
+/** The attachment types the room's next turn sends beside pictures and video, gated as {@link createCheckSendAvailability}
+ *  is: a stranger and an unknown room read the same NOT_FOUND, a hostless room is NOT_FOUND, and a host outside the
+ *  consent set or a connection that cannot serve reads none, its connection never resolved. Otherwise the host's chat
+ *  route is resolved as a turn resolves it. */
+function createGetRoomInput(ctx: ChatContext, deps: ReadDeps): ChatService["getRoomInput"] {
+  return async ({ principal, chatId, signal }: GetRoomInputParams): Promise<RoomInput> => {
+    await requireParticipant(ctx, principal, chatId);
+    const consent = await hostConsentOf(ctx, await loadParticipants(ctx.db, chatId));
+    if (consent.kind === "hostless") {
+      throw new ChatNotFoundError(chatId);
+    }
+    if (consent.kind === "withheld" || !(await deps.checkSendAvailability({ funderUserId: consent.hostUserId, signal })).available) {
+      return NOTHING_ATTACHABLE;
+    }
+    return { attachable: attachableTypesOf(await deps.resolveConnection({ funderUserId: consent.hostUserId, signal })) };
   };
 }
 
@@ -1398,6 +1426,7 @@ async function fitShapedHistory(args: {
   readonly assembled: AssembledPrompt;
   readonly capability: GenerationRead | undefined;
   readonly toolsCarried: boolean;
+  readonly attachmentVerdict: Parameters<typeof buildWireHistory>[0]["attachmentVerdict"];
   /** The stored rows and the turn's SHAPE over them ({@link shapeNextTurn}). */
   readonly next: Pick<Awaited<ReturnType<typeof shapeNextTurn>>, "rows" | "shape" | "passageCounter">;
   /** The CONVERT env — the previews' twin of the turn's (`runTurnPipeline`), resolved under the HOST because
@@ -1431,8 +1460,8 @@ async function fitShapedHistory(args: {
   const convertEnv: Parameters<typeof buildWireHistory>[0] = {
     toolsOk: args.toolsCarried,
     carryToolReasoning: args.capability !== undefined && resolveCarryReasoning(params, args.capability.generation, []) === "conversation",
-    visionOk: args.capability !== undefined && acceptsImageInput(args.capability.generation),
-    videoOk: args.capability !== undefined && acceptsVideoInput(args.capability.generation),
+    attachmentVerdict: args.attachmentVerdict,
+    attachmentRoomTokens: historyRoomTokens(budget),
     resolveImageUrl: (ref) => args.ctx.resolveImageUrl({ chatId: args.convert.chatId, ref, quality: args.convert.quality, signal: args.signal }),
     cardKeepLastX: args.convert.cardKeepLastX,
     canon: args.convert.canon,
@@ -1537,6 +1566,7 @@ function createPreviewAssembly(ctx: ChatContext, deps: ReadDeps): ChatService["p
       assembled: prompt,
       capability: inputs.capability,
       toolsCarried: inputs.toolsCarried,
+      attachmentVerdict: inputs.attachmentVerdict,
       next,
       convert: { chatId, cardKeepLastX, canon, quality: inputs.foreign.chatBehavior?.attachmentQuality },
       ctx,
@@ -1587,6 +1617,7 @@ function createGetShapeTrace(ctx: ChatContext, deps: ReadDeps): ChatService["get
       assembled,
       capability: inputs.capability,
       toolsCarried: inputs.toolsCarried,
+      attachmentVerdict: inputs.attachmentVerdict,
       next,
       convert: { chatId, cardKeepLastX, canon, quality: inputs.foreign.chatBehavior?.attachmentQuality },
       ctx,
@@ -1714,6 +1745,7 @@ function createPreviewContextFit(ctx: ChatContext, deps: ReadDeps): ChatService[
       assembled,
       capability: inputs.capability,
       toolsCarried: inputs.toolsCarried,
+      attachmentVerdict: inputs.attachmentVerdict,
       next,
       convert: { chatId, cardKeepLastX, canon, quality: inputs.foreign.chatBehavior?.attachmentQuality },
       ctx,
@@ -1969,6 +2001,7 @@ export function createRead(ctx: ChatContext, deps: ReadDeps): ReadVerbs {
     getChatLineage: createGetChatLineage(ctx, deps),
     getChat: createGetChat(ctx, deps),
     checkSendAvailability: createCheckSendAvailability(ctx, deps),
+    getRoomInput: createGetRoomInput(ctx, deps),
     getMemberCard: createGetMemberCard(ctx, deps),
     previewAssembly: createPreviewAssembly(ctx, deps),
     previewActionTemplates: createPreviewActionTemplates(ctx, deps),

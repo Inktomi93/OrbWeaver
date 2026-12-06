@@ -16,17 +16,22 @@
 import type {
   Capability,
   GenerationCapability,
+  GenerationInputModality,
   GenerationLeaves,
   ProviderDef,
   ReasoningCapability,
   ResolvedRouteFeatures,
   ToolChoiceForm,
 } from "@orb/contracts/inference";
-import { acceptsAssistantPrefill, ESTIMABLE_TURNS, GENERATION_INPUT_MODALITIES } from "@orb/contracts/inference";
+import { acceptsAssistantPrefill, ESTIMABLE_TURNS } from "@orb/contracts/inference";
 import type { LeafPick, ServedWindow, ServerToolChoice } from "../contract/capability.ts";
 import type { Restatement } from "./record.ts";
 
 const WINDOW: LeafPick = { keys: ["context", "window"] };
+
+// The permissive widen is image + video (D292). Audio and file stay out: a server that takes neither answers an
+// attachment with a 400, and no local server family is known to take them unasked.
+const PERMISSIVE_WIDEN = ["image", "video"] as const satisfies readonly GenerationInputModality[];
 
 /** The context at a clamped window: a stated input cap never sits above the window it is measured against. */
 function clampInputToWindow(context: GenerationCapability["context"], window: number): GenerationCapability["context"] {
@@ -222,10 +227,9 @@ export function applyEndpointPosture(provider: ProviderDef, capability: Capabili
   if (!modalitiesStated && generation.input.length <= 1) {
     // The posture owns the members it adds: `text` is the kind floor every row starts from, and image/video are the
     // permissive widen, so the guessed members are exactly those two.
-    const added = GENERATION_INPUT_MODALITIES.filter((modality) => modality !== "text");
     return {
-      capability: { kind: "generation", generation: { ...generation, input: [...GENERATION_INPUT_MODALITIES] } },
-      guesses: { estimated: added.map((member): LeafPick => ({ keys: ["input"], member })) },
+      capability: { kind: "generation", generation: { ...generation, input: ["text", ...PERMISSIVE_WIDEN] } },
+      guesses: { estimated: PERMISSIVE_WIDEN.map((member): LeafPick => ({ keys: ["input"], member })) },
     };
   }
   return { capability: { kind: "generation", generation } };

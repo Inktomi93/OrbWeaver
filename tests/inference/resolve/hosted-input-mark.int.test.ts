@@ -2,7 +2,7 @@
 // A hosted route keeps the fail-closed text-only input for a model nothing describes, and that member's fact is a guess,
 // so the editor and the add step can tell it from a model whose list or row states text only. An endpoint row's own
 // server posture is unchanged: an undescribed model there opens to image and video, and those two members' facts are
-// the guesses. A catalog member no request path carries (audio, file) never reaches the capability.
+// the guesses. A hosted list's audio and file members reach the capability as stated facts; the floor never guesses them.
 import type { GenerationCapability } from "@orb/contracts/inference";
 import { isGuessed, leafAt, requireGenerationRead } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
@@ -50,9 +50,9 @@ test("a model a hosted catalog states as text only guesses nothing", async () =>
   expect(await inputOf("openrouter", PLAIN_MODEL, [stated])).toEqual({ input: ["text"], guessed: [] });
 });
 
-test("a hosted row that names audio or file keeps only the members a turn routes", async () => {
+test("a hosted row that names audio and file keeps both, and guesses neither", async () => {
   const stated = { id: PLAIN_MODEL, architecture: { ["input_modalities"]: ["text", "image", "audio", "file"], ["output_modalities"]: ["text"] } };
-  expect(await inputOf("nanogpt", PLAIN_MODEL, [stated])).toEqual({ input: ["text", "image"], guessed: [] });
+  expect(await inputOf("nanogpt", PLAIN_MODEL, [stated])).toEqual({ input: ["text", "image", "audio", "file"], guessed: [] });
 });
 
 test("a hosted model a curated row describes guesses nothing", async () => {

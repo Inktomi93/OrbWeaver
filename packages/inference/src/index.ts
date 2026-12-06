@@ -119,6 +119,8 @@ export {
   resolveSideGenSampling,
   supportsManagedCompaction,
 } from "./resolve/index.ts";
+export type { AttachmentVerdict } from "./roles/attachment-fit.ts";
+export { attachableTypesOf, attachmentVerdictOf } from "./roles/attachment-fit.ts";
 // The chat turn's ONE neutral-to-backend projection: a caller hands over a history array and its tools as
 // definitions + an execute callback, and never branches on the connection's wire itself.
 export { toChatRequest, wireToolsOf } from "./roles/chat-request.ts";

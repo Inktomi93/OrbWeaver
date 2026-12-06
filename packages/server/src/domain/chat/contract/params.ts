@@ -106,6 +106,9 @@ export type GetChatParams = ChatScopedParams;
 export interface CheckSendAvailabilityParams extends ChatScopedParams {
   readonly signal: AbortSignal;
 }
+export interface GetRoomInputParams extends ChatScopedParams {
+  readonly signal: AbortSignal;
+}
 
 /** `getMemberCard` — read ONE roster character's card, field-clamped to the room's `memberCardVisibility`
  *  (D22). The `characterId` MUST be a present character seat of THIS chat; a not-in-roster / foreign id is a
@@ -195,6 +198,8 @@ export interface SendParams extends ChatScopedParams, ViewerClockParams {
   readonly content: string;
   /** The inline images the user attached to this send; each must be owned by the actor. */
   readonly attachmentAssetIds?: readonly AssetId[] | undefined;
+  /** The file name each attachment was picked under, by position; an attachment without one is named by its kind. */
+  readonly attachmentNames?: readonly string[] | undefined;
 }
 
 /** `commitMessage` — the "Simple Send" / post-without-generate lever (D56): commit a user message WITHOUT
@@ -203,6 +208,8 @@ export interface CommitMessageParams extends ChatScopedParams, ViewerClockParams
   readonly content: string;
   /** The inline images the user attached; each must be owned by the actor (the send trust boundary). */
   readonly attachmentAssetIds?: readonly AssetId[] | undefined;
+  /** The file name each attachment was picked under, by position; an attachment without one is named by its kind. */
+  readonly attachmentNames?: readonly string[] | undefined;
 }
 
 /** `swipe` — appends a fresh variant to an assistant slot (a reroll; slot attribution unchanged). */

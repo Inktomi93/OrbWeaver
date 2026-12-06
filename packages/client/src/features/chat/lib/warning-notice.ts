@@ -192,6 +192,15 @@ function plainNotice(code: PlainChatWarningCode): NotifyNotice {
       return { description: "This model can't see images, so it was left out of the turn.", title: "Your image was ignored" };
     case "video_dropped":
       return { description: "This model can't watch videos, so it was left out of the turn.", title: "Your video was ignored" };
+    case "audio_dropped":
+      return { description: "This model can't listen to audio, so it was left out of the turn.", title: "Your recording was ignored" };
+    case "file_dropped":
+      return { description: "This model can't read files, so it was left out of the turn.", title: "Your file was ignored" };
+    case "attachment_too_large":
+      return {
+        description: "It's too long for this model's context window, so it was left out of the turn. Shorten it or use a model with a larger window.",
+        title: "Your attachment was too long",
+      };
     case "tools_unsupported":
       return { description: "This model doesn't support them, so the reply came back without any tool use.", title: "Tools were turned off for this reply" };
     case "memory_build_failed":

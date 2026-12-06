@@ -229,6 +229,8 @@ export type {
   WireProviderMetadata,
 } from "./messages.ts";
 export {
+  ATTACHMENT_FALLBACK_ALT,
+  ATTACHMENT_NAME_MAX_CHARS,
   CHAT_MESSAGE_LIST_MAX_LIMIT,
   CONNECTION_ATTRIBUTION_PROVENANCES,
   CUE_ROLES,
@@ -302,8 +304,8 @@ export {
   SMART_UTILITY_SWITCH_LABEL,
   storedGroupConfigSchema,
 } from "./metadata.ts";
-export type { RoomSendAvailability, RoomUnavailableCause } from "./next-turn-connection.ts";
-export { roomSendAvailabilitySchema } from "./next-turn-connection.ts";
+export type { RoomInput, RoomSendAvailability, RoomUnavailableCause } from "./next-turn-connection.ts";
+export { roomInputSchema, roomSendAvailabilitySchema } from "./next-turn-connection.ts";
 export type {
   CallerInChatOp,
   ChatLivePublish,

@@ -1,4 +1,4 @@
-import type { RoomSendAvailability } from "@orb/contracts/chat";
+import type { RoomInput, RoomSendAvailability } from "@orb/contracts/chat";
 import type { PresenceSnapshot } from "@orb/contracts/notifications";
 import type { ChatId, UserId } from "@orb/kit/ids";
 import type { UseQueryResult } from "@tanstack/react-query";
@@ -14,6 +14,13 @@ const PRESENCE_POLL_MS = 20_000;
 export function useSendAvailabilityRead(chatId: ChatId | null): UseQueryResult<RoomSendAvailability, TrpcReadError> {
   const trpc = useTRPC();
   return useGatedQuery(chatId, (id) => ({ ...trpc.chat.checkSendAvailability.queryOptions({ chatId: id }), staleTime: AVAILABILITY_STALE_MS }));
+}
+
+/** What the room's next turn carries follows the host's chat route, which changes outside the event bus as availability
+ *  does: reopening a room refreshes it. */
+export function useRoomInputRead(chatId: ChatId | null): UseQueryResult<RoomInput, TrpcReadError> {
+  const trpc = useTRPC();
+  return useGatedQuery(chatId, (id) => ({ ...trpc.chat.getRoomInput.queryOptions({ chatId: id }), staleTime: AVAILABILITY_STALE_MS }));
 }
 
 /** Presence follows the server's disconnect grace window while the roster is mounted. */

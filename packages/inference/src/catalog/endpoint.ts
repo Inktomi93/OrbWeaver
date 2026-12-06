@@ -164,9 +164,8 @@ function unknownInputWords<Row extends { readonly id: string }>(
   });
 }
 
-/** What a turn may carry: the list's modality names where it states known ones, else its image and video flags.
- *  `audio`/`file` are dropped even where a server states them — no request path sends one, so a generation row
- *  must not claim it. */
+/** What a turn may carry: the list's carriable modality names where it states known ones, else its image and video
+ *  flags. */
 function hostedInput(
   listed: readonly string[] | undefined,
   flags: { readonly vision?: boolean | undefined; readonly video?: boolean | undefined },

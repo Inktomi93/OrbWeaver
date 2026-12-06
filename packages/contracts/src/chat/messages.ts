@@ -73,6 +73,10 @@ export const CHAT_MESSAGE_LIST_MAX_LIMIT = 100;
  *  row over 50,000 is a user message in an imported SillyTavern chat. A real row over the cap moves this number;
  *  it never shortens the row. */
 export const MESSAGE_TEXT_MAX_CHARS = 4_000_000;
+/** The longest file name a sent attachment is named by in the transcript and to the model. */
+export const ATTACHMENT_NAME_MAX_CHARS = 200;
+/** The alt a sent attachment carries when no file name came with it: the transcript names it by its kind instead. */
+export const ATTACHMENT_FALLBACK_ALT = "attachment";
 
 /** The `DomainOperationError.code` a canon write refuses an over-{@link MESSAGE_TEXT_MAX_CHARS} text with; the
  *  server's `CHAT_OP_CODES.messageTooLong` derives this literal. */

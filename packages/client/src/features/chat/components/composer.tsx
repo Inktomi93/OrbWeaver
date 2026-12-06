@@ -10,7 +10,7 @@ import { Stack } from "@orb/ui/layout";
 import { Textarea } from "@orb/ui/textarea";
 import type { KeyboardEvent, ReactElement, ReactNode } from "react";
 import { useEffect, useId, useState } from "react";
-import { useUploadCaps } from "#data";
+import { useRoomInputRead, useUploadCaps } from "#data";
 import type { SlashArgOffer, SlashCommandContribution } from "#lib";
 import { IMAGE_GEN_NEEDS_TEXT, notify, testId } from "#lib";
 import type { ComposerDraftWrite } from "#state";
@@ -27,7 +27,7 @@ import { useSendMessage } from "../hooks/use-send-message.ts";
 import { useSharedRoom } from "../hooks/use-shared-room.ts";
 import { useSlashCommands } from "../hooks/use-slash-commands.tsx";
 import { useStopTurn } from "../hooks/use-stop-turn.ts";
-import { ATTACH_BUSY_MESSAGE, dropzoneRefusalMessage, triageAttachFiles } from "../lib/attach-media.ts";
+import { ATTACH_BUSY_MESSAGE, attachOfferOf, dropzoneRefusalMessage, triageAttachFiles } from "../lib/attach-media.ts";
 import { CHAT_COMPOSER_NAME, CHAT_MESSAGE_INPUT_NAME } from "../lib/chat-surface-names.ts";
 import { handleComposerKeyDown } from "../lib/composer-keydown.ts";
 import { resolveEmptySendAction } from "../lib/continue-on-empty.ts";
@@ -96,11 +96,13 @@ export function Composer({
   // shared ancestor, so a keystroke re-renders only this subtree and never cascades to the message thread.
   const value = useComposerDraft(chatId);
   const onChange: ComposerDraftWrite = (text) => setComposerDraft(chatId, text);
-  // A composer attachment is an image OR a video (#317). The shared picker's ceiling is the single-asset
-  // route cap (videos are the bigger class); IMAGE files are additionally pre-checked per file against the
-  // tighter admin-tunable image cap in `addAttachmentFiles`. The server re-caps + magic-byte checks regardless.
+  // A composer attachment is an image or a video (#317), and a recording or a file where the room's route carries one.
+  // The shared picker's ceiling is the single-asset route cap; IMAGE files are additionally pre-checked per file against
+  // the tighter admin-tunable image cap in `addAttachmentFiles`. The server re-caps + magic-byte checks regardless.
   const uploadCaps = useUploadCaps();
   const maxAttachmentBytes = uploadCaps.assetUpload;
+  // Unread or failed, the room offers pictures and video only: a recording offered to a route that drops it is lost.
+  const attachOffer = attachOfferOf(useRoomInputRead(chatId).data);
   const slash = useSlashCommands(chatId);
   // The refusal from the LAST send attempt (unknown/unavailable command). Cleared on the next keystroke —
   // it explains one action, it is not a persistent state.
@@ -295,7 +297,7 @@ export function Composer({
       notify.warn(ATTACH_BUSY_MESSAGE);
       return;
     }
-    const { accepted, refusals } = triageAttachFiles(files, uploadCaps);
+    const { accepted, refusals } = triageAttachFiles(files, uploadCaps, attachOffer);
     for (const refusal of refusals) {
       notify.warn(refusal);
     }
@@ -308,7 +310,7 @@ export function Composer({
   // triage (idempotent for size, load-bearing for the image cap).
   const addAttachmentFiles = (result: FileDropzoneResult): void => {
     for (const rejection of result.rejected) {
-      notify.warn(dropzoneRefusalMessage(rejection, maxAttachmentBytes));
+      notify.warn(dropzoneRefusalMessage(rejection, maxAttachmentBytes, attachOffer));
     }
     receiveAttachFiles(result.accepted);
   };
@@ -320,6 +322,7 @@ export function Composer({
   // wand renders these as menu rows, keeping the compact action rail free of separate image controls.
   const imageControls: ComposerImageControls = {
     maxAttachmentBytes,
+    attachOffer,
     uploadDisabled: sendMessage.isPending,
     onAddFiles: addAttachmentFiles,
     canGenerate: canGenerateImage,

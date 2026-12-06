@@ -124,10 +124,17 @@ export type TurnPersist =
   | { readonly mode: "continue"; readonly targetMessageId: MessageId };
 
 /** An authorized attachment's classified kind and ready URL or deferred URL preparation. D51's CONVERT
- *  admits the kind before invoking preparation, so unsupported motion never reaches its decoder. */
+ *  admits the kind before invoking preparation, so unsupported motion never reaches its decoder and a refused
+ *  recording's bytes are never read. A deferred preparation answers `null` when the stored bytes are gone. */
+/** Why a history attachment left a turn: the kind it is, which the route does not carry, or `oversize`, an
+ *  attachment that alone costs more than the room the history fit has. */
+export type DroppedAttachment = HistoryMediaKind | "oversize";
+
 export interface ResolvedMediaRef {
-  readonly url: string | (() => Promise<string>);
+  readonly url: string | (() => Promise<string | null>);
   readonly media: HistoryMediaKind;
+  /** The media type the URL's bytes will carry, known before they are read: what the route's converter is asked about. */
+  readonly mime: string;
 }
 
 /**

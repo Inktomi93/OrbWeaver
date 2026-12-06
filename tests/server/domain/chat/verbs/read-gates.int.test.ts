@@ -49,6 +49,7 @@ const READ_GATES = {
   getChatLineage: "room-read",
   getChat: "room-read",
   checkSendAvailability: "room-read",
+  getRoomInput: "room-read",
   getMemberCard: "room-read",
   previewAssembly: "inspector",
   previewActionTemplates: "inspector",
@@ -241,6 +242,8 @@ test("a non-participant gets a leak-free not-found on every room read, while the
     chatEventBounds: (principal: Principal): Promise<unknown> => h.root.services.chat.chatEventBounds({ principal, chatId: h.chatId }),
     checkSendAvailability: (principal: Principal): Promise<unknown> =>
       h.root.services.chat.checkSendAvailability({ signal: new AbortController().signal, principal, chatId: h.chatId }),
+    getRoomInput: (principal: Principal): Promise<unknown> =>
+      h.root.services.chat.getRoomInput({ signal: new AbortController().signal, principal, chatId: h.chatId }),
     getMemberCard: (principal: Principal): Promise<unknown> => h.root.services.chat.getMemberCard({ principal, chatId: h.chatId, characterId }),
     memoryView: (principal: Principal): Promise<unknown> => h.root.services.chat.memoryView({ principal, chatId: h.chatId }),
   };

@@ -1,19 +1,6 @@
-// backends/wire/chat-request-witness — what each chat route does with each thing a chat request states.
-// Every field a request arm can state has a verdict per route: carried on the route's own channel, or dropped with the
-// primary source that shows the route has no channel for it. The table is total over the arm's fields and over the
-// wires, so a new request field or a new wire fails `tsc` here until its row says what happens to it. A dropped field
-// the request states is reported by name through `requestFieldWarnings`, which every chat runner calls with its row; a
-// field with a drop code of its own (`OWN_DROP_CODES`) is reported by its runner under that code instead.
-//
-// `toolChoice` is carried with `tools`: a forced choice that names no tool to call is refused by the tools planner
-// (`plan/tools.ts`) before any route reads it, so no row here states what a route does with it.
-//
-// The keys that are not statements to the model (the sinks, the abort, the correlation keys, the reply-reading hints)
-// are `CHAT_REQUEST_PLUMBING`, each with what it is instead.
-
 import type { ChatApi, ResolvedWarning, RouteKey, WarningCode, Wire } from "@orb/contracts/inference";
 import { CHAT_APIS, describeRoute, WARNING_CODE } from "@orb/contracts/inference";
-import type { ChatHistoryMessage, ChatRequest } from "#contract";
+import type { ChatHistoryMessage, ChatRequest, HistoryMediaKind } from "#contract";
 import { historyCarriesMedia } from "#contract";
 import type { RefusedVerdict, Witness } from "#src/contract/wire-vocabulary.ts";
 import { DROPPED_PREFIX } from "#src/contract/wire-vocabulary.ts";
@@ -40,6 +27,7 @@ const CHAT_REQUEST_PLUMBING = {
   toolRoundGate: "the caller's between-rounds callback, asked by the runtime that owns the tool loop",
   routeOffer: "the route selector's answer on a pinned turn that took a fallback, which the compose names in a warning",
   withheld: "the structured vehicles the caller's gate ruled out, which the compose withholds from every candidate",
+  withheldAttachments: "the attachment kinds the executor took out for the chosen route, which `requestFieldWarnings` reports by kind",
 } as const satisfies Partial<Record<ChatRequestKey, string>>;
 type ChatPlumbing = keyof typeof CHAT_REQUEST_PLUMBING;
 
@@ -351,5 +339,21 @@ export function requestFieldWarnings(req: ChatRequest, witness: Readonly<Partial
       ? []
       : [{ code: WARNING_CODE.requestFieldDropped, field, route, message: `${describeRoute(route)}: ${field} was not sent: ${reason}` }];
   });
-  return req.api === "agent-sdk" ? fields : [...fields, ...historyFieldWarnings(req, route)];
+  return req.api === "agent-sdk" ? fields : [...fields, ...historyFieldWarnings(req, route), ...attachmentWarnings(req)];
+}
+
+/** The code each withheld attachment kind is reported under. */
+const ATTACHMENT_DROP_CODES = {
+  image: WARNING_CODE.imageWithheld,
+  video: WARNING_CODE.videoWithheld,
+  audio: WARNING_CODE.audioWithheld,
+  file: WARNING_CODE.fileWithheld,
+} as const satisfies Readonly<Record<HistoryMediaKind, WarningCode>>;
+
+// One warning per attachment kind the executor withheld for this route.
+function attachmentWarnings(req: Exclude<ChatRequest, { readonly api: "agent-sdk" }>): ResolvedWarning[] {
+  return (req.withheldAttachments ?? []).map((kind) => ({
+    code: ATTACHMENT_DROP_CODES[kind],
+    message: `${describeRoute(req.connection.route)}: the ${kind} attachment was left out: this route has no part for its type`,
+  }));
 }

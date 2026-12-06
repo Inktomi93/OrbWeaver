@@ -45,6 +45,7 @@ export {
   historyCarriesMedia,
   historyRowText,
   mediaKindOf,
+  mediaKindOfType,
   mediaPart,
   mediaUrlOf,
   providerItemPart,

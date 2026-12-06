@@ -113,6 +113,13 @@ export const WARNING_CODE = {
   // `route` the provider and api. Like `unmodelled_wire_field`, it is a diagnostic for the wire-outcome record and the
   // log, never a room notice.
   requestFieldDropped: "request_field_dropped",
+  // A history attachment of this kind was left out because the route the turn ran on has no part for its type
+  // (`fitAttachmentsToRoute` in the witness file above). The room shows it as the chat code `<kind>_dropped`; the
+  // spelling differs so the inference and chat vocabularies stay disjoint.
+  imageWithheld: "image_withheld",
+  videoWithheld: "video_withheld",
+  audioWithheld: "audio_withheld",
+  fileWithheld: "file_withheld",
 } as const;
 export type WarningCode = (typeof WARNING_CODE)[keyof typeof WARNING_CODE];
 

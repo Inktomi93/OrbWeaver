@@ -70,7 +70,7 @@ import { statementForOwner } from "@orb/db/wiring-owner";
 // arm needs `instanceof` against the real class to read a thrown turn's OWN classification (see
 // `providerTerminalReason`). Legal in the tier order (domain sits ABOVE infra); the reverse edge is what
 // `infra-below-domain` bans.
-import type { ChatRunnerEvent, Resolved, ResolvedWarning } from "@orb/inference";
+import type { ChatRunnerEvent, HistoryMediaKind, Resolved, ResolvedWarning } from "@orb/inference";
 import { GenerationObservationPersistenceError, generationReadOf, ProviderError, statedOnConnection, supportsManagedCompaction } from "@orb/inference";
 import { concealsBrokenHiddenTag } from "@orb/kit/content";
 import type { DomainOperationDetail } from "@orb/kit/errors";
@@ -84,6 +84,7 @@ import type { TurnRetrievalWarningEpisode } from "../contract/memory.ts";
 import { resolveToolRecurseLimit } from "../contract/metadata.ts";
 import type {
   DeliveredCue,
+  DroppedAttachment,
   HistoryMacroNames,
   PlacedInlineImage,
   ResolvedMediaRef,
@@ -2652,6 +2653,22 @@ const RECORD_ONLY_WARNING_CODES: ReadonlySet<WarningCode> = new Set<WarningCode>
   WARNING_CODE.requestFieldDropped,
 ]);
 
+/** The warning each dropped attachment kind raises, in the order a turn emits them. */
+const MEDIA_DROPPED_CODE = {
+  image: "image_dropped",
+  video: "video_dropped",
+  audio: "audio_dropped",
+  file: "file_dropped",
+} as const satisfies Readonly<Record<HistoryMediaKind, PlainChatWarningCode>>;
+const HISTORY_MEDIA_KINDS = Object.keys(MEDIA_DROPPED_CODE) as readonly HistoryMediaKind[];
+/** The room notice each attachment kind the chosen route withheld raises: the pipeline's own drop notice. */
+const ROUTE_WITHHELD_CODE = {
+  [WARNING_CODE.imageWithheld]: MEDIA_DROPPED_CODE.image,
+  [WARNING_CODE.videoWithheld]: MEDIA_DROPPED_CODE.video,
+  [WARNING_CODE.audioWithheld]: MEDIA_DROPPED_CODE.audio,
+  [WARNING_CODE.fileWithheld]: MEDIA_DROPPED_CODE.file,
+} as const satisfies Partial<Readonly<Record<WarningCode, PlainChatWarningCode>>>;
+
 /** Emit the domain `warning` events for the capability drops the pipeline flagged this turn (image parts,
  *  tools) PLUS the INFRA-originated runner warnings it carried up (resolve/wire drops the
  *  runners raised, narrowed to chat's vocabulary at the compose bridge — D41's read end). Extracted so the
@@ -2660,19 +2677,20 @@ async function emitCapabilityDropWarnings(
   emit: (event: DurableChatBusEvent) => Promise<void>,
   chatId: ChatId,
   result: {
-    readonly imageDropped: boolean;
-    readonly videoDropped: boolean;
+    readonly droppedKinds: ReadonlySet<DroppedAttachment>;
     readonly toolsUnsupported: boolean;
     readonly guidedPlacedAsInjection: boolean;
     readonly runnerWarnings: readonly ResolvedWarning[];
     readonly runnerEvents: readonly ChatRunnerEvent[];
   },
 ): Promise<void> {
-  if (result.imageDropped) {
-    await emit({ type: "warning", chatId, code: "image_dropped" });
+  for (const kind of HISTORY_MEDIA_KINDS) {
+    if (result.droppedKinds.has(kind)) {
+      await emit({ type: "warning", chatId, code: MEDIA_DROPPED_CODE[kind] });
+    }
   }
-  if (result.videoDropped) {
-    await emit({ type: "warning", chatId, code: "video_dropped" });
+  if (result.droppedKinds.has("oversize")) {
+    await emit({ type: "warning", chatId, code: "attachment_too_large" });
   }
   if (result.toolsUnsupported) {
     await emit({ type: "warning", chatId, code: "tools_unsupported" });
@@ -2694,10 +2712,15 @@ async function emitCapabilityDropWarnings(
   // `unmodelled_wire_field` and `request_field_dropped` are witnesses for the wire-outcome record and the log, not
   // something the person can act on (a vendor sent a key we do not read, or a route has no channel for a field the
   // request stated, and the turn went on), so they are filtered the same way.
+  // An attachment drop the pipeline already raised for this kind is not raised twice when the chosen route's fit
+  // withheld another of the same kind.
+  const raised = new Set<string>(HISTORY_MEDIA_KINDS.filter((kind) => result.droppedKinds.has(kind)).map((kind) => MEDIA_DROPPED_CODE[kind]));
   await Promise.all(
     result.runnerWarnings
       .filter((warning) => !RECORD_ONLY_WARNING_CODES.has(warning.code))
-      .map((warning) => emit({ type: "warning", chatId, ...toChatWarning(warning) })),
+      .map(toChatWarning)
+      .filter((warning) => !raised.has(warning.code))
+      .map((warning) => emit({ type: "warning", chatId, ...warning })),
   );
 }
 
@@ -2787,6 +2810,12 @@ function toChatWarning(warning: ResolvedWarning): ChatWarning {
     case "unmodelled_wire_field":
     case "request_field_dropped":
       return { code: "background_task_degraded" };
+    // An attachment the chosen route had no part for: the same notice the pipeline's own drop raises.
+    case "image_withheld":
+    case "video_withheld":
+    case "audio_withheld":
+    case "file_withheld":
+      return { code: ROUTE_WITHHELD_CODE[code] };
     case "sampling_knob_dropped":
     case "sampling_knob_conflict":
     case "effort_dropped":

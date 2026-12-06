@@ -1,9 +1,11 @@
 // A member's composer reads in a room whose host is disabled: the send-availability read answers unavailable with the
 // host-unavailable cause, the next-turn connection read describes no binding, and none of them reads the disabled
 // host's connection. A stranger and an unknown room read the same plain not found, with no cause, on those two reads
-// and on the context-fit read. Re-enabling the host restores the endpoint's verdict.
+// and on the context-fit read. Re-enabling the host restores the endpoint's verdict. The member's attach offer is empty
+// while the host cannot run a turn.
 // @subject packages/server/src/domain/chat/verbs/read.ts
 
+import { PDF_MIME, WAV_MIME } from "@orb/contracts/assets";
 import { TURN_HOST_UNAVAILABLE_OP_CODE } from "@orb/contracts/chat";
 import { CSRF_HEADER } from "@orb/contracts/identity";
 import type { ChatId } from "@orb/kit/ids";
@@ -18,6 +20,9 @@ const ENGINE_PROVIDER = "vllm";
 const ENGINE_MODEL = "room-model";
 const AVAILABILITY_ROUTE = "/api/trpc/chat.checkSendAvailability";
 const CONTEXT_FIT_ROUTE = "/api/trpc/chat.previewContextFit";
+const ROOM_INPUT_ROUTE = "/api/trpc/chat.getRoomInput";
+const ENGINE_WINDOW = 32_000;
+const ENDPOINT_DOWN_STATUS = 503;
 const answerSchema = z.union([
   z.strictObject({ result: z.strictObject({ data: z.unknown() }) }),
   z.strictObject({ error: z.looseObject({ message: z.string(), data: z.looseObject({ code: z.string(), reason: z.string().optional() }) }) }),
@@ -45,14 +50,19 @@ interface DisabledHostRoom extends AsyncDisposable {
   /** Every path the host's endpoint has been asked for. */
   readonly dialled: readonly string[];
   readonly setHostEnabled: (enabled: boolean) => Promise<unknown>;
+  /** Whether the host's endpoint answers its model listing, or fails as an engine that went away does. */
+  readonly setEndpointUp: (up: boolean) => void;
 }
 
 /** A local-mode room hosted by a second account whose chat role is bound to a loopback engine, with a third seated. */
 async function disabledHostRoom(): Promise<DisabledHostRoom> {
   const dialled: string[] = [];
+  let endpointUp = true;
   const answer = (request: Request): Promise<Response> => {
     dialled.push(new URL(request.url).pathname);
-    return Promise.resolve(Response.json({ object: "list", data: [{ id: ENGINE_MODEL, object: "model" }] }));
+    return Promise.resolve(
+      endpointUp ? Response.json({ object: "list", data: [{ id: ENGINE_MODEL, object: "model" }] }) : new Response(null, { status: ENDPOINT_DOWN_STATUS }),
+    );
   };
   await using construction = new AsyncDisposableStack();
   const engineOrigin = construction.use(await servePhysicalPeer(answer)).origin;
@@ -72,6 +82,7 @@ async function disabledHostRoom(): Promise<DisabledHostRoom> {
     model: ENGINE_MODEL,
     modelCheck: "listed",
     allowBackground: true,
+    declared: { kind: "generation", generation: { context: { window: ENGINE_WINDOW }, input: ["text", "audio", "file"] }, server: { detectServer: false } },
   });
   await root.services.connection.setBinding({ principal: hostPrincipal, task: "chat", connectionId: row.id });
   const room = (await seedChat(root, { principal: hostPrincipal, characterIds: [] })).view.chat.id;
@@ -85,6 +96,9 @@ async function disabledHostRoom(): Promise<DisabledHostRoom> {
     asPlayer,
     dialled,
     setHostEnabled: (enabled) => root.services.admin.setEnabled({ principal: admin, userId: host.userId, enabled }),
+    setEndpointUp: (up): void => {
+      endpointUp = up;
+    },
     [Symbol.asyncDispose]: () => lifetime.disposeAsync(),
   };
 }
@@ -155,4 +169,20 @@ test("a member's context-fit read in a disabled host's room refuses before it di
   const beforeDisabled = dialled.length;
   expect(await readOverWire(root, asPlayer, CONTEXT_FIT_ROUTE, room)).toMatchObject({ error: { data: { code: "NOT_FOUND" } } });
   expect(dialled).toHaveLength(beforeDisabled);
+});
+
+test("a member's attach offer is empty while the host cannot run a turn, whether disabled or its endpoint is down", async () => {
+  await using box = await disabledHostRoom();
+  const { root, room, asPlayer } = box;
+  // Positive control: a host whose route takes recordings and files offers them to the member.
+  const offered = await readOverWire(root, asPlayer, ROOM_INPUT_ROUTE, room);
+  expect(offered).toMatchObject({ result: { data: { attachable: expect.arrayContaining([WAV_MIME, PDF_MIME]) } } });
+
+  box.setEndpointUp(false);
+  expect(await readOverWire(root, asPlayer, ROOM_INPUT_ROUTE, room)).toEqual({ result: { data: { attachable: [] } } });
+  box.setEndpointUp(true);
+  expect(await readOverWire(root, asPlayer, ROOM_INPUT_ROUTE, room)).toEqual(offered);
+
+  await box.setHostEnabled(false);
+  expect(await readOverWire(root, asPlayer, ROOM_INPUT_ROUTE, room)).toEqual({ result: { data: { attachable: [] } } });
 });

@@ -19,6 +19,9 @@ function cadenceOf(code: ChatWarningCode): Cadence {
     case "settings_adjusted":
     case "image_dropped":
     case "video_dropped":
+    case "audio_dropped":
+    case "file_dropped":
+    case "attachment_too_large":
     case "tools_unsupported":
     case "guided_placed_as_injection":
     case "custom_parameters_ignored":

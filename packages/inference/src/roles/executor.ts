@@ -16,6 +16,7 @@ import type { Resolved } from "../contract/resolved.ts";
 import { generationOf } from "../contract/resolved.ts";
 import type { InferenceDeps, SpanFn } from "../contract/runtime.ts";
 import { routedChatRequest } from "../route/index.ts";
+import { fitAttachmentsToRoute } from "./attachment-fit.ts";
 import { unavailableRefusal } from "./role-clients.ts";
 
 /** The tool-count ceiling ({@link GenerationCapability.maxToolDefinitions}) a chat turn is refused past, naming both
@@ -158,8 +159,10 @@ export function createProviderExecutor(args: {
     runChatTurn: async (asked): Promise<ChatResult> => {
       // The route and the count ceiling are decided HERE, not at the projection: `toChatRequest` is one of several
       // callers that build a `ChatRequest`, and a caller that assembles its own would otherwise skip the route
-      // choice or exceed the route's maximum and learn it from a 400. Every chat turn passes through this function.
-      const req = routedChatRequest(asked);
+      // choice or exceed the route's maximum and learn it from a 400. Every chat turn passes through this function. The
+      // history's attachments are fitted to the route chosen, which can take less than the leading route the caller
+      // admitted them for.
+      const req = fitAttachmentsToRoute(routedChatRequest(asked));
       const refusal = toolCeilingRefusal(req);
       if (refusal !== null) {
         throw refusal;

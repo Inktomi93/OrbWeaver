@@ -324,6 +324,11 @@ test("a present member's picture the room never placed reads no bytes, while a p
 
   expect(await resolve({ signal: new AbortController().signal, chatId: room.id, ref: { kind: "asset", assetId: membersPicture.assetId } })).toBeNull();
   expect(read).not.toHaveBeenCalled();
-  expect((await resolve({ signal: new AbortController().signal, chatId: room.id, ref: { kind: "asset", assetId: drawn.assetId } }))?.media).toBe("image");
+  const placed = await resolve({ signal: new AbortController().signal, chatId: room.id, ref: { kind: "asset", assetId: drawn.assetId } });
+  expect(placed?.media).toBe("image");
+  // A placed still picture reads its bytes only when the wire asks for its URL.
+  expect(read).not.toHaveBeenCalled();
+  const url = placed?.url;
+  await (typeof url === "function" ? url() : url);
   expect(read).toHaveBeenCalledExactlyOnceWith(drawn.assetId);
 });

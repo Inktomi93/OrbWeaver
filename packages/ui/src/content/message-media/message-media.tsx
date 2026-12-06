@@ -35,6 +35,18 @@ const PLACEHOLDER_ASPECT = "auto 16 / 9";
 // anything — reject it outright, before it ever reaches `<img src>`/`<source src>`.
 const DATA_URI = /^data:/iu;
 
+// The caption track a recording or video declares when it has no captions (the media-caption rule, WCAG 1.2.2): an
+// empty WebVTT file. Served as a `blob:` URL made once, because the app's CSP `media-src` admits `self` and `blob:` and
+// refuses a `data:` track, which logged a console error for every player.
+const EMPTY_CAPTIONS_VTT = "WEBVTT\n";
+const VTT_MIME = "text/vtt";
+let emptyCaptionsUrl: string | undefined;
+
+function emptyCaptionsSrc(): string {
+  emptyCaptionsUrl ??= URL.createObjectURL(new Blob([EMPTY_CAPTIONS_VTT], { type: VTT_MIME }));
+  return emptyCaptionsUrl;
+}
+
 function isDataUri(url: string): boolean {
   return DATA_URI.test(url.trim());
 }
@@ -151,8 +163,7 @@ export function MessageMedia({
     return (
       <video controls={true} style={aspectStyle} aria-label={alt} className={mediaClass} data-slot="message-media" onError={onMediaError}>
         <source src={src.url} />
-        {/* WCAG 1.2.2: declare the track even with no caption source; an empty WebVTT data-URI satisfies the rule. */}
-        <track kind="captions" default={true} src="data:text/vtt,WEBVTT" />
+        <track kind="captions" default={true} src={emptyCaptionsSrc()} />
       </video>
     );
   }
@@ -160,7 +171,7 @@ export function MessageMedia({
   return (
     <audio controls={true} aria-label={alt} className={mediaClass} data-slot="message-media" onError={onMediaError}>
       <source src={src.url} />
-      <track kind="captions" default={true} src="data:text/vtt,WEBVTT" />
+      <track kind="captions" default={true} src={emptyCaptionsSrc()} />
     </audio>
   );
 }

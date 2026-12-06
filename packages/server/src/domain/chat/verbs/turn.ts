@@ -61,7 +61,16 @@ import type {
   TurnOutcome,
   UserMacroDraws,
 } from "@orb/contracts/chat";
-import { AUTOMATION_DEPTH_HARD_CAP, buildIdentityNameContext, DEFAULT_GROUP_CONFIG, humansYetToWrite, isAiDriven, speakerKey } from "@orb/contracts/chat";
+import {
+  ATTACHMENT_FALLBACK_ALT,
+  ATTACHMENT_NAME_MAX_CHARS,
+  AUTOMATION_DEPTH_HARD_CAP,
+  buildIdentityNameContext,
+  DEFAULT_GROUP_CONFIG,
+  humansYetToWrite,
+  isAiDriven,
+  speakerKey,
+} from "@orb/contracts/chat";
 import type { ParticipantRoleState, Principal } from "@orb/contracts/identity";
 import type { NotificationEvent } from "@orb/contracts/notifications";
 import type { GenerationType, GuidedImpersonatePerson, UserMacroSpec, UserMacroValues } from "@orb/contracts/preset";
@@ -229,15 +238,24 @@ const RECENT_TRANSCRIPT = 10;
  *  the engine's seed default stands). One home so every generating prep threads it identically. */
 const recursePatch = (toolRecurseLimit: number | undefined): { toolRecurseLimit?: number } => (toolRecurseLimit !== undefined ? { toolRecurseLimit } : {});
 
-const ATTACHMENT_ALT = "attachment";
+// What a file name may not carry into an image ref's alt: the brackets and backslash that end or escape it, the braces
+// a macro opens with (the body renders macros for display), and line breaks.
+const ALT_UNSAFE_RE = /[[\]\\{}\p{Cc}]+/gu;
+const WHITESPACE_RUN_RE = /\s+/gu;
 
-/** Composes the persisted body from the (post-regex) user text + one `![](asset:<id>)` ref per attached
+// The alt an attachment is named by: its file name made safe for a ref, or the fallback when none came with it.
+function attachmentAltOf(name: string | undefined): string {
+  const safe = (name ?? "").replace(ALT_UNSAFE_RE, " ").replace(WHITESPACE_RUN_RE, " ").trim().slice(0, ATTACHMENT_NAME_MAX_CHARS).trim();
+  return safe.length > 0 ? safe : ATTACHMENT_FALLBACK_ALT;
+}
+
+/** Composes the persisted body from the (post-regex) user text + one `![<file name>](asset:<id>)` ref per attached
  *  asset. Empty text + attachments yields an image-only body; no attachments returns the text unchanged. */
-function composeBodyWithAttachments(text: string, attachmentAssetIds: readonly AssetId[]): string {
+function composeBodyWithAttachments(text: string, attachmentAssetIds: readonly AssetId[], names: readonly string[]): string {
   if (attachmentAssetIds.length === 0) {
     return text;
   }
-  const refs = attachmentAssetIds.map((id) => `![${ATTACHMENT_ALT}](asset:${id})`).join("\n");
+  const refs = attachmentAssetIds.map((id, index) => `![${attachmentAltOf(names[index])}](asset:${id})`).join("\n");
   const trimmed = text.trim();
   return trimmed.length > 0 ? `${text}\n\n${refs}` : refs;
 }
@@ -1787,7 +1805,7 @@ interface CommittedUserTurn {
 async function commitUserTurn(
   ctx: ChatContext,
   deps: TurnDeps,
-  args: Readonly<Pick<SendParams, "principal" | "chatId" | "content" | "attachmentAssetIds">> & {
+  args: Readonly<Pick<SendParams, "principal" | "chatId" | "content" | "attachmentAssetIds" | "attachmentNames">> & {
     readonly timeZone: SendParams["timeZone"];
   },
 ): Promise<CommittedUserTurn> {
@@ -1849,7 +1867,7 @@ async function commitUserTurn(
   // the first-user-turn greeting-freeze probe, reached by BOTH `send` and the D56 post-without-generate `commitMessage`, which shares `send`'s COMMIT half (`commitUserTurn`). Its product is a BOOLEAN (`isFirstUserTurn`) + a server-side greeting-volatile freeze — NO canon bytes flow to the caller (it returns only the just-committed user row, §3.6-projected); the prompt is the ROOM's.
   const priorCanon = isFirstUserTurn ? await loadCanonHistory(ctx.db, chatId) : [];
 
-  const body = composeBodyWithAttachments(sendOut.sendUserText ?? content, attachments);
+  const body = composeBodyWithAttachments(sendOut.sendUserText ?? content, attachments, args.attachmentNames ?? []);
   assertPictureCountWithinLimit(chatId, body);
   // A picture typed into the text rather than attached is placed only when the sender owns it, like an edit.
   const typed = await ownedCitedAssetIds(ctx, principal.userId, body, attachments);
@@ -1892,12 +1910,13 @@ async function holdsForOthers(ctx: ChatContext, chatId: ChatId, presentHumanUser
  *  the round, then (if autoMode) chain AI→AI, then run the host's post-round auto-behaviors.
  *  Member-gated; AI turns run as the host. A wait-for-everyone room may hold the round (see the file header). */
 function createSend(ctx: ChatContext, deps: TurnDeps, auto: AutoBehaviorDeps): ChatService["send"] {
-  return async ({ principal, chatId, content, attachmentAssetIds, timeZone }: SendParams): Promise<TurnOutcome> => {
+  return async ({ principal, chatId, content, attachmentAssetIds, attachmentNames, timeZone }: SendParams): Promise<TurnOutcome> => {
     const { membership, room, identity, connection, group, userView, built } = await commitUserTurn(ctx, deps, {
       principal,
       chatId,
       content,
       attachmentAssetIds,
+      attachmentNames,
       timeZone,
     });
     // Only what this body still reads on its own — the shared prep block comes off `built` itself now.
@@ -1972,12 +1991,13 @@ function createSend(ctx: ChatContext, deps: TurnDeps, auto: AutoBehaviorDeps): C
  *  committed user row through the §3.6 return projection (a member's own row carries no hidden/reasoning bytes,
  *  but strip uniformly). A real user beat: the rpg user-commit locks in the prior assistant's snapshot. */
 function createCommitMessage(ctx: ChatContext, deps: TurnDeps): ChatService["commitMessage"] {
-  return async ({ principal, chatId, content, attachmentAssetIds, timeZone }: CommitMessageParams): Promise<TurnOutcome> => {
+  return async ({ principal, chatId, content, attachmentAssetIds, attachmentNames, timeZone }: CommitMessageParams): Promise<TurnOutcome> => {
     const { membership, userView } = await commitUserTurn(ctx, deps, {
       principal,
       chatId,
       content,
       attachmentAssetIds,
+      attachmentNames,
       timeZone,
     });
     return stripMessagesForViewer({ messages: [userView], aborted: false }, membership, await reasoningHostOnlyFor(ctx, chatId, membership));

@@ -43,3 +43,16 @@ export const IMPERSONATE_PERSON_LABELS = { first: "1st person", second: "2nd per
 
 /** The rewrite dialog's commit. */
 export const COMPOSER_REWRITE_SUBMIT_NAME = "Rewrite";
+
+/** The Media group's attach row, by what the room attaches: pictures and video always, and recordings, PDFs or text
+ *  files where the room's route sends them. No name is a substring of another. */
+export const COMPOSER_ATTACH_NAMES = {
+  media: "Attach images & video",
+  audio: "Attach images, video & audio",
+  pdf: "Attach images, video & PDFs",
+  text: "Attach images, video & text files",
+  file: "Attach images, video & files",
+  audioAndPdf: "Attach images, video, audio & PDFs",
+  audioAndText: "Attach images, video, audio & text files",
+  audioAndFile: "Attach images, video, audio & files",
+} as const;
