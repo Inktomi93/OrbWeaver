@@ -1,0 +1,263 @@
+---
+kind: law
+status: active
+updated: 2026-12-06
+---
+
+# Anthropic model matrix — per-model facts on every route, against what we resolve
+
+One table per axis group, current Claude models as rows. Each vendor cell carries a source tag. Each of our cells carries a mark and the row that states it. The vendor surface itself (fields, errors, prices, the sampler capture) lives in `docs/law/anthropic-api-surface.md` and `docs/law/anthropic-api-surface-replies.md`; this doc does not restate it.
+
+## Sources, routes and marks
+
+| Tag | Source |
+| - | - |
+| SDK | `@ai-sdk/anthropic` at the pin in `pnpm-workspace.yaml`: the `languageModelDefinitions` table and the request builder in its published bundle |
+| DOCS | `https://platform.claude.com/docs/en` plus the path given |
+| LIST | Anthropic `GET /v1/models` with the operator probe key; for the OpenRouter route, OpenRouter `GET /api/v1/models` and `GET /api/v1/models/<id>/endpoints` |
+| PROBE | A live call; the request id is in "Probe capture" below or in the capture of the two surface docs |
+
+| Route | What it is | Our rows |
+| - | - | - |
+| Direct | Provider `anthropic`, wire `anthropic-messages`, `POST /v1/messages` | curated and measured rows with `provider: "anthropic"` or no provider |
+| OpenRouter | Provider `openrouter`, wire `openai-compat`, api `chat-completions`, ids `anthropic/claude-*` | the advertised list (`packages/inference/src/capability/sources/advertised/openrouter.ts`), then `packages/inference/src/capability/sources/measured/openrouter.ts`, then curated rows |
+| Agent SDK | Providers `claude-sub` and `claude-api`, wire `agent-sdk` | the daemon's `supportedModels()` row (`packages/inference/src/capability/sources/advertised/agent-sdk.ts`), then curated rows with `wire: "agent-sdk"` |
+| Compat | A Custom endpoint on Anthropic's OpenAI-compatible `POST /v1/chat/completions` | curated rows with `wire: "openai-compat"` |
+
+Marks: MATCH (we state the vendor's value), MISSING (we state nothing, so `GENERATION_FLOOR` in `packages/contracts/src/inference/capability/generation.ts` or a family default applies), WRONG (we state a different value). `anthropic.ts` below means `packages/inference/src/capability/sources/curated/anthropic.ts`.
+
+## Models in scope
+
+Every id the probe key's `GET /v1/models` lists, plus the Mythos ids the docs list (limited access: the probe key answers 404). The live list states `lifecycle`, `deprecated_at` and `retires_at`; LIST and DOCS agree on every listed id.
+
+```text
+id                          lifecycle    deprecated   retirement                 source
+claude-fable-5-2            active       -            not sooner than 2027-11-09 LIST, DOCS
+claude-mythos-5-2           active       -            not sooner than 2027-11-09 DOCS (limited access)
+claude-fable-5-1            active       -            not sooner than 2027-09-01 LIST, DOCS
+claude-mythos-5-1           active       -            not sooner than 2027-09-01 DOCS (limited access)
+claude-fable-5              active       -            not sooner than 2027-06-09 LIST, DOCS
+claude-mythos-5             active       -            not sooner than 2027-06-09 DOCS (limited access)
+claude-mythos-preview       deprecated   2026-06-09   to be announced            DOCS (limited access)
+claude-opus-5-5             active       -            not sooner than 2027-09-22 LIST, DOCS
+claude-opus-5               active       -            not sooner than 2027-07-24 LIST, DOCS
+claude-opus-4-8             active       -            not sooner than 2027-05-28 LIST, DOCS
+claude-opus-4-7             active       -            not sooner than 2027-04-16 LIST, DOCS
+claude-opus-4-6             active       -            not sooner than 2027-02-05 LIST, DOCS
+claude-opus-4-5-20251101    deprecated   2026-11-23   2027-01-22                 LIST, DOCS (replacement claude-opus-5-5)
+claude-sonnet-5-5           active       -            not sooner than 2027-09-28 LIST, DOCS
+claude-sonnet-5             active       -            not sooner than 2027-06-30 LIST, DOCS
+claude-sonnet-4-6           active       -            not sooner than 2027-02-17 LIST, DOCS
+claude-haiku-5-5            active       -            not sooner than 2027-10-07 LIST, DOCS
+claude-haiku-4-5-20251001   active       -            not sooner than 2026-10-15 LIST, DOCS
+```
+
+- OpenRouter also lists `anthropic/claude-sonnet-4.5` and `anthropic/claude-opus-4.1`, served there by other clouds after the direct API stopped serving them. LIST (OpenRouter), DOCS \[/about-claude/pricing]
+- OpenRouter lists a `:batch` variant beside most ids, with the same window and output. LIST (OpenRouter)
+
+## Limits and modalities
+
+Every 1M window is the default; no beta raises it. Batches take up to 300K output with `output-300k-2026-03-24` on the 4.6-and-later non-Fable models. DOCS \[/build-with-claude/context-windows, /models/overview]
+
+| Model | Window / max output | Input | Ours, direct | Ours, OpenRouter | Ours, Agent SDK |
+| - | - | - | - | - | - |
+| Fable and Mythos 5, 5.1, 5.2 | 1M / 128K (LIST, DOCS) | text, image, PDF (LIST) | 1M / 128K MATCH (`anthropic.ts:505-539`); input MISSING `file` | MATCH from the list, `file` included | window 200K by the runtime pin (`anthropic.ts:806-824`) |
+| Opus 5.5, Opus 5 | 1M / 128K (LIST) | text, image, PDF (LIST) | MATCH (`anthropic.ts:181-216`); input MISSING `file` | MATCH | 200K pin |
+| Opus 4.8, Opus 4.7 | 1M / 128K (LIST) | text, image, PDF (LIST) | MATCH (`anthropic.ts:245-306`); input MISSING `file` | MATCH | 200K pin |
+| Opus 4.6 | 1M / 128K (LIST) | text, image, PDF (LIST) | WRONG 200K / 64K (family base `anthropic.ts:121-133`) | MATCH | 200K pin |
+| Opus 4.5 | 200K / 64K (LIST) | text, image, PDF (LIST) | MATCH (family base) | MATCH | 200K pin |
+| Sonnet 5.5, Sonnet 5 | 1M / 128K (LIST) | text, image, PDF (LIST) | MATCH (`anthropic.ts:351-381`); input MISSING `file` | MATCH | 200K pin |
+| Sonnet 4.6 | 1M / 128K (LIST) | text, image, PDF (LIST) | WRONG 200K / 64K (family base) | MATCH | 200K pin |
+| Haiku 5.5 | 1M / 128K (LIST) | text, image, PDF (LIST) | WRONG 200K / 64K (family base) | MATCH | 200K pin |
+| Haiku 4.5 | 200K / 64K (LIST) | text, image, PDF (LIST) | MATCH (`anthropic.ts:472-504`) | MATCH | 200K pin |
+| Mythos Preview | 1M / 128K (DOCS \[/models/overview]) | text, image | WRONG 200K / 64K (family base) | not listed | not checked |
+
+- Output modality is text on every model. Ours MATCH on every route (family base `anthropic.ts:129`).
+- PDF rides a `document` block; `@ai-sdk/anthropic` converts a `file` part with `application/pdf` to one. The direct family base states `input: ["text", "image"]` (`anthropic.ts:116`), so the chat attachment gate refuses a PDF on the direct wire. The cell is MISSING on every direct id.
+- The Compat route refuses `input_audio` and `file` parts with 400. Ours MATCH: the family base states text and image only. DOCS \[/cli-sdks-libraries/libraries/openai-sdk]
+- The Agent SDK window is our own pin (`CLAUDE_CODE_DISABLE_1M_CONTEXT=1`), stated with its reason at `anthropic.ts:813-814`. It is a route ruling, not a vendor fact.
+
+## Tools
+
+Vendor, every model: `tool_choice` takes `auto`, `none`, `any` and `tool`; `disable_parallel_tool_use` rides inside `tool_choice`; parallel calls are on by default; no general maximum of tools; at most 20 `strict` tools. DOCS \[/agents-and-tools/tool-use/define-tools, /agents-and-tools/tool-use/parallel-tool-use, /build-with-claude/structured-outputs]
+
+Ours, every model and route: `tools.parallel: true` (`anthropic.ts:117-119`), `noneChoice` unstated (honoured), the parallel control is the route's `parallelToolControl: "field"` (`packages/contracts/src/inference/features.ts:732`), no `maxToolDefinitions`, and `maxStrictTools: 20` (`packages/contracts/src/inference/wire-subset.ts:272`). All MATCH.
+
+| Model | Forced `any` / `tool` | Ours, direct | Ours, OpenRouter |
+| - | - | - | - |
+| Opus 5.5 | 400 (PROBE, DOCS, SDK `forcedToolUse: false`) | MATCH `requiredChoice: false`, `namedChoice: false` (`anthropic.ts:217-244`) | MATCH (curated row and the list) |
+| Sonnet 5.5 | 400 (DOCS, SDK) | MATCH (`anthropic.ts:393-418`) | MATCH |
+| Fable 5.1, Mythos 5.1 | 400 (DOCS, SDK, PROBE on Fable 5.1) | MATCH (`anthropic.ts:540-563`) | MATCH |
+| Fable 5.2 | 400 (PROBE, DOCS, SDK) | WRONG: accepted; the 5.1 row's `(?![0-9])` anchor excludes 5.2 | MATCH: the list states `required: false`, `function: false` on every upstream |
+| Mythos 5.2 | 400 (DOCS) | WRONG: accepted | not checked: no endpoints listed |
+| Haiku 5.5 | 200 with a `tool_use` block (PROBE) | MATCH (accepted) | WRONG: the list states `required: false`, `function: false` on every upstream, and the advertised tier narrows to refused; `required` and a named function answer 200 through OpenRouter pinned to Anthropic (PROBE) |
+| Fable 5, Mythos 5, Opus 5, Opus 4.8 to 4.5, Sonnet 5, Sonnet 4.6, Haiku 4.5 | 200 (SDK `forcedToolUse: true`, DOCS) | MATCH (accepted) | MATCH (list states both forms) |
+
+- `@ai-sdk/anthropic` rewrites a forced choice to `auto` with an `unsupported` warning on a model its table marks `forcedToolUse: false`, and on any turn with `thinking.type: "enabled"`. So a WRONG direct cell sends no 400; the turn goes out unforced. SDK (`prepareTools`, and `rejectsForcedToolUse || thinkingType === "enabled"` in the request builder)
+- The Agent SDK route mounts tools through MCP and runs them one at a time (`.claude/rules/inference.md`, `packages/inference/src/backends/agent-sdk/`). Forced choice there is not a request field.
+
+## Structured output
+
+| Fact | Vendor | Ours | Mark |
+| - | - | - | - |
+| Native carrier | `output_config.format: { type: "json_schema", schema }` on every listed model (LIST `structured_outputs.supported`) | `structured: ["schema"]`, `structuredLimitsFrom: "anthropic-format"` (`anthropic.ts:125-128`) | MATCH |
+| `json_object` | None on the Messages API. Compat: `response_format` takes only `json_schema` with `strict: true`; `json_object` and `text` answer 400 (DOCS \[/cli-sdks-libraries/libraries/openai-sdk]) | not stated | MATCH |
+| Strict tools | `strict: true` on a tool, same grammar and budget as the format (DOCS) | the `anthropic-format` subset | MATCH |
+| Limits | 24 optional parameters, 16 union parameters, 20 strict tools per request (DOCS) | `wire-subset.ts:272` | MATCH |
+| Schema subset | `not` answers 400; `anyOf` beside `type` or `properties` answers 400 (PROBE on Haiku 5.5) | `wire-subset.ts:263-273` refuses neither | WRONG |
+| OpenRouter | Forwards `response_format` to `output_config.format` (`structured_outputs` in every Claude id's `supported_parameters`, LIST) | same subset (`structuredLimitsFrom` binds every wire) | MATCH |
+| Agent SDK | `outputFormat`, built from the structured plan | `structuredMode: "anthropic-format"` (`packages/contracts/src/inference/builtin-providers.ts:115-127`) | MATCH |
+
+## Thinking
+
+Ours, every route: `replay: "signed"` and `displayModes: ["summarized", "omitted"]` on the family base (`anthropic.ts:134-142`). MATCH: the signature round-trips, and `display` takes both on every thinking model.
+
+| Model | Vendor modes (LIST `thinking.types`) | Efforts and default | Off | Ours, direct | Mark |
+| - | - | - | - | - | - |
+| Fable 5.2, Mythos 5.2, Fable 5.1, Mythos 5.1 | adaptive | low to max with xhigh; default high | none: `disabled` 400 | adaptive, `mandatory`, full ladder, `prefixBound` (`anthropic.ts:505-563`, `:568-582`) | MATCH |
+| Fable 5, Mythos 5 | adaptive | low to max with xhigh; default high | none | adaptive, `mandatory`; no prefix check (`UNCHECKED_GENERATIONS`, `anthropic.ts:27`) | MATCH |
+| Opus 5.5 | adaptive | low to max with xhigh; default medium (DOCS \[/build-with-claude/effort]) | none | adaptive, `mandatory`, `prefixBound` (`anthropic.ts:181-244`) | MATCH; default effort MISSING (house `ADAPTIVE_DEFAULT_EFFORT` is high) |
+| Opus 5 | adaptive, disabled | low to max with xhigh; default high | `disabled` at effort high or below | adaptive, enabled, off `disabled` (`anthropic.ts:181-216`) | MATCH |
+| Opus 4.8, Opus 4.7 | adaptive, disabled | low to max with xhigh; default high | off unless sent (DOCS \[/build-with-claude/thinking]) | adaptive, enabled, no `defaultEnabled: false` (`anthropic.ts:245-306`) | WRONG default: we think when the vendor does not |
+| Opus 4.6 | adaptive, enabled, disabled | low, medium, high, max (LIST `xhigh` false); default high | off unless sent | `effort` mode (spelled adaptive plus effort), `defaultEnabled: false` (`anthropic.ts:307-328`) | MATCH |
+| Opus 4.5 | enabled, disabled | low, medium, high beside a budget | off unless sent | `budget` 1024 to 63000 (`anthropic.ts:419-440`); effort never sent | MATCH; effort MISSING |
+| Sonnet 5.5 | adaptive, between_tools | low to max with xhigh; default high | `between_tools` at effort high or below; `disabled` 400 | `offMode: "between-tools"`, display adds `updates`, `prefixBound` (`anthropic.ts:382-418`) | MATCH |
+| Sonnet 5 | adaptive, disabled | low to max with xhigh; default high | `disabled` | adaptive, `defaultEnabled: true` (`anthropic.ts:351-381`) | MATCH |
+| Sonnet 4.6 | adaptive, enabled, disabled | low, medium, high, max; default high | off unless sent | `effort`, `defaultEnabled: false` (`anthropic.ts:329-350`) | MATCH |
+| Haiku 5.5 | adaptive, disabled | low to max with xhigh; default medium | `disabled` at effort high or below | nothing: the floor's `mode: "none"`, `enabled: false` | WRONG: no effort dial and no thinking control |
+| Haiku 4.5 | enabled, disabled | no effort (PROBE: `effort` answers 400) | off unless sent | `budget`, `defaultEnabled: false` (`anthropic.ts:472-504`) | MATCH |
+| Mythos Preview | adaptive, enabled (DOCS) | max; default not stated | `disabled` 400 | nothing: `mythos-preview` matches no reasoning row | WRONG |
+
+- Hidden or returned: `display` defaults to `omitted` on Claude 4.7 and later, Fable, Mythos and Haiku 5.5, and to `summarized` on 4.6 and earlier. Our resolve sends `summarized` on an adaptive-mode model (`defaultDisplay`, `packages/inference/src/plan/reasoning.ts:185-187`). DOCS \[/build-with-claude/thinking]
+- Progress updates (`display: "updates"`, beta) are written by Fable 5.2, Mythos 5.2, Fable 5.1, Mythos 5.1, Opus 5.5, Sonnet 5.5 and Fable 5. Ours states `updates` only on Sonnet 5.5 (`anthropic.ts:382-390`). MISSING on the rest. DOCS \[/build-with-claude/thinking]
+- Replay: prior-turn thinking stays in context on Opus 4.5 and later Opus, Sonnet 4.6 and later Sonnet, Haiku 5.5, Fable and Mythos. The 5.1, 5.2, Opus 5.5, Sonnet 5.5 and Haiku 5.5 models run a prefix check. Ours MATCH: the fail-closed row (`anthropic.ts:568-582`) marks every id outside `UNCHECKED_GENERATIONS` prefix-bound, Haiku 5.5 included. DOCS \[/build-with-claude/thinking]
+
+### Thinking on the other routes
+
+| Route | Vendor | Ours | Mark |
+| - | - | - | - |
+| OpenRouter, Fable, Mythos, Opus 5.5, Sonnet 5.5 | `reasoning.mandatory: true`, efforts low to max with xhigh (LIST) | advertised `mandatory`; measured `mode: "adaptive"` (`packages/inference/src/capability/sources/measured/openrouter.ts:53-70`); Sonnet 5.5 `mandatory` (`packages/inference/src/capability/sources/measured/openrouter.ts:73-90`) | MATCH |
+| OpenRouter, Haiku 5.5 | `mandatory: false`, efforts low to max plus `none`, default medium (LIST) | advertised `mode: "effort"`, not adaptive: the measured adaptive row's pattern omits `haiku-5.5` | MATCH on/off and ladder; mode spelled `effort` |
+| OpenRouter, Opus 4.8, Opus 4.7 | `default_enabled: false` (LIST) | advertised `defaultEnabled: false` | MATCH |
+| Agent SDK | the daemon row's `supportsAdaptiveThinking` and `effortLevels` | `packages/inference/src/capability/sources/advertised/agent-sdk.ts`; Sonnet 5.5 `mandatory` because the runtime cannot send `between_tools` (`anthropic.ts:600-616`) | MATCH |
+| Compat | `adaptive` answers 400; 5.x models think by default; the reply carries no thinking (DOCS \[/cli-sdks-libraries/libraries/openai-sdk]) | nothing route-specific | not checked: no built-in route uses it |
+
+## Combinations
+
+Each row is one request shape on the direct wire. The probes ran on the cheapest model that shows the fact: Haiku 5.5 for the adaptive family, Haiku 4.5 for the budget family, Sonnet 4.6 for the 4.6 effort family, Sonnet 5.5 for `between_tools`.
+
+| Combination | Vendor answer | Evidence | Ours | Mark |
+| - | - | - | - | - |
+| Forced tool + adaptive thinking | 200; the reply starts with `tool_use` and has no `thinking` block | PROBE Haiku 5.5 `any` and `tool`, Sonnet 4.6 `any`; DOCS \[/build-with-claude/thinking] | no conflict row; forced choice rides | MATCH |
+| Forced tool + `enabled` thinking | 400 `Thinking may not be enabled when tool_choice forces tool use.` | PROBE Haiku 4.5, Sonnet 4.6 | `forcedToolRefusedByManualThinking: true` (`packages/contracts/src/inference/features.ts:734`) and the `manual-thinking-forced-*` rows (`packages/inference/src/plan/compose.ts:119-132`) | MATCH |
+| Forced tool + `disabled` thinking | 200 | PROBE Haiku 5.5 | no conflict | MATCH |
+| Forced tool on Opus 5.5, Sonnet 5.5, Fable and Mythos 5.1 and 5.2 | 400 with any thinking setting | PROBE, DOCS | see "Tools": WRONG on Fable and Mythos 5.2 | see "Tools" |
+| Thinking kept between tool calls | kept and replayed with its signature; Opus 4.5 and later, Sonnet 4.6 and later, Haiku 5.5, Fable, Mythos | DOCS \[/build-with-claude/thinking] | `replay: "signed"` | MATCH |
+| Structured + adaptive thinking | 200 | PROBE Haiku 5.5 | no conflict | MATCH |
+| Structured + `enabled` thinking | 200; a `thinking` block, then the JSON text | PROBE Haiku 4.5 | no conflict | MATCH |
+| Structured + `disabled` thinking | 200 | PROBE Haiku 5.5 | no conflict | MATCH |
+| Structured + `between_tools` | 200 | PROBE Sonnet 5.5 | no conflict | MATCH |
+| Structured + tools under `auto` | 200, plain and `strict` tools | PROBE Haiku 5.5, Sonnet 5.5; DOCS \[/build-with-claude/structured-outputs] | no conflict | MATCH |
+| Structured + forced tool | 200; the reply is the `tool_use` | PROBE Haiku 5.5 | the structured planner carries the choice | MATCH |
+| All three: strict tool + forced `any` + format + adaptive | 200; the reply is the `tool_use` | PROBE Haiku 5.5 | no conflict row | MATCH |
+| Structured + prefill | 400; on 4.6 and later the prefill alone is refused | PROBE Haiku 5.5; DOCS | `nativeFormatRefusedByPrefill: true` (`features.ts:736`) | MATCH |
+| Prefill + thinking, 4.5 and earlier | refused | DOCS \[/build-with-claude/thinking] | `prefillRefusedWhileThinking: true` (`features.ts:737`) | MATCH |
+| `disabled` + effort `xhigh` or `max` | 400 `output_config.effort 'xhigh' is not supported when thinking is disabled on this model.` | PROBE Haiku 5.5; DOCS for Opus 5 | an off turn sends no effort (`packages/inference/src/plan/reasoning.ts:721-722`) | MATCH |
+| `between_tools` + effort above high | 400 | curated cite at `anthropic.ts:416` | an off turn sends no effort | MATCH |
+| Samplers + thinking, Opus 4.6, Sonnet 4.6, Opus 4.5, Haiku 4.5 | `temperature` other than 1 answers 400 under `enabled` and under adaptive; `top_k` answers 400; `top_p` 0.95 to 1 answers 200 | PROBE Haiku 4.5, Sonnet 4.6; DOCS \[/build-with-claude/thinking] | `packages/inference/src/capability/sources/measured/anthropic.ts:13-30` states `temperature`, `topP` and `topK` with no `offOnlySamplers` | WRONG |
+
+- `@ai-sdk/anthropic` strips `temperature`, `topK` and `topP` on any thinking turn, with an `unsupported` warning, so the sampler row above sends no 400. It also strips `topP` when `temperature` is set without thinking. SDK (the `isThinking` branch of the request builder)
+
+## Turn order and roles
+
+| Fact | Vendor | Ours | Mark |
+| - | - | - | - |
+| Top-level `system` | every model | `system` field | MATCH |
+| `system` row inside `messages` | Fable and Mythos 5, 5.1, 5.2, Opus 5.5, Opus 5, Opus 4.8, Sonnet 5.5, Haiku 5.5 (DOCS \[/build-with-claude/mid-conversation-system-messages]); Haiku 4.5 and Sonnet 4.6 answer 400 `role 'system' is not supported on this model` (PROBE) | `SYSTEM_ROW_MODELS` (`anthropic.ts:12`): Opus 5, Opus 5.5, Fable 5, Fable 5.1, Sonnet 5, Sonnet 5.5, Opus 4.8 | MISSING Haiku 5.5, Fable 5.2 (PROBE accepts) and the Mythos ids (DOCS) |
+| Sonnet 5 `system` row | DOCS: not available; PROBE: a tail and a mid-array row answer 200 and are obeyed | on `SYSTEM_ROW_MODELS` | MATCH (PROBE outranks DOCS) |
+| `system` row placement | after a `user` row only; after an `assistant` row answers 400 (PROBE) | `roleHandlingFloor: "slotted"` (`anthropic.ts:686-703`) | MATCH |
+| Consecutive same-role turns | combined into one turn; 200 (DOCS \[/api/messages/create], PROBE Haiku 5.5) | `roleHandlingFloor: "strict"` on the family base | MATCH |
+| First turn from `assistant` | 200 (PROBE Haiku 5.5) | not stated | MATCH (nothing to refuse) |
+| Trailing `assistant` prefill | accepted on 4.5 and earlier; 400 on 4.6 and later (DOCS, PROBE Haiku 5.5) | `assistantPrefill: false` on the family, `PREFILL_MODELS` on (`anthropic.ts:20`, `:773-805`) | MATCH |
+| `developer` role | none on Messages; Compat hoists `system` and `developer` rows into the top-level `system` (DOCS) | Compat: `historySystemRows: false` on the family | MATCH |
+
+## Samplers
+
+| Model | Vendor, direct | Ours, direct | Mark |
+| - | - | - | - |
+| Opus 4.6, Sonnet 4.6, Opus 4.5, Haiku 4.5 | `temperature` 0 to 1, `top_p` 0 to 1, `top_k`, `stop_sequences`; `temperature` with `top_p` answers 400 (PROBE) | `packages/inference/src/capability/sources/measured/anthropic.ts:13-30` | MATCH with thinking off; WRONG under thinking (see "Combinations") |
+| Opus 4.7 and later, Sonnet 5 and later, Fable 5, 5.1, 5.2, Haiku 5.5 | only `stop_sequences`; `temperature` is locked at 1 (PROBE) | `packages/inference/src/capability/sources/measured/anthropic.ts:31-47`: `stop` only | MATCH |
+| Mythos 5, 5.1, 5.2 | only `stop_sequences` (DOCS) | the measured row's pattern omits `mythos`, so the curated `sampling: {}` (`anthropic.ts:520`) drops `stop` | MISSING `stop` |
+| Every model, API version `2026-10-21` | `temperature`, `top_p` and `top_k` answer 400 | we pin `2023-06-01` | MATCH for the pinned version |
+
+- OpenRouter states sampler names, not ranges. Its list carries `temperature`, `top_p` and `top_k` only for Sonnet 4.6, Opus 4.6, Opus 4.5 and Haiku 4.5. The advertised tier gives `temperature` the range 0 to 2 (`TEMP_RANGE`, `packages/inference/src/capability/sources/advertised/openrouter.ts`), wider than the vendor's 0 to 1. Not probed. LIST (OpenRouter)
+- OpenRouter Opus 5 and Opus 4.8 list no sampler and strip them upstream with no warning; ours `sampling: {}` (`packages/inference/src/capability/sources/measured/openrouter.ts:17-48`). MATCH
+- Compat takes `temperature` 0 to 1 and `top_p`, and ignores the penalties, `seed` and `logit_bias`. Ours `anthropic.ts:162-180`. MATCH
+- The Agent SDK runtime exposes no sampler; ours `sampling: {}` (`anthropic.ts:806-824`). MATCH
+
+## Caching
+
+Explicit `cache_control` breakpoints, at most 4, TTL `5m` or `1h`, plus opt-in top-level automatic caching. No implicit cache. DOCS \[/build-with-claude/prompt-caching]. Ours: `promptCacheFormat: "cache-control"`, `requestAutomaticPromptCache: true`, `providerImplicitPromptCache: false` (`anthropic.ts:69-109`). MATCH on direct and OpenRouter; the OpenRouter turn pins the `Anthropic` upstream.
+
+| Model | Minimum cacheable prompt (DOCS) | Ours `cacheMinTokens` | Mark |
+| - | - | - | - |
+| Fable and Mythos 5, 5.1, 5.2, Opus 5.5, Opus 5, Sonnet 5.5, Haiku 5.5 | 512 | 512 (`anthropic.ts:208`, `:410`, `:448`, `:531`) | MATCH |
+| Opus 4.8, Sonnet 5, Sonnet 4.6 | 1024 | 1024 (`anthropic.ts:267`, `:342`) | MATCH |
+| Opus 4.7 | 2048 | 2048 (`anthropic.ts:298`) | MATCH |
+| Opus 4.6, Opus 4.5, Haiku 4.5 | 4096 | 4096 (`anthropic.ts:320`, `:496`) | MATCH |
+| Mythos Preview | 2048 | 4096 (family base `anthropic.ts:151`) | WRONG |
+
+## Fields that answer 400
+
+| Field | Refused on | Evidence | Ours | Mark |
+| - | - | - | - | - |
+| `speed: "fast"` | every model without fast mode, Haiku 5.5 included; SDK marks `speed: true` only on Opus 5.5, Opus 5, Fable 5.2, Opus 4.8, Opus 4.6 | PROBE Haiku 5.5; SDK | the `speed` extra is placed for any model (`packages/inference/src/backends/anthropic-messages/extras.ts:55-70`); no cell states fast-mode support | MISSING |
+| `inference_geo` | models before Claude 4.6 | PROBE Haiku 4.5 | the extra is the user's choice; no cell states support | MISSING |
+| `output_config.effort` | Haiku 4.5 | PROBE | `budget` mode sends no effort | MATCH |
+| `thinking.type: "adaptive"` | Opus 4.5, Haiku 4.5 | PROBE Haiku 4.5 | `budget` mode | MATCH |
+| `thinking.type: "enabled"` | Fable, Mythos, Opus 5.5, Opus 5, Opus 4.8, Opus 4.7, Sonnet 5.5, Sonnet 5, Haiku 5.5 | PROBE Haiku 5.5; LIST `types.enabled` | adaptive or none; no budget mode | MATCH |
+| `thinking.type: "between_tools"` | every model but Sonnet 5.5 | PROBE Haiku 5.5 | stated only on Sonnet 5.5 direct | MATCH |
+| `thinking.type: "disabled"` | Fable, Mythos, Opus 5.5, Sonnet 5.5 | LIST `types.disabled` | `mandatory` or `offMode` | MATCH |
+| Schema keywords `not`, `anyOf` beside `type` | every model | PROBE | not refused | WRONG |
+
+## Probe capture
+
+Endpoint `https://api.anthropic.com/v1/messages`, `anthropic-version: 2023-06-01`, `max_tokens` 16 unless the row needs a 1024 budget. The last two rows ran on `https://openrouter.ai/api/v1/chat/completions`, pinned to the `Anthropic` upstream with fallbacks off.
+
+```jsonl
+{"dated":"2026-12-06","script":"cb-mx-anthropic probe.ts (session scratch)"}
+{"name":"h55-adaptive-any","model":"claude-haiku-5-5","status":200,"requestId":"req_011ChmFFpDPFwBng7jzfDAGY","content":["tool_use"]}
+{"name":"h55-adaptive-named","model":"claude-haiku-5-5","status":200,"requestId":"req_011ChmFFsW5M9VcjZWNxM6Fb","content":["tool_use"]}
+{"name":"h55-disabled-any","model":"claude-haiku-5-5","status":200,"requestId":"req_011ChmFFvcc6F3sty94MjhLQ","content":["tool_use"]}
+{"name":"h55-none-choice","model":"claude-haiku-5-5","status":200,"requestId":"req_011ChmFFysZWFmKed1pR8Yiq","content":[]}
+{"name":"h55-any-noparallel","model":"claude-haiku-5-5","status":200,"requestId":"req_011ChmFG2xbf7sAP8djyJdxM","content":["tool_use"]}
+{"name":"h55-enabled-budget","model":"claude-haiku-5-5","status":400,"requestId":"req_011ChmFG5wSPWxNWdNhddWUz","error":"\"thinking.type.enabled\" is not supported for this model. Use \"thinking.type.adaptive\" and \"output_config.effort\" to control thinking behavior."}
+{"name":"h55-disabled-xhigh","model":"claude-haiku-5-5","status":400,"requestId":"req_011ChmFG6WRLDnFgTNSdFz3C","error":"output_config.effort 'xhigh' is not supported when thinking is disabled on this model. Use effort 'high' or below, or enable thinking."}
+{"name":"h55-between-tools","model":"claude-haiku-5-5","status":400,"requestId":"req_011ChmFG73fPbnPAaS3pCfds","error":"\"thinking.type.between_tools\" is not supported for this model."}
+{"name":"h55-format-adaptive","model":"claude-haiku-5-5","status":200,"requestId":"req_011ChmFG7Yg7UNXE3cweoSxm","content":["text"]}
+{"name":"h55-format-disabled","model":"claude-haiku-5-5","status":200,"requestId":"req_011ChmFGGhqQWDCifMHsp8EE","content":["text"]}
+{"name":"h55-format-tools-auto","model":"claude-haiku-5-5","status":200,"requestId":"req_011ChmFGPNgBoLvWUiavehEU","content":["thinking"]}
+{"name":"h55-format-strict-tool","model":"claude-haiku-5-5","status":200,"requestId":"req_011ChmFGatizau245f7pY1GT","content":["thinking"]}
+{"name":"h55-format-any","model":"claude-haiku-5-5","status":200,"requestId":"req_011ChmFGnCcXRsdGxaqS7pf6","content":["tool_use"]}
+{"name":"h55-all-three","model":"claude-haiku-5-5","status":200,"requestId":"req_011ChmFGzG9quQ3yrtDY7ZFg","content":["tool_use"]}
+{"name":"h55-format-prefill","model":"claude-haiku-5-5","status":400,"requestId":"req_011ChmFHBz6qgRguZu24JgXS","error":"This model does not support assistant message prefill. The conversation must end with a user message."}
+{"name":"h55-first-assistant","model":"claude-haiku-5-5","status":200,"requestId":"req_011ChmFHCbZfy195i8XDdLEB","content":["text"]}
+{"name":"h55-consecutive-user","model":"claude-haiku-5-5","status":200,"requestId":"req_011ChmFHFyhupyHVQ1qsxZ24","content":["text"]}
+{"name":"h55-prefill","model":"claude-haiku-5-5","status":400,"requestId":"req_011ChmFHJtLGyYwm12we49Jq","error":"This model does not support assistant message prefill. The conversation must end with a user message."}
+{"name":"s55-between-format","model":"claude-sonnet-5-5","status":200,"requestId":"req_011ChmFHKRprjoHo6mxhWR22","content":["text"]}
+{"name":"s55-between-tools-auto","model":"claude-sonnet-5-5","status":200,"requestId":"req_011ChmFHQc8H9kGd8ByTfdXN","content":["text"]}
+{"name":"s55-format-tools-auto","model":"claude-sonnet-5-5","status":200,"requestId":"req_011ChmFHTpMQbSsCQZXUXB2T","content":["tool_use"]}
+{"name":"h45-enabled-any","model":"claude-haiku-4-5","status":400,"requestId":"req_011ChmFHZkHmGTwyETL6qgQL","error":"Thinking may not be enabled when tool_choice forces tool use."}
+{"name":"h45-enabled-format","model":"claude-haiku-4-5","status":200,"requestId":"req_011ChmFHaHYMpQ7Cz4qjavZu","content":["thinking","text"]}
+{"name":"h45-enabled-temp","model":"claude-haiku-4-5","status":400,"requestId":"req_011ChmFJK4XetsR7BpppACmF","error":"`temperature` may only be set to 1 when thinking is enabled."}
+{"name":"h45-enabled-topp097","model":"claude-haiku-4-5","status":200,"requestId":"req_011ChmFJKanK78NZJoKf9de6","content":["thinking","text"]}
+{"name":"h45-enabled-topk","model":"claude-haiku-4-5","status":400,"requestId":"req_011ChmFJNvCcL9QnjTPuRRq8","error":"`top_k` must be unset when thinking is enabled."}
+{"name":"h45-adaptive","model":"claude-haiku-4-5","status":400,"requestId":"req_011ChmFJPShSrgV8bA2MLth7","error":"adaptive thinking is not supported on this model"}
+{"name":"h45-effort","model":"claude-haiku-4-5","status":400,"requestId":"req_011ChmFJPvUgfa7AdTGeuSpo","error":"This model does not support the effort parameter."}
+{"name":"h45-system-row","model":"claude-haiku-4-5","status":400,"requestId":"req_011ChmFJQSyRURyBwAk5RVcS","error":"role 'system' is not supported on this model"}
+{"name":"s46-adaptive-temp","model":"claude-sonnet-4-6","status":400,"requestId":"req_011ChmFJQwjwiD1cUTTYwP83","error":"`temperature` may only be set to 1 when thinking is enabled or in adaptive mode."}
+{"name":"s46-adaptive-any","model":"claude-sonnet-4-6","status":200,"requestId":"req_011ChmFJRSFyTrwyVk1DiPiU","content":["tool_use"]}
+{"name":"s46-enabled-any","model":"claude-sonnet-4-6","status":400,"requestId":"req_011ChmFJUgiWvsMDNyfGA52j","error":"Thinking may not be enabled when tool_choice forces tool use."}
+{"name":"or-h55-required","model":"anthropic/claude-haiku-5.5","status":200,"id":"gen-1796595535-04IhwT7eKDXuUF5MTWlT","toolCalls":1}
+{"name":"or-h55-named","model":"anthropic/claude-haiku-5.5","status":200,"id":"gen-1796595536-97s5BXfp5mYOh4HYE4AK","toolCalls":1}
+```
