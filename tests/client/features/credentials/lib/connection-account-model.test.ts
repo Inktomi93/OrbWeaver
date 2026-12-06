@@ -1,12 +1,12 @@
 // The sign-in verdict reads the backend and key source the check reached, so a reply from the wrong route or under another
 // credential than the row's own sign-in is not "signed in". The balance is offered only on a row that states a credit read.
 import type { AgentSdkAuth } from "@orb/contracts/inference";
-import { AGENT_SDK_AUTHS, builtinProvider, providerDefSchema } from "@orb/contracts/inference";
+import { AGENT_SDK_AUTHS, builtinProvider, declaredCapabilitySchema, providerDefSchema } from "@orb/contracts/inference";
 import { ANTHROPIC_API_KEY_ENV } from "@orb/contracts/preset";
 import type { VerifyAuthResult } from "@orb/contracts/providers";
 import { FIRST_PARTY_API_PROVIDER } from "@orb/contracts/providers";
 import { expect, test } from "@orb/testkit/node";
-import { servesAccountCredits, signInVerdict } from "#client/features/credentials/lib/connection-account-model.ts";
+import { servesAccountCredits, signInAuthOf, signInVerdict, statedDiagnostics } from "#client/features/credentials/lib/connection-account-model.ts";
 
 const HEALTHY: VerifyAuthResult = {
   ok: true,
@@ -53,5 +53,25 @@ test("the balance is offered on each row that states a credit read, and on no ot
     throw new Error("the OpenRouter and custom rows are built in");
   }
   const billed = providerDefSchema.parse({ ...custom, id: "billed-proxy", features: { ...custom.features, creditsPath: "/billing/credits" } });
-  expect([router, custom, billed].map(servesAccountCredits)).toEqual([true, false, true]);
+  expect([router, custom, billed].map((provider) => servesAccountCredits(provider, undefined))).toEqual([true, false, true]);
+});
+
+test("a connection's own diagnostics statement decides the account checks over its row's, as the server's dispatch does", () => {
+  const [router, subscription] = [builtinProvider("openrouter"), builtinProvider("claude-sub")];
+  if (router === undefined || subscription === undefined) {
+    throw new Error("the OpenRouter and subscription rows are built in");
+  }
+  const stating = (diagnostics: string): { readonly declared: ReturnType<typeof declaredCapabilitySchema.parse> } => ({
+    declared: declaredCapabilitySchema.parse({ server: { diagnostics } }),
+  });
+  const unstated = { declared: null };
+  expect({
+    rowCredits: servesAccountCredits(router, statedDiagnostics(unstated, undefined)),
+    statedCredits: servesAccountCredits(router, statedDiagnostics(stating("anthropic"), undefined)),
+    rowSignIn: signInAuthOf(subscription, statedDiagnostics(unstated, undefined)),
+    statedSignIn: signInAuthOf(subscription, statedDiagnostics(stating("openai"), undefined)),
+    // A detected server's statement reads under the connection's own.
+    detected: servesAccountCredits(router, statedDiagnostics(unstated, { features: { diagnostics: "anthropic" } })),
+    declaredOverDetected: servesAccountCredits(router, statedDiagnostics(stating("openai"), { features: { diagnostics: "anthropic" } })),
+  }).toEqual({ rowCredits: true, statedCredits: false, rowSignIn: "oauthToken", statedSignIn: null, detected: false, declaredOverDetected: true });
 });

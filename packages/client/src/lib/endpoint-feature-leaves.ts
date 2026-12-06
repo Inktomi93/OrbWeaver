@@ -32,6 +32,7 @@ import {
   SAMPLER_CARRIAGES,
   SAMPLER_KNOBS,
   SAMPLER_ORDER_SPELLINGS,
+  SERVER_DIAGNOSTICS,
   STRICT_JSON_MODES,
   STRUCTURED_CARRIERS,
   THINKING_OFF_SPELLINGS,
@@ -149,6 +150,15 @@ export const ENDPOINT_FEATURE_LEAVES_BY_FIELD: Record<keyof Required<EndpointFea
       name: "model list",
       edit: { kind: "enum", options: CATALOG_READERS },
       unset: "not set: the list its routes publish",
+      rowOnly: true,
+    },
+  ],
+  diagnostics: [
+    {
+      keys: ["diagnostics"],
+      name: "diagnostics protocol",
+      edit: { kind: "enum", options: SERVER_DIAGNOSTICS },
+      unset: "not set: the protocol its routes speak",
       rowOnly: true,
     },
   ],

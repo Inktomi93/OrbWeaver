@@ -9,7 +9,7 @@ import type { EmbeddingCapability, EndpointFeatures, ModelKind, StructuredShape 
 import { DEFAULT_SAMPLER_KEYS, EFFORT_LEVELS, SAMPLING_RANGE_KNOBS } from "@orb/contracts/inference";
 import type { EndpointModel } from "#contract";
 import type { AdvertisedStatement, GenerationPatch, Stated } from "#src/contract/capability.ts";
-import { isEffortLevel, samplingFromOr } from "./openrouter.ts";
+import { isModelEffortLevel, samplingFromOr } from "./openrouter.ts";
 
 /** A stated window, else the server's floor for an unstated one. */
 function advertisedContext(entry: Pick<EndpointModel, "contextLength" | "contextFloor">): Pick<GenerationPatch, "context"> {
@@ -87,7 +87,7 @@ function advertisedReasoning(entry: Pick<EndpointModel, "thinks" | "thinking">):
       effortLevels: EFFORT_LEVELS.filter((level) => descriptor.values.includes(level)),
       ...(descriptor.values.includes(false) ? {} : { mandatory: true }),
       defaultEnabled: descriptor.default !== false,
-      ...(isEffortLevel(descriptor.default) ? { defaultEffort: descriptor.default } : {}),
+      ...(isModelEffortLevel(descriptor.default) ? { defaultEffort: descriptor.default } : {}),
     },
   };
 }

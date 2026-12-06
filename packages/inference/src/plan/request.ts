@@ -279,7 +279,7 @@ function resolveReplyImages(params: UserIntent, capability: GenerationCapability
   return true;
 }
 
-export function resolveChat(params: UserIntent, read: GenerationRead, options: ResolveChatOptions = {}): ResolvedChatKnobs {
+export function resolveChat(params: UserIntent, read: GenerationRead, options: ResolveChatOptions): ResolvedChatKnobs {
   const capability = read.generation;
   const warnings: ResolvedWarning[] = [];
   const posture = options.posture ?? "chat";

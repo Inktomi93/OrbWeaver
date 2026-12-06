@@ -25,8 +25,16 @@ import { MESSAGE_ROLES } from "@orb/kit/message-role";
 import type { RegexPass, RegexTarget } from "@orb/kit/regex";
 import { stableStringify } from "@orb/kit/stable-stringify";
 import { z } from "zod";
-import type { EffortLevel, GenerationCapability, ResolveChatCapabilityParams } from "#inference";
-import { capabilityTargetSchema, EFFORT_LEVELS, REASONING_DISPLAY_MODES, samplerOrderSchema, userRoleHandlingSchema, VERBOSITY_LEVELS } from "#inference";
+import type { EffortLevel, GenerationCapability, ResolveChatCapabilityParams, ResolvedCacheConnectionView, RouteKey } from "#inference";
+import {
+  capabilityTargetSchema,
+  EFFORT_LEVELS,
+  REASONING_DISPLAY_MODES,
+  routeKeySchema,
+  samplerOrderSchema,
+  userRoleHandlingSchema,
+  VERBOSITY_LEVELS,
+} from "#inference";
 import type { ProseOverrides, ProseSlotId } from "#prose-slot";
 import { hasProseToken, proseOverridesSchema, proseOverridesViewSchema } from "#prose-slot";
 import type { VersionedParseIssue } from "#versioned-config";
@@ -727,13 +735,23 @@ export const userIntentSchema = z.strictObject({
 });
 export type UserIntent = z.infer<typeof userIntentSchema>;
 
-/** What a preset's controls can do on the caller's own connection for a role or a connection id: each compose axis on
- *  the addressed route and every model control carried or refused across the offered routes, from `params` as the
- *  preset stores them. The same owner rule as `ResolveChatCapabilityOp`; it sits here because it reads the preset's
- *  own intent shape. */
-export type ResolvePresetCarriageOp<Signal> = (
+/** What the preset readout previews on the caller's own connection for a role or a connection id, from `params` as the
+ *  preset stores them. */
+export interface PresetPreview {
+  /** The route a send would take for the preset, as the route selector chooses it, with its cache context and output
+   *  facts. */
+  readonly route: ResolvedCacheConnectionView;
+  /** The params the turn carries: the preset's, minus every value no offered route's model takes (D68). */
+  readonly intent: UserIntent;
+  /** Each compose axis on the addressed route and every model control carried or refused across the offered routes. */
+  readonly carriage: PresetCarriage;
+}
+
+/** Reads a {@link PresetPreview} for the acting Principal and an optional target, owner-checked by the connection domain,
+ *  so it answers only for the caller's own connections. It sits here because it reads the preset's own intent shape. */
+export type ResolvePresetPreviewOp<Signal> = (
   params: ResolveChatCapabilityParams & { readonly signal: Signal; readonly params: UserIntent },
-) => Promise<PresetCarriage>;
+) => Promise<PresetPreview>;
 
 // A generation runs only on the controls its model takes (D68). The editor hides every control no offered route's model
 // takes and the preset keeps its value, so `statedOnRoutes` removes the value where a generation forms its params, and
@@ -741,6 +759,13 @@ export type ResolvePresetCarriageOp<Signal> = (
 
 // The Reasoning switch stores its off as `effort: "none"`; every other effort value is the level select.
 const EFFORT_OFF = "none";
+
+/** Every preset setting `UserIntent` holds, the `advanced` group's fields flattened. */
+type IntentField = Exclude<keyof UserIntent, "advanced"> | keyof NonNullable<UserIntent["advanced"]>;
+
+// The registry as `statedOnRoutes` reads it, checked against `UserIntent`: an entry for a field the intent does not have
+// is typed `never` here, so a stale entry of any kind fails `tsc`.
+const INTENT_CONTROLS = PRESET_CONTROLS satisfies Readonly<Record<Exclude<PresetControlField, IntentField>, never>>;
 
 // Every key of `source` must be a registry field: an intent field with no `PRESET_CONTROLS` entry is typed `never`
 // here, so `statedOnRoutes` fails `tsc` until the field is registered.
@@ -758,19 +783,14 @@ function statedFields<T extends object>(
   return kept;
 }
 
-/** The params a generation on `capability` runs with: `intent` minus every value whose control the model does not
- *  take. The stored preset is untouched, so a model that takes the control uses the value again. */
-export function statedIntent(intent: UserIntent, capability: GenerationCapability): UserIntent {
-  return statedOnRoutes(intent, [capability]);
-}
-
 /** The params a turn on a connection runs with, given each offered route's model: `intent` minus every value no route's
  *  model takes. A value some route takes rides the turn, so the selector can send it to that route, and the route it is
- *  sent on drops what its own model does not take, with that drop's warning. */
+ *  sent on drops what its own model does not take, with that drop's warning. The stored preset is untouched, so a model
+ *  that takes the control uses the value again. */
 export function statedOnRoutes(intent: UserIntent, capabilities: readonly [GenerationCapability, ...GenerationCapability[]]): UserIntent {
   const { effort, advanced, ...rest } = intent;
   const stated: UserIntent = statedFields(rest, capabilities);
-  const effortStated = effort === EFFORT_OFF ? PRESET_CONTROLS.effort.off : PRESET_CONTROLS.effort.states;
+  const effortStated = effort === EFFORT_OFF ? INTENT_CONTROLS.effort.off : INTENT_CONTROLS.effort.states;
   const statedAdvanced = advanced === undefined ? undefined : statedFields(advanced, capabilities);
   return {
     ...stated,
@@ -4384,7 +4404,9 @@ export interface EffectivePreset {
   readonly qualityMapping: QualityMapping | null;
   /** Each axis and every model control on the connection, as the turn's own planners answer them. */
   readonly carriage: PresetCarriage;
-  /** The request's max output covers the model's thinking as well as its reply on the addressed route. */
+  /** The route the readout previews: the one the route selector would send the preset's next turn on. */
+  readonly route: RouteKey;
+  /** The request's max output covers the model's thinking as well as its reply on the previewed route. */
   readonly outputCoversThinking: boolean;
 }
 
@@ -4423,6 +4445,7 @@ export const effectivePresetSchema: z.ZodType<EffectivePreset> = z.strictObject(
   knobs: z.partialRecord(z.enum(EFFECTIVE_KNOBS), effectiveKnobReadingSchema),
   qualityMapping: qualityMappingSchema.nullable(),
   carriage: presetCarriageSchema,
+  route: routeKeySchema,
   outputCoversThinking: z.boolean(),
 });
 

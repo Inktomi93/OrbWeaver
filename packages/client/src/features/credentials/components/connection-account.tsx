@@ -2,7 +2,7 @@
 // Claude sign-in check on an agent-sdk row. Each mounts only on a row whose backend serves it
 // (`connection-account-model.ts`), so no other row ever requests either.
 
-import type { AgentSdkAuth, ProviderDef } from "@orb/contracts/inference";
+import type { AgentSdkAuth, ProviderDef, ServerDiagnostics } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { Button } from "@orb/ui/button";
@@ -21,15 +21,17 @@ import { ACCOUNT_BALANCE_READ_LABEL, ACCOUNT_CREDITS_LABEL, ACCOUNT_CREDITS_READ
 export interface ConnectionAccountProps {
   readonly connectionId: UserConnectionId;
   readonly provider: ProviderDef;
+  /** The diagnostics protocol the connection or its detected server states ({@link statedDiagnostics}). */
+  readonly diagnostics: ServerDiagnostics | undefined;
   readonly trpc: Trpc;
   readonly invalidation: Invalidation;
 }
 
-export function ConnectionAccount({ connectionId, provider, trpc, invalidation }: ConnectionAccountProps): ReactElement | null {
-  if (servesAccountCredits(provider)) {
+export function ConnectionAccount({ connectionId, provider, diagnostics, trpc, invalidation }: ConnectionAccountProps): ReactElement | null {
+  if (servesAccountCredits(provider, diagnostics)) {
     return <AccountCreditsBlock connectionId={connectionId} trpc={trpc} />;
   }
-  const auth = signInAuthOf(provider);
+  const auth = signInAuthOf(provider, diagnostics);
   if (auth !== null) {
     return <SignInCheckBlock auth={auth} connectionId={connectionId} invalidation={invalidation} trpc={trpc} />;
   }

@@ -105,8 +105,8 @@ test("a declaration with a field its shape does not read is refused by name at e
   // The flat block an earlier release spelled, which the read would drop: its server and route statements went nowhere.
   const flat = { kind: "generation", features: { detectServer: false, toolCarriage: "none" } } as const;
   await expect(root.services.connection.create({ ...fields, declared: flat })).rejects.toMatchObject(shapeRefusal);
-  // The control: the same statements in the shape the read takes are stored and read back.
-  const scoped = declaring([{ route: CHAT_ROUTE, features: { toolCarriage: "none" } }]);
+  // The control: the same statements in the shape the read takes are stored and read back, every server leaf included.
+  const scoped = { ...declaring([{ route: CHAT_ROUTE, features: { toolCarriage: "none" } }]), server: { detectServer: false, diagnostics: "openai" } } as const;
   const row = await root.services.connection.create({ ...fields, declared: scoped });
   expect(row.declared).toEqual(scoped);
   await expect(root.services.connection.update({ principal, connectionId: row.id, patch: { declared: flat } })).rejects.toMatchObject(shapeRefusal);

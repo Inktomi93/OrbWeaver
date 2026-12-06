@@ -20,7 +20,6 @@ import type {
   ProviderDef,
   ReasoningCapability,
   ResolvedRouteFeatures,
-  SamplerCarriage,
   ToolChoiceForm,
 } from "@orb/contracts/inference";
 import { acceptsAssistantPrefill, ESTIMABLE_TURNS, GENERATION_INPUT_MODALITIES } from "@orb/contracts/inference";
@@ -150,17 +149,14 @@ function steeredMode(reasoning: ReasoningCapability, budget: boolean, effort: bo
   return reasoning;
 }
 
-/** The route a connection's turns take, as the route-fact floor reads it: its folded features. A metered row's
- *  `antislop` was already dropped by the fold. */
+/** The route a connection's turns take, as the route-fact floor reads it: its folded features. The fold already
+ *  dropped `antislop` on a metered row and on a route that cannot carry it (`behavedFeatures`). */
 export interface RouteFacts {
   readonly features: Pick<
     ResolvedRouteFeatures,
     "contextCompression" | "prefill" | "antislop" | "parallelToolControl" | "samplerCarriage" | "reasoningChannel" | "thinkingReads"
   >;
 }
-
-/** The carriages whose body takes the antislop fields beside the samplers. */
-const BODY_CARRIAGES: ReadonlySet<SamplerCarriage> = new Set<SamplerCarriage>(["body"]);
 
 /** The controls a route alone decides, stamped over whatever a row stated, because they follow from the code path a
  *  turn takes rather than from the model:
@@ -180,7 +176,7 @@ export function markRouteFacts(capability: Capability, route: RouteFacts, leaves
   const { features } = route;
   const { contextCompression: _replacedCompression, ...rest } = generation;
   const { slopList: _replacedSlopList, slopStrength: _replacedSlopStrength, ...sampling } = generation.sampling;
-  const antislop = features.antislop && BODY_CARRIAGES.has(features.samplerCarriage);
+  const { antislop } = features;
   const { seedable: _replacedSeed, ...reasoning } = generation.reasoning;
   const seedable = features.prefill === "prefix-flag" && acceptsAssistantPrefill({ generation, leaves });
   const tools = features.parallelToolControl === "none" && generation.tools !== undefined ? { ...generation.tools, parallelControl: false } : generation.tools;

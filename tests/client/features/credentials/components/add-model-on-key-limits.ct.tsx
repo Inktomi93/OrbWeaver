@@ -61,7 +61,7 @@ const CHAT_ROUTE = { wire: "openai-compat", api: "chat-completions", path: null 
 const CARRIED_PREFILL = "deliver";
 const CARRIED_BODY = { excludeBody: ["user"] };
 const SERVER_STATEMENTS = {
-  server: { requestTimeoutMs: 240_000 },
+  server: { requestTimeoutMs: 240_000, diagnostics: "openai" },
   generation: { context: { window: 64_000 } },
   routes: [
     {

@@ -201,7 +201,7 @@ export const PORTABLE_CANON_TABLES = {
 export const NON_PORTABLE_CANON = {
   userConnections: {
     classification: "DEFERRED",
-    why: "a connection is provider + model + a `credentialId` into RULED-OUT `user_credentials` + a box-local `baseUrl` (inference program §5.3); the credential half can never travel and the URL half is per-box, so today the restore posture is re-create from the picker (the local-light floor re-seeds at boot, §7.2). Ends when the Connections pane ships an export arm that carries the credential-FREE half (provider, model, declared, extras, transport, bindings) and the import re-links keys.",
+    why: "a connection is provider + model + a `credentialId` into RULED-OUT `user_credentials` + a box-local `baseUrl` (inference program §5.3); the credential half can never travel and the URL half is per-box, so today the restore posture is re-create from the picker (the local-light floor re-seeds at boot, §7.2). Ends when the Connections pane ships an export arm that carries the credential-FREE half (provider, model, declared, transport, bindings) and the import re-links keys.",
   },
   userCredentials: {
     classification: "RULED-OUT",

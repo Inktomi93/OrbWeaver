@@ -22,7 +22,7 @@ import type { SamplerKnob, SamplerStage } from "./capability/generation.ts";
 import { SAMPLER_KNOBS } from "./capability/generation.ts";
 import { tokenPricingSchema } from "./pricing.ts";
 import { WIRE_SCHEMA_MODES } from "./wire-subset.ts";
-import { CATALOG_READERS, WIRE_ADDS_THINKING_BUDGET, WIRE_REQUIRES_OUTPUT_CAP } from "./wires.ts";
+import { CATALOG_READERS, SERVER_DIAGNOSTICS, WIRE_ADDS_THINKING_BUDGET, WIRE_REQUIRES_OUTPUT_CAP } from "./wires.ts";
 
 /** The request key each sampler rides under when the row names no other: the OpenAI / vLLM / llama.cpp
  *  vocabulary, which a server reads except where its row says otherwise (`features.samplerKeys`). Which knobs
@@ -133,6 +133,37 @@ export const ANTISLOP_FIELDS = { bannedStrings: "banned_strings", slopList: "slo
  *  fields a paid service does not define, so the resolver drops them there with a warning. */
 export const OWN_SERVER_FEATURES = ["samplerEnvelope", "antislop"] as const satisfies readonly (keyof EndpointFeatures)[];
 export type OwnServerFeature = (typeof OWN_SERVER_FEATURES)[number];
+
+/** Whether each chat api's runner spells the row's sampler body, the only place a sampler envelope reaches the server:
+ *  chat completions and Responses through the compatible packages' body hook, Messages through its fetch wrapper. A
+ *  total record, so a new api fails `tsc` until it says. */
+const SPELLS_SAMPLER_BODY: Readonly<Record<ChatApi, boolean>> = {
+  "chat-completions": true,
+  responses: true,
+  "agent-sdk": false,
+  "anthropic-messages": true,
+  "google-generative-ai": false,
+};
+
+/** The route an own-server feature rides or not: its api and its folded sampler carriage. */
+export interface OwnServerRoute {
+  readonly api: ChatApi | null;
+  readonly features: { readonly samplerCarriage: SamplerCarriage };
+}
+
+/** Whether a route carries each own-server feature: the envelope rides wherever the runner writes the sampler body;
+ *  the antislop fields ride beside the samplers only on a body carriage, where the plan builds the whole body. A total
+ *  record, so a new own-server feature fails `tsc` until it says. */
+const CARRIES_OWN_SERVER_FEATURE: Readonly<Record<OwnServerFeature, (route: OwnServerRoute) => boolean>> = {
+  samplerEnvelope: ({ api }) => api !== null && SPELLS_SAMPLER_BODY[api],
+  antislop: ({ features }) => features.samplerCarriage === "body",
+};
+
+/** The one rule for where an own-server feature can ride: the resolver refuses it elsewhere, and the editor offers it
+ *  only on a route that carries it. */
+export function carriesOwnServerFeature(feature: OwnServerFeature, route: OwnServerRoute): boolean {
+  return CARRIES_OWN_SERVER_FEATURE[feature](route);
+}
 
 /** The tokenize endpoint a server answers, which turns a word-keyed logit bias into token ids and shows the
  *  editor what a word maps to. `wordKeysNative` = the server's own `logit_bias` takes word keys as they are. */
@@ -315,6 +346,7 @@ export const IMAGE_EMBED_APIS = ["vllm-messages"] as const;
 /** How a router takes an upstream preference on this route: `openrouter-provider` = OpenRouter's `provider` block
  *  (`order`, `allow_fallbacks`). */
 export const UPSTREAM_ROUTINGS = ["openrouter-provider"] as const;
+export type UpstreamRouting = (typeof UPSTREAM_ROUTINGS)[number];
 
 /** A server's native chat route, sent instead of `/v1/chat/completions` (D310). `ollama` = `POST /api/chat`,
  *  which takes `options.num_ctx` and the samplers the OpenAI route drops; `none` = `/v1`, the override that
@@ -368,6 +400,9 @@ export const serverFeaturesSchema = z
     /** The model list this server's facts read ({@link CATALOG_READERS}); absent, the one its routes' wires imply
      *  (`catalogReaderOf`). */
     catalogReader: z.enum(CATALOG_READERS).optional(),
+    /** The protocol this server's diagnostics speak ({@link SERVER_DIAGNOSTICS}); absent, the one its routes' wires
+     *  imply (`diagnosticsOf`). A row whose routes speak two states it, or its diagnostics refuse. */
+    diagnostics: z.enum(SERVER_DIAGNOSTICS).optional(),
     /** Probe the connection's server for a known local server (KoboldCpp, llama.cpp, Ollama) and read the
      *  matching built-in row's features and model-info API in place of this row's. A declared `modelInfoApi`
      *  skips the probe; the connection's identity and credential stay this row's. */

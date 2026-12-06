@@ -5,7 +5,7 @@
 // repair show its state and open this editor, so no surface carries a second toggle for the same flag.
 
 import type { DeclaredRouteKey, Task } from "@orb/contracts/inference";
-import { EMBED_SPACE_FIELDS, providerDisplayLabel } from "@orb/contracts/inference";
+import { carriesOwnServerFeature, EMBED_SPACE_FIELDS, foldRouteFeatures, providerDisplayLabel } from "@orb/contracts/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { AriaAnnouncer } from "@orb/ui/aria-announcer";
 import { Badge } from "@orb/ui/badge";
@@ -34,6 +34,7 @@ import {
 import type { ConnectionEditorFact } from "#state";
 import { useEditorWriteFailure } from "../hooks/use-editor-write-failure.ts";
 import { isClaudeSubscription } from "../lib/add-connection-form-model.ts";
+import { statedDiagnostics } from "../lib/connection-account-model.ts";
 import {
   CONNECTION_EDITOR_FACT_KEYS,
   capabilityFactRows,
@@ -245,6 +246,10 @@ function AvailableConnectionEditorBody({
     transport,
   } = routeScopeOf(connection, capabilityView.route, pickedRoute, provider);
   const quirkLayers = routeFeatureLayersOf(provider, detected, route);
+  // The server offers what some route of the connection can carry; the rows edit one route, so they offer what that
+  // route carries, by the resolver's own rule.
+  const routeFeatures = foldRouteFeatures(route.api, ...quirkLayers, declared?.features);
+  const ownServerFeatures = capabilityView.ownServerFeatures.filter((feature) => carriesOwnServerFeature(feature, { api: route.api, features: routeFeatures }));
   const stored = connection.declared;
   const imageSwitch = imageInputSwitch(capabilityView, declared);
   const busy = update.isPending;
@@ -486,7 +491,7 @@ function AvailableConnectionEditorBody({
               provider={{
                 layers: quirkLayers,
                 label: quirkLabel,
-                ownServerFeatures: capabilityView.ownServerFeatures,
+                ownServerFeatures,
                 ownServer: provider.auth === "endpoint",
               }}
               rowRef={registerFact}
@@ -530,7 +535,13 @@ function AvailableConnectionEditorBody({
               trpc={trpc}
               wakeable={provider.features?.sleep !== undefined}
             />
-            <ConnectionAccount connectionId={connectionId} invalidation={invalidation} provider={provider} trpc={trpc} />
+            <ConnectionAccount
+              connectionId={connectionId}
+              diagnostics={statedDiagnostics(connection, detected)}
+              invalidation={invalidation}
+              provider={provider}
+              trpc={trpc}
+            />
           </Stack>
         </EditorTier>
       </Stack>
