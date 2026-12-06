@@ -42,7 +42,7 @@ import { useEffect, useRef, useState } from "react";
 import { QueryBoundary, RowActionsMenu, useFirstBootRows, useReindexConfirm } from "#components";
 import type { Invalidation, Trpc } from "#data";
 import { QueryErrorState, SkeletonRows, useInvalidation, useSuspenseQueries, useTRPC } from "#data";
-import { connectionSummary, REVOKED_KEY_COPY } from "#lib";
+import { connectionSummary, REVOKED_KEY_COPY, timeLib } from "#lib";
 import type { ConnectionEditorFact } from "#state";
 import { clearConnectionEditorRequest, configSettingControlId, useRequestedConnectionEditor } from "#state";
 import { useRemoveConnection, useUseForEverything } from "../hooks/use-connections-mutations.ts";
@@ -51,6 +51,7 @@ import { ADD_CONNECTION_NAME, backgroundStateLabel, CAN_SERVE_LABEL, connectionR
 import { CONNECTIONS_LIST_NAME } from "../lib/connections-list-labels.ts";
 import { boundRoleLabels, connectionRoleLabels, joinRoleLabels, sweepRebindsEmbedder, sweepRoleLabels } from "../lib/connections-model.ts";
 import { CONNECTIONS_EMPTY_TITLE } from "../lib/credentials-names.ts";
+import { retirementWords } from "../lib/model-retirement.ts";
 import { AddConnectionDialog } from "./add-connection-dialog.tsx";
 import { AddModelOnKeyDialog } from "./add-model-on-key-dialog.tsx";
 import { ConnectionEditor } from "./connection-editor.tsx";
@@ -388,6 +389,7 @@ function ConnectionBadges({
   readonly revokedReason: CredRevokedReason | null;
 }): ReactElement {
   const canServe = connectionRoleLabels(connection.tasks);
+  const retirement = connection.retirement === undefined ? null : retirementWords(connection.retirement, timeLib);
   return (
     <Stack gap="tight">
       {canServe.length === 0 ? null : (
@@ -420,6 +422,16 @@ function ConnectionBadges({
           <Badge tone="warning" size="sm" whitespace="normal">
             {REVOKED_KEY_COPY[revokedReason].badge}
           </Badge>
+        )}
+        {retirement === null ? null : (
+          <Badge tone="warning" size="sm" whitespace="normal">
+            {retirement.headline}
+          </Badge>
+        )}
+        {retirement === null || retirement.successor === null ? null : (
+          <Text voice="gloss" as="span">
+            {retirement.successor}
+          </Text>
         )}
         {connection.modelCheck === "unlisted" ? (
           <Badge tone="warning" size="sm" whitespace="normal">

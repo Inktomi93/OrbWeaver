@@ -15,7 +15,7 @@ import { TOOLS_PARAMETER } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import { isSpaceChar, trimEndWhile } from "@orb/kit/strings";
 import type { MODEL_MARKS } from "./credentials-names.ts";
-import { KEY_REFUSED_MODEL_NOTICE, MODEL_PRICE_WORDS, MODEL_RETIRES_LABEL, MODEL_SUCCESSOR_LABEL } from "./credentials-names.ts";
+import { KEY_REFUSED_MODEL_NOTICE, MODEL_PRICE_WORDS } from "./credentials-names.ts";
 
 /** Where the picker's models come from, as the caller last saw it. `unlisted` is a source with no list to
  *  offer (nothing fetched yet, or no catalog door for this draft); `failed` is a list read that errored.
@@ -75,12 +75,6 @@ export function pickerEntryOf(entry: ModelCatalogEntry): PickerEntry {
     description: entry.description ?? null,
     retirement: entry.retirement ?? null,
   };
-}
-
-/** The sentence a picked model's announced shutdown reads as: the day, and the model the list points to where it names one. */
-export function retirementNoticeOf(retirement: ModelRetirement): string {
-  const successor = retirement.successor === undefined ? "" : ` ${MODEL_SUCCESSOR_LABEL} ${retirement.successor}`;
-  return `${MODEL_RETIRES_LABEL} ${retirement.date}.${successor}`;
 }
 
 /** The render cap across ALL provider groups together — a large catalog is sliced so the list never mounts

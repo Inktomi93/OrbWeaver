@@ -11,7 +11,7 @@ import { createCatalogListing } from "./catalog/listing.ts";
 import type { InferenceRuntime } from "./contract/api.ts";
 import type { InferenceDeps } from "./contract/runtime.ts";
 import type { ResolverContext } from "./contract/task-resolution.ts";
-import { checkAvailability, embeddingExecution, loadVerdict, modelTasks, resolveEmbed, resolveTask } from "./resolve/index.ts";
+import { checkAvailability, embeddingExecution, loadVerdict, modelRetirement, modelTasks, resolveEmbed, resolveTask } from "./resolve/index.ts";
 import { buildBackends } from "./roles/backends.ts";
 import { createCatalogMirrors } from "./roles/catalog-mirrors.ts";
 import { createCatalogWarms } from "./roles/catalog-warms.ts";
@@ -190,6 +190,7 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
     wireCapture,
     embeddingExecution,
     modelTasks: (connection, read) => modelTasks(ctx, connection, read),
+    modelRetirement: (connection) => modelRetirement(ctx, connection),
     capabilities: capabilityReads(ctx, ownedConnection),
     funnel: { embed: resolveEmbed },
     roleClientsFor: createRoleClientsFor({ ctx, executor, log: deps.log }),

@@ -2,11 +2,15 @@
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { z } from "zod";
 import { requirementClauseSchema } from "./capability/index.ts";
+import { modelRetirementSchema } from "./catalog.ts";
 import { connectionBindingSchema, userConnectionSchema } from "./connection.ts";
 import { resolvedConnectionViewSchema, unavailableCauseSchema } from "./resolved.ts";
 import { routableTaskSchema, taskSchema } from "./tasks.ts";
 
-const connectionViewObjectSchema = userConnectionSchema.extend({ providerLabel: z.string(), tasks: z.array(taskSchema).readonly() }).strict();
+// `retirement` is the shutdown the held model list announces for the row's model; absent when none is announced or no list is held.
+const connectionViewObjectSchema = userConnectionSchema
+  .extend({ providerLabel: z.string(), tasks: z.array(taskSchema).readonly(), retirement: modelRetirementSchema.optional() })
+  .strict();
 export interface ConnectionView extends z.output<typeof connectionViewObjectSchema> {}
 export const connectionViewSchema: z.ZodType<ConnectionView> = connectionViewObjectSchema;
 

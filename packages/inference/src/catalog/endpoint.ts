@@ -238,7 +238,7 @@ const nanoGptRowSchema = z.looseObject({
   reasoning_efforts: STATED_NAMES,
   /** The day the model retires and the model the service names to move to; both `null` on a model with none announced. */
   retirement_date: STATED_DATE,
-  successor: STATED_DATE,
+  successor: STATED_TEXT,
 });
 type NanoGptRow = z.infer<typeof nanoGptRowSchema>;
 

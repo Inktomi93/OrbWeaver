@@ -12,6 +12,7 @@ export {
   endpointMirrorTenant,
   isResolveRefusal,
   modelInfoApiOf,
+  modelRetirement,
   modelTasks,
   NoConnectionError,
   resolveTask,

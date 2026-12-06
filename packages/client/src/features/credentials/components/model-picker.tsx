@@ -21,7 +21,7 @@ import { Toggle } from "@orb/ui/toggle";
 import { ToggleGroup } from "@orb/ui/toggle-group";
 import type { KeyboardEvent, PointerEvent, ReactElement, RefObject } from "react";
 import { useDeferredValue, useId, useRef, useState } from "react";
-import { missingKindsNotice, useFocusOnSwap } from "#lib";
+import { missingKindsNotice, timeLib, useFocusOnSwap } from "#lib";
 import { useRecentModels } from "#state";
 import { MODEL_SEARCH_PLACEHOLDER, MODEL_TOOLS_LABEL, MODEL_VISION_LABEL } from "../lib/credentials-names.ts";
 import type { ModelPickerView, modelCheckOf, PickerEntry } from "../lib/model-picker-model.ts";
@@ -35,12 +35,12 @@ import {
   offeredChips,
   pickerEntryOf,
   resolveRecentEntries,
-  retirementNoticeOf,
   TOOLS_CHIP,
   typedOption,
   unlistedModelSentence,
   VISION_CHIP,
 } from "../lib/model-picker-model.ts";
+import { retirementNoticeOf } from "../lib/model-retirement.ts";
 import { ModelPickerRow } from "./model-picker-row.tsx";
 import { TypedModelField } from "./model-picker-typed-field.tsx";
 
@@ -399,7 +399,7 @@ function PickedLine({
         </Text>
         {entry === null || entry.retirement === null ? null : (
           <Text tone="warning" cap="prose" data-slot="model-picker-retirement" prose={true} role="status" voice="gloss">
-            {retirementNoticeOf(entry.retirement)}
+            {retirementNoticeOf(entry.retirement, timeLib)}
           </Text>
         )}
       </Stack>

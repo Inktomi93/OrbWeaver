@@ -80,3 +80,46 @@ test("a NanoGPT row's retirement_date and successor list as the model's retireme
     "vendor/orphan-successor": undefined,
   });
 });
+
+/** The saved connection list's view of each model id, after each connection's own model list has been read once. */
+async function savedListRetirements(providerId: string, models: readonly string[], rows: readonly Record<string, unknown>[]): Promise<Record<string, unknown>> {
+  await using root = await createRuntimeRoot({ providerFetch: listHost(rows) });
+  const principal = await root.principalFor(root.ownerId);
+  const credential = await root.services.credentials.add({ principal, provider: providerId, key: RUNTIME_KEY });
+  for (const model of models) {
+    const created = await root.services.connection.create({ principal, providerId, credentialId: credential.id, baseUrl: null, model });
+    // The list itself dials nothing, so the model list is read once first, as a turn or the editor would.
+    await root.services.connection.capabilities({ reach: "list", principal, connectionId: created.id, signal: new AbortController().signal });
+  }
+  const list = await root.services.connection.list({ principal });
+  return Object.fromEntries(list.map((view) => [view.model, view.retirement]));
+}
+
+test("a saved OpenAI connection's list row carries its model's shutdown, and a model that stays carries none", async () => {
+  const retirement = await savedListRetirements(
+    OPENAI,
+    ["gpt-5-mini", "gpt-6.1-terra"],
+    [
+      { id: "gpt-5-mini", object: "model", ["owned_by"]: "system", ["shutdown_date"]: SHUTDOWN_DAY },
+      { id: "gpt-6.1-terra", object: "model", ["owned_by"]: "system", ["shutdown_date"]: null },
+    ],
+  );
+  expect(retirement).toEqual({ "gpt-5-mini": { date: SHUTDOWN_DAY }, "gpt-6.1-terra": undefined });
+});
+
+test("a saved OpenRouter connection's list row carries its model's expiration from the router's catalog", async () => {
+  const provider = OPENROUTER;
+  if (provider === undefined) {
+    throw new Error("the built-in providers carry no OpenRouter row");
+  }
+  const architecture = { ["input_modalities"]: ["text"], ["output_modalities"]: ["text"] };
+  const retirement = await savedListRetirements(
+    provider.id,
+    ["openai/gpt-5-mini", "openai/gpt-6.1-terra"],
+    [
+      { id: "openai/gpt-5-mini", architecture, ["expiration_date"]: SHUTDOWN_DAY },
+      { id: "openai/gpt-6.1-terra", architecture, ["expiration_date"]: null },
+    ],
+  );
+  expect(retirement).toEqual({ "openai/gpt-5-mini": { date: SHUTDOWN_DAY }, "openai/gpt-6.1-terra": undefined });
+});

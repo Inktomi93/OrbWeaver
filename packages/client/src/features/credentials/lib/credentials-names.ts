@@ -88,8 +88,9 @@ export const MODEL_MARK_LABELS: Record<(typeof MODEL_MARKS)[number], string> = {
   "makes-audio": "Makes audio",
 };
 
-/** A picker row's badge for a model whose list announces a shutdown; the date follows it. */
+/** The word before a retiring model's date, and the word once that day has been reached. */
 export const MODEL_RETIRES_LABEL = "Retires";
+export const MODEL_RETIRED_LABEL = "Retired";
 /** A picker row's line naming the model a retiring model's list points to; the model follows it. */
 export const MODEL_SUCCESSOR_LABEL = "Use instead:";
 
