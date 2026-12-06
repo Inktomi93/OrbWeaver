@@ -6,6 +6,7 @@ priority: P3
 challenge: C
 scores: 1,1,1,1,1
 area: import
+plan: model-facts
 ---
 
 # The bundle route refuses a backup newer than this build

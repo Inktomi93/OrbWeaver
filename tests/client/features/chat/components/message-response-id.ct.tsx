@@ -119,7 +119,8 @@ test("a reply shows its provider response id under the message-id toggle, and th
   const row = page.locator(`[data-message-id="${room.replyId}"]`);
   await expect(row.locator(RESPONSE_SLOT)).toContainText(room.responseId);
   await row.getByRole("button", { name: copyActionName(MESSAGE_RESPONSE_ID_COPY_SUBJECT), exact: true }).click();
-  await expect(row.locator('[data-slot="copy-button-status"]')).toHaveAttribute("data-outcome", "copied");
+  // The row carries a copy control per id, so exactly one status settles as copied: the pressed one.
+  await expect(row.locator('[data-slot="copy-button-status"][data-outcome="copied"]')).toHaveCount(1);
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(room.responseId);
 });
 
@@ -136,7 +137,7 @@ test("a reply shows its provider request id beside the response id, and the cont
   const row = page.locator(`[data-message-id="${room.replyId}"]`);
   await expect(row.locator(REQUEST_SLOT)).toContainText(REQUEST_ID);
   await row.getByRole("button", { name: copyActionName(MESSAGE_REQUEST_ID_COPY_SUBJECT), exact: true }).click();
-  await expect(row.locator('[data-slot="copy-button-status"]')).toHaveAttribute("data-outcome", "copied");
+  await expect(row.locator('[data-slot="copy-button-status"][data-outcome="copied"]')).toHaveCount(1);
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(REQUEST_ID);
 });
 
