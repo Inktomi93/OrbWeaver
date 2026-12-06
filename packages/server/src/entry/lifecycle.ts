@@ -63,7 +63,7 @@ import {
   repairStaleJoinSeqOnBoot,
   runBootMigrations,
   runBuddyBootMigrations,
-  seedBootAccounts,
+  runPostComposeBoot,
   seedCasSchedules,
   seedCredentialFromEnv,
   seedDefaultBackgrounds,
@@ -481,17 +481,7 @@ export function createLifecycle(options: LifecycleOptions = {}): Lifecycle {
     // not by a later boot.
     await seedDefaultPreset({ logger: seams.logger, db: wiringDb, now });
     await seedThemes({ logger: seams.logger, db: bootDb, now });
-    await seedBootAccounts({ logger: seams.logger, db: bootDb, now, idSource: seams.idSource, composed: built });
-    // An owner whose stored generation no longer matches their binding (a release moved generation identity), or
-    // whose rebuild died before promotion, has no user action to raise the re-index trigger, so boot raises it.
-    // Idempotent: a rebuilt, promoted owner matches.
-    built.detachStaleSpaceReindex();
-    // No foreign key reaches the buddy database, so a user or buddy removed while a purge never ran leaves workspace
-    // rows behind; boot removes them before any buddy verb can read one.
-    const buddyOrphans = await built.services.buddy.sweepOrphans();
-    if (buddyOrphans > 0) {
-      log.info({ buddyOrphans }, "boot: purged buddy workspace rows whose user or agent principal is gone");
-    }
+    await runPostComposeBoot({ logger: seams.logger, db: bootDb, now, idSource: seams.idSource, composed: built });
 
     // Owner-DEPENDENT boot seeds: guarded behind ownerId so a fresh OIDC box (no owner yet) can still boot.
     // In OIDC mode without an owner, these are deferred: per-user seeds (the user seed's characters, persona and rosters,

@@ -44,8 +44,8 @@ const IMAGE_WITNESS = {
     negativePrompt: "carried",
     size: "carried",
     aspectRatio:
-      "dropped: the images API takes a pixel `size` and no ratio (https://platform.openai.com/docs/api-reference/images/create), and `@ai-sdk/openai-compatible@3.0.75`'s image model refuses `aspectRatio` as unsupported (dist `doGenerate`)",
-    seed: "dropped: the images API has no seed (https://platform.openai.com/docs/api-reference/images/create), and `@ai-sdk/openai-compatible@3.0.75`'s image model refuses `seed` as unsupported (dist `doGenerate`)",
+      "dropped: the images API takes a pixel `size` and no ratio (https://platform.openai.com/docs/api-reference/images/create), and `@ai-sdk/openai-compatible@3.0.100`'s image model refuses `aspectRatio` as unsupported (dist `doGenerate`)",
+    seed: "dropped: the images API has no seed (https://platform.openai.com/docs/api-reference/images/create), and `@ai-sdk/openai-compatible@3.0.100`'s image model refuses `seed` as unsupported (dist `doGenerate`)",
     edit: "carried",
     mask: "carried",
   },
@@ -64,7 +64,7 @@ const IMAGE_WITNESS = {
   // image field the request takes.
   "chat-modalities": {
     prompt: "carried",
-    n: "dropped: a chat completion's `n` asks for alternative choices, and `@ai-sdk/openai-compatible@3.0.75`'s chat model takes no `n` (dist `getArgs`)",
+    n: "dropped: a chat completion's `n` asks for alternative choices, and `@ai-sdk/openai-compatible@3.0.100`'s chat model takes no `n` (dist `getArgs`)",
     negativePrompt: "carried",
     size: "dropped: a chat completion has no image size field (https://platform.openai.com/docs/api-reference/chat/create)",
     aspectRatio: "dropped: a chat completion has no aspect-ratio field (https://platform.openai.com/docs/api-reference/chat/create)",

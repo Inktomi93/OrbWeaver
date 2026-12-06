@@ -742,6 +742,25 @@ test("a fallback turn's cache reads and writes count on every iteration and are 
   expect(turn.usage).toMatchObject({ tokensIn: 100 + 900 + 50 + 100 + 700, tokensOut: 210, cacheReadTokens: 1600, cacheWriteTokens: 50 });
 });
 
+test("a fallback turn's cache writes are priced on every iteration at the rate of the retention its marks were sent with", async () => {
+  const written = (model: string): AnthropicStreamEvent[] => [
+    messageStart(model),
+    ...textBlock(0, "ok"),
+    ...messageEnd({
+      stopReason: "end_turn",
+      iterations: [
+        { type: "message", model, ["input_tokens"]: 0, ["output_tokens"]: 0, ["cache_creation_input_tokens"]: 1000 },
+        { type: "fallback_message", model: FALLBACK, ["input_tokens"]: 0, ["output_tokens"]: 0, ["cache_creation_input_tokens"]: 1000 },
+      ],
+    }),
+  ];
+  // The pricing page's write rates per MTok: Opus 5.5 at 5 for five minutes and 8 for an hour, Sonnet 5.5 at 2.5 and 4.
+  const oneHour = await drive({ model: ASKED, reply: written });
+  expect(oneHour.turn.usage).toMatchObject({ cacheWriteTokens: 2000, costProvenance: "estimated", costUsd: expect.closeTo(0.012, 12) });
+  const fiveMinute = await drive({ model: ASKED, reply: written, promptCache: { ...SHIPPED_PROMPT_CACHE, ttl: "5m" } });
+  expect(fiveMinute.turn.usage).toMatchObject({ cacheWriteTokens: 2000, costProvenance: "estimated", costUsd: expect.closeTo(0.0075, 12) });
+});
+
 test("a fallback iteration on a model the route has no price for leaves the turn's cost unrecorded, never the priced part alone", async () => {
   const { turn } = await drive({ model: ASKED, reply: fallbackReply("claude-unpriced-9") });
   expect(turn.usage).toMatchObject({
