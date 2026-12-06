@@ -5,7 +5,6 @@
 
 import type { ResolveVisibleRoomsOp } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
-import type { ResolveChatCapabilityOp } from "@orb/contracts/inference";
 import type {
   EffectivePreset,
   PresetDetail,
@@ -13,7 +12,7 @@ import type {
   PresetImportOutcome,
   PresetSummary,
   PresetUsageView,
-  ResolvePresetCarriageOp,
+  ResolvePresetPreviewOp,
 } from "@orb/contracts/preset";
 import type { ExportPresetScripts, ImportPresetScripts, ListPresetScriptKeys, PlanPresetScripts, RemoveUnattachedScripts } from "@orb/contracts/regex";
 import type { LoadUserSettings } from "@orb/contracts/settings";
@@ -64,11 +63,9 @@ export interface PresetContext {
   /** Fires `presetsChanged` with the acting owner's `userId` after every preset mutation's durable write,
    *  so a second device's list refetches. */
   readonly emitUserEvent: EmitUserEvent;
-  /** The caller's OWN chat-role capability — the SAME read the editor's params panel already consumes, so the
-   *  effective projection and the capability card can never disagree about the model. */
-  readonly resolveChatCapability: ResolveChatCapabilityOp<AbortSignal>;
-  /** What the preset's controls can do on that same connection, every offered route asked. */
-  readonly resolvePresetCarriage: ResolvePresetCarriageOp<AbortSignal>;
+  /** The caller's OWN chat connection as the readout previews it for a preset: the route a send would take, the params
+   *  that turn carries, and what each control can do across the offered routes. */
+  readonly resolvePresetPreview: ResolvePresetPreviewOp<AbortSignal>;
   /** The caller's backward bindings for one preset — the CONTEXT panel's "used by" block. */
   readonly resolvePresetUsage: ResolvePresetUsageOp;
   /** The regex domain's preset script lift, the one the profile folder's import uses, for a SillyTavern preset's

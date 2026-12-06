@@ -436,3 +436,48 @@ test("a continue that composes whole on the first route except for its seed goes
   const unseeded = { ...asked, params: {}, prefillReasoning: undefined };
   expect(routedChatRequest(unseeded).connection.route.path).toBeNull();
 });
+
+/** A server whose chat-completions route spells the effort word, which has no display channel, and whose
+ *  Anthropic Messages route spells the thinking display. */
+const DISPLAY_SPLIT: ProviderDefInput = {
+  id: "display-split",
+  label: "Display split",
+  auth: "apiKey",
+  baseUrl: RUNTIME_ENDPOINT,
+  catalog: "url",
+  metered: false,
+  routes: [
+    { wire: "openai-compat", dialect: "openai-compatible", apis: ["chat-completions"], features: { effort: "reasoning_effort" } },
+    { wire: "anthropic-messages", apis: ["anthropic-messages"], path: "/anthropic" },
+  ],
+};
+
+test("a pinned turn that composes but drops a stated value names the route auto would send it on whole", async () => {
+  const recorded: RecordedRequest[] = [];
+  using server = openAiServer(recorded, () => ({ content: "Found it." }), 2);
+  await using root = await createRuntimeRoot({ providerFetch: server.execute });
+  await (await root.internalCallerFor(root.ownerId)).connection.createAdminProvider({ provider: DISPLAY_SPLIT });
+  const connection = await wireConnection(root, {
+    task: "chat",
+    providerId: providerIdSchema.parse(DISPLAY_SPLIT.id),
+    model: "display-model",
+    api: "chat-completions",
+    capability: generationCapability(),
+  });
+  const turnWith = async (intent: UserIntent): Promise<ChatResult> =>
+    await root.app.runtime.executor.runChatTurn({
+      api: "chat-completions",
+      connection,
+      signal: new AbortController().signal,
+      params: statedOnConnection(intent, connection),
+      systemPrompt: { static: "You are a fixture.", dynamic: "" },
+      history: [USER_LINE],
+    });
+  // The pin composes with no fallback and sends; only the display is dropped, and the Messages route would keep it.
+  const dropped = await turnWith({ thinkingDisplay: "summarized" });
+  expect(recorded.map((request) => reachedApi(request.url))).toEqual(["chat-completions"]);
+  expect(dropped.events).toContainEqual(expect.objectContaining({ kind: "warning", code: WARNING_CODE.displayDropped }));
+  expect(routeOffers(dropped)).toEqual(["anthropic-messages"]);
+  // Control: a turn that states no display gives nothing up, so the pin raises no offer.
+  expect(routeOffers(await turnWith({}))).toEqual([]);
+});

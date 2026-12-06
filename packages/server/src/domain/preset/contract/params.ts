@@ -69,7 +69,7 @@ export interface ResetToDefaultParams {
 
 /** Project the generation funnel for ONE readable preset against the CALLER'S OWN chat connection. Carries
  *  the whole `Principal` (not a bare userId — every other preset verb's shape) because the capability half
- *  is resolved through the injected `resolveChatCapability` op, which reads the ACTING principal's routing
+ *  is resolved through the injected `resolvePresetPreview` op, which reads the ACTING principal's routing
  *  and takes no caller-supplied user id: there is no way to aim this at another tenant's connection. */
 export interface ResolveEffectiveParams {
   readonly principal: Principal;
