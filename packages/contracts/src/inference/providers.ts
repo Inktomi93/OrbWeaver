@@ -19,9 +19,10 @@ import type { ProviderId, ProviderOrigin } from "./provider-id.ts";
 import { isPluginProviderId, pluginNameOfProviderId } from "./provider-id.ts";
 import type { Dialect, ProviderDef, ProviderDefInput, ProviderRoute } from "./provider-schema.ts";
 import { providerDefSchema } from "./provider-schema.ts";
-import type { RouteKey } from "./route-key.ts";
-import { routeKeyOf } from "./route-key.ts";
+import type { DeclaredRouteKey, RouteKey } from "./route-key.ts";
+import { declaredRouteKeyOf, routeKeyOf, sameDeclaredRoute } from "./route-key.ts";
 import type { Task } from "./tasks.ts";
+import { taskDef } from "./tasks.ts";
 import type { CatalogReader, Wire } from "./wires.ts";
 import { WIRE_DEFS } from "./wires.ts";
 
@@ -157,6 +158,26 @@ export function routeKeysOf(provider: Pick<ProviderDef, "id" | "routes">): reado
       routeKeyOf({ provider: provider.id, wire: route.wire, api, path: route.path, features: route.features ?? {} }),
     ),
   );
+}
+
+/** Whether a task's turn is addressed by a chat api. Every other task resolves on its route with no api: an embedding,
+ *  a rerank, an image. */
+export function taskSpeaksChatApi(task: Task): boolean {
+  return taskDef(task).kind === "generation" && task !== "generateImage";
+}
+
+/** Every key a connection's declaration can hold an entry under, once each, in row order: each api of a route that carries a chat
+ *  task, and the route as a whole (api `null`) where it carries a task no chat api reaches or speaks no api. These are
+ *  the keys a resolve reads an entry by, so an entry under any other key is a statement nothing reads. */
+export function declaredRouteKeysOf(provider: Pick<ProviderDef, "routes">): readonly DeclaredRouteKey[] {
+  const keys = provider.routes.flatMap((route) => {
+    const tasks = routeTasks(route);
+    const apis = tasks.some(taskSpeaksChatApi) ? route.apis : [];
+    const whole = route.apis.length === 0 || tasks.some((task) => !taskSpeaksChatApi(task)) ? [null] : [];
+    return [...apis, ...whole].map((api) => declaredRouteKeyOf(route, api));
+  });
+  // Two routes of one wire and path (a row's chat and Responses routes) share the route-as-a-whole key.
+  return keys.filter((key, index) => keys.findIndex((other) => sameDeclaredRoute(other, key)) === index);
 }
 
 /** The key of the row's leading route and api: where a draft, which pins no api, reads its list. */

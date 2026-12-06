@@ -14,7 +14,6 @@
 // `flex: 1 1 240px` crossover at 490px of content by sweeping 900→380px in 4px steps; the container's `lg`
 // (512px) is the nearest ratified step above it, so 486 is comfortably one-up and 870 comfortably two-up.
 
-import type { ConnectionTransportDoc } from "@orb/contracts/inference";
 import { NORMALIZED_FINISH_REASONS } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import { parseJsonText } from "@orb/kit/json";
@@ -29,6 +28,7 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 import { MutedLine } from "#components";
 import { includeBodyText, parseIncludeBody } from "../lib/connection-editor-model.ts";
+import type { RouteTransportDoc as ConnectionTransportDoc } from "../lib/connection-route-scope.ts";
 import { headerLinesRefusal, parseHeaders, unreadableHeaderLines } from "../lib/pasted-fields.ts";
 
 /** The `responseMap` paths, in the pane's reading order with their plain-word names. A `Record` over the

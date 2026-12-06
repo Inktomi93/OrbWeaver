@@ -83,7 +83,7 @@ for (const { label, viewport, touch } of WIDTHS) {
         declared: {
           kind: "generation",
           generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: true, silencesProse: false, requiredChoice: true } },
-          features: { detectServer: false },
+          server: { detectServer: false },
         },
       });
       await caller.settings.updateAppSettings({ partial: { buddyEnabled: true } });
@@ -95,7 +95,15 @@ for (const { label, viewport, touch } of WIDTHS) {
         model: CORPUS_TEXT_MODEL,
         label: NATIVE_LABEL,
         allowBackground: true,
-        declared: { kind: "generation", generation: { tools: { parallel: false } }, features: { detectServer: false, nativeChat: "ollama" } },
+        declared: {
+          kind: "generation",
+          generation: { tools: { parallel: false } },
+          server: { detectServer: false },
+          routes: [
+            { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { nativeChat: "ollama" } },
+            { route: { wire: "openai-compat", api: null, path: null }, features: { nativeChat: "ollama" } },
+          ],
+        },
       });
       await routeTrpc(page, {
         ...createShellAmbientReads(corpus, root.ownerId),

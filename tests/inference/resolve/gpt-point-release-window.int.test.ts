@@ -34,7 +34,7 @@ async function directRead(root: Awaited<ReturnType<typeof createRuntimeRoot>>, m
     credentialId: null,
     baseUrl: null,
     model,
-    declared: { kind: "generation", features: { detectServer: false } },
+    declared: { kind: "generation", server: { detectServer: false } },
   });
   return requireGenerationRead(
     await root.services.connection.capabilities({ reach: "full", principal, connectionId: created.id, signal: new AbortController().signal }),

@@ -391,7 +391,7 @@ async function ownServerRow(
     credentialId: null,
     baseUrl,
     model: SERVER_MODEL,
-    declared: { kind: "generation", features: { detectServer } },
+    declared: { kind: "generation", server: { detectServer } },
   });
   return {
     resolve: async () =>

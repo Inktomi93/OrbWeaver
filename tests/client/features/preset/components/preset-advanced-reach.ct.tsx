@@ -55,7 +55,7 @@ async function bindLogitBiasModel(root: ServerTestHarness): Promise<Caller> {
     baseUrl: "http://127.0.0.1:8080/v1",
     model: "word-bias-model",
     label: "Local server",
-    declared: { kind: "generation", features: { detectServer: false } },
+    declared: { kind: "generation", server: { detectServer: false } },
   });
   await caller.connection.setBinding({ task: "chat", connectionId: local.id });
   const view = await caller.connection.resolveChatCapability();

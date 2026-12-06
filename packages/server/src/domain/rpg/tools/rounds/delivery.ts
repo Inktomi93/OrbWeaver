@@ -42,12 +42,11 @@ export function buildResolveStateDelivery(input: RpgRoundsAssemblyDeps): RpgCont
     if (conn === null) {
       return closed;
     }
-    const capability = generationOf(conn);
     return {
-      trackersReadOnly: deriveTrackersReadOnly(game.config.extractionMode, capability),
-      foldGuarded: !coEmitsProseWithTools(capability),
-      canPopulate: hasStructuredWriter(capability),
-      structuredUnavailable: structuredVehicleUnavailable(game.config.stateCaptureVehicle, capability),
+      trackersReadOnly: deriveTrackersReadOnly(game.config.extractionMode, conn),
+      foldGuarded: !coEmitsProseWithTools(generationOf(conn)),
+      canPopulate: hasStructuredWriter(conn),
+      structuredUnavailable: structuredVehicleUnavailable(game.config.stateCaptureVehicle, conn),
     };
   };
 }
@@ -68,9 +67,8 @@ export function stateRoundRequestText(conn: Resolved<"chat">, inputs: PromptInpu
     return [extractionSystem(inputs), userPrompt, JSON.stringify(constrainExtractionSchema(projectJsonSchema(rpgExtractionSchema), refs))];
   }
   const wireTools = buildToolRoundWireTools(refs, config, prose);
-  const generation = generationOf(conn);
   const shapes = structuredShapes(conn, refs, wireTools);
-  const primary = primaryStateRound(config.stateCaptureVehicle, generation, shapes.plans);
+  const primary = primaryStateRound(config.stateCaptureVehicle, conn, shapes.plans);
   if (primary !== null) {
     const round = structuredRound(primary, shapes.schemas()[primary], wireTools, { lead: toolRoundSystem(inputs), prose });
     return [round.systemPrompt, userPrompt, JSON.stringify(round.format.schema)];

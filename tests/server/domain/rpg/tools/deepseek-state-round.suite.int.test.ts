@@ -1,8 +1,8 @@
 // The composed RPG state round on the SHIPPED DeepSeek row: a real `deepseek` provider connection (no declared
 // override — the curated row plus the banked live `/v1/models` fold is the capability), the cheap round riding
 // production's vehicle planner, and genuine DeepSeek reply bytes at the fetch seam. Rebuilds the restoration
-// register's row-76 "composed planner" remainders on a row shape no existing case covers: no structured-output
-// write path, no honoured forced choice, and a plain tool round that rides thinking-on because the row's
+// register's row-76 "composed planner" remainders on a row shape no existing case covers: a structured vehicle
+// per route, no honoured forced choice, and a plain tool round that rides thinking-on because the row's
 // requiresReasoningOff gates only the structured plan's vehicles (proved at the wire: effort `high` rides).
 // Reference: legacy `server/entry/compose/rpg-state-round-structured.int.test.ts` (0511), rebuilt for today's
 // composed root per item 3571. The folded-mode pair covers the SHIPPED delivery default (D112 mount + the
@@ -27,7 +27,7 @@ import {
   SECRET_BOX_TEST_KEY,
 } from "@orb/testkit/node/composed";
 import type { ResponsesReply } from "@orb/testkit/node/helpers";
-import { openAiResponsesServer, terminalSseLine } from "@orb/testkit/node/helpers";
+import { anthropicSse, anthropicTextReply, messageEnd, messageStart, openAiResponsesServer, terminalSseLine, toolUseBlock } from "@orb/testkit/node/helpers";
 import { RPG_STATE_CHANGES_FIELD } from "#contracts/rpg/structured-round.ts";
 import type { CoreWireReply } from "../../chat/engine/core-physical.ts";
 import { CORE_ROOM_GROUP, coreFrame, coreProse, coreSse } from "../../chat/engine/core-physical.ts";
@@ -317,8 +317,9 @@ test("the cheap round on the DeepSeek row sends its tools un-forced with thinkin
   // each source in turn moved the wire and the assertion caught it (red-proofs 2026-11-17).
   expect(round["tool_choice"]).toBe("auto");
   // FULL SURFACE: the round carries EVERY production state tool, each with its whole schema (the ref enums
-  // and the EXAMPLES inside the descriptions ride) and the strict flag the row's plan keeps true — one bad
-  // schema anywhere shows up here as a missing or malformed entry.
+  // and the EXAMPLES inside the descriptions ride) — one bad schema anywhere shows up here as a missing or
+  // malformed entry. No strict flag: strict tools are the `/beta` route's (`strictJson: "never"` on the plain
+  // route in builtin-providers); the responses-arm case below is the positive control that carries it.
   const surface = wireToolSurface(round);
   // The surface is the production state-tool list MINUS what this game's shape cannot see: `roll_dice`
   // never rides a state round (zero-state — contracts/rpg/extraction.ts) and `set_tracker` binds only
@@ -326,7 +327,7 @@ test("the cheap round on the DeepSeek row sends its tools un-forced with thinkin
   expect(surface.map((tool) => tool.name).toSorted()).toStrictEqual(RPG_TOOL_ROUND_TOOL_NAMES.filter((name) => name !== "set_tracker").toSorted());
   for (const tool of surface) {
     expect(tool.paramType).toBe("object");
-    expect(tool.strict).toBe(true);
+    expect(tool.strict).toBeUndefined();
   }
   expect(round["reasoning_effort"]).toBe("high");
   expect(round["thinking"]).toBeUndefined();
@@ -367,9 +368,14 @@ test("the round's real tool-call answer writes through the fold, and the next ro
   expect(JSON.stringify(secondRound)).toContain("The flooded undercroft");
 });
 
-test("a game that asks for the structured vehicle on a row without a structured-output writer degrades to the tool round and still lands state", async () => {
+// The plain chat route enforces `response_format: json_schema` (curated route row), so the structured vehicle
+// rides it instead of degrading: the schema in the body, no tools array, the state from the decoded JSON.
+test("the structured vehicle on the plain chat route rides the json_schema carrier, not a degraded tool round, and lands state", async () => {
   await using h = await deepseekRoom(
-    [(): Response => coreProse("Corvin's blade catches Mira's arm."), deepseekToolCallReply([SCENE_TOOL], "I note the changes.")],
+    [
+      (): Response => coreProse("Corvin's blade catches Mira's arm."),
+      deepseekReply(JSON.stringify({ [RPG_STATE_CHANGES_FIELD]: [{ tool: SCENE_TOOL, args: { location: "The flooded undercroft" } }] })),
+    ],
     "structured",
     false,
   );
@@ -377,15 +383,70 @@ test("a game that asks for the structured vehicle on a row without a structured-
   const turn = await runTurn(h, params);
   expect(turn).toHaveLength(2);
   const bodies = await bodiesOf(turn);
+  const narrative = bodies[0];
+  const round = bodies[1];
+  if (narrative === undefined || round === undefined) {
+    throw new Error("the narrative or the state round never dialed the provider");
+  }
+  // Positive control beside both absences: the narrative is the formatless, toolless dial of the same route.
+  expect(narrative["response_format"]).toBeUndefined();
+  expect(narrative["tools"]).toBeUndefined();
+  expect(round["tools"]).toBeUndefined();
+  const format = jsonValueSchema.parse(round["response_format"]);
+  if (format === null || typeof format !== "object" || Array.isArray(format)) {
+    throw new Error("the structured round dialed without a response_format object");
+  }
+  expect(format["type"]).toBe("json_schema");
+  const schema = JSON.stringify(format["json_schema"]);
+  expect(schema).toContain(RPG_STATE_CHANGES_FIELD);
+  expect(schema).toContain(SCENE_TOOL);
+  const view = await h.root.services.rpg.getTrackerView(params);
+  expect(JSON.stringify(view)).toContain("The flooded undercroft");
+});
+
+/** The vendor's answer to a forced tool: a `tool_use` of the very tool the request's `tool_choice` names. */
+function anthropicForcedToolReply(input: unknown): CoreWireReply {
+  return async (request) => {
+    const body = jsonValueSchema.parse(await request.json());
+    const choice = body !== null && typeof body === "object" && !Array.isArray(body) ? body["tool_choice"] : null;
+    const name = choice !== null && typeof choice === "object" && !Array.isArray(choice) ? choice["name"] : undefined;
+    if (typeof name !== "string") {
+      throw new Error("the round dialed without a named forced tool");
+    }
+    return anthropicSse([
+      messageStart(DEEPSEEK_MODEL),
+      ...toolUseBlock(0, { id: "toolu_0", name, inputJson: JSON.stringify(input) }),
+      ...messageEnd({ stopReason: "tool_use" }),
+    ]);
+  };
+}
+
+// The `/anthropic` route has no structured-output writer (its curated route row states no `output.structured`),
+// so a game that asks for the structured vehicle degrades to the forced-tool vehicle there and still lands state.
+test("a game that asks for the structured vehicle on the route without a structured-output writer degrades to the forced tool and still lands state", async () => {
+  await using h = await deepseekRoom(
+    [
+      (): Response => anthropicSse(anthropicTextReply(DEEPSEEK_MODEL, "Corvin's blade catches Mira's arm.")),
+      anthropicForcedToolReply({ [RPG_STATE_CHANGES_FIELD]: [{ tool: SCENE_TOOL, args: { location: "The flooded undercroft" } }] }),
+    ],
+    "structured",
+    false,
+    { api: "anthropic-messages" },
+  );
+  const params = turnParams(h);
+  const turn = await runTurn(h, params);
+  expect(turn).toHaveLength(2);
+  expect(turn.map((request) => new URL(request.url).pathname)).toStrictEqual(["/anthropic/v1/messages", "/anthropic/v1/messages"]);
+  const bodies = await bodiesOf(turn);
   expect(bodies[0]?.["tools"]).toBeUndefined();
   const round = bodies[1];
   if (round === undefined) {
     throw new Error("the state round never dialed the provider");
   }
-  // The row's `output.structured` is false (the json_schema carrier 400s — curated 2026-11-16), so the
-  // vehicle degrades to tools, NOT to a response_format the vendor refuses.
-  expect(round["response_format"]).toBeUndefined();
+  // The vehicle degrades to a forced tool, NOT to an `output_config` format the route cannot carry.
+  expect(round["output_config"]).toBeUndefined();
   expect(Array.isArray(round["tools"])).toBe(true);
+  expect(round["tool_choice"]).toMatchObject({ type: "tool" });
   const view = await h.root.services.rpg.getTrackerView(params);
   expect(JSON.stringify(view)).toContain("The flooded undercroft");
 });
@@ -451,9 +512,8 @@ test("the cheap round on the responses arm carries its tools in the top-level Re
   expect(JSON.stringify(view)).toContain("The flooded undercroft");
 });
 
-// The responses arm is the ONLY DeepSeek route with a native structured-output carrier (the chat route's
-// json_schema carrier 400s — curated row and `deepseek-api-surface.md`), so this is the composed proof the
-// structured vehicle SURVIVES planning instead of degrading: the api-scoped cell flips `output.structured`,
+// The responses arm's own carrier is `text.format`, so this is the composed proof the structured vehicle
+// SURVIVES planning on that protocol instead of degrading: the api-scoped cell flips `output.structured`,
 // the planner puts `response-format` first, the round dials `/v1/responses` with the strict projection of
 // the union grammar in `text.format`, and the state lands from the decoded JSON with no tools array.
 test("the structured vehicle on the responses arm rides the native json_schema carrier, not a degraded tool round, and lands state", async () => {

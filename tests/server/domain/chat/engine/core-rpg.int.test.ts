@@ -42,7 +42,15 @@ async function foldedRoom(replies: readonly CoreWireReply[], options: { readonly
         tools: { parallel: true, silencesProse: false },
         ...(options.prefill === true ? { turns: PREFILL_TURNS } : {}),
       },
-      features: options.prefill === true ? { detectServer: false, prefill: "prefix-flag" } : { detectServer: false },
+      server: { detectServer: false },
+      ...(options.prefill === true
+        ? {
+            routes: [
+              { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { prefill: "prefix-flag" } },
+              { route: { wire: "openai-compat", api: null, path: null }, features: { prefill: "prefix-flag" } },
+            ],
+          }
+        : {}),
     },
   });
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });

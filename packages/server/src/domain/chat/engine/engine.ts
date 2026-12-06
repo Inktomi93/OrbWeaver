@@ -279,11 +279,11 @@ function observedResult(
   return { ...result, economics: { ...economics, ...projectGenerationUsage(legs), usageLegs: [...legs] } };
 }
 
-/** The cut call's cost at the route's price, its estimated counts read as an uncached prompt: no provider reported the
- *  cache split of a call it never finished. */
-function cutCallCost(prep: TurnPrep, estimate: StoppedCallEstimate, at: number): CostUsage {
+/** The cut call's cost at the price of the route it was sent on, its estimated counts read as an uncached prompt: no
+ *  provider reported the cache split of a call it never finished. */
+function cutCallCost(estimate: StoppedCallEstimate, at: number): CostUsage {
   return estimatedCostOf(
-    prep.connection.features.pricing,
+    estimate.sentOn.features.pricing,
     { tokensIn: estimate.tokensIn, tokensOut: estimate.tokensOut, cacheReadTokens: 0, cacheWriteTokens: 0, tokenDetails: null },
     at,
   );
@@ -343,7 +343,7 @@ function stoppedResult(
       tokensIn: (e?.tokensIn ?? 0) + estimate.tokensIn,
       tokensOut: (e?.tokensOut ?? 0) + estimate.tokensOut,
       tokenProvenance: "estimated",
-      ...withCutCallCost(e, cut.completedCalls, cutCallCost(prep, estimate, cut.at)),
+      ...withCutCallCost(e, cut.completedCalls, cutCallCost(estimate, cut.at)),
     },
   };
 }
@@ -380,10 +380,11 @@ async function recordCutCall(
         reasoningTokens: null,
         servedModel: null,
         tokenDetails: null,
-        ...cutCallCost(prep, estimate, at),
+        ...cutCallCost(estimate, at),
         model: connection.model,
         provider: connection.providerId,
-        wire: connection.wire,
+        route: estimate.sentOn.route,
+        wire: null,
         observedAt: at,
         contextWindow: null,
         maxOutputTokens: null,

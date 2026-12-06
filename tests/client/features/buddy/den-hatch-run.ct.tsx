@@ -94,7 +94,11 @@ async function hatchRoot(wire: ReturnType<typeof hatchWire>): Promise<{ readonly
     declared: {
       kind: "generation",
       generation: { image: { edit: true }, context: { window: 32_000 }, output: { modalities: ["image"] } },
-      features: { detectServer: false, images: "images-api" },
+      server: { detectServer: false },
+      routes: [
+        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { images: "images-api" } },
+        { route: { wire: "openai-compat", api: null, path: null }, features: { images: "images-api" } },
+      ],
     },
   });
   await caller.connection.setBinding({ task: "generateImage", connectionId: image.id });
@@ -129,7 +133,7 @@ test("the four lines are drafted, edited and kept, and the count of pictures sho
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 }, output: { structured: ["schema"] } },
-      features: { detectServer: false },
+      server: { detectServer: false },
     },
   });
   await caller.connection.setBinding({ task: "summarize", connectionId: text.id });
@@ -210,7 +214,7 @@ test("a failed animation is named and drawn again alone, running left is mirrore
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: false } },
-      features: { detectServer: false },
+      server: { detectServer: false },
     },
   });
   await serveHatch(page, corpus, caller);

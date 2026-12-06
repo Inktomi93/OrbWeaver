@@ -4,7 +4,7 @@
 import type { RpgToolCall } from "@orb/contracts/rpg";
 import { buildToolRoundWireTools, recordToolCalls } from "@orb/contracts/rpg";
 import type { ForcedToolRoundInput, Resolved } from "@orb/inference";
-import { carriesForcedToolRound, GenerationObservationPersistenceError, generationOf, toForcedToolRoundRequest } from "@orb/inference";
+import { carriesForcedToolRound, GenerationObservationPersistenceError, toForcedToolRoundRequest } from "@orb/inference";
 import type { ChatId } from "@orb/kit/ids";
 import type { Logger } from "#foundation/observability";
 import { createRpgRoundsContext } from "#src/domain/rpg/context.ts";
@@ -64,9 +64,8 @@ export function buildRunToolRound(inputDeps: RpgRoundsAssemblyDeps): RpgRunToolR
     const userPrompt = buildExtractionUserPrompt(turnConnection.transcript, baseState, config, prose);
     const history = [{ role: "user" as const, content: [{ type: "text" as const, text: toolRoundUserPrompt(userPrompt, prose) }] }];
     const wireTools = buildToolRoundWireTools(refs, config, prose);
-    const generation = generationOf(conn);
     const shapes = structuredShapes(conn, refs, wireTools);
-    const primary = primaryStateRound(config.stateCaptureVehicle, generation, shapes.plans);
+    const primary = primaryStateRound(config.stateCaptureVehicle, conn, shapes.plans);
     if (primary !== null) {
       const structured = structuredRound(primary, shapes.schemas()[primary], wireTools, { lead: toolRoundSystem(inputs), prose });
       return await runStructuredStateRound(deps, { input, refs, round: structured, userPrompt, priorCalls: [] });
@@ -95,7 +94,7 @@ export function buildRunToolRound(inputDeps: RpgRoundsAssemblyDeps): RpgRunToolR
       return failedToolRoundDelta(err, { chatId, conn, signal, logger: deps.logger });
     }
     deps.trace?.({ phase: "tool", chatId, turnId, vehicle: "cheap tool round", calls: recordToolCalls(calls) });
-    const fallback = fallbackStateRound(generation, calls, shapes.plans);
+    const fallback = fallbackStateRound(conn, calls, shapes.plans);
     if (fallback !== null) {
       logStructuredFallback({
         logger: deps.logger,

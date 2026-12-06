@@ -32,7 +32,7 @@ const RULE = {
 };
 const settings = (key: string, value: unknown): object => ({ changes: [{ section: "chat", key, value }] });
 const instance = (key: string, value: unknown): object => ({ changes: [{ key, value }] });
-const DECLARED = { kind: "generation", features: { detectServer: false } } as const;
+const DECLARED = { kind: "generation", server: { detectServer: false } } as const;
 const CONNECTION = { label: "Notes box", providerId: "custom-openai", baseUrl: "https://models.example/v1", model: "notes-model", declared: DECLARED };
 
 // The roles a minted account holds; the owner is the root's own account.

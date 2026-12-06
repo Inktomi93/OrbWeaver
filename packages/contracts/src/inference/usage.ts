@@ -30,9 +30,13 @@ import type { TokenProvenance } from "../chat/token-provenance.ts";
 import { tokenProvenanceSchema } from "../chat/token-provenance.ts";
 import { normalizedFinishReasonSchema } from "./finish-reasons.ts";
 import { modalitySchema } from "./modalities.ts";
+import type { PriceRates, TokenPricing } from "./pricing.ts";
+import { tokenPricingSchema } from "./pricing.ts";
 import { providerIdSchema } from "./provider-id.ts";
+import type { RouteKey } from "./route-key.ts";
+import { routeKeySchema } from "./route-key.ts";
 import type { Wire } from "./wires.ts";
-import { wireSchema } from "./wires.ts";
+import { WIRE_DEFS, wireSchema } from "./wires.ts";
 
 /** Prices are stated per million tokens. */
 export const TOKENS_PER_MTOK = 1_000_000;
@@ -52,43 +56,10 @@ export const responseCacheSchema = z.strictObject({
 });
 export type ResponseCache = z.infer<typeof responseCacheSchema>;
 
-/** The rates one input modality is charged at apart from the base rates; a modality the price does not name pays the
- *  base rates. A cache read of the modality pays its own cache rate, so a price that bills a modality apart needs one
- *  before a cached turn carrying that modality can be priced. */
-const modalityRateSchema = z.strictObject({ inputPerMTok: usd, cacheReadPerMTok: usd.optional() });
-type ModalityRate = z.infer<typeof modalityRateSchema>;
-
-const priceRates = {
-  inputPerMTok: usd,
-  outputPerMTok: usd,
-  cacheReadPerMTok: usd.optional(),
-  cacheWritePerMTok: usd.optional(),
-  inputByModality: z.partialRecord(modalitySchema, modalityRateSchema).optional(),
-};
-
-/** The rates a request longer than `minPromptTokens` is charged at, for the whole request. A vendor states the
- *  threshold as a prompt length strictly above it, counting every input token, cache reads and writes included. */
-const pricingTierSchema = z.strictObject({ minPromptTokens: z.int().positive(), ...priceRates });
-type PricingTier = z.infer<typeof pricingTierSchema>;
-const pricingTiersSchema = z.array(pricingTierSchema).min(1);
-
-/** A price in force from `from` on, a calendar date read as UTC midnight: the whole price, prompt tiers included, so
- *  a step never inherits a rate from the price it replaces. */
-const priceStepSchema = z.strictObject({ from: z.iso.date(), ...priceRates, tiers: pricingTiersSchema.optional() });
-type PriceStep = z.infer<typeof priceStepSchema>;
-
-/** One route's price. `tiers` are the prompt-length steps a vendor charges more at; a price with none is flat. `datedSteps`
- *  are the prices a vendor has announced from a date on; before the first one the base price holds.
- *  The same schema is the stored parser for `message_variants.cost_details.pricing` and the connection's declared leaf. */
-export const tokenPricingSchema = z.strictObject({
-  ...priceRates,
-  tiers: pricingTiersSchema.optional(),
-  datedSteps: z.array(priceStepSchema).min(1).optional(),
-});
-export type TokenPricing = z.infer<typeof tokenPricingSchema>;
-
-/** The rates one request is charged at. */
-export type PriceRates = Pick<TokenPricing, "inputPerMTok" | "outputPerMTok" | "cacheReadPerMTok" | "cacheWritePerMTok" | "inputByModality">;
+type ModalityRates = NonNullable<TokenPricing["inputByModality"]>;
+type ModalityRate = NonNullable<ModalityRates[keyof ModalityRates]>;
+type PricingTier = NonNullable<TokenPricing["tiers"]>[number];
+type PriceStep = NonNullable<TokenPricing["datedSteps"]>[number];
 
 /** The price in force at `at` (epoch ms): the step with the latest `from` not after it (a later step wins a tie), or
  *  the base price before every step. */
@@ -416,8 +387,12 @@ const generationUsageLegShape = {
   /** `estimated` on a call a stop cut short, which no provider reported; a leg stored before the field read `measured`. */
   tokenProvenance: tokenProvenanceSchema.default("measured"),
   model: brandedId("ModelId"),
+  /** The provider row the call ran on; read-only beside the route for the rollups that group by provider. */
   provider: providerIdSchema,
-  wire: wireSchema,
+  /** The route the call ran on. `null` on a leg stored before legs named their route: nothing is made up for it. */
+  route: routeKeySchema.nullable().default(null),
+  /** The wire a leg stored before legs named their route ran over, kept as its history; `null` on a leg with a route. */
+  wire: wireSchema.nullable().default(null),
   observedAt: z.int().nonnegative(),
   contextWindow: z.int().nonnegative().nullable(),
   maxOutputTokens: z.int().nonnegative().nullable(),
@@ -435,19 +410,18 @@ export type GenerationUsageLeg = z.infer<typeof generationUsageLegSchema>;
 /** Stored observation scope stays on its parent row, never on the copied accounting leg. */
 export const storedGenerationUsageLegSchema = storedWithCost(generationUsageLegShape) satisfies z.ZodType<GenerationUsageLeg>;
 
-// The agent-sdk prices a subscription turn that no invoice bills, so its cost is notional and a rollup counts it apart
-// from metered cost.
-const NOTIONAL_COST_WIRES: { readonly [W in Wire]: boolean } = {
-  "openai-compat": false,
-  "anthropic-messages": false,
-  "google-generative-ai": false,
-  "agent-sdk": true,
-  "local-light": false,
-};
+/** The wire a leg ran over: its route's, or the historic wire a leg stored before routes kept. `null` only on a leg
+ *  with neither, which the observation table's CHECK refuses to store. */
+function legWire(leg: { readonly route: RouteKey | null; readonly wire: Wire | null }): Wire | null {
+  return leg.route?.wire ?? leg.wire;
+}
 
-/** Is the leg's cost notional, a price no invoice bills? The one home of the rule every cost rollup reads. */
-export function isNotionalLeg(leg: Pick<GenerationUsageLeg, "wire">): boolean {
-  return NOTIONAL_COST_WIRES[leg.wire];
+/** Is the leg's cost notional, a price no invoice bills? A route whose backend runs as a child process is the
+ *  subscription runtime, which prices a turn no invoice bills; a rollup counts it apart from metered cost. The one
+ *  home of the rule every cost rollup reads. */
+export function isNotionalLeg(leg: Pick<GenerationUsageLeg, "route" | "wire">): boolean {
+  const wire = legWire(leg);
+  return wire !== null && WIRE_DEFS[wire].runtime === "subprocess";
 }
 
 function countSum(rows: readonly GenerationUsage[], key: keyof TokenUsage): number | null {
@@ -483,7 +457,7 @@ function incompatibleCostBases(rows: readonly (GenerationUsage | GenerationUsage
   let notional = false;
   let metered = false;
   for (const row of rows) {
-    if (!("wire" in row)) {
+    if (!("route" in row)) {
       continue;
     }
     if (isNotionalLeg(row)) {

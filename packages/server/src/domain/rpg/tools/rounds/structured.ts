@@ -35,6 +35,7 @@ import { projectJsonSchema } from "@orb/kit/json-schema";
 import type { StateRoundPlans } from "#src/domain/rpg/contract/params.ts";
 import type { RpgRoundsDeps, StructuredRound } from "#src/domain/rpg/contract/rounds.ts";
 import type { RpgRunToolRound, RpgStateDelta } from "#src/domain/rpg/contract/service.ts";
+import { STATE_ROUND_WITHHELD } from "#src/domain/rpg/substrate/readonly-axis.ts";
 import { buildActorRefIndex, extractionToStateDelta } from "../apply.ts";
 import { createExtractionMints } from "../mints.ts";
 import { isCancelled, logCancelled, logExtractionOutcome, logToolCallLosses, logToolRoundUsage, roundFailure, safeJson } from "./round-log.ts";
@@ -215,7 +216,10 @@ export function structuredShapes(
   };
   const structuredShape = (): RpgStructuredRoundShape | null => {
     const shapes = built();
-    const plan = planStructuredFor(conn, { formats: RPG_STRUCTURED_ROUND_SHAPES.map((shape) => ({ name: STATE_CHANGES_SCHEMA_NAME, schema: shapes[shape] })) });
+    const plan = planStructuredFor(conn, {
+      formats: RPG_STRUCTURED_ROUND_SHAPES.map((shape) => ({ name: STATE_CHANGES_SCHEMA_NAME, schema: shapes[shape] })),
+      withheld: STATE_ROUND_WITHHELD,
+    });
     return plan.ok && plan.shape !== undefined ? (RPG_STRUCTURED_ROUND_SHAPES[plan.shape] ?? null) : null;
   };
   return { schemas: built, plans: { toolRoundForced: forcesToolRound(conn, tools), structuredShape } };
@@ -275,6 +279,7 @@ export async function requestStructuredCalls(
       systemPrompt: round.systemPrompt,
       userPrompt: args.userPrompt,
       responseFormat: round.format,
+      withheld: STATE_ROUND_WITHHELD,
       signal,
     });
   } catch (err) {

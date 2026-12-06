@@ -49,7 +49,7 @@ test.for(WINDOWS)("a long card is embedded under $label", async ({ window, clamp
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_EMBED_MODEL,
     allowBackground: true,
-    declared: { kind: "embedding", embedding: { dims: CORPUS_EMBEDDING_VECTOR.length, maxInputTokens: window }, features: { detectServer: false } },
+    declared: { kind: "embedding", embedding: { dims: CORPUS_EMBEDDING_VECTOR.length, maxInputTokens: window }, server: { detectServer: false } },
   });
   await root.services.connection.setBinding({ principal, task: "embed", connectionId: encoder.id });
   const description = "The keeper of the orbital ledger weighs every harbor witness. ".repeat(1200);

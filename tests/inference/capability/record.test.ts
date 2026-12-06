@@ -235,7 +235,7 @@ test("a stage that carries a guessed value through without naming it leaves the 
 });
 
 test("a declared window wins as the declaration's statement, and a stored mark key states nothing", () => {
-  const { record } = synthesizeCapability("generation", { declared: { generation: { context: { window: CURATED_WINDOW } } }, catalogRead: false });
+  const { record } = synthesizeCapability("generation", { declared: [{ generation: { context: { window: CURATED_WINDOW } } }], catalogRead: false });
   if (record.kind !== "generation") {
     throw new Error("a generation fold wrote another kind");
   }

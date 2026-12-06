@@ -409,7 +409,7 @@ async function flushWritableTurn(
  *  already total — and the ledger the inner function writes is what makes the event honest about WHICH arm
  *  ended the round. */
 export async function flushTurn(ctx: RpgContext, game: RpgGameRow, mode: RpgGameRow["config"]["extractionMode"], turn: CompletedTurn): Promise<void> {
-  if (deriveTrackersReadOnly(mode, generationOf(turn.turnConnection.connection))) {
+  if (deriveTrackersReadOnly(mode, turn.turnConnection.connection)) {
     // Manual-steering: the resolved connection has no write path for this mode — no round, no failing call.
     // It STILL settles, with the arm named: this game will never extract, and a reader (or a barrier) that
     // learns that immediately is told the truth, where silence reads exactly like a round still in flight.

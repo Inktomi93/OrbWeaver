@@ -187,7 +187,7 @@ forEachNonEmpty(Object.values(RPG_LOOP_JOURNEYS), "rpg loop journeys", (journey)
       declared: {
         kind: "generation",
         generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: true, silencesProse: false } },
-        features: { detectServer: false },
+        server: { detectServer: false },
       },
     });
     await room.caller.connection.setBinding({ task: "chat", connectionId: connection.id });

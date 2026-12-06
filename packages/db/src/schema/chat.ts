@@ -73,7 +73,16 @@ import {
   TURN_INITIATORS,
 } from "@orb/contracts/chat";
 import { AUTH_MODES } from "@orb/contracts/identity";
-import type { CostDetails, NormalizedFinishReason, ProviderGenerationId, ProviderId, ResponseCache, TokenDetails, Wire } from "@orb/contracts/inference";
+import type {
+  CostDetails,
+  NormalizedFinishReason,
+  ProviderGenerationId,
+  ProviderId,
+  ResponseCache,
+  RouteKey,
+  TokenDetails,
+  Wire,
+} from "@orb/contracts/inference";
 import { NORMALIZED_FINISH_REASONS, WIRES } from "@orb/contracts/inference";
 import type { IntentEffortLevel, UserIntent, UserMacroValues } from "@orb/contracts/preset";
 import { INTENT_EFFORT_LEVELS } from "@orb/contracts/preset";
@@ -1112,7 +1121,10 @@ export const chatGenerationObservations = sqliteTable(
     model: nulFreeText("model").$type<ModelId>().notNull(),
     servedModel: nulFreeText("served_model"),
     provider: nulFreeText("provider").$type<ProviderId>().notNull(),
-    wire: text("wire", { enum: WIRES }).$type<Wire>().notNull(),
+    // The route the call ran on. A row stored before calls named their route reads null and keeps its historic wire;
+    // nothing is backfilled, because a built-in route's path and features live in code, not in a row.
+    route: text("route", { mode: "json" }).$type<RouteKey>(),
+    wire: text("wire", { enum: WIRES }).$type<Wire>(),
     tokensIn: integer("tokens_in"),
     tokensOut: integer("tokens_out"),
     reasoningTokens: integer("reasoning_tokens"),
@@ -1144,7 +1156,9 @@ export const chatGenerationObservations = sqliteTable(
     index("chat_generation_observations_connection_idx").on(t.connectionId),
     check("chat_generation_observations_ordinal_check", sql.raw("ordinal >= 0")),
     check("chat_generation_observations_source_shape", sql.raw("source_variant_id is null or source_message_id is not null")),
-    check("chat_generation_observations_wire_check", sql.raw(`wire in (${checkList(WIRES)})`)),
+    check("chat_generation_observations_wire_check", sql.raw(`wire is null or wire in (${checkList(WIRES)})`)),
+    // A call's cost basis reads the wire its route or its history names (`isNotionalLeg`), so a row states one.
+    check("chat_generation_observations_route_or_wire", sql.raw("route is not null or wire is not null")),
     check("chat_generation_observations_cost_provenance_check", sql.raw(`cost_provenance in (${checkList(TOKEN_PROVENANCES)})`)),
     check("chat_generation_observations_token_provenance_check", sql.raw(`token_provenance in (${checkList(TOKEN_PROVENANCES)})`)),
     check("chat_generation_observations_finish_reason_check", sql.raw(`finish_reason is null or finish_reason in (${checkList(NORMALIZED_FINISH_REASONS)})`)),

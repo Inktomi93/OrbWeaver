@@ -53,7 +53,7 @@ test("the reachability line keeps the stamp of the check that went out, and a th
     baseUrl: "http://127.0.0.1:9999/v1",
     model: MODEL,
     label: LABEL,
-    declared: { kind: "embedding", embedding: { dims: 3 }, features: { detectServer: false } },
+    declared: { kind: "embedding", embedding: { dims: 3 }, server: { detectServer: false } },
   });
 
   await routeTrpc(page, serveCorpusProcedures(caller, READS));

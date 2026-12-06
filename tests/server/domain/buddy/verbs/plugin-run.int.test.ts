@@ -283,7 +283,7 @@ test("a build cancelled while its dev run is in a call ends at once and leaves n
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: false } },
-      features: { detectServer: false },
+      server: { detectServer: false },
     },
   });
   await user.caller.connection.setBinding({ task: BUDDY_TASK, connectionId: connection.id });

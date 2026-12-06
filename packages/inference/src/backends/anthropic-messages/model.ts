@@ -19,6 +19,7 @@ import { isPlainObject } from "@orb/kit/guards";
 import type { Resolved } from "#contract";
 import { ProviderError } from "#contract";
 import type { AnthropicCall } from "#src/contract/anthropic-backend.ts";
+import { withoutEmptyKeyHeader } from "../http/fetch-json.ts";
 import { responseCacheHeaders } from "../http/response-cache.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
 import { TRAILING_SLASH_RE } from "../http/wire-literals.ts";
@@ -28,6 +29,9 @@ import { mergeUserBody } from "../wire/user-body.ts";
 import { ANTHROPIC_PLACED_EXTRAS } from "./extras.ts";
 
 const V1_PATH = "/v1";
+
+/** The header `@ai-sdk/anthropic` carries the key on. */
+export const ANTHROPIC_KEY_HEADER = "x-api-key";
 
 /** The `providerOptions` key the anthropic converter reads. */
 
@@ -62,7 +66,10 @@ export function anthropicModelFor(call: AnthropicCall): LanguageModelV4 {
   const planned = call.plannedSchema;
   const provider = createAnthropic({
     baseURL: anthropicBaseUrl(connection, call.label),
-    ...(connection.credential.secret !== null ? { apiKey: connection.credential.secret } : {}),
+    // SECURITY: an unset `apiKey` makes the SDK read the process's ANTHROPIC_API_KEY and send it to this row's base URL,
+    // which a keyless row's user chose. The shipped entry scrubs key variables at boot; this holds for any process that
+    // builds the runtime without that scrub. The fetch below drops the empty key line a keyless row then gets.
+    apiKey: connection.credential.secret ?? "",
     // The row's own headers ride every request (a local server's auth header among them); OpenRouter's response replay
     // covers `/messages` (https://openrouter.ai/docs/guides/features/response-caching), so its controls join them.
     headers:
@@ -71,7 +78,7 @@ export function anthropicModelFor(call: AnthropicCall): LanguageModelV4 {
         : { ...connection.transport?.headers },
     generateId: deps.ids.unprefixed,
     fetch: wrapFetch({
-      fetch: deps.fetch,
+      fetch: withoutEmptyKeyHeader(deps.fetch, ANTHROPIC_KEY_HEADER),
       secrets: resolvedScrubSet(connection),
       label: call.label,
       responseMap: undefined,

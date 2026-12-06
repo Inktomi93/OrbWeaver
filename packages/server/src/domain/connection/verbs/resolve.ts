@@ -104,6 +104,7 @@ export function createCapabilities(ctx: ConnectionContext): ConnectionService["c
       warnings: read.warnings,
       capability: read.capability,
       facts: read.facts,
+      route: read.route,
       baseline: read.baseline,
       tasks: read.tasks,
       ...(read.detectedProviderId === undefined ? {} : { detectedProviderId: read.detectedProviderId }),

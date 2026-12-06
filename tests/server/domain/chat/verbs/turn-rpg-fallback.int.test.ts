@@ -33,7 +33,7 @@ test("a withheld terminal channel and mounted-but-empty calls take distinguishab
         declared: {
           kind: "generation",
           generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: true, silencesProse: true } },
-          features: { detectServer: false },
+          server: { detectServer: false },
         },
       });
       await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });

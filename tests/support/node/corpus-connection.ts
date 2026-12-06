@@ -160,7 +160,11 @@ async function ownedEndpoint(root: ServerTestHarness, ownerId: ServerTestHarness
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_768 }, output: { structured: ["schema"] } },
-      features: { detectServer: false, tokenizeApi: "vllm" },
+      server: { detectServer: false },
+      routes: [
+        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { tokenizeApi: "vllm" } },
+        { route: { wire: "openai-compat", api: null, path: null }, features: { tokenizeApi: "vllm" } },
+      ],
     },
   });
   return { credential, row, view: await caller.connection.get({ connectionId: row.id }) };
@@ -332,7 +336,7 @@ async function refusalReads(root: ServerTestHarness, parties: ConnectionParties,
     baseUrl: CORPUS_CONNECTION_ENDPOINT,
     model: CORPUS_CONNECTION_MODEL,
     allowBackground: false,
-    declared: { kind: "generation", features: { detectServer: false } },
+    declared: { kind: "generation", server: { detectServer: false } },
   });
   wire.models(CORPUS_CONNECTION_KEY);
   await caller.connection.capabilities({ reach: "full", connectionId: own.row.id });
@@ -372,7 +376,7 @@ async function refusalReads(root: ServerTestHarness, parties: ConnectionParties,
     baseUrl: CORPUS_CONNECTION_ENDPOINT,
     model: CORPUS_CONNECTION_MODEL,
     allowBackground: true,
-    declared: { kind: "generation", features: { detectServer: false } },
+    declared: { kind: "generation", server: { detectServer: false } },
   });
   await caller.connection.setBinding({ task: "summarize", connectionId: disposable.id });
   await caller.connection.remove({ connectionId: disposable.id });

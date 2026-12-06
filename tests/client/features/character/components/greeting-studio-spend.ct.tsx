@@ -83,7 +83,14 @@ async function openStudio({ priced, corpus, mount, page, corpusMedia }: StudioAr
       declared: {
         kind: "generation",
         generation: { context: { window: 32_000 } },
-        features: { detectServer: false, pricing: { inputPerMTok: INPUT_PER_MTOK, outputPerMTok: OUTPUT_PER_MTOK } },
+        server: { detectServer: false },
+        routes: [
+          {
+            route: { wire: "openai-compat", api: "chat-completions", path: null },
+            features: { pricing: { inputPerMTok: INPUT_PER_MTOK, outputPerMTok: OUTPUT_PER_MTOK } },
+          },
+          { route: { wire: "openai-compat", api: null, path: null }, features: { pricing: { inputPerMTok: INPUT_PER_MTOK, outputPerMTok: OUTPUT_PER_MTOK } } },
+        ],
       },
     });
     await caller.connection.setBinding({ task: "summarize", connectionId: connection.id });

@@ -90,7 +90,7 @@ export function embedSpaceFactsOf(embedding: EmbeddingCapability): Readonly<Reco
 
 /** The connection-row fields a vector space's identity is derived from. A patch touching none of them cannot move
  *  an owner to a new embedding generation, so neither the server preview nor the pane's confirm needs to ask. */
-export const EMBED_SPACE_FIELDS = ["providerId", "baseUrl", "model", "api", "declared", "extras", "transport"] as const;
+export const EMBED_SPACE_FIELDS = ["providerId", "baseUrl", "model", "api", "declared", "transport"] as const;
 
 /** THE VECTOR-SPACE IDENTITY of an embedding — `<model>` or `<model>@<dtype>`. THE ONE derivation of the
  *  space tag every vector row is keyed on, every retrieval scan filters on, and a generation's identity is

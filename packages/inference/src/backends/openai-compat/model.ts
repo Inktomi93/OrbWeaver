@@ -29,7 +29,7 @@ import type { WrapFetchArgs } from "#src/contract/v4.ts";
 import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
 import { samplerBodyKeys } from "#src/plan/sampling.ts";
-import { authHeaders, openAiPath } from "../http/fetch-json.ts";
+import { authHeaders, BEARER_HEADER, openAiPath, withoutEmptyKeyHeader } from "../http/fetch-json.ts";
 import { cachePolicyContextOf, responseCacheHeaders, speaksResponseReplay } from "../http/response-cache.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
 import { captureOf, wrapFetch } from "../v4/fetch.ts";
@@ -70,7 +70,8 @@ export const EMBED_API = "embed";
 function fetchArgs(call: ModelCall, shapeBody: WrapFetchArgs["shapeBody"]): WrapFetchArgs {
   const { connection, deps } = call;
   return {
-    fetch: deps.fetch,
+    // Every factory here writes a key line from its `apiKey`, which is `""` on a row that holds no key.
+    fetch: withoutEmptyKeyHeader(deps.fetch, BEARER_HEADER),
     secrets: resolvedScrubSet(connection),
     label: call.label,
     responseMap: connection.transport?.responseMap,

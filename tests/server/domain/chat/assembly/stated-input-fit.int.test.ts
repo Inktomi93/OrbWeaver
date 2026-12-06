@@ -25,7 +25,7 @@ async function bindStatedInput(h: ChatRoot): Promise<void> {
     label: "Stated input",
     declared: {
       kind: "generation",
-      features: { detectServer: false },
+      server: { detectServer: false },
       generation: {
         context: { window: WINDOW, maxInputTokens: INPUT },
         output: { maxTokens: { min: 1, max: MODEL_OUTPUT } },

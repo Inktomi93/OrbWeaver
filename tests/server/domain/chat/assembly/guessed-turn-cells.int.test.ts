@@ -45,7 +45,11 @@ async function room(stated: Cell | null, value = false): Promise<ChatRoot> {
   const declared: DeclaredCapability = {
     kind: "generation",
     generation: { context: { window: 32_000 }, ...(stated === null ? {} : { turns: { [stated]: value } }) },
-    features: { detectServer: false, prefill: "prefix-flag" },
+    server: { detectServer: false },
+    routes: [
+      { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { prefill: "prefix-flag" } },
+      { route: { wire: "openai-compat", api: null, path: null }, features: { prefill: "prefix-flag" } },
+    ],
   };
   const row = await h.root.services.connection.create({
     principal: h.owner,

@@ -73,6 +73,7 @@ function chatTurnInputOf(args: { readonly req: TurnRequest; readonly onDelta: Mo
     // extras and capability — the runtime picks the wire off it; nothing here re-derives a routing fact.
     connection: req.connection,
     onObservedResult: req.onObservedResult,
+    onRouteChosen: req.onRouteChosen,
     params: req.intent,
     responseCache: FRESH_RESPONSE_BY_KIND[req.kind] ? { enabled: false, refresh: false } : undefined,
     attachmentQuality: req.attachmentQuality,

@@ -3,7 +3,7 @@
 // readiness, the stated-lane fill) runs under its own signal, so no one caller's abort ends it.
 
 import type { AgentSdkModel, ModelCatalogEntry, ModelKind, ProviderDef, UserConnection } from "@orb/contracts/inference";
-import { providerWire } from "@orb/contracts/inference";
+import { OPENROUTER_PROVIDER_ID, providerWire } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
 import { findModel } from "#identity";
 import { fetchAnthropicModels } from "../backends/anthropic-messages/index.ts";
@@ -31,8 +31,6 @@ const AGENT_SDK_WARM_CANCELLED = "the Claude runtime model listing was cancelled
 const ENDPOINT_WARM_CANCELLED = "the model list read was cancelled";
 const DETECT_WARM_CANCELLED = "the server detection was cancelled";
 const OPENROUTER_WARM_CANCELLED = "the OpenRouter catalog read was cancelled";
-/** The provider row the keyless catalog read is keyed on, and the id its warn line names. */
-const OPENROUTER_PROVIDER_ID = "openrouter";
 
 /** The warm verbs the resolver and the listing call, and the proxy read a token read shares. */
 export interface CatalogWarms {

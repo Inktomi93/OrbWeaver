@@ -40,7 +40,7 @@ test("the back link to Connections reaches the touch floor on both axes under a 
     baseUrl: "http://127.0.0.1:8000/v1",
     model: "own-back-link-model",
     label: LABEL,
-    declared: { kind: "generation", features: { detectServer: false } },
+    declared: { kind: "generation", server: { detectServer: false } },
   });
   await routeTrpc(page, serveCorpusProcedures(caller, SERVED));
   await mount<typeof ConnectionActionGroupsStory>(STORY, { width: 390, appearance: appearanceSettingsSchema.parse({}) });

@@ -44,6 +44,7 @@ import type {
   ChatHistoryMessage,
   ChatRunnerEvent,
   ChatTool,
+  ChatTurnInput,
   ChatTurnTools,
   GeneratedImage,
   GenerationObservationCallback,
@@ -135,6 +136,8 @@ export interface ResolvedMediaRef {
  */
 export interface TurnRequest {
   readonly onObservedResult?: GenerationObservationCallback | undefined;
+  /** Told the route each provider call is sent on, before it dials: a call a stop cuts short is priced on it. */
+  readonly onRouteChosen?: ChatTurnInput["onRouteChosen"];
   readonly attachmentQuality?: AttachmentQuality | undefined;
   readonly connection: Resolved<"chat">;
   /** The chat this turn belongs to — the stateful backend keys its resume cache by it. */

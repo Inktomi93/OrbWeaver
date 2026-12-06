@@ -3,6 +3,7 @@
 // composition order (a later row refines an earlier one). Adding a model is a row here + the table test.
 
 import type { CapabilityOverrideInput } from "@orb/contracts/inference";
+import { OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 
 interface FlatPrice {
   /** The model key as the key fold spells it, after any `models/` prefix. */
@@ -519,7 +520,7 @@ export const googleRows = [
     },
   },
   {
-    match: { model: "^(google/|models/)?gemini-(?!.*(image|tts|live|transcribe))(2[-.]5-(flash|flash-lite|pro)(-|$)|3[-.])", provider: "openrouter" },
+    match: { model: "^(google/|models/)?gemini-(?!.*(image|tts|live|transcribe))(2[-.]5-(flash|flash-lite|pro)(-|$)|3[-.])", provider: OPENROUTER_PROVIDER_ID },
     generation: {
       turns: { explicitPromptCache: true, promptCacheFormat: "cache-control", cacheMinTokens: 4096, fixedCacheTtl: "5m", promptCacheDefaultEnabled: false },
     },
@@ -530,7 +531,7 @@ export const googleRows = [
     },
   },
   {
-    match: { model: "^(google/|models/)?gemini-2[-.]5-flash$", provider: "openrouter" },
+    match: { model: "^(google/|models/)?gemini-2[-.]5-flash$", provider: OPENROUTER_PROVIDER_ID },
     generation: { turns: { cacheMinTokens: 1024 } },
     evidence: {
       tier: "curated",
@@ -540,7 +541,7 @@ export const googleRows = [
   },
   {
     // Only OpenRouter reached these: the direct key got 404 for 2.5 and a quota 429 for 3.1-pro-preview.
-    match: { model: "^google/gemini-(2[-.]5-(flash|flash-lite|pro)|3[-.]1-pro-preview)$", provider: "openrouter" },
+    match: { model: "^google/gemini-(2[-.]5-(flash|flash-lite|pro)|3[-.]1-pro-preview)$", provider: OPENROUTER_PROVIDER_ID },
     generation: { turns: { assistantPrefill: true } },
     evidence: {
       tier: "curated",
@@ -558,7 +559,7 @@ export const googleRows = [
     },
   },
   {
-    match: { ids: ["google/gemini-3.8-flash", "google/gemini-3.1-pro-preview"], provider: "openrouter" },
+    match: { ids: ["google/gemini-3.8-flash", "google/gemini-3.1-pro-preview"], provider: OPENROUTER_PROVIDER_ID },
     generation: { tools: { parallel: true, parallelControl: false } },
     evidence: {
       tier: "curated",

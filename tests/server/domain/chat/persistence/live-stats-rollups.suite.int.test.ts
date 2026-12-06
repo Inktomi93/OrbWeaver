@@ -142,7 +142,11 @@ async function reasoningRoom(windows: readonly number[]): Promise<
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 }, reasoning: { mode: "adaptive", enabled: true } },
-      features: { detectServer: false, reasoningKeys: ["reasoning_content"] },
+      server: { detectServer: false },
+      routes: [
+        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { reasoningKeys: ["reasoning_content"] } },
+        { route: { wire: "openai-compat", api: null, path: null }, features: { reasoningKeys: ["reasoning_content"] } },
+      ],
     },
   });
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });
@@ -220,7 +224,17 @@ test("new-slot + swipe + continue + reviewed impersonate commit: no drift vs rec
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 } },
-      features: { detectServer: false, pricing: { inputPerMTok: 1, outputPerMTok: 2, cacheReadPerMTok: 0.1, cacheWritePerMTok: 0.5 } },
+      server: { detectServer: false },
+      routes: [
+        {
+          route: { wire: "openai-compat", api: "chat-completions", path: null },
+          features: { pricing: { inputPerMTok: 1, outputPerMTok: 2, cacheReadPerMTok: 0.1, cacheWritePerMTok: 0.5 } },
+        },
+        {
+          route: { wire: "openai-compat", api: null, path: null },
+          features: { pricing: { inputPerMTok: 1, outputPerMTok: 2, cacheReadPerMTok: 0.1, cacheWritePerMTok: 0.5 } },
+        },
+      ],
     },
   });
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });

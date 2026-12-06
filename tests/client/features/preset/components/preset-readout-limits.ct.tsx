@@ -43,7 +43,7 @@ async function openReadout(page: Page, mount: PlaywrightTestArgs["mount"], root:
       label: "Witness server",
       declared: {
         kind: "generation",
-        features: { detectServer: false },
+        server: { detectServer: false },
         ...(stated === null ? {} : { generation: { context: { window: stated.window }, output: { maxTokens: { min: 1, max: stated.output } } } }),
       },
     });

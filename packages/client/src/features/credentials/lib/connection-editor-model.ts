@@ -13,21 +13,23 @@ import type {
   Capability,
   CapabilityWithFacts,
   CatalogStrategy,
-  ConnectionTransportDoc,
-  DeclaredCapability,
   ModelCatalogEntry,
   ModelKind,
   ProviderAuth,
   RoutableTask,
+  RouteBodyTransport,
   Task,
 } from "@orb/contracts/inference";
-import { connectionTransportSchema, isBeltOwnedBodyKey, isGuessed, leafAt, requirementMet, settableWindowMax, taskDef } from "@orb/contracts/inference";
+import { isBeltOwnedBodyKey, isGuessed, leafAt, requirementMet, routeBodyTransportSchema, settableWindowMax, taskDef } from "@orb/contracts/inference";
 import { effectiveHttpPort } from "@orb/kit/http-endpoint";
 import type { UserCredentialId } from "@orb/kit/ids";
+import type { JsonObject, JsonValue } from "@orb/kit/json";
+import { parseJsonText } from "@orb/kit/json";
 // Direct, not through `#lib`: node-side CT specs import this module.
 import { ROLE_ROWS_ORDERED } from "#src/lib/connection-roles.ts";
 import { MAX_CONTEXT_NAME } from "#src/lib/context-names.ts";
 import { grouped } from "#src/lib/fact-format.ts";
+import type { RouteDeclared } from "#src/lib/fact-types.ts";
 import { fieldText, parsePastedObject } from "./pasted-fields.ts";
 
 /** A missing credential is keyless only when the provider itself declares no authentication. */
@@ -108,6 +110,12 @@ export function servableRoles(capability: Capability, tasks: readonly Task[]): r
   }).map(({ task, label }) => ({ task, label }));
 }
 
+/** One Purpose line, and the fact row it is about where it names one (its `data-fact` handle). */
+export interface PurposeNote {
+  readonly text: string;
+  readonly fact?: string | undefined;
+}
+
 /** The Purpose tier's notes: what an unstated or guessed fact costs the user, and where to state it. Only facts
  *  the facts guess: on an own-server row an unstated tool-call or structured-output leaf (a hosted catalog
  *  states those), and anywhere a floor-guessed window or vector width. */
@@ -159,7 +167,7 @@ function countLeaves(value: unknown): number {
 /** How many LEAF fields a `declared` block states — the Advanced tier's badge, and §5.3a's
  *  `declared_overrides_measured` sentence in its second home ("3 fields overridden"; the connection row's
  *  badge is the first). `kind` counts: it is an override of the inferred verdict. */
-export function declaredOverrideCount(declared: DeclaredCapability | null): number {
+export function declaredOverrideCount(declared: RouteDeclared | null): number {
   return declared === null ? 0 : countLeaves(declared);
 }
 
@@ -194,24 +202,17 @@ export function beltKeyGloss(key: string): string | null {
 
 // A value is strict JSON or exactly the text typed, surrounding whitespace included: a chat template or a
 // `[INST]` marker is a string, and only a Field-box paste reads the looser formats.
-function parseExtraValue(raw: string): unknown {
+function parseExtraValue(raw: string): JsonValue {
   const text = raw.trim();
-  if (text === "") {
-    return raw;
-  }
-  // a parse probe, not an operation: non-JSON text is the answer, and `raw` is the string arm that `extrasFromRows` saves as the extra's value and `rowWithReadValue` leaves as typed. Ends if this catch ever writes or reports rather than classifies.
-  try {
-    return JSON.parse(text);
-  } catch {
-    return raw;
-  }
+  // Non-JSON text is the answer: `raw` is the string arm `extrasFromRows` saves and `rowWithReadValue` leaves as typed.
+  return text === "" ? raw : (parseJsonText(text) ?? raw);
 }
 
 /** The `extras` object a set of edit rows saves to: keyed rows only, last spelling of a duplicated key wins,
  *  values parsed as JSON where they parse and kept as strings where they do not (a server field is as often
  *  `"research"` as it is `40`). An empty set saves `null`, which is the column's "nothing set". */
-export function extrasFromRows(rows: readonly ExtraRow[]): Record<string, unknown> | null {
-  const out: Record<string, unknown> = {};
+export function extrasFromRows(rows: readonly ExtraRow[]): JsonObject | null {
+  const out: JsonObject = {};
   for (const row of rows) {
     const key = row.key.trim();
     if (key !== "") {
@@ -256,10 +257,10 @@ export function rowWithReadValue(row: ExtraRow): ExtraRow {
 // ── the Diagnostics tier: request-body overrides (`transport.includeBody`) ─────────────────────────────
 
 /** What the overrides field saves: the object (`undefined` clears it), or why the text is refused unsaved. */
-type IncludeBodyParse = { readonly ok: true; readonly includeBody: ConnectionTransportDoc["includeBody"] } | { readonly ok: false; readonly reason: string };
+type IncludeBodyParse = { readonly ok: true; readonly includeBody: RouteBodyTransport["includeBody"] } | { readonly ok: false; readonly reason: string };
 
 /** The canonical schema the connection writer validates with, so the field refuses exactly what a save would. */
-const INCLUDE_BODY_SCHEMA = connectionTransportSchema.shape.includeBody;
+const INCLUDE_BODY_SCHEMA = routeBodyTransportSchema.shape.includeBody;
 export const INCLUDE_BODY_SHAPE_REASON = "Every value must be plain JSON: text, a number, true or false, null, a list or an object.";
 
 /** The overrides field's text, in any pasted format {@link parsePastedObject} reads, as the transport value it saves.
@@ -281,7 +282,7 @@ export async function parseIncludeBody(raw: string): Promise<IncludeBodyParse> {
 }
 
 /** The saved overrides as the field's text: indented JSON, or empty when none are set. */
-export function includeBodyText(includeBody: ConnectionTransportDoc["includeBody"]): string {
+export function includeBodyText(includeBody: RouteBodyTransport["includeBody"]): string {
   return includeBody === undefined ? "" : JSON.stringify(includeBody, null, 2);
 }
 

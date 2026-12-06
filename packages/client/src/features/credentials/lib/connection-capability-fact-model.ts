@@ -11,11 +11,11 @@ import type {
   CapabilityExplanation,
   CapabilityFacts,
   CapabilityWithFacts,
-  DeclaredCapability,
   DerivationSource,
   FactSource,
   LeafAttempt,
   LeafTable,
+  ResolvedWarning,
   StructuredShape,
 } from "@orb/contracts/inference";
 import {
@@ -28,12 +28,14 @@ import {
   STRUCTURED_SHAPES,
   sameKeys,
   settableWindowMax,
+  WARNING_CODE,
   winnerOf,
 } from "@orb/contracts/inference";
 import { valueAt } from "@orb/kit/objects";
-import type { DeclaredKeys, FactChoice, FactGroup, FactLeaf, FactRow } from "#lib";
-import { grouped, MAX_CONTEXT_NAME, numberEdit, tokens } from "#lib";
+import type { DeclaredKeys, FactChoice, FactGroup, FactLeaf, FactRow, RouteDeclared } from "#lib";
+import { factRowId, grouped, MAX_CONTEXT_NAME, numberEdit, tokens } from "#lib";
 import type { ConnectionEditorFact } from "#state";
+import type { PurposeNote } from "./connection-editor-model.ts";
 import { draftOf, formatLeaf, NOT_STATED, unsetRow, withDeclaredOverride } from "./connection-fact-model.ts";
 import {
   CONNECTION_EXPLAIN_CATALOG_MISS,
@@ -41,6 +43,7 @@ import {
   CONNECTION_EXPLAIN_SOURCES,
   CONNECTION_TOOLS_SILENCE_NOTES,
   connectionExplainGuessedOutput,
+  declaredOverridesMeasuredNote,
   FACT_INPUT_LIMIT_SOURCE,
   FACT_NAMES,
   factAssumedSource,
@@ -112,7 +115,7 @@ const STRUCTURED_MEMBERS: readonly { readonly value: StructuredShape; readonly l
 }));
 
 /** One capability row: a leaf of the `declared` block, written under the block it overrides. */
-type CapabilityLeaf = FactLeaf<DeclaredCapability>;
+type CapabilityLeaf = FactLeaf<RouteDeclared>;
 
 /** A block's rows by the fact each reads. Total over the block's facts, so a fact the wire gains is a `tsc` error here
  *  until it has a row decision; a fact the editor does not offer has none. A row's keys sit under its fact's keys. */
@@ -257,12 +260,28 @@ function isRowList(tree: RowTree): tree is readonly CapabilityLeaf[] {
   return Array.isArray(tree);
 }
 
+/** The name of the editor's fact row at `leaf` under `block`, where the editor draws one: the one label a fact goes by. */
+export function capabilityFactName(block: CapabilityBlockName, leaf: readonly string[]): string | undefined {
+  const keys = [block, ...leaf];
+  return rowsUnder(CAPABILITY_ROWS[block]).find((row) => row.keys.length === keys.length && row.keys.every((key, index) => key === keys[index]))?.name;
+}
+
+/** A resolve warning as a Purpose line. A stated fact that a dated measurement also states is named by its row's name, or
+ *  by its keys where the editor draws no row for it, and carries the row's handle; every other warning reads as sent. */
+export function purposeWarningNote(block: CapabilityBlockName, warning: ResolvedWarning): PurposeNote {
+  if (warning.code !== WARNING_CODE.declaredOverridesMeasured || warning.leaf === undefined) {
+    return { text: warning.message };
+  }
+  const name = capabilityFactName(block, warning.leaf) ?? warning.leaf.join(" ");
+  return { text: declaredOverridesMeasuredNote(name), fact: factRowId([block, ...warning.leaf]) };
+}
+
 function rowsOf(capability: Capability): readonly CapabilityLeaf[] {
   return rowsUnder(CAPABILITY_ROWS[capability.kind]);
 }
 
 /** The capability in the `declared` block's shape, so one key chain reads the fold, the baseline and the override. */
-function declaredShapeOf(capability: Capability): DeclaredCapability {
+function declaredShapeOf(capability: Capability): RouteDeclared {
   if (capability.kind === "generation") {
     return { generation: capability.generation };
   }
@@ -316,7 +335,7 @@ function decidedByOf(facts: readonly RowFact[]): string {
 
 /** Which of its states a row is in, read once from the facts and the declaration. A declared value is never a floor
  *  guess, so only a row nobody overrode can read assumed or derived. */
-function provenanceOf(leaf: CapabilityLeaf, view: CapabilityWithFacts, declared: DeclaredCapability | null): CapabilityProvenance {
+function provenanceOf(leaf: CapabilityLeaf, view: CapabilityWithFacts, declared: RouteDeclared | null): CapabilityProvenance {
   const overridden = valueAt(declared, leaf.keys) !== undefined;
   // An override already stored keeps its Reset, so the row can be cleared back to the preset's home.
   const settableMax =
@@ -375,7 +394,7 @@ export interface CapabilityFactView extends CapabilityWithFacts {
 }
 
 /** One stated leaf's row. */
-function statedCapabilityRow(leaf: CapabilityLeaf, value: unknown, view: CapabilityFactView, declared: DeclaredCapability | null): FactRow {
+function statedCapabilityRow(leaf: CapabilityLeaf, value: unknown, view: CapabilityFactView, declared: RouteDeclared | null): FactRow {
   const provenance = provenanceOf(leaf, view, declared);
   const estimated = provenance.guessed.length > 0;
   return {
@@ -455,7 +474,7 @@ function siblingsFor(leaf: CapabilityLeaf, capability: Capability): FactRow["sib
  */
 export function capabilityFactRows(
   view: CapabilityFactView,
-  declared: DeclaredCapability | null,
+  declared: RouteDeclared | null,
   explanation: CapabilityExplanation | undefined,
 ): readonly FactRow[] {
   const read: CapabilityFactView = explanation?.facts.kind === view.facts.kind ? { ...view, facts: explanation.facts } : view;
@@ -491,7 +510,7 @@ export interface ImageInputSwitch {
 
 /** The image switch for a generation model, read through the same row the Advanced `takes` list renders, so the two
  *  cannot disagree. Embedding and rerank rows have no image answer to give. */
-export function imageInputSwitch(view: CapabilityFactView, declared: DeclaredCapability | null): ImageInputSwitch | undefined {
+export function imageInputSwitch(view: CapabilityFactView, declared: RouteDeclared | null): ImageInputSwitch | undefined {
   const { capability, baseline } = view;
   if (capability.kind !== "generation") {
     return;
@@ -511,7 +530,7 @@ export function imageInputSwitch(view: CapabilityFactView, declared: DeclaredCap
 }
 
 /** The `declared` block with the image member of `takes` set, every other modality left as the fold reads it. */
-export function withImageInput(declared: DeclaredCapability | null, answer: ImageInputSwitch, on: boolean): DeclaredCapability {
+export function withImageInput(declared: RouteDeclared | null, answer: ImageInputSwitch, on: boolean): RouteDeclared {
   const others = answer.input.filter((modality) => modality !== "image");
   return withDeclaredOverride(declared, answer.row, on ? [...others, "image"] : others);
 }
@@ -533,7 +552,7 @@ export interface GuessedLimit {
  *  context window is a floor guess, then the window and, when it is a guess too, the max output. Most servers state no
  *  output cap, so a guessed max output alone is left to the preset's own hint and door. A window the preset sets
  *  (`setElsewhere`) is never a guess. */
-export function guessedLimits(view: CapabilityFactView, declared: DeclaredCapability | null): readonly GuessedLimit[] {
+export function guessedLimits(view: CapabilityFactView, declared: RouteDeclared | null): readonly GuessedLimit[] {
   const rows = capabilityFactRows(view, declared, undefined);
   const trained = view.capability.kind === "generation" ? view.capability.generation.context.trained : undefined;
   const guessed = LIMIT_KINDS.flatMap((kind): GuessedLimit[] => {

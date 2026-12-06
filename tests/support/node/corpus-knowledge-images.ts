@@ -46,7 +46,7 @@ export async function seedCorpusKnowledgeImages(root: ServerTestHarness): Promis
     declared: {
       kind: "embedding",
       embedding: { dims: CORPUS_EMBEDDING_VECTOR.length, maxInputTokens: 8192, input: ["text", "image"] },
-      features: { detectServer: false },
+      server: { detectServer: false },
     },
   });
   await caller.connection.setBinding({ task: "imageEmbed", connectionId: connection.id });

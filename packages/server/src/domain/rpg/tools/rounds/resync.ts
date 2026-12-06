@@ -89,9 +89,8 @@ async function resyncViaToolRound(
   const { chatId, conn, inputs, userPrompt } = args;
   const { refs, config, prose } = inputs;
   const tools = buildToolRoundWireTools(refs, config, prose);
-  const generation = generationOf(conn);
   const shapes = structuredShapes(conn, refs, tools);
-  const primary = primaryStateRound(config.stateCaptureVehicle, generation, shapes.plans);
+  const primary = primaryStateRound(config.stateCaptureVehicle, conn, shapes.plans);
   const lead = { lead: toolRoundSystem(inputs), prose };
   if (primary !== null) {
     return await resyncViaStructuredRound(deps, { ...args, round: structuredRound(primary, shapes.schemas()[primary], tools, lead), priorCalls: [] });
@@ -120,7 +119,7 @@ async function resyncViaToolRound(
     deps.logger.warn({ event: RESYNC_EVENTS.failed, chatId, model: conn.model, api: conn.api, err }, "rpg resync tool round failed");
     return { ok: false, reason: `${RESYNC_FAILED_REASON} ${errorMessage(err)}` };
   }
-  const fallback = fallbackStateRound(generation, calls, shapes.plans);
+  const fallback = fallbackStateRound(conn, calls, shapes.plans);
   if (fallback !== null) {
     logStructuredFallback({
       logger: deps.logger,
@@ -186,13 +185,12 @@ function resyncNeededTokens(conn: Resolved<"chat">, inputs: PromptInputs, userPr
     return primary;
   }
   const tools = buildToolRoundWireTools(inputs.refs, inputs.config, inputs.prose);
-  const generation = generationOf(conn);
   const shapes = structuredShapes(conn, inputs.refs, tools);
-  if (primaryStateRound(inputs.config.stateCaptureVehicle, generation, shapes.plans) !== null) {
+  if (primaryStateRound(inputs.config.stateCaptureVehicle, conn, shapes.plans) !== null) {
     return primary;
   }
   // Empty calls describe the possible retry; a forced round or unsupported format has no retry to reserve.
-  const fallback = fallbackStateRound(generation, [], shapes.plans);
+  const fallback = fallbackStateRound(conn, [], shapes.plans);
   if (fallback === null) {
     return primary;
   }
@@ -265,8 +263,8 @@ export function buildRunResyncExtraction(input: RpgRoundsAssemblyDeps): RpgConte
     // so it keys on the capability directly, mirroring the flush's F2 posture: a resync on a manual-steering
     // connection would predictably fail and, on hosted creds, cost real spend). TWO vehicles satisfy it now:
     // wire tools (the catch-up round) or the structured writer (the degrade where no forced round is carried).
-    const toolRound = carriesForcedToolRound(conn) && hasToolWriter(generationOf(conn));
-    if (!(toolRound || hasStructuredWriter(generationOf(conn)))) {
+    const toolRound = carriesForcedToolRound(conn) && hasToolWriter(conn);
+    if (!(toolRound || hasStructuredWriter(conn))) {
       deps.logger.warn({ event: "rpg.resync.readonly", chatId, model: conn.model, api: conn.api }, "rpg resync: connection has no state writer — no rebuild");
       return { ok: false, reason: RESYNC_READONLY_REASON };
     }

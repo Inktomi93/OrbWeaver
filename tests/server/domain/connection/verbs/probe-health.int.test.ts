@@ -30,7 +30,7 @@ async function probeAt(root: ServerTestHarness, baseUrl: string): ReturnType<Ser
     credentialId: null,
     baseUrl,
     model: "probed-model",
-    declared: { kind: "generation", features: { detectServer: false }, generation: makeGenerationCapability() },
+    declared: { kind: "generation", server: { detectServer: false }, generation: makeGenerationCapability() },
   });
   return await root.services.connection.probe({ signal: new AbortController().signal, principal, connectionId: row.id });
 }
@@ -70,7 +70,7 @@ async function probeGoogle(answer: typeof fetch): ReturnType<ServerTestHarness["
     credentialId: key.id,
     baseUrl: null,
     model: "gemini-embedding-001",
-    declared: { kind: "embedding", embedding: { dims: 3 }, features: { detectServer: false } },
+    declared: { kind: "embedding", embedding: { dims: 3 }, server: { detectServer: false } },
   });
   return await root.services.connection.probe({ signal: new AbortController().signal, principal, connectionId: row.id });
 }

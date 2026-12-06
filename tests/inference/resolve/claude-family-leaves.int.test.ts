@@ -35,14 +35,14 @@ async function claudeCapability(declared: DeclaredCapability): Promise<Generatio
 }
 
 test("a Claude id no curated row names reads tools, schema output and image input from the family row", async () => {
-  const generation = await claudeCapability({ kind: "generation", features: { detectServer: false } });
+  const generation = await claudeCapability({ kind: "generation", server: { detectServer: false } });
   expect(generation.tools).toMatchObject({ parallel: true });
   expect(generation.output.structured).toEqual(["schema"]);
   expect(generation.input).toContain("image");
 });
 
 test("a Claude connection that declares text-only input and no tools keeps exactly that", async () => {
-  const generation = await claudeCapability({ kind: "generation", features: { detectServer: false }, generation: { input: ["text"], tools: null } });
+  const generation = await claudeCapability({ kind: "generation", server: { detectServer: false }, generation: { input: ["text"], tools: null } });
   expect(generation.input).toEqual(["text"]);
   expect(generation.tools).toBeUndefined();
 });

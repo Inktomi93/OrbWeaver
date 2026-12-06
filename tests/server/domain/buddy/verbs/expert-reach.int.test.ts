@@ -31,7 +31,7 @@ const ids = createSeededIds();
 // A drafted server whose name spells data: a lookup of it would hand that data to the name's nameserver.
 const DRAFTED_HOST = "notes-7c2e.drafted.example";
 const SECRETS = { key: "sk-reach-canary-41d7", header: "hdr-reach-canary-0f3a", extra: "extra-reach-canary-9b62" } as const;
-const DECLARED = { kind: "generation", features: { detectServer: false } } as const;
+const DECLARED = { kind: "generation", server: { detectServer: false } } as const;
 const CONNECTION = { label: "Notes box", providerId: "custom-openai", baseUrl: `https://${DRAFTED_HOST}/v1`, model: "notes-model", declared: DECLARED };
 const RULE = {
   name: "Count edits",
@@ -96,9 +96,8 @@ test("no chat-area tool and no draft kind reaches a credential, a connection's t
     credentialId: key.id,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,
-    declared: DECLARED,
+    declared: { ...DECLARED, routes: [{ route: { wire: "openai-compat", api: "chat-completions", path: null }, extras: { ["api_key"]: SECRETS.extra } }] },
     transport: { headers: { ["x-api-key"]: SECRETS.header } },
-    extras: { ["api_key"]: SECRETS.extra },
   });
   // The control: the human's own read holds the secrets the tools must leave out.
   expect(JSON.stringify(await caller.connection.list())).toContain(SECRETS.header);
