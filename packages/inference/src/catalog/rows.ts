@@ -85,6 +85,19 @@ export function reportUnreadPriceOverrides(warn: ((message: string) => void) | u
   );
 }
 
+/** Report the rows a list carries that no route of the row can dial: each names only request paths the row declares no
+ *  route for, such as a batch-only variant, so it is left out of the list rather than offered as a model that fails. */
+export function reportUnservedRows(warn: ((message: string) => void) | undefined, label: string, rows: readonly string[]): void {
+  if (warn === undefined || rows.length === 0) {
+    return;
+  }
+  const shown = rows.slice(0, SKIP_REASONS_SHOWN);
+  const hidden = rows.length - shown.length;
+  warn(
+    `inference: ${label}: left out ${rows.length} rows served on no route this provider dials — ${shown.join("; ")}${hidden === 0 ? "" : ` (+${hidden} more)`}`,
+  );
+}
+
 /** The field a limit is stated under, as a key path into one raw row. */
 export type LimitField = readonly [string, ...string[]];
 

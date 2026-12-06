@@ -7,11 +7,21 @@
 // how "qwen/qwen3-reranker-8b" classifies as a reranker without a name regex. Normalizes the snake_case rows
 // into `ModelCatalogEntry`: pricing strings → numbers (blank → null, the UNPRICED signal, never a free model),
 // modalities + supported parameters stringified, the top provider's real output cap, the
-// per-model reasoning object, and the id a floating alias or a variant row shares its model facts with. Each row
-// decodes alone: one the schema cannot read is skipped and reported, never fatal to the list.
+// per-model reasoning object, and the id a floating alias shares its model facts with. Each row decodes alone: one the
+// schema cannot read is skipped and reported, never fatal to the list. A row whose `endpoints` names no request path a
+// route of the OpenRouter row dials (a `:batch` variant answers on `/batches` alone) is left out and reported, because
+// a chat call for it answers 404.
 
-import type { ModelCatalogEntry, ModelKind, TokenPricing } from "@orb/contracts/inference";
-import { parseModalities, TOKENS_PER_MTOK } from "@orb/contracts/inference";
+import type { ChatApi, ModelCatalogEntry, ModelKind, ProviderDef, TokenPricing } from "@orb/contracts/inference";
+import {
+  builtinProvider,
+  coherentApis,
+  OPENROUTER_PROVIDER_ID,
+  parseModalities,
+  providerTasks,
+  serverFeaturesOf,
+  TOKENS_PER_MTOK,
+} from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import type { ScheduleOp } from "@orb/kit/time";
 import { z } from "zod";
@@ -29,6 +39,7 @@ import {
   reportRefusedLimits,
   reportUnknownModalities,
   reportUnreadPriceOverrides,
+  reportUnservedRows,
   retirementOf,
   STATED_DATE,
   STATED_LIMIT,
@@ -37,7 +48,6 @@ import {
 
 const rowSchema = z.looseObject({
   id: z.string(),
-  canonical_slug: z.string().optional(),
   /** A floating alias (`~vendor/family-latest`) names what it currently redirects to. */
   alias_target: z.looseObject({ slug: z.string() }).nullable().optional(),
   name: z.string().optional(),
@@ -73,6 +83,8 @@ const rowSchema = z.looseObject({
     .optional(),
   architecture: z.looseObject({ input_modalities: z.array(z.string()).optional(), output_modalities: z.array(z.string()).optional() }).optional(),
   supported_parameters: z.array(z.string()).optional(),
+  /** The request paths that serve the model, rooted at the host (`/api/v1/chat/completions`). Absent ⇒ not stated. */
+  endpoints: z.array(z.string()).optional(),
   /** The date after which the model may be removed; `null` when none is announced. */
   expiration_date: STATED_DATE,
   top_provider: z.looseObject({ max_completion_tokens: STATED_LIMIT }).optional(),
@@ -152,34 +164,41 @@ function unknownModalitiesOf(row: RawRow): UnknownModalities[] {
   return words.length === 0 ? [] : [{ row: row.id, words }];
 }
 
-/** OpenRouter's variant suffix (`vendor/model:batch`) — the id before it names the model. */
-const VARIANT_SEPARATOR = ":";
-/** The ONE variant that is the same serving as its base. `:free` shares the canonical slug but is a different
- *  serving (its own window and parameter set), so it keeps its own id. */
-const SAME_SERVING_VARIANT = ":batch";
+/** The path below the API base each chat api dials on OpenRouter; an api OpenRouter does not speak dials none. */
+const CHAT_API_PATHS: Readonly<Record<ChatApi, string | null>> = {
+  "chat-completions": "/chat/completions",
+  responses: "/responses",
+  "anthropic-messages": "/messages",
+  "agent-sdk": null,
+  "google-generative-ai": null,
+};
+const EMBEDDINGS_PATH = "/embeddings";
 
-/** The base id each canonical slug belongs to, from the rows that carry no variant suffix. */
-function baseIdsBySlug(rows: readonly RawRow[]): ReadonlyMap<string, string> {
-  const bases = new Map<string, string>();
-  for (const row of rows) {
-    if (row.canonical_slug !== undefined && !row.id.includes(VARIANT_SEPARATOR)) {
-      bases.set(row.canonical_slug, row.id);
-    }
-  }
-  return bases;
+/** Every request path a route of the row dials, rooted at the host as a list row's `endpoints` spells it. */
+function servedPaths(provider: ProviderDef, baseUrl: string): ReadonlySet<string> {
+  const root = new URL(baseUrl).pathname.replace(TRAILING_SLASH_RE, "");
+  const tasks = providerTasks(provider);
+  const rerankPath = serverFeaturesOf(provider).rerankPath;
+  const paths = [
+    ...coherentApis(provider).flatMap((api) => CHAT_API_PATHS[api] ?? []),
+    ...(tasks.includes("embed") ? [EMBEDDINGS_PATH] : []),
+    ...(tasks.includes("rerank") && rerankPath !== undefined ? [rerankPath] : []),
+  ];
+  return new Set(paths.map((path) => `${root}${path}`));
 }
 
-/** The id whose model facts this row shares, ONLY as the catalog states it: an alias's named target, or the
- *  un-suffixed row a `:batch` variant shares its canonical slug with. Anything else stays itself. */
-function aliasOf(row: RawRow, bases: ReadonlyMap<string, string>): string | undefined {
-  const target = row.alias_target?.slug;
-  if (target !== undefined) {
-    return target;
+// The catalog warm serves the built-in row alone: the registry answers its id from the built-ins before any runtime row.
+function openRouterRow(): ProviderDef {
+  const provider = builtinProvider(OPENROUTER_PROVIDER_ID);
+  if (provider === undefined) {
+    throw new Error("the built-in providers carry no OpenRouter row");
   }
-  if (!row.id.endsWith(SAME_SERVING_VARIANT) || row.canonical_slug === undefined) {
-    return;
-  }
-  return bases.get(row.canonical_slug);
+  return provider;
+}
+
+/** Whether a route of the row can dial the model. A row that states no `endpoints` is kept: it says nothing against it. */
+function isServed(row: RawRow, served: ReadonlySet<string>): boolean {
+  return row.endpoints === undefined || row.endpoints.some((path) => served.has(path));
 }
 
 type PriceTier = NonNullable<TokenPricing["tiers"]>[number];
@@ -260,9 +279,9 @@ function withPricing(pricing: TokenPricing | undefined): Pick<ModelCatalogEntry,
   return pricing === undefined ? {} : { pricing };
 }
 
-function toEntry(row: RawRow, bases: ReadonlyMap<string, string>): ModelCatalogEntry {
+function toEntry(row: RawRow): ModelCatalogEntry {
   const reasoning = row.reasoning;
-  const alias = aliasOf(row, bases);
+  const alias = row.alias_target?.slug;
   const limits = statedLimits(row.context_length, row.top_provider?.max_completion_tokens);
   const retirement = retirementOf(row.expiration_date);
   return {
@@ -318,8 +337,15 @@ async function fetchList(args: CatalogFetchArgs, list: CatalogList): Promise<Mod
     signal: args.signal,
   });
   const listed = listEnvelopeOf(catalogSchema, result.json, list.label).data;
-  const { rows, skipped } = decodeRows(listed, rowSchema);
+  const { rows: decoded, skipped } = decodeRows(listed, rowSchema);
   reportSkipped(args.warn, list.label, listed.length, skipped);
+  const served = servedPaths(openRouterRow(), args.baseUrl);
+  const rows = decoded.filter((row) => isServed(row, served));
+  reportUnservedRows(
+    args.warn,
+    list.label,
+    decoded.filter((row) => !isServed(row, served)).map((row) => row.id),
+  );
   reportRefusedLimits(args.warn, list.label, [
     ...refusedLimits(listed, LIMIT_FIELDS),
     ...rows.flatMap((row) => {
@@ -343,8 +369,7 @@ async function fetchList(args: CatalogFetchArgs, list: CatalogList): Promise<Mod
       return unread === 0 ? [] : [{ row: row.id, count: unread }];
     }),
   );
-  const bases = baseIdsBySlug(rows);
-  return rows.map((row) => toEntry(row, bases));
+  return rows.map(toEntry);
 }
 
 /** The catalog, `complete` when every list answered. The chat list is the catalog's spine: its failure throws.

@@ -202,3 +202,26 @@ test("a refresh that loses the embeddings list keeps the stored catalog an embed
   const after = await root.services.connection.get({ principal, connectionId: row.id });
   expect(after.tasks).toEqual(row.tasks);
 });
+
+// Two rows of the live list (`GET /models`), cut to the fields the reader keeps: a chat model, and its `:batch`
+// variant, which answers on the batch route alone, so a chat call for it answers 404.
+const SERVED_CHAT_ROW = {
+  id: "openai/gpt-oss-20b",
+  ["canonical_slug"]: "openai/gpt-oss-20b",
+  endpoints: ["/api/v1/chat/completions", "/api/v1/completions", "/api/v1/messages", "/api/v1/responses"],
+  architecture: { ["input_modalities"]: ["text"], ["output_modalities"]: ["text"] },
+};
+const BATCH_ONLY_ROW = { ...SERVED_CHAT_ROW, id: "openai/gpt-oss-20b:batch", endpoints: ["/api/v1/batches"] };
+
+test("a row served on no route the provider dials is left out of the list, and the warn line names it", async () => {
+  const host: typeof fetch = (input, init) => {
+    const list = listNameOf(new URL(new Request(input, init).url));
+    return Promise.resolve(Response.json({ data: list === "chat" ? [SERVED_CHAT_ROW, BATCH_ONLY_ROW] : [ROWS[list]] }));
+  };
+  await using root = await createRuntimeRoot({ providerFetch: host });
+  expect(listedIds(await draftList(root))).toEqual([SERVED_CHAT_ROW.id, EMBEDDING_MODEL, RERANK_MODEL]);
+
+  const warnings: string[] = [];
+  await fetchOpenRouterCatalog({ fetch: host, baseUrl: openRouterBaseUrl(), signal: new AbortController().signal, warn: (message) => warnings.push(message) });
+  expect(warnings).toEqual([expect.stringMatching(/^inference: OpenRouter models: left out 1 rows .* — openai\/gpt-oss-20b:batch$/u)]);
+});
