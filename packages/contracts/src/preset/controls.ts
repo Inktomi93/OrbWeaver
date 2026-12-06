@@ -15,23 +15,48 @@ import type { GenerationCapability, SamplerKnob } from "../inference/capability/
 import { SAMPLER_KNOBS } from "../inference/capability/generation.ts";
 import { honoursParallelControl, reasoningReplayOf } from "../inference/capability/reads.ts";
 
-/** Where a setting acts: `chat` = only on a chat turn; `role` = also on a background task's preset (D304). */
-export const CONTROL_SCOPES = ["chat", "role"] as const;
-export type ControlScope = (typeof CONTROL_SCOPES)[number];
+// Where a setting acts: `chat` = only on a chat turn; `role` = also on a background task's preset (D304).
+const CONTROL_SCOPES = ["chat", "role"] as const;
+type ControlScope = (typeof CONTROL_SCOPES)[number];
+
+// What a control is: a sampler, a model control outside the sampling block, or a setting of this app.
+const CONTROL_KINDS = ["sampler", "intent", "ours"] as const;
+type ControlKind = (typeof CONTROL_KINDS)[number];
+
+// When a turn names a dropped value (a `sampling_knob_dropped` warning): always, as the entry's `reportsDrop` says, or never.
+const DROP_REPORTS = ["always", "per-entry", "never"] as const;
+type DropReport = (typeof DROP_REPORTS)[number];
+
+interface KindRule {
+  /** The capability can rule the control out, so `statesKnob` answers for it. */
+  readonly gatesCapability: boolean;
+  readonly dropReport: DropReport;
+}
+
+/** What each kind of control means to the derived lists. Every list reads its kind's rule from here, so a new kind
+ *  fails `tsc` until it states both. */
+const KIND_RULES = {
+  sampler: { gatesCapability: true, dropReport: "always" },
+  intent: { gatesCapability: true, dropReport: "per-entry" },
+  ours: { gatesCapability: false, dropReport: "never" },
+} as const satisfies Readonly<Record<ControlKind, KindRule>>;
+
+/** The kinds whose rule has the shape `Rule`. */
+export type ControlKindWhere<Rule> = { [Kind in ControlKind]: (typeof KIND_RULES)[Kind] extends Rule ? Kind : never }[ControlKind];
 
 /** Does the model take this control? A control it cannot take is hidden by the editor and removed from a turn. */
 type CapabilityQuestion = (capability: GenerationCapability) => boolean;
 
 /** A sampler: the capability's `sampling` block states it, and a drop is always reported. */
 interface SamplerControl {
-  readonly kind: "sampler";
+  readonly kind: Extract<ControlKind, "sampler">;
   readonly scope: ControlScope;
 }
 
 /** A model control outside the sampling block: its capability question, and whether a turn names its drop
  *  (a `sampling_knob_dropped` warning). */
 interface IntentControl {
-  readonly kind: "intent";
+  readonly kind: Extract<ControlKind, "intent">;
   readonly scope: ControlScope;
   readonly states: CapabilityQuestion;
   readonly reportsDrop: boolean;
@@ -39,7 +64,7 @@ interface IntentControl {
 
 /** A setting of this app, not of the model (caps, compaction, caching, message handling): it always applies. */
 interface OursControl {
-  readonly kind: "ours";
+  readonly kind: Extract<ControlKind, "ours">;
   readonly scope: ControlScope;
 }
 
@@ -170,7 +195,7 @@ export type PresetControlFieldWhere<Shape> = {
 // The Reasoning switch: a capability knob with no field of its own, stored as `effort: "none"`.
 const REASONING_SWITCH = "reasoning";
 
-type CapabilityField = PresetControlFieldWhere<{ readonly kind: "sampler" | "intent" }>;
+type CapabilityField = PresetControlFieldWhere<{ readonly kind: ControlKindWhere<{ readonly gatesCapability: true }> }>;
 
 /** Every preset control a capability can rule out: each sampler and intent control, and the Reasoning switch. */
 export type CapabilityKnob = CapabilityField | typeof REASONING_SWITCH;
@@ -182,11 +207,10 @@ function isControlField(key: string): key is PresetControlField {
   return Object.hasOwn(PRESET_CONTROLS, key);
 }
 
-/** Every control field, in registry order. */
-export const PRESET_CONTROL_FIELDS: readonly PresetControlField[] = Object.keys(PRESET_CONTROLS).filter(isControlField);
+const PRESET_CONTROL_FIELDS: readonly PresetControlField[] = Object.keys(PRESET_CONTROLS).filter(isControlField);
 
 function isCapabilityField(field: PresetControlField): field is CapabilityField {
-  return PRESET_CONTROLS[field].kind !== "ours";
+  return KIND_RULES[PRESET_CONTROLS[field].kind].gatesCapability;
 }
 
 function isRolePresetField(field: PresetControlField): field is RolePresetField {

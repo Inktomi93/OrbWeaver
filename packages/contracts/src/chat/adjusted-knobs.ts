@@ -1,23 +1,17 @@
-import type { PresetControlField, PresetControlFieldWhere } from "../preset/controls.ts";
-import { PRESET_CONTROL_FIELDS, PRESET_CONTROLS } from "../preset/controls.ts";
+import type { ControlKindWhere, PresetControlFieldWhere } from "../preset/controls.ts";
 
-/** The knob a `sampling_knob_dropped` adjustment names: every sampler, and each preset control whose registry entry
- *  reports its drop ({@link PRESET_CONTROLS}). A closed union rather than free text: the bus's raw-string pin admits
- *  exactly two anchored free-text keys and this is not one of them. */
-export type AdjustedKnob = PresetControlFieldWhere<{ readonly kind: "sampler" } | { readonly reportsDrop: true }>;
-
-function isAdjustedKnob(field: PresetControlField): field is AdjustedKnob {
-  const control: { readonly kind: string; readonly reportsDrop?: boolean } = PRESET_CONTROLS[field];
-  return control.kind === "sampler" || control.reportsDrop === true;
-}
-
-/** Every {@link AdjustedKnob}, in registry order. */
-export const ADJUSTED_KNOBS: readonly AdjustedKnob[] = PRESET_CONTROL_FIELDS.filter(isAdjustedKnob);
+/** The knob a `sampling_knob_dropped` adjustment names: each preset control whose kind always reports its drop, and each
+ *  whose registry entry says it does (`PRESET_CONTROLS` in `packages/contracts/src/preset/controls.ts`). A closed union
+ *  rather than free text: the bus's raw-string pin admits exactly two anchored free-text keys and this is not one of them. */
+export type AdjustedKnob = PresetControlFieldWhere<
+  | { readonly kind: ControlKindWhere<{ readonly dropReport: "always" }> }
+  | { readonly kind: ControlKindWhere<{ readonly dropReport: "per-entry" }>; readonly reportsDrop: true }
+>;
 
 /** How a knob reads to the user: its name as the preset deck prints it, and whether that name is a plural noun, so a sentence
  *  that takes the name for its subject agrees with it. The number is stated beside the name because no rule reads it off the
  *  words ("Word bias" is one knob, "Banned phrases" are several). One home for every surface that names a knob, exhaustive
- *  over {@link ADJUSTED_KNOBS}, so a new knob is named, and given its number, here before it can reach a notice. */
+ *  over {@link AdjustedKnob}, so a new knob is named, and given its number, here before it can reach a notice. */
 export const ADJUSTED_KNOB_NAMES: Readonly<Record<AdjustedKnob, { readonly label: string; readonly plural: boolean }>> = {
   adaptiveDecay: { label: "Adaptive-P decay", plural: false },
   adaptiveTarget: { label: "Adaptive-P target", plural: false },
@@ -61,6 +55,14 @@ export const ADJUSTED_KNOB_NAMES: Readonly<Record<AdjustedKnob, { readonly label
   xtcProbability: { label: "XTC chance", plural: false },
   xtcThreshold: { label: "XTC threshold", plural: false },
 };
+
+function isAdjustedKnob(key: string): key is AdjustedKnob {
+  return Object.hasOwn(ADJUSTED_KNOB_NAMES, key);
+}
+
+/** Every {@link AdjustedKnob}. Read off the keys of the total {@link ADJUSTED_KNOB_NAMES}, so the list and the type
+ *  cannot name different knobs. */
+export const ADJUSTED_KNOBS: readonly AdjustedKnob[] = Object.keys(ADJUSTED_KNOB_NAMES).filter(isAdjustedKnob);
 
 /** Why a banned-phrase drop happened, when the user can act on it. A closed union, never free text: the chat bus
  *  reaches every member of the room, and the phrases themselves are the host's. `sequence` = the server cannot ban the
