@@ -20,8 +20,6 @@ const FLAT_PRICES: readonly FlatPrice[] = [
   { model: "gemini-4-carbon", inputPerMTok: 4, outputPerMTok: 20, cacheReadPerMTok: 0.2 },
   { model: "gemini-4-neon", inputPerMTok: 3, outputPerMTok: 15, cacheReadPerMTok: 0.15 },
   { model: "gemini-4-hydrogen", inputPerMTok: 1.5, outputPerMTok: 7.5, cacheReadPerMTok: 0.075 },
-  // Deprecated: the vendor routes its requests to Carbon at Carbon's rates, which are these.
-  { model: "gemini-4-argon", inputPerMTok: 4, outputPerMTok: 20, cacheReadPerMTok: 0.2 },
   { model: "gemini-3.5-flash-lite", inputPerMTok: 0.3, outputPerMTok: 2.5, cacheReadPerMTok: 0.03 },
 ];
 
@@ -30,7 +28,6 @@ const FLAT_PRICES: readonly FlatPrice[] = [
 const AUDIO_SPLIT_PRICES: readonly (FlatPrice & { readonly audio: { readonly inputPerMTok: number; readonly cacheReadPerMTok: number } })[] = [
   { model: "gemini-3-flash-preview", inputPerMTok: 0.5, outputPerMTok: 3, cacheReadPerMTok: 0.05, audio: { inputPerMTok: 1, cacheReadPerMTok: 0.1 } },
   { model: "gemini-3.1-flash-lite", inputPerMTok: 0.25, outputPerMTok: 1.5, cacheReadPerMTok: 0.025, audio: { inputPerMTok: 0.5, cacheReadPerMTok: 0.05 } },
-  { model: "gemini-2.5-flash-lite", inputPerMTok: 0.1, outputPerMTok: 0.4, cacheReadPerMTok: 0.01, audio: { inputPerMTok: 0.3, cacheReadPerMTok: 0.03 } },
 ];
 
 export const googleRows = [
@@ -171,6 +168,17 @@ export const googleRows = [
       unlisted: {
         reason: "input-no-task-sends",
         cite: "https://ai.google.dev/gemini-api/docs/models/gemini-3.5-transcribe: supported data types 'Inputs Audio (up to 1 hour)', 'Output Text, Word annotations'",
+      },
+    },
+  },
+  // The list still names these with `generateContent`, but every call on them answers 404 "no longer available to new
+  // users" with the replacement id in the message. Only the direct route: OpenRouter serves its own `google/` ids.
+  {
+    match: { model: "^(models/)?gemini-(2[-.]5-(pro|flash|flash-lite)|4-argon)$", provider: "google", wire: "google-generative-ai" },
+    catalog: {
+      unlisted: {
+        reason: "retired",
+        cite: "docs/law/google-gemini-api-surface.md, Models (Probe): gemini-2.5-pro, gemini-2.5-flash, gemini-2.5-flash-lite and gemini-4-argon each answer 404 NOT_FOUND 'This model ... is no longer available to new users. Please update your code to use models/<replacement>' while models.list still lists them; https://aistudio.google.com/docs/deprecations",
       },
     },
   },

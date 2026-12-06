@@ -12,6 +12,7 @@ import { NO_PROVIDER_SECRETS } from "#inference/backends/http/sanitize.ts";
 import { unlistedModelsLine } from "#inference/backends/wire/list-copy.ts";
 import { fetchGoogleModels } from "#inference/catalog/google.ts";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
+import { recordedGoogleModelsPage } from "./google-models-list.fixtures.ts";
 
 const GOOGLE_PROVIDER = "google";
 const GOOD_MODEL = "gemini-good";
@@ -96,9 +97,33 @@ test("a Google speech model lists with audio output, and a chat model beside it 
   expect(loggedMessages(root)).not.toContain(unlistedModelsLine(GOOGLE_LIST_LABEL, page.models.length, []));
 });
 
+test("the ids Google's list still names but answers 404 for are left off the list and named, and a served id beside them stays", async () => {
+  const retired = ["gemini-2.5-pro", "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-4-argon"] as const;
+  const served = ["gemini-3.1-flash-lite", "gemini-4-carbon"] as const;
+  const page = recordedGoogleModelsPage([...retired, ...served]);
+  await using root = await createRuntimeRoot({ providerFetch: () => Promise.resolve(Response.json(page)), logLevel: "warn" });
+  const listing = await root.services.connection.draftCatalogModels({
+    principal: await root.principalFor(root.ownerId),
+    providerId: GOOGLE_PROVIDER,
+    key: RUNTIME_KEY,
+    signal: new AbortController().signal,
+  });
+
+  expect(listing.listed ? listing.models.map((model) => model.id) : listing).toEqual(["gemini-3.1-flash-lite", "gemini-4-carbon"]);
+  expect(loggedMessages(root)).toContain(
+    unlistedModelsLine(GOOGLE_LIST_LABEL, page.models.length, [
+      "gemini-2.5-pro: retired",
+      "gemini-2.5-flash: retired",
+      "gemini-2.5-flash-lite: retired",
+      "gemini-4-argon: retired",
+    ]),
+  );
+});
+
 /** One id of each family Google's list names with a chat model's method, as its model pages spell them, and why no list
  *  carries it, or `null` for a family recorded as chat. */
 const LISTED_FAMILIES: readonly (readonly [string, CatalogUnlisted["reason"] | null])[] = [
+  ["gemini-2.5-pro", "retired"],
   ["deep-research-preview-04-2026", "api-not-on-wire"],
   ["antigravity-preview-09-2026", "api-not-on-wire"],
   ["gemini-omni-1.2-flash", "api-not-on-wire"],
