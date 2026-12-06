@@ -37,7 +37,6 @@ import {
   outputLimitSource,
   SETTABLE_WINDOW_FLOOR,
   settableWindowMax,
-  statesKnob,
   windowFloorRaises,
   windowForPreset,
 } from "@orb/contracts/inference";
@@ -48,6 +47,7 @@ import {
   DEFAULT_MAX_OUTPUT_TOKENS,
   MANAGED_COMPACT_DEFAULT_PCT,
   MANAGED_VERBATIM_TAIL,
+  statesKnob,
 } from "@orb/contracts/preset";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { groupThousands } from "@orb/kit/strings";

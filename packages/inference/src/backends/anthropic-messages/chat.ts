@@ -17,7 +17,7 @@ import type { AnthropicLanguageModelOptions, AnthropicSystemMessageProviderOptio
 import type { JSONObject, LanguageModelV4CallOptions, SharedV4Headers, SharedV4ProviderOptions } from "@ai-sdk/provider";
 import type { GenerationCapability, ResolvedWarning, ResponseCache } from "@orb/contracts/inference";
 import { acceptsTurnScopedSystem } from "@orb/contracts/inference";
-import type { EffortLevel } from "@orb/contracts/preset";
+import type { IntentEffortLevel } from "@orb/contracts/preset";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
 import type { AnthropicChatRequest, ChatEvent, ChatHistoryMessage, ChatResult, RateLimitSnapshot } from "#contract";
 import { generationOf, generationReadOf, ProviderError } from "#contract";
@@ -183,7 +183,7 @@ function anthropicOptions(
  *  knobs): thinking spelled OFF (either off spelling) ⇒ `none`; a spelled SDK effort ⇒ that word; neither (a
  *  `minimal` the SDK vocabulary dropped, an adaptive turn with no dial) ⇒ `null` — the model reasoned at its own
  *  default, which is unrecorded. */
-function appliedEffortOf(options: Pick<LanguageModelV4CallOptions, "providerOptions">): EffortLevel | null {
+function appliedEffortOf(options: Pick<LanguageModelV4CallOptions, "providerOptions">): IntentEffortLevel | null {
   const anthropic = options.providerOptions?.[PROVIDER_OPTIONS_KEY.anthropic];
   const thinking = anthropic?.["thinking"];
   if (isJsonObject(thinking) && OFF_THINKING_TYPES.includes(thinking["type"])) {
