@@ -17,6 +17,8 @@ const IMPLICIT_CACHE_IDS =
   "gpt-4o(-mini)?|gpt-4\\.1(-mini|-nano)?|gpt-5(-mini|-nano|-codex)?|gpt-5\\.1(-codex|-codex-max|-codex-mini|-chat-latest)?|gpt-5\\.(2|4|5(-pro)?)|o1|o3(-mini)?|o4-mini";
 const NATIVE_IMPLICIT_CACHE_IDS = "gpt-4o(-mini)?|gpt-4\\.1(-mini|-nano)?|gpt-5(-mini|-nano)?|gpt-5\\.1(-chat-latest)?|gpt-5\\.(2|4|5)|o1|o3(-mini)?|o4-mini";
 const EXTENDED_CACHE_IDS = "gpt-4\\.1|gpt-5|gpt-5\\.1(-chat-latest)?|gpt-5\\.(2|4)";
+/** The long breakpoint lifetime GPT-5.6 and later take on Responses. */
+const TWELVE_HOURS_SECONDS = 43_200;
 const EXPLICIT_CACHE = {
   explicitPromptCache: true,
   promptCacheFormat: "openai-breakpoint",
@@ -71,32 +73,63 @@ interface PerMTok {
   readonly output: number;
   readonly cacheRead?: number;
   readonly cacheWrite?: number;
+  /** The 12h write, which only a Responses turn sends. */
+  readonly cacheWrite12h?: number;
 }
 
-/** The direct models whose Standard price steps up past the long-context threshold, per 1M tokens. The write rate is the
- *  30m one, the retention the explicit-cache row below sends. The `-pro` models state no cached-input rate. */
+/** The direct models whose Standard price steps up past the long-context threshold, per 1M tokens. `cacheWrite` is the 30m
+ *  write and `cacheWrite12h` the 12h one, which prices as the long-lifetime write. The `-pro` models state no cached-input
+ *  rate. */
 const OPENAI_LONG_CONTEXT_PRICES: readonly { readonly model: string; readonly short: PerMTok; readonly long: PerMTok }[] = [
-  { model: "gpt-6.2-astra", short: { input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10 }, long: { input: 16, output: 60, cacheRead: 0.8, cacheWrite: 20 } },
-  { model: "gpt-6.2-sol", short: { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 }, long: { input: 4, output: 15, cacheRead: 0.2, cacheWrite: 5 } },
-  { model: "gpt-6-astra", short: { input: 10, output: 50, cacheRead: 1, cacheWrite: 12.5 }, long: { input: 20, output: 75, cacheRead: 2, cacheWrite: 25 } },
-  { model: "gpt-6.1-sol", short: { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 }, long: { input: 4, output: 15, cacheRead: 0.2, cacheWrite: 5 } },
+  {
+    model: "gpt-6.2-astra",
+    short: { input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10, cacheWrite12h: 20 },
+    long: { input: 16, output: 60, cacheRead: 0.8, cacheWrite: 20, cacheWrite12h: 40 },
+  },
+  {
+    model: "gpt-6.2-sol",
+    short: { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5, cacheWrite12h: 5 },
+    long: { input: 4, output: 15, cacheRead: 0.2, cacheWrite: 5, cacheWrite12h: 10 },
+  },
+  {
+    model: "gpt-6-astra",
+    short: { input: 10, output: 50, cacheRead: 1, cacheWrite: 12.5, cacheWrite12h: 25 },
+    long: { input: 20, output: 75, cacheRead: 2, cacheWrite: 25, cacheWrite12h: 50 },
+  },
+  {
+    model: "gpt-6.1-sol",
+    short: { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5, cacheWrite12h: 5 },
+    long: { input: 4, output: 15, cacheRead: 0.2, cacheWrite: 5, cacheWrite12h: 10 },
+  },
   {
     model: "gpt-6.1-terra",
-    short: { input: 1, output: 5, cacheRead: 0.05, cacheWrite: 1.25 },
-    long: { input: 2, output: 7.5, cacheRead: 0.1, cacheWrite: 2.5 },
+    short: { input: 1, output: 5, cacheRead: 0.05, cacheWrite: 1.25, cacheWrite12h: 2.5 },
+    long: { input: 2, output: 7.5, cacheRead: 0.1, cacheWrite: 2.5, cacheWrite12h: 5 },
   },
   {
     model: "gpt-6-luna",
-    short: { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 },
-    long: { input: 0.2, output: 0.75, cacheRead: 0.02, cacheWrite: 0.25 },
+    short: { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125, cacheWrite12h: 0.25 },
+    long: { input: 0.2, output: 0.75, cacheRead: 0.02, cacheWrite: 0.25, cacheWrite12h: 0.5 },
   },
-  { model: "gpt-6-sol", short: { input: 2, output: 10, cacheRead: 0.2, cacheWrite: 2.5 }, long: { input: 4, output: 15, cacheRead: 0.4, cacheWrite: 5 } },
-  { model: "gpt-5.6-sol", short: { input: 5, output: 30, cacheRead: 0.5, cacheWrite: 6.25 }, long: { input: 10, output: 45, cacheRead: 1, cacheWrite: 12.5 } },
-  { model: "gpt-5.6-terra", short: { input: 2, output: 12, cacheRead: 0.2, cacheWrite: 2.5 }, long: { input: 4, output: 18, cacheRead: 0.4, cacheWrite: 5 } },
+  {
+    model: "gpt-6-sol",
+    short: { input: 2, output: 10, cacheRead: 0.2, cacheWrite: 2.5, cacheWrite12h: 5 },
+    long: { input: 4, output: 15, cacheRead: 0.4, cacheWrite: 5, cacheWrite12h: 10 },
+  },
+  {
+    model: "gpt-5.6-sol",
+    short: { input: 5, output: 30, cacheRead: 0.5, cacheWrite: 6.25, cacheWrite12h: 12.5 },
+    long: { input: 10, output: 45, cacheRead: 1, cacheWrite: 12.5, cacheWrite12h: 25 },
+  },
+  {
+    model: "gpt-5.6-terra",
+    short: { input: 2, output: 12, cacheRead: 0.2, cacheWrite: 2.5, cacheWrite12h: 5 },
+    long: { input: 4, output: 18, cacheRead: 0.4, cacheWrite: 5, cacheWrite12h: 10 },
+  },
   {
     model: "gpt-5.6-luna",
-    short: { input: 0.2, output: 1.2, cacheRead: 0.02, cacheWrite: 0.25 },
-    long: { input: 0.4, output: 1.8, cacheRead: 0.04, cacheWrite: 0.5 },
+    short: { input: 0.2, output: 1.2, cacheRead: 0.02, cacheWrite: 0.25, cacheWrite12h: 0.5 },
+    long: { input: 0.4, output: 1.8, cacheRead: 0.04, cacheWrite: 0.5, cacheWrite12h: 1 },
   },
   { model: "gpt-5.5", short: { input: 5, output: 30, cacheRead: 0.5 }, long: { input: 10, output: 45, cacheRead: 1 } },
   { model: "gpt-5.5-pro", short: { input: 30, output: 180 }, long: { input: 60, output: 270 } },
@@ -138,7 +171,7 @@ export const openaiRows = [
           provider,
           model: provider === OPENROUTER_PROVIDER_ID ? `^openai/(${IMPLICIT_CACHE_IDS})$` : `^(${NATIVE_IMPLICIT_CACHE_IDS})$`,
           wire: "openai-compat",
-          api: "chat-completions",
+          api: provider === OPENROUTER_PROVIDER_ID ? "chat-completions" : undefined,
         },
         generation: {
           turns: {
@@ -157,7 +190,7 @@ export const openaiRows = [
       }) as const,
   ),
   {
-    match: { provider: "openai", model: `^(${NATIVE_IMPLICIT_CACHE_IDS})$`, wire: "openai-compat", api: "chat-completions" },
+    match: { provider: "openai", model: `^(${NATIVE_IMPLICIT_CACHE_IDS})$`, wire: "openai-compat" },
     generation: { turns: { promptCacheKey: true, promptCacheRetentions: ["in_memory"] } },
     evidence: {
       tier: "curated",
@@ -166,7 +199,7 @@ export const openaiRows = [
     },
   },
   {
-    match: { provider: "openai", model: `^(${EXTENDED_CACHE_IDS})$`, wire: "openai-compat", api: "chat-completions" },
+    match: { provider: "openai", model: `^(${EXTENDED_CACHE_IDS})$`, wire: "openai-compat" },
     generation: { turns: { promptCacheRetentions: ["in_memory", "24h"] } },
     evidence: {
       tier: "curated",
@@ -175,7 +208,7 @@ export const openaiRows = [
     },
   },
   {
-    match: { provider: "openai", model: "^gpt-5\\.5$", wire: "openai-compat", api: "chat-completions" },
+    match: { provider: "openai", model: "^gpt-5\\.5$", wire: "openai-compat" },
     generation: { turns: { promptCacheRetentions: ["24h"] } },
     evidence: {
       tier: "curated",
@@ -184,7 +217,7 @@ export const openaiRows = [
     },
   },
   {
-    match: { provider: "openai", model: `^${EXPLICIT_CACHE_IDS}$`, wire: "openai-compat", api: "chat-completions" },
+    match: { provider: "openai", model: `^${EXPLICIT_CACHE_IDS}$`, wire: "openai-compat" },
     generation: { turns: { promptCacheKey: true } },
     evidence: {
       tier: "curated",
@@ -199,7 +232,7 @@ export const openaiRows = [
           provider,
           model: `^${provider === OPENROUTER_PROVIDER_ID ? "openai/" : ""}${EXPLICIT_CACHE_IDS}$`,
           wire: "openai-compat",
-          api: "chat-completions",
+          api: provider === OPENROUTER_PROVIDER_ID ? "chat-completions" : undefined,
         },
         generation: { turns: EXPLICIT_CACHE },
         evidence: {
@@ -209,6 +242,15 @@ export const openaiRows = [
         },
       }) as const,
   ),
+  {
+    match: { provider: "openai", model: `^${EXPLICIT_CACHE_IDS}$`, wire: "openai-compat", api: "responses" },
+    generation: { turns: { longCacheRetentionSeconds: TWELVE_HOURS_SECONDS } },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-06",
+      cite: "https://developers.openai.com/api/docs/guides/prompt-caching.md: prompt_cache_options.ttl takes 30m or 12h on Responses for GPT-5.6 and later, and a 12h write bills 2.5x input; docs/law/openai-api-surface.md probes cache-resp-12h-2 (200, ttl_12h_tokens reported) and cache-chat-ttl12h (Chat answers 400 invalid_value)",
+    },
+  },
   {
     match: { model: "^(openai/)?gpt-(4\\.1|5\\.4-mini|5\\.5)$", wire: "openai-compat", api: "chat-completions" },
     generation: { image: { detail: true } },
@@ -793,6 +835,7 @@ export const openaiRows = [
           outputPerMTok: short.output,
           ...(short.cacheRead === undefined ? {} : { cacheReadPerMTok: short.cacheRead }),
           ...(short.cacheWrite === undefined ? {} : { cacheWritePerMTok: short.cacheWrite }),
+          ...(short.cacheWrite12h === undefined ? {} : { cacheWrite1hPerMTok: short.cacheWrite12h }),
           tiers: [
             {
               minPromptTokens: LONG_CONTEXT_ABOVE_TOKENS,
@@ -800,6 +843,7 @@ export const openaiRows = [
               outputPerMTok: long.output,
               ...(long.cacheRead === undefined ? {} : { cacheReadPerMTok: long.cacheRead }),
               ...(long.cacheWrite === undefined ? {} : { cacheWritePerMTok: long.cacheWrite }),
+              ...(long.cacheWrite12h === undefined ? {} : { cacheWrite1hPerMTok: long.cacheWrite12h }),
             },
           ],
         },
@@ -807,7 +851,7 @@ export const openaiRows = [
       evidence: {
         tier: "curated",
         dated: "2026-12-04",
-        cite: "https://developers.openai.com/api/docs/pricing, Standard table: short context is <=272K input tokens and long context >272K, each with its own input, output, cached-input and 30m-write rates per 1M tokens; a model with no 30m-write column states none",
+        cite: "https://developers.openai.com/api/docs/pricing, Standard table: short context is <=272K input tokens and long context >272K, each with its own input, output, cached-input, 30m-write and 12h-write rates per 1M tokens; a model with no write column states none",
       },
     }),
   ),

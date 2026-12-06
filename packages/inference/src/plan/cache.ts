@@ -76,6 +76,19 @@ function prefixTtl(settings: PromptCacheSettings, generation: GenerationCapabili
   return ttl ?? null;
 }
 
+/** The long lifetime choice; a route that states a long retention reads it as the ask for that retention. */
+const LONG_TTL = "1h" satisfies PromptCacheSettings["ttl"];
+
+/** The request-wide retention the route keeps an implicit prefix for: its long retention when the settings ask for the
+ *  long lifetime and the route states one, else its standard retention. */
+function implicitRetentionSeconds(settings: PromptCacheSettings, facts: GenerationCapability["turns"]): number | null {
+  if (facts?.providerImplicitPromptCache !== true) {
+    return null;
+  }
+  const long = settings.ttl === LONG_TTL ? facts.longCacheRetentionSeconds : undefined;
+  return long ?? facts.cacheRetentionSeconds ?? null;
+}
+
 function replayPlan(args: ResolveCachePolicyInput, warnings: ResolvedWarning[]): CachePolicy["replay"] {
   const { context, request, preset } = args;
   const configured = context.configuredReplay;
@@ -151,7 +164,7 @@ export function resolveCachePolicy(args: ResolveCachePolicyInput): ResolvedCache
       implicit: {
         supported: facts?.providerImplicitPromptCache ?? null,
         disableApplied,
-        minimumRetentionSeconds: facts?.providerImplicitPromptCache === true ? (facts.cacheRetentionSeconds ?? null) : null,
+        minimumRetentionSeconds: implicitRetentionSeconds(settings, facts),
         refreshOnHit: facts?.providerImplicitPromptCache === true ? (facts.cacheRetentionRefresh ?? null) : null,
         retention: implicitRetention(args, warnings),
       },

@@ -1,6 +1,6 @@
 // Display support and stored overrides; effective cache policy is resolved server-side, not reconstructed here.
 
-import type { Capability, PromptCacheSettings, PromptCacheTtl } from "@orb/contracts/inference";
+import type { Capability, GenerationCapability, PromptCacheSettings, PromptCacheTtl } from "@orb/contracts/inference";
 import { effectivePromptCache, PROMPT_CACHE_DEPTH_CEIL, PROMPT_CACHE_DEPTH_MIN, PROMPT_CACHE_RETENTIONS, PROMPT_CACHE_TTLS } from "@orb/contracts/inference";
 
 /** Show both controllable prefix caching and documented provider-managed implicit caching. */
@@ -55,6 +55,32 @@ export const PROMPT_CACHE_TTL_OPTIONS: readonly PromptCacheTtlOption[] = PROMPT_
   value,
   label: TTL_LABELS[value],
 }));
+
+const SECONDS_PER_MINUTE = 60;
+const MINUTES_PER_HOUR = 60;
+
+/** A retention in seconds as the words a person reads: whole hours past an hour, else minutes. */
+export function retentionLabel(seconds: number): string {
+  const minutes = seconds / SECONDS_PER_MINUTE;
+  if (minutes < MINUTES_PER_HOUR || minutes % MINUTES_PER_HOUR !== 0) {
+    return `${minutes} minutes`;
+  }
+  const hours = minutes / MINUTES_PER_HOUR;
+  return hours === 1 ? "1 hour" : `${hours} hours`;
+}
+
+/** The lifetime choices on a route whose markers carry no TTL and which states a long retention, each labelled with the
+ *  retention the route keeps for it; `undefined` on a route with one retention. The stored value keeps the shared
+ *  short/long vocabulary, so the label is the only place the route's own lifetime shows. */
+export function routeRetentionOptions(turns: GenerationCapability["turns"]): readonly PromptCacheTtlOption[] | undefined {
+  const standard = turns?.cacheRetentionSeconds;
+  const long = turns?.longCacheRetentionSeconds;
+  if (standard === undefined || long === undefined) {
+    return undefined;
+  }
+  const seconds: Record<PromptCacheTtl, number> = { "5m": standard, "1h": long };
+  return PROMPT_CACHE_TTLS.map((value) => ({ value, label: retentionLabel(seconds[value]) }));
+}
 
 /** Narrow a radio group's value back to the TTL tuple; any other value is not a TTL. */
 export function promptCacheTtlOf(value: unknown): PromptCacheTtl | undefined {
