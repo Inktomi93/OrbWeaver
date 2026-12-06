@@ -79,3 +79,23 @@ export async function seedLocalLightOnBoot(deps: SeedLocalLightBootDeps): Promis
     listAccounts: createListSeedAccountIds(deps.db),
   });
 }
+
+/** What the post-compose boot step reads from the composed root. */
+export interface ComposedBootRoot {
+  readonly runtime: Pick<InferenceRuntime, "modelTasks">;
+  readonly detachEmbedReindex: SeedLocalLightDeps["onEmbedSpaceBound"];
+}
+
+/** Boot's post-compose account step, the pair of `prepareBootOwner`: every root that stands for a booted box (the
+ *  process, the test harness) runs it once compose exists. It is the only local-light seed the owner minted before
+ *  compose gets, because the seed asks the runtime which tasks a row serves. */
+export async function seedBootAccounts(
+  input: Omit<SeedLocalLightBootDeps, "onEmbedSpaceBound" | "modelTasks"> & { readonly composed: ComposedBootRoot },
+): Promise<number> {
+  const { composed, ...deps } = input;
+  return await seedLocalLightOnBoot({
+    ...deps,
+    onEmbedSpaceBound: composed.detachEmbedReindex,
+    modelTasks: (connection, read) => composed.runtime.modelTasks(connection, read),
+  });
+}

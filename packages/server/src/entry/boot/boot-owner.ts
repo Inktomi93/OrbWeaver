@@ -88,8 +88,8 @@ export async function prepareBootOwner(input: BootOwnerInput): Promise<BootOwner
   return { sessions, ownerId };
 }
 
-// The owner this transient service mints gets its local-light rows from `seedLocalLightOnBoot`, which every booted root
-// runs once compose exists: the seed asks the runtime which tasks a row serves, and no runtime exists before compose.
+// The owner this transient service mints gets its local-light rows from `seedBootAccounts`, the post-compose step every
+// booted root runs: the seed asks the runtime which tasks a row serves, and no runtime exists before compose.
 function seededByBootSweep(): Promise<void> {
   return Promise.resolve();
 }

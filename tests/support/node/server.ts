@@ -25,7 +25,7 @@ import type { WorkloadRunnerAssemblyDeps } from "@orb/server/domain/workloads";
 import { loadWorkload, runWorkload, tickWorkloadSchedules } from "@orb/server/domain/workloads";
 import { authConfigFromEnv, createBoxOwnerRead, createHostPrincipalResolver, subjectIssuerOf } from "@orb/server/entry/auth";
 import type { BootOwner } from "@orb/server/entry/boot";
-import { announceOwnerClaim, prepareBootOwner, removeOwnerClaimFileOnSpend, seedLocalLightOnBoot } from "@orb/server/entry/boot";
+import { announceOwnerClaim, prepareBootOwner, removeOwnerClaimFileOnSpend, seedBootAccounts } from "@orb/server/entry/boot";
 import type { createConfiguredOidc, createHttpApp, ServicesDeps, ServicesResult } from "@orb/server/entry/compose";
 import { OWNER_CLAIM_URL_FILE_NAME } from "@orb/server/foundation/data-layout";
 import type { Env } from "@orb/server/foundation/env/record";
@@ -821,16 +821,9 @@ export async function createServerHarness(
     networkExecution: networkExecutionOf(options, options.providerFetch ?? refusingProviderFetch()),
   });
   appLifetime = app;
-  // The production boot sweep, after compose as the lifecycle runs it: the owner `prepareHarnessOwner` minted gets its
-  // local-light floor here, because the seed asks the runtime which tasks a row serves.
-  await seedLocalLightOnBoot({
-    logger,
-    db: bootGrantFor(db),
-    now: clock.now,
-    idSource,
-    onEmbedSpaceBound: app.detachEmbedReindex,
-    modelTasks: app.runtime.modelTasks,
-  });
+  // Boot's post-compose account step, the one the lifecycle runs: the owner `prepareHarnessOwner` minted gets its
+  // local-light floor here.
+  await seedBootAccounts({ logger, db: bootGrantFor(db), now: clock.now, idSource, composed: app });
   const manualWorkloadAbort = new AbortController();
   construction.defer(() => manualWorkloadAbort.abort());
   const workloadExecution = {

@@ -4,7 +4,7 @@
 
 import { connectionBindings } from "@orb/db";
 import { castId } from "@orb/kit/ids";
-import { seedLocalLightOnBoot } from "@orb/server/entry/boot";
+import { seedBootAccounts, seedLocalLightOnBoot } from "@orb/server/entry/boot";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { refuseWrites } from "@orb/testkit/node/composed";
@@ -72,15 +72,17 @@ test("the owner boot mints before compose gets its floor once, from the post-com
   expect(bindings.find((row) => row.task === "imageEmbed")?.connectionId).toBe(encoder);
   // A second sweep over the same accounts finds every row and binding in place.
   const rebound: string[] = [];
-  const again = await seedLocalLightOnBoot({
+  const again = await seedBootAccounts({
     db: bootGrantFor(db),
     logger: harness.logger,
     now: (): number => clock.now(),
     idSource: harness.idSource,
-    onEmbedSpaceBound: (id: string): void => {
-      rebound.push(id);
+    composed: {
+      runtime: app.runtime,
+      detachEmbedReindex: (id: string): void => {
+        rebound.push(id);
+      },
     },
-    modelTasks: app.runtime.modelTasks,
   });
   expect(again).toBe(0);
   expect(rebound).toEqual([]);

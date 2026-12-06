@@ -63,12 +63,12 @@ import {
   repairStaleJoinSeqOnBoot,
   runBootMigrations,
   runBuddyBootMigrations,
+  seedBootAccounts,
   seedCasSchedules,
   seedCredentialFromEnv,
   seedDefaultBackgrounds,
   seedDefaultPreset,
   seedExamplePlugins,
-  seedLocalLightOnBoot,
   seedThemes,
   seedUserContent,
   settleBootSecrets,
@@ -481,14 +481,7 @@ export function createLifecycle(options: LifecycleOptions = {}): Lifecycle {
     // not by a later boot.
     await seedDefaultPreset({ logger: seams.logger, db: wiringDb, now });
     await seedThemes({ logger: seams.logger, db: bootDb, now });
-    await seedLocalLightOnBoot({
-      logger: seams.logger,
-      db: bootDb,
-      now,
-      idSource: seams.idSource,
-      onEmbedSpaceBound: built.detachEmbedReindex,
-      modelTasks: built.runtime.modelTasks,
-    });
+    await seedBootAccounts({ logger: seams.logger, db: bootDb, now, idSource: seams.idSource, composed: built });
     // An owner whose stored generation no longer matches their binding (a release moved generation identity), or
     // whose rebuild died before promotion, has no user action to raise the re-index trigger, so boot raises it.
     // Idempotent: a rebuilt, promoted owner matches.
