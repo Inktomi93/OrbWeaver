@@ -20,7 +20,7 @@ import type { EmbeddingModelV4, ImageModelV4, LanguageModelV4 } from "@ai-sdk/pr
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import type { CachePolicy, Dialect, ProviderId } from "@orb/contracts/inference";
 import { SETTABLE_WINDOW_FLOOR } from "@orb/contracts/inference";
-import type { EffortLevel } from "@orb/contracts/preset";
+import type { IntentEffortLevel } from "@orb/contracts/preset";
 import { wrapLanguageModel } from "ai";
 import type { Resolved } from "#contract";
 import { ProviderError } from "#contract";
@@ -266,7 +266,7 @@ function openAiChatModel(call: ModelCall): LanguageModelV4 {
  *  body (in 4.0.99's dist, `isReasoningModel &&` gates the arm). The shapeBody hook rides the
  *  field the SDK should have written — only when the SDK's own body carries no `reasoning` arm, so a
  *  catalog model that spelled its own is never touched, and the capture sees the final bytes. */
-export function responsesModelFor(call: ModelCall, reasoningEffort: EffortLevel | undefined): LanguageModelV4 {
+export function responsesModelFor(call: ModelCall, reasoningEffort: IntentEffortLevel | undefined): LanguageModelV4 {
   const foldsRawReasoning = call.connection.features.responsesReasoningStream === "text";
   const args = shapeArgs(call, "openai-compatible");
   // The shape-agnostic row-body rules (`extras`, `includeBody`/`excludeBody`) carry on this route too —

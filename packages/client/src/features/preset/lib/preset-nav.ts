@@ -12,8 +12,10 @@
 // DESCRIPTOR-driven sampling/reasoning/verbosity vocab is NOT here (it lives in capability-panel-model.ts,
 // iterated from `ModelCapabilityView` — the panel GATE).
 
-import type { CarryReasoning, CompactionMode, ContinuePostfix, NamesBehavior, PromptSectionId, ThinkingDisplay } from "@orb/contracts/preset";
-import { CARRY_REASONING_MODES, COMPACTION_MODES, CONTINUE_POSTFIX_TYPES, NAMES_BEHAVIOR, THINKING_DISPLAYS } from "@orb/contracts/preset";
+import type { ReasoningDisplayMode } from "@orb/contracts/inference";
+import { REASONING_DISPLAY_MODES } from "@orb/contracts/inference";
+import type { CarryReasoning, CompactionMode, ContinuePostfix, NamesBehavior, PromptSectionId } from "@orb/contracts/preset";
+import { CARRY_REASONING_MODES, COMPACTION_MODES, CONTINUE_POSTFIX_TYPES, NAMES_BEHAVIOR } from "@orb/contracts/preset";
 import type { SelectItems } from "@orb/ui/select/items";
 import { selectPresetSection, setPresetEditorView } from "#state";
 import { PRESET_EDITOR_VIEW_LABELS } from "./preset-names.ts";
@@ -54,19 +56,20 @@ const PROMPT_VIEW: PresetEditorViewId = "prompt";
 
 // ── The static enum→label select vocabularies (the non-descriptor knobs) ────────────────────────────
 
-const THINKING_DISPLAY_LABELS: Record<ThinkingDisplay, string> = {
+const THINKING_DISPLAY_LABELS: Record<ReasoningDisplayMode, string> = {
   summarized: "Summarized",
   omitted: "Omitted",
   updates: "Progress updates",
 };
 /** The Reasoning-display items for the modes a model offers (`reasoning.displayModes`), in the canonical order. */
-export function thinkingDisplayItems(offered: readonly ThinkingDisplay[]): SelectItems {
-  return THINKING_DISPLAYS.filter((value) => offered.includes(value)).map((value) => ({ value, label: THINKING_DISPLAY_LABELS[value] }));
+export function thinkingDisplayItems(offered: readonly ReasoningDisplayMode[]): SelectItems {
+  return REASONING_DISPLAY_MODES.filter((value) => offered.includes(value)).map((value) => ({ value, label: THINKING_DISPLAY_LABELS[value] }));
 }
 /** The label an UNSET Reasoning-display select GHOSTS (side-eye F-05). The VALUE comes from the effective
  *  read (the model's own resolved display mode), so a reading this build does not know prints ITSELF rather
  *  than a fabricated label — the read stays the authority on its own vocabulary. */
-export const thinkingDisplayLabel = (value: string): string => (value in THINKING_DISPLAY_LABELS ? THINKING_DISPLAY_LABELS[value as ThinkingDisplay] : value);
+export const thinkingDisplayLabel = (value: string): string =>
+  value in THINKING_DISPLAY_LABELS ? THINKING_DISPLAY_LABELS[value as ReasoningDisplayMode] : value;
 
 const CARRY_REASONING_LABELS: Record<CarryReasoning, string> = {
   off: "Off",

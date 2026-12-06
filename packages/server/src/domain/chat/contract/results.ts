@@ -36,7 +36,7 @@ import type {
   ResponseCache,
   TokenDetails,
 } from "@orb/contracts/inference";
-import type { EffortLevel, PromptSectionId, ReasoningTagPair, UserIntent } from "@orb/contracts/preset";
+import type { IntentEffortLevel, PromptSectionId, ReasoningTagPair, UserIntent } from "@orb/contracts/preset";
 import type { RegexScriptRow } from "@orb/contracts/regex";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type {
@@ -299,7 +299,7 @@ export interface TurnEconomics {
    *  backend ignoring the output cap. Consumed by the
    *  wire-outcome debug ring; absent/null on a runner that reports none. */
   readonly modelCalls?: number | null;
-  readonly reasoningEffort?: EffortLevel | null;
+  readonly reasoningEffort?: IntentEffortLevel | null;
   readonly ttftMs?: number | null;
   /** The NORMALIZED reason (`NORMALIZED_FINISH_REASONS`) — every wire folds onto it; the two below are the raw
    *  upstream words kept as OPAQUE provenance (never compared, switched on or joined — §5.3c class 4). */

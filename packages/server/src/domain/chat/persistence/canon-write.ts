@@ -34,7 +34,7 @@ import {
 } from "@orb/contracts/chat";
 import type { CostDetails, NormalizedFinishReason, ProviderGenerationId, ProviderId, ResponseCache, TokenDetails } from "@orb/contracts/inference";
 import { costUsageOf, unpricedReasonOf } from "@orb/contracts/inference";
-import type { EffortLevel, UserIntent } from "@orb/contracts/preset";
+import type { IntentEffortLevel, UserIntent } from "@orb/contracts/preset";
 import type { Db } from "@orb/db";
 import { chatParticipants, chats, messageAssets, messages, messageVariants } from "@orb/db";
 import type { AwaitableBatchStmt, BatchStmt } from "@orb/db/query";
@@ -106,7 +106,7 @@ interface CanonVariantInput {
   /** The output cap the backend echoed + the APPLIED reasoning effort (what the wire carried, B1 — the
    *  requested intent is `params`). */
   readonly maxOutputTokens?: number | null | undefined;
-  readonly reasoningEffort?: EffortLevel | null | undefined;
+  readonly reasoningEffort?: IntentEffortLevel | null | undefined;
   /** The fit-pass boundary — the earliest message actually included in the assembled history this
    *  generation. Null ⇒ nothing was dropped / the fit-pass never ran. */
   readonly contextBoundaryMessageId?: MessageId | null | undefined;
