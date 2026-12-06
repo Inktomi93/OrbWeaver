@@ -5,6 +5,7 @@
 // at resolve, re-asserted here). Same space, same width as the text task (one unified multimodal space): the
 // connection's stated `dims`. The user's own body and the row's include/exclude pair ride every POST (D311).
 
+import type { EmbeddingBatchSlot } from "@orb/contracts/embeddings";
 import { canEmbedImages } from "@orb/contracts/inference";
 import type { ImageEmbedResult } from "@orb/contracts/providers";
 import type { ImageEmbedInput, ImageEmbedPair } from "@orb/contracts/role-clients";
@@ -104,9 +105,9 @@ async function embedOne(args: PostArgs): Promise<EmbeddingsResponse> {
   return await post(args.dimensions === undefined ? base : { ...base, dimensions: args.dimensions });
 }
 
-async function observeImageBatch(req: ImageEmbedRequest, response: EmbeddingsResponse, at: number): Promise<void> {
+function observeImageBatch(req: ImageEmbedRequest, slot: EmbeddingBatchSlot | undefined, response: EmbeddingsResponse, at: number): void {
   const textOnly = req.input.kind === "text";
-  await req.embeddingAccounting?.recordBatch({
+  slot?.record({
     inputCount: 1,
     inputModalities: textOnly ? ["text"] : ["image", "text"],
     servedModel: response.model ?? null,
@@ -163,8 +164,15 @@ export async function runOpenAiCompatImageEmbed(req: ImageEmbedRequest, deps: Im
       if (messages === null) {
         continue;
       }
-      const response = await embedOne({ req, fetch: post, label, messages, dimensions: mrl ? dim : undefined });
-      await observeImageBatch(req, response, deps.now());
+      // Reserved before the send: concurrent workers' answers land in provider order, but the ledger follows send order.
+      const ledgerSlot = req.embeddingAccounting?.reserveBatch();
+      let response: EmbeddingsResponse;
+      try {
+        response = await embedOne({ req, fetch: post, label, messages, dimensions: mrl ? dim : undefined });
+        observeImageBatch(req, ledgerSlot, response, deps.now());
+      } finally {
+        ledgerSlot?.release();
+      }
       const item = response.data[0];
       if (item !== undefined) {
         vectors[i] = fitToDim(Array.from(decodeEmbeddingVector(item.embedding, label)), { dims: dim, mrl }, label);

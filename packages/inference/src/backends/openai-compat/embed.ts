@@ -168,6 +168,8 @@ async function runBatch(run: BatchRun, batch: readonly KeptInput[]): Promise<voi
   const { features } = req.connection;
   const tokens = batch.reduce((sum, item) => sum + item.tokens, 0);
   const post = deadlineSignal(req.signal, postDeadlineMs(tokens, embedRequestTimeoutMs(features), features.embedBatch?.floorTokensPerSec), run.scheduleTimeout);
+  // Reserved before the send: concurrent workers' answers land in provider order, but the ledger follows send order.
+  const ledgerSlot = req.embeddingAccounting?.reserveBatch();
   try {
     const result = await embedOnce({
       model,
@@ -179,7 +181,7 @@ async function runBatch(run: BatchRun, batch: readonly KeptInput[]): Promise<voi
       throw err instanceof ProviderError ? err : providerErrorFromHttp(err, label, { secrets, wire: req.connection.wire });
     });
     const observation = batchObservationOf(req, result, batch.length, run.now());
-    await req.embeddingAccounting?.recordBatch(observation);
+    ledgerSlot?.record(observation);
     if (result.embeddings.length !== batch.length) {
       throw new ProviderError({
         kind: "invalid",
@@ -194,6 +196,7 @@ async function runBatch(run: BatchRun, batch: readonly KeptInput[]): Promise<voi
       }
     }
   } finally {
+    ledgerSlot?.release();
     post.dispose();
   }
 }
