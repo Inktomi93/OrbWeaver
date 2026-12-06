@@ -51,6 +51,7 @@ import {
   variantRunFactsOf,
 } from "@orb/contracts/chat";
 import type { ParticipantRoleState } from "@orb/contracts/identity";
+import type { NormalizedFinishReason } from "@orb/contracts/inference";
 import { costDetailsSchema, costUsageOf, tokenDetailsSchema, unpricedReasonOf } from "@orb/contracts/inference";
 import type { UserMacroValues } from "@orb/contracts/preset";
 import { userIntentSchema, userMacroValuesSchema } from "@orb/contracts/preset";
@@ -241,14 +242,13 @@ function toMessageView(
 ): MessageView {
   const { variantMetadata, tokenDetails, costDetails, ...view } = row;
   const metadata = parseVariantMetadata(variantMetadata);
-  const providerMetadata = metadata.providerMetadata;
   return {
     ...view,
     hasContinuation: row.hasContinuation === 1,
     reasoningRedacted: metadata[VARIANT_METADATA_REASONING_REDACTED_KEY] === true,
     rateLimit: metadata[VARIANT_METADATA_RATE_LIMIT_KEY] ?? null,
     hasGeneratedVariant: row.hasGeneratedVariant === 1,
-    ...variantRunFactsOf(providerMetadata),
+    ...variantRunFactsOf(metadata),
     modalitySplit: modalitySplitOf(tokenDetailsSchema.nullable().catch(null).parse(tokenDetails)),
     // An unrecorded row written before costs carried their reason reads as `unstated`, never as no reason.
     unpricedReason: unpricedReasonOf(costUsageOf(view.costUsd, view.costProvenance, costDetailsSchema.nullable().catch(null).parse(costDetails)).costDetails),
@@ -891,6 +891,7 @@ const slotTargetSelection = {
   selectedVariantId: messageVariants.id,
   content: messageVariants.content,
   reasoning: messageVariants.reasoning,
+  finishReason: messageVariants.finishReason,
   // Raw JSON — parsed (safeParse-degrade) into `SlotTarget.macroDraws` by `loadSlotTarget`, never surfaced raw.
   macroDraws: messageVariants.macroDraws,
   metadata: messageVariants.metadata,
@@ -911,6 +912,8 @@ interface SlotTarget {
   selectedVariantId: MessageVariantId;
   content: string;
   reasoning: string | null;
+  /** How the selected variant's last call ended; a continue reads it to keep that the call stopped on the output cap. */
+  finishReason: NormalizedFinishReason | null;
   /** The slot's selected variant's persisted user-macro draw record (WAVE MU) — the swipe/continue path
    *  replays it as kit's `frozenDraws`. `null` on a pre-feature variant OR a malformed blob (safeParse
    *  degrade — never a throw); a fresh draw then happens and is recorded onto the new variant. */

@@ -210,6 +210,11 @@ const messageRateLimitSchema = z
  *  Written only for a warned or rejected reply; absent otherwise. */
 export const VARIANT_METADATA_RATE_LIMIT_KEY = "rate_limit";
 
+/** THE ONE SPELLING of the `message_variants.metadata` key the chat engine writes when it continues a reply whose call
+ *  stopped on the output cap, so the continued variant keeps that fact after the continue's own sidecar replaces the
+ *  stopped call's. A top-level key because the continue is the domain's, not a wire's. Present only when true. */
+export const VARIANT_METADATA_OUTPUT_CAP_KEY = "output_cap_reached";
+
 const modalitySplitSchema = z.strictObject({ input: z.array(modalityTokensSchema).readonly(), output: z.array(modalityTokensSchema).readonly() });
 /** {@link TokenDetails} as a view states it: both sides present, so a reader never tells an absent side from an empty one. */
 export type ModalitySplit = z.infer<typeof modalitySplitSchema>;
@@ -308,15 +313,19 @@ export type VariantProviderMetadata = z.infer<typeof variantProviderMetadataSche
 export type WireProviderMetadata<W extends Wire> = Extract<VariantProviderMetadata, { readonly wire: W }>;
 
 /** The run facts a message view reads off its selected variant's sidecar: whether a model call stopped on the output
- *  cap and the reply was continued past it, and the context the last call left. The one projection the read seam and
+ *  cap and the reply was continued past it (the runtime's own continue, or a domain continue the engine stamped), and
+ *  the context the last call left. The one projection the read seam and
  *  the commit seam share. */
-export function variantRunFactsOf(metadata: VariantProviderMetadata | null | undefined): {
+export function variantRunFactsOf(metadata: VariantMetadata | null | undefined): {
   readonly outputCapReached: boolean;
   readonly reportedContextFill: ReportedContextFill | null;
 } {
-  return metadata?.wire === "agent-sdk"
-    ? { outputCapReached: metadata.outputCapReached === true, reportedContextFill: metadata.contextFill ?? null }
-    : { outputCapReached: false, reportedContextFill: null };
+  const provider = metadata?.providerMetadata;
+  const sdk = provider?.wire === "agent-sdk" ? provider : null;
+  return {
+    outputCapReached: metadata?.[VARIANT_METADATA_OUTPUT_CAP_KEY] === true || sdk?.outputCapReached === true,
+    reportedContextFill: sdk?.contextFill ?? null,
+  };
 }
 
 // Strip mode: also reads stored rows.
@@ -489,6 +498,7 @@ const variantMetadataSchema = z
     [VARIANT_METADATA_SYSTEM_FINGERPRINT_KEY]: z.string().optional(),
     [VARIANT_METADATA_RATE_LIMIT_KEY]: messageRateLimitSchema.optional(),
     [VARIANT_METADATA_REASONING_REDACTED_KEY]: z.literal(true).optional(),
+    [VARIANT_METADATA_OUTPUT_CAP_KEY]: z.literal(true).optional(),
     /** The estimated cost of the system prompt the generating turn sent (agent-sdk turns only). The next turn's
      *  pre-turn managed-compaction check prices it before its own prompt is assembled. */
     systemTokens: z.number().optional(),

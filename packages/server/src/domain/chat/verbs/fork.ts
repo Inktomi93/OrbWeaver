@@ -28,6 +28,7 @@ import {
   memberToolCalls,
   NO_HISTORY_FLOOR,
   parseVariantMetadata,
+  VARIANT_METADATA_OUTPUT_CAP_KEY,
   VARIANT_METADATA_RATE_LIMIT_KEY,
   VARIANT_METADATA_REASONING_MS_KEY,
   VARIANT_METADATA_REASONING_REDACTED_KEY,
@@ -115,6 +116,8 @@ function forkVariantMetadata(metadata: VariantMetadata | null, posture: ForkCopy
     [VARIANT_METADATA_RATE_LIMIT_KEY]: undefined,
     // The redacted mark is the reasoning channel's own existence: it goes wherever the reasoning text goes.
     [VARIANT_METADATA_REASONING_REDACTED_KEY]: posture.stripReasoning ? undefined : parsed[VARIANT_METADATA_REASONING_REDACTED_KEY],
+    // The cap fact describes the copied reply itself, like the provider bag that carries the runtime's own.
+    [VARIANT_METADATA_OUTPUT_CAP_KEY]: parsed[VARIANT_METADATA_OUTPUT_CAP_KEY],
     systemTokens: parsed.systemTokens,
     providerMetadata: parsed.providerMetadata,
     usageLegs: parsed.usageLegs,
