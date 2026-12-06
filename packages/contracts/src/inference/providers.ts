@@ -23,8 +23,8 @@ import type { DeclaredRouteKey, RouteKey } from "./route-key.ts";
 import { declaredRouteKeyOf, routeKeyOf, sameDeclaredRoute } from "./route-key.ts";
 import type { Task } from "./tasks.ts";
 import { taskDef } from "./tasks.ts";
-import type { CatalogReader, Wire } from "./wires.ts";
-import { WIRE_DEFS } from "./wires.ts";
+import type { CatalogReader, ServerDiagnostics, Wire } from "./wires.ts";
+import { DIAGNOSTICS_ROUTES, SERVER_DIAGNOSTICS, WIRE_DEFS } from "./wires.ts";
 
 // A built-in row's id is bare — a plugin row's is namespaced. The parse refuses the other spelling in each
 //  place so the two populations can never cross (§5.9).
@@ -142,6 +142,22 @@ export function impliedCatalogReader(routes: readonly Pick<ProviderRoute, "wire"
   const readers = new Set(routes.map((route) => WIRE_DEFS[route.wire].catalogReader).filter((reader) => reader !== "none"));
   const [only, ...rest] = readers;
   return rest.length > 0 ? undefined : only;
+}
+
+/** The protocol a server's diagnostics speak: the folded statement (a connection's or a detected server's) where one
+ *  is given, else the row's, else the one its routes' wires imply. `undefined`: the routes speak several and nothing
+ *  states which, so no diagnostic picks one; every shipped row states its own. */
+export function diagnosticsOf(provider: Pick<ProviderDef, "features" | "routes">, stated?: ServerDiagnostics): ServerDiagnostics | undefined {
+  if (stated !== undefined || provider.features?.diagnostics !== undefined) {
+    return stated ?? provider.features?.diagnostics;
+  }
+  const [only, ...rest] = diagnosticsOnRoutes(provider.routes);
+  return rest.length > 0 ? undefined : (only ?? "none");
+}
+
+/** The diagnostics protocols a row's routes' wires speak, in {@link SERVER_DIAGNOSTICS} order. */
+export function diagnosticsOnRoutes(routes: readonly Pick<ProviderRoute, "wire">[]): readonly ServerDiagnostics[] {
+  return SERVER_DIAGNOSTICS.filter((protocol) => routes.some((route) => route.wire === DIAGNOSTICS_ROUTES[protocol]?.wire));
 }
 
 /** A server's own facts: the row's server block under the layers above it, a detected server's block and then the

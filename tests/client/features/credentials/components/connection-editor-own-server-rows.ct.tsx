@@ -196,7 +196,7 @@ test("a custom server's chat route is offered the envelope, which a server with 
   await expect(rowAt(page, ANTISLOP_ROW).getByRole("switch")).toBeVisible();
 });
 
-test("an own server pinned to a protocol whose body carries no sampler envelope is not offered it, and keeps the antislop proxy", async ({ mount, page }) => {
+test("an own server pinned to the Responses protocol is offered the sampler envelope its body carries, beside the antislop proxy", async ({ mount, page }) => {
   await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 17) });
   const caller = await root.internalCallerFor(root.ownerId);
   await caller.connection.create({
@@ -210,9 +210,8 @@ test("an own server pinned to a protocol whose body carries no sampler envelope 
   await routeTrpc(page, serveCorpusProcedures(caller, READS));
   await mount<typeof ConnectionActionGroupsStory>(STORY, { width: 390, appearance: appearanceSettingsSchema.parse({}) });
   await openAdvanced(page, VLLM_LABEL);
-  // The positive control: the same list does offer the antislop proxy, so an absent envelope is a decision and not an empty list.
   await expect(rowAt(page, ANTISLOP_ROW).getByRole("switch")).toBeVisible();
-  await expect(rowAt(page, ENVELOPE_ROW)).toHaveCount(0);
+  await expect(rowAt(page, ENVELOPE_ROW).getByRole("switch")).toBeVisible();
 });
 
 // A declared tokenize endpoint says which endpoint answers counts; it neither hides the envelope from a chat route nor

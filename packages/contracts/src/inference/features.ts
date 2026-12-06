@@ -22,7 +22,7 @@ import type { SamplerKnob, SamplerStage } from "./capability/generation.ts";
 import { SAMPLER_KNOBS } from "./capability/generation.ts";
 import { tokenPricingSchema } from "./pricing.ts";
 import { WIRE_SCHEMA_MODES } from "./wire-subset.ts";
-import { CATALOG_READERS, WIRE_ADDS_THINKING_BUDGET, WIRE_REQUIRES_OUTPUT_CAP } from "./wires.ts";
+import { CATALOG_READERS, SERVER_DIAGNOSTICS, WIRE_ADDS_THINKING_BUDGET, WIRE_REQUIRES_OUTPUT_CAP } from "./wires.ts";
 
 /** The request key each sampler rides under when the row names no other: the OpenAI / vLLM / llama.cpp
  *  vocabulary, which a server reads except where its row says otherwise (`features.samplerKeys`). Which knobs
@@ -303,6 +303,7 @@ export const IMAGE_EMBED_APIS = ["vllm-messages"] as const;
 /** How a router takes an upstream preference on this route: `openrouter-provider` = OpenRouter's `provider` block
  *  (`order`, `allow_fallbacks`). */
 export const UPSTREAM_ROUTINGS = ["openrouter-provider"] as const;
+export type UpstreamRouting = (typeof UPSTREAM_ROUTINGS)[number];
 
 /** A server's native chat route, sent instead of `/v1/chat/completions` (D310). `ollama` = `POST /api/chat`,
  *  which takes `options.num_ctx` and the samplers the OpenAI route drops; `none` = `/v1`, the override that
@@ -356,6 +357,9 @@ export const serverFeaturesSchema = z
     /** The model list this server's facts read ({@link CATALOG_READERS}); absent, the one its routes' wires imply
      *  (`catalogReaderOf`). */
     catalogReader: z.enum(CATALOG_READERS).optional(),
+    /** The protocol this server's diagnostics speak ({@link SERVER_DIAGNOSTICS}); absent, the one its routes' wires
+     *  imply (`diagnosticsOf`). A row whose routes speak two states it, or its diagnostics refuse. */
+    diagnostics: z.enum(SERVER_DIAGNOSTICS).optional(),
     /** Probe the connection's server for a known local server (KoboldCpp, llama.cpp, Ollama) and read the
      *  matching built-in row's features and model-info API in place of this row's. A declared `modelInfoApi`
      *  skips the probe; the connection's identity and credential stay this row's. */

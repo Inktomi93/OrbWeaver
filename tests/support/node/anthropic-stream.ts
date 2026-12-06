@@ -29,7 +29,7 @@ interface AnthropicUsageIterationRow {
  *  carry. */
 interface ScriptedMessageDelta extends Omit<RawMessageDeltaEvent, "delta" | "usage"> {
   readonly delta: Omit<RawMessageDeltaEvent["delta"], "stop_reason"> & { readonly ["stop_reason"]: string | null };
-  readonly usage: MessageDeltaUsage & { readonly iterations?: readonly AnthropicUsageIterationRow[] };
+  readonly usage: MessageDeltaUsage & { readonly iterations?: readonly AnthropicUsageIterationRow[]; readonly cost?: number };
   readonly ["input_transformations"]?: readonly Readonly<Record<string, string>>[];
 }
 
@@ -131,6 +131,8 @@ export interface AnthropicMessageEnd {
   readonly inputTransformations?: readonly Readonly<Record<string, string>>[];
   /** The billed iterations a server-side fallback or context edit ran, as `usage.iterations` on the delta. */
   readonly iterations?: readonly AnthropicUsageIterationRow[];
+  /** A router's billed cost on the delta's usage (OpenRouter's `usage.cost`). */
+  readonly costUsd?: number;
 }
 
 /** The closing `message_delta` and `message_stop`. */
@@ -143,6 +145,7 @@ export function messageEnd(end: AnthropicMessageEnd): AnthropicStreamEvent[] {
     ["server_tool_use"]: null,
     ["output_tokens_details"]: null,
     ...(end.iterations === undefined ? {} : { iterations: end.iterations }),
+    ...(end.costUsd === undefined ? {} : { cost: end.costUsd }),
   };
   const delta: ScriptedMessageDelta = {
     type: "message_delta",

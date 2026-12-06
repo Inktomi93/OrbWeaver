@@ -73,21 +73,11 @@ import type { ModelTasksRead } from "../contract/api.ts";
 import type { AdvertisedStatement, Evidence, ServedWindow } from "../contract/capability.ts";
 import type { Mirror } from "../contract/catalog.ts";
 import { ProviderError } from "../contract/errors.ts";
-import type { ConnectionTransport, OfferedRoute, OfferedRoutes, Resolved, UnpinnedRoutes } from "../contract/resolved.ts";
+import type { ConnectionTransport, OfferedRoute, OfferedRoutes, OwnServerRefusal, Resolved, UnpinnedRoutes } from "../contract/resolved.ts";
 import type { EndpointModel } from "../contract/runtime.ts";
 import type { ResolveArgs, ResolveOutcome, ResolverContext } from "../contract/task-resolution.ts";
 import { planTokenCount } from "../plan/tokens.ts";
-import {
-  behaveAs,
-  behavedFeatures,
-  behavedServerFeatures,
-  catalogUrl,
-  detectionUrl,
-  hydrateDetect,
-  modelServerUrl,
-  ownServerFeaturesRefused,
-  serverDetectUrl,
-} from "./behave-as.ts";
+import { behaveAs, behavedFeatures, behavedServerFeatures, catalogUrl, detectionUrl, hydrateDetect, modelServerUrl, serverDetectUrl } from "./behave-as.ts";
 import type { SelectedRoute } from "./coherence.ts";
 import { selectRoute } from "./coherence.ts";
 import { foldBindings } from "./precedence.ts";
@@ -662,6 +652,8 @@ function connectionCapability(
   readonly warnings: readonly ResolvedWarning[];
   /** The connection's entry for this route, which the fold read. */
   readonly declaredRoute: DeclaredRoute | undefined;
+  /** The own-server features the fold dropped on this route, and why. */
+  readonly refused: OwnServerRefusal | undefined;
 } {
   const { route: selectedRoute, api } = slot;
   const declaredRoute = declaredRouteOf(connection.declared, declaredRouteKeyOf(selectedRoute, api));
@@ -672,7 +664,7 @@ function connectionCapability(
   const sdkRow = catalogReaderOf(provider) === "agent-sdk" ? agentSdkRowFor(connection.model, agentSdkRowsOf(ctx, provider, connection)) : undefined;
   const model = modelIdSchema.parse(sdkRow?.resolvedModel ?? connection.model);
   const factsModel = modelKeyOf(model, catalogAliasOf(ctx, behaved, model));
-  const features = behavedFeatures(provider, { route: selectedRoute, api }, behaved, { connection, declaredRoute: declaredRoute?.features });
+  const { features, refused } = behavedFeatures(provider, { route: selectedRoute, api }, behaved, { connection, declaredRoute: declaredRoute?.features });
   const rowQuery = { model: factsModel, route: routeKeyOf({ provider: behaved.id, wire, api, path: selectedRoute.path, features }) };
   const advertisedArm = advertisedFor(ctx, { provider: behaved, connection, model, kind, features, route: rowQuery.route });
   const evidence: Evidence = {
@@ -762,6 +754,7 @@ function connectionCapability(
     baseline,
     warnings: synthesized.warnings,
     declaredRoute,
+    refused,
   };
 }
 
@@ -872,6 +865,7 @@ async function resolveTaskFold<T extends Task>(
     baseline: foldedBaseline,
     warnings: synthesisWarnings,
     declaredRoute,
+    refused,
   } = chosen;
   // The served dtype is a stage of its own, restated into the record, so the explanation names the dtype a resolve hands
   // back and the stage that set it.
@@ -885,7 +879,6 @@ async function resolveTaskFold<T extends Task>(
   });
   const capability = valuesOf(record);
   const baseline = foldedBaseline === undefined ? undefined : withLocalLightEmbedDtype(foldedBaseline, provider, undefined, ctx.deps.localLight?.embedDtype);
-  const refused = ownServerFeaturesRefused(provider, declaredRoute?.features);
   const modelServer = modelServerUrl(ctx, behaved, connection);
   const resolved: Resolved<T> = {
     task: args.task,
@@ -909,7 +902,7 @@ async function resolveTaskFold<T extends Task>(
     allowBackground: connection.allowBackground,
     promptCache: promptCacheOf(connection, capability),
     factsModel,
-    ...(refused.length > 0 ? { refusedOwnServerFeatures: refused } : {}),
+    ...(refused !== undefined && refused.features.length > 0 ? { refusedOwnServerFeatures: refused } : {}),
     ...(modelServer === undefined ? {} : { modelServerUrl: modelServer }),
   };
   const sliceOf = (candidate: (typeof others)[number]): OfferedRoute => ({

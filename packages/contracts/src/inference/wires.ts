@@ -16,6 +16,21 @@ export const wireSchema = z.enum(WIRES) satisfies z.ZodType<Wire>;
 export const CATALOG_READERS = ["openrouter", "agent-sdk", "google", "openai-models", "none"] as const;
 export type CatalogReader = (typeof CATALOG_READERS)[number];
 
+/** The protocol a server's diagnostics speak: its key check, credit read, model list, sign-in check and test request.
+ *  A server fact, so a connection's pinned api never changes how its server is probed. */
+export const SERVER_DIAGNOSTICS = ["openai", "anthropic", "google", "agent-sdk", "none"] as const;
+export type ServerDiagnostics = (typeof SERVER_DIAGNOSTICS)[number];
+
+/** The route of the server each diagnostics protocol reads through: the backend that speaks it, and the chat api of the
+ *  route it dials (a route that carries no chat api, such as an embedder's, matches on the wire). `none` reads nothing. */
+export const DIAGNOSTICS_ROUTES: Readonly<Record<ServerDiagnostics, { readonly wire: Wire; readonly api: ChatApi } | null>> = {
+  openai: { wire: "openai-compat", api: "chat-completions" },
+  anthropic: { wire: "anthropic-messages", api: "anthropic-messages" },
+  google: { wire: "google-generative-ai", api: "google-generative-ai" },
+  "agent-sdk": { wire: "agent-sdk", api: "agent-sdk" },
+  none: null,
+};
+
 /** Where a wire's backend runs a request: over HTTP to a server, in a child process the app spawns, or inside the app's
  *  own process. */
 export const WIRE_RUNTIMES = ["http", "subprocess", "in-process"] as const;
@@ -38,8 +53,6 @@ export interface WireDef {
   readonly rerankNeedsPath: boolean;
   /** Whether a route on this wire names a transport package (`dialect`); only the openai-compat backend has more than one. */
   readonly takesDialect: boolean;
-  /** Whether this wire's backend can confirm a sign-in with a one-word turn (`verifyAuth`); only the agent-sdk child does. */
-  readonly verifiesSignIn: boolean;
 }
 
 export const WIRE_DEFS: Record<Wire, WireDef> = {
@@ -51,7 +64,6 @@ export const WIRE_DEFS: Record<Wire, WireDef> = {
     catalogReader: "google",
     rerankNeedsPath: false,
     takesDialect: false,
-    verifiesSignIn: false,
   },
   // Two transports (`openai-compatible`, `openrouter`), one backend over the Vercel AI SDK (§8.1), and two
   // chat protocols: `/chat/completions` and `/responses` (the latter over `@ai-sdk/openai`'s `.responses()`;
@@ -67,7 +79,6 @@ export const WIRE_DEFS: Record<Wire, WireDef> = {
     catalogReader: "openai-models",
     rerankNeedsPath: true,
     takesDialect: true,
-    verifiesSignIn: false,
   },
   // First-party API key over `@ai-sdk/anthropic` (§8.5).
   "anthropic-messages": {
@@ -78,7 +89,6 @@ export const WIRE_DEFS: Record<Wire, WireDef> = {
     catalogReader: "none",
     rerankNeedsPath: false,
     takesDialect: false,
-    verifiesSignIn: false,
   },
   // The subscription's wire and nothing else's.
   "agent-sdk": {
@@ -89,7 +99,6 @@ export const WIRE_DEFS: Record<Wire, WireDef> = {
     catalogReader: "agent-sdk",
     rerankNeedsPath: false,
     takesDialect: false,
-    verifiesSignIn: true,
   },
   // In-process ONNX runtime; a generation entry in `curated/local-light.json` + a `chat` method widens it.
   "local-light": {
@@ -100,7 +109,6 @@ export const WIRE_DEFS: Record<Wire, WireDef> = {
     catalogReader: "none",
     rerankNeedsPath: false,
     takesDialect: false,
-    verifiesSignIn: false,
   },
 };
 
