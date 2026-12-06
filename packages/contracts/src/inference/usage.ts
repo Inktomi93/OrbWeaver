@@ -32,6 +32,7 @@ import { normalizedFinishReasonSchema } from "./finish-reasons.ts";
 import { modalitySchema } from "./modalities.ts";
 import type { PriceRates, TokenPricing } from "./pricing.ts";
 import { tokenPricingSchema } from "./pricing.ts";
+import type { PromptCacheTtl } from "./prompt-cache.ts";
 import { providerIdSchema } from "./provider-id.ts";
 import type { RouteKey } from "./route-key.ts";
 import { routeKeySchema } from "./route-key.ts";
@@ -81,25 +82,21 @@ function priceInForce(pricing: TokenPricing, at: number): Omit<TokenPricing, "da
 
 /** The rates a request of `promptTokens` input tokens pays at `at` (epoch ms): the price in force then, and within it the
  *  base rates or the tier with the highest threshold the prompt is strictly longer than (a later tier wins a tie). A
- *  tier that states no cache or modality rate keeps the base's. */
+ *  tier that states no rate of a kind keeps the base's. */
 export function ratesFor(pricing: TokenPricing, promptTokens: number, at: number): PriceRates {
-  const price = priceInForce(pricing, at);
+  const { tiers, ...base } = priceInForce(pricing, at);
   let applied: PricingTier | undefined;
-  for (const tier of price.tiers ?? []) {
+  for (const tier of tiers ?? []) {
     if (promptTokens > tier.minPromptTokens && (applied === undefined || tier.minPromptTokens >= applied.minPromptTokens)) {
       applied = tier;
     }
   }
-  const cacheRead = applied?.cacheReadPerMTok ?? price.cacheReadPerMTok;
-  const cacheWrite = applied?.cacheWritePerMTok ?? price.cacheWritePerMTok;
-  const byModality = applied?.inputByModality ?? price.inputByModality;
-  return {
-    inputPerMTok: applied?.inputPerMTok ?? price.inputPerMTok,
-    outputPerMTok: applied?.outputPerMTok ?? price.outputPerMTok,
-    ...(cacheRead === undefined ? {} : { cacheReadPerMTok: cacheRead }),
-    ...(cacheWrite === undefined ? {} : { cacheWritePerMTok: cacheWrite }),
-    ...(byModality === undefined ? {} : { inputByModality: byModality }),
-  };
+  if (applied === undefined) {
+    return base;
+  }
+  // A rate the tier omits is absent from it, so the spread keeps the base's.
+  const { minPromptTokens: _threshold, ...stepped } = applied;
+  return { ...base, ...stepped };
 }
 
 /** Why a call's cost went unrecorded. */
@@ -112,6 +109,8 @@ const UNPRICED_REASONS = [
   "counts-overlap",
   "cache-read-rate-missing",
   "cache-write-rate-missing",
+  // The call's cache writes were sent with one-hour retention and the price states no one-hour write rate.
+  "cache-write-1h-rate-missing",
   // The price bills a modality apart and the provider did not split the prompt by modality.
   "modality-split-missing",
   // The price bills a modality apart and the provider did not split the cache reads (or writes) by modality.
@@ -134,12 +133,14 @@ const UNPRICED_REASONS = [
 export type UnpricedReason = (typeof UNPRICED_REASONS)[number];
 export const unpricedReasonSchema = z.enum(UNPRICED_REASONS);
 
-/** What an estimate prices: the counts, and the provider's modality splits for a price that bills a modality apart. */
-export type PricedUsage = Pick<TokenUsage, "tokensIn" | "tokensOut" | "cacheReadTokens" | "cacheWriteTokens"> & {
+/** What an estimate prices: the counts, the provider's modality splits for a price that bills a modality apart, and the
+ *  retention the call's cache writes were sent with (`null`: none sent, so the vendor's default five-minute write). */
+export type PricedUsage = Pick<TokenUsage, "tokensIn" | "tokensOut" | "cacheReadTokens" | "cacheWriteTokens" | "reasoningTokens"> & {
   readonly tokenDetails: TokenDetails | null;
+  readonly cacheWriteTtl: PromptCacheTtl | null;
 };
 
-type PromptPrice = { readonly usd: number } | { readonly unpriced: UnpricedReason };
+type PartPrice = { readonly usd: number } | { readonly unpriced: UnpricedReason };
 
 function modalityTokens(entries: readonly { readonly modality: string; readonly tokens: number }[], modality: string): number {
   return entries.filter((entry) => entry.modality === modality).reduce((sum, entry) => sum + entry.tokens, 0);
@@ -192,14 +193,26 @@ function ratedShareOf(usage: CachedPromptUsage, rates: PriceRates): RatedShare |
   return total;
 }
 
+const ONE_HOUR_RETENTION = "1h" satisfies PromptCacheTtl;
+
+// The rate the call's cache writes pay, or why the price cannot say. A one-hour write needs the one-hour rate: billing
+// it at the default rate would under-report a vendor that charges more for the longer retention.
+function cacheWriteRateOf(usage: PricedUsage, rates: PriceRates): number | UnpricedReason {
+  if (usage.cacheWriteTtl === ONE_HOUR_RETENTION) {
+    return rates.cacheWrite1hPerMTok ?? "cache-write-1h-rate-missing";
+  }
+  return rates.cacheWritePerMTok ?? "cache-write-rate-missing";
+}
+
 // The prompt's dollars at the applied rates, or why the counts cannot establish a complete price.
-function promptPriceOf(usage: PricedUsage & Readonly<Record<"tokensIn" | "cacheReadTokens" | "cacheWriteTokens", number>>, rates: PriceRates): PromptPrice {
+function promptPriceOf(usage: PricedUsage & Readonly<Record<"tokensIn" | "cacheReadTokens" | "cacheWriteTokens", number>>, rates: PriceRates): PartPrice {
   const uncached = usage.tokensIn - usage.cacheReadTokens - usage.cacheWriteTokens;
   if (uncached < 0) {
     return { unpriced: "counts-overlap" };
   }
-  if (usage.cacheWriteTokens > 0 && rates.cacheWritePerMTok === undefined) {
-    return { unpriced: "cache-write-rate-missing" };
+  const writeRate = usage.cacheWriteTokens > 0 ? cacheWriteRateOf(usage, rates) : 0;
+  if (typeof writeRate === "string") {
+    return { unpriced: writeRate };
   }
   const rated =
     rates.inputByModality === undefined || Object.keys(rates.inputByModality).length === 0
@@ -217,7 +230,7 @@ function promptPriceOf(usage: PricedUsage & Readonly<Record<"tokensIn" | "cacheR
     return { unpriced: "cache-read-rate-missing" };
   }
   const baseUsd = (uncached - rated.uncached) * rates.inputPerMTok + baseCached * (rates.cacheReadPerMTok ?? 0);
-  return { usd: (baseUsd + rated.dollars + usage.cacheWriteTokens * (rates.cacheWritePerMTok ?? 0)) / TOKENS_PER_MTOK };
+  return { usd: (baseUsd + rated.dollars + usage.cacheWriteTokens * writeRate) / TOKENS_PER_MTOK };
 }
 
 /** A cost no provider reported and no price could establish, with the reason. */
@@ -255,14 +268,35 @@ export function estimatedCostOf(pricing: TokenPricing | undefined, usage: Priced
   if ("unpriced" in prompt) {
     return unpricedCost(prompt.unpriced);
   }
+  const completion = completionPriceOf(tokensOut, usage.reasoningTokens, rates);
+  if ("unpriced" in completion) {
+    return unpricedCost(completion.unpriced);
+  }
   const promptUsd = prompt.usd;
-  const completionUsd = (tokensOut / TOKENS_PER_MTOK) * rates.outputPerMTok;
+  const completionUsd = completion.usd;
+  // The request fee is neither phase's, so it reaches the total alone; the recorded price states it.
+  const totalUsd = promptUsd + completionUsd + (rates.perRequestUsd ?? 0);
   // A declared or listed price can be large enough to overflow; an infinite cost is no estimate.
-  if (!Number.isFinite(promptUsd + completionUsd)) {
+  if (!Number.isFinite(totalUsd)) {
     return unpricedCost("cost-overflow");
   }
-  const totalUsd = promptUsd + completionUsd;
   return { costUsd: totalUsd, costDetails: { totalUsd, promptUsd, completionUsd, pricing }, costProvenance: "estimated" };
+}
+
+// The output's dollars: the reasoning share at its own rate where the price bills it apart, the rest at the output rate.
+// The provider counts reasoning inside the output tokens, so a reasoning count past them is no count any price bills.
+function completionPriceOf(tokensOut: number, reasoningTokens: number | null, rates: PriceRates): PartPrice {
+  const reasoningRate = rates.reasoningPerMTok;
+  if (reasoningRate === undefined || reasoningRate === rates.outputPerMTok) {
+    return { usd: (tokensOut / TOKENS_PER_MTOK) * rates.outputPerMTok };
+  }
+  if (reasoningTokens === null) {
+    return { unpriced: "count-unknown" };
+  }
+  if (reasoningTokens > tokensOut) {
+    return { unpriced: "counts-overlap" };
+  }
+  return { usd: ((tokensOut - reasoningTokens) * rates.outputPerMTok + reasoningTokens * reasoningRate) / TOKENS_PER_MTOK };
 }
 
 /** Per-phase / per-party upstream cost breakdown of a recorded cost. */

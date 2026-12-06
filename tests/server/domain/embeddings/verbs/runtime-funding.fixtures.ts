@@ -18,6 +18,8 @@ export { seedRecallRoom as fundingRoom } from "@orb/testkit/node/composed";
 
 export const FUNDING_MODEL = "funding-model";
 export const FUNDING_KEY = "funding-test-key";
+/** The search units every scripted rerank reports, which a per-search-unit fee multiplies. */
+export const FUNDING_RERANK_SEARCH_UNITS = 2;
 
 export interface FundingProvider {
   readonly calls: string[];
@@ -146,7 +148,7 @@ function createFundingProvider(): FundingProvider {
       return embeddingResponse(body, vectors, embeddingCostUsd);
     }
     if (path.endsWith("/rerank")) {
-      return Response.json({ results: [{ index: 0, ["relevance_score"]: 1 }], usage: { ["total_tokens"]: 1 } });
+      return Response.json({ results: [{ index: 0, ["relevance_score"]: 1 }], usage: { ["total_tokens"]: 1, ["search_units"]: FUNDING_RERANK_SEARCH_UNITS } });
     }
     if (path.endsWith("/chat/completions")) {
       return chatResponse(body);

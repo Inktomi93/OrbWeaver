@@ -45,13 +45,14 @@ export interface AnthropicInputUsage {
   /** The uncached input tokens, which is all Anthropic's `input_tokens` counts. */
   readonly input: number;
   readonly cacheRead?: number;
+  readonly cacheWrite?: number;
   readonly output?: number;
 }
 
 function usageOf(usage: AnthropicInputUsage): Usage {
   return {
     ["cache_creation"]: null,
-    ["cache_creation_input_tokens"]: null,
+    ["cache_creation_input_tokens"]: usage.cacheWrite ?? null,
     ["cache_read_input_tokens"]: usage.cacheRead ?? 0,
     ["inference_geo"]: null,
     ["input_tokens"]: usage.input,

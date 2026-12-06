@@ -189,6 +189,7 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
     now: deps.now(),
     measuredCost: reportedCostOf(drain.usage?.raw),
     pricing: connection.features.pricing,
+    cacheWriteTtl: composed.cache.prefix.ttl,
     generationId: drain.responseId ?? null,
     appliedEffort,
     rateLimit: response.rateLimit,
