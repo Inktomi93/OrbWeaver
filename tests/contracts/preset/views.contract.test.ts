@@ -1,4 +1,5 @@
-import { effectivePresetSchema, presetDetailSchema, presetSummarySchema, presetUsageViewSchema } from "@orb/contracts/preset";
+import { COMPOSE_AXES } from "@orb/contracts/inference";
+import { byCapabilityKnob, effectivePresetSchema, presetDetailSchema, presetSummarySchema, presetUsageViewSchema } from "@orb/contracts/preset";
 import { VERSIONED_PARSE_FAILURES } from "@orb/contracts/versioned-config";
 import { testModelId } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -24,8 +25,18 @@ test("effective output keeps partial knobs and nullable mapping while refusing u
     model: testModelId("chat-model"),
     knobs: { temperature: reading },
     qualityMapping: { quality: "deep", entries: [{ knob: "temperature", value: 0.8 }] },
+    carriage: {
+      axes: Object.fromEntries(COMPOSE_AXES.map((axis) => [axis, { status: "blocked" }])),
+      controls: byCapabilityKnob(() => ({ status: "refused", code: "model-unstated" })),
+    },
+    outputCoversThinking: false,
   };
   expect(effectivePresetSchema.parse(effective)).toEqual(effective);
+  // Every control has a verdict and every verdict a declared shape: a missing control or an unknown refusal is refused.
+  const { temperature: _dropped, ...partialControls } = effective.carriage.controls;
+  expect(effectivePresetSchema.safeParse({ ...effective, carriage: { ...effective.carriage, controls: partialControls } }).success).toBe(false);
+  const unknownCode = { ...effective.carriage.controls, temperature: { status: "refused", code: "private-reason" } };
+  expect(effectivePresetSchema.safeParse({ ...effective, carriage: { ...effective.carriage, controls: unknownCode } }).success).toBe(false);
   expect(effectivePresetSchema.parse({ ...effective, knobs: {}, qualityMapping: null }).knobs).toEqual({});
   expect(effectivePresetSchema.safeParse({ ...effective, knobs: { temperature: { ...reading, privateKnob: true } } }).success).toBe(false);
   expect(effectivePresetSchema.safeParse({ ...effective, knobs: { privateKnob: reading } }).success).toBe(false);

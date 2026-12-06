@@ -202,7 +202,11 @@ test("OpenRouter carries the ratio and seed on both image routes: its images fie
       declared: {
         kind: "generation",
         generation: { context: { window: 32_000 }, output: { modalities: ["text", "image"] } },
-        features: { detectServer: false, images },
+        server: { detectServer: false },
+        routes: [
+          { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { images } },
+          { route: { wire: "openai-compat", api: null, path: null }, features: { images } },
+        ],
       },
     });
     await root.services.connection.setBinding({ principal, task: "generateImage", connectionId: connection.id });

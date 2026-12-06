@@ -42,7 +42,14 @@ test("the slop list and strength stay inside a phone width", async ({ mount, pag
     baseUrl: `${LOCAL_ORIGIN}/v1`,
     model: "witness-model",
     label: "Witness antislop proxy",
-    declared: { kind: "generation", features: { detectServer: false, antislop: true } },
+    declared: {
+      kind: "generation",
+      server: { detectServer: false },
+      routes: [
+        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { antislop: true } },
+        { route: { wire: "openai-compat", api: null, path: null }, features: { antislop: true } },
+      ],
+    },
   });
   await caller.connection.setBinding({ task: "chat", connectionId: connection.id });
   const preset = await caller.preset.create({ name: "Slop phone", kind: "generation" });

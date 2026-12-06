@@ -60,6 +60,7 @@ async function turnCost(pricing: ResultContext["pricing"]): Promise<{ readonly c
     model: testModelId(AUTO),
     providerId: testProviderId("openrouter"),
     providerMetadataKey: "openrouter",
+    wire: "openai-compat",
     generation: makeGenerationCapability(),
     maxOutputTokens: 1024,
     startedAt: 0,
@@ -71,6 +72,7 @@ async function turnCost(pricing: ResultContext["pricing"]): Promise<{ readonly c
     generationId: null,
     appliedEffort: null,
     rateLimit: null,
+    requestIds: null,
     warnings: [],
   });
   return { costUsd: usage.costUsd, provenance: usage.costProvenance };

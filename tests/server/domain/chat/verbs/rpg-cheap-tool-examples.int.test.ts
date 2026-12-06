@@ -115,7 +115,7 @@ test("only a route that states the tool-examples slot sends the state tool examp
     ...direct,
     id: "corpus-anthropic-relay",
     baseUrl: "https://corpus-relay.invalid",
-    features: { ...direct.features, toolInputExamples: false },
+    routes: direct.routes.map((route) => ({ ...route, features: { ...route.features, toolInputExamples: false } })),
   });
   await seedAdminProvider(root, relay, root.ownerId);
   const configuration: Parameters<typeof caller.rpg.updateConfig>[0] = {

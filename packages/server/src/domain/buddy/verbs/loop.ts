@@ -966,7 +966,7 @@ export function createRunBuild(
     // because the generation capability its gate reads is fixed for the run. The session it runs on sizes the
     // reply cap, so the cap the request sends and the reserve the fit holds back are one number.
     const view = await contextViewOf(ctx.db, owned.owner.agentUserId, resolved);
-    const params = presetIntent(await ctx.resolveBuddyPresetParams(principal.userId), generationOf(resolved), view.size);
+    const params = presetIntent(await ctx.resolveBuddyPresetParams(principal.userId), resolved, view.size);
     const scope = { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id };
     const asked = (await selectLoopEntries(ctx.buddyDb, scope)).flatMap((entry) => (entry.kind === "tool" ? entry.asked : []));
     const built = { ownerUserId: owned.owner.ownerUserId, workloadId: run.params.resumes ?? run.workloadId };

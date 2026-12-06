@@ -54,7 +54,7 @@ test("admin authority does not widen card ownership; foreign and synthetic refus
     credentialId: credential.id,
     baseUrl: TEST_BASE_URL,
     allowBackground: true,
-    declared: { kind: "embedding", embedding: { dims: 3, input: ["text"] }, features: { detectServer: false } },
+    declared: { kind: "embedding", embedding: { dims: 3, input: ["text"] }, server: { detectServer: false } },
   });
   await caller.connection.setBinding({ task: "embed", connectionId: connection.id });
   const boxCaller = await root.internalCallerFor(root.ownerId);

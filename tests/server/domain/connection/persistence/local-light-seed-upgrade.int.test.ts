@@ -63,7 +63,6 @@ async function earlierRelease(
       seedModel: null,
       api: "auto",
       declared: row.declared ?? null,
-      extras: null,
       transport: null,
       modelCheck: "listed",
       allowBackground: true,

@@ -223,7 +223,6 @@ function PresetEditor({ presetId, onRevealSection }: PresetEditorSurfaceProps): 
             onRename={(name): void => update.mutate({ id: presetId, name })}
             read={read}
             chatConnectionId={target?.connectionId}
-            chatWire={target?.wire}
             editorConnection={
               target === undefined
                 ? undefined
@@ -266,7 +265,6 @@ interface PresetEditorBodyProps {
   readonly onRename: (name: string) => void;
   readonly read: GenerationRead | undefined;
   readonly chatConnectionId: ViewContentProps["chatConnectionId"];
-  readonly chatWire: ViewContentProps["chatWire"];
   readonly editorConnection: string | undefined;
   readonly effective: EffectiveProfileRow | undefined;
   readonly reset: ReturnType<typeof useResetPreset>;
@@ -287,7 +285,6 @@ function PresetEditorBody({
   onRename,
   read,
   chatConnectionId,
-  chatWire,
   editorConnection,
   effective,
   reset,
@@ -317,7 +314,6 @@ function PresetEditorBody({
     form: boundForm,
     read,
     chatConnectionId,
-    chatWire,
     effective,
     presetId,
     attachable: !isSystemDefault,

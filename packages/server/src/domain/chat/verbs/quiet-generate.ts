@@ -12,9 +12,9 @@
 
 import type { AssembledPrompt } from "@orb/contracts/chat";
 import type { RolePresetParams, UserIntent } from "@orb/contracts/preset";
-import { SIDE_GEN_POSTURES, statedIntent } from "@orb/contracts/preset";
+import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
 import type { ChatHistoryMessage } from "@orb/inference";
-import { generationOf, resolveSideGenSampling, textPart, withPresetWindow } from "@orb/inference";
+import { resolveSideGenSampling, statedOnConnection, textPart, withPresetWindow } from "@orb/inference";
 import type { QuietGenerate, QuietGenerateDeps, QuietGenerateParams } from "../contract/context.ts";
 
 /** The minimal `AssembledPrompt` a quiet generation carries: the instruction as the static system prefix, an
@@ -86,8 +86,8 @@ export function createQuietGenerate(deps: QuietGenerateDeps): QuietGenerate {
       chatId: params.chatId,
       prompt: quietPrompt(params.systemPrompt),
       history: quietHistory(params.userText),
-      // A value whose control this model does not take never reaches the turn (D68).
-      intent: statedIntent(quietIntent(params.intent, chatParams), generationOf(params.connection)),
+      // A value no offered route's model takes never reaches the turn (D68).
+      intent: statedOnConnection(quietIntent(params.intent, chatParams), params.connection),
       kind: "generate",
       cacheBreakpointFromEnd: null,
       signal: params.signal,

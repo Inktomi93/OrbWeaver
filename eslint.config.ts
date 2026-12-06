@@ -2454,6 +2454,10 @@ const LOCAL_RULE_BLOCKS: FlatConfig.Config[] = (
       rules: { "orb/no-route-identity-branch": ["error", { scope: "resolver" }] },
     },
     {
+      files: ["packages/inference/src/backends/**/*.ts"],
+      rules: { "orb/no-route-identity-branch": ["error", { scope: "backend" }] },
+    },
+    {
       files: AUTHORED_SRC,
       rules: { "orb/no-raw-id": "error", "orb/no-inline-union-alias": "error" },
     },

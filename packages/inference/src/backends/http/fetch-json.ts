@@ -173,9 +173,28 @@ export async function fetchJson(args: FetchJsonArgs): Promise<FetchJsonResult> {
   return { status: res.status, json: parseJson(args, res.status, text), headers: res.headers };
 }
 
+/** The header a bearer key rides on. */
+export const BEARER_HEADER = "authorization";
+
+// A key line that carries no key: empty, or a bare `Bearer` (`Headers` trims the space after it).
+const EMPTY_KEY_LINE_RE = /^(?:bearer)?\s*$/iu;
+
+/** `fetch` with `header` dropped where it carries no key. An SDK given `apiKey: ""` still writes its key line, so a row
+ *  that holds no key would send an empty one; a header that carries a value, the connection's own included, is kept. */
+export function withoutEmptyKeyHeader(fetchImpl: typeof fetch, header: string): typeof fetch {
+  return (input, init) => {
+    const headers = new Headers(init?.headers);
+    const value = headers.get(header);
+    if (value !== null && EMPTY_KEY_LINE_RE.test(value)) {
+      headers.delete(header);
+    }
+    return fetchImpl(input, { ...init, headers });
+  };
+}
+
 /** The bearer + extra headers a connection's request carries; `null` secret ⇒ no Authorization header. */
 export function authHeaders(secret: string | null, extra: Readonly<Record<string, string>> | undefined): Record<string, string> {
-  return { ...(secret !== null && secret.length > 0 ? { authorization: `Bearer ${secret}` } : {}), ...(extra ?? {}) };
+  return { ...(secret !== null && secret.length > 0 ? { [BEARER_HEADER]: `Bearer ${secret}` } : {}), ...(extra ?? {}) };
 }
 
 const V1_SUFFIX_RE = /\/v1$/u;

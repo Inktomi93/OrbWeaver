@@ -226,7 +226,11 @@ test("a member's picture request spends neither the Utility nor the image connec
     declared: {
       kind: "generation",
       generation: { context: { window: 32_000 }, output: { modalities: ["text", "image"] } },
-      features: { images: "images-api", detectServer: false },
+      server: { detectServer: false },
+      routes: [
+        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { images: "images-api" } },
+        { route: { wire: "openai-compat", api: null, path: null }, features: { images: "images-api" } },
+      ],
     },
   });
   await root.services.connection.setBinding({ principal: host, task: "generateImage", connectionId: imageConnection.id });

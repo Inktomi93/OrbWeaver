@@ -1,46 +1,42 @@
-// Descriptor-driven params-panel model: the panel renders from `GenerationCapability` — ranges come from each
-// knob's `Range`, reasoning control is keyed by the model's actual `reasoning` axis. Never hardcode a knob stack or
-// model-name string-match; the knob vocabulary comes only from @orb/contracts.
+// The params panel's model: which controls the deck draws and what each is drawn with, read off the server's carriage
+// (`preset.resolveEffective`'s `carriage`). The server asks the turn's own planners on every route the connection offers
+// (`presetCarriageOf` in `@orb/inference`), so a control shows exactly where some route carries it and this file
+// re-decides nothing from a capability range, a wire or a provider. A refused control is not rendered (D68): no
+// disabled slider and no marked row. A cluster with nothing left disappears, with no empty-state line in its place. The
+// stored value stays and never affects a generation.
 //
-// A control the model cannot apply is not rendered (D68): every gate is `statesKnob` from @orb/contracts, the
-// same question `statedIntent` asks before a generation forms its params. A cluster with nothing left disappears,
-// with no empty-state line in its place. The stored value stays and never affects a generation.
-//
-// The `quality` dial (fast/balanced/deep) is a distinct user field the server-side resolver maps onto
-// the descriptor axes; this client model owns only the dial's display copy.
+// The `quality` dial (fast/balanced/deep) is a distinct user field the server-side resolver maps onto the descriptor
+// axes; this client model owns only the dial's display copy.
 
-import type { EffortLevel, GenerationCapability, Range, SamplerStage, Verbosity } from "@orb/contracts/inference";
-import type { Quality } from "@orb/contracts/preset";
-import { QUALITY_LEVELS, statesKnob } from "@orb/contracts/preset";
+import type { EffortLevel, Range, ReasoningDisplayMode, SamplerStage, Verbosity } from "@orb/contracts/inference";
+import type { CapabilityKnob, ControlsCarriage, Quality } from "@orb/contracts/preset";
+import { carriedOffer, QUALITY_LEVELS } from "@orb/contracts/preset";
 import type { SelectItems } from "@orb/ui/select/items";
 import type { SamplingKnobSpec } from "./sampling-knob-catalog.ts";
 import { SAMPLING_KNOB_CATALOG, SAMPLING_KNOBS } from "./sampling-knob-catalog.ts";
 
-/** One renderable sampling knob — a spec PLUS the concrete `Range` the descriptor supplied for it. */
+/** One renderable sampling knob — a spec PLUS the range of the route that carries it. */
 export interface ResolvedSamplingKnob extends SamplingKnobSpec {
   readonly range: Range;
 }
 
-/**
- * The sampling knobs the panel renders for a given capability — only the specs whose descriptor key
- * carries a `Range`, each paired with that `Range`. A model with `sampling: {}` yields `[]` (no
- * sampling section); an unlisted knob is absent, never a disabled slider.
- */
-export function samplingKnobsFor(capability: GenerationCapability): readonly ResolvedSamplingKnob[] {
-  const sampling = capability.sampling;
-  const knobs: ResolvedSamplingKnob[] = [];
-  for (const spec of SAMPLING_KNOBS) {
-    const range = sampling[spec.key];
-    if (statesKnob(capability, spec.key) && range !== undefined) {
-      knobs.push({ ...spec, range });
-    }
-  }
-  return knobs;
+/** Does some route the connection offers carry this control? */
+export function carries(controls: ControlsCarriage, knob: CapabilityKnob): boolean {
+  return controls[knob].status === "carried";
 }
 
-/** The stages the target server can order, in its default order; `undefined` when it takes no order (D295). */
-export function samplerStagesFor(capability: GenerationCapability): readonly SamplerStage[] | undefined {
-  return statesKnob(capability, "samplerOrder") ? capability.sampling.samplerOrder : undefined;
+/** The sampling sliders the panel renders: each numeric sampler a route carries, at that route's range. A connection
+ *  that carries none yields `[]`, so the cluster has no sliders; a refused knob is absent, never a disabled slider. */
+export function samplingKnobsFor(controls: ControlsCarriage): readonly ResolvedSamplingKnob[] {
+  return SAMPLING_KNOBS.flatMap((spec) => {
+    const offer = carriedOffer(controls[spec.key], "range");
+    return offer === undefined ? [] : [{ ...spec, range: offer.range }];
+  });
+}
+
+/** The stages the carrying route can order, in its default order; `undefined` where no route takes an order (D295). */
+export function samplerStagesFor(controls: ControlsCarriage): readonly SamplerStage[] | undefined {
+  return carriedOffer(controls.samplerOrder, "stages")?.stages;
 }
 
 /** A stage's name in the order list — a knob stage reuses the knob's own label. */
@@ -58,20 +54,24 @@ export const SAMPLER_STAGE_LABELS: Readonly<Record<SamplerStage, string>> = {
   adaptiveP: "Adaptive-P",
 };
 
-/** The effort levels the Reasoning cluster offers, or `undefined` where the model takes no level. */
-export function effortLevelsFor(capability: GenerationCapability): readonly EffortLevel[] | undefined {
-  return statesKnob(capability, "effort") ? capability.reasoning.effortLevels : undefined;
+/** The effort levels the Reasoning cluster offers, or `undefined` where no route takes a level. */
+export function effortLevelsFor(controls: ControlsCarriage): readonly EffortLevel[] | undefined {
+  return carriedOffer(controls.effort, "effort")?.levels;
 }
 
-/** The thinking-budget range the Reasoning cluster offers, or `undefined` where the model takes no budget. */
-export function budgetRangeFor(capability: GenerationCapability): Range | undefined {
-  return statesKnob(capability, "thinkingBudgetTokens") ? capability.reasoning.budgetRange : undefined;
+/** The thinking-budget range the Reasoning cluster offers, or `undefined` where no route takes a budget. */
+export function budgetRangeFor(controls: ControlsCarriage): Range | undefined {
+  return carriedOffer(controls.thinkingBudgetTokens, "range")?.range;
 }
 
-/** The verbosity levels the panel renders — the descriptor's own list, or `undefined` when the model does
- *  not honor verbosity (the row is then absent). */
-export function verbosityLevelsFor(capability: GenerationCapability): readonly Verbosity[] | undefined {
-  return statesKnob(capability, "verbosity") ? capability.verbosity : undefined;
+/** The reasoning display modes offered, or `undefined` where no route takes one. */
+export function displayModesFor(controls: ControlsCarriage): readonly ReasoningDisplayMode[] | undefined {
+  return carriedOffer(controls.thinkingDisplay, "display")?.modes;
+}
+
+/** The verbosity levels the panel renders, or `undefined` where no route honours verbosity (the row is then absent). */
+export function verbosityLevelsFor(controls: ControlsCarriage): readonly Verbosity[] | undefined {
+  return carriedOffer(controls.verbosity, "verbosity")?.levels;
 }
 
 // ── The quality dial (the primary ergonomic control) ─────────────────────────

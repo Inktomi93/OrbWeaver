@@ -41,7 +41,7 @@ async function chatConnection(caller: Caller, caches: boolean): Promise<void> {
     label: "Witness server",
     declared: {
       kind: "generation",
-      features: { detectServer: false },
+      server: { detectServer: false },
       ...(caches ? { generation: { turns: { providerImplicitPromptCache: true } } } : {}),
     },
   });

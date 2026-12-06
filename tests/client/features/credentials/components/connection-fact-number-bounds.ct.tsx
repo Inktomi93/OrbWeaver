@@ -65,7 +65,7 @@ test("a vector width that is no whole count above zero is refused where it is ty
     credentialId: null,
     baseUrl: "http://127.0.0.1:9/v1",
     model: "own-embedder",
-    declared: { kind: "embedding", features: { detectServer: false } },
+    declared: { kind: "embedding", server: { detectServer: false } },
   });
   const routes = await routeTrpc(page, {
     ...serveCorpusProcedures(caller, READS),
@@ -112,7 +112,7 @@ test("a preview the server refuses as bad input does not raise the rebuild confi
   await row.getByRole("textbox", { name: nameSuffix(factYourValueName("")) }).fill(String(DEADLINE_MS));
   await row.getByRole("button", { name: namePrefix(factSaveName("")) }).click();
 
-  await expect.poll(async () => (await caller.connection.get({ connectionId: vllm.id })).declared?.features?.requestTimeoutMs).toBe(DEADLINE_MS);
+  await expect.poll(async () => (await caller.connection.get({ connectionId: vllm.id })).declared?.server?.requestTimeoutMs).toBe(DEADLINE_MS);
   await expect(page.getByRole("alertdialog", { name: REINDEX_CONFIRM_COPY.title })).toHaveCount(0);
 });
 
@@ -136,5 +136,5 @@ test("a preview that could not be read keeps the rebuild confirm, and cancelling
   await expect(confirm).toBeVisible();
   await confirm.getByRole("button", { name: DIALOG_VERBS.cancel }).click();
   await expect(confirm).toHaveCount(0);
-  expect((await caller.connection.get({ connectionId: vllm.id })).declared?.features?.requestTimeoutMs).toBeUndefined();
+  expect((await caller.connection.get({ connectionId: vllm.id })).declared?.server?.requestTimeoutMs).toBeUndefined();
 });

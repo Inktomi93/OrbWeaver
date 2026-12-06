@@ -6,7 +6,7 @@ import type {
   SharedV4ProviderOptions,
   SharedV4Warning,
 } from "@ai-sdk/provider";
-import type { ChatReasoningPart, ChatSource, TextSignature } from "@orb/contracts/chat";
+import type { ChatReasoningPart, ChatSource, RequestIds, TextSignature } from "@orb/contracts/chat";
 import type {
   BuddyStepRef,
   CostUsage,
@@ -112,6 +112,8 @@ export interface ResultContext {
   readonly responseCache?: ResponseCache | undefined;
   readonly model: ModelId;
   readonly providerId: ProviderId;
+  /** The wire whose builder narrows the vendor bag (`backends/wire/provider-metadata.ts`). */
+  readonly wire: Wire;
   /** The `providerMetadata` key THIS wire's SDK files vendor bags under. A compatible SDK resolves it from the
    *  caller's `providerOptions` key, never from the registry id, so reading it back under the id misses every
    *  hyphenated row. Each runner passes the same derivation it wrote `providerOptions` with. */
@@ -133,6 +135,8 @@ export interface ResultContext {
   readonly appliedEffort: IntentEffortLevel | null;
   /** The response's rate-limit headers, parsed by the transport (`backends/http/rate-limit-headers.ts`). */
   readonly rateLimit: RateLimitSnapshot | null;
+  /** The answering response's request-id headers (`backends/http/request-ids.ts`). */
+  readonly requestIds: RequestIds | null;
   readonly warnings: readonly ResolvedWarning[];
   /** Boundary-normalized facts where the SDK loses reportedness (native GenerateContent) or misses billed rows
    *  (Anthropic's per-iteration usage). */

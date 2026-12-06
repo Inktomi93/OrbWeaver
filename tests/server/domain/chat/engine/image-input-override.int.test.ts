@@ -27,7 +27,7 @@ async function bind(h: ChatRoot, input: readonly DeclaredInput[] | undefined): P
   const declared: DeclaredCapability = {
     kind: "generation",
     generation: { context: { window: WINDOW }, ...(input === undefined ? {} : { input: [...input] }) },
-    features: { detectServer: false },
+    server: { detectServer: false },
   };
   const connection = await h.root.services.connection.create({
     principal: h.owner,

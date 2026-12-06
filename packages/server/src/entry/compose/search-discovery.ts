@@ -116,6 +116,7 @@ export interface SearchDiscoveryComposeDeps {
    *  projection of the generation funnel. `connection` composes BEFORE this seam at the keystone, so it is a
    *  plain dep, not a forward-ref. */
   readonly resolveChatCapability: PresetAssemblyContext["resolveChatCapability"];
+  readonly resolvePresetCarriage: PresetAssemblyContext["resolvePresetCarriage"];
   readonly importPresetScripts: PresetAssemblyContext["importPresetScripts"];
   readonly planPresetScripts: PresetAssemblyContext["planPresetScripts"];
   readonly listPresetScriptKeys: PresetAssemblyContext["listPresetScriptKeys"];
@@ -274,6 +275,7 @@ export function buildSearchDiscovery(deps: SearchDiscoveryComposeDeps): SearchDi
     audit,
     emitUserEvent: deps.emitUserEvent,
     resolveChatCapability: deps.resolveChatCapability,
+    resolvePresetCarriage: deps.resolvePresetCarriage,
     importPresetScripts: deps.importPresetScripts,
     planPresetScripts: deps.planPresetScripts,
     listPresetScriptKeys: deps.listPresetScriptKeys,

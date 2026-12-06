@@ -1,6 +1,7 @@
 // @subject packages/client/src/features/chat/components/message-metadata-row.tsx
-// A reply's provider response id is the handle a vendor support ticket asks for. It shows in the metadata row under the
-// message-id toggle with a control that copies it, and a row the provider never answered shows none. The reply comes from
+// A reply's provider response id and request id are the handles a vendor support ticket asks for. They show in the
+// metadata row under the message-id toggle, each with a control that copies it, and a row the provider never answered
+// shows neither. The reply comes from
 // a real turn over the Anthropic Messages wire; only the provider's reply is scripted.
 
 import { builtinProvider, modelIdSchema } from "@orb/contracts/inference";
@@ -20,12 +21,18 @@ import {
 import { anthropicTextReply } from "@orb/testkit/node/helpers";
 import { copyActionName } from "@orb/ui/lib";
 import type { Page } from "@playwright/test";
-import { MESSAGE_RESPONSE_ID_COPY_SUBJECT, MESSAGE_RESPONSE_ID_FIELD_NAME } from "#client/features/chat/lib/message-readout-names.ts";
+import {
+  MESSAGE_REQUEST_ID_COPY_SUBJECT,
+  MESSAGE_RESPONSE_ID_COPY_SUBJECT,
+  MESSAGE_RESPONSE_ID_FIELD_NAME,
+} from "#client/features/chat/lib/message-readout-names.ts";
 import type { RoomTranscriptStory } from "./_message-reasoning-and-move-stories.tsx";
 
 const STORY = "tests/client/features/chat/components/_message-reasoning-and-move-stories/RoomTranscriptStory";
 const MODEL = modelIdSchema.parse("claude-opus-5");
 const RESPONSE_SLOT = '[data-slot="message-metadata-response-id"]';
+const REQUEST_SLOT = '[data-slot="message-metadata-request-id"]';
+const REQUEST_ID = "req_011CVz1";
 const PROCEDURES = [
   ...SETTINGS_VIEWER_PROCEDURES,
   "settings.getUserSettings",
@@ -68,7 +75,13 @@ async function repliedRoom(
       promptConfig: makePromptConfig({ params: { effort: "low" } }),
       memoryEnabled: false,
       server: { secretBoxKey: SECRET_BOX_TEST_KEY, networkExecution: { resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) } },
-      providerFetch: (input, init) => provider.execute(new Request(input, init)),
+      // Only the provider's response headers are added: the request id the Messages API names in `request-id`.
+      providerFetch: async (input, init) => {
+        const reply = await provider.execute(new Request(input, init));
+        const headers = new Headers(reply.headers);
+        headers.set("request-id", REQUEST_ID);
+        return new Response(reply.body, { status: reply.status, headers });
+      },
     }),
   );
   const credential = await h.root.services.credentials.add({ principal: h.owner, provider: "anthropic", key: "controlled-corpus-key" });
@@ -110,6 +123,23 @@ test("a reply shows its provider response id under the message-id toggle, and th
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(room.responseId);
 });
 
+test("a reply shows its provider request id beside the response id, and the control beside it copies exactly that id", async ({ mount, page }) => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await using room = await repliedRoom(page, { showMessageId: true });
+  await mount<typeof RoomTranscriptStory>(STORY, {
+    chatId: room.chatId,
+    width: 960,
+    height: 900,
+    appearance: appearanceSettingsSchema.parse({ showMessageId: true }),
+    startTurnLabel: "Start a turn",
+  });
+  const row = page.locator(`[data-message-id="${room.replyId}"]`);
+  await expect(row.locator(REQUEST_SLOT)).toContainText(REQUEST_ID);
+  await row.getByRole("button", { name: copyActionName(MESSAGE_REQUEST_ID_COPY_SUBJECT), exact: true }).click();
+  await expect(row.locator('[data-slot="copy-button-status"]')).toHaveAttribute("data-outcome", "copied");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(REQUEST_ID);
+});
+
 test("with the message-id toggle off the reply shows no response id", async ({ mount, page }) => {
   await using room = await repliedRoom(page, { showMessageId: false });
   await mount<typeof RoomTranscriptStory>(STORY, {
@@ -122,6 +152,7 @@ test("with the message-id toggle off the reply shows no response id", async ({ m
   const row = page.locator(`[data-message-id="${room.replyId}"]`);
   await expect(row).toBeVisible();
   await expect(row.locator(RESPONSE_SLOT)).toHaveCount(0);
+  await expect(row.locator(REQUEST_SLOT)).toHaveCount(0);
 });
 
 // The narrowest real production width: the id plus its control is wider than this row.

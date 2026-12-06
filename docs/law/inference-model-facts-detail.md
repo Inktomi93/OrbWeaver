@@ -288,8 +288,11 @@ only the server builds a request.
   stored-row read keeps each level's own leaves, an empty level is absent, and the boot rehash writes
   the canonical row, whose hash equals the one activation computes from the manifest. Rollback is the
   previous definition hash, which the old code accepts.
-- **`user_connections.declared`** (`DeclaredCapability`) and `prompt_cache` keep their shapes; new
-  leaves are additive. No user row is rewritten for the record.
+- **`user_connections.declared`** (`DeclaredCapability`) holds the server's own features in `server`
+  and each route's own statements in `routes`: features, a capability patch, `extras` and the
+  request-body pair, keyed by `DeclaredRouteKey`. A connection's old facts held on every route it
+  offers, so the migration copies them to an entry for every route key of its row and drops the
+  `extras` column. `prompt_cache` keeps its shape. No row is rewritten for the record.
 - **Embedding identity.** `connection.model` is in `EMBED_SPACE_FIELDS`; the model key may not change
   the string that enters `connectionFingerprint`, `embedSpaceOf` or the space tag. The re-derive in
   flight is 4655's; nothing here may cause a second one.

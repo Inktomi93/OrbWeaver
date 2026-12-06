@@ -75,7 +75,7 @@ async function rerankOn(subject: Engine): Promise<ProviderError | null> {
     declared: declaredCapabilitySchema.parse({
       kind: "rerank",
       rerank: { maxInputTokens: 8192, input: ["text"], instructionAware: false },
-      features: { detectServer: false, sleep: { isSleepingPath: ASLEEP_PATH, wakePath: WAKE_PATH } },
+      server: { detectServer: false, sleep: { isSleepingPath: ASLEEP_PATH, wakePath: WAKE_PATH } },
     }),
   });
   const settled = await settledProviderError(() =>

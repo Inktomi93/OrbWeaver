@@ -67,7 +67,7 @@ test("an encoder row whose kind drifted after it was bound reads as no space, no
     baseUrl: "http://127.0.0.1:9999/v1",
     model: "drift-encoder",
     allowBackground: true,
-    declared: { kind: "embedding", embedding: { dims: 3 }, features: { detectServer: false } },
+    declared: { kind: "embedding", embedding: { dims: 3 }, server: { detectServer: false } },
   });
   await caller.connection.setBinding({ task: "embed", connectionId: encoder.id });
   // The declaration is re-read on every resolve, so a later edit can leave the bound row unable to serve the task.

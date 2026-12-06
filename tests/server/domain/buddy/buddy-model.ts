@@ -17,7 +17,7 @@ export async function buddyModel(caller: Caller, window = 32_000): Promise<UserC
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window }, tools: { parallel: false } },
-      features: { detectServer: false },
+      server: { detectServer: false },
     },
   });
   return connection.id;

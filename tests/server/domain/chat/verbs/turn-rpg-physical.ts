@@ -21,7 +21,7 @@ export async function createToolsConnection(h: ChatRoot): ReturnType<ChatRoot["r
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: true, silencesProse: false } },
-      features: { detectServer: false },
+      server: { detectServer: false },
     },
   });
 }

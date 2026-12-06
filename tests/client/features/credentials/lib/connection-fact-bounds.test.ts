@@ -3,22 +3,22 @@
 // server would answer with a failure never reaches Save. Each case reads the row the editor draws, builds the patch the
 // editor would send for a typed value, and compares the row's refusal with the schema's verdict.
 
-import type { DeclaredKeys, FactRow } from "@orb/client/lib";
+import type { DeclaredKeys, FactRow, RouteDeclared } from "@orb/client/lib";
 import { factRowId } from "@orb/client/lib";
-import type { Capability, DeclaredCapability, EndpointFeatures } from "@orb/contracts/inference";
+import type { Capability, EndpointFeatures } from "@orb/contracts/inference";
 import {
   declaredCapabilitySchema,
   EMBEDDING_FLOOR,
-  providerIdSchema,
+  OWN_SERVER_FEATURES,
   RERANK_FLOOR,
   RERANK_MIN_WINDOW_TOKENS,
   SUMMARIZE_CONCURRENCY_MAX,
-  VLLM_PROVIDER_ID,
 } from "@orb/contracts/inference";
 import { makeCapabilityFacts } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { capabilityFactRows } from "#client/features/credentials/lib/connection-capability-fact-model.ts";
 import { boundRefusal, parseFactValue, quirkFactRows, withDeclaredOverride } from "#client/features/credentials/lib/connection-fact-model.ts";
+import { declaredFromRouteView } from "#client/features/credentials/lib/connection-route-scope.ts";
 
 const EMBEDDING: Capability = { kind: "embedding", embedding: EMBEDDING_FLOOR };
 const RERANK: Capability = { kind: "rerank", rerank: RERANK_FLOOR };
@@ -42,15 +42,18 @@ function rowAt(rows: readonly FactRow[], keys: DeclaredKeys): FactRow {
 const capabilityRows = (capability: Capability): readonly FactRow[] =>
   capabilityFactRows({ capability, facts: makeCapabilityFacts(capability), baseline: capability }, null, undefined);
 const quirkRows = (): readonly FactRow[] =>
-  quirkFactRows({ layers: [STATED_QUIRKS], label: "Provider", servedAs: providerIdSchema.parse(VLLM_PROVIDER_ID), ownServer: true }, undefined);
+  quirkFactRows({ layers: [STATED_QUIRKS], label: "Provider", ownServerFeatures: OWN_SERVER_FEATURES, ownServer: true }, undefined);
 
 // The batch pair parses only whole, so the pair's other half rides under the typed one, as it does where a row already declares both.
-const WHOLE_BATCH: DeclaredCapability = { features: { embedBatch: STATED_QUIRKS.embedBatch } };
+const WHOLE_BATCH: RouteDeclared = { features: { embedBatch: STATED_QUIRKS.embedBatch } };
+
+/** The route the editor writes a route fact for: vLLM's chat route. */
+const CHAT_ROUTE = { wire: "openai-compat", api: "chat-completions", path: null } as const;
 
 /** What the server's own declared schema says about the patch the editor would send for this typed value. */
 function schemaAccepts(row: FactRow, raw: string): boolean {
   const patch = withDeclaredOverride(WHOLE_BATCH, row, parseFactValue(row.edit, raw));
-  return declaredCapabilitySchema.safeParse(patch satisfies DeclaredCapability).success;
+  return declaredCapabilitySchema.safeParse(declaredFromRouteView(null, CHAT_ROUTE, patch)).success;
 }
 
 // Whole, fractional, zero, negative and fine values: every number leaf takes a verdict from each.

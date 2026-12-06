@@ -63,7 +63,10 @@ async function hostedSubject(
     declared: {
       kind: "generation",
       generation: { context: { window: 32_000 }, output: { modalities: ["text", "image"] } },
-      features: { images: "images-api" },
+      routes: [
+        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { images: "images-api" } },
+        { route: { wire: "openai-compat", api: null, path: null }, features: { images: "images-api" } },
+      ],
     },
   });
   await root.services.connection.setBinding({ principal, task: "summarize", connectionId: connection.id });

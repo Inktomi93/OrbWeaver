@@ -107,7 +107,7 @@ async function imageSearch(search: ImageSearchCase): Promise<ImageSearchWire & {
     declared: declaredCapabilitySchema.parse({
       kind: "rerank",
       rerank: { maxInputTokens: 8192, input: ["text"], instructionAware: false },
-      features: { detectServer: false, rerankPath: "/rerank" },
+      server: { detectServer: false, rerankPath: "/rerank" },
     }),
   });
   await root.services.connection.setBinding({ principal, task: "rerank", connectionId: reranker.id });
@@ -118,7 +118,7 @@ async function imageSearch(search: ImageSearchCase): Promise<ImageSearchWire & {
       declared: {
         kind: "embedding",
         embedding: { dims: CORPUS_EMBEDDING_VECTOR.length, maxInputTokens: 8192, input: ["text", "image"], instructionAware },
-        features: { detectServer: false },
+        server: { detectServer: false },
       },
     },
   });

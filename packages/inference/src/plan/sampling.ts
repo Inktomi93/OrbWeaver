@@ -10,7 +10,7 @@
 
 import type { AdjustedKnob } from "@orb/contracts/chat";
 import { ADJUSTED_KNOBS } from "@orb/contracts/chat";
-import type { EndpointFeatures, ResolvedWarning, SamplerCarriage, SamplerKnob, SamplerStage } from "@orb/contracts/inference";
+import type { EndpointFeatures, ResolvedWarning, SamplerCarriage, SamplerKnob, SamplerStage, SamplingTrait } from "@orb/contracts/inference";
 import {
   ANTISLOP_FIELDS,
   BODY_SAMPLER_KNOBS,
@@ -20,7 +20,7 @@ import {
   SAMPLER_ORDER_TOKENS,
 } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
-import type { Candidates, KnobCarriage, SamplingTrait } from "../contract/compose.ts";
+import type { Candidates, KnobCarriage } from "../contract/compose.ts";
 import type { ResolvedSampling } from "../contract/resolve.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import type { SamplerFeatures, SamplerOptionSet, SamplingPlan } from "../contract/sampling.ts";

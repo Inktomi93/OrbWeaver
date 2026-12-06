@@ -155,7 +155,6 @@ export async function seedLocalLightConnections(input: DbAssemblyInput<LocalLigh
         seedModel: modelIdSchema.parse(seed.model),
         api: "auto" as const,
         declared: null,
-        extras: null,
         transport: null,
         // The seed model is a member of the built-in catalog by construction.
         modelCheck: "listed" as const,

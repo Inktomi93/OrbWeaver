@@ -22,7 +22,7 @@ async function bindProxy(h: ChatRoot, declaredCap: number | null): Promise<{ rea
     label: "Proxy",
     declared: {
       kind: "generation",
-      features: { detectServer: false },
+      server: { detectServer: false },
       ...(declaredCap === null ? {} : { generation: { output: { maxTokens: { min: 1, max: declaredCap } } } }),
     },
   });

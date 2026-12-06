@@ -31,7 +31,7 @@ await test("actual composed world-info matcher", async () => {
       model: "watchdog-model",
       credentialId: null,
       baseUrl: "http://127.0.0.1:9999/v1",
-      declared: { kind: "generation", generation: { context: { window: 32_000 } }, features: { detectServer: false } },
+      declared: { kind: "generation", generation: { context: { window: 32_000 } }, server: { detectServer: false } },
     });
     await caller.connection.setBinding({ task: "chat", connectionId: connection.id });
     const card = await caller.character.create({

@@ -21,7 +21,7 @@ function generationOf(capability: Capability): Extract<Capability, { readonly ki
 
 test("a declared fact a dated measurement also states is a warning naming the fact by its keys", () => {
   const measured = capabilityOverrideSchema.parse({ generation: { sampling: {} } });
-  const declared = { generation: { sampling: { temperature: { min: 0, max: 1 } }, context: { window: WINDOW } } };
+  const declared = [{ generation: { sampling: { temperature: { min: 0, max: 1 } }, context: { window: WINDOW } } }];
   const { warnings } = synthesizeCapability("generation", { measured: [measured], declared, catalogRead: false });
   expect(warnings).toEqual([
     { code: WARNING_CODE.declaredOverridesMeasured, leaf: ["sampling"], message: "declared sampling overrides a dated measurement on this model" },
@@ -31,7 +31,7 @@ test("a declared fact a dated measurement also states is a warning naming the fa
 });
 
 test("the overlap is leaf by leaf: a declared window beside a measured input cap overrides nothing", () => {
-  const declared = { generation: { context: { window: WINDOW } } };
+  const declared = [{ generation: { context: { window: WINDOW } } }];
   const inputCap = capabilityOverrideSchema.parse({ generation: { context: { maxInputTokens: 1000 } } });
   expect(synthesizeCapability("generation", { measured: [inputCap], declared, catalogRead: false }).warnings).toEqual([]);
   // The same block key with the same leaf measured is the override, named by the leaf's keys.
@@ -97,7 +97,7 @@ test("a guessed output cap derives no input cap", () => {
 
 test("an embedder folds each tier over the floor, and a stated width is no guess", () => {
   const curated = capabilityOverrideSchema.parse({ embedding: { dims: 1536, maxInputTokens: 8191 } });
-  const declared = { embedding: { dims: 512 } };
+  const declared = [{ embedding: { dims: 512 } }];
   const { record } = synthesizeCapability("embedding", { curated: [curated], declared, catalogRead: false });
   expect(valuesOf(record)).toStrictEqual({ kind: "embedding", embedding: { ...EMBEDDING_FLOOR, dims: 512, maxInputTokens: 8191 } });
   if (record.kind !== "embedding") {

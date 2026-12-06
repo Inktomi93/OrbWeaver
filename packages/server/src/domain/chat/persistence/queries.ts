@@ -37,6 +37,7 @@ import {
   NO_HANDOFF_OFFER,
   NO_HISTORY_FLOOR,
   parseVariantMetadata,
+  requestIdsSchema,
   sentPromptSchema,
   standaloneVariableDeltasSchema,
   storedMacroSliceSchema,
@@ -173,6 +174,7 @@ const messageViewSelection = {
   genFinishedAt: messageVariants.genFinishedAt,
   hasGeneratedVariant: sql<number>`exists(select 1 from ${messageVariants} where ${messageVariants.messageId} = ${messages.id} and (${messageVariants.genStartedAt} is not null or ${messageVariants.genFinishedAt} is not null))`,
   generationId: messageVariants.generationId,
+  requestIds: messageVariants.requestIds,
   connectionId: messageVariants.connectionId,
   connectionAttributionProvenance: messageVariants.connectionAttributionProvenance,
   // Raw JSON blob — parsed at the read seam by `toMessageView` (never the drizzle `$type` cast).
@@ -248,6 +250,7 @@ function toMessageView(
     // An unrecorded row written before costs carried their reason reads as `unstated`, never as no reason.
     unpricedReason: unpricedReasonOf(costUsageOf(view.costUsd, view.costProvenance, costDetailsSchema.nullable().catch(null).parse(costDetails)).costDetails),
     toolCalls: activeToolCalls(row.toolCalls, metadata, row.content),
+    requestIds: requestIdsSchema.nullable().catch(null).parse(view.requestIds),
   };
 }
 

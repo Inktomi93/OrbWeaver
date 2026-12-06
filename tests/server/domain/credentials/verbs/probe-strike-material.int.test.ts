@@ -94,7 +94,7 @@ async function checkedConnection(stack: AsyncDisposableStack, wire: Wire, answer
     credentialId: saved.id,
     baseUrl: wire.baseUrl,
     model: wire.model,
-    declared: { kind: "embedding", embedding: { dims: 3 }, features: { detectServer: false } },
+    declared: { kind: "embedding", embedding: { dims: 3 }, server: { detectServer: false } },
   });
   const check = (): Promise<CredentialHealth> => root.services.connection.probe({ signal: new AbortController().signal, principal, connectionId: row.id });
   expect(await check()).toMatchObject({ status: "ok" });

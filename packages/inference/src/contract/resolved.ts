@@ -19,19 +19,21 @@ import type {
   ProviderDef,
   ResolvedConnectionView,
   ResolvedRouteFeatures,
+  RouteBodyTransport,
   Task,
 } from "@orb/contracts/inference";
 import { requireGenerationRead, windowForPreset } from "@orb/contracts/inference";
+import type { UserIntent } from "@orb/contracts/preset";
+import { statedOnRoutes } from "@orb/contracts/preset";
 import type { ModelId, UserId } from "@orb/kit/ids";
 import type { JsonObject } from "@orb/kit/json";
 import { ProviderError } from "./errors.ts";
 
-/** A custom endpoint's REQUEST/RESPONSE transforms (the `custom_openai` metadata, carried on the connection):
- *  headers on the request, a strip/keep list applied AFTER `extras` as the endpoint's final word, a dot-path map
- *  that reshapes a non-OpenAI reply into one the shared stream reducer can read. Shown only on `auth: endpoint`
- *  rows. */
+/** A custom endpoint's REQUEST/RESPONSE transforms on the resolved route: the connection's headers and its dot-path map
+ *  that reshapes a non-OpenAI reply into one the shared stream reducer can read, beside the route entry's body pair, a
+ *  set/strip applied AFTER `extras` as the endpoint's final word. Shown only on `auth: endpoint` rows. */
 export type ConnectionTransport = {
-  readonly [K in keyof ConnectionTransportDoc]: Readonly<ConnectionTransportDoc[K]>;
+  readonly [K in keyof (ConnectionTransportDoc & RouteBodyTransport)]: Readonly<(ConnectionTransportDoc & RouteBodyTransport)[K]>;
 };
 
 /** Dot-paths into a raw reply that override the OpenAI-compatible defaults (a numeric segment indexes an
@@ -53,8 +55,8 @@ export interface Resolved<T extends Task = Task> extends ResolvedConnectionView 
   readonly baseUrl: string | null;
   /** The route's folded features (`foldRouteFeatures`): every planner-read feature carries a value. */
   readonly features: ResolvedRouteFeatures;
-  /** The connection's extra BODY fields. On the openai-compatible transport every key but a belt-owned one
-   *  merges over the computed body (the user's body wins); the hosted wires read their allowlisted keys. */
+  /** The extra BODY fields the connection states for this route. On the openai-compatible transport every key but a
+   *  belt-owned one merges over the computed body (the user's body wins); the hosted wires read their allowlisted keys. */
   readonly extras: Readonly<JsonObject> | null;
   readonly transport: ConnectionTransport | null;
   readonly allowBackground: boolean;
@@ -85,11 +87,25 @@ export interface Resolved<T extends Task = Task> extends ResolvedConnectionView 
   readonly unpinnedRoutes?: UnpinnedRoutes | undefined;
 }
 
-/** What differs between the routes one connection offers: the route the turn is addressed by and every fact the
- *  fold read through it. Everything else on {@link Resolved} is the row's, the same on every route. */
+/** What differs between the routes one connection offers: the route the turn is addressed by, every fact the fold read
+ *  through it and the body the connection sends there. Everything else on {@link Resolved} is the row's, the same on
+ *  every route. */
 export type OfferedRoute = Pick<
   Resolved,
-  "wire" | "dialect" | "api" | "route" | "baseUrl" | "model" | "factsModel" | "features" | "capability" | "facts" | "requirement" | "promptCache"
+  | "wire"
+  | "dialect"
+  | "api"
+  | "route"
+  | "baseUrl"
+  | "model"
+  | "factsModel"
+  | "features"
+  | "capability"
+  | "facts"
+  | "requirement"
+  | "promptCache"
+  | "extras"
+  | "transport"
 >;
 
 /** Two or more routes: one route is no choice, so the type cannot carry it. */
@@ -101,6 +117,25 @@ export type UnpinnedRoutes = readonly [OfferedRoute, ...OfferedRoute[]];
 /** The connection addressed by one of its offered routes. */
 export function onRoute<T extends Task>(connection: Resolved<T>, route: OfferedRoute): Resolved<T> {
   return { ...connection, ...route };
+}
+
+/** The connection on each route it offers, the addressed one first: every offered route in row order, or the one route
+ *  it has. */
+export function routesOf<T extends Task>(connection: Resolved<T>): readonly [Resolved<T>, ...Resolved<T>[]] {
+  const { routes } = connection;
+  if (routes === undefined) {
+    return [connection];
+  }
+  const [first, ...rest] = routes;
+  return [onRoute(connection, first), ...rest.map((route) => onRoute(connection, route))];
+}
+
+/** The params a turn on `connection` carries: `intent` minus every value no offered route's model takes (D68). The
+ *  selector weighs the rest per route, and the route the turn is sent on drops what its model does not take, with a
+ *  warning. */
+export function statedOnConnection(intent: UserIntent, connection: Resolved): UserIntent {
+  const [first, ...rest] = routesOf(connection);
+  return statedOnRoutes(intent, [generationOf(first), ...rest.map((route) => generationOf(route))]);
 }
 
 /** The GENERATION half of a chat-shaped resolve. The resolver only hands a chat/summarize/structured task a

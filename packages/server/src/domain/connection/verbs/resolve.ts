@@ -1,4 +1,4 @@
-// verbs: resolve · availability · resolveChatCapability · capabilities — THIN DELEGATIONS to the runtime
+// verbs: resolve · availability · resolveChatCapability · resolvePresetCarriage · capabilities — THIN DELEGATIONS to the runtime
 // (inference program §3.3: "connection is the domain door; resolution executes in `@orb/inference`"). The one
 // thing decided here is the PROJECTION: `resolveChatCapability` hands back the credential-free
 // `ResolvedConnectionView`, never the `Resolved` a backend consumes.
@@ -6,7 +6,7 @@
 import type { CapabilityExplanation, CapabilityTarget, ResolveChatCapabilityParams, ResolvedConnectionView, TokenizeResult } from "@orb/contracts/inference";
 import { requireGenerationRead } from "@orb/contracts/inference";
 import type { ResolveOutcome } from "@orb/inference";
-import { cachePolicyContextOf, NoConnectionError, resolveCachePolicy, responseReplaySupportedFor } from "@orb/inference";
+import { cachePolicyContextOf, NoConnectionError, presetCarriageOf, resolveCachePolicy, responseReplaySupportedFor } from "@orb/inference";
 import { ConnectionNotFoundError, RoleModelUnsetError } from "../contract/errors.ts";
 import type { TokenizeWordsParams } from "../contract/params.ts";
 import type { ConnectionCapabilityView } from "../contract/results.ts";
@@ -67,6 +67,14 @@ export function createResolveChatCacheContext(ctx: ConnectionContext): Connectio
   };
 }
 
+/** What a preset's controls can do on the targeted connection: the turn's own planners asked on every offered route. */
+export function createResolvePresetCarriage(ctx: ConnectionContext): ConnectionService["resolvePresetCarriage"] {
+  return async (params) => {
+    const resolved = await resolveChatTarget(ctx, params);
+    return presetCarriageOf(resolved, params.params, cachePolicyContextOf(resolved, responseReplaySupportedFor(resolved)));
+  };
+}
+
 /** What each word tokenizes to on the targeted connection's server (the logit-bias editor's live display),
  *  through the runtime's cache. Only the token ids and pieces cross; never the credential. */
 export function createTokenizeWords(ctx: ConnectionContext): ConnectionService["tokenizeWords"] {
@@ -104,9 +112,11 @@ export function createCapabilities(ctx: ConnectionContext): ConnectionService["c
       warnings: read.warnings,
       capability: read.capability,
       facts: read.facts,
+      route: read.route,
       baseline: read.baseline,
       tasks: read.tasks,
       ...(read.detectedProviderId === undefined ? {} : { detectedProviderId: read.detectedProviderId }),
+      ownServerFeatures: read.ownServerFeatures,
     };
   };
 }

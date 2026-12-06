@@ -79,7 +79,7 @@ test("a model bound for chat draws no no-model state, and the sampling knobs ren
     baseUrl: "http://127.0.0.1:8080/v1",
     model: "witness-model",
     label: "Witness server",
-    declared: { kind: "generation", features: { detectServer: false } },
+    declared: { kind: "generation", server: { detectServer: false } },
   });
   await caller.connection.setBinding({ task: "chat", connectionId: connection.id });
   const preset = await caller.preset.create({ name: "Has a model", kind: "generation" });

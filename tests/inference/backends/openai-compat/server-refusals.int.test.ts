@@ -83,7 +83,7 @@ test.for([
     {
       script: { deltas: ["Hi"], stop: "stop", tokensIn: 3, tokensOut: 1 },
       providerId,
-      declared: { kind: "generation", features: { antislop: true } },
+      declared: { kind: "generation", routes: [{ route: { wire: "openai-compat", api, path: null }, features: { antislop: true } }] },
       ...(providerId === "vllm" ? { refusals: [(): Response => Response.json({ ["is_sleeping"]: false })] } : {}),
     },
   );

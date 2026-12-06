@@ -24,7 +24,7 @@ async function generationOf(root: ServerTestHarness, providerId: ProviderId, bas
     credentialId: null,
     baseUrl,
     model: MODEL,
-    declared: { kind: "generation", features: { detectServer: false } },
+    declared: { kind: "generation", server: { detectServer: false } },
   });
   const { capability } = await root.services.connection.capabilities({
     reach: "full",

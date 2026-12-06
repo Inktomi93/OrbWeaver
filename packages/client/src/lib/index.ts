@@ -76,6 +76,7 @@ export type {
   DrillBack,
 } from "./collection-contracts.ts";
 export { COLLECTION_LARGE_GROUP } from "./collection-contracts.ts";
+export { AXIS_REFUSAL_WORDS, COMPOSE_AXIS_LABELS, CONFLICT_ROW_WORDS } from "./compose-axis-words.ts";
 export type { ConfigQueryToken, ParsedConfigQuery } from "./config-search-tokens.ts";
 export {
   applyConfigToken,
@@ -219,7 +220,7 @@ export { AppErrorBoundary } from "./error-boundary.tsx";
 export { ESTIMATE_MARK, estimateLabel, markEstimate } from "./estimate-mark.ts";
 export { numberEdit } from "./fact-bounds.ts";
 export { grouped, tokens } from "./fact-format.ts";
-export type { BooleanLabels, DeclaredKeys, FactChoice, FactGroup, FactLeaf, FactRow, FactSibling } from "./fact-types.ts";
+export type { BooleanLabels, DeclaredKeys, FactChoice, FactGroup, FactLeaf, FactRow, FactSibling, RouteDeclared } from "./fact-types.ts";
 export { FACT_GROUPS, factGroupId, factRowId } from "./fact-types.ts";
 export { filteredCensus } from "./filtered-census.ts";
 export { fireOutcomeView } from "./fire-outcome-copy.ts";

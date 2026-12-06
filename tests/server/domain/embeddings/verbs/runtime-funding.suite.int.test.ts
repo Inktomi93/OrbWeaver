@@ -31,7 +31,7 @@ test("a pinned encoder rechecks authority without changing its admitted model or
   const beforeMove = fundingProvider.requestBodies.length;
   await ownerCaller.connection.update({
     connectionId: captured.connectionId,
-    patch: { model: REPOINTED_MODEL, declared: { kind: "embedding", embedding: { dims: 7, input: ["text"] }, features: { detectServer: false } } },
+    patch: { model: REPOINTED_MODEL, declared: { kind: "embedding", embedding: { dims: 7, input: ["text"] }, server: { detectServer: false } } },
   });
   await harness.settleBackground();
   const moveBodies = fundingProvider.requestBodies.slice(beforeMove);

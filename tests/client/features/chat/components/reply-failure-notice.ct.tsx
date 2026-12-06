@@ -140,7 +140,7 @@ async function failingRoom(root: Harness): Promise<{ readonly host: Caller; read
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,
-    declared: { kind: "generation", generation: { input: ["text"], context: { window: 32_000 } }, features: { detectServer: false } },
+    declared: { kind: "generation", generation: { input: ["text"], context: { window: 32_000 } }, server: { detectServer: false } },
   });
   await host.connection.setBinding({ task: "chat", connectionId: connection.id });
   for (const chat of (await host.chat.listChats({ limit: 100 })).items) {
@@ -554,7 +554,7 @@ async function uncomposableChat(root: Harness, pinned: boolean): Promise<UserCon
         model: "gpt-6-sol",
         api: PINNED_API,
         label: "Pinned",
-        declared: { kind: "generation", features: { detectServer: false } },
+        declared: { kind: "generation", server: { detectServer: false } },
       })
     : await host.connection.create({
         providerId: "custom-openai",
@@ -564,7 +564,7 @@ async function uncomposableChat(root: Harness, pinned: boolean): Promise<UserCon
         label: "Own server",
         declared: {
           kind: "generation",
-          features: { detectServer: false },
+          server: { detectServer: false },
           generation: {
             input: ["text"],
             context: { window: 32_000 },

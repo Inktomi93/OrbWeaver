@@ -3,7 +3,7 @@
 // way the server's diagnostic dispatch does, so the pane never offers a check whose only answer is a refusal.
 
 import type { AgentSdkAuth, ProviderDef } from "@orb/contracts/inference";
-import { isAgentSdkAuth, providerWire, serverFeaturesOf } from "@orb/contracts/inference";
+import { isAgentSdkAuth, providerWire, serverFeaturesOf, WIRE_DEFS } from "@orb/contracts/inference";
 import type { AccountCredits, VerifyAuthResult } from "@orb/contracts/providers";
 import { FIRST_PARTY_API_PROVIDER, isExpectedKeySource } from "@orb/contracts/providers";
 import { formatUsd } from "@orb/kit/strings";
@@ -17,7 +17,7 @@ export function servesAccountCredits(provider: ProviderDef): boolean {
 /** The sign-in a row's check confirms, or null for a row with none: the check is a one-word turn only the agent-sdk
  *  backend implements (`verifyAuth`), and that backend refuses every other sign-in before it spawns (D372). */
 export function signInAuthOf(provider: ProviderDef): AgentSdkAuth | null {
-  return providerWire(provider) === "agent-sdk" && isAgentSdkAuth(provider.auth) ? provider.auth : null;
+  return WIRE_DEFS[providerWire(provider)].verifiesSignIn && isAgentSdkAuth(provider.auth) ? provider.auth : null;
 }
 
 /** `$4.20 left · $5.80 used of $10.00` — what is left leads, because that is the number a user acts on. */

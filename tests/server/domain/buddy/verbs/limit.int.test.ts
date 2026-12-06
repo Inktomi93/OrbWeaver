@@ -119,7 +119,15 @@ async function limitUser(root: ServerTestHarness, hosted?: Hosted, pricing?: Tok
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: false } },
-      features: { detectServer: false, ...(pricing === undefined ? {} : { pricing }) },
+      server: { detectServer: false },
+      ...(pricing === undefined
+        ? {}
+        : {
+            routes: [
+              { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { pricing } },
+              { route: { wire: "openai-compat", api: null, path: null }, features: { pricing } },
+            ],
+          }),
     },
   });
   await caller.connection.setBinding({ task: BUDDY_TASK, connectionId: connection.id });

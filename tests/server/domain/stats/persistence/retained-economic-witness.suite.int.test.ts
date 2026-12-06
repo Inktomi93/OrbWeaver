@@ -92,7 +92,7 @@ for (const [operation, unselected] of [
       declared: {
         kind: "generation",
         generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: true, silencesProse: false, requiredChoice: true } },
-        features: { detectServer: false },
+        server: { detectServer: false },
       },
     });
     await caller.connection.setBinding({ task: "chat", connectionId: connection.id });
