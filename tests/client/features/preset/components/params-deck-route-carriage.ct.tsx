@@ -12,8 +12,7 @@ import { expect, test } from "@orb/testkit/ct-corpus";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { Page, PlaywrightTestArgs } from "@playwright/test";
-import { knobLabel } from "#client/features/preset/lib/effective-knobs.ts";
-import { PRESET_EDITOR_VIEW_LABELS } from "#client/features/preset/lib/preset-names.ts";
+import { PRESET_EDITOR_VIEW_LABELS, PRESET_EFFORT_LABEL, PRESET_REASONING_SEED_LABEL } from "#client/features/preset/lib/preset-names.ts";
 import type { PresetActionGroupsStory } from "./_preset-action-groups-stories.tsx";
 
 const STORY = "tests/client/features/preset/components/_preset-action-groups-stories/PresetActionGroupsStory";
@@ -30,8 +29,8 @@ const PROCEDURES = [
 const WIDTH = 1280;
 const MIN_P = `${ADJUSTED_KNOB_NAMES.minP.label} value`;
 const TEMPERATURE = `${ADJUSTED_KNOB_NAMES.temperature.label} value`;
-const SEED = "Seeded reasoning";
-const EFFORT = knobLabel("effort");
+const SEED = PRESET_REASONING_SEED_LABEL;
+const EFFORT = PRESET_EFFORT_LABEL;
 /** The samplers both models below state; only the protocol between them differs. */
 const SAMPLING = { temperature: { min: 0, max: 2 }, minP: { min: 0, max: 1 } };
 

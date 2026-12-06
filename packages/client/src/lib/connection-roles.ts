@@ -182,8 +182,8 @@ const ZERO_WIDTH_SPACE = String.fromCodePoint(ZERO_WIDTH_SPACE_CODE_POINT);
 const BOUND_SEPARATOR = `${NO_BREAK_SPACE}${CONNECTION_LABEL_SEPARATOR.trimStart()}`;
 
 /** A connection row's one-line identity, the one label Model roles' picker, readout and repair all show:
- *  `<label> · <model name>` when the label was not auto-minted from the model. The model reads by its display name,
- *  the id's last path segment, never its repository path (`jinaai/jina-clip-v2` reads `jina-clip-v2`).
+ *  `<label> · <model name>` when the label was not auto-minted from the model. The model reads by its display name
+ *  ({@link modelDisplayName}), never its repository path (`jinaai/jina-clip-v2` reads `jina-clip-v2`).
  *
  *  The text is for reading, not storing: the separator's dot is bound to the provider before it, and a slash is a
  *  zero-width place to break, because the browser offers none after one and would split a model id inside a name.

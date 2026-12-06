@@ -1,16 +1,17 @@
 // `presetCarriageOf` — what a preset's controls can do on a connection, for the preset screen. Each offered route runs
 // `presetAxesOf`, the same planners and conflict rows a sent turn runs, and each control is carried on a route when the
 // route's folded capability states it, the axis that carries it is not refused there, and, for a sampler, the route's
-// sampling plan spells it. A control is carried on the connection when any offered route carries it, because the selector
-// sends a turn to the first route in row order that composes it; its offer is that route's. A control no route carries
+// sampling plan spells it. Each route composes the params a turn on the connection carries (`statedOnConnection`). A
+// control is carried on the connection when any offered route carries it, because the selector sends a turn to the
+// first route in row order that carries all it states (`carriesWhole`); its offer is that route's. A control no route carries
 // is refused with the addressed route's cause, and the screen omits it (D68).
 
 import type { AxesCarriage, AxisCarriage, CachePolicyContext, ComposeAxis, SamplerKnob } from "@orb/contracts/inference";
 import type { CapabilityKnob, ControlCarriage, PresetCarriage, UserIntent } from "@orb/contracts/preset";
-import { byCapabilityKnob, carrierOf, controlOfferOf, isSamplerControl, statedIntent, statesKnob } from "@orb/contracts/preset";
+import { byCapabilityKnob, carrierOf, controlOfferOf, isSamplerControl, statesKnob } from "@orb/contracts/preset";
 import type { AxisReport, PresetAxesReport } from "../contract/compose.ts";
 import type { Resolved } from "../contract/resolved.ts";
-import { onRoute } from "../contract/resolved.ts";
+import { routesOf, statedOnConnection } from "../contract/resolved.ts";
 import { presetAxesOf } from "./compose.ts";
 import { knobCarriageOf } from "./sampling.ts";
 
@@ -71,40 +72,20 @@ function controlOnRoute(knob: CapabilityKnob, { route, report }: RouteAxes): Con
 function controlOnConnection(knob: CapabilityKnob, routes: readonly [RouteAxes, ...RouteAxes[]]): ControlCarriage {
   const [addressed, ...rest] = routes;
   const first = controlOnRoute(knob, addressed);
-  if (first.status === "carried") {
-    return first;
-  }
-  for (const route of rest) {
-    const verdict = controlOnRoute(knob, route);
-    if (verdict.status === "carried") {
-      return verdict;
-    }
-  }
-  return first;
+  return [first, ...rest.map((route) => controlOnRoute(knob, route))].find((verdict) => verdict.status === "carried") ?? first;
 }
 
-/** The connection's routes, the addressed one first: every offered route in row order, or the one route it has. */
-function routesOf(connection: Resolved): readonly [Resolved, ...Resolved[]] {
-  const { routes } = connection;
-  if (routes === undefined) {
-    return [connection];
-  }
-  const [first, ...rest] = routes;
-  return [onRoute(connection, first), ...rest.map((route) => onRoute(connection, route))];
-}
-
-/** The axes a preset composes to on one route, from the params as that route's model states them, as a turn sent there
- *  would read them. */
-function axesOn(route: Resolved, params: UserIntent, cacheContext: CachePolicyContext): RouteAxes {
-  const intent = route.capability.kind === "generation" ? statedIntent(params, route.capability.generation) : params;
+/** The axes a preset composes to on one route, from the params a turn on the connection carries there. */
+function axesOn(route: Resolved, intent: UserIntent, cacheContext: CachePolicyContext): RouteAxes {
   return { route, report: presetAxesOf(route, intent, cacheContext) };
 }
 
 /** The preset screen's read of a connection: each axis on the addressed route, and every model control carried or
  *  refused across the offered routes. */
 export function presetCarriageOf(connection: Resolved, params: UserIntent, cacheContext: CachePolicyContext): PresetCarriage {
+  const intent = statedOnConnection(params, connection);
   const [first, ...rest] = routesOf(connection);
-  const addressed = axesOn(first, params, cacheContext);
-  const routes: readonly [RouteAxes, ...RouteAxes[]] = [addressed, ...rest.map((route) => axesOn(route, params, cacheContext))];
+  const addressed = axesOn(first, intent, cacheContext);
+  const routes: readonly [RouteAxes, ...RouteAxes[]] = [addressed, ...rest.map((route) => axesOn(route, intent, cacheContext))];
   return { axes: axesCarriageOf(addressed.report), controls: byCapabilityKnob((knob) => controlOnConnection(knob, routes)) };
 }

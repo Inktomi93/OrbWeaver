@@ -1,10 +1,12 @@
 // What a preset's controls can do on a connection: each control carried where some offered route's own planners carry
 // it, with that route's offer, and refused with the addressed route's cause where none does.
 // @subject packages/inference/src/plan/preset-carriage.ts
+import type { ProviderDefInput } from "@orb/contracts/inference";
+import { providerIdSchema } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import { cachePolicyContextOf, presetCarriageOf } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
-import { createRuntimeRoot } from "../roles/runtime.fixtures.ts";
+import { createRuntimeRoot, generationCapability, RUNTIME_ENDPOINT, wireConnection } from "../roles/runtime.fixtures.ts";
 import type { PlanRoute } from "./plan.fixtures.ts";
 import { EFFORT_REASONING, PREFILL_TURNS, planRoute } from "./plan.fixtures.ts";
 
@@ -61,6 +63,54 @@ test("on an auto connection a control shows when any offered route carries it: D
     capability: { reasoning: EFFORT_REASONING, turns: PREFILL_TURNS },
   });
   expect(carriageOf(anthropic).controls.reasoningSeed).toEqual({ status: "refused", code: "model-unstated" });
+});
+
+/** One server with three chat routes in row order, and only the last stamps a prefix continue, so only it can seed. */
+const SEED_LAST: ProviderDefInput = {
+  id: "seed-last",
+  label: "Seed last",
+  auth: "apiKey",
+  baseUrl: RUNTIME_ENDPOINT,
+  catalog: "url",
+  metered: false,
+  routes: [
+    { wire: "openai-compat", dialect: "openai-compatible", apis: ["chat-completions"], features: { prefill: "uncarried" } },
+    { wire: "openai-compat", dialect: "openai-compatible", apis: ["responses"] },
+    { wire: "openai-compat", dialect: "openai-compatible", apis: ["chat-completions"], path: "/beta", features: { prefill: "prefix-flag" } },
+  ],
+};
+
+/** A connection on that server; `prefill` says whether its model continues a trailing assistant row. */
+async function seedLast(root: Awaited<ReturnType<typeof createRuntimeRoot>>, prefill: boolean): Promise<PlanRoute["connection"]> {
+  return await wireConnection(root, {
+    task: "chat",
+    providerId: providerIdSchema.parse(SEED_LAST.id),
+    model: "seed-model",
+    api: "auto",
+    capability: generationCapability({ reasoning: EFFORT_REASONING, ...(prefill ? { turns: PREFILL_TURNS } : {}) }),
+  });
+}
+
+test("a control the third route alone carries is carried, past two earlier routes that refuse it", async () => {
+  await using root = await createRuntimeRoot();
+  await (await root.internalCallerFor(root.ownerId)).connection.createAdminProvider({ provider: SEED_LAST });
+  const connection = await seedLast(root, true);
+  expect(connection.routes?.map((offered) => [offered.api, offered.route.path])).toEqual([
+    ["chat-completions", null],
+    ["responses", null],
+    ["chat-completions", "/beta"],
+  ]);
+  expect(presetCarriageOf(connection, {}, cachePolicyContextOf(connection, false)).controls.reasoningSeed).toEqual({
+    status: "carried",
+    offer: { kind: "plain" },
+  });
+
+  // Control: a model that takes no prefill seeds on no route, so the addressed route's refusal stands.
+  const noPrefill = await seedLast(root, false);
+  expect(presetCarriageOf(noPrefill, {}, cachePolicyContextOf(noPrefill, false)).controls.reasoningSeed).toEqual({
+    status: "refused",
+    code: "model-unstated",
+  });
 });
 
 test("a control whose axis the planner refuses is refused for the axis, and the axes name the refusal", async () => {

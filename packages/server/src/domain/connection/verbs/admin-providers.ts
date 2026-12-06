@@ -25,6 +25,7 @@ import {
   isPluginProviderId,
   providerDefSchema,
   routeAnswers,
+  sameRouteMatch,
 } from "@orb/contracts/inference";
 import { DomainOperationError } from "@orb/kit/errors";
 import { showsLookalikeOf } from "@orb/kit/handle-key";
@@ -82,6 +83,14 @@ function patchedRoute(route: ProviderRoute, edit: RoutePatch): ProviderRoute {
 // still fit the route's wire.
 function patched(row: ProviderDef, patch: AdminProviderPatch): ProviderDefInput {
   const edits = patch.routes ?? [];
+  // Two edits of one route would leave one of them unapplied with no word, so the patch names each route once.
+  const repeated = edits.find((edit, at) => edits.slice(0, at).some((earlier) => sameRouteMatch(earlier.match, edit.match)));
+  if (repeated !== undefined) {
+    throw new DomainOperationError(
+      CONNECTION_OP_CODES.providerRowInvalid,
+      `The edit names the ${repeated.match.wire} route at ${repeated.match.path ?? "its base URL"} more than once.`,
+    );
+  }
   const missing = edits.find((edit) => !row.routes.some((route) => routeAnswers(route, edit.match)));
   if (missing !== undefined) {
     throw new DomainOperationError(

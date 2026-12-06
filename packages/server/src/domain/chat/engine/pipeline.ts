@@ -46,7 +46,7 @@ import {
   WARNING_CODE,
 } from "@orb/contracts/inference";
 import type { CarryReasoning, UserIntent } from "@orb/contracts/preset";
-import { DEFAULT_NAMES_BEHAVIOR, foldGenerationParams, materializeMaxOutput, statedIntent } from "@orb/contracts/preset";
+import { DEFAULT_NAMES_BEHAVIOR, foldGenerationParams, materializeMaxOutput } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type {
   ChatRunnerEvent,
@@ -58,7 +58,15 @@ import type {
   ResolvedWarning,
   ToolCallInput,
 } from "@orb/inference";
-import { generationOf, generationReadOf, preservesCacheBlockEnds, resolveCarryReasoning, supportsManagedCompaction, withPresetWindow } from "@orb/inference";
+import {
+  generationOf,
+  generationReadOf,
+  preservesCacheBlockEnds,
+  resolveCarryReasoning,
+  statedOnConnection,
+  supportsManagedCompaction,
+  withPresetWindow,
+} from "@orb/inference";
 import type { CharacterId, ChatId, MessageId, PersonaId, WorldEntryId } from "@orb/kit/ids";
 import type { MacroRegistry, RandomSource, RowCharacterName, RowPersonaName } from "@orb/kit/macro";
 import { globalMacroRegistry } from "@orb/kit/macro";
@@ -809,10 +817,11 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
   // reserve) and the runner's wire `max_tokens` read `effectiveIntent.maxOutputTokens` from here — pinning
   // the reserve to exactly what the runner generates. Unset ⇒ the shared response-length default (NOT the
   // model's output-cap ceiling / window), so the fit-pass leaves history room instead of reserving it all.
-  // STATED: a value whose control this model does not take is removed here, before any reader (D68), so the seed,
-  // the request and the reply row's recorded params never carry it.
+  // STATED: a value whose control no offered route's model takes is removed here, before any reader (D68), so the seed,
+  // the request and the reply row's recorded params never carry it. A value some route takes stays, so the selector can
+  // send the turn to the route that carries it; the route it is sent on drops the rest with a warning.
   const effectiveIntent = materializeMaxOutput(
-    withLiteralBreakers(statedIntent(foldGenerationParams(ctx.promptConfig.params, input.extraStopSequences), generationOf(input.connection)), ctx, input),
+    withLiteralBreakers(statedOnConnection(foldGenerationParams(ctx.promptConfig.params, input.extraStopSequences), input.connection), ctx, input),
   );
   // The window this turn sends and fits, ONE value: on a route whose request sets it (Ollama's native `num_ctx`), the
   // effective Max context; every read of `args.connection` below, the request included, sees it.

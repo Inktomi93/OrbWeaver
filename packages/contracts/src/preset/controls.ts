@@ -1,7 +1,7 @@
 // The preset control registry: one entry per preset setting, keyed by its `UserIntent` field (the `advanced` group's
 // fields flattened), each stating its kind and its scope. Every list a reader needs derives from it: the capability
 // knobs and `statesKnob`, the knobs a dropped-setting warning may name, and the fields a background task's preset
-// carries. A new intent field fails `tsc` in `statedIntent` (`./index.ts`) until it has an entry, and a sampler knob
+// carries. A new intent field fails `tsc` in `statedOnRoutes` (`./index.ts`) until it has an entry, and a sampler knob
 // fails here until its entry is a sampler.
 //
 // A control is keyed to the capability fact that gates it, never to a provider: a custom connection states its facts

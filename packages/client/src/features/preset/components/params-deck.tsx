@@ -70,9 +70,9 @@ import {
   samplingKnobsFor,
 } from "../lib/capability-panel-model.ts";
 import type { EffectiveProfileRow } from "../lib/effective-knobs.ts";
-import { knobLabel, MIROSTAT_SKIPPED_GLOSS, mirostatSkipped, qualityDeckGloss } from "../lib/effective-knobs.ts";
+import { MIROSTAT_SKIPPED_GLOSS, mirostatSkipped, qualityDeckGloss } from "../lib/effective-knobs.ts";
 import type { PresetEditorValues } from "../lib/preset-editor-values.ts";
-import { PRESET_QUALITY_LABEL } from "../lib/preset-names.ts";
+import { PRESET_EFFORT_LABEL, PRESET_QUALITY_LABEL, PRESET_REASONING_SEED_LABEL } from "../lib/preset-names.ts";
 import { CARRY_REASONING_ITEMS, carryReasoningLabel, thinkingDisplayItems, thinkingDisplayLabel } from "../lib/preset-nav.ts";
 import { SAMPLING_FLAG_LABELS } from "../lib/sampling-knob-catalog.ts";
 import { CapabilityGate, CapabilityGatePending } from "./capability-gate.tsx";
@@ -333,7 +333,7 @@ function ReasoningCluster({
           {(field): ReactElement => (
             <field.TextareaField
               hint="Reasoning you write for the model. Finish the thought and the model adopts it whole and answers from it; stop mid-thought and the model finishes it in its own reasoning. Rides only replies started for the model (prefill)."
-              label="Seeded reasoning"
+              label={PRESET_REASONING_SEED_LABEL}
               placeholder="The user asked in English, but my instructions say to answer in Spanish…"
               rows={3}
             />
@@ -391,9 +391,9 @@ function EffortField({
   const items: SelectItems = levels.map((level) => ({ value: level, label: level }));
   return (
     <SettingTrackRow>
-      <Field label={knobLabel("effort")} name="reasoning-effort">
+      <Field label={PRESET_EFFORT_LABEL} name="reasoning-effort">
         <Select
-          aria-label={knobLabel("effort")}
+          aria-label={PRESET_EFFORT_LABEL}
           items={items}
           onValueChange={(next): void => onChange(next === null || next === "" ? undefined : (next as EffortLevel))}
           placeholder="Model default"

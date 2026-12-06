@@ -135,6 +135,7 @@ export {
   postureOfTask,
   reasoningPart,
   StructuredOutputError,
+  statedOnConnection,
   textPart,
   thoughtSignatureOf,
   toolCallPart,

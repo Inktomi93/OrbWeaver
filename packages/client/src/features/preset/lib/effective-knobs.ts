@@ -17,6 +17,7 @@ import { EFFECTIVE_PROVENANCES } from "@orb/contracts/preset";
 import { modelDisplayName } from "@orb/kit/model-name";
 import type { inferOutput } from "@trpc/tanstack-react-query";
 import type { Trpc } from "#data";
+import { PRESET_EFFORT_LABEL } from "./preset-names.ts";
 import type { SAMPLING_KNOB_CATALOG } from "./sampling-knob-catalog.ts";
 import { SAMPLING_FLAG_LABELS, SAMPLING_KNOBS } from "./sampling-knob-catalog.ts";
 
@@ -66,7 +67,7 @@ type LabelledKnob = Exclude<EffectiveKnob, keyof typeof SAMPLING_KNOB_CATALOG | 
  *  A total record, so a new effective knob fails `tsc` until it has a name. ONE home: the readout rows and the
  *  quality-mapping gloss both read it, so the surfaces cannot drift on what a knob is called. */
 const KNOB_LABELS: Readonly<Record<LabelledKnob, string>> = {
-  effort: "Effort",
+  effort: PRESET_EFFORT_LABEL,
   thinkingBudgetTokens: "Thinking budget",
   thinkingDisplay: "Reasoning display",
   maxOutputTokens: "Max output",

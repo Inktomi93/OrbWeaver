@@ -11,8 +11,8 @@ import type { ProviderDef, ProviderDefInput, ProviderRoute } from "./provider-sc
 import { DIALECTS, providerDefFlatInputSchema, providerDefSchema } from "./provider-schema.ts";
 import { WIRES } from "./wires.ts";
 
-// The admin create and patch speak the authored FLAT spelling (one route), which the provider schema transforms;
-// their field shapes come from that one object.
+// The admin create and patch take their field shapes from the authored flat spelling's one object; the patch places
+// each route's fields on that route, by its match.
 const def = providerDefFlatInputSchema.shape;
 
 /** The longest label an admin row takes. A picker label needs tens of characters, and the bound keeps the per-code-point
@@ -22,10 +22,9 @@ export const ADMIN_PROVIDER_LABEL_MAX_CHARS = 120;
 
 const adminLabelSchema = def.label.max(ADMIN_PROVIDER_LABEL_MAX_CHARS);
 
-/** A row as an admin create sends it: either authored spelling, with its label bounded. The editor writes the flat
- *  one (it edits a single route); a row that speaks more than one protocol is a routed document and the schema takes
- *  it too, so one server, one credential and several wires is reachable through the one door. The bound is a
- *  `too_big` string issue, the code the pane's refusal reads. */
+/** A row as an admin create sends it: either authored spelling, with its label bounded. The editor drafts a routed
+ *  document, one entry per route, so one server, one credential and several wires is reachable through the one door. The
+ *  bound is a `too_big` string issue, the code the pane's refusal reads. */
 export const adminProviderCreateSchema: z.ZodType<ProviderDef, ProviderDefInput> = providerDefSchema.superRefine((row, ctx) => {
   if (row.label.length > ADMIN_PROVIDER_LABEL_MAX_CHARS) {
     ctx.addIssue({
@@ -55,16 +54,14 @@ export function adminRouteMatchOf(route: ProviderRoute): AdminRouteMatch {
   return { wire: route.wire, dialect: route.dialect ?? null, path: route.path ?? null, apis: route.apis };
 }
 
+/** Do two matches name one route? */
+export function sameRouteMatch(a: AdminRouteMatch, b: AdminRouteMatch): boolean {
+  return a.wire === b.wire && a.dialect === b.dialect && a.path === b.path && a.apis.length === b.apis.length && a.apis.every((api, at) => b.apis[at] === api);
+}
+
 /** Does this stored route answer the match? */
 export function routeAnswers(route: ProviderRoute, match: AdminRouteMatch): boolean {
-  const own = adminRouteMatchOf(route);
-  return (
-    own.wire === match.wire &&
-    own.dialect === match.dialect &&
-    own.path === match.path &&
-    own.apis.length === match.apis.length &&
-    own.apis.every((api, at) => match.apis[at] === api)
-  );
+  return sameRouteMatch(adminRouteMatchOf(route), match);
 }
 
 /** One route's edit: its api set, its tasks (`null` back to the whole wire set) and its api-level quirks (`null` clears

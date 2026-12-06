@@ -179,7 +179,7 @@ const providerRouteInputSchema = z
   .strip();
 
 /** The authored FLAT spelling of a row: one wire, one dialect, one api set, one combined `features` block. It is
- *  what every shipped row and every installed plugin manifest writes, and what the admin editor still edits. */
+ *  what every shipped row and every installed plugin manifest writes. */
 export const providerDefFlatInputSchema = z.strictObject({
   // The authored document: a branded field's INPUT spelling (a plain string id, branded by the parse).
   id: providerIdSchema,
@@ -257,7 +257,7 @@ function levelOrAbsent<T extends object>(block: T | undefined): T | undefined {
 }
 
 /** The two levels of a combined block, apart. The two schemas are disjoint, so each parse keeps only its own.
- *  Exported for the admin patch, which sends one flat block and must place each level on its own document. */
+ *  Exported for the admin editor, whose quirk panels parse one combined block per level. */
 export function splitEndpointFeatures(features: EndpointFeatures | undefined): {
   readonly server: ServerFeatures | undefined;
   readonly api: ApiFeatures | undefined;

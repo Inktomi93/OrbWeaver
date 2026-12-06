@@ -223,6 +223,19 @@ test("an edit of a multi-route row lands each route's change on the route it nam
     refusal(CONNECTION_OP_CODES.providerRouteMissing),
   );
   expect(nonEmpty(await caller.connection.adminProviders())[0].provider.routes).toEqual(both.provider.routes);
+  // Two edits of one route in one patch are refused whole, so neither lands with the other unapplied.
+  await expect(
+    caller.connection.updateAdminProvider({
+      providerId: ROUTED.id,
+      patch: {
+        routes: [
+          { match: messages, serves: ["chat"] },
+          { match: messages, serves: ["summarize"] },
+        ],
+      },
+    }),
+  ).rejects.toMatchObject(refusal(CONNECTION_OP_CODES.providerRowInvalid));
+  expect(nonEmpty(await caller.connection.adminProviders())[0].provider.routes).toEqual(both.provider.routes);
 });
 
 test("a label carrying the connection label separator is refused on create and on edit, and a clean label is the control", async () => {

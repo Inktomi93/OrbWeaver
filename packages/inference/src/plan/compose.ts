@@ -617,6 +617,29 @@ function routeOfferWarnings(offer: ChatApi | undefined, fallbacks: readonly Fall
   ];
 }
 
+/** The warnings a planner or the knob funnel raises when a value the turn states is not sent. */
+const STATED_DROP_CODES: ReadonlySet<ResolvedWarning["code"]> = new Set([
+  WARNING_CODE.samplingKnobDropped,
+  WARNING_CODE.effortDropped,
+  WARNING_CODE.adaptiveBudgetDropped,
+  WARNING_CODE.displayDropped,
+  WARNING_CODE.verbosityDropped,
+  WARNING_CODE.prefillReasoningDropped,
+]);
+
+/** Does this composed turn carry everything the turn states? No axis gave way, no planner dropped a stated value, and
+ *  the route's sampling plan spells every stated sampler. The selector sends a turn to the first route that does, so a
+ *  control one route carries and another drops reaches the route that carries it. The drop warnings are the test, not
+ *  the stated fields, because a planner drops only what this turn would use: a parallel-tools value on a turn with no
+ *  tools is no loss. */
+export function carriesWhole(composed: ComposedTurn<ChatApi>): boolean {
+  if (composed.fallbacks.length > 0 || composed.warnings.some((warning) => STATED_DROP_CODES.has(warning.code))) {
+    return false;
+  }
+  const values = composed.knobs.sampling;
+  return SAMPLER_KNOBS.every((knob) => values[knob] === undefined || !("dropped" in knobCarriageOf(composed.sampling, values, knob)));
+}
+
 function sizesOf<A extends ChatApi>(lists: Lists<A>): Search["sizes"] {
   return {
     turns: lists.turns.length,
