@@ -61,6 +61,9 @@ const FLAT_PRICES: readonly FlatPrice[] = [
   { model: "haiku-4.5", inputPerMTok: 1, outputPerMTok: 5, cacheReadPerMTok: 0.1, cacheWritePerMTok: 1.25 },
 ];
 
+/** OpenRouter's name for Anthropic as an upstream, the one a Claude model's cache keeps its turn on. */
+export const OPENROUTER_ANTHROPIC_UPSTREAM = "Anthropic";
+
 const REQUEST_CACHE = {
   turns: { requestAutomaticPromptCache: true, providerImplicitPromptCache: false, cacheRetentionRefresh: true },
 } as const;
@@ -77,11 +80,11 @@ export const anthropicRows = [
   },
   {
     match: { model: "^(anthropic/)?claude[-/]", provider: "openrouter" },
-    generation: { turns: { promptCacheFormat: "cache-control", cacheUpstream: "Anthropic" } },
+    generation: { turns: { promptCacheFormat: "cache-control", cacheUpstream: OPENROUTER_ANTHROPIC_UPSTREAM, marksUnderCacheMinimum: true } },
     evidence: {
       tier: "curated",
       dated: "2026-10-05",
-      cite: "https://openrouter.ai/docs/guides/best-practices/prompt-caching#anthropic-claude: OpenRouter forwards a content-part `cache_control` to Anthropic and drops a message-level one; a cache written on one upstream is read only there, so the turn pins provider `Anthropic` (https://openrouter.ai/docs/features/provider-routing)",
+      cite: "https://openrouter.ai/docs/guides/best-practices/prompt-caching#anthropic-claude: OpenRouter forwards a content-part `cache_control` to Anthropic and drops a message-level one, and a block under the minimum is not cached rather than refused; a cache written on one upstream is read only there, so the turn pins provider `Anthropic` (https://openrouter.ai/docs/features/provider-routing)",
     },
   },
   {

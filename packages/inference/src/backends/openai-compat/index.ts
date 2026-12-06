@@ -13,7 +13,7 @@ import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import { imageNormalizerFor } from "#src/plan/media.ts";
 import { createWitnessLog } from "../wire/unmodelled-witness.ts";
 import { runOpenAiCompatChatTurn } from "./chat.ts";
-import { inspectOpenAiCompatEndpoint, openRouterCredits, probeOpenAiCompat } from "./diagnostics.ts";
+import { accountCredits, inspectOpenAiCompatEndpoint, probeOpenAiCompat } from "./diagnostics.ts";
 import { runOpenAiCompatEmbed } from "./embed.ts";
 import { runOpenAiCompatImageEmbed } from "./image-embed.ts";
 import { runOpenAiCompatGenerateImage } from "./images.ts";
@@ -121,7 +121,7 @@ export function createOpenAiCompatBackend(deps: OpenAiCompatBackendDeps): OpenAi
       structured: woken(awake, sideGen),
       generateImage: woken(awake, (req) => runOpenAiCompatGenerateImage(req, { transport, normalize, fetch: deps.fetch })),
       probe: (req) => probeOpenAiCompat(req, diagnostics),
-      accountCredits: (req) => openRouterCredits(req, diagnostics),
+      accountCredits: (req) => accountCredits(req, diagnostics),
       inspect: woken(awake, (req) => inspectOpenAiCompatEndpoint(req, { fetch: deps.fetch, app: deps.app, scheduleTimeout: deps.scheduleTimeout })),
     },
   };

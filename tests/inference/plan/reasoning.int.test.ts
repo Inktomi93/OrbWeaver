@@ -150,6 +150,21 @@ const SPELLING_CASES: { readonly [C in ReasoningChannel]: (root: Root) => Promis
       option: { spelling: { channel: "openrouter-block", block: undefined } },
     });
 
+    // A level the model does not list is never sent, on either channel. The drop is warned where the knobs resolve; the
+    // router block turns reasoning on at the upstream's own default, and the effort word is unsent.
+    const narrow: GenerationCapability["reasoning"] = { mode: "effort", enabled: true, effortLevels: ["low", "medium"] };
+    const narrowRouter = await planRoute(root, { providerId: "openrouter", capability: { reasoning: narrow } });
+    const narrowWord = await planRoute(root, { providerId: "deepseek", model: "deepseek-flash", capability: { reasoning: narrow } });
+    for (const route of [narrowRouter, narrowWord]) {
+      const knobs = resolveChat({ effort: "high" }, generationReadOf(route.connection), { posture: "chat", route: route.connection });
+      expect(knobs.warnings).toContainEqual({ code: WARNING_CODE.effortDropped, message: `effort "high" ignored: model lists low, medium` });
+    }
+    expect(first("chat-completions", narrowRouter, { effort: "high" }).option.spelling).toMatchObject({
+      channel: "openrouter-block",
+      block: { enabled: true },
+    });
+    expect(first("chat-completions", narrowWord, { effort: "high" }).option.spelling).toMatchObject({ channel: "effort-word", word: undefined });
+
     // A responses route that states this channel names a field its body does not have: the turn is refused by name.
     const misfit = await planRoute(root, {
       providerId: "vllm",

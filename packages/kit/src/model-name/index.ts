@@ -9,8 +9,8 @@
 // zero-I/O, zero-domain, multiple consumers ⇒ `kit` by the placement rule; isomorphic because the CLIENT is
 // the surface that renders it.
 //
-// NOT a provider-vocabulary map. The family detector lives in `@orb/inference`'s `capability/families.ts`
-// and answers a CAPABILITY question (which directives a backend accepts). This answers a TYPOGRAPHIC one —
+// NOT a provider-vocabulary map. Which directives a backend accepts is a curated capability fact in `@orb/inference`.
+// This answers a TYPOGRAPHIC question —
 // what to print when there is not room for 106 characters — and deliberately knows nothing about which
 // backend serves the thing.
 //

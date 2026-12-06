@@ -12,10 +12,9 @@ import type { JSONObject, LanguageModelV4CallOptions, SharedV4Headers, SharedV4P
 import type { CachePolicy, Dialect, GenerationCapability, ResolvedWarning, ResponseCache } from "@orb/contracts/inference";
 import { cacheMinTokensOf, DEFAULT_ATTACHMENT_QUALITY } from "@orb/contracts/inference";
 import type { IntentEffortLevel } from "@orb/contracts/preset";
-import { errorMessage } from "@orb/kit/error-message";
 import { isPlainObject } from "@orb/kit/guards";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
-import type { ChatResult, OpenAiCompatChatRequest, RateLimitSnapshot, Resolved, ResolvedChatKnobs } from "#contract";
+import type { ChatResult, OpenAiCompatChatRequest, RateLimitSnapshot, ResolvedChatKnobs } from "#contract";
 import { generationOf, generationReadOf, ProviderError } from "#contract";
 import type { ChatCompletionsReasoningSpelling, ComposedTurn, ComposeRefusal } from "#src/contract/compose.ts";
 import { EFFORT_OFF } from "#src/contract/compose.ts";
@@ -30,76 +29,43 @@ import { composeRefusalError, composeTurn, plannedChatBody } from "#src/plan/com
 import { structuredChatResult } from "#src/plan/reply.ts";
 import type { SpelledSampling } from "#src/plan/sampling.ts";
 import { spellSampling } from "#src/plan/sampling.ts";
-import { extractHttpErrorDiagnostic, forbiddenAsRefusal, providerErrorFromHttp, refusalWords, withSchemaRejection } from "../http/error-classify.ts";
+import { forbiddenAsRefusal, providerErrorFromHttp, refusalWords, withSchemaRejection } from "../http/error-classify.ts";
 import { observeChatResult } from "../http/generation-observation.ts";
 import { turnAbortSignal } from "../http/idle-timeout.ts";
 import { createLiveEvents } from "../http/live-events.ts";
 import { providerLogger } from "../http/provider-log.ts";
 import { rateLimitCanaryEvent, rateLimitFromHeaders } from "../http/rate-limit-headers.ts";
 import type { ImplicitPromptCacheFields } from "../http/response-cache.ts";
-import { cachePolicyContextOf, effectiveDialectOf, implicitPromptCacheFields, responseCacheOf, speaksResponseReplay } from "../http/response-cache.ts";
+import {
+  cachePolicyContextOf,
+  effectiveDialectOf,
+  implicitPromptCacheFields,
+  responseCacheOf,
+  responseReplaySupportedFor,
+  speaksResponseReplay,
+} from "../http/response-cache.ts";
 import { runWithPreCommitRetry } from "../http/retry.ts";
-import { NO_PROVIDER_SECRETS, resolvedScrubSet } from "../http/sanitize.ts";
+import { resolvedScrubSet } from "../http/sanitize.ts";
 import { emitTurnSpanEvents } from "../http/turn-span.ts";
 import { plannedOptions, standardSampling } from "../v4/options.ts";
 import { buildWirePlan } from "../v4/prompt.ts";
 import { emitTurnReceipts, reportedCostOf, sdkWarnings, toChatResult } from "../v4/result.ts";
 import { drainStream } from "../v4/stream.ts";
 import { effortWordOf } from "../wire/applied-effort.ts";
-import { automaticCachePlan, effectiveProviderRouting, explicitCachePlan, isAnthropicModel, placeExplicitCacheMarkers } from "../wire/cache-control.ts";
+import { automaticCachePlan, explicitCachePlan, placeExplicitCacheMarkers } from "../wire/cache-control.ts";
 import { CHAT_REQUEST_WITNESS, requestFieldWarnings } from "../wire/chat-request-witness.ts";
 import { ownedBodyKeysOf } from "./body.ts";
 import { languageModelFor, sdkKeyOf } from "./model.ts";
 import type { RawTap } from "./raw-tap.ts";
 import { chatCompletionsTap, foldTap } from "./raw-tap.ts";
 import { isMandatoryReasoningRejection } from "./reasoning.ts";
+import { ownServerRefusals, spelledServerRefusal } from "./server-refusals.ts";
 import { resolveBannedPhrases, resolveWordBias } from "./tokens.ts";
 
-/** llama.cpp server refuses `tools[]` under `--no-jinja` while its `/props` still reports the template's tool
- *  support, so the reader cannot see it coming; the 400 is the first signal and it must read as the fix. */
-const JINJA_TOOLS_RE = /requires --jinja flag/iu;
-const JINJA_TOOLS_MESSAGE =
-  "this llama.cpp server runs without --jinja, so tool calls are off; start it with --jinja, or under Advanced press Override on tool calls and choose no";
-/** A chat template refusing the conversation's message roles, in the words the common templates raise with
- *  (Qwen's "System message must be at the beginning.", Llama/Mistral's "roles must alternate"). llama.cpp, vLLM
- *  and Ollama's native mode all render the template server-side and hand the exception back, llama.cpp as a 500. */
-const TEMPLATE_ROLE_RE = /system message must be at the beginning|roles must alternate|unexpected message role|system role (?:is )?not supported/iu;
-/** The fix names the preset control that decides where a system row may sit (Prompt tab · Message handling). */
-const TEMPLATE_ROLE_MESSAGE =
-  "the model's chat template refused this conversation's message roles; in the preset's Prompt tab, set Message handling › Adjacent-role merging to a stricter level";
 const CONTEXT_COMPRESSION_PLUGIN = "context-compression";
 const MIDDLE_OUT_ENGINE = "middle-out";
 const OLLAMA_THINK_KEY = "think";
 const SESSION_ID_HEADER = "x-session-id";
-
-function upstreamText(error: unknown): string {
-  const diag = extractHttpErrorDiagnostic(error, NO_PROVIDER_SECRETS);
-  return `${diag.body ?? ""} ${diag.cause ?? ""} ${errorMessage(error)}`;
-}
-
-// True when the upstream 400 is llama.cpp refusing `tools[]` on a server started without `--jinja`.
-function isJinjaToolsRefusal(error: unknown): boolean {
-  return JINJA_TOOLS_RE.test(upstreamText(error));
-}
-
-/** The server's own text for a refusal this file re-voices, so a reader can still see what it said. */
-const TEMPLATE_DETAIL_LIMIT = 200;
-
-/** A template-role refusal as the fix it needs: not retryable (the same rows fail the same way), and naming the
- *  preset control, with the matched refusal phrase quoted (not the server's whole message). */
-function templateRoleRefusal(error: unknown, label: string, classified: ProviderError): ProviderError | null {
-  const match = TEMPLATE_ROLE_RE.exec(upstreamText(error));
-  if (match === null) {
-    return null;
-  }
-  return new ProviderError({
-    kind: "invalid",
-    retryable: false,
-    message: `${label}: ${TEMPLATE_ROLE_MESSAGE} (the server said: ${match[0].slice(0, TEMPLATE_DETAIL_LIMIT)})`,
-    ...(classified.apiErrorStatus !== undefined ? { apiErrorStatus: classified.apiErrorStatus } : {}),
-    cause: classified,
-  });
-}
 
 // ── cache placement (OpenRouter explicit-cache routes) ────────────────────────────────────────────────────────
 
@@ -115,13 +81,12 @@ function placeCache(args: {
   readonly cachePlan: ExplicitCachePlan | null;
   readonly generation: GenerationCapability;
   readonly log: ProviderLogger;
-  readonly anthropicRoute: boolean;
   readonly automaticCache: ExplicitCachePlan | null;
 }): CachePlacement {
   const { plan, req, generation, log } = args;
   const placed = placeExplicitCacheMarkers({
     plan: args.cachePlan,
-    systemMinTokens: args.anthropicRoute ? 0 : cacheMinTokensOf(generation),
+    systemMinTokens: generation.turns?.marksUnderCacheMinimum === true ? 0 : cacheMinTokensOf(generation),
     rows: plan.rows,
     staticSystem: req.systemPrompt.static.trim(),
     generation,
@@ -142,6 +107,8 @@ type CompatibleSpelling = Extract<ChatCompletionsReasoningSpelling, { readonly c
 /** The turn's composed knobs and spellings, computed once per turn (never per attempt). */
 interface TurnKnobs<S extends ChatCompletionsReasoningSpelling = ChatCompletionsReasoningSpelling> {
   readonly automaticCache: ExplicitCachePlan | null;
+  /** The upstream the cache plan keeps the turn on (`turns.cacheUpstream`), on a route that takes one. */
+  readonly upstreamPin: CachePolicy["prefix"]["upstreamPin"];
   readonly knobs: ResolvedChatKnobs;
   /** The samplers as the planned spelling writes them: the V4 options and the row's own body fields. */
   readonly sampling: SpelledSampling;
@@ -261,7 +228,9 @@ function openRouterShape(req: OpenAiCompatChatRequest, turn: TurnKnobs<OpenRoute
   const { knobs, sampling } = turn;
   const owned = ownedBodyKeysOf(connection);
   const strict = plannedStrict(turn.plan);
-  const routing = owned.has(OPENROUTER_ROUTING_KEY) ? undefined : effectiveProviderRouting(connection, undefined);
+  // The pin is `order` plus no fallbacks: `order` alone lets a turn walk to another upstream and re-bill the prefix
+  // (Tier-3b-Providers.md §10). The user's own `provider` block wins the key outright.
+  const routing = owned.has(OPENROUTER_ROUTING_KEY) || turn.upstreamPin === null ? undefined : { order: turn.upstreamPin, ["allow_fallbacks"]: false };
   const compression =
     req.params.providerContextCompression === true
       ? { id: CONTEXT_COMPRESSION_PLUGIN, enabled: true, engine: MIDDLE_OUT_ENGINE }
@@ -410,7 +379,6 @@ function chatShapeOf(args: {
 function prefixOptions(
   policy: CachePolicy,
   generation: GenerationCapability,
-  anthropicRoute: boolean,
   chatId: OpenAiCompatChatRequest["chatId"],
 ): { readonly splitSystem: boolean; readonly body: Record<string, unknown>; readonly implicit: ImplicitPromptCacheFields } {
   const implicit = implicitPromptCacheFields(policy, generation, chatId);
@@ -418,33 +386,16 @@ function prefixOptions(
     ...(implicit.retention === null ? {} : { prompt_cache_retention: implicit.retention }),
     ...(implicit.key === null ? {} : { prompt_cache_key: implicit.key }),
   };
-  if (implicit.breakpoint === null) {
-    return { splitSystem: anthropicRoute, body: common, implicit };
-  }
-  return {
-    splitSystem: policy.prefix.action === "markers",
-    body: { ...common, prompt_cache_options: implicit.breakpoint },
-    implicit,
-  };
+  // A marker plan splits the system prompt so its static part can carry its own marker.
+  const splitSystem = policy.prefix.action === "markers";
+  return implicit.breakpoint === null
+    ? { splitSystem, body: common, implicit }
+    : { splitSystem, body: { ...common, prompt_cache_options: implicit.breakpoint }, implicit };
 }
 
 /** The turn's word for the own-server features the resolver refused this metered row (`behavedFeatures`). */
-function ownServerRefusals(connection: Resolved): readonly ResolvedWarning[] {
-  const refused = connection.refusedOwnServerFeatures;
-  return refused === undefined
-    ? []
-    : [
-        {
-          code: "own_server_features_ignored",
-          message: `${refused.join(", ")} ignored: ${connection.providerId} is a metered service, and these drive the user's own server`,
-          features: refused,
-        },
-      ];
-}
-
 /** One chat-completions turn as compose plans it, beside the cache policy and the prompt layout its ask read. */
 interface ChatCompletionsTurnPlan {
-  readonly anthropicRoute: boolean;
   readonly policy: ReturnType<typeof resolveCachePolicy>;
   readonly prefix: ReturnType<typeof prefixOptions>;
   readonly plan: WirePlan;
@@ -456,17 +407,15 @@ interface ChatCompletionsTurnPlan {
 export function planChatCompletionsTurn(req: OpenAiCompatChatRequest): ChatCompletionsTurnPlan {
   const { connection } = req;
   const generation = generationOf(connection, `${connection.providerId} chat (${connection.model})`);
-  const dialect = effectiveDialectOf(connection);
-  const anthropicRoute = dialect === "openrouter" && isAnthropicModel(connection);
   const policy = resolveCachePolicy({
-    context: cachePolicyContextOf(connection, dialect === "openrouter"),
+    context: cachePolicyContextOf(connection, responseReplaySupportedFor(connection)),
     generation: generationReadOf(connection),
     preset: req.params.responseCache,
     request: req.responseCache,
     requestedDepth: req.cacheBreakpointDepth,
     requestedRoleHandling: req.params.advanced?.roleHandling,
   });
-  const prefix = prefixOptions(policy.plan, generation, anthropicRoute, req.chatId);
+  const prefix = prefixOptions(policy.plan, generation, req.chatId);
   const plan = buildWirePlan({
     systemPrompt: req.systemPrompt,
     history: req.history,
@@ -485,7 +434,7 @@ export function planChatCompletionsTurn(req: OpenAiCompatChatRequest): ChatCompl
     prefillReasoning: req.prefillReasoning,
     cache: policy,
   });
-  return { anthropicRoute, policy, prefix, plan, composed };
+  return { policy, prefix, plan, composed };
 }
 
 /** Runs one chat-completions turn — the only api this wire speaks (`WIRE_DEFS["openai-compat"].apis`). */
@@ -520,7 +469,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
   if (!planned.composed.ok) {
     throw composeRefusalError(planned.composed, connection, label);
   }
-  const { anthropicRoute, policy, prefix, plan } = planned;
+  const { policy, prefix, plan } = planned;
   const composed = planned.composed;
   const cachePlan = explicitCachePlan(policy.plan);
   const automaticCache = automaticCachePlan(policy.plan);
@@ -533,7 +482,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
   if (plan.toolResultErrorDropped) {
     warnings.push({ code: "tool_result_error_dropped", message: "tool-result isError ignored: the OpenAI-shaped chat wire has no tool-result error field" });
   }
-  const cache = placeCache({ plan, req, cachePlan, generation, log, anthropicRoute, automaticCache });
+  const cache = placeCache({ plan, req, cachePlan, generation, log, automaticCache });
   const prompt = plan.prompt;
   const forbiddenIsNotCredentialVerdict = connection.features.forbiddenIsNotCredentialVerdict === true;
   const classify = (err: unknown): ProviderError => {
@@ -548,16 +497,10 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
       mode: structured.mode,
       secrets,
     });
-    if (req.tools !== undefined && isJinjaToolsRefusal(err)) {
-      return new ProviderError({
-        kind: "invalid",
-        retryable: false,
-        message: `${label}: ${JINJA_TOOLS_MESSAGE}`,
-        ...(classified.apiErrorStatus !== undefined ? { apiErrorStatus: classified.apiErrorStatus } : {}),
-        cause: classified,
-      });
-    }
-    return templateRoleRefusal(err, label, classified) ?? forbiddenAsRefusal({ error: err, classified, label, secrets, forbiddenIsNotCredentialVerdict });
+    return (
+      spelledServerRefusal({ connection, error: err, classified, label, carriesTools: req.tools !== undefined }) ??
+      forbiddenAsRefusal({ error: err, classified, label, secrets, forbiddenIsNotCredentialVerdict })
+    );
   };
   const live = createLiveEvents(req.onEvent, deps.now);
   const retryOpts = {
@@ -575,6 +518,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
   const sampling = await resolveBannedPhrases({ sampling: biased, connection, lexicon: deps.tokens, warnings, signal: req.signal });
   const turnKnobs: TurnKnobs = {
     automaticCache,
+    upstreamPin: policy.plan.prefix.upstreamPin,
     knobs,
     sampling: spellSampling(composed.sampling, { sampling, thinking: composed.reasoning.resolved.enabled, speakerNames: req.speakerNames }, warnings),
     reasoning: composed.reasoning.spelling,

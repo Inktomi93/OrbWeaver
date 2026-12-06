@@ -73,14 +73,10 @@ type SampledRoute = Pick<Resolved, "features">;
 
 /** Where each carriage puts a sampler. A total table, so a new carriage fails `tsc` until it states one.
  *  `@ai-sdk/openai-compatible` and `@ai-sdk/openai` drop a V4 `topK` with an `unsupported` warning, so on a body
- *  carriage it rides the body; the OpenRouter package spells it from the option. The Responses body carries
+ *  carriage it rides the body. The Responses body carries
  *  `temperature` and `top_p`, and the SDK warns each other modelled option off the body itself. */
 const CARRIAGE: { readonly [C in SamplerCarriage]: (connection: SampledRoute) => SamplingPlan } = {
   body: (connection) => ({ options: "standard", body: { knobs: BODY_SAMPLER_KNOBS, features: samplerFeaturesOf(connection.features) } }),
-  "options-with-top-k-and-body": (connection) => ({
-    options: "standard-with-top-k",
-    body: { knobs: BODY_SAMPLER_KNOBS.filter((knob) => knob !== TOP_K), features: samplerFeaturesOf(connection.features) },
-  }),
   options: (connection) => optionsOnly("standard", connection),
   "options-with-top-k": (connection) => optionsOnly("standard-with-top-k", connection),
   none: (connection) => optionsOnly("none", connection),

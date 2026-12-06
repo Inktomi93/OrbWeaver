@@ -5,14 +5,6 @@ import type { HistoryRole } from "./chat.ts";
 import type { AgentSdkSessionId } from "./identity.ts";
 import type { PART_PROVENANCE_KEY } from "./wire-vocabulary.ts";
 
-/** The openrouter routing-prefs slice this pin reads/writes. The full block is validated by the transport's
- *  own zod schema at the call site; this is the structural minimum the pin needs. */
-export interface OpenRouterRouting {
-  readonly order?: readonly string[] | undefined;
-  readonly allow_fallbacks?: boolean | undefined;
-  readonly [key: string]: unknown;
-}
-
 /** One turn's explicit-cache plan. ONE directive for every marker the turn places — tools, system block,
  *  history — which is how the TTL ORDER rule holds (a longer-TTL breakpoint must precede any shorter one, so a
  *  1h marker may never follow a 5m one): a turn carries a single ttl, so the order cannot be violated. */
@@ -104,13 +96,4 @@ export function isJsonObject(value: JSONValue | undefined): value is JSONObject 
 export interface RouterFramesBag {
   readonly [PART_PROVENANCE_KEY.reasoningDetails]?: JSONValue[];
   readonly provider?: string;
-}
-
-/** How one router is asked to echo the body it forwarded upstream, and where it answers
- *  (`backends/wire/upstream-echo.ts` holds the rows). */
-export interface EchoSpelling {
-  /** The body path whose value `true` asks for the echo. */
-  readonly ask: readonly [string, ...string[]];
-  /** The path, in the stream's first data frame, that holds the forwarded body. */
-  readonly answer: readonly [string, ...string[]];
 }

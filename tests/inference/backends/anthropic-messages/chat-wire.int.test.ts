@@ -87,6 +87,8 @@ interface Drive {
   /** A Messages-wire server row the turn's root adds first and runs on, in place of the built-in Anthropic row. */
   readonly server?: ProviderDef;
   readonly responseCache?: ResponseCacheControl;
+  /** The connection's own request headers. */
+  readonly rowHeaders?: Readonly<Record<string, string>>;
 }
 
 interface Driven {
@@ -116,6 +118,7 @@ async function drive(options: Drive): Promise<Driven> {
     key: "sk-ant-not-a-real-key",
     ...(options.extras === undefined ? {} : { extras: options.extras }),
     ...(options.capability === undefined ? {} : { capability: options.capability }),
+    ...(options.rowHeaders === undefined ? {} : { transport: { headers: options.rowHeaders } }),
   });
   const turn = await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
@@ -577,6 +580,17 @@ test("a Messages row pointed at OpenRouter asks for a response replay and reads 
   expect(direct.sent.headers["x-openrouter-cache"]).toBeUndefined();
   expect(direct.turn.usage.responseCache).toBeUndefined();
   expect(warningCodes(direct.turn.events)).toContain(WARNING_CODE.cacheControlAdjusted);
+});
+
+test("the connection's own headers ride the Messages request, beside the replay controls where the row states a replay", async () => {
+  const rowHeaders = { ["x-proxy-auth"]: "local-server-token" };
+  const direct = await drive({ model: "claude-opus-5", reply: textReply, rowHeaders });
+  expect(direct.sent.headers["x-proxy-auth"]).toBe("local-server-token");
+  const routed = await drive({ model: "claude-opus-5", reply: textReply, server: OPENROUTER_MESSAGES, responseCache: { enabled: true }, rowHeaders });
+  expect({ auth: routed.sent.headers["x-proxy-auth"], replay: routed.sent.headers["x-openrouter-cache"] }).toEqual({
+    auth: "local-server-token",
+    replay: "true",
+  });
 });
 
 test("a classifier block is a filter finish with a refusal event carrying its category, and a plain end carries none", async () => {

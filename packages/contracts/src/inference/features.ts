@@ -197,11 +197,10 @@ export const REASONING_CHANNELS = ["effort-word", "openrouter-block", "anthropic
 export type ReasoningChannel = (typeof REASONING_CHANNELS)[number];
 
 /** Where a route carries a turn's samplers. `body` = the SDK's call options for the modelled ones and the body for the
- *  rest, `top_k` included; `options-with-top-k-and-body` = the call options with `top_k`, the body for the rest;
- *  `options` = the call options alone; `options-with-top-k` = the call options with `top_k`; `none` = no sampler rides.
+ *  rest, `top_k` included; `options` = the call options alone; `options-with-top-k` = the call options with `top_k`; `none` = no sampler rides.
  *  A sampler a route carries nowhere is dropped with a warning. The sampler envelope rides on every carriage that
  *  states one. */
-export const SAMPLER_CARRIAGES = ["body", "options-with-top-k-and-body", "options", "options-with-top-k", "none"] as const;
+export const SAMPLER_CARRIAGES = ["body", "options", "options-with-top-k", "none"] as const;
 export type SamplerCarriage = (typeof SAMPLER_CARRIAGES)[number];
 
 /** What a route does with a request for one tool call at a time. `field` = it always carries the switch;
@@ -269,9 +268,18 @@ export type ModelInfoApi = (typeof MODEL_INFO_APIS)[number];
 export const UPSTREAM_ECHOES = ["openrouter-debug"] as const;
 export type UpstreamEcho = (typeof UPSTREAM_ECHOES)[number];
 
-/** The request field each echo spelling sets `true`: `flag` inside the top-level object `key`. */
-export const ECHO_SPELLINGS: Readonly<Record<UpstreamEcho, { readonly key: string; readonly flag: string }>> = {
-  "openrouter-debug": { key: "debug", flag: "echo_upstream_body" },
+/** How one server is asked to echo the body it forwarded upstream, and where it answers. */
+export interface EchoSpelling {
+  /** The body path whose value `true` asks for the echo. */
+  readonly ask: readonly [string, ...string[]];
+  /** The path, in the stream's first data frame, that holds the forwarded body. */
+  readonly answer: readonly [string, ...string[]];
+}
+
+/** Each echo's spelling. The wire capture reads a row and never a vendor's field name. */
+export const ECHO_SPELLINGS: Readonly<Record<UpstreamEcho, EchoSpelling>> = {
+  // The request field, and the same path on the stream's first frame.
+  "openrouter-debug": { ask: ["debug", "echo_upstream_body"], answer: ["debug", "echo_upstream_body"] },
 };
 
 /** How a server takes a complete-response replay: `openrouter-headers` = OpenRouter's `X-OpenRouter-Cache` request
@@ -284,6 +292,12 @@ export type ResponseReplay = (typeof RESPONSE_REPLAYS)[number];
  *  refuses a role order it was not written for. */
 export const ERROR_SPELLINGS = ["llama-cpp-jinja", "chat-template-roles"] as const;
 export type ErrorSpelling = (typeof ERROR_SPELLINGS)[number];
+
+/** The rerank body a server takes: `score-params` = vLLM's (a side with an image is a `{ content: [...] }` score param,
+ *  and an instruction rides for an instruction-aware model); `text-query-image-documents` = OpenRouter's (a string query,
+ *  each document a string or `{ text, image }`, no instruction field). */
+export const RERANK_REQUESTS = ["score-params", "text-query-image-documents"] as const;
+export type RerankRequestShape = (typeof RERANK_REQUESTS)[number];
 
 /** The route that embeds an image: `vllm-messages` = vLLM's chat-shaped embeddings body, one `messages` array per
  *  input. */
@@ -362,6 +376,8 @@ export const serverFeaturesSchema = z
     forbiddenIsNotCredentialVerdict: z.boolean().optional(),
     /** A rerank endpoint path relative to `baseUrl` (vLLM `/rerank`); absent ⇒ the wire serves no rerank. */
     rerankPath: declaredPathSchema.optional(),
+    /** The rerank body this server takes ({@link RERANK_REQUESTS}); absent ⇒ `score-params`. */
+    rerankRequest: z.enum(RERANK_REQUESTS).optional(),
     /** The sleep/wake pair a server exposes (vLLM `/is_sleeping` + `/wake_up`), at the server root. Set ⇒ a sleeping
      *  server reads AVAILABLE and is woken before the request; unset ⇒ sleeping IS down. */
     sleep: z.object({ isSleepingPath: declaredPathSchema, wakePath: declaredPathSchema }).strip().optional(),

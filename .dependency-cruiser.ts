@@ -936,14 +936,10 @@ const TEST_CONSTANT_HOMES = {
     "thinkTagMiddleware: the middleware gate its stream-split unit suite drives over a synthetic part stream, which no inference door forwards",
   "packages/inference/src/backends/v4/fetch.ts":
     "wrapFetch: the V4 transport's capture tap, whose echo gate only a scripted stream can drive and which no inference door forwards",
-  "packages/inference/src/backends/wire/upstream-echo.ts":
-    "UPSTREAM_ECHO_SPELLINGS: the echo rows the capture tap suite drives the shipped ask and answer through, which no inference door forwards",
   "packages/inference/src/backends/v4/result.ts":
     "toChatResult: the drained-stream → ChatResult fold its unit suite asserts the absent-key rule through, which no inference door forwards",
   "packages/inference/src/backends/v4/stream.ts":
     "drainStream: the V4 fold its unit suite drives over a synthetic part stream, which no inference door forwards",
-  "packages/inference/src/backends/wire/cache-control.ts":
-    "ANTHROPIC_PROVIDER_NAME: the provider name an OpenRouter Claude request is pinned to, which no inference door forwards",
   "packages/inference/src/backends/wire/list-copy.ts":
     "unlistedModelsLine: the warn line a model list writes for the models a curated row leaves off, which the Google list suite reads back",
   "packages/inference/src/backends/wire/unmodelled-witness.ts":
@@ -960,6 +956,8 @@ const TEST_CONSTANT_HOMES = {
     "fetchOpenRouterCatalog: the keyless catalog read its suite drives over a scripted list, whose per-row skip report no inference door forwards",
   "packages/inference/src/catalog/endpoint.ts":
     "fetchEndpointModels: the hosted and llama.cpp list read its suite drives over a scripted list, whose per-row unknown-modality report no inference door forwards",
+  "packages/inference/src/capability/sources/curated/anthropic.ts":
+    "OPENROUTER_ANTHROPIC_UPSTREAM: the upstream an OpenRouter Claude request is pinned to, which no inference door forwards",
   "packages/inference/src/capability/sources/curated/loader.ts":
     "curatedRows: the curated rows a route and model read, whose winning cite the authored-row sampler suite compares with the fold's and which no inference door forwards apart from the folded capability",
   "packages/inference/src/capability/sources/measured/loader.ts":

@@ -16,7 +16,7 @@ import { NO_CHAT_BODY } from "#src/plan/turns.ts";
 import { authHeaders, bodyByteReader, fetchJson, keyCheckUrl, openAiPath } from "../http/fetch-json.ts";
 import { turnAbortSignal } from "../http/idle-timeout.ts";
 import { resolvedScrubSet, sanitizeApiError } from "../http/sanitize.ts";
-import { MODELS_PATH, TRAILING_SLASH_RE } from "../http/wire-literals.ts";
+import { MODELS_PATH } from "../http/wire-literals.ts";
 import { credentialHealthOfList } from "../wire/model-listing.ts";
 import { redactHeaders, redactSecretsFromText } from "../wire/openai-body.ts";
 import { languageModelFor } from "./model.ts";
@@ -26,7 +26,6 @@ const PING_MAX_TOKENS = 1;
 const BODY_PREVIEW_LIMIT = 4000;
 const INSPECT_LABEL = "endpoint inspector";
 const INSPECT_API = "chat-completions";
-const CREDITS_PATH = "/credits";
 
 const creditsSchema = z.looseObject({ data: z.looseObject({ total_credits: z.number(), total_usage: z.number() }) });
 
@@ -37,11 +36,12 @@ function requireBaseUrl(connection: Pick<Resolved, "baseUrl">, label: string): s
   return connection.baseUrl;
 }
 
-function requireOpenRouter(connection: Resolved, label: string): string {
-  if (connection.dialect !== "openrouter") {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: `${label}: only the openrouter transport serves this diagnostic` });
+function requireCreditsPath(connection: Resolved, label: string): DeclaredPath {
+  const path = connection.features.creditsPath;
+  if (path === undefined) {
+    throw new ProviderError({ kind: "invalid", retryable: false, message: `${label}: this server states no credit read` });
   }
-  return requireBaseUrl(connection, label);
+  return path;
 }
 
 interface ReadArgs {
@@ -52,17 +52,14 @@ interface ReadArgs {
   readonly signal: AbortSignal;
 }
 
-function readUrl(connection: Resolved, baseUrl: string, path: ReadArgs["path"]): string {
-  if (typeof path !== "string") {
-    return keyCheckUrl(baseUrl, path.fromOrigin);
-  }
-  return connection.dialect === "openrouter" ? `${baseUrl.replace(TRAILING_SLASH_RE, "")}${path}` : openAiPath(baseUrl, path);
+function readUrl(baseUrl: string, path: ReadArgs["path"]): string {
+  return typeof path === "string" ? openAiPath(baseUrl, path) : keyCheckUrl(baseUrl, path.fromOrigin);
 }
 
 async function authenticatedRead(deps: DiagnosticsDeps, args: ReadArgs): Promise<unknown> {
   const { connection, path, label, signal } = args;
   const baseUrl = requireBaseUrl(connection, label);
-  const url = readUrl(connection, baseUrl, path);
+  const url = readUrl(baseUrl, path);
   const result = await fetchJson({
     fetch: deps.fetch,
     url,
@@ -76,15 +73,12 @@ async function authenticatedRead(deps: DiagnosticsDeps, args: ReadArgs): Promise
 }
 
 function keyCheckPathOf(connection: Resolved): ReadArgs["path"] {
-  if (connection.dialect === "openrouter") {
-    return CREDITS_PATH;
-  }
   const keyCheck = connection.features.keyCheckPath;
   return keyCheck === undefined ? MODELS_PATH : { fromOrigin: keyCheck };
 }
 
-/** Credential health by the cheapest authenticated read the row admits: `/credits` on openrouter, the row's
- *  `keyCheckPath` where its models list answers without a key, `/models` elsewhere, judged by the one key check
+/** Credential health by the cheapest authenticated read the row admits: the row's `keyCheckPath` where it states one
+ *  (a service whose models list answers without a key), `/models` elsewhere, judged by the one key check
  *  ({@link credentialHealthOfList}). */
 export function probeOpenAiCompat(req: DiagnosticRequestCommon, deps: DiagnosticsDeps): Promise<CredentialHealth> {
   return credentialHealthOfList(
@@ -94,11 +88,11 @@ export function probeOpenAiCompat(req: DiagnosticRequestCommon, deps: Diagnostic
   );
 }
 
-export async function openRouterCredits(req: DiagnosticRequestCommon, deps: DiagnosticsDeps): Promise<AccountCredits> {
-  requireOpenRouter(req.connection, "openrouter credits");
-  const parsed = creditsSchema.parse(
-    await authenticatedRead(deps, { connection: req.connection, path: CREDITS_PATH, label: "openrouter credits", signal: req.signal }),
-  );
+/** The account's credit read, where the server states one (`features.creditsPath`). */
+export async function accountCredits(req: DiagnosticRequestCommon, deps: DiagnosticsDeps): Promise<AccountCredits> {
+  const label = "account credits";
+  const path = requireCreditsPath(req.connection, label);
+  const parsed = creditsSchema.parse(await authenticatedRead(deps, { connection: req.connection, path: { fromOrigin: path }, label, signal: req.signal }));
   return { total: parsed.data.total_credits, used: parsed.data.total_usage };
 }
 

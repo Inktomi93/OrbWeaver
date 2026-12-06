@@ -50,6 +50,7 @@ import { CHAT_REQUEST_WITNESS, requestFieldWarnings } from "../wire/chat-request
 import { responsesModelFor } from "./model.ts";
 import type { RawTap } from "./raw-tap.ts";
 import { foldTap, responsesTap } from "./raw-tap.ts";
+import { ownServerRefusals, spelledServerRefusal } from "./server-refusals.ts";
 import { resolveWordBias } from "./tokens.ts";
 
 /** What the Responses option builder reads: the composed knobs, the samplers the planned options carry, the structured
@@ -152,7 +153,11 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
   const composed = planned.composed;
   const promptCache = implicitPromptCacheFields(policy.plan, generation, req.chatId);
   const { knobs, structured } = composed;
-  const warnings: ResolvedWarning[] = [...composed.warnings, ...requestFieldWarnings(req, CHAT_REQUEST_WITNESS["openai-compat"].responses)];
+  const warnings: ResolvedWarning[] = [
+    ...composed.warnings,
+    ...ownServerRefusals(connection),
+    ...requestFieldWarnings(req, CHAT_REQUEST_WITNESS["openai-compat"].responses),
+  ];
   const log = providerLogger(deps.log, connection.wire, connection.providerId);
   const startedAt = deps.now();
   let firstDeltaAt: number | undefined;
@@ -197,7 +202,10 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
       mode: structured.mode,
       secrets,
     });
-    return forbiddenAsRefusal({ error: err, classified, label, secrets, forbiddenIsNotCredentialVerdict });
+    return (
+      spelledServerRefusal({ connection, error: err, classified, label, carriesTools: req.tools !== undefined }) ??
+      forbiddenAsRefusal({ error: err, classified, label, secrets, forbiddenIsNotCredentialVerdict })
+    );
   };
 
   const sampling = await resolveWordBias({ sampling: knobs.sampling, connection, lexicon: deps.tokens, warnings, signal: req.signal });

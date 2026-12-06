@@ -10,6 +10,7 @@ import type { ChatReasoningPart, ChatSource, TextSignature } from "@orb/contract
 import type {
   BuddyStepRef,
   CostUsage,
+  EchoSpelling,
   EndpointFeatures,
   GenerationCapability,
   PricedCostDetails,
@@ -33,7 +34,7 @@ import type {
   ToolCallInput,
   WireCaptureSink,
 } from "#contract";
-import type { CacheMarkerRow, EchoSpelling } from "./wire.ts";
+import type { CacheMarkerRow } from "./wire.ts";
 
 /** The per-call context the wrapper closes over. Built PER CALL (a transport instance is cheap), so the
  *  capture and the shaping see this turn's connection, model and chat id. */

@@ -17,7 +17,7 @@ import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { anthropicSse, anthropicTextReply, openAiServer, recordRequest, SLEEP_PROBE_SUFFIX, textMessage } from "@orb/testkit/node/helpers";
 import { vi } from "vitest";
 import { z } from "zod";
-import { ANTHROPIC_PROVIDER_NAME } from "#inference/backends/wire/cache-control.ts";
+import { OPENROUTER_ANTHROPIC_UPSTREAM } from "#inference/capability/sources/curated/anthropic.ts";
 import { anthropicOwnerDigest, createRuntimeRoot, generationCapability, observeRuntimeTimers, wireConnection } from "./runtime.fixtures.ts";
 
 const LOCAL_URL = "http://box.local:8080/v1";
@@ -81,7 +81,7 @@ test("(1) an OpenRouter Claude summarize with no routing of its own is pinned to
     maxTokens: 128,
   });
   // `order` alone leaves fallbacks on, so both halves of the pin are read.
-  expect(recorded[0]?.body["provider"]).toEqual({ order: [ANTHROPIC_PROVIDER_NAME], ["allow_fallbacks"]: false });
+  expect(recorded[0]?.body["provider"]).toEqual({ order: [OPENROUTER_ANTHROPIC_UPSTREAM], ["allow_fallbacks"]: false });
 });
 
 test("(2) an extras key on an OpenRouter connection rides the item's request body, and nothing is logged as dropped", async () => {

@@ -37,7 +37,7 @@
 // The openrouter transport ALSO routes its body shaping through here (`shapeBody`), because the OR provider
 // exposes no post-convert hook: the request body is parsed ONCE, shaped, captured, re-serialised.
 
-import type { BuddyStepRef } from "@orb/contracts/inference";
+import type { BuddyStepRef, EchoSpelling } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import type { ChatId } from "@orb/kit/ids";
 import { parseJsonText } from "@orb/kit/json";
@@ -45,7 +45,6 @@ import { secretScrubReach } from "@orb/kit/secret-redaction";
 import type { ProviderScrubSet, Resolved, ResponseMap, WireCaptureScope, WireCaptureSink } from "#contract";
 import { ProviderError } from "#contract";
 import type { WrapFetchArgs } from "#src/contract/v4.ts";
-import type { EchoSpelling } from "#src/contract/wire.ts";
 import { isRedirect, redirectRefusal } from "../http/fetch-json.ts";
 import { encodeSseData, parseOpenAiSse, SSE_BUFFER_LIMIT, SSE_DONE_LINE } from "../http/sse.ts";
 import { CONTENT_TYPE, ERROR_BODY_LIMIT, EVENT_STREAM, JSON_CONTENT_TYPE } from "../http/wire-literals.ts";

@@ -1,5 +1,5 @@
-// The joint image+text embed task on the openai-compat wire — a plain `POST /v1/embeddings` with the
-// chat-style `messages` body (vLLM's documented multimodal embedding request: images cannot ride the raw
+// The joint image+text embed task on the openai-compat wire, for a server whose `features.imageEmbedApi` is
+// `vllm-messages` (the only route) — a plain `POST /v1/embeddings` with the chat-style `messages` body (vLLM's documented multimodal embedding request: images cannot ride the raw
 // `input` path; `add_generation_prompt: true` reproduces the official similarity matrix). Served only when
 // the resolved embedding capability declares `input ∋ image` (`connectionTasks` + `requirementMet` decide
 // at resolve, re-asserted here). Same space, same width as the text task (one unified multimodal space): the
@@ -19,7 +19,6 @@ import { resolvedScrubSet } from "../http/sanitize.ts";
 import { embeddingCostOf } from "../wire/embedding-cost.ts";
 import { decodeEmbeddingVector } from "../wire/embedding-decode.ts";
 import { DOC_INSTRUCTION, fitToDim, QUERY_INSTRUCTION } from "../wire/embedding-input.ts";
-import { DIMENSIONS_REJECTED_RE } from "./embed.ts";
 
 const EMBEDDINGS_PATH = "/embeddings";
 
@@ -76,7 +75,8 @@ interface PostArgs {
   readonly deps: ImageEmbedDeps;
   readonly label: string;
   readonly messages: WireMessage[];
-  readonly dim: number;
+  /** The width to ask for, only for a model that honours `dimensions` (`mrl`). */
+  readonly dimensions: number | undefined;
 }
 
 async function embedOne(args: PostArgs): Promise<EmbeddingsResponse> {
@@ -95,14 +95,7 @@ async function embedOne(args: PostArgs): Promise<EmbeddingsResponse> {
       signal: req.signal,
     }).then((result) => embeddingsResponseSchema.parse(result.json));
   const base = { model: connection.model, add_generation_prompt: true, messages };
-  try {
-    return await post({ ...base, dimensions: args.dim });
-  } catch (err) {
-    if (err instanceof Error && DIMENSIONS_REJECTED_RE.test(err.message)) {
-      return await post(base);
-    }
-    throw err;
-  }
+  return await post(args.dimensions === undefined ? base : { ...base, dimensions: args.dimensions });
 }
 
 async function observeImageBatch(req: ImageEmbedRequest, response: EmbeddingsResponse, at: number): Promise<void> {
@@ -126,6 +119,10 @@ export async function runOpenAiCompatImageEmbed(req: ImageEmbedRequest, deps: Im
   if (connection.baseUrl === null) {
     throw new ProviderError({ kind: "invalid", retryable: false, message: `${label}: the connection carries no base URL` });
   }
+  // The body is the server's route (`features.imageEmbedApi`); a server that states none is never sent a guessed shape.
+  if (connection.features.imageEmbedApi === undefined) {
+    throw new ProviderError({ kind: "invalid", retryable: false, message: `${label}: this server states no image embedding route` });
+  }
   const { dims: dim, mrl } = connection.capability.embedding;
   const conversations = await toConversations(req.input, deps.normalize);
   const vectors: (Float32Array<ArrayBuffer> | null)[] = new Array<Float32Array<ArrayBuffer> | null>(conversations.length).fill(null);
@@ -141,7 +138,7 @@ export async function runOpenAiCompatImageEmbed(req: ImageEmbedRequest, deps: Im
       if (messages === null) {
         continue;
       }
-      const response = await embedOne({ req, deps, label, messages, dim });
+      const response = await embedOne({ req, deps, label, messages, dimensions: mrl ? dim : undefined });
       await observeImageBatch(req, response, deps.now());
       const item = response.data[0];
       if (item !== undefined) {

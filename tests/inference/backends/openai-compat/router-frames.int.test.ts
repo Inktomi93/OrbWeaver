@@ -14,7 +14,7 @@ import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { recordRequest } from "@orb/testkit/node/helpers";
 import { z } from "zod";
-import { ANTHROPIC_PROVIDER_NAME } from "#inference/backends/wire/cache-control.ts";
+import { OPENROUTER_ANTHROPIC_UPSTREAM } from "#inference/capability/sources/curated/anthropic.ts";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const ROUTER: ProviderId = providerIdSchema.parse("openrouter");
@@ -84,7 +84,7 @@ test("a router turn sends the attribution headers and the router's routing field
   expect(router.sent.headers[APP_URL_HEADER]).toMatch(/^https?:\/\//u);
   expect(router.sent.headers[APP_TITLE_HEADER]).toMatch(/\S/u);
   // An Anthropic model on the router is pinned to its first-party upstream so the prompt cache holds.
-  expect(router.sent.body["provider"]).toEqual(expect.objectContaining({ order: [ANTHROPIC_PROVIDER_NAME] }));
+  expect(router.sent.body["provider"]).toEqual(expect.objectContaining({ order: [OPENROUTER_ANTHROPIC_UPSTREAM] }));
   expect(router.sent.body["plugins"]).toEqual([expect.objectContaining({ enabled: false })]);
 
   const compatible = await turnOn(COMPATIBLE, chatSse([{ content: "Hi." }], PLAIN_USAGE));

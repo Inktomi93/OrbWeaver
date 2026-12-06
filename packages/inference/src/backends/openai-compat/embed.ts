@@ -7,15 +7,16 @@
 //   • THE TRANSPORT BATCH IS BOUNDED BY TOKENS AS WELL AS ITEMS: `features.embedBatch.maxTokens` caps
 //     a POST; the deadline scales with the tokens it carries at `floorTokensPerSec`. A model's own
 //     `maxBatchInputs` caps the item count below the wire's.
-//   • the `dimensions` REJECTION fallback: a pooling combo that 400s on the MRL knob is re-asked without it and
-//     the MRL vector is cut client-side; `fitToDim` refuses every other width mismatch.
+//   • `dimensions` rides only for a model that honours it (`mrl`, decided in `packages/inference/src/resolve/embed.ts`);
+//     `fitToDim` cuts a longer MRL vector and refuses every other width mismatch. No error text decides a retry.
+//   • `input_type` rides for a model whose capability says it takes one (`takesInputType`), as `query` or `document`.
 //   • the ChatML scaffold when the capability says `promptScaffold: "chatml"` (Qwen3-VL-Embedding); the
 //     query/document instructions when `instructionAware`.
 // Empty inputs filter to `null` (the `EmbedResult` contract); vectors land L2-normalized (the same primitive
 // local-light uses — the local↔hosted swap needs byte-identical norms).
 
 import type { OpenAICompatibleEmbeddingModelOptions } from "@ai-sdk/openai-compatible";
-import type { EmbeddingModelV4, EmbeddingModelV4Result, JSONObject } from "@ai-sdk/provider";
+import type { EmbeddingModelV4, EmbeddingModelV4Result } from "@ai-sdk/provider";
 import type { EmbeddingBatchObservation } from "@orb/contracts/embeddings";
 import type { EmbeddingCapability } from "@orb/contracts/inference";
 import type { EmbedResult } from "@orb/contracts/providers";
@@ -35,10 +36,11 @@ import { resolvedScrubSet } from "../http/sanitize.ts";
 import { reportedCostOf } from "../v4/result.ts";
 import { embeddingCostOf } from "../wire/embedding-cost.ts";
 import { embeddingPrompt, fitToDim } from "../wire/embedding-input.ts";
-import { embeddingModelFor } from "./model.ts";
+import { EMBED_API, embeddingModelFor } from "./model.ts";
 
-/** An endpoint's refusal of the `dimensions` field, which the embed retries without it. */
-export const DIMENSIONS_REJECTED_RE = /dimensions/iu;
+const INPUT_TYPE_KEY = "input_type";
+// An embed that names no side is a document, as the native Google embed reads it.
+const DOCUMENT_INPUT = "document" satisfies NonNullable<EmbedRequest["inputType"]>;
 const PROMPT_SCAFFOLD_RESERVE_TOKENS = 64;
 const DEFAULT_CHUNK_ITEMS = 128;
 const MS_PER_SEC = 1000;
@@ -120,19 +122,9 @@ interface EmbedOnceArgs {
   readonly signal: AbortSignal;
 }
 
-async function embedOnce(args: EmbedOnceArgs): Promise<EmbeddingModelV4Result> {
-  const options = (dims: number | undefined): JSONObject => (dims !== undefined ? { dimensions: dims } : {}) satisfies OpenAICompatibleEmbeddingModelOptions;
-  const run = (dims: number | undefined): Promise<EmbeddingModelV4Result> =>
-    Promise.resolve(args.model.doEmbed({ values: [...args.values], abortSignal: args.signal, providerOptions: { [args.key]: options(dims) } }));
-  try {
-    return await run(args.dimensions);
-  } catch (err) {
-    // Some vLLM/pooling combos reject `dimensions` — fall back to full width + client-side truncation.
-    if (args.dimensions !== undefined && err instanceof Error && DIMENSIONS_REJECTED_RE.test(err.message)) {
-      return await run(undefined);
-    }
-    throw err;
-  }
+function embedOnce(args: EmbedOnceArgs): Promise<EmbeddingModelV4Result> {
+  const options = (args.dimensions === undefined ? {} : { dimensions: args.dimensions }) satisfies OpenAICompatibleEmbeddingModelOptions;
+  return Promise.resolve(args.model.doEmbed({ values: [...args.values], abortSignal: args.signal, providerOptions: { [args.key]: options } }));
 }
 
 function postDeadlineMs(tokens: number, baseMs: number, floorTokensPerSec: number | undefined): number {
@@ -223,12 +215,13 @@ export async function runOpenAiCompatEmbed(req: EmbedRequest, deps: EmbedDeps): 
     connection,
     deps: deps.transport,
     label,
-    api: "embed",
+    api: EMBED_API,
     plan: null,
     chatBody: NO_CHAT_BODY,
     foldSameRole: false,
     replyImages: false,
     warnings: [],
+    ...(capability.takesInputType === true ? { extraBody: { [INPUT_TYPE_KEY]: req.inputType ?? DOCUMENT_INPUT } } : {}),
   };
   const model = embeddingModelFor(call);
   const maxPerCall = (await Promise.resolve(model.maxEmbeddingsPerCall)) ?? DEFAULT_CHUNK_ITEMS;

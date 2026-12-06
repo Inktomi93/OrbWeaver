@@ -62,6 +62,9 @@ function shapeArgs(call: ModelCall): ShapeArgs {
   };
 }
 
+/** The {@link ModelCall.api} an embeddings call names. */
+export const EMBED_API = "embed";
+
 function fetchArgs(call: ModelCall, shapeBody: WrapFetchArgs["shapeBody"]): WrapFetchArgs {
   const { connection, deps } = call;
   return {
@@ -125,11 +128,17 @@ function compatibleProvider(call: ModelCall, headers: Record<string, string>, in
   const { connection } = call;
   const args = shapeArgs(call);
   const withExtra = (body: Record<string, unknown>): Record<string, unknown> => shapeOutboundBody({ ...body, ...(call.extraBody ?? {}) }, args);
+  // The package's embedding model runs no `transformRequestBody`, so an embed's call fields and the user's body ride
+  // the fetch seam; the chat and image models run the hook below.
+  const embedBody =
+    call.api === EMBED_API
+      ? (body: Record<string, unknown>): Record<string, unknown> => applyRowExtras({ ...body, ...(call.extraBody ?? {}) }, args)
+      : undefined;
   return createOpenAICompatible({
     name: connection.providerId,
     baseURL: chatBaseOf(call),
     headers,
-    fetch: wrapFetch(fetchArgs(call, undefined)),
+    fetch: wrapFetch(fetchArgs(call, embedBody)),
     includeUsage,
     // The vendor's raw frame → our usage axes (the SDK drops `cache_write_tokens` and zero-coerces
     // absent axes; `usage.ts` states the reading and the null-vs-zero discipline).

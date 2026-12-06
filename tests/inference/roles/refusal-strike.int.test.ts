@@ -1,8 +1,8 @@
 // @subject packages/inference/src/roles/executor.ts
 // A provider's refusal strikes the stored key by one rule on every task the executor runs: a 401 always, and a 403
-// unless the row says its 403 judges nothing and the body names no key code. A NanoGPT embed or rerank, or a LiteRouter
-// image, refused for its model leaves the key alone and fails in the service's own words; a row without that rule
-// strikes on any 403, as before. A turn no route composes is never evidence against the key.
+// unless the row says its 403 judges nothing and the body names no key code. A NanoGPT embed or rerank, a LiteRouter
+// image or an OpenRouter rerank or image, refused for its model, leaves the key alone and fails in the service's own words;
+// a row without that rule strikes on any 403. A turn no route composes is never evidence against the key.
 import type { Capability, Task } from "@orb/contracts/inference";
 import { GENERATION_FLOOR } from "@orb/contracts/inference";
 import type { ProviderErrorKind, Resolved } from "@orb/inference";
@@ -78,6 +78,9 @@ const RULED: readonly { readonly task: ServedTask; readonly providerId: string; 
   { task: "embed", providerId: "nanogpt", refusal: MODEL_REFUSAL_BODY, words: MODEL_REFUSAL },
   { task: "rerank", providerId: "nanogpt", refusal: MODEL_REFUSAL_BODY, words: MODEL_REFUSAL },
   { task: "generateImage", providerId: "literouter", refusal: { error: LITEROUTER_MISSPELLED }, words: LITEROUTER_MISSPELLED },
+  // OpenRouter answers 403 for a guardrail, budget, moderation or permission block, and 401 for a bad key.
+  { task: "rerank", providerId: "openrouter", refusal: MODEL_REFUSAL_BODY, words: MODEL_REFUSAL },
+  { task: "generateImage", providerId: "openrouter", refusal: MODEL_REFUSAL_BODY, words: MODEL_REFUSAL },
 ];
 
 const CASES: readonly Case[] = [
@@ -114,18 +117,6 @@ const CASES: readonly Case[] = [
       words: missingKey.error.message,
     },
   ]),
-  ...(["rerank", "generateImage"] as const).map(
-    (task): Case => ({
-      task,
-      providerId: "openrouter",
-      answer: "a 403 for the model",
-      status: HTTP_STATUS.forbidden,
-      body: MODEL_REFUSAL_BODY,
-      kind: "auth_failed",
-      struck: true,
-      words: MODEL_REFUSAL,
-    }),
-  ),
   {
     task: "embed",
     providerId: "custom-openai",

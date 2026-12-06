@@ -1,26 +1,19 @@
 // The UPSTREAM ECHO: a router that can be asked to return the body it forwarded to the upstream. Each way of asking is
 // one row: the body path whose `true` asks, and the path, in the stream's first data frame, that answers. The capture
 // (`v4/fetch.ts`) reads a row and never a vendor's field name, so a router that echoes another way is one more row.
-// A route names its row through `upstreamEchoOf`.
+// A server names its row in `features.upstreamEcho` (`UPSTREAM_ECHOES` in `@orb/contracts/inference`).
 
+import type { EchoSpelling } from "@orb/contracts/inference";
+import { ECHO_SPELLINGS } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import { parseJsonText } from "@orb/kit/json";
 import type { Resolved } from "#src/contract/resolved.ts";
-import type { EchoSpelling } from "#src/contract/wire.ts";
 import { sseDataPayload } from "../http/sse.ts";
 
-/** Each registered way a router echoes its upstream body. */
-const UPSTREAM_ECHOES = ["openrouter-debug"] as const;
-type UpstreamEcho = (typeof UPSTREAM_ECHOES)[number];
-
-export const UPSTREAM_ECHO_SPELLINGS = {
-  // OpenRouter's `debug.echo_upstream_body`: the request field, and the same path on the stream's first frame.
-  "openrouter-debug": { ask: ["debug", "echo_upstream_body"], answer: ["debug", "echo_upstream_body"] },
-} as const satisfies Record<UpstreamEcho, EchoSpelling>;
-
-/** The echo row a route speaks, or `null` when it echoes nothing. */
-export function upstreamEchoOf(connection: Pick<Resolved, "wire" | "dialect">): EchoSpelling | null {
-  return connection.wire === "openai-compat" && connection.dialect === "openrouter" ? UPSTREAM_ECHO_SPELLINGS["openrouter-debug"] : null;
+/** The echo row the route's server states, or `null` when it echoes nothing. */
+export function upstreamEchoOf(connection: Pick<Resolved, "features">): EchoSpelling | null {
+  const echo = connection.features.upstreamEcho;
+  return echo === undefined ? null : ECHO_SPELLINGS[echo];
 }
 
 function valueAt(root: unknown, path: readonly string[]): unknown {

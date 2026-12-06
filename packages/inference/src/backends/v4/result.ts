@@ -26,6 +26,9 @@ const reportedUsageSchema = z
         upstream_inference_cost: reportedUsd,
         upstream_inference_prompt_cost: reportedUsd,
         upstream_inference_completions_cost: reportedUsd,
+        // The `/responses` usage spells the split by its own phase names.
+        upstream_inference_input_cost: reportedUsd,
+        upstream_inference_output_cost: reportedUsd,
       })
       .strip()
       .nullish()
@@ -55,7 +58,7 @@ function measuredCostWithDetails(args: {
 
 /** The admitted OpenRouter images response reports cost, but its image SDK discards the raw usage. */
 /** The cost the server reported on its own usage frame, wherever a route carries one: `usage.cost`, its
- *  per-phase split and the BYOK bit (OpenRouter's usage accounting spells them). On a BYOK connection `cost` is the
+ *  per-phase split (chat completions' prompt/completions or `/responses`' input/output names) and the BYOK bit (OpenRouter's usage accounting spells them). On a BYOK connection `cost` is the
  *  GATEWAY FEE and `cost_details.upstream_inference_cost` the provider's charge, so the spend is their sum and both
  *  ride the record, and a BYOK frame without the upstream figure states no spend. `null` when the frame reports no
  *  cost (the `estimated`/`unrecorded` arms follow). */
@@ -71,8 +74,8 @@ export function reportedCostOf(rawUsage: unknown): MeasuredCost | null {
   return measuredCostWithDetails({
     cost: raw.data.cost,
     upstreamCost: details?.upstream_inference_cost,
-    prompt: details?.upstream_inference_prompt_cost,
-    completions: details?.upstream_inference_completions_cost,
+    prompt: details?.upstream_inference_prompt_cost ?? details?.upstream_inference_input_cost,
+    completions: details?.upstream_inference_completions_cost ?? details?.upstream_inference_output_cost,
     byok: raw.data.is_byok === true,
   });
 }

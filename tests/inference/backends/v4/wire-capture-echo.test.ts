@@ -7,15 +7,13 @@
 
 import type { WireCapture } from "@orb/contracts/debug";
 import { wireCaptureSchema } from "@orb/contracts/debug";
+import type { EchoSpelling } from "@orb/contracts/inference";
+import { ECHO_SPELLINGS } from "@orb/contracts/inference";
 import type { InferenceDeps } from "@orb/inference";
 import { present, testModelId, testProviderId } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { resolvedScrubSet } from "#inference/backends/http/sanitize.ts";
 import { wrapFetch } from "#inference/backends/v4/fetch.ts";
-import { UPSTREAM_ECHO_SPELLINGS } from "#inference/backends/wire/upstream-echo.ts";
-
-// The echo row the tap reads, as its own argument types it.
-type EchoSpelling = NonNullable<Parameters<typeof wrapFetch>[0]["upstreamEcho"]>;
 
 const MODEL = testModelId("echo-model");
 const PROVIDER = testProviderId("echo-provider");
@@ -61,7 +59,7 @@ interface Scripted {
 /** `wrapFetch` over a provider that answers `stream`, with the sink collecting every entry it emits. */
 function scripted(
   stream: string,
-  { reply = false, echo = UPSTREAM_ECHO_SPELLINGS["openrouter-debug"] }: { reply?: boolean; echo?: EchoSpelling | null } = {},
+  { reply = false, echo = ECHO_SPELLINGS["openrouter-debug"] }: { reply?: boolean; echo?: EchoSpelling | null } = {},
 ): Scripted {
   const entries: SinkEntry[] = [];
   const args: Parameters<typeof wrapFetch>[0] = {
