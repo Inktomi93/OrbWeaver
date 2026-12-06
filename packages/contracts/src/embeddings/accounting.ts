@@ -38,8 +38,20 @@ export interface EmbeddingInvocationContext {
   readonly task: EmbeddingCallTask;
 }
 
+/** A batch's place in the ledger, fixed when the request is issued rather than when its response lands. */
+export interface EmbeddingBatchSlot {
+  /** Append the batch once every earlier slot has recorded or been released. */
+  readonly record: (batch: EmbeddingBatchObservation) => Promise<void>;
+  /** Give the place up when the batch produced no observation. Calling it after `record` is harmless. */
+  readonly release: () => void;
+}
+
 export interface EmbeddingAccounting {
-  readonly recordBatch: (batch: EmbeddingBatchObservation) => Promise<void>;
+  /** Take the next ledger place for a batch about to be sent. Batches in flight together complete in provider order,
+   *  so a caller that sends several at once reserves before each send, then records or releases that slot. */
+  readonly reserveBatch: () => EmbeddingBatchSlot;
+  /** Record a batch sent alone: a reserve and a record in one. */
+  readonly recordBatch: EmbeddingBatchSlot["record"];
   readonly finish: (succeeded: boolean) => Promise<void>;
 }
 export type BeginEmbeddingAccounting = (context: EmbeddingInvocationContext) => EmbeddingAccounting;

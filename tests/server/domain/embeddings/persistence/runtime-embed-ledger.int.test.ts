@@ -1,6 +1,8 @@
 // The runtime embed path writes one embedding_calls row per owned send: a cleared binding refuses implicit
 // resolution with the ledger unchanged, and a pre-cancelled local-light embed records no row.
 // @subject packages/inference/src/roles/executor.ts
+// @subject packages/inference/src/backends/openai-compat/embed.ts
+// @subject packages/server/src/domain/embeddings/verbs/record-usage.ts
 // @subject packages/inference/src/resolve/resolve-task.ts
 
 import { embeddingCalls } from "@orb/db";
@@ -8,6 +10,7 @@ import type { LocalLightModelCache } from "@orb/inference";
 import { NoConnectionError, ProviderError } from "@orb/inference";
 import { DEFAULT_EMBED_MODEL } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
+import { asc } from "drizzle-orm";
 import { createRuntimeRoot, RUNTIME_ENDPOINT, RUNTIME_KEY, runtimeConnection } from "../../../../inference/roles/runtime.fixtures.ts";
 
 test("a cleared real embedding binding refuses implicit resolution while its owned row remains explicitly resolvable", async () => {
@@ -81,6 +84,51 @@ test("a cleared real embedding binding refuses implicit resolution while its own
   ).toBe(connection.connectionId);
   expect(requests).toEqual(beforeRequests);
   expect(await root.db.select().from(embeddingCalls)).toEqual(beforeAccounting);
+});
+
+test("concurrent embed batches write their ledger rows in send order, whichever the provider answers first", async () => {
+  const model = "ordered-ledger-embed";
+  const inputs = ["first batch input", "second batch input"];
+  // The first-sent batch is answered last, so provider order is the reverse of send order.
+  const promptTokensBySent = [11, 22];
+  const answered: string[] = [];
+  const secondAnswered = Promise.withResolvers<void>();
+  const providerFetch: typeof fetch = async (input, init) => {
+    const request = new Request(input, init);
+    const url = new URL(request.url);
+    if (request.method === "GET" && url.pathname.endsWith("/models")) {
+      return Response.json({ data: [{ id: model }] });
+    }
+    if (request.method === "POST" && url.pathname.endsWith("/embeddings")) {
+      const body = await request.text();
+      const sent = inputs.findIndex((text) => body.includes(text));
+      if (sent === 0) {
+        await secondAnswered.promise;
+      }
+      answered.push(inputs[sent] ?? "unscripted input");
+      if (sent === 1) {
+        secondAnswered.resolve();
+      }
+      const promptTokens = promptTokensBySent[sent];
+      return Response.json({ model, data: [{ index: 0, embedding: [1, 0, 0] }], usage: { ["prompt_tokens"]: promptTokens, ["total_tokens"]: promptTokens } });
+    }
+    throw new Error(`unscripted ordered-ledger provider request: ${request.method} ${url.pathname}`);
+  };
+  await using root = await createRuntimeRoot({ providerFetch });
+  const connection = await runtimeConnection(root, "embed", {
+    providerId: "custom-openai",
+    model,
+    baseUrl: RUNTIME_ENDPOINT,
+    key: RUNTIME_KEY,
+    allowBackground: true,
+    declared: { kind: "embedding", embedding: { dims: 3, input: ["text"], maxBatchInputs: 1 }, features: { detectServer: false } },
+  });
+  await root.settleBackground();
+  await root.app.runtime.executor.embed({ signal: new AbortController().signal, connection, input: inputs });
+  await root.settleBackground();
+  expect(answered).toEqual([inputs[1], inputs[0]]);
+  const rows = await root.db.select().from(embeddingCalls).orderBy(asc(embeddingCalls.id));
+  expect(rows.map((row) => row.promptTokens)).toEqual(promptTokensBySent);
 });
 
 test("a pre-cancelled local-light embedding crosses real accounting without loading a model or exposing the caller reason", async () => {
