@@ -106,4 +106,21 @@ export const xaiRows = [
       cite: "docs.x.ai/developers/models/grok-4.7 model data: grok-build-0.1 (aliases grok-code-fast-1, grok-code-fast, grok-code-fast-1-0825) maxPromptLength 256000",
     },
   },
+  // Tools: each id list is a model data entry whose `functionCalling` is true, with its documented aliases. Parallel
+  // calls are on by default and `parallel_tool_calls: false` turns them off; every tool choice form is documented.
+  {
+    match: {
+      model: "^(x-ai/)?grok-(4\\.(7|6|5|3)(-latest)?|build-latest|4\\.20(-[a-z0-9-]+)?)$",
+    },
+    generation: {
+      tools: {
+        parallel: true,
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-06",
+      cite: "docs.x.ai/developers/tools/function-calling: tool_choice auto, required, none and a named function; 'By default, parallel function calling is enabled', disabled with parallel_tool_calls: false. docs.x.ai/developers/models model data: grok-4.7, grok-4.6, grok-4.5, grok-4.3, grok-4.20-0309-reasoning, grok-4.20-0309-non-reasoning and grok-4.20-multi-agent-0309 functionCalling true. No probe key: the cite is the docs",
+    },
+  },
 ] as const satisfies readonly CapabilityOverrideInput[];

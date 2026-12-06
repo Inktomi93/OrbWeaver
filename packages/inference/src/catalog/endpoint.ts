@@ -1205,7 +1205,8 @@ async function listedModelFacts(args: EndpointFetchArgs, row: EndpointModel): Pr
 /** The v0 REST list's rows: `type` says which route answers a model, `max_context_length` is the window it supports,
  *  and `loaded_context_length` is the window the loaded instance actually runs — routinely below the maximum, and
  *  absent or null while the model is not loaded. `type` is a plain string so a value LM Studio adds later states no
- *  kind instead of failing the read. */
+ *  kind instead of failing the read. `capabilities` names `tool_use` on a model whose template LM Studio parses tool
+ *  calls from; a build before 0.3.16 sends no such field. */
 const lmStudioRowsSchema = z.looseObject({
   data: z.array(
     z.looseObject({
@@ -1213,10 +1214,14 @@ const lmStudioRowsSchema = z.looseObject({
       type: z.string().optional(),
       max_context_length: z.number().int().positive().nullable().optional(),
       loaded_context_length: z.number().int().positive().nullable().optional(),
+      capabilities: STATED_NAMES,
     }),
   ),
 });
 type LmStudioRow = z.infer<typeof lmStudioRowsSchema>["data"][number];
+
+/** The `capabilities` member that says LM Studio parses this model's tool calls natively. */
+const LM_STUDIO_TOOL_USE = "tool_use";
 
 /** LM Studio's v0 REST list, read beside `/v1/models`, which is OpenAI-shaped and states no window: what each model
  *  is, the window the loaded instance runs, and the maximum it supports. Behind llama-swap it is the only route that
@@ -1236,7 +1241,8 @@ async function withLmStudioInfo(args: EndpointFetchArgs, rows: readonly Endpoint
 /** What one v0 row states, as the fold's facts. The RUNNING window is `loaded_context_length`; the trained maximum rides
  *  `contextTrained`, which only clamps it down (an unloaded row states no running window and falls to the floor with
  *  the estimate mark). A `decision` model answers neither chat route we send and no kind covers it, so its kind stays
- *  unstated rather than claimed as a chat model. */
+ *  unstated rather than claimed as a chat model. Tools are stated for a `tool_use` row only: LM Studio's fallback
+ *  prompt for any other model is its own format, not the model's. The list says nothing of parallel calls. */
 function lmStudioFacts(info: LmStudioRow | undefined): Partial<EndpointModel> {
   if (info === undefined) {
     return {};
@@ -1247,6 +1253,7 @@ function lmStudioFacts(info: LmStudioRow | undefined): Partial<EndpointModel> {
     contextTrained: info.max_context_length ?? undefined,
     ...(kind === undefined ? {} : { kind }),
     ...(info.type === "vlm" ? { input: modalitiesOf({ vision: true }) } : {}),
+    ...(info.capabilities?.includes(LM_STUDIO_TOOL_USE) === true ? { tools: { parallel: false } } : {}),
   };
 }
 

@@ -22,4 +22,71 @@ export const metaRows = [
       cite: "resolve-model-capability.ts FAMILY_REASONING.meta (no reasoning)",
     },
   },
+  // Tools from Llama 3.1 on; Llama 3 itself has no tool format. The ids are Meta's, Hugging Face's, LM Studio's
+  // (`meta-llama-3.1-…`) and Ollama's (`llama3.1`).
+  {
+    match: {
+      model: "^(meta-llama/)?(meta-)?llama-?3\\.[12](?![0-9])",
+    },
+    generation: {
+      tools: {
+        parallel: false,
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-06",
+      cite: "llama.com/docs/model-cards-and-prompt-formats/llama3_1 'Tool Calling (8B/70B/405B)', JSON-based tool calling 'from a single message'; llama3_2 'Tool Calling (1B/3B)', and the 11B/90B vision models call tools like 3.1 on text-only input ('don't support tool-calling with text+image inputs'). docs.vllm.ai/en/latest/features/tool_calling `llama3_json` parser: 'Parallel tool calls are not supported for Llama 3'",
+    },
+  },
+  {
+    match: {
+      model: "^(meta-llama/)?(meta-)?llama-?(3\\.3|4)(?![0-9])",
+    },
+    generation: {
+      tools: {
+        parallel: true,
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-06",
+      cite: "llama.com/docs/model-cards-and-prompt-formats/llama3_3 'Zero-shot function calling': 'The output supports multiple function calls, as well as function calls running in parallel'; llama4: zero-shot function calling in Python and JSON formats. docs.vllm.ai/en/latest/features/tool_calling: parallel calls 'supported in Llama 4 models', `llama4_pythonic` parser",
+    },
+  },
+  // Muse: the hosted `muse-spark-<version>` ids and the open `muse-spark-open` checkpoint both call tools.
+  {
+    match: {
+      model: "(^|/)muse-spark",
+    },
+    generation: {
+      tools: {
+        parallel: true,
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-06",
+      cite: "dev.meta.ai/docs/tool-calling: function and custom tools; 'The model may return multiple calls in tool_calls in one turn'. dev.meta.ai/docs/muse-spark-open/deploy and docs.vllm.ai/en/latest/features/tool_calling `muse` parser for muse-spark-open",
+    },
+  },
+  // Meta's own API takes `auto` alone; the open checkpoint on vLLM is not bound by it, so this row names the hosted ids.
+  {
+    match: {
+      model: "(^|/)muse-spark-[0-9]",
+    },
+    generation: {
+      tools: {
+        parallel: true,
+        requiredChoice: false,
+        namedChoice: false,
+        noneChoice: false,
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-06",
+      cite: 'dev.meta.ai/docs/tool-calling: \'Only "auto" (the default) is supported on both Chat Completions and the Responses API; "none", "required", and named function choices return HTTP 400\'',
+    },
+  },
 ] as const satisfies readonly CapabilityOverrideInput[];
