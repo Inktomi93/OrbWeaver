@@ -1,7 +1,8 @@
 // The openai-compat diagnostics: `probe` (credential health by a cheap authenticated read), the account credits
-// read (`GET /credits`), and the "Test endpoint" INSPECTOR — one 1-token chat call on the route chat uses, the redacted request + raw
+// read (`GET /credits`), and the "Test endpoint" INSPECTOR — one few-token chat call on the route chat uses, the redacted request + raw
 // (scrubbed, over-read-then-cut) response back, never a throw.
 
+import type { LanguageModelV4CallOptions } from "@ai-sdk/provider";
 import type { CredentialHealth } from "@orb/contracts/credentials";
 import type { DeclaredPath } from "@orb/contracts/inference";
 import type { AccountCredits, EndpointInspection } from "@orb/contracts/providers";
@@ -9,9 +10,11 @@ import { errorMessage } from "@orb/kit/error-message";
 import { isFetchFailure } from "@orb/kit/fetch-failure";
 import { secretScrubReach } from "@orb/kit/secret-redaction";
 import { z } from "zod";
-import type { DiagnosticRequestCommon, ProviderScrubSet, Resolved } from "#contract";
-import { ProviderError } from "#contract";
+import type { ChatPosture, DiagnosticRequestCommon, ProviderScrubSet, Resolved } from "#contract";
+import { generationReadOf, ProviderError } from "#contract";
 import type { DiagnosticsDeps, InspectDeps } from "#src/contract/openai-backend.ts";
+import { demandedReasoningOf } from "#src/plan/reasoning.ts";
+import { resolveChat } from "#src/plan/request.ts";
 import { NO_CHAT_BODY } from "#src/plan/turns.ts";
 import { authHeaders, bodyByteReader, fetchJson, keyCheckUrl, openAiPath } from "../http/fetch-json.ts";
 import { turnAbortSignal } from "../http/idle-timeout.ts";
@@ -22,10 +25,13 @@ import { redactHeaders, redactSecretsFromText } from "../wire/openai-body.ts";
 import { languageModelFor } from "./model.ts";
 
 const PING_CONTENT = "ping";
-const PING_MAX_TOKENS = 1;
+// The ping's visible cap. OpenAI's current models answer 400 rather than a `length` finish when the cap leaves room for
+// no visible token, even with reasoning off (`docs/law/openai-api-surface.md`, the `max_completion_tokens` row).
+const PING_MAX_TOKENS = 16;
 const BODY_PREVIEW_LIMIT = 4000;
 const INSPECT_LABEL = "endpoint inspector";
 const INSPECT_API = "chat-completions";
+const PING_POSTURE = "side-gen" satisfies ChatPosture;
 
 const creditsSchema = z.looseObject({ data: z.looseObject({ total_credits: z.number(), total_usage: z.number() }) });
 
@@ -161,8 +167,29 @@ function observingFetch(inner: typeof fetch, observed: Observed): typeof fetch {
   };
 }
 
+/** The ping's cap and effort word, as a side-generation turn of the ping's visible cap resolves them: reasoning off where
+ *  the model can turn it off, else its least effort with room to reason beside the reply. A reasoning model that spends
+ *  the bare cap thinking answers 400 rather than a `length` finish, so a working route would read as broken. A connection
+ *  with no generation capability, or a route that spells no effort word, sends the bare cap. */
+function pingSizing(connection: Resolved): Pick<LanguageModelV4CallOptions, "maxOutputTokens" | "reasoning"> {
+  if (connection.capability.kind !== "generation") {
+    return { maxOutputTokens: PING_MAX_TOKENS };
+  }
+  const params = { maxOutputTokens: PING_MAX_TOKENS };
+  const read = generationReadOf(connection, INSPECT_LABEL);
+  const knobs = resolveChat(params, read, { posture: PING_POSTURE, route: connection });
+  const { spelling } = demandedReasoningOf(INSPECT_API, connection, read.generation, {
+    params,
+    posture: PING_POSTURE,
+    terminalToolsAttached: false,
+    knobs,
+  }).option;
+  const word = spelling.channel === "effort-word" ? spelling.word : undefined;
+  return { maxOutputTokens: knobs.maxOutputTokens ?? PING_MAX_TOKENS, ...(word === undefined ? {} : { reasoning: word }) };
+}
+
 /**
- * The "Send a test request" probe, one 1-token chat call through the same model factory and route a chat turn
+ * The "Send a test request" probe, one few-token chat call through the same model factory and route a chat turn
  * uses (D310). On an own-server row it takes the `nativeChat` route and the openai-compat body shaper: `extras`,
  * the include/exclude pair and the row's feature rules. It does not exercise the turn's computed router
  * fields (`openRouterShape` in `chat.ts`: reasoning block, plugins, session id, upstream pin) or turn-derived shaping (preset samplers, reasoning, prefill,
@@ -190,7 +217,7 @@ export async function inspectOpenAiCompatEndpoint(req: DiagnosticRequestCommon, 
   try {
     await model.doGenerate({
       prompt: [{ role: "user", content: [{ type: "text", text: PING_CONTENT }] }],
-      maxOutputTokens: PING_MAX_TOKENS,
+      ...pingSizing(connection),
       abortSignal: idle.signal,
     });
     return await inspectionOf(observed, secrets);

@@ -56,7 +56,7 @@ test("an Ollama row's test request takes the native route its chat turn takes, w
   expect(chat?.url).toBe("http://127.0.0.1:11434/api/chat");
   expect(inspected?.url).toBe(chat?.url);
   expect(inspection.request.url).toBe(chat?.url);
-  expect(inspected?.body["options"]).toMatchObject({ ["num_ctx"]: OLLAMA_WINDOW, ["num_predict"]: 1 });
+  expect(inspected?.body["options"]).toMatchObject({ ["num_ctx"]: OLLAMA_WINDOW, ["num_predict"]: 16 });
   expect(chat?.body["options"]).toMatchObject({ ["num_ctx"]: OLLAMA_WINDOW });
   expect(present(inspected).body).not.toHaveProperty("max_tokens");
   expect(inspection).toMatchObject({ ok: true });
@@ -90,10 +90,50 @@ test("a Custom row's test request takes /chat/completions with the row's own bod
   expect(inspected?.url).toBe(chat?.url);
   expect(chat?.body["mirostat_tau"]).toBe(5);
   expect(inspected?.body["mirostat_tau"]).toBe(5);
-  expect(inspected?.body["max_completion_tokens"]).toBe(1);
+  expect(inspected?.body["max_completion_tokens"]).toBe(16);
   expect(present(inspected).body).not.toHaveProperty("max_tokens");
   expect(bodyOf(inspection.request.body)).toEqual(inspected?.body);
   expect(inspection.ok).toBe(true);
+});
+
+/** What an OpenAI reasoning model spends thinking before its first visible token, at any effort but `none`. */
+const REASONING_SPEND = 64;
+/** The tokens OpenAI's current models spend before the first visible one even with reasoning off: a cap of 1 at effort
+ *  `none` answers 400 live, while a cap of 4 returns text with a `length` finish. */
+const HIDDEN_SPEND = 3;
+const OPENAI_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
+
+/** OpenAI's answer to a cap that leaves no room for a visible token: a 400, not a `length` finish
+ *  (`docs/law/openai-api-surface.md`, the `max_completion_tokens` row). */
+function noVisibleRoom(body: Record<string, unknown>): { readonly error?: string; readonly status?: number } {
+  const cap = body["max_completion_tokens"];
+  const spent = HIDDEN_SPEND + (body["reasoning_effort"] === "none" ? 0 : REASONING_SPEND);
+  return typeof cap === "number" && cap <= spent
+    ? { error: "Could not finish the message because max_tokens or model output limit was reached.", status: 400 }
+    : {};
+}
+
+test.for([
+  { model: "a model that can turn reasoning off", mandatory: false, effort: "none" },
+  { model: "a model whose reasoning is mandatory", mandatory: true, effort: "low" },
+])("the test request on $model finishes where a 1-token cap would leave no visible token", async ({ mandatory, effort }) => {
+  const recorded: RecordedRequest[] = [];
+  using server = openAiServer(recorded, noVisibleRoom);
+  await using root = await createRuntimeRoot({ providerFetch: server.execute });
+  const connection = await wireConnection(root, {
+    task: "chat",
+    providerId: "openai",
+    model: "gpt-6-luna",
+    capability: generationCapability({
+      reasoning: { mode: "effort", enabled: true, effortLevels: [...OPENAI_EFFORTS], defaultEffort: "medium", ...(mandatory ? { mandatory } : {}) },
+    }),
+  });
+
+  const inspection = await root.app.runtime.diagnostics.inspect({ signal: new AbortController().signal, connection });
+
+  const [inspected] = recorded;
+  expect({ ok: inspection.ok, effort: inspected?.body["reasoning_effort"] }).toEqual({ ok: true, effort });
+  expect(inspected?.body["max_completion_tokens"]).toBeGreaterThan(HIDDEN_SPEND);
 });
 
 test("a 2xx reply the chat path cannot read is not ok, shows the reply and says why", async () => {

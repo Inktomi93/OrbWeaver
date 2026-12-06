@@ -100,7 +100,7 @@ Body fields. `messages` is required with at least one row. Ref \[/chat/subresour
 | `model` | A string |
 | `audio` | `{format: wav\|aac\|mp3\|flac\|opus\|pcm16, voice}`; required with `modalities: ["audio"]` |
 | `modalities` | `["text"]` default; `["text","audio"]` on audio models |
-| `max_completion_tokens` | Cap on visible and reasoning tokens together. A cap reasoning uses up answers 400 `Could not finish the message because max_tokens or model output limit was reached`, not a `length` finish (Probe: `1` on `gpt-6-luna` at its default effort) |
+| `max_completion_tokens` | Cap on visible and reasoning tokens together. A cap that leaves room for no visible token answers 400 `Could not finish the message because max_tokens or model output limit was reached`, not a `length` finish: `1` on `gpt-6-luna` at its default effort and at effort `none`, and `1` on `gpt-6.1-sol` at `low`. A cap of `4` at effort `none` returns text with `length`, and `16` answers a ping with `stop` (Probe) |
 | `max_tokens` | Deprecated; not compatible with o-series models |
 | `temperature` | 0 to 2, default 1 |
 | `top_p` | 0 to 1, default 1 |
@@ -462,6 +462,10 @@ The rows above tagged Probe rest on this capture. Each request was a few tokens 
 {"probe":"cache-chat-ttl12h","status":400,"id":"req_afe2394e21214c49b0e42732f712ed0b","code":"invalid_value"}
 {"probe":"cache-resp-12h-2","status":200,"id":"req_79683dcc07e14001a273d640739af060","cache":{"cache_write_tokens":8,"cache_write_tokens_details":{"ttl_12h_tokens":8,"ttl_30m_tokens":0},"cached_tokens":2348}}
 {"probe":"ping-max1-gpt-6-luna-default-effort","status":400,"id":"req_f2c719ad114940f9b439850189fd2f01","code":"invalid_request_error","param":null}
+{"probe":"ping-max1-gpt-6-luna-effort-none","status":400,"id":"req_090b0e00c43c4046bc0c67230be5eb0a","code":null}
+{"probe":"ping-max16-gpt-6-luna-effort-none","status":200,"id":"req_fce8eccd2c07420aa13bd2ed0f8c5d55","finish":"stop"}
+{"probe":"essay-max4-gpt-6-luna-effort-none","status":200,"id":"req_c7abe466a7064774a790ed21d58febb0","finish":"length"}
+{"probe":"ping-max1-gpt-6.1-sol-effort-low","status":400,"id":"req_9124acc19ae64ad08f3e99bb5a47eb83","code":null}
 {"probe":"tier-fast-gpt-6-luna","status":200,"id":"req_0b0225a008094c2180324a969339a7bb","serviceTier":"fast"}
 {"probe":"embed-128x2400","status":400,"id":"req_66c11b9d070d4253a494bd30982ff0ad","code":"max_tokens_per_request"}
 {"probe":"edit-json-real","status":200,"id":"req_0292817fc3cd435099c539637b49e212","outputImageTokens":824}
