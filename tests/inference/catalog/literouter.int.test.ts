@@ -31,17 +31,25 @@ function row(id: string, variant: string, extra: Record<string, unknown> = {}): 
   };
 }
 
-const EFFORTS = {
-  default: { status: "on" },
-  none: { status: "turns_off" },
-  minimal: { status: "ignored" },
-  low: { status: "supported" },
-  medium: { status: "supported" },
-  high: { status: "supported" },
-  xhigh: { status: "ignored" },
-  max: { status: "supported" },
-};
-const ALWAYS_THINKS = { ...EFFORTS, none: { status: "ignored" } };
+// Two rows of the keyed live list (`GET /v1/models`), cut to the reasoning fields: one whose thinking the reply shows and
+// whose parameters name the effort field, and one that thinks and returns none of it, yet still flags `reasoning`.
+const VISIBLE_THINKER_ID = "glm-5.4";
+const HIDDEN_THINKER_ID = "glm-5.3-flash";
+const VISIBLE_THINKER = row(VISIBLE_THINKER_ID, "base", {
+  capabilities: { tools: true, reasoning: true, vision: true, ["structured_output"]: true },
+  ["capability_details"]: { reasoning: { status: "supported" } },
+  ["supported_parameters"]: ["include_reasoning", "max_tokens", "reasoning", "reasoning_effort", "temperature", "tools", "top_p"],
+});
+const HIDDEN_THINKER = row(HIDDEN_THINKER_ID, "base", {
+  capabilities: { tools: true, reasoning: true, vision: false, ["structured_output"]: false },
+  ["capability_details"]: {
+    reasoning: {
+      status: "reasoning_hidden",
+      note: "The model thinks before it answers, but the reasoning text is not returned in the response. The answer still benefits from it.",
+    },
+  },
+  ["supported_parameters"]: ["include_reasoning", "max_tokens", "reasoning", "reasoning_effort", "temperature", "tools", "top_p"],
+});
 
 const LIST = {
   object: "list",
@@ -56,8 +64,8 @@ const LIST = {
     row("lr/free", "free"),
     row("lr/unknown", "some-new-variant"),
     row("lr/small-base", "base", { ["context_window"]: SMALL_NATIVE, ["max_output_tokens"]: 1024 }),
-    row("lr/thinker", "full-context", { capabilities: { reasoning: true }, ["reasoning_hint"]: { mode: "default", efforts: EFFORTS } }),
-    row("lr/always-thinks", "full-context", { capabilities: { reasoning: true }, ["reasoning_hint"]: { mode: "default", efforts: ALWAYS_THINKS } }),
+    VISIBLE_THINKER,
+    HIDDEN_THINKER,
     row("lr/painter", "base", { type: "image", ["input_modalities"]: ["text"] }),
     row("lr/plain-samplers", "full-context", { ["supported_parameters"]: ["max_tokens", "tools", "temperature", "top_p"] }),
     row("lr/min-p", "full-context", { ["supported_parameters"]: ["max_tokens", "tools", "temperature", "top_p", "min_p"] }),
@@ -156,16 +164,16 @@ test("the list keeps chat models with each one's stated input, tools and price",
   expect(entry(listing, "lr/hostile")).not.toHaveProperty("pricing");
 });
 
-test("a thinker offers only the efforts the service measured as working, and one that cannot stop thinking is mandatory", async () => {
+test("a row whose thinking the reply shows offers its efforts and an off switch, and a hidden thinker offers no thinking", async () => {
   await using root = await createRuntimeRoot({ providerFetch: host() });
-  expect((await capabilityOf(root, "lr/thinker")).reasoning).toMatchObject({
+  const visible = (await capabilityOf(root, VISIBLE_THINKER_ID)).reasoning;
+  expect({ mode: visible.mode, enabled: visible.enabled, effortLevels: visible.effortLevels, mandatory: visible.mandatory }).toEqual({
     mode: "effort",
     enabled: true,
-    effortLevels: ["low", "medium", "high", "max"],
-    defaultEnabled: true,
+    effortLevels: ["low", "medium", "high"],
+    mandatory: undefined,
   });
-  expect((await capabilityOf(root, "lr/thinker")).reasoning.mandatory).toBeUndefined();
-  expect((await capabilityOf(root, "lr/always-thinks")).reasoning).toMatchObject({ effortLevels: ["low", "medium", "high", "max"], mandatory: true });
+  expect((await capabilityOf(root, HIDDEN_THINKER_ID)).reasoning.enabled).toBe(false);
 });
 
 // The list's `supported_parameters` names the request fields a model takes; the chat route accepts any field silently,
