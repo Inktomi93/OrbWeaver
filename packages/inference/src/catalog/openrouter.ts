@@ -342,3 +342,42 @@ export async function fetchOpenRouterCatalog(args: CatalogFetchArgs): Promise<Mi
     ? { complete: entries }
     : { partial: entries, reason: failed.map((list) => list.reason).join("; "), missing: failed.map((list) => list.kind) };
 }
+
+// ── the per-model upstream list ──────────────────────────────────────────────────────────────────────
+
+const upstreamSchema = z.looseObject({
+  supported_parameters: z.array(z.string()),
+  supports_tool_choice: z.looseObject({ required: z.boolean(), function: z.boolean(), none: z.boolean() }).nullable().optional(),
+  supports_implicit_caching: z.boolean().nullable().optional(),
+});
+
+const upstreamListSchema = z.looseObject({ data: z.looseObject({ endpoints: z.array(upstreamSchema) }) });
+
+const UPSTREAMS_LABEL = "OpenRouter model endpoints";
+const UPSTREAMS_SEGMENT = "endpoints";
+
+type Upstream = NonNullable<ModelCatalogEntry["upstreams"]>[number];
+
+function toUpstream(raw: z.infer<typeof upstreamSchema>): Upstream {
+  const choice = raw.supports_tool_choice;
+  return {
+    supportedParameters: raw.supported_parameters,
+    ...(choice === null || choice === undefined ? {} : { toolChoice: { required: choice.required, named: choice.function, none: choice.none } }),
+    ...(typeof raw.supports_implicit_caching === "boolean" ? { implicitCaching: raw.supports_implicit_caching } : {}),
+  };
+}
+
+/** What each upstream serving `model` states for itself: `GET /models/{author}/{slug}/endpoints`. One upstream the schema
+ *  cannot read fails the whole list, because a fold over the rest would claim what that upstream may refuse. */
+export async function fetchOpenRouterUpstreams(args: CatalogFetchArgs, model: string): Promise<Upstream[]> {
+  const path = model.split("/").map(encodeURIComponent).join("/");
+  const result = await fetchJson({
+    fetch: args.fetch,
+    url: `${args.baseUrl.replace(TRAILING_SLASH_RE, "")}${MODELS_PATH}/${path}/${UPSTREAMS_SEGMENT}`,
+    secrets: NO_PROVIDER_SECRETS,
+    label: UPSTREAMS_LABEL,
+    wire: "openai-compat",
+    signal: args.signal,
+  });
+  return upstreamListSchema.parse(result.json).data.endpoints.map(toUpstream);
+}

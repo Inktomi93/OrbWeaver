@@ -1,4 +1,5 @@
 import type {
+  AttemptCite,
   Capability,
   CapabilityOverride,
   DeclaredCapabilityPatch,
@@ -38,6 +39,8 @@ export interface LeafPick {
 export interface Stated<Patch> {
   readonly patch: Patch;
   readonly guesses: readonly LeafPick[];
+  /** Where the statement can be checked, when one source reads from more than one list. */
+  readonly cite?: AttemptCite | undefined;
 }
 
 export type GenerationPatch = NonNullable<CapabilityOverride["generation"]>;

@@ -954,7 +954,9 @@ const TEST_CONSTANT_HOMES = {
   "packages/inference/src/catalog/google.ts":
     "fetchGoogleModels: the native Google list read its suite drives over a scripted page, whose per-row skip report no inference door forwards",
   "packages/inference/src/catalog/openrouter.ts":
-    "fetchOpenRouterCatalog: the keyless catalog read its suite drives over a scripted list, whose per-row skip report no inference door forwards",
+    "fetchOpenRouterCatalog and fetchOpenRouterUpstreams: the keyless catalog read and one model's per-upstream list, which its suites drive over scripted and recorded lists, whose per-row skip report and upstream list no inference door forwards",
+  "packages/inference/src/capability/sources/advertised/openrouter.ts":
+    "advertisedFromOpenRouter: the advertised statement over a catalog row and its upstream list, which its suite drives over recorded router answers to read the cite and the refused tool-choice forms a curated row also states, and which no inference door forwards",
   "packages/inference/src/catalog/endpoint.ts":
     "fetchEndpointModels: the hosted and llama.cpp list read its suite drives over a scripted list, whose per-row unknown-modality report no inference door forwards",
   "packages/inference/src/capability/sources/curated/anthropic.ts":

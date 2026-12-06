@@ -83,7 +83,7 @@ function patchesByTier<P extends object>(
   return {
     declared: declared.flatMap(uncited),
     measured: (evidence.measured ?? []).flatMap(cited),
-    advertised: advertised === undefined ? [] : [{ patch: advertised.patch, guesses: advertised.guesses }],
+    advertised: advertised === undefined ? [] : [{ patch: advertised.patch, guesses: advertised.guesses, cite: advertised.cite }],
     curated: (evidence.curated ?? []).flatMap(cited),
   };
 }
