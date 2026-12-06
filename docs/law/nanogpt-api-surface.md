@@ -14,10 +14,10 @@ The mined vendor surface of the NanoGPT API: routes, fields, values, limits, err
 | - | - | - |
 | Docs | <https://docs.nano-gpt.com> (per-page link below; the page list is `https://docs.nano-gpt.com/llms.txt`) | What the vendor promises |
 | OpenAPI | `https://docs.nano-gpt.com/api-reference/openapi.json`, read schema by schema | The published request and response schemas |
-| Probe | Unauthenticated public GET against `https://api.nano-gpt.com/api/v1` | What the vendor serves |
+| Probe | Public GETs and keyed calls against `https://api.nano-gpt.com/api/v1` on a pay-as-you-go account with no active subscription | What the vendor serves |
 | Package | Published sources of `@ai-sdk/openai-compatible`, the package the docs name for the AI SDK | Cross-check |
 
-Probe outranks Docs. Where they disagree, the row says so. Every `\[/...]` path below hangs off `https://docs.nano-gpt.com`. The docs and the OpenAPI file sometimes disagree; each row names which one it rests on.
+Probe outranks Docs. Where they disagree, the row says so. Every `\[/...]` path below hangs off `https://docs.nano-gpt.com`.
 
 ## Hosts, auth and key types
 
@@ -54,7 +54,7 @@ Probe outranks Docs. Where they disagree, the row says so. Every `\[/...]` path 
 | Usage | `GET /v1/usage`, `GET /v1/usage/requests/{request_id}`, `GET /subscription/v1/usage` | See "Balance, usage and billing" | Docs \[/api-reference/endpoint/usage, /api-reference/endpoint/request-billing, /api-reference/endpoint/subscription-usage] |
 | Agent manifest | `GET /v1/agent-capabilities` | See "Agent capabilities manifest" | Docs \[/api-reference/miscellaneous/hosted-tool-search], Probe |
 
-The docs also cover routes outside the inference surface: audio (`/tts`, `/transcribe`, `/v1/audio/speech`, `/v1/audio/transcriptions`), video generation (`/generate-video`), moderation, decisions, memory, web search (`/web`), scraping, data enrichment, TEE attestation, feedback, characters, teams, evals and crypto deposits. No route or capability row reads them.
+The docs also cover audio, video generation, moderation, decisions, memory, web search, scraping, data, TEE, feedback, characters, teams, evals and deposits. No route or capability row reads them.
 
 ## Chat Completions request
 
@@ -83,8 +83,6 @@ Fields from the `ChatCompletionRequest` schema. OpenAPI, Docs \[/api-reference/e
 | `caching`, `stickyprovider` / `stickyProvider` | Cache-capable provider routing |
 | `prompt_caching` / `promptCaching` / body `cache_control` | `{enabled, ttl: "5m"\|"1h", cut_after_message_index, stickyProvider, explicitCacheControl}` |
 | `web_search` / `webSearch` / `linkup`, `web_search_options` | Web search; see the chat page |
-| `advisor` | Non-streaming pay-as-you-go only; no client tools or structured output |
-| `billing_mode` / `billingMode` | `paygo` and spelling variants |
 | `response_format` | `text`, `json_object`, `json_schema`, and `questions` for decision models |
 
 - `tools`: at most 1,024 tools and 1 MiB of serialized tool JSON; some models take fewer. Errors: `too_many_tools`, `tool_spec_too_large`, `invalid_tool_spec`, `invalid_tool_spec_parse`. Docs \[/api-reference/endpoint/chat-completion]
@@ -132,6 +130,7 @@ Docs \[/api-reference/endpoint/chat-completion] ("Sampling & Decoding Controls")
 - MiniMax M3.1 Flash fixes `temperature` at 1 and `top_p` at 0.95; other values have no effect. Docs \[/api-reference/endpoint/models]
 - The response field `effective_sampler_parameters` lists recorded changes: `{parameter, requested, effective, reason: unsupported_parameter|provider_constraint|provider_minimum, provider?}`. `dropped_sampler_parameters` lists omitted names. Non-streaming responses also carry `X-NanoGPT-Effective-Sampler-Parameters`, `X-NanoGPT-Dropped-Sampler-Parameters` and `X-NanoGPT-Usage-Note`; a stream carries the fields on its final chunk only. Docs \[/api-reference/endpoint/chat-completion]
 - Each model's declared sampler support is `sampling_parameters` in the detailed model list (see "Model lists"). Docs \[/api-reference/endpoint/models]
+- Auto routing dropped undeclared samplers with a 200 and reported each one. On `mistralai/devstral-small-2505` (declared without Mirostat, `top_a` or `typical_p`), a request with `mirostat_mode`, `mirostat_tau`, `top_a`, `typical_p`, `min_p` and `top_k` answered 200. It dropped the first four, kept `min_p` and `top_k`, and listed the drops in the body, in `X-NanoGPT-Dropped-Sampler-Parameters` and in `X-NanoGPT-Usage-Note`. Each entry read `{"parameter": "top_a", "requested": 0.2, "effective": null, "reason": "unsupported_parameter"}`. The stream carried the same two fields on its final chunk beside `usage`. Probe.
 
 ## Reasoning and thinking
 
@@ -139,6 +138,7 @@ Docs \[/api-reference/endpoint/chat-completion] ("Sampling & Decoding Controls")
 - `reasoning_effort` other than `none` requests reasoning; `none` disables it only where the model allows. Accepted words: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`; a route may map a word to the nearest supported level. Docs \[/api-reference/miscellaneous/extended-thinking]
 - Each model's levels are `reasoning_efforts` in the detailed list; `none` in that list means thinking can be switched off. Docs \[/integrations/deepseek-harness]
 - A plain id may start with reasoning off; a `:thinking` id reasons without being asked. `deepseek/deepseek-v4-flash-latest` defaults to non-thinking; `minimax/minimax-m3` thinks only when asked. Docs \[/api-reference/miscellaneous/extended-thinking, /api-reference/endpoint/models]
+- Probe confirms both: with no effort field, `deepseek/deepseek-v4-flash-latest` and `minimax/minimax-m3` answered with no `reasoning` and `reasoning_tokens: 0`, though both list reasoning efforts.
 - Some models think by default on OpenRouter but not on NanoGPT; `reasoning: {"enabled": true}` or `:thinking` turns it on. `reasoning.enabled: false` on an always-thinking model hides the reasoning and still bills it. Docs \[/migrate-from-openrouter]
 - Claude Opus 5.5 always thinks (adaptive), takes `low|medium|high|xhigh|max`, defaults to `high`, and answers `reasoning_required` to `none` or `thinking.enabled: false`. Docs \[/api-reference/miscellaneous/extended-thinking]
 - Kimi K3.1 Pro always thinks at `low|high|max`, default `max`. MiniMax M3.1 Flash always thinks at `low|medium|high|xhigh|max`, default `max`. GPT Terra Latest takes `none|low|medium|high|xhigh|max`, default `medium`. Docs \[/api-reference/endpoint/models]
@@ -170,7 +170,7 @@ Suffixes on `model`, parsed case-insensitively. Docs \[/api-reference/miscellane
 
 Docs \[/api-reference/miscellaneous/provider-selection], OpenAPI `ProviderRoutingObject`.
 
-- The body `provider` is a provider id string or an object: `order` (soft; unknown ids ignored), `only` (hard; unknown id answers `400 provider_unknown_provider`), `ignore`, `sort` (`speed|throughput|latency|price|auto|none|default` or `{by, partition: model|none}`), `quantizations` (`int4, fp4, fp6, int8, fp8, fp16, bf16, fp32, unknown`), `min_quantization`, `max_price {prompt, completion}` in USD per million, `preferred_max_latency`, `preferred_min_throughput` (number or `{p50,p75,p90,p99}`; act only with `sort` or a price-implying `max_price`), `allow_fallbacks`, `require_parameters`.
+- The body `provider` is a provider id string or an object: `order` (soft), `only` (hard; an unknown id answers `400 provider_unknown_provider`), `ignore`, `sort` (`speed|throughput|latency|price|auto|none|default` or `{by, partition}`), `quantizations`, `min_quantization`, `max_price {prompt, completion}` (USD per million), `preferred_max_latency`, `preferred_min_throughput`, `allow_fallbacks`, `require_parameters`.
 - Provider selection applies only to supported open-source models. Any explicit selection bills pay-as-you-go at the provider price plus a markup, normally 5%, and bypasses subscription coverage. Docs \[/migrate-from-openrouter]
 - `GET /api/models/{canonicalId}/providers` answers per provider: `pricing {inputPer1kTokens, outputPer1kTokens}`, `available`, `maxInputTokens`, `maxOutputTokens`, `quantization`, `tps`, `ttftMs`, `features {toolCalling, structuredOutput, imageInput, promptCaching, reasoningEfforts, reasoningAlwaysOn}`, `uptime`, `verification.tokenizer`, `distillationPolicy`. OpenAPI.
 - A provider whose `maxOutputTokens` is below the request's output cap is skipped. OpenAPI.
@@ -192,6 +192,9 @@ Docs \[/api-reference/miscellaneous/prompt-caching]
 - Minimum cacheable size follows the upstream route; a shorter prefix succeeds and caches nothing.
 - Usage fields: `cache_creation_input_tokens`, `cache_read_input_tokens` and `prompt_tokens_details.cached_tokens`. The docs name the first two as the authoritative counts where models report aggregate prompt usage differently. A small non-zero `cache_creation_input_tokens` can appear on a hit.
 - `x_nanogpt_pricing` can carry `cacheCreationInputTokens`, `cacheReadInputTokens`, `cacheTTL` and `cacheCost`.
+- Probe on `anthropic/claude-haiku-5.5`, 6,191-token prompt: no cache intent wrote and read nothing. The `prompt_caching: {enabled: true}` helper wrote 6,187 tokens (`cache_creation_input_tokens`); the repeat read 6,187 (`cache_read_input_tokens` and `prompt_tokens_details.cached_tokens`), and `usage.cost` fell from `0.000621` to `0.0000643` USD. An inline `cache_control` part wrote the same way. `usage.input_tokens` is the uncached input. `prompt_tokens_details.cache_write_tokens` never appeared.
+- Probe: cached replies carry an undocumented `x_nanogpt_cache` object: `{requested, enabledForDispatch, supported, status: write_only|hit, ttl, readTokens, writeTokens}`. It also appears on an implicit hit (`minimax/minimax-m3`, `requested: false`, `status: hit`).
+- Probe: the switch from subscription to pay-as-you-go could not be observed. The probe account's subscription is inactive (`GET /api/subscription/v1/usage` answers `state: inactive`, `routing.recommendedMode: paygo`). The rule rests on Docs alone.
 - Gemini 4 Argon is implicit-only; `cache_control` has no effect. Gemini puts every system message in its system instruction, so changing any system row invalidates the cached prefix.
 
 ## Chat Completions response, usage and streaming
@@ -199,11 +202,13 @@ Docs \[/api-reference/miscellaneous/prompt-caching]
 - `finish_reason`: `stop`, `length`, `content_filter`, `tool_calls`, `function_call`. OpenAPI. A mid-stream error chunk carries `finish_reason: "error"` and a top-level `error {status, message, code}`, then `data: [DONE]`. Docs \[/api-reference/miscellaneous/error-handling]
 - A stream ends with `data: [DONE]`. A stream can also end at EOF with no terminator; the docs say to treat that as an error. Docs \[/api-reference/miscellaneous/streaming-protocol]
 - Usage is not sent by default. `stream_options.include_usage: true`, `usage: {include: true}`, or non-streaming `include_usage: true` asks for it; prompt-caching helpers add it implicitly. The usage object can share the last chunk with `finish_reason`. Docs \[/api-reference/miscellaneous/streaming-protocol, /migrate-from-openrouter]
-- Usage fields: `prompt_tokens`, `completion_tokens`, `total_tokens`, `prompt_tokens_details.{cached_tokens, audio_tokens}`, `completion_tokens_details.{reasoning_tokens, audio_tokens, accepted_prediction_tokens, rejected_prediction_tokens}`, `reasoning_tokens`, `citation_tokens`, `num_search_queries`, `cache_creation_input_tokens`, `cache_read_input_tokens`, `input_tokens`. When the provider reports no usage, NanoGPT may backfill counts from `x_nanogpt_pricing`. Docs \[/api-reference/miscellaneous/streaming-protocol]
+- Usage fields beyond the OpenAI set: `reasoning_tokens`, `citation_tokens`, `num_search_queries`, `cache_creation_input_tokens`, `cache_read_input_tokens`, `input_tokens`. Missing provider usage may be backfilled from `x_nanogpt_pricing`. Docs \[/api-reference/miscellaneous/streaming-protocol]
 - `usage.cost` is present when billing finished before the response; asking for usage makes a non-streaming call wait briefly for it. `usage.currency` is `USD` or `XNO` (paid from a Nano balance). A subscription-covered request reports `0`. `cost_details` and `is_byok` are not returned. Docs \[/migrate-from-openrouter, /api-reference/endpoint/chat-completion]
 - `x_nanogpt_pricing` rides the final chunk of a stream and the top level of a JSON response: `amount`, `currency`, `error`, and optional `cost`, `paymentSource`, `inputTokens`, `outputTokens`, `cacheCost`, `billedToTeam`, `billedTeamId`, `billedTeamName`, `requestId`, `isEstimate`. Docs \[/api-reference/miscellaneous/streaming-protocol, /migrate-from-openrouter]
 - `X-Request-ID` is server-generated on every response; it is a correlation id, not an idempotency key. After a `models` fallback, `x_nanogpt_pricing.requestId` names the attempt that answered. A caller-sent `X-Request-ID` breaks the billing lookup. Docs \[/migrate-from-openrouter, /api-reference/miscellaneous/streaming-protocol]
-- A response echoes `service_tier` when the request sent one. No `native_finish_reason`. Docs \[/api-reference/endpoint/chat-completion, /migrate-from-openrouter]
+- Probe: every reply carried `usage.cost` and `usage.currency: "USD"`, including the final chunk of a stream. The account pays from a USD balance, so XNO was not observed. `x_nanogpt_pricing` carried `amount`, `currency`, `cost`, `costUsd`, `usdCost`, `paymentSource: "USD"`, `inputTokens`, `outputTokens`, `cacheReadInputTokens`, `cacheCost`, `requestId`, `usageSource`, `cacheUsageReported` and `billedTo*`; on Claude replies it carried only `amount` and `currency`.
+- Probe: undocumented extras: `prompt_tokens_details.created_cache_tokens` (DeepSeek), `message.anthropic_content` (Claude).
+- A response echoes `service_tier` when the request sent one. Probe: replies carried `service_tier: "default"` without one. No `native_finish_reason`. Docs \[/api-reference/endpoint/chat-completion, /migrate-from-openrouter]
 - Tool calls stream as OpenAI `delta.tool_calls[]` with `index`. Docs \[/api-reference/miscellaneous/streaming-protocol]
 - Package: `@ai-sdk/openai-compatible` reads `message.reasoning_content ?? message.reasoning` and the same pair on deltas, so `/v1` reasoning arrives. It replays assistant reasoning as `reasoning_content`. Its default usage mapper reads only `prompt_tokens_details.cached_tokens` and `completion_tokens_details.reasoning_tokens`; `cache_creation_input_tokens`, `cache_read_input_tokens` and `x_nanogpt_pricing` pass through unread.
 
@@ -216,7 +221,7 @@ Docs \[/api-reference/miscellaneous/prompt-caching]
 Docs \[/api-reference/endpoint/responses]
 
 - Stateful by default: storage keeps a response up to 7 days unless `store: false`, `retention_days: 0`, or a team or user default says otherwise. `previous_response_id` and `background` need retention above 0. `store: false` does not switch off API-key request logging; `X-Require-No-Logging: true` refuses a logged key with `403 request_logging_enabled`.
-- Fields: `model`, `models` (at most 4), `provider`, `input`, `instructions`, `max_output_tokens` (minimum 16), `max_tool_calls`, `temperature`, `top_p` (both "not supported by reasoning-capable models"), `presence_penalty`, `frequency_penalty`, `top_logprobs` (0 to 20), `tools`, `tool_choice` (`auto|none|required|{type:function,name}|allowed_tools`), `parallel_tool_calls`, `stream`, `stream_options {include_obfuscation}`, `store`, `retention_days`, `previous_response_id`, `reasoning {effort, summary, exclude}`, `text {format, verbosity: low|medium|high}`, `metadata` (16 keys), `truncation`, `context_management`, `user`, `seed`, `conversation`, `include`, `safety_identifier`, `prompt_cache_key`, `background`, `service_tier`.
+- Fields beyond the OpenAI set: `models` (at most 4), `provider`, `max_output_tokens` (minimum 16), `retention_days`, `conversation`, `background`, `service_tier`. `temperature` and `top_p` are "not supported by reasoning-capable models". `text.verbosity` takes `low|medium|high`.
 - `reasoning.effort` lists `none|minimal|low|medium|high|xhigh`; `summary` takes `none|auto|detailed|concise`.
 - Stream events include `response.reasoning.delta` and `response.reasoning.done` for reasoning text; terminal events are `response.completed`, `response.incomplete`, `response.failed`. Usage rides the terminal event's `response.usage`.
 - Statuses: `queued`, `in_progress`, `completed`, `incomplete`, `failed`, `cancelled`.
@@ -241,11 +246,11 @@ Docs \[/api-reference/endpoint/models], OpenAPI.
 - `GET /api/v1/models` answers without a key. The plain list carries `id`, `object`, `created`, `owned_by` only. `?detailed=true` adds the fields below. `sort=favorites|mostused` reorders; `output_modalities=decisions|text,decisions` adds decision models.
 - With a valid key, `/api/v1/models` follows the account's "Also show paid models" setting: a subscriber with it off sees only subscription models. `/api/subscription/v1/models` lists subscription models only; `/api/paid/v1/models` lists the rest; `/api/personalized/v1/models` lists the account's visible models and answers `401` to a missing or bad key. Docs \[/api-reference/endpoint/models, /api-reference/endpoint/personalized-models]
 - Detailed fields: `name`, `description`, `context_length` (window shared by input and output, or `null`), `max_output_tokens` (or `null`), `architecture {modality, input_modalities, output_modalities}`, `capabilities {vision, reasoning, tool_calling, parallel_tool_calls, structured_output, pdf_upload, video_input}`, `reasoning_efforts`, `sampling_parameters`, `supported_service_tiers`, `pricing`, `icon_url`, `cost_estimate`, `category`, `distillationPolicy`, `available`, `status`, `unavailable_reason`, `providers`.
-- `available: false` (with `status: "paused"`, `unavailable_reason: "tee_verification"`) marks a paused TEE entry; the plain list omits these. Exclude them when choosing a model; active rows may omit the field. A request to one answers `503 tee_verification_unavailable`.
+- `available: false` (with `status: "paused"`, `unavailable_reason: "tee_verification"`) marks a paused TEE entry; the plain list omits these. Exclude them when choosing a model; active rows may omit the field. A request to one answers `503 tee_verification_unavailable`. Probe: `TEE/qwen3.6-27b` answered `503`, type `service_unavailable`, code `tee_verification_unavailable`, `Retry-After: 30`, after about 15 seconds.
 - `sampling_parameters {status: declared|partial|unknown, scope: "automatic_routes", supported_parameters, constraints {minimum, maximum, max_items}, conditional_parameters, providers[]}`. The model-level list is the intersection of the declared routes. `unknown` and `partial` do not mean unsupported. An omitted constraint does not mean unlimited.
 - `pricing.prompt` and `pricing.completion` are USD per million tokens. `cacheReadInputPer1kTokens`, `cacheWriteInputPer1kTokens` (5-minute write) and `cacheWriteInputPer1kTokens1h` are USD per thousand. Long-context tiers: `firstContextThresholdTokens` with `*AboveFirstThreshold` prices, and `highContextThresholdTokens` with `*Above200k` prices; a prompt past a threshold bills every token at that tier. Request-priced tools carry `note: per_request|capped_input`, `request`, `cached_request`, `max_billable_prompt_tokens`, `muriel_request`.
 - The OpenAI-style `supported_parameters` field and query filters are absent; use `capabilities`, `reasoning_efforts` and `sampling_parameters`. Docs \[/migrate-from-openrouter]
-- Probe: the live detailed list also carries fields the page does not list: `capabilities.audio_input`, `capabilities.batch_api`, `open_weights`, `supported_batch_endpoints`, `retirement_date`, `successor`, `aliases`, `effective_pricing`, `privacy`, `subscription`, `icon_invert_dark`, and pricing keys `video_request`, `audio_input`, `image_output`. Live `input_modalities` words are `text`, `image`, `video`, `audio`. Live `reasoning_efforts` words are `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`. Live `supported_service_tiers` words include `ultrafast`, which the docs do not name.
+- Probe: live rows also carry `capabilities.audio_input`, `capabilities.batch_api`, `open_weights`, `supported_batch_endpoints`, `retirement_date`, `successor`, `aliases`, `effective_pricing`, `privacy` and `subscription`. Live `input_modalities` add `audio`; live `supported_service_tiers` add `ultrafast`.
 
 ```text
 probed 2026-12-06 — GET https://api.nano-gpt.com/api/v1/models?detailed=true, no key
@@ -267,6 +272,21 @@ Docs \[/api-reference/endpoint/embeddings, /api-reference/embeddings], OpenAPI `
 - Under ZDR-only routing a model without a ZDR route answers `400 zero_data_retention`.
 - Errors: 400, 401, 429, 500.
 - Image embedding: the docs give no image item wire form for `/v1/embeddings`. The live list states image input for some models only in free-text descriptions and extra fields (see below). Probe.
+- Probe outranks Docs: `/v1/embeddings` takes image items, and the item shape differs by model. A 16x16 PNG data URL embedded on both families below; the error text of each refused shape names the accepted one.
+
+| Model | Accepted image item | `input_type` | Refused |
+| - | - | - | - |
+| `cohere/embed-5-fast` | `{"content": [{"type": "image_url", "image_url": {"url": "data:image/png;base64,..."}}]}`, text parts allowed beside it | `image` for image-only items; `search_document` took a text-and-image item | a bare data-URL string; `{"image": ...}`; a bare part; `inputs`; `images` |
+| `nvidia/Nemotron-3.5-Embed-1B-BF16` | a bare part array: `[{"type": "text", "text": "..."}, {"type": "image_url", "image_url": {"url": "data:image/png;base64,..."}}]`, one image per item | `document` | the `{"content": [...]}` object |
+
+- Probe: Cohere Embed 5 and Nemotron 3.5 Embed refuse a request with no `input_type` (`400 unsupported_input_format`: "input_type must be one of: search_query, search_document, classification, clustering, image." / "input_type must be query, document, or passage for this model.").
+- Probe: an embedding reply's usage carries `prompt_tokens_details.image_tokens` (8 for the image item on Cohere, 0 for text).
+
+```text
+probed 2026-12-06 — POST /api/v1/embeddings; refusal text verbatim
+cohere   {image: <url>}: Send 1–96 non-empty strings or objects with content containing text and image_url parts, with at most 16 images and 32 parts per item.
+nemotron {content: [...]}: Send 1–1024 non-empty text strings or document content-part arrays with text and one PNG, JPEG, or WebP image_url per item (at most 16 images and 32 parts per item).
+```
 
 ### Embedding and rerank model lists
 
@@ -303,21 +323,17 @@ Docs \[/api-reference/image-generation, /api-reference/endpoint/image-api-genera
 - ZDR does not cover image generation or editing.
 - `POST /api/v1/images` (JSON only): `model`, `prompt`, `n` (`nImages` wins if both), `resolution`, `aspect_ratio`, `quality`, `output_format`, `seed`, `input_references` (image URL strings, data URLs or `image_url` objects). Mixing `input_references` with legacy image aliases answers `conflicting_image_inputs`. No streaming (`unsupported_stream`); a non-empty `provider` answers `unsupported_provider_options`.
 - `GET /api/v1/images/models` (no key needed): `id`, `name`, `description`, `created`, `owned_by`, `architecture.{input,output}_modalities`, `supported_parameters`, `supports_streaming` (always `false`), `endpoints` URL, `capabilities {image_generation, image_to_image, inpainting, nsfw}`, `category`.
-- `GET /api/v1/images/models/{modelId}/endpoints`: one public endpoint per model with `provider_name`, `provider_slug`, `provider_tag` (`null`), `supported_parameters`, `allowed_passthrough_parameters` (empty), `supports_streaming`, `pricing`, `input_reference_constraints`.
-- Legacy `GET /api/v1/image-models` (`detailed=true` default): `supported_parameters.{resolutions, max_images, rendering_speed, fixed_image_count}`, `capabilities`, `pricing`, `tags`.
-- OpenAI-compatible `POST /v1/images/generations`: `prompt` (required), `model`, `n` (default 1), `size`, `response_format` (`b64_json` default, `url`), `user`, `imageDataUrl`, `imageDataUrls`, `maskDataUrl`, `strength`, `guidance_scale`, `num_inference_steps`, `kontext_max_mode`, `seed`, and for GPT Image models `quality`, `output_format`, `output_compression`, `background`. Each `data[i]` holds `b64_json` or `url`, never both; a `url` request may fall back to `b64_json`. Signed URLs expire after 24 hours. Input images must be base64 data URLs, 4 MB or smaller after encoding.
-- Image edits take multipart (`image`, `image[]`, `mask`, `prompt`, `model`, `size`, `n`) or JSON with data URLs. Errors: `missing_image_input`, `image_input_too_large`, `invalid_multipart_body`, `rate_limit_exceeded`.
+- OpenAI-compatible `POST /v1/images/generations`: `prompt` (required), `model`, `n`, `size`, `response_format` (`b64_json` default, `url`), `imageDataUrl(s)`, `maskDataUrl` and model-specific controls. Each `data[i]` holds `b64_json` or `url`; signed URLs expire after 24 hours. Input images must be base64 data URLs of 4 MB or less.
 - An output over roughly 3.5 MB comes back as a download `url` instead of `b64_json`. Docs \[/integrations/sillytavern]
 
 ## Batches
 
 Docs \[/api-reference/endpoint/batches]
 
-- File-backed (OpenAI-compatible, base `https://api.nano-gpt.com/api/v1`): `/files` and `/batches` with create, list, retrieve, cancel and delete. Inline (base `https://api.nano-gpt.com/api/beta`): `/batches` with the requests in the body, up to 10,000 requests, 20 MiB of input and 250,000 requested output tokens. Native Anthropic Message Batches: `/api/v1/messages/batches`, up to 100,000 requests for one Claude model.
+- File-backed (`/api/v1/files`, `/api/v1/batches`), inline (`/api/beta/batches`, up to 10,000 requests) and native Anthropic Message Batches (`/api/v1/messages/batches`, one Claude model).
 - Row endpoints: `/v1/chat/completions`, `/v1/responses`, `/v1/embeddings`; one endpoint and one model per batch; no streaming; completion window `24h` only.
 - Responses batches serve direct OpenAI models only and force `store: false`. Embeddings batches serve `text-embedding-3-small`, `-3-large` and `-ada-002` only, at 50% of the synchronous price.
 - TEE, private-execution and zero-retention models, and ZDR keys or teams, cannot create batches.
-- Statuses: `validating`, `in_progress`, `finalizing`, `completed`, `failed`, `expired`, `cancelling`, `cancelled`.
 - Batches bill from balance, never from subscription tokens. Each model's `supported_batch_endpoints` in the detailed list names the batch routes it takes.
 
 ## Balance, usage and billing
@@ -335,7 +351,7 @@ Docs \[/api-reference/endpoint/batches]
 Docs \[/api-reference/miscellaneous/rate-limits]
 
 - No global requests-per-second limit; limits depend on endpoint, billing and account. Handle every `429` by waiting for `Retry-After` when present.
-- Per-key limits (daily, weekly, monthly; UTC calendar windows) on requests, USD, input token units and subscription input tokens. Reaching one answers `429` `rate_limit_error` with codes `api_key_rpd_limit`, `api_key_usd_limit`, `api_key_input_token_limit` and their weekly and monthly forms, plus `api_account_monthly_usd_limit`, `api_key_usage_unavailable` (`429`, retry after five seconds) and `account_usage_unavailable` (`503`).
+- Per-key daily, weekly and monthly limits (UTC calendar windows) answer `429` `rate_limit_error` with codes such as `api_key_rpd_limit`, `api_key_usd_limit`, `api_key_input_token_limit`, `api_account_monthly_usd_limit`; `account_usage_unavailable` answers `503`.
 - Endpoint defaults: embeddings, rerank and moderations 100 per second per IP and 3,000 per minute per caller; `count_tokens` 120 per minute; usage 60 per minute per key; check-balance 60 per minute per IP.
 - Subscription traffic has concurrency and burst limits (16 at once, 60 a minute); free models have their own limits.
 
@@ -376,8 +392,7 @@ Docs \[/api-reference/miscellaneous/error-handling]
 ## Agent capabilities manifest
 
 - `GET /api/v1/agent-capabilities` answers without a key. The hosted tool search page points at its `toolSearch` member for the current tool-search contract. Docs \[/api-reference/miscellaneous/hosted-tool-search], Probe.
-- Probe: top-level members `object` (`agent_capabilities.manifest`), `version`, `baseUrl` (the website host), `auth` (bearer and `x-api-key` headers, `https://nano-gpt.com/auth.md`, OAuth metadata URLs), `standards` (MCP target, A2A), `mcp` (`@nanogpt/mcp`), `toolSearch` (`status: pilot`, `supportedApis: [responses]`, `incompatibleApis: [chat_completions, messages]`, `defaultMaxResults` 5, `maximumMaxResults` 50), `groups`, `adapters`, `capabilities` (one entry per API: `endpoint`, `method`, `mcpTool`, `mcpStatus`, `inputSchemaSummary`, `auth`, `catalogUrl`, `asyncBehavior`) and `meta`.
-- Probe: the `capabilities` list names chat completions, responses, Anthropic messages, the model catalogs, embeddings, image, video, audio, search, scraping, moderation and detection. It has no rerank entry.
+- Probe: members `object` (`agent_capabilities.manifest`), `version`, `baseUrl` (the website host), `auth`, `standards`, `mcp`, `toolSearch` (`status: pilot`, Responses only, `maximumMaxResults` 50), `groups`, `adapters`, `capabilities` (one entry per API with `endpoint`, `method`, `auth`, `asyncBehavior`; no rerank entry) and `meta`.
 
 ## Deprecations and moving aliases
 
