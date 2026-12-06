@@ -68,6 +68,9 @@ export interface AnthropicCall {
   readonly translateResponse?: WrapFetchArgs["translateResponse"];
   /** The resolved cache policy. Its replay arm rides OpenRouter's replay headers when the row points at OpenRouter. */
   readonly cachePolicy?: CachePolicy | undefined;
+  /** The knobs the SDK does not model, the server's own sampler envelope among them, as the plan spelled them; the user's
+   *  own body merges over them. */
+  readonly samplerBody: Readonly<Record<string, unknown>>;
   /** The turn's warnings sink; the user's own body reports a belt-owned key it drops here. */
   readonly warnings: ResolvedWarning[];
 }

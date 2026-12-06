@@ -46,10 +46,12 @@ import type { ProviderScrubSet, Resolved, ResponseMap, WireCaptureScope, WireCap
 import { ProviderError } from "#contract";
 import { routeKeyOf } from "#identity";
 import type { WrapFetchArgs } from "#src/contract/v4.ts";
+import type { EchoSpelling } from "#src/contract/wire.ts";
 import { isRedirect, redirectRefusal } from "../http/fetch-json.ts";
-import { encodeSseData, parseOpenAiSse, SSE_BUFFER_LIMIT, SSE_DONE_LINE, sseDataPayload } from "../http/sse.ts";
+import { encodeSseData, parseOpenAiSse, SSE_BUFFER_LIMIT, SSE_DONE_LINE } from "../http/sse.ts";
 import { CONTENT_TYPE, ERROR_BODY_LIMIT, EVENT_STREAM, JSON_CONTENT_TYPE } from "../http/wire-literals.ts";
 import { redactSecretsFromText } from "../wire/openai-body.ts";
+import { asksEcho, echoedBodyOf } from "../wire/upstream-echo.ts";
 
 /** The echo read's bound: one SSE line, the same number the stream reader refuses past. This is where the
  *  reply tap's 64 KiB display cap would be WRONG — a 45k-token prompt echoes back many times larger, and an
@@ -430,30 +432,6 @@ function capturesReply(args: WrapFetchArgs): boolean {
   return args.capture?.reply === true;
 }
 
-/** Does the FINAL outgoing body ask the provider to echo what it forwards? The gate reads the body this
- *  transport builds, never the incoming frame, so a provider that echoes unasked leaves no field behind. */
-function asksEcho(body: Record<string, unknown> | null): boolean {
-  const debug = body?.["debug"];
-  return isPlainObject(debug) && debug["echo_upstream_body"] === true;
-}
-
-/** The body the provider says it forwarded, off the stream's FIRST data frame — where OpenRouter puts it.
- *  `undefined` when that frame carries no echo: a provider that ignored the request, a non-streaming reply, or a
- *  head cut mid-frame. */
-function echoedBodyOf(text: string): Record<string, unknown> | undefined {
-  for (const line of text.split("\n")) {
-    const payload = sseDataPayload(line.trim());
-    if (payload === undefined) {
-      continue;
-    }
-    const frame = parseJsonText(payload);
-    const debug = isPlainObject(frame) ? frame["debug"] : undefined;
-    const echoed = isPlainObject(debug) ? debug["echo_upstream_body"] : undefined;
-    return isPlainObject(echoed) ? echoed : undefined;
-  }
-  return undefined;
-}
-
 /** Control 4b: hand the SDK one tee branch and drain the other ourselves, then emit the ONE entry the whole
  *  send produced. Owning a branch rather than wrapping the consumer's is what makes the deferral safe — a
  *  reader the SDK RELEASES without cancelling (`drainStream`'s `finally`, on the truncated-turn throw) would
@@ -462,7 +440,7 @@ function echoedBodyOf(text: string): Record<string, unknown> | undefined {
  *  ONE TEE, TWO CUSTOMERS: the reply bytes when `capture.reply` asked, the provider's echo when the connection
  *  did. An echo-only send reads to the SSE line bound (the echo frame can dwarf a display cap) and drops the
  *  reply text on the floor; a reply-only send keeps its 64 KiB head read exactly as before. */
-function tapResponse(res: Response, args: WrapFetchArgs, body: Record<string, unknown> | null, echoAsked: boolean): Response {
+function tapResponse(res: Response, args: WrapFetchArgs, body: Record<string, unknown> | null, echo: EchoSpelling | null): Response {
   if (res.body === null) {
     emitCapture(args, body, res.headers, undefined);
     return res;
@@ -470,13 +448,13 @@ function tapResponse(res: Response, args: WrapFetchArgs, body: Record<string, un
   const retainsReply = capturesReply(args);
   const [downstream, ours] = res.body.tee();
   const emit = (text: string): void => {
-    const echo = echoAsked ? echoedBodyOf(text) : undefined;
+    const echoed = echo === null ? undefined : echoedBodyOf(echo, text);
     emitCapture(args, body, res.headers, {
       ...(retainsReply ? { reply: text } : {}),
-      ...(echo === undefined ? {} : { upstreamBody: echo }),
+      ...(echoed === undefined ? {} : { upstreamBody: echoed }),
     });
   };
-  void readCappedStream(ours, echoAsked ? ECHO_FRAME_LIMIT : overreadLimit(args.secrets)).then(
+  void readCappedStream(ours, echo === null ? overreadLimit(args.secrets) : ECHO_FRAME_LIMIT).then(
     (read) => {
       emit(read.text);
     },
@@ -536,9 +514,9 @@ export function wrapFetch(args: WrapFetchArgs): typeof fetch {
     // Tapped BEFORE any translation or reshaping: the capture's whole claim is that it holds the literal wire, and
     // both re-spell a non-OpenAI reply onto the SDK's schema. The echo gate is this send's FINAL body, so a
     // provider that echoes a request nobody asked about leaves no field behind.
-    const echoAsked = asksEcho(prepared.capturedBody);
-    const taps = capturesReply(args) || echoAsked;
-    const tapped = taps ? tapResponse(res, args, prepared.capturedBody, echoAsked) : res;
+    const echo = asksEcho(args.upstreamEcho, prepared.capturedBody) ? args.upstreamEcho : null;
+    const taps = capturesReply(args) || echo !== null;
+    const tapped = taps ? tapResponse(res, args, prepared.capturedBody, echo) : res;
     if (!taps) {
       emitCapture(args, prepared.capturedBody, res.headers, undefined);
     }

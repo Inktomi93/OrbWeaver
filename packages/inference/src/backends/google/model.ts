@@ -17,6 +17,7 @@ import { ProviderError } from "#contract";
 import { resolvedScrubSet } from "../http/sanitize.ts";
 import { TRAILING_SLASH_RE } from "../http/wire-literals.ts";
 import { captureOf, wrapFetch } from "../v4/fetch.ts";
+import { upstreamEchoOf } from "../wire/upstream-echo.ts";
 import { mergeUserBody } from "../wire/user-body.ts";
 import { GOOGLE_PLACED_EXTRAS } from "./options.ts";
 
@@ -49,6 +50,7 @@ export function googleProviderFor(call: GoogleCall): GoogleProvider {
       label: call.label,
       responseMap: undefined,
       reasoningKeys: undefined,
+      upstreamEcho: upstreamEchoOf(connection),
       ...(userBody === null
         ? {}
         : { shapeBody: (body: Record<string, unknown>): Record<string, unknown> => mergeUserBody(body, connection.extras, GOOGLE_PLACED_EXTRAS, userBody) }),

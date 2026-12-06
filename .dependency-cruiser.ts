@@ -936,6 +936,8 @@ const TEST_CONSTANT_HOMES = {
     "thinkTagMiddleware: the middleware gate its stream-split unit suite drives over a synthetic part stream, which no inference door forwards",
   "packages/inference/src/backends/v4/fetch.ts":
     "wrapFetch: the V4 transport's capture tap, whose echo gate only a scripted stream can drive and which no inference door forwards",
+  "packages/inference/src/backends/wire/upstream-echo.ts":
+    "UPSTREAM_ECHO_SPELLINGS: the echo rows the capture tap suite drives the shipped ask and answer through, which no inference door forwards",
   "packages/inference/src/backends/v4/result.ts":
     "toChatResult: the drained-stream → ChatResult fold its unit suite asserts the absent-key rule through, which no inference door forwards",
   "packages/inference/src/backends/v4/stream.ts":

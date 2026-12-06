@@ -105,3 +105,12 @@ export interface RouterFramesBag {
   readonly [PART_PROVENANCE_KEY.reasoningDetails]?: JSONValue[];
   readonly provider?: string;
 }
+
+/** How one router is asked to echo the body it forwarded upstream, and where it answers
+ *  (`backends/wire/upstream-echo.ts` holds the rows). */
+export interface EchoSpelling {
+  /** The body path whose value `true` asks for the echo. */
+  readonly ask: readonly [string, ...string[]];
+  /** The path, in the stream's first data frame, that holds the forwarded body. */
+  readonly answer: readonly [string, ...string[]];
+}

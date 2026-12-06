@@ -221,7 +221,7 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
       return builtinListing(provider, doorOf(provider));
     }
     if (providerDialect(provider) === "openrouter") {
-      const warmed = await deps.warmOpenRouter();
+      const warmed = await deps.warmOpenRouter(draft.signal);
       if (warmed.ok) {
         return listingOf(warmed.value, doorOf(provider));
       }

@@ -200,9 +200,10 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
   };
 
   const sampling = await resolveWordBias({ sampling: knobs.sampling, connection, lexicon: deps.tokens, warnings, signal: req.signal });
+  const spelled = spellSampling(composed.sampling, { sampling, thinking: composed.reasoning.resolved.enabled }, warnings);
   const turnKnobs: ResponsesTurn = {
     knobs,
-    sampling: spellSampling(composed.sampling, { sampling, thinking: composed.reasoning.resolved.enabled }, warnings).options,
+    sampling: spelled.options,
     structured,
     reasoning: composed.reasoning.spelling,
     parallelOff: composed.tools.parallelOff,
@@ -219,6 +220,8 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
     foldSameRole: false,
     replyImages: knobs.replyImages,
     warnings,
+    // The knobs the SDK does not model, the server's own sampler envelope among them, as the plan spelled them.
+    extraBody: spelled.body,
     cachePolicy: policy.plan,
     ...(req.chatId !== undefined ? { chatId: req.chatId } : {}),
     ...(req.buddyStep !== undefined ? { buddyStep: req.buddyStep } : {}),
@@ -251,6 +254,7 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
         // The SDK hands a chunk's `error` object as the part's payload; it carries `message` like a refusal body.
         errorWords: (payload) => refusalWords({ error: payload }, secrets),
         onRaw: tap.onRaw,
+        claimsText: tap.claimsText,
         onPart: idle.reset,
         onText: (text): void => {
           commit();

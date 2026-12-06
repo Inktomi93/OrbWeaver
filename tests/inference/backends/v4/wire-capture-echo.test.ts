@@ -1,7 +1,9 @@
 // @subject packages/inference/src/backends/v4/fetch.ts
-// OpenRouter's `debug.echo_upstream_body` returns the body it actually forwarded as the stream's FIRST frame.
-// The transport records it beside the request it sent, scrubbed by the same value pass the request body takes —
-// and records nothing when the final outgoing body never asked, whatever the provider echoes anyway.
+// @subject packages/inference/src/backends/wire/upstream-echo.ts
+// A router asked to echo returns the body it actually forwarded as the stream's FIRST frame; the route's echo row
+// names the ask and the answer (OpenRouter's is `debug.echo_upstream_body`). The transport records it beside the
+// request it sent, scrubbed by the same value pass the request body takes, and records nothing when the final outgoing
+// body never asked, whatever the provider echoes anyway.
 
 import type { WireCapture } from "@orb/contracts/debug";
 import { wireCaptureSchema } from "@orb/contracts/debug";
@@ -10,6 +12,10 @@ import { present, testModelId, testProviderId } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { resolvedScrubSet } from "#inference/backends/http/sanitize.ts";
 import { wrapFetch } from "#inference/backends/v4/fetch.ts";
+import { UPSTREAM_ECHO_SPELLINGS } from "#inference/backends/wire/upstream-echo.ts";
+
+// The echo row the tap reads, as its own argument types it.
+type EchoSpelling = NonNullable<Parameters<typeof wrapFetch>[0]["upstreamEcho"]>;
 
 const MODEL = testModelId("echo-model");
 const PROVIDER = testProviderId("echo-provider");
@@ -53,7 +59,10 @@ interface Scripted {
 }
 
 /** `wrapFetch` over a provider that answers `stream`, with the sink collecting every entry it emits. */
-function scripted(stream: string, { reply = false }: { reply?: boolean } = {}): Scripted {
+function scripted(
+  stream: string,
+  { reply = false, echo = UPSTREAM_ECHO_SPELLINGS["openrouter-debug"] }: { reply?: boolean; echo?: EchoSpelling | null } = {},
+): Scripted {
   const entries: SinkEntry[] = [];
   const args: Parameters<typeof wrapFetch>[0] = {
     fetch: async () => new Response(stream, { headers: { "content-type": "text/event-stream" } }),
@@ -61,6 +70,7 @@ function scripted(stream: string, { reply = false }: { reply?: boolean } = {}): 
     label: "echo test",
     responseMap: undefined,
     reasoningKeys: undefined,
+    upstreamEcho: echo,
     capture: {
       sink: (entry) => entries.push(entry),
       chatId: undefined,
@@ -167,4 +177,29 @@ test("a provider that echoes nothing still leaves the asking step's request row"
   const entry = present(entries.map(captured)[0]);
   expect(entry.body).toStrictEqual(ASKED);
   expect(entry.upstreamBody).toBeUndefined();
+});
+
+// A second router that asks and answers under its own paths: one row, driven through the same transport.
+const TRACE_ECHO: EchoSpelling = { ask: ["trace", "forward"], answer: ["trace", "forwarded"] };
+const TRACE_ASKED: Record<string, unknown> = { ...UNSKED, trace: { forward: true } };
+const TRACE_STREAM = `${frame({ id: "gen-1", model: MODEL, choices: [], trace: { forwarded: ECHOED } })}${frame(REPLY_CHUNK)}${DONE_LINE}`;
+
+test("another router's echo row is recorded through the same path, and its ask means nothing to a route without that row", async () => {
+  const traced = scripted(TRACE_STREAM, { echo: TRACE_ECHO });
+  await send(traced.provider, TRACE_ASKED);
+  await expect.poll(() => traced.entries.length).toBe(1);
+  expect(present(traced.entries.map(captured)[0]).upstreamBody).toMatchObject({ model: MODEL, prompt: "cached" });
+
+  // The OpenRouter row does not read the other router's ask.
+  const routed = scripted(TRACE_STREAM);
+  await send(routed.provider, TRACE_ASKED);
+  await expect.poll(() => routed.entries.length).toBe(1);
+  expect(present(routed.entries.map(captured)[0]).upstreamBody).toBeUndefined();
+});
+
+test("a route with no echo row records no upward body even when its body carries an ask", async () => {
+  const { entries, provider } = scripted(ECHO_STREAM, { echo: null });
+  await send(provider, ASKED);
+  await expect.poll(() => entries.length).toBe(1);
+  expect(present(entries.map(captured)[0]).upstreamBody).toBeUndefined();
 });

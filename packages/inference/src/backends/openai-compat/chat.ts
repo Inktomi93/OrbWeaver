@@ -326,6 +326,7 @@ interface StreamOnceArgs {
   readonly markCommitted: () => void;
   /** The attempt's raw-chunk tap: reads the vendor's refusal and witnesses a delta key no table names. */
   readonly onRaw: RawTap["onRaw"];
+  readonly claimsText: RawTap["claimsText"];
   readonly onFirstDelta: (at: number) => void;
   /** The response headers the V4 stream result exposes — before the first part, once per attempt. */
   readonly onResponse: (headers: SharedV4Headers | undefined) => void;
@@ -352,6 +353,7 @@ async function streamOnce(args: StreamOnceArgs): Promise<StreamDrain> {
       // The SDK hands over a chunk's `error` object as the part's payload; it carries `message` as a refusal body does.
       errorWords: (payload) => refusalWords({ error: payload }, resolvedScrubSet(req.connection)),
       onRaw: args.onRaw,
+      claimsText: args.claimsText,
       onPart: idle.reset,
       onText: (text): void => {
         commit();
@@ -627,6 +629,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
           now: deps.now,
           markCommitted,
           onRaw: tap.onRaw,
+          claimsText: tap.claimsText,
           onFirstDelta: (at) => {
             firstDeltaAt = at;
           },

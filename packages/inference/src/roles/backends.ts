@@ -54,7 +54,7 @@ const BACKEND_DEFS: Record<Wire, BackendDef> = {
 /** The constructed backends: the registry the executor dispatches on, plus the per-wire handles the runtime
  *  composes beside it (the endpoint reachability prober, the daemon catalog warm, the in-process tier's
  *  prefetch). A handle is `undefined` exactly when its wire was not built. */
-interface BuiltBackends extends AgentSdkLifetime {
+export interface BuiltBackends extends AgentSdkLifetime {
   readonly registry: BackendRegistry;
   readonly openAiCompat: OpenAiCompatBackend;
   readonly agentSdk: AgentSdkBackend | undefined;

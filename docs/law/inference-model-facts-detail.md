@@ -191,7 +191,7 @@ siblings that import each other.
 
 ```
 src/
-  index.ts                 the door, which also forwards the injected port types
+  index.ts                 the door and the composition root: re-exports and wiring only
   contract/                internal types — the floor
   identity/                model key, route key, alias fold; pure, kit only
   capability/              record.ts, synthesize, floor, families, explain, sources/{advertised,curated,measured}
@@ -201,7 +201,8 @@ src/
   route/                   route entries, api selection, the selector
   resolve/                 task to resolved request: task, chat, embed, side-gen, coherence, precedence,
   │                        availability, behave-as, heal, operation-capabilities, index
-  roles/                   task-level clients: chat, side-gen, structured turn, executor
+  roles/                   task-level clients: chat, side-gen, structured turn, executor; the mirrors, warms and
+  │                        id-taking reads the root wires
   backends/                dispatch.ts + index.ts — the one dispatch point
     agent-sdk/             the SDK host: catalog, env, executable, execution, log, runner
     anthropic-messages/  google/  http/  local-light/  openai-compat/  v4/  wire/

@@ -1,7 +1,7 @@
 // @subject packages/server/src/domain/connection/persistence/connections.ts
 // @subject packages/server/src/domain/connection/verbs/connections.ts
 // @subject packages/inference/src/resolve/resolve-task.ts
-// @subject packages/inference/src/index.ts
+// @subject packages/inference/src/roles/runtime-reads.ts
 
 import { CONNECTION_OP_CODES, modelIdSchema, providerIdSchema } from "@orb/contracts/inference";
 import { present } from "@orb/testkit/iso";

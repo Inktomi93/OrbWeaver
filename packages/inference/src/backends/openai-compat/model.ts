@@ -33,6 +33,7 @@ import { authHeaders, openAiPath } from "../http/fetch-json.ts";
 import { cachePolicyContextOf, effectiveDialectOf, responseCacheHeaders, speaksResponseReplay } from "../http/response-cache.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
 import { captureOf, wrapFetch } from "../v4/fetch.ts";
+import { upstreamEchoOf } from "../wire/upstream-echo.ts";
 import { applyRowExtras, ownedBodyKeysOf, shapeOutboundBody } from "./body.ts";
 import { fromOllamaChat, ollamaNativeFetch, toOllamaChat } from "./ollama-native.ts";
 import { responsesFrameStream } from "./responses-dialect.ts";
@@ -69,6 +70,7 @@ function fetchArgs(call: ModelCall, shapeBody: WrapFetchArgs["shapeBody"]): Wrap
     label: call.label,
     responseMap: connection.transport?.responseMap,
     reasoningKeys: connection.features.reasoningKeys,
+    upstreamEcho: upstreamEchoOf(connection),
     shapeBody,
     translateResponse: call.translateResponse,
     capture: captureOf(deps, call),
@@ -223,7 +225,7 @@ function responsePolicyFor(call: ModelCall, responseReplaySupported: boolean): C
 /** The router transport: the compatible package's body and stream, with the router's attribution headers and its
  *  response-replay controls on every request. The router's own body fields ride the compatible body shaping, and the
  *  frames its schema strips are read by {@link routerFramesMiddleware}. The router documents `include_usage` as
- *  deprecated with no effect: usage rides every response (https://openrouter.ai/docs/use-cases/usage-accounting). */
+ *  deprecated with no effect: usage rides every response (https://openrouter.ai/docs/cookbook/administration/usage-accounting). */
 function routerProvider(call: ModelCall, responseReplaySupported: boolean): ReturnType<typeof createOpenAICompatible> {
   return compatibleProvider(call, routerHeadersOf(call, responseReplaySupported), false);
 }

@@ -24,6 +24,7 @@ import { responseCacheHeaders } from "../http/response-cache.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
 import { TRAILING_SLASH_RE } from "../http/wire-literals.ts";
 import { captureOf, wrapFetch } from "../v4/fetch.ts";
+import { upstreamEchoOf } from "../wire/upstream-echo.ts";
 import { mergeUserBody } from "../wire/user-body.ts";
 import { ANTHROPIC_PLACED_EXTRAS } from "./extras.ts";
 
@@ -78,9 +79,15 @@ export function anthropicModelFor(call: AnthropicCall): LanguageModelV4 {
       label: call.label,
       responseMap: undefined,
       reasoningKeys: undefined,
+      upstreamEcho: upstreamEchoOf(connection),
       translateResponse: call.translateResponse,
       shapeBody: (body: Record<string, unknown>): Record<string, unknown> =>
-        mergeUserBody(planned === undefined ? body : withPlannedSchema(body, planned), connection.extras, ANTHROPIC_PLACED_EXTRAS, call.warnings),
+        mergeUserBody(
+          { ...(planned === undefined ? body : withPlannedSchema(body, planned)), ...call.samplerBody },
+          connection.extras,
+          ANTHROPIC_PLACED_EXTRAS,
+          call.warnings,
+        ),
       capture: captureOf(deps, call),
     }),
   });

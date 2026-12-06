@@ -72,7 +72,7 @@ A bare zero from step 1 or 2 is only a measurement because step 1 carries its ow
 
 ## 5. Layout
 
-The package layout and the gates it must satisfy are in `docs/law/inference-model-facts-detail.md`, under "The package layout and the gates it must satisfy". `createInferenceRuntime(deps)` in `packages/inference/src/index.ts` is the one surface.
+The package layout and the gates it must satisfy are in `docs/law/inference-model-facts-detail.md`, under "The package layout and the gates it must satisfy". `createInferenceRuntime(deps)` in `packages/inference/src/index.ts` is the one surface. That file holds re-exports and the composition root only. Each runtime value the door forwards beside it has its reason in `docs/law/inference-door-exports-detail.md`.
 
 ## 6. Contract homes (one home, one direction)
 

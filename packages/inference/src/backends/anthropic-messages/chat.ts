@@ -34,6 +34,7 @@ import { resolveCachePolicy } from "#src/plan/cache.ts";
 import { composeRefusalError, composeTurn } from "#src/plan/compose.ts";
 import { ANTHROPIC_OFF_THINKING } from "#src/plan/reasoning.ts";
 import { structuredChatResult } from "#src/plan/reply.ts";
+import type { SpelledSampling } from "#src/plan/sampling.ts";
 import { spellSampling } from "#src/plan/sampling.ts";
 import { providerErrorFromHttp, withSchemaRejection } from "../http/error-classify.ts";
 import { observeChatResult } from "../http/generation-observation.ts";
@@ -145,6 +146,7 @@ function anthropicOptions(
   model: {
     readonly toolCache: SharedV4ProviderOptions | undefined;
     readonly automaticCache: ExplicitCachePlan | null;
+    readonly sampling: SpelledSampling["options"];
   },
 ): Omit<LanguageModelV4CallOptions, "prompt" | "abortSignal"> {
   const { toolCache } = model;
@@ -169,10 +171,7 @@ function anthropicOptions(
     ...modelled,
   };
   return {
-    ...standardSampling(
-      spellSampling(turn.sampling, { sampling: knobs.sampling, thinking: turn.reasoning.resolved.enabled }, warnings).options,
-      knobs.maxOutputTokens,
-    ),
+    ...standardSampling(model.sampling, knobs.maxOutputTokens),
     ...plannedOptions(plan, { cacheLastTool: toolCache }),
     providerOptions: { [PROVIDER_OPTIONS_KEY.anthropic]: anthropic },
   };
@@ -333,7 +332,8 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
   const toolCache = toolCacheOptions(generation, cachePlan, req.tools !== undefined && req.tools.length > 0);
   const cache = placeCache({ plan, req, cachePlan, generation, log, toolBlocks: toolCache === undefined ? 0 : 1, automaticCache });
   const prompt = withMessageOptions(plan.prompt, PROVIDER_OPTIONS_KEY.anthropic, cache.patches);
-  const options = anthropicOptions(req, composed, warnings, { toolCache, automaticCache });
+  const spelled = spellSampling(composed.sampling, { sampling: composed.knobs.sampling, thinking: composed.reasoning.resolved.enabled }, warnings);
+  const options = anthropicOptions(req, composed, warnings, { toolCache, automaticCache, sampling: spelled.options });
   const call: AnthropicCall = {
     connection,
     deps: deps.transport,
@@ -344,6 +344,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
     turnId: knobs.turnId,
     plannedSchema: nativeSchemaOf(structured),
     cachePolicy: composed.cache,
+    samplerBody: spelled.body,
     warnings,
   };
   const classify = (err: unknown): ProviderError =>

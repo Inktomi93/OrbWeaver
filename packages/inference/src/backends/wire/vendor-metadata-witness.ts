@@ -50,12 +50,15 @@ export const VENDOR_METADATA_WITNESS = {
     usage: "read: wire/provider-metadata (the 5-minute and 1-hour cache-write split)",
     stopSequence: "not read: the finish reason already says a stop sequence ended the turn, and the record keeps no sequence text",
     inputTransformations: "read: wire/provider-metadata (`prefixBindingDropsOf`, the thinking blocks dropped for a prefix mismatch)",
-    safeguardResults: "not read: the vendor reports it only for `safeguards`, which the extras allowlist refuses (`anthropic-messages/extras.ts`)",
+    safeguardResults:
+      "not read: the vendor reports it only when the user's own body sends `safeguards`, and the closed `VariantProviderMetadata` union has no field for it",
     stopDetails: "read: anthropic-messages/refusal (the refusal's category and explanation)",
     iterations: "read: anthropic-messages/refusal (a server-side fallback's model)",
-    container: "not read: the vendor reports it only for the code-execution container, which the extras allowlist refuses (`anthropic-messages/extras.ts`)",
+    container:
+      "not read: the vendor reports it only when the user's own body asks for the code-execution container, and the closed `VariantProviderMetadata` union has no field for it",
     contextManagement:
-      "not read: the vendor reports it only for a context-management edit, which the extras allowlist refuses (`anthropic-messages/extras.ts`); our own compaction is the one context edit",
+      "not read: the vendor reports it only when the user's own body sends a context-management edit, and the closed `VariantProviderMetadata` union has no field for it; our own compaction is the one context edit the app sends",
+    serviceTier: "not read: no computed field states a tier, and the closed `VariantProviderMetadata` union has no field for it",
   },
   anthropicReasoning: {
     signature: "read: v4/stream, onto the reasoning part's `meta.anthropic.signature`, which the next leg replays",
@@ -66,6 +69,8 @@ export const VENDOR_METADATA_WITNESS = {
     logprobs: "not read: the vendor reports it only when a request includes `message.output_text.logprobs`, and no request does (`openai-compat/responses.ts`)",
     serviceTier: "not read: no request states a service tier (work item 4689), and the closed `VariantProviderMetadata` union has no arm for this route",
     reasoningContext: "not read: the vendor echoes it only for a request that sets `reasoningContext`, and no request does (`openai-compat/responses.ts`)",
+    promptCacheDiagnostics: "not read: the closed `VariantProviderMetadata` union has no arm for this route, so the cache-miss reason cannot reach the record",
+    inputTransformations: "not read: the closed `VariantProviderMetadata` union has no arm for this route, so the transformed inputs cannot reach the record",
   },
   openaiResponsesReasoning: {
     itemId: "not read: the route sends `store: false`, so a reasoning item id names nothing the vendor kept for a later turn",

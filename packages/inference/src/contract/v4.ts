@@ -33,7 +33,7 @@ import type {
   ToolCallInput,
   WireCaptureSink,
 } from "#contract";
-import type { CacheMarkerRow } from "./wire.ts";
+import type { CacheMarkerRow, EchoSpelling } from "./wire.ts";
 
 /** The per-call context the wrapper closes over. Built PER CALL (a transport instance is cheap), so the
  *  capture and the shaping see this turn's connection, model and chat id. */
@@ -43,6 +43,8 @@ export interface WrapFetchArgs {
   readonly label: string;
   readonly responseMap: ResponseMap | undefined;
   readonly reasoningKeys: readonly string[] | undefined;
+  /** The route's upstream-echo row; `null` when it echoes nothing, so no body field asks for one. */
+  readonly upstreamEcho: EchoSpelling | null;
   /** The openrouter transport's body shaper, and a native chat route's translation (`ollama-native.ts`); the
    *  openai-compatible transport shapes in `transformRequestBody`. */
   readonly shapeBody?: ((body: Record<string, unknown>) => Record<string, unknown>) | undefined;
@@ -161,6 +163,9 @@ export interface StreamDrain {
 export interface DrainCallbacks {
   readonly onPart?: (() => void) | undefined;
   readonly onRaw?: ((value: unknown) => void) | undefined;
+  /** Whether a text delta is words the wire already read off a raw frame for another channel (a vendor refusal the SDK
+   *  also streams as text). A claimed delta reaches neither the reply nor {@link DrainCallbacks.onText}. */
+  readonly claimsText?: ((text: string) => boolean) | undefined;
   readonly onText?: ((text: string) => void) | undefined;
   readonly onReasoning?: ((text: string) => void) | undefined;
   readonly onImage?: ((image: GeneratedImage) => void) | undefined;

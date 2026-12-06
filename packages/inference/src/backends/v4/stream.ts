@@ -50,6 +50,7 @@ const errorPartStatusSchema = z.looseObject({ status: z.number().int().min(HTTP_
  *  instead of silently re-flooring every cut. No other wire emits this name+sentence: provider words arrive as
  *  plain JSON payloads, and Anthropic's own `InvalidResponseDataError` is a message-sequence violation. */
 const STREAM_ENDED_WITHOUT_FINISH = "Response stream ended without a finish reason.";
+const INTERRUPTED_FINISH = "interrupted" satisfies LanguageModelV4FinishReason["unified"];
 const STREAM_SENTINEL_NAME = "AI_InvalidResponseDataError";
 
 function isStreamEndedError(error: Error): boolean {
@@ -123,6 +124,8 @@ const PART_ROLE = {
   "tool-approval-request": "ignored",
   // Custom content is an opaque provider payload with no slot in `ChatResult`.
   custom: "ignored",
+  // A keep-alive carries no content; the idle window already resets on every part.
+  ping: "ignored",
 } satisfies Record<LanguageModelV4StreamPart["type"], "content" | "control" | "recorded" | "raw" | "ignored">;
 
 interface Accumulator {
@@ -383,6 +386,15 @@ function trackChannel(acc: Accumulator, part: LanguageModelV4StreamPart): void {
   }
 }
 
+// A text delta the wire claims for another channel is not content: it opens no block and reaches no reply.
+function applyUnclaimedContent(acc: Accumulator, part: LanguageModelV4StreamPart, callbacks: DrainCallbacks): void {
+  if (part.type === "text-delta" && callbacks.claimsText?.(part.delta) === true) {
+    return;
+  }
+  trackChannel(acc, part);
+  applyContentPart(acc, part, callbacks);
+}
+
 function applyContentPart(acc: Accumulator, part: LanguageModelV4StreamPart, callbacks: DrainCallbacks): void {
   applyTextSignature(acc, part);
   applySourcePart(acc, part);
@@ -610,8 +622,7 @@ export async function drainStream(stream: ReadableStream<LanguageModelV4StreamPa
           }
           break;
         case "content":
-          trackChannel(acc, value);
-          applyContentPart(acc, value, callbacks);
+          applyUnclaimedContent(acc, value, callbacks);
           break;
         case "recorded":
           recordToolInput(acc, value);
@@ -626,7 +637,8 @@ export async function drainStream(stream: ReadableStream<LanguageModelV4StreamPa
   } finally {
     reader.releaseLock();
   }
-  if (acc.finish === undefined || isSynthesizedFinish(acc.finish, acc.usage)) {
+  // An `interrupted` finish is the SDK's own word for a stream that ended with no completion signal: the same cut.
+  if (acc.finish === undefined || acc.finish.unified === INTERRUPTED_FINISH || isSynthesizedFinish(acc.finish, acc.usage)) {
     throw new ProviderError({ kind: "truncated", retryable: true, message: `${callbacks.label}: the stream ended without a finish part (truncated turn)` });
   }
   refuseOnUnfinishedChannel(acc, callbacks.label);
