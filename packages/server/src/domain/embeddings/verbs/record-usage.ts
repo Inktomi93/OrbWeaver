@@ -2,7 +2,7 @@
 // later concurrently observed batches inherit the settled outcome rather than becoming fake successes.
 // A batch reserves its place when it is sent, so rows and their ids follow send order, never provider answer order.
 
-import type { BeginEmbeddingAccounting, EmbeddingBatchObservation, EmbeddingBatchSlot, EmbeddingInvocationOutcome } from "@orb/contracts/embeddings";
+import type { BeginEmbeddingAccounting, EmbeddingAccounting, EmbeddingBatchSlot, EmbeddingInvocationOutcome } from "@orb/contracts/embeddings";
 import { batchHandle, databaseForOwner } from "@orb/db/wiring-owner";
 import type { EmbeddingAccountingAssemblyContext, EmbeddingAccountingContext } from "../contract/accounting.ts";
 import { appendEmbeddingBatch, settleEmbeddingInvocation } from "../persistence/usage-write.ts";
@@ -18,20 +18,41 @@ export function createRecordUsage(input: EmbeddingAccountingAssemblyContext): Be
     let outcome: EmbeddingInvocationOutcome | null = null;
     // Settles once the newest reserved slot, and so every earlier one, has written or been released.
     let turn = Promise.resolve();
+    // Each entry settles when its write does and never rejects; the failures are kept for `drain` and `finish` to raise.
     const appends: Promise<void>[] = [];
-    const reserve = (): { readonly write: (batch: EmbeddingBatchObservation) => Promise<void>; readonly release: () => void } => {
+    const failures: unknown[] = [];
+    const raiseFirstFailure = (): void => {
+      if (failures.length > 0) {
+        throw failures[0];
+      }
+    };
+    // Tracks a write whoever awaits it, so a queued write's failure is kept and never escapes as unhandled.
+    const track = (written: Promise<void>): void => {
+      appends.push(
+        written.then(
+          () => undefined,
+          (error: unknown) => {
+            failures.push(error);
+          },
+        ),
+      );
+    };
+    const reserve = (): EmbeddingBatchSlot & { readonly write: EmbeddingAccounting["recordBatch"] } => {
       const prior = turn;
       const done = Promise.withResolvers<void>();
       turn = prior.then(() => done.promise);
       let claimed = false;
+      const write: EmbeddingAccounting["recordBatch"] = (batch) => {
+        claimed = true;
+        // An earlier durable-write failure only settles its own append: a different already-observed physical
+        // batch is still written, and no provider work repeats.
+        return prior.then(() => appendEmbeddingBatch(ctx, invocation, { invocationId, batch, outcome })).finally(done.resolve);
+      };
       return {
-        write: (batch): Promise<void> => {
-          claimed = true;
-          // An earlier durable-write failure only settles its own append: a different already-observed physical
-          // batch is still written, and no provider work repeats.
-          const written = prior.then(() => appendEmbeddingBatch(ctx, invocation, { invocationId, batch, outcome })).finally(done.resolve);
-          appends.push(written);
-          return written;
+        write,
+        // A queued write has no awaiter, so its failure surfaces through `drain` and `finish`.
+        record: (batch): void => {
+          track(write(batch));
         },
         release: (): void => {
           if (!claimed) {
@@ -40,28 +61,22 @@ export function createRecordUsage(input: EmbeddingAccountingAssemblyContext): Be
         },
       };
     };
-    const reserveBatch = (): EmbeddingBatchSlot => {
-      const { write, release } = reserve();
-      return {
-        // Nobody awaits a queued write, so `finish` reports its failure; the handler keeps it from escaping unhandled.
-        record: (batch): void => {
-          write(batch).catch(() => undefined);
-        },
-        release,
-      };
-    };
     return {
-      reserveBatch,
-      recordBatch: (batch) => reserve().write(batch),
+      reserveBatch: reserve,
+      recordBatch: (batch): Promise<void> => {
+        const written = reserve().write(batch);
+        track(written);
+        return written;
+      },
       drain: async (): Promise<void> => {
-        await Promise.allSettled(appends);
         await Promise.all(appends);
+        raiseFirstFailure();
       },
       finish: async (success): Promise<void> => {
         outcome = success ? "completed" : "failed";
-        await Promise.allSettled(appends);
-        await settleEmbeddingInvocation(ctx, invocation, invocationId, outcome);
         await Promise.all(appends);
+        await settleEmbeddingInvocation(ctx, invocation, invocationId, outcome);
+        raiseFirstFailure();
       },
     };
   };
