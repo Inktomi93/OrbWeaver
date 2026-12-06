@@ -39,6 +39,7 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Checker, JSDocTagInfo, Symbol as NativeSymbol, Type } from "@typescript/native/sync";
 import { SignatureKind, SymbolFlags, TypeFlags } from "@typescript/native/sync";
+import { GLOBAL_OBJECT_NAMES } from "../../floor/shared-facts/cast-stand-ins.ts";
 import type { StoreWrite } from "../boundaries.ts";
 import { copiedReads } from "../boundaries.ts";
 import { tableCalls } from "../drizzle-rows.ts";
@@ -68,18 +69,7 @@ import { declaredNameOf, nodeAt } from "./declared.ts";
 import { Flows, insideGlobalScope, parseUses } from "./flows.ts";
 import { Keys } from "./keys.ts";
 import type { LibraryNames } from "./library-names.ts";
-import {
-  DRIZZLE_PACKAGE,
-  GLOBAL_OBJECTS,
-  libraryNames,
-  PLATFORM,
-  REACT_TYPES,
-  TRPC_INPUT,
-  TRPC_SERVER,
-  ZOD_LITERAL,
-  ZOD_PACKAGE,
-  ZOD_SAFE_PARSES,
-} from "./library-names.ts";
+import { DRIZZLE_PACKAGE, libraryNames, PLATFORM, REACT_TYPES, TRPC_INPUT, TRPC_SERVER, ZOD_LITERAL, ZOD_PACKAGE, ZOD_SAFE_PARSES } from "./library-names.ts";
 import { keySources, libraryKeySet, lostSlot, NO_KEY, packagesOf } from "./lost.ts";
 import { MemberLinks } from "./member-links.ts";
 import { MessageDoors } from "./message-doors.ts";
@@ -114,7 +104,6 @@ const CODE_FILE = /\.(?:m|c)?[jt]sx?$/u;
 const STATE_HOOKS: ReadonlySet<string> = new Set(["useState", "useReducer", "useOptimistic", "useActionState"]);
 const TYPE_DECLARATIONS: ReadonlySet<SyntaxKind> = new Set([SyntaxKind.InterfaceDeclaration, SyntaxKind.TypeAliasDeclaration]);
 const BANS: ReadonlySet<SyntaxKind> = new Set([SyntaxKind.UndefinedKeyword, SyntaxKind.NeverKeyword]);
-const GLOBAL_OBJECT_NAMES: ReadonlySet<string> = new Set(GLOBAL_OBJECTS);
 
 // The name read off the platform's global object: `__orb` in `window.__orb`.
 const globalObjectMember = (node: Node, names: LibraryNames): boolean => {

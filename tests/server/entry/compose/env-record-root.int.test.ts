@@ -8,6 +8,7 @@
 import { authConfigSchema } from "@orb/contracts/auth-config";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER, FORWARD_AUTH_TRUSTED_PROXIES_KEY, SESSION_COOKIE_NAMES } from "@orb/contracts/identity";
 import { ALLOWED_HOSTS_KEY } from "@orb/kit/allowed-hosts";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { Handle } from "@orb/kit/ids";
 import { castId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
@@ -20,10 +21,6 @@ const LISTED_PEER = "203.0.113.9";
 const UNLISTED_PEER = "198.51.100.4";
 const PROXY_PEER = "203.0.113.5";
 const OTHER_FORWARDED_CLIENT = "198.51.100.77";
-const FORBIDDEN = 403;
-const OK = 200;
-const UNAUTHORIZED = 401;
-const MISDIRECTED_REQUEST = 421;
 const FORWARDED_HTTPS = { ["x-forwarded-proto"]: "https" };
 const PUBLIC_NAME = "box.example";
 // A private literal the single-user loopback floor of the endpoint allowlist does not admit.
@@ -33,9 +30,9 @@ describe("IP_ALLOWLIST through the record", () => {
   test("refuses a non-listed public peer before any route and admits a listed one", async () => {
     let peer = UNLISTED_PEER;
     await using root = await createServerHarness({ physicalPeer: () => peer, env: { ["IP_ALLOWLIST"]: "203.0.113.0/24" } });
-    expect((await root.http.request("/healthz")).status).toBe(FORBIDDEN);
+    expect((await root.http.request("/healthz")).status).toBe(HTTP_STATUS.forbidden);
     peer = LISTED_PEER;
-    expect((await root.http.request("/healthz")).status).toBe(OK);
+    expect((await root.http.request("/healthz")).status).toBe(HTTP_STATUS.ok);
   });
 });
 
@@ -44,14 +41,14 @@ describe("EGRESS_FIREWALL through the record", () => {
     const dialed: string[] = [];
     const fetch: typeof globalThis.fetch = (input) => {
       dialed.push(input instanceof Request ? input.url : String(input));
-      return Promise.resolve(new Response("{}", { status: OK }));
+      return Promise.resolve(new Response("{}", { status: HTTP_STATUS.ok }));
     };
     await using guarded = await createServerHarness({ networkExecution: { fetch } });
     await expect(guarded.app.egress.configuredEndpointFetch(PRIVATE_TARGET)).rejects.toThrow("private endpoint");
     expect(dialed).toEqual([]);
 
     await using open = await createServerHarness({ networkExecution: { fetch }, env: { ["EGRESS_FIREWALL"]: "false" } });
-    expect((await open.app.egress.configuredEndpointFetch(PRIVATE_TARGET)).status).toBe(OK);
+    expect((await open.app.egress.configuredEndpointFetch(PRIVATE_TARGET)).status).toBe(HTTP_STATUS.ok);
     expect(dialed).toEqual([PRIVATE_TARGET]);
   });
 });
@@ -67,13 +64,13 @@ describe("FORWARD_AUTH_TRUSTED_PROXIES through the record", () => {
   test("a trusted proxy's X-Forwarded-For names the client the IP allowlist judges", async () => {
     const forwarded = { headers: { ["x-forwarded-for"]: LISTED_PEER } };
     await using untrusted = await createServerHarness({ physicalPeer: () => PROXY_PEER, env: { ["IP_ALLOWLIST"]: `${LISTED_PEER}/32` } });
-    expect((await untrusted.http.request("/healthz", forwarded)).status).toBe(FORBIDDEN);
+    expect((await untrusted.http.request("/healthz", forwarded)).status).toBe(HTTP_STATUS.forbidden);
 
     await using trusted = await createServerHarness({
       physicalPeer: () => PROXY_PEER,
       env: { ["IP_ALLOWLIST"]: `${LISTED_PEER}/32`, [FORWARD_AUTH_TRUSTED_PROXIES_KEY]: `${PROXY_PEER}/32` },
     });
-    expect((await trusted.http.request("/healthz", forwarded)).status).toBe(OK);
+    expect((await trusted.http.request("/healthz", forwarded)).status).toBe(HTTP_STATUS.ok);
   });
 
   test("a trusted proxy's X-Forwarded-Proto decides the cookie transport", async () => {
@@ -104,9 +101,9 @@ describe("every forwarded-header read believes the record's trusted proxies", ()
   test("the Host allowlist judges a trusted proxy's X-Forwarded-Host", async () => {
     const forwardedHost = { headers: { ["x-forwarded-host"]: "evil.example" } };
     await using untrusted = await behindProxy({}, false);
-    expect((await untrusted.http.request("/healthz", forwardedHost)).status).toBe(OK);
+    expect((await untrusted.http.request("/healthz", forwardedHost)).status).toBe(HTTP_STATUS.ok);
     await using trusted = await behindProxy();
-    expect((await trusted.http.request("/healthz", forwardedHost)).status).toBe(MISDIRECTED_REQUEST);
+    expect((await trusted.http.request("/healthz", forwardedHost)).status).toBe(HTTP_STATUS.misdirectedRequest);
   });
 
   test("the auth middleware reads the session cookie of a trusted proxy's https transport", async () => {
@@ -131,7 +128,7 @@ describe("every forwarded-header read believes the record's trusted proxies", ()
       await response.arrayBuffer();
       statuses.push(response.status);
     }
-    expect(statuses).toEqual([UNAUTHORIZED, UNAUTHORIZED]);
+    expect(statuses).toEqual([HTTP_STATUS.unauthorized, HTTP_STATUS.unauthorized]);
   });
 
   test("the security headers take the trustworthy-origin policy over a trusted proxy's https", async () => {
@@ -155,6 +152,6 @@ describe("every forwarded-header read believes the record's trusted proxies", ()
       await response.arrayBuffer();
       statuses.push(response.status);
     }
-    expect(statuses).toEqual([OK, OK]);
+    expect(statuses).toEqual([HTTP_STATUS.ok, HTTP_STATUS.ok]);
   });
 });

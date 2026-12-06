@@ -8,11 +8,12 @@
 // empty cue set → the same `ScrapeFailedError` (there is nothing to ingest — a caption-less video is not canon).
 // Stamps: origin 'youtube', sourceUrl = the canonical watch URL, name = the video id (timedtext carries no title).
 
+import type { UploadResult } from "@orb/contracts/databank";
 import { decodeXmlText } from "@orb/kit/strings";
 import { getLog } from "#foundation/observability";
 import { ScrapeFailedError } from "#src/domain/databank/contract/errors.ts";
 import type { ScrapeYoutubeParams } from "#src/domain/databank/contract/params.ts";
-import type { UploadResult } from "#src/domain/databank/contract/results.ts";
+
 import type { DatabankContext, DatabankService } from "#src/domain/databank/contract/service.ts";
 import { finalizeScrape } from "#src/domain/databank/persistence/scrape-canon.ts";
 

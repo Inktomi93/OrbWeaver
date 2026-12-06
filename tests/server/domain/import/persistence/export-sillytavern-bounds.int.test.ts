@@ -16,6 +16,7 @@ import { crc32 } from "node:zlib";
 import { ST_EXPORT_PROFILE_DIR, ST_EXPORT_REPORT_FILE, ST_SETTINGS_FILE, stExportReportSchema, stProfileExportPath } from "@orb/contracts/import";
 import { PORTABILITY_ROUTES } from "@orb/contracts/portability";
 import { chatDocuments, documents, worldBooks } from "@orb/db";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { writeCardChunk } from "@orb/kit/png-card-chunk";
 import { ZIP_WRITE_LIMITS } from "@orb/server/infra/storage/zip";
@@ -29,10 +30,8 @@ import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import type { Files } from "./_st-tree-door.ts";
 import { admit, cardJson, exportDryRun, exportedZip, finishRun, harness, storedBlobs } from "./_st-tree-door.ts";
 
-const OK = 200;
 // A stored file turned into a directory fails its read with this, never with a missing file.
 const EISDIR = "EISDIR";
-const CONFLICT = 409;
 // Each slow case's base is about three times its measured runtime on this box at per-core load 0.8 (14 s and 19 s), so
 // a busier box stretches it through the load budget and no case shares the slow tag's ceiling.
 const HELD_BYTES_CASE_BASE_MS = 45_000;
@@ -97,7 +96,7 @@ function largeLibrary(root: ServerTestHarness, count: number, size: number): Fil
 async function peakWhileReading(root: ServerTestHarness, keep: boolean): Promise<{ readonly peak: number; readonly read: number }> {
   const baseline = heldBytes();
   const response = await root.http.request(stProfileExportPath(false));
-  expect(response.status).toBe(OK);
+  expect(response.status).toBe(HTTP_STATUS.ok);
   const reader: ReadableStreamDefaultReader<Uint8Array> = present(response.body).getReader();
   const kept: Uint8Array[] = [];
   let peak = 0;
@@ -161,7 +160,7 @@ const RELEASE_TURNS = 100;
 
 async function statusOnceReleased(root: ServerTestHarness): Promise<number> {
   let status = await dryRunStatus(root);
-  for (let turn = 0; status === CONFLICT && turn < RELEASE_TURNS; turn += 1) {
+  for (let turn = 0; status === HTTP_STATUS.conflict && turn < RELEASE_TURNS; turn += 1) {
     await nextTurn();
     status = await dryRunStatus(root);
   }
@@ -181,11 +180,11 @@ test("a second export or dry run while one runs is refused, and the hold comes b
   const reader = present(response.body).getReader();
   expect((await reader.read()).done).toBe(false);
 
-  expect(await refusalStatus(root, false)).toBe(CONFLICT);
-  expect(await refusalStatus(root, true)).toBe(CONFLICT);
+  expect(await refusalStatus(root, false)).toBe(HTTP_STATUS.conflict);
+  expect(await refusalStatus(root, true)).toBe(HTTP_STATUS.conflict);
 
   await reader.cancel();
-  expect(await statusOnceReleased(root)).toBe(OK);
+  expect(await statusOnceReleased(root)).toBe(HTTP_STATUS.ok);
 });
 
 test("the hold comes back when an export finishes and when its read of a stored file fails", async () => {
@@ -193,7 +192,7 @@ test("the hold comes back when an export finishes and when its read of a stored 
   const files = smallLibrary(root);
   await finishRun(root, await admit(root, files));
   await (await root.http.request(stProfileExportPath(false))).arrayBuffer();
-  expect(await dryRunStatus(root)).toBe(OK);
+  expect(await dryRunStatus(root)).toBe(HTTP_STATUS.ok);
 
   // A picture's stored file turned into a directory: the store's read fails with something other than a missing file.
   const hash = createHash("sha256").update(present(files["user/images/Aria/view.png"])).digest("hex");
@@ -203,17 +202,17 @@ test("the hold comes back when an export finishes and when its read of a stored 
   const failed = await root.http.request(stProfileExportPath(false));
   await expect(failed.arrayBuffer()).rejects.toMatchObject({ code: EISDIR });
 
-  expect(await dryRunStatus(root)).toBe(OK);
+  expect(await dryRunStatus(root)).toBe(HTTP_STATUS.ok);
 });
 
 test("the hold comes back when a dry run fails", async () => {
   await using root = await harness();
   await finishRun(root, await admit(root, smallLibrary(root)));
   await using fault = await withheldTable(root.db, chatDocuments);
-  expect(await dryRunStatus(root)).not.toBe(OK);
+  expect(await dryRunStatus(root)).not.toBe(HTTP_STATUS.ok);
   await fault.lift();
 
-  expect(await dryRunStatus(root)).toBe(OK);
+  expect(await dryRunStatus(root)).toBe(HTTP_STATUS.ok);
 });
 
 // Every stored blob turned into a directory: a read of any of them fails with something other than a missing file.
@@ -303,7 +302,7 @@ test("a Data Bank file whose text is past the zip's entry cap is named and left 
   );
 
   // The hold is back however the download ended, so this holds even when the zip fails.
-  expect(await dryRunStatus(root)).toBe(OK);
+  expect(await dryRunStatus(root)).toBe(HTTP_STATUS.ok);
   expect(body).toBeInstanceOf(Uint8Array);
   const zip = unzipSync(body instanceof Uint8Array ? body : new Uint8Array());
   expect(zip[present(planned[0]).path]).toBeUndefined();
@@ -340,7 +339,7 @@ test("a library past the zip's entry cap names every row it cannot hold, the zip
 
   // A second download starts (its answer comes before any body is read), so the first one gave its hold back.
   const next = await root.http.request(stProfileExportPath(false));
-  expect(next.status).toBe(OK);
+  expect(next.status).toBe(HTTP_STATUS.ok);
   await next.body?.cancel();
   expect(body).toBeInstanceOf(Uint8Array);
   const zip = unzipSync(body instanceof Uint8Array ? body : new Uint8Array());
@@ -394,15 +393,15 @@ test("a HEAD request answers the download's headers with no body and takes no ho
   await using root = await harness();
   for (const path of [stProfileExportPath(false), stProfileExportPath(true), PORTABILITY_ROUTES.exportLibrary]) {
     const head = await root.http.request(path, { method: "HEAD" });
-    expect(head.status).toBe(OK);
+    expect(head.status).toBe(HTTP_STATUS.ok);
     expect(await head.text()).toBe("");
     // A hold left by the HEAD would refuse this with the running code.
-    expect(await dryRunStatus(root)).toBe(OK);
+    expect(await dryRunStatus(root)).toBe(HTTP_STATUS.ok);
     const download = await root.http.request(path);
     await present(download.body).cancel();
     for (const header of DOWNLOAD_HEADERS) {
       expect(head.headers.get(header)).toBe(download.headers.get(header));
     }
-    expect(await statusOnceReleased(root)).toBe(OK);
+    expect(await statusOnceReleased(root)).toBe(HTTP_STATUS.ok);
   }
 });

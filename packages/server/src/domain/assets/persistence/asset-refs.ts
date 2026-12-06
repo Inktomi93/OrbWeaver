@@ -324,16 +324,15 @@ async function selectFkReferencedAssetIds(db: Db, ownerId: UserId | null): Promi
     // The `assets` join drops only references to ids that are no asset, so the GC sweep's live set is unchanged by it.
     // `ref` walks the `ASSET_REFS` registry and the read selects only that table's asset FK column — the whole-corpus GC sweep (a trusted system pass, D20, `ownerId === null`) or the exporter's own assets by `eq(assets.ownerId, ownerId)` on the joined asset. Ends if a caller-supplied table or column reaches this registry.
     // the joined asset is owner-scoped by `eq(assets.ownerId, ownerId)` on the export arm; the `ownerId === null` arm is the whole-corpus GC sweep, a trusted system pass (D20) that returns asset ids only. Ends if a Principal-bearing caller reaches the null arm.
+    // The join makes the asset's own key equal to the reference, and that key carries the brand the erased registry
+    // column does not.
     const rows = await db
-      .selectDistinct({ id: ref.column })
+      .selectDistinct({ id: assets.id })
       .from(ref.table)
       .innerJoin(assets, eq(assets.id, ref.column))
       .where(and(isNotNull(ref.column), ownerId === null ? undefined : eq(assets.ownerId, ownerId)));
     for (const row of rows) {
-      const id = row.id as AssetId | null;
-      if (id !== null) {
-        live.add(id);
-      }
+      live.add(row.id);
     }
   }
   return live;

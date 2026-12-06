@@ -17,6 +17,7 @@
 import type { Task } from "@orb/contracts/inference";
 import type { EmbedResult } from "@orb/contracts/providers";
 import type { RoleClients } from "@orb/contracts/role-clients";
+import type { DigestSearchEvents, DigestSearchHit } from "@orb/contracts/search";
 import { ProviderError } from "@orb/inference";
 import { blockKeyStr } from "@orb/kit/recall";
 import { applyRerank } from "@orb/kit/rerank";
@@ -24,8 +25,8 @@ import type { Logger } from "#foundation/observability";
 import { getLog } from "#foundation/observability";
 import { SEARCH_EMPTY_QUERY, SearchError } from "../contract/errors.ts";
 import type { DigestsParams } from "../contract/params.ts";
-import type { DigestSearchHit } from "../contract/results.ts";
-import type { DigestSearchEvents, SearchContext, SearchService } from "../contract/service.ts";
+
+import type { SearchContext, SearchService } from "../contract/service.ts";
 import { nearestDigests } from "../persistence/digest-rows.ts";
 import { withActiveQuerySpace } from "../persistence/space.ts";
 import { RERANK_ROLE, SCOPED_POOL_K } from "../substrate/constants.ts";

@@ -3,6 +3,7 @@
 // @subject packages/server/src/domain/sessions/verbs/authenticate.ts
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/identity";
 import { users } from "@orb/db";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { ExternalId, Handle } from "@orb/kit/ids";
 import { castId } from "@orb/kit/ids";
 import type { SessionsCryptoOps } from "@orb/server/domain/sessions";
@@ -22,8 +23,6 @@ const UNKNOWN_HANDLE = castId<Handle>("floor-nobody");
 const PASSWORD = "login-timing-floor-password";
 const WRONG_PASSWORD = "login-timing-floor-wrong-guess";
 const STORED_SEPARATOR = "$";
-const UNAUTHORIZED = 401;
-const OK = 200;
 
 // The real factory, from an instance no spy wraps, so the probes below build hashers without being observed.
 const realCreatePasswordHasher = SessionsCrypto.production().createPasswordHasher;
@@ -119,14 +118,14 @@ async function liveFormatOf(box: ObservedRoot): Promise<ReturnType<typeof stored
   if (memberHash === null) {
     throw new Error("admin.createUser stored no password hash");
   }
-  expect(await verifiedDuring(box, () => box.login(MEMBER_HANDLE, PASSWORD), OK)).toEqual([[PASSWORD, memberHash]]);
-  expect(await verifiedDuring(box, () => box.login(MEMBER_HANDLE, WRONG_PASSWORD), UNAUTHORIZED)).toEqual([[WRONG_PASSWORD, memberHash]]);
+  expect(await verifiedDuring(box, () => box.login(MEMBER_HANDLE, PASSWORD), HTTP_STATUS.ok)).toEqual([[PASSWORD, memberHash]]);
+  expect(await verifiedDuring(box, () => box.login(MEMBER_HANDLE, WRONG_PASSWORD), HTTP_STATUS.unauthorized)).toEqual([[WRONG_PASSWORD, memberHash]]);
   await expectReachesKdf(memberHash);
   return storedFormat(memberHash);
 }
 
 async function expectDummyFloor(box: ObservedRoot, handle: Handle, liveFormat: ReturnType<typeof storedFormat>): Promise<void> {
-  expect(await verifiedDuring(box, () => box.login(handle, PASSWORD), UNAUTHORIZED)).toEqual([[PASSWORD, box.dummyHash]]);
+  expect(await verifiedDuring(box, () => box.login(handle, PASSWORD), HTTP_STATUS.unauthorized)).toEqual([[PASSWORD, box.dummyHash]]);
   expect(storedFormat(box.dummyHash), "the dummy hash has the format hash() writes").toEqual(liveFormat);
   await expectReachesKdf(box.dummyHash);
 }

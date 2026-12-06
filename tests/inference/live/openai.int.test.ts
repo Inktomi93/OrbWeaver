@@ -8,6 +8,7 @@ import { lookup } from "node:dns/promises";
 import { wireCapturesResponseSchema } from "@orb/contracts/debug";
 import { providerIdSchema } from "@orb/contracts/inference";
 import { ProviderError } from "@orb/inference";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { expect, test } from "@orb/testkit/node";
 import { makeChatId } from "@orb/testkit/node/helpers";
 import { operatorKey, PROVIDER_KEY_NAMES_BY_PROVIDER, readMainEnv } from "@orb/tooling/floor/process/operator-keys";
@@ -20,8 +21,6 @@ const KEY_NAMES = PROVIDER_KEY_NAMES_BY_PROVIDER.openai;
 // checkout's env file, so this suite runs from a worktree whose own env file does not exist.
 const KEY = KEY_NAMES.map((name) => operatorKey(name, readMainEnv())).find((key) => key !== null) ?? null;
 const NO_KEY_REASON = `no OpenAI key: ${KEY_NAMES.join(" and ")} are set in neither the environment nor the main checkout's env file`;
-const HTTP_UNAUTHORIZED = 401;
-const HTTP_FORBIDDEN = 403;
 // The cheapest chat model the live list carries, in preference order: a non-reasoning nano first, so a few tokens end in text.
 const MODELS = ["gpt-4.1-nano", "gpt-4o-mini", "gpt-5-nano"] as const;
 const MAX_TOKENS = 16;
@@ -35,7 +34,7 @@ async function resolveHost(hostname: string): Promise<string[]> {
 /** Why the service's own answer makes this key unusable, or undefined when the failure is not a verdict on the key. */
 function keyUnusableReason(error: unknown): string | undefined {
   const status = error instanceof ProviderError ? error.apiErrorStatus : undefined;
-  return status === HTTP_UNAUTHORIZED || status === HTTP_FORBIDDEN ? `OpenAI key unusable: the service answered ${status}` : undefined;
+  return status === HTTP_STATUS.unauthorized || status === HTTP_STATUS.forbidden ? `OpenAI key unusable: the service answered ${status}` : undefined;
 }
 
 test("the OpenAI row's chat body is accepted and carries the cache key and the service tier", { tags: ["live"], timeout: LIVE_TIMEOUT_MS }, async ({

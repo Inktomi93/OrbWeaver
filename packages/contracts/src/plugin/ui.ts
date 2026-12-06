@@ -1300,7 +1300,8 @@ function readBindingPath(state: Record<string, unknown>, binding: PluginStateBin
     if (typeof cursor !== "object" || cursor === null) {
       return;
     }
-    cursor = (cursor as Record<string, unknown>)[segment];
+    // A binding path walks arrays by index as well as objects by key.
+    cursor = Reflect.get(cursor, segment);
   }
   return cursor;
 }
@@ -1392,7 +1393,8 @@ export function resolvePluginBoundAssetId(state: Record<string, unknown>, bindin
     if (typeof cursor !== "object" || cursor === null) {
       return;
     }
-    cursor = (cursor as Record<string, unknown>)[segment];
+    // A binding path walks arrays by index as well as objects by key.
+    cursor = Reflect.get(cursor, segment);
   }
   const parsed = typeIdSchema(ID_PREFIX.asset).safeParse(cursor);
   return parsed.success ? parsed.data : undefined;

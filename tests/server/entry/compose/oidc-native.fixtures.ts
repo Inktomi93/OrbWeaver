@@ -22,7 +22,7 @@ export type Issuer = Awaited<ReturnType<typeof createNativeIssuer>>;
 export function rootFor(
   issuer: Issuer,
   oidc: Partial<NonNullable<ServerHarnessOptions["oidc"]>> = {},
-  edges: Pick<ServerHarnessOptions, "clock" | "timers" | "db" | "rolePolicyConfig"> = {},
+  edges: Pick<ServerHarnessOptions, "clock" | "timers" | "db" | "rolePolicyConfig" | "ids"> = {},
 ): Promise<UnclaimedServerTestHarness> {
   const wiring = authModeHarnessOptions("oidc", issuer);
   return createServerHarness({

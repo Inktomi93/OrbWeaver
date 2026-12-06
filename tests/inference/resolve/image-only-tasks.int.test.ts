@@ -4,6 +4,7 @@
 // chat, and a model whose output nothing states keeps the floor's text and every chat task. A new row nothing describes
 // reads its server's list as it is created, since the add dialog binds Chat from the tasks the create returns.
 import { unavailableCauseSchema } from "@orb/contracts/inference";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { MS_PER_MINUTE } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -11,7 +12,6 @@ import { createRuntimeRoot, RUNTIME_ENDPOINT, RUNTIME_KEY } from "../roles/runti
 
 const IMAGE_MODEL = "sdxl-turbo";
 const TEXT_MODEL = "vendor/text-model";
-const HTTP_UNAVAILABLE = 503;
 
 // The rows as each list states them: LiteRouter marks the kind in `type`, OpenRouter in its output modalities.
 const LITEROUTER_ROWS = [{ id: IMAGE_MODEL, ["display_name"]: "SDXL Turbo", object: "model", type: "image", variant: "base" }];
@@ -29,7 +29,7 @@ function service(rows: readonly Record<string, unknown>[], up: { list: boolean }
     if (!pathname.endsWith("/models")) {
       return Promise.resolve(Response.json({ object: "list", data: [] }));
     }
-    return Promise.resolve(up.list ? Response.json({ object: "list", data: rows }) : new Response("{}", { status: HTTP_UNAVAILABLE }));
+    return Promise.resolve(up.list ? Response.json({ object: "list", data: rows }) : new Response("{}", { status: HTTP_STATUS.serviceUnavailable }));
   };
 }
 

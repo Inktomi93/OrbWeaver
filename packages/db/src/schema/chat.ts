@@ -74,8 +74,8 @@ import {
 import { AUTH_MODES } from "@orb/contracts/identity";
 import type { CostDetails, NormalizedFinishReason, ProviderGenerationId, ProviderId, ResponseCache, TokenDetails, Wire } from "@orb/contracts/inference";
 import { NORMALIZED_FINISH_REASONS, WIRES } from "@orb/contracts/inference";
-import type { EffortLevel, UserIntent, UserMacroValues } from "@orb/contracts/preset";
-import { EFFORT_LEVELS } from "@orb/contracts/preset";
+import type { IntentEffortLevel, UserIntent, UserMacroValues } from "@orb/contracts/preset";
+import { INTENT_EFFORT_LEVELS } from "@orb/contracts/preset";
 import type {
   AssetId,
   CharacterId,
@@ -484,11 +484,11 @@ export const messageVariants = sqliteTable(
     // (§5.3c class 2). The ST import narrows an unparseable source value to NULL; `(unknown)` belongs only
     // to `model_stats.provider`, whose non-null natural key requires a sentinel.
     provider: nulFreeText("provider").$type<ProviderId>(),
-    // CHECK on the preset effort tuple (`EFFORT_LEVELS`, 7 members incl. `none`) — §5.3c class 1. The
+    // CHECK on the preset effort tuple (`INTENT_EFFORT_LEVELS`, 7 members incl. `none`) — §5.3c class 1. The
     // APPLIED effort — what the wire actually carried in our vocabulary (`ChatResult.appliedEffort`), never the
     // requested intent (that lives in `params`): a transport that spells no effort field, a budget-mode turn or
     // an SDK vocabulary drop records NULL; a disabled-thinking turn records `none`.
-    reasoningEffort: text("reasoning_effort", { enum: EFFORT_LEVELS }).$type<EffortLevel>(),
+    reasoningEffort: text("reasoning_effort", { enum: INTENT_EFFORT_LEVELS }).$type<IntentEffortLevel>(),
     // ── Economics (all nullable — populated when the generation finishes). ──
     tokensIn: integer("tokens_in"),
     tokensOut: integer("tokens_out"),
@@ -576,7 +576,7 @@ export const messageVariants = sqliteTable(
     check("message_variants_token_provenance_check", sql.raw(`token_provenance in (${checkList(TOKEN_PROVENANCES)})`)),
     check("message_variants_cost_provenance_check", sql.raw(`cost_provenance in (${checkList(TOKEN_PROVENANCES)})`)),
     check("message_variants_finish_reason_check", sql.raw(`finish_reason is null or finish_reason in (${checkList(NORMALIZED_FINISH_REASONS)})`)),
-    check("message_variants_reasoning_effort_check", sql.raw(`reasoning_effort is null or reasoning_effort in (${checkList(EFFORT_LEVELS)})`)),
+    check("message_variants_reasoning_effort_check", sql.raw(`reasoning_effort is null or reasoning_effort in (${checkList(INTENT_EFFORT_LEVELS)})`)),
     check("message_variants_cue_role_check", sql.raw(`cue_role is null or cue_role in (${checkList(CUE_ROLES)})`)),
     check(
       "message_variants_connection_attribution_provenance_check",

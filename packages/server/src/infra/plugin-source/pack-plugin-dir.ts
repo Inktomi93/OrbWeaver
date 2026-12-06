@@ -18,8 +18,8 @@ import {
   PLUGIN_UI_ASSETS_TOTAL_MAX_BYTES,
   PLUGIN_UI_ENTRY,
 } from "@orb/contracts/plugin";
+import { isAbsentPath } from "@orb/kit/guards";
 import { zipSync } from "fflate";
-import { isAbsentPath } from "#primitives/errno";
 
 const BUNDLE_MTIME_MS = 331_257_600_000;
 

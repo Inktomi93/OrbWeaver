@@ -8,9 +8,6 @@ import { AriaComponent, DatasetComponent, GridComponent, TooltipComponent, Visua
 import { dispose, getInstanceByDom, init, use as registerModules } from "echarts/core";
 import { CanvasRenderer } from "echarts/renderers";
 
-export type { EChartsOption as OrbChartOption } from "echarts";
-export type { ECharts as OrbEChartsInstance } from "echarts/core";
-
 registerModules([
   BarChart,
   LineChart,

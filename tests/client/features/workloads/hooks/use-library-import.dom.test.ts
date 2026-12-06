@@ -15,6 +15,7 @@ import {
   ST_SETTINGS_FILE,
 } from "@orb/contracts/import";
 import { PORTABILITY_ROUTES } from "@orb/contracts/portability";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { WorkloadId } from "@orb/kit/ids";
 import { AppDataProviders, createClientRuntime } from "@orb/testkit/browser";
 import { expect, test } from "@orb/testkit/node";
@@ -29,7 +30,6 @@ import { useLibraryImport } from "#client/features/workloads/hooks/use-library-i
 import { asBundleCounts, asImportPreview } from "#client/features/workloads/lib/portability-model.ts";
 
 const COLLISION_KEY = "mara";
-const ACCEPTED = 202;
 // fflate derives the DOS date from local time; a fixed mid-year UTC stamp keeps the archive deterministic.
 const ZIP_MTIME = new Date("2025-07-01T12:00:00Z");
 const KEEP_BOTH = "keep-both" satisfies PersonaCollisionChoice;
@@ -122,7 +122,7 @@ function routeThroughServer(root: ServerTestHarness): {
     if (isUpload && response.ok) {
       admitted.push(importStartedSchema.parse(await response.clone().json()).workloadId);
     }
-    if (isZipUpload && response.status === ACCEPTED) {
+    if (isZipUpload && response.status === HTTP_STATUS.accepted) {
       admitted.push(profileZipStartedSchema.parse(await response.clone().json()).workloadId);
     }
     return response;

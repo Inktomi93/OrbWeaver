@@ -8,8 +8,6 @@ import type {
 import type { Principal } from "@orb/contracts/identity";
 import type { GalleryItemId } from "@orb/kit/ids";
 
-export type { StoreParams } from "@orb/contracts/assets";
-
 // domain/assets/contract/params — every verb's *Params, declared ONCE (§7.4 — one type home). `AssetKind`
 // is the upload-wire `kind` axis; its canonical home is `@orb/contracts/assets` (the db enum, the route,
 // and the client all derive from the SAME tuple — §7.5), imported here TYPE-ONLY

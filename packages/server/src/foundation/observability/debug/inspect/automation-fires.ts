@@ -18,8 +18,6 @@ import { and, desc, eq, ne } from "drizzle-orm";
 
 import type { AutomationFireFilter, AutomationFireRow } from "#src/foundation/observability/contract/inspect.ts";
 
-export type { AutomationFireFilter, AutomationFireRow } from "#src/foundation/observability/contract/inspect.ts";
-
 /** The recent fire log, newest-first, `reserved` excluded, narrowed by `chatId` and/or `ruleId` when given. */
 export async function automationFireRows(db: ReadOnlyDb, filter: AutomationFireFilter): Promise<AutomationFireRow[]> {
   const rows = await db

@@ -30,6 +30,7 @@ import type { DocOrigin } from "@orb/contracts/databank";
 import { docOriginSchema } from "@orb/contracts/databank";
 import type { PortableParse } from "@orb/contracts/portability";
 import { DATABANK_SCHEMA_KIND } from "@orb/contracts/portability";
+import { isPlainObject } from "@orb/kit/guards";
 import type { AssetId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { z } from "zod";
@@ -151,10 +152,10 @@ export function stAttachmentFile(url: unknown): string | null {
 }
 
 function stAttachment(raw: unknown): StAttachment | null {
-  if (typeof raw !== "object" || raw === null) {
+  if (!isPlainObject(raw)) {
     return null;
   }
-  const { url, name } = raw as { readonly url?: unknown; readonly name?: unknown };
+  const { url, name } = raw;
   const file = stAttachmentFile(url);
   if (file === null) {
     return null;

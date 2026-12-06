@@ -4,13 +4,14 @@
 // wrote one character as a `\u` escape, and the relay escaped the upstream body again as a JSON string. Neither door that
 // shows a provider's words to the user (our own read's error line and the SDK's failed call) shows any of the key, and
 // both still show the provider's words (Tier-3b-Providers §10.14).
+
 import type { Capability } from "@orb/contracts/inference";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { settledProviderError } from "../../conformance/runtime.fixtures.ts";
 import { createRuntimeRoot, RUNTIME_KEY, wireConnection } from "../../roles/runtime.fixtures.ts";
 
-const HTTP_BAD_REQUEST = 400;
 const RELAY_WORDS = "upstream said";
 const KEY_TAIL = RUNTIME_KEY.slice(1);
 
@@ -25,7 +26,7 @@ const EMBEDDING: Capability = {
 };
 
 function relaying(): typeof fetch {
-  return () => Promise.resolve(Response.json(RELAYED, { status: HTTP_BAD_REQUEST }));
+  return () => Promise.resolve(Response.json(RELAYED, { status: HTTP_STATUS.badRequest }));
 }
 
 test("a model list's error line shows the relay's words and none of a doubly escaped key", async () => {

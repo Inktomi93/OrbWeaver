@@ -19,7 +19,8 @@
 // cannot exist for events the wire contract cannot spell.
 
 import type { StreamChannel, StreamRoomRef } from "@orb/contracts/stream";
-import type { RoomSourceDef } from "./room-source.ts";
+import type { RoomSourceDef } from "../contract/room-source.ts";
+
 import { automationRoomSource } from "./sources/automation.ts";
 import { chatRoomSource } from "./sources/chat.ts";
 import { notificationsRoomSource } from "./sources/notifications.ts";

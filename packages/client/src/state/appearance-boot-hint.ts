@@ -37,7 +37,7 @@ function migrate(persisted: unknown): AppearanceBootHintState {
   }
   // The contract owns the bounds (min/max/enum) AND the fallbacks — every key catches, so this cannot throw.
   const axes = appearanceSettingsSchema.parse(persisted);
-  const dataTheme = (persisted as { dataTheme?: unknown }).dataTheme;
+  const dataTheme = persisted["dataTheme"];
   return { ...pickKeys(axes, APPEARANCE_BOOT_AXES), dataTheme: typeof dataTheme === "string" && isSeedThemeName(dataTheme) ? dataTheme : null };
 }
 

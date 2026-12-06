@@ -42,7 +42,7 @@
 
 import type { StreamDataFrame } from "@orb/contracts/stream";
 
-import type { RoomSourceDef } from "../room-source.ts";
+import type { RoomSourceDef } from "#src/transport/trpc/contract/room-source.ts";
 
 export const workloadsRoomSource: RoomSourceDef<"workloads"> = {
   // LIVE-ONLY: the durable `progress` column is a snapshot, not a replayable log (see the header).

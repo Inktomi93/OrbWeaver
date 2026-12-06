@@ -231,7 +231,7 @@ test("a kept reply's exported cost is the summed estimate, with no breakdown the
     }
     return {
       kept: lastAssistant(await readRoomCanon(h.root, h.owner, h.chatId)),
-      usage: present(parsed.value.messages.findLast(({ role }) => role === "assistant")?.variants.at(0)).usage,
+      usage: present(present(parsed.value.messages.findLast(({ role }) => role === "assistant")?.variants.at(0)).usage),
     };
   });
   // The completed call's price breakdown describes one call, so the sum keeps only the total.

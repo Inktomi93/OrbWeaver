@@ -2,8 +2,8 @@
 // `agent-nav/index.ts` and re-exported from it so every import path keeps resolving. `buildAgentNav` still composes ONE call (`resolvePanelRequest`); nothing about the arm's
 // contract changed by moving files.
 
-import type { NavResult } from "#src/lib/agent-bridge.ts";
 import { panelAvailability } from "#src/lib/agent-bridge.ts";
+import type { NavResult } from "#src/lib/agent-bridge-handles.ts";
 import { markAgentNavigation } from "#src/lib/motion-stats.ts";
 import type { PanelName } from "#state";
 import { collapseListPanel, dockListPanel, hideContextPanel, revealContextPanel, setOpenOverlayPanel } from "#state";

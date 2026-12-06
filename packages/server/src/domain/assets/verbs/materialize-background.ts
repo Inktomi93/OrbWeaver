@@ -2,12 +2,10 @@
 
 import type { Principal } from "@orb/contracts/identity";
 import type { BackgroundMaterializeFailure, MaterializeBackgroundOp, MaterializeBackgroundResult } from "@orb/contracts/theme";
+import { HTTP_STATUS_CLASS } from "@orb/kit/http-status";
 import type { SafeFetchResult } from "#infra/network";
 import { ANY_HOST, EgressBlockedError, ImageRejectedError, isAllowedImageBuffer } from "#infra/network";
 import type { MaterializeBackgroundDeps } from "../contract/materialize.ts";
-
-const OK_STATUS_MIN = 200;
-const OK_STATUS_MAX = 300;
 
 /** Map an egress/read throw onto a user-facing reason. A byte-cap hit is `too-large`; everything else the
  *  egress belt refuses (scheme / private-range / unresolvable / deadline / non-2xx / network) is `unreachable`
@@ -36,7 +34,7 @@ export function createMaterializeBackground(deps: MaterializeBackgroundDeps): Ma
     } catch (err) {
       return { ok: false, reason: egressReason(err) };
     }
-    if (res.status < OK_STATUS_MIN || res.status >= OK_STATUS_MAX) {
+    if (res.status < HTTP_STATUS_CLASS.success || res.status >= HTTP_STATUS_CLASS.redirection) {
       res.dispose?.();
       return { ok: false, reason: "unreachable" };
     }

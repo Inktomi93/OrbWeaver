@@ -7,10 +7,11 @@
 // scrape-specific concern each verb owns itself is the FETCH (URL derivation + the leak-free `ScrapeFailedError`
 // collapse); this tail assumes the bytes are already in hand and never touches the fetch.
 
+import type { UploadResult } from "@orb/contracts/databank";
 import type { UserId } from "@orb/kit/ids";
 import { sha256Hex } from "#primitives/content-hash";
 import type { ScrapeName, ScrapeWrite } from "../contract/params.ts";
-import type { UploadResult } from "../contract/results.ts";
+
 import type { DatabankContext } from "../contract/service.ts";
 import { activeSpaceModel } from "../substrate/active-space.ts";
 import { queueIngest } from "../substrate/queue-ingest.ts";

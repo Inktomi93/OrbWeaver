@@ -6,7 +6,7 @@ import type { TurnOutcome } from "@orb/contracts/chat";
 import { parseVariantMetadata, VARIANT_METADATA_REASONING_MS_KEY } from "@orb/contracts/chat";
 import { builtinProvider } from "@orb/contracts/inference";
 import { characterStats, chatGenerationObservations, dailyStats, messages, messageVariants, modelStats, ownerStats } from "@orb/db";
-import { createFrozenClock, finiteReplies, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
+import { createFrozenClock, finiteReplies, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
 import {
@@ -270,7 +270,7 @@ test("new-slot + swipe + continue + reviewed impersonate commit: no drift vs rec
         costUsd: row.costUsd + 0.000_016,
         costSamples: row.costSamples + 1,
         // The provider reported no cost for the draft, so the route's price produced it.
-        estimatedCostUsd: row.estimatedCostUsd + 0.000_016,
+        estimatedCostUsd: present(row.estimatedCostUsd) + 0.000_016,
       })),
     );
   }
@@ -302,7 +302,7 @@ test("new-slot + swipe + continue + reviewed impersonate commit: no drift vs rec
   }
   // Live inverses and a canon rebuild accumulate USD doubles in different orders.
   expect(characterAfter.costUsd).toBeCloseTo(characterBefore.costUsd, 12);
-  expect(characterAfter.estimatedCostUsd).toBeCloseTo(characterBefore.estimatedCostUsd, 12);
+  expect(characterAfter.estimatedCostUsd).toBeCloseTo(present(characterBefore.estimatedCostUsd), 12);
   expect(reconciledDraft).toEqual({
     ...afterDraft,
     characters: [{ ...characterBefore, costUsd: characterAfter.costUsd, estimatedCostUsd: characterAfter.estimatedCostUsd }],

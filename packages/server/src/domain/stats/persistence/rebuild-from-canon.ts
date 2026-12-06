@@ -54,8 +54,6 @@ import {
 } from "../substrate/rebuild-rollups.ts";
 import { ownerChatIds, retainedCharacterSeatPredicate } from "./owner-chat-scope.ts";
 
-export type { ReconcileStatsResult } from "@orb/contracts/stats";
-
 /**
  * Rows per streaming page. The driver reads a page synchronously, so a page's query and its fold hold the event loop
  * together: the page is small enough that this stays well under half a second on a heavy library, and each scan yields

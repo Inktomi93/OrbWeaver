@@ -18,7 +18,7 @@
 
 import type { Clock } from "@orb/kit/time";
 import type { RecorderFilter } from "#foundation/observability";
-import type { MemoryRecallRecord, MemoryRecallRecorder } from "../types.ts";
+import type { MemoryRecallRecord, MemoryRecallRecorder } from "#src/domain/chat/contract/memory.ts";
 
 /** The ring depth — a long session's worth of recalls (one or two per turn); the oldest drops past it. */
 const RING_DEPTH = 256;

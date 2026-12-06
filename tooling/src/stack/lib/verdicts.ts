@@ -1,6 +1,8 @@
 // The read-the-evidence classifiers: the client-bundle freshness, the served-transform freshness and the /api/_debug
 // arming posture, plus the margin the shutdown drain adds (the drain classifier is ./drain-verdict.ts). All pure — each
 // turns an observation into a WORD the operator can act on.
+
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { DebugPosture, DistVerdict, ServedVerdict } from "../contract/types.ts";
 import { CLIENT_DIST_INDEX_REL } from "./spawn-plan.ts";
 
@@ -181,17 +183,13 @@ export function classifyServedTransform(opts: {
 
 // ── the /api/_debug arming probe ─────────────────────────────────────────────────────────────────────
 
-const HTTP_OK = 200;
-const HTTP_UNAUTHORIZED = 401;
-const HTTP_NOT_FOUND = 404;
-
 export function classifyDebugPosture(status: number | null): DebugPosture {
   switch (status) {
-    case HTTP_NOT_FOUND:
+    case HTTP_STATUS.notFound:
       return "off";
-    case HTTP_UNAUTHORIZED:
+    case HTTP_STATUS.unauthorized:
       return "token";
-    case HTTP_OK:
+    case HTTP_STATUS.ok:
       return "open";
     // `null` = the probe never got an answer. Spelled as its own case (not folded into `default:`) so the
     // "no live instance" arm is legible; `default:` still covers every OTHER status the server could

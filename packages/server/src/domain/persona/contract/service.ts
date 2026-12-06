@@ -9,10 +9,12 @@ import type { PersonaCollision } from "@orb/contracts/import";
 import type {
   CapturePersonaRoomReachOp,
   ConnectedCharacterView,
+  DisconnectResult,
   ExportPersonaOp,
   ImportPersonaOp,
   ListPersonasOp,
   PersonaDetail,
+  RemovePersonaResult,
 } from "@orb/contracts/persona";
 import type { EmitUserEvent } from "@orb/contracts/user-bus";
 import type { Db } from "@orb/db";
@@ -35,7 +37,6 @@ import type {
   SetActivePersonaParams,
   UpdatePersonaParams,
 } from "./params.ts";
-import type { DisconnectResult, RemovePersonaResult } from "./results.ts";
 
 /** The DI bundle every persona verb closes over, wired at the composition root. */
 export interface PersonaContext {

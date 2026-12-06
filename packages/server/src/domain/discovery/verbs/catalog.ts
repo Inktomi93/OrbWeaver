@@ -4,11 +4,12 @@
 // (character_summaries keeps no ownerId), never a caller-supplied owner — through the ONE
 // `ownedRealCharacters` belt, so the per-room synthetic group cards never count as library cards.
 
+import type { CatalogStats, CharacterComparison, ComparedCharacter, FacetCount, TagCount } from "@orb/contracts/discovery";
 import type { Db } from "@orb/db";
 import { characterSummaries, characters } from "@orb/db";
 import type { CharacterId, UserId } from "@orb/kit/ids";
 import { and, asc, desc, eq, isNotNull, sql } from "drizzle-orm";
-import type { CatalogStats, CharacterComparison, ComparedCharacter, FacetCount, TagCount } from "../contract/results.ts";
+
 import type { DiscoveryContext, DiscoveryService } from "../contract/service.ts";
 import { ownedRealCharacters } from "../persistence/character-scope.ts";
 

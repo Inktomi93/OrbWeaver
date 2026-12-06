@@ -1,7 +1,5 @@
 import type { CharacterId } from "@orb/kit/ids";
 
-export type { PluginCardDataHit, PluginCardDataRead, PluginCardDataWrite } from "@orb/contracts/character";
-
 /** One character's per-item outcome inside `bulkAddCardTag`/`bulkRemoveCardTag` (internal to the
  *  domain — never crosses the wire; the wire shape is `@orb/contracts/character`'s `CharacterBulkResult`,
  *  which `substrate/bulk-tag-result.ts` folds this into). `applied` covers the silent no-op too
@@ -18,11 +16,3 @@ export interface BackfillPluginProvenanceResult {
    *  plugin for that owner (uninstalled since, or the key predates any install this owner still holds). */
   readonly leftAuthored: number;
 }
-
-export type {
-  GeneratedGreeting,
-  ListCharactersResult,
-  ListCharacterTagGroupsResult,
-  SnapshotSummary,
-  SnapshotView,
-} from "@orb/contracts/character";

@@ -5,9 +5,10 @@
 // Then the SAME step 5–7 as upload: documents row → enqueue `databank-ingest` → report the ingest outcome
 // (`queued`, or `not-queued` when the queue refused the build — the canon still lands; `substrate/queue-ingest`).
 
+import type { UploadResult } from "@orb/contracts/databank";
 import type { UserId } from "@orb/kit/ids";
 import { sha256Hex } from "#primitives/content-hash";
-import type { UploadResult } from "../contract/results.ts";
+
 import type { DatabankContext, DatabankService } from "../contract/service.ts";
 import { findByImportHash, requireOwnedMeta, toDocumentView } from "../persistence/queries.ts";
 import { attachIngestDestination, insertIngestDocument, requireIngestDestination } from "../persistence/scope.ts";

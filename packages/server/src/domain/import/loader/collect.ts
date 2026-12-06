@@ -14,6 +14,7 @@ import { chatDirCardCandidates, ST_DATABANK_PLANE, ST_GALLERY_PLANE, ST_SETTINGS
 import { THEME_SCHEMA_KIND } from "@orb/contracts/portability";
 import type { RegexScriptCard } from "@orb/contracts/regex";
 import { ASSET_UPLOAD_MAX_BYTES } from "@orb/contracts/uploads";
+import { errnoCode, isMissingFile, isPlainObject } from "@orb/kit/guards";
 import type { CharacterHandle } from "@orb/kit/ids";
 import { slugifyHandle } from "@orb/kit/slug";
 import { sha256Hex } from "#primitives/content-hash";
@@ -212,11 +213,7 @@ function rethrowProfileLimit(error: unknown): void {
  *  error (a `JSON.parse` `SyntaxError` — the corrupt-FORMAT case) both stay swallowed; anything else
  *  (`EACCES`, `EISDIR`, `EIO`, `ELOOP`, a permission/hardware/mount fault) is an INFRASTRUCTURE failure. */
 function isInfraFailure(error: unknown): boolean {
-  if (!(error instanceof Error && "code" in error)) {
-    return false;
-  }
-  const code = (error as NodeJS.ErrnoException).code;
-  return typeof code === "string" && code !== "ENOENT";
+  return error instanceof Error && errnoCode(error) !== undefined && !isMissingFile(error);
 }
 
 /** The shared catch-arm guard for every best-effort staged-file read below: a `ProfileImportLimitError`
@@ -672,7 +669,8 @@ function descend(raw: unknown, ...keys: string[]): unknown {
     if (typeof cur !== "object" || cur === null) {
       return null;
     }
-    cur = (cur as Record<string, unknown>)[key];
+    // A path walks arrays by index as well as objects by key.
+    cur = Reflect.get(cur, key);
   }
   return cur;
 }
@@ -708,10 +706,10 @@ async function collectGlobalRegexScripts(
 
 /** One charLore entry's (stem, books) pair, or null when it carries no usable binding. */
 function charLoreBinding(entry: unknown): { stem: string; books: string[] } | null {
-  if (typeof entry !== "object" || entry === null) {
+  if (!isPlainObject(entry)) {
     return null;
   }
-  const e = entry as Record<string, unknown>;
+  const e = entry;
   const stem = typeof e["name"] === "string" ? e["name"].trim() : "";
   const books = Array.isArray(e["extraBooks"]) ? e["extraBooks"].filter((b): b is string => typeof b === "string" && b.trim().length > 0) : [];
   return stem.length > 0 && books.length > 0 ? { stem, books } : null;

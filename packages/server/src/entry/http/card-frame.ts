@@ -92,6 +92,7 @@ import {
   holdCardFrameMedia,
 } from "@orb/kit/card-frame";
 import { DomainForbiddenError, DomainNotFoundError } from "@orb/kit/errors";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { CharacterId, ChatId, UserId } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
 import type { Hono, MiddlewareHandler } from "hono";
@@ -103,14 +104,6 @@ import { hasCsrfHeader } from "#infra/auth";
 import type { PrincipalEnv } from "./contract/request-env.ts";
 import { CARD_FRAME_CEILINGS, createFrameHandleStore, FRAME_HANDLE_SHAPE, FRAME_HANDLE_TTL_MS } from "./frame-handle-store.ts";
 import type { OwnPolicyRegistrar, OwnPolicyReply } from "./security-headers.ts";
-
-const OK = 200;
-const UNAUTHORIZED = 401;
-const FORBIDDEN = 403;
-const NOT_FOUND = 404;
-const BAD_REQUEST = 400;
-const PAYLOAD_TOO_LARGE = 413;
-const TOO_MANY_REQUESTS = 429;
 
 /** The membership-gated author-policy read — the ONE authority for a card's render policy, a seat's or the room's
  *  narrator policy. Structural port so `entry/http` states exactly the slice it consumes (the `BlobAssetsPort` precedent). */
@@ -263,7 +256,7 @@ export function registerCardFrame(app: Hono<PrincipalEnv>, deps: CardFrameDeps):
     }
     const inFlight = mintsInFlight.get(principal.userId) ?? 0;
     if (inFlight >= CARD_FRAME_MINTS_IN_FLIGHT) {
-      return c.body(null, TOO_MANY_REQUESTS);
+      return c.body(null, HTTP_STATUS.tooManyRequests);
     }
     mintsInFlight.set(principal.userId, inFlight + 1);
     try {
@@ -279,68 +272,73 @@ export function registerCardFrame(app: Hono<PrincipalEnv>, deps: CardFrameDeps):
     return c.res;
   };
 
-  app.post(CARD_FRAME_ROUTE, mintGate, bodyLimit({ maxSize: CARD_FRAME_MINT_BODY_MAX_BYTES, onError: (c) => c.body(null, PAYLOAD_TOO_LARGE) }), async (c) => {
-    const principal = c.get("principal");
-    if (principal === null) {
-      return c.body(null, UNAUTHORIZED);
-    }
-    // The same custom-header CSRF belt the auth routes use: a cross-site form POST cannot set it, and the
-    // mint is the only state-adding verb on this route pair.
-    if (!hasCsrfHeader(c.req.raw.headers)) {
-      return c.json({ error: "missing CSRF header" }, FORBIDDEN);
-    }
-    let raw: unknown;
-    // the CLIENT is the owner and the 400 is the surface — an unparseable request body is the caller's error, answered with `invalid JSON body`, exactly as the schema-parse failure two lines below is. A malformed inbound payload is not an operator event. Ends if body decoding gains a server-side fault worth distinguishing from bad input.
-    try {
-      raw = await c.req.json();
-    } catch {
-      return c.json({ error: "invalid JSON body" }, BAD_REQUEST);
-    }
-    const parsed = cardFrameMintRequestSchema.safeParse(raw);
-    if (!parsed.success) {
-      return c.json({ error: "invalid card-frame mint" }, BAD_REQUEST);
-    }
-    const body = parsed.data;
-    const selector: FrameSelector = { chatId: body.chatId, characterId: body.characterId, carriedFrom: body.carriedFrom };
-    const resolved = await resolvePolicy(deps, principal, selector);
-    const policy = body.forming === true ? capForming(resolved) : resolved;
-    // The clamps inside `buildCardFrameDocument` run on OUR side of the boundary — the client's own clamp
-    // is defense in depth for the srcdoc floor, never the reason these values are safe here.
-    const doc = buildCardFrameDocument({
-      html: body.html,
-      css: body.css,
-      themeTokens: body.themeTokens,
-      // The schema admitted only the closed slice, each value past its own grammar; this clamp still runs
-      // here and is the one that bounds the root size to the appearance range.
-      styleTokens: body.styleTokens,
-      fontFamily: body.fontFamily,
-      rootAttributes: body.rootAttributes,
-    });
-    // A document minted for a named character keeps its selector and the grants it resolved beside it, so a
-    // SERVE can withdraw any of them (see the GET below). A null selector resolves to the floor, which has
-    // nothing left to withdraw.
-    const grant =
-      body.characterId === null
-        ? {}
-        : { grant: { chatId: body.chatId, characterId: body.characterId, carriedFrom: body.carriedFrom, media: policy.media, posture: policy.posture } };
-    // The selector falls to the floor for a non-member by design, so the turn-end tag needs its own present-seat read.
-    const sitsInRoom = body.forming === true && (await deps.participants.getMembership(body.chatId, principal.userId)) !== null;
-    const id = store.put({
-      userId: principal.userId,
-      doc,
-      csp: buildCardFrameCsp(policy.media, "document", policy.posture),
-      ...grant,
-      ...(sitsInRoom ? { formingIn: body.chatId } : {}),
-      expiresAt: deps.now() + FRAME_HANDLE_TTL_MS,
-    });
-    return c.json({
-      url: cardFrameUrl(id),
-      expiresInMs: FRAME_HANDLE_TTL_MS,
-      granted: { externalMedia: policy.media.allowExternalMedia, inlineData: policy.media.allowInlineData, interactive: policy.posture === "interactive" },
-    });
-  });
+  app.post(
+    CARD_FRAME_ROUTE,
+    mintGate,
+    bodyLimit({ maxSize: CARD_FRAME_MINT_BODY_MAX_BYTES, onError: (c) => c.body(null, HTTP_STATUS.contentTooLarge) }),
+    async (c) => {
+      const principal = c.get("principal");
+      if (principal === null) {
+        return c.body(null, HTTP_STATUS.unauthorized);
+      }
+      // The same custom-header CSRF belt the auth routes use: a cross-site form POST cannot set it, and the
+      // mint is the only state-adding verb on this route pair.
+      if (!hasCsrfHeader(c.req.raw.headers)) {
+        return c.json({ error: "missing CSRF header" }, HTTP_STATUS.forbidden);
+      }
+      let raw: unknown;
+      // the CLIENT is the owner and the 400 is the surface — an unparseable request body is the caller's error, answered with `invalid JSON body`, exactly as the schema-parse failure two lines below is. A malformed inbound payload is not an operator event. Ends if body decoding gains a server-side fault worth distinguishing from bad input.
+      try {
+        raw = await c.req.json();
+      } catch {
+        return c.json({ error: "invalid JSON body" }, HTTP_STATUS.badRequest);
+      }
+      const parsed = cardFrameMintRequestSchema.safeParse(raw);
+      if (!parsed.success) {
+        return c.json({ error: "invalid card-frame mint" }, HTTP_STATUS.badRequest);
+      }
+      const body = parsed.data;
+      const selector: FrameSelector = { chatId: body.chatId, characterId: body.characterId, carriedFrom: body.carriedFrom };
+      const resolved = await resolvePolicy(deps, principal, selector);
+      const policy = body.forming === true ? capForming(resolved) : resolved;
+      // The clamps inside `buildCardFrameDocument` run on OUR side of the boundary — the client's own clamp
+      // is defense in depth for the srcdoc floor, never the reason these values are safe here.
+      const doc = buildCardFrameDocument({
+        html: body.html,
+        css: body.css,
+        themeTokens: body.themeTokens,
+        // The schema admitted only the closed slice, each value past its own grammar; this clamp still runs
+        // here and is the one that bounds the root size to the appearance range.
+        styleTokens: body.styleTokens,
+        fontFamily: body.fontFamily,
+        rootAttributes: body.rootAttributes,
+      });
+      // A document minted for a named character keeps its selector and the grants it resolved beside it, so a
+      // SERVE can withdraw any of them (see the GET below). A null selector resolves to the floor, which has
+      // nothing left to withdraw.
+      const grant =
+        body.characterId === null
+          ? {}
+          : { grant: { chatId: body.chatId, characterId: body.characterId, carriedFrom: body.carriedFrom, media: policy.media, posture: policy.posture } };
+      // The selector falls to the floor for a non-member by design, so the turn-end tag needs its own present-seat read.
+      const sitsInRoom = body.forming === true && (await deps.participants.getMembership(body.chatId, principal.userId)) !== null;
+      const id = store.put({
+        userId: principal.userId,
+        doc,
+        csp: buildCardFrameCsp(policy.media, "document", policy.posture),
+        ...grant,
+        ...(sitsInRoom ? { formingIn: body.chatId } : {}),
+        expiresAt: deps.now() + FRAME_HANDLE_TTL_MS,
+      });
+      return c.json({
+        url: cardFrameUrl(id),
+        expiresInMs: FRAME_HANDLE_TTL_MS,
+        granted: { externalMedia: policy.media.allowExternalMedia, inlineData: policy.media.allowInlineData, interactive: policy.posture === "interactive" },
+      });
+    },
+  );
 
-  const served = (status: typeof OK | typeof NOT_FOUND, body: string, policy: string): OwnPolicyReply => ({
+  const served = (status: typeof HTTP_STATUS.ok | typeof HTTP_STATUS.notFound, body: string, policy: string): OwnPolicyReply => ({
     kind: "document",
     status,
     body,
@@ -350,11 +348,11 @@ export function registerCardFrame(app: Hono<PrincipalEnv>, deps: CardFrameDeps):
   deps.registerOwnPolicyRoute(app, "cardFrameDocument", async (c, id) => {
     const principal = c.get("principal");
     if (principal === null) {
-      return { kind: "refusal", status: UNAUTHORIZED };
+      return { kind: "refusal", status: HTTP_STATUS.unauthorized };
     }
     const entry = FRAME_HANDLE_SHAPE.test(id) ? store.take(id, principal.userId) : undefined;
     if (entry === undefined) {
-      return served(NOT_FOUND, MISS_DOC, CARD_FRAME_FLOOR_CSP);
+      return served(HTTP_STATUS.notFound, MISS_DOC, CARD_FRAME_FLOOR_CSP);
     }
     // THE REVOCATION. The client memoizes a handle per card body for the tab's life, so a grant decided
     // only at mint would outlive an admin lowering the default an inheriting character takes or blocking external
@@ -369,9 +367,9 @@ export function registerCardFrame(app: Hono<PrincipalEnv>, deps: CardFrameDeps):
         allowInlineData: entry.grant.media.allowInlineData && current.media.allowInlineData,
       };
       const posture: CardFramePosture = entry.grant.posture === "interactive" && current.posture === "interactive" ? "interactive" : "static";
-      return served(OK, withHeldImages(entry.doc, media), buildCardFrameCsp(media, "document", posture));
+      return served(HTTP_STATUS.ok, withHeldImages(entry.doc, media), buildCardFrameCsp(media, "document", posture));
     }
     // No grant is stored only for the floor, which holds every external image.
-    return served(OK, withHeldImages(entry.doc, CARD_FRAME_SAFE_FLOOR), entry.csp);
+    return served(HTTP_STATUS.ok, withHeldImages(entry.doc, CARD_FRAME_SAFE_FLOOR), entry.csp);
   });
 }

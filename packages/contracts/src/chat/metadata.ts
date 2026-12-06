@@ -185,7 +185,7 @@ function stripRetiredGroupKeys(raw: unknown): unknown {
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
     return raw;
   }
-  return Object.fromEntries(Object.entries(raw as Record<string, unknown>).filter(([key]) => !RETIRED_GROUP_KEYS.includes(key)));
+  return Object.fromEntries(Object.entries(raw).filter(([key]) => !RETIRED_GROUP_KEYS.includes(key)));
 }
 
 /** The STORED-blob read of {@link groupConfigSchema}: retired keys are stripped BEFORE the strict arms see

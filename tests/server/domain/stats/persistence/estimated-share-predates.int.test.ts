@@ -3,6 +3,7 @@
 // A rollup row written before the estimated share existed records no share: its cost reads recorded and its share
 // unknown, never a measured zero. A live turn adds to the cost and leaves the share unknown, and Recompute writes the
 // share from canon on every row it recreates.
+import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { meteredRoom, plantPreEstimatedShareRollups } from "@orb/testkit/node/composed";
 
@@ -19,8 +20,8 @@ test("a rollup that predates the estimated share reads its share as unknown thro
   }
   const { stats } = room.root.services;
   const spend = async (): Promise<unknown> => ({
-    owner: pickSpend(await stats.overview(room.owner.userId)),
-    character: pickSpend(await stats.character(room.owner.userId, character.id)),
+    owner: pickSpend(present(await stats.overview(room.owner.userId))),
+    character: pickSpend(present(await stats.character(room.owner.userId, character.id))),
     models: (await stats.byModel(room.owner.userId)).map(pickSpend),
     days: (await stats.timeseries(room.owner.userId)).map(pickSpend),
   });

@@ -12,6 +12,7 @@ import type { ProfileZipRefusal } from "@orb/contracts/import";
 import { profileZipRefusalSchema } from "@orb/contracts/import";
 import { PORTABILITY_ROUTES } from "@orb/contracts/portability";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { routeAuthConfig, routeOrbSocket, routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -36,9 +37,6 @@ const ROOT_OPTIONS = {
 const ZIP_NAME = "refused.zip";
 const ZIP_MIME = "application/zip";
 const SCRIPTED_SERVER_SENTENCE = "scripted door sentence the reader must never see";
-const REFUSED = 400;
-const TOO_LARGE = 413;
-const SERVER_FAILED = 500;
 
 interface ZipCase {
   readonly bytes: Uint8Array | string;
@@ -55,11 +53,11 @@ const ZIP_CASES: Record<ProfileZipRefusal, ZipCase> = {
   html: { bytes: "<!doctype html><title>Sign in</title>" },
   "not-zip": { bytes: "plain words, no archive in them" },
   layout: { bytes: zipSync({ "readme.txt": new TextEncoder().encode("no profile in here") }) },
-  damaged: { bytes: "bytes the scripted door calls damaged", scriptedStatus: REFUSED },
-  unsupported: { bytes: "bytes the scripted door calls unsupported", scriptedStatus: REFUSED },
-  unsafe: { bytes: "bytes the scripted door calls unsafe", scriptedStatus: REFUSED },
-  "too-large": { bytes: "bytes the scripted door calls too large", scriptedStatus: TOO_LARGE },
-  "case-twins": { bytes: "bytes the scripted door calls case twins", scriptedStatus: REFUSED },
+  damaged: { bytes: "bytes the scripted door calls damaged", scriptedStatus: HTTP_STATUS.badRequest },
+  unsupported: { bytes: "bytes the scripted door calls unsupported", scriptedStatus: HTTP_STATUS.badRequest },
+  unsafe: { bytes: "bytes the scripted door calls unsafe", scriptedStatus: HTTP_STATUS.badRequest },
+  "too-large": { bytes: "bytes the scripted door calls too large", scriptedStatus: HTTP_STATUS.contentTooLarge },
+  "case-twins": { bytes: "bytes the scripted door calls case twins", scriptedStatus: HTTP_STATUS.badRequest },
 };
 
 interface DoorCounts {
@@ -116,7 +114,7 @@ async function routeZipDoor({
   ).origin;
   await page.route(`**${PORTABILITY_ROUTES.importBundle}`, async (route) => {
     counts.bundle += 1;
-    await route.fulfill({ status: SERVER_FAILED, json: { error: "the bundle door is never reached from a refused zip" } });
+    await route.fulfill({ status: HTTP_STATUS.internalServerError, json: { error: "the bundle door is never reached from a refused zip" } });
   });
   await page.route(`**${PORTABILITY_ROUTES.importTreeZip}**`, async (route) => {
     const url = new URL(route.request().url());
@@ -191,7 +189,7 @@ test("a zip whose preview fails for a reason other than a refusal still offers I
     ownership,
     root,
     baseURL,
-    scripted: Response.json({ error: SCRIPTED_SERVER_SENTENCE }, { status: SERVER_FAILED }),
+    scripted: Response.json({ error: SCRIPTED_SERVER_SENTENCE }, { status: HTTP_STATUS.internalServerError }),
   });
   await mount<typeof ImportPreviewStory>(STORY, { width: 960, appearance: appearanceSettingsSchema.parse({}) });
 

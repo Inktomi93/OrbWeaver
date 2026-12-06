@@ -4,6 +4,7 @@
 // verb-specific parts (prompt resolution, reuse gate, the B3/edit capability gates, the request build) live in
 // each verb; this is the spend-and-persist core, so the store-then-provenance GC ordering has ONE home.
 
+import type { GeneratedPictureImage } from "@orb/contracts/imagery";
 import type { ImageGenerationUsage, ProviderId } from "@orb/contracts/inference";
 import { modelIdSchema } from "@orb/contracts/inference";
 import { imageGenerationSpendDelta } from "@orb/contracts/stats";
@@ -13,7 +14,7 @@ import type { GeneratedImage, ImageGenerateRequest } from "@orb/inference";
 import type { ImageryCallId, ModelId, UserConnectionId } from "@orb/kit/ids";
 import { sniffMime } from "@orb/kit/image-sniff";
 import { GenerationFailedError } from "../contract/errors.ts";
-import type { GeneratedPictureImage, GenerationOutcome, GenerationProvenanceInput } from "../contract/results.ts";
+import type { GenerationOutcome, GenerationProvenanceInput } from "../contract/results.ts";
 import type { ImageryContext } from "../contract/service.ts";
 import { insertGenerationStatement } from "./queries.ts";
 

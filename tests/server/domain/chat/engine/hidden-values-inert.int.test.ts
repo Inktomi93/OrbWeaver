@@ -3,10 +3,9 @@
 // same wire body, the same room warnings and the same reply row. Every control kind is run on a model that takes
 // none of them, and the three readers that once acted on a hidden value are run on the model that reached them.
 import type { ChatBusEvent } from "@orb/contracts/chat";
-import type { CapabilityKnob, CapabilityOverride, GenerationCapability } from "@orb/contracts/inference";
-import { statesKnob } from "@orb/contracts/inference";
-import type { UserIntent } from "@orb/contracts/preset";
-import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
+import type { CapabilityOverride, GenerationCapability } from "@orb/contracts/inference";
+import type { CapabilityKnob, UserIntent } from "@orb/contracts/preset";
+import { DEFAULT_PROMPT_CONFIG, statesKnob } from "@orb/contracts/preset";
 import type { JsonValue } from "@orb/kit/json";
 import { jsonValueSchema } from "@orb/kit/json";
 import { forEachNonEmpty, makePromptConfig } from "@orb/testkit/iso";

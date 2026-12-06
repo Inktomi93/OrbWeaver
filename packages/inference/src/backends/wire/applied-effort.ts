@@ -5,14 +5,14 @@
 // the funnel's knobs is what keeps "what we spelled" and "what we recorded" one fact; a word the tuple does not
 // know (or no word at all) is `null` — unrecorded, never guessed.
 
-import type { EffortLevel } from "@orb/contracts/preset";
-import { EFFORT_LEVELS } from "@orb/contracts/preset";
+import type { IntentEffortLevel } from "@orb/contracts/preset";
+import { INTENT_EFFORT_LEVELS } from "@orb/contracts/preset";
 
-function isEffortLevel(value: string): value is EffortLevel {
-  return EFFORT_LEVELS.includes(value);
+function isEffortLevel(value: string): value is IntentEffortLevel {
+  return INTENT_EFFORT_LEVELS.includes(value);
 }
 
 /** A wire value → our effort word, or `null` when it is not a string in the tuple. */
-export function effortWordOf(value: unknown): EffortLevel | null {
+export function effortWordOf(value: unknown): IntentEffortLevel | null {
   return typeof value === "string" && isEffortLevel(value) ? value : null;
 }

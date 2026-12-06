@@ -17,6 +17,7 @@ import { chatImportResultSchema } from "@orb/contracts/import";
 import type { PortabilityRegistry, PortableEntity } from "@orb/contracts/portability";
 import { PORTABILITY_ROUTES } from "@orb/contracts/portability";
 import { IMPORT_MAX_TOTAL_BYTES, UPLOAD_FILE_FIELD } from "@orb/contracts/uploads";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { ChatId, UserId } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
 import type { MiddlewareHandler } from "hono";
@@ -25,10 +26,6 @@ import type { SettleImportMemory } from "#domain/import";
 import { hasCsrfHeader } from "#infra/auth";
 import type { registerImportBundle } from "./import.ts";
 
-const UNAUTHORIZED = 401;
-const FORBIDDEN = 403;
-const BAD_REQUEST = 400;
-const PAYLOAD_TOO_LARGE = 413;
 const CHAT_KIND = "chat";
 
 /** The principal-carrying Hono app the sibling `/api/import/*` registrars take — DERIVED from one of them
@@ -91,23 +88,23 @@ export function registerImportChat(app: ImportApp, deps: ImportChatDeps): void {
     async (c, next): ReturnType<MiddlewareHandler> => {
       const principal = c.get("principal");
       if (principal === null) {
-        return c.body(null, UNAUTHORIZED);
+        return c.body(null, HTTP_STATUS.unauthorized);
       }
       if (!hasCsrfHeader(c.req.raw.headers)) {
-        return c.body(null, FORBIDDEN);
+        return c.body(null, HTTP_STATUS.forbidden);
       }
       await next();
     },
-    bodyLimit({ maxSize: IMPORT_MAX_TOTAL_BYTES, onError: (c) => c.body(null, PAYLOAD_TOO_LARGE) }),
+    bodyLimit({ maxSize: IMPORT_MAX_TOTAL_BYTES, onError: (c) => c.body(null, HTTP_STATUS.contentTooLarge) }),
     async (c) => {
       const principal = c.get("principal");
       if (principal === null) {
-        return c.body(null, UNAUTHORIZED);
+        return c.body(null, HTTP_STATUS.unauthorized);
       }
       const form = await c.req.formData();
       const files = form.getAll(UPLOAD_FILE_FIELD).filter((entry): entry is File => entry instanceof File);
       if (files.length === 0) {
-        return c.json({ error: `no "${UPLOAD_FILE_FIELD}" transcript uploads` }, BAD_REQUEST);
+        return c.json({ error: `no "${UPLOAD_FILE_FIELD}" transcript uploads` }, HTTP_STATUS.badRequest);
       }
       return c.json(chatImportResultSchema.parse(await importAll(chat, principal.userId, files, deps)));
     },

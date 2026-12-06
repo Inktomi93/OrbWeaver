@@ -9,7 +9,7 @@ import { brandedId, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { MODEL_PROVIDER_UNKNOWN, statsBucketStart } from "@orb/kit/stats-tally";
 import { z } from "zod";
 import type { GenerationUsageLeg, ProviderId, TokenDetails, Wire } from "#inference";
-import { modelIdSchema, providerIdSchema, tokenDetailsSchema, wireSchema } from "#inference";
+import { isNotionalLeg, modelIdSchema, providerIdSchema, tokenDetailsSchema, wireSchema } from "#inference";
 import { storedCharacterHandleSchema } from "../character/index.ts";
 import type { TokenProvenance } from "../chat/token-provenance.ts";
 import { tokenProvenanceSchema } from "../chat/token-provenance.ts";
@@ -378,7 +378,7 @@ export function generationObservationSpendDelta(args: {
       : {
           costUsd: sign * leg.costUsd,
           costSamples: sign,
-          ...(leg.wire === "agent-sdk" ? { notionalCostSamples: sign, modelNotionalCostSamples: sign } : {}),
+          ...(isNotionalLeg(leg) ? { notionalCostSamples: sign, modelNotionalCostSamples: sign } : {}),
           modelCostUsd: sign * leg.costUsd,
           modelCostSamples: sign,
           ...estimatedCostSlice(sign * leg.costUsd, leg.costProvenance === "estimated", true),

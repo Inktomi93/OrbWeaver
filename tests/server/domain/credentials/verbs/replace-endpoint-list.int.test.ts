@@ -3,8 +3,10 @@
 // An authenticated endpoint's model list is its key's: two keys on one server can reach two lists. Replacing the key
 // releases the list the old secret read, so the next read asks the new secret, and a read in flight when the key
 // changes never re-seeds the old secret's answer. Removing the key drops the list it read from storage.
+
 import { requireGenerationRead } from "@orb/contracts/inference";
 import { CATALOG_SETTINGS_PREFIX } from "@orb/contracts/settings";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { UserConnectionId, UserCredentialId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -21,7 +23,6 @@ const WINDOW_BY_AUTHORIZATION: ReadonlyMap<string, number> = new Map([
   [`Bearer ${OLD_KEY}`, OLD_WINDOW],
   [`Bearer ${NEW_KEY}`, NEW_WINDOW],
 ]);
-const HTTP_UNAUTHORIZED = 401;
 
 interface HeldList {
   /** Settles once the held read reached the server. */
@@ -43,7 +44,7 @@ function keyedServer(): KeyedServer {
       const request = new Request(input, init);
       const window = WINDOW_BY_AUTHORIZATION.get(request.headers.get("authorization") ?? "");
       if (window === undefined) {
-        return Response.json({ error: { message: "unknown key" } }, { status: HTTP_UNAUTHORIZED });
+        return Response.json({ error: { message: "unknown key" } }, { status: HTTP_STATUS.unauthorized });
       }
       if (new URL(request.url).pathname.endsWith("/models") && held !== null) {
         const waiting = held;

@@ -19,7 +19,7 @@ test("the fixture owner is the boot-seeded owner, and every fixture caller is an
   otherCaller,
 }) => {
   expect(await ownerCaller.sessions.me()).toEqual({ userId: harness.ownerId, handle: harness.app.sessions.rolePolicy.ownerHandles()[0], globalRole: "owner" });
-  // Boot's seed mints the owner through ensureUser, which lays the local-light floor; an inserted owner row has none.
+  // Boot mints the owner before compose and its post-compose sweep lays the local-light floor; an inserted owner row has none.
   expect(await db.select().from(userConnections).where(eq(userConnections.ownerId, harness.ownerId))).toHaveLength(2);
   const admin = await adminCaller.sessions.me();
   const other = await otherCaller.sessions.me();

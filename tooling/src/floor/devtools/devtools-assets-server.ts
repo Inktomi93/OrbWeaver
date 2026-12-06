@@ -8,11 +8,8 @@
 import type { Server } from "node:http";
 import { createServer } from "node:http";
 import { posix } from "node:path";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { DevToolsAssetServer, VerifiedDevToolsAssets } from "./devtools-assets-types.ts";
-
-const HTTP_OK = 200;
-const HTTP_FORBIDDEN = 403;
-const HTTP_NOT_FOUND = 404;
 
 function requestPath(rawUrl: string | undefined): string | null {
   if (rawUrl === undefined || rawUrl.includes("%") || rawUrl.includes("\\")) {
@@ -29,16 +26,16 @@ export async function startDevToolsAssetServer(assets: VerifiedDevToolsAssets): 
     const path = requestPath(request.url);
     if (remote !== "127.0.0.1" || (request.method !== "GET" && request.method !== "HEAD") || path === null) {
       unexpectedRequests.push(`${request.method ?? "(method)"} ${request.url ?? "(url)"} from ${remote ?? "(address)"}`);
-      response.writeHead(HTTP_FORBIDDEN).end();
+      response.writeHead(HTTP_STATUS.forbidden).end();
       return;
     }
     const verified = assets.filesByUrl.get(path);
     if (verified === undefined) {
       unexpectedRequests.push(`${request.method} ${path}`);
-      response.writeHead(HTTP_NOT_FOUND).end();
+      response.writeHead(HTTP_STATUS.notFound).end();
       return;
     }
-    response.writeHead(HTTP_OK, {
+    response.writeHead(HTTP_STATUS.ok, {
       "cache-control": "public, max-age=31536000, immutable",
       "content-length": verified.entry.bytes,
       "content-type": verified.entry.mimeType,

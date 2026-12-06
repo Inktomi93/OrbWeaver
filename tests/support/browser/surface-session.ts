@@ -1,3 +1,4 @@
+import { HTTP_STATUS_CLASS } from "@orb/kit/http-status";
 import type { BrowserAccelerationEvidence } from "@orb/tooling/floor/browser/browser-acceleration";
 import { readBrowserAcceleration } from "@orb/tooling/floor/browser/browser-acceleration";
 import { timingCapability } from "@orb/tooling/floor/host/timing-capability";
@@ -10,8 +11,6 @@ import type { surfaceArtifactModes } from "../node/surface-run.ts";
 import { webVitalsSource } from "../node/web-vitals-source.ts";
 import type { WebVitalsEmission } from "./web-vitals.ts";
 import { drainWebVitals, webVitalsInitScript } from "./web-vitals.ts";
-
-const HTTP_ERROR_STATUS = 400;
 
 interface HttpFailure {
   readonly status: number;
@@ -84,7 +83,7 @@ async function attachRequestEvidence(info: TestInfo, name: string, ring: Request
   });
   info.annotations.push({
     type: "request-ring",
-    description: `seen=${String(receipt.ring.seen)}; retained=${String(receipt.ring.retained)}; evicted=${String(receipt.ring.evicted)}; retained HTTP failures=${String(receipt.entries.filter((entry) => entry.status !== null && entry.status >= HTTP_ERROR_STATUS).length)}; failed/size-unavailable=${String(receipt.entries.filter((entry) => entry.failed !== null).length)}; incomplete request timing/sizes stay null, no latency threshold applied`,
+    description: `seen=${String(receipt.ring.seen)}; retained=${String(receipt.ring.retained)}; evicted=${String(receipt.ring.evicted)}; retained HTTP failures=${String(receipt.entries.filter((entry) => entry.status !== null && entry.status >= HTTP_STATUS_CLASS.clientError).length)}; failed/size-unavailable=${String(receipt.entries.filter((entry) => entry.failed !== null).length)}; incomplete request timing/sizes stay null, no latency threshold applied`,
   });
 }
 
@@ -113,7 +112,7 @@ export async function observeSurfaceSession(
     failedRequests.push({ method: request.method(), address: requestAddress(request.url()), failure: request.failure()?.errorText });
   };
   const response = (answer: Response): void => {
-    if (answer.status() >= HTTP_ERROR_STATUS) {
+    if (answer.status() >= HTTP_STATUS_CLASS.clientError) {
       const failure: HttpFailure = { status: answer.status(), method: answer.request().method(), address: requestAddress(answer.url()), expected: false };
       httpFailures.push(failure);
       observedHttpFailures.set(answer, failure);

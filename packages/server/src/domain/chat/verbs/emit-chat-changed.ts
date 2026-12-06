@@ -8,8 +8,8 @@
 import type { DbAssemblyInput } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
 import { getLog } from "#foundation/observability";
-import type { ChatContext, EmitChatChanged } from "../contract/context.ts";
-import type { PublishChatChangedOp } from "../contract/engine-context.ts";
+import type { ChatContext } from "../contract/context.ts";
+import type { EmitChatChanged, PublishChatChangedOp } from "../contract/engine-context.ts";
 import { loadPresentHumanUserIds } from "../persistence/participants-read.ts";
 
 export function createEmitChatChanged(input: DbAssemblyInput<Pick<ChatContext, "db" | "logger">>, publishChatChanged: PublishChatChangedOp): EmitChatChanged {

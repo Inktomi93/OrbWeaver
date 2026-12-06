@@ -11,6 +11,7 @@
 //   • response-cache.ts — the complete-response-replay settings (bounds + schema).
 //   • owner-ops.ts — the owner-operation types other domains inject (the preset domain implements them).
 //   • portability.ts — the preset import outcome exposed by transport.
+//   • controls.ts — the preset control registry and every list derived from it (kind, scope, capability gate).
 
 import { everyRow, isPlainObject } from "@orb/kit/guards";
 import type { Branded, ModelId, PresetId, UserId } from "@orb/kit/ids";
@@ -24,17 +25,8 @@ import { MESSAGE_ROLES } from "@orb/kit/message-role";
 import type { RegexPass, RegexTarget } from "@orb/kit/regex";
 import { stableStringify } from "@orb/kit/stable-stringify";
 import { z } from "zod";
-import type { CapabilityKnob, GenerationCapability, EffortLevel as ModelEffortLevel, SamplerKnob } from "#inference";
-import {
-  capabilityTargetSchema,
-  EFFORT_LEVELS as MODEL_EFFORT_LEVELS,
-  REASONING_DISPLAY_MODES,
-  SAMPLER_KNOBS,
-  samplerOrderSchema,
-  statesKnob,
-  userRoleHandlingSchema,
-  VERBOSITY_LEVELS,
-} from "#inference";
+import type { EffortLevel, GenerationCapability } from "#inference";
+import { capabilityTargetSchema, EFFORT_LEVELS, REASONING_DISPLAY_MODES, samplerOrderSchema, userRoleHandlingSchema, VERBOSITY_LEVELS } from "#inference";
 import type { ProseOverrides, ProseSlotId } from "#prose-slot";
 import { hasProseToken, proseOverridesSchema, proseOverridesViewSchema } from "#prose-slot";
 import type { VersionedParseIssue } from "#versioned-config";
@@ -51,9 +43,13 @@ import { PRESET_SCHEMA_KIND } from "../portability/envelope.ts";
 import type { RegexScriptCard, StRegexScriptFields } from "../regex/schemas.ts";
 import type { VersionedParseFailure } from "../versioned-config/index.ts";
 import { versionedParseFailureSchema } from "../versioned-config/index.ts";
+import type { PresetControlField, RolePresetField } from "./controls.ts";
+import { controlApplies, PRESET_CONTROLS, ROLE_PRESET_FIELDS } from "./controls.ts";
 import { PRESET_COMPACTION_SLOT_ID, PRESET_PROSE_SLOTS } from "./prose.ts";
 import { responseCacheSettingsSchema } from "./response-cache.ts";
 
+export type { CapabilityKnob } from "./controls.ts";
+export { statesKnob } from "./controls.ts";
 export {
   PRESET_FORMAT_SLOT_IDS,
   PRESET_GREETING_TRANSFORM_PROSE_SLOTS,
@@ -323,7 +319,7 @@ export type Quality = (typeof QUALITY_LEVELS)[number];
 
 // The `quality → reasoning-effort` mapping: the funnel feeds this as the DEFAULT effort (an explicit
 // `effort` knob overrides it), then clamps against the model's real `effortLevels`.
-export const QUALITY_EFFORT: Record<Quality, ModelEffortLevel> = {
+export const QUALITY_EFFORT: Record<Quality, EffortLevel> = {
   fast: "minimal",
   balanced: "medium",
   deep: "high",
@@ -382,12 +378,12 @@ export type SideGenKind = (typeof SIDE_GEN_KINDS)[number];
 export interface SideGenPosture {
   readonly temperature?: number;
   readonly maxOutputTokens?: number;
-  readonly effort?: EffortLevel;
+  readonly effort?: IntentEffortLevel;
 }
 
 // Thinking is paid out of the output cap, so a short classify or extract budget pins reasoning off: a model that
 // thinks first spends the whole cap and returns nothing.
-const NO_REASONING = "none" satisfies EffortLevel;
+const NO_REASONING = "none" satisfies IntentEffortLevel;
 
 export const SIDE_GEN_POSTURES = {
   // Smart arbitration: a deterministic-ish classify (pick ONE next speaker). The budget is one name plus a margin:
@@ -454,14 +450,10 @@ export const SIDE_GEN_POSTURES = {
   buddy_reaction: { temperature: 0.8 },
 } as const satisfies Record<SideGenKind, SideGenPosture>;
 
-// The user-INTENT effort vocabulary (adds `none` = thinking-disabled) — derived from connection's
-// `EffortLevel` set (never redeclared) so the two can't diverge.
-export const EFFORT_LEVELS = ["none", ...MODEL_EFFORT_LEVELS] as const;
-export type EffortLevel = (typeof EFFORT_LEVELS)[number];
-const effortLevelSchema = z.enum(EFFORT_LEVELS) satisfies z.ZodType<EffortLevel>;
-
-export const THINKING_DISPLAYS = REASONING_DISPLAY_MODES;
-export type ThinkingDisplay = (typeof THINKING_DISPLAYS)[number];
+/** The preset's effort vocabulary: the model's {@link EFFORT_LEVELS} and `none`, the Reasoning switch's off. */
+export const INTENT_EFFORT_LEVELS = ["none", ...EFFORT_LEVELS] as const;
+export type IntentEffortLevel = (typeof INTENT_EFFORT_LEVELS)[number];
+const intentEffortLevelSchema = z.enum(INTENT_EFFORT_LEVELS) satisfies z.ZodType<IntentEffortLevel>;
 
 // Compaction is a SAFETY property (owner ruling): a chat may never error from context growth, so turning
 // compaction OFF is not an option — you control WHICH ENGINE compacts (auto = the SDK's native compaction;
@@ -633,9 +625,9 @@ const generationKnobSchemas = {
 export const userIntentSchema = z.strictObject({
   quality: z.enum(QUALITY_LEVELS).optional(),
 
-  effort: effortLevelSchema.optional(),
+  effort: intentEffortLevelSchema.optional(),
   thinkingBudgetTokens: generationKnobSchemas.thinkingBudgetTokens,
-  thinkingDisplay: z.enum(THINKING_DISPLAYS).optional(),
+  thinkingDisplay: z.enum(REASONING_DISPLAY_MODES).optional(),
   // How much of the model's own prior thinking rides back (§8.8). Absent ⇒ `CARRY_REASONING_DEFAULT`.
   carryReasoning: z.enum(CARRY_REASONING_MODES).optional(),
   // The authored chain of thought the model CONTINUES FROM on a prefilled reply (§8.8 seed): rule 5a stamps it
@@ -736,81 +728,19 @@ export type UserIntent = z.infer<typeof userIntentSchema>;
 // preset keeps its value, so `statedIntent` removes the value where a generation forms its params, and no reader
 // downstream ever sees it: no body field, no clamp, no warning, no recorded param.
 
-type Advanced = NonNullable<UserIntent["advanced"]>;
-
-// `ours`: a setting of this app, not of the model (caps, compaction, replay, message handling), so it always passes.
-type IntentControl = CapabilityKnob | "ours";
-
 // The Reasoning switch stores its off as `effort: "none"`; every other effort value is the level select.
 const EFFORT_OFF = "none";
 
-const INTENT_CONTROL: { readonly [K in Exclude<keyof UserIntent, "effort" | "advanced">]-?: IntentControl } = {
-  quality: "quality",
-  thinkingBudgetTokens: "thinkingBudgetTokens",
-  thinkingDisplay: "thinkingDisplay",
-  carryReasoning: "carryReasoning",
-  reasoningSeed: "reasoningSeed",
-  maxOutputTokens: "ours",
-  maxContextTokens: "ours",
-  providerContextCompression: "providerContextCompression",
-  responseCache: "ours",
-  temperature: "temperature",
-  topP: "topP",
-  topK: "topK",
-  minP: "minP",
-  topA: "topA",
-  frequencyPenalty: "frequencyPenalty",
-  presencePenalty: "presencePenalty",
-  repetitionPenalty: "repetitionPenalty",
-  repetitionPenaltyRange: "repetitionPenaltyRange",
-  typicalP: "typicalP",
-  topNSigma: "topNSigma",
-  xtcProbability: "xtcProbability",
-  xtcThreshold: "xtcThreshold",
-  dryMultiplier: "dryMultiplier",
-  dryBase: "dryBase",
-  dryAllowedLength: "dryAllowedLength",
-  dryPenaltyLastN: "dryPenaltyLastN",
-  drySequenceBreakers: "drySequenceBreakers",
-  mirostatMode: "mirostatMode",
-  mirostatTau: "mirostatTau",
-  mirostatEta: "mirostatEta",
-  dynatempRange: "dynatempRange",
-  dynatempExponent: "dynatempExponent",
-  smoothingFactor: "smoothingFactor",
-  smoothingCurve: "smoothingCurve",
-  adaptiveTarget: "adaptiveTarget",
-  adaptiveDecay: "adaptiveDecay",
-  minKeep: "minKeep",
-  bannedStrings: "bannedStrings",
-  banEos: "banEos",
-  samplerOrder: "samplerOrder",
-  slopList: "slopList",
-  slopStrength: "slopStrength",
-  seed: "seed",
-  logitBias: "logitBias",
-  stop: "stop",
-  verbosity: "verbosity",
-  replyMedia: "replyMedia",
-  compaction: "ours",
-};
-
-const ADVANCED_CONTROL: { readonly [K in keyof Advanced]-?: IntentControl } = {
-  claudeEnv: "ours",
-  squashSystemMessages: "ours",
-  roleHandling: "ours",
-  parallelToolCalls: "parallelToolCalls",
-};
-
-function applies(capability: GenerationCapability, control: IntentControl): boolean {
-  return control === "ours" || statesKnob(capability, control);
-}
-
-function statedFields<T extends object>(source: T, controls: { readonly [K in keyof T]-?: IntentControl }, capability: GenerationCapability): Partial<T> {
+// Every key of `source` must be a registry field: an intent field with no `PRESET_CONTROLS` entry is typed `never`
+// here, so `statedIntent` fails `tsc` until the field is registered.
+function statedFields<T extends object>(
+  source: T & Readonly<Record<Exclude<keyof T, PresetControlField>, never>>,
+  capability: GenerationCapability,
+): Partial<T> {
   const kept: Partial<T> = {};
-  // `Object.keys` is typed `string[]`; the keys of `source` are exactly `keyof T` (the `stripUndefined` posture).
-  for (const key of Object.keys(source) as (keyof T)[]) {
-    if (applies(capability, controls[key])) {
+  // `Object.keys` is typed `string[]`; the keys of `source` are exactly its control fields (the `stripUndefined` posture).
+  for (const key of Object.keys(source) as (keyof T & PresetControlField)[]) {
+    if (controlApplies(capability, key)) {
       kept[key] = source[key];
     }
   }
@@ -821,12 +751,12 @@ function statedFields<T extends object>(source: T, controls: { readonly [K in ke
  *  take. The stored preset is untouched, so a model that takes the control uses the value again. */
 export function statedIntent(intent: UserIntent, capability: GenerationCapability): UserIntent {
   const { effort, advanced, ...rest } = intent;
-  const stated: UserIntent = statedFields(rest, INTENT_CONTROL, capability);
-  const effortControl: CapabilityKnob = effort === EFFORT_OFF ? "reasoning" : "effort";
-  const statedAdvanced = advanced === undefined ? undefined : statedFields(advanced, ADVANCED_CONTROL, capability);
+  const stated: UserIntent = statedFields(rest, capability);
+  const effortStated = effort === EFFORT_OFF ? PRESET_CONTROLS.effort.off : PRESET_CONTROLS.effort.states;
+  const statedAdvanced = advanced === undefined ? undefined : statedFields(advanced, capability);
   return {
     ...stated,
-    ...(effort !== undefined && statesKnob(capability, effortControl) ? { effort } : {}),
+    ...(effort !== undefined && effortStated(capability) ? { effort } : {}),
     ...(statedAdvanced === undefined || Object.keys(statedAdvanced).length === 0 ? {} : { advanced: statedAdvanced }),
   };
 }
@@ -855,43 +785,8 @@ export function materializeMaxOutput(intent: UserIntent): UserIntent {
   return intent.maxOutputTokens !== undefined ? intent : { ...intent, maxOutputTokens: materializeOutputReserve(intent.maxOutputTokens) };
 }
 
-// What a non-chat model role takes from its preset (D304): generation params plus its inline reasoning tag pair,
-// which splits a prose reply; never other prompt structure.
-// The two tuples partition `UserIntent`'s keys ,
-// so a new intent field reaches background tasks only after someone lists it here. A sampler knob is a role
-// field unless it is listed chat-only, which keeps the sampler catalog the one place a new knob is declared.
-// Chat-turn-only intent: reasoning display and carry, compaction policy, reply shape, the message-handling escape
-//  hatch, and `banEos` (forcing every reply to its output cap would make a name pick ramble and pad a structured or
-//  summary reply). A background task never reads these. `maxContextTokens` is a role field: on a route whose window
-//  the request sets, every role sends its own preset's window, so tasks sharing a row run one window.
-const CHAT_ONLY_INTENT_FIELDS = [
-  "quality",
-  "thinkingDisplay",
-  "carryReasoning",
-  "reasoningSeed",
-  "providerContextCompression",
-  "verbosity",
-  "replyMedia",
-  "compaction",
-  "advanced",
-  "banEos",
-] as const satisfies readonly (keyof UserIntent)[];
-type ChatOnlyIntentField = (typeof CHAT_ONLY_INTENT_FIELDS)[number];
-type RoleSamplerKnob = Exclude<SamplerKnob, ChatOnlyIntentField>;
-const CHAT_ONLY_FIELD_SET: ReadonlySet<string> = new Set(CHAT_ONLY_INTENT_FIELDS);
-const ROLE_SAMPLER_KNOBS = SAMPLER_KNOBS.filter((knob): knob is RoleSamplerKnob => !CHAT_ONLY_FIELD_SET.has(knob));
-const ROLE_PRESET_FIELDS = [
-  ...ROLE_SAMPLER_KNOBS,
-  "samplerOrder",
-  "slopList",
-  "slopStrength",
-  "maxOutputTokens",
-  "maxContextTokens",
-  "effort",
-  "thinkingBudgetTokens",
-  "responseCache",
-] as const satisfies readonly (keyof UserIntent)[];
-type RolePresetField = (typeof ROLE_PRESET_FIELDS)[number];
+// What a non-chat model role takes from its preset (D304): the registry's `role`-scoped fields plus its inline reasoning
+// tag pair, which splits a prose reply; never other prompt structure.
 /** The inline reasoning tag pair a role's preset splits a prose reply with (its `reasoningParse`). */
 export interface ReasoningTagPair {
   readonly prefix: string;
@@ -3098,10 +2993,10 @@ function liftSilentTemplates(sections: unknown): unknown {
     return sections;
   }
   return sections.map((entry: unknown): unknown => {
-    if (entry === null || typeof entry !== "object") {
+    if (!isPlainObject(entry)) {
       return entry;
     }
-    const section = entry as RawSection;
+    const section: RawSection = entry;
     if (section["template"] !== "") {
       return entry;
     }
@@ -3113,15 +3008,14 @@ function liftSilentTemplates(sections: unknown): unknown {
 /** v3→v4: map a stored `params.compaction.mode:"off"` → `"managed"`. Non-object params / absent compaction / a
  *  non-"off" mode pass through untouched (return by reference where nothing changes). */
 function liftCompactionOff(params: unknown): unknown {
-  if (params === null || typeof params !== "object") {
+  if (!isPlainObject(params)) {
     return params;
   }
-  const p = params as Record<string, unknown>;
-  const compaction = p["compaction"];
-  if (compaction === null || typeof compaction !== "object" || (compaction as Record<string, unknown>)["mode"] !== "off") {
+  const compaction = params["compaction"];
+  if (!isPlainObject(compaction) || compaction["mode"] !== "off") {
     return params;
   }
-  return { ...p, compaction: { ...(compaction as Record<string, unknown>), mode: "managed" } };
+  return { ...params, compaction: { ...compaction, mode: "managed" } };
 }
 
 /** The version a versioned blob probes as: its positive-integer `schemaVersion`, else v1 (the floor). */
@@ -3562,12 +3456,15 @@ function pickOrder(orders: StOrderGroup[]): StOrderGroup["order"] {
   return orders.reduce((best, o): StOrderGroup => (o.order.length > best.order.length ? o : best)).order;
 }
 
-const ST_CONTINUE_POSTFIX: Record<string, ContinuePostfix> = {
-  "": "none",
-  " ": "space",
-  "\n": "newline",
-  "\n\n": "double-newline",
+const CONTINUE_POSTFIX_TO_ST: Readonly<Record<ContinuePostfix, string>> = {
+  none: "",
+  space: " ",
+  newline: "\n",
+  "double-newline": "\n\n",
 };
+const ST_CONTINUE_POSTFIX: Readonly<Partial<Record<string, ContinuePostfix>>> = Object.fromEntries(
+  CONTINUE_POSTFIX_TYPES.map((postfix) => [CONTINUE_POSTFIX_TO_ST[postfix], postfix]),
+);
 
 // Top-level ST fields with no neo home — reported (when present + meaningful) so the user knows.
 const DROPPABLE_FIELDS: readonly ImportFieldNote[] = [
@@ -3705,7 +3602,7 @@ const ST_FIELD_SEATS: Readonly<Record<string, StSeatReader>> = {
   // ST -1 is random, so only a seed of 0 or more is carried.
   seed: intoKnob("seed", (n) => n < ST_DISABLED_NUMERIC),
   reasoning_effort: (value, seats): void => {
-    if (typeof value === "string" && (EFFORT_LEVELS as readonly string[]).includes(value)) {
+    if (typeof value === "string" && (INTENT_EFFORT_LEVELS as readonly string[]).includes(value)) {
       seats.params["effort"] = value;
     }
   },
@@ -3878,10 +3775,10 @@ function stPostProcess(powerUser: Record<string, unknown>): PromptConfig["postPr
  *  inert (orb's parse is gated on `autoParse`), so importing an OFF blob would be noise. */
 function stReasoningParse(powerUser: Record<string, unknown>): PromptConfig["reasoningParse"] {
   const reasoning = powerUser["reasoning"];
-  if (reasoning === null || typeof reasoning !== "object" || Array.isArray(reasoning)) {
+  if (!isPlainObject(reasoning)) {
     return;
   }
-  const r = reasoning as Record<string, unknown>;
+  const r = reasoning;
   if (r["auto_parse"] !== true) {
     return;
   }
@@ -3936,8 +3833,7 @@ function stPowerUserGenerationKnobs(powerUser: unknown): {
   readonly reasoningParse: PromptConfig["reasoningParse"];
   readonly dropped: ImportFieldNote[];
 } {
-  const pu: Record<string, unknown> =
-    powerUser !== null && typeof powerUser === "object" && !Array.isArray(powerUser) ? (powerUser as Record<string, unknown>) : {};
+  const pu: Record<string, unknown> = isPlainObject(powerUser) ? powerUser : {};
   return {
     stop: stStopStrings(pu),
     postProcess: stPostProcess(pu),
@@ -4013,7 +3909,7 @@ export function tryImportStChatCompletionPreset(raw: unknown, options: StImportO
     return { ok: false, recognised: false };
   }
   const data = parsed.data;
-  const rawObj: Record<string, unknown> = raw !== null && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const rawObj: Record<string, unknown> = isPlainObject(raw) ? raw : {};
 
   const prompts = data.prompts ?? [];
   const byId = new Map<string, StPrompt>(prompts.map((p): [string, StPrompt] => [p.identifier, p]));
@@ -4040,9 +3936,6 @@ const NAMES_BEHAVIOR_TO_ST: Readonly<Record<NamesBehavior, number>> = {
   completion: ST_NAMES_COMPLETION,
   content: ST_NAMES_CONTENT,
 };
-const CONTINUE_POSTFIX_TO_ST = Object.fromEntries(Object.entries(ST_CONTINUE_POSTFIX).map(([st, postfix]) => [postfix, st])) as Readonly<
-  Record<ContinuePostfix, string>
->;
 // Each sampler or limit with the SillyTavern field the importer reads it from.
 const KNOB_TO_ST: Readonly<Partial<Record<string, string>>> = Object.fromEntries(
   Object.entries({
@@ -4250,15 +4143,15 @@ export function presetContentKey(config: unknown): string {
 const presetFileConfigSchema = promptConfigSchema.extend({ sections: writeSectionsSchema });
 
 export function parsePresetFile(raw: unknown): ParsePresetResult {
-  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
+  if (!isPlainObject(raw)) {
     return { ok: false, error: "Not a JSON object." };
   }
-  const o = raw as Record<string, unknown>;
+  const o = raw;
   if (o["schemaKind"] !== PRESET_SCHEMA_KIND) {
     return { ok: false, error: `Not a ${PRESET_SCHEMA_KIND} file.` };
   }
   const rawConfig = o["config"];
-  if (rawConfig === null || typeof rawConfig !== "object" || Array.isArray(rawConfig)) {
+  if (!isPlainObject(rawConfig)) {
     return {
       ok: false,
       error: "The file's \"config\" isn't a valid prompt config: not an object.",
@@ -4270,8 +4163,8 @@ export function parsePresetFile(raw: unknown): ParsePresetResult {
   const startVersion =
     typeof envelopeVersion === "number" && Number.isInteger(envelopeVersion) && envelopeVersion >= SCHEMA_VERSION_V1
       ? envelopeVersion
-      : probeSchemaVersion((rawConfig as Record<string, unknown>)["schemaVersion"]);
-  const lifted = liftConfigForward(rawConfig as Record<string, unknown>, startVersion, CONFIG_LIFTS);
+      : probeSchemaVersion(rawConfig["schemaVersion"]);
+  const lifted = liftConfigForward(rawConfig, startVersion, CONFIG_LIFTS);
   const result = presetFileConfigSchema.safeParse(lifted?.config);
   if (!result.success) {
     // `z.prettifyError` (not `issues[0].message`): the flattened form prints "Too small: expected string to

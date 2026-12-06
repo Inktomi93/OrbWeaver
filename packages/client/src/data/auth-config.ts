@@ -17,8 +17,6 @@ import { DEPLOYMENT_FLOOR } from "#lib";
 import { rememberMultiHumanCapable, useMultiHumanCapableHint } from "#state";
 import { HttpError, readJsonBody } from "./http-error.ts";
 
-export type { AuthConfig } from "@orb/contracts/auth-config";
-
 const AUTH_CONFIG_KEY = ["auth", "config"] as const;
 const AUTH_CONFIG_ROUTE = "/api/auth/config";
 

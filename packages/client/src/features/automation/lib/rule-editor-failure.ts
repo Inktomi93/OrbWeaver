@@ -1,14 +1,11 @@
 import type { AutomationRuleRefusalCode } from "@orb/contracts/automation";
 import { ruleRefusalCodeOf } from "@orb/contracts/automation";
+import { HTTP_STATUS, HTTP_STATUS_CLASS } from "@orb/kit/http-status";
 import { isTRPCClientError } from "@trpc/client";
 import type { TrpcReadError } from "#data";
 import { trpcErrorReason } from "#lib";
 import type { RuleEditorFailure } from "./contract/rule-editor.ts";
 import { RULE_NOTICE_COOLDOWN_ERROR } from "./contract/rule-editor.ts";
-
-const SERVER_ERROR_START = 500;
-const REQUEST_TIMEOUT = 408;
-const TOO_MANY_REQUESTS = 429;
 
 /** What a refusal shows: fixed copy, or copy that carries the server's own sentence when that names the
  *  specific thing refused (an arm, a book, a condition root, a knob). */
@@ -59,6 +56,7 @@ export function ruleEditorFailure(error: Error | null): RuleEditorFailure | null
   }
   const wire: TrpcReadError | null = isTRPCClientError(error) ? error : null;
   const status = wire?.data?.httpStatus;
-  const retryable = status === undefined || status >= SERVER_ERROR_START || status === REQUEST_TIMEOUT || status === TOO_MANY_REQUESTS;
+  const retryable =
+    status === undefined || status >= HTTP_STATUS_CLASS.serverError || status === HTTP_STATUS.requestTimeout || status === HTTP_STATUS.tooManyRequests;
   return { message: retryable ? error.message : "The rule was not accepted. Review its fields and your current permissions before editing again.", retryable };
 }

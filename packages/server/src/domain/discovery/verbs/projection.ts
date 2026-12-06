@@ -8,9 +8,10 @@
 // `characters` row, genre from the distilled facets. Reading both off the facet row meant an un-distilled
 // library plotted correctly and labelled every point "Unknown".
 
+import type { CorpusPoint } from "@orb/contracts/discovery";
 import type { Db } from "@orb/db";
 import type { UserId } from "@orb/kit/ids";
-import type { CorpusPoint } from "../contract/results.ts";
+
 import type { DiscoveryContext, DiscoveryService } from "../contract/service.ts";
 import { readOwnedCardDisplay } from "../persistence/card-reads.ts";
 import { readOwnedCharacterVectors } from "../persistence/embed-store-reads.ts";

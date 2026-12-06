@@ -4,6 +4,7 @@
 
 import { CSRF_HEADER } from "@orb/contracts/identity";
 import { STREAM_INACTIVITY_TIMEOUT_MS } from "@orb/contracts/stream";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { parseJsonText } from "@orb/kit/json";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock } from "@orb/kit/time";
@@ -23,14 +24,14 @@ const EVENT_STREAM = "text/event-stream";
 const JSON_BODY = "application/json";
 const RETURN_EVENT = "return";
 const CONNECTED_EVENT = "connected";
-const REQUEST_TIMEOUT = 408;
-const TOO_MANY_REQUESTS = 429;
-const INTERNAL_SERVER_ERROR = 500;
-const BAD_GATEWAY = 502;
-const SERVICE_UNAVAILABLE = 503;
-const GATEWAY_TIMEOUT = 504;
-const TRANSIENT_STATUSES = new Set([REQUEST_TIMEOUT, TOO_MANY_REQUESTS, INTERNAL_SERVER_ERROR, BAD_GATEWAY, SERVICE_UNAVAILABLE, GATEWAY_TIMEOUT]);
-const OK = 200;
+const TRANSIENT_STATUSES = new Set([
+  HTTP_STATUS.requestTimeout,
+  HTTP_STATUS.tooManyRequests,
+  HTTP_STATUS.internalServerError,
+  HTTP_STATUS.badGateway,
+  HTTP_STATUS.serviceUnavailable,
+  HTTP_STATUS.gatewayTimeout,
+]);
 const LINE_BREAK = /\r\n|\r|\n/;
 const DIGITS = /^\d+$/;
 
@@ -95,7 +96,7 @@ function toPostRequest(url: string): { readonly target: string; readonly body: s
 /** A terminal answer: the native EventSource fails the connection on anything but a 200 event stream. */
 function isTerminal(response: Response): boolean {
   const contentType = response.headers.get("content-type") ?? "";
-  return response.status !== OK || contentType.split(";")[0]?.trim().toLowerCase() !== EVENT_STREAM;
+  return response.status !== HTTP_STATUS.ok || contentType.split(";")[0]?.trim().toLowerCase() !== EVENT_STREAM;
 }
 
 function retryAfterDelay(response: Response, now: number, max: number): number {

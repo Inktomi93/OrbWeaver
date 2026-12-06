@@ -22,7 +22,7 @@ export type MessageBubbleProps = ComponentProps<"div"> &
 function boxStyle(scope: BubbleScope | undefined): CSSProperties | undefined {
   return scope === undefined
     ? undefined
-    : { ...(scope.vars as CSSProperties), backgroundColor: scope.fill.paint, ...(scope.colorScheme === undefined ? {} : { colorScheme: scope.colorScheme }) };
+    : { ...scope.vars, backgroundColor: scope.fill.paint, ...(scope.colorScheme === undefined ? {} : { colorScheme: scope.colorScheme }) };
 }
 
 /**

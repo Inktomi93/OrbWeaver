@@ -1,7 +1,7 @@
 ---
 kind: adr
 status: active
-updated: 2026-11-20
+updated: 2026-12-05
 ---
 
 # Sampling completeness rides the capability descriptor
@@ -16,7 +16,8 @@ Sampling completeness rides the capability descriptor, never model-name sniffing
 
 A preset, generation or sampling control renders only where the descriptor of the active connection's model states it. This holds on every surface: the params deck, the readouts and every other editor section.
 
-- `statesKnob` in `packages/contracts/src/inference/capability/reads.ts` is the one answer to "can this control apply". `CAPABILITY_KNOBS` in the same file lists the controls it answers for. Every editor gate reads it.
+- `PRESET_CONTROLS` in `packages/contracts/src/preset/controls.ts` is the one registry of preset controls. Each entry names its kind (sampler, model control with its capability question and whether a turn reports its drop, or app setting) and its scope (chat only, or also a background role). The capability knobs, the adjusted knobs and the role fields derive from it.
+- `statesKnob` in the same file is the one answer to "can this control apply". Every editor gate reads it.
 - A section with no control left is not rendered. No empty-state line replaces it, and no surface lists stored values the model ignores.
 - A stored value for a hidden control stays stored and never affects a generation. A connection whose model takes it shows it again.
 - `statedIntent` in `packages/contracts/src/preset/index.ts` removes every hidden value where a generation forms its params: the chat pipeline's fold, quiet generation and side generation. The readout (`preset.resolveEffective`) previews the turn through the same projection. No reader after it sees the value, so no body field, clamp, warning or recorded param comes from it.
@@ -27,7 +28,7 @@ The anth-direct clause shares D67's purge, noted with D121: `ANTH_DIRECT_SAMPLIN
 
 ## Consequences
 
-- A new preset control joins `CAPABILITY_KNOBS` and names its descriptor fact, or `tsc` fails at `statesKnob`. A new `UserIntent` field names its control in `statedIntent`, or `tsc` fails there.
+- A new `UserIntent` field gets a `PRESET_CONTROLS` entry, or `tsc` fails at `statedIntent`. A sampler knob without a sampler entry fails at `PRESET_CONTROLS`. A control that reports its drop and has no name in `ADJUSTED_KNOB_NAMES` fails there.
 - A preset shared across connections keeps every value, and each connection shows only what it can apply.
 
 ## Alternatives rejected

@@ -5,6 +5,7 @@
 
 import { ROLE_ROWS_ORDERED } from "@orb/client/lib";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -34,7 +35,6 @@ const SERVER_PROVIDER = "custom-openai";
 const SERVER_MODEL = "vendor/served-model";
 const SERVER_LABEL = "Own server";
 const PUBLIC_ADDRESS = "93.184.215.14";
-const HTTP_NOT_FOUND = 404;
 const WIDE = { width: 960, viewport: { width: 1440, height: 1000 } } as const;
 
 /** The external server the root reaches, recording every request it is sent. */
@@ -46,7 +46,7 @@ function recordingServer(): { readonly fetch: typeof fetch; readonly requested: 
     if (url.hostname === SERVER_HOST && url.pathname === "/v1/models") {
       return Promise.resolve(Response.json({ object: "list", data: [{ id: SERVER_MODEL, object: "model" }] }));
     }
-    return Promise.resolve(new Response("{}", { status: HTTP_NOT_FOUND }));
+    return Promise.resolve(new Response("{}", { status: HTTP_STATUS.notFound }));
   };
   return { fetch: scripted, requested };
 }

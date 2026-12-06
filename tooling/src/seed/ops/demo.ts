@@ -54,7 +54,6 @@ import { DEFAULT_CHARACTER_CARDS, WELCOME_ASSISTANT_HANDLE } from "@orb/server/d
 import { createSessionsRolePolicy, createSessionsService } from "@orb/server/domain/sessions";
 import { createHostPrincipalResolver, subjectIssuerOf } from "@orb/server/entry/auth";
 import {
-  createLocalLightUserSeed,
   migrateDataLayout,
   runBootMigrations,
   runBuddyBootMigrations,
@@ -318,10 +317,10 @@ export async function runFullSeed(deps: RunFullSeedDeps): Promise<RunFullSeedRes
 
   const rolePolicy = createSessionsRolePolicy(env);
   const handles = rolePolicy.ownerHandles();
-  // The owner is minted through `ensureUser` below, and this seeder never runs the boot sweep,
-  // so the per-user seed is the only thing that gives the seeded owner its local-light vector floor.
-  // An owner whose encoder this seed binds gets its search sweeps enqueued once services exist (as boot does).
-  const ownersBoundBeforeCompose: UserId[] = [];
+  // The owner is minted through `ensureUser` below, before services exist, and this seeder runs no boot sweep. The
+  // per-user seed asks the runtime which tasks a row serves, so each account minted here is seeded through the composed
+  // seed once services exist.
+  const mintedBeforeCompose: UserId[] = [];
   const wiringDb = databaseHandle(db);
   const seams = createProcessSeams();
   const sessionsCrypto = SessionsCrypto.production();
@@ -336,13 +335,10 @@ export async function runFullSeed(deps: RunFullSeedDeps): Promise<RunFullSeedRes
     idSource: seams.idSource,
     logger: seams.logger,
     crypto: sessionsCrypto,
-    seedUserConnections: createLocalLightUserSeed({
-      logger: seams.logger,
-      db: wiringDb,
-      now,
-      idSource: seams.idSource,
-      onEmbedSpaceBound: (boundOwner) => ownersBoundBeforeCompose.push(boundOwner),
-    }),
+    seedUserConnections: (userId) => {
+      mintedBeforeCompose.push(userId);
+      return Promise.resolve();
+    },
   });
   const ownerIds = await seedOwner({ db: wiringDb, logger: seams.logger, sessions: bootSessions, ownerHandles: handles });
   const ownerId = ownerIds[0];
@@ -369,14 +365,14 @@ export async function runFullSeed(deps: RunFullSeedDeps): Promise<RunFullSeedRes
     // A seed run has no supervisor, so `admin.restart` refuses here.
     serverRestart: UNSUPERVISED_RESTART,
     share: NO_SHARE_RELAY,
-    // The seeded local-light rows embed through the scripted cache (the owner's rows come from the per-user
-    // seed wired into `bootSessions` above; this seeder runs no boot sweep); there is
+    // The seeded local-light rows embed through the scripted cache (the owner's rows come from the composed
+    // per-user seed below; this seeder runs no boot sweep); there is
     // no chat connection, so the best-effort turns below log `no-connection` and keep the greeting transcript.
     providerSeams: { localLight: { cache: fakeLocalLightCache(BUILT_IN_EMBED_DIMS) } },
   });
 
-  for (const boundOwner of ownersBoundBeforeCompose) {
-    built.detachEmbedReindex(boundOwner);
+  for (const minted of mintedBeforeCompose) {
+    await built.seedUserConnections(minted);
   }
   await built.settleBackground();
 

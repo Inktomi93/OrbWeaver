@@ -4,13 +4,12 @@
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/identity";
 import { PLUGIN_FRAME_ROUTE } from "@orb/contracts/plugin";
 import { plugins } from "@orb/db";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness, withheldTable } from "@orb/testkit/node/composed";
 
 const HEADERS = { [CSRF_HEADER]: "1", "content-type": "application/json" } as const;
-const INTERNAL_SERVER_ERROR = 500;
-const NOT_FOUND = 404;
 
 test("an unknown plugin is the leak-free miss, and a failed plugin read is a fault", async () => {
   await using root = await createServerHarness({
@@ -28,11 +27,11 @@ test("an unknown plugin is the leak-free miss, and a failed plugin read is a fau
     );
 
   const missed = await mint();
-  expect(missed.status).toBe(NOT_FOUND);
+  expect(missed.status).toBe(HTTP_STATUS.notFound);
   await missed.arrayBuffer();
 
   await using _fault = await withheldTable(root.db, plugins);
   const faulted = await mint();
-  expect(faulted.status).toBe(INTERNAL_SERVER_ERROR);
+  expect(faulted.status).toBe(HTTP_STATUS.internalServerError);
   await faulted.arrayBuffer();
 });

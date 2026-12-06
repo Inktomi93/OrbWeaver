@@ -8,6 +8,7 @@ import type { CardImportResult, ImportPreview, ImportPreviewItem, ImportPreviewK
 import { clipImportText, IMPORT_PREVIEW_KINDS, importPreviewSchema, ST_EXPORT_DRY_RUN_QUERY } from "@orb/contracts/import";
 import type { PortableKind } from "@orb/contracts/portability";
 import { PORTABILITY_ROUTES, PORTABLE_KINDS, WHOLE_LIBRARY_ONLY_KINDS } from "@orb/contracts/portability";
+import { isPlainObject } from "@orb/kit/guards";
 import type { TreeImportPlan } from "#data";
 import { skippedByReason } from "#data";
 import { cardBooksNotLinkedNote, cardImportFailedDetail, cardImportRefusalLine, IN_LIBRARY_DETAIL, inLibraryClause } from "#lib";
@@ -127,7 +128,7 @@ function mergeScopes(a: ImportWindow | null, b: ImportWindow | null): ImportWind
  *  maintenance-pass shape (`changed`/`failed`) for `imported`, beside the same `inLibrary` and `skipped` a bundle
  *  reports, so a held entry reads as held and never as skipped. */
 export function asBundleCounts(result: unknown): BundleCounts {
-  const record = typeof result === "object" && result !== null ? (result as Record<string, unknown>) : {};
+  const record: Record<string, unknown> = isPlainObject(result) ? result : {};
   const count = (value: unknown): number => (typeof value === "number" ? value : 0);
   const notes = record["notes"];
   const memoryScope = importWindowSchema.safeParse(record["memoryScope"]);
@@ -148,7 +149,7 @@ export function asBundleCounts(result: unknown): BundleCounts {
 
 /** The preview a finished dry run reports, or null for any other result. */
 export function asImportPreview(result: unknown): ImportPreview | null {
-  const preview = typeof result === "object" && result !== null ? (result as Record<string, unknown>)["preview"] : undefined;
+  const preview = isPlainObject(result) ? result["preview"] : undefined;
   const parsed = importPreviewSchema.safeParse(preview);
   return parsed.success ? parsed.data : null;
 }

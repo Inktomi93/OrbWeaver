@@ -13,12 +13,12 @@
 // `ownerId` is ALWAYS the resolved principal id, never caller input — the verb signature takes a
 // branded `UserId` the tRPC seam supplies.
 
+import type { DuplicateCharacterPair, DuplicateChatPair } from "@orb/contracts/discovery";
 import type { Db } from "@orb/db";
 import { characters, chatParticipants, chats, duplicateCharacterPairs, duplicateChatPairs } from "@orb/db";
 import type { UserId } from "@orb/kit/ids";
 import { aliasedTable, and, desc, eq, exists, isNull } from "drizzle-orm";
 import type { DuplicateChatsOptions } from "../contract/params.ts";
-import type { DuplicateCharacterPair, DuplicateChatPair } from "../contract/results.ts";
 
 /** The owner's near-duplicate character pairs, CSLS-ranked (highest first), enriched with both card names. */
 export async function readDuplicateCharacters(db: Db, ownerId: UserId): Promise<DuplicateCharacterPair[]> {

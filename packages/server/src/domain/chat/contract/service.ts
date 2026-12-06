@@ -30,6 +30,7 @@ import type {
   MessageVariantSummary,
   MessageView,
   MessageWindow,
+  ReapResult,
   RegexDisplayEntry,
   RenderPolicy,
   RoomOverrides,
@@ -37,6 +38,7 @@ import type {
   SetGroupConfigOp,
   SetSeatKnobsOp,
   ShapeTrace,
+  TurnOutcome,
   UserMacroPicksView,
   VariablePicksView,
   VariantWireView,
@@ -141,7 +143,7 @@ import type {
   UndoContinueParams,
   UpdateTitleParams,
 } from "./params.ts";
-import type { CompactResult, DrainDeferredTurnsScope, DrainReport, ForkData, ReapResult, RedeemInviteData, StartChatData, TurnOutcome } from "./results.ts";
+import type { CompactResult, DrainDeferredTurnsScope, DrainReport, ForkData, RedeemInviteData, StartChatData } from "./results.ts";
 import type { ChatBusReplayEvent, ChatDetailData, ChatEventAttach, ChatLineageData, ChatListPageData, ChatSummaryData } from "./views.ts";
 
 export interface ChatService {

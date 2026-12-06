@@ -3,11 +3,12 @@
 // at request time, never persisted (pure-JS cosine, not a `vector_distance_cos` SQL — that's `search`).
 // Restricted to the target chat's dominant embedding `model` (a cross-space centroid cosine is meaningless).
 
+import type { SimilarChat } from "@orb/contracts/discovery";
 import type { Db } from "@orb/db";
 import type { ChatId, UserId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { cosineToMany, mean } from "@orb/kit/vector-math";
-import type { SimilarChat } from "../contract/results.ts";
+
 import type { DiscoveryContext, DiscoveryService } from "../contract/service.ts";
 import { readOwnedSegmentVectorsByChat } from "../persistence/embed-store-reads.ts";
 

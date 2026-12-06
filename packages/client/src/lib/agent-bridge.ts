@@ -23,17 +23,6 @@ import { recentMeasures } from "./perf-marks.ts";
 import { renderHeatmap, resetRenderStats } from "./render-stats.ts";
 import { themeFallbackRing } from "./theme-fallback-ring.ts";
 
-export type {
-  NavResult,
-  OrbAgentHandles,
-  OrbBuddyTraceReader,
-  OrbBuddyTraceResult,
-  OrbNavCapabilities,
-  OrbNavHandle,
-  OrbRpgReader,
-  OrbSeedHandle,
-} from "./agent-bridge-handles.ts";
-
 const ORB_DEBUG_CAPABILITIES = {
   ready: "promise that settles when initial app reads finish",
   isReady: "read whether the app-ready marker is present",

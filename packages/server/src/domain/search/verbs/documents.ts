@@ -7,12 +7,12 @@
 // The empty-allowlist short-circuit is the trigger-discipline mirror: a bankless scope returns [] with ZERO
 // embed calls, so a chat with no attached documents does zero databank work per turn, forever.
 
-import type { DocumentSearchParams } from "@orb/contracts/search";
+import type { DigestSearchEvents, DocumentChunkHit, DocumentSearchParams } from "@orb/contracts/search";
 import { applyRerank } from "@orb/kit/rerank";
 import { getLog } from "#foundation/observability";
 import { SEARCH_EMPTY_QUERY, SearchError } from "../contract/errors.ts";
-import type { DocumentChunkHit } from "../contract/results.ts";
-import type { DigestSearchEvents, SearchContext, SearchService } from "../contract/service.ts";
+
+import type { SearchContext, SearchService } from "../contract/service.ts";
 import { nearestDocumentChunks } from "../persistence/nearest.ts";
 import { withActiveQuerySpace } from "../persistence/space.ts";
 import { DEFAULT_DOCUMENT_K, DEFAULT_DOCUMENT_MIN_SCORE, OWNER_OVERFETCH, RERANK_ROLE, SCOPED_POOL_K } from "../substrate/constants.ts";

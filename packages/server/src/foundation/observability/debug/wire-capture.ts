@@ -69,13 +69,11 @@ import type { WireCapture } from "@orb/contracts/debug";
 import type { ChatResult, ChatRunnerEvent } from "@orb/inference";
 import type { BoundedRing } from "@orb/kit/bounded-ring";
 import { createBoundedRing } from "@orb/kit/bounded-ring";
+import { errnoCode } from "@orb/kit/guards";
 import type { Env } from "#foundation/env/record";
-import { errnoCode } from "#primitives/errno";
 import type { Logger } from "../contract/logging.ts";
 import type { WireCaptureFilter, WireOutcome, WireWarning } from "../contract/wire-capture.ts";
 import { getLog } from "../logger.ts";
-
-export type { WireCaptureFilter, WireOutcome } from "../contract/wire-capture.ts";
 
 /** How many captures the ring retains (most-recent-wins). Bounded so a long-lived dev process can't grow it. */
 const WIRE_CAPTURE_RING_CAPACITY = 256;
