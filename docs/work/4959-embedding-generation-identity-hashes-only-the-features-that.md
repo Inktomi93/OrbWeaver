@@ -13,7 +13,7 @@ plan: model-facts
 
 ## What
 
-Switch `connectionFingerprint` and `vectorSpaceFingerprint` (`packages/server/src/primitives/embedding-generation/index.ts`) from hashing the whole resolved `features` object to a closed list of space-defining keys, with a reason per key. Accept each stored generation's old id at resolve, so existing libraries keep their vectors with no re-embed.
+Switch `connectionFingerprint` and `vectorSpaceFingerprint` (`packages/server/src/primitives/embedding-generation/index.ts`) from hashing the whole resolved `features` object to a closed list of space-defining keys, with a reason per key. Price (`features.pricing`, whether curated, advertised or user-declared) is never one of them. Accept each stored generation's old id at resolve, so existing libraries keep their vectors with no re-embed. Then restore the Gemini embedding price rows the Google lane withdrew from 4917 to avoid a re-index.
 
 ## Why
 
