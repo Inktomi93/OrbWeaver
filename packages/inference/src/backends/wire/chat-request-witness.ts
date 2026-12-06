@@ -30,6 +30,7 @@ const CHAT_REQUEST_PLUMBING = {
   onEvent: "the caller's event sink",
   onDelta: "the caller's delta sink",
   onObservedResult: "the caller's completion callback",
+  onRouteChosen: "the caller's callback naming the route the selector sends the turn on",
   chatId: "the wire-capture correlation key and the agent-sdk session lineage",
   buddyStep: "the wire-capture correlation key of a buddy build step",
   posture: "selects how `params` resolve; the knob resolver witnesses what that puts on the wire",

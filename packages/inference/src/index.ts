@@ -103,6 +103,7 @@ export type {
   ChatToolOffer,
   ChatTurnInput,
   ChatTurnTools,
+  ChosenRoute,
   ClaudeRuntimeScope,
   EmbeddingExecution,
   ForcedToolRoundInput,

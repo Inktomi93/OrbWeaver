@@ -52,6 +52,7 @@ import type {
   ChatTool,
   ChatToolExecution,
   ChatToolOffer,
+  ChosenRoute,
   GenerationObservationCallback,
   Resolved,
   ResolvedWarning,
@@ -404,11 +405,13 @@ function assertNever(chunk: never): never {
   throw new Error(`Unknown turn stream chunk: ${String(chunk)}`);
 }
 
-/** One depth's streamed text and reasoning as it arrives, so a stopped stream still says what it wrote. */
+/** One depth's streamed text and reasoning as it arrives, so a stopped stream still says what it wrote, and the route
+ *  its call was sent on: null until the selector chooses one, so a stop before then sent nothing. */
 interface StreamedDepth {
   text: string;
   reasoning: string;
   reasoningMs: number | null;
+  sentOn: ChosenRoute | null;
 }
 
 /** The recurse loop's running totals: every depth that completed, plus the depth in flight when it stopped. */
@@ -436,10 +439,22 @@ class StoppedRecurseLoop extends Error {
   }
 }
 
-/** The estimated usage of the one provider call a stop cut short: no final chunk ever reported its own. */
+/** The estimated usage of the one provider call a stop cut short: no final chunk ever reported its own. `sentOn` is
+ *  the route the call was sent on, which may be any route the connection offers, not its first; its price is that
+ *  route's. */
 export interface StoppedCallEstimate {
   readonly tokensIn: number;
   readonly tokensOut: number;
+  readonly sentOn: ChosenRoute;
+}
+
+// The cut call reported no usage: its request priced as the turn's fit priced it, its output by what streamed, on the
+// route it was sent on. A stop before the selector chose a route sent nothing, so it has no estimate.
+function cutCallEstimate(inFlight: StreamedDepth | null, requestTokens: number): StoppedCallEstimate | null {
+  if (inFlight === null || inFlight.sentOn === null) {
+    return null;
+  }
+  return { tokensIn: requestTokens, tokensOut: estimateTokens(inFlight.text) + estimateTokens(inFlight.reasoning), sentOn: inFlight.sentOn };
 }
 
 /** Whether a reply's text holds prose. A stopped turn keeps its reply only then, and only then runs the receive pass on it. */
@@ -1044,11 +1059,7 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
     if (!(err instanceof StoppedRecurseLoop)) {
       throw err;
     }
-    // The cut call reported no usage: price its request as this turn's fit priced it and its output by what streamed.
-    const estimate =
-      err.inFlight === null
-        ? null
-        : { tokensIn: fitted.usedTokens + systemTokens, tokensOut: estimateTokens(err.inFlight.text) + estimateTokens(err.inFlight.reasoning) };
+    const estimate = cutCallEstimate(err.inFlight, fitted.usedTokens + systemTokens);
     throw new StoppedTurn({ result: settle(err.loop, receiveStopped(err.loop, args, ctx)), estimate, completedCalls: err.completedCalls }, { cause: err });
   }
 }
@@ -1398,11 +1409,14 @@ async function runRecurseLoop(input: {
   for (;;) {
     // Sequential by design: each recursion depends on the previous depth's executed results.
     const contentStart = content.length;
-    const streamed: StreamedDepth = { text: "", reasoning: "", reasoningMs: null };
+    const streamed: StreamedDepth = { text: "", reasoning: "", reasoningMs: null, sentOn: null };
     const sent = history;
     const completedCalls = depth;
+    const onRouteChosen = (chosen: ChosenRoute): void => {
+      streamed.sentOn = chosen;
+    };
     const reduced = await orStopped(
-      () => reduceStream(args.runChatTurn({ ...input.request, history: sent }), args, streamed),
+      () => reduceStream(args.runChatTurn({ ...input.request, history: sent, onRouteChosen }), args, streamed),
       args.signal,
       () => ({ loop: withInFlight(totals(), streamed), inFlight: streamed, completedCalls }),
     );
