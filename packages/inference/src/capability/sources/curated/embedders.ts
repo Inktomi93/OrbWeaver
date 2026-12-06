@@ -19,6 +19,39 @@ export const embeddersRows = [
       cite: "OpenRouter embeddings guide, Constraints: a flat input to a Perplexity v2 embedding model without input_type is a 400; queries send input_type query, documents document",
     },
   },
+  // NanoGPT refuses an embed with no `input_type` (400 `unsupported_input_format`), so both families state it.
+  {
+    match: {
+      model: "^cohere/embed-5",
+      provider: "nanogpt",
+    },
+    kind: "embedding",
+    embedding: {
+      takesInputType: true,
+      inputTypes: { query: "search_query", document: "search_document" },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-06",
+      cite: "docs/law/nanogpt-api-surface.md, Embeddings Probe rows: a Cohere Embed 5 call with no input_type answers 400; search_document answers 200; the list row's input_types are search_query, search_document, classification, clustering, image",
+    },
+  },
+  {
+    match: {
+      model: "^nvidia/nemotron-3\\.5-embed",
+      provider: "nanogpt",
+    },
+    kind: "embedding",
+    embedding: {
+      takesInputType: true,
+      inputTypes: { query: "query", document: "document" },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-06",
+      cite: "docs/law/nanogpt-api-surface.md, Embeddings Probe rows: a Nemotron 3.5 Embed call with no input_type answers 400; document answers 200; the list row's input_types are query, document, passage",
+    },
+  },
   {
     match: {
       model: "^(openai/)?text-embedding-3-large$",
