@@ -209,7 +209,7 @@ function dropReasons<O extends RouteOrigin>(
   feature: string,
 ): readonly string[] {
   if (takes === null) {
-    return items.length === 0 ? [] : [`${items.length} from an earlier turn, and this route takes none back (${feature} "none")`];
+    return items.length === 0 ? [] : [`${items.length} from an earlier step, and this route takes none back (${feature} "none")`];
   }
   const counts = new Map<string, number>();
   for (const origin of items) {

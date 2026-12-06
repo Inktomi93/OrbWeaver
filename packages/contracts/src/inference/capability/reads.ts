@@ -398,6 +398,18 @@ export const requirementVerdictSchema = z.discriminatedUnion("ok", [
   z.strictObject({ ok: z.literal(false), missing: z.array(requirementClauseSchema).readonly() }),
 ]) satisfies z.ZodType<RequirementVerdict>;
 
+/** Every clause a verdict on `requires` can name as missing, in the verdict's own spelling: what a reader matches a
+ *  verdict's `missing`, or a resolve's unmet list, against to tell which requirement failed. */
+export function requirementClauses(requires: CapabilityRequirement): readonly RequirementClause[] {
+  return [
+    ...(requires.input ?? []).map((modality): RequirementClause => `input:${modality}`),
+    ...(requires.output ?? []).map((modality): RequirementClause => `output:${modality}`),
+    ...(requires.tools === true ? (["tools"] as const) : []),
+    ...(requires.structured === undefined ? [] : (["structured"] as const)),
+    ...(wantsGeneration(requires) ? (["kind:generation"] as const) : []),
+  ];
+}
+
 export function requirementMet(capability: Capability, requires: CapabilityRequirement | undefined): RequirementVerdict {
   if (requires === undefined) {
     return { ok: true };

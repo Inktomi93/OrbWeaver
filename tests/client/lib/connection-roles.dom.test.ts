@@ -32,3 +32,14 @@ test("the actual utility rail distinguishes supported prose from unavailable str
   });
   expect(capable.map(({ met }) => met)).toEqual([true, true, true]);
 });
+
+test("a blocked role's rail judges the clause the server names as unmet, and leaves the others unjudged", () => {
+  const chat = ROLE_ROWS_ORDERED.find(({ task }) => task === "chat");
+  if (chat === undefined) {
+    throw new Error("No chat role row");
+  }
+  const blocked = roleRequirementVerdicts(chat, null, ["output:text"]);
+  expect(blocked.map(({ met }) => met)).toEqual([false]);
+  // The control: nothing named unmet leaves every clause unjudged, as a role with nothing resolved always was.
+  expect(roleRequirementVerdicts(chat, null, ["input:image"]).map(({ met }) => met)).toEqual([null]);
+});

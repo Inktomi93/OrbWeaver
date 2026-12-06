@@ -3,7 +3,7 @@
 // barrel-free, because node-side CT specs import it; the rendered row is `components/connection-role-slot.tsx`.
 
 import type { Capability, CapabilityRequirement, RequirementClause, RoutableTask, Task, UnavailableCause } from "@orb/contracts/inference";
-import { CONNECTION_LABEL_SEPARATOR, canFund, ROUTABLE_TASKS, requirementMet } from "@orb/contracts/inference";
+import { CONNECTION_LABEL_SEPARATOR, canFund, ROUTABLE_TASKS, requirementClauses, requirementMet } from "@orb/contracts/inference";
 import { DEFAULT_MEMORY_DEFAULTS } from "@orb/contracts/settings";
 import {
   ADD_CONNECTION_SETTING,
@@ -438,12 +438,22 @@ export interface RoleRequirementVerdict {
   readonly unmet: string;
 }
 
-export function roleRequirementVerdicts(row: RoleRow, capability: Capability | null): readonly RoleRequirementVerdict[] {
+/** With nothing resolved, a clause the server names as unmet (`RoleBindingView.unmet`, why the role is blocked) still
+ *  judges its requirement unmet, so the rail says what the blocked sentence says; every other clause stays unjudged. */
+export function roleRequirementVerdicts(
+  row: RoleRow,
+  capability: Capability | null,
+  unmet: readonly RequirementClause[] = [],
+): readonly RoleRequirementVerdict[] {
   return row.requirements.map((requirement) => ({
     label: requirement.label,
-    met: capability === null ? null : requirementMet(capability, requirement.requires).ok,
+    met: capability === null ? unmetByServer(requirement.requires, unmet) : requirementMet(capability, requirement.requires).ok,
     unmet: requirement.unmet,
   }));
+}
+
+function unmetByServer(requires: CapabilityRequirement, unmet: readonly RequirementClause[]): false | null {
+  return requirementClauses(requires).some((clause) => unmet.includes(clause)) ? false : null;
 }
 
 /** The connections a Model-roles row REFUSES only because the row's `allowBackground` is off — §5.3a's

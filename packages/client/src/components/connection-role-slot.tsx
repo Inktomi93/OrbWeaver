@@ -198,7 +198,7 @@ export function ConnectionRoleSlot({
   // A failed rebuild leaves search paused, so the dot does not say the role is running.
   const dot: RoleStatus = rebuild === "failed" && status === "running" ? "blocked" : status;
   const readout = readoutForDot(roleReadout({ view, draftConnectionId: draft, factsOf }), dot === status);
-  const verdicts = roleRequirementVerdicts(row, view?.resolved?.capability ?? null);
+  const verdicts = roleRequirementVerdicts(row, view?.resolved?.capability ?? null, view?.unmet);
   const repairs = backgroundRepairs({ row, connections, status });
   const persisted = view?.binding?.connectionId ?? UNSET_VALUE;
   const current = draft === undefined ? persisted : (draft ?? UNSET_VALUE);

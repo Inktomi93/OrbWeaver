@@ -1,5 +1,6 @@
 // The Params readout's capability half with its CONNECTION SWITCHER (inference program §5.3a): the effective
-// profile and the capability card describe one role or connection, named as role · provider · model. The pick is
+// profile and the capability card describe one role or connection. The Select names the pick once and the line under
+// it names provider · model, so neither the line nor the profile's gloss repeats the role. The pick is
 // view state only; the panel still writes nothing (the readout's read-only pin).
 //
 // The Select stays outside the boundary; the profile and the card read under it against a DEFERRED pick, so a
@@ -76,7 +77,7 @@ export function CapabilityPanel({ presetId, footer }: CapabilityPanelProps): Rea
             The connection you were looking at was removed, so this shows your Chat role.
           </Text>
         ) : null}
-        <InViewLine model={inView?.model} row={connections.data?.find((row) => row.id === inView?.connectionId)} target={target} />
+        <InViewLine model={inView?.model} row={connections.data?.find((row) => row.id === inView?.connectionId)} />
       </Section>
       <QueryBoundary
         resetKeys={[presetId, targetValue(described)]}
@@ -114,7 +115,6 @@ function DescribedProfile({
         contextWindow={turnGeneration?.context.window}
         effective={effective}
         skipped={mirostatSkipped(effective, generation?.sampling.mirostatSkips)}
-        subject={subjectOf(target)}
       />
       <CapabilityCard axes={effective.carriage.axes} model={effective.model} read={read} />
       {footer?.(effective)}
@@ -122,30 +122,15 @@ function DescribedProfile({
   );
 }
 
-/** The profile's signature subject: `chat role`, `utility model role`, or the row the Select names. */
-function subjectOf(target: CapabilityTarget): string {
-  return target.kind === "role" ? `${CONNECTION_ROLE_LABELS[target.task].toLowerCase()} role` : "the connection picked above";
-}
-
-/** `Chat role · OpenRouter · anthropic/claude-sonnet-5` — what a role resolves to. A picked connection is already
- *  named by the Select (an auto-named row's label IS provider · model), so its line is provider · model alone. */
-function InViewLine({
-  target,
-  row,
-  model,
-}: {
-  readonly target: CapabilityTarget;
-  readonly row: ConnectionRow | undefined;
-  readonly model: string | undefined;
-}): ReactElement | null {
+/** `OpenRouter · anthropic/claude-sonnet-5` — what the pick resolves to. The Select above names the role or the
+ *  connection, so the line names neither again. */
+function InViewLine({ row, model }: { readonly row: ConnectionRow | undefined; readonly model: string | undefined }): ReactElement | null {
   if (row === undefined || model === undefined) {
     return null;
   }
-  const resolvedTo = `${row.providerLabel} · ${model}`;
-  const line = target.kind === "role" ? `${CONNECTION_ROLE_LABELS[target.task]} role · ${resolvedTo}` : resolvedTo;
   return (
     <Text data-slot="capability-in-view" voice="datum">
-      {line}
+      {row.providerLabel} · {model}
     </Text>
   );
 }
