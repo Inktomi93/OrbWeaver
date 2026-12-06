@@ -194,12 +194,43 @@ const THINKER_LIST = {
 test("a thinker offers only the efforts its row lists, and one whose list has no none is mandatory", async () => {
   await using root = await createRuntimeRoot({ providerFetch: nanoGptHost([], THINKER_LIST) });
   const switchable = generationOf(await connectionCapability(root, "vendor/switchable")).reasoning;
-  expect(switchable).toMatchObject({ mode: "effort", effortLevels: ["low", "high"], defaultEnabled: true });
+  expect(switchable).toMatchObject({ mode: "effort", effortLevels: ["low", "high"] });
   expect(switchable.mandatory).toBeUndefined();
   expect(generationOf(await connectionCapability(root, "vendor/always-thinks")).reasoning).toMatchObject({
     effortLevels: ["low", "medium", "high", "xhigh", "max"],
     mandatory: true,
   });
+});
+
+// The probed detailed list's rows for the two models the Extended Thinking page names (2026-12-06, trimmed to the
+// fields the reader keeps): DeepSeek Flash lists `none` and answered with no reasoning when no effort was named; Claude
+// Opus 5.5 lists no `none` and answers `reasoning_required` to one.
+const RECORDED_THINKERS = {
+  object: "list",
+  data: [
+    {
+      id: "deepseek/deepseek-v4-flash-latest",
+      name: "DeepSeek Flash Latest",
+      ["context_length"]: 1_048_576,
+      ["max_output_tokens"]: 393_216,
+      capabilities: { vision: true, reasoning: true, ["tool_calling"]: true, ["parallel_tool_calls"]: true, ["structured_output"]: true },
+      ["reasoning_efforts"]: ["none", "low", "high", "max"],
+    },
+    {
+      id: "anthropic/claude-opus-5.5",
+      name: "Claude Opus 5.5",
+      capabilities: { vision: true, reasoning: true, ["tool_calling"]: true, ["parallel_tool_calls"]: false, ["structured_output"]: true },
+      ["reasoning_efforts"]: ["low", "medium", "high", "xhigh", "max"],
+    },
+  ],
+};
+
+test("DeepSeek Flash shows thinking off by default and Claude Opus 5.5 shows it locked on", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: nanoGptHost([], RECORDED_THINKERS) });
+  const flash = generationOf(await connectionCapability(root, "deepseek/deepseek-v4-flash-latest")).reasoning;
+  expect(flash).toMatchObject({ enabled: true, defaultEnabled: false });
+  expect(flash.mandatory).toBeUndefined();
+  expect(generationOf(await connectionCapability(root, "anthropic/claude-opus-5.5")).reasoning).toMatchObject({ mandatory: true, defaultEnabled: true });
 });
 
 const TOKENS_IN = 41;

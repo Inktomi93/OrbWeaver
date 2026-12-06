@@ -317,9 +317,10 @@ async function fetchNanoGptModels(args: EndpointFetchArgs): Promise<EndpointMode
 }
 
 // The levels a thinker's list names, and whether `none` turns its thinking off (NanoGPT's DeepSeek Harness page: "its
-// `reasoning_efforts` list for the reasoning levels. NanoGPT's `none` effort maps to the Off level"). The docs say a
-// plain id may start with reasoning off but the list states no per-model default, so `default: true` is this
-// reader's assumption, not a stated fact.
+// `reasoning_efforts` list for the reasoning levels. NanoGPT's `none` effort maps to the Off level"). A model whose list
+// names `none` starts with thinking off when the request names no effort (Extended Thinking page; probed on
+// `deepseek/deepseek-v4-flash-latest` and `minimax/minimax-m3`, `docs/law/nanogpt-api-surface.md`). A list without it
+// names a model that always thinks, so its default is on.
 function nanoGptThinking(row: NanoGptRow): EndpointModel["thinking"] {
   const efforts = row.reasoning_efforts;
   if (efforts === undefined) {
@@ -329,7 +330,8 @@ function nanoGptThinking(row: NanoGptRow): EndpointModel["thinking"] {
   if (levels.length === 0) {
     return;
   }
-  return { values: [...levels, ...(efforts.includes(EFFORT_OFF) ? [false] : [])], default: true };
+  const switchable = efforts.includes(EFFORT_OFF);
+  return { values: [...levels, ...(switchable ? [false] : [])], default: !switchable };
 }
 
 function nanoGptModel(row: NanoGptRow): EndpointModel {
