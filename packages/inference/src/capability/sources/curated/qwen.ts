@@ -3,11 +3,12 @@
 // composition order (a later row refines an earlier one). Adding a model is a row here + the table test.
 
 import type { CapabilityOverrideInput } from "@orb/contracts/inference";
+import { OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 
 export const qwenRows = [
   {
     match: {
-      provider: "openrouter",
+      provider: OPENROUTER_PROVIDER_ID,
       wire: "openai-compat",
       api: "chat-completions",
       model: "^qwen/(qwen3-max|qwen-plus|qwen3\\.6-plus|qwen3-coder-plus|qwen3-coder-flash)$",

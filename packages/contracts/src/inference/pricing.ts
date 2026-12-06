@@ -1,0 +1,42 @@
+// A route's token price: the one schema the catalog, a declared connection leaf and a stored cost breakdown parse.
+// Apart from usage so a route's features can state a price without importing the usage leg, which names its route.
+
+import { z } from "zod";
+import { modalitySchema } from "./modalities.ts";
+
+const usd = z.number().nonnegative();
+
+/** The rates one input modality is charged at apart from the base rates; a modality the price does not name pays the
+ *  base rates. A cache read of the modality pays its own cache rate, so a price that bills a modality apart needs one
+ *  before a cached turn carrying that modality can be priced. */
+const modalityRateSchema = z.strictObject({ inputPerMTok: usd, cacheReadPerMTok: usd.optional() });
+
+const priceRates = {
+  inputPerMTok: usd,
+  outputPerMTok: usd,
+  cacheReadPerMTok: usd.optional(),
+  cacheWritePerMTok: usd.optional(),
+  inputByModality: z.partialRecord(modalitySchema, modalityRateSchema).optional(),
+};
+
+/** The rates a request longer than `minPromptTokens` is charged at, for the whole request. A vendor states the
+ *  threshold as a prompt length strictly above it, counting every input token, cache reads and writes included. */
+const pricingTierSchema = z.strictObject({ minPromptTokens: z.int().positive(), ...priceRates });
+const pricingTiersSchema = z.array(pricingTierSchema).min(1);
+
+/** A price in force from `from` on, a calendar date read as UTC midnight: the whole price, prompt tiers included, so
+ *  a step never inherits a rate from the price it replaces. */
+const priceStepSchema = z.strictObject({ from: z.iso.date(), ...priceRates, tiers: pricingTiersSchema.optional() });
+
+/** One route's price. `tiers` are the prompt-length steps a vendor charges more at; a price with none is flat. `datedSteps`
+ *  are the prices a vendor has announced from a date on; before the first one the base price holds.
+ *  The same schema is the stored parser for `message_variants.cost_details.pricing` and the connection's declared leaf. */
+export const tokenPricingSchema = z.strictObject({
+  ...priceRates,
+  tiers: pricingTiersSchema.optional(),
+  datedSteps: z.array(priceStepSchema).min(1).optional(),
+});
+export type TokenPricing = z.infer<typeof tokenPricingSchema>;
+
+/** The rates one request is charged at. */
+export type PriceRates = Pick<TokenPricing, "inputPerMTok" | "outputPerMTok" | "cacheReadPerMTok" | "cacheWritePerMTok" | "inputByModality">;

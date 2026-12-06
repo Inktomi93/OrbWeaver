@@ -3,7 +3,7 @@
 // composition order (a later row refines an earlier one). Adding a model is a row here + the table test.
 
 import type { CapabilityOverrideInput } from "@orb/contracts/inference";
-import { REASONING_DISPLAY_MODES } from "@orb/contracts/inference";
+import { OPENROUTER_PROVIDER_ID, REASONING_DISPLAY_MODES } from "@orb/contracts/inference";
 
 /** The Claude ids measured to take a `system` row inside `messages` (matrix §7, handling (b)): a tail row and a
  *  legal mid-array row both return 200 on the direct wire. Anchored so an unmeasured point release stays on the
@@ -79,7 +79,7 @@ export const anthropicRows = [
     },
   },
   {
-    match: { model: "^(anthropic/)?claude[-/]", provider: "openrouter" },
+    match: { model: "^(anthropic/)?claude[-/]", provider: OPENROUTER_PROVIDER_ID },
     generation: { turns: { promptCacheFormat: "cache-control", cacheUpstream: OPENROUTER_ANTHROPIC_UPSTREAM, marksUnderCacheMinimum: true } },
     evidence: {
       tier: "curated",
@@ -97,7 +97,7 @@ export const anthropicRows = [
     },
   },
   {
-    match: { model: "^(anthropic/)?claude[-/]", provider: "openrouter", wire: "openai-compat" },
+    match: { model: "^(anthropic/)?claude[-/]", provider: OPENROUTER_PROVIDER_ID, wire: "openai-compat" },
     generation: REQUEST_CACHE,
     evidence: {
       tier: "curated",
@@ -702,7 +702,7 @@ export const anthropicRows = [
   {
     match: {
       model: SYSTEM_ROW_MODELS,
-      provider: "openrouter",
+      provider: OPENROUTER_PROVIDER_ID,
     },
     generation: {
       turns: {
@@ -738,7 +738,7 @@ export const anthropicRows = [
   {
     match: {
       model: TAIL_SYSTEM_MODELS,
-      provider: "openrouter",
+      provider: OPENROUTER_PROVIDER_ID,
     },
     generation: {
       turns: {
@@ -754,7 +754,7 @@ export const anthropicRows = [
   {
     match: {
       model: "^(anthropic/)?claude[-/]opus-5$",
-      provider: "openrouter",
+      provider: OPENROUTER_PROVIDER_ID,
     },
     generation: {
       turns: {
@@ -788,7 +788,7 @@ export const anthropicRows = [
   {
     match: {
       model: PREFILL_MODELS,
-      provider: "openrouter",
+      provider: OPENROUTER_PROVIDER_ID,
     },
     generation: {
       turns: {

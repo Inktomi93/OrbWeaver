@@ -47,8 +47,8 @@ const PLAIN_CHAT_WARNING_CODES = [
   // Video parts (mp4/webm/animated-gif attachments) were stripped because the resolved model's
   // `input.video` isn't true — the video twin of `image_dropped`, emitted from the same engine seam.
   "video_dropped",
-  // Tools were attached but `capability.tools` is absent → dropped; the turn proceeds tool-less
-  // (D48; the domain-side gate per D51's rule — the emit site is the engine's attach gate).
+  // Tools were attached but the route carries no offered tools (`carriesOfferedTools`) → dropped; the turn proceeds
+  // tool-less (D48; the domain-side gate per D51's rule — the emit site is the engine's attach gate).
   "tools_unsupported",
   // The post-turn memory build (fire-and-forget) threw — group/scoped digests did NOT build this turn
   // (a summarizer outage, a store failure, a mint failure). Emitted from the engine's memory-trigger catch so

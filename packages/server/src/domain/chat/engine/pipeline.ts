@@ -43,7 +43,6 @@ import {
   outputCeilingOf,
   projectGenerationUsage,
   turnsLevelFor,
-  WARNING_CODE,
 } from "@orb/contracts/inference";
 import type { CarryReasoning, UserIntent } from "@orb/contracts/preset";
 import { DEFAULT_NAMES_BEHAVIOR, foldGenerationParams, materializeMaxOutput, statedIntent } from "@orb/contracts/preset";
@@ -53,12 +52,22 @@ import type {
   ChatTool,
   ChatToolExecution,
   ChatToolOffer,
+  ChosenRoute,
   GenerationObservationCallback,
   Resolved,
   ResolvedWarning,
   ToolCallInput,
 } from "@orb/inference";
-import { generationOf, generationReadOf, preservesCacheBlockEnds, resolveCarryReasoning, supportsManagedCompaction, withPresetWindow } from "@orb/inference";
+import {
+  carriesOfferedTools,
+  generationOf,
+  generationReadOf,
+  prefillFitFor,
+  preservesCacheBlockEnds,
+  resolveCarryReasoning,
+  supportsManagedCompaction,
+  withPresetWindow,
+} from "@orb/inference";
 import type { CharacterId, ChatId, MessageId, PersonaId, WorldEntryId } from "@orb/kit/ids";
 import type { MacroRegistry, RandomSource, RowCharacterName, RowPersonaName } from "@orb/kit/macro";
 import { globalMacroRegistry } from "@orb/kit/macro";
@@ -396,11 +405,13 @@ function assertNever(chunk: never): never {
   throw new Error(`Unknown turn stream chunk: ${String(chunk)}`);
 }
 
-/** One depth's streamed text and reasoning as it arrives, so a stopped stream still says what it wrote. */
+/** One depth's streamed text and reasoning as it arrives, so a stopped stream still says what it wrote, and the route
+ *  its call was sent on: null until the selector chooses one, so a stop before then sent nothing. */
 interface StreamedDepth {
   text: string;
   reasoning: string;
   reasoningMs: number | null;
+  sentOn: ChosenRoute | null;
 }
 
 /** The recurse loop's running totals: every depth that completed, plus the depth in flight when it stopped. */
@@ -428,10 +439,22 @@ class StoppedRecurseLoop extends Error {
   }
 }
 
-/** The estimated usage of the one provider call a stop cut short: no final chunk ever reported its own. */
+/** The estimated usage of the one provider call a stop cut short: no final chunk ever reported its own. `sentOn` is
+ *  the route the call was sent on, which may be any route the connection offers, not its first; its price is that
+ *  route's. */
 export interface StoppedCallEstimate {
   readonly tokensIn: number;
   readonly tokensOut: number;
+  readonly sentOn: ChosenRoute;
+}
+
+// The cut call reported no usage: its request priced as the turn's fit priced it, its output by what streamed, on the
+// route it was sent on. A stop before the selector chose a route sent nothing, so it has no estimate.
+function cutCallEstimate(inFlight: StreamedDepth | null, requestTokens: number): StoppedCallEstimate | null {
+  if (inFlight === null || inFlight.sentOn === null) {
+    return null;
+  }
+  return { tokensIn: requestTokens, tokensOut: estimateTokens(inFlight.text) + estimateTokens(inFlight.reasoning), sentOn: inFlight.sentOn };
 }
 
 /** Whether a reply's text holds prose. A stopped turn keeps its reply only then, and only then runs the receive pass on it. */
@@ -717,34 +740,25 @@ async function applyDynamicTransform(args: RunTurnPipelineArgs, built: Assembled
   return dynamic === built.dynamic ? built : { ...built, dynamic };
 }
 
-/** Does THIS turn deliver a trailing assistant row for the model to continue? Two independent facts: the
- *  model/wire capability (read through the contracts helper — the ONE spelling, shared with the vLLM surface
- *  that must also send its wire's continuation flags) AND whether tools ride this turn.
+/** THIS turn's prefill verdict. A trailing assistant row is continued only where the model continues one
+ *  (`acceptsAssistantPrefill`) and the route keeps the stamp beside the turn's tools. Whether a route keeps it is
+ *  inference's answer ({@link prefillFitFor}, the fact the compose row `prefill-stamp-with-tools` holds on), so the
+ *  pipeline and the turn's compose agree. Both tool channels count: `attachedToolNames` (the executed set) and
+ *  `terminalTools` (the folded set, attached `tool_choice:"auto"`).
  *
- *  PREFILL IS SUPPRESSED BY TOOLS (ST `addAssistantPrefix`'s `hasAnyTools` shape). A prefill deliberately ends
- *  the prompt on an assistant row for the model to continue; wire tools ask it to STOP and emit a call.
- *  Shipping both tells the model to do two incompatible things with the same turn end, and ST refuses the
- *  combination outright rather than find out what a given provider does with it.
- *
- *  Not hypothetical: `turns.assistantPrefill` is true for the local vLLM arm, and a FOLDED rpg game attaches
- *  terminal tools to the character turn — so that model shipped prefill+tools together on every game turn
- *  until this gate. Both tool channels count: `attachedToolNames` (the executed/recursed set) and
- *  `terminalTools` (the R1 folded set, attached `tool_choice:"auto"` and never recursed). */
-function honorsAssistantPrefill(args: RunTurnPipelineArgs): boolean {
-  return acceptsAssistantPrefill(generationReadOf(args.connection)) && !turnCarriesTools(args);
-}
-
-/** The verdict's loud half: an authored tail prefill (an assistant injection at depth 0) that ONLY the tools
- *  could have stood down is a degradation their author must be told about — no silent vanish. It requires the
- *  capability, not only an unhonored prefill: on a wire that cannot continue at all the tools changed nothing
- *  (the documented plain-message normalization), so that turn stays quiet, as the delivery-cluster contract
- *  spells it. */
-function prefillStoodDownByTools(args: RunTurnPipelineArgs, inChatInjections: readonly ChatInjection[]): boolean {
-  return (
-    turnCarriesTools(args) &&
-    acceptsAssistantPrefill(generationReadOf(args.connection)) &&
-    inChatInjections.some((inj) => inj.role === "assistant" && inj.depth === 0)
-  );
+ *  The verdict's loud half: an authored tail prefill (an assistant injection at depth 0) that only the tools stood
+ *  down carries the route's warning, so it never vanishes silently. A model that cannot continue at all stays quiet;
+ *  the tools changed nothing there. */
+function prefillVerdictOf(
+  args: RunTurnPipelineArgs,
+  inChatInjections: readonly ChatInjection[],
+): { readonly honored: boolean; readonly warning: ResolvedWarning | null } {
+  if (!acceptsAssistantPrefill(generationReadOf(args.connection))) {
+    return { honored: false, warning: null };
+  }
+  const fit = prefillFitFor(args.connection, { tools: turnCarriesTools(args) ? "offered" : "absent" });
+  const authoredTail = inChatInjections.some((inj) => inj.role === "assistant" && inj.depth === 0);
+  return { honored: fit.honored, warning: authoredTail ? (fit.warning ?? null) : null };
 }
 
 /** The preset's authored chain of thought (`reasoningSeed`) rides the turn WHOLESALE: the transports own every
@@ -861,8 +875,7 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
   };
   // THE TURN'S PREFILL VERDICT — one value, two readers: SHAPE (keep an assistant@depth-0 injection at depth 0
   // and skip the continuation nudge) and {@link shapeTail} (drop the continue verb's fallback row).
-  const prefillHonored = honorsAssistantPrefill(args);
-  const prefillSuppressedByTools = prefillStoodDownByTools(args, inChatInjections);
+  const { honored: prefillHonored, warning: prefillWarning } = prefillVerdictOf(args, inChatInjections);
 
   // §8.8 REASONING CARRY — resolved HERE, once, off the ONE funnel policy (`resolveCarryReasoning`): SHAPE reads it
   // for the cue replay and the CONVERT step below for the carried thinking, both upstream of every wire call. The
@@ -885,7 +898,7 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
   const convertEnv: Parameters<typeof buildWireHistory>[0] = {
     visionOk: acceptsImageInput(generationOf(args.connection)),
     videoOk: acceptsVideoInput(generationOf(args.connection)),
-    toolsOk: generationOf(args.connection).tools !== undefined,
+    toolsOk: carriesOfferedTools(args.connection),
     carryToolReasoning: carryReasoning === "conversation",
     resolveImageUrl: args.resolveImageUrl,
     cardKeepLastX: args.cardKeepLastX,
@@ -942,7 +955,7 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
         ...turnsLevelFor(generationReadOf(args.connection), effectiveIntent.advanced?.roleHandling),
         roleHandling: effectiveIntent.advanced?.roleHandling,
         explicitCacheMarkers: preservesCacheBlockEnds(args.connection, generationReadOf(args.connection), effectiveIntent),
-        replayToolMessageIds: replayToolMessageIds(args.canon, generationOf(args.connection).tools !== undefined),
+        replayToolMessageIds: replayToolMessageIds(args.canon, carriesOfferedTools(args.connection)),
         squashSystemMessages: effectiveIntent.advanced?.squashSystemMessages,
         // The room host's note frames (PROSE-1) rode onto the ctx at build; SHAPE frames the spliced injections.
         prose: ctx.prose,
@@ -1026,7 +1039,7 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
       ctx,
       imageDropped,
       videoDropped,
-      prefillSuppressedByTools,
+      prefillWarning,
     });
   const finish = (loop: RecurseLoopTotals): TurnPipelineResult =>
     settle(loop, applyReceiveTransforms({ content: loop.content, reasoning: loop.reasoning }, args, ctx));
@@ -1046,11 +1059,7 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
     if (!(err instanceof StoppedRecurseLoop)) {
       throw err;
     }
-    // The cut call reported no usage: price its request as this turn's fit priced it and its output by what streamed.
-    const estimate =
-      err.inFlight === null
-        ? null
-        : { tokensIn: fitted.usedTokens + systemTokens, tokensOut: estimateTokens(err.inFlight.text) + estimateTokens(err.inFlight.reasoning) };
+    const estimate = cutCallEstimate(err.inFlight, fitted.usedTokens + systemTokens);
     throw new StoppedTurn({ result: settle(err.loop, receiveStopped(err.loop, args, ctx)), estimate, completedCalls: err.completedCalls }, { cause: err });
   }
 }
@@ -1074,9 +1083,8 @@ function pipelineResult(input: {
   readonly ctx: AssembleContext;
   readonly imageDropped: boolean;
   readonly videoDropped: boolean;
-  /** The turn stood down an authored tail prefill because it carries tools; rides the runner warnings as the
-   *  author's notice. See the verdict's loud half at the {@link honorsAssistantPrefill} call site. */
-  readonly prefillSuppressedByTools: boolean;
+  /** The route's notice for an authored tail prefill the turn's tools stood down ({@link prefillVerdictOf}). */
+  readonly prefillWarning: ResolvedWarning | null;
 }): TurnPipelineResult {
   const {
     loop,
@@ -1096,7 +1104,7 @@ function pipelineResult(input: {
     ctx,
     imageDropped,
     videoDropped,
-    prefillSuppressedByTools,
+    prefillWarning,
   } = input;
   return {
     toolEvents,
@@ -1136,31 +1144,23 @@ function pipelineResult(input: {
     toolsUnsupported: attach.unsupported,
     worldInfoEntryIds: (ctx.wiTrace?.activated ?? []).map((e) => e.id),
     guidedPlacedAsInjection: ctx.guidedPlacedAsInjection === true,
-    runnerWarnings: prefillSuppressedByTools
-      ? [
-          ...loop.warnings,
-          {
-            code: WARNING_CODE.prefillSuppressedByTools,
-            message: "tail prefill suppressed: the turn carries tools, and a continued row and a tool call cannot share the turn end",
-          },
-        ]
-      : loop.warnings,
+    runnerWarnings: prefillWarning === null ? loop.warnings : [...loop.warnings, prefillWarning],
     runnerEvents: loop.events,
   };
 }
 
 /** Whether THIS turn ships wire tools — either channel. ST's `hasAnyTools` in our vocabulary; read by the
  *  prefill gate above, which must not end the prompt on an assistant row while the model is also being asked
- *  to emit a tool call. Deliberately does NOT consult `capability.tools`: an attached-but-unsupported set is
- *  dropped downstream, and a prefill suppressed on a turn that then runs tool-less is a strictly safer miss
- *  than a prefill shipped alongside tools that DO ride. */
+ *  to emit a tool call. Deliberately does NOT consult the route's carriage (`carriesOfferedTools`): an
+ *  attached-but-uncarried set is dropped downstream, and a prefill suppressed on a turn that then runs tool-less is a
+ *  strictly safer miss than a prefill shipped alongside tools that DO ride. */
 function turnCarriesTools(args: RunTurnPipelineArgs): boolean {
   return (args.attachedToolNames.length > 0 && args.tools !== null) || (args.terminalTools?.length ?? 0) > 0;
 }
 
-// Tools ride only when names were gather-contributed AND the ops are wired AND capability.tools declares
-// support — attached-but-unsupported drops them (runs tool-less) and flags tools_unsupported. A tool-less
-// request carries no tools field. The offer is BACKEND-NEUTRAL (D177): the
+// Tools ride only when names were gather-contributed AND the ops are wired AND the route carries them
+// (`carriesOfferedTools`) — attached-but-uncarried drops them (runs tool-less) and flags tools_unsupported. A
+// tool-less request carries no tools field. The offer is BACKEND-NEUTRAL (D177): the
 // resolved set as definitions, the round ceiling, and ONE `execute` callback over the ONE execute path.
 // `@orb/inference` decides the delivery: an array wire declares them in `tools[]` and hands the calls back for
 // `runRecurseLoop` to execute; the Agent SDK mounts them as an MCP server, owns the loop, and calls `execute` per
@@ -1182,7 +1182,7 @@ async function attachTools(
   offerRecords: readonly ToolCallRecord[];
 }> {
   const wantTools = args.attachedToolNames.length > 0 && args.tools !== null;
-  const toolsSupported = generationOf(args.connection).tools !== undefined;
+  const toolsSupported = carriesOfferedTools(args.connection);
   // Aliased narrowing: `!wantTools` returning implies `args.tools !== null` below (tsc 5.5+).
   if (!wantTools) {
     return { request: baseRequest, execute: null, unsupported: false, offerRecords: [] };
@@ -1245,7 +1245,7 @@ async function executeOfferedCall(input: {
  *
  *  ELIGIBILITY is a CAPABILITY question, never a WIRE one (the honest degrade — the contributor is told by the
  *  `null` on the way back out):
- *   • the model must declare `capability.tools` (same gate `attachTools` gives registry tools);
+ *   • the route must carry offered tools (`carriesOfferedTools`, the gate `attachTools` gives registry tools);
  *   • the wire must CO-EMIT prose alongside those calls (`coEmitsProseWithTools`) — a wire that answers
  *     `content: null` the moment tools ride (the local vLLM engine, measured 36/36) would trade the whole
  *     narrative for the passenger, and the passenger may never crash the vehicle. The contributor gates its own
@@ -1409,11 +1409,14 @@ async function runRecurseLoop(input: {
   for (;;) {
     // Sequential by design: each recursion depends on the previous depth's executed results.
     const contentStart = content.length;
-    const streamed: StreamedDepth = { text: "", reasoning: "", reasoningMs: null };
+    const streamed: StreamedDepth = { text: "", reasoning: "", reasoningMs: null, sentOn: null };
     const sent = history;
     const completedCalls = depth;
+    const onRouteChosen = (chosen: ChosenRoute): void => {
+      streamed.sentOn = chosen;
+    };
     const reduced = await orStopped(
-      () => reduceStream(args.runChatTurn({ ...input.request, history: sent }), args, streamed),
+      () => reduceStream(args.runChatTurn({ ...input.request, history: sent, onRouteChosen }), args, streamed),
       args.signal,
       () => ({ loop: withInFlight(totals(), streamed), inFlight: streamed, completedCalls }),
     );

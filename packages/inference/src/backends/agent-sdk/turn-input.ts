@@ -406,6 +406,7 @@ export function toAgentSdkChatRequest(input: ChatTurnInput): AgentSdkChatRequest
     connection: input.connection,
     params: input.params,
     onObservedResult: input.onObservedResult,
+    onRouteChosen: input.onRouteChosen,
     systemPrompt: input.systemPrompt,
     ...(input.posture !== undefined ? { posture: input.posture } : {}),
     ...(input.responseCache !== undefined ? { responseCache: input.responseCache } : {}),

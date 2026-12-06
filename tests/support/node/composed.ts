@@ -102,6 +102,7 @@ export {
   plantLeglessReplyCost,
   plantPreEstimatedFlagRetiredSpend,
   plantPreEstimatedShareRollups,
+  plantPreRouteUsageLegs,
   plantReasonlessUnpricedLeg,
   plantReasonlessUnpricedVariant,
 } from "./factories/legacy-usage.ts";

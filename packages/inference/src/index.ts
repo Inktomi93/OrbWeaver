@@ -52,6 +52,7 @@ export type {
   ChatToolOffer,
   ChatTurnInput,
   ChatTurnTools,
+  ChosenRoute,
   ClaudeRuntimeScope,
   EmbeddingExecution,
   ForcedToolRoundInput,
@@ -100,7 +101,6 @@ export { resolveCachePolicy } from "./plan/cache.ts";
 // `resolveCarryReasoning` is exported BESIDE the whole funnel because the chat engine needs exactly one of
 // its answers BEFORE the first wire call: the `conversation` rung materializes prior thinking at the
 // history-build seam, which runs upstream of `resolveChat`. One policy home, two readers (§8.8).
-export type { PrefillFit } from "./plan/compose.ts";
 export { prefillFitFor, presetAxesOf, structuredFitFor } from "./plan/compose.ts";
 export { resolveCarryReasoning } from "./plan/reasoning.ts";
 export { resolveChat } from "./plan/request.ts";
@@ -110,6 +110,7 @@ export { planStructuredFor } from "./plan/structured.ts";
 export {
   effectiveKnobReadings,
   isResolveRefusal,
+  localLightTargetOf,
   NoConnectionError,
   requiresHubModelId,
   resolveSideGenSampling,

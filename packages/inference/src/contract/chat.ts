@@ -338,10 +338,13 @@ export const AGENT_PROMPT_TAIL_JOINER = "\n\n";
 export const AGENT_CONTINUATION_PROMPT_STUB = "*The scene continues.*";
 
 /** The resolved attribution of one completed call, without credential or transport secrets. */
-type GenerationObservationSource = Pick<Resolved<"chat">, "ownerId" | "connectionId" | "providerId" | "model" | "wire">;
+type GenerationObservationSource = Pick<Resolved<"chat">, "ownerId" | "connectionId" | "providerId" | "model" | "route">;
 
 /** Awaited after provider completion, before result decoding or refusal. */
 export type GenerationObservationCallback = (result: ChatResult, source: GenerationObservationSource) => Promise<void>;
+
+/** The route a turn is sent on, with the facts the fold read through it (its price among them). */
+export type ChosenRoute = Pick<Resolved, "route" | "features">;
 
 /** A durable producer failed after paid completion; consumer fallback must not purchase another result. */
 export class GenerationObservationPersistenceError extends Error {
@@ -360,6 +363,9 @@ export interface ChatRequestBase {
    *  turn on with nothing given up. The turn still sends on its pin and names this route in a warning. */
   readonly routeOffer?: ChatApi | undefined;
   readonly onObservedResult?: GenerationObservationCallback | undefined;
+  /** Told the route the turn is sent on, once the selector chooses it and before the call dials: a call cut short has
+   *  no result to name its route, so the caller pricing it reads the route here. */
+  readonly onRouteChosen?: ((chosen: ChosenRoute) => void) | undefined;
   readonly attachmentQuality?: AttachmentQuality | undefined;
   /** A chat turn, or a buddy loop step on the buddy role. The executor funds the turn as the connection's own task, so
    *  a buddy step on a row without background consent runs nothing. */

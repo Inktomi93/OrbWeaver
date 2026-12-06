@@ -46,6 +46,7 @@ function toArrayWireChatRequest(input: ChatTurnInput, api: Exclude<ChatApi, "age
     ...(input.posture !== undefined ? { posture: input.posture } : {}),
     responseCache: input.responseCache,
     onObservedResult: input.onObservedResult,
+    onRouteChosen: input.onRouteChosen,
     attachmentQuality: input.attachmentQuality,
     systemPrompt: { static: input.systemPrompt.static, dynamic: input.systemPrompt.dynamic },
     history: input.history,

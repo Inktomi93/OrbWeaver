@@ -14,8 +14,12 @@ import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
 
 type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
 
-// A generation row of the caller's own, with or without tool calls and background work.
-async function generationRow(caller: Caller, options: { readonly tools: boolean; readonly allowBackground: boolean }): Promise<UserConnectionId> {
+// A generation row of the caller's own, with or without tool calls and background work; `uncarried` declares a route
+// that carries no offered tools beside a model that calls them.
+async function generationRow(
+  caller: Caller,
+  options: { readonly tools: boolean; readonly allowBackground: boolean; readonly uncarried?: boolean },
+): Promise<UserConnectionId> {
   const row = await caller.connection.create({
     providerId: "custom-openai",
     credentialId: null,
@@ -25,11 +29,23 @@ async function generationRow(caller: Caller, options: { readonly tools: boolean;
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 }, ...(options.tools ? { tools: { parallel: false } } : {}) },
-      features: { detectServer: false },
+      features: { detectServer: false, ...(options.uncarried === true ? { toolCarriage: "none" } : {}) },
     },
   });
   return row.id;
 }
+
+// The buddy's model calls are its tool loop, so a model that calls tools on a route that carries none cannot run one:
+// every buddy call refuses it by name before it dials.
+test("a buddy call on a model whose route carries no offered tools is refused by name", async () => {
+  await using root = await createServerHarness();
+  const member = await root.actor();
+  const caller = await root.internalCallerFor(member.id);
+  await caller.buddy.hatch({ grants: [], connectionId: await generationRow(caller, { tools: true, allowBackground: true }) });
+  const uncarried = await generationRow(caller, { tools: true, allowBackground: true, uncarried: true });
+  await caller.connection.setBinding({ task: BUDDY_TASK, connectionId: uncarried });
+  await expect(caller.buddy.chat({ text: "Hello." })).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.modelNoTools } });
+});
 
 test("the hatch offers the caller's own models that make tool calls, one that refuses background work included, and the hatch takes the one it offers", async () => {
   await using root = await createServerHarness();
