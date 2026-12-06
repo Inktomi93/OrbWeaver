@@ -12,7 +12,7 @@ const SWEPT_IDS =
   "gpt-4\\.1(-mini|-nano)?|gpt-4o(-mini)?|gpt-5(-mini|-nano)?|gpt-5\\.[125]|gpt-5\\.4(-mini|-nano)?|gpt-5\\.6-(luna|sol|terra)|gpt-6-(astra|luna|sol)|gpt-6\\.1-sol|o3(-mini)?|o4-mini";
 const SWEPT_DIRECT_IDS = `^(${SWEPT_IDS}|o1)$`;
 const SWEPT_OPENROUTER_IDS = `^openai/(${SWEPT_IDS})$`;
-const EXPLICIT_CACHE_IDS = "gpt-(5\\.6-(luna|sol|terra)|6-(astra|luna|sol)|6\\.1-sol|6\\.2-(astra|sol))";
+const EXPLICIT_CACHE_IDS = "gpt-(5\\.6-(luna|sol|terra)|6-(astra|luna|sol)|6\\.1-(sol|terra)|6\\.2-(astra|sol))";
 const IMPLICIT_CACHE_IDS =
   "gpt-4o(-mini)?|gpt-4\\.1(-mini|-nano)?|gpt-5(-mini|-nano|-codex)?|gpt-5\\.1(-codex|-codex-max|-codex-mini|-chat-latest)?|gpt-5\\.(2|4|5(-pro)?)|o1|o3(-mini)?|o4-mini";
 const NATIVE_IMPLICIT_CACHE_IDS = "gpt-4o(-mini)?|gpt-4\\.1(-mini|-nano)?|gpt-5(-mini|-nano)?|gpt-5\\.1(-chat-latest)?|gpt-5\\.(2|4|5)|o1|o3(-mini)?|o4-mini";
@@ -329,7 +329,7 @@ export const openaiRows = [
   },
   {
     match: {
-      model: "^(openai/)?gpt-(5\\.6-(sol|terra|luna)|6-(astra|sol|luna)|6\\.[12]-sol|6\\.2-astra)$",
+      model: "^(openai/)?gpt-(5\\.6-(sol|terra|luna)|6-(astra|sol|luna)|6\\.[12]-sol|6\\.1-terra|6\\.2-astra)$",
     },
     generation: {
       reasoning: {
@@ -341,7 +341,7 @@ export const openaiRows = [
     evidence: {
       tier: "curated",
       dated: "2026-12-03",
-      cite: "developers.openai.com/api/docs/models/{gpt-5.6-sol,gpt-5.6-terra,gpt-5.6-luna,gpt-6-sol,gpt-6-luna} 'reasoning.effort supports none, low, medium (default), high, xhigh, and max'; gpt-6-astra 'supports low, medium, high, xhigh, and max'; developers.openai.com/api/docs/guides/deployment-checklist (read 2026-12-03): GPT-6.2 Astra and GPT-6.2 Sol support low, medium, high, xhigh, and max, and neither supports none",
+      cite: "developers.openai.com/api/docs/models/{gpt-5.6-sol,gpt-5.6-terra,gpt-5.6-luna,gpt-6-sol,gpt-6-luna,gpt-6.1-terra} 'reasoning.effort supports none, low, medium (default), high, xhigh, and max'; gpt-6-astra 'supports low, medium, high, xhigh, and max'; developers.openai.com/api/docs/guides/deployment-checklist (read 2026-12-03): GPT-6.2 Astra and GPT-6.2 Sol support low, medium, high, xhigh, and max, and neither supports none",
     },
   },
   {
@@ -360,12 +360,12 @@ export const openaiRows = [
     },
   },
   {
-    match: { ids: ["gpt-6-sol", "gpt-6-luna"], provider: "openai", wire: "openai-compat", api: "chat-completions" },
+    match: { ids: ["gpt-6-sol", "gpt-6-luna", "gpt-6.1-terra"], provider: "openai", wire: "openai-compat", api: "chat-completions" },
     generation: { tools: { parallel: true, requiresReasoningOff: true } },
     evidence: {
       tier: "curated",
-      dated: "2026-10-05",
-      cite: "developers.openai.com/api/docs/models/{gpt-6-sol,gpt-6-luna}: Chat Completions supports function calling only with reasoning_effort set to none; this restriction does not describe OpenRouter's upstream Responses route",
+      dated: "2026-12-06",
+      cite: "developers.openai.com/api/docs/models/{gpt-6-sol,gpt-6-luna}: Chat Completions supports function calling only with reasoning_effort set to none; this restriction does not describe OpenRouter's upstream Responses route; gpt-6.1-terra measured 2026-12-06 (docs/law/openai-api-surface.md probe record): a Chat tool turn at effort low answers 400 param reasoning_effort, at none it calls the tool, and on Responses it calls the tool at low",
     },
   },
   {
@@ -520,7 +520,7 @@ export const openaiRows = [
   // cap. The older ids share one window between input and output and name no rule.
   {
     match: {
-      model: "^(openai/)?gpt-(6(\\.[12])?-(astra|sol|luna)|5\\.6-(sol|terra|luna)|5\\.5|5\\.4)$",
+      model: "^(openai/)?gpt-(6(\\.[12])?-(astra|sol|luna)|6\\.1-terra|5\\.6-(sol|terra|luna)|5\\.5|5\\.4)$",
     },
     derive: ["input-limit"],
     generation: {
@@ -534,7 +534,7 @@ export const openaiRows = [
     evidence: {
       tier: "curated",
       dated: "2026-12-03",
-      cite: "1,050,000 context window, 128,000 max output tokens: developers.openai.com/api/docs/models/{gpt-6-astra,gpt-6-sol,gpt-6-luna,gpt-6.1-sol,gpt-6.2-astra,gpt-6.2-sol,gpt-5.6-sol,gpt-5.6-terra,gpt-5.6-luna,gpt-5.5,gpt-5.4}, the 6.1 and 6.2 pages read 2026-12-03; input = window − max output per openai.com/index/introducing-gpt-5-for-developers ('a maximum of 272,000 input tokens and … 128,000 reasoning & output tokens, for a total context length of 400,000'), which yields 922,000 here; 922,000 stated as 'Maximum input tokens' for gpt-6-astra/sol/luna at learn.microsoft.com/en-us/azure/foundry/openai/how-to/reasoning and for gpt-6.1-sol/gpt-6.2-astra/gpt-6.2-sol at their developers.openai.com model pages",
+      cite: "1,050,000 context window, 128,000 max output tokens: developers.openai.com/api/docs/models/{gpt-6-astra,gpt-6-sol,gpt-6-luna,gpt-6.1-sol,gpt-6.2-astra,gpt-6.2-sol,gpt-6.1-terra,gpt-5.6-sol,gpt-5.6-terra,gpt-5.6-luna,gpt-5.5,gpt-5.4}, the 6.1 and 6.2 pages read 2026-12-03 and gpt-6.1-terra 2026-12-06; input = window − max output per openai.com/index/introducing-gpt-5-for-developers ('a maximum of 272,000 input tokens and … 128,000 reasoning & output tokens, for a total context length of 400,000'), which yields 922,000 here; 922,000 stated as 'Maximum input tokens' for gpt-6-astra/sol/luna at learn.microsoft.com/en-us/azure/foundry/openai/how-to/reasoning and for gpt-6.1-sol/gpt-6.2-astra/gpt-6.2-sol at their developers.openai.com model pages",
     },
   },
   {
@@ -615,7 +615,7 @@ export const openaiRows = [
   {
     match: {
       model:
-        "^(openai/)?(gpt-4\\.1(-mini|-nano)?|gpt-4o(-mini)?|gpt-5(-mini|-nano)?|gpt-5\\.[125]|gpt-5\\.4(-mini|-nano)?|gpt-5\\.6-(sol|terra|luna)|gpt-6-(astra|sol|luna)|gpt-6\\.1-sol|gpt-6\\.2-(astra|sol)|o1|o3|o4-mini)$",
+        "^(openai/)?(gpt-4\\.1(-mini|-nano)?|gpt-4o(-mini)?|gpt-5(-mini|-nano)?|gpt-5\\.[125]|gpt-5\\.4(-mini|-nano)?|gpt-5\\.6-(sol|terra|luna)|gpt-6-(astra|sol|luna)|gpt-6\\.1-(sol|terra)|gpt-6\\.2-(astra|sol)|o1|o3|o4-mini)$",
     },
     generation: {
       input: ["text", "image"],
@@ -623,7 +623,7 @@ export const openaiRows = [
     evidence: {
       tier: "curated",
       dated: "2026-12-05",
-      cite: "developers.openai.com/api/docs/models/{gpt-4.1,gpt-4.1-mini,gpt-4.1-nano,gpt-4o,gpt-4o-mini,gpt-5,gpt-5-mini,gpt-5-nano,gpt-5.1,gpt-5.2,gpt-5.4,gpt-5.4-mini,gpt-5.4-nano,gpt-5.5,gpt-5.6-sol,gpt-5.6-terra,gpt-5.6-luna,gpt-6-astra,gpt-6-sol,gpt-6-luna,gpt-6.1-sol,gpt-6.2-astra,gpt-6.2-sol,o1,o3,o4-mini} (read 2026-12-05): 'Input modalities: text, image'",
+      cite: "developers.openai.com/api/docs/models/{gpt-4.1,gpt-4.1-mini,gpt-4.1-nano,gpt-4o,gpt-4o-mini,gpt-5,gpt-5-mini,gpt-5-nano,gpt-5.1,gpt-5.2,gpt-5.4,gpt-5.4-mini,gpt-5.4-nano,gpt-5.5,gpt-5.6-sol,gpt-5.6-terra,gpt-5.6-luna,gpt-6-astra,gpt-6-sol,gpt-6-luna,gpt-6.1-sol,gpt-6.1-terra,gpt-6.2-astra,gpt-6.2-sol,o1,o3,o4-mini} (read 2026-12-05; gpt-6.1-terra 2026-12-06): 'Input modalities: text, image'",
     },
   },
   {
