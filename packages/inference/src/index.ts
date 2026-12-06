@@ -18,7 +18,7 @@ import type {
   TokenizeResult,
   UserConnection,
 } from "@orb/contracts/inference";
-import { agentSdkModelSchema, catalogReaderOf, connectionTasks, modelCatalogEntrySchema, providerWire } from "@orb/contracts/inference";
+import { agentSdkModelSchema, catalogReaderOf, connectionTasks, modelCatalogEntrySchema, OPENROUTER_PROVIDER_ID, providerWire } from "@orb/contracts/inference";
 import type { ModelId, UserConnectionId, UserCredentialId, UserId } from "@orb/kit/ids";
 import { z } from "zod";
 import { findModel } from "#identity";
@@ -151,7 +151,6 @@ export { resolveCachePolicy } from "./plan/cache.ts";
 // `resolveCarryReasoning` is exported BESIDE the whole funnel because the chat engine needs exactly one of
 // its answers BEFORE the first wire call: the `conversation` rung materializes prior thinking at the
 // history-build seam, which runs upstream of `resolveChat`. One policy home, two readers (§8.8).
-export type { PrefillFit } from "./plan/compose.ts";
 export { prefillFitFor, presetAxesOf, structuredFitFor } from "./plan/compose.ts";
 export { resolveCarryReasoning } from "./plan/reasoning.ts";
 export { resolveChat } from "./plan/request.ts";
@@ -161,6 +160,7 @@ export { planStructuredFor } from "./plan/structured.ts";
 export {
   effectiveKnobReadings,
   isResolveRefusal,
+  localLightTargetOf,
   NoConnectionError,
   requiresHubModelId,
   resolveSideGenSampling,
@@ -184,8 +184,6 @@ export { isStructuredTurnFailure, runStructuredTurn } from "./roles/structured-t
 const OPENROUTER_CATALOG_KEY = "catalog:openrouter";
 // What a caller that stops waiting on the daemon catalog is told.
 const AGENT_SDK_WARM_CANCELLED = "the Claude runtime model listing was cancelled";
-/** The provider row the keyless catalog read is keyed on, and the id its warn line names. */
-const OPENROUTER_PROVIDER_ID = "openrouter";
 
 /** The kind a row whose model no evidence describes is read as. */
 const DEFAULT_MODEL_KIND: ModelKind = "generation";

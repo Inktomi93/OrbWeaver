@@ -25,7 +25,7 @@ export { seedDefaultBackgrounds } from "./seed-default-backgrounds.ts";
 export { seedDefaultPreset } from "./seed-default-preset.ts";
 
 export { seedExamplePlugins } from "./seed-example-plugins-step.ts";
-export { createLocalLightUserSeed, seedBootAccounts, seedLocalLightOnBoot } from "./seed-local-light.ts";
+export { seedBootAccounts } from "./seed-local-light.ts";
 export { seedOwner } from "./seed-owner.ts";
 export { seedThemes } from "./seed-themes.ts";
 export { seedUserContent } from "./seed-user-content.ts";

@@ -19,7 +19,7 @@ import { z } from "zod";
 import type { ChatApi } from "./apis.ts";
 import type { SamplerKnob, SamplerStage } from "./capability/generation.ts";
 import { SAMPLER_KNOBS } from "./capability/generation.ts";
-import { tokenPricingSchema } from "./usage.ts";
+import { tokenPricingSchema } from "./pricing.ts";
 import { WIRE_SCHEMA_MODES } from "./wire-subset.ts";
 import { CATALOG_READERS, WIRE_ADDS_THINKING_BUDGET, WIRE_REQUIRES_OUTPUT_CAP } from "./wires.ts";
 
@@ -187,7 +187,6 @@ export type PrefillMode = (typeof PREFILL_MODES)[number];
  *  the row and still call a tool; `refused` = "continue this row" and "stop and emit a call" cannot end one turn, so the
  *  row rides unstamped and the tools win. */
 export const PREFILL_WITH_TOOLS = ["honored", "refused"] as const;
-export type PrefillWithTools = (typeof PREFILL_WITH_TOOLS)[number];
 
 /** Which request field carries a turn's reasoning on this route. `effort-word` = the effort word, the row's budget field
  *  and the template switches on an OpenAI-shaped body; `openrouter-block` = OpenRouter's nested `reasoning` block;
@@ -214,13 +213,11 @@ export type ParallelToolControl = (typeof PARALLEL_TOOL_CONTROLS)[number];
  *  `validated` = it rides and is checked against the full schema without a grammar (the agent-sdk `outputFormat`);
  *  `none` = the request has no native carrier. */
 export const STRUCTURED_CARRIERS = ["compiled", "validated", "none"] as const;
-export type StructuredCarrier = (typeof STRUCTURED_CARRIERS)[number];
 
 /** How a route carries the caller's tools: `array` = a `tools[]` array with a choice the caller controls;
  *  `mcp-server` = mounted as a server the runtime drives, which offers the tools but cannot be forced to call one (the
  *  agent-sdk); `none` = no tool rides. */
 export const TOOL_CARRIAGES = ["array", "mcp-server", "none"] as const;
-export type ToolCarriage = (typeof TOOL_CARRIAGES)[number];
 
 /** The vocabulary an image request is spelled in: `openai` = the OpenAI images and chat-modalities bodies; `openrouter`
  *  = OpenRouter's own spelling of both. */
@@ -277,23 +274,19 @@ export const ECHO_SPELLINGS: Readonly<Record<UpstreamEcho, { readonly key: strin
 /** How a server takes a complete-response replay: `openrouter-headers` = OpenRouter's `X-OpenRouter-Cache` request
  *  headers and their status headers on the reply. */
 export const RESPONSE_REPLAYS = ["openrouter-headers"] as const;
-export type ResponseReplay = (typeof RESPONSE_REPLAYS)[number];
 
 /** A server's error spellings the backend reads as a named refusal instead of the server's prose: `llama-cpp-jinja` =
  *  llama.cpp refusing `tools[]` on a server started without `--jinja`; `chat-template-roles` = a chat template that
  *  refuses a role order it was not written for. */
 export const ERROR_SPELLINGS = ["llama-cpp-jinja", "chat-template-roles"] as const;
-export type ErrorSpelling = (typeof ERROR_SPELLINGS)[number];
 
 /** The route that embeds an image: `vllm-messages` = vLLM's chat-shaped embeddings body, one `messages` array per
  *  input. */
 export const IMAGE_EMBED_APIS = ["vllm-messages"] as const;
-export type ImageEmbedApi = (typeof IMAGE_EMBED_APIS)[number];
 
 /** How a router takes an upstream preference on this route: `openrouter-provider` = OpenRouter's `provider` block
  *  (`order`, `allow_fallbacks`). */
 export const UPSTREAM_ROUTINGS = ["openrouter-provider"] as const;
-export type UpstreamRouting = (typeof UPSTREAM_ROUTINGS)[number];
 
 /** A server's native chat route, sent instead of `/v1/chat/completions` (D310). `ollama` = `POST /api/chat`,
  *  which takes `options.num_ctx` and the samplers the OpenAI route drops; `none` = `/v1`, the override that

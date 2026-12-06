@@ -338,7 +338,7 @@ export const AGENT_PROMPT_TAIL_JOINER = "\n\n";
 export const AGENT_CONTINUATION_PROMPT_STUB = "*The scene continues.*";
 
 /** The resolved attribution of one completed call, without credential or transport secrets. */
-type GenerationObservationSource = Pick<Resolved<"chat">, "ownerId" | "connectionId" | "providerId" | "model" | "wire">;
+type GenerationObservationSource = Pick<Resolved<"chat">, "ownerId" | "connectionId" | "providerId" | "model" | "route">;
 
 /** Awaited after provider completion, before result decoding or refusal. */
 export type GenerationObservationCallback = (result: ChatResult, source: GenerationObservationSource) => Promise<void>;

@@ -9,6 +9,7 @@ import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import type { ProseOverrides } from "@orb/contracts/prose";
 import { PROSE_SLOTS, resolveProseText } from "@orb/contracts/prose";
 import { createRegexScriptSchema } from "@orb/contracts/regex";
+import type { JsonValue } from "@orb/kit/json";
 import { DEFAULT_PERSONA_NAME } from "@orb/kit/persona";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -376,12 +377,10 @@ test("the game-state note is taught ABOVE a tail-prefill assistant, leaving the 
   expect(JSON.stringify(plainMessages.at(-1))).toContain(stateOpening);
 });
 
-// The other half of the prefill verdict: TOOLS suppress a tail prefill outright — "continue this row" and
-// "stop and emit a call" are incompatible instructions at one turn end, and the tools win (`honorsAssistantPrefill`,
-// the ST `hasAnyTools` shape). The authored row still rides, normalized to a plain message; the CONTINUATION
-// intent drops, and the author is told — the same no-silent-vanish ruling as `prefill_reasoning_dropped`.
-// Red-proof: lift the suppression notice out of the pipeline (`engine/pipeline.ts`, the
-// `prefillSuppressedByTools` block) and the folded room sends the codes list without it.
+// The other half of the prefill verdict: on a route whose `prefillWithTools` is `refused` (the OpenAI-shaped
+// default), TOOLS stand a tail prefill down — the route answers `prefillFitFor` with not-honored and the notice.
+// The authored row still rides, normalized to a plain message; the CONTINUATION intent drops, and the author is
+// told — the same no-silent-vanish ruling as `prefill_reasoning_dropped`.
 test("a folded turn that carries tools stands the tail prefill down and says so", async () => {
   // Folded mode: the terminal state tools ride the narrator request, which is the suppression condition.
   await using game = await turnRpgRoom([(): Response => turnRpgReply("The keeper nods.")]);
@@ -489,10 +488,92 @@ test("a folded turn that carries tools stands the tail prefill down and says so"
   }
 });
 
+// The stand-down is the route's answer, not a rule of its own: a custom row that declares its route honors a
+// prefill beside tools keeps the stamped continue row on a tool-carrying turn and raises no notice. Data alone
+// decides, so a custom connection reaches the honored arm with no code naming it.
+test("a folded turn on a route that declares a prefill honored beside tools keeps the continue row and says nothing", async () => {
+  await using game = await turnRpgRoom([(): Response => turnRpgReply("The keeper nods.")]);
+  const honoredRow = await game.root.services.connection.create({
+    principal: game.owner,
+    providerId: "custom-openai",
+    credentialId: null,
+    baseUrl: CORPUS_PROVIDER_ENDPOINT,
+    model: CORPUS_TEXT_MODEL,
+    declared: {
+      kind: "generation",
+      generation: {
+        input: ["text"],
+        context: { window: 32_000 },
+        tools: { parallel: true, silencesProse: false },
+        turns: { assistantPrefill: true, midConversationSystem: true, historySystemRows: true },
+      },
+      features: { detectServer: false, prefill: "prefix-flag", prefillWithTools: "honored" },
+    },
+  });
+  await game.caller.connection.setBinding({ task: "chat", connectionId: honoredRow.id });
+  await game.root.services.chat.setChatInjection({
+    principal: game.owner,
+    chatId: game.chatId,
+    position: "in_chat",
+    depth: 0,
+    role: "assistant",
+    content: "The keeper's hand stops halfway to the bell.",
+  });
+  const adjustments: string[] = [];
+  const unsubscribe = game.root.app.liveBuses.chat.subscribeAllChatEvents(({ event }) => {
+    if (event.type === "warning" && event.chatId === game.chatId && event.code === SETTINGS_ADJUSTED_CODE) {
+      adjustments.push(event.adjustment);
+    }
+  });
+  try {
+    const { bodies } = await wireOf(game, () => send(game));
+    await game.root.settleBackground();
+    // The tools rode this very request, so the honored stamp is not the toolless arm.
+    expect(Array.isArray(toolsOf(bodies[0]))).toBe(true);
+    expect(JSON.stringify(inputMessages(bodies[0]))).toContain('"prefix":true');
+  } finally {
+    unsubscribe();
+  }
+  expect(adjustments).not.toContain(WARNING_CODE.prefillSuppressedByTools);
+});
+
+// A model that calls tools is not a route that carries them: a custom row whose route declares no tool carriage
+// sends the folded turn with no tools array, though its model states a tool capability. The case above is the
+// positive control: the same folded room on a carrying route sends the array.
+test("a folded turn on a route that declares no tool carriage sends no tools, though the model calls them", async () => {
+  await using game = await turnRpgRoom([(): Response => turnRpgReply("The keeper nods.")]);
+  const uncarriedRow = await game.root.services.connection.create({
+    principal: game.owner,
+    providerId: "custom-openai",
+    credentialId: null,
+    baseUrl: CORPUS_PROVIDER_ENDPOINT,
+    model: CORPUS_TEXT_MODEL,
+    declared: {
+      kind: "generation",
+      generation: {
+        input: ["text"],
+        context: { window: 32_000 },
+        tools: { parallel: true, silencesProse: false },
+        turns: { assistantPrefill: true, midConversationSystem: true, historySystemRows: true },
+      },
+      features: { detectServer: false, toolCarriage: "none" },
+    },
+  });
+  await game.caller.connection.setBinding({ task: "chat", connectionId: uncarriedRow.id });
+  const { bodies } = await wireOf(game, () => send(game));
+  await game.root.settleBackground();
+  expect(toolsOf(bodies[0])).toBeUndefined();
+});
+
+/** The `tools` field of one provider request body, absent when the body states none. */
+function toolsOf(body: JsonValue | undefined): JsonValue | undefined {
+  return body !== null && typeof body === "object" && !Array.isArray(body) ? body["tools"] : undefined;
+}
+
 /** The tool declarations the act's newest provider request carried, one serialized declaration each. */
 async function declaredTools(h: ChatRoot, act: () => Promise<unknown>): Promise<readonly string[]> {
   const { newest: body } = await wireOf(h, act);
-  const tools = body !== null && typeof body === "object" && !Array.isArray(body) ? body["tools"] : undefined;
+  const tools = toolsOf(body);
   return Array.isArray(tools) ? tools.map((tool) => JSON.stringify(tool)) : [];
 }
 

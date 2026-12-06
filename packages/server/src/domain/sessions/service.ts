@@ -31,7 +31,8 @@ import { createValidate } from "./verbs/validate.ts";
 /** What the composition root needs: the db handle, the injected clock, and the raw `SESSION_SECRET` pepper
  *  (read DOWN from `foundation/env` at `entry/`; bound into the token hasher here). The per-user local-light
  *  seed is required on purpose: a composition root that forgets it mints accounts with no vector floor,
- *  silently. Build it with `createLocalLightUserSeed` at `entry/boot/seed-local-light.ts`. */
+ *  silently. Build it with `createLocalLightUserSeed` at `entry/boot/seed-local-light.ts`; boot's pre-compose owner
+ *  service is the one exception, seeded by the post-compose `seedBootAccounts` (`entry/boot/boot-owner.ts`). */
 interface SessionsServiceDeps extends Pick<SessionsContext, "rolePolicy" | "subjectIssuer" | "logger" | "audit" | "idSource" | "seedUserConnections"> {
   db: DatabaseHandle;
   now: Clock;

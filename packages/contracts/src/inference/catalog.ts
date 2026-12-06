@@ -6,7 +6,7 @@
 import { z } from "zod";
 import { effortLevelSchema } from "./capability/generation.ts";
 import { modelKindSchema } from "./kinds.ts";
-import { tokenPricingSchema } from "./usage.ts";
+import { tokenPricingSchema } from "./pricing.ts";
 
 // Strip mode: also reads stored rows; the wire parses a strict form (`strictTwin` or a `.strict()` view).
 const googleModelInfoSchema = z

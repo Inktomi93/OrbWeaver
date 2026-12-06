@@ -47,7 +47,8 @@ function retainedParent(parent: GenerationObservationParent, facts: readonly Gen
         and ${chatGenerationObservations.sourceVariantId} is ${parent.sourceVariantId}
         and ${chatGenerationObservations.model} = ${fact.leg.model}
         and ${chatGenerationObservations.provider} = ${fact.leg.provider}
-        and ${chatGenerationObservations.wire} = ${fact.leg.wire}
+        and ${chatGenerationObservations.route} is ${fact.leg.route === null ? null : JSON.stringify(fact.leg.route)}
+        and ${chatGenerationObservations.wire} is ${fact.leg.wire}
         and ${chatGenerationObservations.observedAt} = ${fact.leg.observedAt})`,
     ),
     facts.length === 0
@@ -363,7 +364,8 @@ export function createGenerationObservationSession(
           ...result.usage,
           model: source.model,
           provider: source.providerId,
-          wire: source.wire,
+          route: source.route,
+          wire: null,
           observedAt: ctx.now(),
           modelCalls: result.numTurns,
           durationApiMs: result.durationApiMs,

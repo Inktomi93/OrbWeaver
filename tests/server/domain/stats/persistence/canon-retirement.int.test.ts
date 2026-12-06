@@ -5,6 +5,7 @@
 // @subject packages/server/src/domain/stats/persistence/retire-canon.ts
 // @subject packages/server/src/domain/stats/persistence/rebuild-from-canon.ts
 // @subject packages/server/src/domain/stats/persistence/spend-ledger-portability.ts
+// @subject packages/server/src/domain/stats/substrate/rebuild-rollups.ts
 // @subject packages/server/src/domain/character/persistence/card.ts
 // @subject packages/server/src/domain/chat/verbs/chat-lifecycle.ts
 import type { CharacterDetail } from "@orb/contracts/character";
@@ -12,7 +13,7 @@ import { createCharacterSchema } from "@orb/contracts/character";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/identity";
 import type { ActivityBucket, CharacterStatsView, ModelStatRow, OwnerStatsView } from "@orb/contracts/stats";
 import { RETIRED_CANON_KIND } from "@orb/contracts/stats";
-import { dailyStats, modelStats, spendLedger } from "@orb/db";
+import { dailyStats, modelStats, ownerStats, spendLedger } from "@orb/db";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { ChatId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
@@ -24,6 +25,7 @@ import {
   plantPreEstimatedFlagRetiredSpend,
   restoreBundleTally,
   SIGNED_IN_ROUTE,
+  sdkRoom,
 } from "@orb/testkit/node/composed";
 import { and, eq } from "drizzle-orm";
 import { textRoom } from "../../chat/scenario-physical.ts";
@@ -335,4 +337,30 @@ test("restoring a library onto itself after a room delete adds no retired spend 
   const [live, rebuilt] = await liveThenRebuiltTwice(h, [staying]);
   expect(live).toEqual(before);
   expect(rebuilt).toEqual(before);
+});
+
+// A retired sample keeps the notional flag its leg carried: a paid turn on a route that runs as a child process is
+// notional, and deleting its room moves it into the ledger as notional, so the rebuild counts it where the live
+// rollup kept it.
+test("deleting a room whose paid turn ran on a child-process route keeps the notional sample on the live stats and on a rebuild", async () => {
+  await using fixture = await sdkRoom({ script: { text: "A retired notional reply.", failed: false, cost: 0.25 } });
+  const { h } = fixture;
+  // The owner view does not serve the notional count, so the rollup row is read where it is kept.
+  const notionalSamples = async (): Promise<number | undefined> =>
+    (await h.root.db.select({ notional: ownerStats.notionalCostSamples }).from(ownerStats).where(eq(ownerStats.ownerId, h.owner.userId)).get())?.notional;
+  const seeded = (await notionalSamples()) ?? 0;
+  h.root.clock.advance(STEP_MS);
+  expect((await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "Speak." })).aborted).toBe(false);
+  await h.root.settleBackground();
+  const paid = await notionalSamples();
+  // Positive control: the turn itself counted as notional before any retirement.
+  expect(paid).toBe(seeded + 1);
+
+  h.root.clock.advance(STEP_MS);
+  await h.root.services.chat.delete({ principal: h.owner, chatId: h.chatId });
+  expect(await retiredRows(h)).toBeGreaterThan(0);
+  expect(await notionalSamples()).toBe(paid);
+  h.root.clock.advance(STEP_MS);
+  await h.root.services.stats.reconcile(h.owner.userId);
+  expect(await notionalSamples()).toBe(paid);
 });
