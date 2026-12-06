@@ -38,11 +38,7 @@ export const UNSAFE_CAST_HOMES = homeReasons({
       "a brand-transparent transform (`WireReady`, packages/kit/src/json-schema/index.ts): the scrub rebuilds the caller's schema node by node and hands back the caller's own type without minting it; no factory fits, because the brand is phantom and a parse cannot carry it",
   },
   "packages/contracts/src/rpg/structured-round.ts": {
-    changes: `${MINT_RULING}: the structured round's wrapper is the one other \`WireReady\` producer (packages/kit/src/json-schema/index.ts). \`projectJsonSchema\` takes a zod schema, and each arm's arguments are a fragment of the already projected and per-call constrained extraction schema, whose enums a zod lift would drop; every node the wrapper adds pins \`additionalProperties: false\``,
-  },
-  "packages/ui/src/lib/live-token-resolver.ts": {
-    "globalThis as unknown":
-      "reads DOM globals through structural shims so the module compiles in the DOM-less node world; `globalThis` has no type in common with them in either world, and no factory reads the platform's global object typed",
+    changes: `${MINT_RULING}: the structured round's wrapper is the one other \`WireReady\` producer (packages/kit/src/json-schema/index.ts). \`projectJsonSchema\` takes a zod schema, and each arm's arguments are a fragment of the already projected and per-call constrained extraction schema, which carries nullable fields that \`liftJsonSchema\` refuses, so no zod lift can carry it back; every node the wrapper adds pins \`additionalProperties: false\``,
   },
   "packages/ui/src/markdown/reveal-plugin.ts": {
     tree: "unified hands the transformer an untyped hast tree; the local node type is the subset the walk reads",
@@ -399,17 +395,10 @@ function untypedReason({ checker, isBrand }: Judge, target: ts.Type): string | n
   return isPrimitiveTarget(target) ? UNTYPED_PRIMITIVE : null;
 }
 
-// An object literal built here, `{}` filled after the cast included, spells its own type, unless a spread or a property
-// value it holds is itself opaque: `{ ...JSON.parse(raw) }` carries the parse's blindness into the literal.
-function isSpelledLiteral(judge: Judge, expression: TSESTree.Expression, toTs: (node: TSESTree.Node) => ts.Node): boolean {
-  if (expression.type !== AST_NODE_TYPES.ObjectExpression) {
-    return false;
-  }
-  return expression.properties.every((member) => {
-    const value = member.type === AST_NODE_TYPES.SpreadElement ? member.argument : member.value;
-    return !isOpaque(judge.checker, judge.checker.getTypeAtLocation(toTs(value)));
-  });
-}
+// An empty `{}` built here and filled after the cast names nothing to read blind. Any other literal is judged by its own
+// type: a spread of an opaque value (`{ ...JSON.parse(raw) }`) or a computed key that opens an index signature makes it opaque.
+const isSpelledLiteral = (expression: TSESTree.Expression): boolean =>
+  expression.type === AST_NODE_TYPES.ObjectExpression && expression.properties.length === 0;
 
 // The arms a stand-in's cast names: each non-nullish member, an array by its element.
 function namedArms(checker: ts.TypeChecker, target: ts.Type): readonly ts.Type[] {
@@ -430,16 +419,71 @@ function isBareSignature(checker: ts.TypeChecker, arm: ts.Type): boolean {
   return (arm.getCallSignatures().length > 0 || arm.getConstructSignatures().length > 0) && checker.getPropertiesOfType(arm).length === 0;
 }
 
+// The type arguments of a generic reference (`Promise<ProbeView>`) or of an alias (`Readonly<ProbeView>`).
+function typeArguments(checker: ts.TypeChecker, type: ts.Type): readonly ts.Type[] {
+  // biome-ignore lint/suspicious/noBitwiseOperators: TypeScript TypeFlags and ObjectFlags are compiler-owned bitfields.
+  const reference = isObjectFlagged(type) && ((type as ts.ObjectType).objectFlags & ts.ObjectFlags.Reference) !== 0;
+  return [...(type.aliasTypeArguments ?? []), ...(reference ? checker.getTypeArguments(type as ts.TypeReference) : [])];
+}
+
+// A member another file's contract or row declares, reached through `extends`, an intersection, `Pick` or another mapped
+// type: the member keeps the declaration it was copied from.
+const copiedFromContractOrRow = (property: ts.Symbol, file: ts.SourceFile): boolean =>
+  (property.getDeclarations() ?? []).some((declaration) => {
+    const source = declaration.getSourceFile();
+    return source !== file && (CONTRACT_FILE.test(source.fileName) || source.fileName.includes(DB_FILE));
+  });
+
+// Whether a type a stand-in's cast names is, or wraps, another file's contract, a row or a brand: itself, an arm of its
+// union or intersection, its element, or, for a shape the asserting file declares, a member it copies from one, a
+// member's type, an index signature's value, or what its call and construct signatures take and return. A wrapper
+// declared here would otherwise pass the cast the wrapped type fails. A platform or library type ends the walk: it is the supplier's own. A contracts module's own
+// shapes are judged by `standInReason`.
+function wrapsForeign(judge: Judge, type: ts.Type, file: ts.SourceFile, seen = new Set<ts.Type>()): boolean {
+  const { checker, isBrand } = judge;
+  if (seen.has(type)) {
+    return false;
+  }
+  seen.add(type);
+  const local = declaredIn(type, file);
+  if (isBrand(type) || namesRow(type) || (!local && declaredInContract(checker, type))) {
+    return true;
+  }
+  const inner = (part: ts.Type): boolean => wrapsForeign(judge, part, file, seen);
+  if (type.isUnionOrIntersection()) {
+    return type.types.some(inner);
+  }
+  const element = checker.isArrayLikeType(type) ? checker.getIndexTypeOfType(type, ts.IndexKind.Number) : undefined;
+  if (element !== undefined) {
+    return inner(element);
+  }
+  const properties = checker.getPropertiesOfType(type);
+  if (typeArguments(checker, type).some(inner) || properties.some((property) => copiedFromContractOrRow(property, file))) {
+    return true;
+  }
+  if (!local) {
+    return false;
+  }
+  const signatures = [...type.getCallSignatures(), ...type.getConstructSignatures()];
+  const parameters = signatures.flatMap((signature) => signature.getParameters());
+  return (
+    properties.some((property) => inner(checker.getTypeOfSymbolAtLocation(property, file))) ||
+    checker.getIndexInfosOfType(type).some((info) => inner(info.type)) ||
+    signatures.some((signature) => inner(signature.getReturnType())) ||
+    parameters.some((parameter) => inner(checker.getTypeOfSymbolAtLocation(parameter, file)))
+  );
+}
+
 // What a stand-in's cast may name: a shape the asserting file declares for the platform's or the library's object.
 // Naming it is not blind, since the supplier's declaration is what the shim restates; naming anything declared
-// elsewhere (a contract, a row, an inferred schema type) is judged as any untyped value is, and a brand is never
-// handed over by a supplier outside the tree. In a contracts module or a `contract/` folder, where every local shape is
-// a wire shape, only a bare call or construct signature is a shim.
+// elsewhere (a contract, a row, an inferred schema type), or a local shape that wraps one, is judged as any untyped value
+// is, and a brand is never handed over by a supplier outside the tree. In a contracts module or a `contract/` folder,
+// where every local shape is a wire shape, only a bare call or construct signature is a shim.
 function standInReason(judge: Judge, target: ts.Type, file: ts.SourceFile): string | null {
   const { checker, isBrand } = judge;
   const arms = namedArms(checker, target);
   const shim = (arm: ts.Type): boolean => declaredIn(arm, file) && isBareSignature(checker, arm);
-  if (isBrand(target) || arms.some((arm) => isBrand(arm) || namesRow(arm) || (declaredInContract(checker, arm) && !shim(arm)))) {
+  if (isBrand(target) || arms.some((arm) => wrapsForeign(judge, arm, file))) {
     return UNTYPED_CAST;
   }
   const shims = arms.every((arm) => declaredIn(arm, file)) && (!CONTRACT_FILE.test(file.fileName) || arms.every(shim));
@@ -487,11 +531,13 @@ export function noUnsafeCastRule(homes: Readonly<Record<string, Readonly<Record<
       const platform = platformDeclared(program, checker);
       const scope: Judge = {
         checker,
+        // A brand beside `null` or `undefined` is still the brand: `raw as UserId | null` mints as `raw as UserId` does.
         isBrand: (type) => {
-          if (isUntyped(type) || isNever(type)) {
+          const present = checker.getNonNullableType(type);
+          if (isUntyped(present) || isNever(present)) {
             return false;
           }
-          return isPhantomBrand(program, checker, type) || (brand !== null && checker.isTypeAssignableTo(type, brand));
+          return isPhantomBrand(program, checker, present) || (brand !== null && checker.isTypeAssignableTo(present, brand));
         },
         mints: Object.hasOwn(mintHomes, filename),
       };
@@ -517,7 +563,7 @@ export function noUnsafeCastRule(homes: Readonly<Record<string, Readonly<Record<
         if (isStandIn(TS6_CAST_SYNTAX, toTs.get(expression), platform)) {
           return "stand-in";
         }
-        return isSpelledLiteral(scope, expression, (part) => toTs.get(part)) ? "spelled-literal" : "value";
+        return isSpelledLiteral(expression) ? "spelled-literal" : "value";
       };
       const judge = (node: TSESTree.TSAsExpression): void => {
         if (

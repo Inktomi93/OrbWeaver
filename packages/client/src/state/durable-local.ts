@@ -43,6 +43,7 @@
 // The raw-`localStorage` reads/writes below are the POINTER only — the reason this file is on
 // `orb/persistence-boundary`'s allowlist (`RAW_STORAGE_HOMES` in eslint.config.ts). Nothing else here touches browser storage directly.
 
+import { userIdSchema } from "@orb/contracts/identity";
 import type { UserId, VerifiedUserId } from "@orb/kit/ids";
 import { isStorageRefusal, onSessionMessage, postSessionMessage } from "#lib";
 import { ACTIVE_USER_KEY, durableLocalStorageKey } from "./durable-local-keys.ts";
@@ -118,7 +119,13 @@ let desiredUserId: VerifiedUserId | null = null;
 let adoptionUserId: UserId | null = readAdoptionHint();
 let bindTail: Promise<void> = Promise.resolve();
 
-/** The recorded boot hint, or null (no browser storage, never bound, or a non-string value). */
+// A pointer's stored text as the id it names, or null when no pointer is stored or its text is no id.
+function storedUserId(stored: string | null | undefined): UserId | null {
+  const parsed = userIdSchema.safeParse(stored);
+  return parsed.success ? parsed.data : null;
+}
+
+/** The recorded boot hint, or null (no browser storage, never bound, or a value that is no user id). */
 function readBootHint(): UserId | null {
   const storage = (globalThis as { localStorage?: Storage }).localStorage;
   if (storage === undefined) {
@@ -126,7 +133,7 @@ function readBootHint(): UserId | null {
   }
   // refused browser storage has no durable bytes to isolate; null selects the storage-less legacy namespace. Ends if the boot hint becomes authoritative.
   try {
-    return storage.getItem(ACTIVE_USER_KEY) as UserId | null;
+    return storedUserId(storage.getItem(ACTIVE_USER_KEY));
   } catch (error) {
     if (!isStorageRefusal(error)) {
       throw error;
@@ -154,7 +161,7 @@ function readAdoptionHint(): UserId | null {
   const storage = (globalThis as { localStorage?: Storage }).localStorage;
   // refused storage cannot hold legacy blobs or the pending pointer; module memory retains the owner for this page. Ends if storage refusal can coexist with readable durable blobs.
   try {
-    return storage?.getItem(PENDING_ADOPTION_KEY) as UserId | null;
+    return storedUserId(storage?.getItem(PENDING_ADOPTION_KEY));
   } catch (error) {
     if (!isStorageRefusal(error)) {
       throw error;
