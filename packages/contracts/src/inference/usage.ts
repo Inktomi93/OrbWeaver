@@ -416,12 +416,17 @@ function legWire(leg: { readonly route: RouteKey | null; readonly wire: Wire | n
   return leg.route?.wire ?? leg.wire;
 }
 
-/** Is the leg's cost notional, a price no invoice bills? A route whose backend runs as a child process is the
+/** Is a cost run over `wire` notional, a price no invoice bills? A wire whose backend runs as a child process is the
  *  subscription runtime, which prices a turn no invoice bills; a rollup counts it apart from metered cost. The one
- *  home of the rule every cost rollup reads. */
+ *  home of the rule every cost reader asks, through a leg or through a reply's sidecar. */
+export function isNotionalWire(wire: Wire): boolean {
+  return WIRE_DEFS[wire].runtime === "subprocess";
+}
+
+/** Is the leg's cost notional? {@link isNotionalWire} on the wire the leg ran over. */
 export function isNotionalLeg(leg: Pick<GenerationUsageLeg, "route" | "wire">): boolean {
   const wire = legWire(leg);
-  return wire !== null && WIRE_DEFS[wire].runtime === "subprocess";
+  return wire !== null && isNotionalWire(wire);
 }
 
 function countSum(rows: readonly GenerationUsage[], key: keyof TokenUsage): number | null {

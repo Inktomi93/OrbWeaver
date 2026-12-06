@@ -216,10 +216,10 @@ async function readCommittedView(ctx: EngineContext, messageId: MessageId): Prom
  * closed union sat in contracts with no importer, so the ephemeral cache-creation split, the warm-spare
  * receipt and OpenRouter's upstream charge were collected once per turn and dropped. This is the join.
  *
- * THE THIRD KEY is the vendor's per-generation `system_fingerprint` (`TurnEconomics.systemFingerprint`). It is a
- * top-level wire-named key rather than a `providerMetadata` arm because the arm union dispatches on a `provider`
- * literal and a bare string member would be no discriminant at all (`contracts/src/chat/messages.ts`). A turn
- * whose wire reported none writes no key.
+ * THE THIRD KEY is the vendor's per-generation `system_fingerprint` (`TurnEconomics.systemFingerprint`). It is one
+ * scalar, not a second sidecar: a top-level key rather than a field of a `providerMetadata` arm because every wire
+ * that reports one spells it the same (`VARIANT_METADATA_SYSTEM_FINGERPRINT_KEY` in `contracts/src/chat/messages.ts`).
+ * A turn whose wire reported none writes no key.
  *
  * THE REDACTION KEY marks a reply whose provider redacted its reasoning (`TurnEconomics.reasoningRedacted`), read back as
  * `MessageView.reasoningRedacted`.

@@ -18,6 +18,7 @@ const TSCONFIG = "packages/inference/tsconfig.json";
 const PLANNER = "packages/inference/src/plan/route-identity-probe.ts";
 const RESOLVER = "packages/inference/src/resolve/route-identity-probe.ts";
 const BACKEND = "packages/inference/src/backends/route-identity-probe.ts";
+const SERVER = "packages/server/src/domain/route-identity-probe.ts";
 const eslint = new ESLint({ flags: ["unstable_native_nodejs_ts_config"], cwd: ROOT });
 
 // The first config calculation loads the whole repo config; it must not bill to a test's timeout.
@@ -149,9 +150,43 @@ test("the backend scope branches on its own wire and api, but never on a dialect
   }
 });
 
-test("the rule is on for every planner, resolve and backend file, and off outside them", async () => {
+test("the server scope asks inference for route facts: no branch on a wire, api, dialect, provider or model", async () => {
+  for (const body of [
+    'export const f = (): boolean => route.wire === "agent-sdk";',
+    'export const f = (): boolean => route.api === "responses";',
+    'export const f = (): boolean => route.dialect === "openrouter";',
+    'export const f = (): boolean => route.provider === "deepseek";',
+    "export const f = (): boolean => route.provider === ANTHROPIC;",
+    'export const f = (): boolean => route.model === "deepseek-chat";',
+    'export function f(): number {\n  switch (route.wire) {\n    case "agent-sdk":\n      return 1;\n    default:\n      return 0;\n  }\n}',
+    "export const f = (): boolean => route.api !== null && apis.includes(route.api);",
+    'export const f = (): boolean => route.model.startsWith("claude-");',
+    'import { OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";\nexport const f = (): boolean => route.provider === OPENROUTER_PROVIDER_ID;',
+    'import type { CredentialView } from "@orb/contracts/credentials";\nimport { OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";\ndeclare const held: readonly CredentialView[];\nexport const f = (): boolean => held.some((c) => c.provider === OPENROUTER_PROVIDER_ID);',
+  ]) {
+    expect(await findings(SERVER, body), body).toBe(1);
+  }
+  for (const body of [
+    'export const f = (): boolean => route.prefill === "prefix-flag";',
+    "export const f = (): boolean => route.provider === other.provider;",
+    "export const f = (): boolean => route.api === null;",
+  ]) {
+    expect(await findings(SERVER, body), body).toBe(0);
+  }
+});
+
+test("a server file the allowance table names may branch on its one axis there, and on no other", async () => {
+  const seed = "packages/server/src/entry/boot/seed-credential.ts";
+  expect(await findings(seed, 'export const f = (): boolean => route.provider === "openrouter";')).toBe(0);
+  expect(await findings(seed, 'export const f = (): boolean => route.wire === "agent-sdk";')).toBe(1);
+  // Positive control: the same provider branch in a file the table does not name.
+  expect(await findings(SERVER, 'export const f = (): boolean => route.provider === "openrouter";')).toBe(1);
+});
+
+test("the rule is on for every planner, resolve, backend and server file, and off outside them", async () => {
   expect((await resolvedConfig(eslint, join(ROOT, PLANNER))).rules[RULE]).toEqual([2, { scope: "planner" }]);
   expect((await resolvedConfig(eslint, join(ROOT, RESOLVER))).rules[RULE]).toEqual([2, { scope: "resolver" }]);
   expect((await resolvedConfig(eslint, join(ROOT, "packages/inference/src/backends/openai-compat/chat.ts"))).rules[RULE]).toEqual([2, { scope: "backend" }]);
+  expect((await resolvedConfig(eslint, join(ROOT, "packages/server/src/domain/chat/engine/engine.ts"))).rules[RULE]).toEqual([2, { scope: "server" }]);
   expect((await resolvedConfig(eslint, join(ROOT, "packages/inference/src/roles/chat-rounds.ts"))).rules[RULE]).toBeUndefined();
 });
