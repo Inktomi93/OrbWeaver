@@ -21,15 +21,16 @@ export function createOwnedRelayLauncher(deps: RelayExecutionDeps): OwnedRelayLa
     }
   };
   return {
-    launch(origin, events): Promise<RelayProcess> {
+    launch(origin, events, launchSignal): Promise<RelayProcess> {
+      const signal = AbortSignal.any([abort.signal, launchSignal]);
       const operation = Promise.resolve().then(async (): Promise<RelayProcess> => {
-        abort.signal.throwIfAborted();
+        signal.throwIfAborted();
         if (deps.pin === null) {
           throw new Error("server harness: unscripted external relay execution");
         }
-        const binary = createCloudflaredBinary({ ...deps, pin: deps.pin, extractTgz: tarExtractor(deps.childEnv), signal: abort.signal });
+        const binary = createCloudflaredBinary({ ...deps, pin: deps.pin, extractTgz: tarExtractor(deps.childEnv), signal });
         const executable = await binary.ensure();
-        abort.signal.throwIfAborted();
+        signal.throwIfAborted();
         if (deps.spawn !== undefined) {
           const child = deps.spawn(executable, origin, events);
           legacyChildren.add(child);

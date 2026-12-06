@@ -38,15 +38,21 @@ function canReplace(store: SessionStore): store is ReplaceableSessionStore {
 
 /**
  * Best-effort INSERT: a `session_entries` write failure never takes down a chat turn (the in-memory
- *  cache is the correctness path; the row is an observability/reap-substrate optimization). */
-async function persistInsert(writer: SessionEntryWriter | undefined, log: InferenceLog, entry: Parameters<SessionEntryWriter["insert"]>[0]): Promise<void> {
+ *  cache is the correctness path; the row is an observability/reap-substrate optimization). Resolves to the
+ *  lineages the writer reaped, none on a failure. */
+async function persistInsert(
+  writer: SessionEntryWriter | undefined,
+  log: InferenceLog,
+  entry: Parameters<SessionEntryWriter["insert"]>[0],
+): Promise<readonly string[]> {
   if (writer === undefined) {
-    return;
+    return [];
   }
   try {
-    await writer.insert(entry);
+    return await writer.insert(entry);
   } catch (err) {
     log.warn({ err, op: "insert", sdkSessionId: entry.sdkSessionId }, "agent-sdk: session_entries persist failed (best-effort, cache unaffected)");
+    return [];
   }
 }
 
@@ -130,6 +136,15 @@ class InMemorySessionStore implements ReplaceableSessionStore {
   replace(key: SessionKey, entries: SessionStoreEntry[]): Promise<void> {
     this.entries.set(composite(key), [...entries]);
     this.touch(key);
+    return Promise.resolve();
+  }
+
+  // The SDK contract: deleting the main key drops every subkey of the session.
+  delete(key: SessionKey): Promise<void> {
+    for (const memberKey of this.lineages.get(key.sessionId) ?? []) {
+      this.entries.delete(memberKey);
+    }
+    this.lineages.delete(key.sessionId);
     return Promise.resolve();
   }
 }
@@ -252,11 +267,16 @@ export class SessionCache {
       if (rows.length === 0) {
         await this.store.append({ projectKey: INTERNAL_PROJECT_KEY, sessionId }, buildSeedFrames(turns, sessionId));
         this.byChatConnection.set(cacheKey, sessionId);
-        await persistInsert(this.writer, this.log, {
+        const reaped = await persistInsert(this.writer, this.log, {
           chatId,
           connectionId,
           sdkSessionId: sessionId,
         });
+        // A reaped lineage loses its frames with its row: a swipe back to it seeds afresh instead of re-adopting a
+        // lineage the writer no longer has a row to promote.
+        for (const reapedId of reaped) {
+          await this.store.delete?.({ projectKey: INTERNAL_PROJECT_KEY, sessionId: reapedId });
+        }
         return { sessionId, disposition: seededAs };
       }
       if (sessionMatchesSeed(rows, turns)) {
