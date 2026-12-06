@@ -5,6 +5,7 @@
 
 import type { MessageView } from "@orb/contracts/chat";
 import type { AppearanceSettings } from "@orb/contracts/settings";
+import { CopyButton } from "@orb/ui/copy-button";
 import { Row } from "@orb/ui/layout";
 import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
@@ -12,6 +13,7 @@ import { Fragment } from "react";
 import { cacheTokensLabel, markEstimate, timeLib } from "#lib";
 import { durationLabel, genDurationLabel } from "../lib/gen-duration.ts";
 import { costLabel, messageNumberLabel, modalitySplitLabel, readerStoppedReply } from "../lib/message-readout.ts";
+import { MESSAGE_RESPONSE_ID_COPY_SUBJECT, messageResponseIdLabel } from "../lib/message-readout-names.ts";
 import { MESSAGE_STOPPED_MARK, messageRateLimitLabel } from "../lib/transcript-copy.ts";
 
 export type MessageMetadataVisibility = Pick<
@@ -22,6 +24,8 @@ export type MessageMetadataVisibility = Pick<
 export interface MessageMetadataRowProps {
   readonly message: MessageView;
   readonly visibility: MessageMetadataVisibility;
+  /** The skin seats the message number beside the portrait, so the row leaves it out. */
+  readonly numberSeated?: boolean;
 }
 
 /** The message timestamp as quiet inline micro-mono text (D66 P5) — rendered beside the speaker name in
@@ -71,6 +75,20 @@ function numberDatum(message: MessageView, shown: boolean): readonly ReactElemen
   return number === null ? [] : [<Fragment key="id">{metadatum("message-metadata-id", number)}</Fragment>];
 }
 
+/** The provider's response id, the handle a vendor support ticket asks for, beside the message number and under the same toggle.
+ *  A reply the provider never answered (a greeting, a user line) has none. */
+function responseIdDatum(message: MessageView): readonly ReactElement[] {
+  const { generationId } = message;
+  if (generationId === null) {
+    return [];
+  }
+  return [
+    <CopyButton key="response-id" iconOnly={true} text={generationId} what={MESSAGE_RESPONSE_ID_COPY_SUBJECT} variant="ghost">
+      {metadatum("message-metadata-response-id", messageResponseIdLabel(generationId))}
+    </CopyButton>,
+  ];
+}
+
 /** Essential provenance like the cap receipt: a reply that drew a provider rate-limit warning says so, with the reset
  *  moment when the provider reported one, so a throttled connection explains itself where it happened. */
 function rateLimitDatum(message: MessageView): readonly ReactElement[] {
@@ -118,7 +136,7 @@ function costData(message: MessageView): readonly ReactElement[] {
 /** The opt-in per-message metadata row. Renders nothing when every gated datum is absent (a draft
  *  greeting row, or every toggle off) — never an empty `<Row>` shell. Timestamps are handled by
  *  `MessageTimestamp` in the name row, not here. */
-export function MessageMetadataRow({ message, visibility }: MessageMetadataRowProps): ReactElement | null {
+export function MessageMetadataRow({ message, visibility, numberSeated = false }: MessageMetadataRowProps): ReactElement | null {
   const items: ReactElement[] = [];
 
   // Essential provenance on every chat style, never gated by a metadata toggle: without it a reply cut mid-sentence reads as a failure.
@@ -142,7 +160,10 @@ export function MessageMetadataRow({ message, visibility }: MessageMetadataRowPr
   if (visibility.showTokenCount) {
     items.push(...tokenData(message));
   }
-  items.push(...numberDatum(message, visibility.showMessageId));
+  items.push(...numberDatum(message, visibility.showMessageId && !numberSeated));
+  if (visibility.showMessageId) {
+    items.push(...responseIdDatum(message));
+  }
   const genLabel = visibility.showGenerationTimer ? genDurationLabel(message.genStartedAt, message.genFinishedAt) : null;
   if (genLabel !== null) {
     items.push(<Fragment key="gen-duration">{metadatum("message-metadata-gen-duration", genLabel)}</Fragment>);

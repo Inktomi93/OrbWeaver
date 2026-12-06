@@ -16,7 +16,7 @@ import type { Rhythm } from "../lib/local-calendar-folds.ts";
 export function RhythmFigures({ rhythm }: { readonly rhythm: Rhythm }): ReactElement {
   const busiest = rhythm.busiestDay;
   return (
-    <Section heading={ANALYTICS_RHYTHM_HEADING}>
+    <Section level={2} heading={ANALYTICS_RHYTHM_HEADING}>
       <Stack gap="block">
         <Row gap="block" wrap={true}>
           <StatFigure label="Active days" value={formatCompact(rhythm.activeDays)} />

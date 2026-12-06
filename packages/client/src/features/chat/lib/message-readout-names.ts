@@ -28,3 +28,11 @@ export const UNPRICED_COST_LEAD = "Cost unknown:";
 export function modalityTokensLabel(modality: string, tokens: number): string {
   return `${modality} ${String(tokens)}`;
 }
+
+/** What the response id's copy control copies, as the tail of its name. */
+export const MESSAGE_RESPONSE_ID_COPY_SUBJECT = "the provider response id";
+
+/** The response id as the metadata row prints it. */
+export function messageResponseIdLabel(responseId: string): string {
+  return `Response ${responseId}`;
+}
