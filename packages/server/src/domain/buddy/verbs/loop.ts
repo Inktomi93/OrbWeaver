@@ -532,11 +532,11 @@ async function storeStep(
   const { step, view, generation, definitions, copy, result, usage, backendCalls, request: input } = written;
   const calls = result.toolCalls ?? [];
   // The turn the runner sends, resolved through the ONE projection in front of every backend: `toChatRequest` is what
-  // `runChatTurn` applies, so the record reads the same `params`, `posture` and `wire` the backend does. A field that
+  // `runChatTurn` applies, so the record reads the same `params`, `posture` and route the backend does. A field that
   // projection starts carrying reaches both sides or neither; it cannot leave the record behind.
   const request = toChatRequest(input);
   const read = generationReadOf(turn.resolved);
-  const resolved = resolveChat(request.params, read, { posture: request.posture, wire: request.connection.wire });
+  const resolved = resolveChat(request.params, read, { posture: request.posture, route: request.connection });
   turn.ctx.recordTrace({
     kind: "step",
     step,

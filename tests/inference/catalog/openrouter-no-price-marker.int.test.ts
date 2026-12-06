@@ -86,8 +86,8 @@ test("a row stating -1 reads as unpriced and is named on the warn line, and a pr
   if (!("complete" in catalog)) {
     throw new Error(`the catalog answered part of its lists: ${catalog.reason}`);
   }
-  expect(catalog.complete.find((entry) => entry.id === AUTO)).toMatchObject({ promptPrice: null, completionPrice: null });
-  expect(catalog.complete.find((entry) => entry.id === PRICED)).toMatchObject({ promptPrice: 0.000_001, completionPrice: 0.000_002 });
+  expect(catalog.complete.find((entry) => entry.id === AUTO)).not.toHaveProperty("pricing");
+  expect(catalog.complete.find((entry) => entry.id === PRICED)?.pricing).toEqual({ inputPerMTok: expect.closeTo(1, 9), outputPerMTok: expect.closeTo(2, 9) });
   expect(warnings).toEqual([
     expect.stringMatching(
       /^inference: OpenRouter models: 1 rows state a negative price, the router's no-price marker, so they read as unpriced — openrouter\/auto$/u,
@@ -116,10 +116,7 @@ test("a stored snapshot carrying a negative price is refused and the list is fet
     ...AUTO_ROW,
     name: AUTO,
     contextLength: null,
-    promptPrice: -1,
-    completionPrice: -1,
-    cacheReadPrice: null,
-    cacheWritePrice: null,
+    pricing: { inputPerMTok: -1, outputPerMTok: -1 },
     inputModalities: ["text"],
     supportedParameters: [],
   };

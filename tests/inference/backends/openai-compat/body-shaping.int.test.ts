@@ -4,7 +4,6 @@
 import { toolCallIdSchema } from "@orb/contracts/chat";
 import type { EndpointFeatures, OwnServerFeature, ProviderId, ResolvedWarning } from "@orb/contracts/inference";
 import {
-  connectionExtrasSchema,
   DEFAULT_ATTACHMENT_QUALITY,
   declaredCapabilitySchema,
   isBeltOwnedBodyKey,
@@ -183,7 +182,7 @@ test("the OpenRouter transport passes every extras key through, as a compatible 
 });
 
 test("a prototype-pollution key in the connection's body never lands on the wire, at any depth", async () => {
-  const poisoned = connectionExtrasSchema.parse(JSON.parse('{"__proto__": {"polluted": true}, "nested": {"constructor": {"prototype": {"x": 1}}, "ok": 1}}'));
+  const poisoned = jsonObjectSchema.parse(JSON.parse('{"__proto__": {"polluted": true}, "nested": {"constructor": {"prototype": {"x": 1}}, "ok": 1}}'));
   const sent = await send({ capability: NO_THINKING_SWITCH, extras: poisoned });
 
   const nested = sent.body["nested"];
@@ -916,7 +915,10 @@ test("on stock vLLM a banned phrase rides bad_words only when vLLM also bans it 
 // connection, not of the phrase, and the one cause whose fix is not rewording.
 test("a banned phrase on a row with no tokenize endpoint drops whole with the tokenizer as its cause, never the server's rule", async () => {
   const unchecked = await send(
-    { capability: generationCapability({ sampling: { bannedStrings: true } }), declaredFeatures: { detectServer: false, bannedStrings: "vllm-bad-words" } },
+    {
+      capability: generationCapability({ sampling: { bannedStrings: true } }),
+      declaredFeatures: { detectServer: false, bannedStringsSpelling: "vllm-bad-words" },
+    },
     { params: { bannedStrings: ["her spine"] } },
   );
   expect(unchecked.body).not.toHaveProperty("bad_words");
@@ -952,7 +954,10 @@ test("on stock vLLM every phrase vLLM also bans mid-sentence rides bad_words, an
 // A `list` row, which a row names no other spelling for, takes the phrases whole under its own key: nothing to tokenize.
 test("a row that spells the phrase ban as a list sends every phrase whole and asks its server to tokenize nothing", async () => {
   const phrases = ["her spine", "waving"];
-  for (const declaredFeatures of [{ detectServer: false }, { detectServer: false, bannedStrings: "list" }] as const satisfies readonly EndpointFeatures[]) {
+  for (const declaredFeatures of [
+    { detectServer: false },
+    { detectServer: false, bannedStringsSpelling: "list" },
+  ] as const satisfies readonly EndpointFeatures[]) {
     const tokenized: string[] = [];
     const sent = await send(
       { capability: generationCapability({ sampling: { bannedStrings: true } }), declaredFeatures },
@@ -1053,25 +1058,24 @@ test("a metered row's turn names only the own-server features its connection dec
   expect(ownServerNotices(undeclared.events)).toEqual([]);
 });
 
-test("a turn carrying a strict tool rides the row's beta route; without a beta path the same strict body rides the base", async () => {
+test("a structured tool is stamped strict only on a route that states strict tools: DeepSeek's plain chat route sends it unstrict", async () => {
   const deepseek = providerIdSchema.parse("deepseek");
-  // The DeepSeek capability shape: no `response_format` json_schema carrier, no forced choices — the
-  // structured plan must ride an offered tool, and `strictJson: default-on` stamps it strict.
+  // No `response_format` json_schema carrier and no forced choices: the structured plan rides an offered tool.
   const capability = generationCapability({
     output: { maxTokens: { min: 1, max: 8192 }, structured: [], modalities: ["text"] },
     tools: { parallel: true, requiredChoice: false, namedChoice: false, noneChoice: true, parallelControl: false },
   });
   const format: ResponseFormat = { name: "report", schema: projectJsonSchema(z.object({ mood: z.string() })) };
 
-  const beta = await send({ providerId: deepseek, capability }, { responseFormat: format });
-  expect(beta.url).toContain("/beta/v1/chat/completions");
-  expect(beta.body).not.toHaveProperty("response_format");
-  expect(wireTool(beta.body, 0)).toMatchObject({ name: "report", strict: true });
+  // DeepSeek documents strict tools on `/beta` alone, so its plain route, which a structured turn rides first, sends none.
+  const plain = await send({ providerId: deepseek, capability }, { responseFormat: format });
+  expect(plain.url).not.toContain("/beta");
+  expect(plain.body).not.toHaveProperty("response_format");
+  expect(wireTool(plain.body, 0)).toMatchObject({ name: "report" });
+  expect(wireTool(plain.body, 0)).not.toMatchObject({ strict: true });
 
-  // Control: the same plan on a row with the same features and no `betaChatPath` sends the strict tool to
-  // the base URL — the hop is the row's declared path, not a provider reflex.
-  const base = await send({ capability, declaredFeatures: { structuredMode: "strict-compatible", strictJson: "default-on" } }, { responseFormat: format });
-  expect(base.url).not.toContain("/beta");
-  expect(base.url).toContain("/v1/chat/completions");
-  expect(wireTool(base.body, 0)).toMatchObject({ strict: true });
+  // Control: a second server on the same api whose route states strict tools stamps the same tool strict.
+  const strict = await send({ capability, declaredFeatures: { structuredMode: "strict-compatible", strictJson: "default-on" } }, { responseFormat: format });
+  expect(strict.url).toContain("/v1/chat/completions");
+  expect(wireTool(strict.body, 0)).toMatchObject({ strict: true });
 });

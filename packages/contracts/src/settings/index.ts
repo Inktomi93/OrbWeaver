@@ -249,7 +249,6 @@ const MAX_DATABANK_BYTES_CEIL = DATABANK_UPLOAD_MAX_BYTES;
 /** The schema bound AND the born-in-DB default, deliberately the same constant: 0 = "use the turn's own
  *  computed minimum" is both the shallowest meaningful value and the shipped behavior, byte-identical. */
 export const PROMPT_CACHE_MIN_DEPTH_FLOOR = 0;
-export const PROMPT_CACHE_MIN_DEPTH_CEIL = PROMPT_CACHE_DEPTH_CEIL;
 
 // Every field `.nullable()` AS WELL AS `.optional().catch(undefined)`: null is the CLEAR sentinel.
 const appSettingsShape = {
@@ -295,7 +294,7 @@ const appSettingsShape = {
   ipCertificate: ipCertificateSettingSchema.nullable().optional().catch(undefined),
   // The Anthropic prompt-cache breakpoint depth FLOOR (role switches from the end) — see above. Bounded at
   // parse: an out-of-range value drops to the floor rather than pushing a breakpoint past the lookback.
-  promptCacheMinDepth: z.int().min(PROMPT_CACHE_MIN_DEPTH_FLOOR).max(PROMPT_CACHE_MIN_DEPTH_CEIL).nullable().optional().catch(undefined),
+  promptCacheMinDepth: z.int().min(PROMPT_CACHE_MIN_DEPTH_FLOOR).max(PROMPT_CACHE_DEPTH_CEIL).nullable().optional().catch(undefined),
 };
 
 export const appSettingsSchema = z.object(appSettingsShape).strip();

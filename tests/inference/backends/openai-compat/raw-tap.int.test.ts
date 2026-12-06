@@ -215,7 +215,7 @@ test.for(CHAT_DIALECTS)("%s: a delta key no table names is witnessed by key and 
   const turn = resolved(await scriptedTurn({ api: "chat-completions", providerId }, sse), "unknown delta key");
   expect(turn.reply, "the answer the SDK did read survives the unread key").toBe("Hello there.");
   expect(turn.finishReason).toBe("stop");
-  expect(witnessesOf(turn.events)).toMatchObject([{ key: FUTURE_KEY, route: `${providerId} chat-completions` }]);
+  expect(witnessesOf(turn.events)).toMatchObject([{ key: FUTURE_KEY, route: { provider: providerId, api: "chat-completions" } }]);
 
   // Positive control: the same tape without the key carries no witness, so the warning above is that key.
   const clean = resolved(
@@ -261,7 +261,7 @@ test("a delta key one dialect's SDK reads and the other strips is witnessed only
   const sse = chatCompletionsSse([{ role: "assistant", content: "Cited.", annotations }]);
   const compat = resolved(await scriptedTurn({ api: "chat-completions", providerId: COMPATIBLE }, sse), "annotations on openai-compatible");
   expect(compat.reply).toBe("Cited.");
-  expect(witnessesOf(compat.events)).toMatchObject([{ key: "annotations", route: `${COMPATIBLE} chat-completions` }]);
+  expect(witnessesOf(compat.events)).toMatchObject([{ key: "annotations", route: { provider: COMPATIBLE, api: "chat-completions" } }]);
   // Positive controls: the same bytes on the OpenAI row and on OpenRouter, whose SDKs model the key, carry no witness.
   for (const providerId of [OPENAI, OPENROUTER]) {
     const routed = resolved(await scriptedTurn({ api: "chat-completions", providerId }, sse), `annotations on ${providerId}`);
@@ -286,7 +286,7 @@ test("an output item type outside the /responses item table is witnessed by type
   const turn = resolved(await scriptedTurn({ api: "responses" }, sse), "unknown output item");
   expect(turn.reply, "the answer the SDK did read survives the unread item").toBe("391");
   // Added and done both carry the type; it is witnessed once.
-  expect(witnessesOf(turn.events)).toMatchObject([{ key: FUTURE_ITEM, route: "deepseek responses" }]);
+  expect(witnessesOf(turn.events)).toMatchObject([{ key: FUTURE_ITEM, route: { provider: "deepseek", api: "responses" } }]);
 
   // Positive control: the same tape with only modelled item types carries no witness.
   const folded = resolved(await scriptedTurn({ api: "responses" }, responsesSse(MESSAGE_FRAMES)), "modelled items");

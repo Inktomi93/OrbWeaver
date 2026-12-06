@@ -10,9 +10,8 @@
 // the descriptor axes; this client model owns only the dial's display copy.
 
 import type { EffortLevel, GenerationCapability, Range, SamplerStage, Verbosity } from "@orb/contracts/inference";
-import { statesKnob } from "@orb/contracts/inference";
 import type { Quality } from "@orb/contracts/preset";
-import { QUALITY_LEVELS } from "@orb/contracts/preset";
+import { QUALITY_LEVELS, statesKnob } from "@orb/contracts/preset";
 import type { SelectItems } from "@orb/ui/select/items";
 import type { SamplingKnobSpec } from "./sampling-knob-catalog.ts";
 import { SAMPLING_KNOB_CATALOG, SAMPLING_KNOBS } from "./sampling-knob-catalog.ts";

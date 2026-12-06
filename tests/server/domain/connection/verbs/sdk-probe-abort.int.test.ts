@@ -16,6 +16,27 @@ const CANCELLED = { kind: "aborted" } as const;
 const CHILD_ENDS_WITHIN_MS = 8000;
 // Past the close's grace: a child the first abort had ended would have exited by then.
 const PAST_CLOSE_GRACE_MS = 4000;
+// A probe ends on its caller's abort at once. One that still waits, as on a warm no abort reaches, fails here by
+// assertion instead of by the test's own timeout.
+const ABORT_ENDS_PROBE_WITHIN_MS = 5000;
+const STILL_WAITING = "the probe still waits after its caller aborted";
+
+/** A read of whether `pending` has settled, for a bounded poll. */
+function settledRead(pending: Promise<unknown>): () => boolean {
+  let settled = false;
+  const settle = (): void => {
+    settled = true;
+  };
+  void pending.then(settle, settle);
+  return () => settled;
+}
+
+/** Abort `caller` and wait, within the bound, for `pending` to settle. */
+async function abortEnds(caller: AbortController, pending: Promise<unknown>): Promise<void> {
+  const settled = settledRead(pending);
+  caller.abort();
+  await expect.poll(settled, { timeout: ABORT_ENDS_PROBE_WITHIN_MS, message: STILL_WAITING }).toBe(true);
+}
 
 test("an abort while the model listing waits on the catalog ends the listing as cancelled", { tags: "slow" }, async () => {
   await using held = await heldRootFor(SDK_WIRE_HOLDS.catalog);
@@ -28,7 +49,7 @@ test("an abort while the model listing waits on the catalog ends the listing as 
   const child = await holding;
   // Positive control: the child is alive and holding when the caller aborts.
   expect(hasExited(child)).toBe(false);
-  caller.abort();
+  await abortEnds(caller, listing);
   await expect(listing).rejects.toBeInstanceOf(ProviderError);
   await expect(listing).rejects.toMatchObject(CANCELLED);
   // The held child ends with the abort, before the root is disposed.
@@ -38,7 +59,7 @@ test("an abort while the model listing waits on the catalog ends the listing as 
   const relisting = root.services.connection.catalogModels({ signal: again.signal, principal, connectionId: connection.connectionId });
   await expect.poll(() => held.spawned()).toBe(before + 1);
   await expect.poll(() => hasExited(child), { timeout: CHILD_ENDS_WITHIN_MS }).toBe(true);
-  again.abort();
+  await abortEnds(again, relisting);
   await expect(relisting).rejects.toMatchObject(CANCELLED);
 });
 
@@ -68,7 +89,7 @@ test("an abort while the verify turn is held ends the verify as cancelled", { ta
   const child = await holding;
   // Positive control: the child is alive and holding when the caller aborts.
   expect(hasExited(child)).toBe(false);
-  caller.abort();
+  await abortEnds(caller, verified);
   await expect(verified).rejects.toBeInstanceOf(ProviderError);
   await expect(verified).rejects.toMatchObject(CANCELLED);
   // The held child ends with the abort, before the root is disposed.
@@ -86,7 +107,7 @@ test("an abort while the verify waits on a held catalog warm ends the verify as 
   const child = await holding;
   // Positive control: the child is alive and holding when the caller aborts.
   expect(hasExited(child)).toBe(false);
-  caller.abort();
+  await abortEnds(caller, verified);
   await expect(verified).rejects.toBeInstanceOf(ProviderError);
   await expect(verified).rejects.toMatchObject(CANCELLED);
   // The held child ends with the abort, before the root is disposed.
@@ -108,13 +129,13 @@ test("one listing's abort leaves the shared catalog warm running for the other, 
   // Both listings wait on one spawn.
   expect(held.spawned()).toBe(before + 1);
 
-  leaving.abort();
+  await abortEnds(leaving, left);
   await expect(left).rejects.toMatchObject(CANCELLED);
   await setTimeout(PAST_CLOSE_GRACE_MS);
   // The other listing still waits on this child, so it runs on.
   expect(hasExited(child)).toBe(false);
 
-  staying.abort();
+  await abortEnds(staying, stayed);
   await expect(stayed).rejects.toMatchObject(CANCELLED);
   await expect.poll(() => hasExited(child), { timeout: CHILD_ENDS_WITHIN_MS }).toBe(true);
 });

@@ -1,7 +1,7 @@
 // Connection authoring values and validation; saved keys are metadata-only choices, while pasted secrets are minted before the connection.
 
 import type { ProviderAuth, ProviderDef, ProviderId, Wire } from "@orb/contracts/inference";
-import { CONNECTION_OP_CODES, LOCAL_LIGHT_SEED_ROWS, providerDialect, providerDisplayLabel, providerWire } from "@orb/contracts/inference";
+import { CONNECTION_OP_CODES, catalogReaderOf, LOCAL_LIGHT_SEED_ROWS, providerDialect, providerDisplayLabel, providerWire } from "@orb/contracts/inference";
 import type { RefusalReason } from "@orb/contracts/refusal";
 import { isLoopbackHost } from "@orb/kit/allowed-hosts";
 import type { UserCredentialId } from "@orb/kit/ids";
@@ -118,11 +118,11 @@ export const KEY_STORAGE_OFF_COPY = {
 } as const;
 
 /** Whether the provider's list is read the moment it is picked, because the read needs nothing from the user: a
- *  built-in catalog is closed, and the OpenRouter dialect's catalog is public (the dial ignores the key,
+ *  built-in catalog is closed, and the OpenRouter catalog reader's list is public (the dial ignores the key,
  *  `packages/inference/src/catalog/listing.ts`). Such a list never depends on a key, so a pasted key is not a
  *  second read. */
 export function listsOnPick(provider: ProviderDef): boolean {
-  return provider.catalog === "builtin" || providerDialect(provider) === "openrouter";
+  return provider.catalog === "builtin" || catalogReaderOf(provider) === "openrouter";
 }
 
 /** Whether the dialog lists this draft's models under what the user supplies: an endpoint under its URL, on

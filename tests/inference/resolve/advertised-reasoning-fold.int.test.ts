@@ -3,7 +3,7 @@
 // A curated budget-mode model on that route keeps its thinking budget control; a model with no curated mode keeps
 // the catalog's effort picker.
 import type { GenerationCapability } from "@orb/contracts/inference";
-import { statesKnob } from "@orb/contracts/inference";
+import { statesKnob } from "@orb/contracts/preset";
 import { expect, test } from "@orb/testkit/node";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 

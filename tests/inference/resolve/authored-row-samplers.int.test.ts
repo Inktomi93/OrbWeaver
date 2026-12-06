@@ -35,7 +35,7 @@ function samplingSource(resolved: Resolved<"chat">): string | undefined {
 
 /** The cite the curated tier states for a plain model on `provider`'s chat-completions route. */
 function curatedCite(provider: ProviderId): string | undefined {
-  const route: RouteKey = { provider, wire: "openai-compat", api: "chat-completions", nativeChat: null, samplerEnvelope: null };
+  const route: RouteKey = { provider, wire: "openai-compat", api: "chat-completions", path: null, nativeChat: null, samplerEnvelope: null };
   return curatedRows({ model: modelIdSchema.parse(PLAIN_MODEL), route }).findLast((row) => row.generation?.sampling !== undefined)?.evidence?.cite;
 }
 

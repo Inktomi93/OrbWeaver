@@ -24,14 +24,14 @@ test("a listed row comes back as its own row type", () => {
   expectTypeOf(findModel(rows, "gpt-4o")).toEqualTypeOf<(typeof rows)[number] | undefined>();
 });
 
-test("the route key is a record of its five members, never a joined string", () => {
-  expectTypeOf<keyof RouteKey>().toEqualTypeOf<"provider" | "wire" | "api" | "nativeChat" | "samplerEnvelope">();
+test("the route key is a record of its members, never a joined string", () => {
+  expectTypeOf<keyof RouteKey>().toEqualTypeOf<"provider" | "wire" | "api" | "path" | "nativeChat" | "samplerEnvelope">();
   expectTypeOf<string>().not.toExtend<RouteKey>();
   // @ts-expect-error a concatenated route string is not a route key
   const joined: RouteKey = "openai|openai-compat|responses";
   // @ts-expect-error every member is stated, `null` where the route states none
   const partial: RouteKey = { provider, wire: "openai-compat", api: "responses" };
-  const full: RouteKey = { provider, wire: "openai-compat", api: "responses", nativeChat: null, samplerEnvelope: null };
+  const full: RouteKey = { provider, wire: "openai-compat", api: "responses", path: null, nativeChat: null, samplerEnvelope: null };
   expectTypeOf([joined, partial, full]).toBeArray();
 });
 

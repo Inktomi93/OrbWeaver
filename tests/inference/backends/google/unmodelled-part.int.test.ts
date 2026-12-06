@@ -20,7 +20,7 @@ test("a candidate part carrying none of the modelled keys is witnessed by its ke
   expect(rejection).toBeUndefined();
   expect(turn?.reply, "the answer the SDK did read survives the unread part").toBe("Half.");
   expect(turn?.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.unmodelledWireField)).toMatchObject([
-    { key: "futureContentKind", route: "google google-generative-ai" },
+    { key: "futureContentKind", route: { provider: "google", api: "google-generative-ai" } },
   ]);
 });
 

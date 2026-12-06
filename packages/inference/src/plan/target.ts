@@ -1,54 +1,18 @@
 // What one connection can carry for a structured request: its grammar vocabulary, the ceilings its vendor
-// enforces and the vehicles its wire and capability offer. Read only from the folded capability and features.
+// enforces and the vehicles its route and capability offer. Read only from the folded capability and the route's
+// features, so two servers on one wire that state different carriers each get their own target.
 
-import type { StructuredVehicle, Wire } from "@orb/contracts/inference";
-import {
-  acceptsNamedToolChoice,
-  acceptsNoneToolChoice,
-  acceptsRequiredToolChoice,
-  effectiveStructuredLimits,
-  WIRE_STRUCTURED_MODE_DEFAULT,
-} from "@orb/contracts/inference";
+import type { StructuredVehicle } from "@orb/contracts/inference";
+import { acceptsNamedToolChoice, acceptsNoneToolChoice, acceptsRequiredToolChoice, effectiveStructuredLimits } from "@orb/contracts/inference";
 import type { Resolved } from "../contract/resolved.ts";
 import type { StructuredTarget } from "../contract/structured.ts";
 
-/** Wires whose request has a native schema carrier (`response_format`, `output_config.format`,
- *  `responseJsonSchema`, the agent-sdk `outputFormat`). A mapped Record so a new wire fails `tsc` here. */
-const NATIVE_CARRIER: Readonly<Record<Wire, boolean>> = {
-  "openai-compat": true,
-  "anthropic-messages": true,
-  "google-generative-ai": true,
-  "agent-sdk": true,
-  "local-light": false,
-};
-
-/** Wires whose native carrier the vendor compiles into a grammar, so its ceilings bind. The agent-sdk CLI (0.3.280)
- *  sends `outputFormat` as its own StructuredOutput tool, non-strict unless a remote flag (default off) is on, and
- *  validates the reply against the full schema itself, retrying on a mismatch. */
-const COMPILED_CARRIER: Readonly<Record<Wire, boolean>> = {
-  "openai-compat": true,
-  "anthropic-messages": true,
-  "google-generative-ai": true,
-  "agent-sdk": false,
-  "local-light": false,
-};
-
-/** Wires whose request carries a `tools[]` array the caller controls. The agent-sdk mounts tools as an MCP
- *  server it drives itself, which cannot be forced or limited to one call. */
-const SENDS_TOOLS: Readonly<Record<Wire, boolean>> = {
-  "openai-compat": true,
-  "anthropic-messages": true,
-  "google-generative-ai": true,
-  "agent-sdk": false,
-  "local-light": false,
-};
-
 /** The structured target of a resolved connection. A non-generation model has no vehicle. */
-export function structuredTargetOf(connection: Resolved): StructuredTarget {
-  // Only the Anthropic wire has a slot for a tool's examples; every other tool array carries them as description.
-  const toolExamples = connection.wire === "anthropic-messages" ? "input-examples" : "description";
-  const mode = connection.features.structuredMode ?? WIRE_STRUCTURED_MODE_DEFAULT[connection.wire];
-  const strictTools = connection.features.strictJson;
+export function structuredTargetOf(connection: Pick<Resolved, "features" | "capability">): StructuredTarget {
+  const { features } = connection;
+  const toolExamples = features.toolInputExamples ? "input-examples" : "description";
+  const mode = features.structuredMode;
+  const strictTools = features.strictJson;
   if (connection.capability.kind !== "generation") {
     return {
       mode,
@@ -63,10 +27,10 @@ export function structuredTargetOf(connection: Resolved): StructuredTarget {
     };
   }
   const generation = connection.capability.generation;
-  const takesTools = generation.tools !== undefined && SENDS_TOOLS[connection.wire];
+  const takesTools = generation.tools !== undefined && features.toolCarriage === "array";
   const namedChoice = acceptsNamedToolChoice(generation);
   const vehicles: StructuredVehicle[] = [];
-  if (generation.output.structured?.includes("schema") === true && NATIVE_CARRIER[connection.wire]) {
+  if (generation.output.structured?.includes("schema") === true && features.structuredCarrier !== "none") {
     vehicles.push("response-format");
   }
   if (takesTools && namedChoice) {
@@ -77,9 +41,10 @@ export function structuredTargetOf(connection: Resolved): StructuredTarget {
   }
   return {
     mode,
-    limits: COMPILED_CARRIER[connection.wire]
-      ? effectiveStructuredLimits(generation.output.structuredLimitsFrom, generation.output.structuredLimits)
-      : undefined,
+    limits:
+      features.structuredCarrier === "compiled"
+        ? effectiveStructuredLimits(generation.output.structuredLimitsFrom, generation.output.structuredLimits)
+        : undefined,
     vehicles,
     strictTools,
     requiredChoice: acceptsRequiredToolChoice(generation),

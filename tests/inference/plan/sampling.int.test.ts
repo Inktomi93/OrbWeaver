@@ -1,28 +1,25 @@
-// The sampling planner per chat api: which samplers ride the V4 options, which ride the body under the row's own
-// spelling (keys, envelope, stage order), and which an api carries nowhere, each named in a drop warning.
+// The sampling planner per route carriage: which samplers ride the V4 options, which ride the body under the row's own
+// spelling (keys, envelope, stage order), and which a route carries nowhere, each named in a drop warning. The carriage is
+// route data, so two servers on one api that state different carriages each get their own plan.
 // @subject packages/inference/src/plan/sampling.ts
-import type { ChatApi, EndpointFeatures, ResolvedWarning } from "@orb/contracts/inference";
+import type { EndpointFeatures, ResolvedWarning, SamplerCarriage, SamplingRangeKnob } from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { SamplingValues, SpelledSampling } from "#inference/plan/sampling.ts";
-import { planSampling, samplerBodyKeys, spellSampling } from "#inference/plan/sampling.ts";
+import { knobCarriageOf, planSampling, samplerBodyKeys, spellSampling } from "#inference/plan/sampling.ts";
 import { createRuntimeRoot } from "../roles/runtime.fixtures.ts";
 import type { PlanRoute } from "./plan.fixtures.ts";
 import { planRoute } from "./plan.fixtures.ts";
 
 type Root = Awaited<ReturnType<typeof createRuntimeRoot>>;
-type ResolvedSampling = Parameters<typeof planSampling>[2];
+type ResolvedSampling = Parameters<typeof planSampling>[1];
 
 /** Two samplers the V4 options model, `topK` (an option on some transports, a body field on others) and a local-server
  *  sampler no V4 option models. */
 const MIXED: ResolvedSampling = { temperature: 0.7, topP: 0.9, topK: 40, minP: 0.05 };
 
-function spell(
-  api: ChatApi,
-  route: PlanRoute,
-  values: Partial<SamplingValues> & Pick<SamplingValues, "sampling">,
-): SpelledSampling & { warnings: ResolvedWarning[] } {
-  const [planned] = planSampling(api, route.connection, values.sampling);
+function spell(route: PlanRoute, values: Partial<SamplingValues> & Pick<SamplingValues, "sampling">): SpelledSampling & { warnings: ResolvedWarning[] } {
+  const [planned] = planSampling(route.connection, values.sampling);
   const warnings: ResolvedWarning[] = [];
   const spelled = spellSampling(planned.option, { thinking: false, ...values }, warnings);
   return { ...spelled, warnings };
@@ -38,86 +35,125 @@ function dropped(warnings: readonly ResolvedWarning[]): readonly (string | undef
   return drops.map((warning) => ("knob" in warning ? warning.knob : undefined));
 }
 
-/** One case per chat api, so a new api fails `tsc` until its carriage is pinned here. */
-const API_CASES: { readonly [A in ChatApi]: (root: Root) => Promise<void> } = {
-  "chat-completions": async (root) => {
+/** One case per carriage, so a new carriage fails `tsc` until it is pinned here. */
+const CARRIAGE_CASES: { readonly [C in SamplerCarriage]: (root: Root) => Promise<void> } = {
+  body: async (root) => {
     // The compatible transport drops a V4 `topK`, so it rides the body with the local-server samplers.
     const vllm = await planRoute(root, { providerId: "vllm", capability: {} });
-    const compatible = spell("chat-completions", vllm, { sampling: MIXED });
+    expect(vllm.connection.features.samplerCarriage).toBe("body");
+    const compatible = spell(vllm, { sampling: MIXED });
     expect(compatible.options).not.toHaveProperty("topK");
     expect(compatible.options).toMatchObject({ temperature: 0.7, topP: 0.9 });
     expect(compatible.body).toStrictEqual({ ["top_k"]: 40, ["min_p"]: 0.05 });
     expect(compatible.warnings).toEqual([]);
-    // The openrouter transport spells `top_k` from the option, so the body leaves it out.
-    const openrouter = await planRoute(root, { providerId: "openrouter", model: "vendor/plan-model", capability: {} });
-    const routed = spell("chat-completions", openrouter, { sampling: MIXED });
-    expect(routed.options).toMatchObject({ topK: 40 });
-    expect(routed.body).toStrictEqual({ ["min_p"]: 0.05 });
 
     // A row's envelope carries its samplers inside it, and a thinking turn asks the envelope to close its reasoning.
     const enveloped = await planRoute(root, { providerId: "vllm", capability: {}, declaredFeatures: { samplerEnvelope: "vllm-xargs" } });
-    expect(spell("chat-completions", enveloped, { sampling: MIXED, thinking: true }).body).toStrictEqual({
+    expect(spell(enveloped, { sampling: MIXED, thinking: true }).body).toStrictEqual({
       ["top_k"]: 40,
       ["vllm_xargs"]: { ["min_p"]: 0.05, ["close_thinking"]: true },
     });
     // Control: a turn that does not think sends no close.
-    expect(spell("chat-completions", enveloped, { sampling: MIXED }).body).toStrictEqual({ ["top_k"]: 40, ["vllm_xargs"]: { ["min_p"]: 0.05 } });
+    expect(spell(enveloped, { sampling: MIXED }).body).toStrictEqual({ ["top_k"]: 40, ["vllm_xargs"]: { ["min_p"]: 0.05 } });
 
     // A row's stage-order vocabulary spells the order; a row with none drops it by name.
-    const ordered = await planRoute(root, { providerId: "vllm", capability: {}, declaredFeatures: { samplerOrder: "llama-cpp" } });
-    expect(spell("chat-completions", ordered, { sampling: { samplerOrder: ["topK", "temperature"] } }).body).toStrictEqual({
-      samplers: ["top_k", "temperature"],
-    });
-    expect(dropped(spell("chat-completions", vllm, { sampling: { samplerOrder: ["topK", "temperature"] } }).warnings)).toEqual(["samplerOrder"]);
+    const ordered = await planRoute(root, { providerId: "vllm", capability: {}, declaredFeatures: { samplerOrderSpelling: "llama-cpp" } });
+    expect(spell(ordered, { sampling: { samplerOrder: ["topK", "temperature"] } }).body).toStrictEqual({ samplers: ["top_k", "temperature"] });
+    expect(dropped(spell(vllm, { sampling: { samplerOrder: ["topK", "temperature"] } }).warnings)).toEqual(["samplerOrder"]);
   },
-  responses: async (root) => {
-    // `/responses` has no body field for a sampler: `topK`, the local-server samplers and the order each drop by name.
-    const openai = await planRoute(root, { providerId: "openai", model: "gpt-5.5", capability: {} });
-    const spelled = spell("responses", openai, { sampling: { ...MIXED, samplerOrder: ["temperature"] } });
+  "options-with-top-k-and-body": async (root) => {
+    // The OpenRouter row spells `top_k` from the option, so the body leaves it out.
+    const openrouter = await planRoute(root, { providerId: "openrouter", model: "vendor/plan-model", capability: {} });
+    expect(openrouter.connection.features.samplerCarriage).toBe("options-with-top-k-and-body");
+    const routed = spell(openrouter, { sampling: MIXED });
+    expect(routed.options).toMatchObject({ topK: 40 });
+    expect(routed.body).toStrictEqual({ ["min_p"]: 0.05 });
+  },
+  options: async (root) => {
+    // Two servers on the chat-completions api: the vLLM row carries a body, this one states an options-only carriage, so
+    // `topK` and the local-server sampler drop by name here while the vLLM row sends them.
+    const optionsOnly = await planRoute(root, { providerId: "vllm", capability: {}, declaredFeatures: { samplerCarriage: "options" } });
+    expect(optionsOnly.connection.api).toBe("chat-completions");
+    const spelled = spell(optionsOnly, { sampling: { ...MIXED, samplerOrder: ["temperature"] } });
     expect(spelled.options).not.toHaveProperty("topK");
     expect(spelled.options).toMatchObject({ temperature: 0.7, topP: 0.9 });
     expect(spelled.body).toStrictEqual({});
     expect(dropped(spelled.warnings)).toEqual(["topK", "minP", "samplerOrder"]);
+    // The responses api defaults to the same carriage.
+    const openai = await planRoute(root, { providerId: "openai", model: "gpt-5.5", api: "responses", capability: {} });
+    expect(openai.connection.api).toBe("responses");
+    expect(dropped(spell(openai, { sampling: MIXED }).warnings)).toEqual(["topK", "minP"]);
+    // The envelope a route states rides on an options-only carriage too: min-p goes in it, topK still drops.
+    const enveloped = await planRoute(root, {
+      providerId: "vllm",
+      capability: {},
+      declaredFeatures: { samplerCarriage: "options", samplerEnvelope: "vllm-xargs" },
+    });
+    const carried = spell(enveloped, { sampling: MIXED });
+    expect(carried.body).toStrictEqual({ ["vllm_xargs"]: { ["min_p"]: 0.05 } });
+    expect(dropped(carried.warnings)).toEqual(["topK"]);
   },
-  "anthropic-messages": async (root) => {
+  "options-with-top-k": async (root) => {
     const claude = await planRoute(root, { providerId: "anthropic", model: "claude-opus-4-5-20251101", capability: {} });
-    const spelled = spell("anthropic-messages", claude, { sampling: MIXED });
-    expect(spelled.options).toMatchObject({ temperature: 0.7, topP: 0.9, topK: 40 });
-    expect(spelled.body).toStrictEqual({});
-    expect(dropped(spelled.warnings)).toEqual(["minP"]);
-  },
-  "google-generative-ai": async (root) => {
     const gemini = await planRoute(root, { providerId: "google", capability: {} });
-    const spelled = spell("google-generative-ai", gemini, { sampling: MIXED });
-    expect(spelled.options).toMatchObject({ temperature: 0.7, topP: 0.9, topK: 40 });
-    expect(spelled.body).toStrictEqual({});
-    expect(dropped(spelled.warnings)).toEqual(["minP"]);
+    for (const route of [claude, gemini]) {
+      expect(route.connection.features.samplerCarriage).toBe("options-with-top-k");
+      const spelled = spell(route, { sampling: MIXED });
+      expect(spelled.options).toMatchObject({ temperature: 0.7, topP: 0.9, topK: 40 });
+      expect(spelled.body).toStrictEqual({});
+      expect(dropped(spelled.warnings)).toEqual(["minP"]);
+    }
   },
-  "agent-sdk": async (root) => {
+  none: async (root) => {
     // The bundled runtime takes no sampler at all, so every stated one drops by name.
     const sub = await planRoute(root, { providerId: "claude-sub", model: "claude-opus-4-5-20251101", capability: {} });
-    const spelled = spell("agent-sdk", sub, { sampling: MIXED });
+    expect(sub.connection.features.samplerCarriage).toBe("none");
+    const spelled = spell(sub, { sampling: MIXED });
     expect(spelled.options).toEqual({});
     expect(spelled.body).toStrictEqual({});
     expect(dropped(spelled.warnings)).toEqual(["temperature", "topP", "topK", "minP"]);
   },
 };
 
-for (const [api, drive] of Object.entries(API_CASES)) {
-  test(`the sampling planner on the ${api} api`, async () => {
+for (const [carriage, drive] of Object.entries(CARRIAGE_CASES)) {
+  test(`the sampling planner on the ${carriage} carriage`, async () => {
     expect.hasAssertions();
     await using root = await createRuntimeRoot();
     await drive(root);
   });
 }
 
+test("each knob's reported carriage is where the writer sends it", async () => {
+  await using root = await createRuntimeRoot();
+  const enveloped = await planRoute(root, { providerId: "vllm", capability: {}, declaredFeatures: { samplerEnvelope: "vllm-xargs" } });
+  const sampling: ResolvedSampling = { ...MIXED, repetitionPenalty: 1.1 };
+  const [planned] = planSampling(enveloped.connection, sampling);
+  const carriage = (["temperature", "topK", "minP", "repetitionPenalty"] as const satisfies readonly SamplingRangeKnob[]).map((knob) =>
+    knobCarriageOf(planned.option, sampling, knob),
+  );
+  expect(carriage).toEqual([
+    { knob: "temperature", rides: "option" },
+    { knob: "topK", rides: "body" },
+    { knob: "minP", rides: "envelope" },
+    { knob: "repetitionPenalty", rides: "body" },
+  ]);
+  // With its window set, the penalty moves into the envelope, exactly as the writer moves it.
+  const windowed: ResolvedSampling = { repetitionPenalty: 1.1, repetitionPenaltyRange: 64 };
+  const [withWindow] = planSampling(enveloped.connection, windowed);
+  expect(knobCarriageOf(withWindow.option, windowed, "repetitionPenalty")).toEqual({ knob: "repetitionPenalty", rides: "envelope" });
+  // An options-only route reports the drop with the writer's reason.
+  const sub = await planRoute(root, { providerId: "claude-sub", model: "claude-opus-4-5-20251101", capability: {} });
+  const [none] = planSampling(sub.connection, MIXED);
+  expect(knobCarriageOf(none.option, MIXED, "temperature")).toMatchObject({ knob: "temperature", dropped: expect.stringMatching(/\S/u) });
+});
+
 test("the sampling candidate is the one demanded plan, stated only where the turn states a sampler", async () => {
   await using root = await createRuntimeRoot();
   const vllm = await planRoute(root, { providerId: "vllm", capability: {} });
-  expect(planSampling("chat-completions", vllm.connection, {}).map((candidate) => [candidate.tag, candidate.trait])).toEqual([["demanded", "stock"]]);
-  expect(planSampling("chat-completions", vllm.connection, { seed: 7 }).map((candidate) => [candidate.tag, candidate.trait])).toEqual([["demanded", "stated"]]);
+  expect(planSampling(vllm.connection, {}).map((candidate) => [candidate.tag, candidate.trait])).toEqual([["demanded", "stock"]]);
+  expect(planSampling(vllm.connection, { seed: 7 }).map((candidate) => [candidate.tag, candidate.trait])).toEqual([["demanded", "stated"]]);
   // An unset knob is no statement.
-  expect(planSampling("chat-completions", vllm.connection, { temperature: undefined })[0].trait).toBe("stock");
+  expect(planSampling(vllm.connection, { temperature: undefined })[0].trait).toBe("stock");
 });
 
 /** A vLLM chat route whose row states these sampler features. */
@@ -129,34 +165,34 @@ test("the envelope carries the bias as parallel lists and takes the repetition p
   await using root = await createRuntimeRoot();
   const enveloped = await vllmRow(root, { samplerEnvelope: "vllm-xargs" });
   // An envelope value cannot be an object, so the bias rides as id and value lists.
-  expect(spell("chat-completions", enveloped, { sampling: { logitBias: { ["12"]: -5, ["40"]: 2 } } }).body).toStrictEqual({
+  expect(spell(enveloped, { sampling: { logitBias: { ["12"]: -5, ["40"]: 2 } } }).body).toStrictEqual({
     ["vllm_xargs"]: { ["bias_token_ids"]: [12, 40], ["bias_logprobs"]: [-5, 2] },
   });
   // A set window moves the penalty into the envelope beside it, since the server refuses both at once.
-  expect(spell("chat-completions", enveloped, { sampling: { repetitionPenalty: 1.1, repetitionPenaltyRange: 64 } }).body).toStrictEqual({
+  expect(spell(enveloped, { sampling: { repetitionPenalty: 1.1, repetitionPenaltyRange: 64 } }).body).toStrictEqual({
     ["vllm_xargs"]: { ["repeat_last_n"]: 64, ["repetition_penalty"]: 1.1 },
   });
   // A window with no penalty moves the window alone.
-  expect(spell("chat-completions", enveloped, { sampling: { repetitionPenaltyRange: 64 } }).body).toStrictEqual({
+  expect(spell(enveloped, { sampling: { repetitionPenaltyRange: 64 } }).body).toStrictEqual({
     ["vllm_xargs"]: { ["repeat_last_n"]: 64 },
   });
   // Control: without a window the penalty stays native, and an unset envelope sampler rides nowhere.
-  expect(spell("chat-completions", enveloped, { sampling: { repetitionPenalty: 1.1, minP: undefined } }).body).toStrictEqual({ ["repetition_penalty"]: 1.1 });
+  expect(spell(enveloped, { sampling: { repetitionPenalty: 1.1, minP: undefined } }).body).toStrictEqual({ ["repetition_penalty"]: 1.1 });
 });
 
 test("a stage the row's vocabulary cannot spell drops by name while the rest ride", async () => {
   await using root = await createRuntimeRoot();
-  const kobold = await vllmRow(root, { samplerOrder: "koboldcpp" });
+  const kobold = await vllmRow(root, { samplerOrderSpelling: "koboldcpp" });
   // Control: an order the vocabulary spells in full rides whole and warns nothing.
-  const whole = spell("chat-completions", kobold, { sampling: { samplerOrder: ["topK", "temperature"] } });
+  const whole = spell(kobold, { sampling: { samplerOrder: ["topK", "temperature"] } });
   expect(whole.body).toStrictEqual({ ["sampler_order"]: [0, 5] });
   expect(whole.warnings).toEqual([]);
-  const partial = spell("chat-completions", kobold, { sampling: { samplerOrder: ["dry", "topK", "temperature"] } });
+  const partial = spell(kobold, { sampling: { samplerOrder: ["dry", "topK", "temperature"] } });
   expect(partial.body).toStrictEqual({ ["sampler_order"]: [0, 5] });
   expect(dropped(partial.warnings)).toEqual(["samplerOrder"]);
   expect(partial.warnings[0]?.message).toContain("dry");
   // An order with no spellable stage sends no order key at all.
-  expect(spell("chat-completions", kobold, { sampling: { samplerOrder: ["dry"] } }).body).toStrictEqual({});
+  expect(spell(kobold, { sampling: { samplerOrder: ["dry"] } }).body).toStrictEqual({});
 });
 
 test("the phrase ban rides where the row says: its own key, false bias keys, or the antislop proxy's fields", async () => {
@@ -164,31 +200,31 @@ test("the phrase ban rides where the row says: its own key, false bias keys, or 
   const phrases = ["shivers", "ozone"];
   const listed = await vllmRow(root, {});
   // The shipped vLLM row spells the list under its own key.
-  expect(spell("chat-completions", listed, { sampling: { bannedStrings: phrases } }).body).toStrictEqual({ ["bad_words"]: phrases });
+  expect(spell(listed, { sampling: { bannedStrings: phrases } }).body).toStrictEqual({ ["bad_words"]: phrases });
 
   // A logit-bias-ban row bans each phrase as a `false` bias key, keeping the user's own bias entries.
-  const biased = await vllmRow(root, { bannedStrings: "logit-bias-ban" });
-  expect(spell("chat-completions", biased, { sampling: { bannedStrings: phrases, logitBias: { ["7"]: 3 } } }).body).toStrictEqual({
+  const biased = await vllmRow(root, { bannedStringsSpelling: "logit-bias-ban" });
+  expect(spell(biased, { sampling: { bannedStrings: phrases, logitBias: { ["7"]: 3 } } }).body).toStrictEqual({
     ["logit_bias"]: { ["7"]: 3, shivers: false, ozone: false },
   });
-  expect(spell("chat-completions", biased, { sampling: { bannedStrings: phrases } }).body).toStrictEqual({ ["logit_bias"]: { shivers: false, ozone: false } });
+  expect(spell(biased, { sampling: { bannedStrings: phrases } }).body).toStrictEqual({ ["logit_bias"]: { shivers: false, ozone: false } });
 
   // The antislop proxy takes the phrases and the slop list in its own fields, the room's names in the allow list.
-  const proxy = await vllmRow(root, { antislop: true, bannedStrings: "logit-bias-ban" });
+  const proxy = await vllmRow(root, { antislop: true, bannedStringsSpelling: "logit-bias-ban" });
   const slop = { bannedStrings: phrases, slopList: "fantasy", slopStrength: 0.8 } as const;
-  expect(spell("chat-completions", proxy, { sampling: slop, speakerNames: ["Mira"] }).body).toStrictEqual({
+  expect(spell(proxy, { sampling: slop, speakerNames: ["Mira"] }).body).toStrictEqual({
     ["banned_strings"]: phrases,
     ["slop_list"]: "fantasy",
     ["slop_strength"]: 0.8,
     ["slop_allow"]: ["Mira"],
   });
   // The room's names alone, with no slop list stated, send no allow list.
-  expect(spell("chat-completions", proxy, { sampling: { bannedStrings: phrases }, speakerNames: ["Mira"] }).body).toStrictEqual({
+  expect(spell(proxy, { sampling: { bannedStrings: phrases }, speakerNames: ["Mira"] }).body).toStrictEqual({
     ["banned_strings"]: phrases,
   });
   // A turn that runs for no room sends no slop list, and a list with no strength sends none.
-  expect(spell("chat-completions", proxy, { sampling: slop }).body).toStrictEqual({ ["banned_strings"]: phrases });
-  expect(spell("chat-completions", proxy, { sampling: { slopList: "fantasy" }, speakerNames: ["Mira"] }).body).toStrictEqual({
+  expect(spell(proxy, { sampling: slop }).body).toStrictEqual({ ["banned_strings"]: phrases });
+  expect(spell(proxy, { sampling: { slopList: "fantasy" }, speakerNames: ["Mira"] }).body).toStrictEqual({
     ["slop_list"]: "fantasy",
     ["slop_allow"]: ["Mira"],
   });
@@ -196,15 +232,15 @@ test("the phrase ban rides where the row says: its own key, false bias keys, or 
 
 test("a sampler rides under the row's key and every alias, and the translating route sees each of them", async () => {
   await using root = await createRuntimeRoot();
-  const features = { samplerKeys: { topK: "k" }, samplerAliases: { topK: ["top_k_alt"] }, samplerOrder: "llama-cpp" } satisfies EndpointFeatures;
+  const features = { samplerKeys: { topK: "k" }, samplerAliases: { topK: ["top_k_alt"] }, samplerOrderSpelling: "llama-cpp" } satisfies EndpointFeatures;
   const aliased = await vllmRow(root, features);
-  expect(spell("chat-completions", aliased, { sampling: { topK: 40 } }).body).toStrictEqual({ k: 40, ["top_k_alt"]: 40 });
+  expect(spell(aliased, { sampling: { topK: 40 } }).body).toStrictEqual({ k: 40, ["top_k_alt"]: 40 });
   const keys = samplerBodyKeys(aliased.connection.features);
   expect([...keys].filter((key) => ["k", "top_k_alt", "samplers", "min_p"].includes(key)).toSorted()).toEqual(["k", "min_p", "samplers", "top_k_alt"]);
   // The row's key replaces the default spelling rather than adding to it, and a row with no order vocabulary has no order key.
   expect(keys.has("top_k")).toBe(false);
   const unordered = samplerBodyKeys((await vllmRow(root, {})).connection.features);
-  const ordered = samplerBodyKeys((await vllmRow(root, { samplerOrder: "llama-cpp" })).connection.features);
+  const ordered = samplerBodyKeys((await vllmRow(root, { samplerOrderSpelling: "llama-cpp" })).connection.features);
   expect([...ordered].filter((key) => !unordered.has(key))).toEqual(["samplers"]);
   expect(unordered.size).toBe(ordered.size - 1);
 });
@@ -212,7 +248,7 @@ test("a sampler rides under the row's key and every alias, and the translating r
 test("an unset sampler is no statement, so an api that carries nothing names nothing for it", async () => {
   await using root = await createRuntimeRoot();
   const sub = await planRoute(root, { providerId: "claude-sub", model: "claude-opus-4-5-20251101", capability: {} });
-  expect(
-    spell("agent-sdk", sub, { sampling: { temperature: undefined, seed: 3 } }).warnings.map((warning) => ("knob" in warning ? warning.knob : undefined)),
-  ).toEqual(["seed"]);
+  expect(spell(sub, { sampling: { temperature: undefined, seed: 3 } }).warnings.map((warning) => ("knob" in warning ? warning.knob : undefined))).toEqual([
+    "seed",
+  ]);
 });

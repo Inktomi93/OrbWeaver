@@ -31,6 +31,7 @@ import { tokenProvenanceSchema } from "../chat/token-provenance.ts";
 import { normalizedFinishReasonSchema } from "./finish-reasons.ts";
 import { modalitySchema } from "./modalities.ts";
 import { providerIdSchema } from "./provider-id.ts";
+import type { Wire } from "./wires.ts";
 import { wireSchema } from "./wires.ts";
 
 /** Prices are stated per million tokens. */
@@ -401,7 +402,8 @@ const generationUsageShape = {
 export const generationUsageSchema = withCost(generationUsageShape);
 export type GenerationUsage = z.infer<typeof generationUsageSchema>;
 /** An image call's usage. A token price cannot price image output, so its cost is the wire's figure or none, never an
- *  estimate; a route that learns to estimate one widens this type, and every image spend writer then fails `tsc`. */
+ *  estimate; a route that learns to estimate one widens this type, and every live image writer then fails `tsc`. A restored
+ *  file may still state one, which the stored row carries and the stats count as estimated. */
 export type ImageGenerationUsage = GenerationUsage & { readonly costProvenance: Exclude<TokenProvenance, "estimated"> };
 
 /** Database rows include private identity columns; project the normalized fields without widening wire output. */
@@ -432,6 +434,21 @@ export type GenerationUsageLeg = z.infer<typeof generationUsageLegSchema>;
 
 /** Stored observation scope stays on its parent row, never on the copied accounting leg. */
 export const storedGenerationUsageLegSchema = storedWithCost(generationUsageLegShape) satisfies z.ZodType<GenerationUsageLeg>;
+
+// The agent-sdk prices a subscription turn that no invoice bills, so its cost is notional and a rollup counts it apart
+// from metered cost.
+const NOTIONAL_COST_WIRES: { readonly [W in Wire]: boolean } = {
+  "openai-compat": false,
+  "anthropic-messages": false,
+  "google-generative-ai": false,
+  "agent-sdk": true,
+  "local-light": false,
+};
+
+/** Is the leg's cost notional, a price no invoice bills? The one home of the rule every cost rollup reads. */
+export function isNotionalLeg(leg: Pick<GenerationUsageLeg, "wire">): boolean {
+  return NOTIONAL_COST_WIRES[leg.wire];
+}
 
 function countSum(rows: readonly GenerationUsage[], key: keyof TokenUsage): number | null {
   let sum = 0;
@@ -469,7 +486,7 @@ function incompatibleCostBases(rows: readonly (GenerationUsage | GenerationUsage
     if (!("wire" in row)) {
       continue;
     }
-    if (row.wire === "agent-sdk") {
+    if (isNotionalLeg(row)) {
       notional = true;
     } else {
       metered = true;
@@ -551,7 +568,9 @@ export function projectGenerationUsage(rows: readonly (GenerationUsage | Generat
   };
 }
 
-/** Image provenance already has a scalar cost. Rows written without a recorded source keep it unknown, never fabricated. */
+/** Image provenance already has a scalar cost. Rows written without a recorded source keep it unknown, never fabricated.
+ *  The cost provenance admits every value the column holds, `estimated` included, so a stored row, the gallery read and
+ *  a backup file all carry it as it is; a live generation never produces one ({@link ImageGenerationUsage}). */
 export const generationUsageDetailsSchema = z.strictObject({
   ...generationUsageShape,
   cacheReadTokens: tokenUsageSchema.shape.cacheReadTokens.nullable(),

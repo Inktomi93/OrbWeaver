@@ -20,7 +20,7 @@ import type { EmbeddingModelV4, ImageModelV4, LanguageModelV4 } from "@ai-sdk/pr
 
 import type { CachePolicy, Dialect, ProviderId } from "@orb/contracts/inference";
 import { SETTABLE_WINDOW_FLOOR } from "@orb/contracts/inference";
-import type { EffortLevel } from "@orb/contracts/preset";
+import type { IntentEffortLevel } from "@orb/contracts/preset";
 import { wrapLanguageModel } from "ai";
 import type { Resolved } from "#contract";
 import { ProviderError } from "#contract";
@@ -104,16 +104,9 @@ function baseUrlOf(call: ModelCall): string {
   return baseUrl;
 }
 
-/** The chat base for this call: the row's own, or the beta route named by `features.betaChatPath` when the turn
- *  sends a beta-gated field (the `prefix-flag` prefill stamp or a strict tool — the factory is per call, so the
- *  hop is scoped to the request that needs it). The declared path resolves on the base URL's origin by its type. */
+/** The chat base for this call: the resolved route's base URL, its own path already joined by the resolve. */
 function chatBaseOf(call: ModelCall): string {
-  const base = baseUrlOf(call);
-  const betaPath = call.requiresBetaRoute === true ? call.connection.features.betaChatPath : undefined;
-  if (betaPath === undefined) {
-    return openAiPath(base, "");
-  }
-  return openAiPath(new URL(betaPath, base).toString(), "");
+  return openAiPath(baseUrlOf(call), "");
 }
 
 interface Transport {
@@ -275,7 +268,7 @@ function openAiChatModel(call: ModelCall): LanguageModelV4 {
  *  body (in 4.0.99's dist, `isReasoningModel &&` gates the arm). The shapeBody hook rides the
  *  field the SDK should have written — only when the SDK's own body carries no `reasoning` arm, so a
  *  catalog model that spelled its own is never touched, and the capture sees the final bytes. */
-export function responsesModelFor(call: ModelCall, reasoningEffort: EffortLevel | undefined): LanguageModelV4 {
+export function responsesModelFor(call: ModelCall, reasoningEffort: IntentEffortLevel | undefined): LanguageModelV4 {
   const foldsRawReasoning = call.connection.features.responsesReasoningStream === "text";
   const args = shapeArgs(call);
   // The shape-agnostic row-body rules (`extras`, `includeBody`/`excludeBody`) carry on this route too —

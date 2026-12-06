@@ -20,7 +20,7 @@ The locked principles are the first section of Core-0, the enforcement catalog i
 | [Orbweaver constitution](Constitution.md) | active |
 | [Container deployment security: the deployed surface and its review](container-deployment-security.md) | active |
 | [Orbweaver — structure and placement](Core-0-Architecture-and-Structure.md) | active |
-| [DeepSeek API surface — vendor facts for both routes](deepseek-api-surface.md) | active |
+| [DeepSeek API surface — vendor facts for every route](deepseek-api-surface.md) | active |
 | [The inference door's runtime exports](inference-door-exports-detail.md) | active |
 | [Local servers: advertised evidence](inference-local-servers-detail.md) | active |
 | [Model-facts rebuild: the record's shape, the axis inventory, and the measurements](inference-model-facts-detail.md) | active |

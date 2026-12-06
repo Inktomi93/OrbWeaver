@@ -9,6 +9,7 @@ import type { MessageId } from "@orb/kit/ids";
 import { CALENDAR_BUCKET_MS } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
+import { plantPreEstimatedShareRollups } from "@orb/testkit/node/composed";
 import { textRoom } from "../../chat/scenario-physical.ts";
 
 interface Shown {
@@ -66,5 +67,19 @@ test("deleting one of two turns keeps the model row the other turn still fills, 
   const { live, rebuilt } = await liveThenRebuilt(h);
   expect(live.timeline).toHaveLength(before.timeline.length - 1);
   expect(live.models).toEqual([expect.objectContaining({ generations: 1 })]);
+  expect(rebuilt).toEqual(live);
+});
+
+test("a bucket and a model row that predate the estimated share are dropped with their last turn like any other", async () => {
+  await using h = await textRoom(["The only answer."]);
+  const turn = await turnInNewBucket(h, "Speak once.");
+  await plantPreEstimatedShareRollups(h.root, h.owner.userId);
+
+  h.root.clock.advance(CALENDAR_BUCKET_MS);
+  await h.root.services.chat.deleteMessages({ principal: h.owner, chatId: h.chatId, messageIds: turn });
+
+  const { live, rebuilt } = await liveThenRebuilt(h);
+  expect(live.models).toEqual([]);
+  expect(live.timeline).toEqual([expect.objectContaining({ chatsCreated: 1, userTurns: 0, assistantTurns: 0 })]);
   expect(rebuilt).toEqual(live);
 });

@@ -1,11 +1,10 @@
 // schema/connection — the CONNECTION is the unit (inference program §5.3; producer: domain/connection for
-// this table AND the two in `connection-bindings.ts` — split across two files only because the bindings
+// this table AND the tables in `connection-bindings.ts`, split across two files only because the bindings
 // FK `automation_rules`/`plugins`, whose files import `chat.ts`, which FKs `user_connections` here: one file
-// would be an import cycle). A user's `user_connections` row = provider + credential + model + declared overrides
-// + extras + transport + the background-spend flag + the prompt-cache settings; EVERY actor's pick of a connection for a task is a
-// `connection_bindings` ROW (D61-B6 — a real FK junction, never a JSON id-array; replaces the settings
-// blob's `roleDefaults.<task>` leaves); runtime provider rows (plugin-shipped / admin-added) persist in
-// `provider_rows` beside the built-ins (F9). A chat is NOT an actor and neither is an rpg game (F20/§5.3):
+// would be an import cycle). A user's `user_connections` row = label + provider + credential + base URL + model + api
+// pin + declared overrides + extras + transport + the model check + the background-spend flag + the prompt-cache
+// settings + the local-light seed marks; EVERY actor's pick of a connection for a task is a `connection_bindings` ROW
+// (D61-B6 — a real FK junction, never a JSON id-array). A chat is NOT an actor and neither is an rpg game (F20/§5.3):
 // every turn runs on the TRIGGERING principal's connection, so no room binds one.
 //
 // THE FOUR JSON COLUMNS, each defended (§5.3 "defend or strike"): `declared` is a parsed single-owner
@@ -15,15 +14,9 @@
 // `prompt_cache` is a CLOSED zod object (`promptCacheSettingsSchema`), one owner, never queried. NO
 // `budget` column (YAGNI — a ceiling arrives with a real one), NO per-binding `model` override (the model
 // has ONE home, `user_connections.model` — "the connection IS the pick", §7.1).
-//
-// `provider_rows` is REAL COLUMNS for every scalar of `ProviderDef` with JSON only for `features` (a parsed
-// document) and the two closed-tuple arrays `apis`/`serves` — never a KV blob. Its `id` IS the registry id
-// (`plugin:<name>/<id>` for a plugin row, bare for an admin row; a built-in id can never be shadowed — the
-// registry refuses it at `register()`, §5.9-1).
 
 import type {
   ConnectionApi,
-  ConnectionExtrasDoc,
   ConnectionTransportDoc,
   DeclaredCapability,
   LocalLightSeedSlot,
@@ -33,6 +26,7 @@ import type {
 } from "@orb/contracts/inference";
 import { CHAT_APIS, LOCAL_LIGHT_SEED_ROWS, MODEL_CHECKS } from "@orb/contracts/inference";
 import type { ModelId, UserConnectionId, UserCredentialId, UserId } from "@orb/kit/ids";
+import type { JsonObject } from "@orb/kit/json";
 import { sql } from "drizzle-orm";
 import { check, index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { nulFreeText, stampColumn } from "../custom-types/index.ts";
@@ -78,7 +72,7 @@ export const userConnections = sqliteTable(
     // turns, reasoning, tools, pricing, and `features`) — the top rung of `EVIDENCE_TIERS`.
     declared: text("declared", { mode: "json" }).$type<DeclaredCapability>(),
     // Extra BODY fields (today's preset `customParameters`, moved to the connection where the quirk lives).
-    extras: text("extras", { mode: "json" }).$type<ConnectionExtrasDoc>(),
+    extras: text("extras", { mode: "json" }).$type<JsonObject>(),
     // The endpoint's request/response shaping — only on `auth: endpoint` rows.
     transport: text("transport", { mode: "json" }).$type<ConnectionTransportDoc>(),
     // What the provider's list said about `model` (`ModelCheck`); a row starts `unchecked` until a list answers.

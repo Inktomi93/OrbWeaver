@@ -1,14 +1,17 @@
 // @subject packages/inference/src/capability/floor.ts
 // The controls a route alone decides are stamped onto the resolved descriptor, so the editor hides them where the
-// route cannot carry them: OpenRouter's chat route compresses the chat on its side, and DeepSeek's prefix-flag
-// continue carries a seeded chain of thought. A route that does neither states neither.
-import type { GenerationCapability } from "@orb/contracts/inference";
-import { statesKnob } from "@orb/contracts/inference";
+// route cannot carry them: OpenRouter's chat route compresses the chat on its side, and a prefix-flag continue (DeepSeek's
+// /beta route) carries a seeded chain of thought. A route that does neither states neither.
+import type { Capability, EndpointFeatures, GenerationCapability } from "@orb/contracts/inference";
+import { VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import { statesKnob } from "@orb/contracts/preset";
+import type { Resolved } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
-import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
+import { createRuntimeRoot, RUNTIME_ENDPOINT, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
 const PLAIN_MODEL = "vendor/plain-model";
 const DEEPSEEK_MODEL = "deepseek-v4-flash";
+const DEEPSEEK_BETA_PATH = "/beta";
 
 /** The provider's model list answers `rows` on its chat list and nothing on any side list. */
 function listing(rows: readonly Record<string, unknown>[]): typeof fetch {
@@ -35,6 +38,40 @@ async function generationOf(providerId: string, model: string, row: Readonly<Rec
   return capability.generation;
 }
 
+/** A model that thinks and continues a trailing assistant row, so only the route decides whether a seed rides. */
+const THINKING_CONTINUER = { reasoning: { mode: "effort", enabled: true }, turns: { assistantPrefill: true } } as const;
+
+/** The connection on `providerId`, with `features` declared on its route when stated. */
+async function resolvedOf(providerId: string, model: string, features?: EndpointFeatures): Promise<Resolved> {
+  await using root = await createRuntimeRoot({ providerFetch: listing([{ id: model }]) });
+  const principal = await root.principalFor(root.ownerId);
+  const local = providerId === VLLM_PROVIDER_ID;
+  const credential = local ? null : await root.services.credentials.add({ principal, provider: providerId, key: RUNTIME_KEY });
+  const created = await root.services.connection.create({
+    principal,
+    providerId,
+    credentialId: credential?.id ?? null,
+    baseUrl: local ? RUNTIME_ENDPOINT : null,
+    model,
+    ...(features === undefined ? {} : { declared: { kind: "generation", generation: THINKING_CONTINUER, features } }),
+  });
+  const { resolved } = await root.services.connection.resolve({
+    reach: "full",
+    signal: new AbortController().signal,
+    principal,
+    task: "chat",
+    connectionId: created.id,
+  });
+  return resolved;
+}
+
+function generationIn(capability: Capability | undefined): GenerationCapability {
+  if (capability?.kind !== "generation") {
+    throw new Error(`the route resolved as ${capability?.kind ?? "no capability"}`);
+  }
+  return capability.generation;
+}
+
 test("OpenRouter's chat route offers provider-side compression and no reasoning seed", async () => {
   const generation = await generationOf("openrouter", PLAIN_MODEL);
   expect(generation.contextCompression).toBe(true);
@@ -42,11 +79,22 @@ test("OpenRouter's chat route offers provider-side compression and no reasoning 
   expect(generation.reasoning.seedable).toBeUndefined();
 });
 
-test("DeepSeek's prefix-flag continue carries a reasoning seed and offers no provider-side compression", async () => {
-  const generation = await generationOf("deepseek", DEEPSEEK_MODEL);
+test("a route whose continue is a prefix flag carries a reasoning seed and offers no provider-side compression", async () => {
+  const seeded = await resolvedOf(VLLM_PROVIDER_ID, PLAIN_MODEL, { prefill: "prefix-flag" });
+  const generation = generationIn(seeded.capability);
   expect(generation.reasoning.seedable).toBe(true);
   expect(statesKnob(generation, "reasoningSeed")).toBe(true);
   expect(generation.contextCompression).toBeUndefined();
+  // The control: the same server and model on its own continue spelling seeds nothing.
+  expect(statesKnob(generationIn((await resolvedOf(VLLM_PROVIDER_ID, PLAIN_MODEL, {})).capability), "reasoningSeed")).toBe(false);
+});
+
+test("DeepSeek's plain chat route states no seed, and its offered /beta route, the prefix-flag continue, does", async () => {
+  const resolved = await resolvedOf("deepseek", DEEPSEEK_MODEL);
+  expect(generationIn(resolved.capability).reasoning.seedable).toBeUndefined();
+  const beta = resolved.routes?.find((route) => route.route.path === DEEPSEEK_BETA_PATH);
+  expect(beta?.features.prefill).toBe("prefix-flag");
+  expect(statesKnob(generationIn(beta?.capability), "reasoningSeed")).toBe(true);
 });
 
 test("the parallel tool-call switch is stated only for a model the listing says calls tools in parallel", async () => {
@@ -54,6 +102,15 @@ test("the parallel tool-call switch is stated only for a model the listing says 
   expect(serial.tools?.parallel).toBe(false);
   expect(statesKnob(serial, "parallelToolCalls")).toBe(false);
   const parallel = await generationOf("nanogpt", PLAIN_MODEL, { capabilities: { ["tool_calling"]: true, ["parallel_tool_calls"]: true } });
+  expect(parallel.tools?.parallel).toBe(true);
+  expect(statesKnob(parallel, "parallelToolCalls")).toBe(true);
+});
+
+test("OpenRouter's list claims parallel tool calls only for a model that lists the switch", async () => {
+  const serial = await generationOf("openrouter", PLAIN_MODEL, { ["supported_parameters"]: ["tools"] });
+  expect(serial.tools?.parallel).toBe(false);
+  expect(statesKnob(serial, "parallelToolCalls")).toBe(false);
+  const parallel = await generationOf("openrouter", PLAIN_MODEL, { ["supported_parameters"]: ["tools", "parallel_tool_calls"] });
   expect(parallel.tools?.parallel).toBe(true);
   expect(statesKnob(parallel, "parallelToolCalls")).toBe(true);
 });

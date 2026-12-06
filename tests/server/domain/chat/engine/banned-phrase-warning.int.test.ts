@@ -11,7 +11,7 @@ import { z } from "zod";
 import { declareChat, declared, samplerRoom } from "../assembly/sampler-room.fixtures.ts";
 
 const PHRASES = ["her spine", "waving", "glancing"];
-const BAD_WORDS = declared({ bannedStrings: "vllm-bad-words", tokenizeApi: "vllm" }, { temperature: { min: 0, max: 2 }, bannedStrings: true });
+const BAD_WORDS = declared({ bannedStringsSpelling: "vllm-bad-words", tokenizeApi: "vllm" }, { temperature: { min: 0, max: 2 }, bannedStrings: true });
 
 // The toy tokenizer splits a bare leading word of five characters or more in two, so vLLM bans "her spine" mid-sentence
 // and cannot ban "waving" there.

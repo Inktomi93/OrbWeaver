@@ -100,7 +100,7 @@ are the route's.
 | sampling | ranges + 33 `SamplerKnob` spellings | `packages/inference/src/plan/sampling.ts` above the knob stage: the carriage the resolved route entry states, the row's body spelling, a drop warning for a sampler carried nowhere | the plan's writer, called once the tokenizer has resolved a word bias | — | 4675: 8 stated against 33 |
 | tools | block + `SENDS_TOOLS` | `packages/inference/src/plan/tools.ts`: forced, `auto` or `none`, each demanded or a fallback (the withdrawal of an uncarried offered set is one), or the reason a forced choice has no tool to force; the structured planner carries the chosen choice | per api | normaliser | 4672: the api choice. Reasoning against a forced choice is a conflict row in `packages/inference/src/plan/compose.ts` |
 | two axes at once | — | **nobody** | — | — | 4669 must own it: `requiresReasoningOff` is the only link between tools and reasoning, and "a turn needing tools *and* a schema *and* a reasoning level" has no home |
-| token count | `features.tokenizeApi`, declared **server-level** though it is the route's | **none — a backend owns it** (`packages/inference/src/backends/openai-compat/tokens.ts:115`, reached from the history fit at `packages/server/src/domain/chat/engine/pipeline.ts`) | the route's `/tokenize` | — | 4686: the counter exists, in the wrong place and at the wrong level |
+| token count | `features.tokenizeApi`, a route feature | **none — a backend owns it** (`packages/inference/src/backends/openai-compat/tokens.ts:115`, reached from the history fit at `packages/server/src/domain/chat/engine/pipeline.ts`) | the route's `/tokenize` | — | 4686: the counter exists, in the wrong place and at the wrong level |
 | image generation | **five leaves exist** (`generation.ts:432-439`) plus `features.images` | **none** | `packages/inference/src/backends/openai-compat/images.ts` spells it | the backend's own schemas | 4682 is a **reshape**: the leaves move out of the chat generation block |
 | structured | one boolean | **yes, the exemplar** | per api | **yes** | 4660: boolean vs shapes |
 | reasoning | modes, effort, budget | **no** | `applied-effort` read-back + funnel policy | partial | 4669 |
@@ -387,7 +387,7 @@ ignored two layers down.
 | `effortWordOf` | `packages/inference/src/backends/wire/applied-effort.ts` | a read-back of a plan off a request; it proves a backend emitted what the planner chose |
 | tools | `packages/inference/src/plan/tools.ts` | the choice offered tools ride under, a forced choice's `auto` fallback, the one rule every wire answers tools its route cannot carry with (an offered set is withdrawn with a warning, a forced choice or terminal declarations are refused, both as `tools-uncarried-*` conflict rows), and the parallel tool-call switch with a per-wire row |
 | reasoning | `packages/inference/src/plan/reasoning.ts` | the reasoning policy; each route entry states its spelling, with the wire's as the default |
-| turns | `packages/inference/src/plan/turns.ts` | the prefill and beta path |
+| turns | `packages/inference/src/plan/turns.ts` | the prefill |
 | sampling | `packages/inference/src/plan/sampling.ts` | the route entry's carriage, keys, envelope and stage order, and the drop warning |
 | token counting | `packages/inference/src/plan/tokens.ts` | the count plan; the backend that owns the route's `/tokenize` counts |
 | combining the axes | `packages/inference/src/plan/compose.ts` | the one composer; a turn needing several axes at once is composed there |
@@ -396,7 +396,7 @@ ignored two layers down.
 
 **A key is branded or structured; a string is neither.** `ModelId` is already branded
 (`modelIdSchema`), so the model key **returns a `ModelId`** and never a `string`. The route key is a
-**structured record of branded members** — `ProviderId`, `Wire`, `ChatApi`, `NativeChatApi`,
+**structured record of branded members** — `ProviderId`, `Wire`, `ChatApi`, `DeclaredPath`, `NativeChatApi`,
 `SamplerEnvelope` — not a concatenated string, so there is nothing to parse and nothing to mis-split.
 Every leaf is addressed by a **key tuple typed against its block** (type law 8), including inside
 `LEAF_GRANULARITY`. No `as` at a boundary and no suppression: `orb/no-raw-id` and `orb/no-unsafe-cast`

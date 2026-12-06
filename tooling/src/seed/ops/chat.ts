@@ -27,7 +27,6 @@ import { castId } from "@orb/kit/ids";
 import { createSessionsRolePolicy, createSessionsService } from "@orb/server/domain/sessions";
 import { createHostPrincipalResolver, subjectIssuerOf } from "@orb/server/entry/auth";
 import {
-  createLocalLightUserSeed,
   migrateDataLayout,
   runBootMigrations,
   runBuddyBootMigrations,
@@ -110,10 +109,10 @@ export async function runChatSeed(argv: readonly string[]): Promise<ExitCode> {
   const sessionSecret = env.SESSION_SECRET ?? CHAT_SEED_SESSION_SECRET;
   const rolePolicy = createSessionsRolePolicy(env);
   const handles = rolePolicy.ownerHandles();
-  // The owner is minted through `ensureUser` below, and this CLI never runs the boot sweep, so
-  // the per-user seed is the only thing that gives the seeded owner its local-light vector floor.
-  // An owner whose encoder this seed binds gets its search sweeps enqueued once services exist (as boot does).
-  const ownersBoundBeforeCompose: UserId[] = [];
+  // The owner is minted through `ensureUser` below, before services exist, and this CLI runs no boot sweep. The
+  // per-user seed asks the runtime which tasks a row serves, so each account minted here is seeded through the composed
+  // seed once services exist.
+  const mintedBeforeCompose: UserId[] = [];
   const wiringDb = databaseHandle(db);
   const sessionsCrypto = SessionsCrypto.production();
   const audit = createAuditWiring(wiringDb, seams.idSource, seams.logger);
@@ -127,13 +126,10 @@ export async function runChatSeed(argv: readonly string[]): Promise<ExitCode> {
     idSource: seams.idSource,
     logger: seams.logger,
     crypto: sessionsCrypto,
-    seedUserConnections: createLocalLightUserSeed({
-      logger: seams.logger,
-      db: wiringDb,
-      now,
-      idSource: seams.idSource,
-      onEmbedSpaceBound: (boundOwner) => ownersBoundBeforeCompose.push(boundOwner),
-    }),
+    seedUserConnections: (userId) => {
+      mintedBeforeCompose.push(userId);
+      return Promise.resolve();
+    },
   });
   const ownerIds = await seedOwner({ db: wiringDb, logger: seams.logger, sessions: bootSessions, ownerHandles: handles });
   const ownerId = ownerIds[0];
@@ -163,8 +159,8 @@ export async function runChatSeed(argv: readonly string[]): Promise<ExitCode> {
     providerSeams: { localLight: { cache: fakeLocalLightCache(BUILT_IN_EMBED_DIMS) } },
   });
 
-  for (const boundOwner of ownersBoundBeforeCompose) {
-    built.detachEmbedReindex(boundOwner);
+  for (const minted of mintedBeforeCompose) {
+    await built.seedUserConnections(minted);
   }
   await built.settleBackground();
 

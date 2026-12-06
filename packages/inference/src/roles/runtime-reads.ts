@@ -12,7 +12,7 @@ import type {
   TokenizeResult,
   UserConnection,
 } from "@orb/contracts/inference";
-import { connectionTasks, providerDialect, providerWire } from "@orb/contracts/inference";
+import { catalogReaderOf, connectionTasks, providerWire } from "@orb/contracts/inference";
 import type { UserId } from "@orb/kit/ids";
 import { cachePolicyContextOf, responseReplaySupportedFor } from "../backends/http/response-cache.ts";
 import { TOKENIZER_GATE_REASONS } from "../backends/openai-compat/tokenize-copy.ts";
@@ -121,11 +121,11 @@ export function builtinCatalogRead(registry: ProviderRegistry): InferenceRuntime
 export function catalogRefresh(registry: ProviderRegistry, mirrors: CatalogMirrors, warms: CatalogWarms): InferenceRuntime["catalogs"]["refresh"] {
   return async (providerId): Promise<CatalogRefreshOutcome> => {
     const provider = requireProvider(registry.deploymentRow(providerId), providerId);
-    if (providerDialect(provider) === "openrouter") {
+    if (catalogReaderOf(provider) === "openrouter") {
       mirrors.openRouterCatalog.invalidate();
       return refreshOutcomeOf(await warms.warmOpenRouterCatalog(REFRESH_SIGNAL));
     }
-    if (providerWire(provider) === "agent-sdk") {
+    if (catalogReaderOf(provider) === "agent-sdk") {
       await mirrors.clearAgentSdkCatalogs();
       return { state: "cleared" };
     }

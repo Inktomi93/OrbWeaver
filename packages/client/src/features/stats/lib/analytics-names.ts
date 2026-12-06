@@ -27,6 +27,9 @@ export const ANALYTICS_INPUT_TOKENS_PER_DAY_NAME = "Input tokens per day";
 export const ANALYTICS_COST_PER_DAY_NAME = "Cost per day";
 /** The word every cost figure's label opens with, before what share of it was estimated. */
 export const ANALYTICS_COST_LABEL_LEAD = "Cost";
+
+/** Names a recorded cost whose rollup predates the estimated share, so nothing says how much of it was priced from a route. */
+export const ANALYTICS_COST_SHARE_UNKNOWN = "estimate share unknown";
 export const ANALYTICS_TOKENS_PER_DAY_NAME = "Output tokens per day";
 
 /** The daily charts' text-equivalent columns: the day, then what each chart counts on it. */

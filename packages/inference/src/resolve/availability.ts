@@ -10,7 +10,7 @@
 
 import { revokedKeyCause } from "@orb/contracts/credentials";
 import type { SendAvailability } from "@orb/contracts/inference";
-import { canFund } from "@orb/contracts/inference";
+import { canFund, WIRE_DEFS } from "@orb/contracts/inference";
 import { DomainNoCredentialError } from "@orb/kit/errors";
 import type { ModelId } from "@orb/kit/ids";
 import { abortableWait, RESOLUTION_ABORTED_MESSAGE, requireActiveSignal } from "../backends/http/abort-wait.ts";
@@ -38,7 +38,7 @@ interface ServingChecks {
  *  load cannot serve, even though nothing in the fold refused it. It does no I/O, so the Connections readout
  *  can ask it for every row. */
 export function loadVerdict(loadFailed: LocalLightLoadFailed, resolved: Resolved): SendAvailability {
-  return resolved.wire === "local-light" && loadFailed(resolved.model) ? { available: false, cause: "model-load-failed" } : AVAILABLE;
+  return WIRE_DEFS[resolved.wire].runtime === "in-process" && loadFailed(resolved.model) ? { available: false, cause: "model-load-failed" } : AVAILABLE;
 }
 
 async function resolveOrCause(ctx: ResolverContext, args: ResolveArgs): Promise<Resolved | SendAvailability> {
@@ -60,7 +60,7 @@ async function resolveOrCause(ctx: ResolverContext, args: ResolveArgs): Promise<
 function staticVerdict(ctx: ResolverContext, registry: BackendRegistry, resolved: Resolved): SendAvailability | null {
   // The agent-sdk wire is UNBUILT exactly when the runtime is missing, so its cause is the actionable one
   // ("paste a token / install the runtime"), never the generic `unavailable`.
-  if (resolved.wire === "agent-sdk" && ctx.deps.env.claudeExecutable === undefined) {
+  if (WIRE_DEFS[resolved.wire].runtime === "subprocess" && ctx.deps.env.claudeExecutable === undefined) {
     return UNAVAILABLE_RUNTIME;
   }
   if (!registry.has(resolved.wire)) {

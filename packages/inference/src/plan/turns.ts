@@ -1,11 +1,11 @@
 // The turns planner: how a turn's trailing assistant row rides, and where an authored chain of thought (`prefillReasoning`)
 // may ride with it. Pure: it reads the folded capability, the route's features and the turn's shape, and returns the
-// candidate spellings or every named reason the route carries none. Every chat api's difference is one entry in a
+// candidate spellings or every named reason the route carries none. Each prefill mode a route states is one entry in a
 // mapped table; the backends stamp what the plan says. Which body keys the user's own body settles is read here too, because a
 // stamp the user's body already decides is no candidate at all.
 
-import type { ChatApi, GenerationCapability, ResolvedWarning } from "@orb/contracts/inference";
-import { acceptsAssistantPrefill, isBeltOwnedBodyKey, OPENROUTER_DIALECT, WARNING_CODE } from "@orb/contracts/inference";
+import type { GenerationCapability, PrefillMode, ResolvedRouteFeatures, ResolvedWarning } from "@orb/contracts/inference";
+import { acceptsAssistantPrefill, isBeltOwnedBodyKey, WARNING_CODE } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import { prefillSeedDrop } from "../contract/chat.ts";
 import type { Candidate, Candidates, PlannedChatBody, Proposal, TurnOption, TurnTrait } from "../contract/compose.ts";
@@ -14,14 +14,16 @@ import { generationReadOf } from "../contract/resolved.ts";
 import { CHAT_BODY_KEY } from "../contract/wire-vocabulary.ts";
 
 /** The connection fields that decide which body keys the user's own body settles. */
-export type BodyOwner = Pick<Resolved, "dialect" | "extras" | "transport">;
+export interface BodyOwner extends Pick<Resolved, "extras" | "transport"> {
+  readonly features: Pick<ResolvedRouteFeatures, "mergesExtras">;
+}
 
 /** The top-level keys the user's own body settles: an admitted `extras` key, an `includeBody` key, or an `excludeBody`
- *  key. A computed field never lands over one of these. The openrouter transport merges no extras key, so there only
- *  the transport's own two lists settle a key. */
+ *  key. A computed field never lands over one of these. A route whose transport merges no extras key
+ *  (`features.mergesExtras: false`) lets only the transport's own two lists settle a key. */
 export function userOwnedBodyKeys(owner: BodyOwner): ReadonlySet<string> {
   const owned = new Set<string>([...Object.keys(owner.transport?.includeBody ?? {}), ...(owner.transport?.excludeBody ?? [])]);
-  if (owner.dialect !== OPENROUTER_DIALECT) {
+  if (owner.features.mergesExtras) {
     for (const key of Object.keys(owner.extras ?? {})) {
       if (!isBeltOwnedBodyKey(key)) {
         owned.add(key);
@@ -63,7 +65,7 @@ interface TurnsArgs extends TurnsAsk {
 
 type TurnCandidate = Candidate<TurnOption, TurnTrait>;
 
-const NO_STAMP: TurnOption = { stamp: { kind: "none" }, betaRoute: false };
+const NO_STAMP: TurnOption = { stamp: { kind: "none" } };
 
 /** The planned body of a call that is no chat turn: no stamp, no template switch. */
 export const NO_CHAT_BODY: PlannedChatBody = {
@@ -101,11 +103,11 @@ const CHAT_SEED_DROP: ResolvedWarning = {
     "prefill reasoning dropped: this turn stamps no continue row (the array must end on the assistant, the prefill must be allowed, and the messages must be ours)",
 };
 
-/** The `/chat/completions` arm. A trailing assistant row is stamped where the row's folded `features.prefill` names a
- *  stamp, the capability says the model continues a prefill, and the user's own body leaves the keys the stamp writes
- *  alone; the plain row is its fallback, which only a conflict row may choose. The `prefix-flag` stamp carries the
- *  seed and rides the row's beta route; every other candidate drops a stated seed. */
-function chatCompletionsTurns(args: TurnsArgs): Proposal<TurnOption, TurnTrait> {
+/** A route that sends the row in the body it builds. A trailing assistant row is stamped where the folded
+ *  `features.prefill` names a stamp, the capability says the model continues a prefill, and the user's own body leaves
+ *  the keys the stamp writes alone; the plain row is its fallback, which only a conflict row may choose. The
+ *  `prefix-flag` stamp carries the seed and rides the row's beta route; every other candidate drops a stated seed. */
+function stampedTurns(args: TurnsArgs): Proposal<TurnOption, TurnTrait> {
   const seedDrop = args.prefillReasoning === undefined ? [] : [CHAT_SEED_DROP];
   if (!args.endsOnAssistant) {
     return only("closed", seedDrop);
@@ -119,25 +121,19 @@ function chatCompletionsTurns(args: TurnsArgs): Proposal<TurnOption, TurnTrait> 
   if (owned.has(CHAT_BODY_KEY.messages)) {
     // Their array is never stamped, but it may hold its own `prefix` row, so a `prefix-flag` turn still rides the
     // beta route, where both spellings answer.
-    const option: TurnOption = { stamp: { kind: "none" }, betaRoute: mode === "prefix-flag" };
+    const option: TurnOption = { stamp: { kind: "none" } };
     return { ok: true, candidates: [{ tag: "demanded", option, trait: "plain-trailing-row", warnings: seedDrop }] };
   }
   if (mode === "continue-final-message" && !owned.has(CHAT_BODY_KEY.continueFinalMessage) && !owned.has(CHAT_BODY_KEY.addGenerationPrompt)) {
     return {
       ok: true,
-      candidates: [
-        { tag: "demanded", option: { stamp: { kind: "continue-final-message" }, betaRoute: false }, trait: "continue-final-message", warnings: seedDrop },
-        plain,
-      ],
+      candidates: [{ tag: "demanded", option: { stamp: { kind: "continue-final-message" } }, trait: "continue-final-message", warnings: seedDrop }, plain],
     };
   }
   if (mode === "prefix-flag") {
     return {
       ok: true,
-      candidates: [
-        { tag: "demanded", option: { stamp: { kind: "prefix-flag", seed: args.prefillReasoning }, betaRoute: true }, trait: "prefix-flag", warnings: [] },
-        plain,
-      ],
+      candidates: [{ tag: "demanded", option: { stamp: { kind: "prefix-flag", seed: args.prefillReasoning } }, trait: "prefix-flag", warnings: [] }, plain],
     };
   }
   // The model takes a prefill and the row names no stamp to write: either the user's own body settles the stamp, or the
@@ -146,42 +142,46 @@ function chatCompletionsTurns(args: TurnsArgs): Proposal<TurnOption, TurnTrait> 
   return only("plain-trailing-row", seedDrop);
 }
 
-/** A wire that continues a trailing assistant row natively, or refuses the turn where the model takes no prefill. */
-function nativePrefillTurns(args: TurnsArgs, refusal: string, channel: string): Proposal<TurnOption, TurnTrait> {
+// A model that takes no prefill refuses a trailing assistant row with a 400 (`claude-opus-5`: "This model does not
+// support assistant message prefill"), so a route that continues the row natively refuses the turn for it.
+const NATIVE_PREFILL_REFUSED = "the delivered history ends on an assistant row, and this model does not accept assistant message prefill";
+
+/** A route whose protocol continues a trailing assistant row itself, or refuses the turn where the model takes no
+ *  prefill. Its prefill has no thinking channel, so a stated seed is dropped. */
+function nativePrefillTurns(args: TurnsArgs): Proposal<TurnOption, TurnTrait> {
   if (args.endsOnAssistant && !acceptsAssistantPrefill(generationReadOf(args.connection))) {
-    return { ok: false, reasons: [refusal] };
+    return { ok: false, reasons: [NATIVE_PREFILL_REFUSED] };
   }
-  return only(args.endsOnAssistant ? "native-prefill" : "closed", seedDrops(args, channel));
+  return only(args.endsOnAssistant ? "native-prefill" : "closed", seedDrops(args, "this route's native prefill (it has no thinking channel)"));
 }
 
-/** One turns planner per chat api. A mapped table, so a new api fails `tsc` here until it has one. The in-process
- *  `local-light` wire carries no chat api and has no trailing-row channel. */
-const TURN_PLANNERS: { readonly [A in ChatApi]: (args: TurnsArgs) => Proposal<TurnOption, TurnTrait> } = {
-  "chat-completions": chatCompletionsTurns,
-  // This route models no forced continuation (a trailing assistant input item reads continue-LIKE but may restart —
-  // `docs/law/deepseek-api-surface.md`), so an authored chain of thought has no row to ride.
-  responses: (args) =>
-    args.endsOnAssistant ? continueUncarried(seedDrops(args, "the /responses protocol")) : only("closed", seedDrops(args, "the /responses protocol")),
-  // `claude-opus-5` and `claude-opus-4-6` reject a trailing assistant row with a 400 ("This model does not support
-  // assistant message prefill") on both routes, thinking on or off; `claude-opus-4-5` accepts it.
-  "anthropic-messages": (args) =>
-    nativePrefillTurns(
-      args,
-      "the delivered history ends on an assistant row, and this model does not accept assistant message prefill",
-      "the anthropic wire (its prefill has no thinking channel)",
-    ),
-  "google-generative-ai": (args) => nativePrefillTurns(args, "assistant prefill is unsupported", "the google wire"),
-  "agent-sdk": (args) => ({ ok: true, candidates: agentSdkTurn(args.connection, args) }),
+/** A route whose protocol models no continuation (a trailing `/responses` input item reads continue-like but may
+ *  restart, `docs/law/deepseek-api-surface.md`): the row rides plain, visibly, and a seed has no row to ride. */
+function uncarriedTurns(args: TurnsArgs): Proposal<TurnOption, TurnTrait> {
+  const drops = seedDrops(args, "this route (it continues no trailing row)");
+  return args.endsOnAssistant ? continueUncarried(drops) : only("closed", drops);
+}
+
+/** One turns planner per prefill mode the route states. A mapped table over the feature's vocabulary, so a new mode
+ *  fails `tsc` here until it has one. */
+const TURN_PLANNERS: { readonly [M in PrefillMode]: (args: TurnsArgs) => Proposal<TurnOption, TurnTrait> } = {
+  "continue-final-message": stampedTurns,
+  "prefix-flag": stampedTurns,
+  deliver: stampedTurns,
+  none: stampedTurns,
+  native: nativePrefillTurns,
+  uncarried: uncarriedTurns,
+  "sdk-frames": (args) => ({ ok: true, candidates: agentSdkTurn(args.connection, args) }),
 };
 
-/** The agent-sdk turn, which never refuses: the SDK owns the prompt and delivers each row as its own frame, so a
- *  trailing assistant row rides as one and a stated seed has no channel. The wire composes no other axis with it. */
+/** The turn of a route whose SDK owns the prompt, which never refuses: each row rides as its own frame, so a trailing
+ *  assistant row rides as one and a stated seed has no channel. No other axis composes with it. */
 export function agentSdkTurn(connection: Pick<Resolved, "model">, ask: TurnsAsk): Candidates<TurnOption, TurnTrait> {
-  const warnings = ask.prefillReasoning === undefined ? [] : [prefillSeedDrop("the agent-sdk wire (the SDK owns the prompt)", connection.model)];
+  const warnings = ask.prefillReasoning === undefined ? [] : [prefillSeedDrop("this route (the SDK owns the prompt)", connection.model)];
   return [{ tag: "demanded", option: NO_STAMP, trait: ask.endsOnAssistant ? "plain-trailing-row" : "closed", warnings }];
 }
 
-/** The turn candidates of one turn on `api`, or every reason the route carries none. */
-export function planTurns(api: ChatApi, connection: Resolved, generation: GenerationCapability, ask: TurnsAsk): Proposal<TurnOption, TurnTrait> {
-  return TURN_PLANNERS[api]({ ...ask, connection, generation });
+/** The turn candidates of one turn on this route, or every reason the route carries none. */
+export function planTurns(connection: Resolved, generation: GenerationCapability, ask: TurnsAsk): Proposal<TurnOption, TurnTrait> {
+  return TURN_PLANNERS[connection.features.prefill]({ ...ask, connection, generation });
 }

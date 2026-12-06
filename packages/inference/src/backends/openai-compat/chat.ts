@@ -11,7 +11,7 @@ import type { OpenAICompatibleLanguageModelChatOptions } from "@ai-sdk/openai-co
 import type { JSONObject, LanguageModelV4CallOptions, SharedV4Headers, SharedV4ProviderOptions } from "@ai-sdk/provider";
 import type { CachePolicy, Dialect, GenerationCapability, ResolvedWarning, ResponseCache } from "@orb/contracts/inference";
 import { cacheMinTokensOf, DEFAULT_ATTACHMENT_QUALITY } from "@orb/contracts/inference";
-import type { EffortLevel } from "@orb/contracts/preset";
+import type { IntentEffortLevel } from "@orb/contracts/preset";
 import { errorMessage } from "@orb/kit/error-message";
 import { isPlainObject } from "@orb/kit/guards";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
@@ -136,8 +136,8 @@ function placeCache(args: {
 
 // ── the per-dialect option builders ───────────────────────────────────────────────────────────────────────
 
-type OpenRouterSpelling = Extract<ChatCompletionsReasoningSpelling, { readonly channel: "openrouter" }>;
-type CompatibleSpelling = Extract<ChatCompletionsReasoningSpelling, { readonly channel: "compatible" }>;
+type OpenRouterSpelling = Extract<ChatCompletionsReasoningSpelling, { readonly channel: "openrouter-block" }>;
+type CompatibleSpelling = Extract<ChatCompletionsReasoningSpelling, { readonly channel: "effort-word" }>;
 
 /** The turn's composed knobs and spellings, computed once per turn (never per attempt). */
 interface TurnKnobs<S extends ChatCompletionsReasoningSpelling = ChatCompletionsReasoningSpelling> {
@@ -299,7 +299,7 @@ function appliedEffortOf(
   shape: TurnShape | undefined,
   channel: ChatCompletionsReasoningSpelling["channel"],
   nativeBody: Readonly<Record<string, unknown>> | undefined,
-): EffortLevel | null {
+): IntentEffortLevel | null {
   if (nativeBody !== undefined) {
     const think = nativeBody[OLLAMA_THINK_KEY];
     return think === false ? EFFORT_OFF : effortWordOf(think);
@@ -307,7 +307,7 @@ function appliedEffortOf(
   if (shape === undefined) {
     return null;
   }
-  if (channel === "openrouter") {
+  if (channel === "openrouter-block") {
     const reasoning = shape.extraBody["reasoning"];
     return isPlainObject(reasoning) ? effortWordOf(reasoning["effort"]) : null;
   }
@@ -400,7 +400,7 @@ function chatShapeOf(args: {
   readonly includeReasoning: boolean;
 }): TurnShape {
   const { spelling, prefix } = args;
-  if (spelling.channel === "openrouter") {
+  if (spelling.channel === "openrouter-block") {
     return withPrefixBody(openRouterShape(args.req, { ...args.turn, reasoning: spelling }, args.key, args.includeReasoning), prefix.body);
   }
   const turn = { ...args.turn, reasoning: spelling };
@@ -478,6 +478,7 @@ export function planChatCompletionsTurn(req: OpenAiCompatChatRequest): ChatCompl
     posture: req.posture,
     terminalToolsAttached: req.terminalToolsAttached,
     formats: req.responseFormat === undefined ? undefined : [req.responseFormat],
+    withheld: req.withheld,
     tools: req.tools,
     toolChoice: req.toolChoice,
     endsOnAssistant: plan.endsOnAssistant,
@@ -607,7 +608,6 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
           turnId: knobs.turnId,
           plan,
           chatBody,
-          requiresBetaRoute: composed.betaRoute,
           onNativeBody,
           foldSameRole: policy.plan.prefix.preservesBlockEnds,
           replyImages: knobs.replyImages,
@@ -653,7 +653,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
   // local-light wires surface `ProviderError{kind:"aborted"}`, and `entry/compose/chat.ts` hands the rejection
   // straight on without normalising. So the classify happens HERE, outside everything that needs the raw
   // error and inside nothing that does. `classify` returns an existing `ProviderError` untouched.
-  const drained = await drainWithReplay(run, spelling.channel === "openrouter" ? spelling.replay : undefined, warnings).catch((err: unknown): never => {
+  const drained = await drainWithReplay(run, spelling.channel === "openrouter-block" ? spelling.replay : undefined, warnings).catch((err: unknown): never => {
     throw classify(err);
   });
   const finishedAt = deps.now();
@@ -664,7 +664,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
     model: connection.model,
     at: finishedAt,
     label,
-    route: `${connection.providerId} ${req.api}`,
+    route: connection.route,
     providerMetadataKey,
     warnings,
     log,

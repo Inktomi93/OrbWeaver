@@ -39,7 +39,7 @@
 // included, which no row rule rewrites), and so does a `chat_template_kwargs.enable_thinking` the user stated.
 // Warnings are collected on a per-call sink the caller folds into the turn's `warning` events (D41).
 
-import type { Dialect, ImageDetail, ResolvedWarning } from "@orb/contracts/inference";
+import type { ImageDetail, ResolvedWarning } from "@orb/contracts/inference";
 import { SAMPLER_KNOBS, WARNING_CODE } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import type { OutboundMedia } from "#contract";
@@ -64,8 +64,6 @@ const CACHE_CONTROL_KEY = "cache_control";
 const PROMPT_CACHE_BREAKPOINT_KEY = "prompt_cache_breakpoint";
 /** The compatible SDK models none of the user's keys under names of its own. */
 const NOTHING_PLACED: readonly string[] = [];
-/** Every transport merges the user's whole body; the planner's owner read still takes a dialect. */
-const EXTRAS_MERGING_DIALECT = "openai-compatible" satisfies Dialect;
 
 /** Rule 2b: a sampler spelled several ways, one of which the user's own body settles, keeps only the spellings the
  *  user owns. */
@@ -318,8 +316,8 @@ export function applyRowExtras(raw: Record<string, unknown>, args: ShapeArgs): R
 
 /** The top-level body keys the user's own body settles: every `extras`, `includeBody` and `excludeBody` key, as
  *  {@link shapeOutboundBody} merges them. A computed field never lands over one of these. */
-export function ownedBodyKeysOf(owner: Pick<ShapeArgs, "transport" | "extras">): ReadonlySet<string> {
-  return userOwnedBodyKeys({ transport: owner.transport, extras: owner.extras, dialect: EXTRAS_MERGING_DIALECT });
+export function ownedBodyKeysOf(owner: Pick<ShapeArgs, "transport" | "extras" | "features">): ReadonlySet<string> {
+  return userOwnedBodyKeys(owner);
 }
 
 /** The whole shaper, in rule order. Pure: returns a new object, never mutates the SDK's argument. */

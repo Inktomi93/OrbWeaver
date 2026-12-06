@@ -2,18 +2,19 @@
 // walks the product of routes and asks to show that every turn either composes to a combination no row matches, with
 // each fallback named by the row that required it, or refuses naming what collided.
 // @subject packages/inference/src/plan/compose.ts
-import type { ChatApi, ConflictRowId, Wire } from "@orb/contracts/inference";
-import { WARNING_CODE } from "@orb/contracts/inference";
+import type { ChatApi, ConflictRowId } from "@orb/contracts/inference";
+import { PROTOCOL_DEFAULT_FEATURES, providerDefSchema, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
-import { ProviderError, structuredFitFor } from "@orb/inference";
+import { cachePolicyContextOf, generationOf, ProviderError, prefillFitFor, presetAxesOf, structuredFitFor } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import fc from "fast-check";
 import type { ComposedTurn, ComposeRefusal } from "#inference/contract/compose.ts";
 import { COMPOSE_AXES } from "#inference/contract/compose.ts";
 import { SCHEMA_REJECTED_DETAIL } from "#inference/contract/errors.ts";
+import { onRoute } from "#inference/contract/resolved.ts";
 import type { ComposeAsk } from "#inference/plan/compose.ts";
 import { CONFLICT_ROWS, composeRefusalError, composeTurn, fallbackWarning, rowMatches, rowsFor } from "#inference/plan/compose.ts";
-import { createRuntimeRoot } from "../roles/runtime.fixtures.ts";
+import { createRuntimeRoot, generationCapability, wireConnection } from "../roles/runtime.fixtures.ts";
 import type { PlanRoute } from "./plan.fixtures.ts";
 import { ANSWER_FORMAT, askOf, BUDGET_REASONING, EFFORT_REASONING, FORCED, LOOKUP_TOOL, PREFILL_TURNS, planRoute, ROUTE_LABEL } from "./plan.fixtures.ts";
 
@@ -22,6 +23,8 @@ type Root = Awaited<ReturnType<typeof createRuntimeRoot>>;
 const HIGH = { effort: "high" } satisfies UserIntent;
 const OFF = { effort: "none" } satisfies UserIntent;
 const BUDGET = { thinkingBudgetTokens: 2048 } satisfies UserIntent;
+/** A model that takes temperature and min-p, so the knob funnel passes both to the sampling planner. */
+const SAMPLERS: NonNullable<Parameters<typeof planRoute>[1]["capability"]["sampling"]> = { temperature: { min: 0, max: 2 }, minP: { min: 0, max: 1 } };
 
 function composed(turn: ComposedTurn<ChatApi> | ComposeRefusal): ComposedTurn<ChatApi> {
   if (!turn.ok) {
@@ -42,6 +45,15 @@ function vllm(root: Root, transport?: Parameters<typeof planRoute>[1]["transport
     providerId: "vllm",
     capability: { reasoning: EFFORT_REASONING, turns: PREFILL_TURNS },
     ...(transport === undefined ? {} : { transport }),
+  });
+}
+
+/** DeepSeek's plain chat route, its structured carriers limited to `carriers`. */
+function deepseekChat(root: Root, carriers: readonly ("schema" | "json-object")[]): Promise<PlanRoute> {
+  return planRoute(root, {
+    providerId: "deepseek",
+    model: "deepseek-flash",
+    capability: { reasoning: EFFORT_REASONING, output: { maxTokens: { min: 1, max: 8192 }, structured: [...carriers], modalities: ["text"] } },
   });
 }
 
@@ -67,7 +79,7 @@ const ROW_CASES: { readonly [Id in ConflictRowId]: (root: Root) => Promise<void>
   "prefill-stamp-with-tools": async (root) => {
     const route = await vllm(root);
     const turn = composed(composeTurn("chat-completions", route.connection, route.generation, askOf(route, { endsOnAssistant: true, tools: [LOOKUP_TOOL] })));
-    expect(turn.turns).toEqual({ stamp: { kind: "none" }, betaRoute: false });
+    expect(turn.turns).toEqual({ stamp: { kind: "none" } });
     expect(turn.fallbacks).toEqual([
       {
         axis: "turns",
@@ -96,7 +108,7 @@ const ROW_CASES: { readonly [Id in ConflictRowId]: (root: Root) => Promise<void>
     const turn = composed(composeTurn("chat-completions", route.connection, route.generation, askOf(route, { endsOnAssistant: true, params: HIGH })));
     expect(turn.turns.stamp).toEqual({ kind: "continue-final-message" });
     expect(turn.chosen.reasoning).toEqual({ tag: "fallback", trait: "off" });
-    expect(turn.reasoning.spelling).toMatchObject({ channel: "compatible", word: undefined, templateThinking: false });
+    expect(turn.reasoning.spelling).toMatchObject({ channel: "effort-word", word: undefined, templateThinking: false });
     expect(turn.fallbacks).toEqual([
       { axis: "reasoning", row: "prefill-suppresses-thinking", warning: WARNING_CODE.reasoningDroppedForPrefill, demanded: "on", chosen: "off" },
     ]);
@@ -143,6 +155,42 @@ const ROW_CASES: { readonly [Id in ConflictRowId]: (root: Root) => Promise<void>
     // Control: with thinking off the payload keeps its forced tool.
     const off = composed(composeTurn("anthropic-messages", route.connection, route.generation, askOf(route, { params: OFF, formats: [ANSWER_FORMAT] })));
     expect(off.structured.responseFormat?.vehicle).toBe("forced-tool");
+  },
+  "thinking-forced-choice": async (root) => {
+    // DeepSeek's chat route holds a named or required choice only while the model does not think; thinking on, the forced
+    // choice rides as `auto` and says so.
+    const route = await deepseekChat(root, ["schema"]);
+    const turn = composed(
+      composeTurn("chat-completions", route.connection, route.generation, askOf(route, { params: HIGH, tools: [LOOKUP_TOOL], toolChoice: FORCED })),
+    );
+    expect(turn.chosen.reasoning).toEqual({ tag: "demanded", trait: "on" });
+    expect(turn.structured.toolChoice).toEqual({ type: "auto" });
+    expect(turn.fallbacks).toEqual([
+      { axis: "tools", row: "thinking-forced-choice", warning: WARNING_CODE.toolChoiceDowngraded, demanded: "forced", chosen: "offered" },
+    ]);
+    // Control: thinking off keeps the forced choice on the same route.
+    const off = composed(
+      composeTurn("chat-completions", route.connection, route.generation, askOf(route, { params: OFF, tools: [LOOKUP_TOOL], toolChoice: FORCED })),
+    );
+    expect([off.structured.toolChoice, off.fallbacks]).toEqual([FORCED, []]);
+    // Control: a second server on the same api that states no such limit keeps the forced choice while thinking.
+    const vllmRoute = await vllm(root);
+    const kept = composed(
+      composeTurn("chat-completions", vllmRoute.connection, vllmRoute.generation, askOf(vllmRoute, { params: HIGH, tools: [LOOKUP_TOOL], toolChoice: FORCED })),
+    );
+    expect([kept.structured.toolChoice, kept.fallbacks]).toEqual([FORCED, []]);
+  },
+  "thinking-forced-carrier": async (root) => {
+    // A payload whose only carrier is a tool rides a forced tool off, and an offered one while the model thinks.
+    const route = await deepseekChat(root, ["json-object"]);
+    const turn = composed(composeTurn("chat-completions", route.connection, route.generation, askOf(route, { params: HIGH, formats: [ANSWER_FORMAT] })));
+    expect(turn.structured.responseFormat?.vehicle).toBe("offered-tool");
+    expect(turn.fallbacks).toEqual([
+      { axis: "structured", row: "thinking-forced-carrier", warning: WARNING_CODE.toolChoiceDowngraded, demanded: "forced-tool", chosen: "offered-tool" },
+    ]);
+    // Control: thinking off, the payload keeps its forced tool.
+    const off = composed(composeTurn("chat-completions", route.connection, route.generation, askOf(route, { params: OFF, formats: [ANSWER_FORMAT] })));
+    expect([off.structured.responseFormat?.vehicle, off.fallbacks]).toEqual(["forced-tool", []]);
   },
   "prefill-native-format": async (root) => {
     const route = await claude(root, { turns: PREFILL_TURNS });
@@ -270,20 +318,21 @@ const ROW_CASES: { readonly [Id in ConflictRowId]: (root: Root) => Promise<void>
     expect(terminal.chosen.tools).toEqual({ tag: "demanded", trait: "required" });
   },
   "continue-uncarried": async (root) => {
-    // The Responses route cannot continue a trailing row: it rides plain, and the fallback says the continuation was lost.
-    const route = await vllm(root);
-    const turn = composed(composeTurn("responses", route.connection, route.generation, askOf(route, { endsOnAssistant: true, params: OFF })));
-    expect(turn.turns).toEqual({ stamp: { kind: "none" }, betaRoute: false });
+    // The vLLM responses route cannot continue a trailing row: it rides plain, and the fallback says the continuation was lost.
+    const responses = await planRoute(root, { providerId: "vllm", api: "responses", capability: { reasoning: EFFORT_REASONING, turns: PREFILL_TURNS } });
+    const turn = composed(composeTurn("responses", responses.connection, responses.generation, askOf(responses, { endsOnAssistant: true, params: OFF })));
+    expect(turn.turns).toEqual({ stamp: { kind: "none" } });
     expect(turn.chosen.turns).toEqual({ tag: "fallback", trait: "plain-trailing-row" });
     expect(turn.fallbacks).toEqual([
       { axis: "turns", row: "continue-uncarried", warning: WARNING_CODE.prefillContinuationLost, demanded: "continue-uncarried", chosen: "plain-trailing-row" },
     ]);
     expect(turn.warnings).toContainEqual(expect.objectContaining({ code: WARNING_CODE.prefillContinuationLost }));
-    // Controls: the same turn on the route that stamps the continuation gives nothing up, and a closed turn on the
-    // Responses route has no continuation to lose.
-    const continued = composed(composeTurn("chat-completions", route.connection, route.generation, askOf(route, { endsOnAssistant: true, params: OFF })));
+    // Controls: the same server's chat route stamps the continuation and gives nothing up, and a closed turn on the
+    // responses route has no continuation to lose.
+    const chat = await vllm(root);
+    const continued = composed(composeTurn("chat-completions", chat.connection, chat.generation, askOf(chat, { endsOnAssistant: true, params: OFF })));
     expect([continued.turns.stamp, continued.fallbacks]).toEqual([{ kind: "continue-final-message" }, []]);
-    expect(composed(composeTurn("responses", route.connection, route.generation, askOf(route, { params: OFF }))).fallbacks).toEqual([]);
+    expect(composed(composeTurn("responses", responses.connection, responses.generation, askOf(responses, { params: OFF }))).fallbacks).toEqual([]);
   },
 };
 
@@ -326,14 +375,120 @@ test("the vLLM interlock holds only where the server would be told off: a mandat
   expect(turn.chosen.reasoning).toEqual({ tag: "fallback", trait: "off" });
 });
 
-test("a strict caller tool rides the beta route beside a plain turn, and a tool that is not strict does not", async () => {
+test("the prefill fit answers what the prefill-stamp-with-tools row decides, from the route's features alone", async () => {
   await using root = await createRuntimeRoot();
-  const route = await planRoute(root, { providerId: "deepseek", capability: {} });
-  const strict = composed(composeTurn("chat-completions", route.connection, route.generation, askOf(route, { tools: [{ ...LOOKUP_TOOL, strict: true }] })));
-  // The turn itself stamps nothing, so the strict tool alone moves the route.
-  expect([strict.turns.betaRoute, strict.betaRoute]).toEqual([false, true]);
-  const loose = composed(composeTurn("chat-completions", route.connection, route.generation, askOf(route, { tools: [{ ...LOOKUP_TOOL, strict: false }] })));
-  expect(loose.betaRoute).toBe(false);
+  const refusing = await vllm(root);
+  expect(refusing.connection.features.prefillWithTools).toBe("refused");
+  expect(prefillFitFor(refusing.connection, { tools: "offered" })).toEqual({
+    honored: false,
+    warning: { code: WARNING_CODE.prefillSuppressedByTools, message: expect.stringMatching(/\S/u) },
+  });
+  // The row's own decision on the same route: the stamp gives way to the tools.
+  const turn = composed(
+    composeTurn("chat-completions", refusing.connection, refusing.generation, askOf(refusing, { endsOnAssistant: true, tools: [LOOKUP_TOOL] })),
+  );
+  expect(turn.fallbacks.map((fallback) => fallback.row)).toEqual(["prefill-stamp-with-tools"]);
+  // Controls: no tools keeps the stamp, and a second server on the same api that honors both keeps it beside tools.
+  expect(prefillFitFor(refusing.connection, { tools: "absent" })).toEqual({ honored: true });
+  const honoring = await planRoute(root, { providerId: "vllm", capability: { turns: PREFILL_TURNS }, declaredFeatures: { prefillWithTools: "honored" } });
+  expect(prefillFitFor(honoring.connection, { tools: "forced" })).toEqual({ honored: true });
+  const both = composed(
+    composeTurn("chat-completions", honoring.connection, honoring.generation, askOf(honoring, { endsOnAssistant: true, params: OFF, tools: [LOOKUP_TOOL] })),
+  );
+  expect([both.turns.stamp, both.fallbacks]).toEqual([{ kind: "continue-final-message" }, []]);
+});
+
+test("the preset axes report names each axis carried, given up for a row, or refused, and where each sampler rides", async () => {
+  await using root = await createRuntimeRoot();
+  const route = await planRoute(root, { providerId: "vllm", capability: { reasoning: EFFORT_REASONING, sampling: SAMPLERS } });
+  const report = presetAxesOf(route.connection, { effort: "high", temperature: 0.7, minP: 0.05 }, cachePolicyContextOf(route.connection, false));
+  expect(report.reasoning).toEqual({ status: "carried", tag: "demanded", trait: "on" });
+  expect(report.sampling).toEqual({ status: "carried", tag: "demanded", trait: "stated" });
+  expect(report.samplers).toEqual([
+    { knob: "temperature", rides: "option" },
+    { knob: "minP", rides: "body" },
+  ]);
+  // A second server on the same api whose row states an options-only carriage reports min-p dropped, with its reason.
+  const optionsOnly = await planRoute(root, {
+    providerId: "vllm",
+    capability: { reasoning: EFFORT_REASONING, sampling: SAMPLERS },
+    declaredFeatures: { samplerCarriage: "options" },
+  });
+  const dropped = presetAxesOf(optionsOnly.connection, { temperature: 0.7, minP: 0.05 }, cachePolicyContextOf(optionsOnly.connection, false));
+  expect(dropped.samplers).toEqual([
+    { knob: "temperature", rides: "option" },
+    { knob: "minP", dropped: expect.stringMatching(/\S/u) },
+  ]);
+  // A route whose stated reasoning channel its api cannot hold refuses the reasoning axis with the planner's reason, and
+  // every other axis reports itself blocked rather than carried.
+  const misfit = await planRoute(root, {
+    providerId: "vllm",
+    api: "responses",
+    capability: { reasoning: EFFORT_REASONING },
+    declaredFeatures: { reasoningChannel: "openrouter-block" },
+  });
+  const refused = presetAxesOf(misfit.connection, HIGH, cachePolicyContextOf(misfit.connection, false));
+  expect(refused.reasoning).toEqual({ status: "refused", codes: ["planner-refused"], reasons: [expect.stringContaining("openrouter-block")] });
+  expect([refused.turns, refused.tools, refused.samplers]).toEqual([{ status: "blocked" }, { status: "blocked" }, []]);
+});
+
+test("a custom row a user sets up composes from its route data alone: bare chat, two chat paths, and a bare /responses", async () => {
+  await using root = await createRuntimeRoot();
+  // A server row with no feature stated anywhere but one: every other fact is its api's protocol default.
+  const row = providerDefSchema.parse({
+    id: "acme-box",
+    label: "Acme box",
+    auth: "endpoint",
+    catalog: "url",
+    metered: false,
+    routes: [
+      { wire: "openai-compat", dialect: "openai-compatible", apis: ["chat-completions"] },
+      { wire: "openai-compat", dialect: "openai-compatible", apis: ["chat-completions"], path: "/beta", features: { prefill: "prefix-flag" } },
+      { wire: "openai-compat", dialect: "openai-compatible", apis: ["responses"] },
+    ],
+  });
+  await root.services.connection.createAdminProvider({ principal: await root.principalFor(root.ownerId), provider: row });
+  const capability = generationCapability({ reasoning: EFFORT_REASONING, turns: PREFILL_TURNS });
+  const routeOn = async (api?: ChatApi): Promise<PlanRoute> => {
+    const connection = await wireConnection(root, { task: "chat", providerId: row.id, model: "box-model", capability, ...(api === undefined ? {} : { api }) });
+    return { connection, generation: generationOf(connection, ROUTE_LABEL) };
+  };
+
+  const auto = await routeOn();
+  expect(auto.connection.routes?.map((offered) => [offered.route.api, offered.route.path])).toEqual([
+    ["chat-completions", null],
+    ["chat-completions", "/beta"],
+    ["responses", null],
+  ]);
+  const tooled = composed(composeTurn("chat-completions", auto.connection, auto.generation, askOf(auto, { params: HIGH, tools: [LOOKUP_TOOL] })));
+  // The bare chat protocol has no effort field, so the ask composes with the effort unsent rather than guessed.
+  expect([tooled.chosen.reasoning, tooled.fallbacks]).toEqual([{ tag: "demanded", trait: "unsent" }, []]);
+  // The two same-api routes are told apart by path: only the /beta route's own feature stamps a continue.
+  const beta = auto.connection.routes?.find((offered) => offered.route.path === "/beta");
+  if (beta === undefined) {
+    throw new Error("the /beta route was not offered");
+  }
+  const continued = composed(
+    composeTurn(
+      "chat-completions",
+      onRoute(auto.connection, beta),
+      auto.generation,
+      askOf({ ...auto, connection: onRoute(auto.connection, beta) }, { endsOnAssistant: true }),
+    ),
+  );
+  expect(continued.turns.stamp).toMatchObject({ kind: "prefix-flag" });
+  expect(auto.connection.features.prefill).toBe(PROTOCOL_DEFAULT_FEATURES["chat-completions"].prefill);
+
+  // The pinned /responses route states nothing, so it carries the turn on the protocol's own defaults.
+  const responses = await routeOn("responses");
+  expect(responses.connection.features).toMatchObject({
+    prefill: PROTOCOL_DEFAULT_FEATURES.responses.prefill,
+    samplerCarriage: PROTOCOL_DEFAULT_FEATURES.responses.samplerCarriage,
+  });
+  const onResponses = composed(
+    composeTurn("responses", responses.connection, responses.generation, askOf(responses, { params: HIGH, tools: [LOOKUP_TOOL], formats: [ANSWER_FORMAT] })),
+  );
+  expect(onResponses.chosen.reasoning).toEqual({ tag: "demanded", trait: "on" });
 });
 
 test("the structured fit previews the carrier a payload would ride through the same rows a turn composes", async () => {
@@ -368,6 +523,20 @@ async function profiles(root: Root): Promise<readonly Profile[]> {
     { api: "chat-completions", route: await reasoningOffTools(root, ["json-object"]) },
     { api: "google-generative-ai", route: await planRoute(root, { providerId: "google", capability: { reasoning: EFFORT_REASONING } }) },
     { api: "chat-completions", route: await planRoute(root, { providerId: "openrouter", capability: { reasoning: EFFORT_REASONING } }) },
+    { api: "chat-completions", route: await deepseekChat(root, ["json-object"]) },
+    {
+      api: "responses",
+      route: await planRoute(root, { providerId: "vllm", api: "responses", capability: { reasoning: EFFORT_REASONING, turns: PREFILL_TURNS } }),
+    },
+    {
+      api: "anthropic-messages",
+      route: await planRoute(root, {
+        providerId: "deepseek",
+        model: "deepseek-flash",
+        api: "anthropic-messages",
+        capability: { reasoning: EFFORT_REASONING, turns: PREFILL_TURNS },
+      }),
+    },
   ];
 }
 
@@ -404,7 +573,7 @@ interface Checked {
 /** The invariants every turn holds: a composed turn matches no row on its route, each axis it moved off its demanded
  *  candidate is named once by a row that lets that axis give way, and each such fallback is told; a refusal names its
  *  planner's reasons, the axes of every row that collided, or the structured violations. */
-function checkTurn(wire: Wire, route: PlanRoute, turn: ComposedTurn<ChatApi> | ComposeRefusal): Checked {
+function checkTurn(route: PlanRoute, turn: ComposedTurn<ChatApi> | ComposeRefusal): Checked {
   if (!turn.ok) {
     const named =
       turn.refused.some((entry) => entry.reasons.length > 0) || turn.collisions.some((collision) => collision.axes.length > 1) || turn.violations.length > 0;
@@ -418,7 +587,7 @@ function checkTurn(wire: Wire, route: PlanRoute, turn: ComposedTurn<ChatApi> | C
     sampling: turn.chosen.sampling.trait,
     cache: turn.chosen.cache.trait,
   };
-  const matched = rowsFor(wire, route)
+  const matched = rowsFor(route)
     .filter((row) => rowMatches(row, traits))
     .map((row) => `the chosen combination matches row ${row.id}`);
   const moved = COMPOSE_AXES.filter((axis) => turn.chosen[axis].tag === "fallback").join(",");
@@ -471,22 +640,14 @@ test("every turn over the product of routes and asks composes legally with each 
       if (profile === undefined) {
         throw new Error(`no profile at ${draw.profile}`);
       }
-      const checked = checkTurn(
-        profile.route.connection.wire,
-        profile.route,
-        composeTurn(profile.api, profile.route.connection, profile.route.generation, askFor(profile, draw)),
-      );
+      const checked = checkTurn(profile.route, composeTurn(profile.api, profile.route.connection, profile.route.generation, askFor(profile, draw)));
       expect(checked.broken).toEqual([]);
     }),
   );
   // The exhaustive walk: the same product, every cell, and the sample reaches all three outcomes.
   const walked = routes.flatMap((profile, index) =>
     PRODUCT_SHAPE.map((shape) =>
-      checkTurn(
-        profile.route.connection.wire,
-        profile.route,
-        composeTurn(profile.api, profile.route.connection, profile.route.generation, askFor(profile, { ...shape, profile: index })),
-      ),
+      checkTurn(profile.route, composeTurn(profile.api, profile.route.connection, profile.route.generation, askFor(profile, { ...shape, profile: index }))),
     ),
   );
   expect(walked.flatMap((checked) => checked.broken)).toEqual([]);

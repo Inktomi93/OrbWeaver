@@ -289,7 +289,7 @@ export function resolveChat(params: UserIntent, read: GenerationRead, options: R
   const modelMax = outputCeilingOf(read) ?? Number.POSITIVE_INFINITY;
   const visible =
     intent.maxOutputTokens !== undefined ? clampRange(intent.maxOutputTokens, { min: capability.output.maxTokens.min, max: modelMax }) : undefined;
-  const sizing = outputSizingOf(visible, modelMax, posture, options.wire);
+  const sizing = outputSizingOf(visible, modelMax, posture, options.route);
   const reasoning = resolveReasoning(intent, capability, sizing, warnings);
   const maxOutputTokens = sentOutputCap(capability, reasoning, sizing);
   // Where the wire refuses a chosen off and the model then reasons at its own default, the cap a replay sends.
