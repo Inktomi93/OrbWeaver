@@ -27,6 +27,9 @@ import { captureOf, wrapFetch } from "../v4/fetch.ts";
 
 const V1_PATH = "/v1";
 
+/** The header `@ai-sdk/anthropic` carries the key on. */
+export const ANTHROPIC_KEY_HEADER = "x-api-key";
+
 /** The `providerOptions` key the anthropic converter reads. */
 
 const OUTPUT_CONFIG_KEY = "output_config";
@@ -61,17 +64,30 @@ export function anthropicBaseUrl(connection: Pick<Resolved, "baseUrl">, label: s
   return origin.endsWith(V1_PATH) ? origin : `${origin}${V1_PATH}`;
 }
 
+/** `fetch` with the SDK's key header removed, for a row that holds no key. */
+function withoutKeyHeader(fetchImpl: typeof fetch): typeof fetch {
+  return (input, init) => {
+    const headers = new Headers(init?.headers);
+    headers.delete(ANTHROPIC_KEY_HEADER);
+    return fetchImpl(input, { ...init, headers });
+  };
+}
+
 export function anthropicModelFor(call: AnthropicCall): LanguageModelV4 {
   const { connection, deps } = call;
   const planned = call.plannedSchema;
+  const keyless = connection.credential.secret === null;
   const provider = createAnthropic({
     baseURL: anthropicBaseUrl(connection, call.label),
-    ...(connection.credential.secret !== null ? { apiKey: connection.credential.secret } : {}),
+    // SECURITY: an unset `apiKey` makes the SDK read the server process's ANTHROPIC_API_KEY and send it to this row's base
+    // URL, which a keyless row's user chose. A string key keeps the SDK off that read, and the keyless fetch below drops
+    // the empty key line it then writes, so a keyless row sends no key at all.
+    apiKey: connection.credential.secret ?? "",
     // OpenRouter's response replay covers `/messages` (https://openrouter.ai/docs/guides/features/response-caching).
     ...(call.cachePolicy?.replay.supported === true ? { headers: responseCacheHeaders({ plan: call.cachePolicy }) } : {}),
     generateId: deps.ids.unprefixed,
     fetch: wrapFetch({
-      fetch: deps.fetch,
+      fetch: keyless ? withoutKeyHeader(deps.fetch) : deps.fetch,
       secrets: resolvedScrubSet(connection),
       label: call.label,
       responseMap: undefined,

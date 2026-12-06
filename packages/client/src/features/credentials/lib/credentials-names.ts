@@ -21,6 +21,9 @@ export const CONNECTION_NAME_FIELD_NAME = "Name";
 /** The label of the editor's field for the address of the user's own server. */
 export const CONNECTION_SERVER_URL_FIELD_NAME = "Server URL";
 
+/** The label of the editor's picker for the route its route-scoped statements are written for. */
+export const CONNECTION_ROUTE_FIELD_NAME = "Route";
+
 /** The key field, in the add dialog and in the connection editor's Essential tier. */
 export const API_KEY_FIELD_NAME = "API key";
 

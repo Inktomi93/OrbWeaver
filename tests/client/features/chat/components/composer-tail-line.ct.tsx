@@ -64,7 +64,7 @@ async function ownedRoom(root: Root, owner: Caller, wait: boolean): Promise<Chat
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,
-    declared: { kind: "generation", generation: { input: ["text"], context: { window: 32_000 } }, features: { detectServer: false } },
+    declared: { kind: "generation", generation: { input: ["text"], context: { window: 32_000 } }, server: { detectServer: false } },
   });
   await owner.connection.setBinding({ task: "chat", connectionId: connection.id });
   const aria = await owner.character.create({

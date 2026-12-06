@@ -43,7 +43,7 @@ async function bindProxy(h: ChatRoot, window: number | null): Promise<number> {
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,
     label: "Proxy",
-    declared: { kind: "generation", features: { detectServer: false }, ...(window === null ? {} : { generation: { context: { window } } }) },
+    declared: { kind: "generation", server: { detectServer: false }, ...(window === null ? {} : { generation: { context: { window } } }) },
   });
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });
   const view = await h.caller.connection.capabilities({ reach: "full", connectionId: connection.id });

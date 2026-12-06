@@ -27,7 +27,7 @@ test("a real owned HTTP connection executes, then current funding consent refuse
     baseUrl: RUNTIME_ENDPOINT,
     key: RUNTIME_KEY,
     allowBackground: true,
-    declared: { kind: "generation", features: { detectServer: false } },
+    declared: { kind: "generation", server: { detectServer: false } },
   });
   expect((await root.app.runtime.executor.summarize({ signal: new AbortController().signal, connection, inputs: [INPUT] })).items[0]?.text).toBe("summary");
   expect(authorizations).toEqual([`Bearer ${RUNTIME_KEY}`]);

@@ -127,16 +127,16 @@ test("a connection that declares an off-origin key check path is refused, and a 
   const caller = await root.internalCallerFor(root.ownerId);
   const fields = { providerId: "nanogpt", credentialId: credential.id, baseUrl: null, model: "vendor/chat-model" };
   for (const { path } of OFF_ORIGIN_PATHS) {
-    await expect(caller.connection.create({ ...fields, declared: { features: { keyCheckPath: path } } })).rejects.toThrow(/keyCheckPath/u);
+    await expect(caller.connection.create({ ...fields, declared: { server: { keyCheckPath: path } } })).rejects.toThrow(/keyCheckPath/u);
   }
   expect((await caller.connection.list()).map((connection) => connection.providerId)).not.toContain("nanogpt");
-  const plain = await caller.connection.create({ ...fields, declared: { features: { keyCheckPath: "/api/v1/check" } } });
+  const plain = await caller.connection.create({ ...fields, declared: { server: { keyCheckPath: "/api/v1/check" } } });
   expect(await caller.connection.probe({ connectionId: plain.id })).toMatchObject({ status: "ok" });
   // Legal path characters a URL could misread as an authority resolve on the row's origin too. The key's throttle answers
   // these later checks, and it is claimed after the dial, so each still sends its read.
   expect(seen).toContainEqual({ url: `${NANOGPT_ORIGIN}/api/v1/check`, authorization: `Bearer ${RUNTIME_KEY}` });
   for (const keyCheckPath of ["/:evil.example/check", "/.../check", "/a;b=c/check"]) {
-    const row = await caller.connection.create({ ...fields, declared: { features: { keyCheckPath } } });
+    const row = await caller.connection.create({ ...fields, declared: { server: { keyCheckPath } } });
     await caller.connection.probe({ connectionId: row.id });
     expect(seen, keyCheckPath).toContainEqual({ url: new URL(keyCheckPath, NANOGPT_ORIGIN).toString(), authorization: `Bearer ${RUNTIME_KEY}` });
   }

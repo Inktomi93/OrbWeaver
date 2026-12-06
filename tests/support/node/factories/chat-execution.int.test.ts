@@ -37,7 +37,10 @@ test("a real priced compaction captures the owner's durable spend and its curren
     patch: {
       declared: declaredCapabilitySchema.parse({
         ...connections.text.declared,
-        features: { ...connections.text.declared?.features, pricing: { inputPerMTok: 1, outputPerMTok: 2 } },
+        routes: [
+          { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { pricing: { inputPerMTok: 1, outputPerMTok: 2 } } },
+          { route: { wire: "openai-compat", api: null, path: null }, features: { pricing: { inputPerMTok: 1, outputPerMTok: 2 } } },
+        ],
       }),
     },
   });

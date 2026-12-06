@@ -178,7 +178,7 @@ export const providerDefFlatInputSchema = z.strictObject({
   label: z.string().min(1),
   wire: z.enum(WIRES),
   dialect: z.enum(DIALECTS).optional(),
-  /** Shipped defaults for this provider's servers; a connection overrides any field in `declared.features`. An
+  /** Shipped defaults for this provider's servers; a connection overrides a field in `declared.server` or on a route entry. An
    *  authored flat block may state either level; the transform splits it. */
   features: endpointFeaturesSchema.optional(),
   auth: z.enum(PROVIDER_AUTHS),

@@ -21,7 +21,7 @@ test("cancelling one connection waiter leaves the shared catalog and another cal
     credentialId: null,
     baseUrl: "http://127.0.0.1:9999/v1",
     model: "owned-model",
-    declared: { kind: "generation", features: { detectServer: false }, generation: makeGenerationCapability() },
+    declared: { kind: "generation", server: { detectServer: false }, generation: makeGenerationCapability() },
   });
   const cancelled = new AbortController();
   const first = root.services.connection.resolve({ reach: "full", principal, task: "chat", connectionId: row.id, signal: cancelled.signal });
@@ -57,7 +57,7 @@ test("already-aborted resolve and availability refuse before catalog requests or
     credentialId: null,
     baseUrl: "http://127.0.0.1:9999/v1",
     model: "owned-model",
-    declared: { kind: "generation", features: { detectServer: false }, generation: makeGenerationCapability() },
+    declared: { kind: "generation", server: { detectServer: false }, generation: makeGenerationCapability() },
   });
   const params = { principal, task: "chat", connectionId: row.id, signal: AbortSignal.abort(), reach: "full" } as const;
   await expect(root.services.connection.resolve(params)).rejects.toMatchObject({ kind: "aborted" });

@@ -203,7 +203,7 @@ test("Hatch my buddy opens the Den's hatch, which hatches on the model picked th
     // loop does not compact on a guessed one.
     declared: {
       kind: "generation",
-      features: { detectServer: false },
+      server: { detectServer: false },
       generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: false } },
     },
   });

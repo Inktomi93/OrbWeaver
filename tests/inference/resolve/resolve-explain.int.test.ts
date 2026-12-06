@@ -121,7 +121,7 @@ test("a declared window keeps the floor it replaced, and the winning values are 
     allowBackground: true,
     declared: {
       kind: "generation",
-      features: { detectServer: false },
+      server: { detectServer: false },
       generation: {
         reasoning: { mode: "none", enabled: false },
         context: { window: DECLARED_WINDOW },
@@ -223,7 +223,14 @@ test("a route-stated sampler records the route stage, above every tier", async (
     credentialId: credential.id,
     baseUrl: RUNTIME_ENDPOINT,
     model: ROUTE_MODEL,
-    declared: { kind: "generation", features: { detectServer: false, antislop: true } },
+    declared: {
+      kind: "generation",
+      server: { detectServer: false },
+      routes: [
+        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { antislop: true } },
+        { route: { wire: "openai-compat", api: null, path: null }, features: { antislop: true } },
+      ],
+    },
   });
   const explanation = await root.services.connection.explain({
     principal,
@@ -262,7 +269,11 @@ test("a prefix-flag continue records the route's reasoning seed above the declar
     declared: {
       kind: "generation",
       generation: { reasoning: { mode: "effort", enabled: true }, turns: { assistantPrefill: true } },
-      features: { detectServer: false, prefill: "prefix-flag" },
+      server: { detectServer: false },
+      routes: [
+        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { prefill: "prefix-flag" } },
+        { route: { wire: "openai-compat", api: null, path: null }, features: { prefill: "prefix-flag" } },
+      ],
     },
   });
   const explanation = await root.services.connection.explain({

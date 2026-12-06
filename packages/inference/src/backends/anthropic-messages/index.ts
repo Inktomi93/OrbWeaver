@@ -25,9 +25,8 @@ import { MODELS_PATH } from "../http/wire-literals.ts";
 import { bareCatalogEntry, credentialHealthOfList, failedListing, listEnvelopeOf, listingOf } from "../wire/model-listing.ts";
 import { createWitnessLog } from "../wire/unmodelled-witness.ts";
 import { runAnthropicChatTurn } from "./chat.ts";
-import { anthropicBaseUrl } from "./model.ts";
+import { ANTHROPIC_KEY_HEADER, anthropicBaseUrl } from "./model.ts";
 
-const API_KEY_HEADER = "x-api-key";
 const VERSION_HEADER = "anthropic-version";
 const API_VERSION = "2023-06-01";
 /** Side-generation items in flight when the row states no `features.concurrency.summarize`. */
@@ -41,7 +40,7 @@ function isAnthropicChatRequest(req: ChatRequest): req is AnthropicChatRequest {
 }
 
 function headersOf(secret: string | null): Record<string, string> {
-  return { [VERSION_HEADER]: API_VERSION, ...(secret !== null && secret.length > 0 ? { [API_KEY_HEADER]: secret } : {}) };
+  return { [VERSION_HEADER]: API_VERSION, ...(secret !== null && secret.length > 0 ? { [ANTHROPIC_KEY_HEADER]: secret } : {}) };
 }
 
 function dialOf(req: ListModelsRequest): ModelsDial {

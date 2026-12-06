@@ -8,12 +8,12 @@ import { isPlainObject } from "@orb/kit/guards";
 import { z } from "zod";
 import { STORED_CONFIG_UNREADABLE } from "#primitives/stored-config";
 
-const CONNECTION_JSON_FIELDS = ["declared", "extras", "transport", "promptCache"] as const satisfies readonly (keyof UserConnection)[];
+const CONNECTION_JSON_FIELDS = ["declared", "transport", "promptCache"] as const satisfies readonly (keyof UserConnection)[];
 type ConnectionJsonField = (typeof CONNECTION_JSON_FIELDS)[number];
 type ConnectionRow = typeof userConnections.$inferSelect;
 export type StoredConnectionRow = Pick<ConnectionRow, Exclude<keyof ConnectionRow, ConnectionJsonField>> & Record<ConnectionJsonField, string | null>;
 
-const featuresSchema = declaredCapabilitySchema.shape.features.unwrap();
+const serverSchema = declaredCapabilitySchema.shape.server.unwrap();
 const declaredGenerationSchema = declaredCapabilitySchema.shape.generation.unwrap();
 const declaredOutputSchema = declaredGenerationSchema.shape.output.unwrap();
 /** 4682 moved the image leaves out of the flat generation block into their own `image` block. A row another build stored
@@ -72,14 +72,14 @@ const storedDeclaredSchema = declaredCapabilitySchema.extend({
       }),
     )
     .optional(),
-  features: featuresSchema
+  server: serverSchema
     .extend({
       // A declared path an earlier build stored before the plain-path parse reads as unset, so the row falls back to its
       // provider's own path rather than failing to read. The sleep pair goes as one: half a pair serves nothing.
-      keyCheckPath: featuresSchema.shape.keyCheckPath.catch(undefined),
-      rerankPath: featuresSchema.shape.rerankPath.catch(undefined),
-      sleep: featuresSchema.shape.sleep.catch(undefined),
-      concurrency: featuresSchema.shape.concurrency
+      keyCheckPath: serverSchema.shape.keyCheckPath.catch(undefined),
+      rerankPath: serverSchema.shape.rerankPath.catch(undefined),
+      sleep: serverSchema.shape.sleep.catch(undefined),
+      concurrency: serverSchema.shape.concurrency
         .unwrap()
         .extend({
           summarize: z
@@ -105,7 +105,6 @@ export function parseStoredConnection(row: StoredConnectionRow): UserConnection 
     const normalized = storedConnectionSchema.parse({
       ...row,
       declared: columnJson(row.declared),
-      extras: columnJson(row.extras),
       transport: columnJson(row.transport),
       promptCache: columnJson(row.promptCache),
     });

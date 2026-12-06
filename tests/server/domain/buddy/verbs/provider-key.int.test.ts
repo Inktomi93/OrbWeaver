@@ -131,7 +131,7 @@ test("a provider plugin's key reaches only its host: no transcript, run, model r
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: false } },
-      features: { detectServer: false },
+      server: { detectServer: false },
     },
   });
   await caller.connection.setBinding({ task: BUDDY_TASK, connectionId: buddyConnection.id });

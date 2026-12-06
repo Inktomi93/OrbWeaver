@@ -184,7 +184,7 @@ export const world: World = {
       declared: declaredCapabilitySchema.parse({
         kind: "rerank",
         rerank: { maxInputTokens: RERANK_WINDOW_TOKENS, input: ["text"], instructionAware: false },
-        features: { detectServer: false, rerankPath: "/rerank" },
+        server: { detectServer: false, rerankPath: "/rerank" },
       }),
     });
     await h.caller.connection.setBinding({ task: "rerank", connectionId: connection.id });

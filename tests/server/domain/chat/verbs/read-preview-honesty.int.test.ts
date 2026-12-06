@@ -132,7 +132,7 @@ test("the budget ceiling is the bound connection's window, or the preset's cap w
       declared: {
         kind: "generation",
         generation: { input: ["text"], ...(window === undefined ? {} : { context: { window } }) },
-        features: { detectServer: false },
+        server: { detectServer: false },
       },
     });
     await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });

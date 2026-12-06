@@ -135,7 +135,7 @@ const localModel: Bind = async (root, principal) =>
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: false } },
-      features: { detectServer: false },
+      server: { detectServer: false },
     },
   });
 
@@ -157,7 +157,11 @@ const reasoningModel: Bind = async (root, principal) =>
         tools: { parallel: false },
         reasoning: { mode: "effort", enabled: true, effortLevels: ["low", "medium", "high"] },
       },
-      features: { detectServer: false, effort: "reasoning_effort" },
+      server: { detectServer: false },
+      routes: [
+        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { effort: "reasoning_effort" } },
+        { route: { wire: "openai-compat", api: null, path: null }, features: { effort: "reasoning_effort" } },
+      ],
     },
   });
 
@@ -1867,14 +1871,14 @@ test("a step's record names the window it ran in and who stated it: a declared w
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: false } },
-      features: { detectServer: false },
+      server: { detectServer: false },
     },
   });
   await floored.caller.connection.setBinding({ task: BUDDY_TASK, connectionId: windowed.id });
   await floored.caller.connection.update({
     connectionId: windowed.id,
     patch: {
-      declared: { kind: "generation", generation: { input: ["text"], tools: { parallel: false } }, features: { detectServer: false } },
+      declared: { kind: "generation", generation: { input: ["text"], tools: { parallel: false } }, server: { detectServer: false } },
     },
   });
   const guessed = await runBuild(root, floored.principal, { sessionId: floored.sessionId, text: "Floored." });

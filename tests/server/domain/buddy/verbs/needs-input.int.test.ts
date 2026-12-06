@@ -135,7 +135,7 @@ async function askBuddy(root: ServerTestHarness): Promise<AskBuddy> {
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: false } },
-      features: { detectServer: false },
+      server: { detectServer: false },
     },
   });
   await caller.connection.setBinding({ task: BUDDY_TASK, connectionId: connection.id });

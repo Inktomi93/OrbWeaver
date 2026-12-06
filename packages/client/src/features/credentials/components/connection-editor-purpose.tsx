@@ -3,7 +3,7 @@
 // the tier's third row (the background switch) stays with the editor, because it is a
 // plain field rather than a derived reading.
 
-import type { DeclaredCapability, ModelKind } from "@orb/contracts/inference";
+import type { ModelKind } from "@orb/contracts/inference";
 import { Badge } from "@orb/ui/badge";
 import { Check, Icon } from "@orb/ui/icons";
 import { Row, Stack } from "@orb/ui/layout";
@@ -12,6 +12,7 @@ import { Text } from "@orb/ui/text";
 import type { ReactElement, ReactNode } from "react";
 import { useId } from "react";
 import { MutedLine } from "#components";
+import type { RouteDeclared } from "#lib";
 import type { ServableRole } from "../lib/connection-editor-model.ts";
 import { KIND_VERDICT_ITEMS, KIND_VERDICT_LABELS } from "../lib/connection-editor-model.ts";
 
@@ -25,7 +26,7 @@ export function KindVerdict({
   onChange,
 }: {
   readonly kind: ModelKind;
-  readonly declared: DeclaredCapability | null;
+  readonly declared: RouteDeclared | null;
   readonly busy: boolean;
   readonly onChange: (kind: ModelKind) => void;
 }): ReactElement {

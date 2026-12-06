@@ -763,6 +763,7 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
           capability: outcome.resolved.capability,
           facts: outcome.resolved.facts,
           cacheContext: cachePolicyContextOf(outcome.resolved, responseReplaySupportedFor(outcome.resolved)),
+          route: outcome.resolved.route,
           baseline: outcome.baseline,
           warnings: outcome.warnings,
           tasks: await modelTasks(ctx, connection, { reach: "held" }),

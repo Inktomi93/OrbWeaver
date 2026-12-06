@@ -75,7 +75,11 @@ async function bindEditingImageModel(root: ServerTestHarness, owner: Principal):
     declared: {
       kind: "generation",
       generation: { image: { edit: true }, context: { window: 32_000 }, output: { modalities: ["image"] } },
-      features: { detectServer: false, images: "images-api" },
+      server: { detectServer: false },
+      routes: [
+        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { images: "images-api" } },
+        { route: { wire: "openai-compat", api: null, path: null }, features: { images: "images-api" } },
+      ],
     },
   });
   await root.services.connection.setBinding({ principal: owner, task: "generateImage", connectionId: editing.id });
@@ -346,7 +350,7 @@ test("a lane that funds itself names a host character outside the room and its p
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: HOST_MODEL,
     allowBackground: true,
-    declared: { kind: "generation", generation: { context: { window: 32_000 } }, features: { detectServer: false } },
+    declared: { kind: "generation", generation: { context: { window: 32_000 } }, server: { detectServer: false } },
   });
   await root.services.connection.setBinding({ principal: room.member, task: "summarize", connectionId: own.id });
   await bindEditingImageModel(root, room.member);

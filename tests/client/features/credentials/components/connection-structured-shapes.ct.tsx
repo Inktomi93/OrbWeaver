@@ -167,7 +167,7 @@ test.describe("on a phone", () => {
       baseUrl: "http://127.0.0.1:8000/v1",
       model: "own-structured-model",
       label: OWN_LABEL,
-      declared: { kind: "generation", features: { detectServer: false }, generation: { output: { structured: ["schema", "json-object"] } } },
+      declared: { kind: "generation", server: { detectServer: false }, generation: { output: { structured: ["schema", "json-object"] } } },
     });
     await routeTrpc(page, serveCorpusProcedures(caller, READS));
     await mount<typeof ConnectionActionGroupsStory>(STORY, { width: 390, appearance: appearanceSettingsSchema.parse({}) });
@@ -191,7 +191,7 @@ test.describe("on a phone", () => {
       baseUrl: "http://127.0.0.1:8000/v1",
       model: "own-unstated-model",
       label: UNSTATED_LABEL,
-      declared: { kind: "generation", features: { detectServer: false } },
+      declared: { kind: "generation", server: { detectServer: false } },
     });
     await routeTrpc(page, serveCorpusProcedures(caller, READS));
     await mount<typeof ConnectionActionGroupsStory>(STORY, { width: 390, appearance: appearanceSettingsSchema.parse({}) });

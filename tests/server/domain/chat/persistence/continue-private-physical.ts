@@ -99,7 +99,10 @@ export async function privateRoom(): Promise<PrivateRoom> {
       declared: declaredCapabilitySchema.parse({
         ...connection.declared,
         generation: { ...connection.declared?.generation, reasoning: { mode: "budget", enabled: true, budgetRange: { min: 0, max: 8192 }, replay: "signed" } },
-        features: { ...connection.declared?.features, pricing: { inputPerMTok: 10_000, outputPerMTok: 20_000 } },
+        routes: [
+          { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { pricing: { inputPerMTok: 10_000, outputPerMTok: 20_000 } } },
+          { route: { wire: "openai-compat", api: null, path: null }, features: { pricing: { inputPerMTok: 10_000, outputPerMTok: 20_000 } } },
+        ],
       }),
     },
   });

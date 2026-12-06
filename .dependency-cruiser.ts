@@ -203,6 +203,7 @@ const SUBPATH_LEAF_IMPORTERS = [
   "packages/client/src/features/plugin/lib/ui-guest/ui-guest.worker.ts",
   "packages/client/src/features/chat/lib/message-render-context.ts",
   "packages/client/src/features/credentials/lib/connection-editor-model.ts",
+  "packages/client/src/features/credentials/lib/connection-route-scope.ts",
   "packages/client/src/features/credentials/lib/connections-model.ts",
   // The two name leaves a node-side spec reads without the component graph; each takes the knob's name and the provider labels from their own leaves.
   "packages/client/src/features/credentials/lib/credentials-names.ts",
@@ -1345,10 +1346,14 @@ const PACKAGE_TEST_REACHES = {
       "boundRefusal, quirkFactRows, parseFactValue and withDeclaredOverride: the feature-private fact grammar whose refusals the case compares with the contract's declared schema",
     "packages/client/src/features/credentials/lib/connection-capability-fact-model.ts":
       "capabilityFactRows: the feature-private capability rows whose number facts the case compares with the contract's declared schema",
+    "packages/client/src/features/credentials/lib/connection-route-scope.ts":
+      "declaredFromRouteView: the feature-private write that puts the editor's route view back as the stored block the case parses",
   },
   "tests/client/features/credentials/lib/connection-pricing-tiers.test.ts": {
     "packages/client/src/features/credentials/lib/connection-fact-model.ts":
       "quirkFactRows, parseFactValue, withDeclaredOverride and withoutDeclaredOverride: the feature-private fact grammar whose price-step rows and patches the case builds and parses through the contract's declared schema",
+    "packages/client/src/features/credentials/lib/connection-route-scope.ts":
+      "declaredFromRouteView: the feature-private write that puts the editor's route view back as the stored block the case parses",
   },
   "tests/client/features/credentials/lib/capability-rows-leaf-walk.test.ts": {
     "packages/client/src/features/credentials/lib/connection-capability-fact-model.ts":

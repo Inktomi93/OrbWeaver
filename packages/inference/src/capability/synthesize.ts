@@ -63,13 +63,14 @@ interface TierPatch<P> extends PatchStatement {
   readonly patch: P;
 }
 
-/** One kind's patches per tier: `curated` and `measured` hold rows, `advertised` and `declared` one patch. The record
- *  type fails `tsc` when a tier joins the ladder without a source here. */
+/** One kind's patches per tier: `curated` and `measured` hold rows, `advertised` one patch, and `declared` the
+ *  connection's own patches, lowest first. The record type fails `tsc` when a tier joins the ladder without a source
+ *  here. */
 function patchesByTier<P extends object>(
   evidence: Evidence,
   armOf: (row: CapabilityOverride) => P | undefined,
   advertised: Stated<P> | undefined,
-  declared: P | undefined,
+  declared: readonly (P | undefined)[],
 ): Record<RowTier, readonly TierPatch<P>[]> {
   const uncited = (patch: P | undefined): TierPatch<P>[] => (patch === undefined ? [] : [{ patch }]);
   const cited = (row: CapabilityOverride): TierPatch<P>[] => {
@@ -80,7 +81,7 @@ function patchesByTier<P extends object>(
     return row.evidence === undefined ? [{ patch }] : [{ patch, cite: { dated: row.evidence.dated, cite: row.evidence.cite } }];
   };
   return {
-    declared: uncited(declared),
+    declared: declared.flatMap(uncited),
     measured: (evidence.measured ?? []).flatMap(cited),
     advertised: advertised === undefined ? [] : [{ patch: advertised.patch, guesses: advertised.guesses }],
     curated: (evidence.curated ?? []).flatMap(cited),
@@ -94,12 +95,18 @@ function inFoldOrder<P>(byTier: Record<FoldTier, readonly TierPatch<P>[]>): read
 
 /** The facts a `declared` block states that a measured row ALSO states, leaf by leaf: each is a warning, never silent. A
  *  declared window beside a measured output cap overlaps nowhere, though both sit under one block key. */
-function declaredOverridesMeasured(block: CapabilityBlockName, declared: object | undefined, measured: readonly object[]): readonly ResolvedWarning[] {
-  if (declared === undefined || measured.length === 0) {
+function declaredOverridesMeasured(
+  block: CapabilityBlockName,
+  declared: readonly (object | undefined)[],
+  measured: readonly object[],
+): readonly ResolvedWarning[] {
+  if (measured.length === 0) {
     return [];
   }
   const measuredLeaves = measured.flatMap((row) => statedLeafKeys(block, row));
-  return statedLeafKeys(block, declared)
+  const declaredLeaves = declared.flatMap((patch) => (patch === undefined ? [] : statedLeafKeys(block, patch)));
+  return declaredLeaves
+    .filter((leaf, index) => declaredLeaves.findIndex((other) => sameKeys(other, leaf)) === index)
     .filter((leaf) => measuredLeaves.some((other) => sameKeys(other, leaf)))
     .map((leaf) => ({ code: "declared_overrides_measured", leaf, message: `declared ${leaf.join(" ")} overrides a dated measurement on this model` }));
 }
@@ -117,7 +124,7 @@ function budgetOverEffortMode(record: CapabilityRecord, advertised: GenerationPa
 
 function synthesizeGeneration(evidence: Evidence): SynthesizedRecord {
   const writer = new FoldWriter("generation", GENERATION_FLOOR);
-  const declared = evidence.declared?.generation;
+  const declared = (evidence.declared ?? []).map((patch) => patch.generation);
   const byTier = patchesByTier(evidence, (row) => row.generation, evidence.advertised?.kind === "generation" ? evidence.advertised : undefined, declared);
   const sibling = evidence.siblingRoute;
   const ladder: Record<FoldTier, readonly TierPatch<GenerationPatch>[]> = {
@@ -161,7 +168,7 @@ function withDerivedInputLimit(record: CapabilityRecord, patches: readonly Gener
 
 function synthesizeEmbedding(evidence: Evidence): SynthesizedRecord {
   const writer = new FoldWriter("embedding", EMBEDDING_FLOOR);
-  const declared = evidence.declared?.embedding;
+  const declared = (evidence.declared ?? []).map((patch) => patch.embedding);
   const byTier = patchesByTier(evidence, (row) => row.embedding, evidence.advertised?.kind === "embedding" ? evidence.advertised : undefined, declared);
   writeInFoldOrder(writer, { ...byTier, "sibling-route": NO_SIBLING });
   return { record: writer.record(), warnings: declaredOverridesMeasured("embedding", declared, measuredPatches(byTier)) };
@@ -169,7 +176,7 @@ function synthesizeEmbedding(evidence: Evidence): SynthesizedRecord {
 
 function synthesizeRerank(evidence: Evidence): SynthesizedRecord {
   const writer = new FoldWriter("rerank", RERANK_FLOOR);
-  const declared = evidence.declared?.rerank;
+  const declared = (evidence.declared ?? []).map((patch) => patch.rerank);
   const byTier = patchesByTier(evidence, (row) => row.rerank, evidence.advertised?.kind === "rerank" ? evidence.advertised : undefined, declared);
   writeInFoldOrder(writer, { ...byTier, "sibling-route": NO_SIBLING });
   return { record: withMinimumWindow(writer.record()), warnings: declaredOverridesMeasured("rerank", declared, measuredPatches(byTier)) };

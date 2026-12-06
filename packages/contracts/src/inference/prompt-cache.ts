@@ -1,5 +1,5 @@
 // The connection's prompt-cache settings: a user preference, so its own column (`user_connections.prompt_cache`),
-// never a `declared.features` line (a statement about the server). NULL on the row is `SHIPPED_PROMPT_CACHE`,
+// never a `declared` feature (a statement about the server or a route). NULL on the row is `SHIPPED_PROMPT_CACHE`,
 // which sends exactly the body a connection with no settings sends.
 
 // Strip mode: these schemas also read stored rows, which can carry keys this release does not declare; the wire parses a strict form (`strictTwin` or a `.strict()` view).

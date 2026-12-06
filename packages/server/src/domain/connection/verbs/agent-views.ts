@@ -14,7 +14,7 @@ import { DomainOperationError } from "@orb/kit/errors";
 import type { ConnectionContext, ConnectionService } from "../contract/service.ts";
 import { listOwnedConnections } from "../persistence/connections.ts";
 import { requireBaseUrlShape, requireProvider } from "../substrate/admission.ts";
-import { requireApi, requireCatalogModel } from "../substrate/connection-patch.ts";
+import { requireApi, requireCatalogModel, requireDeclaredRoutes } from "../substrate/connection-patch.ts";
 
 function createCheckDraft(ctx: ConnectionContext): ConnectionService["checkDraft"] {
   return (params): Promise<ConnectionDraftCheck> => {
@@ -27,6 +27,7 @@ function createCheckDraft(ctx: ConnectionContext): ConnectionService["checkDraft
     try {
       const provider = requireProvider(ctx, ownerId, draft.providerId);
       requireApi(provider, draft.api ?? "auto");
+      requireDeclaredRoutes(provider, draft.declared);
       requireBaseUrlShape(provider, draft.baseUrl);
       requireCatalogModel(ctx, ownerId, provider, draft.model);
       return Promise.resolve({

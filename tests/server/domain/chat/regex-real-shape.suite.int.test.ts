@@ -164,7 +164,7 @@ async function openRoom(
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,
     allowBackground: true,
-    declared: { kind: "generation", generation: { input: ["text"], context: { window: WIDE_WINDOW_TOKENS } }, features: { detectServer: false } },
+    declared: { kind: "generation", generation: { input: ["text"], context: { window: WIDE_WINDOW_TOKENS } }, server: { detectServer: false } },
   });
   await h.root.services.connection.setBinding({ principal: h.owner, task: "chat", connectionId: wide.id });
   for (const k of REAL_SHAPE.keys()) {

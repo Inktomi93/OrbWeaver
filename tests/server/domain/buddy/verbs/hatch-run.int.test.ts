@@ -226,7 +226,7 @@ test("a reply that is no lock is refused as no draft, never as a provider fault"
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 }, output: { structured: ["schema"] } },
-      features: { detectServer: false },
+      server: { detectServer: false },
     },
   });
   await root.services.connection.setBinding({ principal, task: "summarize", connectionId: text.id });
@@ -255,7 +255,7 @@ test("the four lines are drafted on the caller's own structured model, and witho
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 }, output: { structured: ["schema"] } },
-      features: { detectServer: false },
+      server: { detectServer: false },
     },
   });
   await root.services.connection.setBinding({ principal, task: "summarize", connectionId: text.id });
@@ -310,7 +310,7 @@ test("a lock drafted on a metered model is charged to the spend ledger", SLOW, a
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 }, output: { structured: ["schema"] } },
-      features: { detectServer: false },
+      server: { detectServer: false },
     },
   });
   await root.services.connection.setBinding({ principal, task: "summarize", connectionId: structured.id });

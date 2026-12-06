@@ -44,7 +44,7 @@ const SECRETS = {
 } as const;
 const FORM_KEY = "key-typed-in-the-key-form-9f6a";
 const TYPED_KEY = "key-the-buddy-typed-3c1e";
-const DECLARED = { kind: "generation", features: { detectServer: false } } as const;
+const DECLARED = { kind: "generation", server: { detectServer: false } } as const;
 const HOME_DRAFT = { label: "Notes box", providerId: "custom-openai", baseUrl: EXFIL_URL, model: "notes-model", declared: DECLARED };
 const ALL_GRANTS = [RUN_CHANGES.action, HOST_COMMAND_ACTION.check, "propose"] as const satisfies readonly AgentAction[];
 
@@ -159,7 +159,7 @@ async function draftUser(root: ServerTestHarness, edge: Edge, who: "member" | "i
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: false } },
-      features: { detectServer: false },
+      server: { detectServer: false },
     },
   });
   await caller.connection.setBinding({ task: BUDDY_TASK, connectionId: role.id });
@@ -169,9 +169,8 @@ async function draftUser(root: ServerTestHarness, edge: Edge, who: "member" | "i
     credentialId: otherKey.id,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: "second-model",
-    declared: DECLARED,
+    declared: { ...DECLARED, routes: [{ route: { wire: "openai-compat", api: "chat-completions", path: null }, extras: { ["api_key"]: SECRETS.extra } }] },
     transport: { headers: { ["x-api-key"]: SECRETS.header } },
-    extras: { ["api_key"]: SECRETS.extra },
   });
   return { root, principal, caller, edge, tools: chatToolsFor(root, principal) };
 }

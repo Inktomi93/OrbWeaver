@@ -91,7 +91,11 @@ async function bindPricedConnection(h: ChatRoot): Promise<void> {
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 } },
-      features: { detectServer: false, pricing: { inputPerMTok: 1, outputPerMTok: 2 } },
+      server: { detectServer: false },
+      routes: [
+        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { pricing: { inputPerMTok: 1, outputPerMTok: 2 } } },
+        { route: { wire: "openai-compat", api: null, path: null }, features: { pricing: { inputPerMTok: 1, outputPerMTok: 2 } } },
+      ],
     },
   });
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });

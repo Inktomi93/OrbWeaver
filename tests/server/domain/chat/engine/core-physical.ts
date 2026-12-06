@@ -158,7 +158,15 @@ export async function priceCoreChat(h: ChatRoot): Promise<void> {
   await h.root.services.connection.update({
     principal: h.owner,
     connectionId,
-    patch: { declared: declaredCapabilitySchema.parse({ ...connection.declared, features: { ...connection.declared?.features, pricing: CORE_RATES } }) },
+    patch: {
+      declared: declaredCapabilitySchema.parse({
+        ...connection.declared,
+        routes: [
+          { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { pricing: CORE_RATES } },
+          { route: { wire: "openai-compat", api: null, path: null }, features: { pricing: CORE_RATES } },
+        ],
+      }),
+    },
   });
 }
 

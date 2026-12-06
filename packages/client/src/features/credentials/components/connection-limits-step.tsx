@@ -10,7 +10,7 @@
 // the same way on as keeping the guess. Both add dialogs mount this one step. A guessed window shows the model's trained
 // maximum beside it where the server's list states one.
 
-import type { DeclaredCapability, ProviderId } from "@orb/contracts/inference";
+import type { DeclaredCapability, DeclaredRouteKey, ProviderId } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { Button } from "@orb/ui/button";
@@ -23,10 +23,12 @@ import { useEffect, useState } from "react";
 import { CommitFooter, QueryBoundary, useUpdateConnection } from "#components";
 import type { Invalidation, Trpc } from "#data";
 import { QueryErrorState, SkeletonRows, useSuspenseQuery } from "#data";
+import type { RouteDeclared } from "#lib";
 import { DIALOG_VERBS, tokens } from "#lib";
 import type { GuessedLimit, ImageInputSwitch } from "../lib/connection-capability-fact-model.ts";
 import { guessedLimits, imageInputSwitch, withImageInput } from "../lib/connection-capability-fact-model.ts";
 import { boundRefusal, parseFactValue, withDeclaredOverride } from "../lib/connection-fact-model.ts";
+import { declaredFromRouteView, declaredKeyOfRoute, routeDeclaredOf } from "../lib/connection-route-scope.ts";
 import {
   CONNECTION_LIMIT_FIELD_NAMES,
   CONNECTION_LIMITS_KEEP_NAME,
@@ -80,10 +82,13 @@ function ConnectionLimitsBody(props: ConnectionLimitsStepProps): ReactElement | 
   // Frozen at the first read: the save's own invalidation re-reads a capability whose answers are no longer guesses.
   // A guessed window raises the step; an assumed image answer rides along but never raises it alone, since every add on
   // a server that reports no inputs would otherwise stop here.
+  // The step reads and writes the facts of the route the connection resolved on, as the editor opens on it.
   const [asks] = useState(() => {
-    const limits = guessedLimits(view, props.declared);
-    const image = limits.length === 0 ? undefined : imageInputSwitch(view, props.declared);
-    return { limits, image: image?.provenance === "assumed" ? image : undefined };
+    const route = declaredKeyOfRoute(view.route);
+    const routeView = routeDeclaredOf(props.declared, route);
+    const limits = guessedLimits(view, routeView);
+    const image = limits.length === 0 ? undefined : imageInputSwitch(view, routeView);
+    return { route, routeView, limits, image: image?.provenance === "assumed" ? image : undefined };
   });
   const { onDone } = props;
   const nothingToAsk = asks.limits.length === 0;
@@ -92,7 +97,7 @@ function ConnectionLimitsBody(props: ConnectionLimitsStepProps): ReactElement | 
       onDone();
     }
   }, [nothingToAsk, onDone]);
-  return nothingToAsk ? null : <LimitsForm {...props} image={asks.image} limits={asks.limits} />;
+  return nothingToAsk ? null : <LimitsForm {...props} image={asks.image} limits={asks.limits} route={asks.route} routeView={asks.routeView} />;
 }
 
 function LimitsForm({
@@ -104,7 +109,14 @@ function LimitsForm({
   invalidation,
   limits,
   image,
-}: ConnectionLimitsStepProps & { readonly limits: readonly GuessedLimit[]; readonly image: ImageInputSwitch | undefined }): ReactElement {
+  route,
+  routeView,
+}: ConnectionLimitsStepProps & {
+  readonly limits: readonly GuessedLimit[];
+  readonly image: ImageInputSwitch | undefined;
+  readonly route: DeclaredRouteKey;
+  readonly routeView: RouteDeclared | null;
+}): ReactElement {
   const update = useUpdateConnection({ trpc, invalidation, failureShownInline: "the add dialog's limits step failure line" });
   const [drafts, setDrafts] = useState<Readonly<Record<GuessedLimit["kind"], string>>>({ window: "", output: "" });
   const [takesImages, setTakesImages] = useState(image?.on ?? false);
@@ -117,13 +129,13 @@ function LimitsForm({
 
   const save = (): void => {
     setFailure(null);
-    const limited = declaring.reduce<DeclaredCapability | null>(
+    const limited = declaring.reduce<RouteDeclared | null>(
       (block, { kind, row }) => withDeclaredOverride(block, row, parseFactValue(row.edit, drafts[kind])),
-      declared,
+      routeView,
     );
     const next = imageChange === undefined ? limited : withImageInput(limited, imageChange, takesImages);
     update
-      .mutateAsync({ connectionId, patch: { declared: next } })
+      .mutateAsync({ connectionId, patch: { declared: declaredFromRouteView(declared, route, next) } })
       .then(onDone)
       .catch((error: unknown): void => setFailure(errorMessage(error)));
   };

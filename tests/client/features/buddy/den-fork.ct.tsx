@@ -133,7 +133,7 @@ async function buddyModel(caller: Caller): Promise<UserConnectionId> {
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: false } },
-      features: { detectServer: false },
+      server: { detectServer: false },
     },
   });
   return connection.id;

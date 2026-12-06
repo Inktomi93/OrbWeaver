@@ -29,7 +29,11 @@ export function declared(features: EndpointFeatures, sampling?: Sampling): Decla
   return {
     kind: "generation",
     generation: { input: ["text", "image"], context: { window: 32_000 }, output: { structured: ["schema"] }, ...(sampling === undefined ? {} : { sampling }) },
-    features: { detectServer: false, structuredMode: "guided-decoding", ...features },
+    server: { detectServer: false },
+    routes: [
+      { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { structuredMode: "guided-decoding", ...features } },
+      { route: { wire: "openai-compat", api: null, path: null }, features: { structuredMode: "guided-decoding", ...features } },
+    ],
   };
 }
 

@@ -16,7 +16,6 @@ type ConnectionInsert = typeof userConnections.$inferInsert;
 const storedColumns = {
   ...getTableColumns(userConnections),
   declared: sql<string | null>`${userConnections.declared}`,
-  extras: sql<string | null>`${userConnections.extras}`,
   transport: sql<string | null>`${userConnections.transport}`,
   promptCache: sql<string | null>`${userConnections.promptCache}`,
 };

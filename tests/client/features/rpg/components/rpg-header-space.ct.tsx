@@ -109,7 +109,7 @@ test("a room whose model writes state shows the freshness cue, not Read-only, wh
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 }, output: {}, tools: { parallel: true, silencesProse: false, requiredChoice: true } },
-      features: { detectServer: false },
+      server: { detectServer: false },
     },
   });
   await root.services.connection.setBinding({ principal, task: "chat", connectionId: writer.id });

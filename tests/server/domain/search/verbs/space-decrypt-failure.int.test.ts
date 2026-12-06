@@ -29,7 +29,7 @@ test("a stored key that no longer decrypts surfaces on the search and is logged 
     baseUrl: "http://127.0.0.1:9999/v1",
     model: "keyed-encoder",
     allowBackground: true,
-    declared: { kind: "embedding", embedding: { dims: 3 }, features: { detectServer: false } },
+    declared: { kind: "embedding", embedding: { dims: 3 }, server: { detectServer: false } },
   });
   await first.services.connection.setBinding({ principal, task: "embed", connectionId: encoder.id });
   await first[Symbol.asyncDispose]();

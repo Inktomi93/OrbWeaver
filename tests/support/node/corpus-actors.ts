@@ -166,7 +166,7 @@ export function seedEmbeddingConnection(
     declared: {
       kind: "embedding",
       embedding: { dims: CORPUS_EMBEDDING_VECTOR.length, maxInputTokens: 8192, ...(options.input === undefined ? {} : { input: [...options.input] }) },
-      features: { detectServer: false },
+      server: { detectServer: false },
     },
   });
 }
@@ -184,7 +184,11 @@ export async function seedCorpusConnections(root: ServerHarness, principal: Prin
     declared: {
       kind: "generation",
       generation: { input: ["text", "image"], context: { window: 32_000 }, output: { structured: ["schema"] } },
-      features: { detectServer: false, structuredMode: "guided-decoding" },
+      server: { detectServer: false },
+      routes: [
+        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { structuredMode: "guided-decoding" } },
+        { route: { wire: "openai-compat", api: null, path: null }, features: { structuredMode: "guided-decoding" } },
+      ],
     },
   });
   await root.services.connection.setBinding({ principal, task: "embed", connectionId: embed.id });

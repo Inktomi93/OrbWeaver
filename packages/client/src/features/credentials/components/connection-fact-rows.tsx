@@ -16,7 +16,6 @@
 // and sometimes a select is a row with no rhythm. The revealed editor is a real `<Field>`/`<Select>` with a
 // real label — the mock draws styled `div`s and answers nothing about focus.
 
-import type { DeclaredCapability } from "@orb/contracts/inference";
 import { Button } from "@orb/ui/button";
 import { Field } from "@orb/ui/field";
 import { InlineAction } from "@orb/ui/inline-action";
@@ -28,7 +27,7 @@ import { Text } from "@orb/ui/text";
 import type { KeyboardEvent, ReactElement, ReactNode, RefObject } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import { DestructiveAction } from "#components";
-import type { BooleanLabels, FactGroup, FactRow } from "#lib";
+import type { BooleanLabels, FactGroup, FactRow, RouteDeclared } from "#lib";
 import { DIALOG_VERBS, FACT_GROUP_LABELS, FACT_GROUPS, factGroupId, factRowId } from "#lib";
 import type { QuirkProvider } from "../lib/connection-fact-model.ts";
 import { boundRefusal, PLAIN_BOOLEAN_LABELS, parseFactValue, quirkFactRows, setDraftOf, setSelection } from "../lib/connection-fact-model.ts";
@@ -472,7 +471,7 @@ export function QuirksBlock({
   readonly note?: FactRowNote | undefined;
   readonly rowRef?: FactRowRef | undefined;
   readonly provider: QuirkProvider;
-  readonly declared: DeclaredCapability | null;
+  readonly declared: RouteDeclared | null;
   readonly busy: boolean;
   readonly onOverride: (row: FactRow, value: unknown) => void;
   readonly onReset: (row: FactRow) => void;

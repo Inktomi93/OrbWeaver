@@ -1,8 +1,29 @@
 import { createHash } from "node:crypto";
-import type { Capability, DeclaredCapability, GenerationCapability, ProviderDef, ProviderDefFlatInput, Task } from "@orb/contracts/inference";
-import { BUILTIN_PROVIDERS, builtinImageBaseUrl, declaredCapabilitySchema, providerDefSchema, taskDef } from "@orb/contracts/inference";
+import type {
+  Capability,
+  ConnectionTransportDoc,
+  DeclaredCapability,
+  DeclaredRoute,
+  GenerationCapability,
+  ProviderDef,
+  ProviderDefFlatInput,
+  RouteBodyTransport,
+  Task,
+} from "@orb/contracts/inference";
+import {
+  BUILTIN_PROVIDERS,
+  builtinImageBaseUrl,
+  declaredCapabilitySchema,
+  declaredRouteKeyOf,
+  endpointFeaturesSchema,
+  providerDefSchema,
+  sameDeclaredRoute,
+  splitEndpointFeatures,
+  taskDef,
+} from "@orb/contracts/inference";
 import type { Resolved } from "@orb/inference";
 import type { UserId } from "@orb/kit/ids";
+import type { JsonObject } from "@orb/kit/json";
 import type { ScheduleOp } from "@orb/kit/time";
 import type { ControlledTimers } from "@orb/testkit/iso";
 import { createControlledTimers, createFrozenClock, makeCapability, makeGenerationCapability, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
@@ -209,7 +230,7 @@ export async function runtimeConnection<T extends Task>(
   return { ...resolved, task };
 }
 
-export interface WireConnectionInput<T extends Task> extends Omit<ConnectionFields, "baseUrl" | "credentialId" | "declared"> {
+export interface WireConnectionInput<T extends Task> extends Omit<ConnectionFields, "baseUrl" | "credentialId" | "declared" | "transport"> {
   readonly task: T;
   readonly baseUrl?: string | null;
   readonly key?: string;
@@ -218,12 +239,46 @@ export interface WireConnectionInput<T extends Task> extends Omit<ConnectionFiel
   readonly capability?: Capability;
   /** Features as a row author writes them; the fixture mints them through the production parse. */
   readonly declaredFeatures?: ProviderDefFlatInput["features"];
+  /** Extra body fields the connection sends on every route of its row. */
+  readonly extras?: JsonObject;
+  /** The connection's headers and reply map, and a body pair it sends on every route of its row. */
+  readonly transport?: ConnectionTransportDoc & RouteBodyTransport;
   readonly declared?: DeclaredCapability;
+}
+
+/** One declared entry per route key of the row (each api, and the route as a whole for a task with no chat api), each
+ *  carrying the same statements: the case states them for the connection, not for one route. */
+function everyRouteEntry(provider: ProviderDef, entry: Omit<DeclaredRoute, "route">): readonly DeclaredRoute[] {
+  if (Object.keys(entry).length === 0) {
+    return [];
+  }
+  const keys = provider.routes.flatMap((route) => [...route.apis, null].map((api) => declaredRouteKeyOf(route, api)));
+  // Two routes of one wire and path (a row's chat and /responses routes) share the route-as-a-whole key.
+  const distinct = keys.filter((key, index) => keys.findIndex((other) => sameDeclaredRoute(other, key)) === index);
+  return distinct.map((route) => ({ route, ...entry }));
+}
+
+/** The stored declaration a wire case writes: the server's own features in `server`, and the route-scoped statements
+ *  on every route of the row. */
+function wireDeclared(
+  provider: ProviderDef,
+  kind: Capability["kind"],
+  input: Pick<WireConnectionInput<Task>, "capability" | "declaredFeatures" | "extras" | "transport">,
+): DeclaredCapability {
+  const { server, api } = splitEndpointFeatures(endpointFeaturesSchema.parse({ detectServer: false, ...input.declaredFeatures }));
+  const { includeBody, excludeBody } = input.transport ?? {};
+  const body = { ...(includeBody === undefined ? {} : { includeBody }), ...(excludeBody === undefined ? {} : { excludeBody }) };
+  const routes = everyRouteEntry(provider, {
+    ...(api === undefined ? {} : { features: api }),
+    ...(input.extras === undefined ? {} : { extras: input.extras }),
+    ...(Object.keys(body).length === 0 ? {} : { transport: body }),
+  });
+  return declaredCapabilitySchema.parse({ kind, ...input.capability, server, ...(routes.length === 0 ? {} : { routes }) });
 }
 
 /** The test's model declaration is stored data; production owns every fold and authority decision. */
 export function wireConnection<T extends Task>(root: ServerTestHarness, input: WireConnectionInput<T>): Promise<Resolved<T>> {
-  const { task, key, capability, declaredFeatures, declared, ...fields } = input;
+  const { task, key, capability: _capability, declaredFeatures: _declaredFeatures, declared, extras: _extras, transport, ...fields } = input;
   const provider = root.app.runtime.providers.registry.get(input.providerId, root.ownerId);
   if (provider === undefined) {
     throw new Error(`the wire fixture names no registered provider: ${input.providerId}`);
@@ -236,7 +291,15 @@ export function wireConnection<T extends Task>(root: ServerTestHarness, input: W
     allowBackground: input.allowBackground ?? true,
     ...(key === undefined && provider.auth !== "apiKey" && provider.auth !== "oauthToken" ? {} : { key: key ?? defaultKey }),
     // The row states the kind its task names, as a stated capability does, so its create reads no model list either.
-    declared: declared ?? declaredCapabilitySchema.parse({ kind: taskDef(task).kind, ...capability, features: { detectServer: false, ...declaredFeatures } }),
+    ...(transport?.headers === undefined && transport?.responseMap === undefined
+      ? {}
+      : {
+          transport: {
+            ...(transport.headers === undefined ? {} : { headers: transport.headers }),
+            ...(transport.responseMap === undefined ? {} : { responseMap: transport.responseMap }),
+          },
+        }),
+    declared: declared ?? wireDeclared(provider, taskDef(task).kind, input),
   });
 }
 

@@ -724,7 +724,7 @@ export async function openPreparedSurfaceRoot(prepared: PreparedSurfaceData, opt
       declared: {
         kind: "generation",
         generation: { input: ["text"], context: { window: 32_000 }, output: { structured: [] } },
-        features: { detectServer: false },
+        server: { detectServer: false },
       },
     });
     const structuredConnection = await root.services.connection.create({
@@ -738,7 +738,7 @@ export async function openPreparedSurfaceRoot(prepared: PreparedSurfaceData, opt
       declared: {
         kind: "generation",
         generation: { input: ["text"], context: { window: 32_000 }, output: { structured: ["schema"] } },
-        features: { detectServer: false },
+        server: { detectServer: false },
       },
     });
     const generation = surfaceGenerationSchema.parse({

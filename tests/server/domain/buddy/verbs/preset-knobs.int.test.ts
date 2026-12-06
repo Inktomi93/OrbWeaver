@@ -121,7 +121,7 @@ test("a preset samples a build step and a chat turn alike on one connection", {
         output: { maxTokens: { min: 1, max: 32_000 } },
         tools: { parallel: false },
       },
-      features: { detectServer: false },
+      server: { detectServer: false },
     },
   });
   await caller.connection.setBinding({ task: "chat", connectionId: connection.id });

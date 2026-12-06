@@ -190,7 +190,7 @@ async function rerankWorld(shape: Shape): Promise<RerankWorld> {
       declared: declaredCapabilitySchema.parse({
         kind: "rerank",
         rerank: { maxInputTokens, input: ["text"], instructionAware: false },
-        features: { detectServer: false, rerankPath: "/rerank" },
+        server: { detectServer: false, rerankPath: "/rerank" },
       }),
     });
     await h.caller.connection.setBinding({ task: "rerank", connectionId: connection.id });

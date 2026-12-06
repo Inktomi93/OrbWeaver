@@ -22,7 +22,7 @@ function declaredOutput(output: readonly ("text" | "image")[]): NonNullable<Para
   return {
     kind: "generation",
     generation: { input: ["text"], context: { window: 32_000 }, output: { modalities: [...output] } },
-    features: { detectServer: false },
+    server: { detectServer: false },
   };
 }
 

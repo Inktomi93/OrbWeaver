@@ -112,7 +112,7 @@ test("the block names the task and each fact's source, and a declared window rea
     baseUrl: "http://127.0.0.1:8000/v1",
     model: LOCAL_MODEL,
     label: "Own vLLM box",
-    declared: { kind: "generation", features: { detectServer: false }, generation: { context: { window: DECLARED_WINDOW } } },
+    declared: { kind: "generation", server: { detectServer: false }, generation: { context: { window: DECLARED_WINDOW } } },
   });
   const hostedCredential = await caller.credentials.add({ provider: "openrouter", key: "synthetic-explain-key" });
   const hostedRow = await caller.connection.create({
@@ -188,7 +188,7 @@ for (const { label, viewport, touch } of WIDTHS) {
         baseUrl: "http://127.0.0.1:8000/v1",
         model: LOCAL_MODEL,
         label: "Unstated vLLM box",
-        declared: { kind: "generation", features: { detectServer: false } },
+        declared: { kind: "generation", server: { detectServer: false } },
       });
       await routeTrpc(page, serveCorpusProcedures(caller, SERVED));
 
@@ -280,7 +280,7 @@ for (const { label, viewport, touch } of WIDTHS) {
           model: LOCAL_MODEL,
           label: `Own ${kind} box`,
           allowBackground: true,
-          declared: { kind, features: { detectServer: false } },
+          declared: { kind, server: { detectServer: false } },
         });
         await routeTrpc(page, serveCorpusProcedures(caller, SERVED));
 

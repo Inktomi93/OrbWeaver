@@ -12,16 +12,16 @@ test("stored summarize compatibility clamps only its cap and leaves the persiste
     baseUrl: null,
     model: modelIdSchema.parse("openai/gpt-4o-mini"),
   });
-  const declaration = JSON.stringify({ kind: "generation", features: { concurrency: { summarize: SUMMARIZE_CONCURRENCY_MAX + 1, embed: 3 } } });
+  const declaration = JSON.stringify({ kind: "generation", server: { concurrency: { summarize: SUMMARIZE_CONCURRENCY_MAX + 1, embed: 3 } } });
   await db.run(sql`update user_connections set declared = ${declaration} where id = ${row.id}`);
 
   expect((await ownerCaller.connection.get({ connectionId: row.id })).declared).toEqual({
     kind: "generation",
-    features: { concurrency: { summarize: SUMMARIZE_CONCURRENCY_MAX, embed: 3 } },
+    server: { concurrency: { summarize: SUMMARIZE_CONCURRENCY_MAX, embed: 3 } },
   });
   expect(await db.get<{ declared: string }>(sql`select declared from user_connections where id = ${row.id}`)).toEqual({ declared: declaration });
 
-  const rejected = JSON.stringify({ kind: "generation", features: { concurrency: { summarize: 0, embed: 3 } } });
+  const rejected = JSON.stringify({ kind: "generation", server: { concurrency: { summarize: 0, embed: 3 } } });
   await db.run(sql`update user_connections set declared = ${rejected} where id = ${row.id}`);
   await expect(ownerCaller.connection.get({ connectionId: row.id })).rejects.toThrow("stored connection could not be read");
   expect(await db.get<{ declared: string }>(sql`select declared from user_connections where id = ${row.id}`)).toEqual({ declared: rejected });
@@ -41,13 +41,13 @@ test("a stored declared path the parse now refuses reads as unset, a plain one a
     sleep: { isSleepingPath: "/is_sleeping", wakePath: "/\\evil.example/wake" },
   };
   const states = [
-    { features: { ...offOrigin, detectServer: false }, reads: { detectServer: false } },
-    { features: { ...plain, detectServer: false }, reads: { ...plain, detectServer: false } },
+    { server: { ...offOrigin, detectServer: false }, reads: { detectServer: false } },
+    { server: { ...plain, detectServer: false }, reads: { ...plain, detectServer: false } },
   ];
-  for (const { features, reads } of states) {
-    const declaration = JSON.stringify({ kind: "generation", features });
+  for (const { server, reads } of states) {
+    const declaration = JSON.stringify({ kind: "generation", server });
     await db.run(sql`update user_connections set declared = ${declaration} where id = ${row.id}`);
-    expect((await ownerCaller.connection.get({ connectionId: row.id })).declared).toEqual({ kind: "generation", features: reads });
+    expect((await ownerCaller.connection.get({ connectionId: row.id })).declared).toEqual({ kind: "generation", server: reads });
     expect(await db.get<{ declared: string }>(sql`select declared from user_connections where id = ${row.id}`)).toEqual({ declared: declaration });
   }
 });

@@ -41,7 +41,7 @@ test("a width the new embedder cannot make is refused before a destructive confi
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_ALTERNATE_EMBED_MODEL,
     allowBackground: true,
-    declared: { kind: "embedding", embedding: { dims: CORPUS_EMBEDDING_VECTOR.length + 1, mrl: false }, features: { detectServer: false } },
+    declared: { kind: "embedding", embedding: { dims: CORPUS_EMBEDDING_VECTOR.length + 1, mrl: false }, server: { detectServer: false } },
   });
   const previous = await caller.connection.listBindings();
   const routes = await routeTrpc(page, {
