@@ -26,7 +26,7 @@ import type { EndpointModel } from "../contract/runtime.ts";
 import { listedIdSchema, serverDefaultValueSchema } from "../contract/runtime.ts";
 import { LLAMA_CPP_ROUTER_ROLE, llamaCppPropsSchema } from "./llama-cpp-props.ts";
 import type { LimitField, UnknownModalities } from "./rows.ts";
-import { refusedLimits, reportRefusedLimits, reportUnknownModalities, STATED_LIMIT, statedLimits } from "./rows.ts";
+import { refusedLimits, reportRefusedLimits, reportUnknownModalities, retirementOf, STATED_DATE, STATED_LIMIT, statedLimits } from "./rows.ts";
 
 // A window that is not a positive whole number states nothing: the row still lists, with its window assumed and the
 // refused value named on the warn line.
@@ -36,6 +36,8 @@ const rowSchema = z.looseObject({
   max_model_len: STATED_LIMIT,
   context_length: STATED_LIMIT,
   max_context_length: STATED_LIMIT,
+  /** The day OpenAI shuts the model down; `null` when none is announced. */
+  shutdown_date: STATED_DATE,
 });
 type RawRow = z.infer<typeof rowSchema>;
 
@@ -74,12 +76,14 @@ export async function fetchEndpointModels(args: EndpointFetchArgs): Promise<Endp
   const { rows: raw, skipped } = decodeRows(listedRows, rowSchema);
   reportSkipped(args.warn, "endpoint models", listedRows.length, skipped);
   reportRefusedLimits(args.warn, "endpoint models", refusedLimits(listedRows, LISTED_WINDOW_FIELDS));
-  const rows = raw.map(
-    (row): EndpointModel => ({
+  const rows = raw.map((row): EndpointModel => {
+    const retirement = retirementOf(row.shutdown_date);
+    return {
       id: row.id,
       contextLength: row.max_model_len ?? row.context_length ?? row.max_context_length ?? null,
-    }),
-  );
+      ...(retirement === undefined ? {} : { retirement }),
+    };
+  });
   switch (args.modelInfoApi) {
     case undefined:
       // No native API, so a model has nothing of its own to probe, and the one window the list states is the one
@@ -231,6 +235,9 @@ const nanoGptRowSchema = z.looseObject({
     .catch(undefined),
   /** The effort words the model takes; the service refuses any other with a 400 before the turn runs. */
   reasoning_efforts: STATED_NAMES,
+  /** The day the model retires and the model the service names to move to; both `null` on a model with none announced. */
+  retirement_date: STATED_DATE,
+  successor: STATED_TEXT,
 });
 type NanoGptRow = z.infer<typeof nanoGptRowSchema>;
 
@@ -340,6 +347,7 @@ function nanoGptModel(row: NanoGptRow): EndpointModel {
         read: perMillionOfThousand(row.pricing?.cacheReadInputPer1kTokens),
         write: perMillionOfThousand(row.pricing?.cacheWriteInputPer1kTokens),
       }),
+      retirement: retirementOf(row.retirement_date, row.successor),
       // A hosted list has no per-model probe: every fact it holds is in this read.
       probed: true,
     },

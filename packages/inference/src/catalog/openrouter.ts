@@ -29,6 +29,8 @@ import {
   reportRefusedLimits,
   reportUnknownModalities,
   reportUnreadPriceOverrides,
+  retirementOf,
+  STATED_DATE,
   STATED_LIMIT,
   statedLimits,
 } from "./rows.ts";
@@ -71,6 +73,8 @@ const rowSchema = z.looseObject({
     .optional(),
   architecture: z.looseObject({ input_modalities: z.array(z.string()).optional(), output_modalities: z.array(z.string()).optional() }).optional(),
   supported_parameters: z.array(z.string()).optional(),
+  /** The date after which the model may be removed; `null` when none is announced. */
+  expiration_date: STATED_DATE,
   top_provider: z.looseObject({ max_completion_tokens: STATED_LIMIT }).optional(),
   reasoning: z
     .looseObject({
@@ -260,6 +264,7 @@ function toEntry(row: RawRow, bases: ReadonlyMap<string, string>): ModelCatalogE
   const reasoning = row.reasoning;
   const alias = aliasOf(row, bases);
   const limits = statedLimits(row.context_length, row.top_provider?.max_completion_tokens);
+  const retirement = retirementOf(row.expiration_date);
   return {
     id: row.id,
     kind: kindOf(row.architecture?.output_modalities ?? []),
@@ -272,6 +277,7 @@ function toEntry(row: RawRow, bases: ReadonlyMap<string, string>): ModelCatalogE
     maxCompletionTokens: limits.output ?? null,
     reasoning: reasoning === null || reasoning === undefined ? null : toReasoning(reasoning),
     ...(alias !== undefined ? { aliasOf: alias } : {}),
+    ...(retirement === undefined ? {} : { retirement }),
   };
 }
 

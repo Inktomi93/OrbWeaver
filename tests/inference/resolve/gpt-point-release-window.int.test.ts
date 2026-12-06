@@ -26,7 +26,11 @@ function inputCapSource(leaves: GenerationLeaves): string | undefined {
 }
 
 /** Resolve one direct OpenAI row by id, offline; the declaration states the kind so no list is dialed. */
-async function directRead(root: Awaited<ReturnType<typeof createRuntimeRoot>>, model: string): Promise<GenerationRead> {
+async function directRead(
+  root: Awaited<ReturnType<typeof createRuntimeRoot>>,
+  model: string,
+  api: "chat-completions" | "responses" = "chat-completions",
+): Promise<GenerationRead> {
   const principal = await root.principalFor(root.ownerId);
   const created = await root.services.connection.create({
     principal,
@@ -34,6 +38,7 @@ async function directRead(root: Awaited<ReturnType<typeof createRuntimeRoot>>, m
     credentialId: null,
     baseUrl: null,
     model,
+    api,
     declared: { kind: "generation", server: { detectServer: false } },
   });
   return requireGenerationRead(
@@ -89,6 +94,34 @@ test("a GPT-6.2 point release resolves the generation's explicit prompt-cache ma
       cacheRetentionRefresh: true,
     });
   }
+});
+
+test("gpt-6.1-terra resolves its reasoning, window, input and cache cells, and its tools only with effort off on Chat", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: () => Promise.reject(new Error("the capability read must not reach the network")) });
+  const chat = await directRead(root, "gpt-6.1-terra");
+  const { generation } = chat;
+
+  expect(generation.context.window).toBe(1_050_000);
+  expect(contextLimitSource(chat)).toBe("reported");
+  expect(generation.context.maxInputTokens).toBe(922_000);
+  expect(inputCapSource(chat.leaves)).toBe("input-limit");
+  expect(generation.output.maxTokens).toEqual({ min: 1, max: 128_000 });
+  expect(generation.input).toEqual(["text", "image"]);
+  // `none` is the off switch, not a level, and the model is not mandatory: effort `none` is a request it takes.
+  expect(generation.reasoning).toMatchObject({ mode: "effort", enabled: true, effortLevels: ["low", "medium", "high", "xhigh", "max"] });
+  expect(generation.reasoning.mandatory).not.toBe(true);
+  expect(generation.turns).toMatchObject({
+    promptCacheKey: true,
+    explicitPromptCache: true,
+    promptCacheFormat: "openai-breakpoint",
+    cacheMinTokens: 1024,
+    cacheRetentionSeconds: 1800,
+    disablesImplicitPromptCache: true,
+  });
+  // Chat refuses a tool turn at any effort but none; Responses carries tools beside the reasoning.
+  expect(generation.tools).toEqual({ parallel: true, requiresReasoningOff: true });
+  const responses = await directRead(root, "gpt-6.1-terra", "responses");
+  expect(responses.generation.tools).toEqual({ parallel: true });
 });
 
 test("the OpenRouter catalog's stated window wins over the curated one for the same slug", async () => {

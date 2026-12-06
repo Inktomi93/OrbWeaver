@@ -1,6 +1,8 @@
 // The catalog readers' row facts: stated limits and the modality and window words a list states, each witnessed on the
 // warn line when a row states one this reader cannot take. Row-by-row decoding lives in
 // `packages/inference/src/backends/wire/list-rows.ts`, beside the backends' own list readers.
+import type { ModelRetirement } from "@orb/contracts/inference";
+import { modelRetirementSchema } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import { z } from "zod";
 import { rowName, SKIP_REASONS_SHOWN } from "../backends/wire/list-rows.ts";
@@ -17,6 +19,19 @@ export function statedLimits(
   const stated = window ?? null;
   const cap = output ?? undefined;
   return { window: stated, output: cap !== undefined && stated !== null && cap > stated ? undefined : cap };
+}
+
+/** A shutdown date as a list spells it: a string, `null` where none is announced, anything else states nothing. */
+export const STATED_DATE = z.string().nullable().optional().catch(undefined);
+
+const DATE_PREFIX_RE = /^\d{4}-\d{2}-\d{2}/u;
+
+/** The retirement a row announces, or nothing. The day is the date's own leading `YYYY-MM-DD` (a list may state a
+ *  full timestamp), and a date that is not a real day states nothing, so a bad value never hides the model. */
+export function retirementOf(date: string | null | undefined, successor?: string | null): ModelRetirement | undefined {
+  const day = DATE_PREFIX_RE.exec(date ?? "")?.[0];
+  const parsed = modelRetirementSchema.safeParse({ date: day, ...(successor === null || successor === undefined || successor === "" ? {} : { successor }) });
+  return parsed.success ? parsed.data : undefined;
 }
 
 /** A row that states modality words the closed modality tuple lacks. */

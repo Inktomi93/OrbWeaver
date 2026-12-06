@@ -10,6 +10,7 @@ import type {
   ModelCatalogEntry,
   ModelKind,
   ModelListing,
+  ModelRetirement,
   OwnServerFeature,
   PassageCounter,
   ProviderAvailability,
@@ -71,6 +72,9 @@ export interface InferenceRuntime {
   /** Tasks whose actual capability requirements this model meets, read as far as {@link ModelTasksRead} reaches. A `held`
    *  read never opens credentials, for a read that lists rows or previews a change. */
   readonly modelTasks: (connection: UserConnection, read: ModelTasksRead) => Promise<readonly Task[]>;
+  /** The shutdown the held model list announces for a saved row's model, `undefined` when none is announced or no list is
+   *  held. Reads the mirrors a `held` {@link modelTasks} read reads: nothing is dialed. */
+  readonly modelRetirement: (connection: UserConnection) => Promise<ModelRetirement | undefined>;
   readonly executor: ProviderExecutor;
   /** Which turns the wire-capture sink sees, armed per connection or route. Present only on a runtime built with
    *  `captureWireScoped`; the server-wide switch has no control because it captures everything. */

@@ -157,6 +157,7 @@ async function refused(row: Row, shape: Shape): Promise<ProviderError> {
 
 const GPT_TOOLS_ON_RESPONSES: Row = { providerId: OPENAI, model: "gpt-6.2-sol" };
 const GPT_TOOLS_NEED_REASONING_OFF: Row = { providerId: OPENAI, model: "gpt-6-sol" };
+const TERRA_TOOLS_NEED_REASONING_OFF: Row = { providerId: OPENAI, model: "gpt-6.1-terra" };
 const DEEPSEEK_ROW: Row = { providerId: DEEPSEEK, model: "deepseek-v4-pro" };
 /** A vLLM model that continues a prefill and thinks: the row's chat route turns thinking off under a prefill. */
 const VLLM_THINKING: Row = {
@@ -185,6 +186,15 @@ test("OpenAI 6.2: a plain turn stays on chat completions, and a turn with tools 
 test("OpenAI 6: tools with thinking move to Responses, and the same tools with thinking off stay on chat completions", async () => {
   expect((await send(GPT_TOOLS_NEED_REASONING_OFF, { tools: [LOOKUP], params: { effort: "high" } }, "responses")).api).toBe("responses");
   expect((await send(GPT_TOOLS_NEED_REASONING_OFF, { tools: [LOOKUP], params: { effort: "none" } }, "chat-completions")).api).toBe("chat-completions");
+});
+
+test("OpenAI 6.1 Terra: a tool turn at its default or any stated effort moves to Responses, and only effort none stays on chat completions", async () => {
+  // The default effort is `medium`, which the chat route answers 400, so no unstated effort may reach it.
+  expect((await send(TERRA_TOOLS_NEED_REASONING_OFF, { tools: [LOOKUP] }, "responses")).api).toBe("responses");
+  expect((await send(TERRA_TOOLS_NEED_REASONING_OFF, { tools: [LOOKUP], params: { effort: "low" } }, "responses")).api).toBe("responses");
+  expect((await send(TERRA_TOOLS_NEED_REASONING_OFF, { tools: [LOOKUP], params: { effort: "none" } }, "chat-completions")).api).toBe("chat-completions");
+  // Control: a turn with no tools has no restriction, so it keeps the first route.
+  expect((await send(TERRA_TOOLS_NEED_REASONING_OFF, {}, "chat-completions")).api).toBe("chat-completions");
 });
 
 test("DeepSeek: a continued turn the plain chat route cannot continue goes to the /beta chat route by its data alone", async () => {

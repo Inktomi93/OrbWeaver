@@ -235,7 +235,7 @@ Body fields. Ref \[/responses/methods/create]
 - Function names are `a-zA-Z0-9_-`, at most 64 chars on Chat; at most 128 with pattern `^[a-zA-Z0-9_-]+$` inside a Responses `namespace`. Ref \[/chat/subresources/completions/methods/create, /responses/methods/create]
 - `strict: true` on a function holds the arguments to the schema, under the Structured Outputs subset. On Chat `strict` defaults to `false`. In a Responses namespace an omitted `strict` means strict when the schema fits, else non-strict. Ref \[/responses/methods/create]
 - `tool_choice: none` and `allowed_tools` keep the tool list, and with it the cached prefix, stable. Docs \[/guides/prompt-caching]
-- Tool calling on Chat: GPT-6.2 Astra, GPT-6.2 Sol, GPT-6.1 Sol and GPT-6.1 Terra need Responses. GPT-6 Astra has no Chat function calling. GPT-6 Sol and GPT-6 Luna call functions on Chat only at effort `none`. Docs \[/models/\*, /guides/reasoning]
+- Tool calling on Chat: GPT-6.2 Astra, GPT-6.2 Sol and GPT-6.1 Sol need Responses. GPT-6 Astra has no Chat function calling. GPT-6 Sol, GPT-6 Luna and GPT-6.1 Terra call functions on Chat only at effort `none`. Docs \[/models/\*, /guides/reasoning], Probe
 - With a function tool present, JSON mode is always on. Docs \[/guides/structured-outputs]
 
 ## Structured output

@@ -41,10 +41,18 @@ type OwnerWriteQueue = ReturnType<typeof createOwnerWriteQueue>;
 // the floor's chat model. A failed read keeps the held facts.
 async function toView(ctx: ConnectionContext, row: UserConnection, read: "held" | "list" = "held"): Promise<ConnectionView> {
   const provider = ctx.runtime.providers.registry.get(row.providerId, row.ownerId);
+  const tasks = await tasksShownTo(
+    ctx,
+    row.ownerId,
+    await ctx.runtime.modelTasks(row, read === "held" ? { reach: "held" } : { reach: "held", listWhenCold: true }),
+  );
+  // Read after the tasks, so a row just created has had its list read before its retirement is looked up.
+  const retirement = await ctx.runtime.modelRetirement(row);
   return {
     ...row,
     providerLabel: provider === undefined ? row.providerId : providerDisplayLabel(provider),
-    tasks: await tasksShownTo(ctx, row.ownerId, await ctx.runtime.modelTasks(row, read === "held" ? { reach: "held" } : { reach: "held", listWhenCold: true })),
+    tasks,
+    ...(retirement === undefined ? {} : { retirement }),
   };
 }
 

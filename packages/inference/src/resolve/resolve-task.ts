@@ -27,6 +27,7 @@ import type {
   FactsReach,
   ModelInfoApi,
   ModelKind,
+  ModelRetirement,
   ProviderDef,
   RequirementVerdict,
   ResolvedWarning,
@@ -793,6 +794,20 @@ export async function modelTasks(ctx: ResolverContext, connection: UserConnectio
   }
   const { capability, features, wire } = connectionCapability(ctx, { provider, behaved, connection, kind, slot: selectRoute(provider, connection, kind) });
   return tasks.filter((task) => withWireRequirement(requirementMet(capability, taskDef(task).requires), task, wire, features).ok);
+}
+
+/** The shutdown the held model list announces for this row's model, read from the same held mirrors as
+ *  {@link modelTasks}: nothing is dialed and no credential opens, so a list of connections asks it once per row. */
+export async function modelRetirement(ctx: ResolverContext, connection: UserConnection): Promise<ModelRetirement | undefined> {
+  const provider = ctx.registry.get(connection.providerId, connection.ownerId);
+  if (provider === undefined) {
+    return;
+  }
+  const behaved = await heldFacts(ctx, provider, connection);
+  if (catalogReaderOf(behaved) === "openrouter") {
+    return ctx.openRouterCatalog.get()?.find((entry) => entry.id === connection.model)?.retirement;
+  }
+  return endpointEntryFor(ctx, { provider: behaved, connection, model: connection.model }).entry?.retirement;
 }
 
 interface CapabilityResolveOutcome<T extends Task = Task> extends ResolveOutcome<T> {

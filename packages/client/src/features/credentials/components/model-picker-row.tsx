@@ -5,9 +5,11 @@ import { Badge } from "@orb/ui/badge";
 import { Container, Row, Stack } from "@orb/ui/layout";
 import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
+import { timeLib } from "#lib";
 import { MODEL_ALREADY_ADDED_LABEL, MODEL_MARK_LABELS, MODEL_SELECTED_LABEL, MODEL_TOOLS_LABEL, MODEL_VISION_LABEL } from "../lib/credentials-names.ts";
 import type { PickerEntry } from "../lib/model-picker-model.ts";
 import { formatCachePrice, formatContextLength, formatRowPrice, hasTools, hasVision, modelMarkOf, servesChat } from "../lib/model-picker-model.ts";
+import { retirementWords } from "../lib/model-retirement.ts";
 
 export function ModelPickerRow({ entry, picked, current }: { readonly entry: PickerEntry; readonly picked: boolean; readonly current: boolean }): ReactElement {
   return (
@@ -28,10 +30,20 @@ export function ModelPickerRow({ entry, picked, current }: { readonly entry: Pic
             </Text>
           )}
           <CachePrice entry={entry} />
+          <RetirementSuccessor entry={entry} />
         </Stack>
         <ModelMetadata entry={entry} current={current} picked={picked} />
       </Row>
     </Container>
+  );
+}
+
+function RetirementSuccessor({ entry }: { readonly entry: PickerEntry }): ReactElement | null {
+  const successor = entry.retirement === null ? null : retirementWords(entry.retirement, timeLib).successor;
+  return successor === null ? null : (
+    <Text as="span" voice="gloss">
+      {successor}
+    </Text>
   );
 }
 
@@ -50,11 +62,16 @@ function ModelMetadata({ entry, picked, current }: Parameters<typeof ModelPicker
   const vision = hasVision(entry);
   const tools = hasTools(entry);
   const mark = modelMarkOf(entry);
-  if (!(mark !== null || vision || tools || context !== null || price !== null || current || picked)) {
+  if (!(mark !== null || entry.retirement !== null || vision || tools || context !== null || price !== null || current || picked)) {
     return null;
   }
   return (
     <Row align="center" className="@cq-32:shrink-0" minWidth="shrinks" wrap={true} gap="field">
+      {entry.retirement === null ? null : (
+        <Badge tone="warning" size="sm">
+          {retirementWords(entry.retirement, timeLib).headline}
+        </Badge>
+      )}
       {mark === null ? null : (
         <Badge tone={servesChat(entry) ? "info" : "warning"} size="sm">
           {MODEL_MARK_LABELS[mark]}
