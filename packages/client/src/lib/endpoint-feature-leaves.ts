@@ -219,6 +219,7 @@ export const ENDPOINT_FEATURE_LEAVES_BY_FIELD: Record<keyof Required<EndpointFea
       name: "embedding slow-server floor",
       edit: numberEdit(EMBED_BATCH_FIELDS.floorTokensPerSec),
       format: (value): string => `${String(value)} tokens/second`,
+      unset: NOT_SET,
     },
   ],
   requestTimeoutMs: [

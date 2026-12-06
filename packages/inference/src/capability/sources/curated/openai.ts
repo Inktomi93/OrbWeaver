@@ -47,6 +47,22 @@ const SWEPT_TURNS = {
   roleHandlingFloor: "none",
 } as const;
 
+/** The output caps the model pages state, one per family. The window rows and the Responses floor rows read the same
+ *  constant, because a row's `maxTokens` replaces the earlier row's whole. */
+const GPT5_MAX_OUTPUT = 128_000;
+const O_SERIES_MAX_OUTPUT = 100_000;
+const GPT41_MAX_OUTPUT = 32_768;
+const GPT4O_MAX_OUTPUT = 16_384;
+/** The smallest `max_output_tokens` Responses takes; under it the request answers 400 `integer_below_min_value`. */
+const RESPONSES_MIN_OUTPUT = 16;
+/** The window rows' families, each with its output cap above. */
+const GPT5_WINDOW_IDS = "^(openai/)?gpt-(6(\\.[12])?-(astra|sol|luna)|6\\.1-terra|5\\.6-(sol|terra|luna)|5\\.5|5\\.4)$";
+const GPT5_400K_IDS = "^(openai/)?gpt-(5(-mini|-nano)?|5\\.1|5\\.2|5\\.3-codex|5\\.4-(mini|nano))$";
+const O_SERIES_IDS = "^(openai/)?o(1|3|3-mini|4-mini)$";
+const GPT41_IDS = "^(openai/)?gpt-4\\.1(-mini|-nano)?$";
+const GPT4O_IDS = "^(openai/)?gpt-4o(-mini)?$";
+const CHAT_LATEST_IDS = "^(openai/)?chat-latest$";
+
 /** A request whose prompt is strictly longer than this pays the long-context rates for the whole request. */
 const LONG_CONTEXT_ABOVE_TOKENS = 272_000;
 
@@ -106,6 +122,7 @@ const OPENAI_FLAT_PRICES: readonly { readonly model: string; readonly price: Per
   { model: "gpt-4o-mini", price: { input: 0.15, output: 0.6, cacheRead: 0.075 } },
   { model: "o3-pro", price: { input: 20, output: 80 } },
   { model: "o3", price: { input: 2, output: 8, cacheRead: 0.5 } },
+  { model: "chat-latest", price: { input: 5, output: 30, cacheRead: 0.5 } },
 ];
 
 /** The anchored pattern for one exact model key, so `gpt-5` never reads `gpt-5-mini`'s row. */
@@ -582,7 +599,7 @@ export const openaiRows = [
   // cap. The older ids share one window between input and output and name no rule.
   {
     match: {
-      model: "^(openai/)?gpt-(6(\\.[12])?-(astra|sol|luna)|6\\.1-terra|5\\.6-(sol|terra|luna)|5\\.5|5\\.4)$",
+      model: GPT5_WINDOW_IDS,
     },
     derive: ["input-limit"],
     generation: {
@@ -590,7 +607,7 @@ export const openaiRows = [
         window: 1_050_000,
       },
       output: {
-        maxTokens: { min: 1, max: 128_000 },
+        maxTokens: { min: 1, max: GPT5_MAX_OUTPUT },
       },
     },
     evidence: {
@@ -601,7 +618,7 @@ export const openaiRows = [
   },
   {
     match: {
-      model: "^(openai/)?gpt-(5(-mini|-nano)?|5\\.1|5\\.2|5\\.3-codex|5\\.4-(mini|nano))$",
+      model: GPT5_400K_IDS,
     },
     derive: ["input-limit"],
     generation: {
@@ -609,7 +626,7 @@ export const openaiRows = [
         window: 400_000,
       },
       output: {
-        maxTokens: { min: 1, max: 128_000 },
+        maxTokens: { min: 1, max: GPT5_MAX_OUTPUT },
       },
     },
     evidence: {
@@ -620,14 +637,14 @@ export const openaiRows = [
   },
   {
     match: {
-      model: "^(openai/)?o(1|3|3-mini|4-mini)$",
+      model: O_SERIES_IDS,
     },
     generation: {
       context: {
         window: 200_000,
       },
       output: {
-        maxTokens: { min: 1, max: 100_000 },
+        maxTokens: { min: 1, max: O_SERIES_MAX_OUTPUT },
       },
     },
     evidence: {
@@ -638,14 +655,14 @@ export const openaiRows = [
   },
   {
     match: {
-      model: "^(openai/)?gpt-4\\.1(-mini|-nano)?$",
+      model: GPT41_IDS,
     },
     generation: {
       context: {
         window: 1_047_576,
       },
       output: {
-        maxTokens: { min: 1, max: 32_768 },
+        maxTokens: { min: 1, max: GPT41_MAX_OUTPUT },
       },
     },
     evidence: {
@@ -656,14 +673,14 @@ export const openaiRows = [
   },
   {
     match: {
-      model: "^(openai/)?gpt-4o(-mini)?$",
+      model: GPT4O_IDS,
     },
     generation: {
       context: {
         window: 128_000,
       },
       output: {
-        maxTokens: { min: 1, max: 16_384 },
+        maxTokens: { min: 1, max: GPT4O_MAX_OUTPUT },
       },
     },
     evidence: {
@@ -688,6 +705,50 @@ export const openaiRows = [
       cite: "developers.openai.com/api/docs/models/{gpt-4.1,gpt-4.1-mini,gpt-4.1-nano,gpt-4o,gpt-4o-mini,gpt-5,gpt-5-mini,gpt-5-nano,gpt-5.1,gpt-5.2,gpt-5.4,gpt-5.4-mini,gpt-5.4-nano,gpt-5.5,gpt-5.6-sol,gpt-5.6-terra,gpt-5.6-luna,gpt-6-astra,gpt-6-sol,gpt-6-luna,gpt-6.1-sol,gpt-6.1-terra,gpt-6.2-astra,gpt-6.2-sol,o1,o3,o4-mini} (read 2026-12-05; gpt-6.1-terra 2026-12-06): 'Input modalities: text, image'",
     },
   },
+  {
+    match: { model: CHAT_LATEST_IDS },
+    kind: "generation",
+    derive: ["input-limit"],
+    generation: {
+      reasoning: { mode: "none", enabled: false },
+      tools: { parallel: true },
+      input: ["text", "image"],
+      context: { window: 400_000 },
+      output: {
+        maxTokens: { min: 1, max: GPT5_MAX_OUTPUT },
+        modalities: ["text"],
+        structured: ["schema"],
+        structuredLimitsFrom: "strict-compatible",
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-06",
+      cite: "developers.openai.com/api/docs/models/chat-latest (read 2026-12-06): 'Input modalities: text, image', 'Output modalities: text', '400,000 context window', 'Maximum input tokens: 272,000', '128,000 max output tokens', supported features structured_outputs and function_calling, no reasoning-token support; Chat Completions and Responses supported; docs/law/openai-api-surface.md: chat-latest serves Chat with 200 (Probe)",
+    },
+  },
+  // Responses refuses a `max_output_tokens` under its floor, so on that route each family's cap starts there, and the
+  // planner raises a smaller cap to the floor before the request.
+  ...(
+    [
+      [GPT5_WINDOW_IDS, GPT5_MAX_OUTPUT],
+      [GPT5_400K_IDS, GPT5_MAX_OUTPUT],
+      [O_SERIES_IDS, O_SERIES_MAX_OUTPUT],
+      [GPT41_IDS, GPT41_MAX_OUTPUT],
+      [GPT4O_IDS, GPT4O_MAX_OUTPUT],
+      [CHAT_LATEST_IDS, GPT5_MAX_OUTPUT],
+    ] as const
+  ).map(
+    ([model, max]): CapabilityOverrideInput => ({
+      match: { model, provider: "openai", wire: "openai-compat", api: "responses" },
+      generation: { output: { maxTokens: { min: RESPONSES_MIN_OUTPUT, max } } },
+      evidence: {
+        tier: "curated",
+        dated: "2026-12-06",
+        cite: "developers.openai.com/api/reference/resources/responses/methods/create: max_output_tokens; docs/law/openai-api-surface.md, Responses request: minimum 16, below it 400 integer_below_min_value (Probe)",
+      },
+    }),
+  ),
   {
     match: {
       model: "^(openai/)?o3-mini$",

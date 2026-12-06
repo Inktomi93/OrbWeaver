@@ -447,8 +447,9 @@ export const serverFeaturesSchema = z
       .strip()
       .optional(),
     /** The per-POST token ceiling + derived deadline on embed: item-count batching alone let a 128-item
-     *  POST reach ~1M tokens and head-of-line-block every other caller. Server-specific, so a feature. */
-    embedBatch: z.object({ maxTokens: z.int().positive(), floorTokensPerSec: z.number().positive() }).strip().optional(),
+     *  POST reach ~1M tokens and head-of-line-block every other caller. Server-specific, so a feature. A vendor that
+     *  states a per-request token cap and no throughput states the ceiling alone; the POST then keeps its base deadline. */
+    embedBatch: z.object({ maxTokens: z.int().positive(), floorTokensPerSec: z.number().positive().optional() }).strip().optional(),
     /** The row's request deadline: the embed POST's deadline base, and the idle ceiling (the longest a turn may go
      *  without a received chunk) of every HTTP chat turn and of an agent-sdk side-generation turn. */
     requestTimeoutMs: z.int().positive().optional(),

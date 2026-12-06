@@ -140,7 +140,9 @@ export const BUILTIN_PROVIDER_ROWS = [
     label: "OpenAI",
     auth: "apiKey",
     baseUrl: "https://api.openai.com/v1",
-    features: { diagnostics: "openai" },
+    // All inputs of one embeddings request together are at most 300,000 tokens; past that the whole request answers
+    // 400 `max_tokens_per_request` (docs/law/openai-api-surface.md, Embeddings).
+    features: { diagnostics: "openai", embedBatch: { maxTokens: 300_000 } },
     catalog: "url",
     metered: true,
     docsUrl: "https://platform.openai.com/docs",
