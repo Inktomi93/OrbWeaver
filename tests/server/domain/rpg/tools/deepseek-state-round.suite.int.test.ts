@@ -13,9 +13,10 @@
 import { promises as dnsPromises } from "node:dns";
 import process from "node:process";
 import type { ConnectionApi } from "@orb/contracts/inference";
+import type { PromptConfig } from "@orb/contracts/preset";
 import { RPG_LITE_TOOL_NAMES, RPG_NO_CHANGES_TOOL, RPG_TOOL_ROUND_TOOL_NAMES } from "@orb/contracts/rpg";
 import { jsonValueSchema } from "@orb/kit/json";
-import { appendedBy, finiteReplies } from "@orb/testkit/iso";
+import { appendedBy, finiteReplies, makePromptConfig } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import {
   CORPUS_EMBED_MODEL,
@@ -39,6 +40,8 @@ const DEEPSEEK_ADDRESS = "93.184.215.14";
 const DEEPSEEK_PROVIDER = "deepseek";
 const DEEPSEEK_MODEL = "deepseek-flash";
 const SCENE_TOOL = RPG_LITE_TOOL_NAMES[2];
+/** An output cap no default supplies, so the round's wire can only carry it from the preset. */
+const PRESET_OUTPUT_CAP = 12_345;
 
 /** The live `GET /v1/models` body banked 2026-11-17 — the advertised tier the reader folds from the real list. */
 const BANKED_LISTING = {
@@ -125,9 +128,9 @@ async function deepseekRoom(
   replies: readonly CoreWireReply[],
   vehicle: "tools" | "structured",
   live: boolean,
-  options: { readonly mode?: "cheap" | "folded"; readonly api?: Exclude<ConnectionApi, "auto"> } = {},
+  options: { readonly mode?: "cheap" | "folded"; readonly api?: Exclude<ConnectionApi, "auto">; readonly promptConfig?: PromptConfig } = {},
 ): Promise<DeepseekRoom> {
-  const { mode = "cheap", api = "chat-completions" } = options;
+  const { mode = "cheap", api = "chat-completions", promptConfig } = options;
   await using construction = new AsyncDisposableStack();
   const nextReply = construction.use(finiteReplies("deepseek round", replies)).take;
   const corpus = createCorpusProviderExecution({
@@ -142,6 +145,7 @@ async function deepseekRoom(
     await createChatRoot({
       memoryEnabled: false,
       group: CORE_ROOM_GROUP,
+      ...(promptConfig === undefined ? {} : { promptConfig }),
       // The sealed-credential write path needs the secret box; the harness default (null) boots credentials off.
       server: {
         rpgTrace: true,
@@ -312,7 +316,8 @@ test("the cheap round on the DeepSeek row sends its tools un-forced with thinkin
   // The row claims no forced choice, so the round's `required` must NOT ride the wire as forced.
   // The round sends un-forced with thinking ON: `requiresReasoningOff` gates only the STRUCTURED plan's
   // vehicles (structured/plan.ts:195) and the vendor accepts tools+thinking (measured live 2026-11-16). The
-  // pinned `high` is the effort-default fold reaching the wire — the banked listing's `default_level` wins
+  // room preset states no effort, so the pinned `high` is the effort-default fold reaching the wire (a preset
+  // effort moves it: the preset case below) — the banked listing's `default_level` wins
   // and this row's curated `reasoning.defaultEffort` is the fallback when the list states none; flipping
   // each source in turn moved the wire and the assertion caught it (red-proofs 2026-11-17).
   expect(round["tool_choice"]).toBe("auto");
@@ -336,6 +341,56 @@ test("the cheap round on the DeepSeek row sends its tools un-forced with thinkin
   expect(JSON.stringify(before.actors)).not.toContain("flooded undercroft");
   const trace = (h.root.app.rpgTrace?.recent({ chatId: h.chatId }) ?? []).map(({ event }) => event);
   expect(trace).toContainEqual(expect.objectContaining({ phase: "tool", calls: [] }));
+});
+
+// The round dials with the room preset's reasoning, not the model's default: an admin who sets the preset to a
+// lower effort and a larger output cap gets both on the state round's wire. The level is one the row offers below
+// its `high` default, so the wire can only say it if the preset reached the round.
+test("the cheap round dials with the room preset's effort and output cap instead of the row's default effort", async () => {
+  await using h = await deepseekRoom(
+    [(): Response => coreProse("Corvin's blade catches Mira's arm."), deepseekToolCallReply([RPG_NO_CHANGES_TOOL], null)],
+    "tools",
+    false,
+    { promptConfig: makePromptConfig({ params: { effort: "low", maxOutputTokens: PRESET_OUTPUT_CAP } }) },
+  );
+  const turn = await runTurn(h, turnParams(h));
+  expect(turn).toHaveLength(2);
+  const [narrative, round] = await bodiesOf(turn);
+  if (narrative === undefined || round === undefined) {
+    throw new Error("the narrative or the state round never dialed the provider");
+  }
+  expect(narrative["tools"]).toBeUndefined();
+  expect(Array.isArray(round["tools"])).toBe(true);
+  expect(round["reasoning_effort"]).toBe("low");
+  expect(round["max_tokens"] ?? round["max_completion_tokens"]).toBe(PRESET_OUTPUT_CAP);
+});
+
+// A round the output cap cut before it emitted a call is a failed round, never a quiet beat: thinking can spend
+// the whole cap, and a silent no-writes fold would hide that the game forgot the turn.
+test("a cheap round cut by the output cap before any call flushes as failed, while a round that answered no-changes stays quiet", async () => {
+  await using h = await deepseekRoom(
+    [
+      (): Response => coreProse("Corvin's blade catches Mira's arm."),
+      (): Response =>
+        coreSse([
+          coreFrame({ choices: [{ delta: { content: "" } }] }),
+          terminalSseLine({ finishReason: "length", usage: { promptTokens: 900, completionTokens: 2048 } }),
+        ]),
+      (): Response => coreProse("Rats scatter before the drawn blade."),
+      deepseekToolCallReply([RPG_NO_CHANGES_TOOL], null),
+    ],
+    "tools",
+    false,
+  );
+  const params = turnParams(h);
+  await runTurn(h, params);
+  const flushed = (h.root.app.rpgTrace?.recent({ chatId: h.chatId }) ?? []).map(({ event }) => event).filter((event) => "outcome" in event);
+  expect(flushed).toContainEqual(expect.objectContaining({ outcome: "failed" }));
+  // Positive control: the same room's next round answers with a call and does not flush as failed.
+  await runTurn(h, params);
+  const after = (h.root.app.rpgTrace?.recent({ chatId: h.chatId }) ?? []).map(({ event }) => event).filter((event) => "outcome" in event);
+  expect(after.length).toBeGreaterThan(flushed.length);
+  expect(after.at(-1)).not.toMatchObject({ outcome: "failed" });
 });
 
 test("the round's real tool-call answer writes through the fold, and the next round dials with the written state in its prompt", async () => {

@@ -268,6 +268,8 @@ async function summarizeAllPending(ctx: ChatContext, funder: SummarizeFunder, pl
     }
   }
   const order = flat.map((_, i) => i).sort((a, b) => inputLen(flat[a]?.input) - inputLen(flat[b]?.input));
+  // One batch holds every room's blocks, so it names no room and sends no slop list: one room's allowed names would
+  // push another room's down. Splitting it per room would cost the single length-sorted batch this phase exists for.
   const sortedTexts = await summarizeDigestBatch(ctx, funder, orderedInputs(flat, order));
   const flatTexts: (string | null)[] = new Array<string | null>(flat.length).fill(null);
   order.forEach((origIdx, k) => {
@@ -387,6 +389,7 @@ async function summarizeAndStoreTier(ctx: ChatContext, collected: readonly Colle
     }
   });
   const order = flat.map((_, i) => i).sort((a, b) => inputLen(flat[a]?.input) - inputLen(flat[b]?.input));
+  // Mixed rooms, so no names and no slop list, as in the tier-0 batch.
   const sortedTexts = await summarizeConsolidationBatch(ctx, { funderUserId: state.funderUserId, signal: state.signal }, orderedInputs(flat, order));
   const flatTexts: (string | null)[] = new Array<string | null>(flat.length).fill(null);
   order.forEach((origIdx, k) => {

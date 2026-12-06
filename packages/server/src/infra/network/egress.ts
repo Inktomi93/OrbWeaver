@@ -1216,8 +1216,7 @@ async function fetchPinnedDownloadFor(context: EgressContext, url: string, limit
     method: "GET",
     maxBytes: limits.maxBytes,
     deadlineMs: limits.deadlineMs,
-    // This door takes no caller cancel yet, so the pinned deadline alone bounds the download.
-    signal: new AbortController().signal,
+    signal: limits.signal,
   });
   const { status } = opened.response;
   if (status < HTTP_STATUS_CLASS.success || status >= HTTP_STATUS_CLASS.redirection) {

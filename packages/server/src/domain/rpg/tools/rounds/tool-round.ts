@@ -13,8 +13,16 @@ import type { RpgRunToolRound, RpgStateDelta } from "#src/domain/rpg/contract/se
 import { fallbackStateRound, primaryStateRound } from "#src/domain/rpg/substrate/readonly-axis.ts";
 import { buildRunExtraction } from "./extraction.ts";
 import { buildExtractionUserPrompt, cheapRoundTools, resolveExtractionRefs, toolRoundSystem, toolRoundUserPrompt } from "./prompts.ts";
-import { withGenerationObservation } from "./round-connection.ts";
-import { isCancelled, logCancelled, logStructuredFallback, logToolRoundUsage, roundFailure, warnIfStructuredUnavailable } from "./round-log.ts";
+import { stateRoundIntent, withGenerationObservation } from "./round-connection.ts";
+import {
+  isCancelled,
+  logCancelled,
+  logStructuredFallback,
+  logToolRoundUsage,
+  roundFailure,
+  truncatedRoundFailure,
+  warnIfStructuredUnavailable,
+} from "./round-log.ts";
 import { foldRoundCalls, runStructuredStateRound, structuredRound, structuredShapes, withInventoryAudit } from "./structured.ts";
 
 function failedToolRoundDelta(
@@ -79,6 +87,7 @@ export function buildRunToolRound(inputDeps: RpgRoundsAssemblyDeps): RpgRunToolR
       systemPrompt: toolRoundSystem(inputs),
       history,
       tools: cheapRoundTools(conn, wireTools),
+      params: await stateRoundIntent(deps, chatId),
       signal,
     };
     let calls: readonly RpgToolCall[];
@@ -90,6 +99,10 @@ export function buildRunToolRound(inputDeps: RpgRoundsAssemblyDeps): RpgRunToolR
       // The round's economics record — §10.1a's claim, made true on the vehicle that had no emitter.
       logToolRoundUsage({ logger: deps.logger, chatId, api: conn.api, pass: "primary", result });
       calls = result.toolCalls ?? [];
+      const truncated = truncatedRoundFailure({ logger: deps.logger, chatId, model: conn.model, api: conn.api, pass: "primary", result });
+      if (truncated !== null) {
+        return { ...empty, failure: roundFailure(truncated) };
+      }
     } catch (err) {
       return failedToolRoundDelta(err, { chatId, conn, signal, logger: deps.logger });
     }

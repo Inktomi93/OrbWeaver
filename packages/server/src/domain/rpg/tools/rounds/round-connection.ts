@@ -1,7 +1,9 @@
-// The state rounds' connection seam: the one structured-output call, the room preset window, and the funder's chat
-// connection resolved the way the turn resolves its own. A round runs on a turn's connection (the turn refuses a
-// disabled host) or for a host who asked in person (populate, resync, promote), so none spends a disabled account.
+// The state rounds' connection seam: the one structured-output call, the room preset window and reasoning, and the
+// funder's chat connection resolved the way the turn resolves its own. A round runs on a turn's connection (the turn
+// refuses a disabled host) or for a host who asked in person (populate, resync, promote), so none spends a disabled
+// account.
 
+import type { UserIntent } from "@orb/contracts/preset";
 import type { Resolved } from "@orb/inference";
 import { isResolveRefusal, runStructuredChat, withPresetWindow } from "@orb/inference";
 import type { ChatId, ConsentingHostId } from "@orb/kit/ids";
@@ -11,16 +13,29 @@ import type { ExtractCtx, RpgRoundsDeps } from "#src/domain/rpg/contract/rounds.
  *  `json_schema.name`; Anthropic tool name). One home — no scattered magic string. */
 const EXTRACTION_SCHEMA_NAME = "rpg_state_extraction";
 
+/** The params every state round sends: the room preset's reasoning, and the output cap that thinking is paid from, so
+ *  an admin turns a round's thinking down, or off, where every other turn of the room is dialed. The rest of the
+ *  preset is the narrator's voice, which a tool round must not inherit. */
+export async function stateRoundIntent(deps: RpgRoundsDeps, chatId: ChatId): Promise<UserIntent> {
+  const { effort, thinkingBudgetTokens, maxOutputTokens } = await deps.rpgChatOps.resolveChatPresetParams(chatId);
+  return {
+    ...(effort === undefined ? {} : { effort }),
+    ...(thinkingBudgetTokens === undefined ? {} : { thinkingBudgetTokens }),
+    ...(maxOutputTokens === undefined ? {} : { maxOutputTokens }),
+  };
+}
+
 /** Emit the extraction JSON TEXT: a READ-ONLY structured emission (no tools mounted — extraction never mutates
  *  through a tool turn) on the CHARACTER turn's own row, never a re-resolve. How the request rides the connection's
  *  backend is `@orb/inference`'s choice; the format rides untouched, so no vehicle is asked for. */
-export function extractStructured(deps: RpgRoundsDeps, ctx: ExtractCtx): Promise<string> {
-  return runStructuredChat(deps.executor, {
+export async function extractStructured(deps: RpgRoundsDeps, ctx: ExtractCtx): Promise<string> {
+  return await runStructuredChat(deps.executor, {
     connection: ctx.conn,
     chatId: ctx.chatId,
     systemPrompt: ctx.systemPrompt,
     userPrompt: ctx.userPrompt,
     responseFormat: { name: EXTRACTION_SCHEMA_NAME, schema: ctx.schema },
+    params: await stateRoundIntent(deps, ctx.chatId),
     signal: ctx.signal,
   });
 }

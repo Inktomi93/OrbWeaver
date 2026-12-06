@@ -609,6 +609,9 @@ export interface StructuredChatInput {
   readonly systemPrompt: string;
   readonly userPrompt: string;
   readonly responseFormat: ResponseFormat;
+  /** The caller's generation params. The call runs under the side-generation posture: an effort left unset runs
+   *  reasoning off, and a level or budget the caller states stands. `{}` states nothing. */
+  readonly params: UserIntent;
   readonly signal: AbortSignal;
 }
 
@@ -624,6 +627,9 @@ export interface ForcedToolRoundInput {
   readonly systemPrompt: string;
   readonly history: readonly ChatHistoryMessage[];
   readonly tools: readonly ChatTool[];
+  /** The caller's generation params. The round runs under the chat posture: an effort left unset rides the model's
+   *  default, so a caller that must not think states `effort: "none"`. `{}` states nothing. */
+  readonly params: UserIntent;
   readonly signal: AbortSignal;
 }
 

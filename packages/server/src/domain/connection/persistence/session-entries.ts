@@ -19,6 +19,10 @@
 //
 // Both refuse an sdkSessionId whose row belongs to another `(chat, connection)`: the demote is guarded
 // on the same predicate, so a refused write changes nothing.
+//
+// THE REAP. `insert` is the only write that adds a lineage, so it also deletes the `(chat, connection)`'s demoted
+// rows past the newest `SESSION_LINEAGES_KEPT`, in the same batch, and returns their session ids so the runtime
+// drops their frames. The primary is never reaped, whatever its `seq`.
 
 import { sessionEntries } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
@@ -27,10 +31,14 @@ import { databaseForOwner } from "@orb/db/wiring-owner";
 import type { AgentSdkSessionId, SessionEntryWriter } from "@orb/inference";
 import type { ChatId, SessionEntryId, UserConnectionId } from "@orb/kit/ids";
 import type { SQL } from "drizzle-orm";
-import { and, eq, ne, notExists, or, sql } from "drizzle-orm";
+import { and, desc, eq, exists, lt, ne, notExists, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 
 const FOREIGN_SESSION_REFUSAL = "session entry write refused: the SDK session does not belong to the resolved connection";
+
+/** The lineages per `(chat, connection)` an insert keeps, the primary among them: enough for a swipe back across the
+ *  recent branches to re-adopt its cached prefix. */
+const SESSION_LINEAGES_KEPT = 8;
 
 // A second handle on the table for the subqueries, so their columns never resolve to the outer row.
 const lineage = alias(sessionEntries, "lineage");
@@ -66,9 +74,21 @@ export function createSessionEntryWriter(handle: DatabaseHandle, newSessionEntry
       .where(and(eq(lineage.sdkSessionId, sdkSessionId), eq(lineage.connectionId, connectionId)))})`;
   }
 
+  /** The `seq` of the `(chat, connection)`'s oldest kept lineage, as a scalar subquery (NULL while it holds fewer than
+   *  {@link SESSION_LINEAGES_KEPT}, which reaps nothing). */
+  function oldestKeptSeq(chatId: ChatId, connectionId: UserConnectionId): SQL<number | null> {
+    return sql<number | null>`(${db
+      .select({ seq: lineage.seq })
+      .from(lineage)
+      .where(and(eq(lineage.chatId, chatId), eq(lineage.connectionId, connectionId)))
+      .orderBy(desc(lineage.seq))
+      .limit(1)
+      .offset(SESSION_LINEAGES_KEPT - 1)})`;
+  }
+
   return {
-    async insert(entry): Promise<void> {
-      const [, promoted] = await db.batch([
+    async insert(entry): Promise<readonly string[]> {
+      const [, promoted, reaped] = await db.batch([
         demoteSeat(sql<ChatId>`${entry.chatId}`, entry.connectionId, entry.sdkSessionId),
         db
           .insert(sessionEntries)
@@ -89,10 +109,29 @@ export function createSessionEntryWriter(handle: DatabaseHandle, newSessionEntry
             setWhere: sql`${eq(sessionEntries.chatId, entry.chatId)} AND ${eq(sessionEntries.connectionId, entry.connectionId)}`,
           })
           .returning({ id: sessionEntries.id }),
+        db
+          .delete(sessionEntries)
+          .where(
+            and(
+              eq(sessionEntries.chatId, entry.chatId),
+              eq(sessionEntries.connectionId, entry.connectionId),
+              eq(sessionEntries.isPrimary, false),
+              lt(sessionEntries.seq, oldestKeptSeq(entry.chatId, entry.connectionId)),
+              // A refused insert reaps nothing: the reap runs only once the lineage landed on this pair.
+              exists(
+                db
+                  .select({ id: lineage.id })
+                  .from(lineage)
+                  .where(and(eq(lineage.sdkSessionId, entry.sdkSessionId), eq(lineage.chatId, entry.chatId), eq(lineage.connectionId, entry.connectionId))),
+              ),
+            ),
+          )
+          .returning({ sdkSessionId: sessionEntries.sdkSessionId }),
       ]);
       if (promoted.length !== 1) {
         throw new Error(FOREIGN_SESSION_REFUSAL);
       }
+      return reaped.map((row) => row.sdkSessionId);
     },
     async update(entry): Promise<void> {
       const [, promoted] = await db.batch([
