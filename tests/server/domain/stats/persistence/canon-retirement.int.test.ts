@@ -256,6 +256,22 @@ for (const leave of ["character delete", "room delete"] as const) {
   });
 }
 
+test("restoring a bundle onto a library holding the same retired sample with the other estimated flag adds no retired spend", async () => {
+  const { h, leaving } = await twoPaidRooms({ server: { physicalPeer: () => LOOPBACK, env: { [AUTH_MODE_KEY]: "local", [AUTH_FALLBACK_KEY]: "owner" } } });
+  await using _room = h;
+  expect((await h.root.http.request(SIGNED_IN_ROUTE, { headers: { [CSRF_HEADER]: "1" } })).status).toBe(HTTP_OK);
+  h.root.clock.advance(STEP_MS);
+  await h.root.services.character.remove({ principal: h.owner, characterId: leaving.id });
+  expect(await retiredRows(h)).toBe(1);
+  const bundle = await exportLibrary(h.root);
+
+  // The held row reads as one a build before the flag stored it, while the bundle states the sample estimated.
+  await plantPreEstimatedFlagRetiredSpend(h.root, h.owner.userId);
+  expect(await restoreBundleTally(h.root, bundle)).toMatchObject({ status: "succeeded", failed: 0 });
+
+  expect(await retiredRows(h)).toBe(1);
+});
+
 test("restoring a library onto itself after a room delete adds no retired spend and shows the same totals", async () => {
   const { h, staying } = await twoPaidRooms({ server: { physicalPeer: () => LOOPBACK, env: { [AUTH_MODE_KEY]: "local", [AUTH_FALLBACK_KEY]: "owner" } } }, [
     "The later answer.",

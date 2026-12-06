@@ -67,8 +67,9 @@ export function recordedCost(costUsd: number, costSamples: number, notionalCostS
   return notionalCostSamples > 0 && notionalCostSamples < costSamples ? null : costUsd;
 }
 
-/** The estimated share of a recorded cost: unavailable exactly when the cost is, so a share never outlives its total. */
-export function recordedEstimatedCost(cost: number | null, estimatedCostUsd: number): number | null {
+/** The estimated share of a recorded cost: unavailable when the cost is, so a share never outlives its total, and when the
+ *  row predates the share (NULL), so a total with no record of its origin is never read as measured. */
+export function recordedEstimatedCost(cost: number | null, estimatedCostUsd: number | null): number | null {
   return cost === null ? null : estimatedCostUsd;
 }
 
@@ -84,7 +85,7 @@ export function deriveExtra(r: {
   tokensOut: number;
   costSamples: number;
   notionalCostSamples: number;
-  estimatedCostUsd: number;
+  estimatedCostUsd: number | null;
   totalGenTimeMs: number;
   activeIdxSum: number;
   assistantTurns: number;

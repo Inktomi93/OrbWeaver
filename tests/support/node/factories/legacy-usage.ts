@@ -7,7 +7,7 @@
 
 import type { TokenProvenance } from "@orb/contracts/chat";
 import { RETIRED_CANON_KIND } from "@orb/contracts/stats";
-import { messageVariants, spendLedger } from "@orb/db";
+import { characterStats, dailyStats, imageryGenerations, messageVariants, modelStats, ownerStats, spendLedger } from "@orb/db";
 import type { MessageVariantId, UserId } from "@orb/kit/ids";
 import { and, eq, sql } from "drizzle-orm";
 import type { ServerProducerRoot } from "../server.ts";
@@ -46,6 +46,24 @@ export async function plantPreEstimatedFlagRetiredSpend(root: ServerProducerRoot
     .update(spendLedger)
     .set({ estimated: false })
     .where(and(eq(spendLedger.ownerId, ownerId), eq(spendLedger.kind, RETIRED_CANON_KIND)));
+}
+
+/** The owner's rollup rows as a build before the estimated share left them: the four grains record no share. */
+export async function plantPreEstimatedShareRollups(root: ServerProducerRoot, ownerId: UserId): Promise<void> {
+  const unrecorded = { estimatedCostUsd: null };
+  await root.db.update(ownerStats).set(unrecorded).where(eq(ownerStats.ownerId, ownerId));
+  await root.db.update(dailyStats).set(unrecorded).where(eq(dailyStats.ownerId, ownerId));
+  await root.db.update(modelStats).set(unrecorded).where(eq(modelStats.ownerId, ownerId));
+  await root.db.update(characterStats).set(unrecorded).where(sql`${characterStats.characterId} IN (SELECT id FROM characters WHERE owner_id = ${ownerId})`);
+}
+
+/** The owner's picture rows with an image cost stated as estimated, as a restore stored it before an imagery file stating
+ *  one was refused: the generation cannot produce that provenance, so the figure and the provenance are written here. */
+export async function plantRestoredEstimatedImageCost(root: ServerProducerRoot, ownerId: UserId, costUsd: number): Promise<void> {
+  await root.db
+    .update(imageryGenerations)
+    .set({ costUsd, costProvenance: "estimated" })
+    .where(sql`${imageryGenerations.assetId} IN (SELECT id FROM assets WHERE owner_id = ${ownerId})`);
 }
 
 /** The reply as a build before usage legs stored it: no legs, only its own cost columns. */

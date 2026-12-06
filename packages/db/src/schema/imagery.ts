@@ -19,10 +19,11 @@
 // Spine-TypeScript-and-Patterns §7.5) on BOTH tiers — the column's `{ enum }` gives the row-type union and the
 // tuple-built CHECK gates the SQL; the column never re-spells the union on either side.
 
+import type { TokenProvenance } from "@orb/contracts/chat";
 import { TOKEN_PROVENANCES } from "@orb/contracts/chat";
 import type { ImageryImportSource } from "@orb/contracts/imagery";
 import { PROMPT_TEMPLATE_MODES } from "@orb/contracts/imagery";
-import type { CostDetails, ImageGenerationUsage, ProviderId, ResponseCache, TokenDetails } from "@orb/contracts/inference";
+import type { CostDetails, ProviderId, ResponseCache, TokenDetails } from "@orb/contracts/inference";
 import type { AssetId, CharacterId, ChatId, ImageryCallId, ImageryGenerationId, ModelId, UserConnectionId, UserId } from "@orb/kit/ids";
 import { sql } from "drizzle-orm";
 import { check, index, integer, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
@@ -81,8 +82,9 @@ export const imageryGenerations = sqliteTable(
     reasoningTokens: integer("reasoning_tokens"),
     cacheReadTokens: integer("cache_read_tokens"),
     cacheWriteTokens: integer("cache_write_tokens"),
-    // No route estimates an image's cost, so the row type is the provenance a live generation produces.
-    costProvenance: text("cost_provenance", { enum: TOKEN_PROVENANCES }).$type<ImageGenerationUsage["costProvenance"]>(),
+    // The column admits every provenance: no live generation stores an estimated one, but a restore before files refused
+    // them could, and a read never refuses a stored row.
+    costProvenance: text("cost_provenance", { enum: TOKEN_PROVENANCES }).$type<TokenProvenance>(),
     costDetails: text("cost_details", { mode: "json" }).$type<CostDetails>(),
     // Reported modality subsets may be incomplete; this sidecar never defines the scalar totals.
     tokenDetails: text("token_details", { mode: "json" }).$type<TokenDetails>(),

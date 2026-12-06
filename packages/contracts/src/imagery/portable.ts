@@ -4,7 +4,7 @@ import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { z } from "zod";
 import { modelIdSchema } from "../inference/model-schema.ts";
 import { providerIdSchema } from "../inference/provider-id.ts";
-import { generationUsageDetailsSchema } from "../inference/usage.ts";
+import { portableGenerationUsageSchema } from "../inference/usage.ts";
 import { promptTemplateModeSchema } from "./modes.ts";
 
 export const imageryImportSourceSchema = z.strictObject({
@@ -25,7 +25,7 @@ export const portableImageryExecutionSchema = z.strictObject({
   model: modelIdSchema,
   provider: providerIdSchema.nullable(),
   costUsd: z.number().nonnegative().nullable(),
-  usage: generationUsageDetailsSchema,
+  usage: portableGenerationUsageSchema,
   subjectCharacterHandle: imageryImportSourceSchema.shape.subjectCharacterHandle,
   chatId: imageryImportSourceSchema.shape.chatId,
   connectionId: imageryImportSourceSchema.shape.connectionId,

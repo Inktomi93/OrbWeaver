@@ -1,6 +1,8 @@
 // The spend ledger's backup reads and restore writes. A restore never updates or deletes a row: it adds an entry only
 // while the owner holds fewer entries with the same facts (kind, cost, clock, and a retired row's model, provider and
-// notional and estimated flags) than the file carries, so a re-upload, or a restore onto the box that wrote the file, adds nothing.
+// notional flag) than the file carries, so a re-upload, or a restore onto the box that wrote the file, adds nothing. The
+// estimated flag is no part of that identity: a row written before the column existed holds its default, while the same
+// sample states its provenance.
 
 import type { PortableSpendLedger } from "@orb/contracts/stats";
 import type { Db } from "@orb/db";
@@ -48,7 +50,7 @@ function factsOf(entry: LedgerEntry): LedgerFacts {
 }
 
 function factKey(facts: LedgerFacts): string {
-  return JSON.stringify([facts.kind, facts.costUsd, facts.createdAt, facts.model, facts.provider, facts.notional, facts.estimated]);
+  return JSON.stringify([facts.kind, facts.costUsd, facts.createdAt, facts.model, facts.provider, facts.notional]);
 }
 
 /** Restore the entries the owner lacks. Returns how many rows the restore added. */

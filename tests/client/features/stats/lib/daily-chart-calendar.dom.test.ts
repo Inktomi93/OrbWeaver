@@ -8,7 +8,8 @@ import type { ActivityBucket } from "@orb/contracts/stats";
 import { formatUsd } from "@orb/kit/strings";
 import { createTimeLib, MS_PER_HOUR, wallClockToMs } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/node";
-import { dailyCostBuckets, dailyTokenBuckets, dailyTurnBuckets } from "#client/features/stats/lib/analytics-view-model.ts";
+import { ANALYTICS_COST_LABEL_LEAD, ANALYTICS_COST_SHARE_UNKNOWN } from "#client/features/stats/lib/analytics-names.ts";
+import { dailyCostBuckets, dailyTokenBuckets, dailyTurnBuckets, formatCost, formatCostLabel } from "#client/features/stats/lib/analytics-view-model.ts";
 import { localTimeline } from "#client/features/stats/lib/local-calendar-folds.ts";
 import { ESTIMATE_MARK, ESTIMATE_WORD } from "#client/lib/estimate-mark.ts";
 
@@ -138,4 +139,23 @@ test("only the day whose own figure was estimated reads as an estimate, and the 
   expect(readings(dailyTokenBuckets(calendar, "in", timeLib))).toEqual(["40", estimate("60")]);
   expect(readings(dailyTokenBuckets(calendar, "out", timeLib))).toEqual(["50", estimate("70")]);
   expect(readings(dailyCostBuckets(calendar, timeLib))).toEqual([formatUsd(0.25), estimate(formatUsd(0.5))]);
+});
+
+test("a cost whose rollup predates the estimated share reads as unknown, never as measured, and poisons the day it joins", () => {
+  // A bucket on the same local day as REPORTED whose cost is recorded but whose share is not.
+  const predating: DayBucket = { ...REPORTED, bucketStart: REPORTED.bucketStart + MS_PER_HOUR, costUsd: 0.5, estimatedCostUsd: null };
+  // A bucket that recorded no cost has no share to lose, and adds nothing to the day it joins.
+  const costless: DayBucket = { ...REPORTED, bucketStart: REPORTED.bucketStart + 2 * MS_PER_HOUR, costUsd: null, estimatedCostUsd: null };
+  const { calendar, days } = localTimeline([REPORTED, predating, costless], timeLib.calendarPosition);
+  expect(days[0]).toMatchObject({ costUsd: 0.75, estimatedCostUsd: null });
+  expect(dailyCostBuckets(calendar, timeLib)[0]?.valueLabel).toBe(`${formatUsd(0.75)} · ${ANALYTICS_COST_SHARE_UNKNOWN}`);
+  // The control: the same buckets with a stated share fold into a known one, and a stated zero reads plain.
+  const stated = localTimeline([REPORTED, { ...predating, estimatedCostUsd: 0 }, costless], timeLib.calendarPosition);
+  expect(stated.days[0]).toMatchObject({ costUsd: 0.75, estimatedCostUsd: 0 });
+  expect(dailyCostBuckets(stated.calendar, timeLib)[0]?.valueLabel).toBe(formatUsd(0.75));
+
+  expect(formatCostLabel(0.5, null)).toBe(`${ANALYTICS_COST_LABEL_LEAD} · ${ANALYTICS_COST_SHARE_UNKNOWN}`);
+  expect(formatCostLabel(0.5, 0)).toBe(ANALYTICS_COST_LABEL_LEAD);
+  // The figure itself carries no estimate mark: nothing says it was estimated.
+  expect(formatCost(0.5, null)).toBe(formatUsd(0.5));
 });

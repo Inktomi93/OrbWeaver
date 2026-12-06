@@ -101,8 +101,10 @@ export { plantMemberOperatorRun, plantMemberOperatorSchedule } from "./factories
 export {
   plantLeglessReplyCost,
   plantPreEstimatedFlagRetiredSpend,
+  plantPreEstimatedShareRollups,
   plantReasonlessUnpricedLeg,
   plantReasonlessUnpricedVariant,
+  plantRestoredEstimatedImageCost,
 } from "./factories/legacy-usage.ts";
 // The memory-backfill room whose provider answers each summarize call, shared by the estimate suites.
 export { createMemoryBackfillRoom, MEMORY_BACKFILL_BLOCK_SIZE, memoryBackfillLines } from "./factories/memory-backfill-room.ts";
