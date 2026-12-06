@@ -18,7 +18,6 @@ import type { RecordedRequest, ResponsesReply } from "@orb/testkit/node/helpers"
 import { openAiResponsesServer, recordRequest } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import { PROVIDER_CAPABILITY_EVENT, PROVIDER_SAMPLING_EVENT } from "#inference/backends/http/provider-log.ts";
-import { REPLAY_ORIGIN_KEY } from "#inference/contract/wire-vocabulary.ts";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 type Connection = Omit<Parameters<typeof wireConnection<"chat">>[1], "task">;
@@ -622,7 +621,6 @@ test("a later turn sends the encrypted item back on its own route, and a route o
   const history = await storedOpenAiItem();
   const carried = await send({ providerId: OPENAI, model: OFF_CATALOG_MODEL }, { history, params: { effort: "medium" } satisfies UserIntent });
   expect(reasoningInput(carried.body)).toEqual([expect.objectContaining({ type: "reasoning", id: "rs-1", ["encrypted_content"]: ENCRYPTED })]);
-  expect(JSON.stringify(carried.body["input"])).not.toContain(REPLAY_ORIGIN_KEY);
   expect(replayDrops(carried.events, REPLAY_DROP_FIELD.encryptedReasoning)).toEqual([]);
 
   const refused = await send({}, { history, params: { effort: "medium" } satisfies UserIntent });

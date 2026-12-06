@@ -24,7 +24,7 @@ import type { ItemReplayPlan } from "#src/contract/compose.ts";
 import { assertNever } from "#src/contract/errors.ts";
 import type { BuildPromptArgs, WirePlan } from "#src/contract/v4.ts";
 import type { CacheMarkerRow } from "#src/contract/wire.ts";
-import { PART_PROVENANCE_KEY, PROVIDER_OPTIONS_KEY, REPLAY_ORIGIN_KEY } from "#src/contract/wire-vocabulary.ts";
+import { PART_PROVENANCE_KEY, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 
 const PROMPT_JOINER = "\n\n";
 const IMAGE_MEDIA = "image";
@@ -237,22 +237,13 @@ function rides(part: AssistantPromptPart, takes: RouteOrigin | null): boolean {
   return origin !== undefined && takes !== null && sameRouteOrigin(origin, takes);
 }
 
-// The part without the origin option the history stamped for this strip; no converter reads it.
-function withoutOrigin(part: AssistantPromptPart): AssistantPromptPart {
-  const options = part.providerOptions;
-  if (options === undefined || !(REPLAY_ORIGIN_KEY in options)) {
-    return part;
-  }
-  return { ...part, providerOptions: Object.fromEntries(Object.entries(options).filter(([key]) => key !== REPLAY_ORIGIN_KEY)) };
-}
-
 // One assistant part as the item replay leaves it: gone, stripped of its Responses item, or as it was.
 function replayedPart(part: AssistantPromptPart, plan: ItemReplayPlan): readonly AssistantPromptPart[] {
   if (isProviderExecutedPart(part)) {
-    return rides(part, plan.providerItems) ? [withoutOrigin(part)] : [];
+    return rides(part, plan.providerItems) ? [part] : [];
   }
   if (part.type === "reasoning" && responsesReasoningItemOf(part) !== undefined) {
-    return [withoutOrigin(rides(part, plan.encryptedReasoning) ? part : withoutOpenAiOptions(part))];
+    return [rides(part, plan.encryptedReasoning) ? part : withoutOpenAiOptions(part)];
   }
   return [part];
 }

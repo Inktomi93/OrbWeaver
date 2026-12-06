@@ -5,7 +5,7 @@
 // @subject packages/inference/src/backends/v4/prompt.ts
 import type { ProviderExecutedItem } from "@orb/contracts/chat";
 import { mintToolCallId } from "@orb/contracts/chat";
-import type { RouteOrigin } from "@orb/contracts/inference";
+import type { EndpointFeatures, RouteOrigin } from "@orb/contracts/inference";
 import { routeOriginOf } from "@orb/contracts/inference";
 import type { ChatEvent, ChatHistoryMessage } from "@orb/inference";
 import { providerItemPart, REPLAY_DROP_FIELD, textPart } from "@orb/inference";
@@ -26,6 +26,7 @@ interface Origins {
 /** One Gemini turn over the history `items` builds from the two routes' origins: the body it sent and its events. */
 async function geminiTurn(
   items: (origins: Origins) => readonly ProviderExecutedItem[],
+  declaredFeatures: Pick<EndpointFeatures, "providerItemReplay"> = {},
 ): Promise<{ readonly body: string; readonly events: readonly ChatEvent[] }> {
   const bodies: z.infer<typeof bodySchema>[] = [];
   await using root = await createRuntimeRoot({
@@ -38,7 +39,13 @@ async function geminiTurn(
       return new Response(`data: ${JSON.stringify(REPLY_FRAME)}\n\n`, { headers: { "content-type": "text/event-stream" } });
     },
   });
-  const gemini = await wireConnection(root, { task: "chat", providerId: "google", model: "gemini-3-flash", capability: generationCapability() });
+  const gemini = await wireConnection(root, {
+    task: "chat",
+    providerId: "google",
+    model: "gemini-3-flash",
+    capability: generationCapability(),
+    declaredFeatures,
+  });
   const claude = await wireConnection(root, { task: "chat", providerId: "anthropic", model: "claude-opus-5", baseUrl: null, key: "sk-ant-not-a-real-key" });
   const stored = items({ google: routeOriginOf(gemini.route), anthropic: routeOriginOf(claude.route) });
   const turn = await root.app.runtime.executor.runChatTurn({
@@ -84,4 +91,13 @@ test("an item stored with no origin is dropped by name on a route that takes ite
   ]);
   expect(unplaced.body).not.toContain("executableCode");
   expect(dropped(unplaced.events)).toMatchObject([{ route: { provider: "google" } }]);
+});
+
+test("a Gemini route stated to take no provider item drops even its own origin's item by name", async () => {
+  const refused = await geminiTurn(
+    ({ google }) => [{ type: "tool-call", toolCallId: RUN, toolName: "code_execution", input: '{"language":"PYTHON","code":"print(1)"}', origin: google }],
+    { providerItemReplay: "none" },
+  );
+  expect(refused.body).not.toContain("executableCode");
+  expect(dropped(refused.events)).toMatchObject([{ route: { provider: "google" } }]);
 });
