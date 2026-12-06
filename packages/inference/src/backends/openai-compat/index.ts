@@ -13,7 +13,7 @@ import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import { imageNormalizerFor } from "#src/plan/media.ts";
 import { createWitnessLog } from "../wire/unmodelled-witness.ts";
 import { runOpenAiCompatChatTurn } from "./chat.ts";
-import { inspectOpenAiCompatEndpoint, listOpenAiCompatModels, openRouterCredits, probeOpenAiCompat } from "./diagnostics.ts";
+import { accountCredits, inspectOpenAiCompatEndpoint, probeOpenAiCompat } from "./diagnostics.ts";
 import { runOpenAiCompatEmbed } from "./embed.ts";
 import { runOpenAiCompatImageEmbed } from "./image-embed.ts";
 import { runOpenAiCompatGenerateImage } from "./images.ts";
@@ -90,14 +90,7 @@ export function createOpenAiCompatBackend(deps: OpenAiCompatBackendDeps): OpenAi
     tokens,
     loggedWitnesses: createWitnessLog(),
   };
-  const diagnostics = {
-    fetch: deps.fetch,
-    now: deps.now,
-    scheduleTimeout: deps.scheduleTimeout,
-    log: deps.log,
-    fetchEndpointModels: deps.fetchEndpointModels,
-    fetchOpenRouterCatalog: deps.fetchOpenRouterCatalog,
-  };
+  const diagnostics = { fetch: deps.fetch, now: deps.now };
   const reachability = createReachabilityProber({ fetch: deps.fetch, now: deps.now, scheduleTimeout: deps.scheduleTimeout });
   const awake = wakeBeforeSend(reachability);
   const chatTurn = async (req: ChatRequest): Promise<ChatResult> => {
@@ -122,15 +115,14 @@ export function createOpenAiCompatBackend(deps: OpenAiCompatBackendDeps): OpenAi
         return await chatTurn(req);
       },
       embed: woken(awake, (req) => runOpenAiCompatEmbed(req, { log: deps.log, transport, scheduleTimeout: deps.scheduleTimeout, now: deps.now })),
-      rerank: woken(awake, (req) => runOpenAiCompatRerank(req, { fetch: deps.fetch, normalize, log: deps.log, now: deps.now })),
-      imageEmbed: woken(awake, (req) => runOpenAiCompatImageEmbed(req, { fetch: deps.fetch, normalize, now: deps.now })),
+      rerank: woken(awake, (req) => runOpenAiCompatRerank(req, { transport, normalize, log: deps.log, now: deps.now })),
+      imageEmbed: woken(awake, (req) => runOpenAiCompatImageEmbed(req, { transport, normalize, now: deps.now, log: deps.log })),
       summarize: woken(awake, sideGen),
       structured: woken(awake, sideGen),
       generateImage: woken(awake, (req) => runOpenAiCompatGenerateImage(req, { transport, normalize })),
       probe: (req) => probeOpenAiCompat(req, diagnostics),
-      accountCredits: (req) => openRouterCredits(req, diagnostics),
+      accountCredits: (req) => accountCredits(req, diagnostics),
       inspect: woken(awake, (req) => inspectOpenAiCompatEndpoint(req, { fetch: deps.fetch, app: deps.app, scheduleTimeout: deps.scheduleTimeout })),
-      listModels: (req) => listOpenAiCompatModels(req, diagnostics),
     },
   };
 }

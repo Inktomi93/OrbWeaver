@@ -71,9 +71,6 @@ export type ClaudeRuntimeScope = { readonly tool: "claude" } | { readonly tool: 
 export const LOCAL_LIGHT_MODEL_SLOTS = ["rerank", "embed"] as const;
 export type LocalLightModelSlot = (typeof LOCAL_LIGHT_MODEL_SLOTS)[number];
 
-const MODEL_FAMILIES = ["anthropic", "openai", "google", "meta", "deepseek", "qwen", "mistral", "xai", "other"] as const;
-export type ModelFamily = (typeof MODEL_FAMILIES)[number];
-
 const REACHABILITY_STATES = ["up", "down", "asleep", "unknown"] as const;
 export type Reachability = (typeof REACHABILITY_STATES)[number];
 export type ReachabilityProbe = (args: {

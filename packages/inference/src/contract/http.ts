@@ -65,6 +65,8 @@ export interface FetchJsonArgs {
 export interface FetchJsonResult {
   readonly status: number;
   readonly json: unknown;
+  /** The answer's headers; absent on a redirect read as an answer. */
+  readonly headers?: Headers | undefined;
 }
 
 /** The composed idle-abort handle a runner threads through its stream loop. */

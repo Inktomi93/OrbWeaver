@@ -7,6 +7,20 @@ import type { CapabilityOverrideInput } from "@orb/contracts/inference";
 export const embeddersRows = [
   {
     match: {
+      model: "^perplexity/pplx-embed-v2",
+    },
+    kind: "embedding",
+    embedding: {
+      takesInputType: true,
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-05",
+      cite: "OpenRouter embeddings guide, Constraints: a flat input to a Perplexity v2 embedding model without input_type is a 400; queries send input_type query, documents document",
+    },
+  },
+  {
+    match: {
       model: "^(openai/)?text-embedding-3-large$",
     },
     kind: "embedding",

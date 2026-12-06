@@ -107,7 +107,7 @@ export interface RouteFacts {
 }
 
 /** The carriages whose body takes the antislop fields beside the samplers. */
-const BODY_CARRIAGES: ReadonlySet<SamplerCarriage> = new Set<SamplerCarriage>(["body", "options-with-top-k-and-body"]);
+const BODY_CARRIAGES: ReadonlySet<SamplerCarriage> = new Set<SamplerCarriage>(["body"]);
 
 /** The controls a route alone decides, stamped over whatever a row stated, because they follow from the code path a
  *  turn takes rather than from the model:

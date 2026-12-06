@@ -1,27 +1,23 @@
-// The openai-compat diagnostics: `probe` (credential health by a cheap authenticated read), the two
-// OpenRouter-only plain-fetch surfaces (`accountCredits` → `GET /credits` and the enriched `listModels` →
-// `GET /models`), the `/v1/models` list for every other row,
-// and the "Test endpoint" INSPECTOR — one 1-token chat call on the route chat uses, the redacted request + raw
+// The openai-compat diagnostics: `probe` (credential health by a cheap authenticated read), the account credits
+// read (`GET /credits`), and the "Test endpoint" INSPECTOR — one 1-token chat call on the route chat uses, the redacted request + raw
 // (scrubbed, over-read-then-cut) response back, never a throw.
 
 import type { CredentialHealth } from "@orb/contracts/credentials";
-import type { DeclaredPath, ModelCatalogEntry, ModelListing } from "@orb/contracts/inference";
-import { catalogReaderOf, serverFeaturesOf } from "@orb/contracts/inference";
+import type { DeclaredPath } from "@orb/contracts/inference";
 import type { AccountCredits, EndpointInspection } from "@orb/contracts/providers";
 import { errorMessage } from "@orb/kit/error-message";
 import { isFetchFailure } from "@orb/kit/fetch-failure";
 import { secretScrubReach } from "@orb/kit/secret-redaction";
 import { z } from "zod";
-import type { DiagnosticRequestCommon, ListModelsRequest, ProviderScrubSet, Resolved } from "#contract";
+import type { DiagnosticRequestCommon, ProviderScrubSet, Resolved } from "#contract";
 import { ProviderError } from "#contract";
 import type { DiagnosticsDeps, InspectDeps } from "#src/contract/openai-backend.ts";
-import type { MirrorFetch } from "#src/contract/runtime.ts";
 import { NO_CHAT_BODY } from "#src/plan/turns.ts";
 import { authHeaders, bodyByteReader, fetchJson, keyCheckUrl, openAiPath } from "../http/fetch-json.ts";
 import { turnAbortSignal } from "../http/idle-timeout.ts";
 import { resolvedScrubSet, sanitizeApiError } from "../http/sanitize.ts";
-import { MODELS_PATH, TRAILING_SLASH_RE } from "../http/wire-literals.ts";
-import { bareCatalogEntry, credentialHealthOfList, failedListing, listingOf } from "../wire/model-listing.ts";
+import { MODELS_PATH } from "../http/wire-literals.ts";
+import { credentialHealthOfList } from "../wire/model-listing.ts";
 import { redactHeaders, redactSecretsFromText } from "../wire/openai-body.ts";
 import { languageModelFor } from "./model.ts";
 
@@ -30,7 +26,6 @@ const PING_MAX_TOKENS = 1;
 const BODY_PREVIEW_LIMIT = 4000;
 const INSPECT_LABEL = "endpoint inspector";
 const INSPECT_API = "chat-completions";
-const CREDITS_PATH = "/credits";
 
 const creditsSchema = z.looseObject({ data: z.looseObject({ total_credits: z.number(), total_usage: z.number() }) });
 
@@ -41,11 +36,12 @@ function requireBaseUrl(connection: Pick<Resolved, "baseUrl">, label: string): s
   return connection.baseUrl;
 }
 
-function requireOpenRouter(connection: Resolved, label: string): string {
-  if (connection.dialect !== "openrouter") {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: `${label}: only the openrouter transport serves this diagnostic` });
+function requireCreditsPath(connection: Resolved, label: string): DeclaredPath {
+  const path = connection.features.creditsPath;
+  if (path === undefined) {
+    throw new ProviderError({ kind: "invalid", retryable: false, message: `${label}: this server states no credit read` });
   }
-  return requireBaseUrl(connection, label);
+  return path;
 }
 
 interface ReadArgs {
@@ -56,17 +52,14 @@ interface ReadArgs {
   readonly signal: AbortSignal;
 }
 
-function readUrl(connection: Resolved, baseUrl: string, path: ReadArgs["path"]): string {
-  if (typeof path !== "string") {
-    return keyCheckUrl(baseUrl, path.fromOrigin);
-  }
-  return connection.dialect === "openrouter" ? `${baseUrl.replace(TRAILING_SLASH_RE, "")}${path}` : openAiPath(baseUrl, path);
+function readUrl(baseUrl: string, path: ReadArgs["path"]): string {
+  return typeof path === "string" ? openAiPath(baseUrl, path) : keyCheckUrl(baseUrl, path.fromOrigin);
 }
 
 async function authenticatedRead(deps: DiagnosticsDeps, args: ReadArgs): Promise<unknown> {
   const { connection, path, label, signal } = args;
   const baseUrl = requireBaseUrl(connection, label);
-  const url = readUrl(connection, baseUrl, path);
+  const url = readUrl(baseUrl, path);
   const result = await fetchJson({
     fetch: deps.fetch,
     url,
@@ -80,15 +73,12 @@ async function authenticatedRead(deps: DiagnosticsDeps, args: ReadArgs): Promise
 }
 
 function keyCheckPathOf(connection: Resolved): ReadArgs["path"] {
-  if (connection.dialect === "openrouter") {
-    return CREDITS_PATH;
-  }
   const keyCheck = connection.features.keyCheckPath;
   return keyCheck === undefined ? MODELS_PATH : { fromOrigin: keyCheck };
 }
 
-/** Credential health by the cheapest authenticated read the row admits: `/credits` on openrouter, the row's
- *  `keyCheckPath` where its models list answers without a key, `/models` elsewhere, judged by the one key check
+/** Credential health by the cheapest authenticated read the row admits: the row's `keyCheckPath` where it states one
+ *  (a service whose models list answers without a key), `/models` elsewhere, judged by the one key check
  *  ({@link credentialHealthOfList}). */
 export function probeOpenAiCompat(req: DiagnosticRequestCommon, deps: DiagnosticsDeps): Promise<CredentialHealth> {
   return credentialHealthOfList(
@@ -98,57 +88,12 @@ export function probeOpenAiCompat(req: DiagnosticRequestCommon, deps: Diagnostic
   );
 }
 
-export async function openRouterCredits(req: DiagnosticRequestCommon, deps: DiagnosticsDeps): Promise<AccountCredits> {
-  requireOpenRouter(req.connection, "openrouter credits");
-  const parsed = creditsSchema.parse(
-    await authenticatedRead(deps, { connection: req.connection, path: CREDITS_PATH, label: "openrouter credits", signal: req.signal }),
-  );
+/** The account's credit read, where the server states one (`features.creditsPath`). */
+export async function accountCredits(req: DiagnosticRequestCommon, deps: DiagnosticsDeps): Promise<AccountCredits> {
+  const label = "account credits";
+  const path = requireCreditsPath(req.connection, label);
+  const parsed = creditsSchema.parse(await authenticatedRead(deps, { connection: req.connection, path: { fromOrigin: path }, label, signal: req.signal }));
   return { total: parsed.data.total_credits, used: parsed.data.total_usage };
-}
-
-/** The rows an OpenRouter catalog read can list: all of them, or the chat rows a read that lost a kind list kept. */
-function openRouterEntries(read: MirrorFetch<ModelCatalogEntry[]>): ModelCatalogEntry[] {
-  return "complete" in read ? read.complete : read.partial;
-}
-
-/** The model list by the row's dialect: the enriched openrouter catalog, else the `/v1/models` ids. A failed
- *  or empty list is `{ listed: false, reason }` — the pane offers a typed id and says why. */
-export async function listOpenAiCompatModels(req: ListModelsRequest, deps: DiagnosticsDeps): Promise<ModelListing> {
-  const { connection } = req;
-  const baseUrl = requireBaseUrl(connection, "list models");
-  const secrets = resolvedScrubSet(connection);
-  try {
-    const models: ModelCatalogEntry[] =
-      catalogReaderOf(connection.provider) === "openrouter"
-        ? openRouterEntries(
-            await deps.fetchOpenRouterCatalog({
-              fetch: deps.fetch,
-              baseUrl,
-              signal: req.signal,
-              warn: (message) => deps.log.warn({ providerId: connection.providerId }, message),
-            }),
-          )
-        : (
-            await deps.fetchEndpointModels({
-              scheduleTimeout: deps.scheduleTimeout,
-              fetch: deps.fetch,
-              baseUrl,
-              secret: connection.credential.secret,
-              headers: connection.transport?.headers,
-              secrets,
-              // A list target is a draft, which has no declaration yet: the row is its whole server fold.
-              modelInfoApi: serverFeaturesOf(connection.provider).modelInfoApi,
-              signal: req.signal,
-            })
-          ).map((row) => bareCatalogEntry(row));
-    return listingOf(models, {
-      route: { provider: connection.providerId, wire: connection.wire },
-      label: `${connection.providerId} models`,
-      warn: (message) => deps.log.warn({ providerId: connection.providerId }, message),
-    });
-  } catch (err) {
-    return failedListing(err, secrets, serverFeaturesOf(connection.provider).forbiddenIsNotCredentialVerdict === true);
-  }
 }
 
 // ── the inspector ─────────────────────────────────────────────────────────────────────────────────────────
@@ -219,8 +164,8 @@ function observingFetch(inner: typeof fetch, observed: Observed): typeof fetch {
 /**
  * The "Send a test request" probe, one 1-token chat call through the same model factory and route a chat turn
  * uses (D310). On an own-server row it takes the `nativeChat` route and the openai-compat body shaper: `extras`,
- * the include/exclude pair and the row's feature rules. It does not exercise dialect placement (the openrouter
- * extras `openRouterShape` places in `chat.ts`) or turn-derived shaping (preset samplers, reasoning, prefill,
+ * the include/exclude pair and the row's feature rules. It does not exercise the turn's computed router
+ * fields (`openRouterShape` in `chat.ts`: reasoning block, plugins, session id, upstream pin) or turn-derived shaping (preset samplers, reasoning, prefill,
  * tools, structured output, cache markers). `ok` means the call came back as a reply the chat path reads. The
  * request is shown as sent, and the response as the server sent it, scrubbed before it is display-eligible.
  */

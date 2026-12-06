@@ -17,7 +17,7 @@
 // - `noCache`/`text` keep the default's arithmetic over the facts that ARE reported (total minus read,
 //   total minus reasoning), and are `undefined` when the total itself is not, because a derivation with
 //   no total underneath it would be a fabricated number.
-// - `raw` is the frame as it arrived (JSON-validated, never cast), so `measuredCostOf`'s raw-usage
+// - `raw` is the frame as it arrived (JSON-validated, never cast), so `reportedCostOf`'s raw-usage
 //   reader on OpenRouter-shaped accounting rows keeps the vendor's own frame as the source.
 
 import type { LanguageModelV4Usage } from "@ai-sdk/provider";

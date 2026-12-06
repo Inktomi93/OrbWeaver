@@ -304,6 +304,18 @@ export const variantProviderMetadataSchema = z.union([namedProviderMetadataSchem
  *  narrows on. A plugin provider's arm carries `raw` and NO reader by key. */
 export type VariantProviderMetadata = z.infer<typeof variantProviderMetadataSchema>;
 
+/** The run facts a message view reads off its selected variant's sidecar: whether a model call stopped on the output
+ *  cap and the reply was continued past it, and the context the last call left. The one projection the read seam and
+ *  the commit seam share. */
+export function variantRunFactsOf(metadata: VariantProviderMetadata | null | undefined): {
+  readonly outputCapReached: boolean;
+  readonly reportedContextFill: ReportedContextFill | null;
+} {
+  return metadata?.provider === "claude-sub"
+    ? { outputCapReached: metadata.outputCapReached === true, reportedContextFill: metadata.contextFill ?? null }
+    : { outputCapReached: false, reportedContextFill: null };
+}
+
 // Strip mode: also reads stored rows.
 /** Host-only replay provenance, matched against the selected variant's exact canonical content. */
 const textSignatureSchema = z.object({ text: z.string(), thoughtSignature: z.string() }).strip();

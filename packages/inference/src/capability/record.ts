@@ -160,6 +160,7 @@ type TurnsValues = LevelValues<
   | "cacheMinTokens"
   | "fixedCacheTtl"
   | "cacheUpstream"
+  | "marksUnderCacheMinimum"
   | "promptCacheDefaultEnabled"
   | "clearAt"
 >;
@@ -176,7 +177,10 @@ export type GenerationValues = LevelValues<
 };
 
 /** The embedding block a record projects to. */
-export type EmbeddingValues = LevelValues<EmbeddingFacts, "maxBatchInputs" | "dtype" | "localTextEncoding" | "promptScaffold" | "retrievalTaskType">;
+export type EmbeddingValues = LevelValues<
+  EmbeddingFacts,
+  "maxBatchInputs" | "dtype" | "localTextEncoding" | "promptScaffold" | "retrievalTaskType" | "takesInputType"
+>;
 
 /** The rerank block a record projects to. */
 export type RerankValues = LevelValues<RerankFacts, "onnx">;

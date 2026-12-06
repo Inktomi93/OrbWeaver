@@ -497,8 +497,10 @@ function openRouterBlock(resolved: ResolvedReasoning): OpenRouterReasoningBlock 
   if (resolved.budgetTokens !== undefined) {
     return { [OPENROUTER_BUDGET_KEY]: resolved.budgetTokens };
   }
+  // On with no effort chosen or advertised: `enabled` alone, so the upstream's own default applies (OpenRouter's
+  // reasoning-tokens guide: `enabled: true` runs the model's default effort), never a level the model did not state.
   if (resolved.effort === undefined) {
-    return { effort: "high" };
+    return { enabled: true };
   }
   return { effort: resolved.mode === "adaptive" ? resolved.effort : wireEffortOf(resolved.effort, false) };
 }

@@ -60,14 +60,13 @@ const CARRIAGE_CASES: { readonly [C in SamplerCarriage]: (root: Root) => Promise
     const ordered = await planRoute(root, { providerId: "vllm", capability: {}, declaredFeatures: { samplerOrderSpelling: "llama-cpp" } });
     expect(spell(ordered, { sampling: { samplerOrder: ["topK", "temperature"] } }).body).toStrictEqual({ samplers: ["top_k", "temperature"] });
     expect(dropped(spell(vllm, { sampling: { samplerOrder: ["topK", "temperature"] } }).warnings)).toEqual(["samplerOrder"]);
-  },
-  "options-with-top-k-and-body": async (root) => {
-    // The OpenRouter row spells `top_k` from the option, so the body leaves it out.
+
+    // The OpenRouter row runs on the same compatible transport, so `top_k` rides its body too, never a call option.
     const openrouter = await planRoute(root, { providerId: "openrouter", model: "vendor/plan-model", capability: {} });
-    expect(openrouter.connection.features.samplerCarriage).toBe("options-with-top-k-and-body");
+    expect(openrouter.connection.features.samplerCarriage).toBe("body");
     const routed = spell(openrouter, { sampling: MIXED });
-    expect(routed.options).toMatchObject({ topK: 40 });
-    expect(routed.body).toStrictEqual({ ["min_p"]: 0.05 });
+    expect(routed.options).not.toHaveProperty("topK");
+    expect(routed.body).toStrictEqual({ ["top_k"]: 40, ["min_p"]: 0.05 });
   },
   options: async (root) => {
     // Two servers on the chat-completions api: the vLLM row carries a body, this one states an options-only carriage, so

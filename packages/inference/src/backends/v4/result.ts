@@ -3,25 +3,22 @@
 // PROVENANCE (`measured` when the wire reported a figure, `estimated` from the row's pricing × tokens,
 // `unrecorded` otherwise), and the wire-opaque metadata keyed by provider id.
 
-import type { SharedV4ProviderMetadata, SharedV4Warning } from "@ai-sdk/provider";
+import type { SharedV4Warning } from "@ai-sdk/provider";
 import type { ChatUsage, CostUsage, GenerationCapability, ImageGenerationUsage, NestedUsage, ProviderId, ResolvedWarning } from "@orb/contracts/inference";
 import { cacheMinTokensOf, estimatedCostOf, foldNestedUsage, foldTokenUsage, unpricedCost } from "@orb/contracts/inference";
-import { isPlainObject } from "@orb/kit/guards";
 import type { ModelId } from "@orb/kit/ids";
 import { z } from "zod";
 import type { ChatEvent, ChatResult, ResolvedChatKnobs, ResolvedSampling } from "#contract";
 import { finishReasonOfV4 } from "#contract";
 import type { ProviderLogger } from "#src/contract/http.ts";
 import type { MeasuredCost, ResultContext, StreamDrain } from "#src/contract/v4.ts";
-import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { adjustedKnobOf } from "#src/plan/sampling.ts";
 import { systemFingerprintOf, variantProviderMetadataOf } from "../wire/provider-metadata.ts";
 
-/** What OpenRouter puts on the V4 `usage.raw` beyond the SDK's typed mapping (measured 2026-09-20,
- *  `gen-1789884256-ZeulFgkGknjAbAgCKe1S`): the per-phase upstream split and the BYOK bit. Optional throughout —
- *  a wire that reports none of it is simply not OpenRouter. */
+/** The cost members a usage frame may carry beyond the SDK's typed mapping: the charge, the per-phase upstream split
+ *  and the BYOK bit. Optional throughout: a frame that reports none states no cost. */
 const reportedUsd = z.number().nonnegative().nullish().catch(null);
-const openRouterRawUsageSchema = z
+const reportedUsageSchema = z
   .object({
     cost: reportedUsd,
     cost_details: z
@@ -29,6 +26,9 @@ const openRouterRawUsageSchema = z
         upstream_inference_cost: reportedUsd,
         upstream_inference_prompt_cost: reportedUsd,
         upstream_inference_completions_cost: reportedUsd,
+        // The `/responses` usage spells the split by its own phase names.
+        upstream_inference_input_cost: reportedUsd,
+        upstream_inference_output_cost: reportedUsd,
       })
       .strip()
       .nullish()
@@ -57,8 +57,13 @@ function measuredCostWithDetails(args: {
 }
 
 /** The admitted OpenRouter images response reports cost, but its image SDK discards the raw usage. */
-export function rawMeasuredOpenRouterCostOf(rawUsage: unknown): MeasuredCost | null {
-  const raw = openRouterRawUsageSchema.safeParse(rawUsage);
+/** The cost the server reported on its own usage frame, wherever a route carries one: `usage.cost`, its
+ *  per-phase split (chat completions' prompt/completions or `/responses`' input/output names) and the BYOK bit (OpenRouter's usage accounting spells them). On a BYOK connection `cost` is the
+ *  GATEWAY FEE and `cost_details.upstream_inference_cost` the provider's charge, so the spend is their sum and both
+ *  ride the record, and a BYOK frame without the upstream figure states no spend. `null` when the frame reports no
+ *  cost (the `estimated`/`unrecorded` arms follow). */
+export function reportedCostOf(rawUsage: unknown): MeasuredCost | null {
+  const raw = reportedUsageSchema.safeParse(rawUsage);
   if (!raw.success || raw.data.cost === null || raw.data.cost === undefined) {
     return null;
   }
@@ -69,8 +74,8 @@ export function rawMeasuredOpenRouterCostOf(rawUsage: unknown): MeasuredCost | n
   return measuredCostWithDetails({
     cost: raw.data.cost,
     upstreamCost: details?.upstream_inference_cost,
-    prompt: details?.upstream_inference_prompt_cost,
-    completions: details?.upstream_inference_completions_cost,
+    prompt: details?.upstream_inference_prompt_cost ?? details?.upstream_inference_input_cost,
+    completions: details?.upstream_inference_completions_cost ?? details?.upstream_inference_output_cost,
     byok: raw.data.is_byok === true,
   });
 }
@@ -85,43 +90,6 @@ export function generationUsageOf(usage: NestedUsage | undefined, servedModel: s
       ? unpricedCost("media-unpriced")
       : { costUsd: measured.costUsd, costDetails: measured.costDetails, costProvenance: "measured" as const }),
   };
-}
-
-/** The wire-reported cost off the SDK's provider metadata — OpenRouter's usage accounting today; `null` on every
- *  transport that reports none (the `estimated`/`unrecorded` arms follow). On a BYOK connection OR's `cost` is
- *  the GATEWAY FEE and `costDetails.upstreamInferenceCost` the provider's charge, so the spend is their sum and
- *  both ride the record; on a passthrough connection `cost` IS the spend (measured equal to the upstream figure
- *  on every probe). The prompt/completions split lives on `usage.raw` only. */
-export function measuredCostOf(
-  providerMetadata: SharedV4ProviderMetadata | undefined,
-  rawUsage: Readonly<Record<string, unknown>> | undefined,
-): MeasuredCost | null {
-  const usage = providerMetadata?.[PROVIDER_OPTIONS_KEY.openrouter]?.["usage"];
-  if (!isPlainObject(usage)) {
-    return null;
-  }
-  const cost = reportedUsd.parse(usage["cost"]);
-  if (cost === null || cost === undefined) {
-    return null;
-  }
-  const details = usage["costDetails"];
-  const raw = openRouterRawUsageSchema.safeParse(rawUsage);
-  const upstreamCost =
-    reportedUsd.parse(isPlainObject(details) ? details["upstreamInferenceCost"] : undefined) ??
-    (raw.success ? raw.data.cost_details?.upstream_inference_cost : undefined);
-  const byok = raw.success && raw.data.is_byok === true;
-  if (byok && (upstreamCost === null || upstreamCost === undefined)) {
-    return null;
-  }
-  const prompt = raw.success ? raw.data.cost_details?.upstream_inference_prompt_cost : undefined;
-  const completions = raw.success ? raw.data.cost_details?.upstream_inference_completions_cost : undefined;
-  return measuredCostWithDetails({
-    cost,
-    upstreamCost,
-    prompt,
-    completions,
-    byok,
-  });
 }
 
 // ── the SDK's own warnings ─────────────────────────────────────────────────────────────────────────────
@@ -297,10 +265,10 @@ export function toChatResult(drain: StreamDrain, ctx: ResultContext): ChatResult
   // the runner wrote `providerOptions` with). A registry id is not that key for a hyphenated provider, so keying
   // the bag by id leaves it unread; the UNION is keyed on `ctx.providerMetadataKey` ALONE, because a fallback to
   // a fixed `openrouter` key would file OpenRouter's bag under whatever id the connection actually carried, which
-  // is the one thing a per-provider record may not do. `measuredCostOf` keeps its own unconditional read of that
+  // is the one thing a per-provider record may not do. `reportedCostOf` keeps its own unconditional read of that
   // key: a COST is the same number whoever routed it.
   const vendorBag = drain.providerMetadata?.[ctx.providerMetadataKey];
-  const providerMetadata = variantProviderMetadataOf(ctx.providerId, vendorBag);
+  const providerMetadata = variantProviderMetadataOf(ctx.providerId, vendorBag, drain.usage?.raw);
   return {
     reply: drain.reply,
     ...(drain.textSignatures.length === 0 ? {} : { textSignatures: drain.textSignatures }),

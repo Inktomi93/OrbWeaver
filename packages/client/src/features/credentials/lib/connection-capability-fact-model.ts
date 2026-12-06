@@ -196,6 +196,7 @@ export const GENERATION_ROWS: CapabilityRowTable<"generation"> = {
     cacheMinTokens: NONE,
     fixedCacheTtl: NONE,
     cacheUpstream: NONE,
+    marksUnderCacheMinimum: NONE,
     promptCacheDefaultEnabled: NONE,
     clearAt: NONE,
   },
@@ -223,6 +224,7 @@ const EMBEDDING_ROWS: CapabilityRowTable<"embedding"> = {
   localTextEncoding: NONE,
   promptScaffold: NONE,
   retrievalTaskType: NONE,
+  takesInputType: NONE,
 };
 
 const RERANK_ROWS: CapabilityRowTable<"rerank"> = {

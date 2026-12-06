@@ -1,7 +1,7 @@
 // @subject packages/inference/src/backends/openai-compat/model.ts
 // @subject packages/inference/src/backends/openai-compat/chat.ts
 // The OpenAI row's chat route is built by `@ai-sdk/openai`'s chat model, and that model gates the request on its own side
-// before a byte leaves. Each gate below is read from the installed package (`@ai-sdk/openai@4.0.99`, `dist/index.js`), and
+// before a byte leaves. Each gate below is read from the installed package (`@ai-sdk/openai@4.0.130`, `dist/index.js`), and
 // each case drives a turn through the rebuilt root so a version bump that moves a gate shows as a failing line here:
 //
 //   - samplers: `getOpenAILanguageModelCapabilities` names a model a reasoning model by its id, and `getArgs` removes
@@ -16,9 +16,9 @@
 //     `extras` and reaches the body ungated;
 //   - cache retention: `getArgs` removes `prompt_cache_retention` from any model with a stated reasoning-effort list
 //     (GPT-6 and later) and warns that `promptCacheOptions` is the control there;
-//   - reasoning effort: a GPT-6 model takes only its list (`none` through `max`, with `none` on gpt-6-sol and gpt-6-luna
-//     alone), so `getArgs` removes any other word from the body with a warning that names the list; an earlier model
-//     is not checked;
+//   - reasoning effort: each catalog entry lists its efforts (`none` only on gpt-6-sol and gpt-6-luna, no `minimal` on
+//     gpt-5.4 or GPT-6), and `resolveOpenAIReasoningEffort` sends the nearest listed word to an unlisted one, lower first,
+//     with a compatibility warning that names the mapping;
 //   - output cap: a reasoning model's `max_tokens` is written as `max_completion_tokens`, and any other model keeps
 //     `max_tokens`.
 //
@@ -267,25 +267,28 @@ interface EffortCell {
   readonly why: string;
   readonly model: string;
   readonly effort: UserIntent["effort"];
-  /** The `reasoning_effort` the body carries; `undefined` is the key removed. */
-  readonly sent: string | undefined;
+  /** The `reasoning_effort` the body carries. */
+  readonly sent: string;
+  /** Whether the SDK mapped the asked effort to the nearest one the model's catalog entry lists, and warned. */
+  readonly mapped: boolean;
 }
 
 const EFFORT_CELLS: readonly EffortCell[] = [
-  { why: "gpt-6-sol takes none", model: "gpt-6-sol", effort: "none", sent: "none" },
-  { why: "gpt-6-luna takes none", model: "gpt-6-luna", effort: "none", sent: "none" },
-  { why: "gpt-6.1-sol does not take none", model: "gpt-6.1-sol", effort: "none", sent: undefined },
-  { why: "no gpt-6 model takes minimal", model: "gpt-6-sol", effort: "minimal", sent: undefined },
-  { why: "gpt-6.1-sol takes xhigh", model: "gpt-6.1-sol", effort: "xhigh", sent: "xhigh" },
-  { why: "gpt-6.1-sol takes high", model: "gpt-6.1-sol", effort: "high", sent: "high" },
-  { why: "gpt-5.4 is not checked against a list, so minimal goes out", model: "gpt-5.4", effort: "minimal", sent: "minimal" },
+  { why: "gpt-6-sol takes none", model: "gpt-6-sol", effort: "none", sent: "none", mapped: false },
+  { why: "gpt-6-luna takes none", model: "gpt-6-luna", effort: "none", sent: "none", mapped: false },
+  { why: "gpt-6.1-sol does not take none, so it sends the nearest, low", model: "gpt-6.1-sol", effort: "none", sent: "low", mapped: true },
+  { why: "no gpt-6 model takes minimal, so it sends low", model: "gpt-6-sol", effort: "minimal", sent: "low", mapped: true },
+  { why: "gpt-6.1-sol takes xhigh", model: "gpt-6.1-sol", effort: "xhigh", sent: "xhigh", mapped: false },
+  { why: "gpt-6.1-sol takes high", model: "gpt-6.1-sol", effort: "high", sent: "high", mapped: false },
+  { why: "gpt-5.4 lists no minimal either, so it sends low", model: "gpt-5.4", effort: "minimal", sent: "low", mapped: true },
 ];
 
-test.for(EFFORT_CELLS)("the native route's reasoning-effort list: $why ($model, effort $effort)", async ({ model, effort, sent }) => {
+test.for(EFFORT_CELLS)("the native route's reasoning-effort list: $why ($model, effort $effort)", async ({ model, effort, sent, mapped }) => {
   const { body, warnings } = await chatTurn(OPENAI, model, { capability: EFFORTS_STATED, params: { effort } });
   expect(body["reasoning_effort"]).toBe(sent);
-  const named = warnings.filter((warning) => warning.message.includes("only supports the following reasoning efforts"));
-  expect(named).toHaveLength(sent === undefined ? 1 : 0);
+  // The SDK's own words for the mapping, which reach the turn as its warning.
+  const named = warnings.filter((warning) => warning.message.includes(`mapped to effort "${sent}"`));
+  expect(named).toHaveLength(mapped ? 1 : 0);
 });
 
 // The OpenAI row declares `max_completion_tokens` for every model it serves, and this package renames the SDK's

@@ -87,6 +87,8 @@ interface Drive {
   /** A Messages-wire server row the turn's root adds first and runs on, in place of the built-in Anthropic row. */
   readonly server?: ProviderDef;
   readonly responseCache?: ResponseCacheControl;
+  /** The connection's own request headers. */
+  readonly rowHeaders?: Readonly<Record<string, string>>;
 }
 
 interface Driven {
@@ -116,6 +118,7 @@ async function drive(options: Drive): Promise<Driven> {
     key: "sk-ant-not-a-real-key",
     ...(options.extras === undefined ? {} : { extras: options.extras }),
     ...(options.capability === undefined ? {} : { capability: options.capability }),
+    ...(options.rowHeaders === undefined ? {} : { transport: { headers: options.rowHeaders } }),
   });
   const turn = await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
@@ -281,24 +284,23 @@ test("a minimal turn sends exactly one request body, so a provider SDK upgrade t
   });
 });
 
-test("extras fallbacks and a context-management edit are refused on this wire: each drops with custom_parameters_ignored naming its key and reaches no body, while an allowlisted key still rides", async () => {
+test("the user's own body rides this wire verbatim: fallbacks and a context edit reach the body, a modelled key rides the SDK's spelling, and a belt key drops", async () => {
+  const fallbacks = [{ model: "claude-sonnet-5" }];
+  const contextManagement = { edits: [{ type: "compact_20260112" }] };
   const { turn, sent } = await drive({
     model: "claude-opus-5",
     reply: textReply,
-    extras: {
-      fallbacks: [{ model: "claude-sonnet-5" }],
-      contextManagement: { edits: [{ type: "compact_20260112" }] },
-      inferenceGeo: "us",
-    },
+    extras: { fallbacks, ["context_management"]: contextManagement, inferenceGeo: "us", stream: false },
   });
 
   const refused = turn.events.flatMap((event) => (event.kind === "warning" && event.code === WARNING_CODE.customParametersIgnored ? [event.key] : []));
-  expect(new Set(refused)).toEqual(new Set(["fallbacks", "contextManagement"]));
-  expect(sent.body).not.toHaveProperty("fallbacks");
-  expect(sent.body).not.toHaveProperty("context_management");
-  // Positive control: the allowlist still carries keys the cost fold prices whole, so the refusal above is
-  // the per-iteration ban firing, not the whole extras block silently going missing.
+  expect(refused).toEqual(["stream"]);
+  expect(sent.body["fallbacks"]).toEqual(fallbacks);
+  expect(sent.body["context_management"]).toEqual(contextManagement);
+  // The SDK models `inferenceGeo` and spells it for the wire, so it rides once, as `inference_geo`.
   expect(sent.body["inference_geo"]).toBe("us");
+  expect(sent.body).not.toHaveProperty("inferenceGeo");
+  expect(sent.body["stream"]).toBe(true);
 });
 
 test("a delivered trailing assistant row on a model that refuses prefill is a typed refusal and nothing is sent", async () => {
@@ -578,6 +580,17 @@ test("a Messages row pointed at OpenRouter asks for a response replay and reads 
   expect(direct.sent.headers["x-openrouter-cache"]).toBeUndefined();
   expect(direct.turn.usage.responseCache).toBeUndefined();
   expect(warningCodes(direct.turn.events)).toContain(WARNING_CODE.cacheControlAdjusted);
+});
+
+test("the connection's own headers ride the Messages request, beside the replay controls where the row states a replay", async () => {
+  const rowHeaders = { ["x-proxy-auth"]: "local-server-token" };
+  const direct = await drive({ model: "claude-opus-5", reply: textReply, rowHeaders });
+  expect(direct.sent.headers["x-proxy-auth"]).toBe("local-server-token");
+  const routed = await drive({ model: "claude-opus-5", reply: textReply, server: OPENROUTER_MESSAGES, responseCache: { enabled: true }, rowHeaders });
+  expect({ auth: routed.sent.headers["x-proxy-auth"], replay: routed.sent.headers["x-openrouter-cache"] }).toEqual({
+    auth: "local-server-token",
+    replay: "true",
+  });
 });
 
 test("a classifier block is a filter finish with a refusal event carrying its category, and a plain end carries none", async () => {

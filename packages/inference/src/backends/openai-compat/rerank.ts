@@ -1,31 +1,39 @@
 // The rerank task on the openai-compat wire — a plain `POST <baseUrl>/<features.rerankPath>` (the wire has no
-// SDK rerank model): `{ model, query, documents, top_n?, instruction? }` → `{ results: [{ index,
-// relevance_score }] }`, the shape vLLM's `/rerank` and OpenRouter's `/rerank` both answer. The engine's
-// `index` is into the SENT slice, mapped back to the CALLER's stable ids. Multimodal sides (a query/document
-// image) ride the ScoreMultiModalParam content array when the capability says `input ∋ image`.
+// SDK rerank model) → `{ results: [{ index, relevance_score }] }`, which vLLM's `/rerank` and OpenRouter's `/rerank`
+// both answer. The request body is the server's (`features.rerankRequest`): vLLM's sends a side with an image as a
+// ScoreMultiModalParam content array and an instruction for an instruction-aware model; OpenRouter's takes a string
+// query and each document as a string or `{ text, image }`, with no instruction field. The engine's `index` is into
+// the SENT slice, mapped back to the CALLER's stable ids.
 //
 // THE WINDOW GUARD IS CLIENT-SIDE: the text sides are clamped to `capability.rerank.maxInputTokens`
 // (query to at most half, each document to what the query left) and the engine is asked for NOTHING — the
 // `truncate_prompt_tokens` knob turned an over-window pair from a fast 400 into an unbounded hang. A clamp is
 // legitimate on a SCORING pass (nothing persisted) and is LOGGED.
+//
+// The user's own body and the row's include/exclude pair ride the POST, as on every route with a body (D311).
 
 import type { EmbeddingBatchObservation } from "@orb/contracts/embeddings";
+import type { RerankRequestShape } from "@orb/contracts/inference";
 import type { RerankHit, RerankResult } from "@orb/contracts/providers";
 import type { RerankDocument, RerankQuery } from "@orb/contracts/role-clients";
 import { clampToTokenBudget, estimateTokens } from "@orb/kit/tokens";
 import { z } from "zod";
 import type { RerankRequest } from "#contract";
 import { ProviderError } from "#contract";
-import type { RerankDeps } from "#src/contract/openai-backend.ts";
+import type { ModelCall, RerankDeps } from "#src/contract/openai-backend.ts";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import { toImageUrl } from "#src/plan/media.ts";
+import { NO_CHAT_BODY } from "#src/plan/turns.ts";
 import { authHeaders, fetchJson } from "../http/fetch-json.ts";
-import { providerLogger } from "../http/provider-log.ts";
+import { logTaskWarnings, providerLogger } from "../http/provider-log.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
 import { TRAILING_SLASH_RE } from "../http/wire-literals.ts";
 import { embeddingCostOf } from "../wire/embedding-cost.ts";
+import { taskPostFetch } from "./model.ts";
 
 const RERANK_SCAFFOLD_RESERVE_TOKENS = 128;
+/** The {@link ModelCall.api} a rerank send names on its capture entry. */
+const RERANK_API = "rerank";
 
 const rerankResponseSchema = z.looseObject({
   results: z.array(z.looseObject({ index: z.number(), relevance_score: z.number() })),
@@ -110,22 +118,49 @@ function batchObservationOf(req: RerankRequest, docs: readonly RerankDocument[],
   };
 }
 
-/** The wire sides: plain strings on a text-only pass, ScoreMultiModalParam arrays once any image rides. */
-async function wireSides(
-  req: RerankRequest,
-  docs: readonly RerankDocument[],
-  sides: ClampedSides,
-  normalize: NormalizeImageBytes,
-): Promise<{ readonly query: string | ScoreParam; readonly documents: string[] | ScoreParam[] }> {
+interface BodyArgs {
+  readonly req: RerankRequest;
+  readonly docs: readonly RerankDocument[];
+  readonly sides: ClampedSides;
+  readonly normalize: NormalizeImageBytes;
+  readonly instructionAware: boolean;
+  readonly label: string;
+}
+
+/** vLLM's sides: plain strings on a text-only pass, ScoreMultiModalParam arrays once any image rides. */
+async function scoreParamsBody({ req, docs, sides, normalize, instructionAware }: BodyArgs): Promise<Record<string, unknown>> {
+  const instruction = req.instruction !== undefined && instructionAware ? { instruction: req.instruction } : {};
   const queryHasImage = typeof req.query !== "string" && req.query.image !== undefined;
-  const sendParts = queryHasImage || docs.some((doc) => doc.image !== undefined);
-  if (!sendParts) {
-    return { query: sides.queryText, documents: sides.docTexts.map((text) => text ?? "") };
+  if (!(queryHasImage || docs.some((doc) => doc.image !== undefined))) {
+    return { query: sides.queryText, documents: sides.docTexts.map((text) => text ?? ""), ...instruction };
   }
   const query = typeof req.query === "string" ? sides.queryText : await toScoreParam(sides.queryText, req.query.image, normalize);
   const documents = await Promise.all(docs.map((doc, i) => toScoreParam(sides.docTexts[i], doc.image, normalize)));
-  return { query, documents };
+  return { query, documents, ...instruction };
 }
+
+/** OpenRouter's sides: the query is text only, a document with an image is `{ text?, image }`, and no instruction rides. */
+async function textQueryImageDocumentsBody({ req, docs, sides, normalize, label }: BodyArgs): Promise<Record<string, unknown>> {
+  if (typeof req.query !== "string" && req.query.image !== undefined) {
+    throw new ProviderError({ kind: "invalid", retryable: false, message: `${label}: this server's rerank takes a text query, not an image` });
+  }
+  const documents = await Promise.all(
+    docs.map(async (doc, i) => {
+      const text = sides.docTexts[i];
+      if (doc.image === undefined) {
+        return text ?? "";
+      }
+      const image = await toImageUrl(doc.image, normalize);
+      return text === undefined || text.trim().length === 0 ? { image } : { text, image };
+    }),
+  );
+  return { query: sides.queryText, documents };
+}
+
+const RERANK_BODIES: Readonly<Record<RerankRequestShape, (args: BodyArgs) => Promise<Record<string, unknown>>>> = {
+  "score-params": scoreParamsBody,
+  "text-query-image-documents": textQueryImageDocumentsBody,
+};
 
 export async function runOpenAiCompatRerank(req: RerankRequest, deps: RerankDeps): Promise<RerankResult> {
   const { connection } = req;
@@ -154,24 +189,37 @@ export async function runOpenAiCompatRerank(req: RerankRequest, deps: RerankDeps
   if (sides.queryText.trim().length === 0 && !multimodal) {
     throw new ProviderError({ kind: "invalid", retryable: false, message: `${label}: the query has no text and the model scores text only` });
   }
-  const { query, documents } = await wireSides(req, docs, sides, deps.normalize);
+  const sideBody = await RERANK_BODIES[connection.features.rerankRequest ?? "score-params"]({
+    req,
+    docs,
+    sides,
+    normalize: deps.normalize,
+    instructionAware: capability.instructionAware,
+    label,
+  });
+  const call: ModelCall = {
+    connection,
+    deps: deps.transport,
+    label,
+    api: RERANK_API,
+    plan: null,
+    chatBody: NO_CHAT_BODY,
+    foldSameRole: false,
+    replyImages: false,
+    warnings: [],
+  };
   const result = await fetchJson({
-    fetch: deps.fetch,
+    fetch: taskPostFetch(call),
     url: `${connection.baseUrl.replace(TRAILING_SLASH_RE, "")}${path}`,
     method: "POST",
     headers: authHeaders(connection.credential.secret, connection.transport?.headers),
-    body: {
-      model: connection.model,
-      query,
-      documents,
-      ...(req.topN !== undefined ? { top_n: req.topN } : {}),
-      ...(req.instruction !== undefined && capability.instructionAware ? { instruction: req.instruction } : {}),
-    },
+    body: { model: connection.model, ...sideBody, ...(req.topN !== undefined ? { top_n: req.topN } : {}) },
     secrets: resolvedScrubSet(connection),
     wire: connection.wire,
     label,
     signal: req.signal,
   });
+  logTaskWarnings(log, connection.model, call.warnings);
   const response = rerankResponseSchema.parse(result.json);
   await req.embeddingAccounting?.recordBatch(batchObservationOf(req, docs, response, deps.now()));
   return toResult(response, docs, req);

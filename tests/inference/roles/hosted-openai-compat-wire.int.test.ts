@@ -360,8 +360,9 @@ test("a LiteRouter stream that names its reasoning twice and repeats its stop on
   expect(turn.usage).toMatchObject({ tokensIn: TOKENS_IN, tokensOut: TOKENS_OUT });
 });
 
-// What a refusal does to the stored key. LiteRouter's 403s (live bodies) and NanoGPT's (its Error Handling page)
-// are refusals unless the body's structured code names the key; their 401s and every other row's 403 strike it.
+// What a refusal does to the stored key. LiteRouter's 403s (live bodies), NanoGPT's (its Error Handling page) and
+// OpenRouter's (its errors page) are refusals unless the body's structured code names the key; their 401s and every
+// other row's 403 strike it.
 const LITEROUTER_MISSPELLED = "[LiteRouter] Model 'vendor/chat-model' is not available or misspelled";
 const LITEROUTER_COOLDOWN =
   "[LiteRouter] Rate limit exceeded for your tier (7 seconds between messages). You can upgrade your tier to reduce the cooldown period.";
@@ -468,7 +469,23 @@ const STRIKES: readonly {
     kind: "auth_failed",
     struck: true,
   },
-  { name: "an OpenRouter 403", providerId: "openrouter", status: 403, body: { error: { message: "Forbidden", code: 403 } }, kind: "auth_failed", struck: true },
+  // OpenRouter answers 403 for a guardrail, budget, moderation or permission block, and 401 for a bad key.
+  {
+    name: "an OpenRouter 403 for a guardrail block",
+    providerId: "openrouter",
+    status: 403,
+    body: { error: { message: "Forbidden", code: 403 } },
+    kind: "invalid",
+    struck: false,
+  },
+  {
+    name: "an OpenRouter 401",
+    providerId: "openrouter",
+    status: 401,
+    body: { error: { message: "No auth credentials found", code: 401 } },
+    kind: "auth_failed",
+    struck: true,
+  },
 ];
 
 test.for(STRIKES)("$name fails the turn as $kind once, and strikes the key: $struck", async ({ providerId, status, body, kind, struck }) => {

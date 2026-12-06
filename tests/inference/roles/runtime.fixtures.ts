@@ -19,8 +19,8 @@ export const RUNTIME_KEY = "synthetic-runtime-fixture-key";
 export const RUNTIME_TOKEN = "sk-ant-oat01-0123456789abcdef0123456789abcdef";
 export const RUNTIME_ENDPOINT = "http://127.0.0.1:8703/v1";
 
-/** A Messages-wire server pointed at OpenRouter, whose response replay covers `/messages`. The wire has no dialect to say
- *  so, so the row's base URL does. */
+/** A Messages-wire server pointed at OpenRouter, whose response replay covers `/messages`: the row states the replay, as
+ *  the built-in OpenRouter row does, and the direct Anthropic row on the same wire states none. */
 export const OPENROUTER_MESSAGES: ProviderDef = providerDefSchema.parse({
   id: "openrouter-messages",
   label: "OpenRouter Messages",
@@ -28,6 +28,7 @@ export const OPENROUTER_MESSAGES: ProviderDef = providerDefSchema.parse({
   baseUrl: "https://openrouter.ai/api",
   catalog: "url",
   metered: true,
+  features: { responseReplay: "openrouter-headers" },
   routes: [{ wire: "anthropic-messages", apis: ["anthropic-messages"] }],
 });
 

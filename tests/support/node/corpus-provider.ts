@@ -192,9 +192,10 @@ interface CorpusProviderExecution {
   readonly requests: string[];
 }
 
+// `dimensions` rides only for a model that honours it (`mrl`), so a fixed-width encoder's request names none.
 const imageEmbeddingRequestSchema = z.object({
   ["add_generation_prompt"]: z.literal(true),
-  dimensions: z.int().positive(),
+  dimensions: z.int().positive().optional(),
   messages: z
     .array(
       z.object({

@@ -6,10 +6,9 @@ import type { CachePolicy, GenerationCapability, GenerationRead, PromptCacheTtl 
 import { cacheMinTokensOf } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import { estimateTokens } from "@orb/kit/tokens";
-import { detectModelFamily } from "#capability";
 import type { HistoryRole, Resolved } from "#contract";
 import type { ProviderLogger } from "#src/contract/http.ts";
-import type { AnthropicCacheDirective, CacheMarkerPlacement, CacheMarkerRow, ExplicitCachePlan, OpenRouterRouting } from "#src/contract/wire.ts";
+import type { AnthropicCacheDirective, CacheMarkerPlacement, CacheMarkerRow, ExplicitCachePlan } from "#src/contract/wire.ts";
 import { EPHEMERAL } from "#src/contract/wire.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
 import { cachePolicyContextOf } from "../http/response-cache.ts";
@@ -34,16 +33,6 @@ function cachePlanForAction(policy: CachePolicy, action: CachePolicy["prefix"]["
     : null;
 }
 
-/** OpenRouter's name for Anthropic as a provider, the one `effectiveProviderRouting` pins a Claude model to. */
-export const ANTHROPIC_PROVIDER_NAME = "Anthropic";
-
-/** Is this connection's model Anthropic's? Read off `factsModel` through the family detector — the id the
- *  capability fold used — so a floating OpenRouter alias of a Claude model routes like the Claude id it names,
- *  and a third-party fork (`some-org/claude-fork`) never receives Anthropic-only `cache_control`. */
-export function isAnthropicModel(connection: Pick<Resolved, "factsModel">): boolean {
-  return detectModelFamily(connection.factsModel) === "anthropic";
-}
-
 /** SHAPE and the compatible wire fold consume the same admitted prefix action and effective role floor. */
 export function preservesCacheBlockEnds(
   connection: Pick<Resolved, "route" | "features" | "promptCache" | "transport" | "wire" | "dialect" | "extras">,
@@ -55,22 +44,6 @@ export function preservesCacheBlockEnds(
     generation,
     requestedRoleHandling: params.advanced?.roleHandling,
   }).plan.prefix.preservesBlockEnds;
-}
-
-// A caller-supplied routing always wins; otherwise pin Anthropic (order + NO fallbacks) so cache_control is
-// honored. `order` ALONE does not pin: `allow_fallbacks` defaults TRUE, and a turn can walk
-// Anthropic → Bedrock → Azure → Google — every hop a non-Anthropic endpoint that ignores `cache_control`
-// and re-bills the whole prefix. This arm runs only when the user supplied NO routing, so it
-// can never override a user's own fallback choice; the MODEL-level chain is the orthogonal `models[]` axis
-// (the user's `models` extras key) and is unaffected.
-export function effectiveProviderRouting<T extends OpenRouterRouting>(
-  connection: Pick<Resolved, "factsModel">,
-  userRouting: T | undefined,
-): T | OpenRouterRouting | undefined {
-  if (userRouting !== undefined) {
-    return userRouting;
-  }
-  return isAnthropicModel(connection) ? { order: [ANTHROPIC_PROVIDER_NAME], allow_fallbacks: false } : undefined;
 }
 
 // ── The breakpoint DEPTH axis ────────────────────────────────────────────────────────────────────────────

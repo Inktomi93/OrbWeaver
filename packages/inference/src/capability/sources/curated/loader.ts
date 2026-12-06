@@ -1,7 +1,7 @@
 // The curated capability rows — DATA (`*.ts` row modules in ONE schema, `capabilityOverrideSchema`, checked
 // at `tsc` through `satisfies` and parsed once at module load through the same zod a plugin row goes through).
 // The compiler + matcher are shared with the measured tier (`../rows.ts` — the one place a row's `match.model`
-// regex is compiled, beside `../../families.ts`). A row matches by model regex or id list, optionally narrowed
+// regex is compiled). A row matches by model regex or id list, optionally narrowed
 // by provider / wire / api, because two live cells are functions of (id × wire-shape), not of id alone
 // (`anthropicPrefill` is false on the CLI transport, `midConversationSystem` true only there). ALL matching rows
 // apply, in file order — a later row refines an earlier one — so a family row followed by a version row composes.

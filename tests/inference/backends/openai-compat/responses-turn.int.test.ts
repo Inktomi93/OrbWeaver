@@ -130,7 +130,8 @@ async function send(
     ...(options.tools === undefined ? {} : { tools: options.tools, toolChoice: { type: "auto" as const } }),
     ...(options.prefillReasoning === undefined ? {} : { prefillReasoning: options.prefillReasoning }),
   });
-  const [first] = recorded;
+  // A vLLM row reads its sleep probe before the turn, so the turn's request is the one to `/responses`.
+  const first = recorded.find((request) => new URL(request.url).pathname.endsWith("/responses"));
   if (first === undefined) {
     throw new Error("the turn reached no endpoint");
   }
@@ -397,6 +398,34 @@ test("the vLLM row serves /responses and folds the raw reasoning its stream emit
   expect(sent.turn.reply).toBe("391");
 });
 
+test("a /responses usage's reported cost and its input/output split are the measured cost", async () => {
+  // OpenRouter's `/responses` usage names the split by phase (`upstream_inference_input_cost`/`_output_cost`), where
+  // its chat completions usage says prompt and completions.
+  const usage = {
+    ["input_tokens"]: 10,
+    ["output_tokens"]: 5,
+    cost: 0.0012,
+    ["is_byok"]: false,
+    ["cost_details"]: { ["upstream_inference_cost"]: null, ["upstream_inference_input_cost"]: 0.0008, ["upstream_inference_output_cost"]: 0.0004 },
+  };
+  const frames = RAW_REASONING_FRAMES.map((frame) =>
+    frame.type === "response.completed" ? { type: frame.type, response: { id: "resp-raw", ["created_at"]: 1, model: "m", usage } } : frame,
+  );
+  const rawFetch: typeof fetch = () =>
+    Promise.resolve(
+      new Response(frames.map((f) => `event: ${f.type}\ndata: ${JSON.stringify(f)}\n\n`).join(""), {
+        status: 200,
+        headers: { "content-type": "text/event-stream" },
+      }),
+    );
+  const sent = await send({ declaredFeatures: {} }, { fetch: rawFetch });
+  expect(sent.turn.usage).toMatchObject({
+    costUsd: 0.0012,
+    costProvenance: "measured",
+    costDetails: { totalUsd: 0.0012, promptUsd: 0.0008, completionUsd: 0.0004 },
+  });
+});
+
 // The `/responses` protocol models no forced continuation (a trailing assistant input item reads
 // continuation-LIKE but may restart — `docs/law/deepseek-api-surface.md`), so an authored chain of thought has
 // no continue row to ride: it drops with its own code instead of vanishing silently.
@@ -526,4 +555,15 @@ test("a tape made only of table frames folds the turn, so the witness above is t
   // Its own scripted endpoint speaks the SDK-native summary frames, and those fold.
   const summaryFold = await send({ declaredFeatures: { responsesReasoningStream: "summary" } }, { reply: { kind: "text", text: "Summary row." } });
   expect(summaryFold.turn.reply).toBe("Summary row.");
+});
+
+test("own-server samplers ride the /responses body inside the envelope the vLLM row states, as on its chat route", async () => {
+  const probability = { min: 0, max: 1 };
+  const capability = generationCapability({ sampling: { minP: probability, topA: probability } });
+  const sent = await send(
+    { providerId: VLLM_PROVIDER_ID, model: "Qwen/Qwen3-32B", capability, declaredFeatures: { samplerEnvelope: "vllm-xargs" } },
+    { params: { minP: 0.05, topA: 0.2 } },
+  );
+  expect(sent.body["vllm_xargs"]).toEqual({ ["min_p"]: 0.05, ["top_a"]: 0.2, ["close_thinking"]: true });
+  expect(sent.body).not.toHaveProperty("min_p");
 });

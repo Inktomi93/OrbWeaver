@@ -192,8 +192,8 @@ interface RouteRow {
   readonly server?: ProviderDef;
 }
 
-/** An OpenRouter-dialect server that answers `/responses`: OpenRouter's response replay covers that endpoint
- *  (https://openrouter.ai/docs/guides/features/response-caching), and no built-in row routes it. */
+/** An OpenRouter server that answers `/responses`: OpenRouter's response replay covers that endpoint
+ *  (https://openrouter.ai/docs/guides/features/response-caching), so the row states it, and no built-in row routes it. */
 const OPENROUTER_RESPONSES: ProviderDef = providerDefSchema.parse({
   id: "openrouter-responses",
   label: "OpenRouter Responses",
@@ -201,6 +201,7 @@ const OPENROUTER_RESPONSES: ProviderDef = providerDefSchema.parse({
   baseUrl: "https://openrouter.ai/api/v1",
   catalog: "url",
   metered: true,
+  features: { responseReplay: "openrouter-headers" },
   routes: [{ wire: "openai-compat", dialect: "openrouter", apis: ["responses"] }],
 });
 

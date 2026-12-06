@@ -4,11 +4,11 @@ import type { EmbedRequest } from "#contract";
 import { ProviderError } from "#contract";
 import type { VectorFit } from "#src/contract/wire.ts";
 
-/** Cookbook instructions (Qwen3-VL-Embedding, asymmetric retrieval). */
+/** The `chatml` scaffold's cookbook instructions (Qwen3-VL-Embedding, asymmetric retrieval). */
 export const DOC_INSTRUCTION = "Represent the user's input.";
 export const QUERY_INSTRUCTION = "Retrieve images or text relevant to the user's query.";
 
-/** The ChatML conversation Qwen3-VL-Embedding was trained on. */
+/** The `chatml` scaffold: the conversation Qwen3-VL-Embedding was trained on. */
 function toChatMlPrompt(text: string, instruction: string): string {
   return `<|im_start|>system\n${instruction}<|im_end|>\n<|im_start|>user\n${text}<|im_end|>\n<|im_start|>assistant\n`;
 }
@@ -28,14 +28,19 @@ export function fitToDim(vec: readonly number[], fit: VectorFit, prefix: string)
   return l2Normalize(Float32Array.from(vec.length > fit.dims ? vec.slice(0, fit.dims) : vec));
 }
 
+type PromptScaffold = NonNullable<EmbeddingCapability["promptScaffold"]>;
+
+/** Each scaffold's spelling, keyed by the capability fact that names it, so a new scaffold fails `tsc` until it is spelled. */
+const SCAFFOLDS: Readonly<Record<PromptScaffold, (text: string, req: EmbedRequest) => string>> = {
+  chatml: (text, req) => toChatMlPrompt(text, req.instruction ?? (req.inputType === "query" ? QUERY_INSTRUCTION : DOC_INSTRUCTION)),
+  "gemini-retrieval": (text, req) =>
+    req.inputType === "query" ? `task: ${req.instruction ?? "search result"} | query: ${text}` : `title: none | text: ${text}`,
+};
+
 /** The prompt one input embeds as: the scaffold + instruction the capability says the model was trained on. */
 export function embeddingPrompt(text: string, req: EmbedRequest, capability: EmbeddingCapability): string {
-  const instruction = req.instruction ?? (req.inputType === "query" ? QUERY_INSTRUCTION : DOC_INSTRUCTION);
-  if (capability.promptScaffold === "gemini-retrieval") {
-    return req.inputType === "query" ? `task: ${req.instruction ?? "search result"} | query: ${text}` : `title: none | text: ${text}`;
-  }
-  if (capability.promptScaffold === "chatml") {
-    return toChatMlPrompt(text, instruction);
+  if (capability.promptScaffold !== undefined) {
+    return SCAFFOLDS[capability.promptScaffold](text, req);
   }
   return capability.instructionAware && req.instruction !== undefined ? `${req.instruction} ${text}` : text;
 }
