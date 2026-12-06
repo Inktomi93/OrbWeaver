@@ -57,11 +57,11 @@ function PersonasBody(): ReactElement {
         {drilled === null ? "Across every chat in your library." : "Only the chats with the character you opened."}
       </Text>
 
-      <Section heading="Messages by persona">
+      <Section level={2} heading="Messages by persona">
         <BarList items={personaBarItems(personas, qualifiers)} label="Messages by persona" valueFormatter={formatCompact} />
       </Section>
 
-      <Section heading="Breakdown">
+      <Section level={2} heading="Breakdown">
         {personas.length === 0 ? (
           <MutedLine>You haven't played as any persona yet.</MutedLine>
         ) : (

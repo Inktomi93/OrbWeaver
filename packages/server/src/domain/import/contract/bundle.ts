@@ -1,4 +1,4 @@
-import type { PortabilityRegistry, PortableImportOutcome, PortableKind } from "@orb/contracts/portability";
+import type { PortabilityRegistry, PortableImportOutcome, PortableKind, PortableSettingsRestoreOutcome } from "@orb/contracts/portability";
 import type { BundleImportWorkloadResult } from "@orb/contracts/workloads";
 import type { UserId } from "@orb/kit/ids";
 import type { ExtractOptions, StagedArchive, ZipSource } from "#infra/storage";
@@ -7,7 +7,7 @@ import type { ExtractOptions, StagedArchive, ZipSource } from "#infra/storage";
  *  file whose directory matched no registered entity (skipped, not failed); `notes` carries what a file that
  *  DID import still left behind. */
 export type BundleImportFileOutcome =
-  | (Extract<PortableImportOutcome, { readonly ok: true }> & { readonly kind: PortableKind; readonly path: string; readonly notAttempted?: never })
+  | (Extract<PortableSettingsRestoreOutcome, { readonly ok: true }> & { readonly kind: PortableKind; readonly path: string; readonly notAttempted?: never })
   | (Extract<PortableImportOutcome, { readonly ok: false }> & { readonly kind: PortableKind | null; readonly path: string; readonly notAttempted?: true });
 
 /** The per-bundle report the route returns (or the workload records). */

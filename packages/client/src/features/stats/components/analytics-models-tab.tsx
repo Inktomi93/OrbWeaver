@@ -86,11 +86,11 @@ function ModelsBody(): ReactElement {
 
       {drilled === null ? <OwnerLatency /> : null}
 
-      <Section heading={ANALYTICS_GENERATIONS_HEADING}>
+      <Section level={2} heading={ANALYTICS_GENERATIONS_HEADING}>
         <BarList items={byModelBarItems(models)} label={ANALYTICS_GENERATIONS_BY_MODEL_NAME} truncation="middle" valueFormatter={formatCompact} />
       </Section>
 
-      <Section heading="Breakdown">
+      <Section level={2} heading="Breakdown">
         {models.length === 0 ? (
           <MutedLine>No model usage recorded yet.</MutedLine>
         ) : (
@@ -149,7 +149,7 @@ function EmbeddingCalls(): ReactElement | null {
     return null;
   }
   return (
-    <Section heading={ANALYTICS_EMBEDDING_CALLS_HEADING}>
+    <Section level={2} heading={ANALYTICS_EMBEDDING_CALLS_HEADING}>
       <Stack aria-label={ANALYTICS_EMBEDDING_CALLS_NAME} gap="row" role="list">
         {calls.map((call, index) => {
           const served = call.servedModel ?? call.model;
@@ -209,7 +209,7 @@ function OwnerLatency(): ReactElement {
   const trpc = useTRPC();
   const { data: latency } = useSuspenseQuery(trpc.stats.latency.queryOptions({ kind: "owner" }));
   return (
-    <Section heading={ANALYTICS_REPLY_SPEED_HEADING}>
+    <Section level={2} heading={ANALYTICS_REPLY_SPEED_HEADING}>
       <Row gap="block" wrap={true}>
         <StatFigure label={LATENCY_LABELS.avgTtft} value={formatMs(latency.avgTtftMs)} />
         <StatFigure label={LATENCY_LABELS.p90Ttft} value={formatMs(latency.p90TtftMs)} />

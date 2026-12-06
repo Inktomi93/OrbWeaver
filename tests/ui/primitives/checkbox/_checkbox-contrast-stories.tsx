@@ -2,6 +2,7 @@ import { CtIsolation } from "@orb/testkit/browser";
 import { Checkbox } from "@orb/ui/checkbox";
 import { Input } from "@orb/ui/input";
 import { RadioGroup, RadioGroupItem } from "@orb/ui/radio-group";
+import { Select } from "@orb/ui/select";
 import { Switch } from "@orb/ui/switch";
 import { ThemeScope } from "@orb/ui/theme-scope";
 import type { SEED_THEME_VALUE_SETS } from "@orb/ui/tokens";
@@ -19,6 +20,7 @@ function Carriers({ host }: { readonly host: string }): ReactElement {
       </RadioGroup>
       <Switch aria-label={`Switch on ${host}`} checked={false} />
       <Input aria-label={`Input on ${host}`} readOnly={true} value="" />
+      <Select aria-label={`Select on ${host}`} items={[{ label: "One", value: "one" }]} value="one" />
     </div>
   );
 }
@@ -52,7 +54,7 @@ export function CarrierEdgeStory({
   readonly ambientAccent?: string;
 }): ReactElement {
   return (
-    <CtIsolation subject="Form-control carriers" isolates="The resting edge of checkbox, radio, switch and input against the surfaces they sit on">
+    <CtIsolation subject="Form-control carriers" isolates="The resting edge of checkbox, radio, switch, input and select against the surfaces they sit on">
       <div data-theme={theme}>
         {background === undefined ? (
           <Hosts />

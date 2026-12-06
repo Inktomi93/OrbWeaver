@@ -99,11 +99,11 @@ export function placePortraitNumber(args: {
   readonly portrait: ReactElement | null;
   readonly message: MessageView;
   readonly visibility: MessageMetadataVisibility;
-}): { readonly welded: ReactElement | null; readonly rowVisibility: MessageMetadataVisibility } {
+}): { readonly welded: ReactElement | null; readonly numberSeated: boolean } {
   const { skin, portrait, message, visibility } = args;
   const number = messageNumberLabel(message);
   if (portrait === null || number === null || skin.numberPlacement !== "portrait" || !visibility.showMessageId) {
-    return { welded: portrait, rowVisibility: visibility };
+    return { welded: portrait, numberSeated: false };
   }
   return {
     welded: (
@@ -114,7 +114,7 @@ export function placePortraitNumber(args: {
         <MessageNumber label={number} />
       </Stack>
     ),
-    rowVisibility: { ...visibility, showMessageId: false },
+    numberSeated: true,
   };
 }
 

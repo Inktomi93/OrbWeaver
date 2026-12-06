@@ -19,6 +19,7 @@ import type { WorkloadContribution } from "#domain/workloads";
 import type { Logger } from "#foundation/observability";
 import { getLog } from "#foundation/observability";
 import { listStagedEntries, openVerifiedArchive, removeContained, resolveStagedPath, ZIP_STAGING_PREFIX } from "#infra/storage";
+import { settingNoteLine } from "#primitives/serde/user-settings";
 import type { ImportStatsSettlement, ImportWorkloadDeps } from "./contract/workloads.ts";
 import { STAGED_BUNDLE_PREFIX, STAGED_TREE_PREFIX, stagedOwnerRoot } from "./substrate/staging.ts";
 import { createBackfillTokenUsage } from "./verbs/backfill-token-usage.ts";
@@ -303,6 +304,9 @@ export function createImportWorkloadContributions(deps: ImportWorkloadDeps): Imp
           // own progress stream, not only buried in the terminal result.
           for (const note of report_.notes) {
             report({ message: note });
+          }
+          for (const note of report_.settingNotes ?? []) {
+            report({ message: settingNoteLine(note) });
           }
           return report_;
         } finally {

@@ -138,7 +138,7 @@ function OverviewBody(): ReactElement {
         <RecomputeButton />
       </Row>
 
-      <Section heading={ANALYTICS_ALL_TIME_HEADING}>
+      <Section level={2} heading={ANALYTICS_ALL_TIME_HEADING}>
         <Stack gap="block">
           {/* A real grid, not flex-wrap: intrinsic-width figures in a `flex-wrap` leave uneven voids and arbitrary wraps. `cols="cell"` tiles even 1fr tracks at a
               fixed column-min, so the column-gap is uniform at every width. */}
@@ -190,7 +190,7 @@ function OverviewBody(): ReactElement {
       ) : null}
       <RhythmFigures rhythm={rhythm} />
 
-      <Section heading="Tokens and cost">
+      <Section level={2} heading="Tokens and cost">
         <Stack gap="block">
           <Grid cols="cell" gap="block">
             <StatFigure
@@ -237,7 +237,7 @@ function OverviewBody(): ReactElement {
         </Stack>
       </Section>
 
-      <Section heading="Momentum">
+      <Section level={2} heading="Momentum">
         {momentum.latest === null || momentum.prev === null ? (
           <Text voice="gloss">Not enough recent activity to compare months yet.</Text>
         ) : (
