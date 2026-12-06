@@ -14,7 +14,7 @@
 // and model are one connection here.
 
 import type { ChatRegexNotAppliedWarning, ChatSettingsAdjustedWarning, ChatWarning } from "@orb/contracts/chat";
-import { REGEX_NOT_APPLIED_OVERFLOW_CODE, REGEX_SCRIPT_NOT_APPLIED_CODE, SETTINGS_ADJUSTED_CODE } from "@orb/contracts/chat";
+import { OWN_SERVER_FEATURES_IGNORED_CODE, REGEX_NOT_APPLIED_OVERFLOW_CODE, REGEX_SCRIPT_NOT_APPLIED_CODE, SETTINGS_ADJUSTED_CODE } from "@orb/contracts/chat";
 import { WARNING_CODE } from "@orb/contracts/inference";
 import type { RegexScriptRow } from "@orb/contracts/regex";
 import type { ChatId, PresetId, RegexScriptId } from "@orb/kit/ids";
@@ -30,6 +30,9 @@ import { regexNotAppliedNotice, turnDropsNotice, warningNotice } from "./warning
 export interface WarningSurfaceDeps {
   readonly warn: (notice: NotifyNotice) => void;
   readonly openConnections: NotifyAction;
+  /** Opens the connection the host's turns run on at its own-server options, or `undefined` for a viewer who is not the
+   *  host: the bus names no connection row, and a member cannot edit the host's. */
+  readonly openOwnServerOptions: (chatId: ChatId) => NotifyAction | undefined;
   readonly openUtilityModel: NotifyAction;
   readonly openRerankModel: NotifyAction;
   /** Opens the room's This chat tab, whose Regex section lists a skipped script with its reason. */
@@ -54,7 +57,6 @@ export function createWarningSurface(deps: WarningSurfaceDeps): WarningCallbacks
   const cadence = createTurnWarningCadence();
   const actionFor = new Map<ChatWarning["code"], NotifyAction>([
     ["custom_parameters_ignored", deps.openConnections],
-    ["own_server_features_ignored", deps.openConnections],
     ["model_downgraded", deps.openConnections],
     ["smart_arbitration_degraded", deps.openUtilityModel],
     ["speaker_rerank_unavailable", deps.openRerankModel],
@@ -71,11 +73,18 @@ export function createWarningSurface(deps: WarningSurfaceDeps): WarningCallbacks
       warnings.map(knobToFix).find((knob) => knob !== undefined),
     );
   };
+  // Own-server options a paid connection dropped are turned off where they are set: the host lands on them, and a member,
+  // who cannot edit the host's connection, gets the plain connection door.
+  const ownServerDoor = (warnings: readonly ChatWarning[], chatId: ChatId): NotifyAction | undefined =>
+    warnings.some((warning) => warning.code === OWN_SERVER_FEATURES_IGNORED_CODE) ? (deps.openOwnServerOptions(chatId) ?? deps.openConnections) : undefined;
   // A tokenizer that could not answer is the connection's to fix, for the host and a member alike.
   const tokenizerDoor = (warnings: readonly ChatWarning[]): NotifyAction | undefined => (warnings.some(isUnansweredPhrases) ? deps.openConnections : undefined);
   const raise = (notice: NotifyNotice, warnings: readonly ChatWarning[], chatId: ChatId): void => {
     const action =
-      warnings.map((warning) => actionFor.get(warning.code)).find((found) => found !== undefined) ?? tokenizerDoor(warnings) ?? paramsDoor(warnings, chatId);
+      ownServerDoor(warnings, chatId) ??
+      warnings.map((warning) => actionFor.get(warning.code)).find((found) => found !== undefined) ??
+      tokenizerDoor(warnings) ??
+      paramsDoor(warnings, chatId);
     deps.warn(action === undefined ? notice : { ...notice, action });
   };
   // Each skipped script's latest report this session, by id, in the order first reported.

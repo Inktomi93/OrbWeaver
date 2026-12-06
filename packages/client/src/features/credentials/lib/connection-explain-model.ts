@@ -30,7 +30,6 @@ import { NOT_STATED, PLAIN_BOOLEAN_LABELS } from "./connection-fact-model.ts";
 import {
   CONNECTION_EXPLAIN_ASSUMED,
   CONNECTION_EXPLAIN_CATALOG_MISS,
-  CONNECTION_EXPLAIN_GUESSED_WINDOW,
   CONNECTION_EXPLAIN_LOST,
   CONNECTION_EXPLAIN_MEMBER,
   CONNECTION_EXPLAIN_NO_SOURCE,
@@ -47,8 +46,9 @@ import {
   structuredShapesLabel,
 } from "./credentials-names.ts";
 
-/** The block's rows, in the order it prints them. */
-export const EXPLAIN_ROWS = ["window", "maxOutput", "samplers", "tools", "structured", "reasoning", "turns"] as const;
+/** The block's rows, in the order it prints them. The context window is not one: its home is the Advanced tier's row,
+ *  which names the same source and is where it is overridden, so one page never shows it twice. */
+export const EXPLAIN_ROWS = ["maxOutput", "samplers", "tools", "structured", "reasoning", "turns"] as const;
 type ExplainRowId = (typeof EXPLAIN_ROWS)[number];
 
 /** One fact line: its name, the value a turn would send, the source that decided it, and a plain-language note
@@ -67,7 +67,6 @@ interface FactLine {
 }
 
 const ROW_NAME: Readonly<Record<ExplainRowId, string>> = {
-  window: FACT_NAMES.contextWindow,
   maxOutput: FACT_NAMES.maxOutput,
   samplers: FACT_NAMES.samplers,
   tools: FACT_NAMES.toolCalls,
@@ -78,7 +77,6 @@ const ROW_NAME: Readonly<Record<ExplainRowId, string>> = {
 
 /** The fact whose winner each row names as its source: the one whose value the row shows. */
 const ROW_FACT: Readonly<Record<ExplainRowId, (generation: GenerationCapability) => LeafKeys<"generation">>> = {
-  window: () => ["context", "window"],
   maxOutput: () => ["output", "maxTokens"],
   samplers: () => ["sampling"],
   tools: () => ["tools"],
@@ -216,8 +214,7 @@ interface GenerationExplained {
 type LineOf = (read: GenerationExplained, attempts: readonly LeafAttempt<unknown>[]) => FactLine;
 
 const LINES: Readonly<Record<ExplainRowId, LineOf>> = {
-  window: ({ generation }, attempts) => limitLine(tokens(generation.context.window), attempts, "window"),
-  maxOutput: ({ generation }, attempts) => limitLine(tokens(generation.output.maxTokens.max), attempts, "output"),
+  maxOutput: ({ generation }, attempts) => limitLine(tokens(generation.output.maxTokens.max), attempts),
   samplers: ({ generation }) => {
     const knobs = SAMPLER_KNOBS.filter((knob) => generation.sampling[knob] !== undefined);
     return { value: knobs.length === 0 ? CONNECTION_EXPLAIN_NONE_STATED : knobs.map((knob) => samplerKnobWords(knob)).join(", "), note: undefined };
@@ -246,15 +243,11 @@ const LINES: Readonly<Record<ExplainRowId, LineOf>> = {
 };
 
 /** A limit's number, and — where the resolver only guessed it — the number a turn would run at. */
-function limitLine(reads: string, attempts: readonly LeafAttempt<unknown>[], kind: "window" | "output"): FactLine {
+function limitLine(reads: string, attempts: readonly LeafAttempt<unknown>[]): FactLine {
   return {
     value: reads,
-    note: joinNotes(isGuessed({ attempts }) ? guessedLimitNote(kind, reads) : undefined, floorMiss(attempts)),
+    note: joinNotes(isGuessed({ attempts }) ? connectionExplainGuessedOutput(reads) : undefined, floorMiss(attempts)),
   };
-}
-
-function guessedLimitNote(kind: "window" | "output", reads: string): string {
-  return kind === "window" ? CONNECTION_EXPLAIN_GUESSED_WINDOW : connectionExplainGuessedOutput(reads);
 }
 
 function structuredWord(value: readonly StructuredShape[] | undefined): string {

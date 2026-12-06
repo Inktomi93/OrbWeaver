@@ -31,7 +31,7 @@ import type { KeyChain } from "@orb/kit/objects";
 import { valueAt, withoutValueAt, withValueAt } from "@orb/kit/objects";
 import { parseCount } from "@orb/kit/strings";
 import type { BooleanLabels, DeclaredKeys, FactLeaf, FactRow, QuirkLeaf } from "#lib";
-import { ENDPOINT_FEATURE_LEAVES_BY_FIELD, PRICE_TIER_THRESHOLD_KEYS, quirkGroupOf } from "#lib";
+import { ENDPOINT_FEATURE_LEAVES_BY_FIELD, factRowId, PRICE_TIER_THRESHOLD_KEYS, quirkGroupOf } from "#lib";
 import { pricingSiblings } from "./connection-pricing.ts";
 import { FACT_COUNT_INVALID, FACT_NUMBER_INVALID, FACT_POSITIVE_INVALID, FACT_WHOLE_INVALID, factMaximumLabel, factMinimumLabel } from "./credentials-names.ts";
 
@@ -77,7 +77,7 @@ export const PLAIN_BOOLEAN_LABELS: BooleanLabels = { yes: "yes", no: "no" };
 export const NOT_STATED = "not stated";
 
 /** What a row reads off its leaf, whatever root the leaf sits in. */
-type LeafReading = Omit<FactLeaf<unknown>, "keys">;
+type LeafReading = Omit<FactLeaf<unknown>, "keys" | "seeAlso">;
 
 const SET_DRAFT_SEPARATOR = ",";
 
@@ -123,18 +123,15 @@ function factValueText(value: unknown): string {
 
 /** The seed of a leaf the fold states nothing for: a boolean and a switch seed "no", an enum its first option. */
 function unstatedDraft(edit: FactRow["edit"]): string {
-  if (edit.kind === "boolean" || edit.kind === "switch") {
-    return "false";
-  }
-  return edit.kind === "enum" ? (edit.options[0] ?? "") : "";
+  return edit.kind === "boolean" || edit.kind === "switch" ? "false" : "";
 }
 
-/** The control's seed for a resolved value — the inverse of {@link parseFactValue}. An unstated leaf seeds the
- *  control's first choice (a boolean seeds "no", the cautious answer) or an empty field, and a set leaf seeds nothing
- *  chosen. */
+/** The control's seed for a resolved value — the inverse of {@link parseFactValue}. An unstated leaf seeds nothing
+ *  chosen or an empty field, so a Save the user did not choose cannot state a value (a boolean seeds "no", the cautious
+ *  answer). */
 export function draftOf(edit: FactRow["edit"], value: unknown): string {
   if (edit.kind === "choice") {
-    return (value === undefined ? edit.choices[0] : edit.choices.find((choice) => choice.matches(value)))?.label ?? "";
+    return value === undefined ? "" : (edit.choices.find((choice) => choice.matches(value))?.label ?? "");
   }
   if (edit.kind === "set") {
     return Array.isArray(value)
@@ -303,5 +300,23 @@ export function quirkFactRows(provider: QuirkProvider, declaredFeatures: Endpoin
       ...quirkGroup(leaf),
     });
   }
-  return rows;
+  return withSeeAlso(rows);
+}
+
+/** Each shown row's pointer to the row it depends on, while that row is shown too: a pointer to a row the page does not
+ *  draw would move focus nowhere. */
+function withSeeAlso(rows: readonly FactRow[]): readonly FactRow[] {
+  const byId = new Map(rows.map((row) => [factRowId(row.keys), row]));
+  const pointers = new Map(
+    QUIRK_LEAVES.flatMap((leaf) => {
+      const target = leaf.seeAlso === undefined ? undefined : byId.get(factRowId(featureKeysOf(leaf.seeAlso.keys)));
+      return target === undefined || leaf.seeAlso === undefined
+        ? []
+        : [[factRowId(featureKeysOf(leaf.keys)), { path: factRowId(target.keys), name: target.name, why: leaf.seeAlso.why }] as const];
+    }),
+  );
+  return rows.map((row) => {
+    const seeAlso = pointers.get(factRowId(row.keys));
+    return seeAlso === undefined ? row : { ...row, seeAlso };
+  });
 }

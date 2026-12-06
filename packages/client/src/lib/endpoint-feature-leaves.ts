@@ -70,7 +70,10 @@ export const FACT_GROUP_LABELS: Readonly<Record<FactGroup, { readonly label: str
 
 /** What each own-server switch says the server must be, drawn under its row at all times. */
 export const SAMPLER_ENVELOPE_NEEDS = "Needs a vLLM server running the roleplay logits processors. On a stock vLLM the extra samplers do nothing.";
-export const ANTISLOP_NEEDS = `Needs an antislop proxy in front of this server, or this server to be one. Without it banned phrases are not enforced, and nothing warns you. The ${BANNED_PHRASES_FORM_NAME} row says how the phrases are spelled.`;
+export const ANTISLOP_NEEDS =
+  "Needs an antislop proxy in front of this server, or this server to be one. Without it banned phrases are not enforced, and nothing warns you.";
+/** Why the antislop row points at the phrase form row. */
+const ANTISLOP_PHRASE_FORM_WHY = "How the phrases are spelled:";
 /** The phrase form row's line: where the phrases it spells go. */
 export const BANNED_PHRASES_FORM_NEEDS = `The form the server itself reads. With the ${ANTISLOP_NAME} on, the phrases go to the proxy instead.`;
 
@@ -229,6 +232,7 @@ export const ENDPOINT_FEATURE_LEAVES_BY_FIELD: Record<keyof Required<EndpointFea
       },
       unset: "off: banned phrases go to the server itself",
       needs: ANTISLOP_NEEDS,
+      seeAlso: { keys: ["bannedStrings"], why: ANTISLOP_PHRASE_FORM_WHY },
     },
   ],
   reasoningBudgetField: [

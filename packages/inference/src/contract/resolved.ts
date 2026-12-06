@@ -15,6 +15,7 @@ import type {
   EndpointFeatures,
   GenerationCapability,
   GenerationRead,
+  OwnServerFeature,
   PromptCacheSettings,
   ProviderDef,
   ResolvedConnectionView,
@@ -67,7 +68,7 @@ export interface Resolved<T extends Task = Task> extends ResolvedConnectionView 
   readonly factsModel: ModelId;
   /** The own-server features this metered row's connection declared and the fold dropped, so each turn can say so.
    *  Absent ⇒ none. */
-  readonly refusedOwnServerFeatures?: readonly string[] | undefined;
+  readonly refusedOwnServerFeatures?: readonly OwnServerFeature[] | undefined;
   /** Behind a model proxy, the model's own server at the proxy's pass-through, where routes only that server serves
    *  (tokenize) go. A dial there starts a stopped model, so a read with no turn behind it asks the proxy first.
    *  Absent: `baseUrl` is the server. */

@@ -218,8 +218,8 @@ export {
 export { AppErrorBoundary } from "./error-boundary.tsx";
 export { numberEdit } from "./fact-bounds.ts";
 export { grouped, tokens } from "./fact-format.ts";
-export type { BooleanLabels, DeclaredKeys, FactChoice, FactLeaf, FactRow, FactSibling } from "./fact-types.ts";
-export { FACT_GROUPS, factRowId } from "./fact-types.ts";
+export type { BooleanLabels, DeclaredKeys, FactChoice, FactGroup, FactLeaf, FactRow, FactSibling } from "./fact-types.ts";
+export { FACT_GROUPS, factGroupId, factRowId } from "./fact-types.ts";
 export { filteredCensus } from "./filtered-census.ts";
 export { fireOutcomeView } from "./fire-outcome-copy.ts";
 export { MESSAGE_TOOLS_LABEL, SIDECAR_PANELS_LABEL, SIDECAR_PANELS_NOUN } from "./flank-names.ts";

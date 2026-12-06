@@ -4,6 +4,8 @@
 // reducer says what it does.
 
 import type { ChatBusEvent, ChatWarning, TurnAbortReason } from "@orb/contracts/chat";
+import { OWN_SERVER_FEATURES_IGNORED_CODE } from "@orb/contracts/chat";
+import { OWN_SERVER_FEATURES } from "@orb/contracts/inference";
 import type { ChatId } from "@orb/kit/ids";
 import type { ChatStreamApi } from "#state";
 import type { Invalidation } from "../invalidation.ts";
@@ -82,8 +84,13 @@ export function applyChatBusEvent(event: ChatBusEvent, deps: ChatBusDeps): void 
 
     case "warning":
       // The whole narrowed member IS a `ChatWarning` (the envelope keys are extra, and assignability ignores
-      // them on a non-literal) — passing it whole keeps the code↔detail correlation a destructure would lose.
-      deps.onWarning?.(event, event.chatId);
+      // them on a non-literal) — passing it whole keeps the code↔detail correlation a destructure would lose. The
+      // own-server arm is the one exception: a row stored before it named its features names none, and it dropped
+      // whichever were set, so it reads as every one.
+      deps.onWarning?.(
+        event.code === OWN_SERVER_FEATURES_IGNORED_CODE ? { code: event.code, features: event.features ?? [...OWN_SERVER_FEATURES] } : event,
+        event.chatId,
+      );
       return;
 
     // ── Turn terminals (own the slot lifecycle, then reconcile canon) ──

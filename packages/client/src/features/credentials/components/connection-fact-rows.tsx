@@ -19,26 +19,29 @@
 import type { DeclaredCapability } from "@orb/contracts/inference";
 import { Button } from "@orb/ui/button";
 import { Field } from "@orb/ui/field";
+import { InlineAction } from "@orb/ui/inline-action";
 import { Input } from "@orb/ui/input";
 import { Grid, Row, Stack } from "@orb/ui/layout";
 import { Select } from "@orb/ui/select";
 import { Switch } from "@orb/ui/switch";
 import { Text } from "@orb/ui/text";
 import type { KeyboardEvent, ReactElement, ReactNode, RefObject } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { DestructiveAction } from "#components";
-import type { BooleanLabels, FactRow } from "#lib";
-import { DIALOG_VERBS, FACT_GROUP_LABELS, FACT_GROUPS, factRowId } from "#lib";
+import type { BooleanLabels, FactGroup, FactRow } from "#lib";
+import { DIALOG_VERBS, FACT_GROUP_LABELS, FACT_GROUPS, factGroupId, factRowId } from "#lib";
 import type { QuirkProvider } from "../lib/connection-fact-model.ts";
 import { boundRefusal, PLAIN_BOOLEAN_LABELS, parseFactValue, quirkFactRows, setDraftOf, setSelection } from "../lib/connection-fact-model.ts";
 import {
   ENDPOINT_QUIRKS_LABEL,
   FACT_ASSUMED_GLOSS,
+  FACT_CHOOSE_PLACEHOLDER,
   FACT_CHOSEN_HINT,
   FACT_COUNT_HINT,
   FACT_RESET_VERB,
   FACT_SET_PLACEHOLDER,
   FACT_TYPED_HINT,
+  factGoToName,
   factOverrideName,
   factResetName,
   factSaveName,
@@ -55,6 +58,8 @@ export interface FactRowListProps {
   readonly note?: FactRowNote | undefined;
   /** Registers each row's node by path, so the editor can hand focus back to the row a change closed over. */
   readonly rowRef?: FactRowRef | undefined;
+  /** Moves focus to the row at this path: a row's pointer to the row it depends on. Absent ⇒ no row offers one. */
+  readonly onSeeAlso?: ((path: string) => void) | undefined;
 }
 
 /** Called with a row's path and its node on mount, and with `null` on unmount. */
@@ -71,7 +76,45 @@ export function AssumedRowsGloss({ rows }: { readonly rows: readonly FactRow[] }
   return rows.some((row) => row.estimated === true) ? <Text voice="gloss">{FACT_ASSUMED_GLOSS}</Text> : null;
 }
 
-export function FactRowList({ rows, busy, onOverride, onReset, note, rowRef }: FactRowListProps): ReactElement {
+/** A titled block of fact rows. It is a group named by its visible label, so a reader who tabs into one of its rows
+ *  hears which block the row belongs to. A fact group's block registers under {@link factGroupId}, focusable by
+ *  script only, so a door that names the group lands on it. */
+export function FactBlock({
+  label,
+  gloss,
+  children,
+  group,
+  rowRef,
+}: {
+  readonly label: string;
+  readonly gloss: string;
+  readonly children: ReactNode;
+  readonly group?: FactGroup | undefined;
+  readonly rowRef?: FactRowRef | undefined;
+}): ReactElement {
+  const labelId = useId();
+  const grouped = group !== undefined;
+  return (
+    <Stack
+      aria-labelledby={labelId}
+      data-fact-group={group}
+      data-slot={grouped ? "connection-fact-group" : undefined}
+      focusTarget={grouped}
+      gap="tight"
+      ref={grouped ? (node): void => rowRef?.(factGroupId(group), node) : undefined}
+      role="group"
+      tabIndex={grouped ? -1 : undefined}
+    >
+      <Text id={labelId} voice="label">
+        {label}
+      </Text>
+      <Text voice="gloss">{gloss}</Text>
+      {children}
+    </Stack>
+  );
+}
+
+export function FactRowList({ rows, busy, onOverride, onReset, note, rowRef, onSeeAlso }: FactRowListProps): ReactElement {
   return (
     <Grid cols="factTrack" gap="row" data-slot="connection-fact-list">
       {rows.map((row) => (
@@ -82,6 +125,7 @@ export function FactRowList({ rows, busy, onOverride, onReset, note, rowRef }: F
           onOverride={onOverride}
           onReset={onReset}
           note={note?.path === factRowId(row.keys) ? note : undefined}
+          onSeeAlso={onSeeAlso}
           rowRef={rowRef}
         />
       ))}
@@ -89,8 +133,11 @@ export function FactRowList({ rows, busy, onOverride, onReset, note, rowRef }: F
   );
 }
 
-function FactRowView({ row, busy, onOverride, onReset, note, rowRef }: { readonly row: FactRow } & Omit<FactRowListProps, "rows">): ReactElement {
+function FactRowView({ row, busy, onOverride, onReset, note, rowRef, onSeeAlso }: { readonly row: FactRow } & Omit<FactRowListProps, "rows">): ReactElement {
   const [editing, setEditing] = useState(false);
+  const lineId = useId();
+  const valueId = `${lineId}-value`;
+  const needsId = `${lineId}-needs`;
   const overrideButton = useRef<HTMLButtonElement>(null);
   const leftByCancel = useRef(false);
   const { edit } = row;
@@ -102,7 +149,7 @@ function FactRowView({ row, busy, onOverride, onReset, note, rowRef }: { readonl
     }
   }, [editing]);
 
-  const details = row.needs !== undefined || note !== undefined || editing;
+  const details = hasLines(row, note, onSeeAlso) || editing;
   return (
     // The row spans the list's three tracks and re-exposes them, so its value starts at the list's one value edge. Below
     // the container step the tracks fold to one column: the mono key takes its own line, the value and source follow,
@@ -121,7 +168,7 @@ function FactRowView({ row, busy, onOverride, onReset, note, rowRef }: { readonl
     >
       <Text voice="code">{row.name}</Text>
       <Stack data-slot="connection-fact-value" minWidth="shrinks" gap="tight">
-        <Text tone={row.overridden ? "info" : undefined} voice="label">
+        <Text id={valueId} tone={row.overridden ? "info" : undefined} voice="label">
           {row.value}
         </Text>
         <Text voice="gloss">{row.source}</Text>
@@ -130,7 +177,9 @@ function FactRowView({ row, busy, onOverride, onReset, note, rowRef }: { readonl
         {edit.kind === "switch" ? (
           // The switch is the whole control: on declares the capability, off removes the declaration, so it needs no editor and no Reset.
           // A write in flight makes it read-only, not disabled: a disabled switch drops keyboard focus to the page, and Space could not undo the change.
+          // The switch says its state; the value line and what the row needs are its description.
           <Switch
+            aria-describedby={[valueId, ...(row.needs === undefined ? [] : [needsId])].join(" ")}
             aria-label={row.name}
             checked={row.draft === "true"}
             className="shrink-0"
@@ -168,8 +217,7 @@ function FactRowView({ row, busy, onOverride, onReset, note, rowRef }: { readonl
       {details ? (
         // What the row needs, the server's note and the open editor read across the whole row, under all three tracks.
         <Stack className="col-span-full" gap="tight">
-          {row.needs === undefined ? null : <Text voice="gloss">{row.needs}</Text>}
-          {note?.content}
+          <RowLines needsId={needsId} note={note} onSeeAlso={onSeeAlso} row={row} />
           {editing ? (
             <FactOverrideEditor
               row={row}
@@ -187,6 +235,44 @@ function FactRowView({ row, busy, onOverride, onReset, note, rowRef }: { readonl
         </Stack>
       ) : null}
     </Grid>
+  );
+}
+
+/** Whether a row draws lines under its tracks: what it needs, its pointer to the row it depends on, or the server's note. */
+function hasLines(row: FactRow, note: FactRowNote | undefined, onSeeAlso: FactRowListProps["onSeeAlso"]): boolean {
+  return row.needs !== undefined || (row.seeAlso !== undefined && onSeeAlso !== undefined) || note !== undefined;
+}
+
+/** The lines under a row: what it needs, why and where it points at the row it depends on, and the server's note. */
+function RowLines({
+  row,
+  needsId,
+  note,
+  onSeeAlso,
+}: {
+  readonly row: FactRow;
+  readonly needsId: string;
+  readonly note: FactRowNote | undefined;
+  readonly onSeeAlso: FactRowListProps["onSeeAlso"];
+}): ReactElement {
+  const { needs, seeAlso } = row;
+  return (
+    <>
+      {needs === undefined ? null : (
+        <Text id={needsId} voice="gloss">
+          {needs}
+        </Text>
+      )}
+      {seeAlso === undefined || onSeeAlso === undefined ? null : (
+        <Row align="center" gap="field" wrap={true}>
+          <Text voice="gloss">{seeAlso.why}</Text>
+          <InlineAction aria-label={factGoToName(seeAlso.name)} onClick={(): void => onSeeAlso(seeAlso.path)} step="label" variant="link">
+            {seeAlso.name}
+          </InlineAction>
+        </Row>
+      )}
+      {note?.content}
+    </>
   );
 }
 
@@ -345,7 +431,15 @@ function FactSelect(props: FactSelectProps): ReactElement {
           value={props.value}
         />
       ) : (
-        <Select aria-label={label} items={items} onValueChange={(next): void => props.onChange(String(next))} triggerRef={triggerRef} value={props.value} />
+        // An unset fact opens with nothing chosen, so Save waits for the user's own choice.
+        <Select
+          aria-label={label}
+          items={items}
+          onValueChange={(next): void => props.onChange(next ?? "")}
+          placeholder={FACT_CHOOSE_PLACEHOLDER}
+          triggerRef={triggerRef}
+          value={props.value === "" ? null : props.value}
+        />
       )}
     </Field>
   );
@@ -372,6 +466,7 @@ export function QuirksBlock({
   onOverride,
   onReset,
   note,
+  onSeeAlso,
   rowRef,
 }: {
   readonly note?: FactRowNote | undefined;
@@ -381,30 +476,31 @@ export function QuirksBlock({
   readonly busy: boolean;
   readonly onOverride: (row: FactRow, value: unknown) => void;
   readonly onReset: (row: FactRow) => void;
+  readonly onSeeAlso?: ((path: string) => void) | undefined;
 }): ReactElement | null {
   const rows = quirkFactRows(provider, declared?.features);
   if (rows.length === 0) {
     return null;
   }
-  const listProps = { busy, note, onOverride, onReset, rowRef };
+  const listProps = { busy, note, onOverride, onReset, onSeeAlso, rowRef };
   return (
-    <Stack gap="tight">
-      <Text voice="label">{ENDPOINT_QUIRKS_LABEL}</Text>
-      <Text voice="gloss">
-        How this kind of server behaves, and where each answer came from. Read-only: override a line only when this box differs from the others of its kind.
-      </Text>
-      <FactRowList {...listProps} rows={rows.filter((row) => row.group === undefined)} />
-      {FACT_GROUPS.map((group) => {
-        const grouped = rows.filter((row) => row.group === group);
-        return grouped.length === 0 ? null : (
-          // The rows that only work together read under one heading, so a reader looking for why one did nothing finds the others.
-          <Stack data-fact-group={group} data-slot="connection-fact-group" gap="tight" key={group}>
-            <Text voice="label">{FACT_GROUP_LABELS[group].label}</Text>
-            <Text voice="gloss">{FACT_GROUP_LABELS[group].gloss}</Text>
-            <FactRowList {...listProps} rows={grouped} />
-          </Stack>
-        );
-      })}
-    </Stack>
+    <FactBlock
+      gloss="How this kind of server behaves, and where each answer came from. Read-only: override a line only when this box differs from the others of its kind."
+      label={ENDPOINT_QUIRKS_LABEL}
+    >
+      {/* A group break is wider than a row break, so a group's heading binds to the rows under it, not the row above. */}
+      <Stack gap="block">
+        <FactRowList {...listProps} rows={rows.filter((row) => row.group === undefined)} />
+        {FACT_GROUPS.map((group) => {
+          const grouped = rows.filter((row) => row.group === group);
+          return grouped.length === 0 ? null : (
+            // The rows that only work together read under one heading, so a reader looking for why one did nothing finds the others.
+            <FactBlock gloss={FACT_GROUP_LABELS[group].gloss} group={group} key={group} label={FACT_GROUP_LABELS[group].label} rowRef={rowRef}>
+              <FactRowList {...listProps} rows={grouped} />
+            </FactBlock>
+          );
+        })}
+      </Stack>
+    </FactBlock>
   );
 }

@@ -32,14 +32,15 @@ import type {
   AdjustedKnob,
   BannedPhraseCause,
   ChatImageFeatureDroppedWarning,
+  ChatOwnServerFeaturesIgnoredWarning,
   ChatRegexNotAppliedWarning,
   ChatSettingsAdjustedWarning,
   ChatWarning,
   PlainChatWarningCode,
 } from "@orb/contracts/chat";
 import { ADJUSTED_KNOB_NAMES } from "@orb/contracts/chat";
-import type { ImageDropField } from "@orb/contracts/inference";
-import { IMAGE_DROP_FIELDS } from "@orb/contracts/inference";
+import type { ImageDropField, OwnServerFeature } from "@orb/contracts/inference";
+import { IMAGE_DROP_FIELDS, OWN_SERVER_FEATURES } from "@orb/contracts/inference";
 import { groupThousands } from "@orb/kit/strings";
 import type { NotifyNotice } from "#lib";
 import { ANTISLOP_NAME, BUG_REPORT_NAME, CHAT_API_LABELS, MAX_CONTEXT_NAME, OWN_SERVER_OPTIONS_LABEL, SAMPLER_ENVELOPE_NAME } from "#lib";
@@ -65,6 +66,9 @@ export function warningNotice(warning: ChatWarning): NotifyNotice {
   }
   if (warning.code === "image_feature_dropped") {
     return imageFeatureDroppedNotice(warning);
+  }
+  if (warning.code === "own_server_features_ignored") {
+    return ownServerFeaturesNotice(warning);
   }
   if (warning.code === "regex_not_applied_overflow") {
     return regexNotAppliedNotice([], warning.count);
@@ -100,12 +104,29 @@ function imageFeatureDroppedNotice(warning: ChatImageFeatureDroppedWarning): Not
     : { description: `You asked for ${askedFor}. ${noSetting}`, title: `${sentenceCase(names)} weren't used` };
 }
 
+/** What the notice calls each own-server feature: the name its row in the connection's Advanced settings carries. Total
+ *  over the features, so a new one fails `tsc` until it has a name. */
+const OWN_SERVER_FEATURE_NAMES: Readonly<Record<OwnServerFeature, string>> = { samplerEnvelope: SAMPLER_ENVELOPE_NAME, antislop: ANTISLOP_NAME };
+
+/** The own-server features a paid connection dropped, each by its row's name, so the user turns off only what they set. */
+function ownServerFeaturesNotice(warning: ChatOwnServerFeaturesIgnoredWarning): NotifyNotice {
+  const dropped = OWN_SERVER_FEATURES.filter((feature) => warning.features.includes(feature)).map((feature) => `the ${OWN_SERVER_FEATURE_NAMES[feature]}`);
+  const one = dropped.length === 1;
+  return {
+    description: `This connection is a paid service, so ${dropped.join(" and ")} ${one ? "wasn't" : "weren't"} sent. Turn ${one ? "it" : "them"} off under ${OWN_SERVER_OPTIONS_LABEL} in the connection's Advanced settings.`,
+    title: one ? "Your own-server option wasn't used" : "Your own-server options weren't used",
+  };
+}
+
 function sentenceCase(text: string): string {
   return `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 }
 
 /** The label of the door a dropped-setting notice offers: the preset editor's Params view. */
 export const OPEN_PARAMS_NAME = "Open Params";
+
+/** The label of the door a dropped own-server option's notice offers the host: the connection's own-server options. */
+export const OPEN_OWN_SERVER_OPTIONS_NAME = `Open ${OWN_SERVER_OPTIONS_LABEL}`;
 
 /** The id the room's one notice for skipped regex scripts carries, so each new report updates it in place. */
 const REGEX_NOT_APPLIED_NOTICE_ID = "regex-scripts-not-applied";
@@ -212,11 +233,6 @@ function plainNotice(code: PlainChatWarningCode): NotifyNotice {
       return {
         description: "Your connection doesn't allow background work, so summaries, captions and memory skipped this turn. Your reply is unaffected.",
         title: "Background tasks were skipped",
-      };
-    case "own_server_features_ignored":
-      return {
-        description: `This connection is a paid service, so its ${OWN_SERVER_OPTIONS_LABEL} weren't sent: the ${SAMPLER_ENVELOPE_NAME} and the ${ANTISLOP_NAME}. Turn them off under ${OWN_SERVER_OPTIONS_LABEL} in the connection's Advanced settings.`,
-        title: "Your own-server options weren't used",
       };
     case "smart_arbitration_degraded":
       return {

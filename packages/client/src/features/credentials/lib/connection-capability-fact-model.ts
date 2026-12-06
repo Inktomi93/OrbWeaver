@@ -27,7 +27,7 @@ import {
   winnerOf,
 } from "@orb/contracts/inference";
 import { valueAt } from "@orb/kit/objects";
-import type { DeclaredKeys, FactChoice, FactLeaf, FactRow } from "#lib";
+import type { DeclaredKeys, FactChoice, FactGroup, FactLeaf, FactRow } from "#lib";
 import { grouped, MAX_CONTEXT_NAME, numberEdit, tokens } from "#lib";
 import type { ConnectionEditorFact } from "#state";
 import { draftOf, formatLeaf, NOT_STATED, unsetRow, withDeclaredOverride } from "./connection-fact-model.ts";
@@ -73,8 +73,8 @@ const MAX_TOKENS_KEYS = ["generation", "output", "maxTokens", "max"] as const sa
 const MAX_TOKENS_MIN_KEYS = ["generation", "output", "maxTokens", "min"] as const satisfies DeclaredKeys;
 const INPUT_KEYS = ["generation", "input"] as const satisfies DeclaredKeys;
 
-/** The fact row each door-named fact lands on. */
-export const CONNECTION_EDITOR_FACT_KEYS: Readonly<Record<ConnectionEditorFact, DeclaredKeys>> = {
+/** The fact row each door-named fact lands on; a door that names a group lands on the group. */
+export const CONNECTION_EDITOR_FACT_KEYS: Readonly<Record<Exclude<ConnectionEditorFact, FactGroup>, DeclaredKeys>> = {
   "context-window": WINDOW_KEYS,
   "max-output": MAX_TOKENS_KEYS,
 };

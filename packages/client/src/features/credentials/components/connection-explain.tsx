@@ -1,13 +1,14 @@
 // The connection page's read-only explain block: the resolver's own answer for one task. A generation task leads with
-// the window, the reply cap and the tool/structured/thinking facts a turn is built from, each with the source that
-// decided it; every kind then offers, behind a disclosure, every fact with every attempt that touched it, the losers and
-// their evidence included. It names its task (a connection serves several) and renders only what `resolveExplain`
-// returned: a guessed limit states the size it would run at, and a catalog miss names the miss.
+// the reply cap and the tool/structured/thinking facts a turn is built from, each with the source that decided it; every
+// kind then offers, behind a disclosure, every fact with every attempt that touched it, the losers and their evidence
+// included. It names its task (a connection serves several) and renders only what `resolveExplain` returned: a guessed
+// limit states the size it would run at, and a catalog miss names the miss. Its lines sit on the fact rows' track, so
+// the pane has one value edge.
 
 import type { Task } from "@orb/contracts/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@orb/ui/collapsible";
-import { Row, Stack } from "@orb/ui/layout";
+import { Grid, Row, Stack } from "@orb/ui/layout";
 import { Select } from "@orb/ui/select";
 import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
@@ -51,7 +52,8 @@ export function ConnectionExplain({ connectionId, tasks, selected, shown, onSele
         <Select
           aria-label={CONNECTION_EXPLAIN_TASK_NAME}
           items={tasks.map((task) => ({ label: PROVIDER_TASK_LABELS[task], value: task }))}
-          layout="inline"
+          // A task picker is a form control, so it keeps the field's boundary at the value's width.
+          layout="hug"
           onValueChange={(next): void => {
             if (next !== null) {
               onSelect(next);
@@ -87,10 +89,12 @@ function ExplainFacts({
   const rows = explainRows(data);
   return (
     <Stack aria-busy={busy} gap="tight">
-      {rows.map((row) => (
-        <ExplainRowView key={row.id} fact={row.id} name={row.name} note={row.note} source={row.source} value={row.value} />
-      ))}
-      {explainsTurn(task) ? <ExplainRowView fact={COUNT_MECHANISM_FACT} {...countMechanismLine(data)} /> : null}
+      <Grid cols="factTrack" gap="row">
+        {rows.map((row) => (
+          <ExplainRowView key={row.id} fact={row.id} name={row.name} note={row.note} source={row.source} value={row.value} />
+        ))}
+        {explainsTurn(task) ? <ExplainRowView fact={COUNT_MECHANISM_FACT} {...countMechanismLine(data)} /> : null}
+      </Grid>
       <ExplainLeaves leaves={explainLeaves(data)} />
     </Stack>
   );
@@ -114,22 +118,19 @@ function ExplainRowView({
   readonly note?: string | undefined;
 }): ReactElement {
   return (
-    <Stack data-fact={fact} data-slot="connection-explain-row" gap="tight">
-      <Row align="start" alignBelow="stretch-cq-32" gap="field" justify="between" stackBelow="cq-32">
-        <Text className="shrink-0" voice="code">
-          {name}
-        </Text>
-        <Stack grow="fill" gap="tight" minWidth="shrinks">
-          <Text voice="label">{value}</Text>
-          {source === undefined ? null : (
-            <Text data-slot="connection-explain-source" voice="gloss">
-              {source}
-            </Text>
-          )}
-          {note === undefined ? null : <Text voice="gloss">{note}</Text>}
-        </Stack>
-      </Row>
-    </Stack>
+    // The line spans the list's tracks and re-exposes them, so its value starts at the fact rows' value edge.
+    <Grid align="start" className="col-span-full grid-cols-subgrid" data-fact={fact} data-slot="connection-explain-row" gapBlock="tight" minWidth="shrinks">
+      <Text voice="code">{name}</Text>
+      <Stack gap="tight" minWidth="shrinks">
+        <Text voice="label">{value}</Text>
+        {source === undefined ? null : (
+          <Text data-slot="connection-explain-source" voice="gloss">
+            {source}
+          </Text>
+        )}
+        {note === undefined ? null : <Text voice="gloss">{note}</Text>}
+      </Stack>
+    </Grid>
   );
 }
 
@@ -139,19 +140,25 @@ function ExplainLeaves({ leaves }: { readonly leaves: readonly ExplainedLeaf[] }
     <Collapsible data-slot="connection-explain-leaves">
       <CollapsibleTrigger self="start">{CONNECTION_EXPLAIN_LEAVES_NAME}</CollapsibleTrigger>
       <CollapsiblePanel>
-        <Stack gap="row">
+        <Grid cols="factTrack" gap="row">
           {leaves.map((leaf) => (
-            <Stack key={leaf.id} data-fact={leaf.id} data-slot="connection-explain-leaf" gap="tight">
-              <Row align="start" alignBelow="stretch-cq-32" gap="field" justify="between" stackBelow="cq-32">
-                <Text className="min-inline-0" voice="code" wrap="word">
-                  {leaf.name}
-                </Text>
-                <Text voice="label" wrap="word">
-                  {leaf.value}
-                </Text>
-              </Row>
+            <Grid
+              align="start"
+              className="col-span-full grid-cols-subgrid"
+              data-fact={leaf.id}
+              data-slot="connection-explain-leaf"
+              gapBlock="tight"
+              key={leaf.id}
+              minWidth="shrinks"
+            >
+              <Text voice="code" wrap="word">
+                {leaf.name}
+              </Text>
+              <Text voice="label" wrap="word">
+                {leaf.value}
+              </Text>
               {leaf.attempts.map((attempt) => (
-                <Stack key={attempt.key} data-slot="connection-explain-attempt" data-won={attempt.won} gap="tight">
+                <Stack className="col-span-full" key={attempt.key} data-slot="connection-explain-attempt" data-won={attempt.won} gap="tight">
                   <Text voice="gloss" wrap="word">
                     {`${attempt.verdict}: ${attempt.source}, ${attempt.outcome}${attempt.value === undefined ? "" : ` (${attempt.value})`}`}
                   </Text>
@@ -162,9 +169,9 @@ function ExplainLeaves({ leaves }: { readonly leaves: readonly ExplainedLeaf[] }
                   )}
                 </Stack>
               ))}
-            </Stack>
+            </Grid>
           ))}
-        </Stack>
+        </Grid>
       </CollapsiblePanel>
     </Collapsible>
   );

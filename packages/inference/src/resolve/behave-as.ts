@@ -2,7 +2,7 @@
 // whose folded `features.detectServer` is on, the built-in local-server row its server identified as. Facts
 // only: the connection's identity, its `Resolved.providerId` and the credential's AAD stay the registered row's.
 
-import type { EndpointFeatures, ProviderDef, ProviderRoute, ServerFeatures, UserConnection } from "@orb/contracts/inference";
+import type { EndpointFeatures, OwnServerFeature, ProviderDef, ProviderRoute, ServerFeatures, UserConnection } from "@orb/contracts/inference";
 import { BUILTIN_PROVIDERS, endpointFeaturesSchema, foldFeatures, OWN_SERVER_FEATURES, primaryRoute } from "@orb/contracts/inference";
 import { proxyUpstreamBase, proxyUpstreamUrl } from "../catalog/detect.ts";
 import type { DetectedServer } from "../contract/runtime.ts";
@@ -115,7 +115,7 @@ export function behavedFeatures(registered: ProviderDef, route: ProviderRoute, b
 }
 
 /** The own-server features a metered row's connection declared, which {@link behavedFeatures} dropped. */
-export function ownServerFeaturesRefused(registered: ProviderDef, connection: UserConnection): readonly string[] {
+export function ownServerFeaturesRefused(registered: ProviderDef, connection: UserConnection): readonly OwnServerFeature[] {
   const declared = connection.declared?.features;
   return registered.metered && declared !== undefined ? OWN_SERVER_FEATURES.filter((key) => declared[key] !== undefined) : [];
 }

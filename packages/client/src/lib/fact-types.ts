@@ -84,6 +84,12 @@ export function factRowId(keys: DeclaredKeys): string {
   return leafNameOf(keys);
 }
 
+/** A fact group's handle in the editor's focus map, beside the rows': a door that names the group lands on it. No row id
+ *  holds a colon, so the two never meet. */
+export function factGroupId(group: FactGroup): string {
+  return `group:${group}`;
+}
+
 /** A value a write must set beside a row's own leaf, because the schema needs the two together. */
 export interface FactSibling {
   readonly keys: DeclaredKeys;
@@ -114,6 +120,8 @@ export interface FactRow {
   readonly needs?: string;
   /** The heading the row reads under, beside the rows that only make sense together with it. */
   readonly group?: FactGroup;
+  /** Another row this one depends on, which the row offers to move focus to, with why the reader would go there. */
+  readonly seeAlso?: { readonly path: string; readonly name: string; readonly why: string };
   /** What a write must set ALONGSIDE the leaf because the schema requires it: `rangeSchema` needs `min` beside `max`,
    *  so a bare `max` write would not parse, and a price needs its base pair. */
   readonly siblings: readonly FactSibling[];
@@ -134,6 +142,8 @@ export interface FactLeaf<Root> {
   readonly offeredWhen?: (servedAs: ProviderId) => boolean;
   /** Present ⇒ a fact of the provider row alone: the Admin provider dialog edits it, and a connection's editor never offers it. */
   readonly rowOnly?: true;
+  /** Present ⇒ the row this one depends on, and why the reader would go there; offered only while that row is shown. */
+  readonly seeAlso?: { readonly keys: KeyChain<Root>; readonly why: string };
 }
 
 /** The headings related fact rows gather under. A new member fails `tsc` until it has a heading in `FACT_GROUP_LABELS`. */

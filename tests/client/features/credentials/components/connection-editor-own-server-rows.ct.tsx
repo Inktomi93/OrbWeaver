@@ -2,9 +2,11 @@
 // The connection editor's own-server rows and the fact editor around them: the sampler envelope and antislop proxy are
 // switches that write the connection's declared quirks and say what the server needs, the envelope is offered only to a
 // server the row speaks as vLLM, a typed value that is no number is refused where it is typed and kept, a connection with no
-// vector space is never held for a rebuild confirm, and Esc leaves the open editor. The own-server heading holds exactly the
-// features a paid row never sends, an enum fact's editor offers each option by its plain name, and every fact
-// row's value starts at one left edge across all the pane's fact lists at both width ends.
+// vector space is never held for a rebuild confirm, and Esc leaves the open editor. The own-server heading is a named group
+// holding exactly the features a paid row never sends, set apart from the row above it, its switches described by what
+// they need; the antislop row's pointer moves focus to the phrase form row; an unset choice opens with nothing chosen;
+// an enum fact's editor offers each option by its plain name, and every fact row's value starts at one left edge
+// across all the pane's fact lists at both width ends.
 
 import { factRowId } from "@orb/client/lib";
 import { MODEL_INFO_APIS, OWN_SERVER_FEATURES } from "@orb/contracts/inference";
@@ -14,7 +16,16 @@ import { expect, test } from "@orb/testkit/ct-corpus";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { Locator, Page } from "@playwright/test";
-import { CONNECTION_EDITOR_TIER_TITLES, factOverrideName, factSaveName, factYourValueName } from "#client/features/credentials/lib/credentials-names.ts";
+import {
+  CONNECTION_EDITOR_TIER_TITLES,
+  DECLARED_FACTS_LABEL,
+  ENDPOINT_QUIRKS_LABEL,
+  FACT_CHOOSE_PLACEHOLDER,
+  factGoToName,
+  factOverrideName,
+  factSaveName,
+  factYourValueName,
+} from "#client/features/credentials/lib/credentials-names.ts";
 import {
   ANTISLOP_NAME,
   ANTISLOP_NEEDS,
@@ -239,7 +250,7 @@ test("Esc leaves the open editor, Override is unavailable while it is open, and 
   await expect(choice).toHaveCount(0);
 });
 
-test("the own-server heading holds exactly the features a paid row never sends, and the phrase form row names the antislop row from outside it", async ({
+test("the own-server options are a group named by its heading, holding exactly the features a paid row never sends, and each switch is described by its value and what it needs", async ({
   mount,
   page,
 }) => {
@@ -250,8 +261,11 @@ test("the own-server heading holds exactly the features a paid row never sends, 
   await mount<typeof ConnectionActionGroupsStory>(STORY, { width: 390, appearance: appearanceSettingsSchema.parse({}) });
   await openAdvanced(page, VLLM_LABEL);
 
-  const group = page.locator('[data-slot="connection-fact-group"]');
-  await expect(group.getByText(OWN_SERVER_GROUP.label, { exact: true })).toBeVisible();
+  // A reader who tabs into a switch hears which block it belongs to: each block is a group its visible label names.
+  for (const label of [DECLARED_FACTS_LABEL, ENDPOINT_QUIRKS_LABEL]) {
+    await expect(page.getByRole("group", { name: label, exact: true })).toBeVisible();
+  }
+  const group = page.getByRole("group", { name: OWN_SERVER_GROUP.label, exact: true });
   // The heading says a paid service never receives its rows, so it holds the features the resolver drops there and no other.
   await expect(group.locator("[data-fact]")).toHaveCount(OWN_SERVER_FEATURES.length);
   for (const field of OWN_SERVER_FEATURES) {
@@ -260,9 +274,84 @@ test("the own-server heading holds exactly the features a paid row never sends, 
   // The control: the phrase form row, which a paid row still sends, is on the list outside the heading.
   await expect(rowAt(page, PHRASE_FORM_ROW)).toBeVisible();
   await expect(group.locator(`[data-fact="${PHRASE_FORM_ROW}"]`)).toHaveCount(0);
-  // The antislop row names the phrase form row, and the phrase form row names the antislop row.
-  await expect(rowAt(page, ANTISLOP_ROW).getByText(ANTISLOP_NEEDS, { exact: true })).toContainText(BANNED_PHRASES_FORM_NAME);
-  await expect(rowAt(page, PHRASE_FORM_ROW).getByText(BANNED_PHRASES_FORM_NEEDS, { exact: true })).toContainText(ANTISLOP_NAME);
+  // The switch names itself and says its state; its value and what the server needs are its description.
+  for (const { row: path, needs } of SWITCH_ROWS) {
+    const toggle = group.locator(`[data-fact="${path}"]`).getByRole("switch");
+    await expect(toggle).toHaveAccessibleDescription(new RegExp(`${RegExp.escape(needs)}$`, "u"));
+  }
+});
+
+// By proximity a heading binds to what it is nearest; one as close to the row above as to its own rows reads as that row's line.
+test("the own-server heading sits further from the row above it than rows sit from each other", async ({ mount, page }) => {
+  await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 17) });
+  const caller = await root.internalCallerFor(root.ownerId);
+  await seed(caller);
+  await routeTrpc(page, serveCorpusProcedures(caller, READS));
+  await mount<typeof ConnectionActionGroupsStory>(STORY, { width: 960, appearance: appearanceSettingsSchema.parse({}) });
+  await openAdvanced(page, VLLM_LABEL);
+  const group = page.getByRole("group", { name: OWN_SERVER_GROUP.label, exact: true });
+  await expect(group).toBeVisible();
+
+  const gaps = await group.evaluate((node) => {
+    const list = node.previousElementSibling;
+    const rows = list === null ? [] : [...list.querySelectorAll('[data-slot="connection-fact-row"]')];
+    const [last, beforeLast] = [rows.at(-1), rows.at(-2)];
+    if (last === undefined || beforeLast === undefined) {
+      return null;
+    }
+    return {
+      heading: node.getBoundingClientRect().top - last.getBoundingClientRect().bottom,
+      row: last.getBoundingClientRect().top - beforeLast.getBoundingClientRect().bottom,
+    };
+  });
+  expect(gaps).not.toBeNull();
+  expect(gaps?.heading ?? 0).toBeGreaterThan(gaps?.row ?? Number.POSITIVE_INFINITY);
+});
+
+// The antislop proxy reads the phrases in the form the phrase form row names, which sits outside the own-server group.
+test("the antislop row's pointer to the phrase form row moves focus there, and the phrase form row names the antislop row", async ({ mount, page }) => {
+  await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 17) });
+  const caller = await root.internalCallerFor(root.ownerId);
+  await seed(caller);
+  await routeTrpc(page, serveCorpusProcedures(caller, READS));
+  await mount<typeof ConnectionActionGroupsStory>(STORY, { width: 390, appearance: appearanceSettingsSchema.parse({}) });
+  await openAdvanced(page, VLLM_LABEL);
+
+  const phraseForm = rowAt(page, PHRASE_FORM_ROW);
+  await expect(phraseForm).not.toBeFocused();
+  const pointer = rowAt(page, ANTISLOP_ROW).getByRole("button", { name: factGoToName(BANNED_PHRASES_FORM_NAME), exact: true });
+  await pointer.focus();
+  await pointer.press("Enter");
+  await expect(phraseForm).toBeFocused();
+  await expect(phraseForm.getByText(BANNED_PHRASES_FORM_NEEDS, { exact: true })).toContainText(ANTISLOP_NAME);
+});
+
+// A Save the user did not choose would state a fact the server never said, and a wrong fact here fails quietly.
+test("an unset choice's editor opens with nothing chosen, and Save waits for a choice", async ({ mount, page }) => {
+  await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 17) });
+  const caller = await root.internalCallerFor(root.ownerId);
+  const { vllm } = await seed(caller);
+  const routes = await routeTrpc(page, {
+    ...serveCorpusProcedures(caller, READS),
+    ...serveCorpusProcedures(caller, ["connection.update", "connection.embedSpaceChangePreview"]),
+  });
+  await mount<typeof ConnectionActionGroupsStory>(STORY, { width: 390, appearance: appearanceSettingsSchema.parse({}) });
+  await openAdvanced(page, VLLM_LABEL);
+
+  const row = rowAt(page, MODEL_INFO_ROW);
+  await overrideOf(row).click();
+  const choice = row.getByRole("combobox");
+  await expect(choice).toHaveText(FACT_CHOOSE_PLACEHOLDER);
+  await expect(saveOf(row)).toBeDisabled();
+  await choice.click();
+  await expect(page.getByRole("option", { selected: true })).toHaveCount(0);
+  const [first] = MODEL_INFO_APIS;
+  await page.getByRole("option", { name: MODEL_INFO_API_LABELS[first], exact: true }).click();
+  // The control: a choice made enables Save, and Save states what was chosen.
+  await expect(saveOf(row)).toBeEnabled();
+  expect(routes.count("connection.update")).toBe(0);
+  await saveOf(row).click();
+  await expect.poll(async () => (await caller.connection.get({ connectionId: vllm.id })).declared?.features?.modelInfoApi).toBe(first);
 });
 
 test("the model info API row reads its server by name, and its editor offers every reader by name", async ({ mount, page }) => {

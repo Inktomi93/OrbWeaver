@@ -10,7 +10,7 @@
 
 import type { CharacterId, ChatId, ChatTurnId, MessageId, MessageVariantId, PersonaId, RegexScriptId, UserId, WorldEntryId } from "@orb/kit/ids";
 import type { ImageAspectRatio } from "#imagery";
-import type { ChatApi, EffortLevel, ModelDelta, ProviderId } from "#inference";
+import type { ChatApi, EffortLevel, ModelDelta, OwnServerFeature, ProviderId } from "#inference";
 import type { WiBusEvent } from "#world-info";
 import { WARNING_CODE } from "../inference/warnings.ts";
 import type { AdjustedKnob, BannedPhraseCause } from "./adjusted-knobs.ts";
@@ -152,9 +152,6 @@ const PLAIN_CHAT_WARNING_CODES = [
   // A `{{setglobalvar}}` write this reply made was refused by a cap (key or value size, a NUL, the per-turn
   // key count or the owner's key total) and not stored; the reply and the other writes committed.
   "global_variable_dropped",
-  // The connection is a metered provider and declared a feature meant for the user's own server (the vLLM sampler
-  // envelope, an antislop proxy): the turn sent the stock body without it. Spelled as the infra code, a MATCH.
-  "own_server_features_ignored",
   HIDDEN_TAG_BROKEN_CODE,
 ] as const;
 export type PlainChatWarningCode = (typeof PLAIN_CHAT_WARNING_CODES)[number];
@@ -203,10 +200,16 @@ export const REGEX_NOT_APPLIED_OVERFLOW_CODE = "regex_not_applied_overflow";
  *  names every field the wire dropped and the value asked for each, so a picture that lost both raises one notice. */
 export const IMAGE_FEATURE_DROPPED_CODE = WARNING_CODE.imageFeatureDropped;
 
+/** The connection is a metered provider and declared features meant for the user's own server (the vLLM sampler
+ *  envelope, an antislop proxy): the turn sent the stock body without them. Spelled as the infra code, a MATCH. It names
+ *  the features it dropped, so the notice tells the user to turn off only what they set. */
+export const OWN_SERVER_FEATURES_IGNORED_CODE = WARNING_CODE.ownServerFeaturesIgnored;
+
 export const CHAT_WARNING_CODES = [
   ...PLAIN_CHAT_WARNING_CODES,
   SETTINGS_ADJUSTED_CODE,
   IMAGE_FEATURE_DROPPED_CODE,
+  OWN_SERVER_FEATURES_IGNORED_CODE,
   REGEX_SCRIPT_NOT_APPLIED_CODE,
   REGEX_NOT_APPLIED_OVERFLOW_CODE,
 ] as const;
@@ -262,8 +265,16 @@ export type ChatWarning =
   | { code: PlainChatWarningCode }
   | ChatSettingsAdjustedWarning
   | ChatImageFeatureDroppedWarning
+  | ChatOwnServerFeaturesIgnoredWarning
   | ChatRegexNotAppliedWarning
   | ChatRegexNotAppliedOverflowWarning;
+
+/** The own-server arm on its own, named for the same reason as {@link ChatSettingsAdjustedWarning}. `features` is
+ *  every feature the turn dropped, never empty. */
+export interface ChatOwnServerFeaturesIgnoredWarning {
+  code: typeof OWN_SERVER_FEATURES_IGNORED_CODE;
+  features: OwnServerFeature[];
+}
 
 /** The image arm on its own, named for the same reason as {@link ChatSettingsAdjustedWarning}. Each field is present
  *  when the wire dropped it, and carries the value the picture asked for; neither is present when the drop came through the
@@ -719,6 +730,9 @@ export type ChatBusEvent =
       autoApi?: ChatApi | undefined;
     }
   | { type: "warning"; chatId: ChatId; code: "image_feature_dropped"; aspectRatio?: ImageAspectRatio | undefined; seed?: number | undefined }
+  // Enum literals only. Optional HERE alone: a durable row stored before the list rode has none, so the wire shape says
+  // so, and the client's reducer reads an absent list as every own-server feature before any notice sees it.
+  | { type: "warning"; chatId: ChatId; code: "own_server_features_ignored"; features?: OwnServerFeature[] | undefined }
   // Host-only (see {@link REGEX_SCRIPT_NOT_APPLIED_CODE}): ids and enum literals, no name and no pattern text.
   | { type: "warning"; chatId: ChatId; code: "regex_script_not_applied"; scriptId: RegexScriptId; cause: RegexNotAppliedCause; pass: RegexServerPass }
   // Host-only (see {@link REGEX_NOT_APPLIED_OVERFLOW_CODE}): one count, nothing else.
