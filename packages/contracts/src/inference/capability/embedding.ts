@@ -59,6 +59,9 @@ export const embeddingCapabilitySchema = z
     /** The model takes the request's `input_type` (`query` or `document`) on an OpenAI-shaped `/embeddings` body; a
      *  model that requires it refuses a request without one. */
     takesInputType: z.boolean().optional(),
+    /** The word this model's `input_type` takes for each side of a retrieval, where it is not `query` and `document`
+     *  (Cohere Embed 5 says `search_query` and `search_document`). Read only when `takesInputType` is set. */
+    inputTypes: z.strictObject({ query: z.string().min(1), document: z.string().min(1) }).optional(),
   })
   .strip();
 export type EmbeddingCapability = z.infer<typeof embeddingCapabilitySchema>;
@@ -79,6 +82,7 @@ const EMBED_LEAF_DEFINES_SPACE = {
   promptScaffold: true,
   retrievalTaskType: true,
   takesInputType: true,
+  inputTypes: true,
 } as const satisfies { readonly [Leaf in keyof EmbeddingCapability]-?: boolean };
 
 const SPACE_DEFINING_LEAVES: ReadonlyMap<string, boolean> = new Map(Object.entries(EMBED_LEAF_DEFINES_SPACE));

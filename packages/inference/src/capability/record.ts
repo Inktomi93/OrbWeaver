@@ -179,7 +179,7 @@ export type GenerationValues = LevelValues<
 /** The embedding block a record projects to. */
 export type EmbeddingValues = LevelValues<
   EmbeddingFacts,
-  "maxBatchInputs" | "dtype" | "localTextEncoding" | "promptScaffold" | "retrievalTaskType" | "takesInputType"
+  "maxBatchInputs" | "dtype" | "localTextEncoding" | "promptScaffold" | "retrievalTaskType" | "takesInputType" | "inputTypes"
 >;
 
 /** The rerank block a record projects to. */

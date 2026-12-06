@@ -1,11 +1,12 @@
 ---
 kind: bug
-status: open
+status: doing
 updated: 2026-12-06
 priority: P1
 challenge: B
 scores: 2,1,2,1,0
 area: inference
+lane: wt/agent-ac008ee5712f764d7
 plan: model-facts
 ---
 
@@ -13,7 +14,7 @@ plan: model-facts
 
 ## What
 
-At the default dashboard sliders a plain id and a `:metered` id answer 200 with `finish_reason: "stop"`, zero usage and an assistant message that is LiteRouter's setup notice. Refuse that answer on the LiteRouter row as a refusal that shows LiteRouter's own words and the `:full-context` hint. Detect it from the structured signature (a 200 with a non-empty reply and zero usage), not from the reply text, and report back to the orchestrator if that signature proves too loose on other rows.
+LiteRouter answers plain and `:metered` ids, at the dashboard's default memory sliders, with its own fixed notice ("Chat memory setup required for this model…") as a 200 reply, and the app stored it as the character's message. Live probes found no structured field, header, status or usage difference on a stream (`docs/law/literouter-api-surface.md`, Probe rows). Owner ruling (deja:61275a0a-0c69-4e70-a7df-96caa953232b, "Match the vendor notice"): treat LiteRouter's fixed notice text as a vendor error signature on LiteRouter routes only, matched as an exact prefix with its fixed second line, and refuse the turn with LiteRouter's own words. This is not parsing model prose.
 
 ## Why
 

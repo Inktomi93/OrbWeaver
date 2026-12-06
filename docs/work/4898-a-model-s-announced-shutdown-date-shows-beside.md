@@ -1,11 +1,12 @@
 ---
 kind: work
-status: open
+status: doing
 updated: 2026-12-06
 priority: P2
 challenge: B
 scores: 3,1,1,2,1
 area: inference
+lane: wt/agent-ad153cda0ec33e682
 plan: model-facts
 ---
 
