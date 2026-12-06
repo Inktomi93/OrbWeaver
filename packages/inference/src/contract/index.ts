@@ -47,6 +47,7 @@ export {
   mediaKindOf,
   mediaPart,
   mediaUrlOf,
+  providerItemPart,
   reasoningPart,
   replayCensusOf,
   textPart,

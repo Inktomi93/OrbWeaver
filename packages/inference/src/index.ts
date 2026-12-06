@@ -82,6 +82,7 @@ export {
   mediaPart,
   ProviderError,
   postureOfTask,
+  providerItemPart,
   reasoningPart,
   StructuredOutputError,
   statedOnConnection,

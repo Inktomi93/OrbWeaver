@@ -11,7 +11,7 @@ import type { ResponseCacheControl, UserIntent } from "@orb/contracts/preset";
 import type { ExtractionRefs } from "@orb/contracts/rpg";
 import { buildToolRoundWireTools, rpgGameConfigSchema, withStateToolExamples } from "@orb/contracts/rpg";
 import type { ChatHistoryMessage, ChatRequest, ChatResult, ChatTool } from "@orb/inference";
-import { ProviderError, reasoningPart, toolCallPart } from "@orb/inference";
+import { ProviderError, providerItemPart, reasoningPart, toolCallPart } from "@orb/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import type { UserId } from "@orb/kit/ids";
 import type { JsonValue } from "@orb/kit/json";
@@ -29,6 +29,7 @@ import {
   thinkingBlock,
   toolUseBlock,
   warningCodes,
+  webSearchBlocks,
 } from "@orb/testkit/node/helpers";
 import { vi } from "vitest";
 import { z } from "zod";
@@ -688,4 +689,48 @@ test("a direct turn sends the temperature and top_k the user set on a model the 
   expect(refused.sent.body["temperature"]).toBeUndefined();
   expect(refused.sent.body["top_k"]).toBeUndefined();
   expect(warningCodes(refused.turn.events)).toContain(WARNING_CODE.samplingKnobDropped);
+});
+
+test("a web search the provider ran stays out of the calls we run, and the next turn sends its call and result back verbatim ahead of the prose", async () => {
+  const model = "claude-opus-5";
+  const page = {
+    type: "web_search_result",
+    url: "https://weather.example/paris",
+    title: "Paris weather",
+    ["encrypted_content"]: "SEALED-PAGE",
+    ["page_age"]: null,
+  } as const;
+  const first = await drive({
+    model,
+    reply: (name) => [
+      messageStart(name),
+      ...webSearchBlocks(0, { id: "srvtoolu_1", inputJson: '{"query":"Paris weather"}', results: [page] }),
+      ...textBlock(2, "18C and clear."),
+      ...messageEnd({ stopReason: "end_turn" }),
+    ],
+  });
+  expect(first.turn.toolCalls).toBeUndefined();
+  expect(first.turn.reply).toBe("18C and clear.");
+  const items = present(first.turn.providerItems);
+  expect(items).toMatchObject([
+    { type: "tool-call", toolCallId: "srvtoolu_1", toolName: "web_search", input: '{"query":"Paris weather"}' },
+    // The SDK's own rendering of the result block, which its converter maps back on the next turn.
+    { type: "tool-result", toolCallId: "srvtoolu_1", toolName: "web_search", isError: false, result: [{ url: page.url, encryptedContent: "SEALED-PAGE" }] },
+  ]);
+
+  const second = await drive({
+    model,
+    reply: (name) => textReply(name, "Rain tomorrow."),
+    history: [
+      ASK,
+      { role: "assistant", content: [...items.map(providerItemPart), { type: "text", text: "18C and clear." }] },
+      { role: "user", content: [{ type: "text", text: "And tomorrow?" }] },
+    ],
+  });
+  expect(assistantContent(second.sent)).toEqual([
+    expect.objectContaining({ type: "server_tool_use", id: "srvtoolu_1", name: "web_search", input: { query: "Paris weather" } }),
+    expect.objectContaining({ type: "web_search_tool_result", ["tool_use_id"]: "srvtoolu_1", content: [page] }),
+    expect.objectContaining({ type: "text", text: "18C and clear." }),
+  ]);
+  expect(second.turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.requestFieldDropped)).toEqual([]);
 });

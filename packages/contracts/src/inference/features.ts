@@ -225,6 +225,13 @@ export const TOOL_CARRIAGES = ["array", "mcp-server", "none"] as const;
 export const REASONING_ITEM_REPLAYS = ["none", "encrypted-content"] as const;
 export type ReasoningItemReplay = (typeof REASONING_ITEM_REPLAYS)[number];
 
+/** How a route takes back the items of a tool the provider ran itself (a server tool's call and its result):
+ *  `verbatim` = the SDK converts the stored call and result back into the protocol's own blocks (Messages
+ *  `server_tool_use` and its result, Gemini `executableCode` and server tool calls); `none` = no item rides back,
+ *  and a stored one is dropped with a warning. */
+export const PROVIDER_ITEM_REPLAYS = ["none", "verbatim"] as const;
+export type ProviderItemReplay = (typeof PROVIDER_ITEM_REPLAYS)[number];
+
 /** The vocabulary an image request is spelled in: `openai` = the OpenAI images and chat-modalities bodies; `openrouter`
  *  = OpenRouter's own spelling of both. */
 export const IMAGE_SPELLINGS = ["openai", "openrouter"] as const;
@@ -490,6 +497,8 @@ export const apiFeaturesSchema = z
     toolCarriage: z.enum(TOOL_CARRIAGES).optional(),
     /** How a prior turn's reasoning items ride back ({@link REASONING_ITEM_REPLAYS}). */
     reasoningItemReplay: z.enum(REASONING_ITEM_REPLAYS).optional(),
+    /** How a prior turn's provider-executed tool items ride back ({@link PROVIDER_ITEM_REPLAYS}). */
+    providerItemReplay: z.enum(PROVIDER_ITEM_REPLAYS).optional(),
     /** The SDK grows the output cap by a manual thinking budget itself, so the funnel must not add it too. */
     thinkingBudgetAddsToCap: z.boolean().optional(),
     /** The body must state an output cap, and the route's stated ceiling is sent when the intent states none. */
@@ -570,6 +579,7 @@ const DEFAULTED_ROUTE_FEATURES = [
   "structuredCarrier",
   "toolCarriage",
   "reasoningItemReplay",
+  "providerItemReplay",
   "thinkingBudgetAddsToCap",
   "outputCapRequired",
   "mergesExtras",
@@ -628,6 +638,9 @@ const OPENAI_SHAPED_DEFAULTS = {
   toolCarriage: "array",
   // The servers that speak these protocols differ: only a vendor that encrypts its items states `encrypted-content`.
   reasoningItemReplay: "none",
+  // A Responses input with nothing stored on the vendor's side has no way to name a server tool's item, and a
+  // Chat Completions body has no slot for one.
+  providerItemReplay: "none",
   thinkingBudgetAddsToCap: WIRE_ADDS_THINKING_BUDGET["openai-compat"],
   outputCapRequired: WIRE_REQUIRES_OUTPUT_CAP["openai-compat"],
   mergesExtras: true,
@@ -660,6 +673,7 @@ const ANTHROPIC_SHAPED_DEFAULTS = {
   reasoningChannel: "anthropic-thinking",
   samplerCarriage: "options-with-top-k",
   parallelToolControl: "field",
+  providerItemReplay: "verbatim",
   forcedToolRefusedByManualThinking: true,
   forcedToolNeedsReasoningOff: false,
   nativeFormatRefusedByPrefill: true,
@@ -687,6 +701,7 @@ export const PROTOCOL_DEFAULT_FEATURES: { readonly [A in ChatApi]: RouteFeatureD
     reasoningChannel: "google-thinking-config",
     samplerCarriage: "options-with-top-k",
     parallelToolControl: "parallel-only",
+    providerItemReplay: "verbatim",
     thinkingBudgetAddsToCap: WIRE_ADDS_THINKING_BUDGET["google-generative-ai"],
     outputCapRequired: WIRE_REQUIRES_OUTPUT_CAP["google-generative-ai"],
   },
@@ -700,6 +715,8 @@ export const PROTOCOL_DEFAULT_FEATURES: { readonly [A in ChatApi]: RouteFeatureD
     parallelToolControl: "none",
     structuredCarrier: "validated",
     toolCarriage: "mcp-server",
+    // The SDK owns the prompt, so no stored item is ours to send.
+    providerItemReplay: "none",
     forcedToolRefusedByManualThinking: false,
     forcedToolNeedsReasoningOff: false,
     nativeFormatRefusedByPrefill: false,
@@ -748,6 +765,7 @@ export function foldRouteFeatures(api: ChatApi | null, ...layers: readonly (Endp
     structuredCarrier: statedOr(folded.structuredCarrier, base.structuredCarrier),
     toolCarriage: statedOr(folded.toolCarriage, base.toolCarriage),
     reasoningItemReplay: statedOr(folded.reasoningItemReplay, base.reasoningItemReplay),
+    providerItemReplay: statedOr(folded.providerItemReplay, base.providerItemReplay),
     thinkingBudgetAddsToCap: statedOr(folded.thinkingBudgetAddsToCap, base.thinkingBudgetAddsToCap),
     outputCapRequired: statedOr(folded.outputCapRequired, base.outputCapRequired),
     mergesExtras: statedOr(folded.mergesExtras, base.mergesExtras),

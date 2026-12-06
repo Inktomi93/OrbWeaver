@@ -6,7 +6,7 @@ import type {
   SharedV4ProviderOptions,
   SharedV4Warning,
 } from "@ai-sdk/provider";
-import type { ChatReasoningPart, ChatSource, RequestIds, TextSignature } from "@orb/contracts/chat";
+import type { ChatReasoningPart, ChatSource, ProviderExecutedItem, RequestIds, TextSignature } from "@orb/contracts/chat";
 import type {
   BuddyStepRef,
   CostUsage,
@@ -156,6 +156,8 @@ export interface StreamDrain {
    *  wire-opaque provenance the next leg must replay (§A1). Empty when the wire surfaced no reasoning. */
   readonly reasoningParts: readonly ChatReasoningPart[];
   readonly toolCalls: readonly ToolCallInput[];
+  /** The tools the provider ran inside this turn, calls and results in stream order; empty when it ran none. */
+  readonly providerItems: readonly ProviderExecutedItem[];
   readonly images: readonly GeneratedImage[];
   readonly finish: LanguageModelV4FinishReason;
   readonly usage: LanguageModelV4Usage | undefined;

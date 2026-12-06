@@ -29,6 +29,7 @@ import type {
   ChatSource,
   ContentSignatures,
   MessageView,
+  ProviderExecutedItem,
   ToolCallRecord,
   TurnKind,
 } from "@orb/contracts/chat";
@@ -159,6 +160,9 @@ interface RunTurnPipelineArgs {
    *  Injected (the domain holds no db handle) and LAZY — called only when the resolved rung is
    *  `conversation`, so a turn that carries nothing performs no read. */
   readonly loadReasoningParts: () => Promise<ReadonlyMap<MessageId, readonly ChatReasoningPart[]>>;
+  /** This chat's stored provider-executed tool items, keyed by canon slot id. Read on every turn: whether they ride
+   *  is the route's call, and a route that takes none still has to say what it dropped. */
+  readonly loadProviderItems: () => Promise<ReadonlyMap<MessageId, readonly ProviderExecutedItem[]>>;
   /** This chat's stored reply cues, keyed by canon slot id — the prefix-bound carry's replay source
    *  (`substrate/cue-replay`). LAZY like the carry source: read only when a replay applies. */
   readonly loadCues: () => Promise<ReadonlyMap<MessageId, DeliveredCue>>;
@@ -908,6 +912,7 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
     // The `conversation` rung's source, read ONLY on that rung — the op is injected (the domain holds no
     // db handle) and lazy, so every other turn pays nothing for a feature it did not ask for.
     reasoningByMessage: carryReasoning === "conversation" ? await args.loadReasoningParts() : EMPTY_REASONING_BY_MESSAGE,
+    providerItemsByMessage: await args.loadProviderItems(),
     loadInlineReplyAssetIds: args.loadInlineReplyAssetIds,
     contentSignaturesByMessage: await args.loadContentSignatures?.(),
   };

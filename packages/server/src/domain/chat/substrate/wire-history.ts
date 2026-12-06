@@ -31,13 +31,14 @@
 // row's thinking. The later replies' thinking never reaches the model, and nothing reports it. One message
 // holding every reply's thinking is refused on both OpenRouter endpoints (OR-9, the OpenRouter probe).
 
-import type { ChatReasoningPart, ContentClassPolicy, ContentSignatures, MessageView, ToolCallRecord } from "@orb/contracts/chat";
+import type { ChatReasoningPart, ContentClassPolicy, ContentSignatures, MessageView, ProviderExecutedItem, ToolCallRecord } from "@orb/contracts/chat";
 import { CONTENT_CLASS_POLICY } from "@orb/contracts/chat";
 import type { PassageCounter } from "@orb/contracts/inference";
 import type { AssistantContentPart, ChatHistoryMessage, GeneratedImage, HistoryRow, ToolCallInput, UserContentPart, WireMeta } from "@orb/inference";
 import {
   cacheDepthCovering,
   mediaPart,
+  providerItemPart,
   reasoningPart,
   rowIndexAtCacheDepth,
   textPart,
@@ -473,6 +474,17 @@ function carryReasoningParts(parts: readonly AssistantContentPart[], stored: rea
   return [...stored.map(reasoningPart), ...parts];
 }
 
+/** A prior turn's provider-executed tool items put back on its assistant row, behind its thinking and ahead of its
+ *  prose: the order the provider streamed them. Every route gets them; the turns planner strips them on a route that
+ *  takes none and says so (`planItemReplay` in `packages/inference/src/plan/turns.ts`). Same empty-row rule as
+ *  {@link carryReasoningParts}. */
+function carryProviderItems(parts: readonly AssistantContentPart[], stored: readonly ProviderExecutedItem[] | undefined): readonly AssistantContentPart[] {
+  if (stored === undefined || stored.length === 0 || isEmptyPartList(parts)) {
+    return parts;
+  }
+  return [...stored.map(providerItemPart), ...parts];
+}
+
 /** The wire text a row costs the model — prose, reasoning, and replayed tool payloads.
  *  A resolved image/video part carries a URL or a data payload the token estimator cannot price and the
  *  provider does not charge as prompt text, so it contributes ZERO here; what it replaced (a multi-KB
@@ -575,6 +587,7 @@ function replayToolRows(
     readonly signatures: ContentSignatures | undefined;
     readonly allRecords: readonly ToolCallRecord[];
     readonly carryToolReasoning: boolean;
+    readonly providerParts: readonly AssistantContentPart[];
   },
 ): ChatHistoryMessage[] {
   const { canonical, signatures, shapedContent, source } = options;
@@ -586,7 +599,9 @@ function replayToolRows(
   let consumed = 0;
   for (const batch of groups.values()) {
     const replayed = replayToolBatch(row, batch, { ...options, origin, exact, start: consumed });
-    pushToolCallFrame(output, row, replayed.parts);
+    // The provider ran its tools before the model called ours, so they open the first exchange frame. Read off the
+    // stored items rather than the row's parts: a row with no prose of its own never had them carried.
+    pushToolCallFrame(output, row, output.length === 0 ? afterLeadingReasoning(replayed.parts, options.providerParts) : replayed.parts);
     output.push(...batch.map((record) => toolResultRow(record, { materialized: true })));
     consumed = replayed.end;
   }
@@ -685,6 +700,12 @@ function replayProseBetween(source: ResolvedSpanParts, from: number, to: number,
   return isEmptyPartList(parts) ? [] : parts;
 }
 
+function afterLeadingReasoning(parts: readonly AssistantContentPart[], inserted: readonly AssistantContentPart[]): readonly AssistantContentPart[] {
+  const lead = parts.findIndex((part) => part.type !== "reasoning");
+  const at = lead === -1 ? parts.length : lead;
+  return [...parts.slice(0, at), ...inserted, ...parts.slice(at)];
+}
+
 function pushToolCallFrame(output: ChatHistoryMessage[], row: Parameters<typeof replayToolRows>[0], parts: readonly AssistantContentPart[]): void {
   if (row.role === "assistant") {
     // The stored row's own prose stays counted (SHAPE saw it); the frame materialized here does not.
@@ -742,6 +763,7 @@ function withToolReplay(
     signatures,
     allRecords: stored?.toolCalls ?? [],
     carryToolReasoning: env.carryToolReasoning === true && h.role === "assistant",
+    providerParts: h.role === "assistant" && h.messageId !== undefined ? (env.providerItemsByMessage.get(h.messageId) ?? []).map(providerItemPart) : [],
   });
   const content = replay.map(rowCostText).join("");
 
@@ -798,6 +820,9 @@ export async function buildWireHistory(
      *  engine's in-turn loop and never reaches the persisted history. A map rather than a `MessageView` field
      *  because these blobs are host-side replay material that must not cross to a client. */
     readonly reasoningByMessage: ReadonlyMap<MessageId, readonly ChatReasoningPart[]>;
+    /** Each canon slot's stored provider-executed tool items, keyed by slot id. Host-side replay material, like
+     *  {@link reasoningByMessage}. */
+    readonly providerItemsByMessage: ReadonlyMap<MessageId, readonly ProviderExecutedItem[]>;
     readonly contentSignaturesByMessage?: ReadonlyMap<MessageId, ContentSignatures> | undefined;
     /** §6.7's INLINE-REPLY ORIGIN SET, LAZY — awaited at most ONCE per build, and only when some
      *  assistant-delivered row actually carries an `asset:` span. A history with no model-emitted picture
@@ -847,7 +872,9 @@ export async function buildWireHistory(
       const signedParts =
         h.role === "assistant" && h.messageId !== undefined ? replayTextSignatures(bodyParts, env.contentSignaturesByMessage?.get(h.messageId)) : bodyParts;
       const parts =
-        h.role === "assistant" && h.messageId !== undefined ? carryReasoningParts(signedParts, env.reasoningByMessage.get(h.messageId)) : signedParts;
+        h.role === "assistant" && h.messageId !== undefined
+          ? carryReasoningParts(carryProviderItems(signedParts, env.providerItemsByMessage.get(h.messageId)), env.reasoningByMessage.get(h.messageId))
+          : signedParts;
       const facts: RowFacts = {
         ...(h.name === undefined ? {} : { name: h.name }),
         ...(h.turnScoped === true ? { wireMeta: TURN_SCOPED } : {}),

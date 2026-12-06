@@ -21,7 +21,16 @@ import type {
   LanguageModelV4ToolResultPart,
   SharedV4ProviderOptions,
 } from "@ai-sdk/provider";
-import type { ChatReasoningPart, ChatSource, ReasoningPartMeta, RequestIds, TextSignature, ToolCallId, VariantProviderMetadata } from "@orb/contracts/chat";
+import type {
+  ChatReasoningPart,
+  ChatSource,
+  ProviderExecutedItem,
+  ReasoningPartMeta,
+  RequestIds,
+  TextSignature,
+  ToolCallId,
+  VariantProviderMetadata,
+} from "@orb/contracts/chat";
 import type {
   AttachmentQuality,
   BUDDY_TASK,
@@ -205,12 +214,37 @@ export function responsesReasoningItemOf(part: { readonly type: string; readonly
 export interface ReplayCensus {
   /** Distinct Responses reasoning items that came back encrypted. */
   readonly encryptedReasoning: number;
+  /** Calls and results of tools the provider ran itself, as {@link isProviderExecutedPart} reads them. */
+  readonly providerExecuted: number;
+}
+
+/** A stored call or result of a tool the provider ran itself as the part the SDK converts back into the protocol's own
+ *  block. The vendor's metadata rides back as the part's options, byte for byte. */
+export function providerItemPart(item: ProviderExecutedItem): LanguageModelV4ToolCallPart | LanguageModelV4ToolResultPart {
+  const options = item.providerMetadata === undefined ? {} : { providerOptions: item.providerMetadata };
+  if (item.type === "tool-call") {
+    return { type: "tool-call", toolCallId: item.toolCallId, toolName: item.toolName, input: toolInput(item.input), providerExecuted: true, ...options };
+  }
+  return {
+    type: "tool-result",
+    toolCallId: item.toolCallId,
+    toolName: item.toolName,
+    output: item.isError ? { type: "error-json", value: item.result } : { type: "json", value: item.result },
+    ...options,
+  };
+}
+
+/** Whether an assistant part is a provider-executed call or its result: an assistant row holds a result only for a
+ *  tool the provider ran, since ours ride their own `tool` row. */
+export function isProviderExecutedPart(part: AssistantContentPart): boolean {
+  return (part.type === "tool-call" && part.providerExecuted === true) || part.type === "tool-result";
 }
 
 /** The provider-owned items a delivered history carries, for the turns planner. */
 export function replayCensusOf(history: readonly ChatHistoryMessage[]): ReplayCensus {
-  const items = new Set(history.flatMap((row) => (row.role === "assistant" ? row.content.flatMap((part) => responsesReasoningItemOf(part) ?? []) : [])));
-  return { encryptedReasoning: items.size };
+  const assistant = history.flatMap((row) => (row.role === "assistant" ? row.content : []));
+  const items = new Set(assistant.flatMap((part) => responsesReasoningItemOf(part) ?? []));
+  return { encryptedReasoning: items.size, providerExecuted: assistant.filter(isProviderExecutedPart).length };
 }
 
 /** The transport provenance a call needs back on the next round — Gemini's thought signature, OpenRouter's reasoning
@@ -596,6 +630,8 @@ export interface ChatResult {
    *  `reasoning`, which is the rendered prose: these are what a tool loop must hand back. Absent on the
    *  wires that surface no per-part provenance. */
   readonly reasoningParts?: readonly ChatReasoningPart[] | undefined;
+  /** The tools the provider ran inside this turn, kept verbatim for a later turn's replay. Absent when it ran none. */
+  readonly providerItems?: readonly ProviderExecutedItem[] | undefined;
   /** True when the model reasoned but the trace was withheld — a REAL redacted block, never inferred from
    *  "no text but some reasoning tokens" (that shape is also an adaptive model with display off). */
   readonly reasoningRedacted: boolean;

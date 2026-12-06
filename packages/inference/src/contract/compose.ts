@@ -202,6 +202,9 @@ export interface ItemReplayPlan {
   /** The history's encrypted reasoning items ride back; `false` strips them from the prompt, and the planner's
    *  warning names the drop. */
   readonly encryptedReasoning: boolean;
+  /** The history's provider-executed tool calls and results ride back verbatim; `false` strips them, and the
+   *  planner's warning names the drop. */
+  readonly providerItems: boolean;
 }
 
 /** What the OpenAI-shaped body is told by the planned turn. A non-chat call (an embed, an image, a diagnostic) states

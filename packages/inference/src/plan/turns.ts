@@ -186,29 +186,47 @@ export function agentSdkTurn(connection: Pick<Resolved, "model">, ask: TurnsAsk)
 /** The history field an encrypted reasoning drop names, in the `history.<field>` form of the request witness. */
 const ENCRYPTED_REASONING_FIELD = "history.encryptedReasoning";
 
-/** The provider-owned items a turn sends back and asks for, from the route's `reasoningItemReplay`. A route that takes no
- *  encrypted item drops the history's with one `request_field_dropped` warning naming the route and the count; the
- *  item's prose still rides where the route's converter carries reasoning text. The vendor is asked to encrypt this
- *  turn's items only on a route that takes them back and a turn that reasons. */
+/** The history field a provider-executed item drop names. */
+const PROVIDER_EXECUTED_FIELD = "history.providerExecuted";
+
+function replayDrop(route: Resolved["route"], field: string, detail: string): ResolvedWarning {
+  return { code: WARNING_CODE.requestFieldDropped, field, route, message: `${describeRoute(route)}: ${field} was not sent: ${detail}` };
+}
+
+/** The provider-owned items a turn sends back and asks for, from the route's `reasoningItemReplay` and
+ *  `providerItemReplay`. A route that takes none of a kind drops the history's with one `request_field_dropped` warning
+ *  naming the route and the count; an encrypted item's prose still rides where the route's converter carries reasoning
+ *  text. The vendor is asked to encrypt this turn's items only on a route that takes them back and a turn that
+ *  reasons. */
 export function planItemReplay(
   connection: Pick<Resolved, "route" | "features">,
   census: ReplayCensus,
   reasoningOn: boolean,
 ): { readonly plan: ItemReplayPlan; readonly warnings: readonly ResolvedWarning[] } {
   const encrypted = connection.features.reasoningItemReplay === "encrypted-content";
+  const verbatim = connection.features.providerItemReplay === "verbatim";
   const { route } = connection;
-  const warnings: ResolvedWarning[] =
-    encrypted || census.encryptedReasoning === 0
+  const warnings: ResolvedWarning[] = [
+    ...(encrypted || census.encryptedReasoning === 0
       ? []
       : [
-          {
-            code: WARNING_CODE.requestFieldDropped,
-            field: ENCRYPTED_REASONING_FIELD,
+          replayDrop(
             route,
-            message: `${describeRoute(route)}: ${ENCRYPTED_REASONING_FIELD} was not sent: ${census.encryptedReasoning} encrypted reasoning item(s) from an earlier turn, and this route takes none back (reasoningItemReplay "none")`,
-          },
-        ];
-  return { plan: { requestEncryptedReasoning: encrypted && reasoningOn, encryptedReasoning: encrypted }, warnings };
+            ENCRYPTED_REASONING_FIELD,
+            `${census.encryptedReasoning} encrypted reasoning item(s) from an earlier turn, and this route takes none back (reasoningItemReplay "none")`,
+          ),
+        ]),
+    ...(verbatim || census.providerExecuted === 0
+      ? []
+      : [
+          replayDrop(
+            route,
+            PROVIDER_EXECUTED_FIELD,
+            `${census.providerExecuted} call(s) and result(s) of tools the provider ran in an earlier turn, and this route takes none back (providerItemReplay "none")`,
+          ),
+        ]),
+  ];
+  return { plan: { requestEncryptedReasoning: encrypted && reasoningOn, encryptedReasoning: encrypted, providerItems: verbatim }, warnings };
 }
 
 /** The turn candidates of one turn on this route, or every reason the route carries none. */

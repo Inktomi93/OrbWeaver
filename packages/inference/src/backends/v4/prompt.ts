@@ -17,7 +17,7 @@
 import type { JSONObject, LanguageModelV4Message, LanguageModelV4Prompt, LanguageModelV4ReasoningPart, SharedV4ProviderOptions } from "@ai-sdk/provider";
 import type { ChatHistoryMessage, HistoryRow, OutboundMedia } from "#contract";
 import { historyRowText, mediaKindOf, mediaUrlOf } from "#contract";
-import { responsesReasoningItemOf } from "#src/contract/chat.ts";
+import { isProviderExecutedPart, responsesReasoningItemOf } from "#src/contract/chat.ts";
 import type { ItemReplayPlan } from "#src/contract/compose.ts";
 import { assertNever } from "#src/contract/errors.ts";
 import type { BuildPromptArgs, WirePlan } from "#src/contract/v4.ts";
@@ -226,22 +226,26 @@ function withoutOpenAiOptions(part: LanguageModelV4ReasoningPart): LanguageModel
   return { ...part, providerOptions: { ...part.providerOptions, [PROVIDER_OPTIONS_KEY.openai]: openai } };
 }
 
+type AssistantPromptPart = Extract<LanguageModelV4Prompt[number], { readonly role: "assistant" }>["content"][number];
+
+// One assistant part as the item replay leaves it: gone, stripped of its Responses item, or as it was.
+function replayedPart(part: AssistantPromptPart, plan: ItemReplayPlan): readonly AssistantPromptPart[] {
+  if (!plan.providerItems && isProviderExecutedPart(part)) {
+    return [];
+  }
+  return !plan.encryptedReasoning && part.type === "reasoning" && responsesReasoningItemOf(part) !== undefined ? [withoutOpenAiOptions(part)] : [part];
+}
+
 /** The prompt with what the turns planner's item replay drops taken out (`plan/turns.ts` `planItemReplay`): a route
- *  that takes no encrypted reasoning item gets each replayed reasoning part without its Responses item. Returns a NEW
- *  prompt; rows and indices are unchanged. */
+ *  that takes no encrypted reasoning item gets each replayed reasoning part without its Responses item, and a route
+ *  that takes no provider-executed item loses those calls and results. Returns a NEW prompt; rows and indices are
+ *  unchanged, since a stored item rides only on a row that holds something else. */
 function withItemReplay(prompt: LanguageModelV4Prompt, plan: ItemReplayPlan): LanguageModelV4Prompt {
-  if (plan.encryptedReasoning) {
+  if (plan.encryptedReasoning && plan.providerItems) {
     return prompt;
   }
   return prompt.map((message) =>
-    message.role !== "assistant"
-      ? message
-      : {
-          ...message,
-          content: message.content.map((part) =>
-            part.type === "reasoning" && responsesReasoningItemOf(part) !== undefined ? withoutOpenAiOptions(part) : part,
-          ),
-        },
+    message.role !== "assistant" ? message : { ...message, content: message.content.flatMap((part) => replayedPart(part, plan)) },
   );
 }
 

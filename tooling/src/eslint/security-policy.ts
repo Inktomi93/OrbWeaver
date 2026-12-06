@@ -434,6 +434,7 @@ const ROLE_DATA_EXPORTS = [
       "loadRecordedSystemTokens",
       "loadCanonContentSignatures",
       "loadCanonReasoningParts",
+      "loadCanonProviderItems",
       "loadCanonCues",
       "loadMessageView",
       "readRetainedCanonContributions",

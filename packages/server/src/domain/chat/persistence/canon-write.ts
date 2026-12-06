@@ -17,6 +17,7 @@ import type {
   MacroFreezeRecord,
   MessageAssetOrigin,
   MessageView,
+  ProviderExecutedItem,
   RequestIds,
   RoomClaim,
   TokenProvenance,
@@ -100,6 +101,8 @@ interface CanonVariantInput {
    *  the assembly re-materializes onto the assistant row (`carryReasoning`, §8.8). Absent/[] ⇒ NULL: a turn
    *  whose reasoning carried no provenance has nothing replayable (the converters refuse an unsigned block). */
   readonly reasoningParts?: readonly ChatReasoningPart[] | null | undefined;
+  /** The tools the provider ran itself (`provider_items`). Absent/[] ⇒ NULL. */
+  readonly providerItems?: readonly ProviderExecutedItem[] | null | undefined;
   /** The cue SHAPE delivered ahead of this generation and its role (`message_variants.cue` + `cue_role`, one value
    *  so the pair is written together); absent ⇒ both NULL. Written at insert only: a continue extends the reply
    *  the same cue preceded. */
@@ -318,6 +321,24 @@ function reasoningPartsColumn(parts: readonly ChatReasoningPart[] | null | undef
   return parts === null || parts === undefined || parts.length === 0 ? null : parts;
 }
 
+function providerItemsColumn(items: readonly ProviderExecutedItem[] | null | undefined): readonly ProviderExecutedItem[] | null {
+  return items === null || items === undefined || items.length === 0 ? null : items;
+}
+
+/** A continuation's provider items go AFTER the base's: the stored reply is both generations joined, and the base's
+ *  prose still rests on the results its own tools returned. A continuation that ran none leaves the column as is. */
+function continuedProviderItems(items: readonly ProviderExecutedItem[] | null | undefined): SQL | undefined {
+  const added = providerItemsColumn(items);
+  if (added === null) {
+    return undefined;
+  }
+  return sql`(select json_group_array(json(value)) from (
+    select value from json_each(coalesce(${messageVariants.providerItems}, '[]'))
+    union all
+    select value from json_each(${JSON.stringify(added)})
+  ))`;
+}
+
 /** Map a variant payload → the `message_variants` insert columns. */
 function variantColumns(args: {
   readonly variantId: MessageVariantId;
@@ -340,6 +361,7 @@ function variantColumns(args: {
     reasoningTokens: args.variant.reasoningTokens ?? null,
     costDetails: args.variant.costDetails ?? null,
     reasoningParts: reasoningPartsColumn(args.variant.reasoningParts),
+    providerItems: providerItemsColumn(args.variant.providerItems),
     cue: args.variant.cue?.text ?? null,
     cueRole: args.variant.cue?.role ?? null,
     params: args.variant.params ?? null,
@@ -609,6 +631,7 @@ export function continueVariantStatements(
           // The continuation's own reasoning blocks replace the base's: only the LAST generation's signed blocks
           // are replayable on the next leg (the rendered `reasoning` text, by contrast, is COMBINED above).
           reasoningParts: reasoningPartsColumn(params.variant.reasoningParts),
+          providerItems: continuedProviderItems(params.variant.providerItems),
           params: params.variant.params ?? null,
           promptSnapshot: params.variant.promptSnapshot ?? null,
           // A continue re-runs assembly, so its op-log replaces this variant's delta.

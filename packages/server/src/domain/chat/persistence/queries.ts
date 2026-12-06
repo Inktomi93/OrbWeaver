@@ -21,6 +21,7 @@ import type {
   HistoryFloorSeq,
   JoinHistoryVisibility,
   MessageView,
+  ProviderExecutedItem,
   StandaloneVariableDelta,
   ToolCallRecord,
   TurnOrigin,
@@ -37,6 +38,7 @@ import {
   NO_HANDOFF_OFFER,
   NO_HISTORY_FLOOR,
   parseVariantMetadata,
+  providerExecutedItemSchema,
   requestIdsSchema,
   sentPromptSchema,
   standaloneVariableDeltasSchema,
@@ -61,7 +63,7 @@ import type { VarOp } from "@orb/kit/macro";
 import { PARTICIPANT_ROLES } from "@orb/kit/message-author";
 import type { MessageRole } from "@orb/kit/message-role";
 import type { SQL } from "drizzle-orm";
-import { and, asc, count, desc, eq, exists, gt, gte, inArray, isNull, lt, lte, max, min, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, exists, gt, gte, inArray, isNotNull, isNull, lt, lte, max, min, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { captureParticipantRole } from "#primitives/role-data";
 import type { ContinueSnapshot } from "../contract/continuation.ts";
@@ -183,6 +185,7 @@ const messageViewSelection = {
 
 const toolCallsSchema = toolCallRecordSchema.array();
 const reasoningPartsSchema = chatReasoningPartSchema.array();
+const providerItemsSchema = providerExecutedItemSchema.array();
 
 function activeToolCalls(raw: readonly ToolCallRecord[] | null, metadata: VariantMetadata, content: string): readonly ToolCallRecord[] {
   const snapshot = metadata.continuationTools;
@@ -783,6 +786,26 @@ export async function loadCanonReasoningParts(db: Db, chatId: ChatId): Promise<R
   const out = new Map<MessageId, readonly ChatReasoningPart[]>();
   for (const row of rows) {
     const parsed = reasoningPartsSchema.safeParse(row.reasoningParts);
+    if (parsed.success && parsed.data.length > 0) {
+      out.set(row.messageId, parsed.data);
+    }
+  }
+  return out;
+}
+
+/** Every canon slot's stored provider-executed tool items (`message_variants.provider_items` on the selected
+ *  variant), keyed by slot id: host-side replay material like {@link loadCanonReasoningParts}, never a `MessageView`
+ *  field. A malformed blob reads as none. */
+export async function loadCanonProviderItems(db: Db, chatId: ChatId): Promise<ReadonlyMap<MessageId, readonly ProviderExecutedItem[]>> {
+  const rows = await db
+    .select({ messageId: messages.id, providerItems: messageVariants.providerItems })
+    .from(messages)
+    .innerJoin(messageVariants, eq(messageVariants.id, messages.selectedVariantId))
+    .where(and(eq(messages.chatId, chatId), isNotNull(messageVariants.providerItems)));
+  // query-local regrouping of the variant rows this query just returned. Ends if it outlives the call.
+  const out = new Map<MessageId, readonly ProviderExecutedItem[]>();
+  for (const row of rows) {
+    const parsed = providerItemsSchema.safeParse(row.providerItems);
     if (parsed.success && parsed.data.length > 0) {
       out.set(row.messageId, parsed.data);
     }

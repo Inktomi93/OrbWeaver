@@ -3,13 +3,13 @@
 // off-catalog model id (closed by the shapeBody injection — a red without it), the structured plan's
 // strict flag beating the SDK's default-on strictness, and the raw-reasoning dialect rewrite.
 // @subject packages/inference/src/backends/openai-compat/responses.ts
-import { responsesItemIdSchema } from "@orb/contracts/chat";
+import { mintToolCallId, responsesItemIdSchema } from "@orb/contracts/chat";
 import type { ProviderId } from "@orb/contracts/inference";
 import { providerIdSchema, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatEvent, ChatHistoryMessage, ChatResult, ChatTool } from "@orb/inference";
-import { ProviderError, reasoningPart } from "@orb/inference";
+import { ProviderError, providerItemPart, reasoningPart } from "@orb/inference";
 import type { JsonObject } from "@orb/kit/json";
 import { jsonObjectSchema, jsonValueSchema } from "@orb/kit/json";
 import { projectJsonSchema } from "@orb/kit/json-schema";
@@ -625,6 +625,36 @@ test("a later turn sends the encrypted item back on an encrypting route, and a r
   expect(dropped(refused.events)).toMatchObject([
     { route: { provider: "deepseek", api: "responses" }, message: expect.stringContaining("1 encrypted reasoning item") },
   ]);
+});
+
+test("a route that takes no provider-executed item drops a stored web search's call and result by name, and the prose still rides", async () => {
+  const search = mintToolCallId("srvtoolu_1");
+  const history: ChatHistoryMessage[] = [
+    USER_LINE,
+    {
+      role: "assistant",
+      content: [
+        providerItemPart({ type: "tool-call", toolCallId: search, toolName: "web_search", input: '{"query":"oaths"}' }),
+        providerItemPart({
+          type: "tool-result",
+          toolCallId: search,
+          toolName: "web_search",
+          result: [{ url: "https://oaths.example", ["encrypted_content"]: "SEALED-PAGE" }],
+          isError: false,
+        }),
+        { type: "text", text: "Aye." },
+      ],
+    },
+    { role: "user", content: [{ type: "text", text: "And now?" }] },
+  ];
+  const { body, events } = await send({ providerId: OPENAI, model: OFF_CATALOG_MODEL }, { history });
+  const input = JSON.stringify(body["input"]);
+  expect(input).not.toContain("SEALED-PAGE");
+  expect(input).not.toContain("srvtoolu_1");
+  expect(input).toContain("Aye.");
+  expect(
+    events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.requestFieldDropped && event.field === "history.providerExecuted"),
+  ).toMatchObject([{ route: { provider: "openai", api: "responses" }, message: expect.stringContaining("2 call(s) and result(s)") }]);
 });
 
 test("a Responses turn keeps the request id its response header named, and no header outside the closed list", async () => {

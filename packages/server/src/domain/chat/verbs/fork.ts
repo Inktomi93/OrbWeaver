@@ -217,6 +217,9 @@ function forkVariantValues(args: {
     // the turn's user-macro draw record over host-authored pools. None of the three has ANY member-gated
     // reader, so a member-turned-host forker reading them through the fork's own inspector is the leak.
     promptSnapshot: hostPlane(variant.promptSnapshot),
+    // A provider tool's call and result carry the model's own query and what came back, prompt material like the
+    // snapshot: a member-turned-host forker gets none of them.
+    providerItems: hostPlane(variant.providerItems),
     // The delivered cue is prompt material, the same bytes the snapshot carries.
     cue: hostPlane(variant.cue),
     cueRole: hostPlane(variant.cueRole),

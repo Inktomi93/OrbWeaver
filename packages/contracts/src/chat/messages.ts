@@ -358,6 +358,59 @@ export const toolCallIdSchema = z.string().pipe(z.custom<ToolCallId>());
 /** The one mint of a call handle the host itself composes, for a call no provider named. */
 export const mintToolCallId = (handle: string): ToolCallId => toolCallIdSchema.parse(handle);
 
+/** The vendor's per-part metadata bag, keyed by the SDK's provider key, kept as the stream gave it. */
+export type ProviderItemMetadata = Readonly<Record<string, Readonly<Record<string, JsonValue>>>>;
+
+/** One half of a tool the PROVIDER ran inside its own turn (a server tool: web search, code execution), stored
+ *  with the variant so a later turn sends it back verbatim. Never ours to run: the stream fold keeps these apart
+ *  from `ChatResult.toolCalls`. `input` is the call's JSON text as the stream gave it; `result` is the provider's
+ *  output value, never interpreted here.
+ *
+ *  @remarks Host-side replay material like {@link ChatReasoningPart}, so it is not on `MessageView`. Stored in
+ *  `message_variants.provider_items` and read back through {@link providerExecutedItemSchema}. */
+export type ProviderExecutedItem =
+  | {
+      readonly type: "tool-call";
+      readonly toolCallId: ToolCallId;
+      readonly toolName: string;
+      readonly input: string;
+      readonly providerMetadata?: ProviderItemMetadata | undefined;
+    }
+  | {
+      readonly type: "tool-result";
+      readonly toolCallId: ToolCallId;
+      readonly toolName: string;
+      readonly result: JsonValue;
+      readonly isError: boolean;
+      readonly providerMetadata?: ProviderItemMetadata | undefined;
+    };
+
+const providerItemMetadataSchema = z.record(z.string(), z.record(z.string(), jsonValueSchema));
+
+// Strip mode: also reads stored rows.
+/** The parse-on-read seam for `message_variants.provider_items`. */
+export const providerExecutedItemSchema = z.discriminatedUnion("type", [
+  z
+    .object({
+      type: z.literal("tool-call"),
+      toolCallId: toolCallIdSchema,
+      toolName: z.string(),
+      input: z.string(),
+      providerMetadata: providerItemMetadataSchema.optional(),
+    })
+    .strip(),
+  z
+    .object({
+      type: z.literal("tool-result"),
+      toolCallId: toolCallIdSchema,
+      toolName: z.string(),
+      result: jsonValueSchema,
+      isError: z.boolean(),
+      providerMetadata: providerItemMetadataSchema.optional(),
+    })
+    .strip(),
+]) satisfies z.ZodType<ProviderExecutedItem>;
+
 const contentSignatureSnapshotSchema = z
   .object({
     content: z.string().optional(),

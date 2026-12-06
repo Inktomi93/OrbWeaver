@@ -24,6 +24,7 @@ import {
   PARALLEL_TOOL_CONTROLS,
   PREFILL_MODES,
   PREFILL_WITH_TOOLS,
+  PROVIDER_ITEM_REPLAYS,
   REASONING_BUDGET_FIELDS,
   REASONING_CHANNELS,
   REASONING_ITEM_REPLAYS,
@@ -310,6 +311,9 @@ export const ENDPOINT_FEATURE_LEAVES_BY_FIELD: Record<keyof Required<EndpointFea
   toolCarriage: [{ keys: ["toolCarriage"], name: "how tools ride", edit: { kind: "enum", options: TOOL_CARRIAGES }, unset: NOT_SET }],
   reasoningItemReplay: [
     { keys: ["reasoningItemReplay"], name: "reasoning items sent back", edit: { kind: "enum", options: REASONING_ITEM_REPLAYS }, unset: NOT_SET },
+  ],
+  providerItemReplay: [
+    { keys: ["providerItemReplay"], name: "provider tool results sent back", edit: { kind: "enum", options: PROVIDER_ITEM_REPLAYS }, unset: NOT_SET },
   ],
   thinkingBudgetAddsToCap: [{ keys: ["thinkingBudgetAddsToCap"], name: "thinking budget adds to the output cap", edit: { kind: "boolean" }, unset: NOT_SET }],
   outputCapRequired: [{ keys: ["outputCapRequired"], name: "output cap required", edit: { kind: "boolean" }, unset: NOT_SET }],

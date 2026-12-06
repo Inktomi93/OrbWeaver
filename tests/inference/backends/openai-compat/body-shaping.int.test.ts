@@ -14,7 +14,7 @@ import {
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatEvent, ChatHistoryMessage } from "@orb/inference";
-import { mediaPart, reasoningPart, toolCallPart } from "@orb/inference";
+import { mediaPart, providerItemPart, reasoningPart, toolCallPart } from "@orb/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import type { JsonObject } from "@orb/kit/json";
 import { jsonObjectSchema } from "@orb/kit/json";
@@ -1104,4 +1104,29 @@ test("a structured tool is stamped strict only on a route that states strict too
   const strict = await send({ capability, declaredFeatures: { structuredMode: "strict-compatible", strictJson: "default-on" } }, { responseFormat: format });
   expect(strict.url).toContain("/v1/chat/completions");
   expect(wireTool(strict.body, 0)).toMatchObject({ strict: true });
+});
+
+test("a chat-completions body carries no stored provider tool call or result, names the drop, and keeps the reply's prose", async () => {
+  const search = toolCallIdSchema.parse("srvtoolu_1");
+  const reply: ChatHistoryMessage = {
+    role: "assistant",
+    content: [
+      providerItemPart({ type: "tool-call", toolCallId: search, toolName: "web_search", input: '{"query":"oaths"}' }),
+      providerItemPart({ type: "tool-result", toolCallId: search, toolName: "web_search", result: [{ encryptedContent: "SEALED-PAGE" }], isError: false }),
+      { type: "text", text: "Aye." },
+    ],
+  };
+  const dropped = (events: readonly ChatEvent[]): readonly ChatEvent[] =>
+    events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.requestFieldDropped && event.field === "history.providerExecuted");
+
+  const sent = await send({}, { history: [USER_LINE, reply, USER_LINE] });
+  const body = JSON.stringify(sent.body["messages"]);
+  expect(body).not.toContain("srvtoolu_1");
+  expect(body).not.toContain("SEALED-PAGE");
+  expect(wireRows(sent.body)).toMatchObject([{ role: "system" }, { role: "user" }, { role: "assistant", content: "Aye." }, { role: "user" }]);
+  expect(dropped(sent.events)).toMatchObject([{ route: { api: "chat-completions" }, message: expect.stringContaining("2 call(s) and result(s)") }]);
+
+  // Control: the same history without the provider's items names nothing.
+  const plain = await send({}, { history: [USER_LINE, { role: "assistant", content: [{ type: "text", text: "Aye." }] }, USER_LINE] });
+  expect(dropped(plain.events)).toEqual([]);
 });

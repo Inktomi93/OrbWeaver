@@ -3,7 +3,7 @@
 // endpoint answered, the estimate where the route has none, and the estimate again when the endpoint failed and the fit
 // fell back to it. The counters come from the composed runtime over stored connections; only the server's HTTP edge
 // is scripted.
-import type { ChatReasoningPart } from "@orb/contracts/chat";
+import type { ChatReasoningPart, ProviderExecutedItem } from "@orb/contracts/chat";
 import type { PassageCounter } from "@orb/contracts/inference";
 import { DEFAULT_NAMES_BEHAVIOR } from "@orb/contracts/preset";
 import type { MessageId } from "@orb/kit/ids";
@@ -79,6 +79,7 @@ async function fitWith(counter: PassageCounter<AbortSignal>): ReturnType<typeof 
           cardKeepLastX: undefined,
           canon: [],
           reasoningByMessage: new Map<MessageId, readonly ChatReasoningPart[]>(),
+          providerItemsByMessage: new Map<MessageId, readonly ProviderExecutedItem[]>(),
           loadInlineReplyAssetIds: NO_IMAGES,
         },
         history,

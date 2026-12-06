@@ -278,6 +278,7 @@ export function toChatResult(drain: StreamDrain, ctx: ResultContext): ChatResult
     ...(toolCalls !== undefined ? { toolCalls } : {}),
     reasoning: drain.reasoning,
     ...(drain.reasoningParts.length > 0 ? { reasoningParts: drain.reasoningParts } : {}),
+    ...(drain.providerItems.length > 0 ? { providerItems: drain.providerItems } : {}),
     // A REAL redacted block, never inferred from a shape: `no text but some reasoning tokens` is also an
     // adaptive model answering with its display off (MEASURED 2026-09-19 — direct opus-5, adaptive, no
     // `display`: 0 reasoning chars, 20 reasoning tokens, a signature present and nothing redacted).

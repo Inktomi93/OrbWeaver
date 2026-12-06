@@ -815,7 +815,7 @@ function refusedAxis<A extends ComposeAxis>(axis: A, refusal: ComposeRefusal): A
 }
 
 /** The census of a history that carries no provider-owned item. */
-const NO_REPLAY_ITEMS: ReplayCensus = { encryptedReasoning: 0 };
+const NO_REPLAY_ITEMS: ReplayCensus = { encryptedReasoning: 0, providerExecuted: 0 };
 
 /** What a preset does on this route, axis by axis: the turn a preset's params compose to with no history, tools or
  *  format, through the same planners and conflict rows a sent turn runs, and where each stated sampler rides. The

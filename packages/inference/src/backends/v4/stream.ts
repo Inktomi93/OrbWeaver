@@ -1,8 +1,8 @@
 // The V4 STREAM REDUCER — the ONE fold from `LanguageModelV4StreamPart` into what a turn needs: the reply,
-// the reasoning, the assembled tool calls, any generated images, the sources the model cited, the raw +
-// unified finish reason, the nested usage and the provider metadata off the `finish` part. Shared by the
-// openai-compat and anthropic-messages backends (both drive a V4 `doStream`). `onText`/`onReasoning` fire per
-// delta — the caller marks the retry COMMITTED on the first one; `onPart` fires on every part (the idle-timer
+// the reasoning, the assembled tool calls, the tools the provider ran itself (kept apart, never ours to run), any
+// generated images, the sources the model cited, the raw + unified finish reason, the nested usage and the provider
+// metadata off the `finish` part. Shared by the openai-compat and anthropic-messages backends (both drive a V4
+// `doStream`). `onText`/`onReasoning` fire per delta — the caller marks the retry COMMITTED on the first one; `onPart` fires on every part (the idle-timer
 // reset).
 // A stream that ends without a `finish` part — or with one the PROVIDER SYNTHESIZED on flush rather than read
 // off the wire (`isSynthesizedFinish`, whose comment carries the measurement) — is a TRUNCATED turn and fails
@@ -23,13 +23,13 @@ import type {
   SharedV4ProviderMetadata,
   SharedV4Warning,
 } from "@ai-sdk/provider";
-import type { ChatReasoningPart, ChatSource, ReasoningPartMeta, ResponsesItemId } from "@orb/contracts/chat";
-import { responsesItemIdSchema, toolCallIdSchema } from "@orb/contracts/chat";
+import type { ChatReasoningPart, ChatSource, ProviderExecutedItem, ReasoningPartMeta, ResponsesItemId } from "@orb/contracts/chat";
+import { providerExecutedItemSchema, responsesItemIdSchema, toolCallIdSchema } from "@orb/contracts/chat";
 import type { ProviderGenerationId } from "@orb/contracts/inference";
 import { providerGenerationIdSchema } from "@orb/contracts/inference";
 import { HTTP_STATUS_CLASS, HTTP_STATUS_MAX } from "@orb/kit/http-status";
 import type { JsonValue } from "@orb/kit/json";
-import { jsonValueSchema } from "@orb/kit/json";
+import { jsonValueSchema, parseJsonText } from "@orb/kit/json";
 import { z } from "zod";
 import type { GeneratedImage, ToolCallInput } from "#contract";
 import { ProviderError } from "#contract";
@@ -119,9 +119,8 @@ const PART_ROLE = {
   // assistant's own output (`GeneratedImage`), and no part of the replay contract carries a picture that belongs
   // to thinking, so this one is dropped BY NAME rather than through a missing `else`.
   "reasoning-file": "ignored",
-  // A provider-executed call's result carries nothing this router replays: the `tool-call` part already opened
-  // the call and the result rides the provider's own turn, not ours.
-  "tool-result": "ignored",
+  // Only a provider-executed call has a result in the stream; it is kept with its call for a later turn's replay.
+  "tool-result": "content",
   // Approval is a host surface (the buddy's bash tool, the agent-sdk wire); this reducer drives the four hosted
   // chat wires, which never ask.
   "tool-approval-request": "ignored",
@@ -138,6 +137,8 @@ interface Accumulator {
   readonly reasoningParts: Map<string, ReasoningAcc>;
   readonly textParts: Map<string, TextBlockAcc>;
   readonly toolCalls: ToolCallInput[];
+  /** The calls the provider ran itself and their results, in stream order: never ours to run. */
+  readonly providerItems: ProviderExecutedItem[];
   readonly toolMetadata: Map<number, SharedV4ProviderMetadata>;
   /** Tool-call ids the stream opened (id → tool name); a delta for an id the stream never opened records
    *  `undefined`, because a delta is itself a promise of a call. Keyed by ID, never by name: two calls to one
@@ -401,12 +402,53 @@ function trackChannel(acc: Accumulator, part: LanguageModelV4StreamPart): void {
 }
 
 // A text delta the wire claims for another channel is not content: it opens no block and reaches no reply.
+// The bag as the column will hold it: an `undefined` member (the Messages SDK writes `caller.toolId: undefined` for a
+// direct call) is not JSON and leaves on storage, so it leaves here too.
+function storedBag(bag: SharedV4ProviderMetadata | undefined): JsonValue | undefined {
+  return bag === undefined ? undefined : parseJsonText(JSON.stringify(bag));
+}
+
+/** Keeps a provider-executed call or its final result verbatim; a preliminary result is a progress frame the final
+ *  one replaces. Returns whether the part was one. */
+function applyProviderItem(acc: Accumulator, part: LanguageModelV4StreamPart): boolean {
+  if (part.type === "tool-call" && part.providerExecuted === true) {
+    acc.providerItems.push(
+      providerExecutedItemSchema.parse({
+        type: "tool-call",
+        toolCallId: part.toolCallId,
+        toolName: part.toolName,
+        input: part.input,
+        providerMetadata: storedBag(part.providerMetadata),
+      }),
+    );
+    return true;
+  }
+  if (part.type !== "tool-result") {
+    return false;
+  }
+  if (part.preliminary !== true) {
+    acc.providerItems.push(
+      providerExecutedItemSchema.parse({
+        type: "tool-result",
+        toolCallId: part.toolCallId,
+        toolName: part.toolName,
+        result: part.result,
+        isError: part.isError === true,
+        providerMetadata: storedBag(part.providerMetadata),
+      }),
+    );
+  }
+  return true;
+}
+
 function applyUnclaimedContent(acc: Accumulator, part: LanguageModelV4StreamPart, callbacks: DrainCallbacks): void {
   if (part.type === "text-delta" && callbacks.claimsText?.(part.delta) === true) {
     return;
   }
   trackChannel(acc, part);
-  applyContentPart(acc, part, callbacks);
+  if (!applyProviderItem(acc, part)) {
+    applyContentPart(acc, part, callbacks);
+  }
 }
 
 function applyContentPart(acc: Accumulator, part: LanguageModelV4StreamPart, callbacks: DrainCallbacks): void {
@@ -622,6 +664,7 @@ export async function drainStream(stream: ReadableStream<LanguageModelV4StreamPa
     reasoningParts: new Map(),
     textParts: new Map(),
     toolCalls: [],
+    providerItems: [],
     toolMetadata: new Map(),
     toolInputsStarted: new Map(),
     openTextBlocks: new Set(),
@@ -674,7 +717,9 @@ export async function drainStream(stream: ReadableStream<LanguageModelV4StreamPa
   // A tool-input triple that never reached its mandatory terminal `tool-call` part (see the arm in
   // `applyContentPart`) would leave the turn with the prose around a call that does not exist. The `tool-call`
   // part carries the triple's id as `toolCallId`, so that is the key both sides share.
-  const [unfinished] = [...acc.toolInputsStarted.entries()].filter(([id]) => !acc.toolCalls.some((call) => call.toolCallId === id));
+  const [unfinished] = [...acc.toolInputsStarted.entries()].filter(
+    ([id]) => !(acc.toolCalls.some((call) => call.toolCallId === id) || acc.providerItems.some((item) => item.toolCallId === id)),
+  );
   if (unfinished !== undefined) {
     const [id, name] = unfinished;
     const which = name === undefined ? `tool-call id "${id}"` : `"${name}" (tool-call id "${id}")`;
@@ -693,6 +738,7 @@ export async function drainStream(stream: ReadableStream<LanguageModelV4StreamPa
     reasoning: acc.reasoning,
     reasoningParts: reasoningPartsOf(acc),
     toolCalls: acc.toolCalls.map((call, index) => ({ ...call, ...openRouterToolMeta(acc.toolMetadata.get(index)) })),
+    providerItems: acc.providerItems,
     images: acc.images,
     finish: acc.finish,
     usage: acc.usage,

@@ -12,6 +12,7 @@ export {
   textMessage,
   thinkingBlock,
   toolUseBlock,
+  webSearchBlocks,
 } from "./anthropic-stream.ts";
 export { prepareBackupFolder } from "./backup-folder.ts";
 export { bootGrantFor } from "./boot-grant.ts";
