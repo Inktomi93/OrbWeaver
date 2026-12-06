@@ -1,14 +1,12 @@
 // @subject packages/server/src/domain/chat/persistence/queries.ts
 // @subject packages/inference/src/backends/agent-sdk/runner.ts
 // A reply's view says why it has no cost. A row written before an unrecorded cost carried its reason reads `unstated`,
-// a row that states its reason keeps it, a priced row gives none, and an SDK turn that reported no cost says so.
+// a priced row gives none, and an SDK turn that reported no cost states and keeps its own reason.
 import type { UnpricedReason } from "@orb/contracts/inference";
-import { messageVariants } from "@orb/db";
 import { expect, test } from "@orb/testkit/node";
-import { sdkRoom } from "@orb/testkit/node/composed";
-import { eq } from "drizzle-orm";
+import { plantReasonlessUnpricedVariant, sdkRoom } from "@orb/testkit/node/composed";
 
-test("an unrecorded reply stored without a reason reads unstated, and a stated reason or a priced reply reads as stored", async () => {
+test("a priced reply gives no reason, and an unpriced reply stored without a reason reads unstated", async () => {
   await using fixture = await sdkRoom({ script: { text: "A retained reply.", failed: false, cost: 0.25 } });
   const { h } = fixture;
   const sent = await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "Hello." });
@@ -20,17 +18,8 @@ test("an unrecorded reply stored without a reason reads unstated, and a stated r
     (await h.root.services.chat.listMessages({ principal: h.owner, chatId: h.chatId })).messages.find(({ id }) => id === reply.id)?.unpricedReason;
   // The control: the priced reply gives no reason.
   expect(await reasonRead()).toBeNull();
-
-  const store = async (costDetails: { readonly unpricedReason: UnpricedReason } | null): Promise<void> => {
-    await h.root.db
-      .update(messageVariants)
-      .set({ costUsd: null, costProvenance: "unrecorded", costDetails })
-      .where(eq(messageVariants.id, reply.selectedVariantId));
-  };
-  await store(null);
+  await plantReasonlessUnpricedVariant(h.root, reply.selectedVariantId);
   expect(await reasonRead()).toBe("unstated");
-  await store({ unpricedReason: "no-price" });
-  expect(await reasonRead()).toBe("no-price");
 });
 
 test("an SDK turn whose result reports no per-model cost commits a reply that says the SDK reported none", async () => {

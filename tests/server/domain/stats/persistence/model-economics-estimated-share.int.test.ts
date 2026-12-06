@@ -3,10 +3,8 @@
 // usage legs were priced from a route's rate counts as estimated, and a reply stored with only its own cost columns
 // counts as estimated exactly when its provenance says so.
 import type { TokenProvenance } from "@orb/contracts/chat";
-import { messageVariants } from "@orb/db";
 import { expect, test } from "@orb/testkit/node";
-import { sdkRoom } from "@orb/testkit/node/composed";
-import { eq, sql } from "drizzle-orm";
+import { plantLeglessReplyCost, sdkRoom } from "@orb/testkit/node/composed";
 
 const REPLY_USD = 0.25;
 const STORED_USD = 0.4;
@@ -27,10 +25,7 @@ test("a route's economics count a reply's cost as estimated by its legs, or by i
   expect(await economics()).toEqual({ costUsd: REPLY_USD, estimatedCostUsd: REPLY_USD });
 
   const storeWithoutLegs = async (costProvenance: TokenProvenance, costUsd: number | null = STORED_USD): Promise<void> => {
-    await h.root.db
-      .update(messageVariants)
-      .set({ metadata: sql`json_remove(${messageVariants.metadata}, '$.usageLegs')`, costUsd, costProvenance })
-      .where(eq(messageVariants.id, reply.selectedVariantId));
+    await plantLeglessReplyCost(h.root, reply.selectedVariantId, { costUsd, costProvenance });
   };
   await storeWithoutLegs("measured");
   expect(await economics()).toEqual({ costUsd: STORED_USD, estimatedCostUsd: 0 });
