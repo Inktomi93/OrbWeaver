@@ -4,7 +4,7 @@
 
 import { connectionBindings } from "@orb/db";
 import { castId } from "@orb/kit/ids";
-import { seedLocalLightOnBoot } from "@orb/server/entry/boot";
+import { seedBootAccounts, seedLocalLightOnBoot } from "@orb/server/entry/boot";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { refuseWrites } from "@orb/testkit/node/composed";
@@ -29,6 +29,7 @@ test("boot continues across a real binding refusal, and the composed post-boot a
     onEmbedSpaceBound: (id: string): void => {
       bound.push(id);
     },
+    modelTasks: app.runtime.modelTasks,
   };
   expect(await seedLocalLightOnBoot(deps)).toBe(0);
   for (const user of [first, second]) {
@@ -51,4 +52,38 @@ test("boot continues across a real binding refusal, and the composed post-boot a
   expect(nonEmpty(repaired).every((row) => row.actorKind === "user" && row.userId === minted)).toBe(true);
   expect(await seedLocalLightOnBoot(deps)).toBe(0);
   expect(new Set(bound)).toEqual(new Set([first.id, second.id]));
+});
+
+test("the owner boot mints before compose gets its floor once, from the post-compose sweep and the runtime's task read", async ({
+  db,
+  app,
+  clock,
+  harness,
+}) => {
+  const principal = await harness.principalFor(harness.ownerId);
+  const rows = await app.services.connection.list({ principal });
+  const bindings = (await app.services.connection.listBindings({ signal: new AbortController().signal, principal })).flatMap(({ binding }) =>
+    binding === null ? [] : [binding],
+  );
+  expect(rows).toHaveLength(2);
+  expect(new Set(bindings.map((row) => row.task))).toEqual(new Set(["embed", "imageEmbed", "rerank"]));
+  // The image role rides the encoder row, the one the runtime reads as taking images.
+  const encoder = bindings.find((row) => row.task === "embed")?.connectionId;
+  expect(bindings.find((row) => row.task === "imageEmbed")?.connectionId).toBe(encoder);
+  // A second sweep over the same accounts finds every row and binding in place.
+  const rebound: string[] = [];
+  const again = await seedBootAccounts({
+    db: bootGrantFor(db),
+    logger: harness.logger,
+    now: (): number => clock.now(),
+    idSource: harness.idSource,
+    composed: {
+      runtime: app.runtime,
+      detachEmbedReindex: (id: string): void => {
+        rebound.push(id);
+      },
+    },
+  });
+  expect(again).toBe(0);
+  expect(rebound).toEqual([]);
 });

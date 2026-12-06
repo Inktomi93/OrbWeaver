@@ -15,7 +15,7 @@ import type {
   DerivationSource,
   FactSource,
   LeafAttempt,
-  LeafName,
+  LeafTable,
   StructuredShape,
 } from "@orb/contracts/inference";
 import {
@@ -26,6 +26,7 @@ import {
   RERANK_MIN_WINDOW_TOKENS,
   rerankCapabilitySchema,
   STRUCTURED_SHAPES,
+  sameKeys,
   settableWindowMax,
   winnerOf,
 } from "@orb/contracts/inference";
@@ -115,79 +116,89 @@ type CapabilityLeaf = FactLeaf<DeclaredCapability>;
 
 /** A block's rows by the fact each reads. Total over the block's facts, so a fact the wire gains is a `tsc` error here
  *  until it has a row decision; a fact the editor does not offer has none. A row's keys sit under its fact's keys. */
-export type CapabilityRowTable<Name extends CapabilityBlockName> = { readonly [Fact in LeafName<Name>]: readonly CapabilityLeaf[] };
+export type CapabilityRowTable<Name extends CapabilityBlockName> = LeafTable<Name, readonly CapabilityLeaf[]>;
+
+/** A row table or one of its nested levels, walked for its rows in table order. */
+type RowTree = readonly CapabilityLeaf[] | { readonly [key: string]: RowTree };
 
 const NONE: readonly CapabilityLeaf[] = [];
 
-/** The generation rows, in the pane's render order. */
+/** The generation rows, in the pane's render order: a nested level renders together, in its own order. */
 export const GENERATION_ROWS: CapabilityRowTable<"generation"> = {
-  "context>window": [{ keys: WINDOW_KEYS, name: FACT_NAMES.contextWindow, edit: { kind: "number", count: true }, format: tokens }],
-  // The window is the total a vendor states; the input cap is the most a request may carry. Where the vendor states only
-  // the pair, the resolver derives it, so the row says which of the two it is.
-  "context>maxInputTokens": [
-    { keys: ["generation", "context", "maxInputTokens"], name: FACT_NAMES.maxInput, edit: { kind: "number", count: true }, format: tokens },
-  ],
-  "output>maxTokens": [{ keys: MAX_TOKENS_KEYS, name: FACT_NAMES.maxOutput, edit: { kind: "number", count: true }, format: tokens }],
+  context: {
+    window: [{ keys: WINDOW_KEYS, name: FACT_NAMES.contextWindow, edit: { kind: "number", count: true }, format: tokens }],
+    // The window is the total a vendor states; the input cap is the most a request may carry. Where the vendor states only
+    // the pair, the resolver derives it, so the row says which of the two it is.
+    maxInputTokens: [{ keys: ["generation", "context", "maxInputTokens"], name: FACT_NAMES.maxInput, edit: { kind: "number", count: true }, format: tokens }],
+    sendsWindow: NONE,
+    // The server list's fact, never a declaration: the limits step shows it beside a guessed window.
+    trained: NONE,
+  },
   // The endpoint posture widens an undescribed row to image + video and guesses each member it adds; a server that states
   // its modalities (D292) states them, so the row reads reported only when something reported it.
   input: [{ keys: INPUT_KEYS, name: "takes", edit: { kind: "list" } }],
-  "output>modalities": [{ keys: ["generation", "output", "modalities"], name: "gives back", edit: { kind: "list" } }],
-  "reasoning>enabled": [{ keys: ["generation", "reasoning", "enabled"], name: FACT_NAMES.thinking, edit: { kind: "boolean" } }],
-  "reasoning>mode": [{ keys: ["generation", "reasoning", "mode"], name: FACT_NAMES.thinkingDial, edit: { kind: "enum", options: REASONING_MODES } }],
-  "output>structured": [
-    {
-      keys: ["generation", "output", "structured"],
-      name: FACT_NAMES.structuredOutput,
-      edit: { kind: "set", members: STRUCTURED_MEMBERS },
-      format: (value): string => structuredShapesLabel(STRUCTURED_SHAPES.filter((shape) => Array.isArray(value) && value.includes(shape))),
-      unset: NOT_STATED,
-    },
-  ],
+  output: {
+    maxTokens: [{ keys: MAX_TOKENS_KEYS, name: FACT_NAMES.maxOutput, edit: { kind: "number", count: true }, format: tokens }],
+    modalities: [{ keys: ["generation", "output", "modalities"], name: "gives back", edit: { kind: "list" } }],
+    structured: [
+      {
+        keys: ["generation", "output", "structured"],
+        name: FACT_NAMES.structuredOutput,
+        edit: { kind: "set", members: STRUCTURED_MEMBERS },
+        format: (value): string => structuredShapesLabel(STRUCTURED_SHAPES.filter((shape) => Array.isArray(value) && value.includes(shape))),
+        unset: NOT_STATED,
+      },
+    ],
+    structuredLimitsFrom: NONE,
+    structuredLimits: NONE,
+  },
+  reasoning: {
+    enabled: [{ keys: ["generation", "reasoning", "enabled"], name: FACT_NAMES.thinking, edit: { kind: "boolean" } }],
+    mode: [{ keys: ["generation", "reasoning", "mode"], name: FACT_NAMES.thinkingDial, edit: { kind: "enum", options: REASONING_MODES } }],
+    // The preset owns every sampling, reasoning-detail and turn fact: its own panels read and explain them.
+    effortLevels: NONE,
+    budgetRange: NONE,
+    displayModes: NONE,
+    mandatory: NONE,
+    offMode: NONE,
+    offOnlySamplers: NONE,
+    defaultEnabled: NONE,
+    defaultEffort: NONE,
+    replay: NONE,
+    prefixBound: NONE,
+    prefixEditSafe: NONE,
+    supportsMaxTokens: NONE,
+    seedable: NONE,
+  },
   tools: [{ keys: TOOLS_KEYS, name: FACT_NAMES.toolCalls, edit: { kind: "choice", choices: TOOL_CALL_CHOICES }, unset: NOT_STATED }],
-  // The preset owns every sampling, reasoning-detail and turn fact: its own panels read and explain them.
-  "reasoning>effortLevels": NONE,
-  "reasoning>budgetRange": NONE,
-  "reasoning>displayModes": NONE,
-  "reasoning>mandatory": NONE,
-  "reasoning>offMode": NONE,
-  "reasoning>offOnlySamplers": NONE,
-  "reasoning>defaultEnabled": NONE,
-  "reasoning>defaultEffort": NONE,
-  "reasoning>replay": NONE,
-  "reasoning>prefixBound": NONE,
-  "reasoning>prefixEditSafe": NONE,
-  "reasoning>supportsMaxTokens": NONE,
-  "reasoning>seedable": NONE,
   sampling: NONE,
   samplingDefaults: NONE,
   routeSamplingDefaults: NONE,
   maxStopSequences: NONE,
   maxToolDefinitions: NONE,
   verbosity: NONE,
-  "output>structuredLimitsFrom": NONE,
-  "output>structuredLimits": NONE,
   image: NONE,
-  "context>sendsWindow": NONE,
-  // The server list's fact, never a declaration: the limits step shows it beside a guessed window.
-  "context>trained": NONE,
   contextCompression: NONE,
-  "turns>assistantPrefill": NONE,
-  "turns>midConversationSystem": NONE,
-  "turns>historySystemRows": NONE,
-  "turns>roleHandlingFloor": NONE,
-  "turns>explicitPromptCache": NONE,
-  "turns>promptCacheFormat": NONE,
-  "turns>providerImplicitPromptCache": NONE,
-  "turns>promptCacheRetentions": NONE,
-  "turns>promptCacheKey": NONE,
-  "turns>requestAutomaticPromptCache": NONE,
-  "turns>disablesImplicitPromptCache": NONE,
-  "turns>cacheRetentionRefresh": NONE,
-  "turns>cacheRetentionSeconds": NONE,
-  "turns>cacheMinTokens": NONE,
-  "turns>fixedCacheTtl": NONE,
-  "turns>promptCacheDefaultEnabled": NONE,
-  "turns>clearAt": NONE,
+  turns: {
+    assistantPrefill: NONE,
+    midConversationSystem: NONE,
+    historySystemRows: NONE,
+    roleHandlingFloor: NONE,
+    explicitPromptCache: NONE,
+    promptCacheFormat: NONE,
+    providerImplicitPromptCache: NONE,
+    promptCacheRetentions: NONE,
+    promptCacheKey: NONE,
+    requestAutomaticPromptCache: NONE,
+    disablesImplicitPromptCache: NONE,
+    cacheRetentionRefresh: NONE,
+    cacheRetentionSeconds: NONE,
+    cacheMinTokens: NONE,
+    fixedCacheTtl: NONE,
+    cacheUpstream: NONE,
+    promptCacheDefaultEnabled: NONE,
+    clearAt: NONE,
+  },
 };
 
 const EMBEDDING_ROWS: CapabilityRowTable<"embedding"> = {
@@ -236,9 +247,16 @@ export const CAPABILITY_ROWS: { readonly [Name in CapabilityBlockName]: Capabili
   rerank: RERANK_ROWS,
 };
 
+function rowsUnder(tree: RowTree): readonly CapabilityLeaf[] {
+  return isRowList(tree) ? tree : Object.values(tree).flatMap(rowsUnder);
+}
+
+function isRowList(tree: RowTree): tree is readonly CapabilityLeaf[] {
+  return Array.isArray(tree);
+}
+
 function rowsOf(capability: Capability): readonly CapabilityLeaf[] {
-  const table: Readonly<Record<string, readonly CapabilityLeaf[]>> = CAPABILITY_ROWS[capability.kind];
-  return Object.values(table).flat();
+  return rowsUnder(CAPABILITY_ROWS[capability.kind]);
 }
 
 /** The capability in the `declared` block's shape, so one key chain reads the fold, the baseline and the override. */
@@ -250,10 +268,6 @@ function declaredShapeOf(capability: Capability): DeclaredCapability {
     return { embedding: capability.embedding };
   }
   return { rerank: capability.rerank };
-}
-
-function sameKeys(left: readonly (string | number)[], right: readonly (string | number)[]): boolean {
-  return left.length === right.length && left.every((key, at) => key === right[at]);
 }
 
 /** One fact a row sits on, reduced to what its provenance reads. */

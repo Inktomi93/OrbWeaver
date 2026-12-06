@@ -6,7 +6,7 @@
 
 import { factRowId, PROVIDER_TASK_LABELS, TOKEN_COUNT_WORDS } from "@orb/client/lib";
 import type { CapabilityExplanation, Task } from "@orb/contracts/inference";
-import { builtinProvider, capabilityFactsSchema, leafNameOf, providerIdSchema } from "@orb/contracts/inference";
+import { builtinProvider, capabilityFactsSchema, providerIdSchema, sameKeys } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { TOKEN_COUNT_MECHANISMS } from "@orb/kit/tokens";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
@@ -19,7 +19,7 @@ import type { ConnectionActionGroupsStory } from "./_connection-action-groups-st
 
 const STORY = "tests/client/features/credentials/components/_connection-action-groups-stories/ConnectionActionGroupsStory";
 // The reply cap is an Advanced row and the samplers a block row; the per-task answer moves both, so the block and the rows are told apart from a read of the wrong task.
-const PICKED_FACTS = [leafNameOf(["output", "maxTokens"]), leafNameOf(["sampling"])];
+const PICKED_FACTS = [["output", "maxTokens"], ["sampling"]] as const;
 const SERVED = [
   "sessions.me",
   "settings.getUserSettings",
@@ -75,7 +75,7 @@ function explainedPerTask(explanation: CapabilityExplanation, task: Task): Capab
     return explanation;
   }
   const leaves = facts.leaves.map((leaf) => {
-    if (!PICKED_FACTS.includes(leafNameOf(leaf.keys))) {
+    if (!PICKED_FACTS.some((keys) => sameKeys(leaf.keys, keys))) {
       return leaf;
     }
     const decided = leaf.attempts.at(-1);

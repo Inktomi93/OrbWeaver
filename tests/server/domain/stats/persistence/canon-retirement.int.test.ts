@@ -17,7 +17,14 @@ import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { ChatId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
-import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL, exportLibrary, restoreBundleTally, SIGNED_IN_ROUTE } from "@orb/testkit/node/composed";
+import {
+  CORPUS_PROVIDER_ENDPOINT,
+  CORPUS_TEXT_MODEL,
+  exportLibrary,
+  plantPreEstimatedFlagRetiredSpend,
+  restoreBundleTally,
+  SIGNED_IN_ROUTE,
+} from "@orb/testkit/node/composed";
 import { and, eq } from "drizzle-orm";
 import { textRoom } from "../../chat/scenario-physical.ts";
 
@@ -191,6 +198,47 @@ test("re-seating a room after its only character is deleted counts its paid turn
   }
 });
 
+test("a retired spend row stored before the estimated flag existed still leaves when its room is re-seated, so a rebuild shows the spend once", async () => {
+  const { h, leaving, staying } = await twoPaidRooms();
+  await using _room = h;
+  await h.root.services.character.remove({ principal: h.owner, characterId: leaving.id });
+  // The retirement stored the leaving room's estimated sample as estimated; a build before the flag held its default.
+  await plantPreEstimatedFlagRetiredSpend(h.root, h.owner.userId);
+  expect(await retiredRows(h)).toBe(1);
+
+  const heir = await reseat(h, "heir");
+  const [live, rebuilt] = await liveThenRebuiltTwice(h, [staying, heir]);
+  expect(await retiredRows(h)).toBe(0);
+  expect(live.overview?.costUsd).toBeCloseTo(2 * TURN_USD, 12);
+  expect(rebuilt.overview?.costUsd).toBeCloseTo(2 * TURN_USD, 12);
+  expect(rebuilt).toEqual(live);
+});
+
+test("a timeline and model row the re-seat recreates states its estimated share, so a priced turn after it matches a rebuild", async () => {
+  await using h = await textRoom(["The unpriced answer.", "The priced answer."]);
+  const [only] = h.characters;
+  if (only === undefined) {
+    throw new Error("the room seated no character");
+  }
+  h.root.clock.advance(STEP_MS);
+  expect((await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "Speak." })).aborted).toBe(false);
+  await h.root.settleBackground();
+  h.root.clock.advance(STEP_MS);
+  await h.root.services.character.remove({ principal: h.owner, characterId: only.id });
+  const heir = await reseat(h, "heir");
+  await bindPricedConnection(h);
+  h.root.clock.advance(STEP_MS);
+  expect((await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "Speak again." })).aborted).toBe(false);
+  await h.root.settleBackground();
+
+  const [live, rebuilt] = await liveThenRebuiltTwice(h, [heir]);
+  // The priced turn's whole cost is estimated on every grain, on rows the re-seat recreated.
+  expect(live.overview?.estimatedCostUsd).toBeCloseTo(TURN_USD, 12);
+  expect(live.models.map((row) => row.estimatedCostUsd)).toEqual([expect.closeTo(TURN_USD, 12)]);
+  expect(live.timeline.map((bucket) => bucket.estimatedCostUsd).filter((share) => share !== 0)).toEqual([expect.closeTo(TURN_USD, 12)]);
+  expect(rebuilt).toEqual(live);
+});
+
 test("re-seating an emptied room stamps the timeline and model rows it recreates with the clock at the seat", async () => {
   await using h = await textRoom(["The only answer."]);
   const [only] = h.characters;
@@ -232,6 +280,22 @@ for (const leave of ["character delete", "room delete"] as const) {
     expect(rebuilt.overview?.lastActivityAt).toBe(stayingAt);
   });
 }
+
+test("restoring a bundle onto a library holding the same retired sample with the other estimated flag adds no retired spend", async () => {
+  const { h, leaving } = await twoPaidRooms({ server: { physicalPeer: () => LOOPBACK, env: { [AUTH_MODE_KEY]: "local", [AUTH_FALLBACK_KEY]: "owner" } } });
+  await using _room = h;
+  expect((await h.root.http.request(SIGNED_IN_ROUTE, { headers: { [CSRF_HEADER]: "1" } })).status).toBe(HTTP_STATUS.ok);
+  h.root.clock.advance(STEP_MS);
+  await h.root.services.character.remove({ principal: h.owner, characterId: leaving.id });
+  expect(await retiredRows(h)).toBe(1);
+  const bundle = await exportLibrary(h.root);
+
+  // The held row reads as one a build before the flag stored it, while the bundle states the sample estimated.
+  await plantPreEstimatedFlagRetiredSpend(h.root, h.owner.userId);
+  expect(await restoreBundleTally(h.root, bundle)).toMatchObject({ status: "succeeded", failed: 0 });
+
+  expect(await retiredRows(h)).toBe(1);
+});
 
 test("restoring a library onto itself after a room delete adds no retired spend and shows the same totals", async () => {
   const { h, staying } = await twoPaidRooms({ server: { physicalPeer: () => LOOPBACK, env: { [AUTH_MODE_KEY]: "local", [AUTH_FALLBACK_KEY]: "owner" } } }, [

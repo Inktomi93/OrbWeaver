@@ -32,9 +32,10 @@ import type {
   NormalizedFinishReason,
   ProviderGenerationId,
   ResolvedWarning,
+  StructuredVehicle,
 } from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
-import type { EffortLevel, ReasoningTagPair, ResponseCacheControl, UserIntent } from "@orb/contracts/preset";
+import type { IntentEffortLevel, ReasoningTagPair, ResponseCacheControl, UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatId } from "@orb/kit/ids";
 import type { MessageRole } from "@orb/kit/message-role";
@@ -393,6 +394,9 @@ type HistoryChatRequest = ChatRequestCommon & {
   readonly tools?: readonly ChatTool[] | undefined;
   readonly toolChoice?: LanguageModelV4ToolChoice | undefined;
   readonly responseFormat?: ResponseFormat | undefined;
+  /** The structured vehicles the caller will not let `responseFormat` ride, the same set its `carriesStructured` gate
+   *  judged, so the turn sends exactly the vehicle the gate allowed. Absent withholds none. */
+  readonly withheld?: readonly StructuredVehicle[] | undefined;
   /** The assembly's rolling-history cache depth (`computeHistoryBreakpoint`, in ROLE SWITCHES from the end);
    *  the backend's placer turns it into the `d`/`d+2` breakpoint pair when the capability says
    *  `explicitPromptCache`. Absent ⇒ only the static system block (and any `wireMeta.cacheBreakpoint`) caches. */
@@ -477,6 +481,8 @@ export type ChatTurnInput = ChatRequestCommon & {
  */
 export interface StructuredChatInput {
   readonly connection: Resolved<"chat">;
+  /** The vehicles the caller withholds, the same set it asked `carriesStructured` with. */
+  readonly withheld?: readonly StructuredVehicle[] | undefined;
   /** The wire-capture correlation key; only the backends whose request carries a chat id stamp it. */
   readonly chatId: ChatId;
   readonly systemPrompt: string;
@@ -577,7 +583,7 @@ export interface ChatResult {
    *  SDK vocabulary drop, a mandatory-reasoning replay) — the model then reasoned at ITS default, which we do not
    *  know. The REQUESTED intent stays in `params`; this field is what the record stores.
    *  Read back from the options the transport built, never recomputed from the knobs. */
-  readonly appliedEffort: EffortLevel | null;
+  readonly appliedEffort: IntentEffortLevel | null;
   readonly usage: ChatUsage;
   /** Wire-opaque facts the normalized core cannot carry (the 5m/1h cache-creation split, warm-spare, the
    *  OpenRouter upstream vendor + its pre-fee charge) — ALREADY NARROWED to the closed per-provider union

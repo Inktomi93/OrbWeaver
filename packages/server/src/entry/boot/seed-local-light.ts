@@ -25,6 +25,7 @@
 // Entry binds the writer/read capabilities; connection owns refusal, notification and sweep settlement.
 
 import type { BootDatabaseHandle, DatabaseHandle } from "@orb/db/wiring";
+import type { InferenceRuntime } from "@orb/inference";
 import type { IdSource, UserId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
@@ -41,6 +42,8 @@ export interface SeedLocalLightDeps {
   readonly now: Clock;
   /** Called with an owner whose seed newly bound a vector task (their embed space changed). */
   readonly onEmbedSpaceBound: LocalLightSeedPolicyDeps["onEmbedSpaceBound"];
+  /** The runtime's task read: every seed runs after compose has built the runtime. */
+  readonly modelTasks: InferenceRuntime["modelTasks"];
 }
 
 /** Preserve the per-call provider lookup and determinism seams while binding only graph capabilities. */
@@ -50,6 +53,7 @@ function seedDepsFrom(deps: SeedLocalLightDeps): Parameters<typeof seedLocalLigh
     now: deps.now,
     newConnectionId: minter(ID_PREFIX.userConnection, deps.idSource),
     newBindingId: minter(ID_PREFIX.connectionBinding, deps.idSource),
+    modelTasks: deps.modelTasks,
   };
 }
 
@@ -73,5 +77,25 @@ export async function seedLocalLightOnBoot(deps: SeedLocalLightBootDeps): Promis
     seedConnections: (userId) => seedLocalLightConnections(seedDepsFrom(deps), userId),
     onEmbedSpaceBound: (userId) => deps.onEmbedSpaceBound(userId),
     listAccounts: createListSeedAccountIds(deps.db),
+  });
+}
+
+/** What the post-compose boot step reads from the composed root. */
+export interface ComposedBootRoot {
+  readonly runtime: Pick<InferenceRuntime, "modelTasks">;
+  readonly detachEmbedReindex: SeedLocalLightDeps["onEmbedSpaceBound"];
+}
+
+/** Boot's post-compose account step, the pair of `prepareBootOwner`: every root that stands for a booted box (the
+ *  process, the test harness) runs it once compose exists. It is the only local-light seed the owner minted before
+ *  compose gets, because the seed asks the runtime which tasks a row serves. */
+export async function seedBootAccounts(
+  input: Omit<SeedLocalLightBootDeps, "onEmbedSpaceBound" | "modelTasks"> & { readonly composed: ComposedBootRoot },
+): Promise<number> {
+  const { composed, ...deps } = input;
+  return await seedLocalLightOnBoot({
+    ...deps,
+    onEmbedSpaceBound: composed.detachEmbedReindex,
+    modelTasks: (connection, read) => composed.runtime.modelTasks(connection, read),
   });
 }

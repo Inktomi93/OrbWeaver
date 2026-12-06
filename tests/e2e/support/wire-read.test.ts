@@ -6,7 +6,7 @@ import { expect, test } from "@orb/testkit/node";
 import { wireCaptureRead } from "./wire-read.ts";
 
 const capture = (model: string): WireCapture =>
-  wireCaptureSchema.parse({ api: "chat-completions", wire: "openai", providerId: "vllm", model, at: 1, body: {} });
+  wireCaptureSchema.parse({ api: "chat-completions", wire: "openai-compat", providerId: "vllm", model, at: 1, body: {} });
 
 test("disabled capture is a skip with its reason, never an empty success", ({ ids }) => {
   const read = wireCaptureRead({ enabled: false, count: 0, captures: [] }, ids.typeId(ID_PREFIX.chat));

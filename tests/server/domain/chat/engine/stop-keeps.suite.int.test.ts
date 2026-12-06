@@ -10,6 +10,8 @@ import { CHAT_REACT_TOOL_NAME, reactToolArgsSchema } from "@orb/contracts/chat";
 import { createRegexScriptSchema } from "@orb/contracts/regex";
 import type { ActivityBucket, CharacterStatsView, ModelStatRow, OwnerStatsView } from "@orb/contracts/stats";
 import { streamConnectInputSchema } from "@orb/contracts/stream";
+import { parseChatBundleFile } from "@orb/server/primitives/serde/chat-bundle";
+import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
 import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL, readRoomCanon, seedChatInvite } from "@orb/testkit/node/composed";
@@ -160,11 +162,12 @@ test("a kept reply on a priced connection carries the cut call's cost, priced fr
 });
 
 /** Stop a turn on its second call, after a first call that completed with a character reaction and reported `usage`
- *  (none when omitted), on a connection that declares `pricing` (no price when omitted); return the kept reply. */
-async function keptAfterToolCall(
+ *  (none when omitted), on a connection that declares `pricing` (no price when omitted); return what `read` finds in the room. */
+async function afterToolCallStop<T>(
   usage: { readonly promptTokens: number; readonly completionTokens: number } | undefined,
   pricing: typeof CORE_RATES | undefined,
-): Promise<MessageView> {
+  read: (h: ChatRoot) => Promise<T>,
+): Promise<T> {
   const reaction = JSON.stringify(reactToolArgsSchema.parse({ character: "Aria", emoji: "👍" }));
   const toolCall = (): Response =>
     coreSse([
@@ -198,7 +201,15 @@ async function keptAfterToolCall(
   await h.root.services.chat.setCharactersCanReact({ principal: h.owner, chatId: h.chatId, enabled: true });
   await stopOnceStreamed(h, KEPT, send(h));
   await partial.closed;
-  return lastAssistant(await readRoomCanon(h.root, h.owner, h.chatId));
+  return await read(h);
+}
+
+/** The kept reply of {@link afterToolCallStop}. */
+function keptAfterToolCall(
+  usage: { readonly promptTokens: number; readonly completionTokens: number } | undefined,
+  pricing: typeof CORE_RATES | undefined,
+): Promise<MessageView> {
+  return afterToolCallStop(usage, pricing, async (h) => lastAssistant(await readRoomCanon(h.root, h.owner, h.chatId)));
 }
 
 test("a kept reply stopped after a completed tool call bills that call's priced cost plus the cut call's estimate", async () => {
@@ -209,6 +220,23 @@ test("a kept reply stopped after a completed tool call bills that call's priced 
   // The completed call's 4 in and 2 out are part of the reply's counts, and the cost covers both calls at the price.
   expect(kept.tokensIn).toBeGreaterThan(4);
   expect(kept.costUsd).toBeCloseTo(coreUsdAt(kept.tokensIn ?? 0, kept.tokensOut ?? 0), 12);
+});
+
+test("a kept reply's exported cost is the summed estimate, with no breakdown the two calls could not share", async () => {
+  const { kept, usage } = await afterToolCallStop({ promptTokens: 4, completionTokens: 2 }, CORE_RATES, async (h) => {
+    const file = await h.root.app.exportService.exportChatBundle({ principal: h.owner, chatId: h.chatId });
+    const parsed = file === null ? null : parseChatBundleFile(file.bytes);
+    if (parsed === null || !parsed.ok) {
+      throw new Error("the room produced no readable chat bundle");
+    }
+    return {
+      kept: lastAssistant(await readRoomCanon(h.root, h.owner, h.chatId)),
+      usage: present(present(parsed.value.messages.findLast(({ role }) => role === "assistant")?.variants.at(0)).usage),
+    };
+  });
+  // The completed call's price breakdown describes one call, so the sum keeps only the total.
+  expect(usage).toMatchObject({ costProvenance: "estimated", costDetails: { totalUsd: kept.costUsd } });
+  expect(usage.costDetails).not.toHaveProperty("pricing");
 });
 
 test("a kept reply whose cut call has no price records no cost, with the cut call's own reason", async () => {

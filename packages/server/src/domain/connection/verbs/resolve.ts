@@ -58,7 +58,12 @@ export function createResolveChatCapability(ctx: ConnectionContext): ConnectionS
 export function createResolveChatCacheContext(ctx: ConnectionContext): ConnectionService["resolveChatCacheContext"] {
   return async (params) => {
     const resolved = await resolveChatTarget(ctx, params);
-    return { ...toResolvedView(resolved), cacheContext: cachePolicyContextOf(resolved, responseReplaySupportedFor(resolved)) };
+    const { thinkingBudgetAddsToCap, outputCapRequired } = resolved.features;
+    return {
+      ...toResolvedView(resolved),
+      cacheContext: cachePolicyContextOf(resolved, responseReplaySupportedFor(resolved)),
+      features: { thinkingBudgetAddsToCap, outputCapRequired },
+    };
   };
 }
 

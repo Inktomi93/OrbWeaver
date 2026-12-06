@@ -46,9 +46,11 @@ test("an override with a prompt threshold becomes a priced step and a time-windo
   }
   const stepped = catalog.complete.find((entry) => entry.id === MODEL);
   // The step inherits the cache rate it does not state, and carries its own prompt and completion prices.
-  expect(stepped?.priceTiers).toEqual([{ minPromptTokens: LONG_PROMPT, promptPrice: 0.000_005, completionPrice: 0.000_02, cacheReadPrice: 0.000_000_25 }]);
+  expect(stepped?.pricing?.tiers).toEqual([
+    { minPromptTokens: LONG_PROMPT, inputPerMTok: expect.closeTo(5, 9), outputPerMTok: expect.closeTo(20, 9), cacheReadPerMTok: expect.closeTo(0.25, 9) },
+  ]);
   // The control: a row with no overrides carries no steps, and only the windowed override is reported.
-  expect(catalog.complete.find((entry) => entry.id === "vendor/flat")).not.toHaveProperty("priceTiers");
+  expect(catalog.complete.find((entry) => entry.id === "vendor/flat")).not.toHaveProperty(["pricing", "tiers"]);
   expect(warnings).toEqual([
     expect.stringMatching(
       /^inference: OpenRouter models: 1 rows state a price override that is not a prompt-length step, so the price reads flat — vendor\/long-context: 1$/u,
@@ -74,4 +76,25 @@ test("the route price a resolve folds on OpenRouter carries the router's steps, 
   });
   expect(flat.features.pricing).toMatchObject({ inputPerMTok: expect.closeTo(1, 6), outputPerMTok: expect.closeTo(2, 6) });
   expect(flat.features.pricing).not.toHaveProperty("tiers");
+});
+
+test("a row that charges per request is unpriced, never free, though its token rates read zero", async () => {
+  const reranker = {
+    id: "vendor/reranker",
+    architecture: { ["input_modalities"]: ["text"], ["output_modalities"]: ["rerank"] },
+    pricing: { prompt: "0", completion: "0", request: "0.002" },
+  };
+  const free = { ...reranker, id: "vendor/free-reranker", pricing: { prompt: "0", completion: "0", request: "0" } };
+  const catalog = await fetchOpenRouterCatalog({
+    fetch: host([reranker, free]),
+    baseUrl: BASE_URL,
+    signal: new AbortController().signal,
+    warn: () => undefined,
+  });
+  if (!("complete" in catalog)) {
+    throw new Error(`the catalog answered part of its lists: ${catalog.reason}`);
+  }
+  expect(catalog.complete.find((entry) => entry.id === "vendor/reranker")).not.toHaveProperty("pricing");
+  // The control: a zero request fee is no fee, so the zero token rates are a stated free price.
+  expect(catalog.complete.find((entry) => entry.id === "vendor/free-reranker")?.pricing).toEqual({ inputPerMTok: 0, outputPerMTok: 0 });
 });

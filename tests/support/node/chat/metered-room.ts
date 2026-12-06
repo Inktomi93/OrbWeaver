@@ -4,7 +4,7 @@
 // scripted edge, and the room's clock is the root's frozen one.
 
 import type { MessageView } from "@orb/contracts/chat";
-import type { TokenPricing } from "@orb/contracts/inference";
+import type { EndpointFeatures, OwnServerFeature, TokenPricing } from "@orb/contracts/inference";
 import { builtinProvider } from "@orb/contracts/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
 import type { Clock } from "../../iso/clock.ts";
@@ -29,14 +29,9 @@ const METERED_ROUTES = ["reported", "estimated"] as const;
 type MeteredRoute = (typeof METERED_ROUTES)[number];
 const ROUTE_PROVIDERS = { reported: "openrouter", estimated: "literouter" } as const satisfies Record<MeteredRoute, string>;
 
-/** The price both routes declare: whole cents per token, so a few tokens make an exact dollar figure. */
+/** The price both routes declare: one cent per input token and two per output token, so a case states the dollar figure
+ *  of a call as a literal and the room never recomputes it. */
 const METERED_RATES = { inputPerMTok: 10_000, outputPerMTok: 20_000 } as const satisfies TokenPricing;
-const PER_MTOK = 1_000_000;
-
-/** The dollars a call of `tokensIn` and `tokensOut` costs at {@link METERED_RATES}. */
-export function meteredEstimateUsd(tokensIn: number, tokensOut: number): number {
-  return (tokensIn * METERED_RATES.inputPerMTok + tokensOut * METERED_RATES.outputPerMTok) / PER_MTOK;
-}
 
 /** One call's usage as the provider reports it; only the `reported` route carries a stated `costUsd` onto the wire. */
 type MeteredCall = NonNullable<TerminalFrameOptions["usage"]>;
@@ -47,8 +42,13 @@ export interface MeteredRoom extends ChatRoot {
   readonly reply: (route: MeteredRoute, call: MeteredCall) => Promise<MessageView>;
 }
 
+export interface MeteredRoomOptions {
+  /** Features both routes' connections declare beyond the price, such as the own-server ones a metered route drops. */
+  readonly declaredFeatures?: Pick<EndpointFeatures, OwnServerFeature>;
+}
+
 /** Own a chat room with one connection per metered route, bound in turn as each reply asks. */
-export async function meteredRoom(): Promise<MeteredRoom> {
+export async function meteredRoom(options: MeteredRoomOptions = {}): Promise<MeteredRoom> {
   await using construction = new AsyncDisposableStack();
   const clock = createFrozenClock();
   const pending: CorpusProviderCompletion[] = [];
@@ -110,7 +110,7 @@ export async function meteredRoom(): Promise<MeteredRoom> {
       declared: {
         kind: "generation",
         generation: { input: ["text"], context: { window: 32_000 } },
-        features: { detectServer: false, pricing: METERED_RATES },
+        features: { detectServer: false, pricing: METERED_RATES, ...options.declaredFeatures },
       },
     });
     connections.set(route, connection.id);

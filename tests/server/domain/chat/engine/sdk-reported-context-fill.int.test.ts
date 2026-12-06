@@ -97,3 +97,35 @@ test("a turn of several model calls reports its last call's fill against the win
   expect(reply).toMatchObject({ tokensIn: PROMPT_TOKENS + EARLIER_CALL.input, tokensOut: 1 + EARLIER_CALL.output });
   expect(reply?.reportedContextFill).toEqual({ used: PROMPT_TOKENS + 1, window: RUNTIME_WINDOW });
 });
+
+// The runtime's own failure notice: an assistant frame that carries an error code, a placeholder model and zero usage.
+const SYNTHETIC_TEXT = "API Error: the response exceeded the output token maximum";
+const SYNTHETIC_FRAME = {
+  slot: "frame-2",
+  frame: {
+    type: "assistant",
+    error: "max_output_tokens",
+    message: {
+      role: "assistant",
+      model: "<synthetic>",
+      content: [{ type: "text", text: SYNTHETIC_TEXT }],
+      ["stop_reason"]: "stop_sequence",
+      usage: { ["input_tokens"]: 0, ["output_tokens"]: 0, ["cache_read_input_tokens"]: 0, ["cache_creation_input_tokens"]: 0 },
+    },
+  },
+};
+
+test("a reply cut at the output cap keeps its own text and last real call's fill, never the runtime's failure notice", async () => {
+  await using fixture = await sdkRoom({
+    server: { ids: createSeededIds() },
+    policy: { foreground: "fail", inputTokens: PROMPT_TOKENS, modelUsage: MODEL_USAGE, frames: [EARLIER_FRAME, SYNTHETIC_FRAME] },
+  });
+  expect((await fixture.turn()).aborted).toBe(false);
+  const reply = await lastReply(fixture.h);
+  // The kept reply is the real call's words; the notice's words and its zero usage belong to no model call.
+  expect(reply).toMatchObject({
+    content: "Looking.",
+    outputCapReached: true,
+    reportedContextFill: { used: EARLIER_CALL.input + EARLIER_CALL.output, window: WINDOW },
+  });
+});

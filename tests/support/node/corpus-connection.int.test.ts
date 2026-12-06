@@ -148,11 +148,13 @@ test("native connection catalog, capability and account outputs retain real task
   expect(result.account.catalog).toMatchObject({
     listed: true,
     models: [
-      { id: CORPUS_CONNECTION_HOSTED_MODEL, kind: "generation", promptPrice: 0.000_001, completionPrice: 0.000_002, cacheReadPrice: null },
+      { id: CORPUS_CONNECTION_HOSTED_MODEL, kind: "generation", pricing: { inputPerMTok: 1, outputPerMTok: 2 } },
       { kind: "embedding" },
-      { kind: "rerank", promptPrice: null },
+      { kind: "rerank" },
     ],
   });
+  // A listed reranker states only its prompt rate, which prices nothing on its own.
+  expect(result.account.catalog.listed ? result.account.catalog.models[2] : undefined).not.toHaveProperty("pricing");
   expect(result.account.refresh).toEqual({ state: "complete", models: 3 });
   expect(result.account.nullRefresh).toEqual({ state: "cleared" });
   expect(result.account.credits).toEqual({ total: 25, used: 4 });

@@ -12,6 +12,7 @@ export function toResolvedView(resolved: Resolved): ResolvedConnectionView {
     providerId: resolved.providerId,
     wire: resolved.wire,
     api: resolved.api,
+    route: resolved.route,
     model: resolved.model,
     capability: resolved.capability,
     facts: resolved.facts,

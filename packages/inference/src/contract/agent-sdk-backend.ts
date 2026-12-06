@@ -1,7 +1,7 @@
 import type { SessionKey, SessionStore, SessionStoreEntry } from "@anthropic-ai/claude-agent-sdk";
 import type { ReportedContextFill } from "@orb/contracts/chat";
 import type { AgentSdkAuth, AgentSdkModel, ProviderId } from "@orb/contracts/inference";
-import type { EffortLevel } from "@orb/contracts/preset";
+import type { IntentEffortLevel } from "@orb/contracts/preset";
 import type { ChatId, ModelId } from "@orb/kit/ids";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
 import type { ZodRawShape } from "zod";
@@ -178,7 +178,7 @@ export interface TurnStreamContext {
   readonly captureTerminalTools?: boolean | undefined;
   /** What the spawned runtime was told for effort (`ChatResult.appliedEffort`): `none` when thinking was disabled,
    *  the SDK effort word when one was set, `null` when neither (the runtime's own default — unrecorded). */
-  readonly appliedEffort: EffortLevel | null;
+  readonly appliedEffort: IntentEffortLevel | null;
   /** Every credential literal this spawn ran under. A failure's runtime text is scrubbed against it before it
    *  becomes a `ProviderError` message, which `invalid` shows to the user. */
   readonly secrets: ProviderScrubSet;

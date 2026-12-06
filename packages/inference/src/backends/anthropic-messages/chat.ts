@@ -17,11 +17,10 @@ import type { AnthropicLanguageModelOptions, AnthropicSystemMessageProviderOptio
 import type { JSONObject, LanguageModelV4CallOptions, SharedV4Headers, SharedV4ProviderOptions } from "@ai-sdk/provider";
 import type { GenerationCapability, ResolvedWarning, ResponseCache } from "@orb/contracts/inference";
 import { acceptsTurnScopedSystem } from "@orb/contracts/inference";
-import type { EffortLevel } from "@orb/contracts/preset";
+import type { IntentEffortLevel } from "@orb/contracts/preset";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
 import type { AnthropicChatRequest, ChatEvent, ChatHistoryMessage, ChatResult, RateLimitSnapshot } from "#contract";
 import { generationOf, generationReadOf, ProviderError } from "#contract";
-import { routeKeyOf } from "#identity";
 import type { AnthropicCall, AnthropicChatDeps } from "#src/contract/anthropic-backend.ts";
 import type { ComposedTurn, ComposeRefusal } from "#src/contract/compose.ts";
 import type { ProviderLogger } from "#src/contract/http.ts";
@@ -183,7 +182,7 @@ function anthropicOptions(
  *  knobs): thinking spelled OFF (either off spelling) ⇒ `none`; a spelled SDK effort ⇒ that word; neither (a
  *  `minimal` the SDK vocabulary dropped, an adaptive turn with no dial) ⇒ `null` — the model reasoned at its own
  *  default, which is unrecorded. */
-function appliedEffortOf(options: Pick<LanguageModelV4CallOptions, "providerOptions">): EffortLevel | null {
+function appliedEffortOf(options: Pick<LanguageModelV4CallOptions, "providerOptions">): IntentEffortLevel | null {
   const anthropic = options.providerOptions?.[PROVIDER_OPTIONS_KEY.anthropic];
   const thinking = anthropic?.["thinking"];
   if (isJsonObject(thinking) && OFF_THINKING_TYPES.includes(thinking["type"])) {
@@ -211,10 +210,6 @@ interface Attempt {
 }
 
 /** The route a witness names: provider and api. */
-function routeOf(req: AnthropicChatRequest): string {
-  return `${req.connection.providerId} ${req.api}`;
-}
-
 async function streamOnce(args: StreamOnceArgs): Promise<Attempt> {
   const { call, req, markCommitted } = args;
   const onDelta = req.onDelta;
@@ -250,7 +245,7 @@ async function streamOnce(args: StreamOnceArgs): Promise<Attempt> {
     });
     return { drain, report: book.report() };
   } catch (error) {
-    throw refuseWitnessedCut(error, lost, { label: call.label, route: routeOf(req) });
+    throw refuseWitnessedCut(error, lost, { label: call.label, route: req.connection.route });
   } finally {
     idle.dispose();
   }
@@ -281,6 +276,7 @@ export function planAnthropicTurn(req: AnthropicChatRequest): AnthropicTurnPlan 
     posture: req.posture,
     terminalToolsAttached: req.terminalToolsAttached,
     formats: req.responseFormat === undefined ? undefined : [req.responseFormat],
+    withheld: req.withheld,
     tools: req.tools,
     toolChoice: req.toolChoice,
     endsOnAssistant: plan.endsOnAssistant,
@@ -400,14 +396,14 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
   warnings.push(...sdkWarnings(drain.warnings));
   const finishedAt = deps.now();
   const refusal = refusalEventOf(drain, connection.model, finishedAt);
-  const route = routeKeyOf({ provider: connection.providerId, wire: connection.wire, api: req.api, features: connection.features });
+  const { route } = connection;
   const iterated = iterationUsageOf(drain, connection, (model) => deps.routePricing({ model, route }), finishedAt);
   // A stream event the SDK cannot model went by with a warning; the turn is refused only when it ended with no content.
   foldWitnesses({
     report,
     answered: refusal !== null || hasAnswer(drain),
     label,
-    route: routeOf(req),
+    route: req.connection.route,
     warnings,
     log,
     logged: deps.loggedWitnesses,

@@ -100,21 +100,27 @@ type LeafKeysAt<Name extends CapabilityBlockName, Prefix extends readonly string
  *  per-cell level is no fact, so it is no member of this union. */
 export type LeafKeys<Name extends CapabilityBlockName> = LeafKeysAt<Name, readonly [], CapabilityBlocks[Name]>;
 
-/** The separator a leaf name joins its keys with. */
-export const LEAF_NAME_SEPARATOR = ">";
+type LeafTableAt<Name extends CapabilityBlockName, Prefix extends readonly string[], Level, Value> = {
+  readonly [Key in keyof Level & string]-?: GranularityOf<Name, readonly [...Prefix, Key]> extends "perCell"
+    ? LeafTableAt<Name, readonly [...Prefix, Key], NonNullable<Level[Key]>, Value>
+    : Value;
+};
 
-type JoinKeys<Keys> = Keys extends readonly [infer Head extends string]
-  ? Head
-  : Keys extends readonly [infer Head extends string, ...infer Rest]
-    ? `${Head}${typeof LEAF_NAME_SEPARATOR}${JoinKeys<Rest>}`
-    : never;
+/** A catalogue total over a block's facts, nested by the facts' own keys: a fact the block gains is a missing key here
+ *  and fails `tsc`, and no fact is ever named by a joined string. */
+export type LeafTable<Name extends CapabilityBlockName, Value> = LeafTableAt<Name, readonly [], CapabilityBlocks[Name], Value>;
 
-/** A fact's keys joined into one name, so a catalogue can be a record total over a block's facts. */
-export type LeafName<Name extends CapabilityBlockName> = JoinKeys<LeafKeys<Name>>;
+/** Two key tuples name the same leaf. */
+export function sameKeys(left: readonly (string | number)[], right: readonly (string | number)[]): boolean {
+  return left.length === right.length && left.every((key, index) => key === right[index]);
+}
 
-/** The runtime half of {@link LeafName}. */
-export function leafNameOf(keys: readonly (string | number)[]): string {
-  return keys.join(LEAF_NAME_SEPARATOR);
+/** Two walked leaves are the same fact: the same keys, and the same member under a closed set. */
+export function sameLeaf(
+  left: { readonly keys: readonly string[]; readonly member?: string | undefined },
+  right: { readonly keys: readonly string[]; readonly member?: string | undefined },
+): boolean {
+  return sameKeys(left.keys, right.keys) && left.member === right.member;
 }
 
 /** The value a fact leaf holds. */
@@ -331,11 +337,6 @@ const leafIdentitiesSchema = z.array(
   z.object({ keys: z.array(z.string()), member: z.string().optional(), attempts: z.array(z.object({ won: z.boolean() }).strip()) }).strip(),
 );
 
-/** A leaf's identity in a walk: its keys, and its member under a closed set. */
-export function leafIdOf(leaf: { readonly keys: readonly string[]; readonly member?: string | undefined }): string {
-  return leaf.member === undefined ? leafNameOf(leaf.keys) : `${leafNameOf(leaf.keys)}${LEAF_NAME_SEPARATOR}${leaf.member}`;
-}
-
 function leavesSchemaOf<Name extends CapabilityBlockName>(block: Name): z.ZodType<readonly LeafFact<Name>[]> {
   const generated = z.array(z.union(specsOf(FACT_SPECS[block]).map(leafSchemaOf))).readonly();
   const walked = leavesUnder(FACT_SPECS[block]).length;
@@ -349,10 +350,9 @@ function leavesSchemaOf<Name extends CapabilityBlockName>(block: Name): z.ZodTyp
       return false;
     }
     const leaves = identities.data;
-    const ids = new Set(leaves.map(leafIdOf));
     return (
       leaves.length === walked &&
-      ids.size === walked &&
+      leaves.every((leaf, index) => leaves.findIndex((other) => sameLeaf(other, leaf)) === index) &&
       leaves.every((leaf) => leaf.attempts.length > 0 && leaf.attempts.filter((attempt) => attempt.won).length <= 1)
     );
   };
@@ -375,10 +375,6 @@ export const capabilityFactsSchema: z.ZodType<CapabilityFacts> = z.discriminated
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Reading a fact.
-
-function sameKeys(left: readonly string[], right: readonly string[]): boolean {
-  return left.length === right.length && left.every((key, index) => key === right[index]);
-}
 
 /** The attempt that decided a fact: the record's own winner, or `undefined` when nothing touched it. */
 export function winnerOf<Value>(fact: { readonly attempts: readonly LeafAttempt<Value>[] } | undefined): LeafAttempt<Value> | undefined {

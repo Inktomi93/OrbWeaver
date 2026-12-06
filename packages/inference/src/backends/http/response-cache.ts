@@ -91,13 +91,12 @@ export function responseReplaySupportedFor(connection: Pick<Resolved, "wire" | "
 
 /** Project only secret-free cache inputs from a resolved connection. */
 export function cachePolicyContextOf(
-  connection: Pick<Resolved, "promptCache" | "transport" | "wire" | "dialect" | "factsModel" | "extras">,
+  connection: Pick<Resolved, "promptCache" | "transport" | "wire" | "dialect" | "route" | "features" | "extras">,
   responseReplaySupported: boolean,
 ): CachePolicyContext {
   return {
-    wire: connection.wire,
-    dialect: connection.wire === "openai-compat" ? effectiveDialectOf(connection) : null,
-    factsModel: connection.factsModel,
+    route: connection.route,
+    upstreamRouting: connection.features.upstreamRouting ?? null,
     promptSettings: connection.promptCache,
     responseReplaySupported,
     configuredReplay: configuredResponseCache(connection.transport?.headers),

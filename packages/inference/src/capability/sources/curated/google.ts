@@ -520,7 +520,9 @@ export const googleRows = [
   },
   {
     match: { model: "^(google/|models/)?gemini-(?!.*(image|tts|live|transcribe))(2[-.]5-(flash|flash-lite|pro)(-|$)|3[-.])", provider: "openrouter" },
-    generation: { turns: { explicitPromptCache: true, cacheMinTokens: 4096, fixedCacheTtl: "5m", promptCacheDefaultEnabled: false } },
+    generation: {
+      turns: { explicitPromptCache: true, promptCacheFormat: "cache-control", cacheMinTokens: 4096, fixedCacheTtl: "5m", promptCacheDefaultEnabled: false },
+    },
     evidence: {
       tier: "curated",
       dated: "2026-09-30",

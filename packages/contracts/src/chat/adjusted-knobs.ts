@@ -1,36 +1,17 @@
-import { SAMPLER_KNOBS } from "../inference/capability/generation.ts";
+import type { ControlKindWhere, PresetControlFieldWhere } from "../preset/controls.ts";
 
-/** The knob a `sampling_knob_dropped` adjustment NAMES — a closed subset of `UserIntent`'s own knob field
- *  names (every member is a `keyof UserIntent`, so this
- *  tuple cannot drift into naming a setting that does not exist). A CLOSED union rather than free text
- *  BY CONSTRUCTION: the bus's raw-string pin admits exactly two anchored free-text keys and this is not one
- *  of them — the `ReactionEmoji`/`MemoryRecallPhase` precedent. One home; the union derives from it. */
-export const ADJUSTED_KNOBS = [
-  // Every sampler, from its one home, and the stage order a server may run them in.
-  ...SAMPLER_KNOBS,
-  "samplerOrder",
-  // The antislop proxy's slop list and its strength: stated only where the connection declares the proxy.
-  "slopList",
-  "slopStrength",
-  // The quality DIAL (not a sampling knob): dropped when the stored value is not a known quality level.
-  "quality",
-  // The reasoning token budget, dropped on an effort-mode model that has no budget field.
-  "thinkingBudgetTokens",
-  // The reply-pictures ask (`text+image`), dropped on a model whose capability produces text only.
-  "replyMedia",
-  // The reasoning-CARRY rung, dropped when the model accepts no replayed thinking back
-  // (`capability.reasoning.replay: "none"`) or when reasoning is OFF for this turn — a carry knob on a
-  // non-reasoning turn has nothing to carry.
-  "carryReasoning",
-  // The preset's parallel-tool control, dropped on a wire that exposes none (the agent-sdk Claude runtime).
-  "parallelToolCalls",
-] as const;
-export type AdjustedKnob = (typeof ADJUSTED_KNOBS)[number];
+/** The knob a `sampling_knob_dropped` adjustment names: each preset control whose kind always reports its drop, and each
+ *  whose registry entry says it does (`PRESET_CONTROLS` in `packages/contracts/src/preset/controls.ts`). A closed union
+ *  rather than free text: the bus's raw-string pin admits exactly two anchored free-text keys and this is not one of them. */
+export type AdjustedKnob = PresetControlFieldWhere<
+  | { readonly kind: ControlKindWhere<{ readonly dropReport: "always" }> }
+  | { readonly kind: ControlKindWhere<{ readonly dropReport: "per-entry" }>; readonly reportsDrop: true }
+>;
 
 /** How a knob reads to the user: its name as the preset deck prints it, and whether that name is a plural noun, so a sentence
  *  that takes the name for its subject agrees with it. The number is stated beside the name because no rule reads it off the
  *  words ("Word bias" is one knob, "Banned phrases" are several). One home for every surface that names a knob, exhaustive
- *  over {@link ADJUSTED_KNOBS}, so a new knob is named, and given its number, here before it can reach a notice. */
+ *  over {@link AdjustedKnob}, so a new knob is named, and given its number, here before it can reach a notice. */
 export const ADJUSTED_KNOB_NAMES: Readonly<Record<AdjustedKnob, { readonly label: string; readonly plural: boolean }>> = {
   adaptiveDecay: { label: "Adaptive-P decay", plural: false },
   adaptiveTarget: { label: "Adaptive-P target", plural: false },
@@ -74,6 +55,14 @@ export const ADJUSTED_KNOB_NAMES: Readonly<Record<AdjustedKnob, { readonly label
   xtcProbability: { label: "XTC chance", plural: false },
   xtcThreshold: { label: "XTC threshold", plural: false },
 };
+
+function isAdjustedKnob(key: string): key is AdjustedKnob {
+  return Object.hasOwn(ADJUSTED_KNOB_NAMES, key);
+}
+
+/** Every {@link AdjustedKnob}. Read off the keys of the total {@link ADJUSTED_KNOB_NAMES}, so the list and the type
+ *  cannot name different knobs. */
+export const ADJUSTED_KNOBS: readonly AdjustedKnob[] = Object.keys(ADJUSTED_KNOB_NAMES).filter(isAdjustedKnob);
 
 /** Why a banned-phrase drop happened, when the user can act on it. A closed union, never free text: the chat bus
  *  reaches every member of the room, and the phrases themselves are the host's. `sequence` = the server cannot ban the

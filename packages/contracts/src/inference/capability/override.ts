@@ -14,7 +14,7 @@
 import { z } from "zod";
 import { chatApiSchema } from "../apis.ts";
 import { evidenceTierSchema } from "../evidence.ts";
-import { endpointFeaturesSchema, NATIVE_CHAT_APIS, SAMPLER_ENVELOPES } from "../features.ts";
+import { declaredPathSchema, endpointFeaturesSchema, NATIVE_CHAT_APIS, SAMPLER_ENVELOPES } from "../features.ts";
 import { modelKindSchema } from "../kinds.ts";
 import { PROVIDER_ORIGINS, providerIdSchema } from "../provider-id.ts";
 import { WIRES } from "../wires.ts";
@@ -27,6 +27,8 @@ const matchRouteFields = {
   provider: providerIdSchema.optional(),
   wire: z.enum(WIRES).optional(),
   api: chatApiSchema.optional(),
+  /** The route's path under its server (`ProviderRoute.path`): a fact one of two same-api routes alone holds. */
+  path: declaredPathSchema.optional(),
   /** The chat route the connection's folded `features.nativeChat` selects: a server's native route and its
    *  `/v1` route take different request fields (D310). */
   nativeChat: z.enum(NATIVE_CHAT_APIS).optional(),

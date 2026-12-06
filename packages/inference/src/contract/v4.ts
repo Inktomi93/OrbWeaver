@@ -21,7 +21,7 @@ import type {
   TokenUsage,
   Wire,
 } from "@orb/contracts/inference";
-import type { EffortLevel } from "@orb/contracts/preset";
+import type { IntentEffortLevel } from "@orb/contracts/preset";
 import type { ChatId, ModelId } from "@orb/kit/ids";
 import type {
   ChatHistoryMessage,
@@ -123,7 +123,7 @@ export interface ResultContext {
   readonly pricing: EndpointFeatures["pricing"];
   readonly generationId: ProviderGenerationId | null;
   /** What the wire carried for effort (`ChatResult.appliedEffort`) — read off the built options by the transport. */
-  readonly appliedEffort: EffortLevel | null;
+  readonly appliedEffort: IntentEffortLevel | null;
   /** The response's rate-limit headers, parsed by the transport (`backends/http/rate-limit-headers.ts`). */
   readonly rateLimit: RateLimitSnapshot | null;
   readonly warnings: readonly ResolvedWarning[];

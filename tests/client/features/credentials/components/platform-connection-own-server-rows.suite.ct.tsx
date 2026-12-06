@@ -31,7 +31,7 @@ const PHONE_WIDTH = 390;
 const ENVELOPE_ROW = factRowId(["features", "samplerEnvelope"]);
 const ANTISLOP_ROW = factRowId(["features", "antislop"]);
 const DEADLINE_ROW = factRowId(["features", "requestTimeoutMs"]);
-const PHRASE_FORM_ROW = factRowId(["features", "bannedStrings"]);
+const PHRASE_FORM_ROW = factRowId(["features", "bannedStringsSpelling"]);
 const SWITCH_ROWS = [
   { row: ENVELOPE_ROW, needs: SAMPLER_ENVELOPE_NEEDS },
   { row: ANTISLOP_ROW, needs: ANTISLOP_NEEDS },

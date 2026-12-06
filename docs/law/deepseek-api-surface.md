@@ -1,10 +1,10 @@
 ---
 kind: law
 status: active
-updated: 2026-11-17
+updated: 2026-12-05
 ---
 
-# DeepSeek API surface — vendor facts for both routes
+# DeepSeek API surface — vendor facts for every route
 
 The mined vendor surface of the DeepSeek API: fields, values, limits, error codes and documented interactions.
 This doc is the citation home so capability work stops re-guessing it. Per-provider capability rulings live in
@@ -29,15 +29,24 @@ Doc pages quote request fields; every `https://api-docs.deepseek.com` path below
 | `deepseek-flash` | 1M context, 384K max output, text+image input, efforts `low\|high\|max` default `high` | Docs \[/api/list-models] |
 | `deepseek-v4-pro` | Same window and output, text-only input, same efforts, top_p pinned in thinking mode | Docs \[/api/list-models, /api/create-chat-completion] |
 | `deepseek-v4-flash`, `deepseek-v4-flash-vision-exp` | Names the vendor drops; served by the current Flash model at the Flash price | Docs \[/, /quick_start/pricing] |
-| `deepseek-chat`, `deepseek-reasoner` | Legacy aliases; discontinued by the changelog, still answering on every route | Docs \[/updates], Probe |
+| `deepseek-chat`, `deepseek-reasoner` | Legacy aliases the changelog discontinues; both still answer, and `deepseek-chat` is served by `deepseek-flash` | Docs \[/updates], Probe |
 
 - The live `GET /v1/models` rows carry `context_window`, `max_output_tokens`, `input_modalities`,
   `effort.supported_levels`, `effort.default_level` and `api_capabilities.anthropic_messages.system_prompt_update`
   (`deepseek-flash` → `in-history`, `deepseek-v4-pro` → `leading-only`). Docs \[/api/list-models]
-- Routes: `/v1/chat/completions`, `/v1/responses`, `/anthropic`, `/v1/models`, and the beta base
-  `https://api.deepseek.com/beta` for prefix completion, FIM and strict tools — the prefix route answers
-  under both the `/beta` and `/beta/v1` spellings (recorded exchange under "Assistant prefill and
-  continuation"). Docs \[/api/create-chat-completion]
+- The base is `https://api.deepseek.com`. The docs print the bare paths (`/chat/completions`, `/responses`,
+  `/models`); the `/v1/...` forms our transports dial also answer. Docs \[/api/create-chat-completion], Probe.
+- `/beta` is a base-path choice per route. It gates features on chat and FIM only. Probe:
+
+| Route | Plain base | `/beta` base |
+| - | - | - |
+| Chat `/chat/completions` | Serves chat; `prefix: true` answers 400 `prefix is only available when using beta api` | Serves chat, `prefix` completion and strict tools |
+| FIM `/completions` | 400 `completions api is only available when using beta api` | Serves FIM |
+| `/responses` | Serves | Serves; no beta-only feature is documented |
+| `/anthropic/v1/messages` | Serves; a trailing assistant row is continued natively | 404 |
+
+- The provider row states each endpoint as its own route: chat on the plain base, chat on `/beta`, `/responses`, and
+  `/anthropic` (`packages/contracts/src/inference/builtin-providers.ts`). FIM is not modelled.
 - `/responses` officially names `deepseek-flash` and `deepseek-v4-pro`; every legacy id also answers 200 there.
   Docs \[/api/create-response], Probe — undocumented grace, not a contract.
 - `/responses` is stateless: `store` unsupported (always false), `previous_response_id` unsupported, full history
@@ -200,8 +209,9 @@ Doc pages quote request fields; every `https://api-docs.deepseek.com` path below
   unique. `/responses` uses top-level `name`/`parameters`, pattern `^[a-zA-Z0-9_-]+$`, same limits.
   Docs \[/api/create-chat-completion, /api/create-response]
 - `tool_choice` defaults: `none` without tools, `auto` with tools. Docs \[/api/create-chat-completion]
-- `required` and a named function are rejected with 400 while thinking is on; disable thinking to force.
-  Docs \[/api/create-chat-completion], Probe on both routes (the `/responses` wall is undocumented there).
+- `required` and a named function hold with thinking off on every route. With thinking on, the docs say 400. Probe:
+  the chat route answers 200 and ignores a named choice (the model answers in text); `/responses` answers 400.
+  Docs \[/api/create-chat-completion, /api/create-message], Probe.
 - `tool_choice: none` disables tool calling even when `tools` is present (stated for `deepseek-v4-pro` thinking).
   Docs \[/api/create-chat-completion]
 - With the server web tools declared, `required` is treated as `auto`. Docs \[/api/create-chat-completion]
@@ -214,16 +224,18 @@ Doc pages quote request fields; every `https://api-docs.deepseek.com` path below
 - Mid-conversation inserts: `/responses` and `/anthropic` accept inserted tool calls and mid-history `system`
   rows; the Chat Completions API accepts mid-history `system` rows but not inserted tool calls. Docs \[/guides/tool_calls]
   Probe: the chat route accepted an inserted call+result pair too — leniency, not a contract.
-- Parallel calls happen unasked on both routes. On `/responses`, `parallel_tool_calls` is ignored — parallel is
+- Parallel calls happen unasked on every route. On `/responses`, `parallel_tool_calls` is ignored — parallel is
   always on. Docs \[/guides/responses_api], Probe.
-- Server web tools (`deepseek_web_search`, `deepseek_read_url`) exist on all three routes, are billed per use, and
+- Server web tools (`deepseek_web_search`, `deepseek_read_url`) exist on chat, `/responses` and `/anthropic`, serve
+  `deepseek-flash` only, are not billed, and
   their opaque `signature`/`encrypted_content` fields must be replayed unchanged. Naming a web tool in
   `tool_choice` returns 400. Docs \[/guides/web_tools]
 
 ## Structured output
 
-- Chat `response_format` takes `text` or `json_object` only. `json_schema` answers 400 on the chat route in both
-  thinking modes. Docs \[/api/create-chat-completion], Probe.
+- The chat docs list `response_format` `text` or `json_object` only. Probe: `json_schema` with `strict` is enforced on
+  the chat route in both thinking modes, on `deepseek-flash` and `deepseek-v4-pro`, on the plain and `/beta` bases.
+  Docs \[/api/create-chat-completion], Probe.
 - `json_object` enforces valid JSON only. Non-recognizable output is silently blanked to spaces (`U+0020`), and a
   truncated JSON shows as `finish_reason: length`. The prompt must contain the word "json".
   Docs \[/guides/json_mode]
@@ -253,6 +265,20 @@ Doc pages quote request fields; every `https://api-docs.deepseek.com` path below
   `usage.input_tokens_details.cached_tokens`. Docs \[/guides/kv_cache], Probe.
 - `user_id` (chat `user_id`, `/responses` `user`): at most 512 bytes, `[a-zA-Z0-9_-]`; a concurrency-isolation
   key. Docs \[/quick_start/rate_limit]
+- `logprobs` and `top_logprobs` (0 to 20) ride chat, FIM and `/responses`. Docs \[/api/create-chat-completion, /api/create-completion, /api/create-response]
+
+## Pricing
+
+Per 1M tokens, in USD. Off-peak is half the peak price. Docs \[/quick_start/pricing]
+
+| Model | Cache hit | Cache miss | Output |
+| - | - | - | - |
+| `deepseek-flash` | 0.003 off-peak, 0.006 peak | 0.15 off-peak, 0.30 peak | 0.60 off-peak, 1.20 peak |
+| `deepseek-v4-pro` | 0.022 off-peak, 0.044 peak | 0.66 off-peak, 1.32 peak | 1.98 off-peak, 3.96 peak |
+
+- Peak hours are 01:00 to 04:00 and 06:00 to 10:00 UTC, Monday to Friday, except Chinese public holidays.
+- The legacy Flash ids bill at the Flash price.
+- No curated row states these prices: a price that changes by hour has no home in `TokenPricing` yet.
 
 ## Top-level `verbosity`
 
@@ -283,15 +309,23 @@ The probe sends the prompt `Explain why the sky is blue.` to `deepseek-flash` wi
 | 503 | Overloaded | retry |
 | 504 | Gateway timeout | retry later |
 
-Docs \[/quick_start/error_codes]. Rate limits are concurrency-based at account level. Docs \[/quick_start/rate_limit]
+Docs \[/quick_start/error_codes]
+
+- Chat, FIM, `/responses` and `/anthropic` limit concurrent requests per account: 2500 for `deepseek-flash`, 500 for
+  `deepseek-v4-pro`; a request past the limit answers 429. Docs \[/quick_start/rate_limit]
+
+- Search and Fetch limit queries per second; OCR, ASR and TTS limit requests in flight. Docs \[/api/search, /api/fetch, /api/ocr]
 
 - Other documented 400/422 triggers: input safety review (`Content Exists Risk`; input tokens still bill at the
   cache price), missing replayed `reasoning_content` with tools, `/responses` input over the context window
   (`truncation` is unsupported), `stream_options` without `stream`. Docs \[/guides/safety, /guides/thinking_mode, /guides/responses_api, /api/create-chat-completion]
+
 - Chat `finish_reason` values: `stop`, `length`, `content_filter`, `tool_calls`, plus `insufficient_system_resource`
   (interrupted for server resource) and `aborted` (generation interrupted). Docs \[/api/create-chat-completion]
+
 - `/responses` terminal statuses: `completed`, `incomplete` with `incomplete_details.reason`
   `max_output_tokens|content_filter`, `failed` with `error {code, message}`. Docs \[/api/create-response]
+
 - Safety refusals across routes: chat `finish_reason: content_filter` with empty `content`; `/responses`
   `incomplete` + `content_filter`; `/anthropic` `stop_reason: refusal`. Text already streamed is not withdrawn and
   tokens before the refusal bill. Docs \[/guides/safety]
@@ -310,12 +344,41 @@ Docs \[/quick_start/error_codes]. Rate limits are concurrency-based at account l
 - Keep-alives: non-streaming waits return empty lines; streams return `: keep-alive` comments. A request that has
   not started inference after 10 minutes has its connection closed. Docs \[/quick_start/rate_limit]
 
-## Anthropic-compatible route (unwired)
+## Anthropic-compatible route
 
-The same key serves `POST /anthropic/v1/messages`: `x-api-key` or bearer auth, `claude*` model names remap to the
-DeepSeek ids, `output_config.effort` takes the same alias map, thinking blocks replay unchanged, and each model
-row's `system_prompt_update` capability states whether mid-history `system` rows update the prompt.
-Docs \[/api/create-message, /guides/anthropic_api]. No cell reads this route.
+The same key serves `POST /anthropic/v1/messages`. Docs \[/api/create-message, /guides/anthropic_api]
+
+- The provider row states it as the `anthropic-messages` route with the path `/anthropic`. `/beta/anthropic` answers 404, so
+  the route hangs off the plain base only. Probe.
+
+- Auth is `x-api-key` or a bearer. Probe.
+
+- The route takes DeepSeek's own ids. A `claude-opus*` name maps to `deepseek-v4-pro` and any other `claude*` name to
+  `deepseek-flash`. Docs, Probe.
+
+- A forced or named tool choice holds with thinking off only. `disable_parallel_tool_use` is ignored. `defer_loading`
+  serves `deepseek-flash` only. Docs.
+
+- `output_config.effort` takes the same alias map, and thinking blocks replay unchanged. Docs.
+
+- Each model row's `system_prompt_update` capability states whether mid-history `system` rows update the prompt. Docs.
+
+- A trailing assistant row is continued natively (200). Probe.
+
+## Endpoints not modelled
+
+These endpoints share the key and the base. No route or capability row reads them.
+
+| Endpoint | Path |
+| - | - |
+| FIM | `POST /beta/completions` |
+| Files | `/files`, `/files/{id}` |
+| OCR | `POST /v1/tools/ocr` |
+| ASR | `POST /v1/tools/asr` |
+| TTS | `POST /v1/tools/tts` |
+| Search | `POST /v1/tools/search` |
+| Fetch | `POST /v1/tools/fetch` |
+| Balance | `GET /user/balance` |
 
 ## Shared SDK transport (@ai-sdk/openai, pinned in `package.json`)
 

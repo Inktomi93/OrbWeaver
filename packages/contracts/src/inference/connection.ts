@@ -47,11 +47,6 @@ export const connectionTransportSchema = z
   .strip();
 export type ConnectionTransportDoc = z.infer<typeof connectionTransportSchema>;
 
-/** `extras` — the connection's extra BODY fields (the preset's `customParameters`, living where the quirk
- *  does, §8.1). Open by definition; its ratchet is the belt denylist applied on write AND read. */
-export const connectionExtrasSchema = jsonObjectSchema;
-export type ConnectionExtrasDoc = z.infer<typeof connectionExtrasSchema>;
-
 /** `"auto"` ⇒ the provider's first api; anything else must be ∈ `PROVIDER.apis` (validated at the domain). */
 export const connectionApiSchema = z.union([chatApiSchema, z.literal("auto")]);
 export type ConnectionApi = z.infer<typeof connectionApiSchema>;
@@ -91,7 +86,9 @@ export const userConnectionSchema = z
     model: modelIdSchema,
     api: connectionApiSchema,
     declared: declaredCapabilitySchema.nullable(),
-    extras: connectionExtrasSchema.nullable(),
+    /** The connection's extra body fields (the preset's `customParameters`, living where the quirk does, §8.1). Open
+     *  by definition; its ratchet is the belt denylist applied on write and read. */
+    extras: jsonObjectSchema.nullable(),
     transport: connectionTransportSchema.nullable(),
     modelCheck: modelCheckSchema,
     /** May a `spend: "background"` task (summaries, captions, digests) run on this row unattended? */

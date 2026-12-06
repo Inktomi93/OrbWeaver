@@ -2,13 +2,14 @@
 // output cap WHEN IT STATES ONE, moderation, the reasoning object (R0 — its `supportedEfforts` allowlist
 // supersedes any family effort list) and WHICH sampling knobs exist (`supported_parameters` gives NAMES, not
 // ranges — the ranges are the constants below, §8.7). Turn cells are NOT advertised: they come from the curated rows. NEITHER is
-// `verbosity`: OR lists it on every Claude id, where Anthropic has no such knob, and NOT on `openai/gpt-5.4`,
-// where OR forwards `text.verbosity` upstream — an inverted list is not evidence, so the knob is a curated/measured
+// `verbosity`: OR maps it to `output_config.effort` on a Claude id, the field `reasoning.effort` lands on too, so on
+// those ids it is a second spelling of the effort knob, not a verbosity control; and it is absent on `openai/gpt-5.4`,
+// where OR forwards `text.verbosity` upstream. The list cannot tell the two apart, so the knob stays a curated/measured
 // statement only. The sampling NAMES are advertised-tier evidence, never the last word: a dated measured row
 // outranks them where OR strips upstream what it lists (opus-5 / opus-4.8, `../measured/openrouter.ts`).
 
 import type { EffortLevel, ModelCatalogEntry, ReasoningCapability, RerankCapability, SamplingCapability } from "@orb/contracts/inference";
-import { EFFORT_LEVELS, generationInputOf, parseModalities } from "@orb/contracts/inference";
+import { EFFORT_LEVELS, generationInputOf, parseModalities, TOOLS_PARAMETER } from "@orb/contracts/inference";
 import type { AdvertisedStatement, GenerationPatch, Stated } from "#src/contract/capability.ts";
 
 const TEMP_RANGE = { min: 0, max: 2 };
@@ -19,6 +20,8 @@ const REPETITION_RANGE = { min: 0, max: 2 };
 const MIN_P_RANGE = { min: 0, max: 1 };
 const TOP_A_RANGE = { min: 0, max: 1 };
 const MIN_OUTPUT = 1;
+/** The `supported_parameters` member that says a model takes the parallel tool-call switch. */
+const PARALLEL_TOOL_CALLS_PARAMETER = "parallel_tool_calls";
 
 /** Whether a catalog's effort word is one of ours. A server's thinking descriptor also states `true`/`false`, which
  *  are switches, never levels. */
@@ -137,7 +140,9 @@ function generationPatchOf(
     sampling: samplingFromOr(supported),
     ...(entry.reasoning !== null && entry.reasoning !== undefined ? { reasoning: reasoningFromOr(entry.reasoning) } : {}),
     input: inputModalities,
-    ...(supported.has("tools") ? { tools: { parallel: true } } : {}),
+    // Most tool models list no `parallel_tool_calls`, and the cell cannot say "unknown", so parallel calls are claimed
+    // only where the list names the switch.
+    ...(supported.has(TOOLS_PARAMETER) ? { tools: { parallel: supported.has(PARALLEL_TOOL_CALLS_PARAMETER) } } : {}),
     output: {
       ...(cap === undefined ? {} : { maxTokens: { min: MIN_OUTPUT, max: cap } }),
       ...(supported.has("structured_outputs") ? { structured: ["schema"] } : {}),

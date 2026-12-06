@@ -6,6 +6,8 @@ import type { CapabilityOverrideInput, Range } from "@orb/contracts/inference";
 import { VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 
 const ANY_MODEL = ".*";
+/** Each set below is a chat-completions body's; a server's `/responses` body is a row of its own where one is read. */
+const CHAT_BODY = "chat-completions";
 const DATED = "2026-10-03";
 
 // Shared spans. A server that clamps nothing still needs a slider span; these are the spans the clamp holds.
@@ -82,7 +84,7 @@ const VLLM_SAMPLING = {
 
 export const localServerRows = [
   {
-    match: { model: ANY_MODEL, provider: "llama-cpp" },
+    match: { model: ANY_MODEL, provider: "llama-cpp", api: CHAT_BODY },
     generation: {
       sampling: {
         ...SHARED_LOCAL_SAMPLERS,
@@ -125,7 +127,7 @@ export const localServerRows = [
     },
   },
   {
-    match: { model: ANY_MODEL, provider: "koboldcpp" },
+    match: { model: ANY_MODEL, provider: "koboldcpp", api: CHAT_BODY },
     // No frequency penalty: the OpenAI route reads `frequency_penalty` only as a stand-in for an absent
     // presence penalty (koboldcpp.py:4680), so a stated range would put the value on the wrong knob.
     generation: {
@@ -164,7 +166,7 @@ export const localServerRows = [
   {
     // The native `/api/chat` route (D310): its `options` map takes these and logs and ignores any other key; it
     // has no logit bias, Mirostat, DRY or XTC field.
-    match: { model: ANY_MODEL, provider: "ollama" },
+    match: { model: ANY_MODEL, provider: "ollama", api: CHAT_BODY },
     generation: {
       sampling: {
         temperature: LOCAL_TEMPERATURE,
@@ -190,7 +192,7 @@ export const localServerRows = [
   {
     // The same server with its native route turned off (`nativeChat: none`): `/v1/chat/completions` converts only
     // these into options and drops `top_k`, `min_p`, `repeat_penalty`, `repeat_last_n` and `num_ctx` unread.
-    match: { model: ANY_MODEL, provider: "ollama", nativeChat: "none" },
+    match: { model: ANY_MODEL, provider: "ollama", api: CHAT_BODY, nativeChat: "none" },
     generation: {
       sampling: {
         temperature: LOCAL_TEMPERATURE,
@@ -209,7 +211,7 @@ export const localServerRows = [
     },
   },
   {
-    match: { model: ANY_MODEL, provider: "lm-studio" },
+    match: { model: ANY_MODEL, provider: "lm-studio", api: CHAT_BODY },
     generation: {
       sampling: {
         temperature: OPENAI_TEMPERATURE,
@@ -230,7 +232,7 @@ export const localServerRows = [
     },
   },
   {
-    match: { model: ANY_MODEL, provider: VLLM_PROVIDER_ID },
+    match: { model: ANY_MODEL, provider: VLLM_PROVIDER_ID, api: CHAT_BODY },
     // Beyond the Custom default: `bad_words` and `ignore_eos` (chat_completion/protocol.py), spelled on its row.
     generation: { sampling: { ...VLLM_SAMPLING, bannedStrings: true, banEos: true } },
     evidence: {
@@ -240,9 +242,19 @@ export const localServerRows = [
     },
   },
   {
+    // vLLM's `/responses` body takes the chat set and `ignore_eos`, but no `bad_words`; what rides is the route's carriage.
+    match: { model: ANY_MODEL, provider: VLLM_PROVIDER_ID, api: "responses" },
+    generation: { sampling: { ...VLLM_SAMPLING, banEos: true } },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-05",
+      cite: "vllm main entrypoints/openai/responses/protocol.py ResponsesRequest (temperature, top_p, top_k, min_p, repetition_penalty, presence/frequency_penalty, seed, stop, logit_bias, ignore_eos; no bad_words), read 2026-12-05",
+    },
+  },
+  {
     // A vLLM whose own logits processors read the extended samplers from `vllm_xargs`, on any row that declares the
     // envelope: the stock set plus the llama.cpp samplers those processors take. Spans follow llama.cpp's.
-    match: { model: ANY_MODEL, samplerEnvelope: "vllm-xargs" },
+    match: { model: ANY_MODEL, api: CHAT_BODY, samplerEnvelope: "vllm-xargs" },
     generation: {
       sampling: {
         ...VLLM_SAMPLING,
@@ -278,7 +290,7 @@ export const localServerRows = [
  *  model: an unknown server gets the vLLM set, a proxied hosted model keeps its family's (D68). */
 export const customEndpointRows = [
   {
-    match: { model: ANY_MODEL, provider: "custom-openai" },
+    match: { model: ANY_MODEL, provider: "custom-openai", api: CHAT_BODY },
     generation: { sampling: VLLM_SAMPLING },
     evidence: {
       tier: "curated",
@@ -287,7 +299,7 @@ export const customEndpointRows = [
     },
   },
   {
-    match: { model: ANY_MODEL, origin: "authored", wire: "openai-compat" },
+    match: { model: ANY_MODEL, origin: "authored", wire: "openai-compat", api: CHAT_BODY },
     generation: { sampling: VLLM_SAMPLING },
     evidence: {
       tier: "curated",

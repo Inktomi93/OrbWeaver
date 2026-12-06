@@ -23,6 +23,7 @@ import { queryStateLadderRule } from "./query-state-ladder.ts";
 import { rawIdRule } from "./raw-id.ts";
 import { roleComparisonRule } from "./role-comparison.ts";
 import { roomTokenMintRule } from "./room-token-mint.ts";
+import { routeIdentityRule } from "./route-identity.ts";
 import {
   AMBIENT_GLOBAL_RESTRICTIONS,
   IDENTITY_WRITER_RESTRICTIONS,
@@ -336,6 +337,7 @@ export function createOrbPlugin(options: {
       "no-raw-id": rawIdRule,
       "closed-vocabulary": closedVocabularyRule,
       "no-role-comparison": roleComparisonRule,
+      "no-route-identity-branch": routeIdentityRule,
       "no-query-state-ladder": queryStateLadderRule,
       "no-optional-alternatives": optionalAlternativesRule,
       "wire-json-parsed-at-consumer": wireJsonRule,

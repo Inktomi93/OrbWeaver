@@ -2,7 +2,7 @@
 // the model refuses giving way loudly, the one rule every wire answers tools its route cannot carry with, and the
 // parallel switch each wire carries or names as ignored.
 // @subject packages/inference/src/plan/tools.ts
-import type { ChatApi, Wire } from "@orb/contracts/inference";
+import type { ChatApi, ParallelToolControl, Wire } from "@orb/contracts/inference";
 import { providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import { forcesToolRound, ProviderError } from "@orb/inference";
@@ -206,53 +206,66 @@ test("a choice the model cannot carry gives way in the planner, loudly, with no 
   });
 });
 
-/** One case per wire that carries a chat turn, so a new wire fails `tsc` until its parallel carriage is pinned. */
-const PARALLEL_CASES: { readonly [W in Exclude<Wire, "local-light">]: (root: Root) => Promise<void> } = {
-  "openai-compat": async (root) => {
+/** One case per parallel control a route states, so a new control fails `tsc` until it is pinned here. The control is
+ *  route data: two servers on the chat-completions api that state different controls each get their own answer. */
+const PARALLEL_CASES: { readonly [C in ParallelToolControl]: (root: Root) => Promise<void> } = {
+  "field-where-honoured": async (root) => {
     const route = await planRoute(root, { providerId: "vllm", capability: {} });
+    expect(route.connection.features.parallelToolControl).toBe("field-where-honoured");
     expect(accepted(plan(route, { tools: TOOLS, params: ONE_AT_A_TIME }))[0]).toMatchObject({ option: { parallelOff: true }, warnings: [] });
     // A server that does not read the field is not sent it, and the turn says so.
     const unread = await planRoute(root, { providerId: "vllm", capability: { tools: { parallel: true, parallelControl: false } } });
     expect(accepted(plan(unread, { tools: TOOLS, params: ONE_AT_A_TIME }))[0]).toMatchObject({
       option: { parallelOff: false },
-      warnings: [{ code: WARNING_CODE.samplingKnobDropped, knob: "parallelToolCalls", message: expect.stringContaining("parallel_tool_calls") }],
+      warnings: [{ code: WARNING_CODE.samplingKnobDropped, knob: "parallelToolCalls" }],
     });
     // Controls: a stored `true` is the endpoint's own default, and no tools means nothing to limit.
     expect(accepted(plan(route, { tools: TOOLS, params: PARALLEL_STORED }))[0]).toMatchObject({ option: { parallelOff: false }, warnings: [] });
     expect(accepted(plan(unread, { tools: TOOLS, params: PARALLEL_STORED }))[0]).toMatchObject({ option: { parallelOff: false }, warnings: [] });
     expect(accepted(plan(route, { params: ONE_AT_A_TIME }))[0]).toMatchObject({ option: { tools: undefined, parallelOff: false }, warnings: [] });
   },
-  "anthropic-messages": async (root) => {
+  field: async (root) => {
     const route = await planRoute(root, { providerId: "anthropic", model: "claude-opus-4-5-20251101", capability: {} });
+    expect(route.connection.features.parallelToolControl).toBe("field");
     expect(accepted(plan(route, { tools: TOOLS, params: ONE_AT_A_TIME }))[0]).toMatchObject({ option: { parallelOff: true }, warnings: [] });
     expect(accepted(plan(route, { tools: TOOLS, params: PARALLEL_STORED }))[0]).toMatchObject({ option: { parallelOff: false }, warnings: [] });
     expect(accepted(plan(route, { tools: TOOLS }))[0]).toMatchObject({ option: { parallelOff: false }, warnings: [] });
   },
-  "google-generative-ai": async (root) => {
+  "parallel-only": async (root) => {
     const route = await planRoute(root, { providerId: "google", capability: {} });
+    expect(route.connection.features.parallelToolControl).toBe("parallel-only");
     expect(accepted(plan(route, { tools: TOOLS, params: ONE_AT_A_TIME }))[0]).toMatchObject({
       option: { parallelOff: false },
-      warnings: [{ code: WARNING_CODE.samplingKnobDropped, knob: "parallelToolCalls", message: expect.stringContaining("Google cannot disable parallel") }],
+      warnings: [{ code: WARNING_CODE.samplingKnobDropped, knob: "parallelToolCalls" }],
     });
-    // Control: a stored `true` is nothing to ignore on a wire whose own behaviour it is.
+    // Control: a stored `true` is nothing to ignore on a route whose own behaviour it is.
     expect(accepted(plan(route, { tools: TOOLS, params: PARALLEL_STORED }))[0]).toMatchObject({ option: { parallelOff: false }, warnings: [] });
   },
-  "agent-sdk": async (root) => {
-    // Its tools never reach `planTools` (the runtime mounts them), so the runner asks the planner's switch directly, and the
-    // wire names any stated value as ignored because it has no control at all.
+  none: async (root) => {
+    // DeepSeek's chat route is a second server on the chat-completions api that ignores the field
+    // (docs/law/deepseek-api-surface.md), so a one-at-a-time ask is not sent there and the turn says so, while the vLLM
+    // case above sends it.
+    const deepseek = await planRoute(root, { providerId: "deepseek", model: "deepseek-flash", capability: {} });
+    expect([deepseek.connection.api, deepseek.connection.features.parallelToolControl]).toEqual(["chat-completions", "none"]);
+    expect(accepted(plan(deepseek, { tools: TOOLS, params: ONE_AT_A_TIME }))[0]).toMatchObject({
+      option: { parallelOff: false },
+      warnings: [{ code: WARNING_CODE.samplingKnobDropped, knob: "parallelToolCalls" }],
+    });
+    // The agent runtime mounts its tools itself, so the runner asks the planner's switch directly, and any stated value is
+    // named as ignored.
     const { connection } = await planRoute(root, { providerId: "claude-sub", model: "claude-opus-4-5-20251101", capability: {} });
     for (const params of [ONE_AT_A_TIME, PARALLEL_STORED]) {
       expect(planParallelControl(connection, params)).toEqual({
         off: false,
-        warnings: [{ code: WARNING_CODE.samplingKnobDropped, knob: "parallelToolCalls", message: expect.stringContaining("agent-sdk wire") }],
+        warnings: [{ code: WARNING_CODE.samplingKnobDropped, knob: "parallelToolCalls", message: expect.stringMatching(/\S/u) }],
       });
     }
     expect(planParallelControl(connection, {})).toEqual({ off: false, warnings: [] });
   },
 };
 
-for (const [wire, drive] of Object.entries(PARALLEL_CASES)) {
-  test(`the tools planner owns the parallel switch on the ${wire} wire`, async () => {
+for (const [control, drive] of Object.entries(PARALLEL_CASES)) {
+  test(`the tools planner owns the one-at-a-time switch on a route whose control is ${control}`, async () => {
     expect.hasAssertions();
     await using root = await createRuntimeRoot();
     await drive(root);

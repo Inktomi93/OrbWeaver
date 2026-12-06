@@ -1,23 +1,21 @@
 // The reasoning planner: the one home for what a turn's thinking resolves to and how each route spells it. The policy
 // half (the effort default, the posture's intent, the mandatory clamp, the budget fit, the carry resolution) reads
-// only the folded capability. The spelling half is one speller per chat api in a mapped table: every api belongs to one
-// wire, and the one wire with two spells each differently, so a new api fails `tsc` until it has one. A turn's
+// only the folded capability. The spelling half is one speller per reasoning channel the route states
+// (`features.reasoningChannel`) in a mapped table, so two servers on one api that name different channels each get their
+// own spelling and a new channel fails `tsc` until it has one; a channel the api's body cannot hold is refused. A turn's
 // candidates are the resolved reasoning the ask demanded and, where the route can turn thinking off per turn, an off
 // fallback that only a conflict row in `compose.ts` may choose. Backends emit the chosen spelling and spell nothing of
 // their own; `effortWordOf` reads back what they emitted.
 
-import type { ChatApi, EffortLevel, GenerationCapability, Range, ResolvedWarning, Wire } from "@orb/contracts/inference";
+import type { ChatApi, EffortLevel, GenerationCapability, Range, ReasoningChannel, ResolvedWarning } from "@orb/contracts/inference";
 import {
   bindsThinkingToPrefix,
   EFFORT_LEVELS,
-  OPENROUTER_DIALECT,
   REASONING_OFF_DEFAULT,
   reasoningOffModeOf,
   reasoningReplayOf,
   survivesPrefixEdit,
   WARNING_CODE,
-  WIRES_ADDING_THINKING_BUDGET,
-  WIRES_REQUIRING_OUTPUT_CAP,
 } from "@orb/contracts/inference";
 import type { CarryReasoning, UserIntent } from "@orb/contracts/preset";
 import { CARRY_REASONING_DEFAULT, QUALITY_EFFORT } from "@orb/contracts/preset";
@@ -27,18 +25,20 @@ import type {
   AnthropicEffort,
   AnthropicThinking,
   Candidate,
-  Candidates,
   CandidateTag,
-  ChatCompletionsReasoningSpelling,
+  EffortWordSpelling,
   GoogleReasoningSpelling,
   NativeThinkPlan,
   OpenRouterReasoningBlock,
+  Proposal,
   ReasoningOption,
-  ReasoningSpellingOf,
+  ReasoningSpelling,
   ReasoningTrait,
   ReasoningWord,
 } from "../contract/compose.ts";
-import { ANTHROPIC_EFFORTS, EFFORT_OFF, GOOGLE_THINKING_LEVEL, OPENROUTER_BUDGET_KEY } from "../contract/compose.ts";
+import { ANTHROPIC_EFFORTS, EFFORT_OFF, GOOGLE_THINKING_LEVEL, OPENROUTER_BUDGET_KEY, spellingRidesApi } from "../contract/compose.ts";
+import { ProviderError } from "../contract/errors.ts";
+import type { OutputRoute } from "../contract/funnel.ts";
 import type { ResolvedChatKnobs, ResolvedReasoning } from "../contract/resolve.ts";
 import { ADAPTIVE_DEFAULT_EFFORT } from "../contract/resolve.ts";
 import type { Resolved } from "../contract/resolved.ts";
@@ -355,14 +355,14 @@ export interface OutputSizing {
   readonly requires: boolean;
 }
 
-/** The sizing of one turn: its visible cap and the model's, the posture, and what the wire does with a budget. */
-export function outputSizingOf(visible: number | undefined, modelMax: number, posture: ChatPosture, wire: Wire | undefined): OutputSizing {
+/** The sizing of one turn: its visible cap and the model's, the posture, and what the route does with a budget. */
+export function outputSizingOf(visible: number | undefined, modelMax: number, posture: ChatPosture, route: OutputRoute | undefined): OutputSizing {
   return {
     visible,
     modelMax,
     grows: posture === "side-gen",
-    adds: wire !== undefined && WIRES_ADDING_THINKING_BUDGET.has(wire),
-    requires: wire !== undefined && WIRES_REQUIRING_OUTPUT_CAP.has(wire),
+    adds: route?.features.thinkingBudgetAddsToCap === true,
+    requires: route?.features.outputCapRequired === true,
   };
 }
 
@@ -446,12 +446,14 @@ interface SpellArgs {
   readonly resolved: ResolvedReasoning;
   readonly templateThinking: boolean | undefined;
   readonly carry: CarryReasoning;
+  /** The caller chose a display; a channel with no display field says it dropped one. */
+  readonly displayAsked: boolean;
   readonly warnings: ResolvedWarning[];
 }
 
-/** The spelling and what the wire is told by it. */
-interface Spelled<A extends ChatApi> {
-  readonly spelling: ReasoningSpellingOf[A];
+/** One channel's spelling and what the wire is told by it. */
+interface Spelled<C extends ReasoningChannel> {
+  readonly spelling: Extract<ReasoningSpelling, { readonly channel: C }>;
   readonly trait: ReasoningTrait;
 }
 
@@ -474,15 +476,16 @@ const THINKING_SWITCH_NONE = "none";
 const EFFORT_WORD_SWITCH = "reasoning_effort";
 const OLLAMA_NATIVE = "ollama";
 const EFFORT_UNSENT = "effort ignored: this endpoint's row spells no reasoning-effort field";
+const DISPLAY_UNSENT = "thinkingDisplay ignored: this route's reasoning field has no display";
 const BUDGET_UNSENT = "thinkingBudgetTokens ignored: this endpoint's row spells no reasoning-budget field";
 const MANDATORY_REPLAY_WARNING = "reasoning is mandatory on this endpoint: the turn ran at the model's own effort";
 
 /** OpenRouter's `reasoning` block. An off is `effort: "none"`, which OpenRouter forwards as the model's off; an unset
  *  effort sends no block, so the model runs at its own default rather than a hidden off.
  *
- *  THE `max` FOOTGUN: an adaptive row's block carries `effort: "max"` though the installed provider's typed effort
- *  union has no `max` member (`@openrouter/ai-sdk-provider@3.1.0`). It reaches the wire because the block travels as
- *  `providerOptions.openrouter`, spread into the body unvalidated, so only a pinned wire case can hold it. It rides
+ *  THE `max` FOOTGUN: an adaptive row's block carries `effort: "max"` though OpenRouter's typed effort
+ *  union has no `max` member. It reaches the wire because the block travels in the chat body unvalidated, so only a
+ *  pinned wire case can hold it. It rides
  *  verbatim only where it was measured: on the adaptive (Claude) rows OpenRouter forwards it upstream as
  *  `output_config.effort: "max"` (gen-1790144375-ED228ncR3pymYMrZ25L3). Every other model keeps the V4 mapping
  *  (`max` → `xhigh`), because a catalog with no allowlist folds to every level and cannot prove the upstream takes
@@ -509,7 +512,7 @@ function effortWord(args: SpellArgs): ReasoningWord | undefined {
     return EFFORT_OFF;
   }
   if (args.resolved.enabled) {
-    return args.resolved.effort === undefined ? undefined : wireEffortOf(args.resolved.effort, features.effortMaxLiteral === true);
+    return args.resolved.effort === undefined ? undefined : wireEffortOf(args.resolved.effort, features.effortMaxLiteral);
   }
   if (args.templateThinking === false && features.thinkingOff === CHAT_BODY_KEY.chatTemplateKwargs) {
     return;
@@ -577,20 +580,29 @@ function wordTrait(word: ReasoningWord | undefined, resolved: ResolvedReasoning)
   return budgeted ? "manual-budget" : "on";
 }
 
-/** `/chat/completions`: OpenRouter's nested block on the openrouter dialect, else the compatible transport's word,
- *  budget field and template switches. An OpenRouter off may meet a mandatory-reasoning endpoint, so it names the one
- *  replay without the block. */
-function chatCompletionsSpelling(args: SpellArgs): Spelled<"chat-completions"> {
-  if (args.connection.dialect === OPENROUTER_DIALECT) {
-    const block = openRouterBlock(args.resolved);
-    const replay =
-      args.resolved.offChosen === true ? { warning: { code: "reasoning_mandatory_clamp", message: MANDATORY_REPLAY_WARNING } as const } : undefined;
-    return { spelling: { channel: "openrouter", block, replay }, trait: traitOf(args.resolved) };
+// A resolved display the channel has no field for is dropped by name, where the caller chose one.
+function dropDisplay(args: SpellArgs): void {
+  if (args.displayAsked && args.resolved.enabled && args.resolved.display !== undefined) {
+    args.warnings.push({ code: "display_dropped", message: DISPLAY_UNSENT });
   }
+}
+
+/** OpenRouter's nested block. An OpenRouter off may meet a mandatory-reasoning endpoint, so it names the one replay
+ *  without the block. */
+function openRouterSpelling(args: SpellArgs): Spelled<"openrouter-block"> {
+  dropDisplay(args);
+  const block = openRouterBlock(args.resolved);
+  const replay = args.resolved.offChosen === true ? { warning: { code: "reasoning_mandatory_clamp", message: MANDATORY_REPLAY_WARNING } as const } : undefined;
+  return { spelling: { channel: "openrouter-block", block, replay }, trait: traitOf(args.resolved) };
+}
+
+/** The effort word, the route's budget field and its template switches, on any OpenAI-shaped body. */
+function effortWordSpelling(args: SpellArgs): Spelled<"effort-word"> {
+  dropDisplay(args);
   const word = compatibleWord(args);
   const templateOff = word === undefined && args.templateThinking === false && args.connection.features.thinkingOff === CHAT_BODY_KEY.chatTemplateKwargs;
-  const spelling: ChatCompletionsReasoningSpelling = {
-    channel: "compatible",
+  const spelling: EffortWordSpelling = {
+    channel: "effort-word",
     word,
     budgetBody: budgetBody(args),
     templateOff,
@@ -609,7 +621,7 @@ function chatCompletionsSpelling(args: SpellArgs): Spelled<"chat-completions"> {
  *  - A turn the template must not think on also sends the row's reasoning budget at 0, because some templates keep
  *    reasoning under a JSON-schema response format with the thinking switch alone. A budget of 0 would cancel a
  *    thinking-on the user's own body set, so their switch leaves the budget alone. */
-function templateSwitches(args: SpellArgs): Pick<ChatCompletionsReasoningSpelling & { readonly channel: "compatible" }, "templateKwargs" | "budgetOff"> {
+function templateSwitches(args: SpellArgs): Pick<EffortWordSpelling, "templateKwargs" | "budgetOff"> {
   const { features } = args.connection;
   const kwargsSwitch = args.templateThinking !== undefined && features.thinkingOff === CHAT_BODY_KEY.chatTemplateKwargs;
   const userThinking = userDecidesTemplateKwarg(args.connection, ENABLE_THINKING_KWARG);
@@ -620,25 +632,12 @@ function templateSwitches(args: SpellArgs): Pick<ChatCompletionsReasoningSpellin
       : {}),
   };
   const field = features.reasoningBudgetField;
-  const switchNamed = features.thinkingOff !== undefined && features.thinkingOff !== THINKING_SWITCH_NONE;
+  const switchNamed = features.thinkingOff !== THINKING_SWITCH_NONE;
   const budgetOff =
     args.templateThinking === false && field !== undefined && switchNamed && !userOwnedBodyKeys(args.connection).has(field) && !userThinking
       ? field
       : undefined;
   return { templateKwargs, budgetOff };
-}
-
-/** `/responses`: the word alone; the row's thinking-budget field has no Responses body arm. */
-function responsesSpelling(args: SpellArgs): Spelled<"responses"> {
-  const word = compatibleWord(args);
-  for (const field of Object.keys(budgetBody(args))) {
-    args.warnings.push({
-      code: "sampling_knob_dropped",
-      knob: "thinkingBudgetTokens",
-      message: `thinkingBudgetTokens ignored: the /responses route has no ${field} field`,
-    });
-  }
-  return { spelling: { word }, trait: wordTrait(word, args.resolved) };
 }
 
 /** The off `thinking` block per the model's off mode. `between_tools` takes no other thinking field: a `display`
@@ -664,25 +663,27 @@ function anthropicEffortOf(effort: EffortLevel | undefined, warnings: ResolvedWa
  *  thinking, so every rung asks. The SDK spells `block_binding` and adds its beta. The API also takes the field beside
  *  `enabled` thinking, but the SDK's `enabled` and `disabled` arms have no `blockBinding` and strip it, so it rides
  *  only beside adaptive thinking. */
-function anthropicSpelling(args: SpellArgs): Spelled<"anthropic-messages"> {
+function anthropicSpelling(args: SpellArgs): Spelled<"anthropic-thinking"> {
   const { resolved } = args;
+  const channel = "anthropic-thinking";
   if (!resolved.enabled) {
-    return { spelling: { thinking: ANTHROPIC_OFF_THINKING[resolved.offMode ?? REASONING_OFF_DEFAULT], effort: undefined }, trait: "off" };
+    return { spelling: { channel, thinking: ANTHROPIC_OFF_THINKING[resolved.offMode ?? REASONING_OFF_DEFAULT], effort: undefined }, trait: "off" };
   }
   if (resolved.mode === "budget") {
     const thinking: AnthropicThinking = { type: "enabled", ...(resolved.budgetTokens !== undefined ? { budgetTokens: resolved.budgetTokens } : {}) };
-    return { spelling: { thinking, effort: undefined }, trait: "manual-budget" };
+    return { spelling: { channel, thinking, effort: undefined }, trait: "manual-budget" };
   }
   const binding = args.carry !== "off" && bindsThinkingToPrefix(args.generation) ? { blockBinding: { prefixMismatchBehavior: "drop_block" } as const } : {};
   const thinking: AnthropicThinking = { type: "adaptive", ...(resolved.display !== undefined ? { display: resolved.display } : {}), ...binding };
-  return { spelling: { thinking, effort: anthropicEffortOf(resolved.effort, args.warnings) }, trait: "on" };
+  return { spelling: { channel, thinking, effort: anthropicEffortOf(resolved.effort, args.warnings) }, trait: "on" };
 }
 
 /** Google's `thinkingConfig`: an explicit off is a zero budget; a budget model takes its budget (`-1` lets the model
  *  choose); a level model takes its level. */
-function googleSpelling(args: SpellArgs): Spelled<"google-generative-ai"> {
+function googleSpelling(args: SpellArgs): Spelled<"google-thinking-config"> {
   const { resolved } = args;
-  const spell = (thinkingConfig: GoogleReasoningSpelling["thinkingConfig"]): GoogleReasoningSpelling => ({ thinkingConfig });
+  dropDisplay(args);
+  const spell = (thinkingConfig: GoogleReasoningSpelling["thinkingConfig"]): GoogleReasoningSpelling => ({ channel: "google-thinking-config", thinkingConfig });
   if (resolved.mode === "none" || !resolved.enabled) {
     return resolved.offChosen === true ? { spelling: spell({ thinkingBudget: 0 }), trait: "off" } : { spelling: spell(undefined), trait: "unsent" };
   }
@@ -709,10 +710,11 @@ function agentSdkEffortOf(effort: EffortLevel | undefined): AnthropicEffort | un
 }
 
 /** The Agent SDK's `thinking`, effort and runtime switch. */
-function agentSdkSpelling(args: SpellArgs): Spelled<"agent-sdk"> {
+function agentSdkSpelling(args: SpellArgs): Spelled<"agent-sdk-thinking"> {
   const { resolved } = args;
+  const channel = "agent-sdk-thinking";
   if (!resolved.enabled) {
-    return { spelling: { thinking: { type: "disabled" }, effort: undefined, disableThinking: undefined }, trait: "off" };
+    return { spelling: { channel, thinking: { type: "disabled" }, effort: undefined, disableThinking: undefined }, trait: "off" };
   }
   const { display } = resolved;
   if (display === "updates") {
@@ -727,17 +729,17 @@ function agentSdkSpelling(args: SpellArgs): Spelled<"agent-sdk"> {
   } else {
     thinking = { type: "enabled", ...displayPart };
   }
-  const spelling: AgentSdkReasoningSpelling = { thinking, effort: agentSdkEffortOf(resolved.effort), disableThinking: false };
+  const spelling: AgentSdkReasoningSpelling = { channel, thinking, effort: agentSdkEffortOf(resolved.effort), disableThinking: false };
   return { spelling, trait: traitOf(resolved) };
 }
 
-/** One speller per chat api. A mapped table, so a new api fails `tsc` here until it has one. */
-const REASONING_SPELLERS: { readonly [A in ChatApi]: (args: SpellArgs) => Spelled<A> } = {
-  "chat-completions": chatCompletionsSpelling,
-  responses: responsesSpelling,
-  "anthropic-messages": anthropicSpelling,
-  "google-generative-ai": googleSpelling,
-  "agent-sdk": agentSdkSpelling,
+/** One speller per reasoning channel. A mapped table, so a new channel fails `tsc` here until it has one. */
+const REASONING_SPELLERS: { readonly [C in ReasoningChannel]: (args: SpellArgs) => Spelled<C> } = {
+  "effort-word": effortWordSpelling,
+  "openrouter-block": openRouterSpelling,
+  "anthropic-thinking": anthropicSpelling,
+  "google-thinking-config": googleSpelling,
+  "agent-sdk-thinking": agentSdkSpelling,
 };
 
 /** What the reasoning planner reads beyond the route: the funnel's resolved knobs and the turn's own posture. */
@@ -748,45 +750,58 @@ export interface ReasoningAsk {
   readonly knobs: ResolvedChatKnobs;
 }
 
-function spellCandidate<A extends ChatApi, T extends CandidateTag>(
-  api: A,
-  tag: T,
-  args: Omit<SpellArgs, "warnings">,
-): Candidate<ReasoningOption<A>, ReasoningTrait> & { readonly tag: T } {
+type SpelledCandidate<A extends ChatApi, T extends CandidateTag> = Candidate<ReasoningOption<A>, ReasoningTrait> & { readonly tag: T };
+
+/** One candidate in the route's channel, or `undefined` where the api's body has no field for that channel. */
+function spellCandidate<A extends ChatApi, T extends CandidateTag>(api: A, tag: T, args: Omit<SpellArgs, "warnings">): SpelledCandidate<A, T> | undefined {
   const warnings: ResolvedWarning[] = [];
-  const spelled = REASONING_SPELLERS[api]({ ...args, warnings });
-  return { tag, option: { resolved: args.resolved, spelling: spelled.spelling }, trait: spelled.trait, warnings };
+  const spelled = REASONING_SPELLERS[args.connection.features.reasoningChannel]({ ...args, warnings });
+  const spelling: ReasoningSpelling = spelled.spelling;
+  return spellingRidesApi(api, spelling) ? { tag, option: { resolved: args.resolved, spelling }, trait: spelled.trait, warnings } : undefined;
+}
+
+function channelRefusal(connection: Resolved): string {
+  return `this route names the ${connection.features.reasoningChannel} reasoning channel, which its request body has no field for`;
 }
 
 /** The reasoning candidates of one turn on `api`: the resolved reasoning the ask demanded, then an off fallback where
  *  the model's reasoning is not mandatory and the route spells an off this turn would not otherwise send. Only a
- *  conflict row that yields reasoning may choose the fallback. */
+ *  conflict row that yields reasoning may choose the fallback. A route whose stated channel its api's body cannot hold
+ *  refuses the turn by name. */
 export function planReasoning<A extends ChatApi>(
   api: A,
   connection: Resolved,
   generation: GenerationCapability,
   ask: ReasoningAsk,
-): Candidates<ReasoningOption<A>, ReasoningTrait> {
-  const base = { connection, generation, carry: ask.knobs.carryReasoning };
+): Proposal<ReasoningOption<A>, ReasoningTrait> {
+  const base = { connection, generation, carry: ask.knobs.carryReasoning, displayAsked: ask.params.thinkingDisplay !== undefined };
   const demanded = spellCandidate(api, "demanded", {
     ...base,
     resolved: ask.knobs.reasoning,
     templateThinking: templateThinkingFor(ask.params, generation, ask.terminalToolsAttached, ask.posture),
   });
+  if (demanded === undefined) {
+    return { ok: false, reasons: [channelRefusal(connection)] };
+  }
   if (generation.reasoning.mandatory === true || demanded.trait === "off") {
-    return [demanded];
+    return { ok: true, candidates: [demanded] };
   }
   const fallback = spellCandidate(api, "fallback", { ...base, resolved: offReasoning(generation, true), templateThinking: false });
-  return fallback.trait === "off" ? [demanded, fallback] : [demanded];
+  return { ok: true, candidates: fallback?.trait === "off" ? [demanded, fallback] : [demanded] };
 }
 
-/** The demanded reasoning spelling alone, for a wire whose turn composes no other axis with it: the agent-sdk mounts
- *  its tools as a server it drives, has no prefill, and no conflict row names it. */
+/** The demanded reasoning spelling alone, for a route whose turn composes no other axis with it: the agent-sdk mounts
+ *  its tools as a server it drives, has no prefill, and no conflict row names it. A route whose channel its api cannot
+ *  hold throws the planner's refusal. */
 export function demandedReasoningOf<A extends ChatApi>(
   api: A,
   connection: Resolved,
   generation: GenerationCapability,
   ask: ReasoningAsk,
 ): Candidate<ReasoningOption<A>, ReasoningTrait> {
-  return planReasoning(api, connection, generation, ask)[0];
+  const planned = planReasoning(api, connection, generation, ask);
+  if (!planned.ok) {
+    throw new ProviderError({ kind: "uncomposable", retryable: false, message: planned.reasons.join("; "), model: connection.model });
+  }
+  return planned.candidates[0];
 }

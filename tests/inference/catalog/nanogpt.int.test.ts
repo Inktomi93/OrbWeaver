@@ -129,13 +129,14 @@ test("the add dialog reads the detailed list under the typed key and lists each 
     name: STATED_NAME,
     contextLength: STATED_WINDOW,
     maxCompletionTokens: STATED_OUTPUT,
-    promptPrice: 0.000_002,
-    completionPrice: 0.000_01,
+    pricing: { inputPerMTok: 2, outputPerMTok: 10 },
     inputModalities: ["text", "image"],
     supportedParameters: [TOOLS_PARAMETER],
   });
   const unstated = listedEntry(listing, UNSTATED_MODEL);
-  expect(unstated).toMatchObject({ id: UNSTATED_MODEL, contextLength: null, promptPrice: null, completionPrice: 0.000_001, supportedParameters: [] });
+  expect(unstated).toMatchObject({ id: UNSTATED_MODEL, contextLength: null, supportedParameters: [] });
+  // Half a price prices nothing: the unstated prompt rate leaves the row unpriced, never free.
+  expect(unstated).not.toHaveProperty("pricing");
 });
 
 test("a connection on a model the list states limits for reports its window and output cap", async () => {
@@ -176,7 +177,7 @@ test("a malformed field states nothing while its neighbours, and the good rows b
   expect(listing.listed ? listing.models.map((model) => model.id) : []).toEqual([STATED_MODEL, "hostile/flag", "hostile/price", "hostile/cap-above-window"]);
   expect(listedEntry(listing, STATED_MODEL)).toMatchObject({ contextLength: STATED_WINDOW, maxCompletionTokens: STATED_OUTPUT });
   expect(listedEntry(listing, "hostile/flag")).toMatchObject({ contextLength: null, supportedParameters: [TOOLS_PARAMETER], inputModalities: [] });
-  expect(listedEntry(listing, "hostile/price")).toMatchObject({ promptPrice: null, completionPrice: 0.000_002 });
+  expect(listedEntry(listing, "hostile/price")).not.toHaveProperty("pricing");
   expect(listedEntry(listing, "hostile/cap-above-window")).toMatchObject({ contextLength: 8192 });
   expect(listedEntry(listing, "hostile/cap-above-window")?.maxCompletionTokens ?? null).toBeNull();
 });

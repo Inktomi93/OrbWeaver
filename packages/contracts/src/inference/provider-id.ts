@@ -13,6 +13,8 @@ export const PROVIDER_ORIGINS = ["builtin", "authored"] as const;
 export type ProviderOrigin = (typeof PROVIDER_ORIGINS)[number];
 /** The id of the built-in vLLM row: the one spelling the curated rows, the server detector and the connection editor compare a server against. */
 export const VLLM_PROVIDER_ID = "vllm";
+/** The id of the built-in OpenRouter row: the provider the boot seeds its env key onto and whose catalog the sweep refreshes. */
+export const OPENROUTER_PROVIDER_ID = "openrouter";
 export type ProviderId = Branded<"ProviderId">;
 export const providerIdSchema: z.ZodType<ProviderId, string> = z
   .string()

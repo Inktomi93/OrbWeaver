@@ -6,7 +6,7 @@
 // lines sit on that tier's value edge.
 
 import { connectionSummary, factRowId, tokens } from "@orb/client/lib";
-import { builtinProvider, GENERATION_FLOOR, leafIdOf, providerIdSchema } from "@orb/contracts/inference";
+import { builtinProvider, GENERATION_FLOOR, providerIdSchema } from "@orb/contracts/inference";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
@@ -158,7 +158,7 @@ test("the block names the task and each fact's source, and a declared window rea
 
 /** The walk's context-window fact. */
 function windowLeaf(block: Locator): Locator {
-  return block.locator(`[data-slot="connection-explain-leaf"][data-fact="${leafIdOf({ keys: ["context", "window"] })}"]`);
+  return block.locator(`[data-slot="connection-explain-leaf"][data-fact="${factRowId(["context", "window"])}"]`);
 }
 
 /** The attempt that decided the window. */
@@ -253,7 +253,7 @@ for (const { label, viewport, touch } of WIDTHS) {
       await openConnection(page, connectionSummary(await caller.connection.get({ connectionId: directRow.id })));
       const block = page.locator('[data-slot="connection-explain"]');
       await openLeaves(block);
-      const window = block.locator(`[data-slot="connection-explain-leaf"][data-fact="${leafIdOf({ keys: ["context", "window"] })}"]`);
+      const window = block.locator(`[data-slot="connection-explain-leaf"][data-fact="${factRowId(["context", "window"])}"]`);
       await expect(window).toBeVisible();
       const winner = window.locator('[data-slot="connection-explain-attempt"][data-won="true"]');
       await expect(winner).toHaveCount(1);
@@ -292,7 +292,7 @@ for (const { label, viewport, touch } of WIDTHS) {
         await openConnection(page, connectionSummary(await caller.connection.get({ connectionId: row.id })));
         const block = page.locator('[data-slot="connection-explain"]');
         await openLeaves(block);
-        const window = block.locator(`[data-slot="connection-explain-leaf"][data-fact="${leafIdOf({ keys: ["maxInputTokens"] })}"]`);
+        const window = block.locator(`[data-slot="connection-explain-leaf"][data-fact="${factRowId(["maxInputTokens"])}"]`);
         await expect(window.locator('[data-slot="connection-explain-attempt"][data-won="true"]')).toHaveCount(1);
         // A turn's summary rows describe a generation turn only.
         await expect(block.locator('[data-slot="connection-explain-row"]')).toHaveCount(0);

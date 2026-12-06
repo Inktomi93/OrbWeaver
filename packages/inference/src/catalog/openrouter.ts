@@ -10,8 +10,8 @@
 // per-model reasoning object, and the id a floating alias or a variant row shares its model facts with. Each row
 // decodes alone: one the schema cannot read is skipped and reported, never fatal to the list.
 
-import type { ModelCatalogEntry, ModelKind } from "@orb/contracts/inference";
-import { parseModalities } from "@orb/contracts/inference";
+import type { ModelCatalogEntry, ModelKind, TokenPricing } from "@orb/contracts/inference";
+import { parseModalities, TOKENS_PER_MTOK } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import { z } from "zod";
 import { fetchJson } from "../backends/http/fetch-json.ts";
@@ -44,6 +44,8 @@ const rowSchema = z.looseObject({
       completion: z.string().optional(),
       input_cache_read: z.string().optional(),
       input_cache_write: z.string().optional(),
+      /** A flat fee per request, beside the token rates. */
+      request: z.string().optional(),
       /** The conditional exceptions to the base price: a prompt-length threshold, and a time-of-day window we do not apply. */
       overrides: z
         .array(
@@ -168,7 +170,13 @@ function aliasOf(row: RawRow, bases: ReadonlyMap<string, string>): string | unde
   return bases.get(row.canonical_slug);
 }
 
-type PriceTier = NonNullable<ModelCatalogEntry["priceTiers"]>[number];
+type PriceTier = NonNullable<TokenPricing["tiers"]>[number];
+
+/** A per-token price string as the rate per million tokens, or `null` where it states none. */
+function perMTokOrNull(value: string | undefined): number | null {
+  const perToken = toNumberOrNull(value);
+  return perToken === null ? null : perToken * TOKENS_PER_MTOK;
+}
 
 /** A row's overrides read as prompt-length steps, and how many it could not read as one: an override that names a
  *  time-of-day window, names no positive whole threshold, or leaves a half of the price unstated. A key an override
@@ -179,40 +187,61 @@ function priceTiersOf(pricing: RawRow["pricing"]): { readonly tiers: PriceTier[]
   for (const override of pricing?.overrides ?? []) {
     const timed = override.utc_start !== undefined || override.utc_end !== undefined || override.utc_days !== undefined;
     const threshold = override.min_prompt_tokens;
-    const promptPrice = toNumberOrNull(override.prompt ?? pricing?.prompt);
-    const completionPrice = toNumberOrNull(override.completion ?? pricing?.completion);
-    if (timed || threshold === undefined || !Number.isInteger(threshold) || threshold <= 0 || promptPrice === null || completionPrice === null) {
+    const input = perMTokOrNull(override.prompt ?? pricing?.prompt);
+    const output = perMTokOrNull(override.completion ?? pricing?.completion);
+    if (timed || threshold === undefined || !Number.isInteger(threshold) || threshold <= 0 || input === null || output === null) {
       unread += 1;
       continue;
     }
-    const cacheReadPrice = toNumberOrNull(override.input_cache_read ?? pricing?.input_cache_read);
-    const cacheWritePrice = toNumberOrNull(override.input_cache_write ?? pricing?.input_cache_write);
+    const cacheRead = perMTokOrNull(override.input_cache_read ?? pricing?.input_cache_read);
+    const cacheWrite = perMTokOrNull(override.input_cache_write ?? pricing?.input_cache_write);
     tiers.push({
       minPromptTokens: threshold,
-      promptPrice,
-      completionPrice,
-      ...(cacheReadPrice === null ? {} : { cacheReadPrice }),
-      ...(cacheWritePrice === null ? {} : { cacheWritePrice }),
+      inputPerMTok: input,
+      outputPerMTok: output,
+      ...(cacheRead === null ? {} : { cacheReadPerMTok: cacheRead }),
+      ...(cacheWrite === null ? {} : { cacheWritePerMTok: cacheWrite }),
     });
   }
   return { tiers, unread };
 }
 
+/** A row's price in the one price vocabulary, or `undefined` (unpriced). Both token rates must be stated, and a row that
+ *  charges a per-request fee is unpriced: a token estimate cannot add the fee, and a reranker whose prompt rate is "0"
+ *  beside a request fee would otherwise read as free. */
+function pricingOf(pricing: RawRow["pricing"]): TokenPricing | undefined {
+  const input = perMTokOrNull(pricing?.prompt);
+  const output = perMTokOrNull(pricing?.completion);
+  const request = toNumberOrNull(pricing?.request);
+  if (input === null || output === null || (request !== null && request > 0)) {
+    return;
+  }
+  const cacheRead = perMTokOrNull(pricing?.input_cache_read);
+  const cacheWrite = perMTokOrNull(pricing?.input_cache_write);
+  const { tiers } = priceTiersOf(pricing);
+  return {
+    inputPerMTok: input,
+    outputPerMTok: output,
+    ...(cacheRead === null ? {} : { cacheReadPerMTok: cacheRead }),
+    ...(cacheWrite === null ? {} : { cacheWritePerMTok: cacheWrite }),
+    ...(tiers.length === 0 ? {} : { tiers }),
+  };
+}
+
+function withPricing(pricing: TokenPricing | undefined): Pick<ModelCatalogEntry, "pricing"> {
+  return pricing === undefined ? {} : { pricing };
+}
+
 function toEntry(row: RawRow, bases: ReadonlyMap<string, string>): ModelCatalogEntry {
   const reasoning = row.reasoning;
   const alias = aliasOf(row, bases);
-  const { tiers } = priceTiersOf(row.pricing);
   const limits = statedLimits(row.context_length, row.top_provider?.max_completion_tokens);
   return {
     id: row.id,
     kind: kindOf(row.architecture?.output_modalities ?? []),
     name: row.name !== undefined && row.name.length > 0 ? row.name : row.id,
     contextLength: limits.window,
-    promptPrice: toNumberOrNull(row.pricing?.prompt),
-    completionPrice: toNumberOrNull(row.pricing?.completion),
-    cacheReadPrice: toNumberOrNull(row.pricing?.input_cache_read),
-    cacheWritePrice: toNumberOrNull(row.pricing?.input_cache_write),
-    ...(tiers.length === 0 ? {} : { priceTiers: tiers }),
+    ...withPricing(pricingOf(row.pricing)),
     inputModalities: row.architecture?.input_modalities ?? [],
     outputModalities: row.architecture?.output_modalities ?? [],
     supportedParameters: row.supported_parameters ?? [],

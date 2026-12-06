@@ -13,7 +13,7 @@ import type { ConnectionsListStory } from "./_connections-list-stories.tsx";
 const STORY = "tests/client/features/credentials/components/_connections-list-stories/ConnectionsListStory";
 const SERVED = ["sessions.me", "connection.list", "connection.listBindings", "credentials.list", "credentials.storageStatus"] as const;
 const PUBLIC_CATALOG_PROVIDER = providerIdSchema.parse("openrouter");
-const UNPRICED = { contextLength: null, promptPrice: null, completionPrice: null, cacheReadPrice: null, cacheWritePrice: null };
+const UNPRICED = { contextLength: null };
 // The router's own listing, USD per token: $3 in, $15 out and $0.3 cache read per million tokens, no cache write price.
 const CATALOG = modelListingSchema.parse({
   listed: true,
@@ -22,9 +22,7 @@ const CATALOG = modelListingSchema.parse({
       ...UNPRICED,
       id: "vendor/priced",
       name: "Model priced",
-      promptPrice: 3e-6,
-      completionPrice: 15e-6,
-      cacheReadPrice: 0.3e-6,
+      pricing: { inputPerMTok: 3, outputPerMTok: 15, cacheReadPerMTok: 0.3 },
       inputModalities: [],
       supportedParameters: [],
     },

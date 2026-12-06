@@ -39,6 +39,7 @@ import {
   isLeafKeys,
   leavesUnder,
   rerankCapabilitySchema,
+  sameKeys,
   specAt,
 } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
@@ -158,6 +159,7 @@ type TurnsValues = LevelValues<
   | "cacheRetentionSeconds"
   | "cacheMinTokens"
   | "fixedCacheTtl"
+  | "cacheUpstream"
   | "promptCacheDefaultEnabled"
   | "clearAt"
 >;
@@ -190,10 +192,6 @@ export type CapabilityRecord = {
 export type AnyAttempt = Attempt<unknown>;
 type TreeNode = Fact<unknown> | { readonly members: Readonly<Record<string, Fact<number>>> } | Cells<Tree>;
 type Tree = Readonly<Record<string, TreeNode>>;
-
-function sameKeys(left: readonly string[], right: readonly string[]): boolean {
-  return left.length === right.length && left.every((key, index) => key === right[index]);
-}
 
 /** Whether a statement's pick names a leaf: its keys, and its member where the pick names one. */
 function picks(pick: LeafPick, leaf: LeafRef): boolean {
@@ -447,6 +445,16 @@ function plainAt(value: Plain, keys: readonly string[]): unknown {
     current = isPlainObject(current) ? current[key] : undefined;
   }
   return current;
+}
+
+/** The key tuple of every fact of `block` a patch states a value at; a closed set's fact counts once, whichever members
+ *  it states. */
+export function statedLeafKeys(block: CapabilityBlockName, patch: object): readonly (readonly string[])[] {
+  if (!isPlainObject(patch)) {
+    return [];
+  }
+  const facts = leavesUnder(FACT_SPECS[block]).filter((leaf) => !("member" in leaf) || leaf.member === leaf.spec.options[0]);
+  return facts.map((leaf) => leaf.spec.keys).filter((keys) => plainAt(patch, keys) !== undefined);
 }
 
 /** Seeds a builder with the kind floor: every leaf the floor states, each a guess. */

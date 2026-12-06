@@ -4,7 +4,7 @@
 // is decided here; what to ask for and when to ask stays with the caller.
 
 import type { LanguageModelV4ToolChoice } from "@ai-sdk/provider";
-import type { ChatApi } from "@orb/contracts/inference";
+import type { ChatApi, StructuredVehicle } from "@orb/contracts/inference";
 import type { ChatId } from "@orb/kit/ids";
 import type { ProviderExecutor } from "../contract/backend.ts";
 import type { ChatRequest, ChatTool, ForcedToolRoundInput, StructuredChatInput } from "../contract/chat.ts";
@@ -20,29 +20,34 @@ import { sideGenChatRequest, sideGenReplyOf } from "./side-gen.ts";
  *  the model rejects forced tool use, and says so. */
 const FORCED_TOOL_CHOICE: LanguageModelV4ToolChoice = { type: "required" };
 
-/** The request arm a forced round rides per chat api, `null` where there is none — a mapped Record, so a new
- *  `CHAT_APIS` member is a missing key here and fails `tsc`. The Agent SDK mounts tools as an MCP server it
- *  drives itself, which cannot be forced to call one. */
-const FORCED_TOOL_ROUND: Record<ChatApi, Exclude<ChatApi, "agent-sdk"> | null> = {
-  "agent-sdk": null,
-  "chat-completions": "chat-completions",
-  // `/responses` carries `tools` + `tool_choice` like chat-completions; where thinking mode rejects a
-  // forced choice (DeepSeek V4) the structured plan demotes it to `auto` and says so.
-  responses: "responses",
-  "anthropic-messages": "anthropic-messages",
-  "google-generative-ai": "google-generative-ai",
-};
+/** The api a forced round rides on this route, or `null` where none: a route whose tools ride a `tools[]` array takes a
+ *  forced choice; one that mounts them as a server the runtime drives (`toolCarriage: "mcp-server"`) cannot be forced
+ *  to call one. */
+function forcedRoundApi(connection: Pick<Resolved, "api" | "features">): HistoryApi | null {
+  const { api } = connection;
+  // The route data decides; the arm's type also needs the history-shaped api, which an `array` carriage always is.
+  return connection.features.toolCarriage === "array" && api !== null && api !== "agent-sdk" ? api : null;
+}
+
+/** The apis whose request arm carries a history and a tools array. */
+type HistoryApi = Exclude<ChatApi, "agent-sdk">;
 
 /** Can this connection's backend carry a forced tool round? A caller asks before building one, and takes its
  *  own fallback when the answer is no. */
 export function carriesForcedToolRound(connection: Resolved<"chat">): boolean {
-  return connection.api !== null && FORCED_TOOL_ROUND[connection.api] !== null;
+  return forcedRoundApi(connection) !== null;
+}
+
+/** Can this connection offer the caller's tools at all, as a `tools[]` array or a server the runtime drives? A caller
+ *  asks before attaching tools it only offers. */
+export function carriesOfferedTools(connection: Pick<Resolved, "features" | "capability">): boolean {
+  return connection.capability.kind === "generation" && connection.capability.generation.tools !== undefined && connection.features.toolCarriage !== "none";
 }
 
 /** The forced round's request with no turn behind it, for asking where the round would go: the tools and the forced
  *  choice are the round's own, and the history is one empty user row. */
 function probeForcedRound(connection: Resolved<"chat">, tools: readonly ChatTool[]): ChatRequest | null {
-  const api = connection.api === null ? null : FORCED_TOOL_ROUND[connection.api];
+  const api = forcedRoundApi(connection);
   return api === null
     ? null
     : forcedRoundRequest(api, {
@@ -80,17 +85,15 @@ export function forcesToolRound(connection: Resolved<"chat">, tools: readonly Ch
   );
 }
 
-/** Does this connection carry any structured payload at all (a native format, or one tool)? A caller asks before
- *  offering a structured-only feature, and degrades visibly when the answer is no. */
-export function carriesStructured(connection: Resolved): boolean {
-  return structuredTargetOf(connection).vehicles.length > 0;
+/** Does this connection carry any structured payload at all (a native format, or one tool), once the caller withholds
+ *  the vehicles it will not send? A caller asks before offering a structured-only feature, passes the same `withheld`
+ *  to {@link runStructuredChat}, and degrades visibly when the answer is no. */
+export function carriesStructured(connection: Resolved, { withheld = [] }: { readonly withheld?: readonly StructuredVehicle[] } = {}): boolean {
+  return structuredTargetOf(connection).vehicles.some((vehicle) => !withheld.includes(vehicle));
 }
 
 /** The arm of `api` that carries a forced round: the tools under the forced choice, with no params of its own. */
-function forcedRoundRequest(
-  api: Exclude<ChatApi, "agent-sdk">,
-  input: Omit<ForcedToolRoundInput, "chatId"> & { readonly chatId?: ChatId | undefined },
-): ChatRequest {
+function forcedRoundRequest(api: HistoryApi, input: Omit<ForcedToolRoundInput, "chatId"> & { readonly chatId?: ChatId | undefined }): ChatRequest {
   return {
     api,
     onObservedResult: input.onObservedResult,
@@ -108,7 +111,7 @@ function forcedRoundRequest(
 /** Project a forced tool round onto its connection's request arm. A connection that cannot carry one is refused:
  *  `carriesForcedToolRound` is the caller's gate, so here it is an invariant, never a branch a caller handles. */
 export function toForcedToolRoundRequest(input: ForcedToolRoundInput): ChatRequest {
-  const api = input.connection.api === null ? null : FORCED_TOOL_ROUND[input.connection.api];
+  const api = forcedRoundApi(input.connection);
   if (api === null) {
     throw new ProviderError({ kind: "invalid", retryable: false, message: `connection ${input.connection.connectionId} cannot carry a forced tool round` });
   }
@@ -124,6 +127,7 @@ export async function runStructuredChat(executor: Pick<ProviderExecutor, "runCha
       item: { systemPrompt: input.systemPrompt, userPrompt: input.userPrompt },
       params: {},
       responseFormat: input.responseFormat,
+      withheld: input.withheld,
       chatId: input.chatId,
       signal: input.signal,
     }),

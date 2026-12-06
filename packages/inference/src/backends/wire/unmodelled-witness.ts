@@ -9,8 +9,8 @@
 // `MAX_LOGGED_WITNESSES` logged ids. A wire reads a stream through `witnessBook`, then folds the turn through
 // `foldWitnesses`; no wire spells its own warning or its own backstop.
 
-import type { ResolvedWarning } from "@orb/contracts/inference";
-import { WARNING_CODE } from "@orb/contracts/inference";
+import type { ResolvedWarning, RouteKey } from "@orb/contracts/inference";
+import { describeRoute, WARNING_CODE } from "@orb/contracts/inference";
 import { ProviderError } from "#contract";
 import type { ProviderLogger, WitnessLog } from "#src/contract/http.ts";
 import type { StreamDrain } from "#src/contract/v4.ts";
@@ -98,8 +98,8 @@ interface FoldWitnessesArgs {
   /** The turn gave the user something: content, or a refusal (a refusal is an answer, so it never trips the backstop). */
   readonly answered: boolean;
   readonly label: string;
-  /** The route the payload names: provider and api. */
-  readonly route: string;
+  /** The route the payload came from. */
+  readonly route: RouteKey;
   readonly warnings: ResolvedWarning[];
   readonly log: ProviderLogger;
   readonly logged: WitnessLog;
@@ -110,6 +110,7 @@ interface FoldWitnessesArgs {
  *  answer. */
 export function foldWitnesses(args: FoldWitnessesArgs): void {
   const { report, route } = args;
+  const named = describeRoute(route);
   const last = report.things.length - 1;
   report.things.forEach((thing, index) => {
     const more = report.truncated && index === last ? `; more unmodelled things arrived than the ${String(MAX_WITNESSES_PER_TURN)} named` : "";
@@ -117,10 +118,10 @@ export function foldWitnesses(args: FoldWitnessesArgs): void {
       code: WARNING_CODE.unmodelledWireField,
       key: thing.name,
       route,
-      message: `the ${route} route sent the ${thing.kind} "${thing.name}", which the SDK does not read; the turn went on${more}`,
+      message: `the ${named} route sent the ${thing.kind} "${thing.name}", which the SDK does not read; the turn went on${more}`,
     });
-    if (args.logged.firstSighting(`${route}|${thing.kind}|${thing.name}`)) {
-      args.log.emit("warn", PROVIDER_UNMODELLED_EVENT, { route, kind: thing.kind, name: thing.name });
+    if (args.logged.firstSighting(`${named}|${thing.kind}|${thing.name}`)) {
+      args.log.emit("warn", PROVIDER_UNMODELLED_EVENT, { route: named, kind: thing.kind, name: thing.name });
     }
   });
   const [first] = report.things;
@@ -128,7 +129,7 @@ export function foldWitnesses(args: FoldWitnessesArgs): void {
     throw new ProviderError({
       kind: "invalid",
       retryable: false,
-      message: `${args.label}: the stream ended with no content after the ${first.kind} "${first.name}" arrived on the ${route} route, and the SDK does not read it`,
+      message: `${args.label}: the stream ended with no content after the ${first.kind} "${first.name}" arrived on the ${named} route, and the SDK does not read it`,
     });
   }
 }
@@ -137,7 +138,7 @@ export function foldWitnesses(args: FoldWitnessesArgs): void {
  *  reports a plain truncation, which is retried; but when a withheld frame may have carried the answer, a redial meets
  *  the same frame and the turn is refused instead, naming every such thing, and is never retried. Any other error, and a
  *  truncation after only a frame that carried nothing, passes through as it was and keeps its retry. */
-export function refuseWitnessedCut(error: unknown, lost: WitnessBook, args: { readonly label: string; readonly route: string }): unknown {
+export function refuseWitnessedCut(error: unknown, lost: WitnessBook, args: { readonly label: string; readonly route: RouteKey }): unknown {
   const { things } = lost.report();
   if (!(error instanceof ProviderError) || error.kind !== "truncated" || things.length === 0) {
     return error;
@@ -146,7 +147,7 @@ export function refuseWitnessedCut(error: unknown, lost: WitnessBook, args: { re
   return new ProviderError({
     kind: "invalid",
     retryable: false,
-    message: `${args.label}: the stream ended without its terminal after ${named} arrived on the ${args.route} route, and the SDK does not read it`,
+    message: `${args.label}: the stream ended without its terminal after ${named} arrived on the ${describeRoute(args.route)} route, and the SDK does not read it`,
     cause: error,
   });
 }

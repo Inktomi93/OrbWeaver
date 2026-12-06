@@ -13,6 +13,8 @@ export const CONFLICT_ROW_IDS = [
   "prefill-suppresses-thinking",
   "manual-thinking-forced-choice",
   "manual-thinking-forced-carrier",
+  "thinking-forced-choice",
+  "thinking-forced-carrier",
   "prefill-native-format",
   "prefill-native-format-with-tools",
   "prefill-with-thinking",

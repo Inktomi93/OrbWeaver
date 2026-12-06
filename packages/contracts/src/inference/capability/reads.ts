@@ -14,26 +14,17 @@ import type { Modality } from "../modalities.ts";
 import type { StructuredShape } from "../structured-shape.ts";
 import type { CapabilityRequirement } from "../tasks.ts";
 import type { Wire } from "../wires.ts";
+import { WIRE_ADDS_THINKING_BUDGET } from "../wires.ts";
 import type { Capability } from "./capability.ts";
 import type { EmbeddingCapability } from "./embedding.ts";
 import type { CapabilityWithFacts, FactSource, GenerationLeaves, LeafAttempt, LeafFact } from "./facts.ts";
 import { generationLeavesOf, isGuessed, leafAt, SOURCE_ROLES, winnerOf } from "./facts.ts";
-import type {
-  EstimableTurn,
-  GenerationCapability,
-  ReasoningOffMode,
-  ReasoningReplayMode,
-  RoleHandling,
-  SamplerKnob,
-  SamplerStage,
-  UserRoleHandling,
-} from "./generation.ts";
+import type { EstimableTurn, GenerationCapability, ReasoningOffMode, ReasoningReplayMode, RoleHandling, SamplerStage, UserRoleHandling } from "./generation.ts";
 import {
   CACHE_MIN_FLOOR,
   REASONING_OFF_DEFAULT,
   REASONING_REPLAY_FLOOR,
   ROLE_HANDLING,
-  SAMPLER_KNOBS,
   TERMINAL_SAMPLER_STAGES,
   TURNS_FLOOR,
   USER_ROLE_HANDLING,
@@ -115,21 +106,12 @@ export function windowSourceOf(read: GenerationRead): FactSource | null {
   return winnerOf(leafAt(read.leaves, WINDOW_KEYS))?.source ?? null;
 }
 
-// Wires whose SDK grows the output cap by the thinking budget itself: @ai-sdk/anthropic sends
-// `max_tokens = maxOutputTokens + budget_tokens` on `thinking.type: "enabled"`, so the funnel must not add it too.
-export const WIRES_ADDING_THINKING_BUDGET: ReadonlySet<Wire> = new Set<Wire>(["anthropic-messages"]);
-
-// Wires whose body must state an output cap: the Messages API requires `max_tokens`, and @ai-sdk/anthropic fills an
-// absent one from its own model table, which overrides the route's stated ceiling. The bundled Claude runtime does the
-// same with an unset `CLAUDE_CODE_MAX_OUTPUT_TOKENS`. The funnel sends that ceiling.
-export const WIRES_REQUIRING_OUTPUT_CAP: ReadonlySet<Wire> = new Set<Wire>(["anthropic-messages", "agent-sdk"]);
-
 /** Does a request's max output cover the model's thinking as well as its reply on this wire? False on a model that
- *  cannot reason, and where the SDK adds a thinking budget beside the reply's cap, which only a budget-mode model on
- *  such a wire sends (an adaptive or effort-mode model's cap covers both). */
+ *  cannot reason, and where the SDK adds a thinking budget beside the reply's cap ({@link WIRE_ADDS_THINKING_BUDGET}),
+ *  which only a budget-mode model on such a wire sends (an adaptive or effort-mode model's cap covers both). */
 export function maxOutputCoversThinking(capability: GenerationCapability, wire: Wire): boolean {
   const { enabled, mode } = capability.reasoning;
-  return enabled && !(mode === "budget" && WIRES_ADDING_THINKING_BUDGET.has(wire));
+  return enabled && !(mode === "budget" && WIRE_ADDS_THINKING_BUDGET[wire]);
 }
 
 /** The max output a request is held under, or `undefined` when nothing the model stated holds it. A guessed cap never
@@ -452,62 +434,4 @@ export function completeSamplerOrder(wanted: readonly SamplerStage[] | undefined
   const movable = orderable.filter((stage) => !TERMINAL_SAMPLER_STAGES.includes(stage));
   const kept = (wanted ?? []).filter((stage) => movable.includes(stage));
   return [...kept, ...movable.filter((stage) => !kept.includes(stage)), ...orderable.filter((stage) => TERMINAL_SAMPLER_STAGES.includes(stage))];
-}
-
-// Every preset control a descriptor can rule out: each sampler, then the generation controls whose home is not the
-// sampling block. `statesKnob` answers for each, so a new member fails `tsc` until it names its fact.
-const CAPABILITY_KNOBS = [
-  ...SAMPLER_KNOBS,
-  "samplerOrder",
-  "slopList",
-  "slopStrength",
-  "quality",
-  "reasoning",
-  "effort",
-  "thinkingBudgetTokens",
-  "thinkingDisplay",
-  "reasoningSeed",
-  "verbosity",
-  "replyMedia",
-  "carryReasoning",
-  "parallelToolCalls",
-  "providerContextCompression",
-] as const;
-export type CapabilityKnob = (typeof CAPABILITY_KNOBS)[number];
-
-const STATED_CONTROL: Readonly<Record<Exclude<CapabilityKnob, SamplerKnob>, (capability: GenerationCapability) => boolean>> = {
-  samplerOrder: (capability) => capability.sampling.samplerOrder !== undefined,
-  slopList: (capability) => capability.sampling.slopList === true,
-  slopStrength: (capability) => capability.sampling.slopStrength === true,
-  // The dial feeds effort and temperature (`QUALITY_EFFORT`, `QUALITY_SAMPLING`), so it acts where either does.
-  quality: (capability) => capability.reasoning.mode !== "none" || capability.sampling.temperature !== undefined,
-  // The on/off switch: a model that cannot reason, or cannot stop reasoning, has nothing for it to change.
-  reasoning: (capability) => capability.reasoning.mode !== "none" && capability.reasoning.mandatory !== true,
-  // An adaptive model takes a level too; a budget model derives its budget from the budget control instead.
-  effort: (capability) =>
-    (capability.reasoning.mode === "effort" || capability.reasoning.mode === "adaptive") && (capability.reasoning.effortLevels?.length ?? 0) > 0,
-  thinkingBudgetTokens: (capability) => capability.reasoning.mode === "budget" && capability.reasoning.budgetRange !== undefined,
-  thinkingDisplay: (capability) => capability.reasoning.mode !== "none" && (capability.reasoning.displayModes?.length ?? 0) > 0,
-  reasoningSeed: (capability) => capability.reasoning.mode !== "none" && capability.reasoning.seedable === true,
-  verbosity: (capability) => (capability.verbosity?.length ?? 0) > 0,
-  replyMedia: (capability) => capability.output.modalities.includes("image"),
-  carryReasoning: (capability) => reasoningReplayOf(capability) !== "none",
-  // A model that calls one tool at a time has nothing for the switch to change.
-  parallelToolCalls: (capability) => capability.tools?.parallel === true && honoursParallelControl(capability),
-  providerContextCompression: (capability) => capability.contextCompression === true,
-};
-
-function isSamplerKnob(knob: CapabilityKnob): knob is SamplerKnob {
-  return SAMPLER_KNOBS.some((sampler) => sampler === knob);
-}
-
-/** Can this preset control act on the model at all? The one home of the question (D68): the editor renders only a
- *  stated control, and a turn announces a drop only for one, so a control the provider cannot apply is neither shown
- *  nor named. */
-export function statesKnob(capability: GenerationCapability, knob: CapabilityKnob): boolean {
-  if (!isSamplerKnob(knob)) {
-    return STATED_CONTROL[knob](capability);
-  }
-  const stated = capability.sampling[knob];
-  return stated !== undefined && stated !== false;
 }

@@ -69,7 +69,8 @@ export function retainedCanonDeltas(
   );
 }
 
-/** Slot attribution and stored variant economics for the selected-canon contribution. */
+/** Slot attribution and stored variant economics for the selected-canon contribution. The variant arrives with its
+ *  sidecar already parsed (`parseVariantMetadata`), so the deltas read the legs the rebuild reads. */
 export function canonRowOf(
   slot: Pick<MessageView, "characterId" | "role" | "createdAt">,
   variant: typeof messageVariants.$inferSelect | null,

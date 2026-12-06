@@ -1,8 +1,9 @@
-// Cache policy is pure; adapters spell controls and the shared placer owns conversational boundaries.
+// Cache policy is pure; adapters spell controls and the shared placer owns conversational boundaries. The marker
+// spelling and the cache upstream are the model's facts on this route (`turns.promptCacheFormat`,
+// `turns.cacheUpstream`), never read off the wire or a model name.
 import type { CachePolicy, CachePolicyContext, GenerationCapability, PromptCacheSettings, ResolvedWarning } from "@orb/contracts/inference";
 import { clampRoleHandling, PROMPT_CACHE_TTLS, turnsLevelFor } from "@orb/contracts/inference";
 import { responseCacheControlSchema, responseCacheSettingsSchema } from "@orb/contracts/preset";
-import { detectModelFamily } from "../capability/families.ts";
 import { ProviderError } from "../contract/errors.ts";
 import type { ResolveCachePolicyInput, ResolvedCachePolicy } from "../contract/resolve.ts";
 
@@ -15,11 +16,12 @@ function prefixPlan(args: ResolveCachePolicyInput, warnings: ResolvedWarning[]):
   const generation = args.generation?.generation;
   const settings = context.promptSettings;
   const facts = generation?.turns;
-  const format = prefixFormat(context, generation);
+  const format = generation?.turns?.promptCacheFormat ?? null;
+  const upstreamPin = upstreamPinOf(context, generation);
   const preservesBlockEnds =
     args.generation !== undefined &&
     clampRoleHandling(turnsLevelFor(args.generation, args.requestedRoleHandling).roleHandlingFloor, args.requestedRoleHandling) !== "none";
-  const none: CachePolicy["prefix"] = { action: "none", format, ttl: null, cacheSystem: false, historyDepth: null, preservesBlockEnds: false };
+  const none: CachePolicy["prefix"] = { action: "none", format, ttl: null, cacheSystem: false, historyDepth: null, preservesBlockEnds: false, upstreamPin };
   if (!settings.enabled) {
     return none;
   }
@@ -44,21 +46,16 @@ function prefixPlan(args: ResolveCachePolicyInput, warnings: ResolvedWarning[]):
     cacheSystem: settings.cacheSystem,
     historyDepth: depth === undefined ? null : Math.max(depth, settings.historyDepth ?? 0),
     preservesBlockEnds,
+    upstreamPin,
   };
 }
 
-function prefixFormat(context: CachePolicyContext, generation: GenerationCapability | undefined): CachePolicy["prefix"]["format"] {
-  const stated = generation?.turns?.promptCacheFormat;
-  if (stated !== undefined) {
-    return stated;
-  }
-  if (context.wire === "anthropic-messages") {
-    return "cache-control";
-  }
-  if (context.dialect === "openrouter" && (detectModelFamily(context.factsModel) === "anthropic" || generation?.turns?.fixedCacheTtl !== undefined)) {
-    return "cache-control";
-  }
-  return null;
+/** The upstream a router keeps the turn on so the model's cached prefix is read where it was written: the model's cache
+ *  upstream, on a route that takes an upstream preference. A user's own routing wins in the body, so the pin is only the
+ *  planner's ask. */
+function upstreamPinOf(context: CachePolicyContext, generation: GenerationCapability | undefined): CachePolicy["prefix"]["upstreamPin"] {
+  const upstream = generation?.turns?.cacheUpstream;
+  return context.upstreamRouting === null || upstream === undefined ? null : [upstream];
 }
 
 function prefixTtl(settings: PromptCacheSettings, generation: GenerationCapability | undefined, warnings: ResolvedWarning[]): CachePolicy["prefix"]["ttl"] {

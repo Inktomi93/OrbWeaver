@@ -105,6 +105,6 @@ test("an auto connection that falls through explains the winning route, exactly 
   const pinned = await explainOn((await connect("responses")).id);
 
   // The chat route lost this task, so its attempts are not tried sources of the route that won.
-  expect(pinned.api).toBe("responses");
+  expect(pinned.route.api).toBe("responses");
   expect(auto).toEqual(pinned);
 });

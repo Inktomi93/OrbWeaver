@@ -7,11 +7,12 @@
 // so no part of it is a place for a key. The card shows it as written.
 
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
+import { jsonObjectSchema } from "@orb/kit/json";
 import { strictTwin } from "@orb/kit/zod-schema";
 import { z } from "zod";
 import type { ChatApi } from "./apis.ts";
 import { declaredCapabilitySchema } from "./capability/override.ts";
-import { connectionApiSchema, connectionExtrasSchema, connectionTransportSchema, modelCheckSchema } from "./connection.ts";
+import { connectionApiSchema, connectionTransportSchema, modelCheckSchema } from "./connection.ts";
 import { modelIdSchema } from "./model-schema.ts";
 import { promptCacheSettingsSchema } from "./prompt-cache.ts";
 import { providerIdSchema } from "./provider-id.ts";
@@ -34,7 +35,7 @@ export const connectionFieldsSchema = z.strictObject({
   model: modelIdSchema,
   api: connectionApiSchema.optional(),
   declared: declaredCapabilitySchema.nullable().optional(),
-  extras: connectionExtrasSchema.nullable().optional(),
+  extras: jsonObjectSchema.nullable().optional(),
   transport: connectionTransportSchema.nullable().optional(),
   modelCheck: modelCheckSchema.optional(),
   allowBackground: z.boolean().optional(),

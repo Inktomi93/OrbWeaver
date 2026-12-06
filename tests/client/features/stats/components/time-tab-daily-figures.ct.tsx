@@ -10,7 +10,7 @@ import { formatUsd } from "@orb/kit/strings";
 import { MS_PER_DAY } from "@orb/kit/time";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
-import { meteredEstimateUsd, meteredRoom } from "@orb/testkit/node/composed";
+import { meteredRoom } from "@orb/testkit/node/composed";
 import {
   ANALYTICS_COST_COLUMN,
   ANALYTICS_COST_PER_DAY_NAME,
@@ -28,6 +28,8 @@ const DAYS_LATER = 2;
 // Small distinct counts, so no compact form rewrites them, and whole dollars on the reported route.
 const FIRST = { promptTokens: 10, completionTokens: 20, costUsd: 1 } as const;
 const LATER = { promptTokens: 11, completionTokens: 22, costUsd: 2 } as const;
+// What the estimated route charges the later call, at one cent per input token and two per output token: 11 x 0.01 + 22 x 0.02.
+const LATER_ESTIMATED_USD = 0.55;
 
 test.use({ hasTouch: false, isMobile: false, viewport: { width: 1440, height: 900 } });
 
@@ -51,9 +53,7 @@ for (const estimated of [true, false]) {
     await routeTrpc(page, serveCorpusProcedures(room.caller, SERVED));
     const component = await mount<typeof ApproximateDatesStory>(STORY, { view: "time" });
 
-    const laterCost = estimated
-      ? `${ESTIMATE_MARK}${formatUsd(meteredEstimateUsd(LATER.promptTokens, LATER.completionTokens))} ${ESTIMATE_WORD}`
-      : formatUsd(LATER.costUsd);
+    const laterCost = estimated ? `${ESTIMATE_MARK}${formatUsd(LATER_ESTIMATED_USD)} ${ESTIMATE_WORD}` : formatUsd(LATER.costUsd);
     const charts = [
       { name: ANALYTICS_INPUT_TOKENS_PER_DAY_NAME, column: ANALYTICS_TOKENS_COLUMN, days: [String(FIRST.promptTokens), String(LATER.promptTokens)] },
       { name: ANALYTICS_TOKENS_PER_DAY_NAME, column: ANALYTICS_TOKENS_COLUMN, days: [String(FIRST.completionTokens), String(LATER.completionTokens)] },

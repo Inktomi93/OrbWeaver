@@ -178,10 +178,17 @@ function addBucketToDay(
     tokensOut: recordedSum(prior.tokensOut, bucket.tokensOut),
     tokensOutProvenance: combineTokenProvenance(prior.tokensOutProvenance, bucket.tokensOutProvenance),
     costUsd: recordedSum(prior.costUsd, bucket.costUsd),
-    estimatedCostUsd: recordedSum(prior.estimatedCostUsd, bucket.estimatedCostUsd),
+    estimatedCostUsd: dayEstimatedShare(prior, bucket),
     activity: prior.activity + activity,
     approx: prior.approx || bucket.messageDatesApprox,
   };
+}
+
+// A day's estimated share is unknown once any bucket holds a recorded cost with no record of its share (a rollup that
+// predates the share): the known buckets' shares alone would read as the whole day's.
+function dayEstimatedShare(prior: Pick<LocalDay, "costUsd" | "estimatedCostUsd">, bucket: Pick<ActivityBucket, "costUsd" | "estimatedCostUsd">): number | null {
+  const unknown = (part: Pick<LocalDay, "costUsd" | "estimatedCostUsd">): boolean => part.costUsd !== null && part.estimatedCostUsd === null;
+  return unknown(prior) || unknown(bucket) ? null : recordedSum(prior.estimatedCostUsd, bucket.estimatedCostUsd);
 }
 
 // A day's count is known once any of its buckets recorded one; an unrecorded bucket adds nothing.

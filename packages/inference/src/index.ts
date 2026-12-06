@@ -18,7 +18,7 @@ import type {
   TokenizeResult,
   UserConnection,
 } from "@orb/contracts/inference";
-import { agentSdkModelSchema, connectionTasks, modelCatalogEntrySchema, providerDialect, providerWire } from "@orb/contracts/inference";
+import { agentSdkModelSchema, catalogReaderOf, connectionTasks, modelCatalogEntrySchema, providerWire } from "@orb/contracts/inference";
 import type { ModelId, UserConnectionId, UserCredentialId, UserId } from "@orb/kit/ids";
 import { z } from "zod";
 import { findModel } from "#identity";
@@ -88,6 +88,7 @@ export { cachePolicyContextOf, responseReplaySupportedFor } from "./backends/htt
 export { cacheDepthCovering, preservesCacheBlockEnds, rowIndexAtCacheDepth } from "./backends/wire/cache-control.ts";
 export type { AgentSdkNativeOptions, AgentSdkQuery, AgentSdkSpawn } from "./contract/agent-sdk-native.ts";
 export type { WireCaptureControl } from "./contract/backend.ts";
+export type { AxisRefusalCode, AxisReport, KnobCarriage, PresetAxesReport, ToolTrait } from "./contract/compose.ts";
 export type {
   AgentSdkSessionId,
   AssistantContentPart,
@@ -150,7 +151,8 @@ export { resolveCachePolicy } from "./plan/cache.ts";
 // `resolveCarryReasoning` is exported BESIDE the whole funnel because the chat engine needs exactly one of
 // its answers BEFORE the first wire call: the `conversation` rung materializes prior thinking at the
 // history-build seam, which runs upstream of `resolveChat`. One policy home, two readers (§8.8).
-export { structuredFitFor } from "./plan/compose.ts";
+export type { PrefillFit } from "./plan/compose.ts";
+export { prefillFitFor, presetAxesOf, structuredFitFor } from "./plan/compose.ts";
 export { resolveCarryReasoning } from "./plan/reasoning.ts";
 export { resolveChat } from "./plan/request.ts";
 export { planStructuredFor } from "./plan/structured.ts";
@@ -168,7 +170,14 @@ export {
 // definitions + an execute callback, and never branches on the connection's wire itself.
 export { toChatRequest, wireToolsOf } from "./roles/chat-request.ts";
 // The two non-turn chat calls behind neutral inputs: a structured-output call and a forced tool round.
-export { carriesForcedToolRound, carriesStructured, forcesToolRound, runStructuredChat, toForcedToolRoundRequest } from "./roles/chat-rounds.ts";
+export {
+  carriesForcedToolRound,
+  carriesOfferedTools,
+  carriesStructured,
+  forcesToolRound,
+  runStructuredChat,
+  toForcedToolRoundRequest,
+} from "./roles/chat-rounds.ts";
 export { unavailableRefusal } from "./roles/role-clients.ts";
 export { isStructuredTurnFailure, runStructuredTurn } from "./roles/structured-turn.ts";
 
@@ -777,11 +786,11 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
       },
       refresh: async (providerId): Promise<CatalogRefreshOutcome> => {
         const provider = requireProvider(registry.deploymentRow(providerId), providerId);
-        if (providerDialect(provider) === "openrouter") {
+        if (catalogReaderOf(provider) === "openrouter") {
           openRouterCatalog.invalidate();
           return refreshOutcomeOf(await warmOpenRouterCatalog());
         }
-        if (providerWire(provider) === "agent-sdk") {
+        if (catalogReaderOf(provider) === "agent-sdk") {
           // Every owner's catalog, in memory and in the store: a scope nothing has read since a restart has only its snapshot.
           for (const mirror of agentSdkMirrors.values()) {
             mirror.invalidate();

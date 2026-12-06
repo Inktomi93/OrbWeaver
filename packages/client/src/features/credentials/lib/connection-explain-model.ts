@@ -4,19 +4,8 @@
 // the resolver did not produce and never names a source it did not record.
 
 import type { CapabilityExplanation, EstimableTurn, GenerationCapability, GenerationLeaves, LeafAttempt, LeafKeys, Task } from "@orb/contracts/inference";
-import {
-  ESTIMABLE_TURNS,
-  isGuessed,
-  leafAt,
-  leafIdOf,
-  leafNameOf,
-  SAMPLER_KNOBS,
-  SYSTEM_ROW_PLACEMENT,
-  TURNS_FLOOR,
-  taskDef,
-  winnerOf,
-} from "@orb/contracts/inference";
-import { samplerKnobWords, TOKEN_COUNT_WORDS } from "#lib";
+import { ESTIMABLE_TURNS, isGuessed, leafAt, SAMPLER_KNOBS, SYSTEM_ROW_PLACEMENT, TURNS_FLOOR, taskDef, winnerOf } from "@orb/contracts/inference";
+import { factRowId, samplerKnobWords, TOKEN_COUNT_WORDS } from "#lib";
 import { NOT_STATED } from "./connection-fact-model.ts";
 import {
   CONNECTION_EXPLAIN_LOST,
@@ -158,10 +147,10 @@ function explainedAttempt(attempt: LeafAttempt<unknown>): ExplainedAttempt {
 }
 
 function explainedLeaf(leaf: WalkedLeaf): ExplainedLeaf {
-  const name = leafNameOf(leaf.keys);
+  const name = factRowId(leaf.keys);
   if (leaf.member !== undefined) {
     return {
-      id: leafIdOf(leaf),
+      id: factRowId(leaf.keys, leaf.member),
       name: `${name}: ${leaf.member}`,
       value: CONNECTION_EXPLAIN_MEMBER[leaf.outcome],
       attempts: leaf.attempts.map(explainedAttempt),

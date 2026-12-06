@@ -15,7 +15,8 @@
 // (`parseDroppingRejected`) against the settings the import lands on: every leaf the schema accepts lands as the file
 // carries it, and a rejected leaf keeps the current value, as an omitted namespace does, so an import never silently
 // overwrites a good value. Each rejected leaf is named in the parse's notes by its path in the file: the readable setting
-// names live only in the client's settings registry, which the server cannot read.
+// names live only in the client's settings registry, which the server cannot read. A payload that is no object, or that no
+// leaf read can repair, refuses the whole file as malformed, so an import reports it failed rather than imported.
 //
 // Round-trip drift guard: buildUserSettingsBackup(parseUserSettingsBackup(buildUserSettingsBackup(x)))
 // deep-equals buildUserSettingsBackup(x).
@@ -99,7 +100,6 @@ export const SETTINGS_NOTE_PREFIX = `${SETTINGS_FIELD}.`;
 export function settingNoteLine({ path, outcome }: SettingNote): string {
   return importNoteLine({ field: `${SETTINGS_NOTE_PREFIX}${path}`, reason: REJECTED_LEAF[outcome] });
 }
-const UNREADABLE_PAYLOAD = "these settings could not be read, so none of them were imported";
 const REJECTED_LEAF: Record<VersionedLeafFallback, string> = {
   kept: "the file's value for this setting is not valid, so it was skipped and your current value was kept",
   default: "the file's value for this setting is not valid, so it was skipped and the setting uses its default",
@@ -109,15 +109,17 @@ const REJECTED_LEAF: Record<VersionedLeafFallback, string> = {
 /** The fence, applied at the wire boundary: only the allowlisted namespaces the file actually carried
  *  survive; any non-allowlisted key (a crafted `routing`/`credential`) is never read. */
 function takeShareSafe({ settings: raw, settingsVersion }: BackupFile, kept: Partial<PortableUserSettings>): PortableParse<Partial<PortableUserSettings>> {
-  const rawObj = isPlainObject(raw) ? raw : {};
-  const read = userSettingsConfig.parseDroppingRejected(rawObj, settingsVersion, kept);
+  if (!isPlainObject(raw)) {
+    return { ok: false, reason: "malformed" };
+  }
+  const read = userSettingsConfig.parseDroppingRejected(raw, settingsVersion, kept);
   if (read === null) {
-    return { ok: true, value: {}, notes: [{ field: SETTINGS_FIELD, reason: UNREADABLE_PAYLOAD }] };
+    return { ok: false, reason: "malformed" };
   }
   const settings: Partial<PortableUserSettings> = {};
   const carried: string[] = [];
   for (const ns of SHARE_SAFE_SETTINGS_NAMESPACES) {
-    if (Object.hasOwn(rawObj, ns)) {
+    if (Object.hasOwn(raw, ns)) {
       takeNamespace(settings, read.value, ns);
       carried.push(ns);
     }
