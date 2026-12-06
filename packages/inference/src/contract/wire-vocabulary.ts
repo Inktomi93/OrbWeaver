@@ -17,6 +17,9 @@ export const PART_PROVENANCE_KEY = {
 
 /** The Responses `include` member that asks for each reasoning item's encrypted content. */
 export const ENCRYPTED_REASONING_INCLUDE = "reasoning.encrypted_content";
+/** The `error.code` OpenAI answers a 400 with when it cannot read a replayed encrypted reasoning item: a corrupt blob,
+ *  or one another organization's key produced. */
+export const INVALID_ENCRYPTED_CONTENT_CODE = "invalid_encrypted_content";
 
 /** The `providerOptions` key a replayed provider-owned part carries its stored origin under, for the item-replay strip
  *  (`backends/v4/prompt.ts`). No SDK names it, and a converter reads only its own provider's key, so it never reaches a

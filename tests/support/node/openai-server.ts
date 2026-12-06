@@ -136,7 +136,8 @@ export type ResponsesReply =
       readonly cachedTokens?: number;
     }
   | { readonly kind: "tool-call"; readonly name: string; readonly arguments: string }
-  | { readonly kind: "error"; readonly status?: number; readonly message: string };
+  /** `code` is the vendor's `error.code`, as OpenAI names a refusal it can act on. */
+  | { readonly kind: "error"; readonly status?: number; readonly message: string; readonly code?: string };
 
 /** The Responses `include` member that asks for each reasoning item's encrypted content
  *  (https://developers.openai.com/api/reference/resources/responses). */
@@ -159,6 +160,12 @@ function reasoningFrames(frame: (type: string, payload: Record<string, JsonValue
   ];
 }
 
+// The vendor's error envelope, with its `code` only when the reply names one.
+function responsesErrorAnswer(answer: Extract<ResponsesReply, { readonly kind: "error" }>): Response {
+  const error = { message: answer.message, type: "invalid_request_error", ...(answer.code === undefined ? {} : { code: answer.code }) };
+  return Response.json({ error }, { status: answer.status ?? 400 });
+}
+
 /**
  * A scripted `/responses` endpoint as a `fetch`, on the same capture discipline as {@link openAiServer}.
  * The events are the OpenAI summary spelling (the arms `@ai-sdk/openai`'s chunk union declares); the raw
@@ -177,7 +184,7 @@ export function openAiResponsesServer(
     recorded.push(captured);
     const answer = respond(captured.body);
     if (answer.kind === "error") {
-      return Promise.resolve(Response.json({ error: { message: answer.message, type: "invalid_request_error" } }, { status: answer.status ?? 400 }));
+      return Promise.resolve(responsesErrorAnswer(answer));
     }
     const frame = (type: string, payload: Record<string, JsonValue>): string => `event: ${type}\ndata: ${JSON.stringify({ type, ...payload })}\n\n`;
     const response: Record<string, JsonValue> = { id: "resp-1", ["created_at"]: 1, model: "m" };

@@ -194,7 +194,8 @@ export function agentSdkTurn(connection: Pick<Resolved, "model">, ask: TurnsAsk)
   return [{ tag: "demanded", option: NO_STAMP, trait: ask.endsOnAssistant ? "plain-trailing-row" : "closed", warnings }];
 }
 
-function replayDrop(route: Resolved["route"], field: string, detail: string): ResolvedWarning {
+/** The `request_field_dropped` witness of a provider-owned history item that was not sent, with the reason. */
+export function replayDrop(route: Resolved["route"], field: string, detail: string): ResolvedWarning {
   return { code: WARNING_CODE.requestFieldDropped, field, route, message: `${describeRoute(route)}: ${field} was not sent: ${detail}` };
 }
 

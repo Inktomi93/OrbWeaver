@@ -691,6 +691,65 @@ test("an encrypted item goes back only on the connection whose key produced it; 
   expect(JSON.stringify(homeBody)).not.toContain(personal.connectionId);
 });
 
+// The vendor's own `error.code` for an encrypted reasoning item it cannot read, as the scripted vendor answers it.
+const UNREADABLE_ITEM = "invalid_encrypted_content";
+
+/** A later turn on the OpenAI route whose history carries the stored encrypted item, against a vendor that answers each
+ *  request by the `input` it carried; every request's `input`, in order, and how the turn ended. */
+async function replayAgainst(
+  respond: (input: string) => ResponsesReply,
+): Promise<{ readonly inputs: readonly string[]; readonly outcome: ChatResult | ProviderError }> {
+  const history = await storedOpenAiItem();
+  const recorded: RecordedRequest[] = [];
+  using server = openAiResponsesServer(recorded, (body) => respond(JSON.stringify(body["input"])));
+  await using root = await createRuntimeRoot({ providerFetch: server.execute, logLevel: "debug" });
+  const connection = await wireConnection(root, {
+    task: "chat",
+    providerId: OPENAI,
+    model: OFF_CATALOG_MODEL,
+    api: "responses",
+    capability: generationCapability(),
+  });
+  const outcome = await root.app.runtime.executor
+    .runChatTurn({
+      signal: new AbortController().signal,
+      api: "responses",
+      connection,
+      params: { effort: "medium" } satisfies UserIntent,
+      systemPrompt: { static: SYSTEM_TEXT, dynamic: "" },
+      history,
+    })
+    .catch(providerRejection);
+  return { inputs: recorded.map((request) => JSON.stringify(request.body["input"])), outcome };
+}
+
+test("a vendor that cannot read the replayed encrypted item gets the request once more without it, and the drop is named", async () => {
+  const { inputs, outcome } = await replayAgainst((input) =>
+    input.includes(ENCRYPTED)
+      ? { kind: "error", status: 400, message: "The encrypted content could not be verified.", code: UNREADABLE_ITEM }
+      : { kind: "text", text: "Aye again." },
+  );
+  if (outcome instanceof ProviderError) {
+    throw new Error("the turn failed where the stripped request should have answered", { cause: outcome });
+  }
+  expect(outcome.reply).toBe("Aye again.");
+  expect(inputs).toHaveLength(2);
+  expect(inputs[0]).toContain(ENCRYPTED);
+  expect(inputs[1]).not.toContain(ENCRYPTED);
+  expect(replayDrops(outcome.events, REPLAY_DROP_FIELD.encryptedReasoning)).toMatchObject([{ route: { provider: "openai", api: "responses" } }]);
+});
+
+test("any other 400 fails the turn with no second request, and a refusal of the stripped request fails it after exactly one", async () => {
+  const other = await replayAgainst(() => ({ kind: "error", status: 400, message: "Invalid value for 'input'.", code: "invalid_value" }));
+  expect(other.outcome).toBeInstanceOf(ProviderError);
+  expect(other.inputs).toHaveLength(1);
+
+  const twice = await replayAgainst(() => ({ kind: "error", status: 400, message: "The encrypted content could not be verified.", code: UNREADABLE_ITEM }));
+  expect(twice.outcome).toBeInstanceOf(ProviderError);
+  expect(twice.inputs).toHaveLength(2);
+  expect(twice.inputs[1]).not.toContain(ENCRYPTED);
+});
+
 test("a route that takes no provider-executed item drops a stored web search's call and result by name, and the prose still rides", async () => {
   const search = mintToolCallId("srvtoolu_1");
   const history: ChatHistoryMessage[] = [

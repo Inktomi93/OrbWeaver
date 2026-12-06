@@ -255,9 +255,10 @@ function replayedPart(part: AssistantPromptPart, plan: ItemReplayPlan): readonly
 }
 
 /** The prompt with what the turns planner's item replay drops taken out (`plan/turns.ts` `planItemReplay`): an encrypted
- *  reasoning item rides only to a route that takes items of its origin back on the connection that produced it, else the part keeps its prose without the
- *  item; a provider-executed call or result rides only to such a route, else it leaves. Returns a NEW prompt; rows and
- *  indices are unchanged, since a stored item rides only on a row that holds something else. */
+ *  reasoning item rides only to a route that takes items of its origin back, on the connection that produced it, else
+ *  the part keeps its prose without the item; a provider-executed call or result rides only to such a route, else it
+ *  leaves. Returns a NEW prompt; rows and indices are unchanged, since a stored item rides only on a row that holds
+ *  something else. */
 function withItemReplay(prompt: LanguageModelV4Prompt, plan: ItemReplayPlan): LanguageModelV4Prompt {
   return prompt.map((message) =>
     message.role !== "assistant" ? message : { ...message, content: message.content.flatMap((part) => replayedPart(part, plan)) },
@@ -268,6 +269,27 @@ function withItemReplay(prompt: LanguageModelV4Prompt, plan: ItemReplayPlan): La
  *  plan stays as built. */
 export function replayedPlan(plan: WirePlan, composed: { readonly ok: true; readonly itemReplay: ItemReplayPlan } | { readonly ok: false }): WirePlan {
   return composed.ok ? { ...plan, prompt: withItemReplay(plan.prompt, composed.itemReplay) } : plan;
+}
+
+/** The prompt with every Responses reasoning item taken out, and how many distinct items it carried: what a request sends
+ *  again after the vendor refuses an encrypted item it cannot read. The reasoning prose stays. */
+export function withoutEncryptedReasoning(prompt: LanguageModelV4Prompt): { readonly prompt: LanguageModelV4Prompt; readonly items: number } {
+  const items = new Set<string>();
+  const stripped = prompt.map((message) => {
+    if (message.role !== "assistant") {
+      return message;
+    }
+    const content = message.content.map((part) => {
+      const itemId = part.type === "reasoning" ? responsesReasoningItemOf(part) : undefined;
+      if (part.type !== "reasoning" || itemId === undefined) {
+        return part;
+      }
+      items.add(itemId);
+      return withoutOpenAiOptions(part);
+    });
+    return { ...message, content };
+  });
+  return { prompt: stripped, items: items.size };
 }
 
 function withOption<T extends { readonly providerOptions?: SharedV4ProviderOptions | undefined }>(target: T, key: string, patch: JSONObject): T {
