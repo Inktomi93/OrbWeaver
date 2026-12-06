@@ -13,7 +13,7 @@ import { errorMessage } from "@orb/kit/error-message";
 import type { ProviderScrubSet, Resolved } from "#contract";
 import { ProviderError } from "#contract";
 import { extractHttpErrorDiagnostic } from "../http/error-classify.ts";
-import { NO_PROVIDER_SECRETS } from "../http/sanitize.ts";
+import { NO_PROVIDER_SECRETS, sanitizeApiError } from "../http/sanitize.ts";
 import { redactSecretsFromText } from "../wire/openai-body.ts";
 
 /** The server's own text for a refusal this file re-voices, so a reader can still see what it said. */
@@ -21,10 +21,11 @@ const SERVER_DETAIL_LIMIT = 200;
 /** A reply notice is shown whole, because its words are the fix; the bound only stops a runaway reply. */
 const REPLY_NOTICE_LIMIT = 1000;
 
-// LiteRouter's chat-memory setup notice opens with this line on every model id it answers for; the rest names the
+// LiteRouter's chat-memory setup notice opens with these two lines on every model id it answers for; the rest names the
 // model, the dashboard page and the context-variant ids. Recorded in `docs/law/literouter-api-surface.md`, "Context
-// trimming and chat memory" and its probe log.
-const LITEROUTER_MEMORY_NOTICE_PREFIX = "**Chat memory setup required for this model**";
+// trimming and chat memory" and its probe log. Both lines are matched: a chat that already holds the notice as a reply
+// can lead a model to copy its heading.
+const LITEROUTER_MEMORY_NOTICE_PREFIX = "**Chat memory setup required for this model**\n\n[LiteRouter] Please log in to your LiteRouter dashboard";
 
 interface ErrorWordsRefusal {
   readonly on: "error";
@@ -133,7 +134,8 @@ export function spelledReplyRefusal(args: ReplyRefusalArgs): ProviderError | nul
   for (const spelling of args.connection.features.errorSpellings ?? []) {
     const refusal = SPELLED_REFUSALS[spelling];
     if (refusal.on === "reply" && args.reply.startsWith(refusal.prefix)) {
-      const words = redactSecretsFromText(args.reply.slice(0, REPLY_NOTICE_LIMIT), args.secrets);
+      // The scrub reads the whole reply before the sanitizer bounds it, so a key cut by the bound is still removed.
+      const words = sanitizeApiError(redactSecretsFromText(args.reply, args.secrets), REPLY_NOTICE_LIMIT);
       return new ProviderError({
         kind: "invalid",
         retryable: false,

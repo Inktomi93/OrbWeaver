@@ -2,8 +2,9 @@
 // @subject packages/inference/src/backends/openai-compat/server-refusals.ts
 // LiteRouter answers a plain or `:metered` id at its default memory settings with a setup notice sent as a 200 reply.
 // The room replays LiteRouter's recorded stream: the turn ends as a refusal that quotes the notice, and no reply is
-// stored. A real reply that only mentions the notice's words mid-text, and one that opens with them but reports tokens,
-// both commit as replies, so the match is the row's fixed prefix on a reply with no usage, not a word search.
+// stored. The quote is sanitized and bounded like any upstream message. A real reply that mentions the notice mid-text,
+// one that opens with its heading only, and one that opens with the whole notice but reports tokens all commit as
+// replies, so the match is the row's fixed two-line prefix on a reply with no usage, not a word search.
 import type { ErrorSpelling } from "@orb/contracts/inference";
 import { builtinProvider, modelIdSchema } from "@orb/contracts/inference";
 import { PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
@@ -103,17 +104,39 @@ async function assistantReplies(h: ChatRoot): Promise<string[]> {
   return (await readRoomCanon(h.root, h.owner, h.chatId)).filter((message) => message.role === "assistant").map((message) => message.content);
 }
 
-test("LiteRouter's streamed chat-memory notice ends the turn as a refusal in its own words, and no reply is stored", async () => {
-  await using h = await literouterRoom({ deltas: [NOTICE] });
+/** The refusal a turn on `recorded` ends in, after checking it stored no reply. */
+async function refusalOf(recorded: Recorded): Promise<string> {
+  await using h = await literouterRoom(recorded);
   const before = await assistantReplies(h);
   const failure: unknown = await h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId }).then(
     () => null,
     (error: unknown) => error,
   );
   expect(failure).toMatchObject({ kind: "invalid", retryable: false, detail: SPELLING });
-  const message = failure instanceof Error ? failure.message : "";
-  expect({ heading: message.includes(NOTICE_HEADING), setting: message.includes(NOTICE_SETTING) }).toEqual({ heading: true, setting: true });
   expect(await assistantReplies(h)).toEqual(before);
+  return failure instanceof Error ? failure.message : "";
+}
+
+test("LiteRouter's streamed chat-memory notice ends the turn as a refusal in its own words, and no reply is stored", async () => {
+  const message = await refusalOf({ deltas: [NOTICE] });
+  expect({ heading: message.includes(NOTICE_HEADING), setting: message.includes(NOTICE_SETTING) }).toEqual({ heading: true, setting: true });
+});
+
+// The refusal reaches the user's toast, so the quoted reply loses its controls and markup like any upstream message.
+test("the quoted notice carries no bidi control or markup the reply held after the notice's opening", async () => {
+  const bidi = String.fromCodePoint(0x20_2e);
+  const message = await refusalOf({ deltas: [NOTICE, `${bidi}<b>hidden</b> tail`] });
+  expect({ bidi: message.includes(bidi), markup: message.includes("<b>"), text: message.includes("hidden tail") }).toEqual({
+    bidi: false,
+    markup: false,
+    text: true,
+  });
+});
+
+test("the quoted notice stops at its bound, so a runaway reply after the opening is not shown whole", async () => {
+  const tailMark = "RUNAWAY-END";
+  const message = await refusalOf({ deltas: [NOTICE, ` ${"more ".repeat(400)}${tailMark}`] });
+  expect({ setting: message.includes(NOTICE_SETTING), tail: message.includes(tailMark) }).toEqual({ setting: true, tail: false });
 });
 
 test.for([
@@ -123,9 +146,14 @@ test.for([
     reply: `Hello there. Your ${NOTICE_HEADING} banner is gone.`,
   },
   {
-    name: "a reply that opens with the notice's words and reports tokens",
-    recorded: { deltas: [NOTICE_HEADING, " is what the dashboard said."], usage: { prompt: 37, completion: 9 } },
-    reply: `${NOTICE_HEADING} is what the dashboard said.`,
+    name: "a reply that opens with the notice's heading only",
+    recorded: { deltas: [NOTICE_HEADING, "\n\nThe lamp is lit."] },
+    reply: `${NOTICE_HEADING}\n\nThe lamp is lit.`,
+  },
+  {
+    name: "a reply that opens with the whole notice and reports tokens",
+    recorded: { deltas: [NOTICE], usage: { prompt: 37, completion: 9 } },
+    reply: NOTICE,
   },
 ])("$name commits as the character's reply", async ({ recorded, reply }) => {
   await using h = await literouterRoom(recorded);
