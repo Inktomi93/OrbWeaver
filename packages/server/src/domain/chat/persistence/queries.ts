@@ -45,6 +45,7 @@ import {
   VARIANT_METADATA_RATE_LIMIT_KEY,
   VARIANT_METADATA_REASONING_REDACTED_KEY,
   variableDeltaSchema,
+  variantRunFactsOf,
 } from "@orb/contracts/chat";
 import type { ParticipantRoleState } from "@orb/contracts/identity";
 import { costDetailsSchema, costUsageOf, tokenDetailsSchema, unpricedReasonOf } from "@orb/contracts/inference";
@@ -242,8 +243,7 @@ function toMessageView(
     reasoningRedacted: metadata[VARIANT_METADATA_REASONING_REDACTED_KEY] === true,
     rateLimit: metadata[VARIANT_METADATA_RATE_LIMIT_KEY] ?? null,
     hasGeneratedVariant: row.hasGeneratedVariant === 1,
-    outputCapReached: providerMetadata?.provider === "claude-sub" && providerMetadata.outputCapReached === true,
-    reportedContextFill: providerMetadata?.provider === "claude-sub" ? (providerMetadata.contextFill ?? null) : null,
+    ...variantRunFactsOf(providerMetadata),
     modalitySplit: modalitySplitOf(tokenDetailsSchema.nullable().catch(null).parse(tokenDetails)),
     // An unrecorded row written before costs carried their reason reads as `unstated`, never as no reason.
     unpricedReason: unpricedReasonOf(costUsageOf(view.costUsd, view.costProvenance, costDetailsSchema.nullable().catch(null).parse(costDetails)).costDetails),

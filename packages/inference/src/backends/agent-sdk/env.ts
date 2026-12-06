@@ -186,13 +186,14 @@ const RUNTIME_SCOPES: Readonly<Record<AgentSdkAuth, (credentialId: UserCredentia
 const AGENT_SDK_WIRE: Wire = "agent-sdk";
 
 /** The runtime directory scope a key's children run in, from the sign-in of the row it was saved for; `undefined` for a
- *  key whose children keep no runtime directory (another wire, or an auth the agent-sdk wire refuses). A directory is
- *  released by this answer, so the owner's subscription directory follows the owner's subscription keys alone (D372). */
+ *  key whose children keep no runtime directory (a row with no agent-sdk route, or an auth the agent-sdk wire refuses).
+ *  Any route counts, not the leading one: a row that also speaks agent-sdk spawns children on that route. A directory
+ *  is released by this answer, so the owner's subscription directory follows the owner's subscription keys alone (D372). */
 export function claudeRuntimeScopeOf(
-  signIn: { readonly wire: Wire; readonly auth: ProviderAuth },
+  signIn: { readonly routes: readonly { readonly wire: Wire }[]; readonly auth: ProviderAuth },
   credentialId: UserCredentialId,
 ): ClaudeRuntimeScope | undefined {
-  return signIn.wire === AGENT_SDK_WIRE && isAgentSdkAuth(signIn.auth) ? RUNTIME_SCOPES[signIn.auth](credentialId) : undefined;
+  return signIn.routes.some((route) => route.wire === AGENT_SDK_WIRE) && isAgentSdkAuth(signIn.auth) ? RUNTIME_SCOPES[signIn.auth](credentialId) : undefined;
 }
 
 // What a sign-in with no saved secret tells its owner to supply.

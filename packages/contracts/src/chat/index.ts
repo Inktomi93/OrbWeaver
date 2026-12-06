@@ -256,6 +256,7 @@ export {
   variableDeltaSchema,
   variablePreconditionsSchema,
   variantProviderMetadataSchema,
+  variantRunFactsOf,
   varOpSchema,
 } from "./messages.ts";
 export type {

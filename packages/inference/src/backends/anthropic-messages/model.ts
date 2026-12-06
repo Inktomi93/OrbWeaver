@@ -15,7 +15,6 @@
 
 import { createAnthropic } from "@ai-sdk/anthropic";
 import type { LanguageModelV4 } from "@ai-sdk/provider";
-import { builtinProvider } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import type { Resolved } from "#contract";
 import { ProviderError } from "#contract";
@@ -24,6 +23,9 @@ import { responseCacheHeaders } from "../http/response-cache.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
 import { TRAILING_SLASH_RE } from "../http/wire-literals.ts";
 import { captureOf, wrapFetch } from "../v4/fetch.ts";
+import { upstreamEchoOf } from "../wire/upstream-echo.ts";
+import { mergeUserBody } from "../wire/user-body.ts";
+import { ANTHROPIC_PLACED_EXTRAS } from "./extras.ts";
 
 const V1_PATH = "/v1";
 
@@ -41,16 +43,10 @@ function withPlannedSchema(body: Record<string, unknown>, schema: Record<string,
   return { ...body, [OUTPUT_CONFIG_KEY]: { ...config, format: { ...format, schema } } };
 }
 
-/** Only the direct Anthropic service is qualified for the tool-examples beta header. */
-export function supportsToolInputExamples(connection: Pick<Resolved, "api" | "wire" | "baseUrl">): boolean {
-  const directOrigin = builtinProvider("anthropic")?.baseUrl;
-  return (
-    connection.api === "anthropic-messages" &&
-    connection.wire === "anthropic-messages" &&
-    connection.baseUrl !== null &&
-    directOrigin !== undefined &&
-    URL.parse(connection.baseUrl)?.origin === directOrigin
-  );
+/** Whether the route's tool schema takes input examples: the route states it (`features.toolInputExamples`), so a
+ *  relay on the same wire that states nothing gets the plain tool list. */
+export function supportsToolInputExamples(connection: Pick<Resolved, "features">): boolean {
+  return connection.features.toolInputExamples;
 }
 
 export function anthropicBaseUrl(connection: Pick<Resolved, "baseUrl">, label: string): string {
@@ -67,8 +63,12 @@ export function anthropicModelFor(call: AnthropicCall): LanguageModelV4 {
   const provider = createAnthropic({
     baseURL: anthropicBaseUrl(connection, call.label),
     ...(connection.credential.secret !== null ? { apiKey: connection.credential.secret } : {}),
-    // OpenRouter's response replay covers `/messages` (https://openrouter.ai/docs/guides/features/response-caching).
-    ...(call.cachePolicy?.replay.supported === true ? { headers: responseCacheHeaders({ plan: call.cachePolicy }) } : {}),
+    // The row's own headers ride every request (a local server's auth header among them); OpenRouter's response replay
+    // covers `/messages` (https://openrouter.ai/docs/guides/features/response-caching), so its controls join them.
+    headers:
+      call.cachePolicy?.replay.supported === true
+        ? responseCacheHeaders({ configured: connection.transport?.headers, plan: call.cachePolicy })
+        : { ...connection.transport?.headers },
     generateId: deps.ids.unprefixed,
     fetch: wrapFetch({
       fetch: deps.fetch,
@@ -76,8 +76,15 @@ export function anthropicModelFor(call: AnthropicCall): LanguageModelV4 {
       label: call.label,
       responseMap: undefined,
       reasoningKeys: undefined,
+      upstreamEcho: upstreamEchoOf(connection),
       translateResponse: call.translateResponse,
-      ...(planned !== undefined ? { shapeBody: (body: Record<string, unknown>): Record<string, unknown> => withPlannedSchema(body, planned) } : {}),
+      shapeBody: (body: Record<string, unknown>): Record<string, unknown> =>
+        mergeUserBody(
+          { ...(planned === undefined ? body : withPlannedSchema(body, planned)), ...call.samplerBody },
+          connection.extras,
+          ANTHROPIC_PLACED_EXTRAS,
+          call.warnings,
+        ),
       capture: captureOf(deps, call),
     }),
   });

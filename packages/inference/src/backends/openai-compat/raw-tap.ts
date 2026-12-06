@@ -1,11 +1,11 @@
 // The openai-compat wire's RAW-CHUNK TAP: what the SDKs' schemas strip before the fold ever sees it. Two jobs, one door.
 //
 // 1. A REFUSAL is MAPPED. OpenAI streams a refusal on its own channel: `delta.refusal` on chat-completions,
-//    `response.refusal.*` on `/responses`, and the refusal parts of a finished message item. No SDK models any of
-//    them (`@ai-sdk/openai-compatible` and `@openrouter/ai-sdk-provider` strip the delta key; `@ai-sdk/openai`'s
-//    catch-all drops the frames and its message item schema drops the content), so a refused turn resolved with an
-//    empty reply and a plain `stop`. It now lands on the EXISTING `refusal` ChatEvent that the anthropic-messages and
-//    google wires emit, and the turn's finish becomes `content-filter` (`filteredFinish`).
+//    `response.refusal.*` on `/responses`, and the refusal parts of a finished message item. Both SDKs stream each
+//    refusal piece as an ordinary text delta of its own, right after the raw chunk that carried it, and never mark it.
+//    The tap claims exactly those deltas (`claimsText`), so a refused turn keeps an empty reply, and the words land on
+//    the EXISTING `refusal` ChatEvent that the anthropic-messages and google wires emit, with the turn's finish
+//    `content-filter` (`filteredFinish`). A finished message item's refusal parts stream no text, so they are read only.
 //
 // 2. A KEY, FRAME TYPE OR ITEM NO TABLE NAMES IS WITNESSED, not fatal (decision 18). A vendor adding a delta key, a
 //    frame type or an output item type must never break a route, so the turn goes on and carries an
@@ -38,6 +38,7 @@ import { filteredFinish } from "../v4/stream.ts";
 import type { WitnessBook } from "../wire/unmodelled-witness.ts";
 import { foldWitnesses, hasAnswer, witnessBook } from "../wire/unmodelled-witness.ts";
 import { isModelledResponsesFrame, RESPONSES_REFUSAL_DELTA, RESPONSES_REFUSAL_DONE } from "./responses-dialect.ts";
+import { unreadRouterMembers } from "./router-frames.ts";
 import { systemFingerprintBag } from "./system-fingerprint.ts";
 
 const REFUSAL_CATEGORY = "refusal";
@@ -50,6 +51,8 @@ const REFUSAL_PART = "refusal";
 export interface RawTap {
   /** Fed every raw chunk. Never throws: an unread thing is recorded for {@link foldTap}. */
   readonly onRaw: NonNullable<DrainCallbacks["onRaw"]>;
+  /** Claims the next text delta when it is the refusal piece the last raw chunks carried, in arrival order. */
+  readonly claimsText: NonNullable<DrainCallbacks["claimsText"]>;
   /** The refusal the watched stream carried, or `null` when it carried none. */
   readonly eventOf: (model: string, at: number) => RefusalEvent | null;
   /** What the stream carried that no table names, once each, in arrival order. */
@@ -62,13 +65,15 @@ export interface RawTap {
  *  send. */
 const CHAT_DELTA_KEYS = ["role", "content", "reasoning_content", "reasoning", "tool_calls", "refusal", "reasoning_details", "images", "annotations"] as const;
 type ChatDeltaKey = (typeof CHAT_DELTA_KEYS)[number];
-/** `forwarded`: the SDK folds it. `read`: this tap folds it. `witnessed`: known, and the dialect's SDK strips it. */
-type DeltaHandling = `forwarded: ${string}` | `read: ${string}` | `witnessed: ${string}`;
+/** `forwarded`: the SDK folds it. `read`: this tap folds it. `witnessed`: known, and the dialect's SDK strips it.
+ *  `router`: the router frames read its members, and each member they cannot read is witnessed here. */
+type DeltaHandling = `forwarded: ${string}` | `read: ${string}` | `witnessed: ${string}` | `router: ${string}`;
 const WITNESSED_PREFIX = "witnessed: ";
+const ROUTER_PREFIX = "router: ";
 
 const COMPAT_STRIPS = "the openai-compatible SDK's chunk schema strips it";
 const OPENAI_STRIPS = "the openai SDK's chat chunk schema has no such key";
-const OPENROUTER_STRIPS = "the openrouter SDK's chunk schema has no such key";
+const ROUTER_FRAMES_READ = "router: the router frames read its members (`openai-compat/router-frames.ts`)";
 const REFUSAL_READ = "read: the raw-chunk tap turns it into a refusal event";
 
 /** The verdict per delta key and dialect. Total over both axes, so a key added to the tuple needs a verdict in every
@@ -99,13 +104,13 @@ const CHAT_DELTA_HANDLING = {
   openrouter: {
     role: "forwarded: the SDK's delta schema reads it",
     content: "forwarded: the SDK folds it into text",
-    ["reasoning_content"]: `witnessed: ${OPENROUTER_STRIPS}`,
+    ["reasoning_content"]: "forwarded: the SDK folds it into reasoning",
     reasoning: "forwarded: the SDK folds it into reasoning",
     ["tool_calls"]: "forwarded: the SDK assembles the tool calls",
     refusal: REFUSAL_READ,
-    ["reasoning_details"]: "forwarded: the SDK keeps the replayable reasoning details",
-    images: "forwarded: the SDK emits them as files",
-    annotations: "forwarded: the SDK emits them as sources",
+    ["reasoning_details"]: ROUTER_FRAMES_READ,
+    images: ROUTER_FRAMES_READ,
+    annotations: ROUTER_FRAMES_READ,
   },
 } as const satisfies Record<Dialect, Record<ChatDeltaKey, DeltaHandling>>;
 
@@ -212,6 +217,12 @@ function refusalWordsOfDeltaKey(context: DeltaContext, key: string, value: unkno
     context.book.add("delta key", key);
     return "";
   }
+  if (handling.startsWith(ROUTER_PREFIX)) {
+    for (const thing of unreadRouterMembers(key, value)) {
+      context.book.add(thing.kind, thing.name);
+    }
+    return "";
+  }
   if (key !== REFUSAL_KEY) {
     return "";
   }
@@ -222,12 +233,33 @@ function refusalWordsOfDeltaKey(context: DeltaContext, key: string, value: unkno
   return value;
 }
 
+/** The refusal pieces raw chunks carried and the SDK has yet to stream as text, oldest first. The SDK streams each piece
+ *  as its own delta after the chunk's content, so a delta is claimed only when it is the oldest piece exactly. */
+function refusalPieces(): { readonly add: (piece: string) => void; readonly claims: RawTap["claimsText"] } {
+  const pending: string[] = [];
+  return {
+    add: (piece): void => {
+      if (piece !== "") {
+        pending.push(piece);
+      }
+    },
+    claims: (text): boolean => {
+      if (pending[0] !== text) {
+        return false;
+      }
+      pending.shift();
+      return true;
+    },
+  };
+}
+
 /** The chat-completions tap: reads `delta.refusal` into one refusal and witnesses any other delta key the dialect's
  *  SDK would strip. `reasoningKeys` are the row's own reasoning spellings. */
 export function chatCompletionsTap(args: { readonly dialect: Dialect; readonly reasoningKeys: readonly string[] | undefined }): RawTap {
   const book = witnessBook();
   const context: DeltaContext = { dialect: args.dialect, ownReasoning: args.reasoningKeys ?? [], book };
   let words = "";
+  const pieces = refusalPieces();
   let fingerprint: string | undefined;
   return {
     onRaw: (raw): void => {
@@ -238,9 +270,12 @@ export function chatCompletionsTap(args: { readonly dialect: Dialect; readonly r
       fingerprint = fingerprint ?? chunk.data["system_fingerprint"] ?? undefined;
       const deltas = (chunk.data.choices ?? []).flatMap((choice) => Object.entries(choice.delta ?? {}));
       for (const [key, value] of deltas) {
-        words += refusalWordsOfDeltaKey(context, key, value);
+        const piece = refusalWordsOfDeltaKey(context, key, value);
+        words += piece;
+        pieces.add(piece);
       }
     },
+    claimsText: pieces.claims,
     eventOf: (model, at): RefusalEvent | null => refusalEventOf(words, model, at),
     witnessed: book.report,
     ...(args.dialect === "openai" ? { fingerprint: (): string | undefined => fingerprint } : {}),
@@ -251,28 +286,36 @@ export function chatCompletionsTap(args: { readonly dialect: Dialect; readonly r
  *  finished message item (the SDK strips a message item's content, so a vendor that sends the refusal only there would
  *  otherwise read as an empty reply). A frame type outside the frame table and an output item type outside the item
  *  table are witnessed. */
+// A frame type outside the frame table, and an output item type outside the item table, are witnessed.
+function witnessResponsesFrame(book: WitnessBook, type: string, itemType: string | undefined): void {
+  if (!isModelledResponsesFrame(type)) {
+    book.add("frame type", type);
+  }
+  if (OUTPUT_ITEM_FRAMES.some((kind) => kind === type) && itemType !== undefined && itemHandlingOf(itemType) === undefined) {
+    book.add("output item type", itemType);
+  }
+}
+
 export function responsesTap(): RawTap {
   const book = witnessBook();
   let streamed = "";
   let final: string | undefined;
   let inItems = "";
+  const pieces = refusalPieces();
   return {
+    claimsText: pieces.claims,
     onRaw: (raw): void => {
       const frame = responsesFrameSchema.safeParse(raw);
       if (!frame.success) {
         return;
       }
       const { type, item } = frame.data;
-      if (!isModelledResponsesFrame(type)) {
-        book.add("frame type", type);
-      }
+      witnessResponsesFrame(book, type, item?.type);
       if (type === RESPONSES_REFUSAL_DELTA) {
         streamed += frame.data.delta ?? "";
+        pieces.add(frame.data.delta ?? "");
       } else if (type === RESPONSES_REFUSAL_DONE) {
         final = frame.data.refusal;
-      }
-      if (OUTPUT_ITEM_FRAMES.some((kind) => kind === type) && item?.type !== undefined && itemHandlingOf(item.type) === undefined) {
-        book.add("output item type", item.type);
       }
       if (type === OUTPUT_ITEM_DONE) {
         inItems += (item?.content ?? []).map((part) => (part.type === REFUSAL_PART ? (part.refusal ?? "") : "")).join("");

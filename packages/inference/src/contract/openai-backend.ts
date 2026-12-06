@@ -3,10 +3,7 @@ import type {
   BuddyStepRef,
   CachePolicy,
   DeclaredPath,
-  Dialect,
   ImageDetail,
-  ModelCatalogEntry,
-  ModelKind,
   PromptCacheFormat,
   ResolvedRouteFeatures,
   ResolvedWarning,
@@ -28,10 +25,9 @@ import type {
   WireCaptureScope,
   WireCaptureSink,
 } from "#contract";
-import type { EndpointFetchArgs } from "./catalog.ts";
 import type { PlannedChatBody } from "./compose.ts";
 import type { WitnessLog } from "./http.ts";
-import type { EndpointModel, InferenceDeps, InferenceLog, MirrorFetch } from "./runtime.ts";
+import type { InferenceDeps, InferenceLog } from "./runtime.ts";
 import type { RunSideGen } from "./side-generation.ts";
 import type { WirePlan, WrapFetchArgs } from "./v4.ts";
 import type { NormalizeImageBytes } from "./wire.ts";
@@ -43,8 +39,6 @@ export interface ShapeArgs {
   readonly features: ResolvedRouteFeatures;
   readonly extras: Readonly<JsonObject> | null;
   readonly transport: ConnectionTransport | null;
-  /** `openai-compatible` merges every non-belt, non-colliding extras key; `openrouter` takes its two. */
-  readonly dialect: Dialect;
   /** What the planned turn tells the body: the prefill stamp (rules 5 and 5a) and the template switches (5b-5d). */
   readonly chatBody: PlannedChatBody;
   /** Rule 9 runs: the admitted prefix action preserves block ends at the effective merging role floor. */
@@ -68,20 +62,8 @@ export interface OpenAiCompatChatDeps {
 }
 
 export interface DiagnosticsDeps {
-  /** The catalog's list fetchers, injected: the wire spells the endpoint and the catalog folds; a wire that imported
-   *  the catalog would reach up into the shell. */
-  readonly fetchEndpointModels: (args: EndpointFetchArgs) => Promise<EndpointModel[]>;
-  readonly fetchOpenRouterCatalog: (args: {
-    readonly fetch: typeof fetch;
-    readonly baseUrl: string;
-    readonly signal: AbortSignal;
-    readonly warn: (message: string) => void;
-  }) => Promise<MirrorFetch<ModelCatalogEntry[], ModelKind>>;
-  readonly scheduleTimeout: ScheduleOp;
   readonly fetch: typeof fetch;
   readonly now: Clock;
-  /** Where a listed row a reader cannot decode is reported; it never fails the list. */
-  readonly log: InferenceLog;
 }
 
 /** What the inspector's call needs beyond the diagnostics deps: the app identity the model factory sends. */
@@ -99,9 +81,10 @@ export interface EmbedDeps {
 }
 
 export interface ImageEmbedDeps {
-  readonly fetch: typeof fetch;
+  readonly transport: TransportDeps;
   readonly now: Clock;
   readonly normalize: NormalizeImageBytes;
+  readonly log: InferenceLog;
 }
 
 export interface ImagesDeps {
@@ -126,9 +109,6 @@ export interface OpenAiCompatBackendDeps {
   readonly imageToPng?: InferenceDeps["imageToPng"];
   /** Where the tokenize lookups persist, beside the endpoint facts. */
   readonly snapshotStore: InferenceDeps["snapshotStore"];
-  /** The catalog's list fetchers, injected at the composition root. */
-  readonly fetchEndpointModels: DiagnosticsDeps["fetchEndpointModels"];
-  readonly fetchOpenRouterCatalog: DiagnosticsDeps["fetchOpenRouterCatalog"];
 }
 
 export interface OpenAiCompatBackend {
@@ -178,8 +158,6 @@ export interface ModelCall {
   readonly warnings: ResolvedWarning[];
   /** Body-level fields the SDK does not model that this call must carry (the unmodelled sampler knobs, OR routing). */
   readonly extraBody?: Readonly<Record<string, unknown>> | undefined;
-  /** The openrouter chat settings the SDK models at the MODEL level (ignored on the other transport). */
-  readonly openRouterChat?: { readonly strict?: boolean | undefined; readonly parallelToolCalls?: boolean | undefined } | undefined;
   /** The preset's inline-reasoning tag pair; drives the `extractReasoningMiddleware` wrap (see `think-tags.ts`). */
   readonly reasoningTags?: ReasoningTagPair | undefined;
 }
@@ -202,7 +180,7 @@ export interface ReachabilityProber {
 }
 
 export interface RerankDeps {
-  readonly fetch: typeof fetch;
+  readonly transport: TransportDeps;
   readonly now: Clock;
   readonly normalize: NormalizeImageBytes;
   readonly log: InferenceLog;

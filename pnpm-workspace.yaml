@@ -205,23 +205,18 @@ catalog:
   # EXACT PINS, deliberately: the two hosted wires are built against provider spec V4
   # (`LanguageModelV4.doStream` / `EmbeddingModelV4.doEmbed` / `ImageModelV4.doGenerate`) and the
   # openai-compatible provider's `transformRequestBody` post-convert hook, which is where the dialects do their
-  # body work; the OpenRouter provider FORWARDS per-message `cache_control` as an implementation fact, not a
-  # typed contract. A caret bump can move any of those under us silently, so every bump re-runs the
+  # body work. A caret bump can move any of those under us silently, so every bump re-runs the
   # request-body pins before it is trusted: tests/inference/backends/anthropic-messages/chat-wire.int.test.ts
   # for the Anthropic wire, and tests/inference/backends/openai-compat/body-shaping.int.test.ts plus
   # tests/inference/roles/openrouter-reasoning-wire.int.test.ts for the openai-compatible and OpenRouter transports.
-  # `ai` is the peer the OpenRouter provider requires (`^7.0.0`); the `@ai-sdk/provider` pin must satisfy
-  # every provider package's own `@ai-sdk/provider` dependency at install, so the stack moves together.
-  ai: 7.0.148
-  "@ai-sdk/provider": 4.0.31
-  # The `/responses` protocol transport (§8.1, `apis.ts` revival ruling). NOT the newest 4.x: 4.0.99 is the
-  # newest whose `@ai-sdk/provider` / `@ai-sdk/provider-utils` dependencies are EXACTLY the stack's patched
-  # pins below, so it dedupes onto the patched copies instead of nesting drift (the stack moves together).
-  "@ai-sdk/openai": 4.0.99
-  "@ai-sdk/openai-compatible": 3.0.75
-  "@ai-sdk/google": 4.0.102
-  "@ai-sdk/anthropic": 4.0.85
-  "@openrouter/ai-sdk-provider": 3.1.0
+  # The `@ai-sdk/provider` pin must equal every package's own `@ai-sdk/provider` and `@ai-sdk/provider-utils`
+  # dependency, so each dedupes onto the one patched copy: the stack moves together.
+  ai: 7.0.189
+  "@ai-sdk/provider": 4.0.40
+  "@ai-sdk/openai": 4.0.130
+  "@ai-sdk/openai-compatible": 3.0.100
+  "@ai-sdk/google": 4.0.133
+  "@ai-sdk/anthropic": 4.0.115
   # @huggingface/transformers: the in-process local-light tier (transformers.js/ONNX, CPU+CUDA) — the
   # "any box" embed/rerank/imageEmbed path (D39). Pulls onnxruntime-node (native; allowBuilds-approved).
   "@huggingface/transformers": ^4.3.1
@@ -514,8 +509,8 @@ patchedDependencies:
   just-bash@3.6.1: patches/just-bash@3.6.1.patch
 
   # These declarations preserve each compiler world’s available host types.
-  "@ai-sdk/provider-utils@5.0.65": patches/@ai-sdk__provider-utils@5.0.65.patch
-  "@ai-sdk/provider@4.0.31": patches/@ai-sdk__provider@4.0.31.patch
+  "@ai-sdk/provider-utils@5.0.88": patches/@ai-sdk__provider-utils@5.0.88.patch
+  "@ai-sdk/provider@4.0.40": patches/@ai-sdk__provider@4.0.40.patch
   "@base-ui/react@1.9.0": patches/@base-ui__react@1.9.0.patch
   "@base-ui/utils@0.5.0": patches/@base-ui__utils@0.5.0.patch
   "@bundled-es-modules/memfs@4.17.0": patches/@bundled-es-modules__memfs@4.17.0.patch
@@ -537,7 +532,7 @@ patchedDependencies:
   "@trpc/client@11.23.0": patches/@trpc__client@11.23.0.patch
   "@types/emscripten@1.39.13": patches/@types__emscripten@1.39.13.patch
   "@types/web@0.0.362": patches/@types__web@0.0.362.patch
-  "ai@7.0.148": patches/ai@7.0.148.patch
+  "ai@7.0.189": patches/ai@7.0.189.patch
   "drizzle-kit@0.31.11": patches/drizzle-kit@0.31.11.patch
   "drizzle-orm@0.45.4": patches/drizzle-orm@0.45.4.patch
   "gel@2.2.1": patches/gel@2.2.1.patch

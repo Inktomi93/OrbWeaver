@@ -19,7 +19,6 @@
     "@ai-sdk/provider": "catalog:",
     "@anthropic-ai/claude-agent-sdk": "catalog:",
     "@huggingface/transformers": "catalog:",
-    "@openrouter/ai-sdk-provider": "catalog:",
     "@orb/contracts": "workspace:*",
     "@orb/kit": "workspace:*",
     "ai": "catalog:",

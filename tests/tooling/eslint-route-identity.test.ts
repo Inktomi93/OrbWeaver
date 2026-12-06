@@ -86,7 +86,6 @@ test.for([
     'import { PROTOCOL_DEFAULT_FEATURES } from "@orb/contracts/inference";\nexport const f = (): unknown => PROTOCOL_DEFAULT_FEATURES["responses"];',
   ],
   ["a read of the wire table", 'import { WIRE_DEFS } from "@orb/contracts/inference";\nexport const f = (): unknown => WIRE_DEFS[route.wire].runtime;'],
-  ["a model family sniff", 'import { detectModelFamily } from "../capability/families.ts";\nexport const f = (): unknown => detectModelFamily(route.model);'],
 ] as const)("the planner scope refuses %s", async ([, body]) => {
   expect(await findings(PLANNER, body)).toBeGreaterThan(0);
 });

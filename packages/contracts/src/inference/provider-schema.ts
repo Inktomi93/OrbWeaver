@@ -24,11 +24,9 @@ import { WIRE_DEFS, WIRES } from "./wires.ts";
 /** WHICH TRANSPORT PACKAGE speaks the `openai-compat` wire — nothing else. A server's quirks are `features`.
  *  `openai` builds the route with `@ai-sdk/openai`'s own models, which type the fields the compatible package does
  *  not (the prompt-cache controls, a service tier, a logit bias); `openai-compatible` is the permissive body every
- *  other OpenAI-shaped server takes; `openrouter` is OpenRouter's own package. */
+ *  other OpenAI-shaped server takes; `openrouter` is the compatible package with OpenRouter's router frames and headers. */
 export const DIALECTS = ["openai", "openai-compatible", "openrouter"] as const;
 export type Dialect = (typeof DIALECTS)[number];
-/** The OpenRouter dialect: its own transport package, distinct from the `openrouter` provider id. */
-export const OPENROUTER_DIALECT = "openrouter" satisfies Dialect;
 
 /** How a row authenticates. `endpoint` = a base URL + an OPTIONAL bearer (vLLM `--api-key`, LM Studio, a
  *  proxied Ollama); `oauthToken` = a pasted `claude setup-token`; `none` = in-process. */

@@ -23,7 +23,7 @@ import { runWithPreCommitRetry } from "../http/retry.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
 import { emitTurnSpanEvents } from "../http/turn-span.ts";
 import { buildWirePlan } from "../v4/prompt.ts";
-import { emitTurnReceipts, measuredCostOf, sdkWarnings, toChatResult } from "../v4/result.ts";
+import { emitTurnReceipts, reportedCostOf, sdkWarnings, toChatResult } from "../v4/result.ts";
 import { drainStream, filteredFinish } from "../v4/stream.ts";
 import { effortWordOf } from "../wire/applied-effort.ts";
 import { CHAT_REQUEST_WITNESS, requestFieldWarnings } from "../wire/chat-request-witness.ts";
@@ -112,9 +112,16 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
       attempt.book = witnessBook();
       const { book } = attempt;
       try {
-        const model = googleProviderFor({ connection, deps, label, api: req.api, chatId: req.chatId, buddyStep: req.buddyStep, turnId: knobs.turnId }).chat(
-          googleModelId(connection.model),
-        );
+        const model = googleProviderFor({
+          connection,
+          deps,
+          label,
+          api: req.api,
+          chatId: req.chatId,
+          buddyStep: req.buddyStep,
+          turnId: knobs.turnId,
+          warnings,
+        }).chat(googleModelId(connection.model));
         const result = await model.doStream({ ...options, includeRawChunks: true, prompt: plan.prompt, abortSignal: idle.signal });
         response.rateLimit = rateLimitFromHeaders(result.response?.headers, deps.now());
         live.onResponse();
@@ -176,7 +183,7 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
     startedAt,
     firstDeltaAt,
     now: deps.now(),
-    measuredCost: measuredCostOf(drain.providerMetadata, drain.usage?.raw),
+    measuredCost: reportedCostOf(drain.usage?.raw),
     pricing: connection.features.pricing,
     generationId: drain.responseId ?? null,
     appliedEffort,

@@ -3,7 +3,7 @@
 // never prompt/RP/system-prompt content. A FACTORY over the injected `InferenceLog` (no `getLog()` global:
 // the package never imports the server's logger).
 
-import type { ProviderId } from "@orb/contracts/inference";
+import type { ProviderId, ResolvedWarning } from "@orb/contracts/inference";
 import type { ProviderLogger } from "#src/contract/http.ts";
 import type { InferenceLog } from "#src/contract/runtime.ts";
 
@@ -14,8 +14,21 @@ export const PROVIDER_SAMPLING_EVENT = "provider.sampling";
 export const PROVIDER_CAPABILITY_EVENT = "provider.capability";
 /** A delta key or output item type no table names: the turn went on and the route and key are logged once. */
 export const PROVIDER_UNMODELLED_EVENT = "provider.unmodelled";
+/** A warning a task with no warnings channel collected (embed, rerank, image embed): the log is its one witness. */
+export const PROVIDER_TASK_WARNING_EVENT = "provider.task-warning";
 /** The explicit-cache placement line; the turn span's event shares this name deliberately (`turn-span.ts`). */
 export const PROVIDER_CACHE_EVENT = "provider.cache";
+
+/** Log each distinct warning a channel-less task's sends collected; a batched task repeats one per send, so it logs once. */
+export function logTaskWarnings(log: ProviderLogger, model: string, warnings: readonly ResolvedWarning[]): void {
+  const seen = new Set<string>();
+  for (const warning of warnings) {
+    if (!seen.has(warning.message)) {
+      seen.add(warning.message);
+      log.emit("warn", PROVIDER_TASK_WARNING_EVENT, { model, code: warning.code, message: warning.message });
+    }
+  }
+}
 
 /** Bind the sink to one wire/provider pair — every line the backend emits carries both. */
 export function providerLogger(log: InferenceLog, wire: string, providerId: ProviderId): ProviderLogger {

@@ -1,4 +1,4 @@
-import type { BuddyStepRef, ModelCatalogEntry, ModelListing, ProviderId } from "@orb/contracts/inference";
+import type { BuddyStepRef, ModelCatalogEntry, ModelListing, ProviderId, ResolvedWarning } from "@orb/contracts/inference";
 import type { ChatId } from "@orb/kit/ids";
 import type { ProviderBackend, WireCaptureScope } from "./backend.ts";
 import type { ModelsDial } from "./diagnostics.ts";
@@ -36,6 +36,8 @@ export interface GoogleCall {
   readonly buddyStep?: BuddyStepRef | undefined;
   /** The turn this call serves, which a capture scope counts once however many sends the turn makes. */
   readonly turnId?: string | undefined;
+  /** Where the user's own body (D311), which every request carries, drops a belt-owned key loudly. */
+  readonly warnings: ResolvedWarning[];
 }
 
 export type GoogleBackend = {

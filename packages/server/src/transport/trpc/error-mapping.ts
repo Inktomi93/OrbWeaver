@@ -57,13 +57,11 @@
 //      cannot omit it.
 //
 // ── WHY `forbidden` DOES NOT, EVEN THOUGH ALL THREE OF ITS MINT SITES ARE OURS ───────────────────────────
-// `requireOwned` (`packages/inference/src/index.ts`) throws `forbidden` with "connection <id> is not the
-// caller's", while the missing-row arm one function over throws `invalid` with "connection <id> no longer
-// exists". Carrying that message under a clean 403 would mint a cross-tenant EXISTENCE ORACLE — the exact
-// defect `domain/connection/verbs/resolve.ts::createCapabilities` pre-gates away with
-// `ConnectionNotFoundError`. The domain pre-gates every door today, so this is defence in
-// depth; fail-closed still wins on a tenancy boundary. Collapsing `requireOwned` onto the not-found
-// spelling at its own mint site is the better long-run fix and is a follow-up, not this lane.
+// A `forbidden` message can name a connection the caller does not own, and carrying it under a clean 403 would
+// mint a cross-tenant EXISTENCE ORACLE — the exact defect `domain/connection/verbs/resolve.ts::createCapabilities`
+// pre-gates away with `ConnectionNotFoundError`. The runtime's own owner check answers a stranger's id with the
+// missing row's `invalid` refusal (`packages/inference/src/roles/runtime-reads.ts`), and the domain pre-gates every
+// door, so this is defence in depth; fail-closed still wins on a tenancy boundary.
 //
 // ── WHY `aborted` AND `unknown` ARE NOT CLASSIFIED AT ALL ────────────────────────────────────────────────
 // Neither is a modelled OUTCOME. `unknown` is the inference classifier's own admission that it could not
