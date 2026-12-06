@@ -1,11 +1,12 @@
 ---
 kind: bug
-status: open
+status: doing
 updated: 2026-12-06
 priority: P1
 challenge: C
 scores: 1,1,1,1,1
 area: inference
+lane: wt/agent-ad153cda0ec33e682
 plan: model-facts
 ---
 
