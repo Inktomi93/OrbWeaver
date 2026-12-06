@@ -55,6 +55,7 @@ import type {
   ProviderExecutedItem,
   RequestIds,
   StandaloneVariableDelta,
+  TokenLogprob,
   TokenProvenance,
   ToolCallRecord,
   UserMacroDraws,
@@ -471,6 +472,11 @@ export const messageVariants = sqliteTable(
     // The tools the PROVIDER ran inside this generation (a server tool's call and its result), kept verbatim so a
     // later turn on a route that takes them sends them back. NULL when it ran none; parsed at the read seam.
     providerItems: text("provider_items", { mode: "json" }).$type<readonly ProviderExecutedItem[]>(),
+    // The reply's tokens with their logprobs and alternatives, where the turn asked a route that returns them (the
+    // preset's `logprobs`). NULL when it did not ask or the route sent none; parsed at the read seam. HOST-PLANE like
+    // `rawContent`: the tokens are the model's output before the receive transforms, so only the host-gated variant
+    // wire view serves them.
+    logprobs: text("logprobs", { mode: "json" }).$type<readonly TokenLogprob[]>(),
     // The exact cue SHAPE delivered ahead of this generation and the role it went out in, stamped together at
     // commit (both NULL when no cue was sent). A prefix-bound model binds its thinking to the prompt it saw, so the
     // carry replays both verbatim ahead of the reply (D262); re-deriving either from today's prose, roster or

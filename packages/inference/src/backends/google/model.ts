@@ -17,6 +17,7 @@ import { ProviderError } from "#contract";
 import { resolvedScrubSet } from "../http/sanitize.ts";
 import { TRAILING_SLASH_RE } from "../http/wire-literals.ts";
 import { captureOf, wrapFetch } from "../v4/fetch.ts";
+import { withGoogleLogprobs } from "../wire/logprobs.ts";
 import { upstreamEchoOf } from "../wire/upstream-echo.ts";
 import { mergeUserBody } from "../wire/user-body.ts";
 import { GOOGLE_PLACED_EXTRAS } from "./options.ts";
@@ -51,7 +52,9 @@ export function googleProviderFor(call: GoogleCall): GoogleProvider {
       responseMap: undefined,
       reasoningKeys: undefined,
       upstreamEcho: upstreamEchoOf(connection),
-      shapeBody: (body: Record<string, unknown>): Record<string, unknown> => mergeUserBody(body, connection.extras, GOOGLE_PLACED_EXTRAS, warnings),
+      // The logprob ask goes in before the user's own body, which outranks every computed field.
+      shapeBody: (body: Record<string, unknown>): Record<string, unknown> =>
+        mergeUserBody(withGoogleLogprobs(body, call.logprobs), connection.extras, GOOGLE_PLACED_EXTRAS, warnings),
       capture: captureOf(deps, call),
     }),
   });

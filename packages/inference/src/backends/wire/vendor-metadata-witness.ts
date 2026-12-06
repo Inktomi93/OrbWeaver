@@ -64,7 +64,7 @@ export const VENDOR_METADATA_WITNESS = {
   },
   openaiResponses: {
     responseId: "read: v4/stream, off the SDK's `response-metadata` part that carries the same id (`ChatResult.generationId`)",
-    logprobs: "not read: the vendor reports it only when a request includes `message.output_text.logprobs`, and no request does (`openai-compat/responses.ts`)",
+    logprobs: "not read: the logprob tap reads the same scores off the raw delta frames on every wire (`wire/logprobs.ts`), so the SDK's copy has no reader",
     serviceTier: "not read: no request states a service tier (work item 4689); the openai-compat arm keeps it in its `raw` bag",
     reasoningContext: "not read: the vendor echoes it only for a request that sets `reasoningContext`, and no request does (`openai-compat/responses.ts`)",
     promptCacheDiagnostics: "not read: no field models the cache-miss reason; the openai-compat arm keeps it in its `raw` bag",
@@ -79,7 +79,7 @@ export const VENDOR_METADATA_WITNESS = {
   openaiChat: {
     acceptedPredictionTokens: "not read: the vendor reports it only for a request that states a `prediction`, and no request does",
     rejectedPredictionTokens: "not read: the vendor reports it only for a request that states a `prediction`, and no request does",
-    logprobs: "not read: the vendor reports it only for a request that asks for logprobs, and no request does",
+    logprobs: "not read: the logprob tap reads the same scores off the raw chunks on every dialect (`wire/logprobs.ts`), so the SDK's copy has no reader",
   },
   openaiCompatibleChat: {
     acceptedPredictionTokens: "not read: the vendor reports it only for a request that states a `prediction`, and no request does (work item 4689)",

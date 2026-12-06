@@ -28,6 +28,7 @@ import type {
   ReasoningPartMeta,
   RequestIds,
   TextSignature,
+  TokenLogprob,
   ToolCallId,
   VariantProviderMetadata,
 } from "@orb/contracts/chat";
@@ -722,6 +723,10 @@ export interface ChatResult {
    *  So the untyped bag never leaves `backends/**`: `backends/wire/provider-metadata.ts` is its ONE reader,
    *  and what crosses this contract is a value a reader narrows by `wire` or does not compile. */
   readonly providerMetadata?: VariantProviderMetadata | undefined;
+  /** The reply's tokens with their logprobs and alternatives, in order, on a turn whose knobs asked for them
+   *  (`ResolvedChatKnobs.logprobs`) and whose route sent them. Absent when the turn did not ask or the route
+   *  sent none. */
+  readonly logprobs?: readonly TokenLogprob[] | undefined;
   /** Inline reply pictures (§6.7) — a chat model whose `output.modalities ∋ image` answered with them. */
   readonly images?: readonly GeneratedImage[] | undefined;
   readonly events: readonly ChatEvent[];

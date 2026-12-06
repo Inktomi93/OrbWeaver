@@ -1663,6 +1663,12 @@ function joinedProviderItems(acc: TurnEconomics, next: TurnEconomics): readonly 
   return [...(acc.providerItems ?? []), ...(next.providerItems ?? [])];
 }
 
+// The joined reply's scored tokens, leg after leg like its content; absent when no leg carried any.
+function joinedLogprobs(acc: TurnEconomics, next: TurnEconomics): Pick<TurnEconomics, "logprobs"> {
+  const joined = [...(acc.logprobs ?? []), ...(next.logprobs ?? [])];
+  return joined.length === 0 ? {} : { logprobs: joined };
+}
+
 export function aggregateEconomics(acc: TurnEconomics | null, next: TurnEconomics | null): TurnEconomics | null {
   if (acc === null) {
     return next;
@@ -1690,6 +1696,7 @@ export function aggregateEconomics(acc: TurnEconomics | null, next: TurnEconomic
     ...(acc.sources === undefined && next.sources === undefined ? {} : { sources: shiftedSources(acc, next) }),
     reasoning: [acc.reasoning ?? "", next.reasoning ?? ""].join("") || null,
     providerItems: joinedProviderItems(acc, next),
+    ...joinedLogprobs(acc, next),
     ttftMs: acc.ttftMs ?? next.ttftMs ?? null,
   };
 }

@@ -31,8 +31,8 @@ import type { RegexScriptRow } from "#regex";
 import type { MemoryRetrievalMode } from "#search";
 import { memoryRetrievalModeSchema } from "#search";
 import type { WorldInfoScope } from "#world-info";
-import type { MacroFreezeRecord, UserMacroDraws } from "./messages.ts";
-import { macroFreezeSchema, userMacroDrawsSchema } from "./messages.ts";
+import type { MacroFreezeRecord, TokenLogprob, UserMacroDraws } from "./messages.ts";
+import { macroFreezeSchema, tokenLogprobSchema, userMacroDrawsSchema } from "./messages.ts";
 import type { RoomOverrides } from "./metadata.ts";
 import type { SpeakerRef } from "./participants.ts";
 import { messageKindSchema, messageRoleSchema } from "./participants.ts";
@@ -669,6 +669,10 @@ export interface VariantWireView {
   macroDraws: UserMacroDraws | null;
   rawContent: string | null;
   macroFreezes: MacroFreezeRecord | null;
+  /** The reply's tokens with their logprobs and alternatives, where the turn asked a route that returns them. HOST-PLANE
+   *  like `rawContent`: the tokens are the model's output before the receive transforms. `null` where the turn did
+   *  not ask, the route sent none, or a later content write invalidated them. */
+  logprobs: readonly TokenLogprob[] | null;
   /** The macro slice the turn's assembly trace recorded: which user macros it registered and which lost a name.
    *  `null` when the stored prompt carries none (a turn with no user macros, or a snapshot from before the slice). */
   macros?: MacroSlice | null;
@@ -1059,6 +1063,7 @@ export const variantWireViewSchema = z.strictObject({
   macroDraws: userMacroDrawsSchema.nullable(),
   rawContent: z.string().nullable(),
   macroFreezes: z.array(macroFreezeSchema.strict()).nullable(),
+  logprobs: z.array(tokenLogprobSchema).readonly().nullable(),
   macros: macroSliceSchema.nullable().exactOptional(),
 }) satisfies z.ZodType<VariantWireView>;
 

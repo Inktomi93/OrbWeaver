@@ -27,6 +27,7 @@ export const ADJUSTED_KNOB_NAMES: Readonly<Record<AdjustedKnob, { readonly label
   dynatempRange: { label: "Dynamic temperature range", plural: false },
   frequencyPenalty: { label: "Frequency penalty", plural: false },
   logitBias: { label: "Word bias", plural: false },
+  logprobs: { label: "Token logprobs", plural: true },
   minKeep: { label: "Min keep", plural: false },
   minP: { label: "Min-P", plural: false },
   mirostatEta: { label: "Mirostat eta", plural: false },

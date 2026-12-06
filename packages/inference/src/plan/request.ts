@@ -39,6 +39,8 @@ import {
 
 const VERBOSITY_DROPPED_WARNING = "verbosity ignored: model does not expose a verbosity level";
 const REPLY_MEDIA_DROPPED_WARNING = "reply pictures ignored: this model produces text only";
+const LOGPROBS_UNOFFERED_WARNING = "logprobs ignored: this route returns no token logprobs";
+const LOGPROBS_REASONING_WARNING = "logprobs ignored: this model returns token logprobs only with reasoning off";
 
 // A log correlation id only, so a fresh random one per call needs no state shared across roots.
 function mintTurnId(): string {
@@ -279,6 +281,29 @@ function resolveReplyImages(params: UserIntent, capability: GenerationCapability
   return true;
 }
 
+/** The logprob depth the wire asks for: the preset's, within the route's own depth, on a route that returns logprobs
+ *  and on a turn its model takes them on. Every other ask is refused by name. */
+function resolveLogprobs(
+  wanted: UserIntent["logprobs"],
+  capability: GenerationCapability,
+  reasoning: ResolvedReasoning,
+  warnings: ResolvedWarning[],
+): number | undefined {
+  if (wanted === undefined) {
+    return;
+  }
+  const offered = capability.logprobs;
+  if (offered === undefined) {
+    warnings.push({ code: "sampling_knob_dropped", knob: "logprobs", message: LOGPROBS_UNOFFERED_WARNING });
+    return;
+  }
+  if (offered.offOnly === true && reasoning.offChosen !== true) {
+    warnings.push({ code: "sampling_knob_dropped", knob: "logprobs", message: LOGPROBS_REASONING_WARNING });
+    return;
+  }
+  return Math.min(wanted, offered.maxDepth);
+}
+
 export function resolveChat(params: UserIntent, read: GenerationRead, options: ResolveChatOptions): ResolvedChatKnobs {
   const capability = read.generation;
   const warnings: ResolvedWarning[] = [];
@@ -298,6 +323,7 @@ export function resolveChat(params: UserIntent, read: GenerationRead, options: R
   const verbosity = resolveVerbosity(intent.verbosity, capability.verbosity, warnings);
   const replyImages = resolveReplyImages(intent, capability, warnings);
   const carryReasoning = resolveCarryReasoning(intent, capability, warnings);
+  const logprobs = resolveLogprobs(intent.logprobs, capability, reasoning, warnings);
   return {
     turnId: mintTurnId(),
     reasoning,
@@ -306,6 +332,7 @@ export function resolveChat(params: UserIntent, read: GenerationRead, options: R
     ...(maxOutputTokens !== undefined ? { maxOutputTokens } : {}),
     ...(replayMaxOutputTokens !== undefined ? { replayMaxOutputTokens } : {}),
     ...(verbosity !== undefined ? { verbosity } : {}),
+    ...(logprobs !== undefined ? { logprobs } : {}),
     replyImages,
     warnings,
   };

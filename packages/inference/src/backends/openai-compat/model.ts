@@ -33,6 +33,7 @@ import { authHeaders, BEARER_HEADER, openAiPath, withoutEmptyKeyHeader } from ".
 import { cachePolicyContextOf, responseCacheHeaders, speaksResponseReplay } from "../http/response-cache.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
 import { captureOf, wrapFetch } from "../v4/fetch.ts";
+import { withResponsesLogprobs } from "../wire/logprobs.ts";
 import { upstreamEchoOf } from "../wire/upstream-echo.ts";
 import { applyRowExtras, ownedBodyKeysOf, shapeOutboundBody } from "./body.ts";
 import { fromOllamaChat, ollamaNativeFetch, toOllamaChat } from "./ollama-native.ts";
@@ -307,14 +308,17 @@ function openAiChatModel(call: ModelCall): LanguageModelV4 {
  *  so for every off-catalog id on this wire an options-level `reasoning` is silently DROPPED from the
  *  body (in 4.0.99's dist, `isReasoningModel &&` gates the arm). The shapeBody hook rides the
  *  field the SDK should have written — only when the SDK's own body carries no `reasoning` arm, so a
- *  catalog model that spelled its own is never touched, and the capture sees the final bytes. */
-export function responsesModelFor(call: ModelCall, reasoningEffort: IntentEffortLevel | undefined): LanguageModelV4 {
+ *  catalog model that spelled its own is never touched, and the capture sees the final bytes.
+ *
+ *  The logprob ask rides the same seam: its `include` member joins the SDK's own list (the encrypted-reasoning one)
+ *  rather than replacing it, which a flat `extraBody` key would. */
+export function responsesModelFor(call: ModelCall, reasoningEffort: IntentEffortLevel | undefined, logprobs: number | undefined): LanguageModelV4 {
   const foldsRawReasoning = call.connection.features.responsesReasoningStream === "text";
   const args = shapeArgs(call);
   // The shape-agnostic row-body rules (`extras`, `includeBody`/`excludeBody`) carry on this route too —
   // everything else in `shapeOutboundBody` is chat-body shaped and would corrupt a Responses body.
   const shapeBody = (body: Record<string, unknown>): Record<string, unknown> => {
-    const shaped = applyRowExtras({ ...body, ...(call.extraBody ?? {}) }, args);
+    const shaped = withResponsesLogprobs(applyRowExtras({ ...body, ...(call.extraBody ?? {}) }, args), logprobs);
     return reasoningEffort === undefined || shaped["reasoning"] !== undefined ? shaped : { ...shaped, reasoning: { effort: reasoningEffort } };
   };
   return createOpenAI({
