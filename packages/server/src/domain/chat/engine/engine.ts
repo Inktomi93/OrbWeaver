@@ -451,6 +451,7 @@ function variantPayloadOf(
     reasoningTokens: e?.reasoningTokens ?? null,
     costDetails: e?.costDetails ?? null,
     ...replayMaterialOf(e),
+    logprobs: e?.logprobs ?? null,
     // The cue SHAPE sent ahead of this reply, replayed verbatim before it on a prefix-bound carry.
     cue: result.cue,
     contextBoundaryMessageId: result.contextBoundaryMessageId,

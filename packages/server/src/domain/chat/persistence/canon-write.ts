@@ -20,6 +20,7 @@ import type {
   ProviderExecutedItem,
   RequestIds,
   RoomClaim,
+  TokenLogprob,
   TokenProvenance,
   ToolCallRecord,
   TurnInitiator,
@@ -103,6 +104,8 @@ interface CanonVariantInput {
   readonly reasoningParts?: readonly ChatReasoningPart[] | null | undefined;
   /** The tools the provider ran itself (`provider_items`). Absent/[] ⇒ NULL. */
   readonly providerItems?: readonly ProviderExecutedItem[] | null | undefined;
+  /** The reply's token logprobs (`logprobs`, host-plane). Absent/[] ⇒ NULL. */
+  readonly logprobs?: readonly TokenLogprob[] | null | undefined;
   /** The cue SHAPE delivered ahead of this generation and its role (`message_variants.cue` + `cue_role`, one value
    *  so the pair is written together); absent ⇒ both NULL. Written at insert only: a continue extends the reply
    *  the same cue preceded. */
@@ -321,19 +324,24 @@ function reasoningPartsColumn(parts: readonly ChatReasoningPart[] | null | undef
   return parts === null || parts === undefined || parts.length === 0 ? null : parts;
 }
 
-function providerItemsColumn(items: readonly ProviderExecutedItem[] | null | undefined): readonly ProviderExecutedItem[] | null {
+// A JSON list column holds NULL rather than an empty list.
+function listColumn<T>(items: readonly T[] | null | undefined): readonly T[] | null {
   return items === null || items === undefined || items.length === 0 ? null : items;
 }
 
-/** A continuation's provider items go AFTER the base's: the stored reply is both generations joined, and the base's
- *  prose still rests on the results its own tools returned. A continuation that ran none leaves the column as is. */
-function continuedProviderItems(items: readonly ProviderExecutedItem[] | null | undefined): SQL | undefined {
-  const added = providerItemsColumn(items);
+/** A continuation's list goes AFTER the base's: the stored reply is both generations joined. For provider items the
+ *  base's prose still rests on the results its own tools returned; for logprobs the base's tokens still open the reply.
+ *  A continuation that carried none leaves the column as is. */
+function continuedList(
+  column: typeof messageVariants.providerItems | typeof messageVariants.logprobs,
+  items: readonly unknown[] | null | undefined,
+): SQL | undefined {
+  const added = listColumn(items);
   if (added === null) {
     return undefined;
   }
   return sql`(select json_group_array(json(value)) from (
-    select value from json_each(coalesce(${messageVariants.providerItems}, '[]'))
+    select value from json_each(coalesce(${column}, '[]'))
     union all
     select value from json_each(${JSON.stringify(added)})
   ))`;
@@ -361,7 +369,8 @@ function variantColumns(args: {
     reasoningTokens: args.variant.reasoningTokens ?? null,
     costDetails: args.variant.costDetails ?? null,
     reasoningParts: reasoningPartsColumn(args.variant.reasoningParts),
-    providerItems: providerItemsColumn(args.variant.providerItems),
+    providerItems: listColumn(args.variant.providerItems),
+    logprobs: listColumn(args.variant.logprobs),
     cue: args.variant.cue?.text ?? null,
     cueRole: args.variant.cue?.role ?? null,
     params: args.variant.params ?? null,
@@ -631,7 +640,8 @@ export function continueVariantStatements(
           // The continuation's own reasoning blocks replace the base's: only the LAST generation's signed blocks
           // are replayable on the next leg (the rendered `reasoning` text, by contrast, is COMBINED above).
           reasoningParts: reasoningPartsColumn(params.variant.reasoningParts),
-          providerItems: continuedProviderItems(params.variant.providerItems),
+          providerItems: continuedList(messageVariants.providerItems, params.variant.providerItems),
+          logprobs: continuedList(messageVariants.logprobs, params.variant.logprobs),
           params: params.variant.params ?? null,
           promptSnapshot: params.variant.promptSnapshot ?? null,
           // A continue re-runs assembly, so its op-log replaces this variant's delta.
@@ -686,7 +696,8 @@ export function freezeVariantContentStatement(
  *  phase survives equal projected bodies. The economics/snapshot
  *  columns are untouched so a restore is reversible by its twin — but the freeze provenance is NOT, because
  *  the snapshot it restores is a continue-era body this variant's raw never produced. (The continue that
- *  created those snapshots already cleared it; this keeps the pair honest if the order ever changes.) */
+ *  created those snapshots already cleared it; this keeps the pair honest if the order ever changes.) The token
+ *  logprobs are cleared too: they score the joined body, and neither half's share can be split back out of them. */
 export function setVariantContentStatement(
   db: Db,
   variantId: MessageVariantId,
@@ -699,6 +710,7 @@ export function setVariantContentStatement(
       .set({
         ...authoredBodyColumns(content),
         reasoning: checkedText("reasoning", reasoning),
+        logprobs: null,
         ...(undoContinuation === undefined
           ? {}
           : {
@@ -785,6 +797,8 @@ export function editMessageContentStatements(
           // provider/model snapshot for context, but clear the FK and mark the connection record absent.
           connectionId: null,
           connectionAttributionProvenance: "unrecorded",
+          // The scored tokens were the generated body's; the authored one has none.
+          logprobs: null,
         })
         .where(eq(messageVariants.id, params.variantId)),
     ),

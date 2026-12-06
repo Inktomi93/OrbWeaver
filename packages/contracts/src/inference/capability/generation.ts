@@ -405,6 +405,23 @@ export function generationInputOf(modalities: readonly Modality[]): GenerationIn
 /** What a picture-generating route honours beyond the prompt itself. `sizes` and `aspectRatios` are the two the wire
  *  spells differently per vendor, so a route states the values it takes and a caller states what it wants; `edit` says an
  *  init/reference image may ride, and `detail` says the reply carries the vendor's own per-image detail. */
+/** The most alternatives per token any route returns: OpenAI's, OpenRouter's, DeepSeek's and Gemini's `top_logprobs`
+ *  (or `logprobs`) all stop at 20. */
+export const LOGPROB_DEPTH_MAX = 20;
+/** How many alternatives per token a turn asks for, 0 asking for the chosen token's own logprob alone. */
+export const logprobDepthSchema = z.int().min(0).max(LOGPROB_DEPTH_MAX);
+
+/** Present ⇒ the route returns each reply token's logprob with up to `maxDepth` alternatives. `offOnly`: the model
+ *  takes the ask only on a turn that sends reasoning off (OpenAI's reasoning models answer 400 at any other effort).
+ *  Kept outside `sampling` for the same reason as `maxStopSequences`: a tier that restates the sampler set would
+ *  erase it. */
+const logprobsCapabilitySchema = z
+  .object({
+    maxDepth: logprobDepthSchema,
+    offOnly: z.boolean().optional(),
+  })
+  .strip();
+
 const imageCapabilitySchema = z
   .object({
     edit: z.boolean().optional(),
@@ -444,6 +461,8 @@ export const generationCapabilitySchema = z
      *  tools block would erase a ceiling stated inside it. Anthropic states no general maximum, so it carries none. */
     maxToolDefinitions: z.int().positive().optional(),
     verbosity: z.array(verbositySchema).optional(),
+    /** The token logprobs the route returns ({@link logprobsCapabilitySchema}). Absent ⇒ the route returns none. */
+    logprobs: logprobsCapabilitySchema.optional(),
     /** What a chat turn may CARRY, from {@link GENERATION_INPUT_MODALITIES}: each non-text member gates the chat
      *  attachment of its kind. */
     input: z.array(generationInputModalitySchema),

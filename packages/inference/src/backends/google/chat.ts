@@ -30,6 +30,7 @@ import { emitTurnReceipts, reportedCostOf, sdkWarnings, toChatResult } from "../
 import { drainStream, filteredFinish } from "../v4/stream.ts";
 import { effortWordOf } from "../wire/applied-effort.ts";
 import { CHAT_REQUEST_WITNESS, requestFieldWarnings } from "../wire/chat-request-witness.ts";
+import { logprobTap } from "../wire/logprobs.ts";
 import { ownServerRefusals } from "../wire/own-server-refusals.ts";
 import { foldWitnesses, hasAnswer, witnessBook } from "../wire/unmodelled-witness.ts";
 import { witnessUnmodelledGoogleParts } from "./frames.ts";
@@ -114,7 +115,7 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
   const nativeIdentity: { servedModel: string | null } = { servedModel: null };
   const response: { rateLimit: RateLimitSnapshot | null; requestIds: RequestIds | null } = { rateLimit: null, requestIds: null };
   // A pre-commit retry redials, so each attempt reads into its own book and the last one is the turn's.
-  const attempt = { book: witnessBook() };
+  const attempt = { book: witnessBook(), logprobs: logprobTap("google-generative-ai", knobs.logprobs) };
   const options = googleOptions(req, composed, generation, warnings);
   const secrets = resolvedScrubSet(connection);
   const classify = (err: unknown): ProviderError =>
@@ -136,7 +137,8 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
       };
       const onDelta = req.onDelta;
       attempt.book = witnessBook();
-      const { book } = attempt;
+      attempt.logprobs = logprobTap("google-generative-ai", knobs.logprobs);
+      const { book, logprobs } = attempt;
       try {
         const model = googleProviderFor({
           connection,
@@ -146,6 +148,7 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
           chatId: req.chatId,
           buddyStep: req.buddyStep,
           turnId: knobs.turnId,
+          logprobs: knobs.logprobs,
           warnings,
         }).chat(googleModelId(connection.model));
         const result = await model.doStream({ ...options, includeRawChunks: true, prompt: plan.prompt, abortSignal: idle.signal });
@@ -157,6 +160,7 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
           onRaw: (raw) => {
             witnessUnmodelledGoogleParts(raw, book);
             nativeIdentity.servedModel = googleServedModelOf(raw) ?? nativeIdentity.servedModel;
+            logprobs.onRaw(raw);
           },
           onPart: idle.reset,
           onText: (text) => {
@@ -228,6 +232,7 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
     tokenUsage: googleTokenUsageOf(drain.usage?.raw),
     servedModel: nativeIdentity.servedModel,
     tokenDetails: googleTokenDetailsOf(drain.usage?.raw),
+    logprobs: attempt.logprobs.tokens(),
   });
   await observeChatResult(req, folded);
   const turn: ChatResult = structuredChatResult(refusal === null ? folded : { ...folded, events: [...folded.events, refusal] }, structured);

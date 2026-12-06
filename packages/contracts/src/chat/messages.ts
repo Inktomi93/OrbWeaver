@@ -236,6 +236,13 @@ export const REQUEST_ID_HEADERS = ["request-id", "x-request-id"] as const;
 export const requestIdsSchema = z.partialRecord(z.enum(REQUEST_ID_HEADERS), z.string().min(1));
 export type RequestIds = z.infer<typeof requestIdsSchema>;
 
+const tokenAlternativeSchema = z.strictObject({ token: z.string(), logprob: z.number() });
+
+/** One reply token as the vendor scored it: its own logprob and the most likely alternatives, best first. Stored in
+ *  `message_variants.logprobs` as the reply's tokens in order. */
+export const tokenLogprobSchema = z.strictObject({ token: z.string(), logprob: z.number(), top: z.array(tokenAlternativeSchema).readonly() });
+export type TokenLogprob = z.infer<typeof tokenLogprobSchema>;
+
 /** What a wire hands back beside a reply that no arm field models: the vendor's metadata bag and the raw usage frame,
  *  kept whole as received. Opaque by declaration: stored and re-parsed, never read by key. */
 const unmodelledProviderFactsSchema = z.object({ metadata: jsonValueSchema.optional(), usage: jsonValueSchema.optional() }).strip();

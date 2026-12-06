@@ -926,4 +926,15 @@ export const googleRows = [
       cite: "https://aistudio.google.com/docs/pricing, gemini-embedding-2, Standard paid tier per 1M input tokens: text $0.20, image $0.45, audio $6.50, video $12.00",
     },
   },
+  // The request names `responseLogprobs` and `logprobs`, and every model this key reaches refuses them. A connection
+  // whose model returns them states the depth in its own `declared` block.
+  {
+    match: { model: "^(models/)?gemini-", provider: "google" },
+    generation: { logprobs: null },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-06",
+      cite: "https://ai.google.dev/api/generate-content#generationconfig: responseLogprobs, and logprobs 0 to 20 only with it; live 2026-12-06 generateContent and streamGenerateContent with responseLogprobs true and logprobs 2: gemini-4-hydrogen, gemini-4-neon, gemini-3.6-flash, gemini-3.5-flash-lite, gemini-3.1-flash-lite and gemini-3-flash-preview answer 400 'Logprobs is not enabled for this model'; gemini-2.5-flash-lite answers 404, no longer available to new users",
+    },
+  },
 ] as const satisfies readonly CapabilityOverrideInput[];
