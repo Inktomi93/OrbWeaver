@@ -58,7 +58,7 @@ export const modelCatalogEntrySchema = z
      *  was read and named none. */
     upstreams: z
       .object({
-        url: z.string(),
+        url: z.url(),
         endpoints: z.array(
           z
             .object({
