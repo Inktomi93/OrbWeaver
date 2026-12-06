@@ -3,16 +3,7 @@
 // is what `resolveExplain` returned and every source is an attempt the record holds, so the block never shows a value
 // the resolver did not produce and never names a source it did not record.
 
-import type {
-  CapabilityExplanation,
-  EstimableTurn,
-  GenerationCapability,
-  GenerationLeaves,
-  LeafAttempt,
-  LeafKeys,
-  StructuredShape,
-  Task,
-} from "@orb/contracts/inference";
+import type { CapabilityExplanation, EstimableTurn, GenerationCapability, GenerationLeaves, LeafAttempt, LeafKeys, Task } from "@orb/contracts/inference";
 import {
   ESTIMABLE_TURNS,
   isGuessed,
@@ -26,9 +17,8 @@ import {
   winnerOf,
 } from "@orb/contracts/inference";
 import { samplerKnobWords, TOKEN_COUNT_WORDS, tokens } from "#lib";
-import { NOT_STATED, PLAIN_BOOLEAN_LABELS } from "./connection-fact-model.ts";
+import { NOT_STATED } from "./connection-fact-model.ts";
 import {
-  CONNECTION_EXPLAIN_ASSUMED,
   CONNECTION_EXPLAIN_CATALOG_MISS,
   CONNECTION_EXPLAIN_LOST,
   CONNECTION_EXPLAIN_MEMBER,
@@ -36,19 +26,15 @@ import {
   CONNECTION_EXPLAIN_NONE_STATED,
   CONNECTION_EXPLAIN_OUTCOMES,
   CONNECTION_EXPLAIN_SOURCES,
-  CONNECTION_EXPLAIN_TOOLS_ONE,
-  CONNECTION_EXPLAIN_TOOLS_PARALLEL,
-  CONNECTION_EXPLAIN_TOOLS_SILENCE,
   CONNECTION_EXPLAIN_WON,
   connectionExplainCite,
   connectionExplainGuessedOutput,
   FACT_NAMES,
-  structuredShapesLabel,
 } from "./credentials-names.ts";
 
 /** The block's rows, in the order it prints them. The context window is not one: its home is the Advanced tier's row,
  *  which names the same source and is where it is overridden, so one page never shows it twice. */
-export const EXPLAIN_ROWS = ["maxOutput", "samplers", "tools", "structured", "reasoning", "turns"] as const;
+export const EXPLAIN_ROWS = ["maxOutput", "samplers", "turns"] as const;
 type ExplainRowId = (typeof EXPLAIN_ROWS)[number];
 
 /** One fact line: its name, the value a turn would send, the source that decided it, and a plain-language note
@@ -69,9 +55,6 @@ interface FactLine {
 const ROW_NAME: Readonly<Record<ExplainRowId, string>> = {
   maxOutput: FACT_NAMES.maxOutput,
   samplers: FACT_NAMES.samplers,
-  tools: FACT_NAMES.toolCalls,
-  structured: FACT_NAMES.structuredOutput,
-  reasoning: FACT_NAMES.thinking,
   turns: FACT_NAMES.turns,
 };
 
@@ -79,10 +62,6 @@ const ROW_NAME: Readonly<Record<ExplainRowId, string>> = {
 const ROW_FACT: Readonly<Record<ExplainRowId, (generation: GenerationCapability) => LeafKeys<"generation">>> = {
   maxOutput: () => ["output", "maxTokens"],
   samplers: () => ["sampling"],
-  tools: () => ["tools"],
-  structured: () => ["output", "structured"],
-  // A model that thinks shows its dial, so the dial's source decides the row; one that does not shows the switch.
-  reasoning: (generation) => (generation.reasoning.enabled ? ["reasoning", "mode"] : ["reasoning", "enabled"]),
   turns: () => ["turns", "roleHandlingFloor"],
 };
 
@@ -219,26 +198,6 @@ const LINES: Readonly<Record<ExplainRowId, LineOf>> = {
     const knobs = SAMPLER_KNOBS.filter((knob) => generation.sampling[knob] !== undefined);
     return { value: knobs.length === 0 ? CONNECTION_EXPLAIN_NONE_STATED : knobs.map((knob) => samplerKnobWords(knob)).join(", "), note: undefined };
   },
-  tools: ({ generation }) => {
-    if (generation.tools === undefined) {
-      return { value: NOT_STATED, note: undefined };
-    }
-    return {
-      value: generation.tools.parallel ? CONNECTION_EXPLAIN_TOOLS_PARALLEL : CONNECTION_EXPLAIN_TOOLS_ONE,
-      note: generation.tools.silencesProse === true ? CONNECTION_EXPLAIN_TOOLS_SILENCE : undefined,
-    };
-  },
-  structured: ({ generation }) => ({ value: structuredWord(generation.output.structured), note: undefined }),
-  reasoning: ({ generation }, attempts) => {
-    const { enabled, mode, effortLevels } = generation.reasoning;
-    return {
-      value: enabled ? mode : PLAIN_BOOLEAN_LABELS.no,
-      note: joinNotes(
-        isGuessed({ attempts }) ? CONNECTION_EXPLAIN_ASSUMED : undefined,
-        effortLevels === undefined ? undefined : `Effort levels: ${effortLevels.join(", ")}.`,
-      ),
-    };
-  },
   turns: turnsLine,
 };
 
@@ -248,10 +207,6 @@ function limitLine(reads: string, attempts: readonly LeafAttempt<unknown>[]): Fa
     value: reads,
     note: joinNotes(isGuessed({ attempts }) ? connectionExplainGuessedOutput(reads) : undefined, floorMiss(attempts)),
   };
-}
-
-function structuredWord(value: readonly StructuredShape[] | undefined): string {
-  return value === undefined ? NOT_STATED : structuredShapesLabel(value);
 }
 
 /** The estimable turn cells in the words the value line above them uses, so an assumption note reads like its fact. */

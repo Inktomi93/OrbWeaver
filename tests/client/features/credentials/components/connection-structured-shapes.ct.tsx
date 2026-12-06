@@ -219,7 +219,10 @@ test.describe("on a phone", () => {
     await expect.poll(async () => (await caller.connection.get({ connectionId: created.id })).declared?.generation?.output?.structured).toEqual(["schema"]);
   });
 
-  test("a structured value names the same source in the row and in the explain block, whichever source decided it", async ({ mount, page }) => {
+  test("a structured value names the resolver's source in its row, whichever source decided it, and the reply cap names the same one in the explain block", async ({
+    mount,
+    page,
+  }) => {
     const providerFetch = routerWire(CLAUDE_CASES.map(({ model, parameters }) => ({ id: model, parameters })));
     await using root = await createServerHarness({
       secretBoxKey: Buffer.alloc(32, 17),
@@ -242,15 +245,11 @@ test.describe("on a phone", () => {
       const explained = page.locator('[data-slot="connection-explain"]');
       const explainedSource = (fact: string): Locator => explained.locator(`[data-fact="${fact}"] [data-slot="connection-explain-source"]`);
       // The resolver's own winner, and the row naming that same source in its words.
-      await expect(explainedSource("structured")).toHaveText(CONNECTION_EXPLAIN_SOURCES[decidedBy]);
       await expect(rowAt(page, STRUCTURED_ROW).getByText(CONNECTION_EXPLAIN_SOURCES[decidedBy], { exact: true })).toBeVisible();
 
       // Every Advanced row the block explains names the source the block names for that fact; the window is its row's alone.
       const rowsOfFact = {
         maxOutput: [factRowId(["generation", "output", "maxTokens", "max"])],
-        tools: [factRowId(["generation", "tools"])],
-        structured: [STRUCTURED_ROW],
-        reasoning: [factRowId(["generation", "reasoning", "enabled"]), factRowId(["generation", "reasoning", "mode"])],
       } as const;
       for (const [fact, paths] of Object.entries(rowsOfFact)) {
         const source = (await explainedSource(fact).textContent()) ?? "";
