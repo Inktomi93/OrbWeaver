@@ -12,11 +12,12 @@
 // route of the OpenRouter row dials (a `:batch` variant answers on `/batches` alone) is left out and reported, because
 // a chat call for it answers 404.
 
-import type { ChatApi, ModelCatalogEntry, ModelKind, ProviderDef, TokenPricing } from "@orb/contracts/inference";
+import type { ChatApi, ModelCatalogEntry, ModelKind, PriceWeekday, ProviderDef, TokenPricing } from "@orb/contracts/inference";
 import {
   builtinProvider,
   coherentApis,
   OPENROUTER_PROVIDER_ID,
+  PRICE_WEEKDAYS,
   parseModalities,
   providerTasks,
   serverFeaturesOf,
@@ -63,7 +64,13 @@ const rowSchema = z.looseObject({
       internal_reasoning: z.string().optional(),
       /** A flat fee per request beside the token rates; on a rerank row, the fee per search unit. */
       request: z.string().optional(),
-      /** The conditional exceptions to the base price: a prompt-length threshold, and a time-of-day window we do not apply. */
+      /** Audio input per token, and its cached read. */
+      audio: z.string().optional(),
+      input_audio_cache: z.string().optional(),
+      /** The fraction off every price part. */
+      discount: z.number().optional(),
+      /** The conditional exceptions to the base price: a prompt-length threshold, or a UTC time-of-day window on some
+       *  weekdays (`HHMM` clock numbers, the end exclusive). */
       overrides: z
         .array(
           z.looseObject({
@@ -76,6 +83,8 @@ const rowSchema = z.looseObject({
             input_cache_read: z.string().optional(),
             input_cache_write: z.string().optional(),
             input_cache_write_1h: z.string().optional(),
+            audio: z.string().optional(),
+            input_audio_cache: z.string().optional(),
           }),
         )
         .optional(),
@@ -114,13 +123,18 @@ function toNumberOrNull(value: string | undefined): number | null {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
 }
 
+/** The per-token price parts a base price or an override states. */
+const RATE_KEYS = ["prompt", "completion", "input_cache_read", "input_cache_write", "input_cache_write_1h", "audio", "input_audio_cache"] as const;
+type RateKey = (typeof RATE_KEYS)[number];
+
 /** Whether a row states a negative price, in its base price or in an override, so the line that names it can say why
  *  the row reads as unpriced. */
 function statesNoPriceMarker(pricing: RawRow["pricing"]): boolean {
   return [pricing, ...(pricing?.overrides ?? [])].some((source) =>
-    [source?.prompt, source?.completion, source?.input_cache_read, source?.input_cache_write, source?.input_cache_write_1h].some(
-      (value) => value !== undefined && Number(value) < 0,
-    ),
+    RATE_KEYS.some((key) => {
+      const value = source?.[key];
+      return value !== undefined && Number(value) < 0;
+    }),
   );
 }
 
@@ -201,77 +215,131 @@ function isServed(row: RawRow, served: ReadonlySet<string>): boolean {
   return row.endpoints === undefined || row.endpoints.some((path) => served.has(path));
 }
 
+type RawPricing = NonNullable<RawRow["pricing"]>;
+type RawOverride = NonNullable<RawPricing["overrides"]>[number];
 type PriceTier = NonNullable<TokenPricing["tiers"]>[number];
+type PriceWindow = NonNullable<TokenPricing["windows"]>[number];
+/** The rates a base price, a step or a window states. */
+type StatedRates = Pick<PriceTier, "inputPerMTok" | "outputPerMTok" | "cacheReadPerMTok" | "cacheWritePerMTok" | "cacheWrite1hPerMTok" | "inputByModality">;
 
-/** A per-token price string as the rate per million tokens, or `null` where it states none. */
-function perMTokOrNull(value: string | undefined): number | null {
+/** A per-token price string as the rate per million tokens after the row's discount, or `null` where it states none. */
+function perMTokOrNull(value: string | undefined, scale: number): number | null {
   const perToken = toNumberOrNull(value);
-  return perToken === null ? null : perToken * TOKENS_PER_MTOK;
+  return perToken === null ? null : perToken * TOKENS_PER_MTOK * scale;
 }
 
-/** A row's overrides read as prompt-length steps, and how many it could not read as one: an override that names a
- *  time-of-day window, names no positive whole threshold, or leaves a half of the price unstated. A key an override
- *  omits keeps the base price, as the vendor's own reading says. */
-function priceTiersOf(pricing: RawRow["pricing"]): { readonly tiers: PriceTier[]; readonly unread: number } {
-  const tiers: PriceTier[] = [];
-  let unread = 0;
-  for (const override of pricing?.overrides ?? []) {
-    const timed = override.utc_start !== undefined || override.utc_end !== undefined || override.utc_days !== undefined;
-    const threshold = override.min_prompt_tokens;
-    const input = perMTokOrNull(override.prompt ?? pricing?.prompt);
-    const output = perMTokOrNull(override.completion ?? pricing?.completion);
-    if (timed || threshold === undefined || !Number.isInteger(threshold) || threshold <= 0 || input === null || output === null) {
-      unread += 1;
-      continue;
-    }
-    tiers.push({ minPromptTokens: threshold, inputPerMTok: input, outputPerMTok: output, ...overrideCacheRates(override, pricing) });
-  }
-  return { tiers, unread };
+/** The share of a stated price the row charges: `discount` is a fraction off every price part. */
+function discountScale(pricing: RawPricing | undefined): number {
+  const discount = pricing?.discount;
+  return discount === undefined || discount < 0 || discount > 1 ? 1 : 1 - discount;
 }
 
-type RawOverride = NonNullable<NonNullable<RawRow["pricing"]>["overrides"]>[number];
-
-/** The cache rates a prompt-length step charges: each the override's own, else the base price's. */
-function overrideCacheRates(
-  override: RawOverride,
-  pricing: RawRow["pricing"],
-): Pick<PriceTier, "cacheReadPerMTok" | "cacheWritePerMTok" | "cacheWrite1hPerMTok"> {
-  const cacheRead = perMTokOrNull(override.input_cache_read ?? pricing?.input_cache_read);
-  const cacheWrite = perMTokOrNull(override.input_cache_write ?? pricing?.input_cache_write);
-  const cacheWrite1h = perMTokOrNull(override.input_cache_write_1h ?? pricing?.input_cache_write_1h);
-  return {
-    ...(cacheRead === null ? {} : { cacheReadPerMTok: cacheRead }),
-    ...(cacheWrite === null ? {} : { cacheWritePerMTok: cacheWrite }),
-    ...(cacheWrite1h === null ? {} : { cacheWrite1hPerMTok: cacheWrite1h }),
-  };
-}
-
-/** A row's price in the one price vocabulary, or `undefined` (unpriced) where a token rate is unstated. A request fee is
- *  a price part of its own, so a reranker whose prompt rate is "0" beside a request fee reads as priced per search
- *  unit, never as free. */
-function pricingOf(pricing: RawRow["pricing"]): TokenPricing | undefined {
-  const input = perMTokOrNull(pricing?.prompt);
-  const output = perMTokOrNull(pricing?.completion);
+/** The token rates `source` states, each the override's own, else the base price's, as the vendor's own reading says.
+ *  Audio input is billed apart only where its rate differs from the prompt rate. Every chat row of the live list states an
+ *  `image` rate equal to its prompt rate, and `image_token` sits on embedding rows only, whose image calls read as
+ *  unpriced; `image_output`, `audio_output` and `web_search` price what no usage count of ours states, so a turn that
+ *  makes media or searches carries OpenRouter's own measured cost instead. */
+function statedRates(source: RawOverride | RawPricing | undefined, base: RawPricing | undefined, scale: number): StatedRates | undefined {
+  const rate = (key: RateKey): number | null => perMTokOrNull(source?.[key] ?? base?.[key], scale);
+  const input = rate("prompt");
+  const output = rate("completion");
   if (input === null || output === null) {
     return;
   }
-  const cacheRead = perMTokOrNull(pricing?.input_cache_read);
-  const cacheWrite = perMTokOrNull(pricing?.input_cache_write);
-  const cacheWrite1h = perMTokOrNull(pricing?.input_cache_write_1h);
-  const reasoning = perMTokOrNull(pricing?.internal_reasoning);
-  const request = toNumberOrNull(pricing?.request);
-  const { tiers } = priceTiersOf(pricing);
+  const cacheRead = rate("input_cache_read");
+  const cacheWrite = rate("input_cache_write");
+  const cacheWrite1h = rate("input_cache_write_1h");
+  const audio = rate("audio");
+  const audioCache = rate("input_audio_cache");
   return {
     inputPerMTok: input,
     outputPerMTok: output,
     ...(cacheRead === null ? {} : { cacheReadPerMTok: cacheRead }),
     ...(cacheWrite === null ? {} : { cacheWritePerMTok: cacheWrite }),
     ...(cacheWrite1h === null ? {} : { cacheWrite1hPerMTok: cacheWrite1h }),
+    ...(audio === null || audio === input
+      ? {}
+      : { inputByModality: { audio: { inputPerMTok: audio, ...(audioCache === null ? {} : { cacheReadPerMTok: audioCache }) } } }),
+  };
+}
+
+const HHMM_HOUR = 100;
+const MINUTES_PER_HOUR = 60;
+const HOURS_PER_DAY = 24;
+
+/** An `HHMM` clock number as minutes after midnight, or `null` for a value that is no clock time. `2400` is the day's end. */
+function minuteOf(hhmm: number | undefined): number | null {
+  if (hhmm === undefined) {
+    return 0;
+  }
+  const hours = Math.floor(hhmm / HHMM_HOUR);
+  const minutes = hhmm % HHMM_HOUR;
+  const valid = Number.isInteger(hhmm) && hhmm >= 0 && minutes < MINUTES_PER_HOUR && (hours < HOURS_PER_DAY || hhmm === HOURS_PER_DAY * HHMM_HOUR);
+  return valid ? hours * MINUTES_PER_HOUR + minutes : null;
+}
+
+function isPriceWeekday(day: string): day is PriceWeekday {
+  return PRICE_WEEKDAYS.some((weekday) => weekday === day);
+}
+
+/** A time-of-day override as a price window, or `null` where its clock or days are not ones a window states. A window
+ *  with no clock bounds covers its whole days. */
+function windowOf(override: RawOverride, rates: StatedRates): PriceWindow | null {
+  const startMinute = minuteOf(override.utc_start);
+  const endMinute = minuteOf(override.utc_end);
+  const days = override.utc_days;
+  if (startMinute === null || endMinute === null || (days !== undefined && (days.length === 0 || !days.every(isPriceWeekday)))) {
+    return null;
+  }
+  return { startMinute, endMinute, ...(days === undefined ? {} : { days: days.filter(isPriceWeekday) }), ...rates };
+}
+
+/** A row's overrides read as prompt-length steps and time-of-day windows, and how many it could not read as either: an
+ *  override that names both, a threshold that is no positive whole number, a clock that is no time of day, or a half of
+ *  the price unstated. */
+function priceOverridesOf(
+  pricing: RawPricing | undefined,
+  scale: number,
+): { readonly tiers: PriceTier[]; readonly windows: PriceWindow[]; readonly unread: number } {
+  const tiers: PriceTier[] = [];
+  const windows: PriceWindow[] = [];
+  let unread = 0;
+  for (const override of pricing?.overrides ?? []) {
+    const timed = override.utc_start !== undefined || override.utc_end !== undefined || override.utc_days !== undefined;
+    const threshold = override.min_prompt_tokens;
+    const rates = statedRates(override, pricing, scale);
+    const window = timed && threshold === undefined && rates !== undefined ? windowOf(override, rates) : null;
+    if (window !== null) {
+      windows.push(window);
+    } else if (!timed && threshold !== undefined && Number.isInteger(threshold) && threshold > 0 && rates !== undefined) {
+      tiers.push({ minPromptTokens: threshold, ...rates });
+    } else {
+      unread += 1;
+    }
+  }
+  return { tiers, windows, unread };
+}
+
+/** A row's price in the one price vocabulary, or `undefined` (unpriced) where a token rate is unstated. A request fee is
+ *  a price part of its own, so a reranker whose prompt rate is "0" beside a request fee reads as priced per search
+ *  unit, never as free. */
+function pricingOf(pricing: RawPricing | undefined): TokenPricing | undefined {
+  const scale = discountScale(pricing);
+  const rates = statedRates(pricing, undefined, scale);
+  if (rates === undefined) {
+    return;
+  }
+  const reasoning = perMTokOrNull(pricing?.internal_reasoning, scale);
+  const request = toNumberOrNull(pricing?.request);
+  const { tiers, windows } = priceOverridesOf(pricing, scale);
+  return {
+    ...rates,
     // A reasoning rate equal to the completion rate bills nothing apart; kept, a prompt-length step that raises the
     // completion rate would inherit it and price the step's reasoning at the base rate.
-    ...(reasoning === null || reasoning === output ? {} : { reasoningPerMTok: reasoning }),
-    ...(request === null || request === 0 ? {} : { perRequestUsd: request }),
+    ...(reasoning === null || reasoning === rates.outputPerMTok ? {} : { reasoningPerMTok: reasoning }),
+    ...(request === null || request === 0 ? {} : { perRequestUsd: request * scale }),
     ...(tiers.length === 0 ? {} : { tiers }),
+    ...(windows.length === 0 ? {} : { windows }),
   };
 }
 
@@ -365,7 +433,7 @@ async function fetchList(args: CatalogFetchArgs, list: CatalogList): Promise<Mod
     args.warn,
     list.label,
     rows.flatMap((row) => {
-      const { unread } = priceTiersOf(row.pricing);
+      const { unread } = priceOverridesOf(row.pricing, discountScale(row.pricing));
       return unread === 0 ? [] : [{ row: row.id, count: unread }];
     }),
   );

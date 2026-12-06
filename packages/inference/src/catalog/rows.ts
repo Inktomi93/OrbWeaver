@@ -72,8 +72,8 @@ export interface UnreadPriceOverrides {
   readonly count: number;
 }
 
-/** Report the rows whose price overrides are not read as a prompt-length step (a time-of-day window, or no threshold),
- *  so a price that changes by the clock is said to be unread and never mistaken for a flat one. */
+/** Report the rows whose price overrides are read as neither a prompt-length step nor a time-of-day window, so a price
+ *  that changes is said to be unread and never mistaken for a flat one. */
 export function reportUnreadPriceOverrides(warn: ((message: string) => void) | undefined, label: string, unread: readonly UnreadPriceOverrides[]): void {
   if (warn === undefined || unread.length === 0) {
     return;
@@ -81,7 +81,7 @@ export function reportUnreadPriceOverrides(warn: ((message: string) => void) | u
   const shown = unread.slice(0, SKIP_REASONS_SHOWN);
   const hidden = unread.length - shown.length;
   warn(
-    `inference: ${label}: ${unread.length} rows state a price override that is not a prompt-length step, so the price reads flat — ${shown.map((entry) => `${entry.row}: ${entry.count}`).join("; ")}${hidden === 0 ? "" : ` (+${hidden} more)`}`,
+    `inference: ${label}: ${unread.length} rows state a price override that is neither a prompt-length step nor a time window, so the price reads without it — ${shown.map((entry) => `${entry.row}: ${entry.count}`).join("; ")}${hidden === 0 ? "" : ` (+${hidden} more)`}`,
   );
 }
 
