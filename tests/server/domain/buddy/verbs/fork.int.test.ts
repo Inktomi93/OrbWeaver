@@ -580,7 +580,7 @@ test("a showcase fork follows a newer shipped source, and refuses one that break
       "await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });",
       "const account = await root.actor();",
       "const caller = await root.internalCallerFor(account.id);",
-      'const model = await caller.connection.create({ providerId: "custom-openai", credentialId: null, baseUrl: CORPUS_PROVIDER_ENDPOINT, model: CORPUS_TEXT_MODEL, allowBackground: true, declared: { kind: "generation", generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: false } }, features: { detectServer: false } } });',
+      'const model = await caller.connection.create({ providerId: "custom-openai", credentialId: null, baseUrl: CORPUS_PROVIDER_ENDPOINT, model: CORPUS_TEXT_MODEL, allowBackground: true, declared: { kind: "generation", generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: false } }, server: { detectServer: false } } });',
       `await caller.buddy.hatch({ grants: [${JSON.stringify(RUN_CHANGES.action)}], connectionId: model.id });`,
       "const principal = await root.principalFor(account.id);",
       'const session = await caller.buddy.forkPlugin({ name: "fork", source: { kind: "showcase", slug } });',

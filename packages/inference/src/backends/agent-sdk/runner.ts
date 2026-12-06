@@ -563,6 +563,8 @@ class TurnAccumulator {
   lastCall: { readonly tokens: number; readonly model: string } | null = null;
   /** {@link lastCall} against the window the runtime states for its model; null when either is missing. */
   contextFill: ReportedContextFill | null = null;
+  /** The result frame's usage, whole: what no typed field reads rides the sidecar's `raw`. */
+  resultUsage: object | null = null;
   lastRetryError: SDKAssistantMessageError | undefined;
   /** The code on the runtime's synthetic API-error assistant frame, and the upstream request id it names. */
   assistantError: SDKAssistantMessageError | undefined;
@@ -669,10 +671,10 @@ class TurnAccumulator {
   snapshot(normalize = false): ChatResult {
     const planned = normalize ? this.ctx.structured : undefined;
     const structuredReply = planned === undefined ? undefined : JSON.stringify(normalizeStructuredValue(this.structuredOutput, planned));
-    // The subscription's own receipts, narrowed to the closed per-provider sidecar the variant stores
+    // The subscription's own receipts, narrowed to the closed per-wire sidecar the variant stores
     // (`backends/wire/provider-metadata.ts`). `apiKeySource` stays OUT of the record on purpose:
     // it is a turn-LOG canary (sub vs key) with no meaning on a stored generation.
-    const providerMetadata = agentSdkVariantMetadata(this.ctx.providerId, {
+    const providerMetadata = agentSdkVariantMetadata({
       cacheCreation5mTokens: this.meta.cacheCreation5mTokens,
       cacheCreation1hTokens: this.meta.cacheCreation1hTokens,
       webSearchRequests: this.meta.webSearchRequests,
@@ -683,6 +685,7 @@ class TurnAccumulator {
       numTurns: this.numTurns,
       outputCapReached: this.outputCapReached,
       contextFill: this.contextFill,
+      resultUsage: this.resultUsage,
     });
     return {
       reply: structuredReply ?? this.reply.trim(),
@@ -699,9 +702,11 @@ class TurnAccumulator {
       generationId: null,
       appliedEffort: this.ctx.appliedEffort,
       usage: this.buildUsage(),
-      ...(providerMetadata !== undefined ? { providerMetadata } : {}),
+      providerMetadata,
       events: this.events,
       rateLimit: this.rateLimit,
+      // The SDK subprocess hands back no HTTP response, so no header names a request.
+      requestIds: null,
     };
   }
 
@@ -940,6 +945,7 @@ function accumulateTurnTokens(acc: TurnAccumulator, usage: Partial<Narrow<"resul
 
 function accumulateUsage(acc: TurnAccumulator, message: Narrow<"result">): void {
   accumulateTurnTokens(acc, message.usage);
+  acc.resultUsage = message.usage;
   // The fill is the last call's own usage: `modelUsage` sums the session on a resumed turn, so only its window is read.
   const window = acc.lastCall === null ? undefined : message.modelUsage[acc.lastCall.model]?.contextWindow;
   acc.contextFill = acc.lastCall === null || window === undefined || window <= 0 ? null : { used: acc.lastCall.tokens, window };

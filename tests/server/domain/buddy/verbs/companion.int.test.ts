@@ -128,7 +128,7 @@ test("the hatch form applies once; chat and feed set the mood by priority and ho
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: false } },
-      features: { detectServer: false },
+      server: { detectServer: false },
     },
   });
   await caller.connection.setBinding({ task: BUDDY_TASK, connectionId: connection.id });
@@ -184,7 +184,7 @@ test("the buddy sleeps past its user's idle timer, and the greeting names what e
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: false } },
-      features: { detectServer: false },
+      server: { detectServer: false },
     },
   });
   await caller.connection.setBinding({ task: BUDDY_TASK, connectionId: connection.id });

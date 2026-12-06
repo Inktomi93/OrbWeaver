@@ -872,10 +872,36 @@ test("on the envelope a repetition range moves the penalty in beside the window,
 });
 
 test("on the envelope a thinking turn asks the server not to end inside its reasoning, and a turn that does not think sends no such key", async () => {
-  const thinking = await send({ providerId: VLLM, declared: { ...THINKS, features: { detectServer: false, ...ENVELOPE } } }, { params: { effort: "high" } });
+  const thinking = await send(
+    {
+      providerId: VLLM,
+      declared: {
+        ...THINKS,
+        server: { detectServer: false },
+        routes: [
+          { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: ENVELOPE },
+          { route: { wire: "openai-compat", api: null, path: null }, features: ENVELOPE },
+        ],
+      },
+    },
+    { params: { effort: "high" } },
+  );
   expect(thinking.body["vllm_xargs"]).toEqual({ ["close_thinking"]: true });
 
-  const off = await send({ providerId: VLLM, declared: { ...THINKS, features: { detectServer: false, ...ENVELOPE } } }, { params: { effort: "none" } });
+  const off = await send(
+    {
+      providerId: VLLM,
+      declared: {
+        ...THINKS,
+        server: { detectServer: false },
+        routes: [
+          { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: ENVELOPE },
+          { route: { wire: "openai-compat", api: null, path: null }, features: ENVELOPE },
+        ],
+      },
+    },
+    { params: { effort: "none" } },
+  );
   expect(off.body).not.toHaveProperty("vllm_xargs");
 });
 

@@ -556,7 +556,7 @@ async function droppedFor(root: ServerTestHarness, actors: NotificationActors, s
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,
-    declared: { kind: "generation", generation: { input: ["text"], context: { window: 32_000 } }, features: { detectServer: false } },
+    declared: { kind: "generation", generation: { input: ["text"], context: { window: 32_000 } }, server: { detectServer: false } },
   });
   await caller.connection.setBinding({ task: "chat", connectionId: connection.id });
   const started = await root.services.chat.startChat({ principal, characterIds: [], opening: "none" });
@@ -596,7 +596,7 @@ async function buddyFor(root: ServerTestHarness, actors: NotificationActors, str
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: false } },
-      features: { detectServer: false },
+      server: { detectServer: false },
     },
   });
   await root.settleBackground();

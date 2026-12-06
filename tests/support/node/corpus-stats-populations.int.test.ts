@@ -65,7 +65,11 @@ test("native selected latency and economics separate model populations, retained
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 } },
-      features: { detectServer: false, pricing: { inputPerMTok: 2, outputPerMTok: 4 } },
+      server: { detectServer: false },
+      routes: [
+        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { pricing: { inputPerMTok: 2, outputPerMTok: 4 } } },
+        { route: { wire: "openai-compat", api: null, path: null }, features: { pricing: { inputPerMTok: 2, outputPerMTok: 4 } } },
+      ],
     },
   });
   const unpricedConnection = await seedUserConnectionRows(root, {
@@ -74,7 +78,7 @@ test("native selected latency and economics separate model populations, retained
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: UNPRICED_MODEL,
-    declared: { kind: "generation", generation: { input: ["text"], context: { window: 32_000 } }, features: { detectServer: false } },
+    declared: { kind: "generation", generation: { input: ["text"], context: { window: 32_000 } }, server: { detectServer: false } },
   });
   const priced = await caller.character.create({
     input: createCharacterSchema.parse({ handle: "stats-priced", name: "Priced keeper", description: "The keeper retains priced observations." }),

@@ -194,7 +194,15 @@ async function afterToolCallStop<T>(
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: true, silencesProse: false } },
-      features: { detectServer: false, ...(pricing === undefined ? {} : { pricing }) },
+      server: { detectServer: false },
+      ...(pricing === undefined
+        ? {}
+        : {
+            routes: [
+              { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { pricing } },
+              { route: { wire: "openai-compat", api: null, path: null }, features: { pricing } },
+            ],
+          }),
     },
   });
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });
@@ -498,7 +506,7 @@ async function gameRoom(replies: readonly CoreWireReply[]): Promise<ChatRoot> {
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: true, silencesProse: false } },
-      features: { detectServer: false },
+      server: { detectServer: false },
     },
   });
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });

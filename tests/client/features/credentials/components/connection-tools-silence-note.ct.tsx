@@ -51,7 +51,7 @@ test("the tool-calls row names the silenced prose in the words its source earns,
       baseUrl: `http://127.0.0.1:${8000 + index}/v1`,
       model: "own-model",
       label,
-      declared: { kind: "generation", features: { detectServer: false }, generation: { tools } },
+      declared: { kind: "generation", server: { detectServer: false }, generation: { tools } },
     });
   }
   await routeTrpc(page, serveCorpusProcedures(caller, READS));

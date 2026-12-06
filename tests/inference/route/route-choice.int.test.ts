@@ -23,10 +23,10 @@ import { createRuntimeRoot, generationCapability, wireConnection } from "../role
 type Root = Awaited<ReturnType<typeof createRuntimeRoot>>;
 type Route = OfferedRoute & { readonly api: ChatApi };
 
-const STATED_KIND_ONLY: DeclaredCapability = declaredCapabilitySchema.parse({ kind: "generation", features: { detectServer: false } });
+const STATED_KIND_ONLY: DeclaredCapability = declaredCapabilitySchema.parse({ kind: "generation", server: { detectServer: false } });
 
 function declaring(capability: Parameters<typeof generationCapability>[0]): DeclaredCapability {
-  return declaredCapabilitySchema.parse({ ...generationCapability(capability), features: { detectServer: false } });
+  return declaredCapabilitySchema.parse({ ...generationCapability(capability), server: { detectServer: false } });
 }
 
 /** The shipped rows that offer more than one route, each with a model whose facts make the routes differ. */
@@ -183,7 +183,9 @@ test("the refusal carries every route's structured violations for the client", a
     retryable: false,
     detail: SCHEMA_REJECTED_DETAIL,
   });
-  expect(error.violations).toEqual(routes.map(() => ({ kind: "no-vehicle", mode: "guided-decoding", cause: "tools-with-reasoning" })));
+  // vLLM's chat and /responses routes carry a schema by guided decoding, and its Messages route by the Anthropic format.
+  const modeOn = (route: Route): string => (route.wire === "anthropic-messages" ? "anthropic-format" : "guided-decoding");
+  expect(error.violations).toEqual(routes.map((route) => ({ kind: "no-vehicle", mode: modeOn(route), cause: "tools-with-reasoning" })));
 });
 
 test("a refusal no route states a structured cause for carries no schema detail", async () => {

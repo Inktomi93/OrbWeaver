@@ -70,7 +70,7 @@ test("a tool call's reasoning details return on the answering leg and from the s
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: true }, reasoning: { replay: "signed" } },
-      features: { detectServer: false },
+      server: { detectServer: false },
     },
   });
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });

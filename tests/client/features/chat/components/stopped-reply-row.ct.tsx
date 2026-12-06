@@ -92,7 +92,7 @@ async function streamingRoom(root: Harness): Promise<{ readonly caller: Caller; 
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,
-    declared: { kind: "generation", generation: { input: ["text"], context: { window: 32_000 } }, features: { detectServer: false } },
+    declared: { kind: "generation", generation: { input: ["text"], context: { window: 32_000 } }, server: { detectServer: false } },
   });
   await caller.connection.setBinding({ task: "chat", connectionId: connection.id });
   for (const chat of (await caller.chat.listChats({ limit: 100 })).items) {

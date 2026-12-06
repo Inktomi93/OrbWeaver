@@ -210,7 +210,8 @@ async function loopBuddy(
       declared: {
         kind: "generation",
         generation: { input: ["text"], context: { window: size }, tools: { parallel: false } },
-        features: { detectServer: false, ...features },
+        server: { detectServer: false },
+        routes: [{ route: { wire: "openai-compat", api: "chat-completions", path: null }, features }],
       },
     });
     await ownerCaller.connection.setBinding({ task: BUDDY_TASK, connectionId: row.id });
@@ -1615,7 +1616,7 @@ test("a build whose step no route of the connection composes ends provider-faile
         reasoning: { mode: "effort", enabled: true, effortLevels: ["low", "medium", "high"] },
         tools: { parallel: false, requiresReasoningOff: true },
       },
-      features: { detectServer: false },
+      server: { detectServer: false },
     },
   });
   await buddy.caller.connection.setBinding({ task: BUDDY_TASK, connectionId: row.id });

@@ -1,6 +1,7 @@
 // `EndpointFeatures` — the CHAT body/stream quirk schema that replaces every server-named code path on the
-// `openai-compat` wire (§8.1b). A provider row ships its servers' defaults, a connection overrides any field
-// in `declared.features`, the transport reads the FOLDED block and never a provider id. There is no `vllm`
+// `openai-compat` wire (§8.1b). A provider row ships its servers' defaults, a connection overrides a server field
+// in `declared.server` and a route field on that route's entry, the transport reads the FOLDED block and never a
+// provider id. There is no `vllm`
 // dialect: vLLM is a row whose `features` say `prefill: continue-final-message`, `strictJson: default-on`,
 // a sleep/wake path pair and a rerank path.
 //

@@ -15,6 +15,7 @@
 
 import type { AnthropicLanguageModelOptions, AnthropicSystemMessageProviderOptions } from "@ai-sdk/anthropic";
 import type { JSONObject, LanguageModelV4CallOptions, SharedV4Headers, SharedV4ProviderOptions } from "@ai-sdk/provider";
+import type { RequestIds } from "@orb/contracts/chat";
 import type { GenerationCapability, ResolvedWarning, ResponseCache } from "@orb/contracts/inference";
 import { acceptsTurnScopedSystem } from "@orb/contracts/inference";
 import type { IntentEffortLevel } from "@orb/contracts/preset";
@@ -41,6 +42,7 @@ import { turnAbortSignal } from "../http/idle-timeout.ts";
 import { createLiveEvents } from "../http/live-events.ts";
 import { providerLogger } from "../http/provider-log.ts";
 import { rateLimitCanaryEvent, rateLimitFromHeaders } from "../http/rate-limit-headers.ts";
+import { requestIdsFromHeaders } from "../http/request-ids.ts";
 import { cachePolicyContextOf, responseCacheOf, responseReplaySupportedFor } from "../http/response-cache.ts";
 import { runWithPreCommitRetry } from "../http/retry.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
@@ -313,7 +315,11 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
   let firstDeltaAt: number | undefined;
   // A box, not a `let`: the value is assigned inside the stream callback, and TypeScript narrows a `let` read
   // after an `await` to its initializer (a property read is re-widened across the call).
-  const response: { rateLimit: RateLimitSnapshot | null; responseCache: ResponseCache | undefined } = { rateLimit: null, responseCache: undefined };
+  const response: { rateLimit: RateLimitSnapshot | null; requestIds: RequestIds | null; responseCache: ResponseCache | undefined } = {
+    rateLimit: null,
+    requestIds: null,
+    responseCache: undefined,
+  };
   const secrets = resolvedScrubSet(connection);
   const cachePlan = explicitCachePlan(composed.cache);
   const automaticCache = automaticCachePlan(composed.cache);
@@ -376,6 +382,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
         },
         onResponse: (headers) => {
           response.rateLimit = rateLimitFromHeaders(headers, deps.now());
+          response.requestIds = requestIdsFromHeaders(headers);
           response.responseCache = composed.cache.replay.supported ? responseCacheOf(headers, secrets) : undefined;
           live.onResponse();
         },
@@ -412,6 +419,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
   const folded = toChatResult(drain, {
     model: connection.model,
     providerId: connection.providerId,
+    wire: connection.wire,
     providerMetadataKey: PROVIDER_OPTIONS_KEY.anthropic,
     generation,
     maxOutputTokens: knobs.maxOutputTokens,
@@ -424,6 +432,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
     generationId: drain.responseId ?? null,
     appliedEffort: appliedEffortOf(options),
     rateLimit: response.rateLimit,
+    requestIds: response.requestIds,
     responseCache: response.responseCache,
     warnings,
     ...(iterated === null

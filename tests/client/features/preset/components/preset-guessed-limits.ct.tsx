@@ -703,7 +703,18 @@ async function vllmConnection(caller: Caller, antislop: boolean): Promise<Genera
     baseUrl: `${VLLM_ORIGIN}/v1`,
     model: "witness-model",
     label: "Witness vLLM",
-    declared: { kind: "generation", features: { detectServer: false, ...(antislop ? { antislop: true } : {}) } },
+    declared: {
+      kind: "generation",
+      server: { detectServer: false },
+      ...(antislop
+        ? {
+            routes: [
+              { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { antislop: true } },
+              { route: { wire: "openai-compat", api: null, path: null }, features: { antislop: true } },
+            ],
+          }
+        : {}),
+    },
   });
   await caller.connection.setBinding({ task: "chat", connectionId: connection.id });
   const resolved = await caller.connection.resolveChatCapability();

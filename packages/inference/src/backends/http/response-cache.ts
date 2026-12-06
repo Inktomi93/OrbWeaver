@@ -1,6 +1,6 @@
 // Request controls override configured cache headers without changing unrelated headers.
 
-import type { CachePolicy, CachePolicyContext, Dialect, GenerationCapability, ResponseCache, Task } from "@orb/contracts/inference";
+import type { CachePolicy, CachePolicyContext, GenerationCapability, ResponseCache, Task } from "@orb/contracts/inference";
 import { PROMPT_CACHE_RETENTIONS, responseCacheSchema } from "@orb/contracts/inference";
 import type { ResponseCacheControl } from "@orb/contracts/preset";
 import { RESPONSE_CACHE_TTL_BOUNDS } from "@orb/contracts/preset";
@@ -47,12 +47,6 @@ function configuredTtl(value: string | null): number | undefined {
     return;
   }
   return Math.min(RESPONSE_CACHE_TTL_BOUNDS.max, Math.max(RESPONSE_CACHE_TTL_BOUNDS.min, Number.parseInt(value, 10)));
-}
-
-/** The compatible transport's effective dialect, shared by factory, execution and readback projection. The
- *  resolved route states it: a row may speak several protocols, and each openai-compat route names its package. */
-export function effectiveDialectOf(connection: Pick<Resolved, "dialect">): Dialect {
-  return connection.dialect;
 }
 
 /** Whether the route answers the response-replay headers ({@link responseCacheOf}) and takes their controls: the

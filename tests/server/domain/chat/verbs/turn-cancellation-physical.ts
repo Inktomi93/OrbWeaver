@@ -228,7 +228,7 @@ async function cancellationRoom(): Promise<CancellationRoom> {
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: true }, sampling: { logitBias: true } },
-      features: { detectServer: false },
+      server: { detectServer: false },
     },
   });
   const manifest = pluginManifestSchema.parse({
@@ -275,7 +275,11 @@ async function cancellationRoom(): Promise<CancellationRoom> {
         declared: {
           kind: "generation",
           generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: true }, sampling: { logitBias: true } },
-          features: { detectServer: false, tokenizeApi: "vllm" },
+          server: { detectServer: false },
+          routes: [
+            { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { tokenizeApi: "vllm" } },
+            { route: { wire: "openai-compat", api: null, path: null }, features: { tokenizeApi: "vllm" } },
+          ],
         },
       });
       await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });

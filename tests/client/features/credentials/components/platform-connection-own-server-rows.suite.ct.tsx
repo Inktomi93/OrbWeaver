@@ -4,6 +4,7 @@
 // engine: Enter on Override moves focus into the editor, Esc leaves it, and a switch keeps focus while its write is pending.
 
 import { factRowId } from "@orb/client/lib";
+import { declaredRouteOf } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { actionGroupGeometry } from "@orb/testkit/browser/spec";
 import { holdServed, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
@@ -12,6 +13,9 @@ import { createServerHarness } from "@orb/testkit/node/composed";
 import { CONNECTION_EDITOR_TIER_TITLES, factOverrideName, factYourValueName } from "#client/features/credentials/lib/credentials-names.ts";
 import { ANTISLOP_NEEDS, SAMPLER_ENVELOPE_NEEDS } from "#client/lib/endpoint-feature-leaves.ts";
 import type { ConnectionActionGroupsStory } from "./_connection-action-groups-stories.tsx";
+
+/** The route a vLLM connection resolves on, where the editor states a route fact. */
+const VLLM_CHAT_ROUTE = { wire: "openai-compat", api: "chat-completions", path: null } as const;
 
 const STORY = "tests/client/features/credentials/components/_connection-action-groups-stories/ConnectionActionGroupsStory";
 const READS = [
@@ -123,11 +127,15 @@ test("Enter on Override moves focus into the editor, Esc leaves it, and a switch
   await hold.requested;
   await expect(antislop).toBeFocused();
   hold.release();
-  await expect.poll(async () => (await caller.connection.get({ connectionId: vllm.id })).declared?.features?.antislop).toBe(true);
+  await expect
+    .poll(async () => declaredRouteOf((await caller.connection.get({ connectionId: vllm.id })).declared, VLLM_CHAT_ROUTE)?.features?.antislop)
+    .toBe(true);
   await expect(antislop).toBeChecked();
   await expect(antislop).toBeFocused();
   await page.keyboard.press("Space");
-  await expect.poll(async () => (await caller.connection.get({ connectionId: vllm.id })).declared?.features?.antislop).toBeUndefined();
+  await expect
+    .poll(async () => declaredRouteOf((await caller.connection.get({ connectionId: vllm.id })).declared, VLLM_CHAT_ROUTE)?.features?.antislop)
+    .toBeUndefined();
   await expect(antislop).not.toBeChecked();
   await expect(antislop).toBeFocused();
 });

@@ -46,7 +46,7 @@ async function openEditor(
     baseUrl: "http://127.0.0.1:8000/v1",
     model: "own-header-model",
     label: LABEL,
-    declared: { kind: "generation", features: { detectServer: false } },
+    declared: { kind: "generation", server: { detectServer: false } },
   });
   await routeTrpc(page, { ...createShellAmbientReads(corpus, root.ownerId), ...serveCorpusProcedures(caller, READS) });
   await seedShellState(page, { activeSection: "config", panelOverrides: { config: { list: "docked", context: "docked" } } });

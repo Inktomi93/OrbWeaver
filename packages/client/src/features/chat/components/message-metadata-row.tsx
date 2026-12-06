@@ -13,7 +13,14 @@ import { Fragment } from "react";
 import { cacheTokensLabel, markEstimate, timeLib } from "#lib";
 import { durationLabel, genDurationLabel } from "../lib/gen-duration.ts";
 import { costLabel, messageNumberLabel, modalitySplitLabel, readerStoppedReply } from "../lib/message-readout.ts";
-import { MESSAGE_RESPONSE_ID_COPY_SUBJECT, MESSAGE_RESPONSE_ID_FIELD_NAME, messageResponseIdLabel } from "../lib/message-readout-names.ts";
+import {
+  MESSAGE_REQUEST_ID_COPY_SUBJECT,
+  MESSAGE_REQUEST_ID_FIELD_NAME,
+  MESSAGE_RESPONSE_ID_COPY_SUBJECT,
+  MESSAGE_RESPONSE_ID_FIELD_NAME,
+  messageRequestIdLabel,
+  messageResponseIdLabel,
+} from "../lib/message-readout-names.ts";
 import { MESSAGE_STOPPED_MARK, messageRateLimitLabel } from "../lib/transcript-copy.ts";
 
 export type MessageMetadataVisibility = Pick<
@@ -98,6 +105,26 @@ function responseIdDatum(message: MessageView): readonly ReactElement[] {
   ];
 }
 
+/** The request ids the provider's response headers named, beside the response id and under the same toggle. A server that
+ *  sends the same id under two listed headers shows it once. */
+function requestIdData(message: MessageView): readonly ReactElement[] {
+  const ids = new Set(Object.values(message.requestIds ?? {}));
+  return [...ids].map((requestId) => (
+    <CopyButton
+      key={`request-id-${requestId}`}
+      fieldName={MESSAGE_REQUEST_ID_FIELD_NAME}
+      iconOnly={true}
+      layout="inline"
+      quiet={true}
+      text={requestId}
+      what={MESSAGE_REQUEST_ID_COPY_SUBJECT}
+      variant="ghost"
+    >
+      {metadatum("message-metadata-request-id", messageRequestIdLabel(requestId))}
+    </CopyButton>
+  ));
+}
+
 /** Essential provenance like the cap receipt: a reply that drew a provider rate-limit warning says so, with the reset
  *  moment when the provider reported one, so a throttled connection explains itself where it happened. */
 function rateLimitDatum(message: MessageView): readonly ReactElement[] {
@@ -172,6 +199,7 @@ export function MessageMetadataRow({ message, visibility, numberSeated = false }
   items.push(...numberDatum(message, visibility.showMessageId && !numberSeated));
   if (visibility.showMessageId) {
     items.push(...responseIdDatum(message));
+    items.push(...requestIdData(message));
   }
   const genLabel = visibility.showGenerationTimer ? genDurationLabel(message.genStartedAt, message.genFinishedAt) : null;
   if (genLabel !== null) {

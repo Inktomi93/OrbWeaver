@@ -212,7 +212,7 @@ async function readCommittedView(ctx: EngineContext, messageId: MessageId): Prom
  * (the import), which is why `owner_stats.reasoning_ms` was pure archaeology: every turn this app generated
  * itself counted 0ms.
  *
- * THE SECOND KEY is the per-provider sidecar the runtime narrowed (`TurnEconomics.providerMetadata`). Its
+ * THE SECOND KEY is the per-wire sidecar the runtime narrowed (`TurnEconomics.providerMetadata`). Its
  * two halves had both been built and neither was connected: the backends accumulated the vendor bag and the
  * closed union sat in contracts with no importer, so the ephemeral cache-creation split, the warm-spare
  * receipt and OpenRouter's upstream charge were collected once per turn and dropped. This is the join.
@@ -422,7 +422,7 @@ function variantPayloadOf(
     content: result.content,
     reasoning: result.reasoning,
     // The measured reasoning window (the live producer the three stats readers were missing) and the
-    // runtime's per-provider sidecar (§5.3c), in ONE parsed blob.
+    // runtime's per-wire sidecar (§5.3c), in ONE parsed blob.
     metadata: liveVariantMetadata(result),
     ...economicsCommon(e),
     contextWindow: e?.contextWindow ?? null,
@@ -445,6 +445,7 @@ function variantPayloadOf(
     stopReason: e?.stopReason ?? null,
     terminalReason: e?.terminalReason ?? null,
     generationId: e?.generationId ?? null,
+    requestIds: e?.requestIds ?? null,
     // The EFFECTIVE settings the request ran under (the preset's params, custom stops joined) — the same
     // value the pipeline handed the wire, recorded as-is.
     params: result.request.intent,

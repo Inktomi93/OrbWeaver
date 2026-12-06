@@ -77,7 +77,7 @@ async function presetOverProxy(host: Caller, window: number | null): Promise<voi
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,
     label: "Proxy",
-    declared: { kind: "generation", features: { detectServer: false }, ...(window === null ? {} : { generation: { context: { window } } }) },
+    declared: { kind: "generation", server: { detectServer: false }, ...(window === null ? {} : { generation: { context: { window } } }) },
   });
   await host.connection.setBinding({ task: "chat", connectionId: connection.id });
   const { defaultPresetId } = (await host.settings.getUserSettings()).config.seeds;

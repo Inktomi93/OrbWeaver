@@ -238,7 +238,7 @@ test("a drafted connection names its provider, server and key need, and Apply ad
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,
     label: CONNECTION_LABEL,
-    declared: { kind: "generation", features: { detectServer: false } },
+    declared: { kind: "generation", server: { detectServer: false } },
   };
   using replies = finiteReplies("den-chat-connection", draftingTurn("draft_connection", { draft: JSON.stringify(draft) }));
   await using root = await buddyCorpusHarness(() => replies.take());

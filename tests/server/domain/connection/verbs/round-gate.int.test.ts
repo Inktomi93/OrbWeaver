@@ -99,7 +99,7 @@ async function arrayConnection(root: ServerTestHarness): Promise<Awaited<ReturnT
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: false } },
-      features: { detectServer: false },
+      server: { detectServer: false },
     },
   });
   const { resolved } = await root.app.runtime.resolve({

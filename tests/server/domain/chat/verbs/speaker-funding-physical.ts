@@ -213,7 +213,7 @@ export async function saveSpeakerConnection(
         ? declaredCapabilitySchema.parse({
             kind: "rerank",
             rerank: { maxInputTokens: B_RERANK_WINDOW_TOKENS, input: ["text"], instructionAware: false },
-            features: { detectServer: false, rerankPath: "/rerank" },
+            server: { detectServer: false, rerankPath: "/rerank" },
           })
         : {
             kind: "generation",
@@ -223,7 +223,11 @@ export async function saveSpeakerConnection(
               output: { structured: [...structured] },
               tools: null,
             },
-            features: { detectServer: false, structuredMode: "guided-decoding", ...options.features },
+            server: { detectServer: false },
+            routes: [
+              { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { structuredMode: "guided-decoding", ...options.features } },
+              { route: { wire: "openai-compat", api: null, path: null }, features: { structuredMode: "guided-decoding", ...options.features } },
+            ],
           },
   });
   await h.root.services.connection.setBinding({ principal, task, connectionId: connection.id });

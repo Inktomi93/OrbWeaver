@@ -86,7 +86,7 @@ test("boot's stale-space catch-up sends nothing to a disabled owner's encoder an
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_ALTERNATE_EMBED_MODEL,
     allowBackground: true,
-    declared: { kind: "embedding", embedding: { dims: CORPUS_EMBEDDING_VECTOR.length }, features: { detectServer: false } },
+    declared: { kind: "embedding", embedding: { dims: CORPUS_EMBEDDING_VECTOR.length }, server: { detectServer: false } },
   });
   await root.services.connection.setBinding({ principal: owner, task: "embed", connectionId: encoder.id });
   await root.services.character.create({
@@ -111,7 +111,7 @@ test("boot's stale-space catch-up sends nothing to a disabled owner's encoder an
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,
     allowBackground: true,
-    declared: { kind: "generation", generation: { context: { window: 32_000 } }, features: { detectServer: false } },
+    declared: { kind: "generation", generation: { context: { window: 32_000 } }, server: { detectServer: false } },
   });
   await root.settleBackground();
   spentSince();

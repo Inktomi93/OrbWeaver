@@ -125,7 +125,7 @@ async function withHttpRoom(
     declared: {
       kind: "generation",
       generation,
-      features: { detectServer: false },
+      server: { detectServer: false },
     },
   });
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });

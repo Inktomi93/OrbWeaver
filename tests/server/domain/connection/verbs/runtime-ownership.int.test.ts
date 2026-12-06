@@ -13,7 +13,7 @@ test("connection admission and use-for-everything retain canonical API and fundi
     credentialId: null,
     baseUrl: "http://127.0.0.1:9999/v1",
     model: "owned-model",
-    declared: { kind: "generation", features: { detectServer: false }, generation: makeGenerationCapability() },
+    declared: { kind: "generation", server: { detectServer: false }, generation: makeGenerationCapability() },
   } as const;
   await expect(services.connection.create({ ...fields, api: "agent-sdk" })).rejects.toMatchObject({ code: CONNECTION_OP_CODES.apiIncoherent });
   const row = await services.connection.create(fields);
@@ -35,7 +35,7 @@ test("diagnostics resolve embedding rows under their canonical kind task", async
     baseUrl: "http://127.0.0.1:9999/v1",
     model: "owned-encoder",
     allowBackground: true,
-    declared: { kind: "embedding", embedding: { dims: 3 }, features: { detectServer: false } },
+    declared: { kind: "embedding", embedding: { dims: 3 }, server: { detectServer: false } },
   });
   expect(await root.services.connection.probe({ signal: new AbortController().signal, principal, connectionId: row.id })).toMatchObject({ status: "ok" });
 });

@@ -51,6 +51,7 @@ async function costOf(
     model: testModelId("vendor/priced-model"),
     providerId: testProviderId("openrouter"),
     providerMetadataKey: "openrouter",
+    wire: "openai-compat",
     generation: makeGenerationCapability(),
     maxOutputTokens: 1024,
     startedAt: 0,
@@ -61,6 +62,7 @@ async function costOf(
     generationId: null,
     appliedEffort: null,
     rateLimit: null,
+    requestIds: null,
     warnings: [],
   };
   const { usage: charged } = toChatResult(drained, context);

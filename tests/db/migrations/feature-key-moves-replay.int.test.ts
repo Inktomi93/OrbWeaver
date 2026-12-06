@@ -3,11 +3,12 @@
 // is a route of its own. Each level's parse strips a key it does not know, so a row the migration missed would read back
 // without its value and no error; each case reads an old-shaped row back through the production parse after the chain
 // runs. Catalog snapshots in the old price spelling are deleted, since their parse would read every model unpriced.
-// Red: before the migration lands, every old key reads back absent.
+// Red: before the migration lands, every old key reads back absent. The chain runs on past this migration, so each
+// connection case reads the route entry the later route-scoped move puts the connection's api features in.
 // @subject packages/db/src/migrations/0051_feature-key-moves.sql
 
 import type { DeclaredCapability, ProviderDef } from "@orb/contracts/inference";
-import { declaredCapabilitySchema, providerIdSchema, storedProviderDefSchema } from "@orb/contracts/inference";
+import { declaredCapabilitySchema, declaredRouteOf, providerIdSchema, storedProviderDefSchema } from "@orb/contracts/inference";
 import type { Db } from "@orb/db";
 import { createDb, providerRows, runMigrations, settings, userConnections } from "@orb/db";
 import type { IdSource, UserConnectionId, UserCredentialId } from "@orb/kit/ids";
@@ -43,6 +44,11 @@ async function declaredOf(db: Db, id: UserConnectionId): Promise<DeclaredCapabil
   return declaredCapabilitySchema.parse(present(row?.declared));
 }
 
+/** The features a connection states for the custom row's chat api. */
+async function chatFeaturesOf(db: Db, id: UserConnectionId): Promise<object | undefined> {
+  return declaredRouteOf(await declaredOf(db, id), { wire: CHAT_ROUTE.wire, api: "chat-completions", path: null })?.features;
+}
+
 /** An admin provider row stored as an older build wrote it. */
 async function seedAdminRow(db: Db, row: { readonly features?: object; readonly routes: readonly object[] }): Promise<void> {
   await db.run(
@@ -75,15 +81,12 @@ test("a connection's declared sampler-order and phrase-ban spellings read back u
     features: { samplerOrder: "llama-cpp", bannedStrings: "logit-bias-ban", detectServer: false },
   });
   // The control: the stored spelling is what the parse drops.
-  expect((await declaredOf(chain.db, id)).features).toStrictEqual({ detectServer: false });
+  expect(await chatFeaturesOf(chain.db, id)).toBeUndefined();
 
   await runMigrations(chain.db, SHIPPED_MIGRATIONS);
 
-  expect((await declaredOf(chain.db, id)).features).toStrictEqual({
-    samplerOrderSpelling: "llama-cpp",
-    bannedStringsSpelling: "logit-bias-ban",
-    detectServer: false,
-  });
+  expect(await chatFeaturesOf(chain.db, id)).toStrictEqual({ samplerOrderSpelling: "llama-cpp", bannedStringsSpelling: "logit-bias-ban" });
+  expect((await declaredOf(chain.db, id)).server).toStrictEqual({ detectServer: false });
 });
 
 test("a connection's declared beta chat path goes, and its base states the beta-gated fields it cannot carry", async () => {
@@ -100,10 +103,10 @@ test("a connection's declared beta chat path goes, and its base states the beta-
 
   await runMigrations(chain.db, SHIPPED_MIGRATIONS);
 
-  expect((await declaredOf(chain.db, prefixed)).features).toStrictEqual({ prefill: "uncarried", strictJson: "never" });
-  expect((await declaredOf(chain.db, pathOnly)).features).toStrictEqual({ prefill: "continue-final-message", strictJson: "never" });
+  expect(await chatFeaturesOf(chain.db, prefixed)).toStrictEqual({ prefill: "uncarried", strictJson: "never" });
+  expect(await chatFeaturesOf(chain.db, pathOnly)).toStrictEqual({ prefill: "continue-final-message", strictJson: "never" });
   // The control: a declaration that named no beta path keeps every fact it stated.
-  expect((await declaredOf(chain.db, untouched)).features).toStrictEqual({ prefill: "prefix-flag" });
+  expect(await chatFeaturesOf(chain.db, untouched)).toStrictEqual({ prefill: "prefix-flag" });
 });
 
 test("an admin route's beta chat path becomes a second chat route on that path, right after the base route", async () => {

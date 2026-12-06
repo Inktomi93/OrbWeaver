@@ -567,3 +567,11 @@ test("own-server samplers ride the /responses body inside the envelope the vLLM 
   expect(sent.body["vllm_xargs"]).toEqual({ ["min_p"]: 0.05, ["top_a"]: 0.2, ["close_thinking"]: true });
   expect(sent.body).not.toHaveProperty("min_p");
 });
+
+test("a Responses turn keeps the request id its response header named, and no header outside the closed list", async () => {
+  const sse = RAW_REASONING_FRAMES.map((frame) => `event: ${frame.type}\ndata: ${JSON.stringify(frame)}\n\n`).join("");
+  const headers = { "content-type": "text/event-stream", "x-request-id": "req_resp_1", "x-amzn-trace-id": "Root=1-trace" };
+  const { turn } = await send({ declaredFeatures: {} }, { fetch: () => Promise.resolve(new Response(sse, { status: 200, headers })) });
+  expect(turn.reply).toBe("391");
+  expect(turn.requestIds).toEqual({ "x-request-id": "req_resp_1" });
+});

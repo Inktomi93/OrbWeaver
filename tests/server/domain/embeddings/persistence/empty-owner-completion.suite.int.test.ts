@@ -220,7 +220,7 @@ for (const change of ["start", "handoff", "binding-target", "user-config", "app-
           baseUrl: CORPUS_PROVIDER_ENDPOINT,
           model: CORPUS_EMBED_MODEL,
           allowBackground: true,
-          declared: { kind: "embedding", embedding: { dims: CORPUS_EMBEDDING_VECTOR.length, maxInputTokens: 8192 }, features: { detectServer: false } },
+          declared: { kind: "embedding", embedding: { dims: CORPUS_EMBEDDING_VECTOR.length, maxInputTokens: 8192 }, server: { detectServer: false } },
         });
         await root.services.connection.setBinding({ principal: owner.principal, task: "embed", connectionId: replacement.id });
         await root.settleBackground();

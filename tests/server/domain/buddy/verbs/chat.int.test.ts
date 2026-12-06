@@ -102,7 +102,7 @@ test("a chat turn that names bash is answered unknown by the registry and touche
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: false } },
-      features: { detectServer: false },
+      server: { detectServer: false },
     },
   });
   await caller.connection.setBinding({ task: BUDDY_TASK, connectionId: connection.id });
@@ -148,7 +148,7 @@ async function bindWindow(root: ServerTestHarness, principal: Principal, window:
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window }, tools: { parallel: false } },
-      features: { detectServer: false },
+      server: { detectServer: false },
     },
   });
   await (await root.internalCallerFor(principal.userId)).connection.setBinding({ task: BUDDY_TASK, connectionId: row.id });
@@ -286,7 +286,7 @@ test("a chat turn on Google keeps its call's thought signature and the next roun
         tools: { parallel: false },
         reasoning: { replay: "signed" },
       },
-      features: { detectServer: false },
+      server: { detectServer: false },
     },
   });
   await caller.connection.setBinding({ task: BUDDY_TASK, connectionId: connection.id });
@@ -359,7 +359,7 @@ test("a chat turn on OpenRouter keeps the details a call carried and the next ro
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: true }, reasoning: { replay: "signed" } },
-      features: { detectServer: false },
+      server: { detectServer: false },
     },
   });
   await caller.connection.setBinding({ task: BUDDY_TASK, connectionId: connection.id });

@@ -142,7 +142,11 @@ async function reasoningRoom(windows: readonly number[]): Promise<
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 }, reasoning: { mode: "adaptive", enabled: true } },
-      features: { detectServer: false, reasoningKeys: ["reasoning_content"] },
+      server: { detectServer: false },
+      routes: [
+        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { reasoningKeys: ["reasoning_content"] } },
+        { route: { wire: "openai-compat", api: null, path: null }, features: { reasoningKeys: ["reasoning_content"] } },
+      ],
     },
   });
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });
@@ -220,7 +224,17 @@ test("new-slot + swipe + continue + reviewed impersonate commit: no drift vs rec
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 } },
-      features: { detectServer: false, pricing: { inputPerMTok: 1, outputPerMTok: 2, cacheReadPerMTok: 0.1, cacheWritePerMTok: 0.5 } },
+      server: { detectServer: false },
+      routes: [
+        {
+          route: { wire: "openai-compat", api: "chat-completions", path: null },
+          features: { pricing: { inputPerMTok: 1, outputPerMTok: 2, cacheReadPerMTok: 0.1, cacheWritePerMTok: 0.5 } },
+        },
+        {
+          route: { wire: "openai-compat", api: null, path: null },
+          features: { pricing: { inputPerMTok: 1, outputPerMTok: 2, cacheReadPerMTok: 0.1, cacheWritePerMTok: 0.5 } },
+        },
+      ],
     },
   });
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });
@@ -447,8 +461,15 @@ test("native SDK provenance persists beside the actual reasoning window in one p
   const sidecar = parseVariantMetadata(nativeVariant?.metadata);
   expect(sidecar).toMatchObject({
     [VARIANT_METADATA_REASONING_MS_KEY]: 400,
-    providerMetadata: { provider: "claude-sub", warmSpareClaimed: true, sdkSessionId: rows[0]?.sdkSessionId, cacheCreation1hTokens: SDK_STATS_CACHE_1H },
+    providerMetadata: {
+      wire: "agent-sdk",
+      warmSpareClaimed: true,
+      sdkSessionId: rows[0]?.sdkSessionId,
+      cacheCreation1hTokens: SDK_STATS_CACHE_1H,
+      // The result frame's usage, whole: what no typed field reads.
+      raw: { usage: { ["output_tokens"]: expect.any(Number) } },
+    },
   });
   const arm = sidecar.providerMetadata;
-  expect(arm !== undefined && arm.provider === "claude-sub" && arm.warmSpareClaimed).toBe(true);
+  expect(arm !== undefined && arm.wire === "agent-sdk" && arm.warmSpareClaimed).toBe(true);
 });
