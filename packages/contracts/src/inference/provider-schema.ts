@@ -300,6 +300,20 @@ function documentOf(row: FlatInput | RoutedInput): z.input<typeof providerDefDoc
 /** The one provider-row parse: either authored spelling in, the canonical routed row out. */
 export const providerDefSchema = providerDefInputSchema.transform(documentOf).pipe(providerDefDocumentSchema);
 
+/** {@link providerDefSchema} for a row a new upload authors: each feature block is strict, so a key this build does not
+ *  know (an old spelling) is refused with its path instead of dropped. The stored-row read stays on the strip-mode
+ *  schema, because a row an older release stored may carry a key this one retired. */
+export const authoredProviderDefSchema = z
+  .union([
+    providerDefRoutedInputSchema.extend({
+      features: serverFeaturesSchema.strict().optional(),
+      routes: z.array(providerRouteInputSchema.extend({ features: apiFeaturesSchema.strict().optional() })).min(1),
+    }),
+    providerDefFlatInputSchema.extend({ features: endpointFeaturesSchema.strict().optional() }),
+  ])
+  .transform(documentOf)
+  .pipe(providerDefDocumentSchema);
+
 const RETIRED: ReadonlySet<string> = new Set<string>(RETIRED_TASKS);
 
 function withoutRetiredServes(value: unknown): unknown {
