@@ -1,6 +1,7 @@
 // Native Google uses the composed plan (`plan/compose.ts`), the shared prompt, stream reducer and pre-commit retry
 // boundary.
 
+import type { RequestIds } from "@orb/contracts/chat";
 import type { ResolvedWarning } from "@orb/contracts/inference";
 import type { ChatResult, GoogleBackendDeps, GoogleChatRequest, RateLimitSnapshot } from "#contract";
 import { generationOf, generationReadOf, ProviderError } from "#contract";
@@ -18,6 +19,7 @@ import { turnAbortSignal } from "../http/idle-timeout.ts";
 import { createLiveEvents } from "../http/live-events.ts";
 import { providerLogger } from "../http/provider-log.ts";
 import { rateLimitFromHeaders } from "../http/rate-limit-headers.ts";
+import { requestIdsFromHeaders } from "../http/request-ids.ts";
 import { cachePolicyContextOf } from "../http/response-cache.ts";
 import { runWithPreCommitRetry } from "../http/retry.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
@@ -86,7 +88,7 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
   const startedAt = deps.now();
   let firstDeltaAt: number | undefined;
   const nativeIdentity: { servedModel: string | null } = { servedModel: null };
-  const response: { rateLimit: RateLimitSnapshot | null } = { rateLimit: null };
+  const response: { rateLimit: RateLimitSnapshot | null; requestIds: RequestIds | null } = { rateLimit: null, requestIds: null };
   // A pre-commit retry redials, so each attempt reads into its own book and the last one is the turn's.
   const attempt = { book: witnessBook() };
   const options = googleOptions(req, composed, generation, warnings);
@@ -124,6 +126,7 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
         }).chat(googleModelId(connection.model));
         const result = await model.doStream({ ...options, includeRawChunks: true, prompt: plan.prompt, abortSignal: idle.signal });
         response.rateLimit = rateLimitFromHeaders(result.response?.headers, deps.now());
+        response.requestIds = requestIdsFromHeaders(result.response?.headers);
         live.onResponse();
         return await drainStream(result.stream, {
           label,
@@ -177,6 +180,7 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
   const folded = toChatResult(refusal === null ? drain : filteredFinish(drain), {
     model: connection.model,
     providerId: connection.providerId,
+    wire: connection.wire,
     providerMetadataKey: PROVIDER_OPTIONS_KEY.google,
     generation,
     maxOutputTokens: knobs.maxOutputTokens,
@@ -188,6 +192,7 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
     generationId: drain.responseId ?? null,
     appliedEffort,
     rateLimit: response.rateLimit,
+    requestIds: response.requestIds,
     warnings,
     tokenUsage: googleTokenUsageOf(drain.usage?.raw),
     servedModel: nativeIdentity.servedModel,

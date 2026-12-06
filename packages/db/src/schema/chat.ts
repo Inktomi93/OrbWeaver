@@ -52,6 +52,7 @@ import type {
   HandoffOffer,
   MacroFreezeRecord,
   MessageAssetOrigin,
+  RequestIds,
   StandaloneVariableDelta,
   TokenProvenance,
   ToolCallRecord,
@@ -560,6 +561,9 @@ export const messageVariants = sqliteTable(
     // support handle a request is traced by). §5.3c class 4: declared-OPAQUE provenance, never compared, switched on or joined.
     // Null where the wire reports none (agent-sdk / a user-authored row). Never an orbweaver identity.
     generationId: nulFreeText("generation_id").$type<ProviderGenerationId>(),
+    // The request ids the response headers named, keyed by header (`REQUEST_ID_HEADERS`, @orb/contracts/chat). The same
+    // declared-opaque provenance as `generation_id`; null where the response named none. Read through `requestIdsSchema`.
+    requestIds: text("request_ids", { mode: "json" }).$type<RequestIds>(),
     // ── Continue-undo state (preContinue* + lastContinuation* + reasoning twins — Tier-1-DB.md §chat). ──
     preContinueContent: nulFreeText("pre_continue_content"),
     preContinueReasoning: nulFreeText("pre_continue_reasoning"),
@@ -567,7 +571,7 @@ export const messageVariants = sqliteTable(
     lastContinuationReasoning: nulFreeText("last_continuation_reasoning"),
     // The generation sidecar (§5.3c class 3): a PARSED JSON sidecar, never an open bag. `VariantMetadata`
     // (@orb/contracts/chat) is the closed shape both sides import — the measured reasoning window under
-    // `VARIANT_METADATA_REASONING_MS_KEY`, the per-provider `providerMetadata` union, the sources the turn
+    // `VARIANT_METADATA_REASONING_MS_KEY`, the per-wire `providerMetadata` union, the sources the turn
     // cited under `sources`, and the ST import's declared-opaque `importResidue`. Every read goes through
     // `parseVariantMetadata` (the `$type` states the contract; the parse proves it). Closing this type makes
     // the stats rollups' `json_extract(metadata, '$.reasoning_duration')` read a declared key.

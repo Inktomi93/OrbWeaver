@@ -461,8 +461,15 @@ test("native SDK provenance persists beside the actual reasoning window in one p
   const sidecar = parseVariantMetadata(nativeVariant?.metadata);
   expect(sidecar).toMatchObject({
     [VARIANT_METADATA_REASONING_MS_KEY]: 400,
-    providerMetadata: { provider: "claude-sub", warmSpareClaimed: true, sdkSessionId: rows[0]?.sdkSessionId, cacheCreation1hTokens: SDK_STATS_CACHE_1H },
+    providerMetadata: {
+      wire: "agent-sdk",
+      warmSpareClaimed: true,
+      sdkSessionId: rows[0]?.sdkSessionId,
+      cacheCreation1hTokens: SDK_STATS_CACHE_1H,
+      // The result frame's usage, whole: what no typed field reads.
+      raw: { usage: { ["output_tokens"]: expect.any(Number) } },
+    },
   });
   const arm = sidecar.providerMetadata;
-  expect(arm !== undefined && arm.provider === "claude-sub" && arm.warmSpareClaimed).toBe(true);
+  expect(arm !== undefined && arm.wire === "agent-sdk" && arm.warmSpareClaimed).toBe(true);
 });

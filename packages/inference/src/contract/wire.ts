@@ -46,7 +46,7 @@ export type NormalizeImageBytes = (bytes: Uint8Array) => Promise<NormalizedImage
  *  seam. Compose binds `imageAdapter.transform(bytes, { format: 'png' })`. */
 export type ImageToPng = (bytes: Uint8Array) => Promise<Uint8Array>;
 
-/** The typed facts the agent-sdk runner accumulates for the `claude-sub` arm. An interface rather than a bag
+/** The typed facts the agent-sdk runner accumulates for the `agent-sdk` arm. An interface rather than a bag
  *  because this producer has no SDK object to parse — the frames were already read field by field. */
 export interface AgentSdkTurnFacts {
   readonly cacheCreation5mTokens: number | null;
@@ -60,6 +60,8 @@ export interface AgentSdkTurnFacts {
   readonly outputCapReached: boolean;
   /** The runtime's context-usage probe answer, or null when it answered nothing. */
   readonly contextFill: ReportedContextFill | null;
+  /** The result frame's usage as the runtime sent it, kept whole in the arm's `raw`; null before a result frame. */
+  readonly resultUsage: object | null;
 }
 
 export interface AnthropicCacheDirective {
