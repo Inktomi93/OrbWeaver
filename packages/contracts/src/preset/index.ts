@@ -25,7 +25,7 @@ import { MESSAGE_ROLES } from "@orb/kit/message-role";
 import type { RegexPass, RegexTarget } from "@orb/kit/regex";
 import { stableStringify } from "@orb/kit/stable-stringify";
 import { z } from "zod";
-import type { EffortLevel, GenerationCapability } from "#inference";
+import type { EffortLevel, GenerationCapability, ResolveChatCapabilityParams } from "#inference";
 import { capabilityTargetSchema, EFFORT_LEVELS, REASONING_DISPLAY_MODES, samplerOrderSchema, userRoleHandlingSchema, VERBOSITY_LEVELS } from "#inference";
 import type { ProseOverrides, ProseSlotId } from "#prose-slot";
 import { hasProseToken, proseOverridesSchema, proseOverridesViewSchema } from "#prose-slot";
@@ -43,13 +43,16 @@ import { PRESET_SCHEMA_KIND } from "../portability/envelope.ts";
 import type { RegexScriptCard, StRegexScriptFields } from "../regex/schemas.ts";
 import type { VersionedParseFailure } from "../versioned-config/index.ts";
 import { versionedParseFailureSchema } from "../versioned-config/index.ts";
+import type { PresetCarriage } from "./carriage.ts";
+import { presetCarriageSchema } from "./carriage.ts";
 import type { PresetControlField, RolePresetField } from "./controls.ts";
 import { controlApplies, PRESET_CONTROLS, ROLE_PRESET_FIELDS } from "./controls.ts";
 import { PRESET_COMPACTION_SLOT_ID, PRESET_PROSE_SLOTS } from "./prose.ts";
 import { responseCacheSettingsSchema } from "./response-cache.ts";
 
+export * from "./carriage.ts";
 export type { CapabilityKnob } from "./controls.ts";
-export { statesKnob } from "./controls.ts";
+export { carrierOf, isSamplerControl, statesKnob } from "./controls.ts";
 export {
   PRESET_FORMAT_SLOT_IDS,
   PRESET_GREETING_TRANSFORM_PROSE_SLOTS,
@@ -724,23 +727,31 @@ export const userIntentSchema = z.strictObject({
 });
 export type UserIntent = z.infer<typeof userIntentSchema>;
 
-// A generation runs only on the controls its model takes (D68). The editor hides every other control and the
-// preset keeps its value, so `statedIntent` removes the value where a generation forms its params, and no reader
-// downstream ever sees it: no body field, no clamp, no warning, no recorded param.
+/** What a preset's controls can do on the caller's own connection for a role or a connection id: each compose axis on
+ *  the addressed route and every model control carried or refused across the offered routes, from `params` as the
+ *  preset stores them. The same owner rule as `ResolveChatCapabilityOp`; it sits here because it reads the preset's
+ *  own intent shape. */
+export type ResolvePresetCarriageOp<Signal> = (
+  params: ResolveChatCapabilityParams & { readonly signal: Signal; readonly params: UserIntent },
+) => Promise<PresetCarriage>;
+
+// A generation runs only on the controls its model takes (D68). The editor hides every control no offered route's model
+// takes and the preset keeps its value, so `statedOnRoutes` removes the value where a generation forms its params, and
+// no reader downstream ever sees it: no body field, no clamp, no warning, no recorded param.
 
 // The Reasoning switch stores its off as `effort: "none"`; every other effort value is the level select.
 const EFFORT_OFF = "none";
 
 // Every key of `source` must be a registry field: an intent field with no `PRESET_CONTROLS` entry is typed `never`
-// here, so `statedIntent` fails `tsc` until the field is registered.
+// here, so `statedOnRoutes` fails `tsc` until the field is registered.
 function statedFields<T extends object>(
   source: T & Readonly<Record<Exclude<keyof T, PresetControlField>, never>>,
-  capability: GenerationCapability,
+  capabilities: readonly GenerationCapability[],
 ): Partial<T> {
   const kept: Partial<T> = {};
   // `Object.keys` is typed `string[]`; the keys of `source` are exactly its control fields (the `stripUndefined` posture).
   for (const key of Object.keys(source) as (keyof T & PresetControlField)[]) {
-    if (controlApplies(capability, key)) {
+    if (capabilities.some((capability) => controlApplies(capability, key))) {
       kept[key] = source[key];
     }
   }
@@ -750,13 +761,20 @@ function statedFields<T extends object>(
 /** The params a generation on `capability` runs with: `intent` minus every value whose control the model does not
  *  take. The stored preset is untouched, so a model that takes the control uses the value again. */
 export function statedIntent(intent: UserIntent, capability: GenerationCapability): UserIntent {
+  return statedOnRoutes(intent, [capability]);
+}
+
+/** The params a turn on a connection runs with, given each offered route's model: `intent` minus every value no route's
+ *  model takes. A value some route takes rides the turn, so the selector can send it to that route, and the route it is
+ *  sent on drops what its own model does not take, with that drop's warning. */
+export function statedOnRoutes(intent: UserIntent, capabilities: readonly [GenerationCapability, ...GenerationCapability[]]): UserIntent {
   const { effort, advanced, ...rest } = intent;
-  const stated: UserIntent = statedFields(rest, capability);
+  const stated: UserIntent = statedFields(rest, capabilities);
   const effortStated = effort === EFFORT_OFF ? PRESET_CONTROLS.effort.off : PRESET_CONTROLS.effort.states;
-  const statedAdvanced = advanced === undefined ? undefined : statedFields(advanced, capability);
+  const statedAdvanced = advanced === undefined ? undefined : statedFields(advanced, capabilities);
   return {
     ...stated,
-    ...(effort !== undefined && effortStated(capability) ? { effort } : {}),
+    ...(effort !== undefined && capabilities.some(effortStated) ? { effort } : {}),
     ...(statedAdvanced === undefined || Object.keys(statedAdvanced).length === 0 ? {} : { advanced: statedAdvanced }),
   };
 }
@@ -4310,7 +4328,7 @@ export interface PresetUsageView {
 //  asked for that the capability moved is a clamp, and the deck says so. `serverDefault` is the value a server
 //  advertised for a knob the preset leaves unset (`GenerationCapability.samplingDefaults`): never sent, the
 //  server runs it.
-const EFFECTIVE_PROVENANCES = ["explicit", "quality", "modelDefault", "clamped", "floor", "serverDefault"] as const;
+export const EFFECTIVE_PROVENANCES = ["explicit", "quality", "modelDefault", "clamped", "floor", "serverDefault"] as const;
 export type EffectiveProvenance = (typeof EFFECTIVE_PROVENANCES)[number];
 
 /** The SCALAR generation knobs the funnel resolves — the KnobRow surface, in deck order. Deliberately NOT
@@ -4364,6 +4382,10 @@ export interface EffectivePreset {
   readonly knobs: Partial<Record<EffectiveKnob, EffectiveKnobReading>>;
   /** What the QUALITY dial feeds, per the dial's own table — `null` with no dial set. */
   readonly qualityMapping: QualityMapping | null;
+  /** Each axis and every model control on the connection, as the turn's own planners answer them. */
+  readonly carriage: PresetCarriage;
+  /** The request's max output covers the model's thinking as well as its reply on the addressed route. */
+  readonly outputCoversThinking: boolean;
 }
 
 export const presetSummarySchema = z.strictObject({
@@ -4400,6 +4422,8 @@ export const effectivePresetSchema: z.ZodType<EffectivePreset> = z.strictObject(
   model: brandedId("ModelId"),
   knobs: z.partialRecord(z.enum(EFFECTIVE_KNOBS), effectiveKnobReadingSchema),
   qualityMapping: qualityMappingSchema.nullable(),
+  carriage: presetCarriageSchema,
+  outputCoversThinking: z.boolean(),
 });
 
 export const presetIdInputSchema = z.strictObject({ id: typeIdSchema(ID_PREFIX.preset) });

@@ -23,9 +23,9 @@ import {
   CONNECTION_LABEL_SEPARATOR,
   CONNECTION_OP_CODES,
   isPluginProviderId,
-  primaryRoute,
   providerDefSchema,
-  splitEndpointFeatures,
+  routeAnswers,
+  sameRouteMatch,
 } from "@orb/contracts/inference";
 import { DomainOperationError } from "@orb/kit/errors";
 import { showsLookalikeOf } from "@orb/kit/handle-key";
@@ -62,34 +62,57 @@ async function requireView(ctx: ConnectionContext, id: ProviderId): Promise<Admi
   return view;
 }
 
-// A `null` in the patch clears that optional field; an absent key keeps the row's value. The admin editor
-// still edits ONE route (the server's first) plus the row's server-level block, so a flat `features` patch is
-// split by level and lands on the row and that route; every other route is preserved untouched. The result is
-// parsed by the caller, because a changed `apis`/`serves` must still fit the route's wire.
+type RoutePatch = NonNullable<AdminProviderPatch["routes"]>[number];
+
+// One route with its edit applied; its wire, dialect and path stay as stored (D17).
+function patchedRoute(route: ProviderRoute, edit: RoutePatch): ProviderRoute {
+  const serves = patchedOptional(edit.serves, route.serves);
+  const features = patchedOptional(edit.features, route.features);
+  const { serves: _serves, features: _features, ...endpoint } = route;
+  return {
+    ...endpoint,
+    ...(edit.apis === undefined ? {} : { apis: edit.apis }),
+    ...(serves === undefined ? {} : { serves }),
+    ...(features === undefined ? {} : { features }),
+  };
+}
+
+// A `null` in the patch clears that optional field; an absent key keeps the row's value. Each route edit lands on the
+// stored route it matches by identity, never by position, and an edit whose route the row no longer holds is refused;
+// a route no edit names is kept untouched. The result is parsed by the caller, because a changed `apis`/`serves` must
+// still fit the route's wire.
 function patched(row: ProviderDef, patch: AdminProviderPatch): ProviderDefInput {
-  const first = primaryRoute(row);
-  const rest = row.routes.slice(1);
+  const edits = patch.routes ?? [];
+  // Two edits of one route would leave one of them unapplied with no word, so the patch names each route once.
+  const repeated = edits.find((edit, at) => edits.slice(0, at).some((earlier) => sameRouteMatch(earlier.match, edit.match)));
+  if (repeated !== undefined) {
+    throw new DomainOperationError(
+      CONNECTION_OP_CODES.providerRowInvalid,
+      `The edit names the ${repeated.match.wire} route at ${repeated.match.path ?? "its base URL"} more than once.`,
+    );
+  }
+  const missing = edits.find((edit) => !row.routes.some((route) => routeAnswers(route, edit.match)));
+  if (missing !== undefined) {
+    throw new DomainOperationError(
+      CONNECTION_OP_CODES.providerRouteMissing,
+      `"${row.id}" has no ${missing.match.wire} route at ${missing.match.path ?? "its base URL"} serving ${missing.match.apis.join(", ") || "no api"}: it changed after it was read.`,
+    );
+  }
+  const routes = row.routes.map((route) => {
+    const edit = edits.find((candidate) => routeAnswers(route, candidate.match));
+    return edit === undefined ? route : patchedRoute(route, edit);
+  });
   const { docsUrl: rowDocsUrl, features: rowFeatures, routes: _routes, ...fixed } = row;
   const docsUrl = patchedOptional(patch.docsUrl, rowDocsUrl);
-  const split = patch.features === undefined ? undefined : splitEndpointFeatures(patch.features ?? undefined);
-  const rowFeaturesNext = split === undefined ? rowFeatures : split.server;
-  const routeFeaturesNext = split === undefined ? first.features : split.api;
-  const serves = patchedOptional(patch.serves, first.serves);
-  const { serves: _firstServes, features: _firstFeatures, ...firstFixed } = first;
-  const route: ProviderRoute = {
-    ...firstFixed,
-    ...(patch.apis === undefined ? {} : { apis: patch.apis }),
-    ...(serves === undefined ? {} : { serves }),
-    ...(routeFeaturesNext === undefined ? {} : { features: routeFeaturesNext }),
-  };
+  const features = patchedOptional(patch.features, rowFeatures);
   return {
     ...fixed,
     label: patch.label ?? row.label,
     catalog: patch.catalog ?? row.catalog,
     metered: patch.metered ?? row.metered,
-    ...(rowFeaturesNext === undefined ? {} : { features: rowFeaturesNext }),
+    ...(features === undefined ? {} : { features }),
     ...(docsUrl === undefined ? {} : { docsUrl }),
-    routes: [route, ...rest],
+    routes,
   };
 }
 
@@ -177,7 +200,7 @@ function createUpdate(ctx: ConnectionContext): ConnectionService["updateAdminPro
   return async ({ principal, providerId, patch }): Promise<AdminProviderView> => {
     const admin = ctx.requireAdmin(principal);
     // The patch's features are already the features parse's output, so their declared paths are minted (the
-    // `DeclaredPath` brand) and the split's level parses accept them; only the whole row below can still fail.
+    // `DeclaredPath` brand); only the whole row below can still fail.
     const next = patched(requireAdminRow(ctx, providerId), patch);
     requireSeparatorFreeLabel(next.label);
     const parsed = providerDefSchema.safeParse(next);

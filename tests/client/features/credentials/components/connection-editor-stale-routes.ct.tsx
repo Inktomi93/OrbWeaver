@@ -4,7 +4,7 @@
 // carried is `tests/server/domain/connection/verbs/declared-routes.int.test.ts`.
 
 import type { DeclaredRoute } from "@orb/contracts/inference";
-import { describeDeclaredRoute } from "@orb/contracts/inference";
+import { adminRouteMatchOf, describeDeclaredRoute, primaryRoute, providerDefSchema } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -55,7 +55,11 @@ test("a statement for a route the server stopped offering is named, rides other 
     label: LABEL,
     declared: { kind: "generation", server: { detectServer: false }, routes: [CHAT_ENTRY, RESPONSES_ENTRY] },
   });
-  await root.services.connection.updateAdminProvider({ principal, providerId: box.id, patch: { apis: ["chat-completions"] } });
+  await root.services.connection.updateAdminProvider({
+    principal,
+    providerId: box.id,
+    patch: { routes: [{ match: adminRouteMatchOf(primaryRoute(providerDefSchema.parse(box))), apis: ["chat-completions"] }] },
+  });
   await routeTrpc(page, serveCorpusProcedures(caller, READS));
   await mount<typeof ConnectionActionGroupsStory>(STORY, { width: 390, appearance: appearanceSettingsSchema.parse({}) });
   await openAdvanced(page);

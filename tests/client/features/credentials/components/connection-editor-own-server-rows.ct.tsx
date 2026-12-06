@@ -1,7 +1,8 @@
 // @subject packages/client/src/features/credentials/components/connection-fact-rows.tsx
 // The connection editor's own-server rows and the fact editor around them: the sampler envelope and antislop proxy are
-// switches that write the connection's declared quirks and say what the server needs, the envelope is offered only to a
-// server the row speaks as vLLM, a typed value that is no number is refused where it is typed and kept, a connection with no
+// switches that write the connection's declared quirks and say what the server needs, the envelope is offered wherever the
+// server says a route of the connection spells the sampler body (any own server's chat route, a custom one included) and
+// nowhere else, a typed value that is no number is refused where it is typed and kept, a connection with no
 // vector space is never held for a rebuild confirm, and Esc leaves the open editor. The own-server heading is a named group
 // holding exactly the features a paid row never sends, set apart from the row above it, its switches described by what
 // they need; the antislop row's pointer moves focus to the phrase form row; an unset choice opens with nothing chosen;
@@ -72,6 +73,7 @@ const SWITCH_ROWS = [
   { row: ANTISLOP_ROW, needs: ANTISLOP_NEEDS },
 ] as const;
 // Each control's accessible name opens with the verb its production grammar spells; the fact's own name follows.
+const CUSTOM_LABEL = "Custom box";
 const namePrefix = (spelled: string): RegExp => new RegExp(`^${RegExp.escape(spelled.trim())}`, "u");
 const nameSuffix = (spelled: string): RegExp => new RegExp(`${RegExp.escape(spelled.trim())}$`, "u");
 
@@ -176,20 +178,45 @@ test("a route fact is written to the route the editor names, and the other route
   await expect(antislop).not.toBeChecked();
 });
 
-test("the envelope is offered only to a server that speaks vLLM, and the antislop proxy to any own server", async ({ mount, page }) => {
+test("a custom server's chat route is offered the envelope, which a server with the same logits processors can use", async ({ mount, page }) => {
   await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 17) });
   const caller = await root.internalCallerFor(root.ownerId);
-  await seed(caller);
+  await caller.connection.create({
+    providerId: "custom-openai",
+    credentialId: null,
+    baseUrl: "http://127.0.0.1:8080/v1",
+    model: "own-model",
+    label: CUSTOM_LABEL,
+    declared: { server: { detectServer: false } },
+  });
   await routeTrpc(page, serveCorpusProcedures(caller, READS));
   await mount<typeof ConnectionActionGroupsStory>(STORY, { width: 390, appearance: appearanceSettingsSchema.parse({}) });
-  await openAdvanced(page, OLLAMA_LABEL);
+  await openAdvanced(page, CUSTOM_LABEL);
+  await expect(rowAt(page, ENVELOPE_ROW).getByRole("switch")).toBeVisible();
+  await expect(rowAt(page, ANTISLOP_ROW).getByRole("switch")).toBeVisible();
+});
+
+test("an own server pinned to a protocol whose body carries no sampler envelope is not offered it, and keeps the antislop proxy", async ({ mount, page }) => {
+  await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 17) });
+  const caller = await root.internalCallerFor(root.ownerId);
+  await caller.connection.create({
+    providerId: "vllm",
+    credentialId: null,
+    baseUrl: "http://127.0.0.1:8000/v1",
+    model: "own-model",
+    label: VLLM_LABEL,
+    api: "responses",
+  });
+  await routeTrpc(page, serveCorpusProcedures(caller, READS));
+  await mount<typeof ConnectionActionGroupsStory>(STORY, { width: 390, appearance: appearanceSettingsSchema.parse({}) });
+  await openAdvanced(page, VLLM_LABEL);
   // The positive control: the same list does offer the antislop proxy, so an absent envelope is a decision and not an empty list.
   await expect(rowAt(page, ANTISLOP_ROW).getByRole("switch")).toBeVisible();
   await expect(rowAt(page, ENVELOPE_ROW)).toHaveCount(0);
 });
 
-// The envelope belongs to the server the row speaks as. A declared tokenize endpoint says which endpoint answers, so it
-// neither hides the row from a vLLM nor offers it to a server that is not one.
+// A declared tokenize endpoint says which endpoint answers counts; it neither hides the envelope from a chat route nor
+// decides it.
 test("a vLLM row keeps the envelope when its tokenize endpoint is declared otherwise", async ({ mount, page }) => {
   await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 17) });
   const caller = await root.internalCallerFor(root.ownerId);
@@ -213,7 +240,7 @@ test("a vLLM row keeps the envelope when its tokenize endpoint is declared other
   await expect(rowAt(page, ENVELOPE_ROW).getByRole("switch")).toBeVisible();
 });
 
-test("a llama.cpp row is not offered the envelope because it declares vLLM's tokenize endpoint", async ({ mount, page }) => {
+test("a llama.cpp row is offered the envelope on its chat route whatever tokenize endpoint it declares", async ({ mount, page }) => {
   await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 17) });
   const caller = await root.internalCallerFor(root.ownerId);
   await caller.connection.create({
@@ -232,9 +259,8 @@ test("a llama.cpp row is not offered the envelope because it declares vLLM's tok
   await routeTrpc(page, serveCorpusProcedures(caller, READS));
   await mount<typeof ConnectionActionGroupsStory>(STORY, { width: 390, appearance: appearanceSettingsSchema.parse({}) });
   await openAdvanced(page, LLAMA_CPP_LABEL);
-  // The positive control: the antislop switch is offered on the same list, so an absent envelope is a decision and not an empty list.
   await expect(rowAt(page, ANTISLOP_ROW).getByRole("switch")).toBeVisible();
-  await expect(rowAt(page, ENVELOPE_ROW)).toHaveCount(0);
+  await expect(rowAt(page, ENVELOPE_ROW).getByRole("switch")).toBeVisible();
 });
 
 test("a typed value that is no number is refused where it is typed and kept, and a connection with no embedding role is never held for a rebuild confirm", async ({

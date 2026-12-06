@@ -1,12 +1,20 @@
 // The typed API surface: PresetContext (the DI bundle) and PresetService. preset is a leaf user-scoped CRUD
-// feature and gates by `ownerId === userId` — no injected guard. Its ONE cross-feature port is the chat-role
-// CAPABILITY read (`resolveEffective`): the type is declared here, the runtime op is wired at the composition
+// feature and gates by `ownerId === userId` — no injected guard. Its cross-feature ports are the chat-role
+// CAPABILITY read and the preset CARRIAGE read (`resolveEffective`): the type is declared here, the runtime op is wired at the composition
 // root, so preset never imports `connection` (the sideways-import ban, Constitution.md §2).
 
 import type { ResolveVisibleRoomsOp } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
 import type { ResolveChatCapabilityOp } from "@orb/contracts/inference";
-import type { EffectivePreset, PresetDetail, PresetFilePreview, PresetImportOutcome, PresetSummary, PresetUsageView } from "@orb/contracts/preset";
+import type {
+  EffectivePreset,
+  PresetDetail,
+  PresetFilePreview,
+  PresetImportOutcome,
+  PresetSummary,
+  PresetUsageView,
+  ResolvePresetCarriageOp,
+} from "@orb/contracts/preset";
 import type { ExportPresetScripts, ImportPresetScripts, ListPresetScriptKeys, PlanPresetScripts, RemoveUnattachedScripts } from "@orb/contracts/regex";
 import type { LoadUserSettings } from "@orb/contracts/settings";
 import type { EmitUserEvent } from "@orb/contracts/user-bus";
@@ -59,6 +67,8 @@ export interface PresetContext {
   /** The caller's OWN chat-role capability — the SAME read the editor's params panel already consumes, so the
    *  effective projection and the capability card can never disagree about the model. */
   readonly resolveChatCapability: ResolveChatCapabilityOp<AbortSignal>;
+  /** What the preset's controls can do on that same connection, every offered route asked. */
+  readonly resolvePresetCarriage: ResolvePresetCarriageOp<AbortSignal>;
   /** The caller's backward bindings for one preset — the CONTEXT panel's "used by" block. */
   readonly resolvePresetUsage: ResolvePresetUsageOp;
   /** The regex domain's preset script lift, the one the profile folder's import uses, for a SillyTavern preset's

@@ -3,12 +3,12 @@
 // each get their own spelling, and a channel the api's body has no field for refuses the turn by name. Each case pins
 // the spelling a backend emits verbatim.
 // @subject packages/inference/src/plan/reasoning.ts
-import type { ChatApi, GenerationCapability, ReasoningChannel, WarningCode } from "@orb/contracts/inference";
+import type { ChatApi, GenerationCapability, ReasoningChannel, ReasoningTrait, WarningCode } from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
 import type { CarryReasoning, UserIntent } from "@orb/contracts/preset";
 import { generationReadOf, resolveChat } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
-import type { ReasoningOption, ReasoningTrait } from "#inference/contract/compose.ts";
+import type { ReasoningOption } from "#inference/contract/compose.ts";
 import { planReasoning } from "#inference/plan/reasoning.ts";
 import { createRuntimeRoot } from "../roles/runtime.fixtures.ts";
 import type { PlanRoute } from "./plan.fixtures.ts";

@@ -106,7 +106,7 @@ export const SYSTEM_ROW_PLACEMENT: Readonly<Record<RoleHandling, SystemRowPlacem
 
 // An inclusive numeric range — the ONE place a knob's bounds live; the client reads them for slider
 //  min/max and never re-hardcodes them.
-const rangeSchema = z.object({ min: z.number(), max: z.number() }).strip();
+export const rangeSchema = z.object({ min: z.number(), max: z.number() }).strip();
 export type Range = z.infer<typeof rangeSchema>;
 
 /** THE HOME of the NUMERIC sampling knobs: each is a preset field (`UserIntent`), a capability `Range`, a

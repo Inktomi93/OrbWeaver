@@ -1,4 +1,4 @@
-// The admin provider dialog edits a row's server quirks through the schema's own fields: a quirk set in the dialog is
+// The admin provider dialog edits a row's server quirks and its route's protocol quirks through the schema's own fields: a quirk set in the dialog is
 // stored by the admin update verb and seeds the dialog again, and a declared path that names a host is refused on its own
 // field before the row changes. The model-info API is offered by the plain name of the server that answers it.
 // @subject packages/client/src/features/user-admin/components/admin-provider-dialog.tsx
@@ -14,6 +14,7 @@ import { FEATURE_LEAVES } from "#client/features/user-admin/lib/admin-provider-f
 import {
   ADMIN_EDIT_PROVIDER_NAME,
   ADMIN_PROVIDER_QUIRKS_NAME,
+  ADMIN_PROVIDER_ROUTE_QUIRKS_NAME,
   adminProviderActionsName,
   adminProviderSubmitLabel,
 } from "#client/features/user-admin/lib/user-admin-names.ts";
@@ -45,8 +46,14 @@ async function openEdit(page: Page): Promise<Locator> {
   await page.getByRole("button", { name: adminProviderActionsName(SEEDED.label), exact: true }).click();
   await page.getByRole("menuitem", { name: ADMIN_EDIT_PROVIDER_NAME, exact: true }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("button", { name: ADMIN_PROVIDER_QUIRKS_NAME, exact: true }).click();
+  await openQuirks(dialog);
   return dialog;
+}
+
+/** Opens the server's quirk panel and the single route's protocol panel, where the api-level quirks sit. */
+async function openQuirks(dialog: Locator): Promise<void> {
+  await dialog.getByRole("button", { name: ADMIN_PROVIDER_QUIRKS_NAME, exact: true }).click();
+  await dialog.getByRole("button", { name: ADMIN_PROVIDER_ROUTE_QUIRKS_NAME, exact: true }).click();
 }
 
 const save = (dialog: Locator): Locator => dialog.getByRole("button", { name: adminProviderSubmitLabel("edit", false), exact: true });
@@ -86,7 +93,7 @@ test("a quirk set in the dialog is stored by the update verb and seeds the dialo
   await page.getByRole("button", { name: adminProviderActionsName(SEEDED.label), exact: true }).click();
   await page.getByRole("menuitem", { name: ADMIN_EDIT_PROVIDER_NAME, exact: true }).click();
   const reopened = page.getByRole("dialog");
-  await reopened.getByRole("button", { name: ADMIN_PROVIDER_QUIRKS_NAME, exact: true }).click();
+  await openQuirks(reopened);
   await expect(rerankField(reopened)).toHaveValue(RERANK_PATH);
   await expect(prefillField(reopened)).toHaveText(PREFILL);
 });

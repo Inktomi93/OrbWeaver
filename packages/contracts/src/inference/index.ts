@@ -9,6 +9,7 @@ export * from "./build-step.ts";
 export * from "./cache-policy.ts";
 export * from "./capability/index.ts";
 export * from "./catalog.ts";
+export * from "./compose-axes.ts";
 export * from "./connection.ts";
 export * from "./connection-draft.ts";
 export * from "./connection-ref.ts";

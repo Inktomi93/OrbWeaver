@@ -5,7 +5,7 @@
 // it came from before anything is sent.
 
 import type { EndpointFeatures } from "@orb/contracts/inference";
-import { endpointFeaturesSchema } from "@orb/contracts/inference";
+import { endpointFeaturesSchema, serverFeaturesSchema } from "@orb/contracts/inference";
 import type { KeyChain } from "@orb/kit/objects";
 import { valueAt, withValueAt } from "@orb/kit/objects";
 import type { SelectOption } from "@orb/ui/select";
@@ -55,6 +55,12 @@ function leafOf(quirk: QuirkLeaf): FeatureLeaf {
 }
 
 export const FEATURE_LEAVES: readonly FeatureLeaf[] = Object.values(ENDPOINT_FEATURE_LEAVES_BY_FIELD).flat().map(leafOf);
+
+/** The quirks of the server as a whole, which the row holds once. */
+export const SERVER_FEATURE_LEAVES: readonly FeatureLeaf[] = FEATURE_LEAVES.filter((leaf) => Object.hasOwn(serverFeaturesSchema.shape, leaf.keys[0]));
+
+/** The quirks of one route's protocol, which each route holds for itself. */
+export const ROUTE_FEATURE_LEAVES: readonly FeatureLeaf[] = FEATURE_LEAVES.filter((leaf) => !SERVER_FEATURE_LEAVES.includes(leaf));
 
 /** The options a closed-choice leaf offers: unset first, then each value. A boolean offers yes and no in the schema's own spelling. */
 export function featureChoiceItems(control: Extract<FeatureControl, { readonly kind: "enum" | "boolean" | "switch" }>): readonly SelectOption[] {

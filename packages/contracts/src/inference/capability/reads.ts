@@ -13,13 +13,20 @@ import { z } from "zod";
 import type { Modality } from "../modalities.ts";
 import type { StructuredShape } from "../structured-shape.ts";
 import type { CapabilityRequirement } from "../tasks.ts";
-import type { Wire } from "../wires.ts";
-import { WIRE_ADDS_THINKING_BUDGET } from "../wires.ts";
 import type { Capability } from "./capability.ts";
 import type { EmbeddingCapability } from "./embedding.ts";
 import type { CapabilityWithFacts, FactSource, GenerationLeaves, LeafAttempt, LeafFact } from "./facts.ts";
 import { generationLeavesOf, isGuessed, leafAt, SOURCE_ROLES, winnerOf } from "./facts.ts";
-import type { EstimableTurn, GenerationCapability, ReasoningOffMode, ReasoningReplayMode, RoleHandling, SamplerStage, UserRoleHandling } from "./generation.ts";
+import type {
+  EstimableTurn,
+  GenerationCapability,
+  ReasoningOffMode,
+  ReasoningReplayMode,
+  RoleHandling,
+  SamplerStage,
+  TurnsCapability,
+  UserRoleHandling,
+} from "./generation.ts";
 import {
   CACHE_MIN_FLOOR,
   REASONING_OFF_DEFAULT,
@@ -106,12 +113,13 @@ export function windowSourceOf(read: GenerationRead): FactSource | null {
   return winnerOf(leafAt(read.leaves, WINDOW_KEYS))?.source ?? null;
 }
 
-/** Does a request's max output cover the model's thinking as well as its reply on this wire? False on a model that
- *  cannot reason, and where the SDK adds a thinking budget beside the reply's cap ({@link WIRE_ADDS_THINKING_BUDGET}),
- *  which only a budget-mode model on such a wire sends (an adaptive or effort-mode model's cap covers both). */
-export function maxOutputCoversThinking(capability: GenerationCapability, wire: Wire): boolean {
+/** Does a request's max output cover the model's thinking as well as its reply on this route? False on a model that
+ *  cannot reason, and where the route's SDK adds a thinking budget beside the reply's cap (the folded
+ *  `thinkingBudgetAddsToCap` feature), which only a budget-mode model on such a route sends (an adaptive or effort-mode
+ *  model's cap covers both). */
+export function maxOutputCoversThinking(capability: GenerationCapability, features: { readonly thinkingBudgetAddsToCap: boolean }): boolean {
   const { enabled, mode } = capability.reasoning;
-  return enabled && !(mode === "budget" && WIRE_ADDS_THINKING_BUDGET[wire]);
+  return enabled && !(mode === "budget" && features.thinkingBudgetAddsToCap);
 }
 
 /** The max output a request is held under, or `undefined` when nothing the model stated holds it. A guessed cap never
@@ -287,8 +295,13 @@ export function acceptsMidConversationSystem(capability: GenerationCapability): 
   return capability.turns?.midConversationSystem === true;
 }
 
+/** The turn cells a model runs under: its own, or {@link TURNS_FLOOR}'s fail-closed cells when nothing describes it. */
+export function turnsOf(capability: GenerationCapability): TurnsCapability {
+  return capability.turns ?? TURNS_FLOOR;
+}
+
 function roleHandlingFloorOf(capability: GenerationCapability): RoleHandling {
-  return capability.turns?.roleHandlingFloor ?? TURNS_FLOOR.roleHandlingFloor;
+  return turnsOf(capability).roleHandlingFloor;
 }
 
 /** Is `level` stricter than `than`? The tuple order of {@link ROLE_HANDLING} is the strictness order. */
@@ -354,12 +367,35 @@ export function embedDimsOf(capability: Capability): number | undefined {
   return capability.kind === "embedding" ? capability.embedding.dims : undefined;
 }
 
-/** The requirement verdict — `{ ok: false, missing }` names each unmet clause in `axis:member` spelling so
- *  the picker can say "captioning needs image input" instead of failing at the wire. Never throws. */
-export type RequirementVerdict = { readonly ok: true } | { readonly ok: false; readonly missing: readonly string[] };
+/** Every clause a requirement verdict can name as unmet, in `axis:member` spelling: a modality the model does not take
+ *  or make, a tool surface, a structured carrier, a model of the wrong kind, or the rerank path a plain-POST wire needs. */
+export const REQUIREMENT_CLAUSES = [
+  "input:text",
+  "input:image",
+  "input:video",
+  "input:audio",
+  "input:file",
+  "input:vector",
+  "output:text",
+  "output:image",
+  "output:video",
+  "output:audio",
+  "output:file",
+  "output:vector",
+  "tools",
+  "structured",
+  "kind:generation",
+  "features.rerankPath",
+] as const satisfies readonly (`${"input" | "output"}:${Modality}` | "tools" | "structured" | "kind:generation" | "features.rerankPath")[];
+export type RequirementClause = (typeof REQUIREMENT_CLAUSES)[number];
+export const requirementClauseSchema = z.enum(REQUIREMENT_CLAUSES) satisfies z.ZodType<RequirementClause>;
+
+/** The requirement verdict — `{ ok: false, missing }` names each unmet clause so the picker can say "captioning needs
+ *  image input" instead of failing at the wire. Never throws. */
+export type RequirementVerdict = { readonly ok: true } | { readonly ok: false; readonly missing: readonly RequirementClause[] };
 export const requirementVerdictSchema = z.discriminatedUnion("ok", [
   z.strictObject({ ok: z.literal(true) }),
-  z.strictObject({ ok: z.literal(false), missing: z.array(z.string()).readonly() }),
+  z.strictObject({ ok: z.literal(false), missing: z.array(requirementClauseSchema).readonly() }),
 ]) satisfies z.ZodType<RequirementVerdict>;
 
 export function requirementMet(capability: Capability, requires: CapabilityRequirement | undefined): RequirementVerdict {
@@ -374,7 +410,7 @@ export function requirementMet(capability: Capability, requires: CapabilityRequi
 // discriminated union inside a switch (every arm reads unreachable) and eslint refuses a third `if` on an
 // already-narrowed remainder (`@typescript-eslint/no-unnecessary-condition`). Exhaustiveness is still compile-time: a fourth kind widens the tail's
 // `capability` and `.rerank` stops existing on it, which is a tsc error at this line.
-function missingClauses(capability: Capability, requires: CapabilityRequirement): readonly string[] {
+function missingClauses(capability: Capability, requires: CapabilityRequirement): readonly RequirementClause[] {
   if (capability.kind === "generation") {
     return missingForGeneration(capability.generation, requires);
   }
@@ -384,8 +420,8 @@ function missingClauses(capability: Capability, requires: CapabilityRequirement)
   return missingForRerank(capability.rerank, requires);
 }
 
-function missingModalities(have: readonly Modality[], want: readonly Modality[] | undefined, side: "input" | "output"): string[] {
-  return (want ?? []).filter((modality) => !have.includes(modality)).map((modality) => `${side}:${modality}`);
+function missingModalities(have: readonly Modality[], want: readonly Modality[] | undefined, side: "input" | "output"): RequirementClause[] {
+  return (want ?? []).filter((modality) => !have.includes(modality)).map((modality): RequirementClause => `${side}:${modality}`);
 }
 
 /** The clauses only a generation model can satisfy; a vector/rerank model asked for one is the wrong KIND. */
@@ -399,7 +435,7 @@ function structuredOffered(stated: readonly StructuredShape[] | undefined, wante
   return stated !== undefined && wanted.some((shape) => stated.includes(shape));
 }
 
-function missingForGeneration(cap: GenerationCapability, requires: CapabilityRequirement): string[] {
+function missingForGeneration(cap: GenerationCapability, requires: CapabilityRequirement): RequirementClause[] {
   const missing = [...missingModalities(cap.input, requires.input, "input"), ...missingModalities(cap.output.modalities, requires.output, "output")];
   if (requires.tools === true && cap.tools === undefined) {
     missing.push("tools");
@@ -410,7 +446,7 @@ function missingForGeneration(cap: GenerationCapability, requires: CapabilityReq
   return missing;
 }
 
-function missingForEmbedding(cap: EmbeddingCapability, requires: CapabilityRequirement): string[] {
+function missingForEmbedding(cap: EmbeddingCapability, requires: CapabilityRequirement): RequirementClause[] {
   const missing = missingModalities(cap.input, requires.input, "input");
   if (wantsGeneration(requires)) {
     missing.push("kind:generation");
@@ -418,7 +454,7 @@ function missingForEmbedding(cap: EmbeddingCapability, requires: CapabilityRequi
   return missing;
 }
 
-function missingForRerank(cap: RerankCapability, requires: CapabilityRequirement): string[] {
+function missingForRerank(cap: RerankCapability, requires: CapabilityRequirement): RequirementClause[] {
   const missing = missingModalities(cap.input, requires.input, "input");
   if (wantsGeneration(requires)) {
     missing.push("kind:generation");

@@ -7,6 +7,7 @@
 
 import {
   ADMIN_PROVIDER_LABEL_MAX_CHARS,
+  adminRouteMatchOf,
   BUILTIN_PROVIDERS,
   CONNECTION_LABEL_SEPARATOR,
   CONNECTION_OP_CODES,
@@ -112,11 +113,15 @@ test("the creating admin is the row's origin, a second admin's edit keeps it, an
   expect(await ownerCaller.connection.adminProviders()).toEqual([edited]);
 
   // An absent key keeps the stored value, a set one replaces it, and `null` clears it back to the schema's absence.
-  const narrowed = await ownerCaller.connection.updateAdminProvider({ providerId: HOSTED.id, patch: { serves: ["chat"] } });
+  const match = adminRouteMatchOf(primaryRoute(HOSTED));
+  const narrowed = await ownerCaller.connection.updateAdminProvider({ providerId: HOSTED.id, patch: { routes: [{ match, serves: ["chat"] }] } });
   expect(narrowed.provider).toMatchObject({ routes: [{ serves: ["chat"] }], docsUrl: "https://docs.acme.test", label: "Acme Cloud" });
   const relabelled = await ownerCaller.connection.updateAdminProvider({ providerId: HOSTED.id, patch: { label: "Acme" } });
   expect(relabelled.provider).toMatchObject({ routes: [{ serves: ["chat"] }], docsUrl: "https://docs.acme.test", label: "Acme" });
-  const cleared = await ownerCaller.connection.updateAdminProvider({ providerId: HOSTED.id, patch: { docsUrl: null, serves: null, label: "Acme Cloud" } });
+  const cleared = await ownerCaller.connection.updateAdminProvider({
+    providerId: HOSTED.id,
+    patch: { docsUrl: null, routes: [{ match, serves: null }], label: "Acme Cloud" },
+  });
   expect(cleared.provider).not.toHaveProperty("docsUrl");
   expect(cleared.provider.routes[0]).not.toHaveProperty("serves");
   expect(primaryRoute(cleared.provider).apis).toEqual(["chat-completions"]);
@@ -132,9 +137,10 @@ test("an edit cannot move the endpoint and must still fit the wire; create refus
 
   // The endpoint fields are not in the patch shape (`tests/contracts/inference/admin-provider.contract.test.ts`); a
   // changed api the wire does not speak is the domain's refusal.
-  await expect(caller.connection.updateAdminProvider({ providerId: HOSTED.id, patch: { apis: ["anthropic-messages"] } })).rejects.toMatchObject(
-    refusal(CONNECTION_OP_CODES.providerRowInvalid),
-  );
+  const match = adminRouteMatchOf(primaryRoute(HOSTED));
+  await expect(
+    caller.connection.updateAdminProvider({ providerId: HOSTED.id, patch: { routes: [{ match, apis: ["anthropic-messages"] }] } }),
+  ).rejects.toMatchObject(refusal(CONNECTION_OP_CODES.providerRowInvalid));
   expect(nonEmpty(await caller.connection.adminProviders())[0].provider).toEqual(HOSTED);
 
   const builtin = nonEmpty([...BUILTIN_PROVIDERS])[0];
@@ -185,17 +191,51 @@ test("an edit's server quirks round-trip through the update verb, no declared pa
   expect(cleared.provider).not.toHaveProperty("features");
 });
 
-test("an edit of a multi-route row changes its first route only and keeps the rest", async () => {
+test("an edit of a multi-route row lands each route's change on the route it names, and refuses a route the row lacks", async () => {
   await using root = await newRoot();
   const caller = await root.internalCallerFor(root.ownerId);
   await caller.connection.createAdminProvider({ provider: ROUTED });
-  const edited = await caller.connection.updateAdminProvider({ providerId: ROUTED.id, patch: { label: "Acme renamed", serves: ["chat"] } });
+  const [chat, messages] = nonEmpty(ROUTED.routes.map(adminRouteMatchOf));
+  if (messages === undefined) {
+    throw new Error("the routed row has two routes");
+  }
+  // The second route is edited by its identity, whatever its place; the first stays exactly as stored.
+  const edited = await caller.connection.updateAdminProvider({
+    providerId: ROUTED.id,
+    patch: { label: "Acme renamed", routes: [{ match: messages, serves: ["chat"] }] },
+  });
   expect(edited.provider.label).toBe("Acme renamed");
-  // The editor's fields land on route 0; the route beyond it is preserved untouched.
-  expect(edited.provider.routes[0]).toMatchObject({ wire: "openai-compat", apis: ["chat-completions"], serves: ["chat"] });
-  expect(edited.provider.routes).toHaveLength(2);
-  expect(edited.provider.routes[1]?.wire).toBe("anthropic-messages");
-  expect(edited.provider.routes[1]?.apis).toEqual(["anthropic-messages"]);
+  expect(edited.provider.routes).toEqual([ROUTED.routes[0], { ...ROUTED.routes[1], serves: ["chat"] }]);
+  // Both routes in one patch, each by its own identity.
+  const both = await caller.connection.updateAdminProvider({
+    providerId: ROUTED.id,
+    patch: {
+      routes: [
+        { match: messages, serves: null },
+        { match: chat, serves: ["summarize"] },
+      ],
+    },
+  });
+  expect(both.provider.routes).toEqual([{ ...ROUTED.routes[0], serves: ["summarize"] }, ROUTED.routes[1]]);
+  // A match the row no longer holds (here: an api set the editor read before another admin changed it) patches nothing.
+  const stale = { ...messages, apis: ["chat-completions" as const] };
+  await expect(caller.connection.updateAdminProvider({ providerId: ROUTED.id, patch: { routes: [{ match: stale, serves: ["chat"] }] } })).rejects.toMatchObject(
+    refusal(CONNECTION_OP_CODES.providerRouteMissing),
+  );
+  expect(nonEmpty(await caller.connection.adminProviders())[0].provider.routes).toEqual(both.provider.routes);
+  // Two edits of one route in one patch are refused whole, so neither lands with the other unapplied.
+  await expect(
+    caller.connection.updateAdminProvider({
+      providerId: ROUTED.id,
+      patch: {
+        routes: [
+          { match: messages, serves: ["chat"] },
+          { match: messages, serves: ["summarize"] },
+        ],
+      },
+    }),
+  ).rejects.toMatchObject(refusal(CONNECTION_OP_CODES.providerRowInvalid));
+  expect(nonEmpty(await caller.connection.adminProviders())[0].provider.routes).toEqual(both.provider.routes);
 });
 
 test("a label carrying the connection label separator is refused on create and on edit, and a clean label is the control", async () => {

@@ -6,7 +6,8 @@ import { PROMPT_CACHE_FORMATS, PROMPT_CACHE_RETENTIONS, PROMPT_CACHE_TTLS, promp
 import type { ResolvedConnectionView } from "./resolved.ts";
 import { routeKeySchema } from "./route-key.ts";
 
-const PREFIX_CACHE_ACTIONS = ["none", "markers", "automatic-request"] as const;
+/** What a turn does with its prompt prefix cache: nothing, markers at chosen positions, or a request-wide key. */
+export const PREFIX_CACHE_ACTIONS = ["none", "markers", "automatic-request"] as const;
 const CACHE_POLICY_PROVENANCES = ["fresh", "request", "preset", "connection", "default"] as const;
 
 /** Secret-free connection input shared by execution and effective editor reads. */

@@ -13,7 +13,7 @@ import { expect, test } from "@orb/testkit/ct-corpus";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { Page, PlaywrightTestArgs } from "@playwright/test";
-import { PRESET_EDITOR_VIEW_LABELS } from "#client/features/preset/lib/preset-names.ts";
+import { PRESET_EDITOR_VIEW_LABELS, PRESET_EFFORT_LABEL } from "#client/features/preset/lib/preset-names.ts";
 import type { PresetActionGroupsStory } from "./_preset-action-groups-stories.tsx";
 
 const STORY = "tests/client/features/preset/components/_preset-action-groups-stories/PresetActionGroupsStory";
@@ -140,12 +140,12 @@ test("an adaptive-reasoning model offers its effort levels and a model that does
   const view = await caller.connection.resolveChatCapability();
   expect(view.capability.kind === "generation" ? view.capability.generation.reasoning.mode : null).toBe("adaptive");
   await openParams(page, mount, preset.id);
-  await expect(page.getByRole("combobox", { name: "Effort", exact: true })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: PRESET_EFFORT_LABEL, exact: true })).toBeVisible();
 
   await bindChat(caller, connections.lacks);
   await openParams(page, mount, preset.id);
   await expect(page.getByRole("textbox", { name: "Temperature value", exact: true })).toBeVisible();
-  await expect(page.getByRole("combobox", { name: "Effort", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("combobox", { name: PRESET_EFFORT_LABEL, exact: true })).toHaveCount(0);
 });
 
 test("a model that takes its own earlier thinking back offers Reasoning carry, and the chosen rung is stored", async ({ mount, page }) => {

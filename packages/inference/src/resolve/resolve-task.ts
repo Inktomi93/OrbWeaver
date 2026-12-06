@@ -364,8 +364,7 @@ function withWireRequirement(base: RequirementVerdict, task: Task, wire: Wire, f
   if (task !== "rerank" || !WIRE_DEFS[wire].rerankNeedsPath || features.rerankPath !== undefined) {
     return base;
   }
-  const missing = [...(base.ok ? [] : base.missing), "features.rerankPath"];
-  return { ok: false, missing };
+  return { ok: false, missing: [...(base.ok ? [] : base.missing), "features.rerankPath"] };
 }
 
 /** The local-light encoder's deployment dtype is execution truth. An omitted declaration inherits that

@@ -3,8 +3,17 @@
 // is what `resolveExplain` returned and every source is an attempt the record holds, so the block never shows a value
 // the resolver did not produce and never names a source it did not record.
 
-import type { CapabilityExplanation, EstimableTurn, GenerationCapability, GenerationLeaves, LeafAttempt, LeafKeys, Task } from "@orb/contracts/inference";
-import { ESTIMABLE_TURNS, isGuessed, leafAt, SAMPLER_KNOBS, SYSTEM_ROW_PLACEMENT, TURNS_FLOOR, taskDef, winnerOf } from "@orb/contracts/inference";
+import type {
+  CapabilityExplanation,
+  EstimableTurn,
+  FactOutcome,
+  GenerationCapability,
+  GenerationLeaves,
+  LeafAttempt,
+  LeafKeys,
+  Task,
+} from "@orb/contracts/inference";
+import { ESTIMABLE_TURNS, isGuessed, leafAt, SAMPLER_KNOBS, SYSTEM_ROW_PLACEMENT, taskDef, turnsOf, winnerOf } from "@orb/contracts/inference";
 import { factRowId, samplerKnobWords, TOKEN_COUNT_WORDS } from "#lib";
 import { NOT_STATED } from "./connection-fact-model.ts";
 import {
@@ -116,7 +125,7 @@ export interface ExplainedLeaf {
 interface WalkedLeaf {
   readonly keys: readonly string[];
   readonly member?: string;
-  readonly outcome: "stated" | "absent";
+  readonly outcome: FactOutcome;
   readonly value?: unknown;
   readonly attempts: readonly LeafAttempt<unknown>[];
 }
@@ -146,6 +155,12 @@ function explainedAttempt(attempt: LeafAttempt<unknown>): ExplainedAttempt {
   };
 }
 
+/** A scalar fact's value line by what the fold came to: the value it stands at, or that nothing stated one. */
+const LEAF_VALUE: Readonly<Record<FactOutcome, (value: unknown) => string>> = {
+  stated: (value) => (value === undefined ? NOT_STATED : walkedValue(value)),
+  absent: () => NOT_STATED,
+};
+
 function explainedLeaf(leaf: WalkedLeaf): ExplainedLeaf {
   const name = factRowId(leaf.keys);
   if (leaf.member !== undefined) {
@@ -159,7 +174,7 @@ function explainedLeaf(leaf: WalkedLeaf): ExplainedLeaf {
   return {
     id: name,
     name,
-    value: leaf.outcome === "stated" && leaf.value !== undefined ? walkedValue(leaf.value) : NOT_STATED,
+    value: LEAF_VALUE[leaf.outcome](leaf.value),
     attempts: leaf.attempts.map(explainedAttempt),
   };
 }
@@ -193,10 +208,9 @@ const TURN_CELL_NAME: Readonly<Record<EstimableTurn, string>> = {
   roleHandlingFloor: "role handling",
 };
 
-/** The turn cells that decide where a delivered row may sit, in the words a person can check against a refusal.
- *  A model nothing describes reads as the fail-closed floor. */
+/** The turn cells that decide where a delivered row may sit, in the words a person can check against a refusal. */
 function turnsLine({ generation, leaves }: GenerationExplained): FactLine {
-  const turns = generation.turns ?? TURNS_FLOOR;
+  const turns = turnsOf(generation);
   const { roleHandlingFloor } = turns;
   const value = [
     `role handling ${roleHandlingFloor} (system rows ${SYSTEM_ROW_PLACEMENT[roleHandlingFloor]})`,
