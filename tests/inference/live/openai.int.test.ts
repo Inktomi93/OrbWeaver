@@ -22,7 +22,7 @@ const KEY_NAMES = PROVIDER_KEY_NAMES_BY_PROVIDER.openai;
 const KEY = KEY_NAMES.map((name) => operatorKey(name, readMainEnv())).find((key) => key !== null) ?? null;
 const NO_KEY_REASON = `no OpenAI key: ${KEY_NAMES.join(" and ")} are set in neither the environment nor the main checkout's env file`;
 // The cheapest chat model the live list carries, in preference order: a non-reasoning nano first, so a few tokens end in text.
-const MODELS = ["gpt-4.1-nano", "gpt-4o-mini", "gpt-5-nano"] as const;
+const MODELS = ["gpt-4o-mini", "gpt-5-nano"] as const;
 const MAX_TOKENS = 16;
 const SERVICE_TIER = "default";
 const LIVE_TIMEOUT_MS = 60_000;

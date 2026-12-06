@@ -39,12 +39,12 @@ const ROUTES: readonly PricedRoute[] = [
     long: { inputPerMTok: 10, outputPerMTok: 45, cacheReadPerMTok: 1 },
   },
   {
-    name: "OpenAI gpt-6-sol, with the 30m cache write",
+    name: "OpenAI gpt-6-sol, with the 30m and 12h cache writes",
     providerId: "openai",
     model: "gpt-6-sol",
     threshold: 272_000,
-    short: { inputPerMTok: 2, outputPerMTok: 10, cacheReadPerMTok: 0.2, cacheWritePerMTok: 2.5 },
-    long: { inputPerMTok: 4, outputPerMTok: 15, cacheReadPerMTok: 0.4, cacheWritePerMTok: 5 },
+    short: { inputPerMTok: 2, outputPerMTok: 10, cacheReadPerMTok: 0.2, cacheWritePerMTok: 2.5, cacheWrite1hPerMTok: 5 },
+    long: { inputPerMTok: 4, outputPerMTok: 15, cacheReadPerMTok: 0.4, cacheWritePerMTok: 5, cacheWrite1hPerMTok: 10 },
   },
   {
     name: "Gemini 3.1 Pro",

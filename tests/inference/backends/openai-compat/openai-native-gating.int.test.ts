@@ -166,7 +166,8 @@ function toolParameters(body: RecordedRequest["body"]): JsonValue {
 }
 
 test("the native route rewrites a tool's schema for OpenAI's grammar and names what it removed", async () => {
-  const { body, warnings } = await chatTurn(OPENAI, "gpt-5.4", { tools: [TOOL] });
+  // Effort none: gpt-5.4's Chat route carries tools only with reasoning off; at any other effort the turn goes to Responses.
+  const { body, warnings } = await chatTurn(OPENAI, "gpt-5.4", { tools: [TOOL], params: { effort: "none" } });
   expect(toolParameters(body)).toEqual(NORMALIZED_SCHEMA);
   const compatibility = warnings.filter((warning) => warning.code === WARNING_CODE.sdkCompatibility).map((warning) => warning.message);
   expect(compatibility).toHaveLength(2);

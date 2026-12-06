@@ -43,7 +43,7 @@ test("supported automatic placement replaces saved manual controls and an unsupp
   const context = cachePolicyContextSchema.parse({
     route: ANTHROPIC_ROUTE,
     upstreamRouting: null,
-    promptSettings: { ...SHIPPED_PROMPT_CACHE, requestAutomatic: true, historyDepth: 4 },
+    promptSettings: { ...SHIPPED_PROMPT_CACHE, requestAutomatic: true, historyDepth: 4, ttl: "1h" },
     responseReplaySupported: false,
     configuredReplay: {},
     configuredRetention: { owned: false, value: null },
@@ -92,7 +92,7 @@ test("manual placement respects the saved depth floor, absent safe depth and fix
   const context = cachePolicyContextSchema.parse({
     route: ANTHROPIC_ROUTE,
     upstreamRouting: null,
-    promptSettings: { ...SHIPPED_PROMPT_CACHE, historyDepth: 5 },
+    promptSettings: { ...SHIPPED_PROMPT_CACHE, historyDepth: 5, ttl: "1h" },
     responseReplaySupported: false,
     configuredReplay: {},
     configuredRetention: { owned: false, value: null },

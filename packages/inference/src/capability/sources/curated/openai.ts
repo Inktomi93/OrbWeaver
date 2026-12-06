@@ -36,8 +36,8 @@ const REALTIME_IDS = "gpt-(realtime|live)([-.]|$)";
 const TRANSCRIBE_IDS = "(whisper-1([-.]|$)|gpt-([-.a-z0-9]*-)?transcribe([-.]|$))";
 const SPEECH_IDS = "(tts-1(-hd)?([-.]|$)|gpt-([-.a-z0-9]*-)?tts([-.]|$))";
 const NO_CHAT_FAMILIES = `${REALTIME_IDS}|${TRANSCRIBE_IDS}|${SPEECH_IDS}`;
-/** The `-pro` ids, which the vendor serves on Responses only. */
-const PRO_IDS = "^(gpt-5(\\.[0-9]+)?|o[13])-pro$";
+/** The ids the vendor serves on Responses only: the `-pro`, codex and healthcare ids. */
+const RESPONSES_ONLY_IDS = "^((gpt-5(\\.[0-9]+)?|o[13])-pro|gpt-5(\\.[0-9]+)?-codex(-max|-mini)?|gpt-[0-9.]+-[a-z]+-healthcare)$";
 /** The probe that read a `-pro`, realtime and transcription id on Chat. */
 const NOT_A_CHAT_MODEL_PROBE =
   "docs/law/openai-api-surface.md probe record (2026-12-06): Chat answers 404 'This is not a chat model and thus not supported in the v1/chat/completions endpoint' for gpt-5.5-pro (req_5b2f2d7801f14ecd89a594c42887a4ba), gpt-realtime-2 and gpt-transcribe";
@@ -322,15 +322,15 @@ export const openaiRows = [
       },
     },
   },
-  // A `-pro` id answers nothing on Chat, so that route never carries a chat turn for it and the row's Responses route
-  // does. Stated as no output on this api, which the task requirement reads.
+  // A Responses-only id answers nothing on Chat, so that route never carries a chat turn for it and the row's Responses
+  // route does. Stated as no output on this api, which the task requirement reads.
   {
-    match: { provider: "openai", wire: "openai-compat", api: "chat-completions", model: PRO_IDS },
+    match: { provider: "openai", wire: "openai-compat", api: "chat-completions", model: RESPONSES_ONLY_IDS },
     generation: { output: { modalities: [] } },
     evidence: {
       tier: "curated",
       dated: "2026-12-06",
-      cite: `https://developers.openai.com/api/docs/models/gpt-5.5-pro: endpoints table 'Chat Completions … Not supported', 'Responses … Supported'; ${NOT_A_CHAT_MODEL_PROBE}`,
+      cite: `https://developers.openai.com/api/docs/models/gpt-5.5-pro: endpoints table 'Chat Completions … Not supported', 'Responses … Supported'; ${NOT_A_CHAT_MODEL_PROBE}; docs/law/model-matrix-openai-2.md probe chat-effort-bogus-gpt-5.3-codex (404 'Use the v1/responses endpoint instead'); https://developers.openai.com/api/docs/changelog: the healthcare models are served on Responses`,
     },
   },
   // The non-reasoning chat ids take OpenAI's own sampler set and nothing else: a Custom endpoint proxying them
@@ -481,12 +481,17 @@ export const openaiRows = [
     },
   },
   {
-    match: { ids: ["gpt-6-sol", "gpt-6-luna", "gpt-6.1-terra"], provider: "openai", wire: "openai-compat", api: "chat-completions" },
+    match: {
+      ids: ["gpt-6-sol", "gpt-6-luna", "gpt-6.1-terra", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-5.5", "gpt-5.4", "gpt-5.4-mini", "gpt-5.4-nano"],
+      provider: "openai",
+      wire: "openai-compat",
+      api: "chat-completions",
+    },
     generation: { tools: { parallel: true, requiresReasoningOff: true } },
     evidence: {
       tier: "curated",
       dated: "2026-12-06",
-      cite: "developers.openai.com/api/docs/models/{gpt-6-sol,gpt-6-luna}: Chat Completions supports function calling only with reasoning_effort set to none; this restriction does not describe OpenRouter's upstream Responses route; gpt-6.1-terra measured 2026-12-06 (docs/law/openai-api-surface.md probe record): a Chat tool turn at effort low answers 400 param reasoning_effort, at none it calls the tool, and on Responses it calls the tool at low",
+      cite: "developers.openai.com/api/docs/models/{gpt-6-sol,gpt-6-luna}: Chat Completions supports function calling only with reasoning_effort set to none; this restriction does not describe OpenRouter's upstream Responses route; gpt-6.1-terra measured 2026-12-06 (docs/law/openai-api-surface.md probe record): a Chat tool turn at effort low answers 400 param reasoning_effort, at none it calls the tool, and on Responses it calls the tool at low; GPT-5.4, 5.4-mini, 5.4-nano, 5.5 and 5.6 measured 2026-12-06 (docs/law/model-matrix-openai-2.md probes chat-tools-low-gpt-5.4-nano, -gpt-5.4-mini, -gpt-5.5, -gpt-5.6-luna and chat-tools-default-gpt-5.6-luna answer 400 param reasoning_effort; resp-tools-low-gpt-5.4-nano calls the tool)",
     },
   },
   {
@@ -499,19 +504,19 @@ export const openaiRows = [
     },
   },
   {
-    match: { model: "^gpt-6(\\.1-sol|\\.2-(astra|sol))$", provider: "openai", wire: "openai-compat", api: "chat-completions" },
+    match: { model: "^gpt-6(-astra|\\.1-sol|\\.2-(astra|sol))$", provider: "openai", wire: "openai-compat", api: "chat-completions" },
     generation: { tools: null },
     evidence: {
       tier: "curated",
       dated: "2026-12-03",
-      cite: "developers.openai.com/api/docs/models/gpt-6.1-sol: use Responses for tool calling; Chat Completions is supported without tool calling; developers.openai.com/api/docs/guides/prompt-guidance?model=gpt-6.2 (read 2026-12-03): 'GPT-6.2 Astra and GPT-6.2 Sol support Chat Completions, but tool calling requires Responses'; developers.openai.com/api/docs/changelog (2026-11-30): 'Tool calling requires the Responses API'",
+      cite: "developers.openai.com/api/docs/models/gpt-6.1-sol: use Responses for tool calling; Chat Completions is supported without tool calling; developers.openai.com/api/docs/guides/prompt-guidance?model=gpt-6.2 (read 2026-12-03): 'GPT-6.2 Astra and GPT-6.2 Sol support Chat Completions, but tool calling requires Responses'; developers.openai.com/api/docs/changelog (2026-11-30): 'Tool calling requires the Responses API'; gpt-6-astra measured 2026-12-06 (docs/law/model-matrix-openai-2.md probes chat-tools-low-gpt-6-astra and chat-tools-none-gpt-6-astra: Chat tools need effort none, and none answers 400 unsupported_value)",
     },
   },
   {
     // The other half of the strike above, and the reason the row offers `/responses`: the same models DO call tools
     // there. No `requiresReasoningOff` — that restriction is Chat Completions', and the whole point of the route is
     // that it carries tools beside the reasoning the model mandates.
-    match: { model: "^gpt-6(\\.1-sol|\\.2-(astra|sol))$", provider: "openai", wire: "openai-compat", api: "responses" },
+    match: { model: "^gpt-6(-astra|\\.1-sol|\\.2-(astra|sol))$", provider: "openai", wire: "openai-compat", api: "responses" },
     generation: { tools: { parallel: true } },
     evidence: {
       tier: "curated",

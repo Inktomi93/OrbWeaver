@@ -174,7 +174,9 @@ export const BUILTIN_PROVIDER_ROWS = [
         // reasoning item comes back encrypted on request and rides a later stateless input
         // (https://developers.openai.com/api/docs/guides/reasoning: reasoning items "include an encrypted_content property
         // … that you can pass to future calls").
-        features: { effort: "reasoning_effort", reasoningItemReplay: "encrypted-content" },
+        // `reasoning.effort` takes `max` here on the models that list it; Chat lists `xhigh` as its top and refuses
+        // `max` (docs/law/model-matrix-openai-2.md probes resp-effort-max-gpt-6-luna and chat-effort-max-gpt-6-luna).
+        features: { effort: "reasoning_effort", reasoningItemReplay: "encrypted-content", effortMaxLiteral: true },
       },
     ],
   },

@@ -2,7 +2,8 @@
 // @subject packages/inference/src/backends/http/response-cache.ts
 // The OpenAI row's cache facts on both routes, from the curated rows alone. GPT-5.6 and later take a 12h breakpoint on
 // Responses and only 30m on Chat (`docs/law/openai-api-surface.md`, `prompt_cache_options`), so the long lifetime
-// choice sends 12h on Responses, 30m on Chat, and a 12h write prices at the long-write rate.
+// choice sends 12h on Responses, 30m on Chat, and a 12h write prices at the long-write rate. A connection that states
+// no lifetime runs the shipped one, the short lifetime, on both routes.
 import type { PromptCacheSettings, ProviderId } from "@orb/contracts/inference";
 import { providerIdSchema } from "@orb/contracts/inference";
 import type { ChatHistoryMessage } from "@orb/inference";
@@ -17,7 +18,8 @@ const OPENAI: ProviderId = providerIdSchema.parse("openai");
 const MODEL = "gpt-6-luna";
 const USER_LINE: ChatHistoryMessage = { role: "user", content: [{ type: "text", text: "Hello." }] };
 type OpenAiApi = "chat-completions" | "responses";
-type Lifetime = PromptCacheSettings["ttl"];
+/** The lifetime the connection stores, or `undefined` for a connection that stores none. */
+type Lifetime = PromptCacheSettings["ttl"] | undefined;
 /** Of the responder's 10 input tokens, the ones the turn wrote to the cache. */
 const WRITTEN = 8;
 /** gpt-6-luna's 12h and 30m write rates per 1M tokens (`docs/law/openai-api-surface.md`, the price table). */
@@ -37,7 +39,7 @@ async function turnOn(api: OpenAiApi, providerFetch: typeof fetch, ttl: Lifetime
     providerId: OPENAI,
     model: MODEL,
     api,
-    promptCache: { enabled: true, cacheSystem: false, historyDepth: null, ttl },
+    ...(ttl === undefined ? {} : { promptCache: { enabled: true, cacheSystem: false, historyDepth: null, ttl } }),
   });
   const turn = await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
@@ -74,8 +76,8 @@ test("a Responses turn carries the cache key and options, and the long lifetime 
   expect({ key: body["prompt_cache_key"], options: body["prompt_cache_options"] }).toEqual({ key: chatId, options: expect.objectContaining({ ttl: "12h" }) });
 });
 
-test("the standard lifetime sends 30m on Responses, so 12h follows the choice", async () => {
-  const { body } = await sent("responses", "5m", makeChatId());
+test.for(["responses", "chat-completions"] as const)("a connection that stores no lifetime sends 30m on %s", async (api) => {
+  const { body } = await sent(api, undefined, makeChatId());
   expect(body["prompt_cache_options"]).toEqual(expect.objectContaining({ ttl: "30m" }));
 });
 

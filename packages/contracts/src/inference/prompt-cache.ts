@@ -52,7 +52,7 @@ export const promptCacheSettingsSchema = z
 export type PromptCacheSettings = z.infer<typeof promptCacheSettingsSchema>;
 
 /** What a row with no settings (`prompt_cache` NULL) gets: the wire's body when no settings are stored. */
-export const SHIPPED_PROMPT_CACHE: PromptCacheSettings = { enabled: true, cacheSystem: true, historyDepth: null, ttl: "1h" };
+export const SHIPPED_PROMPT_CACHE: PromptCacheSettings = { enabled: true, cacheSystem: true, historyDepth: null, ttl: "5m" };
 
 /** The settings a turn runs on: the row's own, or the shipped behavior when it stored none. */
 export function effectivePromptCache(
