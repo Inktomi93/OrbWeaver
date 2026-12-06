@@ -10,13 +10,17 @@ import { OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 // reached on the direct API only.
 const SWEPT_IDS =
   "gpt-4\\.1(-mini|-nano)?|gpt-4o(-mini)?|gpt-5(-mini|-nano)?|gpt-5\\.[125]|gpt-5\\.4(-mini|-nano)?|gpt-5\\.6-(luna|sol|terra)|gpt-6-(astra|luna|sol)|gpt-6\\.1-sol|o3(-mini)?|o4-mini";
-const SWEPT_DIRECT_IDS = `^(${SWEPT_IDS}|o1)$`;
+// The direct-only ids measured on Chat alone; OpenRouter's upstream was not swept for them.
+const SWEPT_DIRECT_IDS = `^(${SWEPT_IDS}|o1|gpt-6\\.1-terra|gpt-6\\.2-(astra|sol)|chat-latest)$`;
 const SWEPT_OPENROUTER_IDS = `^openai/(${SWEPT_IDS})$`;
 const EXPLICIT_CACHE_IDS = "gpt-(5\\.6-(luna|sol|terra)|6-(astra|luna|sol)|6\\.1-(sol|terra)|6\\.2-(astra|sol))";
 const IMPLICIT_CACHE_IDS =
-  "gpt-4o(-mini)?|gpt-4\\.1(-mini|-nano)?|gpt-5(-mini|-nano|-codex)?|gpt-5\\.1(-codex|-codex-max|-codex-mini|-chat-latest)?|gpt-5\\.(2|4|5(-pro)?)|o1|o3(-mini)?|o4-mini";
-const NATIVE_IMPLICIT_CACHE_IDS = "gpt-4o(-mini)?|gpt-4\\.1(-mini|-nano)?|gpt-5(-mini|-nano)?|gpt-5\\.1(-chat-latest)?|gpt-5\\.(2|4|5)|o1|o3(-mini)?|o4-mini";
+  "gpt-4o(-mini)?|gpt-4\\.1(-mini|-nano)?|gpt-5(-mini|-nano|-codex)?|gpt-5\\.1(-codex|-codex-max|-codex-mini|-chat-latest)?|gpt-5\\.(2|4|5(-pro)?)|gpt-5\\.4-(mini|nano)|chat-latest|o1|o3(-mini)?|o4-mini";
+const NATIVE_IMPLICIT_CACHE_IDS =
+  "gpt-4o(-mini)?|gpt-4\\.1(-mini|-nano)?|gpt-5(-mini|-nano)?|gpt-5\\.1(-chat-latest)?|gpt-5\\.(2|4|5)|gpt-5\\.4-(mini|nano)|chat-latest|o1|o3(-mini)?|o4-mini";
 const EXTENDED_CACHE_IDS = "gpt-4\\.1|gpt-5|gpt-5\\.1(-chat-latest)?|gpt-5\\.(2|4)";
+/** The OpenAI fact matrix's probe record, which the measured cells below cite. */
+const MATRIX = "docs/law/model-matrix-openai-2.md";
 /** The long breakpoint lifetime GPT-5.6 and later take on Responses. */
 const TWELVE_HOURS_SECONDS = 43_200;
 const EXPLICIT_CACHE = {
@@ -53,12 +57,14 @@ const SWEPT_TURNS = {
  *  constant, because a row's `maxTokens` replaces the earlier row's whole. */
 const GPT5_MAX_OUTPUT = 128_000;
 const O_SERIES_MAX_OUTPUT = 100_000;
+const GPT5_PRO_MAX_OUTPUT = 272_000;
 const GPT41_MAX_OUTPUT = 32_768;
 const GPT4O_MAX_OUTPUT = 16_384;
 /** The smallest `max_output_tokens` Responses takes; under it the request answers 400 `integer_below_min_value`. */
 const RESPONSES_MIN_OUTPUT = 16;
 /** The window rows' families, each with its output cap above. */
-const GPT5_WINDOW_IDS = "^(openai/)?gpt-(6(\\.[12])?-(astra|sol|luna)|6\\.1-terra|5\\.6-(sol|terra|luna)|5\\.5|5\\.4)$";
+// A `-healthcare` id is its base model served under the healthcare terms, with the base model's limits.
+const GPT5_WINDOW_IDS = "^(openai/)?gpt-(6(\\.[12])?-(astra|sol|luna)(-healthcare)?|6\\.1-terra|5\\.6-(sol|terra|luna)|5\\.5|5\\.4)$";
 const GPT5_400K_IDS = "^(openai/)?gpt-(5(-mini|-nano)?|5\\.1|5\\.2|5\\.3-codex|5\\.4-(mini|nano))$";
 const O_SERIES_IDS = "^(openai/)?o(1|3|3-mini|4-mini)$";
 const GPT41_IDS = "^(openai/)?gpt-4\\.1(-mini|-nano)?$";
@@ -284,6 +290,16 @@ export const openaiRows = [
       cite: "resolve-model-capability.ts openai-family tools and structured output; OR's advertised row supersedes when present. structuredLimitsFrom: developers.openai.com/api/docs/guides/structured-outputs 'Objects have limitations on nesting depth and size' (5000 object properties, 10 nesting levels, 1000 enum values, 120000 total name characters)",
     },
   },
+  // OpenAI refuses a turn past 128 tool definitions on both routes, for every chat model.
+  {
+    match: { provider: "openai", wire: "openai-compat", model: `^(?!${NO_CHAT_FAMILIES})(gpt-|o[13]|chatgpt|chat-latest)` },
+    generation: { maxToolDefinitions: 128 },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-06",
+      cite: `developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create: \`tools\` \`maxItems: 128\`; ${MATRIX} probes chat-tools-129-gpt-5.4-nano and chat-tools-129-gpt-6-luna answer 400 'array_above_max_length … maximum length 128'`,
+    },
+  },
   // The direct list names these families beside the chat models. None serves a turn this app sends on the chat routes,
   // so no list carries them. `gpt-audio*` stays listed: it serves a Chat turn that carries audio.
   {
@@ -367,7 +383,7 @@ export const openaiRows = [
     evidence: {
       tier: "curated",
       dated: "2026-10-03",
-      cite: "scripts/probes/hosted-families/RESULTS.md, OpenAI direct and OpenRouter openai: a mid-history system row (c1) and a trailing system row (c2) 200 and obeyed on every id, kept in place upstream on OpenRouter; user,user (c3, first turn kept) and assistant,assistant (c4) 200 everywhere; a trailing assistant row (c5) restarted on most ids and continued on gpt-4o-mini, gpt-5.1, gpt-5.2, gpt-6-sol direct and gpt-4o, gpt-5.1, gpt-5.4 through OpenRouter, so a continue cannot rely on it. Opening on the assistant (measured by the orchestrator 2026-10-04, history [system, assistant greeting, user]): 200 with an in-character reply on direct gpt-4.1, gpt-4o-mini, gpt-5-mini and OpenRouter openai/gpt-4.1, openai/gpt-5-mini",
+      cite: `scripts/probes/hosted-families/RESULTS.md, OpenAI direct and OpenRouter openai: a mid-history system row (c1) and a trailing system row (c2) 200 and obeyed on every id, kept in place upstream on OpenRouter; user,user (c3, first turn kept) and assistant,assistant (c4) 200 everywhere; a trailing assistant row (c5) restarted on most ids and continued on gpt-4o-mini, gpt-5.1, gpt-5.2, gpt-6-sol direct and gpt-4o, gpt-5.1, gpt-5.4 through OpenRouter, so a continue cannot rely on it. Opening on the assistant (measured by the orchestrator 2026-10-04, history [system, assistant greeting, user]): 200 with an in-character reply on direct gpt-4.1, gpt-4o-mini, gpt-5-mini and OpenRouter openai/gpt-4.1, openai/gpt-5-mini. gpt-6.2-sol, gpt-6.2-astra, gpt-6.1-terra and chat-latest measured 2026-12-06 on direct Chat (${MATRIX} probes chat-turns-*): mid-history system obeyed, user,user and assistant,assistant answered in context, a history opening on the assistant answered in character`,
     },
   },
   {
@@ -450,7 +466,7 @@ export const openaiRows = [
   },
   {
     match: {
-      model: "^(openai/)?gpt-(5\\.6-(sol|terra|luna)|6-(astra|sol|luna)|6\\.[12]-sol|6\\.1-terra|6\\.2-astra)$",
+      model: "^(openai/)?gpt-(5\\.6-(sol|terra|luna)|6-(astra|sol|luna)|6\\.[12]-sol|6\\.1-terra|6\\.2-astra)(-healthcare)?$",
     },
     generation: {
       reasoning: {
@@ -467,7 +483,7 @@ export const openaiRows = [
   },
   {
     match: {
-      model: "^(openai/)?gpt-6(\\.2)?-astra$",
+      model: "^(openai/)?gpt-6(\\.2)?-astra(-healthcare)?$",
     },
     generation: {
       reasoning: {
@@ -495,7 +511,7 @@ export const openaiRows = [
     },
   },
   {
-    match: { model: "^(openai/)?gpt-6\\.[12]-sol$" },
+    match: { model: "^(openai/)?gpt-6\\.[12]-sol(-healthcare)?$" },
     generation: { reasoning: { mode: "effort", enabled: true, mandatory: true, effortLevels: ["low", "medium", "high", "xhigh", "max"] } },
     evidence: {
       tier: "curated",
@@ -619,11 +635,29 @@ export const openaiRows = [
       cite: "rec-probe.mjs openai-h2 — req_4609158162fd4953b00a62cf6f23d82f (temperature 0.7 → 400 unsupported_value); req_f68c8dc2e4a24908a2e5be64132edbc0 (max_tokens → 400 unsupported_parameter, the H2 outputCapField row); req_8eff1a4cbff5461b820f47331f2c26b2 (max_completion_tokens + reasoning_effort low → 200). GPT-6: developers.openai.com/api/docs/guides/latest-model 'When reasoning effort is not none, remove temperature, top_p, and top_logprobs'; developers.openai.com/api/docs/guides/reasoning 'reasoning items … include an encrypted_content property … that you can pass to future calls'. Families: developers.openai.com/api/docs/models/{o1-pro,o3-pro,gpt-5-pro,gpt-5.5-pro,gpt-5.1-codex,gpt-5.1-codex-max,gpt-5.2-codex} each list 'Reasoning token support'; the -pro ids of GPT-5.6 and GPT-6 are 'the same underlying model … served with reasoning.mode set to pro' (openrouter.ai/api/v1/models, per developers.openai.com/api/docs/guides/reasoning 'GPT-5.6 and GPT-6 models support standard and pro reasoning modes'); gpt-5-image and gpt-5.4-image-2 are GPT-5 and GPT-5.4 with image generation (openrouter.ai/api/v1/models). developers.openai.com/api/docs/models/{gpt-5-chat-latest,gpt-5.2-chat-latest,gpt-chat-latest} list no reasoning-token support",
     },
   },
+  {
+    match: { model: "^(openai/)?gpt-5\\.(2|4|5)-pro$" },
+    generation: { reasoning: { mode: "effort", enabled: true, mandatory: true, effortLevels: ["medium", "high", "xhigh"] } },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-06",
+      cite: "developers.openai.com/api/docs/models/gpt-5.5-pro 'Reasoning.effort supports: medium, high (default) and xhigh'; gpt-5.4-pro and gpt-5.2-pro medium to xhigh (docs/law/model-matrix-openai.md, Thinking)",
+    },
+  },
+  {
+    match: { model: "^(openai/)?gpt-5-pro$" },
+    generation: { reasoning: { mode: "effort", enabled: true, mandatory: true, effortLevels: ["high"] } },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-06",
+      cite: "developers.openai.com/api/docs/models/gpt-5-pro: reasoning effort high only (docs/law/model-matrix-openai.md, Thinking)",
+    },
+  },
   // On OpenAI's own API the ids that take effort `none` take temperature and top_p with it, and only with it. OpenRouter
   // strips both upstream at every effort and advertises neither, so this row is the direct route's alone.
   {
     match: {
-      model: "^gpt-(5\\.1|5\\.2|5\\.4-mini|5\\.5|6-(sol|luna))$",
+      model: "^gpt-(5\\.1|5\\.2|5\\.4(-mini|-nano)?|5\\.5|5\\.6-(sol|terra|luna)|6-(sol|luna)|6\\.1-terra)$",
       provider: "openai",
     },
     generation: {
@@ -638,7 +672,18 @@ export const openaiRows = [
     evidence: {
       tier: "curated",
       dated: "2026-10-04",
-      cite: "Measured by the orchestrator 2026-10-04 on direct chat completions: gpt-5.1, gpt-5.2, gpt-5.4-mini and gpt-5.5 take temperature 0.7 and top_p 0.9 with reasoning_effort none (200) and refuse them at every other effort ('Only the default (1) value is supported'); gpt-5 and gpt-5-mini refuse them at every effort. gpt-6-sol and gpt-6-luna: developers.openai.com/api/docs/guides/latest-model 'When reasoning effort is not none, remove temperature, top_p, and top_logprobs'. Ranges: developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create (temperature 0 to 2)",
+      cite: "Measured by the orchestrator 2026-10-04 on direct chat completions: gpt-5.1, gpt-5.2, gpt-5.4-mini and gpt-5.5 take temperature 0.7 and top_p 0.9 with reasoning_effort none (200) and refuse them at every other effort ('Only the default (1) value is supported'); gpt-5 and gpt-5-mini refuse them at every effort. gpt-6-sol and gpt-6-luna: developers.openai.com/api/docs/guides/latest-model 'When reasoning effort is not none, remove temperature, top_p, and top_logprobs'. gpt-6.1-terra: docs/law/model-matrix-openai-2.md probe chat-temp-low-gpt-6.1-terra; gpt-5.4, gpt-5.4-nano and GPT-5.6: the SDK's reasoning-model table (docs/law/model-matrix-openai.md, Samplers). Ranges: developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create (temperature 0 to 2)",
+    },
+  },
+  // GPT-6 Sol and Luna take a seed at every effort beside the off-only pair. `sampling` is one stated set, so this row
+  // restates the pair it extends.
+  {
+    match: { model: "^gpt-6-(sol|luna)$", provider: "openai" },
+    generation: { sampling: { temperature: { min: 0, max: 2 }, topP: { min: 0, max: 1 }, seed: true } },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-06",
+      cite: "docs/law/model-matrix-openai.md, Samplers: gpt-6-luna takes seed at effort low and none on Chat and on Responses (probe record docs/law/model-matrix-openai-2.md)",
     },
   },
   // A window row states the model's TOTAL context, and its output cap the page's max output tokens. `derive`
@@ -660,7 +705,7 @@ export const openaiRows = [
     evidence: {
       tier: "curated",
       dated: "2026-12-03",
-      cite: "1,050,000 context window, 128,000 max output tokens: developers.openai.com/api/docs/models/{gpt-6-astra,gpt-6-sol,gpt-6-luna,gpt-6.1-sol,gpt-6.2-astra,gpt-6.2-sol,gpt-6.1-terra,gpt-5.6-sol,gpt-5.6-terra,gpt-5.6-luna,gpt-5.5,gpt-5.4}, the 6.1 and 6.2 pages read 2026-12-03 and gpt-6.1-terra 2026-12-06; input = window − max output per openai.com/index/introducing-gpt-5-for-developers ('a maximum of 272,000 input tokens and … 128,000 reasoning & output tokens, for a total context length of 400,000'), which yields 922,000 here; 922,000 stated as 'Maximum input tokens' for gpt-6-astra/sol/luna at learn.microsoft.com/en-us/azure/foundry/openai/how-to/reasoning and for gpt-6.1-sol/gpt-6.2-astra/gpt-6.2-sol at their developers.openai.com model pages",
+      cite: "1,050,000 context window, 128,000 max output tokens: developers.openai.com/api/docs/models/{gpt-6-astra,gpt-6-sol,gpt-6-luna,gpt-6.1-sol,gpt-6.2-astra,gpt-6.2-sol,gpt-6.1-terra,gpt-5.6-sol,gpt-5.6-terra,gpt-5.6-luna,gpt-5.5,gpt-5.4}, the 6.1 and 6.2 pages read 2026-12-03 and gpt-6.1-terra 2026-12-06; the -healthcare ids share their base model's limits (developers.openai.com/api/docs/pricing, healthcare rows); input = window − max output per openai.com/index/introducing-gpt-5-for-developers ('a maximum of 272,000 input tokens and … 128,000 reasoning & output tokens, for a total context length of 400,000'), which yields 922,000 here; 922,000 stated as 'Maximum input tokens' for gpt-6-astra/sol/luna at learn.microsoft.com/en-us/azure/foundry/openai/how-to/reasoning and for gpt-6.1-sol/gpt-6.2-astra/gpt-6.2-sol at their developers.openai.com model pages",
     },
   },
   {
@@ -680,6 +725,33 @@ export const openaiRows = [
       tier: "curated",
       dated: "2026-09-25",
       cite: "400,000 context window, 128,000 max output tokens: developers.openai.com/api/docs/models/{gpt-5,gpt-5-mini,gpt-5-nano,gpt-5.1,gpt-5.2,gpt-5.3-codex,gpt-5.4-mini,gpt-5.4-nano}; openai.com/index/introducing-gpt-5-for-developers: 'all GPT‑5 models can accept a maximum of 272,000 input tokens' — 400,000 − 128,000 = 272,000, the derivation this row's `derive` names",
+    },
+  },
+  {
+    match: { model: "^(openai/)?gpt-5\\.(4|5)-pro$" },
+    generation: { context: { window: 1_050_000 }, output: { maxTokens: { min: 1, max: GPT5_MAX_OUTPUT } } },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-06",
+      cite: "developers.openai.com/api/docs/models/{gpt-5.4-pro,gpt-5.5-pro}: 1,050,000 context window, 128,000 max output tokens, no input cap stated",
+    },
+  },
+  {
+    match: { model: "^(openai/)?gpt-5\\.2-pro$" },
+    generation: { context: { window: 400_000 }, output: { maxTokens: { min: 1, max: GPT5_MAX_OUTPUT } } },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-06",
+      cite: "developers.openai.com/api/docs/models/gpt-5.2-pro: 400,000 context window, 128,000 max output tokens, no input cap stated",
+    },
+  },
+  {
+    match: { model: "^(openai/)?gpt-5-pro$" },
+    generation: { context: { window: 400_000 }, output: { maxTokens: { min: 1, max: GPT5_PRO_MAX_OUTPUT } } },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-06",
+      cite: "developers.openai.com/api/docs/models/gpt-5-pro: 400,000 context window, 272,000 max output tokens (docs/law/model-matrix-openai.md, Context and output limits)",
     },
   },
   {

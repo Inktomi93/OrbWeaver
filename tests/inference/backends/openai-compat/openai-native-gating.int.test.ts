@@ -105,7 +105,8 @@ interface SamplerCell {
 }
 
 const SAMPLER_CELLS: readonly SamplerCell[] = [
-  { why: "a reasoning model with thinking on takes none of the four", model: "gpt-5.4", effort: "medium", kept: [] },
+  // A model with no off-only row, so the SDK's own strip is what drops the four.
+  { why: "a reasoning model with thinking on takes none of the four", model: "gpt-5-mini", effort: "medium", kept: [] },
   {
     why: "gpt-5.1 and later take temperature and top-p back with thinking off, and never the penalties",
     model: "gpt-5.4",

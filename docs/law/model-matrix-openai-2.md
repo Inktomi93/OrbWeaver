@@ -27,6 +27,27 @@ A Chat request with `reasoning_effort: "bogus"` answers 400 `unsupported_value` 
 
 ```jsonl
 {"dated":"2026-12-06"}
+{"probe":"chat-turns-mid-system-gpt-6.2-sol","status":200,"id":"req_d34c7f5927cc45cf86a476285f9e3b63","obeyed":true}
+{"probe":"chat-turns-user-user-gpt-6.2-sol","status":200,"id":"req_eddd6b2c19db415cb8d4646a699fdaa3","obeyed":true}
+{"probe":"chat-turns-assistant-assistant-gpt-6.2-sol","status":200,"id":"req_ef1c36a6537446d7b36c850d8b8fc2c5","obeyed":true}
+{"probe":"chat-turns-opens-on-assistant-gpt-6.2-sol","status":200,"id":"req_c3897be6ac1d44d790736eedeaea54c2","obeyed":true}
+{"probe":"chat-turns-mid-system-gpt-6.1-terra","status":200,"id":"req_db6707eb42394afbb05d9aa4269c0041","obeyed":true}
+{"probe":"chat-turns-user-user-gpt-6.1-terra","status":200,"id":"req_49833cab46ab495ea487fb47093aa0fe","obeyed":true}
+{"probe":"chat-turns-assistant-assistant-gpt-6.1-terra","status":200,"id":"req_da1529a4181b496c946a639ed523a698","obeyed":true}
+{"probe":"chat-turns-opens-on-assistant-gpt-6.1-terra","status":200,"id":"req_ac23fa836b454eac90931a64f9bc6453","obeyed":true}
+{"probe":"chat-turns-mid-system-gpt-6.2-astra","status":200,"id":"req_8a2da2e08c394474aa1fb7a89be7fd6a","obeyed":true}
+{"probe":"chat-turns-user-user-gpt-6.2-astra","status":200,"id":"req_1a9da3c833fc425885d50479a7f595fc","obeyed":true}
+{"probe":"chat-turns-assistant-assistant-gpt-6.2-astra","status":200,"id":"req_455f8cafbc2941b1b21790b5e4a5bc5c","obeyed":true}
+{"probe":"chat-turns-opens-on-assistant-gpt-6.2-astra","status":200,"id":"req_b94b6aafe68f42a5a76f317597d9912c","obeyed":true}
+{"probe":"chat-turns-mid-system-chat-latest","status":200,"id":"req_5702abf227414c59affaa8a6f7077710","obeyed":true}
+{"probe":"chat-turns-user-user-chat-latest","status":200,"id":"req_c93ab7361d1d48609fe3f5ddec287cad","obeyed":true}
+{"probe":"chat-turns-assistant-assistant-chat-latest","status":200,"id":"req_ba1ce316e88e421db714c83ea6758fbf","obeyed":true}
+{"probe":"chat-turns-opens-on-assistant-chat-latest","status":200,"id":"req_4ee6bb8a57de43f4926a09d9dc55b7cc","obeyed":true}
+{"probe":"resp-turns-gpt-5.3-codex","status":200,"shapes":4}
+{"probe":"resp-turns-gpt-6.2-sol-healthcare","status":200,"shapes":4}
+{"probe":"resp-turns-gpt-5.4-pro","status":200,"shapes":4}
+{"probe":"chat-tools-129-gpt-5.4-nano","status":400,"id":"req_7783934f06f14c93a9b0a93fb96e74a7","code":"array_above_max_length"}
+{"probe":"chat-tools-129-gpt-6-luna","status":400,"id":"req_b31c6acd3b484931945cba72a4a8d1b5","code":"array_above_max_length"}
 {"probe":"chat-tools-low-gpt-5.4-nano","status":400,"id":"req_099196627971446ca473e0b2ae386bc2","param":"reasoning_effort"}
 {"probe":"chat-tools-low-gpt-5.4-mini","status":400,"id":"req_317631fa26654d568c4e23ecd897acc8","param":"reasoning_effort"}
 {"probe":"chat-tools-low-gpt-5.5","status":400,"id":"req_e026d5d1a937419b87de8e9dd29711be","param":"reasoning_effort"}
