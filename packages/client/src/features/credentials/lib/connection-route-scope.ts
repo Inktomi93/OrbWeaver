@@ -16,7 +16,14 @@ import type {
   RouteKey,
   ServerFeatures,
 } from "@orb/contracts/inference";
-import { declaredRouteOf, describeDeclaredRoute, endpointFeaturesSchema, routeKeysOf, sameDeclaredRoute, serverFeaturesSchema } from "@orb/contracts/inference";
+import {
+  declaredRouteKeysOf,
+  declaredRouteOf,
+  describeDeclaredRoute,
+  endpointFeaturesSchema,
+  sameDeclaredRoute,
+  serverFeaturesSchema,
+} from "@orb/contracts/inference";
 import type { JsonObject } from "@orb/kit/json";
 import type { RouteDeclared } from "#src/lib/fact-types.ts";
 
@@ -31,12 +38,23 @@ export function declaredKeyOfRoute(route: Pick<RouteKey, "wire" | "api" | "path"
   return { wire: route.wire, api: route.api, path: route.path };
 }
 
-/** Every route of the row a statement can be written for, in row order, with the route the connection resolved on
- *  among them even where it names no chat api (an embedding read on a chat route). */
-export function routeChoicesOf(provider: Pick<ProviderDef, "id" | "routes">, resolved: DeclaredRouteKey): readonly RouteChoice[] {
-  const keys = routeKeysOf(provider).map(declaredKeyOfRoute);
-  const all = keys.some((key) => sameDeclaredRoute(key, resolved)) ? keys : [resolved, ...keys];
-  return all.map((key) => ({ key, label: describeDeclaredRoute(key) }));
+function choiceOf(key: DeclaredRouteKey): RouteChoice {
+  return { key, label: describeDeclaredRoute(key) };
+}
+
+/** Every key of the row a statement can be written for, in row order, with the route the connection resolved on among
+ *  them: a pin on a route that serves no chat task still resolves there. */
+export function routeChoicesOf(provider: Pick<ProviderDef, "routes">, resolved: DeclaredRouteKey): readonly RouteChoice[] {
+  const keys = declaredRouteKeysOf(provider);
+  return (keys.some((key) => sameDeclaredRoute(key, resolved)) ? keys : [resolved, ...keys]).map(choiceOf);
+}
+
+/** The entries the connection stated for a route the row no longer offers. The door keeps them as stored, and no
+ *  resolve reads them; the editor names each and offers its removal. */
+export function staleRouteEntriesOf(declared: DeclaredCapability | null, choices: readonly RouteChoice[]): readonly RouteChoice[] {
+  return (declared?.routes ?? [])
+    .filter((entry) => !choices.some((choice) => sameDeclaredRoute(choice.key, entry.route)))
+    .map((entry) => choiceOf(entry.route));
 }
 
 /** The provider rows' feature layers a route reads, the way the resolver folds them (`behavedFeatures`): the registered
@@ -127,6 +145,10 @@ function withRouteEntry(
   const { routes = [], ...rest } = declared ?? {};
   return withEntry(rest, routes, route, change(declaredRouteOf(declared, route) ?? { route }));
 }
+/** The stored block without one route's entry. */
+export function withoutRouteEntry(declared: DeclaredCapability | null, route: DeclaredRouteKey): DeclaredCapability | null {
+  return withRouteEntry(declared, route, () => ({ route }));
+}
 
 /** The extra body fields the connection sends on one route; `null` when it states none. */
 export function routeExtrasOf(declared: DeclaredCapability | null, route: DeclaredRouteKey): Readonly<JsonObject> | null {
@@ -172,6 +194,8 @@ export function routeTransportPatch(
 export interface RouteScope {
   readonly route: DeclaredRouteKey;
   readonly choices: readonly RouteChoice[];
+  /** The stored entries for a route the row no longer offers. */
+  readonly stale: readonly RouteChoice[];
   readonly handle: string;
   readonly declared: RouteDeclared | null;
   readonly extras: Readonly<JsonObject> | null;
@@ -182,7 +206,7 @@ export function routeScopeOf(
   connection: { readonly declared: DeclaredCapability | null; readonly transport: ConnectionTransportDoc | null },
   resolved: Pick<RouteKey, "wire" | "api" | "path">,
   picked: DeclaredRouteKey | undefined,
-  provider: Pick<ProviderDef, "id" | "routes">,
+  provider: Pick<ProviderDef, "routes">,
 ): RouteScope {
   const resolvedKey = declaredKeyOfRoute(resolved);
   const route = picked ?? resolvedKey;
@@ -190,6 +214,7 @@ export function routeScopeOf(
   return {
     route,
     choices,
+    stale: staleRouteEntriesOf(connection.declared, choices),
     handle: describeDeclaredRoute(route),
     declared: routeDeclaredOf(connection.declared, route),
     extras: routeExtrasOf(connection.declared, route),

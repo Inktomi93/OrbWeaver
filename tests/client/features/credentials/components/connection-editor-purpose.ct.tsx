@@ -1,5 +1,5 @@
 // @subject packages/client/src/features/credentials/components/connection-editor-purpose.tsx
-import { connectionSummary, ROLE_ROWS_ORDERED } from "@orb/client/lib";
+import { connectionSummary, factRowId, ROLE_ROWS_ORDERED } from "@orb/client/lib";
 import type { RoutableTask } from "@orb/contracts/inference";
 import { builtinProvider, providerIdSchema } from "@orb/contracts/inference";
 import { createShellAmbientReads, routeAuthConfig, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
@@ -87,6 +87,8 @@ for (const { model, serves, foreign } of CASES) {
 // field: the measured row says this route strips what OpenRouter's catalog lists, so a declared range is the user's
 // word against a probe.
 const MEASURED_ROUTE_MODEL = "anthropic/claude-opus-5";
+// The fact the declaration states and a dated measurement also states, as the note's row handle names it.
+const OVERRIDDEN_KEYS = ["generation", "sampling"] as const;
 const DECLARED_OVER_MEASUREMENT = { kind: "generation", generation: { sampling: { temperature: { min: 0, max: 1 } } } } as const;
 
 async function openRouterRow(
@@ -159,12 +161,12 @@ async function openPurposeNotes(
 test("the Purpose section names a declared field that overrides a dated measurement", async ({ mount, page }) => {
   const { notes, harness } = await openPurposeNotes({ mount, page }, DECLARED_OVER_MEASUREMENT);
   await using _harness = harness;
-  await expect(notes.getByText(/declared\.sampling overrides a dated measurement/u)).toBeVisible();
+  await expect(notes.locator(`[data-fact="${factRowId(OVERRIDDEN_KEYS)}"]`)).toBeVisible();
 });
 
 test("the Purpose section of a connection that declares nothing carries no override line", async ({ mount, page }) => {
   const { harness } = await openPurposeNotes({ mount, page }, null);
   await using _harness = harness;
   await expect(page.locator('[data-slot="connection-capability-rail"]')).toBeVisible();
-  await expect(page.getByText(/overrides a dated measurement/u)).toHaveCount(0);
+  await expect(page.locator('[data-slot="connection-purpose-notes"] [data-fact]')).toHaveCount(0);
 });

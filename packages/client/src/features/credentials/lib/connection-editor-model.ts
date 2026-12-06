@@ -110,6 +110,12 @@ export function servableRoles(capability: Capability, tasks: readonly Task[]): r
   }).map(({ task, label }) => ({ task, label }));
 }
 
+/** One Purpose line, and the fact row it is about where it names one (its `data-fact` handle). */
+export interface PurposeNote {
+  readonly text: string;
+  readonly fact?: string | undefined;
+}
+
 /** The Purpose tier's notes: what an unstated or guessed fact costs the user, and where to state it. Only facts
  *  the facts guess: on an own-server row an unstated tool-call or structured-output leaf (a hosted catalog
  *  states those), and anywhere a floor-guessed window or vector width. */

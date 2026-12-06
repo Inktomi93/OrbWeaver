@@ -24,6 +24,21 @@ export const CONNECTION_SERVER_URL_FIELD_NAME = "Server URL";
 /** The label of the editor's picker for the route its route-scoped statements are written for. */
 export const CONNECTION_ROUTE_FIELD_NAME = "Route";
 
+/** The Purpose line for a stated fact that a dated measurement of the same field also states. */
+export function declaredOverridesMeasuredNote(fact: string): string {
+  return `Your stated ${fact} overrides a dated measurement on this model.`;
+}
+
+/** The line naming statements a connection holds for a route its server no longer offers. */
+export function staleRouteNote(route: string): string {
+  return `Facts stated for ${route}, a route this server no longer offers. No request reads them.`;
+}
+
+/** The action that removes those statements. */
+export function staleRouteRemoveName(route: string): string {
+  return `Remove the facts for ${route}`;
+}
+
 /** The key field, in the add dialog and in the connection editor's Essential tier. */
 export const API_KEY_FIELD_NAME = "API key";
 

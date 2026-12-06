@@ -16,46 +16,44 @@ const EXTRAS = { ["mirostat_tau"]: 5 };
 const BODY = { includeBody: { seed: 7 }, excludeBody: ["top_k"] };
 const HEADERS = { ["x-box"]: "lab" };
 
-/** Each part of a route entry: the entry that states it, and what a resolve on a route reads of it. */
+/** Each part of a route entry: the entry that states it, what a resolve on a route reads of it, what the route the entry
+ *  names reads, and what the row's other route reads. A record over the entry's members, so a new member fails `tsc`
+ *  until it has a case. */
 const PARTS: Readonly<
-  Record<Exclude<keyof DeclaredRoute, "route">, { readonly entry: Omit<DeclaredRoute, "route">; readonly read: (resolved: Resolved) => unknown }>
+  Record<
+    Exclude<keyof DeclaredRoute, "route">,
+    {
+      readonly entry: Omit<DeclaredRoute, "route">;
+      readonly read: (resolved: Resolved) => unknown;
+      readonly stated: unknown;
+      readonly unstated: unknown;
+    }
+  >
 > = {
-  features: { entry: { features: { pricing: PRICE } }, read: (resolved) => resolved.features.pricing },
+  features: { entry: { features: { pricing: PRICE } }, read: (resolved) => resolved.features.pricing, stated: PRICE, unstated: undefined },
   capability: {
     entry: { capability: { generation: { context: { window: STATED_WINDOW } } } },
     read: (resolved) => (resolved.capability.kind === "generation" ? resolved.capability.generation.context.window : undefined),
+    stated: STATED_WINDOW,
+    // A window no route states is the fold's own guess, so the other route's window is judged only by being some other number.
+    unstated: expect.any(Number),
   },
-  extras: { entry: { extras: EXTRAS }, read: (resolved) => resolved.extras },
-  transport: { entry: { transport: BODY }, read: (resolved) => resolved.transport },
-};
-const STATED: Readonly<Record<keyof typeof PARTS, unknown>> = {
-  features: PRICE,
-  capability: STATED_WINDOW,
-  extras: EXTRAS,
+  extras: { entry: { extras: EXTRAS }, read: (resolved) => resolved.extras, stated: EXTRAS, unstated: null },
   // The connection's own headers hold on every route; the body pair joins them on the route that states it.
-  transport: { headers: HEADERS, ...BODY },
-};
-// A window no route states is the fold's own guess, so the other route's window is judged only by being some other number.
-const UNSTATED: Readonly<Record<keyof typeof PARTS, unknown>> = {
-  features: undefined,
-  capability: expect.any(Number),
-  extras: null,
-  transport: { headers: HEADERS },
+  transport: { entry: { transport: BODY }, read: (resolved) => resolved.transport, stated: { headers: HEADERS, ...BODY }, unstated: { headers: HEADERS } },
 };
 
-const PART_NAMES: readonly (keyof typeof PARTS)[] = ["features", "capability", "extras", "transport"];
-
-test.for(PART_NAMES)("a route entry's %s holds on its route and not on the row's other route", async (part) => {
+test.for(Object.entries(PARTS))("a route entry's %s holds on its route and not on the row's other route", async ([, part]) => {
   await using root = await createRuntimeRoot();
   const declared = declaredCapabilitySchema.parse({
     kind: "generation",
     server: { detectServer: false },
-    routes: [{ route: CHAT_ROUTE, ...PARTS[part].entry }],
+    routes: [{ route: CHAT_ROUTE, ...part.entry }],
   });
   const on = (api: ChatApi): Promise<Resolved> =>
     wireConnection(root, { task: "chat", providerId: VLLM_PROVIDER_ID, model: "plain-model", api, declared, transport: { headers: HEADERS } });
-  expect(PARTS[part].read(await on("chat-completions"))).toEqual(STATED[part]);
-  const other = PARTS[part].read(await on("responses"));
-  expect(other).not.toEqual(STATED[part]);
-  expect(other).toEqual(UNSTATED[part]);
+  expect(part.read(await on("chat-completions"))).toEqual(part.stated);
+  const other = part.read(await on("responses"));
+  expect(other).not.toEqual(part.stated);
+  expect(other).toEqual(part.unstated);
 });

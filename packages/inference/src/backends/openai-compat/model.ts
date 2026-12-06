@@ -30,7 +30,7 @@ import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
 import { samplerBodyKeys } from "#src/plan/sampling.ts";
 import { userOwnedBodyKeys } from "#src/plan/turns.ts";
-import { authHeaders, openAiPath } from "../http/fetch-json.ts";
+import { authHeaders, BEARER_HEADER, openAiPath, withoutEmptyKeyHeader } from "../http/fetch-json.ts";
 import { cachePolicyContextOf, effectiveDialectOf, responseCacheHeaders } from "../http/response-cache.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
 import { captureOf, wrapFetch } from "../v4/fetch.ts";
@@ -65,7 +65,8 @@ function shapeArgs(call: ModelCall, dialect: Dialect): ShapeArgs {
 function fetchArgs(call: ModelCall, shapeBody: WrapFetchArgs["shapeBody"]): WrapFetchArgs {
   const { connection, deps } = call;
   return {
-    fetch: deps.fetch,
+    // Every factory here writes a key line from its `apiKey`, which is `""` on a row that holds no key.
+    fetch: withoutEmptyKeyHeader(deps.fetch, BEARER_HEADER),
     secrets: resolvedScrubSet(connection),
     label: call.label,
     responseMap: connection.transport?.responseMap,
@@ -219,7 +220,10 @@ function openRouterProvider(call: ModelCall, responseReplaySupported: boolean): 
   }
   return createOpenRouter({
     baseURL: baseUrlOf(call),
-    ...(connection.credential.secret !== null ? { apiKey: connection.credential.secret } : {}),
+    // SECURITY: an unset `apiKey` makes the SDK read the process's OPENROUTER_API_KEY and send it to this row's base URL,
+    // which an endpoint row's user chose. The shipped entry scrubs key variables at boot; this holds for any process that
+    // builds the runtime without that scrub. The fetch drops the empty key line a keyless row then gets.
+    apiKey: connection.credential.secret ?? "",
     headers: Object.fromEntries(headers),
     fetch: wrapFetch(fetchArgs(call, shapeBody)),
     // `strict` only adds `stream_options.include_usage` (`@openrouter/ai-sdk-provider@3.1.0`), which OpenRouter

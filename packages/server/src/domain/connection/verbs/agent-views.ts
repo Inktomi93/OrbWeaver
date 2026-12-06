@@ -27,7 +27,7 @@ function createCheckDraft(ctx: ConnectionContext): ConnectionService["checkDraft
     try {
       const provider = requireProvider(ctx, ownerId, draft.providerId);
       requireApi(provider, draft.api ?? "auto");
-      requireDeclaredRoutes(provider, draft.declared);
+      requireDeclaredRoutes(provider, draft.declared, null);
       requireBaseUrlShape(provider, draft.baseUrl);
       requireCatalogModel(ctx, ownerId, provider, draft.model);
       return Promise.resolve({

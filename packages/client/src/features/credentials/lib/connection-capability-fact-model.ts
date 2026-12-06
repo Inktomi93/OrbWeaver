@@ -15,6 +15,7 @@ import type {
   FactSource,
   LeafAttempt,
   LeafTable,
+  ResolvedWarning,
   StructuredShape,
 } from "@orb/contracts/inference";
 import {
@@ -27,12 +28,14 @@ import {
   STRUCTURED_SHAPES,
   sameKeys,
   settableWindowMax,
+  WARNING_CODE,
   winnerOf,
 } from "@orb/contracts/inference";
 import { valueAt } from "@orb/kit/objects";
 import type { DeclaredKeys, FactChoice, FactGroup, FactLeaf, FactRow, RouteDeclared } from "#lib";
-import { grouped, MAX_CONTEXT_NAME, numberEdit, tokens } from "#lib";
+import { factRowId, grouped, MAX_CONTEXT_NAME, numberEdit, tokens } from "#lib";
 import type { ConnectionEditorFact } from "#state";
+import type { PurposeNote } from "./connection-editor-model.ts";
 import { draftOf, formatLeaf, NOT_STATED, unsetRow, withDeclaredOverride } from "./connection-fact-model.ts";
 import {
   CONNECTION_EXPLAIN_CATALOG_MISS,
@@ -40,6 +43,7 @@ import {
   CONNECTION_EXPLAIN_SOURCES,
   CONNECTION_TOOLS_SILENCE_NOTES,
   connectionExplainGuessedOutput,
+  declaredOverridesMeasuredNote,
   FACT_INPUT_LIMIT_SOURCE,
   FACT_NAMES,
   factAssumedSource,
@@ -252,6 +256,22 @@ function rowsUnder(tree: RowTree): readonly CapabilityLeaf[] {
 
 function isRowList(tree: RowTree): tree is readonly CapabilityLeaf[] {
   return Array.isArray(tree);
+}
+
+/** The name of the editor's fact row at `leaf` under `block`, where the editor draws one: the one label a fact goes by. */
+export function capabilityFactName(block: CapabilityBlockName, leaf: readonly string[]): string | undefined {
+  const keys = [block, ...leaf];
+  return rowsUnder(CAPABILITY_ROWS[block]).find((row) => row.keys.length === keys.length && row.keys.every((key, index) => key === keys[index]))?.name;
+}
+
+/** A resolve warning as a Purpose line. A stated fact that a dated measurement also states is named by its row's name, or
+ *  by its keys where the editor draws no row for it, and carries the row's handle; every other warning reads as sent. */
+export function purposeWarningNote(block: CapabilityBlockName, warning: ResolvedWarning): PurposeNote {
+  if (warning.code !== WARNING_CODE.declaredOverridesMeasured || warning.leaf === undefined) {
+    return { text: warning.message };
+  }
+  const name = capabilityFactName(block, warning.leaf) ?? warning.leaf.join(" ");
+  return { text: declaredOverridesMeasuredNote(name), fact: factRowId([block, ...warning.leaf]) };
 }
 
 function rowsOf(capability: Capability): readonly CapabilityLeaf[] {

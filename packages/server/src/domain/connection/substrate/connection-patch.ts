@@ -2,10 +2,19 @@
 // re-validated update patch. A substrate home, so the embed-space preview judges a patch the way `update` writes it.
 
 import type { ConnectionApi, DeclaredCapability, ModelCheck, ProviderDef, UserConnection } from "@orb/contracts/inference";
-import { CONNECTION_OP_CODES, connectionApiAllowed, describeDeclaredRoute, isHubModelId, modelIdSchema, sameDeclaredRoute } from "@orb/contracts/inference";
+import {
+  CONNECTION_OP_CODES,
+  connectionApiAllowed,
+  declaredRouteKeysOf,
+  describeDeclaredRoute,
+  isHubModelId,
+  modelIdSchema,
+  sameDeclaredRoute,
+} from "@orb/contracts/inference";
 import { requiresHubModelId } from "@orb/inference";
 import { DomainOperationError } from "@orb/kit/errors";
 import type { ModelId, UserId } from "@orb/kit/ids";
+import { stableStringify } from "@orb/kit/stable-stringify";
 import type { UpdateConnectionParams } from "../contract/params.ts";
 import type { ConnectionContext } from "../contract/service.ts";
 import { requireBaseUrl, requireCredential, requireProvider } from "./admission.ts";
@@ -48,17 +57,19 @@ export function requireApi(provider: ProviderDef, api: ConnectionApi): void {
   }
 }
 
-/** A declaration states each route of the row at most once, and only a route the row has: the fold reads the first
- *  entry for a route and none for a route the row lacks, so a second or a stray entry would be a statement nothing
- *  reads. */
-export function requireDeclaredRoutes(provider: ProviderDef, declared: DeclaredCapability | null | undefined): void {
+/** A declaration states each route of the row at most once, and a new statement only for a key the row's resolve reads
+ *  ({@link declaredRouteKeysOf}): a second or a stray entry would be a statement nothing reads. An entry the row stored
+ *  before its route went (an admin edit, a plugin update, a provider change) passes unchanged, so the connection's
+ *  next edit still saves and the statement holds again if the route returns; the editor names it and offers its
+ *  removal. */
+export function requireDeclaredRoutes(provider: ProviderDef, declared: DeclaredCapability | null | undefined, stored: DeclaredCapability | null): void {
   const entries = declared?.routes ?? [];
+  const keys = declaredRouteKeysOf(provider);
+  const storedEntries = new Set((stored?.routes ?? []).map(stableStringify));
   entries.forEach((entry, index) => {
     const { route } = entry;
-    const known = provider.routes.some(
-      (candidate) => candidate.wire === route.wire && (candidate.path ?? null) === route.path && (route.api === null || candidate.apis.includes(route.api)),
-    );
-    if (!known) {
+    const readable = keys.some((key) => sameDeclaredRoute(key, route)) || storedEntries.has(stableStringify(entry));
+    if (!readable) {
       throw new DomainOperationError(CONNECTION_OP_CODES.declaredRouteIncoherent, `${provider.label} has no route ${describeDeclaredRoute(route)}.`);
     }
     if (entries.findIndex((other) => sameDeclaredRoute(other.route, route)) !== index) {
@@ -125,7 +136,7 @@ export async function validatedPatch(
   const api = patch.api ?? row.api;
   requireApi(provider, api);
   if (patch.declared !== undefined) {
-    requireDeclaredRoutes(provider, patch.declared);
+    requireDeclaredRoutes(provider, patch.declared, row.declared);
   }
   const baseUrl = patch.baseUrl ?? row.baseUrl;
   await requireBaseUrl(ctx, provider, baseUrl);

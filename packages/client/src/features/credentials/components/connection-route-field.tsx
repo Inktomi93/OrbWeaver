@@ -3,11 +3,14 @@
 
 import type { DeclaredRouteKey } from "@orb/contracts/inference";
 import { sameDeclaredRoute } from "@orb/contracts/inference";
+import { Button } from "@orb/ui/button";
 import { Field } from "@orb/ui/field";
+import { Row, Stack } from "@orb/ui/layout";
 import { Select } from "@orb/ui/select";
+import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
 import type { RouteChoice } from "../lib/connection-route-scope.ts";
-import { CONNECTION_ROUTE_FIELD_NAME } from "../lib/credentials-names.ts";
+import { CONNECTION_ROUTE_FIELD_NAME, staleRouteNote, staleRouteRemoveName } from "../lib/credentials-names.ts";
 
 /** The route picker, or nothing when the row has one route: one route is no choice. */
 export function ConnectionRouteField({
@@ -43,5 +46,33 @@ export function ConnectionRouteField({
         value={String(Math.max(at, 0))}
       />
     </Field>
+  );
+}
+
+/** The statements the connection holds for a route its server no longer offers, each with its removal; nothing when it
+ *  holds none. The door keeps such an entry as stored, so it stays until the user removes it. */
+export function StaleRouteEntries({
+  stale,
+  busy,
+  onRemove,
+}: {
+  readonly stale: readonly RouteChoice[];
+  readonly busy: boolean;
+  readonly onRemove: (route: DeclaredRouteKey) => void;
+}): ReactElement | null {
+  if (stale.length === 0) {
+    return null;
+  }
+  return (
+    <Stack data-slot="connection-stale-routes" gap="tight">
+      {stale.map((entry) => (
+        <Row align="center" gap="field" justify="between" key={entry.label} wrap={true}>
+          <Text voice="gloss">{staleRouteNote(entry.label)}</Text>
+          <Button disabled={busy} onClick={(): void => onRemove(entry.key)} variant="ghost">
+            {staleRouteRemoveName(entry.label)}
+          </Button>
+        </Row>
+      ))}
+    </Stack>
   );
 }

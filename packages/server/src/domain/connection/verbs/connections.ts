@@ -71,7 +71,7 @@ function createCreate(ctx: ConnectionContext): ConnectionService["create"] {
     const provider = requireProvider(ctx, ownerId, params.providerId);
     const api = params.api ?? "auto";
     requireApi(provider, api);
-    requireDeclaredRoutes(provider, params.declared);
+    requireDeclaredRoutes(provider, params.declared, null);
     await requireBaseUrl(ctx, provider, params.baseUrl);
     await requireCredential(ctx, ownerId, params.credentialId, provider);
     const model = requireModelId(params.model);

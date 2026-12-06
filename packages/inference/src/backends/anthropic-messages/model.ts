@@ -20,6 +20,7 @@ import { isPlainObject } from "@orb/kit/guards";
 import type { Resolved } from "#contract";
 import { ProviderError } from "#contract";
 import type { AnthropicCall } from "#src/contract/anthropic-backend.ts";
+import { withoutEmptyKeyHeader } from "../http/fetch-json.ts";
 import { responseCacheHeaders } from "../http/response-cache.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
 import { TRAILING_SLASH_RE } from "../http/wire-literals.ts";
@@ -64,30 +65,20 @@ export function anthropicBaseUrl(connection: Pick<Resolved, "baseUrl">, label: s
   return origin.endsWith(V1_PATH) ? origin : `${origin}${V1_PATH}`;
 }
 
-/** `fetch` with the SDK's key header removed, for a row that holds no key. */
-function withoutKeyHeader(fetchImpl: typeof fetch): typeof fetch {
-  return (input, init) => {
-    const headers = new Headers(init?.headers);
-    headers.delete(ANTHROPIC_KEY_HEADER);
-    return fetchImpl(input, { ...init, headers });
-  };
-}
-
 export function anthropicModelFor(call: AnthropicCall): LanguageModelV4 {
   const { connection, deps } = call;
   const planned = call.plannedSchema;
-  const keyless = connection.credential.secret === null;
   const provider = createAnthropic({
     baseURL: anthropicBaseUrl(connection, call.label),
-    // SECURITY: an unset `apiKey` makes the SDK read the server process's ANTHROPIC_API_KEY and send it to this row's base
-    // URL, which a keyless row's user chose. A string key keeps the SDK off that read, and the keyless fetch below drops
-    // the empty key line it then writes, so a keyless row sends no key at all.
+    // SECURITY: an unset `apiKey` makes the SDK read the process's ANTHROPIC_API_KEY and send it to this row's base URL,
+    // which a keyless row's user chose. The shipped entry scrubs key variables at boot; this holds for any process that
+    // builds the runtime without that scrub. The fetch below drops the empty key line a keyless row then gets.
     apiKey: connection.credential.secret ?? "",
     // OpenRouter's response replay covers `/messages` (https://openrouter.ai/docs/guides/features/response-caching).
     ...(call.cachePolicy?.replay.supported === true ? { headers: responseCacheHeaders({ plan: call.cachePolicy }) } : {}),
     generateId: deps.ids.unprefixed,
     fetch: wrapFetch({
-      fetch: keyless ? withoutKeyHeader(deps.fetch) : deps.fetch,
+      fetch: withoutEmptyKeyHeader(deps.fetch, ANTHROPIC_KEY_HEADER),
       secrets: resolvedScrubSet(connection),
       label: call.label,
       responseMap: undefined,

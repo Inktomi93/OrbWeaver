@@ -14,10 +14,9 @@ import {
   BUILTIN_PROVIDERS,
   builtinImageBaseUrl,
   declaredCapabilitySchema,
-  declaredRouteKeyOf,
+  declaredRouteKeysOf,
   endpointFeaturesSchema,
   providerDefSchema,
-  sameDeclaredRoute,
   splitEndpointFeatures,
   taskDef,
 } from "@orb/contracts/inference";
@@ -246,16 +245,13 @@ export interface WireConnectionInput<T extends Task> extends Omit<ConnectionFiel
   readonly declared?: DeclaredCapability;
 }
 
-/** One declared entry per route key of the row (each api, and the route as a whole for a task with no chat api), each
- *  carrying the same statements: the case states them for the connection, not for one route. */
+/** One declared entry per key the row's resolve reads, each carrying the same statements: the case states them for the
+ *  connection, not for one route. */
 function everyRouteEntry(provider: ProviderDef, entry: Omit<DeclaredRoute, "route">): readonly DeclaredRoute[] {
   if (Object.keys(entry).length === 0) {
     return [];
   }
-  const keys = provider.routes.flatMap((route) => [...route.apis, null].map((api) => declaredRouteKeyOf(route, api)));
-  // Two routes of one wire and path (a row's chat and /responses routes) share the route-as-a-whole key.
-  const distinct = keys.filter((key, index) => keys.findIndex((other) => sameDeclaredRoute(other, key)) === index);
-  return distinct.map((route) => ({ route, ...entry }));
+  return declaredRouteKeysOf(provider).map((route) => ({ route, ...entry }));
 }
 
 /** The stored declaration a wire case writes: the server's own features in `server`, and the route-scoped statements

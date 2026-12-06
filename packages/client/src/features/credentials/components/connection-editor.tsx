@@ -38,6 +38,7 @@ import {
   CONNECTION_EDITOR_FACT_KEYS,
   capabilityFactRows,
   imageInputSwitch,
+  purposeWarningNote,
   VECTOR_WIDTH_FACT_KEYS,
   withImageInput,
 } from "../lib/connection-capability-fact-model.ts";
@@ -52,7 +53,14 @@ import {
 } from "../lib/connection-editor-model.ts";
 import { explainedTask } from "../lib/connection-explain-model.ts";
 import { withDeclaredOverride, withoutDeclaredOverride } from "../lib/connection-fact-model.ts";
-import { declaredFromRouteView, routeFeatureLayersOf, routeScopeOf, routeTransportPatch, withRouteExtras } from "../lib/connection-route-scope.ts";
+import {
+  declaredFromRouteView,
+  routeFeatureLayersOf,
+  routeScopeOf,
+  routeTransportPatch,
+  withoutRouteEntry,
+  withRouteExtras,
+} from "../lib/connection-route-scope.ts";
 import { CONNECTION_PROVIDER_FIELD_NAME } from "../lib/connections-copy.ts";
 import {
   API_KEY_FIELD_NAME,
@@ -78,7 +86,7 @@ import { ConnectionImageSwitch } from "./connection-image-switch.tsx";
 import { ConnectionInspector } from "./connection-inspector.tsx";
 import { ConnectionPromptCache } from "./connection-prompt-cache.tsx";
 import { ConnectionReachability } from "./connection-reachability.tsx";
-import { ConnectionRouteField } from "./connection-route-field.tsx";
+import { ConnectionRouteField, StaleRouteEntries } from "./connection-route-field.tsx";
 import { ConnectionTransportEditor } from "./connection-transport-editor.tsx";
 
 export interface ConnectionEditorProps {
@@ -228,6 +236,7 @@ function AvailableConnectionEditorBody({
   const {
     route,
     choices: routeChoices,
+    stale: staleRoutes,
     handle: routeHandle,
     declared,
     extras,
@@ -371,7 +380,10 @@ function AvailableConnectionEditorBody({
               trpc={trpc}
             />
             <PurposeNotes
-              notes={[...purposeNotes(capabilityView, provider.auth === "endpoint"), ...capabilityView.warnings.map((warning) => warning.message)]}
+              notes={[
+                ...purposeNotes(capabilityView, provider.auth === "endpoint").map((text) => ({ text })),
+                ...capabilityView.warnings.map((warning) => purposeWarningNote(capabilityView.capability.kind, warning)),
+              ]}
             />
             {imageSwitch === undefined ? null : (
               <ConnectionImageSwitch
@@ -440,6 +452,7 @@ function AvailableConnectionEditorBody({
         >
           <Stack gap="block">
             {routeField}
+            <StaleRouteEntries busy={busy} onRemove={(gone): void => patch({ declared: withoutRouteEntry(stored, gone) })} stale={staleRoutes} />
             <FactBlock
               gloss="What we measured or were told about this model. It is a statement about the server, not a setting. Changing a line here tells us what to believe, it does not change what the server does."
               label={DECLARED_FACTS_LABEL}
