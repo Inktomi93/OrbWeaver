@@ -13,7 +13,7 @@ import { RETIRED_CANON_KIND } from "@orb/contracts/stats";
 import type { Db } from "@orb/db";
 import { characterStats, dailyStats, modelStats, ownerStats, spendLedger } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
-import { isConstraintViolation } from "@orb/db/query";
+import { chunkBoundValues, isConstraintViolation } from "@orb/db/query";
 import type { CharacterId, ChatId, IdSource, UserId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { MODEL_PROVIDER_UNKNOWN, statsBucketStart } from "@orb/kit/stats-tally";
@@ -63,11 +63,14 @@ interface OwnerRetirement {
   readonly characters: readonly CharacterId[];
 }
 
-const roomList = (rooms: readonly ChatId[]): SQL =>
+const idList = (ids: readonly string[]): SQL =>
   sql.join(
-    rooms.map((id) => sql`${id}`),
+    ids.map((id) => sql`${id}`),
     sql`, `,
   );
+
+// The most parameters a statement binds beside its id list: the scans' keyset cursor and page size, or the owner.
+const ID_LIST_OTHER_BINDS = 2;
 
 /** The started rooms the owner counts that lose their last owned seat with `characterId`. */
 async function roomsLosingLastSeat(db: Db, ownerId: UserId, characterId: CharacterId): Promise<ChatId[]> {
@@ -84,28 +87,36 @@ async function foldOwnerRetirement(db: Db, ownerId: UserId, rooms: readonly Chat
   const snapshot = await ownerCanonSnapshot(db, ownerId);
   const accums = createOwnerAccums();
   const kept: RetiredSpend[] = [];
-  const list = roomList(rooms);
-  await scanMessages(db, list, (row) => {
-    foldCanonMessage(ownerId, row, accums);
-    kept.push(...retiredSpendOf(ownerId, row));
-  });
-  await scanSwipes(db, list, (row) => foldCanonSwipe(ownerId, row, accums));
-  const roomRows = await db.all<{ id: ChatId; createdAt: number; forked: number }>(sql`
-    SELECT id, created_at AS createdAt, parent_chat_id IS NOT NULL AS forked FROM chats WHERE id IN (${list}) ORDER BY id`);
-  const seatRows = await db.all<{ cid: CharacterId; chatId: ChatId; forked: number }>(sql`
-    SELECT DISTINCT cp.character_id AS cid, cp.chat_id AS chatId, ch.parent_chat_id IS NOT NULL AS forked
-    FROM chat_participants cp JOIN chats ch ON ch.id = cp.chat_id JOIN characters c ON c.id = cp.character_id
-    WHERE cp.chat_id IN (${list}) AND ${retainedCharacterSeatPredicate(sql`${ownerId}`)} ORDER BY cp.character_id, cp.chat_id`);
+  const roomRows: { id: ChatId; createdAt: number; forked: number }[] = [];
+  const seatRows: { cid: CharacterId; chatId: ChatId; forked: number }[] = [];
+  // A character's rooms are as many as its owner made, so each read binds them in chunks under the variable cap.
+  for (const chunk of chunkBoundValues(rooms, ID_LIST_OTHER_BINDS)) {
+    const list = idList(chunk);
+    await scanMessages(db, list, (row) => {
+      foldCanonMessage(ownerId, row, accums);
+      kept.push(...retiredSpendOf(ownerId, row));
+    });
+    await scanSwipes(db, list, (row) => foldCanonSwipe(ownerId, row, accums));
+    roomRows.push(
+      ...(await db.all<{ id: ChatId; createdAt: number; forked: number }>(sql`
+        SELECT id, created_at AS createdAt, parent_chat_id IS NOT NULL AS forked FROM chats WHERE id IN (${list}) ORDER BY id`)),
+    );
+    seatRows.push(
+      ...(await db.all<{ cid: CharacterId; chatId: ChatId; forked: number }>(sql`
+        SELECT DISTINCT cp.character_id AS cid, cp.chat_id AS chatId, ch.parent_chat_id IS NOT NULL AS forked
+        FROM chat_participants cp JOIN chats ch ON ch.id = cp.chat_id JOIN characters c ON c.id = cp.character_id
+        WHERE cp.chat_id IN (${list}) AND ${retainedCharacterSeatPredicate(sql`${ownerId}`)} ORDER BY cp.character_id, cp.chat_id`)),
+    );
+  }
   const seats = Map.groupBy(
     seatRows.map((row) => ({ cid: row.cid, forked: row.forked === 1 })),
     (row) => row.cid,
   );
   const authored = [...accums.charMap.keys()].map((id) => CHARACTER_ID.parse(id));
-  const owned = await db.all<{ id: CharacterId }>(sql`
-    SELECT id FROM characters WHERE owner_id = ${ownerId} AND id IN (${sql.join(
-      [...new Set([...authored, ...seats.keys()])].map((id) => sql`${id}`),
-      sql`, `,
-    )}) ORDER BY id`);
+  const owned: { id: CharacterId }[] = [];
+  for (const chunk of chunkBoundValues([...new Set([...authored, ...seats.keys()])], ID_LIST_OTHER_BINDS)) {
+    owned.push(...(await db.all<{ id: CharacterId }>(sql`SELECT id FROM characters WHERE owner_id = ${ownerId} AND id IN (${idList(chunk)}) ORDER BY id`)));
+  }
   return {
     ownerId,
     snapshot,

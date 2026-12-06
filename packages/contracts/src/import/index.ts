@@ -404,6 +404,22 @@ export function treeUploadFixedFramingBytes(personaCollisionKeys: readonly strin
   return layout + dryRun + collisions + MULTIPART_CLOSE_BYTES;
 }
 
+/** The single leading path segment every path shares (the browser's picked-folder wrapper), or null when they share
+ *  none. The client plan and the server door both strip it, so the layout sniff and staging see the folder's contents. */
+export function commonWrapper(paths: readonly string[]): string | null {
+  const [first] = paths;
+  if (first === undefined) {
+    return null;
+  }
+  const slash = first.indexOf("/");
+  if (slash === -1) {
+    return null;
+  }
+  const wrapper = first.slice(0, slash);
+  const prefix = `${wrapper}/`;
+  return paths.every((p) => p.startsWith(prefix)) ? wrapper : null;
+}
+
 /**
  * Admit one wrapper-stripped upload batch. An undeclared batch is sniffed alone. A declared native batch is
  * one slice of a larger backup, so it need not carry a native-only directory, but it is admitted only when
