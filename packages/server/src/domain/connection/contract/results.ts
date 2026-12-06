@@ -36,12 +36,6 @@ export const connectionCapabilityViewSchema = z.strictObject({
 
 export type { BindingView } from "@orb/contracts/inference";
 
-export interface CatalogRefreshOutcome {
-  readonly models: number | null;
-}
-
-export const catalogRefreshOutcomeSchema = z.strictObject({ models: z.int().nonnegative().nullable() }) satisfies z.ZodType<CatalogRefreshOutcome>;
-
 export interface EmbedSpace {
   readonly fingerprint: string;
   readonly dim: number;

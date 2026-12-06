@@ -80,6 +80,7 @@ import {
   hydrateDetect,
   modelServerUrl,
   ownServerFeaturesRefused,
+  serverDetectUrl,
 } from "./behave-as.ts";
 import { selectRoute } from "./coherence.ts";
 import { foldBindings } from "./precedence.ts";
@@ -391,11 +392,43 @@ async function warmFacts(
   connection: UserConnection,
   reach: FactsReach,
 ): Promise<{ readonly behaved: ProviderDef; readonly credential: ResolvedSecret }> {
-  if (reach !== "held") {
-    // The sibling-route tier reads the router's persisted snapshot on every route, and a direct route never dials the
-    // router, so a restarted process loads the snapshot here (a `held` read loads it in `heldFacts`).
-    await ctx.openRouterCatalog.hydrate();
+  if (reach === "held") {
+    return await warmedFacts(ctx, provider, connection, reach);
   }
+  // The sibling-route tier reads the router's persisted snapshot on every route, and a direct route never dials the
+  // router, so a restarted process loads the snapshot here (a `held` read loads it in `heldFacts`).
+  await ctx.openRouterCatalog.hydrate();
+  return await ctx.oneFactsChange(async () => {
+    const warmed = await warmedFacts(ctx, provider, connection, reach);
+    // After the warm and before its owners are told: a detect answer that names another server moves the row onto
+    // another list, and the answers this warm brought tell this owner too.
+    noteFactReader(ctx, provider, connection);
+    return warmed;
+  });
+}
+
+/** Record the row's owner as a reader of every mirror the row's facts read now, and of no other: its detect answers (the
+ *  URL's, and the model's own server behind a proxy), its catalog, and the router's catalog, which the sibling-route
+ *  tier reads on every route. */
+function noteFactReader(ctx: ResolverContext, provider: ProviderDef, connection: UserConnection): void {
+  const detectUrl = detectionUrl(provider, connection);
+  const serverUrl = serverDetectUrl(ctx, provider, connection);
+  const catalog = catalogMirrorOf(ctx, behaveAs(ctx, provider, connection), connection);
+  ctx.readsFacts(connection, [
+    ...(detectUrl === null ? [] : [ctx.detectedServer(detectUrl)]),
+    ...(serverUrl === null || serverUrl === detectUrl ? [] : [ctx.detectedServer(serverUrl)]),
+    ...(catalog === undefined ? [] : [catalog]),
+    ctx.openRouterCatalog,
+  ]);
+}
+
+/** The warms themselves, in the order a row's facts read them. */
+async function warmedFacts(
+  ctx: ResolverContext,
+  provider: ProviderDef,
+  connection: UserConnection,
+  reach: FactsReach,
+): Promise<{ readonly behaved: ProviderDef; readonly credential: ResolvedSecret }> {
   const { behaved, earlyCredential, reached } = await warmBeforeFacts(ctx, provider, connection, reach);
   const credential =
     earlyCredential ?? (await ctx.deps.resolveCredential({ credentialId: connection.credentialId, ownerId: connection.ownerId, providerId: provider.id }));
@@ -408,7 +441,7 @@ async function warmFacts(
 }
 
 /** The mirror `warmFor` fills for this row, or `undefined` where no catalog is read (a builtin row's closed set). */
-function catalogMirrorOf(ctx: ResolverContext, provider: ProviderDef, connection: UserConnection): Pick<Mirror<unknown>, "hydrate"> | undefined {
+function catalogMirrorOf(ctx: ResolverContext, provider: ProviderDef, connection: UserConnection): Pick<Mirror<unknown>, "hydrate" | "key"> | undefined {
   if (provider.catalog === "builtin") {
     return;
   }
@@ -430,6 +463,7 @@ async function heldFacts(ctx: ResolverContext, provider: ProviderDef, connection
   const behaved = behaveAs(ctx, provider, connection);
   await catalogMirrorOf(ctx, behaved, connection)?.hydrate();
   await ctx.openRouterCatalog.hydrate();
+  noteFactReader(ctx, provider, connection);
   return behaved;
 }
 

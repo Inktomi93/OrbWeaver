@@ -6,7 +6,6 @@
 
 import { createSdkMcpServer, query, tool } from "@anthropic-ai/claude-agent-sdk";
 import type { AgentSdkModel, ModelCatalogEntry, ModelListing } from "@orb/contracts/inference";
-import { providerIdSchema } from "@orb/contracts/inference";
 import type { SummarizeResult, VerifyAuthResult } from "@orb/contracts/providers";
 import type {
   AgentToolServer,
@@ -32,8 +31,6 @@ import { createAgentSdkExecution } from "./execution.ts";
 import { createAgentSdkLog } from "./log.ts";
 import { runChatTurn } from "./runner.ts";
 import { SessionCache } from "./session/index.ts";
-
-const CLAUDE_SUB_PROVIDER_ID = providerIdSchema.parse("claude-sub");
 
 /** A daemon catalog row as a catalog entry: the alias, its display name and the daemon's own description of it. Nothing
  *  else about the model is known here. */
@@ -72,7 +69,6 @@ export function createAgentSdkBackend(deps: AgentSdkBackendDeps): AgentSdkBacken
     childEnv,
   };
   const logFor = (connection: Pick<Resolved, "providerId">): ReturnType<typeof createAgentSdkLog> => createAgentSdkLog(deps.log, connection.providerId);
-  const catalogLog = createAgentSdkLog(deps.log, CLAUDE_SUB_PROVIDER_ID);
   const chatTurn = (req: ChatRequest): Promise<ChatResult> => {
     if (req.api !== "agent-sdk") {
       return Promise.reject(
@@ -94,7 +90,11 @@ export function createAgentSdkBackend(deps: AgentSdkBackendDeps): AgentSdkBacken
     listModels: async (req: ListModelsRequest): Promise<ModelListing> => {
       try {
         const models = await fetchAgentSdkModels(req.connection, resolved, logFor(req.connection), req.signal);
-        return listingOf(models.map(agentSdkCatalogEntry));
+        return listingOf(models.map(agentSdkCatalogEntry), {
+          route: { provider: req.connection.providerId, wire: req.connection.wire },
+          label: `${req.connection.providerId} models`,
+          warn: (message) => logFor(req.connection).warn({}, message),
+        });
       } catch (err) {
         return failedListing(err, resolvedScrubSet({ credential: req.connection.credential, transport: null }));
       }
@@ -102,7 +102,7 @@ export function createAgentSdkBackend(deps: AgentSdkBackendDeps): AgentSdkBacken
   };
   return {
     backend,
-    catalog: (identity, signal) => fetchAgentSdkModels(identity, resolved, catalogLog, signal),
+    catalog: (identity, signal) => fetchAgentSdkModels(identity, resolved, createAgentSdkLog(deps.log, identity.provider.id), signal),
     cancel: execution.cancel,
     settle: execution.settle,
   };

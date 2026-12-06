@@ -17,6 +17,7 @@ import {
   MODEL_INFO_APIS,
   NATIVE_CHAT_APIS,
   OUTPUT_CAP_FIELDS,
+  OWN_SERVER_FEATURES,
   PREFILL_MODES,
   REASONING_BUDGET_FIELDS,
   RESPONSES_REASONING_STREAMS,
@@ -32,8 +33,9 @@ import {
 import type { KeyChain } from "@orb/kit/objects";
 import { numberEdit } from "./fact-bounds.ts";
 import { tokens } from "./fact-format.ts";
-import type { FactLeaf } from "./fact-types.ts";
-import { samplerKnobWords } from "./provider-labels.ts";
+import type { FactGroup, FactLeaf } from "./fact-types.ts";
+import { labelledEnum } from "./fact-types.ts";
+import { MODEL_INFO_API_LABELS, samplerKnobWords } from "./provider-labels.ts";
 
 /** What a quirk's control can be: every control but `choice` and `set`, which no quirk uses. */
 type QuirkEdit = Exclude<FactLeaf<EndpointFeatures>["edit"], { readonly kind: "choice" | "set" }>;
@@ -45,10 +47,35 @@ export interface QuirkLeaf extends FactLeaf<EndpointFeatures> {
 /** The quirk a test reaches by name; each is the fact row's own name. */
 export const SUMMARIZE_CONCURRENCY_NAME = "utility calls at once";
 
+/** The heading the own-server rows read under: the options sent only to a server you run, which a paid service never
+ *  receives. The chat notice for a paid connection names this heading and these rows. */
+export const OWN_SERVER_OPTIONS_LABEL = "Own-server options";
+const OWN_SERVER_OPTIONS_GLOSS = "Sent only to a server you run. A paid service never receives them, and a turn on one says so.";
+export const SAMPLER_ENVELOPE_NAME = "extra samplers from vLLM's own processors";
+export const ANTISLOP_NAME = "antislop proxy in front of the server";
+export const BANNED_PHRASES_FORM_NAME = "banned phrases form";
+
+// The features a paid row never sends, which is what the own-server heading promises of the rows under it.
+const OWN_SERVER_FIELDS: ReadonlySet<string> = new Set(OWN_SERVER_FEATURES);
+
+/** The heading a quirk's row reads under: the own-server group holds exactly the features a metered row drops. */
+export function quirkGroupOf(keys: KeyChain<EndpointFeatures>): FactGroup | undefined {
+  return OWN_SERVER_FIELDS.has(keys[0]) ? "own-server" : undefined;
+}
+
+/** Each fact group's heading and the line under it. Total over the groups, so a new group fails `tsc` until it has one. */
+export const FACT_GROUP_LABELS: Readonly<Record<FactGroup, { readonly label: string; readonly gloss: string }>> = {
+  "own-server": { label: OWN_SERVER_OPTIONS_LABEL, gloss: OWN_SERVER_OPTIONS_GLOSS },
+};
+
 /** What each own-server switch says the server must be, drawn under its row at all times. */
 export const SAMPLER_ENVELOPE_NEEDS = "Needs a vLLM server running the roleplay logits processors. On a stock vLLM the extra samplers do nothing.";
 export const ANTISLOP_NEEDS =
   "Needs an antislop proxy in front of this server, or this server to be one. Without it banned phrases are not enforced, and nothing warns you.";
+/** Why the antislop row points at the phrase form row. */
+const ANTISLOP_PHRASE_FORM_WHY = "How the phrases are spelled:";
+/** The phrase form row's line: where the phrases it spells go. */
+export const BANNED_PHRASES_FORM_NEEDS = `The form the server itself reads. With the ${ANTISLOP_NAME} on, the phrases go to the proxy instead.`;
 
 const FEATURE_FIELDS = endpointFeaturesSchema.shape;
 const CONCURRENCY_FIELDS = FEATURE_FIELDS.concurrency.unwrap().shape;
@@ -92,7 +119,18 @@ export const ENDPOINT_FEATURE_LEAVES_BY_FIELD: Record<keyof Required<EndpointFea
   forbiddenIsNotCredentialVerdict: [
     { keys: ["forbiddenIsNotCredentialVerdict"], name: "a 403 is not a key failure", edit: { kind: "boolean" }, unset: NOT_SET },
   ],
-  modelInfoApi: [{ keys: ["modelInfoApi"], name: "model info API", edit: { kind: "enum", options: MODEL_INFO_APIS }, unset: NOT_SET }],
+  modelInfoApi: [
+    {
+      keys: ["modelInfoApi"],
+      name: "model info API",
+      edit: labelledEnum(MODEL_INFO_APIS, MODEL_INFO_API_LABELS),
+      format: (value): string => {
+        const api = MODEL_INFO_APIS.find((member) => member === value);
+        return api === undefined ? String(value) : MODEL_INFO_API_LABELS[api];
+      },
+      unset: NOT_SET,
+    },
+  ],
   nativeChat: [{ keys: ["nativeChat"], name: "native chat route", edit: { kind: "enum", options: NATIVE_CHAT_APIS }, unset: "not set: chat uses /v1" }],
   responsesReasoningStream: [
     {
@@ -161,7 +199,13 @@ export const ENDPOINT_FEATURE_LEAVES_BY_FIELD: Record<keyof Required<EndpointFea
   ],
   samplerOrder: [{ keys: ["samplerOrder"], name: "sampler order vocabulary", edit: { kind: "enum", options: SAMPLER_ORDER_SPELLINGS }, unset: NOT_SET }],
   bannedStrings: [
-    { keys: ["bannedStrings"], name: "banned phrases form", edit: { kind: "enum", options: BANNED_STRINGS_SPELLINGS }, unset: "not set: a phrase list" },
+    {
+      keys: ["bannedStrings"],
+      name: BANNED_PHRASES_FORM_NAME,
+      edit: { kind: "enum", options: BANNED_STRINGS_SPELLINGS },
+      unset: "not set: a phrase list",
+      needs: BANNED_PHRASES_FORM_NEEDS,
+    },
   ],
   tokenizeApi: [
     { keys: ["tokenizeApi"], name: "tokenize endpoint", edit: { kind: "enum", options: TOKENIZE_APIS }, unset: "not set: logit bias takes token ids only" },
@@ -169,7 +213,7 @@ export const ENDPOINT_FEATURE_LEAVES_BY_FIELD: Record<keyof Required<EndpointFea
   samplerEnvelope: [
     {
       keys: ["samplerEnvelope"],
-      name: "extra samplers from vLLM's own processors",
+      name: SAMPLER_ENVELOPE_NAME,
       edit: { kind: "switch", on: VLLM_XARGS_ENVELOPE, labels: { yes: "on: your presets offer the extra samplers", no: "off: only vLLM's stock samplers" } },
       unset: "off: only vLLM's stock samplers",
       needs: SAMPLER_ENVELOPE_NEEDS,
@@ -180,7 +224,7 @@ export const ENDPOINT_FEATURE_LEAVES_BY_FIELD: Record<keyof Required<EndpointFea
   antislop: [
     {
       keys: ["antislop"],
-      name: "antislop proxy in front of the server",
+      name: ANTISLOP_NAME,
       edit: {
         kind: "switch",
         on: true,
@@ -188,6 +232,7 @@ export const ENDPOINT_FEATURE_LEAVES_BY_FIELD: Record<keyof Required<EndpointFea
       },
       unset: "off: banned phrases go to the server itself",
       needs: ANTISLOP_NEEDS,
+      seeAlso: { keys: ["bannedStrings"], why: ANTISLOP_PHRASE_FORM_WHY },
     },
   ],
   reasoningBudgetField: [

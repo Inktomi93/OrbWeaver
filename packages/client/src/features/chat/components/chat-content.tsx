@@ -16,9 +16,18 @@ import { useState } from "react";
 import type { ChatBusDeps } from "#data";
 import { peekQueryData, roomRosterOptions, seedPresetId, useChatBusDeps, useTRPC } from "#data";
 import type { ChatContextTabId, ChatSurfaceContribution, ContributorRegistry, NotifyAction, NotifyNotice, ToolRenderer } from "#lib";
-import { MODEL_ROLES_PATH, notify, RERANK_ROLE_DOOR, rethrowUnlessTrpcFailure, turnAbortNotice, UTILITY_ROLE_DOOR } from "#lib";
-import type { PresetKnobTarget } from "#state";
-import { isLanding, openConfigTo, openNewChatPicker, requestRegexRow, revealContextPanel, setChatContextSectionOpen, useActiveChatHandle } from "#state";
+import { CONNECTIONS_LIST_ADDRESS, MODEL_ROLES_PATH, notify, RERANK_ROLE_DOOR, rethrowUnlessTrpcFailure, turnAbortNotice, UTILITY_ROLE_DOOR } from "#lib";
+import type { ConnectionEditorFact, PresetKnobTarget } from "#state";
+import {
+  isLanding,
+  openConfigTo,
+  openNewChatPicker,
+  requestConnectionEditor,
+  requestRegexRow,
+  revealContextPanel,
+  setChatContextSectionOpen,
+  useActiveChatHandle,
+} from "#state";
 import { useRegexStopNoticeDoor } from "../hooks/use-regex-stop-notice-door.ts";
 import { CHAT_CONTEXT_SECTION_IDS } from "../lib/chat-context-section-ids.ts";
 import { leaveGoneRoom } from "../lib/gone-room-draft.ts";
@@ -26,7 +35,7 @@ import { openPresetParams } from "../lib/open-params.ts";
 import { REGEX_STOP_OPEN_ROOM_NAME, REGEX_STOP_OPEN_SCRIPT_NAME } from "../lib/regex-stop-copy.ts";
 import { OPEN_CONNECTIONS_NAME } from "../lib/send-failure-copy.ts";
 import { createWarningSurface } from "../lib/turn-warning-surface.ts";
-import { OPEN_PARAMS_NAME } from "../lib/warning-notice.ts";
+import { OPEN_OWN_SERVER_OPTIONS_NAME, OPEN_PARAMS_NAME } from "../lib/warning-notice.ts";
 import { ChatLandingSurface } from "../surfaces/chat-landing-surface.tsx";
 import { ChatRoomSurface } from "../surfaces/chat-room-surface.tsx";
 
@@ -91,6 +100,9 @@ function openScriptRow(scriptId: RegexScriptId): NotifyAction {
   };
 }
 
+// The editor group a dropped own-server option is turned off in.
+const OWN_SERVER_GROUP = "own-server" satisfies ConnectionEditorFact;
+
 // A setting the model dropped is the preset's: the door opens that preset on its Params view.
 function openParams(presetId: PresetId, knob?: PresetKnobTarget): NotifyAction {
   return { label: OPEN_PARAMS_NAME, onClick: (): void => openPresetParams(presetId, knob) };
@@ -118,18 +130,39 @@ export function ChatContent({ surfaceContributors, toolRenderers }: ChatContentP
         return null;
       },
     );
+  const viewerIsHost = (chatId: ChatId): boolean => peekQueryData(queryClient, roomRosterOptions(trpc, { chatId }).queryKey)?.viewerIsHost === true;
   // The preset the host's turns run is the host's own default; only the host's client can read it, so a member's room has none.
-  const presetOf = (chatId: ChatId): PresetId | null => {
-    if (peekQueryData(queryClient, roomRosterOptions(trpc, { chatId }).queryKey)?.viewerIsHost !== true) {
-      return null;
-    }
-    return seedPresetId(peekQueryData(queryClient, trpc.settings.getUserSettings.queryOptions().queryKey)?.config.seeds.defaultPresetId);
-  };
+  const presetOf = (chatId: ChatId): PresetId | null =>
+    viewerIsHost(chatId) ? seedPresetId(peekQueryData(queryClient, trpc.settings.getUserSettings.queryOptions().queryKey)?.config.seeds.defaultPresetId) : null;
+  // The host's turns run on the host's chat connection (a room has no model swap), so the door opens that connection's
+  // editor on its own-server options. Connections opens first: a host with no chat connection the server can name
+  // lands on the list.
+  const openOwnServerOptions = (chatId: ChatId): NotifyAction | undefined =>
+    viewerIsHost(chatId)
+      ? {
+          label: OPEN_OWN_SERVER_OPTIONS_NAME,
+          onClick: (): void => {
+            openConfigTo(CONNECTIONS_LIST_ADDRESS.group, CONNECTIONS_LIST_ADDRESS.sub);
+            queryClient
+              .query(trpc.connection.resolveChatCapability.queryOptions())
+              .then(
+                (chat) => {
+                  requestConnectionEditor(chat.connectionId, { fact: OWN_SERVER_GROUP });
+                },
+                (error: unknown) => {
+                  rethrowUnlessTrpcFailure(error);
+                },
+              )
+              .catch(globalThis.reportError);
+          },
+        }
+      : undefined;
   // One cadence per mounted Chats body: it remembers the last turn's drops per connection across room switches.
   const [warningSurface] = useState(() =>
     createWarningSurface({
       warn: warnNotice,
       openConnections: OPEN_CONNECTIONS,
+      openOwnServerOptions,
       openUtilityModel: OPEN_UTILITY_MODEL,
       openRerankModel: OPEN_RERANK_MODEL,
       openThisChat: OPEN_THIS_CHAT,

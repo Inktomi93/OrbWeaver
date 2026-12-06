@@ -2,10 +2,7 @@
 // Canonical inference wire shapes are imported directly from @orb/contracts/inference.
 
 export type { LocalLightSeedPolicyDeps } from "./contract/local-light-policy.ts";
-export {
-  catalogRefreshOutcomeSchema,
-  connectionCapabilityViewSchema,
-} from "./contract/results.ts";
+export { connectionCapabilityViewSchema } from "./contract/results.ts";
 export type {
   ConnectionAssemblyContext,
   ConnectionService,

@@ -17,9 +17,19 @@ import { z } from "zod";
 import { fetchJson } from "../backends/http/fetch-json.ts";
 import { NO_PROVIDER_SECRETS } from "../backends/http/sanitize.ts";
 import { MODELS_PATH, TRAILING_SLASH_RE } from "../backends/http/wire-literals.ts";
+import { decodeRows, reportSkipped } from "../backends/wire/list-rows.ts";
+import { listEnvelopeOf } from "../backends/wire/model-listing.ts";
 import type { MirrorFetch } from "../contract/runtime.ts";
-import type { UnknownModalities } from "./rows.ts";
-import { decodeRows, reportNoPriceMarkers, reportSkipped, reportUnknownModalities, reportUnreadPriceOverrides } from "./rows.ts";
+import type { LimitField, UnknownModalities } from "./rows.ts";
+import {
+  refusedLimits,
+  reportNoPriceMarkers,
+  reportRefusedLimits,
+  reportUnknownModalities,
+  reportUnreadPriceOverrides,
+  STATED_LIMIT,
+  statedLimits,
+} from "./rows.ts";
 
 const rowSchema = z.looseObject({
   id: z.string(),
@@ -27,7 +37,7 @@ const rowSchema = z.looseObject({
   /** A floating alias (`~vendor/family-latest`) names what it currently redirects to. */
   alias_target: z.looseObject({ slug: z.string() }).nullable().optional(),
   name: z.string().optional(),
-  context_length: z.number().positive().nullable().optional(),
+  context_length: STATED_LIMIT,
   pricing: z
     .looseObject({
       prompt: z.string().optional(),
@@ -53,7 +63,7 @@ const rowSchema = z.looseObject({
     .optional(),
   architecture: z.looseObject({ input_modalities: z.array(z.string()).optional(), output_modalities: z.array(z.string()).optional() }).optional(),
   supported_parameters: z.array(z.string()).optional(),
-  top_provider: z.looseObject({ max_completion_tokens: z.number().nullable().optional() }).optional(),
+  top_provider: z.looseObject({ max_completion_tokens: STATED_LIMIT }).optional(),
   reasoning: z
     .looseObject({
       mandatory: z.boolean().optional(),
@@ -67,6 +77,9 @@ const rowSchema = z.looseObject({
 });
 
 const catalogSchema = z.looseObject({ data: z.array(z.unknown()) });
+
+const OUTPUT_CAP_FIELD: LimitField = ["top_provider", "max_completion_tokens"];
+const LIMIT_FIELDS: readonly LimitField[] = [["context_length"], OUTPUT_CAP_FIELD];
 
 function toNumberOrNull(value: string | undefined): number | null {
   if (value === undefined || value.trim().length === 0) {
@@ -189,11 +202,12 @@ function toEntry(row: RawRow, bases: ReadonlyMap<string, string>): ModelCatalogE
   const reasoning = row.reasoning;
   const alias = aliasOf(row, bases);
   const { tiers } = priceTiersOf(row.pricing);
+  const limits = statedLimits(row.context_length, row.top_provider?.max_completion_tokens);
   return {
     id: row.id,
     kind: kindOf(row.architecture?.output_modalities ?? []),
     name: row.name !== undefined && row.name.length > 0 ? row.name : row.id,
-    contextLength: row.context_length ?? null,
+    contextLength: limits.window,
     promptPrice: toNumberOrNull(row.pricing?.prompt),
     completionPrice: toNumberOrNull(row.pricing?.completion),
     cacheReadPrice: toNumberOrNull(row.pricing?.input_cache_read),
@@ -202,7 +216,7 @@ function toEntry(row: RawRow, bases: ReadonlyMap<string, string>): ModelCatalogE
     inputModalities: row.architecture?.input_modalities ?? [],
     outputModalities: row.architecture?.output_modalities ?? [],
     supportedParameters: row.supported_parameters ?? [],
-    maxCompletionTokens: row.top_provider?.max_completion_tokens ?? null,
+    maxCompletionTokens: limits.output ?? null,
     reasoning: reasoning === null || reasoning === undefined ? null : toReasoning(reasoning),
     ...(alias !== undefined ? { aliasOf: alias } : {}),
   };
@@ -215,11 +229,16 @@ interface CatalogList {
   readonly label: string;
 }
 
+/** A list apart from the chat list, and the kind of every model on it. */
+interface KindList extends CatalogList {
+  readonly kind: ModelKind;
+}
+
 /** The three lists that together are the catalog: chat (bare) first, then embeddings and rerank. */
 const CHAT_LIST: CatalogList = { query: "", label: "OpenRouter models" };
-const KIND_LISTS: readonly CatalogList[] = [
-  { query: `?output_modalities=${EMBEDDINGS_OUTPUT}`, label: "OpenRouter embedding models" },
-  { query: `?output_modalities=${RERANK_OUTPUT}`, label: "OpenRouter rerank models" },
+const KIND_LISTS: readonly KindList[] = [
+  { query: `?output_modalities=${EMBEDDINGS_OUTPUT}`, label: "OpenRouter embedding models", kind: "embedding" },
+  { query: `?output_modalities=${RERANK_OUTPUT}`, label: "OpenRouter rerank models", kind: "rerank" },
 ];
 
 interface CatalogFetchArgs {
@@ -239,9 +258,18 @@ async function fetchList(args: CatalogFetchArgs, list: CatalogList): Promise<Mod
     wire: "openai-compat",
     signal: args.signal,
   });
-  const listed = catalogSchema.parse(result.json).data;
+  const listed = listEnvelopeOf(catalogSchema, result.json, list.label).data;
   const { rows, skipped } = decodeRows(listed, rowSchema);
   reportSkipped(args.warn, list.label, listed.length, skipped);
+  reportRefusedLimits(args.warn, list.label, [
+    ...refusedLimits(listed, LIMIT_FIELDS),
+    ...rows.flatMap((row) => {
+      const cap = row.top_provider?.max_completion_tokens;
+      return cap !== null && cap !== undefined && statedLimits(row.context_length, cap).output === undefined
+        ? [`${row.id}: ${OUTPUT_CAP_FIELD.join(".")}`]
+        : [];
+    }),
+  ]);
   reportUnknownModalities(args.warn, list.label, rows.flatMap(unknownModalitiesOf));
   reportNoPriceMarkers(
     args.warn,
@@ -264,7 +292,7 @@ async function fetchList(args: CatalogFetchArgs, list: CatalogList): Promise<Mod
  *  A failed embeddings or rerank list makes the answer `partial`, which the add dialog can still list and the
  *  catalog mirror refuses to hold. A row a list carries but the row schema cannot read costs that row alone: the
  *  rest of the list is kept, and the skip is reported through `warn`. */
-export async function fetchOpenRouterCatalog(args: CatalogFetchArgs): Promise<MirrorFetch<ModelCatalogEntry[]>> {
+export async function fetchOpenRouterCatalog(args: CatalogFetchArgs): Promise<MirrorFetch<ModelCatalogEntry[], ModelKind>> {
   // `allSettled` never rejects, so the kind lists in flight when the chat list throws leave no unhandled rejection.
   const kindLists = Promise.allSettled(KIND_LISTS.map((list) => fetchList(args, list)));
   const chat = await fetchList(args, CHAT_LIST);
@@ -277,6 +305,11 @@ export async function fetchOpenRouterCatalog(args: CatalogFetchArgs): Promise<Mi
     }
   }
   const entries = [...byId.values()];
-  const failures = kinds.flatMap((kind) => (kind.status === "rejected" ? [errorMessage(kind.reason)] : []));
-  return failures.length === 0 ? { complete: entries } : { partial: entries, reason: failures.join("; ") };
+  const failed = KIND_LISTS.flatMap((list, index) => {
+    const answer = kinds[index];
+    return answer?.status === "rejected" ? [{ kind: list.kind, reason: errorMessage(answer.reason) }] : [];
+  });
+  return failed.length === 0
+    ? { complete: entries }
+    : { partial: entries, reason: failed.map((list) => list.reason).join("; "), missing: failed.map((list) => list.kind) };
 }

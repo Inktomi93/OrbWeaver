@@ -18,7 +18,7 @@
 
 import type { AnalyticsEmptyReason } from "@orb/contracts/discovery";
 import type { WorkloadKind, WorkloadResultByKind } from "@orb/contracts/workloads";
-import { inLibraryClause } from "#lib";
+import { catalogRefreshSentence, inLibraryClause } from "#lib";
 
 /** What a succeeded row says when no renderer can speak for its result. */
 const RESULT_SUMMARY_FALLBACK = "Finished: this run reported no readable summary.";
@@ -163,10 +163,10 @@ const bundleImportSummary: WorkloadResultRenderer<"import-bundle"> = (result) =>
 const reconcileStatsSummary: WorkloadResultRenderer<"reconcile-stats"> = (result) =>
   summarize([count(result.owners, "owner"), count(result.characters, "character")]);
 
-/** The catalog refresh: two INDEPENDENT lanes — a `null` lane FAILED and must say so, never read as zero. */
+/** The catalog refresh: two INDEPENDENT lanes — a failed or partial lane says so, never reads as a whole count. */
 const catalogRefreshSummary: WorkloadResultRenderer<"refresh-model-catalog"> = (result) =>
   summarize([
-    result.models === null ? "model list unavailable" : count(result.models, "model"),
+    catalogRefreshSentence(result.catalog),
     result.agentSdkModels === null ? "Claude app model list unavailable" : tally(result.agentSdkModels, "via the Claude app"),
   ]);
 

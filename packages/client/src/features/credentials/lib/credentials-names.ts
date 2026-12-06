@@ -48,8 +48,18 @@ export const MODEL_FIELD_NAME = "Model";
 /** The model picker's capability chips: the row badges and the filter toggles. */
 export const MODEL_VISION_LABEL = "Vision";
 export const MODEL_TOOLS_LABEL = "Tools";
-/** A picker row's badge for a model whose list says it makes images and no text, so it serves no chat. */
-export const MODEL_IMAGES_ONLY_LABEL = "Makes images";
+/** What a picker row says a model is when it is not a plain chat model: every mark but `makes-audio` serves no chat,
+ *  so those rows list after the chat models. */
+export const MODEL_MARKS = ["embedding", "rerank", "images-only", "audio-only", "makes-audio"] as const;
+
+/** A picker row's badge for each mark. A mark that serves no chat says so in the badge itself. */
+export const MODEL_MARK_LABELS: Record<(typeof MODEL_MARKS)[number], string> = {
+  embedding: "Search vectors, no chat",
+  rerank: "Reranking, no chat",
+  "images-only": "Images only, no chat",
+  "audio-only": "Audio only, no chat",
+  "makes-audio": "Makes audio",
+};
 
 /** A picker row's badge for a model the key already has a connection for. */
 export const MODEL_ALREADY_ADDED_LABEL = "Already added";
@@ -76,6 +86,7 @@ export function connectionCheckedLabel(when: string): string {
 
 /** The Advanced tier's `features` block heading. */
 export const ENDPOINT_QUIRKS_LABEL = "Endpoint quirks";
+export const DECLARED_FACTS_LABEL = "What this server accepts";
 
 /** The verb on a fact row's reset button and its confirm. */
 export const FACT_RESET_VERB = "Reset";
@@ -217,6 +228,8 @@ export const FACT_TYPED_HINT = "What you type here is what we believe about this
 export const FACT_CHOSEN_HINT = "What you choose here is what we believe about this server. It does not change what the server does.";
 /** What a multiple-select fact's trigger reads while nothing is chosen. */
 export const FACT_SET_PLACEHOLDER = "none chosen";
+/** What a single-choice Override editor shows before the user picks: an unset fact opens with nothing chosen. */
+export const FACT_CHOOSE_PLACEHOLDER = "choose one";
 
 /** A count fact's line under its Override field. */
 export const FACT_COUNT_HINT = "A number of tokens, like 128000, 128k or 1m. What you type here is what we believe about this server.";
@@ -283,8 +296,6 @@ export const FACT_INPUT_LIMIT_SOURCE = "derived, because the vendor states only 
 export function factRaisedToMinimumSource(minimum: string): string {
   return `raised to the ${minimum}-token minimum a reranker runs at.`;
 }
-/** A guessed window names the preset knob that replaces it. The Purpose note under the editor's tiers owns the remedy, so this says none. */
-export const CONNECTION_EXPLAIN_GUESSED_WINDOW = `Guessed. A chat's ${MAX_CONTEXT_NAME} replaces it.`;
 /** A guessed reply cap names the size it would run at, never just that it is a guess. */
 export function connectionExplainGuessedOutput(reads: string): string {
   return `Guessed, so we assume a reply cap of ${reads}.`;
@@ -305,6 +316,10 @@ export const CONNECTION_EXPLAIN_TOOLS_SILENCE = "Tools silence this model's pros
 export const CONNECTION_EXPLAIN_READ_LABEL = "what this task sends";
 
 /** A fact row's controls, named for the fact: the override door, the typed value, its save and its reset. */
+/** The control on a row that moves focus to the row it depends on. */
+export function factGoToName(fact: string): string {
+  return `Go to ${fact}`;
+}
 export function factOverrideName(fact: string): string {
   return `Override ${fact}`;
 }

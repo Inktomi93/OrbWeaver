@@ -337,8 +337,11 @@ test("creating, editing and removing a row each announce connectionsChanged to e
   expect(await offered(bystanderCaller)).toContain(ENDPOINT.id);
   await announces(() => ownerCaller.connection.updateAdminProvider({ providerId: ENDPOINT.id, patch: { label: "Acme rack" } }));
   await memberCaller.connection.create({ providerId: ENDPOINT.id, credentialId: null, baseUrl: `https://${BOX_HOST}`, model: MODEL });
-  // The member's own create is announced to them too; let it land so the removal's count starts clean.
-  await expect.poll(() => countOf(member.id)).toBe(3);
+  // The member's own create is announced to them too, and the facts its first warm read ride their own event; let both
+  // land so the removal's count starts clean.
+  await expect
+    .poll(() => traces.get(member.id)?.map((event) => event.type))
+    .toEqual(["connectionsChanged", "connectionsChanged", "connectionsChanged", "connectionFactsChanged"]);
   await announces(() => ownerCaller.connection.removeAdminProvider({ providerId: ENDPOINT.id }));
   expect(await offered(bystanderCaller)).not.toContain(ENDPOINT.id);
 

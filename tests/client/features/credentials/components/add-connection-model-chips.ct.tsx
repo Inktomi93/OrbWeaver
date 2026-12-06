@@ -1,7 +1,10 @@
 // The model picker offers a capability chip only where it splits the list: Vision when some listed models see images
 // and some do not, Tools when some state tool use and some do not. A list where no model, or every model, passes a
-// chip shows no chip for it, so a chip can never empty the list.
-import type { ProviderDef } from "@orb/contracts/inference";
+// chip shows no chip for it, so a chip can never empty the list. A list that answered without some kinds of its models
+// says which, above the search box. A model that cannot chat lists after every chat model, with a badge that says so.
+
+import { missingKindsNotice } from "@orb/client/lib";
+import type { ModelKind, ProviderDef } from "@orb/contracts/inference";
 import { modelListingSchema, providerDisplayLabel, TOOLS_PARAMETER } from "@orb/contracts/inference";
 import { createShellAmbientReads, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -9,7 +12,7 @@ import type { CorpusPlayback } from "@orb/testkit/iso";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import type { Locator, Page, PlaywrightTestArgs } from "@playwright/test";
 import { ADD_CONNECTION_NAME, CONNECTION_PROVIDER_FIELD_NAME } from "#client/features/credentials/lib/connections-copy.ts";
-import { API_KEY_FIELD_NAME, MODEL_TOOLS_LABEL, MODEL_VISION_LABEL } from "#client/features/credentials/lib/credentials-names.ts";
+import { API_KEY_FIELD_NAME, MODEL_MARK_LABELS, MODEL_TOOLS_LABEL, MODEL_VISION_LABEL } from "#client/features/credentials/lib/credentials-names.ts";
 import type { ConnectionsListStory } from "./_connections-list-stories.tsx";
 
 const STORY = "tests/client/features/credentials/components/_connections-list-stories/ConnectionsListStory";
@@ -31,11 +34,14 @@ interface Model {
   readonly name: string;
   readonly input?: readonly string[];
   readonly tools?: boolean;
+  readonly output?: readonly string[];
+  readonly kind?: ModelKind;
 }
 
-function listingOf(models: readonly Model[]): Listing {
+function listingOf(models: readonly Model[], missingKinds?: readonly ModelKind[]): Listing {
   return modelListingSchema.parse({
     listed: true,
+    ...(missingKinds === undefined ? {} : { missingKinds }),
     models: models.map((model) => ({
       id: `vendor/${model.name}`,
       name: `Model ${model.name}`,
@@ -45,6 +51,8 @@ function listingOf(models: readonly Model[]): Listing {
       cacheReadPrice: null,
       cacheWritePrice: null,
       inputModalities: model.input ?? [],
+      ...(model.output === undefined ? {} : { outputModalities: model.output }),
+      ...(model.kind === undefined ? {} : { kind: model.kind }),
       supportedParameters: model.tools === true ? [TOOLS_PARAMETER] : [],
     })),
   });
@@ -55,7 +63,7 @@ async function dialogListing(
   root: Root,
   listing: Listing,
   harness: { readonly corpus: CorpusPlayback; readonly mount: MountFn; readonly page: Page },
-): Promise<Locator> {
+): Promise<{ readonly dialog: Locator; readonly listOwner: string }> {
   const { corpus, mount, page } = harness;
   const caller = await root.internalCallerFor(root.ownerId);
   const offered = await caller.connection.providersAvailable();
@@ -87,7 +95,7 @@ async function dialogListing(
     .click();
   await dialog.getByRole("textbox", { name: API_KEY_FIELD_NAME, exact: true }).fill(PASTED_KEY);
   await expect(dialog.getByRole("option", { name: /Model /u }).first()).toBeVisible();
-  return dialog;
+  return { dialog, listOwner: providerDisplayLabel(provider) };
 }
 
 function listedIds(dialog: Locator): Promise<string[]> {
@@ -98,7 +106,7 @@ function listedIds(dialog: Locator): Promise<string[]> {
 
 test("a list where every model reads text only shows no chips", async ({ corpus, mount, page }) => {
   await using root = await keyedRoot();
-  const dialog = await dialogListing(
+  const { dialog } = await dialogListing(
     root,
     listingOf([
       { name: "plain", input: ["text"] },
@@ -112,7 +120,7 @@ test("a list where every model reads text only shows no chips", async ({ corpus,
 
 test("a list where some models see images offers Vision only, and it keeps those models", async ({ corpus, mount, page }) => {
   await using root = await keyedRoot();
-  const dialog = await dialogListing(
+  const { dialog } = await dialogListing(
     root,
     listingOf([
       { name: "seer", input: ["text", "image"] },
@@ -128,7 +136,7 @@ test("a list where some models see images offers Vision only, and it keeps those
 
 test("a list where some models take tools offers Tools, and it keeps those models, never none", async ({ corpus, mount, page }) => {
   await using root = await keyedRoot();
-  const dialog = await dialogListing(
+  const { dialog } = await dialogListing(
     root,
     listingOf([
       { name: "caller", input: ["text"], tools: true },
@@ -141,4 +149,49 @@ test("a list where some models take tools offers Tools, and it keeps those model
   await expect(group.getByRole("button", { name: MODEL_VISION_LABEL, exact: true })).toHaveCount(0);
   await group.getByRole("button", { name: MODEL_TOOLS_LABEL, exact: true }).click();
   await expect.poll(() => listedIds(dialog)).toEqual(["vendor/caller", "vendor/helper"]);
+});
+
+const MISSING_KINDS_SLOT = "[data-slot=model-picker-missing-kinds]";
+
+test("a list that answered without its embedding and rerank models names both above the list", async ({ corpus, mount, page }) => {
+  await using root = await keyedRoot();
+  const missing = ["embedding", "rerank"] as const satisfies readonly ModelKind[];
+  const { dialog, listOwner } = await dialogListing(root, listingOf([{ name: "plain", input: ["text"] }], missing), { corpus, mount, page });
+  await expect(dialog.locator(MISSING_KINDS_SLOT)).toHaveText(missingKindsNotice(listOwner, missing));
+  expect(await listedIds(dialog)).toEqual(["vendor/plain"]);
+});
+
+test("a whole list shows no missing-kinds notice", async ({ corpus, mount, page }) => {
+  await using root = await keyedRoot();
+  const { dialog } = await dialogListing(root, listingOf([{ name: "plain", input: ["text"] }]), { corpus, mount, page });
+  // The control: the list itself rendered, so the absent notice is not an unmounted picker.
+  expect(await listedIds(dialog)).toEqual(["vendor/plain"]);
+  await expect(dialog.locator(MISSING_KINDS_SLOT)).toHaveCount(0);
+});
+
+test("models that cannot chat list after the chat models, each with a badge that says it cannot chat", async ({ corpus, mount, page }) => {
+  await using root = await keyedRoot();
+  const { dialog } = await dialogListing(
+    root,
+    listingOf([
+      { name: "speech", output: ["audio"] },
+      { name: "vectors", kind: "embedding" },
+      { name: "chat", output: ["text"] },
+      { name: "painter", output: ["image"] },
+      { name: "ranker", kind: "rerank" },
+      { name: "plain" },
+    ]),
+    { corpus, mount, page },
+  );
+  expect(await listedIds(dialog)).toEqual(["vendor/chat", "vendor/plain", "vendor/speech", "vendor/vectors", "vendor/painter", "vendor/ranker"]);
+  const badge = (name: string, mark: keyof typeof MODEL_MARK_LABELS): Locator =>
+    dialog.getByRole("option", { name: new RegExp(`vendor/${name}`, "u") }).getByText(MODEL_MARK_LABELS[mark], { exact: true });
+  await expect(badge("speech", "audio-only")).toBeVisible();
+  await expect(badge("vectors", "embedding")).toBeVisible();
+  await expect(badge("painter", "images-only")).toBeVisible();
+  await expect(badge("ranker", "rerank")).toBeVisible();
+  // The control: a chat row carries none of the marks.
+  for (const label of Object.values(MODEL_MARK_LABELS)) {
+    await expect(dialog.getByRole("option", { name: /vendor\/chat/u }).getByText(label, { exact: true })).toHaveCount(0);
+  }
 });

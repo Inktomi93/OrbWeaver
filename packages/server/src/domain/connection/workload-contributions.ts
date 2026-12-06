@@ -23,8 +23,7 @@ export function createConnectionWorkloadContributions(deps: ConnectionWorkloadDe
       resume: "idempotent-restart",
       run: async (_ctx, _params, report): Promise<CatalogRefreshResult> => {
         report({ message: "refreshing the OpenRouter model catalog" });
-        const outcome = await deps.connection.refreshCatalog({ providerId: OPENROUTER_PROVIDER_ID });
-        return { models: outcome.models, agentSdkModels: null };
+        return { catalog: await deps.connection.refreshCatalog({ providerId: OPENROUTER_PROVIDER_ID }), agentSdkModels: null };
       },
     },
   ];

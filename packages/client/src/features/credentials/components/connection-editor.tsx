@@ -20,8 +20,17 @@ import { useDeferredValue, useEffect, useRef, useState } from "react";
 import { QueryBoundary, useEmbedRefusalToastAfterUnmount, useReindexConfirm, useUpdateConnection } from "#components";
 import type { Invalidation, Trpc } from "#data";
 import { QueryErrorState, SkeletonRows, useSuspenseQueries, useSuspenseQuery } from "#data";
-import type { FactRow } from "#lib";
-import { ALLOW_BACKGROUND_SETTING, allowBackgroundSwitchName, clearedFieldLine, embedRefusalText, factRowId, useFocusOnSwap } from "#lib";
+import type { FactGroup, FactRow } from "#lib";
+import {
+  ALLOW_BACKGROUND_SETTING,
+  allowBackgroundSwitchName,
+  clearedFieldLine,
+  embedRefusalText,
+  FACT_GROUPS,
+  factGroupId,
+  factRowId,
+  useFocusOnSwap,
+} from "#lib";
 import type { ConnectionEditorFact } from "#state";
 import { useEditorWriteFailure } from "../hooks/use-editor-write-failure.ts";
 import { isClaudeSubscription } from "../lib/add-connection-form-model.ts";
@@ -44,19 +53,26 @@ import {
 import { explainedTask } from "../lib/connection-explain-model.ts";
 import { withDeclaredOverride, withoutDeclaredOverride } from "../lib/connection-fact-model.ts";
 import { CONNECTION_PROVIDER_FIELD_NAME } from "../lib/connections-copy.ts";
-import { API_KEY_FIELD_NAME, CONNECTION_EDITOR_TIER_TITLES, CONNECTION_NAME_FIELD_NAME, CONNECTION_SERVER_URL_FIELD_NAME } from "../lib/credentials-names.ts";
+import {
+  API_KEY_FIELD_NAME,
+  CONNECTION_EDITOR_TIER_TITLES,
+  CONNECTION_NAME_FIELD_NAME,
+  CONNECTION_SERVER_URL_FIELD_NAME,
+  DECLARED_FACTS_LABEL,
+  ENDPOINT_QUIRKS_LABEL,
+} from "../lib/credentials-names.ts";
 import { promptCacheChangedCount, showsPromptCache } from "../lib/prompt-cache-model.ts";
 import { ClaudeSubscriptionNotice } from "./claude-subscription-notice.tsx";
 import { ConnectionAccount } from "./connection-account.tsx";
 import { ModelField, SavedTextField } from "./connection-editor-essential.tsx";
-import { factNoteOf, focusFact } from "./connection-editor-fact-note.tsx";
+import { factNoteOf, focusFact, landOnFact } from "./connection-editor-fact-note.tsx";
 import { CapabilityRail, KindVerdict, PurposeNotes } from "./connection-editor-purpose.tsx";
 import type { EditorEmbedderCheck } from "./connection-editor-refusal.tsx";
 import { EditorFailureLine, TopEmbedderNote } from "./connection-editor-refusal.tsx";
 import { ConnectionEditorHeader, ConnectionEditorUnavailable } from "./connection-editor-unavailable.tsx";
 import { ConnectionExplain } from "./connection-explain.tsx";
 import { ConnectionExtrasBlock } from "./connection-extras-editor.tsx";
-import { AssumedRowsGloss, FactRowList, QuirksBlock } from "./connection-fact-rows.tsx";
+import { AssumedRowsGloss, FactBlock, FactRowList, QuirksBlock } from "./connection-fact-rows.tsx";
 import { ConnectionImageSwitch } from "./connection-image-switch.tsx";
 import { ConnectionInspector } from "./connection-inspector.tsx";
 import { ConnectionPromptCache } from "./connection-prompt-cache.tsx";
@@ -182,10 +198,11 @@ function AvailableConnectionEditorBody({
     }
   };
   useEffect(() => {
-    const row = arrivalFact === undefined ? undefined : factNodes.current.get(factRowId(CONNECTION_EDITOR_FACT_KEYS[arrivalFact]));
-    row?.scrollIntoView({ block: "center" });
-    row?.focus({ preventScroll: true });
+    if (arrivalFact !== undefined) {
+      landOnFact(factNodes.current, arrivalPath(arrivalFact));
+    }
   }, [arrivalFact]);
+  const seeRow = (path: string): void => landOnFact(factNodes.current, path);
   const reindex = useReindexConfirm((): boolean => {
     const widthRow = factNodes.current.get(factRowId(VECTOR_WIDTH_FACT_KEYS)) ?? null;
     widthRow?.focus();
@@ -401,25 +418,24 @@ function AvailableConnectionEditorBody({
         <EditorTier
           badge={overrideBadge(declaredOverrideCount(declared))}
           defaultOpen={advancedOpen === true}
-          kicker="What this server accepts · Endpoint quirks"
+          kicker={`${DECLARED_FACTS_LABEL} · ${ENDPOINT_QUIRKS_LABEL}`}
           title={CONNECTION_EDITOR_TIER_TITLES.advanced}
         >
           <Stack gap="block">
-            <Stack gap="tight">
-              <Text voice="label">What this server accepts</Text>
-              <Text voice="gloss">
-                What we measured or were told about this model. It is a statement about the server, not a setting. Changing a line here tells us what to
-                believe, it does not change what the server does.
-              </Text>
+            <FactBlock
+              gloss="What we measured or were told about this model. It is a statement about the server, not a setting. Changing a line here tells us what to believe, it does not change what the server does."
+              label={DECLARED_FACTS_LABEL}
+            >
               <AssumedRowsGloss rows={capabilityRows} />
               <FactRowList busy={busy} note={factNote} onOverride={overrideFact} onReset={resetFact} rowRef={registerFact} rows={capabilityRows} />
-            </Stack>
+            </FactBlock>
             <QuirksBlock
               busy={busy}
               declared={declared}
               note={factNote}
               onOverride={overrideFact}
               onReset={resetFact}
+              onSeeAlso={seeRow}
               provider={{ layers: quirkLayers, label: quirkLabel, servedAs, ownServer: provider.auth === "endpoint" }}
               rowRef={registerFact}
             />
@@ -459,6 +475,15 @@ function AvailableConnectionEditorBody({
   );
 }
 
+/** Where a door-named fact lands: its row, or the group a door names whole. */
+function arrivalPath(fact: ConnectionEditorFact): string {
+  return isFactGroup(fact) ? factGroupId(fact) : factRowId(CONNECTION_EDITOR_FACT_KEYS[fact]);
+}
+
+function isFactGroup(fact: ConnectionEditorFact): fact is FactGroup {
+  return FACT_GROUPS.some((group) => group === fact);
+}
+
 /** ONE disclosure tier. `@orb/ui/collapsible` owns the a11y contract; this owns the header's grammar —
  *  chevron + title + count badge, with the collapsed tier's kicker summary beside it (a collapsed tier that
  *  is a bare word and a chevron is exactly the wrong thing at 486, where the user is comparing this pane
@@ -491,8 +516,9 @@ function EditorTier({
               {badge}
             </Badge>
           )}
+          {/* The kicker is part of the trigger's name, so it reads at the interactive step, muted beside the title. */}
           {kicker === undefined ? null : (
-            <Text truncate={true} voice="gloss">
+            <Text ink="muted" truncate={true} voice="label">
               {kicker}
             </Text>
           )}

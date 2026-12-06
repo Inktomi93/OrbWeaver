@@ -3,9 +3,12 @@
 // `roleClientsFor` · catalogs · diagnostics · providers. Backends, credentials and the mirrors never leave
 // this file (§12 resolve-time enforcement). Construction is async because the provider registry reads the
 // runtime rows once at boot; every later read is in-memory.
+
+import { AsyncLocalStorage } from "node:async_hooks";
 import type {
   AgentSdkModel,
   CapabilityExplanation,
+  CatalogRefreshOutcome,
   ModelCatalogEntry,
   ModelInfoApi,
   ModelKind,
@@ -16,7 +19,7 @@ import type {
   UserConnection,
 } from "@orb/contracts/inference";
 import { agentSdkModelSchema, connectionTasks, modelCatalogEntrySchema, providerDialect, providerWire } from "@orb/contracts/inference";
-import type { ModelId, UserCredentialId, UserId } from "@orb/kit/ids";
+import type { ModelId, UserConnectionId, UserCredentialId, UserId } from "@orb/kit/ids";
 import { z } from "zod";
 import { findModel } from "#identity";
 import { claudeRuntimeScopeOf } from "./backends/agent-sdk/env.ts";
@@ -24,13 +27,15 @@ import { fetchAnthropicModels } from "./backends/anthropic-messages/index.ts";
 import { createWireCaptureScope } from "./backends/http/capture-scope.ts";
 import { cachePolicyContextOf, responseReplaySupportedFor } from "./backends/http/response-cache.ts";
 import { NO_PROVIDER_SECRETS, resolvedScrubSet } from "./backends/http/sanitize.ts";
+import type { ProxyReadiness } from "./backends/openai-compat/tokenize-copy.ts";
+import { proxySilentLine, TOKENIZER_GATE_REASONS } from "./backends/openai-compat/tokenize-copy.ts";
 import { measureTokensFor, tokenTargetOf } from "./backends/openai-compat/tokens.ts";
 import { createProviderRegistry } from "./backends/providers.ts";
 import { scrubbedReason } from "./backends/wire/model-listing.ts";
 import { detectServer, fetchProxyLane, ProxyModelNotLoaded, proxyModelReady, proxyUpstreamBase, proxyUpstreamUrl, whileLoaded } from "./catalog/detect.ts";
 import { fetchEndpointModels, probeListedModel } from "./catalog/endpoint.ts";
 import { fetchGoogleModels } from "./catalog/google.ts";
-import { builtinCatalog, createCatalogListing } from "./catalog/listing.ts";
+import { builtinCatalog, createCatalogListing, refreshOutcomeOf } from "./catalog/listing.ts";
 import { createMirror } from "./catalog/mirror.ts";
 import { fetchOpenRouterCatalog } from "./catalog/openrouter.ts";
 import type { CapabilityRead, InferenceRuntime } from "./contract/api.ts";
@@ -203,9 +208,6 @@ function requireOwned(ownerId: UserId, connectionId: UserConnection["id"], reque
   }
 }
 
-/** Why an editor read behind a proxy tokenized nothing: dialling the model's own server would start it. */
-const TOKENIZER_NOT_LOADED = "the model is not loaded, so its tokenizer is unavailable";
-
 // A proxy's per-model answers (its models' servers and their lists) live under its root, so forgetting the proxy's URL
 // forgets them too.
 function urlDropped(baseUrl: string | undefined, url: string): boolean {
@@ -262,6 +264,43 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
   const wireCapture = deps.captureWire !== undefined && deps.captureWireScoped === true ? createWireCaptureScope() : undefined;
   const built = buildBackends(deps, wireCapture);
   const fetchImpl = deps.sdkFetch;
+  // The mirrors each row's facts read now, with the row's owner. A mirror is shared (the router catalog by every row, a
+  // detect answer or keyless list by every row on its URL), and any read can bring it a new answer: a turn, a model-list
+  // read, the admin refresh or another owner's warm. So the change is told from the mirror to every reader's owner, never
+  // by the read that caused it. Each read replaces its row's set, so a row that moved to another list stops hearing the
+  // old one. A row can vanish with no read to replace it (a remove racing a read, a user's rows deleted with the user), so
+  // the telling asks the store for each reader and drops the ones that are gone.
+  const factReaders = new Map<UserConnectionId, { readonly ownerId: UserId; readonly keys: ReadonlySet<string> }>();
+  const readsFacts: ResolverContext["readsFacts"] = ({ id, ownerId }, mirrors) => {
+    factReaders.set(id, { ownerId, keys: new Set(mirrors.map(({ key }) => key)) });
+  };
+  const tellFactReaders = async (revised: ReadonlySet<string>): Promise<void> => {
+    const readers = [...factReaders].filter(([, reader]) => [...reader.keys].some((key) => revised.has(key)));
+    const owners = new Set<UserId>();
+    await Promise.all(
+      readers.map(async ([connectionId, reader]) => {
+        if ((await deps.connections.get(connectionId)) === null) {
+          factReaders.delete(connectionId);
+        } else {
+          owners.add(reader.ownerId);
+        }
+      }),
+    );
+    for (const ownerId of owners) {
+      deps.onFactsChanged(ownerId);
+    }
+  };
+  // The mirrors one warm revised, gathered so its owners are told once when it ends. A shared fetch another warm started
+  // reports to that warm's gathering, which tells every reader of the mirror.
+  const warmRevisions = new AsyncLocalStorage<Set<string>>();
+  const oneFactsChange: ResolverContext["oneFactsChange"] = async (warm) => {
+    const revised = new Set<string>();
+    try {
+      return await warmRevisions.run(revised, warm);
+    } finally {
+      await tellFactReaders(revised);
+    }
+  };
   // `warn` is WRAPPED, never passed as a bare method reference: pino's level methods read `this[writeSym]`, so a
   // detached `deps.log.warn` throws `TypeError: this[writeSym] is not a function` the first time it is CALLED —
   // which is only ever on the mirror's degrade path (`catalog/mirror.ts` warmOnce's catch). A catalog warm that
@@ -274,9 +313,21 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
     warn: (fields, message) => {
       deps.log.warn(fields, message);
     },
+    onRevised: async (key) => {
+      const gathering = warmRevisions.getStore();
+      if (gathering === undefined) {
+        await tellFactReaders(new Set([key]));
+      } else {
+        gathering.add(key);
+      }
+    },
   };
 
-  const openRouterCatalog = createMirror<ModelCatalogEntry[]>({ key: OPENROUTER_CATALOG_KEY, schema: z.array(modelCatalogEntrySchema), deps: mirrorDeps });
+  const openRouterCatalog = createMirror<ModelCatalogEntry[], ModelKind>({
+    key: OPENROUTER_CATALOG_KEY,
+    schema: z.array(modelCatalogEntrySchema),
+    deps: mirrorDeps,
+  });
   // One daemon catalog per (owner × key), never one per process: a held success, a held failure and a stored snapshot are
   // one key's answer, so no other owner's read and no other key's read is answered from them (D372).
   const agentSdkMirrors = new Map<AgentSdkCatalogKey, Mirror<AgentSdkModel[]>>();
@@ -395,7 +446,7 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
   // catalog that lost its embeddings or rerank list comes back `partial`, which the mirror serves to the read that
   // asked and never holds or stores. A row the schema cannot read is skipped on the same warn line, and the
   // survivors are held as the complete catalog they are.
-  const warmOpenRouterCatalog = (): Promise<MirrorWarm<ModelCatalogEntry[]>> =>
+  const warmOpenRouterCatalog = (): Promise<MirrorWarm<ModelCatalogEntry[], ModelKind>> =>
     openRouterCatalog.warm(
       () =>
         fetchOpenRouterCatalog({
@@ -428,14 +479,14 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
     modelProbes.set(row, run);
     return run;
   };
-  /** Whether the proxy at `baseUrl` reports this connection's model loaded. A proxy that does not answer is reported and
-   *  read as not loaded, so the connection keeps working on what it already holds. */
-  const upstreamReady = async (
+  /** What the proxy at `baseUrl` says about this connection's model. A proxy that does not answer is reported, and the
+   *  caller reads it as not loaded, so the connection keeps working on what it already holds. */
+  const upstreamReadiness = async (
     { model, headers }: { readonly model: string; readonly headers: Readonly<Record<string, string>> | undefined },
     baseUrl: string,
     secret: string | null,
     warn: (message: string) => void,
-  ): Promise<boolean> => {
+  ): Promise<ProxyReadiness> => {
     const args = {
       fetch: fetchImpl,
       baseUrl,
@@ -445,12 +496,20 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
       signal: sharedWarmSignal(),
     };
     try {
-      return await proxyModelReady(args, model);
+      return (await proxyModelReady(args, model)) ? "ready" : "stopped";
     } catch (error) {
-      warn(`the proxy did not say whether ${model} is loaded: ${error instanceof Error ? error.message : String(error)}`);
-      return false;
+      warn(`${proxySilentLine(model)}: ${error instanceof Error ? error.message : String(error)}`);
+      return "silent";
     }
   };
+  /** The fetch that reaches a model's own server. Behind a proxy each request (the list, each probe) asks first whether the
+   *  model is still loaded: the model can stop between two requests, and the pass-through would start it again. */
+  const modelServerFetch = (
+    behindProxy: boolean,
+    proxy: { readonly baseUrl: string; readonly secret: string | null; readonly headers: Readonly<Record<string, string>> | undefined },
+    model: string,
+  ): typeof fetch =>
+    behindProxy ? whileLoaded({ ...proxy, fetch: fetchImpl, scheduleTimeout: deps.scheduleTimeout, signal: sharedWarmSignal() }, model) : fetchImpl;
   // An authenticated list is its key's: a warm that listed with a secret the key no longer holds publishes nothing, so a
   // replace's release is not re-seeded by a warm already in flight. The key is re-read and compared in memory, so no stamp
   // or hash of it is held. A list no key signs in to has no secret to go stale.
@@ -473,9 +532,10 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
     const warn = (message: string): void => {
       deps.log.warn({ providerId: provider.id }, message);
     };
+    const behindProxy = listUrl !== baseUrl;
     const endpointArgs: EndpointFetchArgs = {
       scheduleTimeout: deps.scheduleTimeout,
-      fetch: fetchImpl,
+      fetch: modelServerFetch(behindProxy, { baseUrl, secret, headers: connection.transport?.headers }, connection.model),
       baseUrl: listUrl,
       secret,
       headers: connection.transport?.headers,
@@ -489,7 +549,7 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
     const wire = providerWire(provider);
     const fetchRows = (): Promise<EndpointModel[]> => {
       if (wire === "google-generative-ai") {
-        return fetchGoogleModels({ baseUrl, secret, secrets, label: "Google models", signal: endpointArgs.signal, warn }, fetchImpl);
+        return fetchGoogleModels({ baseUrl, secret, secrets, label: "Google models", signal: endpointArgs.signal, warn }, fetchImpl, provider.id);
       }
       if (wire === "anthropic-messages") {
         return fetchAnthropicModels({ baseUrl, secret, secrets, label: "Anthropic models", signal: endpointArgs.signal }, fetchImpl);
@@ -503,9 +563,9 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
     const hydrated = await mirror.hydrate();
     const held = hydrated === null ? undefined : findModel(hydrated, connection.model);
     if (
-      listUrl !== baseUrl &&
+      behindProxy &&
       held?.probed !== true &&
-      !(await upstreamReady({ model: connection.model, headers: connection.transport?.headers }, baseUrl, secret, warn))
+      (await upstreamReadiness({ model: connection.model, headers: connection.transport?.headers }, baseUrl, secret, warn)) !== "ready"
     ) {
       return;
     }
@@ -536,7 +596,7 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
   const warmAgentSdkCatalog = async (identity: SpawnIdentity): Promise<MirrorWarm<AgentSdkModel[]>> => {
     const agentSdkBackend = built.agentSdk;
     if (agentSdkBackend === undefined) {
-      return { ok: false, reason: "The Claude runtime is not installed.", partial: null };
+      return { ok: false, reason: "The Claude runtime is not installed.", partial: null, missing: [] };
     }
     const secrets = resolvedScrubSet({ credential: identity.credential, transport: null });
     const listModels = (): Promise<AgentSdkModel[]> => agentSdkBackend.catalog(identity, sharedWarmSignal());
@@ -553,7 +613,7 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
     try {
       return { ok: true, value: await listModels() };
     } catch (err) {
-      return { ok: false, reason: scrubbedReason(err, secrets), partial: null };
+      return { ok: false, reason: scrubbedReason(err, secrets), partial: null, missing: [] };
     }
   };
   const warmAgentSdk = async (identity: SpawnIdentity): Promise<void> => {
@@ -590,7 +650,7 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
           if (!(error instanceof ProxyModelNotLoaded)) {
             throw error;
           }
-          return { partial: { server: null }, reason: error.message };
+          return { partial: { server: null }, reason: error.message, missing: [] };
         }
       }, secrets);
     }
@@ -607,6 +667,8 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
     warmEndpoint,
     warmAgentSdk,
     detectedServer,
+    readsFacts,
+    oneFactsChange,
     warmDetect,
   };
   const ownedConnection = async (connectionId: UserConnection["id"], ownerId: UserId): Promise<UserConnection> => {
@@ -704,12 +766,11 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
         const provider = requireProvider(registry.get(providerId, viewer), providerId);
         return provider.catalog === "builtin" ? builtinCatalog(provider) : null;
       },
-      refresh: async (providerId): Promise<{ readonly models: number | null }> => {
+      refresh: async (providerId): Promise<CatalogRefreshOutcome> => {
         const provider = requireProvider(registry.deploymentRow(providerId), providerId);
         if (providerDialect(provider) === "openrouter") {
           openRouterCatalog.invalidate();
-          await warmOpenRouter();
-          return { models: openRouterCatalog.get()?.length ?? null };
+          return refreshOutcomeOf(await warmOpenRouterCatalog());
         }
         if (providerWire(provider) === "agent-sdk") {
           // Every owner's catalog, in memory and in the store: a scope nothing has read since a restart has only its snapshot.
@@ -717,12 +778,12 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
             mirror.invalidate();
           }
           await deps.snapshotStore.deletePrefix(AGENT_SDK_CATALOG_PREFIX);
-          return { models: null };
+          return { state: "cleared" };
         }
         // A fixed URL names its mirrors across every reader; an endpoint provider has no fixed URL, so every
         // connection's own mirror is invalidated.
         await invalidateEndpointMirrors(provider.baseUrl);
-        return { models: null };
+        return { state: "cleared" };
       },
       invalidateEndpoint,
       releaseAgentSdkCatalog,
@@ -753,14 +814,24 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
         if (target === null) {
           return { available: false, words: [] };
         }
-        // No turn stands behind an editor read, so it never starts a stopped model behind a proxy; held words still show.
-        const loaded =
-          resolved.modelServerUrl === undefined ||
-          resolved.baseUrl === null ||
-          (await upstreamReady({ model: resolved.model, headers: resolved.transport?.headers }, resolved.baseUrl, resolved.credential.secret, (message) => {
-            deps.log.warn({ providerId: resolved.providerId }, message);
-          }));
-        return { available: true, words: [...(await built.openAiCompat.tokens.lookup(target, words, signal, loaded ? undefined : TOKENIZER_NOT_LOADED))] };
+        // No turn stands behind an editor read, so it never starts a stopped model behind a proxy: each word's request
+        // asks the proxy first, and a word not held fails with what the proxy said. Held words still show.
+        const proxyBase = resolved.modelServerUrl === undefined ? null : resolved.baseUrl;
+        const gate =
+          proxyBase === null
+            ? undefined
+            : async (): Promise<string | undefined> => {
+                const readiness = await upstreamReadiness(
+                  { model: resolved.model, headers: resolved.transport?.headers },
+                  proxyBase,
+                  resolved.credential.secret,
+                  (message) => {
+                    deps.log.warn({ providerId: resolved.providerId }, message);
+                  },
+                );
+                return TOKENIZER_GATE_REASONS[readiness];
+              };
+        return { available: true, words: [...(await built.openAiCompat.tokens.lookup(target, words, signal, gate))] };
       },
     },
     diagnostics,

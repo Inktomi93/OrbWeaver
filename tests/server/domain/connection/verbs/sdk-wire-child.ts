@@ -147,6 +147,10 @@ function writeTurn(model: string, mode: string, reply = "native wire reply"): vo
   });
 }
 
+/** A listing with one row the catalog cannot read (a numeric description) ahead of the good one. */
+const MIXED_MODELS_MODE = "mixed-models";
+const MIXED_BAD_MODEL = "sdk-unreadable-model";
+
 function controlResponse(subtype: string | undefined, model: string, mode: string): object {
   if (subtype === "initialize") {
     return {
@@ -155,7 +159,10 @@ function controlResponse(subtype: string | undefined, model: string, mode: strin
       ["output_style"]: "default",
       ["available_output_styles"]: [],
       ["hooks_applied"]: true,
-      models: [{ value: mode === "bad-models" ? 7 : model, displayName: "Native wire model", description: "Scripted external model" }],
+      models: [
+        ...(mode === MIXED_MODELS_MODE ? [{ value: MIXED_BAD_MODEL, displayName: "Unreadable model", description: 7 }] : []),
+        { value: mode === "bad-models" ? 7 : model, displayName: "Native wire model", description: "Scripted external model" },
+      ],
       account: { email: mode === "bad-account" ? 7 : "native@example.test", apiProvider: "firstParty" },
     };
   }

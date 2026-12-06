@@ -1,17 +1,33 @@
 // @subject packages/inference/src/catalog/google.ts
 // Google's native model list is decoded row by row: a row the schema cannot read costs that row, never the page.
 // The surviving models still list and still resolve, and the skip is reported on the catalog's warn line with the
-// count and the field that could not be read.
-import type { ModelListing } from "@orb/contracts/inference";
-import { BUILTIN_PROVIDERS } from "@orb/contracts/inference";
+// count and the field that could not be read. A speech model, which the list names with a chat model's method, lists
+// with the audio output its curated row states. A family whose curated row says no task this app sends serves it is left
+// off the list and named on the warn line; a family recorded as chat stays.
+import type { CatalogUnlisted, ModelListing } from "@orb/contracts/inference";
+import { BUILTIN_PROVIDERS, providerIdSchema, UNLISTED_REASONS } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
+import { z } from "zod";
 import { NO_PROVIDER_SECRETS } from "#inference/backends/http/sanitize.ts";
+import { unlistedModelsLine } from "#inference/backends/wire/list-copy.ts";
 import { fetchGoogleModels } from "#inference/catalog/google.ts";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
 const GOOGLE_PROVIDER = "google";
 const GOOD_MODEL = "gemini-good";
 const GENERATE_CONTENT = "generateContent";
+const LOG_SCAN_LIMIT = 200;
+/** The label every Google list writes its log lines under. */
+const GOOGLE_LIST_LABEL = `${GOOGLE_PROVIDER} models`;
+const logEntrySchema = z.object({ msg: z.string() });
+
+/** The messages a root's log holds, newest last. */
+function loggedMessages(root: Awaited<ReturnType<typeof createRuntimeRoot>>): string[] {
+  return root.observability.logLines(LOG_SCAN_LIMIT).flatMap((line) => {
+    const entry = logEntrySchema.safeParse(JSON.parse(line));
+    return entry.success ? [entry.data.msg] : [];
+  });
+}
 
 /** The page: one good row, and one whose method list is a string where the wire states an array. */
 const GOOD_ROW = { ["name"]: `models/${GOOD_MODEL}`, ["supportedGenerationMethods"]: [GENERATE_CONTENT] };
@@ -54,8 +70,59 @@ test("a Google row the schema cannot read is skipped and reported, and never cos
       warn: (message) => warnings.push(message),
     },
     host,
+    providerIdSchema.parse(GOOGLE_PROVIDER),
   );
   expect(warnings).toEqual([
     expect.stringMatching(/^inference: Google models: skipped 1 of 2 rows the schema cannot read — models\/gemini-unreadable: supportedGenerationMethods: /u),
   ]);
+});
+
+test("a Google speech model lists with audio output, and a chat model beside it with none stated", async () => {
+  const speech = "gemini-3.8-flash-tts";
+  const page = { models: [GOOD_ROW, { ["name"]: `models/${speech}`, ["supportedGenerationMethods"]: [GENERATE_CONTENT] }] };
+  await using root = await createRuntimeRoot({ providerFetch: () => Promise.resolve(Response.json(page)), logLevel: "warn" });
+  const listing = await root.services.connection.draftCatalogModels({
+    principal: await root.principalFor(root.ownerId),
+    providerId: GOOGLE_PROVIDER,
+    key: RUNTIME_KEY,
+    signal: new AbortController().signal,
+  });
+  const outputs = listing.listed ? listing.models.map((model) => [model.id, model.outputModalities]) : listing;
+  expect(outputs).toEqual([
+    [GOOD_MODEL, []],
+    [speech, ["audio"]],
+  ]);
+  // A list that leaves nothing off names nothing left off.
+  expect(loggedMessages(root)).not.toContain(unlistedModelsLine(GOOGLE_LIST_LABEL, page.models.length, []));
+});
+
+/** One id of each family Google's list names with a chat model's method, as its model pages spell them, and why no list
+ *  carries it, or `null` for a family recorded as chat. */
+const LISTED_FAMILIES: readonly (readonly [string, CatalogUnlisted["reason"] | null])[] = [
+  ["deep-research-preview-04-2026", "api-not-on-wire"],
+  ["antigravity-preview-09-2026", "api-not-on-wire"],
+  ["gemini-omni-1.2-flash", "api-not-on-wire"],
+  ["gemini-3.5-transcribe", "input-no-task-sends"],
+  ["gemini-robotics-er-2-preview", null],
+  ["gemini-2.5-computer-use-preview-10-2025", null],
+];
+
+test("a Google family no task this app sends can use is left off the list and named, and a family recorded as chat stays", async () => {
+  const page = { models: [GOOD_ROW, ...LISTED_FAMILIES.map(([id]) => ({ ["name"]: `models/${id}`, ["supportedGenerationMethods"]: [GENERATE_CONTENT] }))] };
+  await using root = await createRuntimeRoot({ providerFetch: () => Promise.resolve(Response.json(page)), logLevel: "warn" });
+  const listing = await root.services.connection.draftCatalogModels({
+    principal: await root.principalFor(root.ownerId),
+    providerId: GOOGLE_PROVIDER,
+    key: RUNTIME_KEY,
+    signal: new AbortController().signal,
+  });
+
+  expect(listing.listed ? listing.models.map((model) => model.id) : listing).toEqual([
+    GOOD_MODEL,
+    ...LISTED_FAMILIES.flatMap(([id, reason]) => (reason === null ? [id] : [])),
+  ]);
+  const unlisted = LISTED_FAMILIES.flatMap(([id, reason]) => (reason === null ? [] : [`${id}: ${reason}`]));
+  expect(loggedMessages(root)).toContain(unlistedModelsLine(GOOGLE_LIST_LABEL, page.models.length, unlisted));
+  // Every reason a curated row can give is one this case lists a family for.
+  expect(new Set(LISTED_FAMILIES.flatMap(([, reason]) => (reason === null ? [] : [reason])))).toEqual(new Set(UNLISTED_REASONS));
 });

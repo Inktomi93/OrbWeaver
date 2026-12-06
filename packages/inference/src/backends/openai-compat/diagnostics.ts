@@ -155,7 +155,11 @@ export async function listOpenAiCompatModels(req: ListModelsRequest, deps: Diagn
               signal: req.signal,
             })
           ).map((row) => bareCatalogEntry(row));
-    return listingOf(models);
+    return listingOf(models, {
+      route: { provider: connection.providerId, wire: connection.wire },
+      label: `${connection.providerId} models`,
+      warn: (message) => deps.log.warn({ providerId: connection.providerId }, message),
+    });
   } catch (err) {
     return failedListing(err, secrets, connection.provider.features?.forbiddenIsNotCredentialVerdict === true);
   }

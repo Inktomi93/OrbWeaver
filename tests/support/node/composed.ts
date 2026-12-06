@@ -153,3 +153,5 @@ export { claimShareOwner, readRelayStarts, relayExecutable, relayProgram, SHARE_
 export { requireShowcaseBundle, requireShowcaseManifest } from "./showcase-bundle.ts";
 export { bootShowcase } from "./showcase-guest.ts";
 export { createTestLogger } from "./test-logger.ts";
+export type { UserBusEar } from "./user-bus-heard.ts";
+export { hearUserBus } from "./user-bus-heard.ts";

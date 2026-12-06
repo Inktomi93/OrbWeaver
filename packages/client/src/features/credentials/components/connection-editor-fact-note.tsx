@@ -1,4 +1,5 @@
-// The connection editor's fact-row line for an embedder write, and where focus returns once the write settles.
+// The connection editor's fact-row line for an embedder write, where focus returns once the write settles, and where a
+// door or a row's pointer lands.
 
 import type { EditorEmbedderCheck, EditorEmbedRefusal } from "./connection-editor-refusal.tsx";
 import { EmbedderCheckingStatus, EmbedRefusalAlert } from "./connection-editor-refusal.tsx";
@@ -10,6 +11,14 @@ export function factNoteOf(checking: EditorEmbedderCheck | null, refused: Editor
     return checking.path === null ? undefined : { path: checking.path, content: <EmbedderCheckingStatus /> };
   }
   return refused === null || refused.path === null ? undefined : { path: refused.path, content: <EmbedRefusalAlert onRow={true} refusal={refused.refusal} /> };
+}
+
+/** A door's arrival and a row's pointer to the row it depends on land on a row or group: centred in the editor's pane,
+ *  which scrolls on its own, then focused. */
+export function landOnFact(facts: ReadonlyMap<string, HTMLElement>, path: string): void {
+  const target = facts.get(path);
+  target?.scrollIntoView({ block: "center" });
+  target?.focus({ preventScroll: true });
 }
 
 /** The pressed Override or Reset goes away with the change, so focus returns to its row once the write settles. */
