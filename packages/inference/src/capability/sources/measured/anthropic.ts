@@ -21,11 +21,15 @@ export const measuredAnthropicRows = [
         stop: true,
         exclusive: [["temperature", "topP"]],
       },
+      reasoning: {
+        // A turn that sends thinking 400s on `temperature` other than 1 and on any `top_k`; `top_p` 0.95 to 1 rides.
+        offOnlySamplers: ["temperature", "topK"],
+      },
     },
     evidence: {
       tier: "measured",
       dated: "2026-12-05",
-      cite: `${PROBE}: temperature 0, 0.7 and 1, top_p 0 and 0.9, top_k 0, 40 and 100000 and stop_sequences each 200 on claude-sonnet-4-6 (req_011Chj2k1VJeBpkFK46TYdvE, req_011Chj2k5191UwfYegRCTzq5, req_011Chj2k6jpSfQDeMQdFBq43, req_011Chj2k8XURC4Uwx9PFH4M2), claude-opus-4-6, claude-opus-4-5-20251101 and claude-haiku-4-5-20251001 (req_011Chj2kzLsr1KTrdDKeCXYY); temperature 1.5 -> 400 'temperature: range: 0..1' (req_011Chj2k4UtBR64LeA8WBfGc); top_p 1.5 -> 400 'top_p: range: 0..1' (req_011Chj2nKz6r6w8YShC2fPfT); temperature with top_p -> 400 'cannot both be specified for this model' (req_011Chj2kA6UkA16QGAyLnZL6)`,
+      cite: `${PROBE}: temperature 0, 0.7 and 1, top_p 0 and 0.9, top_k 0, 40 and 100000 and stop_sequences each 200 on claude-sonnet-4-6 (req_011Chj2k1VJeBpkFK46TYdvE, req_011Chj2k5191UwfYegRCTzq5, req_011Chj2k6jpSfQDeMQdFBq43, req_011Chj2k8XURC4Uwx9PFH4M2), claude-opus-4-6, claude-opus-4-5-20251101 and claude-haiku-4-5-20251001 (req_011Chj2kzLsr1KTrdDKeCXYY); temperature 1.5 -> 400 'temperature: range: 0..1' (req_011Chj2k4UtBR64LeA8WBfGc); top_p 1.5 -> 400 'top_p: range: 0..1' (req_011Chj2nKz6r6w8YShC2fPfT); temperature with top_p -> 400 'cannot both be specified for this model' (req_011Chj2kA6UkA16QGAyLnZL6); offOnlySamplers, docs/law/model-matrix-anthropic.md Probe capture 2026-12-06: claude-haiku-4-5 enabled thinking + temperature -> 400 'may only be set to 1 when thinking is enabled' (req_011ChmFJK4XetsR7BpppACmF), + top_k -> 400 'must be unset when thinking is enabled' (req_011ChmFJNvCcL9QnjTPuRRq8), + top_p 0.97 -> 200 (req_011ChmFJKanK78NZJoKf9de6); claude-sonnet-4-6 adaptive + temperature -> 400 (req_011ChmFJQwjwiD1cUTTYwP83)`,
     },
   },
   {

@@ -1,6 +1,6 @@
 // The Anthropic Models API (`GET /v1/models`): each row's window, output ceiling, thinking types, efforts, image input,
 // structured output and retirement, read for the advertised tier. Each row decodes alone; a field of the wrong shape
-// states nothing and never costs its row. `pdf_input` is not read: no Claude route here states file input.
+// states nothing and never costs its row. `pdf_input` is the `file` input: the Messages wire carries a PDF as a document.
 import type { ModelListing, ProviderId, Wire } from "@orb/contracts/inference";
 import { z } from "zod";
 import { ANTHROPIC_KEY_HEADER, anthropicBaseUrl } from "../backends/anthropic-messages/model.ts";
@@ -38,6 +38,7 @@ const rowSchema = z.looseObject({
         .catch(undefined),
       effort: MEMBERS,
       ["image_input"]: FLAG,
+      ["pdf_input"]: FLAG,
       ["structured_outputs"]: FLAG,
     })
     .optional()
@@ -65,6 +66,7 @@ function capabilityFactsOf(capabilities: RawRow["capabilities"]): Pick<EndpointM
     return {};
   }
   const image = capabilities["image_input"];
+  const pdf = capabilities["pdf_input"];
   const structured = capabilities["structured_outputs"];
   const { thinking, effort } = capabilities;
   const reasoning = {
@@ -72,7 +74,9 @@ function capabilityFactsOf(capabilities: RawRow["capabilities"]): Pick<EndpointM
     ...(effort === undefined ? {} : { efforts: FLAG.parse(effort)?.supported === false ? [] : supportedMembers(effort) }),
   };
   return {
-    ...(image === undefined ? {} : { input: image.supported ? ["text", "image"] : ["text"] }),
+    ...(image === undefined && pdf === undefined
+      ? {}
+      : { input: ["text", ...(image?.supported === true ? (["image"] as const) : []), ...(pdf?.supported === true ? (["file"] as const) : [])] }),
     ...(structured === undefined ? {} : { structured: structured.supported }),
     ...(Object.keys(reasoning).length === 0 ? {} : { anthropic: reasoning }),
   };

@@ -266,9 +266,10 @@ const reasoningCapabilitySchema = z
     /** How an off turn is spelled on this model ({@link REASONING_OFF_MODES}). Absent ⇒ `disabled`. A `mandatory`
      *  route never reaches it: its off clamps up first. */
     offMode: reasoningOffModeSchema.optional(),
-    /** The samplers the model takes only on a turn that sends reasoning off (OpenAI's GPT-5.1 and later refuse
-     *  `temperature` and `top_p` at any other effort). A turn that reasons, or leaves the effort unset, drops them
-     *  with `sampling_knob_dropped`. Kept here rather than in `sampling` so a tier that restates the sampler set
+    /** The samplers the model takes only on a turn that does not reason (OpenAI's GPT-5.1 and later refuse
+     *  `temperature` and `top_p` at any other effort; Claude 4.6 and earlier refuse `temperature` and `top_k` beside
+     *  thinking). A turn that reasons, or leaves the effort unset on a model not off by default (`defaultEnabled`),
+     *  drops them with `sampling_knob_dropped`. Kept here rather than in `sampling` so a tier that restates the sampler set
      *  cannot erase the refusal. */
     offOnlySamplers: z.array(z.enum(SAMPLER_KNOBS)).optional(),
     /** The catalog's own default (OpenRouter `default_enabled` / `default_effort`). It fills an unset effort only

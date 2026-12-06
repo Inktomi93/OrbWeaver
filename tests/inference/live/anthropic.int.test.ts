@@ -48,7 +48,7 @@ test("the live model list states each model's window, output ceiling and thinkin
   expect(listing.listed ? listing.models.find((model) => model.id === "claude-haiku-5-5") : listing).toMatchObject({
     contextLength: 1_000_000,
     maxCompletionTokens: 128_000,
-    inputModalities: ["text", "image"],
+    inputModalities: ["text", "image", "file"],
   });
   // A saved row reads the same list as its advertised facts.
   const credential = await root.services.credentials.add({ principal, provider: PROVIDER, key: KEY });
@@ -61,6 +61,54 @@ test("the live model list states each model's window, output ceiling and thinkin
   });
   const view = await root.services.connection.capabilities({ reach: "full", principal, connectionId: row.id, signal: new AbortController().signal });
   expect(generation(view.capability).reasoning).toMatchObject({ mode: "adaptive", mandatory: false, offMode: "between-tools" });
+});
+
+/** A one-page PDF that prints `text`, with its cross-reference offsets computed so a strict reader opens it. */
+function tinyPdf(text: string): string {
+  const stream = `BT /F1 24 Tf 72 720 Td (${text}) Tj ET`;
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+  ];
+  let body = "%PDF-1.4\n";
+  const offsets = objects.map((object, index) => {
+    const offset = body.length;
+    body += `${index + 1} 0 obj\n${object}\nendobj\n`;
+    return offset;
+  });
+  const xref = body.length;
+  const entries = offsets.map((offset) => `${String(offset).padStart(10, "0")} 00000 n \n`).join("");
+  body += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${entries}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(body, "latin1").toString("base64");
+}
+
+test("a PDF attachment reaches Haiku 5.5 on the direct wire and the model reads it", { tags: ["live"], timeout: LIVE_TIMEOUT_MS }, async ({ skip }) => {
+  if (KEY === null) {
+    return skip(NO_KEY_REASON);
+  }
+  const word = "PELICAN";
+  await using root = await liveRoot();
+  const connection = await wireConnection(root, { task: "chat", providerId: PROVIDER, model: "claude-haiku-5-5", key: KEY });
+  const turn = await root.app.runtime.executor.runChatTurn({
+    api: "anthropic-messages",
+    connection,
+    signal: new AbortController().signal,
+    params: { maxOutputTokens: 1024, effort: "low" },
+    systemPrompt: { static: "Answer with one word.", dynamic: "" },
+    history: [
+      {
+        role: "user",
+        content: [
+          { type: "file", mediaType: "application/pdf", data: { type: "data", data: tinyPdf(word) } },
+          { type: "text", text: "Which word does the document print?" },
+        ],
+      },
+    ],
+  });
+  expect(turn.reply.toUpperCase()).toContain(word);
 });
 
 test("a fast-mode extra drops on Haiku 5.5 and runs Opus 5.5 fast, at the fast rate", { tags: ["live"], timeout: LIVE_TIMEOUT_MS }, async ({ skip }) => {

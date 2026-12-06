@@ -64,6 +64,9 @@ test("the window and the input the router states for this exact model fill a sil
   ).toEqual([
     { source: "sibling-route", outcome: "stated" },
     { source: "sibling-route", outcome: "stated" },
+    // Video, audio and file: the router leaves each out, so it states each absent.
+    { source: "sibling-route", outcome: "absent" },
+    { source: "sibling-route", outcome: "absent" },
     { source: "sibling-route", outcome: "absent" },
   ]);
   // The control: with nothing from another route the window is the kind floor's guess.
@@ -82,7 +85,7 @@ test("a value the router states only under the model's key is a guess, marked as
     attemptsAt(record, ["input"])
       .filter((attempt) => attempt.won && attempt.source === "sibling-route")
       .map((attempt) => attempt.outcome),
-  ).toEqual(["estimated", "estimated", "absent"]);
+  ).toEqual(["estimated", "estimated", "absent", "absent", "absent"]);
 });
 
 test("neither the window nor modalities cross onto an own-server row, whose server alone states what it serves", () => {
@@ -110,7 +113,8 @@ test("the output cap is never taken from the router's upstream, and no maximum i
 });
 
 test("a row with nothing the whitelist takes, an alias, a vector row and an unlisted model state nothing", () => {
-  expect(siblingFromOpenRouter([routerRow({ contextLength: null, inputModalities: ["audio"] })], MODEL, HOSTED)).toBeUndefined();
+  // `vector` is the one modality no chat turn carries, so a row stating only it states nothing.
+  expect(siblingFromOpenRouter([routerRow({ contextLength: null, inputModalities: ["vector"] })], MODEL, HOSTED)).toBeUndefined();
   expect(siblingFromOpenRouter([routerRow({ aliasOf: "zeta/zeta-9" })], MODEL, HOSTED)).toBeUndefined();
   expect(siblingFromOpenRouter([routerRow({ kind: "embedding" })], MODEL, HOSTED)).toBeUndefined();
   expect(siblingFromOpenRouter([routerRow()], "zeta-10-chat", HOSTED)).toBeUndefined();

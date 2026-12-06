@@ -5,7 +5,7 @@
 // leaf names the source that won it, whether a tier stated it, a measurement did or a derivation computed it; and a stage
 // adds an attempt only where it moved a value or named a leaf. The type half is `record.test-d.ts`.
 import type { Capability, CapabilityBlockName } from "@orb/contracts/inference";
-import { capabilityOverrideSchema, granularityOf } from "@orb/contracts/inference";
+import { capabilityOverrideSchema, GENERATION_INPUT_MODALITIES, granularityOf } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import { expect, test } from "@orb/testkit/node";
 import { guessedGenerationCapabilities } from "@orb/testkit/node/arbitraries";
@@ -254,7 +254,8 @@ test("a model list with no row is a miss on every leaf but the turn cells, and a
     { source: "kind-floor", outcome: "estimated", won: true },
     { source: "advertised", outcome: "catalog-miss", won: false },
   ]);
-  expect(attemptsAt(record, ["input"]).filter((attempt) => attempt.outcome === "catalog-miss")).toHaveLength(3);
+  // Every input member a chat turn can carry is its own leaf, audio and file included, and each is a miss.
+  expect(attemptsAt(record, ["input"]).filter((attempt) => attempt.outcome === "catalog-miss")).toHaveLength(GENERATION_INPUT_MODALITIES.length);
   expect(attemptsAt(record, ["turns"]).filter((attempt) => attempt.outcome === "catalog-miss")).toEqual([]);
   expect(attemptsAt(record, ["turns"]).length).toBeGreaterThan(0);
 });

@@ -348,6 +348,21 @@ test("a connection's fast-mode extra rides only to a model that runs fast mode, 
   expect(opus.turn.usage.costUsd).toBeCloseTo((10 * 8 + 3 * 40) / 1e6, 12);
 });
 
+test("a thinking turn on a Claude 4.6-or-earlier model drops temperature and top_k by name, and an unthinking one keeps them", async () => {
+  const droppedKnobs = (turn: ChatResult): readonly (string | undefined)[] =>
+    turn.events.flatMap((event) => (event.kind === "warning" && event.code === WARNING_CODE.samplingKnobDropped ? [event.knob] : []));
+  // Opus 4.6 thinks only when asked: an unset effort sends thinking off, so the sampler rides.
+  const unset = await drive({ model: "claude-opus-4-6", reply: textReply, params: { temperature: 0.7 } });
+  expect([unset.sent.body["thinking"], unset.sent.body["temperature"], droppedKnobs(unset.turn)]).toEqual([{ type: "disabled" }, 0.7, []]);
+  const thinking = await drive({ model: "claude-opus-4-6", reply: textReply, params: { temperature: 0.7, effort: "high" } });
+  expect(thinking.sent.body).not.toHaveProperty("temperature");
+  expect(droppedKnobs(thinking.turn)).toEqual(["temperature"]);
+  // Haiku 4.5 thinks on a budget; top_k goes the same way.
+  const budget = await drive({ model: "claude-haiku-4-5-20251001", reply: textReply, params: { topK: 40, thinkingBudgetTokens: 2048 } });
+  expect(budget.sent.body).not.toHaveProperty("top_k");
+  expect(droppedKnobs(budget.turn)).toEqual(["topK"]);
+});
+
 test("the user's own body rides this wire verbatim: fallbacks and a context edit reach the body, a modelled key rides the SDK's spelling, and a belt key drops", async () => {
   const fallbacks = [{ model: "claude-sonnet-5" }];
   const contextManagement = { edits: [{ type: "compact_20260112" }] };

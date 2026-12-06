@@ -48,7 +48,7 @@ test("an id no curated row names resolves its window, output ceiling and thinkin
   expect({ window: capability.context.window, output: capability.output.maxTokens.max, input: capability.input }).toEqual({
     window: 1_000_000,
     output: 128_000,
-    input: ["text", "image"],
+    input: ["text", "image", "file"],
   });
   expect(capability.reasoning).toMatchObject({ mode: "adaptive", enabled: true, mandatory: false, effortLevels: ["low", "medium", "high", "xhigh", "max"] });
 });
