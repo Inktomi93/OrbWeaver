@@ -3,6 +3,7 @@
 
 import { createHash } from "node:crypto";
 import type { ProviderDef, ProviderId } from "@orb/contracts/inference";
+import { providerDefinitionKey } from "@orb/contracts/inference";
 
 /** An owner's existing claim on a provider id: the definition that id is bound to for them. */
 interface ClaimedDefinition {
@@ -10,9 +11,9 @@ interface ClaimedDefinition {
   readonly definitionHash: string;
 }
 
-/** Zod emits provider keys in schema order before this seam; array order remains part of the definition. */
+/** The stored claim's hash of {@link providerDefinitionKey}, the one spelling of a definition's identity. */
 export function providerDefinitionHash(row: ProviderDef): string {
-  return createHash("sha256").update(JSON.stringify(row)).digest("hex");
+  return createHash("sha256").update(providerDefinitionKey(row)).digest("hex");
 }
 
 /** The first desired id the owner already claimed with a different definition, or `undefined`. */

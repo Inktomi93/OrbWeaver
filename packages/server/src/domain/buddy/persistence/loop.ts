@@ -8,7 +8,6 @@ import { chatReasoningPartSchema, tokenProvenanceSchema, toolCallIdSchema } from
 import type { BuddyDb } from "@orb/db";
 import { buddyLoopEntries } from "@orb/db/buddy-schema";
 import type { BuddyBranchId, UserId } from "@orb/kit/ids";
-import type { JsonValue } from "@orb/kit/json";
 import { jsonValueSchema } from "@orb/kit/json";
 import { HOST_COMMANDS } from "@orb/workbench";
 import { and, asc, desc, eq } from "drizzle-orm";
@@ -23,6 +22,9 @@ const usageSchema = z.strictObject({
   costUsd: z.number().nullable(),
   costProvenance: tokenProvenanceSchema.default("unrecorded"),
 });
+
+// A call's OpenRouter provenance is the stored reasoning part's, so both rows read it through one schema.
+const openRouterProvenanceSchema = chatReasoningPartSchema.shape.meta.unwrap().shape.openrouter;
 
 // Strip mode: a row a later build wrote with an extra field still reads.
 const bodySchema = z.discriminatedUnion("kind", [
@@ -40,10 +42,7 @@ const bodySchema = z.discriminatedUnion("kind", [
               name: z.string(),
               arguments: z.string(),
               thoughtSignature: z.string().optional(),
-              openrouter: z
-                .object({ reasoningDetails: z.array(jsonValueSchema).transform((details): readonly JsonValue[] => details) })
-                .strip()
-                .optional(),
+              openrouter: openRouterProvenanceSchema,
             })
             .strip(),
         )

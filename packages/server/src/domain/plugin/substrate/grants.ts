@@ -20,6 +20,7 @@
 // upgrade verb and any upgrade preview read it, so the two cannot disagree about what widens.
 
 import type { ProviderDef, ProviderId } from "@orb/contracts/inference";
+import { providerDefinitionKey } from "@orb/contracts/inference";
 import type { PluginCapability, PluginManifest, PluginReachWidening } from "@orb/contracts/plugin";
 import type { UnansweredReach } from "../contract/service.ts";
 
@@ -146,12 +147,12 @@ export const NO_UNANSWERED_REACH: UnansweredReach = { netHosts: [], providerIds:
 /** Provider ids `next` declares with a definition `prior` did not, in `next` order: a new id, or a known id whose
  *  definition changed. The owner approved the definition they were shown, and the connection domain's per-owner claim
  *  refuses a changed one only once an activation has claimed the id, so an approved id no activation claimed would
- *  otherwise carry a new base URL, models or kind with no re-consent. Definition identity is the one that claim
- *  hashes: the serialized row, which both manifests produce through the same schema parse, so key order is fixed.
+ *  otherwise carry a new base URL, models or kind with no re-consent. Definition identity is
+ *  {@link providerDefinitionKey}, the one the claim hashes.
  *  `changed` is the part of `ids` whose id `prior` declared: this is the one moment the two definitions are both known. */
 function widenedProviders(next: readonly ProviderDef[], prior: readonly ProviderDef[]): { readonly ids: ProviderId[]; readonly changed: ProviderId[] } {
-  const priorDefinitions = new Map(prior.map((row) => [row.id, JSON.stringify(row)]));
-  const widened = next.filter((row) => priorDefinitions.get(row.id) !== JSON.stringify(row));
+  const priorDefinitions = new Map(prior.map((row) => [row.id, providerDefinitionKey(row)]));
+  const widened = next.filter((row) => priorDefinitions.get(row.id) !== providerDefinitionKey(row));
   return { ids: widened.map((row) => row.id), changed: widened.filter((row) => priorDefinitions.has(row.id)).map((row) => row.id) };
 }
 

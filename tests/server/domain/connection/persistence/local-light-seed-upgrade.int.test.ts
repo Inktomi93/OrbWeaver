@@ -31,6 +31,8 @@ interface EarlierRow {
   readonly seedSlot: LocalLightSeedSlot | null;
   readonly model: string;
   readonly declared?: DeclaredCapability;
+  /** `false` leaves the row with no binding, as a mint whose binding writes failed does. */
+  readonly bound?: boolean;
 }
 
 /** An account as an earlier release left it: these rows only, `seed_model` unwritten, each bound to its task. */
@@ -68,15 +70,17 @@ async function earlierRelease(
       createdAt: at,
       updatedAt: at,
     });
-    await db.insert(connectionBindings).values({
-      id: harness.idSource.typeId(ID_PREFIX.connectionBinding),
-      actorKind: "user",
-      userId: ownerId,
-      ruleId: null,
-      pluginId: null,
-      task: row.task,
-      connectionId: id,
-    });
+    if (row.bound !== false) {
+      await db.insert(connectionBindings).values({
+        id: harness.idSource.typeId(ID_PREFIX.connectionBinding),
+        actorKind: "user",
+        userId: ownerId,
+        ruleId: null,
+        pluginId: null,
+        task: row.task,
+        connectionId: id,
+      });
+    }
     ids.push(id);
   }
   return ids;
@@ -208,4 +212,54 @@ test("the user's later pick of the earlier model on the seeded row survives the 
     expect(after.window).toBe(picked.window);
     expect(after.window).not.toBe(before.window);
   }
+});
+
+/** A model that is not the seed's, standing for a user's own pick on the encoder slot row. */
+const OTHER_ENCODER_MODEL = "jinaai/jina-clip-v1";
+
+/** Each seeded task the account has bound, and the row it points at. */
+async function boundRows(db: Db, ownerId: UserId): Promise<ReadonlyMap<string, UserConnectionId | null>> {
+  const rows = await db
+    .select({ task: connectionBindings.task, connectionId: connectionBindings.connectionId })
+    .from(connectionBindings)
+    .where(eq(connectionBindings.userId, ownerId));
+  return new Map(rows.map((row) => [row.task, row.connectionId]));
+}
+
+test("the seed binds the image role to the encoder row only when the runtime reads that row's model as taking images", async ({ db, app, harness }) => {
+  const textOnly = await harness.actor();
+  const [textEncoder, textReranker] = await earlierRelease(db, harness, textOnly.id, [
+    // The seed's own model, but the row states a text-only encoder: a name match is not a capability.
+    {
+      task: "embed",
+      label: ENCODER_SEED.label,
+      seedSlot: "embed",
+      model: ENCODER_SEED.model,
+      declared: { kind: "embedding", embedding: { input: ["text"] } },
+      bound: false,
+    },
+    { task: "rerank", label: RERANK_SEED.label, seedSlot: "rerank", model: RERANK_SEED.model, bound: false },
+  ]);
+  await app.seedUserConnections(textOnly.id);
+  const textOnlyBound = await boundRows(db, textOnly.id);
+  expect(textOnlyBound.get("embed")).toBe(textEncoder);
+  expect(textOnlyBound.get("rerank")).toBe(textReranker);
+  expect(textOnlyBound.has("imageEmbed")).toBe(false);
+
+  const otherModel = await harness.actor();
+  const [imageEncoder] = await earlierRelease(db, harness, otherModel.id, [
+    // Another model than the seed's, stated as a joint text and image encoder: the image role follows the statement.
+    {
+      task: "embed",
+      label: ENCODER_SEED.label,
+      seedSlot: "embed",
+      model: OTHER_ENCODER_MODEL,
+      declared: { kind: "embedding", embedding: { input: ["text", "image"] } },
+      bound: false,
+    },
+  ]);
+  await app.seedUserConnections(otherModel.id);
+  const otherBound = await boundRows(db, otherModel.id);
+  expect(otherBound.get("embed")).toBe(imageEncoder);
+  expect(otherBound.get("imageEmbed")).toBe(imageEncoder);
 });

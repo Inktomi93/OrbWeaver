@@ -3,7 +3,7 @@
 
 import { legacyNotionalCostSamples, parseVariantMetadata } from "@orb/contracts/chat";
 import type { GenerationUsageLeg } from "@orb/contracts/inference";
-import { modelIdSchema, providerIdSchema, storedGenerationUsageLegSchema } from "@orb/contracts/inference";
+import { isNotionalLeg, modelIdSchema, providerIdSchema, storedGenerationUsageLegSchema } from "@orb/contracts/inference";
 import type { RetiredSpend, SpendDeltaField, StatsDelta } from "@orb/contracts/stats";
 import { SPEND_DELTA_FIELDS, variantUsageLegDelta } from "@orb/contracts/stats";
 import type { characterStats, dailyStats, modelStats, ownerStats } from "@orb/db";
@@ -740,7 +740,7 @@ export function retiredSpendOf(ownerId: UserId, r: CanonMessage): RetiredSpend[]
               costUsd: leg.costUsd,
               model: leg.model,
               provider: leg.provider,
-              notional: leg.wire === "agent-sdk",
+              notional: isNotionalLeg(leg),
               estimated: leg.costProvenance === "estimated",
               now: leg.observedAt,
             },

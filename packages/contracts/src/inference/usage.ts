@@ -31,6 +31,7 @@ import { tokenProvenanceSchema } from "../chat/token-provenance.ts";
 import { normalizedFinishReasonSchema } from "./finish-reasons.ts";
 import { modalitySchema } from "./modalities.ts";
 import { providerIdSchema } from "./provider-id.ts";
+import type { Wire } from "./wires.ts";
 import { wireSchema } from "./wires.ts";
 
 /** Prices are stated per million tokens. */
@@ -433,6 +434,21 @@ export type GenerationUsageLeg = z.infer<typeof generationUsageLegSchema>;
 /** Stored observation scope stays on its parent row, never on the copied accounting leg. */
 export const storedGenerationUsageLegSchema = storedWithCost(generationUsageLegShape) satisfies z.ZodType<GenerationUsageLeg>;
 
+// The agent-sdk prices a subscription turn that no invoice bills, so its cost is notional and a rollup counts it apart
+// from metered cost.
+const NOTIONAL_COST_WIRES: { readonly [W in Wire]: boolean } = {
+  "openai-compat": false,
+  "anthropic-messages": false,
+  "google-generative-ai": false,
+  "agent-sdk": true,
+  "local-light": false,
+};
+
+/** Is the leg's cost notional, a price no invoice bills? The one home of the rule every cost rollup reads. */
+export function isNotionalLeg(leg: Pick<GenerationUsageLeg, "wire">): boolean {
+  return NOTIONAL_COST_WIRES[leg.wire];
+}
+
 function countSum(rows: readonly GenerationUsage[], key: keyof TokenUsage): number | null {
   let sum = 0;
   let known = false;
@@ -469,7 +485,7 @@ function incompatibleCostBases(rows: readonly (GenerationUsage | GenerationUsage
     if (!("wire" in row)) {
       continue;
     }
-    if (row.wire === "agent-sdk") {
+    if (isNotionalLeg(row)) {
       notional = true;
     } else {
       metered = true;
