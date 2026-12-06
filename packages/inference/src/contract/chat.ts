@@ -41,9 +41,10 @@ import type {
   NormalizedFinishReason,
   ProviderGenerationId,
   ResolvedWarning,
+  RouteOrigin,
   StructuredVehicle,
 } from "@orb/contracts/inference";
-import { WARNING_CODE } from "@orb/contracts/inference";
+import { routeOriginSchema, WARNING_CODE } from "@orb/contracts/inference";
 import type { IntentEffortLevel, ReasoningTagPair, ResponseCacheControl, UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatId } from "@orb/kit/ids";
@@ -55,7 +56,7 @@ import type { ChatEvent, RateLimitSnapshot } from "./events.ts";
 import type { GeneratedImage } from "./generation.ts";
 import type { Resolved } from "./resolved.ts";
 import type { ChatPosture } from "./side-gen.ts";
-import { DATA_URL_RE, PART_PROVENANCE_KEY, PROVIDER_OPTIONS_KEY } from "./wire-vocabulary.ts";
+import { DATA_URL_RE, PART_PROVENANCE_KEY, PROVIDER_OPTIONS_KEY, REPLAY_ORIGIN_KEY } from "./wire-vocabulary.ts";
 
 // `tool` exists only between the engine request seam and a converter; `system` normally rides `systemPrompt` — the
 // ONE exception is a capability-kept mid-conversation system row (`turns.midConversationSystem`), delivered over each
@@ -188,6 +189,7 @@ function provenanceOptions(meta: ReasoningPartMeta): SharedV4ProviderOptions | u
             [PART_PROVENANCE_KEY.itemId]: meta.openai.itemId,
             ...(meta.openai.encryptedContent === undefined ? {} : { [PART_PROVENANCE_KEY.reasoningEncryptedContent]: meta.openai.encryptedContent }),
           },
+          ...originOption(meta.openai.origin),
         }),
   };
   return Object.keys(options).length > 0 ? options : undefined;
@@ -209,19 +211,32 @@ export function responsesReasoningItemOf(part: { readonly type: string; readonly
   return typeof itemId === "string" ? itemId : undefined;
 }
 
-/** The items a turn's history carries that only the vendor that produced them can take back, counted for the turns
- *  planner (`plan/turns.ts` `planItemReplay`). */
+// A stored origin as the part option the item-replay strip reads; an item stored with none carries none.
+function originOption(origin: RouteOrigin | undefined): SharedV4ProviderOptions {
+  return origin === undefined ? {} : { [REPLAY_ORIGIN_KEY]: { provider: origin.provider, wire: origin.wire, api: origin.api } };
+}
+
+/** The origin a replayed provider-owned part carries ({@link REPLAY_ORIGIN_KEY}), or `undefined` when it was stored
+ *  with none. */
+export function replayOriginOf(part: { readonly providerOptions?: SharedV4ProviderOptions | undefined }): RouteOrigin | undefined {
+  const parsed = routeOriginSchema.safeParse(part.providerOptions?.[REPLAY_ORIGIN_KEY]);
+  return parsed.success ? parsed.data : undefined;
+}
+
+/** The items a turn's history carries that only the vendor that produced them can take back, each by the origin it was
+ *  stored with (`undefined` when none was), for the turns planner (`plan/turns.ts` `planItemReplay`). */
 export interface ReplayCensus {
-  /** Distinct Responses reasoning items that came back encrypted. */
-  readonly encryptedReasoning: number;
-  /** Calls and results of tools the provider ran itself, as {@link isProviderExecutedPart} reads them. */
-  readonly providerExecuted: number;
+  /** One entry per distinct Responses reasoning item that came back encrypted. */
+  readonly encryptedReasoning: readonly (RouteOrigin | undefined)[];
+  /** One entry per call or result of a tool the provider ran itself, as {@link isProviderExecutedPart} reads them. */
+  readonly providerExecuted: readonly (RouteOrigin | undefined)[];
 }
 
 /** A stored call or result of a tool the provider ran itself as the part the SDK converts back into the protocol's own
  *  block. The vendor's metadata rides back as the part's options, byte for byte. */
 export function providerItemPart(item: ProviderExecutedItem): LanguageModelV4ToolCallPart | LanguageModelV4ToolResultPart {
-  const options = item.providerMetadata === undefined ? {} : { providerOptions: item.providerMetadata };
+  const providerOptions: SharedV4ProviderOptions = { ...item.providerMetadata, ...originOption(item.origin) };
+  const options = Object.keys(providerOptions).length === 0 ? {} : { providerOptions };
   if (item.type === "tool-call") {
     return { type: "tool-call", toolCallId: item.toolCallId, toolName: item.toolName, input: toolInput(item.input), providerExecuted: true, ...options };
   }
@@ -243,8 +258,15 @@ export function isProviderExecutedPart(part: AssistantContentPart): boolean {
 /** The provider-owned items a delivered history carries, for the turns planner. */
 export function replayCensusOf(history: readonly ChatHistoryMessage[]): ReplayCensus {
   const assistant = history.flatMap((row) => (row.role === "assistant" ? row.content : []));
-  const items = new Set(assistant.flatMap((part) => responsesReasoningItemOf(part) ?? []));
-  return { encryptedReasoning: items.size, providerExecuted: assistant.filter(isProviderExecutedPart).length };
+  // The item's blocks share one id and one origin, so the first block of each item speaks for it.
+  const items = new Map<string, RouteOrigin | undefined>();
+  for (const part of assistant) {
+    const itemId = responsesReasoningItemOf(part);
+    if (itemId !== undefined && !items.has(itemId)) {
+      items.set(itemId, replayOriginOf(part));
+    }
+  }
+  return { encryptedReasoning: [...items.values()], providerExecuted: assistant.filter(isProviderExecutedPart).map(replayOriginOf) };
 }
 
 /** The transport provenance a call needs back on the next round — Gemini's thought signature, OpenRouter's reasoning

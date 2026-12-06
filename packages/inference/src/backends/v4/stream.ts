@@ -402,10 +402,11 @@ function trackChannel(acc: Accumulator, part: LanguageModelV4StreamPart): void {
 }
 
 // A text delta the wire claims for another channel is not content: it opens no block and reaches no reply.
-// The bag as the column will hold it: an `undefined` member (the Messages SDK writes `caller.toolId: undefined` for a
-// direct call) is not JSON and leaves on storage, so it leaves here too.
-function storedBag(bag: SharedV4ProviderMetadata | undefined): JsonValue | undefined {
-  return bag === undefined ? undefined : parseJsonText(JSON.stringify(bag));
+// A value as the column will hold it: an `undefined` member is not JSON and leaves on storage, so it leaves here too.
+// The SDKs write them: the Messages SDK's `caller.toolId` on a direct call, the Responses SDK's `action.query` on a
+// web search that ran several queries.
+function stored(value: unknown): JsonValue | undefined {
+  return value === undefined ? undefined : parseJsonText(JSON.stringify(value));
 }
 
 /** Keeps a provider-executed call or its final result verbatim; a preliminary result is a progress frame the final
@@ -418,7 +419,7 @@ function applyProviderItem(acc: Accumulator, part: LanguageModelV4StreamPart): b
         toolCallId: part.toolCallId,
         toolName: part.toolName,
         input: part.input,
-        providerMetadata: storedBag(part.providerMetadata),
+        providerMetadata: stored(part.providerMetadata),
       }),
     );
     return true;
@@ -432,9 +433,9 @@ function applyProviderItem(acc: Accumulator, part: LanguageModelV4StreamPart): b
         type: "tool-result",
         toolCallId: part.toolCallId,
         toolName: part.toolName,
-        result: part.result,
+        result: stored(part.result),
         isError: part.isError === true,
-        providerMetadata: storedBag(part.providerMetadata),
+        providerMetadata: stored(part.providerMetadata),
       }),
     );
   }

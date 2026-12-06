@@ -15,14 +15,16 @@
 //     the plan and the converted array agree by construction.
 
 import type { JSONObject, LanguageModelV4Message, LanguageModelV4Prompt, LanguageModelV4ReasoningPart, SharedV4ProviderOptions } from "@ai-sdk/provider";
+import type { RouteOrigin } from "@orb/contracts/inference";
+import { sameRouteOrigin } from "@orb/contracts/inference";
 import type { ChatHistoryMessage, HistoryRow, OutboundMedia } from "#contract";
 import { historyRowText, mediaKindOf, mediaUrlOf } from "#contract";
-import { isProviderExecutedPart, responsesReasoningItemOf } from "#src/contract/chat.ts";
+import { isProviderExecutedPart, replayOriginOf, responsesReasoningItemOf } from "#src/contract/chat.ts";
 import type { ItemReplayPlan } from "#src/contract/compose.ts";
 import { assertNever } from "#src/contract/errors.ts";
 import type { BuildPromptArgs, WirePlan } from "#src/contract/v4.ts";
 import type { CacheMarkerRow } from "#src/contract/wire.ts";
-import { PART_PROVENANCE_KEY, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
+import { PART_PROVENANCE_KEY, PROVIDER_OPTIONS_KEY, REPLAY_ORIGIN_KEY } from "#src/contract/wire-vocabulary.ts";
 
 const PROMPT_JOINER = "\n\n";
 const IMAGE_MEDIA = "image";
@@ -228,22 +230,38 @@ function withoutOpenAiOptions(part: LanguageModelV4ReasoningPart): LanguageModel
 
 type AssistantPromptPart = Extract<LanguageModelV4Prompt[number], { readonly role: "assistant" }>["content"][number];
 
-// One assistant part as the item replay leaves it: gone, stripped of its Responses item, or as it was.
-function replayedPart(part: AssistantPromptPart, plan: ItemReplayPlan): readonly AssistantPromptPart[] {
-  if (!plan.providerItems && isProviderExecutedPart(part)) {
-    return [];
-  }
-  return !plan.encryptedReasoning && part.type === "reasoning" && responsesReasoningItemOf(part) !== undefined ? [withoutOpenAiOptions(part)] : [part];
+// Whether a stored item rides on this route: it names the origin the route takes items back from. An item stored with no
+// origin never rides, because nothing says which vendor's converter can rebuild it.
+function rides(part: AssistantPromptPart, takes: RouteOrigin | null): boolean {
+  const origin = replayOriginOf(part);
+  return origin !== undefined && takes !== null && sameRouteOrigin(origin, takes);
 }
 
-/** The prompt with what the turns planner's item replay drops taken out (`plan/turns.ts` `planItemReplay`): a route
- *  that takes no encrypted reasoning item gets each replayed reasoning part without its Responses item, and a route
- *  that takes no provider-executed item loses those calls and results. Returns a NEW prompt; rows and indices are
- *  unchanged, since a stored item rides only on a row that holds something else. */
-function withItemReplay(prompt: LanguageModelV4Prompt, plan: ItemReplayPlan): LanguageModelV4Prompt {
-  if (plan.encryptedReasoning && plan.providerItems) {
-    return prompt;
+// The part without the origin option the history stamped for this strip; no converter reads it.
+function withoutOrigin(part: AssistantPromptPart): AssistantPromptPart {
+  const options = part.providerOptions;
+  if (options === undefined || !(REPLAY_ORIGIN_KEY in options)) {
+    return part;
   }
+  return { ...part, providerOptions: Object.fromEntries(Object.entries(options).filter(([key]) => key !== REPLAY_ORIGIN_KEY)) };
+}
+
+// One assistant part as the item replay leaves it: gone, stripped of its Responses item, or as it was.
+function replayedPart(part: AssistantPromptPart, plan: ItemReplayPlan): readonly AssistantPromptPart[] {
+  if (isProviderExecutedPart(part)) {
+    return rides(part, plan.providerItems) ? [withoutOrigin(part)] : [];
+  }
+  if (part.type === "reasoning" && responsesReasoningItemOf(part) !== undefined) {
+    return [withoutOrigin(rides(part, plan.encryptedReasoning) ? part : withoutOpenAiOptions(part))];
+  }
+  return [part];
+}
+
+/** The prompt with what the turns planner's item replay drops taken out (`plan/turns.ts` `planItemReplay`): an encrypted
+ *  reasoning item rides only to a route that takes items of its origin back, else the part keeps its prose without the
+ *  item; a provider-executed call or result rides only to such a route, else it leaves. Returns a NEW prompt; rows and
+ *  indices are unchanged, since a stored item rides only on a row that holds something else. */
+function withItemReplay(prompt: LanguageModelV4Prompt, plan: ItemReplayPlan): LanguageModelV4Prompt {
   return prompt.map((message) =>
     message.role !== "assistant" ? message : { ...message, content: message.content.flatMap((part) => replayedPart(part, plan)) },
   );

@@ -18,6 +18,11 @@ export const PART_PROVENANCE_KEY = {
 /** The Responses `include` member that asks for each reasoning item's encrypted content. */
 export const ENCRYPTED_REASONING_INCLUDE = "reasoning.encrypted_content";
 
+/** The `providerOptions` key a replayed provider-owned part carries its stored origin under, between the history and
+ *  the item-replay strip (`backends/v4/prompt.ts`), which removes it before any converter reads the part. No SDK
+ *  names it. */
+export const REPLAY_ORIGIN_KEY = "orbReplayOrigin";
+
 /** The openai-compatible chat body keys the turns planner decides and the body writer spells. */
 export const CHAT_BODY_KEY = {
   messages: "messages",

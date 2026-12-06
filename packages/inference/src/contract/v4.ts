@@ -18,6 +18,7 @@ import type {
   ProviderId,
   ResolvedWarning,
   ResponseCache,
+  RouteKey,
   TokenDetails,
   TokenUsage,
   Wire,
@@ -113,6 +114,8 @@ export interface ResultContext {
   readonly providerId: ProviderId;
   /** The wire whose builder narrows the vendor bag (`backends/wire/provider-metadata.ts`). */
   readonly wire: Wire;
+  /** The route the turn ran on: every provider-owned item the turn received is stamped with its origin. */
+  readonly route: RouteKey;
   /** The `providerMetadata` key THIS wire's SDK files vendor bags under. A compatible SDK resolves it from the
    *  caller's `providerOptions` key, never from the registry id, so reading it back under the id misses every
    *  hyphenated row. Each runner passes the same derivation it wrote `providerOptions` with. */

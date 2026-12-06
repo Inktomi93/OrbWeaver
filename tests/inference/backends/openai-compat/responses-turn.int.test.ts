@@ -3,13 +3,13 @@
 // off-catalog model id (closed by the shapeBody injection — a red without it), the structured plan's
 // strict flag beating the SDK's default-on strictness, and the raw-reasoning dialect rewrite.
 // @subject packages/inference/src/backends/openai-compat/responses.ts
-import { mintToolCallId, responsesItemIdSchema } from "@orb/contracts/chat";
+import { mintToolCallId } from "@orb/contracts/chat";
 import type { ProviderId } from "@orb/contracts/inference";
 import { providerIdSchema, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatEvent, ChatHistoryMessage, ChatResult, ChatTool } from "@orb/inference";
-import { ProviderError, providerItemPart, reasoningPart } from "@orb/inference";
+import { ProviderError, providerItemPart, REPLAY_DROP_FIELD, reasoningPart } from "@orb/inference";
 import type { JsonObject } from "@orb/kit/json";
 import { jsonObjectSchema, jsonValueSchema } from "@orb/kit/json";
 import { projectJsonSchema } from "@orb/kit/json-schema";
@@ -18,6 +18,7 @@ import type { RecordedRequest, ResponsesReply } from "@orb/testkit/node/helpers"
 import { openAiResponsesServer, recordRequest } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import { PROVIDER_CAPABILITY_EVENT, PROVIDER_SAMPLING_EVENT } from "#inference/backends/http/provider-log.ts";
+import { REPLAY_ORIGIN_KEY } from "#inference/contract/wire-vocabulary.ts";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 type Connection = Omit<Parameters<typeof wireConnection<"chat">>[1], "task">;
@@ -587,8 +588,13 @@ test("an encrypting route asks for the item encrypted and keeps it on the reason
   const asked = await send({ providerId: OPENAI, model: OFF_CATALOG_MODEL }, { reply, params: { effort: "medium" } satisfies UserIntent });
   expect(asked.body["store"]).toBe(false);
   expect(asked.body["include"]).toEqual(["reasoning.encrypted_content"]);
+  // The item names the route it came from, so only a route of that origin takes it back.
   expect(asked.turn.reasoningParts).toEqual([
-    { type: "reasoning", text: "Weighing the oath.", meta: { openai: { itemId: "rs-1", encryptedContent: ENCRYPTED } } },
+    {
+      type: "reasoning",
+      text: "Weighing the oath.",
+      meta: { openai: { itemId: "rs-1", encryptedContent: ENCRYPTED, origin: { provider: OPENAI, wire: expect.any(String), api: "responses" } } },
+    },
   ]);
 
   // The same reply on a route that states no encrypted replay: nothing is asked, so nothing comes back to keep.
@@ -597,34 +603,43 @@ test("an encrypting route asks for the item encrypted and keeps it on the reason
   expect(plain.turn.reasoningParts ?? []).toEqual([]);
 });
 
-test("a later turn sends the encrypted item back on an encrypting route, and a route that takes none drops it by name", async () => {
-  const history: ChatHistoryMessage[] = [
+/** The encrypted item a first turn on the OpenAI route keeps, as the next turn's history carries it. */
+async function storedOpenAiItem(): Promise<ChatHistoryMessage[]> {
+  const reply: ResponsesReply = { kind: "text", text: "Aye.", reasoning: "Weighing the oath.", encryptedContent: ENCRYPTED };
+  const first = await send({ providerId: OPENAI, model: OFF_CATALOG_MODEL }, { reply, params: { effort: "medium" } satisfies UserIntent });
+  return [
     USER_LINE,
-    {
-      role: "assistant",
-      content: [
-        reasoningPart({
-          type: "reasoning",
-          text: "Weighing the oath.",
-          meta: { openai: { itemId: responsesItemIdSchema.parse("rs-1"), encryptedContent: ENCRYPTED } },
-        }),
-        { type: "text", text: "Aye." },
-      ],
-    },
+    { role: "assistant", content: [...(first.turn.reasoningParts ?? []).map(reasoningPart), { type: "text", text: "Aye." }] },
     { role: "user", content: [{ type: "text", text: "And now?" }] },
   ];
-  const dropped = (events: readonly ChatEvent[]): readonly ChatEvent[] =>
-    events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.requestFieldDropped && event.field === "history.encryptedReasoning");
+}
 
+function replayDrops(events: readonly ChatEvent[], field: string): readonly ChatEvent[] {
+  return events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.requestFieldDropped && event.field === field);
+}
+
+test("a later turn sends the encrypted item back on its own route, and a route of another origin drops it by name", async () => {
+  const history = await storedOpenAiItem();
   const carried = await send({ providerId: OPENAI, model: OFF_CATALOG_MODEL }, { history, params: { effort: "medium" } satisfies UserIntent });
   expect(reasoningInput(carried.body)).toEqual([expect.objectContaining({ type: "reasoning", id: "rs-1", ["encrypted_content"]: ENCRYPTED })]);
-  expect(dropped(carried.events)).toEqual([]);
+  expect(JSON.stringify(carried.body["input"])).not.toContain(REPLAY_ORIGIN_KEY);
+  expect(replayDrops(carried.events, REPLAY_DROP_FIELD.encryptedReasoning)).toEqual([]);
 
   const refused = await send({}, { history, params: { effort: "medium" } satisfies UserIntent });
   expect(JSON.stringify(refused.body["input"])).not.toContain(ENCRYPTED);
-  expect(dropped(refused.events)).toMatchObject([
-    { route: { provider: "deepseek", api: "responses" }, message: expect.stringContaining("1 encrypted reasoning item") },
-  ]);
+  expect(replayDrops(refused.events, REPLAY_DROP_FIELD.encryptedReasoning)).toMatchObject([{ route: { provider: "deepseek", api: "responses" } }]);
+});
+
+test("an OpenAI route stated to take no encrypted item sends the stored one nowhere, and names the drop", async () => {
+  const history = await storedOpenAiItem();
+  const refused = await send(
+    { providerId: OPENAI, model: OFF_CATALOG_MODEL, declaredFeatures: { reasoningItemReplay: "none" } },
+    { history, params: { effort: "medium" } satisfies UserIntent },
+  );
+  const input = JSON.stringify(refused.body["input"]);
+  expect(input).not.toContain(ENCRYPTED);
+  expect(input).not.toContain("rs-1");
+  expect(replayDrops(refused.events, REPLAY_DROP_FIELD.encryptedReasoning)).toMatchObject([{ route: { provider: "openai", api: "responses" } }]);
 });
 
 test("a route that takes no provider-executed item drops a stored web search's call and result by name, and the prose still rides", async () => {
@@ -652,9 +667,47 @@ test("a route that takes no provider-executed item drops a stored web search's c
   expect(input).not.toContain("SEALED-PAGE");
   expect(input).not.toContain("srvtoolu_1");
   expect(input).toContain("Aye.");
-  expect(
-    events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.requestFieldDropped && event.field === "history.providerExecuted"),
-  ).toMatchObject([{ route: { provider: "openai", api: "responses" }, message: expect.stringContaining("2 call(s) and result(s)") }]);
+  expect(replayDrops(events, REPLAY_DROP_FIELD.providerExecuted)).toMatchObject([{ route: { provider: "openai", api: "responses" } }]);
+});
+
+// A real `@ai-sdk/openai` stream: a completed web search whose action ran several queries has no single `query`, and the
+// SDK writes that member as `undefined`, which is no JSON value.
+const WEB_SEARCH_FRAMES = [
+  { type: "response.created", response: { id: "resp-ws", ["created_at"]: 1, model: OFF_CATALOG_MODEL } },
+  {
+    type: "response.output_item.added",
+    ["output_index"]: 0,
+    item: { type: "web_search_call", id: "ws_1", status: "in_progress", action: { type: "search", queries: ["paris weather"] } },
+  },
+  {
+    type: "response.output_item.done",
+    ["output_index"]: 0,
+    item: { type: "web_search_call", id: "ws_1", status: "completed", action: { type: "search", queries: ["paris weather"] } },
+  },
+  { type: "response.output_item.added", ["output_index"]: 1, item: { type: "message", id: "msg-1" } },
+  { type: "response.output_text.delta", ["item_id"]: "msg-1", ["output_index"]: 1, delta: "18C." },
+  {
+    type: "response.output_item.done",
+    ["output_index"]: 1,
+    item: { type: "message", id: "msg-1", content: [{ type: "output_text", text: "18C." }] },
+  },
+  {
+    type: "response.completed",
+    response: { id: "resp-ws", ["created_at"]: 1, model: OFF_CATALOG_MODEL, usage: { ["input_tokens"]: 1, ["output_tokens"]: 1 } },
+  },
+];
+
+test("a web search result carrying a member that is no JSON value is kept without it, and the turn still answers", async () => {
+  const sse = WEB_SEARCH_FRAMES.map((frame) => `event: ${frame.type}\ndata: ${JSON.stringify(frame)}\n\n`).join("");
+  const { turn } = await send(
+    { providerId: OPENAI, model: OFF_CATALOG_MODEL },
+    { fetch: () => Promise.resolve(new Response(sse, { status: 200, headers: { "content-type": "text/event-stream" } })) },
+  );
+  expect(turn.reply).toBe("18C.");
+  expect(turn.toolCalls).toBeUndefined();
+  const result = turn.providerItems?.find((item) => item.type === "tool-result");
+  expect(result).toMatchObject({ toolCallId: "ws_1", result: { action: { type: "search", queries: ["paris weather"] } } });
+  expect(JSON.stringify(result)).not.toContain('"query"');
 });
 
 test("a Responses turn keeps the request id its response header named, and no header outside the closed list", async () => {

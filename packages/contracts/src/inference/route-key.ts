@@ -81,3 +81,26 @@ export function routeKeyOf(route: {
     samplerEnvelope: route.features.samplerEnvelope ?? null,
   };
 }
+
+/** The route a provider-owned item came from: the provider row and the protocol it spoke. A stored item goes back only
+ *  to a route of the same origin, because another vendor's converter rebuilds it into a request that vendor refuses. */
+export type RouteOrigin = Pick<RouteKey, "provider" | "wire" | "api">;
+
+export const routeOriginSchema = z.strictObject({
+  provider: providerIdSchema,
+  wire: wireSchema,
+  api: chatApiSchema.nullable(),
+}) satisfies z.ZodType<RouteOrigin>;
+
+export function routeOriginOf(route: RouteKey): RouteOrigin {
+  return { provider: route.provider, wire: route.wire, api: route.api };
+}
+
+export function sameRouteOrigin(a: RouteOrigin, b: RouteOrigin): boolean {
+  return a.provider === b.provider && a.wire === b.wire && a.api === b.api;
+}
+
+/** An origin as prose, the way {@link describeRoute} spells a route. Never parsed back. */
+export function describeRouteOrigin(origin: RouteOrigin): string {
+  return [origin.provider, origin.api ?? origin.wire].join(" ");
+}

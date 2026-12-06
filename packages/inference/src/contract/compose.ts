@@ -18,6 +18,7 @@ import type {
   EffortLevel,
   ReasoningDisplayMode,
   ResolvedWarning,
+  RouteOrigin,
   SamplerKnob,
   ToolTrait,
   WireSchemaViolation,
@@ -199,13 +200,18 @@ export interface TurnOption {
 export interface ItemReplayPlan {
   /** Ask the vendor to return this turn's reasoning items encrypted. */
   readonly requestEncryptedReasoning: boolean;
-  /** The history's encrypted reasoning items ride back; `false` strips them from the prompt, and the planner's
-   *  warning names the drop. */
-  readonly encryptedReasoning: boolean;
-  /** The history's provider-executed tool calls and results ride back verbatim; `false` strips them, and the
-   *  planner's warning names the drop. */
-  readonly providerItems: boolean;
+  /** The origin whose encrypted reasoning items ride back; every other item, and every item when `null`, is stripped
+   *  from the prompt, and the planner's warning names the drop. */
+  readonly encryptedReasoning: RouteOrigin | null;
+  /** The origin whose provider-executed tool calls and results ride back verbatim; the rest are stripped and named. */
+  readonly providerItems: RouteOrigin | null;
 }
+
+/** The history fields an item-replay drop names, in the `history.<field>` form of the request witness. */
+export const REPLAY_DROP_FIELD = {
+  encryptedReasoning: "history.encryptedReasoning",
+  providerExecuted: "history.providerExecuted",
+} as const;
 
 /** What the OpenAI-shaped body is told by the planned turn. A non-chat call (an embed, an image, a diagnostic) states
  *  nothing. */

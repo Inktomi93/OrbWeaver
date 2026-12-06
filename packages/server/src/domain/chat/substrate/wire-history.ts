@@ -587,7 +587,9 @@ function replayToolRows(
     readonly signatures: ContentSignatures | undefined;
     readonly allRecords: readonly ToolCallRecord[];
     readonly carryToolReasoning: boolean;
-    readonly providerParts: readonly AssistantContentPart[];
+    /** The message's stored provider-executed items, read off the store rather than the row's parts: a row with no
+     *  prose of its own never had them carried. */
+    readonly providerItems: readonly ProviderExecutedItem[];
   },
 ): ChatHistoryMessage[] {
   const { canonical, signatures, shapedContent, source } = options;
@@ -596,23 +598,44 @@ function replayToolRows(
   const exact = canonical.length > 0 && origin !== -1;
   const groups = Map.groupBy(records, (record, index) => `${record.turnId ?? "legacy"}:${record.exchangeOrdinal ?? record.callOrdinal ?? index}`);
   const output: ChatHistoryMessage[] = [];
+  const placed = new Set<ProviderExecutedItem>();
+  const batchesByTurn = new Map<string, number>();
   let consumed = 0;
   for (const batch of groups.values()) {
     const replayed = replayToolBatch(row, batch, { ...options, origin, exact, start: consumed });
-    // The provider ran its tools before the model called ours, so they open the first exchange frame. Read off the
-    // stored items rather than the row's parts: a row with no prose of its own never had them carried.
-    pushToolCallFrame(output, row, output.length === 0 ? afterLeadingReasoning(replayed.parts, options.providerParts) : replayed.parts);
+    // The provider ran a depth's tools before the model called ours in that depth, so they open its exchange frame.
+    const turn = batch[0]?.turnId;
+    const depth = batchesByTurn.get(turn ?? "") ?? 0;
+    batchesByTurn.set(turn ?? "", depth + 1);
+    const ran = options.providerItems.filter((item) => item.turnId !== undefined && item.turnId === turn && item.depth === depth);
+    for (const item of ran) {
+      placed.add(item);
+    }
+    pushToolCallFrame(output, row, afterLeadingReasoning(replayed.parts, ran.map(providerItemPart)));
     output.push(...batch.map((record) => toolResultRow(record, { materialized: true })));
     consumed = replayed.end;
   }
+  // The answering depth's items, and any stored without a place, ride ahead of the closing prose.
+  const closing = options.providerItems.filter((item) => !placed.has(item)).map(providerItemPart);
   const remaining = replayTextSignatures(
     joinedParts(resolvedBetween(source, consumed, shapedContent.length)).parts,
     row.role === "assistant" ? signatures : undefined,
   );
   if (!isEmptyPartList(remaining) && remaining.length > 0) {
-    output.push(historyRow(row.role, [...thinking, ...remaining], row.facts));
+    output.push(historyRow(row.role, [...thinking, ...closing, ...remaining], row.facts));
+  } else {
+    appendToLastFrame(output, closing);
   }
   return output;
+}
+
+// With no closing prose, the answering depth's items join the last exchange frame rather than open a row of their own.
+function appendToLastFrame(output: ChatHistoryMessage[], parts: readonly AssistantContentPart[]): void {
+  const at = output.findLastIndex((message) => message.role === "assistant");
+  const frame = output[at];
+  if (parts.length > 0 && frame?.role === "assistant") {
+    output[at] = { ...frame, content: [...frame.content, ...parts] };
+  }
 }
 
 function replayToolBatch(
@@ -661,7 +684,8 @@ export function receivedToolExchangeMessages(input: {
       ordinal: call.partOrdinal ?? images.length + index,
     })),
   ].toSorted((a, b) => a.ordinal - b.ordinal);
-  const parts: AssistantContentPart[] = input.reasoning.map(reasoningPart);
+  // This depth's own provider-executed items ride the next depth's request behind its thinking, as they ran.
+  const parts: AssistantContentPart[] = [...input.reasoning.map(reasoningPart), ...(input.economics?.providerItems ?? []).map(providerItemPart)];
   const signatures: ContentSignatures = { text: [...(input.economics?.textSignatures ?? [])], images: [] };
   let cursor = 0;
   for (const event of events) {
@@ -763,7 +787,7 @@ function withToolReplay(
     signatures,
     allRecords: stored?.toolCalls ?? [],
     carryToolReasoning: env.carryToolReasoning === true && h.role === "assistant",
-    providerParts: h.role === "assistant" && h.messageId !== undefined ? (env.providerItemsByMessage.get(h.messageId) ?? []).map(providerItemPart) : [],
+    providerItems: h.role === "assistant" && h.messageId !== undefined ? (env.providerItemsByMessage.get(h.messageId) ?? []) : [],
   });
   const content = replay.map(rowCostText).join("");
 

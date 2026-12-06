@@ -52,6 +52,7 @@ async function costOf(
     providerId: testProviderId("openrouter"),
     providerMetadataKey: "openrouter",
     wire: "openai-compat",
+    route: { provider: testProviderId("openrouter"), wire: "openai-compat", api: "chat-completions", path: null, nativeChat: null, samplerEnvelope: null },
     generation: makeGenerationCapability(),
     maxOutputTokens: 1024,
     startedAt: 0,

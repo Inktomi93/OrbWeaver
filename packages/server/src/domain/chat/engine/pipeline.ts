@@ -1422,11 +1422,12 @@ async function runRecurseLoop(input: {
     const onRouteChosen = (chosen: ChosenRoute): void => {
       streamed.sentOn = chosen;
     };
-    const reduced = await orStopped(
+    const streamedDepth = await orStopped(
       () => reduceStream(args.runChatTurn({ ...input.request, history: sent, onRouteChosen }), args, streamed),
       args.signal,
       () => ({ loop: withInFlight(totals(), streamed), inFlight: streamed, completedCalls }),
     );
+    const reduced = { ...streamedDepth, economics: placedProviderItems(streamedDepth.economics, args.toolExecFrame.turnId, depth) };
     content += reduced.content;
     events.push(...reduced.events);
     for (const warning of reduced.warnings) {
@@ -1603,6 +1604,16 @@ function recordToolBoundary(
   });
 }
 
+/** This depth's provider-executed items stamped with where they ran: the turn and the depth, which is the index of
+ *  that depth's tool batch within the turn. The assembly puts each back in that batch's frame. */
+function placedProviderItems(economics: TurnEconomics | null, turnId: ChatToolExecFrame["turnId"], depth: number): TurnEconomics | null {
+  const items = economics?.providerItems;
+  if (economics === null || items === undefined || items === null || items.length === 0) {
+    return economics;
+  }
+  return { ...economics, providerItems: items.map((item) => ({ ...item, turnId, depth })) };
+}
+
 function toolDepthSignatures(
   calls: readonly ToolCallInput[],
   economics: TurnEconomics | null,
@@ -1653,6 +1664,11 @@ function shiftedSources(acc: TurnEconomics, next: TurnEconomics): readonly ChatS
  *  `...next` spread with that last group ON PURPOSE: it is one call's RECEIPT (a session id, a warm-spare
  *  flag, the vendor that served it), not an accumulating count, and the legs of a tool loop may not even
  *  share a provider — summing across arms of a discriminated union would invent a turn that never ran. */
+// Every depth's provider-executed items, in the order the depths ran: each one already names its depth.
+function joinedProviderItems(acc: TurnEconomics, next: TurnEconomics): readonly ProviderExecutedItem[] {
+  return [...(acc.providerItems ?? []), ...(next.providerItems ?? [])];
+}
+
 export function aggregateEconomics(acc: TurnEconomics | null, next: TurnEconomics | null): TurnEconomics | null {
   if (acc === null) {
     return next;
@@ -1679,6 +1695,7 @@ export function aggregateEconomics(acc: TurnEconomics | null, next: TurnEconomic
     // spans point into the wrong part of the turn's own text.
     ...(acc.sources === undefined && next.sources === undefined ? {} : { sources: shiftedSources(acc, next) }),
     reasoning: [acc.reasoning ?? "", next.reasoning ?? ""].join("") || null,
+    providerItems: joinedProviderItems(acc, next),
     ttftMs: acc.ttftMs ?? next.ttftMs ?? null,
   };
 }

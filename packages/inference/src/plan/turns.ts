@@ -5,12 +5,21 @@
 // stamp the user's body already decides is no candidate at all. The planner also owns the provider-owned items a turn sends
 // back (`planItemReplay`): what the route's replay features take rides, and every drop is a named warning.
 
-import type { GenerationCapability, PrefillMode, ResolvedRouteFeatures, ResolvedWarning, TurnTrait } from "@orb/contracts/inference";
-import { acceptsAssistantPrefill, describeRoute, isBeltOwnedBodyKey, WARNING_CODE } from "@orb/contracts/inference";
+import type { GenerationCapability, PrefillMode, ResolvedRouteFeatures, ResolvedWarning, RouteOrigin, TurnTrait } from "@orb/contracts/inference";
+import {
+  acceptsAssistantPrefill,
+  describeRoute,
+  describeRouteOrigin,
+  isBeltOwnedBodyKey,
+  routeOriginOf,
+  sameRouteOrigin,
+  WARNING_CODE,
+} from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import type { ReplayCensus } from "../contract/chat.ts";
 import { prefillSeedDrop } from "../contract/chat.ts";
 import type { Candidate, Candidates, ItemReplayPlan, PlannedChatBody, Proposal, TurnOption } from "../contract/compose.ts";
+import { REPLAY_DROP_FIELD } from "../contract/compose.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import { generationReadOf } from "../contract/resolved.ts";
 import { CHAT_BODY_KEY } from "../contract/wire-vocabulary.ts";
@@ -183,50 +192,62 @@ export function agentSdkTurn(connection: Pick<Resolved, "model">, ask: TurnsAsk)
   return [{ tag: "demanded", option: NO_STAMP, trait: ask.endsOnAssistant ? "plain-trailing-row" : "closed", warnings }];
 }
 
-/** The history field an encrypted reasoning drop names, in the `history.<field>` form of the request witness. */
-const ENCRYPTED_REASONING_FIELD = "history.encryptedReasoning";
-
-/** The history field a provider-executed item drop names. */
-const PROVIDER_EXECUTED_FIELD = "history.providerExecuted";
-
 function replayDrop(route: Resolved["route"], field: string, detail: string): ResolvedWarning {
   return { code: WARNING_CODE.requestFieldDropped, field, route, message: `${describeRoute(route)}: ${field} was not sent: ${detail}` };
 }
 
+// Why each dropped item of one kind stayed home, one clause per reason with its count: the route takes none back, the
+// item came from another route, or it was stored with no origin. Empty when every item rides.
+function dropReasons(items: readonly (RouteOrigin | undefined)[], takes: RouteOrigin | null, feature: string): readonly string[] {
+  if (takes === null) {
+    return items.length === 0 ? [] : [`${items.length} from an earlier turn, and this route takes none back (${feature} "none")`];
+  }
+  const counts = new Map<string, number>();
+  for (const origin of items) {
+    if (origin === undefined) {
+      counts.set("stored with no origin", (counts.get("stored with no origin") ?? 0) + 1);
+    } else if (!sameRouteOrigin(origin, takes)) {
+      const from = `from ${describeRouteOrigin(origin)}, which only that route takes back`;
+      counts.set(from, (counts.get(from) ?? 0) + 1);
+    }
+  }
+  return [...counts].map(([reason, count]) => `${count} ${reason}`);
+}
+
+function dropWarnings(route: Resolved["route"], field: string, noun: string, reasons: readonly string[]): readonly ResolvedWarning[] {
+  return reasons.length === 0 ? [] : [replayDrop(route, field, `${noun}: ${reasons.join("; ")}`)];
+}
+
 /** The provider-owned items a turn sends back and asks for, from the route's `reasoningItemReplay` and
- *  `providerItemReplay`. A route that takes none of a kind drops the history's with one `request_field_dropped` warning
- *  naming the route and the count; an encrypted item's prose still rides where the route's converter carries reasoning
- *  text. The vendor is asked to encrypt this turn's items only on a route that takes them back and a turn that
- *  reasons. */
+ *  `providerItemReplay`. A route takes back only items of its own origin ({@link sameRouteOrigin}): another vendor's
+ *  converter rebuilds a foreign item into a request that vendor refuses. Every item that stays home is named in one
+ *  `request_field_dropped` warning per kind, with the route and a count per reason; an encrypted item's prose still rides
+ *  where the route's converter carries reasoning text. The vendor is asked to encrypt this turn's items only on a route
+ *  that takes them back and a turn that reasons. */
 export function planItemReplay(
   connection: Pick<Resolved, "route" | "features">,
   census: ReplayCensus,
   reasoningOn: boolean,
 ): { readonly plan: ItemReplayPlan; readonly warnings: readonly ResolvedWarning[] } {
-  const encrypted = connection.features.reasoningItemReplay === "encrypted-content";
-  const verbatim = connection.features.providerItemReplay === "verbatim";
   const { route } = connection;
-  const warnings: ResolvedWarning[] = [
-    ...(encrypted || census.encryptedReasoning === 0
-      ? []
-      : [
-          replayDrop(
-            route,
-            ENCRYPTED_REASONING_FIELD,
-            `${census.encryptedReasoning} encrypted reasoning item(s) from an earlier turn, and this route takes none back (reasoningItemReplay "none")`,
-          ),
-        ]),
-    ...(verbatim || census.providerExecuted === 0
-      ? []
-      : [
-          replayDrop(
-            route,
-            PROVIDER_EXECUTED_FIELD,
-            `${census.providerExecuted} call(s) and result(s) of tools the provider ran in an earlier turn, and this route takes none back (providerItemReplay "none")`,
-          ),
-        ]),
+  const origin = routeOriginOf(route);
+  const encrypted = connection.features.reasoningItemReplay === "encrypted-content" ? origin : null;
+  const verbatim = connection.features.providerItemReplay === "verbatim" ? origin : null;
+  const warnings = [
+    ...dropWarnings(
+      route,
+      REPLAY_DROP_FIELD.encryptedReasoning,
+      "encrypted reasoning items",
+      dropReasons(census.encryptedReasoning, encrypted, "reasoningItemReplay"),
+    ),
+    ...dropWarnings(
+      route,
+      REPLAY_DROP_FIELD.providerExecuted,
+      "calls and results of tools a provider ran",
+      dropReasons(census.providerExecuted, verbatim, "providerItemReplay"),
+    ),
   ];
-  return { plan: { requestEncryptedReasoning: encrypted && reasoningOn, encryptedReasoning: encrypted, providerItems: verbatim }, warnings };
+  return { plan: { requestEncryptedReasoning: encrypted !== null && reasoningOn, encryptedReasoning: encrypted, providerItems: verbatim }, warnings };
 }
 
 /** The turn candidates of one turn on this route, or every reason the route carries none. */

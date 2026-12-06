@@ -182,6 +182,7 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
     model: connection.model,
     providerId: connection.providerId,
     wire: connection.wire,
+    route: connection.route,
     providerMetadataKey: PROVIDER_OPTIONS_KEY.google,
     generation,
     maxOutputTokens: knobs.maxOutputTokens,

@@ -37,6 +37,7 @@ export { cachePolicyContextOf, responseReplaySupportedFor } from "./backends/htt
 export { cacheDepthCovering, preservesCacheBlockEnds, rowIndexAtCacheDepth } from "./backends/wire/cache-control.ts";
 export type { AgentSdkNativeOptions, AgentSdkQuery, AgentSdkSpawn } from "./contract/agent-sdk-native.ts";
 export type { WireCaptureControl } from "./contract/backend.ts";
+export { REPLAY_DROP_FIELD } from "./contract/compose.ts";
 export type {
   AgentSdkSessionId,
   AssistantContentPart,

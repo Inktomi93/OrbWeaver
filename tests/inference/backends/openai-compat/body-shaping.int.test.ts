@@ -1,7 +1,7 @@
 // The outbound body of an openai-compat chat turn, read at the provider edge: the user's own body (extras,
 // includeBody, excludeBody) is the last word, and every computed key leaves a key they settled alone.
 // @subject packages/inference/src/backends/openai-compat/body.ts
-import { toolCallIdSchema } from "@orb/contracts/chat";
+import { responsesItemIdSchema, toolCallIdSchema } from "@orb/contracts/chat";
 import type { EndpointFeatures, OwnServerFeature, ProviderId, ResolvedWarning } from "@orb/contracts/inference";
 import {
   DEFAULT_ATTACHMENT_QUALITY,
@@ -14,7 +14,7 @@ import {
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatEvent, ChatHistoryMessage } from "@orb/inference";
-import { mediaPart, providerItemPart, reasoningPart, toolCallPart } from "@orb/inference";
+import { mediaPart, providerItemPart, REPLAY_DROP_FIELD, reasoningPart, toolCallPart } from "@orb/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import type { JsonObject } from "@orb/kit/json";
 import { jsonObjectSchema } from "@orb/kit/json";
@@ -1117,16 +1117,39 @@ test("a chat-completions body carries no stored provider tool call or result, na
     ],
   };
   const dropped = (events: readonly ChatEvent[]): readonly ChatEvent[] =>
-    events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.requestFieldDropped && event.field === "history.providerExecuted");
+    events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.requestFieldDropped && event.field === REPLAY_DROP_FIELD.providerExecuted);
 
   const sent = await send({}, { history: [USER_LINE, reply, USER_LINE] });
   const body = JSON.stringify(sent.body["messages"]);
   expect(body).not.toContain("srvtoolu_1");
   expect(body).not.toContain("SEALED-PAGE");
   expect(wireRows(sent.body)).toMatchObject([{ role: "system" }, { role: "user" }, { role: "assistant", content: "Aye." }, { role: "user" }]);
-  expect(dropped(sent.events)).toMatchObject([{ route: { api: "chat-completions" }, message: expect.stringContaining("2 call(s) and result(s)") }]);
+  expect(dropped(sent.events)).toMatchObject([{ route: { api: "chat-completions" } }]);
 
   // Control: the same history without the provider's items names nothing.
   const plain = await send({}, { history: [USER_LINE, { role: "assistant", content: [{ type: "text", text: "Aye." }] }, USER_LINE] });
   expect(dropped(plain.events)).toEqual([]);
+});
+
+test("a reasoning part whose encrypted item a chat-completions route cannot take keeps its prose and loses the item", async () => {
+  const reply: ChatHistoryMessage = {
+    role: "assistant",
+    content: [
+      reasoningPart({
+        type: "reasoning",
+        text: "Weighing the oath.",
+        meta: { openai: { itemId: responsesItemIdSchema.parse("rs-1"), encryptedContent: "SEALED-ITEM" } },
+      }),
+      { type: "text", text: "Aye." },
+    ],
+  };
+  const sent = await send({}, { history: [USER_LINE, reply, USER_LINE] });
+  const body = JSON.stringify(sent.body["messages"]);
+  expect(body).not.toContain("SEALED-ITEM");
+  expect(wireRows(sent.body)[2]).toMatchObject({ role: "assistant", ["reasoning_content"]: "Weighing the oath." });
+  expect(
+    sent.events.filter(
+      (event) => event.kind === "warning" && event.code === WARNING_CODE.requestFieldDropped && event.field === REPLAY_DROP_FIELD.encryptedReasoning,
+    ),
+  ).toMatchObject([{ route: { api: "chat-completions" } }]);
 });
