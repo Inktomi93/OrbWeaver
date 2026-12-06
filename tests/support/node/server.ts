@@ -25,7 +25,7 @@ import type { WorkloadRunnerAssemblyDeps } from "@orb/server/domain/workloads";
 import { loadWorkload, runWorkload, tickWorkloadSchedules } from "@orb/server/domain/workloads";
 import { authConfigFromEnv, createBoxOwnerRead, createHostPrincipalResolver, subjectIssuerOf } from "@orb/server/entry/auth";
 import type { BootOwner } from "@orb/server/entry/boot";
-import { announceOwnerClaim, prepareBootOwner, removeOwnerClaimFileOnSpend, seedBootAccounts } from "@orb/server/entry/boot";
+import { announceOwnerClaim, prepareBootOwner, removeOwnerClaimFileOnSpend, runPostComposeBoot } from "@orb/server/entry/boot";
 import type { createConfiguredOidc, createHttpApp, ServicesDeps, ServicesResult } from "@orb/server/entry/compose";
 import { OWNER_CLAIM_URL_FILE_NAME } from "@orb/server/foundation/data-layout";
 import type { Env } from "@orb/server/foundation/env/record";
@@ -821,9 +821,9 @@ export async function createServerHarness(
     networkExecution: networkExecutionOf(options, options.providerFetch ?? refusingProviderFetch()),
   });
   appLifetime = app;
-  // Boot's post-compose account step, the one the lifecycle runs: the owner `prepareHarnessOwner` minted gets its
-  // local-light floor here.
-  await seedBootAccounts({ logger, db: bootGrantFor(db), now: clock.now, idSource, composed: app });
+  // Boot's post-compose account steps, the call the lifecycle makes: the owner `prepareHarnessOwner` minted gets its
+  // local-light floor here, a stale embedding space raises its re-index, and orphaned buddy rows are swept.
+  await runPostComposeBoot({ logger, db: bootGrantFor(db), now: clock.now, idSource, composed: app });
   const manualWorkloadAbort = new AbortController();
   construction.defer(() => manualWorkloadAbort.abort());
   const workloadExecution = {
