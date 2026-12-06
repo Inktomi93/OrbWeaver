@@ -117,7 +117,7 @@ async function observeGoogleBatch(req: EmbedRequest, batch: readonly KeptInput[]
     servedModel: null,
     usage: { promptTokens: count, totalTokens: null },
     tokenDetails: null,
-    cost: embeddingCostOf({ promptTokens: count, pricing: req.connection.features.pricing, measured: null, textOnly, at }),
+    cost: embeddingCostOf({ promptTokens: count, requestUnits: 1, pricing: req.connection.features.pricing, measured: null, textOnly, at }),
   });
 }
 

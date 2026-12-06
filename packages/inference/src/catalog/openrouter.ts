@@ -46,7 +46,10 @@ const rowSchema = z.looseObject({
       completion: z.string().optional(),
       input_cache_read: z.string().optional(),
       input_cache_write: z.string().optional(),
-      /** A flat fee per request, beside the token rates. */
+      /** The one-hour cache-write rate, on a vendor that bills that retention apart from `input_cache_write`. */
+      input_cache_write_1h: z.string().optional(),
+      internal_reasoning: z.string().optional(),
+      /** A flat fee per request beside the token rates; on a rerank row, the fee per search unit. */
       request: z.string().optional(),
       /** The conditional exceptions to the base price: a prompt-length threshold, and a time-of-day window we do not apply. */
       overrides: z
@@ -60,6 +63,7 @@ const rowSchema = z.looseObject({
             completion: z.string().optional(),
             input_cache_read: z.string().optional(),
             input_cache_write: z.string().optional(),
+            input_cache_write_1h: z.string().optional(),
           }),
         )
         .optional(),
@@ -98,7 +102,9 @@ function toNumberOrNull(value: string | undefined): number | null {
  *  the row reads as unpriced. */
 function statesNoPriceMarker(pricing: RawRow["pricing"]): boolean {
   return [pricing, ...(pricing?.overrides ?? [])].some((source) =>
-    [source?.prompt, source?.completion, source?.input_cache_read, source?.input_cache_write].some((value) => value !== undefined && Number(value) < 0),
+    [source?.prompt, source?.completion, source?.input_cache_read, source?.input_cache_write, source?.input_cache_write_1h].some(
+      (value) => value !== undefined && Number(value) < 0,
+    ),
   );
 }
 
@@ -195,37 +201,53 @@ function priceTiersOf(pricing: RawRow["pricing"]): { readonly tiers: PriceTier[]
       unread += 1;
       continue;
     }
-    const cacheRead = perMTokOrNull(override.input_cache_read ?? pricing?.input_cache_read);
-    const cacheWrite = perMTokOrNull(override.input_cache_write ?? pricing?.input_cache_write);
-    tiers.push({
-      minPromptTokens: threshold,
-      inputPerMTok: input,
-      outputPerMTok: output,
-      ...(cacheRead === null ? {} : { cacheReadPerMTok: cacheRead }),
-      ...(cacheWrite === null ? {} : { cacheWritePerMTok: cacheWrite }),
-    });
+    tiers.push({ minPromptTokens: threshold, inputPerMTok: input, outputPerMTok: output, ...overrideCacheRates(override, pricing) });
   }
   return { tiers, unread };
 }
 
-/** A row's price in the one price vocabulary, or `undefined` (unpriced). Both token rates must be stated, and a row that
- *  charges a per-request fee is unpriced: a token estimate cannot add the fee, and a reranker whose prompt rate is "0"
- *  beside a request fee would otherwise read as free. */
+type RawOverride = NonNullable<NonNullable<RawRow["pricing"]>["overrides"]>[number];
+
+/** The cache rates a prompt-length step charges: each the override's own, else the base price's. */
+function overrideCacheRates(
+  override: RawOverride,
+  pricing: RawRow["pricing"],
+): Pick<PriceTier, "cacheReadPerMTok" | "cacheWritePerMTok" | "cacheWrite1hPerMTok"> {
+  const cacheRead = perMTokOrNull(override.input_cache_read ?? pricing?.input_cache_read);
+  const cacheWrite = perMTokOrNull(override.input_cache_write ?? pricing?.input_cache_write);
+  const cacheWrite1h = perMTokOrNull(override.input_cache_write_1h ?? pricing?.input_cache_write_1h);
+  return {
+    ...(cacheRead === null ? {} : { cacheReadPerMTok: cacheRead }),
+    ...(cacheWrite === null ? {} : { cacheWritePerMTok: cacheWrite }),
+    ...(cacheWrite1h === null ? {} : { cacheWrite1hPerMTok: cacheWrite1h }),
+  };
+}
+
+/** A row's price in the one price vocabulary, or `undefined` (unpriced) where a token rate is unstated. A request fee is
+ *  a price part of its own, so a reranker whose prompt rate is "0" beside a request fee reads as priced per search
+ *  unit, never as free. */
 function pricingOf(pricing: RawRow["pricing"]): TokenPricing | undefined {
   const input = perMTokOrNull(pricing?.prompt);
   const output = perMTokOrNull(pricing?.completion);
-  const request = toNumberOrNull(pricing?.request);
-  if (input === null || output === null || (request !== null && request > 0)) {
+  if (input === null || output === null) {
     return;
   }
   const cacheRead = perMTokOrNull(pricing?.input_cache_read);
   const cacheWrite = perMTokOrNull(pricing?.input_cache_write);
+  const cacheWrite1h = perMTokOrNull(pricing?.input_cache_write_1h);
+  const reasoning = perMTokOrNull(pricing?.internal_reasoning);
+  const request = toNumberOrNull(pricing?.request);
   const { tiers } = priceTiersOf(pricing);
   return {
     inputPerMTok: input,
     outputPerMTok: output,
     ...(cacheRead === null ? {} : { cacheReadPerMTok: cacheRead }),
     ...(cacheWrite === null ? {} : { cacheWritePerMTok: cacheWrite }),
+    ...(cacheWrite1h === null ? {} : { cacheWrite1hPerMTok: cacheWrite1h }),
+    // A reasoning rate equal to the completion rate bills nothing apart; kept, a prompt-length step that raises the
+    // completion rate would inherit it and price the step's reasoning at the base rate.
+    ...(reasoning === null || reasoning === output ? {} : { reasoningPerMTok: reasoning }),
+    ...(request === null || request === 0 ? {} : { perRequestUsd: request }),
     ...(tiers.length === 0 ? {} : { tiers }),
   };
 }

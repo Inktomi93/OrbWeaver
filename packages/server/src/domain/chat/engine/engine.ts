@@ -43,7 +43,7 @@ import {
   VARIANT_METADATA_REASONING_REDACTED_KEY,
   VARIANT_METADATA_SYSTEM_FINGERPRINT_KEY,
 } from "@orb/contracts/chat";
-import type { CostUsage, NormalizedFinishReason, ProviderId, WarningCode } from "@orb/contracts/inference";
+import type { CostUsage, GenerationUsageLeg, NormalizedFinishReason, ProviderId, WarningCode } from "@orb/contracts/inference";
 import {
   estimatedCostOf,
   maxInputTokensOf,
@@ -216,10 +216,10 @@ async function readCommittedView(ctx: EngineContext, messageId: MessageId): Prom
  * closed union sat in contracts with no importer, so the ephemeral cache-creation split, the warm-spare
  * receipt and OpenRouter's upstream charge were collected once per turn and dropped. This is the join.
  *
- * THE THIRD KEY is the vendor's per-generation `system_fingerprint` (`TurnEconomics.systemFingerprint`). It is a
- * top-level wire-named key rather than a `providerMetadata` arm because the arm union dispatches on a `provider`
- * literal and a bare string member would be no discriminant at all (`contracts/src/chat/messages.ts`). A turn
- * whose wire reported none writes no key.
+ * THE THIRD KEY is the vendor's per-generation `system_fingerprint` (`TurnEconomics.systemFingerprint`). It is one
+ * scalar, not a second sidecar: a top-level key rather than a field of a `providerMetadata` arm because every wire
+ * that reports one spells it the same (`VARIANT_METADATA_SYSTEM_FINGERPRINT_KEY` in `contracts/src/chat/messages.ts`).
+ * A turn whose wire reported none writes no key.
  *
  * THE REDACTION KEY marks a reply whose provider redacted its reasoning (`TurnEconomics.reasoningRedacted`), read back as
  * `MessageView.reasoningRedacted`.
@@ -283,9 +283,46 @@ function observedResult(
 function cutCallCost(estimate: StoppedCallEstimate, at: number): CostUsage {
   return estimatedCostOf(
     estimate.sentOn.features.pricing,
-    { tokensIn: estimate.tokensIn, tokensOut: estimate.tokensOut, cacheReadTokens: 0, cacheWriteTokens: 0, tokenDetails: null },
+    {
+      tokensIn: estimate.tokensIn,
+      tokensOut: estimate.tokensOut,
+      cacheReadTokens: 0,
+      cacheWriteTokens: 0,
+      reasoningTokens: null,
+      tokenDetails: null,
+      cacheWriteTtl: null,
+    },
     at,
   );
+}
+
+/** The cut call's usage leg: its estimated counts and cost on the route it was sent on, ended by `reason`. */
+function cutCallLeg(prep: TurnPrep, estimate: StoppedCallEstimate, end: { readonly reason: TurnAbortReason; readonly at: number }): GenerationUsageLeg {
+  return {
+    tokensIn: estimate.tokensIn,
+    tokensOut: estimate.tokensOut,
+    tokenProvenance: "estimated",
+    cacheReadTokens: null,
+    cacheWriteTokens: null,
+    reasoningTokens: null,
+    servedModel: null,
+    tokenDetails: null,
+    ...cutCallCost(estimate, end.at),
+    model: prep.connection.model,
+    provider: prep.connection.providerId,
+    route: estimate.sentOn.route,
+    wire: null,
+    observedAt: end.at,
+    contextWindow: null,
+    maxOutputTokens: null,
+    modelCalls: 1,
+    durationApiMs: null,
+    ttftMs: null,
+    finishReason: null,
+    stopReason: null,
+    terminalReason: end.reason,
+    generationId: null,
+  };
 }
 
 /** The turn's cost with the cut call added: the cut call's estimate alone when no call completed, else their sum, which
@@ -310,7 +347,9 @@ function withCutCallCost(e: TurnEconomics | null, completedCalls: number, cut: C
  * No provider finish arrived, so the normalized finish stays null. The cut call's own finish never arrived, so the last completed call's finish
  * words are dropped rather than left describing a call that is not the reply's end. Without its measured usage
  * the cut call is added as an estimate: the counts read `estimated`, and the cost is the cut call's priced estimate
- * plus the completed calls' cost, `estimated`, or unrecorded when a part of the spend has no price. The connection
+ * plus the completed calls' cost, `estimated`, or unrecorded when a part of the spend has no price. The cut call also
+ * joins the usage legs after the completed calls' measured ones, so the stats, which count a reply's legs, count every
+ * billed call. The connection
  * stamps the reply as a finished one would be stamped, since a stop on the first call has no final chunk to carry them.
  */
 function stoppedResult(
@@ -343,6 +382,7 @@ function stoppedResult(
       tokensOut: (e?.tokensOut ?? 0) + estimate.tokensOut,
       tokenProvenance: "estimated",
       ...withCutCallCost(e, cut.completedCalls, cutCallCost(estimate, cut.at)),
+      usageLegs: [...(e?.usageLegs ?? []), cutCallLeg(prep, estimate, { reason, at: cut.at })],
     },
   };
 }
@@ -365,36 +405,11 @@ async function recordCutCall(
     if (estimate === null || (await observations.load()).length > stopped.completedCalls) {
       return;
     }
-    const at = ctx.now();
     const { connection } = prep;
     await observations.onCutCall({
       funderUserId: connection.ownerId,
       connectionId: connection.connectionId,
-      leg: {
-        tokensIn: estimate.tokensIn,
-        tokensOut: estimate.tokensOut,
-        tokenProvenance: "estimated",
-        cacheReadTokens: null,
-        cacheWriteTokens: null,
-        reasoningTokens: null,
-        servedModel: null,
-        tokenDetails: null,
-        ...cutCallCost(estimate, at),
-        model: connection.model,
-        provider: connection.providerId,
-        route: estimate.sentOn.route,
-        wire: null,
-        observedAt: at,
-        contextWindow: null,
-        maxOutputTokens: null,
-        modelCalls: 1,
-        durationApiMs: null,
-        ttftMs: null,
-        finishReason: null,
-        stopReason: null,
-        terminalReason: reason,
-        generationId: null,
-      },
+      leg: cutCallLeg(prep, estimate, { reason, at: ctx.now() }),
     });
   } catch (err) {
     getLog(ctx.logger).warn({ err, chatId: prep.chatId }, "chat: the cut call's estimated spend could not be recorded");

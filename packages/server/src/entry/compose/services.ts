@@ -961,10 +961,9 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     getEffectiveConfig: () => effectiveConfig.getEffectiveConfig(),
     emitChatEvent,
     emitChatEventLive,
-    // preset's two cross-feature ops: the caller's own chat model, which `resolveEffective` projects the funnel against,
-    // and the preset's carriage across that connection's offered routes, which the params deck renders from.
-    resolveChatCapability: (args) => connection.resolveChatCacheContext(args),
-    resolvePresetCarriage: (args) => connection.resolvePresetCarriage(args),
+    // preset's cross-feature read of the caller's own chat connection: the route `resolveEffective` projects the funnel
+    // against, and the preset's carriage across that connection's offered routes, which the params deck renders from.
+    resolvePresetPreview: (args) => connection.resolvePresetPreview(args),
     importPresetScripts: regexCompose.importPresetScripts,
     planPresetScripts: regexCompose.planPresetScripts,
     listPresetScriptKeys: regexCompose.listPresetScriptKeys,

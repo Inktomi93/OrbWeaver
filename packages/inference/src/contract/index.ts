@@ -64,7 +64,7 @@ export type { GoogleBackend, GoogleBackendDeps, GoogleCall } from "./google.ts";
 export type { AgentSdkSessionId } from "./identity.ts";
 export { agentSdkSessionIdSchema } from "./identity.ts";
 export type { ResolvedChatKnobs, ResolvedReasoning, ResolvedSampling } from "./resolve.ts";
-export type { ConnectionTransport, Resolved, ResponseMap } from "./resolved.ts";
+export type { ConnectionTransport, OwnServerRefusalCause, Resolved, ResponseMap } from "./resolved.ts";
 export { generationOf, generationReadOf, statedOnConnection, withPresetWindow } from "./resolved.ts";
 export type {
   EmbeddingExecution,

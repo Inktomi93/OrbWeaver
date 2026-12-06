@@ -1,11 +1,12 @@
 ---
 kind: work
-status: open
-updated: 2026-12-05
+status: blocked
+updated: 2026-12-06
 priority: P3
 challenge: A
 scores: 2,3,2,3,1
 area: inference
+blocked: owner
 plan: model-facts
 ---
 

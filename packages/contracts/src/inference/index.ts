@@ -32,7 +32,6 @@ export type {
   ListOwnConnectionIdsOp,
   OwnedCredentialProvider,
   ReleaseBuddyRoleOp,
-  ResolveChatCapabilityOp,
   ResolveChatCapabilityParams,
   ResolveTaskParams,
   RuleOwnedBy,

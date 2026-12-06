@@ -5,7 +5,8 @@
 // one field.
 import type { GenerationCapability } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
-import { rolePresetParamsOf, statedIntent, statesKnob } from "@orb/contracts/preset";
+import { rolePresetParamsOf, statedOnRoutes, statesKnob } from "@orb/contracts/preset";
+import { makeGenerationCapability } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 
 const STORED: UserIntent = {
@@ -35,26 +36,23 @@ test("a role preset keeps its role fields and drops every chat-only one", () => 
 });
 
 // An effort model that may switch reasoning off, and one that always reasons.
-const SWITCHABLE: GenerationCapability = {
-  input: ["text"],
-  output: { modalities: ["text"], maxTokens: { min: 1, max: 4096 } },
-  context: { window: 32_768, trained: 32_768 },
+const SWITCHABLE: GenerationCapability = makeGenerationCapability({
   sampling: { temperature: { min: 0, max: 2 } },
   reasoning: { mode: "effort", enabled: true, effortLevels: ["low", "high"] },
-};
+});
 const MANDATORY: GenerationCapability = { ...SWITCHABLE, reasoning: { ...SWITCHABLE.reasoning, mandatory: true } };
 
 test("the Reasoning switch and the effort level answer separately for one field", () => {
   expect([statesKnob(SWITCHABLE, "reasoning"), statesKnob(SWITCHABLE, "effort")]).toEqual([true, true]);
   expect([statesKnob(MANDATORY, "reasoning"), statesKnob(MANDATORY, "effort")]).toEqual([false, true]);
   // A stored off rides only where the switch exists; a stored level rides on both.
-  expect(statedIntent({ effort: "none" }, SWITCHABLE)).toEqual({ effort: "none" });
-  expect(statedIntent({ effort: "none" }, MANDATORY)).toEqual({});
-  expect(statedIntent({ effort: "high" }, MANDATORY)).toEqual({ effort: "high" });
+  expect(statedOnRoutes({ effort: "none" }, [SWITCHABLE])).toEqual({ effort: "none" });
+  expect(statedOnRoutes({ effort: "none" }, [MANDATORY])).toEqual({});
+  expect(statedOnRoutes({ effort: "high" }, [MANDATORY])).toEqual({ effort: "high" });
 });
 
 test("a generation keeps app settings and drops every model control the capability does not state", () => {
-  expect(statedIntent(STORED, SWITCHABLE)).toEqual({
+  expect(statedOnRoutes(STORED, [SWITCHABLE])).toEqual({
     temperature: 0.7,
     maxContextTokens: 8192,
     maxOutputTokens: 512,

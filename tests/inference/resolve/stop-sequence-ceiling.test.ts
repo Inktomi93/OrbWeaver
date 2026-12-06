@@ -5,13 +5,15 @@
 
 import { emittedWarningSchema, WARNING_CODE } from "@orb/contracts/inference";
 import { resolveChat } from "@orb/inference";
-import { makeGenerationCapability, makeGenerationRead } from "@orb/testkit/iso";
+import { makeGenerationCapability, makeGenerationRead, makeOutputRoute } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 
 const SEQUENCES = ["\nUser:", "\nAssistant:", "###", "END", "\nSystem:", "---"];
 
 test("a stop list past the stated ceiling keeps the first ceiling entries and names the rest in one partial warning", () => {
-  const resolved = resolveChat({ stop: SEQUENCES }, makeGenerationRead(makeGenerationCapability({ sampling: { stop: true }, maxStopSequences: 4 })));
+  const resolved = resolveChat({ stop: SEQUENCES }, makeGenerationRead(makeGenerationCapability({ sampling: { stop: true }, maxStopSequences: 4 })), {
+    route: makeOutputRoute(),
+  });
   expect(resolved.sampling.stop).toEqual(SEQUENCES.slice(0, 4));
   expect(resolved.warnings).toEqual([
     {
@@ -29,13 +31,14 @@ test("a stop list inside the ceiling rides whole and warns of nothing", () => {
   const resolved = resolveChat(
     { stop: SEQUENCES.slice(0, 4) },
     makeGenerationRead(makeGenerationCapability({ sampling: { stop: true }, maxStopSequences: 4 })),
+    { route: makeOutputRoute() },
   );
   expect(resolved.sampling.stop).toEqual(SEQUENCES.slice(0, 4));
   expect(resolved.warnings).toEqual([]);
 });
 
 test("a model that states no ceiling sends every sequence it was given", () => {
-  const resolved = resolveChat({ stop: SEQUENCES }, makeGenerationRead(makeGenerationCapability({ sampling: { stop: true } })));
+  const resolved = resolveChat({ stop: SEQUENCES }, makeGenerationRead(makeGenerationCapability({ sampling: { stop: true } })), { route: makeOutputRoute() });
   expect(resolved.sampling.stop).toEqual(SEQUENCES);
   expect(resolved.warnings).toEqual([]);
 });

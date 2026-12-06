@@ -5,18 +5,20 @@
 // warnings for what it gave up. That is compose's own ordering one level up: a fallback or a drop is a demand given up,
 // so a later route that gives up nothing beats it, and among routes that all give something up, row order decides. The
 // caller states the intent over every offered route (`statedOnConnection`), never over one, so a value only a later
-// route's model takes still reaches the selector.
+// route's model takes still reaches the selector. The preset readout asks the same question of a preset's own turn
+// (`presetRouteOf`), so it previews the route a send would take.
 //
 // Nothing here names a model, a vendor or an api, and the user never chooses: a one-route row offers no routes, so its
 // request is sent as it is. A pin names an api, and its connection offers only that api's routes, chosen among in the
-// same order. A pin is never moved off its api: a pin that composes sends, fallback included, and the row's routes of
-// other apis are composed only to say what `auto` would do: on a pin that took a fallback, the route that would give up
-// nothing rides on the request and the turn names it in a warning; on a pin that cannot compose the turn, the
-// `uncomposable` refusal carries, as data, whether `auto` would carry it. A pin on a row whose every route speaks its
-// api has no other api to name, so it is chosen and refused as `auto` is. The Agent SDK arm carries a prompt rather
-// than a history, so a turn never moves between it and a history route.
+// same order. A pin is never moved off its api: a pin that composes sends, whatever it gives up, and the row's routes of
+// other apis are composed only to say what `auto` would do: on a pin that gave something up (a fallback or a dropped
+// stated value), the route that would give up nothing rides on the request and the turn names it in a warning; on a pin
+// that cannot compose the turn, the `uncomposable` refusal carries, as data, whether `auto` would carry it. A pin on a
+// row whose every route speaks its api has no other api to name, so it is chosen and refused as `auto` is. The Agent SDK
+// arm carries a prompt rather than a history, so a turn never moves between it and a history route.
 
-import type { ChatApi } from "@orb/contracts/inference";
+import type { CachePolicyContext, ChatApi, Task } from "@orb/contracts/inference";
+import type { UserIntent } from "@orb/contracts/preset";
 import { planAnthropicTurn } from "../backends/anthropic-messages/chat.ts";
 import { planGoogleTurn } from "../backends/google/chat.ts";
 import { planChatCompletionsTurn } from "../backends/openai-compat/chat.ts";
@@ -26,8 +28,8 @@ import type { ComposedTurn, ComposeRefusal } from "../contract/compose.ts";
 import type { ProviderError } from "../contract/errors.ts";
 import { assertNever } from "../contract/errors.ts";
 import type { OfferedRoute, Resolved } from "../contract/resolved.ts";
-import { onRoute } from "../contract/resolved.ts";
-import { carriesWhole, composeRefusalReason, uncomposableError } from "../plan/compose.ts";
+import { onRoute, statedOnConnection } from "../contract/resolved.ts";
+import { carriesWhole, composeRefusalReason, presetTurnOn, uncomposableError } from "../plan/compose.ts";
 
 /** One offered route's refusal of the turn. */
 export interface RouteRefusal {
@@ -116,8 +118,8 @@ function composedOn(req: HistoryRequest, route: HistoryRoute): ComposedTurn<Chat
   }
 }
 
-// A pinned turn on its api's routes, chosen among in row order as `auto` chooses. A pin that composes sends, a fallback
-// included; when it took a fallback, the first route of another api, in row order, that would carry the turn with
+// A pinned turn on its api's routes, chosen among in row order as `auto` chooses. A pin that composes sends, whatever it
+// gives up; when it gave something up, the first route of another api, in row order, that would carry the turn with
 // nothing given up rides on the request as its offer. A pin that cannot compose is refused with its routes' collisions
 // and the first unpinned route that would carry the turn.
 function pinnedSelection(
@@ -131,7 +133,7 @@ function pinnedSelection(
     return { ok: false, error: pinnedRefusalError(req.api, choice.refusals, offer.ok ? offer.route.api : null, req.connection) };
   }
   const request = choice.route === sole ? req : { ...req, connection: onRoute(req.connection, choice.route), api: choice.route.api };
-  if (choice.composed.fallbacks.length === 0) {
+  if (carriesWhole(choice.composed)) {
     return { ok: true, request };
   }
   const clean = others.find((route) => {
@@ -179,4 +181,18 @@ export function routedChatRequest(req: ChatRequest, reaches?: (route: OfferedRou
     throw selected.error;
   }
   return selected.request;
+}
+
+/** The route a send on `connection` would take for a preset's `params`: its own turn, stated over every offered route,
+ *  chosen among the history routes as {@link selectChatRequest} chooses. A connection with one route, or addressed by
+ *  the Agent SDK, previews the route it is addressed by, as its turn is sent; so does a preset no route composes, whose
+ *  send is refused. */
+export function presetRouteOf<T extends Task>(connection: Resolved<T>, params: UserIntent, cacheContext: CachePolicyContext): Resolved<T> {
+  const { routes } = connection;
+  if (routes === undefined || connection.api === "agent-sdk") {
+    return connection;
+  }
+  const intent = statedOnConnection(params, connection);
+  const choice = chooseRoute(routes.filter(isHistoryRoute), (route) => presetTurnOn(route.api, onRoute(connection, route), intent, cacheContext));
+  return choice.ok ? onRoute(connection, choice.route) : connection;
 }

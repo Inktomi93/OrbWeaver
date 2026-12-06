@@ -83,9 +83,9 @@ function implicitCachingOf(upstreams: readonly Upstream[]): boolean | undefined 
   return upstreams.every((upstream) => upstream.implicitCaching === true) ? true : undefined;
 }
 
-/** Whether a catalog's effort word is one of ours. A server's thinking descriptor also states `true`/`false`, which
- *  are switches, never levels. */
-export function isEffortLevel(value: boolean | string): value is EffortLevel {
+/** Whether a catalog's effort word is one of the model effort levels (`EFFORT_LEVELS`). A server's thinking descriptor also
+ *  states `true`/`false`, which are switches, never levels. */
+export function isModelEffortLevel(value: boolean | string): value is EffortLevel {
   return typeof value === "string" && EFFORT_LEVELS.includes(value);
 }
 
@@ -95,13 +95,15 @@ function toEffortLevels(supported: readonly string[] | null | undefined): Effort
   if (supported === null || supported === undefined) {
     return [...EFFORT_LEVELS];
   }
-  const levels = supported.filter(isEffortLevel);
+  const levels = supported.filter(isModelEffortLevel);
   return levels.length > 0 ? levels : [...EFFORT_LEVELS];
 }
 
 function reasoningFromOr(reasoning: NonNullable<ModelCatalogEntry["reasoning"]>): ReasoningCapability {
   const defaultEffort =
-    reasoning.defaultEffort !== null && reasoning.defaultEffort !== undefined && isEffortLevel(reasoning.defaultEffort) ? reasoning.defaultEffort : undefined;
+    reasoning.defaultEffort !== null && reasoning.defaultEffort !== undefined && isModelEffortLevel(reasoning.defaultEffort)
+      ? reasoning.defaultEffort
+      : undefined;
   return {
     mode: "effort",
     // CAN reason — an OR reasoning model can always reason; `defaultEnabled` is carried as truth and gates the

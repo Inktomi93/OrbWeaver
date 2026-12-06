@@ -159,6 +159,18 @@ const SPELLING_CASES: { readonly [C in ReasoningChannel]: (root: Root) => Promis
       const knobs = resolveChat({ effort: "high" }, generationReadOf(route.connection), { posture: "chat", route: route.connection });
       expect(knobs.warnings).toContainEqual({ code: WARNING_CODE.effortDropped, message: `effort "high" ignored: model lists low, medium` });
     }
+    // The house default an adaptive model runs at when the preset states no effort is not the user's, so a model that
+    // does not list it drops it unannounced; the same level stated is still told.
+    const adaptiveNarrow = await planRoute(root, {
+      providerId: "deepseek",
+      model: "deepseek-flash",
+      capability: { reasoning: { ...narrow, mode: "adaptive" } },
+    });
+    const adaptiveRead = generationReadOf(adaptiveNarrow.connection);
+    const unstated = resolveChat({}, adaptiveRead, { posture: "chat", route: adaptiveNarrow.connection });
+    expect(unstated.warnings).not.toContainEqual(expect.objectContaining({ code: WARNING_CODE.effortDropped }));
+    const statedHigh = resolveChat({ effort: "high" }, adaptiveRead, { posture: "chat", route: adaptiveNarrow.connection });
+    expect(statedHigh.warnings).toContainEqual({ code: WARNING_CODE.effortDropped, message: `effort "high" ignored: model lists low, medium` });
     expect(first("chat-completions", narrowRouter, { effort: "high" }).option.spelling).toMatchObject({
       channel: "openrouter-block",
       block: { enabled: true },

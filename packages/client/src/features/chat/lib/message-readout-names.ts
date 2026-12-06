@@ -10,6 +10,7 @@ export const UNPRICED_COST_WORDS: Readonly<Record<UnpricedReason, string | null>
   "counts-overlap": "the provider's token counts disagree",
   "cache-read-rate-missing": "the price has no cache-read rate",
   "cache-write-rate-missing": "the price has no cache-write rate",
+  "cache-write-1h-rate-missing": "the price has no one-hour cache-write rate",
   "modality-split-missing": "the provider did not split the prompt by media",
   "cache-modality-split-missing": "the provider did not split the cache by media",
   "cache-modality-rate-missing": "the price has no cache-read rate for a cached medium",

@@ -11,7 +11,7 @@ import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect } from "@orb/testkit/node";
 import { makeAssetBytes } from "@orb/testkit/node/composed";
 import { eq } from "drizzle-orm";
-import { FUNDING_KEY, FUNDING_MODEL, fundingConnection, test } from "../../embeddings/verbs/runtime-funding.fixtures.ts";
+import { FUNDING_KEY, FUNDING_MODEL, FUNDING_RERANK_SEARCH_UNITS, fundingConnection, test } from "../../embeddings/verbs/runtime-funding.fixtures.ts";
 
 test("the owner's embedding history lists each real call newest first with its task, inputs, tokens, outcome and connection, and no other owner's", async ({
   app,
@@ -76,6 +76,33 @@ test("an embedding call priced from the connection's declared rate reads as esti
   expect(await shown()).toEqual({ costUsd: estimatedUsd, estimatedCostUsd: estimatedUsd });
   await harness.services.stats.reconcile(harness.ownerId);
   expect(await shown()).toEqual({ costUsd: estimatedUsd, estimatedCostUsd: estimatedUsd });
+});
+
+test("a rerank on a connection priced per search unit reads as the fee times the units it reported, live and after Recompute", async ({
+  app,
+  harness,
+  ownerCaller,
+}) => {
+  const pricing = { inputPerMTok: 2, outputPerMTok: 0, perRequestUsd: 0.002 };
+  // The one reported token at the input rate, and the fee on each search unit the scripted reranker reports.
+  const estimatedUsd = pricing.inputPerMTok / 1_000_000 + pricing.perRequestUsd * FUNDING_RERANK_SEARCH_UNITS;
+  const reranker = await fundingConnection({ reach: "full", ownerCaller, harness, task: "rerank", pricing });
+  await app.runtime.executor.rerank({
+    signal: new AbortController().signal,
+    connection: reranker,
+    query: "control",
+    documents: [{ id: "first", text: "control" }],
+  });
+
+  const [call] = await harness.services.stats.embeddingCalls(harness.ownerId);
+  expect(call).toMatchObject({ costUsd: expect.closeTo(estimatedUsd, 12), costProvenance: "estimated" });
+  const shown = async (): Promise<unknown> => {
+    const overview = await harness.services.stats.overview(harness.ownerId);
+    return { costUsd: overview?.costUsd, estimatedCostUsd: overview?.estimatedCostUsd };
+  };
+  expect(await shown()).toEqual({ costUsd: expect.closeTo(estimatedUsd, 12), estimatedCostUsd: expect.closeTo(estimatedUsd, 12) });
+  await harness.services.stats.reconcile(harness.ownerId);
+  expect(await shown()).toEqual({ costUsd: expect.closeTo(estimatedUsd, 12), estimatedCostUsd: expect.closeTo(estimatedUsd, 12) });
 });
 
 // OpenRouter is the route whose embedding response carries a charge, and its endpoint is fixed, so its host resolves

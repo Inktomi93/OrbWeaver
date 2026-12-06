@@ -2,7 +2,6 @@
 
 import type { AutomationRuleId, UserConnectionId, UserCredentialId, UserId } from "@orb/kit/ids";
 import type { Principal } from "#identity";
-import type { ResolvedCacheConnectionView } from "./cache-policy.ts";
 import type { BindingActor, CapabilityTarget } from "./connection-ref.ts";
 import type { ProviderId } from "./provider-id.ts";
 import type { SendAvailability } from "./resolved.ts";
@@ -35,11 +34,6 @@ export interface ResolveChatCapabilityParams {
   readonly principal: Principal;
   readonly target?: CapabilityTarget | undefined;
 }
-
-/** The caller's own connection for a role or a connection id, with the cache context. Takes the acting Principal
- *  and an optional target (owner-checked by the connection domain), and no caller-supplied user id, so the op
- *  can only answer for the caller's own connections. */
-export type ResolveChatCapabilityOp<Signal> = (params: ResolveChatCapabilityParams & { readonly signal: Signal }) => Promise<ResolvedCacheConnectionView>;
 
 /** Can the funder's task run under this fold, and if not, why. `Signal` stops a wait on a waking server; a type
  *  parameter because this package cannot name `AbortSignal`. */

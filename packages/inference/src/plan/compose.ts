@@ -358,8 +358,8 @@ export interface ComposeAsk {
   /** The turn's resolved cache policy (`plan/cache.ts`). The backend resolves it before compose because its own
    *  prompt layout reads it (the openai-compat split system block), and that layout decides `endsOnAssistant`. */
   readonly cache: ResolvedCachePolicy;
-  /** The route `auto` would carry this pinned turn on with nothing given up, from the route selector: a fallback the
-   *  pinned route takes names it. */
+  /** The route `auto` would carry this pinned turn on with nothing given up, from the route selector: a turn the
+   *  pinned route gives something up on ({@link givenUpOf}) names it. */
   readonly routeOffer?: ChatApi | undefined;
 }
 
@@ -579,7 +579,7 @@ export function composeTurn<A extends ChatApi>(
     sampling: { tag: at(lists.sampling, picked.sampling).tag, trait: traits.sampling },
     cache: { tag: chosenCache.tag, trait: traits.cache },
   };
-  return {
+  const turn: ComposedTurn<A> = {
     ok: true,
     knobs,
     reasoning: chosenReasoning.option,
@@ -598,46 +598,53 @@ export function composeTurn<A extends ChatApi>(
       ...chosenTools.warnings,
       ...plan.downgrades,
       ...fallbacks.map(fallbackWarning),
-      ...routeOfferWarnings(ask.routeOffer, fallbacks),
     ],
   };
+  // A pinned turn that gave something up says once which route would have given up nothing; the pin still sends.
+  const givenUp = ask.routeOffer === undefined ? [] : givenUpOf(turn);
+  if (ask.routeOffer === undefined || givenUp.length === 0) {
+    return turn;
+  }
+  const offer: ResolvedWarning = {
+    code: WARNING_CODE.pinnedRouteFellBack,
+    message: `the pinned route gave up ${givenUp.join(", ")}; auto would send this turn on ${ask.routeOffer} with nothing given up`,
+    autoApi: ask.routeOffer,
+  };
+  return { ...turn, warnings: [...turn.warnings, offer] };
 }
 
-// A pinned turn that gave something up says once which route would have given up nothing; the pin still sends.
-function routeOfferWarnings(offer: ChatApi | undefined, fallbacks: readonly Fallback[]): ComposedTurn<ChatApi>["warnings"] {
-  if (offer === undefined || fallbacks.length === 0) {
-    return [];
-  }
-  return [
-    {
-      code: WARNING_CODE.pinnedRouteFellBack,
-      message: `the pinned route gave up ${fallbacks.map((fallback) => fallback.axis).join(", ")}; auto would send this turn on ${offer} with nothing given up`,
-      autoApi: offer,
-    },
-  ];
-}
+/** The value each warning names when a planner or the knob funnel does not send a value the turn states. A sampler drop
+ *  names its own knob where it carries one. */
+const STATED_DROPS: Partial<Readonly<Record<ResolvedWarning["code"], string>>> = {
+  [WARNING_CODE.samplingKnobDropped]: "a sampler",
+  [WARNING_CODE.effortDropped]: "effort",
+  [WARNING_CODE.adaptiveBudgetDropped]: "the thinking budget",
+  [WARNING_CODE.displayDropped]: "the thinking display",
+  [WARNING_CODE.verbosityDropped]: "verbosity",
+  [WARNING_CODE.prefillReasoningDropped]: "the reasoning seed",
+};
 
-/** The warnings a planner or the knob funnel raises when a value the turn states is not sent. */
-const STATED_DROP_CODES: ReadonlySet<ResolvedWarning["code"]> = new Set([
-  WARNING_CODE.samplingKnobDropped,
-  WARNING_CODE.effortDropped,
-  WARNING_CODE.adaptiveBudgetDropped,
-  WARNING_CODE.displayDropped,
-  WARNING_CODE.verbosityDropped,
-  WARNING_CODE.prefillReasoningDropped,
-]);
-
-/** Does this composed turn carry everything the turn states? No axis gave way, no planner dropped a stated value, and
- *  the route's sampling plan spells every stated sampler. The selector sends a turn to the first route that does, so a
- *  control one route carries and another drops reaches the route that carries it. The drop warnings are the test, not
- *  the stated fields, because a planner drops only what this turn would use: a parallel-tools value on a turn with no
- *  tools is no loss. */
-export function carriesWhole(composed: ComposedTurn<ChatApi>): boolean {
-  if (composed.fallbacks.length > 0 || composed.warnings.some((warning) => STATED_DROP_CODES.has(warning.code))) {
-    return false;
-  }
+/** What this composed turn gives up of what it states: each axis that gave way, each stated value a planner dropped, and
+ *  each stated sampler the route's sampling plan does not spell. The drop warnings are the test, not the stated fields,
+ *  because a planner drops only what this turn would use: a parallel-tools value on a turn with no tools is no loss. */
+function givenUpOf(composed: ComposedTurn<ChatApi>): readonly string[] {
   const values = composed.knobs.sampling;
-  return SAMPLER_KNOBS.every((knob) => values[knob] === undefined || !("dropped" in knobCarriageOf(composed.sampling, values, knob)));
+  const dropped = composed.warnings.flatMap((warning) => {
+    const named = STATED_DROPS[warning.code];
+    if (named === undefined) {
+      return [];
+    }
+    return [warning.code === WARNING_CODE.samplingKnobDropped && warning.knob !== undefined ? warning.knob : named];
+  });
+  const unspelled = SAMPLER_KNOBS.filter((knob) => values[knob] !== undefined && "dropped" in knobCarriageOf(composed.sampling, values, knob));
+  return [...new Set([...composed.fallbacks.map((fallback) => fallback.axis), ...dropped, ...unspelled])];
+}
+
+/** Does this composed turn carry everything the turn states ({@link givenUpOf} is empty)? The selector sends a turn to
+ *  the first route that does, so a control one route carries and another drops reaches the route that carries it, and a
+ *  pinned turn that does not names the route that would. */
+export function carriesWhole(composed: ComposedTurn<ChatApi>): boolean {
+  return givenUpOf(composed).length === 0;
 }
 
 function sizesOf<A extends ChatApi>(lists: Lists<A>): Search["sizes"] {
@@ -809,8 +816,20 @@ function refusedAxis<A extends ComposeAxis>(axis: A, refusal: ComposeRefusal): A
   };
 }
 
-/** What a preset does on this route, axis by axis: the turn a preset's params compose to with no history, tools or
- *  format, through the same planners and conflict rows a sent turn runs, and where each stated sampler rides. The
+/** The turn a preset's params compose to on this route with no history, tools or format, through the same planners and
+ *  conflict rows a sent turn runs: what the preset screen reads axis by axis, and what the readout's route choice weighs. */
+export function presetTurnOn<A extends ChatApi>(
+  api: A,
+  connection: Resolved,
+  params: UserIntent,
+  cacheContext: CachePolicyContext,
+): ComposedTurn<A> | ComposeRefusal {
+  const read = generationReadOf(connection);
+  const cache = resolveCachePolicy({ context: cacheContext, generation: read, preset: params.responseCache });
+  return composeTurn(api, connection, read.generation, { params, endsOnAssistant: false, cache });
+}
+
+/** What a preset does on this route, axis by axis ({@link presetTurnOn}), and where each stated sampler rides. The
  *  preset screen reads it to show each axis carried, given up for a named row, or refused. */
 export function presetAxesOf(connection: Resolved, params: UserIntent, cacheContext: CachePolicyContext): PresetAxesReport {
   const { api } = connection;
@@ -820,9 +839,7 @@ export function presetAxesOf(connection: Resolved, params: UserIntent, cacheCont
   if (connection.capability.kind !== "generation") {
     return refusedEverywhere("no-chat-api", "this route's model does not generate text");
   }
-  const generation = connection.capability.generation;
-  const cache = resolveCachePolicy({ context: cacheContext, generation: generationReadOf(connection), preset: params.responseCache });
-  const composed = composeTurn(api, connection, generation, { params, endsOnAssistant: false, cache });
+  const composed = presetTurnOn(api, connection, params, cacheContext);
   if (!composed.ok) {
     return {
       turns: refusedAxis("turns", composed),
