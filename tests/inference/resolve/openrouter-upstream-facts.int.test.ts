@@ -1,8 +1,8 @@
 // @subject packages/inference/src/roles/catalog-warms.ts
 // A full read of an OpenRouter connection also reads which upstreams serve its model, once per catalog row, amends that
 // row and no other, and the capability folds what every upstream states. A list that fails, names no upstream or does not
-// answer within the read deadline leaves the model row's union, with a warn line naming the model, and the facts name the
-// list they came from; the same row's list is not asked again. A caller's abort releases its own wait.
+// answer within the read deadline leaves the model row's union, with a warn line naming the model; the same row's list is
+// not asked again. Only the facts a provider list decided carry its cite. A caller's abort releases its own wait.
 import type { GenerationRead } from "@orb/contracts/inference";
 import { leafAt, OPENROUTER_PROVIDER_ID, requireGenerationRead, winnerOf } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
@@ -44,6 +44,14 @@ function samplingCite(leaves: GenerationRead["leaves"]): string | undefined {
   return winnerOf(leafAt(leaves, ["sampling"]))?.cite?.cite;
 }
 
+/** Each leaf an advertised attempt with a cite sits on, as its keys joined. */
+function citedAdvertisedLeaves(leaves: GenerationRead["leaves"]): readonly string[] {
+  const attempts: readonly { readonly keys: readonly string[]; readonly attempts: readonly { readonly source: string; readonly cite?: unknown }[] }[] = leaves;
+  return attempts
+    .filter((leaf) => leaf.attempts.some((attempt) => attempt.source === "advertised" && attempt.cite !== undefined))
+    .map((leaf) => leaf.keys.join(" "));
+}
+
 function logOf(root: ServerTestHarness): string {
   return root.observability.logLines(LOG_SCAN_LIMIT).join("\n");
 }
@@ -55,9 +63,13 @@ test("a full read folds the knobs every upstream takes, amends only its own row,
   const second = await router.read(DEEPSEEK_V3_2.row.id);
   const sonnet = await router.read(SONNET_5_5.row.id);
   expect(Object.keys(first.generation.sampling).toSorted()).toEqual(["temperature", "topP"]);
-  expect(samplingCite(first.leaves)).toMatch(/\/endpoints: /u);
+  expect(samplingCite(first.leaves)).toMatch(
+    /^OpenRouter's list of providers for deepseek\/deepseek-v3\.2 \(.*\/models\/deepseek\/deepseek-v3\.2\/endpoints\): /u,
+  );
+  // The cite sits on the leaves the provider list decided, and on no other.
+  expect(citedAdvertisedLeaves(first.leaves).toSorted()).toEqual(["sampling", "tools", "turns providerImplicitPromptCache"]);
   expect(second.generation.sampling).toEqual(first.generation.sampling);
-  expect(samplingCite(sonnet.leaves)).toMatch(/\/endpoints: /u);
+  expect(samplingCite(sonnet.leaves)).toMatch(/^OpenRouter's list of providers for anthropic\/claude-sonnet-5\.5 /u);
   expect(router.asked).toEqual([DEEPSEEK_V3_2.row.id, SONNET_5_5.row.id]);
   // Lists that name upstreams raise no warn line.
   expect(logOf(router.root)).not.toMatch(/per-upstream list/u);
@@ -68,7 +80,8 @@ test("an upstream list that fails leaves the model row's union, named on a warn 
   const first = await router.read(DEEPSEEK_V3_2.row.id);
   const second = await router.read(DEEPSEEK_V3_2.row.id);
   expect(first.generation.sampling).toMatchObject({ topK: expect.any(Object), minP: expect.any(Object), seed: true, stop: true });
-  expect(samplingCite(first.leaves)).toMatch(/\/models: .*not read or named none$/u);
+  // No provider list was read, so no fact names one.
+  expect(citedAdvertisedLeaves(first.leaves)).toEqual([]);
   expect(logOf(router.root)).toMatch(/deepseek\/deepseek-v3\.2: the per-upstream list did not answer, so its model-level facts stand: .*HTTP 503/u);
   expect(second.generation.sampling).toEqual(first.generation.sampling);
   expect(router.asked).toEqual([DEEPSEEK_V3_2.row.id]);

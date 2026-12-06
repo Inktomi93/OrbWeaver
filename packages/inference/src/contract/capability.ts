@@ -39,8 +39,9 @@ export interface LeafPick {
 export interface Stated<Patch> {
   readonly patch: Patch;
   readonly guesses: readonly LeafPick[];
-  /** Where the statement can be checked, when one source reads from more than one list. */
-  readonly cite?: AttemptCite | undefined;
+  /** The leaves a second list of the same source decided, stated after the patch with that list's cite, so the
+   *  explanation names the list on those leaves alone. */
+  readonly cited?: { readonly patch: Patch; readonly cite: AttemptCite } | undefined;
 }
 
 export type GenerationPatch = NonNullable<CapabilityOverride["generation"]>;

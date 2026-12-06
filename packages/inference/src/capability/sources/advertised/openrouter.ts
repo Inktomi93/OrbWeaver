@@ -18,7 +18,7 @@
 // plan), so a route that pins one still folds every upstream.
 
 import type { AttemptCite, EffortLevel, ModelCatalogEntry, ReasoningCapability, RerankCapability, SamplingCapability } from "@orb/contracts/inference";
-import { EFFORT_LEVELS, generationInputOf, parseModalities, TOOLS_PARAMETER } from "@orb/contracts/inference";
+import { builtinProvider, EFFORT_LEVELS, generationInputOf, OPENROUTER_PROVIDER_ID, parseModalities, TOOLS_PARAMETER } from "@orb/contracts/inference";
 import type { AdvertisedStatement, GenerationPatch, Stated } from "#src/contract/capability.ts";
 
 const TEMP_RANGE = { min: 0, max: 2 };
@@ -35,15 +35,20 @@ const PARALLEL_TOOL_CALLS_PARAMETER = "parallel_tool_calls";
 const TOOL_CHOICE_PARAMETER = "tool_choice";
 const STRUCTURED_OUTPUTS_PARAMETER = "structured_outputs";
 
-/** Which list the advertised statement read, so the explanation names where each attempt can be checked. */
-const OPENROUTER_UPSTREAMS_CITE = {
-  cite: "https://openrouter.ai/api/v1/models/{author}/{slug}/endpoints: what every listed upstream states, beside the model row's union for tools, structured output and the output cap",
-} as const satisfies AttemptCite;
-const OPENROUTER_UNION_CITE = {
-  cite: "https://openrouter.ai/api/v1/models: the model row, the union of its upstreams; the per-upstream list was not read or named none",
-} as const satisfies AttemptCite;
-
 type Upstream = NonNullable<ModelCatalogEntry["upstreams"]>[number];
+
+/** Where a user can open the provider list for this model, at the shipped OpenRouter row's base. */
+function upstreamListUrl(model: string): string {
+  return `${builtinProvider(OPENROUTER_PROVIDER_ID)?.baseUrl ?? ""}/models/${model}/endpoints`;
+}
+
+/** The cite on the facts the provider list decided, worded for the explain pane. */
+function upstreamsCite(model: string, named: boolean): AttemptCite {
+  const list = `OpenRouter's list of providers for ${model} (${upstreamListUrl(model)})`;
+  return {
+    cite: named ? `${list}: a setting counts only where every provider takes it` : `${list} names no provider, so the model's own settings stand`,
+  };
+}
 
 /** The upstreams the per-model list named, or `undefined` when it was not read or named none. */
 function listedUpstreams(entry: ModelCatalogEntry): readonly [Upstream, ...Upstream[]] | undefined {
@@ -181,29 +186,29 @@ function advertisedGenerationFromOpenRouter(entry: ModelCatalogEntry): Stated<Ge
   const outputModalities = output.modalities.length > 0 ? [...output.modalities] : ["text" as const];
   const cap = outputCapOf(entry);
   const routed = new Set(entry.supportedParameters);
-  const patch = generationPatchOf(entry, {
-    routed,
-    // The permissive baseline is for a cold row. Upstreams that share no knob state none, never more than the row lists.
-    sampling: upstreams === undefined ? samplingFromOr(routed) : listedKnobs(everyUpstreamTakes(upstreams)),
-    inputModalities,
-    outputModalities,
-    cap,
-  });
+  const patch = generationPatchOf(entry, { routed, sampling: samplingFromOr(routed), inputModalities, outputModalities, cap });
+  const guesses = statedInput.length === 0 ? [{ keys: ["input"], member: "text" } as const] : [];
+  if (entry.upstreams === undefined) {
+    return { patch, guesses };
+  }
+  // The provider list was read, so the facts it decides are stated apart, with its cite, and only those.
+  const { sampling: _modelSampling, tools: _modelTools, ...rest } = patch;
+  const decided = upstreams === undefined ? { sampling: patch.sampling } : upstreamFacts(patch, upstreams);
   return {
-    patch: upstreams === undefined ? patch : withUpstreamFacts(patch, upstreams),
-    guesses: statedInput.length === 0 ? [{ keys: ["input"], member: "text" }] : [],
-    cite: upstreams === undefined ? OPENROUTER_UNION_CITE : OPENROUTER_UPSTREAMS_CITE,
+    patch: { ...rest, ...(patch.tools === undefined || "tools" in decided ? {} : { tools: patch.tools }) },
+    guesses,
+    cited: { patch: decided, cite: upstreamsCite(entry.id, upstreams !== undefined) },
   };
 }
 
-/** The facts only the per-upstream list states: the tool facts of the upstreams a tool request reaches, on a model that
- *  takes tools, and implicit caching. */
-function withUpstreamFacts(patch: GenerationPatch, upstreams: readonly Upstream[]): GenerationPatch {
+/** The facts the provider list decides: the knobs every provider takes (none, never the cold-row baseline, where they
+ *  share none), the tool facts of the providers a tool request reaches, on a model that takes tools, and implicit
+ *  caching. */
+function upstreamFacts(patch: GenerationPatch, upstreams: readonly [Upstream, ...Upstream[]]): GenerationPatch {
   const implicit = implicitCachingOf(upstreams);
-  const tools = patch.tools === undefined ? undefined : toolFactsOf(upstreams);
   return {
-    ...patch,
-    ...(tools === undefined ? {} : { tools }),
+    sampling: listedKnobs(everyUpstreamTakes(upstreams)),
+    ...(patch.tools === undefined ? {} : { tools: toolFactsOf(upstreams) }),
     ...(implicit === undefined ? {} : { turns: { providerImplicitPromptCache: implicit } }),
   };
 }
