@@ -11,6 +11,7 @@
 // that has to align down a column, and a locale that groups with `.` or spaces would break the alignment
 // the tabular figures exist to give.
 import { NO_VALUE } from "@orb/kit/strings";
+import { markEstimate } from "#lib";
 
 const COUNT_FORMAT = new Intl.NumberFormat("en-US");
 
@@ -22,12 +23,12 @@ export function formatCount(value: number): string {
 
 /** The `~N` estimate form the rack rows and the budget bars both print. */
 export function formatEstimate(value: number): string {
-  return `~${formatCount(value)}`;
+  return markEstimate(formatCount(value), true);
 }
 
 /** The CARRIER's cost cell — its substance is the conversation's or the world-info set's, so the preset
  *  cannot price it. An em dash, never `~0` (a zero with a bar under it is a lie with a number on it). */
-export const CARRIER_COST_GLYPH = `~${NO_VALUE}`;
+export const CARRIER_COST_GLYPH = markEstimate(NO_VALUE, true);
 
 /**
  * The SPOKEN form of a cost cell (side-eye F-27). The visible cell is a compressed mono glyph — `~30`,

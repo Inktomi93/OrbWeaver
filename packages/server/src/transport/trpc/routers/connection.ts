@@ -27,7 +27,6 @@ import {
   listBindingsInputSchema,
   modelListingSchema,
   providerAvailabilitySchema,
-  providerGenerationIdSchema,
   providerIdSchema,
   resolvedConnectionViewSchema,
   routableTaskSchema,
@@ -36,7 +35,7 @@ import {
   taskSchema,
   tokenizeResultSchema,
 } from "@orb/contracts/inference";
-import { accountCreditsSchema, endpointInspectionSchema, generationCostSchema, verifyAuthResultSchema } from "@orb/contracts/providers";
+import { accountCreditsSchema, endpointInspectionSchema, verifyAuthResultSchema } from "@orb/contracts/providers";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { strictTwin } from "@orb/kit/zod-schema";
 import { z } from "zod";
@@ -211,23 +210,6 @@ export const connectionRouter = t.router({
     .output(accountCreditsSchema)
     .query(({ ctx, input, signal }) =>
       ctx.services.connection.accountCredits({ principal: ctx.auth, connectionId: input.connectionId, signal: procedureSignal(signal) }),
-    ),
-
-  generationCost: authedProcedure
-    .input(
-      z.strictObject({
-        connectionId,
-        generationId: providerGenerationIdSchema,
-      }),
-    )
-    .output(generationCostSchema)
-    .query(({ ctx, input, signal }) =>
-      ctx.services.connection.generationCost({
-        principal: ctx.auth,
-        connectionId: input.connectionId,
-        generationId: input.generationId,
-        signal: procedureSignal(signal),
-      }),
     ),
 
   // An agent-sdk row's runtime sign-in check: a tiny generation, so a mutation (§8.4-6).

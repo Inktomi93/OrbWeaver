@@ -80,6 +80,7 @@ function keptInputs(req: EmbedRequest, inputs: readonly (EmbeddingInput | null)[
 
 interface BatchContext {
   readonly scheduleTimeout: GoogleBackendDeps["scheduleTimeout"];
+  readonly now: GoogleBackendDeps["now"];
   readonly vectors: (Float32Array<ArrayBuffer> | null)[];
   readonly dimension: number;
   readonly capability: EmbeddingCapability;
@@ -106,7 +107,7 @@ function storeBatch(batch: readonly KeptInput[], embeddings: readonly number[][]
   }
 }
 
-async function observeGoogleBatch(req: EmbedRequest, batch: readonly KeptInput[], result: EmbeddingModelV4Result): Promise<void> {
+async function observeGoogleBatch(req: EmbedRequest, batch: readonly KeptInput[], result: EmbeddingModelV4Result, at: number): Promise<void> {
   const parsed = embeddingResponseUsageSchema.safeParse(result.response?.body);
   const count = parsed.success ? (parsed.data.usageMetadata?.promptTokenCount ?? null) : null;
   const textOnly = batch.every((input) => input.parts === undefined);
@@ -116,7 +117,7 @@ async function observeGoogleBatch(req: EmbedRequest, batch: readonly KeptInput[]
     servedModel: null,
     usage: { promptTokens: count, totalTokens: null },
     tokenDetails: null,
-    cost: embeddingCostOf(count, req.connection.features.pricing, null, textOnly),
+    cost: embeddingCostOf({ promptTokens: count, pricing: req.connection.features.pricing, measured: null, textOnly, at }),
   });
 }
 
@@ -139,7 +140,7 @@ async function runBatches(model: EmbeddingModelV4, req: EmbedRequest, kept: read
         abortSignal: idle.signal,
         providerOptions: { [PROVIDER_OPTIONS_KEY.google]: { ...options, ...content } },
       });
-      await observeGoogleBatch(req, batch, result);
+      await observeGoogleBatch(req, batch, result, context.now());
       storeBatch(batch, result.embeddings, context);
     } finally {
       idle.dispose();
@@ -162,7 +163,7 @@ async function embedInputs(req: EmbedRequest, inputs: readonly (EmbeddingInput |
   }
   try {
     const model = googleProviderFor({ connection, deps, label, api: "embed" }).embedding(googleModelId(connection.model));
-    await runBatches(model, req, kept, { vectors, dimension, capability, label, scheduleTimeout: deps.scheduleTimeout });
+    await runBatches(model, req, kept, { vectors, dimension, capability, label, scheduleTimeout: deps.scheduleTimeout, now: deps.now });
     return { vectors, model: connection.model };
   } catch (err) {
     throw err instanceof ProviderError ? err : providerErrorFromHttp(err, label, { secrets: resolvedScrubSet(connection), wire: connection.wire });

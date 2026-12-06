@@ -12,7 +12,7 @@
 // goes on the same element that already owns the scroll here, not one level up.
 
 import type { CharacterId } from "@orb/kit/ids";
-import { formatSignedDelta, formatUsd, NO_VALUE } from "@orb/kit/strings";
+import { formatSignedDelta, NO_VALUE } from "@orb/kit/strings";
 import { BarList } from "@orb/ui/bar-list";
 import { Button } from "@orb/ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@orb/ui/collapsible";
@@ -38,6 +38,7 @@ import {
   formatAccountingLabel,
   formatCompact,
   formatCompactNoun,
+  formatCost,
   formatCostLabel,
   formatCount,
   formatDecimal,
@@ -148,7 +149,7 @@ function OverviewBody(): ReactElement {
             <StatFigure label="Replies" value={formatCompact(wrapped.replies)} />
             <StatFigure label="Swipes" value={formatCompact(wrapped.swipes)} />
             <StatFigure label="Forked chats" value={formatCompact(wrapped.forkedChats)} />
-            <StatFigure label={formatCostLabel(wrapped.costUsd)} value={formatUsd(wrapped.costUsd)} />
+            <StatFigure label={formatCostLabel(wrapped.costUsd, wrapped.estimatedCostUsd)} value={formatCost(wrapped.costUsd, wrapped.estimatedCostUsd)} />
             <StatFigure
               label="Time generating"
               value={wrapped.genTimeMs === 0 && overview.avgGenMs === null ? NO_VALUE : formatDurationMs(wrapped.genTimeMs)}

@@ -6,8 +6,8 @@ import { z } from "zod";
 import { compactionTriggerSchema, compactResultSchema, ProviderError, rateLimitStatusSchema, sdkActivityStatusSchema } from "#contract";
 import { assertInitFrameShape } from "./verify.ts";
 
-const tokenCount = generationUsageSchema.shape.tokensIn.unwrap();
-const cost = generationUsageSchema.shape.costUsd.unwrap();
+const tokenCount = generationUsageSchema.options[0].shape.tokensIn.unwrap();
+const cost = generationUsageSchema.options[0].shape.costUsd;
 const headerSchema = z.object({ type: z.string(), subtype: z.string().optional(), session_id: z.string().optional() }).strip();
 const blockHeaderSchema = z.object({ type: z.string() }).strip();
 const textBlockSchema = z.object({ text: z.string() }).strip();
@@ -15,7 +15,23 @@ const thinkingBlockSchema = z.object({ thinking: z.string() }).strip();
 const toolBlockSchema = z.object({ id: z.string(), name: z.string(), input: z.unknown() }).strip();
 const assistantSchema = z
   .object({
-    message: z.object({ stop_reason: z.string().nullish(), content: z.array(z.unknown()) }).strip(),
+    message: z
+      .object({
+        stop_reason: z.string().nullish(),
+        content: z.array(z.unknown()),
+        // The call's own usage feeds the reported context fill; a frame without it reports no fill.
+        model: z.string().optional(),
+        usage: z
+          .object({
+            input_tokens: tokenCount,
+            output_tokens: tokenCount,
+            cache_read_input_tokens: tokenCount.nullish(),
+            cache_creation_input_tokens: tokenCount.nullish(),
+          })
+          .strip()
+          .optional(),
+      })
+      .strip(),
     error: z.string().optional(),
     request_id: z.string().optional(),
   })
@@ -24,7 +40,7 @@ const resultSchema = z
   .object({
     subtype: z.string(),
     is_error: z.boolean(),
-    num_turns: generationUsageLegSchema.shape.modelCalls.unwrap(),
+    num_turns: generationUsageLegSchema.options[0].shape.modelCalls.unwrap(),
     terminal_reason: z.string().optional(),
     stop_reason: z.string().nullish(),
     total_cost_usd: cost,
@@ -45,8 +61,8 @@ const resultSchema = z
           outputTokens: tokenCount,
           costUSD: cost,
           webSearchRequests: tokenCount,
-          contextWindow: generationUsageLegSchema.shape.contextWindow.unwrap(),
-          maxOutputTokens: generationUsageLegSchema.shape.maxOutputTokens.unwrap(),
+          contextWindow: generationUsageLegSchema.options[0].shape.contextWindow.unwrap(),
+          maxOutputTokens: generationUsageLegSchema.options[0].shape.maxOutputTokens.unwrap(),
         })
         .strip(),
     ),
@@ -56,8 +72,8 @@ const resultSchema = z
 const successfulResultSchema = z
   .object({
     result: z.string(),
-    ttft_ms: generationUsageLegSchema.shape.ttftMs.unwrap().optional(),
-    duration_api_ms: generationUsageLegSchema.shape.durationApiMs.unwrap(),
+    ttft_ms: generationUsageLegSchema.options[0].shape.ttftMs.unwrap().optional(),
+    duration_api_ms: generationUsageLegSchema.options[0].shape.durationApiMs.unwrap(),
     api_error_status: z.number().nullish(),
     warm_spare_claimed: z.boolean().optional(),
   })

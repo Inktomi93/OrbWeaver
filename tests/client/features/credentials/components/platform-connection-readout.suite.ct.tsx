@@ -14,6 +14,7 @@ import {
   ADD_MODEL_ACTION_LABELS,
   CONNECTIONS_GROUP_LABEL,
   MODEL_ALREADY_ADDED_LABEL,
+  MODEL_PRICE_WORDS,
   MODEL_SELECTED_LABEL,
   MODEL_TOOLS_LABEL,
   MODEL_VISION_LABEL,
@@ -142,7 +143,8 @@ async function expectModelFacts(row: Locator, entry: ModelCatalogEntry, testInfo
   await expect(row.getByText(MODEL_VISION_LABEL, { exact: true })).toBeVisible();
   await expect(row.getByText(MODEL_TOOLS_LABEL, { exact: true })).toBeVisible();
   await expect(row.getByText("200K", { exact: true })).toBeVisible();
-  await expect(row.getByText("$1/M", { exact: true })).toBeVisible();
+  // The listed price: $0.000001 and $0.000005 a token in and out.
+  await expect(row.getByText(`${MODEL_PRICE_WORDS.input} $1/M · ${MODEL_PRICE_WORDS.output} $5/M`, { exact: true })).toBeVisible();
   const geometry = await actionGroupGeometry(row, await row.locator('[data-slot="badge"]').all());
   await testInfo.attach("actual-model-row-facts", { body: JSON.stringify({ modelId: entry.id, ...geometry }), contentType: "application/json" });
   expect(geometry.inlineOverflow).toBeLessThanOrEqual(1);

@@ -11,7 +11,6 @@ import type {
   AccountCredits,
   EmbedResult,
   EndpointInspection,
-  GenerationCost,
   ImageEmbedResult,
   RerankResult,
   SummarizeResult,
@@ -19,7 +18,7 @@ import type {
 } from "@orb/contracts/providers";
 import type { ChatId, ModelId, UserConnectionId, UserId } from "@orb/kit/ids";
 import type { ChatRequest, ChatResult } from "./chat.ts";
-import type { DiagnosticRequestCommon, GenerationCostRequest, ListModelsRequest } from "./diagnostics.ts";
+import type { DiagnosticRequestCommon, ListModelsRequest } from "./diagnostics.ts";
 import type {
   EmbedRequest,
   ImageEmbedRequest,
@@ -44,7 +43,6 @@ export interface ProviderBackend {
   readonly generateImage?: ((req: ImageGenerateRequest) => Promise<ImageGenerateResult>) | undefined;
   readonly probe?: ((req: DiagnosticRequestCommon) => Promise<CredentialHealth>) | undefined;
   readonly accountCredits?: ((req: DiagnosticRequestCommon) => Promise<AccountCredits>) | undefined;
-  readonly generationCost?: ((req: GenerationCostRequest) => Promise<GenerationCost>) | undefined;
   readonly inspect?: ((req: DiagnosticRequestCommon) => Promise<EndpointInspection>) | undefined;
   readonly verifyAuth?: ((req: DiagnosticRequestCommon) => Promise<VerifyAuthResult>) | undefined;
   readonly listModels?: ((req: ListModelsRequest) => Promise<ModelListing>) | undefined;

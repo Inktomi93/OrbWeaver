@@ -38,6 +38,7 @@ import {
   acceptsImageInput,
   acceptsVideoInput,
   coEmitsProseWithTools,
+  costUsageOf,
   maxInputTokensOf,
   outputCeilingOf,
   projectGenerationUsage,
@@ -1685,8 +1686,6 @@ function economicsUsage(e: TurnEconomics): GenerationUsage {
     cacheWriteTokens: e.cacheWriteTokens ?? null,
     servedModel: e.servedModel ?? null,
     tokenDetails: e.tokenDetails ?? null,
-    costUsd: e.costUsd ?? null,
-    costDetails: e.costDetails ?? null,
-    costProvenance: e.costProvenance ?? "unrecorded",
+    ...costUsageOf(e.costUsd ?? null, e.costProvenance ?? "unrecorded", e.costDetails ?? null),
   };
 }

@@ -1,9 +1,21 @@
 // @subject packages/contracts/src/inference/usage.ts
 // The route price is one schema three readers share: the stored parser of `message_variants.cost_details.pricing`, the
 // connection's declared price and the cost fold. A price with no steps is still the price it was, a step parses and
-// round-trips, and the fold's choice of step is strictly-greater on the prompt length.
-import type { GenerationUsage, TokenPricing } from "@orb/contracts/inference";
-import { costDetailsSchema, projectGenerationUsage, ratesFor, tokenPricingSchema } from "@orb/contracts/inference";
+// round-trips, and the fold's choice of step is strictly-greater on the prompt length. A dated step takes over from its
+// first instant, and a modality billed apart is charged only on the tokens the provider reported for it.
+import type { GenerationUsage, GenerationUsageLeg, TokenPricing, Wire } from "@orb/contracts/inference";
+import {
+  costDetailsSchema,
+  costUsageOf,
+  estimatedCostOf,
+  generationUsageLegSchema,
+  projectGenerationUsage,
+  ratesFor,
+  storedGenerationUsageSchema,
+  tokenPricingSchema,
+  unpricedCost,
+} from "@orb/contracts/inference";
+import { FROZEN_AT_MS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 
 const FLAT: TokenPricing = { inputPerMTok: 1, outputPerMTok: 4, cacheReadPerMTok: 0.1 };
@@ -17,7 +29,7 @@ const STEPPED: TokenPricing = {
 
 test("a stored price with no steps reads back as the same price, and a stepped price round-trips", () => {
   expect(costDetailsSchema.parse({ totalUsd: 0.01, pricing: FLAT })).toEqual({ totalUsd: 0.01, pricing: FLAT });
-  expect(costDetailsSchema.parse({ totalUsd: 0.01, pricing: FLAT }).pricing).not.toHaveProperty("tiers");
+  expect(costDetailsSchema.parse({ totalUsd: 0.01, pricing: FLAT })).not.toHaveProperty("pricing.tiers");
   expect(tokenPricingSchema.parse(STEPPED)).toEqual(STEPPED);
 });
 
@@ -31,15 +43,15 @@ test.each([
 });
 
 test("the step is chosen on a prompt strictly longer than its threshold, and the highest threshold passed wins", () => {
-  expect(ratesFor(STEPPED, 100_000)).toEqual({ inputPerMTok: 1, outputPerMTok: 4, cacheReadPerMTok: 0.1 });
+  expect(ratesFor(STEPPED, 100_000, FROZEN_AT_MS)).toEqual({ inputPerMTok: 1, outputPerMTok: 4, cacheReadPerMTok: 0.1 });
   // A step that states no cache rate keeps the base's; one that states it uses its own.
-  expect(ratesFor(STEPPED, 100_001)).toEqual({ inputPerMTok: 2, outputPerMTok: 8, cacheReadPerMTok: 0.1 });
-  expect(ratesFor(STEPPED, 500_000)).toEqual({ inputPerMTok: 2, outputPerMTok: 8, cacheReadPerMTok: 0.1 });
-  expect(ratesFor(STEPPED, 500_001)).toEqual({ inputPerMTok: 3, outputPerMTok: 12, cacheReadPerMTok: 0.3 });
+  expect(ratesFor(STEPPED, 100_001, FROZEN_AT_MS)).toEqual({ inputPerMTok: 2, outputPerMTok: 8, cacheReadPerMTok: 0.1 });
+  expect(ratesFor(STEPPED, 500_000, FROZEN_AT_MS)).toEqual({ inputPerMTok: 2, outputPerMTok: 8, cacheReadPerMTok: 0.1 });
+  expect(ratesFor(STEPPED, 500_001, FROZEN_AT_MS)).toEqual({ inputPerMTok: 3, outputPerMTok: 12, cacheReadPerMTok: 0.3 });
 });
 
 test("a price with no steps answers every prompt length at its own rates", () => {
-  expect(ratesFor(FLAT, 5_000_000)).toEqual(FLAT);
+  expect(ratesFor(FLAT, 5_000_000, FROZEN_AT_MS)).toEqual(FLAT);
 });
 
 function usageRow(pricing: TokenPricing): GenerationUsage {
@@ -58,7 +70,7 @@ function usageRow(pricing: TokenPricing): GenerationUsage {
 }
 
 test("two estimated rows keep the price they share, steps included, and drop it when their steps differ", () => {
-  expect(projectGenerationUsage([usageRow(STEPPED), usageRow(structuredClone(STEPPED))]).costDetails?.pricing).toEqual(STEPPED);
+  expect(projectGenerationUsage([usageRow(STEPPED), usageRow(structuredClone(STEPPED))])).toMatchObject({ costDetails: { pricing: STEPPED } });
   // The control: the same base rates with one step moved is a different price, so no shared price is claimed.
   const moved: TokenPricing = { ...STEPPED, tiers: [{ minPromptTokens: 200_000, inputPerMTok: 2, outputPerMTok: 8 }] };
   expect(projectGenerationUsage([usageRow(STEPPED), usageRow(moved)]).costDetails).not.toHaveProperty("pricing");
@@ -66,4 +78,215 @@ test("two estimated rows keep the price they share, steps included, and drop it 
   const longer: TokenPricing = { ...STEPPED, tiers: [...(STEPPED.tiers ?? []), { minPromptTokens: 900_000, inputPerMTok: 4, outputPerMTok: 16 }] };
   expect(projectGenerationUsage([usageRow(STEPPED), usageRow(longer)]).costDetails).not.toHaveProperty("pricing");
   expect(projectGenerationUsage([usageRow(longer), usageRow(STEPPED)]).costDetails).not.toHaveProperty("pricing");
+});
+
+const STEP_FROM = "2027-01-01";
+const STEP_AT = Date.parse(`${STEP_FROM}T00:00:00Z`);
+const DATED: TokenPricing = { ...FLAT, datedSteps: [{ from: STEP_FROM, inputPerMTok: 2, outputPerMTok: 8 }] };
+const AUDIO_SPLIT: TokenPricing = { ...FLAT, inputByModality: { audio: { inputPerMTok: 3 } } };
+const AUDIO_CACHED: TokenPricing = { ...FLAT, inputByModality: { audio: { inputPerMTok: 3, cacheReadPerMTok: 0.3 } } };
+
+test("a stored price with a modality rate or a dated step round-trips, and one the schema cannot read is refused", () => {
+  expect(costDetailsSchema.parse({ totalUsd: 0.01, pricing: DATED })).toEqual({ totalUsd: 0.01, pricing: DATED });
+  expect(costDetailsSchema.parse({ totalUsd: 0.01, pricing: AUDIO_SPLIT })).toEqual({ totalUsd: 0.01, pricing: AUDIO_SPLIT });
+  expect(tokenPricingSchema.safeParse({ ...FLAT, inputByModality: { speech: { inputPerMTok: 3 } } }).success).toBe(false);
+  expect(tokenPricingSchema.parse(AUDIO_CACHED)).toEqual(AUDIO_CACHED);
+  // A modality rate states input and cache-read rates only: no provider splits a cache write by modality.
+  expect(tokenPricingSchema.safeParse({ ...FLAT, inputByModality: { audio: { inputPerMTok: 3, cacheWritePerMTok: 0.3 } } }).success).toBe(false);
+  // A sidecar is a recorded cost's breakdown or an unrecorded cost's reason, never both.
+  expect(costDetailsSchema.parse({ unpricedReason: "no-price" })).toEqual({ unpricedReason: "no-price" });
+  expect(costDetailsSchema.safeParse({ totalUsd: 0.01, unpricedReason: "no-price" }).success).toBe(false);
+  expect(tokenPricingSchema.safeParse({ ...FLAT, datedSteps: [{ from: "January 1, 2027", inputPerMTok: 2, outputPerMTok: 8 }] }).success).toBe(false);
+  expect(tokenPricingSchema.safeParse({ ...FLAT, datedSteps: [] }).success).toBe(false);
+});
+
+test("a dated step is the price from its first instant on, and a step states its own cache rate or none", () => {
+  expect(ratesFor(DATED, 10, STEP_AT - 1)).toEqual({ inputPerMTok: 1, outputPerMTok: 4, cacheReadPerMTok: 0.1 });
+  // The step replaces the whole price: the base's cache rate does not carry into a step that states none.
+  expect(ratesFor(DATED, 10, STEP_AT)).toEqual({ inputPerMTok: 2, outputPerMTok: 8 });
+});
+
+const UNCACHED = { tokensIn: 1000, tokensOut: 500, cacheReadTokens: 0, cacheWriteTokens: 0 } as const;
+
+test("a modality billed apart is charged on the provider's own count of it, and the rest at the base rate", () => {
+  // 600 x 1 + 400 x 3 + 500 x 4 = 3,800 micro-dollars.
+  const audio = estimatedCostOf(
+    AUDIO_SPLIT,
+    {
+      ...UNCACHED,
+      tokenDetails: {
+        input: [
+          { modality: "text", tokens: 600 },
+          { modality: "audio", tokens: 400 },
+        ],
+      },
+    },
+    FROZEN_AT_MS,
+  );
+  expect(audio).toMatchObject({ costProvenance: "estimated", costDetails: { promptUsd: 0.0018, completionUsd: 0.002, pricing: AUDIO_SPLIT } });
+  expect(audio.costUsd).toBeCloseTo(0.0038, 12);
+  // A text turn under the same price pays the base rate throughout: 1,000 x 1 + 500 x 4.
+  const text = estimatedCostOf(AUDIO_SPLIT, { ...UNCACHED, tokenDetails: { input: [{ modality: "text", tokens: 1000 }] } }, FROZEN_AT_MS);
+  expect(text.costUsd).toBeCloseTo(0.003, 12);
+});
+
+test("a modality-split price records why it has no cost where the turn cannot say which rate it owes", () => {
+  const unpriced = (unpricedReason: string): unknown => ({ costUsd: null, costDetails: { unpricedReason }, costProvenance: "unrecorded" });
+  // No reported split: the turn may have carried audio.
+  expect(estimatedCostOf(AUDIO_SPLIT, { ...UNCACHED, tokenDetails: null }, FROZEN_AT_MS)).toEqual(unpriced("modality-split-missing"));
+  // Audio with a cache read and no cache split: the split does not say which rate the cached tokens owe.
+  const cachedAudio = {
+    ...UNCACHED,
+    cacheReadTokens: 100,
+    tokenDetails: {
+      input: [
+        { modality: "text" as const, tokens: 600 },
+        { modality: "audio" as const, tokens: 400 },
+      ],
+    },
+  };
+  expect(estimatedCostOf(AUDIO_CACHED, cachedAudio, FROZEN_AT_MS)).toEqual(unpriced("cache-modality-split-missing"));
+  // With the cache split, a price that states no audio cache rate cannot price the cached audio.
+  const split = { ...cachedAudio, tokenDetails: { ...cachedAudio.tokenDetails, cacheRead: [{ modality: "audio" as const, tokens: 100 }] } };
+  expect(estimatedCostOf(AUDIO_SPLIT, split, FROZEN_AT_MS)).toEqual(unpriced("cache-modality-rate-missing"));
+  // The control: the price with the audio cache rate prices it. Audio 300 x 3 + 100 x 0.3, text 600 x 1, output 500 x 4.
+  const priced = estimatedCostOf(AUDIO_CACHED, split, FROZEN_AT_MS);
+  expect(priced.costProvenance).toBe("estimated");
+  expect(priced.costUsd).toBeCloseTo(0.003_53, 12);
+  // A cache split that claims more cached audio than the turn's audio holds is not a count any price can bill.
+  const overlapping = {
+    ...split,
+    cacheReadTokens: 500,
+    tokenDetails: { ...split.tokenDetails, cacheRead: [{ modality: "audio" as const, tokens: 500 }] },
+  };
+  expect(estimatedCostOf(AUDIO_CACHED, overlapping, FROZEN_AT_MS)).toEqual(unpriced("counts-overlap"));
+  // The control: every audio token cached is a count the price bills, all at the audio cache rate.
+  const allCached = {
+    ...split,
+    cacheReadTokens: 400,
+    tokenDetails: { ...split.tokenDetails, cacheRead: [{ modality: "audio" as const, tokens: 400 }] },
+  };
+  expect(estimatedCostOf(AUDIO_CACHED, allCached, FROZEN_AT_MS).costProvenance).toBe("estimated");
+  // A cached turn with no audio in it needs no cache split.
+  const cachedText = { ...cachedAudio, tokenDetails: { input: [{ modality: "text" as const, tokens: 1000 }] } };
+  expect(estimatedCostOf(AUDIO_SPLIT, cachedText, FROZEN_AT_MS).costProvenance).toBe("estimated");
+});
+
+test("every other unpriced estimate states its own reason", () => {
+  const reasonOf = (pricing: TokenPricing | undefined, usage: Parameters<typeof estimatedCostOf>[1]): unknown =>
+    estimatedCostOf(pricing, usage, FROZEN_AT_MS).costDetails;
+  expect(reasonOf(undefined, { ...UNCACHED, tokenDetails: null })).toEqual({ unpricedReason: "no-price" });
+  expect(reasonOf(FLAT, { ...UNCACHED, tokensOut: null, tokenDetails: null })).toEqual({ unpricedReason: "count-unknown" });
+  expect(reasonOf(FLAT, { ...UNCACHED, cacheReadTokens: 2000, tokenDetails: null })).toEqual({ unpricedReason: "counts-overlap" });
+  expect(reasonOf({ inputPerMTok: 1, outputPerMTok: 4 }, { ...UNCACHED, cacheReadTokens: 100, tokenDetails: null })).toEqual({
+    unpricedReason: "cache-read-rate-missing",
+  });
+  expect(reasonOf(FLAT, { ...UNCACHED, cacheWriteTokens: 100, tokenDetails: null })).toEqual({ unpricedReason: "cache-write-rate-missing" });
+  expect(reasonOf({ inputPerMTok: Number.MAX_VALUE, outputPerMTok: Number.MAX_VALUE }, { ...UNCACHED, tokenDetails: null })).toEqual({
+    unpricedReason: "cost-overflow",
+  });
+});
+
+function legOf(wire: Wire, cost: Pick<GenerationUsage, "costUsd" | "costDetails" | "costProvenance">): GenerationUsageLeg {
+  return generationUsageLegSchema.parse({
+    ...usageRow(FLAT),
+    ...cost,
+    model: "leg-model",
+    provider: "openrouter",
+    wire,
+    observedAt: FROZEN_AT_MS,
+    contextWindow: null,
+    maxOutputTokens: null,
+    modelCalls: null,
+    durationApiMs: null,
+    ttftMs: null,
+    finishReason: null,
+    stopReason: null,
+    terminalReason: null,
+    generationId: null,
+  });
+}
+
+test("a turn's cost sums its calls, unless one call has no cost, which gives its reason, or the calls mix cost bases", () => {
+  const priced = { costUsd: 0.01, costDetails: { totalUsd: 0.01 }, costProvenance: "measured" } as const;
+  expect(projectGenerationUsage([legOf("openai-compat", priced), legOf("openai-compat", priced)])).toMatchObject({
+    costUsd: 0.02,
+    costProvenance: "measured",
+  });
+  // One call with no price leaves the sum unknown for that call's own reason.
+  const noPrice = unpricedCost("no-price");
+  expect(projectGenerationUsage([legOf("openai-compat", priced), legOf("openai-compat", noPrice)]).costDetails).toEqual({ unpricedReason: "no-price" });
+  // A subscription's notional cost and a metered charge are not one sum, even when both are priced.
+  expect(projectGenerationUsage([legOf("openai-compat", priced), legOf("agent-sdk", priced)]).costDetails).toEqual({ unpricedReason: "mixed-cost-bases" });
+});
+
+test("loose stored cost columns with no figure read as unrecorded, for the sidecar's reason or else unstated", () => {
+  expect(costUsageOf(null, "unrecorded", null).costDetails).toEqual({ unpricedReason: "unstated" });
+  expect(costUsageOf(null, "measured", null).costDetails).toEqual({ unpricedReason: "unstated" });
+  expect(costUsageOf(null, "unrecorded", { unpricedReason: "count-unknown" }).costDetails).toEqual({ unpricedReason: "count-unknown" });
+  // The control: a figure with a priced provenance keeps its breakdown.
+  expect(costUsageOf(0.01, "estimated", { totalUsd: 0.01 })).toEqual({ costUsd: 0.01, costProvenance: "estimated", costDetails: { totalUsd: 0.01 } });
+});
+
+test("a stored row written before an unrecorded cost carried its reason reads as unstated", () => {
+  const legacy = { ...UNCACHED, reasoningTokens: null, servedModel: null, tokenDetails: null, costUsd: null, costDetails: null, costProvenance: "unrecorded" };
+  expect(storedGenerationUsageSchema.parse(legacy)).toMatchObject({ costUsd: null, costDetails: { unpricedReason: "unstated" } });
+  // A row that states its reason keeps it.
+  expect(storedGenerationUsageSchema.parse({ ...legacy, costDetails: { unpricedReason: "no-price" } })).toMatchObject({
+    costDetails: { unpricedReason: "no-price" },
+  });
+  // An unrecorded row's stray figure was never a cost.
+  expect(storedGenerationUsageSchema.parse({ ...legacy, costUsd: 0.01 })).toMatchObject({ costUsd: null, costDetails: { unpricedReason: "unstated" } });
+  // A priced provenance with no figure states no cost either.
+  expect(storedGenerationUsageSchema.parse({ ...legacy, costProvenance: "measured" })).toMatchObject({
+    costProvenance: "unrecorded",
+    costDetails: { unpricedReason: "unstated" },
+  });
+  // The control: a priced row with its figure keeps both.
+  expect(storedGenerationUsageSchema.parse({ ...legacy, costUsd: 0.01, costProvenance: "measured" })).toMatchObject({
+    costUsd: 0.01,
+    costProvenance: "measured",
+    costDetails: null,
+  });
+});
+
+test("an estimate on a dated price uses the price in force when the turn ran", () => {
+  expect(estimatedCostOf(DATED, { ...UNCACHED, tokenDetails: null }, STEP_AT - 1).costUsd).toBeCloseTo(0.003, 12);
+  expect(estimatedCostOf(DATED, { ...UNCACHED, tokenDetails: null }, STEP_AT).costUsd).toBeCloseTo(0.006, 12);
+});
+
+test("two estimated rows on different dated steps or modality rates share no price", () => {
+  const later: TokenPricing = { ...FLAT, datedSteps: [{ from: "2027-02-01", inputPerMTok: 2, outputPerMTok: 8 }] };
+  expect(projectGenerationUsage([usageRow(DATED), usageRow(later)]).costDetails).not.toHaveProperty("pricing");
+  expect(projectGenerationUsage([usageRow(DATED), usageRow(structuredClone(DATED))])).toMatchObject({ costDetails: { pricing: DATED } });
+  const dearer: TokenPricing = { ...FLAT, inputByModality: { audio: { inputPerMTok: 4 } } };
+  expect(projectGenerationUsage([usageRow(AUDIO_SPLIT), usageRow(dearer)]).costDetails).not.toHaveProperty("pricing");
+});
+
+test("with several dated steps the latest one in force is the price, whatever order they are listed in", () => {
+  const stepped: TokenPricing = {
+    ...FLAT,
+    datedSteps: [
+      { from: "2027-03-01", inputPerMTok: 3, outputPerMTok: 12 },
+      { from: STEP_FROM, inputPerMTok: 2, outputPerMTok: 8 },
+    ],
+  };
+  for (const pricing of [stepped, { ...stepped, datedSteps: stepped.datedSteps?.toReversed() }]) {
+    expect(ratesFor(pricing, 10, STEP_AT - 1)).toEqual({ inputPerMTok: 1, outputPerMTok: 4, cacheReadPerMTok: 0.1 });
+    expect(ratesFor(pricing, 10, Date.parse("2027-02-01T00:00:00Z"))).toEqual({ inputPerMTok: 2, outputPerMTok: 8 });
+    expect(ratesFor(pricing, 10, Date.parse("2027-03-01T00:00:00Z"))).toEqual({ inputPerMTok: 3, outputPerMTok: 12 });
+  }
+});
+
+test("a prompt-length step's own modality rate replaces the base's, and a step that states none keeps it", () => {
+  const stepped: TokenPricing = {
+    ...AUDIO_SPLIT,
+    tiers: [
+      { minPromptTokens: 100, inputPerMTok: 2, outputPerMTok: 8, inputByModality: { audio: { inputPerMTok: 5 } } },
+      { minPromptTokens: 1000, inputPerMTok: 2, outputPerMTok: 8 },
+    ],
+  };
+  expect(ratesFor(stepped, 100, FROZEN_AT_MS).inputByModality).toEqual({ audio: { inputPerMTok: 3 } });
+  expect(ratesFor(stepped, 101, FROZEN_AT_MS).inputByModality).toEqual({ audio: { inputPerMTok: 5 } });
+  expect(ratesFor(stepped, 1001, FROZEN_AT_MS).inputByModality).toEqual({ audio: { inputPerMTok: 3 } });
 });

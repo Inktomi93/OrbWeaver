@@ -4483,9 +4483,9 @@ export const presetSummarySchema = z.strictObject({
   createdAt: z.number(),
   updatedAt: z.number(),
 }) satisfies z.ZodType<PresetSummary>;
-export const presetDetailSchema = presetSummarySchema.extend({
+export const presetDetailSchema: z.ZodType<PresetDetail> = presetSummarySchema.extend({
   config: promptConfigViewSchema,
-}) satisfies z.ZodType<PresetDetail>;
+});
 export const presetUsageViewSchema = z.strictObject({
   isUserDefault: z.boolean(),
   gmRooms: z.array(visibleRoomRefSchema).readonly(),
@@ -4501,13 +4501,13 @@ const qualityMappingSchema = z.strictObject({
   quality: z.string(),
   entries: z.array(qualityMappingEntrySchema).readonly(),
 }) satisfies z.ZodType<QualityMapping>;
-export const effectivePresetSchema = z.strictObject({
+export const effectivePresetSchema: z.ZodType<EffectivePreset> = z.strictObject({
   cache: cachePolicySchema,
   cacheWarnings: z.array(emittedWarningSchema).readonly(),
   model: brandedId("ModelId"),
   knobs: z.partialRecord(z.enum(EFFECTIVE_KNOBS), effectiveKnobReadingSchema),
   qualityMapping: qualityMappingSchema.nullable(),
-}) satisfies z.ZodType<EffectivePreset>;
+});
 
 export const presetIdInputSchema = z.strictObject({ id: typeIdSchema(ID_PREFIX.preset) });
 

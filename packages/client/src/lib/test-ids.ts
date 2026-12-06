@@ -148,7 +148,7 @@ const TEST_IDS = {
   memberCardViewer: "member-card-viewer",
   memberCardHiddenNote: "member-card-hidden-note",
   // RAWVIEW — the HOST-only per-variant wire inspector opened from a message'''s metadata row. The trigger
-  // is the quiet "wire" readout (the MessageCostReadout class); the dialog shows the assembled prompt the
+  // is the quiet "wire" readout; the dialog shows the assembled prompt the
   // turn actually SENT.
   variantWireTrigger: "variant-wire-trigger",
   variantWireViewer: "variant-wire-viewer",

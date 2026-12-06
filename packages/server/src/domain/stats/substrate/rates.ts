@@ -67,6 +67,11 @@ export function recordedCost(costUsd: number, costSamples: number, notionalCostS
   return notionalCostSamples > 0 && notionalCostSamples < costSamples ? null : costUsd;
 }
 
+/** The estimated share of a recorded cost: unavailable exactly when the cost is, so a share never outlives its total. */
+export function recordedEstimatedCost(cost: number | null, estimatedCostUsd: number): number | null {
+  return cost === null ? null : estimatedCostUsd;
+}
+
 /** Shared by owner + character views (character_stats has no cache/context columns — caller passes 0/null). */
 export function deriveExtra(r: {
   reasoningMs: number;
@@ -79,13 +84,16 @@ export function deriveExtra(r: {
   tokensOut: number;
   costSamples: number;
   notionalCostSamples: number;
+  estimatedCostUsd: number;
   totalGenTimeMs: number;
   activeIdxSum: number;
   assistantTurns: number;
 }): ExtraStats {
+  const costUsd = recordedCost(r.costUsd, r.costSamples, r.notionalCostSamples);
   return {
     reasoningMs: r.reasoningMs,
-    costUsd: recordedCost(r.costUsd, r.costSamples, r.notionalCostSamples),
+    costUsd,
+    estimatedCostUsd: recordedEstimatedCost(costUsd, r.estimatedCostUsd),
     forkedChats: r.forkedChats,
     variantMessages: r.variantMessages,
     throughputTps: throughputTps(r.tokensOut, r.totalGenTimeMs),

@@ -122,7 +122,7 @@ export {
   utilityReadsImages,
 } from "./connection-roles.ts";
 export { CONSOLE_STYLES } from "./console-styles.ts";
-export { MAX_CONTEXT_NAME, TOKEN_COUNT_WORDS } from "./context-names.ts";
+export { MAX_CONTEXT_NAME, REPORTED_CONTEXT_FILL_LABEL, TOKEN_COUNT_WORDS } from "./context-names.ts";
 export {
   CONTEXT_SHEET_BACK_NAME,
   contentRegionName,
@@ -205,7 +205,7 @@ export {
   SEARCH_PAUSED_COPY,
   VECTOR_ROLES,
 } from "./embedder-rebuild.ts";
-export type { QuirkLeaf } from "./endpoint-feature-leaves.ts";
+export type { FeatureKeys, QuirkLeaf } from "./endpoint-feature-leaves.ts";
 export {
   ANTISLOP_NAME,
   ENDPOINT_FEATURE_LEAVES_BY_FIELD,
@@ -216,6 +216,7 @@ export {
   SAMPLER_ENVELOPE_NAME,
 } from "./endpoint-feature-leaves.ts";
 export { AppErrorBoundary } from "./error-boundary.tsx";
+export { ESTIMATE_MARK, estimateLabel, markEstimate } from "./estimate-mark.ts";
 export { numberEdit } from "./fact-bounds.ts";
 export { grouped, tokens } from "./fact-format.ts";
 export type { BooleanLabels, DeclaredKeys, FactChoice, FactGroup, FactLeaf, FactRow, FactSibling } from "./fact-types.ts";

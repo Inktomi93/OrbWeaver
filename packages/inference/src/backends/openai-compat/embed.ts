@@ -19,7 +19,7 @@ import type { EmbeddingModelV4, EmbeddingModelV4Result, JSONObject } from "@ai-s
 import type { EmbeddingBatchObservation } from "@orb/contracts/embeddings";
 import type { EmbeddingCapability } from "@orb/contracts/inference";
 import type { EmbedResult } from "@orb/contracts/providers";
-import type { ScheduleOp } from "@orb/kit/time";
+import type { Clock, ScheduleOp } from "@orb/kit/time";
 import { clampToTokenBudget, estimateTokens, safeTokenWindow } from "@orb/kit/tokens";
 import { z } from "zod";
 import type { EmbedRequest, Resolved } from "#contract";
@@ -141,6 +141,7 @@ function postDeadlineMs(tokens: number, baseMs: number, floorTokensPerSec: numbe
 
 interface BatchRun {
   readonly scheduleTimeout: ScheduleOp;
+  readonly now: Clock;
   readonly req: EmbedRequest;
   readonly model: EmbeddingModelV4;
   readonly label: string;
@@ -150,7 +151,7 @@ interface BatchRun {
   readonly vectors: (Float32Array<ArrayBuffer> | null)[];
 }
 
-function batchObservationOf(req: EmbedRequest, result: EmbeddingModelV4Result, inputCount: number): EmbeddingBatchObservation {
+function batchObservationOf(req: EmbedRequest, result: EmbeddingModelV4Result, inputCount: number, at: number): EmbeddingBatchObservation {
   const parsed = embeddingResponseSchema.safeParse(result.response?.body);
   const responseCache = req.connection.dialect === "openrouter" ? responseCacheOf(result.response?.headers, resolvedScrubSet(req.connection)) : undefined;
   const usage = {
@@ -165,7 +166,7 @@ function batchObservationOf(req: EmbedRequest, result: EmbeddingModelV4Result, i
     servedModel: parsed.success ? (parsed.data.model ?? null) : null,
     usage,
     tokenDetails: null,
-    cost: embeddingCostOf(usage.promptTokens, req.connection.features.pricing, price, true),
+    cost: embeddingCostOf({ promptTokens: usage.promptTokens, pricing: req.connection.features.pricing, measured: price, textOnly: true, at }),
   };
 }
 
@@ -185,7 +186,7 @@ async function runBatch(run: BatchRun, batch: readonly KeptInput[]): Promise<voi
     }).catch((err: unknown) => {
       throw err instanceof ProviderError ? err : providerErrorFromHttp(err, label, { secrets, wire: req.connection.wire });
     });
-    const observation = batchObservationOf(req, result, batch.length);
+    const observation = batchObservationOf(req, result, batch.length, run.now());
     await req.embeddingAccounting?.recordBatch(observation);
     if (result.embeddings.length !== batch.length) {
       throw new ProviderError({
@@ -237,6 +238,7 @@ export async function runOpenAiCompatEmbed(req: EmbedRequest, deps: EmbedDeps): 
   const batches = packBatches(kept, maxItems, connection.features.embedBatch?.maxTokens);
   const run: BatchRun = {
     scheduleTimeout: deps.scheduleTimeout,
+    now: deps.now,
     req,
     model,
     label,

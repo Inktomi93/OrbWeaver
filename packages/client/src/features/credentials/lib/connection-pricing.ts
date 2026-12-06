@@ -1,32 +1,44 @@
-import type { EndpointFeatures } from "@orb/contracts/inference";
-import type { KeyChain } from "@orb/kit/objects";
-import type { FactSibling } from "#lib";
+import type { EndpointFeatures, TokenPricing } from "@orb/contracts/inference";
+import type { FactSibling, FeatureKeys } from "#lib";
 import { PRICE_TIER_THRESHOLD_KEYS } from "#lib";
 
 /** The first prompt-length step's own leaves, in the order the schema states them. */
 const TIER_FIELDS = ["minPromptTokens", "inputPerMTok", "outputPerMTok", "cacheReadPerMTok", "cacheWritePerMTok"] as const;
 const [PRICING_KEY, TIERS_KEY, FIRST_TIER] = PRICE_TIER_THRESHOLD_KEYS;
 
-function isThreshold(keys: KeyChain<EndpointFeatures>): boolean {
+type PricingTier = NonNullable<TokenPricing["tiers"]>[number];
+
+// A step's leaves the editor draws a row for; a step's modality rates have none.
+function shownTierOf(tier: PricingTier): Omit<PricingTier, "inputByModality"> {
+  const { inputByModality: _unshown, ...leaves } = tier;
+  return leaves;
+}
+
+function isThreshold(keys: FeatureKeys): boolean {
   return keys.length === PRICE_TIER_THRESHOLD_KEYS.length && keys.every((key, at) => key === PRICE_TIER_THRESHOLD_KEYS[at]);
 }
 
 /** What a pricing write must set beside the leaf, because the schema needs it together at the declared write boundary.
- *  Declaring one leaf of a price the row states adopts the whole stated price, the list of steps included, so a write
- *  never narrows what the user did not touch. A step is one unit: a leaf of a declared step carries its other leaves, so
+ *  Declaring one leaf of a price the row states adopts the rest of that price the editor draws a row for, the prompt-length
+ *  steps included, so a write never narrows what the user did not touch. A declared price replaces the row's whole price,
+ *  so a dated step or a per-modality rate the editor cannot show is never adopted: nothing the user cannot see bills them.
+ *  A step is one unit: a leaf of a declared step carries its other leaves, so
  *  Reset removes the step instead of leaving half of it. A step opened fresh starts at the flat price. */
-export function pricingSiblings(keys: KeyChain<EndpointFeatures>, folded: EndpointFeatures, declared: EndpointFeatures | undefined): readonly FactSibling[] {
+export function pricingSiblings(keys: FeatureKeys, folded: EndpointFeatures, declared: EndpointFeatures | undefined): readonly FactSibling[] {
   const pricing = folded.pricing;
   if (pricing === undefined || keys[0] !== PRICING_KEY) {
     return [];
   }
   const declaredPricing = declared?.pricing;
+  // The editor draws the first prompt-length step alone: a later step has no row.
+  const firstTier = pricing.tiers?.[FIRST_TIER];
+  const shownTier = firstTier === undefined ? undefined : shownTierOf(firstTier);
   const adopted: readonly FactSibling[] =
     declaredPricing === undefined
       ? [
           { keys: ["features", PRICING_KEY, "inputPerMTok"], value: pricing.inputPerMTok },
           { keys: ["features", PRICING_KEY, "outputPerMTok"], value: pricing.outputPerMTok },
-          ...(pricing.tiers === undefined ? [] : [{ keys: ["features", PRICING_KEY, TIERS_KEY], value: pricing.tiers } as const]),
+          ...(shownTier === undefined ? [] : [{ keys: ["features", PRICING_KEY, TIERS_KEY], value: [shownTier] } as const]),
         ]
       : [];
   if (keys[1] !== TIERS_KEY) {

@@ -3,7 +3,7 @@
 // to the copy one step sends.
 
 import { BUDDY_INSTANCE_SETTINGS_TOOL } from "@orb/contracts/buddy";
-import type { ChatReasoningPart, ToolCallId } from "@orb/contracts/chat";
+import type { ChatReasoningPart, TokenProvenance, ToolCallId } from "@orb/contracts/chat";
 import type { GlobalAction } from "@orb/contracts/identity";
 import type { CarryReasoning } from "@orb/contracts/preset";
 import type { SpendLedgerKind } from "@orb/contracts/stats";
@@ -25,6 +25,8 @@ export interface BuddyStepUsage {
   readonly tokensIn: number | null;
   readonly tokensOut: number | null;
   readonly costUsd: number | null;
+  /** `estimated` when a route's price produced `costUsd` because the provider reported none. */
+  readonly costProvenance: TokenProvenance;
 }
 
 /** The tokens one reported usage counts: the prompt the provider answered plus its reply. A null side counts as none,

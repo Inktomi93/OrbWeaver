@@ -29,3 +29,6 @@ export const TOKEN_COUNT_WORDS: Readonly<Record<TokenCountMechanism, TokenCountW
     note: "This connection has no tokenizer to ask, so history counts are estimates of about four characters to a token.",
   },
 };
+
+/** The tag beside a context figure the provider's runtime counted itself, where every other figure is the fit's own count. */
+export const REPORTED_CONTEXT_FILL_LABEL = "reported by Claude";

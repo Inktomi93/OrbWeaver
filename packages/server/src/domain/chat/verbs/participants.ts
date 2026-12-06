@@ -748,6 +748,7 @@ async function seedJoinGreeting(
         tokensOut: null,
         tokenProvenance: "unrecorded",
         costUsd: null,
+        costProvenance: "unrecorded",
         cacheReadTokens: null,
         cacheWriteTokens: null,
         contextWindow: null,

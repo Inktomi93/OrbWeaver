@@ -425,7 +425,7 @@ const [
   unreachableOutput,
   truncatedOutput,
 ] = notificationOutputSchema.options;
-export const inboxViewSchema = z.discriminatedUnion("type", [
+export const inboxViewSchema: z.ZodType<InboxView> = z.discriminatedUnion("type", [
   inboxViewFields.extend({ type: inviteOutput.shape.type, payload: inviteOutput }),
   inboxViewFields.extend({ type: kickedOutput.shape.type, payload: kickedOutput }),
   inboxViewFields.extend({ type: nominatedOutput.shape.type, payload: nominatedOutput }),
@@ -442,7 +442,7 @@ export const inboxViewSchema = z.discriminatedUnion("type", [
   inboxViewFields.extend({ type: needsInputOutput.shape.type, payload: needsInputOutput }),
   inboxViewFields.extend({ type: unreachableOutput.shape.type, payload: unreachableOutput }),
   inboxViewFields.extend({ type: truncatedOutput.shape.type, payload: truncatedOutput }),
-]) satisfies z.ZodType<InboxView>;
+]);
 
 /** The `notifications.presence` ask CEILING, enforced at the transport trust boundary (the
  *  {@link NOTIFICATIONS_LIST_MAX_LIMIT} precedent) — an over-bound ask is a BAD_REQUEST, never an unbounded
@@ -501,10 +501,10 @@ export interface MarkAllReadResult {
   readonly markedCount: number;
 }
 
-export const listInboxResultSchema = z.strictObject({
+export const listInboxResultSchema: z.ZodType<ListInboxResult> = z.strictObject({
   items: z.array(inboxViewSchema).readonly(),
   nextCursor: z.number().nullable(),
-}) satisfies z.ZodType<ListInboxResult>;
+});
 export const markAllReadResultSchema = z.strictObject({ markedCount: z.number() }) satisfies z.ZodType<MarkAllReadResult>;
 
 /** The producer-facing op a producer injects to deliver a notification — the one cross-feature edge. `emit`

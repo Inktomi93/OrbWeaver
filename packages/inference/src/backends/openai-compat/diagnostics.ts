@@ -1,18 +1,18 @@
-// The openai-compat diagnostics: `probe` (credential health by a cheap authenticated read), the three
-// OpenRouter-only plain-fetch surfaces (`accountCredits` → `GET /credits`, `generationCost` → `GET
-// /generation?id=`, and the enriched `listModels` → `GET /models`), the `/v1/models` list for every other row,
+// The openai-compat diagnostics: `probe` (credential health by a cheap authenticated read), the two
+// OpenRouter-only plain-fetch surfaces (`accountCredits` → `GET /credits` and the enriched `listModels` →
+// `GET /models`), the `/v1/models` list for every other row,
 // and the "Test endpoint" INSPECTOR — one 1-token chat call on the route chat uses, the redacted request + raw
 // (scrubbed, over-read-then-cut) response back, never a throw.
 
 import type { CredentialHealth } from "@orb/contracts/credentials";
 import type { DeclaredPath, ModelCatalogEntry, ModelListing } from "@orb/contracts/inference";
 import { foldFeatures } from "@orb/contracts/inference";
-import type { AccountCredits, EndpointInspection, GenerationCost } from "@orb/contracts/providers";
+import type { AccountCredits, EndpointInspection } from "@orb/contracts/providers";
 import { errorMessage } from "@orb/kit/error-message";
 import { isFetchFailure } from "@orb/kit/fetch-failure";
 import { secretScrubReach } from "@orb/kit/secret-redaction";
 import { z } from "zod";
-import type { DiagnosticRequestCommon, GenerationCostRequest, ListModelsRequest, ProviderScrubSet, Resolved } from "#contract";
+import type { DiagnosticRequestCommon, ListModelsRequest, ProviderScrubSet, Resolved } from "#contract";
 import { ProviderError } from "#contract";
 import type { DiagnosticsDeps, InspectDeps } from "#src/contract/openai-backend.ts";
 import type { MirrorFetch } from "#src/contract/runtime.ts";
@@ -31,12 +31,8 @@ const BODY_PREVIEW_LIMIT = 4000;
 const INSPECT_LABEL = "endpoint inspector";
 const INSPECT_API = "chat-completions";
 const CREDITS_PATH = "/credits";
-const GENERATION_PATH = "/generation";
 
 const creditsSchema = z.looseObject({ data: z.looseObject({ total_credits: z.number(), total_usage: z.number() }) });
-const generationSchema = z.looseObject({
-  data: z.looseObject({ total_cost: z.number(), tokens_prompt: z.number().nullable().optional(), tokens_completion: z.number().nullable().optional() }),
-});
 
 function requireBaseUrl(connection: Pick<Resolved, "baseUrl">, label: string): string {
   if (connection.baseUrl === null) {
@@ -108,16 +104,6 @@ export async function openRouterCredits(req: DiagnosticRequestCommon, deps: Diag
     await authenticatedRead(deps, { connection: req.connection, path: CREDITS_PATH, label: "openrouter credits", signal: req.signal }),
   );
   return { total: parsed.data.total_credits, used: parsed.data.total_usage };
-}
-
-/** MUST be called with the key that billed the generation, else OpenRouter 404s — surfaced as the typed error. */
-export async function openRouterGenerationCost(req: GenerationCostRequest, deps: DiagnosticsDeps): Promise<GenerationCost> {
-  requireOpenRouter(req.connection, "openrouter generation");
-  const path = `${GENERATION_PATH}?id=${encodeURIComponent(req.generationId)}`;
-  const parsed = generationSchema.parse(
-    await authenticatedRead(deps, { connection: req.connection, path, label: "openrouter generation", signal: req.signal }),
-  );
-  return { totalCost: parsed.data.total_cost };
 }
 
 /** The rows an OpenRouter catalog read can list: all of them, or the chat rows a read that lost a kind list kept. */

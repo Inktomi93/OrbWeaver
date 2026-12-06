@@ -83,7 +83,7 @@ test("the console says the familiar reoriented after a compaction instead of pri
     text: "Goal: build a plugin.\nOpen state: nothing written yet.\nNext step: write main.ts.",
     reasoning: "",
     calls: [],
-    usage: { tokensIn: null, tokensOut: null, costUsd: null },
+    usage: { tokensIn: null, tokensOut: null, costUsd: null, costProvenance: "unrecorded" },
     restatement: true,
   };
   expect(denLines([restated]).map((line) => (typeof line === "string" ? line : line.text))).toEqual([DEN_RESTATEMENT_LINE]);
@@ -94,7 +94,15 @@ test("the console says the familiar reoriented after a compaction instead of pri
 
 // A transcript entry as the pane reads it, for the console's stream cases.
 function assistantEntry(seq: number, text: string, reasoning = ""): BuddyTranscriptEntry {
-  return { kind: "assistant", seq, text, reasoning, calls: [], usage: { tokensIn: null, tokensOut: null, costUsd: null }, restatement: false };
+  return {
+    kind: "assistant",
+    seq,
+    text,
+    reasoning,
+    calls: [],
+    usage: { tokensIn: null, tokensOut: null, costUsd: null, costProvenance: "unrecorded" },
+    restatement: false,
+  };
 }
 
 function toolEntry(
@@ -189,7 +197,7 @@ function askStep(
     calls: [
       { toolCallId: mintToolCallId(toolCallId), name: BUDDY_ASK_TOOL, arguments: JSON.stringify({ question, ...(choices === undefined ? {} : { choices }) }) },
     ],
-    usage: { tokensIn: null, tokensOut: null, costUsd: null },
+    usage: { tokensIn: null, tokensOut: null, costUsd: null, costProvenance: "unrecorded" },
     restatement: false,
   };
 }

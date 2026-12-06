@@ -547,9 +547,8 @@ export const messageVariants = sqliteTable(
     promptSnapshot: text("prompt_snapshot", { mode: "json" }).$type<AssembledPrompt>(),
     genStartedAt: integer("gen_started_at"),
     genFinishedAt: integer("gen_finished_at"),
-    // The PROVIDER's response id for this generation — OpenRouter's `gen-…` (the key `connection.generationCost`
-    // settles the per-message cost with) or Anthropic's `msg_…` (the support handle a request is traced
-    // by). §5.3c class 4: declared-OPAQUE provenance, never compared, switched on or joined.
+    // The PROVIDER's response id for this generation — OpenRouter's `gen-…` or Anthropic's `msg_…` (the
+    // support handle a request is traced by). §5.3c class 4: declared-OPAQUE provenance, never compared, switched on or joined.
     // Null where the wire reports none (agent-sdk / a user-authored row). Never an orbweaver identity.
     generationId: nulFreeText("generation_id").$type<ProviderGenerationId>(),
     // ── Continue-undo state (preContinue* + lastContinuation* + reasoning twins — Tier-1-DB.md §chat). ──

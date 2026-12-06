@@ -44,7 +44,7 @@ async function extractText(
     throw new ImageryNotConfiguredError(`imagery: mode "${args.mode}" builds its prompt from a chat's recent messages, and this request has no chat`);
   }
   const instruction = await ctx.resolvePromptTemplate(args.runAs, args.mode);
-  const { text, costUsd } = await ctx.extractQuiet({
+  const { text, costUsd, estimated } = await ctx.extractQuiet({
     caller: args.caller,
     funderUserId: args.runAs.userId,
     chatId,
@@ -53,7 +53,7 @@ async function extractText(
     ...(args.subjectCharacterId !== undefined ? { subjectCharacterId: args.subjectCharacterId } : {}),
     ...(args.timeZone !== undefined ? { timeZone: args.timeZone } : {}),
   });
-  await recordPromptSpend(ctx, { kind: "image-extraction", ownerId: args.runAs.userId, costUsd });
+  await recordPromptSpend(ctx, { kind: "image-extraction", ownerId: args.runAs.userId, costUsd, estimated });
   const prompt = processReply(text);
   if (prompt.length === 0) {
     throw new PromptExtractionFailedError(`imagery: prompt extraction for mode "${args.mode}" produced no usable keywords`);

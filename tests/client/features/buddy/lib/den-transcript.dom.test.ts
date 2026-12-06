@@ -28,7 +28,7 @@ function assistant(seq: number, text: string, reasoning = "", calls: readonly { 
     text,
     reasoning,
     calls: calls.map((call) => ({ toolCallId: mintToolCallId(`call-${String(seq)}-${call.name}`), name: call.name, arguments: JSON.stringify(call.args) })),
-    usage: { tokensIn: null, tokensOut: null, costUsd: null },
+    usage: { tokensIn: null, tokensOut: null, costUsd: null, costProvenance: "unrecorded" },
     restatement: false,
   };
 }
@@ -342,7 +342,7 @@ test("a check a call ran prints inside the run, and a compaction is its own host
       openState: "",
       throughSeq: 2,
       manual: false,
-      usage: { tokensIn: null, tokensOut: null, costUsd: null },
+      usage: { tokensIn: null, tokensOut: null, costUsd: null, costProvenance: "unrecorded" },
     },
   ]);
   expect(rows.map((row) => row.kind)).toEqual(["activity", "note"]);

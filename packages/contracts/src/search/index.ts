@@ -389,7 +389,7 @@ const unifiedSearchRowsSchema = z.discriminatedUnion("over", [
 
 const [entitiesRows, charactersRows, discoverRows, digestRows, corpusRows, imageRows, documentRows] = unifiedSearchRowsSchema.options;
 const searchCoverageFields = { coverage: searchCoverageSchema };
-export const unifiedSearchResultSchema = z.discriminatedUnion("over", [
+export const unifiedSearchResultSchema: z.ZodType<UnifiedSearchResult> = z.discriminatedUnion("over", [
   entitiesRows.extend(searchCoverageFields),
   charactersRows.extend(searchCoverageFields),
   discoverRows.extend(searchCoverageFields),
@@ -397,7 +397,7 @@ export const unifiedSearchResultSchema = z.discriminatedUnion("over", [
   corpusRows.extend(searchCoverageFields),
   imageRows.extend(searchCoverageFields),
   documentRows.extend(searchCoverageFields),
-]) satisfies z.ZodType<UnifiedSearchResult>;
+]);
 
 /** Whether the owner's search is paused for an embedding rebuild: a target moved and its scopes have not all
  *  completed on the new generation, so vector search refuses as re-indexing. `embed` and `imageEmbed` say which

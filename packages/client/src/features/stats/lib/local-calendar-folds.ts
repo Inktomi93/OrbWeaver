@@ -7,10 +7,13 @@ import { combineTokenProvenance } from "@orb/contracts/chat";
 import type { ActivityBucket, CharacterRowIdentity, MomentumBucket } from "@orb/contracts/stats";
 import type { CharacterId } from "@orb/kit/ids";
 import type { CalendarMonth, CalendarPosition } from "@orb/kit/time";
-import { groupByCalendarMonth, MS_PER_DAY } from "@orb/kit/time";
+import { groupByCalendarMonth, MS_PER_DAY, MS_PER_HOUR } from "@orb/kit/time";
 import { WEEKDAY_LABELS } from "./analytics-view-model.ts";
 
 const HOURS_PER_DAY = 24;
+// A local day lasts at least 23 hours, so stepping this far never skips one.
+const CALENDAR_STEP_HOURS = 6;
+const CALENDAR_STEP_MS = CALENDAR_STEP_HOURS * MS_PER_HOUR;
 
 /** One viewer-local calendar day of the activity timeline. */
 export interface LocalDay {
@@ -18,9 +21,16 @@ export interface LocalDay {
   /** The day's first bucket start: an instant on this local day, so the time seam can name the day. */
   readonly start: number;
   readonly assistantTurns: number;
-  /** `null` when no bucket that day recorded output usage — absent accounting, never a measured zero. */
+  /** `null` when no bucket that day recorded input usage — absent accounting, never a measured zero. */
+  readonly tokensIn: number | null;
+  readonly tokensInProvenance: TokenProvenance;
+  /** `null` when no bucket that day recorded output usage. */
   readonly tokensOut: number | null;
   readonly tokensOutProvenance: TokenProvenance;
+  /** `null` when no bucket that day recorded a cost. */
+  readonly costUsd: number | null;
+  /** The part of `costUsd` a route's price estimated; `null` exactly when `costUsd` is. */
+  readonly estimatedCostUsd: number | null;
   /** Turns exchanged plus chats opened: the rhythm figures' and weekday bars' definition of activity. */
   readonly activity: number;
   /** Some bucket that day holds a message with an approximate date. */
@@ -31,6 +41,9 @@ export interface LocalDay {
 export interface LocalTimeline {
   /** Days with any recorded bucket, ascending. */
   readonly days: readonly LocalDay[];
+  /** Every calendar day from the first recorded day to the last, ascending: the one day axis the daily charts share,
+   *  so a day lines up across them and a day with no bucket stands as a gap ({@link emptyDay}). */
+  readonly calendar: readonly LocalDay[];
   /** Activity per weekday, Sun..Sat. */
   readonly weekdayActivity: readonly number[];
   /** Turns per (weekday, hour), Sun..Sat × 00..23 — system rows are not turns a reader exchanged. */
@@ -46,7 +59,17 @@ export interface LocalTimeline {
 export function localTimeline(
   buckets: readonly Pick<
     ActivityBucket,
-    "bucketStart" | "chatsCreated" | "userTurns" | "assistantTurns" | "tokensOut" | "tokensOutProvenance" | "messageDatesApprox"
+    | "bucketStart"
+    | "chatsCreated"
+    | "userTurns"
+    | "assistantTurns"
+    | "tokensIn"
+    | "tokensInProvenance"
+    | "tokensOut"
+    | "tokensOutProvenance"
+    | "costUsd"
+    | "estimatedCostUsd"
+    | "messageDatesApprox"
   >[],
   position: (epochMs: number) => CalendarPosition,
 ): LocalTimeline {
@@ -65,13 +88,70 @@ export function localTimeline(
     }
   }
   const folded = [...days.values()];
-  return { days: folded, weekdayActivity, weekHourTurns, peak: peakCell(weekHourTurns), approx: folded.some((day) => day.approx) };
+  return {
+    days: folded,
+    calendar: calendarOf(days, position),
+    weekdayActivity,
+    weekHourTurns,
+    peak: peakCell(weekHourTurns),
+    approx: folded.some((day) => day.approx),
+  };
+}
+
+/** A calendar day no bucket fell on: nothing recorded, so every count and cost is `null` and no chart draws a bar. */
+function emptyDay(day: string, start: number): LocalDay {
+  return {
+    day,
+    start,
+    assistantTurns: 0,
+    tokensIn: null,
+    tokensInProvenance: "unrecorded",
+    tokensOut: null,
+    tokensOutProvenance: "unrecorded",
+    costUsd: null,
+    estimatedCostUsd: null,
+    activity: 0,
+    approx: false,
+  };
+}
+
+// Walks the instants from the first recorded day's start to the last's, naming each instant's day through the same
+// `position` the buckets were placed by, so a filled day and its label never disagree, across a DST change included.
+function calendarOf(days: ReadonlyMap<string, LocalDay>, position: (epochMs: number) => CalendarPosition): LocalDay[] {
+  const recorded = [...days.values()];
+  const first = recorded[0];
+  const last = recorded.at(-1);
+  if (first === undefined || last === undefined) {
+    return [];
+  }
+  const calendar: LocalDay[] = [];
+  for (let at = first.start; at < last.start; at += CALENDAR_STEP_MS) {
+    const day = position(at).day;
+    if (calendar.at(-1)?.day !== day) {
+      calendar.push(days.get(day) ?? emptyDay(day, at));
+    }
+  }
+  if (calendar.at(-1)?.day !== last.day) {
+    calendar.push(last);
+  }
+  return calendar;
 }
 
 function addBucketToDay(
   prior: LocalDay | undefined,
   day: string,
-  bucket: Pick<ActivityBucket, "bucketStart" | "assistantTurns" | "tokensOut" | "tokensOutProvenance" | "messageDatesApprox">,
+  bucket: Pick<
+    ActivityBucket,
+    | "bucketStart"
+    | "assistantTurns"
+    | "tokensIn"
+    | "tokensInProvenance"
+    | "tokensOut"
+    | "tokensOutProvenance"
+    | "costUsd"
+    | "estimatedCostUsd"
+    | "messageDatesApprox"
+  >,
   activity: number,
 ): LocalDay {
   if (prior === undefined) {
@@ -79,8 +159,12 @@ function addBucketToDay(
       day,
       start: bucket.bucketStart,
       assistantTurns: bucket.assistantTurns,
+      tokensIn: bucket.tokensIn,
+      tokensInProvenance: bucket.tokensInProvenance,
       tokensOut: bucket.tokensOut,
       tokensOutProvenance: bucket.tokensOutProvenance,
+      costUsd: bucket.costUsd,
+      estimatedCostUsd: bucket.estimatedCostUsd,
       activity,
       approx: bucket.messageDatesApprox,
     };
@@ -89,11 +173,20 @@ function addBucketToDay(
     day,
     start: prior.start,
     assistantTurns: prior.assistantTurns + bucket.assistantTurns,
-    tokensOut: bucket.tokensOut === null ? prior.tokensOut : (prior.tokensOut ?? 0) + bucket.tokensOut,
+    tokensIn: recordedSum(prior.tokensIn, bucket.tokensIn),
+    tokensInProvenance: combineTokenProvenance(prior.tokensInProvenance, bucket.tokensInProvenance),
+    tokensOut: recordedSum(prior.tokensOut, bucket.tokensOut),
     tokensOutProvenance: combineTokenProvenance(prior.tokensOutProvenance, bucket.tokensOutProvenance),
+    costUsd: recordedSum(prior.costUsd, bucket.costUsd),
+    estimatedCostUsd: recordedSum(prior.estimatedCostUsd, bucket.estimatedCostUsd),
     activity: prior.activity + activity,
     approx: prior.approx || bucket.messageDatesApprox,
   };
+}
+
+// A day's count is known once any of its buckets recorded one; an unrecorded bucket adds nothing.
+function recordedSum(prior: number | null, next: number | null): number | null {
+  return next === null ? prior : (prior ?? 0) + next;
 }
 
 function peakCell(matrix: readonly (readonly number[])[]): LocalTimeline["peak"] {

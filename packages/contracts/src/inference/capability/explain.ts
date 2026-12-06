@@ -34,7 +34,7 @@ export interface CapabilityExplanation {
   readonly facts: CapabilityFacts;
 }
 
-export const capabilityExplanationSchema = z.strictObject({
+export const capabilityExplanationSchema: z.ZodType<CapabilityExplanation> = z.strictObject({
   task: taskSchema,
   model: modelIdSchema,
   api: chatApiSchema.nullable(),
@@ -42,4 +42,4 @@ export const capabilityExplanationSchema = z.strictObject({
   countMechanism: z.enum(TOKEN_COUNT_MECHANISMS),
   route: routeKeySchema,
   facts: capabilityFactsSchema,
-}) satisfies z.ZodType<CapabilityExplanation>;
+});

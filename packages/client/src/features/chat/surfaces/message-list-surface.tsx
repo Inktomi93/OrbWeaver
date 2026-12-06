@@ -391,7 +391,8 @@ function ChatThread({
   // The budget line the boundary divider carries once the preview resolves: "N of M used · R reserved" — or,
   // when the connected model's window is a fallback GUESS (`ceilingEstimated`, e.g. an unreachable catalog),
   // the used total with the window named unknown. Never a ratio against a fabricated denominator (D41).
-  const contextBoundarySegments = fit !== undefined ? contextFitSegments(fit) : undefined;
+  const reportedFill = messages.findLast(({ role }) => role === "assistant")?.reportedContextFill ?? null;
+  const contextBoundarySegments = fit !== undefined ? contextFitSegments(fit, reportedFill) : undefined;
   // The compaction fact: when a compactSummary covers the span above the boundary, the divider says the older
   // messages are compacted into a summary + offers a peek at that text. Null ⇒ nothing above is compacted.
   // (The noun is COMPACTION, not memory — this is `chats.compactSummary`, not the Memory plane.)

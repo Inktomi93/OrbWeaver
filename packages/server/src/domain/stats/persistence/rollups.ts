@@ -26,7 +26,15 @@ import { escapeLikeTerm } from "@orb/db/query";
 import type { CharacterId, PersonaId, UserId } from "@orb/kit/ids";
 import { and, asc, desc, eq, gte, lte, sql } from "drizzle-orm";
 import type { LeaderboardOpts, PersonaUsageOpts, TimeseriesOpts } from "../contract/params.ts";
-import { aggregateTokenProvenance, deriveExtra, reasoningRate, recordedCost, recordedTokens, throughputTps } from "../substrate/rates.ts";
+import {
+  aggregateTokenProvenance,
+  deriveExtra,
+  reasoningRate,
+  recordedCost,
+  recordedEstimatedCost,
+  recordedTokens,
+  throughputTps,
+} from "../substrate/rates.ts";
 import { modelLatencyKey, readLatency, readModelLatencies } from "./latency.ts";
 
 // The ceiling is the shared `STATS_LIST_MAX_LIMIT` (`@orb/contracts/stats` — the transport `.max()`
@@ -108,6 +116,7 @@ export async function readCharacter(db: Db, ownerId: UserId, characterId: Charac
       costUsd: c.costUsd,
       costSamples: c.costSamples,
       notionalCostSamples: c.notionalCostSamples,
+      estimatedCostUsd: c.estimatedCostUsd,
       cacheReadTokens: 0,
       cacheWriteTokens: 0,
       forkedChats: c.forkedChats,
@@ -192,15 +201,22 @@ export async function readTimeseries(db: Db, ownerId: UserId, opts: TimeseriesOp
     .from(dailyStats)
     .where(and(...where))
     .orderBy(dailyStats.bucketStart);
-  return rows.map((r) => ({
-    bucketStart: r.bucketStart,
-    chatsCreated: r.chatsCreated,
-    userTurns: r.userTurns,
-    assistantTurns: r.assistantTurns,
-    tokensOut: recordedTokens(r.tokensOut, r.tokensOutMeasuredSamples, r.tokensOutEstimatedSamples),
-    tokensOutProvenance: aggregateTokenProvenance(r.tokensOutMeasuredSamples, r.tokensOutEstimatedSamples),
-    messageDatesApprox: r.messageDatesApprox,
-  }));
+  return rows.map((r): ActivityBucket => {
+    const costUsd = recordedCost(r.costUsd, r.costSamples, r.notionalCostSamples);
+    return {
+      bucketStart: r.bucketStart,
+      chatsCreated: r.chatsCreated,
+      userTurns: r.userTurns,
+      assistantTurns: r.assistantTurns,
+      tokensIn: recordedTokens(r.tokensIn, r.tokensInMeasuredSamples, r.tokensInEstimatedSamples),
+      tokensInProvenance: aggregateTokenProvenance(r.tokensInMeasuredSamples, r.tokensInEstimatedSamples),
+      tokensOut: recordedTokens(r.tokensOut, r.tokensOutMeasuredSamples, r.tokensOutEstimatedSamples),
+      tokensOutProvenance: aggregateTokenProvenance(r.tokensOutMeasuredSamples, r.tokensOutEstimatedSamples),
+      costUsd,
+      estimatedCostUsd: recordedEstimatedCost(costUsd, r.estimatedCostUsd),
+      messageDatesApprox: r.messageDatesApprox,
+    };
+  });
 }
 
 export async function readByModel(db: Db, ownerId: UserId, opts: { limit?: number | undefined } = {}): Promise<ModelStatRow[]> {
@@ -235,18 +251,22 @@ export async function readByModel(db: Db, ownerId: UserId, opts: { limit?: numbe
   return rows.map((r): ModelStatRow => {
     const key = modelLatencyKey(r.model, r.provider);
     const latency = latencies.get(key) ?? noLatency;
+    const costUsd = recordedCost(r.costUsd, r.costSamples, r.notionalCostSamples);
     return {
       model: r.model,
       provider: r.provider,
       generations: r.generations,
       charactersUsedWith: reach[key] ?? 0,
+      tokensIn: recordedTokens(r.tokensIn, r.tokensInMeasuredSamples, r.tokensInEstimatedSamples),
+      tokensInProvenance: aggregateTokenProvenance(r.tokensInMeasuredSamples, r.tokensInEstimatedSamples),
       tokensOut: recordedTokens(r.tokensOut, r.tokensOutMeasuredSamples, r.tokensOutEstimatedSamples),
       tokensOutProvenance: aggregateTokenProvenance(r.tokensOutMeasuredSamples, r.tokensOutEstimatedSamples),
       totalGenTimeMs: r.genTimeMs,
       avgTtftMs: latency.avgTtftMs,
       p90TtftMs: latency.p90TtftMs,
       throughputTps: r.genTimeMs > 0 && r.tokensOutMeasuredSamples + r.tokensOutEstimatedSamples > 0 ? throughputTps(r.tokensOut, r.genTimeMs) : null,
-      costUsd: recordedCost(r.costUsd, r.costSamples, r.notionalCostSamples),
+      costUsd,
+      estimatedCostUsd: recordedEstimatedCost(costUsd, r.estimatedCostUsd),
     };
   });
 }
@@ -341,6 +361,7 @@ export async function readWrapped(db: Db, ownerId: UserId): Promise<WrappedSumma
     swipes: o.swipes,
     genTimeMs: o.totalGenTimeMs,
     costUsd: o.costUsd,
+    estimatedCostUsd: o.estimatedCostUsd,
     avgSwipeDepth: o.avgSwipeDepth,
     swipeRate: o.swipeRate,
     forkedChats: o.forkedChats,

@@ -1,5 +1,5 @@
 import type { EmbeddingTask } from "@orb/contracts/embeddings";
-import type { FactsReach, ProviderId, Task } from "@orb/contracts/inference";
+import type { FactsReach, ProviderId, Task, TokenPricing } from "@orb/contracts/inference";
 import { declaredCapabilitySchema, TASKS, taskDef } from "@orb/contracts/inference";
 import { CLAUDE_OAUTH_TOKEN_ENV } from "@orb/contracts/preset";
 import type { DbClient } from "@orb/db";
@@ -336,6 +336,8 @@ export async function fundingConnection<T extends Task>(args: {
   readonly model?: string;
   readonly baseUrl?: string | null;
   readonly reach: FactsReach;
+  /** The connection's declared price, so a call without a reported charge is estimated from it. */
+  readonly pricing?: TokenPricing;
 }): Promise<Resolved<T>> {
   const { task } = args;
   const declared = declaredCapabilitySchema.parse({
@@ -343,7 +345,7 @@ export async function fundingConnection<T extends Task>(args: {
     generation: { tools: { parallel: false }, output: { structured: ["schema"], modalities: ["text", "image"] } },
     embedding: { dims: 3, input: ["text", "image"] },
     rerank: { maxInputTokens: 1024 },
-    features: { detectServer: false, rerankPath: "/rerank", images: "images-api" },
+    features: { detectServer: false, rerankPath: "/rerank", images: "images-api", ...(args.pricing === undefined ? {} : { pricing: args.pricing }) },
   });
   const row = await args.ownerCaller.connection.create({
     providerId: args.providerId ?? TEST_PROVIDER_ID,

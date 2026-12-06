@@ -1,4 +1,4 @@
-// verbs: probe · accountCredits · generationCost · verifyAuth · inspectEndpoint — each against ONE of the
+// verbs: probe · accountCredits · verifyAuth · inspectEndpoint — each against ONE of the
 // caller's rows, resolved through the runtime (the credential rides inside `Resolved`, never through this
 // domain) and dispatched on the row's WIRE by the runtime's diagnostics. `probe` is the two-domain probe:
 // the runtime DIALS, the credentials domain RECORDS (revoke / strike / clear / throttle) — a keyless row's
@@ -8,7 +8,7 @@ import type { CredentialHealth } from "@orb/contracts/credentials";
 import { credentialExecutionEvidenceOf } from "@orb/contracts/credentials";
 import type { Principal } from "@orb/contracts/identity";
 import { DIAGNOSTIC_TASK_BY_KIND } from "@orb/contracts/inference";
-import type { AccountCredits, EndpointInspection, GenerationCost, VerifyAuthResult } from "@orb/contracts/providers";
+import type { AccountCredits, EndpointInspection, VerifyAuthResult } from "@orb/contracts/providers";
 import type { Resolved } from "@orb/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { isPrivateOrLoopback } from "#infra/network";
@@ -62,15 +62,6 @@ function createAccountCredits(ctx: ConnectionContext): ConnectionService["accoun
     });
 }
 
-function createGenerationCost(ctx: ConnectionContext): ConnectionService["generationCost"] {
-  return async (params): Promise<GenerationCost> =>
-    ctx.runtime.diagnostics.generationCost({
-      connection: await resolveRow(ctx, params.principal, params.connectionId, params.signal),
-      generationId: params.generationId,
-      signal: params.signal,
-    });
-}
-
 function createVerifyAuth(ctx: ConnectionContext): ConnectionService["verifyAuth"] {
   return async (params): Promise<VerifyAuthResult> =>
     ctx.runtime.diagnostics.verifyAuth({
@@ -96,14 +87,13 @@ function createInspectEndpoint(ctx: ConnectionContext): ConnectionService["inspe
 }
 
 /** The slice of `ConnectionService` this grouped file owns. */
-type DiagnosticVerbs = Pick<ConnectionService, "probe" | "accountCredits" | "generationCost" | "verifyAuth" | "inspectEndpoint">;
+type DiagnosticVerbs = Pick<ConnectionService, "probe" | "accountCredits" | "verifyAuth" | "inspectEndpoint">;
 
 /** The diagnostics verb bundle (one factory named for the file). */
 export function createDiagnostics(ctx: ConnectionContext): DiagnosticVerbs {
   return {
     probe: createProbe(ctx),
     accountCredits: createAccountCredits(ctx),
-    generationCost: createGenerationCost(ctx),
     verifyAuth: createVerifyAuth(ctx),
     inspectEndpoint: createInspectEndpoint(ctx),
   };

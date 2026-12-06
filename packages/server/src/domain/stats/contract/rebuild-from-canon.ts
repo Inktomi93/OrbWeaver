@@ -29,6 +29,7 @@ export interface CharAccum extends TokenSampleAccum {
   costUsd: number;
   costSamples: number;
   notionalCostSamples: number;
+  estimatedCostUsd: number;
   activeIdxSum: number;
   variantMessages: number;
   contentChars: number;
@@ -45,6 +46,7 @@ export interface ModelAccum extends TokenSampleAccum {
   costUsd: number;
   costSamples: number;
   notionalCostSamples: number;
+  estimatedCostUsd: number;
   cacheReadTokens: number;
   cacheWriteTokens: number;
 }
@@ -61,6 +63,7 @@ export interface BucketAccum extends TokenSampleAccum {
   costUsd: number;
   costSamples: number;
   notionalCostSamples: number;
+  estimatedCostUsd: number;
   approx: boolean;
 }
 export interface OwnerAccum extends TokenSampleAccum {
@@ -80,6 +83,7 @@ export interface OwnerAccum extends TokenSampleAccum {
   costUsd: number;
   costSamples: number;
   notionalCostSamples: number;
+  estimatedCostUsd: number;
   activeIdxSum: number;
   variantMessages: number;
   contentChars: number;
@@ -139,6 +143,8 @@ export interface CanonMessage {
   reasoning: string | null;
   reasoningDur: number | null;
   cost: number | null;
+  /** `null` when the slot has no selected variant row (the LEFT JOIN). */
+  costProvenance: TokenProvenance | null;
   cacheR: number | null;
   cacheW: number | null;
   ctx: number | null;

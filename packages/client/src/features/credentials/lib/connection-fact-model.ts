@@ -27,10 +27,9 @@
 import type { DeclaredCapability, EndpointFeatures, ProviderId } from "@orb/contracts/inference";
 import { foldFeatures } from "@orb/contracts/inference";
 import { isPrimitive } from "@orb/kit/guards";
-import type { KeyChain } from "@orb/kit/objects";
 import { valueAt, withoutValueAt, withValueAt } from "@orb/kit/objects";
 import { parseCount } from "@orb/kit/strings";
-import type { BooleanLabels, DeclaredKeys, FactLeaf, FactRow, QuirkLeaf } from "#lib";
+import type { BooleanLabels, DeclaredKeys, FactLeaf, FactRow, FeatureKeys, QuirkLeaf } from "#lib";
 import { ENDPOINT_FEATURE_LEAVES_BY_FIELD, factRowId, PRICE_TIER_THRESHOLD_KEYS, quirkGroupOf } from "#lib";
 import { pricingSiblings } from "./connection-pricing.ts";
 import { FACT_COUNT_INVALID, FACT_NUMBER_INVALID, FACT_POSITIVE_INVALID, FACT_WHOLE_INVALID, factMaximumLabel, factMinimumLabel } from "./credentials-names.ts";
@@ -231,7 +230,7 @@ function overrideSource(providerLabel: string, fromProvider: boolean, replaced: 
 // ── "Endpoint quirks" (= `features`) ───────────────────────────────────────────────────────────────────
 
 /** A quirk leaf's keys from the `declared` block's root, where its override is written. */
-function featureKeysOf(keys: KeyChain<EndpointFeatures>): DeclaredKeys {
+function featureKeysOf(keys: FeatureKeys): DeclaredKeys {
   return ["features", ...keys];
 }
 

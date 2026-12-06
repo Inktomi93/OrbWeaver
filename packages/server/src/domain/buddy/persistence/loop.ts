@@ -4,7 +4,7 @@
 // entries go with its branch through the foreign-key cascade, and with its owner through the purge.
 
 import { BUDDY_ASK_TOOL } from "@orb/contracts/buddy";
-import { chatReasoningPartSchema, toolCallIdSchema } from "@orb/contracts/chat";
+import { chatReasoningPartSchema, tokenProvenanceSchema, toolCallIdSchema } from "@orb/contracts/chat";
 import type { BuddyDb } from "@orb/db";
 import { buddyLoopEntries } from "@orb/db/buddy-schema";
 import type { BuddyBranchId, UserId } from "@orb/kit/ids";
@@ -16,7 +16,13 @@ import { z } from "zod";
 import type { BuddyLoopEntry, BuddyLoopEntryWrite } from "../contract/loop.ts";
 import type { WorkspaceOwner } from "./workspace.ts";
 
-const usageSchema = z.strictObject({ tokensIn: z.number().nullable(), tokensOut: z.number().nullable(), costUsd: z.number().nullable() });
+// A row written before cost provenance was recorded reads as `unrecorded`.
+const usageSchema = z.strictObject({
+  tokensIn: z.number().nullable(),
+  tokensOut: z.number().nullable(),
+  costUsd: z.number().nullable(),
+  costProvenance: tokenProvenanceSchema.default("unrecorded"),
+});
 
 // Strip mode: a row a later build wrote with an extra field still reads.
 const bodySchema = z.discriminatedUnion("kind", [

@@ -388,6 +388,10 @@ export function createGenerationObservationSession(
         throw new GenerationObservationPersistenceError("The completed generation could not be retained.", { cause });
       }
     },
+    // A source gone before the abort settled has no spend to hold, and the abort it settles is already the outcome.
+    onCutCall: async (fact): Promise<void> => {
+      await appendGenerationObservation(ctx, parent, { ...fact, ordinal: ordinal++ });
+    },
     load: () => loadGenerationObservations(ctx, parent),
     transferStatements: (facts, predicate) => generationObservationTransferStatements(ctx, parent, facts, predicate),
     commit: async (statements, facts, predicate): Promise<void> => {

@@ -154,9 +154,9 @@ export async function runSideGen(req: SummarizeRequest | StructuredRequest, deps
         }
       }
       const text = sideGenReplyOf(result, connection.model);
-      const { tokensIn, tokensOut, costUsd } = result.usage;
+      const { tokensIn, tokensOut, costUsd, costProvenance } = result.usage;
       log.summarizeItem({ ...base, index, durationMs: deps.now() - startedAt, ok: true, tokensIn, tokensOut, finishReason: result.stopReason });
-      return { text, usage: { tokensIn, tokensOut, costUsd } };
+      return { text, usage: { tokensIn, tokensOut, costUsd, costProvenance } };
     } catch (err) {
       const failure = sideGenFailureOf(err, label, index);
       log.summarizeItem({

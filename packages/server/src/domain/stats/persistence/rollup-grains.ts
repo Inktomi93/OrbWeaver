@@ -33,6 +33,7 @@ export const OWNER_GRAIN: Readonly<Record<Exclude<Additive<OwnerAccum>, "lastAct
   costUsd: "keep",
   costSamples: "keep",
   notionalCostSamples: "keep",
+  estimatedCostUsd: "keep",
   activeIdxSum: "retire",
   variantMessages: "retire",
   contentChars: "retire",
@@ -57,6 +58,7 @@ export const BUCKET_GRAIN: Readonly<Record<Additive<BucketAccum>, Disposition>> 
   costUsd: "keep",
   costSamples: "keep",
   notionalCostSamples: "keep",
+  estimatedCostUsd: "keep",
 };
 
 export const MODEL_GRAIN: Readonly<Record<Additive<ModelAccum>, Disposition>> = {
@@ -74,6 +76,7 @@ export const MODEL_GRAIN: Readonly<Record<Additive<ModelAccum>, Disposition>> = 
   costUsd: "keep",
   costSamples: "keep",
   notionalCostSamples: "keep",
+  estimatedCostUsd: "keep",
   cacheReadTokens: "retire",
   cacheWriteTokens: "retire",
 };
@@ -100,6 +103,7 @@ export const CHARACTER_GRAIN: Readonly<Record<Exclude<Additive<CharAccum>, "last
   costUsd: "retire",
   costSamples: "retire",
   notionalCostSamples: "retire",
+  estimatedCostUsd: "retire",
   activeIdxSum: "retire",
   variantMessages: "retire",
   contentChars: "retire",

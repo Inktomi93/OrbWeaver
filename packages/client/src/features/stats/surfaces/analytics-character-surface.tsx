@@ -7,7 +7,6 @@
 // why Analytics' twin surfaces each carry their own inset rather than a shared one at `analytics-content.tsx`.
 
 import type { CharacterId } from "@orb/kit/ids";
-import { formatUsd } from "@orb/kit/strings";
 import { Button } from "@orb/ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@orb/ui/collapsible";
 import { EmptyState } from "@orb/ui/empty-state";
@@ -29,6 +28,7 @@ import { ANALYTICS_ACTIVITY_HEADING } from "../lib/analytics-names.ts";
 import {
   formatAccountingLabel,
   formatCompact,
+  formatCost,
   formatCostLabel,
   formatCount,
   formatDurationMs,
@@ -163,7 +163,7 @@ function CharacterBody({ characterId, onBack }: { readonly characterId: Characte
               label={formatAccountingLabel("Tokens out", stats.tokensOut, stats.tokensOutProvenance)}
               value={formatCount(stats.tokensOut, stats.tokensOutProvenance)}
             />
-            <StatFigure label={formatCostLabel(stats.costUsd)} value={formatUsd(stats.costUsd)} />
+            <StatFigure label={formatCostLabel(stats.costUsd, stats.estimatedCostUsd)} value={formatCost(stats.costUsd, stats.estimatedCostUsd)} />
             {/* Per-character cache accounting does not exist: `character_stats` carries no cache columns
                 at all (the rollup is owner+model grain), so this tile printed a hard-coded 0%. It now
                 reads the em dash the absence has always deserved. */}

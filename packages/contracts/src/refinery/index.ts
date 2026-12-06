@@ -711,10 +711,10 @@ export const refineryRunViewSchema = z.union([
   analyzeFixedRun.strict().extend({ payloadConfig: refineryAnalyzeFixedConfigSchema.strict(), payload: refineryAnalyzePayloadViewSchema }),
   analyzeCustomRun.strict().extend({ payloadConfig: refineryCustomRunConfigViewSchema }),
 ]) satisfies z.ZodType<RefineryRun>;
-export const iterateResultSchema = z.strictObject({
+export const iterateResultSchema: z.ZodType<IterateResult> = z.strictObject({
   rewrite: refineryRunViewSchema,
   analyze: refineryRunViewSchema,
-}) satisfies z.ZodType<IterateResult>;
+});
 const stagePreflightSchema = z.strictObject({
   stage: refineryStageSchema,
   maxOutputTokens: z.number().nullable(),

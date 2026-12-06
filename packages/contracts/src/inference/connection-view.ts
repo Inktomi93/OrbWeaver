@@ -5,20 +5,22 @@ import { connectionBindingSchema, userConnectionSchema } from "./connection.ts";
 import { resolvedConnectionViewSchema, unavailableCauseSchema } from "./resolved.ts";
 import { routableTaskSchema, taskSchema } from "./tasks.ts";
 
-export const connectionViewSchema = userConnectionSchema.extend({ providerLabel: z.string(), tasks: z.array(taskSchema).readonly() }).strict();
-export type ConnectionView = z.output<typeof connectionViewSchema>;
+const connectionViewObjectSchema = userConnectionSchema.extend({ providerLabel: z.string(), tasks: z.array(taskSchema).readonly() }).strict();
+export interface ConnectionView extends z.output<typeof connectionViewObjectSchema> {}
+export const connectionViewSchema: z.ZodType<ConnectionView> = connectionViewObjectSchema;
 
 /**
  * One Model-roles row: the actor's binding for a task AND what a turn resolves to against the persisted read.
  * One view per routable task, bound or not; `unavailableCause` is the closed cause union the pane turns into a sentence.
  */
-export const bindingViewSchema = z.strictObject({
+const bindingViewObjectSchema = z.strictObject({
   task: routableTaskSchema,
   binding: connectionBindingSchema.nullable(),
   resolved: resolvedConnectionViewSchema.nullable(),
   unavailableCause: unavailableCauseSchema.nullable(),
 });
-export type BindingView = z.output<typeof bindingViewSchema>;
+export interface BindingView extends z.output<typeof bindingViewObjectSchema> {}
+export const bindingViewSchema: z.ZodType<BindingView> = bindingViewObjectSchema;
 
 /** The actor a binding belongs to, from the caller's side; absent means the caller's own `user` bindings. */
 export const bindingActorSchema = z.discriminatedUnion("kind", [

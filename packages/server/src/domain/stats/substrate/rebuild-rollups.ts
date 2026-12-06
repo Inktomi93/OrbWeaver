@@ -3,7 +3,7 @@
 
 import { legacyNotionalCostSamples, parseVariantMetadata } from "@orb/contracts/chat";
 import type { GenerationUsageLeg } from "@orb/contracts/inference";
-import { generationUsageLegSchema, modelIdSchema, providerIdSchema } from "@orb/contracts/inference";
+import { modelIdSchema, providerIdSchema, storedGenerationUsageLegSchema } from "@orb/contracts/inference";
 import type { RetiredSpend, SpendDeltaField, StatsDelta } from "@orb/contracts/stats";
 import { SPEND_DELTA_FIELDS, variantUsageLegDelta } from "@orb/contracts/stats";
 import type { characterStats, dailyStats, modelStats, ownerStats } from "@orb/db";
@@ -54,6 +54,7 @@ const freshChar = (): CharAccum => ({
   costUsd: 0,
   costSamples: 0,
   notionalCostSamples: 0,
+  estimatedCostUsd: 0,
   activeIdxSum: 0,
   variantMessages: 0,
   contentChars: 0,
@@ -74,6 +75,7 @@ const freshModel = (): ModelAccum => ({
   costUsd: 0,
   costSamples: 0,
   notionalCostSamples: 0,
+  estimatedCostUsd: 0,
   cacheReadTokens: 0,
   cacheWriteTokens: 0,
 });
@@ -94,6 +96,7 @@ const freshBucket = (): BucketAccum => ({
   costUsd: 0,
   costSamples: 0,
   notionalCostSamples: 0,
+  estimatedCostUsd: 0,
   approx: false,
 });
 const freshOwner = (): OwnerAccum => ({
@@ -117,6 +120,7 @@ const freshOwner = (): OwnerAccum => ({
   costUsd: 0,
   costSamples: 0,
   notionalCostSamples: 0,
+  estimatedCostUsd: 0,
   activeIdxSum: 0,
   variantMessages: 0,
   contentChars: 0,
@@ -193,9 +197,10 @@ function modelIdentity(model: string | null, provider: string | null): Omit<Mode
   };
 }
 
-/** SQLite returns serialized JSON only for the array arm selected by both scans. */
+/** SQLite returns serialized JSON only for the array arm selected by both scans. The stored schema reads a leg written
+ *  before an unrecorded cost carried its reason, so one old leg never drops the variant's others. */
 function usageLegsOf(raw: string | null): readonly GenerationUsageLeg[] {
-  return raw === null ? [] : (generationUsageLegSchema.array().safeParse(JSON.parse(raw)).data ?? []);
+  return raw === null ? [] : (storedGenerationUsageLegSchema.array().safeParse(JSON.parse(raw)).data ?? []);
 }
 
 /** The ordered retained usage legs credit the same grains as their live accounting deltas. */
@@ -215,17 +220,24 @@ function foldVariantLegs(
     });
     foldSpend(delta, a);
     if (cid !== null) {
-      const character = a.charMap.getOrInsertComputed(cid, freshChar);
-      character.tokensIn += delta.tokensIn ?? 0;
-      character.tokensOut += delta.tokensOut ?? 0;
-      character.tokensInMeasuredSamples += delta.tokensInMeasuredSamples ?? 0;
-      character.tokensOutMeasuredSamples += delta.tokensOutMeasuredSamples ?? 0;
-      character.costUsd += delta.costUsd ?? 0;
-      character.costSamples += delta.costSamples ?? 0;
-      character.notionalCostSamples += delta.notionalCostSamples ?? 0;
-      character.lastMsgAt = Math.max(character.lastMsgAt, delta.lastAt ?? 0);
+      foldLegCharacter(a.charMap.getOrInsertComputed(cid, freshChar), delta);
     }
   }
+}
+
+/** The character grain of one retained leg, the columns its live delta writes to character_stats. */
+function foldLegCharacter(character: CharAccum, delta: StatsDelta): void {
+  character.tokensIn += delta.tokensIn ?? 0;
+  character.tokensOut += delta.tokensOut ?? 0;
+  character.tokensInMeasuredSamples += delta.tokensInMeasuredSamples ?? 0;
+  character.tokensOutMeasuredSamples += delta.tokensOutMeasuredSamples ?? 0;
+  character.tokensInEstimatedSamples += delta.tokensInEstimatedSamples ?? 0;
+  character.tokensOutEstimatedSamples += delta.tokensOutEstimatedSamples ?? 0;
+  character.costUsd += delta.costUsd ?? 0;
+  character.costSamples += delta.costSamples ?? 0;
+  character.notionalCostSamples += delta.notionalCostSamples ?? 0;
+  character.estimatedCostUsd += delta.estimatedCostUsd ?? 0;
+  character.lastMsgAt = Math.max(character.lastMsgAt, delta.lastAt ?? 0);
 }
 
 /** Owner-grain economics from a message's SELECTED variant (tokens/cost/cache/ctx/chars/gen/reasoning). */
@@ -237,6 +249,7 @@ function foldOwnerMessage(owner: OwnerAccum, bucket: BucketAccum, r: CanonMessag
   foldTokenSamples(owner, r);
   owner.costUsd += r.cost ?? 0;
   owner.costSamples += Number(r.cost !== null);
+  owner.estimatedCostUsd += estimatedCostOf(r);
   owner.cacheReadTokens += r.cacheR ?? 0;
   owner.cacheWriteTokens += r.cacheW ?? 0;
   owner.reasoningMs += reasoningMsOf(r);
@@ -251,12 +264,18 @@ function foldOwnerMessage(owner: OwnerAccum, bucket: BucketAccum, r: CanonMessag
   foldTokenSamples(bucket, r);
   bucket.costUsd += r.cost ?? 0;
   bucket.costSamples += Number(r.cost !== null);
+  bucket.estimatedCostUsd += estimatedCostOf(r);
   const gen = genDurationMs(r);
   if (gen !== null) {
     owner.genTimeMs += gen;
     owner.genSamples++;
     bucket.genTimeMs += gen;
   }
+}
+
+/** The selected variant's cost when a route's price produced it, else nothing. */
+function estimatedCostOf(r: Pick<CanonMessage, "cost" | "costProvenance">): number {
+  return r.costProvenance === "estimated" ? (r.cost ?? 0) : 0;
 }
 
 /** Turn/word counts split on role (ST is_user binary: userWords vs non-user assistant+system words). */
@@ -280,6 +299,7 @@ function foldMessageChar(charMap: Map<string, CharAccum>, r: CanonMessage, cid: 
   foldTokenSamples(c, r);
   c.costUsd += r.cost ?? 0;
   c.costSamples += r.cost === null ? 0 : 1;
+  c.estimatedCostUsd += estimatedCostOf(r);
   c.reasoningMs += reasoningMsOf(r);
   const gen = genDurationMs(r);
   if (gen !== null) {
@@ -331,6 +351,7 @@ function foldMessage(r: CanonMessage, a: Accums): void {
     entry.acc.costUsd += r.cost ?? 0;
     entry.acc.costSamples += r.cost === null ? 0 : 1;
     entry.acc.notionalCostSamples += notionalSamples;
+    entry.acc.estimatedCostUsd += estimatedCostOf(r);
     entry.acc.cacheReadTokens += r.cacheR ?? 0;
     entry.acc.cacheWriteTokens += r.cacheW ?? 0;
   }
@@ -412,6 +433,11 @@ const SPEND_FOLD: Readonly<Record<SpendDeltaField, (g: SpendGrains, v: number) =
   modelCostUsd: (g, v) => addToModel(g.model, "costUsd", v),
   modelCostSamples: (g, v) => addToModel(g.model, "costSamples", v),
   modelNotionalCostSamples: (g, v) => addToModel(g.model, "notionalCostSamples", v),
+  modelEstimatedCostUsd: (g, v) => addToModel(g.model, "estimatedCostUsd", v),
+  estimatedCostUsd: (g, v) => {
+    g.owner.estimatedCostUsd += v;
+    g.bucket.estimatedCostUsd += v;
+  },
   notionalCostSamples: (g, v) => {
     g.owner.notionalCostSamples += v;
     g.bucket.notionalCostSamples += v;
@@ -422,19 +448,29 @@ const SPEND_FOLD: Readonly<Record<SpendDeltaField, (g: SpendGrains, v: number) =
   tokensInMeasuredSamples: (g, v) => {
     g.owner.tokensInMeasuredSamples += v;
   },
+  tokensInEstimatedSamples: (g, v) => {
+    g.owner.tokensInEstimatedSamples += v;
+  },
   dailyTokensIn: (g, v) => {
     g.bucket.tokensIn += v;
   },
   dailyTokensInMeasuredSamples: (g, v) => {
     g.bucket.tokensInMeasuredSamples += v;
   },
+  dailyTokensInEstimatedSamples: (g, v) => {
+    g.bucket.tokensInEstimatedSamples += v;
+  },
   modelTokensIn: (g, v) => addToModel(g.model, "tokensIn", v),
   modelTokensInMeasuredSamples: (g, v) => addToModel(g.model, "tokensInMeasuredSamples", v),
+  modelTokensInEstimatedSamples: (g, v) => addToModel(g.model, "tokensInEstimatedSamples", v),
   tokensOut: (g, v) => {
     g.owner.tokensOut += v;
   },
   tokensOutMeasuredSamples: (g, v) => {
     g.owner.tokensOutMeasuredSamples += v;
+  },
+  tokensOutEstimatedSamples: (g, v) => {
+    g.owner.tokensOutEstimatedSamples += v;
   },
   dailyTokensOut: (g, v) => {
     g.bucket.tokensOut += v;
@@ -442,8 +478,12 @@ const SPEND_FOLD: Readonly<Record<SpendDeltaField, (g: SpendGrains, v: number) =
   dailyTokensOutMeasuredSamples: (g, v) => {
     g.bucket.tokensOutMeasuredSamples += v;
   },
+  dailyTokensOutEstimatedSamples: (g, v) => {
+    g.bucket.tokensOutEstimatedSamples += v;
+  },
   modelTokensOut: (g, v) => addToModel(g.model, "tokensOut", v),
   modelTokensOutMeasuredSamples: (g, v) => addToModel(g.model, "tokensOutMeasuredSamples", v),
+  modelTokensOutEstimatedSamples: (g, v) => addToModel(g.model, "tokensOutEstimatedSamples", v),
   cacheReadTokens: (g, v) => {
     g.owner.cacheReadTokens += v;
   },
@@ -524,6 +564,7 @@ function buildCharRows(charMap: Map<string, CharAccum>, meta: ChatMeta, now: num
       costUsd: c.costUsd,
       costSamples: c.costSamples,
       notionalCostSamples: c.notionalCostSamples,
+      estimatedCostUsd: c.estimatedCostUsd,
       genTimeMs: c.genTimeMs,
       genSamples: c.genSamples,
       reasoningGenerations: c.reasoningGenerations,
@@ -561,6 +602,7 @@ function buildOwnerRow(ownerId: UserId, owner: OwnerAccum, meta: ChatMeta, now: 
     costUsd: owner.costUsd,
     costSamples: owner.costSamples,
     notionalCostSamples: owner.notionalCostSamples,
+    estimatedCostUsd: owner.estimatedCostUsd,
     genTimeMs: owner.genTimeMs,
     genSamples: owner.genSamples,
     reasoningGenerations: owner.reasoningGenerations,
@@ -608,6 +650,7 @@ export function buildBucketRows(
       costUsd: d.costUsd,
       costSamples: d.costSamples,
       notionalCostSamples: d.notionalCostSamples,
+      estimatedCostUsd: d.estimatedCostUsd,
       genTimeMs: d.genTimeMs,
       messageDatesApprox: d.approx,
       computedAt: now,
@@ -636,6 +679,7 @@ function buildModelRows(ownerId: UserId, modelMap: Map<string, ModelEntry>, now:
     costUsd: acc.costUsd,
     costSamples: acc.costSamples,
     notionalCostSamples: acc.notionalCostSamples,
+    estimatedCostUsd: acc.estimatedCostUsd,
     cacheReadTokens: acc.cacheReadTokens,
     cacheWriteTokens: acc.cacheWriteTokens,
     computedAt: now,
@@ -690,7 +734,17 @@ export function retiredSpendOf(ownerId: UserId, r: CanonMessage): RetiredSpend[]
     return legs.flatMap((leg) =>
       leg.costUsd === null
         ? []
-        : [{ ownerId, costUsd: leg.costUsd, model: leg.model, provider: leg.provider, notional: leg.wire === "agent-sdk", now: leg.observedAt }],
+        : [
+            {
+              ownerId,
+              costUsd: leg.costUsd,
+              model: leg.model,
+              provider: leg.provider,
+              notional: leg.wire === "agent-sdk",
+              estimated: leg.costProvenance === "estimated",
+              now: leg.observedAt,
+            },
+          ],
     );
   }
   if (r.cost === null) {
@@ -705,6 +759,7 @@ export function retiredSpendOf(ownerId: UserId, r: CanonMessage): RetiredSpend[]
       model: identity?.model ?? null,
       provider: identity?.provider ?? null,
       notional: legacyNotionalCostSamples(r.cost, metadata) > 0,
+      estimated: r.costProvenance === "estimated",
       now: r.createdAt,
     },
   ];

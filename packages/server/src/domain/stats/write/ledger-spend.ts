@@ -20,6 +20,7 @@ export function recordLedgerSpend(batch: BatchStmt[], db: Db, spend: LedgerSpend
         ownerId: spend.ownerId,
         kind: spend.kind,
         costUsd: spend.costUsd,
+        estimated: spend.estimated,
         createdAt: spend.now,
       }),
     ),

@@ -7,6 +7,7 @@ import { z } from "zod";
 import { effortLevelSchema } from "./capability/generation.ts";
 import { modelKindSchema } from "./kinds.ts";
 import type { TokenPricing } from "./usage.ts";
+import { TOKENS_PER_MTOK } from "./usage.ts";
 
 // Strip mode: also reads stored rows; the wire parses a strict form (`strictTwin` or a `.strict()` view).
 const googleModelInfoSchema = z
@@ -79,8 +80,6 @@ export const modelCatalogEntrySchema = z
   })
   .strip();
 export type ModelCatalogEntry = z.infer<typeof modelCatalogEntrySchema>;
-
-export const TOKENS_PER_MTOK = 1_000_000;
 
 /** The route price a router's own catalog row states, per million tokens, steps included. Only a row that states both
  *  halves is priced: a blank price is unpriced, never free. */

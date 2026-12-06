@@ -5,6 +5,7 @@
 
 // Strip mode: these schemas also read upstream responses, which can carry keys this release does not declare; the wire parses a strict form (`strictTwin` or a `.strict()` view).
 import { z } from "zod";
+import { tokenProvenanceSchema } from "../chat/token-provenance.ts";
 import type { AgentSdkAuth } from "../inference/provider-schema.ts";
 import { ANTHROPIC_API_KEY_ENV } from "../preset/index.ts";
 
@@ -70,6 +71,8 @@ const summarizeResultItemSchema = z.strictObject({
     tokensOut: z.number().nullable(),
     /** Generation cost in USD. `null` for local families (no metered cost). */
     costUsd: z.number().nullable(),
+    /** `estimated` when a route's price produced `costUsd` because the provider reported none. */
+    costProvenance: tokenProvenanceSchema,
   }),
 });
 export type SummarizeResultItem = z.infer<typeof summarizeResultItemSchema>;
@@ -87,12 +90,6 @@ export const accountCreditsSchema = z.strictObject({
   used: z.number(),
 });
 export type AccountCredits = z.infer<typeof accountCreditsSchema>;
-
-/** The settled upstream cost of ONE generation. */
-export const generationCostSchema = z.strictObject({
-  totalCost: z.number(),
-});
-export type GenerationCost = z.infer<typeof generationCostSchema>;
 
 // Scrubbing credentials can remove part of the URL. A failure before the send has no URL.
 const inspectionDisplayText = z.string();

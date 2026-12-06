@@ -7,7 +7,7 @@ import { dirname, isAbsolute, join, sep } from "node:path";
 import process from "node:process";
 import type { AuthMode } from "@orb/contracts/identity";
 import { AUTH_MODE_KEY, AUTH_MODES, CSRF_HEADER, DEFAULT_USER_HANDLE_KEY, OWNER_HANDLES_KEY, viewerViewSchema } from "@orb/contracts/identity";
-import { connectionViewSchema } from "@orb/contracts/inference";
+import { userConnectionSchema } from "@orb/contracts/inference";
 import type {
   assets as assetTable,
   characters as characterTable,
@@ -122,8 +122,8 @@ export interface OpenSurfaceRoot extends AsyncDisposable {
 }
 
 export const surfaceGenerationSchema = z.strictObject({
-  connection: connectionViewSchema.pick({ id: true, model: true, label: true }),
-  structuredConnection: connectionViewSchema.pick({ id: true, model: true, label: true }),
+  connection: userConnectionSchema.pick({ id: true, model: true, label: true }).strict(),
+  structuredConnection: userConnectionSchema.pick({ id: true, model: true, label: true }).strict(),
   completionText: z.string().min(1),
   cancelCue: z.string().min(1),
   requestEvidencePath: z.string().refine(isAbsolute, "Scripted provider evidence must stay within its absolute private run owner"),

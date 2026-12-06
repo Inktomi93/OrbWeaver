@@ -3,7 +3,7 @@
 // a routing refusal the gate's failure band with a Retry, and Retry shows the sampling knobs. The model-free Context cluster
 // never waits on it; the Quality dial needs the descriptor to say it applies (D68), so it waits with the knobs.
 
-import { presetDetailSchema } from "@orb/contracts/preset";
+import { presetSummarySchema } from "@orb/contracts/preset";
 import { holdServed, routeTrpc, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
@@ -37,7 +37,7 @@ test("a held capability read shows the gate's skeleton, a routing refusal its ba
   }
   await using root = await createCorpusHarness();
   const caller = await root.internalCallerFor(root.ownerId);
-  const presetId = presetDetailSchema.shape.id.parse(library.reads.presetDetail.output.id);
+  const presetId = presetSummarySchema.shape.id.parse(library.reads.presetDetail.output.id);
   const hold = holdServed();
   let phase: "hold" | "refuse" | "serve" = "hold";
   await routeTrpc(page, {

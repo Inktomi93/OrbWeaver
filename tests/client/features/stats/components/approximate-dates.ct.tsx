@@ -9,8 +9,13 @@ import { expect, test } from "@orb/testkit/ct-corpus";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import type { Page } from "@playwright/test";
-import { ANALYTICS_BUSIEST_DAY_LEAD, APPROX_DATES_MARK, APPROX_DATES_NOTE } from "#client/features/stats/lib/analytics-copy.ts";
-import { ANALYTICS_RHYTHM_HEADING, ANALYTICS_TOKENS_PER_DAY_NAME, ANALYTICS_TURNS_PER_DAY_NAME } from "#client/features/stats/lib/analytics-names.ts";
+import { ANALYTICS_BUSIEST_DAY_LEAD, APPROX_DATE_MARK, APPROX_DATES_NOTE } from "#client/features/stats/lib/analytics-copy.ts";
+import {
+  ANALYTICS_INPUT_TOKENS_PER_DAY_NAME,
+  ANALYTICS_RHYTHM_HEADING,
+  ANALYTICS_TOKENS_PER_DAY_NAME,
+  ANALYTICS_TURNS_PER_DAY_NAME,
+} from "#client/features/stats/lib/analytics-names.ts";
 import type { ApproximateDatesStory } from "./_approximate-dates-stories.tsx";
 
 const STORY = "tests/client/features/stats/components/_approximate-dates-stories/ApproximateDatesStory";
@@ -30,7 +35,7 @@ const BUSIER = 2;
 
 test.use({ hasTouch: false, isMobile: false, viewport: { width: 1440, height: 900 } });
 
-const MARKED_DAY = new RegExp(`^${APPROX_DATES_MARK}`, "u");
+const MARKED_DAY = new RegExp(`${RegExp.escape(APPROX_DATE_MARK)}$`, "u");
 
 /** Serve the corpus timeline plus one busier later day, whose dates are approximate only when `approximate` says so. */
 async function routeTimeline(page: Page, root: ServerTestHarness, approximate: boolean): Promise<void> {
@@ -61,7 +66,7 @@ for (const approximate of [true, false]) {
     await using root = await createCorpusHarness(undefined, { startJobs: false });
     await routeTimeline(page, root, approximate);
     const component = await mount<typeof ApproximateDatesStory>(STORY, { view: "time" });
-    for (const chart of [ANALYTICS_TURNS_PER_DAY_NAME, ANALYTICS_TOKENS_PER_DAY_NAME]) {
+    for (const chart of [ANALYTICS_TURNS_PER_DAY_NAME, ANALYTICS_INPUT_TOKENS_PER_DAY_NAME, ANALYTICS_TOKENS_PER_DAY_NAME]) {
       const days = component.getByRole("table", { name: chart, exact: true }).getByRole("rowheader");
       // Both days are on the axis either way; only the later day's dates differ.
       await expect(days).toHaveCount(2);
@@ -76,9 +81,9 @@ for (const approximate of [true, false]) {
     const component = await mount<typeof ApproximateDatesStory>(STORY, { view: "overview" });
     await expect(component.getByRole("heading", { name: ANALYTICS_RHYTHM_HEADING, exact: true })).toBeVisible();
     await expect(component.getByText(APPROX_DATES_NOTE, { exact: true })).toHaveCount(approximate ? 1 : 0);
-    // The later day is the busiest, so its mark rides the sentence that names it.
-    await expect(component.getByText(new RegExp(`^${RegExp.escape(ANALYTICS_BUSIEST_DAY_LEAD)}`, "u"))).toContainText(
-      approximate ? `was ${APPROX_DATES_MARK}` : /was [A-Z]/u,
-    );
+    // The later day is the busiest, so its mark rides the sentence that names it, right after the day.
+    const busiest = component.getByText(new RegExp(`^${RegExp.escape(ANALYTICS_BUSIEST_DAY_LEAD)}`, "u"));
+    await expect(busiest).toContainText(/was [A-Z]/u);
+    await expect(busiest.filter({ hasText: `${APPROX_DATE_MARK}:` })).toHaveCount(approximate ? 1 : 0);
   });
 }

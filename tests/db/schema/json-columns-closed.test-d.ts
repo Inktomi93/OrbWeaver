@@ -19,14 +19,14 @@ import { expectTypeOf, test } from "vitest";
 import { z } from "zod";
 
 // How far below a column the walk descends before it gives up and calls the type open (fail closed).
-type Depth = [never, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+type Depth = [never, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
 // A binary column (an embedding vector) is bytes, not JSON, so its typed-array methods are not walked.
 type Closed = string | number | boolean | bigint | null | undefined | ArrayBufferView;
 // A zod brand's symbol key: a marker, never a stored field.
 type ZodBrandKey = keyof z.$brand;
 
 // `true` (or `boolean`, for a union with an open member) when an open type is reachable in `T`.
-type Open<T, D extends number = 12> = 0 extends 1 & T
+type Open<T, D extends number = 14> = 0 extends 1 & T
   ? true
   : unknown extends T
     ? true

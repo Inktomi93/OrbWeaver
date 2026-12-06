@@ -2,7 +2,6 @@
 // This file may not import the rows tier; the corpus publication reads rows through `factories/rows/` captures.
 
 import { createCharacterSchema } from "@orb/contracts/character";
-import { assemblyPreviewSchema } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
 import { modelIdSchema } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
@@ -23,7 +22,6 @@ type CorpusTurn = Awaited<ReturnType<ServerHarness["services"]["chat"]["send"]>>
 type RecallRecord = ReturnType<ServerHarness["app"]["recallRecorder"]["recent"]>[number];
 
 const RECALL_INTENT = { maxContextTokens: 2048, maxOutputTokens: 64 };
-const memoryRecallSchema = assemblyPreviewSchema.shape.trace.shape.memoryRecall.unwrap();
 
 export interface SeedRecallCorpusOptions {
   readonly chatConnectionId: UserConnectionId;
@@ -102,7 +100,7 @@ export async function seedRecallCorpus(root: ServerHarness, options: SeedRecallC
   const traces = root.app.recallRecorder
     .recent({ chatId })
     .filter((record) => !previous.has(record.seq))
-    .map((record) => memoryRecallSchema.parse(record.trace));
+    .map((record) => record.trace);
   if (!traces.some((trace) => trace.queryEmbedded && trace.poolSize > 0)) {
     throw new Error("synthetic recall corpus produced no fresh nonempty recall trace");
   }

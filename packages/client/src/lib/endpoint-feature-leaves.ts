@@ -40,7 +40,13 @@ import { MODEL_INFO_API_LABELS, samplerKnobWords } from "./provider-labels.ts";
 /** What a quirk's control can be: every control but `choice` and `set`, which no quirk uses. */
 type QuirkEdit = Exclude<FactLeaf<EndpointFeatures>["edit"], { readonly kind: "choice" | "set" }>;
 
+/** A chain into `features` short enough that, behind the `features` key, it is still a {@link DeclaredKeys} chain: the
+ *  price's dated steps reach deeper than any quirk row edits. */
+export type FeatureKeys = KeyChain<EndpointFeatures, readonly [unknown, unknown, unknown, unknown, unknown]>;
+
 export interface QuirkLeaf extends FactLeaf<EndpointFeatures> {
+  readonly keys: FeatureKeys;
+  readonly seeAlso?: { readonly keys: FeatureKeys; readonly why: string };
   readonly edit: QuirkEdit;
 }
 
@@ -84,7 +90,7 @@ const RATES = tokenPricingSchema.shape;
 const TIER_RATES = RATES.tiers.unwrap().element.shape;
 
 /** The leaf that opens the first prompt-length step; every other leaf of the step exists only once it is stated. */
-export const PRICE_TIER_THRESHOLD_KEYS = ["pricing", "tiers", 0, "minPromptTokens"] as const satisfies KeyChain<EndpointFeatures>;
+export const PRICE_TIER_THRESHOLD_KEYS = ["pricing", "tiers", 0, "minPromptTokens"] as const satisfies FeatureKeys;
 
 /** The one envelope the switch writes, named so a second envelope never becomes what it writes by tuple position. */
 const VLLM_XARGS_ENVELOPE: SamplerEnvelope = "vllm-xargs";

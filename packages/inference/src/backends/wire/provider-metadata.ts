@@ -194,6 +194,7 @@ export function agentSdkVariantMetadata(providerId: ProviderId, facts: AgentSdkT
     ...(has(facts.durationApiMs) ? { durationApiMs: facts.durationApiMs } : {}),
     ...(facts.numTurns > 0 ? { numTurns: facts.numTurns } : {}),
     ...(facts.outputCapReached ? { outputCapReached: true } : {}),
+    ...(has(facts.contextFill) ? { contextFill: facts.contextFill } : {}),
     ...(has(facts.sdkSessionId) ? { sdkSessionId: facts.sdkSessionId } : {}),
     ...(has(facts.servedModel) ? { servedModel: facts.servedModel } : {}),
   };

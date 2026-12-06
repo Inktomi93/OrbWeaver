@@ -1,6 +1,7 @@
 // domain/buddy/substrate/connection — the buddy role's connection for a model call, and the usage a call reports. The
 // workspace loop and the chat turn both run on it.
 
+import { combineTokenProvenance } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
 import type { BUDDY_TASK } from "@orb/contracts/inference";
 import type { ChatResult, Resolved } from "@orb/inference";
@@ -32,14 +33,19 @@ export async function loopConnection(ctx: Pick<BuddyContext, "resolveBuddyConnec
 }
 
 export function usageOf(result: ChatResult): BuddyStepUsage {
-  return { tokensIn: result.usage.tokensIn, tokensOut: result.usage.tokensOut, costUsd: result.usage.costUsd };
+  return { tokensIn: result.usage.tokensIn, tokensOut: result.usage.tokensOut, costUsd: result.usage.costUsd, costProvenance: result.usage.costProvenance };
 }
 
 /** Nothing spent yet: what a call reports before any attempt answered. */
-export const NO_USAGE: BuddyStepUsage = { tokensIn: null, tokensOut: null, costUsd: null };
+export const NO_USAGE: BuddyStepUsage = { tokensIn: null, tokensOut: null, costUsd: null, costProvenance: "unrecorded" };
 
 /** Two reports summed. A count neither reports stays unknown, rather than reading as zero. */
 export function addUsage(total: BuddyStepUsage, next: BuddyStepUsage): BuddyStepUsage {
   const sum = (a: number | null, b: number | null): number | null => (a === null && b === null ? null : (a ?? 0) + (b ?? 0));
-  return { tokensIn: sum(total.tokensIn, next.tokensIn), tokensOut: sum(total.tokensOut, next.tokensOut), costUsd: sum(total.costUsd, next.costUsd) };
+  return {
+    tokensIn: sum(total.tokensIn, next.tokensIn),
+    tokensOut: sum(total.tokensOut, next.tokensOut),
+    costUsd: sum(total.costUsd, next.costUsd),
+    costProvenance: combineTokenProvenance(total.costProvenance, next.costProvenance),
+  };
 }

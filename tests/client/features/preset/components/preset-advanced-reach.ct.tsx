@@ -2,7 +2,7 @@
 // The Params deck's open Advanced panel, on a Chat model that takes logit bias: the Word bias info button sits whole
 // inside the clipping panel, and the add row's controls never lie over each other.
 
-import { presetDetailSchema } from "@orb/contracts/preset";
+import { presetSummarySchema } from "@orb/contracts/preset";
 import type { LayoutBox } from "@orb/testkit/browser/spec";
 import { boxOf, setRootFontScale } from "@orb/testkit/browser/spec";
 import { channelName, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
@@ -80,7 +80,7 @@ test.describe("desktop", () => {
       }
       await using root = await createCorpusHarness();
       await routeTrpc(page, serveCorpusProcedures(await bindLogitBiasModel(root), PROCEDURES));
-      await mount<typeof PresetListLifetimeStory>(STORY, { presetId: presetDetailSchema.shape.id.parse(library.reads.presetDetail.output.id) });
+      await mount<typeof PresetListLifetimeStory>(STORY, { presetId: presetSummarySchema.shape.id.parse(library.reads.presetDetail.output.id) });
       const { group, panel } = await openWordBias(page, factor);
       const trigger = await boxOf(group.locator('[data-slot="hint-trigger"]'));
       const clip = await boxOf(panel);
@@ -107,7 +107,7 @@ test.describe("phone", () => {
       }
       await using root = await createCorpusHarness();
       await routeTrpc(page, serveCorpusProcedures(await bindLogitBiasModel(root), PROCEDURES));
-      await mount<typeof PresetListLifetimeStory>(STORY, { presetId: presetDetailSchema.shape.id.parse(library.reads.presetDetail.output.id) });
+      await mount<typeof PresetListLifetimeStory>(STORY, { presetId: presetSummarySchema.shape.id.parse(library.reads.presetDetail.output.id) });
       const { group } = await openWordBias(page, factor);
       // With no entries the group's first textbox is the word field, the number field's own input is its own slot and the last button is Add.
       const fence = await boxOf(group);

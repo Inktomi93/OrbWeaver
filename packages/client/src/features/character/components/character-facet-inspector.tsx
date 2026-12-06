@@ -21,7 +21,7 @@ import type { ReactElement } from "react";
 import { ContextTabBody, QueryBoundary } from "#components";
 import { QueryErrorState, SkeletonRows, useSuspenseQuery, useTRPC } from "#data";
 import type { AppFormInstance } from "#forms/editor";
-import { CHARACTER_FACET_LABELS, MESSAGE_ROLE_ITEMS } from "#lib";
+import { CHARACTER_FACET_LABELS, MESSAGE_ROLE_ITEMS, markEstimate } from "#lib";
 import { openConfigTo, useSelectedCharacterFacetId, useSelectedCharacterId } from "#state";
 import type { CHARACTER_CARD_FACET_IDS } from "../lib/character-card-facets.ts";
 import { facetById } from "../lib/character-card-facets.ts";
@@ -218,7 +218,7 @@ function DepthDetail({ form }: { readonly form: CardForm }): ReactElement {
               <Text ink="muted" voice="datum">
                 {value.length} characters
               </Text>
-              <Text voice="datumMono">~{estimateTokens(value)} tokens</Text>
+              <Text voice="datumMono">{markEstimate(`${estimateTokens(value)} tokens`, true)}</Text>
             </Row>
           )}
         </form.Subscribe>
@@ -269,7 +269,7 @@ function CountDetail({
             <Text ink="muted" voice="datum">
               {value.length} characters
             </Text>
-            {tokens ? <Text voice="datumMono">~{estimateTokens(value)} tokens</Text> : null}
+            {tokens ? <Text voice="datumMono">{markEstimate(`${estimateTokens(value)} tokens`, true)}</Text> : null}
           </Row>
         )}
       </form.Subscribe>

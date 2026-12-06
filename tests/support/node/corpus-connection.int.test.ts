@@ -76,7 +76,7 @@ test("native connection catalog, capability and account outputs retain real task
       malformed: result.catalogs.malformed,
     },
     diagnostics: result.diagnostics,
-    account: { credits: result.account.credits, catalog: result.account.catalog, cost: result.account.cost },
+    account: { credits: result.account.credits, catalog: result.account.catalog },
   };
   for (const key of [
     CORPUS_CONNECTION_KEY,
@@ -169,10 +169,7 @@ test("native connection catalog, capability and account outputs retain real task
     tokensIn: 5,
     tokensOut: 3,
   });
-  expect(result.physical.some((request) => request.url.endsWith(`/generation?id=${assistant.generationId}`))).toBe(true);
-  expect(result.account.cost).toEqual({ totalCost: 0.000_011 });
   expect(result.account.malformedCredits).toBeInstanceOf(Error);
-  expect(result.account.malformedCost).toBeInstanceOf(Error);
   expect(result.account.afterMalformed).toEqual(result.account.beforeMalformed);
   expect(result.refusals.after).toEqual(result.refusals.before);
   expect(result.refusals.requestsAfter).toBe(result.refusals.requestsBefore);
@@ -253,7 +250,6 @@ test("native connection corpus spends its recipes after legitimate memory and pe
   expect(result.account.catalog).toEqual(cold);
   expect(result.account.refresh).toEqual({ state: "complete", models: 3 });
   expect(result.account.turn.aborted).toBe(false);
-  expect(result.account.cost).toEqual({ totalCost: 0.000_011 });
   expect(result.capabilities.requestsAfterRepeated).toBe(result.capabilities.requestsAfterFirst);
   expect(result.catalogs.requestsAfterBuiltin).toBe(result.catalogs.requestsBeforeBuiltin);
   expect(result.refusals.requestsAfter).toBe(result.refusals.requestsBefore);
