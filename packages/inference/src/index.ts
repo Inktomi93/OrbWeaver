@@ -131,6 +131,7 @@ export {
 } from "./roles/chat-rounds.ts";
 export { unavailableRefusal } from "./roles/role-clients.ts";
 export { isStructuredTurnFailure, runStructuredTurn } from "./roles/structured-turn.ts";
+export { presetRouteOf } from "./route/index.ts";
 
 export async function createInferenceRuntime(deps: InferenceDeps): Promise<InferenceRuntime> {
   const registry = await createProviderRegistry(deps.providerStore);

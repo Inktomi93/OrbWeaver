@@ -8,11 +8,11 @@
 import type { IntentEffortLevel } from "@orb/contracts/preset";
 import { INTENT_EFFORT_LEVELS } from "@orb/contracts/preset";
 
-function isEffortLevel(value: string): value is IntentEffortLevel {
+function isIntentEffortLevel(value: string): value is IntentEffortLevel {
   return INTENT_EFFORT_LEVELS.includes(value);
 }
 
 /** A wire value → our effort word, or `null` when it is not a string in the tuple. */
 export function effortWordOf(value: unknown): IntentEffortLevel | null {
-  return typeof value === "string" && isEffortLevel(value) ? value : null;
+  return typeof value === "string" && isIntentEffortLevel(value) ? value : null;
 }

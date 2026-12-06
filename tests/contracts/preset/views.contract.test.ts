@@ -29,9 +29,13 @@ test("effective output keeps partial knobs and nullable mapping while refusing u
       axes: Object.fromEntries(COMPOSE_AXES.map((axis) => [axis, { status: "blocked" }])),
       controls: byCapabilityKnob(() => ({ status: "refused", code: "model-unstated" })),
     },
+    route: { provider: "deepseek", wire: "openai-compat", api: "chat-completions", path: "/beta", nativeChat: null, samplerEnvelope: null },
     outputCoversThinking: false,
   };
   expect(effectivePresetSchema.parse(effective)).toEqual(effective);
+  // The previewed route is part of the read: a readout that names none is refused.
+  const { route: _route, ...routeless } = effective;
+  expect(effectivePresetSchema.safeParse(routeless).success).toBe(false);
   // Every control has a verdict and every verdict a declared shape: a missing control or an unknown refusal is refused.
   const { temperature: _dropped, ...partialControls } = effective.carriage.controls;
   expect(effectivePresetSchema.safeParse({ ...effective, carriage: { ...effective.carriage, controls: partialControls } }).success).toBe(false);

@@ -359,8 +359,9 @@ type ChatTurnTask = "chat" | typeof BUDDY_TASK;
 
 export interface ChatRequestBase {
   readonly responseCache?: ResponseCacheControl | undefined;
-  /** Set only by the route selector, on a pinned turn whose route takes a fallback: the route `auto` would carry the
-   *  turn on with nothing given up. The turn still sends on its pin and names this route in a warning. */
+  /** Set only by the route selector, on a pinned turn whose route gives something up (a fallback or a dropped stated
+   *  value): the route `auto` would carry the turn on with nothing given up. The turn still sends on its pin and names
+   *  this route in a warning. */
   readonly routeOffer?: ChatApi | undefined;
   readonly onObservedResult?: GenerationObservationCallback | undefined;
   /** Told the route the turn is sent on, once the selector chooses it and before the call dials: a call cut short has

@@ -10,8 +10,9 @@
 //
 // This file imports neither `./index.ts` nor the `#inference` barrel, not even for a type: `../inference/warnings.ts`
 // reads the adjusted list derived from this table, and `./index.ts` reads `../inference/warnings.ts`, so either import
-// closes an import cycle. The registry is typed by its own keys and `./index.ts` checks them against `UserIntent`. The
-// axis tuple is read as a type only, so no runtime edge leaves this file but the capability reads.
+// closes an import cycle. The registry is typed by its own keys, and `./index.ts` checks them against `UserIntent` both
+// ways: an intent field with no entry fails `tsc` in `statedOnRoutes`, and so does an entry for a field the intent does
+// not have. The axis tuple is read as a type only, so no runtime edge leaves this file but the capability reads.
 
 import type { GenerationCapability, SamplerKnob } from "../inference/capability/generation.ts";
 import { SAMPLER_KNOBS } from "../inference/capability/generation.ts";

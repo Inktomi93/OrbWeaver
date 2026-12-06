@@ -21,7 +21,14 @@ import { MutedLine, Notice } from "#components";
 import { SkeletonRows } from "#data";
 import { AXIS_REFUSAL_WORDS, COMPOSE_AXIS_LABELS, CONNECTIONS_LIST_ADDRESS, DIALOG_VERBS } from "#lib";
 import type { EffectiveProfileRow } from "#src/features/preset/lib/effective-knobs.ts";
-import { honoredKnobLabels, knobLabel, MIROSTAT_SKIPPED_GLOSS, provenanceSuffix, resolvedForLabel } from "#src/features/preset/lib/effective-knobs.ts";
+import {
+  honoredKnobLabels,
+  knobLabel,
+  MIROSTAT_SKIPPED_GLOSS,
+  previewRouteLabel,
+  provenanceSuffix,
+  resolvedForLabel,
+} from "#src/features/preset/lib/effective-knobs.ts";
 import { formatCount } from "#src/features/preset/lib/format-count.ts";
 import {
   PRESET_DERIVED_INPUT_SUFFIX,
@@ -136,7 +143,7 @@ export function EffectiveProfile({
         </Stack>
       )}
       <Text voice="gloss">
-        {resolvedForLabel(effective.model)} · {subject}
+        {resolvedForLabel(effective.model)} {previewRouteLabel(effective.route)} · {subject}
       </Text>
     </Section>
   );
