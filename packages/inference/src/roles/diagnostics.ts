@@ -67,7 +67,8 @@ export function createProviderDiagnostics(registry: BackendRegistry): ProviderDi
     accountCredits: bindResolved(registry, "accountCredits", (b) => b.accountCredits),
     inspect: bindResolved(registry, "inspect", (b) => b.inspect),
     verifyAuth: bindResolved(registry, "verifyAuth", (b) => b.verifyAuth),
-    // A list read names a row, not a resolved route: a draft has none yet, so it reads at the row's server.
+    // A list read names a row, not a resolved route: its one caller is a draft (`CatalogDraft`), which has no route and
+    // states no diagnostics of its own, so the row's statement is the whole fold.
     listModels: async (req: ListModelsRequest): Promise<ModelListing> => {
       const task = "listModels";
       const target = targetOf(req.connection.provider, undefined, task);

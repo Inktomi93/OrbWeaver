@@ -138,7 +138,7 @@ function AddModelOnKeyBody({
       allowBackground: values.allowBackground,
       modelCheck,
     });
-    checkSignIn(provider, created.id);
+    checkSignIn(provider, created);
     // Recent holds models a connection was SAVED with, from the list; a pick alone never reorders the list.
     if (modelCheck === "listed") {
       pushRecentModel(provider.id, values.model.trim());

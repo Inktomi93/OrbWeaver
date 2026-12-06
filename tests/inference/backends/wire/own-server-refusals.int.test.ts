@@ -1,81 +1,151 @@
 // @subject packages/inference/src/resolve/behave-as.ts
 // @subject packages/inference/src/backends/wire/own-server-refusals.ts
+// The editor offers a feature by the same rule: only where some route the connection takes can carry it.
 // A stated own-server opt-in is carried or refused by name on every wire, never dropped in silence (D359). A vLLM row
 // that declares the `vllm-xargs` envelope sends it, with the knob it carries, on each api vLLM serves: chat completions,
-// Responses and Messages. A wire whose runner writes no sampler body, or a metered service, sends no envelope and raises
+// Responses and Messages. The antislop proxy's fields ride only a body the plan builds whole, so only vLLM's chat
+// completions route sends them. A route that cannot carry a feature, or a metered service, sends none of it and raises
 // `own_server_features_ignored` naming the feature. Each case reads the body the root's wire capture recorded.
-import type { ChatApi, ProviderId, Wire } from "@orb/contracts/inference";
-import { CHAT_APIS, providerIdSchema, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
+import type { ChatApi, OwnServerFeature, ProviderId, Wire } from "@orb/contracts/inference";
+import { ANTISLOP_FIELDS, CHAT_APIS, providerIdSchema, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { ChatEvent } from "@orb/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import { expect, test } from "@orb/testkit/node";
 import { driveChat } from "../../conformance/runtime.fixtures.ts";
+import { createRuntimeRoot, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const MIN_P = 0.05;
+const BANNED = "her spine";
 const VLLM = providerIdSchema.parse(VLLM_PROVIDER_ID);
 const ENVELOPE_KEY = "vllm_xargs";
 
 interface Case {
   readonly wire: Wire;
   readonly providerId: ProviderId;
-  /** `carried`: the envelope rides the body. Otherwise the feature is refused with the warning. */
-  readonly carried: boolean;
+  /** Per feature: `true` rides the body; `false` is refused with the warning. */
+  readonly carries: Readonly<Record<OwnServerFeature, boolean>>;
 }
 
 // One case per chat api, so an api added to the union fails `tsc` until it states its carriage here.
 const CASES: Readonly<Record<ChatApi, Case>> = {
-  "chat-completions": { wire: "openai-compat", providerId: VLLM, carried: true },
-  responses: { wire: "openai-compat", providerId: VLLM, carried: true },
-  "anthropic-messages": { wire: "anthropic-messages", providerId: VLLM, carried: true },
+  "chat-completions": { wire: "openai-compat", providerId: VLLM, carries: { samplerEnvelope: true, antislop: true } },
+  // Both runners write the sampler body, but through the SDK's options, so the antislop fields have no body to ride.
+  responses: { wire: "openai-compat", providerId: VLLM, carries: { samplerEnvelope: true, antislop: false } },
+  "anthropic-messages": { wire: "anthropic-messages", providerId: VLLM, carries: { samplerEnvelope: true, antislop: false } },
   // A metered service drops every own-server feature.
-  "google-generative-ai": { wire: "google-generative-ai", providerId: providerIdSchema.parse("google"), carried: false },
+  "google-generative-ai": { wire: "google-generative-ai", providerId: providerIdSchema.parse("google"), carries: { samplerEnvelope: false, antislop: false } },
   // The subscription is not metered, but its runner writes no sampler body.
-  "agent-sdk": { wire: "agent-sdk", providerId: providerIdSchema.parse("claude-sub"), carried: false },
+  "agent-sdk": { wire: "agent-sdk", providerId: providerIdSchema.parse("claude-sub"), carries: { samplerEnvelope: false, antislop: false } },
 };
+
+/** What each feature's turn states, and how its carriage reads off a captured body. */
+const FEATURE_TURNS: Readonly<
+  Record<
+    OwnServerFeature,
+    {
+      readonly declared: Readonly<Record<string, unknown>>;
+      readonly params: Readonly<Record<string, unknown>>;
+      readonly sent: (body: Record<string, unknown>) => unknown;
+    }
+  >
+> = {
+  samplerEnvelope: {
+    declared: { samplerEnvelope: "vllm-xargs" },
+    params: { minP: MIN_P },
+    sent: (body) => {
+      const envelope = body[ENVELOPE_KEY];
+      return isPlainObject(envelope) ? envelope["min_p"] : undefined;
+    },
+  },
+  antislop: {
+    declared: { antislop: true },
+    params: { bannedStrings: [BANNED] },
+    sent: (body) => body[ANTISLOP_FIELDS.bannedStrings],
+  },
+};
+
+const EXPECTED_SENT: Readonly<Record<OwnServerFeature, unknown>> = { samplerEnvelope: MIN_P, antislop: [BANNED] };
 
 function ignoredFeatures(events: readonly ChatEvent[]): readonly (readonly string[] | undefined)[] {
   return events.flatMap((event) => (event.kind === "warning" && event.code === WARNING_CODE.ownServerFeaturesIgnored ? [event.features] : []));
 }
 
-/** One turn on `api` that declares the envelope for that route and states a min-p the envelope carries. */
-async function envelopeTurn(api: ChatApi, { wire, providerId }: Case): Promise<Awaited<ReturnType<typeof driveChat>>> {
+/** One turn on `api` that declares `feature` for that route and states a knob that feature carries. */
+async function featureTurn(
+  api: ChatApi,
+  feature: OwnServerFeature,
+  { wire, providerId }: Pick<Case, "wire" | "providerId">,
+): Promise<Awaited<ReturnType<typeof driveChat>>> {
+  const turn = FEATURE_TURNS[feature];
   return await driveChat(
     { wire, api },
     {
       script: { deltas: ["Hi"], stop: "stop", tokensIn: 3, tokensOut: 1 },
       providerId,
-      params: { minP: MIN_P },
-      declared: { kind: "generation", routes: [{ route: { wire, api, path: null }, features: { samplerEnvelope: "vllm-xargs" } }] },
+      params: turn.params,
+      declared: { kind: "generation", routes: [{ route: { wire, api, path: null }, features: turn.declared }] },
       // The openai-compat runners ask a vLLM row's sleep probe before the turn; the Messages runner asks none.
       ...(providerId === VLLM && wire === "openai-compat" ? { refusals: [(): Response => Response.json({ ["is_sleeping"]: false })] } : {}),
     },
   );
 }
 
-test.for(CHAT_APIS.map((api) => ({ api, ...CASES[api] })))(
-  "a $api turn on $providerId that declares the sampler envelope carries it: $carried",
-  async ({ api, ...row }) => {
-    const { captured, events } = await envelopeTurn(api, row);
-    const envelopes = captured.flatMap((body) => {
-      const envelope = body[ENVELOPE_KEY];
-      return isPlainObject(envelope) ? [envelope["min_p"]] : [];
-    });
-    expect({ envelopes, warned: ignoredFeatures(events) }).toEqual({
-      envelopes: row.carried ? [MIN_P] : [],
-      warned: row.carried ? [] : [["samplerEnvelope"]],
-    });
-    // The control for a refused case: the turn did reach the wire, so the missing envelope is the refusal's.
-    expect(captured.length).toBeGreaterThan(0);
-  },
-);
+test.for(
+  CHAT_APIS.flatMap((api) =>
+    (["samplerEnvelope", "antislop"] as const satisfies readonly OwnServerFeature[]).map((feature) => ({
+      api,
+      feature,
+      ...CASES[api],
+      carried: CASES[api].carries[feature],
+    })),
+  ),
+)("a $api turn on $providerId that declares $feature carries it: $carried", async ({ api, feature, carried, ...row }) => {
+  const { captured, events } = await featureTurn(api, feature, row);
+  const sent = captured.flatMap((body) => {
+    const value = FEATURE_TURNS[feature].sent(body);
+    return value === undefined ? [] : [value];
+  });
+  expect({ sent, warned: ignoredFeatures(events) }).toEqual({
+    sent: carried ? [EXPECTED_SENT[feature]] : [],
+    warned: carried ? [] : [[feature]],
+  });
+  // The control for a refused case: the turn did reach the wire, so the missing field is the refusal's.
+  expect(captured.length).toBeGreaterThan(0);
+});
 
 test("Anthropic's own Messages service is metered, so the envelope is refused by name there", async () => {
-  const { captured, events } = await envelopeTurn("anthropic-messages", {
+  const { captured, events } = await featureTurn("anthropic-messages", "samplerEnvelope", {
     wire: "anthropic-messages",
     providerId: providerIdSchema.parse("anthropic"),
-    carried: false,
   });
   expect(captured.length).toBeGreaterThan(0);
   expect(captured.map((body) => body[ENVELOPE_KEY]).filter((value) => value !== undefined)).toEqual([]);
   expect(ignoredFeatures(events)).toEqual([["samplerEnvelope"]]);
+});
+
+/** What the connection editor is offered for a vLLM connection on `api`, as the runtime's capability read answers it. */
+async function offeredOn(api: ChatApi | "auto"): Promise<readonly OwnServerFeature[]> {
+  await using root = await createRuntimeRoot();
+  const connection = await wireConnection(root, { task: "chat", providerId: VLLM, model: "own-model", api });
+  const read = await root.app.runtime.capabilities.for({
+    connectionId: connection.connectionId,
+    principal: await root.principalFor(root.ownerId),
+    signal: new AbortController().signal,
+    reach: "held",
+  });
+  return read.ownServerFeatures;
+}
+
+test("a vLLM connection is offered each own-server feature only where a route it takes can carry it", async () => {
+  expect({
+    auto: await offeredOn("auto"),
+    chat: await offeredOn("chat-completions"),
+    responses: await offeredOn("responses"),
+    messages: await offeredOn("anthropic-messages"),
+  }).toEqual({
+    auto: ["samplerEnvelope", "antislop"],
+    chat: ["samplerEnvelope", "antislop"],
+    responses: ["samplerEnvelope"],
+    messages: ["samplerEnvelope"],
+  });
 });

@@ -74,10 +74,16 @@ test("the forward migration preserves coherent provenance and circular message s
   await seedMessageRow(db, { chatId: row.chatId, seq: 3, content: "No provenance" });
   const stored = await db.all(STORED_VARIANTS);
   const slots = await db.select().from(messages).orderBy(messages.seq);
+  const journal = await db.all(sql`select * from __drizzle_migrations`);
   await runMigrations(db, through.path);
   expect(await db.all(STORED_VARIANTS)).toEqual(stored);
   expect(await db.select().from(messages).orderBy(messages.seq)).toEqual(slots);
   await expect(assertReferentialIntegrity(db)).resolves.toBeUndefined();
+  // The control that the migration ran: its journal entry landed, and its CHECK now refuses a raw copy of the content.
+  expect(await db.all(sql`select * from __drizzle_migrations`)).toHaveLength(journal.length + 1);
+  await expect(db.run(sql`update message_variants set raw_content=content where id=${row.variantId}`)).rejects.toMatchObject({
+    cause: { code: "SQLITE_CONSTRAINT" },
+  });
   await runMigrations(db, through.path);
   expect(await db.all(STORED_VARIANTS)).toEqual(stored);
 });

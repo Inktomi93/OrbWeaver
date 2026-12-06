@@ -2,22 +2,31 @@
 // sign-in check apply to, and the words each result is shown in. Both predicates read the provider row the
 // way the server's diagnostic dispatch does, so the pane never offers a check whose only answer is a refusal.
 
-import type { AgentSdkAuth, ProviderDef } from "@orb/contracts/inference";
+import type { AgentSdkAuth, DeclaredCapability, ProviderDef, ServerDiagnostics } from "@orb/contracts/inference";
 import { diagnosticsOf, isAgentSdkAuth, serverFeaturesOf } from "@orb/contracts/inference";
 import type { AccountCredits, VerifyAuthResult } from "@orb/contracts/providers";
 import { FIRST_PARTY_API_PROVIDER, isExpectedKeySource } from "@orb/contracts/providers";
 import { formatUsd } from "@orb/kit/strings";
 
+/** The diagnostics protocol a connection's statement names, over its detected server's: the order the resolver folds
+ *  the server block in, so the pane and the server's dispatch read one protocol. `undefined`: neither states one. */
+export function statedDiagnostics(
+  connection: { readonly declared: DeclaredCapability | null },
+  detected: Pick<ProviderDef, "features"> | undefined,
+): ServerDiagnostics | undefined {
+  return connection.declared?.server?.diagnostics ?? detected?.features?.diagnostics;
+}
+
 /** The balance is the row's stated credit read (`features.creditsPath`), which only the OpenAI-shaped diagnostics read;
  *  a row that states none refuses it there. */
-export function servesAccountCredits(provider: ProviderDef): boolean {
-  return diagnosticsOf(provider) === "openai" && serverFeaturesOf(provider).creditsPath !== undefined;
+export function servesAccountCredits(provider: ProviderDef, stated: ServerDiagnostics | undefined): boolean {
+  return diagnosticsOf(provider, stated) === "openai" && serverFeaturesOf(provider).creditsPath !== undefined;
 }
 
 /** The sign-in a row's check confirms, or null for a row with none: the check is a one-word turn only the agent-sdk
  *  diagnostics speak (`verifyAuth`), and that backend refuses every other sign-in before it spawns (D372). */
-export function signInAuthOf(provider: ProviderDef): AgentSdkAuth | null {
-  return diagnosticsOf(provider) === "agent-sdk" && isAgentSdkAuth(provider.auth) ? provider.auth : null;
+export function signInAuthOf(provider: ProviderDef, stated: ServerDiagnostics | undefined): AgentSdkAuth | null {
+  return diagnosticsOf(provider, stated) === "agent-sdk" && isAgentSdkAuth(provider.auth) ? provider.auth : null;
 }
 
 /** `$4.20 left · $5.80 used of $10.00` — what is left leads, because that is the number a user acts on. */

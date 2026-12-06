@@ -134,6 +134,37 @@ export const ANTISLOP_FIELDS = { bannedStrings: "banned_strings", slopList: "slo
 export const OWN_SERVER_FEATURES = ["samplerEnvelope", "antislop"] as const satisfies readonly (keyof EndpointFeatures)[];
 export type OwnServerFeature = (typeof OWN_SERVER_FEATURES)[number];
 
+/** Whether each chat api's runner spells the row's sampler body, the only place a sampler envelope reaches the server:
+ *  chat completions and Responses through the compatible packages' body hook, Messages through its fetch wrapper. A
+ *  total record, so a new api fails `tsc` until it says. */
+const SPELLS_SAMPLER_BODY: Readonly<Record<ChatApi, boolean>> = {
+  "chat-completions": true,
+  responses: true,
+  "agent-sdk": false,
+  "anthropic-messages": true,
+  "google-generative-ai": false,
+};
+
+/** The route an own-server feature rides or not: its api and its folded sampler carriage. */
+export interface OwnServerRoute {
+  readonly api: ChatApi | null;
+  readonly features: { readonly samplerCarriage: SamplerCarriage };
+}
+
+/** Whether a route carries each own-server feature: the envelope rides wherever the runner writes the sampler body;
+ *  the antislop fields ride beside the samplers only on a body carriage, where the plan builds the whole body. A total
+ *  record, so a new own-server feature fails `tsc` until it says. */
+const CARRIES_OWN_SERVER_FEATURE: Readonly<Record<OwnServerFeature, (route: OwnServerRoute) => boolean>> = {
+  samplerEnvelope: ({ api }) => api !== null && SPELLS_SAMPLER_BODY[api],
+  antislop: ({ features }) => features.samplerCarriage === "body",
+};
+
+/** The one rule for where an own-server feature can ride: the resolver refuses it elsewhere, and the editor offers it
+ *  only on a route that carries it. */
+export function carriesOwnServerFeature(feature: OwnServerFeature, route: OwnServerRoute): boolean {
+  return CARRIES_OWN_SERVER_FEATURE[feature](route);
+}
+
 /** The tokenize endpoint a server answers, which turns a word-keyed logit bias into token ids and shows the
  *  editor what a word maps to. `wordKeysNative` = the server's own `logit_bias` takes word keys as they are. */
 export const TOKENIZE_APIS = ["llama-cpp", "vllm", "koboldcpp"] as const;
