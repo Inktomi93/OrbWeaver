@@ -1,10 +1,27 @@
 // Native Gemini model facts the curated rows state from the vendor's docs and the operator-key probe that
-// `docs/law/google-gemini-api-surface.md` records: which ids continue a conversation that ends on a model turn.
+// `docs/law/google-gemini-api-surface.md` records: which ids continue a conversation that ends on a model turn, and
+// which sampler knobs a model honours, on a held connection and on one whose model list was read.
 // @subject packages/inference/src/capability/sources/curated/google.ts
-import type { Capability, GenerationCapability } from "@orb/contracts/inference";
+// @subject packages/inference/src/capability/sources/advertised/google.ts
+import type { Capability, GenerationCapability, ResolvedWarning } from "@orb/contracts/inference";
+import { WARNING_CODE } from "@orb/contracts/inference";
+import type { UserIntent } from "@orb/contracts/preset";
+import type { ChatRequest, ChatResult } from "@orb/inference";
 import { textPart } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
+import type { RecordedRequest } from "@orb/testkit/node/helpers";
+import { recordRequest } from "@orb/testkit/node/helpers";
+import type { RecordedGoogleModel } from "../../catalog/google-models-list.fixtures.ts";
+import { recordedGoogleModelsPage } from "../../catalog/google-models-list.fixtures.ts";
 import { createRuntimeRoot, wireConnection } from "../../roles/runtime.fixtures.ts";
+
+type Root = Awaited<ReturnType<typeof createRuntimeRoot>>;
+type ChatHistory = ChatRequest["history"];
+
+const FINISHED_FRAME = { candidates: [{ content: { role: "model", parts: [{ text: "F G H" }] }, finishReason: "STOP" }] };
+// Where the native body carries a sampler.
+const GENERATION_CONFIG = "generationConfig";
+const PENALTIES = ["frequencyPenalty", "presencePenalty"] as const;
 
 function generation(capability: Capability): GenerationCapability {
   if (capability.kind !== "generation") {
@@ -13,24 +30,57 @@ function generation(capability: Capability): GenerationCapability {
   return capability.generation;
 }
 
-/** A root whose Google host lists nothing and answers every send with one finished reply, counting the sends. */
-async function googleRoot(sends: { count: number }): Promise<Awaited<ReturnType<typeof createRuntimeRoot>>> {
-  const frame = { candidates: [{ content: { role: "model", parts: [{ text: "F G H" }] }, finishReason: "STOP" }] };
-  return await createRuntimeRoot({
-    providerFetch: (input, init) => {
-      if (new Request(input, init).method === "GET") {
-        return Promise.resolve(Response.json({ models: [] }));
+/** A Google host whose model list answers `listed` and whose every send answers one finished reply, recording it. */
+function googleHost(listed: readonly RecordedGoogleModel[] = []): { readonly fetch: typeof fetch; readonly sent: RecordedRequest[] } {
+  const sent: RecordedRequest[] = [];
+  return {
+    sent,
+    fetch: async (input, init): Promise<Response> => {
+      const request = new Request(input, init);
+      if (request.method === "GET") {
+        return Response.json(recordedGoogleModelsPage(listed));
       }
-      sends.count += 1;
-      return Promise.resolve(new Response(`data: ${JSON.stringify(frame)}\n\n`, { headers: { "content-type": "text/event-stream" } }));
+      sent.push(await recordRequest(request));
+      return new Response(`data: ${JSON.stringify(FINISHED_FRAME)}\n\n`, { headers: { "content-type": "text/event-stream" } });
     },
+  };
+}
+
+/** `model`'s generation facts on a google connection whose list was read, so the advertised tier joins the fold. */
+async function listedGeneration(root: Root, model: string): Promise<GenerationCapability> {
+  const held = await wireConnection(root, { task: "chat", providerId: "google", model });
+  const { resolved } = await root.app.runtime.resolve({
+    reach: "list",
+    signal: new AbortController().signal,
+    principal: await root.principalFor(root.ownerId),
+    task: "chat",
+    connectionId: held.connectionId,
+  });
+  return generation(resolved.capability);
+}
+
+async function heldGeneration(root: Root, model: string): Promise<GenerationCapability> {
+  return generation((await wireConnection(root, { task: "chat", providerId: "google", model })).capability);
+}
+
+/** One native Gemini turn on `model`'s curated facts. */
+async function turnOn(root: Root, model: string, params: UserIntent, history: ChatHistory): Promise<ChatResult> {
+  return await root.app.runtime.executor.runChatTurn({
+    signal: new AbortController().signal,
+    api: "google-generative-ai",
+    connection: await wireConnection(root, { task: "chat", providerId: "google", model }),
+    params,
+    systemPrompt: { static: "Continue the sequence.", dynamic: "" },
+    history,
   });
 }
 
+const ASKED: ChatHistory = [{ role: "user", content: [textPart("Write the alphabet.")] }];
+const CONTINUED: ChatHistory = [...ASKED, { role: "assistant", content: [textPart("A B C D E")] }];
+
 test("Gemini 4 and the 3.6 Flash that serves gemini-3.5-flash refuse a model-turn tail, and 3.1 Flash-Lite continues it", async () => {
-  await using root = await createRuntimeRoot({ providerFetch: () => Promise.resolve(Response.json({ models: [] })) });
-  const prefillOf = async (model: string): Promise<boolean | undefined> =>
-    generation((await wireConnection(root, { task: "chat", providerId: "google", model })).capability).turns?.assistantPrefill;
+  await using root = await createRuntimeRoot({ providerFetch: googleHost().fetch });
+  const prefillOf = async (model: string): Promise<boolean | undefined> => (await heldGeneration(root, model)).turns?.assistantPrefill;
 
   expect(await prefillOf("gemini-4-hydrogen")).toBe(false);
   expect(await prefillOf("gemini-4-carbon")).toBe(false);
@@ -40,25 +90,45 @@ test("Gemini 4 and the 3.6 Flash that serves gemini-3.5-flash refuse a model-tur
 });
 
 test("a continue on gemini-3.5-flash and on Gemini 4 is refused before the send, and the same continue on 3.1 Flash-Lite is sent", async () => {
-  const sends = { count: 0 };
-  await using root = await googleRoot(sends);
-  const continueOn = async (model: string): Promise<unknown> =>
-    root.app.runtime.executor.runChatTurn({
-      signal: new AbortController().signal,
-      api: "google-generative-ai",
-      connection: await wireConnection(root, { task: "chat", providerId: "google", model }),
-      params: {},
-      systemPrompt: { static: "Continue the sequence.", dynamic: "" },
-      history: [
-        { role: "user", content: [textPart("Write the alphabet.")] },
-        { role: "assistant", content: [textPart("A B C D E")] },
-      ],
-    });
-
+  const host = googleHost();
+  await using root = await createRuntimeRoot({ providerFetch: host.fetch });
   for (const model of ["gemini-3.5-flash", "gemini-4-hydrogen"]) {
-    await expect(continueOn(model), model).rejects.toMatchObject({ kind: "uncomposable", retryable: false });
+    await expect(turnOn(root, model, {}, CONTINUED), model).rejects.toMatchObject({ kind: "uncomposable", retryable: false });
   }
-  expect(sends.count).toBe(0);
-  await continueOn("gemini-3.1-flash-lite");
-  expect(sends.count).toBe(1);
+  expect(host.sent).toEqual([]);
+  await turnOn(root, "gemini-3.1-flash-lite", {}, CONTINUED);
+  expect(host.sent).toHaveLength(1);
+});
+
+test("Gemini 4 and 3.6 Flash and later offer seed and stop only, held or listed, and native Gemini 3 offers no penalty", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: googleHost(["gemini-4-hydrogen", "gemini-3.6-flash", "gemini-3.1-flash-lite"]).fetch });
+  for (const model of ["gemini-4-hydrogen", "gemini-4-carbon", "gemini-3.5-flash", "gemini-3.6-flash", "gemini-3.7-flash", "gemini-3.8-flash"]) {
+    expect((await heldGeneration(root, model)).sampling, model).toEqual({ seed: true, stop: true });
+  }
+  // The list names a temperature ceiling for these too; it bounds no knob the model ignores.
+  for (const model of ["gemini-4-hydrogen", "gemini-3.6-flash"]) {
+    expect((await listedGeneration(root, model)).sampling, `${model} listed`).toEqual({ seed: true, stop: true });
+  }
+
+  // Control: 3.1 Flash-Lite honours the samplers, held and listed, and the listed ceiling still bounds its temperature.
+  const lite = await heldGeneration(root, "gemini-3.1-flash-lite");
+  expect(lite.sampling).toMatchObject({ temperature: { min: 0, max: 2 }, topK: { min: 1, max: 64 }, seed: true, stop: true });
+  expect(Object.keys(lite.sampling)).not.toEqual(expect.arrayContaining([...PENALTIES]));
+  expect((await listedGeneration(root, "gemini-3.1-flash-lite")).sampling).toMatchObject({ temperature: { min: 0, max: 2 }, topP: { min: 0, max: 1 } });
+});
+
+test("a preset temperature on Gemini 4 is dropped by name and never sent, and the same temperature rides to 3.1 Flash-Lite", async () => {
+  const host = googleHost();
+  await using root = await createRuntimeRoot({ providerFetch: host.fetch });
+  const dropped = (turn: ChatResult): ResolvedWarning["knob"][] =>
+    turn.events.flatMap((event) => (event.kind === "warning" && event.code === WARNING_CODE.samplingKnobDropped ? [event.knob] : []));
+
+  const hydrogen = await turnOn(root, "gemini-4-hydrogen", { temperature: 0.4 }, ASKED);
+  expect(dropped(hydrogen)).toEqual(["temperature"]);
+  const lite = await turnOn(root, "gemini-3.1-flash-lite", { temperature: 0.4 }, ASKED);
+  expect(dropped(lite)).toEqual([]);
+
+  const [hydrogenBody, liteBody] = host.sent.map((sent) => sent.body[GENERATION_CONFIG]);
+  expect(hydrogenBody).not.toHaveProperty("temperature");
+  expect(liteBody).toMatchObject({ temperature: 0.4 });
 });

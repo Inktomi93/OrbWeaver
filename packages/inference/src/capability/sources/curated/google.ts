@@ -435,8 +435,8 @@ export const googleRows = [
     },
     evidence: {
       tier: "curated",
-      dated: "2026-09-30",
-      cite: "@ai-sdk/google/src/google-language-model.ts: native 2.5 drops frequencyPenalty and presencePenalty; Gemini 3 generationConfig forwards both",
+      dated: "2026-12-06",
+      cite: "https://aistudio.google.com/api-reference/generate-content/generate-content: generationConfig names presencePenalty and frequencyPenalty. The native rows below restate the set without them: the raw API answers 400 to both (docs/law/google-gemini-api-surface.md)",
     },
   },
   // Google's OpenAI-compatible layer refuses `top_k` by name, so the two sets above lose it on that route.
@@ -465,6 +465,26 @@ export const googleRows = [
       tier: "curated",
       dated: "2026-10-03",
       cite: "scripts/probes/hosted-families/RESULTS.md, Gemini OpenAI-compat samplers: top_k 400 'Unknown name' on gemini-3-flash-preview, 3.1-flash-lite, 3.1-pro-preview, 3.5-flash, 3.5-flash-lite, 3.6-flash, 3.7-flash, 3.8-flash; the Gemini 3 set above otherwise",
+    },
+  },
+  {
+    match: { model: "^(models/)?gemini-3(?!.*-image)", wire: "google-generative-ai" },
+    generation: { sampling: { temperature: { min: 0, max: 2 }, topP: { min: 0, max: 1 }, topK: { min: 1, max: 64 }, seed: true, stop: true } },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-06",
+      cite: "docs/law/google-gemini-api-surface.md probe: presencePenalty or frequencyPenalty answers 400 INVALID_ARGUMENT 'Penalty is not enabled for this model' on gemini-3.6-flash and gemini-3.1-flash-lite; @ai-sdk/google marks both penalties Vertex-only and drops them on the Gemini API",
+    },
+  },
+  // These models ignore temperature, top-p and top-k on every route, so a knob for them would only mislead. The ids
+  // 3.5 and 3.7 Flash are served by 3.6 and 3.8 Flash.
+  {
+    match: { model: "^(google/|models/)?gemini-(4-(?!live)[a-z]+|3[-.][5-8]-flash)$" },
+    generation: { sampling: { seed: true, stop: true } },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-06",
+      cite: "https://aistudio.google.com/docs/troubleshooting: Gemini 4 and Gemini 3.6 Flash and newer ignore custom temperature, topP and topK. docs/law/google-gemini-api-surface.md probe: temperature 0 with topK 1 gave four different replies in four calls on gemini-3.6-flash and gemini-4-hydrogen, each 200; penalties answer 400",
     },
   },
   {
