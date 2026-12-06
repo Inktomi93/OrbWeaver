@@ -367,6 +367,49 @@ test("the reasoning share of the output pays the reasoning rate where the price 
   expect(estimatedCostOf(same, { ...UNCACHED, tokenDetails: null }, FROZEN_AT_MS).costUsd).toBeCloseTo(0.006, 12);
 });
 
+test.each([
+  // 1,000 cache reads x 0.1 + 500 x 4 = 2,100 micro-dollars.
+  { why: "a prompt read wholly from the cache", pricing: FLAT, usage: { ...UNCACHED, cacheReadTokens: 1000, tokenDetails: null }, usd: 0.0021 },
+  // 1,000 audio x 3 + 500 x 4 = 5,000 micro-dollars.
+  {
+    why: "a prompt whose every uncached token is a modality billed apart",
+    pricing: AUDIO_SPLIT,
+    usage: { ...UNCACHED, tokenDetails: { input: [{ modality: "audio", tokens: 1000 }] } },
+    usd: 0.005,
+  },
+  // 1,000 x 2 + 500 reasoning x 3 = 3,500 micro-dollars.
+  { why: "an output that is all reasoning", pricing: REASONING_RATED, usage: { ...UNCACHED, reasoningTokens: 500, tokenDetails: null }, usd: 0.0035 },
+] satisfies readonly { why: string; pricing: TokenPricing; usage: Parameters<typeof estimatedCostOf>[1]; usd: number }[])(
+  "a count that exactly fills its share is priced, never refused as overlapping: $why",
+  ({ pricing, usage, usd }) => {
+    const priced = estimatedCostOf(pricing, usage, FROZEN_AT_MS);
+    expect(priced.costProvenance).toBe("estimated");
+    expect(priced.costUsd).toBeCloseTo(usd, 12);
+  },
+);
+
+test.each([
+  {
+    why: "cache reads and writes past the prompt",
+    pricing: { ...FLAT, cacheWritePerMTok: 1.25 },
+    usage: { ...UNCACHED, cacheReadTokens: 800, cacheWriteTokens: 300, tokenDetails: null },
+  },
+  {
+    why: "a modality billed apart counted past the prompt's uncached tokens",
+    pricing: AUDIO_SPLIT,
+    usage: { ...UNCACHED, tokenDetails: { input: [{ modality: "audio", tokens: 1100 }] } },
+  },
+] satisfies readonly { why: string; pricing: TokenPricing; usage: Parameters<typeof estimatedCostOf>[1] }[])(
+  "counts that claim more than the prompt holds are refused as overlapping: $why",
+  ({ pricing, usage }) => {
+    expect(estimatedCostOf(pricing, usage, FROZEN_AT_MS)).toEqual({
+      costUsd: null,
+      costDetails: { unpricedReason: "counts-overlap" },
+      costProvenance: "unrecorded",
+    });
+  },
+);
+
 test("a stored price with a fee, a one-hour write rate and a reasoning rate round-trips, and a step keeps the base's", () => {
   const full: TokenPricing = {
     ...FLAT,

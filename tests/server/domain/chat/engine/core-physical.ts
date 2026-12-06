@@ -169,8 +169,3 @@ export async function priceCoreChat(h: ChatRoot): Promise<void> {
     },
   });
 }
-
-/** The dollars `tokensIn` and `tokensOut` cost at {@link CORE_RATES}. */
-export function coreUsdAt(tokensIn: number, tokensOut: number): number {
-  return (tokensIn * CORE_RATES.inputPerMTok + tokensOut * CORE_RATES.outputPerMTok) / 1_000_000;
-}
