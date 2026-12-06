@@ -48,12 +48,13 @@ export function stateRoundChangesSchema<S extends Record<string, unknown>>(_proj
     required: [CHANGE_TOOL_KEY, CHANGE_ARGS_KEY],
     additionalProperties: false,
   }));
-  return {
+  const changes: Record<string, unknown> = {
     type: "object",
     properties: { [RPG_STATE_CHANGES_FIELD]: { type: "array", minItems: 1, items: { anyOf: members } } },
     required: [RPG_STATE_CHANGES_FIELD],
     additionalProperties: false,
-  } as Record<string, unknown> as S;
+  };
+  return changes as S;
 }
 
 /** What a structured state reply decoded to: the calls, how many entries were not a change at all, and (patch

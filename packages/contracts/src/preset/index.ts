@@ -3098,10 +3098,10 @@ function liftSilentTemplates(sections: unknown): unknown {
     return sections;
   }
   return sections.map((entry: unknown): unknown => {
-    if (entry === null || typeof entry !== "object") {
+    if (!isPlainObject(entry)) {
       return entry;
     }
-    const section = entry as RawSection;
+    const section: RawSection = entry;
     if (section["template"] !== "") {
       return entry;
     }
@@ -3113,15 +3113,14 @@ function liftSilentTemplates(sections: unknown): unknown {
 /** v3→v4: map a stored `params.compaction.mode:"off"` → `"managed"`. Non-object params / absent compaction / a
  *  non-"off" mode pass through untouched (return by reference where nothing changes). */
 function liftCompactionOff(params: unknown): unknown {
-  if (params === null || typeof params !== "object") {
+  if (!isPlainObject(params)) {
     return params;
   }
-  const p = params as Record<string, unknown>;
-  const compaction = p["compaction"];
-  if (compaction === null || typeof compaction !== "object" || (compaction as Record<string, unknown>)["mode"] !== "off") {
+  const compaction = params["compaction"];
+  if (!isPlainObject(compaction) || compaction["mode"] !== "off") {
     return params;
   }
-  return { ...p, compaction: { ...(compaction as Record<string, unknown>), mode: "managed" } };
+  return { ...params, compaction: { ...compaction, mode: "managed" } };
 }
 
 /** The version a versioned blob probes as: its positive-integer `schemaVersion`, else v1 (the floor). */
@@ -3562,12 +3561,15 @@ function pickOrder(orders: StOrderGroup[]): StOrderGroup["order"] {
   return orders.reduce((best, o): StOrderGroup => (o.order.length > best.order.length ? o : best)).order;
 }
 
-const ST_CONTINUE_POSTFIX: Record<string, ContinuePostfix> = {
-  "": "none",
-  " ": "space",
-  "\n": "newline",
-  "\n\n": "double-newline",
+const CONTINUE_POSTFIX_TO_ST: Readonly<Record<ContinuePostfix, string>> = {
+  none: "",
+  space: " ",
+  newline: "\n",
+  "double-newline": "\n\n",
 };
+const ST_CONTINUE_POSTFIX: Readonly<Partial<Record<string, ContinuePostfix>>> = Object.fromEntries(
+  CONTINUE_POSTFIX_TYPES.map((postfix) => [CONTINUE_POSTFIX_TO_ST[postfix], postfix]),
+);
 
 // Top-level ST fields with no neo home — reported (when present + meaningful) so the user knows.
 const DROPPABLE_FIELDS: readonly ImportFieldNote[] = [
@@ -3878,10 +3880,10 @@ function stPostProcess(powerUser: Record<string, unknown>): PromptConfig["postPr
  *  inert (orb's parse is gated on `autoParse`), so importing an OFF blob would be noise. */
 function stReasoningParse(powerUser: Record<string, unknown>): PromptConfig["reasoningParse"] {
   const reasoning = powerUser["reasoning"];
-  if (reasoning === null || typeof reasoning !== "object" || Array.isArray(reasoning)) {
+  if (!isPlainObject(reasoning)) {
     return;
   }
-  const r = reasoning as Record<string, unknown>;
+  const r = reasoning;
   if (r["auto_parse"] !== true) {
     return;
   }
@@ -3936,8 +3938,7 @@ function stPowerUserGenerationKnobs(powerUser: unknown): {
   readonly reasoningParse: PromptConfig["reasoningParse"];
   readonly dropped: ImportFieldNote[];
 } {
-  const pu: Record<string, unknown> =
-    powerUser !== null && typeof powerUser === "object" && !Array.isArray(powerUser) ? (powerUser as Record<string, unknown>) : {};
+  const pu: Record<string, unknown> = isPlainObject(powerUser) ? powerUser : {};
   return {
     stop: stStopStrings(pu),
     postProcess: stPostProcess(pu),
@@ -4013,7 +4014,7 @@ export function tryImportStChatCompletionPreset(raw: unknown, options: StImportO
     return { ok: false, recognised: false };
   }
   const data = parsed.data;
-  const rawObj: Record<string, unknown> = raw !== null && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const rawObj: Record<string, unknown> = isPlainObject(raw) ? raw : {};
 
   const prompts = data.prompts ?? [];
   const byId = new Map<string, StPrompt>(prompts.map((p): [string, StPrompt] => [p.identifier, p]));
@@ -4040,9 +4041,6 @@ const NAMES_BEHAVIOR_TO_ST: Readonly<Record<NamesBehavior, number>> = {
   completion: ST_NAMES_COMPLETION,
   content: ST_NAMES_CONTENT,
 };
-const CONTINUE_POSTFIX_TO_ST = Object.fromEntries(Object.entries(ST_CONTINUE_POSTFIX).map(([st, postfix]) => [postfix, st])) as Readonly<
-  Record<ContinuePostfix, string>
->;
 // Each sampler or limit with the SillyTavern field the importer reads it from.
 const KNOB_TO_ST: Readonly<Partial<Record<string, string>>> = Object.fromEntries(
   Object.entries({
@@ -4250,15 +4248,15 @@ export function presetContentKey(config: unknown): string {
 const presetFileConfigSchema = promptConfigSchema.extend({ sections: writeSectionsSchema });
 
 export function parsePresetFile(raw: unknown): ParsePresetResult {
-  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
+  if (!isPlainObject(raw)) {
     return { ok: false, error: "Not a JSON object." };
   }
-  const o = raw as Record<string, unknown>;
+  const o = raw;
   if (o["schemaKind"] !== PRESET_SCHEMA_KIND) {
     return { ok: false, error: `Not a ${PRESET_SCHEMA_KIND} file.` };
   }
   const rawConfig = o["config"];
-  if (rawConfig === null || typeof rawConfig !== "object" || Array.isArray(rawConfig)) {
+  if (!isPlainObject(rawConfig)) {
     return {
       ok: false,
       error: "The file's \"config\" isn't a valid prompt config: not an object.",
@@ -4270,8 +4268,8 @@ export function parsePresetFile(raw: unknown): ParsePresetResult {
   const startVersion =
     typeof envelopeVersion === "number" && Number.isInteger(envelopeVersion) && envelopeVersion >= SCHEMA_VERSION_V1
       ? envelopeVersion
-      : probeSchemaVersion((rawConfig as Record<string, unknown>)["schemaVersion"]);
-  const lifted = liftConfigForward(rawConfig as Record<string, unknown>, startVersion, CONFIG_LIFTS);
+      : probeSchemaVersion(rawConfig["schemaVersion"]);
+  const lifted = liftConfigForward(rawConfig, startVersion, CONFIG_LIFTS);
   const result = presetFileConfigSchema.safeParse(lifted?.config);
   if (!result.success) {
     // `z.prettifyError` (not `issues[0].message`): the flattened form prints "Too small: expected string to
