@@ -72,6 +72,7 @@ export const ROOM_PROCEDURES = [
   "chat.getChat",
   "chat.getRuntimeVariables",
   "chat.checkSendAvailability",
+  "chat.getRoomInput",
   "chat.listMessages",
   "chat.listReactions",
   "chat.previewContextFit",

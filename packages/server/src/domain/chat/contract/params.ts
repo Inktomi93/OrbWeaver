@@ -106,6 +106,9 @@ export type GetChatParams = ChatScopedParams;
 export interface CheckSendAvailabilityParams extends ChatScopedParams {
   readonly signal: AbortSignal;
 }
+export interface GetRoomInputParams extends ChatScopedParams {
+  readonly signal: AbortSignal;
+}
 
 /** `getMemberCard` — read ONE roster character's card, field-clamped to the room's `memberCardVisibility`
  *  (D22). The `characterId` MUST be a present character seat of THIS chat; a not-in-roster / foreign id is a

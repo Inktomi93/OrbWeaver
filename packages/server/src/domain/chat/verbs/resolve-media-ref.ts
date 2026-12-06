@@ -1,7 +1,9 @@
 // Stored media authorization precedes byte reads and deferred quality conversion.
+import { PDF_MIME } from "@orb/contracts/assets";
 import { DEFAULT_ATTACHMENT_QUALITY } from "@orb/contracts/inference";
 import type { DbAssemblyInput } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
+import type { HistoryMediaKind } from "@orb/inference";
 import { sniffMime } from "@orb/kit/image-sniff";
 import type { ResolveImageUrlOp } from "../contract/engine-context.ts";
 import type { ImageRefAssets, MediaRoomAccess, ResolveMediaRefDeps } from "../contract/media-ref.ts";
@@ -11,6 +13,9 @@ import { loadParticipants } from "../persistence/participants-read.ts";
 import { presentAndEnabledHumanUserIdsOf } from "../substrate/participants-humans.ts";
 
 const VIDEO_MIME_PREFIX = "video/";
+const AUDIO_MIME_PREFIX = "audio/";
+const TEXT_MIME_PREFIX = "text/";
+const PLAIN_TEXT_MIME = "text/plain";
 const GIF_MIME = "image/gif";
 
 export function createResolveMediaRef(input: DbAssemblyInput<ResolveMediaRefDeps>): ResolveImageUrlOp {
@@ -54,29 +59,55 @@ async function resolveImageRefToUrl(
   if (!((await room.ownerConsents(meta.ownerId, chatId)) && (await room.isPlacedInRoom(assetId, chatId)))) {
     return null;
   }
-  const bytes = await assets.loadAssetBytes(assetId);
-  if (!bytes) {
-    return null;
-  }
   const mime = meta.mime.split(";", 1)[0]?.trim().toLowerCase() ?? "";
-  const motion = await isMotion(assets, mime, bytes);
   const quality = params.quality ?? DEFAULT_ATTACHMENT_QUALITY;
-  if (motion) {
-    return {
-      media: "video",
-      url: async (): Promise<string> => {
-        const outbound = await assets.prepareVideo(bytes, mime, quality.videoMaxResolution, { signal: params.signal });
-        const outboundMime = mime === GIF_MIME || quality.videoMaxResolution !== "original" ? "video/mp4" : meta.mime;
-        return `data:${outboundMime};base64,${Buffer.from(outbound).toString("base64")}`;
-      },
-    };
+  const dataUrl = (outboundMime: string, outbound: Uint8Array): string => `data:${outboundMime};base64,${Buffer.from(outbound).toString("base64")}`;
+  const prepareVideo = async (bytes: Uint8Array): Promise<string> => {
+    const outbound = await assets.prepareVideo(bytes, mime, quality.videoMaxResolution, { signal: params.signal });
+    return dataUrl(mime === GIF_MIME || quality.videoMaxResolution !== "original" ? "video/mp4" : meta.mime, outbound);
+  };
+  // Only a GIF needs its bytes to be classified (its frame count says still or motion). Every other kind is known
+  // from the stored type, which the store wrote only after the bytes' signature matched, so its bytes are read only
+  // once the wire admits the kind: a model that takes no recording never pays the read of one.
+  if (mime === GIF_MIME) {
+    const bytes = await assets.loadAssetBytes(assetId);
+    if (!bytes) {
+      return null;
+    }
+    return (await isAnimatedGif(assets, bytes))
+      ? { media: "video", url: async () => await prepareVideo(bytes) }
+      : { media: "image", url: dataUrl(meta.mime, bytes) };
   }
-  return { url: `data:${meta.mime};base64,${Buffer.from(bytes).toString("base64")}`, media: "image" };
+  const media = storedMediaKind(mime);
+  return {
+    media,
+    url: async (): Promise<string | null> => {
+      const bytes = await assets.loadAssetBytes(assetId);
+      if (!bytes) {
+        return null;
+      }
+      return media === "video" ? await prepareVideo(bytes) : dataUrl(outboundMimeOf(mime), bytes);
+    },
+  };
 }
 
-async function isMotion(assets: ImageRefAssets, mime: string, bytes: Uint8Array): Promise<boolean> {
-  if (mime.startsWith(VIDEO_MIME_PREFIX)) {
-    return true;
+// The type a still attachment rides under: its stored type, except that a text file of any subtype rides as plain
+// text, the one text type every route that carries a `file` reads (Anthropic's document block takes no other).
+function outboundMimeOf(mime: string): string {
+  return mime.startsWith(TEXT_MIME_PREFIX) ? PLAIN_TEXT_MIME : mime;
+}
+
+// The kind a stored attachment is, by its stored type: a recording, a document (a PDF or text), a video, else a picture.
+function storedMediaKind(mime: string): HistoryMediaKind {
+  if (mime.startsWith(AUDIO_MIME_PREFIX)) {
+    return "audio";
   }
-  return mime === GIF_MIME && sniffMime(bytes) === GIF_MIME && (await assets.frameCount(bytes)) > 1;
+  if (mime === PDF_MIME || mime.startsWith(TEXT_MIME_PREFIX)) {
+    return "file";
+  }
+  return mime.startsWith(VIDEO_MIME_PREFIX) ? "video" : "image";
+}
+
+async function isAnimatedGif(assets: ImageRefAssets, bytes: Uint8Array): Promise<boolean> {
+  return sniffMime(bytes) === GIF_MIME && (await assets.frameCount(bytes)) > 1;
 }

@@ -297,8 +297,8 @@ export {
   SMART_UTILITY_SWITCH_LABEL,
   storedGroupConfigSchema,
 } from "./metadata.ts";
-export type { RoomSendAvailability, RoomUnavailableCause } from "./next-turn-connection.ts";
-export { roomSendAvailabilitySchema } from "./next-turn-connection.ts";
+export type { RoomInput, RoomSendAvailability, RoomUnavailableCause } from "./next-turn-connection.ts";
+export { roomInputSchema, roomSendAvailabilitySchema } from "./next-turn-connection.ts";
 export type {
   CallerInChatOp,
   ChatLivePublish,

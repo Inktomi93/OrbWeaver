@@ -40,6 +40,7 @@ import {
   reattributeScopeSchema,
   regexTierKeySchema,
   restoreMemoryInputSchema,
+  roomInputSchema,
   roomOverridesSchema,
   roomSendAvailabilitySchema,
   saveCorrectionInputSchema,
@@ -592,6 +593,11 @@ export const chatRouter = t.router({
     .output(roomSendAvailabilitySchema)
     .input(chatIdInputSchema)
     .query(({ ctx, input, signal }) => ctx.services.chat.checkSendAvailability({ principal: ctx.auth, chatId: input.chatId, signal: procedureSignal(signal) })),
+  // What the room's next turn can carry, which the composer's attach offer reads. Member-gated inside the verb.
+  getRoomInput: authedProcedure
+    .output(roomInputSchema)
+    .input(chatIdInputSchema)
+    .query(({ ctx, input, signal }) => ctx.services.chat.getRoomInput({ principal: ctx.auth, chatId: input.chatId, signal: procedureSignal(signal) })),
   // D22 member-card read — member-gated + roster-scoped INSIDE the verb (leak-free NOT_FOUND for a
   // non-participant OR a not-in-roster characterId); level-clamped fields are NULL server-side.
   getMemberCard: authedProcedure

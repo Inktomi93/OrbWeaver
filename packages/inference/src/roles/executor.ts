@@ -9,6 +9,7 @@ import { canFund } from "@orb/contracts/inference";
 import type { EmbedResult, ImageEmbedResult } from "@orb/contracts/providers";
 import { runTask } from "../backends/dispatch.ts";
 import { judgesTheKey } from "../backends/http/error-classify.ts";
+import { uncarriedMediaRefusal } from "../backends/wire/chat-request-witness.ts";
 import type { BackendRegistry, ProviderExecutor, ReadOwnedExecutionConnection } from "../contract/backend.ts";
 import type { ChatRequest, ChatResult } from "../contract/chat.ts";
 import { ProviderError } from "../contract/errors.ts";
@@ -158,7 +159,7 @@ export function createProviderExecutor(args: {
       // callers that build a `ChatRequest`, and a caller that assembles its own would otherwise skip the route
       // choice or exceed the route's maximum and learn it from a 400. Every chat turn passes through this function.
       const req = routedChatRequest(asked);
-      const refusal = toolCeilingRefusal(req);
+      const refusal = toolCeilingRefusal(req) ?? uncarriedMediaRefusal(req);
       if (refusal !== null) {
         throw refusal;
       }

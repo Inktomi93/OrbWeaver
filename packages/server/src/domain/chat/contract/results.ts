@@ -123,9 +123,10 @@ export type TurnPersist =
   | { readonly mode: "continue"; readonly targetMessageId: MessageId };
 
 /** An authorized attachment's classified kind and ready URL or deferred URL preparation. D51's CONVERT
- *  admits the kind before invoking preparation, so unsupported motion never reaches its decoder. */
+ *  admits the kind before invoking preparation, so unsupported motion never reaches its decoder and a refused
+ *  recording's bytes are never read. A deferred preparation answers `null` when the stored bytes are gone. */
 export interface ResolvedMediaRef {
-  readonly url: string | (() => Promise<string>);
+  readonly url: string | (() => Promise<string | null>);
   readonly media: HistoryMediaKind;
 }
 

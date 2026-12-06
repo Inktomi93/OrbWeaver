@@ -35,8 +35,6 @@ import type {
 import type { AttachmentQuality, GenerationUsage, ModelDelta } from "@orb/contracts/inference";
 import {
   acceptsAssistantPrefill,
-  acceptsImageInput,
-  acceptsVideoInput,
   coEmitsProseWithTools,
   costUsageOf,
   maxInputTokensOf,
@@ -54,11 +52,13 @@ import type {
   ChatToolOffer,
   ChosenRoute,
   GenerationObservationCallback,
+  HistoryMediaKind,
   Resolved,
   ResolvedWarning,
   ToolCallInput,
 } from "@orb/inference";
 import {
+  carriedInputOf,
   carriesOfferedTools,
   generationOf,
   generationReadOf,
@@ -264,13 +264,10 @@ interface TurnPipelineResult {
   /** The cue SHAPE delivered ahead of this reply and its role, or null — stamped on the variant at commit. */
   readonly cue: DeliveredCue | null;
   readonly droppedCount: number;
-  /** True when ≥1 USER-ATTACHED image part was dropped because the model lacks vision (or its asset no longer
-   *  resolves). A display-only image (a card's greeting picture, narrator media) is NOT a drop — it was never
-   *  eligible to ride, so it must not raise the `image_dropped` warning. */
-  readonly imageDropped: boolean;
-  /** The video twin: ≥1 USER-ATTACHED video (mp4/webm/animated-gif asset) was dropped because the
-   *  model lacks `input.video`. Same eligibility rule as {@link TurnPipelineResult.imageDropped}. */
-  readonly videoDropped: boolean;
+  /** The kinds of USER-ATTACHED media the turn dropped because the route's `input` lacks them (or the asset no longer
+   *  resolves), one warning each. A display-only image (a card's greeting picture, narrator media) is NOT a drop — it
+   *  was never eligible to ride, so it must not raise the `image_dropped` warning. */
+  readonly droppedKinds: ReadonlySet<HistoryMediaKind>;
   /** The turn's cumulative tool exchange across every recursion depth. */
   readonly toolRecords: readonly ToolCallRecord[];
   /** §6.7 — the pictures the model emitted inside its own prose this turn, in arrival order, each carrying
@@ -898,8 +895,7 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
   // the wire below it). All six connection modes consume the resulting ChatHistoryMessage[], so the collapse is
   // uniform per backend.
   const convertEnv: Parameters<typeof buildWireHistory>[0] = {
-    visionOk: acceptsImageInput(generationOf(args.connection)),
-    videoOk: acceptsVideoInput(generationOf(args.connection)),
+    input: carriedInputOf(args.connection),
     toolsOk: carriesOfferedTools(args.connection),
     carryToolReasoning: carryReasoning === "conversation",
     resolveImageUrl: args.resolveImageUrl,
@@ -985,8 +981,7 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
   const fitUsedTokens = fitted.usedTokens + systemTokens + budget.reserveOutputTokens;
   // The media verdicts fold over the KEPT rows only: an image on a row the fit dropped never reached the
   // request, and warning that the model could not see it would be a lie about this turn.
-  const imageDropped = kept.some((w) => w.imageDropped);
-  const videoDropped = kept.some((w) => w.videoDropped);
+  const droppedKinds = new Set(kept.flatMap((w) => [...w.droppedKinds]));
 
   const baseRequest: TurnRequest = {
     onObservedResult: args.onObservedResult,
@@ -1039,8 +1034,7 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
       fitCountMechanism: countMechanism,
       args,
       ctx,
-      imageDropped,
-      videoDropped,
+      droppedKinds,
       prefillWarning,
     });
   const finish = (loop: RecurseLoopTotals): TurnPipelineResult =>
@@ -1083,8 +1077,7 @@ function pipelineResult(input: {
   readonly fitCountMechanism: TokenCountMechanism;
   readonly args: RunTurnPipelineArgs;
   readonly ctx: AssembleContext;
-  readonly imageDropped: boolean;
-  readonly videoDropped: boolean;
+  readonly droppedKinds: ReadonlySet<HistoryMediaKind>;
   /** The route's notice for an authored tail prefill the turn's tools stood down ({@link prefillVerdictOf}). */
   readonly prefillWarning: ResolvedWarning | null;
 }): TurnPipelineResult {
@@ -1104,8 +1097,7 @@ function pipelineResult(input: {
     fitCountMechanism,
     args,
     ctx,
-    imageDropped,
-    videoDropped,
+    droppedKinds,
     prefillWarning,
   } = input;
   return {
@@ -1126,8 +1118,7 @@ function pipelineResult(input: {
     fitCountMechanism,
     systemTokens: supportsManagedCompaction(args.connection) ? deliveredBudget.systemTokens : null,
     fitCeilingTokens: fitCeiling(budget),
-    imageDropped,
-    videoDropped,
+    droppedKinds,
     // Records from the pipeline's own recurse loop (an array wire) and from the offer's `execute` callback (a
     // backend that owns the loop) — mutually exclusive by construction, concatenated so persistence is
     // arm-agnostic.

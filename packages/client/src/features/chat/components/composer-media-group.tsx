@@ -14,7 +14,8 @@ import { DescribedMenuItem } from "#components";
 import { IMAGE_GEN_SPENDS_NOW, IMAGINE_DOOR_HELPER, ROOM_PICTURES_NOTE, testId } from "#lib";
 // The picker's file-type filter is DERIVED from the shared attach vocabulary — the drop and paste
 // gestures gate on the same tuple, so the dialog filter and the runtime gate cannot drift.
-import { ATTACH_MEDIA_ACCEPT } from "../lib/attach-media.ts";
+import type { AttachOffer } from "../lib/attach-media.ts";
+import { attachAcceptFor, attachLabelFor } from "../lib/attach-media.ts";
 import { COMPOSER_IMAGINE_NAME } from "../lib/composer-menu-names.ts";
 
 /** The image controls the ✨ menu's Media group renders — attach, immediate generation and the modes/preview
@@ -22,6 +23,8 @@ import { COMPOSER_IMAGINE_NAME } from "../lib/composer-menu-names.ts";
  *  them. Homed HERE (the group that renders them) so the cluster imports it DOWN this one edge — no import cycle. */
 export interface ComposerImageControls {
   readonly maxAttachmentBytes: number;
+  /** What this room attaches: pictures and video, and each kind its route carries. */
+  readonly attachOffer: AttachOffer;
   readonly uploadDisabled: boolean;
   readonly onAddFiles: (result: FileDropzoneResult) => void;
   readonly canGenerate: boolean;
@@ -45,7 +48,7 @@ export function ComposerMediaGroup({ image }: { readonly image: ComposerImageCon
   return (
     <MenuGroup>
       <MediaGroupLabel sharedRoom={image.sharedRoom} />
-      <AttachMediaItem maxAttachmentBytes={image.maxAttachmentBytes} disabled={image.uploadDisabled} onAddFiles={image.onAddFiles} />
+      <AttachMediaItem maxAttachmentBytes={image.maxAttachmentBytes} offer={image.attachOffer} disabled={image.uploadDisabled} onAddFiles={image.onAddFiles} />
       {/* TWO IMAGE DOORS, BOTH FINDABLE. The split itself is a RULING, not an accident —
           `features/imagery/index.ts`'s scope boundary keeps this fast composer-owned door in chat and calls
           /imagine "the richer surface (mode + preview) BESIDE it, not a replacement". So the beside-door sits
@@ -94,22 +97,25 @@ function MediaGroupLabel({ sharedRoom }: { readonly sharedRoom: boolean }): Reac
   );
 }
 
-// Attach images & video — the sanctioned FileDropzone picker (a raw file input is gate-banned in features).
+// The attach row — the sanctioned FileDropzone picker (a raw file input is gate-banned in features), named for what the room attaches.
 // The input is kept OUT of the menuitem's accessible-name subtree (P1-C): it renders hidden (aria-hidden +
 // tabIndex -1 so it is neither a focus target nor an announced control), and the menuitem TRIGGERS it via a
 // ref click. The menuitem carries the single clean accessible name; `closeOnClick={false}` keeps the menu
-// open through the OS dialog. Screen readers see exactly one control: "Attach images & video, up to {size}
+// open through the OS dialog. Screen readers see exactly one control: "{what this room attaches}, up to {size}
 // per file."
 function AttachMediaItem({
   maxAttachmentBytes,
+  offer,
   disabled,
   onAddFiles,
 }: {
   readonly maxAttachmentBytes: number;
+  readonly offer: AttachOffer;
   readonly disabled: boolean;
   readonly onAddFiles: ComposerImageControls["onAddFiles"];
 }): ReactElement {
   const inputRef = useRef<HTMLInputElement>(null);
+  const label = attachLabelFor(offer);
   const openPicker = (): void => {
     inputRef.current?.click();
   };
@@ -118,18 +124,18 @@ function AttachMediaItem({
       <MenuItem
         closeOnClick={false}
         disabled={disabled}
-        aria-label={`Attach images & video, up to ${formatMib(maxAttachmentBytes)} per file`}
+        aria-label={`${label}, up to ${formatMib(maxAttachmentBytes)} per file`}
         data-testid={testId("composerAttachImages")}
         onClick={disabled ? undefined : openPicker}
       >
         <Icon icon={ImagePlus} size="sm" />
-        Attach images & video
+        {label}
       </MenuItem>
       {/* The real picker, hidden off the accessible tree — the row above triggers its input via the ref. Kept
           inside the popup so its focus/portal context is the menu's, never a stray body-level input. */}
       <FileDropzone
         ref={inputRef}
-        accept={ATTACH_MEDIA_ACCEPT}
+        accept={attachAcceptFor(offer)}
         multiple={true}
         maxSizeBytes={maxAttachmentBytes}
         disabled={disabled}

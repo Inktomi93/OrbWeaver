@@ -5,16 +5,20 @@
 // the request states is reported by name through `requestFieldWarnings`, which every chat runner calls with its row; a
 // field with a drop code of its own (`OWN_DROP_CODES`) is reported by its runner under that code instead.
 //
+// `HISTORY_MEDIA_WITNESS` does the same for each attachment kind a history file part can be, and its verdicts gate what
+// the chat domain admits (`carriedInputOf`); a request built for another route is refused by `uncarriedMediaRefusal`.
+//
 // `toolChoice` is carried with `tools`: a forced choice that names no tool to call is refused by the tools planner
 // (`plan/tools.ts`) before any route reads it, so no row here states what a route does with it.
 //
 // The keys that are not statements to the model (the sinks, the abort, the correlation keys, the reply-reading hints)
 // are `CHAT_REQUEST_PLUMBING`, each with what it is instead.
 
-import type { ChatApi, ResolvedWarning, RouteKey, WarningCode, Wire } from "@orb/contracts/inference";
+import type { ChatApi, GenerationInputModality, ResolvedWarning, RouteKey, WarningCode, Wire } from "@orb/contracts/inference";
 import { CHAT_APIS, describeRoute, WARNING_CODE } from "@orb/contracts/inference";
-import type { ChatHistoryMessage, ChatRequest } from "#contract";
-import { historyCarriesMedia } from "#contract";
+import type { ChatHistoryMessage, ChatRequest, HistoryRow, Resolved } from "#contract";
+import { historyCarriesMedia, mediaKindOf } from "#contract";
+import { ProviderError } from "#src/contract/errors.ts";
 import type { RefusedVerdict, Witness } from "#src/contract/wire-vocabulary.ts";
 import { DROPPED_PREFIX } from "#src/contract/wire-vocabulary.ts";
 
@@ -338,6 +342,87 @@ const STATES: Readonly<Record<ChatRequestField, (req: ChatRequest) => boolean>> 
 export function droppedReason(witness: Readonly<Partial<Record<ChatRequestField, FieldWitness>>>, field: ChatRequestField): string | undefined {
   const verdict = witness[field];
   return verdict === undefined || verdict === "carried" ? undefined : verdict.slice(DROPPED_PREFIX.length);
+}
+
+// What each chat route does with each kind of attachment a history row carries as a file part: carried on the route's own
+// part, or dropped with the source that shows the converter has none. The chat domain admits an attachment only where the
+// route's capability states its kind AND this table carries it (`carriedInputOf`), so a drop here is the same witnessed
+// drop a capability drop is: the part leaves as its alt text and the turn says which kind it lost.
+
+/** The kinds of attachment a history file part can be. */
+type AttachmentKind = Exclude<GenerationInputModality, "text">;
+type MediaWitness = Readonly<Record<AttachmentKind, FieldWitness>>;
+
+const ANTHROPIC_BLOCKS =
+  "a Messages user block is text, an image or a document of PDF or plain text, and `@ai-sdk/anthropic@4.0.115`'s user file arm refuses any other media type (dist, `media type:` UnsupportedFunctionalityError)";
+const RESPONSES_FILES =
+  "a Responses input file part that is not an image is an `input_file`, and `@ai-sdk/openai@4.0.130`'s converter refuses any one but a PDF (dist, `file part media type` UnsupportedFunctionalityError)";
+const AGENT_PROMPT =
+  "the runtime's prompt carries text and the turn's images (`promptImages`), and the projection renders any other file part as its marker (`agent-sdk/turn-input.ts`)";
+
+export const HISTORY_MEDIA_WITNESS = {
+  "openai-compat": {
+    // `image_url`, `video_url`, `input_audio` (WAV or MP3 data) and `file` (PDF data) parts
+    // (`@ai-sdk/openai-compatible@3.0.100` dist, `convertToOpenAICompatibleContentPart`).
+    "chat-completions": { image: "carried", video: "carried", audio: "carried", file: "carried" },
+    responses: { image: "carried", video: `dropped: ${RESPONSES_FILES}`, audio: `dropped: ${RESPONSES_FILES}`, file: "carried" },
+  },
+  "anthropic-messages": {
+    "anthropic-messages": { image: "carried", video: `dropped: ${ANTHROPIC_BLOCKS}`, audio: `dropped: ${ANTHROPIC_BLOCKS}`, file: "carried" },
+  },
+  "google-generative-ai": {
+    // Every data part rides as `inlineData` under its own media type (`@ai-sdk/google@4.0.133` dist, the user file arm).
+    "google-generative-ai": { image: "carried", video: "carried", audio: "carried", file: "carried" },
+  },
+  "agent-sdk": {
+    "agent-sdk": { image: "carried", video: `dropped: ${AGENT_PROMPT}`, audio: `dropped: ${AGENT_PROMPT}`, file: `dropped: ${AGENT_PROMPT}` },
+  },
+  "local-light": {},
+} as const satisfies { readonly [W in Wire]: { readonly [A in keyof (typeof CHAT_REQUEST_WITNESS)[W]]: MediaWitness } };
+
+function mediaWitnessOf(wire: Wire, api: ChatApi | null): MediaWitness | undefined {
+  const routes: Readonly<Partial<Record<ChatApi, MediaWitness>>> = HISTORY_MEDIA_WITNESS[wire];
+  return api === null ? undefined : routes[api];
+}
+
+/** What a turn on this route may carry: the capability's `input`, less every attachment kind the route's converter has
+ *  no part for. A route with no chat api carries text only. */
+export function carriedInputOf(connection: Pick<Resolved, "wire" | "api" | "capability">): GenerationInputModality[] {
+  const witness = mediaWitnessOf(connection.wire, connection.api);
+  if (connection.capability.kind !== "generation" || witness === undefined) {
+    return ["text"];
+  }
+  return connection.capability.generation.input.filter((modality) => modality === "text" || witness[modality] === "carried");
+}
+
+/** The refusal for a request whose history carries an attachment kind its chosen route has no part for, naming the kind,
+ *  the route and why; `null` when every part rides. The chat domain drops such a part before the request is built, so this
+ *  refuses only a request built for another route of the same row, before the converter throws a vaguer error. */
+export function uncarriedMediaRefusal(req: ChatRequest): ProviderError | null {
+  if (req.api === "agent-sdk") {
+    return null;
+  }
+  const witness = mediaWitnessOf(req.connection.wire, req.api);
+  const kinds = new Set(req.history.flatMap((row) => (row.role === "user" || row.role === "assistant" ? row.content : [])).flatMap(fileKindOf));
+  for (const kind of kinds) {
+    const verdict = witness?.[kind];
+    if (verdict !== undefined && verdict !== "carried") {
+      return new ProviderError({
+        kind: "invalid",
+        retryable: false,
+        message: `${describeRoute(req.connection.route)} cannot carry the ${kind} attachment in this chat: ${verdict.slice(DROPPED_PREFIX.length)}`,
+      });
+    }
+  }
+  return null;
+}
+
+function fileKindOf(part: HistoryRow<"user" | "assistant">["content"][number]): AttachmentKind[] {
+  if (part.type !== "file") {
+    return [];
+  }
+  const kind = mediaKindOf(part);
+  return kind === null ? [] : [kind];
 }
 
 /** One `request_field_dropped` warning per field the request states and the route has no channel for, naming the field

@@ -69,7 +69,7 @@ import { statementForOwner } from "@orb/db/wiring-owner";
 // arm needs `instanceof` against the real class to read a thrown turn's OWN classification (see
 // `providerTerminalReason`). Legal in the tier order (domain sits ABOVE infra); the reverse edge is what
 // `infra-below-domain` bans.
-import type { ChatRunnerEvent, Resolved, ResolvedWarning } from "@orb/inference";
+import type { ChatRunnerEvent, HistoryMediaKind, Resolved, ResolvedWarning } from "@orb/inference";
 import { GenerationObservationPersistenceError, generationReadOf, ProviderError, statedOnConnection, supportsManagedCompaction } from "@orb/inference";
 import { concealsBrokenHiddenTag } from "@orb/kit/content";
 import type { DomainOperationDetail } from "@orb/kit/errors";
@@ -2628,6 +2628,15 @@ const RECORD_ONLY_WARNING_CODES: ReadonlySet<WarningCode> = new Set<WarningCode>
   WARNING_CODE.requestFieldDropped,
 ]);
 
+/** The warning each dropped attachment kind raises, in the order a turn emits them. */
+const MEDIA_DROPPED_CODE = {
+  image: "image_dropped",
+  video: "video_dropped",
+  audio: "audio_dropped",
+  file: "file_dropped",
+} as const satisfies Readonly<Record<HistoryMediaKind, PlainChatWarningCode>>;
+const HISTORY_MEDIA_KINDS = Object.keys(MEDIA_DROPPED_CODE) as readonly HistoryMediaKind[];
+
 /** Emit the domain `warning` events for the capability drops the pipeline flagged this turn (image parts,
  *  tools) PLUS the INFRA-originated runner warnings it carried up (resolve/wire drops the
  *  runners raised, narrowed to chat's vocabulary at the compose bridge — D41's read end). Extracted so the
@@ -2636,19 +2645,17 @@ async function emitCapabilityDropWarnings(
   emit: (event: DurableChatBusEvent) => Promise<void>,
   chatId: ChatId,
   result: {
-    readonly imageDropped: boolean;
-    readonly videoDropped: boolean;
+    readonly droppedKinds: ReadonlySet<HistoryMediaKind>;
     readonly toolsUnsupported: boolean;
     readonly guidedPlacedAsInjection: boolean;
     readonly runnerWarnings: readonly ResolvedWarning[];
     readonly runnerEvents: readonly ChatRunnerEvent[];
   },
 ): Promise<void> {
-  if (result.imageDropped) {
-    await emit({ type: "warning", chatId, code: "image_dropped" });
-  }
-  if (result.videoDropped) {
-    await emit({ type: "warning", chatId, code: "video_dropped" });
+  for (const kind of HISTORY_MEDIA_KINDS) {
+    if (result.droppedKinds.has(kind)) {
+      await emit({ type: "warning", chatId, code: MEDIA_DROPPED_CODE[kind] });
+    }
   }
   if (result.toolsUnsupported) {
     await emit({ type: "warning", chatId, code: "tools_unsupported" });

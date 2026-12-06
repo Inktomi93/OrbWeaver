@@ -28,6 +28,7 @@ import type {
   BuddyStepRef,
   ChatApi,
   ChatUsage,
+  GenerationInputModality,
   ModelDeltaSink,
   NormalizedFinishReason,
   ProviderGenerationId,
@@ -85,8 +86,13 @@ export type AssistantContentPart = HistoryRow<"assistant">["content"][number];
 /** A part a user row may carry. */
 export type UserContentPart = HistoryRow<"user">["content"][number];
 
-/** The media kinds a history file part carries, as the chat domain classified the asset (D180). */
-export type HistoryMediaKind = "image" | "video";
+/** The media kinds a history file part carries, as the chat domain classified the asset (D180). Each is the
+ *  generation input modality that admits it. */
+export type HistoryMediaKind = Extract<GenerationInputModality, "image" | "video" | "audio" | "file">;
+
+// The document types a `file` part carries: a PDF, or text of any subtype.
+const PDF_MEDIA_TYPE = "application/pdf";
+const TEXT_TOP_LEVEL = "text";
 
 /** One resolved media reference: the URL or data URI the chat domain produced, tagged by kind. */
 export interface OutboundMedia {
@@ -128,11 +134,16 @@ export function mediaPart(media: OutboundMedia, thoughtSignature?: string | unde
   return { type: "file", mediaType: media.kind, data: { type: "url", url: new URL(media.url) }, ...googleSignature(thoughtSignature) };
 }
 
-/** A file part's media kind, read off its top-level media type. The chat domain's resolver labels motion as video
- *  (an animated gif is prepared as `video/mp4`), so the label is the classification. `null` for any other kind. */
+/** A file part's media kind, read off its media type. The chat domain's resolver labels motion as video (an animated
+ *  gif is prepared as `video/mp4`), so the label is the classification; a PDF or any text type is a `file`. `null` for
+ *  any other kind. */
 export function mediaKindOf(part: LanguageModelV4FilePart): HistoryMediaKind | null {
-  const top = part.mediaType.split("/", 1)[0];
-  return top === "image" || top === "video" ? top : null;
+  const base = part.mediaType.split(";", 1)[0]?.trim().toLowerCase() ?? "";
+  const top = base.split("/", 1)[0];
+  if (top === "image" || top === "video" || top === "audio") {
+    return top;
+  }
+  return base === PDF_MEDIA_TYPE || top === TEXT_TOP_LEVEL ? "file" : null;
 }
 
 /** Does any row of the history carry a file part of this media kind? */

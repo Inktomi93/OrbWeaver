@@ -33,8 +33,17 @@
 
 import type { ChatReasoningPart, ContentClassPolicy, ContentSignatures, MessageView, ToolCallRecord } from "@orb/contracts/chat";
 import { CONTENT_CLASS_POLICY } from "@orb/contracts/chat";
-import type { PassageCounter } from "@orb/contracts/inference";
-import type { AssistantContentPart, ChatHistoryMessage, GeneratedImage, HistoryRow, ToolCallInput, UserContentPart, WireMeta } from "@orb/inference";
+import type { GenerationInputModality, PassageCounter } from "@orb/contracts/inference";
+import type {
+  AssistantContentPart,
+  ChatHistoryMessage,
+  GeneratedImage,
+  HistoryMediaKind,
+  HistoryRow,
+  ToolCallInput,
+  UserContentPart,
+  WireMeta,
+} from "@orb/inference";
 import {
   cacheDepthCovering,
   mediaPart,
@@ -141,9 +150,8 @@ interface DroppedMedia {
 
 /** The per-assembly wire environment for the span→part projection (§3.5 — the WIRE plane). */
 interface WirePartsEnv {
-  readonly visionOk: boolean;
-  /** The video twin: `capability.input.video === true` — gates video parts as `visionOk` gates images. */
-  readonly videoOk: boolean;
+  /** What the route's capability says a turn may carry: an attachment of a kind outside it drops with a warning. */
+  readonly input: readonly GenerationInputModality[];
   readonly resolveImageUrl: ResolveTurnImageUrlOp;
   /** The card spans riding FULL this assembly (the M2 keep-last-X window; empty = every card stubs). */
   readonly fullCards: ReadonlySet<ContentSpan>;
@@ -309,39 +317,36 @@ type WireClassHandler<W extends WireClass> = (span: SpanWithWire<W>, env: WirePa
 type AnyWireClassHandler = (span: ContentSpan, env: WirePartsEnv, row: WireRowFacts) => WirePartResult | Promise<WirePartResult>;
 
 // ATTACHMENT-ONLY (owner ruling, ST parity): a non-attachment image is DISPLAY-ONLY and collapses to its short
-// marker; an attachment resolves-or-drops-to-alt gated by the asset's media kind (`input.vision` for images,
-// `input.video` for mp4/webm/animated-gif). The KIND is only known after resolve; URL preparation waits until
+// marker; an attachment resolves-or-drops-to-alt gated by the asset's media kind against `input` (`image`, `video` for
+// mp4/webm/animated-gif, `audio` for wav/mp3, `file` for pdf/text). The KIND is only known after resolve; URL preparation waits until
 // the kind-gate admits the resolver's answer.
 async function imageWirePart(span: Extract<ContentSpan, { readonly kind: "image" }>, env: WirePartsEnv, row: WireRowFacts): Promise<WirePartResult> {
   if (!ridesAsModelMedia(span, row, env.inlineReply)) {
-    // DISPLAY-ONLY, unconditionally — not a capability drop, so it never flags `imageDropped` (the
+    // DISPLAY-ONLY, unconditionally — not a capability drop, so it never joins `droppedKinds` (the
     // `image_dropped` warning means "your model can't see the image you attached", and nagging it on
     // every turn of a chat whose greeting embeds a picture would be a lie).
     return textPart(displayOnlyImageText(span.alt));
   }
-  if (!(env.visionOk || env.videoOk)) {
-    // Cheap short-circuit — a media-blind model must not pay asset I/O on every history re-resolve,
-    // so the kind is never learned here and the drop reports as the common case (image).
-    return { droppedAlt: span.alt, droppedMedia: "image" };
-  }
+  // The resolve reads the asset's row and the room's two facts, never its bytes (only a GIF's), so the kind of a drop
+  // is always the kind the attachment is, on a media-blind model too.
   const resolved = await env.resolveImageUrl(span.ref);
   if (resolved === null) {
     return { droppedAlt: span.alt, droppedMedia: "image" };
   }
-  const admitted = { image: env.visionOk, video: env.videoOk } satisfies Readonly<Record<ResolvedMediaRef["media"], boolean>>;
-  if (!admitted[resolved.media]) {
+  if (!env.input.includes(resolved.media)) {
     return { droppedAlt: span.alt, droppedMedia: resolved.media };
   }
   const url = typeof resolved.url === "string" ? resolved.url : await resolved.url();
-  if (resolved.media === "video") {
-    return mediaPart({ kind: "video", url });
+  if (url === null) {
+    return { droppedAlt: span.alt, droppedMedia: resolved.media };
   }
   const assetId = span.ref.kind === "asset" ? span.ref.assetId : undefined;
   const signature =
     row.role === "assistant" && row.messageId !== undefined
       ? env.contentSignatures?.get(row.messageId)?.images.find((image) => image.assetId === assetId)?.thoughtSignature
       : undefined;
-  return mediaPart({ kind: "image", url }, signature);
+  // Only a reply's own generated picture carries a signature, so every other kind finds none.
+  return mediaPart({ kind: resolved.media, url }, signature);
 }
 
 /** The WIRE plane (§3.5): one handler per `wire` class of {@link CONTENT_CLASS_POLICY}, the table that picks
@@ -396,7 +401,7 @@ async function toContentParts(
   spans: readonly ContentSpan[],
   env: WirePartsEnv,
   row: WireRowFacts,
-): Promise<{ parts: AssistantContentPart[]; imageDropped: boolean; videoDropped: boolean; source: ResolvedSpanParts }> {
+): Promise<{ parts: AssistantContentPart[]; droppedKinds: ReadonlySet<HistoryMediaKind>; source: ResolvedSpanParts }> {
   const resolved = await Promise.all(spans.map((span) => spanToWirePart(span, env, row)));
   return { ...joinedParts(resolved), source: { spans, resolved } };
 }
@@ -406,7 +411,7 @@ interface ResolvedSpanParts {
   readonly resolved: readonly WirePartResult[];
 }
 
-function joinedParts(resolved: readonly WirePartResult[]): { parts: AssistantContentPart[]; imageDropped: boolean; videoDropped: boolean } {
+function joinedParts(resolved: readonly WirePartResult[]): { parts: AssistantContentPart[]; droppedKinds: ReadonlySet<HistoryMediaKind> } {
   const parts: AssistantContentPart[] = [];
   let mergeBlocked = false;
   const droppedMedia: DroppedMedia[] = [];
@@ -433,11 +438,7 @@ function joinedParts(resolved: readonly WirePartResult[]): { parts: AssistantCon
     // Only substitute a placeholder when a drop emptied the row; a genuinely empty body keeps its empty text part.
     parts.push(textPart(droppedMedia.length > 0 ? droppedMediaPlaceholder(droppedMedia) : ""));
   }
-  return {
-    parts,
-    imageDropped: droppedMedia.some((d) => d.media === "image"),
-    videoDropped: droppedMedia.some((d) => d.media === "video"),
-  };
+  return { parts, droppedKinds: new Set(droppedMedia.map((d) => d.media)) };
 }
 
 /** One row of SHAPE's output — derived from `shapeTurn`, never re-spelled, so the fit and the conversion
@@ -451,8 +452,8 @@ interface WireRow {
   readonly row: ChatHistoryMessage;
   readonly prefixRows?: readonly ChatHistoryMessage[];
   readonly costRow: ShapedHistoryRow & { readonly extraTokens?: number; readonly passageTokens?: number };
-  readonly imageDropped: boolean;
-  readonly videoDropped: boolean;
+  /** The kinds of attachment this row dropped because the route's capability does not take them. */
+  readonly droppedKinds: ReadonlySet<HistoryMediaKind>;
 }
 
 /** THE `conversation` CARRY MATERIALIZATION (§8.8) — a prior turn's own thinking put back on its assistant
@@ -781,10 +782,8 @@ export async function buildWireHistory(
   env: {
     readonly toolsOk?: boolean;
     readonly carryToolReasoning?: boolean;
-    /** `connection.capability.input.vision === true` — gates resolved IMAGE parts. */
-    readonly visionOk: boolean;
-    /** The video twin: `capability.input.video === true`. */
-    readonly videoOk: boolean;
+    /** The route capability's `input`: which attachment kinds resolve into parts. */
+    readonly input: readonly GenerationInputModality[];
     readonly resolveImageUrl: ResolveTurnImageUrlOp;
     /** The M2 keep-last-X card window. ABSENT ≠ ZERO — see {@link resolveFullCards}; contributed only by an
      *  rpg game's gather, so a chat with no game passes `undefined` (no window) on BOTH paths. */
@@ -826,8 +825,7 @@ export async function buildWireHistory(
   // over-loading costs one indexed query, under-loading would silently drop a real picture.
   const mayCarryInlineReply = tokenized.some(({ h, spans }) => h.role === "assistant" && spans.some((s) => s.kind === "image" && s.ref.kind === "asset"));
   const partsEnv: WirePartsEnv = {
-    visionOk: env.visionOk,
-    videoOk: env.videoOk,
+    input: env.input,
     resolveImageUrl: env.resolveImageUrl,
     fullCards: resolveFullCards(tokenized, env.cardKeepLastX),
     inlineReply: mayCarryInlineReply ? await env.loadInlineReplyAssetIds() : NO_INLINE_REPLY_ASSETS,
@@ -836,12 +834,7 @@ export async function buildWireHistory(
   return await Promise.all(
     tokenized.map(async ({ h, spans }): Promise<WireRow> => {
       const userAuthored = h.messageId === undefined || !assistantMessageIds.has(h.messageId);
-      const {
-        parts: bodyParts,
-        imageDropped,
-        videoDropped,
-        source,
-      } = await toContentParts(spans, partsEnv, { role: h.role, userAuthored, messageId: h.messageId });
+      const { parts: bodyParts, droppedKinds, source } = await toContentParts(spans, partsEnv, { role: h.role, userAuthored, messageId: h.messageId });
       // A SHAPE fold may have re-roled a character's assistant line to `user` (`scopeToSpeaker`); its thinking
       // must not ride back on a row the wire will deliver as the user speaking.
       const signedParts =
@@ -859,7 +852,7 @@ export async function buildWireHistory(
         ...(h.name === undefined ? {} : { name: h.name }),
         messageId: h.messageId,
       };
-      return withToolReplay({ wire: { row, costRow, imageDropped, videoDropped }, converted: { role: h.role, facts, parts } }, h, env, source);
+      return withToolReplay({ wire: { row, costRow, droppedKinds }, converted: { role: h.role, facts, parts } }, h, env, source);
     }),
   );
 }
@@ -943,7 +936,7 @@ function withNewChatMarkerAtHead(kept: readonly WireRow[], marker: NonNullable<N
     return kept.map((wire, index) => (index === at ? merged : wire));
   }
   const row: ChatHistoryMessage = { role: "user", content: [textPart(marker.content)] };
-  return [{ row, costRow: { role: "user", content: marker.content, messageId: undefined }, imageDropped: false, videoDropped: false }, ...kept];
+  return [{ row, costRow: { role: "user", content: marker.content, messageId: undefined }, droppedKinds: new Set<HistoryMediaKind>() }, ...kept];
 }
 
 type MeasurePassage = (text: string) => Promise<number>;

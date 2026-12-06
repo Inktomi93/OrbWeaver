@@ -9,7 +9,9 @@ import {
   ASSET_UPLOAD_KINDS,
   ASSET_UPLOAD_REFUSAL_CODES,
   assetUploadRefusalSchema,
+  MP3_MIME,
   storedAssetSchema,
+  WAV_MIME,
 } from "@orb/contracts/assets";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
 import { UPLOAD_FILE_FIELD } from "@orb/contracts/uploads";
@@ -28,6 +30,7 @@ const text = new TextEncoder();
 const SAMPLES = {
   image: { bytes: magicBytes("png"), type: "image/png", name: "sample.png" },
   video: { bytes: magicBytes("mp4"), type: "video/mp4", name: "sample.mp4" },
+  audio: { bytes: magicBytes("wav"), type: WAV_MIME, name: "sample.wav" },
   pdf: { bytes: text.encode("%PDF-1.4\n%sample\n"), type: "application/pdf", name: "sample.pdf" },
   zip: { bytes: magicBytes("zip"), type: "application/zip", name: "sample.zip" },
   text: { bytes: text.encode("a plain note"), type: "text/plain", name: "sample.txt" },
@@ -40,7 +43,7 @@ const CASES = {
   export: { accepted: null, refused: "image" },
   generated: { accepted: "image", refused: "text" },
   gallery: { accepted: "image", refused: "video" },
-  attachment: { accepted: "video", refused: "pdf" },
+  attachment: { accepted: "audio", refused: "zip" },
   document: { accepted: "pdf", refused: "image" },
   background: { accepted: "video", refused: "text" },
   plugin: { accepted: "zip", refused: "text" },
@@ -116,6 +119,43 @@ test("the upload route stores a picture only under one bare type, never a type l
     parameter: await send(`${picture.type}; name=x`),
     bare: await send(picture.type),
   }).toEqual({ typeList: refused, parameterThenList: refused, parameter: refused, bare: { status: HTTP_STATUS.ok, reason: undefined } });
+});
+
+test("the upload route stores a recording only under the type its signature bears out, and only as WAV or MP3", async () => {
+  await using root = await ownerRoot();
+  const send = async (format: Parameters<typeof magicBytes>[0], type: string): Promise<{ readonly status: number; readonly reason: string | undefined }> => {
+    const form = new FormData();
+    form.set(UPLOAD_FILE_FIELD, new File([Uint8Array.from(magicBytes(format))], `sample.${format}`, { type }));
+    form.set("kind", "attachment");
+    const response = await root.http.request(UPLOAD_ROUTE, { method: "POST", headers: CSRF_HEADERS, body: form });
+    if (response.status === HTTP_STATUS.ok) {
+      storedAssetSchema.parse(await response.json());
+      return { status: response.status, reason: undefined };
+    }
+    return { status: response.status, reason: assetUploadRefusalSchema.parse(await response.json()).reason };
+  };
+  const stored = { status: HTTP_STATUS.ok, reason: undefined };
+  const refused = { status: HTTP_STATUS.unsupportedMediaType, reason: ASSET_UPLOAD_REFUSAL_CODES.contentRejected };
+
+  expect({
+    wav: await send("wav", WAV_MIME),
+    mp3: await send("mp3", MP3_MIME),
+    wavClaimedMp3: await send("wav", MP3_MIME),
+    mp3ClaimedWav: await send("mp3", WAV_MIME),
+    unsupportedType: await send("wav", "audio/ogg"),
+    // A RIFF container of another form type, and a frame with MP3's sync byte but another layer.
+    webpClaimedWav: await send("webp", WAV_MIME),
+    aacClaimedMp3: await send("aac", MP3_MIME),
+  }).toEqual({
+    wav: stored,
+    mp3: stored,
+    wavClaimedMp3: refused,
+    mp3ClaimedWav: refused,
+    unsupportedType: refused,
+    webpClaimedWav: refused,
+    // No medium the store knows reads those bytes, so the attachment kind turns them away before the type check.
+    aacClaimedMp3: { status: HTTP_STATUS.unsupportedMediaType, reason: ASSET_UPLOAD_REFUSAL_CODES.wrongMedia },
+  });
 });
 
 forEachNonEmpty(

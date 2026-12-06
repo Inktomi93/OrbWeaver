@@ -380,11 +380,10 @@ const toolsCapabilitySchema = z
   })
   .strip();
 
-/** The members of the closed modality axis a chat turn can CARRY: `image` gates the multimodal send and `video`
- *  likewise. `audio` and `file` stay in the axis for an embedder and for the media a message may hold, but no request
- *  path sends them, so a generation row cannot declare them until one does. This tuple IS the declarable set; the
- *  `input` schema below refuses a row or manifest that names a member outside it. */
-export const GENERATION_INPUT_MODALITIES = ["text", "image", "video"] as const satisfies readonly Modality[];
+/** The members of the closed modality axis a chat turn can CARRY. Each non-text member gates the chat attachment of its
+ *  kind: `image` and `video` the multimodal send, `audio` a WAV or MP3 attachment, `file` a PDF or text attachment.
+ *  This tuple IS the declarable set; the `input` schema below refuses a row or manifest that names a member outside it. */
+export const GENERATION_INPUT_MODALITIES = ["text", "image", "video", "audio", "file"] as const satisfies readonly Modality[];
 export type GenerationInputModality = (typeof GENERATION_INPUT_MODALITIES)[number];
 export const generationInputModalitySchema = z.enum(GENERATION_INPUT_MODALITIES) satisfies z.ZodType<GenerationInputModality>;
 
@@ -435,8 +434,8 @@ export const generationCapabilitySchema = z
      *  tools block would erase a ceiling stated inside it. Anthropic states no general maximum, so it carries none. */
     maxToolDefinitions: z.int().positive().optional(),
     verbosity: z.array(verbositySchema).optional(),
-    /** What a chat turn may CARRY, from {@link GENERATION_INPUT_MODALITIES}. `image` gates the multimodal send, `video`
-     *  likewise; a row naming `audio` or `file` is refused, because no request path sends one. */
+    /** What a chat turn may CARRY, from {@link GENERATION_INPUT_MODALITIES}: each non-text member gates the chat
+     *  attachment of its kind. */
     input: z.array(generationInputModalitySchema),
     /** Present ⇒ offers `tools[]`, subject to the stated turn conditions (the shape and its docs: {@link toolsCapabilitySchema}). */
     tools: toolsCapabilitySchema.optional(),

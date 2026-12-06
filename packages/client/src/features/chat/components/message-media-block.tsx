@@ -6,8 +6,11 @@
 // (asset:<id>) resolves via the row's AttachmentUrlProvider (own origin, always renders); external src is
 // gated by allowExternal, never auto-loading a third-party fetch.
 
+import { PDF_MIME } from "@orb/contracts/assets";
 import type { MessageContentBlock } from "@orb/contracts/chat";
 import type { AssetId } from "@orb/kit/ids";
+import { FileText, Icon } from "@orb/ui/icons";
+import { Row } from "@orb/ui/layout";
 import { Lightbox } from "@orb/ui/lightbox";
 import type { MediaSource } from "@orb/ui/message-media";
 import { MessageMedia } from "@orb/ui/message-media";
@@ -61,6 +64,28 @@ function MediaWithZoom({
 }
 
 const VIDEO_MIME_PREFIX = "video/";
+const AUDIO_MIME_PREFIX = "audio/";
+const IMAGE_MIME_PREFIX = "image/";
+
+// An attached file the transcript names rather than shows: the model read it, and a reader sees that it was there.
+function AttachedFileLabel({ mime }: { readonly mime: string }): ReactElement {
+  return (
+    <Row gap="field" align="center" data-slot="message-media-file">
+      <Icon icon={FileText} size="md" />
+      <Text as="span" voice="quiet">
+        {mime === PDF_MIME ? "Attached PDF" : "Attached text file"}
+      </Text>
+    </Row>
+  );
+}
+
+// The element a resolved asset draws in: the block projection is mime-blind, so the stored type picks video or audio.
+function mediaKindOfMime(mime: string, projected: MediaBlock["media"]): MediaBlock["media"] {
+  if (mime.startsWith(VIDEO_MIME_PREFIX)) {
+    return "video";
+  }
+  return mime.startsWith(AUDIO_MIME_PREFIX) ? "audio" : projected;
+}
 
 function AssetMediaBlock({ block, assetId }: { readonly block: MediaBlock; readonly assetId: AssetId }): ReactElement {
   const resolved = useAttachmentUrl(assetId);
@@ -77,7 +102,11 @@ function AssetMediaBlock({ block, assetId }: { readonly block: MediaBlock; reado
   // #317: the block projection is mime-blind (the span carries only the ref), so the ELEMENT pick happens
   // here, off the resolved asset's stored mime — an mp4/webm attachment renders the native <video> arm.
   // A gif keeps the <img> arm (browsers animate it natively; only the MODEL wire treats it as frames).
-  const media = resolved.mime.startsWith(VIDEO_MIME_PREFIX) ? "video" : block.media;
+  // A recording plays through the native audio arm; a PDF or text file has no element to draw and is named instead.
+  if (!(resolved.mime.startsWith(IMAGE_MIME_PREFIX) || resolved.mime.startsWith(VIDEO_MIME_PREFIX) || resolved.mime.startsWith(AUDIO_MIME_PREFIX))) {
+    return <AttachedFileLabel mime={resolved.mime} />;
+  }
+  const media = mediaKindOfMime(resolved.mime, block.media);
   // #625: the block projection is also DIMENSION-blind (`contentSpansToBlocks` parses `asset:<id>` text and
   // has no row to read), so the reserving dims come off the RESOLVED asset. A block that carries its own
   // (a direct `buildBlock` consumer) still wins — the row is the producer closest to the content.

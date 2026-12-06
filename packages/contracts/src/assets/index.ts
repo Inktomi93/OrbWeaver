@@ -15,8 +15,8 @@ export type { SeededPlateAsset, StoreSeedPlate } from "./seed-plate.ts";
 
 /** The kinds of binary we content-address. `card` = a character-card PNG (also the avatar); `avatar` =
  *  a persona avatar; `export` = a future generated export (unwired in v1); `generated` = a model-generated
- *  image from a chat turn; `gallery` = a curated gallery image; `attachment` = a user-attached inline
- *  chat image or video (mp4/webm/gif); `document` = a databank source document's original bytes; `background` = a user-uploaded
+ *  image from a chat turn; `gallery` = a curated gallery image; `attachment` = a user-attached chat image, video
+ *  (mp4/webm/gif), recording (wav/mp3) or file (pdf/text); `document` = a databank source document's original bytes; `background` = a user-uploaded
  *  decorative app background (pinned by the `appearance.backgroundAssetId` JSON field, GC-rooted
  *  via the settings live-source scan, NOT an FK column); `plugin` = an installed plugin's bundle bytes.
  *  The db `asset_kinds.kind` enum derives from this tuple. An asset holds one kind per use (D350). */
@@ -30,9 +30,9 @@ export type AssetKind = z.infer<typeof assetKindSchema>;
 /** Only portrait assets contribute image vectors and generated captions to Corpus. */
 export const EMBEDDABLE_ASSET_KINDS = ["avatar"] as const satisfies readonly AssetKind[];
 
-/** The media a stored blob's bytes can be, told by their signature: a raster image, an MP4 or WebM video, a PDF, a ZIP
- *  container, or UTF-8 text. */
-const ASSET_MEDIA = ["image", "video", "pdf", "zip", "text"] as const;
+/** The media a stored blob's bytes can be, told by their signature: a raster image, an MP4 or WebM video, a WAV or MP3
+ *  recording, a PDF, a ZIP container, or UTF-8 text. */
+const ASSET_MEDIA = ["image", "video", "audio", "pdf", "zip", "text"] as const;
 export type AssetMedia = (typeof ASSET_MEDIA)[number];
 
 /** The media each kind's consumers render. The store keeps a blob of a kind only when its bytes are one of them,
@@ -44,7 +44,7 @@ export const ASSET_KIND_MEDIA = {
   export: [],
   generated: ["image"],
   gallery: ["image"],
-  attachment: ["image", "video"],
+  attachment: ["image", "video", "audio", "pdf", "text"],
   document: ["pdf", "zip", "text"],
   background: ["image", "video"],
   plugin: ["zip", "image"],
@@ -52,10 +52,16 @@ export const ASSET_KIND_MEDIA = {
 
 export const MP4_MIME = "video/mp4";
 export const WEBM_MIME = "video/webm";
+export const WAV_MIME = "audio/wav";
+export const MP3_MIME = "audio/mpeg";
+/** The recording types the store keeps, each verified by its signature: the two every chat wire that takes audio reads. */
+export const STORED_AUDIO_MIMES = [WAV_MIME, MP3_MIME] as const;
+export const PDF_MIME = "application/pdf";
 
 /** The stored types the blob route serves inline: the images the store accepts by signature, animated PNG, and the two
  *  video containers. A stored type is served inline only when it equals one of these exactly; every other type
- *  downloads as an attachment. */
+ *  downloads as an attachment. A recording is not among them: an `<audio>` element plays the downloaded bytes, since
+ *  `nosniff` blocks only script and style loads. */
 export const INLINE_SERVED_MIMES = [...SNIFFED_IMAGE_MIMES, APNG_MIME, MP4_MIME, WEBM_MIME] as const;
 export type InlineServedMime = (typeof INLINE_SERVED_MIMES)[number];
 

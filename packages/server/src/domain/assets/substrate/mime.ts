@@ -1,11 +1,13 @@
 // domain/assets/substrate/mime — the `enforceMagic` dispatch. Given a CLAIMED mime and
 // the raw bytes, verify the bytes match the claim BEFORE they enter the CAS (the upload boundary's byte-level
-// defense; a mislabeled binary must fail here, never confusingly-late at extraction). Four families:
+// defense; a mislabeled binary must fail here, never confusingly-late at extraction). Five families:
 //   • `image/*` → the shared magic-signature sniff (`@orb/kit/image-sniff`); the sniffed mime must equal the claim.
 //   • `video/*` → the container magic for the two we accept (BG-V video backgrounds AND chat
 //     attachments): `video/mp4` = the ISO-BMFF `ftyp` box tag at byte 4; `video/webm` = the Matroska/WebM
 //     EBML header magic at byte 0. Kit's sniff is image-only, so these dispatch here (the DBK-A belt
 //     pattern — a signature check, never a conversion).
+//   • `audio/*` → the two recording types chat attachments accept: `audio/wav` = a RIFF container of form `WAVE`;
+//     `audio/mpeg` = an ID3v2 tag or a Layer III frame header at byte 0.
 //   • `application/pdf` / the zip-container document mimes (docx/epub) → their own leading signatures (`%PDF`,
 //     the ZIP local-file header `PK\x03\x04`) — kit's sniff is image-only, so these dispatch here.
 //   • `text/*` → NO magic exists; the strongest cheap check a text format admits is a strict-UTF-8 decode
@@ -15,7 +17,7 @@
 // verification point `storeBlob` calls when `enforceMagic` is set, and the one a bundle restore runs on its claims.
 
 import type { AssetKind, AssetMedia, AssetUploadRefusalCode } from "@orb/contracts/assets";
-import { ASSET_KIND_MEDIA, ASSET_UPLOAD_REFUSAL_CODES, MP4_MIME, WEBM_MIME } from "@orb/contracts/assets";
+import { ASSET_KIND_MEDIA, ASSET_UPLOAD_REFUSAL_CODES, MP3_MIME, MP4_MIME, PDF_MIME, WAV_MIME, WEBM_MIME } from "@orb/contracts/assets";
 import { APNG_MIME, sniffMime } from "@orb/kit/image-sniff";
 import { AssetContentRejectedError } from "../contract/errors.ts";
 
@@ -27,7 +29,7 @@ const IMAGE_PREFIX = "image/";
 const PNG_MIME = "image/png";
 const TEXT_PREFIX = "text/";
 const VIDEO_PREFIX = "video/";
-const PDF_MIME = "application/pdf";
+const AUDIO_PREFIX = "audio/";
 // A plugin bundle is stored under this type, which no signature arm below verifies.
 const ZIP_ARCHIVE_MIME = "application/zip";
 // What separates the entries of a type list. A browser can read a comma-joined `Content-Type` by its last entry.
@@ -58,6 +60,16 @@ const FTYP_SIGNATURE = "ftyp";
 const FTYP_OFFSET = 4;
 // Matroska/WebM: the EBML header magic at byte 0 — 0x1A 0x45 0xDF 0xA3 (the high bytes spelled as their code points).
 const EBML_SIGNATURE = "\x1a\x45\xdf\xa3";
+// WAV: a RIFF container whose form type at byte 8 is `WAVE`.
+const RIFF_SIGNATURE = "RIFF";
+const WAVE_SIGNATURE = "WAVE";
+const WAVE_OFFSET = 8;
+// MP3: an ID3v2 tag, or a bare MPEG audio frame. The frame header opens with eleven set sync bits, then the version
+// (2.5, 2 or 1; never the reserved one) and the layer, which must be Layer III: so the second byte is one of six values,
+// and an AAC ADTS stream (layer bits 00) never reads as MP3.
+const ID3_SIGNATURE = "ID3";
+const MPEG_SYNC_BYTE = "\xff".charCodeAt(0);
+const MPEG_LAYER_III_SECOND_BYTES = "\xe2\xe3\xf2\xf3\xfa\xfb";
 
 /** The base mime with any `; charset=…` parameter stripped and lowercased (browsers send `text/markdown; charset=utf-8`). */
 function baseMime(mime: string): string {
@@ -84,6 +96,9 @@ function mediaOf(bytes: Uint8Array): AssetMedia | null {
   if (matchesAt(bytes, FTYP_OFFSET, FTYP_SIGNATURE) || startsWith(bytes, EBML_SIGNATURE)) {
     return "video";
   }
+  if (audioFormatOf(bytes) !== null) {
+    return "audio";
+  }
   if (startsWith(bytes, PDF_SIGNATURE)) {
     return "pdf";
   }
@@ -94,7 +109,14 @@ function mediaOf(bytes: Uint8Array): AssetMedia | null {
 }
 
 // How a refusal names each medium to the person.
-const MEDIA_NAMES = { image: "an image", video: "a video", pdf: "a PDF", zip: "a ZIP archive", text: "text" } as const satisfies Record<AssetMedia, string>;
+const MEDIA_NAMES = {
+  image: "an image",
+  video: "a video",
+  audio: "a WAV or MP3 recording",
+  pdf: "a PDF",
+  zip: "a ZIP archive",
+  text: "text",
+} as const satisfies Record<AssetMedia, string>;
 const MEDIA_LIST = new Intl.ListFormat("en", { type: "disjunction" });
 
 /** A kind admits only bytes whose signature is a medium its consumers render (`ASSET_KIND_MEDIA`), whatever they claim
@@ -165,6 +187,30 @@ function videoContainerOf(bytes: Uint8Array): typeof MP4_MIME | typeof WEBM_MIME
     return MP4_MIME;
   }
   return startsWith(bytes, EBML_SIGNATURE) ? WEBM_MIME : null;
+}
+
+// The recording type the bytes are, by their leading magic; null for bytes that are neither.
+function audioFormatOf(bytes: Uint8Array): typeof WAV_MIME | typeof MP3_MIME | null {
+  if (startsWith(bytes, RIFF_SIGNATURE) && matchesAt(bytes, WAVE_OFFSET, WAVE_SIGNATURE)) {
+    return WAV_MIME;
+  }
+  const [first, second] = bytes;
+  const frame = first === MPEG_SYNC_BYTE && second !== undefined && MPEG_LAYER_III_SECOND_BYTES.includes(String.fromCharCode(second));
+  return startsWith(bytes, ID3_SIGNATURE) || frame ? MP3_MIME : null;
+}
+
+/** The `audio/*` arm — the two recording types we accept (chat attachments), by their leading magic. */
+function assertAudioMagic(bytes: Uint8Array, base: string, claimedMime: string): void {
+  const format = audioFormatOf(bytes);
+  if (base !== WAV_MIME && base !== MP3_MIME) {
+    refuse("that audio type is not accepted; use WAV or MP3", `cannot enforce magic for unsupported audio mime ${claimedMime}`);
+  }
+  if (format !== base) {
+    refuse(
+      `its contents are not ${base === WAV_MIME ? "a WAV" : "an MP3"} recording`,
+      `magic-byte mismatch — claimed ${claimedMime}, sniffed ${format ?? "none"}`,
+    );
+  }
 }
 
 /** The `video/*` arm — the two container formats we accept (BG-V backgrounds + chat attachments), by
@@ -263,6 +309,12 @@ export function assertMagicMatches(bytes: Uint8Array, claimedMime: string): void
   if (base.startsWith(VIDEO_PREFIX)) {
     assertExactMediaType(base, claimedMime);
     assertVideoMagic(bytes, base, claimedMime);
+    return;
+  }
+
+  if (base.startsWith(AUDIO_PREFIX)) {
+    assertExactMediaType(base, claimedMime);
+    assertAudioMagic(bytes, base, claimedMime);
     return;
   }
 

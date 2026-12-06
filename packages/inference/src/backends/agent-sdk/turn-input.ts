@@ -62,8 +62,13 @@ const DROPPED_PART_TEXT: Record<Exclude<HistoryPart["type"], "text" | "file">, s
   "tool-approval-response": "[tool approval omitted]",
 };
 
-const DROPPED_MEDIA_TEXT: Record<HistoryMediaKind, string> = { image: "[image omitted]", video: "[video omitted]" };
 const DROPPED_FILE_TEXT = "[file omitted]";
+const DROPPED_MEDIA_TEXT: Record<HistoryMediaKind, string> = {
+  image: "[image omitted]",
+  video: "[video omitted]",
+  audio: "[audio omitted]",
+  file: DROPPED_FILE_TEXT,
+};
 
 function droppedPartText(part: Exclude<HistoryPart, { readonly type: "text" }>): string {
   if (part.type !== "file") {

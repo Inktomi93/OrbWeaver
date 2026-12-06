@@ -73,6 +73,8 @@ export const USER_BUS_FILTERS: UserBusFilterMap = {
     trpc.notifications.list.pathFilter(),
     trpc.chat.previewContextFit.pathFilter(),
     trpc.connection.resolveChatCapability.pathFilter(),
+    // The attach offer reads what the host's chat route carries, so a host's model change moves it too.
+    trpc.chat.getRoomInput.pathFilter(),
     // `preset.resolveEffective` is the funnel projected AGAINST that capability, and its readout names the
     // model ("resolved for <model>"). A routing/model change that refetched the capability but not this read
     // would leave every provenance line — `model default`, `clamped to 1.2` — describing the OLD model.
@@ -197,6 +199,7 @@ export const USER_BUS_FILTERS: UserBusFilterMap = {
     trpc.connection.get.pathFilter(),
     trpc.connection.capabilities.pathFilter(),
     trpc.connection.resolveChatCapability.pathFilter(),
+    trpc.chat.getRoomInput.pathFilter(),
     trpc.rpg.getGame.pathFilter(),
     trpc.buddy.hatchModels.pathFilter(),
   ],

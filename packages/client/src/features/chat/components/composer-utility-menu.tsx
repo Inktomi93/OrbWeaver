@@ -3,8 +3,8 @@
 // GroupLabel. The room's own groups lead — the `composer-room` contributions (a game's Dice rolls), then Story —
 // so a phone reaches a game's main action without scrolling past the generic groups. Media leads those, because
 // image actions are a main use and a phone must reach them without a hidden scroll; the rest follow by frequency:
-//   • Media  — Attach images & video (the sanctioned FileDropzone, ref-triggered off the row so the input is
-//              NOT a focus target inside the menuitem's accessible name; accepts image/* + mp4/webm)
+//   • Media  — Attach (images & video, plus audio or files where the room's route carries them; the sanctioned FileDropzone, ref-triggered off the row so the input is
+//              NOT a focus target inside the menuitem's accessible name; its accept list follows the same offer)
 //              · the TWO image doors: Generate image from text (fast, spends on click — its typed text
 //              IS the prompt) and Imagine (opens the /imagine modal: mode strip + preview-before-spend). Both
 //              are here because both cost money, so both must be findable.
