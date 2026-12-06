@@ -395,8 +395,9 @@ const literouterRowSchema = z.looseObject({
     .looseObject({ tools: STATED_FLAG, reasoning: STATED_FLAG, vision: STATED_FLAG, video: STATED_FLAG, structured_output: STATED_FLAG })
     .optional()
     .catch(undefined),
-  /** USD per million tokens. */
-  price_usd_per_1m: z.looseObject({ input: STATED_PRICE, output: STATED_PRICE }).optional().catch(undefined),
+  /** What a `:payg` id bills, in USD per million tokens; absent on every other variant, which bills credits per request
+   *  step (`model_cost`) and not per token. `price_usd_per_1m` beside it is the upstream's list price, not this bill. */
+  payg_usd_per_1m: z.looseObject({ input: STATED_PRICE, output: STATED_PRICE, cache_read: STATED_PRICE }).optional().catch(undefined),
   /** Each capability's status: `supported`, `unsupported`, `unknown`, or for reasoning `reasoning_hidden`, a model that
    *  thinks and returns none of it. */
   capability_details: z
@@ -465,7 +466,9 @@ function literouterModel(row: LiteRouterRow): EndpointModel {
       structured: flags?.structured_output,
       thinks: thinks ? true : undefined,
       thinking: thinks ? literouterThinking(row) : undefined,
-      pricing: listedPriceOf(row.price_usd_per_1m?.input, row.price_usd_per_1m?.output),
+      // A credit step has no fixed dollar value (plan credits are prepaid by the day), so only a `:payg` id is priced, and a
+      // user who wants an estimate for another id declares the price on the connection.
+      pricing: listedPriceOf(row.payg_usd_per_1m?.input, row.payg_usd_per_1m?.output, { read: row.payg_usd_per_1m?.cache_read ?? undefined }),
       supportedParameters: row.supported_parameters,
       probed: true,
     },

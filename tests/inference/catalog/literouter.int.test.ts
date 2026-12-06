@@ -35,7 +35,27 @@ function row(id: string, variant: string, extra: Record<string, unknown> = {}): 
 // whose parameters name the effort field, and one that thinks and returns none of it, yet still flags `reasoning`.
 const VISIBLE_THINKER_ID = "glm-5.4";
 const HIDDEN_THINKER_ID = "glm-5.3-flash";
+// The recorded price fields: every variant repeats the upstream's list price, and only `:payg` adds what it bills per token.
+const LIST_PRICE = { ["price_usd_per_1m"]: { input: 2.1, output: 6.6, ["cache_read"]: 0.26, ["cache_write"]: 0.099 } };
+const PAYG_PRICE = { input: 0.1486, output: 0.4668, ["cache_read"]: 0.0454 };
+const METERED_ID = "glm-5.4:metered";
+const PAYG_ID = "glm-5.4:payg";
+const METERED_ROW = row(METERED_ID, "metered", { ...LIST_PRICE, ["model_cost"]: 2.59, credits: 2.59, metered: true, payg: false });
+const PAYG_ROW = row(PAYG_ID, "payg", {
+  ...LIST_PRICE,
+  ["model_cost"]: null,
+  credits: null,
+  metered: false,
+  payg: true,
+  ["payg_usd_per_1m"]: PAYG_PRICE,
+  ["payg_credits_per_1m"]: { input: 743, output: 2334, ["cache_read"]: 227 },
+});
 const VISIBLE_THINKER = row(VISIBLE_THINKER_ID, "base", {
+  ...LIST_PRICE,
+  ["model_cost"]: 1.56,
+  credits: 1.56,
+  metered: false,
+  payg: false,
   capabilities: { tools: true, reasoning: true, vision: true, ["structured_output"]: true },
   ["capability_details"]: { reasoning: { status: "supported" } },
   ["supported_parameters"]: ["include_reasoning", "max_tokens", "reasoning", "reasoning_effort", "temperature", "tools", "top_p"],
@@ -66,13 +86,15 @@ const LIST = {
     row("lr/small-base", "base", { ["context_window"]: SMALL_NATIVE, ["max_output_tokens"]: 1024 }),
     VISIBLE_THINKER,
     HIDDEN_THINKER,
+    METERED_ROW,
+    PAYG_ROW,
     row("lr/painter", "base", { type: "image", ["input_modalities"]: ["text"] }),
     row("lr/plain-samplers", "full-context", { ["supported_parameters"]: ["max_tokens", "tools", "temperature", "top_p"] }),
     row("lr/min-p", "full-context", { ["supported_parameters"]: ["max_tokens", "tools", "temperature", "top_p", "min_p"] }),
     row("lr/hostile", "full-context", {
       ["context_window"]: "big",
       capabilities: { tools: "yes", vision: true },
-      ["price_usd_per_1m"]: { input: -1, output: 6 },
+      ["payg_usd_per_1m"]: { input: -1, output: 6 },
     }),
   ],
 };
@@ -149,7 +171,7 @@ test("an assumed window never runs past a small native window", async () => {
   });
 });
 
-test("the list keeps chat models with each one's stated input, tools and price", async () => {
+test("the list keeps chat models with each one's stated input and tools", async () => {
   await using root = await createRuntimeRoot({ providerFetch: host() });
   const listing = await draftListing(root);
   expect(entry(listing, "lr/base")).toMatchObject({
@@ -157,11 +179,26 @@ test("the list keeps chat models with each one's stated input, tools and price",
     inputModalities: ["text", "image"],
     supportedParameters: [TOOLS_PARAMETER],
     maxCompletionTokens: OUTPUT,
-    pricing: { inputPerMTok: 3, outputPerMTok: 6 },
   });
   // One wrong field states nothing; the row and its other fields stay.
   expect(entry(listing, "lr/hostile")).toMatchObject({ contextLength: null, supportedParameters: [], inputModalities: ["text", "image"] });
   expect(entry(listing, "lr/hostile")).not.toHaveProperty("pricing");
+});
+
+// A base id bills credits by length step and a `:metered` id per 5,000 input tokens, neither per output token, so no
+// dollar price per token describes them; a `:payg` id bills per token what `payg_usd_per_1m` states, not the list price.
+test("a pay-per-token id prices at its own per-token bill, and a base or metered id states no per-token price", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: host() });
+  const listing = await draftListing(root);
+  expect({
+    base: entry(listing, VISIBLE_THINKER_ID)?.pricing,
+    metered: entry(listing, METERED_ID)?.pricing,
+    payg: entry(listing, PAYG_ID)?.pricing,
+  }).toEqual({
+    base: undefined,
+    metered: undefined,
+    payg: { inputPerMTok: PAYG_PRICE.input, outputPerMTok: PAYG_PRICE.output, cacheReadPerMTok: PAYG_PRICE["cache_read"] },
+  });
 });
 
 test("a row whose thinking the reply shows offers its efforts and an off switch, and a hidden thinker offers no thinking", async () => {
