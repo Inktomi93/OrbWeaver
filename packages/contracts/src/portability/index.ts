@@ -7,7 +7,7 @@ import type { UserId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { z } from "zod";
 
-import { versionedParseFailureSchema } from "#versioned-config";
+import { VERSIONED_LEAF_FALLBACKS, versionedParseFailureSchema } from "#versioned-config";
 import type { ImportFieldNote } from "../import/field-note.ts";
 import { importTextSchema } from "../import/preview.ts";
 import type { AppearanceSettings } from "../settings/appearance.ts";
@@ -265,12 +265,17 @@ export interface PortableEntity {
    *  the descriptor — AbortSignal cannot live in this isomorphic, DOM/node-free contract. */
   readonly exportAll: (ownerId: UserId, note: PortableExportNotes) => AsyncIterable<PortableFile>;
   /** Import ONE file into the owner's library (idempotent). Never throws for a malformed file. */
-  readonly importFile: (ownerId: UserId, file: PortableFile) => Promise<PortableImportOutcome>;
+  readonly importFile: (ownerId: UserId, file: PortableFile) => Promise<PortableImportOutcome | PortableSettingsRestoreOutcome>;
 }
 
 /** The registry the delivery core iterates. Assembled ONCE at entry/compose; adding an entity appends its
  *  descriptor. The core imports a full bundle in PORTABLE_IMPORT_ORDER, independent of this array's order. */
 export type PortabilityRegistry = readonly PortableEntity[];
+
+/** A setting a backup carried that did not land as written: its path in the settings blob (`chat.autoSwipe`), and what took
+ *  its place. The path is data; the client names the setting from its own registry and says the outcome in its own words. */
+export const settingNoteSchema = z.strictObject({ path: z.string().min(1), outcome: z.enum(VERSIONED_LEAF_FALLBACKS) });
+export type SettingNote = z.infer<typeof settingNoteSchema>;
 
 export const portableImportOutcomeSchema = z.discriminatedUnion("ok", [
   z.strictObject({
@@ -291,3 +296,9 @@ export const portableImportOutcomeSchema = z.discriminatedUnion("ok", [
     memoryChatIds: z.never().exactOptional(),
   }),
 ]);
+
+/** What a user-settings restore answers: the portable outcome and, on a success, each setting the file carried that did not
+ *  land as written. No other kind's outcome carries the field. */
+export type PortableSettingsRestoreOutcome =
+  | (Extract<PortableImportOutcome, { readonly ok: true }> & { readonly settingNotes?: readonly SettingNote[] })
+  | Extract<PortableImportOutcome, { readonly ok: false }>;

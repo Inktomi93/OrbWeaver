@@ -16,10 +16,9 @@ import {
   taskDef,
   winnerOf,
 } from "@orb/contracts/inference";
-import { samplerKnobWords, TOKEN_COUNT_WORDS, tokens } from "#lib";
+import { samplerKnobWords, TOKEN_COUNT_WORDS } from "#lib";
 import { NOT_STATED } from "./connection-fact-model.ts";
 import {
-  CONNECTION_EXPLAIN_CATALOG_MISS,
   CONNECTION_EXPLAIN_LOST,
   CONNECTION_EXPLAIN_MEMBER,
   CONNECTION_EXPLAIN_NO_SOURCE,
@@ -28,13 +27,12 @@ import {
   CONNECTION_EXPLAIN_SOURCES,
   CONNECTION_EXPLAIN_WON,
   connectionExplainCite,
-  connectionExplainGuessedOutput,
   FACT_NAMES,
 } from "./credentials-names.ts";
 
 /** The block's rows, in the order it prints them. The context window is not one: its home is the Advanced tier's row,
  *  which names the same source and is where it is overridden, so one page never shows it twice. */
-export const EXPLAIN_ROWS = ["maxOutput", "samplers", "turns"] as const;
+export const EXPLAIN_ROWS = ["samplers", "turns"] as const;
 type ExplainRowId = (typeof EXPLAIN_ROWS)[number];
 
 /** One fact line: its name, the value a turn would send, the source that decided it, and a plain-language note
@@ -53,14 +51,12 @@ interface FactLine {
 }
 
 const ROW_NAME: Readonly<Record<ExplainRowId, string>> = {
-  maxOutput: FACT_NAMES.maxOutput,
   samplers: FACT_NAMES.samplers,
   turns: FACT_NAMES.turns,
 };
 
 /** The fact whose winner each row names as its source: the one whose value the row shows. */
 const ROW_FACT: Readonly<Record<ExplainRowId, (generation: GenerationCapability) => LeafKeys<"generation">>> = {
-  maxOutput: () => ["output", "maxTokens"],
   samplers: () => ["sampling"],
   turns: () => ["turns", "roleHandlingFloor"],
 };
@@ -193,21 +189,12 @@ interface GenerationExplained {
 type LineOf = (read: GenerationExplained, attempts: readonly LeafAttempt<unknown>[]) => FactLine;
 
 const LINES: Readonly<Record<ExplainRowId, LineOf>> = {
-  maxOutput: ({ generation }, attempts) => limitLine(tokens(generation.output.maxTokens.max), attempts),
   samplers: ({ generation }) => {
     const knobs = SAMPLER_KNOBS.filter((knob) => generation.sampling[knob] !== undefined);
     return { value: knobs.length === 0 ? CONNECTION_EXPLAIN_NONE_STATED : knobs.map((knob) => samplerKnobWords(knob)).join(", "), note: undefined };
   },
   turns: turnsLine,
 };
-
-/** A limit's number, and — where the resolver only guessed it — the number a turn would run at. */
-function limitLine(reads: string, attempts: readonly LeafAttempt<unknown>[]): FactLine {
-  return {
-    value: reads,
-    note: joinNotes(isGuessed({ attempts }) ? connectionExplainGuessedOutput(reads) : undefined, floorMiss(attempts)),
-  };
-}
 
 /** The estimable turn cells in the words the value line above them uses, so an assumption note reads like its fact. */
 const TURN_CELL_NAME: Readonly<Record<EstimableTurn, string>> = {
@@ -234,18 +221,4 @@ function turnsLine({ generation, leaves }: GenerationExplained): FactLine {
 
 function yesNo(value: boolean): string {
   return value ? "yes" : "no";
-}
-
-/** A fact still standing on a guess says why when the model list was read and had no row for this model. */
-function floorMiss(attempts: readonly LeafAttempt<unknown>[]): string | undefined {
-  const winner = winnerOf({ attempts });
-  if (winner?.source !== "kind-floor") {
-    return;
-  }
-  return attempts.some((attempt) => attempt.outcome === "catalog-miss") ? CONNECTION_EXPLAIN_CATALOG_MISS : undefined;
-}
-
-function joinNotes(...notes: readonly (string | undefined)[]): string | undefined {
-  const joined = notes.filter((note): note is string => note !== undefined).join(" ");
-  return joined === "" ? undefined : joined;
 }

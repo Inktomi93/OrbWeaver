@@ -33,8 +33,9 @@ test("the summary leaves the context window to its fact row, guessed or stated",
   for (const estimated of [[{ keys: ["context", "window"] as const }], []]) {
     const names = explainRows(explanationOf({ context: { window: 8192 } }, { estimated })).map((row) => row.name);
     expect(names).not.toContain(FACT_NAMES.contextWindow);
-    // The control: the reply cap beside it still has its line.
-    expect(names).toContain(FACT_NAMES.maxOutput);
+    // The reply cap is the Advanced tier's row too, so the summary leaves it there; the control: the samplers keep their line.
+    expect(names).not.toContain(FACT_NAMES.maxOutput);
+    expect(names).toContain(FACT_NAMES.samplers);
   }
 });
 

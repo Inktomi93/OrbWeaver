@@ -5,7 +5,7 @@
 // read different source words there. The window has no summary line: its home is the Advanced tier's row. The block's
 // lines sit on that tier's value edge.
 
-import { connectionSummary, tokens } from "@orb/client/lib";
+import { connectionSummary, factRowId, tokens } from "@orb/client/lib";
 import { builtinProvider, GENERATION_FLOOR, leafIdOf, providerIdSchema } from "@orb/contracts/inference";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -132,13 +132,14 @@ test("the block names the task and each fact's source, and a declared window rea
   await openConnection(page, declaredSummary);
   const declaredBlock = page.locator('[data-slot="connection-explain"]');
   await expect(declaredBlock.getByText(CONNECTION_EXPLAIN_LABEL, { exact: true })).toBeVisible();
-  await expect(declaredBlock.locator('[data-fact="maxOutput"]').getByText(GUESSED_OUTPUT, { exact: true })).toBeVisible();
+  // The reply cap is the Advanced row's alone, with its guess note there.
+  await expect(declaredBlock.locator('[data-fact="maxOutput"]')).toHaveCount(0);
   await expect(declaredBlock.locator('[data-slot="connection-explain-row"]')).toHaveCount(EXPLAIN_ROWS.length + 1);
   // Tools, structured output and thinking are the Advanced fact rows' to show, so the block does not repeat them.
   await expect(declaredBlock.locator('[data-fact="tools"]')).toHaveCount(0);
   await expect(declaredBlock.locator('[data-fact="structured"]')).toHaveCount(0);
   await expect(declaredBlock.locator('[data-fact="reasoning"]')).toHaveCount(0);
-  for (const fact of EXPLAIN_ROWS.filter((candidate) => candidate !== "maxOutput")) {
+  for (const fact of EXPLAIN_ROWS) {
     await expect(declaredBlock.locator(`[data-fact="${fact}"] [data-slot="connection-explain-source"]`)).not.toBeEmpty();
   }
   await openLeaves(declaredBlock);
@@ -175,7 +176,7 @@ for (const { label, viewport, touch } of WIDTHS) {
     test.use({ viewport, isMobile: touch, hasTouch: touch });
 
     // The block's lines share the fact rows' value edge, so the pane reads one value column; the window is left to its row.
-    // A guessed model's reply cap line says it is a guess, beside its source.
+    // A guessed model's reply cap row, in the Advanced tier, says it is a guess, beside its source.
     test("the block's values start at the fact rows' value edge, and the window is its fact row's alone", async ({ mount, page }) => {
       const providerFetch = wire();
       await using root = await createServerHarness({
@@ -198,8 +199,6 @@ for (const { label, viewport, touch } of WIDTHS) {
       await mount<typeof ConnectionsListStory>(STORY, {});
       await openConnection(page, connectionSummary(await caller.connection.get({ connectionId: guessed.id })));
       const block = page.locator('[data-slot="connection-explain"]');
-      const replyCap = block.locator('[data-fact="maxOutput"]');
-      await expect(replyCap.getByText(GUESSED_OUTPUT, { exact: true })).toBeVisible();
       await expect(block.locator('[data-slot="connection-explain-row"]').getByText(FACT_NAMES.contextWindow, { exact: true })).toHaveCount(0);
 
       const advanced = page.getByRole("button", { name: new RegExp(`^${RegExp.escape(CONNECTION_EDITOR_TIER_TITLES.advanced)}`, "u") });
@@ -212,6 +211,8 @@ for (const { label, viewport, touch } of WIDTHS) {
       const explainValues = block.locator('[data-slot="connection-explain-row"] > :nth-child(2)');
       const edges = new Set([...(await lefts(factValues)), ...(await lefts(explainValues))]);
       expect(edges.size).toBe(1);
+      const replyCap = page.locator(`[data-fact="${factRowId(["generation", "output", "maxTokens", "max"])}"]`);
+      await expect(replyCap.getByText(GUESSED_OUTPUT, { exact: true })).toBeVisible();
       const box = await replyCap.boundingBox();
       expect((box?.x ?? Number.POSITIVE_INFINITY) + (box?.width ?? 0)).toBeLessThanOrEqual(viewport.width);
     });

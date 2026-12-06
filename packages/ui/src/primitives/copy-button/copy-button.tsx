@@ -38,7 +38,11 @@ interface CopyContextValue {
   readonly copy: () => void;
   readonly fieldRef: RefObject<HTMLTextAreaElement | null>;
   readonly statusId: string;
+  readonly layout: CopyLayout;
 }
+
+/** How the control sits in its row: `wrap` folds whole under it, `inline` stays on one line and truncates its subject. */
+export type CopyLayout = "wrap" | "inline";
 
 const CopyContext = createContext<CopyContextValue | null>(null);
 CopyContext.displayName = "CopyContext";
@@ -73,6 +77,8 @@ export interface CopyButtonRootProps extends ComponentProps<"div"> {
   readonly copiedHint?: string;
   /** Copy once on mount: for text the user must take now, such as a one-time link. */
   readonly autoCopy?: boolean;
+  /** @defaultValue "wrap" */
+  readonly layout?: CopyLayout;
 }
 
 /**
@@ -80,7 +86,7 @@ export interface CopyButtonRootProps extends ComponentProps<"div"> {
  * `failed`). Compose the parts directly when the fallback must take a region the simple {@link CopyButton}
  * does not own (the log viewer's body); otherwise use {@link CopyButton}.
  */
-export function CopyButtonRoot({ text, what, copiedHint, autoCopy = false, children, ...rest }: CopyButtonRootProps): ReactElement {
+export function CopyButtonRoot({ text, what, copiedHint, autoCopy = false, layout = "wrap", children, ...rest }: CopyButtonRootProps): ReactElement {
   const [settled, setSettled] = useState<CopySettled | null>(null);
   const fieldRef = useRef<HTMLTextAreaElement | null>(null);
   // Counts presses, so a write that settles after a newer press cannot overwrite the newer result.
@@ -123,7 +129,7 @@ export function CopyButtonRoot({ text, what, copiedHint, autoCopy = false, child
   });
 
   return (
-    <CopyContext value={{ text, what, copiedHint, settled, copy, fieldRef, statusId }}>
+    <CopyContext value={{ text, what, copiedHint, settled, copy, fieldRef, statusId, layout }}>
       <div data-slot="copy-button-root" data-state={stateOf(settled)} {...rest}>
         {children}
       </div>
@@ -153,14 +159,17 @@ export interface CopyButtonTriggerProps
   readonly iconOnly?: boolean;
   /** A copy is a secondary action: the edge, or no edge in a dense toolbar. @defaultValue "outline" */
   readonly variant?: "outline" | "ghost";
+  /** A ghost press that rests in the muted ink of the text it serves and takes the full ink on hover and focus. */
+  readonly quiet?: boolean;
 }
 
 /** The press. Its name is `Copy <what>` in every state, so a success swaps the glyph, never the label (§13.10 N2). */
-export function CopyButtonTrigger({ iconOnly = false, variant = "outline", size = "sm", ...rest }: CopyButtonTriggerProps): ReactElement {
+export function CopyButtonTrigger({ iconOnly = false, variant = "outline", size = "sm", quiet = false, ...rest }: CopyButtonTriggerProps): ReactElement {
   const { what, settled, copy } = useCopyContext("CopyButtonTrigger");
+  const paint = quiet && variant === "ghost" ? ({ variant, ink: "muted" } as const) : { variant };
   return (
     // A glyph alone is a square at its step, so a coarse pointer's step meets the touch floor on both axes.
-    <Button aria-label={copyActionName(what)} {...rest} variant={variant} onClick={copy} size={size} square={iconOnly} type="button">
+    <Button aria-label={copyActionName(what)} {...rest} {...paint} onClick={copy} size={size} square={iconOnly} type="button">
       <Icon icon={settled?.outcome === "copied" ? Check : Copy} size="sm" />
       {iconOnly ? null : "Copy"}
     </Button>
@@ -208,8 +217,8 @@ function StatusMessage({ settled, copiedHint }: { readonly settled: CopySettled 
 /** The visible form of the text (a command chip, a link). The manual-copy field replaces it while a copy
  *  has failed, so the text never shows twice. Adds no box: its wrapper is `display: contents`. */
 export function CopyButtonSubject({ children }: { readonly children: ReactNode }): ReactElement {
-  const { settled } = useCopyContext("CopyButtonSubject");
-  const slots = copyButtonVariants();
+  const { settled, layout } = useCopyContext("CopyButtonSubject");
+  const slots = copyButtonVariants({ layout });
   return (
     <div className={slots.subject()} data-slot="copy-button-subject" hidden={isFailed(settled)}>
       {children}
@@ -221,11 +230,13 @@ export interface CopyButtonFallbackProps {
   readonly className?: string;
   /** The field's height ceiling in lines. Omit it when the field fills a bounded region instead. */
   readonly maxRows?: number;
+  /** The field's accessible name, a noun phrase. Without it the field reads as the press's subject. */
+  readonly name?: string;
 }
 
 /** The manual-copy field: read-only, holding exactly the copied text, focused and selected while a copy has
  *  failed, and described by the status that says why. Rendered only in the failed state. */
-export function CopyButtonFallback({ className, maxRows }: CopyButtonFallbackProps): ReactElement | null {
+export function CopyButtonFallback({ className, maxRows, name }: CopyButtonFallbackProps): ReactElement | null {
   const { text, what, settled, fieldRef, statusId } = useCopyContext("CopyButtonFallback");
   const slots = copyButtonVariants();
   // An id (not only the aria-label) is what Chrome's form-field identity audit accepts.
@@ -236,7 +247,7 @@ export function CopyButtonFallback({ className, maxRows }: CopyButtonFallbackPro
   return (
     <Textarea
       aria-describedby={statusId}
-      aria-label={what}
+      aria-label={name ?? what}
       className={cn(slots.field(), className) ?? ""}
       id={fieldId}
       readOnly={true}
@@ -247,10 +258,12 @@ export function CopyButtonFallback({ className, maxRows }: CopyButtonFallbackPro
   );
 }
 
-export type CopyButtonProps = Pick<CopyButtonRootProps, "autoCopy" | "className" | "copiedHint" | "text" | "what"> &
+export type CopyButtonProps = Pick<CopyButtonRootProps, "autoCopy" | "className" | "copiedHint" | "layout" | "text" | "what"> &
   Omit<CopyButtonTriggerProps, "className"> & {
     /** The visible form of the text. The manual-copy field replaces it on a failed copy. */
     readonly children?: ReactNode;
+    /** The manual-copy field's accessible name. See {@link CopyButtonFallbackProps.name}. */
+    readonly fieldName?: string;
   };
 
 /**
@@ -259,8 +272,8 @@ export type CopyButtonProps = Pick<CopyButtonRootProps, "autoCopy" | "className"
  * Clipboard API; a browser can refuse), a read-only field on its own full-width line replaces the subject,
  * focused and selected, and the status says how to copy it by hand.
  */
-export function CopyButton({ text, what, copiedHint, autoCopy, className, children, ...trigger }: CopyButtonProps): ReactElement {
-  const slots = copyButtonVariants();
+export function CopyButton({ text, what, copiedHint, autoCopy, className, children, layout, fieldName, ...trigger }: CopyButtonProps): ReactElement {
+  const slots = copyButtonVariants({ ...(layout === undefined ? {} : { layout }) });
   return (
     <CopyButtonRoot
       className={cn(slots.root(), className)}
@@ -268,9 +281,10 @@ export function CopyButton({ text, what, copiedHint, autoCopy, className, childr
       what={what}
       {...(copiedHint === undefined ? {} : { copiedHint })}
       {...(autoCopy === undefined ? {} : { autoCopy })}
+      {...(layout === undefined ? {} : { layout })}
     >
       {children === undefined ? null : <CopyButtonSubject>{children}</CopyButtonSubject>}
-      <CopyButtonFallback maxRows={FIELD_MAX_ROWS} />
+      <CopyButtonFallback maxRows={FIELD_MAX_ROWS} {...(fieldName === undefined ? {} : { name: fieldName })} />
       <CopyButtonTrigger {...trigger} />
       <CopyButtonStatus />
     </CopyButtonRoot>

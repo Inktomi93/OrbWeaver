@@ -6,8 +6,8 @@ import type { ImportWindow } from "@orb/contracts/chat";
 import { importWindowSchema, mergeImportWindows } from "@orb/contracts/chat";
 import type { CardImportResult, ImportPreview, ImportPreviewItem, ImportPreviewKind, ImportPreviewList } from "@orb/contracts/import";
 import { clipImportText, IMPORT_PREVIEW_KINDS, importPreviewSchema, ST_EXPORT_DRY_RUN_QUERY } from "@orb/contracts/import";
-import type { PortableKind } from "@orb/contracts/portability";
-import { PORTABILITY_ROUTES, PORTABLE_KINDS, WHOLE_LIBRARY_ONLY_KINDS } from "@orb/contracts/portability";
+import type { PortableKind, SettingNote } from "@orb/contracts/portability";
+import { PORTABILITY_ROUTES, PORTABLE_KINDS, settingNoteSchema, WHOLE_LIBRARY_ONLY_KINDS } from "@orb/contracts/portability";
 import { isPlainObject } from "@orb/kit/guards";
 import type { TreeImportPlan } from "#data";
 import { skippedByReason } from "#data";
@@ -50,6 +50,8 @@ export interface ImportSummary {
   readonly failed: number;
   readonly outcomes: readonly ImportOutcomeView[];
   readonly notes: readonly string[];
+  /** The settings a restored backup carried that did not land as written, by path; the report names each from the registry. */
+  readonly settingNotes: readonly SettingNote[];
   /** The import's scope handle — the "Build memory for imported chats" offer's scope; null when it wrote no
    *  real conversation. */
   readonly memoryScope: ImportWindow | null;
@@ -113,6 +115,7 @@ export interface BundleCounts {
   readonly mergedKeys: readonly string[];
   readonly failed: number;
   readonly notes: readonly string[];
+  readonly settingNotes: readonly SettingNote[];
   readonly memoryScope: ImportWindow | null;
 }
 
@@ -131,6 +134,7 @@ export function asBundleCounts(result: unknown): BundleCounts {
   const record: Record<string, unknown> = isPlainObject(result) ? result : {};
   const count = (value: unknown): number => (typeof value === "number" ? value : 0);
   const notes = record["notes"];
+  const settingNotes = settingNoteSchema.array().safeParse(record["settingNotes"]);
   const memoryScope = importWindowSchema.safeParse(record["memoryScope"]);
   const failed = count(record["failed"]);
   const imported = record["imported"] === undefined ? count(record["changed"]) : count(record["imported"]);
@@ -143,6 +147,7 @@ export function asBundleCounts(result: unknown): BundleCounts {
     mergedKeys,
     failed,
     notes: Array.isArray(notes) ? notes.filter((note): note is string => typeof note === "string") : [],
+    settingNotes: settingNotes.success ? settingNotes.data : [],
     memoryScope: memoryScope.success ? memoryScope.data : null,
   };
 }
@@ -163,6 +168,7 @@ export function sumBundleCounts(a: BundleCounts, b: BundleCounts): BundleCounts 
     mergedKeys: [...new Set([...a.mergedKeys, ...b.mergedKeys])],
     failed: a.failed + b.failed,
     notes: [...a.notes, ...b.notes],
+    settingNotes: [...a.settingNotes, ...b.settingNotes],
     memoryScope: mergeScopes(a.memoryScope, b.memoryScope),
   };
 }
@@ -215,6 +221,7 @@ export function summarizeCardImport(result: CardImportResult): ImportSummary {
     merged: 0,
     failed: result.failed.length,
     notes: nothingLanded ? [cardImportRefusalLine(result.failed)] : [],
+    settingNotes: [],
     // A bare card writes no chat, so it offers no memory build.
     memoryScope: null,
     outcomes: [

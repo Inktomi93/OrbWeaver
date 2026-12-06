@@ -219,10 +219,7 @@ test.describe("on a phone", () => {
     await expect.poll(async () => (await caller.connection.get({ connectionId: created.id })).declared?.generation?.output?.structured).toEqual(["schema"]);
   });
 
-  test("a structured value names the resolver's source in its row, whichever source decided it, and the reply cap names the same one in the explain block", async ({
-    mount,
-    page,
-  }) => {
+  test("a structured value names the resolver's source in its row, whichever source decided it", async ({ mount, page }) => {
     const providerFetch = routerWire(CLAUDE_CASES.map(({ model, parameters }) => ({ id: model, parameters })));
     await using root = await createServerHarness({
       secretBoxKey: Buffer.alloc(32, 17),
@@ -242,22 +239,8 @@ test.describe("on a phone", () => {
       await mount<typeof ConnectionActionGroupsStory>(STORY, { width: 390, appearance: appearanceSettingsSchema.parse({}) });
       await openAdvanced(page, label);
 
-      const explained = page.locator('[data-slot="connection-explain"]');
-      const explainedSource = (fact: string): Locator => explained.locator(`[data-fact="${fact}"] [data-slot="connection-explain-source"]`);
       // The resolver's own winner, and the row naming that same source in its words.
       await expect(rowAt(page, STRUCTURED_ROW).getByText(CONNECTION_EXPLAIN_SOURCES[decidedBy], { exact: true })).toBeVisible();
-
-      // Every Advanced row the block explains names the source the block names for that fact; the window is its row's alone.
-      const rowsOfFact = {
-        maxOutput: [factRowId(["generation", "output", "maxTokens", "max"])],
-      } as const;
-      for (const [fact, paths] of Object.entries(rowsOfFact)) {
-        const source = (await explainedSource(fact).textContent()) ?? "";
-        expect(source, `the explain block names a source for ${fact}`).not.toBe("");
-        for (const path of paths) {
-          await expect(rowAt(page, path), `${path} names the source of ${fact}`).toContainText(source);
-        }
-      }
     }
   });
 });

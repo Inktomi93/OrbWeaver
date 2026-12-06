@@ -10,9 +10,19 @@ function OrbSocket(): null {
   return null;
 }
 
-export function ImportPreviewStory({ width, appearance }: { readonly width: number; readonly appearance: AppearanceSettings }): ReactElement {
+export function ImportPreviewStory({
+  width,
+  appearance,
+  namedFrom,
+}: {
+  readonly width: number;
+  readonly appearance: AppearanceSettings;
+  /** A settings section whose registered sections stay in the registry beside the import section, so the report can name its settings. */
+  readonly namedFrom?: string;
+}): ReactElement {
   const section = configSections.get("backup-import");
-  const sections = isolationRegistry("configSections", "isolates the import section from unrelated settings sections", [section]);
+  const naming = namedFrom === undefined ? [] : configSections.list().filter((candidate) => candidate.nav.settingsSection === namedFrom);
+  const sections = isolationRegistry("configSections", "isolates the import section from unrelated settings sections", [section, ...naming]);
   return (
     <CtClientProviders>
       <OrbSocket />

@@ -20,7 +20,7 @@ import {
 import { anthropicTextReply } from "@orb/testkit/node/helpers";
 import { copyActionName } from "@orb/ui/lib";
 import type { Page } from "@playwright/test";
-import { MESSAGE_RESPONSE_ID_COPY_SUBJECT } from "#client/features/chat/lib/message-readout-names.ts";
+import { MESSAGE_RESPONSE_ID_COPY_SUBJECT, MESSAGE_RESPONSE_ID_FIELD_NAME } from "#client/features/chat/lib/message-readout-names.ts";
 import type { RoomTranscriptStory } from "./_message-reasoning-and-move-stories.tsx";
 
 const STORY = "tests/client/features/chat/components/_message-reasoning-and-move-stories/RoomTranscriptStory";
@@ -122,4 +122,59 @@ test("with the message-id toggle off the reply shows no response id", async ({ m
   const row = page.locator(`[data-message-id="${room.replyId}"]`);
   await expect(row).toBeVisible();
   await expect(row.locator(RESPONSE_SLOT)).toHaveCount(0);
+});
+
+// The narrowest real production width: the id plus its control is wider than this row.
+const PHONE_WIDTH = 180;
+
+test("at phone width the id and its copy control stay on one line with no separator between data, and the control rests in the id's ink", async ({
+  mount,
+  page,
+}) => {
+  await using room = await repliedRoom(page, { showMessageId: true, showTokenCount: true });
+  await mount<typeof RoomTranscriptStory>(STORY, {
+    chatId: room.chatId,
+    width: PHONE_WIDTH,
+    height: 900,
+    appearance: appearanceSettingsSchema.parse({ showMessageId: true, showTokenCount: true }),
+    startTurnLabel: "Start a turn",
+  });
+  const row = page.locator(`[data-message-id="${room.replyId}"]`);
+  const id = row.locator(RESPONSE_SLOT);
+  const copy = row.getByRole("button", { name: copyActionName(MESSAGE_RESPONSE_ID_COPY_SUBJECT), exact: true });
+  await expect(id).toBeVisible();
+  const [idBox, copyBox] = [await id.boundingBox(), await copy.boundingBox()];
+  if (idBox === null || copyBox === null) {
+    throw new Error("the id and its control both paint");
+  }
+  expect(copyBox.y).toBeLessThan(idBox.y + idBox.height);
+  expect(idBox.y).toBeLessThan(copyBox.y + copyBox.height);
+  // The control stays inside the row: the id gives way before the control wraps or overflows.
+  const rowBox = await row.locator('[data-slot="message-metadata-row"]').boundingBox();
+  expect(copyBox.x + copyBox.width).toBeLessThanOrEqual((rowBox?.x ?? 0) + (rowBox?.width ?? 0) + 1);
+  await expect(row.locator('[data-slot="message-metadata-row"]')).not.toContainText("·");
+  const inkOf = (locator: typeof id): Promise<string> => locator.evaluate((element) => getComputedStyle(element).color);
+  expect(await inkOf(copy)).toBe(await inkOf(id));
+});
+
+test("a failed copy gives the id a field of its own, named for what it holds, on a line of its own", async ({ mount, page }) => {
+  await using room = await repliedRoom(page, { showMessageId: true });
+  await mount<typeof RoomTranscriptStory>(STORY, {
+    chatId: room.chatId,
+    width: PHONE_WIDTH,
+    height: 900,
+    appearance: appearanceSettingsSchema.parse({ showMessageId: true }),
+    startTurnLabel: "Start a turn",
+  });
+  const row = page.locator(`[data-message-id="${room.replyId}"]`);
+  await row.getByRole("button", { name: copyActionName(MESSAGE_RESPONSE_ID_COPY_SUBJECT), exact: true }).click();
+  const field = row.getByRole("textbox", { name: MESSAGE_RESPONSE_ID_FIELD_NAME, exact: true });
+  await expect(field).toBeVisible();
+  await expect(field).toHaveValue(room.responseId);
+  const [fieldBox, metaBox] = [await field.boundingBox(), await row.locator('[data-slot="message-metadata-row"]').boundingBox()];
+  if (fieldBox === null || metaBox === null) {
+    throw new Error("the field and the row both paint");
+  }
+  // The block takes the row's full width, so nothing sits beside it.
+  expect(fieldBox.width).toBeGreaterThanOrEqual(metaBox.width - 2);
 });

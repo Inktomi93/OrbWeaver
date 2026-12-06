@@ -31,6 +31,8 @@ export function modalityTokensLabel(modality: string, tokens: number): string {
 
 /** What the response id's copy control copies, as the tail of its name. */
 export const MESSAGE_RESPONSE_ID_COPY_SUBJECT = "the provider response id";
+/** The manual-copy field's name, when a copy failed and the id shows in a field. */
+export const MESSAGE_RESPONSE_ID_FIELD_NAME = "Provider response id";
 
 /** The response id as the metadata row prints it. */
 export function messageResponseIdLabel(responseId: string): string {

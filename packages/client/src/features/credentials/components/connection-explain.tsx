@@ -1,9 +1,9 @@
 // The connection page's read-only explain block: the resolver's own answer for one task. A generation task leads with
-// the reply cap and the tool/structured/thinking facts a turn is built from, each with the source that decided it; every
-// kind then offers, behind a disclosure, every fact with every attempt that touched it, the losers and their evidence
-// included. It names its task (a connection serves several) and renders only what `resolveExplain` returned: a guessed
-// limit states the size it would run at, and a catalog miss names the miss. Its lines sit on the fact rows' track, so
-// the pane has one value edge.
+// the samplers and the message handling a turn is built from, each with the source that decided it, then how tokens are
+// counted; every kind then offers, behind a disclosure, every fact with every attempt that touched it, the losers and
+// their evidence included. It names its task (a connection serves several) and renders only what `resolveExplain`
+// returned: an assumed turn cell names itself. The reply cap and the context window are the Advanced rows' to show, with
+// their guess notes. Its lines sit on the fact rows' track, so the pane has one value edge.
 
 import type { Task } from "@orb/contracts/inference";
 import type { UserConnectionId } from "@orb/kit/ids";

@@ -13,7 +13,7 @@ import { Fragment } from "react";
 import { cacheTokensLabel, markEstimate, timeLib } from "#lib";
 import { durationLabel, genDurationLabel } from "../lib/gen-duration.ts";
 import { costLabel, messageNumberLabel, modalitySplitLabel, readerStoppedReply } from "../lib/message-readout.ts";
-import { MESSAGE_RESPONSE_ID_COPY_SUBJECT, messageResponseIdLabel } from "../lib/message-readout-names.ts";
+import { MESSAGE_RESPONSE_ID_COPY_SUBJECT, MESSAGE_RESPONSE_ID_FIELD_NAME, messageResponseIdLabel } from "../lib/message-readout-names.ts";
 import { MESSAGE_STOPPED_MARK, messageRateLimitLabel } from "../lib/transcript-copy.ts";
 
 export type MessageMetadataVisibility = Pick<
@@ -83,7 +83,16 @@ function responseIdDatum(message: MessageView): readonly ReactElement[] {
     return [];
   }
   return [
-    <CopyButton key="response-id" iconOnly={true} text={generationId} what={MESSAGE_RESPONSE_ID_COPY_SUBJECT} variant="ghost">
+    <CopyButton
+      key="response-id"
+      fieldName={MESSAGE_RESPONSE_ID_FIELD_NAME}
+      iconOnly={true}
+      layout="inline"
+      quiet={true}
+      text={generationId}
+      what={MESSAGE_RESPONSE_ID_COPY_SUBJECT}
+      variant="ghost"
+    >
       {metadatum("message-metadata-response-id", messageResponseIdLabel(generationId))}
     </CopyButton>,
   ];
@@ -182,17 +191,9 @@ export function MessageMetadataRow({ message, visibility, numberSeated = false }
   }
   return (
     // Below the bubble in every skin, outside any fill, so over a wallpaper it takes the chrome plate.
-    <Row gap="field" align="center" data-slot="message-metadata-row" plate="chrome" wrap={true}>
-      {items.map((item, index) => (
-        <Fragment key={item.key}>
-          {index > 0 ? (
-            <Text as="span" voice="gloss" aria-hidden="true">
-              ·
-            </Text>
-          ) : null}
-          {item}
-        </Fragment>
-      ))}
+    // A datum wraps whole: no glyph sits between them, because a separator at a wrap would end one line or start the next.
+    <Row gap="row" align="center" data-slot="message-metadata-row" plate="chrome" wrap={true}>
+      {items}
     </Row>
   );
 }

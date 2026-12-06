@@ -21,6 +21,7 @@ import {
   DECLARED_FACTS_LABEL,
   ENDPOINT_QUIRKS_LABEL,
   FACT_CHOOSE_PLACEHOLDER,
+  FACT_NAMES,
   factGoToName,
   factOverrideName,
   factSaveName,
@@ -326,8 +327,8 @@ test("the antislop row's pointer to the phrase form row moves focus there, and t
   const phraseForm = rowAt(page, PHRASE_FORM_ROW);
   await expect(phraseForm).not.toBeFocused();
   const pointer = rowAt(page, ANTISLOP_ROW).getByRole("button", { name: factGoToName(BANNED_PHRASES_FORM_NAME), exact: true });
-  // The explain block loads above the Advanced rows and pushes them down, so the scroll is judged once it has landed.
-  await expect(page.locator('[data-slot="connection-explain-row"]').first()).toBeVisible();
+  // The explain block loads above the Advanced rows and pushes them down, so the scroll is judged once its last row has landed.
+  await expect(page.locator('[data-slot="connection-explain-row"]').filter({ hasText: FACT_NAMES.tokenCounts })).toBeVisible();
   await pointer.focus();
   // Landing on the row is a scroll as well as a focus move: with the pane back at the top the row is off screen, and the key press brings it in.
   await page.evaluate(() => window.scrollTo(0, 0));

@@ -118,6 +118,8 @@ export interface FactRow {
   readonly draft: string;
   /** What the server must be for a yes to be true, and what a wrong yes costs, drawn under the row at all times. */
   readonly needs?: string;
+  /** What the row's resolved value costs, drawn under the row beside what it needs; present only for a value that carries one. */
+  readonly caveat?: string;
   /** The heading the row reads under, beside the rows that only make sense together with it. */
   readonly group?: FactGroup;
   /** Another row this one depends on, which the row offers to move focus to, with why the reader would go there. */

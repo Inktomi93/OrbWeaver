@@ -302,6 +302,11 @@ export function factRaisedToMinimumSource(minimum: string): string {
 export function connectionExplainGuessedOutput(reads: string): string {
   return `Guessed, so we assume a reply cap of ${reads}.`;
 }
+/** Under the tool-calls row of a server where a reply that calls a tool comes back with no text: what the server said, or what we assume of it. */
+export const CONNECTION_TOOLS_SILENCE_NOTES = {
+  stated: "On this server, a reply that calls a tool comes back with no text.",
+  assumed: "Assumed: on this server a reply that calls a tool comes back with no text. Nothing stated otherwise.",
+} as const;
 /** The one miss a fact can name in place of a source: the list was read and has no row for this model. */
 export const CONNECTION_EXPLAIN_CATALOG_MISS = "The model catalog lists no row for this model, so this number is a guess.";
 
