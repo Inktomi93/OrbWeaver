@@ -4,7 +4,7 @@ import type { EmbeddingCapability, ResolvedWarning } from "@orb/contracts/infere
 import { canEmbedImages } from "@orb/contracts/inference";
 import type { EmbedResult, ImageEmbedResult } from "@orb/contracts/providers";
 import type { ImageInput } from "@orb/contracts/role-clients";
-import { clampToTokenBudget, safeTokenWindow } from "@orb/kit/tokens";
+import { clampToTokenBudget, estimateTokens, safeTokenWindow } from "@orb/kit/tokens";
 import { z } from "zod";
 import type { EmbedRequest, GoogleBackendDeps, ImageEmbedRequest } from "#contract";
 import { embedRequestTimeoutMs, mediaPart, ProviderError } from "#contract";
@@ -17,6 +17,7 @@ import { resolvedScrubSet } from "../http/sanitize.ts";
 import { embeddingCostOf } from "../wire/embedding-cost.ts";
 import { embeddingPrompt, fitToDim } from "../wire/embedding-input.ts";
 import { googleModelId, googleProviderFor } from "./model.ts";
+import { googleEmbedTokenDetailsOf } from "./usage.ts";
 
 const INPUT_RESERVE_TOKENS = 64;
 // GenerateContent embedContent/batchEmbedContents raw response, not the Interactions usage shape.
@@ -111,13 +112,16 @@ async function observeGoogleBatch(req: EmbedRequest, batch: readonly KeptInput[]
   const parsed = embeddingResponseUsageSchema.safeParse(result.response?.body);
   const count = parsed.success ? (parsed.data.usageMetadata?.promptTokenCount ?? null) : null;
   const textOnly = batch.every((input) => input.parts === undefined);
+  // `gemini-embedding-001` answers with no usage at all, so its charge is priced from the text it was sent. The count
+  // stays unreported: the estimate prices the call and is never recorded as the vendor's count.
+  const pricedTokens = count ?? (textOnly ? batch.reduce((sum, input) => sum + estimateTokens(input.text), 0) : null);
   await req.embeddingAccounting?.recordBatch({
     inputCount: batch.length,
     inputModalities: textOnly ? ["text"] : ["image", ...(batch.some((input) => input.text.length > 0) ? ["text" as const] : [])],
     servedModel: null,
     usage: { promptTokens: count, totalTokens: null },
-    tokenDetails: null,
-    cost: embeddingCostOf({ promptTokens: count, requestUnits: 1, pricing: req.connection.features.pricing, measured: null, textOnly, at }),
+    tokenDetails: googleEmbedTokenDetailsOf(result.response?.body),
+    cost: embeddingCostOf({ promptTokens: pricedTokens, requestUnits: 1, pricing: req.connection.features.pricing, measured: null, textOnly, at }),
   });
 }
 

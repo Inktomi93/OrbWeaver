@@ -27,7 +27,7 @@ export const BUILTIN_PROVIDER_ROWS = [
     },
     catalog: "url",
     metered: true,
-    docsUrl: "https://ai.google.dev/gemini-api/docs",
+    docsUrl: "https://aistudio.google.com/docs",
   },
   {
     id: OPENROUTER_PROVIDER_ID,

@@ -49,7 +49,7 @@ export function googleExtras(connection: Resolved): JSONObject {
 }
 
 /** The attachment detail level as Gemini's request-wide `generationConfig.mediaResolution`
- *  (https://ai.google.dev/api/generate-content, MediaResolution); `auto` leaves the model's default. */
+ *  (https://aistudio.google.com/api-reference/generate-content/generate-content, MediaResolution); `auto` leaves the model's default. */
 const MEDIA_RESOLUTION: Readonly<Record<ImageDetail, GoogleLanguageModelOptions["mediaResolution"] | null>> = {
   auto: null,
   low: "MEDIA_RESOLUTION_LOW",

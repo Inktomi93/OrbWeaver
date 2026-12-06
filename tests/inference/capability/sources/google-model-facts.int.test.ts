@@ -7,7 +7,7 @@ import type { Capability, GenerationCapability, ResolvedWarning } from "@orb/con
 import { WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatRequest, ChatResult, ChatTool } from "@orb/inference";
-import { textPart } from "@orb/inference";
+import { mediaPart, textPart } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { recordRequest } from "@orb/testkit/node/helpers";
@@ -16,12 +16,16 @@ import { recordedGoogleModelsPage } from "../../catalog/google-models-list.fixtu
 import { createRuntimeRoot, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 type Root = Awaited<ReturnType<typeof createRuntimeRoot>>;
-type ChatHistory = ChatRequest["history"];
+type ChatHistory = Extract<ChatRequest, { readonly history: unknown }>["history"];
 
 const FINISHED_FRAME = { candidates: [{ content: { role: "model", parts: [{ text: "F G H" }] }, finishReason: "STOP" }] };
 // Where the native body carries a sampler.
 const GENERATION_CONFIG = "generationConfig";
 const PENALTIES = ["frequencyPenalty", "presencePenalty"] as const;
+const WAV_TYPE = "audio/wav";
+const WAV_BYTES = "d2l0bmVzcy1hdWRpbw==";
+const PDF_TYPE = "application/pdf";
+const PDF_BYTES = "d2l0bmVzcy1wZGY=";
 // The probe's smallest count past the old ceiling of 128 that the vendor served.
 const PROBED_TOOL_COUNT = 129;
 
@@ -152,6 +156,43 @@ test("Gemini 4 states implicit prompt caching and its documented window, so a tu
   // Control: the same turn on a model the row already covered says the same.
   expect(cacheNotes(await turnOn(root, "gemini-3.1-flash-lite", {}, ASKED))).toBe(0);
   expect(host.sent).toHaveLength(2);
+});
+
+test("Gemini 4 Carbon keeps its served 65,536-token output cap over the 32,768 its list row states, and Hydrogen keeps its own", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: googleHost(["gemini-4-carbon", "gemini-4-hydrogen"]).fetch });
+  expect((await listedGeneration(root, "gemini-4-carbon")).output.maxTokens.max).toBe(65_536);
+  // Control: the listed path reads the list, which states 1,048,576 input tokens for both.
+  const hydrogen = await listedGeneration(root, "gemini-4-hydrogen");
+  expect({ window: hydrogen.context.window, output: hydrogen.output.maxTokens.max }).toEqual({ window: 1_048_576, output: 65_536 });
+});
+
+test("a native Gemini turn sends an audio and a PDF attachment as inline parts, and drops neither", async () => {
+  const host = googleHost();
+  await using root = await createRuntimeRoot({ providerFetch: host.fetch });
+  for (const model of ["gemini-3.1-flash-lite", "gemini-4-hydrogen"]) {
+    expect((await heldGeneration(root, model)).input, model).toEqual(expect.arrayContaining(["audio", "file"]));
+  }
+  const attached: ChatHistory = [
+    {
+      role: "user",
+      content: [
+        textPart("What do these say?"),
+        mediaPart({ kind: "audio", url: `data:${WAV_TYPE};base64,${WAV_BYTES}` }),
+        mediaPart({ kind: "file", url: `data:${PDF_TYPE};base64,${PDF_BYTES}` }),
+      ],
+    },
+  ];
+  const turn = await turnOn(root, "gemini-4-hydrogen", {}, attached);
+  const withheld = turn.events.filter(
+    (event) => event.kind === "warning" && (event.code === WARNING_CODE.audioWithheld || event.code === WARNING_CODE.fileWithheld),
+  );
+  expect(withheld).toEqual([]);
+  expect(host.sent[0]?.body["contents"]).toMatchObject([
+    {
+      role: "user",
+      parts: expect.arrayContaining([{ inlineData: { mimeType: WAV_TYPE, data: WAV_BYTES } }, { inlineData: { mimeType: PDF_TYPE, data: PDF_BYTES } }]),
+    },
+  ]);
 });
 
 test("Gemini states no tool ceiling, so a turn with 129 declarations reaches the vendor whole", async () => {
