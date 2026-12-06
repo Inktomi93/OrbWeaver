@@ -11,7 +11,7 @@ import { expect, test } from "@orb/testkit/node";
 import { countMechanismLine, explainRows } from "#client/features/credentials/lib/connection-explain-model.ts";
 import { CONNECTION_EXPLAIN_ASSUMED, CONNECTION_EXPLAIN_SOURCES, FACT_NAMES } from "#client/features/credentials/lib/credentials-names.ts";
 
-const ROUTE: RouteKey = { provider: providerIdSchema.parse("vllm"), wire: "openai-compat", api: null, nativeChat: null, samplerEnvelope: null };
+const ROUTE: RouteKey = { provider: providerIdSchema.parse("vllm"), wire: "openai-compat", api: null, path: null, nativeChat: null, samplerEnvelope: null };
 const FLOOR_REASONING = makeGenerationCapability().reasoning;
 const STATED: FactSource = "advertised";
 const GUESSING: FactSource = "kind-floor";
@@ -21,7 +21,6 @@ function explanationOf(overrides: Parameters<typeof makeGenerationCapability>[0]
   return {
     task: "chat",
     model: modelIdSchema.parse("own-model"),
-    api: null,
     capability,
     countMechanism: "quad-chars",
     route: ROUTE,

@@ -10,7 +10,10 @@ export type SamplerOptionSet = (typeof SAMPLER_OPTION_SETS)[number];
 
 /** The row's sampler spelling: its keys and aliases, its stage-order vocabulary, its envelope, and where its phrase ban
  *  rides. */
-export type SamplerFeatures = Pick<EndpointFeatures, "samplerKeys" | "samplerAliases" | "samplerOrder" | "samplerEnvelope" | "bannedStrings" | "antislop">;
+export type SamplerFeatures = Pick<
+  EndpointFeatures,
+  "samplerKeys" | "samplerAliases" | "samplerOrderSpelling" | "samplerEnvelope" | "bannedStringsSpelling" | "antislop"
+>;
 
 /** The samplers a request body carries under the row's own spelling, beside the stage order and the antislop fields. */
 interface SamplerBody {
@@ -22,5 +25,7 @@ interface SamplerBody {
  *  a sampler, why each stated sampler the options do not carry is named in a drop warning instead. */
 export type SamplingPlan = { readonly options: SamplerOptionSet } & (
   | { readonly body: SamplerBody; readonly dropped?: never }
-  | { readonly body?: never; readonly dropped: string }
+  /** A route with no body field for most samplers: the envelope it states may still carry some (`body`), and every other
+   *  stated sampler outside the options is dropped with this reason. */
+  | { readonly body?: SamplerBody | undefined; readonly dropped: string }
 );

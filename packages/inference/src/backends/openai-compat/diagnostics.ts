@@ -6,7 +6,7 @@
 
 import type { CredentialHealth } from "@orb/contracts/credentials";
 import type { DeclaredPath, ModelCatalogEntry, ModelListing } from "@orb/contracts/inference";
-import { foldFeatures } from "@orb/contracts/inference";
+import { catalogReaderOf, serverFeaturesOf } from "@orb/contracts/inference";
 import type { AccountCredits, EndpointInspection } from "@orb/contracts/providers";
 import { errorMessage } from "@orb/kit/error-message";
 import { isFetchFailure } from "@orb/kit/fetch-failure";
@@ -119,7 +119,7 @@ export async function listOpenAiCompatModels(req: ListModelsRequest, deps: Diagn
   const secrets = resolvedScrubSet(connection);
   try {
     const models: ModelCatalogEntry[] =
-      connection.dialect === "openrouter"
+      catalogReaderOf(connection.provider) === "openrouter"
         ? openRouterEntries(
             await deps.fetchOpenRouterCatalog({
               fetch: deps.fetch,
@@ -136,8 +136,8 @@ export async function listOpenAiCompatModels(req: ListModelsRequest, deps: Diagn
               secret: connection.credential.secret,
               headers: connection.transport?.headers,
               secrets,
-              // The provider row's reader: a catalog target carries the row, not the folded features.
-              modelInfoApi: foldFeatures(connection.provider.features).modelInfoApi,
+              // A list target is a draft, which has no declaration yet: the row is its whole server fold.
+              modelInfoApi: serverFeaturesOf(connection.provider).modelInfoApi,
               signal: req.signal,
             })
           ).map((row) => bareCatalogEntry(row));
@@ -147,7 +147,7 @@ export async function listOpenAiCompatModels(req: ListModelsRequest, deps: Diagn
       warn: (message) => deps.log.warn({ providerId: connection.providerId }, message),
     });
   } catch (err) {
-    return failedListing(err, secrets, connection.provider.features?.forbiddenIsNotCredentialVerdict === true);
+    return failedListing(err, secrets, serverFeaturesOf(connection.provider).forbiddenIsNotCredentialVerdict === true);
   }
 }
 

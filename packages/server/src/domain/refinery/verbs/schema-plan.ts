@@ -35,7 +35,7 @@ export function createPlanSchema(deps: SchemaPlanDeps): RefineryContext["planSch
     // previews the carriers a reasoning-off turn may use.
     const reasoningOff =
       connection.capability.kind === "generation" &&
-      resolveChat(params ?? {}, generationReadOf(connection), { posture: "side-gen", wire: connection.wire }).reasoning.offChosen === true;
+      resolveChat(params ?? {}, generationReadOf(connection), { posture: "side-gen", route: connection }).reasoning.offChosen === true;
     const preview = structuredFitFor(connection, { name: "refinery_schema_preview", schema }, reasoningOff);
     if (preview.ok) {
       return { outcome: "sends", model: connection.model, carrier: preview.native ? "native" : "tool" };

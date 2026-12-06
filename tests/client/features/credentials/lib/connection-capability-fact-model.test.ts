@@ -16,7 +16,14 @@ import { NOT_STATED, parseFactValue, setDraftOf, withDeclaredOverride } from "#c
 import { CONNECTION_EXPLAIN_NO_SOURCE, CONNECTION_EXPLAIN_SOURCES, structuredShapesLabel } from "#client/features/credentials/lib/credentials-names.ts";
 
 const WINDOW_ROW = factRowId(CONNECTION_EDITOR_FACT_KEYS["context-window"]);
-const ROUTE: RouteKey = { provider: providerIdSchema.parse("openrouter"), wire: "openai-compat", api: null, nativeChat: null, samplerEnvelope: null };
+const ROUTE: RouteKey = {
+  provider: providerIdSchema.parse("openrouter"),
+  wire: "openai-compat",
+  api: null,
+  path: null,
+  nativeChat: null,
+  samplerEnvelope: null,
+};
 
 /** A generation fold at `window`, in the envelope the capability read returns. */
 function generationAt(window: number): Capability {
@@ -111,7 +118,6 @@ function structuredExplanation(source: FactSource, shapes: readonly StructuredSh
   return {
     task: "chat",
     model: modelIdSchema.parse("anthropic/claude-test"),
-    api: null,
     capability,
     countMechanism: "quad-chars",
     route: ROUTE,
@@ -182,7 +188,6 @@ test("an assumed limit reads as assumed from its fact and names the source that 
   const explanation: CapabilityExplanation = {
     task: "chat",
     model: modelIdSchema.parse("own-model"),
-    api: null,
     capability: guessed,
     countMechanism: "quad-chars",
     route: ROUTE,

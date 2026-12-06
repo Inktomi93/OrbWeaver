@@ -8,7 +8,7 @@
 
 import type { GoogleLanguageModelOptions } from "@ai-sdk/google";
 import { IMAGE_EDIT_REFERENCES_MAX } from "@orb/contracts/imagery";
-import type { IMAGE_ARMS, ImageSizeTier, ResolvedWarning, TokenDetails, TokenUsage } from "@orb/contracts/inference";
+import type { IMAGE_ARMS, ImageSizeTier, ImageSpelling, ResolvedWarning, TokenDetails, TokenUsage } from "@orb/contracts/inference";
 import { acceptsImageEdit, IMAGE_SIZE_TIER_EDGE, WARNING_CODE } from "@orb/contracts/inference";
 import type { ImageInput } from "@orb/contracts/role-clients";
 import { sniffMime } from "@orb/kit/image-sniff";
@@ -195,11 +195,11 @@ interface ImageRefusal {
   readonly refusals: readonly { readonly cause: ImageRefusalCause; readonly message: string }[];
 }
 
-/** The image wire each openai-compat arm speaks, by whether the row is OpenRouter's dialect. */
+/** The image wire each openai-compat arm speaks, by the vocabulary the route spells image requests in. */
 const ARM_WIRE = {
-  "images-api": { openrouter: "openrouter-images", compatible: "openai-images" },
-  "chat-modalities": { openrouter: "openrouter-chat-modalities", compatible: "chat-modalities" },
-} as const satisfies Record<(typeof IMAGE_ARMS)[number], Record<"openrouter" | "compatible", ImageWire>>;
+  "images-api": { openrouter: "openrouter-images", openai: "openai-images" },
+  "chat-modalities": { openrouter: "openrouter-chat-modalities", openai: "chat-modalities" },
+} as const satisfies Record<(typeof IMAGE_ARMS)[number], Record<ImageSpelling, ImageWire>>;
 
 /** The image wires one backend serves, as the plan it sends. A backend names its descriptor and gets back a plan of its
  *  own wires, so a plan for a wire it does not serve is a type error rather than a runtime check. */
@@ -215,13 +215,12 @@ export type OpenAiCompatImagePlan = Extract<
 >;
 export type GoogleImagePlan = Extract<ImagePlan, { readonly wire: "google" }>;
 
-/** The openai-compat backend's wires: the images API or a chat completion, by the row's arm. An OpenRouter row defaults
- *  to its chat arm; any other row names its arm or has none. */
+/** The openai-compat backend's wires: the images API or a chat completion, by the route's arm and spelling. A route
+ *  that names no arm has none. */
 export const OPENAI_COMPAT_IMAGES: ImageBackend<OpenAiCompatImagePlan> = {
   wireOf: (connection) => {
-    const openrouter = connection.dialect === "openrouter";
-    const arm = connection.features.images ?? (openrouter ? "chat-modalities" : null);
-    return arm === null ? null : ARM_WIRE[arm][openrouter ? "openrouter" : "compatible"];
+    const arm = connection.features.images;
+    return arm === undefined ? null : ARM_WIRE[arm][connection.features.imageSpelling];
   },
   spell: (wire, common, input) => {
     switch (wire) {

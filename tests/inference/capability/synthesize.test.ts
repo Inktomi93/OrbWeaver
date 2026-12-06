@@ -19,15 +19,26 @@ function generationOf(capability: Capability): Extract<Capability, { readonly ki
   return capability.generation;
 }
 
-test("a declared field a dated measurement also states is a warning naming the field", () => {
+test("a declared fact a dated measurement also states is a warning naming the fact by its keys", () => {
   const measured = capabilityOverrideSchema.parse({ generation: { sampling: {} } });
   const declared = { generation: { sampling: { temperature: { min: 0, max: 1 } }, context: { window: WINDOW } } };
   const { warnings } = synthesizeCapability("generation", { measured: [measured], declared, catalogRead: false });
   expect(warnings).toEqual([
-    { code: WARNING_CODE.declaredOverridesMeasured, field: "sampling", message: "declared.sampling overrides a dated measurement on this model" },
+    { code: WARNING_CODE.declaredOverridesMeasured, leaf: ["sampling"], message: "declared sampling overrides a dated measurement on this model" },
   ]);
   // The control: with no measurement there is nothing to override.
   expect(synthesizeCapability("generation", { declared, catalogRead: false }).warnings).toEqual([]);
+});
+
+test("the overlap is leaf by leaf: a declared window beside a measured input cap overrides nothing", () => {
+  const declared = { generation: { context: { window: WINDOW } } };
+  const inputCap = capabilityOverrideSchema.parse({ generation: { context: { maxInputTokens: 1000 } } });
+  expect(synthesizeCapability("generation", { measured: [inputCap], declared, catalogRead: false }).warnings).toEqual([]);
+  // The same block key with the same leaf measured is the override, named by the leaf's keys.
+  const window = capabilityOverrideSchema.parse({ generation: { context: { window: 100_000 } } });
+  expect(synthesizeCapability("generation", { measured: [window], declared, catalogRead: false }).warnings).toMatchObject([
+    { code: WARNING_CODE.declaredOverridesMeasured, leaf: ["context", "window"] },
+  ]);
 });
 
 test("a catalog's effort spelling on a token-budget route cannot unseat a stated budget mode", () => {

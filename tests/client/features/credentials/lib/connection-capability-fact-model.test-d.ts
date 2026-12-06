@@ -1,21 +1,25 @@
 // @subject packages/client/src/features/credentials/lib/connection-capability-fact-model.ts
-// The client's fact rows are typed by the wire's leaves. Each block's row table is keyed by every leaf name the
+// The client's fact rows are typed by the wire's leaves. Each block's row table is nested by every fact's keys the
 // block's schema has, so a leaf added to the schema without a row fails `tsc` here; a row names its leaf with a key
 // chain into its root, so a mark key, a renamed leaf or a typo fails `tsc` in the catalogue that names it.
 
 import type { DeclaredKeys, FactLeaf } from "@orb/client/lib";
-import type { DeclaredCapability, EndpointFeatures, LeafName } from "@orb/contracts/inference";
+import type { DeclaredCapability, EndpointFeatures, LeafKeys } from "@orb/contracts/inference";
 import { expectTypeOf, test } from "vitest";
 import type { CAPABILITY_ROWS, CapabilityRowTable, GENERATION_ROWS } from "#client/features/credentials/lib/connection-capability-fact-model.ts";
 
 const NUMBER_EDIT = { kind: "number", count: true } as const;
 
 test("every block's row table has a row list for exactly its leaves", () => {
-  expectTypeOf<keyof typeof GENERATION_ROWS>().toEqualTypeOf<LeafName<"generation">>();
-  expectTypeOf<keyof (typeof CAPABILITY_ROWS)["embedding"]>().toEqualTypeOf<LeafName<"embedding">>();
-  expectTypeOf<keyof (typeof CAPABILITY_ROWS)["rerank"]>().toEqualTypeOf<LeafName<"rerank">>();
+  // A per-cell level nests under its key; a fact sits at its own keys.
+  expectTypeOf<keyof (typeof GENERATION_ROWS)["context"]>().toEqualTypeOf<Extract<LeafKeys<"generation">, readonly ["context", string]>[1]>();
+  expectTypeOf<keyof (typeof CAPABILITY_ROWS)["embedding"]>().toEqualTypeOf<LeafKeys<"embedding">[0]>();
+  expectTypeOf<keyof (typeof CAPABILITY_ROWS)["rerank"]>().toEqualTypeOf<LeafKeys<"rerank">[0]>();
   // A table that leaves one leaf out is not a row table, so a new leaf with no row fails where the table is declared.
-  expectTypeOf<Omit<CapabilityRowTable<"generation">, "context>window">>().not.toExtend<CapabilityRowTable<"generation">>();
+  type Context = CapabilityRowTable<"generation">["context"];
+  expectTypeOf<Omit<CapabilityRowTable<"generation">, "context"> & { readonly context: Omit<Context, "window"> }>().not.toExtend<
+    CapabilityRowTable<"generation">
+  >();
 });
 
 test("a capability row names its leaf with a key chain the declared block has", () => {

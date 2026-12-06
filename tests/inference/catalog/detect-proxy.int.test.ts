@@ -5,7 +5,15 @@
 // @subject packages/inference/src/catalog/detect.ts
 // @subject packages/inference/src/resolve/behave-as.ts
 import type { Capability, ProviderRoute } from "@orb/contracts/inference";
-import { BUILTIN_PROVIDERS, contextLimitSource, primaryRoute, requireGenerationRead, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import {
+  BUILTIN_PROVIDERS,
+  contextLimitSource,
+  foldRouteFeatures,
+  PROTOCOL_DEFAULT_FEATURES,
+  primaryRoute,
+  requireGenerationRead,
+  VLLM_PROVIDER_ID,
+} from "@orb/contracts/inference";
 import type { UserBusEvent } from "@orb/contracts/user-bus";
 import type { ChatHistoryMessage, Resolved } from "@orb/inference";
 import type { UserId } from "@orb/kit/ids";
@@ -283,7 +291,8 @@ test("a koboldcpp row behind llama-swap names the proxy and takes the window and
   // The server's own row, not the proxy's relabel: its structured decoding and its phrase ban.
   expect(features?.["modelInfoApi"]).toBe(koboldCpp?.features?.modelInfoApi);
   expect(features?.["structuredMode"]).toBe(api?.structuredMode);
-  expect(features?.["bannedStrings"]).toBe(api?.bannedStrings);
+  // A spelling the row leaves unstated is its api's protocol default, never the proxy's.
+  expect(features?.["bannedStringsSpelling"]).toBe(foldRouteFeatures("chat-completions", koboldCpp?.features, api).bannedStringsSpelling);
   expect(capability?.kind === "generation" ? capability.generation.output.structured : undefined).toEqual(["schema"]);
   // Its chat path continues a trailing assistant row, which the version route's `llm: true` states without a probe.
   expect(capability?.kind === "generation" ? capability.generation.turns?.assistantPrefill : undefined).toBe(true);
@@ -760,7 +769,9 @@ test("a connection that opted out of detection never reads the model server its 
 
   const optedOut = await resolve((await create(false)).id);
   expect(optedOut.modelServerUrl).toBeUndefined();
-  expect(optedOut.features.strictJson).toBeUndefined();
+  // The opted-out row keeps its own api's default, never the strict mode the sibling's detected server states.
+  expect(optedOut.features.strictJson).toBe(PROTOCOL_DEFAULT_FEATURES["chat-completions"].strictJson);
+  expect(sibling.features.strictJson).not.toBe(optedOut.features.strictJson);
 });
 
 test("Inspect in a running process drops the model server's held list, so the next resolve reads the window it states now", async () => {

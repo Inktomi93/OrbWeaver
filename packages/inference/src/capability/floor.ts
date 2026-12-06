@@ -13,7 +13,7 @@
 //     editor and the add step can tell it from a model stated as text only.
 //   • A guessed turn cell stays a guess only on an endpoint row: every hosted route states the fail-closed turns floor.
 
-import type { Capability, ChatApi, Dialect, EndpointFeatures, GenerationCapability, GenerationLeaves, ProviderDef, Wire } from "@orb/contracts/inference";
+import type { Capability, GenerationCapability, GenerationLeaves, ProviderDef, ResolvedRouteFeatures, SamplerCarriage } from "@orb/contracts/inference";
 import { acceptsAssistantPrefill, ESTIMABLE_TURNS, GENERATION_INPUT_MODALITIES } from "@orb/contracts/inference";
 import type { LeafPick, ServedWindow, ServerToolChoice } from "../contract/capability.ts";
 import type { Restatement } from "./record.ts";
@@ -100,38 +100,36 @@ export function applyServerToolChoice(capability: Capability, toolChoice: Server
     : { capability: { kind: "generation", generation: { ...capability.generation, tools: { ...tools, ...stated } } } };
 }
 
-/** The route a connection's turns take, as the route-fact floor reads it. */
+/** The route a connection's turns take, as the route-fact floor reads it: its folded features. A metered row's
+ *  `antislop` was already dropped by the fold. */
 export interface RouteFacts {
-  readonly wire: Wire;
-  readonly api: ChatApi | null;
-  readonly dialect: Dialect;
-  readonly prefill: EndpointFeatures["prefill"];
-  /** The connection's folded `antislop` switch; a metered row's was already dropped. */
-  readonly antislop: boolean;
+  readonly features: Pick<ResolvedRouteFeatures, "contextCompression" | "prefill" | "antislop" | "parallelToolControl" | "samplerCarriage">;
 }
+
+/** The carriages whose body takes the antislop fields beside the samplers. */
+const BODY_CARRIAGES: ReadonlySet<SamplerCarriage> = new Set<SamplerCarriage>(["body", "options-with-top-k-and-body"]);
 
 /** The controls a route alone decides, stamped over whatever a row stated, because they follow from the code path a
  *  turn takes rather than from the model:
- *  • `contextCompression`: only the OpenRouter chat-completions shape sends the middle-out plugin
- *    (`backends/openai-compat/chat.ts`).
- *  • `reasoning.seedable`: only a `prefix-flag` continue row on the chat-completions route carries the authored chain
- *    of thought (`backends/openai-compat/body.ts` rule 5a), and only where the model takes a prefill.
- *  • `sampling.slopList` and `sampling.slopStrength`: only an openai-compatible connection that declares the antislop
- *    proxy sends them (`plan/sampling.ts`).
- *  • `tools.parallelControl: false` on the agent-sdk wire: the bundled runtime exposes no parallel tool control.
+ *  • `contextCompression`: a route whose `features.contextCompression` sends the middle-out plugin.
+ *  • `reasoning.seedable`: only a `prefix-flag` continue row carries the authored chain of thought
+ *    (`backends/openai-compat/body.ts` rule 5a), and only where the model takes a prefill.
+ *  • `sampling.slopList` and `sampling.slopStrength`: only a route with a sampler body whose connection declares the
+ *    antislop proxy sends them (`plan/sampling.ts`).
+ *  • `tools.parallelControl: false` on a route whose `features.parallelToolControl` is `none`: it carries no switch.
  *  `leaves` are the generation facts the capability was projected from, which say whether the prefill cell is a guess. */
 export function markRouteFacts(capability: Capability, route: RouteFacts, leaves: GenerationLeaves | undefined): Restatement {
   if (capability.kind !== "generation" || leaves === undefined) {
     return { capability };
   }
   const generation = capability.generation;
-  const chatCompletions = route.wire === "openai-compat" && route.api === "chat-completions";
+  const { features } = route;
   const { contextCompression: _replacedCompression, ...rest } = generation;
   const { slopList: _replacedSlopList, slopStrength: _replacedSlopStrength, ...sampling } = generation.sampling;
-  const antislop = route.wire === "openai-compat" && route.antislop;
+  const antislop = features.antislop && BODY_CARRIAGES.has(features.samplerCarriage);
   const { seedable: _replacedSeed, ...reasoning } = generation.reasoning;
-  const seedable = chatCompletions && route.prefill === "prefix-flag" && acceptsAssistantPrefill({ generation, leaves });
-  const tools = route.wire === "agent-sdk" && generation.tools !== undefined ? { ...generation.tools, parallelControl: false } : generation.tools;
+  const seedable = features.prefill === "prefix-flag" && acceptsAssistantPrefill({ generation, leaves });
+  const tools = features.parallelToolControl === "none" && generation.tools !== undefined ? { ...generation.tools, parallelControl: false } : generation.tools;
   return {
     capability: {
       kind: "generation",
@@ -139,7 +137,7 @@ export function markRouteFacts(capability: Capability, route: RouteFacts, leaves
         ...rest,
         sampling: antislop ? { ...sampling, slopList: true, slopStrength: true } : sampling,
         reasoning: seedable ? { ...reasoning, seedable: true } : reasoning,
-        ...(chatCompletions && route.dialect === "openrouter" ? { contextCompression: true } : {}),
+        ...(features.contextCompression ? { contextCompression: true } : {}),
         ...(tools === undefined ? {} : { tools }),
       },
     },

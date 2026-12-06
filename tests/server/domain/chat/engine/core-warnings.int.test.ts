@@ -152,7 +152,7 @@ test("a banned phrase a row cannot check reaches the room with its cause and wit
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 }, sampling: { bannedStrings: true } },
-      features: { detectServer: false, bannedStrings: "vllm-bad-words" },
+      features: { detectServer: false, bannedStringsSpelling: "vllm-bad-words" },
     },
   });
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });

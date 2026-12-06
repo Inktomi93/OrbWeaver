@@ -30,8 +30,33 @@ export const BUILTIN_PROVIDER_ROWS = [
     // The whole wire set. `rerank` rides the wire's plain-POST arm: OpenRouter answers `POST /rerank` with
     // the same `{ results: [{ index, relevance_score }] }` shape vLLM does (raw SDK 1.1.8 `rerankRerank`,
     // `pathToFunc("/rerank")`), so the row names the path like the vllm row does.
-    // The adapter drops strict tool flags; response-format strictness is independent.
-    features: { rerankPath: "/rerank", structuredMode: "strict-compatible", strictJson: "never" },
+    features: {
+      rerankPath: "/rerank",
+      // The facts read OpenRouter's own shared catalog (https://openrouter.ai/docs/api-reference/list-available-models).
+      catalogReader: "openrouter",
+      // The adapter drops strict tool flags; response-format strictness is independent.
+      structuredMode: "strict-compatible",
+      strictJson: "never",
+      // https://openrouter.ai/docs/guides/features/response-caching: replay is asked and reported in headers.
+      responseReplay: "openrouter-headers",
+      // https://openrouter.ai/docs/api-reference/get-credits
+      creditsPath: "/api/v1/credits",
+      // https://openrouter.ai/docs/api-reference/overview: `debug.echo_upstream_body` returns the upstream request.
+      upstreamEcho: "openrouter-debug",
+      // https://openrouter.ai/docs/features/provider-routing: the body's `provider` object.
+      upstreamRouting: "openrouter-provider",
+      // https://openrouter.ai/docs/use-cases/reasoning-tokens: the nested `reasoning` block.
+      reasoningChannel: "openrouter-block",
+      // The OpenRouter package spells `top_k` from the call option and the rest ride the body.
+      samplerCarriage: "options-with-top-k-and-body",
+      // The OpenRouter package builds its own body and merges no connection extras.
+      mergesExtras: false,
+      // https://openrouter.ai/docs/features/message-transforms: the `middle-out` transform.
+      contextCompression: true,
+      // https://openrouter.ai/docs/guides/overview/multimodal/image-generation: images come from a chat completion.
+      images: "chat-modalities",
+      imageSpelling: "openrouter",
+    },
     catalog: "url",
     metered: true,
     docsUrl: "https://openrouter.ai/docs",
@@ -43,7 +68,8 @@ export const BUILTIN_PROVIDER_ROWS = [
     auth: "apiKey",
     baseUrl: "https://api.anthropic.com",
     apis: ["anthropic-messages"],
-    features: { structuredMode: "anthropic-format" },
+    // https://platform.claude.com/docs/en/agents-and-tools/tool-use/implement-tool-use: a tool's `input_examples` slot.
+    features: { structuredMode: "anthropic-format", toolInputExamples: true },
     catalog: "url",
     metered: true,
     docsUrl: "https://docs.anthropic.com",
@@ -170,14 +196,14 @@ export const BUILTIN_PROVIDER_ROWS = [
     id: "deepseek",
     label: "DeepSeek",
     auth: "apiKey",
-    // The direct API's versioned root; `GET /v1/models` answers there with the per-model facts (live 2026-11-16).
-    // Both routes hang off this base: chat-completions at `/v1/chat/completions`, responses at `/v1/responses`
-    // (the responses runner applies the same `openAiPath` convention; both measured 2026-11-16/17).
-    baseUrl: "https://api.deepseek.com/v1",
+    // The documented base (api-docs.deepseek.com, no `/v1`). The OpenAI-shaped routes dial `/v1/...` under it by the
+    // transports' version convention; those forms answer (live 2026-12-05) though the docs print the bare paths.
+    baseUrl: "https://api.deepseek.com",
     features: { modelInfoApi: "deepseek" },
-    // Two protocols on one server: the chat-completions body and `/v1/responses` (measured 2026-11-17: the
-    // vendor answers `/v1/responses` for every id, though its list declares no `responses` capability —
-    // per-model participation and every route fact live in the api-scoped cells, `curated/deepseek.ts`).
+    // Four endpoints on one server, each with its own facts (docs/law/deepseek-api-surface.md). The two chat routes
+    // differ by path alone: only `/beta` serves the `prefix` continue and strict tools, so a continue turn the plain
+    // route refuses composes on the `/beta` route by these rows, never by code. Per-model facts live in
+    // `curated/deepseek.ts`, scoped by the same route members.
     routes: [
       {
         wire: "openai-compat",
@@ -192,14 +218,39 @@ export const BUILTIN_PROVIDER_ROWS = [
           // `reasoning_effort: "none"` IS the thinking off (Thinking Mode guide; measured 2026-11-16: no
           // `reasoning_content` came back), so the effort field is the whole switch.
           thinkingOff: "reasoning_effort",
-          // Tool-call strict mode is the only schema-enforcing structured vehicle it serves: `response_format`
-          // `json_schema` 400s on both routes ("This response_format type is unavailable now", measured 2026-11-16).
-          // The strict grammar is the OpenAI-shaped all-required/closed/anyOf-with-null set (measured 2026-11-16).
+          // `response_format: json_schema` with `strict` is enforced here in both thinking modes (live 2026-12-05 on
+          // deepseek-flash and deepseek-v4-pro), though the chat docs list only `json_object`. Strict tools are a
+          // `/beta` feature, so this route sends none.
+          strictJson: "never",
+          structuredMode: "strict-compatible",
+          // The plain base answers 400 `prefix is only available when using beta api` (live 2026-12-05).
+          prefill: "uncarried",
+          // `parallel_tool_calls: false` answers 200 and is ignored (measured 2026-11-17).
+          parallelToolControl: "none",
+          // A forced tool choice holds with thinking off only: under thinking chat answers 200 and ignores it, and
+          // `/responses` and `/anthropic` refuse it (live 2026-12-05; /api/create-message).
+          forcedToolNeedsReasoningOff: true,
+        },
+      },
+      {
+        wire: "openai-compat",
+        dialect: "openai-compatible",
+        apis: ["chat-completions"],
+        path: "/beta",
+        serves: ["chat", "summarize", "structured", "buddy"],
+        features: {
+          effort: "reasoning_effort",
+          effortMaxLiteral: true,
+          thinkingOff: "reasoning_effort",
+          // Strict tool mode is documented on `/beta` only (guides/tool_calls); its grammar is the OpenAI-shaped
+          // all-required/closed/anyOf-with-null set (measured 2026-11-16).
           strictJson: "default-on",
           structuredMode: "strict-compatible",
-          // A trailing-assistant continue is a `prefix: true` flag on the row, served only on `/beta`.
+          // A trailing-assistant continue is a `prefix: true` flag on the row (guides/chat_prefix_completion; live
+          // 2026-12-05 on deepseek-flash).
           prefill: "prefix-flag",
-          betaChatPath: "/beta",
+          parallelToolControl: "none",
+          forcedToolNeedsReasoningOff: true,
         },
       },
       {
@@ -208,19 +259,31 @@ export const BUILTIN_PROVIDER_ROWS = [
         apis: ["responses"],
         serves: ["chat", "summarize", "structured", "buddy"],
         features: {
-          // Every api-level leaf the `/responses` path reads rides here too: before routes, one flat block served
-          // both pins, so the effort spelling and its `none` switch, the strict tool mode and the structured vehicle
-          // must not vanish because the connection pinned `responses`. Chat-only leaves (`prefill`, `betaChatPath`)
-          // stay on the chat route.
           effort: "reasoning_effort",
           effortMaxLiteral: true,
           thinkingOff: "reasoning_effort",
           strictJson: "default-on",
           structuredMode: "strict-compatible",
+          // `parallel_tool_calls` is ignored (/api/create-response).
+          parallelToolControl: "none",
+          forcedToolNeedsReasoningOff: true,
           // The `/responses` route streams reasoning as raw `response.reasoning_text.*` frames, which the
           // SDK's chunk union drops silently; the dialect rewrites them onto the summary spelling
           // (`responses-dialect.ts`, measured 2026-11-17 against deepseek-v4-pro).
           responsesReasoningStream: "text",
+        },
+      },
+      {
+        // `/anthropic/v1/messages` takes DeepSeek's own ids and a `claude-*` name alike, with `x-api-key` or a bearer
+        // (live 2026-12-05); `/beta/anthropic` is a 404, so this route is the plain base's alone.
+        wire: "anthropic-messages",
+        apis: ["anthropic-messages"],
+        path: "/anthropic",
+        serves: ["chat", "summarize", "structured", "buddy"],
+        features: {
+          // `disable_parallel_tool_use` is ignored (/guides/anthropic_api).
+          parallelToolControl: "none",
+          forcedToolNeedsReasoningOff: true,
         },
       },
     ],
@@ -260,7 +323,7 @@ export const BUILTIN_PROVIDER_ROWS = [
           // The tokenize endpoint is per ROUTE: this body carries the word-keyed bias, the responses arms do not.
           tokenizeApi: "vllm",
           samplerKeys: { bannedStrings: "bad_words" },
-          bannedStrings: "vllm-bad-words",
+          bannedStringsSpelling: "vllm-bad-words",
           reasoningBudgetField: "thinking_token_budget",
           thinkingOff: "chat_template_kwargs",
         },
@@ -269,6 +332,8 @@ export const BUILTIN_PROVIDER_ROWS = [
         wire: "openai-compat",
         dialect: "openai-compatible",
         apis: ["responses"],
+        // `/v1/responses` generates only; embeddings, rerank and images stay on the chat route's server endpoints.
+        serves: ["chat", "summarize", "structured", "buddy"],
         features: {
           // As on the DeepSeek row: the `/responses` arm reads the effort spelling and its `none` switch, the
           // strict tool mode, the structured vehicle and the budget field, so a `responses` pin keeps them.
@@ -357,8 +422,8 @@ export const BUILTIN_PROVIDER_ROWS = [
       // the server refuses it unless launched with `--reranking`, and the resolver only routes a rerank-kind model.
       rerankPath: "/rerank",
       samplerKeys: { repetitionPenalty: "repeat_penalty" },
-      samplerOrder: "llama-cpp",
-      bannedStrings: "logit-bias-ban",
+      samplerOrderSpelling: "llama-cpp",
+      bannedStringsSpelling: "logit-bias-ban",
       tokenizeApi: "llama-cpp",
       // server-common.cpp reads `reasoning_budget_tokens` or this alias on the chat route.
       reasoningBudgetField: "thinking_budget_tokens",
@@ -393,7 +458,7 @@ export const BUILTIN_PROVIDER_ROWS = [
       },
       // transform_genparams keeps the largest of the three penalty spellings, a missing one counting as 1.
       samplerAliases: { repetitionPenalty: ["rep_pen", "repeat_penalty"] },
-      samplerOrder: "koboldcpp",
+      samplerOrderSpelling: "koboldcpp",
       tokenizeApi: "koboldcpp",
       reasoningBudgetField: "thinking_budget_tokens",
       // koboldcpp.py transform_genparams merges `chat_template_kwargs` into the template's under `--jinja`.

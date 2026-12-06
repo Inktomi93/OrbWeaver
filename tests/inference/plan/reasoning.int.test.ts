@@ -1,11 +1,14 @@
-// The reasoning planner's spelling per chat api: what each route sends for the turn's thinking, and the off fallback a
-// conflict row may choose. Each case pins the spelling a backend emits verbatim.
+// The reasoning planner's spelling per reasoning channel: what each route sends for the turn's thinking, and the off
+// fallback a conflict row may choose. The channel is route data, so two servers on one api that state different channels
+// each get their own spelling, and a channel the api's body has no field for refuses the turn by name. Each case pins
+// the spelling a backend emits verbatim.
 // @subject packages/inference/src/plan/reasoning.ts
-import type { ChatApi, GenerationCapability, WarningCode } from "@orb/contracts/inference";
+import type { ChatApi, GenerationCapability, ReasoningChannel, WarningCode } from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
 import type { CarryReasoning, UserIntent } from "@orb/contracts/preset";
 import { generationReadOf, resolveChat } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
+import type { ReasoningOption, ReasoningTrait } from "#inference/contract/compose.ts";
 import { planReasoning } from "#inference/plan/reasoning.ts";
 import { createRuntimeRoot } from "../roles/runtime.fixtures.ts";
 import type { PlanRoute } from "./plan.fixtures.ts";
@@ -13,26 +16,53 @@ import { BUDGET_REASONING, EFFORT_REASONING, planRoute } from "./plan.fixtures.t
 
 type Root = Awaited<ReturnType<typeof createRuntimeRoot>>;
 
-function plan<A extends ChatApi>(api: A, route: PlanRoute, params: UserIntent): ReturnType<typeof planReasoning<A>> {
-  const knobs = resolveChat(params, generationReadOf(route.connection), { posture: "chat", wire: route.connection.wire });
+function propose<A extends ChatApi>(api: A, route: PlanRoute, params: UserIntent): ReturnType<typeof planReasoning<A>> {
+  const knobs = resolveChat(params, generationReadOf(route.connection), { posture: "chat", route: route.connection });
   return planReasoning(api, route.connection, route.generation, { params, posture: "chat", terminalToolsAttached: false, knobs });
+}
+
+/** The candidates of a route that carries its channel; a refusal fails the case with its reasons. */
+function plan<A extends ChatApi>(
+  api: A,
+  route: PlanRoute,
+  params: UserIntent,
+): readonly {
+  readonly tag: string;
+  readonly option: ReasoningOption<A>;
+  readonly trait: ReasoningTrait;
+  readonly warnings: readonly { readonly code: string }[];
+}[] {
+  const proposal = propose(api, route, params);
+  if (!proposal.ok) {
+    throw new Error(`the reasoning planner refused: ${proposal.reasons.join("; ")}`);
+  }
+  return proposal.candidates;
+}
+
+function first<A extends ChatApi>(api: A, route: PlanRoute, params: UserIntent): ReturnType<typeof plan<A>>[number] {
+  const [candidate] = plan(api, route, params);
+  if (candidate === undefined) {
+    throw new Error("the reasoning planner proposed no candidate");
+  }
+  return candidate;
 }
 
 function codes(candidate: { readonly warnings: readonly { readonly code: string }[] }): readonly string[] {
   return candidate.warnings.map((warning) => warning.code);
 }
 
-/** One case per chat api, so a new api fails `tsc` until its spelling is pinned here. */
-const SPELLING_CASES: { readonly [A in ChatApi]: (root: Root) => Promise<void> } = {
-  "chat-completions": async (root) => {
+/** One case per reasoning channel, so a new channel fails `tsc` until its spelling is pinned here. */
+const SPELLING_CASES: { readonly [C in ReasoningChannel]: (root: Root) => Promise<void> } = {
+  "effort-word": async (root) => {
     const vllm = await planRoute(root, { providerId: "vllm", capability: { reasoning: EFFORT_REASONING } });
+    expect(vllm.connection.features.reasoningChannel).toBe("effort-word");
     const [demanded, fallback] = plan("chat-completions", vllm, { effort: "high" });
     expect(demanded).toMatchObject({
       tag: "demanded",
       trait: "on",
       option: {
         spelling: {
-          channel: "compatible",
+          channel: "effort-word",
           word: "high",
           budgetBody: {},
           templateOff: false,
@@ -50,7 +80,7 @@ const SPELLING_CASES: { readonly [A in ChatApi]: (root: Root) => Promise<void> }
       trait: "off",
       option: {
         spelling: {
-          channel: "compatible",
+          channel: "effort-word",
           word: undefined,
           templateThinking: false,
           templateKwargs: { ["enable_thinking"]: false, ["preserve_reasoning"]: false },
@@ -65,61 +95,79 @@ const SPELLING_CASES: { readonly [A in ChatApi]: (root: Root) => Promise<void> }
       capability: { reasoning: EFFORT_REASONING },
       transport: { includeBody: { ["chat_template_kwargs"]: { ["enable_thinking"]: true } } },
     });
-    expect(plan("chat-completions", theirs, { effort: "none" })[0].option.spelling).toMatchObject({
+    expect(first("chat-completions", theirs, { effort: "none" }).option.spelling).toMatchObject({
       templateKwargs: { ["preserve_reasoning"]: false },
       budgetOff: undefined,
     });
 
     // A budget the row names a field for rides under it.
     const budgetModel = await planRoute(root, { providerId: "vllm", capability: { reasoning: BUDGET_REASONING } });
-    const budget = plan("chat-completions", budgetModel, { thinkingBudgetTokens: 2048 })[0];
-    expect(budget).toMatchObject({
+    expect(first("chat-completions", budgetModel, { thinkingBudgetTokens: 2048 })).toMatchObject({
       trait: "manual-budget",
-      option: { spelling: { channel: "compatible", word: undefined, budgetBody: { ["thinking_token_budget"]: 2048 } } },
+      option: { spelling: { channel: "effort-word", word: undefined, budgetBody: { ["thinking_token_budget"]: 2048 } } },
     });
 
     // DeepSeek's switch is the effort word itself: an off says `none`.
-    const deepseek = await planRoute(root, { providerId: "deepseek", capability: { reasoning: EFFORT_REASONING } });
-    expect(plan("chat-completions", deepseek, { effort: "none" })[0]).toMatchObject({
+    const deepseek = await planRoute(root, { providerId: "deepseek", model: "deepseek-flash", capability: { reasoning: EFFORT_REASONING } });
+    expect(first("chat-completions", deepseek, { effort: "none" })).toMatchObject({
       trait: "off",
-      option: { spelling: { channel: "compatible", word: "none" } },
+      option: { spelling: { channel: "effort-word", word: "none" } },
     });
 
+    // The vLLM responses route spells the same channel on its own api, from its own route entry: the word, and the
+    // budget field that entry states.
+    const responses = await planRoute(root, { providerId: "vllm", api: "responses", capability: { reasoning: EFFORT_REASONING } });
+    expect(responses.connection.api).toBe("responses");
+    expect(first("responses", responses, { effort: "medium" })).toMatchObject({
+      trait: "on",
+      option: { spelling: { channel: "effort-word", word: "medium" } },
+    });
+    const responsesBudget = await planRoute(root, { providerId: "vllm", api: "responses", capability: { reasoning: BUDGET_REASONING } });
+    expect(first("responses", responsesBudget, { thinkingBudgetTokens: 2048 }).option.spelling).toMatchObject({
+      channel: "effort-word",
+      budgetBody: { ["thinking_token_budget"]: 2048 },
+    });
+  },
+  "openrouter-block": async (root) => {
     // OpenRouter's nested block: an off is `effort: "none"`, and it names the one replay without the block.
     const openRouter = await planRoute(root, { providerId: "openrouter", capability: { reasoning: EFFORT_REASONING } });
-    const off = plan("chat-completions", openRouter, { effort: "none" })[0];
-    expect(off.option.spelling).toEqual({
-      channel: "openrouter",
+    expect(openRouter.connection.api).toBe("chat-completions");
+    expect(first("chat-completions", openRouter, { effort: "none" }).option.spelling).toEqual({
+      channel: "openrouter-block",
       block: { effort: "none" },
       replay: {
         warning: { code: WARNING_CODE.reasoningMandatoryClamp, message: "reasoning is mandatory on this endpoint: the turn ran at the model's own effort" },
       },
     });
-    expect(plan("chat-completions", openRouter, { effort: "high" })[0].option.spelling).toEqual({
-      channel: "openrouter",
+    expect(first("chat-completions", openRouter, { effort: "high" }).option.spelling).toEqual({
+      channel: "openrouter-block",
       block: { effort: "high" },
       replay: undefined,
     });
     // An unset effort sends no block, so the model runs at its own default rather than a hidden off.
-    expect(plan("chat-completions", openRouter, {})[0]).toMatchObject({ trait: "unsent", option: { spelling: { channel: "openrouter", block: undefined } } });
-  },
-  responses: async (root) => {
-    const vllm = await planRoute(root, { providerId: "vllm", capability: { reasoning: EFFORT_REASONING } });
-    expect(plan("responses", vllm, { effort: "medium" })[0]).toMatchObject({ trait: "on", option: { spelling: { word: "medium" } } });
-    // The row's thinking-budget field has no Responses arm, so the budget drops by name.
-    const budgetModel = await planRoute(root, { providerId: "vllm", capability: { reasoning: BUDGET_REASONING } });
-    const budget = plan("responses", budgetModel, { thinkingBudgetTokens: 2048 })[0];
-    expect(budget.option.spelling).toEqual({ word: undefined });
-    expect(budget.warnings).toContainEqual({
-      code: WARNING_CODE.samplingKnobDropped,
-      knob: "thinkingBudgetTokens",
-      message: "thinkingBudgetTokens ignored: the /responses route has no thinking_token_budget field",
+    expect(first("chat-completions", openRouter, {})).toMatchObject({
+      trait: "unsent",
+      option: { spelling: { channel: "openrouter-block", block: undefined } },
+    });
+
+    // A responses route that states this channel names a field its body does not have: the turn is refused by name.
+    const misfit = await planRoute(root, {
+      providerId: "vllm",
+      api: "responses",
+      capability: { reasoning: EFFORT_REASONING },
+      declaredFeatures: { reasoningChannel: "openrouter-block" },
+    });
+    expect(propose("responses", misfit, { effort: "high" })).toEqual({
+      ok: false,
+      reasons: ["this route names the openrouter-block reasoning channel, which its request body has no field for"],
     });
   },
-  "anthropic-messages": async (root) => {
+  "anthropic-thinking": async (root) => {
     const budgetRoute = await planRoute(root, { providerId: "anthropic", model: "claude-opus-4-5-20251101", capability: { reasoning: BUDGET_REASONING } });
-    const [manual] = plan("anthropic-messages", budgetRoute, { thinkingBudgetTokens: 2048 });
-    expect(manual).toMatchObject({ trait: "manual-budget", option: { spelling: { thinking: { type: "enabled", budgetTokens: 2048 }, effort: undefined } } });
+    expect(first("anthropic-messages", budgetRoute, { thinkingBudgetTokens: 2048 })).toMatchObject({
+      trait: "manual-budget",
+      option: { spelling: { channel: "anthropic-thinking", thinking: { type: "enabled", budgetTokens: 2048 }, effort: undefined } },
+    });
 
     const bound = await planRoute(root, {
       providerId: "anthropic",
@@ -127,12 +175,14 @@ const SPELLING_CASES: { readonly [A in ChatApi]: (root: Root) => Promise<void> }
       capability: { reasoning: { mode: "adaptive", enabled: true, effortLevels: ["low", "medium", "high"], prefixBound: true } },
     });
     // A carried rung replays thinking, so a prefix-bound model is asked to drop a block whose prefix changed.
-    expect(plan("anthropic-messages", bound, { effort: "medium", carryReasoning: "tool-chain" })[0].option.spelling).toEqual({
+    expect(first("anthropic-messages", bound, { effort: "medium", carryReasoning: "tool-chain" }).option.spelling).toEqual({
+      channel: "anthropic-thinking",
       thinking: { type: "adaptive", display: "summarized", blockBinding: { prefixMismatchBehavior: "drop_block" } },
       effort: "medium",
     });
     // The off rung replays no thinking, so no binding is asked for.
-    expect(plan("anthropic-messages", bound, { effort: "medium", carryReasoning: "off" })[0].option.spelling).toEqual({
+    expect(first("anthropic-messages", bound, { effort: "medium", carryReasoning: "off" }).option.spelling).toEqual({
+      channel: "anthropic-thinking",
       thinking: { type: "adaptive", display: "summarized" },
       effort: "medium",
     });
@@ -142,36 +192,51 @@ const SPELLING_CASES: { readonly [A in ChatApi]: (root: Root) => Promise<void> }
       model: "claude-opus-4-5-20251101",
       capability: { reasoning: { mode: "adaptive", enabled: true, effortLevels: ["low", "medium", "high"], offMode: "between-tools" } },
     });
-    expect(plan("anthropic-messages", betweenTools, { effort: "none" })[0]).toMatchObject({
+    expect(first("anthropic-messages", betweenTools, { effort: "none" })).toMatchObject({
       trait: "off",
       option: { spelling: { thinking: { type: "between_tools" }, effort: undefined } },
     });
+
+    // A second server on the Messages api: DeepSeek's `/anthropic` route spells the same channel for a model that is no
+    // Claude, from the route entry and the model's own capability alone.
+    const deepseek = await planRoute(root, {
+      providerId: "deepseek",
+      model: "deepseek-flash",
+      api: "anthropic-messages",
+      capability: { reasoning: { mode: "adaptive", enabled: true, effortLevels: ["high", "max"] } },
+    });
+    expect([deepseek.connection.api, deepseek.connection.route.path]).toEqual(["anthropic-messages", "/anthropic"]);
+    expect(first("anthropic-messages", deepseek, { effort: "high" })).toMatchObject({
+      trait: "on",
+      option: { spelling: { channel: "anthropic-thinking", thinking: { type: "adaptive" }, effort: "high" } },
+    });
   },
-  "google-generative-ai": async (root) => {
+  "google-thinking-config": async (root) => {
     const budgetRoute = await planRoute(root, { providerId: "google", capability: { reasoning: BUDGET_REASONING } });
-    expect(plan("google-generative-ai", budgetRoute, { thinkingBudgetTokens: 2048 })[0]).toMatchObject({
+    expect(first("google-generative-ai", budgetRoute, { thinkingBudgetTokens: 2048 })).toMatchObject({
       trait: "manual-budget",
       option: { spelling: { thinkingConfig: { includeThoughts: true, thinkingBudget: 2048 } } },
     });
     const level = await planRoute(root, { providerId: "google", capability: { reasoning: EFFORT_REASONING } });
-    expect(plan("google-generative-ai", level, { effort: "low" })[0].option.spelling).toEqual({
+    expect(first("google-generative-ai", level, { effort: "low" }).option.spelling).toEqual({
+      channel: "google-thinking-config",
       thinkingConfig: { includeThoughts: true, thinkingLevel: "low" },
     });
-    expect(plan("google-generative-ai", level, { effort: "none" })[0]).toMatchObject({
+    expect(first("google-generative-ai", level, { effort: "none" })).toMatchObject({
       trait: "off",
       option: { spelling: { thinkingConfig: { thinkingBudget: 0 } } },
     });
     // An effort above Gemini's levels sends `high` and says so; the SDK refuses any other word before the request leaves.
     const wide = await planRoute(root, { providerId: "google", capability: { reasoning: { ...EFFORT_REASONING, effortLevels: ["low", "high", "max"] } } });
-    const [max] = plan("google-generative-ai", wide, { effort: "max" });
-    expect(max.option.spelling).toEqual({ thinkingConfig: { includeThoughts: true, thinkingLevel: "high" } });
+    const max = first("google-generative-ai", wide, { effort: "max" });
+    expect(max.option.spelling).toEqual({ channel: "google-thinking-config", thinkingConfig: { includeThoughts: true, thinkingLevel: "high" } });
     expect(max.warnings).toEqual([{ code: WARNING_CODE.effortDropped, message: expect.stringContaining(`"max" sent as "high"`) }]);
-    expect(plan("google-generative-ai", wide, { effort: "high" })[0]).toMatchObject({
+    expect(first("google-generative-ai", wide, { effort: "high" })).toMatchObject({
       option: { spelling: { thinkingConfig: { thinkingLevel: "high" } } },
       warnings: [],
     });
   },
-  "agent-sdk": async (root) => {
+  "agent-sdk-thinking": async (root) => {
     const sub = await planRoute(root, {
       providerId: "claude-sub",
       model: "claude-opus-4-5-20251101",
@@ -179,10 +244,12 @@ const SPELLING_CASES: { readonly [A in ChatApi]: (root: Root) => Promise<void> }
         reasoning: { mode: "adaptive", enabled: true, effortLevels: ["minimal", "low", "medium", "high"], displayModes: ["summarized", "updates"] },
       },
     });
-    const minimal = plan("agent-sdk", sub, { effort: "minimal", thinkingDisplay: "updates" })[0];
-    expect(minimal.option.spelling).toEqual({ thinking: { type: "adaptive" }, effort: "low", disableThinking: false });
+    // A display the channel cannot carry is dropped by name.
+    const minimal = first("agent-sdk", sub, { effort: "minimal", thinkingDisplay: "updates" });
+    expect(minimal.option.spelling).toEqual({ channel: "agent-sdk-thinking", thinking: { type: "adaptive" }, effort: "low", disableThinking: false });
     expect(codes(minimal)).toContain(WARNING_CODE.displayDropped);
-    expect(plan("agent-sdk", sub, { effort: "none" })[0].option.spelling).toEqual({
+    expect(first("agent-sdk", sub, { effort: "none" }).option.spelling).toEqual({
+      channel: "agent-sdk-thinking",
       thinking: { type: "disabled" },
       effort: undefined,
       disableThinking: undefined,
@@ -190,13 +257,34 @@ const SPELLING_CASES: { readonly [A in ChatApi]: (root: Root) => Promise<void> }
   },
 };
 
-for (const [api, drive] of Object.entries(SPELLING_CASES)) {
-  test(`the ${api} api spells the resolved reasoning exactly as its wire takes it`, async () => {
+for (const [channel, drive] of Object.entries(SPELLING_CASES)) {
+  test(`the ${channel} channel spells the resolved reasoning exactly as its wire takes it`, async () => {
     expect.hasAssertions();
     await using root = await createRuntimeRoot();
     await drive(root);
   });
 }
+
+test("a thinking display the route's reasoning field cannot carry is dropped by name, and a route that carries it sends it", async () => {
+  await using root = await createRuntimeRoot();
+  const adaptive: GenerationCapability["reasoning"] = {
+    mode: "adaptive",
+    enabled: true,
+    effortLevels: ["low", "medium", "high"],
+    displayModes: ["summarized", "omitted"],
+  };
+  const ask: UserIntent = { effort: "medium", thinkingDisplay: "omitted" };
+  // One model's capability on two servers: the effort word has no display field, the Messages thinking block has one.
+  const effortWord = await planRoute(root, { providerId: "vllm", capability: { reasoning: adaptive } });
+  const dropped = first("chat-completions", effortWord, ask);
+  expect(dropped.warnings).toContainEqual({ code: WARNING_CODE.displayDropped, message: expect.stringMatching(/\S/u) });
+  const messages = await planRoute(root, { providerId: "anthropic", model: "claude-opus-4-5-20251101", capability: { reasoning: adaptive } });
+  const carried = first("anthropic-messages", messages, ask);
+  expect(carried.option.spelling).toMatchObject({ thinking: { type: "adaptive", display: "omitted" } });
+  expect(codes(carried)).not.toContain(WARNING_CODE.displayDropped);
+  // The control: a turn that asks no display is told nothing on the route that has no field for one.
+  expect(codes(first("chat-completions", effortWord, { effort: "medium" }))).not.toContain(WARNING_CODE.displayDropped);
+});
 
 test("a mandatory model offers no off fallback, and a demanded off is the only candidate", async () => {
   await using root = await createRuntimeRoot();
@@ -263,7 +351,7 @@ for (const { step, reasoning, params, rung, warning } of CARRY_STEPS) {
   test(`the reasoning carry: ${step}`, async () => {
     await using root = await createRuntimeRoot();
     const route = await planRoute(root, { providerId: "vllm", capability: { reasoning } });
-    const knobs = resolveChat(params, generationReadOf(route.connection), { posture: "chat", wire: route.connection.wire });
+    const knobs = resolveChat(params, generationReadOf(route.connection), { posture: "chat", route: route.connection });
     expect(knobs.carryReasoning).toBe(rung);
     const carryWarnings = knobs.warnings.filter((entry) => "knob" in entry && entry.knob === "carryReasoning").map((entry) => entry.code);
     expect(carryWarnings).toEqual(warning === null ? [] : [warning]);

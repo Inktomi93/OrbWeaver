@@ -6,7 +6,16 @@ import { brandedId, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { MESSAGE_ROLES } from "@orb/kit/message-role";
 import { z } from "zod";
 import { participantKindSchema, participantRoleSchema } from "#chat";
-import { buddyStepRefSchema, chatApiSchema, modelIdSchema, NATIVE_CHAT_APIS, providerIdSchema, SAMPLER_ENVELOPES, wireSchema } from "#inference";
+import {
+  buddyStepRefSchema,
+  chatApiSchema,
+  declaredPathSchema,
+  modelIdSchema,
+  NATIVE_CHAT_APIS,
+  providerIdSchema,
+  SAMPLER_ENVELOPES,
+  wireSchema,
+} from "#inference";
 import { rpgTraceRecordSchema } from "#rpg";
 
 const chatIdSchema = typeIdSchema(ID_PREFIX.chat);
@@ -18,7 +27,7 @@ export const wireCaptureSchema = z.strictObject({
   /** The buddy build step that sent this request. Absent for a chat turn, which carries `chatId` instead. */
   buddyStep: buddyStepRefSchema.optional(),
   api: z.string(),
-  wire: z.string(),
+  wire: wireSchema,
   providerId: providerIdSchema,
   model: modelIdSchema,
   at: z.number(),
@@ -65,6 +74,7 @@ const captureTargetSchema = z.union([
       provider: providerIdSchema.optional(),
       wire: wireSchema.optional(),
       api: chatApiSchema.nullable().optional(),
+      path: declaredPathSchema.nullable().optional(),
       nativeChat: z.enum(NATIVE_CHAT_APIS).nullable().optional(),
       samplerEnvelope: z.enum(SAMPLER_ENVELOPES).nullable().optional(),
     }),

@@ -11,6 +11,8 @@ const CONFLICT_WORDS: Readonly<Record<ConflictRowId, string>> = {
   "prefill-suppresses-thinking": "this server answers nothing when it continues your last message with thinking on",
   "manual-thinking-forced-choice": "a thinking budget can't run while a tool call is required",
   "manual-thinking-forced-carrier": "a thinking budget can't run while the answer must come as a tool call",
+  "thinking-forced-choice": "this protocol can't require a tool call while thinking is on",
+  "thinking-forced-carrier": "this protocol can't send the answer as a required tool call while thinking is on",
   "prefill-native-format": "a reply that continues your last message can't use structured output",
   "prefill-native-format-with-tools": "a reply that continues your last message can't use structured output beside tools",
   "prefill-with-thinking": "this model can't continue your last message while thinking is on",

@@ -19,7 +19,7 @@ import type {
   AgentSdkModel,
   Capability,
   CapabilityExplanation,
-  ChatApi,
+  CatalogReader,
   EndpointFeatures,
   FactSource,
   FactsReach,
@@ -35,18 +35,20 @@ import type {
 } from "@orb/contracts/inference";
 import {
   canFund,
-  catalogEntryPricing,
+  catalogReaderOf,
   connectionTasks,
   effectivePromptCache,
   modelIdSchema,
-  providerDialect,
-  providerWire,
   requirementMet,
+  routeBaseUrl,
+  routeKeyOf,
+  routeKeysOf,
   routeTasks,
   taskDef,
+  WIRE_DEFS,
 } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
-import { findModel, modelKeyOf, routeKeyOf } from "#identity";
+import { findModel, modelKeyOf } from "#identity";
 import { googleModelId } from "../backends/google/model.ts";
 import { abortableWait, RESOLUTION_ABORTED_MESSAGE, requireActiveSignal } from "../backends/http/abort-wait.ts";
 import { resolveEmbedDtype } from "../backends/local-light/model-cache.ts";
@@ -57,7 +59,7 @@ import type { CapabilityRecord, Restatement } from "../capability/record.ts";
 import { restate, valuesOf, winnerAt } from "../capability/record.ts";
 import { advertisedFromAgentSdk, agentSdkRowFor } from "../capability/sources/advertised/agent-sdk.ts";
 import { advertisedFromGoogle } from "../capability/sources/advertised/google.ts";
-import { advertisedFromOpenAiCompat, advertisedPricing, advertisedStatesInput } from "../capability/sources/advertised/openai-compat.ts";
+import { advertisedFromOpenAiCompat, advertisedStatesInput } from "../capability/sources/advertised/openai-compat.ts";
 import { advertisedFromOpenRouter } from "../capability/sources/advertised/openrouter.ts";
 import { curatedKind, curatedPricing, curatedRows } from "../capability/sources/curated/loader.ts";
 import { measuredRows } from "../capability/sources/measured/loader.ts";
@@ -82,6 +84,7 @@ import {
   ownServerFeaturesRefused,
   serverDetectUrl,
 } from "./behave-as.ts";
+import type { SelectedRoute } from "./coherence.ts";
 import { selectRoute } from "./coherence.ts";
 import { foldBindings } from "./precedence.ts";
 
@@ -126,19 +129,30 @@ function statedKind(
   args: { readonly provider: ProviderDef; readonly connection: UserConnection; readonly includeDeclared?: boolean | undefined },
 ): ModelKind | undefined {
   const { provider, connection } = args;
-  const wire = providerWire(provider);
+  const reader = catalogReaderOf(provider);
   let catalogKind: ModelKind | undefined;
-  if (providerDialect(provider) === "openrouter") {
+  if (reader === "openrouter") {
     catalogKind = ctx.openRouterCatalog.get()?.find((entry) => entry.id === connection.model)?.kind;
-  } else if (wire === "google-generative-ai" || wire === "openai-compat") {
+  } else if (ENDPOINT_LIST_READERS.has(reader)) {
     // Native discovery (Google's method list, a local server's model-info API) states a kind the generic list lacks.
     catalogKind = endpointEntryFor(ctx, { provider, connection, model: connection.model }).entry?.kind;
   }
-  return (
-    (args.includeDeclared === false ? undefined : connection.declared?.kind) ??
-    catalogKind ??
-    curatedKind({ model: connection.model, route: { provider: provider.id, wire } })
-  );
+  return (args.includeDeclared === false ? undefined : connection.declared?.kind) ?? catalogKind ?? curatedRouteKind(provider, connection.model);
+}
+
+/** The readers whose list the endpoint mirror holds. */
+const ENDPOINT_LIST_READERS: ReadonlySet<CatalogReader> = new Set<CatalogReader>(["google", "openai-models"]);
+
+/** The curated kind for a model, asked on each of the row's routes in row order, before a route is chosen: a kind is
+ *  read under every route the row speaks, never the first one alone. */
+function curatedRouteKind(provider: ProviderDef, model: ModelId): ModelKind | undefined {
+  for (const route of routeKeysOf(provider)) {
+    const kind = curatedKind({ model, route });
+    if (kind !== undefined) {
+      return kind;
+    }
+  }
+  return undefined;
 }
 
 /** What the advertised tier found, and whether it read a list at all. */
@@ -158,6 +172,7 @@ function advertisedFor(
     model,
     kind,
     features,
+    route,
   }: {
     readonly provider: ProviderDef;
     readonly connection: UserConnection;
@@ -165,10 +180,12 @@ function advertisedFor(
     readonly kind: ModelKind;
     /** The folded block the turn reads, so the advertised tier judges a cell exactly as the body will. */
     readonly features: EndpointFeatures;
+    /** The selected route, the key a curated query reads under. */
+    readonly route: RouteKey;
   },
 ): AdvertisedArm {
-  const wire = providerWire(provider);
-  if (wire === "agent-sdk") {
+  const reader = catalogReaderOf(provider);
+  if (reader === "agent-sdk") {
     const catalog = agentSdkRowsOf(ctx, provider, connection);
     const row = agentSdkRowFor(model, catalog);
     return {
@@ -176,14 +193,14 @@ function advertisedFor(
       catalogRead: catalog !== null,
     };
   }
-  if (providerDialect(provider) === "openrouter") {
+  if (reader === "openrouter") {
     const catalog = ctx.openRouterCatalog.get();
     const entry = catalog?.find((candidate) => candidate.id === model);
     return { statement: entry === undefined ? undefined : advertisedFromOpenRouter(entry), catalogRead: catalog !== null };
   }
   const { entry, listRead } = endpointEntryFor(ctx, { provider, connection, model });
-  if (wire === "google-generative-ai") {
-    return { statement: googleAdvertised(entry, provider, model), catalogRead: listRead };
+  if (reader === "google") {
+    return { statement: googleAdvertised(entry, route, model), catalogRead: listRead };
   }
   return {
     statement: entry === undefined ? undefined : advertisedFromOpenAiCompat(entry, kind, features),
@@ -201,18 +218,18 @@ function agentSdkRowsOf(ctx: ResolverContext, provider: ProviderDef, connection:
   return agentSdkCatalogOf(ctx, provider, connection)?.get() ?? null;
 }
 
-/** The endpoint mirror's row for this connection's model, on the two wires whose list the mirror holds, beside whether
- *  a list was there to read: a cold mirror or a wire with no endpoint list states `listRead: false` and no row. */
+/** The endpoint mirror's row for this connection's model, for the two readers whose list the mirror holds, beside
+ *  whether a list was there to read: a cold mirror or a row with no endpoint list states `listRead: false` and no row. */
 function endpointEntryFor(
   ctx: ResolverContext,
   { provider, connection, model }: { readonly provider: ProviderDef; readonly connection: UserConnection; readonly model: ModelId },
 ): { readonly entry: EndpointModel | undefined; readonly listRead: boolean } {
-  const wire = providerWire(provider);
-  const baseUrl = wire === "openai-compat" || wire === "google-generative-ai" ? catalogUrl(ctx, provider, connection) : null;
+  const catalog = catalogReaderOf(provider);
+  const baseUrl = ENDPOINT_LIST_READERS.has(catalog) ? catalogUrl(ctx, provider, connection) : null;
   if (baseUrl === null) {
     return { entry: undefined, listRead: false };
   }
-  const catalogId = wire === "google-generative-ai" ? googleModelId(model) : model;
+  const catalogId = catalog === "google" ? googleModelId(model) : model;
   const reader = modelInfoApiOf(ctx, provider, connection);
   const list = ctx.endpointModels(baseUrl, reader, endpointMirrorTenant(connection)).get();
   return {
@@ -251,7 +268,7 @@ export function modelInfoApiOf(ctx: Pick<ResolverContext, "detectedServer">, pro
   return behavedServerFeatures(provider, behaveAs(ctx, provider, connection), connection).modelInfoApi;
 }
 
-function googleAdvertised(entry: EndpointModel | undefined, provider: ProviderDef, model: ModelId): AdvertisedStatement | undefined {
+function googleAdvertised(entry: EndpointModel | undefined, route: RouteKey, model: ModelId): AdvertisedStatement | undefined {
   if (entry === undefined) {
     return;
   }
@@ -260,7 +277,7 @@ function googleAdvertised(entry: EndpointModel | undefined, provider: ProviderDe
   }
   return {
     kind: "generation",
-    patch: advertisedFromGoogle(entry, curatedRows({ model, route: { provider: provider.id, wire: providerWire(provider) } })),
+    patch: advertisedFromGoogle(entry, curatedRows({ model, route })),
     guesses: [],
   };
 }
@@ -269,7 +286,7 @@ function googleAdvertised(entry: EndpointModel | undefined, provider: ProviderDe
  *  variant's base), read off the row the connection names exactly: the alias is a statement about that served row.
  *  The advertised tier stays keyed on the connection's own id for the same reason. */
 function catalogAliasOf(ctx: ResolverContext, provider: ProviderDef, model: ModelId): string | undefined {
-  return providerDialect(provider) === "openrouter" ? ctx.openRouterCatalog.get()?.find((entry) => entry.id === model)?.aliasOf : undefined;
+  return catalogReaderOf(provider) === "openrouter" ? ctx.openRouterCatalog.get()?.find((entry) => entry.id === model)?.aliasOf : undefined;
 }
 
 /** The reach a read makes once it dials: the per-model probes run only for a full warm. */
@@ -294,11 +311,12 @@ async function warmFor(
   if (provider.catalog === "builtin") {
     return;
   }
-  if (providerWire(provider) === "agent-sdk") {
+  const reader = catalogReaderOf(provider);
+  if (reader === "agent-sdk") {
     await ctx.warmAgentSdk({ ownerId: connection.ownerId, credential, provider }, signal);
     return;
   }
-  if (providerDialect(provider) === "openrouter") {
+  if (reader === "openrouter") {
     await ctx.warmOpenRouter();
     return;
   }
@@ -334,12 +352,12 @@ async function connectionFor(ctx: ResolverContext, args: ResolveArgs): Promise<U
   return preview ?? connection.parse();
 }
 
-/** The one requirement a WIRE adds beyond the capability: rerank on the openai-compat wire is a plain POST
- *  to the row's `features.rerankPath` (no SDK rerank model), so a row without the path — an LM Studio /
- *  Ollama / custom row whose connection never declared one — reads `requirement-unmet`, never a 404 at send.
+/** The one requirement a WIRE adds beyond the capability: rerank on a wire whose rerank is a plain POST
+ *  (`WIRE_DEFS[wire].rerankNeedsPath`) needs the row's `features.rerankPath`, so a row without the path — an LM Studio
+ *  / Ollama / custom row whose connection never declared one — reads `requirement-unmet`, never a 404 at send.
  *  A verdict on the folded features, which is why it lives here and not on the provider row. */
 function withWireRequirement(base: RequirementVerdict, task: Task, wire: Wire, features: EndpointFeatures): RequirementVerdict {
-  if (task !== "rerank" || wire !== "openai-compat" || features.rerankPath !== undefined) {
+  if (task !== "rerank" || !WIRE_DEFS[wire].rerankNeedsPath || features.rerankPath !== undefined) {
     return base;
   }
   const missing = [...(base.ok ? [] : base.missing), "features.rerankPath"];
@@ -355,7 +373,7 @@ function withLocalLightEmbedDtype(
   declaredDtype: string | undefined,
   configuredDtype: string | undefined,
 ): Capability {
-  if (providerWire(provider) !== "local-light" || capability.kind !== "embedding") {
+  if (!provider.routes.some((route) => WIRE_DEFS[route.wire].runtime === "in-process") || capability.kind !== "embedding") {
     return capability;
   }
   const servedDtype = resolveEmbedDtype(configuredDtype);
@@ -383,13 +401,14 @@ async function warmBeforeFacts(
   if (reach === "held") {
     return { behaved: await heldFacts(ctx, provider, connection), earlyCredential: null, reached: false };
   }
-  if (providerWire(provider) !== "google-generative-ai" && !detecting) {
+  const kindFromList = catalogReaderOf(provider) === "google";
+  if (!(kindFromList || detecting)) {
     return { behaved: provider, earlyCredential: null, reached: true };
   }
   const earlyCredential = await ctx.deps.resolveCredential({ credentialId: connection.credentialId, ownerId: connection.ownerId, providerId: provider.id });
   const reached = detecting ? await ctx.warmDetect(connection, provider, earlyCredential.secret) : true;
   const behaved = behaveAs(ctx, provider, connection);
-  if (providerWire(provider) === "google-generative-ai") {
+  if (kindFromList) {
     await warmFor(ctx, { provider: behaved, connection, credential: earlyCredential }, reach, signal);
   }
   return { behaved, earlyCredential, reached };
@@ -449,7 +468,7 @@ async function warmedFacts(
     earlyCredential ?? (await ctx.deps.resolveCredential({ credentialId: connection.credentialId, ownerId: connection.ownerId, providerId: provider.id }));
   // A server that answered no detect probe will not answer its model list either; dialing it again only waits out
   // the same dead host a second time.
-  if (providerWire(provider) !== "google-generative-ai" && reached && reach !== "held") {
+  if (catalogReaderOf(provider) !== "google" && reached && reach !== "held") {
     await warmFor(ctx, { provider: behaved, connection, credential }, reach, signal);
   }
   return { behaved, credential };
@@ -460,10 +479,11 @@ function catalogMirrorOf(ctx: ResolverContext, provider: ProviderDef, connection
   if (provider.catalog === "builtin") {
     return;
   }
-  if (providerWire(provider) === "agent-sdk") {
+  const reader = catalogReaderOf(provider);
+  if (reader === "agent-sdk") {
     return agentSdkCatalogOf(ctx, provider, connection);
   }
-  if (providerDialect(provider) === "openrouter") {
+  if (reader === "openrouter") {
     return ctx.openRouterCatalog;
   }
   const baseUrl = catalogUrl(ctx, provider, connection);
@@ -492,12 +512,12 @@ function kindFactsHeld(ctx: ResolverContext, registered: ProviderDef, behaved: P
   if (behaved.catalog === "builtin") {
     return true;
   }
-  if (providerDialect(behaved) === "openrouter") {
+  const catalog = catalogReaderOf(behaved);
+  if (catalog === "openrouter") {
     return ctx.openRouterCatalog.get() !== null;
   }
   const baseUrl = catalogUrl(ctx, behaved, connection);
-  const wire = providerWire(behaved);
-  if ((wire !== "openai-compat" && wire !== "google-generative-ai") || baseUrl === null) {
+  if (!ENDPOINT_LIST_READERS.has(catalog) || baseUrl === null) {
     return true;
   }
   const reader = modelInfoApiOf(ctx, behaved, connection);
@@ -536,31 +556,25 @@ async function warmedOrCached(ctx: ResolverContext, provider: ProviderDef, conne
   }
 }
 
-/** The chat apis this task may be tried on beyond the one already chosen: each route that SERVES the task, in row
- *  order. A route whose `serves` excludes the task is not a candidate, however capable its cell looks — the row's own
- *  task ceiling outranks the facts. */
-function alternativeApis(provider: ProviderDef, chosen: ChatApi | null, task: Task): readonly ChatApi[] {
+/** The (route, api) endpoints this task may be tried on beyond the one already chosen: each api of each route that
+ *  SERVES the task, in row order, so two routes of one api on different paths are two endpoints. A route whose `serves`
+ *  excludes the task is not a candidate, however capable its cell looks: the row's own task ceiling outranks the facts.
+ *  A kind no chat api reaches has none. */
+function alternativeRoutes(provider: ProviderDef, chosen: SelectedRoute, task: Task): readonly SelectedRoute[] {
+  if (chosen.api === null) {
+    return [];
+  }
   return provider.routes
     .filter((route) => routeTasks(route).includes(task))
-    .flatMap((route) => [...route.apis])
-    .filter((api) => api !== chosen);
-}
-
-/** The routes beside `first` that serve `task` and carry it, folded, in row order. A kind no chat api reaches has none. */
-function otherCarrying<C extends { readonly api: ChatApi | null }>(
-  provider: ProviderDef,
-  first: C,
-  task: Task,
-  { foldAt, carriesTask }: { readonly foldAt: (api: ChatApi) => C; readonly carriesTask: (candidate: C) => boolean },
-): readonly C[] {
-  return first.api === null ? [] : alternativeApis(provider, first.api, task).map(foldAt).filter(carriesTask);
+    .flatMap((route) => route.apis.map((api) => ({ route, api })))
+    .filter((slot) => slot.route !== chosen.route || slot.api !== chosen.api);
 }
 
 /** `resolved` offering every route that carries its task, in row order: the chosen one as the resolved fields describe
  *  it, every other through `sliceOf`. One route is no choice, so it offers none. */
 function offering<C, R extends Resolved>(resolved: R, carrying: readonly C[], chosen: C, sliceOf: (candidate: C) => OfferedRoute): R {
-  const { wire, dialect, api, model, factsModel, features, capability, facts, requirement, promptCache } = resolved;
-  const own: OfferedRoute = { wire, dialect, api, model, factsModel, features, capability, facts, requirement, promptCache };
+  const { wire, dialect, api, route, baseUrl, model, factsModel, features, capability, facts, requirement, promptCache } = resolved;
+  const own: OfferedRoute = { wire, dialect, api, route, baseUrl, model, factsModel, features, capability, facts, requirement, promptCache };
   const [first, second, ...rest] = carrying.map((candidate) => (candidate === chosen ? own : sliceOf(candidate)));
   if (first === undefined || second === undefined) {
     return resolved;
@@ -569,7 +583,8 @@ function offering<C, R extends Resolved>(resolved: R, carrying: readonly C[], ch
   return { ...resolved, routes };
 }
 
-/** A pinned `resolved` carrying its row's other carrying routes, in row order. None is no offer, so it carries none. */
+/** A pinned `resolved` carrying its row's carrying routes of other apis, in row order. None is no offer, so it carries
+ *  none. */
 function unpinning<R extends Resolved>(resolved: R, others: readonly OfferedRoute[]): R {
   const [first, ...rest] = others;
   if (first === undefined) {
@@ -588,6 +603,12 @@ function promptCacheOf(connection: UserConnection, capability: Capability): Reso
   );
 }
 
+/** The price a model list states for this route: a router's own catalog prices its own route, steps included, and no
+ *  other route reads it; any other server's list states its own. */
+function listedPricingOf(ctx: ResolverContext, behaved: ProviderDef, model: ModelId, entry: EndpointModel | undefined): EndpointFeatures["pricing"] {
+  return catalogReaderOf(behaved) === "openrouter" ? ctx.openRouterCatalog.get()?.find((candidate) => candidate.id === model)?.pricing : entry?.pricing;
+}
+
 function connectionCapability(
   ctx: ResolverContext,
   {
@@ -596,30 +617,33 @@ function connectionCapability(
     connection,
     kind,
     baselineKind,
+    slot,
   }: {
     readonly provider: ProviderDef;
     readonly behaved: ProviderDef;
     readonly connection: UserConnection;
     readonly kind: ModelKind;
     readonly baselineKind?: ModelKind | undefined;
+    /** The endpoint this fold reads: the selected route, or one of its alternatives. */
+    readonly slot: SelectedRoute;
   },
-): Pick<Resolved, "wire" | "dialect" | "api" | "model" | "factsModel" | "features" | "capability" | "facts"> & {
+): Pick<Resolved, "wire" | "dialect" | "api" | "model" | "factsModel" | "features" | "capability" | "facts" | "baseUrl"> & {
   readonly route: RouteKey;
   readonly record: CapabilityRecord;
   readonly baseline: Capability | undefined;
   readonly warnings: readonly ResolvedWarning[];
 } {
   const declared = connection.declared;
-  const { route: selectedRoute, api } = selectRoute(provider, connection, kind);
+  const { route: selectedRoute, api } = slot;
   const wire = selectedRoute.wire;
   const dialect = selectedRoute.dialect ?? "openai-compatible";
   // The agent-sdk daemon runs a short alias (`opus`) as a versioned id, and the turn sends that id.
-  const sdkRow = wire === "agent-sdk" ? agentSdkRowFor(connection.model, agentSdkRowsOf(ctx, provider, connection)) : undefined;
+  const sdkRow = catalogReaderOf(provider) === "agent-sdk" ? agentSdkRowFor(connection.model, agentSdkRowsOf(ctx, provider, connection)) : undefined;
   const model = modelIdSchema.parse(sdkRow?.resolvedModel ?? connection.model);
   const factsModel = modelKeyOf(model, catalogAliasOf(ctx, behaved, model));
-  const features = behavedFeatures(provider, selectedRoute, behaved, connection);
-  const rowQuery = { model: factsModel, route: routeKeyOf({ provider: behaved.id, wire, api, features }) };
-  const advertisedArm = advertisedFor(ctx, { provider: behaved, connection, model, kind, features });
+  const features = behavedFeatures(provider, { route: selectedRoute, api }, behaved, connection);
+  const rowQuery = { model: factsModel, route: routeKeyOf({ provider: behaved.id, wire, api, path: selectedRoute.path, features }) };
+  const advertisedArm = advertisedFor(ctx, { provider: behaved, connection, model, kind, features, route: rowQuery.route });
   const evidence: Evidence = {
     declared,
     // Matched per (model × route) like the curated rows — a measurement through OpenRouter never reaches the
@@ -631,7 +655,7 @@ function connectionCapability(
     // The router's own route reads the same catalog as its advertised tier, so only another route has a sibling. The fold
     // reads it for a generation model alone.
     siblingRoute:
-      providerDialect(behaved) === "openrouter"
+      catalogReaderOf(behaved) === "openrouter"
         ? undefined
         : siblingFromOpenRouter(ctx.openRouterCatalog.get() ?? [], model, { endpointRow: behaved.auth === "endpoint" }),
   };
@@ -653,13 +677,7 @@ function connectionCapability(
   // The server-side floors, after synthesis: the endpoint posture, the server's tool-choice support, the trained
   // clamp, the window a route that sends none runs, and the window a route that sends one lets the preset set.
   // The route facts last: they follow the code path a turn takes, so no tier may state them.
-  const route: RouteFacts = {
-    wire,
-    api,
-    dialect,
-    prefill: features.prefill,
-    antislop: features.antislop === true,
-  };
+  const route: RouteFacts = { features };
   // Each stage reads the record's projection and its answer is restated into the record, so every leaf it moved gains
   // an attempt from that stage. `markSentWindow` states what the route sends, not the window itself, so its attempts
   // land on `sendsWindow` and the window keeps the source that set it.
@@ -691,20 +709,15 @@ function connectionCapability(
             synthesizeCapability(baselineKind, {
               ...evidence,
               declared: undefined,
-              advertised: advertisedFor(ctx, { provider: behaved, connection, model, kind: baselineKind, features }).statement,
+              advertised: advertisedFor(ctx, { provider: behaved, connection, model, kind: baselineKind, features, route: rowQuery.route }).statement,
             }).record,
             advertisedInput,
             false,
           ),
         );
-  // A hosted list's price feeds the cost estimate only where neither the row nor the user declared one. A router's
-  // own catalog prices its own route, steps included; no other route reads it. A curated row's price stands below a
-  // list's own statement, as every curated fact does.
-  const listedPricing =
-    providerDialect(behaved) === "openrouter"
-      ? catalogEntryPricing(ctx.openRouterCatalog.get()?.find((candidate) => candidate.id === model))
-      : advertisedPricing(entry);
-  const pricing = features.pricing ?? listedPricing ?? curatedPricing(evidence.curated ?? []);
+  // A hosted list's price feeds the cost estimate only where neither the row nor the user declared one. A curated row's
+  // price stands below a list's own statement, as every curated fact does.
+  const pricing = features.pricing ?? listedPricingOf(ctx, behaved, model, entry) ?? curatedPricing(evidence.curated ?? []);
   return {
     wire,
     dialect,
@@ -715,6 +728,7 @@ function connectionCapability(
     capability: valuesOf(record),
     facts: explainOf(record),
     route: rowQuery.route,
+    baseUrl: routeBaseUrl(provider.baseUrl ?? connection.baseUrl, selectedRoute.path),
     record,
     baseline,
     warnings: synthesized.warnings,
@@ -743,7 +757,7 @@ export async function modelTasks(ctx: ResolverContext, connection: UserConnectio
   if (tasks.length === 0) {
     return [];
   }
-  const { capability, features, wire } = connectionCapability(ctx, { provider, behaved, connection, kind });
+  const { capability, features, wire } = connectionCapability(ctx, { provider, behaved, connection, kind, slot: selectRoute(provider, connection, kind) });
   return tasks.filter((task) => withWireRequirement(requirementMet(capability, taskDef(task).requires), task, wire, features).ok);
 }
 
@@ -791,27 +805,41 @@ async function resolveTaskFold<T extends Task>(
       message: `connection "${connection.label}" (${provider.id}, ${kind}) cannot serve "${args.task}"`,
     });
   }
-  const foldOf = (target: UserConnection): ReturnType<typeof connectionCapability> =>
-    connectionCapability(ctx, { provider, behaved, connection: target, kind, baselineKind });
+  const foldOf = (slot: SelectedRoute): ReturnType<typeof connectionCapability> =>
+    connectionCapability(ctx, { provider, behaved, connection, kind, baselineKind, slot });
   const carries = (candidate: ReturnType<typeof foldOf>): RequirementVerdict =>
     withWireRequirement(requirementMet(candidate.capability, taskDef(args.task).requires), args.task, candidate.wire, candidate.features);
-  const first = foldOf(connection);
+  const selected = selectRoute(provider, connection, kind);
+  const first = foldOf(selected);
   // On `auto`, every route that serves the task and meets its requirement is offered, in row order, and each turn is
   // composed on them in that order (`route/select.ts`); the trigger is the TASK'S requirement, whatever it names — a
   // missing tool surface, a window, an input modality. With none carrying, the first route stands and the requirement
-  // verdict says why. A PINNED api sends on its own route only: the user asked for it. Its row's other carrying routes
-  // fold too, never to send on, only so a turn the pin cannot compose can say whether `auto` would carry it. A kind no
-  // chat api reaches has one route, the one serving its task. Each candidate folds its own record, so the explanation
-  // reads the attempts of the route the resolved fields describe and never another's.
-  const others = otherCarrying(provider, first, args.task, {
-    foldAt: (candidateApi) => foldOf({ ...connection, api: candidateApi }),
-    carriesTask: (candidate) => carries(candidate).ok,
-  });
+  // verdict says why. A PINNED connection names an api, not a route (decision 3): it offers every carrying route of that
+  // api, in row order, so two paths of one api (a plain base and its /beta) stay one pin. Its row's carrying routes of
+  // other apis fold too, never to send on, only so a turn the pin cannot compose can say whether `auto` would carry it.
+  // A kind no chat api reaches has one route, the one serving its task. Each candidate folds its own record, so the
+  // explanation reads the attempts of the route the resolved fields describe and never another's.
+  const others = alternativeRoutes(provider, selected, args.task)
+    .map(foldOf)
+    .filter((candidate) => carries(candidate).ok);
   const pinned = connection.api !== "auto";
-  const carrying = pinned ? [] : [...[first].filter((candidate) => carries(candidate).ok), ...others];
+  const offeredOthers = pinned ? others.filter((candidate) => candidate.api === selected.api) : others;
+  const carrying = [...[first].filter((candidate) => carries(candidate).ok), ...offeredOthers];
   const chosen = carrying[0] ?? first;
   const requirement = carries(chosen);
-  const { wire, dialect, api, model, factsModel, features, route, record: foldedRecord, baseline: foldedBaseline, warnings: synthesisWarnings } = chosen;
+  const {
+    wire,
+    dialect,
+    api,
+    model,
+    factsModel,
+    features,
+    route,
+    baseUrl,
+    record: foldedRecord,
+    baseline: foldedBaseline,
+    warnings: synthesisWarnings,
+  } = chosen;
   // The served dtype is a stage of its own, restated into the record, so the explanation names the dtype a resolve hands
   // back and the stage that set it.
   const record = restate(foldedRecord, "served-dtype", {
@@ -829,13 +857,14 @@ async function resolveTaskFold<T extends Task>(
     wire,
     dialect,
     api,
+    route,
     model,
     capability,
     facts: explainOf(record),
     requirement,
     provider,
     credential,
-    baseUrl: provider.baseUrl ?? connection.baseUrl,
+    baseUrl,
     features,
     extras: connection.extras,
     transport: connection.transport,
@@ -849,6 +878,8 @@ async function resolveTaskFold<T extends Task>(
     wire: candidate.wire,
     dialect: candidate.dialect,
     api: candidate.api,
+    route: candidate.route,
+    baseUrl: candidate.baseUrl,
     model: candidate.model,
     factsModel: candidate.factsModel,
     features: candidate.features,
@@ -857,7 +888,8 @@ async function resolveTaskFold<T extends Task>(
     requirement: carries(candidate),
     promptCache: promptCacheOf(connection, candidate.capability),
   });
-  const offered = pinned ? unpinning(resolved, others.map(sliceOf)) : offering(resolved, carrying, chosen, sliceOf);
+  const routed = offering(resolved, carrying, chosen, sliceOf);
+  const offered = pinned ? unpinning(routed, others.filter((candidate) => candidate.api !== selected.api).map(sliceOf)) : routed;
   const warnings: ResolvedWarning[] = [...synthesisWarnings];
   if (!canFund(connection, args.task)) {
     warnings.push({
@@ -894,7 +926,6 @@ export async function resolveTaskExplanation(ctx: ResolverContext, args: Resolve
     explanation: {
       task: outcome.resolved.task,
       model: outcome.resolved.model,
-      api: outcome.resolved.api,
       capability: outcome.resolved.capability,
       countMechanism: planTokenCount(outcome.resolved).mechanism,
       route,

@@ -16,10 +16,12 @@
 import type { Branded } from "@orb/kit/ids";
 import { brandedId } from "@orb/kit/ids";
 import { z } from "zod";
+import type { ChatApi } from "./apis.ts";
 import type { SamplerKnob, SamplerStage } from "./capability/generation.ts";
 import { SAMPLER_KNOBS } from "./capability/generation.ts";
 import { tokenPricingSchema } from "./usage.ts";
 import { WIRE_SCHEMA_MODES } from "./wire-subset.ts";
+import { CATALOG_READERS, WIRE_ADDS_THINKING_BUDGET, WIRE_REQUIRES_OUTPUT_CAP } from "./wires.ts";
 
 /** The request key each sampler rides under when the row names no other: the OpenAI / vLLM / llama.cpp
  *  vocabulary, which a server reads except where its row says otherwise (`features.samplerKeys`). Which knobs
@@ -140,7 +142,7 @@ export type TokenizeApi = (typeof TOKENIZE_APIS)[number];
  *  `thinking_budget_tokens`, vLLM `thinking_token_budget`). Absent ⇒ the wire has no budget field. */
 export const REASONING_BUDGET_FIELDS = ["thinking_budget_tokens", "thinking_token_budget"] as const;
 
-/** The sampler-order vocabularies a server may read. A row names one (`features.samplerOrder`); the tokens
+/** The sampler-order vocabularies a server may read. A row names one (`features.samplerOrderSpelling`); the tokens
  *  below spell it, so a server that reads a known vocabulary under another name is a row, not code. */
 export const SAMPLER_ORDER_SPELLINGS = ["llama-cpp", "koboldcpp"] as const;
 export type SamplerOrderSpelling = (typeof SAMPLER_ORDER_SPELLINGS)[number];
@@ -171,12 +173,59 @@ export const SAMPLER_ORDER_TOKENS: Readonly<
 
 /** How a delivered trailing-assistant row is continued on this server. `continue-final-message` = vLLM's
  *  `continue_final_message: true` + `add_generation_prompt: false` pair; `prefix-flag` = a `prefix: true` field
- *  stamped on the converted trailing-assistant message (DeepSeek's beta-route continue, live-verified 2026-11-16:
- *  prod hard-400s the field, `prefix is only available when using beta api`, so the row names a
- *  {@link EndpointFeatures.betaChatPath} and the turn takes it); `deliver` = send the row and hope;
- *  `none` = the server has no continuation arm. Honoured only when the capability says
- *  `turns.assistantPrefill`. */
-export const PREFILL_MODES = ["continue-final-message", "prefix-flag", "deliver", "none"] as const;
+ *  stamped on the converted trailing-assistant message (DeepSeek's continue, served only on its `/beta` route: the plain
+ *  base answers 400 `prefix is only available when using beta api`, so only the route on that path states it);
+ *  `deliver` = send the row and hope; `none` = no stamp,
+ *  the row rides as it is; `native` = the protocol continues a trailing assistant row itself (the Messages API's and
+ *  Gemini's prefill), and a model that takes no prefill refuses the turn; `uncarried` = the protocol has no way to
+ *  continue the row, so it rides as a plain message and the turn says so; `sdk-frames` = the SDK owns the prompt and
+ *  delivers each row as its own frame. Honoured only when the capability says `turns.assistantPrefill`. */
+export const PREFILL_MODES = ["continue-final-message", "prefix-flag", "deliver", "none", "native", "uncarried", "sdk-frames"] as const;
+export type PrefillMode = (typeof PREFILL_MODES)[number];
+
+/** Whether a stamped continuation and the caller's tools ride one turn on this route. `honored` = the model may continue
+ *  the row and still call a tool; `refused` = "continue this row" and "stop and emit a call" cannot end one turn, so the
+ *  row rides unstamped and the tools win. */
+export const PREFILL_WITH_TOOLS = ["honored", "refused"] as const;
+export type PrefillWithTools = (typeof PREFILL_WITH_TOOLS)[number];
+
+/** Which request field carries a turn's reasoning on this route. `effort-word` = the effort word, the row's budget field
+ *  and the template switches on an OpenAI-shaped body; `openrouter-block` = OpenRouter's nested `reasoning` block;
+ *  `anthropic-thinking` = the Messages API `thinking` block and effort; `google-thinking-config` = Gemini's
+ *  `thinkingConfig`; `agent-sdk-thinking` = the Agent SDK's `thinking`, effort and runtime switch. */
+export const REASONING_CHANNELS = ["effort-word", "openrouter-block", "anthropic-thinking", "google-thinking-config", "agent-sdk-thinking"] as const;
+export type ReasoningChannel = (typeof REASONING_CHANNELS)[number];
+
+/** Where a route carries a turn's samplers. `body` = the SDK's call options for the modelled ones and the body for the
+ *  rest, `top_k` included; `options-with-top-k-and-body` = the call options with `top_k`, the body for the rest;
+ *  `options` = the call options alone; `options-with-top-k` = the call options with `top_k`; `none` = no sampler rides.
+ *  A sampler a route carries nowhere is dropped with a warning. The sampler envelope rides on every carriage that
+ *  states one. */
+export const SAMPLER_CARRIAGES = ["body", "options-with-top-k-and-body", "options", "options-with-top-k", "none"] as const;
+export type SamplerCarriage = (typeof SAMPLER_CARRIAGES)[number];
+
+/** What a route does with a request for one tool call at a time. `field` = it always carries the switch;
+ *  `field-where-honoured` = it carries it where the model's server reads it (`tools.parallelControl`); `parallel-only`
+ *  = it has no switch and calls in parallel by default; `none` = it has no switch at all. */
+export const PARALLEL_TOOL_CONTROLS = ["field", "field-where-honoured", "parallel-only", "none"] as const;
+export type ParallelToolControl = (typeof PARALLEL_TOOL_CONTROLS)[number];
+
+/** The route's native schema carrier. `compiled` = the vendor compiles it into a grammar, so its ceilings bind;
+ *  `validated` = it rides and is checked against the full schema without a grammar (the agent-sdk `outputFormat`);
+ *  `none` = the request has no native carrier. */
+export const STRUCTURED_CARRIERS = ["compiled", "validated", "none"] as const;
+export type StructuredCarrier = (typeof STRUCTURED_CARRIERS)[number];
+
+/** How a route carries the caller's tools: `array` = a `tools[]` array with a choice the caller controls;
+ *  `mcp-server` = mounted as a server the runtime drives, which offers the tools but cannot be forced to call one (the
+ *  agent-sdk); `none` = no tool rides. */
+export const TOOL_CARRIAGES = ["array", "mcp-server", "none"] as const;
+export type ToolCarriage = (typeof TOOL_CARRIAGES)[number];
+
+/** The vocabulary an image request is spelled in: `openai` = the OpenAI images and chat-modalities bodies; `openrouter`
+ *  = OpenRouter's own spelling of both. */
+export const IMAGE_SPELLINGS = ["openai", "openrouter"] as const;
+export type ImageSpelling = (typeof IMAGE_SPELLINGS)[number];
 
 /** Whether a tool's `strict: true` input mode rides. `default-on` = strict unless the tool says otherwise (vLLM
  *  guided decoding); `declared-only` = only where the tool asks; `never` = the endpoint has no strict tool input.
@@ -215,6 +264,37 @@ export const OUTPUT_CAP_FIELDS = ["max_tokens", "max_completion_tokens"] as cons
 export const MODEL_INFO_APIS = ["ollama", "llama-cpp", "koboldcpp", "lm-studio", "nanogpt", "literouter", "deepseek"] as const;
 export type ModelInfoApi = (typeof MODEL_INFO_APIS)[number];
 
+/** How a server echoes the body it sent upstream when the request asks: `openrouter-debug` = OpenRouter's
+ *  `debug.echo_upstream_body`, whose payload rides the first SSE frame. */
+export const UPSTREAM_ECHOES = ["openrouter-debug"] as const;
+export type UpstreamEcho = (typeof UPSTREAM_ECHOES)[number];
+
+/** The request field each echo spelling sets `true`: `flag` inside the top-level object `key`. */
+export const ECHO_SPELLINGS: Readonly<Record<UpstreamEcho, { readonly key: string; readonly flag: string }>> = {
+  "openrouter-debug": { key: "debug", flag: "echo_upstream_body" },
+};
+
+/** How a server takes a complete-response replay: `openrouter-headers` = OpenRouter's `X-OpenRouter-Cache` request
+ *  headers and their status headers on the reply. */
+export const RESPONSE_REPLAYS = ["openrouter-headers"] as const;
+export type ResponseReplay = (typeof RESPONSE_REPLAYS)[number];
+
+/** A server's error spellings the backend reads as a named refusal instead of the server's prose: `llama-cpp-jinja` =
+ *  llama.cpp refusing `tools[]` on a server started without `--jinja`; `chat-template-roles` = a chat template that
+ *  refuses a role order it was not written for. */
+export const ERROR_SPELLINGS = ["llama-cpp-jinja", "chat-template-roles"] as const;
+export type ErrorSpelling = (typeof ERROR_SPELLINGS)[number];
+
+/** The route that embeds an image: `vllm-messages` = vLLM's chat-shaped embeddings body, one `messages` array per
+ *  input. */
+export const IMAGE_EMBED_APIS = ["vllm-messages"] as const;
+export type ImageEmbedApi = (typeof IMAGE_EMBED_APIS)[number];
+
+/** How a router takes an upstream preference on this route: `openrouter-provider` = OpenRouter's `provider` block
+ *  (`order`, `allow_fallbacks`). */
+export const UPSTREAM_ROUTINGS = ["openrouter-provider"] as const;
+export type UpstreamRouting = (typeof UPSTREAM_ROUTINGS)[number];
+
 /** A server's native chat route, sent instead of `/v1/chat/completions` (D310). `ollama` = `POST /api/chat`,
  *  which takes `options.num_ctx` and the samplers the OpenAI route drops; `none` = `/v1`, the override that
  *  turns a provider row's native route off. Embeddings stay on `/v1`. */
@@ -245,7 +325,7 @@ export type DeclaredPath = Branded<"DeclaredPath">;
 // SECURITY: every declared path rides the row's key, so a path the parse admits never names another host, whether a
 // backend joins it to the base URL as a string or resolves it against the base URL. The brand is the guarantee: a
 // resolved feature set holds only paths this parse minted, so no backend checks the origin again.
-const declaredPathSchema: z.ZodType<DeclaredPath, string> = z
+export const declaredPathSchema: z.ZodType<DeclaredPath, string> = z
   .string()
   .regex(DECLARED_PATH_RE, "a declared path is a plain path such as /v1/me, with no host")
   .pipe(brandedId("DeclaredPath"));
@@ -264,6 +344,9 @@ export const serverFeaturesSchema = z
      *  `effort.supported_levels`), read from the same list. The
      *  readers live in `@orb/inference`'s endpoint catalog. */
     modelInfoApi: z.enum(MODEL_INFO_APIS).optional(),
+    /** The model list this server's facts read ({@link CATALOG_READERS}); absent, the one its routes' wires imply
+     *  (`catalogReaderOf`). */
+    catalogReader: z.enum(CATALOG_READERS).optional(),
     /** Probe the connection's server for a known local server (KoboldCpp, llama.cpp, Ollama) and read the
      *  matching built-in row's features and model-info API in place of this row's. A declared `modelInfoApi`
      *  skips the probe; the connection's identity and credential stay this row's. */
@@ -282,11 +365,6 @@ export const serverFeaturesSchema = z
     /** The sleep/wake pair a server exposes (vLLM `/is_sleeping` + `/wake_up`), at the server root. Set ⇒ a sleeping
      *  server reads AVAILABLE and is woken before the request; unset ⇒ sleeping IS down. */
     sleep: z.object({ isSleepingPath: declaredPathSchema, wakePath: declaredPathSchema }).strip().optional(),
-    /** Ollama's native route: how long the model stays loaded after a turn, as Ollama's duration string
-     *  (`"30m"`, `"-1m"` = until the server stops). Absent ⇒ the server's default. */
-    keepAlive: z.string().min(1).optional(),
-    /** Ollama's native route: the prompt batch size (`options.num_batch`); a change reloads the model. */
-    numBatch: z.int().positive().optional(),
     /** Fan-out caps — THREE, one per surface that takes a `concurrency` dep. Wire default 4/8. NO env key. */
     concurrency: z
       .object({
@@ -302,6 +380,17 @@ export const serverFeaturesSchema = z
     /** The row's request deadline: the embed POST's deadline base, and the idle ceiling (the longest a turn may go
      *  without a received chunk) of every HTTP chat turn and of an agent-sdk side-generation turn. */
     requestTimeoutMs: z.int().positive().optional(),
+    /** How this server takes a complete-response replay ({@link RESPONSE_REPLAYS}); absent ⇒ it takes none. */
+    responseReplay: z.enum(RESPONSE_REPLAYS).optional(),
+    /** The account-credit read, a plain path from the base URL's ORIGIN (OpenRouter `/api/v1/credits`); absent ⇒ the
+     *  server states no credit read. */
+    creditsPath: declaredPathSchema.optional(),
+    /** The error spellings this server answers with ({@link ERROR_SPELLINGS}); absent ⇒ none is read. */
+    errorSpellings: z.array(z.enum(ERROR_SPELLINGS)).readonly().optional(),
+    /** How this server echoes its upstream body on request ({@link ECHO_SPELLINGS}); absent ⇒ it echoes none. */
+    upstreamEcho: z.enum(UPSTREAM_ECHOES).optional(),
+    /** The route an image embeds through ({@link IMAGE_EMBED_APIS}); absent ⇒ the server embeds no image. */
+    imageEmbedApi: z.enum(IMAGE_EMBED_APIS).optional(),
   })
   .strip();
 export type ServerFeatures = z.infer<typeof serverFeaturesSchema>;
@@ -314,7 +403,7 @@ export const apiFeaturesSchema = z
     prefill: z.enum(PREFILL_MODES).optional(),
     strictJson: z.enum(STRICT_JSON_MODES).optional(),
     /** The JSON-Schema vocabulary this endpoint's grammar compiles (`wire-subset.ts`); absent ⇒ the wire's default
-     *  (`WIRE_STRUCTURED_MODE_DEFAULT`). */
+     *  ({@link PROTOCOL_DEFAULT_FEATURES}). */
     structuredMode: z.enum(WIRE_SCHEMA_MODES).optional(),
     effort: z.enum(EFFORT_SPELLINGS).optional(),
     outputCapField: z.enum(OUTPUT_CAP_FIELDS).optional(),
@@ -341,11 +430,6 @@ export const apiFeaturesSchema = z
      *  `effort.supported_levels` names `max` and the field accepts it). Absent ⇒ the V4 mapping holds and our
      *  `max` rides as the wire's `xhigh`. */
     effortMaxLiteral: z.boolean().optional(),
-    /** The route serving this server's beta-gated chat request fields (`prefix`, strict tool mode), as a plain
-     *  path from the base URL's ORIGIN (DeepSeek: `/beta`, live-verified 2026-11-16 — prod 400s `prefix` and
-     *  docs gate strict-mode behind it). Read only on a turn that sends a beta-gated field: the
-     *  `prefix-flag` prefill turn and a turn carrying a `strict: true` tool. Absent ⇒ no separate beta route. */
-    betaChatPath: declaredPathSchema.optional(),
     /** The key a sampler rides under on this server, where it differs from `DEFAULT_SAMPLER_KEYS` (llama.cpp
      *  reads `repeat_penalty`; KoboldCpp reads `typical`, `nsigma`, `rep_pen_range`, and on its OpenAI route
      *  only `mirostat_mode`). Folds key by key. */
@@ -356,9 +440,9 @@ export const apiFeaturesSchema = z
      *  (koboldcpp.py transform_genparams). A key the user's own body sets stands alone. */
     samplerAliases: z.partialRecord(z.enum(SAMPLER_KNOBS), z.array(z.string().min(1)).min(1)).optional(),
     /** The sampler-order vocabulary this server reads ({@link SAMPLER_ORDER_TOKENS}). */
-    samplerOrder: z.enum(SAMPLER_ORDER_SPELLINGS).optional(),
+    samplerOrderSpelling: z.enum(SAMPLER_ORDER_SPELLINGS).optional(),
     /** How the phrase ban rides ({@link BANNED_STRINGS_SPELLINGS}); absent ⇒ `list`. */
-    bannedStrings: z.enum(BANNED_STRINGS_SPELLINGS).optional(),
+    bannedStringsSpelling: z.enum(BANNED_STRINGS_SPELLINGS).optional(),
     /** The envelope the extended samplers ride in ({@link SAMPLER_ENVELOPE_SPELLINGS}); absent ⇒ they ride the body top level. */
     samplerEnvelope: z.enum(SAMPLER_ENVELOPES).optional(),
     /** The server is an antislop proxy: banned phrases ride whole as its top-level list, which it enforces by rewinding,
@@ -370,6 +454,47 @@ export const apiFeaturesSchema = z
     reasoningBudgetField: z.enum(REASONING_BUDGET_FIELDS).optional(),
     /** Feeds the `estimated` cost arm when the wire reports no usage cost (§5.3c). */
     pricing: tokenPricingSchema.optional(),
+    /** The route's tool schema has a slot for a tool's input examples (Anthropic's `input_examples`); absent ⇒ the
+     *  examples ride in the tool's description. */
+    toolInputExamples: z.boolean().optional(),
+    /** How this route takes an upstream preference ({@link UPSTREAM_ROUTINGS}); absent ⇒ no upstream is chosen. */
+    upstreamRouting: z.enum(UPSTREAM_ROUTINGS).optional(),
+    /** Whether a stamped continuation rides beside the caller's tools ({@link PREFILL_WITH_TOOLS}). */
+    prefillWithTools: z.enum(PREFILL_WITH_TOOLS).optional(),
+    /** Which request field carries reasoning ({@link REASONING_CHANNELS}). */
+    reasoningChannel: z.enum(REASONING_CHANNELS).optional(),
+    /** Where the samplers ride ({@link SAMPLER_CARRIAGES}). */
+    samplerCarriage: z.enum(SAMPLER_CARRIAGES).optional(),
+    /** What a one-call-at-a-time request does here ({@link PARALLEL_TOOL_CONTROLS}). */
+    parallelToolControl: z.enum(PARALLEL_TOOL_CONTROLS).optional(),
+    /** The native schema carrier ({@link STRUCTURED_CARRIERS}). */
+    structuredCarrier: z.enum(STRUCTURED_CARRIERS).optional(),
+    /** How the caller's tools ride ({@link TOOL_CARRIAGES}). */
+    toolCarriage: z.enum(TOOL_CARRIAGES).optional(),
+    /** The SDK grows the output cap by a manual thinking budget itself, so the funnel must not add it too. */
+    thinkingBudgetAddsToCap: z.boolean().optional(),
+    /** The body must state an output cap, and the route's stated ceiling is sent when the intent states none. */
+    outputCapRequired: z.boolean().optional(),
+    /** The connection's `extras` merge over the computed body; off where the transport merges none. */
+    mergesExtras: z.boolean().optional(),
+    /** The route sends the middle-out context-compression plugin. */
+    contextCompression: z.boolean().optional(),
+    /** Manual extended thinking refuses a forced tool choice on this route. */
+    forcedToolRefusedByManualThinking: z.boolean().optional(),
+    /** A forced tool choice (`required` or a named tool) holds only on a turn that does not reason: under reasoning the
+     *  route refuses or ignores it (DeepSeek's chat route answers 200 and the model replies in text). */
+    forcedToolNeedsReasoningOff: z.boolean().optional(),
+    /** A native prefill refuses a native schema carrier on this route. */
+    nativeFormatRefusedByPrefill: z.boolean().optional(),
+    /** A native prefill refuses thinking on this route. */
+    prefillRefusedWhileThinking: z.boolean().optional(),
+    /** The vocabulary image requests are spelled in ({@link IMAGE_SPELLINGS}). */
+    imageSpelling: z.enum(IMAGE_SPELLINGS).optional(),
+    /** Ollama's native route: how long the model stays loaded after a turn, as Ollama's duration string
+     *  (`"30m"`, `"-1m"` = until the server stops). Absent ⇒ the server's default. */
+    keepAlive: z.string().min(1).optional(),
+    /** Ollama's native route: the prompt batch size (`options.num_batch`); a change reloads the model. */
+    numBatch: z.int().positive().optional(),
   })
   .strip();
 export type ApiFeatures = z.infer<typeof apiFeaturesSchema>;
@@ -404,6 +529,221 @@ export function foldFeatures(...layers: readonly (EndpointFeatures | undefined)[
     }
   }
   return folded;
+}
+
+/** The route features a planner reads that always carry a value once folded: the protocol default states each one, so a
+ *  row, a detected server or a connection may state none. */
+const DEFAULTED_ROUTE_FEATURES = [
+  "prefill",
+  "prefillWithTools",
+  "strictJson",
+  "structuredMode",
+  "effort",
+  "effortMaxLiteral",
+  "thinkingOff",
+  "nativeChat",
+  "prefillSuppressesThinking",
+  "bannedStringsSpelling",
+  "antislop",
+  "reasoningChannel",
+  "samplerCarriage",
+  "parallelToolControl",
+  "structuredCarrier",
+  "toolCarriage",
+  "thinkingBudgetAddsToCap",
+  "outputCapRequired",
+  "mergesExtras",
+  "contextCompression",
+  "forcedToolRefusedByManualThinking",
+  "forcedToolNeedsReasoningOff",
+  "nativeFormatRefusedByPrefill",
+  "prefillRefusedWhileThinking",
+  "toolInputExamples",
+  "imageSpelling",
+] as const satisfies readonly (keyof ApiFeatures)[];
+type DefaultedRouteFeature = (typeof DEFAULTED_ROUTE_FEATURES)[number];
+
+/** The route features a planner reads whose vocabulary has no "none" member, so `undefined` is the value that states
+ *  none (no budget field, no tokenize endpoint, no envelope). The key is still required, so the protocol default names
+ *  every one. */
+const NONE_STATING_ROUTE_FEATURES = [
+  "reasoningBudgetField",
+  "tokenizeApi",
+  "samplerOrderSpelling",
+  "samplerEnvelope",
+  "samplerKeys",
+  "samplerAliases",
+  "upstreamRouting",
+  "images",
+] as const satisfies readonly (keyof ApiFeatures)[];
+type NoneStatingRouteFeature = (typeof NONE_STATING_ROUTE_FEATURES)[number];
+
+/** What the protocol default states for one route: every feature a planner reads. A new planner-read feature fails
+ *  `tsc` in {@link PROTOCOL_DEFAULT_FEATURES} until every api states it. */
+export type RouteFeatureDefaults = { readonly [K in DefaultedRouteFeature]-?: Exclude<ApiFeatures[K], undefined> } & {
+  readonly [K in NoneStatingRouteFeature]-?: ApiFeatures[K];
+};
+
+/** The folded features of one resolved route: what every planner and backend reads. Each planner-read feature is
+ *  required, folded `declared > detected > row route > row > protocol default` ({@link foldRouteFeatures}). */
+export type ResolvedRouteFeatures = EndpointFeatures & RouteFeatureDefaults;
+
+/** The features shared by every route that sends an OpenAI-shaped body. `prefillWithTools: refused`: a stamped
+ *  continuation (vLLM's `continue_final_message`) makes the template continue the assistant message, so the model cannot
+ *  open a tool call in it; a server measured to do both states `honored`. */
+const OPENAI_SHAPED_DEFAULTS = {
+  prefillWithTools: "refused",
+  strictJson: "declared-only",
+  structuredMode: "hosted-common",
+  effort: "none",
+  effortMaxLiteral: false,
+  thinkingOff: "none",
+  nativeChat: "none",
+  prefillSuppressesThinking: false,
+  bannedStringsSpelling: "list",
+  antislop: false,
+  reasoningChannel: "effort-word",
+  parallelToolControl: "field-where-honoured",
+  structuredCarrier: "compiled",
+  toolCarriage: "array",
+  thinkingBudgetAddsToCap: WIRE_ADDS_THINKING_BUDGET["openai-compat"],
+  outputCapRequired: WIRE_REQUIRES_OUTPUT_CAP["openai-compat"],
+  mergesExtras: true,
+  contextCompression: false,
+  forcedToolRefusedByManualThinking: false,
+  forcedToolNeedsReasoningOff: false,
+  nativeFormatRefusedByPrefill: false,
+  prefillRefusedWhileThinking: false,
+  toolInputExamples: false,
+  imageSpelling: "openai",
+  reasoningBudgetField: undefined,
+  tokenizeApi: undefined,
+  samplerOrderSpelling: undefined,
+  samplerEnvelope: undefined,
+  samplerKeys: undefined,
+  samplerAliases: undefined,
+  upstreamRouting: undefined,
+  images: undefined,
+} as const satisfies Omit<RouteFeatureDefaults, "prefill" | "samplerCarriage">;
+
+/** The Messages API's own rules, which hold for the vendor and are the fallback for any server speaking it: manual
+ *  thinking refuses a forced tool choice, and a prefill refuses JSON outputs and thinking
+ *  (https://platform.claude.com/docs/en/build-with-claude/thinking, "Response prefill and forced tool use"). A server
+ *  on the protocol that does not enforce them states `false`. */
+const ANTHROPIC_SHAPED_DEFAULTS = {
+  ...OPENAI_SHAPED_DEFAULTS,
+  prefill: "native",
+  prefillWithTools: "honored",
+  structuredMode: "anthropic-format",
+  reasoningChannel: "anthropic-thinking",
+  samplerCarriage: "options-with-top-k",
+  parallelToolControl: "field",
+  forcedToolRefusedByManualThinking: true,
+  forcedToolNeedsReasoningOff: false,
+  nativeFormatRefusedByPrefill: true,
+  prefillRefusedWhileThinking: true,
+  thinkingBudgetAddsToCap: WIRE_ADDS_THINKING_BUDGET["anthropic-messages"],
+  outputCapRequired: WIRE_REQUIRES_OUTPUT_CAP["anthropic-messages"],
+} as const satisfies RouteFeatureDefaults;
+
+/** The fallback each chat protocol gives a route that states nothing: the fold's lowest layer, under every route
+ *  feature. A fact that can differ between two servers on one protocol is stated by the route; this table holds only
+ *  the protocol's own behaviour. No planner reads it: a planner reads the folded features. */
+export const PROTOCOL_DEFAULT_FEATURES: { readonly [A in ChatApi]: RouteFeatureDefaults } = {
+  "chat-completions": { ...OPENAI_SHAPED_DEFAULTS, prefill: "none", samplerCarriage: "body" },
+  // The Responses body has no field that continues a trailing assistant item (`docs/law/deepseek-api-surface.md`), and
+  // `@ai-sdk/openai`'s responses request carries only `temperature` and `top_p` among the samplers. Its effort is the
+  // protocol's own `reasoning.effort` member, so a route that states nothing still spells it.
+  responses: { ...OPENAI_SHAPED_DEFAULTS, prefill: "uncarried", samplerCarriage: "options", effort: "reasoning_effort" },
+  "anthropic-messages": ANTHROPIC_SHAPED_DEFAULTS,
+  // Gemini continues a trailing model turn and calls functions in parallel with no switch to turn it off.
+  "google-generative-ai": {
+    ...OPENAI_SHAPED_DEFAULTS,
+    prefill: "native",
+    prefillWithTools: "honored",
+    structuredMode: "gemini-schema",
+    reasoningChannel: "google-thinking-config",
+    samplerCarriage: "options-with-top-k",
+    parallelToolControl: "parallel-only",
+    thinkingBudgetAddsToCap: WIRE_ADDS_THINKING_BUDGET["google-generative-ai"],
+    outputCapRequired: WIRE_REQUIRES_OUTPUT_CAP["google-generative-ai"],
+  },
+  // The SDK owns the prompt and mounts tools as a server it drives, validates `outputFormat` itself, and exposes no
+  // sampler or parallel-tool control.
+  "agent-sdk": {
+    ...ANTHROPIC_SHAPED_DEFAULTS,
+    prefill: "sdk-frames",
+    reasoningChannel: "agent-sdk-thinking",
+    samplerCarriage: "none",
+    parallelToolControl: "none",
+    structuredCarrier: "validated",
+    toolCarriage: "mcp-server",
+    forcedToolRefusedByManualThinking: false,
+    forcedToolNeedsReasoningOff: false,
+    nativeFormatRefusedByPrefill: false,
+    prefillRefusedWhileThinking: false,
+    thinkingBudgetAddsToCap: WIRE_ADDS_THINKING_BUDGET["agent-sdk"],
+    outputCapRequired: WIRE_REQUIRES_OUTPUT_CAP["agent-sdk"],
+  },
+};
+
+/** The fallback for a route with no chat api (an embedding or rerank route): it composes no turn, so it carries
+ *  nothing a turn would read. */
+export const NON_CHAT_ROUTE_DEFAULTS: RouteFeatureDefaults = {
+  ...OPENAI_SHAPED_DEFAULTS,
+  prefill: "none",
+  samplerCarriage: "none",
+  parallelToolControl: "none",
+  structuredCarrier: "none",
+  toolCarriage: "none",
+};
+
+function statedOr<T>(stated: T | undefined, fallback: T): T {
+  return stated ?? fallback;
+}
+
+/** Fold one route's features: the protocol default of `api` under {@link foldFeatures}' layers, so every
+ *  planner-read feature carries a value whatever the row, the detected server and the connection stated. */
+export function foldRouteFeatures(api: ChatApi | null, ...layers: readonly (EndpointFeatures | undefined)[]): ResolvedRouteFeatures {
+  const base = api === null ? NON_CHAT_ROUTE_DEFAULTS : PROTOCOL_DEFAULT_FEATURES[api];
+  const folded = foldFeatures(...layers);
+  return {
+    ...folded,
+    prefill: statedOr(folded.prefill, base.prefill),
+    prefillWithTools: statedOr(folded.prefillWithTools, base.prefillWithTools),
+    strictJson: statedOr(folded.strictJson, base.strictJson),
+    structuredMode: statedOr(folded.structuredMode, base.structuredMode),
+    effort: statedOr(folded.effort, base.effort),
+    effortMaxLiteral: statedOr(folded.effortMaxLiteral, base.effortMaxLiteral),
+    thinkingOff: statedOr(folded.thinkingOff, base.thinkingOff),
+    nativeChat: statedOr(folded.nativeChat, base.nativeChat),
+    prefillSuppressesThinking: statedOr(folded.prefillSuppressesThinking, base.prefillSuppressesThinking),
+    bannedStringsSpelling: statedOr(folded.bannedStringsSpelling, base.bannedStringsSpelling),
+    antislop: statedOr(folded.antislop, base.antislop),
+    reasoningChannel: statedOr(folded.reasoningChannel, base.reasoningChannel),
+    samplerCarriage: statedOr(folded.samplerCarriage, base.samplerCarriage),
+    parallelToolControl: statedOr(folded.parallelToolControl, base.parallelToolControl),
+    structuredCarrier: statedOr(folded.structuredCarrier, base.structuredCarrier),
+    toolCarriage: statedOr(folded.toolCarriage, base.toolCarriage),
+    thinkingBudgetAddsToCap: statedOr(folded.thinkingBudgetAddsToCap, base.thinkingBudgetAddsToCap),
+    outputCapRequired: statedOr(folded.outputCapRequired, base.outputCapRequired),
+    mergesExtras: statedOr(folded.mergesExtras, base.mergesExtras),
+    contextCompression: statedOr(folded.contextCompression, base.contextCompression),
+    forcedToolRefusedByManualThinking: statedOr(folded.forcedToolRefusedByManualThinking, base.forcedToolRefusedByManualThinking),
+    forcedToolNeedsReasoningOff: statedOr(folded.forcedToolNeedsReasoningOff, base.forcedToolNeedsReasoningOff),
+    nativeFormatRefusedByPrefill: statedOr(folded.nativeFormatRefusedByPrefill, base.nativeFormatRefusedByPrefill),
+    prefillRefusedWhileThinking: statedOr(folded.prefillRefusedWhileThinking, base.prefillRefusedWhileThinking),
+    toolInputExamples: statedOr(folded.toolInputExamples, base.toolInputExamples),
+    imageSpelling: statedOr(folded.imageSpelling, base.imageSpelling),
+    reasoningBudgetField: statedOr(folded.reasoningBudgetField, base.reasoningBudgetField),
+    tokenizeApi: statedOr(folded.tokenizeApi, base.tokenizeApi),
+    samplerOrderSpelling: statedOr(folded.samplerOrderSpelling, base.samplerOrderSpelling),
+    samplerEnvelope: statedOr(folded.samplerEnvelope, base.samplerEnvelope),
+    samplerKeys: statedOr(folded.samplerKeys, base.samplerKeys),
+    samplerAliases: statedOr(folded.samplerAliases, base.samplerAliases),
+    upstreamRouting: statedOr(folded.upstreamRouting, base.upstreamRouting),
+    images: statedOr(folded.images, base.images),
+  };
 }
 
 // The request-body keys the wire OWNS on every endpoint we build the body for — a key here in a

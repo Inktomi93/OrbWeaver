@@ -12,13 +12,13 @@ import type { ResolvedSecret } from "@orb/contracts/credentials";
 import type {
   ConnectionTransportDoc,
   Dialect,
-  EndpointFeatures,
   GenerationCapability,
   GenerationRead,
   OwnServerFeature,
   PromptCacheSettings,
   ProviderDef,
   ResolvedConnectionView,
+  ResolvedRouteFeatures,
   Task,
 } from "@orb/contracts/inference";
 import { requireGenerationRead, windowForPreset } from "@orb/contracts/inference";
@@ -51,8 +51,8 @@ export interface Resolved<T extends Task = Task> extends ResolvedConnectionView 
   readonly credential: ResolvedSecret;
   /** The provider's fixed URL or the connection's own (`auth: endpoint`); `null` on an in-process wire. */
   readonly baseUrl: string | null;
-  /** `wire default ← provider row ← connection.declared.features`, folded once at resolve. */
-  readonly features: EndpointFeatures;
+  /** The route's folded features (`foldRouteFeatures`): every planner-read feature carries a value. */
+  readonly features: ResolvedRouteFeatures;
   /** The connection's extra BODY fields. On the openai-compatible transport every key but a belt-owned one
    *  merges over the computed body (the user's body wins); the hosted wires read their allowlisted keys. */
   readonly extras: Readonly<JsonObject> | null;
@@ -73,15 +73,15 @@ export interface Resolved<T extends Task = Task> extends ResolvedConnectionView 
    *  (tokenize) go. A dial there starts a stopped model, so a read with no turn behind it asks the proxy first.
    *  Absent: `baseUrl` is the server. */
   readonly modelServerUrl?: string | undefined;
-  /** Every route an `auto` connection offers this task, folded, in row order: the routes that serve the task and
-   *  meet its requirement. As resolved, the fields above describe the first; the selector (`route/select.ts`) composes
-   *  each turn on them in order and sends the first that yields a plan. Absent: the connection offers one route
-   *  (a pin, or a row with one route that carries the task), so there is nothing to choose. */
+  /** Every route the connection offers this task, folded, in row order: the routes that serve the task and meet its
+   *  requirement, and on a pinned api only the routes of that api. As resolved, the fields above describe the first; the
+   *  selector (`route/select.ts`) composes each turn on them in order and sends the first that yields a plan. Absent:
+   *  the connection offers one route, so there is nothing to choose. */
   readonly routes?: OfferedRoutes | undefined;
-  /** On a PINNED api, the row's other routes that serve the task and meet its requirement, folded, in row order. A
-   *  turn is never sent on one: the pin is the user's override. A turn the pinned route cannot compose is composed on
-   *  them, so its refusal can say whether `auto` would carry it (`route/select.ts`). Absent on `auto` (see `routes`)
-   *  and when the row offers no other route that carries the task. */
+  /** On a PINNED api, the row's routes of other apis that serve the task and meet its requirement, folded, in row
+   *  order. A turn is never sent on one: the pin is the user's override. A turn the pinned api's routes cannot compose
+   *  is composed on them, so its refusal can say whether `auto` would carry it (`route/select.ts`). Absent on `auto`
+   *  (see `routes`) and when the row offers no route of another api that carries the task. */
   readonly unpinnedRoutes?: UnpinnedRoutes | undefined;
 }
 
@@ -89,7 +89,7 @@ export interface Resolved<T extends Task = Task> extends ResolvedConnectionView 
  *  fold read through it. Everything else on {@link Resolved} is the row's, the same on every route. */
 export type OfferedRoute = Pick<
   Resolved,
-  "wire" | "dialect" | "api" | "model" | "factsModel" | "features" | "capability" | "facts" | "requirement" | "promptCache"
+  "wire" | "dialect" | "api" | "route" | "baseUrl" | "model" | "factsModel" | "features" | "capability" | "facts" | "requirement" | "promptCache"
 >;
 
 /** Two or more routes: one route is no choice, so the type cannot carry it. */
@@ -126,18 +126,21 @@ export function withPresetWindow(connection: Resolved<"chat">, maxContextTokens:
   generationOf(connection);
   const windowed = windowedRoute(connection, maxContextTokens);
   const { routes, unpinnedRoutes } = connection;
-  if (routes !== undefined) {
+  const windowedRoutes = (): OfferedRoutes | undefined => {
+    if (routes === undefined) {
+      return undefined;
+    }
     const [first, second, ...rest] = routes;
-    return {
-      ...windowed,
-      routes: [windowedRoute(first, maxContextTokens), windowedRoute(second, maxContextTokens), ...rest.map((route) => windowedRoute(route, maxContextTokens))],
-    };
-  }
-  if (unpinnedRoutes !== undefined) {
+    return [windowedRoute(first, maxContextTokens), windowedRoute(second, maxContextTokens), ...rest.map((route) => windowedRoute(route, maxContextTokens))];
+  };
+  const windowedUnpinned = (): UnpinnedRoutes | undefined => {
+    if (unpinnedRoutes === undefined) {
+      return undefined;
+    }
     const [first, ...rest] = unpinnedRoutes;
-    return { ...windowed, unpinnedRoutes: [windowedRoute(first, maxContextTokens), ...rest.map((route) => windowedRoute(route, maxContextTokens))] };
-  }
-  return windowed;
+    return [windowedRoute(first, maxContextTokens), ...rest.map((route) => windowedRoute(route, maxContextTokens))];
+  };
+  return { ...windowed, routes: windowedRoutes(), unpinnedRoutes: windowedUnpinned() };
 }
 
 function windowedRoute<R extends OfferedRoute>(route: R, maxContextTokens: number | undefined): R {

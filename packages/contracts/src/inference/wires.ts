@@ -11,17 +11,41 @@ export const WIRES = ["openai-compat", "anthropic-messages", "google-generative-
 export type Wire = (typeof WIRES)[number];
 export const wireSchema = z.enum(WIRES) satisfies z.ZodType<Wire>;
 
+/** Which model list a server's facts read: OpenRouter's shared catalog, the Agent SDK daemon's list, Google's
+ *  method list, the OpenAI-shaped `GET /v1/models` (with the row's `modelInfoApi` beside it), or none. */
+export const CATALOG_READERS = ["openrouter", "agent-sdk", "google", "openai-models", "none"] as const;
+export type CatalogReader = (typeof CATALOG_READERS)[number];
+
+/** Where a wire's backend runs a request: over HTTP to a server, in a child process the app spawns, or inside the app's
+ *  own process. */
+export const WIRE_RUNTIMES = ["http", "subprocess", "in-process"] as const;
+export type WireRuntime = (typeof WIRE_RUNTIMES)[number];
+
 export interface WireDef {
   /** The chat protocols this wire can speak. A provider row lists a SUBSET. */
   readonly apis: readonly ChatApi[];
   /** The tasks a backend for this wire implements — the ceiling `providerTasks` intersects. */
   readonly serves: readonly Task[];
+  /** Where the backend runs: an `in-process` wire loads Hub models by id and probes locally; a `subprocess` wire needs
+   *  its executable. */
+  readonly runtime: WireRuntime;
+  /** The protocol owns compaction itself (managed markers and their system-token accounting). */
+  readonly managesCompaction: boolean;
+  /** The model list a server on this wire publishes; a row whose routes imply two states its own
+   *  (`features.catalogReader`). */
+  readonly catalogReader: CatalogReader;
+  /** `rerank` is a plain POST to the row's `features.rerankPath`, so a row without the path cannot serve it. */
+  readonly rerankNeedsPath: boolean;
 }
 
 export const WIRE_DEFS: Record<Wire, WireDef> = {
   "google-generative-ai": {
     apis: ["google-generative-ai"],
     serves: ["chat", "summarize", "structured", "generateImage", "embed", "imageEmbed", "buddy"],
+    runtime: "http",
+    managesCompaction: false,
+    catalogReader: "google",
+    rerankNeedsPath: false,
   },
   // Two transports (`openai-compatible`, `openrouter`), one backend over the Vercel AI SDK (§8.1), and two
   // chat protocols: `/chat/completions` and `/responses` (the latter over `@ai-sdk/openai`'s `.responses()`;
@@ -32,20 +56,58 @@ export const WIRE_DEFS: Record<Wire, WireDef> = {
   "openai-compat": {
     apis: ["chat-completions", "responses"],
     serves: ["chat", "summarize", "structured", "generateImage", "embed", "imageEmbed", "rerank", "buddy"],
+    runtime: "http",
+    managesCompaction: false,
+    catalogReader: "openai-models",
+    rerankNeedsPath: true,
   },
   // First-party API key over `@ai-sdk/anthropic` (§8.5).
   "anthropic-messages": {
     apis: ["anthropic-messages"],
     serves: ["chat", "summarize", "structured", "buddy"],
+    runtime: "http",
+    managesCompaction: false,
+    catalogReader: "none",
+    rerankNeedsPath: false,
   },
   // The subscription's wire and nothing else's.
   "agent-sdk": {
     apis: ["agent-sdk"],
     serves: ["chat", "summarize", "structured", "buddy"],
+    runtime: "subprocess",
+    managesCompaction: true,
+    catalogReader: "agent-sdk",
+    rerankNeedsPath: false,
   },
   // In-process ONNX runtime; a generation entry in `curated/local-light.json` + a `chat` method widens it.
   "local-light": {
     apis: [],
     serves: ["embed", "imageEmbed", "rerank"],
+    runtime: "in-process",
+    managesCompaction: false,
+    catalogReader: "none",
+    rerankNeedsPath: false,
   },
+};
+
+/** Wires whose SDK grows the output cap by a manual thinking budget itself: `@ai-sdk/anthropic` sends
+ *  `max_tokens = maxOutputTokens + budget_tokens` on `thinking.type: "enabled"`, so the funnel must not add it too. The
+ *  SDK is the wire's, so the fact is the same for every server on it. */
+export const WIRE_ADDS_THINKING_BUDGET: Readonly<Record<Wire, boolean>> = {
+  "openai-compat": false,
+  "anthropic-messages": true,
+  "google-generative-ai": false,
+  "agent-sdk": false,
+  "local-light": false,
+};
+
+/** Wires whose body must state an output cap: the Messages API requires `max_tokens`, and `@ai-sdk/anthropic` fills an
+ *  absent one from its own model table, which overrides the route's stated ceiling. The bundled Claude runtime does the
+ *  same with an unset `CLAUDE_CODE_MAX_OUTPUT_TOKENS`. The funnel sends that ceiling. */
+export const WIRE_REQUIRES_OUTPUT_CAP: Readonly<Record<Wire, boolean>> = {
+  "openai-compat": false,
+  "anthropic-messages": true,
+  "google-generative-ai": false,
+  "agent-sdk": true,
+  "local-light": false,
 };

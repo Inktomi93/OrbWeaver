@@ -29,7 +29,7 @@
 // `reasoning_content` before the SDK parses. A key a route is seen to send that no table names becomes a table row once a
 // witness shows it.
 
-import type { Dialect, ResolvedWarning } from "@orb/contracts/inference";
+import type { Dialect, ResolvedWarning, RouteKey } from "@orb/contracts/inference";
 import { z } from "zod";
 import type { RefusalEvent } from "#contract";
 import type { ProviderLogger, WitnessLog } from "#src/contract/http.ts";
@@ -289,8 +289,8 @@ interface FoldTapArgs {
   readonly model: string;
   readonly at: number;
   readonly label: string;
-  /** The route the payload names: provider and api. */
-  readonly route: string;
+  /** The route the payload came from. */
+  readonly route: RouteKey;
   /** The key the fold reads the vendor bag from, which a tap-read fingerprint is filed under. */
   readonly providerMetadataKey: string;
   readonly warnings: ResolvedWarning[];

@@ -1,24 +1,10 @@
-// schema/credentials — the per-user encrypted credential store (producer: domain/credentials). One
-// row = one backend = N roles. The `provider` enum DERIVES the canonical `CRED_PROVIDERS` tuple from
-// `@orb/contracts/credentials` (D31 — the broader STORAGE axis `openrouter|anthropic|openai|
-// custom_openai`, NOT the narrower dispatch `CRED_SOURCES`); the column never re-spells
-// the union, and a CHECK built from the same tuple enforces it at the SQL level (tests/db/schema/enum-tuples.suite.test.ts pins
-// db === contracts). `anthropic`/`openai` are storable forward-compat slots with no
-// resolver arm yet — a row may persist under them.
+// schema/credentials — the per-user encrypted credential store (producer: domain/credentials). A row is a sealed
+// secret with a label; which key a turn uses is the connection's `credentialId`, so a row carries no active flag.
 //
-// AES-256-GCM AAD invariant (load-bearing): the at-rest ciphertext is
-// bound to `${userId}|${provider}`, byte-identical. The AAD itself is a DOMAIN concern (built in
-// `domain/credentials/persistence/aad.ts`, never a column), but the `provider` column is the binding
-// half — which is exactly why it MUST stay the canonical enum (a slot move = a GCM decrypt failure).
-// The secret material lives in `ciphertext`/`iv`/`tag`; `CredentialView` never exposes them.
-//
-// UNDER CONNECTIONS-AS-THE-UNIT (inference program §5.3, F7): the `provider` column is becoming the provider
-// REGISTRY id (a string validated at the domain, CHECK-free — plugin rows are runtime data) and WHICH key
-// resolves is the CONNECTION's `credentialId`, never an active-per-slot flag. So the SQL-level `provider`
-// CHECK and the `(owner_id, provider) WHERE active` partial unique are GONE from the DDL here. The `active`
-// column and the `{ enum: CRED_PROVIDERS }` typing survive only until the credentials domain's cut-over
-// (`loadActiveCredential`/`setActive` still read them); that lane deletes both. A credential row is a sealed
-// secret with a label; connections give it meaning.
+// AES-256-GCM AAD invariant (load-bearing): the at-rest ciphertext is bound to `${userId}|${provider}`, byte-identical.
+// The AAD is a domain concern (`packages/server/src/domain/credentials/persistence/aad.ts`, never a column), but the
+// `provider` column is its binding half, so a respelled provider id fails the GCM decrypt. The secret material lives in
+// `ciphertext`/`iv`/`tag`; `CredentialView` never exposes them.
 
 import { CRED_REVOKED_REASONS } from "@orb/contracts/credentials";
 import type { ProviderId } from "@orb/contracts/inference";

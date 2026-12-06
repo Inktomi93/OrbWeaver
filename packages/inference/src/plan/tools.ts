@@ -11,7 +11,7 @@
 // prefer to avoid; the planner offers the withdrawal and names nothing per wire.
 
 import type { LanguageModelV4ToolChoice } from "@ai-sdk/provider";
-import type { ResolvedWarning, Wire } from "@orb/contracts/inference";
+import type { ParallelToolControl, ResolvedWarning } from "@orb/contracts/inference";
 import { honoursParallelControl, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatTool } from "../contract/chat.ts";
@@ -47,26 +47,25 @@ const WITHDRAWN_FOR_NONE: ResolvedWarning = {
 // ---------------------------------------------------------------------------------------------------------------------
 // Parallel tool calls
 
-/** What a wire does with a request for one tool call at a time: carry it, carry it where the model's server reads the
- *  field, or never carry it and say why. `announce` is which stated values the turn names as ignored: only `false` where a
- *  stored `true` is the endpoint's own default, any stated value where the wire has no control at all. A mapped table,
- *  so a new wire fails `tsc` until it answers. */
+/** What a route's parallel-tool control does with a request for one tool call at a time: carry it, carry it where the
+ *  model's server reads the field, or never carry it and say why. `announce` is which stated values the turn names as
+ *  ignored: only `false` where parallel calls are the route's own default, any stated value where the route has no
+ *  control at all. A mapped table over the feature's vocabulary, so a new member fails `tsc` until it answers. */
 type ParallelRow =
   | { readonly reach: "always" }
   | { readonly reach: "where-honoured" | "never"; readonly announce: "off-only" | "stated"; readonly cannot: string };
 
-const PARALLEL_CONTROL: { readonly [W in Wire]: ParallelRow } = {
+const PARALLEL_CONTROL: { readonly [C in ParallelToolControl]: ParallelRow } = {
   // Some OpenAI-compatible layers refuse the field (Gemini answers `Unknown name "parallel_tool_calls"`), so a server
   // that does not read it (`tools.parallelControl: false`) is not sent it.
-  "openai-compat": {
+  "field-where-honoured": {
     reach: "where-honoured",
     announce: "off-only",
     cannot: "this server does not read parallel_tool_calls, so the model may still call several tools at once",
   },
-  "anthropic-messages": { reach: "always" },
-  "google-generative-ai": { reach: "never", announce: "off-only", cannot: "Google cannot disable parallel function calls" },
-  "agent-sdk": { reach: "never", announce: "stated", cannot: "the bundled Claude runtime exposes no parallel tool control on the agent-sdk wire" },
-  "local-light": { reach: "never", announce: "stated", cannot: "the in-process local-light wire serves embeddings and carries no tools" },
+  field: { reach: "always" },
+  "parallel-only": { reach: "never", announce: "off-only", cannot: "this route cannot disable parallel tool calls" },
+  none: { reach: "never", announce: "stated", cannot: "this route exposes no parallel tool control" },
 };
 
 /** Whether tools riding on a turn go one call at a time, and the warning when the wire cannot carry what was asked. */
@@ -79,8 +78,8 @@ const PARALLEL_UNASKED: ParallelPlan = { off: false, warnings: [] };
 
 /** The parallel switch for tools that ride this turn. A caller whose tools never reach `planTools` (the agent-sdk mounts
  *  them as an in-process server) asks here directly, and only for a turn that carries tools. */
-export function planParallelControl(connection: Pick<Resolved, "wire" | "capability">, params: UserIntent | undefined): ParallelPlan {
-  const row = PARALLEL_CONTROL[connection.wire];
+export function planParallelControl(connection: Pick<Resolved, "features" | "capability">, params: UserIntent | undefined): ParallelPlan {
+  const row = PARALLEL_CONTROL[connection.features.parallelToolControl];
   const parallelToolCalls = params?.advanced?.parallelToolCalls;
   if (parallelToolCalls === undefined) {
     return PARALLEL_UNASKED;

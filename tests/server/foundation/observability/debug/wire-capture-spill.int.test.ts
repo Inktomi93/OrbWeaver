@@ -35,7 +35,7 @@ test("a wire capture spills under the data root and never into the process check
     const layout = createTestEnv({ ["DATA_DIR"]: dataDir }).DATA_LAYOUT;
     recordWireCapture(
       createObservabilityRings().wireCaptures,
-      wireCaptureSchema.parse({ api: "chat", wire: "literal", providerId: "spill-witness", model: marker, at: 1, body: { marker } }),
+      wireCaptureSchema.parse({ api: "chat", wire: "openai-compat", providerId: "spill-witness", model: marker, at: 1, body: { marker } }),
       createWireCaptureSpill(layout.wireCapture, createTestLogger()),
     );
     const spilled = join(layout.wireCapture, SPILL_FILE);
@@ -61,7 +61,7 @@ test("one graph's blocked spill write never holds another graph's settle", async
   const { createObservabilityRings, createWireCaptureSpill, recordWireCapture } = await import("@orb/server/foundation/observability");
   const { wireCaptures } = createObservabilityRings();
   const capture = (marker: string): ReturnType<typeof wireCaptureSchema.parse> =>
-    wireCaptureSchema.parse({ api: "chat", wire: "literal", providerId: "spill-witness", model: marker, at: 1, body: { marker } });
+    wireCaptureSchema.parse({ api: "chat", wire: "openai-compat", providerId: "spill-witness", model: marker, at: 1, body: { marker } });
   const blockedGraph = createWireCaptureSpill(blockedDir, createTestLogger());
   const freeGraph = createWireCaptureSpill(freeDir, createTestLogger());
   try {
@@ -89,7 +89,7 @@ test("a spill append that fails is logged and the chain still settles", async ()
   try {
     recordWireCapture(
       rings.wireCaptures,
-      wireCaptureSchema.parse({ api: "chat", wire: "literal", providerId: "spill-fault", model: "spill-fault", at: 1, body: {} }),
+      wireCaptureSchema.parse({ api: "chat", wire: "openai-compat", providerId: "spill-fault", model: "spill-fault", at: 1, body: {} }),
       spill,
     );
     await expect(spill.settle()).resolves.toBeUndefined();
