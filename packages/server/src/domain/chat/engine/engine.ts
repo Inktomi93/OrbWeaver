@@ -2019,7 +2019,7 @@ async function keepStoppedReply(args: {
   }
   let view: MessageView;
   // The committed reply carries the cut call's leg, so a failure after its batch landed must not record that call again.
-  let committed = false;
+  const commit = { landed: false };
   try {
     view = await commitGeneration({
       observations: args.observations,
@@ -2036,13 +2036,13 @@ async function keepStoppedReply(args: {
       genFinishedAt: kept.kind === "cut" ? ctx.now() : kept.genFinishedAt,
       kept,
       onCommitted: () => {
-        committed = true;
+        commit.landed = true;
       },
     });
   } catch (commitErr) {
     const reason: TurnAbortReason = commitErr instanceof ChatOperationError && commitErr.code === CHAT_OP_CODES.aborted ? "stale" : "error";
     // Only a reply that did not commit leaves the cut call's estimate unrecorded.
-    if (kept.kind === "cut" && !committed) {
+    if (kept.kind === "cut" && !commit.landed) {
       await recordCutCall(ctx, prep, args.observations, { stopped: kept.stopped, reason });
     }
     await deps.emit({ type: "turnAborted", chatId: prep.chatId, turnId: announcedTurnId, intent, reason, automationDepth });

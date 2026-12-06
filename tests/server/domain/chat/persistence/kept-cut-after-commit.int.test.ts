@@ -6,13 +6,12 @@
 // @subject packages/server/src/domain/chat/engine/engine.ts
 
 import type { TurnAbortReason } from "@orb/contracts/chat";
-import type { DbClient, DbClientWrap, DbStatement } from "@orb/db";
 import { chatGenerationObservations } from "@orb/db";
 import type { MessageId } from "@orb/kit/ids";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
-import { freshDb, readRoomCanon } from "@orb/testkit/node/composed";
+import { failReadAfterBatch, freshDb, readRoomCanon } from "@orb/testkit/node/composed";
 import { eq } from "drizzle-orm";
 import { coreFrame, coreHttpRoom, corePartialReply, coreProse } from "../engine/core-physical.ts";
 
@@ -20,43 +19,8 @@ const FIRST = "The door holds.";
 const KEPT = "The lantern gutters as the door";
 const USER_STOP = "user" satisfies TurnAbortReason;
 // The reply's commit batch writes its variant; the committed view is read back by the slot it joins.
-const COMMIT_BATCH = /^insert into "message_variants"/u;
+const COMMIT_BATCH = 'insert into "message_variants"';
 const VIEW_READ = /^select .* from "messages" inner join "message_variants"/u;
-
-const sqlOf = (statement: DbStatement | string): string => (typeof statement === "string" ? statement : statement.sql);
-
-/** A client that, once armed, fails the first committed-view read issued after a batch that wrote a variant. */
-function failViewAfterCommit(): { readonly wrap: DbClientWrap; readonly arm: () => void; readonly failed: () => boolean } {
-  let state: "idle" | "armed" | "committed" | "failed" = "idle";
-  const wrap: DbClientWrap = (client): DbClient => ({
-    get closed(): boolean {
-      return client.closed;
-    },
-    execute: async (statement) => {
-      if (state === "committed" && VIEW_READ.test(sqlOf(statement))) {
-        state = "failed";
-        throw new Error("the committed view could not be read");
-      }
-      return await client.execute(statement);
-    },
-    batch: async (statements) => {
-      const results = await client.batch(statements);
-      if (state === "armed" && statements.some((statement) => COMMIT_BATCH.test(sqlOf(statement)))) {
-        state = "committed";
-      }
-      return results;
-    },
-    migrate: (statements) => client.migrate(statements),
-    close: () => client.close(),
-  });
-  return {
-    wrap,
-    arm: (): void => {
-      state = "armed";
-    },
-    failed: () => state === "failed",
-  };
-}
 
 /** Swipe the reply, wait until the kept text reached the bus, arm the fault, then press Stop; return how the swipe settled. */
 async function stopSwipeOnceStreamed(h: ChatRoot, messageId: MessageId, arm: () => void): Promise<PromiseSettledResult<unknown>> {
@@ -76,14 +40,11 @@ async function stopSwipeOnceStreamed(h: ChatRoot, messageId: MessageId, arm: () 
   await h.root.services.chat.abort({ principal: h.owner, chatId: h.chatId });
   const [outcome] = await settled;
   await h.root.settleBackground();
-  if (outcome === undefined) {
-    throw new Error("the swipe did not settle");
-  }
   return outcome;
 }
 
 test("a kept reply whose committed view cannot be read records its cut call once, on the reply", async () => {
-  const fault = failViewAfterCommit();
+  const fault = failReadAfterBatch({ batchStart: COMMIT_BATCH, read: VIEW_READ, message: "the committed view could not be read" });
   using held = await freshDb(fault.wrap);
   const partial = corePartialReply([coreFrame({ choices: [{ delta: { content: KEPT } }] })]);
   await using h = await coreHttpRoom([(): Response => coreProse(FIRST), partial.respond], { server: { db: held.db } });
