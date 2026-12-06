@@ -195,6 +195,15 @@ export interface TurnOption {
   readonly stamp: PrefillStamp;
 }
 
+/** What the turns planner chose for the provider-owned items: the backend sends what this says and decides none of it. */
+export interface ItemReplayPlan {
+  /** Ask the vendor to return this turn's reasoning items encrypted. */
+  readonly requestEncryptedReasoning: boolean;
+  /** The history's encrypted reasoning items ride back; `false` strips them from the prompt, and the planner's
+   *  warning names the drop. */
+  readonly encryptedReasoning: boolean;
+}
+
 /** What the OpenAI-shaped body is told by the planned turn. A non-chat call (an embed, an image, a diagnostic) states
  *  nothing. */
 export interface PlannedChatBody {
@@ -314,6 +323,8 @@ export interface ComposedTurn<A extends ChatApi> {
   /** The caller's tools as the tools planner chose to send them. */
   readonly tools: ToolsOption;
   readonly turns: TurnOption;
+  /** The provider-owned items the turn sends back and asks for (`plan/turns.ts`). */
+  readonly itemReplay: ItemReplayPlan;
   readonly cache: CachePolicy;
   /** Where each sampler rides; the backend spells it with `spellSampling` once the turn's values are final. */
   readonly sampling: SamplingPlan;

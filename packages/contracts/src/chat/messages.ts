@@ -89,6 +89,9 @@ export const MESSAGE_MACRO_BUDGET_OP_CODE = "message_macro_budget" as const;
  *  • `anthropic` — `signature` on a normal thinking block, `redactedData` on a redacted one
  *    (`@ai-sdk/anthropic` emits them on `reasoning-delta` / `reasoning-start` respectively and requires one
  *    of the two back, else it drops the block with a warning).
+ *  • `openai` — a Responses reasoning item: its `itemId`, which groups the item's summary blocks back into one
+ *    item, and the `encryptedContent` the vendor returned for it, which rides the last block of the item. With nothing
+ *    kept on the vendor's side, the encrypted content is the whole replay.
  *  • `openrouter` — the whole `reasoning_details` list verbatim. It is provider-shaped JSON (Anthropic
  *    signatures, Gemini thought signatures, OpenAI encrypted reasoning) that OUR layer never interprets: the
  *    OR provider re-validates it and strips entries whose signature is missing, so round-tripping the exact
@@ -105,7 +108,12 @@ export interface ReasoningPartMeta {
   readonly google?: { readonly thoughtSignature: string } | undefined;
   readonly anthropic?: { readonly signature?: string | undefined; readonly redactedData?: string | undefined } | undefined;
   readonly openrouter?: { readonly reasoningDetails: readonly JsonValue[] } | undefined;
+  readonly openai?: { readonly itemId: ResponsesItemId; readonly encryptedContent?: string | undefined } | undefined;
 }
+
+/** The id a Responses vendor gave one output item (`rs_…`): opaque, and never one of ours. */
+export const responsesItemIdSchema = brandedId("ResponsesItemId");
+export type ResponsesItemId = z.infer<typeof responsesItemIdSchema>;
 
 /** The model's own THINKING as one stored block, the record a replayed reasoning part is built from. Content, not
  *  display: the rendered reasoning a user reads is the variant's `reasoning` string. `text` may be EMPTY — a
@@ -133,6 +141,7 @@ export const chatReasoningPartSchema = z
           .object({ reasoningDetails: z.array(jsonValueSchema).transform((details): readonly JsonValue[] => details) })
           .strip()
           .optional(),
+        openai: z.object({ itemId: responsesItemIdSchema, encryptedContent: z.string().optional() }).strip().optional(),
       })
       .strip()
       .optional(),

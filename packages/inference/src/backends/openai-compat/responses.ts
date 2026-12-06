@@ -2,8 +2,8 @@
 // `apis.ts` records the revival ruling). The transport is `@ai-sdk/openai`'s `.responses()` model — the
 // SDK folds the Responses SSE events into the SAME V4 stream parts every other wire emits, so the shared
 // prompt builder, drain, and result mapper ride here unchanged. What differs is spelled here: stateless
-// sends (`store: false` — replay works without item ids: reasoning items replay
-// with id, without id, and omitted alike), effort as `reasoning.effort`, and the structured plan's strict
+// sends (`store: false`: a prior reasoning item rides back as its encrypted content where the turns planner asks the
+// vendor for it, never as an id the vendor kept), effort as `reasoning.effort`, and the structured plan's strict
 // flag made explicit (`strictJsonSchema` defaults TRUE SDK-side, and strict grammar rejects optional
 // properties, so a plan that did not ask for strict must not get it).
 //
@@ -19,12 +19,12 @@ import type { RequestIds } from "@orb/contracts/chat";
 import type { ResolvedWarning, ResponseCache } from "@orb/contracts/inference";
 import { DEFAULT_ATTACHMENT_QUALITY } from "@orb/contracts/inference";
 import type { ChatResult, RateLimitSnapshot, ResolvedChatKnobs, ResolvedSampling, ResponsesChatRequest } from "#contract";
-import { generationOf, generationReadOf, ProviderError } from "#contract";
+import { generationOf, generationReadOf, ProviderError, replayCensusOf } from "#contract";
 import type { ComposedTurn, ComposeRefusal, ResponsesReasoningSpelling } from "#src/contract/compose.ts";
 import type { ModelCall, OpenAiCompatChatDeps } from "#src/contract/openai-backend.ts";
 import type { StructuredPlan } from "#src/contract/structured.ts";
 import type { StreamDrain, WirePlan } from "#src/contract/v4.ts";
-import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
+import { ENCRYPTED_REASONING_INCLUDE, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
 import { composeRefusalError, composeTurn } from "#src/plan/compose.ts";
 import { structuredChatResult } from "#src/plan/reply.ts";
@@ -43,7 +43,7 @@ import { runWithPreCommitRetry } from "../http/retry.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
 import { emitTurnSpanEvents } from "../http/turn-span.ts";
 import { plannedOptions, standardSampling } from "../v4/options.ts";
-import { buildWirePlan, withImagePartOptions, withPartBreakpoints } from "../v4/prompt.ts";
+import { buildWirePlan, replayedPlan, withImagePartOptions, withPartBreakpoints } from "../v4/prompt.ts";
 import { emitTurnReceipts, reportedCostOf, sdkWarnings, toChatResult } from "../v4/result.ts";
 import { drainStream } from "../v4/stream.ts";
 import { effortWordOf } from "../wire/applied-effort.ts";
@@ -64,6 +64,8 @@ interface ResponsesTurn {
   readonly reasoning: ResponsesReasoningSpelling;
   /** One tool call at a time: the tools planner chose it (`plan/tools.ts`). */
   readonly parallelOff: boolean;
+  /** Ask for this turn's reasoning items encrypted: the turns planner chose it (`plan/turns.ts`). */
+  readonly requestEncryptedReasoning: boolean;
 }
 
 /** The turn's V4 call options, built ONCE (no mandatory-reasoning replay on this route, so every attempt
@@ -82,6 +84,7 @@ function responsesOptions(turn: ResponsesTurn, promptCache: ImplicitPromptCacheF
       systemMessageMode: "system",
       store: false,
       ...(turn.parallelOff ? ({ parallelToolCalls: false } satisfies Partial<OpenAILanguageModelResponsesOptions>) : {}),
+      ...(turn.requestEncryptedReasoning ? ({ include: [ENCRYPTED_REASONING_INCLUDE] } satisfies Partial<OpenAILanguageModelResponsesOptions>) : {}),
       ...(strict !== undefined ? ({ strictJsonSchema: strict } satisfies Partial<OpenAILanguageModelResponsesOptions>) : {}),
       ...(knobs.verbosity !== undefined ? ({ textVerbosity: knobs.verbosity } satisfies Partial<OpenAILanguageModelResponsesOptions>) : {}),
       // The prompt-cache controls, on the same gates the chat body applies (`implicitPromptCacheFields`): the
@@ -136,10 +139,11 @@ export function planResponsesTurn(req: ResponsesChatRequest): ResponsesTurnPlan 
     tools: req.tools,
     toolChoice: req.toolChoice,
     endsOnAssistant: plan.endsOnAssistant,
+    replayItems: replayCensusOf(req.history),
     prefillReasoning: req.prefillReasoning,
     cache: policy,
   });
-  return { policy, plan, composed };
+  return { policy, plan: replayedPlan(plan, composed), composed };
 }
 
 /** Runs one `/responses` turn (the api-narrowed arm this file serves). */
@@ -219,6 +223,7 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
     structured,
     reasoning: composed.reasoning.spelling,
     parallelOff: composed.tools.parallelOff,
+    requestEncryptedReasoning: composed.itemReplay.requestEncryptedReasoning,
   };
   const baseOptions = responsesOptions(turnKnobs, promptCache);
   const onDelta = req.onDelta;

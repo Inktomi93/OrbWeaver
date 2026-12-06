@@ -71,9 +71,10 @@ export const VENDOR_METADATA_WITNESS = {
     inputTransformations: "not read: no field models the transformed inputs; the openai-compat arm keeps them in its `raw` bag",
   },
   openaiResponsesReasoning: {
-    itemId: "not read: the route sends `store: false`, so a reasoning item id names nothing the vendor kept for a later turn",
+    itemId:
+      "read: v4/stream, onto the reasoning part's `meta.openai.itemId` for an item that came back encrypted, which folds the item's blocks back into one replayed item",
     reasoningEncryptedContent:
-      "not read: the vendor reports it only when a request includes `reasoning.encrypted_content`, and no request does (`openai-compat/responses.ts`)",
+      "read: v4/stream, onto the reasoning part's `meta.openai.encryptedContent`, which the next turn replays on a route whose `reasoningItemReplay` is `encrypted-content`",
   },
   openaiChat: {
     acceptedPredictionTokens: "not read: the vendor reports it only for a request that states a `prediction`, and no request does",

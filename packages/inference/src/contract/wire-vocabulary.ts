@@ -8,7 +8,15 @@ import type { LanguageModelV4FinishReason } from "@ai-sdk/provider";
 export const PROVIDER_OPTIONS_KEY = { anthropic: "anthropic", google: "google", openai: "openai", openrouter: "openrouter" } as const;
 
 /** The provenance keys a part carries inside its provider's namespace, in each converter's own spelling. */
-export const PART_PROVENANCE_KEY = { thoughtSignature: "thoughtSignature", reasoningDetails: "reasoning_details" } as const;
+export const PART_PROVENANCE_KEY = {
+  thoughtSignature: "thoughtSignature",
+  reasoningDetails: "reasoning_details",
+  itemId: "itemId",
+  reasoningEncryptedContent: "reasoningEncryptedContent",
+} as const;
+
+/** The Responses `include` member that asks for each reasoning item's encrypted content. */
+export const ENCRYPTED_REASONING_INCLUDE = "reasoning.encrypted_content";
 
 /** The openai-compatible chat body keys the turns planner decides and the body writer spells. */
 export const CHAT_BODY_KEY = {

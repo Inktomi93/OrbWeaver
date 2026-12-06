@@ -23,8 +23,8 @@ import type {
   SharedV4ProviderMetadata,
   SharedV4Warning,
 } from "@ai-sdk/provider";
-import type { ChatReasoningPart, ChatSource } from "@orb/contracts/chat";
-import { toolCallIdSchema } from "@orb/contracts/chat";
+import type { ChatReasoningPart, ChatSource, ReasoningPartMeta, ResponsesItemId } from "@orb/contracts/chat";
+import { responsesItemIdSchema, toolCallIdSchema } from "@orb/contracts/chat";
 import type { ProviderGenerationId } from "@orb/contracts/inference";
 import { providerGenerationIdSchema } from "@orb/contracts/inference";
 import { HTTP_STATUS_CLASS, HTTP_STATUS_MAX } from "@orb/kit/http-status";
@@ -77,6 +77,9 @@ interface ReasoningAcc {
   thoughtSignature: string | undefined;
   redactedData: string | undefined;
   reasoningDetails: readonly JsonValue[] | undefined;
+  /** The Responses item the block belongs to, and that item's encrypted content once the vendor sent it. */
+  itemId: ResponsesItemId | undefined;
+  encryptedContent: string | undefined;
 }
 
 /** One text block under construction: its text so far, its thought signature, and where it OPENED in
@@ -203,6 +206,9 @@ function applyReasoningMeta(block: ReasoningAcc, metadata: SharedV4ProviderMetad
   block.signature = stringAt(anthropic, SIGNATURE_KEY) ?? block.signature;
   block.redactedData = stringAt(anthropic, REDACTED_DATA_KEY) ?? block.redactedData;
   block.reasoningDetails = jsonArrayAt(metadata?.[PROVIDER_OPTIONS_KEY.openrouter], PART_PROVENANCE_KEY.reasoningDetails) ?? block.reasoningDetails;
+  const openai = metadata?.[PROVIDER_OPTIONS_KEY.openai];
+  block.itemId = responsesItemIdSchema.safeParse(stringAt(openai, PART_PROVENANCE_KEY.itemId)).data ?? block.itemId;
+  block.encryptedContent = stringAt(openai, PART_PROVENANCE_KEY.reasoningEncryptedContent) ?? block.encryptedContent;
 }
 
 function reasoningBlock(acc: Accumulator, id: string): ReasoningAcc {
@@ -210,7 +216,15 @@ function reasoningBlock(acc: Accumulator, id: string): ReasoningAcc {
   if (found !== undefined) {
     return found;
   }
-  const fresh: ReasoningAcc = { text: "", thoughtSignature: undefined, signature: undefined, redactedData: undefined, reasoningDetails: undefined };
+  const fresh: ReasoningAcc = {
+    text: "",
+    thoughtSignature: undefined,
+    signature: undefined,
+    redactedData: undefined,
+    reasoningDetails: undefined,
+    itemId: undefined,
+    encryptedContent: undefined,
+  };
   acc.reasoningParts.set(id, fresh);
   return fresh;
 }
@@ -490,11 +504,25 @@ function applyControlPart(acc: Accumulator, part: LanguageModelV4StreamPart, cal
   }
 }
 
+// A block's Responses item, for an item whose encrypted content arrived on any of its blocks.
+function openAiItemOf(block: ReasoningAcc, encrypted: ReadonlySet<ResponsesItemId | undefined>): Pick<ReasoningPartMeta, "openai"> {
+  if (block.itemId === undefined || !encrypted.has(block.itemId)) {
+    return {};
+  }
+  return { openai: { itemId: block.itemId, ...(block.encryptedContent === undefined ? {} : { encryptedContent: block.encryptedContent }) } };
+}
+
 /** The accumulated blocks → the replayable parts, in the order the provider opened them. A block with NO
  *  provenance at all is dropped: replaying bare thinking text is what every converter refuses (the anthropic
  *  one warns and discards it, the OR one strips an unsigned entry), so carrying it would only manufacture a
- *  part that cannot ride. `text` may still be empty — a redacted block is provenance without prose. */
+ *  part that cannot ride. `text` may still be empty — a redacted block is provenance without prose.
+ *
+ *  A Responses item's id counts as provenance only for an item that came back encrypted: a stateless input drops a
+ *  reasoning item with no encrypted content, so an id alone names nothing a later turn can send. The content rides the
+ *  item's last block (`@ai-sdk/openai` puts it on the `reasoning-end` of `response.output_item.done`), and every block of
+ *  the item keeps the id, which is how the converter folds the blocks back into one item. */
 function reasoningPartsOf(acc: Accumulator): readonly ChatReasoningPart[] {
+  const encrypted = new Set([...acc.reasoningParts.values()].flatMap((block) => (block.encryptedContent === undefined ? [] : [block.itemId])));
   const out: ChatReasoningPart[] = [];
   for (const block of acc.reasoningParts.values()) {
     const anthropic = {
@@ -505,6 +533,7 @@ function reasoningPartsOf(acc: Accumulator): readonly ChatReasoningPart[] {
       ...(block.thoughtSignature === undefined ? {} : { google: { thoughtSignature: block.thoughtSignature } }),
       ...(Object.keys(anthropic).length > 0 ? { anthropic } : {}),
       ...(block.reasoningDetails !== undefined ? { openrouter: { reasoningDetails: block.reasoningDetails } } : {}),
+      ...openAiItemOf(block, encrypted),
     };
     if (Object.keys(meta).length > 0) {
       out.push({ type: "reasoning", text: block.text, meta });

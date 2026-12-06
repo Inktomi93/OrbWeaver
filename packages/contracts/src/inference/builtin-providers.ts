@@ -135,8 +135,11 @@ export const BUILTIN_PROVIDER_ROWS = [
         apis: ["responses"],
         serves: ["chat", "summarize", "structured", "buddy"],
         // Only the spelling this route's body builder reads. The output cap and the strict-JSON mode are the CHAT
-        // route's: `/responses` builds its own body, so a chat field stated here would be a fact nothing reads.
-        features: { effort: "reasoning_effort" },
+        // route's: `/responses` builds its own body, so a chat field stated here would be a fact nothing reads. A
+        // reasoning item comes back encrypted on request and rides a later stateless input
+        // (https://developers.openai.com/api/docs/guides/reasoning: reasoning items "include an encrypted_content property
+        // … that you can pass to future calls").
+        features: { effort: "reasoning_effort", reasoningItemReplay: "encrypted-content" },
       },
     ],
   },

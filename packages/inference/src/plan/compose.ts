@@ -32,7 +32,7 @@ import type {
 import { COMPOSE_AXES, CONFLICT_ROW_IDS, describeWireSchemaViolation, SAMPLER_KNOBS, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
-import type { ChatTool } from "../contract/chat.ts";
+import type { ChatTool, ReplayCensus } from "../contract/chat.ts";
 import type {
   AxisReport,
   Candidates,
@@ -68,7 +68,7 @@ import { knobCarriageOf, planSampling } from "./sampling.ts";
 import { planStructuredFor } from "./structured.ts";
 import { structuredTargetOf } from "./target.ts";
 import { planTools } from "./tools.ts";
-import { planTurns, userDecidesTemplateKwarg } from "./turns.ts";
+import { planItemReplay, planTurns, userDecidesTemplateKwarg } from "./turns.ts";
 
 const ENABLE_THINKING_KEY = "enable_thinking";
 const THINKING_RUNS: readonly ReasoningTrait[] = ["unsent", "on", "manual-budget"];
@@ -354,6 +354,8 @@ export interface ComposeAsk {
   readonly toolChoice?: LanguageModelV4ToolChoice | undefined;
   /** The delivered array ends on an assistant row that is not a tool exchange. */
   readonly endsOnAssistant: boolean;
+  /** The provider-owned items the delivered history carries (`replayCensusOf`). */
+  readonly replayItems: ReplayCensus;
   readonly prefillReasoning?: string | undefined;
   /** The turn's resolved cache policy (`plan/cache.ts`). The backend resolves it before compose because its own
    *  prompt layout reads it (the openai-compat split system block), and that layout decides `endsOnAssistant`. */
@@ -571,6 +573,7 @@ export function composeTurn<A extends ChatApi>(
   const chosenReasoning = at(lists.reasoning, picked.reasoning);
   const chosenCache = at(lists.cache, picked.cache);
   const chosenTools = at(lists.tools, picked.tools);
+  const itemReplay = planItemReplay(connection, ask.replayItems, chosenReasoning.option.resolved.enabled);
   const chosen: ChosenAxes = {
     turns: { tag: chosenTurn.tag, trait: traits.turns },
     reasoning: { tag: chosenReasoning.tag, trait: traits.reasoning },
@@ -586,6 +589,7 @@ export function composeTurn<A extends ChatApi>(
     structured: plan,
     tools: chosenTools.option,
     turns: chosenTurn.option,
+    itemReplay: itemReplay.plan,
     cache: chosenCache.option,
     sampling: at(lists.sampling, picked.sampling).option,
     chosen,
@@ -594,6 +598,7 @@ export function composeTurn<A extends ChatApi>(
       ...knobs.warnings,
       ...chosenCache.warnings,
       ...chosenTurn.warnings,
+      ...itemReplay.warnings,
       ...chosenReasoning.warnings,
       ...chosenTools.warnings,
       ...plan.downgrades,
@@ -809,6 +814,9 @@ function refusedAxis<A extends ComposeAxis>(axis: A, refusal: ComposeRefusal): A
   };
 }
 
+/** The census of a history that carries no provider-owned item. */
+const NO_REPLAY_ITEMS: ReplayCensus = { encryptedReasoning: 0 };
+
 /** What a preset does on this route, axis by axis: the turn a preset's params compose to with no history, tools or
  *  format, through the same planners and conflict rows a sent turn runs, and where each stated sampler rides. The
  *  preset screen reads it to show each axis carried, given up for a named row, or refused. */
@@ -822,7 +830,7 @@ export function presetAxesOf(connection: Resolved, params: UserIntent, cacheCont
   }
   const generation = connection.capability.generation;
   const cache = resolveCachePolicy({ context: cacheContext, generation: generationReadOf(connection), preset: params.responseCache });
-  const composed = composeTurn(api, connection, generation, { params, endsOnAssistant: false, cache });
+  const composed = composeTurn(api, connection, generation, { params, endsOnAssistant: false, replayItems: NO_REPLAY_ITEMS, cache });
   if (!composed.ok) {
     return {
       turns: refusedAxis("turns", composed),

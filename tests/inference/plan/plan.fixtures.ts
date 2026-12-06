@@ -85,6 +85,7 @@ export function askOf(route: PlanRoute, ask: Partial<Omit<ComposeAsk, "cache">> 
   return {
     params: {},
     endsOnAssistant: false,
+    replayItems: { encryptedReasoning: 0 },
     ...ask,
     cache: resolveCachePolicy({ context: cachePolicyContextOf(route.connection, false), generation: generationReadOf(route.connection) }),
   };

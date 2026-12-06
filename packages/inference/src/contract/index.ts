@@ -48,6 +48,7 @@ export {
   mediaPart,
   mediaUrlOf,
   reasoningPart,
+  replayCensusOf,
   textPart,
   thoughtSignatureOf,
   toolCallPart,

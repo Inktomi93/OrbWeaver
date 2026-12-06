@@ -159,8 +159,8 @@ export function mediaUrlOf(part: LanguageModelV4FilePart): string | null {
 
 /** A reasoning part's stored provenance as the part-level `providerOptions` each converter reads: `anthropic` takes
  *  `signature`/`redactedData` (one of the two, else it drops the block with a warning); `openrouter` takes the
- *  `reasoning_details` list back under its snake_case wire name; `google` takes the thought signature. A converter
- *  reads only its own key and ignores the rest. */
+ *  `reasoning_details` list back under its snake_case wire name; `google` takes the thought signature; `openai` takes the
+ *  Responses item id and its encrypted content. A converter reads only its own key and ignores the rest. */
 function provenanceOptions(meta: ReasoningPartMeta): SharedV4ProviderOptions | undefined {
   const anthropic: JSONObject = {
     ...(meta.anthropic?.signature === undefined ? {} : { signature: meta.anthropic.signature }),
@@ -172,6 +172,14 @@ function provenanceOptions(meta: ReasoningPartMeta): SharedV4ProviderOptions | u
     ...(meta.openrouter === undefined
       ? {}
       : { [PROVIDER_OPTIONS_KEY.openrouter]: { [PART_PROVENANCE_KEY.reasoningDetails]: [...meta.openrouter.reasoningDetails] } }),
+    ...(meta.openai === undefined
+      ? {}
+      : {
+          [PROVIDER_OPTIONS_KEY.openai]: {
+            [PART_PROVENANCE_KEY.itemId]: meta.openai.itemId,
+            ...(meta.openai.encryptedContent === undefined ? {} : { [PART_PROVENANCE_KEY.reasoningEncryptedContent]: meta.openai.encryptedContent }),
+          },
+        }),
   };
   return Object.keys(options).length > 0 ? options : undefined;
 }
@@ -180,6 +188,29 @@ function provenanceOptions(meta: ReasoningPartMeta): SharedV4ProviderOptions | u
 export function reasoningPart(stored: ChatReasoningPart): LanguageModelV4ReasoningPart {
   const options = stored.meta === undefined ? undefined : provenanceOptions(stored.meta);
   return { type: "reasoning", text: stored.text, ...(options === undefined ? {} : { providerOptions: options }) };
+}
+
+/** The Responses reasoning item a prompt part replays, read off the options {@link reasoningPart} writes; `undefined` for
+ *  every other part. */
+export function responsesReasoningItemOf(part: { readonly type: string; readonly providerOptions?: SharedV4ProviderOptions | undefined }): string | undefined {
+  if (part.type !== "reasoning") {
+    return undefined;
+  }
+  const itemId = part.providerOptions?.[PROVIDER_OPTIONS_KEY.openai]?.[PART_PROVENANCE_KEY.itemId];
+  return typeof itemId === "string" ? itemId : undefined;
+}
+
+/** The items a turn's history carries that only the vendor that produced them can take back, counted for the turns
+ *  planner (`plan/turns.ts` `planItemReplay`). */
+export interface ReplayCensus {
+  /** Distinct Responses reasoning items that came back encrypted. */
+  readonly encryptedReasoning: number;
+}
+
+/** The provider-owned items a delivered history carries, for the turns planner. */
+export function replayCensusOf(history: readonly ChatHistoryMessage[]): ReplayCensus {
+  const items = new Set(history.flatMap((row) => (row.role === "assistant" ? row.content.flatMap((part) => responsesReasoningItemOf(part) ?? []) : [])));
+  return { encryptedReasoning: items.size };
 }
 
 /** The transport provenance a call needs back on the next round — Gemini's thought signature, OpenRouter's reasoning

@@ -3,12 +3,13 @@
 // off-catalog model id (closed by the shapeBody injection — a red without it), the structured plan's
 // strict flag beating the SDK's default-on strictness, and the raw-reasoning dialect rewrite.
 // @subject packages/inference/src/backends/openai-compat/responses.ts
+import { responsesItemIdSchema } from "@orb/contracts/chat";
 import type { ProviderId } from "@orb/contracts/inference";
 import { providerIdSchema, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatEvent, ChatHistoryMessage, ChatResult, ChatTool } from "@orb/inference";
-import { ProviderError } from "@orb/inference";
+import { ProviderError, reasoningPart } from "@orb/inference";
 import type { JsonObject } from "@orb/kit/json";
 import { jsonObjectSchema, jsonValueSchema } from "@orb/kit/json";
 import { projectJsonSchema } from "@orb/kit/json-schema";
@@ -566,6 +567,64 @@ test("own-server samplers ride the /responses body inside the envelope the vLLM 
   );
   expect(sent.body["vllm_xargs"]).toEqual({ ["min_p"]: 0.05, ["top_a"]: 0.2, ["close_thinking"]: true });
   expect(sent.body).not.toHaveProperty("min_p");
+});
+
+// Reasoning replay without vendor storage: the body stays `store: false`, a route whose `reasoningItemReplay` is
+// `encrypted-content` asks for each reasoning item encrypted, and a later turn sends the item back as its encrypted
+// content. A route that takes none back drops the item by name, and its prose still rides.
+const OPENAI: ProviderId = providerIdSchema.parse("openai");
+const ENCRYPTED = "enc-item-sealed-by-the-vendor";
+// An id `@ai-sdk/openai` has no catalog entry for, so the SDK adds no `include` of its own: what rides is the plan's.
+const OFF_CATALOG_MODEL = "orb-reasoner-1";
+const reasoningItems = z.array(z.looseObject({ type: z.string().optional(), id: z.string().optional(), ["encrypted_content"]: z.string().optional() }));
+
+function reasoningInput(body: RecordedRequest["body"]): z.infer<typeof reasoningItems> {
+  return reasoningItems.parse(body["input"]).filter((item) => item.type === "reasoning");
+}
+
+test("an encrypting route asks for the item encrypted and keeps it on the reasoning part; another route asks nothing", async () => {
+  const reply: ResponsesReply = { kind: "text", text: "Aye.", reasoning: "Weighing the oath.", encryptedContent: ENCRYPTED };
+  const asked = await send({ providerId: OPENAI, model: OFF_CATALOG_MODEL }, { reply, params: { effort: "medium" } satisfies UserIntent });
+  expect(asked.body["store"]).toBe(false);
+  expect(asked.body["include"]).toEqual(["reasoning.encrypted_content"]);
+  expect(asked.turn.reasoningParts).toEqual([
+    { type: "reasoning", text: "Weighing the oath.", meta: { openai: { itemId: "rs-1", encryptedContent: ENCRYPTED } } },
+  ]);
+
+  // The same reply on a route that states no encrypted replay: nothing is asked, so nothing comes back to keep.
+  const plain = await send({}, { reply, params: { effort: "medium" } satisfies UserIntent });
+  expect(plain.body).not.toHaveProperty("include");
+  expect(plain.turn.reasoningParts ?? []).toEqual([]);
+});
+
+test("a later turn sends the encrypted item back on an encrypting route, and a route that takes none drops it by name", async () => {
+  const history: ChatHistoryMessage[] = [
+    USER_LINE,
+    {
+      role: "assistant",
+      content: [
+        reasoningPart({
+          type: "reasoning",
+          text: "Weighing the oath.",
+          meta: { openai: { itemId: responsesItemIdSchema.parse("rs-1"), encryptedContent: ENCRYPTED } },
+        }),
+        { type: "text", text: "Aye." },
+      ],
+    },
+    { role: "user", content: [{ type: "text", text: "And now?" }] },
+  ];
+  const dropped = (events: readonly ChatEvent[]): readonly ChatEvent[] =>
+    events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.requestFieldDropped && event.field === "history.encryptedReasoning");
+
+  const carried = await send({ providerId: OPENAI, model: OFF_CATALOG_MODEL }, { history, params: { effort: "medium" } satisfies UserIntent });
+  expect(reasoningInput(carried.body)).toEqual([expect.objectContaining({ type: "reasoning", id: "rs-1", ["encrypted_content"]: ENCRYPTED })]);
+  expect(dropped(carried.events)).toEqual([]);
+
+  const refused = await send({}, { history, params: { effort: "medium" } satisfies UserIntent });
+  expect(JSON.stringify(refused.body["input"])).not.toContain(ENCRYPTED);
+  expect(dropped(refused.events)).toMatchObject([
+    { route: { provider: "deepseek", api: "responses" }, message: expect.stringContaining("1 encrypted reasoning item") },
+  ]);
 });
 
 test("a Responses turn keeps the request id its response header named, and no header outside the closed list", async () => {

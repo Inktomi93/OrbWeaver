@@ -2,13 +2,15 @@
 // may ride with it. Pure: it reads the folded capability, the route's features and the turn's shape, and returns the
 // candidate spellings or every named reason the route carries none. Each prefill mode a route states is one entry in a
 // mapped table; the backends stamp what the plan says. Which body keys the user's own body settles is read here too, because a
-// stamp the user's body already decides is no candidate at all.
+// stamp the user's body already decides is no candidate at all. The planner also owns the provider-owned items a turn sends
+// back (`planItemReplay`): what the route's replay features take rides, and every drop is a named warning.
 
 import type { GenerationCapability, PrefillMode, ResolvedRouteFeatures, ResolvedWarning, TurnTrait } from "@orb/contracts/inference";
-import { acceptsAssistantPrefill, isBeltOwnedBodyKey, WARNING_CODE } from "@orb/contracts/inference";
+import { acceptsAssistantPrefill, describeRoute, isBeltOwnedBodyKey, WARNING_CODE } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
+import type { ReplayCensus } from "../contract/chat.ts";
 import { prefillSeedDrop } from "../contract/chat.ts";
-import type { Candidate, Candidates, PlannedChatBody, Proposal, TurnOption } from "../contract/compose.ts";
+import type { Candidate, Candidates, ItemReplayPlan, PlannedChatBody, Proposal, TurnOption } from "../contract/compose.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import { generationReadOf } from "../contract/resolved.ts";
 import { CHAT_BODY_KEY } from "../contract/wire-vocabulary.ts";
@@ -179,6 +181,34 @@ const TURN_PLANNERS: { readonly [M in PrefillMode]: (args: TurnsArgs) => Proposa
 export function agentSdkTurn(connection: Pick<Resolved, "model">, ask: TurnsAsk): Candidates<TurnOption, TurnTrait> {
   const warnings = ask.prefillReasoning === undefined ? [] : [prefillSeedDrop("this route (the SDK owns the prompt)", connection.model)];
   return [{ tag: "demanded", option: NO_STAMP, trait: ask.endsOnAssistant ? "plain-trailing-row" : "closed", warnings }];
+}
+
+/** The history field an encrypted reasoning drop names, in the `history.<field>` form of the request witness. */
+const ENCRYPTED_REASONING_FIELD = "history.encryptedReasoning";
+
+/** The provider-owned items a turn sends back and asks for, from the route's `reasoningItemReplay`. A route that takes no
+ *  encrypted item drops the history's with one `request_field_dropped` warning naming the route and the count; the
+ *  item's prose still rides where the route's converter carries reasoning text. The vendor is asked to encrypt this
+ *  turn's items only on a route that takes them back and a turn that reasons. */
+export function planItemReplay(
+  connection: Pick<Resolved, "route" | "features">,
+  census: ReplayCensus,
+  reasoningOn: boolean,
+): { readonly plan: ItemReplayPlan; readonly warnings: readonly ResolvedWarning[] } {
+  const encrypted = connection.features.reasoningItemReplay === "encrypted-content";
+  const { route } = connection;
+  const warnings: ResolvedWarning[] =
+    encrypted || census.encryptedReasoning === 0
+      ? []
+      : [
+          {
+            code: WARNING_CODE.requestFieldDropped,
+            field: ENCRYPTED_REASONING_FIELD,
+            route,
+            message: `${describeRoute(route)}: ${ENCRYPTED_REASONING_FIELD} was not sent: ${census.encryptedReasoning} encrypted reasoning item(s) from an earlier turn, and this route takes none back (reasoningItemReplay "none")`,
+          },
+        ];
+  return { plan: { requestEncryptedReasoning: encrypted && reasoningOn, encryptedReasoning: encrypted }, warnings };
 }
 
 /** The turn candidates of one turn on this route, or every reason the route carries none. */
