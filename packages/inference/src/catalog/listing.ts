@@ -139,7 +139,8 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
       return { listed: false, reason: `${provider.label} needs the bundled Claude runtime, which this server does not have` };
     }
     const credential = await credentialFor(draft, provider, draft.secret.credentialId);
-    const warmed = await deps.listAgentSdk({ ownerId: draft.principal.userId, credential, provider });
+    // The daemon's listing is a joined warm: this caller's abort stops its wait, and ends the warm when no one else waits.
+    const warmed = await deps.listAgentSdk({ ownerId: draft.principal.userId, credential, provider }, draft.signal);
     return warmed.ok ? listingOf(warmed.value.map(agentSdkCatalogEntry), doorOf(provider)) : { listed: false, reason: warmed.reason };
   };
 

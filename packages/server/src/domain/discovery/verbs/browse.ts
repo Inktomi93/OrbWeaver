@@ -2,14 +2,14 @@
 // Content-only: no engagement or usage counts.
 // Owner scope derives via a characters join (character_summaries keeps no ownerId), never a caller-supplied owner.
 
-import type { BrowseSort } from "@orb/contracts/discovery";
+import type { BrowseCharacter, BrowseCharactersPage, BrowseCursor, BrowseSort, CharacterFacets, FacetCount } from "@orb/contracts/discovery";
 import { BROWSE_DEFAULT_LIMIT } from "@orb/contracts/discovery";
 import type { Db } from "@orb/db";
 import { assets, characterSummaries, characters } from "@orb/db";
 import type { UserId } from "@orb/kit/ids";
 import { and, asc, desc, eq, gt, isNotNull, lt, ne, or, sql } from "drizzle-orm";
-import type { BrowseCursor, BrowseFilter } from "../contract/params.ts";
-import type { BrowseCharacter, BrowseCharactersPage, CharacterFacets, FacetCount } from "../contract/results.ts";
+import type { BrowseFilter } from "../contract/params.ts";
+
 import type { DiscoveryContext, DiscoveryService } from "../contract/service.ts";
 import { ownedRealCharacters } from "../persistence/character-scope.ts";
 

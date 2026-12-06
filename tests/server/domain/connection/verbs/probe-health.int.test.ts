@@ -4,12 +4,11 @@
 // judges the key on every wire, so a Google key check carries the status a server answered and reads our own broken
 // request as no verdict, as the openai-compatible check does.
 import { createServer } from "node:net";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { makeGenerationCapability, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness, SECRET_BOX_TEST_KEY } from "@orb/testkit/node/composed";
-
-const HTTP_NOT_FOUND = 404;
 
 /** A loopback port nothing listens on: the real fetch against it fails with the transport's own refusal. */
 async function refusedPort(): Promise<number> {
@@ -44,8 +43,8 @@ test("a refused connection reads unreachable, with no HTTP status", async () => 
 });
 
 test("an engine that answers with a client error reads unreachable, carrying the status it answered", async () => {
-  await using root = await createServerHarness({ providerFetch: () => Promise.resolve(new Response("{}", { status: HTTP_NOT_FOUND })) });
-  expect(await probeAt(root, "http://127.0.0.1:9999/v1")).toMatchObject({ status: "unreachable", httpStatus: HTTP_NOT_FOUND });
+  await using root = await createServerHarness({ providerFetch: () => Promise.resolve(new Response("{}", { status: HTTP_STATUS.notFound })) });
+  expect(await probeAt(root, "http://127.0.0.1:9999/v1")).toMatchObject({ status: "unreachable", httpStatus: HTTP_STATUS.notFound });
 });
 
 test("a failure of our own request reads unchecked, never unreachable", async () => {
@@ -77,9 +76,9 @@ async function probeGoogle(answer: typeof fetch): ReturnType<ServerTestHarness["
 }
 
 test("a Google key check answered with a client error reads unreachable, carrying the status it answered", async () => {
-  expect(await probeGoogle(() => Promise.resolve(Response.json({}, { status: HTTP_NOT_FOUND })))).toMatchObject({
+  expect(await probeGoogle(() => Promise.resolve(Response.json({}, { status: HTTP_STATUS.notFound })))).toMatchObject({
     status: "unreachable",
-    httpStatus: HTTP_NOT_FOUND,
+    httpStatus: HTTP_STATUS.notFound,
   });
 });
 

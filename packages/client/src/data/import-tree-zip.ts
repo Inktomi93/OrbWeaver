@@ -14,11 +14,11 @@ import {
   TREE_DRY_RUN_VALUE,
 } from "@orb/contracts/import";
 import { PORTABILITY_ROUTES } from "@orb/contracts/portability";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { WorkloadId } from "@orb/kit/ids";
 import { HttpError, readJsonBody, throwHttpError } from "./http-error.ts";
 
 const ZIP_MIME = "application/zip";
-const NO_CONTENT = 204;
 
 /** A zip the profile door refused, with the reason the client chooses its words by. */
 export class ProfileZipRefusedError extends HttpError {
@@ -53,7 +53,7 @@ export async function importTreeZip(
     headers: { [CSRF_HEADER]: "1", "Content-Type": ZIP_MIME },
     ...(signal === undefined ? {} : { signal }),
   });
-  if (response.status === NO_CONTENT) {
+  if (response.status === HTTP_STATUS.noContent) {
     return { kind: "backup" };
   }
   if (!response.ok) {

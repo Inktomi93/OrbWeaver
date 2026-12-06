@@ -37,6 +37,7 @@
 
 import type { ImportPreview, PersonaCollision, PersonaCollisionChoice, PersonaCollisionChoices } from "@orb/contracts/import";
 import { DEFAULT_PERSONA_COLLISION_CHOICE, mergeImportPreviews, personaCollisionChoiceFor } from "@orb/contracts/import";
+import { HTTP_STATUS, HTTP_STATUS_CLASS } from "@orb/kit/http-status";
 import type { WorkloadId } from "@orb/kit/ids";
 import { useEffect, useRef, useState } from "react";
 import type { ProfileZipOutcome, TreeImportCaps, TreeImportPlan } from "#data";
@@ -74,9 +75,6 @@ interface BatchProgress {
 const NO_PROGRESS: WorkloadProgressView = { pct: null, label: null };
 const NO_PREVIEW = { status: "off" } as const;
 const UNREADABLE_PREVIEW = "The server returned no preview.";
-const HTTP_CONFLICT = 409;
-const HTTP_TOO_LARGE = 413;
-const HTTP_SERVER_ERROR = 500;
 /** A cancelled dry run holds the account's import slot until it settles, so the next upload is refused for a
  *  moment. The dry run waits that out instead of failing. */
 const CONFLICT_RETRY_MS = 1000;
@@ -87,13 +85,13 @@ function previewFailureMessage(error: unknown): string {
   if (!(error instanceof HttpError)) {
     return IMPORT_PREVIEW_FAILURE.unreachable;
   }
-  if (error.status === HTTP_CONFLICT) {
+  if (error.status === HTTP_STATUS.conflict) {
     return IMPORT_PREVIEW_FAILURE.busy;
   }
-  if (error.status === HTTP_TOO_LARGE) {
+  if (error.status === HTTP_STATUS.contentTooLarge) {
     return IMPORT_PREVIEW_FAILURE.tooLarge;
   }
-  return error.status >= HTTP_SERVER_ERROR ? IMPORT_PREVIEW_FAILURE.serverFailed : IMPORT_PREVIEW_FAILURE.refused;
+  return error.status >= HTTP_STATUS_CLASS.serverError ? IMPORT_PREVIEW_FAILURE.serverFailed : IMPORT_PREVIEW_FAILURE.refused;
 }
 
 /** The staged pick's dry run. A pick with no preview sits at `off`; a failed preview leaves the import available; a refused
@@ -383,7 +381,7 @@ export function useLibraryImport(): LibraryImport {
         setPreview(run, { status: "reading", workloadId, progress: NO_PROGRESS, batch: position });
       })
       .catch((error: unknown) => {
-        if (error instanceof HttpError && error.status === HTTP_CONFLICT && attempt < CONFLICT_RETRY_LIMIT && previewRun.current === run) {
+        if (error instanceof HttpError && error.status === HTTP_STATUS.conflict && attempt < CONFLICT_RETRY_LIMIT && previewRun.current === run) {
           conflictTimer.current = setTimeout(() => {
             conflictTimer.current = null;
             if (previewRun.current === run) {

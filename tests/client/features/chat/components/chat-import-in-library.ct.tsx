@@ -9,6 +9,7 @@ import { chatImportResultSchema, clipImportText, IMPORT_PREVIEW_TEXT_MAX } from 
 import type { PortableFile } from "@orb/contracts/portability";
 import { PORTABILITY_ROUTES } from "@orb/contracts/portability";
 import { UPLOAD_FILE_FIELD } from "@orb/contracts/uploads";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { ShellAmbientStory } from "@orb/testkit/browser";
 import { seedShellState } from "@orb/testkit/browser/spec";
 import { noticeToast, routeAuthConfig, routeToServer, routeTrpc, SECTION_PROCEDURES, SHELL_MOUNT_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
@@ -28,7 +29,6 @@ const ROOT_OPTIONS = {
 const FILE_INPUT = 'input[type="file"]';
 const REFUSED_FILE = "broken.jsonl";
 const ROOM_TITLE = "Harbor watch";
-const HTTP_OK = 200;
 
 test.use({ viewport: { width: 1440, height: 1000 } });
 
@@ -108,7 +108,7 @@ test("a held room renamed since it was imported is named by its new title when t
   const form = new FormData();
   form.append(UPLOAD_FILE_FIELD, new File([Buffer.from(file.bytes)], file.filename));
   const response = await root.http.request(PORTABILITY_ROUTES.importChat, { method: "POST", headers: { [CSRF_HEADER]: "1" }, body: form });
-  expect(response.status).toBe(HTTP_OK);
+  expect(response.status).toBe(HTTP_STATUS.ok);
   expect(chatImportResultSchema.parse(await response.json()).imported).toMatchObject([{ created: true, title: ROOM_TITLE }]);
   const landed = (await root.services.chat.listChats({ principal })).items.find((item) => item.id !== chatId);
   if (landed === undefined) {

@@ -4,8 +4,6 @@
 
 import type { PersonaId } from "@orb/kit/ids";
 
-export type { DisconnectResult, RemovePersonaResult } from "@orb/contracts/persona";
-
 /** The owner's seed pointers after a delete's re-point. `defaultMoved` is true when the deleted persona was
  *  the default, so `remove` can tell the client where the default went. */
 export interface PersonaSeedRepoint {

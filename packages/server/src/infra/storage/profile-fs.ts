@@ -6,7 +6,7 @@ import { lstat, readdir, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 import type { ImportDirectory, ImportFsPort } from "@orb/contracts/import";
 import { DomainOperationError } from "@orb/kit/errors";
-import { isAbsentPath } from "#primitives/errno";
+import { isAbsentPath } from "@orb/kit/guards";
 import type { StagedFile, StagedManifest } from "./staged-manifest.ts";
 import { openLeaf, readVerified } from "./staged-manifest.ts";
 

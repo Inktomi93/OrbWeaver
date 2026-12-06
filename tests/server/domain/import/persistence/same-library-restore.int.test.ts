@@ -33,6 +33,7 @@ import {
   worldBooks,
   worldEntries,
 } from "@orb/db";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { CharacterHandle, CharacterId } from "@orb/kit/ids";
 import { castId, ID_PREFIX } from "@orb/kit/ids";
 import { createSeededIds, finiteReplies, makePromptConfig } from "@orb/testkit/iso";
@@ -69,7 +70,6 @@ const PLAIN_CHARACTERS = [
   { handle: "toll-clerk", name: "Toll Clerk", description: "Counts the tolls." },
 ] as const;
 const AUTHORED_CHARACTERS = 1 + PLAIN_CHARACTERS.length;
-const HTTP_OK = 200;
 
 const COUNTED_TABLES = [
   "characters",
@@ -338,7 +338,7 @@ test("an imported card restored onto its own library matches by its stored key a
     input: createCharacterSchema.parse({ handle: WARDEN, name: "Warden", description: WARDEN_DESCRIPTION }),
   });
   const card = await source.http.request(exportCharacterPath(made.id));
-  expect(card.status).toBe(HTTP_OK);
+  expect(card.status).toBe(HTTP_STATUS.ok);
   await using root = await signedInBox();
   expect(await restoreCard(root, "warden.png", new Uint8Array(await card.arrayBuffer()))).toEqual({ ok: true, created: true });
   const before = await rowCounts(root);

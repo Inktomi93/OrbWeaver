@@ -18,7 +18,7 @@ import type { CharacterId } from "@orb/kit/ids";
 import type { RowMacroNameContext } from "@orb/kit/macro";
 import { resolveRowMacros } from "@orb/kit/macro";
 import { CHAT_OP_CODES, ChatOperationError } from "#src/domain/chat/contract/errors.ts";
-import type { BlockSpan, MsgRow } from "#src/domain/chat/memory/types.ts";
+import type { BlockSpan, MsgRow } from "#src/domain/chat/contract/memory.ts";
 
 const USER_LABEL = "User";
 const NARRATOR_LABEL = "Narrator";

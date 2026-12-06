@@ -30,6 +30,7 @@ import type { AwaitableBatchStmt } from "@orb/db/query";
 import type { DatabaseHandle } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
 import { DomainForbiddenError } from "@orb/kit/errors";
+import { isPlainObject } from "@orb/kit/guards";
 import type { CharacterId, ChatId, DocumentId, UserId } from "@orb/kit/ids";
 import { PARTICIPANT_ROLES } from "@orb/kit/message-author";
 import type { SQL, SQLWrapper } from "drizzle-orm";
@@ -254,7 +255,7 @@ function chatScopeDocuments(db: Db, chatId: ChatId): DocumentScopeQuery {
 export async function resolveChatHiddenDocumentIds(db: Db, chatId: ChatId): Promise<DocumentId[]> {
   const rows = await db.select({ metadata: chats.metadata }).from(chats).where(eq(chats.id, chatId)).limit(LIMIT_ONE);
   const raw: unknown = rows[0]?.metadata;
-  const blob = raw !== null && typeof raw === "object" ? (raw as Record<string, unknown>)["databankVisibility"] : undefined;
+  const blob = isPlainObject(raw) ? raw["databankVisibility"] : undefined;
   const parsed = storedVisibilitySchema.safeParse(blob);
   return parsed.success ? (parsed.data.hidden as DocumentId[]) : [];
 }

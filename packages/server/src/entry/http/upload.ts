@@ -22,6 +22,7 @@ import type { ImportTagPort } from "@orb/contracts/tag";
 import { ASSET_UPLOAD_MAX_BYTES, DATABANK_UPLOAD_MAX_BYTES, DATABANK_UPLOAD_ROUTE, IMPORT_MAX_TOTAL_BYTES, UPLOAD_FILE_FIELD } from "@orb/contracts/uploads";
 import type { ImportWorldInfoPort } from "@orb/contracts/world-info";
 import { DomainOperationError } from "@orb/kit/errors";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { getHTTPStatusCodeFromError } from "@trpc/server/http";
 import type { Hono, MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -40,12 +41,6 @@ import type { PrincipalEnv } from "./contract/request-env.ts";
 
 /** The assets slice this registrar consumes, derived from the service rather than restated. */
 export type UploadAssetsPort = Pick<AssetsService, "store">;
-
-const UNAUTHORIZED = 401;
-const FORBIDDEN = 403;
-const BAD_REQUEST = 400;
-const PAYLOAD_TOO_LARGE = 413;
-const UNSUPPORTED_MEDIA_TYPE = 415;
 const FALLBACK_MIME = "application/octet-stream";
 const ASSET_UPLOAD_ROUTE = "/api/assets/upload";
 const CARD_IMPORT_REFUSED_EVENT = "import.card.refused";
@@ -114,10 +109,10 @@ async function fileBytes(file: File): Promise<Uint8Array> {
 const authCsrfGuard: MiddlewareHandler<PrincipalEnv> = async (c, next): ReturnType<MiddlewareHandler> => {
   const principal = c.get("principal");
   if (principal === null) {
-    return c.body(null, UNAUTHORIZED);
+    return c.body(null, HTTP_STATUS.unauthorized);
   }
   if (!hasCsrfHeader(c.req.raw.headers)) {
-    return c.body(null, FORBIDDEN);
+    return c.body(null, HTTP_STATUS.forbidden);
   }
   await next();
 };
@@ -125,7 +120,7 @@ const authCsrfGuard: MiddlewareHandler<PrincipalEnv> = async (c, next): ReturnTy
 /** A `hono/body-limit` belt that returns a 413 (rather than throwing an HTTPException, which the app's
  *  observability onError would flatten to a 500). */
 function bodyCap(maxBytes: number): ReturnType<typeof bodyLimit> {
-  return bodyLimit({ maxSize: maxBytes, onError: (c) => c.body(null, PAYLOAD_TOO_LARGE) });
+  return bodyLimit({ maxSize: maxBytes, onError: (c) => c.body(null, HTTP_STATUS.contentTooLarge) });
 }
 
 /** The reason sent for an upload over the effective size cap. */
@@ -133,14 +128,14 @@ const TOO_LARGE_REASON = "it is over the upload size limit";
 
 /** The typed answer for a store refusal the person can act on; rethrows any other fault. */
 function uploadRefusal(
-  c: { readonly json: (body: AssetUploadRefusal, status: typeof UNSUPPORTED_MEDIA_TYPE | typeof PAYLOAD_TOO_LARGE) => Response },
+  c: { readonly json: (body: AssetUploadRefusal, status: typeof HTTP_STATUS.unsupportedMediaType | typeof HTTP_STATUS.contentTooLarge) => Response },
   err: unknown,
 ): Response {
   if (err instanceof AssetContentRejectedError) {
-    return c.json({ error: err.reason, reason: err.refusal }, UNSUPPORTED_MEDIA_TYPE);
+    return c.json({ error: err.reason, reason: err.refusal }, HTTP_STATUS.unsupportedMediaType);
   }
   if (err instanceof DomainOperationError && err.code === ASSET_UPLOAD_REFUSAL_CODES.tooLarge) {
-    return c.json({ error: TOO_LARGE_REASON, reason: ASSET_UPLOAD_REFUSAL_CODES.tooLarge }, PAYLOAD_TOO_LARGE);
+    return c.json({ error: TOO_LARGE_REASON, reason: ASSET_UPLOAD_REFUSAL_CODES.tooLarge }, HTTP_STATUS.contentTooLarge);
   }
   throw err;
 }
@@ -164,20 +159,20 @@ export function registerUpload(app: Hono<PrincipalEnv>, deps: UploadDeps): void 
   app.post(ASSET_UPLOAD_ROUTE, authCsrfGuard, bodyCap(ASSET_UPLOAD_MAX_BYTES), async (c) => {
     const principal = c.get("principal");
     if (principal === null) {
-      return c.body(null, UNAUTHORIZED);
+      return c.body(null, HTTP_STATUS.unauthorized);
     }
     const form = await c.req.formData();
     const file = form.get(UPLOAD_FILE_FIELD);
     if (!(file instanceof File)) {
-      return c.json({ error: `missing "${UPLOAD_FILE_FIELD}" upload` }, BAD_REQUEST);
+      return c.json({ error: `missing "${UPLOAD_FILE_FIELD}" upload` }, HTTP_STATUS.badRequest);
     }
     const kind = assetKindSchema.safeParse(form.get(KIND_FIELD));
     if (!kind.success) {
-      return c.json({ error: `invalid "${KIND_FIELD}" — expected an AssetKind` }, BAD_REQUEST);
+      return c.json({ error: `invalid "${KIND_FIELD}" — expected an AssetKind` }, HTTP_STATUS.badRequest);
     }
     // A kind with no client door here enters only through its own door, never around it.
     if (!ASSET_UPLOAD_KINDS.some((served) => served === kind.data)) {
-      return c.json({ error: `this route does not store a ${kind.data} asset` }, BAD_REQUEST);
+      return c.json({ error: `this route does not store a ${kind.data} asset` }, HTTP_STATUS.badRequest);
     }
     const mime = file.type.length > 0 ? file.type : FALLBACK_MIME;
     // An image upload obeys the TIGHTER of the route cap and the admin-tunable maxImageBytes; a non-image
@@ -207,29 +202,29 @@ export function registerUpload(app: Hono<PrincipalEnv>, deps: UploadDeps): void 
   app.post(DATABANK_UPLOAD_ROUTE, authCsrfGuard, bodyCap(DATABANK_UPLOAD_MAX_BYTES), async (c) => {
     const principal = c.get("principal");
     if (principal === null) {
-      return c.body(null, UNAUTHORIZED);
+      return c.body(null, HTTP_STATUS.unauthorized);
     }
     const form = await c.req.formData();
     const file = form.get(UPLOAD_FILE_FIELD);
     if (!(file instanceof File)) {
-      return c.json({ error: `missing "${UPLOAD_FILE_FIELD}" upload` }, BAD_REQUEST);
+      return c.json({ error: `missing "${UPLOAD_FILE_FIELD}" upload` }, HTTP_STATUS.badRequest);
     }
     // The static bodyCap belt is the route ceiling; the admin override may only TIGHTEN below it, enforced
     // per-request against the effective cap (a File carries its byte size, so no full read is needed to reject).
     if (file.size > deps.maxDatabankBytes()) {
-      return c.body(null, PAYLOAD_TOO_LARGE);
+      return c.body(null, HTTP_STATUS.contentTooLarge);
     }
     const mime = docUploadMime(file.type, file.name);
     if (mime === undefined) {
       const refusal: DocumentUploadRefusal = { error: "that document type is not accepted", reason: EXTRACTION_OP_CODES.unsupportedType };
-      return c.json(refusal, UNSUPPORTED_MEDIA_TYPE);
+      return c.json(refusal, HTTP_STATUS.unsupportedMediaType);
     }
     const nameField = form.get(NAME_FIELD);
     const name = documentUploadName(nameField, file.name);
     const destinationField = form.get(DOCUMENT_DESTINATION_FORM_FIELD);
     const destination = destinationFormSchema.optional().safeParse(destinationField ?? undefined);
     if (!destination.success) {
-      return c.json({ error: "invalid document destination" }, BAD_REQUEST);
+      return c.json({ error: "invalid document destination" }, HTTP_STATUS.badRequest);
     }
     // owned by documentUploadRefusal: it answers asset refusals and classified domain errors as 4xx and rethrows unclassified errors to the app's onError. Ends if documentUploadRefusal stops rethrowing.
     try {
@@ -253,12 +248,12 @@ export function registerUpload(app: Hono<PrincipalEnv>, deps: UploadDeps): void 
   app.post(PORTABILITY_ROUTES.restoreCardLorebook, authCsrfGuard, bodyCap(IMPORT_MAX_TOTAL_BYTES), async (c) => {
     const principal = c.get("principal");
     if (principal === null) {
-      return c.body(null, UNAUTHORIZED);
+      return c.body(null, HTTP_STATUS.unauthorized);
     }
     const form = await c.req.formData();
     const file = form.get(UPLOAD_FILE_FIELD);
     if (!(file instanceof File)) {
-      return c.json(cardLorebookRestoreResultSchema.parse({ ok: false, error: `missing "${UPLOAD_FILE_FIELD}" card upload` }), BAD_REQUEST);
+      return c.json(cardLorebookRestoreResultSchema.parse({ ok: false, error: `missing "${UPLOAD_FILE_FIELD}" card upload` }), HTTP_STATUS.badRequest);
     }
     const outcome = cardLorebookRestoreResultSchema.parse(
       await runCardLorebookRestore({
@@ -271,13 +266,13 @@ export function registerUpload(app: Hono<PrincipalEnv>, deps: UploadDeps): void 
         file: { bytes: await fileBytes(file), filename: file.name },
       }),
     );
-    return outcome.ok ? c.json(outcome) : c.json(outcome, BAD_REQUEST);
+    return outcome.ok ? c.json(outcome) : c.json(outcome, HTTP_STATUS.badRequest);
   });
 
   app.post(PORTABILITY_ROUTES.importCards, authCsrfGuard, bodyCap(IMPORT_MAX_TOTAL_BYTES), async (c) => {
     const principal = c.get("principal");
     if (principal === null) {
-      return c.body(null, UNAUTHORIZED);
+      return c.body(null, HTTP_STATUS.unauthorized);
     }
     const form = await c.req.formData();
     const files: ImportFile[] = await Promise.all(
@@ -287,7 +282,7 @@ export function registerUpload(app: Hono<PrincipalEnv>, deps: UploadDeps): void 
         .map(async (file) => ({ bytes: await fileBytes(file), filename: file.name })),
     );
     if (files.length === 0) {
-      return c.json({ error: `no "${UPLOAD_FILE_FIELD}" card uploads` }, BAD_REQUEST);
+      return c.json({ error: `no "${UPLOAD_FILE_FIELD}" card uploads` }, HTTP_STATUS.badRequest);
     }
     const result: CardImportResult = await runProfileImport({
       principal,

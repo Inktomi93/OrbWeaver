@@ -7,7 +7,7 @@ import { randomBytes } from "node:crypto";
 import { constants } from "node:fs";
 import { mkdir, open, rename, rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
-import { isMissingFile } from "#primitives/errno";
+import { isMissingFile } from "@orb/kit/guards";
 
 // Owner-only read and write; group and world get nothing.
 const SECRET_FILE_MODE = 0o600;

@@ -56,7 +56,17 @@
 // nothing. A member only zod's own check touches is validation, not a product read. The exceptions are the calls whose
 // argument is data parse returns as its output (ZOD_OUTPUT_VALUES): that value fills the output slot like any hand-off.
 
-import type { CallExpression, Expression, Identifier, NewExpression, Node, ObjectLiteralExpression } from "@typescript/native/ast";
+import type {
+  AsExpression,
+  CallExpression,
+  Expression,
+  Identifier,
+  NewExpression,
+  Node,
+  ObjectLiteralExpression,
+  ParenthesizedExpression,
+  TypeAssertion,
+} from "@typescript/native/ast";
 import {
   isArrayLiteralExpression,
   isArrowFunction,
@@ -84,6 +94,7 @@ import {
   isReturnStatement,
   isSatisfiesExpression,
   isShorthandPropertyAssignment,
+  isSourceFile,
   isSpreadAssignment,
   isSpreadElement,
   isTypeAssertion,
@@ -94,6 +105,8 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Checker, Symbol as NativeSymbol, Signature, Type, TypeReference } from "@typescript/native/sync";
 import { IndexKind, TypeFlags } from "@typescript/native/sync";
+import type { CastSyntax, OpaquePort } from "../../floor/shared-facts/cast-stand-ins.ts";
+import { isStandIn, opaqueArm, platformGlobal as sharedPlatformGlobal } from "../../floor/shared-facts/cast-stand-ins.ts";
 import { MODEL_READS } from "../boundaries.ts";
 import { rowColumns } from "../drizzle-rows.ts";
 import {
@@ -116,13 +129,10 @@ import type { DeclKey } from "./decl-key.ts";
 import { declKeyParts } from "./decl-key.ts";
 import type { LibraryNames } from "./library-names.ts";
 import {
-  GLOBAL_OBJECT_NAMES,
   isGlobalScope,
   LIST_WRITES,
   libraryNames,
   PLATFORM,
-  REFLECT,
-  REFLECT_GET,
   WEAK_COLLECTIONS,
   ZOD_CALLBACKS,
   ZOD_PACKAGE,
@@ -397,21 +407,40 @@ export function* opaqueSlot(state: GraphState, type: Type): APIRequestGenerator<
   if (opaqueFlag(type)) {
     return true;
   }
+  const port = opaquePort(state);
   for (const arm of yield* constituents(type)) {
-    if (opaqueFlag(arm)) {
-      return true;
-    }
-    // a table typed by its index signature's value, as `Record<string, Copy>` is, names its entries' members
-    if (
-      !isPrimitive(arm) &&
-      (yield* state.world.checker.getPropertiesOfType.gen(arm)).length === 0 &&
-      (yield* arm.getCallSignatures.gen()).length === 0 &&
-      (yield* indexValueTypes(state, arm)).length === 0
-    ) {
+    if (opaqueFlag(arm) || (yield* opaqueArm(port, arm))) {
       return true;
     }
   }
   return false;
+}
+
+// What a native query generator yields; the API names it only inside its generator type.
+type NativeYield = APIRequestGenerator extends Generator<infer Y, unknown, unknown> ? Y : never;
+
+// The scanner's answers to the shared opaque ruling (`opaqueArm` in tooling/src/floor/shared-facts/cast-stand-ins.ts).
+function opaquePort(state: GraphState): OpaquePort<Type, NativeYield, unknown> {
+  const { checker } = state.world;
+  return {
+    flaggedOpaque: (type): boolean => OPAQUE_FLAGS.some((flag) => hasFlag(type.flags, flag)),
+    primitive: isPrimitive,
+    typeParameter: (type): boolean => type.isTypeParameter(),
+    intersection: (type): boolean => type.isIntersectionType(),
+    *shape(type): APIRequestGenerator<{ readonly members: number; readonly calls: number; readonly constructs: number }> {
+      return {
+        members: (yield* checker.getPropertiesOfType.gen(type)).length,
+        calls: (yield* type.getCallSignatures.gen()).length,
+        constructs: (yield* type.getConstructSignatures.gen()).length,
+      };
+    },
+    *indexValues(type): APIRequestGenerator<readonly Type[]> {
+      return (yield* checker.getIndexInfosOfType.gen(type)).map((info) => info.valueType);
+    },
+    *members(type): APIRequestGenerator<number> {
+      return (yield* state.membersOf(type)).length;
+    },
+  };
 }
 
 /** The sends a message door pairs later (message-doors.ts): value nodes handed straight to a door, and the types of
@@ -426,102 +455,38 @@ const NO_CHECK_SITES: ReadonlySet<number> = new Set();
 const NO_SITE_NODES: ReadonlyMap<number, Node> = new Map();
 const PROVIDER_SEND: Destination = { destination: "provider", receiver: null };
 const WIRE: Destination["destination"] = "wire";
-const THIS = "this";
 const UNFOLLOWED: Chase = { to: [], dropped: false, read: false, stopped: false, crossed: [] };
 
-// A value through its parentheses and assertions.
-function unasserted(node: Node): Node {
-  let at = node;
-  while (isParenthesizedExpression(at) || isAsExpression(at) || isTypeAssertion(at)) {
-    at = at.expression;
-  }
-  return at;
-}
+// The stand-in predicates' syntax tests over the native AST, which numbers `SyntaxKind` its own way.
+const NATIVE_CAST_SYNTAX: CastSyntax<Node> = {
+  thisKeyword: SyntaxKind.ThisKeyword,
+  unknownKeyword: SyntaxKind.UnknownKeyword,
+  isIdentifier,
+  isSourceFile,
+  isArrowFunction,
+  isFunctionExpression,
+  isReturnStatement,
+  isFunctionLikeDeclaration,
+  isFunctionTypeNode,
+  isCallExpression,
+  isPropertyAccessExpression,
+  isWrapper: (node): node is ParenthesizedExpression | AsExpression | TypeAssertion =>
+    isParenthesizedExpression(node) || isAsExpression(node) || isTypeAssertion(node),
+};
 
-// Whether a value is the platform's global object itself, `globalThis`, `window` or `self`, through parentheses and
-// assertions.
-function platformGlobal(node: Node, names: LibraryNames): boolean {
-  const at = unasserted(node);
-  return isIdentifier(at) && GLOBAL_OBJECT_NAMES.has(at.text) && names.declaredBy(at, PLATFORM);
-}
+// The platform's library declares this identifier, so a binding of ours under the same name is not it.
+const platformOf =
+  (names: LibraryNames) =>
+  (identifier: Node): boolean =>
+    names.declaredBy(identifier, PLATFORM);
+
+// Whether a value is the platform's global object itself, `globalThis`, `window` or `self`.
+const platformGlobal = (node: Node, names: LibraryNames): boolean => sharedPlatformGlobal(NATIVE_CAST_SYNTAX, node, platformOf(names));
 
 // The platform's global object as a variable's initializer, the one flow-site position the library-name pre-pass
 // collects it at.
 const boundGlobal = (node: Node, names: LibraryNames): boolean =>
   isVariableDeclaration(node.parent) && sameNode(node.parent.initializer, node) && platformGlobal(node, names);
-
-// Whether a value is the platform's own: its global object, or a member `Reflect.get` reads off it, through parentheses
-// and assertions.
-function platformSupplied(node: Node, names: LibraryNames): boolean {
-  const at = unasserted(node);
-  if (isIdentifier(at)) {
-    return platformGlobal(at, names);
-  }
-  if (!(isCallExpression(at) && isPropertyAccessExpression(at.expression))) {
-    return false;
-  }
-  const { expression: reflect, name } = at.expression;
-  const [target] = at.arguments;
-  return (
-    name.text === REFLECT_GET &&
-    isIdentifier(reflect) &&
-    reflect.text === REFLECT &&
-    names.declaredBy(reflect, PLATFORM) &&
-    target !== undefined &&
-    platformSupplied(target, names)
-  );
-}
-
-// Whether a value is `this` in a function that types it `unknown`: a caller outside the tree binds it, as unified binds
-// a remark plugin's processor. The nearest function that binds `this`, past arrows, declares it.
-function outsideThis(node: Node): boolean {
-  const at = unasserted(node);
-  if (at.kind !== SyntaxKind.ThisKeyword) {
-    return false;
-  }
-  return thisFromOutside(thisOwner(at.parent));
-}
-
-// The nearest function that binds `this` at or above a node, past arrows.
-function thisOwner(node: Node): Node {
-  let owner = node;
-  while (owner.kind !== SyntaxKind.SourceFile && !(isFunctionLikeDeclaration(owner) && !isArrowFunction(owner))) {
-    owner = owner.parent;
-  }
-  return owner;
-}
-
-// Whether a function types its `this` `unknown`.
-function thisFromOutside(owner: Node): boolean {
-  const [first] = isFunctionLikeDeclaration(owner) ? owner.parameters : [];
-  return first !== undefined && isIdentifier(first.name) && first.name.text === THIS && first.type?.kind === SyntaxKind.UnknownKeyword;
-}
-
-// Whether a value is an `unknown` parameter of a closure a function returns whose `this` an outside caller binds
-// (`outsideThis`): the library that calls the plugin calls the transformer it returns, as unified calls a remark plugin's
-// transformer with its tree. The parameter is `unknown` by its own annotation or the plugin's declared return type.
-function outsideTree(node: Node): boolean {
-  const at = unasserted(node);
-  if (!isIdentifier(at)) {
-    return false;
-  }
-  let closure: Node = at.parent;
-  while (
-    closure.kind !== SyntaxKind.SourceFile &&
-    !(isFunctionLikeDeclaration(closure) && closure.parameters.some(({ name }) => isIdentifier(name) && name.text === at.text))
-  ) {
-    closure = closure.parent;
-  }
-  if (!((isArrowFunction(closure) || isFunctionExpression(closure)) && isReturnStatement(closure.parent))) {
-    return false;
-  }
-  const factory = thisOwner(closure.parent);
-  const index = closure.parameters.findIndex(({ name }) => isIdentifier(name) && name.text === at.text);
-  const declared =
-    closure.parameters[index]?.type ??
-    (isFunctionLikeDeclaration(factory) && factory.type !== undefined && isFunctionTypeNode(factory.type) ? factory.type.parameters[index]?.type : undefined);
-  return declared?.kind === SyntaxKind.UnknownKeyword && thisFromOutside(factory);
-}
 
 // Whether a type is the platform's global object, `typeof globalThis`, alone or as an arm of `Window & typeof globalThis`.
 function* globalObjectType(type: Type): APIRequestGenerator<boolean> {
@@ -753,7 +718,7 @@ export class Flows {
     const names = libraryNames(state.world);
     const platform = assertions.flatMap((assertion, at) => {
       const type = asserted[at];
-      const supplied = platformSupplied(assertion.expression, names) || outsideThis(assertion.expression) || outsideTree(assertion.expression);
+      const supplied = isStandIn(NATIVE_CAST_SYNTAX, assertion.expression, platformOf(names));
       return type !== undefined && supplied ? [{ type, node: assertion.type, file: sites.file }] : [];
     });
     this.#standIns(platform);

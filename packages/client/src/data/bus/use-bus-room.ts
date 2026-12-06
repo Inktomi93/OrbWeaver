@@ -16,8 +16,8 @@
 import type { StreamChannel, StreamFrameFor, StreamRoomRef } from "@orb/contracts/stream";
 import { roomKey } from "@orb/contracts/stream";
 import { useEffect, useRef } from "react";
-import type { RoomSubscriber, SinceSeqSource } from "./room-registry.ts";
 import { roomRegistry } from "./room-registry.ts";
+import type { RoomSubscriber, SinceSeqSource } from "./room-registry-contract.ts";
 
 /** What a room's consumer wants, narrowed to that channel's own frame arm. */
 export interface BusRoomHandlers<C extends StreamChannel> {

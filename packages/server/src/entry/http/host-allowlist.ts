@@ -4,6 +4,7 @@
 
 import type { MisdirectedHostResponse } from "@orb/contracts/identity";
 import { ALLOWED_HOSTS_KEY } from "@orb/kit/allowed-hosts";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { MiddlewareHandler } from "hono";
 import { html } from "hono/html";
 import { settingInstruction } from "#foundation/env/record";
@@ -11,9 +12,6 @@ import type { AllowedHostsReader, HostNotAllowedNotice } from "#infra/auth";
 import { refusedHost } from "#infra/auth";
 import { peerIp } from "#infra/network";
 import { isApiPath } from "./spa.ts";
-
-// RFC 9110 §15.5.20: this server is not authoritative for the requested host. Distinct from every auth 403.
-const MISDIRECTED_REQUEST = 421;
 
 export interface HostAllowlistDeps {
   /** The configured names (`resolveAllowedHosts`) and the relay registry's (`allowedHostsReader`), read on every
@@ -69,9 +67,10 @@ export function hostAllowlist(deps: HostAllowlistDeps): MiddlewareHandler {
     if (isApiPath(c.req.path)) {
       return c.json(
         { error: `This server does not answer to ${host}. ${fixSentence(host, deps.inContainer)}`, host } satisfies MisdirectedHostResponse,
-        MISDIRECTED_REQUEST,
+        // RFC 9110 §15.5.20: this server is not authoritative for the requested host. Distinct from every auth 403.
+        HTTP_STATUS.misdirectedRequest,
       );
     }
-    return c.html(refusalPage(host, deps.inContainer), MISDIRECTED_REQUEST);
+    return c.html(refusalPage(host, deps.inContainer), HTTP_STATUS.misdirectedRequest);
   };
 }

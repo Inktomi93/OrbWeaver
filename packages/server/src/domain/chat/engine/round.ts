@@ -7,12 +7,12 @@
 // clean seq boundary. engine.runTurn already locks per turn — the driver just loops it. A mid-round `locked`
 // refusal (a concurrent human turn won the lock) yields the round — returns what committed so far.
 
-import type { GroupConfig } from "@orb/contracts/chat";
+import type { GroupConfig, TurnOutcome } from "@orb/contracts/chat";
 import { resolveProseText } from "@orb/contracts/prose";
 import type { CharacterId } from "@orb/kit/ids";
 import type { SpeakerCandidate } from "../contract/arbitration.ts";
 import { CHAT_OP_CODES, ChatOperationError } from "../contract/errors.ts";
-import type { TurnEngine, TurnOutcome, TurnPrep, TurnSpeakerShape } from "../contract/results.ts";
+import type { TurnEngine, TurnPrep, TurnSpeakerShape } from "../contract/results.ts";
 import { committedOutcome } from "./result.ts";
 
 /** Everything a `TurnPrep` carries except the per-speaker axis the driver fills in. */

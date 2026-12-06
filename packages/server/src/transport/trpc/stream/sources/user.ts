@@ -13,7 +13,7 @@
 
 import type { StreamDataFrame } from "@orb/contracts/stream";
 
-import type { RoomSourceDef } from "../room-source.ts";
+import type { RoomSourceDef } from "#src/transport/trpc/contract/room-source.ts";
 
 export const userRoomSource: RoomSourceDef<"user"> = {
   // LIVE-ONLY: no durable log, no cursor — the client's blanket gap-heal is this room's recovery. Overflow

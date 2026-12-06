@@ -5,13 +5,13 @@
 import { IncomingMessage } from "node:http";
 import { Http2ServerRequest } from "node:http2";
 import { getConnInfo } from "@hono/node-server/conninfo";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { parseIp } from "@orb/kit/ip";
 import type { Context, MiddlewareHandler } from "hono";
 import type { PhysicalPeerRead } from "./contract/ingress.ts";
 import { isInRanges, isPrivateOrLoopback } from "./ip-ranges.ts";
 
 const XFF_HEADER = "x-forwarded-for";
-const FORBIDDEN = 403;
 // ASSUMES(single-replica): keyed by the request's own Context object and read within that request, so there is no DB seam.
 const physicalPeers = new WeakMap<Context, ReturnType<PhysicalPeerRead>>();
 
@@ -143,7 +143,7 @@ function isIngressAllowed(ip: string | null, cidrs: readonly string[]): boolean 
 export function ipAllowlistMiddleware(cidrs: readonly string[], trustedProxies: readonly string[]): MiddlewareHandler {
   return async (c, next): ReturnType<MiddlewareHandler> => {
     if (!isIngressAllowed(clientIp(c, trustedProxies), cidrs)) {
-      return c.body(null, FORBIDDEN);
+      return c.body(null, HTTP_STATUS.forbidden);
     }
     await next();
   };

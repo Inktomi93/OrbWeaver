@@ -18,6 +18,7 @@
 // (after the ownership belt, never before); in the batch it is a counted `DistillStats.skipped`, which the
 // `distill-characters` workload reports as progress — an uncounted skip is how a silent sweep lies.
 
+import type { DistillStats } from "@orb/contracts/discovery";
 import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
 import { resolveProseText } from "@orb/contracts/prose";
 import type { ResponseFormat, RoleClients, StructuredOptions } from "@orb/contracts/role-clients";
@@ -33,7 +34,7 @@ import { z } from "zod";
 import { traceStructuredRetry } from "#foundation/observability";
 import { CardNotDistillableError, DiscoveryNotConfiguredError, DistillFailedError } from "../contract/errors.ts";
 import type { DistillCharactersOptions } from "../contract/params.ts";
-import type { CharacterDistillation, DistillStats } from "../contract/results.ts";
+import type { CharacterDistillation } from "../contract/results.ts";
 import type { DiscoveryContext, DiscoveryService, DistillCharactersDeps } from "../contract/service.ts";
 import { readCardDistillTargets } from "../persistence/card-reads.ts";
 

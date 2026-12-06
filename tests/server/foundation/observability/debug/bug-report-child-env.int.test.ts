@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { AUTH_MODE_KEY } from "@orb/contracts/identity";
 import { RESERVED_CLAUDE_ENV_KEYS } from "@orb/contracts/preset";
 import { ENV_NO_FILE_KEY } from "@orb/kit/env-file";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { SERVER_NODE_FLAGS } from "@orb/server/entry/node-flags";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -27,7 +28,6 @@ const LISTENING = "boot: listening";
 // A variable the server neither reads nor scrubs: it must arrive, so the absence of a reserved key is the scrub's doing.
 const INHERITED_CONTROL = "ORB_CHILD_ENV_CONTROL";
 const EXECUTABLE_MODE = 0o755;
-const OK = 200;
 const namesSchema = z.array(z.string());
 
 // The scripted git: each call appends the names of its environment to the record file and answers as an empty
@@ -93,7 +93,7 @@ test("the bug report's git child starts without one reserved agent SDK key, and 
     body: JSON.stringify({ note: "reserved key reach" }),
   });
   const reply = await reported.text();
-  expect(reported.status, reply).toBe(OK);
+  expect(reported.status, reply).toBe(HTTP_STATUS.ok);
 
   const calls = nonEmpty(
     (await readFile(recordFile, "utf8"))

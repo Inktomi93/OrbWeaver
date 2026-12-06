@@ -7,8 +7,8 @@ import { randomBytes } from "node:crypto";
 import { mkdir, open, readFile, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { isAssetHash } from "@orb/kit/assets";
+import { isAbsentPath } from "@orb/kit/guards";
 import type { UserId } from "@orb/kit/ids";
-import { isAbsentPath } from "#primitives/errno";
 import type { VariantCache, VariantKey } from "./contract.ts";
 
 const SHARD_A_END = 2;

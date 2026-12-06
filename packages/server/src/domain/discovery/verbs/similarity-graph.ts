@@ -4,10 +4,11 @@
 // search). Grouped by embedding-space model: an N-D cosine is only meaningful within one space, so degrees
 // accumulate per character across spaces.
 
+import type { SimilarityGraph, SimilarityGraphEdge } from "@orb/contracts/discovery";
 import type { Db } from "@orb/db";
 import type { CharacterId, UserId } from "@orb/kit/ids";
 import type { SimilarityGraphOptions } from "../contract/params.ts";
-import type { SimilarityGraph, SimilarityGraphEdge } from "../contract/results.ts";
+
 import type { DiscoveryContext, DiscoveryService } from "../contract/service.ts";
 import { readOwnedCardDisplay } from "../persistence/card-reads.ts";
 import { readOwnedCharacterVectors } from "../persistence/embed-store-reads.ts";

@@ -32,7 +32,7 @@
 // `reapTemporaryChats` sweeps the caller's expired temporary chats AND expired husks, scoped to chats the
 // caller hosts. Bulk delete rides the same FK cascade as `delete`.
 
-import type { ChatInjectionView, ClaimChatOp, LiveOnlyChatBusEvent, RoomClaim, UserMacroPicksView, VariablePicksView } from "@orb/contracts/chat";
+import type { ChatInjectionView, ClaimChatOp, LiveOnlyChatBusEvent, ReapResult, RoomClaim, UserMacroPicksView, VariablePicksView } from "@orb/contracts/chat";
 import { NEW_CHAT_INJECTION_PLACEMENT } from "@orb/contracts/chat";
 import type { UserMacroSpec, UserMacroValues } from "@orb/contracts/preset";
 import { userMacroValuesSchema } from "@orb/contracts/preset";
@@ -71,7 +71,7 @@ import type {
   StarChatParams,
   UpdateTitleParams,
 } from "../contract/params.ts";
-import type { ReapResult } from "../contract/results.ts";
+
 import type { ChatService } from "../contract/service.ts";
 import { requireHost, requireParticipant } from "../guard.ts";
 import {

@@ -4,8 +4,9 @@
 // `assets.ownerId`; a foreign/unknown seed yields an empty result.
 
 import type { ImageLens } from "@orb/contracts/embeddings";
+import type { SimilarArtHit } from "@orb/contracts/search";
 import type { SimilarArtParams } from "../contract/params.ts";
-import type { SimilarArtHit } from "../contract/results.ts";
+
 import type { SearchContext, SearchService } from "../contract/service.ts";
 import { nearestAvatarCharacters, readSeedAvatarVector } from "../persistence/image-nearest.ts";
 import { withActiveQuerySpace } from "../persistence/space.ts";

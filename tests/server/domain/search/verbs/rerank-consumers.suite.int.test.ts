@@ -4,6 +4,7 @@
 
 import { CHARACTER_LIST_MAX_LIMIT, createCharacterSchema } from "@orb/contracts/character";
 import { declaredCapabilitySchema, modelIdSchema, RERANK_MIN_WINDOW_TOKENS } from "@orb/contracts/inference";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { CharacterId, DocumentId } from "@orb/kit/ids";
 import { makePromptConfig, nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -84,7 +85,7 @@ type RerankCall = z.infer<typeof rerankBodySchema>;
 /** How the physical cross-encoder answers: score every document, name only the ones holding the fact, or fail. */
 const RERANK_REPLIES = ["score", "fact-only", "fail"] as const;
 type RerankReplyMode = (typeof RERANK_REPLIES)[number];
-const ENGINE_FAILURE_STATUS = 500;
+const ENGINE_FAILURE_STATUS = HTTP_STATUS.internalServerError;
 
 /** A document scores by whether the fact reached it, so a clamped closing scores nothing. */
 function rerankReply(body: string, calls: RerankCall[], mode: RerankReplyMode): Response {

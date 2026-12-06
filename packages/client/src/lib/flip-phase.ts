@@ -34,7 +34,7 @@ interface Observer {
 type ObserverConstructor = new (callback: (records: readonly Mutation[]) => void) => Observer;
 
 function isAnimated(node: unknown): node is Animated {
-  return typeof node === "object" && node !== null && typeof (node as Partial<Animated>).getAnimations === "function";
+  return typeof node === "object" && node !== null && "getAnimations" in node && typeof node.getAnimations === "function";
 }
 
 /** The FLIP animations under `root` whose keyframes are in `names`. */

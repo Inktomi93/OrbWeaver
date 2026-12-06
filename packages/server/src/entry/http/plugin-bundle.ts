@@ -12,13 +12,12 @@
 
 import { PLUGIN_BUNDLE_ROUTE } from "@orb/contracts/plugin";
 import { DomainNotFoundError } from "@orb/kit/errors";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import type { Hono } from "hono";
 import type { PluginService } from "#domain/plugin";
 import type { PrincipalEnv } from "./contract/request-env.ts";
 
-const NOT_FOUND = 404;
-const UNAUTHORIZED = 401;
 const OCTET_STREAM = "application/octet-stream";
 const NOSNIFF = "nosniff";
 const CACHE_CONTROL = "private, no-store";
@@ -35,18 +34,18 @@ export function registerPluginBundle(app: Hono<PrincipalEnv>, deps: PluginBundle
   app.get(`${PLUGIN_BUNDLE_ROUTE}/:pluginId`, async (c) => {
     const principal = c.get("principal");
     if (principal === null) {
-      return c.body(null, UNAUTHORIZED);
+      return c.body(null, HTTP_STATUS.unauthorized);
     }
     const pluginId = pluginIdSchema.safeParse(c.req.param("pluginId")).data;
     if (pluginId === undefined) {
-      return c.body(null, NOT_FOUND);
+      return c.body(null, HTTP_STATUS.notFound);
     }
     let shared: Awaited<ReturnType<PluginBundlePort["exportBundle"]>>;
     try {
       shared = await deps.exportBundle({ caller: principal, pluginId });
     } catch (err) {
       if (err instanceof DomainNotFoundError) {
-        return c.body(null, NOT_FOUND);
+        return c.body(null, HTTP_STATUS.notFound);
       }
       throw err;
     }

@@ -3,8 +3,8 @@
 // owner-belted; a foreign/unknown/unembedded seed resolves to an empty result, never another tenant's
 // neighbourhood. No rerank — the seed is a stored vector, not a query phrase to cross-encode against.
 
-import type { SimilarCharactersParams } from "@orb/contracts/search";
-import type { CharacterCardHit } from "../contract/results.ts";
+import type { CharacterCardHit, SimilarCharactersParams } from "@orb/contracts/search";
+
 import type { SearchContext, SearchService } from "../contract/service.ts";
 import { resolveCharacterDisplay } from "../persistence/display.ts";
 import { nearestCharacters, readSeedCharacterVector } from "../persistence/nearest.ts";

@@ -2,6 +2,7 @@ import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import process from "node:process";
 import type { PluginAuthorSupportFormat } from "./contract/index.ts";
+import { isMissingFile } from "./missing-file.ts";
 import { PLUGIN_AUTHOR_SUPPORT } from "./support.generated.ts";
 
 function code(value: string): string {
@@ -95,7 +96,7 @@ export async function pluginAuthorSupportGuideIsCurrent(path: string, format: Pl
   try {
     return (await readFile(path, "utf8")) === renderPluginAuthorSupport(format);
   } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+    if (isMissingFile(error)) {
       return false;
     }
     throw error;

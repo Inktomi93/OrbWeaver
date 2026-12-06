@@ -6,6 +6,7 @@ import process from "node:process";
 import type { BugReportDiagnostics, BugReportServerError } from "@orb/contracts/diagnostics";
 import { BUG_REPORT_SERVER_ERRORS_MAX, DIAGNOSTIC_GRAMMARS } from "@orb/contracts/diagnostics";
 import type { BoundedRing } from "@orb/kit/bounded-ring";
+import { isPlainObject } from "@orb/kit/guards";
 import { secretRedactionLiterals } from "@orb/kit/secret-redaction";
 import type { Env } from "#foundation/env/record";
 import { secretLiterals } from "./debug/bug-report.ts";
@@ -38,7 +39,7 @@ function messageSource(msg: unknown): string | null {
 
 function errField(record: Record<string, unknown>, key: string): unknown {
   const err = record["err"];
-  return typeof err === "object" && err !== null ? (err as Record<string, unknown>)[key] : undefined;
+  return isPlainObject(err) ? err[key] : undefined;
 }
 
 /** One ring line as a grammar-checked record. The pino `err` serializer carries the class as `type`; a few

@@ -1,5 +1,5 @@
 // The HTTP literals this package's own request builders and reply readers spell: the headers and media types, the
-// error-body cap, the stream terminator, the list path and the status a refusal of the request arrives as.
+// error-body cap, the stream terminator, and the list path.
 
 export const CONTENT_TYPE = "content-type";
 export const JSON_CONTENT_TYPE = "application/json";
@@ -13,4 +13,3 @@ export const SSE_DONE = "[DONE]";
 
 export const TRAILING_SLASH_RE = /\/$/u;
 export const MODELS_PATH = "/models";
-export const HTTP_BAD_REQUEST = 400;

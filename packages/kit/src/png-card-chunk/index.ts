@@ -392,7 +392,8 @@ interface InflateStream {
 type InflateStreamCtor = new (format: string) => InflateStream;
 
 const DECOMPRESSION_STREAM_GLOBAL = "DecompressionStream";
-const decompressionStream = (globalThis as Record<string, unknown>)[DECOMPRESSION_STREAM_GLOBAL] as InflateStreamCtor | undefined;
+// kit declares no DOM or node types, so the platform global is read by name; the platform supplies its shape.
+const decompressionStream = Reflect.get(globalThis, DECOMPRESSION_STREAM_GLOBAL) as InflateStreamCtor | undefined;
 
 /** Inflate a ZLIB stream (RFC 1950) to bytes; null when the stream is corrupt/truncated — a bad card
  *  is data, not a crash, matching this module's fail-soft read contract. */

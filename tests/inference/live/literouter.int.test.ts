@@ -6,6 +6,7 @@
 import { lookup } from "node:dns/promises";
 import type { ModelListing } from "@orb/contracts/inference";
 import { ProviderError } from "@orb/inference";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { expect, test } from "@orb/testkit/node";
 import { operatorKey, PROVIDER_KEY_NAMES_BY_PROVIDER, readMainEnv } from "@orb/tooling/floor/process/operator-keys";
 import { createRuntimeRoot, generationCapability, RUNTIME_KEY, wireConnection } from "../roles/runtime.fixtures.ts";
@@ -16,8 +17,6 @@ const KEY_NAMES = PROVIDER_KEY_NAMES_BY_PROVIDER.literouter;
 // checkout's env file, so this suite runs from a worktree whose own env file does not exist.
 const KEY = KEY_NAMES.map((name) => operatorKey(name, readMainEnv())).find((key) => key !== null) ?? null;
 const NO_KEY_REASON = `no LiteRouter key: ${KEY_NAMES.join(" and ")} are set in neither the environment nor the main checkout's env file`;
-const HTTP_UNAUTHORIZED = 401;
-const HTTP_FORBIDDEN = 403;
 // The cheapest chat model the live list carried, with tools and no reasoning.
 const MODEL = "ministral-3b-2512";
 const MAX_TOKENS = 16;
@@ -30,7 +29,7 @@ async function resolveHost(hostname: string): Promise<string[]> {
 /** Why the service's own answer makes this key unusable, or undefined when the failure is not a verdict on the key. */
 function keyUnusableReason(error: unknown): string | undefined {
   const status = error instanceof ProviderError ? error.apiErrorStatus : undefined;
-  return status === HTTP_UNAUTHORIZED || status === HTTP_FORBIDDEN ? `LiteRouter key unusable: the service answered ${status}` : undefined;
+  return status === HTTP_STATUS.unauthorized || status === HTTP_STATUS.forbidden ? `LiteRouter key unusable: the service answered ${status}` : undefined;
 }
 
 /** The same verdict from the list read, which reports a refused key as data. */
@@ -139,8 +138,6 @@ test(
     }),
 );
 
-const HTTP_BAD_REQUEST = 400;
-
 /** The error a chat turn against a LiteRouter host answering `status` ends with, through the production executor. */
 async function turnFailure(status: number): Promise<unknown> {
   await using root = await createRuntimeRoot({ providerFetch: () => Promise.resolve(Response.json({ error: { message: "refused" } }, { status })) });
@@ -168,5 +165,5 @@ async function turnFailure(status: number): Promise<unknown> {
 
 test.for([401, 403])("a %i from the service reads as a dead key, and a plain bad request does not", async (status) => {
   expect(keyUnusableReason(await turnFailure(status))).toBe(`LiteRouter key unusable: the service answered ${status}`);
-  expect(keyUnusableReason(await turnFailure(HTTP_BAD_REQUEST))).toBeUndefined();
+  expect(keyUnusableReason(await turnFailure(HTTP_STATUS.badRequest))).toBeUndefined();
 });

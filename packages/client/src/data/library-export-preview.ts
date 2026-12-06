@@ -3,15 +3,14 @@
 
 import type { PortableExportReport } from "@orb/contracts/portability";
 import { portableExportReportSchema } from "@orb/contracts/portability";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { throwHttpError } from "./http-error.ts";
-
-const CONFLICT = 409;
 
 /** The notes the library zip at `dryRunHref` would hold, or `null` while another export of the owner's library runs.
  *  Throws {@link HttpError} on any other refused read. */
 export async function fetchLibraryExportPreview(dryRunHref: string, signal: AbortSignal): Promise<PortableExportReport | null> {
   const response = await fetch(dryRunHref, { credentials: "same-origin", signal });
-  if (response.status === CONFLICT) {
+  if (response.status === HTTP_STATUS.conflict) {
     return null;
   }
   if (!response.ok) {

@@ -22,12 +22,19 @@ import type { CharacterId } from "@orb/kit/ids";
 import type { BlockKey } from "@orb/kit/recall";
 import { blockKeyStr, computeBridge, formatMemory, inLiveWindow, matchStrikes } from "@orb/kit/recall";
 import type { ChatContext } from "#src/domain/chat/contract/context.ts";
-import type { RecallMemoryArgs } from "#src/domain/chat/contract/memory.ts";
+import type {
+  DigestRow,
+  MemoryRecallResult,
+  MemoryScope,
+  RecallMemoryArgs,
+  TurnRetrievalWarningEpisode,
+  WitnessInterval,
+} from "#src/domain/chat/contract/memory.ts";
 import { resolveCfg } from "../constants.ts";
 import { spanWitnessed } from "../generate/substrate/witnessing.ts";
 import { loadDigestsForScope, loadSegmentSpans } from "../persistence/queries.ts";
 import { loadResolvedStrikes, resolveDigestSpans } from "../persistence/strikes.ts";
-import type { DigestRow, MemoryRecallResult, MemoryScope, TurnRetrievalWarningEpisode, WitnessInterval } from "../types.ts";
+
 import { buildRecallQuery } from "./query.ts";
 
 /** The per-block verdict ledger: every RAW pool member starts here and its entry is overwritten by whichever

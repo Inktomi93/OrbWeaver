@@ -6,6 +6,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { earlyHints } from "@hono/node-server/early-hints";
 import { serveStatic } from "@hono/node-server/serve-static";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { Context, Hono } from "hono";
 import { COMPRESSIBLE_CONTENT_TYPE_REGEX, compress } from "hono/compress";
 import { etag } from "hono/etag";
@@ -36,8 +37,6 @@ const PRECOMPRESSED_ENCODINGS = [
 ] as const;
 const RUNTIME_ENCODINGS = ["gzip", "deflate"] as const;
 const IDENTITY_ENCODING = "identity";
-const NOT_ACCEPTABLE = 406;
-const OK_STATUS = 200;
 
 function staticFile(distDir: string, path: string, navigation: boolean): string | null {
   let file = join(distDir, path);
@@ -150,7 +149,7 @@ export function registerSpa(app: Hono<PrincipalEnv>, deps: SpaDeps): void {
     const encoding = selectEncoding(original, file, c.req.method === "GET" && c.req.header("Range") === undefined);
     if (encoding === null) {
       c.header("Vary", "Accept-Encoding");
-      return c.body(null, NOT_ACCEPTABLE);
+      return c.body(null, HTTP_STATUS.notAcceptable);
     }
     // Normalize for node-server's literal-token sidecar matcher, then restore the request for outer observers.
     c.req.raw.headers.set("Accept-Encoding", encoding);
@@ -188,7 +187,7 @@ export function registerSpa(app: Hono<PrincipalEnv>, deps: SpaDeps): void {
   const revalidate = etag({ weak: true });
   app.use("*", async (c: Context<PrincipalEnv, string>, next) => {
     await next();
-    if (c.req.method === "GET" && c.res.status === OK_STATUS && c.res.headers.get("content-type")?.startsWith(HTML_MEDIA_TYPE) === true) {
+    if (c.req.method === "GET" && c.res.status === HTTP_STATUS.ok && c.res.headers.get("content-type")?.startsWith(HTML_MEDIA_TYPE) === true) {
       // Hono replaces the response on 304; restore the cache policy and negotiated representation key.
       const cacheControl = c.res.headers.get("cache-control");
       const vary = c.res.headers.get("vary");

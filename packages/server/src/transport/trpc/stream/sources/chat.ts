@@ -72,7 +72,7 @@ import type { ChatId, MessageId } from "@orb/kit/ids";
 import type { ChatService } from "#domain/chat";
 import { eventViewMessageId, isBelowHistoryFloor, scrubDeltaEventForMember, stripChatEventForMember, withViewPosition } from "#domain/chat";
 import type { LiveBuses } from "#src/transport/trpc/contract/live-buses.ts";
-import type { RoomSourceDef } from "../room-source.ts";
+import type { RoomSourceDef } from "#src/transport/trpc/contract/room-source.ts";
 
 /** What the member-gated `chatEventBounds` attach probe returns (derived off the service type — no new
  *  front-door export; the shape is `{ minSeq, maxSeq, historyFloorSeq, viewerIsHost, reasoningHostOnly }`). */

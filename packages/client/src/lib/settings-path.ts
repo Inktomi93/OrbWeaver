@@ -11,7 +11,8 @@ export function settingsValueAtPath(bag: unknown, path: string): unknown {
     if (typeof node !== "object" || node === null) {
       return;
     }
-    node = (node as Record<string, unknown>)[step];
+    // A path walks arrays by index as well as objects by key.
+    node = Reflect.get(node, step);
   }
   return node;
 }

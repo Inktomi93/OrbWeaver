@@ -4,15 +4,13 @@
 // unless its structured code names the key, the same rule a chat turn strikes by.
 // A declared path never carries the key off the row's origin, and a refusal's reason shows its decoded words, clean.
 import type { CredentialHealth } from "@orb/contracts/credentials";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerHarnessOptions, ServerTestHarness } from "@orb/testkit/node/composed";
 import { createRuntimeRoot, ESCAPED_HAZARD_WORDS, NANOGPT_FORBIDDEN_BODIES, RUNTIME_KEY } from "../../roles/runtime.fixtures.ts";
 
 const NANOGPT_KEY_CHECK_URL = "https://api.nano-gpt.com/api/personalized/v1/models";
-const HTTP_UNAUTHORIZED = 401;
-const HTTP_FORBIDDEN = 403;
-const HTTP_NOT_FOUND = 404;
 
 interface Seen {
   readonly url: string;
@@ -40,14 +38,14 @@ async function keyCheck(root: ServerTestHarness, providerId: string): Promise<Cr
 
 test("a NanoGPT key the personalized list refuses reads revoked, though the models list answers keyless", async () => {
   const seen: Seen[] = [];
-  await using root = await createRuntimeRoot({ providerFetch: host(seen, NANOGPT_KEY_CHECK_URL, HTTP_UNAUTHORIZED) });
+  await using root = await createRuntimeRoot({ providerFetch: host(seen, NANOGPT_KEY_CHECK_URL, HTTP_STATUS.unauthorized) });
   expect(await keyCheck(root, "nanogpt")).toMatchObject({ status: "revoked" });
   expect(seen).toContainEqual({ url: NANOGPT_KEY_CHECK_URL, authorization: `Bearer ${RUNTIME_KEY}` });
 });
 
 test("a NanoGPT key check whose route is gone reads unreachable with the 404, neither revoked nor healthy", async () => {
-  await using root = await createRuntimeRoot({ providerFetch: host([], NANOGPT_KEY_CHECK_URL, HTTP_NOT_FOUND) });
-  expect(await keyCheck(root, "nanogpt")).toMatchObject({ status: "unreachable", httpStatus: HTTP_NOT_FOUND });
+  await using root = await createRuntimeRoot({ providerFetch: host([], NANOGPT_KEY_CHECK_URL, HTTP_STATUS.notFound) });
+  expect(await keyCheck(root, "nanogpt")).toMatchObject({ status: "unreachable", httpStatus: HTTP_STATUS.notFound });
 });
 
 const FORBIDDEN_CHECKS = [
@@ -57,7 +55,7 @@ const FORBIDDEN_CHECKS = [
 ] as const;
 
 test.for(FORBIDDEN_CHECKS)("a $providerId key check answered 403 reads $status", async ({ providerId, url, status }) => {
-  await using root = await createRuntimeRoot({ providerFetch: host([], url, HTTP_FORBIDDEN) });
+  await using root = await createRuntimeRoot({ providerFetch: host([], url, HTTP_STATUS.forbidden) });
   expect(await keyCheck(root, providerId)).toMatchObject({ status });
 });
 
@@ -70,18 +68,20 @@ const CODED_FORBIDDEN_CHECKS = [
 ] as const;
 
 test.for(CODED_FORBIDDEN_CHECKS)("a NanoGPT key check answered 403 with $answer reads $status, as a chat turn judges it", async ({ body, status }) => {
-  await using root = await createRuntimeRoot({ providerFetch: host([], NANOGPT_KEY_CHECK_URL, HTTP_FORBIDDEN, body) });
-  expect(await keyCheck(root, "nanogpt")).toMatchObject({ status, ...(status === "unreachable" ? { httpStatus: HTTP_FORBIDDEN } : {}) });
+  await using root = await createRuntimeRoot({ providerFetch: host([], NANOGPT_KEY_CHECK_URL, HTTP_STATUS.forbidden, body) });
+  expect(await keyCheck(root, "nanogpt")).toMatchObject({ status, ...(status === "unreachable" ? { httpStatus: HTTP_STATUS.forbidden } : {}) });
 });
 
 test("a LiteRouter key check answered 401 reads revoked", async () => {
-  await using root = await createRuntimeRoot({ providerFetch: host([], "https://api.literouter.com/v1/models", HTTP_UNAUTHORIZED) });
+  await using root = await createRuntimeRoot({ providerFetch: host([], "https://api.literouter.com/v1/models", HTTP_STATUS.unauthorized) });
   expect(await keyCheck(root, "literouter")).toMatchObject({ status: "revoked" });
 });
 
 test("a key check's reason shows the refusal's decoded words with no markup, control character, bidi override or key", async () => {
   const refusal = (): Promise<Response> =>
-    Promise.resolve(new Response(`{"error":"${ESCAPED_HAZARD_WORDS.wire}"}`, { status: HTTP_UNAUTHORIZED, headers: { "content-type": "application/json" } }));
+    Promise.resolve(
+      new Response(`{"error":"${ESCAPED_HAZARD_WORDS.wire}"}`, { status: HTTP_STATUS.unauthorized, headers: { "content-type": "application/json" } }),
+    );
   await using root = await createRuntimeRoot({ providerFetch: refusal });
   const health = await keyCheck(root, "literouter");
   expect(health.status).toBe("revoked");

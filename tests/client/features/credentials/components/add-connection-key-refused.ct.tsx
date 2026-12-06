@@ -7,6 +7,7 @@
 // Each list is read by the composed root's real draft catalog door over a scripted provider transport.
 import type { ProviderId } from "@orb/contracts/inference";
 import { BUILTIN_PROVIDERS, providerDisplayLabel, providerIdSchema } from "@orb/contracts/inference";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { createShellAmbientReads, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import type { CorpusPlayback } from "@orb/testkit/iso";
@@ -42,8 +43,6 @@ const ADD = { name: ADD_CONNECTION_NAME, exact: true } as const;
 const KEY = "synthetic-refused-key";
 const TYPED_MODEL = "vendor/chat-model";
 const PUBLIC_ADDRESS = "93.184.215.14";
-const HTTP_UNAUTHORIZED = 401;
-const HTTP_SERVER_ERROR = 500;
 const REFUSAL_BODY = { error: { message: "Incorrect API key provided", type: "invalid_request_error", code: "invalid_api_key" } };
 const LIST_BODY = { object: "list", data: [{ id: TYPED_MODEL, object: "model" }] };
 const NANOGPT = providerIdSchema.parse("nanogpt");
@@ -101,9 +100,9 @@ async function typeKeyAndLeave(
 const REFUSING = [
   {
     providerId: providerIdSchema.parse("openai"),
-    transport: service({ status: HTTP_UNAUTHORIZED, body: REFUSAL_BODY }, { status: HTTP_UNAUTHORIZED, body: REFUSAL_BODY }),
+    transport: service({ status: HTTP_STATUS.unauthorized, body: REFUSAL_BODY }, { status: HTTP_STATUS.unauthorized, body: REFUSAL_BODY }),
   },
-  { providerId: NANOGPT, transport: service({ status: HTTP_UNAUTHORIZED, body: REFUSAL_BODY }, { status: 200, body: LIST_BODY }) },
+  { providerId: NANOGPT, transport: service({ status: HTTP_STATUS.unauthorized, body: REFUSAL_BODY }, { status: 200, body: LIST_BODY }) },
 ] as const;
 
 for (const { providerId, transport } of REFUSING) {
@@ -133,7 +132,7 @@ for (const { providerId, transport } of REFUSING) {
 }
 
 test("a NanoGPT key whose key check gets no verdict is named unchecked, stays valid, and still adds", async ({ corpus, mount, page }) => {
-  await using root = await rootOn(service({ status: HTTP_SERVER_ERROR, body: { error: "upstream down" } }, { status: 200, body: LIST_BODY }));
+  await using root = await rootOn(service({ status: HTTP_STATUS.internalServerError, body: { error: "upstream down" } }, { status: 200, body: LIST_BODY }));
   const caller = await root.internalCallerFor(root.ownerId);
   const connectionsBefore = (await caller.connection.list()).length;
   const { dialog, key, label } = await typeKeyAndLeave(root, NANOGPT, { corpus, mount, page });

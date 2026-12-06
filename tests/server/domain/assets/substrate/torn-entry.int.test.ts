@@ -8,6 +8,7 @@ import { ASSET_LIST_LIMIT_MAX, BLOB_ROUTE } from "@orb/contracts/assets";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import type { LogLevel } from "@orb/contracts/settings";
 import { DomainNotFoundError } from "@orb/kit/errors";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { FROZEN_AT_MS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { makePluginBundle, seedDistributedPlugin } from "@orb/testkit/node/composed";
@@ -15,7 +16,6 @@ import { z } from "zod";
 import type { GcBox, StoredRef } from "../gc-box.ts";
 import { openBox, store } from "../gc-box.ts";
 
-const NOT_FOUND = 404;
 const LOG_SCAN_LIMIT = 200;
 const WARN_LEVEL = "warn" satisfies LogLevel;
 const tornLogSchema = z.looseObject({ level: z.string(), err: z.looseObject({ code: z.string() }) });
@@ -40,7 +40,7 @@ test("a torn original on the blob route is the leak-free 404, and the fault is l
   const response = await box.root.http.request(`${BLOB_ROUTE}/${ref.hash}`);
   await response.arrayBuffer();
 
-  expect(response.status).toBe(NOT_FOUND);
+  expect(response.status).toBe(HTTP_STATUS.notFound);
   expect(tornLines(box)).toMatchObject([{ hash: ref.hash, err: { code: "ENOENT" } }]);
 });
 

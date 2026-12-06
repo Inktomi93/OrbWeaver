@@ -1,7 +1,7 @@
 // Pure ECharts option builder behind <Histogram> — split out (no React/echarts-for-react import) so
 // it's cheaply unit-testable. Chrome colors arrive as concrete resolved values, never var() literals.
 import { NO_VALUE } from "@orb/kit/strings";
-import type { OrbChartOption } from "../chart/echarts-setup.ts";
+import type { EChartsOption } from "echarts";
 import { AXIS_LABEL_OUTER_BOUNDS, chartTooltipChrome } from "../chart/merge-option.ts";
 import type { ChartColors } from "../chart/use-chart-theme.ts";
 
@@ -24,7 +24,7 @@ export function histogramValueLabel(bucket: HistogramBucket, countFormatter: (co
   return bucket.count === null ? NO_VALUE : countFormatter(bucket.count);
 }
 
-export function buildHistogramOption(buckets: readonly HistogramBucket[], colors: ChartColors, countFormatter: (count: number) => string): OrbChartOption {
+export function buildHistogramOption(buckets: readonly HistogramBucket[], colors: ChartColors, countFormatter: (count: number) => string): EChartsOption {
   return {
     grid: {
       left: colors.metrics.padding,

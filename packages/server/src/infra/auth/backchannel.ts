@@ -141,5 +141,3 @@ export function createBackchannelLogoutVerifier(readKeyset: JwksReader["jwksFor"
     },
   };
 }
-
-export type { BackchannelLogoutVerifier } from "./contract.ts";

@@ -11,7 +11,8 @@ import kitPackage from "./packages/kit/package.json" with { type: "json" };
 import serverPackage from "./packages/server/package.json" with { type: "json" };
 import uiPackage from "./packages/ui/package.json" with { type: "json" };
 import workbenchPackage from "./packages/workbench/package.json" with { type: "json" };
-import { INFERENCE_TIERS, inferenceAreas } from "./tooling/src/eslint/inference-tiers.ts";
+import { INFERENCE_TIERS } from "./tooling/src/eslint/inference-tiers.ts";
+import { GROUPING_DIRS } from "./tooling/src/eslint/module-shapes.ts";
 import { CONFIRMED_ACTION_MINT_HOMES } from "./tooling/src/eslint/ui-feature-policy.ts";
 import { exactPathPattern } from "./tooling/src/floor/paths/exact-path-pattern.ts";
 import { BROWSER_TEST_SUFFIXES, TEST_KIND_DEFINITIONS, TEST_KIND_SUFFIXES } from "./tooling/src/floor/testing/test-kinds.ts";
@@ -77,19 +78,6 @@ const MODULE_LOADER_RESOLVERS = {
   "^packages/server/src/infra/plugin-host/broker-preload\\.ts$":
     "takes only syncBuiltinESMExports, so the builtins' ESM views lose the calls the plugin broker's preload removes; it loads nothing",
 } as const satisfies Readonly<Record<string, string>>;
-// The inference areas in tier order (`tooling/src/eslint/inference-tiers.ts`), split by module shape for the subpath
-// rule and `tests/tooling/native-inference-area-classification.test.ts`.
-export const INFERENCE_AREAS = { grouping: inferenceAreas("grouping"), directory: inferenceAreas("directory") };
-const GROUPING_DIRS = {
-  server: ["entry", "transport", "domain", "infra", "foundation", "primitives"],
-  inference: INFERENCE_AREAS.grouping,
-  client: ["features"],
-  ui: ["*"],
-  db: [],
-  contracts: [],
-  kit: [],
-  workbench: [],
-};
 const KIT = "^packages/kit/src/";
 const CONTRACTS = "^packages/contracts/src/";
 const DB = "^packages/db/src/";
@@ -1050,6 +1038,10 @@ const SERVER_TEST_REACHES = {
   // The SillyTavern export leaves out what the zip writer would refuse, so its bounds suite needs the writer's own caps.
   "tests/server/domain/import/persistence/export-sillytavern-bounds.int.test.ts": {
     "infra/storage": "ZIP_WRITE_LIMITS: the entry count past which the zip writer refuses an archive",
+  },
+  // A space-moving write whose stored key no longer opens fails as the credentials domain's own decrypt refusal.
+  "tests/server/domain/connection/persistence/embed-space-fault.int.test.ts": {
+    "domain/credentials": "CREDENTIALS_OP_CODES: the code the decrypt refusal carries into the connection write",
   },
   // A staged upload's life ends at a boot, and the boot sweep removes the zip extractor's directories by their name.
   "tests/server/domain/import/persistence/import-staging-lifetime.int.test.ts": {

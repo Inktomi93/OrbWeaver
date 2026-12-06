@@ -3,10 +3,11 @@
 // SAME embed model, so a query never compares across embedding spaces. rerank is opt-in; a rejection
 // propagates rather than silently falling back.
 
+import type { SearchHit } from "@orb/contracts/search";
 import { applyRerank } from "@orb/kit/rerank";
 import { SEARCH_EMPTY_QUERY, SearchError } from "../contract/errors.ts";
 import type { KnnParams } from "../contract/params.ts";
-import type { SearchHit } from "../contract/results.ts";
+
 import type { SearchContext, SearchService } from "../contract/service.ts";
 import { nearestCharacters } from "../persistence/nearest.ts";
 import { withActiveQuerySpace } from "../persistence/space.ts";

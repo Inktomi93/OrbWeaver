@@ -17,7 +17,7 @@ const CAST_MESSAGE =
   "A cast cannot prove a confirm. Mint the ConfirmedAction with confirmedAction() in the file that renders the confirm (docs/law/client-architecture-state-and-gates.md §14).";
 
 function mintSymbol(program: ts.Program, checker: ts.TypeChecker): ts.Symbol | undefined {
-  const source = program.getSourceFiles().find(({ fileName }) => CONFIRMED_HOME.test(fileName));
+  const source = program.getSourceFiles().find(({ fileName }) => fileName.endsWith(CONFIRMED_HOME));
   return source === undefined ? undefined : checker.getSymbolAtLocation(source)?.exports?.get(ts.escapeLeadingUnderscores(MINT));
 }
 
@@ -38,7 +38,7 @@ export function confirmedActionMintRule(homes: Readonly<Record<string, string>>)
       if (confirmed === null || mint === undefined) {
         return {};
       }
-      const minting = Object.hasOwn(homes, filename) || CONFIRMED_HOME.test(`/${filename}`);
+      const minting = Object.hasOwn(homes, filename) || `/${filename}`.endsWith(CONFIRMED_HOME);
       const reported = new Set<number>();
       // An aliased import, a namespace member and a computed member all spell the name, so the name finds every read.
       const read = (node: TSESTree.Identifier | TSESTree.Literal): void => {

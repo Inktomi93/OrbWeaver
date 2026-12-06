@@ -8,6 +8,7 @@ import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
 import { ST_EXPORT_DRY_RUN_QUERY } from "@orb/contracts/import";
 import { PORTABILITY_ROUTES, PORTABLE_EXPORT_REPORT_FILE, portableExportReportSchema } from "@orb/contracts/portability";
 import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/contracts/settings";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { SettingsCompositionStory } from "@orb/testkit/browser";
 import { routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -23,7 +24,6 @@ import {
 } from "#client/features/workloads/lib/workloads-names.ts";
 
 const STORY = "tests/support/browser/ct-settings-composition-stories/SettingsCompositionStory";
-const SERVER_ERROR = 500;
 const DRY_RUN = `${PORTABILITY_ROUTES.exportLibrary}?${ST_EXPORT_DRY_RUN_QUERY}=1`;
 // The export door serves the signed-in owner; single-user mode signs every request in as the owner.
 const ROOT_OPTIONS = {
@@ -42,7 +42,7 @@ async function routeExport(page: Page, root: ServerTestHarness, refuse = 0): Pro
       const url = new URL(route.request().url());
       asked.push(`${url.pathname}${url.search}`);
       if (asked.length <= refuse) {
-        await route.fulfill({ status: SERVER_ERROR, body: '{"error":"the library could not be read"}' });
+        await route.fulfill({ status: HTTP_STATUS.internalServerError, body: '{"error":"the library could not be read"}' });
         return;
       }
       const response = await root.http.request(`${url.pathname}${url.search}`);

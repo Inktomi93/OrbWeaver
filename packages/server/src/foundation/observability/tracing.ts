@@ -19,8 +19,6 @@ import type { Logger } from "./contract/logging.ts";
 import type { DetachedSupervision, RequestTrace, SerializedSpan, SerializedSpanEvent, SpanAttrs, TraceRing } from "./contract/tracing.ts";
 import { getLog } from "./logger.ts";
 
-export type { DetachedSupervision, SpanAttrs, TraceRing } from "./contract/tracing.ts";
-
 const TRACER_NAME = "orbweaver";
 // The attribute the root span stamps + child spans copy down so the ring buckets a whole tree together.
 const REQUEST_ID_ATTR = "orb.requestId";

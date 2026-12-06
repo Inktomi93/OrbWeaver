@@ -7,10 +7,11 @@
 // returns immediately with what became of that enqueue (`queued`, or `not-queued` when the queue refused it —
 // the canon still lands, un-indexed until a reindex; `substrate/queue-ingest`).
 
+import type { UploadResult } from "@orb/contracts/databank";
 import type { UserId } from "@orb/kit/ids";
 import { sha256Hex } from "#primitives/content-hash";
 import type { UploadDocumentParams } from "../contract/params.ts";
-import type { UploadResult } from "../contract/results.ts";
+
 import type { DatabankContext, DatabankService } from "../contract/service.ts";
 import { findByImportHash, requireOwnedMeta, toDocumentView } from "../persistence/queries.ts";
 import { attachIngestDestination, insertIngestDocument, requireIngestDestination } from "../persistence/scope.ts";

@@ -17,6 +17,7 @@ import {
   pluginFrameMintResponseSchema,
   pluginManifestSchema,
 } from "@orb/contracts/plugin";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -35,9 +36,6 @@ const ASSET_PATH = `${PLUGIN_UI_ASSETS_DIR}ledger.png`;
 // The asset route's grammar admits rasters only, so this path is refused with a bare 404 that writes no policy.
 const REFUSED_ASSET_PATH = `${PLUGIN_UI_ASSETS_DIR}ledger.svg`;
 const GUEST = `orb.host(1).ui.registerFrame({ id: ${JSON.stringify(SURFACE_ID)}, anchor: "page", title: "Ledger", html: "<p>ledger</p>" });`;
-const OK = 200;
-const UNAUTHORIZED = 401;
-const NOT_FOUND = 404;
 
 // The specification, stated here and never read from production. Every own policy sandboxes its document; one that
 // promises to deny every source says `default-src 'none'`. The opaque-origin plugin frame loads its asset
@@ -91,7 +89,7 @@ async function mintPluginFrame(root: ServerTestHarness): Promise<string> {
     headers: MINT_HEADERS,
     body: JSON.stringify({ pluginId: installed.id, surfaceId: SURFACE_ID }),
   });
-  expect(minted.status).toBe(OK);
+  expect(minted.status).toBe(HTTP_STATUS.ok);
   return pluginFrameMintResponseSchema.parse(await minted.json()).url;
 }
 
@@ -104,7 +102,7 @@ async function mintCardFrame(root: ServerTestHarness): Promise<string> {
     headers: MINT_HEADERS,
     body: JSON.stringify({ chatId, characterId: null, html: "<p>card</p>" }),
   });
-  expect(minted.status).toBe(OK);
+  expect(minted.status).toBe(HTTP_STATUS.ok);
   return cardFrameMintResponseSchema.parse(await minted.json()).url;
 }
 
@@ -134,7 +132,7 @@ const CASES: { readonly [Key in keyof typeof OWN_POLICY_ROUTES]: (minted: Minted
     policy: CARD_FRAME_FLOOR_CSP,
     required: [DENY_ALL_SOURCES],
     resourcePolicy: null,
-    refusal: { url: cardUrl, headers: RELAYED, status: UNAUTHORIZED },
+    refusal: { url: cardUrl, headers: RELAYED, status: HTTP_STATUS.unauthorized },
   }),
   pluginFrameDocument: ({ pluginUrl }) => ({
     pattern: OWN_POLICY_ROUTES.pluginFrameDocument,
@@ -142,7 +140,7 @@ const CASES: { readonly [Key in keyof typeof OWN_POLICY_ROUTES]: (minted: Minted
     policy: PLUGIN_FRAME_CSP,
     required: [DENY_ALL_SOURCES],
     resourcePolicy: null,
-    refusal: { url: pluginUrl, headers: RELAYED, status: UNAUTHORIZED },
+    refusal: { url: pluginUrl, headers: RELAYED, status: HTTP_STATUS.unauthorized },
   }),
   pluginFrameAsset: ({ pluginHandle }) => ({
     pattern: OWN_POLICY_ROUTES.pluginFrameAsset,
@@ -150,14 +148,14 @@ const CASES: { readonly [Key in keyof typeof OWN_POLICY_ROUTES]: (minted: Minted
     policy: PLUGIN_FRAME_ASSET_CSP,
     required: [DENY_ALL_SOURCES],
     resourcePolicy: CROSS_ORIGIN,
-    refusal: { url: pluginFrameAssetUrl(pluginHandle, REFUSED_ASSET_PATH), headers: {}, status: NOT_FOUND },
+    refusal: { url: pluginFrameAssetUrl(pluginHandle, REFUSED_ASSET_PATH), headers: {}, status: HTTP_STATUS.notFound },
   }),
 };
 
 test("each own-policy route keeps its handler's policy on the arm that writes one, and every other arm gets the app policy", { tags: ["slow"] }, async () => {
   await using root = await openRoot();
   const app = await served(root, "/healthz");
-  expect(app.status).toBe(OK);
+  expect(app.status).toBe(HTTP_STATUS.ok);
   expect(app.resourcePolicy).toBe(SAME_ORIGIN);
   expect(directivesOf(app.policy)).toEqual(expect.arrayContaining([...APP_REQUIRED_DIRECTIVES]));
   expect(sandboxed(app.policy)).toBe(false);
@@ -174,7 +172,7 @@ test("each own-policy route keeps its handler's policy on the arm that writes on
       true,
     );
     const success = await served(root, routeCase.url);
-    expect(success, key).toEqual({ status: OK, policy: routeCase.policy, resourcePolicy: routeCase.resourcePolicy });
+    expect(success, key).toEqual({ status: HTTP_STATUS.ok, policy: routeCase.policy, resourcePolicy: routeCase.resourcePolicy });
     expect(sandboxed(success.policy), key).toBe(true);
     expect(directivesOf(success.policy), key).toEqual(expect.arrayContaining([...routeCase.required]));
     // Every refusal arm leaves under the app policy, checked above against the specification.

@@ -35,6 +35,7 @@ import { scrubbedReason } from "./backends/wire/model-listing.ts";
 import { detectServer, fetchProxyLane, ProxyModelNotLoaded, proxyModelReady, proxyUpstreamBase, proxyUpstreamUrl, whileLoaded } from "./catalog/detect.ts";
 import { fetchEndpointModels, probeListedModel } from "./catalog/endpoint.ts";
 import { fetchGoogleModels } from "./catalog/google.ts";
+import { joinedWarms } from "./catalog/joined-warm.ts";
 import { builtinCatalog, createCatalogListing, refreshOutcomeOf } from "./catalog/listing.ts";
 import { createMirror } from "./catalog/mirror.ts";
 import { fetchOpenRouterCatalog } from "./catalog/openrouter.ts";
@@ -78,11 +79,11 @@ import { createProviderDiagnostics } from "./roles/diagnostics.ts";
 import { createProviderExecutor } from "./roles/executor.ts";
 import { createRoleClientsFor } from "./roles/role-clients.ts";
 
-export type { ResolvedWarning } from "@orb/contracts/inference";
+export type { ModelDeltaSink, ResolvedWarning } from "@orb/contracts/inference";
+export type { SummarizeResult } from "@orb/contracts/providers";
 export { claudeRuntimeScopeOf } from "./backends/agent-sdk/env.ts";
 export { availableClaudeExecutable } from "./backends/agent-sdk/executable.ts";
 export { supportsToolInputExamples } from "./backends/anthropic-messages/model.ts";
-
 export { cachePolicyContextOf, responseReplaySupportedFor } from "./backends/http/response-cache.ts";
 export { cacheDepthCovering, preservesCacheBlockEnds, rowIndexAtCacheDepth } from "./backends/wire/cache-control.ts";
 export type { AgentSdkNativeOptions, AgentSdkQuery, AgentSdkSpawn } from "./contract/agent-sdk-native.ts";
@@ -110,7 +111,6 @@ export type {
   HistoryRow,
   ImageGenerateRequest,
   LocalLightModelSlot,
-  ModelDeltaSink,
   ProviderErrorKind,
   ProviderExecutor,
   Resolved,
@@ -119,7 +119,6 @@ export type {
   SessionEntryWriter,
   StoredConnectionRead,
   StructuredRetrySummary,
-  SummarizeResult,
   ToolCallInput,
   UserContentPart,
   VectorWidthMismatch,
@@ -174,6 +173,8 @@ export { unavailableRefusal } from "./roles/role-clients.ts";
 export { isStructuredTurnFailure, runStructuredTurn } from "./roles/structured-turn.ts";
 
 const OPENROUTER_CATALOG_KEY = "catalog:openrouter";
+// What a caller that stops waiting on the daemon catalog is told.
+const AGENT_SDK_WARM_CANCELLED = "the Claude runtime model listing was cancelled";
 /** The provider row the keyless catalog read is keyed on, and the id its warn line names. */
 const OPENROUTER_PROVIDER_ID = "openrouter";
 
@@ -442,6 +443,7 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
   // end it: each caller races its own signal against the shared answer (`backends/http/abort-wait.ts`), and each
   // dial keeps its own deadline.
   const sharedWarmSignal = (): AbortSignal => new AbortController().signal;
+  const joinAgentSdkWarm = joinedWarms<MirrorWarm<AgentSdkModel[]>>(AGENT_SDK_WARM_CANCELLED);
   // The OpenRouter catalog is keyless: nothing secret rides the dial, so nothing is scrubbed from its reason. A
   // catalog that lost its embeddings or rerank list comes back `partial`, which the mirror serves to the read that
   // asked and never holds or stores. A row the schema cannot read is skipped on the same warn line, and the
@@ -593,13 +595,13 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
   // The daemon runs under the USER's token (`identity.credential`, re-read by id through the credentials door,
   // never hand-minted), and the warm's failure reason is scrubbed of that same token. Its answer is held in that
   // owner's mirror for that key only.
-  const warmAgentSdkCatalog = async (identity: SpawnIdentity): Promise<MirrorWarm<AgentSdkModel[]>> => {
+  const warmAgentSdkCatalog = async (identity: SpawnIdentity, signal: AbortSignal): Promise<MirrorWarm<AgentSdkModel[]>> => {
     const agentSdkBackend = built.agentSdk;
     if (agentSdkBackend === undefined) {
       return { ok: false, reason: "The Claude runtime is not installed.", partial: null, missing: [] };
     }
     const secrets = resolvedScrubSet({ credential: identity.credential, transport: null });
-    const listModels = (): Promise<AgentSdkModel[]> => agentSdkBackend.catalog(identity, sharedWarmSignal());
+    const listModels = (spawnSignal: AbortSignal): Promise<AgentSdkModel[]> => agentSdkBackend.catalog(identity, spawnSignal);
     const { credentialId } = identity.credential;
     const mirror = agentSdkCatalog({ ownerId: identity.ownerId, provider: identity.provider, credentialId });
     if (mirror !== undefined) {
@@ -607,24 +609,31 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
       // stamp or hash of it is held, logged or stored. A key that no longer resolves throws into the warm's failure.
       const listedWithCurrentSecret = async (): Promise<boolean> =>
         (await deps.resolveCredential({ credentialId, ownerId: identity.ownerId, providerId: identity.provider.id })).secret === identity.credential.secret;
-      return await mirror.warm(async () => ({ complete: await listModels() }), secrets, listedWithCurrentSecret);
+      // Every caller asking this key while the daemon answers joins one spawn; the last waiter to abort ends it.
+      return await joinAgentSdkWarm(mirror.key, signal, (warmSignal) =>
+        mirror.warm(async () => ({ complete: await listModels(warmSignal) }), secrets, listedWithCurrentSecret),
+      );
     }
-    // No sign-in scope: no key, or a sign-in the wire refuses. The spawn states that refusal, and nothing is held for it.
+    // No sign-in scope: no key, or a sign-in the wire refuses. The spawn states that refusal, and nothing is held for it
+    // or shared, so it runs under this caller's own abort, which is a cancellation, never the refusal.
     try {
-      return { ok: true, value: await listModels() };
+      return { ok: true, value: await listModels(signal) };
     } catch (err) {
+      if (signal.aborted) {
+        throw err;
+      }
       return { ok: false, reason: scrubbedReason(err, secrets), partial: null, missing: [] };
     }
   };
-  const warmAgentSdk = async (identity: SpawnIdentity): Promise<void> => {
-    await warmAgentSdkCatalog(identity);
+  const warmAgentSdk = async (identity: SpawnIdentity, signal: AbortSignal): Promise<void> => {
+    await warmAgentSdkCatalog(identity, signal);
   };
   // A draft listing is the owner's check of the key itself, so it asks the daemon every time: a held success would list
   // a key the account has since refused, or one cleared after a revoke, as healthy. A success is still held for the
   // resolves that follow, and a refusal leaves nothing of the earlier answer held.
-  const listAgentSdkCatalog = async (identity: SpawnIdentity): Promise<MirrorWarm<AgentSdkModel[]>> => {
+  const listAgentSdkCatalog = async (identity: SpawnIdentity, signal: AbortSignal): Promise<MirrorWarm<AgentSdkModel[]>> => {
     agentSdkCatalog({ ownerId: identity.ownerId, provider: identity.provider, credentialId: identity.credential.credentialId })?.invalidate();
-    return await warmAgentSdkCatalog(identity);
+    return await warmAgentSdkCatalog(identity, signal);
   };
   const warmDetect = async (connection: UserConnection, provider: ProviderDef, secret: string | null): Promise<boolean> => {
     const baseUrl = detectionUrl(provider, connection);
@@ -712,7 +721,7 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
     resolve: (args) => resolveTask(ctx, args),
     availability: (args) => checkAvailability(ctx, built.registry, { probe, loadFailed: built.localLight.loadFailed }, args),
     loadVerdict: (resolved) => loadVerdict(built.localLight.loadFailed, resolved),
-    modelKind: async (connection): Promise<ModelKind> => (await discoveredKind(ctx, connection, "full")) ?? DEFAULT_MODEL_KIND,
+    modelKind: async (connection, signal): Promise<ModelKind> => (await discoveredKind(ctx, connection, "full", signal)) ?? DEFAULT_MODEL_KIND,
     executor,
     wireCapture,
     embeddingExecution,
@@ -722,7 +731,7 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
         const connection = await ownedConnection(connectionId, principal.userId);
         const provider = requireProvider(registry.get(connection.providerId, connection.ownerId), connection.providerId);
         // The same discovered kind the resolve below reads, so the task it picks is one the row serves.
-        const kind = (await discoveredKind(ctx, connection, reach)) ?? DEFAULT_MODEL_KIND;
+        const kind = (await discoveredKind(ctx, connection, reach, signal)) ?? DEFAULT_MODEL_KIND;
         // The ceiling is the registered row's; the detected server states facts, never what the row serves.
         const tasks = connectionTasks(provider, kind);
         const task = tasks[0];

@@ -15,7 +15,8 @@ import type { RecallStrike, ResolvedStrike, SeqSpan, StrikeCandidate } from "@or
 import { resolveStrikeSpan, tier0RangeOf } from "@orb/kit/recall";
 import type { SQL } from "drizzle-orm";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
-import type { DigestRow } from "../types.ts";
+import type { DigestRow } from "#src/domain/chat/contract/memory.ts";
+
 import { loadSegmentSpans } from "./queries.ts";
 
 const LIMIT_ONE = 1;

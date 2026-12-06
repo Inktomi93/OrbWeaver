@@ -1,9 +1,3 @@
-// Internal task, execution and error contracts, including the public subset forwarded by the package root.
-// Cross-boundary shapes remain owned by @orb/contracts; this barrel does not redefine them.
-
-export type { ModelDeltaSink } from "@orb/contracts/inference";
-export type { SummarizeResult } from "@orb/contracts/providers";
-export type { ResponseFormat } from "@orb/contracts/role-clients";
 export type { AgentSdkSessionTotals, AgentToolServer, SessionEntryWriter } from "./agent.ts";
 export type { AgentSdkExecution, AgentSdkExecutionDeps, AgentSdkLifetime, AgentSdkQueryLease } from "./agent-sdk-execution.ts";
 export type {

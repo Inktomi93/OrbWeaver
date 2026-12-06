@@ -10,8 +10,6 @@ import { LabeledChartFrame } from "../labeled-chart-frame/index.ts";
 import type { BarListIntent, BarListItem, BarListTruncation } from "./option.ts";
 import { buildBarListOption } from "./option.ts";
 
-export type { BarListIntent, BarListTruncation } from "./option.ts";
-
 export interface BarListProps {
   /** Pre-sorted rank order — index 0 renders as the TOP row. */
   readonly items: readonly BarListItem[];

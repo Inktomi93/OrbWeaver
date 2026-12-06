@@ -29,6 +29,7 @@ import type {
   TokenProvenance,
   TurnAbortReason,
   TurnGlobalVariables,
+  TurnOutcome,
   VariantMetadata,
 } from "@orb/contracts/chat";
 import {
@@ -88,7 +89,6 @@ import type {
   ResolvedMediaRef,
   TurnEconomics,
   TurnEngine,
-  TurnOutcome,
   TurnPersist,
   TurnPrep,
 } from "../contract/results.ts";

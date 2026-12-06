@@ -9,8 +9,6 @@ import type { ObservabilityRings, RequestRecord } from "./contract/logging.ts";
 import { createWireRings } from "./debug/wire-capture.ts";
 import { createTraceRing } from "./tracing.ts";
 
-export type { ObservabilityRings } from "./contract/logging.ts";
-
 const LOG_RING_CAPACITY = 2000;
 const REQUEST_RING_CAPACITY = 500;
 /** A build is at most 40 steps, each with its commands and refusals, so this holds a few builds' worth: enough for the

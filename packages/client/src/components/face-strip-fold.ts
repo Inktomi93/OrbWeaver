@@ -19,8 +19,6 @@
 
 import type { FaceFoldInput } from "./contract/face-strip.ts";
 
-export type { FaceFoldInput } from "./contract/face-strip.ts";
-
 export interface FaceFold {
   /** How many leading faces render. */
   readonly visible: number;

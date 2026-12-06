@@ -4,14 +4,13 @@
 // same empty 404, so the refusal is no oracle for which ids exist. The request rides the real HTTP entry and the
 // product's own sign-in.
 import { PLUGIN_BUNDLE_ROUTE, PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createAuthModeRoot, mintMember, signIn } from "@orb/testkit/node/auth";
 import { makePluginBundle } from "@orb/testkit/node/composed";
 
-const NOT_FOUND = 404;
-const OK = 200;
 const MALFORMED_ID = "not-a-plugin-id";
 
 test("the owner reads the stored bundle zip's exact bytes, and an admin, a co-member, an unknown id and a malformed id read an empty 404", async () => {
@@ -35,7 +34,7 @@ test("the owner reads the stored bundle zip's exact bytes, and an admin, a co-me
   const path = `${PLUGIN_BUNDLE_ROUTE}/${installed.id}`;
 
   const served = await root.http.request(path, { headers: holder.headers });
-  expect(served.status).toBe(OK);
+  expect(served.status).toBe(HTTP_STATUS.ok);
   expect(new Uint8Array(await served.arrayBuffer())).toEqual(bundle);
   expect(Object.fromEntries(served.headers)).toMatchObject({
     "content-type": "application/octet-stream",
@@ -53,6 +52,6 @@ test("the owner reads the stored bundle zip's exact bytes, and an admin, a co-me
   ] as const;
   for (const [who, url, headers] of refused) {
     const response = await root.http.request(url, { headers });
-    expect({ who, status: response.status, body: await response.text() }).toEqual({ who, status: NOT_FOUND, body: "" });
+    expect({ who, status: response.status, body: await response.text() }).toEqual({ who, status: HTTP_STATUS.notFound, body: "" });
   }
 });

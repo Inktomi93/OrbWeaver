@@ -46,6 +46,13 @@
 //     documented whole-group self-heal — they are re-enterable admin overrides, and the tradeoff is stated
 //     at each group in `settings/index.ts`.
 //     Scalar `.catch()` leaves are unchanged: self-heal is right for a scalar.
+//
+// A FILE the user hands in (a settings backup) is read per leaf instead (`parseDroppingRejected`): every leaf the schema
+// accepts lands as the file has it, and each rejected leaf is named. A rejected leaf takes the user's current value at
+// the same path, so an import never silently overwrites a good value; with no current value it is removed and its
+// default applies. A rejected list element is left out and the rest of the list lands. Reading such a file through
+// `parse` would answer the whole default for one bad leaf, and the import would write those defaults over every section
+// the file carried.
 
 // Strip mode: these schemas also read stored rows, which can carry keys this release does not declare.
 import { isPlainObject } from "@orb/kit/guards";
@@ -101,6 +108,22 @@ export type VersionedParseOutcome<T> =
   | { readonly intact: true; readonly value: T }
   | { readonly intact: false; readonly value: T; readonly failure: VersionedParseFailure; readonly issue?: VersionedParseIssue };
 
+/** What took a rejected leaf's place: the caller's current value, the schema default, or nothing (a list element). */
+const VERSIONED_LEAF_FALLBACKS = ["kept", "default", "left-out"] as const;
+
+export type VersionedLeafFallback = (typeof VERSIONED_LEAF_FALLBACKS)[number];
+
+/** One rejected leaf of a file read leaf by leaf, and what took its place. */
+interface VersionedDroppedLeaf extends VersionedParseIssue {
+  readonly fallback: VersionedLeafFallback;
+}
+
+/** A file read leaf by leaf: the value, and each rejected leaf with what took its place. */
+interface VersionedLeafParse<T> {
+  readonly value: T;
+  readonly dropped: readonly VersionedDroppedLeaf[];
+}
+
 export interface VersionedConfigDef<T> {
   /** Final-version Zod schema. Must accept the output of the last lift. */
   schema: z.ZodType<T>;
@@ -132,6 +155,13 @@ export interface VersionedConfig<T> {
    * checks "row absent?" first and only then asks this.
    */
   parseOutcome: (raw: unknown, storedVersion?: number) => VersionedParseOutcome<T>;
+  /**
+   * Read a file the user hands in, keeping every leaf the schema accepts. Each rejected leaf takes the value `kept`
+   * holds at the same path (the caller's current config), or is removed so its default applies; a rejected list
+   * element is left out. Every one is named in `dropped`. `null` when the lifts break the blob's shape or it is from a
+   * newer build, which no leaf-level repair can fix.
+   */
+  parseDroppingRejected: (raw: Readonly<Record<string, unknown>>, version: number, kept: Readonly<Record<string, unknown>>) => VersionedLeafParse<T> | null;
 }
 
 const versionProbeSchema = z.object({ schemaVersion: z.int().optional() }).strip();
@@ -191,6 +221,71 @@ export function liftConfigForward(config: Record<string, unknown>, fromVersion: 
   return { config: out, version };
 }
 
+// The deepest part of a rejected path the blob still holds: the leaf itself, or, when a required leaf is already gone,
+// its nearest present container. Located before any repair of the pass runs, so each target is a holder reference
+// plus a key, and an array index is the one the issue named.
+interface RejectedPart {
+  readonly holder: object;
+  readonly key: PropertyKey;
+  readonly path: readonly PropertyKey[];
+  readonly message: string;
+}
+
+function locate(config: Record<string, unknown>, path: readonly PropertyKey[], message: string): RejectedPart | null {
+  const at: PropertyKey[] = [];
+  let holder: object | null = null;
+  let key: PropertyKey | null = null;
+  let node: unknown = config;
+  for (const segment of path) {
+    if (!((isPlainObject(node) || Array.isArray(node)) && Object.hasOwn(node, segment))) {
+      break;
+    }
+    holder = node;
+    key = segment;
+    at.push(segment);
+    node = Reflect.get(node, segment);
+  }
+  return holder === null || key === null ? null : { holder, key, path: at, message };
+}
+
+// The value `kept` holds at `path`. A path through a list has none: an index in the file names no element of `kept`.
+function keptAt(kept: Readonly<Record<string, unknown>>, path: readonly PropertyKey[]): unknown {
+  let node: unknown = kept;
+  for (const segment of path) {
+    if (!isPlainObject(node) || typeof segment !== "string" || !Object.hasOwn(node, segment)) {
+      return undefined;
+    }
+    node = node[segment];
+  }
+  return node;
+}
+
+// One pass of repairs. Object members are set or removed first; list elements go last, highest index first, so no
+// splice moves an element another issue of the same pass names. A path restored from `kept` once and rejected again
+// is removed, so a pass always restores a new path or shrinks the blob, and the walk ends.
+function repair(parts: readonly RejectedPart[], kept: Readonly<Record<string, unknown>>, dropped: Map<string, VersionedDroppedLeaf>): void {
+  const unique = [...new Map(parts.map((part) => [part.path.map(String).join("."), part])).entries()];
+  const elements: [string, RejectedPart & { readonly holder: unknown[]; readonly key: number }][] = [];
+  for (const [path, part] of unique) {
+    const { holder, key, message } = part;
+    if (Array.isArray(holder) && typeof key === "number") {
+      elements.push([path, { ...part, holder, key }]);
+      continue;
+    }
+    const current = dropped.get(path)?.fallback === "kept" ? undefined : keptAt(kept, part.path);
+    if (current === undefined) {
+      Reflect.deleteProperty(holder, key);
+    } else {
+      Reflect.set(holder, key, structuredClone(current));
+    }
+    dropped.set(path, { path, message, fallback: current === undefined ? "default" : "kept" });
+  }
+  for (const [path, { holder, key, message }] of elements.toSorted(([, a], [, b]) => b.key - a.key)) {
+    holder.splice(key, 1);
+    dropped.set(path, { path, message, fallback: "left-out" });
+  }
+}
+
 export function defineVersionedConfig<T>(def: VersionedConfigDef<T>): VersionedConfig<T> {
   const degraded = (failure: VersionedParseFailure): VersionedParseOutcome<T> => ({ intact: false, value: def.default, failure });
 
@@ -206,11 +301,35 @@ export function defineVersionedConfig<T>(def: VersionedConfigDef<T>): VersionedC
     return lifted === null ? degraded(VERSIONED_PARSE_FAILURES.liftBrokeShape) : verdictAfterLifts(def, lifted.config, lifted.version);
   };
 
+  const parseDroppingRejected = (
+    raw: Readonly<Record<string, unknown>>,
+    version: number,
+    kept: Readonly<Record<string, unknown>>,
+  ): VersionedLeafParse<T> | null => {
+    const lifted = liftConfigForward(structuredClone({ ...raw }), version, def.lifts);
+    if (lifted === null || lifted.version > def.version) {
+      return null;
+    }
+    const config = lifted.config;
+    const dropped = new Map<string, VersionedDroppedLeaf>();
+    for (let parsed = def.schema.safeParse(config); ; parsed = def.schema.safeParse(config)) {
+      if (parsed.success) {
+        return { value: parsed.data, dropped: [...dropped.values()] };
+      }
+      const parts = parsed.error.issues.flatMap((issue) => locate(config, issue.path, issue.message) ?? []);
+      if (parts.length === 0) {
+        return null;
+      }
+      repair(parts, kept, dropped);
+    }
+  };
+
   return {
     parse(raw: unknown, storedVersion?: number): T {
       return parseOutcome(raw, storedVersion).value;
     },
     parseOutcome,
+    parseDroppingRejected,
   };
 }
 

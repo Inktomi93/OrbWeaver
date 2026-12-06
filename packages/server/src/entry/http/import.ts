@@ -22,6 +22,7 @@ import { importStartedSchema } from "@orb/contracts/import";
 import { PORTABILITY_ROUTES } from "@orb/contracts/portability";
 import { IMPORT_BUNDLE_MAX_BYTES } from "@orb/contracts/uploads";
 import { DomainConflictError } from "@orb/kit/errors";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { IdSource, UserId } from "@orb/kit/ids";
 import type { Context, Hono } from "hono";
 import { DEFAULT_IMPORT_STAGING_DIR, STAGED_BUNDLE_PREFIX, stagedOwnerRoot } from "#domain/import";
@@ -29,12 +30,6 @@ import type { WorkloadService } from "#domain/workloads";
 import { hasCsrfHeader } from "#infra/auth";
 import type { PrincipalEnv } from "./contract/request-env.ts";
 
-const UNAUTHORIZED = 401;
-const FORBIDDEN = 403;
-const BAD_REQUEST = 400;
-const PAYLOAD_TOO_LARGE = 413;
-const CONFLICT = 409;
-const ACCEPTED = 202;
 const ALREADY_RUNNING = "a bundle import is already running for this account";
 /** Staging dirs are per-uploader, so they are created rwx for the app user only. */
 const OWNER_ONLY_DIR = 0o700;
@@ -95,23 +90,23 @@ export function registerImportBundle(app: Hono<PrincipalEnv>, deps: ImportBundle
   app.post(PORTABILITY_ROUTES.importBundle, async (c) => {
     const principal = c.get("principal");
     if (principal === null) {
-      return c.body(null, UNAUTHORIZED);
+      return c.body(null, HTTP_STATUS.unauthorized);
     }
     // CSRF needs the header on every `via`: this route reads `c.req.raw.body` as a raw stream and never checks
     // Content-Type, so it is CORS-"simple" with no preflight (the CORS-simple CSRF class), and every credential can
     // be ambient. See upload.ts's authCsrfGuard WHY-block; the three sibling ingest routes gate this identically.
     if (!hasCsrfHeader(c.req.raw.headers)) {
-      return c.body(null, FORBIDDEN);
+      return c.body(null, HTTP_STATUS.forbidden);
     }
     const body = c.req.raw.body;
     if (body === null) {
-      return c.json({ error: "empty request body — expected a zip bundle" }, BAD_REQUEST);
+      return c.json({ error: "empty request body — expected a zip bundle" }, HTTP_STATUS.badRequest);
     }
     const ownerId = principal.userId;
     if (staging.has(ownerId)) {
       // Refused before a byte of this body is read.
       await body.cancel();
-      return c.json({ error: ALREADY_RUNNING }, CONFLICT);
+      return c.json({ error: ALREADY_RUNNING }, HTTP_STATUS.conflict);
     }
     staging.add(ownerId);
     try {
@@ -132,7 +127,7 @@ async function stageAndStart(c: Context<PrincipalEnv>, body: ReadableStream<Uint
   const stagedPath = join(stagingRoot, token);
   const stagedDigest = await stageCapped(body, stagedPath, IMPORT_BUNDLE_MAX_BYTES);
   if (stagedDigest === null) {
-    return c.json({ error: "bundle exceeds the maximum upload size" }, PAYLOAD_TOO_LARGE);
+    return c.json({ error: "bundle exceeds the maximum upload size" }, HTTP_STATUS.contentTooLarge);
   }
 
   try {
@@ -142,11 +137,11 @@ async function stageAndStart(c: Context<PrincipalEnv>, body: ReadableStream<Uint
       mode: "singular",
       ownerId: principal.userId,
     });
-    return c.json(importStartedSchema.parse({ workloadId: id }), ACCEPTED);
+    return c.json(importStartedSchema.parse({ workloadId: id }), HTTP_STATUS.accepted);
   } catch (err) {
     await rm(stagedPath, { force: true });
     if (err instanceof DomainConflictError) {
-      return c.json({ error: ALREADY_RUNNING }, CONFLICT);
+      return c.json({ error: ALREADY_RUNNING }, HTTP_STATUS.conflict);
     }
     throw err;
   }

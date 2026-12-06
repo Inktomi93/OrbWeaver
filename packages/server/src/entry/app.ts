@@ -14,6 +14,7 @@ import type { ImportWorldInfoPort } from "@orb/contracts/world-info";
 import type { DatabaseHandle } from "@orb/db/wiring";
 import type { WireCaptureControl } from "@orb/inference";
 import { DomainRateLimitError } from "@orb/kit/errors";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { IdSource } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
 import { MS_PER_SECOND } from "@orb/kit/time";
@@ -85,9 +86,6 @@ import { isApiPath } from "./http/spa.ts";
 
 const TRPC_ENDPOINT = "/api/trpc";
 const TRPC_MOUNT = "/api/trpc/*";
-const NOT_FOUND = 404;
-const PAYLOAD_TOO_LARGE = 413;
-const UNSUPPORTED_MEDIA_TYPE = 415;
 
 // The ONE content-type a tRPC mutation may carry, and the bound on how much of a rejected one reaches the
 // log ring (the header is attacker-controlled and header-size-bounded, not length-bounded by us).
@@ -144,7 +142,7 @@ function trpcJsonOnly(logger: Logger): MiddlewareHandler {
       "security: tRPC POST rejected — content-type is not application/json",
       logger,
     );
-    return Promise.resolve(c.body(null, UNSUPPORTED_MEDIA_TYPE));
+    return Promise.resolve(c.body(null, HTTP_STATUS.unsupportedMediaType));
   };
 }
 
@@ -301,7 +299,7 @@ export function createApp(deps: AppDeps): Hono<PrincipalEnv> {
   // the request-root span would seal as "ok" and the error would bypass pino/`/api/_debug`.
   app.onError(observabilityErrorHandler);
   // An API client parses JSON; a bare text 404 on an /api miss reads as a parse failure there. Non-API misses keep Hono's default.
-  app.notFound((c) => (isApiPath(c.req.path) ? c.json({ error: "Not found" }, NOT_FOUND) : c.text("404 Not Found", NOT_FOUND)));
+  app.notFound((c) => (isApiPath(c.req.path) ? c.json({ error: "Not found" }, HTTP_STATUS.notFound) : c.text("404 Not Found", HTTP_STATUS.notFound)));
   app.use("*", timing({ totalDescription: "Response preparation" }));
 
   // Captured before the security headers so an injected peer reader reaches their pre-`next()` read the way
@@ -399,7 +397,10 @@ export function createApp(deps: AppDeps): Hono<PrincipalEnv> {
   // Mirrors the upload/import routes' body-limit belt.
   app.use(
     TRPC_MOUNT,
-    bodyLimit({ maxSize: TRPC_BODY_MAX_BYTES, onError: (c) => c.body(null, PAYLOAD_TOO_LARGE, { [TRPC_BODY_LIMIT_HEADER]: String(TRPC_BODY_MAX_BYTES) }) }),
+    bodyLimit({
+      maxSize: TRPC_BODY_MAX_BYTES,
+      onError: (c) => c.body(null, HTTP_STATUS.contentTooLarge, { [TRPC_BODY_LIMIT_HEADER]: String(TRPC_BODY_MAX_BYTES) }),
+    }),
   );
 
   app.all(TRPC_MOUNT, (c) =>

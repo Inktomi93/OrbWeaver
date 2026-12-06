@@ -26,10 +26,11 @@ import { isPlainObject } from "#guards";
  *  wire-projected". */
 export type Unprojected = Record<string, unknown>;
 
-// Phantom brand — {@link projectJsonSchema} is the ONE mint (its single `as WireReady` below is the only
-// producer in the tree). Nothing else can name this symbol, so no other module can forge the brand in an
-// object literal; the brand-transparent transforms (`scrubWireSchema`, the rpg constrainers) are GENERIC
-// over the caller's brand and thread it through without minting it. The `ChatModelId`/`credentials` phantom
+// Phantom brand — {@link projectJsonSchema} is the mint of a projection (its single `as WireReady` below). Nothing
+// else can name this symbol, so no other module can forge the brand in an object literal; the brand-transparent
+// transforms (`scrubWireSchema`, the rpg constrainers) are GENERIC over the caller's brand and thread it through
+// without minting it. The one other producer is the rpg structured round's wrapper (`stateRoundChangesSchema`), which
+// wraps fragments of an already projected schema and is a homed mint in `orb/no-unsafe-cast`'s table. The `ChatModelId`/`credentials` phantom
 // precedents (contracts) are the same shape.
 declare const wireReadyBrand: unique symbol;
 

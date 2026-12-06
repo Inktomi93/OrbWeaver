@@ -31,6 +31,7 @@
     "./guided": "./src/guided/index.ts",
     "./handle-key": "./src/handle-key/index.ts",
     "./http-endpoint": "./src/http-endpoint/index.ts",
+    "./http-status": "./src/http-status/index.ts",
     "./ids": "./src/ids/index.ts",
     "./image-sniff": "./src/image-sniff/index.ts",
     "./initials": "./src/initials/index.ts",
