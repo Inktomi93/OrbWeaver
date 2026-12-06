@@ -38,15 +38,30 @@ export function declaredOverridesMeasuredNote(fact: string): string {
   return `Your stated ${fact} overrides a dated measurement on this model.`;
 }
 
-/** The line naming statements a connection holds for a route its server no longer offers. */
-export function staleRouteNote(route: string): string {
-  return `Facts stated for ${route}, a route this server no longer offers. No request reads them.`;
+/** How a route entry's extra body fields are named among the facts it states. */
+export const ROUTE_EXTRAS_FACT_NAME = "extra request fields";
+
+/** How a route entry's request-body pair is named among the facts it states. */
+export const ROUTE_BODY_SHAPING_FACT_NAME = "body fields";
+
+/** The line naming statements a connection holds for a route its server no longer offers, and each fact it states. */
+export function staleRouteNote(route: string, facts: readonly string[]): string {
+  const stated = facts.length === 0 ? "" : `: ${facts.join(", ")}`;
+  return `Facts stated for ${route}, a route this server no longer offers${stated}. No request reads them.`;
 }
 
 /** The action that removes those statements. */
 export function staleRouteRemoveName(route: string): string {
   return `Remove the facts for ${route}`;
 }
+
+/** The notice after the removal, which offers it back. */
+export function staleRouteRemovedTitle(route: string): string {
+  return `Removed the facts for ${route}`;
+}
+
+/** The notice's action that puts the removed facts back. */
+export const STALE_ROUTE_UNDO_LABEL = "Undo";
 
 /** The key field, in the add dialog and in the connection editor's Essential tier. */
 export const API_KEY_FIELD_NAME = "API key";

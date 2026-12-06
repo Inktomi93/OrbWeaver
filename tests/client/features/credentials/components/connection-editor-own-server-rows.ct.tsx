@@ -10,7 +10,7 @@
 // across all the pane's fact lists at both width ends.
 
 import { factRowId } from "@orb/client/lib";
-import { declaredRouteOf, describeDeclaredRoute, MODEL_INFO_APIS, OWN_SERVER_FEATURES } from "@orb/contracts/inference";
+import { declaredRouteOf, MODEL_INFO_APIS, OWN_SERVER_FEATURES } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -37,7 +37,7 @@ import {
   FACT_GROUP_LABELS,
   SAMPLER_ENVELOPE_NEEDS,
 } from "#client/lib/endpoint-feature-leaves.ts";
-import { MODEL_INFO_API_LABELS } from "#client/lib/provider-labels.ts";
+import { declaredRouteLabel, MODEL_INFO_API_LABELS } from "#client/lib/provider-labels.ts";
 import type { ConnectionActionGroupsStory } from "./_connection-action-groups-stories.tsx";
 
 /** The route a vLLM connection resolves on, where the editor states a route fact. */
@@ -161,9 +161,9 @@ test("a route fact is written to the route the editor names, the other route kee
   await openAdvanced(page, VLLM_LABEL);
 
   const picker = page.getByRole("combobox", { name: CONNECTION_ROUTE_FIELD_NAME, exact: true }).first();
-  await expect(picker).toHaveText(describeDeclaredRoute(VLLM_CHAT_ROUTE));
+  await expect(picker).toHaveText(declaredRouteLabel(VLLM_CHAT_ROUTE));
   await picker.click();
-  await page.getByRole("option", { name: describeDeclaredRoute(VLLM_RESPONSES_ROUTE), exact: true }).click();
+  await page.getByRole("option", { name: declaredRouteLabel(VLLM_RESPONSES_ROUTE), exact: true }).click();
   const envelope = rowAt(page, ENVELOPE_ROW).getByRole("switch");
   await envelope.click();
   await expect(envelope).toBeChecked();
@@ -176,7 +176,7 @@ test("a route fact is written to the route the editor names, the other route kee
 
   // Back on the chat route the switch reads that route's own statement, which the write left alone, and the proxy is offered.
   await picker.click();
-  await page.getByRole("option", { name: describeDeclaredRoute(VLLM_CHAT_ROUTE), exact: true }).click();
+  await page.getByRole("option", { name: declaredRouteLabel(VLLM_CHAT_ROUTE), exact: true }).click();
   await expect(envelope).not.toBeChecked();
   await expect(rowAt(page, ANTISLOP_ROW).getByRole("switch")).toBeVisible();
 });

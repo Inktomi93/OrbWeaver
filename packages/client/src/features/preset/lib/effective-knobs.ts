@@ -12,12 +12,12 @@
 // `@orb/contracts/preset`.
 
 import type { DeclaredRouteKey, GenerationCapability } from "@orb/contracts/inference";
-import { describeDeclaredRoute } from "@orb/contracts/inference";
 import type { EffectiveKnob, ResponseCacheSettings } from "@orb/contracts/preset";
 import { EFFECTIVE_PROVENANCES } from "@orb/contracts/preset";
 import { modelDisplayName } from "@orb/kit/model-name";
 import type { inferOutput } from "@trpc/tanstack-react-query";
 import type { Trpc } from "#data";
+import { declaredRouteLabel } from "#lib";
 import { PRESET_EFFORT_LABEL } from "./preset-names.ts";
 import type { SAMPLING_KNOB_CATALOG } from "./sampling-knob-catalog.ts";
 import { SAMPLING_FLAG_LABELS, SAMPLING_KNOBS } from "./sampling-knob-catalog.ts";
@@ -226,7 +226,7 @@ export function resolvedForLabel(model: string): string {
  *  turn on, which on a connection that offers several is not always the first. It names the route in the words the
  *  connection editor's route picker uses. */
 export function previewRouteLabel(route: DeclaredRouteKey): string {
-  return `on ${describeDeclaredRoute(route)}`;
+  return `on ${declaredRouteLabel(route)}`;
 }
 
 /** The dial's OFF arm, as the deck AND the readout state it (owner ruling O-18). "No quality" is a REAL,

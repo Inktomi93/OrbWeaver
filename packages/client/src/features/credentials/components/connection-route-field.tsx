@@ -1,15 +1,17 @@
 // The route a connection's route-scoped statements are edited for. A row whose server speaks several protocols states a
 // quirk, a price, extra body fields and body transforms per route, so the editor names the route it writes them to.
 
-import type { DeclaredRouteKey } from "@orb/contracts/inference";
+import type { DeclaredRoute, DeclaredRouteKey } from "@orb/contracts/inference";
 import { sameDeclaredRoute } from "@orb/contracts/inference";
 import { Button } from "@orb/ui/button";
 import { Field } from "@orb/ui/field";
 import { Row, Stack } from "@orb/ui/layout";
 import { Select } from "@orb/ui/select";
 import { Text } from "@orb/ui/text";
-import type { ReactElement } from "react";
-import type { FactScope, RouteChoice } from "../lib/connection-route-scope.ts";
+import type { ReactElement, RefObject } from "react";
+import { useEffect, useRef } from "react";
+import { routeEntryFactNames } from "../lib/connection-capability-fact-model.ts";
+import type { FactScope, RouteChoice, StaleRoute } from "../lib/connection-route-scope.ts";
 import { FACT_SCOPES } from "../lib/connection-route-scope.ts";
 import {
   CONNECTION_FACT_SCOPE_FIELD_NAME,
@@ -96,26 +98,56 @@ export function ConnectionFactScopeField({
   );
 }
 
-/** The statements the connection holds for a route its server no longer offers, each with its removal; nothing when it
- *  holds none. The door keeps such an entry as stored, so it stays until the user removes it. */
+/** The statements the connection holds for a route its server no longer offers, each naming what it states, with its
+ *  removal; nothing when it holds none. The door keeps such an entry as stored, so it stays until the user removes it.
+ *  Once a removal lands its button is gone, so focus moves to the next entry's Remove, or to `fallbackFocus` after the
+ *  last one, never to the page. */
 export function StaleRouteEntries({
   stale,
   busy,
   onRemove,
+  fallbackFocus,
 }: {
-  readonly stale: readonly RouteChoice[];
+  readonly stale: readonly StaleRoute[];
   readonly busy: boolean;
-  readonly onRemove: (route: DeclaredRouteKey) => void;
+  readonly onRemove: (entry: DeclaredRoute) => void;
+  readonly fallbackFocus: RefObject<HTMLElement | null>;
 }): ReactElement | null {
+  const removeButtons = useRef(new Map<string, HTMLElement>());
+  // The pressed entry and the one whose Remove takes focus once it is gone; a ref, because only the effect reads it.
+  const removing = useRef<{ readonly label: string; readonly next: string | undefined } | null>(null);
+  useEffect(() => {
+    const pending = removing.current;
+    if (pending === null || stale.some((entry) => entry.label === pending.label)) {
+      return;
+    }
+    removing.current = null;
+    const next = pending.next === undefined ? undefined : removeButtons.current.get(pending.next);
+    (next ?? fallbackFocus.current)?.focus();
+  }, [stale, fallbackFocus]);
   if (stale.length === 0) {
     return null;
   }
   return (
     <Stack data-slot="connection-stale-routes" gap="tight">
-      {stale.map((entry) => (
+      {stale.map((entry, at) => (
         <Row align="center" gap="field" justify="between" key={entry.label} wrap={true}>
-          <Text voice="gloss">{staleRouteNote(entry.label)}</Text>
-          <Button disabled={busy} onClick={(): void => onRemove(entry.key)} variant="ghost">
+          <Text voice="gloss">{staleRouteNote(entry.label, routeEntryFactNames(entry.entry))}</Text>
+          <Button
+            disabled={busy}
+            onClick={(): void => {
+              removing.current = { label: entry.label, next: (stale[at + 1] ?? stale[at - 1])?.label };
+              onRemove(entry.entry);
+            }}
+            ref={(node): void => {
+              if (node === null) {
+                removeButtons.current.delete(entry.label);
+              } else {
+                removeButtons.current.set(entry.label, node);
+              }
+            }}
+            variant="ghost"
+          >
             {staleRouteRemoveName(entry.label)}
           </Button>
         </Row>

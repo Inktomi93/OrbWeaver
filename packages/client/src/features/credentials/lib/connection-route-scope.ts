@@ -17,16 +17,10 @@ import type {
   RouteKey,
   ServerFeatures,
 } from "@orb/contracts/inference";
-import {
-  declaredRouteKeysOf,
-  declaredRouteOf,
-  describeDeclaredRoute,
-  endpointFeaturesSchema,
-  sameDeclaredRoute,
-  serverFeaturesSchema,
-} from "@orb/contracts/inference";
+import { declaredRouteKeysOf, declaredRouteOf, endpointFeaturesSchema, sameDeclaredRoute, serverFeaturesSchema } from "@orb/contracts/inference";
 import type { JsonObject } from "@orb/kit/json";
 import type { RouteDeclared } from "#src/lib/fact-types.ts";
+import { declaredRouteLabel } from "#src/lib/provider-labels.ts";
 
 /** One route a connection can state facts for, and how the editor names it. */
 export interface RouteChoice {
@@ -40,7 +34,7 @@ export function declaredKeyOfRoute(route: Pick<RouteKey, "wire" | "api" | "path"
 }
 
 function choiceOf(key: DeclaredRouteKey): RouteChoice {
-  return { key, label: describeDeclaredRoute(key) };
+  return { key, label: declaredRouteLabel(key) };
 }
 
 /** Every key of the row a statement can be written for, in row order, with the route the connection resolved on among
@@ -50,12 +44,17 @@ export function routeChoicesOf(provider: Pick<ProviderDef, "routes">, resolved: 
   return (keys.some((key) => sameDeclaredRoute(key, resolved)) ? keys : [resolved, ...keys]).map(choiceOf);
 }
 
+/** A stored entry for a route the row no longer offers, named, with what it states. */
+export interface StaleRoute extends RouteChoice {
+  readonly entry: DeclaredRoute;
+}
+
 /** The entries the connection stated for a route the row no longer offers. The door keeps them as stored, and no
  *  resolve reads them; the editor names each and offers its removal. */
-export function staleRouteEntriesOf(declared: DeclaredCapability | null, choices: readonly RouteChoice[]): readonly RouteChoice[] {
+export function staleRouteEntriesOf(declared: DeclaredCapability | null, choices: readonly RouteChoice[]): readonly StaleRoute[] {
   return (declared?.routes ?? [])
     .filter((entry) => !choices.some((choice) => sameDeclaredRoute(choice.key, entry.route)))
-    .map((entry) => choiceOf(entry.route));
+    .map((entry) => ({ ...choiceOf(entry.route), entry }));
 }
 
 /** The provider rows' feature layers a route reads, the way the resolver folds them (`behavedFeatures`): the registered
@@ -261,7 +260,7 @@ export interface RouteScope {
   readonly route: DeclaredRouteKey;
   readonly choices: readonly RouteChoice[];
   /** The stored entries for a route the row no longer offers. */
-  readonly stale: readonly RouteChoice[];
+  readonly stale: readonly StaleRoute[];
   readonly handle: string;
   readonly declared: RouteDeclared | null;
   readonly extras: Readonly<JsonObject> | null;
@@ -281,7 +280,7 @@ export function routeScopeOf(
     route,
     choices,
     stale: staleRouteEntriesOf(connection.declared, choices),
-    handle: describeDeclaredRoute(route),
+    handle: declaredRouteLabel(route),
     declared: routeDeclaredOf(connection.declared, route),
     extras: routeExtrasOf(connection.declared, route),
     transport: routeTransportOf(connection.transport, connection.declared, route),

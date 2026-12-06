@@ -4,9 +4,8 @@
 // the rows read the entry back. That the fold reads an entry's capability on its own route only is
 // `tests/inference/resolve/route-scoped-declared.int.test.ts`.
 
-import { factRowId } from "@orb/client/lib";
+import { declaredRouteLabel, factRowId } from "@orb/client/lib";
 import type { DeclaredCapability, DeclaredRouteKey } from "@orb/contracts/inference";
-import { describeDeclaredRoute } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -71,7 +70,7 @@ test("a window stated for the picked route lands in that route's entry, and the 
 
   const advanced = advancedTier(page);
   await advanced.getByRole("combobox", { name: CONNECTION_FACT_SCOPE_FIELD_NAME, exact: true }).click();
-  await page.getByRole("option", { name: factScopeLabel("route", describeDeclaredRoute(CHAT_ROUTE)), exact: true }).click();
+  await page.getByRole("option", { name: factScopeLabel("route", declaredRouteLabel(CHAT_ROUTE)), exact: true }).click();
   const row = advanced.locator(`[data-fact="${factRowId(WINDOW_KEYS)}"]`);
   await row.getByRole("button", { name: factOverrideName(FACT_NAMES.contextWindow), exact: true }).click();
   await row.getByRole("textbox", { name: factYourValueName(FACT_NAMES.contextWindow), exact: true }).fill(ROUTE_WINDOW.typed);

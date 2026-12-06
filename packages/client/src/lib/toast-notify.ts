@@ -47,6 +47,7 @@ export function createToastNotify(toastManager: ToastManager): Notify {
               },
             },
       description,
+      ...(resolved.onClose === undefined ? {} : { onClose: resolved.onClose }),
       timeout: timeoutOf(resolved),
       title,
       type,

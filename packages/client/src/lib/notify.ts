@@ -39,6 +39,8 @@ export interface NotifyNotice {
   readonly persistent?: boolean;
   /** Names the notice: raised again under the same id while it is showing, it replaces that one in place. */
   readonly id?: string;
+  /** Runs once the notice goes, by its timeout, its dismissal or its action: what a notice offering Undo holds back until then. */
+  readonly onClose?: () => void;
 }
 
 /** A bare string is a title-only notice — the shape most call sites want. */
@@ -63,11 +65,19 @@ function consoleLine(notice: NotifyInput): string {
   return description === undefined ? title : `${title} — ${description}`;
 }
 
+// A logged notice offers no action and is gone once written, so it closes at once.
+function logged(write: (line: string) => void): (notice: NotifyInput) => void {
+  return (notice) => {
+    write(consoleLine(notice));
+    toNotice(notice).onClose?.();
+  };
+}
+
 const consoleNotify: Notify = {
-  info: (notice) => console.info(consoleLine(notice)),
-  success: (notice) => console.info(consoleLine(notice)),
-  warn: (notice) => console.warn(consoleLine(notice)),
-  error: (notice) => console.error(consoleLine(notice)),
+  info: logged((line) => console.info(line)),
+  success: logged((line) => console.info(line)),
+  warn: logged((line) => console.warn(line)),
+  error: logged((line) => console.error(line)),
 };
 
 let current: Notify = consoleNotify;
