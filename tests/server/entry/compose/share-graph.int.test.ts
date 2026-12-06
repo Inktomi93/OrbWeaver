@@ -212,6 +212,39 @@ test("a held raw download keeps owned storage until physical execution acknowled
   await expect(readRelayStarts(relayExecutable(harness, program.pin))).rejects.toMatchObject({ code: "ENOENT" });
 });
 
+test("stopping a share while cloudflared downloads cancels the download on the wire", async () => {
+  const program = relayProgram(RELAY_URL);
+  const reached = Promise.withResolvers<AbortSignal>();
+  const release = Promise.withResolvers<Response>();
+  await using harness = await createServerHarness({
+    env: { [AUTH_MODE_KEY]: "local", [AUTH_FALLBACK_KEY]: "owner" },
+    share: { relay: { pin: program.pin } },
+    networkExecution: {
+      resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]),
+      fetch: (_input, init) => {
+        const signal = init?.signal;
+        if (signal === undefined || signal === null) {
+          throw new Error("native pinned download omitted cancellation");
+        }
+        reached.resolve(signal);
+        // The held answer settles only when the download is cancelled, so a stop that never reaches the wire hangs here.
+        signal.addEventListener("abort", () => release.reject(signal.reason), { once: true });
+        return release.promise;
+      },
+    },
+  });
+  await claimShareOwner(harness);
+  const caller = await harness.internalCallerFor(harness.ownerId);
+  const starting = expect(caller.share.start()).rejects.toMatchObject({ cause: { code: "relay_binary_download_failed" } });
+  const signal = await reached.promise;
+  expect(signal.aborted).toBe(false);
+  await caller.share.stop();
+  await expect.poll(() => signal.aborted).toBe(true);
+  await starting;
+  expect((await caller.share.status()).relay).toEqual({ state: "off" });
+  await expect(readRelayStarts(relayExecutable(harness, program.pin))).rejects.toMatchObject({ code: "ENOENT" });
+});
+
 test("a named native interface shares through its real loopback companion and disposal joins both listeners", async () => {
   const program = relayProgram(RELAY_URL);
   const host = lanAddress();
