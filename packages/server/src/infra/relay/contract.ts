@@ -31,8 +31,12 @@ export interface CloudflaredPin {
 }
 
 /** The download transport: production passes the pinned-download door (safeFetch over the pin's `downloadHosts`);
- *  tests pass a fake. `maxBytes` is the asset's pinned size and `deadlineMs` bounds the whole download. */
-export type RelayAssetFetch = (url: string, limits: { readonly maxBytes: number; readonly deadlineMs: number }) => Promise<Response>;
+ *  tests pass a fake. `maxBytes` is the asset's pinned size, `deadlineMs` bounds the whole download, and `signal` is
+ *  the launch's cancel, which ends the download on the wire. */
+export type RelayAssetFetch = (
+  url: string,
+  limits: { readonly maxBytes: number; readonly deadlineMs: number; readonly signal: AbortSignal },
+) => Promise<Response>;
 
 /** Unpacks the single `cloudflared` entry of a verified tgz into `intoDir`. Called only after the archive's hash matched. */
 export type ExtractTgz = (archive: string, intoDir: string, signal: AbortSignal) => Promise<void>;
@@ -75,7 +79,8 @@ export type SpawnRelay = (executable: string, origin: string, events: RelayEvent
 /** The port the relay controller drives: verify the binary, then start a relay to `origin` (a loopback URL). It
  *  rejects with a `DomainOperationError` carrying a `RELAY_BINARY_REFUSALS` code before anything runs. */
 export interface RelayLauncher {
-  readonly launch: (origin: string, events: RelayEvents) => Promise<RelayProcess>;
+  /** `signal` cancels this launch: the download, the unpack and the spawn that has not started yet. */
+  readonly launch: (origin: string, events: RelayEvents, signal: AbortSignal) => Promise<RelayProcess>;
 }
 
 export interface RelayExecutionDeps {

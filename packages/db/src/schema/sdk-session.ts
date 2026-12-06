@@ -38,7 +38,8 @@ export const sessionEntries = sqliteTable(
     // deterministic seed); the highest `seq` is the newest lineage, and `is_primary` marks the live one. UNIQUE per chat.
     seq: integer("seq").notNull(),
     // The lineage the connection runs on now: the writer moves this seat onto every row it inserts or
-    // re-adopts, so the other rows of that `(chat, connection)` are the reap candidates. NOT a staleness flag.
+    // re-adopts. The other rows of that `(chat, connection)` are demoted lineages, and the insert reaps those past
+    // its kept bound (`packages/server/src/domain/connection/persistence/session-entries.ts`). NOT a staleness flag.
     isPrimary: integer("is_primary", { mode: "boolean" }).notNull().default(false),
     // The CONNECTION the session was spawned under (inference program §5.3b): per-user runtime dirs mean a
     // session file is reachable only from the dir it was written in, so every row names its connection, a
