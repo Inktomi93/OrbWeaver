@@ -1,7 +1,7 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-06
 priority: P3
 challenge: B
 scores: 1,1,1,2,1
@@ -16,7 +16,7 @@ NanoGPT and LiteRouter show e.g. gpt-5 (packages/client/src/features/credentials
 
 ## Why
 
-The notice beside it says to type the id as the provider spells it, and the example contradicts it.
+The placeholder should show an id the user can type. The provider's spelling differs per provider. Live probes in `docs/law/literouter-api-surface.md` show that LiteRouter ids carry no vendor prefix; the vendor is in `owned_by`, so a bare id with a variant such as `glm-5.2:metered` is right there. OpenRouter and NanoGPT ids carry an `author/slug` prefix.
 
 ## Done when
 
