@@ -348,6 +348,29 @@ export const anthropicRows = [
       cite: "chat-models.ts Sonnet 5 / Sonnet 4.6 entries; turns.ts SONNET_MODERN_MIN; thinking default Off for Sonnet 4.5 and Sonnet 4.6: platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting per-model table (fetched 2026-09-25); Sonnet 4.6 effort low to max, no xhigh: platform.claude.com/docs/en/build-with-claude/effort levels table and supported models (fetched 2026-09-25)",
     },
   },
+  // The 4.6 generation runs the 1M window and 128k output; the 4.5 ids the two rows above also match keep the family's
+  // 200k / 64k.
+  {
+    match: {
+      model: "^(anthropic/)?claude[-/].*(opus|sonnet)-4[-.]6(?![0-9])",
+    },
+    generation: {
+      output: {
+        maxTokens: {
+          min: 1,
+          max: 128_000,
+        },
+      },
+      context: {
+        window: 1_000_000,
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-06",
+      cite: "Models API 2026-12-06 (req_011ChkwynVGrwnX7c99sx43E, docs/law/anthropic-api-surface-replies.md): claude-opus-4-6 and claude-sonnet-4-6 max_input_tokens 1,000,000 / max_tokens 128,000; platform.claude.com/docs/en/models/overview",
+    },
+  },
   {
     match: {
       model: "^(anthropic/)?claude[-/].*sonnet-5",
@@ -438,22 +461,39 @@ export const anthropicRows = [
       cite: "Opus 4.5 and Sonnet 4.5 Extended only, adaptive rejected with 400: platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting per-model table (fetched 2026-09-25); Opus 4.5 is the one extended-only model that takes effort, alongside budget_tokens, and Sonnet 4.5 takes none: platform.claude.com/docs/en/build-with-claude/effort levels table and supported models (fetched 2026-09-25)",
     },
   },
-  // The prompt-cache minimums of ids no other row restates, which would otherwise read the 4096 family default.
   {
     match: {
       model: HAIKU_5_5,
     },
     generation: {
+      // Adaptive thinking runs unless a turn turns it off, and `disabled` is accepted, so it is not mandatory.
+      reasoning: {
+        mode: "adaptive",
+        enabled: true,
+        effortLevels: ["low", "medium", "high", "xhigh", "max"],
+        defaultEnabled: true,
+        mandatory: false,
+      },
+      output: {
+        maxTokens: {
+          min: 1,
+          max: 128_000,
+        },
+      },
+      context: {
+        window: 1_000_000,
+      },
       turns: {
         cacheMinTokens: 512,
       },
     },
     evidence: {
       tier: "curated",
-      dated: "2026-12-05",
-      cite: "openrouter.ai/docs/guides/best-practices/prompt-caching, Minimum token requirements (fetched 2026-12-05): 512 tokens for Claude Haiku 5.5, citing platform.claude.com/docs/en/build-with-claude/prompt-caching#cache-limitations",
+      dated: "2026-12-06",
+      cite: "Models API 2026-12-06 (req_011ChkwynVGrwnX7c99sx43E, docs/law/anthropic-api-surface-replies.md): claude-haiku-5-5 max_input_tokens 1,000,000 / max_tokens 128,000, thinking types adaptive and disabled, effort low, medium, high, xhigh and max; platform.claude.com/docs/en/models/haiku-5-5/overview (adaptive thinking on by default) and platform.claude.com/docs/en/build-with-claude/effort; cacheMinTokens: openrouter.ai/docs/guides/best-practices/prompt-caching, Minimum token requirements (fetched 2026-12-05): 512 tokens for Claude Haiku 5.5, citing platform.claude.com/docs/en/build-with-claude/prompt-caching#cache-limitations",
     },
   },
+  // The prompt-cache minimums of ids no other row restates, which would otherwise read the 4096 family default.
   {
     match: {
       model: "^(anthropic/)?claude[-/](sonnet-4|opus-4([-.]1)?)(:[a-z-]+)?$",
