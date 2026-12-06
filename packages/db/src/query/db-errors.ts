@@ -6,6 +6,7 @@
 // domain knowledge. (Core-0-Architecture-and-Structure.md §2, kit-purity + Tier-1-DB.md "db-errors unification depth".)
 
 import { isPlainObject } from "@orb/kit/guards";
+import { DbDriverError } from "../client/driver/errors.ts";
 
 // The constraint axis the classifier discriminates. Derived from the tuple so dispatch stays exhaustive
 // (a new kind fails any `assertNever` over it) and the union is never re-spelled inline.
@@ -88,6 +89,17 @@ export function isConstraintViolation(err: unknown): ConstraintViolation | undef
     }
   }
   return found !== undefined && statementIndex !== undefined ? { ...found, statementIndex } : found;
+}
+
+/** Whether SQLite itself reported a failure anywhere in `err`'s cause chain: a statement the database refused or could
+ *  not run, as opposed to a refusal a caller raised above it. */
+export function isDatabaseFailure(err: unknown): boolean {
+  for (const level of causeChain(err)) {
+    if (level instanceof DbDriverError) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /** Classify ONE level of a cause chain — `undefined` when it is not a readable SQLITE_CONSTRAINT error. */

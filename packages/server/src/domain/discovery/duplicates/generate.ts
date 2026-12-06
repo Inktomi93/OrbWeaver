@@ -16,7 +16,7 @@ import type { DuplicateRelation } from "@orb/contracts/discovery";
 import type { Db } from "@orb/db";
 import { characters, chatParticipants, duplicateCharacterPairs, duplicateChatPairs } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
-import { batchMany, chunkRows } from "@orb/db/query";
+import { batchMany, chunkInsertRows } from "@orb/db/query";
 import type { CharacterId, ChatId, UserId } from "@orb/kit/ids";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import type { ComputeChatDuplicatesOptions, ComputeDuplicatesOptions } from "../contract/params.ts";
@@ -36,10 +36,6 @@ const DEFAULT_DUP_THRESHOLD = 0.92;
 const MAX_DUPLICATE_VECTORS_PER_SPACE = HUBNESS_DENSE_MAX;
 /** Maximum derived character pairs admitted across one atomic recompute. */
 const MAX_DUPLICATE_PAIRS_PER_RUN = 10_000;
-
-// The insert column count for duplicate_character_pairs (id, A, B, csls, sim, model, computedAt) — the
-// per-insert row-chunk budget (SQLite bound-variable cap).
-const DUP_COLS = 7;
 
 type DupInsert = typeof duplicateCharacterPairs.$inferInsert;
 
@@ -138,7 +134,7 @@ async function replaceAllPairs(db: Db, inserts: readonly DupInsert[], ownerId?: 
           .delete(duplicateCharacterPairs)
           .where(inArray(duplicateCharacterPairs.characterIdA, db.select({ id: characters.id }).from(characters).where(eq(characters.ownerId, ownerId))));
   const stmts: BatchStmt[] = [del];
-  for (const chunk of chunkRows(inserts, DUP_COLS)) {
+  for (const chunk of chunkInsertRows(duplicateCharacterPairs, inserts)) {
     stmts.push(db.insert(duplicateCharacterPairs).values(chunk));
   }
   await db.batch(batchMany(stmts));
@@ -153,9 +149,6 @@ async function replaceAllPairs(db: Db, inserts: readonly DupInsert[], ownerId?: 
 
 /** The Jaccard floor a chat pair must clear to be recorded as a near-duplicate. */
 const DEFAULT_CHAT_JACCARD = 0.5;
-
-// duplicate_chat_pairs insert column count (id, A, B, sim, relation, computedAt).
-const CHAT_DUP_COLS = 6;
 
 type ChatDupInsert = typeof duplicateChatPairs.$inferInsert;
 type ChatHashRow = Awaited<ReturnType<typeof readRunChatSegmentHashes>>[number];
@@ -332,7 +325,7 @@ async function replaceAllChatPairs(db: Db, inserts: readonly ChatDupInsert[], ow
           ),
         );
   const stmts: BatchStmt[] = [del];
-  for (const chunk of chunkRows(inserts, CHAT_DUP_COLS)) {
+  for (const chunk of chunkInsertRows(duplicateChatPairs, inserts)) {
     stmts.push(db.insert(duplicateChatPairs).values(chunk));
   }
   await db.batch(batchMany(stmts));

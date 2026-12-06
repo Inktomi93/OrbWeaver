@@ -7,7 +7,7 @@
 // @subject packages/server/src/entry/http/export.ts
 // @subject packages/db/src/custom-types/index.ts
 import type { PortableExportNote } from "@orb/contracts/portability";
-import { PORTABLE_EXPORT_CARRY, PORTABLE_USER_SETTINGS_ITEM } from "@orb/contracts/portability";
+import { PORTABLE_BACKUP_FORMAT, PORTABLE_EXPORT_CARRY, PORTABLE_USER_SETTINGS_ITEM } from "@orb/contracts/portability";
 import { APP_SETTINGS_SCHEMA_VERSION, USER_SETTINGS_SCHEMA_VERSION } from "@orb/contracts/settings";
 import type { VersionedParseFailure } from "@orb/contracts/versioned-config";
 import { VERSIONED_PARSE_FAILURES } from "@orb/contracts/versioned-config";
@@ -119,6 +119,8 @@ test.for(USER_CORRUPTIONS)(
       failure: CORRUPTIONS[corruption].failure,
       carried: PORTABLE_EXPORT_CARRY.leftOut,
     };
-    expect(await readLibraryExport(box, ["user-settings"])).toEqual(EXPORTED[corruption] ? before : { files: new Map(), report: { notes: [note] } });
+    expect(await readLibraryExport(box, ["user-settings"])).toEqual(
+      EXPORTED[corruption] ? before : { files: new Map(), report: { notes: [note] }, format: PORTABLE_BACKUP_FORMAT },
+    );
   },
 );

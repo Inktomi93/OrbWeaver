@@ -34,7 +34,7 @@ import {
   statsCanonVersions,
 } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
-import { batchMany, chunkRows, isConstraintViolation } from "@orb/db/query";
+import { batchMany, chunkInsertRows, isConstraintViolation } from "@orb/db/query";
 import type { IdSource, ModelId, UserId } from "@orb/kit/ids";
 import type { SQL } from "drizzle-orm";
 import { eq, sql } from "drizzle-orm";
@@ -59,10 +59,6 @@ import { ownerChatIds, retainedCharacterSeatPredicate } from "./owner-chat-scope
  * between pages. Paging also bounds peak memory on large corpora.
  */
 export const CHUNK = 250;
-// Per-table column counts for the bound-variable chunker — must track the insert shapes below.
-const CHAR_COLS = 30;
-const DAILY_COLS = 22;
-const MODEL_COLS = 21;
 
 /** Full rebuild of the stats rollups from canon. `ownerId` scopes to one user; omit to rebuild every owner with
  *  canon or a rollup row: a character, an embedding call, a pending generation observation, or `owner_stats`,
@@ -398,13 +394,13 @@ async function writeOwner(db: Db, ownerId: UserId, rows: OwnerRollupRows, fence:
     db.delete(modelStats).where(eq(modelStats.ownerId, ownerId)),
     db.insert(ownerStats).values(rows.ownerRow),
   ];
-  for (const chunk of chunkRows(rows.charRows, CHAR_COLS)) {
+  for (const chunk of chunkInsertRows(characterStats, rows.charRows)) {
     stmts.push(db.insert(characterStats).values(chunk));
   }
-  for (const chunk of chunkRows(rows.bucketRows, DAILY_COLS)) {
+  for (const chunk of chunkInsertRows(dailyStats, rows.bucketRows)) {
     stmts.push(db.insert(dailyStats).values(chunk));
   }
-  for (const chunk of chunkRows(rows.modelRows, MODEL_COLS)) {
+  for (const chunk of chunkInsertRows(modelStats, rows.modelRows)) {
     stmts.push(db.insert(modelStats).values(chunk));
   }
   fence(stmts);
@@ -438,7 +434,7 @@ async function computeOwnerTimeline(db: Db, { ownerId, now, idSource, fence }: O
   const { a, meta } = await foldOwnerCanon(db, ownerId);
   const rows = buildBucketRows({ ownerId, idSource }, a.bucketMap, meta, now);
   const stmts: BatchStmt[] = [db.delete(dailyStats).where(eq(dailyStats.ownerId, ownerId))];
-  for (const chunk of chunkRows(rows, DAILY_COLS)) {
+  for (const chunk of chunkInsertRows(dailyStats, rows)) {
     stmts.push(db.insert(dailyStats).values(chunk));
   }
   fence(stmts);

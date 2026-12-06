@@ -255,6 +255,24 @@ export const portableExportReportSchema = z.strictObject({ notes: z.array(portab
 
 export type PortableExportReport = z.infer<typeof portableExportReportSchema>;
 
+/** The library zip's format file at the archive root, which every library export writes. It names the archive an
+ *  Orbweaver library backup and the format version that wrote it, so an upload door tells a backup by it rather than
+ *  by guessing from directory names a SillyTavern folder can share. No import reads it as data. */
+export const PORTABLE_BACKUP_FORMAT_FILE = "orbweaver-backup.json";
+
+/** The format version this build writes, and the newest one it restores. */
+export const PORTABLE_BACKUP_FORMAT_VERSION = 1;
+
+const BACKUP_FORMAT_NAME = "orbweaver-library";
+
+/** The body of {@link PORTABLE_BACKUP_FORMAT_FILE}. */
+export const portableBackupFormatSchema = z.strictObject({ format: z.literal(BACKUP_FORMAT_NAME), version: z.int().positive() });
+
+export type PortableBackupFormat = z.infer<typeof portableBackupFormatSchema>;
+
+/** The format file this build writes. */
+export const PORTABLE_BACKUP_FORMAT: PortableBackupFormat = { format: BACKUP_FORMAT_NAME, version: PORTABLE_BACKUP_FORMAT_VERSION };
+
 // A server-side descriptor, composed from each domain's export + import verbs and its serde. The
 // delivery core iterates a list of these — the only seam between the entity-agnostic core and per-entity logic.
 export interface PortableEntity {

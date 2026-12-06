@@ -2,8 +2,14 @@
 // product's own HTTP routes and workload runner, so a portability case sets up and restores through the real door.
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/identity";
 import { importStartedSchema } from "@orb/contracts/import";
-import type { PortableExportReport, PortableKind } from "@orb/contracts/portability";
-import { PORTABILITY_ROUTES, PORTABLE_EXPORT_REPORT_FILE, portableExportReportSchema } from "@orb/contracts/portability";
+import type { PortableBackupFormat, PortableExportReport, PortableKind } from "@orb/contracts/portability";
+import {
+  PORTABILITY_ROUTES,
+  PORTABLE_BACKUP_FORMAT_FILE,
+  PORTABLE_EXPORT_REPORT_FILE,
+  portableBackupFormatSchema,
+  portableExportReportSchema,
+} from "@orb/contracts/portability";
 import type { BundleImportWorkloadResult } from "@orb/contracts/workloads";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { ModelId, WorkloadId } from "@orb/kit/ids";
@@ -61,11 +67,12 @@ export async function exportLibrary(root: ServerTestHarness, kinds?: readonly Po
   return new Uint8Array(await response.arrayBuffer());
 }
 
-/** A library export read back through the production extractor: each data file's bytes by archive path, and the
- *  export's own report, or null when it wrote none. */
+/** A library export read back through the production extractor: each data file's bytes by archive path, the
+ *  export's own report, or null when it wrote none, and its format file, or null when it wrote none. */
 export interface LibraryExport {
   readonly files: ReadonlyMap<string, Uint8Array>;
   readonly report: PortableExportReport | null;
+  readonly format: PortableBackupFormat | null;
 }
 
 /** The library export of the owner's `kinds`, unpacked. */
@@ -74,15 +81,18 @@ export async function readLibraryExport(root: ServerTestHarness, kinds?: readonl
   try {
     const files = new Map<string, Uint8Array>();
     let report: PortableExportReport | null = null;
+    let format: PortableBackupFormat | null = null;
     for (const entry of staged.entries) {
       const bytes = await entry.read();
       if (entry.path === PORTABLE_EXPORT_REPORT_FILE) {
         report = portableExportReportSchema.parse(JSON.parse(new TextDecoder().decode(bytes)));
+      } else if (entry.path === PORTABLE_BACKUP_FORMAT_FILE) {
+        format = portableBackupFormatSchema.parse(JSON.parse(new TextDecoder().decode(bytes)));
       } else {
         files.set(entry.path, bytes);
       }
     }
-    return { files, report };
+    return { files, report, format };
   } finally {
     await staged.dispose();
   }

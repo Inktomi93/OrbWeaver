@@ -3,7 +3,7 @@
 
 import { trimEndWhile } from "@orb/kit/strings";
 import { z } from "zod";
-import { PORTABLE_DIRECTORIES } from "../portability/index.ts";
+import { PORTABLE_BACKUP_FORMAT_FILE, PORTABLE_DIRECTORIES, PORTABLE_EXPORT_REPORT_FILE } from "../portability/index.ts";
 import { encodePersonaCollisionChoices, PERSONA_COLLISION_CHOICES, PERSONA_COLLISION_FIELD } from "./persona-collision.ts";
 
 export type { CardImportResult, FailedCard, FailedCardReason, ImportedCard } from "./card-result.ts";
@@ -45,6 +45,8 @@ export {
 } from "./preview.ts";
 export type { ProfileZipRefusal } from "./profile-zip.ts";
 export { profileZipRefusalSchema, profileZipStartedSchema } from "./profile-zip.ts";
+export type { ImportRunFailure } from "./run-failure.ts";
+export { IMPORT_STORAGE_FAILED, importRunFailureOf } from "./run-failure.ts";
 export type { StExportFile, StExportLeft, StExportLeftReason, StExportReport, StImportDoor } from "./st-export.ts";
 export {
   ST_EXPORT_DOORS,
@@ -239,6 +241,8 @@ const ST_AVATARS_DIR = "User Avatars";
 const ST_CONTENT_DIRS = new Set(["characters", "chats"]);
 const ST_SHARED_DIRS = new Set([...ST_CONTENT_DIRS, "themes", "assets"]);
 const NATIVE_DIRECTORIES: ReadonlySet<string> = new Set(Object.values(PORTABLE_DIRECTORIES).map((dir) => dir.slice(0, -1)));
+/** The files a library export writes at its root beside the kind directories. */
+const BACKUP_ROOT_FILES: ReadonlySet<string> = new Set([PORTABLE_BACKUP_FORMAT_FILE, PORTABLE_EXPORT_REPORT_FILE]);
 /** Synthetic wrapper a single picked ST profile is re-nested under so the profile LOOP sees one profile subdir. */
 const ST_SINGLE_PROFILE_PREFIX = "profile/";
 
@@ -296,6 +300,10 @@ function looksLikeStProfile(child: TreeChild, orbOnlyDirs: ReadonlySet<string>):
 export function sniffTreeLayout(paths: readonly string[], nativeDirs: ReadonlySet<string> = NATIVE_DIRECTORIES): TreeLayout {
   const orbOnlyDirs = new Set([...nativeDirs].filter((dir) => !ST_SHARED_DIRS.has(dir)));
   const shape = buildShape(paths);
+  // Only a library export writes the format file, so it decides before any directory name a SillyTavern folder shares.
+  if (shape.topFiles.has(PORTABLE_BACKUP_FORMAT_FILE)) {
+    return { kind: "orb", stagePrefix: "" };
+  }
   const orbAtTop = [...shape.topDirs].some((d) => orbOnlyDirs.has(d));
   const stStrongAtTop = shape.topFiles.has(ST_SETTINGS_FILE) || shape.topDirs.has(ST_AVATARS_DIR);
   const stSharedAtTop = [...ST_CONTENT_DIRS].some((d) => shape.topDirs.has(d));
@@ -399,7 +407,7 @@ export function treeUploadFixedFramingBytes(personaCollisionKeys: readonly strin
 /**
  * Admit one wrapper-stripped upload batch. An undeclared batch is sniffed alone. A declared native batch is
  * one slice of a larger backup, so it need not carry a native-only directory, but it is admitted only when
- * every entry sits under a canonical native directory. That excludes both SillyTavern-only markers
+ * every entry sits under a canonical native directory or is a file a library export writes at its root. That excludes both SillyTavern-only markers
  * (`settings.json` is a top-level file and `User Avatars` is no native directory). Anything else is refused,
  * never routed to the SillyTavern importer.
  */
@@ -413,7 +421,10 @@ export function admitTreeBatch(
       return sniffTreeLayout(paths, nativeDirs);
     case "orb": {
       const shape = buildShape(paths);
-      const native = shape.topFiles.size === 0 && shape.topDirs.size > 0 && [...shape.topDirs].every((dir) => nativeDirs.has(dir));
+      const native =
+        [...shape.topFiles].every((file) => BACKUP_ROOT_FILES.has(file)) &&
+        shape.topDirs.size + shape.topFiles.size > 0 &&
+        [...shape.topDirs].every((dir) => nativeDirs.has(dir));
       return native ? { kind: "orb", stagePrefix: "" } : { kind: "reject", found: sortedTop(shape) };
     }
   }

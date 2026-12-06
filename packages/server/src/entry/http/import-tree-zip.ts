@@ -17,7 +17,8 @@
 // declares is a bomb, refused by its name) and its CRC-32, the inflated total capped at the tree door's total, each
 // written O_EXCL under the staged tree after a resolve-prefix check → the manifest → owner-scoped start (202). A
 // refusal at any step removes everything this request staged. An Orbweaver backup zip is not this door's: it answers
-// 204 with nothing staged, and the bundle door imports it.
+// 204 with nothing staged, and the bundle door imports it. The backup format file decides that; a zip without one whose
+// every name sits in a backup directory fits a SillyTavern folder too, and is refused rather than guessed.
 //
 // The zip is never held whole: the staged file is read by position, and only one entry's bytes are in memory at once.
 
@@ -37,11 +38,12 @@ import {
   TREE_DRY_RUN_FIELD,
   TREE_DRY_RUN_VALUE,
 } from "@orb/contracts/import";
-import { PORTABILITY_ROUTES } from "@orb/contracts/portability";
+import { PORTABILITY_ROUTES, PORTABLE_BACKUP_FORMAT_FILE, PORTABLE_BACKUP_FORMAT_VERSION, portableBackupFormatSchema } from "@orb/contracts/portability";
 import { IMPORT_TREE_MAX_FILE_BYTES, IMPORT_TREE_MAX_FILES, IMPORT_TREE_MAX_TOTAL_BYTES } from "@orb/contracts/uploads";
 import { DomainConflictError } from "@orb/kit/errors";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { UserId } from "@orb/kit/ids";
+import { parseJsonText } from "@orb/kit/json";
 import type { Context, Hono } from "hono";
 import type { UploadedFile } from "#domain/import";
 import { DEFAULT_IMPORT_STAGING_DIR, incomingPersonasOf, STAGED_BUNDLE_PREFIX, STAGED_TREE_PREFIX, stagedOwnerRoot } from "#domain/import";
@@ -317,24 +319,56 @@ type ZipOutcome =
   | { readonly kind: "backup" }
   | { readonly kind: "staged"; readonly token: string; readonly stagedDigest: string; readonly reviewParts: UploadedFile[] };
 
-/** Whether the zip is an Orbweaver backup, read as the tree door reads a picked folder: under its one wrapper. */
-function isBackup(directory: ZipDirectory, nativeDirs: ReadonlySet<string>): boolean {
-  const names = directory.entries.filter((record) => !(record.name.endsWith("/") || isPlatformLitter(record.name))).map((record) => record.name);
+/** Refuse a backup whose format file this build cannot restore: one it cannot read, or one a newer build wrote. */
+async function assertRestorableFormat(directory: ZipDirectory, record: CentralRecord): Promise<void> {
+  const format = portableBackupFormatSchema.safeParse(parseJsonText(new TextDecoder().decode(await directory.inflate(record))));
+  if (!format.success) {
+    throw new ProfileZipRefused("damaged", `this backup's ${PORTABLE_BACKUP_FORMAT_FILE} cannot be read`);
+  }
+  if (format.data.version > PORTABLE_BACKUP_FORMAT_VERSION) {
+    throw new ProfileZipRefused(
+      "newer-backup",
+      `this backup is format ${String(format.data.version)}; this build restores up to ${String(PORTABLE_BACKUP_FORMAT_VERSION)}`,
+    );
+  }
+}
+
+/** Whether every name sits inside a directory a library export writes. */
+function withinNativeDirs(names: readonly string[], nativeDirs: ReadonlySet<string>): boolean {
+  return names.length > 0 && names.every((name) => name.includes("/") && nativeDirs.has(name.slice(0, name.indexOf("/"))));
+}
+
+/**
+ * Whether the zip is an Orbweaver backup, read as the tree door reads a picked folder: under its one wrapper. The format
+ * file every library export writes decides. A backup made before that file is one when its layout says so, including a
+ * single-kind backup whose one directory reads as the wrapper. A zip with no format file whose every name sits in a
+ * backup directory fits a SillyTavern folder too, so it is refused rather than guessed into either importer.
+ */
+async function isBackup(directory: ZipDirectory, nativeDirs: ReadonlySet<string>): Promise<boolean> {
+  const records = directory.entries.filter((record) => !(record.name.endsWith("/") || isPlatformLitter(record.name)));
+  const names = records.map((record) => record.name);
   const wrapper = commonWrapper(names);
-  return (
-    admitTreeBatch(
-      names.map((name) => stripWrapper(name, wrapper)),
-      null,
-      nativeDirs,
-    ).kind === "orb"
-  );
+  const stripped = names.map((name) => stripWrapper(name, wrapper));
+  const format = records[stripped.indexOf(PORTABLE_BACKUP_FORMAT_FILE)];
+  if (format !== undefined) {
+    await assertRestorableFormat(directory, format);
+    return true;
+  }
+  const layout = admitTreeBatch(stripped, null, nativeDirs).kind;
+  if (layout === "orb" || (layout === "reject" && wrapper !== null && admitTreeBatch(names, null, nativeDirs).kind === "orb")) {
+    return true;
+  }
+  if (withinNativeDirs(stripped, nativeDirs) || withinNativeDirs(names, nativeDirs)) {
+    throw new ProfileZipRefused("unmarked-backup", "this zip has no backup format file, and its folders fit an older backup and a SillyTavern folder alike");
+  }
+  return false;
 }
 
 /** Read the staged zip and stage its profile under a fresh tree. An Orbweaver backup stages nothing. */
 async function stageFromZip(zipPath: string, ownerRoot: string, deps: ImportTreeDeps, nativeDirs: ReadonlySet<string>): Promise<ZipOutcome> {
   const { directory, close } = await openDirectory(zipPath);
   try {
-    if (isBackup(directory, nativeDirs)) {
+    if (await isBackup(directory, nativeDirs)) {
       return { kind: "backup" };
     }
     const entries = profileEntries(directory);

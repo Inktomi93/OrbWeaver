@@ -141,6 +141,9 @@ export const IMPORT_ZIP_REFUSAL: Record<ProfileZipRefusal, string> = {
   "too-large": "This zip, or a file in it, is over the import's size limit. Import the folder itself, which is sent in parts.",
   layout: "This zip holds no SillyTavern profile. Zip the SillyTavern user folder, usually data/default-user.",
   "case-twins": "Two files in this zip differ only in letter case, and a Windows or macOS folder holds them as one. Rename one and zip the folder again.",
+  "newer-backup": "This backup was made by a newer version of Orbweaver. Update this install, then restore it.",
+  "unmarked-backup":
+    "This zip could be an older Orbweaver backup or part of a SillyTavern folder, so nothing was imported. For a backup, download a new one from the install that made it. For SillyTavern, zip the whole user folder, usually data/default-user.",
 };
 
 /** The words of a plan note that counts the files a folder import leaves behind. */
