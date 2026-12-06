@@ -30,7 +30,7 @@ import type { OpenRouterUsageAccounting } from "@openrouter/ai-sdk-provider";
 import type { VariantProviderMetadata } from "@orb/contracts/chat";
 import { variantProviderMetadataSchema } from "@orb/contracts/chat";
 import type { ProviderId } from "@orb/contracts/inference";
-import { isPluginProviderId } from "@orb/contracts/inference";
+import { isPluginProviderId, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import { z } from "zod";
 import type { AgentSdkTurnFacts } from "#src/contract/wire.ts";
 import type { OpenRouterChatBag } from "./vendor-metadata-witness.ts";
@@ -38,7 +38,7 @@ import type { OpenRouterChatBag } from "./vendor-metadata-witness.ts";
 /** The registry ids with a first-party arm. Bound to the union by the returns below: misspell one and the
  *  constructed object stops matching `VariantProviderMetadata`, so `tsc` refuses a switch key that can never
  *  fire — the failure mode a bare string case would have shipped silently. */
-const OPENROUTER = "openrouter";
+const OPENROUTER = OPENROUTER_PROVIDER_ID;
 const ANTHROPIC = "anthropic";
 const CLAUDE_SUB = "claude-sub";
 

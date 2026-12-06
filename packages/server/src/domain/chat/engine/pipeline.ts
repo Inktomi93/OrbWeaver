@@ -955,7 +955,7 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
         ...turnsLevelFor(generationReadOf(args.connection), effectiveIntent.advanced?.roleHandling),
         roleHandling: effectiveIntent.advanced?.roleHandling,
         explicitCacheMarkers: preservesCacheBlockEnds(args.connection, generationReadOf(args.connection), effectiveIntent),
-        replayToolMessageIds: replayToolMessageIds(args.canon, generationOf(args.connection).tools !== undefined),
+        replayToolMessageIds: replayToolMessageIds(args.canon, carriesOfferedTools(args.connection)),
         squashSystemMessages: effectiveIntent.advanced?.squashSystemMessages,
         // The room host's note frames (PROSE-1) rode onto the ctx at build; SHAPE frames the spliced injections.
         prose: ctx.prose,
@@ -1151,16 +1151,16 @@ function pipelineResult(input: {
 
 /** Whether THIS turn ships wire tools — either channel. ST's `hasAnyTools` in our vocabulary; read by the
  *  prefill gate above, which must not end the prompt on an assistant row while the model is also being asked
- *  to emit a tool call. Deliberately does NOT consult `capability.tools`: an attached-but-unsupported set is
- *  dropped downstream, and a prefill suppressed on a turn that then runs tool-less is a strictly safer miss
- *  than a prefill shipped alongside tools that DO ride. */
+ *  to emit a tool call. Deliberately does NOT consult the route's carriage (`carriesOfferedTools`): an
+ *  attached-but-uncarried set is dropped downstream, and a prefill suppressed on a turn that then runs tool-less is a
+ *  strictly safer miss than a prefill shipped alongside tools that DO ride. */
 function turnCarriesTools(args: RunTurnPipelineArgs): boolean {
   return (args.attachedToolNames.length > 0 && args.tools !== null) || (args.terminalTools?.length ?? 0) > 0;
 }
 
-// Tools ride only when names were gather-contributed AND the ops are wired AND capability.tools declares
-// support — attached-but-unsupported drops them (runs tool-less) and flags tools_unsupported. A tool-less
-// request carries no tools field. The offer is BACKEND-NEUTRAL (D177): the
+// Tools ride only when names were gather-contributed AND the ops are wired AND the route carries them
+// (`carriesOfferedTools`) — attached-but-uncarried drops them (runs tool-less) and flags tools_unsupported. A
+// tool-less request carries no tools field. The offer is BACKEND-NEUTRAL (D177): the
 // resolved set as definitions, the round ceiling, and ONE `execute` callback over the ONE execute path.
 // `@orb/inference` decides the delivery: an array wire declares them in `tools[]` and hands the calls back for
 // `runRecurseLoop` to execute; the Agent SDK mounts them as an MCP server, owns the loop, and calls `execute` per
@@ -1245,7 +1245,7 @@ async function executeOfferedCall(input: {
  *
  *  ELIGIBILITY is a CAPABILITY question, never a WIRE one (the honest degrade — the contributor is told by the
  *  `null` on the way back out):
- *   • the model must declare `capability.tools` (same gate `attachTools` gives registry tools);
+ *   • the route must carry offered tools (`carriesOfferedTools`, the gate `attachTools` gives registry tools);
  *   • the wire must CO-EMIT prose alongside those calls (`coEmitsProseWithTools`) — a wire that answers
  *     `content: null` the moment tools ride (the local vLLM engine, measured 36/36) would trade the whole
  *     narrative for the passenger, and the passenger may never crash the vehicle. The contributor gates its own

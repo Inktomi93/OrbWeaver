@@ -3,7 +3,7 @@
 // Most rows are `wire: openai-compat` + a `features` block and need ZERO code; adding a provider is a row
 // here + the table test, never a `Record` entry.
 
-import { VLLM_PROVIDER_ID } from "./provider-id.ts";
+import { OPENROUTER_PROVIDER_ID, VLLM_PROVIDER_ID } from "./provider-id.ts";
 import type { ProviderDefInput } from "./provider-schema.ts";
 
 export const BUILTIN_PROVIDER_ROWS = [
@@ -20,7 +20,7 @@ export const BUILTIN_PROVIDER_ROWS = [
     docsUrl: "https://ai.google.dev/gemini-api/docs",
   },
   {
-    id: "openrouter",
+    id: OPENROUTER_PROVIDER_ID,
     label: "OpenRouter",
     wire: "openai-compat",
     dialect: "openrouter",

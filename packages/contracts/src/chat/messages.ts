@@ -15,7 +15,7 @@ import { z } from "zod";
 import type { NormalizedFinishReason } from "../inference/finish-reasons.ts";
 import { normalizedFinishReasonSchema } from "../inference/finish-reasons.ts";
 import type { ProviderId } from "../inference/provider-id.ts";
-import { providerIdSchema } from "../inference/provider-id.ts";
+import { OPENROUTER_PROVIDER_ID, providerIdSchema } from "../inference/provider-id.ts";
 import type { ProviderGenerationId, TokenDetails, UnpricedReason } from "../inference/usage.ts";
 import { modalityTokensSchema, providerGenerationIdSchema, storedGenerationUsageLegSchema, unpricedReasonSchema } from "../inference/usage.ts";
 import { messageKindSchema, messageRoleSchema } from "./participants.ts";
@@ -219,7 +219,7 @@ export type ReportedContextFill = z.infer<typeof reportedContextFillSchema>;
 const namedProviderMetadataSchema = z.discriminatedUnion("provider", [
   z
     .object({
-      provider: z.literal("openrouter"),
+      provider: z.literal(OPENROUTER_PROVIDER_ID),
       /** WHICH UPSTREAM actually served the generation ("Anthropic", "DeepInfra", …) — OpenRouter's own
        *  `providerMetadata.openrouter.provider`. NOT our discriminator under another name: `provider` on this
        *  arm (and `message_variants.provider`) is the orbweaver REGISTRY id, always `openrouter` for a routed

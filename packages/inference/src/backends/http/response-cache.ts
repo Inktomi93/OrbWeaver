@@ -1,7 +1,7 @@
 // Request controls override configured cache headers without changing unrelated headers.
 
 import type { CachePolicy, CachePolicyContext, Dialect, GenerationCapability, ResponseCache, Task } from "@orb/contracts/inference";
-import { builtinProvider, PROMPT_CACHE_RETENTIONS, responseCacheSchema } from "@orb/contracts/inference";
+import { builtinProvider, OPENROUTER_PROVIDER_ID, PROMPT_CACHE_RETENTIONS, responseCacheSchema } from "@orb/contracts/inference";
 import type { ResponseCacheControl } from "@orb/contracts/preset";
 import { RESPONSE_CACHE_TTL_BOUNDS } from "@orb/contracts/preset";
 import type { ChatId } from "@orb/kit/ids";
@@ -61,7 +61,7 @@ function reachesOpenRouter(connection: Pick<Resolved, "wire" | "dialect" | "base
   if (connection.wire === "openai-compat") {
     return effectiveDialectOf(connection) === "openrouter";
   }
-  const openRouterOrigin = builtinProvider("openrouter")?.baseUrl;
+  const openRouterOrigin = builtinProvider(OPENROUTER_PROVIDER_ID)?.baseUrl;
   return (
     connection.wire === "anthropic-messages" &&
     connection.baseUrl !== null &&

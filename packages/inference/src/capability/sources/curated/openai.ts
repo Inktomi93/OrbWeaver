@@ -3,6 +3,7 @@
 // composition order (a later row refines an earlier one). Adding a model is a row here + the table test.
 
 import type { CapabilityOverrideInput } from "@orb/contracts/inference";
+import { OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 
 // Every pattern here is tested against the model key (`packages/inference/src/identity/model-key.ts`), so a dated snapshot reads its
 // generation's rows and no row spells a date. The OpenAI ids the hosted family sweep measured, per route; o1 was
@@ -101,12 +102,12 @@ function exactModel(model: string): string {
 }
 
 export const openaiRows = [
-  ...(["openai", "openrouter"] as const).map(
+  ...(["openai", OPENROUTER_PROVIDER_ID] as const).map(
     (provider) =>
       ({
         match: {
           provider,
-          model: provider === "openrouter" ? `^openai/(${IMPLICIT_CACHE_IDS})$` : `^(${NATIVE_IMPLICIT_CACHE_IDS})$`,
+          model: provider === OPENROUTER_PROVIDER_ID ? `^openai/(${IMPLICIT_CACHE_IDS})$` : `^(${NATIVE_IMPLICIT_CACHE_IDS})$`,
           wire: "openai-compat",
           api: "chat-completions",
         },
@@ -162,10 +163,15 @@ export const openaiRows = [
       cite: "https://developers.openai.com/api/docs/guides/prompt-caching.md#prompt-cache-keys: GPT-5.6 and later accept optional prompt_cache_key for separate cache accounting; it is not required for routing; developers.openai.com/api/docs/models/gpt-6.2-sol (read 2026-12-03): 'Cached input' and 'Cache writes' priced at 30-minute retention, so the 6.2 generation caches prompts",
     },
   },
-  ...(["openai", "openrouter"] as const).map(
+  ...(["openai", OPENROUTER_PROVIDER_ID] as const).map(
     (provider) =>
       ({
-        match: { provider, model: `^${provider === "openrouter" ? "openai/" : ""}${EXPLICIT_CACHE_IDS}$`, wire: "openai-compat", api: "chat-completions" },
+        match: {
+          provider,
+          model: `^${provider === OPENROUTER_PROVIDER_ID ? "openai/" : ""}${EXPLICIT_CACHE_IDS}$`,
+          wire: "openai-compat",
+          api: "chat-completions",
+        },
         generation: { turns: EXPLICIT_CACHE },
         evidence: {
           tier: "curated",
@@ -244,7 +250,7 @@ export const openaiRows = [
     },
   },
   {
-    match: { model: SWEPT_OPENROUTER_IDS, provider: "openrouter" },
+    match: { model: SWEPT_OPENROUTER_IDS, provider: OPENROUTER_PROVIDER_ID },
     generation: { turns: SWEPT_TURNS },
     evidence: {
       tier: "curated",

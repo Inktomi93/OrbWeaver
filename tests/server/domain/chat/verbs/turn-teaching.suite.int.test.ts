@@ -3,7 +3,8 @@
 // What the model is taught on a real turn, read from the native provider bytes: the choices teach (its frame, the
 // host's override, the game's own copy) and the react tool's attachment. Knob precedence for the choices teach has
 // its own cases in turn-offer-choices.suite.int.test.ts.
-import { CHAT_REACT_TOOL_NAME } from "@orb/contracts/chat";
+import type { ChatWarningCode } from "@orb/contracts/chat";
+import { CHAT_REACT_TOOL_NAME, reactToolArgsSchema } from "@orb/contracts/chat";
 import { WARNING_CODE } from "@orb/contracts/inference";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import type { ProseOverrides } from "@orb/contracts/prose";
@@ -15,9 +16,10 @@ import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
 import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL, connectDevice, seedChatInvite } from "@orb/testkit/node/composed";
+import { terminalSseLine } from "@orb/testkit/node/helpers";
 import { SETTINGS_ADJUSTED_CODE } from "#contracts/chat/bus.ts";
 import { REACTION_ANONYMOUS_REACTOR, REACTION_WHOLE_MESSAGE_TARGET, reactionNote } from "#server/domain/chat/substrate/reaction-note.ts";
-import { coreProse } from "../engine/core-physical.ts";
+import { coreFrame, coreProse, coreSse } from "../engine/core-physical.ts";
 import { inputMessages, invitePerson, messageText, personaRoom, seatPersona } from "../persona-cache-physical.ts";
 import type { ProviderPath } from "../scenario-physical.ts";
 import { MESSAGES_PATH, textRoom, wireOf, wireText } from "../scenario-physical.ts";
@@ -131,6 +133,7 @@ test("the player's dice stamp is honoured by the turns answering it and by no la
 });
 
 const ROLL_NOTE = PROSE_SLOTS["rpg.reminder.playerRolledDice"].text;
+const TOOLS_UNSUPPORTED = "tools_unsupported" satisfies ChatWarningCode;
 const STAMP = "[dice: d20 → 7]";
 
 function replies(count: number): (() => Response)[] {
@@ -537,13 +540,11 @@ test("a folded turn on a route that declares a prefill honored beside tools keep
   expect(adjustments).not.toContain(WARNING_CODE.prefillSuppressedByTools);
 });
 
-// A model that calls tools is not a route that carries them: a custom row whose route declares no tool carriage
-// sends the folded turn with no tools array, though its model states a tool capability. The case above is the
-// positive control: the same folded room on a carrying route sends the array.
-test("a folded turn on a route that declares no tool carriage sends no tools, though the model calls them", async () => {
-  await using game = await turnRpgRoom([(): Response => turnRpgReply("The keeper nods.")]);
-  const uncarriedRow = await game.root.services.connection.create({
-    principal: game.owner,
+/** Binds the room's chat task to a custom row whose model states a tool capability and whose route declares no tool
+ *  carriage: a model that calls tools on a route that cannot carry them. */
+async function bindUncarriedToolsRow(h: ChatRoot): Promise<void> {
+  const row = await h.root.services.connection.create({
+    principal: h.owner,
     providerId: "custom-openai",
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
@@ -559,10 +560,84 @@ test("a folded turn on a route that declares no tool carriage sends no tools, th
       features: { detectServer: false, toolCarriage: "none" },
     },
   });
-  await game.caller.connection.setBinding({ task: "chat", connectionId: uncarriedRow.id });
+  await h.caller.connection.setBinding({ task: "chat", connectionId: row.id });
+}
+
+// A model that calls tools is not a route that carries them: on the no-carriage row the folded turn sends no tools
+// array, though its model states a tool capability.
+test("a folded turn on a route that declares no tool carriage sends no tools, though the model calls them", async () => {
+  await using game = await turnRpgRoom([(): Response => turnRpgReply("The keeper nods."), (): Response => turnRpgReply("The keeper nods.")]);
+  // Positive control: on the shipped tools row the same folded room sends the tools array.
+  const carried = await wireOf(game, () => send(game));
+  await game.root.settleBackground();
+  expect(Array.isArray(toolsOf(carried.bodies[0]))).toBe(true);
+  await bindUncarriedToolsRow(game);
   const { bodies } = await wireOf(game, () => send(game));
   await game.root.settleBackground();
   expect(toolsOf(bodies[0])).toBeUndefined();
+});
+
+// A stored tool exchange replays only where the route carries tools. On the no-carriage row nothing replays, so the
+// react reply is plain prose that merges with the assistant reply after it, as any two same-role rows do; a turn that
+// read the model's tool capability would hold the tool row apart for a replay the route cannot send.
+test("on a route that declares no tool carriage a stored tool exchange replays as prose and merges with its neighbour", async () => {
+  await using h = await turnToolsRoom([
+    (): Response =>
+      coreSse([
+        coreFrame({
+          choices: [
+            {
+              delta: {
+                ["tool_calls"]: [
+                  {
+                    index: 0,
+                    id: "react-replayed",
+                    type: "function",
+                    function: { name: CHAT_REACT_TOOL_NAME, arguments: JSON.stringify(reactToolArgsSchema.parse({ character: "Aria", emoji: "👍" })) },
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+        terminalSseLine({ finishReason: "tool_calls", usage: { promptTokens: 4, completionTokens: 2 } }),
+      ]),
+    (): Response => coreProse("Reacted."),
+    (): Response => coreProse("The second word."),
+    (): Response => coreProse("The third word."),
+  ]);
+  await h.root.services.chat.setReactionsEnabled({ principal: h.owner, chatId: h.chatId, enabled: true });
+  await h.root.services.chat.setCharactersCanReact({ principal: h.owner, chatId: h.chatId, enabled: true });
+  await h.root.services.chat.commitMessage({ principal: h.owner, chatId: h.chatId, content: "Something to react to." });
+  const reacted = await h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId });
+  // The stored reply holds an executed tool exchange the history could replay.
+  expect(reacted.messages[0]?.toolCalls.map(({ toolCallId, isError }) => ({ toolCallId, isError }))).toEqual([
+    { toolCallId: "react-replayed", isError: false },
+  ]);
+  await h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId });
+  await bindUncarriedToolsRow(h);
+  // The prompt preview reads the same route fact: its delivered history holds one assistant row, the two merged.
+  const trace = await h.root.services.chat.getShapeTrace({ principal: h.owner, chatId: h.chatId, signal: new AbortController().signal });
+  expect(trace.rows.filter((row) => row.role === "assistant")).toHaveLength(1);
+  const warnings: string[] = [];
+  using subscription = new DisposableStack();
+  subscription.defer(
+    h.root.app.liveBuses.chat.subscribeAllChatEvents(({ event }) => {
+      if (event.type === "warning" && event.chatId === h.chatId) {
+        warnings.push(event.code);
+      }
+    }),
+  );
+  const { bodies } = await wireOf(h, () => h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId }));
+  // The react tool was gathered for the turn, and the route's own answer drops it with the room told.
+  expect(warnings).toContain(TOOLS_UNSUPPORTED);
+  const assistants = inputMessages(bodies[0]).flatMap((row) =>
+    row !== null && typeof row === "object" && !Array.isArray(row) && row["role"] === "assistant" ? [JSON.stringify(row)] : [],
+  );
+  expect(toolsOf(bodies[0])).toBeUndefined();
+  expect(assistants.join("")).not.toContain("tool_calls");
+  // One delivered assistant row carries both replies.
+  expect(assistants.filter((row) => row.includes("Reacted.") && row.includes("The second word."))).toHaveLength(1);
 });
 
 /** The `tools` field of one provider request body, absent when the body states none. */

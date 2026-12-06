@@ -5,7 +5,7 @@
 // @subject packages/db/src/migrations/
 
 import type { DeclaredCapability } from "@orb/contracts/inference";
-import { declaredCapabilitySchema, SUMMARIZE_CONCURRENCY_MAX } from "@orb/contracts/inference";
+import { SUMMARIZE_CONCURRENCY_MAX, userConnectionSchema } from "@orb/contracts/inference";
 import type { Db } from "@orb/db";
 import { createDb, runMigrations, userConnections } from "@orb/db";
 import type { IdSource, UserConnectionId, UserCredentialId } from "@orb/kit/ids";
@@ -36,8 +36,8 @@ async function seedConnection(db: Db, ids: IdSource, declared: object): Promise<
 }
 
 async function declaredOf(db: Db, id: UserConnectionId): Promise<DeclaredCapability> {
-  const [row] = await db.select({ declared: userConnections.declared }).from(userConnections).where(eq(userConnections.id, id));
-  return declaredCapabilitySchema.parse(present(row?.declared));
+  const [row] = await db.select().from(userConnections).where(eq(userConnections.id, id));
+  return present(userConnectionSchema.parse(present(row)).declared);
 }
 
 test("flat image leaves move into their own block, where a stated block wins and an unstated leaf stays absent", async () => {
