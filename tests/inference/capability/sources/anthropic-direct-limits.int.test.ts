@@ -2,6 +2,7 @@
 // A Claude id on the direct wire states the window, output ceiling and thinking its vendor publishes for it, with no
 // model list held: the curated rows alone carry them when the list has not answered.
 import type { Capability, GenerationCapability } from "@orb/contracts/inference";
+import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createRuntimeRoot, wireConnection } from "../../roles/runtime.fixtures.ts";
 
@@ -53,4 +54,17 @@ test.for(DIRECT_LIMITS)("%s states its published window, output ceiling and thin
   const { window, output, ...reasoning } = limits;
   expect({ window: resolved.context.window, output: resolved.output.maxTokens.max }).toEqual({ window, output });
   expect(resolved.reasoning).toMatchObject(reasoning);
+});
+
+test("Haiku 5.5 and Fable 5.2 take a slotted system row on the direct wire, and only Fable 5.2 a tail row", async () => {
+  await using root = await createRuntimeRoot(OFFLINE);
+  const turnsOf = async (providerId: "anthropic" | "openrouter", model: string): Promise<readonly [boolean, boolean]> => {
+    const turns = present(generation((await wireConnection(root, { task: "chat", providerId, model })).capability).turns);
+    return [turns.historySystemRows, turns.midConversationSystem];
+  };
+  expect(await turnsOf("anthropic", "claude-haiku-5-5")).toEqual([true, false]);
+  expect(await turnsOf("anthropic", "claude-fable-5-2")).toEqual([true, true]);
+  // Controls: unmeasured on OpenRouter, and Sonnet 4.6 400s any system row.
+  expect(await turnsOf("openrouter", "anthropic/claude-fable-5.2")).toEqual([false, false]);
+  expect(await turnsOf("anthropic", "claude-sonnet-4-6")).toEqual([false, false]);
 });

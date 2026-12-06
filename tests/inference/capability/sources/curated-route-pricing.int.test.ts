@@ -128,6 +128,17 @@ const CLAUDE_FLAT: readonly ClaudeRow[] = [
   ["claude-haiku-4-5", 1, 5, 0.1, 1.25, 2],
 ];
 
+// Fast mode per 1M tokens (#fast-mode-pricing), with each model's cache multipliers on top.
+const CLAUDE_FAST: Readonly<Record<string, Record<string, number>>> = {
+  ["claude-fable-5-2"]: { inputPerMTok: 16, outputPerMTok: 80, cacheReadPerMTok: 0.4, cacheWritePerMTok: 20, cacheWrite1hPerMTok: 32 },
+  ["claude-mythos-5-2"]: { inputPerMTok: 16, outputPerMTok: 80, cacheReadPerMTok: 0.4, cacheWritePerMTok: 20, cacheWrite1hPerMTok: 32 },
+  ["claude-opus-5-5"]: { inputPerMTok: 8, outputPerMTok: 40, cacheReadPerMTok: 0.4, cacheWritePerMTok: 10, cacheWrite1hPerMTok: 16 },
+  ["claude-opus-5"]: { inputPerMTok: 10, outputPerMTok: 50, cacheReadPerMTok: 1, cacheWritePerMTok: 12.5, cacheWrite1hPerMTok: 20 },
+};
+// `inference_geo: "us"` is 1.1x on Claude 4.6 and later (#inference-geography); the 4.5 models answer it with a 400.
+const US_INFERENCE = { us: 1.1 };
+const BEFORE_GEO_PRICING: ReadonlySet<string> = new Set(["claude-opus-4-5", "claude-haiku-4-5"]);
+
 const GEMINI_FLAT: readonly GeminiRow[] = [
   ["gemini-4-carbon", 4, 20, 0.2],
   ["gemini-4-neon", 3, 15, 0.15],
@@ -158,6 +169,8 @@ test("every flat Claude route carries the base, 5m write, 1h write and cache-hit
       cacheReadPerMTok: cacheRead,
       cacheWritePerMTok: cacheWrite,
       cacheWrite1hPerMTok: cacheWrite1h,
+      ...(CLAUDE_FAST[model] === undefined ? {} : { fast: CLAUDE_FAST[model] }),
+      ...(BEFORE_GEO_PRICING.has(model) ? {} : { regionMultipliers: US_INFERENCE }),
     });
   }
 });

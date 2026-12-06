@@ -61,7 +61,7 @@ import { foldWitnesses, hasAnswer, refuseWitnessedCut, witnessBook } from "../wi
 import { upstreamRoutingBody } from "../wire/upstream-routing.ts";
 import { anthropicEventStream } from "./events.ts";
 import { anthropicExtras } from "./extras.ts";
-import { iterationUsageOf } from "./iterations.ts";
+import { billedAsOf, iterationUsageOf } from "./iterations.ts";
 import { anthropicModelFor } from "./model.ts";
 import { refusalEventOf } from "./refusal.ts";
 
@@ -409,9 +409,11 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
   const finishedAt = deps.now();
   const refusal = refusalEventOf(drain, connection.model, finishedAt);
   const { route } = connection;
+  const billedAs = billedAsOf(drain.usage?.raw);
   const iterated = iterationUsageOf(drain, connection, (model) => deps.routePricing({ model, route }), {
     at: finishedAt,
     cacheWriteTtl: composed.cache.prefix.ttl,
+    billedAs,
   });
   // A stream event the SDK cannot model went by with a warning; the turn is refused only when it ended with no content.
   foldWitnesses({
@@ -438,6 +440,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
     measuredCost: reportedCostOf(drain.usage?.raw),
     pricing: connection.features.pricing,
     cacheWriteTtl: composed.cache.prefix.ttl,
+    billedAs,
     // The `msg_…` response id — the support handle; OpenRouter's is the `gen-…` on its own transport.
     generationId: drain.responseId ?? null,
     appliedEffort: appliedEffortOf(options),

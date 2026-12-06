@@ -434,6 +434,9 @@ export const generationCapabilitySchema = z
      *  tools block would erase a ceiling stated inside it. Anthropic states no general maximum, so it carries none. */
     maxToolDefinitions: z.int().positive().optional(),
     verbosity: z.array(verbositySchema).optional(),
+    /** Whether the model runs a fast mode a turn can ask for (Anthropic's `speed: "fast"`). Absent ⇒ not stated, and a
+     *  connection's fast-mode extra is dropped with a warning: the vendor answers a 400 for a model without one. */
+    fastMode: z.boolean().optional(),
     /** What a chat turn may CARRY, from {@link GENERATION_INPUT_MODALITIES}: each non-text member gates the chat
      *  attachment of its kind. */
     input: z.array(generationInputModalitySchema),

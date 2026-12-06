@@ -104,11 +104,11 @@ export const BUILTIN_PROVIDER_ROWS = [
     auth: "apiKey",
     baseUrl: "https://api.anthropic.com",
     apis: ["anthropic-messages"],
-    // https://platform.claude.com/docs/en/agents-and-tools/tool-use/implement-tool-use: a tool's `input_examples` slot.
-    features: { diagnostics: "anthropic", structuredMode: "anthropic-format", toolInputExamples: true },
+    // https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools: a tool's `input_examples` slot.
+    features: { diagnostics: "anthropic", catalogReader: "anthropic", structuredMode: "anthropic-format", toolInputExamples: true },
     catalog: "url",
     metered: true,
-    docsUrl: "https://docs.anthropic.com",
+    docsUrl: "https://platform.claude.com/docs/en/home",
   },
   {
     id: "claude-sub",
@@ -120,7 +120,7 @@ export const BUILTIN_PROVIDER_ROWS = [
     features: { diagnostics: "agent-sdk", structuredMode: "anthropic-format", concurrency: { summarize: 4 } },
     catalog: "url",
     metered: false,
-    docsUrl: "https://docs.anthropic.com/en/docs/claude-code",
+    docsUrl: "https://code.claude.com/docs/en/overview",
   },
   {
     // The same bundled runtime, authorized by an Anthropic API key instead of the subscription token, and billed per
@@ -133,7 +133,7 @@ export const BUILTIN_PROVIDER_ROWS = [
     features: { diagnostics: "agent-sdk", structuredMode: "anthropic-format", concurrency: { summarize: 4 } },
     catalog: "url",
     metered: true,
-    docsUrl: "https://docs.anthropic.com/en/docs/claude-code/sdk",
+    docsUrl: "https://code.claude.com/docs/en/agent-sdk/overview",
   },
   {
     id: "openai",

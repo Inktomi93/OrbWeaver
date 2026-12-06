@@ -71,6 +71,7 @@ import {
 import type { CapabilityRecord, Restatement } from "../capability/record.ts";
 import { restate, valuesOf, winnerAt } from "../capability/record.ts";
 import { advertisedFromAgentSdk, agentSdkRowFor } from "../capability/sources/advertised/agent-sdk.ts";
+import { advertisedFromAnthropic } from "../capability/sources/advertised/anthropic.ts";
 import { advertisedFromGoogle } from "../capability/sources/advertised/google.ts";
 import { advertisedFromOpenAiCompat, advertisedStatesInput } from "../capability/sources/advertised/openai-compat.ts";
 import { advertisedFromOpenRouter } from "../capability/sources/advertised/openrouter.ts";
@@ -136,7 +137,7 @@ function statedKind(
   let catalogKind: ModelKind | undefined;
   if (reader === "openrouter") {
     catalogKind = ctx.openRouterCatalog.get()?.find((entry) => entry.id === connection.model)?.kind;
-  } else if (ENDPOINT_LIST_READERS.has(reader)) {
+  } else if (KIND_LIST_READERS.has(reader)) {
     // Native discovery (Google's method list, a local server's model-info API) states a kind the generic list lacks.
     catalogKind = endpointEntryFor(ctx, { provider, connection, model: connection.model }).entry?.kind;
   }
@@ -144,7 +145,10 @@ function statedKind(
 }
 
 /** The readers whose list the endpoint mirror holds. */
-const ENDPOINT_LIST_READERS: ReadonlySet<CatalogReader> = new Set<CatalogReader>(["google", "openai-models"]);
+const ENDPOINT_LIST_READERS: ReadonlySet<CatalogReader> = new Set<CatalogReader>(["google", "openai-models", "anthropic"]);
+
+/** The endpoint-mirror readers whose list can state a model's kind; the Anthropic list states none. */
+const KIND_LIST_READERS: ReadonlySet<CatalogReader> = new Set<CatalogReader>(["google", "openai-models"]);
 
 /** The curated kind for a model, asked on each of the row's routes in row order, before a route is chosen: a kind is
  *  read under every route the row speaks, never the first one alone. */
@@ -204,6 +208,12 @@ function advertisedFor(
   const { entry, listRead } = endpointEntryFor(ctx, { provider, connection, model });
   if (reader === "google") {
     return { statement: googleAdvertised(entry, route, model), catalogRead: listRead };
+  }
+  if (reader === "anthropic") {
+    return {
+      statement: entry === undefined ? undefined : { kind: "generation", patch: advertisedFromAnthropic(entry, curatedRows({ model, route })), guesses: [] },
+      catalogRead: listRead,
+    };
   }
   return {
     statement: entry === undefined ? undefined : advertisedFromOpenAiCompat(entry, kind, features),
@@ -520,7 +530,7 @@ function kindFactsHeld(ctx: ResolverContext, registered: ProviderDef, behaved: P
     return ctx.openRouterCatalog.get() !== null;
   }
   const baseUrl = catalogUrl(ctx, behaved, connection);
-  if (!ENDPOINT_LIST_READERS.has(catalog) || baseUrl === null) {
+  if (!KIND_LIST_READERS.has(catalog) || baseUrl === null) {
     return true;
   }
   const reader = modelInfoApiOf(ctx, behaved, connection);

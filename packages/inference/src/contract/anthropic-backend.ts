@@ -1,11 +1,12 @@
-import type { BuddyStepRef, CachePolicy, ResolvedWarning, TokenPricing } from "@orb/contracts/inference";
+import type { BuddyStepRef, CachePolicy, ModelListing, ProviderId, ResolvedWarning, TokenPricing } from "@orb/contracts/inference";
 import type { ChatId, IdSource } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
 import type { AddSpanEvent, Resolved, WireCaptureScope, WireCaptureSink } from "#contract";
 import type { RowQuery } from "./capability.ts";
+import type { ModelsDial } from "./diagnostics.ts";
 import type { WitnessLog } from "./http.ts";
-import type { InferenceDeps, InferenceLog } from "./runtime.ts";
+import type { EndpointModel, InferenceDeps, InferenceLog } from "./runtime.ts";
 import type { RunSideGen } from "./side-generation.ts";
 import type { WrapFetchArgs } from "./v4.ts";
 
@@ -26,6 +27,10 @@ export interface AnthropicChatDeps {
 type RoutePricing = (query: RowQuery) => TokenPricing | undefined;
 
 export interface AnthropicBackendDeps {
+  /** The catalog's Anthropic list, injected for the same reason as the side-gen loop: the wire composes, it does not
+   *  reach up. */
+  readonly fetchAnthropicModels: (dial: ModelsDial, fetchImpl: typeof fetch) => Promise<EndpointModel[]>;
+  readonly listAnthropicModels: (dial: ModelsDial, fetchImpl: typeof fetch, provider: ProviderId) => Promise<ModelListing>;
   /** The side-gen loop, injected at the composition root; this wire composes its parts. */
   readonly runSideGen: RunSideGen;
   readonly routePricing: RoutePricing;

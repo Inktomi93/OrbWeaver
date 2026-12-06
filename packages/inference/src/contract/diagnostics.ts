@@ -39,6 +39,8 @@ export interface ModelsDial {
   readonly secrets: ProviderScrubSet;
   readonly label: string;
   readonly signal: AbortSignal;
+  /** The row's own headers, sent on the list as on every chat request (an org key's `anthropic-workspace-id`). */
+  readonly headers?: Readonly<Record<string, string>> | undefined;
   /** Where a listed row this reader cannot decode is reported; it never fails the list. */
   readonly warn?: ((message: string) => void) | undefined;
 }

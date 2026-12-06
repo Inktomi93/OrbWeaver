@@ -12,8 +12,9 @@ export type Wire = (typeof WIRES)[number];
 export const wireSchema = z.enum(WIRES) satisfies z.ZodType<Wire>;
 
 /** Which model list a server's facts read: OpenRouter's shared catalog, the Agent SDK daemon's list, Google's
- *  method list, the OpenAI-shaped `GET /v1/models` (with the row's `modelInfoApi` beside it), or none. */
-export const CATALOG_READERS = ["openrouter", "agent-sdk", "google", "openai-models", "none"] as const;
+ *  method list, the OpenAI-shaped `GET /v1/models` (with the row's `modelInfoApi` beside it), the Anthropic Models
+ *  API, or none. No wire implies `anthropic`: a server whose Messages route relays another server's list states it. */
+export const CATALOG_READERS = ["openrouter", "agent-sdk", "google", "openai-models", "anthropic", "none"] as const;
 export type CatalogReader = (typeof CATALOG_READERS)[number];
 
 /** The protocol a server's diagnostics speak: its key check, credit read, model list, sign-in check and test request.

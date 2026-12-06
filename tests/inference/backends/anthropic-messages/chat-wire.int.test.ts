@@ -306,6 +306,48 @@ test("a turn's cache writes are priced at the rate of the retention its marks we
   expect(fiveMinute.turn.usage).toMatchObject({ cacheWriteTokens: 1000, costProvenance: "estimated", costUsd: expect.closeTo(0.006_375, 12) });
 });
 
+type BilledUsage = Pick<NonNullable<Parameters<typeof messageStart>[1]>, "speed" | "inferenceGeo">;
+
+test("a turn the service ran in fast mode or pinned to the US pays that rate, and a standard turn the base rate", async () => {
+  // The same counts each time: 1,000 uncached input, 100 cache-read and 200 output tokens, the usage the service
+  // reports for a standard, a fast and a `us` turn alike.
+  const reply =
+    (usage: BilledUsage) =>
+    (model: string): AnthropicStreamEvent[] => [
+      messageStart(model, { input: 1000, cacheRead: 100, ...usage }),
+      ...textBlock(0, "ok"),
+      ...messageEnd({ stopReason: "end_turn", outputTokens: 200 }),
+    ];
+  const costOf = async (model: string, usage: BilledUsage): Promise<number | null> => (await drive({ model, reply: reply(usage) })).turn.usage.costUsd;
+  // Opus 5.5 per MTok: base 4 input, 0.2 cache read, 20 output; fast 8, 0.4, 40.
+  expect(await costOf("claude-opus-5-5", { speed: "standard", inferenceGeo: "global" })).toBeCloseTo((1000 * 4 + 100 * 0.2 + 200 * 20) / 1e6, 12);
+  expect(await costOf("claude-opus-5-5", { speed: "fast" })).toBeCloseTo((1000 * 8 + 100 * 0.4 + 200 * 40) / 1e6, 12);
+  // Haiku 5.5 per MTok: 0.1 input, 0.01 cache read, 0.5 output, each 1.1x in the US.
+  expect(await costOf("claude-haiku-5-5", { inferenceGeo: "us" })).toBeCloseTo((1.1 * (1000 * 0.1 + 100 * 0.01 + 200 * 0.5)) / 1e6, 12);
+  // Fast and the US stack: the region's factor applies to the fast rates.
+  expect(await costOf("claude-opus-5-5", { speed: "fast", inferenceGeo: "us" })).toBeCloseTo((1.1 * (1000 * 8 + 100 * 0.4 + 200 * 40)) / 1e6, 12);
+});
+
+test("a connection's fast-mode extra rides only to a model that runs fast mode, and drops loudly elsewhere", async () => {
+  const fastReply = (model: string): AnthropicStreamEvent[] => [
+    messageStart(model, { input: 10, speed: "fast" }),
+    ...textBlock(0, "ok"),
+    ...messageEnd({ stopReason: "end_turn" }),
+  ];
+  const ignored = (turn: ChatResult): readonly (string | undefined)[] =>
+    turn.events.flatMap((event) => (event.kind === "warning" && event.code === WARNING_CODE.customParametersIgnored ? [event.key] : []));
+  // Haiku 5.5 answers `speed` with a 400, so the key never reaches its wire.
+  const haiku = await drive({ model: "claude-haiku-5-5", reply: textReply, extras: { speed: "fast" } });
+  expect(haiku.sent.body).not.toHaveProperty("speed");
+  expect(ignored(haiku.turn)).toEqual(["speed"]);
+  // Opus 5.5 takes it, and the service's own report of the fast run prices the turn at the fast rate.
+  const opus = await drive({ model: "claude-opus-5-5", reply: fastReply, extras: { speed: "fast" } });
+  expect(opus.sent.body["speed"]).toBe("fast");
+  expect(ignored(opus.turn)).toEqual([]);
+  // Opus 5.5 fast per MTok: 8 input, 40 output.
+  expect(opus.turn.usage.costUsd).toBeCloseTo((10 * 8 + 3 * 40) / 1e6, 12);
+});
+
 test("the user's own body rides this wire verbatim: fallbacks and a context edit reach the body, a modelled key rides the SDK's spelling, and a belt key drops", async () => {
   const fallbacks = [{ model: "claude-sonnet-5" }];
   const contextManagement = { edits: [{ type: "compact_20260112" }] };

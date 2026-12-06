@@ -48,6 +48,9 @@ export interface AnthropicInputUsage {
   readonly cacheRead?: number;
   readonly cacheWrite?: number;
   readonly output?: number;
+  /** How the service says it ran the turn: `usage.speed` and `usage.inference_geo`. */
+  readonly speed?: Usage["speed"];
+  readonly inferenceGeo?: string;
 }
 
 function usageOf(usage: AnthropicInputUsage): Usage {
@@ -55,13 +58,13 @@ function usageOf(usage: AnthropicInputUsage): Usage {
     ["cache_creation"]: null,
     ["cache_creation_input_tokens"]: usage.cacheWrite ?? null,
     ["cache_read_input_tokens"]: usage.cacheRead ?? 0,
-    ["inference_geo"]: null,
+    ["inference_geo"]: usage.inferenceGeo ?? null,
     ["input_tokens"]: usage.input,
     ["output_tokens"]: usage.output ?? 1,
     ["server_tool_use"]: null,
     ["service_tier"]: null,
     ["output_tokens_details"]: null,
-    speed: null,
+    speed: usage.speed ?? null,
   };
 }
 

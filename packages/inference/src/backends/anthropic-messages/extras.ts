@@ -29,6 +29,14 @@ function isExtrasKey(key: string): key is keyof typeof ANTHROPIC_EXTRAS_SCHEMAS 
   return Object.hasOwn(ANTHROPIC_EXTRAS_SCHEMAS, key);
 }
 
+const SPEED_KEY = "speed" satisfies keyof typeof ANTHROPIC_EXTRAS_SCHEMAS;
+
+// The API answers a 400 for `speed` on a model without fast mode, `standard` included, so the key rides only where the
+// capability states one.
+function runsFastMode(connection: Resolved): boolean {
+  return connection.capability.kind === "generation" && connection.capability.generation.fastMode === true;
+}
+
 /** The `extras` keys {@link anthropicExtras} places through the SDK, which the body hook therefore does not merge. */
 export const ANTHROPIC_PLACED_EXTRAS: readonly string[] = Object.keys(ANTHROPIC_EXTRAS_SCHEMAS);
 
@@ -62,6 +70,10 @@ export function anthropicExtras(connection: Resolved, warnings: ResolvedWarning[
     const parsed = schema.safeParse(value);
     if (!parsed.success) {
       warnings.push({ code: "custom_parameters_ignored", key, message: `extras key "${key}" ignored: the value is not a valid ${key} block` });
+      continue;
+    }
+    if (key === SPEED_KEY && !runsFastMode(connection)) {
+      warnings.push({ code: "custom_parameters_ignored", key, message: `extras key "${key}" ignored: ${connection.model} has no fast mode` });
       continue;
     }
     out[key] = parsed.data;
