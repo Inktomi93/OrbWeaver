@@ -363,13 +363,13 @@ export interface OutputSizing {
 }
 
 /** The sizing of one turn: its visible cap and the model's, the posture, and what the route does with a budget. */
-export function outputSizingOf(visible: number | undefined, modelMax: number, posture: ChatPosture, route: OutputRoute | undefined): OutputSizing {
+export function outputSizingOf(visible: number | undefined, modelMax: number, posture: ChatPosture, route: OutputRoute): OutputSizing {
   return {
     visible,
     modelMax,
     grows: posture === "side-gen",
-    adds: route?.features.thinkingBudgetAddsToCap === true,
-    requires: route?.features.outputCapRequired === true,
+    adds: route.features.thinkingBudgetAddsToCap,
+    requires: route.features.outputCapRequired,
   };
 }
 
