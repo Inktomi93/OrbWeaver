@@ -15,7 +15,16 @@ import { seedShellState } from "@orb/testkit/browser/spec";
 import { createShellAmbientReads, ROOM_PROCEDURES, routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import type { CorpusPlayback } from "@orb/testkit/iso";
-import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL, createCorpusHarness, seedCorpusConnections } from "@orb/testkit/node/composed";
+import {
+  CORPUS_EMBED_MODEL,
+  CORPUS_EMBEDDING_VECTOR,
+  CORPUS_PROVIDER_ENDPOINT,
+  CORPUS_STRUCTURED_REPLIES,
+  CORPUS_TEXT_MODEL,
+  createCorpusHarness,
+  createCorpusProviderExecution,
+  seedCorpusConnections,
+} from "@orb/testkit/node/composed";
 import { removeActionName } from "@orb/ui/lib";
 import type { Page, PlaywrightTestArgs } from "@playwright/test";
 import { CHAT_MESSAGE_INPUT_NAME } from "#client/features/chat/lib/chat-surface-names.ts";
@@ -34,6 +43,8 @@ const SETTINGS_READS = [
 ] as const;
 const RECORDING = "voice-note.wav";
 const ATTACHMENT = '[data-slot="composer-attachment"]';
+// The tile's painted name. Remove's tip repeats the name in an always-mounted description, so a read of the whole tile finds it twice.
+const ATTACHMENT_NAME = '[data-slot="composer-attachment-file"]';
 type DeclaredInput = NonNullable<NonNullable<DeclaredCapability["generation"]>["input"]>[number];
 
 const ROOMS = [
@@ -59,7 +70,15 @@ interface RoomFixtures {
 // A room the owner hosts, its chat role bound to a connection whose declared capability states `input`, mounted.
 async function mountRoom({ corpus, mount, page }: RoomFixtures, input: readonly DeclaredInput[]): Promise<AsyncDisposable> {
   await using construction = new AsyncDisposableStack();
-  const root = construction.use(await createCorpusHarness(undefined, { startJobs: false }));
+  // Binding the corpus encoder checks its vector width against the endpoint, so the provider is scripted even though no turn runs.
+  const provider = createCorpusProviderExecution({
+    modelIds: [CORPUS_TEXT_MODEL, CORPUS_EMBED_MODEL],
+    embedding: CORPUS_EMBEDDING_VECTOR,
+    chatText: "unused",
+    structuredReplies: CORPUS_STRUCTURED_REPLIES,
+    images: [],
+  });
+  const root = construction.use(await createCorpusHarness(undefined, { providerFetch: provider.execute, startJobs: false }));
   const caller = await root.internalCallerFor(root.ownerId);
   await seedCorpusConnections(root, await root.principalFor(root.ownerId));
   const connection = await caller.connection.create({
@@ -104,7 +123,7 @@ for (const room of ROOMS) {
 
     await paste(page, { name: RECORDING, type: WAV_MIME, bytes: RIFF_HEAD });
     const refusal = page.getByText(`${RECORDING} is a recording, and this room's model can't listen to audio`);
-    const tile = page.locator(ATTACHMENT).getByText(RECORDING, { exact: true });
+    const tile = page.locator(ATTACHMENT_NAME).getByText(RECORDING, { exact: true });
     // Settle on whichever answer the composer gives, then read both, so a tile and a refusal are never both the answer.
     await expect(tile.or(refusal).first()).toBeVisible();
     expect({ tiles: await tile.count(), refusals: await refusal.count() }).toEqual(room.listens ? { tiles: 1, refusals: 0 } : { tiles: 0, refusals: 1 });
@@ -116,7 +135,7 @@ test("a WAV the browser types audio/x-wav is taken as the WAV it is", async ({ c
 
   await paste(page, { name: RECORDING, type: "audio/x-wav", bytes: RIFF_HEAD });
 
-  await expect(page.locator(ATTACHMENT).getByText(RECORDING, { exact: true })).toBeVisible();
+  await expect(page.locator(ATTACHMENT_NAME).getByText(RECORDING, { exact: true })).toBeVisible();
 });
 
 for (const width of WIDTHS) {
@@ -135,7 +154,7 @@ for (const width of WIDTHS) {
     }
     expect({ start: button.x >= strip.x, end: button.x + button.width <= strip.x + strip.width }).toEqual({ start: true, end: true });
     // The name is cut, not wrapped or overflowing: its line is narrower than its text, and the whole name is still the text.
-    const name = page.locator('[data-slot="composer-attachment-file"]').getByText(LONG_NAME, { exact: true });
+    const name = page.locator(ATTACHMENT_NAME).getByText(LONG_NAME, { exact: true });
     expect(await name.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
     await remove.click();
     await expect(page.locator(ATTACHMENT)).toHaveCount(0);
