@@ -98,8 +98,10 @@ export const measuredOpenRouterRows = [
       model: "^anthropic/claude-haiku-5[-.]5(?![0-9])",
     },
     generation: {
+      // A tools cell must state `parallel`; this one restates the list's `false` (no `parallel_tool_calls` listed), the
+      // value every sibling Claude id on this route reads, because the probe measured only the two choices.
       tools: {
-        parallel: true,
+        parallel: false,
         requiredChoice: true,
         namedChoice: true,
       },

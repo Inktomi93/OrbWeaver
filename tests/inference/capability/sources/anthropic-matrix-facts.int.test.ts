@@ -33,9 +33,13 @@ test("Haiku 5.5 on OpenRouter takes a forced and a named choice over a list that
     );
     return read.generation.tools;
   };
-  expect(await toolsOf(haiku.row.id)).toMatchObject({ requiredChoice: true, namedChoice: true });
+  const haikuTools = await toolsOf(haiku.row.id);
+  expect(haikuTools).toMatchObject({ requiredChoice: true, namedChoice: true });
   // Control: the list's refusal stands for Sonnet 5.5, whose upstream 400s both.
-  expect(await toolsOf(SONNET_5_5.row.id)).toMatchObject({ requiredChoice: false, namedChoice: false });
+  const sonnetTools = await toolsOf(SONNET_5_5.row.id);
+  expect(sonnetTools).toMatchObject({ requiredChoice: false, namedChoice: false });
+  // The probe measured the choices only: the parallel fact stays the list's, as on the sibling.
+  expect(haikuTools?.parallel).toBe(sonnetTools?.parallel);
 });
 
 test("a PDF rides the direct Messages wire, and Mythos Preview and the OpenRouter route state no file input", async () => {

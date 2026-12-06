@@ -389,3 +389,12 @@ test("a stored price with a fee, a one-hour write rate and a reasoning rate roun
   // A fee is a price, never a negative one.
   expect(tokenPricingSchema.safeParse({ ...FLAT, perRequestUsd: -1 }).success).toBe(false);
 });
+
+test("a fast turn on a price with no fast rates is unpriced with its reason, never charged the standard rate", () => {
+  const fastTurn = { ...UNCACHED, tokenDetails: null, fast: true };
+  expect(estimatedCostOf(FLAT, fastTurn, FROZEN_AT_MS)).toEqual(unpricedCost("fast-rate-missing"));
+  // Control: the same price prices a standard turn, and a price with fast rates prices the fast one at them.
+  // 1,000 x 1 + 500 x 4, then 1,000 x 2 + 500 x 8.
+  expect(estimatedCostOf(FLAT, { ...fastTurn, fast: false }, FROZEN_AT_MS).costUsd).toBeCloseTo(3000 / 1e6, 12);
+  expect(estimatedCostOf({ ...FLAT, fast: { inputPerMTok: 2, outputPerMTok: 8 } }, fastTurn, FROZEN_AT_MS).costUsd).toBeCloseTo(6000 / 1e6, 12);
+});
