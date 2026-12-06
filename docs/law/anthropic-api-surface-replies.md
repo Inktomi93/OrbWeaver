@@ -25,6 +25,7 @@ Anthropic runs these tools; the response carries a `server_tool_use` block (`srv
 - A long server loop can stop with `pause_turn`. Send the paused response back unchanged with the same `tools` (and the `container` id) to continue. Docs \[/agents-and-tools/tool-use/server-tools]
 - Anthropic-schema client tools: `bash_20250124`, `text_editor_20250728`, `memory_20250818`, `computer_20251124`, `computer_toolset_20260801`, `browser_toolset_20260801`. Docs \[/agents-and-tools/tool-use/tool-reference]
 - `usage.server_tool_use` counts `web_search_requests` and `web_fetch_requests`. Docs \[/api/messages/create]
+- A replayed `server_tool_use` and `web_search_tool_result` pair in an `assistant` message answers 200 when the request declares no web search tool. Probe, on Haiku 5.5 with an error-shaped result; see "Probe capture".
 
 ## Multimodal input, documents and citations
 
@@ -77,6 +78,7 @@ Docs \[/api/messages/create]
 
 Docs \[/api/messages/create]
 
+- A plain response carries every field above except `server_tool_use`, which appears only when a server tool ran. The two TTL fields sum to `cache_creation_input_tokens`: a 1h and a 5m breakpoint in one request report their writes apart. Probe.
 - With server-side fallback or context editing, the beta reference adds `usage.iterations[]`, one billed row per sampling iteration. Docs \[/api/beta/messages/create, /build-with-claude/refusals-and-fallback]
 
 ## Streaming
@@ -111,6 +113,7 @@ Docs \[/api/errors]
 
 - Messages `error.details.error_code` values include `enforced_spend_limit_reached` (429, tier spend cap: no `retry-after`, fails until access resumes), `contract_spend_limit_reached` (429), `ramp_limit_exceeded` (429, honors `retry-after`), `organization_on_hold` (400), `image_dimensions_too_large` (400), `thread_*` and `compaction_*` (400) and `compaction_unavailable` (529). An unknown or absent code is handled by `type` or status. Docs \[/api/messages/create, /api/errors, /api/rate-limits]
 - Retries: the SDK follows `x-should-retry` when present; otherwise it retries connection errors, timeouts, 408, 409, 429 and 500+, waiting `retry-after` or backing off 0.5 to 8 seconds, two retries by default. Docs \[/api/errors]
+- Every 400 and 404 in the probe capture carried `x-should-retry: false`; no 200 carried the header. Probe.
 - Named validation errors: prefill not supported, thinking blocks cannot be modified, extended thinking not supported, adaptive thinking not supported, thinking cannot be disabled, forced tool use not supported, block bound to a different conversation. Docs \[/api/errors]
 - Rate limits are RPM, ITPM and OTPM per model class; cache hits are not deducted against the rate limit. Token counting and Batches have their own limits. Docs \[/api/rate-limits, /build-with-claude/prompt-caching]
 - Rate-limit response headers: `retry-after`; `anthropic-ratelimit-{requests,tokens,input-tokens,output-tokens}-{limit,remaining,reset}` (reset in RFC 3339, remaining tokens rounded to the thousand); `anthropic-priority-{input,output}-tokens-{limit,remaining,reset}` on Priority Tier. The `tokens-*` set shows the most restrictive limit in effect. Docs \[/api/rate-limits]
@@ -136,7 +139,10 @@ USD per 1M tokens. Docs \[/about-claude/pricing]
 
 - Haiku 5.5 prices by the whole prompt, cache reads and writes included; a request over the threshold pays the higher rates on every token. Every other Claude 4.6 and later model bills the full 1M window at the base rate. Docs \[/about-claude/pricing]
 - `inference_geo: "us"` multiplies every token category by 1.1 on Claude 4.6 and later; `global` is the base rate. Docs \[/about-claude/pricing]
-- Fast mode (`speed: "fast"`) input / output per 1M: Fable 5.2 and Mythos 5.2 16 / 80, Opus 5.5 8 / 40, Opus 5 10 / 50 (research preview). Cache and residency multipliers apply on top. Not available on Batches or with a Priority Tier commitment. A model without fast mode under the beta header runs at standard speed and reports `usage.speed: "standard"`. Docs \[/about-claude/pricing, /build-with-claude/fast-mode]
+- Fast mode (`speed: "fast"`) input / output per 1M: Fable 5.2 and Mythos 5.2 16 / 80, Opus 5.5 8 / 40, Opus 5 10 / 50 (research preview). Cache and residency multipliers apply on top. Not available on Batches or with a Priority Tier commitment. Docs \[/about-claude/pricing, /build-with-claude/fast-mode]
+- Probe outranks Docs: the docs say a model without fast mode runs at standard speed under the beta header. Haiku 5.5 with `speed: "fast"` and the beta header answers 400 "does not support the `speed` parameter". Opus 5.5 takes `speed: "fast"` with or without the beta header and reports `usage.speed: "fast"`. Probe.
+- The response states no price. A fast or `us` turn shows only in `usage.speed` and `usage.inference_geo`; the token counts match a standard turn. Probe.
+- `inference_geo: "us"` on Haiku 4.5 answers 400 "does not support inference_geo". Probe.
 - Batches cost half of input and output. Docs \[/about-claude/pricing]
 - Priority Tier is closed to new purchases; existing commitments run to their contract end. Docs \[/api/service-tiers]
 
@@ -166,6 +172,39 @@ Send `anthropic-beta` with comma-separated names; an unknown or unavailable name
 | `advisor-tool-2026-03-01` | The advisor tool | Docs \[/agents-and-tools/tool-use/advisor-tool] |
 
 - Mid-conversation `system` messages are stable on Fable 5.2, Mythos 5.2, Fable 5.1, Mythos 5.1, Fable 5, Mythos 5, Opus 5.5, Opus 5, Sonnet 5.5, Haiku 5.5 and Opus 4.8. Probe: Sonnet 5 also answers 200 (see `packages/inference/src/capability/sources/curated/anthropic.ts`). Docs \[/build-with-claude/mid-conversation-system-messages]
+- Haiku 5.5 and Fable 5.2 answer 200 to a tail `system` row and to a mid-array row after a `user` row. Sonnet 4.6 answers 400 "role 'system' is not supported on this model". Probe.
+- A `system` row directly after an `assistant` row answers 400: it must follow a `user` row or an `assistant` row that ends in a server tool result. A directive-only row (`content: []` with `output_config`) may sit anywhere. Probe, on Haiku 5.5 and Fable 5.2.
+
+## Probe capture
+
+The capture holds every request of the probe leg that both docs cite: the model, the fields that differ from a plain request, the status, the `request-id` header, the error message and the usage. Usage keeps the fields the rows above cite.
+
+```jsonl
+{"dated":"2026-12-06","endpoint":"https://api.anthropic.com/v1/messages","anthropicVersion":"2023-06-01","maxTokens":"8 to 32"}
+{"model":"claude-fable-5-2","request":{"tool_choice":{"type":"tool"}},"status":400,"requestId":"req_011ChkwzXMDyrVVrJ3oUL89c","error":"tool_choice: type \"tool\" and \"any\" are not supported for this model.","usage":null}
+{"model":"claude-opus-5-5","request":{"tool_choice":{"type":"tool"}},"status":400,"requestId":"req_011ChkwzYh5xZgTeEGVX61QS","error":"tool_choice: type \"tool\" and \"any\" are not supported for this model.","usage":null}
+{"model":"claude-haiku-5-5","request":{"tool_choice":{"type":"tool"}},"status":200,"requestId":"req_011ChkwzZGKcwnYDV8NX2AXm","error":null,"usage":{"input_tokens":496,"cache_read_input_tokens":0,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":0},"output_tokens":32,"service_tier":"standard","inference_geo":"global","speed":"standard"}}
+{"model":"claude-mythos-5-2","request":{"tool_choice":{"type":"tool"}},"status":404,"requestId":"req_011ChkwzY77tYPCGPdVyx31A","error":"model: claude-mythos-5-2","usage":null}
+{"model":"claude-opus-5-5","request":{"speed":"fast","anthropic-beta":"fast-mode-2026-02-01"},"status":200,"requestId":"req_011Chkwzdse2UmBEucvgMQxD","error":null,"usage":{"input_tokens":13,"cache_read_input_tokens":0,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":0},"output_tokens":6,"service_tier":"standard","inference_geo":"global","speed":"fast"}}
+{"model":"claude-opus-5-5","request":{"speed":"fast"},"status":200,"requestId":"req_011ChkwzfUNwLQTDLx5MZXCy","error":null,"usage":{"input_tokens":13,"cache_read_input_tokens":0,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":0},"output_tokens":6,"service_tier":"standard","inference_geo":"global","speed":"fast"}}
+{"model":"claude-haiku-5-5","request":{"speed":"fast","anthropic-beta":"fast-mode-2026-02-01"},"status":400,"requestId":"req_011Chkwzh1eVHbzLQc7p9FTF","error":"'claude-haiku-5-5' does not support the `speed` parameter. This feature is only available on supported models.","usage":null}
+{"model":"claude-haiku-5-5","request":{"inference_geo":"us"},"status":200,"requestId":"req_011ChkwzhZ9FpKSz66AVNqwU","error":null,"usage":{"input_tokens":13,"cache_read_input_tokens":0,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":0},"output_tokens":6,"service_tier":"standard","inference_geo":"us","speed":"standard"}}
+{"model":"claude-haiku-4-5","request":{"inference_geo":"us"},"status":400,"requestId":"req_011Chkwzo3YFNSZpaJthYSHA","error":"'claude-haiku-4-5-20251001' does not support inference_geo.","usage":null}
+{"model":"claude-haiku-5-5","request":{"assistant":["server_tool_use","web_search_tool_result"],"tools":null},"status":200,"requestId":"req_011ChkwzoZYdjZZ1V1wGZ8Xb","error":null,"usage":{"input_tokens":120,"cache_read_input_tokens":0,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":0},"output_tokens":6,"service_tier":"standard","inference_geo":"global","speed":"standard"}}
+{"model":"claude-haiku-5-5","request":{"assistant":["server_tool_use","web_search_tool_result"],"tools":["web_search_20250305"]},"status":200,"requestId":"req_011Chkwzrg4yWbCvLqNs1SZH","error":null,"usage":{"input_tokens":2936,"cache_read_input_tokens":0,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":0},"output_tokens":16,"service_tier":"standard","inference_geo":"global","speed":"standard"}}
+{"model":"claude-haiku-5-5","request":{"system":[{"cache_control":{"ttl":"1h"}},{"cache_control":{"ttl":"5m"}}]},"status":200,"requestId":"req_011ChkwzutJd5hzxtoyBec85","error":null,"usage":{"input_tokens":11,"cache_read_input_tokens":0,"cache_creation":{"ephemeral_5m_input_tokens":3999,"ephemeral_1h_input_tokens":4162},"output_tokens":4,"service_tier":"standard","inference_geo":"global","speed":"standard"}}
+{"model":"claude-haiku-5-5","request":{"system":"same as cache-write"},"status":200,"requestId":"req_011Chkwzyrg3KmU99Kc6kNo5","error":null,"usage":{"input_tokens":11,"cache_read_input_tokens":8161,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":0},"output_tokens":4,"service_tier":"standard","inference_geo":"global","speed":"standard"}}
+{"model":"claude-haiku-5-5","request":{"messages":["user","assistant","user","system"]},"status":200,"requestId":"req_011Chkx2wMf5vkiraeRbt4VE","error":null,"usage":{"input_tokens":34,"cache_read_input_tokens":0,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":0},"output_tokens":32,"service_tier":"standard","inference_geo":"global","speed":"standard"}}
+{"model":"claude-haiku-5-5","request":{"messages":["user","system","assistant","user"]},"status":200,"requestId":"req_011Chkx2zYQDwT7HiKWQj5Xv","error":null,"usage":{"input_tokens":33,"cache_read_input_tokens":0,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":0},"output_tokens":32,"service_tier":"standard","inference_geo":"global","speed":"standard"}}
+{"model":"claude-fable-5-2","request":{"messages":["user","assistant","user","system"]},"status":200,"requestId":"req_011Chkx34LMYEknFy9PW5Vux","error":null,"usage":{"input_tokens":34,"cache_read_input_tokens":0,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":0},"output_tokens":32,"service_tier":"standard","inference_geo":"global","speed":"standard"}}
+{"model":"claude-fable-5-2","request":{"messages":["user","system","assistant","user"]},"status":200,"requestId":"req_011Chkx37jVnSnKE4HAkUCA9","error":null,"usage":{"input_tokens":33,"cache_read_input_tokens":0,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":0},"output_tokens":32,"service_tier":"standard","inference_geo":"global","speed":"standard"}}
+{"model":"claude-sonnet-4-6","request":{"messages":["user","assistant","user","system"]},"status":400,"requestId":"req_011Chkx3AtFXNKVnhqNBkCWa","error":"role 'system' is not supported on this model","usage":null}
+{"model":"claude-haiku-5-5","request":{"messages":["user","assistant","system","user"]},"status":400,"requestId":"req_011Chkx13Sia1CjyUcXhKAME","error":"messages.2: role 'system' must follow a 'user' message or an 'assistant' message ending in a server tool result; the directive-only form (content: [] with output_config) is accepted at any position","usage":null}
+{"model":"claude-fable-5-2","request":{"messages":["user","assistant","system","user"]},"status":400,"requestId":"req_011Chkx13wV9NXaE6Xv7b5zG","error":"messages.2: role 'system' must follow a 'user' message or an 'assistant' message ending in a server tool result; the directive-only form (content: [] with output_config) is accepted at any position","usage":null}
+{"model":"claude-haiku-5-5","request":{"output_config.format.schema":"control"},"status":200,"requestId":"req_011ChkxQ6jJgVHYv16hkFova","error":null,"usage":{"input_tokens":196,"output_tokens":10}}
+{"model":"claude-haiku-5-5","request":{"output_config.format.schema":"not"},"status":400,"requestId":"req_011ChkxQChUquJdrRntyG6Ua","error":"output_config.format.schema: Schema keyword 'not' is not supported","usage":null}
+{"model":"claude-haiku-5-5","request":{"output_config.format.schema":"anyOfBesideType"},"status":400,"requestId":"req_011ChkxQDCjrx7YGuitkw7HD","error":"output_config.format.schema: For 'anyOf', 'additionalProperties, properties, type' is not supported","usage":null}
+```
 
 ## Deprecations
 

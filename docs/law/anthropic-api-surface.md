@@ -94,6 +94,7 @@ Probe outranks Docs, and Docs outrank Package. The SDK strips or rewrites some f
 | `capabilities.thinking` | `supported`, `types.adaptive`, `types.enabled`, `types.disabled`, `types.between_tools`; `disabled.supported` is false exactly when `disabled` answers 400, and true on a model without thinking | Docs \[/api/models/list, /models/overview] |
 
 - Every capability key is always present for every known capability. Docs \[/api/models/list]
+- The live list agrees with the "Models" table on window, output and thinking types: Haiku 5.5, Opus 4.6 and Sonnet 4.6 report `max_input_tokens` 1000000 and `max_tokens` 128000. Opus 4.6 and Sonnet 4.6 report `effort.xhigh` unsupported. The probe key's whole list fits the default page (`has_more: false`), and `limit=1000` answers 200. Mythos ids are absent from the list and answer 404. Probe.
 - From `2026-10-21`, the non-beta Models methods take no `anthropic-beta`; the beta methods return `BetaModelInfo`. Docs [migration guide](https://platform.claude.com/docs/en/api/migration-2026-10-21)
 
 ## Request fields
@@ -311,7 +312,7 @@ Set `output_config.effort`. Omitting it, or sending the model's default, behaves
 | - | - |
 | Tool `name` matches `^[a-zA-Z0-9_-]{1,128}$`; fields `name`, `description`, `input_schema`, optional `input_examples`, `cache_control`, `strict`, `defer_loading`, `allowed_callers` | Docs \[/agents-and-tools/tool-use/define-tools] |
 | `tool_choice`: `auto`, `any`, `tool` (+`name`), `none`; `auto`, `any` and `tool` take `disable_parallel_tool_use` | Docs \[/api/messages/create] |
-| Fable 5.2, Mythos 5.2, Opus 5.5, Sonnet 5.5, Fable 5.1 and Mythos 5.1 answer 400 to `any` and `tool` on every request | Docs \[/agents-and-tools/tool-use/define-tools, /build-with-claude/thinking] |
+| Fable 5.2, Mythos 5.2, Opus 5.5, Sonnet 5.5, Fable 5.1 and Mythos 5.1 answer 400 to `any` and `tool` on every request. Probe: Fable 5.2 and Opus 5.5 answer 400 `tool_choice: type "tool" and "any" are not supported for this model.`; Haiku 5.5 answers 200 with the tool call | Docs \[/agents-and-tools/tool-use/define-tools, /build-with-claude/thinking], Probe |
 | Forced tool use is incompatible with `enabled` thinking and works with adaptive thinking; where accepted, the response starts with the tool call and has no `thinking` block | Docs \[/build-with-claude/thinking] |
 | Tool use adds a system prompt per request; on current models 286 to 675 tokens for `auto`/`none` and 406 to 804 for `any`/`tool` | Docs \[/about-claude/pricing] |
 | `strict: true` on a tool validates its input against the schema; at most 20 strict tools per request | Docs \[/agents-and-tools/tool-use/strict-tool-use, /build-with-claude/structured-outputs] |
@@ -324,6 +325,7 @@ Set `output_config.effort`. Omitting it, or sending the model's default, behaves
 - Limits per request across every strict schema: 20 strict tools, 24 optional parameters, 16 parameters with union types (`anyOf` or a type array). Past internal limits: 400 `Schema is too complex for compilation`; compilation times out at 180 seconds. Docs \[/build-with-claude/structured-outputs]
 - Supported: every basic type, `enum` and `const` of scalars, `anyOf`, `allOf`, `$ref`, `$defs`, `definitions`, `default`, `required`, `additionalProperties: false`, string formats `date-time`, `time`, `date`, `duration`, `email`, `hostname`, `uri`, `ipv4`, `ipv6`, `uuid`, array `minItems` 0 or 1, simple `pattern` regexes. Docs \[/build-with-claude/structured-outputs]
 - Not supported (400): recursive schemas, `oneOf`, `not`, `anyOf` in the same object as `type` or `properties`, conflicting `allOf`, `allOf` of two or more schemas when one holds `$ref`, `anyOf` or `allOf`, complex enum members, external `$ref`, numeric and string length bounds, other array bounds, `additionalProperties` other than `false`; regex backreferences, lookaround and `\b`. Docs \[/build-with-claude/structured-outputs]
+- Probe on Haiku 5.5: `not` answers 400 "Schema keyword 'not' is not supported"; `anyOf` beside `type` and `properties` answers 400 "For 'anyOf', 'additionalProperties, properties, type' is not supported". See "Probe capture" in `docs/law/anthropic-api-surface-replies.md`.
 - Output puts required properties first, then optional ones, each in schema order. Enum and `const` casing is not guaranteed. Docs \[/build-with-claude/structured-outputs]
 - A compiled grammar is cached for 24 hours from last use. Changing `output_config.format` invalidates the prompt cache. Docs \[/build-with-claude/structured-outputs]
 - Incompatible with citations (400) and with prefill. A refusal or `max_tokens` stop can break the schema. Docs \[/build-with-claude/structured-outputs]
