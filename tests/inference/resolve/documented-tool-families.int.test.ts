@@ -11,6 +11,7 @@
 
 import type { DeclaredCapability, GenerationCapability, ProviderId } from "@orb/contracts/inference";
 import { declaredCapabilitySchema, providerIdSchema, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
+import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatHistoryMessage, ChatRequest, ChatResult, ChatTool, Resolved } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -46,18 +47,24 @@ interface Sent {
   readonly tools: GenerationCapability["tools"];
 }
 
+/** The tool choice and intent a turn asks with. */
+interface TurnAsk {
+  readonly toolChoice?: ToolChoice;
+  readonly params?: UserIntent;
+}
+
 /** One tool turn on `connection` under `toolChoice`, through the real executor, and the body the endpoint received. */
 async function turnOn(
   root: ServerTestHarness,
   connection: Resolved<"chat">,
   recorded: readonly RecordedRequest[],
-  toolChoice: ToolChoice = MODEL_DECIDES,
+  { toolChoice = MODEL_DECIDES, params = {} }: TurnAsk = {},
 ): Promise<Sent> {
   const turn = await root.app.runtime.executor.runChatTurn({
     api: "chat-completions",
     connection,
     signal: new AbortController().signal,
-    params: {},
+    params,
     systemPrompt: { static: "You are a fixture.", dynamic: "" },
     history: [USER_LINE],
     tools: [LOOKUP],
@@ -72,7 +79,7 @@ async function turnOn(
 }
 
 /** A tool turn on a curated model served by `providerId` at a scripted endpoint that answers only the chat call. */
-async function sendOn(providerId: ProviderId, model: string, toolChoice?: ToolChoice): Promise<Sent> {
+async function sendOn(providerId: ProviderId, model: string, ask?: TurnAsk): Promise<Sent> {
   const recorded: RecordedRequest[] = [];
   using server = openAiServer(recorded, () => ({ content: "Found it." }));
   await using root = await createRuntimeRoot({
@@ -82,7 +89,7 @@ async function sendOn(providerId: ProviderId, model: string, toolChoice?: ToolCh
     },
   });
   const connection = await wireConnection(root, { task: "chat", providerId, model, api: "chat-completions", declared: STATED_KIND_ONLY });
-  return await turnOn(root, connection, recorded, toolChoice);
+  return await turnOn(root, connection, recorded, ask);
 }
 
 function withdrawals(turn: ChatResult): number {
@@ -196,7 +203,15 @@ const CHOICES = [
 ] as const;
 
 test.for(CHOICES)("$model on $provider sends a $choice.type choice as $sent", async ({ provider, model, choice, sent }) => {
-  const { body } = await sendOn(provider, model, choice);
+  const { body } = await sendOn(provider, model, { toolChoice: choice });
   expect(body["tool_choice"]).toEqual(sent);
   expect(body["tools"] === undefined).toBe(sent === undefined);
+});
+
+test("Kimi K2.6 on a Custom endpoint gives a named choice up as auto even when the turn asks for no thinking", async () => {
+  // The route spells no thinking off, so the model still thinks and a named choice would be the documented 400.
+  const { body, turn } = await sendOn(CUSTOM, "kimi-k2.6", { toolChoice: NAMED, params: { effort: "none" } });
+  expect(body["tool_choice"]).toBe("auto");
+  expect(body["tools"]).toEqual([expect.objectContaining({ type: "function" })]);
+  expect(turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.toolChoiceDowngraded)).toHaveLength(1);
 });

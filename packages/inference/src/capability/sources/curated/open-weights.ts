@@ -8,6 +8,7 @@
 // the family and names the parser a server must run. `parallel` is claimed only where the vendor or vLLM documents it.
 
 import type { CapabilityOverrideInput } from "@orb/contracts/inference";
+import { OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 
 export const openWeightRows = [
   {
@@ -25,8 +26,9 @@ export const openWeightRows = [
       cite: "huggingface.co/moonshotai/Kimi-K2-Instruct docs/tool_call_guidance.md (tool calling on vLLM and the vendor API); platform.moonshot.ai/docs/guide/kimi-k3-tool-calling-best-practice; docs.vllm.ai/en/latest/features/tool_calling `kimi_k2` parser, moonshotai/Kimi-K2-Instruct",
     },
   },
-  // A named tool under thinking is a 400. K2.6 can turn thinking off, so its named choice holds on a turn that does not
-  // reason; K3 and K2.7 Code always think, so theirs never holds.
+  // A named tool under thinking is a 400. K2.6 thinks by default and turns it off with `thinking.type: disabled`, a
+  // field no OpenAI-compatible route here spells, so a Custom endpoint or vLLM turn that asks for no thinking still
+  // thinks: the named form is refused there. K3 and K2.7 Code always think, so theirs never holds.
   {
     match: {
       model: "(^|/)kimi-k2\\.6",
@@ -35,13 +37,34 @@ export const openWeightRows = [
       tools: {
         parallel: false,
         requiredChoice: false,
-        forcedNeedsReasoningOff: true,
+        namedChoice: false,
       },
     },
     evidence: {
       tier: "curated",
       dated: "2026-12-06",
       cite: "platform.moonshot.ai/docs/api/models-overview: kimi-k2.6 tool_choice 'Passing \"required\" returns an error', thinking on by default and turned off with thinking.type disabled; platform.moonshot.ai/docs/guide/use-tool-choice: 'Forcing a specific tool is currently incompatible with thinking: with thinking enabled, the request returns a 400 error'",
+    },
+  },
+  // OpenRouter's reasoning block spells thinking off for the upstream, so there the named form holds on a turn that does
+  // not reason and gives way as `auto` on one that does.
+  {
+    match: {
+      provider: OPENROUTER_PROVIDER_ID,
+      model: "(^|/)kimi-k2\\.6",
+    },
+    generation: {
+      tools: {
+        parallel: false,
+        requiredChoice: false,
+        namedChoice: true,
+        forcedNeedsReasoningOff: true,
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-06",
+      cite: "platform.moonshot.ai/docs/guide/use-tool-choice: a specified tool with thinking enabled returns 400; openrouter.ai/docs/guides/best-practices/reasoning-tokens: 'effort none - Disables reasoning entirely', the block an effort-none turn sends",
     },
   },
   {

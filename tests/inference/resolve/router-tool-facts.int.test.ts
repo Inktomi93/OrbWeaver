@@ -63,6 +63,8 @@ const SAMPLERS = ["max_tokens", "temperature", "top_p", "stop"];
 const TOOL_PARAMETERS = [...SAMPLERS, "tools", "tool_choice"];
 /** A Llama 3.1 id the curated Meta row gives tools, served where the router lists no tools for it. */
 const LLAMA_WITHOUT_TOOLS = routerModel("meta-llama/llama-3.1-70b-instruct", SAMPLERS);
+/** A cold row: the list carries the model but no parameters at all, which says nothing about tools. */
+const LLAMA_COLD = routerModel("meta-llama/llama-3.1-8b-instruct", []);
 const LLAMA_WITH_TOOLS = routerModel("meta-llama/llama-3.3-70b-instruct", TOOL_PARAMETERS);
 /** Kimi K2.6 as the router lists it: tools and choice forms, and thinking that a turn can switch off. */
 const KIMI_K2_6 = routerModel("moonshotai/kimi-k2.6", [...TOOL_PARAMETERS, "reasoning", "include_reasoning"], {
@@ -81,7 +83,7 @@ interface Turn {
 async function routerTurn(model: RecordedModel, toolChoice: ToolChoice = MODEL_DECIDES, params: UserIntent = {}): Promise<Turn> {
   const recorded: RecordedRequest[] = [];
   using server = openAiServer(recorded, () => ({ content: "Found it." }));
-  const lists = routerHost([LLAMA_WITHOUT_TOOLS, LLAMA_WITH_TOOLS, KIMI_K2_6]);
+  const lists = routerHost([LLAMA_WITHOUT_TOOLS, LLAMA_COLD, LLAMA_WITH_TOOLS, KIMI_K2_6]);
   await using root = await createRuntimeRoot({
     providerFetch: (input, init) => {
       const request = new Request(input, init);
@@ -137,9 +139,18 @@ test("an OpenRouter row that lists no tools drops a family's tools with the warn
   expect(warningCount(listed.turn, WARNING_CODE.sdkUnsupportedTool)).toBe(0);
 });
 
+test("a cold OpenRouter row that lists no parameters states nothing, so the family's tools still ride", async () => {
+  const cold = await routerTurn(LLAMA_COLD);
+  expect(cold.tools).toMatchObject({ parallel: false });
+  expect(cold.body["tools"]).toEqual([expect.objectContaining({ type: "function" })]);
+  expect(warningCount(cold.turn, WARNING_CODE.sdkUnsupportedTool)).toBe(0);
+});
+
 test("Kimi K2.6 sends a named choice on a turn with thinking off, and gives it up as auto with the warning while it thinks", async () => {
   const off = await routerTurn(KIMI_K2_6, NAMED, THINKING_OFF);
   expect(off.body["tool_choice"]).toEqual({ type: "function", function: { name: LOOKUP.name } });
+  // The off the named choice relies on is on the wire.
+  expect(off.body["reasoning"]).toEqual({ effort: "none" });
   expect(warningCount(off.turn, WARNING_CODE.toolChoiceDowngraded)).toBe(0);
 
   const on = await routerTurn(KIMI_K2_6, NAMED, THINKING_ON);
