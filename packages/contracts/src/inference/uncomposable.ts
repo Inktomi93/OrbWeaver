@@ -23,6 +23,7 @@ export const CONFLICT_ROW_IDS = [
   "tools-uncarried-offered",
   "tools-uncarried-required",
   "continue-uncarried",
+  "forced-choice-beside-native-format",
 ] as const;
 export type ConflictRowId = (typeof CONFLICT_ROW_IDS)[number];
 

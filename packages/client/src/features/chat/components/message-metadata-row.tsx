@@ -181,12 +181,12 @@ export function MessageMetadataRow({ message, visibility, numberSeated = false }
   }
 
   // Essential provenance, not an appearance preference: the persisted output number can exceed the
-  // requested cap because the runtime continued the same reply after reaching it. State that distinction
+  // requested cap because the reply was continued after reaching it, by the runtime or by a continue. State that distinction
   // wherever the selected swipe carries the provider receipt, even when optional metadata is hidden.
   if (message.outputCapReached) {
     items.push(
       <Fragment key="output-cap">
-        {metadatum("message-metadata-output-cap", "Output cap reached; the runtime continued this reply beyond the requested limit.")}
+        {metadatum("message-metadata-output-cap", "Output cap reached; this reply was continued beyond the requested limit.")}
       </Fragment>,
     );
   }

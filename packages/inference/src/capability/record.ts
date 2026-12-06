@@ -143,6 +143,7 @@ type ReasoningValues = LevelValues<
   | "prefixBound"
   | "prefixEditSafe"
   | "supportsMaxTokens"
+  | "inlineTags"
   | "seedable"
 >;
 type OutputValues = LevelValues<CellsOf<GenerationFacts["output"]>, "structured" | "structuredLimitsFrom" | "structuredLimits">;
