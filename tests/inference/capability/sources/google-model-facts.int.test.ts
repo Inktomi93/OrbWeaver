@@ -6,7 +6,7 @@
 import type { Capability, GenerationCapability, ResolvedWarning } from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
-import type { ChatRequest, ChatResult } from "@orb/inference";
+import type { ChatRequest, ChatResult, ChatTool } from "@orb/inference";
 import { textPart } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
@@ -22,6 +22,8 @@ const FINISHED_FRAME = { candidates: [{ content: { role: "model", parts: [{ text
 // Where the native body carries a sampler.
 const GENERATION_CONFIG = "generationConfig";
 const PENALTIES = ["frequencyPenalty", "presencePenalty"] as const;
+// The probe's smallest count past the old ceiling of 128 that the vendor served.
+const PROBED_TOOL_COUNT = 129;
 
 function generation(capability: Capability): GenerationCapability {
   if (capability.kind !== "generation") {
@@ -131,4 +133,30 @@ test("a preset temperature on Gemini 4 is dropped by name and never sent, and th
   const [hydrogenBody, liteBody] = host.sent.map((sent) => sent.body[GENERATION_CONFIG]);
   expect(hydrogenBody).not.toHaveProperty("temperature");
   expect(liteBody).toMatchObject({ temperature: 0.4 });
+});
+
+test("Gemini states no tool ceiling, so a turn with 129 declarations reaches the vendor whole", async () => {
+  const host = googleHost();
+  await using root = await createRuntimeRoot({ providerFetch: host.fetch });
+  const connection = await wireConnection(root, { task: "chat", providerId: "google", model: "gemini-3.1-flash-lite" });
+  expect(generation(connection.capability).maxToolDefinitions).toBeUndefined();
+
+  const tools: ChatTool[] = Array.from({ length: PROBED_TOOL_COUNT }, (_, index) => ({
+    type: "function",
+    name: `t${String(index)}`,
+    description: "A fixture tool.",
+    inputSchema: { type: "object", properties: {} },
+  }));
+  await root.app.runtime.executor.runChatTurn({
+    signal: new AbortController().signal,
+    api: "google-generative-ai",
+    connection,
+    params: {},
+    systemPrompt: { static: "You are a fixture.", dynamic: "" },
+    history: ASKED,
+    tools,
+    toolChoice: { type: "auto" },
+  });
+  const [sent] = host.sent;
+  expect(sent?.body["tools"]).toMatchObject([{ functionDeclarations: expect.arrayContaining([expect.objectContaining({ name: "t128" })]) }]);
 });

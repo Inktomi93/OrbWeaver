@@ -54,13 +54,11 @@ export const googleRows = [
       sampling: { temperature: { min: 0, max: 2 }, topP: { min: 0, max: 1 }, topK: { min: 1, max: 64 }, seed: true, stop: true },
       reasoning: { mode: "none", enabled: false, replay: "none" },
       maxStopSequences: 5,
-      // Function calling: "the maximum number of function declarations that can be provided with the request is 128".
-      maxToolDefinitions: 128,
     },
     evidence: {
       tier: "curated",
-      dated: "2026-09-19",
-      cite: "resolve-model-capability.ts FAMILY_REASONING.google (budget) with ANTHROPIC_BUDGET_RANGE — the tree's existing cell; OR's advertised row supersedes when present. stopSequences accepts 'up to 5' (ai.google.dev/api/rest/v1/models/generateContent, read 2026-12-03)",
+      dated: "2026-12-06",
+      cite: "resolve-model-capability.ts FAMILY_REASONING.google (budget) with ANTHROPIC_BUDGET_RANGE — the tree's existing cell; OR's advertised row supersedes when present. stopSequences accepts 'up to 5' (ai.google.dev/api/rest/v1/models/generateContent, read 2026-12-03). No tool ceiling: no docs page states a cap on function declarations, and gemini-3.1-flash-lite answered 200 to 129 and to 600 (docs/law/google-gemini-api-surface.md probe)",
     },
   },
   {
