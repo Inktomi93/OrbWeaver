@@ -6,6 +6,7 @@ priority: P3
 challenge: C
 scores: 1,1,1,1,1
 area: db
+plan: model-facts
 ---
 
 # Bounded-list chunkers share one helper and every user-sized list is chunked
