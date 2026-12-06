@@ -29,6 +29,11 @@ The locked principles are the first section of Core-0, the enforcement catalog i
 | [Integer line boxes — the crispness doctrine (Law 1: the crisp type scale; Laws 2-4: §9-§12)](integer-line-boxes.md) | active |
 | [Knowledge cluster — the producer → store → consumer boundary](Knowledge-Cluster.md) | active |
 | [LiteRouter API surface — vendor facts for every route](literouter-api-surface.md) | active |
+| [Anthropic model matrix — per-model facts on every route, against what we resolve](model-matrix-anthropic.md) | active |
+| [DeepSeek model matrix — per-model facts on each route](model-matrix-deepseek.md) | active |
+| [Google Gemini model matrix — per-model facts on each route](model-matrix-google-gemini.md) | active |
+| [OpenAI model fact matrix — probe record](model-matrix-openai-2.md) | active |
+| [OpenAI model fact matrix — every current model, per route](model-matrix-openai.md) | active |
 | [Motion & Animation Guide](motion-and-animation-guide.md) | active |
 | [NanoGPT API surface replies — vendor facts for the other routes, billing and errors](nanogpt-api-surface-replies.md) | active |
 | [NanoGPT API surface — vendor facts for every route](nanogpt-api-surface.md) | active |
