@@ -1567,7 +1567,8 @@ function readClaimPath(claims: { readonly [claim: string]: unknown }, path: stri
     if (current === null || typeof current !== "object") {
       return;
     }
-    current = (current as { readonly [k: string]: unknown })[segment];
+    // A path walks arrays by index as well as objects by key.
+    current = Reflect.get(current, segment);
   }
   return current;
 }

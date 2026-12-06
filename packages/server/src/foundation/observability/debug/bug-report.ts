@@ -218,7 +218,7 @@ function recorderSlice(source: string, port: BugReportInspectors["rpgTrace"], wi
   return sliceByWindow({
     source,
     entries: port.recent({ limit: RING_READ_DEPTH }),
-    at: (record) => (typeof (record as { at?: unknown }).at === "number" ? (record as { at: number }).at : 0),
+    at: (record) => ("at" in record && typeof record.at === "number" ? record.at : 0),
     window,
     cap: RING_READ_DEPTH,
   });

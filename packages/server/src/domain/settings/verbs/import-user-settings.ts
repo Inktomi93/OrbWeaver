@@ -4,6 +4,7 @@
 
 import { USER_SETTINGS_SCHEMA_KIND } from "@orb/contracts/portability";
 import type { SettingsImportOutcome, UserSettings } from "@orb/contracts/settings";
+import { parseUserSettings } from "@orb/contracts/settings";
 import { databaseForOwner } from "@orb/db/wiring-owner";
 import { isPlainObject } from "@orb/kit/guards";
 import type { UserId } from "@orb/kit/ids";
@@ -64,7 +65,7 @@ export function createImportUserSettings(input: SettingsAssemblyContext): (owner
       }
 
       const at = ctx.now();
-      await writeUserConfig(ctx.db, ownerId, await relinkCarriedBackgrounds(ctx, ownerId, merged as UserSettings));
+      await writeUserConfig(ctx.db, ownerId, await relinkCarriedBackgrounds(ctx, ownerId, parseUserSettings(merged)));
       await ctx.audit(
         {
           actorUserId: ownerId,

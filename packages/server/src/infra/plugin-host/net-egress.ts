@@ -4,6 +4,7 @@
 
 import type { PluginBridge, PluginInvocationLiveness } from "@orb/contracts/plugin";
 import { DomainUnavailableError } from "@orb/kit/errors";
+import { isPlainObject } from "@orb/kit/guards";
 import { HTTP_STATUS_CLASS } from "@orb/kit/http-status";
 import type { SafeFetchOptions, ScopedEgress } from "../network/contract/egress.ts";
 import { isAllowedImageBuffer } from "../network/image-guard.ts";
@@ -60,14 +61,11 @@ function livenessSignal(liveness: PluginInvocationLiveness): { readonly signal: 
 // Any init shape other than GET/POST, a string→string header map and a string body is DROPPED: an unrecognized
 // method defaults to GET, never an arbitrary verb. Optional fields stay ABSENT, not `undefined`.
 function buildNetOptions(netHosts: readonly string[], rawInit: unknown, signal: AbortSignal): SafeFetchOptions {
-  const init = (typeof rawInit === "object" && rawInit !== null ? rawInit : {}) as {
-    method?: unknown;
-    headers?: unknown;
-    body?: unknown;
-  };
-  const method = init.method === "POST" || init.method === "GET" ? init.method : undefined;
-  const headers = isStringRecord(init.headers) ? init.headers : undefined;
-  const body = typeof init.body === "string" ? init.body : undefined;
+  const init: Record<string, unknown> = isPlainObject(rawInit) ? rawInit : {};
+  const { method: rawMethod, headers: rawHeaders, body: rawBody } = init;
+  const method = rawMethod === "POST" || rawMethod === "GET" ? rawMethod : undefined;
+  const headers = isStringRecord(rawHeaders) ? rawHeaders : undefined;
+  const body = typeof rawBody === "string" ? rawBody : undefined;
   return {
     allowedHosts: netHosts,
     maxBytes: PLUGIN_NET_MAX_BYTES,

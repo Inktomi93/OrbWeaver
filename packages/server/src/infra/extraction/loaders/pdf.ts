@@ -12,6 +12,7 @@
 // / corrupt / truncated pdfs throw (PasswordException / InvalidPDFException) — the dispatch wraps them as
 // ExtractionFailedError. Empty text is truthful (a scanned image-only pdf has no text layer; no OCR).
 
+import { isPlainObject } from "@orb/kit/guards";
 import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { RawExtraction } from "../contract.ts";
@@ -92,7 +93,7 @@ function assemblePage(items: readonly (TextItem | TextMarkedContent)[]): string 
  *  loader hands it the whole file), so a throw here is a fault in the document task and fails the extraction. */
 async function readTitle(doc: PDFDocumentProxy): Promise<string | undefined> {
   const { info } = await doc.getMetadata();
-  const raw = (info as Record<string, unknown>)["Title"];
+  const raw = isPlainObject(info) ? info["Title"] : undefined;
   const title = typeof raw === "string" ? raw.trim() : "";
   return title.length > 0 ? title : undefined;
 }

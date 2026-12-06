@@ -25,6 +25,7 @@
 
 import type { TokenProvenance, VariantMetadata } from "@orb/contracts/chat";
 import { DEFAULT_MESSAGE_KIND, VARIANT_METADATA_REASONING_MS_KEY, VARIANT_METADATA_TOKEN_COUNT_KEY } from "@orb/contracts/chat";
+import { isPlainObject } from "@orb/kit/guards";
 import { boundedJsonObjectSchema, parseJsonText } from "@orb/kit/json";
 import type { MessageKind } from "@orb/kit/message-author";
 import type { MessageRole } from "@orb/kit/message-role";
@@ -206,7 +207,7 @@ function nullIfEmpty(s: string): string | null {
   return s.trim().length > 0 ? s : null;
 }
 function asObj(v: unknown): Record<string, unknown> | null {
-  return typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+  return isPlainObject(v) ? v : null;
 }
 
 // Permissive typed views over ST's external JSON (snake_case by spec). Each field is `unknown` and every
