@@ -38,6 +38,7 @@ import { filteredFinish } from "../v4/stream.ts";
 import type { WitnessBook } from "../wire/unmodelled-witness.ts";
 import { foldWitnesses, hasAnswer, witnessBook } from "../wire/unmodelled-witness.ts";
 import { isModelledResponsesFrame, RESPONSES_REFUSAL_DELTA, RESPONSES_REFUSAL_DONE } from "./responses-dialect.ts";
+import { unreadRouterMembers } from "./router-frames.ts";
 import { systemFingerprintBag } from "./system-fingerprint.ts";
 
 const REFUSAL_CATEGORY = "refusal";
@@ -64,13 +65,15 @@ export interface RawTap {
  *  send. */
 const CHAT_DELTA_KEYS = ["role", "content", "reasoning_content", "reasoning", "tool_calls", "refusal", "reasoning_details", "images", "annotations"] as const;
 type ChatDeltaKey = (typeof CHAT_DELTA_KEYS)[number];
-/** `forwarded`: the SDK folds it. `read`: this tap folds it. `witnessed`: known, and the dialect's SDK strips it. */
-type DeltaHandling = `forwarded: ${string}` | `read: ${string}` | `witnessed: ${string}`;
+/** `forwarded`: the SDK folds it. `read`: this tap folds it. `witnessed`: known, and the dialect's SDK strips it.
+ *  `router`: the router frames read its members, and each member they cannot read is witnessed here. */
+type DeltaHandling = `forwarded: ${string}` | `read: ${string}` | `witnessed: ${string}` | `router: ${string}`;
 const WITNESSED_PREFIX = "witnessed: ";
+const ROUTER_PREFIX = "router: ";
 
 const COMPAT_STRIPS = "the openai-compatible SDK's chunk schema strips it";
 const OPENAI_STRIPS = "the openai SDK's chat chunk schema has no such key";
-const ROUTER_FRAMES_READ = "forwarded: the router frames read it (`openai-compat/router-frames.ts`)";
+const ROUTER_FRAMES_READ = "router: the router frames read its members (`openai-compat/router-frames.ts`)";
 const REFUSAL_READ = "read: the raw-chunk tap turns it into a refusal event";
 
 /** The verdict per delta key and dialect. Total over both axes, so a key added to the tuple needs a verdict in every
@@ -212,6 +215,12 @@ function refusalWordsOfDeltaKey(context: DeltaContext, key: string, value: unkno
   const handling = deltaHandlingOf(context.dialect, key);
   if (handling === undefined || handling.startsWith(WITNESSED_PREFIX)) {
     context.book.add("delta key", key);
+    return "";
+  }
+  if (handling.startsWith(ROUTER_PREFIX)) {
+    for (const thing of unreadRouterMembers(key, value)) {
+      context.book.add(thing.kind, thing.name);
+    }
     return "";
   }
   if (key !== REFUSAL_KEY) {

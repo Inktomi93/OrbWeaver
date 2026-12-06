@@ -9,6 +9,8 @@
 // (query to at most half, each document to what the query left) and the engine is asked for NOTHING — the
 // `truncate_prompt_tokens` knob turned an over-window pair from a fast 400 into an unbounded hang. A clamp is
 // legitimate on a SCORING pass (nothing persisted) and is LOGGED.
+//
+// The user's own body and the row's include/exclude pair ride the POST, as on every route with a body (D311).
 
 import type { EmbeddingBatchObservation } from "@orb/contracts/embeddings";
 import type { RerankRequestShape } from "@orb/contracts/inference";
@@ -18,16 +20,20 @@ import { clampToTokenBudget, estimateTokens } from "@orb/kit/tokens";
 import { z } from "zod";
 import type { RerankRequest } from "#contract";
 import { ProviderError } from "#contract";
-import type { RerankDeps } from "#src/contract/openai-backend.ts";
+import type { ModelCall, RerankDeps } from "#src/contract/openai-backend.ts";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import { toImageUrl } from "#src/plan/media.ts";
+import { NO_CHAT_BODY } from "#src/plan/turns.ts";
 import { authHeaders, fetchJson } from "../http/fetch-json.ts";
-import { providerLogger } from "../http/provider-log.ts";
+import { logTaskWarnings, providerLogger } from "../http/provider-log.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
 import { TRAILING_SLASH_RE } from "../http/wire-literals.ts";
 import { embeddingCostOf } from "../wire/embedding-cost.ts";
+import { taskPostFetch } from "./model.ts";
 
 const RERANK_SCAFFOLD_RESERVE_TOKENS = 128;
+/** The {@link ModelCall.api} a rerank send names on its capture entry. */
+const RERANK_API = "rerank";
 
 const rerankResponseSchema = z.looseObject({
   results: z.array(z.looseObject({ index: z.number(), relevance_score: z.number() })),
@@ -191,8 +197,19 @@ export async function runOpenAiCompatRerank(req: RerankRequest, deps: RerankDeps
     instructionAware: capability.instructionAware,
     label,
   });
+  const call: ModelCall = {
+    connection,
+    deps: deps.transport,
+    label,
+    api: RERANK_API,
+    plan: null,
+    chatBody: NO_CHAT_BODY,
+    foldSameRole: false,
+    replyImages: false,
+    warnings: [],
+  };
   const result = await fetchJson({
-    fetch: deps.fetch,
+    fetch: taskPostFetch(call),
     url: `${connection.baseUrl.replace(TRAILING_SLASH_RE, "")}${path}`,
     method: "POST",
     headers: authHeaders(connection.credential.secret, connection.transport?.headers),
@@ -202,6 +219,7 @@ export async function runOpenAiCompatRerank(req: RerankRequest, deps: RerankDeps
     label,
     signal: req.signal,
   });
+  logTaskWarnings(log, connection.model, call.warnings);
   const response = rerankResponseSchema.parse(result.json);
   await req.embeddingAccounting?.recordBatch(batchObservationOf(req, docs, response, deps.now()));
   return toResult(response, docs, req);

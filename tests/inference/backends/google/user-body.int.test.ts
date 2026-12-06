@@ -1,7 +1,9 @@
-// The user's own body rides the Gemini request verbatim (D311): a key the SDK does not model reaches the body, a key it
-// models rides once under its own spelling, and a belt-owned key drops loudly.
+// The user's own body rides every Gemini request verbatim (D311), an embedding's too: a key the SDK does not model
+// reaches the body, a key it models rides once under its own spelling, and a belt-owned key drops loudly.
 // @subject packages/inference/src/backends/wire/user-body.ts
 // @subject packages/inference/src/backends/google/model.ts
+// @subject packages/inference/src/backends/google/embed.ts
+import type { Capability } from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
 import { textPart } from "@orb/inference";
 import { nonEmpty } from "@orb/testkit/iso";
@@ -48,4 +50,35 @@ test("an unmodelled extras key reaches the Gemini body, a modelled one rides the
   expect(sent.body).not.toHaveProperty("model");
   const refused = turn.events.flatMap((event) => (event.kind === "warning" && event.code === WARNING_CODE.customParametersIgnored ? [event.key] : []));
   expect(refused).toEqual(["model"]);
+});
+
+test("an unmodelled extras key reaches the Gemini embed body too, beside the SDK's own fields", async () => {
+  const recorded: RecordedRequest[] = [];
+  await using root = await createRuntimeRoot({
+    providerFetch: async (input, init) => {
+      const request = new Request(input, init);
+      if (request.method === "GET") {
+        return Response.json({ models: [] });
+      }
+      recorded.push(await recordRequest(request));
+      return Response.json({ embedding: { values: [0.6, 0.8] } });
+    },
+  });
+  const labels = { team: "fixture" };
+  const embedding: Capability = {
+    kind: "embedding",
+    embedding: { dims: 2, maxInputTokens: 2048, mrl: false, input: ["text"], output: ["vector"], instructionAware: false },
+  };
+  const connection = await wireConnection(root, {
+    task: "embed",
+    providerId: "google",
+    model: "gemini-embedding-001",
+    capability: embedding,
+    extras: { labels },
+  });
+  await root.app.runtime.executor.embed({ signal: new AbortController().signal, connection, input: "a memory" });
+
+  const [sent] = nonEmpty(recorded);
+  expect(sent.body["labels"]).toEqual(labels);
+  expect(sent.body["content"]).toEqual({ parts: [{ text: expect.stringContaining("a memory") }] });
 });

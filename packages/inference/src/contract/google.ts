@@ -36,9 +36,8 @@ export interface GoogleCall {
   readonly buddyStep?: BuddyStepRef | undefined;
   /** The turn this call serves, which a capture scope counts once however many sends the turn makes. */
   readonly turnId?: string | undefined;
-  /** The warnings sink of a request that carries the user's own body (a chat or image turn); `null` for an embedding,
-   *  whose request takes none. */
-  readonly userBody: ResolvedWarning[] | null;
+  /** Where the user's own body (D311), which every request carries, drops a belt-owned key loudly. */
+  readonly warnings: ResolvedWarning[];
 }
 
 export type GoogleBackend = {

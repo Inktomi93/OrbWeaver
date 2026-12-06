@@ -81,15 +81,15 @@ export interface EmbedDeps {
 }
 
 export interface ImageEmbedDeps {
-  readonly fetch: typeof fetch;
+  readonly transport: TransportDeps;
   readonly now: Clock;
   readonly normalize: NormalizeImageBytes;
+  readonly log: InferenceLog;
 }
 
 export interface ImagesDeps {
   readonly transport: TransportDeps;
   readonly normalize: NormalizeImageBytes;
-  readonly fetch: typeof fetch;
 }
 
 /** The slice of the runtime deps this backend closes over. */
@@ -180,7 +180,7 @@ export interface ReachabilityProber {
 }
 
 export interface RerankDeps {
-  readonly fetch: typeof fetch;
+  readonly transport: TransportDeps;
   readonly now: Clock;
   readonly normalize: NormalizeImageBytes;
   readonly log: InferenceLog;

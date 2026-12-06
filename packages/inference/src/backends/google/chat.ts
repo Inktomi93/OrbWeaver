@@ -120,7 +120,7 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
           chatId: req.chatId,
           buddyStep: req.buddyStep,
           turnId: knobs.turnId,
-          userBody: warnings,
+          warnings,
         }).chat(googleModelId(connection.model));
         const result = await model.doStream({ ...options, includeRawChunks: true, prompt: plan.prompt, abortSignal: idle.signal });
         response.rateLimit = rateLimitFromHeaders(result.response?.headers, deps.now());

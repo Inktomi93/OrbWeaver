@@ -3,7 +3,7 @@
 // `input` path; `add_generation_prompt: true` reproduces the official similarity matrix). Served only when
 // the resolved embedding capability declares `input ∋ image` (`connectionTasks` + `requirementMet` decide
 // at resolve, re-asserted here). Same space, same width as the text task (one unified multimodal space): the
-// connection's stated `dims`.
+// connection's stated `dims`. The user's own body and the row's include/exclude pair ride every POST (D311).
 
 import { canEmbedImages } from "@orb/contracts/inference";
 import type { ImageEmbedResult } from "@orb/contracts/providers";
@@ -11,16 +11,21 @@ import type { ImageEmbedInput, ImageEmbedPair } from "@orb/contracts/role-client
 import { z } from "zod";
 import type { ImageEmbedRequest } from "#contract";
 import { ProviderError } from "#contract";
-import type { ImageEmbedDeps } from "#src/contract/openai-backend.ts";
+import type { ImageEmbedDeps, ModelCall } from "#src/contract/openai-backend.ts";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import { toImageUrl } from "#src/plan/media.ts";
+import { NO_CHAT_BODY } from "#src/plan/turns.ts";
 import { authHeaders, fetchJson, openAiPath } from "../http/fetch-json.ts";
+import { logTaskWarnings, providerLogger } from "../http/provider-log.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
 import { embeddingCostOf } from "../wire/embedding-cost.ts";
 import { decodeEmbeddingVector } from "../wire/embedding-decode.ts";
 import { DOC_INSTRUCTION, fitToDim, QUERY_INSTRUCTION } from "../wire/embedding-input.ts";
+import { taskPostFetch } from "./model.ts";
 
 const EMBEDDINGS_PATH = "/embeddings";
+/** The {@link ModelCall.api} an image embed send names on its capture entry. */
+const IMAGE_EMBED_API = "imageEmbed";
 
 type ContentPart = { readonly type: "text"; readonly text: string } | { readonly type: "image_url"; readonly image_url: { readonly url: string } };
 interface WireMessage {
@@ -72,7 +77,8 @@ async function toConversations(input: ImageEmbedInput, normalize: NormalizeImage
 
 interface PostArgs {
   readonly req: ImageEmbedRequest;
-  readonly deps: ImageEmbedDeps;
+  /** The call's {@link taskPostFetch}: the user's body and the capture ride every send. */
+  readonly fetch: typeof fetch;
   readonly label: string;
   readonly messages: WireMessage[];
   /** The width to ask for, only for a model that honours `dimensions` (`mrl`). */
@@ -80,11 +86,11 @@ interface PostArgs {
 }
 
 async function embedOne(args: PostArgs): Promise<EmbeddingsResponse> {
-  const { req, deps, label, messages } = args;
+  const { req, label, messages } = args;
   const { connection } = req;
   const post = (body: Record<string, unknown>): Promise<EmbeddingsResponse> =>
     fetchJson({
-      fetch: deps.fetch,
+      fetch: args.fetch,
       url: openAiPath(connection.baseUrl ?? "", EMBEDDINGS_PATH),
       method: "POST",
       headers: authHeaders(connection.credential.secret, connection.transport?.headers),
@@ -125,6 +131,18 @@ export async function runOpenAiCompatImageEmbed(req: ImageEmbedRequest, deps: Im
   }
   const { dims: dim, mrl } = connection.capability.embedding;
   const conversations = await toConversations(req.input, deps.normalize);
+  const call: ModelCall = {
+    connection,
+    deps: deps.transport,
+    label,
+    api: IMAGE_EMBED_API,
+    plan: null,
+    chatBody: NO_CHAT_BODY,
+    foldSameRole: false,
+    replyImages: false,
+    warnings: [],
+  };
+  const post = taskPostFetch(call);
   const vectors: (Float32Array<ArrayBuffer> | null)[] = new Array<Float32Array<ArrayBuffer> | null>(conversations.length).fill(null);
   let next = 0;
   const worker = async (): Promise<void> => {
@@ -138,7 +156,7 @@ export async function runOpenAiCompatImageEmbed(req: ImageEmbedRequest, deps: Im
       if (messages === null) {
         continue;
       }
-      const response = await embedOne({ req, deps, label, messages, dimensions: mrl ? dim : undefined });
+      const response = await embedOne({ req, fetch: post, label, messages, dimensions: mrl ? dim : undefined });
       await observeImageBatch(req, response, deps.now());
       const item = response.data[0];
       if (item !== undefined) {
@@ -148,5 +166,6 @@ export async function runOpenAiCompatImageEmbed(req: ImageEmbedRequest, deps: Im
   };
   const workerCount = Math.min(connection.features.concurrency?.imageEmbed ?? 1, conversations.length);
   await Promise.all(Array.from({ length: workerCount }, () => worker()));
+  logTaskWarnings(providerLogger(deps.log, connection.wire, connection.providerId), connection.model, call.warnings);
   return { vectors, model: connection.model };
 }

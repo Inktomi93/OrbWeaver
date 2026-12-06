@@ -35,7 +35,7 @@ export function googleBaseUrl(baseUrl: string | null): string {
 }
 
 export function googleProviderFor(call: GoogleCall): GoogleProvider {
-  const { connection, deps, userBody } = call;
+  const { connection, deps, warnings } = call;
   if (connection.credential.secret === null || connection.credential.secret.length === 0) {
     throw new ProviderError({ kind: "invalid", retryable: false, message: "Google connection requires an API key" });
   }
@@ -51,9 +51,7 @@ export function googleProviderFor(call: GoogleCall): GoogleProvider {
       responseMap: undefined,
       reasoningKeys: undefined,
       upstreamEcho: upstreamEchoOf(connection),
-      ...(userBody === null
-        ? {}
-        : { shapeBody: (body: Record<string, unknown>): Record<string, unknown> => mergeUserBody(body, connection.extras, GOOGLE_PLACED_EXTRAS, userBody) }),
+      shapeBody: (body: Record<string, unknown>): Record<string, unknown> => mergeUserBody(body, connection.extras, GOOGLE_PLACED_EXTRAS, warnings),
       capture: captureOf(deps, call),
     }),
   });

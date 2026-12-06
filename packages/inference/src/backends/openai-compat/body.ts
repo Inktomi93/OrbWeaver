@@ -1,11 +1,10 @@
 // The OUTBOUND-BODY shaper — the one place the converted wire object is edited after every SDK write and
-// before serialisation. Applied through `transformRequestBody` on the `openai-compatible` transport
-// and inside `wrapFetch` on the `openrouter` transport (the OR provider exposes no post-convert hook, so its
-// body is parsed once there); the RULES are identical, only the hook differs:
-//   1. `extras` merge, USER WINS: every key merges over the SDK's body, a modelled param or a preset knob
+// before serialisation. Applied through `transformRequestBody` on the compatible package's chat and image models, and
+// inside `wrapFetch` where no such hook runs (the openai chat model, `/responses`, embeddings and a task's own POST);
+// the RULES are identical, only the hook differs:
+//   1. `extras` merge, USER WINS (D311): every key merges over the SDK's body, a modelled param or a preset knob
 //      included, except a belt-owned key (`BELT_OWNED_BODY_KEYS`), which is DROPPED with
-//      `custom_parameters_ignored{key}`; the openrouter transport reads only its modelled keys off extras
-//      and drops the rest loudly.
+//      `custom_parameters_ignored{key}`.
 //   2. `transport.includeBody` / `excludeBody` — the endpoint's final word, applied AFTER extras.
 //   2b. a sampler the row spells several ways (`features.samplerAliases`): where the user's body set or excluded one
 //      spelling, ours on the others are removed, since the server keeps the largest and would outvote theirs.

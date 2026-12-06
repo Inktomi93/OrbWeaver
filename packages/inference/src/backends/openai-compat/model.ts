@@ -80,6 +80,18 @@ function fetchArgs(call: ModelCall, shapeBody: WrapFetchArgs["shapeBody"]): Wrap
   };
 }
 
+/** The fetch a task's own JSON POST rides when no SDK model builds it (the router's `/images`, rerank, image embed): the
+ *  user's body and the row's `includeBody`/`excludeBody` over the built body (D311), the host pin and the wire capture,
+ *  as on every SDK route. The reply is no chat body, so no chat-reply reshape runs on it. */
+export function taskPostFetch(call: ModelCall): typeof fetch {
+  const args = shapeArgs(call);
+  return wrapFetch({
+    ...fetchArgs(call, (body) => applyRowExtras(body, args)),
+    responseMap: undefined,
+    reasoningKeys: undefined,
+  });
+}
+
 /** The key `@ai-sdk/openai` reads its `providerOptions` from and files its vendor metadata under; it takes no
  *  overridable `name`, so every row it builds shares this one. */
 
@@ -317,7 +329,11 @@ const TRANSPORTS: Record<Dialect, Transport> = {
   openai: { ...COMPATIBLE_TRANSPORT, language: openAiChatModel },
   "openai-compatible": COMPATIBLE_TRANSPORT,
   openrouter: {
-    language: (call) => wrapLanguageModel({ model: routerProvider(call, true).chatModel(call.connection.model), middleware: routerFramesMiddleware }),
+    language: (call) =>
+      wrapLanguageModel({
+        model: routerProvider(call, true).chatModel(call.connection.model),
+        middleware: routerFramesMiddleware({ route: call.connection.route, warnings: call.warnings }),
+      }),
     embedding: (call) => routerProvider(call, true).embeddingModel(call.connection.model),
     image: (call) => routerProvider(call, false).imageModel(call.connection.model),
   },

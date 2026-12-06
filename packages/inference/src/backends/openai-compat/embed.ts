@@ -30,7 +30,7 @@ import type { VectorFit } from "#src/contract/wire.ts";
 import { NO_CHAT_BODY } from "#src/plan/turns.ts";
 import { deadlineSignal } from "../http/abort-flatten.ts";
 import { providerErrorFromHttp } from "../http/error-classify.ts";
-import { EMBED_CLAMPED_EVENT, providerLogger } from "../http/provider-log.ts";
+import { EMBED_CLAMPED_EVENT, logTaskWarnings, providerLogger } from "../http/provider-log.ts";
 import { responseCacheOf, speaksResponseReplay } from "../http/response-cache.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
 import { reportedCostOf } from "../v4/result.ts";
@@ -249,5 +249,6 @@ export async function runOpenAiCompatEmbed(req: EmbedRequest, deps: EmbedDeps): 
     }
   };
   await Promise.all(Array.from({ length: Math.min(connection.features.concurrency?.embed ?? 1, batches.length) }, () => worker()));
+  logTaskWarnings(log, connection.model, call.warnings);
   return { vectors, model: connection.model };
 }

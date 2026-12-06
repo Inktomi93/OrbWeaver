@@ -1,6 +1,6 @@
 // ONE chat turn on the openai-compat wire over a V4 `doStream`. The turn: the shared prompt builder lays out the wire
 // plan, the composed plan (`plan/compose.ts`) decides the knobs, reasoning, prefill stamp and structured carriers
-// ONCE, the placer decides the cache breakpoints (openrouter on an Anthropic route), the dialect's option builder
+// ONCE, the placer decides the cache breakpoints (a route whose plan places markers), the dialect's option builder
 // emits what the SDK models natively, the transport's hooks shape the rest of the body, the shared reducer drains the stream, and the
 // result mapper folds usage/cost/finish onto the one `ChatResult` record. Pre-commit retry + the
 // openrouter mandatory-reasoning strip-and-replay-once ride `runWithPreCommitRetry`; every degrade is a
@@ -67,7 +67,7 @@ const MIDDLE_OUT_ENGINE = "middle-out";
 const OLLAMA_THINK_KEY = "think";
 const SESSION_ID_HEADER = "x-session-id";
 
-// ── cache placement (OpenRouter explicit-cache routes) ────────────────────────────────────────────────────────
+// ── cache placement (explicit-cache routes) ────────────────────────────────────────────────────────────────────
 
 interface CachePlacement {
   readonly patches: ReadonlyMap<number, JSONObject>;
@@ -393,7 +393,6 @@ function prefixOptions(
     : { splitSystem, body: { ...common, prompt_cache_options: implicit.breakpoint }, implicit };
 }
 
-/** The turn's word for the own-server features the resolver refused this metered row (`behavedFeatures`). */
 /** One chat-completions turn as compose plans it, beside the cache policy and the prompt layout its ask read. */
 interface ChatCompletionsTurnPlan {
   readonly policy: ReturnType<typeof resolveCachePolicy>;

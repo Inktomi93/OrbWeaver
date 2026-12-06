@@ -50,7 +50,7 @@ export async function runGoogleGenerateImage(req: ImageGenerateRequest, deps: Go
   const normalize = imageNormalizerFor(deps.imageToPng);
   try {
     const files = await Promise.all(plan.sources.map(async (image) => mediaPart({ kind: "image", url: await toImageUrl(image, normalize) })));
-    const result = await googleProviderFor({ connection, deps, label, api: "generateImage", userBody: warnings })
+    const result = await googleProviderFor({ connection, deps, label, api: "generateImage", warnings })
       .chat(googleModelId(connection.model))
       .doGenerate({
         prompt: [{ role: "user", content: [{ type: "text", text: plan.prompt }, ...files] }],

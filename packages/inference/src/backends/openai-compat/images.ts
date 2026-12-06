@@ -1,7 +1,9 @@
 // The `generateImage` task on the openai-compat wire. The image planner (`plan/media.ts`) picks the arm from the row and
 // spells the request; this file sends it:
-//   • `images-api` — the SDK's `ImageModelV4.doGenerate` (OpenAI `/v1/images/generations` + `/edits`,
-//     OpenRouter `/images`), base64 bytes back;
+//   • `openai-images` — the SDK's `ImageModelV4.doGenerate` (OpenAI `/v1/images/generations` + `/edits`), base64
+//     bytes back;
+//   • `openrouter-images` — a plain POST to the router's `/images`, through {@link taskPostFetch} so the user's body
+//     and the capture ride it as on every SDK route;
 //   • `chat-modalities` — a chat `doGenerate` with `modalities: ["text","image"]`, the pictures on the reply's
 //     `file` parts (the arm for image-output CHAT models with no images-API listing).
 
@@ -10,7 +12,7 @@ import type { ImageGenerationUsage, ResolvedWarning, ResponseCache } from "@orb/
 import { builtinImageBaseUrl } from "@orb/contracts/inference";
 import type { ImageInput } from "@orb/contracts/role-clients";
 import { z } from "zod";
-import type { GeneratedImage, ImageGenerateRequest, ImageGenerateResult, ProviderScrubSet } from "#contract";
+import type { GeneratedImage, ImageGenerateRequest, ImageGenerateResult } from "#contract";
 import { ProviderError } from "#contract";
 import { assertNever } from "#src/contract/errors.ts";
 import type { ImagesDeps, ModelCall } from "#src/contract/openai-backend.ts";
@@ -22,11 +24,11 @@ import { imageReplyAccounting, imageReplyOf, OPENAI_COMPAT_IMAGES, requireImageP
 import { NO_CHAT_BODY } from "#src/plan/turns.ts";
 import { providerErrorFromHttp } from "../http/error-classify.ts";
 import { fetchJson, openAiPath } from "../http/fetch-json.ts";
-import { responseCacheOf } from "../http/response-cache.ts";
+import { responseCacheOf, speaksResponseReplay } from "../http/response-cache.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
 import { generationUsageOf, reportedCostOf, sdkWarnings } from "../v4/result.ts";
 import { generatedImageOf } from "../v4/stream.ts";
-import { imageModelFor, languageModelFor, routerHeadersOf } from "./model.ts";
+import { imageModelFor, languageModelFor, routerHeadersOf, taskPostFetch } from "./model.ts";
 
 const PNG_MEDIA = "image/png";
 const IMAGE_URL_PART = "image_url";
@@ -42,11 +44,18 @@ function imageUsage(accounting: ImageReplyAccounting, measured: MeasuredCost | n
   };
 }
 
-/** The images API reply's accounting; the SDK still receives the original response. */
-function imageApiUsage(body: unknown, headers: Headers, openrouter: boolean, secrets: ProviderScrubSet): ImageGenerationUsage {
-  // OpenRouter's `/images` reports a chat completion's `prompt_tokens`; OpenAI's reports `input_tokens`.
-  const accounting = imageReplyAccounting(body, openrouter ? "prompt-completion" : "input-output");
-  return imageUsage(accounting, reportedCostOf(accounting.usage), openrouter ? responseCacheOf(Object.fromEntries(headers.entries()), secrets) : undefined);
+/** The images API reply's accounting; the SDK still receives the original response. `spelling` is the arm's: the
+ *  router's `/images` reports a chat completion's `prompt_tokens`, OpenAI's reports `input_tokens`. */
+function imageApiUsage(
+  body: unknown,
+  headers: Headers,
+  reply: { readonly spelling: Parameters<typeof imageReplyAccounting>[1]; readonly connection: ImageGenerateRequest["connection"] },
+): ImageGenerationUsage {
+  const accounting = imageReplyAccounting(body, reply.spelling);
+  const responseCache = speaksResponseReplay(reply.connection)
+    ? responseCacheOf(Object.fromEntries(headers.entries()), resolvedScrubSet(reply.connection))
+    : undefined;
+  return imageUsage(accounting, reportedCostOf(accounting.usage), responseCache);
 }
 
 async function toImageFile(image: ImageInput, normalize: NormalizeImageBytes): Promise<ImageModelV4File> {
@@ -84,7 +93,7 @@ async function runRouterImages(
   );
   const secrets = resolvedScrubSet(req.connection);
   const result = await fetchJson({
-    fetch: deps.fetch,
+    fetch: taskPostFetch(call),
     url: openAiPath(baseUrl, ROUTER_IMAGES_PATH),
     method: "POST",
     headers: routerHeadersOf(call, false),
@@ -112,7 +121,7 @@ async function runRouterImages(
   return {
     images: reply.images,
     model: req.connection.model,
-    usage: imageApiUsage(result.json, result.headers ?? new Headers(), true, secrets),
+    usage: imageApiUsage(result.json, result.headers ?? new Headers(), { spelling: "prompt-completion", connection: req.connection }),
     warnings: [...plan.warnings, ...call.warnings, ...reply.warnings],
   };
 }
@@ -134,7 +143,7 @@ async function runImagesApi(
       }
       const bytes = await response.text();
       // ImageModelV4 drops the raw usage; this per-call normalized value settles before its result returns.
-      usage = imageApiUsage(JSON.parse(bytes), response.headers, false, resolvedScrubSet(req.connection));
+      usage = imageApiUsage(JSON.parse(bytes), response.headers, { spelling: "input-output", connection: req.connection });
       return new Response(bytes, { status: response.status, statusText: response.statusText, headers: response.headers });
     },
   });
@@ -196,13 +205,13 @@ async function runChatModalities(
     model: req.connection.model,
     retryable: true,
   });
-  const responseCache = plan.wire === "openrouter-chat-modalities" ? responseCacheOf(result.response?.headers, resolvedScrubSet(req.connection)) : undefined;
+  const responseCache = speaksResponseReplay(req.connection) ? responseCacheOf(result.response?.headers, resolvedScrubSet(req.connection)) : undefined;
   const usage = imageUsage(imageReplyAccounting({ usage: result.usage.raw }, "prompt-completion"), reportedCostOf(result.usage.raw), responseCache);
   return {
     images: reply.images,
     model: req.connection.model,
     usage: { ...usage, servedModel: result.response?.modelId ?? null },
-    warnings: [...plan.warnings, ...call.warnings, ...reply.warnings],
+    warnings: [...plan.warnings, ...call.warnings, ...sdkWarnings(result.warnings), ...reply.warnings],
   };
 }
 

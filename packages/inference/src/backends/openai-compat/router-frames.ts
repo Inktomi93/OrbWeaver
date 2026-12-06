@@ -12,12 +12,21 @@
 // `reasoning.summary` delta extends the entry before it of the same type; any other type is its own entry. A replayed
 // `reasoning.text` entry of a signing format (Anthropic, Gemini) with no signature is dropped, because the upstream
 // refuses an unsigned one.
+//
+// A MEMBER THESE FRAMES CANNOT READ IS WITNESSED, never dropped quietly (decision 18): an annotation that is not a
+// `url_citation` (the file-parser plugin's `file`), an image item that does not parse, a detail with no `type`.
+// {@link unreadRouterMembers} names each one; the raw tap witnesses them on a stream (`raw-tap.ts`), and this
+// middleware on a generated body.
 
 import type { JSONObject, LanguageModelV4Content, LanguageModelV4Prompt, LanguageModelV4StreamPart, SharedV4ProviderMetadata } from "@ai-sdk/provider";
+import type { ResolvedWarning, RouteKey } from "@orb/contracts/inference";
+import { isPlainObject } from "@orb/kit/guards";
 import { jsonObjectSchema } from "@orb/kit/json";
 import type { LanguageModelMiddleware } from "ai";
 import { z } from "zod";
 import { DATA_URL_RE, PART_PROVENANCE_KEY, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
+import type { WitnessKind } from "../wire/unmodelled-witness.ts";
+import { unmodelledWarnings, witnessBook } from "../wire/unmodelled-witness.ts";
 
 const ROUTER_KEY = PROVIDER_OPTIONS_KEY.openrouter;
 const DETAILS_KEY = PART_PROVENANCE_KEY.reasoningDetails;
@@ -51,9 +60,10 @@ const citationSchema = z.looseObject({
   }),
 });
 
-/** The router's own fields on a delta or a message. A member that does not parse is left for the raw tap to witness. */
+/** The router's own fields on a delta or a message. A member that does not parse is read past here and named by
+ *  {@link unreadRouterMembers}. */
 const framesSchema = z.looseObject({
-  ["reasoning_details"]: z.array(detailSchema).nullish().catch(null),
+  ["reasoning_details"]: z.array(z.unknown()).nullish().catch(null),
   images: z.array(z.unknown()).nullish().catch(null),
   annotations: z.array(z.unknown()).nullish().catch(null),
 });
@@ -73,6 +83,14 @@ const bodySchema = z.looseObject({
     .nullish()
     .catch(null),
 });
+
+/** The list's members that parse as details; every other member is witnessed. */
+function detailsOf(values: readonly unknown[] | null | undefined): Detail[] {
+  return (values ?? []).flatMap((value) => {
+    const detail = detailSchema.safeParse(value);
+    return detail.success ? [detail.data] : [];
+  });
+}
 
 /** A detail as the SDK's JSON: every one came off parsed JSON text. */
 function asJson(value: Detail): JSONObject {
@@ -154,6 +172,62 @@ function contentOf(frames: Frames | null | undefined, firstSource: number): Extr
   return [...images, ...sources];
 }
 
+const ROUTER_FRAME_KEYS = ["reasoning_details", "images", "annotations"] as const;
+type RouterFrameKey = (typeof ROUTER_FRAME_KEYS)[number];
+
+/** The witness kind of a member each frame list carries. */
+const ROUTER_FRAME_MEMBER_KINDS = {
+  ["reasoning_details"]: "reasoning detail",
+  images: "image item",
+  annotations: "annotation type",
+} as const satisfies Record<RouterFrameKey, WitnessKind>;
+
+/** Whether the frames read a member, per key. Total over the keys, so a new key needs its reader. */
+const ROUTER_FRAME_READS: Readonly<Record<RouterFrameKey, (member: unknown) => boolean>> = {
+  ["reasoning_details"]: (member) => detailSchema.safeParse(member).success,
+  images: (member) => imagePart(member) !== null,
+  annotations: (member) => sourcePart(member, "") !== null,
+};
+
+function memberName(member: unknown): string {
+  const type = isPlainObject(member) ? member["type"] : undefined;
+  return typeof type === "string" ? type : "untyped";
+}
+
+/** What a delta's or a message's `key` carried that these frames do not read, by witness kind and member type: each
+ *  unread member of a frame list, or the key itself when it is no frame list or not a list. An absent value is nothing. */
+export function unreadRouterMembers(key: string, value: unknown): readonly { readonly kind: WitnessKind; readonly name: string }[] {
+  if (value === null || value === undefined) {
+    return [];
+  }
+  const frameKey = ROUTER_FRAME_KEYS.find((each) => each === key);
+  if (frameKey === undefined || !Array.isArray(value)) {
+    return [{ kind: "delta key", name: key }];
+  }
+  const reads = ROUTER_FRAME_READS[frameKey];
+  return value.flatMap((member: unknown) => (reads(member) ? [] : [{ kind: ROUTER_FRAME_MEMBER_KINDS[frameKey], name: memberName(member) }]));
+}
+
+const generatedMessageSchema = z.looseObject({
+  choices: z
+    .array(z.looseObject({ message: z.record(z.string(), z.unknown()).nullish() }))
+    .nullish()
+    .catch(null),
+});
+
+/** The unmodelled-field warnings a generated body's first message earns for the frame members it carried unread. */
+function generatedWitnesses(body: unknown, route: RouteKey): ResolvedWarning[] {
+  const parsed = generatedMessageSchema.safeParse(body);
+  const message = parsed.success ? parsed.data.choices?.[0]?.message : undefined;
+  const book = witnessBook();
+  for (const key of ROUTER_FRAME_KEYS) {
+    for (const thing of unreadRouterMembers(key, message?.[key])) {
+      book.add(thing.kind, thing.name);
+    }
+  }
+  return unmodelledWarnings(book.report(), route);
+}
+
 function upstreamBag(provider: string | null | undefined): JSONObject {
   return provider === null || provider === undefined ? {} : { provider };
 }
@@ -174,7 +248,7 @@ function rawFrames(state: StreamState, rawValue: unknown): LanguageModelV4Stream
   }
   state.provider = chunk.data.provider ?? state.provider;
   return (chunk.data.choices ?? []).flatMap((choice) => {
-    accumulate(state.details, choice.delta?.reasoning_details ?? []);
+    accumulate(state.details, detailsOf(choice.delta?.reasoning_details));
     const parts = contentOf(choice.delta, state.sources);
     state.sources += parts.filter((each) => each.type === "source").length;
     return parts;
@@ -232,7 +306,7 @@ function routerContent(
   const parsed = bodySchema.safeParse(body);
   const message = parsed.success ? parsed.data.choices?.[0]?.message : undefined;
   const details: Detail[] = [];
-  accumulate(details, message?.reasoning_details ?? []);
+  accumulate(details, detailsOf(message?.reasoning_details));
   const bag = detailsBag(details);
   const carried = content.map(
     (part): LanguageModelV4Content =>
@@ -295,17 +369,22 @@ function withReplayedDetails(prompt: LanguageModelV4Prompt): LanguageModelV4Prom
   });
 }
 
-/** The middleware a router route's chat model is wrapped in. */
-export const routerFramesMiddleware: LanguageModelMiddleware = {
-  specificationVersion: "v4",
-  transformParams: ({ params }) => Promise.resolve({ ...params, prompt: withReplayedDetails(params.prompt) }),
-  wrapStream: async ({ doStream }) => {
-    const result = await doStream();
-    return { ...result, stream: routerStream(result.stream) };
-  },
-  wrapGenerate: async ({ doGenerate }) => {
-    const result = await doGenerate();
-    const read = routerContent(result.content, result.response?.body);
-    return { ...result, content: read.content, providerMetadata: withRouterBag(result.providerMetadata, upstreamBag(read.provider)) };
-  },
-};
+/** The middleware a router route's chat model is wrapped in. A generated body's unread frame members are warned into
+ *  the call's `warnings` sink; a stream's are the raw tap's to witness. */
+export function routerFramesMiddleware(sink: { readonly route: RouteKey; readonly warnings: ResolvedWarning[] }): LanguageModelMiddleware {
+  const middleware: LanguageModelMiddleware = {
+    specificationVersion: "v4",
+    transformParams: ({ params }) => Promise.resolve({ ...params, prompt: withReplayedDetails(params.prompt) }),
+    wrapStream: async ({ doStream }) => {
+      const result = await doStream();
+      return { ...result, stream: routerStream(result.stream) };
+    },
+    wrapGenerate: async ({ doGenerate }) => {
+      const result = await doGenerate();
+      const read = routerContent(result.content, result.response?.body);
+      sink.warnings.push(...generatedWitnesses(result.response?.body, sink.route));
+      return { ...result, content: read.content, providerMetadata: withRouterBag(result.providerMetadata, upstreamBag(read.provider)) };
+    },
+  };
+  return middleware;
+}
