@@ -7,6 +7,8 @@ import type { RuleVisitor } from "@eslint/core";
 import type { TSESTree } from "@typescript-eslint/utils";
 import { AST_NODE_TYPES } from "@typescript-eslint/utils";
 import ts from "typescript";
+import type { CastSyntax, OpaquePort } from "../floor/shared-facts/cast-stand-ins.ts";
+import { isStandIn, opaqueArm } from "../floor/shared-facts/cast-stand-ins.ts";
 import { requireTypeServices } from "./checker.ts";
 import type { OrbRule, OrbRuleContext } from "./syntax.ts";
 import { homeReasons, posixPath } from "./syntax.ts";
@@ -17,38 +19,52 @@ const MINT_RULING = "law 4 (a brand mints only at its trusted seam)";
 
 /** The casts that are the boundary itself: data that arrives untyped by construction, or a brand's own minting seam. */
 export const UNSAFE_CAST_HOMES = homeReasons({
-  "packages/contracts/src/plugin/manifest.ts": {
-    'Reflect.get(globalThis, "URL")':
-      "the WHATWG `URL` global exists in every runtime yet in neither lib this package compiles under, so it can only be read untyped",
-  },
   "packages/inference/src/backends/local-light/model-worker.ts": {
     workerData: "`workerData` arrives untyped across the thread boundary from this worker's own spawner",
   },
   "packages/inference/src/backends/http/sanitize.ts": {
     literals: `${MINT_RULING}: a ProviderScrubSet is minted only here, from the literals a resolved connection or the keyless constant states`,
   },
-  "packages/ui/src/lib/live-token-resolver.ts": {
-    "globalThis as unknown":
-      "reads DOM globals through structural shims so the module compiles in the DOM-less node world; `globalThis` has no type in common with them in either world",
-  },
   "packages/server/src/infra/plugin-host/worker-runtime.ts": {
     workerData: "`workerData` arrives untyped across the thread boundary from this worker's own broker",
     "message.value": "a command value is structured-cloned across the thread boundary from this worker's own broker, which carries no type",
-  },
-  "packages/kit/src/png-card-chunk/index.ts": {
-    "(globalThis as Record<string, unknown>)[DECOMPRESSION_STREAM_GLOBAL]":
-      "kit declares no DOM or node types, so the platform `DecompressionStream` global can only be read untyped",
   },
   "packages/ui/src/lib/class-merge.ts": {
     "Reflect.apply(target, thisArg, args)":
       "Tailwind Variants' overloads resolve to `any` through `Reflect.apply`; every one of them returns a variant component",
   },
-  "packages/ui/src/markdown/dice-inline.tsx": {
-    this: "unified binds the plugin's processor as an untyped `this` through Streamdown's plugin list",
-    tree: "unified hands the transformer an untyped mdast tree; the local node type is the subset the walk reads",
+  "packages/contracts/src/inference/wire-subset.ts": {
+    walked:
+      "a brand-transparent transform (`WireReady`, packages/kit/src/json-schema/index.ts): the scrub rebuilds the caller's schema node by node and hands back the caller's own type without minting it",
+  },
+  "packages/contracts/src/rpg/structured-round.ts": {
+    changes:
+      "a brand-transparent transform (`WireReady`, packages/kit/src/json-schema/index.ts): every object node pins `additionalProperties: false` and each arm's arguments are a tool's projected schema, so the caller's projected type holds",
+  },
+  "packages/ui/src/content/theme-scope/theme-scope.tsx": {
+    "clamped.vars": "React's `CSSProperties` names no custom property, and the clamp's vars are custom properties (`--*`) and nothing else",
+  },
+  "packages/ui/src/primitives/message-bubble/message-bubble.tsx": {
+    "scope.vars": "React's `CSSProperties` names no custom property, and a bubble scope's vars are custom properties (`--*`) and nothing else",
   },
   "packages/ui/src/markdown/reveal-plugin.ts": {
     tree: "unified hands the transformer an untyped hast tree; the local node type is the subset the walk reads",
+  },
+  "packages/server/src/domain/automation/contract/presets.ts": {
+    knobs:
+      "the registry erases a preset's knob generic; `resolveRulePresetKnobs` validates every bag against the def's own knob schema before a builder runs, so each key it reads is present and of its declared kind",
+  },
+  "packages/server/src/domain/credentials/substrate/execution-witness.ts": {
+    "Object.freeze({})": `${MINT_RULING}: \`mintCredentialExecutionWitness\` is the one mint of a \`CredentialExecutionWitness\`, an identity token the module's own map resolves, minted after ownership and AAD verification`,
+  },
+  "packages/server/src/domain/workloads/engine/runner.ts": {
+    "Object.freeze({})": `${MINT_RULING}: the claimed run of an ownerless workload is the one source of an \`EveryOwnerRun\`, an identity token that only marks the every-owner arm`,
+  },
+  "packages/server/src/domain/workloads/verbs/estimate-model-calls.ts": {
+    "Object.freeze({})": `${MINT_RULING}: the estimate of an ownerless workload is the one source of an \`EveryOwnerEstimate\`, an identity token that only marks the every-owner arm`,
+  },
+  "packages/server/src/primitives/role-data/index.ts": {
+    "Object.freeze({})": `${MINT_RULING}: a membership loader's capture is the one mint of a participant role state, an identity token the module's own map resolves to the seat it read`,
   },
   "packages/kit/src/handle-key/index.ts": {
     "keyPass(keyPass(text, data), data)": `${MINT_RULING}: \`handleKey\` is the one mint of a comparison key, and an empty handle keys to an empty key`,
@@ -184,24 +200,91 @@ function isShape(type: ts.Type): boolean {
   return isObjectFlagged(type);
 }
 
-// A value the checker holds nothing usable about: `unknown` or `any`, the `object` and `{}` a guard narrows `unknown` to,
-// and an open record of unknown values, alone or beside `null` and `undefined`. A cast from one is as blind as from `unknown`.
+// A function, method, accessor, constructor or arrow: the declarations `ts.FunctionLikeDeclaration` names, which TypeScript 6
+// tests only internally.
+const isFunctionLikeDeclaration = (node: ts.Node): node is ts.FunctionLikeDeclaration =>
+  ts.isFunctionDeclaration(node) ||
+  ts.isMethodDeclaration(node) ||
+  ts.isConstructorDeclaration(node) ||
+  ts.isGetAccessorDeclaration(node) ||
+  ts.isSetAccessorDeclaration(node) ||
+  ts.isFunctionExpression(node) ||
+  ts.isArrowFunction(node);
+
+// The stand-in predicates' syntax tests over TypeScript 6's AST, which numbers `SyntaxKind` its own way.
+const TS6_CAST_SYNTAX: CastSyntax<ts.Node> = {
+  thisKeyword: ts.SyntaxKind.ThisKeyword,
+  unknownKeyword: ts.SyntaxKind.UnknownKeyword,
+  isIdentifier: ts.isIdentifier,
+  isSourceFile: ts.isSourceFile,
+  isArrowFunction: ts.isArrowFunction,
+  isFunctionExpression: ts.isFunctionExpression,
+  isReturnStatement: ts.isReturnStatement,
+  isFunctionLikeDeclaration,
+  isFunctionTypeNode: ts.isFunctionTypeNode,
+  isCallExpression: ts.isCallExpression,
+  isPropertyAccessExpression: ts.isPropertyAccessExpression,
+  isWrapper: (node): node is ts.ParenthesizedExpression | ts.AsExpression | ts.TypeAssertion =>
+    ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isTypeAssertionExpression(node),
+};
+
+// The checker answers synchronously, so each query is a generator that yields nothing.
+function* answered<T>(value: T): Generator<never, T, unknown> {
+  yield* [];
+  return value;
+}
+
+function ts6OpaquePort(checker: ts.TypeChecker): OpaquePort<ts.Type, never, unknown> {
+  return {
+    flaggedOpaque: (type) => isUntyped(type) || isNonPrimitiveKeyword(type),
+    // As the scanner reads it: an empty value (`null`, `undefined`, `void`, `never`) names no members to read blind.
+    primitive: (type) => isPrimitive(type) || isNullish(type) || isNever(type),
+    // biome-ignore lint/suspicious/noBitwiseOperators: TypeScript TypeFlags is a compiler-owned bitfield.
+    typeParameter: (type) => (type.flags & ts.TypeFlags.TypeParameter) !== 0,
+    intersection: (type) => type.isIntersection(),
+    shape: (type) =>
+      answered({
+        members: checker.getPropertiesOfType(type).length,
+        calls: type.getCallSignatures().length,
+        constructs: type.getConstructSignatures().length,
+      }),
+    indexValues: (type) => answered(checker.getIndexInfosOfType(type).map((info) => info.type)),
+    members: (type) => answered(checker.getPropertiesOfType(type).length),
+  };
+}
+
+// A generator that yields nothing, run to its answer.
+function settle<T>(run: Generator<never, T, unknown>): T {
+  const step = run.next();
+  if (step.done !== true) {
+    throw new Error("a synchronous type query yielded");
+  }
+  return step.value;
+}
+
+// A value the checker holds nothing usable about, alone or beside `null` and `undefined`: every other arm is opaque by
+// the shared ruling (`opaqueArm`). A cast from one is as blind as from `unknown`.
 function isOpaque(checker: ts.TypeChecker, type: ts.Type): boolean {
-  if (isUntyped(type) || isNonPrimitiveKeyword(type)) {
-    return true;
-  }
-  if (type.isUnion()) {
-    const kept = type.types.filter((member) => !isNullish(member));
-    return kept.length > 0 && kept.every((member) => isOpaque(checker, member));
-  }
-  return (
-    isObjectFlagged(type) &&
-    !type.isIntersection() &&
-    checker.getPropertiesOfType(type).length === 0 &&
-    type.getCallSignatures().length === 0 &&
-    type.getConstructSignatures().length === 0 &&
-    checker.getIndexInfosOfType(type).every((info) => isUntyped(info.type))
-  );
+  const port = ts6OpaquePort(checker);
+  const arms = (type.isUnion() ? type.types : [type]).filter((member) => !isNullish(member));
+  return arms.length > 0 && arms.every((arm) => settle(opaqueArm(port, arm)));
+}
+
+// The platform's library declares this identifier: its global scope (`globalThis`, a module symbol with no declaration)
+// or a symbol every declaration of which sits in a default library file. A binding of ours under the same name is not it.
+function platformDeclared(program: ts.Program, checker: ts.TypeChecker): (identifier: ts.Node) => boolean {
+  return (identifier) => {
+    const symbol = checker.getSymbolAtLocation(identifier);
+    const declarations = symbol?.declarations ?? [];
+    if (symbol === undefined) {
+      return false;
+    }
+    // biome-ignore lint/suspicious/noBitwiseOperators: TypeScript SymbolFlags is a compiler-owned bitfield.
+    if (declarations.length === 0 && (symbol.flags & ts.SymbolFlags.ValueModule) !== 0) {
+      return true;
+    }
+    return declarations.length > 0 && declarations.every((declaration) => program.isSourceFileDefaultLibrary(declaration.getSourceFile()));
+  };
 }
 
 // A primitive, a literal or a union of them, with or without `null`: what a `typeof` guard proves and a cast only claims.
@@ -307,14 +390,6 @@ interface Judge {
   readonly isBrand: (type: ts.Type) => boolean;
   // The file is a mint home: a plain string may become a brand here.
   readonly mints: boolean;
-  // A guard's `object` or `{}` and an open record of unknown values count as untyped, as `unknown` does.
-  readonly opaqueCarriers: boolean;
-}
-
-/** What the rule judges beyond its always-on cases. */
-export interface UnsafeCastScope {
-  /** Judge a cast from a guard's `object` or `{}`, or from `Record<string, unknown>`, as a cast from `unknown`. */
-  readonly opaqueCarriers: boolean;
 }
 
 function untypedReason({ checker, isBrand }: Judge, target: ts.Type): string | null {
@@ -328,7 +403,8 @@ function untypedReason({ checker, isBrand }: Judge, target: ts.Type): string | n
 }
 
 function typedReason(judge: Judge, node: TSESTree.TSAsExpression, target: ts.Type, carried: ts.Type): string | null {
-  if (judge.opaqueCarriers ? isOpaque(judge.checker, carried) : isUntyped(carried)) {
+  // An object literal's type is what it spells, so `{}` built here and filled after the cast carries nothing unseen.
+  if (node.expression.type !== AST_NODE_TYPES.ObjectExpression && isOpaque(judge.checker, carried)) {
     return untypedReason(judge, target);
   }
   if (node.typeAnnotation.type === AST_NODE_TYPES.TSStringKeyword && judge.isBrand(carried)) {
@@ -346,11 +422,7 @@ function typedReason(judge: Judge, node: TSESTree.TSAsExpression, target: ts.Typ
 /** Refuses `x as unknown as T`, `JSON.parse(x) as T`, an `unknown` or `any` value cast to a contract, row, branded or object
  *  type, a branded value cast to `string`, and a plain string made a brand by `castId`, `as` or a type predicate outside a
  *  mint home. A cast or predicate named in `homes` is exempt; a file in `mintHomes` may mint brands. */
-export function noUnsafeCastRule(
-  homes: Readonly<Record<string, Readonly<Record<string, string>>>>,
-  mintHomes: Readonly<Record<string, string>>,
-  { opaqueCarriers }: UnsafeCastScope,
-): OrbRule {
+export function noUnsafeCastRule(homes: Readonly<Record<string, Readonly<Record<string, string>>>>, mintHomes: Readonly<Record<string, string>>): OrbRule {
   return {
     meta: { type: "problem", schema: [] },
     create(context: OrbRuleContext): RuleVisitor {
@@ -358,8 +430,8 @@ export function noUnsafeCastRule(
       const filename = posixPath(relative(context.cwd, context.filename));
       const sites = homes[filename] ?? {};
       const brand = brandedString(program, checker);
+      const platform = platformDeclared(program, checker);
       const scope: Judge = {
-        opaqueCarriers,
         checker,
         isBrand: (type) => {
           if (isUntyped(type) || isNever(type)) {
@@ -391,7 +463,9 @@ export function noUnsafeCastRule(
           isConstCast(node.typeAnnotation) ||
           UNTYPED.has(node.typeAnnotation.type) ||
           isIncludesReceiver(node) ||
-          Object.hasOwn(sites, context.sourceCode.getText(node.expression))
+          Object.hasOwn(sites, context.sourceCode.getText(node.expression)) ||
+          // The platform or a library outside the tree supplies the value, so the cast names its supplier's object.
+          isStandIn(TS6_CAST_SYNTAX, toTs.get(node.expression), platform)
         ) {
           return;
         }

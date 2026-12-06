@@ -372,9 +372,7 @@ export function createOrbPlugin(options: {
       "derived-port-member": derivedPortMemberRule,
       "trpc-payload-declared-keys": trpcPayloadKeysRule,
       "trpc-output-declared-keys": trpcOutputKeysRule,
-      // Opaque carriers stay unjudged until their casts in contracts, kit and server parse or narrow instead; the
-      // rule's own suite proves the check.
-      "no-unsafe-cast": noUnsafeCastRule(UNSAFE_CAST_HOMES, BRAND_MINT_HOMES, { opaqueCarriers: false }),
+      "no-unsafe-cast": noUnsafeCastRule(UNSAFE_CAST_HOMES, BRAND_MINT_HOMES),
       "narrowed-json-brand": narrowedJsonBrandRule,
       "no-type-forward": noTypeForwardRule,
       "viewer-visibility-parameter-checked": viewerVisibilityParameterRule,

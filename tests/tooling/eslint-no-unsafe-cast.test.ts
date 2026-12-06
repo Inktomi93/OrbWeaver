@@ -102,7 +102,7 @@ function lint(root: string, file: string, source: string, library?: { readonly n
     text,
     {
       files: ["**/*.ts"],
-      plugins: { orb: { rules: { "no-unsafe-cast": noUnsafeCastRule(homes, mintHomes, { opaqueCarriers: true }) } } },
+      plugins: { orb: { rules: { "no-unsafe-cast": noUnsafeCastRule(homes, mintHomes) } } },
       languageOptions: { parser: tseslint.parser, parserOptions: { programs: [program], project: false, projectService: false } },
       rules: { [RULE]: "error" },
     },
@@ -178,6 +178,16 @@ test.for([
     source: "declare const held: Record<string, unknown>;\nexport const a = held as Shape;",
     found: "named as an object type",
   },
+  {
+    name: "a table of plain strings, whose values name no members, named as a shape",
+    source: "declare const held: Record<string, string>;\nexport const a = held as Shape;",
+    found: "named as an object type",
+  },
+  {
+    name: "an unknown value bound to a local named like a platform global",
+    source: "const self = loose;\nexport const a = self as Shape;",
+    found: "named as an object type",
+  },
   { name: "an unknown value named as a primitive", source: "export const a = loose as string;", found: "named as a primitive" },
   { name: "an unknown value named as a primitive union", source: "export const a = loose as string | number;", found: "named as a primitive" },
   {
@@ -217,6 +227,29 @@ test.for([
     found: null,
   },
   { name: "a shape cast to itself and a disposable", source: "declare const shape: Shape;\nexport const a = shape as Shape & Disposable;", found: null },
+  { name: "an empty object literal built here and filled after the cast", source: "export const a = {} as Shape;", found: null },
+  { name: "an absent value named as an optional shape", source: "export const a = undefined as Shape | undefined;", found: null },
+  {
+    name: "a table whose values name their members, cast to a table of a wider shape",
+    source: "declare const held: Record<string, Shape>;\nexport const a = held as Record<string, WiderShape>;",
+    found: null,
+  },
+  {
+    name: "a platform global the platform supplies, read through Reflect and named as a shape",
+    source: 'export const a = Reflect.get(globalThis, "probeGlobal") as Shape;',
+    found: null,
+  },
+  { name: "the platform's global object named as a shape it supplies", source: "export const a = globalThis as unknown as Shape;", found: null },
+  {
+    name: "a plugin's `this`, which a library outside the tree binds, named as its processor",
+    source: "export function plugin(this: unknown): Shape {\n  return this as Shape;\n}",
+    found: null,
+  },
+  {
+    name: "a transformer's tree, which the library that binds the plugin hands in, named as its node",
+    source: "export function plugin(this: unknown) {\n  return (tree: unknown): Shape => tree as Shape;\n}",
+    found: null,
+  },
   {
     name: "a guard that narrows a shape to a disposable one",
     source: "export const a = (value: Shape): value is Shape & Disposable => Symbol.dispose in value;",
