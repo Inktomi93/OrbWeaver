@@ -556,3 +556,20 @@ test("a row whose stated output kind is not a list lists as no chat model", asyn
   const listing = await draftListing(root);
   expect(listing.listed ? listing.models.map((model) => model.id) : []).toEqual(["kind/text", "kind/unstated"]);
 });
+
+// The live list's paused TEE entry (`available: false`, `status: "paused"`), which answers every request 503
+// `tee_verification_unavailable`, beside an active row that states the field and one that omits it.
+const PAUSED_LIST = {
+  object: "list",
+  data: [
+    { id: "TEE/paused", available: false, status: "paused", ["unavailable_reason"]: "tee_verification" },
+    { id: "vendor/available", available: true },
+    { id: "vendor/unstated-availability" },
+  ],
+};
+
+test("a paused row is absent from the listed models, and an available row and one that omits the field stay", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: nanoGptHost([], PAUSED_LIST) });
+  const listing = await draftListing(root);
+  expect(listing.listed ? listing.models.map((model) => model.id) : []).toEqual(["vendor/available", "vendor/unstated-availability"]);
+});

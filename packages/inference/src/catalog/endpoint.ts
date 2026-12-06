@@ -238,6 +238,8 @@ const nanoGptRowSchema = z.looseObject({
   /** The day the model retires and the model the service names to move to; both `null` on a model with none announced. */
   retirement_date: STATED_DATE,
   successor: STATED_TEXT,
+  /** `false` on a paused entry, which answers every request 503; an active row may omit it (docs.nano-gpt.com Models). */
+  available: STATED_FLAG,
 });
 type NanoGptRow = z.infer<typeof nanoGptRowSchema>;
 
@@ -271,7 +273,8 @@ const NANOGPT_RERANK_PATH = "/rerank-models";
 
 /** The detailed list read in place of the bare one, which carries ids only, then the embedding and rerank lists, which
  *  sit outside it. A `null` limit states nothing, so the capability keeps that limit marked assumed. A row whose stated
- *  output has no text is not a chat model. A side list that fails drops its own models and never the chat list. */
+ *  output has no text is not a chat model, and a paused row is not listed. A side list that fails drops its own models
+ *  and never the chat list. */
 async function fetchNanoGptModels(args: EndpointFetchArgs): Promise<EndpointModel[]> {
   const rows = await hostedRows(args, { path: NANOGPT_DETAILED_PATH, label: "NanoGPT models" }, nanoGptRowSchema);
   reportUnknownModalities(
@@ -282,7 +285,7 @@ async function fetchNanoGptModels(args: EndpointFetchArgs): Promise<EndpointMode
   const embedders = await nativeRead(args, () => hostedRows(args, { path: NANOGPT_EMBEDDING_PATH, label: "NanoGPT embedding models" }, nanoGptEmbedderSchema));
   const rerankers = await nativeRead(args, () => hostedRows(args, { path: NANOGPT_RERANK_PATH, label: "NanoGPT rerank models" }, nanoGptRerankerSchema));
   return [
-    ...rows.filter((row) => row.architecture?.output_modalities?.includes(TEXT_OUTPUT) ?? true).map(nanoGptModel),
+    ...rows.filter((row) => row.available !== false && (row.architecture?.output_modalities?.includes(TEXT_OUTPUT) ?? true)).map(nanoGptModel),
     ...(embedders ?? []).map((row) =>
       withStated(
         { id: row.id, contextLength: null },
