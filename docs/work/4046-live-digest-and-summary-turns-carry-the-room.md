@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-06
 priority: P3
 challenge: B
 scores: 2,1,2,1,2
 area: inference
+plan: model-facts
 ---
 
 # Live digest and summary turns carry the room's names so they can use a slop list

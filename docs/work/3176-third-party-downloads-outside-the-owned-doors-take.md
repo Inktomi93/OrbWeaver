@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-06
 priority: P3
 challenge: B
 scores: 2,1,1,1,1
 area: inference
+plan: model-facts
 ---
 
 # Third-party downloads outside the owned doors take a cancel
