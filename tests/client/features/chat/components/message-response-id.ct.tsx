@@ -190,6 +190,9 @@ test("at phone width the id and its copy control stay on one line with no separa
 });
 
 test("a failed copy gives the id a field of its own, named for what it holds, on a line of its own", async ({ mount, page }) => {
+  // The CT config reuses one browser context per worker, and a context reset keeps granted permissions, so a clipboard
+  // grant from an earlier case would let this write succeed. Without the grant Chromium refuses it.
+  await page.context().clearPermissions();
   await using room = await repliedRoom(page, { showMessageId: true });
   await mount<typeof RoomTranscriptStory>(STORY, {
     chatId: room.chatId,
