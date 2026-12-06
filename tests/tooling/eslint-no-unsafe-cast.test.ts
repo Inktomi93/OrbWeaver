@@ -287,7 +287,93 @@ test.for([
     source: `${PHANTOM_BRANDS}\nexport const a = (value: number): value is FloorSeq => value >= 0;`,
     found: "type predicate that adds a brand",
   },
+  // A brand beside `null` or `undefined` is the same mint as the bare brand.
+  { name: "a plain string cast to a brand or undefined", source: "export const a = raw as ProbeId | undefined;", found: "plain string named as a brand" },
+  {
+    name: "a stored string or null cast to a brand or null",
+    source: "declare const stored: string | null;\nexport const a = stored as ProbeId | null;",
+    found: "plain string named as a brand",
+  },
+  { name: "an unknown value named as a brand or undefined", source: "export const a = loose as ProbeId | undefined;", found: "contract, row or branded" },
+  {
+    name: "a plain number cast to a number brand or null",
+    source: `${PHANTOM_BRANDS}\ndeclare const seq: number;\nexport const a = seq as FloorSeq | null;`,
+    found: "plain value named as a brand",
+  },
+  {
+    name: "a type predicate that makes a plain string a brand or undefined",
+    source: "export const a = (value: string | undefined): value is ProbeId | undefined => value !== undefined;",
+    found: "type predicate that adds a brand",
+  },
+  {
+    name: "a brand or undefined stripped to string",
+    source: "declare const maybe: ProbeId | undefined;\nexport const a = maybe as string;",
+    found: "strips a brand",
+  },
+  // A shape the asserting file declares that wraps a contract, a row or a brand is not the supplier's own.
+  {
+    name: "a platform global named as a local interface that extends a contract",
+    source: 'interface LocalView extends ProbeView { readonly extra: number }\nexport const a = Reflect.get(globalThis, "probeGlobal") as LocalView;',
+    found: "contract, row or branded",
+  },
+  {
+    name: "a platform global named as a local alias of a contract and a member",
+    source: 'type LocalView = ProbeView & { readonly extra: number };\nexport const a = Reflect.get(globalThis, "probeGlobal") as LocalView;',
+    found: "contract, row or branded",
+  },
+  {
+    name: "a platform global named as a local pick of a contract",
+    source: 'type LocalView = Pick<ProbeView, "id">;\nexport const a = Reflect.get(globalThis, "probeGlobal") as LocalView;',
+    found: "contract, row or branded",
+  },
+  {
+    name: "a platform global named as a local readonly copy of a contract",
+    source: 'type LocalView = Readonly<ProbeView>;\nexport const a = Reflect.get(globalThis, "probeGlobal") as LocalView;',
+    found: "contract, row or branded",
+  },
+  {
+    name: "a platform global named as a local shape holding a contract",
+    source: 'interface Holder { readonly view: ProbeView }\nexport const a = Reflect.get(globalThis, "probeGlobal") as Holder;',
+    found: "contract, row or branded",
+  },
+  {
+    name: "a platform global named as a local shape holding a brand",
+    source: 'interface Holder { readonly id: ProbeId | null }\nexport const a = Reflect.get(globalThis, "probeGlobal") as Holder;',
+    found: "contract, row or branded",
+  },
+  {
+    name: "a platform global named as a local shape holding rows",
+    source: 'interface Holder { readonly rows: readonly ProbeRow[] }\nexport const a = Reflect.get(globalThis, "probeGlobal") as Holder;',
+    found: "contract, row or branded",
+  },
+  {
+    name: "a platform global named as a local shape whose method returns a contract",
+    source: 'interface Reader { read(): Promise<ProbeView> }\nexport const a = Reflect.get(globalThis, "probeGlobal") as Reader;',
+    found: "contract, row or branded",
+  },
+  {
+    name: "an object literal under a computed key, whose type is an index signature of strings, named as a shape",
+    source: 'declare const key: string;\nexport const a = { [key]: "x" } as Shape;',
+    found: "named as an object type",
+  },
+  {
+    name: "an object literal under a computed key holding an any value, named as a shape",
+    source: "declare const key: string;\nexport const a = { [key]: anything } as Shape;",
+    found: "named as an object type",
+  },
   // Controls: the shapes the rule must leave alone.
+  { name: "an absent value named as an optional brand", source: "export const a = undefined as ProbeId | undefined;", found: null },
+  {
+    name: "a brand or null cast to the same brand or null",
+    source: "declare const maybe: ProbeId | null;\nexport const a = maybe as ProbeId | null;",
+    found: null,
+  },
+  {
+    name: "a platform global named as a local shape of platform members only",
+    source:
+      'interface LocalNode { readonly name: string; readonly parent: LocalNode | null; readonly bytes: ArrayLike<number>; read(): Promise<string> }\nexport const a = Reflect.get(globalThis, "probeGlobal") as LocalNode;',
+    found: null,
+  },
   {
     name: "a number brand cast to its own brand",
     source: `${PHANTOM_BRANDS}\ndeclare const seq: FloorSeq | null;\nexport const a = seq as FloorSeq;`,
@@ -406,9 +492,9 @@ test("a mint home makes a number brand from a plain number; the same line elsewh
 
 test("a mint home makes a brand from a plain string; the same lines elsewhere are refused", ({ scratch }) => {
   const source =
-    "export const a = castId<ProbeId>(raw);\nexport const b = raw as ProbeId;\nexport const c = (value: string): value is ProbeId => value.length > 0;";
+    "export const a = castId<ProbeId>(raw);\nexport const b = raw as ProbeId;\nexport const c = (value: string): value is ProbeId => value.length > 0;\nexport const d = raw as ProbeId | null;";
   expect(lint(scratch, MINT_FILE, source)).toEqual([]);
-  expect(lint(scratch, FILE, source)).toHaveLength(3);
+  expect(lint(scratch, FILE, source)).toHaveLength(4);
 });
 
 test("a home keeps its one validating predicate and no other in that file", ({ scratch }) => {

@@ -18,8 +18,8 @@
 // (a CT mount, a preview, any surface outside the shell) — which is byte-identical to the old behaviour.
 //
 // DOM-lib-free structural globals: this module (and every hook consumer) runs through the node
-// typecheck lane, which follows the lib barrel here and has no `dom` lib — so DOM access rides
-// `globalThis` cast through minimal STRUCTURAL types rather than the ambient `Document`/`Window`
+// typecheck lane, which follows the lib barrel here and has no `dom` lib — so each DOM global is read
+// through `Reflect.get` and named by a minimal STRUCTURAL type rather than the ambient `Document`/`Window`
 // shapes (which don't structurally overlap these locals under a direct assertion, TS2352).
 
 interface LiveResolverRootElement {
@@ -56,28 +56,50 @@ interface LiveResolverObserver {
   observe: (target: LiveResolverRootElement, options: LiveResolverObserverOptions) => void;
   disconnect: () => void;
 }
-interface LiveResolverGlobals {
-  readonly document?: {
-    readonly documentElement?: LiveResolverRootElement;
-    readonly body?: LiveResolverRootElement;
-    readonly head?: LiveResolverRootElement;
-    readonly createElement?: ((tagName: "canvas") => LiveResolverPaintCanvas) & ((tagName: "span") => LiveResolverProbeElement);
-    readonly querySelector?: (selectors: string) => LiveResolverRootElement | null;
-    readonly fonts?: {
-      readonly addEventListener: (event: "loadingdone", listener: () => void) => void;
-      readonly removeEventListener: (event: "loadingdone", listener: () => void) => void;
-    };
+interface LiveResolverDocument {
+  readonly documentElement?: LiveResolverRootElement;
+  readonly body?: LiveResolverRootElement;
+  readonly head?: LiveResolverRootElement;
+  readonly createElement?: ((tagName: "canvas") => LiveResolverPaintCanvas) & ((tagName: "span") => LiveResolverProbeElement);
+  readonly querySelector?: (selectors: string) => LiveResolverRootElement | null;
+  readonly fonts?: {
+    readonly addEventListener: (event: "loadingdone", listener: () => void) => void;
+    readonly removeEventListener: (event: "loadingdone", listener: () => void) => void;
   };
-  readonly getComputedStyle?: (element: LiveResolverRootElement | LiveResolverProbeElement) => LiveResolverComputedStyle;
+}
+type LiveResolverStyleReader = (element: LiveResolverRootElement | LiveResolverProbeElement) => LiveResolverComputedStyle;
+type LiveResolverObserverConstructor = new (callback: () => void) => LiveResolverObserver;
+interface LiveResolverGlobals {
+  readonly document: LiveResolverDocument | undefined;
+  readonly getComputedStyle: LiveResolverStyleReader | undefined;
   // biome-ignore lint/style/useNamingConvention: platform global name — mirrors real `globalThis`.
-  readonly MutationObserver?: new (
-    callback: () => void,
-  ) => LiveResolverObserver;
+  readonly MutationObserver: LiveResolverObserverConstructor | undefined;
 }
 
-// Cast via `unknown`: with the `dom` lib present, ambient globalThis shapes don't structurally overlap
-// these minimal locals, so a direct assertion is rejected (TS2352).
-const liveResolverGlobals = globalThis as unknown as LiveResolverGlobals;
+// The platform's names, typed `string`: with the `dom` lib present a literal key reads its ambient type through
+// `Reflect.get`, and those types do not overlap these locals (TS2352).
+const LIVE_RESOLVER_GLOBAL_NAMES: Readonly<Record<keyof LiveResolverGlobals, string>> = {
+  document: "document",
+  getComputedStyle: "getComputedStyle",
+  // biome-ignore lint/style/useNamingConvention: platform global name — mirrors real `globalThis`.
+  MutationObserver: "MutationObserver",
+};
+
+// Each global is read off the platform on every access, so a document that arrives after this module loads is seen.
+const liveResolverGlobals: LiveResolverGlobals = {
+  get document(): LiveResolverDocument | undefined {
+    return Reflect.get(globalThis, LIVE_RESOLVER_GLOBAL_NAMES.document) as LiveResolverDocument | undefined;
+  },
+  // Bound to the global object: called off this table, the platform's method throws `Illegal invocation`.
+  get getComputedStyle(): LiveResolverStyleReader | undefined {
+    const read = Reflect.get(globalThis, LIVE_RESOLVER_GLOBAL_NAMES.getComputedStyle) as LiveResolverStyleReader | undefined;
+    return read?.bind(globalThis);
+  },
+  // biome-ignore lint/style/useNamingConvention: platform global name — mirrors real `globalThis`.
+  get MutationObserver(): LiveResolverObserverConstructor | undefined {
+    return Reflect.get(globalThis, LIVE_RESOLVER_GLOBAL_NAMES.MutationObserver) as LiveResolverObserverConstructor | undefined;
+  },
+};
 
 /**
  * THE MARKER FOR THE APP'S TOKEN ROOT — the one element whose cascade position every canvas / foreign-realm
