@@ -1,9 +1,12 @@
 // A failed logical invocation may have completed paid batches. Their append survives the failure;
 // later concurrently observed batches inherit the settled outcome rather than becoming fake successes.
-// A batch reserves its place when it is sent, so rows and their ids follow send order, never provider answer order.
+// A batch reserves its place when it is sent, so one invocation's rows follow send order, never provider answer order.
+// An invocation draws every id it needs in one block when its first batch is written, never at begin: concurrent
+// invocations then draw from the shared id source in write order, not interleaved with each other's begin.
 
 import type { BeginEmbeddingAccounting, EmbeddingAccounting, EmbeddingBatchSlot, EmbeddingInvocationOutcome } from "@orb/contracts/embeddings";
 import { batchHandle, databaseForOwner } from "@orb/db/wiring-owner";
+import type { EmbeddingInvocationId } from "@orb/kit/ids";
 import type { EmbeddingAccountingAssemblyContext, EmbeddingAccountingContext } from "../contract/accounting.ts";
 import { appendEmbeddingBatch, settleEmbeddingInvocation } from "../persistence/usage-write.ts";
 
@@ -14,7 +17,8 @@ export function createRecordUsage(input: EmbeddingAccountingAssemblyContext): Be
     applyStatsDelta: (batch, _db, delta) => input.applyStatsDelta(batchHandle(batch), input.db, delta),
   };
   return (invocation) => {
-    const invocationId = ctx.newInvocationId();
+    // Drawn with the first write; an invocation that never writes a row has nothing to settle.
+    let invocationId: EmbeddingInvocationId | null = null;
     let outcome: EmbeddingInvocationOutcome | null = null;
     // Settles once the newest reserved slot, and so every earlier one, has written or been released.
     let turn = Promise.resolve();
@@ -46,7 +50,12 @@ export function createRecordUsage(input: EmbeddingAccountingAssemblyContext): Be
         claimed = true;
         // An earlier durable-write failure only settles its own append: a different already-observed physical
         // batch is still written, and no provider work repeats.
-        return prior.then(() => appendEmbeddingBatch(ctx, invocation, { invocationId, batch, outcome })).finally(done.resolve);
+        return prior
+          .then(() => {
+            invocationId ??= ctx.newInvocationId();
+            return appendEmbeddingBatch(ctx, invocation, { invocationId, batch, outcome });
+          })
+          .finally(done.resolve);
       };
       return {
         write,
@@ -75,7 +84,9 @@ export function createRecordUsage(input: EmbeddingAccountingAssemblyContext): Be
       finish: async (success): Promise<void> => {
         outcome = success ? "completed" : "failed";
         await Promise.all(appends);
-        await settleEmbeddingInvocation(ctx, invocation, invocationId, outcome);
+        if (invocationId !== null) {
+          await settleEmbeddingInvocation(ctx, invocation, invocationId, outcome);
+        }
         raiseFirstFailure();
       },
     };
