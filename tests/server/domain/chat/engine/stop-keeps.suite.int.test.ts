@@ -6,7 +6,7 @@
 // @subject packages/server/src/domain/chat/engine/round.ts
 
 import type { ChatBusEvent, MessageView, TurnAbortReason } from "@orb/contracts/chat";
-import { CHAT_REACT_TOOL_NAME, reactToolArgsSchema } from "@orb/contracts/chat";
+import { CHAT_REACT_TOOL_NAME, parseVariantMetadata, reactToolArgsSchema } from "@orb/contracts/chat";
 import { createRegexScriptSchema } from "@orb/contracts/regex";
 import type { ActivityBucket, CharacterStatsView, ModelStatRow, OwnerStatsView } from "@orb/contracts/stats";
 import { streamConnectInputSchema } from "@orb/contracts/stream";
@@ -237,6 +237,44 @@ test("a kept reply's exported cost is the summed estimate, with no breakdown the
   // The completed call's price breakdown describes one call, so the sum keeps only the total.
   expect(usage).toMatchObject({ costProvenance: "estimated", costDetails: { totalUsd: kept.costUsd } });
   expect(usage.costDetails).not.toHaveProperty("pricing");
+});
+
+test("a kept reply stopped after a completed tool call holds a leg for each billed call, and every stats grain counts both", async () => {
+  const completed = { promptTokens: 4, completionTokens: 2 };
+  const { kept, legs, live, rebuilt } = await afterToolCallStop(completed, CORE_RATES, async (h) => {
+    const file = await h.root.app.exportService.exportChatBundle({ principal: h.owner, chatId: h.chatId });
+    const parsed = file === null ? null : parseChatBundleFile(file.bytes);
+    if (parsed === null || !parsed.ok) {
+      throw new Error("the room produced no readable chat bundle");
+    }
+    const variant = present(parsed.value.messages.findLast(({ role }) => role === "assistant")?.variants.at(0));
+    const views = await statsViews(h);
+    await h.root.services.stats.reconcile(h.owner.userId);
+    return {
+      kept: lastAssistant(await readRoomCanon(h.root, h.owner, h.chatId)),
+      legs: parseVariantMetadata(variant.metadata).usageLegs ?? [],
+      live: views,
+      rebuilt: await statsViews(h),
+    };
+  });
+  // The completed call's leg is the provider's measured count; the cut call's is the engine's estimate.
+  expect(legs).toMatchObject([
+    { tokensIn: completed.promptTokens, tokensOut: completed.completionTokens, tokenProvenance: "measured" },
+    { tokenProvenance: "estimated", costProvenance: "estimated", terminalReason: USER_STOP, modelCalls: 1 },
+  ]);
+  const cut = present(legs[1]);
+  expect(cut.tokensIn).toBeGreaterThan(0);
+  expect(kept.tokensIn).toBe(completed.promptTokens + (cut.tokensIn ?? 0));
+  expect(kept.tokensOut).toBe(completed.completionTokens + (cut.tokensOut ?? 0));
+  const both = { tokensIn: kept.tokensIn, tokensOut: kept.tokensOut, tokensInProvenance: "estimated", tokensOutProvenance: "estimated" };
+  expect(live.characters).toMatchObject([both]);
+  expect(live.models).toMatchObject([both]);
+  expect(live.days).toMatchObject([both]);
+  expect(live.overview).toMatchObject(both);
+  expect(live.overview?.costUsd).toBeCloseTo(coreUsdAt(kept.tokensIn ?? 0, kept.tokensOut ?? 0), 12);
+  expect(live.characters[0]?.estimatedCostUsd).toBeCloseTo(present(kept.costUsd), 12);
+  // The rebuild folds the same two legs, its estimated samples included, to the same views.
+  expect(rebuilt).toEqual(live);
 });
 
 test("a kept reply whose cut call has no price records no cost, with the cut call's own reason", async () => {
