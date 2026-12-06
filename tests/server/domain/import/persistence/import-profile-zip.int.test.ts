@@ -120,7 +120,7 @@ async function jobsOf(root: ServerTestHarness): Promise<number> {
   return (await root.services.workloads.list({ caller: await root.principalFor(root.ownerId) })).length;
 }
 
-test("a profile zipped two folders deep previews and imports as its folder does, preset scripts included", async () => {
+test("a profile zipped two folders deep previews and imports as its folder does, preset scripts included", { tags: ["slow"] }, async () => {
   await using folderRoot = await harness();
   await using zipRoot = await harness();
   const files: Files = { ...bothKindFolders(folderRoot).held, "OpenAI Settings/Kettle.json": SCRIPTED_PRESET };

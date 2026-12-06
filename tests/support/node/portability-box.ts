@@ -13,10 +13,10 @@ import {
 import type { LogLevel } from "@orb/contracts/settings";
 import type { BundleImportWorkloadResult } from "@orb/contracts/workloads";
 import { HTTP_STATUS } from "@orb/kit/http-status";
-import type { ModelId, WorkloadId } from "@orb/kit/ids";
+import type { AssetId, ModelId, WorkloadId } from "@orb/kit/ids";
 import { extractZip } from "@orb/server/infra/storage/zip";
 import type { SeededIds } from "../iso/ids.ts";
-import { CORPUS_EMBEDDING_VECTOR, createCorpusProviderExecution } from "./corpus-provider.ts";
+import { CORPUS_EMBEDDING_VECTOR, CORPUS_PROVIDER_ENDPOINT, createCorpusProviderExecution } from "./corpus-provider.ts";
 import type { ServerTestHarness } from "./server.ts";
 import { createServerHarness } from "./server.ts";
 
@@ -155,4 +155,42 @@ export function imageProvider(model: ModelId, pictures: Uint8Array[]): typeof fe
     structuredReplies: new Map(),
     images: pictures,
   }).execute;
+}
+
+/** Generate one picture of `model` through the owner's own image binding, so the box holds native imagery history; the
+ *  box's provider must answer it, as {@link imageProvider} does. */
+export async function generateOwnerPicture(root: ServerTestHarness, model: ModelId): Promise<AssetId> {
+  const owner = await root.principalFor(root.ownerId);
+  await root.services.settings.updateAppSettings({ principal: owner, partial: { privateEndpointAllowlist: [new URL(CORPUS_PROVIDER_ENDPOINT).hostname] } });
+  const connection = await root.services.connection.create({
+    principal: owner,
+    providerId: "custom-openai",
+    credentialId: null,
+    baseUrl: CORPUS_PROVIDER_ENDPOINT,
+    model,
+    allowBackground: true,
+    declared: {
+      kind: "generation",
+      generation: { context: { window: 32_000 }, output: { modalities: ["text", "image"] } },
+      server: { detectServer: false },
+      routes: [
+        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { images: "images-api" } },
+        { route: { wire: "openai-compat", api: null, path: null }, features: { images: "images-api" } },
+      ],
+    },
+  });
+  await root.services.connection.setBinding({ principal: owner, task: "generateImage", connectionId: connection.id });
+  const picture = await root.services.imagery.generatePicture({
+    automationDepth: 0,
+    signal: new AbortController().signal,
+    caller: owner,
+    mode: "free",
+    prompt: "A keeper at the ledger.",
+    n: 1,
+  });
+  const [image] = picture.images;
+  if (image === undefined) {
+    throw new Error("the image generation returned no picture");
+  }
+  return image.assetId;
 }

@@ -1,7 +1,8 @@
-import { IMPORT_STORAGE_FAILED } from "@orb/contracts/import";
+import { IMPORT_BACKUP_NEWER, IMPORT_BACKUP_UNREADABLE, IMPORT_STORAGE_FAILED } from "@orb/contracts/import";
 import type { PortabilityRegistry, PortableEntity, PortableImportOutcome, PortableKind, PortableSettingsRestoreOutcome } from "@orb/contracts/portability";
-import { PORTABLE_BACKUP_FORMAT_FILE, PORTABLE_EXPORT_REPORT_FILE, PORTABLE_IMPORT_ORDER } from "@orb/contracts/portability";
+import { backupFormatVerdict, PORTABLE_BACKUP_FORMAT_FILE, PORTABLE_EXPORT_REPORT_FILE, PORTABLE_IMPORT_ORDER } from "@orb/contracts/portability";
 import { isDatabaseFailure } from "@orb/db/query";
+import { DomainOperationError } from "@orb/kit/errors";
 import type { UserId } from "@orb/kit/ids";
 import type { Logger } from "#foundation/observability";
 import { getLog } from "#foundation/observability";
@@ -88,6 +89,23 @@ interface ImportScope {
   readonly ownerId: UserId;
   readonly signal: AbortSignal;
   readonly logger: Logger;
+}
+
+/** Refuse, before any file is written, a backup whose format file this build cannot restore: the verdict the zip and
+ *  folder doors give, so a bundle posted straight to the bundle route is held to it too. A bundle with no format file is
+ *  one written before backups carried it, and restores. */
+async function requireRestorableFormat(staged: StagedArchive): Promise<void> {
+  const format = staged.entries.find((entry) => entry.path === PORTABLE_BACKUP_FORMAT_FILE);
+  if (format === undefined) {
+    return;
+  }
+  const verdict = backupFormatVerdict(new TextDecoder().decode(await format.read()));
+  if (verdict.kind === "newer") {
+    throw new DomainOperationError(IMPORT_BACKUP_NEWER, IMPORT_BACKUP_NEWER);
+  }
+  if (verdict.kind === "unreadable") {
+    throw new DomainOperationError(IMPORT_BACKUP_UNREADABLE, IMPORT_BACKUP_UNREADABLE);
+  }
 }
 
 /** Import every file routed to one entity, isolating per-file failures into outcomes. */
@@ -201,6 +219,7 @@ function tally(outcomes: readonly BundleImportFileOutcome[]): Omit<BundleImportR
 export async function importStagedArchive(deps: StagedBundleImportDeps): Promise<BundleImportReport> {
   const { registry, ownerId, staged, signal, logger } = deps;
   try {
+    await requireRestorableFormat(staged);
     const { byDir, unrouted } = groupByDir(staged);
     const outcomes = [...(await importInDepOrder(registry, byDir, { ownerId, signal, logger })), ...collectSkips(registry, byDir, unrouted)];
     return { outcomes, ...tally(outcomes) };

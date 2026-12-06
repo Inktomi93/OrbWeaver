@@ -46,7 +46,7 @@ export {
 export type { ProfileZipRefusal } from "./profile-zip.ts";
 export { profileZipRefusalSchema, profileZipStartedSchema } from "./profile-zip.ts";
 export type { ImportRunFailure } from "./run-failure.ts";
-export { IMPORT_STORAGE_FAILED, importRunFailureOf } from "./run-failure.ts";
+export { IMPORT_BACKUP_NEWER, IMPORT_BACKUP_UNREADABLE, IMPORT_STORAGE_FAILED, importRunFailureOf } from "./run-failure.ts";
 export type { StExportFile, StExportLeft, StExportLeftReason, StExportReport, StImportDoor } from "./st-export.ts";
 export {
   ST_EXPORT_DOORS,
