@@ -1,9 +1,10 @@
 // verb: importUserSettings — restore a user-settings-backup file into the owner's OWN settings.
 // Per-namespace deep-merge of only the share-safe namespaces the file carried (never a whole-blob clobber),
 // under the per-user write serializer; `created` is always false (merge into the always-present singleton).
-// The file is read leaf by leaf: a leaf the schema rejects keeps its default and its path rides the outcome's
-// notes, so a bad leaf never resets a carried namespace and the user sees what was left out. A merge the schema
-// still rejects is refused with the stored settings untouched (`requireValidMerge`).
+// The file is read leaf by leaf against the stored settings, inside the write serializer so they cannot move between
+// the read and the write: a leaf the schema rejects keeps the stored value, as an omitted namespace does, and its path
+// rides the outcome's notes, so a bad leaf never overwrites a good value and the user sees what was skipped. A merge
+// the schema still rejects is refused with the stored settings untouched (`requireValidMerge`).
 
 import { importNoteLine } from "@orb/contracts/import";
 import { USER_SETTINGS_SCHEMA_KIND } from "@orb/contracts/portability";
@@ -12,6 +13,7 @@ import { databaseForOwner } from "@orb/db/wiring-owner";
 import { isPlainObject } from "@orb/kit/guards";
 import type { UserId } from "@orb/kit/ids";
 import { portableParseError } from "#primitives/serde/lib";
+import type { PortableUserSettings } from "#primitives/serde/user-settings";
 import { parseUserSettingsBackup, SHARE_SAFE_SETTINGS_NAMESPACES } from "#primitives/serde/user-settings";
 import type { SettingsAssemblyContext, SettingsContext } from "../contract/service.ts";
 import { ownedBackgroundIdsByHash, readUserSettings, writeUserConfig } from "../persistence/queries.ts";
@@ -39,31 +41,35 @@ async function relinkCarriedBackgrounds(ctx: SettingsContext, ownerId: UserId, c
   };
 }
 
+// Each namespace the file carried, deep-merged over the stored one, and the namespaces that merged.
+function mergeCarried(current: UserSettings, carried: Partial<PortableUserSettings>): { readonly merged: Record<string, unknown>; readonly applied: string[] } {
+  const merged: Record<string, unknown> = { ...current };
+  const applied: string[] = [];
+  for (const ns of SHARE_SAFE_SETTINGS_NAMESPACES) {
+    const incoming = carried[ns];
+    if (!isPlainObject(incoming)) {
+      continue;
+    }
+    const existing = current[ns];
+    merged[ns] = deepMergePlain(isPlainObject(existing) ? existing : {}, incoming);
+    applied.push(ns);
+  }
+  return { merged, applied };
+}
+
 /** Parse user-settings-backup bytes and per-namespace-merge them into the owner's settings (idempotent). */
 export function createImportUserSettings(input: SettingsAssemblyContext): (ownerId: UserId, bytes: Uint8Array) => Promise<SettingsImportOutcome> {
   const ctx: SettingsContext = { ...input, db: databaseForOwner(input.db) };
-  return async (ownerId: UserId, bytes: Uint8Array): Promise<SettingsImportOutcome> => {
-    const parsed = parseUserSettingsBackup(bytes);
-    if (!parsed.ok) {
-      return { ok: false, error: portableParseError(USER_SETTINGS_SCHEMA_KIND, parsed.reason) };
-    }
-    const carried = parsed.value;
-    const notes = (parsed.notes ?? []).map(importNoteLine);
-    const landed: SettingsImportOutcome = notes.length > 0 ? { ok: true, created: false, notes } : { ok: true, created: false };
-
-    return await ctx.serializeUserWrite(ownerId, async () => {
+  return async (ownerId: UserId, bytes: Uint8Array): Promise<SettingsImportOutcome> =>
+    await ctx.serializeUserWrite(ownerId, async (): Promise<SettingsImportOutcome> => {
       const current = (await readUserSettings(ctx.db, ownerId)).config;
-      const merged: Record<string, unknown> = { ...current };
-      const applied: string[] = [];
-      for (const ns of SHARE_SAFE_SETTINGS_NAMESPACES) {
-        const incoming = carried[ns];
-        if (!isPlainObject(incoming)) {
-          continue;
-        }
-        const existing = current[ns];
-        merged[ns] = deepMergePlain(isPlainObject(existing) ? existing : {}, incoming);
-        applied.push(ns);
+      const parsed = parseUserSettingsBackup(bytes, current);
+      if (!parsed.ok) {
+        return { ok: false, error: portableParseError(USER_SETTINGS_SCHEMA_KIND, parsed.reason) };
       }
+      const notes = (parsed.notes ?? []).map(importNoteLine);
+      const landed: SettingsImportOutcome = notes.length > 0 ? { ok: true, created: false, notes } : { ok: true, created: false };
+      const { merged, applied } = mergeCarried(current, parsed.value);
 
       if (applied.length === 0) {
         return landed;
@@ -84,5 +90,4 @@ export function createImportUserSettings(input: SettingsAssemblyContext): (owner
       ctx.emitUserEvent(ownerId, { type: "settingsChanged" });
       return landed;
     });
-  };
 }

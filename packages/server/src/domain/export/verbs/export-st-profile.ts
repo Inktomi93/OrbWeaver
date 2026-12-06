@@ -443,7 +443,8 @@ async function* planBackgrounds(
 
 async function* planUserSettings(source: StProfileSource, plan: PlanBuilder): AsyncGenerator<StProfileEntry> {
   for await (const file of source.files("user-settings", plan.notes)) {
-    const settings = parseUserSettingsBackup(file.bytes);
+    // No settings to land on: the export writes the file's own values, and a rejected one its default.
+    const settings = parseUserSettingsBackup(file.bytes, {});
     if (!settings.ok) {
       plan.leave("user-settings", stemOf(file.filename), "unreadable");
       continue;
