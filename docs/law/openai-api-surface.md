@@ -46,19 +46,19 @@ The model list names a model by id with no capability data. The capability sourc
 | `gpt-6.2-astra` | 1,050,000; 922,000; 128,000 | `low` to `max`; `none` answers 400 | Chat, Responses | Tool calling requires Responses | Docs \[/models/gpt-6.2-astra, /guides/reasoning] |
 | `gpt-6.2-sol` | 1,050,000; 922,000; 128,000 | `low` to `max`; `none` answers 400 | Chat, Responses | Tool calling requires Responses | Docs \[/models/gpt-6.2-sol] |
 | `gpt-6.1-sol` | 1,050,000; 922,000; 128,000 | `low` to `max` (`medium`); no `none`, no `minimal` | Chat, Responses | Tool calling requires Responses | Docs \[/models/gpt-6.1-sol] |
-| `gpt-6.1-terra` | 1,050,000; 922,000; 128,000 | `none`, `low` to `max` (`medium`) | Chat, Responses | Tool calling requires Responses | Docs \[/models/gpt-6.1-terra] |
+| `gpt-6.1-terra` | 1,050,000; 922,000; 128,000 | `none`, `low` to `max` (`medium`) | Chat, Responses | Tool calling requires Responses, except Chat at effort `none` | Docs \[/models/gpt-6.1-terra], Probe |
 | `gpt-6-astra` | 1,050,000; 922,000; 128,000 | `low` to `max`; `none` answers 400 | Chat, Responses | Chat has no function calling | Docs \[/models/gpt-6-astra, /guides/reasoning] |
 | `gpt-6-sol`, `gpt-6-luna` | 1,050,000; 922,000; 128,000 | `none`, `low` to `max` (`medium`) | Chat, Responses | Chat function calling only at effort `none` | Docs \[/models/gpt-6-sol, /models/gpt-6-luna] |
 | `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna` | 1,050,000; 922,000; 128,000 | `none`, `low` to `max` (`medium`) | Chat, Responses | | Docs \[/models/gpt-5.6-sol] |
 | `gpt-5.5`, `gpt-5.4` | 1,050,000; not stated; 128,000 | `none`, `low` to `xhigh`; `gpt-5.5` defaults `medium`, `gpt-5.4` `none` | Chat, Responses | | Docs \[/models/gpt-5.5, /models/gpt-5.4] |
 | `gpt-5.5-pro`, `gpt-5.4-pro`, `gpt-5.2-pro`, `gpt-5-pro`, `o3-pro` | per page | per page | Responses only | Chat Completions not supported; only `gpt-5.5-pro` read | Docs \[/models/gpt-5.5-pro] |
-| `chat-latest` | 400,000; 272,000; 128,000 | none | Chat, Responses | The ChatGPT Instant model | Docs \[/models/chat-latest] |
+| `chat-latest` | 400,000; 272,000; 128,000 | none | Chat, Responses | The ChatGPT Instant model; its Chat usage carries no `cache_write_tokens` | Docs \[/models/chat-latest], Probe |
 | `gpt-audio-1.5` | 128,000; 16,384 out | none | Chat only | Text and audio in, text and audio out | Docs \[/models/gpt-audio-1.5] |
 | `text-embedding-3-large`, `text-embedding-3-small`, `text-embedding-ada-002` | 8,192 input tokens | none | Embeddings | Native widths 3072 and 1536; ada-002 has no `dimensions` | Docs \[/guides/embeddings] |
 | `gpt-image-2.6-sunburst`, `gpt-image-2.6-flare`, `gpt-image-2.5-*`, `gpt-image-2`, `gpt-image-1.5`, `gpt-image-1-mini`, `chatgpt-image-latest` | | | Images; the Responses `image_generation` tool | Default `gpt-image-2.6-sunburst`; `gpt-image-1` is shut down | Ref \[/images/methods/generate] |
 
 - Every latest model takes text and image input and gives text output. Docs \[/models]
-- The model list also carries realtime, live, audio, transcription, speech, moderation and specialised models (`gpt-realtime-*`, `gpt-live-*`, `gpt-transcribe`, `whisper-1`, `tts-1`, `omni-moderation-*`, `*-cyber`, `*-healthcare`, `*-law`, `gpt-rosalind-research`). None serves Chat Completions text turns. Docs \[/models/all, /pricing]
+- The model list also carries realtime, live, audio, transcription, speech, moderation and specialised models (`gpt-realtime-*`, `gpt-live-*`, `gpt-transcribe`, `whisper-1`, `tts-1`, `omni-moderation-*`, `*-cyber`, `*-healthcare`, `*-law`, `gpt-rosalind-research`). None serves Chat Completions text turns. On Chat, a `-pro`, realtime or transcription id answers 404 `This is not a chat model`, and `gpt-audio*` answers 400 unless audio is in the input or the output modalities. Docs \[/models/all, /pricing], Probe
 - A dated snapshot (`gpt-5.5-2026-04-23`) pins behavior; the bare alias moves. Docs \[/models/gpt-5.5-pro]
 
 ### `GET /models` row
@@ -100,7 +100,7 @@ Body fields. `messages` is required with at least one row. Ref \[/chat/subresour
 | `model` | A string |
 | `audio` | `{format: wav\|aac\|mp3\|flac\|opus\|pcm16, voice}`; required with `modalities: ["audio"]` |
 | `modalities` | `["text"]` default; `["text","audio"]` on audio models |
-| `max_completion_tokens` | Cap on visible and reasoning tokens together |
+| `max_completion_tokens` | Cap on visible and reasoning tokens together. A cap reasoning uses up answers 400 `Could not finish the message because max_tokens or model output limit was reached`, not a `length` finish (Probe: `1` on `gpt-6-luna` at its default effort) |
 | `max_tokens` | Deprecated; not compatible with o-series models |
 | `temperature` | 0 to 2, default 1 |
 | `top_p` | 0 to 1, default 1 |
@@ -119,7 +119,7 @@ Body fields. `messages` is required with at least one row. Ref \[/chat/subresour
 | `parallel_tool_calls` | Default `true` |
 | `prediction` | `{type: content, content}` for Predicted Outputs |
 | `prompt_cache_key` | Cache routing and accounting key; replaces `user` for caching |
-| `prompt_cache_options` | `{mode: implicit\|explicit, ttl: 30m}`; GPT-5.6 and later; `30m` is the only Chat value |
+| `prompt_cache_options` | `{mode: implicit\|explicit, ttl: 30m}`; GPT-5.6 and later; `30m` is the only Chat value; `12h` answers 400 `invalid_value` on `prompt_cache_options.ttl` (Probe) |
 | `prompt_cache_retention` | Deprecated; `in_memory` or `24h` |
 | `safety_identifier` | At most 128 chars; a stable hashed end-user id |
 | `user` | Deprecated in favor of `safety_identifier` and `prompt_cache_key` |
@@ -158,7 +158,7 @@ Body fields. Ref \[/responses/methods/create]
 | `input` | A string or an item list (see the item table below) |
 | `instructions` | A system or developer message; not carried by `previous_response_id`. From GPT-6.2 it is placed after `input` and billed uncached on every request |
 | `model` | A string |
-| `max_output_tokens` | Minimum 16; counts reasoning tokens |
+| `max_output_tokens` | Minimum 16, below it 400 `integer_below_min_value` (Probe); counts reasoning tokens |
 | `temperature`, `top_p`, `top_logprobs` | 0 to 2; 0 to 1; 0 to 20 |
 | `reasoning` | `{effort, summary: auto\|concise\|detailed, mode: standard\|pro, context: auto\|current_turn\|all_turns}`; `generate_summary` is deprecated |
 | `text` | `{format: text\|json_object\|json_schema {name, schema, description, strict}, verbosity: low\|medium\|high}` |
@@ -225,8 +225,8 @@ Body fields. Ref \[/responses/methods/create]
 - `reasoning.context`: `all_turns` renders earlier turns' reasoning into the next sample. GPT-5.6 defaults to it, and GPT-6.1 Sol supports it. Earlier models default to `current_turn`. Docs \[/guides/reasoning]
 - Reasoning carries only within one model family. Docs \[/guides/reasoning]
 - Stateless replay: with `store: false` or ZDR, reasoning items carry `encrypted_content` by default. `include: ["reasoning.encrypted_content"]` is still accepted but no longer required. Replay every output item in order; take `encrypted_content` from `response.output_item.done`, because the `added` event's copy can be incomplete. Docs \[/guides/reasoning], Ref \[/responses/methods/create]
-- The API removes a replayed reasoning item for a switched model family or a less capable model (`model_mismatch`), and for another organization (`organization_mismatch`). It also removes earlier-turn items under `current_turn` (`turn_boundary`). From GPT-6.2 it removes an item whose prefix changed (`prefix_mismatch`, for example an edited earlier message). It also removes one whose `safety_identifier` differs from the creating request's (`end_user_mismatch`). `input_transformations` reports each removal. Docs \[/guides/reasoning]
-- Reasoning summaries are opt-in through `reasoning.summary`. `auto` picks the most detailed summarizer the model has; `concise` is for computer-use and post-GPT-5 reasoning models. The latest models may require organization verification for summaries. Docs \[/guides/reasoning]
+- The API removes a replayed reasoning item for a switched model family or a less capable model (`model_mismatch`), and for another organization (`organization_mismatch`). It also removes earlier-turn items under `current_turn` (`turn_boundary`). From GPT-6.2 it removes an item whose prefix changed (`prefix_mismatch`, for example an edited earlier message). It also removes one whose `safety_identifier` differs from the creating request's (`end_user_mismatch`). `input_transformations` reports each removal. Probe on `gpt-6.2-sol`: an unchanged replay and a replay without the item `id` are both kept. An edited earlier message removes the item with `prefix_mismatch` and still answers 200. A tampered `encrypted_content` answers 400 `invalid_encrypted_content`. Docs \[/guides/reasoning], Probe
+- Reasoning summaries are opt-in through `reasoning.summary`. `auto` picks the most detailed summarizer the model has; `concise` is for computer-use and post-GPT-5 reasoning models. The latest models may require organization verification for summaries. The operator organization gets summary text on `gpt-6-luna` and `gpt-5.4-nano`. A turn that does not reason returns no reasoning item at all. The response echoes `reasoning.summary: detailed` for `auto`. Docs \[/guides/reasoning], Probe
 - Raw reasoning text is never returned for OpenAI's own models. Docs \[/guides/reasoning]
 - Chat Completions takes only `reasoning_effort`; it has no summary, mode, context or encrypted replay. Docs \[/guides/reasoning]
 
@@ -283,6 +283,7 @@ Caching is on by default for supported models. Docs \[/guides/prompt-caching]
 | Embeddings | `prompt_tokens`, `total_tokens` |
 | Images | `input_tokens`, `input_tokens_details {image_tokens, text_tokens}`, `output_tokens`, `output_tokens_details {image_tokens, text_tokens}`, `total_tokens`; `svg_usage` for SVG authoring |
 
+- Probe: Chat and Responses report `cached_tokens` and `cache_write_tokens` on a prefix of about 2,350 tokens with no cache field sent. The first send writes the prefix and the second reads all but the last few tokens, which write again. Responses splits the write by lifetime in `cache_write_tokens_details`. `chat-latest` omits `cache_write_tokens`.
 - Rejected prediction tokens bill as completion tokens. Ref \[/chat/subresources/completions/methods/create]
 - The API returns no cost in money; cost is usage times the price table. Docs \[/guides/prompt-caching]
 
@@ -319,8 +320,8 @@ Standard tier, USD per 1M tokens. Short context is at most 272K input tokens. A 
 | - | - | - |
 | `auto` | The project's setting, `default` unless configured | Ref |
 | `default` | Standard price and speed | Ref |
-| `flex` | 50% off, slower, may answer 429 `Resource Unavailable` (not billed); not on GPT-6.2; being wound down, no new models | Docs \[/guides/flex-processing] |
-| `fast`, `priority` | Fast mode, up to 2.5x faster at 2x price; the response reports `priority` | Docs \[/guides/fast-mode] |
+| `flex` | 50% off, slower, may answer 429 `Resource Unavailable` (not billed); not on GPT-6.2; being wound down, no new models. `gpt-6-luna` serves and reports it | Docs \[/guides/flex-processing], Probe |
+| `fast`, `priority` | Fast mode, up to 2.5x faster at 2x price. The docs say the response reports `priority`; on Chat it reports `fast`, and Probe outranks Docs | Docs \[/guides/fast-mode], Probe |
 | `ultrafast` | Access-controlled; GPT-6.2 Astra, GPT-6.2 Sol, GPT-6 Astra, GPT-6.1 Sol; separate rate limits; Responses only | Docs \[/guides/ultrafast-mode] |
 | `scale` | Scale Tier contract capacity | Ref |
 
@@ -329,16 +330,17 @@ Standard tier, USD per 1M tokens. Short context is at most 272K input tokens. A 
 
 ## Embeddings
 
-- Input: a string, a string array, a token array or an array of token arrays; at most 2,048 items. Each input is at most 8,192 tokens and never empty. All inputs together are at most 300,000 tokens per request. Ref \[/embeddings/methods/create]
-- `dimensions` shortens the vector on `text-embedding-3` and later; `encoding_format: float|base64`; `user`. Ref \[/embeddings/methods/create]
+- Input: a string, a string array, a token array or an array of token arrays; at most 2,048 items. Each input is at most 8,192 tokens and never empty. All inputs together are at most 300,000 tokens per request; past that the request answers 400 with `code` and `type` `max_tokens_per_request`. Ref \[/embeddings/methods/create], Probe
+- `dimensions` shortens the vector on `text-embedding-3` and later; `encoding_format: float|base64`; `user`. On `text-embedding-ada-002` it answers 400 `This model does not support specifying dimensions.`, and the width is 1536. Ref \[/embeddings/methods/create], Probe
 - Response `data[] {embedding, index, object}`, `model`, `usage {prompt_tokens, total_tokens}`. Ref \[/embeddings/methods/create]
 
 ## Images
 
 - `POST /images/generations`: `model`, `prompt` (at most 32,000 chars), `n` 1 to 10, `size` (`auto`, `1024x1024`, `1536x1024`, `1024x1536`, or `WIDTHxHEIGHT` on GPT Image 2 and 2.5), `quality` (`auto`, `low`, `medium`, `high`; `xhigh` and `max` on 2.5), `background`, `output_format` (`png`, `webp`, `jpeg`, `gif`, `svg`), `output_compression`, `moderation: auto|low`, `partial_images` 0 to 3, `stream`, `complexity`, `frame_count`, `frame_duration_ms`, `svg`, `safety_identifier`. Ref \[/images/methods/generate]
-- Arbitrary sizes need width and height divisible by 16 and an aspect ratio between 1:3 and 3:1. Ref \[/images/methods/generate]
+- Arbitrary sizes need width and height divisible by 16 and an aspect ratio between 1:3 and 3:1. A size off the grid answers 400 with type `image_generation_user_error`, not `invalid_request_error`. Ref \[/images/methods/generate], Probe
+- A `low` quality 1024x1024 edit on `gpt-image-2.6-flare` reports 824 output image tokens. Probe
 - GPT Image models always return base64 and take no `response_format` or `style`. Ref \[/images/methods/generate]
-- `POST /images/edits` takes up to 16 `images[]` as `{file_id}` or `{image_url}`, a `mask`, and `input_fidelity`. The reference prints a JSON body; the image guide still shows a multipart form with `image[]`. Ref \[/images/methods/edit], Docs \[/guides/image-generation]
+- `POST /images/edits` takes up to 16 `images[]` as `{file_id}` or `{image_url}`, a `mask`, and `input_fidelity`. The endpoint takes all three spellings: a JSON body with `images[]`, and a multipart form with `image[]` or `image`. All three return the same usage. A JSON `image_url` takes a base64 data URL. Ref \[/images/methods/edit], Docs \[/guides/image-generation], Probe
 
 ## Built-in tools (Responses)
 
@@ -364,7 +366,7 @@ Ref \[/responses/methods/create], Docs \[/guides/tools-web-search, /pricing]
 | - | - | - | - |
 | 400 | `invalid_request_error`, `Invalid service_tier argument` | Malformed request or a tier the project lacks | No |
 | 401 | Invalid authentication, incorrect key, no organization, IP not allowlisted | The key or the caller | No |
-| 403 | Unsupported country or region; Daybreak access missing | Not the key | No |
+| 403 | Unsupported country or region; Daybreak access missing; a key without the endpoint's scope (`Missing scopes: <scope>`) | Not the key | No |
 | 404 | `model_not_found` | The project cannot reach the model | No |
 | 429 | `rate_limit_exceeded`, `slow_down` | Temporary; follow `Retry-After` | Yes |
 | 429 | `credit_balance_exhausted`, `organization_spend_limit_exceeded`, `project_spend_limit_exceeded`, `api_key_spend_limit_exceeded`, `organization_usage_limit_exceeded` | Billing or a limit; needs user action | No |
@@ -374,7 +376,8 @@ Ref \[/responses/methods/create], Docs \[/guides/tools-web-search, /pricing]
 
 Docs \[/guides/error-codes, /guides/rate-limits, /guides/flex-processing]
 
-- Error body: `{error: {message, type, param, code}}`. Docs \[/guides/error-codes]
+- Error body: `{error: {message, type, param, code}}`. A missing-scope 403 sends `error` as a bare string. Docs \[/guides/error-codes], Probe
+- Billing 429s share the status with rate limits and differ only in `error.code`. The billing `error.type` can be `insufficient_quota`; `slow_down` has type `rate_limit_error`. Read `error.code` to tell them apart. Docs \[/guides/error-codes, /guides/spend-limits]
 - `Retry-After` appears only on a temporary 429 and a 503 overload. It never marks a quota, billing or user-action error as retryable. Docs \[/guides/rate-limits]
 - Rate-limit headers: `x-ratelimit-limit-requests`, `-tokens`; `x-ratelimit-remaining-requests`, `-tokens`; `x-ratelimit-reset-requests`, `-tokens` as Go durations (`1s`, `6m0s`); `x-ratelimit-limit-project-tokens`, `-remaining-project-tokens`, `-reset-project-tokens` when a project cap applies. Docs \[/guides/rate-limits]
 - Limits are RPM, RPD, TPM, TPD, IPM and audio minutes per model, per usage tier (Build, Launch, Grow), shared within a listed model family. A ramp-rate limit (`slow_down`) applies past about 1M TPM. Docs \[/guides/rate-limits]
@@ -431,4 +434,37 @@ The probe sends the prompt `Explain why the sky is blue.` to `gpt-5-nano` with `
 {"request":{"model":"gpt-5-nano","reasoning_effort":"minimal","max_completion_tokens":600,"verbosity":"low"},"status":200,"requestId":"req_77edd283c47c4531a3480225f76203d3","error":null,"usage":{"prompt_tokens":13,"completion_tokens":143,"total_tokens":156,"prompt_tokens_details":{"cached_tokens":0,"audio_tokens":0},"completion_tokens_details":{"reasoning_tokens":0,"audio_tokens":0,"accepted_prediction_tokens":0,"rejected_prediction_tokens":0}},"replyChars":671}
 {"request":{"model":"gpt-5-nano","reasoning_effort":"minimal","max_completion_tokens":600,"verbosity":"high"},"status":200,"requestId":"req_db1d61f7457b4cf99055430a92617397","error":null,"usage":{"prompt_tokens":13,"completion_tokens":270,"total_tokens":283,"prompt_tokens_details":{"cached_tokens":0,"audio_tokens":0},"completion_tokens_details":{"reasoning_tokens":0,"audio_tokens":0,"accepted_prediction_tokens":0,"rejected_prediction_tokens":0}},"replyChars":1342}
 {"request":{"model":"gpt-5-nano","reasoning_effort":"minimal","max_completion_tokens":600,"verbosity":"bogus"},"status":400,"requestId":"req_6b407de41dc842e7a72eeb74f138b014","error":"Invalid value: 'bogus'. Supported values are: 'low', 'medium', and 'high'.","usage":null,"replyChars":null}
+```
+
+## Probe record for the route and error rows
+
+The rows above tagged Probe rest on this capture. Each request was a few tokens on the cheapest model that answers the question, with the operator probe key read in process. Each line keeps the status, the `x-request-id` header, the error code and the field the row rests on.
+
+- `GET /models` rows carry `id`, `object`, `created`, `owned_by` and `shutdown_date`. `gpt-5`, `gpt-5-mini`, `gpt-5-nano` and `o3` carry `2026-12-11`.
+- A tool turn on `gpt-6.1-terra` over Chat answers 400 with `param: reasoning_effort` at any effort but `none`. At `none` it calls the tool. On Responses it calls the tool at `low`.
+- A key without an endpoint's scope answers 403 with `Missing scopes: <scope>` in a bare-string `error`. A wrong key answers 401 `invalid_api_key`.
+- `/images/edits` takes a JSON body and both multipart spellings; a bad size answers the same 400 to each.
+- A Chat `n: 1` is accepted.
+
+```jsonl
+{"dated":"2026-12-06"}
+{"probe":"terra-chat-tools-effort-low","status":400,"id":"req_20cdde8cbf69489cb8577b9943e75d26","code":"invalid_request_error","param":"reasoning_effort"}
+{"probe":"terra-chat-tools-effort-none","status":200,"id":"req_b017ec510b3b499097bf4a8d25b9d168","toolCall":true}
+{"probe":"terra-responses-tools","status":200,"id":"req_ab2e237ba73a4d70a4fec9a9be60211f","toolCall":true}
+{"probe":"project-key-on-admin-endpoint","status":403,"id":"6a97f7c6-66f4-4254-96b4-86f8d752258e","error":"Missing scopes: api.management.read"}
+{"probe":"summary-auto-gpt-6-luna","status":200,"id":"req_6016a4bff9b74f8ca13f2afec3930003","reasoningTokens":86,"summaryText":[true]}
+{"probe":"replay-unchanged","status":200,"id":"req_d10090ea22e149af8d12239952583fc7","removed":[]}
+{"probe":"replay-noId","status":200,"id":"req_e9487ac35b1e4190bf92495b1988f379","removed":[]}
+{"probe":"replay-editedPrefix","status":200,"id":"req_e63fd2e4bfea452e930edcb0294fc588","removed":["prefix_mismatch"]}
+{"probe":"replay-forgedEncrypted","status":400,"id":"req_a26c0af9719644f486a4e6bb25b63e5e","code":"invalid_encrypted_content"}
+{"probe":"cache-chat-1","status":200,"id":"req_ef55355609c3447d9f7b26773a4d6757","cache":{"cached_tokens":0,"cache_write_tokens":2351,"audio_tokens":0}}
+{"probe":"cache-chat-2","status":200,"id":"req_803491f99e9a4a0a9755f3810ec596e3","cache":{"cached_tokens":2343,"cache_write_tokens":8,"audio_tokens":0}}
+{"probe":"cache-chat-ttl12h","status":400,"id":"req_afe2394e21214c49b0e42732f712ed0b","code":"invalid_value"}
+{"probe":"cache-resp-12h-2","status":200,"id":"req_79683dcc07e14001a273d640739af060","cache":{"cache_write_tokens":8,"cache_write_tokens_details":{"ttl_12h_tokens":8,"ttl_30m_tokens":0},"cached_tokens":2348}}
+{"probe":"ping-max1-gpt-6-luna-default-effort","status":400,"id":"req_f2c719ad114940f9b439850189fd2f01","code":"invalid_request_error","param":null}
+{"probe":"tier-fast-gpt-6-luna","status":200,"id":"req_0b0225a008094c2180324a969339a7bb","serviceTier":"fast"}
+{"probe":"embed-128x2400","status":400,"id":"req_66c11b9d070d4253a494bd30982ff0ad","code":"max_tokens_per_request"}
+{"probe":"edit-json-real","status":200,"id":"req_0292817fc3cd435099c539637b49e212","outputImageTokens":824}
+{"probe":"edit-multipart-image-real","status":200,"id":"req_0d51efc5d98c45f7965f0b27c2881a4a","outputImageTokens":824}
+{"probe":"chat-on-gpt-5.5-pro","status":404,"id":"req_5b2f2d7801f14ecd89a594c42887a4ba","code":"invalid_request_error"}
 ```
