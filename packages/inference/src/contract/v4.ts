@@ -8,6 +8,7 @@ import type {
 } from "@ai-sdk/provider";
 import type { ChatReasoningPart, ChatSource, ProviderExecutedItem, RequestIds, TextSignature, TokenLogprob } from "@orb/contracts/chat";
 import type {
+  BilledAs,
   BuddyStepRef,
   CostUsage,
   EchoSpelling,
@@ -135,6 +136,9 @@ export interface ResultContext {
   /** The retention the turn's cache marks were sent with (the resolved cache policy's prefix TTL), which picks the
    *  write rate an estimate charges; `null` when none was sent. */
   readonly cacheWriteTtl: PromptCacheTtl | null;
+  /** How the vendor says it ran the turn where that moves the rate (fast mode, a pinned region); absent on a wire that
+   *  reports neither. */
+  readonly billedAs?: BilledAs;
   readonly generationId: ProviderGenerationId | null;
   /** What the wire carried for effort (`ChatResult.appliedEffort`) — read off the built options by the transport. */
   readonly appliedEffort: IntentEffortLevel | null;

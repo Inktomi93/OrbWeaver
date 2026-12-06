@@ -268,7 +268,7 @@ function costOf(core: Omit<ChatUsage, "costUsd" | "costDetails" | "costProvenanc
   if (ctx.responseCache?.status === "hit") {
     return { costUsd: 0, costDetails: { totalUsd: 0 }, costProvenance: "measured" };
   }
-  return ctx.estimatedCost ?? estimatedCostOf(ctx.pricing, { ...core, cacheWriteTtl: ctx.cacheWriteTtl }, ctx.now);
+  return ctx.estimatedCost ?? estimatedCostOf(ctx.pricing, { ...core, cacheWriteTtl: ctx.cacheWriteTtl, ...ctx.billedAs }, ctx.now);
 }
 
 function warningEvents(warnings: readonly ResolvedWarning[], at: number): ChatEvent[] {

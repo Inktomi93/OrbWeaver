@@ -118,6 +118,19 @@ export async function fetchEndpointModels(args: EndpointFetchArgs): Promise<Endp
 // the field that says whether a row is a chat model: a malformed one drops its row, so it never lists as chat.
 
 const STATED_FLAG = z.boolean().optional().catch(undefined);
+/** A flag whose absence is a statement: a capabilities block that leaves it out says the model lacks it. `null` marks a
+ *  value of the wrong shape, which states nothing. */
+const OMITTABLE_FLAG = z.boolean().nullable().optional().catch(null);
+
+/** The tools a hosted list's row states through its tool flag: the model takes them where the flag is set, and takes
+ *  none where the row's capabilities block leaves it unset, so a family row cannot claim tools the service will not
+ *  carry. A row with no block, or a malformed flag, states nothing. */
+function listedTools(block: object | undefined, flag: boolean | null | undefined, parallel: boolean): EndpointModel["tools"] {
+  if (block === undefined || flag === null) {
+    return;
+  }
+  return flag === true ? { parallel } : false;
+}
 const STATED_PRICE = z.number().nonnegative().nullable().optional().catch(undefined);
 const STATED_TEXT = z.string().min(1).optional().catch(undefined);
 /** A list of names; a member that is not a string is dropped, the rest kept. */
@@ -229,7 +242,7 @@ const nanoGptRowSchema = z.looseObject({
     .looseObject({
       vision: STATED_FLAG,
       video_input: STATED_FLAG,
-      tool_calling: STATED_FLAG,
+      tool_calling: OMITTABLE_FLAG,
       parallel_tool_calls: STATED_FLAG,
       structured_output: STATED_FLAG,
       reasoning: STATED_FLAG,
@@ -409,7 +422,7 @@ function nanoGptModel(row: NanoGptRow): EndpointModel {
       name: row.name,
       maxCompletionTokens: limits.output,
       input: hostedInput(row.architecture?.input_modalities, { vision: flags?.vision, video: flags?.video_input }),
-      tools: flags?.tool_calling === true ? { parallel: flags.parallel_tool_calls === true } : undefined,
+      tools: listedTools(flags, flags?.tool_calling, flags?.parallel_tool_calls === true),
       structured: flags?.structured_output,
       thinks: flags?.reasoning === true ? true : undefined,
       thinking: flags?.reasoning === true ? nanoGptThinking(row) : undefined,
@@ -463,7 +476,7 @@ const literouterRowSchema = z.looseObject({
    *  samplers it honours. */
   supported_parameters: STATED_NAMES,
   capabilities: z
-    .looseObject({ tools: STATED_FLAG, reasoning: STATED_FLAG, vision: STATED_FLAG, video: STATED_FLAG, structured_output: STATED_FLAG })
+    .looseObject({ tools: OMITTABLE_FLAG, reasoning: STATED_FLAG, vision: STATED_FLAG, video: STATED_FLAG, structured_output: STATED_FLAG })
     .optional()
     .catch(undefined),
   /** USD per million tokens. */
@@ -544,7 +557,7 @@ function literouterModel(row: LiteRouterRow): EndpointModel {
       contextTrained: limits.window ?? undefined,
       maxCompletionTokens: limits.output,
       input: hostedInput(row.input_modalities, { vision: flags?.vision, video: flags?.video }),
-      tools: flags?.tools === true ? { parallel: false } : undefined,
+      tools: listedTools(flags, flags?.tools, false),
       structured: flags?.structured_output,
       thinks: thinks ? true : undefined,
       thinking: thinks ? literouterThinking(row) : undefined,
@@ -1276,7 +1289,8 @@ async function listedModelFacts(args: EndpointFetchArgs, row: EndpointModel): Pr
 /** The v0 REST list's rows: `type` says which route answers a model, `max_context_length` is the window it supports,
  *  and `loaded_context_length` is the window the loaded instance actually runs — routinely below the maximum, and
  *  absent or null while the model is not loaded. `type` is a plain string so a value LM Studio adds later states no
- *  kind instead of failing the read. */
+ *  kind instead of failing the read. `capabilities` names `tool_use` on a model whose template LM Studio parses tool
+ *  calls from; a build before 0.3.16 sends no such field. */
 const lmStudioRowsSchema = z.looseObject({
   data: z.array(
     z.looseObject({
@@ -1284,10 +1298,14 @@ const lmStudioRowsSchema = z.looseObject({
       type: z.string().optional(),
       max_context_length: z.number().int().positive().nullable().optional(),
       loaded_context_length: z.number().int().positive().nullable().optional(),
+      capabilities: STATED_NAMES,
     }),
   ),
 });
 type LmStudioRow = z.infer<typeof lmStudioRowsSchema>["data"][number];
+
+/** The `capabilities` member that says LM Studio parses this model's tool calls natively. */
+const LM_STUDIO_TOOL_USE = "tool_use";
 
 /** LM Studio's v0 REST list, read beside `/v1/models`, which is OpenAI-shaped and states no window: what each model
  *  is, the window the loaded instance runs, and the maximum it supports. Behind llama-swap it is the only route that
@@ -1307,7 +1325,8 @@ async function withLmStudioInfo(args: EndpointFetchArgs, rows: readonly Endpoint
 /** What one v0 row states, as the fold's facts. The RUNNING window is `loaded_context_length`; the trained maximum rides
  *  `contextTrained`, which only clamps it down (an unloaded row states no running window and falls to the floor with
  *  the estimate mark). A `decision` model answers neither chat route we send and no kind covers it, so its kind stays
- *  unstated rather than claimed as a chat model. */
+ *  unstated rather than claimed as a chat model. Tools are stated for a `tool_use` row only: LM Studio's fallback
+ *  prompt for any other model is its own format, not the model's. The list says nothing of parallel calls. */
 function lmStudioFacts(info: LmStudioRow | undefined): Partial<EndpointModel> {
   if (info === undefined) {
     return {};
@@ -1318,6 +1337,7 @@ function lmStudioFacts(info: LmStudioRow | undefined): Partial<EndpointModel> {
     contextTrained: info.max_context_length ?? undefined,
     ...(kind === undefined ? {} : { kind }),
     ...(info.type === "vlm" ? { input: modalitiesOf({ vision: true }) } : {}),
+    ...(info.capabilities?.includes(LM_STUDIO_TOOL_USE) === true ? { tools: { parallel: false } } : {}),
   };
 }
 

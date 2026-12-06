@@ -128,7 +128,7 @@ test("a row that lists tools where no upstream does vouches for no parallel swit
   expect(decided?.tools).toEqual({ parallel: false });
 });
 
-test("a row with no tools gains no tool cell, and caching one upstream leaves unstated is not stated", async () => {
+test("a row that lists no tools states none, the upstream list decides no tool cell, and caching one upstream leaves unstated is not stated", async () => {
   const { base, decided, cite, listUrl } = await generationPatchOf(
     constructed(
       [
@@ -144,7 +144,8 @@ test("a row with no tools gains no tool cell, and caching one upstream leaves un
   expect(cite).toContain(listUrl);
   expect(decided).toHaveProperty("sampling");
   expect(decided).not.toHaveProperty("tools");
-  expect(base).not.toHaveProperty("tools");
+  // The row names parameters and not `tools`, so the router routes no tool request for it.
+  expect(base).toHaveProperty("tools", null);
   expect(decided).not.toHaveProperty("turns");
 });
 

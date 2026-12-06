@@ -88,4 +88,28 @@ export const measuredOpenRouterRows = [
       cite: 'OR-14 (scripts/probes/openrouter/or14-sonnet-5-5-thinking-off.ts, RESULTS.md), Anthropic pinned: reasoning {effort:"none"} and {enabled:false} both -> 400 "Reasoning is mandatory for this endpoint and cannot be disabled"; control reasoning.effort "high" -> 200 with upstream thinking {type:"adaptive",display:"summarized"} + output_config.effort "high" (gen-1790992425-FFU2VVqASPD1EKOpi6RQ); tool_choice "required" -> upstream 400 "tool_choice: type tool and any are not supported for this model" (req_011CfeUBBXSm15nSnRHEqM1Y); the catalog agrees (GET /api/v1/models 2026-10-03: reasoning.mandatory true). OpenRouter\'s Messages endpoint (/api/v1/messages) does take thinking between_tools (gen-1790993688-wJirlq1BbjQ0C7PB0zwh), but this route is chat completions',
     },
   },
+  // The list states `required: false` and `function: false` for Haiku 5.5 on every upstream, but the Anthropic upstream
+  // this route pins serves both forced choices.
+  {
+    match: {
+      provider: OPENROUTER_PROVIDER_ID,
+      wire: "openai-compat",
+      api: "chat-completions",
+      model: "^anthropic/claude-haiku-5[-.]5(?![0-9])",
+    },
+    generation: {
+      // A tools cell must state `parallel`; this one restates the list's `false` (no `parallel_tool_calls` listed), the
+      // value every sibling Claude id on this route reads, because the probe measured only the two choices.
+      tools: {
+        parallel: false,
+        requiredChoice: true,
+        namedChoice: true,
+      },
+    },
+    evidence: {
+      tier: "measured",
+      dated: "2026-12-06",
+      cite: 'docs/law/model-matrix-anthropic.md, Probe capture: OpenRouter chat completions pinned to the Anthropic upstream, fallbacks off, anthropic/claude-haiku-5.5 tool_choice "required" -> 200 with one tool call (gen-1796595535-04IhwT7eKDXuUF5MTWlT) and a named function -> 200 with one tool call (gen-1796595536-97s5BXfp5mYOh4HYE4AK); direct claude-haiku-5-5 any and tool -> 200 tool_use (req_011ChmFFpDPFwBng7jzfDAGY, req_011ChmFFsW5M9VcjZWNxM6Fb)',
+    },
+  },
 ] as const satisfies readonly CapabilityOverrideInput[];
