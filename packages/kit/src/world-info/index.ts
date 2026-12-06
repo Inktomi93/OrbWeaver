@@ -407,7 +407,7 @@ const nonEmptyArray = (value: unknown): boolean => Array.isArray(value) && value
  *  `tsc` until it says when it is set. */
 const SET_WHEN: Record<StInertActivationField, (value: unknown, gates: Readonly<Record<string, unknown>>) => boolean> = {
   keysecondary: nonEmptyArray,
-  probability: (value, gates) => isNumber(value) && (value as number) < ST_PROBABILITY_ALWAYS && gates["useProbability"] !== false,
+  probability: (value, gates) => typeof value === "number" && Number.isFinite(value) && value < ST_PROBABILITY_ALWAYS && gates["useProbability"] !== false,
   scanDepth: isNumber,
   caseSensitive: isBoolean,
   matchWholeWords: isBoolean,

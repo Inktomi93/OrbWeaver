@@ -49,6 +49,8 @@ export const adminProviderPatchSchema = z.strictObject({
   docsUrl: def.docsUrl.unwrap().nullable().optional(),
 });
 export type AdminProviderPatch = z.infer<typeof adminProviderPatchSchema>;
+/** The patch as the client sends it, before the router parse mints its declared paths. */
+export type AdminProviderPatchInput = z.input<typeof adminProviderPatchSchema>;
 
 /** One admin row as the Admin pane lists it. `originUserId` is the admin who added it, `null` once that account is
  *  gone; `connectionCount` is how many connections, across every user, name the row. */

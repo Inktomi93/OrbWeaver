@@ -10,7 +10,7 @@ import { classifyTestFilename, looksLikeTestFilename, runtimeForTestFamily } fro
 /** `,` too: Stryker's option lists are comma lists, so one inside a name would split it into two patterns. */
 const PATTERN_CHARS = /[*?[\]{}!,]/u;
 const SOURCE_FILE = /\.tsx?$/u;
-const DECLARATION_FILE = /\.d\.ts$/u;
+const DECLARATION_FILE = ".d.ts";
 const PACKAGE_SOURCE = /^packages\/(?<name>[^/]+)\/src(?<dir>\/.*)?$/u;
 const TESTS_FLAG = "--tests";
 const WITH_FLAG = "--with";
@@ -59,7 +59,7 @@ function refusalFor(path: string, root: string): string | null {
   if (statSync(resolve(root, path), { throwIfNoEntry: false })?.isFile() !== true) {
     return "is not a file";
   }
-  if (!SOURCE_FILE.test(path) || DECLARATION_FILE.test(path)) {
+  if (!SOURCE_FILE.test(path) || path.endsWith(DECLARATION_FILE)) {
     return "is not TypeScript source";
   }
   if (looksLikeTestFilename(path)) {

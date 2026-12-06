@@ -6,7 +6,7 @@ import { actionGroupGeometry } from "@orb/testkit/browser/spec";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { ENLARGED_APPEARANCE_SETTINGS } from "@orb/testkit/iso";
-import { createServerHarness } from "@orb/testkit/node/composed";
+import { createServerHarness, makeKeyedEvidence } from "@orb/testkit/node/composed";
 import type { Locator, Page } from "@playwright/test";
 import {
   CLEAR_REVOKED_NAME,
@@ -227,7 +227,7 @@ test("a key the provider revoked keeps its own reason until the confirm clears i
   const credential = await caller.credentials.add({ provider: "openai", key: SECRET, label: KEY_LABEL });
   await root.services.credentials.recordProbeOutcome({
     principal: await root.principalFor(root.ownerId),
-    credentialId: credential.id,
+    credential: await makeKeyedEvidence(root, { ownerId: root.ownerId, credentialId: credential.id, providerId: credential.provider }),
     localEndpoint: false,
     result: { status: "revoked", checkedAt: 0, reason: "scripted provider rejection" },
   });

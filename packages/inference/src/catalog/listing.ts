@@ -104,6 +104,7 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
         headers: authHeaders(target.secret, target.headers),
         secrets: target.secrets,
         label: `${target.provider.id} key check`,
+        wire: providerWire(target.provider),
         signal: read.signal,
       });
       return listing;

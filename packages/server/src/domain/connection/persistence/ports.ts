@@ -5,7 +5,7 @@ import { databaseForOwner } from "@orb/db/wiring-owner";
 import type { ConnectionPorts, ConnectionPortsDeps } from "../contract/service.ts";
 import { lookupBinding } from "./bindings.ts";
 import { createSnapshotStore } from "./catalog-snapshot.ts";
-import { fetchConnectionById } from "./connections.ts";
+import { fetchConnectionById, listConnectionsOnCredential } from "./connections.ts";
 import {
   claimedProviderSignIn,
   createAdminProviderRow,
@@ -36,5 +36,6 @@ export function createConnectionPorts(input: DbAssemblyInput<ConnectionPortsDeps
     },
     snapshotStore: createSnapshotStore(deps.catalogSettings),
     claimedProviderSignIn: (providerId, ownerId) => claimedProviderSignIn(db, ownerId, providerId),
+    connectionsOnCredential: (ownerId, credentialId) => listConnectionsOnCredential(db, ownerId, credentialId),
   };
 }

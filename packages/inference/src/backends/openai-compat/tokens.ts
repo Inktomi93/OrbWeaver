@@ -107,6 +107,7 @@ async function requestTokens(fetchImpl: typeof fetch, target: TokenTarget, text:
     body: spec.body(text, target.model),
     secrets: target.secrets,
     label: "tokenize",
+    wire: "openai-compat",
     signal,
   });
   return spec.read(result.json);

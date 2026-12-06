@@ -45,6 +45,13 @@ export interface CapabilityRead extends SynthesizedCapability {
   readonly detectedProviderId?: ProviderDef["id"] | undefined;
 }
 
+/** How far a model-tasks read reaches. Only a `held` read takes the cold-read policy, because a list or full read warms
+ *  the facts that would otherwise stand in for it: `coldAs` is the kind it answers while a warm could still change it,
+ *  and `listWhenCold` fetches the server's model list when nothing held or declared says what the model is. */
+export type ModelTasksRead =
+  | { readonly reach: "held"; readonly coldAs?: ModelKind | undefined; readonly listWhenCold?: boolean | undefined }
+  | { readonly reach: Exclude<FactsReach, "held">; readonly coldAs?: never; readonly listWhenCold?: never };
+
 export interface InferenceRuntime {
   readonly resolve: (args: ResolveArgs) => Promise<ResolveOutcome>;
   readonly availability: (args: ResolveArgs) => Promise<SendAvailability>;
@@ -54,16 +61,9 @@ export interface InferenceRuntime {
   /** The kind a saved row's model is, as the resolver reads it: the row's declaration, its server's or catalog's
    *  stated kind (warmed first), the curated rows, else `generation`. */
   readonly modelKind: (connection: UserConnection) => Promise<ModelKind>;
-  /** Tasks whose actual capability requirements this model meets, read as far as `reach` goes. A `held` read never
-   *  opens credentials, for a read that lists rows or previews a change. `coldAs` is the kind a `held` read answers
-   *  while a warm could still change it (anything short of the row's own declaration): a preview that must err toward
-   *  the change that asks the user first. `listWhenCold`, on a `held` read, fetches the server's model list (no
-   *  per-model probe) when nothing held or declared says what the model is: a row just saved, whose list is the only
-   *  word on whether it makes text or images. */
-  readonly modelTasks: (
-    connection: UserConnection,
-    options: { readonly reach: FactsReach; readonly coldAs?: ModelKind | undefined; readonly listWhenCold?: boolean | undefined },
-  ) => Promise<readonly Task[]>;
+  /** Tasks whose actual capability requirements this model meets, read as far as {@link ModelTasksRead} reaches. A `held`
+   *  read never opens credentials, for a read that lists rows or previews a change. */
+  readonly modelTasks: (connection: UserConnection, read: ModelTasksRead) => Promise<readonly Task[]>;
   readonly executor: ProviderExecutor;
   /** Which turns the wire-capture sink sees, armed per connection or route. Present only on a runtime built with
    *  `captureWireScoped`; the server-wide switch has no control because it captures everything. */

@@ -69,7 +69,7 @@ function callsAny(tree: Rendered, hooks: readonly string[], byPath: ReadonlyMap<
   );
 }
 
-const inFeature = (facts: FileFacts): boolean => /^packages\/client\/src\/features\//u.test(facts.source.path);
+const inFeature = (facts: FileFacts): boolean => facts.source.path.startsWith("packages/client/src/features/");
 
 // ── LIST panes ───────────────────────────────────────────────────────────────────────────────────
 
@@ -81,7 +81,7 @@ function rowComposite(facts: FileFacts, byPath: ReadonlyMap<string, FileFacts>):
     return cell("row composite", firstLine(facts, "LibraryRow"));
   }
   for (const [name, specifier] of facts.relativeImports) {
-    if (!(facts.tags.has(name) && /Row$/u.test(name))) {
+    if (!(facts.tags.has(name) && name.endsWith("Row"))) {
       continue;
     }
     const dir = facts.source.path.slice(0, facts.source.path.lastIndexOf("/") + 1);

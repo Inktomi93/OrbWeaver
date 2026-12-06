@@ -77,6 +77,6 @@ export async function runGoogleGenerateImage(req: ImageGenerateRequest, deps: Go
     });
     return { images: reply.images, model: connection.model, usage: imageUsageOf(result), warnings: [...warnings, ...reply.warnings] };
   } catch (err) {
-    throw err instanceof ProviderError ? err : providerErrorFromHttp(err, label, resolvedScrubSet(connection));
+    throw err instanceof ProviderError ? err : providerErrorFromHttp(err, label, { secrets: resolvedScrubSet(connection), wire: connection.wire });
   }
 }

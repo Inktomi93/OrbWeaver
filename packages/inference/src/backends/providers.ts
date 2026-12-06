@@ -14,7 +14,7 @@ import type { UserId } from "@orb/kit/ids";
 import { z } from "zod";
 import { ProviderError } from "../contract/errors.ts";
 import type { ProviderRegistry } from "../contract/registry.ts";
-import type { ProviderOrigin, ProviderSnapshot, ProviderStore } from "../contract/runtime.ts";
+import type { PluginRowSource, ProviderSnapshot, ProviderStore } from "../contract/runtime.ts";
 
 function servedByOwner(snapshot: ProviderSnapshot): Map<UserId, ReadonlyMap<string, ProviderDef>> {
   const byOwner = new Map<UserId, Map<string, ProviderDef>>();
@@ -103,7 +103,7 @@ export async function createProviderRegistry(store: ProviderStore): Promise<Prov
     }
     return row;
   };
-  const validatePluginRows = (rows: readonly unknown[], origin: ProviderOrigin): readonly ProviderDef[] => {
+  const validatePluginRows = (rows: readonly unknown[], origin: PluginRowSource): readonly ProviderDef[] => {
     const parsed = rows.map(parseRow);
     const seen = new Set<string>();
     for (const row of parsed) {
@@ -117,7 +117,7 @@ export async function createProviderRegistry(store: ProviderStore): Promise<Prov
     }
     return parsed;
   };
-  const registerPlugin = async (rows: readonly unknown[], origin: ProviderOrigin): Promise<readonly ProviderDef[]> => {
+  const registerPlugin = async (rows: readonly unknown[], origin: PluginRowSource): Promise<readonly ProviderDef[]> => {
     const parsed = validatePluginRows(rows, origin);
     const replaced = await store.replacePlugin(parsed, origin.plugin);
     if (!replaced.ok) {

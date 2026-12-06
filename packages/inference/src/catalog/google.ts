@@ -80,6 +80,7 @@ export async function fetchGoogleModels(dial: ModelsDial, fetchImpl: typeof fetc
       headers: { "x-goog-api-key": dial.secret },
       secrets: dial.secrets,
       label: dial.label,
+      wire: "google-generative-ai",
       signal: dial.signal,
     });
     const page = listEnvelopeOf(modelsSchema, result.json, dial.label);

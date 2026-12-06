@@ -232,7 +232,7 @@ function runsInCase(context: OrbRuleContext, call: TSESTree.CallExpression, body
 
 // A literal subject holds no value the case computed, so every matcher on it passes or fails the same whatever the
 // product does. A snapshot matcher is the exception: it runs the registered serializer, which is then the subject.
-const SNAPSHOT_MATCHER = /Snapshot$/u;
+const SNAPSHOT_MATCHER = "Snapshot";
 
 function isLiteralSubject(subject: TSESTree.CallExpressionArgument | undefined): boolean {
   switch (subject?.type) {
@@ -263,7 +263,7 @@ function evidenceOf(context: OrbRuleContext, call: TSESTree.CallExpression, body
   if (assertion === undefined) {
     return "observation";
   }
-  if (isLiteralSubject(assertion.subject) && !SNAPSHOT_MATCHER.test(assertion.matcher)) {
+  if (isLiteralSubject(assertion.subject) && !assertion.matcher.endsWith(SNAPSHOT_MATCHER)) {
     return "literal";
   }
   return provesAbsence(assertion) ? "absence" : "observation";

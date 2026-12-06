@@ -58,6 +58,9 @@ export interface CredentialContext {
   readonly releaseRuntimeScope: UserRuntimeDirs["remove"];
   /** Forget the daemon catalog one of the owner's keys listed, held and stored (D372). */
   readonly releaseAgentSdkCatalog: InferenceRuntime["catalogs"]["releaseAgentSdkCatalog"];
+  /** Forget the endpoint model lists one of the owner's keys listed, held and stored, for every connection that signs
+   *  in with it, so the next listing asks the key's current secret. */
+  readonly releaseEndpointCatalogs: (ownerId: UserId, credentialId: UserCredentialId) => Promise<void>;
 }
 
 /** The credential surface. The turn-time `resolve` is the only consumer-facing construction of a

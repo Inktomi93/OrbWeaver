@@ -134,10 +134,8 @@ export function createChatRoomInputs(deps: ChatRoomInputDeps): ChatRoomInputs {
     resolveChatPresetParams,
     resolveMemoryConfig,
     resolveTempChatTtlHours: async (userId) => (await deps.loadUserSettings(userId)).chat.tempChatTtlHours,
-    resolveWelcomeAssistantId: async (userId): ReturnType<ChatRoomInputs["resolveWelcomeAssistantId"]> => {
-      const id = (await deps.loadUserSettings(userId)).seeds.welcomeAssistantCharacterId;
-      return id === null ? null : id;
-    },
+    resolveWelcomeAssistantId: async (userId): ReturnType<ChatRoomInputs["resolveWelcomeAssistantId"]> =>
+      (await deps.loadUserSettings(userId)).seeds.welcomeAssistantCharacterId,
     readReactionDefaults: async (userId): ReturnType<ChatRoomInputs["readReactionDefaults"]> => {
       const us = await deps.loadUserSettings(userId);
       return { charactersCanReact: us.chat.charactersCanReact, reactionsEnabled: us.chat.reactionsEnabled };

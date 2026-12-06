@@ -47,8 +47,8 @@ interface FrameReplyLook {
 }
 
 const APP_LAYER = "orb-app";
-const CUSTOM_PROPERTY = /^--/u;
-const DATA_ATTRIBUTE = /^data-/u;
+const CUSTOM_PROPERTY_PREFIX = "--";
+const DATA_ATTRIBUTE_PREFIX = "data-";
 const CSSOM_REFUSAL = "SecurityError";
 const SELECTOR_REFUSAL = "SyntaxError";
 // States a static document never enters, and parts no element is: stripped before matching so their rules travel.
@@ -57,7 +57,7 @@ const UNMATCHABLE_STATE =
 
 function dataAttributes(element: Element | null, into: Record<string, string>): void {
   for (const attribute of element?.attributes ?? []) {
-    if (DATA_ATTRIBUTE.test(attribute.name)) {
+    if (attribute.name.startsWith(DATA_ATTRIBUTE_PREFIX)) {
       into[attribute.name] = attribute.value;
     }
   }
@@ -136,7 +136,7 @@ export function resolveFrameReplyLook(host: Element, markup: string): FrameReply
   const computed = getComputedStyle(host);
   const themeTokens: Record<string, string> = {};
   for (const name of computed) {
-    if (CUSTOM_PROPERTY.test(name)) {
+    if (name.startsWith(CUSTOM_PROPERTY_PREFIX)) {
       const value = computed.getPropertyValue(name).trim();
       if (value !== "") {
         themeTokens[name] = value;

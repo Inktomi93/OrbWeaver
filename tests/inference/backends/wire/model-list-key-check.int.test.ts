@@ -68,6 +68,8 @@ test.for(CASES)("a $providerId key check answered $answer reads $health", async 
   expect(await keyCheck(root, providerId)).toMatchObject({ status: health });
 });
 
+// A hosted row needs a key, so with none it is never dialed. A user's own server is dialed keyless, so a dead engine
+// still reads unreachable (probe-health.int.test.ts) and one that answers reads ok (runtime-ownership.int.test.ts).
 test.for(["anthropic", "google"] as const satisfies readonly Backend[])(
   "a %s connection with no key reads unchecked, though its list answers",
   async (providerId) => {

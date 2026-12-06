@@ -1,6 +1,6 @@
 import type { ProviderDef, ProviderId } from "@orb/contracts/inference";
 import type { LookupText, PluginId, UserId } from "@orb/kit/ids";
-import type { InferenceDeps, ProviderOrigin } from "./runtime.ts";
+import type { InferenceDeps, PluginRowSource } from "./runtime.ts";
 
 export interface BackendDef {
   /** The missing need's name, or `null` when the wire can be built on these deps. */
@@ -21,7 +21,7 @@ export interface ProviderRegistry {
   readonly updateAdmin: (row: unknown) => Promise<ProviderDef | null>;
   readonly drop: (id: ProviderId) => Promise<void>;
   /** Validate the complete manifest set, then atomically link it to this plugin install owner's claims. */
-  readonly registerPlugin: (rows: readonly unknown[], origin: ProviderOrigin) => Promise<readonly ProviderDef[]>;
+  readonly registerPlugin: (rows: readonly unknown[], origin: PluginRowSource) => Promise<readonly ProviderDef[]>;
   /** Unlink this plugin install's claims; each owner's claimed definition remains as their tombstone. */
   readonly dropPlugin: (pluginId: PluginId) => Promise<void>;
 }

@@ -243,7 +243,7 @@ export function mergedOptionsConfigText(configs: WorldConfigs, config: string): 
 }
 
 // A world loads the DOM library when its `lib` names one, or names none and so takes the target's default set, which holds it.
-const DOM_LIB = /^lib\.dom\./u;
+const DOM_LIB = "lib.dom.";
 
 /** The repository-relative files the merged program's worlds name whose own world loads the DOM library. The merged
  *  program loads every library for every file, so whether a call is a browser's request is read from here. */
@@ -251,7 +251,7 @@ export function browserFiles(configs: WorldConfigs): ReadonlySet<string> {
   const files = new Set<string>();
   for (const config of mergedWorlds(configs)) {
     const parsed = configs.parse(config);
-    if (parsed.options.lib?.some((name) => DOM_LIB.test(name)) ?? true) {
+    if (parsed.options.lib?.some((name) => name.startsWith(DOM_LIB)) ?? true) {
       for (const file of parsed.fileNames) {
         files.add(relative(configs.root, file));
       }

@@ -24,6 +24,7 @@ import {
   RERANK_MIN_WINDOW_TOKENS,
   rerankCapabilitySchema,
   STRUCTURED_SHAPES,
+  settableWindowMax,
   winnerOf,
 } from "@orb/contracts/inference";
 import { valueAt } from "@orb/kit/objects";
@@ -159,7 +160,6 @@ export const GENERATION_ROWS: CapabilityRowTable<"generation"> = {
   "output>structuredLimitsFrom": NONE,
   "output>structuredLimits": NONE,
   image: NONE,
-  "context>settable": NONE,
   "context>sendsWindow": NONE,
   // The server list's fact, never a declaration: the limits step shows it beside a guessed window.
   "context>trained": NONE,
@@ -296,7 +296,8 @@ function decidedByOf(facts: readonly RowFact[]): string {
 function provenanceOf(leaf: CapabilityLeaf, view: CapabilityWithFacts, declared: DeclaredCapability | null): CapabilityProvenance {
   const overridden = valueAt(declared, leaf.keys) !== undefined;
   // An override already stored keeps its Reset, so the row can be cleared back to the preset's home.
-  const settableMax = sameKeys(leaf.keys, WINDOW_KEYS) && view.capability.kind === "generation" ? view.capability.generation.context.settable?.max : undefined;
+  const settableMax =
+    sameKeys(leaf.keys, WINDOW_KEYS) && view.capability.kind === "generation" ? settableWindowMax(view.capability.generation.context) : undefined;
   const presetHome = !overridden && settableMax !== undefined;
   const facts = factsUnder(view.facts, leaf.keys);
   const setElsewhere = presetHome && !facts.some((fact) => fact.guessed);

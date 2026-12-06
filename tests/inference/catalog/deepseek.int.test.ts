@@ -92,7 +92,7 @@ test("a listed row's stated window, output cap and modalities ride the listing, 
     input: ["text", "image"],
   });
   // The hosted service runs every model at its stated window: the preset can lower the fit, never raise it.
-  expect(flash.context.settable).toBeUndefined();
+  expect(flash.context.sendsWindow).toBeUndefined();
 });
 
 test("the stated effort block becomes switchable effort levels with the service's default; a level outside the vocabulary states nothing", async () => {

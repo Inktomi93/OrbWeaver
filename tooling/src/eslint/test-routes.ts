@@ -49,7 +49,7 @@ function routerRecord(native: Native, current: ts.SourceFile): { readonly type: 
   if (known !== undefined) {
     return known;
   }
-  const files = [current, ...native.program.getSourceFiles().filter((file) => /route-trpc\.ts$/u.test(file.fileName))];
+  const files = [current, ...native.program.getSourceFiles().filter((file) => file.fileName.endsWith("route-trpc.ts"))];
   for (const file of files) {
     for (const statement of file.statements) {
       if (ts.isTypeAliasDeclaration(statement) && statement.name.text === ROUTER_RECORD_ALIAS) {

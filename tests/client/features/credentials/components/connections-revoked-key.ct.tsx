@@ -12,8 +12,9 @@ import { CRED_REVOKED_REASONS } from "@orb/contracts/credentials";
 import type { UserCredentialId } from "@orb/kit/ids";
 import { routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
+import { testProviderId } from "@orb/testkit/iso";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
-import { createServerHarness } from "@orb/testkit/node/composed";
+import { createServerHarness, makeKeyedEvidence } from "@orb/testkit/node/composed";
 import { connectionRolePickerName } from "#client/components/shared-control-names.ts";
 import { REVOKED_KEY_COPY } from "#client/lib/revoked-key-copy.ts";
 import type { ConnectionsPaneStory } from "./_connections-list-stories.tsx";
@@ -36,6 +37,7 @@ const HEALTHY_LABEL = "Healthy utility";
 const PROBE_GAP_MS = 2 * 60_000;
 // Far past any strike limit: the loop stops at the first probe that revokes.
 const STRIKES_MAX = 10;
+const STRUCK_PROVIDER = testProviderId("openai");
 const REMOTE_FAILURE = { status: "unreachable", checkedAt: 0, reason: "scripted remote transport failure" } satisfies CredentialHealth;
 const PROVIDER_REJECTED = { status: "revoked", checkedAt: 0, reason: "scripted provider rejection" } satisfies CredentialHealth;
 
@@ -45,12 +47,14 @@ type Revoke = (root: ServerTestHarness, credentialId: UserCredentialId) => Promi
 const REVOKE: Record<CredRevokedReason, Revoke> = {
   ["auth_failed"]: async (root, credentialId) => {
     const principal = await root.principalFor(root.ownerId);
-    await root.services.credentials.recordProbeOutcome({ principal, credentialId, localEndpoint: false, result: PROVIDER_REJECTED });
+    const credential = await makeKeyedEvidence(root, { ownerId: root.ownerId, credentialId, providerId: STRUCK_PROVIDER });
+    await root.services.credentials.recordProbeOutcome({ principal, credential, localEndpoint: false, result: PROVIDER_REJECTED });
   },
   unreachable: async (root, credentialId) => {
     const principal = await root.principalFor(root.ownerId);
+    const credential = await makeKeyedEvidence(root, { ownerId: root.ownerId, credentialId, providerId: STRUCK_PROVIDER });
     for (let strike = 0; strike < STRIKES_MAX; strike += 1) {
-      const health = await root.services.credentials.recordProbeOutcome({ principal, credentialId, localEndpoint: false, result: REMOTE_FAILURE });
+      const health = await root.services.credentials.recordProbeOutcome({ principal, credential, localEndpoint: false, result: REMOTE_FAILURE });
       if (health.status === "revoked") {
         return;
       }
@@ -74,7 +78,7 @@ for (const reason of CRED_REVOKED_REASONS) {
     });
     const principal = await root.principalFor(root.ownerId);
     const caller = await root.internalCallerFor(root.ownerId);
-    const struck = await root.services.credentials.add({ principal, provider: "openai", key: "sk-struck-fixture-key-000000000000" });
+    const struck = await root.services.credentials.add({ principal, provider: STRUCK_PROVIDER, key: "sk-struck-fixture-key-000000000000" });
     const healthy = await root.services.credentials.add({ principal, provider: "openrouter", key: "sk-or-healthy-fixture-key-0000000000" });
     const chat = await caller.connection.create({ providerId: "openai", credentialId: struck.id, baseUrl: null, model: "gpt-5-mini", label: STRUCK_LABEL });
     await caller.connection.create({

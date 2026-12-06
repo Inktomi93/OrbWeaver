@@ -45,10 +45,10 @@ function isProbeModel(args: EndpointFetchArgs, id: string): boolean {
 }
 
 /** One read that loads nothing on the server, bounded by {@link SERVER_READ_TIMEOUT_MS} and the caller's cancel. */
-async function boundedRead(args: EndpointFetchArgs, read: Omit<FetchJsonArgs, "fetch" | "secrets" | "signal">): Promise<unknown> {
+async function boundedRead(args: EndpointFetchArgs, read: Omit<FetchJsonArgs, "fetch" | "secrets" | "signal" | "wire">): Promise<unknown> {
   const deadline = deadlineSignal(args.signal, SERVER_READ_TIMEOUT_MS, args.scheduleTimeout);
   try {
-    return (await fetchJson({ ...read, fetch: args.fetch, secrets: args.secrets, signal: deadline.signal })).json;
+    return (await fetchJson({ ...read, wire: "openai-compat", fetch: args.fetch, secrets: args.secrets, signal: deadline.signal })).json;
   } finally {
     deadline.dispose();
   }
@@ -564,6 +564,7 @@ async function probeNative(args: EndpointFetchArgs, path: string, body: unknown)
       body,
       secrets: args.secrets,
       signal: deadline.signal,
+      wire: "openai-compat",
       label: `${args.modelInfoApi ?? "endpoint"} ${path}`,
       answerAnyStatus: true,
     });

@@ -8,7 +8,7 @@
 
 import { readFile } from "node:fs/promises";
 import { createCharacterSchema } from "@orb/contracts/character";
-import { modelIdSchema } from "@orb/contracts/inference";
+import { declaredCapabilitySchema, modelIdSchema } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import {
   CORPUS_EMBED_MODEL,
@@ -104,11 +104,11 @@ async function imageSearch(search: ImageSearchCase): Promise<ImageSearchWire & {
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: RERANK_MODEL,
     allowBackground: true,
-    declared: {
+    declared: declaredCapabilitySchema.parse({
       kind: "rerank",
       rerank: { maxInputTokens: 8192, input: ["text"], instructionAware: false },
       features: { detectServer: false, rerankPath: "/rerank" },
-    },
+    }),
   });
   await root.services.connection.setBinding({ principal, task: "rerank", connectionId: reranker.id });
   await root.services.connection.update({
