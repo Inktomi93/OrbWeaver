@@ -18,7 +18,8 @@ export function createRecordUsage(input: EmbeddingAccountingAssemblyContext): Be
     applyStatsDelta: (batch, _db, delta) => input.applyStatsDelta(batchHandle(batch), input.db, delta),
   };
   return (invocation) => {
-    // Drawn with the first write; an invocation that never writes a row has nothing to settle.
+    // Drawn with the first write, or at `finish` when no row was ever written: settlement always runs, so its failure
+    // surfaces with the provider's cause whether or not a paid batch landed first.
     let invocationId: EmbeddingInvocationId | null = null;
     let outcome: EmbeddingInvocationOutcome | null = null;
     // Settles once the newest reserved slot, and so every earlier one, has written or been released.
@@ -85,9 +86,8 @@ export function createRecordUsage(input: EmbeddingAccountingAssemblyContext): Be
       finish: async (success): Promise<void> => {
         outcome = success ? "completed" : "failed";
         await Promise.all(appends);
-        if (invocationId !== null) {
-          await settleEmbeddingInvocation(ctx, invocation, invocationId, outcome);
-        }
+        invocationId ??= ctx.newInvocationId();
+        await settleEmbeddingInvocation(ctx, invocation, invocationId, outcome);
         raiseFirstFailure();
       },
     };

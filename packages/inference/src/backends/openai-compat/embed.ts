@@ -9,7 +9,8 @@
 //     `maxBatchInputs` caps the item count below the wire's.
 //   • `dimensions` rides only for a model that honours it (`mrl`, decided in `packages/inference/src/resolve/embed.ts`);
 //     `fitToDim` cuts a longer MRL vector and refuses every other width mismatch. No error text decides a retry.
-//   • `input_type` rides for a model whose capability says it takes one (`takesInputType`), as `query` or `document`.
+//   • `input_type` rides for a model whose capability says it takes one (`takesInputType`), spelled with that model's
+//     own words for query and document (`inputTypes`, else `query` and `document`).
 //   • the ChatML scaffold when the capability says `promptScaffold: "chatml"` (Qwen3-VL-Embedding); the
 //     query/document instructions when `instructionAware`.
 // Empty inputs filter to `null` (the `EmbedResult` contract); vectors land L2-normalized (the same primitive
@@ -41,6 +42,8 @@ import { EMBED_API, embeddingModelFor } from "./model.ts";
 const INPUT_TYPE_KEY = "input_type";
 // An embed that names no side is a document, as the native Google embed reads it.
 const DOCUMENT_INPUT = "document" satisfies NonNullable<EmbedRequest["inputType"]>;
+// The words of a model whose row states none.
+const DEFAULT_INPUT_TYPES = { query: "query", document: "document" } satisfies NonNullable<EmbeddingCapability["inputTypes"]>;
 const PROMPT_SCAFFOLD_RESERVE_TOKENS = 64;
 const DEFAULT_CHUNK_ITEMS = 128;
 const MS_PER_SEC = 1000;
@@ -224,7 +227,9 @@ export async function runOpenAiCompatEmbed(req: EmbedRequest, deps: EmbedDeps): 
     foldSameRole: false,
     replyImages: false,
     warnings: [],
-    ...(capability.takesInputType === true ? { extraBody: { [INPUT_TYPE_KEY]: req.inputType ?? DOCUMENT_INPUT } } : {}),
+    ...(capability.takesInputType === true
+      ? { extraBody: { [INPUT_TYPE_KEY]: (capability.inputTypes ?? DEFAULT_INPUT_TYPES)[req.inputType ?? DOCUMENT_INPUT] } }
+      : {}),
   };
   const model = embeddingModelFor(call);
   const maxPerCall = (await Promise.resolve(model.maxEmbeddingsPerCall)) ?? DEFAULT_CHUNK_ITEMS;

@@ -4,9 +4,11 @@
 
 import type { AgentSdkModel, ModelCatalogEntry, ModelKind, ProviderDef, UserConnection } from "@orb/contracts/inference";
 import { OPENROUTER_PROVIDER_ID, providerWire } from "@orb/contracts/inference";
+import { errorMessage } from "@orb/kit/error-message";
 import type { ModelId } from "@orb/kit/ids";
 import { findModel } from "#identity";
 import { fetchAnthropicModels } from "../backends/anthropic-messages/index.ts";
+import { abortableWait } from "../backends/http/abort-wait.ts";
 import { NO_PROVIDER_SECRETS, resolvedScrubSet } from "../backends/http/sanitize.ts";
 import type { ProxyReadiness } from "../backends/openai-compat/tokenize-copy.ts";
 import { proxySilentLine } from "../backends/openai-compat/tokenize-copy.ts";
@@ -15,7 +17,7 @@ import { detectServer, fetchProxyLane, ProxyModelNotLoaded, proxyModelReady, pro
 import { fetchEndpointModels, probeListedModel } from "../catalog/endpoint.ts";
 import { fetchGoogleModels } from "../catalog/google.ts";
 import { joinedWarms } from "../catalog/joined-warm.ts";
-import { fetchOpenRouterCatalog } from "../catalog/openrouter.ts";
+import { fetchOpenRouterCatalog, fetchOpenRouterUpstreams } from "../catalog/openrouter.ts";
 import type { CatalogListingDeps, DetectArgs, EndpointFetchArgs, Mirror } from "../contract/catalog.ts";
 import { ProviderError } from "../contract/errors.ts";
 import type { ProviderRegistry } from "../contract/registry.ts";
@@ -130,8 +132,40 @@ export function createCatalogWarms(deps: InferenceDeps, registry: ProviderRegist
         NO_PROVIDER_SECRETS,
       ),
     );
-  const warmOpenRouter = async (signal: AbortSignal): Promise<void> => {
-    await warmOpenRouterCatalog(signal);
+  // One upstream read per catalog row, kept after a failure too: a model whose list will not answer is not asked again
+  // on every turn. A refreshed catalog has new rows, so it reads each model's upstreams afresh.
+  const upstreamReads = new WeakMap<ModelCatalogEntry, Promise<void>>();
+  const readUpstreams = (model: ModelId): Promise<void> => {
+    const row = openRouterCatalog.get()?.find((entry) => entry.id === model);
+    if (row === undefined || row.upstreams !== undefined) {
+      return Promise.resolve();
+    }
+    const pending = upstreamReads.get(row);
+    if (pending !== undefined) {
+      return pending;
+    }
+    const warn = (message: string): void => mirrorDeps.warn({ providerId: OPENROUTER_PROVIDER_ID }, message);
+    // The read is shared by every caller of this row, so it runs under its own deadline, never one caller's abort.
+    const args = { fetch: fetchImpl, baseUrl: openRouterBaseUrl(), signal: sharedWarmSignal(), warn, scheduleTimeout: deps.scheduleTimeout };
+    const run = fetchOpenRouterUpstreams(args, model).then(
+      async (upstreams) => {
+        if (upstreams.endpoints.length === 0) {
+          warn(`${model}: the per-upstream list names no upstream, so its model-level facts stand`);
+        }
+        await openRouterCatalog.amend((rows) => rows.map((candidate) => (candidate === row ? { ...row, upstreams } : candidate)));
+      },
+      (error: unknown) => {
+        warn(`${model}: the per-upstream list did not answer, so its model-level facts stand: ${errorMessage(error)}`);
+      },
+    );
+    upstreamReads.set(row, run);
+    return run;
+  };
+  const warmOpenRouter: ResolverContext["warmOpenRouter"] = async (signal, upstreamsOf) => {
+    const warm = await warmOpenRouterCatalog(signal);
+    if (warm.ok && upstreamsOf !== undefined) {
+      await abortableWait(readUpstreams(upstreamsOf), signal, OPENROUTER_WARM_CANCELLED);
+    }
   };
   // One late probe per listed row: a burst of turns on a newly bound model shares one. Keyed by the row object, so a
   // refreshed list (new rows) never joins, or is overwritten by, a probe that started on the list it replaced.

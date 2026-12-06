@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-06
 priority: P3
 challenge: A
 scores: 2,2,2,1,2
 area: inference
+plan: model-facts
 ---
 
 # Reap superseded agent-sdk session lineages

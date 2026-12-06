@@ -226,6 +226,7 @@ export const BUILTIN_PROVIDER_ROWS = [
       // not available or misspelled" and the plan cooldown 403 "[LiteRouter] Rate limit exceeded for your tier (7
       // seconds between messages)…". A bad key answers 401 (LiteRouter's Errors page).
       forbiddenIsNotCredentialVerdict: true,
+      errorSpellings: ["literouter-memory-notice"],
     },
     catalog: "url",
     metered: true,

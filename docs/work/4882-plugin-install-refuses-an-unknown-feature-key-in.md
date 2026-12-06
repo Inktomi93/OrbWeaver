@@ -6,6 +6,7 @@ priority: P3
 challenge: C
 scores: 1,1,1,1,1
 area: plugins
+plan: model-facts
 ---
 
 # Plugin install refuses an unknown feature key in a manifest

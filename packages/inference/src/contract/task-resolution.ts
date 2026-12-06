@@ -9,7 +9,7 @@ import type {
   Task,
   UserConnection,
 } from "@orb/contracts/inference";
-import type { UserCredentialId, UserId } from "@orb/kit/ids";
+import type { ModelId, UserCredentialId, UserId } from "@orb/kit/ids";
 import type { Mirror } from "./catalog.ts";
 import type { ProviderRegistry } from "./registry.ts";
 
@@ -46,8 +46,9 @@ export interface ResolverContext {
   /** The daemon catalog one owner's key lists (D372); `undefined` for a row with no key, or one whose sign-in the
    *  agent-sdk wire refuses, which no spawn can list under. */
   readonly agentSdkCatalog: (tenant: AgentSdkCatalogTenant) => Mirror<AgentSdkModel[]> | undefined;
-  /** Joins the catalog read running now; the caller's abort stops its wait, and the last waiter's abort ends the read. */
-  readonly warmOpenRouter: (signal: AbortSignal) => Promise<void>;
+  /** Joins the catalog read running now; the caller's abort stops its wait, and the last waiter's abort ends the read.
+   *  `upstreamsOf` also reads that model's per-upstream list once per catalog row. */
+  readonly warmOpenRouter: (signal: AbortSignal, upstreamsOf?: ModelId) => Promise<void>;
   /** Fetch a row's model list. `modelProbes` also runs the connection's own model's per-model probes, which can load or wake it. */
   readonly warmEndpoint: (
     connection: UserConnection,
