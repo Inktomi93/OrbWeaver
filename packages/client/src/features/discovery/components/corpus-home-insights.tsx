@@ -20,7 +20,7 @@ import { useState } from "react";
 import { QueryBoundary } from "#components";
 import type { Trpc } from "#data";
 import { QueryErrorState, SkeletonRows, useSuspenseQuery, useTRPC } from "#data";
-import { ESTIMATED_ROW_PX, markEstimate } from "#lib";
+import { ESTIMATE_MARK, ESTIMATED_ROW_PX, markEstimate } from "#lib";
 import { selectCorpusArtifact, selectCorpusCharacter } from "#state";
 import { formatCount } from "../lib/corpus-analysis-state.ts";
 import { chartLabelWithDenominator, toBarItems, topRanked } from "../lib/corpus-charts.ts";
@@ -200,7 +200,7 @@ function ModelEconomicsRead(): ReactElement | null {
           {economicsSummary(routes)}
         </Text>
         <Text cap="prose" voice="gloss">
-          How often each model answered for each genre of character. A ~ marks an estimate.
+          How often each model answered for each genre of character. A {ESTIMATE_MARK} marks an estimate.
         </Text>
         <BarList
           // `quiet`, not the default accent: this is reference data at the foot of a surface whose accent

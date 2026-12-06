@@ -29,6 +29,12 @@ export const ANALYTICS_COST_PER_DAY_NAME = "Cost per day";
 export const ANALYTICS_COST_LABEL_LEAD = "Cost";
 export const ANALYTICS_TOKENS_PER_DAY_NAME = "Output tokens per day";
 
+/** The daily charts' text-equivalent columns: the day, then what each chart counts on it. */
+export const ANALYTICS_DAY_COLUMN = "Day";
+export const ANALYTICS_REPLIES_COLUMN = "Replies";
+export const ANALYTICS_TOKENS_COLUMN = "Tokens";
+export const ANALYTICS_COST_COLUMN = "Cost";
+
 /** A leaderboard sort segment, named for the order it picks. */
 export function analyticsSortName(sort: string): string {
   return `Sort by ${sort}`;

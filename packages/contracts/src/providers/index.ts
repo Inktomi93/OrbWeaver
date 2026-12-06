@@ -91,12 +91,6 @@ export const accountCreditsSchema = z.strictObject({
 });
 export type AccountCredits = z.infer<typeof accountCreditsSchema>;
 
-/** The settled upstream cost of ONE generation. */
-export const generationCostSchema = z.strictObject({
-  totalCost: z.number(),
-});
-export type GenerationCost = z.infer<typeof generationCostSchema>;
-
 // Scrubbing credentials can remove part of the URL. A failure before the send has no URL.
 const inspectionDisplayText = z.string();
 

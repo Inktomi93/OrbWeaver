@@ -9,7 +9,6 @@ import type {
   ModelCheck,
   PromptCacheSettings,
   ProviderDef,
-  ProviderGenerationId,
   ProviderId,
   ResolveTaskParams as ResolveAuthority,
   ResolveChatCapabilityParams,
@@ -146,12 +145,6 @@ export interface RefreshCatalogParams {
 export interface ConnectionDiagnosticParams extends ActorParams {
   readonly connectionId: UserConnectionId;
   readonly signal: AbortSignal;
-}
-
-export interface GenerationCostParams extends ConnectionDiagnosticParams {
-  /** OpenRouter's UPSTREAM generation handle (THEIR id namespace, opaque to us) — deliberately NOT a
-   *  branded orbweaver id. */
-  readonly generationId: ProviderGenerationId;
 }
 
 export interface ProvidersAvailableParams extends ActorParams {}

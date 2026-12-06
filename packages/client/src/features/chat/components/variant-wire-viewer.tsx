@@ -7,9 +7,8 @@
 // (`chats-section.tsx` → `AssemblyPreviewPanel`) is the chat's host-only diagnostic home, but its plane is
 // CHAT-level and PROSPECTIVE, and `CommittedChatContext` carries no message/variant selection — it structurally
 // cannot scope a per-VARIANT read. The per-variant diagnostic home that DOES exist is the message metadata
-// row (`MessageMetadataRow`: the shown swipe's model/tokens/gen-window/cost), whose `MessageCostReadout` is
-// exactly this pattern — a quiet click-to-reveal trigger whose query fires only on the click. This is an arm
-// of that row, not a new surface.
+// row (`MessageMetadataRow`: the shown swipe's model/tokens/gen-window/cost): a quiet click-to-reveal trigger
+// whose query fires only on the click is an arm of that row, not a new surface.
 //
 // HOST-ONLY, TWO BELTS. The server verb is `requireHost` (matrix `getVariantWire: "host"`) because a stored
 // assembled prompt carries the roster's cards at FULL fidelity (the D22 `memberCardVisibility` bypass), the

@@ -1,4 +1,4 @@
-// The DIAGNOSTIC front door: probe · accountCredits · generationCost · inspect · verifyAuth · listModels,
+// The DIAGNOSTIC front door: probe · accountCredits · inspect · verifyAuth · listModels,
 // each dispatched on the connection's wire and fail-closed through the shared `requireBackend` +
 // `requireMethod`. Deliberately NOT inside the `provider.*` span: a probe or a list read is not inference,
 // and folding it into `providerDurationMs` would make "time spent generating" mean something else.
@@ -25,7 +25,6 @@ export function createProviderDiagnostics(registry: BackendRegistry): ProviderDi
   return {
     probe: bind(registry, "probe", (b) => b.probe),
     accountCredits: bind(registry, "accountCredits", (b) => b.accountCredits),
-    generationCost: bind(registry, "generationCost", (b) => b.generationCost),
     inspect: bind(registry, "inspect", (b) => b.inspect),
     verifyAuth: bind(registry, "verifyAuth", (b) => b.verifyAuth),
     listModels: bind(registry, "listModels", (b) => b.listModels),

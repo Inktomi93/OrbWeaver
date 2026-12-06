@@ -11,9 +11,8 @@ import type { ReactElement } from "react";
 import { Fragment } from "react";
 import { cacheTokensLabel, markEstimate, timeLib } from "#lib";
 import { durationLabel, genDurationLabel } from "../lib/gen-duration.ts";
-import { canRevealGenerationCost, costLabel, messageNumberLabel, modalitySplitLabel, readerStoppedReply } from "../lib/message-readout.ts";
+import { costLabel, messageNumberLabel, modalitySplitLabel, readerStoppedReply } from "../lib/message-readout.ts";
 import { MESSAGE_STOPPED_MARK, messageRateLimitLabel } from "../lib/transcript-copy.ts";
-import { MessageCostReadout } from "./message-cost-readout.tsx";
 
 export type MessageMetadataVisibility = Pick<
   AppearanceSettings,
@@ -112,13 +111,6 @@ function costData(message: MessageView): readonly ReactElement[] {
   const recorded = costLabel(message);
   if (recorded !== null) {
     items.push(<Fragment key="recorded-cost">{metadatum("message-metadata-recorded-cost", recorded)}</Fragment>);
-  }
-  if (canRevealGenerationCost(message)) {
-    items.push(
-      <Fragment key="gen-cost">
-        <MessageCostReadout message={message} />
-      </Fragment>,
-    );
   }
   return items;
 }

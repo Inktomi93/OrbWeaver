@@ -34,7 +34,7 @@ import type {
   TokenizeResult,
   Wire,
 } from "@orb/contracts/inference";
-import type { AccountCredits, EndpointInspection, GenerationCost, VerifyAuthResult } from "@orb/contracts/providers";
+import type { AccountCredits, EndpointInspection, VerifyAuthResult } from "@orb/contracts/providers";
 import type { SettingsKvPort } from "@orb/contracts/settings";
 import type { EmitUserEvent } from "@orb/contracts/user-bus";
 import type { Db } from "@orb/db";
@@ -55,7 +55,6 @@ import type {
   CreateConnectionParams,
   DraftCatalogModelsParams,
   DropPluginProvidersParams,
-  GenerationCostParams,
   GetConnectionParams,
   ListAdminProvidersParams,
   ListBindingsParams,
@@ -176,7 +175,6 @@ export interface ConnectionService {
   // ── diagnostics (every one against ONE of the caller's rows)
   readonly probe: (params: ConnectionDiagnosticParams) => Promise<CredentialHealth>;
   readonly accountCredits: (params: ConnectionDiagnosticParams) => Promise<AccountCredits>;
-  readonly generationCost: (params: GenerationCostParams) => Promise<GenerationCost>;
   readonly verifyAuth: (params: ConnectionDiagnosticParams) => Promise<VerifyAuthResult>;
   readonly inspectEndpoint: (params: ConnectionDiagnosticParams) => Promise<EndpointInspection>;
 

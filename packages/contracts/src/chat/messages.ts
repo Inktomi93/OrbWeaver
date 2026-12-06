@@ -721,9 +721,8 @@ export interface MessageView {
   genFinishedAt: number | null;
   /** Any sibling variant records a generation-window bound; selected-swipe timing remains separate. */
   hasGeneratedVariant: boolean;
-  /** The upstream generation handle (OpenRouter's `gen-…`) this shown swipe billed under — the key a quiet
-   *  per-message cost readout settles with via `connection.generationCost`, resolved against
-   *  `connectionId`. Null where the transport reports none (agent-sdk / endpoint rows / user/system rows). */
+  /** The provider's response id this shown swipe billed under (OpenRouter's `gen-…`, Anthropic's `msg_…`). Null
+   *  where the transport reports none (agent-sdk / endpoint rows / user/system rows). */
   generationId: ProviderGenerationId | null;
   /** WHETHER this swipe ever carried a connection id. `recorded` + null means the referenced connection was
    *  deleted; `unrecorded` + null means no connection was recorded for this variant. */

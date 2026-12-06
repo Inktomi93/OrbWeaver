@@ -89,9 +89,7 @@ interface ConnectionAccount {
   readonly credits: Awaited<ReturnType<Caller["connection"]["accountCredits"]>>;
   readonly turn: Awaited<ReturnType<ServerTestHarness["services"]["chat"]["send"]>>;
   readonly canon: Awaited<ReturnType<typeof captureTurnRows>>;
-  readonly cost: Awaited<ReturnType<Caller["connection"]["generationCost"]>>;
   readonly malformedCredits: Error | undefined;
-  readonly malformedCost: Error | undefined;
   readonly beforeMalformed: ConnectionEffects;
   readonly afterMalformed: ConnectionEffects;
 }
@@ -317,15 +315,11 @@ async function accountReads(root: ServerTestHarness, caller: Caller, wire: Wire)
     throw new Error("native hosted turn returned no actual upstream cost handle");
   }
   const canon = await captureTurnRows(root.db, turn);
-  wire.cost(assistant.generationId);
-  const cost = await caller.connection.generationCost({ connectionId: row.id, generationId: assistant.generationId });
   const beforeMalformed = await effects(root);
   wire.credits('{"data":{"total_credits":"malformed","total_usage":4}}');
   const malformedCredits = await refused(caller.connection.accountCredits({ connectionId: row.id }));
-  wire.cost(assistant.generationId, '{"data":{"total_cost":"malformed"}}');
-  const malformedCost = await refused(caller.connection.generationCost({ connectionId: row.id, generationId: assistant.generationId }));
   const afterMalformed = await effects(root);
-  return { hosted, catalog, refresh, nullRefresh, credits, turn, canon, cost, malformedCredits, malformedCost, beforeMalformed, afterMalformed };
+  return { hosted, catalog, refresh, nullRefresh, credits, turn, canon, malformedCredits, beforeMalformed, afterMalformed };
 }
 
 async function refusalReads(root: ServerTestHarness, parties: ConnectionParties, wire: Wire): Promise<ConnectionRefusals> {

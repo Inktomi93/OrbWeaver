@@ -21,8 +21,8 @@ import {
 } from "@orb/testkit/node/composed";
 import { anthropicTextReply } from "@orb/testkit/node/helpers";
 import type { Page, PlaywrightTestArgs } from "@playwright/test";
-import { ESTIMATED_COST_WORD, modalityTokensLabel, UNPRICED_COST_LEAD, UNPRICED_COST_WORDS } from "#client/features/chat/lib/message-readout-names.ts";
-import { ESTIMATE_MARK } from "#client/lib/estimate-mark.ts";
+import { modalityTokensLabel, UNPRICED_COST_LEAD, UNPRICED_COST_WORDS } from "#client/features/chat/lib/message-readout-names.ts";
+import { ESTIMATE_MARK, ESTIMATE_WORD } from "#client/lib/estimate-mark.ts";
 import { imageRoom, nativeText } from "../../../../server/domain/chat/engine/inline-image-physical.ts";
 import type { RoomTranscriptStory } from "./_message-reasoning-and-move-stories.tsx";
 
@@ -114,7 +114,7 @@ test("a priced reply states its cost as estimated where the cost readout is on, 
   await mountRoom(page, h, mount, { showGenerationCost: true });
   const row = page.locator(`[data-message-id="${reply.id}"]`);
   await expect(row.locator(COST_SLOT)).toContainText(`${ESTIMATE_MARK}$`);
-  await expect(row.locator(COST_SLOT)).toContainText(ESTIMATED_COST_WORD);
+  await expect(row.locator(COST_SLOT)).toContainText(ESTIMATE_WORD);
 
   await mountRoom(page, h, mount, { showGenerationCost: false });
   await expect(page.locator(`[data-message-id="${reply.id}"]`)).toBeVisible();

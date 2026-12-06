@@ -77,6 +77,9 @@ export const OWNER_CSS_RENAMES: readonly OwnerCssRename[] = [
   { kind: "slot", name: "list-pane-back", to: null },
   { kind: "slot", name: "character-editor-sections", to: null },
   { kind: "slot", name: "sandbox-frame-skeleton", to: null },
+  // The paid settled-cost reveal is gone: the recorded cost is the one cost a message row shows.
+  { kind: "slot", name: "message-metadata-cost", to: null },
+  { kind: "slot", name: "message-metadata-cost-trigger", to: null },
   { kind: "token", name: "--breakpoint-shell-short", to: null },
   { kind: "token", name: "--stroke-width-icon-hairline", to: null },
   { kind: "token", name: "--height-picker-art-square", to: null },

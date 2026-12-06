@@ -309,12 +309,6 @@ const READ_SHAPE_KEPT_READS: readonly KeptRead[] = [
     "the strip stays one instance across its read and reserves its row while pending; the QueryBoundary beside it owns the failure (chat-list-character-filter.tsx `ChatListFacesStrip` ruling)",
   ),
   read(
-    ["features/chat/components/message-cost-readout.tsx", "MessageCostReadout"],
-    "ladder",
-    1,
-    "the cost is a paid call a click reveals, and its label states in flight and failure inline (message-cost-readout.tsx header)",
-  ),
-  read(
     ["features/discovery/surfaces/corpus-home-surface.tsx", "CorpusHomeBody"],
     "ladder",
     1,

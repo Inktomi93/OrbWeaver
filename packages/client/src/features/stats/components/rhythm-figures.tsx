@@ -7,8 +7,8 @@ import { Row, Section, Stack } from "@orb/ui/layout";
 import { StatFigure } from "@orb/ui/stat-figure";
 import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
-import { markEstimate, timeLib } from "#lib";
-import { ANALYTICS_BUSIEST_DAY_LEAD } from "../lib/analytics-copy.ts";
+import { timeLib } from "#lib";
+import { ANALYTICS_BUSIEST_DAY_LEAD, approxDateLabel } from "../lib/analytics-copy.ts";
 import { ANALYTICS_RHYTHM_HEADING } from "../lib/analytics-names.ts";
 import { formatCompact } from "../lib/analytics-view-model.ts";
 import type { Rhythm } from "../lib/local-calendar-folds.ts";
@@ -30,7 +30,7 @@ export function RhythmFigures({ rhythm }: { readonly rhythm: Rhythm }): ReactEle
         <Text voice="gloss">
           {busiest === null
             ? "A day counts as active once you exchange a turn or open a chat in it."
-            : `${ANALYTICS_BUSIEST_DAY_LEAD} ${markEstimate(timeLib.formatDate(busiest.start), busiest.approx)}: activity counts turns exchanged plus chats opened.`}
+            : `${ANALYTICS_BUSIEST_DAY_LEAD} ${approxDateLabel(timeLib.formatDate(busiest.start), busiest.approx)}: activity counts turns exchanged plus chats opened.`}
         </Text>
       </Stack>
     </Section>

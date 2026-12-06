@@ -12,7 +12,6 @@
 // A `?? 0` on the way into one of these is the exact defect the seam exists to stop.
 
 import type { TokenProvenance } from "@orb/contracts/chat";
-import { combineTokenProvenance } from "@orb/contracts/chat";
 import type { EmbeddingCallTask, EmbeddingInvocationOutcome } from "@orb/contracts/embeddings";
 import type { TokenDetails } from "@orb/contracts/inference";
 import type { CharacterRowIdentity, EmbeddingCallRow } from "@orb/contracts/stats";
@@ -25,7 +24,8 @@ import type { BarListItem } from "@orb/ui/bar-list";
 import type { HeatmapMatrix } from "@orb/ui/heatmap";
 import type { HistogramBucket } from "@orb/ui/histogram";
 import { qualifiedTitleName } from "@orb/ui/list-row";
-import { characterRowQualifier, markEstimate, PROVIDER_WIRE_LABELS } from "#lib";
+import { characterRowQualifier, ESTIMATE_MARK, estimateLabel, markEstimate, PROVIDER_WIRE_LABELS } from "#lib";
+import { approxDateLabel } from "./analytics-copy.ts";
 import { ANALYTICS_COST_LABEL_LEAD } from "./analytics-names.ts";
 
 /** Sun..Sat, index 0 = Sunday — matches the server's `dayOfWeek` / heatmap row ordering.
@@ -62,8 +62,7 @@ const HOURS_PER_DAY = 24;
 const YEAR_KEY_LENGTH = 4;
 
 /** Shared legend for absent accounting and estimates; missing totals are not measured zeros. */
-export const UNRECORDED_NOTE =
-  "A dash means unavailable or not applicable. ~ marks estimates. Token totals omit missing usage. Mixing available subscription-notional and API prices makes the cost subtotal unavailable.";
+export const UNRECORDED_NOTE = `A dash means unavailable or not applicable. ${ESTIMATE_MARK} marks estimates. Token totals omit missing usage. Mixing available subscription-notional and API prices makes the cost subtotal unavailable.`;
 
 /** Imported transcript activity can be rebuilt; missing provider telemetry cannot. */
 export const IMPORTED_ACTIVITY_NOTE =
@@ -106,7 +105,7 @@ export function formatCostLabel(value: number | null, estimatedUsd: number | nul
   }
   return estimated >= value
     ? `${ANALYTICS_COST_LABEL_LEAD} · ${ACCOUNTING_ORIGINS.estimated}`
-    : `${ANALYTICS_COST_LABEL_LEAD} · includes ${markEstimate(formatUsd(estimated), true)} ${ACCOUNTING_ORIGINS.estimated.toLowerCase()}`;
+    : `${ANALYTICS_COST_LABEL_LEAD} · includes ${estimateLabel(formatUsd(estimated), true)}`;
 }
 
 /** A human duration: `340ms` · `1.2s` · `3m 20s` · `2h 5m`. Rounding at a unit boundary CARRIES into the
@@ -215,11 +214,6 @@ export function formatThroughput(rate: number | null, provenance: TokenProvenanc
   return markEstimate(`${rate.toFixed(1)} t/s`, provenance === "estimated");
 }
 
-/** Dominant origin for a series whose chart uses one shared value formatter. */
-export function seriesTokenProvenance(points: readonly DayTokenCounts[], side: TokenSide): TokenProvenance {
-  return points.reduce<TokenProvenance>((combined, point) => combineTokenProvenance(combined, SIDE_COUNT[side](point).provenance), "unrecorded");
-}
-
 interface MomentumBarRow extends Readonly<CharacterRowIdentity> {
   readonly characterId: CharacterId;
   readonly name: string;
@@ -271,17 +265,22 @@ function markedDayLabel(
   prevDay: string | undefined,
   format: DayLabelFormat,
 ): string {
-  return markEstimate(formatDayLabel(point, prevDay, format), point.approx);
+  return approxDateLabel(formatDayLabel(point, prevDay, format), point.approx);
 }
 
-/** Daily points → an assistant-turn histogram in date order. */
-export function dailyTurnBuckets(
-  points: readonly { readonly day: string; readonly start: number; readonly assistantTurns: number; readonly approx: boolean }[],
-  format: DayLabelFormat,
-): HistogramBucket[] {
-  return points.map((point, index) => ({
-    label: markedDayLabel(point, points[index - 1]?.day, format),
-    count: point.assistantTurns,
+/** One day of the shared daily axis: what its label needs. */
+interface CalendarPoint {
+  readonly day: string;
+  readonly start: number;
+  readonly approx: boolean;
+}
+
+/** The calendar → an assistant-turn histogram over the shared day axis. A day without replies is a gap, so the text
+ *  equivalent lists the days that had some. */
+export function dailyTurnBuckets(calendar: readonly (CalendarPoint & { readonly assistantTurns: number })[], format: DayLabelFormat): HistogramBucket[] {
+  return calendar.map((point, index) => ({
+    label: markedDayLabel(point, calendar[index - 1]?.day, format),
+    count: point.assistantTurns === 0 ? null : point.assistantTurns,
   }));
 }
 
@@ -301,39 +300,35 @@ const SIDE_COUNT: Readonly<Record<TokenSide, (point: DayTokenCounts) => { readon
   out: (point) => ({ tokens: point.tokensOut, provenance: point.tokensOutProvenance }),
 };
 
-/** Daily points with recorded usage on one side → a token histogram in date order. Unrecorded days are omitted: a
- *  zero-height bar would turn missing accounting into a measured zero. */
-export function dailyTokenBuckets(
-  points: readonly (DayTokenCounts & { readonly day: string; readonly start: number; readonly approx: boolean })[],
-  side: TokenSide,
-  format: DayLabelFormat,
-): HistogramBucket[] {
-  const recorded = points.flatMap((point) => {
+/** The calendar → one side's token histogram over the shared day axis. A day whose tokens went unrecorded is a gap,
+ *  never a zero bar, and only a day whose own count was estimated reads as an estimate (D167). */
+export function dailyTokenBuckets(calendar: readonly (CalendarPoint & DayTokenCounts)[], side: TokenSide, format: DayLabelFormat): HistogramBucket[] {
+  return calendar.map((point, index) => {
     const { tokens, provenance } = SIDE_COUNT[side](point);
-    return tokens === null || provenance === "unrecorded" ? [] : [{ point, tokens }];
+    const label = markedDayLabel(point, calendar[index - 1]?.day, format);
+    return tokens === null || provenance === "unrecorded"
+      ? { label, count: null }
+      : { label, count: tokens, valueLabel: estimateLabel(formatCompact(tokens), provenance === "estimated") };
   });
-  return recorded.map(({ point, tokens }, index) => ({
-    label: markedDayLabel(point, recorded[index - 1]?.point.day, format),
-    count: tokens,
-  }));
 }
 
-/** Daily points with a recorded cost → a cost histogram in date order. A day with no recorded cost is omitted, like an
- *  unrecorded token day. */
+/** The calendar → a cost histogram over the shared day axis. A day with no recorded cost is a gap, and only a day whose
+ *  own cost holds an estimated share reads as an estimate (D167). */
 export function dailyCostBuckets(
-  points: readonly { readonly day: string; readonly start: number; readonly approx: boolean; readonly costUsd: number | null }[],
+  calendar: readonly (CalendarPoint & { readonly costUsd: number | null; readonly estimatedCostUsd: number | null })[],
   format: DayLabelFormat,
 ): HistogramBucket[] {
-  const recorded = points.flatMap((point) => (point.costUsd === null ? [] : [{ point, costUsd: point.costUsd }]));
-  return recorded.map(({ point, costUsd }, index) => ({
-    label: markedDayLabel(point, recorded[index - 1]?.point.day, format),
-    count: costUsd,
-  }));
+  return calendar.map((point, index) => {
+    const label = markedDayLabel(point, calendar[index - 1]?.day, format);
+    return point.costUsd === null
+      ? { label, count: null }
+      : { label, count: point.costUsd, valueLabel: estimateLabel(formatUsd(point.costUsd), (point.estimatedCostUsd ?? 0) > 0) };
+  });
 }
 
-/** Whether any day's cost in the series was estimated, so the cost chart marks its figures like every cost readout. */
-export function seriesCostEstimated(points: readonly { readonly estimatedCostUsd: number | null }[]): boolean {
-  return points.some((point) => (point.estimatedCostUsd ?? 0) > 0);
+/** Whether a chart's buckets recorded anything at all, so an all-gap chart gives way to its empty line. */
+export function recordsAnyBucket(buckets: readonly HistogramBucket[]): boolean {
+  return buckets.some((bucket) => bucket.count !== null);
 }
 
 /** Per-model rows → ranked generation-count bars. The axis paints the readable name, which drops the vendor

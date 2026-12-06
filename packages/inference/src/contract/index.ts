@@ -59,7 +59,7 @@ export {
   toolResultRow,
   toolResultText,
 } from "./chat.ts";
-export type { DiagnosticRequestCommon, GenerationCostRequest, ListModelsRequest, ModelsDial } from "./diagnostics.ts";
+export type { DiagnosticRequestCommon, ListModelsRequest, ModelsDial } from "./diagnostics.ts";
 export type { ProviderErrorKind, ProviderScrubSet, VectorWidthMismatch } from "./errors.ts";
 export { ProviderError, SCHEMA_REJECTED_DETAIL } from "./errors.ts";
 export type { ChatEvent, ChatRunnerEvent, RateLimitSnapshot, RefusalEvent } from "./events.ts";

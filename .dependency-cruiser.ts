@@ -1478,6 +1478,11 @@ const PACKAGE_TEST_REACHES = {
   "tests/client/features/stats/lib/analytics-view-model.dom.test.ts": {
     "packages/client/src/features/stats/lib/analytics-view-model.ts": "momentumBarItems: the feature-private bar labelling the Insights overview reads",
   },
+  "tests/client/features/stats/lib/daily-chart-calendar.dom.test.ts": {
+    "packages/client/src/features/stats/lib/local-calendar-folds.ts": "localTimeline: the feature-private calendar fold the Time tab's daily charts draw over",
+    "packages/client/src/features/stats/lib/analytics-view-model.ts":
+      "dailyTurnBuckets, dailyTokenBuckets and dailyCostBuckets: the feature-private daily chart buckets the Time tab draws",
+  },
   "tests/client/features/chat/lib/move-neighbours.test.ts": {
     "packages/client/src/features/chat/lib/move-neighbours.ts": "moveNeighboursAt and moveReasons: the pure edge and generating gates the move arrows read",
   },

@@ -113,7 +113,9 @@ function ModelsBody(): ReactElement {
                     }
                   />
                   <Text voice="gloss">
-                    Aggregate only · {formatAccountingLabel("Input tokens", model.tokensIn, model.tokensInProvenance)} ·{" "}
+                    {/* The row's figures show output and cost only, so the input count is printed beside its origin. */}
+                    Aggregate only ·{" "}
+                    {formatAccountingLabel(`Input ${formatTokens(model.tokensIn, model.tokensInProvenance)}`, model.tokensIn, model.tokensInProvenance)} ·{" "}
                     {formatAccountingLabel("Output tokens", model.tokensOut, model.tokensOutProvenance)} ·{" "}
                     {formatCostLabel(model.costUsd, model.estimatedCostUsd)}
                   </Text>
