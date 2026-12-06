@@ -17,7 +17,7 @@ and the capability tiers in `packages/inference/src/capability/sources/`. This d
 | - | - | - |
 | Docs | <https://openrouter.ai/docs> (per-page path below) | What the vendor promises |
 | Spec | The published OpenAPI document `https://openrouter.ai/docs/openapi/openapi.yaml`, read schema by schema | The exact field list and enums |
-| Probe | An unauthenticated public `GET https://openrouter.ai/api/v1/models` | What the catalog states today |
+| Probe | The public `GET https://openrouter.ai/api/v1/models`, and live calls with an operator inference key recorded under "Probe log" | What the vendor does |
 | Package | Published sources of `@ai-sdk/openai-compatible`, the package the chat route runs on | Cross-check only |
 
 Probe outranks Docs, and Spec outranks a guide page's prose. Where they disagree, the row says so.
@@ -48,7 +48,8 @@ The API changelog (Docs \[/changelog]) is generated from Spec diffs; a field cha
 
 - Inference keys go in `Authorization: Bearer <key>`. Docs \[/api_reference/authentication]
 - Management keys serve administrative routes only and cannot call completion endpoints. Docs \[/guides/overview/auth/management-api-keys]
-- `GET /credits` requires a management key. Spec (`/credits` description), Docs \[/api/api-reference/credits/get-remaining-credits]
+- The docs say `GET /credits` requires a management key. Spec (`/credits` description), Docs \[/api/api-reference/credits/get-remaining-credits]
+- Probe outranks Docs: an inference key (`GET /key` reports `is_management_key: false`) reads `GET /credits` with `200` and `{data: {total_credits, total_usage}}`.
 - `GET /key` answers for the key that calls it: limit, remaining limit, usage by day, week and month, BYOK usage, free-model daily quota, budgets, management flag and expiry. `rate_limit` is legacy and always `-1`. Spec, Docs \[/api_reference/limits]
 - A key past its expiry answers `401` with the message `API key expired`. Docs \[/guides/overview/auth/management-api-keys]
 - BYOK: a provider key the user stores at OpenRouter. OpenRouter charges 5% of the normal OpenRouter price, and BYOK endpoints are tried before shared capacity unless `provider.order` says otherwise. Docs \[/guides/overview/auth/byok]
@@ -187,6 +188,7 @@ The `provider` object. Spec `ProviderPreferences`, Docs \[/guides/routing/provid
 
 - Model variants: `:free`, `:batch`, `:thinking` and `:extended` are catalog variants with rows of their own; `:nitro`, `:floor`, `:exacto` and `:online` are routing shortcuts. Docs \[/guides/routing/model-variants/overview]
 - A `:batch` row describes batch pricing and endpoints. The Batch API takes the base slug and resolves the `:batch` entry itself. Docs \[/guides/routing/model-variants/overview, /batch-quickstart]
+- A `:batch` id on chat completions answers `404` with `<id> cannot be used with the chat/completions endpoint (adapter ...)`. Probe
 - Service tiers: `default`, `flex` (cheaper, lower priority), `priority` (spelled `fast` too) and `ultrafast` on some OpenAI models. Each endpoint row states the tier it sells. Docs \[/guides/features/service-tiers], Spec
 
 ## Plugins
@@ -220,7 +222,10 @@ The `provider` object. Spec `ProviderPreferences`, Docs \[/guides/routing/provid
 | Rerank | `total_tokens`, `search_units` | `cost` | Spec |
 
 - Usage is always returned; `usage: {include: true}` and `stream_options.include_usage` have no effect. Spec, Docs \[/cookbook/administration/usage-accounting]
-- `cost_details.upstream_inference_cost` is set only for BYOK requests. Docs \[/cookbook/administration/usage-accounting]
+- The docs say `cost_details.upstream_inference_cost` is set only for BYOK requests. Docs \[/cookbook/administration/usage-accounting]
+- Probe outranks Docs: on non-BYOK chat and Responses calls `upstream_inference_cost` is set and equals `cost`, and the prompt and completion parts sum to it.
+- Probe: chat usage also carries `completion_tokens_details.image_tokens`, a key the Spec does not list. The chat result carries a top-level `provider` and `choices[].native_finish_reason`. `reasoning_details[].format` takes values such as `openai-responses-v1` and `unknown`.
+- Probe: `prompt_tokens` includes cached and written tokens. A Claude call with top-level `cache_control` reported `cache_write_tokens` on the first call and the same count as `cached_tokens` on the repeat, at about a tenth of the prompt cost.
 - A deferred-tools run reports totals across every upstream call in `usage.deferred_tools_details`; the native fields report only the final call. Spec
 - `GET /generation?id=` returns the stored record: `total_cost`, `cache_discount`, `upstream_inference_cost`, `native_tokens_*`, `provider_name`, `provider_responses` (fallback attempts), `service_tier`, `finish_reason` and `native_finish_reason`. Spec
 
@@ -236,6 +241,7 @@ The `provider` object. Spec `ProviderPreferences`, Docs \[/guides/routing/provid
 
 - Stateless: `store: true` or a non-null `previous_response_id` answers `400`. Send the full history each time. Docs \[/api_reference/responses/overview]
 - Samplers: `temperature`, `top_p`, `top_k`, `frequency_penalty`, `presence_penalty`, `stop`, `max_output_tokens`, `top_logprobs`. No `min_p`, `top_a`, `repetition_penalty`, `seed` or `logit_bias`. Spec
+- Probe: a request with `top_k`, `frequency_penalty` and `presence_penalty` answers `200`, and the result echoes both penalties. The result has no `top_k` field, so its effect is unconfirmed.
 - `text.format` takes `text`, `json_object` or `json_schema`; `text.verbosity` takes `low`, `medium`, `high`, `xhigh`, `max`. Spec
 - `tool_choice` adds `allowed_tools`, `apply_patch`, `shell` and `mcp` to the chat values. `max_tool_calls` caps server-tool steps at 30. Spec
 - `context_management` compaction works only for OpenAI models served by OpenAI or Azure. Docs \[/api_reference/responses/compaction]
@@ -326,6 +332,24 @@ Docs \[/api_reference/errors-and-debugging]. Spec also lists 404, 413, 422, 524 
 ## Router metadata
 
 `X-OpenRouter-Metadata: enabled` adds `openrouter_metadata`: `requested`, `strategy` (`direct`, `auto`, `free`, `latest`, `alias`, `fallback`, `pareto`, `bodybuilder`, `fusion`), `attempt`, `attempts[]`, `endpoints`, `generation_time`, `is_byok`, `region`, `summary`, `params` and `pipeline[]`. It is the documented way to learn which upstream served a request. Spec, Docs \[/guides/routing/routers/router-metadata]
+
+Probe: the header on a chat call returns `openrouter_metadata` with `strategy: "direct"`, a `region` and a `summary`. The plain top-level `provider` names the serving provider without the header.
+
+## Probe log
+
+Each line is one live call made with an operator inference key; values are the recorded answer, with ids and account data left out.
+
+```jsonl
+{"dated":"2026-12-06","base":"https://openrouter.ai/api/v1"}
+{"request":"GET /key","status":200,"is_management_key":false}
+{"request":"GET /credits","status":200,"body":"{data: {total_credits, total_usage}}"}
+{"request":"POST /chat/completions","model":"openai/gpt-oss-20b","max_tokens":32,"status":200,"finish_reason":"length","usage":{"prompt_tokens":70,"completion_tokens":32,"reasoning_tokens":29,"cost":0.00000391,"upstream_inference_cost":0.00000391}}
+{"request":"POST /chat/completions","model":"openai/gpt-oss-20b:batch","status":404,"message":"openai/gpt-oss-20b:batch cannot be used with the chat/completions endpoint (adapter DeepInfraBatchAdapter)."}
+{"request":"POST /chat/completions","header":"X-OpenRouter-Metadata: enabled","model":"deepseek/deepseek-v4.1-flash","status":200,"openrouter_metadata.strategy":"direct"}
+{"request":"POST /responses","model":"openai/gpt-oss-20b","top_k":5,"frequency_penalty":0.1,"presence_penalty":0.1,"status":200,"echoed":{"frequency_penalty":0.1,"presence_penalty":0.1}}
+{"request":"POST /chat/completions","model":"anthropic/claude-haiku-5.5","cache_control":"top-level ephemeral","call":1,"status":200,"usage":{"prompt_tokens":1553,"cached_tokens":0,"cache_write_tokens":1549,"cost":0.000197025}}
+{"request":"POST /chat/completions","model":"anthropic/claude-haiku-5.5","cache_control":"top-level ephemeral","call":2,"status":200,"usage":{"prompt_tokens":1553,"cached_tokens":1549,"cache_write_tokens":0,"cost":0.00001889}}
+```
 
 ## Endpoints not modelled
 
