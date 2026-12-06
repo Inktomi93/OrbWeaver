@@ -146,6 +146,10 @@ test("the upload route stores a recording only under the type its signature bear
     // A RIFF container of another form type, and a frame with MP3's sync byte but another layer.
     webpClaimedWav: await send("webp", WAV_MIME),
     aacClaimedMp3: await send("aac", MP3_MIME),
+    // The spellings browsers give the same recordings are stored under the type they name, and still sniffed.
+    wavAsXWav: await send("wav", "audio/x-wav"),
+    mp3AsMp3: await send("mp3", "audio/mp3"),
+    mp3ClaimedXWav: await send("mp3", "audio/x-wav"),
   }).toEqual({
     wav: stored,
     mp3: stored,
@@ -155,6 +159,9 @@ test("the upload route stores a recording only under the type its signature bear
     webpClaimedWav: refused,
     // No medium the store knows reads those bytes, so the attachment kind turns them away before the type check.
     aacClaimedMp3: { status: HTTP_STATUS.unsupportedMediaType, reason: ASSET_UPLOAD_REFUSAL_CODES.wrongMedia },
+    wavAsXWav: stored,
+    mp3AsMp3: stored,
+    mp3ClaimedXWav: refused,
   });
 });
 

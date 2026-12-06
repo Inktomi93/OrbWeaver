@@ -83,6 +83,7 @@ import type { TurnRetrievalWarningEpisode } from "../contract/memory.ts";
 import { resolveToolRecurseLimit } from "../contract/metadata.ts";
 import type {
   DeliveredCue,
+  DroppedAttachment,
   HistoryMacroNames,
   PlacedInlineImage,
   ResolvedMediaRef,
@@ -2667,7 +2668,7 @@ async function emitCapabilityDropWarnings(
   emit: (event: DurableChatBusEvent) => Promise<void>,
   chatId: ChatId,
   result: {
-    readonly droppedKinds: ReadonlySet<HistoryMediaKind>;
+    readonly droppedKinds: ReadonlySet<DroppedAttachment>;
     readonly toolsUnsupported: boolean;
     readonly guidedPlacedAsInjection: boolean;
     readonly runnerWarnings: readonly ResolvedWarning[];
@@ -2678,6 +2679,9 @@ async function emitCapabilityDropWarnings(
     if (result.droppedKinds.has(kind)) {
       await emit({ type: "warning", chatId, code: MEDIA_DROPPED_CODE[kind] });
     }
+  }
+  if (result.droppedKinds.has("oversize")) {
+    await emit({ type: "warning", chatId, code: "attachment_too_large" });
   }
   if (result.toolsUnsupported) {
     await emit({ type: "warning", chatId, code: "tools_unsupported" });

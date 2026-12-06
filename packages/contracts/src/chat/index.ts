@@ -226,6 +226,8 @@ export type {
   WireProviderMetadata,
 } from "./messages.ts";
 export {
+  ATTACHMENT_FALLBACK_ALT,
+  ATTACHMENT_NAME_MAX_CHARS,
   CHAT_MESSAGE_LIST_MAX_LIMIT,
   CONNECTION_ATTRIBUTION_PROVENANCES,
   CUE_ROLES,

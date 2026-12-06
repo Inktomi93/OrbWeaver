@@ -8,6 +8,7 @@
 
 import { PDF_MIME } from "@orb/contracts/assets";
 import type { MessageContentBlock } from "@orb/contracts/chat";
+import { ATTACHMENT_FALLBACK_ALT } from "@orb/contracts/chat";
 import type { AssetId } from "@orb/kit/ids";
 import { FileText, Icon } from "@orb/ui/icons";
 import { Row } from "@orb/ui/layout";
@@ -67,13 +68,16 @@ const VIDEO_MIME_PREFIX = "video/";
 const AUDIO_MIME_PREFIX = "audio/";
 const IMAGE_MIME_PREFIX = "image/";
 
-// An attached file the transcript names rather than shows: the model read it, and a reader sees that it was there.
-function AttachedFileLabel({ mime }: { readonly mime: string }): ReactElement {
+// An attached file the transcript names rather than shows: the model read it, and a reader sees which file it was. A
+// message sent without the file's name says what kind of file it was instead.
+function AttachedFileLabel({ mime, alt }: { readonly mime: string; readonly alt: string }): ReactElement {
+  const kind = mime === PDF_MIME ? "Attached PDF" : "Attached text file";
+  const name = alt === ATTACHMENT_FALLBACK_ALT ? kind : alt;
   return (
-    <Row gap="field" align="center" data-slot="message-media-file">
+    <Row gap="field" align="center" minWidth="shrinks" data-slot="message-media-file">
       <Icon icon={FileText} size="md" />
-      <Text as="span" voice="quiet">
-        {mime === PDF_MIME ? "Attached PDF" : "Attached text file"}
+      <Text as="span" voice="quiet" truncate={true}>
+        {name}
       </Text>
     </Row>
   );
@@ -104,7 +108,7 @@ function AssetMediaBlock({ block, assetId }: { readonly block: MediaBlock; reado
   // A gif keeps the <img> arm (browsers animate it natively; only the MODEL wire treats it as frames).
   // A recording plays through the native audio arm; a PDF or text file has no element to draw and is named instead.
   if (!(resolved.mime.startsWith(IMAGE_MIME_PREFIX) || resolved.mime.startsWith(VIDEO_MIME_PREFIX) || resolved.mime.startsWith(AUDIO_MIME_PREFIX))) {
-    return <AttachedFileLabel mime={resolved.mime} />;
+    return <AttachedFileLabel mime={resolved.mime} alt={block.alt} />;
   }
   const media = mediaKindOfMime(resolved.mime, block.media);
   // #625: the block projection is also DIMENSION-blind (`contentSpansToBlocks` parses `asset:<id>` text and

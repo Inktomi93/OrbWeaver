@@ -99,6 +99,9 @@ const listMessageVariantsSchema = z.strictObject({
 // The text cap is declared at the door so the contract says it; the commit builders enforce it on the final body,
 // which macros and regex can grow past what was sent.
 const messageTextSchema = z.string().max(MESSAGE_TEXT_MAX_CHARS);
+// The file name each attachment was picked under, by position in `attachmentAssetIds`: the transcript and the model
+// name the attachment by it. A longer name is clamped where the body is composed, so any length a picker gives is taken.
+const attachmentNamesSchema = z.array(z.string()).max(ASSET_LIST_LIMIT_MAX).optional();
 
 const sendSchema = z.strictObject({
   chatId: typeIdSchema(ID_PREFIX.chat),
@@ -106,6 +109,7 @@ const sendSchema = z.strictObject({
   // Inline images the user attached (asset ids). The send verb TRUST-BOUNDARY-checks each is the
   // actor's own asset (rejecting a foreign/gone id), then persists a `message_assets` row + a body ref per id.
   attachmentAssetIds: z.array(assetIdSchema).max(ASSET_LIST_LIMIT_MAX).optional(),
+  attachmentNames: attachmentNamesSchema,
   timeZone: reportedTimeZoneSchema,
 });
 
@@ -115,6 +119,7 @@ const commitMessageSchema = z.strictObject({
   chatId: typeIdSchema(ID_PREFIX.chat),
   content: messageTextSchema,
   attachmentAssetIds: z.array(assetIdSchema).max(ASSET_LIST_LIMIT_MAX).optional(),
+  attachmentNames: attachmentNamesSchema,
   timeZone: reportedTimeZoneSchema,
 });
 

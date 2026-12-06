@@ -10,7 +10,7 @@
 // The import route accepts already-extracted card files; a profile ZIP / dir collection is a later wave.
 
 import type { AssetUploadRefusal } from "@orb/contracts/assets";
-import { ASSET_UPLOAD_KINDS, ASSET_UPLOAD_REFUSAL_CODES, assetKindSchema } from "@orb/contracts/assets";
+import { ASSET_UPLOAD_KINDS, ASSET_UPLOAD_REFUSAL_CODES, assetKindSchema, canonicalMimeOf } from "@orb/contracts/assets";
 import type { DocumentUploadRefusal } from "@orb/contracts/databank";
 import { DOCUMENT_DESTINATION_FORM_FIELD, documentDestinationSchema } from "@orb/contracts/databank";
 import { docUploadMime, EXTRACTION_OP_CODES } from "@orb/contracts/extraction";
@@ -174,7 +174,8 @@ export function registerUpload(app: Hono<PrincipalEnv>, deps: UploadDeps): void 
     if (!ASSET_UPLOAD_KINDS.some((served) => served === kind.data)) {
       return c.json({ error: `this route does not store a ${kind.data} asset` }, HTTP_STATUS.badRequest);
     }
-    const mime = file.type.length > 0 ? file.type : FALLBACK_MIME;
+    // An alias a browser reports (`audio/x-wav`) is stored, and signature-checked, under the type it names.
+    const mime = file.type.length > 0 ? canonicalMimeOf(file.type) : FALLBACK_MIME;
     // An image upload obeys the TIGHTER of the route cap and the admin-tunable maxImageBytes; a non-image
     // kind (document/plugin bundle) keeps the fixed route cap. Keyed on the mime family the store's magic
     // sniff verifies anyway, so the cap matches the bytes actually being stored.

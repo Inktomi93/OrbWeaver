@@ -18,7 +18,8 @@ import { transportFactsOf } from "../backends/openai-compat/model.ts";
 // keyed by converter, not by route. A type the converter takes as a part rides; a text file the converter has no text
 // arm for rides as the turn's own text; any other type is withheld before the converter sees it (`fitAttachmentsToRoute`)
 // and reported under its kind's drop code, never thrown. The chat domain admits an attachment only where the capability
-// states its kind AND the leading route's converter takes its type (`attachmentVerdictOf`); the executor applies the same
+// states its kind AND the leading route's converter takes its type (`attachmentVerdictOf`), except a text file, which
+// any generation model reads and so rides as text where `file` is not stated; the executor applies the same
 // verdicts again for the route the selector chose, which can differ on a row with several routes.
 
 /** What a converter does with one attachment type: rides as a part, rides as the turn's text, or is withheld. */
@@ -31,6 +32,7 @@ type MediaConverter = (typeof MEDIA_CONVERTERS)[number];
 const AUDIO_TYPES: ReadonlySet<string> = new Set(["audio/wav", "audio/mp3", "audio/mpeg"]);
 const PLAIN_TEXT = "text/plain";
 const PDF = "application/pdf";
+const TEXT_TOP_LEVEL = "text/";
 
 // The per-type verdict of each converter, from its own source (each cite names the package and its arm). A text file
 // rides `as-text` where the converter would refuse it: the executor turns it into a text part, which every one takes.
@@ -102,15 +104,23 @@ function baseTypeOf(mediaType: string): string {
   return mediaType.split(";", 1)[0]?.trim().toLowerCase() ?? "";
 }
 
+// A text file is read as text by any generation model, so one a model states no `file` input for still rides, as the
+// turn's own text, wherever the converter has a text arm or a part for it.
+function textForAnyModel(type: string, converted: AttachmentVerdict): AttachmentVerdict {
+  return type.startsWith(TEXT_TOP_LEVEL) && converted !== "withheld" ? "as-text" : "withheld";
+}
+
 /** What a turn on this connection's leading route does with an attachment of this media type: withheld when the
- *  capability does not state its kind or the route's converter takes no such part. */
+ *  route's converter takes no such part, or when the capability does not state its kind and it is not a text file. */
 export function attachmentVerdictOf(connection: Pick<Resolved, "wire" | "api" | "dialect" | "features" | "capability">, mediaType: string): AttachmentVerdict {
   const kind = mediaKindOfType(mediaType);
   const converter = connection.api === null ? null : converterOf(connection, connection.api);
-  if (kind === null || converter === null || connection.capability.kind !== "generation" || !connection.capability.generation.input.includes(kind)) {
+  if (kind === null || converter === null || connection.capability.kind !== "generation") {
     return "withheld";
   }
-  return CONVERTER_TAKES[converter](baseTypeOf(mediaType), kind);
+  const type = baseTypeOf(mediaType);
+  const converted = CONVERTER_TAKES[converter](type, kind);
+  return connection.capability.generation.input.includes(kind) ? converted : textForAnyModel(type, converted);
 }
 
 /** The attachment types a composer offers beside pictures and video that a turn on this connection sends. */
@@ -141,10 +151,18 @@ export function fitAttachmentsToRoute(req: ChatRequest): ChatRequest {
   if (converter === null) {
     return req;
   }
-  // A part with no media kind is not an attachment, and rides as it is.
+  const { capability } = req.connection;
+  const statesFile = capability.kind === "generation" && capability.generation.input.includes("file");
+  // A part with no media kind is not an attachment, and rides as it is. A text file the model states no `file` input
+  // for rides as text, as the chat domain admitted it.
   const verdictOf = (part: LanguageModelV4FilePart): AttachmentVerdict => {
     const kind = mediaKindOf(part);
-    return kind === null ? "carried" : CONVERTER_TAKES[converter](baseTypeOf(part.mediaType), kind);
+    if (kind === null) {
+      return "carried";
+    }
+    const type = baseTypeOf(part.mediaType);
+    const converted = CONVERTER_TAKES[converter](type, kind);
+    return kind === "file" && !statesFile ? textForAnyModel(type, converted) : converted;
   };
   const refused = req.history.some(
     (row) => (row.role === "user" || row.role === "assistant") && row.content.some((part) => part.type === "file" && verdictOf(part) !== "carried"),

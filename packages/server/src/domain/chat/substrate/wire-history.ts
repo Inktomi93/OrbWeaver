@@ -39,7 +39,6 @@ import type {
   AttachmentVerdict,
   ChatHistoryMessage,
   GeneratedImage,
-  HistoryMediaKind,
   HistoryRow,
   ToolCallInput,
   UserContentPart,
@@ -61,7 +60,7 @@ import { cardWireStub, contentSpanRaw, modelPanels, tokenizeContent } from "@orb
 import type { AssetId, MessageId } from "@orb/kit/ids";
 import type { TokenCountMechanism } from "@orb/kit/tokens";
 import type { LoadInlineReplyAssetIdsOp, ResolveTurnImageUrlOp } from "../contract/engine-context.ts";
-import type { ResolvedMediaRef, TurnEconomics } from "../contract/results.ts";
+import type { DroppedAttachment, ResolvedMediaRef, TurnEconomics } from "../contract/results.ts";
 import type { shapeTurn, toShapeCanon } from "./assembly-access.ts";
 import { fitHistory, historyTurnTokens } from "./assembly-access.ts";
 import { attachmentTokens } from "./attachment-cost.ts";
@@ -150,6 +149,8 @@ const TURN_SCOPED: WireMeta = { clearAt: "next_user_message" };
 interface DroppedMedia {
   readonly alt: string;
   readonly media: ResolvedMediaRef["media"];
+  /** It was left out for its size, not its kind. */
+  readonly oversize?: true;
 }
 
 /** The per-assembly wire environment for the span→part projection (§3.5 — the WIRE plane). */
@@ -313,7 +314,7 @@ function windowed(canonCards: readonly ContentSpan[], keepLastX: number | undefi
   return canonCards.slice(Math.floor(overflow / keepLastX) * keepLastX);
 }
 
-type WirePartResult = AssistantContentPart | { droppedAlt: string; droppedMedia: ResolvedMediaRef["media"] } | null;
+type WirePartResult = AssistantContentPart | { droppedAlt: string; droppedMedia: ResolvedMediaRef["media"]; oversize?: true } | null;
 type WireClass = ContentClassPolicy["wire"];
 type KindsWithWire<W extends WireClass> = {
   readonly [K in ContentSpanKind]: (typeof CONTENT_CLASS_POLICY)[K]["wire"] extends W ? K : never;
@@ -344,8 +345,11 @@ async function imageWirePart(span: Extract<ContentSpan, { readonly kind: "image"
   }
   const url = typeof resolved.url === "string" ? resolved.url : await resolved.url();
   // An attachment no fit could keep is not sent: the newest row always rides, so it would overflow every turn.
-  if (url === null || dataUrlTokens(url) > env.attachmentRoomTokens) {
+  if (url === null) {
     return { droppedAlt: span.alt, droppedMedia: resolved.media };
+  }
+  if (dataUrlTokens(url) > env.attachmentRoomTokens) {
+    return { droppedAlt: span.alt, droppedMedia: resolved.media, oversize: true };
   }
   const assetId = span.ref.kind === "asset" ? span.ref.assetId : undefined;
   const signature =
@@ -408,7 +412,7 @@ async function toContentParts(
   spans: readonly ContentSpan[],
   env: WirePartsEnv,
   row: WireRowFacts,
-): Promise<{ parts: AssistantContentPart[]; droppedKinds: ReadonlySet<HistoryMediaKind>; source: ResolvedSpanParts }> {
+): Promise<{ parts: AssistantContentPart[]; droppedKinds: ReadonlySet<DroppedAttachment>; source: ResolvedSpanParts }> {
   const resolved = await Promise.all(spans.map((span) => spanToWirePart(span, env, row)));
   return { ...joinedParts(resolved), source: { spans, resolved } };
 }
@@ -418,7 +422,7 @@ interface ResolvedSpanParts {
   readonly resolved: readonly WirePartResult[];
 }
 
-function joinedParts(resolved: readonly WirePartResult[]): { parts: AssistantContentPart[]; droppedKinds: ReadonlySet<HistoryMediaKind> } {
+function joinedParts(resolved: readonly WirePartResult[]): { parts: AssistantContentPart[]; droppedKinds: ReadonlySet<DroppedAttachment> } {
   const parts: AssistantContentPart[] = [];
   let mergeBlocked = false;
   const droppedMedia: DroppedMedia[] = [];
@@ -430,7 +434,7 @@ function joinedParts(resolved: readonly WirePartResult[]): { parts: AssistantCon
       // A drop is a part BOUNDARY (the pre-registry wire shape): text on either side of a dropped image
       // stays two parts — only text that was truly adjacent in the body merges.
       mergeBlocked = true;
-      droppedMedia.push({ alt: r.droppedAlt, media: r.droppedMedia });
+      droppedMedia.push({ alt: r.droppedAlt, media: r.droppedMedia, ...(r.oversize === true ? { oversize: true } : {}) });
       continue;
     }
     const prev = parts.at(-1);
@@ -445,7 +449,7 @@ function joinedParts(resolved: readonly WirePartResult[]): { parts: AssistantCon
     // Only substitute a placeholder when a drop emptied the row; a genuinely empty body keeps its empty text part.
     parts.push(textPart(droppedMedia.length > 0 ? droppedMediaPlaceholder(droppedMedia) : ""));
   }
-  return { parts, droppedKinds: new Set(droppedMedia.map((d) => d.media)) };
+  return { parts, droppedKinds: new Set(droppedMedia.map((d): DroppedAttachment => (d.oversize === true ? "oversize" : d.media))) };
 }
 
 /** One row of SHAPE's output — derived from `shapeTurn`, never re-spelled, so the fit and the conversion
@@ -459,8 +463,8 @@ interface WireRow {
   readonly row: ChatHistoryMessage;
   readonly prefixRows?: readonly ChatHistoryMessage[];
   readonly costRow: ShapedHistoryRow & { readonly extraTokens?: number; readonly passageTokens?: number; readonly attachmentTokens?: number };
-  /** The kinds of attachment this row dropped because the route's capability does not take them. */
-  readonly droppedKinds: ReadonlySet<HistoryMediaKind>;
+  /** Why this row's attachments were dropped: each kind the route does not take, or `oversize`. */
+  readonly droppedKinds: ReadonlySet<DroppedAttachment>;
 }
 
 /** THE `conversation` CARRY MATERIALIZATION (§8.8) — a prior turn's own thinking put back on its assistant
@@ -973,7 +977,7 @@ function withNewChatMarkerAtHead(kept: readonly WireRow[], marker: NonNullable<N
     return kept.map((wire, index) => (index === at ? merged : wire));
   }
   const row: ChatHistoryMessage = { role: "user", content: [textPart(marker.content)] };
-  return [{ row, costRow: { role: "user", content: marker.content, messageId: undefined }, droppedKinds: new Set<HistoryMediaKind>() }, ...kept];
+  return [{ row, costRow: { role: "user", content: marker.content, messageId: undefined }, droppedKinds: new Set<DroppedAttachment>() }, ...kept];
 }
 
 type MeasurePassage = (text: string) => Promise<number>;

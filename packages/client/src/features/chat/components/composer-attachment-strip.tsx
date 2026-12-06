@@ -11,6 +11,7 @@ import { Row } from "@orb/ui/layout";
 import { removeActionName } from "@orb/ui/lib";
 import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
+import { Tip } from "#components";
 import type { PendingAttachment } from "../hooks/use-composer-attachments.ts";
 import { Track } from "../lib/chat-track.tsx";
 
@@ -33,6 +34,7 @@ function AttachmentThumb({ attachment }: { readonly attachment: PendingAttachmen
   return (
     <Row gap="field" align="center" minWidth="shrinks" data-slot="composer-attachment-file">
       <Icon icon={file.type.startsWith(AUDIO_MIME_PREFIX) ? Volume2 : FileText} size="md" />
+      {/* The whole name stays in the text, so assistive tech reads it; Remove's tip shows what the cut hides. */}
       <Text as="span" voice="quiet" truncate={true}>
         {file.name}
       </Text>
@@ -51,16 +53,19 @@ function AttachmentPreview({
   readonly onRemove: () => void;
 }): ReactElement {
   return (
-    <Row gap="field" align="center" className="shrink-0" data-refused={refused ? "" : undefined} data-slot="composer-attachment">
+    // Never wider than the strip: a long file name truncates inside the tile, and Remove stays on screen beside it.
+    <Row gap="field" align="center" cap="fit" minWidth="shrinks" data-refused={refused ? "" : undefined} data-slot="composer-attachment">
       <AttachmentThumb attachment={attachment} />
       {refused ? (
         <Badge size="sm" tone="destructive">
           Can&apos;t send
         </Badge>
       ) : null}
-      <Button type="button" variant="ghost" square={true} aria-label={removeActionName(attachment.file.name)} onClick={onRemove} shape="pill">
-        <Icon icon={X} size="sm" />
-      </Button>
+      <Tip text={attachment.file.name}>
+        <Button type="button" variant="ghost" square={true} aria-label={removeActionName(attachment.file.name)} onClick={onRemove} shape="pill">
+          <Icon icon={X} size="sm" />
+        </Button>
+      </Tip>
     </Row>
   );
 }

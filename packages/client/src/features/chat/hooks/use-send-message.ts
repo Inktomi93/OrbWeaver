@@ -156,7 +156,7 @@ export function useSendMessage(opts: UseSendMessageOptions): UseSendMessageResul
         chatId: opts.chatId,
         content: trimmed,
         timeZone: viewerTimeZone(),
-        ...(attachmentAssetIds.length > 0 ? { attachmentAssetIds } : {}),
+        ...(attachmentAssetIds.length > 0 ? { attachmentAssetIds, attachmentNames: attachments.map((file) => file.name) } : {}),
       });
     } catch (error) {
       // The server found no such room: re-read it. A room that proves gone is left for the chat list (`useRoomRead`) with the one
@@ -205,7 +205,7 @@ export function useSendMessage(opts: UseSendMessageOptions): UseSendMessageResul
       chatId: opts.chatId,
       content: trimmed,
       timeZone: viewerTimeZone(),
-      ...(attachmentAssetIds.length > 0 ? { attachmentAssetIds } : {}),
+      ...(attachmentAssetIds.length > 0 ? { attachmentAssetIds, attachmentNames: attachments.map((file) => file.name) } : {}),
     });
     opts.onDraftCommitted?.();
   };

@@ -52,7 +52,6 @@ import type {
   ChatToolOffer,
   ChosenRoute,
   GenerationObservationCallback,
-  HistoryMediaKind,
   Resolved,
   ResolvedWarning,
   ToolCallInput,
@@ -98,6 +97,7 @@ import { CHAT_OP_CODES, ChatOperationError, promptTransformAbortedError } from "
 import type { PromptHistoryRegexEnv } from "../contract/regex.ts";
 import type {
   DeliveredCue,
+  DroppedAttachment,
   HistoryMacroNames,
   OrderedReplyImage,
   RegexNoticeEpisode,
@@ -268,7 +268,7 @@ interface TurnPipelineResult {
   /** The kinds of USER-ATTACHED media the turn dropped because the route's `input` lacks them (or the asset no longer
    *  resolves), one warning each. A display-only image (a card's greeting picture, narrator media) is NOT a drop — it
    *  was never eligible to ride, so it must not raise the `image_dropped` warning. */
-  readonly droppedKinds: ReadonlySet<HistoryMediaKind>;
+  readonly droppedKinds: ReadonlySet<DroppedAttachment>;
   /** The turn's cumulative tool exchange across every recursion depth. */
   readonly toolRecords: readonly ToolCallRecord[];
   /** §6.7 — the pictures the model emitted inside its own prose this turn, in arrival order, each carrying
@@ -1079,7 +1079,7 @@ function pipelineResult(input: {
   readonly fitCountMechanism: TokenCountMechanism;
   readonly args: RunTurnPipelineArgs;
   readonly ctx: AssembleContext;
-  readonly droppedKinds: ReadonlySet<HistoryMediaKind>;
+  readonly droppedKinds: ReadonlySet<DroppedAttachment>;
   /** The route's notice for an authored tail prefill the turn's tools stood down ({@link prefillVerdictOf}). */
   readonly prefillWarning: ResolvedWarning | null;
 }): TurnPipelineResult {

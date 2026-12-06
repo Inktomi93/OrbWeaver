@@ -4,7 +4,7 @@
 
 import type { FileDropzoneResult } from "@orb/ui/file-dropzone";
 import { FileDropzone } from "@orb/ui/file-dropzone";
-import { Icon, ImagePlus, Images, Sparkles } from "@orb/ui/icons";
+import { FileText, Icon, ImagePlus, Images, Sparkles, Volume2 } from "@orb/ui/icons";
 import { Stack } from "@orb/ui/layout";
 import { MenuGroup, MenuGroupLabel, MenuItem } from "@orb/ui/menu";
 import { Text } from "@orb/ui/text";
@@ -15,8 +15,11 @@ import { IMAGE_GEN_SPENDS_NOW, IMAGINE_DOOR_HELPER, ROOM_PICTURES_NOTE, testId }
 // The picker's file-type filter is DERIVED from the shared attach vocabulary — the drop and paste
 // gestures gate on the same tuple, so the dialog filter and the runtime gate cannot drift.
 import type { AttachOffer } from "../lib/attach-media.ts";
-import { attachAcceptFor, attachLabelFor } from "../lib/attach-media.ts";
+import { attachAcceptFor, attachGlyphFor, attachLabelFor } from "../lib/attach-media.ts";
 import { COMPOSER_IMAGINE_NAME } from "../lib/composer-menu-names.ts";
+
+// The attach row's glyph by what it adds beyond pictures: the same glyphs the strip and the transcript show.
+const ATTACH_GLYPH = { media: ImagePlus, audio: Volume2, file: FileText } as const;
 
 /** The image controls the ✨ menu's Media group renders — attach, immediate generation and the modes/preview
  *  door. Owned by the composer (upload caps, the generate hook, the F-P1 clear-on-success); the wand only renders
@@ -128,7 +131,7 @@ function AttachMediaItem({
         data-testid={testId("composerAttachImages")}
         onClick={disabled ? undefined : openPicker}
       >
-        <Icon icon={ImagePlus} size="sm" />
+        <Icon icon={ATTACH_GLYPH[attachGlyphFor(offer)]} size="sm" />
         {label}
       </MenuItem>
       {/* The real picker, hidden off the accessible tree — the row above triggers its input via the ref. Kept

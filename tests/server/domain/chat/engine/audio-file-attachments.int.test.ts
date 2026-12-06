@@ -7,6 +7,7 @@
 // what the provider bills for it, and one no fit could keep is withheld by name rather than sent.
 import { MP3_MIME, PDF_MIME, PLAIN_TEXT_MIME, WAV_MIME } from "@orb/contracts/assets";
 import type { ChatBusEvent, PlainChatWarningCode } from "@orb/contracts/chat";
+import { ATTACHMENT_FALLBACK_ALT } from "@orb/contracts/chat";
 import type { DeclaredCapability } from "@orb/contracts/inference";
 import { builtinProvider } from "@orb/contracts/inference";
 import type { AssetId } from "@orb/kit/ids";
@@ -213,6 +214,11 @@ test("on a route whose wire takes no recording, a stated audio input is withheld
 // A text file's tokens are what the fit prices it at; a line of this costs a few tokens however it is counted.
 const FILE_LINE = "The lantern burns blue over the harbour wall.\n";
 const OLDEST_MARK = "oldest-line-mark";
+const TOO_LARGE_CODE = "attachment_too_large" satisfies PlainChatWarningCode;
+const FILE_DROPPED_CODE = "file_dropped" satisfies PlainChatWarningCode;
+// A picked name with a bracket pair and a macro brace: each would end the ref or open a macro in the stored body.
+const PICKED_NAME = "field [v2] {{user}}.txt";
+const SAFE_PICKED_NAME = "field v2 user .txt";
 
 function textOfTokens(tokens: number): string {
   return FILE_LINE.repeat(Math.ceil(tokens / estimateTokens(FILE_LINE)));
@@ -256,8 +262,45 @@ test("a text file larger than the window is withheld by name, and the turn still
     aborted: outcome.aborted,
     sent: bodies.length,
     fileSent: bodies.some((body) => body.includes(OLDEST_MARK)),
-    fileDropped: codes.filter((code) => code === "file_dropped").length,
-  }).toEqual({ aborted: false, sent: 1, fileSent: false, fileDropped: 1 });
+    // The notice names the size, not the model: the model reads files, the file is too long.
+    dropped: [TOO_LARGE_CODE, FILE_DROPPED_CODE].map((code) => codes.filter((raised) => raised === code).length),
+  }).toEqual({ aborted: false, sent: 1, fileSent: false, dropped: [1, 0] });
+});
+
+test("a text file rides as text on a model that states no file input, and a named attachment keeps its name", async () => {
+  await using h = await coreHttpRoom([(): Response => coreProse("read")]);
+  await bind(h, ["text"]);
+  const codes: string[] = [];
+  using subscription = new DisposableStack();
+  subscription.defer(
+    h.root.app.liveBuses.chat.subscribeAllChatEvents(({ event }) => {
+      if (event.type === "warning" && event.chatId === h.chatId) {
+        codes.push(event.code);
+      }
+    }),
+  );
+  const notes = await storeText(h, NOTES);
+
+  await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "Read this.", attachmentAssetIds: [notes], attachmentNames: [PICKED_NAME] });
+
+  const stored = (await h.root.services.chat.listMessages({ principal: h.owner, chatId: h.chatId })).messages.find((row) => row.role === "user");
+  expect({
+    textSent: (await sentBodies(h)).some((body) => body.includes(JSON.stringify(NOTES).slice(1, -1))),
+    fileDropped: codes.filter((code) => code === FILE_DROPPED_CODE).length,
+    // The picked name rides as the attachment's alt, with the characters that would end or escape the ref taken out.
+    named: stored?.content.includes(`![${SAFE_PICKED_NAME}](asset:${notes})`),
+  }).toEqual({ textSent: true, fileDropped: 0, named: true });
+});
+
+test("an attachment sent without a name is named by the fallback", async () => {
+  await using h = await coreHttpRoom([]);
+  await bind(h, ["text"]);
+  const notes = await storeText(h, NOTES);
+
+  await h.root.services.chat.commitMessage({ principal: h.owner, chatId: h.chatId, content: "Here.", attachmentAssetIds: [notes] });
+
+  const stored = (await h.root.services.chat.listMessages({ principal: h.owner, chatId: h.chatId })).messages.find((row) => row.role === "user");
+  expect(stored?.content.includes(`![${ATTACHMENT_FALLBACK_ALT}](asset:${notes})`)).toBe(true);
 });
 
 test("a text file costs the fit its text, so an older line the window can no longer hold beside it is trimmed", async () => {

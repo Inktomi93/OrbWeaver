@@ -59,6 +59,21 @@ export const STORED_AUDIO_MIMES = [WAV_MIME, MP3_MIME] as const;
 export const PDF_MIME = "application/pdf";
 export const PLAIN_TEXT_MIME = "text/plain";
 
+// Other spellings browsers and OS type tables give the same recordings (a `.wav` is often `audio/x-wav`).
+const MIME_ALIASES: Readonly<Record<string, string>> = {
+  "audio/x-wav": WAV_MIME,
+  "audio/wave": WAV_MIME,
+  "audio/vnd.wave": WAV_MIME,
+  "audio/mp3": MP3_MIME,
+  "audio/x-mp3": MP3_MIME,
+  "audio/x-mpeg": MP3_MIME,
+};
+
+/** A reported media type under the one spelling the store keeps: the composer's gate and the upload door both read this. */
+export function canonicalMimeOf(type: string): string {
+  return MIME_ALIASES[type.toLowerCase()] ?? type;
+}
+
 /** The attachment types a chat composer offers only where the room's route sends them: pictures and video are offered
  *  everywhere, and a model that cannot see one drops it with a warning. */
 export const CARRIED_ONLY_ATTACHMENT_TYPES = [WAV_MIME, MP3_MIME, PDF_MIME, PLAIN_TEXT_MIME] as const;
