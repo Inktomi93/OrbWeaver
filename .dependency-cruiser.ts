@@ -1004,6 +1004,8 @@ const TEST_CONSTANT_HOMES = {
   "packages/inference/src/contract/runtime.ts":
     "DetectedServer, EndpointModel and endpointModelsSchema: the answer shape a detection suite's fixtures name and the stored-snapshot schema the mirror suite reads a seeded snapshot through, which the inference door does not re-export",
   "packages/inference/src/backends/agent-sdk/wire-read.ts": "assertSdkMessageRead: the parser's malformed-fields refusal, whose class no door forwards",
+  "packages/inference/src/contract/wire-vocabulary.ts":
+    "INVALID_ENCRYPTED_CONTENT_CODE: the vendor refusal code the Responses runner resends on, which the scripted vendor answers with and no inference door forwards",
 } as const satisfies Readonly<Record<string, string>>;
 const TEST_CONSTANT_HOME_PATHS = [exactPathPattern(Object.keys(TEST_CONSTANT_HOMES))];
 // The suites that import a production constant or verb from another module's door (Spine-Testing §9 imports constants

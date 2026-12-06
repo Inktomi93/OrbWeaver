@@ -18,6 +18,7 @@ import type { RecordedRequest, ResponsesReply } from "@orb/testkit/node/helpers"
 import { openAiResponsesServer, recordRequest } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import { PROVIDER_CAPABILITY_EVENT, PROVIDER_SAMPLING_EVENT } from "#inference/backends/http/provider-log.ts";
+import { INVALID_ENCRYPTED_CONTENT_CODE } from "#inference/contract/wire-vocabulary.ts";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 type Connection = Omit<Parameters<typeof wireConnection<"chat">>[1], "task">;
@@ -691,15 +692,13 @@ test("an encrypted item goes back only on the connection whose key produced it; 
   expect(JSON.stringify(homeBody)).not.toContain(personal.connectionId);
 });
 
-// The vendor's own `error.code` for an encrypted reasoning item it cannot read, as the scripted vendor answers it.
-const UNREADABLE_ITEM = "invalid_encrypted_content";
-
 /** A later turn on the OpenAI route whose history carries the stored encrypted item, against a vendor that answers each
  *  request by the `input` it carried; every request's `input`, in order, and how the turn ended. */
 async function replayAgainst(
   respond: (input: string) => ResponsesReply,
+  history: readonly ChatHistoryMessage[] | null = null,
 ): Promise<{ readonly inputs: readonly string[]; readonly outcome: ChatResult | ProviderError }> {
-  const history = await storedOpenAiItem();
+  const sent = history ?? (await storedOpenAiItem());
   const recorded: RecordedRequest[] = [];
   using server = openAiResponsesServer(recorded, (body) => respond(JSON.stringify(body["input"])));
   await using root = await createRuntimeRoot({ providerFetch: server.execute, logLevel: "debug" });
@@ -717,7 +716,7 @@ async function replayAgainst(
       connection,
       params: { effort: "medium" } satisfies UserIntent,
       systemPrompt: { static: SYSTEM_TEXT, dynamic: "" },
-      history,
+      history: sent,
     })
     .catch(providerRejection);
   return { inputs: recorded.map((request) => JSON.stringify(request.body["input"])), outcome };
@@ -726,7 +725,7 @@ async function replayAgainst(
 test("a vendor that cannot read the replayed encrypted item gets the request once more without it, and the drop is named", async () => {
   const { inputs, outcome } = await replayAgainst((input) =>
     input.includes(ENCRYPTED)
-      ? { kind: "error", status: 400, message: "The encrypted content could not be verified.", code: UNREADABLE_ITEM }
+      ? { kind: "error", status: 400, message: "The encrypted content could not be verified.", code: INVALID_ENCRYPTED_CONTENT_CODE }
       : { kind: "text", text: "Aye again." },
   );
   if (outcome instanceof ProviderError) {
@@ -739,12 +738,29 @@ test("a vendor that cannot read the replayed encrypted item gets the request onc
   expect(replayDrops(outcome.events, REPLAY_DROP_FIELD.encryptedReasoning)).toMatchObject([{ route: { provider: "openai", api: "responses" } }]);
 });
 
-test("any other 400 fails the turn with no second request, and a refusal of the stripped request fails it after exactly one", async () => {
-  const other = await replayAgainst(() => ({ kind: "error", status: 400, message: "Invalid value for 'input'.", code: "invalid_value" }));
-  expect(other.outcome).toBeInstanceOf(ProviderError);
-  expect(other.inputs).toHaveLength(1);
+test("any other refusal fails the turn with no second request, and a refusal of the stripped request fails it after exactly one", async () => {
+  const unreadable = { kind: "error", message: "The encrypted content could not be verified.", code: INVALID_ENCRYPTED_CONTENT_CODE } as const;
+  const refusals = [
+    { kind: "error", status: 400, message: "Invalid value for 'input'.", code: "invalid_value" },
+    // The code on another status is not the refusal the resend answers.
+    { ...unreadable, status: 403 },
+  ] as const;
+  for (const refusal of refusals) {
+    const other = await replayAgainst(() => refusal);
+    expect(other.outcome).toBeInstanceOf(ProviderError);
+    expect(other.inputs).toHaveLength(1);
+  }
+  // A request that carried no encrypted item has nothing to take out, so it is not sent again.
+  const bare = await replayAgainst(() => ({ ...unreadable, status: 400 }), [USER_LINE]);
+  expect(bare.outcome).toBeInstanceOf(ProviderError);
+  expect(bare.inputs).toHaveLength(1);
 
-  const twice = await replayAgainst(() => ({ kind: "error", status: 400, message: "The encrypted content could not be verified.", code: UNREADABLE_ITEM }));
+  const twice = await replayAgainst(() => ({
+    kind: "error",
+    status: 400,
+    message: "The encrypted content could not be verified.",
+    code: INVALID_ENCRYPTED_CONTENT_CODE,
+  }));
   expect(twice.outcome).toBeInstanceOf(ProviderError);
   expect(twice.inputs).toHaveLength(2);
   expect(twice.inputs[1]).not.toContain(ENCRYPTED);
