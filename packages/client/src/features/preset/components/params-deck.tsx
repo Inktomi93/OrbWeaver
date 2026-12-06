@@ -70,7 +70,7 @@ import {
   samplingKnobsFor,
 } from "../lib/capability-panel-model.ts";
 import type { EffectiveProfileRow } from "../lib/effective-knobs.ts";
-import { MIROSTAT_SKIPPED_GLOSS, mirostatSkipped, qualityDeckGloss } from "../lib/effective-knobs.ts";
+import { knobLabel, MIROSTAT_SKIPPED_GLOSS, mirostatSkipped, qualityDeckGloss } from "../lib/effective-knobs.ts";
 import type { PresetEditorValues } from "../lib/preset-editor-values.ts";
 import { PRESET_QUALITY_LABEL } from "../lib/preset-names.ts";
 import { CARRY_REASONING_ITEMS, carryReasoningLabel, thinkingDisplayItems, thinkingDisplayLabel } from "../lib/preset-nav.ts";
@@ -391,9 +391,9 @@ function EffortField({
   const items: SelectItems = levels.map((level) => ({ value: level, label: level }));
   return (
     <SettingTrackRow>
-      <Field label="Effort" name="reasoning-effort">
+      <Field label={knobLabel("effort")} name="reasoning-effort">
         <Select
-          aria-label="Effort"
+          aria-label={knobLabel("effort")}
           items={items}
           onValueChange={(next): void => onChange(next === null || next === "" ? undefined : (next as EffortLevel))}
           placeholder="Model default"

@@ -12,6 +12,7 @@ import { expect, test } from "@orb/testkit/ct-corpus";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { Page, PlaywrightTestArgs } from "@playwright/test";
+import { knobLabel } from "#client/features/preset/lib/effective-knobs.ts";
 import { PRESET_EDITOR_VIEW_LABELS } from "#client/features/preset/lib/preset-names.ts";
 import type { PresetActionGroupsStory } from "./_preset-action-groups-stories.tsx";
 
@@ -30,6 +31,7 @@ const WIDTH = 1280;
 const MIN_P = `${ADJUSTED_KNOB_NAMES.minP.label} value`;
 const TEMPERATURE = `${ADJUSTED_KNOB_NAMES.temperature.label} value`;
 const SEED = "Seeded reasoning";
+const EFFORT = knobLabel("effort");
 /** The samplers both models below state; only the protocol between them differs. */
 const SAMPLING = { temperature: { min: 0, max: 2 }, minP: { min: 0, max: 1 } };
 
@@ -106,8 +108,11 @@ test("DeepSeek on auto shows the reasoning seed, which only its /beta route carr
   await openParams(page, mount, preset.id);
   await expect(page.getByRole("textbox", { name: SEED, exact: true })).toBeVisible();
 
+  // The Anthropic route's curated row (packages/inference/src/capability/sources/curated/deepseek.ts) states no sampler, so
+  // temperature is omitted there; effort rides its `output_config.effort` (deepseek-api-surface.md).
   await bindChat(caller, pinned.id);
   await openParams(page, mount, preset.id);
-  await expect(page.getByRole("textbox", { name: TEMPERATURE, exact: true })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: EFFORT, exact: true })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: TEMPERATURE, exact: true })).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: SEED, exact: true })).toHaveCount(0);
 });
