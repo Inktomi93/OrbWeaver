@@ -26,7 +26,7 @@ import type { HistogramBucket } from "@orb/ui/histogram";
 import { qualifiedTitleName } from "@orb/ui/list-row";
 import { characterRowQualifier, ESTIMATE_MARK, estimateLabel, markEstimate, PROVIDER_WIRE_LABELS } from "#lib";
 import { approxDateLabel } from "./analytics-copy.ts";
-import { ANALYTICS_COST_LABEL_LEAD } from "./analytics-names.ts";
+import { ANALYTICS_COST_LABEL_LEAD, ANALYTICS_COST_SHARE_UNKNOWN } from "./analytics-names.ts";
 
 /** Sun..Sat, index 0 = Sunday — matches the server's `dayOfWeek` / heatmap row ordering.
  *
@@ -94,18 +94,21 @@ export function formatCost(value: number | null, estimatedUsd: number | null): s
   return markEstimate(formatUsd(value), value !== null && (estimatedUsd ?? 0) > 0);
 }
 
-/** The cost label names how much of the total is estimated: all of it, a stated share, or none. */
+/** The cost label names how much of the total is estimated: all of it, a stated share, none, or unknown for a rollup that
+ *  predates the share (a recorded cost with no estimated figure). */
 export function formatCostLabel(value: number | null, estimatedUsd: number | null): string {
   if (value === null) {
     return `${ANALYTICS_COST_LABEL_LEAD} · Unavailable`;
   }
-  const estimated = estimatedUsd ?? 0;
-  if (estimated <= 0) {
+  if (estimatedUsd === null) {
+    return `${ANALYTICS_COST_LABEL_LEAD} · ${ANALYTICS_COST_SHARE_UNKNOWN}`;
+  }
+  if (estimatedUsd <= 0) {
     return ANALYTICS_COST_LABEL_LEAD;
   }
-  return estimated >= value
+  return estimatedUsd >= value
     ? `${ANALYTICS_COST_LABEL_LEAD} · ${ACCOUNTING_ORIGINS.estimated}`
-    : `${ANALYTICS_COST_LABEL_LEAD} · includes ${estimateLabel(formatUsd(estimated), true)}`;
+    : `${ANALYTICS_COST_LABEL_LEAD} · includes ${estimateLabel(formatUsd(estimatedUsd), true)}`;
 }
 
 /** A human duration: `340ms` · `1.2s` · `3m 20s` · `2h 5m`. Rounding at a unit boundary CARRIES into the
@@ -320,9 +323,14 @@ export function dailyCostBuckets(
 ): HistogramBucket[] {
   return calendar.map((point, index) => {
     const label = markedDayLabel(point, calendar[index - 1]?.day, format);
-    return point.costUsd === null
-      ? { label, count: null }
-      : { label, count: point.costUsd, valueLabel: estimateLabel(formatUsd(point.costUsd), (point.estimatedCostUsd ?? 0) > 0) };
+    if (point.costUsd === null) {
+      return { label, count: null };
+    }
+    const valueLabel =
+      point.estimatedCostUsd === null
+        ? `${formatUsd(point.costUsd)} · ${ANALYTICS_COST_SHARE_UNKNOWN}`
+        : estimateLabel(formatUsd(point.costUsd), point.estimatedCostUsd > 0);
+    return { label, count: point.costUsd, valueLabel };
   });
 }
 

@@ -30,6 +30,9 @@ const STORY = "tests/client/features/stats/components/_accounting-coverage-stori
 const ESTIMATED_MODEL = modelIdSchema.parse("claude-opus-5");
 const MEASURED_MODEL = modelIdSchema.parse("openai/gpt-4.1-mini");
 const MEASURED_COST_USD = 0.25;
+// Distinct counts, so a row's input line cannot read its output count unnoticed.
+const MEASURED_PROMPT_TOKENS = 12;
+const MEASURED_COMPLETION_TOKENS = 3;
 const PROCEDURES = [
   "sessions.me",
   "settings.getUserSettings",
@@ -54,7 +57,12 @@ function endpointOf(provider: "anthropic" | "openrouter"): string {
 }
 
 function openRouterCostedReply(): Response {
-  const usage = { ["prompt_tokens"]: 12, ["completion_tokens"]: 3, ["total_tokens"]: 15, cost: MEASURED_COST_USD };
+  const usage = {
+    ["prompt_tokens"]: MEASURED_PROMPT_TOKENS,
+    ["completion_tokens"]: MEASURED_COMPLETION_TOKENS,
+    ["total_tokens"]: MEASURED_PROMPT_TOKENS + MEASURED_COMPLETION_TOKENS,
+    cost: MEASURED_COST_USD,
+  };
   const frame = { id: "gen-costed", model: MEASURED_MODEL, choices: [{ index: 0, delta: { content: "The tide turns." }, ["finish_reason"]: "stop" }], usage };
   return new Response(`data: ${JSON.stringify(frame)}\n\ndata: [DONE]\n\n`, { headers: { "content-type": "text/event-stream" } });
 }
@@ -151,4 +159,14 @@ test("a fully measured total carries no estimate mark and states no estimated sh
   await expect(figure.locator('[data-slot="stat-figure-value"]')).toHaveText(formatUsd(MEASURED_COST_USD));
   await expect(figure.locator('[data-slot="stat-figure-label"]')).not.toContainText("$");
   await expect(modelRow(page, "gpt-4.1-mini")).not.toContainText(`${ESTIMATE_MARK}$`);
+});
+
+test("a model row's input line reads the model's input tokens, beside the output count its figure shows", async ({ mount, page }) => {
+  await using h = await costRoom(["measured"]);
+  await mountInsights(page, h, mount);
+  const row = modelRow(page, "gpt-4.1-mini");
+  await expect(row).toContainText(new RegExp(`Input ${MEASURED_PROMPT_TOKENS}\\b`, "u"));
+  // The control: the output count is on the row too, so the input line is not reading it.
+  await expect(row).toContainText(new RegExp(`${MEASURED_COMPLETION_TOKENS} tok ·`, "u"));
+  await expect(row).not.toContainText(new RegExp(`Input ${MEASURED_COMPLETION_TOKENS}\\b`, "u"));
 });

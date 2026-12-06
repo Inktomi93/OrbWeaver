@@ -178,12 +178,15 @@ function estimatedCostSlice(costUsd: number, estimated: boolean, model: boolean)
 /** One image generation's spend: `count` pictures from one priced provider call, on one model bucket. The call
  *  is one timed sample, however many pictures it returned.
  *  @param costUsd - the call's reported cost; null when the provider reports none (generations still count).
+ *  @param costProvenance - the cost's stored provenance: a generation never produces an estimated one, but a row an earlier
+ *  restore stored as one counts its cost as estimated, as the stored row says.
  *  @param genTimeMs - the call's measured wall time; null when the record carries none. */
 export function imageGenerationSpendDelta(args: {
   readonly ownerId: UserId;
   readonly model: ModelId;
   readonly provider: ProviderId | null;
   readonly costUsd: number | null;
+  readonly costProvenance: TokenProvenance | null;
   readonly count: number;
   readonly genTimeMs: number | null;
   readonly now: number;
@@ -197,7 +200,15 @@ export function imageGenerationSpendDelta(args: {
     modelGenerations: args.count,
     now: args.now,
     ...(args.genTimeMs !== null ? { modelGenTimeMs: args.genTimeMs, modelGenSamples: 1 } : {}),
-    ...(args.costUsd !== null ? { costUsd: args.costUsd, costSamples: 1, modelCostUsd: args.costUsd, modelCostSamples: 1 } : {}),
+    ...(args.costUsd !== null
+      ? {
+          costUsd: args.costUsd,
+          costSamples: 1,
+          modelCostUsd: args.costUsd,
+          modelCostSamples: 1,
+          ...estimatedCostSlice(args.costUsd, args.costProvenance === "estimated", true),
+        }
+      : {}),
   };
 }
 
@@ -574,7 +585,7 @@ export interface ExtraStats {
   reasoningMs: number;
   /** Partial compatible priced subtotal; missing prices are omitted. Null when unavailable or incompatible. */
   costUsd: number | null;
-  /** The part of `costUsd` a route's price estimated; `null` exactly when `costUsd` is. */
+  /** The part of `costUsd` a route's price estimated; `null` when `costUsd` is, and when `costUsd` is recorded but the rollup predates the share (its origin is unknown, not measured). */
   estimatedCostUsd: number | null;
   forkedChats: number;
   variantMessages: number;
@@ -654,7 +665,7 @@ export interface ActivityBucket {
   tokensOutProvenance: TokenProvenance;
   /** `null` when the bucket recorded no cost, or mixes a subscription's notional cost with metered spend. */
   costUsd: number | null;
-  /** The part of `costUsd` a route's price estimated; `null` exactly when `costUsd` is. */
+  /** The part of `costUsd` a route's price estimated; `null` when `costUsd` is, and when `costUsd` is recorded but the rollup predates the share (its origin is unknown, not measured). */
   estimatedCostUsd: number | null;
   messageDatesApprox: boolean;
 }
@@ -674,7 +685,7 @@ export interface ModelStatRow {
   p90TtftMs: number | null;
   throughputTps: number | null;
   costUsd: number | null;
-  /** The part of `costUsd` a route's price estimated; `null` exactly when `costUsd` is. */
+  /** The part of `costUsd` a route's price estimated; `null` when `costUsd` is, and when `costUsd` is recorded but the rollup predates the share (its origin is unknown, not measured). */
   estimatedCostUsd: number | null;
 }
 
@@ -724,7 +735,7 @@ export interface WrappedSummary {
   swipes: number;
   genTimeMs: number;
   costUsd: number | null;
-  /** The part of `costUsd` a route's price estimated; `null` exactly when `costUsd` is. */
+  /** The part of `costUsd` a route's price estimated; `null` when `costUsd` is, and when `costUsd` is recorded but the rollup predates the share (its origin is unknown, not measured). */
   estimatedCostUsd: number | null;
   avgSwipeDepth: number;
   swipeRate: number;

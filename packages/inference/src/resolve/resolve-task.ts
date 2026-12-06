@@ -410,6 +410,9 @@ async function warmFacts(
   // router, so a restarted process loads the snapshot here (a `held` read loads it in `heldFacts`).
   await ctx.openRouterCatalog.hydrate();
   return await ctx.oneFactsChange(async () => {
+    // A fetch this warm joins reports to the warm that started it, which tells its readers when it ends, and that can be
+    // before this warm does. The row reads what it held until the warm moves it, so it is a reader from the start.
+    noteFactReader(ctx, provider, connection);
     const warmed = await warmedFacts(ctx, provider, connection, read);
     // After the warm and before its owners are told: a detect answer that names another server moves the row onto
     // another list, and the answers this warm brought tell this owner too.
