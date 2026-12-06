@@ -228,10 +228,12 @@ export const REASONING_CHANNELS = ["effort-word", "openrouter-block", "anthropic
 export type ReasoningChannel = (typeof REASONING_CHANNELS)[number];
 
 /** Where a route carries a turn's samplers. `body` = the SDK's call options for the modelled ones and the body for the
- *  rest, `top_k` included; `options` = the call options alone; `options-with-top-k` = the call options with `top_k`; `none` = no sampler rides.
+ *  rest, `top_k` included; `options` = the call options alone; `options-with-top-k` = the call options with `top_k`;
+ *  `options-with-body-penalties` = the call options without the two penalties, and `top_k` and both penalties in the
+ *  body, for a Responses route whose server takes them where the SDK drops them; `none` = no sampler rides.
  *  A sampler a route carries nowhere is dropped with a warning. The sampler envelope rides on every carriage that
  *  states one. */
-export const SAMPLER_CARRIAGES = ["body", "options", "options-with-top-k", "none"] as const;
+export const SAMPLER_CARRIAGES = ["body", "options", "options-with-top-k", "options-with-body-penalties", "none"] as const;
 export type SamplerCarriage = (typeof SAMPLER_CARRIAGES)[number];
 
 /** What a route does with a request for one tool call at a time. `field` = it always carries the switch;

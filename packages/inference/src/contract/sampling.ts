@@ -3,9 +3,9 @@
 
 import type { EndpointFeatures, SamplerKnob } from "@orb/contracts/inference";
 
-/** Which samplers the V4 call options carry: none, the set the V4 options model, or that set with `topK`, which only
- *  some SDK transports spell from the option. */
-const SAMPLER_OPTION_SETS = ["none", "standard", "standard-with-top-k"] as const;
+/** Which samplers the V4 call options carry: none, the set the V4 options model, that set with `topK`, which only some SDK
+ *  transports spell from the option, or that set without the two penalties, which a Responses route sends in the body. */
+const SAMPLER_OPTION_SETS = ["none", "standard", "standard-with-top-k", "standard-without-penalties"] as const;
 export type SamplerOptionSet = (typeof SAMPLER_OPTION_SETS)[number];
 
 /** The row's sampler spelling: its keys and aliases, its stage-order vocabulary, its envelope, and where its phrase ban

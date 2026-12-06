@@ -5,7 +5,7 @@
 // @subject packages/inference/src/backends/openai-compat/responses.ts
 import { mintToolCallId } from "@orb/contracts/chat";
 import type { ProviderId } from "@orb/contracts/inference";
-import { providerIdSchema, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
+import { OPENROUTER_PROVIDER_ID, providerIdSchema, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatEvent, ChatHistoryMessage, ChatResult, ChatTool, Resolved } from "@orb/inference";
@@ -196,6 +196,23 @@ test("samplers the Responses body does not model drop loudly under their own kno
   expect(dropped, "the route's drop names the knob the receipt reports").toEqual(["topK"]);
   const sampling = lastReceipt(sent.receipts, PROVIDER_SAMPLING_EVENT);
   expect(sampling["dropped"]).toContainEqual(expect.objectContaining({ knob: "topK" }));
+});
+
+test("OpenRouter's Responses route sends top_k and both penalties in the body, where the SDK would drop them", async () => {
+  const range = { min: -2, max: 2 };
+  const capability = generationCapability({
+    sampling: { temperature: { min: 0, max: 2 }, topK: { min: 1, max: 100 }, frequencyPenalty: range, presencePenalty: range },
+  });
+  const params = { temperature: 0.7, topK: 5, frequencyPenalty: 0.1, presencePenalty: 0.2 } satisfies UserIntent;
+  const sent = await send({ providerId: OPENROUTER_PROVIDER_ID, model: "openai/gpt-oss-20b", capability, declaredFeatures: {} }, { params });
+  expect({
+    temperature: sent.body["temperature"],
+    topK: sent.body["top_k"],
+    frequencyPenalty: sent.body["frequency_penalty"],
+    presencePenalty: sent.body["presence_penalty"],
+  }).toEqual({ temperature: 0.7, topK: 5, frequencyPenalty: 0.1, presencePenalty: 0.2 });
+  const dropped = sent.events.flatMap((event) => (event.kind === "warning" && event.code === WARNING_CODE.samplingKnobDropped ? [event.knob] : []));
+  expect(dropped).toEqual([]);
 });
 
 test("the structured plan's strict flag rides explicitly — strict on default-on, off when the row declines to force it", async () => {
