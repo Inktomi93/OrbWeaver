@@ -1,14 +1,15 @@
 // @subject packages/contracts/src/inference/builtin-providers.ts
 // The built-in LiteRouter row against the live service, through the composed root: the add dialog's list read and one
-// chat turn that ends with usage. Tagged `live`, so only `E2E_LIVE=1` runs it. It skips naming the key it looked for
+// chat turn that ends with usage, and a plain id's chat-memory notice refused. Tagged `live`, so only `E2E_LIVE=1` runs it. It skips naming the key it looked for
 // when none is set, and skips as "key unusable" when the service answers 401 or 403, so a dead key never reads as a
 // product failure. It spends a few hundredths of a cent on the cheapest listed model.
 import { lookup } from "node:dns/promises";
-import type { ModelListing } from "@orb/contracts/inference";
+import type { ErrorSpelling, ModelListing } from "@orb/contracts/inference";
 import { ProviderError } from "@orb/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { expect, test } from "@orb/testkit/node";
 import { operatorKey, PROVIDER_KEY_NAMES_BY_PROVIDER, readMainEnv } from "@orb/tooling/floor/process/operator-keys";
+import { settledProviderError } from "../conformance/runtime.fixtures.ts";
 import { createRuntimeRoot, generationCapability, RUNTIME_KEY, wireConnection } from "../roles/runtime.fixtures.ts";
 
 const PROVIDER = "literouter";
@@ -17,8 +18,12 @@ const KEY_NAMES = PROVIDER_KEY_NAMES_BY_PROVIDER.literouter;
 // checkout's env file, so this suite runs from a worktree whose own env file does not exist.
 const KEY = KEY_NAMES.map((name) => operatorKey(name, readMainEnv())).find((key) => key !== null) ?? null;
 const NO_KEY_REASON = `no LiteRouter key: ${KEY_NAMES.join(" and ")} are set in neither the environment nor the main checkout's env file`;
-// The cheapest chat model the live list carried, with tools and no reasoning.
-const MODEL = "ministral-3b-2512";
+// A context-variant id, which sends the whole chat whatever the dashboard's memory settings are. A plain or `:metered`
+// id answers the chat-memory setup notice at the default settings (docs/law/literouter-api-surface.md).
+const MODEL = "gpt-4o-mini:full-context";
+// A plain id: at the account's default memory settings it answers the notice, which costs nothing.
+const NOTICE_MODEL = "gpt-4o-mini";
+const NOTICE_SPELLING: ErrorSpelling = "literouter-memory-notice";
 const MAX_TOKENS = 16;
 const LIVE_TIMEOUT_MS = 60_000;
 
@@ -97,10 +102,39 @@ test(
       // asking is not an error and simply buys nothing. A probe confirmed the same: 200, finish chunk with no `usage`. So a
       // null total here is the vendor's own answer, and the surface labels it by `costProvenance`, which stays
       // "unrecorded" rather than inventing a number.
+      // The notice ends a turn as a refusal, so a settled turn with text is the model's own reply.
       expect(turn.reply.length).toBeGreaterThan(0);
       expect(turn.usage.tokensIn).toBeNull();
       expect(turn.usage.tokensOut).toBeNull();
       expect(turn.usage.costProvenance).toBe("unrecorded");
+    }),
+);
+
+test(
+  "a plain LiteRouter id at the default memory settings ends the turn as the chat-memory refusal",
+  { tags: ["live"], timeout: LIVE_TIMEOUT_MS },
+  async ({ skip }) =>
+    await withLiveKey(skip, async (key) => {
+      await using root = await createRuntimeRoot({ providerFetch: fetch, networkExecution: { resolver: resolveHost } });
+      const connection = await wireConnection(root, {
+        task: "chat",
+        providerId: PROVIDER,
+        model: NOTICE_MODEL,
+        key,
+        capability: generationCapability({ reasoning: { mode: "none", enabled: false } }),
+      });
+      const { error } = await settledProviderError(() =>
+        root.app.runtime.executor.runChatTurn({
+          api: "chat-completions",
+          connection,
+          signal: new AbortController().signal,
+          params: { maxOutputTokens: MAX_TOKENS },
+          systemPrompt: { static: "Answer in two words.", dynamic: "" },
+          history: [{ role: "user", content: [{ type: "text", text: "Say hi." }] }],
+        }),
+      );
+      // The refusal is this account's state: an account with raised memory settings gets a real reply here instead.
+      expect(error).toMatchObject({ kind: "invalid", retryable: false, detail: NOTICE_SPELLING });
     }),
 );
 

@@ -2,18 +2,32 @@
 // server's row: the error spellings the server states (`features.errorSpellings`) re-voiced as the fix they need. A
 // server that states no spelling has its errors read by the shared classifier only, so one server's error prose never
 // names another server's fix.
+//
+// A reply spelling is a server's fixed notice that arrives as a 200 reply instead of an error. It is matched as an
+// exact prefix of the whole reply, and only when the reply carries no token usage, so a model that merely mentions the
+// notice's words is never refused. This is a vendor error signature on the row that states it, not a read of model prose.
 
+import type { LanguageModelV4Usage } from "@ai-sdk/provider";
 import type { ErrorSpelling } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
-import type { Resolved } from "#contract";
+import type { ProviderScrubSet, Resolved } from "#contract";
 import { ProviderError } from "#contract";
 import { extractHttpErrorDiagnostic } from "../http/error-classify.ts";
 import { NO_PROVIDER_SECRETS } from "../http/sanitize.ts";
+import { redactSecretsFromText } from "../wire/openai-body.ts";
 
 /** The server's own text for a refusal this file re-voices, so a reader can still see what it said. */
 const SERVER_DETAIL_LIMIT = 200;
+/** A reply notice is shown whole, because its words are the fix; the bound only stops a runaway reply. */
+const REPLY_NOTICE_LIMIT = 1000;
 
-interface SpelledRefusal {
+// LiteRouter's chat-memory setup notice opens with this line on every model id it answers for; the rest names the
+// model, the dashboard page and the context-variant ids. Recorded in `docs/law/literouter-api-surface.md`, "Context
+// trimming and chat memory" and its probe log.
+const LITEROUTER_MEMORY_NOTICE_PREFIX = "**Chat memory setup required for this model**";
+
+interface ErrorWordsRefusal {
+  readonly on: "error";
   /** The server's words for this refusal. */
   readonly words: RegExp;
   /** The fix, in the reader's words. */
@@ -22,10 +36,21 @@ interface SpelledRefusal {
   readonly applies: (turn: { readonly carriesTools: boolean }) => boolean;
 }
 
+interface ReplyNoticeRefusal {
+  readonly on: "reply";
+  /** The notice's fixed opening, matched against the start of the whole reply. */
+  readonly prefix: string;
+  /** What happened, in the reader's words; the notice itself follows as the server's words. */
+  readonly message: string;
+}
+
+type SpelledRefusal = ErrorWordsRefusal | ReplyNoticeRefusal;
+
 const SPELLED_REFUSALS: Readonly<Record<ErrorSpelling, SpelledRefusal>> = {
   // llama.cpp refuses `tools[]` under `--no-jinja` while its `/props` still reports the template's tool support, so
   // the reader cannot see it coming; the 400 is the first signal and it must read as the fix.
   "llama-cpp-jinja": {
+    on: "error",
     words: /requires --jinja flag/iu,
     message:
       "this llama.cpp server runs without --jinja, so tool calls are off; start it with --jinja, or under Advanced press Override on tool calls and choose no",
@@ -35,10 +60,18 @@ const SPELLED_REFUSALS: Readonly<Record<ErrorSpelling, SpelledRefusal>> = {
   // "roles must alternate"). llama.cpp, vLLM and Ollama render the template server-side and hand the exception back.
   // The fix names the preset control that decides where a system row may sit (Prompt tab, Message handling).
   "chat-template-roles": {
+    on: "error",
     words: /system message must be at the beginning|roles must alternate|unexpected message role|system role (?:is )?not supported/iu,
     message:
       "the model's chat template refused this conversation's message roles; in the preset's Prompt tab, set Message handling › Adjacent-role merging to a stricter level",
     applies: () => true,
+  },
+  // At the dashboard's default memory settings, a plain or `:metered` id answers every turn with this notice, `stop`
+  // and zero usage; a stream carries no usage frame at all.
+  "literouter-memory-notice": {
+    on: "reply",
+    prefix: LITEROUTER_MEMORY_NOTICE_PREFIX,
+    message: "LiteRouter sent its chat-memory setup notice instead of a reply, so nothing was saved",
   },
 };
 
@@ -61,7 +94,7 @@ export function spelledServerRefusal(args: SpelledRefusalArgs): ProviderError | 
   const text = upstreamText(args.error);
   for (const spelling of args.connection.features.errorSpellings ?? []) {
     const refusal = SPELLED_REFUSALS[spelling];
-    const match = refusal.applies({ carriesTools: args.carriesTools }) ? refusal.words.exec(text) : null;
+    const match = refusal.on === "error" && refusal.applies({ carriesTools: args.carriesTools }) ? refusal.words.exec(text) : null;
     if (match !== null) {
       return new ProviderError({
         kind: "invalid",
@@ -69,6 +102,43 @@ export function spelledServerRefusal(args: SpelledRefusalArgs): ProviderError | 
         message: `${args.label}: ${refusal.message} (the server said: ${match[0].slice(0, SERVER_DETAIL_LIMIT)})`,
         ...(args.classified.apiErrorStatus !== undefined ? { apiErrorStatus: args.classified.apiErrorStatus } : {}),
         cause: args.classified,
+      });
+    }
+  }
+  return null;
+}
+
+/** Whether the reply carried any token count: a notice the server wrote itself reports none. */
+function reportsTokens(usage: LanguageModelV4Usage | undefined): boolean {
+  return (usage?.inputTokens.total ?? 0) > 0 || (usage?.outputTokens.total ?? 0) > 0;
+}
+
+interface ReplyRefusalArgs {
+  readonly connection: Pick<Resolved, "features">;
+  readonly reply: string;
+  readonly usage: LanguageModelV4Usage | undefined;
+  readonly label: string;
+  readonly secrets: ProviderScrubSet;
+}
+
+/** The refusal a reply spelling the server states recognizes in a finished 200 reply: the reply opens with the
+ *  notice's fixed prefix and reports no tokens. Not retryable, because the server answers the same way until its user
+ *  changes a setting; the notice is quoted whole as the server's words and names that setting. `null` when none matches.
+ *  Deltas already streamed are withdrawn by the thrown turn: `packages/server/src/domain/chat/engine/engine.ts` commits
+ *  nothing for it, and `packages/client/src/state/chat-stream.ts` drops a ghost no commit claimed. */
+export function spelledReplyRefusal(args: ReplyRefusalArgs): ProviderError | null {
+  if (reportsTokens(args.usage)) {
+    return null;
+  }
+  for (const spelling of args.connection.features.errorSpellings ?? []) {
+    const refusal = SPELLED_REFUSALS[spelling];
+    if (refusal.on === "reply" && args.reply.startsWith(refusal.prefix)) {
+      const words = redactSecretsFromText(args.reply.slice(0, REPLY_NOTICE_LIMIT), args.secrets);
+      return new ProviderError({
+        kind: "invalid",
+        retryable: false,
+        detail: spelling,
+        message: `${args.label}: ${refusal.message} (the server said: ${words})`,
       });
     }
   }

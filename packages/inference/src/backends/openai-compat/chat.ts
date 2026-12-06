@@ -56,7 +56,7 @@ import { languageModelFor, sdkKeyOf, transportFactsOf } from "./model.ts";
 import type { RawTap } from "./raw-tap.ts";
 import { chatCompletionsTap, foldTap } from "./raw-tap.ts";
 import { isMandatoryReasoningRejection } from "./reasoning.ts";
-import { spelledServerRefusal } from "./server-refusals.ts";
+import { spelledReplyRefusal, spelledServerRefusal } from "./server-refusals.ts";
 import { resolveBannedPhrases, resolveWordBias } from "./tokens.ts";
 
 const CONTEXT_COMPRESSION_PLUGIN = "context-compression";
@@ -615,6 +615,11 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
     log,
     logged: deps.loggedWitnesses,
   });
+  // A server notice sent as a reply ends the turn as a refusal before anything reads it as the model's words.
+  const notice = spelledReplyRefusal({ connection, reply: drain.reply, usage: drain.usage, label, secrets });
+  if (notice !== null) {
+    throw notice;
+  }
   // The SDK's OWN drops, folded into the same array as the funnel's before the result is built.
   warnings.push(...sdkWarnings(drain.warnings));
   const folded = toChatResult(drain, {
