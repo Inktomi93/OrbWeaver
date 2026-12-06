@@ -2,7 +2,16 @@
 // whose folded `features.detectServer` is on, the built-in local-server row its server identified as. Facts
 // only: the connection's identity, its `Resolved.providerId` and the credential's AAD stay the registered row's.
 
-import type { ChatApi, OwnServerFeature, ProviderDef, ProviderRoute, ResolvedRouteFeatures, ServerFeatures, UserConnection } from "@orb/contracts/inference";
+import type {
+  ChatApi,
+  OwnServerFeature,
+  ProviderDef,
+  ProviderRoute,
+  ResolvedConnectionView,
+  ResolvedRouteFeatures,
+  ServerFeatures,
+  UserConnection,
+} from "@orb/contracts/inference";
 import {
   BUILTIN_PROVIDERS,
   catalogReaderOf,
@@ -126,6 +135,36 @@ export function behavedFeatures(
   const refused: ReadonlySet<string> = new Set(OWN_SERVER_FEATURES);
   const folded = foldFeatures(...layers);
   return foldRouteFeatures(api, endpointFeaturesSchema.parse(Object.fromEntries(Object.entries(folded).filter(([key]) => !refused.has(key)))));
+}
+
+/** Whether each chat api's runner spells the row's sampler body, the only place a sampler envelope reaches the server.
+ *  A total record, so a new api fails `tsc` until it says. */
+const SPELLS_SAMPLER_BODY: Readonly<Record<ChatApi, boolean>> = {
+  "chat-completions": true,
+  responses: false,
+  "agent-sdk": false,
+  "anthropic-messages": false,
+  "google-generative-ai": false,
+};
+
+/** The own-server features a connection can use, for the editor to offer: none on a metered row (they would be dropped,
+ *  {@link behavedFeatures}), the sampler envelope only where some route the connection offers spells the sampler body,
+ *  and the antislop proxy on any own server. */
+export function ownServerFeaturesOffered(
+  resolved: Pick<ResolvedConnectionView, "api"> & {
+    readonly provider: ProviderDef;
+    readonly routes?: readonly Pick<ResolvedConnectionView, "api">[] | undefined;
+  },
+): readonly OwnServerFeature[] {
+  if (resolved.provider.metered) {
+    return [];
+  }
+  const apis = (resolved.routes ?? [resolved]).map((route) => route.api);
+  const offered: Readonly<Record<OwnServerFeature, boolean>> = {
+    samplerEnvelope: apis.some((api) => api !== null && SPELLS_SAMPLER_BODY[api]),
+    antislop: true,
+  };
+  return OWN_SERVER_FEATURES.filter((feature) => offered[feature]);
 }
 
 /** The own-server features a metered row's connection declared, which {@link behavedFeatures} dropped. */

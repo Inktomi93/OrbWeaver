@@ -76,6 +76,7 @@ export type {
   DrillBack,
 } from "./collection-contracts.ts";
 export { COLLECTION_LARGE_GROUP } from "./collection-contracts.ts";
+export { AXIS_REFUSAL_WORDS, COMPOSE_AXIS_LABELS, CONFLICT_ROW_WORDS } from "./compose-axis-words.ts";
 export type { ConfigQueryToken, ParsedConfigQuery } from "./config-search-tokens.ts";
 export {
   applyConfigToken,

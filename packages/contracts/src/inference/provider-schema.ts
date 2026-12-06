@@ -30,6 +30,14 @@ export type Dialect = (typeof DIALECTS)[number];
 /** The OpenRouter dialect: its own transport package, distinct from the `openrouter` provider id. */
 export const OPENROUTER_DIALECT = "openrouter" satisfies Dialect;
 
+/** Which dialects publish an account credit balance the diagnostics can read (OpenRouter's `/credits`). A total record,
+ *  so a new dialect fails `tsc` until it says. */
+export const DIALECT_READS_CREDITS: Readonly<Record<Dialect, boolean>> = {
+  openai: false,
+  "openai-compatible": false,
+  openrouter: true,
+};
+
 /** How a row authenticates. `endpoint` = a base URL + an OPTIONAL bearer (vLLM `--api-key`, LM Studio, a
  *  proxied Ollama); `oauthToken` = a pasted `claude setup-token`; `none` = in-process. */
 export const PROVIDER_AUTHS = ["apiKey", "oauthToken", "endpoint", "none"] as const;
@@ -211,6 +219,10 @@ const providerDefRoutedInputSchema = z.strictObject({
   features: serverFeaturesSchema.optional(),
   routes: z.array(providerRouteInputSchema).min(1),
 });
+/** A routed row as an author writes it, before the parse mints its declared paths. */
+export type ProviderDefRoutedInput = z.input<typeof providerDefRoutedInputSchema>;
+/** One route as an author writes it. */
+export type ProviderRouteInput = z.input<typeof providerRouteInputSchema>;
 
 /** Either authored spelling. The flat one is tried only when no `routes` are stated. */
 const providerDefInputSchema = z.union([providerDefRoutedInputSchema, providerDefFlatInputSchema]);

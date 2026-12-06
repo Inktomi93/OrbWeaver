@@ -964,6 +964,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     // preset's ONE cross-feature op (`resolveEffective` projects the funnel against the caller's own chat
     // model) — the SAME verb the client's params panel already reads, so the two can't disagree.
     resolveChatCapability: (args) => connection.resolveChatCacheContext(args),
+    resolvePresetCarriage: (args) => connection.resolvePresetCarriage(args),
     importPresetScripts: regexCompose.importPresetScripts,
     planPresetScripts: regexCompose.planPresetScripts,
     listPresetScriptKeys: regexCompose.listPresetScriptKeys,

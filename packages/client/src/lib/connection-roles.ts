@@ -2,8 +2,8 @@
 // task wears, the Model-roles row descriptors, and the per-row readout, status and repair model. Pure and
 // barrel-free, because node-side CT specs import it; the rendered row is `components/connection-role-slot.tsx`.
 
-import type { Capability, CapabilityRequirement, RoutableTask, Task, UnavailableCause } from "@orb/contracts/inference";
-import { CONNECTION_LABEL_SEPARATOR, canFund, requirementMet, taskDef } from "@orb/contracts/inference";
+import type { Capability, CapabilityRequirement, RequirementClause, RoutableTask, Task, UnavailableCause } from "@orb/contracts/inference";
+import { CONNECTION_LABEL_SEPARATOR, canFund, ROUTABLE_TASKS, requirementMet } from "@orb/contracts/inference";
 import { DEFAULT_MEMORY_DEFAULTS } from "@orb/contracts/settings";
 import {
   ADD_CONNECTION_SETTING,
@@ -156,11 +156,22 @@ const ROLE_ROWS: Record<RoutableTask, RoleRow> = {
   },
 };
 
-/** The pane's render order — the client's decision (side-eye 8 P3-1), pinned to be a permutation of the tuple. */
-const ROLE_RENDER_ORDER: readonly RoutableTask[] = ["chat", "summarize", "generateImage", "embed", "imageEmbed", "rerank", "buddy"];
+/** Each role's place in the pane: a total record over the routable tasks, so a new task fails `tsc` until it has one. */
+const ROLE_RENDER_RANK: Readonly<Record<RoutableTask, number>> = {
+  chat: 0,
+  summarize: 1,
+  generateImage: 2,
+  embed: 3,
+  imageEmbed: 4,
+  rerank: 5,
+  buddy: 6,
+};
 
-/** The role rows in render order; a routable task missing from the order list is a `tsc`-visible gap in the test. A
- *  surface shows a row only for a task the server lists for the user: the buddy row appears once they hatch (D362). */
+/** The routable tasks in the pane's order. */
+const ROLE_RENDER_ORDER: readonly RoutableTask[] = ROUTABLE_TASKS.toSorted((a, b) => ROLE_RENDER_RANK[a] - ROLE_RENDER_RANK[b]);
+
+/** The role rows in render order. A surface shows a row only for a task the server lists for the user: the buddy row
+ *  appears once they hatch (D362). */
 export const ROLE_ROWS_ORDERED: readonly RoleRow[] = ROLE_RENDER_ORDER.map((task) => ROLE_ROWS[task]);
 
 const NO_BREAK_SPACE_CODE_POINT = 0xa0;
@@ -171,14 +182,14 @@ const ZERO_WIDTH_SPACE = String.fromCodePoint(ZERO_WIDTH_SPACE_CODE_POINT);
 const BOUND_SEPARATOR = `${NO_BREAK_SPACE}${CONNECTION_LABEL_SEPARATOR.trimStart()}`;
 
 /** A connection row's one-line identity, the one label Model roles' picker, readout and repair all show:
- *  `<label> · <model name>` when the label was not auto-minted from the model. The model reads by its own name,
+ *  `<label> · <model name>` when the label was not auto-minted from the model. The model reads by its display name,
  *  the id's last path segment, never its repository path (`jinaai/jina-clip-v2` reads `jina-clip-v2`).
  *
  *  The text is for reading, not storing: the separator's dot is bound to the provider before it, and a slash is a
  *  zero-width place to break, because the browser offers none after one and would split a model id inside a name.
  *  Both characters are invisible to the accessible name, which whitespace-normalizing matchers read unchanged. */
 export function connectionSummary(row: { readonly label: string; readonly model: string }): string {
-  const name = row.model.slice(row.model.lastIndexOf("/") + 1);
+  const name = modelDisplayName(row.model);
   const text = labelNamesModel(row.label, row.model) ? row.label : `${row.label}${CONNECTION_LABEL_SEPARATOR}${name}`;
   return text.replaceAll(CONNECTION_LABEL_SEPARATOR, BOUND_SEPARATOR).replaceAll("/", `/${ZERO_WIDTH_SPACE}`);
 }
@@ -264,6 +275,7 @@ export interface RoleBindingView {
   readonly binding: { readonly connectionId: UserConnectionId | null } | null;
   readonly resolved: { readonly connectionId: UserConnectionId } | null;
   readonly unavailableCause: UnavailableCause | null;
+  readonly unmet: readonly RequirementClause[];
 }
 
 /** What the readout needs to know about the connection it is about to NAME. `{X}` is the connection's
@@ -312,30 +324,41 @@ const UNAVAILABLE_UNKNOWN = "it isn't available right now";
  *  Named rather than blank: a readout that says nothing reads as "a turn uses <empty>". */
 const UNLISTED_CONNECTION = "a connection that is no longer listed";
 
-// What the role needs that its bound model lacks, from the role's own requirement (`TASK_DEFS`), with the way out.
-function unmetRequirementClause(task: RoutableTask): string {
-  const requires = taskDef(task).requires;
-  if (requires?.output?.includes("text") === true) {
-    return "this model doesn't write text, and this role needs text; pick another model for this role";
+/** What the bound model lacks, per unmet clause, as it follows "this model". */
+const UNMET_CLAUSE_WORDS: Readonly<Record<RequirementClause, string>> = {
+  "input:text": "can't read text",
+  "input:image": "can't read images",
+  "input:video": "can't watch video",
+  "input:audio": "can't hear audio",
+  "input:file": "can't read files",
+  "input:vector": "can't take vectors",
+  "output:text": "doesn't write text",
+  "output:image": "doesn't make images",
+  "output:video": "doesn't make video",
+  "output:audio": "doesn't make audio",
+  "output:file": "doesn't make files",
+  "output:vector": "doesn't make embeddings",
+  tools: "doesn't make tool calls",
+  structured: "can't return structured output",
+  "kind:generation": "doesn't write replies",
+  "features.rerankPath": "has no rerank path set on its connection",
+};
+
+// What the role needs that its bound model lacks, from the clauses the server's resolve named, with the way out.
+function unmetRequirementClause(unmet: readonly RequirementClause[]): string {
+  if (unmet.length === 0) {
+    return UNAVAILABLE_CLAUSES["requirement-unmet"];
   }
-  if (requires?.output?.includes("image") === true) {
-    return "this model doesn't make images; pick another model for this role";
-  }
-  if (requires?.input?.includes("image") === true) {
-    return "this model can't read images; pick another model for this role";
-  }
-  if (requires?.tools === true) {
-    return "this model doesn't make tool calls, and this role needs them; pick another model for this role";
-  }
-  return UNAVAILABLE_CLAUSES["requirement-unmet"];
+  return `this model ${unmet.map((clause) => UNMET_CLAUSE_WORDS[clause]).join(" and ")}, and this role needs it; pick another model for this role`;
 }
 
-function unavailableClause(cause: UnavailableCause | null, host: string | null, task: RoutableTask): string {
+function unavailableClause(view: RoleBindingView, host: string | null): string {
+  const cause = view.unavailableCause;
   if (cause === "endpoint-unreachable" && host !== null) {
     return `can't reach ${host}`;
   }
   if (cause === "requirement-unmet") {
-    return unmetRequirementClause(task);
+    return unmetRequirementClause(view.unmet);
   }
   return cause === null ? UNAVAILABLE_UNKNOWN : UNAVAILABLE_CLAUSES[cause];
 }
@@ -377,7 +400,7 @@ export function roleReadout(args: {
     return { kind: "unset" };
   }
   const facts = args.factsOf(bound);
-  return { kind: "blocked", cause: unavailableClause(view.unavailableCause, facts === null ? null : facts.host, view.task) };
+  return { kind: "blocked", cause: unavailableClause(view, facts === null ? null : facts.host) };
 }
 
 /** The per-role status dot's ONE axis: WOULD A TURN RUN. A failed requirement is deliberately NOT this —

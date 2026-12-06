@@ -1,0 +1,79 @@
+// What a preset's controls can do on a connection: each control carried where some offered route's own planners carry
+// it, with that route's offer, and refused with the addressed route's cause where none does.
+// @subject packages/inference/src/plan/preset-carriage.ts
+import type { UserIntent } from "@orb/contracts/preset";
+import { cachePolicyContextOf, presetCarriageOf } from "@orb/inference";
+import { expect, test } from "@orb/testkit/node";
+import { createRuntimeRoot } from "../roles/runtime.fixtures.ts";
+import type { PlanRoute } from "./plan.fixtures.ts";
+import { EFFORT_REASONING, PREFILL_TURNS, planRoute } from "./plan.fixtures.ts";
+
+const TEMPERATURE = { min: 0, max: 2 };
+const MIN_P = { min: 0, max: 1 };
+const TOP_K = { min: 0, max: 500 };
+const SAMPLERS = { temperature: TEMPERATURE, minP: MIN_P, topK: TOP_K };
+const HIGH = { effort: "high" } satisfies UserIntent;
+
+function carriageOf(route: PlanRoute, params: UserIntent = {}): ReturnType<typeof presetCarriageOf> {
+  return presetCarriageOf(route.connection, params, cachePolicyContextOf(route.connection, false));
+}
+
+test("an own server's chat route carries every sampler its model states, each at the model's range", async () => {
+  await using root = await createRuntimeRoot();
+  const vllm = await planRoute(root, { providerId: "vllm", capability: { reasoning: EFFORT_REASONING, sampling: SAMPLERS } });
+  const { controls, axes } = carriageOf(vllm, HIGH);
+  expect([controls.temperature, controls.minP, controls.topK]).toEqual([
+    { status: "carried", offer: { kind: "range", range: TEMPERATURE } },
+    { status: "carried", offer: { kind: "range", range: MIN_P } },
+    { status: "carried", offer: { kind: "range", range: TOP_K } },
+  ]);
+  // A sampler the model does not state is refused for that, not for the route.
+  expect(controls.typicalP).toEqual({ status: "refused", code: "model-unstated" });
+  expect(axes.reasoning).toEqual({ status: "carried", tag: "demanded", trait: "on" });
+});
+
+test("a hosted route whose protocol has no field for a sampler refuses it although the model states it", async () => {
+  await using root = await createRuntimeRoot();
+  const claude = await planRoute(root, { providerId: "anthropic", model: "claude-opus-4-5-20251101", capability: { sampling: SAMPLERS } });
+  const { controls } = carriageOf(claude);
+  expect(controls.temperature.status).toBe("carried");
+  expect(controls.topK.status).toBe("carried");
+  expect(controls.minP).toEqual({ status: "refused", code: "route-drops" });
+  // The same model on an own server's chat route carries it, so the refusal is the route's, not the model's.
+  const vllm = await planRoute(root, { providerId: "vllm", capability: { sampling: SAMPLERS } });
+  expect(carriageOf(vllm).controls.minP.status).toBe("carried");
+});
+
+test("on an auto connection a control shows when any offered route carries it: DeepSeek's reasoning seed rides its /beta route", async () => {
+  await using root = await createRuntimeRoot();
+  const auto = await planRoute(root, { providerId: "deepseek", model: "deepseek-flash", capability: { reasoning: EFFORT_REASONING, turns: PREFILL_TURNS } });
+  const paths = auto.connection.routes?.map((offered) => offered.route.path);
+  expect(paths).toContain("/beta");
+  // The addressed route is the plain chat route, which carries no seed of its own.
+  expect(auto.connection.route.path).not.toBe("/beta");
+  expect(carriageOf(auto).controls.reasoningSeed).toEqual({ status: "carried", offer: { kind: "plain" } });
+
+  // Pinned to the plain base's chat api alone, no offered route seeds, so the control is refused with that route's cause.
+  const anthropic = await planRoute(root, {
+    providerId: "deepseek",
+    model: "deepseek-flash",
+    api: "anthropic-messages",
+    capability: { reasoning: EFFORT_REASONING, turns: PREFILL_TURNS },
+  });
+  expect(carriageOf(anthropic).controls.reasoningSeed).toEqual({ status: "refused", code: "model-unstated" });
+});
+
+test("a control whose axis the planner refuses is refused for the axis, and the axes name the refusal", async () => {
+  await using root = await createRuntimeRoot();
+  const misfit = await planRoute(root, {
+    providerId: "vllm",
+    api: "responses",
+    capability: { reasoning: EFFORT_REASONING },
+    declaredFeatures: { reasoningChannel: "openrouter-block" },
+  });
+  const { controls, axes } = carriageOf(misfit, HIGH);
+  expect(axes.reasoning).toEqual({ status: "refused", codes: ["planner-refused"] });
+  expect(axes.tools).toEqual({ status: "blocked" });
+  expect(controls.effort).toEqual({ status: "refused", code: "axis-refused" });
+  expect(controls.parallelToolCalls.status).toBe("refused");
+});

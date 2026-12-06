@@ -215,11 +215,9 @@ function AvailableConnectionEditorBody({
   const [checking, setChecking] = useState<EditorEmbedderCheck | null>(null);
   const toastRefusalIfClosed = useEmbedRefusalToastAfterUnmount();
   const providerLabel = providerDisplayLabel(provider);
-  // A detecting row (`features.detectServer`) reads the quirks of the server it found; its own knob stays listed. The row the
-  // connection is served as is the detected one, else its own: the client's twin of `behaveAs`.
+  // A detecting row (`features.detectServer`) reads the quirks of the server it found; its own knob stays listed.
   const detected = providers.find((row) => row.id === capabilityView.detectedProviderId);
   const quirkLayers = [provider.features, detected?.features];
-  const servedAs = (detected ?? provider).id;
   const quirkLabel = detected === undefined ? providerLabel : providerDisplayLabel(detected);
   const declared = connection.declared;
   const imageSwitch = imageInputSwitch(capabilityView, declared);
@@ -436,7 +434,12 @@ function AvailableConnectionEditorBody({
               onOverride={overrideFact}
               onReset={resetFact}
               onSeeAlso={seeRow}
-              provider={{ layers: quirkLayers, label: quirkLabel, servedAs, ownServer: provider.auth === "endpoint" }}
+              provider={{
+                layers: quirkLayers,
+                label: quirkLabel,
+                ownServerFeatures: capabilityView.ownServerFeatures,
+                ownServer: provider.auth === "endpoint",
+              }}
               rowRef={registerFact}
             />
           </Stack>

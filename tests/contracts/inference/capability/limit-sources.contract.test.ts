@@ -9,6 +9,7 @@ import {
   maxOutputCoversThinking,
   outputCeilingOf,
   outputLimitSource,
+  PROTOCOL_DEFAULT_FEATURES,
   SETTABLE_WINDOW_FLOOR,
   windowFloorRaises,
   windowForPreset,
@@ -113,14 +114,18 @@ test("the floor raises the window only on a route that sends one, and only below
   expect(windowFloorRaises(guessed, SETTABLE_WINDOW_FLOOR - 1)).toBe(false);
 });
 
-test("max output covers the thinking on a model that thinks, except a budget-mode model on a wire whose SDK adds the budget", () => {
+test("max output covers the thinking on a model that thinks, except a budget-mode model on a route whose SDK adds the budget", () => {
   const effortModel = makeGenerationCapability({ reasoning: { mode: "effort", enabled: true } });
   const adaptiveModel = makeGenerationCapability({ reasoning: { mode: "adaptive", enabled: true } });
   const budgetModel = makeGenerationCapability({ reasoning: { mode: "budget", enabled: true } });
-  expect(maxOutputCoversThinking(effortModel, "openai-compat")).toBe(true);
-  expect(maxOutputCoversThinking(effortModel, "anthropic-messages")).toBe(true);
-  expect(maxOutputCoversThinking(adaptiveModel, "anthropic-messages")).toBe(true);
-  expect(maxOutputCoversThinking(budgetModel, "openai-compat")).toBe(true);
-  expect(maxOutputCoversThinking(budgetModel, "anthropic-messages")).toBe(false);
-  expect(maxOutputCoversThinking(stated.generation, "openai-compat")).toBe(false);
+  // The route's own folded feature decides, so two servers on one wire can answer differently.
+  const separate = { thinkingBudgetAddsToCap: PROTOCOL_DEFAULT_FEATURES["anthropic-messages"].thinkingBudgetAddsToCap };
+  const shared = { thinkingBudgetAddsToCap: PROTOCOL_DEFAULT_FEATURES["chat-completions"].thinkingBudgetAddsToCap };
+  expect([separate.thinkingBudgetAddsToCap, shared.thinkingBudgetAddsToCap]).toEqual([true, false]);
+  expect(maxOutputCoversThinking(effortModel, shared)).toBe(true);
+  expect(maxOutputCoversThinking(effortModel, separate)).toBe(true);
+  expect(maxOutputCoversThinking(adaptiveModel, separate)).toBe(true);
+  expect(maxOutputCoversThinking(budgetModel, shared)).toBe(true);
+  expect(maxOutputCoversThinking(budgetModel, separate)).toBe(false);
+  expect(maxOutputCoversThinking(stated.generation, shared)).toBe(false);
 });

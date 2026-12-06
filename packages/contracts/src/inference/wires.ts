@@ -36,6 +36,10 @@ export interface WireDef {
   readonly catalogReader: CatalogReader;
   /** `rerank` is a plain POST to the row's `features.rerankPath`, so a row without the path cannot serve it. */
   readonly rerankNeedsPath: boolean;
+  /** Whether a route on this wire names a transport package (`dialect`); only the openai-compat backend has more than one. */
+  readonly takesDialect: boolean;
+  /** Whether this wire's backend can confirm a sign-in with a one-word turn (`verifyAuth`); only the agent-sdk child does. */
+  readonly verifiesSignIn: boolean;
 }
 
 export const WIRE_DEFS: Record<Wire, WireDef> = {
@@ -46,6 +50,8 @@ export const WIRE_DEFS: Record<Wire, WireDef> = {
     managesCompaction: false,
     catalogReader: "google",
     rerankNeedsPath: false,
+    takesDialect: false,
+    verifiesSignIn: false,
   },
   // Two transports (`openai-compatible`, `openrouter`), one backend over the Vercel AI SDK (§8.1), and two
   // chat protocols: `/chat/completions` and `/responses` (the latter over `@ai-sdk/openai`'s `.responses()`;
@@ -60,6 +66,8 @@ export const WIRE_DEFS: Record<Wire, WireDef> = {
     managesCompaction: false,
     catalogReader: "openai-models",
     rerankNeedsPath: true,
+    takesDialect: true,
+    verifiesSignIn: false,
   },
   // First-party API key over `@ai-sdk/anthropic` (§8.5).
   "anthropic-messages": {
@@ -69,6 +77,8 @@ export const WIRE_DEFS: Record<Wire, WireDef> = {
     managesCompaction: false,
     catalogReader: "none",
     rerankNeedsPath: false,
+    takesDialect: false,
+    verifiesSignIn: false,
   },
   // The subscription's wire and nothing else's.
   "agent-sdk": {
@@ -78,6 +88,8 @@ export const WIRE_DEFS: Record<Wire, WireDef> = {
     managesCompaction: true,
     catalogReader: "agent-sdk",
     rerankNeedsPath: false,
+    takesDialect: false,
+    verifiesSignIn: true,
   },
   // In-process ONNX runtime; a generation entry in `curated/local-light.json` + a `chat` method widens it.
   "local-light": {
@@ -87,6 +99,8 @@ export const WIRE_DEFS: Record<Wire, WireDef> = {
     managesCompaction: false,
     catalogReader: "none",
     rerankNeedsPath: false,
+    takesDialect: false,
+    verifiesSignIn: false,
   },
 };
 

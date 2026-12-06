@@ -5,15 +5,18 @@
 // fails here until its entry is a sampler.
 //
 // A control is keyed to the capability fact that gates it, never to a provider: a custom connection states its facts
-// and the controls follow them (D68).
+// and the controls follow them (D68). A model control also names the compose axis that carries it on a route, so the
+// preset screen's carriage (`./carriage.ts`) asks that axis's planner, and a new intent entry fails `tsc` until it does.
 //
 // This file imports neither `./index.ts` nor the `#inference` barrel, not even for a type: `../inference/warnings.ts`
 // reads the adjusted list derived from this table, and `./index.ts` reads `../inference/warnings.ts`, so either import
-// closes an import cycle. The registry is typed by its own keys and `./index.ts` checks them against `UserIntent`.
+// closes an import cycle. The registry is typed by its own keys and `./index.ts` checks them against `UserIntent`. The
+// axis tuple is read as a type only, so no runtime edge leaves this file but the capability reads.
 
 import type { GenerationCapability, SamplerKnob } from "../inference/capability/generation.ts";
 import { SAMPLER_KNOBS } from "../inference/capability/generation.ts";
 import { honoursParallelControl, reasoningReplayOf } from "../inference/capability/reads.ts";
+import type { ComposeAxis } from "../inference/compose-axes.ts";
 
 // Where a setting acts: `chat` = only on a chat turn; `role` = also on a background task's preset (D304).
 const CONTROL_SCOPES = ["chat", "role"] as const;
@@ -53,13 +56,18 @@ interface SamplerControl {
   readonly scope: ControlScope;
 }
 
-/** A model control outside the sampling block: its capability question, and whether a turn names its drop
- *  (a `sampling_knob_dropped` warning). */
+/** Where a route carries a model control: the compose axis whose planner spells it, or the route's folded capability
+ *  alone where no planner spells it (the capability fact is already the route's). */
+export type ControlCarrier = ComposeAxis | "capability";
+
+/** A model control outside the sampling block: its capability question, whether a turn names its drop (a
+ *  `sampling_knob_dropped` warning), and what carries it on a route. */
 interface IntentControl {
   readonly kind: Extract<ControlKind, "intent">;
   readonly scope: ControlScope;
   readonly states: CapabilityQuestion;
   readonly reportsDrop: boolean;
+  readonly carriedBy: ControlCarrier;
 }
 
 /** A setting of this app, not of the model (caps, compaction, caching, message handling): it always applies. */
@@ -93,6 +101,7 @@ export const PRESET_CONTROLS = controlTable({
   // The dial feeds effort and temperature (`QUALITY_EFFORT`, `QUALITY_SAMPLING`), so it acts where either does.
   quality: {
     kind: "intent",
+    carriedBy: "reasoning",
     scope: "chat",
     reportsDrop: true,
     states: (capability) => capability.reasoning.mode !== "none" || capability.sampling.temperature !== undefined,
@@ -100,6 +109,7 @@ export const PRESET_CONTROLS = controlTable({
   // An adaptive model takes a level too; a budget model derives its budget from the budget control instead.
   effort: {
     kind: "intent",
+    carriedBy: "reasoning",
     scope: "role",
     reportsDrop: false,
     states: (capability) =>
@@ -108,19 +118,28 @@ export const PRESET_CONTROLS = controlTable({
   },
   thinkingBudgetTokens: {
     kind: "intent",
+    carriedBy: "reasoning",
     scope: "role",
     reportsDrop: true,
     states: (capability) => capability.reasoning.mode === "budget" && capability.reasoning.budgetRange !== undefined,
   },
   thinkingDisplay: {
     kind: "intent",
+    carriedBy: "reasoning",
     scope: "chat",
     reportsDrop: false,
     states: (capability) => capability.reasoning.mode !== "none" && (capability.reasoning.displayModes?.length ?? 0) > 0,
   },
-  carryReasoning: { kind: "intent", scope: "chat", reportsDrop: true, states: (capability) => reasoningReplayOf(capability) !== "none" },
+  carryReasoning: {
+    kind: "intent",
+    carriedBy: "reasoning",
+    scope: "chat",
+    reportsDrop: true,
+    states: (capability) => reasoningReplayOf(capability) !== "none",
+  },
   reasoningSeed: {
     kind: "intent",
+    carriedBy: "turns",
     scope: "chat",
     reportsDrop: false,
     states: (capability) => capability.reasoning.mode !== "none" && capability.reasoning.seedable === true,
@@ -128,7 +147,13 @@ export const PRESET_CONTROLS = controlTable({
   maxOutputTokens: { kind: "ours", scope: "role" },
   // A role field: on a route whose window the request sets, every role sends its own preset's window.
   maxContextTokens: { kind: "ours", scope: "role" },
-  providerContextCompression: { kind: "intent", scope: "chat", reportsDrop: false, states: (capability) => capability.contextCompression === true },
+  providerContextCompression: {
+    kind: "intent",
+    carriedBy: "capability",
+    scope: "chat",
+    reportsDrop: false,
+    states: (capability) => capability.contextCompression === true,
+  },
   responseCache: { kind: "ours", scope: "role" },
   temperature: { kind: "sampler", scope: "role" },
   topP: { kind: "sampler", scope: "role" },
@@ -161,14 +186,26 @@ export const PRESET_CONTROLS = controlTable({
   bannedStrings: { kind: "sampler", scope: "role" },
   // Chat-only: forcing every reply to its output cap would make a name pick ramble and pad a structured reply.
   banEos: { kind: "sampler", scope: "chat" },
-  samplerOrder: { kind: "intent", scope: "role", reportsDrop: true, states: (capability) => capability.sampling.samplerOrder !== undefined },
-  slopList: { kind: "intent", scope: "role", reportsDrop: true, states: (capability) => capability.sampling.slopList === true },
-  slopStrength: { kind: "intent", scope: "role", reportsDrop: true, states: (capability) => capability.sampling.slopStrength === true },
+  samplerOrder: {
+    kind: "intent",
+    carriedBy: "sampling",
+    scope: "role",
+    reportsDrop: true,
+    states: (capability) => capability.sampling.samplerOrder !== undefined,
+  },
+  slopList: { kind: "intent", carriedBy: "sampling", scope: "role", reportsDrop: true, states: (capability) => capability.sampling.slopList === true },
+  slopStrength: { kind: "intent", carriedBy: "sampling", scope: "role", reportsDrop: true, states: (capability) => capability.sampling.slopStrength === true },
   seed: { kind: "sampler", scope: "role" },
   logitBias: { kind: "sampler", scope: "role" },
   stop: { kind: "sampler", scope: "role" },
-  verbosity: { kind: "intent", scope: "chat", reportsDrop: false, states: (capability) => (capability.verbosity?.length ?? 0) > 0 },
-  replyMedia: { kind: "intent", scope: "chat", reportsDrop: true, states: (capability) => capability.output.modalities.includes("image") },
+  verbosity: { kind: "intent", carriedBy: "capability", scope: "chat", reportsDrop: false, states: (capability) => (capability.verbosity?.length ?? 0) > 0 },
+  replyMedia: {
+    kind: "intent",
+    carriedBy: "capability",
+    scope: "chat",
+    reportsDrop: true,
+    states: (capability) => capability.output.modalities.includes("image"),
+  },
   compaction: { kind: "ours", scope: "chat" },
   claudeEnv: { kind: "ours", scope: "chat" },
   squashSystemMessages: { kind: "ours", scope: "chat" },
@@ -176,6 +213,7 @@ export const PRESET_CONTROLS = controlTable({
   // A model that calls one tool at a time has nothing for the switch to change.
   parallelToolCalls: {
     kind: "intent",
+    carriedBy: "tools",
     scope: "chat",
     reportsDrop: true,
     states: (capability) => capability.tools?.parallel === true && honoursParallelControl(capability),
@@ -241,4 +279,21 @@ export function statesKnob(capability: GenerationCapability, knob: CapabilityKno
 /** Does a stored value of this field apply on the model? An app setting always does. */
 export function controlApplies(capability: GenerationCapability, field: PresetControlField): boolean {
   return !isCapabilityField(field) || statesKnob(capability, field);
+}
+
+/** What carries this control on a route: a sampler rides the sampling axis, the Reasoning switch the reasoning axis, and
+ *  every other model control names its own carrier in the registry. */
+export function carrierOf(knob: CapabilityKnob): ControlCarrier {
+  if (knob === REASONING_SWITCH) {
+    return "reasoning";
+  }
+  if (isSamplerKnob(knob)) {
+    return "sampling";
+  }
+  return PRESET_CONTROLS[knob].carriedBy;
+}
+
+/** Is this control a sampler, whose carriage on a route is the sampling plan's for that knob? */
+export function isSamplerControl(knob: CapabilityKnob): knob is SamplerKnob {
+  return knob !== REASONING_SWITCH && isSamplerKnob(knob);
 }

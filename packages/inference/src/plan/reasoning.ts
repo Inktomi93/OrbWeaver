@@ -7,7 +7,16 @@
 // fallback that only a conflict row in `compose.ts` may choose. Backends emit the chosen spelling and spell nothing of
 // their own; `effortWordOf` reads back what they emitted.
 
-import type { ChatApi, EffortLevel, GenerationCapability, Range, ReasoningChannel, ResolvedWarning } from "@orb/contracts/inference";
+import type {
+  CandidateTag,
+  ChatApi,
+  EffortLevel,
+  GenerationCapability,
+  Range,
+  ReasoningChannel,
+  ReasoningTrait,
+  ResolvedWarning,
+} from "@orb/contracts/inference";
 import {
   bindsThinkingToPrefix,
   EFFORT_LEVELS,
@@ -25,7 +34,6 @@ import type {
   AnthropicEffort,
   AnthropicThinking,
   Candidate,
-  CandidateTag,
   EffortWordSpelling,
   GoogleReasoningSpelling,
   NativeThinkPlan,
@@ -33,7 +41,6 @@ import type {
   Proposal,
   ReasoningOption,
   ReasoningSpelling,
-  ReasoningTrait,
   ReasoningWord,
 } from "../contract/compose.ts";
 import { ANTHROPIC_EFFORTS, EFFORT_OFF, GOOGLE_THINKING_LEVEL, OPENROUTER_BUDGET_KEY, spellingRidesApi } from "../contract/compose.ts";

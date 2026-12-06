@@ -10,29 +10,34 @@
 
 import type { LanguageModelV4ToolChoice } from "@ai-sdk/provider";
 import type {
+  AxisRefusalCode,
+  AxisTraits,
   CachePolicy,
   CachePolicyContext,
+  CacheTrait,
   ChatApi,
+  ComposeAxis,
   ConflictRowId,
   GenerationCapability,
+  ReasoningTrait,
   ResolvedWarning,
+  SamplingTrait,
+  StructuredTrait,
   StructuredVehicle,
+  ToolTrait,
+  TurnTrait,
   UncomposableTurn,
   WireSchemaViolation,
 } from "@orb/contracts/inference";
-import { CONFLICT_ROW_IDS, describeWireSchemaViolation, SAMPLER_KNOBS, WARNING_CODE } from "@orb/contracts/inference";
+import { COMPOSE_AXES, CONFLICT_ROW_IDS, describeWireSchemaViolation, SAMPLER_KNOBS, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatTool } from "../contract/chat.ts";
 import type {
-  AxisRefusalCode,
   AxisReport,
-  AxisTraits,
-  CacheTrait,
   Candidates,
   ChosenAxes,
   Collision,
-  ComposeAxis,
   ComposedTurn,
   ComposeRefusal,
   ConflictRow,
@@ -43,17 +48,11 @@ import type {
   PresetAxesReport,
   Proposal,
   ReasoningOption,
-  ReasoningTrait,
   RouteFact,
-  SamplingTrait,
-  StructuredTrait,
   ToolsOption,
   ToolsProposal,
-  ToolTrait,
   TurnOption,
-  TurnTrait,
 } from "../contract/compose.ts";
-import { COMPOSE_AXES } from "../contract/compose.ts";
 import { assertNever, ProviderError, SCHEMA_REJECTED_DETAIL } from "../contract/errors.ts";
 import type { ResolvedCachePolicy } from "../contract/resolve.ts";
 import type { Resolved } from "../contract/resolved.ts";
@@ -759,7 +758,17 @@ export function structuredFitFor(connection: Resolved, format: Pick<ResponseForm
 /** Every axis refused for one cause: a route with no chat api or no generation model composes no turn. */
 function refusedEverywhere(code: AxisRefusalCode, reason: string): PresetAxesReport {
   const refused = { status: "refused", codes: [code], reasons: [reason] } as const;
-  return { turns: refused, reasoning: refused, structured: refused, tools: refused, sampling: refused, cache: refused, samplers: [], warnings: [] };
+  return {
+    turns: refused,
+    reasoning: refused,
+    structured: refused,
+    tools: refused,
+    sampling: refused,
+    cache: refused,
+    samplers: [],
+    samplingPlan: null,
+    warnings: [],
+  };
 }
 
 /** One axis's answer from a refused compose: refused with its planner's reasons or the rows it collided on, else
@@ -800,6 +809,7 @@ export function presetAxesOf(connection: Resolved, params: UserIntent, cacheCont
       sampling: refusedAxis("sampling", composed),
       cache: refusedAxis("cache", composed),
       samplers: [],
+      samplingPlan: null,
       warnings: [],
     };
   }
@@ -813,6 +823,7 @@ export function presetAxesOf(connection: Resolved, params: UserIntent, cacheCont
     sampling: carried("sampling"),
     cache: carried("cache"),
     samplers: SAMPLER_KNOBS.filter((knob) => sampling[knob] !== undefined).map((knob) => knobCarriageOf(composed.sampling, sampling, knob)),
+    samplingPlan: { plan: composed.sampling, values: sampling },
     warnings: composed.warnings,
   };
 }

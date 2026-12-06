@@ -192,6 +192,8 @@ export const CONNECTION_OP_CODES = {
   providerNotAdminRow: "connection_provider_not_admin_row",
   /** An edited admin provider row fails the provider schema (an api or task its wire does not serve). */
   providerRowInvalid: "connection_provider_row_invalid",
+  /** An admin provider edit names a route the row no longer holds: the row changed after the editor read it. */
+  providerRouteMissing: "connection_provider_route_missing",
   /** An admin provider label holds {@link CONNECTION_LABEL_SEPARATOR}, so it could place a host of its own before the
    *  host `providerDisplayLabel` appends. */
   providerLabelSeparator: "connection_provider_label_separator",

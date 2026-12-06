@@ -5,8 +5,11 @@
 
 import { brandedId } from "@orb/kit/ids";
 import { z } from "zod";
-import type { ProviderDef, ProviderDefInput } from "./provider-schema.ts";
-import { providerDefFlatInputSchema, providerDefSchema } from "./provider-schema.ts";
+import { CHAT_APIS } from "./apis.ts";
+import { apiFeaturesSchema, declaredPathSchema, serverFeaturesSchema } from "./features.ts";
+import type { ProviderDef, ProviderDefInput, ProviderRoute } from "./provider-schema.ts";
+import { DIALECTS, providerDefFlatInputSchema, providerDefSchema } from "./provider-schema.ts";
+import { WIRES } from "./wires.ts";
 
 // The admin create and patch speak the authored FLAT spelling (one route), which the provider schema transforms;
 // their field shapes come from that one object.
@@ -36,14 +39,51 @@ export const adminProviderCreateSchema: z.ZodType<ProviderDef, ProviderDefInput>
   }
 });
 
-/** The fields an edit may change. `null` clears an optional field: `serves` back to the whole wire set, `docsUrl` and
- *  `features` away. A `features` value replaces the whole block, so an edit that drops one quirk sends the rest. The
- *  quirks name no host and move no key: every declared path is a plain path on the row's own base URL (`features.ts`). */
-export const adminProviderPatchSchema = z.strictObject({
-  label: adminLabelSchema.optional(),
-  features: def.features.unwrap().nullable().optional(),
+/** Which stored route a route patch edits, by the identity the row stored it under when the editor read it: its wire,
+ *  dialect, path and api set. A row reordered or changed between the read and the save never has the wrong route
+ *  patched, because a match the row no longer holds is refused. */
+export const adminRouteMatchSchema = z.strictObject({
+  wire: z.enum(WIRES),
+  dialect: z.enum(DIALECTS).nullable(),
+  path: declaredPathSchema.nullable(),
+  apis: z.array(z.enum(CHAT_APIS)).readonly(),
+});
+export type AdminRouteMatch = z.infer<typeof adminRouteMatchSchema>;
+
+/** The match for one stored route. */
+export function adminRouteMatchOf(route: ProviderRoute): AdminRouteMatch {
+  return { wire: route.wire, dialect: route.dialect ?? null, path: route.path ?? null, apis: route.apis };
+}
+
+/** Does this stored route answer the match? */
+export function routeAnswers(route: ProviderRoute, match: AdminRouteMatch): boolean {
+  const own = adminRouteMatchOf(route);
+  return (
+    own.wire === match.wire &&
+    own.dialect === match.dialect &&
+    own.path === match.path &&
+    own.apis.length === match.apis.length &&
+    own.apis.every((api, at) => match.apis[at] === api)
+  );
+}
+
+/** One route's edit: its api set, its tasks (`null` back to the whole wire set) and its api-level quirks (`null` clears
+ *  them). The route's wire, dialect and path are its endpoint, fixed once created (D17). */
+const adminRoutePatchSchema = z.strictObject({
+  match: adminRouteMatchSchema,
   apis: def.apis.optional(),
   serves: def.serves.unwrap().nullable().optional(),
+  features: apiFeaturesSchema.strict().nullable().optional(),
+});
+
+/** The fields an edit may change. `null` clears an optional field: `docsUrl` and the server-level `features` away. A
+ *  `features` value replaces the whole block, so an edit that drops one quirk sends the rest. Each route the edit
+ *  changes is one entry of `routes`; a route no entry names stays as stored. The quirks name no host and move no key:
+ *  every declared path is a plain path on the row's own base URL (`features.ts`). */
+export const adminProviderPatchSchema = z.strictObject({
+  label: adminLabelSchema.optional(),
+  features: serverFeaturesSchema.strict().nullable().optional(),
+  routes: z.array(adminRoutePatchSchema).readonly().optional(),
   catalog: def.catalog.optional(),
   metered: def.metered.optional(),
   docsUrl: def.docsUrl.unwrap().nullable().optional(),

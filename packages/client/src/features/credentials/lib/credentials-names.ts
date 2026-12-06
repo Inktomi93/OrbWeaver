@@ -1,7 +1,7 @@
 // The words the connection editor, the add dialog and the saved-key rows print and a spec locates them by. A
 // leaf whose runtime imports are other barrel-free name modules, so a spec of another feature reads them without the component graph.
 
-import type { AttemptOutcome, FactSource, ProviderId, StructuredShape } from "@orb/contracts/inference";
+import type { AttemptOutcome, FactSource, PromptCacheRetention, ProviderId, StructuredShape } from "@orb/contracts/inference";
 import { MAX_CONTEXT_NAME } from "#src/lib/context-names.ts";
 import { PROVIDER_DIALECT_LABELS } from "#src/lib/provider-labels.ts";
 
@@ -117,6 +117,11 @@ export const PROMPT_CACHE_DEPTH_NAME = "History cache depth";
 export const PROMPT_CACHE_RETENTION_INHERIT_LABEL = "Inherit provider default";
 export const PROMPT_CACHE_RETENTION_24H_LABEL = "Up to 24 hours";
 export const PROMPT_CACHE_RETENTION_IN_MEMORY_LABEL = "In memory";
+/** Each provider retention choice by its label, so a new retention fails `tsc` until it has one. */
+export const PROMPT_CACHE_RETENTION_LABELS: Readonly<Record<PromptCacheRetention, string>> = {
+  ["in_memory"]: PROMPT_CACHE_RETENTION_IN_MEMORY_LABEL,
+  "24h": PROMPT_CACHE_RETENTION_24H_LABEL,
+};
 
 /** The Prompt caching tier's statement of provider-managed implicit caching, by documented support. */
 export const PROMPT_CACHE_IMPLICIT_GLOSS = {

@@ -77,8 +77,9 @@ export const ROW_DERIVATIONS = ["input-limit"] as const satisfies readonly Deriv
 export const ATTEMPT_OUTCOMES = ["stated", "estimated", "absent", "catalog-miss"] as const;
 export type AttemptOutcome = (typeof ATTEMPT_OUTCOMES)[number];
 
-const FACT_OUTCOMES = ["stated", "absent"] as const;
-type FactOutcome = (typeof FACT_OUTCOMES)[number];
+/** What a fact came to once every attempt was folded: a value (or a listed member), or none. */
+export const FACT_OUTCOMES = ["stated", "absent"] as const;
+export type FactOutcome = (typeof FACT_OUTCOMES)[number];
 
 /** Where a statement can be checked: the evidence row's citation, and the date it states it was checked. A snapshot
  *  the sibling-route tier reads carries no date of its own. */

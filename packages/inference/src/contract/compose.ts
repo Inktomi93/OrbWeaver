@@ -1,70 +1,32 @@
-// The axis-composition types: the closed axis tuple compose enumerates, the trait vocabulary a conflict row matches,
-// the reasoning spelling a backend emits, and the planned turn shape. Only `plan/` builds these. A spelling is keyed by
+// The axis-composition types: the reasoning spelling a backend emits, the conflict row shape, and the planned turn
+// shape. The closed axis tuple and each axis's trait vocabulary live in `@orb/contracts/inference` (`compose-axes.ts`),
+// because the client renders an axis's answer. Only `plan/` builds these. A spelling is keyed by
 // the route's reasoning channel; each api's body holds the channels `ReasoningSpellingOf` names, so a backend reads only
 // spellings its body has a field for.
 
 import type { GoogleLanguageModelOptions } from "@ai-sdk/google";
 import type { LanguageModelV4ToolChoice } from "@ai-sdk/provider";
 import type {
+  AxisCarriage,
+  AxisRefusalCode,
+  AxisTraits,
   CachePolicy,
+  CandidateTag,
   ChatApi,
+  ComposeAxis,
   ConflictRowId,
   EffortLevel,
   ReasoningDisplayMode,
   ResolvedWarning,
   SamplerKnob,
+  ToolTrait,
   WireSchemaViolation,
 } from "@orb/contracts/inference";
-import { CONFLICT_ROW_IDS, WARNING_CODE } from "@orb/contracts/inference";
+import { WARNING_CODE } from "@orb/contracts/inference";
 import type { ChatTool } from "./chat.ts";
-import type { ResolvedChatKnobs, ResolvedReasoning } from "./resolve.ts";
+import type { ResolvedChatKnobs, ResolvedReasoning, ResolvedSampling } from "./resolve.ts";
 import type { SamplingPlan } from "./sampling.ts";
 import type { StructuredPlan } from "./structured.ts";
-
-/** The axes compose combines. The order is the fixed priority list: where two legal combinations differ, the one that
- *  keeps the earlier axis at its demanded candidate wins. */
-export const COMPOSE_AXES = ["turns", "reasoning", "structured", "tools", "sampling", "cache"] as const;
-export type ComposeAxis = (typeof COMPOSE_AXES)[number];
-
-/** How a turn's trailing assistant row rides: no trailing row, one of the two stamped continuations, a wire that
- *  continues the row natively, the row sent as a plain message the model may or may not continue, or the continuation
- *  as asked on a route that cannot carry it (the `continue-uncarried` row gives that up). */
-const TURN_TRAITS = ["closed", "continue-final-message", "prefix-flag", "native-prefill", "plain-trailing-row", "continue-uncarried"] as const;
-export type TurnTrait = (typeof TURN_TRAITS)[number];
-
-/** What the wire is told about thinking: nothing, an explicit off, on, or on with a manual token budget. */
-const REASONING_TRAITS = ["unsent", "off", "on", "manual-budget"] as const;
-export type ReasoningTrait = (typeof REASONING_TRAITS)[number];
-
-/** Which carrier the materialized structured plan uses for its payload; `none` for a turn with no payload. */
-const STRUCTURED_TRAITS = ["none", "native", "forced-tool", "offered-tool"] as const;
-export type StructuredTrait = (typeof STRUCTURED_TRAITS)[number];
-
-/** The caller's tools: none, offered under a non-forcing choice, terminal declarations the turn states its result
- *  through, or offered under a forced choice. A route that cannot carry the tools withdraws an offered set and refuses
- *  the other two, because the turn cannot do without them. */
-const TOOL_TRAITS = ["absent", "offered", "required", "forced"] as const;
-export type ToolTrait = (typeof TOOL_TRAITS)[number];
-
-/** Whether the resolved sampling states any knob. */
-const SAMPLING_TRAITS = ["stock", "stated"] as const;
-export type SamplingTrait = (typeof SAMPLING_TRAITS)[number];
-
-/** The resolved prompt-cache action. */
-export type CacheTrait = CachePolicy["prefix"]["action"];
-
-/** One trait per axis. A row's match and a combination's description are both keyed by this map. */
-export interface AxisTraits {
-  readonly turns: TurnTrait;
-  readonly reasoning: ReasoningTrait;
-  readonly structured: StructuredTrait;
-  readonly tools: ToolTrait;
-  readonly sampling: SamplingTrait;
-  readonly cache: CacheTrait;
-}
-
-/** Whether a candidate is what the ask demanded or a fallback a conflict row may justify. */
-export type CandidateTag = "demanded" | "fallback";
 
 // ── reasoning spellings, one arm per reasoning channel ─────────────────────────────────────────────────────────────
 
@@ -379,27 +341,23 @@ export interface ComposeRefusal {
 
 // ── the preset screen's per-axis report ───────────────────────────────────────────────────────────────────────────
 
-/** Why an axis does not carry a preset's ask on a route: a conflict row the ask collided on, a planner that refused the
- *  axis outright, or a route with no chat api at all. */
-export const AXIS_REFUSAL_CODES = [...CONFLICT_ROW_IDS, "planner-refused", "no-chat-api"] as const;
-export type AxisRefusalCode = (typeof AXIS_REFUSAL_CODES)[number];
-
-/** One axis of a preset on a route: `carried` with the candidate it took and the trait the wire is told; `refused`
- *  with the codes and reasons that name the cause; `blocked` where the turn did not compose for another axis's cause. */
+/** One axis of a preset on a route: the wire's {@link AxisCarriage}, with the planner's own reasons beside a refusal's
+ *  codes for the server's log and tests. */
 export type AxisReport<A extends ComposeAxis> =
-  | { readonly status: "carried"; readonly tag: CandidateTag; readonly trait: AxisTraits[A] }
-  | { readonly status: "refused"; readonly codes: readonly AxisRefusalCode[]; readonly reasons: readonly string[] }
-  | { readonly status: "blocked" };
+  | Extract<AxisCarriage<A>, { readonly status: "carried" | "blocked" }>
+  | { readonly status: "refused"; readonly codes: readonly AxisRefusalCode[]; readonly reasons: readonly string[] };
 
-/** Where one stated sampler rides, or why it is dropped. */
+/** Where one sampler rides, or why it is dropped. */
 export type KnobCarriage =
   | { readonly knob: SamplerKnob; readonly rides: "option" | "body" | "envelope" }
   | { readonly knob: SamplerKnob; readonly dropped: string };
 
-/** What a preset does on one route, axis by axis, and where each sampler rides: the preset screen's read of the composed
- *  plan, so the screen shows what a turn will send without composing one itself. `warnings` are the composed turn's,
- *  each fallback's named row among them. */
+/** What a preset does on one route, axis by axis, and where each stated sampler rides: the preset screen's read of the
+ *  composed plan, so the screen shows what a turn will send without composing one itself. `samplingPlan` is the composed
+ *  sampling plan beside the turn's resolved samplers, so a reader can ask where any sampler would ride; `null` where the
+ *  turn did not compose. `warnings` are the composed turn's, each fallback's named row among them. */
 export type PresetAxesReport = { readonly [A in ComposeAxis]: AxisReport<A> } & {
   readonly samplers: readonly KnobCarriage[];
+  readonly samplingPlan: { readonly plan: SamplingPlan; readonly values: ResolvedSampling } | null;
   readonly warnings: readonly ResolvedWarning[];
 };

@@ -24,7 +24,7 @@
 // overridden. Composite leaves whose schema needs a sibling (`sleep`, `pricing`, `embedBatch`) render only
 // when stated, because a lone half would not parse at the verb.
 
-import type { DeclaredCapability, EndpointFeatures, ProviderId } from "@orb/contracts/inference";
+import type { DeclaredCapability, EndpointFeatures, OwnServerFeature } from "@orb/contracts/inference";
 import { foldFeatures } from "@orb/contracts/inference";
 import { isPrimitive } from "@orb/kit/guards";
 import { valueAt, withoutValueAt, withValueAt } from "@orb/kit/objects";
@@ -239,8 +239,8 @@ const QUIRK_LEAVES: readonly QuirkLeaf[] = Object.values(ENDPOINT_FEATURE_LEAVES
   .flat()
   .filter((leaf) => leaf.rowOnly !== true);
 
-function unstatedQuirkRow(leaf: QuirkLeaf, folded: EndpointFeatures, servedAs: ProviderId, showUnset: boolean): FactRow | undefined {
-  if (leaf.unset === undefined || leaf.offeredWhen?.(servedAs) === false) {
+function unstatedQuirkRow(leaf: QuirkLeaf, folded: EndpointFeatures, offered: readonly OwnServerFeature[], showUnset: boolean): FactRow | undefined {
+  if (leaf.unset === undefined || (leaf.ownServerFeature !== undefined && !offered.includes(leaf.ownServerFeature))) {
     return;
   }
   if (leaf.keys[0] === PRICE_TIER_THRESHOLD_KEYS[0] ? folded.pricing === undefined : !showUnset) {
@@ -255,8 +255,8 @@ export interface QuirkProvider {
    *  folds them (`behavedFeatures`). */
   readonly layers: readonly (EndpointFeatures | undefined)[];
   readonly label: string;
-  /** The id of the row the connection is served as: the detected row's when the registered row detects, else its own. */
-  readonly servedAs: ProviderId;
+  /** The own-server features the server says this connection can use; only those are offered unset. */
+  readonly ownServerFeatures: readonly OwnServerFeature[];
   /** An own-server row lists the quirks nothing sets too, so they can be declared. */
   readonly ownServer: boolean;
 }
@@ -266,7 +266,7 @@ export interface QuirkProvider {
  *  declarable leaves nothing sets — an own-server row is fully user-declared (Tier-3b §10.10), a hosted
  *  provider's quirks are its row's. */
 export function quirkFactRows(provider: QuirkProvider, declaredFeatures: EndpointFeatures | undefined): readonly FactRow[] {
-  const { layers, label: providerLabel, servedAs, ownServer: showUnset } = provider;
+  const { layers, label: providerLabel, ownServerFeatures, ownServer: showUnset } = provider;
   const base = foldFeatures(...layers);
   const folded = foldFeatures(...layers, declaredFeatures);
   const rows: FactRow[] = [];
@@ -275,7 +275,7 @@ export function quirkFactRows(provider: QuirkProvider, declaredFeatures: Endpoin
     const siblings = pricingSiblings(leaf.keys, folded, declaredFeatures);
     const value = valueAt(folded, leaf.keys);
     if (value === undefined) {
-      const unstated = unstatedQuirkRow(leaf, folded, servedAs, showUnset);
+      const unstated = unstatedQuirkRow(leaf, folded, ownServerFeatures, showUnset);
       if (unstated !== undefined) {
         rows.push({ ...unstated, siblings, ...quirkGroup(leaf) });
       }

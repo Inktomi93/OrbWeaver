@@ -39,7 +39,6 @@ import {
   tokenPricingSchema,
   UPSTREAM_ECHOES,
   UPSTREAM_ROUTINGS,
-  VLLM_PROVIDER_ID,
   WIRE_SCHEMA_MODES,
 } from "@orb/contracts/inference";
 import type { KeyChain } from "@orb/kit/objects";
@@ -238,8 +237,7 @@ export const ENDPOINT_FEATURE_LEAVES_BY_FIELD: Record<keyof Required<EndpointFea
       edit: { kind: "switch", on: VLLM_XARGS_ENVELOPE, labels: { yes: "on: your presets offer the extra samplers", no: "off: only vLLM's stock samplers" } },
       unset: "off: only vLLM's stock samplers",
       needs: SAMPLER_ENVELOPE_NEEDS,
-      // Only a server the connection is served as vLLM takes vLLM's request envelope, whatever tokenize endpoint is declared.
-      offeredWhen: (servedAs) => servedAs === VLLM_PROVIDER_ID,
+      ownServerFeature: "samplerEnvelope",
     },
   ],
   antislop: [
@@ -253,6 +251,7 @@ export const ENDPOINT_FEATURE_LEAVES_BY_FIELD: Record<keyof Required<EndpointFea
       },
       unset: "off: banned phrases go to the server itself",
       needs: ANTISLOP_NEEDS,
+      ownServerFeature: "antislop",
       seeAlso: { keys: ["bannedStringsSpelling"], why: ANTISLOP_PHRASE_FORM_WHY },
     },
   ],

@@ -25,7 +25,7 @@ import { MESSAGE_ROLES } from "@orb/kit/message-role";
 import type { RegexPass, RegexTarget } from "@orb/kit/regex";
 import { stableStringify } from "@orb/kit/stable-stringify";
 import { z } from "zod";
-import type { EffortLevel, GenerationCapability } from "#inference";
+import type { EffortLevel, GenerationCapability, ResolveChatCapabilityParams } from "#inference";
 import { capabilityTargetSchema, EFFORT_LEVELS, REASONING_DISPLAY_MODES, samplerOrderSchema, userRoleHandlingSchema, VERBOSITY_LEVELS } from "#inference";
 import type { ProseOverrides, ProseSlotId } from "#prose-slot";
 import { hasProseToken, proseOverridesSchema, proseOverridesViewSchema } from "#prose-slot";
@@ -43,13 +43,16 @@ import { PRESET_SCHEMA_KIND } from "../portability/envelope.ts";
 import type { RegexScriptCard, StRegexScriptFields } from "../regex/schemas.ts";
 import type { VersionedParseFailure } from "../versioned-config/index.ts";
 import { versionedParseFailureSchema } from "../versioned-config/index.ts";
+import type { PresetCarriage } from "./carriage.ts";
+import { presetCarriageSchema } from "./carriage.ts";
 import type { PresetControlField, RolePresetField } from "./controls.ts";
 import { controlApplies, PRESET_CONTROLS, ROLE_PRESET_FIELDS } from "./controls.ts";
 import { PRESET_COMPACTION_SLOT_ID, PRESET_PROSE_SLOTS } from "./prose.ts";
 import { responseCacheSettingsSchema } from "./response-cache.ts";
 
+export * from "./carriage.ts";
 export type { CapabilityKnob } from "./controls.ts";
-export { statesKnob } from "./controls.ts";
+export { carrierOf, isSamplerControl, statesKnob } from "./controls.ts";
 export {
   PRESET_FORMAT_SLOT_IDS,
   PRESET_GREETING_TRANSFORM_PROSE_SLOTS,
@@ -723,6 +726,14 @@ export const userIntentSchema = z.strictObject({
     .optional(),
 });
 export type UserIntent = z.infer<typeof userIntentSchema>;
+
+/** What a preset's controls can do on the caller's own connection for a role or a connection id: each compose axis on
+ *  the addressed route and every model control carried or refused across the offered routes, from `params` as the
+ *  preset stores them. The same owner rule as `ResolveChatCapabilityOp`; it sits here because it reads the preset's
+ *  own intent shape. */
+export type ResolvePresetCarriageOp<Signal> = (
+  params: ResolveChatCapabilityParams & { readonly signal: Signal; readonly params: UserIntent },
+) => Promise<PresetCarriage>;
 
 // A generation runs only on the controls its model takes (D68). The editor hides every other control and the
 // preset keeps its value, so `statedIntent` removes the value where a generation forms its params, and no reader
@@ -4310,7 +4321,7 @@ export interface PresetUsageView {
 //  asked for that the capability moved is a clamp, and the deck says so. `serverDefault` is the value a server
 //  advertised for a knob the preset leaves unset (`GenerationCapability.samplingDefaults`): never sent, the
 //  server runs it.
-const EFFECTIVE_PROVENANCES = ["explicit", "quality", "modelDefault", "clamped", "floor", "serverDefault"] as const;
+export const EFFECTIVE_PROVENANCES = ["explicit", "quality", "modelDefault", "clamped", "floor", "serverDefault"] as const;
 export type EffectiveProvenance = (typeof EFFECTIVE_PROVENANCES)[number];
 
 /** The SCALAR generation knobs the funnel resolves — the KnobRow surface, in deck order. Deliberately NOT
@@ -4364,6 +4375,10 @@ export interface EffectivePreset {
   readonly knobs: Partial<Record<EffectiveKnob, EffectiveKnobReading>>;
   /** What the QUALITY dial feeds, per the dial's own table — `null` with no dial set. */
   readonly qualityMapping: QualityMapping | null;
+  /** Each axis and every model control on the connection, as the turn's own planners answer them. */
+  readonly carriage: PresetCarriage;
+  /** The request's max output covers the model's thinking as well as its reply on the addressed route. */
+  readonly outputCoversThinking: boolean;
 }
 
 export const presetSummarySchema = z.strictObject({
@@ -4400,6 +4415,8 @@ export const effectivePresetSchema: z.ZodType<EffectivePreset> = z.strictObject(
   model: brandedId("ModelId"),
   knobs: z.partialRecord(z.enum(EFFECTIVE_KNOBS), effectiveKnobReadingSchema),
   qualityMapping: qualityMappingSchema.nullable(),
+  carriage: presetCarriageSchema,
+  outputCoversThinking: z.boolean(),
 });
 
 export const presetIdInputSchema = z.strictObject({ id: typeIdSchema(ID_PREFIX.preset) });

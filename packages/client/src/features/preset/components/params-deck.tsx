@@ -9,15 +9,17 @@
 // amber-fill explicit sliders (the app's one control color grammar), and numbers print RAW (KnobRow's
 // `KNOB_NUMBER_FORMAT`), never locale-grouped.
 //
-// Still descriptor-driven: every sampling knob, effort level and verbosity level comes from
-// `GenerationCapability` via capability-panel-model.ts — never a hardcoded knob stack or a model-name match.
-// A control the Chat connection's model cannot apply is NOT RENDERED (D68): no disabled slider, no "not honored"
-// list, and a cluster with nothing left disappears without an empty-state line. A stored value for a hidden
-// control stays stored and unsent, so switching to a model that takes it brings it back.
+// Carriage-driven: which controls render, and every slider range, effort level and stage list, come from the
+// server's carriage for the Chat connection (`preset.resolveEffective`, read through capability-panel-model.ts) —
+// never a hardcoded knob stack, a capability range read or a model-name match. A control no route of the Chat
+// connection carries is NOT RENDERED (D68): no disabled slider, no "not honored" list, and a cluster with nothing left
+// disappears without an empty-state line. A stored value for a hidden control stays stored and unsent, so switching
+// to a connection that carries it brings it back. On an `auto` connection a control shows when any offered route
+// carries it, because the selector sends the turn to that route.
 //
-// NO MODEL KNOWN: every model-fed control (quality, sampling, reasoning, output, advanced) needs a descriptor to
-// say it applies, so with no Chat connection none renders; the boundary's no-model notice with its Connections
-// door stands in their place. Context is Orbweaver's own and renders without one.
+// NO MODEL KNOWN: every model-fed control (quality, sampling, reasoning, output, advanced) needs the carriage to say
+// it applies, so with no Chat connection none renders; the boundary's no-model notice with its Connections door
+// stands in their place. Context is Orbweaver's own and renders without one.
 //
 // The row grammar: the override Switch is gone (D4). A knob is a `KnobRow` — slider + editable mono twin — and an UNSET knob ghosts at
 // its RESOLVED EFFECTIVE value with a provenance gloss, so the datum is never hidden (F2) and the funnel's
@@ -41,9 +43,10 @@
 // (`--width-label-col`), and the two tokens are deliberately different widths (see their descriptions).
 
 import { ADJUSTED_KNOB_NAMES } from "@orb/contracts/chat";
-import type { EffortLevel, GenerationCapability, Range, ReasoningDisplayMode } from "@orb/contracts/inference";
-import type { Quality } from "@orb/contracts/preset";
-import { CARRY_REASONING_DEFAULT, statesKnob } from "@orb/contracts/preset";
+import type { EffortLevel, Range, ReasoningDisplayMode } from "@orb/contracts/inference";
+import type { ControlsCarriage, Quality } from "@orb/contracts/preset";
+import { CARRY_REASONING_DEFAULT } from "@orb/contracts/preset";
+import type { PresetId } from "@orb/kit/ids";
 import { Field } from "@orb/ui/field";
 import { Section, Stack } from "@orb/ui/layout";
 import type { SelectItems } from "@orb/ui/select";
@@ -56,6 +59,8 @@ import { useSuspenseQuery, useTRPC } from "#data";
 import type { AppFormInstance } from "#forms/editor";
 import {
   budgetRangeFor,
+  carries,
+  displayModesFor,
   effortLevelsFor,
   pageStep,
   QUALITY_SELECT_ITEMS,
@@ -64,7 +69,6 @@ import {
   samplerStagesFor,
   samplingKnobsFor,
 } from "../lib/capability-panel-model.ts";
-import { chatReadOf } from "../lib/chat-capability.ts";
 import type { EffectiveProfileRow } from "../lib/effective-knobs.ts";
 import { MIROSTAT_SKIPPED_GLOSS, mirostatSkipped, qualityDeckGloss } from "../lib/effective-knobs.ts";
 import type { PresetEditorValues } from "../lib/preset-editor-values.ts";
@@ -83,7 +87,12 @@ type AppForm = AppFormInstance<PresetEditorValues>;
 /** A knob row whose slider moves in whole steps — it also pages by a range-sized step. */
 const INTEGER_STEP = 1;
 
-export function ParamsDeck({ form, read, chatConnectionId, chatWire, effective }: ParamsLimitsProps): ReactElement {
+export interface ParamsDeckProps extends ParamsLimitsProps {
+  /** The preset the deck edits; its carriage on the Chat connection decides which controls render. */
+  readonly presetId: PresetId;
+}
+
+export function ParamsDeck({ form, read, chatConnectionId, effective, presetId }: ParamsDeckProps): ReactElement {
   return (
     <>
       {/* THE DECK HAS ITS OWN MEASURE CAP (side-eye 2026-08-19 P2). The editor's content column BREATHES to
@@ -115,29 +124,34 @@ export function ParamsDeck({ form, read, chatConnectionId, chatWire, effective }
           fallback={<CapabilityGatePending />}
           renderError={(error, retry): ReactElement => <CapabilityGate error={error} onRetry={retry} />}
         >
-          <ModelFedClusters effective={effective} form={form} />
+          <ModelFedClusters form={form} mirostatSkips={read?.generation.sampling.mirostatSkips} presetId={presetId} />
         </QueryBoundary>
-        <ParamsLimits chatConnectionId={chatConnectionId} chatWire={chatWire} effective={effective} form={form} read={read} />
+        <ParamsLimits chatConnectionId={chatConnectionId} effective={effective} form={form} read={read} />
       </EditorPage>
     </>
   );
 }
 
-/** QUALITY, SAMPLING and REASONING, which need the chat model's descriptor. A settled resolve that describes no
- *  generation model has nothing for them to show, so it keeps the pending skeleton rather than claiming an empty
- *  model. */
-function ModelFedClusters({ form, effective }: { readonly form: AppForm; readonly effective: EffectiveProfileRow | undefined }): ReactElement {
+/** QUALITY, SAMPLING and REASONING, which need the preset's carriage on the Chat connection. The read suspends under
+ *  the deck's boundary, so a pending or failed resolve is the gate's state, never an empty deck. */
+function ModelFedClusters({
+  form,
+  presetId,
+  mirostatSkips,
+}: {
+  readonly form: AppForm;
+  readonly presetId: PresetId;
+  /** The knobs this server's Mirostat branch does not run, a fact of the Chat connection's capability. */
+  readonly mirostatSkips: readonly string[] | undefined;
+}): ReactElement {
   const trpc = useTRPC();
-  const { data } = useSuspenseQuery(trpc.connection.resolveChatCapability.queryOptions());
-  const capability = chatReadOf(data)?.generation;
-  if (capability === undefined) {
-    return <CapabilityGatePending />;
-  }
+  const { data: effective } = useSuspenseQuery(trpc.preset.resolveEffective.queryOptions({ id: presetId }));
+  const { controls } = effective.carriage;
   return (
     <>
-      {statesKnob(capability, "quality") ? <QualityCluster effective={effective} form={form} /> : null}
-      <SamplingCluster capability={capability} effective={effective} form={form} />
-      <ReasoningCluster capability={capability} effective={effective} form={form} />
+      {carries(controls, "quality") ? <QualityCluster effective={effective} form={form} /> : null}
+      <SamplingCluster controls={controls} effective={effective} form={form} mirostatSkips={mirostatSkips} />
+      <ReasoningCluster controls={controls} effective={effective} form={form} />
     </>
   );
 }
@@ -192,18 +206,20 @@ function QualityCluster({ form, effective }: { readonly form: AppForm; readonly 
  *  sampler order where the model takes them. Absent when the model takes none of them. */
 function SamplingCluster({
   form,
-  capability,
+  controls,
   effective,
+  mirostatSkips,
 }: {
   readonly form: AppForm;
-  readonly capability: GenerationCapability;
-  readonly effective: EffectiveProfileRow | undefined;
+  readonly controls: ControlsCarriage;
+  readonly effective: EffectiveProfileRow;
+  readonly mirostatSkips: readonly string[] | undefined;
 }): ReactElement | null {
-  const knobs = samplingKnobsFor(capability);
-  const stages = samplerStagesFor(capability);
-  const seed = statesKnob(capability, "seed");
-  const breakers = statesKnob(capability, "drySequenceBreakers");
-  const skipped = mirostatSkipped(effective, capability.sampling.mirostatSkips);
+  const knobs = samplingKnobsFor(controls);
+  const stages = samplerStagesFor(controls);
+  const seed = carries(controls, "seed");
+  const breakers = carries(controls, "drySequenceBreakers");
+  const skipped = mirostatSkipped(effective, mirostatSkips);
   if (knobs.length === 0 && !seed && !breakers && stages === undefined) {
     return null;
   }
@@ -218,7 +234,7 @@ function SamplingCluster({
             <KnobGrid>
               {knobs.map((knob) => (
                 <KnobRow
-                  effective={effective?.knobs[knob.key]}
+                  effective={effective.knobs[knob.key]}
                   form={form}
                   hint={knob.description}
                   key={knob.field}
@@ -258,19 +274,19 @@ function SamplingCluster({
  *  where none of its controls applies. */
 function ReasoningCluster({
   form,
-  capability,
+  controls,
   effective,
 }: {
   readonly form: AppForm;
-  readonly capability: GenerationCapability;
-  readonly effective: EffectiveProfileRow | undefined;
+  readonly controls: ControlsCarriage;
+  readonly effective: EffectiveProfileRow;
 }): ReactElement | null {
-  const switchable = statesKnob(capability, "reasoning");
-  const effort = effortLevelsFor(capability);
-  const display = statesKnob(capability, "thinkingDisplay") ? (capability.reasoning.displayModes ?? []) : [];
-  const seedable = statesKnob(capability, "reasoningSeed");
-  const carriable = statesKnob(capability, "carryReasoning");
-  const budget = budgetRangeFor(capability);
+  const switchable = carries(controls, "reasoning");
+  const effort = effortLevelsFor(controls);
+  const display = displayModesFor(controls) ?? [];
+  const seedable = carries(controls, "reasoningSeed");
+  const carriable = carries(controls, "carryReasoning");
+  const budget = budgetRangeFor(controls);
   if (!switchable && effort === undefined && display.length === 0 && !carriable && !seedable && budget === undefined) {
     return null;
   }
@@ -310,8 +326,8 @@ function ReasoningCluster({
           row group like the knobs below: a textarea is not a docked control column. Both behaviors are
           measured vendor facts (docs/law/deepseek-api-surface.md): a finished seed is adopted whole and the
           answer follows it; a seed that stops mid-thought is completed by the model in its own reasoning.
-          One textarea, no toggle — the seed's own shape picks the mode. Only a route that carries the seed
-          shows it (`reasoning.seedable`). */}
+          One textarea, no toggle — the seed's own shape picks the mode. It shows where some offered route
+          carries the seed, as DeepSeek's beta route does on an `auto` connection. */}
       {seedable ? (
         <form.AppField name="params.reasoningSeed">
           {(field): ReactElement => (
@@ -389,7 +405,7 @@ function EffortField({
 }
 
 /** `params.carryReasoning` — how much of the model's own earlier thinking rides back with the next request. Offered
- *  only where the model's replay fact says it takes any (`statesKnob`). An unset row says the rung it runs at. */
+ *  only where a route carries it. An unset row says the rung it runs at. */
 function CarryReasoningField({ form }: { readonly form: AppForm }): ReactElement {
   return (
     <SettingTrackRow>
