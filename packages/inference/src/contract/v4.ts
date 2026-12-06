@@ -25,7 +25,7 @@ import type {
   Wire,
 } from "@orb/contracts/inference";
 import type { IntentEffortLevel } from "@orb/contracts/preset";
-import type { ChatId, ModelId } from "@orb/kit/ids";
+import type { ChatId, ModelId, UserConnectionId } from "@orb/kit/ids";
 import type {
   ChatHistoryMessage,
   GeneratedImage,
@@ -117,6 +117,8 @@ export interface ResultContext {
   readonly wire: Wire;
   /** The route the turn ran on: every provider-owned item the turn received is stamped with its origin. */
   readonly route: RouteKey;
+  /** The connection the turn ran on: an encrypted reasoning item is stamped with it, since only its key can read it back. */
+  readonly connectionId: UserConnectionId;
   /** The `providerMetadata` key THIS wire's SDK files vendor bags under. A compatible SDK resolves it from the
    *  caller's `providerOptions` key, never from the registry id, so reading it back under the id misses every
    *  hyphenated row. Each runner passes the same derivation it wrote `providerOptions` with. */

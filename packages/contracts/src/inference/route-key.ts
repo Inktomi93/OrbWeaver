@@ -1,6 +1,8 @@
 // The route key: what one endpoint does, and the key every route-scoped fact is read under. It is a record of typed
 // members, never a joined string, so nothing parses or mis-splits it.
 
+import type { UserConnectionId } from "@orb/kit/ids";
+import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { z } from "zod";
 import type { ChatApi } from "./apis.ts";
 import { chatApiSchema } from "./apis.ts";
@@ -98,6 +100,25 @@ export function routeOriginOf(route: RouteKey): RouteOrigin {
 
 export function sameRouteOrigin(a: RouteOrigin, b: RouteOrigin): boolean {
   return a.provider === b.provider && a.wire === b.wire && a.api === b.api;
+}
+
+/** Where an encrypted reasoning item came from: its route and the connection whose key produced it. OpenAI binds
+ *  encrypted reasoning to the organization of that key and refuses it from another (`invalid_encrypted_content`), so the
+ *  item goes back only on the connection it came from. */
+export interface ReasoningItemOrigin extends RouteOrigin {
+  readonly connection: UserConnectionId;
+}
+
+export const reasoningItemOriginSchema = routeOriginSchema.extend({
+  connection: typeIdSchema(ID_PREFIX.userConnection),
+}) satisfies z.ZodType<ReasoningItemOrigin>;
+
+export function reasoningItemOriginOf(route: RouteKey, connection: UserConnectionId): ReasoningItemOrigin {
+  return { ...routeOriginOf(route), connection };
+}
+
+export function sameReasoningItemOrigin(a: ReasoningItemOrigin, b: ReasoningItemOrigin): boolean {
+  return sameRouteOrigin(a, b) && a.connection === b.connection;
 }
 
 /** An origin as prose, the way {@link describeRoute} spells a route. Never parsed back. */

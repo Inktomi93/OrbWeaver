@@ -599,15 +599,15 @@ function replayToolRows(
   const groups = Map.groupBy(records, (record, index) => `${record.turnId ?? "legacy"}:${record.exchangeOrdinal ?? record.callOrdinal ?? index}`);
   const output: ChatHistoryMessage[] = [];
   const placed = new Set<ProviderExecutedItem>();
-  const batchesByTurn = new Map<string, number>();
   let consumed = 0;
   for (const batch of groups.values()) {
     const replayed = replayToolBatch(row, batch, { ...options, origin, exact, start: consumed });
     // The provider ran a depth's tools before the model called ours in that depth, so they open its exchange frame.
-    const turn = batch[0]?.turnId;
-    const depth = batchesByTurn.get(turn ?? "") ?? 0;
-    batchesByTurn.set(turn ?? "", depth + 1);
-    const ran = options.providerItems.filter((item) => item.turnId !== undefined && item.turnId === turn && item.depth === depth);
+    const [first] = batch;
+    const ran = options.providerItems.filter(
+      (item) =>
+        item.turnId !== undefined && item.turnId === first?.turnId && item.exchangeOrdinal !== undefined && item.exchangeOrdinal === first.exchangeOrdinal,
+    );
     for (const item of ran) {
       placed.add(item);
     }

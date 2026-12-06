@@ -8,7 +8,7 @@ import type { ProviderId } from "@orb/contracts/inference";
 import { providerIdSchema, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
-import type { ChatEvent, ChatHistoryMessage, ChatResult, ChatTool } from "@orb/inference";
+import type { ChatEvent, ChatHistoryMessage, ChatResult, ChatTool, Resolved } from "@orb/inference";
 import { ProviderError, providerItemPart, REPLAY_DROP_FIELD, reasoningPart } from "@orb/inference";
 import type { JsonObject } from "@orb/kit/json";
 import { jsonObjectSchema, jsonValueSchema } from "@orb/kit/json";
@@ -587,12 +587,18 @@ test("an encrypting route asks for the item encrypted and keeps it on the reason
   const asked = await send({ providerId: OPENAI, model: OFF_CATALOG_MODEL }, { reply, params: { effort: "medium" } satisfies UserIntent });
   expect(asked.body["store"]).toBe(false);
   expect(asked.body["include"]).toEqual(["reasoning.encrypted_content"]);
-  // The item names the route it came from, so only a route of that origin takes it back.
+  // The item names the route and connection it came from, so only that connection takes it back.
   expect(asked.turn.reasoningParts).toEqual([
     {
       type: "reasoning",
       text: "Weighing the oath.",
-      meta: { openai: { itemId: "rs-1", encryptedContent: ENCRYPTED, origin: { provider: OPENAI, wire: expect.any(String), api: "responses" } } },
+      meta: {
+        openai: {
+          itemId: "rs-1",
+          encryptedContent: ENCRYPTED,
+          origin: { provider: OPENAI, wire: expect.any(String), api: "responses", connection: expect.any(String) },
+        },
+      },
     },
   ]);
 
@@ -600,6 +606,8 @@ test("an encrypting route asks for the item encrypted and keeps it on the reason
   const plain = await send({}, { reply, params: { effort: "medium" } satisfies UserIntent });
   expect(plain.body).not.toHaveProperty("include");
   expect(plain.turn.reasoningParts ?? []).toEqual([]);
+  // A route that takes none back names no drop when the history stored nothing to drop.
+  expect(replayDrops(plain.events, REPLAY_DROP_FIELD.encryptedReasoning)).toEqual([]);
 });
 
 /** The encrypted item a first turn on the OpenAI route keeps, as the next turn's history carries it. */
@@ -638,6 +646,49 @@ test("an OpenAI route stated to take no encrypted item sends the stored one nowh
   expect(input).not.toContain(ENCRYPTED);
   expect(input).not.toContain("rs-1");
   expect(replayDrops(refused.events, REPLAY_DROP_FIELD.encryptedReasoning)).toMatchObject([{ route: { provider: "openai", api: "responses" } }]);
+});
+
+test("an encrypted item goes back only on the connection whose key produced it; another connection to the same route drops it by name", async () => {
+  const reply: ResponsesReply = { kind: "text", text: "Aye.", reasoning: "Weighing the oath.", encryptedContent: ENCRYPTED };
+  const recorded: RecordedRequest[] = [];
+  using server = openAiResponsesServer(recorded, () => reply);
+  await using root = await createRuntimeRoot({ providerFetch: server.execute, logLevel: "debug" });
+  // Two keys on the built-in OpenAI row, as a personal and a work organization hold them.
+  const wire = async (label: string): Promise<Resolved<"chat">> =>
+    await wireConnection(root, { task: "chat", label, providerId: OPENAI, model: OFF_CATALOG_MODEL, api: "responses", capability: generationCapability() });
+  const personal = await wire("Personal organization");
+  const work = await wire("Work organization");
+  const turn = async (connection: Resolved<"chat">, rows: readonly ChatHistoryMessage[]): Promise<ChatResult> =>
+    await root.app.runtime.executor.runChatTurn({
+      signal: new AbortController().signal,
+      api: "responses",
+      connection,
+      params: { effort: "medium" } satisfies UserIntent,
+      systemPrompt: { static: SYSTEM_TEXT, dynamic: "" },
+      history: rows,
+    });
+  const first = await turn(personal, [USER_LINE]);
+  const history: ChatHistoryMessage[] = [
+    USER_LINE,
+    { role: "assistant", content: [...(first.reasoningParts ?? []).map(reasoningPart), { type: "text", text: "Aye." }] },
+    { role: "user", content: [{ type: "text", text: "And now?" }] },
+  ];
+
+  const elsewhere = await turn(work, history);
+  const home = await turn(personal, history);
+  const [, elsewhereBody, homeBody] = recorded.map((request) => request.body);
+  if (elsewhereBody === undefined || homeBody === undefined) {
+    throw new Error("a later turn reached no endpoint");
+  }
+  const elsewhereInput = JSON.stringify(elsewhereBody["input"]);
+  expect(elsewhereInput).not.toContain(ENCRYPTED);
+  expect(elsewhereInput).not.toContain("rs-1");
+  expect(replayDrops(elsewhere.events, REPLAY_DROP_FIELD.encryptedReasoning)).toMatchObject([{ route: { provider: "openai", api: "responses" } }]);
+
+  expect(reasoningInput(homeBody)).toEqual([expect.objectContaining({ type: "reasoning", id: "rs-1", ["encrypted_content"]: ENCRYPTED })]);
+  expect(replayDrops(home.events, REPLAY_DROP_FIELD.encryptedReasoning)).toEqual([]);
+  // The origin the strip reads rides in the prompt's part options; none of it, the connection least of all, reaches the vendor.
+  expect(JSON.stringify(homeBody)).not.toContain(personal.connectionId);
 });
 
 test("a route that takes no provider-executed item drops a stored web search's call and result by name, and the prose still rides", async () => {

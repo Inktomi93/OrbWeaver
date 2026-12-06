@@ -11,7 +11,9 @@ import {
   describeRoute,
   describeRouteOrigin,
   isBeltOwnedBodyKey,
+  reasoningItemOriginOf,
   routeOriginOf,
+  sameReasoningItemOrigin,
   sameRouteOrigin,
   WARNING_CODE,
 } from "@orb/contracts/inference";
@@ -197,8 +199,14 @@ function replayDrop(route: Resolved["route"], field: string, detail: string): Re
 }
 
 // Why each dropped item of one kind stayed home, one clause per reason with its count: the route takes none back, the
-// item came from another route, or it was stored with no origin. Empty when every item rides.
-function dropReasons(items: readonly (RouteOrigin | undefined)[], takes: RouteOrigin | null, feature: string): readonly string[] {
+// item came from another route or another connection to this one, or it was stored with no origin. Empty when every
+// item rides; `same` is the kind's own origin match.
+function dropReasons<O extends RouteOrigin>(
+  items: readonly (O | undefined)[],
+  takes: O | null,
+  same: (a: O, b: O) => boolean,
+  feature: string,
+): readonly string[] {
   if (takes === null) {
     return items.length === 0 ? [] : [`${items.length} from an earlier turn, and this route takes none back (${feature} "none")`];
   }
@@ -208,6 +216,9 @@ function dropReasons(items: readonly (RouteOrigin | undefined)[], takes: RouteOr
       counts.set("stored with no origin", (counts.get("stored with no origin") ?? 0) + 1);
     } else if (!sameRouteOrigin(origin, takes)) {
       const from = `from ${describeRouteOrigin(origin)}, which only that route takes back`;
+      counts.set(from, (counts.get(from) ?? 0) + 1);
+    } else if (!same(origin, takes)) {
+      const from = "from another connection to this route, whose key the vendor ties it to";
       counts.set(from, (counts.get(from) ?? 0) + 1);
     }
   }
@@ -220,31 +231,31 @@ function dropWarnings(route: Resolved["route"], field: string, noun: string, rea
 
 /** The provider-owned items a turn sends back and asks for, from the route's `reasoningItemReplay` and
  *  `providerItemReplay`. A route takes back only items of its own origin ({@link sameRouteOrigin}): another vendor's
- *  converter rebuilds a foreign item into a request that vendor refuses. Every item that stays home is named in one
+ *  converter rebuilds a foreign item into a request that vendor refuses. Encrypted reasoning also goes back only on its
+ *  own connection ({@link sameReasoningItemOrigin}), because the vendor ties it to the key that produced it. Every item that stays home is named in one
  *  `request_field_dropped` warning per kind, with the route and a count per reason; an encrypted item's prose still rides
  *  where the route's converter carries reasoning text. The vendor is asked to encrypt this turn's items only on a route
  *  that takes them back and a turn that reasons. */
 export function planItemReplay(
-  connection: Pick<Resolved, "route" | "features">,
+  connection: Pick<Resolved, "route" | "features" | "connectionId">,
   census: ReplayCensus,
   reasoningOn: boolean,
 ): { readonly plan: ItemReplayPlan; readonly warnings: readonly ResolvedWarning[] } {
   const { route } = connection;
-  const origin = routeOriginOf(route);
-  const encrypted = connection.features.reasoningItemReplay === "encrypted-content" ? origin : null;
-  const verbatim = connection.features.providerItemReplay === "verbatim" ? origin : null;
+  const encrypted = connection.features.reasoningItemReplay === "encrypted-content" ? reasoningItemOriginOf(route, connection.connectionId) : null;
+  const verbatim = connection.features.providerItemReplay === "verbatim" ? routeOriginOf(route) : null;
   const warnings = [
     ...dropWarnings(
       route,
       REPLAY_DROP_FIELD.encryptedReasoning,
       "encrypted reasoning items",
-      dropReasons(census.encryptedReasoning, encrypted, "reasoningItemReplay"),
+      dropReasons(census.encryptedReasoning, encrypted, sameReasoningItemOrigin, "reasoningItemReplay"),
     ),
     ...dropWarnings(
       route,
       REPLAY_DROP_FIELD.providerExecuted,
       "calls and results of tools a provider ran",
-      dropReasons(census.providerExecuted, verbatim, "providerItemReplay"),
+      dropReasons(census.providerExecuted, verbatim, sameRouteOrigin, "providerItemReplay"),
     ),
   ];
   return { plan: { requestEncryptedReasoning: encrypted !== null && reasoningOn, encryptedReasoning: encrypted, providerItems: verbatim }, warnings };

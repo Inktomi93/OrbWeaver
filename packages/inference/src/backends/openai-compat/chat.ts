@@ -623,6 +623,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
     providerId: connection.providerId,
     wire: connection.wire,
     route: connection.route,
+    connectionId: connection.connectionId,
     providerMetadataKey,
     generation,
     maxOutputTokens: knobs.maxOutputTokens,

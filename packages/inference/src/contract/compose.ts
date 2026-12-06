@@ -17,6 +17,7 @@ import type {
   ConflictRowId,
   EffortLevel,
   ReasoningDisplayMode,
+  ReasoningItemOrigin,
   ResolvedWarning,
   RouteOrigin,
   SamplerKnob,
@@ -200,9 +201,9 @@ export interface TurnOption {
 export interface ItemReplayPlan {
   /** Ask the vendor to return this turn's reasoning items encrypted. */
   readonly requestEncryptedReasoning: boolean;
-  /** The origin whose encrypted reasoning items ride back; every other item, and every item when `null`, is stripped
-   *  from the prompt, and the planner's warning names the drop. */
-  readonly encryptedReasoning: RouteOrigin | null;
+  /** The origin, connection included, whose encrypted reasoning items ride back; every other item, and every item when
+   *  `null`, is stripped from the prompt, and the planner's warning names the drop. */
+  readonly encryptedReasoning: ReasoningItemOrigin | null;
   /** The origin whose provider-executed tool calls and results ride back verbatim; the rest are stripped and named. */
   readonly providerItems: RouteOrigin | null;
 }

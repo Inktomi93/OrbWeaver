@@ -40,11 +40,12 @@ import type {
   ModelDeltaSink,
   NormalizedFinishReason,
   ProviderGenerationId,
+  ReasoningItemOrigin,
   ResolvedWarning,
   RouteOrigin,
   StructuredVehicle,
 } from "@orb/contracts/inference";
-import { routeOriginSchema, WARNING_CODE } from "@orb/contracts/inference";
+import { reasoningItemOriginSchema, routeOriginSchema, WARNING_CODE } from "@orb/contracts/inference";
 import type { IntentEffortLevel, ReasoningTagPair, ResponseCacheControl, UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatId } from "@orb/kit/ids";
@@ -212,8 +213,8 @@ export function responsesReasoningItemOf(part: { readonly type: string; readonly
 }
 
 // A stored origin as the part option the item-replay strip reads; an item stored with none carries none.
-function originOption(origin: RouteOrigin | undefined): SharedV4ProviderOptions {
-  return origin === undefined ? {} : { [REPLAY_ORIGIN_KEY]: { provider: origin.provider, wire: origin.wire, api: origin.api } };
+function originOption(origin: RouteOrigin | ReasoningItemOrigin | undefined): SharedV4ProviderOptions {
+  return origin === undefined ? {} : { [REPLAY_ORIGIN_KEY]: { ...origin } };
 }
 
 /** The origin a replayed provider-owned part carries ({@link REPLAY_ORIGIN_KEY}), or `undefined` when it was stored
@@ -223,11 +224,18 @@ export function replayOriginOf(part: { readonly providerOptions?: SharedV4Provid
   return parsed.success ? parsed.data : undefined;
 }
 
+/** The origin a replayed encrypted reasoning part carries, connection included, or `undefined` when it was stored with
+ *  none or with a route origin alone. */
+export function replayReasoningOriginOf(part: { readonly providerOptions?: SharedV4ProviderOptions | undefined }): ReasoningItemOrigin | undefined {
+  const parsed = reasoningItemOriginSchema.safeParse(part.providerOptions?.[REPLAY_ORIGIN_KEY]);
+  return parsed.success ? parsed.data : undefined;
+}
+
 /** The items a turn's history carries that only the vendor that produced them can take back, each by the origin it was
  *  stored with (`undefined` when none was), for the turns planner (`plan/turns.ts` `planItemReplay`). */
 export interface ReplayCensus {
   /** One entry per distinct Responses reasoning item that came back encrypted. */
-  readonly encryptedReasoning: readonly (RouteOrigin | undefined)[];
+  readonly encryptedReasoning: readonly (ReasoningItemOrigin | undefined)[];
   /** One entry per call or result of a tool the provider ran itself, as {@link isProviderExecutedPart} reads them. */
   readonly providerExecuted: readonly (RouteOrigin | undefined)[];
 }
@@ -259,11 +267,11 @@ export function isProviderExecutedPart(part: AssistantContentPart): boolean {
 export function replayCensusOf(history: readonly ChatHistoryMessage[]): ReplayCensus {
   const assistant = history.flatMap((row) => (row.role === "assistant" ? row.content : []));
   // The item's blocks share one id and one origin, so the first block of each item speaks for it.
-  const items = new Map<string, RouteOrigin | undefined>();
+  const items = new Map<string, ReasoningItemOrigin | undefined>();
   for (const part of assistant) {
     const itemId = responsesReasoningItemOf(part);
     if (itemId !== undefined && !items.has(itemId)) {
-      items.set(itemId, replayOriginOf(part));
+      items.set(itemId, replayReasoningOriginOf(part));
     }
   }
   return { encryptedReasoning: [...items.values()], providerExecuted: assistant.filter(isProviderExecutedPart).map(replayOriginOf) };

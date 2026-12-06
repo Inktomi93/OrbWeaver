@@ -6,6 +6,7 @@
 import { modelCatalogEntrySchema } from "@orb/contracts/inference";
 import { makeGenerationCapability, testModelId, testProviderId } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
+import { makeResolvedView } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import { NO_PROVIDER_SECRETS } from "#inference/backends/http/sanitize.ts";
 import { toChatResult } from "#inference/backends/v4/result.ts";
@@ -62,6 +63,7 @@ async function turnCost(pricing: ResultContext["pricing"]): Promise<{ readonly c
     providerMetadataKey: "openrouter",
     wire: "openai-compat",
     route: { provider: testProviderId("openrouter"), wire: "openai-compat", api: "chat-completions", path: null, nativeChat: null, samplerEnvelope: null },
+    connectionId: makeResolvedView().connectionId,
     generation: makeGenerationCapability(),
     maxOutputTokens: 1024,
     startedAt: 0,

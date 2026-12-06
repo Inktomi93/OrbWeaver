@@ -16,8 +16,8 @@ import type { NormalizedFinishReason } from "../inference/finish-reasons.ts";
 import { normalizedFinishReasonSchema } from "../inference/finish-reasons.ts";
 import type { ProviderId } from "../inference/provider-id.ts";
 import { providerIdSchema } from "../inference/provider-id.ts";
-import type { RouteOrigin } from "../inference/route-key.ts";
-import { routeOriginSchema } from "../inference/route-key.ts";
+import type { ReasoningItemOrigin, RouteOrigin } from "../inference/route-key.ts";
+import { reasoningItemOriginSchema, routeOriginSchema } from "../inference/route-key.ts";
 import type { ProviderGenerationId, TokenDetails, UnpricedReason } from "../inference/usage.ts";
 import { isNotionalWire, modalityTokensSchema, providerGenerationIdSchema, storedGenerationUsageLegSchema, unpricedReasonSchema } from "../inference/usage.ts";
 import type { Wire } from "../inference/wires.ts";
@@ -111,7 +111,9 @@ export interface ReasoningPartMeta {
   readonly google?: { readonly thoughtSignature: string } | undefined;
   readonly anthropic?: { readonly signature?: string | undefined; readonly redactedData?: string | undefined } | undefined;
   readonly openrouter?: { readonly reasoningDetails: readonly JsonValue[] } | undefined;
-  readonly openai?: { readonly itemId: ResponsesItemId; readonly encryptedContent?: string | undefined; readonly origin?: RouteOrigin | undefined } | undefined;
+  readonly openai?:
+    | { readonly itemId: ResponsesItemId; readonly encryptedContent?: string | undefined; readonly origin?: ReasoningItemOrigin | undefined }
+    | undefined;
 }
 
 /** The id a Responses vendor gave one output item (`rs_…`): opaque, and never one of ours. */
@@ -144,7 +146,10 @@ export const chatReasoningPartSchema = z
           .object({ reasoningDetails: z.array(jsonValueSchema).transform((details): readonly JsonValue[] => details) })
           .strip()
           .optional(),
-        openai: z.object({ itemId: responsesItemIdSchema, encryptedContent: z.string().optional(), origin: routeOriginSchema.optional() }).strip().optional(),
+        openai: z
+          .object({ itemId: responsesItemIdSchema, encryptedContent: z.string().optional(), origin: reasoningItemOriginSchema.optional() })
+          .strip()
+          .optional(),
       })
       .strip()
       .optional(),
@@ -371,8 +376,9 @@ export type ProviderItemMetadata = Readonly<Record<string, Readonly<Record<strin
  *  with the variant so a later turn sends it back verbatim. Never ours to run: the stream fold keeps these apart
  *  from `ChatResult.toolCalls`. `input` is the call's JSON text as the stream gave it; `result` is the provider's
  *  output value, never interpreted here. `origin` is the route that produced it: another vendor's converter rebuilds it
- *  into a request that vendor refuses, so it goes back only to a route of the same origin. `turnId` and `depth` place it
- *  in the tool loop: the item ran in that turn's `depth`-th model call, ahead of that call's own tool calls.
+ *  into a request that vendor refuses, so it goes back only to a route of the same origin. `turnId` and `exchangeOrdinal`
+ *  place it in the tool loop: the item ran in the model call that emitted that turn's tool batch of the same
+ *  {@link ToolCallRecord.exchangeOrdinal}, ahead of the batch's calls. An item of the answering call carries no ordinal.
  *
  *  @remarks Host-side replay material like {@link ChatReasoningPart}, so it is not on `MessageView`. Stored in
  *  `message_variants.provider_items` and read back through {@link providerExecutedItemSchema}. */
@@ -385,7 +391,7 @@ export type ProviderExecutedItem =
       readonly providerMetadata?: ProviderItemMetadata | undefined;
       readonly origin?: RouteOrigin | undefined;
       readonly turnId?: ChatTurnId | undefined;
-      readonly depth?: number | undefined;
+      readonly exchangeOrdinal?: number | undefined;
     }
   | {
       readonly type: "tool-result";
@@ -396,7 +402,7 @@ export type ProviderExecutedItem =
       readonly providerMetadata?: ProviderItemMetadata | undefined;
       readonly origin?: RouteOrigin | undefined;
       readonly turnId?: ChatTurnId | undefined;
-      readonly depth?: number | undefined;
+      readonly exchangeOrdinal?: number | undefined;
     };
 
 const providerItemMetadataSchema = z.record(z.string(), z.record(z.string(), jsonValueSchema));
@@ -413,7 +419,7 @@ export const providerExecutedItemSchema = z.discriminatedUnion("type", [
       providerMetadata: providerItemMetadataSchema.optional(),
       origin: routeOriginSchema.optional(),
       turnId: typeIdSchema(ID_PREFIX.chatTurn).optional(),
-      depth: z.number().int().nonnegative().optional(),
+      exchangeOrdinal: z.int().nonnegative().optional(),
     })
     .strip(),
   z
@@ -426,7 +432,7 @@ export const providerExecutedItemSchema = z.discriminatedUnion("type", [
       providerMetadata: providerItemMetadataSchema.optional(),
       origin: routeOriginSchema.optional(),
       turnId: typeIdSchema(ID_PREFIX.chatTurn).optional(),
-      depth: z.number().int().nonnegative().optional(),
+      exchangeOrdinal: z.int().nonnegative().optional(),
     })
     .strip(),
 ]) satisfies z.ZodType<ProviderExecutedItem>;

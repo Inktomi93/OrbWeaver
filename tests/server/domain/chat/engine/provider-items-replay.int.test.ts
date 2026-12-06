@@ -172,3 +172,54 @@ test("a tool loop keeps each depth's web search and sends it back in that depth'
   // The later turn keeps both searches, each in the frame of the depth that ran it.
   expect(assistantRows(recorded[2])).toEqual([callFrame, [...searchOf("srvtoolu_2", "lyon"), expect.objectContaining({ type: "text", text: "Answered." })]]);
 });
+
+function lyonCall(model: string): AnthropicStreamEvent[] {
+  return [
+    messageStart(model),
+    ...search(0, "srvtoolu_2", "lyon"),
+    ...toolUseBlock(2, { id: "toolu_2", name: TOOL, inputJson: "{}" }),
+    ...messageEnd({ stopReason: "tool_use" }),
+  ];
+}
+
+function answeredWithoutSearch(model: string): AnthropicStreamEvent[] {
+  return [messageStart(model), ...textBlock(0, "Answered."), ...messageEnd({ stopReason: "end_turn" })];
+}
+
+// The case starts a real plugin child, so it takes the slow budget.
+test("a deleted tool card moves no other depth's web search: each stays with the batch it ran beside", { tags: ["slow"] }, async () => {
+  const recorded: RecordedRequest[] = [];
+  using plan = finiteReplies<Reply>("messages loop after a deleted card", [searchedCall, lyonCall, answeredWithoutSearch, plainAnswer]);
+  await using h = await createChatRoot({
+    promptConfig: makePromptConfig({}),
+    memoryEnabled: false,
+    server: { secretBoxKey: SECRET_BOX_TEST_KEY, pluginSpawn: spawn, networkExecution: { resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) } },
+    providerFetch: anthropicEdge(recorded, plan),
+  });
+  await bindAnthropic(h);
+  expect(await enableLookTool(h)).toBe("enabled");
+  expect((await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "Paris, then Lyon?" })).aborted).toBe(false);
+  const reply = (await h.root.services.chat.listMessages({ principal: h.owner, chatId: h.chatId })).messages.findLast((row) => row.role === "assistant");
+  const first = reply?.toolCalls.find((record) => record.toolCallId === "toolu_1");
+  if (reply === undefined || first === undefined) {
+    throw new Error("the loop stored no first tool card");
+  }
+  await h.root.services.chat.editToolCall({
+    principal: h.owner,
+    chatId: h.chatId,
+    messageId: reply.id,
+    variantId: reply.selectedVariantId,
+    toolCallId: first.toolCallId,
+    turnId: first.turnId,
+    callOrdinal: first.callOrdinal,
+    action: "delete",
+  });
+  expect((await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "And now?" })).aborted).toBe(false);
+
+  expect(recorded).toHaveLength(4);
+  // Lyon's search keeps the frame of the call it ran beside; Paris's batch is gone, so its search rides with the reply.
+  expect(assistantRows(recorded[3])).toEqual([
+    [...searchOf("srvtoolu_2", "lyon"), expect.objectContaining({ type: "tool_use", id: "toolu_2", name: TOOL })],
+    [...searchOf("srvtoolu_1", "paris"), expect.objectContaining({ type: "text", text: "Answered." })],
+  ]);
+});

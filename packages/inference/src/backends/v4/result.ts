@@ -12,10 +12,18 @@ import type {
   ImageGenerationUsage,
   NestedUsage,
   ProviderId,
+  ReasoningItemOrigin,
   ResolvedWarning,
-  RouteOrigin,
 } from "@orb/contracts/inference";
-import { cacheMinTokensOf, estimatedCostOf, foldNestedUsage, foldTokenUsage, routeOriginOf, unpricedCost } from "@orb/contracts/inference";
+import {
+  cacheMinTokensOf,
+  estimatedCostOf,
+  foldNestedUsage,
+  foldTokenUsage,
+  reasoningItemOriginOf,
+  routeOriginOf,
+  unpricedCost,
+} from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
 import { z } from "zod";
 import type { ChatEvent, ChatResult, ResolvedChatKnobs, ResolvedSampling } from "#contract";
@@ -258,13 +266,14 @@ function warningEvents(warnings: readonly ResolvedWarning[], at: number): ChatEv
   return warnings.map((warning) => ({ kind: "warning", at, ...warning }));
 }
 
-// A reasoning part's Responses item stamped with the route it came from; every other part is left as it is.
-function withReasoningOrigin(part: ChatReasoningPart, origin: RouteOrigin): ChatReasoningPart {
+// A reasoning part's Responses item stamped with the route and connection it came from; every other part is left as it is.
+function withReasoningOrigin(part: ChatReasoningPart, origin: ReasoningItemOrigin): ChatReasoningPart {
   return part.meta?.openai === undefined ? part : { ...part, meta: { ...part.meta, openai: { ...part.meta.openai, origin } } };
 }
 
 export function toChatResult(drain: StreamDrain, ctx: ResultContext): ChatResult {
   const origin = routeOriginOf(ctx.route);
+  const reasoningOrigin = reasoningItemOriginOf(ctx.route, ctx.connectionId);
   const core = {
     ...foldNestedUsage(drain.usage, {
       model: ctx.model,
@@ -293,7 +302,7 @@ export function toChatResult(drain: StreamDrain, ctx: ResultContext): ChatResult
     ...(drain.sources.length === 0 ? {} : { sources: drain.sources }),
     ...(toolCalls !== undefined ? { toolCalls } : {}),
     reasoning: drain.reasoning,
-    ...(drain.reasoningParts.length > 0 ? { reasoningParts: drain.reasoningParts.map((part) => withReasoningOrigin(part, origin)) } : {}),
+    ...(drain.reasoningParts.length > 0 ? { reasoningParts: drain.reasoningParts.map((part) => withReasoningOrigin(part, reasoningOrigin)) } : {}),
     ...(drain.providerItems.length > 0 ? { providerItems: drain.providerItems.map((item) => ({ ...item, origin })) } : {}),
     // A REAL redacted block, never inferred from a shape: `no text but some reasoning tokens` is also an
     // adaptive model answering with its display off (MEASURED 2026-09-19 — direct opus-5, adaptive, no

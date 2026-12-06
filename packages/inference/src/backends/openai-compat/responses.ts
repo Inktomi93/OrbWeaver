@@ -322,6 +322,7 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
     providerId: connection.providerId,
     wire: connection.wire,
     route: connection.route,
+    connectionId: connection.connectionId,
     providerMetadataKey: PROVIDER_OPTIONS_KEY.openai,
     generation,
     maxOutputTokens: knobs.maxOutputTokens,

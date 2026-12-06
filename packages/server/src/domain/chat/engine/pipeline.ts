@@ -1422,12 +1422,11 @@ async function runRecurseLoop(input: {
     const onRouteChosen = (chosen: ChosenRoute): void => {
       streamed.sentOn = chosen;
     };
-    const streamedDepth = await orStopped(
+    const reduced = await orStopped(
       () => reduceStream(args.runChatTurn({ ...input.request, history: sent, onRouteChosen }), args, streamed),
       args.signal,
       () => ({ loop: withInFlight(totals(), streamed), inFlight: streamed, completedCalls }),
     );
-    const reduced = { ...streamedDepth, economics: placedProviderItems(streamedDepth.economics, args.toolExecFrame.turnId, depth) };
     content += reduced.content;
     events.push(...reduced.events);
     for (const warning of reduced.warnings) {
@@ -1439,7 +1438,6 @@ async function runRecurseLoop(input: {
     if (reduced.reasoningMs !== null) {
       reasoningMs = (reasoningMs ?? 0) + reduced.reasoningMs;
     }
-    economics = aggregateEconomics(economics, reduced.economics);
     // THE PARTITION: this depth's calls split by tool identity before either reader sees them.
     const split = partitionToolCalls(reduced.economics, terminalNames);
     terminalCalls.push(...split.terminal);
@@ -1453,9 +1451,11 @@ async function runRecurseLoop(input: {
     });
     replyImages.push(...receipt.images);
     if (calls === null || execute === null) {
+      economics = aggregateEconomics(economics, placedProviderItems(reduced.economics, args.toolExecFrame.turnId, undefined));
       break;
     }
     const firstOrdinal = input.reserveToolOrdinals(calls.length, receipt.callEvents, receipt.endEvent);
+    economics = aggregateEconomics(economics, placedProviderItems(reduced.economics, args.toolExecFrame.turnId, firstOrdinal));
     toolSignatures.push(...toolDepthSignatures(calls, reduced.economics, args.toolExecFrame.turnId, firstOrdinal));
     if (depth >= args.toolRecurseLimit) {
       records.push(
@@ -1604,14 +1604,15 @@ function recordToolBoundary(
   });
 }
 
-/** This depth's provider-executed items stamped with where they ran: the turn and the depth, which is the index of
- *  that depth's tool batch within the turn. The assembly puts each back in that batch's frame. */
-function placedProviderItems(economics: TurnEconomics | null, turnId: ChatToolExecFrame["turnId"], depth: number): TurnEconomics | null {
+/** This depth's provider-executed items stamped with where they ran: the turn, and the exchange ordinal of the tool
+ *  batch the same model call emitted (none for the answering call). The assembly puts each back in that batch's frame by
+ *  the ordinal, which survives a hidden or deleted card where a count of the remaining batches would not. */
+function placedProviderItems(economics: TurnEconomics | null, turnId: ChatToolExecFrame["turnId"], exchangeOrdinal: number | undefined): TurnEconomics | null {
   const items = economics?.providerItems;
   if (economics === null || items === undefined || items === null || items.length === 0) {
     return economics;
   }
-  return { ...economics, providerItems: items.map((item) => ({ ...item, turnId, depth })) };
+  return { ...economics, providerItems: items.map((item) => ({ ...item, turnId, ...(exchangeOrdinal === undefined ? {} : { exchangeOrdinal }) })) };
 }
 
 function toolDepthSignatures(

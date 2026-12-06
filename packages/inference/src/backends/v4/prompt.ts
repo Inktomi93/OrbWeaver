@@ -15,11 +15,11 @@
 //     the plan and the converted array agree by construction.
 
 import type { JSONObject, LanguageModelV4Message, LanguageModelV4Prompt, LanguageModelV4ReasoningPart, SharedV4ProviderOptions } from "@ai-sdk/provider";
-import type { RouteOrigin } from "@orb/contracts/inference";
-import { sameRouteOrigin } from "@orb/contracts/inference";
+import type { ReasoningItemOrigin, RouteOrigin } from "@orb/contracts/inference";
+import { sameReasoningItemOrigin, sameRouteOrigin } from "@orb/contracts/inference";
 import type { ChatHistoryMessage, HistoryRow, OutboundMedia } from "#contract";
 import { historyRowText, mediaKindOf, mediaUrlOf } from "#contract";
-import { isProviderExecutedPart, replayOriginOf, responsesReasoningItemOf } from "#src/contract/chat.ts";
+import { isProviderExecutedPart, replayOriginOf, replayReasoningOriginOf, responsesReasoningItemOf } from "#src/contract/chat.ts";
 import type { ItemReplayPlan } from "#src/contract/compose.ts";
 import { assertNever } from "#src/contract/errors.ts";
 import type { BuildPromptArgs, WirePlan } from "#src/contract/v4.ts";
@@ -237,19 +237,25 @@ function rides(part: AssistantPromptPart, takes: RouteOrigin | null): boolean {
   return origin !== undefined && takes !== null && sameRouteOrigin(origin, takes);
 }
 
+// Whether a stored encrypted reasoning item rides: it names this route and this connection.
+function reasoningRides(part: AssistantPromptPart, takes: ReasoningItemOrigin | null): boolean {
+  const origin = replayReasoningOriginOf(part);
+  return origin !== undefined && takes !== null && sameReasoningItemOrigin(origin, takes);
+}
+
 // One assistant part as the item replay leaves it: gone, stripped of its Responses item, or as it was.
 function replayedPart(part: AssistantPromptPart, plan: ItemReplayPlan): readonly AssistantPromptPart[] {
   if (isProviderExecutedPart(part)) {
     return rides(part, plan.providerItems) ? [part] : [];
   }
   if (part.type === "reasoning" && responsesReasoningItemOf(part) !== undefined) {
-    return [rides(part, plan.encryptedReasoning) ? part : withoutOpenAiOptions(part)];
+    return [reasoningRides(part, plan.encryptedReasoning) ? part : withoutOpenAiOptions(part)];
   }
   return [part];
 }
 
 /** The prompt with what the turns planner's item replay drops taken out (`plan/turns.ts` `planItemReplay`): an encrypted
- *  reasoning item rides only to a route that takes items of its origin back, else the part keeps its prose without the
+ *  reasoning item rides only to a route that takes items of its origin back on the connection that produced it, else the part keeps its prose without the
  *  item; a provider-executed call or result rides only to such a route, else it leaves. Returns a NEW prompt; rows and
  *  indices are unchanged, since a stored item rides only on a row that holds something else. */
 function withItemReplay(prompt: LanguageModelV4Prompt, plan: ItemReplayPlan): LanguageModelV4Prompt {
