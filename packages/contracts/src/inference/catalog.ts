@@ -89,6 +89,9 @@ export const modelCatalogEntrySchema = z
     aliasOf: z.string().optional(),
     /** The shutdown the list announces for this model. Absent ⇒ none announced. */
     retirement: modelRetirementSchema.optional(),
+    /** The lowest subscription plan of the provider's own that serves this model, in the provider's word. The list is
+     *  not filtered by the account's plan, which no list states, so a model above it still lists. Absent ⇒ none named. */
+    minimumPlan: z.string().optional(),
   })
   .strip();
 export type ModelCatalogEntry = z.infer<typeof modelCatalogEntrySchema>;

@@ -398,6 +398,8 @@ const literouterRowSchema = z.looseObject({
   /** What a `:payg` id bills, in USD per million tokens; absent on every other variant, which bills credits per request
    *  step (`model_cost`) and not per token. `price_usd_per_1m` beside it is the upstream's list price, not this bill. */
   payg_usd_per_1m: z.looseObject({ input: STATED_PRICE, output: STATED_PRICE, cache_read: STATED_PRICE }).optional().catch(undefined),
+  /** The lowest plan that serves the model (`basic` up to `ultimate`); the list carries every model whatever the plan. */
+  minimum_tier: STATED_TEXT,
   /** Each capability's status: `supported`, `unsupported`, `unknown`, or for reasoning `reasoning_hidden`, a model that
    *  thinks and returns none of it. */
   capability_details: z
@@ -470,6 +472,7 @@ function literouterModel(row: LiteRouterRow): EndpointModel {
       // user who wants an estimate for another id declares the price on the connection.
       pricing: listedPriceOf(row.payg_usd_per_1m?.input, row.payg_usd_per_1m?.output, { read: row.payg_usd_per_1m?.cache_read ?? undefined }),
       supportedParameters: row.supported_parameters,
+      minimumPlan: row.minimum_tier,
       probed: true,
     },
   );

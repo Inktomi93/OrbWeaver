@@ -40,13 +40,14 @@ const LIST_PRICE = { ["price_usd_per_1m"]: { input: 2.1, output: 6.6, ["cache_re
 const PAYG_PRICE = { input: 0.1486, output: 0.4668, ["cache_read"]: 0.0454 };
 const METERED_ID = "glm-5.4:metered";
 const PAYG_ID = "glm-5.4:payg";
-const METERED_ROW = row(METERED_ID, "metered", { ...LIST_PRICE, ["model_cost"]: 2.59, credits: 2.59, metered: true, payg: false });
+const METERED_ROW = row(METERED_ID, "metered", { ...LIST_PRICE, ["model_cost"]: 2.59, credits: 2.59, metered: true, payg: false, ["minimum_tier"]: "plus" });
 const PAYG_ROW = row(PAYG_ID, "payg", {
   ...LIST_PRICE,
   ["model_cost"]: null,
   credits: null,
   metered: false,
   payg: true,
+  ["minimum_tier"]: "basic",
   ["payg_usd_per_1m"]: PAYG_PRICE,
   ["payg_credits_per_1m"]: { input: 743, output: 2334, ["cache_read"]: 227 },
 });
@@ -199,6 +200,17 @@ test("a pay-per-token id prices at its own per-token bill, and a base or metered
     metered: undefined,
     payg: { inputPerMTok: PAYG_PRICE.input, outputPerMTok: PAYG_PRICE.output, cacheReadPerMTok: PAYG_PRICE["cache_read"] },
   });
+});
+
+// The list is not filtered by the account's plan, so each row's lowest plan is shown beside it and nothing is left out.
+test("each listed id carries the lowest plan its row names, and a row that names none carries none", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: host() });
+  const listing = await draftListing(root);
+  expect({
+    metered: entry(listing, METERED_ID)?.minimumPlan,
+    payg: entry(listing, PAYG_ID)?.minimumPlan,
+    unstated: entry(listing, VISIBLE_THINKER_ID)?.minimumPlan,
+  }).toEqual({ metered: "plus", payg: "basic", unstated: undefined });
 });
 
 test("a row whose thinking the reply shows offers its efforts and an off switch, and a hidden thinker offers no thinking", async () => {

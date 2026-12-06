@@ -52,6 +52,8 @@ export interface PickerEntry {
   readonly description: string | null;
   /** The shutdown the list announces, `null` where it announces none. */
   readonly retirement: ModelRetirement | null;
+  /** The lowest plan of the provider's own that serves the model, `null` where the list names none. */
+  readonly minimumPlan: string | null;
 }
 
 /** A catalog row's display name. Most `/v1/models` lists carry no name, so theirs is the id.
@@ -74,6 +76,7 @@ export function pickerEntryOf(entry: ModelCatalogEntry): PickerEntry {
     supportedParameters: entry.supportedParameters,
     description: entry.description ?? null,
     retirement: entry.retirement ?? null,
+    minimumPlan: entry.minimumPlan ?? null,
   };
 }
 
