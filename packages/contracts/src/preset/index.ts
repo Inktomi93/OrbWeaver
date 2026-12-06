@@ -1089,7 +1089,7 @@ export const GREETING_TRANSFORMS = everyRow<GreetingTransform, "id">()([
 // `superRefine` here rejects `constructor`/`prototype` (which Zod does NOT strip) at every nested level.
 // ══════════════════════════════════════════════════════════════════════════════════════════════════
 
-// Extra body fields are the CONNECTION's `extras` column (where the quirk lives), not the preset's; the
+// Extra body fields are the CONNECTION's, on a route entry's `extras` (where the quirk lives), not the preset's; the
 // belt-owned keys are `BELT_OWNED_BODY_KEYS` in `@orb/contracts/inference/features.ts` beside the endpoint
 // feature schema. The preset keeps sampling only.
 

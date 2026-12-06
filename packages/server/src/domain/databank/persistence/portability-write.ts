@@ -12,7 +12,7 @@ import type { DatabankImportOutcome, ExportDocument, HeldDocumentHashes, ImportD
 import { DATABANK_SCHEMA_KIND } from "@orb/contracts/portability";
 import { assets, characterDocuments, characters, documents, globalDocuments } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
-import { batchMany } from "@orb/db/query";
+import { batchMany, chunkBoundValues } from "@orb/db/query";
 import type { DbAssemblyInput } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
 import type { AssetId, CharacterId, DocumentId, UserId } from "@orb/kit/ids";
@@ -43,11 +43,19 @@ export function createHeldDocumentHashes(input: DbAssemblyInput<Pick<DatabankPor
     if (hashes.length === 0) {
       return new Set();
     }
-    const rows = await ctx.db
-      .select({ importHash: documents.importHash })
-      .from(documents)
-      .where(and(eq(documents.ownerId, ownerId), inArray(documents.importHash, [...hashes])));
-    return new Set(rows.map((r) => r.importHash));
+    // query-local accumulator over the chunks of one upload's hashes. Ends if it outlives the call.
+    const held = new Set<string>();
+    // One upload can carry more hashes than one statement binds; the owner is the statement's other bind.
+    for (const chunk of chunkBoundValues([...new Set(hashes)], 1)) {
+      const rows = await ctx.db
+        .select({ importHash: documents.importHash })
+        .from(documents)
+        .where(and(eq(documents.ownerId, ownerId), inArray(documents.importHash, chunk)));
+      for (const row of rows) {
+        held.add(row.importHash);
+      }
+    }
+    return held;
   };
 }
 

@@ -16,7 +16,7 @@ import { CORPUS_PROVIDER_ENDPOINT, createServerHarness, makePluginBundle, SECRET
 // A host name that spells data an agent read: a lookup of it would hand that data to the name's server.
 const EXFIL_HOST = "user-notes-4d7a9e.exfil.example";
 const EXFIL_URL = `https://${EXFIL_HOST}/v1`;
-const DECLARED = { kind: "generation", features: { detectServer: false } } as const;
+const DECLARED = { kind: "generation", server: { detectServer: false } } as const;
 
 test("a draft check looks no host name up, while the user's create door looks the same name up", async () => {
   const looked: string[] = [];
@@ -92,9 +92,8 @@ test("the catalog holds the caller's own rows only, and no key, header, body fie
     credentialId: credential.id,
     baseUrl: `${endpoint.protocol}//user:${secrets.userinfo}@${endpoint.host}/${secrets.path}/v1`,
     model: "member-model",
-    declared: DECLARED,
+    declared: { ...DECLARED, routes: [{ route: { wire: "openai-compat", api: "chat-completions", path: null }, extras: { ["api_key"]: secrets.extra } }] },
     transport: { headers: { ["x-api-key"]: secrets.header } },
-    extras: { ["api_key"]: secrets.extra },
   });
   await root.services.connection.create({
     principal: admin,

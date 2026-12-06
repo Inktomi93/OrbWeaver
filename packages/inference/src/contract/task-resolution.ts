@@ -46,20 +46,21 @@ export interface ResolverContext {
   /** The daemon catalog one owner's key lists (D372); `undefined` for a row with no key, or one whose sign-in the
    *  agent-sdk wire refuses, which no spawn can list under. */
   readonly agentSdkCatalog: (tenant: AgentSdkCatalogTenant) => Mirror<AgentSdkModel[]> | undefined;
-  readonly warmOpenRouter: () => Promise<void>;
+  /** Joins the catalog read running now; the caller's abort stops its wait, and the last waiter's abort ends the read. */
+  readonly warmOpenRouter: (signal: AbortSignal) => Promise<void>;
   /** Fetch a row's model list. `modelProbes` also runs the connection's own model's per-model probes, which can load or wake it. */
   readonly warmEndpoint: (
     connection: UserConnection,
     provider: ProviderDef,
     secret: string | null,
-    options: { readonly modelProbes: boolean },
+    options: { readonly modelProbes: boolean; readonly signal: AbortSignal },
   ) => Promise<void>;
   /** Joins the warm running for this key; the caller's abort stops its wait, and the last waiter's abort ends the warm. */
   readonly warmAgentSdk: (identity: SpawnIdentity, signal: AbortSignal) => Promise<void>;
   /** The per-URL answer of a detecting row's server probe, stored under `endpointDetectKey` in `catalog/keys.ts`. */
   readonly detectedServer: (baseUrl: string) => Mirror<DetectedServer>;
   /** Warm the detect answer; `false` when the server could not be reached to ask. */
-  readonly warmDetect: (connection: UserConnection, provider: ProviderDef, secret: string | null) => Promise<boolean>;
+  readonly warmDetect: (connection: UserConnection, provider: ProviderDef, secret: string | null, signal: AbortSignal) => Promise<boolean>;
   /** Record that this row reads these mirrors and no others now, so a new answer in any of them tells the row's owner,
    *  whichever read brought it. */
   readonly readsFacts: (connection: Pick<UserConnection, "id" | "ownerId">, mirrors: readonly Pick<Mirror<unknown>, "key">[]) => void;

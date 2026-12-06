@@ -10,7 +10,7 @@
 // across all the pane's fact lists at both width ends.
 
 import { factRowId } from "@orb/client/lib";
-import { MODEL_INFO_APIS, OWN_SERVER_FEATURES } from "@orb/contracts/inference";
+import { declaredRouteOf, describeDeclaredRoute, MODEL_INFO_APIS, OWN_SERVER_FEATURES } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -19,6 +19,7 @@ import { createServerHarness } from "@orb/testkit/node/composed";
 import type { Locator, Page } from "@playwright/test";
 import {
   CONNECTION_EDITOR_TIER_TITLES,
+  CONNECTION_ROUTE_FIELD_NAME,
   DECLARED_FACTS_LABEL,
   ENDPOINT_QUIRKS_LABEL,
   FACT_CHOOSE_PLACEHOLDER,
@@ -38,6 +39,10 @@ import {
 } from "#client/lib/endpoint-feature-leaves.ts";
 import { MODEL_INFO_API_LABELS } from "#client/lib/provider-labels.ts";
 import type { ConnectionActionGroupsStory } from "./_connection-action-groups-stories.tsx";
+
+/** The route a vLLM connection resolves on, where the editor states a route fact. */
+const VLLM_CHAT_ROUTE = { wire: "openai-compat", api: "chat-completions", path: null } as const;
+const VLLM_RESPONSES_ROUTE = { wire: "openai-compat", api: "responses", path: null } as const;
 
 const STORY = "tests/client/features/credentials/components/_connection-action-groups-stories/ConnectionActionGroupsStory";
 const READS = [
@@ -126,16 +131,51 @@ test("the envelope and antislop rows are switches that write the declared quirk 
 
   await envelope.click();
   await expect(envelope).toBeChecked();
-  await expect.poll(async () => (await caller.connection.get({ connectionId: vllm.id })).declared?.features?.samplerEnvelope).toBe("vllm-xargs");
+  await expect
+    .poll(async () => declaredRouteOf((await caller.connection.get({ connectionId: vllm.id })).declared, VLLM_CHAT_ROUTE)?.features?.samplerEnvelope)
+    .toBe("vllm-xargs");
   await antislop.click();
   await expect(antislop).toBeChecked();
-  await expect.poll(async () => (await caller.connection.get({ connectionId: vllm.id })).declared?.features?.antislop).toBe(true);
+  await expect
+    .poll(async () => declaredRouteOf((await caller.connection.get({ connectionId: vllm.id })).declared, VLLM_CHAT_ROUTE)?.features?.antislop)
+    .toBe(true);
 
   // Off removes the declaration instead of writing a second value, and the other switch keeps its own.
   await envelope.click();
   await expect(envelope).not.toBeChecked();
-  await expect.poll(async () => (await caller.connection.get({ connectionId: vllm.id })).declared?.features?.samplerEnvelope).toBeUndefined();
-  expect((await caller.connection.get({ connectionId: vllm.id })).declared?.features?.antislop).toBe(true);
+  await expect
+    .poll(async () => declaredRouteOf((await caller.connection.get({ connectionId: vllm.id })).declared, VLLM_CHAT_ROUTE)?.features?.samplerEnvelope)
+    .toBeUndefined();
+  expect(declaredRouteOf((await caller.connection.get({ connectionId: vllm.id })).declared, VLLM_CHAT_ROUTE)?.features?.antislop).toBe(true);
+});
+
+test("a route fact is written to the route the editor names, and the other route keeps its own", async ({ mount, page }) => {
+  await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 17) });
+  const caller = await root.internalCallerFor(root.ownerId);
+  const { vllm } = await seed(caller);
+  await routeTrpc(page, {
+    ...serveCorpusProcedures(caller, READS),
+    ...serveCorpusProcedures(caller, ["connection.update", "connection.embedSpaceChangePreview"]),
+  });
+  await mount<typeof ConnectionActionGroupsStory>(STORY, { width: 390, appearance: appearanceSettingsSchema.parse({}) });
+  await openAdvanced(page, VLLM_LABEL);
+
+  const picker = page.getByRole("combobox", { name: CONNECTION_ROUTE_FIELD_NAME, exact: true }).first();
+  await expect(picker).toHaveText(describeDeclaredRoute(VLLM_CHAT_ROUTE));
+  await picker.click();
+  await page.getByRole("option", { name: describeDeclaredRoute(VLLM_RESPONSES_ROUTE), exact: true }).click();
+  const antislop = rowAt(page, ANTISLOP_ROW).getByRole("switch");
+  await antislop.click();
+  await expect(antislop).toBeChecked();
+  const stored = async (route: typeof VLLM_CHAT_ROUTE | typeof VLLM_RESPONSES_ROUTE): Promise<boolean | undefined> =>
+    declaredRouteOf((await caller.connection.get({ connectionId: vllm.id })).declared, route)?.features?.antislop;
+  await expect.poll(() => stored(VLLM_RESPONSES_ROUTE)).toBe(true);
+  expect(await stored(VLLM_CHAT_ROUTE)).toBeUndefined();
+
+  // Back on the chat route the switch reads that route's own statement, which the write left alone.
+  await picker.click();
+  await page.getByRole("option", { name: describeDeclaredRoute(VLLM_CHAT_ROUTE), exact: true }).click();
+  await expect(antislop).not.toBeChecked();
 });
 
 test("a custom server's chat route is offered the envelope, which a server with the same logits processors can use", async ({ mount, page }) => {
@@ -147,7 +187,7 @@ test("a custom server's chat route is offered the envelope, which a server with 
     baseUrl: "http://127.0.0.1:8080/v1",
     model: "own-model",
     label: CUSTOM_LABEL,
-    declared: { features: { detectServer: false } },
+    declared: { server: { detectServer: false } },
   });
   await routeTrpc(page, serveCorpusProcedures(caller, READS));
   await mount<typeof ConnectionActionGroupsStory>(STORY, { width: 390, appearance: appearanceSettingsSchema.parse({}) });
@@ -186,7 +226,12 @@ test("a vLLM row keeps the envelope when its tokenize endpoint is declared other
     baseUrl: "http://127.0.0.1:8000/v1",
     model: "own-model",
     label: VLLM_LABEL,
-    declared: { features: { tokenizeApi: "llama-cpp" } },
+    declared: {
+      routes: [
+        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { tokenizeApi: "llama-cpp" } },
+        { route: { wire: "openai-compat", api: null, path: null }, features: { tokenizeApi: "llama-cpp" } },
+      ],
+    },
   });
   await routeTrpc(page, serveCorpusProcedures(caller, READS));
   await mount<typeof ConnectionActionGroupsStory>(STORY, { width: 390, appearance: appearanceSettingsSchema.parse({}) });
@@ -204,7 +249,12 @@ test("a llama.cpp row is offered the envelope on its chat route whatever tokeniz
     baseUrl: "http://127.0.0.1:8080/v1",
     model: "own-model",
     label: LLAMA_CPP_LABEL,
-    declared: { features: { tokenizeApi: "vllm" } },
+    declared: {
+      routes: [
+        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { tokenizeApi: "vllm" } },
+        { route: { wire: "openai-compat", api: null, path: null }, features: { tokenizeApi: "vllm" } },
+      ],
+    },
   });
   await routeTrpc(page, serveCorpusProcedures(caller, READS));
   await mount<typeof ConnectionActionGroupsStory>(STORY, { width: 390, appearance: appearanceSettingsSchema.parse({}) });
@@ -246,7 +296,7 @@ test("a typed value that is no number is refused where it is typed and kept, and
   await expect(row.getByRole("alert")).toHaveCount(0);
   await expect(save).toBeEnabled();
   await save.click();
-  await expect.poll(async () => (await caller.connection.get({ connectionId: vllm.id })).declared?.features?.requestTimeoutMs).toBe(DEADLINE_MS);
+  await expect.poll(async () => (await caller.connection.get({ connectionId: vllm.id })).declared?.server?.requestTimeoutMs).toBe(DEADLINE_MS);
   // The server's own answer is that this connection has no vector space to rebuild, so nothing held the write.
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
 });
@@ -390,7 +440,7 @@ test("an unset choice's editor opens with nothing chosen, and Save waits for a c
   await expect(saveOf(row)).toBeEnabled();
   expect(routes.count("connection.update")).toBe(0);
   await saveOf(row).click();
-  await expect.poll(async () => (await caller.connection.get({ connectionId: vllm.id })).declared?.features?.modelInfoApi).toBe(first);
+  await expect.poll(async () => (await caller.connection.get({ connectionId: vllm.id })).declared?.server?.modelInfoApi).toBe(first);
 });
 
 test("the model info API row reads its server by name, and its editor offers every reader by name", async ({ mount, page }) => {

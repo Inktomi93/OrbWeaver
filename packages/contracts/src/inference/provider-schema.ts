@@ -24,19 +24,9 @@ import { WIRE_DEFS, WIRES } from "./wires.ts";
 /** WHICH TRANSPORT PACKAGE speaks the `openai-compat` wire — nothing else. A server's quirks are `features`.
  *  `openai` builds the route with `@ai-sdk/openai`'s own models, which type the fields the compatible package does
  *  not (the prompt-cache controls, a service tier, a logit bias); `openai-compatible` is the permissive body every
- *  other OpenAI-shaped server takes; `openrouter` is OpenRouter's own package. */
+ *  other OpenAI-shaped server takes; `openrouter` is the compatible package with OpenRouter's router frames and headers. */
 export const DIALECTS = ["openai", "openai-compatible", "openrouter"] as const;
 export type Dialect = (typeof DIALECTS)[number];
-/** The OpenRouter dialect: its own transport package, distinct from the `openrouter` provider id. */
-export const OPENROUTER_DIALECT = "openrouter" satisfies Dialect;
-
-/** Which dialects publish an account credit balance the diagnostics can read (OpenRouter's `/credits`). A total record,
- *  so a new dialect fails `tsc` until it says. */
-export const DIALECT_READS_CREDITS: Readonly<Record<Dialect, boolean>> = {
-  openai: false,
-  "openai-compatible": false,
-  openrouter: true,
-};
 
 /** How a row authenticates. `endpoint` = a base URL + an OPTIONAL bearer (vLLM `--api-key`, LM Studio, a
  *  proxied Ollama); `oauthToken` = a pasted `claude setup-token`; `none` = in-process. */
@@ -186,7 +176,7 @@ export const providerDefFlatInputSchema = z.strictObject({
   label: z.string().min(1),
   wire: z.enum(WIRES),
   dialect: z.enum(DIALECTS).optional(),
-  /** Shipped defaults for this provider's servers; a connection overrides any field in `declared.features`. An
+  /** Shipped defaults for this provider's servers; a connection overrides a field in `declared.server` or on a route entry. An
    *  authored flat block may state either level; the transform splits it. */
   features: endpointFeaturesSchema.optional(),
   auth: z.enum(PROVIDER_AUTHS),

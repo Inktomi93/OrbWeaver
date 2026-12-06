@@ -15,6 +15,7 @@
 
 import type { OpenAILanguageModelResponsesOptions } from "@ai-sdk/openai";
 import type { LanguageModelV4CallOptions, SharedV4ProviderOptions } from "@ai-sdk/provider";
+import type { RequestIds } from "@orb/contracts/chat";
 import type { ResolvedWarning, ResponseCache } from "@orb/contracts/inference";
 import { DEFAULT_ATTACHMENT_QUALITY } from "@orb/contracts/inference";
 import type { ChatResult, RateLimitSnapshot, ResolvedChatKnobs, ResolvedSampling, ResponsesChatRequest } from "#contract";
@@ -35,14 +36,15 @@ import { turnAbortSignal } from "../http/idle-timeout.ts";
 import { createLiveEvents } from "../http/live-events.ts";
 import { providerLogger } from "../http/provider-log.ts";
 import { rateLimitCanaryEvent, rateLimitFromHeaders } from "../http/rate-limit-headers.ts";
+import { requestIdsFromHeaders } from "../http/request-ids.ts";
 import type { ImplicitPromptCacheFields } from "../http/response-cache.ts";
-import { cachePolicyContextOf, implicitPromptCacheFields, responseCacheOf, responseReplaySupportedFor } from "../http/response-cache.ts";
+import { cachePolicyContextOf, implicitPromptCacheFields, responseCacheOf, responseReplaySupportedFor, speaksResponseReplay } from "../http/response-cache.ts";
 import { runWithPreCommitRetry } from "../http/retry.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
 import { emitTurnSpanEvents } from "../http/turn-span.ts";
 import { plannedOptions, standardSampling } from "../v4/options.ts";
 import { buildWirePlan, withImagePartOptions, withPartBreakpoints } from "../v4/prompt.ts";
-import { emitTurnReceipts, measuredCostOf, sdkWarnings, toChatResult } from "../v4/result.ts";
+import { emitTurnReceipts, reportedCostOf, sdkWarnings, toChatResult } from "../v4/result.ts";
 import { drainStream } from "../v4/stream.ts";
 import { effortWordOf } from "../wire/applied-effort.ts";
 import { explicitCachePlan, placeExplicitCacheMarkers } from "../wire/cache-control.ts";
@@ -50,6 +52,7 @@ import { CHAT_REQUEST_WITNESS, requestFieldWarnings } from "../wire/chat-request
 import { responsesModelFor } from "./model.ts";
 import type { RawTap } from "./raw-tap.ts";
 import { foldTap, responsesTap } from "./raw-tap.ts";
+import { ownServerRefusals, spelledServerRefusal } from "./server-refusals.ts";
 import { resolveWordBias } from "./tokens.ts";
 
 /** What the Responses option builder reads: the composed knobs, the samplers the planned options carry, the structured
@@ -152,12 +155,17 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
   const composed = planned.composed;
   const promptCache = implicitPromptCacheFields(policy.plan, generation, req.chatId);
   const { knobs, structured } = composed;
-  const warnings: ResolvedWarning[] = [...composed.warnings, ...requestFieldWarnings(req, CHAT_REQUEST_WITNESS["openai-compat"].responses)];
+  const warnings: ResolvedWarning[] = [
+    ...composed.warnings,
+    ...ownServerRefusals(connection),
+    ...requestFieldWarnings(req, CHAT_REQUEST_WITNESS["openai-compat"].responses),
+  ];
   const log = providerLogger(deps.log, connection.wire, connection.providerId);
   const startedAt = deps.now();
   let firstDeltaAt: number | undefined;
-  const attempt: { rateLimit: RateLimitSnapshot | null; tap: RawTap | undefined; responseCache: ResponseCache | undefined } = {
+  const attempt: { rateLimit: RateLimitSnapshot | null; requestIds: RequestIds | null; tap: RawTap | undefined; responseCache: ResponseCache | undefined } = {
     rateLimit: null,
+    requestIds: null,
     tap: undefined,
     responseCache: undefined,
   };
@@ -197,13 +205,17 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
       mode: structured.mode,
       secrets,
     });
-    return forbiddenAsRefusal({ error: err, classified, label, secrets, forbiddenIsNotCredentialVerdict });
+    return (
+      spelledServerRefusal({ connection, error: err, classified, label, carriesTools: req.tools !== undefined }) ??
+      forbiddenAsRefusal({ error: err, classified, label, secrets, forbiddenIsNotCredentialVerdict })
+    );
   };
 
   const sampling = await resolveWordBias({ sampling: knobs.sampling, connection, lexicon: deps.tokens, warnings, signal: req.signal });
+  const spelled = spellSampling(composed.sampling, { sampling, thinking: composed.reasoning.resolved.enabled }, warnings);
   const turnKnobs: ResponsesTurn = {
     knobs,
-    sampling: spellSampling(composed.sampling, { sampling, thinking: composed.reasoning.resolved.enabled }, warnings).options,
+    sampling: spelled.options,
     structured,
     reasoning: composed.reasoning.spelling,
     parallelOff: composed.tools.parallelOff,
@@ -220,6 +232,8 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
     foldSameRole: false,
     replyImages: knobs.replyImages,
     warnings,
+    // The knobs the SDK does not model, the server's own sampler envelope among them, as the plan spelled them.
+    extraBody: spelled.body,
     cachePolicy: policy.plan,
     ...(req.chatId !== undefined ? { chatId: req.chatId } : {}),
     ...(req.buddyStep !== undefined ? { buddyStep: req.buddyStep } : {}),
@@ -245,13 +259,15 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
     try {
       const { stream, response } = await model.doStream({ ...baseOptions, includeRawChunks: true, prompt, abortSignal: idle.signal });
       attempt.rateLimit = rateLimitFromHeaders(response?.headers, deps.now());
-      attempt.responseCache = connection.dialect === "openrouter" ? responseCacheOf(response?.headers, secrets) : undefined;
+      attempt.requestIds = requestIdsFromHeaders(response?.headers);
+      attempt.responseCache = speaksResponseReplay(connection) ? responseCacheOf(response?.headers, secrets) : undefined;
       live.onResponse();
       return await drainStream(stream, {
         label,
         // The SDK hands a chunk's `error` object as the part's payload; it carries `message` like a refusal body.
         errorWords: (payload) => refusalWords({ error: payload }, secrets),
         onRaw: tap.onRaw,
+        claimsText: tap.claimsText,
         onPart: idle.reset,
         onText: (text): void => {
           commit();
@@ -297,13 +313,14 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
   const folded = toChatResult(drain, {
     model: connection.model,
     providerId: connection.providerId,
+    wire: connection.wire,
     providerMetadataKey: PROVIDER_OPTIONS_KEY.openai,
     generation,
     maxOutputTokens: knobs.maxOutputTokens,
     startedAt,
     firstDeltaAt,
     now: finishedAt,
-    measuredCost: measuredCostOf(drain.providerMetadata, drain.usage?.raw),
+    measuredCost: reportedCostOf(drain.usage?.raw),
     responseCache: attempt.responseCache,
     pricing: connection.features.pricing,
     // The Responses envelope's own id (`resp_…`/vendor form) — opaque provenance on the row, same as `gen-…`.
@@ -311,6 +328,7 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
     // What the built options carried — what was asked, read off the body that went out, never recomputed.
     appliedEffort: effortWordOf(baseOptions.reasoning),
     rateLimit: attempt.rateLimit,
+    requestIds: attempt.requestIds,
     warnings,
   });
   const canary = rateLimitCanaryEvent(attempt.rateLimit, finishedAt);

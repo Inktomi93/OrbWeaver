@@ -102,6 +102,7 @@ export {
   plantLeglessReplyCost,
   plantPreEstimatedFlagRetiredSpend,
   plantPreEstimatedShareRollups,
+  plantPreRouteUsageLegs,
   plantReasonlessUnpricedLeg,
   plantReasonlessUnpricedVariant,
 } from "./factories/legacy-usage.ts";
@@ -137,6 +138,7 @@ export {
   imageProvider,
   readLibraryExport,
   restoreBundle,
+  restoreBundleRun,
   restoreBundleTally,
   SIGNED_IN_ROUTE,
   signedInBox,

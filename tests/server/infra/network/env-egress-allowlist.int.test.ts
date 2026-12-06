@@ -53,7 +53,7 @@ async function memberEndpoint(root: ServerTestHarness, baseUrl: string): Promise
       credentialId: null,
       baseUrl,
       model: "member-model",
-      declared: { kind: "generation", features: { detectServer: false }, generation: makeGenerationCapability() },
+      declared: { kind: "generation", server: { detectServer: false }, generation: makeGenerationCapability() },
     })
     .then(
       () => ADMITTED,

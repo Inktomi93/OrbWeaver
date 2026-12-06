@@ -7,16 +7,19 @@
 // `anthropicPrefill` is false on the CLI transport, `midConversationSystem` true ONLY there — so a model row
 // may repeat per (wire, api) arm. A connection's `declared` block carries NO `match` (it is that row's).
 // `match.model` is a regex SOURCE string; the package's shared row compiler (`capability/sources/rows.ts`, serving
-// the curated AND measured tiers) is the ONLY place it is compiled, beside `families.ts` — a prose fence only (no
-// gate on the tree spells it).
+// the curated AND measured tiers) is the ONLY place it is compiled — a prose fence only (no gate on the tree spells
+// it).
 
 // Strip mode: these schemas also read stored rows, which can carry keys this release does not declare; the wire parses a strict form (`strictTwin` or a `.strict()` view).
+import { boundedJsonObjectSchema, jsonObjectSchema } from "@orb/kit/json";
 import { z } from "zod";
 import { chatApiSchema } from "../apis.ts";
 import { evidenceTierSchema } from "../evidence.ts";
-import { declaredPathSchema, endpointFeaturesSchema, NATIVE_CHAT_APIS, SAMPLER_ENVELOPES } from "../features.ts";
+import { apiFeaturesSchema, declaredPathSchema, endpointFeaturesSchema, NATIVE_CHAT_APIS, SAMPLER_ENVELOPES, serverFeaturesSchema } from "../features.ts";
 import { modelKindSchema } from "../kinds.ts";
 import { PROVIDER_ORIGINS, providerIdSchema } from "../provider-id.ts";
+import type { DeclaredRouteKey } from "../route-key.ts";
+import { declaredRouteKeySchema, sameDeclaredRoute } from "../route-key.ts";
 import { WIRES } from "../wires.ts";
 import { embeddingCapabilitySchema } from "./embedding.ts";
 import { ROW_DERIVATIONS } from "./facts.ts";
@@ -119,13 +122,59 @@ const declaredGeneration = deepPartialGeneration.extend({
     .optional(),
 });
 
-/** A connection's `declared` block: an override with no `match` (it is that row's), no `evidence` (it IS the
- *  `declared` tier), no `catalog` (a row is not a catalog entry) and no `derive` (a user states the number itself). */
-export const declaredCapabilitySchema = capabilityOverrideSchema.omit({ match: true, evidence: true, catalog: true, derive: true }).extend({
-  generation: declaredGeneration.optional(),
-  embedding: embeddingCapabilitySchema.omit({ localTextEncoding: true }).partial().strict().optional(),
-  // A reranker's ONNX serving picks the files the shared in-process cache loads for every user of that model, so
-  // it is shipped curated data only; a connection that states it is refused, never silently dropped.
-  rerank: rerankCapabilitySchema.omit({ onnx: true }).partial().strict().optional(),
-});
+/** The model facts a connection states: the `declared` tier's patch for each kind. A user states the number itself, so
+ *  it carries no `derive`; a reranker's ONNX serving picks the files the shared in-process cache loads for every user of
+ *  that model, so it is shipped curated data only and a connection that states it is refused, never silently dropped. */
+const declaredCapabilityPatchSchema = z
+  .object({
+    generation: declaredGeneration.optional(),
+    embedding: embeddingCapabilitySchema.omit({ localTextEncoding: true }).partial().strict().optional(),
+    rerank: rerankCapabilitySchema.omit({ onnx: true }).partial().strict().optional(),
+  })
+  .strip();
+export type DeclaredCapabilityPatch = z.infer<typeof declaredCapabilityPatchSchema>;
+
+/** The request-body pair a connection applies to one route as the endpoint's final word, after its extras: fields set,
+ *  then top-level keys removed. */
+export const routeBodyTransportSchema = z
+  .object({
+    // Checked in full: the editor reads this field from pasted YAML or `key=value` text, where `.inf`, `.nan` and an
+    // overflowing number decode to values the request would carry as null.
+    includeBody: boundedJsonObjectSchema.optional(),
+    excludeBody: z.array(z.string()).optional(),
+  })
+  .strip();
+export type RouteBodyTransport = z.infer<typeof routeBodyTransportSchema>;
+
+/** What a connection states for ONE route of its row: how that endpoint spells a request (its api features, its price
+ *  among them), the model facts that hold on it alone, and the body it sends there. The fold reads an entry above the
+ *  row's route and above the connection-wide model facts, for the route its key names and no other. */
+export const declaredRouteSchema = z
+  .object({
+    route: declaredRouteKeySchema,
+    features: apiFeaturesSchema.optional(),
+    capability: declaredCapabilityPatchSchema.optional(),
+    /** The extra body fields this route sends. Open by definition; the belt denylist applies on write and read. */
+    extras: jsonObjectSchema.optional(),
+    transport: routeBodyTransportSchema.optional(),
+  })
+  .strip();
+export type DeclaredRoute = z.infer<typeof declaredRouteSchema>;
+
+/** A connection's `declared` block: the model's kind and facts on every route, the server-level features, and one entry
+ *  per route it states something for. No `match` (it is that row's), no `evidence` (it IS the `declared` tier) and no
+ *  `catalog` (a row is not a catalog entry). An entry's key is unique within the block; the write verb refuses a
+ *  second entry for one key, because the fold would read only the first. */
+export const declaredCapabilitySchema = declaredCapabilityPatchSchema
+  .extend({
+    kind: modelKindSchema.optional(),
+    server: serverFeaturesSchema.optional(),
+    routes: z.array(declaredRouteSchema).optional(),
+  })
+  .strip();
 export type DeclaredCapability = z.infer<typeof declaredCapabilitySchema>;
+
+/** The entry a declaration states for one route, or `undefined` when it states none. */
+export function declaredRouteOf(declared: DeclaredCapability | null | undefined, route: DeclaredRouteKey): DeclaredRoute | undefined {
+  return declared?.routes?.find((entry) => sameDeclaredRoute(entry.route, route));
+}

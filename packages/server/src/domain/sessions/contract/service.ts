@@ -92,7 +92,9 @@ export interface SessionsContext {
    *  `domain/sessions` may not import `domain/connection`, so the composition root hands the seed in and the
    *  two minting verbs call it once their `users` row has SETTLED. Deliberately REQUIRED, not optional — the
    *  defect it closes is a mint site that silently seeds nothing, and an optional field would let the next
-   *  composition root reintroduce exactly that without failing `tsc`.
+   *  composition root reintroduce exactly that without failing `tsc`. The one service that passes an op seeding
+   *  nothing is boot's pre-compose owner service (`entry/boot/boot-owner.ts`): the seed asks the runtime which tasks
+   *  a row serves, no runtime exists before compose, and the post-compose `seedBootAccounts` seeds that owner.
    *
    *  TOTAL by contract: it resolves whatever happens. A convenience seed may never fail a login — the
    *  composition root (`entry/boot/seed-local-light.ts`) owns the degrade and logs the warning the connection

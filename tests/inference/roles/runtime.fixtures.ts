@@ -1,8 +1,28 @@
 import { createHash } from "node:crypto";
-import type { Capability, DeclaredCapability, GenerationCapability, ProviderDef, ProviderDefFlatInput, Task } from "@orb/contracts/inference";
-import { BUILTIN_PROVIDERS, builtinImageBaseUrl, declaredCapabilitySchema, providerDefSchema, taskDef } from "@orb/contracts/inference";
+import type {
+  Capability,
+  ConnectionTransportDoc,
+  DeclaredCapability,
+  DeclaredRoute,
+  GenerationCapability,
+  ProviderDef,
+  ProviderDefFlatInput,
+  RouteBodyTransport,
+  Task,
+} from "@orb/contracts/inference";
+import {
+  BUILTIN_PROVIDERS,
+  builtinImageBaseUrl,
+  declaredCapabilitySchema,
+  declaredRouteKeysOf,
+  endpointFeaturesSchema,
+  providerDefSchema,
+  splitEndpointFeatures,
+  taskDef,
+} from "@orb/contracts/inference";
 import type { Resolved } from "@orb/inference";
 import type { UserId } from "@orb/kit/ids";
+import type { JsonObject } from "@orb/kit/json";
 import type { ScheduleOp } from "@orb/kit/time";
 import type { ControlledTimers } from "@orb/testkit/iso";
 import { createControlledTimers, createFrozenClock, makeCapability, makeGenerationCapability, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
@@ -19,8 +39,8 @@ export const RUNTIME_KEY = "synthetic-runtime-fixture-key";
 export const RUNTIME_TOKEN = "sk-ant-oat01-0123456789abcdef0123456789abcdef";
 export const RUNTIME_ENDPOINT = "http://127.0.0.1:8703/v1";
 
-/** A Messages-wire server pointed at OpenRouter, whose response replay covers `/messages`. The wire has no dialect to say
- *  so, so the row's base URL does. */
+/** A Messages-wire server pointed at OpenRouter, whose response replay covers `/messages`: the row states the replay, as
+ *  the built-in OpenRouter row does, and the direct Anthropic row on the same wire states none. */
 export const OPENROUTER_MESSAGES: ProviderDef = providerDefSchema.parse({
   id: "openrouter-messages",
   label: "OpenRouter Messages",
@@ -28,6 +48,7 @@ export const OPENROUTER_MESSAGES: ProviderDef = providerDefSchema.parse({
   baseUrl: "https://openrouter.ai/api",
   catalog: "url",
   metered: true,
+  features: { responseReplay: "openrouter-headers" },
   routes: [{ wire: "anthropic-messages", apis: ["anthropic-messages"] }],
 });
 
@@ -209,7 +230,7 @@ export async function runtimeConnection<T extends Task>(
   return { ...resolved, task };
 }
 
-export interface WireConnectionInput<T extends Task> extends Omit<ConnectionFields, "baseUrl" | "credentialId" | "declared"> {
+export interface WireConnectionInput<T extends Task> extends Omit<ConnectionFields, "baseUrl" | "credentialId" | "declared" | "transport"> {
   readonly task: T;
   readonly baseUrl?: string | null;
   readonly key?: string;
@@ -218,12 +239,43 @@ export interface WireConnectionInput<T extends Task> extends Omit<ConnectionFiel
   readonly capability?: Capability;
   /** Features as a row author writes them; the fixture mints them through the production parse. */
   readonly declaredFeatures?: ProviderDefFlatInput["features"];
+  /** Extra body fields the connection sends on every route of its row. */
+  readonly extras?: JsonObject;
+  /** The connection's headers and reply map, and a body pair it sends on every route of its row. */
+  readonly transport?: ConnectionTransportDoc & RouteBodyTransport;
   readonly declared?: DeclaredCapability;
+}
+
+/** One declared entry per key the row's resolve reads, each carrying the same statements: the case states them for the
+ *  connection, not for one route. */
+function everyRouteEntry(provider: ProviderDef, entry: Omit<DeclaredRoute, "route">): readonly DeclaredRoute[] {
+  if (Object.keys(entry).length === 0) {
+    return [];
+  }
+  return declaredRouteKeysOf(provider).map((route) => ({ route, ...entry }));
+}
+
+/** The stored declaration a wire case writes: the server's own features in `server`, and the route-scoped statements
+ *  on every route of the row. */
+function wireDeclared(
+  provider: ProviderDef,
+  kind: Capability["kind"],
+  input: Pick<WireConnectionInput<Task>, "capability" | "declaredFeatures" | "extras" | "transport">,
+): DeclaredCapability {
+  const { server, api } = splitEndpointFeatures(endpointFeaturesSchema.parse({ detectServer: false, ...input.declaredFeatures }));
+  const { includeBody, excludeBody } = input.transport ?? {};
+  const body = { ...(includeBody === undefined ? {} : { includeBody }), ...(excludeBody === undefined ? {} : { excludeBody }) };
+  const routes = everyRouteEntry(provider, {
+    ...(api === undefined ? {} : { features: api }),
+    ...(input.extras === undefined ? {} : { extras: input.extras }),
+    ...(Object.keys(body).length === 0 ? {} : { transport: body }),
+  });
+  return declaredCapabilitySchema.parse({ kind, ...input.capability, server, ...(routes.length === 0 ? {} : { routes }) });
 }
 
 /** The test's model declaration is stored data; production owns every fold and authority decision. */
 export function wireConnection<T extends Task>(root: ServerTestHarness, input: WireConnectionInput<T>): Promise<Resolved<T>> {
-  const { task, key, capability, declaredFeatures, declared, ...fields } = input;
+  const { task, key, capability: _capability, declaredFeatures: _declaredFeatures, declared, extras: _extras, transport, ...fields } = input;
   const provider = root.app.runtime.providers.registry.get(input.providerId, root.ownerId);
   if (provider === undefined) {
     throw new Error(`the wire fixture names no registered provider: ${input.providerId}`);
@@ -236,7 +288,15 @@ export function wireConnection<T extends Task>(root: ServerTestHarness, input: W
     allowBackground: input.allowBackground ?? true,
     ...(key === undefined && provider.auth !== "apiKey" && provider.auth !== "oauthToken" ? {} : { key: key ?? defaultKey }),
     // The row states the kind its task names, as a stated capability does, so its create reads no model list either.
-    declared: declared ?? declaredCapabilitySchema.parse({ kind: taskDef(task).kind, ...capability, features: { detectServer: false, ...declaredFeatures } }),
+    ...(transport?.headers === undefined && transport?.responseMap === undefined
+      ? {}
+      : {
+          transport: {
+            ...(transport.headers === undefined ? {} : { headers: transport.headers }),
+            ...(transport.responseMap === undefined ? {} : { responseMap: transport.responseMap }),
+          },
+        }),
+    declared: declared ?? wireDeclared(provider, taskDef(task).kind, input),
   });
 }
 

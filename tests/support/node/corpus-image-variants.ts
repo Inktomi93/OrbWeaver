@@ -152,7 +152,11 @@ export async function seedCorpusImageVariants(root: ServerTestHarness, wire: Cor
     declared: {
       kind: "generation",
       generation: { context: { window: 32_000 }, output: { modalities: ["image"] } },
-      features: { images: "images-api", detectServer: false },
+      server: { detectServer: false },
+      routes: [
+        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { images: "images-api" } },
+        { route: { wire: "openai-compat", api: null, path: null }, features: { images: "images-api" } },
+      ],
     },
   });
   const edit = await seedUserConnectionRows(root, {
@@ -161,7 +165,11 @@ export async function seedCorpusImageVariants(root: ServerTestHarness, wire: Cor
     declared: {
       kind: "generation",
       generation: { image: { edit: true }, context: { window: 32_000 }, output: { modalities: ["image"] } },
-      features: { images: "images-api", detectServer: false },
+      server: { detectServer: false },
+      routes: [
+        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { images: "images-api" } },
+        { route: { wire: "openai-compat", api: null, path: null }, features: { images: "images-api" } },
+      ],
     },
   });
   const text = await seedUserConnectionRows(root, {
@@ -170,7 +178,11 @@ export async function seedCorpusImageVariants(root: ServerTestHarness, wire: Cor
     declared: {
       kind: "generation",
       generation: { input: ["text", "image"], context: { window: 32_000 } },
-      features: { detectServer: false, pricing: { inputPerMTok: 1, outputPerMTok: 2 } },
+      server: { detectServer: false },
+      routes: [
+        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { pricing: { inputPerMTok: 1, outputPerMTok: 2 } } },
+        { route: { wire: "openai-compat", api: null, path: null }, features: { pricing: { inputPerMTok: 1, outputPerMTok: 2 } } },
+      ],
     },
   });
   const embed = await seedUserConnectionRows(root, {
@@ -179,7 +191,7 @@ export async function seedCorpusImageVariants(root: ServerTestHarness, wire: Cor
     declared: {
       kind: "embedding",
       embedding: { dims: CORPUS_EMBEDDING_VECTOR.length, maxInputTokens: 8192, input: ["text", "image"] },
-      features: { detectServer: false },
+      server: { detectServer: false },
     },
   });
   const member = await seedCorpusAccount(root);

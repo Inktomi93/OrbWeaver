@@ -5,6 +5,7 @@
 
 import type { UserId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
+import { parseJsonText } from "@orb/kit/json";
 import { z } from "zod";
 
 import { VERSIONED_LEAF_FALLBACKS, versionedParseFailureSchema } from "#versioned-config";
@@ -254,6 +255,45 @@ export const PORTABLE_EXPORT_REPORT_FILE = "export-report.json";
 export const portableExportReportSchema = z.strictObject({ notes: z.array(portableExportNoteSchema) });
 
 export type PortableExportReport = z.infer<typeof portableExportReportSchema>;
+
+/** The library zip's format file at the archive root, which every library export writes. It names the archive an
+ *  Orbweaver library backup and the format version that wrote it, so an upload door tells a backup by it rather than
+ *  by guessing from directory names a SillyTavern folder can share. No import reads it as data. */
+export const PORTABLE_BACKUP_FORMAT_FILE = "orbweaver-backup.json";
+
+/** The format version this build writes, and the newest one it restores. */
+export const PORTABLE_BACKUP_FORMAT_VERSION = 1;
+
+const BACKUP_FORMAT_NAME = "orbweaver-library";
+
+/** The body of {@link PORTABLE_BACKUP_FORMAT_FILE}. */
+export const portableBackupFormatSchema = z.strictObject({ format: z.literal(BACKUP_FORMAT_NAME), version: z.int().positive() });
+
+export type PortableBackupFormat = z.infer<typeof portableBackupFormatSchema>;
+
+/** The format file this build writes. */
+export const PORTABLE_BACKUP_FORMAT: PortableBackupFormat = { format: BACKUP_FORMAT_NAME, version: PORTABLE_BACKUP_FORMAT_VERSION };
+
+// Only the two keys every version keeps: a later version may add keys, and its number is read before any shape it owns.
+const backupFormatHeadSchema = z.object({ format: z.literal(BACKUP_FORMAT_NAME), version: z.int().positive() }).strip();
+
+/** What a backup's format file says about restoring it on this build. */
+export type BackupFormatVerdict = { readonly kind: "restorable" } | { readonly kind: "newer"; readonly version: number } | { readonly kind: "unreadable" };
+
+/** Judge the text of a {@link PORTABLE_BACKUP_FORMAT_FILE}. The version is compared before the body is held to a
+ *  shape, so a newer build's file is named newer whatever keys it adds; only a version this build writes is parsed
+ *  strictly. */
+export function backupFormatVerdict(text: string): BackupFormatVerdict {
+  const value = parseJsonText(text);
+  const head = backupFormatHeadSchema.safeParse(value);
+  if (!head.success) {
+    return { kind: "unreadable" };
+  }
+  if (head.data.version > PORTABLE_BACKUP_FORMAT_VERSION) {
+    return { kind: "newer", version: head.data.version };
+  }
+  return portableBackupFormatSchema.safeParse(value).success ? { kind: "restorable" } : { kind: "unreadable" };
+}
 
 // A server-side descriptor, composed from each domain's export + import verbs and its serde. The
 // delivery core iterates a list of these — the only seam between the entity-agnostic core and per-entity logic.

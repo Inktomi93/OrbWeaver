@@ -20,6 +20,8 @@ import type {
   Capability,
   CapabilityExplanation,
   CatalogReader,
+  DeclaredCapabilityPatch,
+  DeclaredRoute,
   EndpointFeatures,
   FactSource,
   FactsReach,
@@ -37,6 +39,8 @@ import {
   canFund,
   catalogReaderOf,
   connectionTasks,
+  declaredRouteKeyOf,
+  declaredRouteOf,
   effectivePromptCache,
   modelIdSchema,
   requirementMet,
@@ -69,7 +73,7 @@ import type { ModelTasksRead } from "../contract/api.ts";
 import type { AdvertisedStatement, Evidence, ServedWindow } from "../contract/capability.ts";
 import type { Mirror } from "../contract/catalog.ts";
 import { ProviderError } from "../contract/errors.ts";
-import type { OfferedRoute, OfferedRoutes, Resolved, UnpinnedRoutes } from "../contract/resolved.ts";
+import type { ConnectionTransport, OfferedRoute, OfferedRoutes, Resolved, UnpinnedRoutes } from "../contract/resolved.ts";
 import type { EndpointModel } from "../contract/runtime.ts";
 import type { ResolveArgs, ResolveOutcome, ResolverContext } from "../contract/task-resolution.ts";
 import { planTokenCount } from "../plan/tokens.ts";
@@ -317,10 +321,10 @@ async function warmFor(
     return;
   }
   if (reader === "openrouter") {
-    await ctx.warmOpenRouter();
+    await ctx.warmOpenRouter(signal);
     return;
   }
-  await ctx.warmEndpoint(connection, provider, credential.secret, { modelProbes: reach === "full" });
+  await ctx.warmEndpoint(connection, provider, credential.secret, { modelProbes: reach === "full", signal });
 }
 
 async function connectionFor(ctx: ResolverContext, args: ResolveArgs): Promise<UserConnection> {
@@ -405,7 +409,7 @@ async function warmBeforeFacts(
     return { behaved: provider, earlyCredential: null, reached: true };
   }
   const earlyCredential = await ctx.deps.resolveCredential({ credentialId: connection.credentialId, ownerId: connection.ownerId, providerId: provider.id });
-  const reached = detecting ? await ctx.warmDetect(connection, provider, earlyCredential.secret) : true;
+  const reached = detecting ? await ctx.warmDetect(connection, provider, earlyCredential.secret, signal) : true;
   const behaved = behaveAs(ctx, provider, connection);
   if (kindFromList) {
     await warmFor(ctx, { provider: behaved, connection, credential: earlyCredential }, reach, signal);
@@ -572,8 +576,8 @@ function alternativeRoutes(provider: ProviderDef, chosen: SelectedRoute, task: T
 /** `resolved` offering every route that carries its task, in row order: the chosen one as the resolved fields describe
  *  it, every other through `sliceOf`. One route is no choice, so it offers none. */
 function offering<C, R extends Resolved>(resolved: R, carrying: readonly C[], chosen: C, sliceOf: (candidate: C) => OfferedRoute): R {
-  const { wire, dialect, api, route, baseUrl, model, factsModel, features, capability, facts, requirement, promptCache } = resolved;
-  const own: OfferedRoute = { wire, dialect, api, route, baseUrl, model, factsModel, features, capability, facts, requirement, promptCache };
+  const { wire, dialect, api, route, baseUrl, model, factsModel, features, capability, facts, requirement, promptCache, extras, transport } = resolved;
+  const own: OfferedRoute = { wire, dialect, api, route, baseUrl, model, factsModel, features, capability, facts, requirement, promptCache, extras, transport };
   const [first, second, ...rest] = carrying.map((candidate) => (candidate === chosen ? own : sliceOf(candidate)));
   if (first === undefined || second === undefined) {
     return resolved;
@@ -608,6 +612,31 @@ function listedPricingOf(ctx: ResolverContext, behaved: ProviderDef, model: Mode
   return catalogReaderOf(behaved) === "openrouter" ? ctx.openRouterCatalog.get()?.find((candidate) => candidate.id === model)?.pricing : entry?.pricing;
 }
 
+/** What a connection states for the route a fold reads: every route's facts first, then the route's own entry. */
+function declaredPatchesOf(connection: UserConnection, entry: DeclaredRoute | undefined): readonly DeclaredCapabilityPatch[] {
+  const declared = connection.declared;
+  if (declared === null) {
+    return [];
+  }
+  return entry?.capability === undefined ? [declared] : [declared, entry.capability];
+}
+
+/** Whether the connection states the model's input or its window, on every route or on this one. */
+function declaredGenerationStates(declared: readonly DeclaredCapabilityPatch[]): { readonly input: boolean; readonly window: boolean } {
+  return {
+    input: declared.some((patch) => patch.generation?.input !== undefined),
+    window: declared.some((patch) => patch.generation?.context?.window !== undefined),
+  };
+}
+
+/** What a turn on one route sends beside the computed body: the route entry's extra fields, and the transforms, the
+ *  connection's own (which hold for every route of its server) with the entry's body pair. Each is `null` when nothing
+ *  states one, as the connection's column reads. */
+function routeBodyOf(connection: UserConnection, entry: DeclaredRoute | undefined): Pick<Resolved, "extras" | "transport"> {
+  const transport: ConnectionTransport | null = entry?.transport === undefined ? connection.transport : { ...connection.transport, ...entry.transport };
+  return { extras: entry?.extras ?? null, transport };
+}
+
 function connectionCapability(
   ctx: ResolverContext,
   {
@@ -626,21 +655,24 @@ function connectionCapability(
     /** The endpoint this fold reads: the selected route, or one of its alternatives. */
     readonly slot: SelectedRoute;
   },
-): Pick<Resolved, "wire" | "dialect" | "api" | "model" | "factsModel" | "features" | "capability" | "facts" | "baseUrl"> & {
+): Pick<Resolved, "wire" | "dialect" | "api" | "model" | "factsModel" | "features" | "capability" | "facts" | "baseUrl" | "extras" | "transport"> & {
   readonly route: RouteKey;
   readonly record: CapabilityRecord;
   readonly baseline: Capability | undefined;
   readonly warnings: readonly ResolvedWarning[];
+  /** The connection's entry for this route, which the fold read. */
+  readonly declaredRoute: DeclaredRoute | undefined;
 } {
-  const declared = connection.declared;
   const { route: selectedRoute, api } = slot;
+  const declaredRoute = declaredRouteOf(connection.declared, declaredRouteKeyOf(selectedRoute, api));
+  const declared = declaredPatchesOf(connection, declaredRoute);
   const wire = selectedRoute.wire;
   const dialect = selectedRoute.dialect ?? "openai-compatible";
   // The agent-sdk daemon runs a short alias (`opus`) as a versioned id, and the turn sends that id.
   const sdkRow = catalogReaderOf(provider) === "agent-sdk" ? agentSdkRowFor(connection.model, agentSdkRowsOf(ctx, provider, connection)) : undefined;
   const model = modelIdSchema.parse(sdkRow?.resolvedModel ?? connection.model);
   const factsModel = modelKeyOf(model, catalogAliasOf(ctx, behaved, model));
-  const features = behavedFeatures(provider, { route: selectedRoute, api }, behaved, connection);
+  const features = behavedFeatures(provider, { route: selectedRoute, api }, behaved, { connection, declaredRoute: declaredRoute?.features });
   const rowQuery = { model: factsModel, route: routeKeyOf({ provider: behaved.id, wire, api, path: selectedRoute.path, features }) };
   const advertisedArm = advertisedFor(ctx, { provider: behaved, connection, model, kind, features, route: rowQuery.route });
   const evidence: Evidence = {
@@ -695,11 +727,8 @@ function connectionCapability(
       return markRouteFacts(capability, route, facts.kind === "generation" ? facts.leaves : undefined);
     });
   };
-  const record = postured(
-    synthesized.record,
-    declared?.generation?.input !== undefined || advertisedInput,
-    declared?.generation?.context?.window !== undefined,
-  );
+  const stated = declaredGenerationStates(declared);
+  const record = postured(synthesized.record, stated.input || advertisedInput, stated.window);
   const baseline =
     baselineKind === undefined
       ? undefined
@@ -707,7 +736,7 @@ function connectionCapability(
           postured(
             synthesizeCapability(baselineKind, {
               ...evidence,
-              declared: undefined,
+              declared: [],
               advertised: advertisedFor(ctx, { provider: behaved, connection, model, kind: baselineKind, features, route: rowQuery.route }).statement,
             }).record,
             advertisedInput,
@@ -728,9 +757,11 @@ function connectionCapability(
     facts: explainOf(record),
     route: rowQuery.route,
     baseUrl: routeBaseUrl(provider.baseUrl ?? connection.baseUrl, selectedRoute.path),
+    ...routeBodyOf(connection, declaredRoute),
     record,
     baseline,
     warnings: synthesized.warnings,
+    declaredRoute,
   };
 }
 
@@ -835,18 +866,26 @@ async function resolveTaskFold<T extends Task>(
     features,
     route,
     baseUrl,
+    extras,
+    transport,
     record: foldedRecord,
     baseline: foldedBaseline,
     warnings: synthesisWarnings,
+    declaredRoute,
   } = chosen;
   // The served dtype is a stage of its own, restated into the record, so the explanation names the dtype a resolve hands
   // back and the stage that set it.
   const record = restate(foldedRecord, "served-dtype", {
-    capability: withLocalLightEmbedDtype(valuesOf(foldedRecord), provider, connection.declared?.embedding?.dtype, ctx.deps.localLight?.embedDtype),
+    capability: withLocalLightEmbedDtype(
+      valuesOf(foldedRecord),
+      provider,
+      declaredRoute?.capability?.embedding?.dtype ?? connection.declared?.embedding?.dtype,
+      ctx.deps.localLight?.embedDtype,
+    ),
   });
   const capability = valuesOf(record);
   const baseline = foldedBaseline === undefined ? undefined : withLocalLightEmbedDtype(foldedBaseline, provider, undefined, ctx.deps.localLight?.embedDtype);
-  const refused = ownServerFeaturesRefused(provider, connection);
+  const refused = ownServerFeaturesRefused(provider, declaredRoute?.features);
   const modelServer = modelServerUrl(ctx, behaved, connection);
   const resolved: Resolved<T> = {
     task: args.task,
@@ -865,8 +904,8 @@ async function resolveTaskFold<T extends Task>(
     credential,
     baseUrl,
     features,
-    extras: connection.extras,
-    transport: connection.transport,
+    extras,
+    transport,
     allowBackground: connection.allowBackground,
     promptCache: promptCacheOf(connection, capability),
     factsModel,
@@ -886,6 +925,8 @@ async function resolveTaskFold<T extends Task>(
     facts: candidate.facts,
     requirement: carries(candidate),
     promptCache: promptCacheOf(connection, candidate.capability),
+    extras: candidate.extras,
+    transport: candidate.transport,
   });
   const routed = offering(resolved, carrying, chosen, sliceOf);
   const offered = pinned ? unpinning(routed, others.filter((candidate) => candidate.api !== selected.api).map(sliceOf)) : routed;

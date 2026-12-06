@@ -3,7 +3,7 @@
 // composition order (a later row refines an earlier one). Adding a model is a row here + the table test.
 
 import type { CapabilityOverrideInput } from "@orb/contracts/inference";
-import { REASONING_DISPLAY_MODES } from "@orb/contracts/inference";
+import { OPENROUTER_PROVIDER_ID, REASONING_DISPLAY_MODES } from "@orb/contracts/inference";
 
 /** The Claude ids measured to take a `system` row inside `messages` (matrix §7, handling (b)): a tail row and a
  *  legal mid-array row both return 200 on the direct wire. Anchored so an unmeasured point release stays on the
@@ -61,6 +61,9 @@ const FLAT_PRICES: readonly FlatPrice[] = [
   { model: "haiku-4.5", inputPerMTok: 1, outputPerMTok: 5, cacheReadPerMTok: 0.1, cacheWritePerMTok: 1.25 },
 ];
 
+/** OpenRouter's name for Anthropic as an upstream, the one a Claude model's cache keeps its turn on. */
+export const OPENROUTER_ANTHROPIC_UPSTREAM = "Anthropic";
+
 const REQUEST_CACHE = {
   turns: { requestAutomaticPromptCache: true, providerImplicitPromptCache: false, cacheRetentionRefresh: true },
 } as const;
@@ -76,12 +79,12 @@ export const anthropicRows = [
     },
   },
   {
-    match: { model: "^(anthropic/)?claude[-/]", provider: "openrouter" },
-    generation: { turns: { promptCacheFormat: "cache-control", cacheUpstream: "Anthropic" } },
+    match: { model: "^(anthropic/)?claude[-/]", provider: OPENROUTER_PROVIDER_ID },
+    generation: { turns: { promptCacheFormat: "cache-control", cacheUpstream: OPENROUTER_ANTHROPIC_UPSTREAM, marksUnderCacheMinimum: true } },
     evidence: {
       tier: "curated",
       dated: "2026-10-05",
-      cite: "https://openrouter.ai/docs/guides/best-practices/prompt-caching#anthropic-claude: OpenRouter forwards a content-part `cache_control` to Anthropic and drops a message-level one; a cache written on one upstream is read only there, so the turn pins provider `Anthropic` (https://openrouter.ai/docs/features/provider-routing)",
+      cite: "https://openrouter.ai/docs/guides/best-practices/prompt-caching#anthropic-claude: OpenRouter forwards a content-part `cache_control` to Anthropic and drops a message-level one, and a block under the minimum is not cached rather than refused; a cache written on one upstream is read only there, so the turn pins provider `Anthropic` (https://openrouter.ai/docs/features/provider-routing)",
     },
   },
   {
@@ -94,7 +97,7 @@ export const anthropicRows = [
     },
   },
   {
-    match: { model: "^(anthropic/)?claude[-/]", provider: "openrouter", wire: "openai-compat" },
+    match: { model: "^(anthropic/)?claude[-/]", provider: OPENROUTER_PROVIDER_ID, wire: "openai-compat" },
     generation: REQUEST_CACHE,
     evidence: {
       tier: "curated",
@@ -699,7 +702,7 @@ export const anthropicRows = [
   {
     match: {
       model: SYSTEM_ROW_MODELS,
-      provider: "openrouter",
+      provider: OPENROUTER_PROVIDER_ID,
     },
     generation: {
       turns: {
@@ -735,7 +738,7 @@ export const anthropicRows = [
   {
     match: {
       model: TAIL_SYSTEM_MODELS,
-      provider: "openrouter",
+      provider: OPENROUTER_PROVIDER_ID,
     },
     generation: {
       turns: {
@@ -751,7 +754,7 @@ export const anthropicRows = [
   {
     match: {
       model: "^(anthropic/)?claude[-/]opus-5$",
-      provider: "openrouter",
+      provider: OPENROUTER_PROVIDER_ID,
     },
     generation: {
       turns: {
@@ -785,7 +788,7 @@ export const anthropicRows = [
   {
     match: {
       model: PREFILL_MODELS,
-      provider: "openrouter",
+      provider: OPENROUTER_PROVIDER_ID,
     },
     generation: {
       turns: {

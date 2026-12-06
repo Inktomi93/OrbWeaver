@@ -71,14 +71,6 @@ Our capture is better than a vendor echo and it exists. Three gaps separate "we 
 
 The eleven concepts that stay outside the package — turns as content, the history fit, tool execution, the connection lifecycle, memory, the buddy's shell, the token estimate, the preset axis, plugin authoring, the embedding identity hash — each with its home and the reason it is not inference's, are in `inference-model-facts-detail.md`. So are the three that stay close by for a dependency reason: `contracts`' capability readers and grammar engine, `kit`'s display matcher, and `contract/chat.ts`'s `ToolChoice`.
 
-## Picking this up cold
-
-- **State.** Stages 0 and 1 are closed. Stage 2 holds the matrix, the register and the old column. Stage 3's port is complete in structure — floor, shell, every wire, both folds, the real door — and its test body is a COPY of the old suites, kept as the parity net, not as this package's suite.
-- **Two vendor facts a live probe settled.** 4694 was misdiagnosed: LiteRouter reports **no usage on a streamed reply**, so `null` totals and `costProvenance: "unrecorded"` are correct and the live case asserts them. Its image list now carries `dreamshaper-xl`, not `sdxl-turbo`.
-- **Next.** The authored suite a copy cannot supply: the witness table per wire, then the record's two tests, the harness's new column, and the swap. There is no local-encoder counter today, so 4686 covers two mechanisms.
-- **The decisions that bind every later choice.** 10 (the record's shape and why a leaf is a key), 14 (cut over, never stage), 15 (built beside, and exactly what that does *not* isolate), 16 (a commit may be red, a push may not; the freeze on pushing stands), 18 (no frame may be swallowed).
-- **The one test for a placement question.** Would a different model change this line? If not, it is not inference's.
-
 ## Decisions
 
 Each names its reason, so a later author can overturn it knowingly.
@@ -233,7 +225,7 @@ Five stored shapes move or must not move, and the reasoning behind each — incl
 - **`provider_rows` stores `routes` as one JSON document** and drops `wire`, `dialect`, `apis`, `serves` and their checks (4651). Every stored row rehashes at boot, so the migration's stale definition hashes repair themselves.
 - **The flat spelling has one conversion**, `providerDefSchema` and the `splitEndpointFeatures` it runs, and install, activation, every stored-manifest read and the stored-row read all go through it. The migration holds no copy of the feature key sets: it copies a flat row's whole block onto the row and its route, each level's strip-mode parse keeps its own leaves, and the boot rehash rewrites the row canonical. An empty level is absent on both spellings, so the stored row hashes equal to its manifest's parse.
 - **`plugins.manifest` keeps the flat form it was stored in.** Activation re-parses the bundle bytes (`parseInstalledBundle`), and every read of the column parses through `storedPluginManifestSchema`, so no reader sees the flat form unconverted and no hash is taken from the stored manifest.
-- **`user_connections.declared` and `prompt_cache` keep their shapes**; new leaves are additive and no user row is rewritten for the record.
+- **`user_connections.declared` holds a server block and route entries.** Route facts live per route entry, keyed by `DeclaredRouteKey`. A numbered migration moves each connection's api features, `extras` column and request-body pair onto an entry for every route key of its row, and drops the `extras` column. `prompt_cache` keeps its shape; no row is rewritten for the record.
 - **`connection.model` is in `EMBED_SPACE_FIELDS`, and the model key may not change the string** that enters `connectionFingerprint`, `embedSpaceOf` or the space tag. The re-derive in flight is 4655's; nothing here may cause a second one.
 - **Catalog snapshots keep `aliasOf`**; the raw `canonical_slug` is not a column.
 

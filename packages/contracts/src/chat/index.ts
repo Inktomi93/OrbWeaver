@@ -212,6 +212,7 @@ export type {
   ReasoningPartMeta,
   ReattributeScope,
   ReportedContextFill,
+  RequestIds,
   StandaloneVariableDelta,
   TextSignature,
   ToolCallEditAction,
@@ -222,6 +223,7 @@ export type {
   VariableWriteResult,
   VariantMetadata,
   VariantProviderMetadata,
+  WireProviderMetadata,
 } from "./messages.ts";
 export {
   CHAT_MESSAGE_LIST_MAX_LIMIT,
@@ -242,7 +244,9 @@ export {
   modalitySplitOf,
   parseVariantMetadata,
   REATTRIBUTE_MESSAGES_MAX,
+  REQUEST_ID_HEADERS,
   reattributeScopeSchema,
+  requestIdsSchema,
   standaloneVariableDeltasSchema,
   TOOL_CALL_EDIT_ACTIONS,
   toolCallIdSchema,
@@ -255,7 +259,7 @@ export {
   VARIANT_METADATA_TOKEN_COUNT_KEY,
   variableDeltaSchema,
   variablePreconditionsSchema,
-  variantProviderMetadataSchema,
+  variantRunFactsOf,
   varOpSchema,
 } from "./messages.ts";
 export type {

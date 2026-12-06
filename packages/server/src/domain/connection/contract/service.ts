@@ -204,9 +204,9 @@ export interface ConnectionService {
   readonly agentCatalog: (params: AgentConnectionCatalogParams) => Promise<AgentConnectionCatalog>;
 }
 
-/** A provider definition's leading wire and its sign-in, the pair a key's runtime directory scope is read from. */
+/** A provider definition's routes and its sign-in, the pair a key's runtime directory scope is read from. */
 export interface ClaimedProviderSignIn {
-  readonly wire: Wire;
+  readonly routes: readonly { readonly wire: Wire }[];
   readonly auth: ProviderAuth;
 }
 

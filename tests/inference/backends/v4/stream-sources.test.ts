@@ -44,6 +44,7 @@ function resultContext(): ResultContext {
     model: testModelId("openrouter/test-model"),
     providerId: testProviderId("openrouter"),
     providerMetadataKey: "openrouter",
+    wire: "openai-compat",
     generation: makeGenerationCapability(),
     maxOutputTokens: 1024,
     startedAt: 0,
@@ -54,6 +55,7 @@ function resultContext(): ResultContext {
     generationId: null,
     appliedEffort: null,
     rateLimit: null,
+    requestIds: null,
     warnings: [],
   };
 }

@@ -89,7 +89,8 @@ async function bind(h: ChatRoot, generation: Declared, features: Record<string, 
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 }, ...generation },
-      features: { detectServer: false, ...features },
+      server: { detectServer: false },
+      routes: [{ route: { wire: "openai-compat", api: "chat-completions", path: null }, features }],
     },
   });
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });

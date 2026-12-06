@@ -78,7 +78,7 @@ export interface ActiveQuerySpace {
  *  for it; a model served elsewhere, or one whose load failed, is `ready`, so the search runs and meets its own error. */
 export interface SearchModelReadiness {
   /** The query encoder the search just resolved. */
-  readonly encoder: (connection: Pick<QueryEmbedConnection, "providerId" | "model">) => Promise<"ready" | "downloading">;
+  readonly encoder: (connection: Pick<QueryEmbedConnection, "wire" | "model" | "capability">) => Promise<"ready" | "downloading">;
   /** The owner's reranker. One that does not resolve is `ready`: the search degrades it to unreranked hits. */
   readonly reranker: (params: { readonly ownerId: UserId; readonly signal: AbortSignal }) => Promise<"ready" | "downloading">;
 }

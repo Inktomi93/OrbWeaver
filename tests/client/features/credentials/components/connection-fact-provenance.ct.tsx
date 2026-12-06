@@ -68,11 +68,11 @@ for (const layout of LAYOUTS) {
       await using root = await createServerHarness({ secretBoxKey: Buffer.alloc(32, 17), startJobs: false, providerFetch: offline });
       const caller = await root.internalCallerFor(root.ownerId);
       const proxy = { providerId: "custom-openai", credentialId: null, baseUrl: PROXY_URL, model: "proxy-model" } as const;
-      await caller.connection.create({ ...proxy, label: GUESSED_LABEL, declared: { kind: "generation", features: { detectServer: false } } });
+      await caller.connection.create({ ...proxy, label: GUESSED_LABEL, declared: { kind: "generation", server: { detectServer: false } } });
       await caller.connection.create({
         ...proxy,
         label: DECLARED_LABEL,
-        declared: { kind: "generation", features: { detectServer: false }, generation: { context: { window: DECLARED_WINDOW } } },
+        declared: { kind: "generation", server: { detectServer: false }, generation: { context: { window: DECLARED_WINDOW } } },
       });
       await caller.connection.create({
         providerId: "openai",
@@ -80,7 +80,7 @@ for (const layout of LAYOUTS) {
         baseUrl: null,
         model: DERIVED_MODEL,
         label: DERIVED_LABEL,
-        declared: { kind: "generation", features: { detectServer: false } },
+        declared: { kind: "generation", server: { detectServer: false } },
       });
       await routeTrpc(page, serveCorpusProcedures(caller, READS));
 

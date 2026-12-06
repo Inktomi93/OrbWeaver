@@ -3,14 +3,7 @@ import type { ReportedContextFill } from "@orb/contracts/chat";
 import type { PromptCacheTtl } from "@orb/contracts/inference";
 import type { HistoryRole } from "./chat.ts";
 import type { AgentSdkSessionId } from "./identity.ts";
-
-/** The openrouter routing-prefs slice this pin reads/writes. The full block is validated by the transport's
- *  own zod schema at the call site; this is the structural minimum the pin needs. */
-export interface OpenRouterRouting {
-  readonly order?: readonly string[] | undefined;
-  readonly allow_fallbacks?: boolean | undefined;
-  readonly [key: string]: unknown;
-}
+import type { PART_PROVENANCE_KEY } from "./wire-vocabulary.ts";
 
 /** One turn's explicit-cache plan. ONE directive for every marker the turn places — tools, system block,
  *  history — which is how the TTL ORDER rule holds (a longer-TTL breakpoint must precede any shorter one, so a
@@ -53,7 +46,7 @@ export type NormalizeImageBytes = (bytes: Uint8Array) => Promise<NormalizedImage
  *  seam. Compose binds `imageAdapter.transform(bytes, { format: 'png' })`. */
 export type ImageToPng = (bytes: Uint8Array) => Promise<Uint8Array>;
 
-/** The typed facts the agent-sdk runner accumulates for the `claude-sub` arm. An interface rather than a bag
+/** The typed facts the agent-sdk runner accumulates for the `agent-sdk` arm. An interface rather than a bag
  *  because this producer has no SDK object to parse — the frames were already read field by field. */
 export interface AgentSdkTurnFacts {
   readonly cacheCreation5mTokens: number | null;
@@ -67,6 +60,8 @@ export interface AgentSdkTurnFacts {
   readonly outputCapReached: boolean;
   /** The runtime's context-usage probe answer, or null when it answered nothing. */
   readonly contextFill: ReportedContextFill | null;
+  /** The result frame's usage as the runtime sent it, kept whole in the arm's `raw`; null before a result frame. */
+  readonly resultUsage: object | null;
 }
 
 export interface AnthropicCacheDirective {
@@ -96,4 +91,11 @@ export interface CacheWriteReceipt {
 /** A JSON value that is an object: the SDK's own option and metadata values narrowed for a key read. */
 export function isJsonObject(value: JSONValue | undefined): value is JSONObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** The members the router frames (`backends/openai-compat/router-frames.ts`) file under the router's metadata key: the
+ *  replayable details on a reasoning or tool-call part, the upstream vendor on the finish. */
+export interface RouterFramesBag {
+  readonly [PART_PROVENANCE_KEY.reasoningDetails]?: JSONValue[];
+  readonly provider?: string;
 }

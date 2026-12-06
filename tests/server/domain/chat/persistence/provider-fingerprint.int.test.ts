@@ -69,7 +69,7 @@ async function fingerprintRoom(
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,
-    declared: { kind: "generation", generation: { input: ["text"], context: { window: 32_000 } }, features: { detectServer: false } },
+    declared: { kind: "generation", generation: { input: ["text"], context: { window: 32_000 } }, server: { detectServer: false } },
   });
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });
   const turn = async (): Promise<TurnOutcome> => {

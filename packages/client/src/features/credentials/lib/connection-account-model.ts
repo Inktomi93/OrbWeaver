@@ -3,16 +3,15 @@
 // way the server's diagnostic dispatch does, so the pane never offers a check whose only answer is a refusal.
 
 import type { AgentSdkAuth, ProviderDef } from "@orb/contracts/inference";
-import { DIALECT_READS_CREDITS, isAgentSdkAuth, providerDialect, providerWire, WIRE_DEFS } from "@orb/contracts/inference";
+import { isAgentSdkAuth, providerWire, serverFeaturesOf, WIRE_DEFS } from "@orb/contracts/inference";
 import type { AccountCredits, VerifyAuthResult } from "@orb/contracts/providers";
 import { FIRST_PARTY_API_PROVIDER, isExpectedKeySource } from "@orb/contracts/providers";
 import { formatUsd } from "@orb/kit/strings";
 
-/** The balance is OpenRouter's `/credits` read; every other row refuses it (`requireOpenRouter` in the
- *  openai-compat diagnostics). */
+/** The balance is the row's stated credit read (`features.creditsPath`); a row that states none refuses it in the
+ *  openai-compat diagnostics. */
 export function servesAccountCredits(provider: ProviderDef): boolean {
-  const dialect = providerDialect(provider);
-  return dialect !== undefined && DIALECT_READS_CREDITS[dialect];
+  return serverFeaturesOf(provider).creditsPath !== undefined;
 }
 
 /** The sign-in a row's check confirms, or null for a row with none: the check is a one-word turn only the agent-sdk

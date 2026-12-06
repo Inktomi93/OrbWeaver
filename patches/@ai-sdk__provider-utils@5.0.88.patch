@@ -1,0 +1,22 @@
+diff --git a/dist/index.d.ts b/dist/index.d.ts
+index 4b418d0b3f0d45979106558ae1bd56f60ff9f01e..1037d66d54aba158f04ef6ee1bf28100e4e6a884 100644
+--- a/dist/index.d.ts
++++ b/dist/index.d.ts
+@@ -1822,7 +1822,7 @@ type ExecutableTool<TOOL extends Tool = Tool> = TOOL & {
+ export declare function isExecutableTool<TOOL extends Tool>(tool: TOOL | undefined): tool is ExecutableTool<TOOL>;
+ //#endregion
+ //#region src/types/never-optional.d.ts
+-type NeverOptional<N, T> = 0 extends 1 & N ? Partial<T> : [N] extends [never] ? Partial<Record<keyof T, undefined>> : T;
++type NeverOptional<N, T> = 0 extends 1 & N ? Partial<T> | Partial<Record<keyof T, undefined>> : [N] extends [never] ? Partial<Record<keyof T, undefined>> : T;
+ //#endregion
+ //#region src/types/tool-approval-request.d.ts
+ /**
+@@ -2585,7 +2585,7 @@ type Tool<INPUT extends JSONValue | unknown | never = any, OUTPUT extends JSONVa
+  */
+ declare function tool$1<INPUT, OUTPUT, CONTEXT extends Context>(tool: Tool<INPUT, OUTPUT, CONTEXT> & {
+   execute: ToolExecuteFunction<INPUT, OUTPUT, CONTEXT>;
+-}): ExecutableTool<Tool<INPUT, OUTPUT, CONTEXT>>;
++}): typeof tool;
+ declare function tool$1<INPUT, OUTPUT, CONTEXT extends Context>(tool: Tool<INPUT, OUTPUT, CONTEXT>): Tool<INPUT, OUTPUT, CONTEXT>;
+ declare function tool$1<INPUT, CONTEXT extends Context>(tool: Tool<INPUT, never, CONTEXT>): Tool<INPUT, never, CONTEXT>;
+ declare function tool$1<OUTPUT, CONTEXT extends Context>(tool: Tool<never, OUTPUT, CONTEXT>): Tool<never, OUTPUT, CONTEXT>;

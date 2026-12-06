@@ -7,10 +7,15 @@
 // • a keyed lookup by a wire or an api, and a `Record` or mapped type over either: a per-api table is the shape the
 //   two-servers-on-one-api case exists to rule out;
 // • a read of the protocol defaults or the wire tables, which are the fold's lowest layer and reach a planner only
-//   through the folded features;
-// • the model-family sniff `detectModelFamily`.
+//   through the folded features.
 // Scope `resolver` (`packages/inference/src/resolve/`) picks routes by api, so an api comparison stays legal there, and a
 // keyed read or a registry lookup by wire is the wire's own fact.
+// Scope `backend` (`packages/inference/src/backends/`) is one wire per folder and picks each api's runner, so a wire or
+// an api comparison stays legal there; a dialect, provider id or model name never decides a body, a threshold, a
+// metadata reader or an error class, whether by a comparison, a membership test, a string probe or a keyed read. The one
+// keyed dialect read is {@link TRANSPORT_TABLE}: the dialect names the SDK package a call is built with, and that table
+// holds each package's factories and the facts that differ by package (its options key, its body shape, where it
+// reads the fingerprint). Any other dialect fact is a route feature.
 
 import type { RuleVisitor } from "@eslint/core";
 import type { TSESTree } from "@typescript-eslint/utils";
@@ -21,10 +26,9 @@ import { staticMemberName } from "./static-values.ts";
 import type { OrbRule, OrbRuleContext } from "./syntax.ts";
 
 const MESSAGE =
-  "Read a route feature or a capability fact instead: a planner or the resolver never branches on the route's wire, api, dialect, provider id or model name (docs/plans/model-facts/design.md).";
+  "Read a route feature or a capability fact instead: a planner, the resolver or a backend never branches on the route's wire, api, dialect, provider id or model name (docs/plans/model-facts/design.md).";
 const TABLE_MESSAGE =
   "A planner reads the folded route features, never a table keyed by wire or api: the protocol default is the fold's lowest layer (docs/plans/model-facts/design.md).";
-const SNIFF_MESSAGE = "A model family is a curated capability fact, never a sniff of the model name (docs/plans/model-facts/design.md).";
 
 /** The identity axes, each at the one file that declares its type. `literal` axes are open strings, branched on only
  *  against a literal or a constant; the others are closed unions, refused against anything. */
@@ -37,13 +41,14 @@ const AXES = [
 ] as const;
 type Axis = (typeof AXES)[number]["axis"];
 
-const SCOPES = ["planner", "resolver"] as const;
+const SCOPES = ["planner", "resolver", "backend"] as const;
 type Scope = (typeof SCOPES)[number];
 
 /** The axes each scope refuses a comparison on. */
 const SCOPE_AXES: { readonly [S in Scope]: ReadonlySet<Axis> } = {
   planner: new Set<Axis>(["wire", "api", "dialect", "provider", "model"]),
   resolver: new Set<Axis>(["wire", "dialect", "provider", "model"]),
+  backend: new Set<Axis>(["dialect", "provider", "model"]),
 };
 
 /** The axes a keyed lookup, a `Record` or a mapped type may not be keyed by in the planner scope. */
@@ -56,10 +61,13 @@ const PROTOCOL_TABLES: ReadonlySet<string> = new Set([
   "WIRE_ADDS_THINKING_BUDGET",
   "WIRE_REQUIRES_OUTPUT_CAP",
 ]);
-const SNIFFS: ReadonlySet<string> = new Set(["detectModelFamily"]);
 
 const EQUALITY = new Set(["===", "!==", "==", "!="]);
 const MEMBERSHIP_READS = new Set(["includes", "indexOf", "lastIndexOf", "has"]);
+/** The string methods that branch an open id on its spelling (`providerId.startsWith("plugin:")`). */
+const STRING_PROBES = new Set(["startsWith", "endsWith", "includes", "match", "search"]);
+/** The backend scope's one sanctioned keyed dialect read: the SDK transport table, at its one declaring file. */
+const TRANSPORT_TABLE = { name: "TRANSPORTS", file: "/packages/inference/src/backends/openai-compat/model.ts" } as const;
 
 interface AxisType {
   readonly axis: Axis;
@@ -104,6 +112,7 @@ export const routeIdentityRule: OrbRule = {
     const scope = scopeOf(context.options);
     const refused = SCOPE_AXES[scope];
     const planner = scope === "planner";
+    const backend = scope === "backend";
     const { program, checker, esTreeNodeToTSNodeMap: toTs } = requireTypeServices(context);
     const types = axisTypes(program, checker);
     const target = (symbol: ts.Symbol): ts.Symbol =>
@@ -198,6 +207,14 @@ export const routeIdentityRule: OrbRule = {
       }
       return rightAxis !== undefined && (!rightAxis.literal || isConstant(left));
     };
+    const isTransportTable = (node: TSESTree.Node): boolean => {
+      const symbol = node.type === AST_NODE_TYPES.Identifier ? checker.getSymbolAtLocation(toTs.get(node)) : undefined;
+      const table = symbol === undefined ? undefined : target(symbol);
+      const declared = table?.valueDeclaration;
+      return (
+        table?.name === TRANSPORT_TABLE.name && declared !== undefined && declared.getSourceFile().fileName.replaceAll("\\", "/").endsWith(TRANSPORT_TABLE.file)
+      );
+    };
     const nullish = (node: TSESTree.Node): boolean => isNullish(checker.getTypeAtLocation(toTs.get(node)));
     const report = (node: TSESTree.Node, message = MESSAGE): void => context.report({ node, message });
     const tableKeyed = (node: TSESTree.TypeNode): boolean => {
@@ -220,17 +237,39 @@ export const routeIdentityRule: OrbRule = {
       CallExpression: (node: TSESTree.CallExpression): void => {
         const [probe] = node.arguments;
         const name = staticMemberName(node.callee);
-        if (planner && probe !== undefined && probe.type !== AST_NODE_TYPES.SpreadElement && typeof name === "string" && MEMBERSHIP_READS.has(name)) {
-          const found = refusedAxis(probe);
-          if (found !== undefined && !found.literal) {
-            report(node);
-          }
+        if (typeof name !== "string") {
+          return;
         }
-        if (planner && node.callee.type === AST_NODE_TYPES.Identifier && SNIFFS.has(node.callee.name)) {
-          report(node, SNIFF_MESSAGE);
+        if (
+          (planner || backend) &&
+          probe !== undefined &&
+          probe.type !== AST_NODE_TYPES.SpreadElement &&
+          MEMBERSHIP_READS.has(name) &&
+          refusedAxis(probe)?.literal === false
+        ) {
+          report(node);
+          return;
+        }
+        // An open id probed by its spelling is a branch on that id, whatever the probe argument is.
+        if (node.callee.type === AST_NODE_TYPES.MemberExpression && STRING_PROBES.has(name) && refusedAxis(node.callee.object)?.literal === true) {
+          report(node);
         }
       },
     };
+    if (backend) {
+      return {
+        ...visitor,
+        // A vendor bag read under one fixed key (`metadata[PROVIDER_OPTIONS_KEY.anthropic]`, a single literal type) names no
+        // route; only a key the route supplies branches on it.
+        MemberExpression: (node: TSESTree.MemberExpression): void => {
+          const found = node.computed ? refusedAxis(node.property) : undefined;
+          const fixedKey = checker.getTypeAtLocation(toTs.get(node.property)).isStringLiteral() || (found?.literal === true && isConstant(node.property));
+          if (found !== undefined && !fixedKey && !isTransportTable(node.object)) {
+            report(node);
+          }
+        },
+      };
+    }
     if (!planner) {
       return visitor;
     }

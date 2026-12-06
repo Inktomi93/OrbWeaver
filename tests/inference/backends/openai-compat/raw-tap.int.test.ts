@@ -176,6 +176,14 @@ test.for(CHAT_DIALECTS)("%s: a chat-completions delta.refusal reaches the turn a
   expect(witnessesOf(turn.events), "a refusal is mapped, never witnessed").toEqual([]);
 });
 
+test.for(CHAT_DIALECTS)("%s: a chunk carrying prose and a refusal keeps the prose as the reply and the refusal off it", async (providerId) => {
+  // The SDK streams a chunk's content and then its refusal as two text deltas; only the refusal's delta is claimed.
+  const sse = chatCompletionsSse([{ content: "Partly: ", refusal: "I can't " }, { refusal: "help with that." }]);
+  const turn = resolved(await scriptedTurn({ api: "chat-completions", providerId }, sse), "prose and refusal");
+  expect(turn.reply).toBe("Partly: ");
+  expect(refusalsOf(turn.events)).toMatchObject([{ kind: "refusal", explanation: REFUSAL_WORDS }]);
+});
+
 // A `responseMap` belongs to an endpoint row, which speaks the openai-compatible dialect; the OpenRouter SDK's usage schema
 // would refuse the map's rebuilt usage for its own reason.
 test("a delta.refusal survives a row's responseMap, which rebuilds every delta before the tap reads it", async () => {

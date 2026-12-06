@@ -46,7 +46,7 @@ import type { IsMemoryEnabledOp } from "@orb/contracts/chat";
 import type { ExtractorVersions } from "@orb/contracts/extraction";
 import type { AuthModeSource, GlobalAction, Principal } from "@orb/contracts/identity";
 import type { BindingActor } from "@orb/contracts/inference";
-import { BUDDY_TASK, providerWire } from "@orb/contracts/inference";
+import { BUDDY_TASK } from "@orb/contracts/inference";
 import type { PortabilityRegistry } from "@orb/contracts/portability";
 import type { ImportCardScripts } from "@orb/contracts/regex";
 import { CATALOG_SETTINGS_PREFIX, mintBackgroundEntryId } from "@orb/contracts/settings";
@@ -711,7 +711,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     emitUserEvent: publishUserEvent,
     runtimeScopeOf: async (providerId, ownerId, credentialId) => {
       const row = runtimeRef().providers.registry.get(providerId, ownerId);
-      const signIn = row === undefined ? await ports.claimedProviderSignIn(providerId, ownerId) : { wire: providerWire(row), auth: row.auth };
+      const signIn = row ?? (await ports.claimedProviderSignIn(providerId, ownerId));
       return signIn === undefined ? undefined : claudeRuntimeScopeOf(signIn, credentialId);
     },
     releaseRuntimeScope: (ownerId, scope) => userRuntimeDirs.remove(ownerId, scope),

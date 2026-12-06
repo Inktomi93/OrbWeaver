@@ -3,8 +3,8 @@
 // block's schema has, so a leaf added to the schema without a row fails `tsc` here; a row names its leaf with a key
 // chain into its root, so a mark key, a renamed leaf or a typo fails `tsc` in the catalogue that names it.
 
-import type { DeclaredKeys, FactLeaf } from "@orb/client/lib";
-import type { DeclaredCapability, EndpointFeatures, LeafKeys } from "@orb/contracts/inference";
+import type { DeclaredKeys, FactLeaf, RouteDeclared } from "@orb/client/lib";
+import type { EndpointFeatures, LeafKeys } from "@orb/contracts/inference";
 import { expectTypeOf, test } from "vitest";
 import type { CAPABILITY_ROWS, CapabilityRowTable, GENERATION_ROWS } from "#client/features/credentials/lib/connection-capability-fact-model.ts";
 
@@ -23,12 +23,12 @@ test("every block's row table has a row list for exactly its leaves", () => {
 });
 
 test("a capability row names its leaf with a key chain the declared block has", () => {
-  const window: FactLeaf<DeclaredCapability> = { keys: ["generation", "context", "window"], name: "context window", edit: NUMBER_EDIT };
+  const window: FactLeaf<RouteDeclared> = { keys: ["generation", "context", "window"], name: "context window", edit: NUMBER_EDIT };
   expectTypeOf(window.keys).toExtend<DeclaredKeys>();
   // @ts-expect-error a retired mark is no leaf of the declared block
-  const mark: FactLeaf<DeclaredCapability> = { keys: ["generation", "context", "windowEstimated"], name: "guessed", edit: NUMBER_EDIT };
+  const mark: FactLeaf<RouteDeclared> = { keys: ["generation", "context", "windowEstimated"], name: "guessed", edit: NUMBER_EDIT };
   // @ts-expect-error a dotted string is not a key chain
-  const dotted: FactLeaf<DeclaredCapability> = { keys: "generation.context.window", name: "context window", edit: NUMBER_EDIT };
+  const dotted: FactLeaf<RouteDeclared> = { keys: "generation.context.window", name: "context window", edit: NUMBER_EDIT };
   expectTypeOf([mark, dotted]).toBeArray();
 });
 

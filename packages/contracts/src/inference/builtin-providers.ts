@@ -3,7 +3,7 @@
 // Most rows are `wire: openai-compat` + a `features` block and need ZERO code; adding a provider is a row
 // here + the table test, never a `Record` entry.
 
-import { VLLM_PROVIDER_ID } from "./provider-id.ts";
+import { OPENROUTER_PROVIDER_ID, VLLM_PROVIDER_ID } from "./provider-id.ts";
 import type { ProviderDefInput } from "./provider-schema.ts";
 
 export const BUILTIN_PROVIDER_ROWS = [
@@ -20,7 +20,7 @@ export const BUILTIN_PROVIDER_ROWS = [
     docsUrl: "https://ai.google.dev/gemini-api/docs",
   },
   {
-    id: "openrouter",
+    id: OPENROUTER_PROVIDER_ID,
     label: "OpenRouter",
     wire: "openai-compat",
     dialect: "openrouter",
@@ -28,10 +28,11 @@ export const BUILTIN_PROVIDER_ROWS = [
     baseUrl: "https://openrouter.ai/api/v1",
     apis: ["chat-completions"],
     // The whole wire set. `rerank` rides the wire's plain-POST arm: OpenRouter answers `POST /rerank` with
-    // the same `{ results: [{ index, relevance_score }] }` shape vLLM does (raw SDK 1.1.8 `rerankRerank`,
-    // `pathToFunc("/rerank")`), so the row names the path like the vllm row does.
+    // the same `{ results: [{ index, relevance_score }] }` shape vLLM does, but takes its own request body
+    // (https://openrouter.ai/docs/api-reference/rerank: a string query, documents as strings or `{ text, image }`).
     features: {
       rerankPath: "/rerank",
+      rerankRequest: "text-query-image-documents",
       // The facts read OpenRouter's own shared catalog (https://openrouter.ai/docs/api-reference/list-available-models).
       catalogReader: "openrouter",
       // The adapter drops strict tool flags; response-format strictness is independent.
@@ -39,18 +40,21 @@ export const BUILTIN_PROVIDER_ROWS = [
       strictJson: "never",
       // https://openrouter.ai/docs/guides/features/response-caching: replay is asked and reported in headers.
       responseReplay: "openrouter-headers",
-      // https://openrouter.ai/docs/api-reference/get-credits
+      // https://openrouter.ai/docs/api-reference/get-credits. Any key reads it, so it is the key check too.
       creditsPath: "/api/v1/credits",
+      keyCheckPath: "/api/v1/credits",
+      // https://openrouter.ai/docs/api-reference/errors: 403 is a guardrail, budget, moderation or permission block, and
+      // 401 is the bad key.
+      forbiddenIsNotCredentialVerdict: true,
       // https://openrouter.ai/docs/api-reference/overview: `debug.echo_upstream_body` returns the upstream request.
       upstreamEcho: "openrouter-debug",
       // https://openrouter.ai/docs/features/provider-routing: the body's `provider` object.
       upstreamRouting: "openrouter-provider",
       // https://openrouter.ai/docs/use-cases/reasoning-tokens: the nested `reasoning` block.
       reasoningChannel: "openrouter-block",
-      // The OpenRouter package spells `top_k` from the call option and the rest ride the body.
-      samplerCarriage: "options-with-top-k-and-body",
-      // The OpenRouter package builds its own body and merges no connection extras.
-      mergesExtras: false,
+      // The route runs on the compatible package, whose body hook carries every sampler and the user's whole body (D311).
+      samplerCarriage: "body",
+      mergesExtras: true,
       // https://openrouter.ai/docs/features/message-transforms: the `middle-out` transform.
       contextCompression: true,
       // https://openrouter.ai/docs/guides/overview/multimodal/image-generation: images come from a chat completion.
@@ -305,8 +309,13 @@ export const BUILTIN_PROVIDER_ROWS = [
         wakePath: "/wake_up",
       },
       rerankPath: "/rerank",
+      imageEmbedApi: "vllm-messages",
+      // vLLM renders the chat template server-side and hands its exception back.
+      errorSpellings: ["chat-template-roles"],
     },
-    // Both chat protocols: the server answers `/v1/responses` beside `/v1/chat/completions` for the same model.
+    // Every chat protocol the server speaks for one model: `/v1/chat/completions`, `/v1/responses` and `/v1/messages`
+    // (vllm `entrypoints/openai/chat_completion/api_router.py` and `entrypoints/openai/responses/api_router.py` at
+    // 19d5513c311412275c2e054e2ed4221a8f93c1a1).
     routes: [
       {
         wire: "openai-compat",
@@ -348,6 +357,16 @@ export const BUILTIN_PROVIDER_ROWS = [
           responsesReasoningStream: "text",
         },
       },
+      {
+        // `POST /v1/messages` (vllm `entrypoints/anthropic/api_router.py` at 19d5513c311412275c2e054e2ed4221a8f93c1a1). Its
+        // request reads `output_config.format`, `thinking`, `tool_choice` and `top_k` (`entrypoints/anthropic/protocol.py`),
+        // so the protocol's own defaults hold, but one: `entrypoints/anthropic/serving.py` builds its chat request with no
+        // `continue_final_message`, so a trailing assistant row is answered, not continued.
+        wire: "anthropic-messages",
+        apis: ["anthropic-messages"],
+        serves: ["chat", "summarize", "structured", "buddy"],
+        features: { prefill: "uncarried" },
+      },
     ],
     catalog: "url",
     metered: false,
@@ -356,20 +375,47 @@ export const BUILTIN_PROVIDER_ROWS = [
   {
     id: "lm-studio",
     label: "LM Studio",
-    wire: "openai-compat",
-    dialect: "openai-compatible",
     auth: "endpoint",
-    apis: ["chat-completions"],
     features: {
       // A connection's LM Studio row is often the server behind llama-swap, whose list leaves the window out: the
       // proxy's `/v1/models` is OpenAI-shaped. Probing names the proxy, and the resolver reads the model's own
       // `/api/v0/models` at its upstream for the window and kind it states.
       detectServer: true,
       modelInfoApi: "lm-studio",
-      prefill: "none",
-      samplerKeys: { repetitionPenalty: "repeat_penalty" },
-      structuredMode: "hosted-common",
+      errorSpellings: ["chat-template-roles"],
     },
+    // LM Studio is closed source, so its API changelog is the source: `POST /v1/responses` since 0.3.29 and
+    // `POST /v1/messages` since 0.4.1 (https://lmstudio.ai/docs/developer/api-changelog).
+    routes: [
+      {
+        wire: "openai-compat",
+        dialect: "openai-compatible",
+        apis: ["chat-completions"],
+        features: {
+          prefill: "none",
+          samplerKeys: { repetitionPenalty: "repeat_penalty" },
+          structuredMode: "hosted-common",
+        },
+      },
+      {
+        // https://lmstudio.ai/docs/developer/openai-compat/responses (LM Studio 0.3.29). The page names `reasoning.effort`
+        // and no schema field, so a structured turn rides the tool carrier here.
+        wire: "openai-compat",
+        dialect: "openai-compatible",
+        apis: ["responses"],
+        serves: ["chat", "summarize", "structured", "buddy"],
+        features: { structuredCarrier: "none" },
+      },
+      {
+        // https://lmstudio.ai/docs/developer/anthropic-compat/messages (LM Studio 0.4.1). The page names no
+        // `output_config.format`, so a structured turn rides the tool carrier here, and no prefill, so a trailing assistant
+        // row is not stated as continued.
+        wire: "anthropic-messages",
+        apis: ["anthropic-messages"],
+        serves: ["chat", "summarize", "structured", "buddy"],
+        features: { structuredCarrier: "none", prefill: "uncarried" },
+      },
+    ],
     catalog: "url",
     metered: false,
     docsUrl: "https://lmstudio.ai/docs",
@@ -377,26 +423,52 @@ export const BUILTIN_PROVIDER_ROWS = [
   {
     id: "ollama",
     label: "Ollama",
-    wire: "openai-compat",
-    dialect: "openai-compatible",
     auth: "endpoint",
-    apis: ["chat-completions"],
     features: {
       // A connection's ollama row is often the server behind llama-swap, whose list leaves the window out. Probing
       // names the proxy, and the resolver reads the model's own `/api/show` at its upstream for the `num_ctx` it
       // really runs instead of the row's guess.
       detectServer: true,
-      prefill: "none",
-      // Ollama reads `reasoning_effort` as `think` on both chat routes (off for `none`); with no `think` a
-      // thinking model thinks, so the effort field is also the template switch.
-      effort: "reasoning_effort",
-      thinkingOff: "reasoning_effort",
       modelInfoApi: "ollama",
-      nativeChat: "ollama",
-      structuredMode: "gbnf",
-      // The `/api/chat` `options` spelling (api/types.go `Options`).
-      samplerKeys: { repetitionPenalty: "repeat_penalty" },
+      errorSpellings: ["chat-template-roles"],
     },
+    // `server/routes.go` registers `POST /v1/chat/completions`, `/v1/responses` and `/v1/messages`, each through its own
+    // middleware into the one chat handler (ollama 5823000cfc7ce4f4d30b291503eeedd0441a9510, after v0.40.21).
+    routes: [
+      {
+        wire: "openai-compat",
+        dialect: "openai-compatible",
+        apis: ["chat-completions"],
+        features: {
+          prefill: "none",
+          // Ollama reads `reasoning_effort` as `think` on both chat routes (off for `none`); with no `think` a
+          // thinking model thinks, so the effort field is also the template switch.
+          effort: "reasoning_effort",
+          thinkingOff: "reasoning_effort",
+          nativeChat: "ollama",
+          structuredMode: "gbnf",
+          // The `/api/chat` `options` spelling (api/types.go `Options`).
+          samplerKeys: { repetitionPenalty: "repeat_penalty" },
+        },
+      },
+      {
+        // `openai/responses.go` turns `reasoning.effort` into `think` and a `text.format` json_schema into the chat
+        // request's grammar `format`, at the same revision.
+        wire: "openai-compat",
+        dialect: "openai-compatible",
+        apis: ["responses"],
+        serves: ["chat", "summarize", "structured", "buddy"],
+        features: { thinkingOff: "reasoning_effort", structuredMode: "gbnf" },
+      },
+      {
+        // `anthropic/anthropic.go` `FromMessagesRequest` reads `thinking` and `top_k`; its `output_config` holds only
+        // `effort`, so a structured turn rides the tool carrier here.
+        wire: "anthropic-messages",
+        apis: ["anthropic-messages"],
+        serves: ["chat", "summarize", "structured", "buddy"],
+        features: { structuredCarrier: "none" },
+      },
+    ],
     catalog: "url",
     metered: false,
     docsUrl: "https://docs.ollama.com",
@@ -404,32 +476,58 @@ export const BUILTIN_PROVIDER_ROWS = [
   {
     id: "llama-cpp",
     label: "llama.cpp server",
-    wire: "openai-compat",
-    dialect: "openai-compatible",
     auth: "endpoint",
-    apis: ["chat-completions"],
     // The reader states tools from `/props` `chat_template_caps`, which the server reports even under
-    // `--no-jinja` while refusing `tools[]` with "tools param requires --jinja flag"; the chat backend maps
-    // that refusal to a readable error, and the user overrides tool calls to no under Advanced.
+    // `--no-jinja` while refusing `tools[]` with "tools param requires --jinja flag"; the row states that spelling, so
+    // the backend maps the refusal to a readable error, and the user overrides tool calls to no under Advanced.
     features: {
       // A llama.cpp server is often put behind llama-swap, whose list stamps the models as its own and leaves the
       // window out. Probing names the proxy, and the resolver reads the model's own `/props` at its upstream for the
       // window, the template's tool support and the structured-output floor it really runs.
       detectServer: true,
-      prefill: "none",
       modelInfoApi: "llama-cpp",
+      errorSpellings: ["llama-cpp-jinja", "chat-template-roles"],
       // server.cpp registers `/rerank` and `/v1/rerank` alike, so the path joins under a root or a `/v1` base URL;
       // the server refuses it unless launched with `--reranking`, and the resolver only routes a rerank-kind model.
       rerankPath: "/rerank",
-      samplerKeys: { repetitionPenalty: "repeat_penalty" },
-      samplerOrderSpelling: "llama-cpp",
-      bannedStringsSpelling: "logit-bias-ban",
-      tokenizeApi: "llama-cpp",
-      // server-common.cpp reads `reasoning_budget_tokens` or this alias on the chat route.
-      reasoningBudgetField: "thinking_budget_tokens",
-      thinkingOff: "chat_template_kwargs",
-      structuredMode: "gbnf",
     },
+    // `tools/server/server.cpp` registers `POST /v1/chat/completions`, `/v1/responses` and `/v1/messages`
+    // (llama.cpp 2ed8d0971bdc7b488dd58d21fd6ce1a0dc2b5737). Both other protocols convert to the chat body
+    // (`server-chat.cpp`), so they reach the same template.
+    routes: [
+      {
+        wire: "openai-compat",
+        dialect: "openai-compatible",
+        apis: ["chat-completions"],
+        features: {
+          prefill: "none",
+          samplerKeys: { repetitionPenalty: "repeat_penalty" },
+          samplerOrderSpelling: "llama-cpp",
+          bannedStringsSpelling: "logit-bias-ban",
+          tokenizeApi: "llama-cpp",
+          // server-common.cpp reads `reasoning_budget_tokens` or this alias on the chat route.
+          reasoningBudgetField: "thinking_budget_tokens",
+          thinkingOff: "chat_template_kwargs",
+          structuredMode: "gbnf",
+        },
+      },
+      {
+        // `server-chat.cpp` maps `text.format` onto the chat body's `response_format`, so the grammar is the chat route's.
+        wire: "openai-compat",
+        dialect: "openai-compatible",
+        apis: ["responses"],
+        serves: ["chat", "summarize", "structured", "buddy"],
+        features: { structuredMode: "gbnf" },
+      },
+      {
+        // `server_chat_convert_anthropic_to_oai` carries `thinking.budget_tokens`, `top_k` and `chat_template_kwargs`
+        // onto the chat body, and of `output_config` only `effort`, so a structured turn rides the tool carrier here.
+        wire: "anthropic-messages",
+        apis: ["anthropic-messages"],
+        serves: ["chat", "summarize", "structured", "buddy"],
+        features: { structuredCarrier: "none" },
+      },
+    ],
     catalog: "url",
     metered: false,
     docsUrl: "https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md",
@@ -437,34 +535,60 @@ export const BUILTIN_PROVIDER_ROWS = [
   {
     id: "koboldcpp",
     label: "KoboldCpp",
-    wire: "openai-compat",
-    dialect: "openai-compatible",
     auth: "endpoint",
-    apis: ["chat-completions"],
     features: {
       // A KoboldCpp server is often put behind llama-swap, whose list leaves the window out. Probing names the proxy
       // (KoboldCpp's `/api/extra/version` answers first), and the resolver reads the model's own `n_ctx` at its
       // upstream instead of the row's guess.
       detectServer: true,
-      prefill: "none",
       modelInfoApi: "koboldcpp",
-      // The OpenAI route overwrites `mirostat` with `mirostat_mode` (koboldcpp.py:4690).
-      samplerKeys: {
-        typicalP: "typical",
-        topNSigma: "nsigma",
-        repetitionPenaltyRange: "rep_pen_range",
-        mirostatMode: "mirostat_mode",
-        banEos: "ban_eos_token",
-      },
-      // transform_genparams keeps the largest of the three penalty spellings, a missing one counting as 1.
-      samplerAliases: { repetitionPenalty: ["rep_pen", "repeat_penalty"] },
-      samplerOrderSpelling: "koboldcpp",
-      tokenizeApi: "koboldcpp",
-      reasoningBudgetField: "thinking_budget_tokens",
-      // koboldcpp.py transform_genparams merges `chat_template_kwargs` into the template's under `--jinja`.
-      thinkingOff: "chat_template_kwargs",
-      structuredMode: "gbnf",
+      errorSpellings: ["chat-template-roles"],
     },
+    // koboldcpp.py's POST dispatch answers `/v1/chat/completions`, `/v1/responses` (api format 8, oai-responses) and
+    // `/v1/messages` (format 9, anthropic-messages) (koboldcpp 070417166e8aaf61eb3b9a73c84b3e7d0269e486, after v1.126.1).
+    routes: [
+      {
+        wire: "openai-compat",
+        dialect: "openai-compatible",
+        apis: ["chat-completions"],
+        features: {
+          prefill: "none",
+          // The OpenAI route overwrites `mirostat` with `mirostat_mode` (koboldcpp.py:4690).
+          samplerKeys: {
+            typicalP: "typical",
+            topNSigma: "nsigma",
+            repetitionPenaltyRange: "rep_pen_range",
+            mirostatMode: "mirostat_mode",
+            banEos: "ban_eos_token",
+          },
+          // transform_genparams keeps the largest of the three penalty spellings, a missing one counting as 1.
+          samplerAliases: { repetitionPenalty: ["rep_pen", "repeat_penalty"] },
+          samplerOrderSpelling: "koboldcpp",
+          tokenizeApi: "koboldcpp",
+          reasoningBudgetField: "thinking_budget_tokens",
+          // koboldcpp.py transform_genparams merges `chat_template_kwargs` into the template's under `--jinja`.
+          thinkingOff: "chat_template_kwargs",
+          structuredMode: "gbnf",
+        },
+      },
+      {
+        // `transform_genparams` rebuilds a Responses request as a chat one from `input`, `instructions`,
+        // `max_output_tokens` and `tools` alone: `reasoning.effort` and `text.format` are not read.
+        wire: "openai-compat",
+        dialect: "openai-compatible",
+        apis: ["responses"],
+        serves: ["chat", "summarize", "structured", "buddy"],
+        features: { effort: "none", structuredCarrier: "none" },
+      },
+      {
+        // The Messages request is rebuilt as a chat one from its messages, system, stop sequences and tools; no
+        // `output_config` is read, so a structured turn rides the tool carrier here.
+        wire: "anthropic-messages",
+        apis: ["anthropic-messages"],
+        serves: ["chat", "summarize", "structured", "buddy"],
+        features: { structuredCarrier: "none" },
+      },
+    ],
     catalog: "url",
     metered: false,
     docsUrl: "https://github.com/LostRuins/koboldcpp/wiki",
@@ -479,7 +603,15 @@ export const BUILTIN_PROVIDER_ROWS = [
     // The template thinking switch rides here too. A proxy that refuses `chat_template_kwargs` is answered by the
     // connection itself: `excludeBody` drops the key, its own body sets another value, or a declared
     // `thinkingOff: "none"` sends nothing. The user's body always wins over the switch (`openai-compat/body.ts`).
-    features: { detectServer: true, thinkingOff: "chat_template_kwargs", structuredMode: "hosted-common" },
+    // A self-hosted multimodal embedder behind this row is a vLLM-shaped server, so the image embed keeps that body; a
+    // connection to another shape declares its own.
+    features: {
+      detectServer: true,
+      thinkingOff: "chat_template_kwargs",
+      structuredMode: "hosted-common",
+      imageEmbedApi: "vllm-messages",
+      errorSpellings: ["chat-template-roles"],
+    },
     catalog: "url",
     metered: false,
   },

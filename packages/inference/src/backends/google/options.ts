@@ -8,14 +8,16 @@ import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { spellSampling } from "#src/plan/sampling.ts";
 import { plannedOptions, standardSampling } from "../v4/options.ts";
 
-const GOOGLE_EXTRA_KEYS: ReadonlySet<string> = new Set<keyof GoogleLanguageModelOptions>([
+/** The `extras` keys the SDK models under its own option names, placed through `providerOptions.google`; every other
+ *  key is the user's own body and rides verbatim (`wire/user-body.ts`). */
+export const GOOGLE_PLACED_EXTRAS: readonly string[] = [
   "cachedContent",
   "safetySettings",
   "threshold",
   "audioTimestamp",
   "mediaResolution",
   "imageConfig",
-]);
+] satisfies readonly (keyof GoogleLanguageModelOptions)[];
 const CACHED_CONTENT_REFERENCE = /^cachedContents\/[^/\s]+$/u;
 
 function validateCachedContent(req: GoogleChatRequest): void {
@@ -41,16 +43,9 @@ function validateCachedContent(req: GoogleChatRequest): void {
   }
 }
 
-export function googleExtras(connection: Resolved, warnings: ResolvedWarning[]): JSONObject {
-  const allowed: JSONObject = {};
-  for (const [key, value] of Object.entries(connection.extras ?? {})) {
-    if (GOOGLE_EXTRA_KEYS.has(key)) {
-      allowed[key] = value;
-    } else {
-      warnings.push({ code: "custom_parameters_ignored", key, message: `Google extras key "${key}" is unsupported or owned by the task` });
-    }
-  }
-  return allowed;
+/** The connection's SDK-modelled `extras` keys as the `providerOptions.google` slice. */
+export function googleExtras(connection: Resolved): JSONObject {
+  return Object.fromEntries(Object.entries(connection.extras ?? {}).filter(([key]) => GOOGLE_PLACED_EXTRAS.includes(key)));
 }
 
 /** The attachment detail level as Gemini's request-wide `generationConfig.mediaResolution`
@@ -91,7 +86,7 @@ export function googleOptions(
     providerOptions: {
       [PROVIDER_OPTIONS_KEY.google]: {
         ...googleMediaResolution(req),
-        ...googleExtras(req.connection, warnings),
+        ...googleExtras(req.connection),
         ...({
           ...(thinkingConfig === undefined ? {} : ({ thinkingConfig } satisfies Partial<GoogleLanguageModelOptions>)),
           ...(generation.output.modalities.includes("image")

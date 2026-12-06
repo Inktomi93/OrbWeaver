@@ -158,17 +158,27 @@ test("the connection's own body beats the preset knob and a computed key, a belt
   expect(ignoredKeys(control.events)).toEqual([]);
 });
 
-test("the OpenRouter transport takes only the keys it models off the connection's extras and names every other one it drops", async () => {
+const ROUTER_PLUGINS = [{ id: "web", ["max_results"]: 3 }, { id: "response-healing" }];
+
+test("the OpenRouter transport passes every extras key through, as a compatible server does, and drops none", async () => {
   const sent = await send({
     providerId: providerIdSchema.parse("openrouter"),
     capability: NO_THINKING_SWITCH,
-    extras: { provider: { order: ["Anthropic"] }, ["chat_template_kwargs"]: { ["enable_thinking"]: false }, ["mirostat_tau"]: 5 },
+    extras: {
+      provider: { order: ["Anthropic"], zdr: true },
+      plugins: ROUTER_PLUGINS,
+      ["chat_template_kwargs"]: { ["enable_thinking"]: false },
+      ["mirostat_tau"]: 5,
+    },
   });
 
-  expect(ignoredKeys(sent.events).toSorted()).toEqual(["chat_template_kwargs", "mirostat_tau"]);
-  expect(sent.body).not.toHaveProperty("chat_template_kwargs");
-  expect(sent.body).not.toHaveProperty("mirostat_tau");
-  expect(sent.body["provider"]).toMatchObject({ order: ["Anthropic"] });
+  expect(ignoredKeys(sent.events)).toEqual([]);
+  expect(sent.body["chat_template_kwargs"]).toEqual({ ["enable_thinking"]: false });
+  expect(sent.body["mirostat_tau"]).toBe(5);
+  // The user's own routing replaces the computed pin whole: it states no `allow_fallbacks`, so none rides.
+  expect(sent.body["provider"]).toEqual({ order: ["Anthropic"], zdr: true });
+  // A stored preset's deprecated `web` plugin and a plugin id the app has never seen both ride as written.
+  expect(sent.body["plugins"]).toEqual(ROUTER_PLUGINS);
 });
 
 test("a prototype-pollution key in the connection's body never lands on the wire, at any depth", async () => {
@@ -862,10 +872,36 @@ test("on the envelope a repetition range moves the penalty in beside the window,
 });
 
 test("on the envelope a thinking turn asks the server not to end inside its reasoning, and a turn that does not think sends no such key", async () => {
-  const thinking = await send({ providerId: VLLM, declared: { ...THINKS, features: { detectServer: false, ...ENVELOPE } } }, { params: { effort: "high" } });
+  const thinking = await send(
+    {
+      providerId: VLLM,
+      declared: {
+        ...THINKS,
+        server: { detectServer: false },
+        routes: [
+          { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: ENVELOPE },
+          { route: { wire: "openai-compat", api: null, path: null }, features: ENVELOPE },
+        ],
+      },
+    },
+    { params: { effort: "high" } },
+  );
   expect(thinking.body["vllm_xargs"]).toEqual({ ["close_thinking"]: true });
 
-  const off = await send({ providerId: VLLM, declared: { ...THINKS, features: { detectServer: false, ...ENVELOPE } } }, { params: { effort: "none" } });
+  const off = await send(
+    {
+      providerId: VLLM,
+      declared: {
+        ...THINKS,
+        server: { detectServer: false },
+        routes: [
+          { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: ENVELOPE },
+          { route: { wire: "openai-compat", api: null, path: null }, features: ENVELOPE },
+        ],
+      },
+    },
+    { params: { effort: "none" } },
+  );
   expect(off.body).not.toHaveProperty("vllm_xargs");
 });
 

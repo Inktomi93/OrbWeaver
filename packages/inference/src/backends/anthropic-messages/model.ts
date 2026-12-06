@@ -15,17 +15,23 @@
 
 import { createAnthropic } from "@ai-sdk/anthropic";
 import type { LanguageModelV4 } from "@ai-sdk/provider";
-import { builtinProvider } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import type { Resolved } from "#contract";
 import { ProviderError } from "#contract";
 import type { AnthropicCall } from "#src/contract/anthropic-backend.ts";
+import { withoutEmptyKeyHeader } from "../http/fetch-json.ts";
 import { responseCacheHeaders } from "../http/response-cache.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
 import { TRAILING_SLASH_RE } from "../http/wire-literals.ts";
 import { captureOf, wrapFetch } from "../v4/fetch.ts";
+import { upstreamEchoOf } from "../wire/upstream-echo.ts";
+import { mergeUserBody } from "../wire/user-body.ts";
+import { ANTHROPIC_PLACED_EXTRAS } from "./extras.ts";
 
 const V1_PATH = "/v1";
+
+/** The header `@ai-sdk/anthropic` carries the key on. */
+export const ANTHROPIC_KEY_HEADER = "x-api-key";
 
 /** The `providerOptions` key the anthropic converter reads. */
 
@@ -41,16 +47,10 @@ function withPlannedSchema(body: Record<string, unknown>, schema: Record<string,
   return { ...body, [OUTPUT_CONFIG_KEY]: { ...config, format: { ...format, schema } } };
 }
 
-/** Only the direct Anthropic service is qualified for the tool-examples beta header. */
-export function supportsToolInputExamples(connection: Pick<Resolved, "api" | "wire" | "baseUrl">): boolean {
-  const directOrigin = builtinProvider("anthropic")?.baseUrl;
-  return (
-    connection.api === "anthropic-messages" &&
-    connection.wire === "anthropic-messages" &&
-    connection.baseUrl !== null &&
-    directOrigin !== undefined &&
-    URL.parse(connection.baseUrl)?.origin === directOrigin
-  );
+/** Whether the route's tool schema takes input examples: the route states it (`features.toolInputExamples`), so a
+ *  relay on the same wire that states nothing gets the plain tool list. */
+export function supportsToolInputExamples(connection: Pick<Resolved, "features">): boolean {
+  return connection.features.toolInputExamples;
 }
 
 export function anthropicBaseUrl(connection: Pick<Resolved, "baseUrl">, label: string): string {
@@ -66,18 +66,32 @@ export function anthropicModelFor(call: AnthropicCall): LanguageModelV4 {
   const planned = call.plannedSchema;
   const provider = createAnthropic({
     baseURL: anthropicBaseUrl(connection, call.label),
-    ...(connection.credential.secret !== null ? { apiKey: connection.credential.secret } : {}),
-    // OpenRouter's response replay covers `/messages` (https://openrouter.ai/docs/guides/features/response-caching).
-    ...(call.cachePolicy?.replay.supported === true ? { headers: responseCacheHeaders({ plan: call.cachePolicy }) } : {}),
+    // SECURITY: an unset `apiKey` makes the SDK read the process's ANTHROPIC_API_KEY and send it to this row's base URL,
+    // which a keyless row's user chose. The shipped entry scrubs key variables at boot; this holds for any process that
+    // builds the runtime without that scrub. The fetch below drops the empty key line a keyless row then gets.
+    apiKey: connection.credential.secret ?? "",
+    // The row's own headers ride every request (a local server's auth header among them); OpenRouter's response replay
+    // covers `/messages` (https://openrouter.ai/docs/guides/features/response-caching), so its controls join them.
+    headers:
+      call.cachePolicy?.replay.supported === true
+        ? responseCacheHeaders({ configured: connection.transport?.headers, plan: call.cachePolicy })
+        : { ...connection.transport?.headers },
     generateId: deps.ids.unprefixed,
     fetch: wrapFetch({
-      fetch: deps.fetch,
+      fetch: withoutEmptyKeyHeader(deps.fetch, ANTHROPIC_KEY_HEADER),
       secrets: resolvedScrubSet(connection),
       label: call.label,
       responseMap: undefined,
       reasoningKeys: undefined,
+      upstreamEcho: upstreamEchoOf(connection),
       translateResponse: call.translateResponse,
-      ...(planned !== undefined ? { shapeBody: (body: Record<string, unknown>): Record<string, unknown> => withPlannedSchema(body, planned) } : {}),
+      shapeBody: (body: Record<string, unknown>): Record<string, unknown> =>
+        mergeUserBody(
+          { ...(planned === undefined ? body : withPlannedSchema(body, planned)), ...call.samplerBody },
+          connection.extras,
+          ANTHROPIC_PLACED_EXTRAS,
+          call.warnings,
+        ),
       capture: captureOf(deps, call),
     }),
   });

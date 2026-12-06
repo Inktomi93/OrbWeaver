@@ -23,7 +23,7 @@ test("saved custom stopping strings reach the actual native stop set on a declar
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 }, sampling: { stop: true } },
-      features: { detectServer: false },
+      server: { detectServer: false },
     },
   });
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });
@@ -88,7 +88,7 @@ test.for([
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,
-    declared: { kind: "generation", generation: { input: ["text"], context: { window: 32_000 }, sampling: { stop: true } }, features: { detectServer: false } },
+    declared: { kind: "generation", generation: { input: ["text"], context: { window: 32_000 }, sampling: { stop: true } }, server: { detectServer: false } },
   });
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });
   await h.caller.settings.updateUserSettingsSection({ section: "chat", patch: { customStoppingStrings: scene.custom } });

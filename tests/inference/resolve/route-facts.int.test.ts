@@ -2,7 +2,7 @@
 // The controls a route alone decides are stamped onto the resolved descriptor, so the editor hides them where the
 // route cannot carry them: OpenRouter's chat route compresses the chat on its side, and a prefix-flag continue (DeepSeek's
 // /beta route) carries a seeded chain of thought. A route that does neither states neither.
-import type { Capability, EndpointFeatures, GenerationCapability } from "@orb/contracts/inference";
+import type { ApiFeatures, Capability, GenerationCapability } from "@orb/contracts/inference";
 import { VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { statesKnob } from "@orb/contracts/preset";
 import type { Resolved } from "@orb/inference";
@@ -42,7 +42,7 @@ async function generationOf(providerId: string, model: string, row: Readonly<Rec
 const THINKING_CONTINUER = { reasoning: { mode: "effort", enabled: true }, turns: { assistantPrefill: true } } as const;
 
 /** The connection on `providerId`, with `features` declared on its route when stated. */
-async function resolvedOf(providerId: string, model: string, features?: EndpointFeatures): Promise<Resolved> {
+async function resolvedOf(providerId: string, model: string, features?: ApiFeatures): Promise<Resolved> {
   await using root = await createRuntimeRoot({ providerFetch: listing([{ id: model }]) });
   const principal = await root.principalFor(root.ownerId);
   const local = providerId === VLLM_PROVIDER_ID;
@@ -53,7 +53,15 @@ async function resolvedOf(providerId: string, model: string, features?: Endpoint
     credentialId: credential?.id ?? null,
     baseUrl: local ? RUNTIME_ENDPOINT : null,
     model,
-    ...(features === undefined ? {} : { declared: { kind: "generation", generation: THINKING_CONTINUER, features } }),
+    ...(features === undefined
+      ? {}
+      : {
+          declared: {
+            kind: "generation",
+            generation: THINKING_CONTINUER,
+            routes: [{ route: { wire: "openai-compat", api: "chat-completions", path: null }, features }],
+          },
+        }),
   });
   const { resolved } = await root.services.connection.resolve({
     reach: "full",

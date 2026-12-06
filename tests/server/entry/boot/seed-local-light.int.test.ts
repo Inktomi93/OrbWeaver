@@ -4,7 +4,7 @@
 
 import { connectionBindings } from "@orb/db";
 import { castId } from "@orb/kit/ids";
-import { seedBootAccounts, seedLocalLightOnBoot } from "@orb/server/entry/boot";
+import { seedBootAccounts } from "@orb/server/entry/boot";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { refuseWrites } from "@orb/testkit/node/composed";
@@ -21,17 +21,19 @@ test("boot continues across a real binding refusal, and the composed post-boot a
   const first = await harness.actor();
   const second = await harness.actor({ enabled: false });
   const bound: string[] = [];
-  const deps = {
+  const boot = {
     db: bootGrantFor(db),
     logger: harness.logger,
     now: (): number => clock.now(),
     idSource: harness.idSource,
-    onEmbedSpaceBound: (id: string): void => {
-      bound.push(id);
+    composed: {
+      runtime: app.runtime,
+      detachEmbedReindex: (id: string): void => {
+        bound.push(id);
+      },
     },
-    modelTasks: app.runtime.modelTasks,
   };
-  expect(await seedLocalLightOnBoot(deps)).toBe(0);
+  expect(await seedBootAccounts(boot)).toBe(0);
   for (const user of [first, second]) {
     expect(await app.services.connection.list({ principal: await harness.principalFor(user.id) })).toHaveLength(2);
   }
@@ -50,7 +52,7 @@ test("boot continues across a real binding refusal, and the composed post-boot a
   const repaired = await bindingsOf();
   expect(new Set(repaired.map((row) => row.task))).toEqual(new Set(["embed", "imageEmbed", "rerank"]));
   expect(nonEmpty(repaired).every((row) => row.actorKind === "user" && row.userId === minted)).toBe(true);
-  expect(await seedLocalLightOnBoot(deps)).toBe(0);
+  expect(await seedBootAccounts(boot)).toBe(0);
   expect(new Set(bound)).toEqual(new Set([first.id, second.id]));
 });
 

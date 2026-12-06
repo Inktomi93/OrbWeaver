@@ -9,7 +9,7 @@ import { createLocalLightBackend } from "../backends/local-light/index.ts";
 import { createOpenAiCompatBackend } from "../backends/openai-compat/index.ts";
 // The catalog's front door: an area is entered through its index, and these fetchers are what this builder injects.
 import { curatedPricing, curatedRows } from "../capability/sources/curated/loader.ts";
-import { fetchEndpointModels, fetchGoogleModels, fetchOpenRouterCatalog, listGoogleModels } from "../catalog/index.ts";
+import { fetchGoogleModels, listGoogleModels } from "../catalog/index.ts";
 import type { AgentSdkBackend } from "../contract/agent-sdk-backend.ts";
 import type { AgentSdkLifetime } from "../contract/agent-sdk-execution.ts";
 import type { BackendRegistry, ProviderBackend, WireCaptureScope } from "../contract/backend.ts";
@@ -54,7 +54,7 @@ const BACKEND_DEFS: Record<Wire, BackendDef> = {
 /** The constructed backends: the registry the executor dispatches on, plus the per-wire handles the runtime
  *  composes beside it (the endpoint reachability prober, the daemon catalog warm, the in-process tier's
  *  prefetch). A handle is `undefined` exactly when its wire was not built. */
-interface BuiltBackends extends AgentSdkLifetime {
+export interface BuiltBackends extends AgentSdkLifetime {
   readonly registry: BackendRegistry;
   readonly openAiCompat: OpenAiCompatBackend;
   readonly agentSdk: AgentSdkBackend | undefined;
@@ -88,7 +88,7 @@ export function buildBackends(deps: InferenceDeps, captureWireScope: WireCapture
     captureWireReply: deps.captureWireReply,
     imageToPng: deps.imageToPng,
   };
-  const openAiCompat = createOpenAiCompatBackend({ ...shared, app: deps.app, snapshotStore: deps.snapshotStore, fetchEndpointModels, fetchOpenRouterCatalog });
+  const openAiCompat = createOpenAiCompatBackend({ ...shared, app: deps.app, snapshotStore: deps.snapshotStore });
   const anthropic = createAnthropicBackend({ ...shared, routePricing: (query) => curatedPricing(curatedRows(query)) });
   const localLight = createLocalLightBackend({
     log: deps.log,

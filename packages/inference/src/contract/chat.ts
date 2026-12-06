@@ -21,7 +21,7 @@ import type {
   LanguageModelV4ToolResultPart,
   SharedV4ProviderOptions,
 } from "@ai-sdk/provider";
-import type { ChatReasoningPart, ChatSource, ReasoningPartMeta, TextSignature, ToolCallId, VariantProviderMetadata } from "@orb/contracts/chat";
+import type { ChatReasoningPart, ChatSource, ReasoningPartMeta, RequestIds, TextSignature, ToolCallId, VariantProviderMetadata } from "@orb/contracts/chat";
 import type {
   AttachmentQuality,
   BUDDY_TASK,
@@ -338,10 +338,13 @@ export const AGENT_PROMPT_TAIL_JOINER = "\n\n";
 export const AGENT_CONTINUATION_PROMPT_STUB = "*The scene continues.*";
 
 /** The resolved attribution of one completed call, without credential or transport secrets. */
-type GenerationObservationSource = Pick<Resolved<"chat">, "ownerId" | "connectionId" | "providerId" | "model" | "wire">;
+type GenerationObservationSource = Pick<Resolved<"chat">, "ownerId" | "connectionId" | "providerId" | "model" | "route">;
 
 /** Awaited after provider completion, before result decoding or refusal. */
 export type GenerationObservationCallback = (result: ChatResult, source: GenerationObservationSource) => Promise<void>;
+
+/** The route a turn is sent on, with the facts the fold read through it (its price among them). */
+export type ChosenRoute = Pick<Resolved, "route" | "features">;
 
 /** A durable producer failed after paid completion; consumer fallback must not purchase another result. */
 export class GenerationObservationPersistenceError extends Error {
@@ -360,6 +363,9 @@ export interface ChatRequestBase {
    *  turn on with nothing given up. The turn still sends on its pin and names this route in a warning. */
   readonly routeOffer?: ChatApi | undefined;
   readonly onObservedResult?: GenerationObservationCallback | undefined;
+  /** Told the route the turn is sent on, once the selector chooses it and before the call dials: a call cut short has
+   *  no result to name its route, so the caller pricing it reads the route here. */
+  readonly onRouteChosen?: ((chosen: ChosenRoute) => void) | undefined;
   readonly attachmentQuality?: AttachmentQuality | undefined;
   /** A chat turn, or a buddy loop step on the buddy role. The executor funds the turn as the connection's own task, so
    *  a buddy step on a row without background consent runs nothing. */
@@ -521,6 +527,8 @@ const V4_FINISH_REASON = {
   "content-filter": "filter",
   "tool-calls": "tool",
   error: "other",
+  // A streamed turn never folds this: the drain refuses an interrupted stream as truncated (`v4/stream.ts`).
+  interrupted: "other",
   other: "other",
 } as const satisfies Readonly<Record<LanguageModelV4FinishReason["unified"], NormalizedFinishReason>>;
 
@@ -586,7 +594,7 @@ export interface ChatResult {
   readonly appliedEffort: IntentEffortLevel | null;
   readonly usage: ChatUsage;
   /** Wire-opaque facts the normalized core cannot carry (the 5m/1h cache-creation split, warm-spare, the
-   *  OpenRouter upstream vendor + its pre-fee charge) — ALREADY NARROWED to the closed per-provider union
+   *  OpenRouter upstream vendor + its pre-fee charge) — ALREADY NARROWED to the closed per-wire union
    *  `message_variants.metadata.providerMetadata` stores (§5.3c class 3).
    *
    *  WHY THE NARROW HAPPENS HERE AND NOT AT THE CONSUMER: the SDK's bag is `Record<string, unknown>` keyed
@@ -595,10 +603,13 @@ export interface ChatResult {
    *  inversion `Tier-3b-Providers` forbids in the other direction — and would leave an open bag crossing a
    *  package boundary with a closed union sitting one hop away.
    *  So the untyped bag never leaves `backends/**`: `backends/wire/provider-metadata.ts` is its ONE reader,
-   *  and what crosses this contract is a value a reader narrows by `provider` or does not compile. */
+   *  and what crosses this contract is a value a reader narrows by `wire` or does not compile. */
   readonly providerMetadata?: VariantProviderMetadata | undefined;
   /** Inline reply pictures (§6.7) — a chat model whose `output.modalities ∋ image` answered with them. */
   readonly images?: readonly GeneratedImage[] | undefined;
   readonly events: readonly ChatEvent[];
   readonly rateLimit: RateLimitSnapshot | null;
+  /** The request ids the answering response's headers named, from the closed `REQUEST_ID_HEADERS` list; `null` when
+   *  it named none or the wire has no HTTP response (agent-sdk, local-light). */
+  readonly requestIds: RequestIds | null;
 }

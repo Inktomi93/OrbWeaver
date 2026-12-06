@@ -2,7 +2,8 @@
 // never who the route is (docs/plans/model-facts/design.md). The checker's type decides, whatever the operand is named:
 // a branch on a wire, an api or a dialect is refused against anything, a provider id or model id only against a literal
 // or a module constant, and a planner may not key a table by wire or api, read the protocol defaults or sniff a model
-// family. The resolver scope picks routes by api, so an api comparison and a keyed wire read stay legal there.
+// family. The resolver scope picks routes by api, so an api comparison and a keyed wire read stay legal there. A backend
+// owns its wire, so it may branch on the wire and api it speaks, but never on a dialect, a provider or a model.
 import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
 import { ESLint, Linter } from "eslint";
@@ -16,6 +17,7 @@ const RULE = "orb/no-route-identity-branch";
 const TSCONFIG = "packages/inference/tsconfig.json";
 const PLANNER = "packages/inference/src/plan/route-identity-probe.ts";
 const RESOLVER = "packages/inference/src/resolve/route-identity-probe.ts";
+const BACKEND = "packages/inference/src/backends/route-identity-probe.ts";
 const eslint = new ESLint({ flags: ["unstable_native_nodejs_ts_config"], cwd: ROOT });
 
 // The first config calculation loads the whole repo config; it must not bill to a test's timeout.
@@ -86,7 +88,6 @@ test.for([
     'import { PROTOCOL_DEFAULT_FEATURES } from "@orb/contracts/inference";\nexport const f = (): unknown => PROTOCOL_DEFAULT_FEATURES["responses"];',
   ],
   ["a read of the wire table", 'import { WIRE_DEFS } from "@orb/contracts/inference";\nexport const f = (): unknown => WIRE_DEFS[route.wire].runtime;'],
-  ["a model family sniff", 'import { detectModelFamily } from "../capability/families.ts";\nexport const f = (): unknown => detectModelFamily(route.model);'],
 ] as const)("the planner scope refuses %s", async ([, body]) => {
   expect(await findings(PLANNER, body)).toBeGreaterThan(0);
 });
@@ -126,8 +127,31 @@ test("the resolver scope picks routes by api and reads the wire's own facts, but
   }
 });
 
-test("the rule is on for every planner and resolve file, and off outside them", async () => {
+test("the backend scope branches on its own wire and api, but never on a dialect, a provider or a model", async () => {
+  for (const body of [
+    'export const f = (): boolean => route.dialect === "openrouter";',
+    'export const f = (): boolean => route.provider === "anthropic";',
+    'export const f = (): boolean => route.model === "deepseek-chat";',
+    'export const f = (): boolean => (["openai"] as readonly Dialect[]).includes(route.dialect);',
+    "declare const KEYED: Record<Dialect, number>;\nexport const f = (): number => KEYED[route.dialect];",
+    'export const f = (): boolean => route.provider.startsWith("plugin:");',
+    "declare const BAG: Record<string, number>;\nexport const f = (): number | undefined => BAG[route.provider];",
+  ]) {
+    expect(await findings(BACKEND, body), body).toBe(1);
+  }
+  for (const body of [
+    'export const f = (): boolean => route.wire === "anthropic-messages";',
+    'export const f = (): boolean => route.api === "responses";',
+    "declare const OPTIONS_KEY: ProviderId;\ndeclare const BAG: Record<string, number>;\nexport const f = (): number | undefined => BAG[OPTIONS_KEY];",
+    'const ROUTER_KEY = "openrouter" as const;\ndeclare const BAG: Record<string, number>;\nexport const f = (): number | undefined => BAG[ROUTER_KEY];',
+  ]) {
+    expect(await findings(BACKEND, body), body).toBe(0);
+  }
+});
+
+test("the rule is on for every planner, resolve and backend file, and off outside them", async () => {
   expect((await resolvedConfig(eslint, join(ROOT, PLANNER))).rules[RULE]).toEqual([2, { scope: "planner" }]);
   expect((await resolvedConfig(eslint, join(ROOT, RESOLVER))).rules[RULE]).toEqual([2, { scope: "resolver" }]);
-  expect((await resolvedConfig(eslint, join(ROOT, "packages/inference/src/backends/openai-compat/chat.ts"))).rules[RULE]).toBeUndefined();
+  expect((await resolvedConfig(eslint, join(ROOT, "packages/inference/src/backends/openai-compat/chat.ts"))).rules[RULE]).toEqual([2, { scope: "backend" }]);
+  expect((await resolvedConfig(eslint, join(ROOT, "packages/inference/src/roles/chat-rounds.ts"))).rules[RULE]).toBeUndefined();
 });

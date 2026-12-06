@@ -6,7 +6,6 @@
 // Strip mode: these schemas also read stored rows, which can carry keys this release does not declare; the wire parses a strict form (`strictTwin` or a `.strict()` view).
 import type { ModelId } from "@orb/kit/ids";
 import { brandedId, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
-import { boundedJsonObjectSchema, jsonObjectSchema } from "@orb/kit/json";
 import { nextFreeLabel } from "@orb/kit/strings";
 import { z } from "zod";
 import { chatApiSchema } from "./apis.ts";
@@ -20,8 +19,9 @@ import type { ProviderDef } from "./provider-schema.ts";
 import { providerConnectionName } from "./providers.ts";
 import { routableTaskSchema } from "./tasks.ts";
 
-/** A custom endpoint's REQUEST/RESPONSE transforms — a CLOSED object (four fields), one owner, never queried
- *  by field (§5.3's JSON-column defence). Shown only on `auth: endpoint` rows. */
+/** A custom endpoint's REQUEST/RESPONSE transforms that hold for every route of its server — a CLOSED object, one
+ *  owner, never queried by field (§5.3's JSON-column defence). Shown only on `auth: endpoint` rows. The request-body
+ *  pair is one route's (`declared.routes[].transport`), because a body field one protocol reads is noise on another. */
 const responseMapSchema = z
   .object({
     contentPath: z.string().optional(),
@@ -38,10 +38,6 @@ const responseMapSchema = z
 export const connectionTransportSchema = z
   .object({
     headers: z.record(z.string(), z.string()).optional(),
-    // Checked in full: the editor reads this field from pasted YAML or `key=value` text, where `.inf`, `.nan` and an
-    // overflowing number decode to values the request would carry as null.
-    includeBody: boundedJsonObjectSchema.optional(),
-    excludeBody: z.array(z.string()).optional(),
     responseMap: responseMapSchema.optional(),
   })
   .strip();
@@ -85,10 +81,9 @@ export const userConnectionSchema = z
     /** The picked model id — NEVER defaulted; the picker is the only way it gets set. */
     model: modelIdSchema,
     api: connectionApiSchema,
+    /** The model profile, the server-level features and what the connection states per route: its api features, price,
+     *  extra body fields and body transforms (`declared.routes`). */
     declared: declaredCapabilitySchema.nullable(),
-    /** The connection's extra body fields (the preset's `customParameters`, living where the quirk does, §8.1). Open
-     *  by definition; its ratchet is the belt denylist applied on write and read. */
-    extras: jsonObjectSchema.nullable(),
     transport: connectionTransportSchema.nullable(),
     modelCheck: modelCheckSchema,
     /** May a `spend: "background"` task (summaries, captions, digests) run on this row unattended? */
@@ -140,6 +135,8 @@ export const CONNECTION_OP_CODES = {
   providerUnknown: "connection_provider_unknown",
   /** The `api` is not one the provider row lists (coherence is DATA, §7.3). */
   apiIncoherent: "connection_api_incoherent",
+  /** A declared route entry names a route the provider row lacks, or states a route a second time. */
+  declaredRouteIncoherent: "connection_declared_route_incoherent",
   /** An `auth: endpoint` provider needs a `baseUrl`; a hosted provider must not carry one. */
   baseUrlShape: "connection_base_url_shape",
   /** The `baseUrl` did not parse as an http(s) URL. */

@@ -44,7 +44,7 @@ async function seedConnections(caller: Caller): Promise<{ readonly takes: UserCo
     baseUrl: "http://127.0.0.1:8080/v1",
     model: "witness-model",
     label: "Local server",
-    declared: { kind: "generation", generation: { output: { modalities: ["text", "image"] } }, features: { detectServer: false } },
+    declared: { kind: "generation", generation: { output: { modalities: ["text", "image"] } }, server: { detectServer: false } },
   });
   const credential = await caller.credentials.add({ provider: "openai", key: "synthetic-applies-key" });
   const hosted = await caller.connection.create({ providerId: "openai", credentialId: credential.id, baseUrl: null, model: "gpt-4o", label: "gpt-4o" });

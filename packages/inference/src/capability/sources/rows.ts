@@ -3,7 +3,7 @@
 // (`packages/inference/src/identity/model-key.ts`), optionally narrowed by route-key members (`packages/inference/src/identity/route-key.ts`) — because two live cells are functions of (id × wire-shape), not of id alone. Rows are
 // parsed at load through the SAME zod a plugin/admin row goes through (a malformed row is a boot failure, never
 // a runtime one) and matched in FILE ORDER (a later row refines an earlier one). This file is the only place a
-// row's `match.model` regex is compiled (the other regex home is `../families.ts`); both tiers match per model,
+// row's `match.model` regex is compiled; both tiers match per model,
 // never per family, or a per-model measurement is unrepresentable.
 
 import type { CapabilityOverride } from "@orb/contracts/inference";

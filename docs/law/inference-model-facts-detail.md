@@ -191,7 +191,7 @@ siblings that import each other.
 
 ```
 src/
-  index.ts                 the door, which also forwards the injected port types
+  index.ts                 the door and the composition root: re-exports and wiring only
   contract/                internal types — the floor
   identity/                model key, route key, alias fold; pure, kit only
   capability/              record.ts, synthesize, floor, families, explain, sources/{advertised,curated,measured}
@@ -201,7 +201,8 @@ src/
   route/                   route entries, api selection, the selector
   resolve/                 task to resolved request: task, chat, embed, side-gen, coherence, precedence,
   │                        availability, behave-as, heal, operation-capabilities, index
-  roles/                   task-level clients: chat, side-gen, structured turn, executor
+  roles/                   task-level clients: chat, side-gen, structured turn, executor; the mirrors, warms and
+  │                        id-taking reads the root wires
   backends/                dispatch.ts + index.ts — the one dispatch point
     agent-sdk/             the SDK host: catalog, env, executable, execution, log, runner
     anthropic-messages/  google/  http/  local-light/  openai-compat/  v4/  wire/
@@ -239,9 +240,9 @@ FLOOR   plan > capability > identity > contract    imports kit and contracts, an
 
 `@huggingface/transformers` **is** the `local-light` wire (D39, the keyless any-box tier): in-process
 transformers.js/ONNX behind a worker, the embedder and cross-encoder reranker every install is seeded
-with. `@openrouter/ai-sdk-provider` is the one droppable dependency: its whole job is `createOpenRouter`
-with a base URL, a key and two headers, while the body shaping is ours, so the plan's decision 17 drops
-it. `ai` stays for `wrapLanguageModel` and `extractReasoningMiddleware`, `@ai-sdk/provider` is the
+with. The OpenRouter route runs on `@ai-sdk/openai-compatible` (the plan's decision 17): the router frames
+middleware in `packages/inference/src/backends/openai-compat/router-frames.ts` reads what the compatible schema
+strips. `ai` stays for `wrapLanguageModel` and `extractReasoningMiddleware`, `@ai-sdk/provider` is the
 abstraction every wire implements and nothing typechecks without it, and `pnpm knip` owns "declared but
 unused" for every workspace.
 
@@ -287,8 +288,11 @@ only the server builds a request.
   stored-row read keeps each level's own leaves, an empty level is absent, and the boot rehash writes
   the canonical row, whose hash equals the one activation computes from the manifest. Rollback is the
   previous definition hash, which the old code accepts.
-- **`user_connections.declared`** (`DeclaredCapability`) and `prompt_cache` keep their shapes; new
-  leaves are additive. No user row is rewritten for the record.
+- **`user_connections.declared`** (`DeclaredCapability`) holds the server's own features in `server`
+  and each route's own statements in `routes`: features, a capability patch, `extras` and the
+  request-body pair, keyed by `DeclaredRouteKey`. A connection's old facts held on every route it
+  offers, so the migration copies them to an entry for every route key of its row and drops the
+  `extras` column. `prompt_cache` keeps its shape. No row is rewritten for the record.
 - **Embedding identity.** `connection.model` is in `EMBED_SPACE_FIELDS`; the model key may not change
   the string that enters `connectionFingerprint`, `embedSpaceOf` or the space tag. The re-derive in
   flight is 4655's; nothing here may cause a second one.

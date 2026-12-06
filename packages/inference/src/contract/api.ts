@@ -15,6 +15,7 @@ import type {
   ProviderAvailability,
   ProviderDef,
   ProviderId,
+  RouteKey,
   SendAvailability,
   Task,
   TokenizeResult,
@@ -36,6 +37,8 @@ export interface CapabilityRead extends SynthesizedCapability {
   /** Every leaf of `capability` with the attempts that decided it. */
   readonly facts: CapabilityFacts;
   readonly cacheContext: CachePolicyContext;
+  /** The route the read resolved on: where the editor reads and writes the connection's route-scoped statements. */
+  readonly route: RouteKey;
   /** The same evidence fold with this row's declaration omitted. */
   readonly baseline: Capability;
   /** The tasks this row may serve (`connectionTasks`), so the pane's requirement badges and the Model-roles

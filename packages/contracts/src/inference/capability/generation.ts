@@ -330,6 +330,9 @@ const turnsCapabilitySchema = z
     /** The upstream a router must keep this model on for its prompt cache to hit, in the router's own name for it
      *  (OpenRouter's `Anthropic`); read only on a route that states `features.upstreamRouting`. */
     cacheUpstream: z.string().min(1).optional(),
+    /** A marker on a block under the cacheable minimum is ignored rather than refused, so the system block is marked
+     *  whatever its size (Anthropic's cache_control). Absent ⇒ the system block is marked only past `cacheMinTokens`. */
+    marksUnderCacheMinimum: z.boolean().optional(),
     /** Whether explicit markers default on when the connection stores no preference. Automatic caching is independent. */
     promptCacheDefaultEnabled: z.boolean().optional(),
     /** The wire honours a per-row `clearAt: "next_user_message"` on a mid-conversation system row

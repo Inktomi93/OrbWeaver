@@ -3,6 +3,7 @@
 // only: the connection's identity, its `Resolved.providerId` and the credential's AAD stay the registered row's.
 
 import type {
+  ApiFeatures,
   ChatApi,
   OwnServerFeature,
   ProviderDef,
@@ -34,7 +35,7 @@ function detectedRow(server: NonNullable<DetectedServer["server"]>): ProviderDef
 /** The URL a detecting row probes, or `null` when the row does not detect: the knob is off, the connection
  *  declares its own reader (declared beats detected), or the server publishes no OpenAI-shaped model list. */
 export function detectionUrl(provider: ProviderDef, connection: UserConnection): string | null {
-  const declared = connection.declared?.features;
+  const declared = connection.declared?.server;
   if (
     catalogReaderOf(provider) !== "openai-models" ||
     foldFeatures(provider.features, declared).detectServer !== true ||
@@ -108,18 +109,18 @@ function matchingRoute(row: ProviderDef, route: ProviderRoute): ProviderRoute {
 /** The SERVER-level block as a row-wide reader sees it: `registered row ← detected row ← declared`. A server-level leaf
  *  is one copy per server, so no route enters this fold, and no protocol default exists at this level. */
 export function behavedServerFeatures(registered: ProviderDef, behaved: ProviderDef, connection: UserConnection): ServerFeatures {
-  return serverFeaturesOf(registered, behaved === registered ? undefined : behaved.features, connection.declared?.features);
+  return serverFeaturesOf(registered, behaved === registered ? undefined : behaved.features, connection.declared?.server);
 }
 
-/** `protocol default ← registered row ← registered route ← detected row ← its route ← connection.declared`, for the
- *  route answering `api`: a detecting row keeps its own knobs, takes the detected server's quirks, and the connection's
- *  own declaration still wins. A metered row never keeps an own-server feature ({@link OWN_SERVER_FEATURES}), whoever
- *  declared it; {@link ownServerFeaturesRefused} names the drop. */
+/** The fold protocol default ← registered row ← registered route ← detected row ← its route ← the connection's server
+ *  block ← its entry for this route, for the route answering `api`: a detecting row keeps its own knobs, takes the detected
+ *  server's quirks, and the connection's own declaration still wins. A metered row never keeps an own-server feature
+ *  ({@link OWN_SERVER_FEATURES}), whoever declared it; {@link ownServerFeaturesRefused} names the drop. */
 export function behavedFeatures(
   registered: ProviderDef,
   { route, api }: { readonly route: ProviderRoute; readonly api: ChatApi | null },
   behaved: ProviderDef,
-  connection: UserConnection,
+  { connection, declaredRoute }: { readonly connection: UserConnection; readonly declaredRoute: ApiFeatures | undefined },
 ): ResolvedRouteFeatures {
   const detected = behaved === registered ? undefined : matchingRoute(behaved, route);
   const layers = [
@@ -127,7 +128,8 @@ export function behavedFeatures(
     route.features,
     behaved === registered ? undefined : behaved.features,
     detected?.features,
-    connection.declared?.features,
+    connection.declared?.server,
+    declaredRoute,
   ];
   if (!registered.metered) {
     return foldRouteFeatures(api, ...layers);
@@ -167,8 +169,8 @@ export function ownServerFeaturesOffered(
   return OWN_SERVER_FEATURES.filter((feature) => offered[feature]);
 }
 
-/** The own-server features a metered row's connection declared, which {@link behavedFeatures} dropped. */
-export function ownServerFeaturesRefused(registered: ProviderDef, connection: UserConnection): readonly OwnServerFeature[] {
-  const declared = connection.declared?.features;
-  return registered.metered && declared !== undefined ? OWN_SERVER_FEATURES.filter((key) => declared[key] !== undefined) : [];
+/** The own-server features a metered row's connection declared for the resolved route, which {@link behavedFeatures}
+ *  dropped. */
+export function ownServerFeaturesRefused(registered: ProviderDef, declaredRoute: ApiFeatures | undefined): readonly OwnServerFeature[] {
+  return registered.metered && declaredRoute !== undefined ? OWN_SERVER_FEATURES.filter((key) => declaredRoute[key] !== undefined) : [];
 }

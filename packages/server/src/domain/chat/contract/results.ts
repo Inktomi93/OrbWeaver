@@ -12,6 +12,7 @@ import type {
   MessageRateLimit,
   ReactAsCharacterResult,
   RegexServerPass,
+  RequestIds,
   SpeakerRef,
   TextSignature,
   TokenProvenance,
@@ -43,6 +44,7 @@ import type {
   ChatHistoryMessage,
   ChatRunnerEvent,
   ChatTool,
+  ChatTurnInput,
   ChatTurnTools,
   GeneratedImage,
   GenerationObservationCallback,
@@ -134,6 +136,8 @@ export interface ResolvedMediaRef {
  */
 export interface TurnRequest {
   readonly onObservedResult?: GenerationObservationCallback | undefined;
+  /** Told the route each provider call is sent on, before it dials: a call a stop cuts short is priced on it. */
+  readonly onRouteChosen?: ChatTurnInput["onRouteChosen"];
   readonly attachmentQuality?: AttachmentQuality | undefined;
   readonly connection: Resolved<"chat">;
   /** The chat this turn belongs to — the stateful backend keys its resume cache by it. */
@@ -309,6 +313,9 @@ export interface TurnEconomics {
   /** The upstream OpenRouter generation handle (`gen-…`) this turn billed under — the cost key,
    *  folded onto the variant. Absent/null on a backend that doesn't surface one (agent-sdk / responses). */
   readonly generationId?: ProviderGenerationId | null;
+  /** The request ids the provider's response headers named (`ChatResult.requestIds`), stored in
+   *  `message_variants.request_ids`. Absent/null where the response named none. */
+  readonly requestIds?: RequestIds | null;
   /** The vendor's per-generation `system_fingerprint` (`ChatResult.systemFingerprint`) — the backend's model-mix
    *  identity for this generation, persisted as a top-level `message_variants.metadata` key. Absent/null where the
    *  wire reported none. Opaque provenance (§5.3c class 4): recorded, never compared. */
@@ -320,9 +327,9 @@ export interface TurnEconomics {
    *  `reasoning_redacted` variant-metadata key and read back as `MessageView.reasoningRedacted`. */
   readonly reasoningRedacted?: boolean;
   /** The wire-opaque facts the normalized fields above cannot carry, ALREADY narrowed by the runtime to the
-   *  closed per-provider union (§5.3c class 3): the ephemeral cache-creation TTL split, the subscription's
+   *  closed per-wire union (§5.3c class 3): the ephemeral cache-creation TTL split, the subscription's
    *  warm-spare receipt, OpenRouter's upstream vendor and its pre-fee charge. Persisted under
-   *  `message_variants.metadata.providerMetadata`; absent on a provider with no first-party arm. This is
+   *  `message_variants.metadata.providerMetadata`; absent when the wire reported nothing. This is
    *  STATS-PLANE provenance and is deliberately NOT projected onto `MessageView` — a history read must not
    *  ship it to every client; a reader that wants it takes its own query. */
   readonly providerMetadata?: VariantProviderMetadata | null;

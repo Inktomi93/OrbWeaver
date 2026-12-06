@@ -409,8 +409,9 @@ export type RpgResolveStateDelivery = (chatId: ChatId, funderUserId: ConsentingH
  *  branch in `domain/**`).
  *  Non-exported: reachable only through `RpgResolveStateDelivery`'s signature — no consumer names it (knip). */
 interface RpgStateDeliveryVerdict {
-  /** Manual-steering: the connection has NO model write path for this game's mode (`cheap`/`folded` need
-   *  `capability.tools`; the host resync needs `capability.output.structured`). The host hand-edits every plane. */
+  /** Manual-steering: the connection has NO model write path for this game's mode (`cheap`/`folded` need a route
+   *  that carries offered tools; the host resync needs a structured writer, `carriesStructured`). The host hand-edits
+   *  every plane. */
   readonly trackersReadOnly: boolean;
   /** The FOLD GUARD (D112 as amended, owner ruling): this wire SILENCES the model's prose when tools ride it
    *  (`coEmitsProseWithTools` is false — the local vLLM engine), so a `folded` game must NOT mount its terminal

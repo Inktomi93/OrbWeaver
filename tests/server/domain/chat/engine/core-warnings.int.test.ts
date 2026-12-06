@@ -33,7 +33,7 @@ async function bindDeclared(h: ChatRoot, generation: DeclaredGeneration): Promis
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,
-    declared: { kind: "generation", generation: { input: ["text"], context: { window: 32_000 }, ...generation }, features: { detectServer: false } },
+    declared: { kind: "generation", generation: { input: ["text"], context: { window: 32_000 }, ...generation }, server: { detectServer: false } },
   });
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });
 }
@@ -152,7 +152,11 @@ test("a banned phrase a row cannot check reaches the room with its cause and wit
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 }, sampling: { bannedStrings: true } },
-      features: { detectServer: false, bannedStringsSpelling: "vllm-bad-words" },
+      server: { detectServer: false },
+      routes: [
+        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { bannedStringsSpelling: "vllm-bad-words" } },
+        { route: { wire: "openai-compat", api: null, path: null }, features: { bannedStringsSpelling: "vllm-bad-words" } },
+      ],
     },
   });
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });

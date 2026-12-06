@@ -5,6 +5,7 @@
 // (an admin diagnostic utility, not an end-user flow).
 
 import type { CatalogRefreshOutcome } from "@orb/contracts/inference";
+import { OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { Button } from "@orb/ui/button";
 import { Input } from "@orb/ui/input";
@@ -17,9 +18,6 @@ import { catalogRefreshSentence } from "#lib";
 import { useEmbedCharacterCard, useRefreshCatalog } from "../hooks/use-admin-mutations.ts";
 import { ADMIN_CATALOG_SUBCATEGORY, ADMIN_EMBEDDINGS_SUBCATEGORY } from "../lib/admin-ops-nav.ts";
 import { ADMIN_CHARACTER_ID_NAME, ADMIN_EMBED_CARD_NAME } from "../lib/user-admin-names.ts";
-
-/** The one built-in row with an enriched hosted catalog (reasoning/modality/pricing fields). */
-const OPENROUTER_PROVIDER_ID = "openrouter";
 
 /** The OpenRouter catalog refresher — re-fetches the enriched list every OpenRouter connection's picker browses. */
 export function AdminCatalogSection({ anchorId }: { readonly anchorId: string }): ReactElement {

@@ -3,7 +3,17 @@
 // its credential by id). What this file adds is the pane's DERIVED reads. Each strict schema is its procedure's tRPC
 // output parser: an extra key fails the call instead of reaching the browser.
 
-import type { CachePolicy, Capability, CapabilityFacts, OwnServerFeature, ProviderId, ResolvedWarning, RoutableTask, Task } from "@orb/contracts/inference";
+import type {
+  CachePolicy,
+  Capability,
+  CapabilityFacts,
+  OwnServerFeature,
+  ProviderId,
+  ResolvedWarning,
+  RoutableTask,
+  RouteKey,
+  Task,
+} from "@orb/contracts/inference";
 import {
   cachePolicySchema,
   capabilityFactsSchema,
@@ -11,6 +21,7 @@ import {
   emittedWarningSchema,
   OWN_SERVER_FEATURES,
   providerIdSchema,
+  routeKeySchema,
   taskSchema,
 } from "@orb/contracts/inference";
 import { z } from "zod";
@@ -24,6 +35,8 @@ export interface ConnectionCapabilityView {
   readonly capability: Capability;
   /** Every leaf of `capability` with the attempts that decided it. */
   readonly facts: CapabilityFacts;
+  /** The route the read resolved on, which the editor opens its route-scoped statements on. */
+  readonly route: RouteKey;
   /** The same evidence fold with this row's declaration omitted. */
   readonly baseline: Capability;
   readonly tasks: readonly Task[];
@@ -39,6 +52,7 @@ export const connectionCapabilityViewSchema: z.ZodType<ConnectionCapabilityView>
   warnings: z.array(emittedWarningSchema).readonly(),
   capability: capabilitySchema,
   facts: capabilityFactsSchema,
+  route: routeKeySchema,
   baseline: capabilitySchema,
   tasks: z.array(taskSchema).readonly(),
   detectedProviderId: providerIdSchema.optional(),

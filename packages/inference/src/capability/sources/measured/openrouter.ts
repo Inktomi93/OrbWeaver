@@ -1,4 +1,4 @@
-// DATED PROBE RECEIPTS measured THROUGH OpenRouter's chat-completions route (`match.provider: "openrouter"` on the
+// DATED PROBE RECEIPTS measured THROUGH OpenRouter's chat-completions route (`match.provider: OPENROUTER_PROVIDER_ID` on the
 // `openai-compat` wire and the `chat-completions` api, any model family). Every row names that route, so another
 // OpenRouter route never inherits a measurement taken on this one. WHY a tier
 // above the advertisement exists at all: OpenRouter's `GET /models` `supported_parameters`
@@ -11,11 +11,12 @@
 // Script: `rec-probe.mjs` (session scratch, `debug.echo_upstream_body` under `includeRawChunks`), maxOutputTokens 60.
 
 import type { CapabilityOverrideInput } from "@orb/contracts/inference";
+import { OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 
 export const measuredOpenRouterRows = [
   {
     match: {
-      provider: "openrouter",
+      provider: OPENROUTER_PROVIDER_ID,
       wire: "openai-compat",
       api: "chat-completions",
       model: "^anthropic/claude-opus-5",
@@ -31,7 +32,7 @@ export const measuredOpenRouterRows = [
   },
   {
     match: {
-      provider: "openrouter",
+      provider: OPENROUTER_PROVIDER_ID,
       wire: "openai-compat",
       api: "chat-completions",
       model: "^anthropic/claude-opus-4[-.]8",
@@ -51,7 +52,7 @@ export const measuredOpenRouterRows = [
   // (`ADAPTIVE_DEFAULT_EFFORT`) reaches this route the same as the direct and agent-sdk ones.
   {
     match: {
-      provider: "openrouter",
+      provider: OPENROUTER_PROVIDER_ID,
       wire: "openai-compat",
       api: "chat-completions",
       model: "^anthropic/claude-(opus-5|fable-5|sonnet-5|opus-4[-.][78])",
@@ -71,7 +72,7 @@ export const measuredOpenRouterRows = [
   // so an off turn on this route clamps up to the lowest effort instead of spending a request on the 400.
   {
     match: {
-      provider: "openrouter",
+      provider: OPENROUTER_PROVIDER_ID,
       wire: "openai-compat",
       api: "chat-completions",
       model: "^anthropic/claude-sonnet-5[-.]5(?![0-9])",

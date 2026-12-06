@@ -1,7 +1,7 @@
 // Pure fact grammar shared by the connection editor and the Admin provider dialog; the quirk, pricing and capability row
 // builders share one shape.
 
-import type { DeclaredCapability, OwnServerFeature } from "@orb/contracts/inference";
+import type { DeclaredCapability, EndpointFeatures, OwnServerFeature } from "@orb/contracts/inference";
 import type { KeyChain } from "@orb/kit/objects";
 
 /**
@@ -75,8 +75,13 @@ export interface NumberBound {
   readonly reads: string;
 }
 
-/** A key chain from the `declared` block's root (`["features", "prefill"]`, `["generation", "context", "window"]`). */
-export type DeclaredKeys = KeyChain<DeclaredCapability>;
+/** The connection editor's reading of a `declared` block for ONE route: the model facts every route shares and, under
+ *  `features`, the server block with that route's own api features over it. The editor reads and writes this view;
+ *  writing it back puts each feature leaf on its own level. */
+export type RouteDeclared = Omit<DeclaredCapability, "server" | "routes"> & { readonly features?: EndpointFeatures | undefined };
+
+/** A key chain from a {@link RouteDeclared} view's root (`["features", "prefill"]`, `["generation", "context", "window"]`). */
+export type DeclaredKeys = KeyChain<RouteDeclared>;
 
 /** Joins a fact's keys into its page handle. A DOM attribute and a React key are strings, so the page spells one here;
  *  every shape that crosses a boundary names a fact by its key tuple. */

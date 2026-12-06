@@ -18,6 +18,7 @@ import type { ProviderId } from "../inference/provider-id.ts";
 import { providerIdSchema } from "../inference/provider-id.ts";
 import type { ProviderGenerationId, TokenDetails, UnpricedReason } from "../inference/usage.ts";
 import { modalityTokensSchema, providerGenerationIdSchema, storedGenerationUsageLegSchema, unpricedReasonSchema } from "../inference/usage.ts";
+import type { Wire } from "../inference/wires.ts";
 import { messageKindSchema, messageRoleSchema } from "./participants.ts";
 import type { TokenProvenance } from "./token-provenance.ts";
 import { tokenProvenanceSchema } from "./token-provenance.ts";
@@ -160,9 +161,8 @@ export const VARIANT_METADATA_TOKEN_COUNT_KEY = "token_count";
  *  OpenAI-compatible `system_fingerprint`): the backend's own model-mix identity for that generation, which the
  *  normalized usage core cannot express and no `message_variants` column holds. An operator reads it to tell a
  *  reloaded backend from a stable one across a room's turns, and the turn's `provider.finish` span attribute
- *  reports the same value live. A TOP-LEVEL key rather than a {@link variantProviderMetadataSchema} arm: every
- *  wire that reports one spells it the same, and the arm union dispatches on a provider literal this fact does
- *  not carry. Absent when the wire reports none — never an empty string standing in for one. */
+ *  reports the same value live. A TOP-LEVEL key rather than a {@link variantProviderMetadataSchema} field: every
+ *  wire that reports one spells it the same. Absent when the wire reports none — never an empty string standing in for one. */
 export const VARIANT_METADATA_SYSTEM_FINGERPRINT_KEY = "system_fingerprint";
 
 /** THE ONE SPELLING of the `message_variants.metadata` key marking that the provider redacted the reply's reasoning
@@ -202,44 +202,63 @@ export function modalitySplitOf(details: TokenDetails | null): ModalitySplit | n
 const reportedContextFillSchema = z.strictObject({ used: z.int().nonnegative(), window: z.int().positive() });
 export type ReportedContextFill = z.infer<typeof reportedContextFillSchema>;
 
+/** The closed list of response headers a provider names its request id in: Anthropic's `request-id`, and the
+ *  `x-request-id` OpenAI and the servers that copy its API send. A header outside the list is never stored. */
+export const REQUEST_ID_HEADERS = ["request-id", "x-request-id"] as const;
+
+/** The request ids one response named, keyed by the header that carried each. Stored in `message_variants.request_ids`. */
+export const requestIdsSchema = z.partialRecord(z.enum(REQUEST_ID_HEADERS), z.string().min(1));
+export type RequestIds = z.infer<typeof requestIdsSchema>;
+
+/** What a wire hands back beside a reply that no arm field models: the vendor's metadata bag and the raw usage frame,
+ *  kept whole as received. Opaque by declaration: stored and re-parsed, never read by key. */
+const unmodelledProviderFactsSchema = z.object({ metadata: jsonValueSchema.optional(), usage: jsonValueSchema.optional() }).strip();
+
 // Strip mode: also reads stored rows and upstream responses.
-/** The FIRST-PARTY arms of the per-provider sidecar: one NAMED shape per provider we ourselves write, keyed
- *  on a `provider` LITERAL so zod dispatches in one lookup and `tsc` narrows a reader to exactly one arm.
+/** The per-generation sidecar a variant carries, one arm per WIRE (`message_variants.provider` already names who served
+ *  it): typed fields for what a reader names, and `raw` for what the wire reported that no field models, so the record
+ *  keeps the same facts for a hosted provider and a local server.
  *
- *  WHAT MAY LIVE IN AN ARM — the admission rule, because a sidecar with no rule becomes the open bag again
- *  wearing types: ONLY a fact the NORMALIZED core cannot carry. A field whose value
- *  the same `message_variants` row already stores in a COLUMN is not provenance, it is a second home for one
- *  number, and the two drift: OpenRouter's `cache` receipt is `cache_read_tokens`, its
- *  `upstreamGeneration` is `generation_id`, and a cache read/write count has its own column. Anthropic's REAL
- *  unnormalizable fact is the ephemeral cache-creation TTL split, which is why its arm carries the same
- *  two fields the subscription arm does — one vocabulary for one concept.
+ *  WHAT MAY BE A TYPED FIELD: only a fact the normalized core cannot carry. A value the same `message_variants` row
+ *  stores in a COLUMN (cache read and write totals, the generation id, the turn cost) is never a field here, or the two
+ *  drift.
  *
- *  Every arm below has a live producer; an arm nobody writes is the "contract landed, wiring didn't" shape
- *  this sidecar exists to end. */
-const namedProviderMetadataSchema = z.discriminatedUnion("provider", [
+ *  The `unknown` arm holds a sidecar whose wire the record cannot name, kept whole as `raw`; only the migration that
+ *  re-keyed the stored arms by wire writes it, and a reader shows no wire facts for it. */
+export const variantProviderMetadataSchema = z.discriminatedUnion("wire", [
   z
     .object({
-      provider: z.literal("openrouter"),
-      /** WHICH UPSTREAM actually served the generation ("Anthropic", "DeepInfra", …) — OpenRouter's own
-       *  `providerMetadata.openrouter.provider`. NOT our discriminator under another name: `provider` on this
-       *  arm (and `message_variants.provider`) is the orbweaver REGISTRY id, always `openrouter` for a routed
-       *  turn, so without this field the vendor that actually billed is unrecoverable from the record. */
+      wire: z.literal("openai-compat"),
+      /** WHICH UPSTREAM a router sent the generation to ("Anthropic", "DeepInfra", …): the router frames'
+       *  `provider`. Without it the vendor that actually billed is unrecoverable from the record. */
       upstreamProvider: z.string().optional(),
-      /** `usage.costDetails.upstreamInferenceCost` — what the upstream charged before OpenRouter's own fee. It
-       *  reaches `cost_details.upstreamUsd` ONLY on a BYOK turn (where the split is the spend); on a
-       *  passthrough turn the column records OR's total and this is the only record of the upstream figure. */
+      /** `usage.cost_details.upstream_inference_cost`: what the upstream charged before the router's own fee. It
+       *  reaches `cost_details.upstreamUsd` only on a BYOK turn; otherwise this is the only record of the figure. */
       upstreamCost: z.number().optional(),
+      raw: unmodelledProviderFactsSchema.optional(),
     })
     .strip(),
   z
     .object({
-      provider: z.literal("claude-sub"),
-      /** The ephemeral cache-creation split by TTL (`usage.cache_creation.ephemeral_{5m,1h}_input_tokens`).
-       *  `cache_write_tokens` is their SUM — the split itself has no normalized home. */
+      wire: z.literal("anthropic-messages"),
+      /** The ephemeral cache-creation split by TTL (`usage.cache_creation.ephemeral_{5m,1h}_input_tokens`);
+       *  `cache_write_tokens` is their sum, and the split itself has no normalized home. */
       cacheCreation5mTokens: z.number().optional(),
       cacheCreation1hTokens: z.number().optional(),
-      /** Server-side web-search calls the SDK billed for this turn — dropped from `ChatUsage`
-       *  precisely because it is Anthropic-shaped, and landed here instead of nowhere. */
+      /** How many replayed thinking blocks the API dropped because the prefix before them changed
+       *  (`input_transformations` with reason `prefix_binding_mismatch`). Absent when the response listed none. */
+      thinkingDropped: z.number().optional(),
+      raw: unmodelledProviderFactsSchema.optional(),
+    })
+    .strip(),
+  z.object({ wire: z.literal("google-generative-ai"), raw: unmodelledProviderFactsSchema.optional() }).strip(),
+  z
+    .object({
+      wire: z.literal("agent-sdk"),
+      /** The same TTL split as the Messages arm. */
+      cacheCreation5mTokens: z.number().optional(),
+      cacheCreation1hTokens: z.number().optional(),
+      /** Server-side web-search calls the SDK billed for this turn; `ChatUsage` has no axis for them. */
       webSearchRequests: z.number().optional(),
       warmSpareClaimed: z.boolean().optional(),
       durationApiMs: z.number().optional(),
@@ -253,56 +272,28 @@ const namedProviderMetadataSchema = z.discriminatedUnion("provider", [
       // The Anthropic SDK's own session handle, kept as foreign provenance; never the BFF session row id.
       sdkSessionId: brandedId("AgentSdkSessionId").optional(),
       servedModel: z.string().optional(),
+      raw: unmodelledProviderFactsSchema.optional(),
     })
     .strip(),
-  z
-    .object({
-      provider: z.literal("anthropic"),
-      /** The same TTL split as the subscription arm, off `providerMetadata.anthropic.usage` (the RAW
-       *  snake-cased Anthropic usage the SDK passes through as a loose object). */
-      cacheCreation5mTokens: z.number().optional(),
-      cacheCreation1hTokens: z.number().optional(),
-      /** How many replayed thinking blocks the API dropped because the prefix before them changed
-       *  (`input_transformations` with reason `prefix_binding_mismatch`). Absent when the response listed no
-       *  transformations; above zero, it marks an edit the carried history should not have made. */
-      thinkingDropped: z.number().optional(),
-    })
-    .strip(),
+  z.object({ wire: z.literal("local-light"), raw: unmodelledProviderFactsSchema.optional() }).strip(),
+  z.object({ wire: z.literal("unknown"), raw: jsonValueSchema }).strip(),
 ]);
-
-// Strip mode: also reads stored rows and upstream responses.
-/** A PLUGIN provider's arm. Its `provider` is a PATTERN (`plugin:<namespace>/<id>`), not a literal — plugin
- *  ids are runtime data, so the set is unenumerable by construction. `raw` is `JsonValue`: storable
- *  and re-parsable, with NO reader by key (the `ReasoningPartMeta.openrouter.reasoningDetails` posture).
- *
- *  A TEMPLATE LITERAL, never `z.string().regex(…)`, and the difference is the union's whole promise: a bare
- *  `string` here ABSORBS every named arm's literal, so `meta.provider === "claude-sub"` narrowed to
- *  `claude-sub | plugin` and reading the subscription's own field off it did not compile. The inferred
- *  template type (`plugin:` + string) excludes the three named ids, so a reader narrows by the discriminator
- *  and lands on exactly one arm. The regex still runs — `templateLiteral` composes its parts' patterns, so
- *  `plugin:BAD`, `plugin:a/b/c` and a bare vendor name are all refused at the seam (probed). */
-const pluginProviderMetadataSchema = z
-  .object({
-    provider: z.templateLiteral(["plugin:", z.string().regex(/^[a-z0-9-]+\/[a-z0-9-]+$/u)]),
-    raw: jsonValueSchema,
-  })
-  .strip();
-
-/** The per-provider OPAQUE-BY-DECLARATION sidecar a variant carries: a CLOSED union of NAMED shapes —
- *  a reader like the OpenRouter cost pill names a typed field or does not compile; a plugin provider's payload
- *  lands under `raw` with NO reader by key. Never `Record<ProviderId, unknown>` (the open-bag class).
- *
- *  TWO LAYERS, and the split is load-bearing rather than stylistic: a `z.discriminatedUnion` REQUIRES every
- *  option's discriminator to expose enumerable literal values, and the plugin arm's cannot. Carrying it as a
- *  fourth option compiled and constructed fine and then THREW zod's "Invalid discriminated union option at
- *  index 3" on EVERY object input — including a valid openrouter arm — from inside zod's own option map,
- *  where `safeParse` does not contain it and neither does `.catch`. A throwing read seam is strictly
- *  worse than the open bag it replaced (it fails the history read that lists a chat), so the named arms keep
- *  their fast literal dispatch and the pattern arm is a plain union member beside them. */
-export const variantProviderMetadataSchema = z.union([namedProviderMetadataSchema, pluginProviderMetadataSchema]);
-/** The parsed `providerMetadata` arm — what a typed reader (an OpenRouter cost pill, a cache-receipt badge)
- *  narrows on. A plugin provider's arm carries `raw` and NO reader by key. */
+/** The parsed sidecar arm a reader narrows on by `wire`. */
 export type VariantProviderMetadata = z.infer<typeof variantProviderMetadataSchema>;
+/** The arm a wire's builder writes: {@link VariantProviderMetadata} narrowed to one wire. */
+export type WireProviderMetadata<W extends Wire> = Extract<VariantProviderMetadata, { readonly wire: W }>;
+
+/** The run facts a message view reads off its selected variant's sidecar: whether a model call stopped on the output
+ *  cap and the reply was continued past it, and the context the last call left. The one projection the read seam and
+ *  the commit seam share. */
+export function variantRunFactsOf(metadata: VariantProviderMetadata | null | undefined): {
+  readonly outputCapReached: boolean;
+  readonly reportedContextFill: ReportedContextFill | null;
+} {
+  return metadata?.wire === "agent-sdk"
+    ? { outputCapReached: metadata.outputCapReached === true, reportedContextFill: metadata.contextFill ?? null }
+    : { outputCapReached: false, reportedContextFill: null };
+}
 
 // Strip mode: also reads stored rows.
 /** Host-only replay provenance, matched against the selected variant's exact canonical content. */
@@ -446,9 +437,9 @@ export function parseVariantMetadata(raw: unknown): VariantMetadata {
   return variantMetadataSchema.catch(EMPTY_VARIANT_METADATA).parse(raw);
 }
 
-/** Only the parsed subscription receipt proves a no-leg legacy price is notional. */
+/** Only the parsed agent-sdk receipt proves a no-leg legacy price is notional. */
 export function legacyNotionalCostSamples(costUsd: number | null | undefined, metadata: VariantMetadata | null | undefined): number {
-  return costUsd !== null && costUsd !== undefined && (metadata?.usageLegs?.length ?? 0) === 0 && metadata?.providerMetadata?.provider === "claude-sub" ? 1 : 0;
+  return costUsd !== null && costUsd !== undefined && (metadata?.usageLegs?.length ?? 0) === 0 && metadata?.providerMetadata?.wire === "agent-sdk" ? 1 : 0;
 }
 
 // Strip mode: also reads plugin guest data, imported files and stored rows.
@@ -724,6 +715,9 @@ export interface MessageView {
   /** The provider's response id this shown swipe billed under (OpenRouter's `gen-…`, Anthropic's `msg_…`). Null
    *  where the transport reports none (agent-sdk / endpoint rows / user/system rows). */
   generationId: ProviderGenerationId | null;
+  /** The request ids the provider's response headers named ({@link REQUEST_ID_HEADERS}), for a support ticket or a log
+   *  search. Null where the response named none (agent-sdk, local-light, user/system rows, a server that sends none). */
+  requestIds: RequestIds | null;
   /** WHETHER this swipe ever carried a connection id. `recorded` + null means the referenced connection was
    *  deleted; `unrecorded` + null means no connection was recorded for this variant. */
   connectionAttributionProvenance: ConnectionAttributionProvenance;
@@ -806,6 +800,7 @@ export const messageViewSchema: z.ZodType<MessageView> = z.strictObject({
   genFinishedAt: z.number().nullable(),
   hasGeneratedVariant: z.boolean(),
   generationId: providerGenerationIdSchema.nullable(),
+  requestIds: requestIdsSchema.nullable(),
   connectionAttributionProvenance: connectionAttributionProvenanceSchema,
   connectionId: typeIdSchema(ID_PREFIX.userConnection).nullable(),
   toolCalls: z.array(toolCallRecordOutputSchema).readonly(),

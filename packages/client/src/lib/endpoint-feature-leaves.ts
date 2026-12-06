@@ -26,6 +26,7 @@ import {
   PREFILL_WITH_TOOLS,
   REASONING_BUDGET_FIELDS,
   REASONING_CHANNELS,
+  RERANK_REQUESTS,
   RESPONSE_REPLAYS,
   RESPONSES_REASONING_STREAMS,
   SAMPLER_CARRIAGES,
@@ -283,6 +284,9 @@ export const ENDPOINT_FEATURE_LEAVES_BY_FIELD: Record<keyof Required<EndpointFea
   // A fact of the provider row: which refusals the server spells is the server software's, never a connection's.
   errorSpellings: [{ keys: ["errorSpellings"], name: "error spellings read", edit: { kind: "list" }, rowOnly: true }],
   upstreamEcho: [{ keys: ["upstreamEcho"], name: "upstream body echo", edit: { kind: "enum", options: UPSTREAM_ECHOES }, unset: "not set: no echo" }],
+  rerankRequest: [
+    { keys: ["rerankRequest"], name: "rerank request body", edit: { kind: "enum", options: RERANK_REQUESTS }, unset: "not set: the score-params body" },
+  ],
   imageEmbedApi: [
     { keys: ["imageEmbedApi"], name: "image embedding route", edit: { kind: "enum", options: IMAGE_EMBED_APIS }, unset: "not set: no image embedding" },
   ],

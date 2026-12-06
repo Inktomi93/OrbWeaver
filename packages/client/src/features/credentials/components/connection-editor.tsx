@@ -4,7 +4,7 @@
 // The Purpose tier's background switch is the one control for `allowBackground`; the list row and the Model-roles
 // repair show its state and open this editor, so no surface carries a second toggle for the same flag.
 
-import type { Task } from "@orb/contracts/inference";
+import type { DeclaredRouteKey, Task } from "@orb/contracts/inference";
 import { EMBED_SPACE_FIELDS, providerDisplayLabel } from "@orb/contracts/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { AriaAnnouncer } from "@orb/ui/aria-announcer";
@@ -38,6 +38,7 @@ import {
   CONNECTION_EDITOR_FACT_KEYS,
   capabilityFactRows,
   imageInputSwitch,
+  purposeWarningNote,
   VECTOR_WIDTH_FACT_KEYS,
   withImageInput,
 } from "../lib/connection-capability-fact-model.ts";
@@ -52,6 +53,14 @@ import {
 } from "../lib/connection-editor-model.ts";
 import { explainedTask } from "../lib/connection-explain-model.ts";
 import { withDeclaredOverride, withoutDeclaredOverride } from "../lib/connection-fact-model.ts";
+import {
+  declaredFromRouteView,
+  routeFeatureLayersOf,
+  routeScopeOf,
+  routeTransportPatch,
+  withoutRouteEntry,
+  withRouteExtras,
+} from "../lib/connection-route-scope.ts";
 import { CONNECTION_PROVIDER_FIELD_NAME } from "../lib/connections-copy.ts";
 import {
   API_KEY_FIELD_NAME,
@@ -77,6 +86,7 @@ import { ConnectionImageSwitch } from "./connection-image-switch.tsx";
 import { ConnectionInspector } from "./connection-inspector.tsx";
 import { ConnectionPromptCache } from "./connection-prompt-cache.tsx";
 import { ConnectionReachability } from "./connection-reachability.tsx";
+import { ConnectionRouteField, StaleRouteEntries } from "./connection-route-field.tsx";
 import { ConnectionTransportEditor } from "./connection-transport-editor.tsx";
 
 export interface ConnectionEditorProps {
@@ -217,9 +227,21 @@ function AvailableConnectionEditorBody({
   const providerLabel = providerDisplayLabel(provider);
   // A detecting row (`features.detectServer`) reads the quirks of the server it found; its own knob stays listed.
   const detected = providers.find((row) => row.id === capabilityView.detectedProviderId);
-  const quirkLayers = [provider.features, detected?.features];
   const quirkLabel = detected === undefined ? providerLabel : providerDisplayLabel(detected);
-  const declared = connection.declared;
+  // The route-scoped statements (quirks, price, extra fields, body fields) are edited for one route: the one the connection
+  // resolved on, until the user picks another of the row's routes.
+  const [pickedRoute, setPickedRoute] = useState<DeclaredRouteKey | undefined>(undefined);
+  const {
+    route,
+    choices: routeChoices,
+    stale: staleRoutes,
+    handle: routeHandle,
+    declared,
+    extras,
+    transport,
+  } = routeScopeOf(connection, capabilityView.route, pickedRoute, provider);
+  const quirkLayers = routeFeatureLayersOf(provider, detected, route);
+  const stored = connection.declared;
   const imageSwitch = imageInputSwitch(capabilityView, declared);
   const busy = update.isPending;
   // The editor takes focus as a whole on arrival: the header's Back is DetailHeader's own, so it has no ref to take it. A
@@ -259,8 +281,10 @@ function AvailableConnectionEditorBody({
 
   // A switch stays where it was pressed, so it keeps focus; the Override and Reset buttons go away with the change.
   const overrideFact = (row: FactRow, value: unknown): void =>
-    patch({ declared: withDeclaredOverride(declared, row, value) }, factRowId(row.keys), row.edit.kind !== "switch");
-  const resetFact = (row: FactRow): void => patch({ declared: withoutDeclaredOverride(declared, row) }, factRowId(row.keys), row.edit.kind !== "switch");
+    patch({ declared: declaredFromRouteView(stored, route, withDeclaredOverride(declared, row, value)) }, factRowId(row.keys), row.edit.kind !== "switch");
+  const resetFact = (row: FactRow): void =>
+    patch({ declared: declaredFromRouteView(stored, route, withoutDeclaredOverride(declared, row)) }, factRowId(row.keys), row.edit.kind !== "switch");
+  const routeField = <ConnectionRouteField busy={busy} choices={routeChoices} onChange={setPickedRoute} route={route} />;
   const factNote = factNoteOf(checking, embedRefusal);
   const capabilityRows = capabilityFactRows(capabilityView, declared, explanation);
 
@@ -338,7 +362,7 @@ function AvailableConnectionEditorBody({
               busy={busy}
               declared={declared}
               kind={inferredKindOf(capabilityView.tasks)}
-              onChange={(next): void => patch({ declared: { ...declared, kind: next } })}
+              onChange={(next): void => patch({ declared: declaredFromRouteView(stored, route, { ...declared, kind: next }) })}
             />
             <Stack gap="tight">
               <Text voice="label">What it can be used for</Text>
@@ -354,14 +378,19 @@ function AvailableConnectionEditorBody({
               trpc={trpc}
             />
             <PurposeNotes
-              notes={[...purposeNotes(capabilityView, provider.auth === "endpoint"), ...capabilityView.warnings.map((warning) => warning.message)]}
+              notes={[
+                ...purposeNotes(capabilityView, provider.auth === "endpoint").map((text) => ({ text })),
+                ...capabilityView.warnings.map((warning) => purposeWarningNote(capabilityView.capability.kind, warning)),
+              ]}
             />
             {imageSwitch === undefined ? null : (
               <ConnectionImageSwitch
                 answer={imageSwitch}
                 checked={imageSwitch.on}
                 disabled={busy}
-                onCheckedChange={(checked): void => patch({ declared: withImageInput(declared, imageSwitch, checked) }, factRowId(imageSwitch.row.keys))}
+                onCheckedChange={(checked): void =>
+                  patch({ declared: declaredFromRouteView(stored, route, withImageInput(declared, imageSwitch, checked)) }, factRowId(imageSwitch.row.keys))
+                }
               />
             )}
             <Row align="start" gap="field" justify="between">
@@ -420,6 +449,8 @@ function AvailableConnectionEditorBody({
           title={CONNECTION_EDITOR_TIER_TITLES.advanced}
         >
           <Stack gap="block">
+            {routeField}
+            <StaleRouteEntries busy={busy} onRemove={(gone): void => patch({ declared: withoutRouteEntry(stored, gone) })} stale={staleRoutes} />
             <FactBlock
               gloss="What we measured or were told about this model. It is a statement about the server, not a setting. Changing a line here tells us what to believe, it does not change what the server does."
               label={DECLARED_FACTS_LABEL}
@@ -446,20 +477,31 @@ function AvailableConnectionEditorBody({
         </EditorTier>
 
         <EditorTier
-          badge={setBadge(diagnosticsSetCount(connection.extras, connection.transport))}
+          badge={setBadge(diagnosticsSetCount(extras, transport))}
           defaultOpen={false}
           kicker="Extra request fields · Request & response shaping · reachability"
           title={CONNECTION_EDITOR_TIER_TITLES.diagnostics}
         >
           <Stack gap="block">
-            <ConnectionExtrasBlock busy={busy} extras={connection.extras} onCommit={(next): void => patch({ extras: next })} />
+            {routeField}
+            <ConnectionExtrasBlock
+              busy={busy}
+              extras={extras}
+              key={routeHandle}
+              onCommit={(next): void => patch({ declared: withRouteExtras(stored, route, next) })}
+            />
             {connection.baseUrl === null ? null : (
               <Stack gap="tight">
                 <Text voice="label">Request &amp; response shaping</Text>
                 <Text voice="gloss">
                   For a server that doesn't speak plain OpenAI. Headers go out with the request; the map reads a reply that puts things in different places.
                 </Text>
-                <ConnectionTransportEditor busy={busy} onCommit={(next): void => patch({ transport: next })} transport={connection.transport} />
+                <ConnectionTransportEditor
+                  busy={busy}
+                  key={routeHandle}
+                  onCommit={(next): void => patch(routeTransportPatch(stored, route, next))}
+                  transport={transport}
+                />
                 <ConnectionInspector connectionId={connectionId} invalidation={invalidation} trpc={trpc} />
               </Stack>
             )}

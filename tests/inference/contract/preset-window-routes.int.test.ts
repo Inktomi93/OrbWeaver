@@ -17,16 +17,17 @@ test("a preset window lands on every offered route of an auto connection", async
     model: "unlisted-model",
     api: "auto",
     // No stated window: the server's window is an estimate, which is what a preset window replaces.
-    declared: declaredCapabilitySchema.parse({ kind: "generation", features: { detectServer: false } }),
+    declared: declaredCapabilitySchema.parse({ kind: "generation", server: { detectServer: false } }),
   });
   const routes = connection.routes ?? [];
-  expect(routes.map((route) => route.api)).toEqual(["chat-completions", "responses"]);
+  expect(routes.map((route) => route.api)).toEqual(["chat-completions", "responses", "anthropic-messages"]);
   // Positive control: the estimate is not already the preset's number on any route.
   expect(routes.map((route) => (route.capability.kind === "generation" ? route.capability.generation.context.window : null))).not.toContain(PRESET_WINDOW);
 
   const windowed = withPresetWindow(connection, PRESET_WINDOW);
   expect(generationOf(windowed).context.window).toBe(PRESET_WINDOW);
   expect(windowed.routes?.map((route) => (route.capability.kind === "generation" ? route.capability.generation.context.window : null))).toEqual([
+    PRESET_WINDOW,
     PRESET_WINDOW,
     PRESET_WINDOW,
   ]);
@@ -39,15 +40,16 @@ test("a preset window lands on the unpinned routes of a pinned connection, which
     providerId: providerIdSchema.parse(VLLM_PROVIDER_ID),
     model: "unlisted-model",
     api: "chat-completions",
-    declared: declaredCapabilitySchema.parse({ kind: "generation", features: { detectServer: false } }),
+    declared: declaredCapabilitySchema.parse({ kind: "generation", server: { detectServer: false } }),
   });
   const unpinned = connection.unpinnedRoutes ?? [];
-  expect(unpinned.map((route) => route.api)).toEqual(["responses"]);
+  expect(unpinned.map((route) => route.api)).toEqual(["responses", "anthropic-messages"]);
   // Positive control: the estimate is not already the preset's number.
   expect(unpinned.map((route) => (route.capability.kind === "generation" ? route.capability.generation.context.window : null))).not.toContain(PRESET_WINDOW);
 
   const windowed = withPresetWindow(connection, PRESET_WINDOW);
   expect(windowed.unpinnedRoutes?.map((route) => (route.capability.kind === "generation" ? route.capability.generation.context.window : null))).toEqual([
+    PRESET_WINDOW,
     PRESET_WINDOW,
   ]);
 });

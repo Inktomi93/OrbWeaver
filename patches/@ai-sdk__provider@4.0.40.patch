@@ -1,0 +1,21 @@
+diff --git a/dist/index.d.ts b/dist/index.d.ts
+index 2e3c3913ea3490d310075eaefe7bdd251b3c601b..d8d472144bbae6b52143451a9c63fd6b7f19a6a6 100644
+--- a/dist/index.d.ts
++++ b/dist/index.d.ts
+@@ -1025,14 +1025,14 @@ type ImageModelV4 = {
+    * `undefined` means that support is unknown. Callers should only route image
+    * editing requests to the model when this value resolves to `true`.
+    */
+-  readonly supportsFileInputs?: PromiseLike<boolean | undefined> | boolean;
++  readonly supportsFileInputs?: PromiseLike<boolean | undefined> | boolean | undefined;
+   /**
+    * Whether the model supports mask inputs for image editing.
+    *
+    * `undefined` means that support is unknown. Mask support is advertised
+    * separately because some models support image file inputs without masks.
+    */
+-  readonly supportsMaskInputs?: PromiseLike<boolean | undefined> | boolean;
++  readonly supportsMaskInputs?: PromiseLike<boolean | undefined> | boolean | undefined;
+   /**
+    * Generates an array of images.
+    */

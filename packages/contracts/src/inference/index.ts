@@ -40,6 +40,7 @@ export type {
 } from "./owner-ops.ts";
 export { FACTS_REACHES } from "./owner-ops.ts";
 export * from "./policy.ts";
+export * from "./pricing.ts";
 export * from "./prompt-cache.ts";
 export * from "./provider-id.ts";
 export * from "./provider-schema.ts";

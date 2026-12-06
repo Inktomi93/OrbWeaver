@@ -1,7 +1,7 @@
 import type {
   Capability,
   CapabilityOverride,
-  DeclaredCapability,
+  DeclaredCapabilityPatch,
   EmbeddingCapability,
   LeafKeys,
   ModelKind,
@@ -56,7 +56,9 @@ export type AdvertisedStatement = { readonly [K in ModelKind]: Stated<KindPatch[
 
 /** What the resolver assembled for one (connection × model), lowest tier last. */
 export interface Evidence {
-  readonly declared?: DeclaredCapability | null | undefined;
+  /** The connection's own statements, lowest first: its facts on every route, then its entry for the route this fold
+   *  reads. */
+  readonly declared?: readonly DeclaredCapabilityPatch[] | undefined;
   readonly measured?: readonly CapabilityOverride[] | undefined;
   readonly advertised?: AdvertisedStatement | undefined;
   /** Whether the advertised tier actually read a model list for this row. A builtin catalog, a wire with no list and

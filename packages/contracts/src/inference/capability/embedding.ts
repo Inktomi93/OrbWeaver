@@ -56,6 +56,9 @@ export const embeddingCapabilitySchema = z
     promptScaffold: z.enum(["chatml", "gemini-retrieval"]).optional(),
     /** The model supports retrieval task types through a native embedding API. */
     retrievalTaskType: z.boolean().optional(),
+    /** The model takes the request's `input_type` (`query` or `document`) on an OpenAI-shaped `/embeddings` body; a
+     *  model that requires it refuses a request without one. */
+    takesInputType: z.boolean().optional(),
   })
   .strip();
 export type EmbeddingCapability = z.infer<typeof embeddingCapabilitySchema>;
@@ -75,6 +78,7 @@ const EMBED_LEAF_DEFINES_SPACE = {
   localTextEncoding: true,
   promptScaffold: true,
   retrievalTaskType: true,
+  takesInputType: true,
 } as const satisfies { readonly [Leaf in keyof EmbeddingCapability]-?: boolean };
 
 const SPACE_DEFINING_LEAVES: ReadonlyMap<string, boolean> = new Map(Object.entries(EMBED_LEAF_DEFINES_SPACE));
@@ -86,7 +90,7 @@ export function embedSpaceFactsOf(embedding: EmbeddingCapability): Readonly<Reco
 
 /** The connection-row fields a vector space's identity is derived from. A patch touching none of them cannot move
  *  an owner to a new embedding generation, so neither the server preview nor the pane's confirm needs to ask. */
-export const EMBED_SPACE_FIELDS = ["providerId", "baseUrl", "model", "api", "declared", "extras", "transport"] as const;
+export const EMBED_SPACE_FIELDS = ["providerId", "baseUrl", "model", "api", "declared", "transport"] as const;
 
 /** THE VECTOR-SPACE IDENTITY of an embedding — `<model>` or `<model>@<dtype>`. THE ONE derivation of the
  *  space tag every vector row is keyed on, every retrieval scan filters on, and a generation's identity is

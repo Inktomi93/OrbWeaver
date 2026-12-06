@@ -43,7 +43,7 @@ async function generationRow(caller: Caller, options: { readonly tools: boolean;
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 }, ...(options.tools ? { tools: { parallel: false } } : {}) },
-      features: { detectServer: false },
+      server: { detectServer: false },
     },
   });
   return row.id;

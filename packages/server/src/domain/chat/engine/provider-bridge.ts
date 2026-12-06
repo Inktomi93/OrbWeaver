@@ -73,6 +73,7 @@ function chatTurnInputOf(args: { readonly req: TurnRequest; readonly onDelta: Mo
     // extras and capability — the runtime picks the wire off it; nothing here re-derives a routing fact.
     connection: req.connection,
     onObservedResult: req.onObservedResult,
+    onRouteChosen: req.onRouteChosen,
     params: req.intent,
     responseCache: FRESH_RESPONSE_BY_KIND[req.kind] ? { enabled: false, refresh: false } : undefined,
     attachmentQuality: req.attachmentQuality,
@@ -147,6 +148,7 @@ function finalTurnChunk(req: TurnRequest, result: ChatResult): TurnStreamChunk {
       stopReason: result.stopReason,
       terminalReason: result.terminalReason,
       generationId: result.generationId ?? null,
+      requestIds: result.requestIds,
       systemFingerprint: result.systemFingerprint ?? null,
       reasoningRedacted: result.reasoningRedacted,
       // A plain allowance is the common case and says nothing a reader needs; only a warned or refused turn keeps its reset.
@@ -154,10 +156,10 @@ function finalTurnChunk(req: TurnRequest, result: ChatResult): TurnStreamChunk {
         result.rateLimit === null || result.rateLimit.status === "allowed"
           ? null
           : { status: result.rateLimit.status, resetsAt: result.rateLimit.resetsAt ?? null },
-      // §5.3c class 3 — the per-provider sidecar, already NARROWED by the runtime to the closed union
+      // §5.3c class 3 — the per-wire sidecar, already NARROWED by the runtime to the closed union
       // (`backends/wire/provider-metadata.ts`). This seam carries it and decides nothing about its shape: the
       // per-vendor spelling is backend knowledge, and re-deriving it here would put provider shape above the
-      // package boundary. Absent on a provider with no first-party arm.
+      // package boundary. Absent when the wire reported nothing.
       ...(result.providerMetadata !== undefined ? { providerMetadata: result.providerMetadata } : {}),
       ...(result.toolCalls !== undefined ? { toolCalls: result.toolCalls } : {}),
       // §6.7: the pictures a modalities-capable chat model emitted inside this completion, forwarded RAW.

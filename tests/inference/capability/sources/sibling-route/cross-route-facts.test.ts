@@ -127,7 +127,7 @@ const OUTRANKING: Record<Exclude<EvidenceTier, "sibling-route" | "kind-floor">, 
   curated: (stated) => ({ curated: [capabilityOverrideSchema.parse({ generation: stated })] }),
   advertised: (stated) => ({ advertised: { kind: "generation", patch: stated, guesses: [] } }),
   measured: (stated) => ({ measured: [capabilityOverrideSchema.parse({ generation: stated })] }),
-  declared: (stated) => ({ declared: { generation: stated } }),
+  declared: (stated) => ({ declared: [{ generation: stated }] }),
 };
 const TIERS = Object.entries(OUTRANKING).map(([tier, evidence]) => ({ tier, evidence }));
 

@@ -25,7 +25,7 @@ async function bindDeepSeek(h: ChatRoot): Promise<void> {
     credentialId: credential.id,
     baseUrl: null,
     model: "deepseek-flash",
-    declared: { kind: "generation", features: { detectServer: false } },
+    declared: { kind: "generation", server: { detectServer: false } },
   });
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });
 }

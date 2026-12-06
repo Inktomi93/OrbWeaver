@@ -15,6 +15,7 @@
 
 import type { AnthropicLanguageModelOptions, AnthropicSystemMessageProviderOptions } from "@ai-sdk/anthropic";
 import type { JSONObject, LanguageModelV4CallOptions, SharedV4Headers, SharedV4ProviderOptions } from "@ai-sdk/provider";
+import type { RequestIds } from "@orb/contracts/chat";
 import type { GenerationCapability, ResolvedWarning, ResponseCache } from "@orb/contracts/inference";
 import { acceptsTurnScopedSystem } from "@orb/contracts/inference";
 import type { IntentEffortLevel } from "@orb/contracts/preset";
@@ -33,6 +34,7 @@ import { resolveCachePolicy } from "#src/plan/cache.ts";
 import { composeRefusalError, composeTurn } from "#src/plan/compose.ts";
 import { ANTHROPIC_OFF_THINKING } from "#src/plan/reasoning.ts";
 import { structuredChatResult } from "#src/plan/reply.ts";
+import type { SpelledSampling } from "#src/plan/sampling.ts";
 import { spellSampling } from "#src/plan/sampling.ts";
 import { providerErrorFromHttp, withSchemaRejection } from "../http/error-classify.ts";
 import { observeChatResult } from "../http/generation-observation.ts";
@@ -40,13 +42,14 @@ import { turnAbortSignal } from "../http/idle-timeout.ts";
 import { createLiveEvents } from "../http/live-events.ts";
 import { providerLogger } from "../http/provider-log.ts";
 import { rateLimitCanaryEvent, rateLimitFromHeaders } from "../http/rate-limit-headers.ts";
+import { requestIdsFromHeaders } from "../http/request-ids.ts";
 import { cachePolicyContextOf, responseCacheOf, responseReplaySupportedFor } from "../http/response-cache.ts";
 import { runWithPreCommitRetry } from "../http/retry.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
 import { emitTurnSpanEvents } from "../http/turn-span.ts";
 import { plannedOptions, standardSampling } from "../v4/options.ts";
 import { buildWirePlan, withMessageOptions } from "../v4/prompt.ts";
-import { emitTurnReceipts, measuredCostOf, sdkWarnings, toChatResult } from "../v4/result.ts";
+import { emitTurnReceipts, reportedCostOf, sdkWarnings, toChatResult } from "../v4/result.ts";
 import { drainStream } from "../v4/stream.ts";
 import { effortWordOf } from "../wire/applied-effort.ts";
 import { automaticCachePlan, explicitCachePlan, placeExplicitCacheMarkers } from "../wire/cache-control.ts";
@@ -144,6 +147,7 @@ function anthropicOptions(
   model: {
     readonly toolCache: SharedV4ProviderOptions | undefined;
     readonly automaticCache: ExplicitCachePlan | null;
+    readonly sampling: SpelledSampling["options"];
   },
 ): Omit<LanguageModelV4CallOptions, "prompt" | "abortSignal"> {
   const { toolCache } = model;
@@ -163,16 +167,12 @@ function anthropicOptions(
     ...anthropicStructuredOptions(plan),
   } satisfies AnthropicLanguageModelOptions;
   const anthropic: JSONObject = {
-    // The allowlisted `extras` slice FIRST, so nothing a connection declares can displace a modelled
-    // knob below it (D311: a row with no custom body keeps an allowlist that excludes every modelled key).
+    // The SDK-modelled `extras` slice; the rest of the user's body merges over the built body (`anthropicModelFor`).
     ...anthropicExtras(req.connection, warnings),
     ...modelled,
   };
   return {
-    ...standardSampling(
-      spellSampling(turn.sampling, { sampling: knobs.sampling, thinking: turn.reasoning.resolved.enabled }, warnings).options,
-      knobs.maxOutputTokens,
-    ),
+    ...standardSampling(model.sampling, knobs.maxOutputTokens),
     ...plannedOptions(plan, { cacheLastTool: toolCache }),
     providerOptions: { [PROVIDER_OPTIONS_KEY.anthropic]: anthropic },
   };
@@ -315,7 +315,11 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
   let firstDeltaAt: number | undefined;
   // A box, not a `let`: the value is assigned inside the stream callback, and TypeScript narrows a `let` read
   // after an `await` to its initializer (a property read is re-widened across the call).
-  const response: { rateLimit: RateLimitSnapshot | null; responseCache: ResponseCache | undefined } = { rateLimit: null, responseCache: undefined };
+  const response: { rateLimit: RateLimitSnapshot | null; requestIds: RequestIds | null; responseCache: ResponseCache | undefined } = {
+    rateLimit: null,
+    requestIds: null,
+    responseCache: undefined,
+  };
   const secrets = resolvedScrubSet(connection);
   const cachePlan = explicitCachePlan(composed.cache);
   const automaticCache = automaticCachePlan(composed.cache);
@@ -330,7 +334,8 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
   const toolCache = toolCacheOptions(generation, cachePlan, req.tools !== undefined && req.tools.length > 0);
   const cache = placeCache({ plan, req, cachePlan, generation, log, toolBlocks: toolCache === undefined ? 0 : 1, automaticCache });
   const prompt = withMessageOptions(plan.prompt, PROVIDER_OPTIONS_KEY.anthropic, cache.patches);
-  const options = anthropicOptions(req, composed, warnings, { toolCache, automaticCache });
+  const spelled = spellSampling(composed.sampling, { sampling: composed.knobs.sampling, thinking: composed.reasoning.resolved.enabled }, warnings);
+  const options = anthropicOptions(req, composed, warnings, { toolCache, automaticCache, sampling: spelled.options });
   const call: AnthropicCall = {
     connection,
     deps: deps.transport,
@@ -341,6 +346,8 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
     turnId: knobs.turnId,
     plannedSchema: nativeSchemaOf(structured),
     cachePolicy: composed.cache,
+    samplerBody: spelled.body,
+    warnings,
   };
   const classify = (err: unknown): ProviderError =>
     err instanceof ProviderError
@@ -375,6 +382,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
         },
         onResponse: (headers) => {
           response.rateLimit = rateLimitFromHeaders(headers, deps.now());
+          response.requestIds = requestIdsFromHeaders(headers);
           response.responseCache = composed.cache.replay.supported ? responseCacheOf(headers, secrets) : undefined;
           live.onResponse();
         },
@@ -411,18 +419,20 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
   const folded = toChatResult(drain, {
     model: connection.model,
     providerId: connection.providerId,
+    wire: connection.wire,
     providerMetadataKey: PROVIDER_OPTIONS_KEY.anthropic,
     generation,
     maxOutputTokens: knobs.maxOutputTokens,
     startedAt,
     firstDeltaAt,
     now: finishedAt,
-    measuredCost: measuredCostOf(drain.providerMetadata, drain.usage?.raw),
+    measuredCost: reportedCostOf(drain.usage?.raw),
     pricing: connection.features.pricing,
     // The `msg_…` response id — the support handle; OpenRouter's is the `gen-…` on its own transport.
     generationId: drain.responseId ?? null,
     appliedEffort: appliedEffortOf(options),
     rateLimit: response.rateLimit,
+    requestIds: response.requestIds,
     responseCache: response.responseCache,
     warnings,
     ...(iterated === null

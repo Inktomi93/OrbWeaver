@@ -211,7 +211,7 @@ async function readCommittedView(ctx: EngineContext, messageId: MessageId): Prom
  * (the import), which is why `owner_stats.reasoning_ms` was pure archaeology: every turn this app generated
  * itself counted 0ms.
  *
- * THE SECOND KEY is the per-provider sidecar the runtime narrowed (`TurnEconomics.providerMetadata`). Its
+ * THE SECOND KEY is the per-wire sidecar the runtime narrowed (`TurnEconomics.providerMetadata`). Its
  * two halves had both been built and neither was connected: the backends accumulated the vendor bag and the
  * closed union sat in contracts with no importer, so the ephemeral cache-creation split, the warm-spare
  * receipt and OpenRouter's upstream charge were collected once per turn and dropped. This is the join.
@@ -278,11 +278,11 @@ function observedResult(
   return { ...result, economics: { ...economics, ...projectGenerationUsage(legs), usageLegs: [...legs] } };
 }
 
-/** The cut call's cost at the route's price, its estimated counts read as an uncached prompt: no provider reported the
- *  cache split of a call it never finished. */
-function cutCallCost(prep: TurnPrep, estimate: StoppedCallEstimate, at: number): CostUsage {
+/** The cut call's cost at the price of the route it was sent on, its estimated counts read as an uncached prompt: no
+ *  provider reported the cache split of a call it never finished. */
+function cutCallCost(estimate: StoppedCallEstimate, at: number): CostUsage {
   return estimatedCostOf(
-    prep.connection.features.pricing,
+    estimate.sentOn.features.pricing,
     { tokensIn: estimate.tokensIn, tokensOut: estimate.tokensOut, cacheReadTokens: 0, cacheWriteTokens: 0, tokenDetails: null },
     at,
   );
@@ -342,7 +342,7 @@ function stoppedResult(
       tokensIn: (e?.tokensIn ?? 0) + estimate.tokensIn,
       tokensOut: (e?.tokensOut ?? 0) + estimate.tokensOut,
       tokenProvenance: "estimated",
-      ...withCutCallCost(e, cut.completedCalls, cutCallCost(prep, estimate, cut.at)),
+      ...withCutCallCost(e, cut.completedCalls, cutCallCost(estimate, cut.at)),
     },
   };
 }
@@ -379,10 +379,11 @@ async function recordCutCall(
         reasoningTokens: null,
         servedModel: null,
         tokenDetails: null,
-        ...cutCallCost(prep, estimate, at),
+        ...cutCallCost(estimate, at),
         model: connection.model,
         provider: connection.providerId,
-        wire: connection.wire,
+        route: estimate.sentOn.route,
+        wire: null,
         observedAt: at,
         contextWindow: null,
         maxOutputTokens: null,
@@ -413,7 +414,7 @@ function variantPayloadOf(
     content: result.content,
     reasoning: result.reasoning,
     // The measured reasoning window (the live producer the three stats readers were missing) and the
-    // runtime's per-provider sidecar (§5.3c), in ONE parsed blob.
+    // runtime's per-wire sidecar (§5.3c), in ONE parsed blob.
     metadata: liveVariantMetadata(result),
     ...economicsCommon(e),
     contextWindow: e?.contextWindow ?? null,
@@ -436,6 +437,7 @@ function variantPayloadOf(
     stopReason: e?.stopReason ?? null,
     terminalReason: e?.terminalReason ?? null,
     generationId: e?.generationId ?? null,
+    requestIds: e?.requestIds ?? null,
     // The EFFECTIVE settings the request ran under (the preset's params, custom stops joined) — the same
     // value the pipeline handed the wire, recorded as-is.
     params: result.request.intent,

@@ -17,6 +17,7 @@ import type {
   MacroFreezeRecord,
   MessageAssetOrigin,
   MessageView,
+  RequestIds,
   RoomClaim,
   TokenProvenance,
   ToolCallRecord,
@@ -31,6 +32,7 @@ import {
   parseVariantMetadata,
   VARIANT_METADATA_RATE_LIMIT_KEY,
   VARIANT_METADATA_REASONING_REDACTED_KEY,
+  variantRunFactsOf,
 } from "@orb/contracts/chat";
 import type { CostDetails, NormalizedFinishReason, ProviderGenerationId, ProviderId, ResponseCache, TokenDetails } from "@orb/contracts/inference";
 import { costUsageOf, unpricedReasonOf } from "@orb/contracts/inference";
@@ -116,6 +118,8 @@ interface CanonVariantInput {
   /** The provider's response id for this generation (OpenRouter `gen-…` — the cost key; Anthropic
    *  `msg_…` — the support handle; B7). Absent/null where the wire reports none (agent-sdk / a user-authored row). */
   readonly generationId?: ProviderGenerationId | null | undefined;
+  /** The request ids the response headers named; absent/null where it named none. */
+  readonly requestIds?: RequestIds | null | undefined;
   readonly ttftMs?: number | null | undefined;
   /** The generation's metadata sidecar (`message_variants.metadata`) — a CLOSED shape (§5.3c class 3), today
    *  carrying exactly one key on this path: the measured reasoning window
@@ -206,6 +210,7 @@ type VariantEconomics = Readonly<
     | "genStartedAt"
     | "genFinishedAt"
     | "generationId"
+    | "requestIds"
   >
 >;
 
@@ -238,6 +243,7 @@ function variantEconomics(v: CanonVariantInput): VariantEconomics {
     genStartedAt: v.genStartedAt ?? null,
     genFinishedAt: v.genFinishedAt ?? null,
     generationId: v.generationId ?? null,
+    requestIds: v.requestIds ?? null,
   };
 }
 
@@ -941,8 +947,7 @@ export function buildCommittedMessageView(params: InsertCanonMessageParams): Mes
     variantCount: 1,
     // A freshly-committed variant has never been continued — its D26 snapshot columns are null.
     hasContinuation: false,
-    outputCapReached: providerMetadata?.provider === "claude-sub" && providerMetadata.outputCapReached === true,
-    reportedContextFill: providerMetadata?.provider === "claude-sub" ? (providerMetadata.contextFill ?? null) : null,
+    ...variantRunFactsOf(providerMetadata),
     modalitySplit: modalitySplitOf(params.variant.tokenDetails ?? null),
     unpricedReason: unpricedReasonOf(costUsageOf(economics.costUsd, economics.costProvenance, params.variant.costDetails ?? null).costDetails),
     reasoningRedacted: metadata[VARIANT_METADATA_REASONING_REDACTED_KEY] === true,

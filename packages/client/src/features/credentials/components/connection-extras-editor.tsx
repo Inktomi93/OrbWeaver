@@ -21,6 +21,7 @@
 // group, which is what the review asked for and what an `aria-label` on a `div` never was.
 
 import { errorMessage } from "@orb/kit/error-message";
+import type { JsonObject } from "@orb/kit/json";
 import { Button } from "@orb/ui/button";
 import { Field } from "@orb/ui/field";
 import { Icon, Plus, Trash } from "@orb/ui/icons";
@@ -187,7 +188,7 @@ export function ConnectionExtrasBlock({
 }: {
   readonly extras: Readonly<Record<string, unknown>> | null;
   readonly busy: boolean;
-  readonly onCommit: (extras: Record<string, unknown> | null) => void;
+  readonly onCommit: (extras: JsonObject | null) => void;
 }): ReactElement {
   const idPrefix = useId();
   const [rows, setRows] = useState<readonly ExtraRow[]>(() => rowsFromExtras(extras, (index) => `${idPrefix}-${String(index)}`));

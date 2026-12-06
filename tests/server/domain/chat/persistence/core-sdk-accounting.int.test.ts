@@ -25,7 +25,8 @@ test("a failed actual SDK terminal result retains paid facts without committing 
       chatId: h.chatId,
       funderUserId: h.owner.userId,
       connectionId: fixture.connection.id,
-      wire: "agent-sdk",
+      route: expect.objectContaining({ wire: "agent-sdk" }),
+      wire: null,
       costUsd: 0.25,
       costProvenance: "estimated",
       tokensIn: 15,
@@ -125,7 +126,9 @@ test("actual SDK continuation replaces operation economics while retaining the n
     throw new Error("the real native SDK committed no selected reply");
   }
   const before = await h.root.db.select().from(messageVariants).where(eq(messageVariants.id, target.selectedVariantId)).get();
-  expect(parseVariantMetadata(before?.metadata).usageLegs).toMatchObject([{ costUsd: 0.25, wire: "agent-sdk", tokensIn: 15, tokensOut: 20, modelCalls: 3 }]);
+  expect(parseVariantMetadata(before?.metadata).usageLegs).toMatchObject([
+    { costUsd: 0.25, route: { wire: "agent-sdk" }, wire: null, tokensIn: 15, tokensOut: 20, modelCalls: 3 },
+  ]);
   const firstSession = await captureSdkSessionRows(h.root.db, h.chatId, fixture.connection.id);
   expect(firstSession).toHaveLength(1);
   await fixture.setReply({ text: " Continued.", failed: false, cost: 0.375 });
@@ -146,7 +149,9 @@ test("actual SDK continuation replaces operation economics while retaining the n
     { text: " Continued.", failed: false, cost: 0.375 },
   ]);
   const after = await h.root.db.select().from(messageVariants).where(eq(messageVariants.id, target.selectedVariantId)).get();
-  expect(parseVariantMetadata(after?.metadata).usageLegs).toMatchObject([{ costUsd: 0.125, wire: "agent-sdk", tokensIn: 15, tokensOut: 20, modelCalls: 3 }]);
+  expect(parseVariantMetadata(after?.metadata).usageLegs).toMatchObject([
+    { costUsd: 0.125, route: { wire: "agent-sdk" }, wire: null, tokensIn: 15, tokensOut: 20, modelCalls: 3 },
+  ]);
   expect(parseVariantMetadata(after?.metadata).usageLegs).toHaveLength(1);
   const afterSession = await captureSdkSessionRows(h.root.db, h.chatId, fixture.connection.id);
   expect(afterSession).toHaveLength(1);

@@ -10,8 +10,8 @@
 // user", "connection closed by the host") classifies a DELIBERATE CANCELLATION as a transient fault. A
 // retryable verdict is then honoured by our own pre-commit retry loop (`./retry.ts`), which re-runs the
 // cancelled call and bills for it again. The `@openrouter/sdk@1.1.8` client's default `retryConfig` is NOT
-// evidence here: that package is not a dependency of this tree — a probe instrument only — and the installed
-// `@openrouter/ai-sdk-provider@3.1.0` dist carries no retry loop. The law below rests on our own loop alone.
+// evidence here: that package is not a dependency of this tree, only a probe instrument. The law below rests on our
+// own loop alone.
 //
 // THE FIX SHAPE: never compose with `.any`. Re-abort OUR OWN controller with NO argument, so every cause
 // flattens to a plain `AbortError` and the provider taxonomy stays independent of any caller's abort

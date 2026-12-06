@@ -13,7 +13,6 @@ const CANARY_KEY = "key-draft-canary-0f3c";
 const DOOR_ONLY_VALUES = {
   credentialId: null,
   transport: { headers: { authorization: `Bearer ${CANARY_KEY}` } },
-  extras: { ["api_key"]: CANARY_KEY },
   modelCheck: "listed",
   allowBackground: true,
   promptCache: null,
@@ -25,7 +24,7 @@ const DRAFT = {
   baseUrl: "http://127.0.0.1:8000/v1",
   model: "qwen3-8b",
   api: "auto",
-  declared: { kind: "generation", features: { detectServer: false } },
+  declared: { kind: "generation", server: { detectServer: false } },
 } as const;
 
 test("a draft parses its own fields, and the door's other fields are refused by name", () => {
@@ -43,7 +42,29 @@ test("a key in a field the draft does not name is refused, at the top and nested
   const cases = [
     { ...DRAFT, apiKey: CANARY_KEY },
     { ...DRAFT, declared: { ...DRAFT.declared, apiKey: CANARY_KEY } },
-    { ...DRAFT, declared: { ...DRAFT.declared, features: { detectServer: false, authorization: CANARY_KEY } } },
+    // A route's body fields and body pair are the door's alone: a draft that names them is refused, not stripped.
+    {
+      ...DRAFT,
+      declared: { ...DRAFT.declared, routes: [{ route: { wire: "openai-compat", api: "chat-completions", path: null }, extras: { ["api_key"]: CANARY_KEY } }] },
+    },
+    {
+      ...DRAFT,
+      declared: {
+        ...DRAFT.declared,
+        routes: [{ route: { wire: "openai-compat", api: "chat-completions", path: null }, transport: { includeBody: { ["api_key"]: CANARY_KEY } } }],
+      },
+    },
+    {
+      ...DRAFT,
+      declared: {
+        ...DRAFT.declared,
+        server: { detectServer: false },
+        routes: [
+          { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { authorization: CANARY_KEY } },
+          { route: { wire: "openai-compat", api: null, path: null }, features: { authorization: CANARY_KEY } },
+        ],
+      },
+    },
   ];
   for (const draft of cases) {
     const parsed = connectionDraftSchema.safeParse(draft);

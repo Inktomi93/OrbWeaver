@@ -24,7 +24,7 @@ import {
 import { BACKGROUND_UNAVAILABLE_OP_CODE } from "@orb/contracts/theme";
 import type { Db } from "@orb/db";
 import { assets, settings, userSettings } from "@orb/db";
-import { assetUsedAs } from "@orb/db/query";
+import { assetUsedAs, chunkBoundValues } from "@orb/db/query";
 import type { DatabaseHandle } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
 import { DomainOperationError } from "@orb/kit/errors";
@@ -88,11 +88,19 @@ export async function ownedBackgroundIdsByHash(db: Db, ownerId: UserId, hashes: 
   if (hashes.length === 0) {
     return new Map();
   }
-  const rows = await db
-    .select({ id: assets.id, hash: assets.hash })
-    .from(assets)
-    .where(and(eq(assets.ownerId, ownerId), assetUsedAs(db, [BACKGROUND_ASSET_KIND]), inArray(assets.hash, [...new Set(hashes)])));
-  return new Map(rows.map((row) => [row.hash, row.id]));
+  // query-local accumulator over the chunks of one upload's hashes. Ends if it outlives the call.
+  const held = new Map<string, AssetId>();
+  // One upload can carry more hashes than one statement binds; the owner and the kind are its other binds.
+  for (const chunk of chunkBoundValues([...new Set(hashes)], 2)) {
+    const rows = await db
+      .select({ id: assets.id, hash: assets.hash })
+      .from(assets)
+      .where(and(eq(assets.ownerId, ownerId), assetUsedAs(db, [BACKGROUND_ASSET_KIND]), inArray(assets.hash, chunk)));
+    for (const row of rows) {
+      held.set(row.hash, row.id);
+    }
+  }
+  return held;
 }
 
 /** THE background predicate as EXISTS subqueries that RIDE the UPDATE (atomic with the write): every pinned

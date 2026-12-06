@@ -33,7 +33,7 @@ test("a cleared real embedding binding refuses implicit resolution while its own
     baseUrl: RUNTIME_ENDPOINT,
     key: RUNTIME_KEY,
     allowBackground: true,
-    declared: { kind: "embedding", embedding: { dims: 3, input: ["text"] }, features: { detectServer: false } },
+    declared: { kind: "embedding", embedding: { dims: 3, input: ["text"] }, server: { detectServer: false } },
   });
   const principal = await root.principalFor(root.ownerId);
   await root.services.connection.setBinding({ principal, task: "embed", connectionId: connection.connectionId });

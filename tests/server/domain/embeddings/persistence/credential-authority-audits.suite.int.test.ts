@@ -135,7 +135,7 @@ for (const vehicle of ["structured", "tools"] as const) {
     await ownerCaller.connection.update({
       connectionId: connection.connectionId,
       patch: {
-        declared: { kind: "generation", generation: { tools: { parallel: false }, output: { structured: ["schema"] } }, features: { detectServer: false } },
+        declared: { kind: "generation", generation: { tools: { parallel: false }, output: { structured: ["schema"] } }, server: { detectServer: false } },
       },
     });
     await ownerCaller.connection.setBinding({ task: "chat", connectionId: connection.connectionId });

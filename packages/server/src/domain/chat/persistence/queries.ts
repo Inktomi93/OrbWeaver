@@ -37,6 +37,7 @@ import {
   NO_HANDOFF_OFFER,
   NO_HISTORY_FLOOR,
   parseVariantMetadata,
+  requestIdsSchema,
   sentPromptSchema,
   standaloneVariableDeltasSchema,
   storedMacroSliceSchema,
@@ -45,6 +46,7 @@ import {
   VARIANT_METADATA_RATE_LIMIT_KEY,
   VARIANT_METADATA_REASONING_REDACTED_KEY,
   variableDeltaSchema,
+  variantRunFactsOf,
 } from "@orb/contracts/chat";
 import type { ParticipantRoleState } from "@orb/contracts/identity";
 import { costDetailsSchema, costUsageOf, tokenDetailsSchema, unpricedReasonOf } from "@orb/contracts/inference";
@@ -172,6 +174,7 @@ const messageViewSelection = {
   genFinishedAt: messageVariants.genFinishedAt,
   hasGeneratedVariant: sql<number>`exists(select 1 from ${messageVariants} where ${messageVariants.messageId} = ${messages.id} and (${messageVariants.genStartedAt} is not null or ${messageVariants.genFinishedAt} is not null))`,
   generationId: messageVariants.generationId,
+  requestIds: messageVariants.requestIds,
   connectionId: messageVariants.connectionId,
   connectionAttributionProvenance: messageVariants.connectionAttributionProvenance,
   // Raw JSON blob — parsed at the read seam by `toMessageView` (never the drizzle `$type` cast).
@@ -242,12 +245,12 @@ function toMessageView(
     reasoningRedacted: metadata[VARIANT_METADATA_REASONING_REDACTED_KEY] === true,
     rateLimit: metadata[VARIANT_METADATA_RATE_LIMIT_KEY] ?? null,
     hasGeneratedVariant: row.hasGeneratedVariant === 1,
-    outputCapReached: providerMetadata?.provider === "claude-sub" && providerMetadata.outputCapReached === true,
-    reportedContextFill: providerMetadata?.provider === "claude-sub" ? (providerMetadata.contextFill ?? null) : null,
+    ...variantRunFactsOf(providerMetadata),
     modalitySplit: modalitySplitOf(tokenDetailsSchema.nullable().catch(null).parse(tokenDetails)),
     // An unrecorded row written before costs carried their reason reads as `unstated`, never as no reason.
     unpricedReason: unpricedReasonOf(costUsageOf(view.costUsd, view.costProvenance, costDetailsSchema.nullable().catch(null).parse(costDetails)).costDetails),
     toolCalls: activeToolCalls(row.toolCalls, metadata, row.content),
+    requestIds: requestIdsSchema.nullable().catch(null).parse(view.requestIds),
   };
 }
 

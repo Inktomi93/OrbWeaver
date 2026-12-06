@@ -56,7 +56,7 @@ test("an own server's chat route shows Min-P, and a hosted protocol with no fiel
     baseUrl: "http://127.0.0.1:8000/v1",
     model: "witness-model",
     label: "vLLM box",
-    declared: { kind: "generation", generation: { sampling: SAMPLING }, features: { detectServer: false } },
+    declared: { kind: "generation", generation: { sampling: SAMPLING }, server: { detectServer: false } },
   });
   const credential = await caller.credentials.add({ provider: "anthropic", key: "synthetic-carriage-key" });
   const hosted = await caller.connection.create({

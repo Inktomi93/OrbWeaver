@@ -6,10 +6,11 @@ import type {
   SharedV4ProviderOptions,
   SharedV4Warning,
 } from "@ai-sdk/provider";
-import type { ChatReasoningPart, ChatSource, TextSignature } from "@orb/contracts/chat";
+import type { ChatReasoningPart, ChatSource, RequestIds, TextSignature } from "@orb/contracts/chat";
 import type {
   BuddyStepRef,
   CostUsage,
+  EchoSpelling,
   EndpointFeatures,
   GenerationCapability,
   PricedCostDetails,
@@ -43,6 +44,8 @@ export interface WrapFetchArgs {
   readonly label: string;
   readonly responseMap: ResponseMap | undefined;
   readonly reasoningKeys: readonly string[] | undefined;
+  /** The route's upstream-echo row; `null` when it echoes nothing, so no body field asks for one. */
+  readonly upstreamEcho: EchoSpelling | null;
   /** The openrouter transport's body shaper, and a native chat route's translation (`ollama-native.ts`); the
    *  openai-compatible transport shapes in `transformRequestBody`. */
   readonly shapeBody?: ((body: Record<string, unknown>) => Record<string, unknown>) | undefined;
@@ -108,6 +111,8 @@ export interface ResultContext {
   readonly responseCache?: ResponseCache | undefined;
   readonly model: ModelId;
   readonly providerId: ProviderId;
+  /** The wire whose builder narrows the vendor bag (`backends/wire/provider-metadata.ts`). */
+  readonly wire: Wire;
   /** The `providerMetadata` key THIS wire's SDK files vendor bags under. A compatible SDK resolves it from the
    *  caller's `providerOptions` key, never from the registry id, so reading it back under the id misses every
    *  hyphenated row. Each runner passes the same derivation it wrote `providerOptions` with. */
@@ -126,6 +131,8 @@ export interface ResultContext {
   readonly appliedEffort: IntentEffortLevel | null;
   /** The response's rate-limit headers, parsed by the transport (`backends/http/rate-limit-headers.ts`). */
   readonly rateLimit: RateLimitSnapshot | null;
+  /** The answering response's request-id headers (`backends/http/request-ids.ts`). */
+  readonly requestIds: RequestIds | null;
   readonly warnings: readonly ResolvedWarning[];
   /** Boundary-normalized facts where the SDK loses reportedness (native GenerateContent) or misses billed rows
    *  (Anthropic's per-iteration usage). */
@@ -161,6 +168,9 @@ export interface StreamDrain {
 export interface DrainCallbacks {
   readonly onPart?: (() => void) | undefined;
   readonly onRaw?: ((value: unknown) => void) | undefined;
+  /** Whether a text delta is words the wire already read off a raw frame for another channel (a vendor refusal the SDK
+   *  also streams as text). A claimed delta reaches neither the reply nor {@link DrainCallbacks.onText}. */
+  readonly claimsText?: ((text: string) => boolean) | undefined;
   readonly onText?: ((text: string) => void) | undefined;
   readonly onReasoning?: ((text: string) => void) | undefined;
   readonly onImage?: ((image: GeneratedImage) => void) | undefined;

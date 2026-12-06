@@ -55,7 +55,7 @@ async function recordedScene(root: Awaited<ReturnType<typeof createCorpusHarness
   throw new Error("The corpus must contain a host-readable narrated RPG scene update.");
 }
 
-test("only a direct Anthropic cheap round sends the state tool examples and requests their beta", { tags: "slow" }, async () => {
+test("only a route that states the tool-examples slot sends the state tool examples and requests their beta", { tags: "slow" }, async () => {
   const captured: { endpoint: string; beta: string; body: z.infer<typeof requestSchema> }[] = [];
   let replay: RecordedScene | undefined;
   const corpus = createCorpusProviderExecution({
@@ -110,7 +110,13 @@ test("only a direct Anthropic cheap round sends the state tool examples and requ
   if (direct?.baseUrl === undefined) {
     throw new Error("The built-in Anthropic provider must declare an origin.");
   }
-  const relay = providerDefSchema.parse({ ...direct, id: "corpus-anthropic-relay", baseUrl: "https://corpus-relay.invalid" });
+  // A relay on the same wire that states no tool-examples slot gets the plain tool list.
+  const relay = providerDefSchema.parse({
+    ...direct,
+    id: "corpus-anthropic-relay",
+    baseUrl: "https://corpus-relay.invalid",
+    routes: direct.routes.map((route) => ({ ...route, features: { ...route.features, toolInputExamples: false } })),
+  });
   await seedAdminProvider(root, relay, root.ownerId);
   const configuration: Parameters<typeof caller.rpg.updateConfig>[0] = {
     chatId: sample.chatId,

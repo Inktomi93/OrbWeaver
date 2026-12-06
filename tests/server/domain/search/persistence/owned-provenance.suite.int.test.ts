@@ -126,7 +126,7 @@ test("real owned avatar producers retain provenance; a labeled foreign metadata 
         declared: {
           kind: "embedding",
           embedding: { dims: CORPUS_EMBEDDING_VECTOR.length, maxInputTokens: 8192, input: ["text", "image"] },
-          features: { detectServer: false },
+          server: { detectServer: false },
         },
       },
     });

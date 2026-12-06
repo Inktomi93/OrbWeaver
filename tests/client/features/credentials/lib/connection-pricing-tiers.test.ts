@@ -4,12 +4,16 @@
 // overridden, Reset removes a declared step whole, and every patch the editor builds parses through the declared schema.
 // A declared price is the user's whole statement for the route, so it never carries a rate the editor draws no row for.
 
-import type { DeclaredKeys, FactRow } from "@orb/client/lib";
+import type { DeclaredKeys, FactRow, RouteDeclared } from "@orb/client/lib";
 import { factRowId } from "@orb/client/lib";
-import type { DeclaredCapability, EndpointFeatures, PricedUsage } from "@orb/contracts/inference";
+import type { EndpointFeatures, PricedUsage } from "@orb/contracts/inference";
 import { declaredCapabilitySchema, estimatedCostOf, OWN_SERVER_FEATURES, TOKENS_PER_MTOK } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { parseFactValue, quirkFactRows, withDeclaredOverride, withoutDeclaredOverride } from "#client/features/credentials/lib/connection-fact-model.ts";
+import { declaredFromRouteView } from "#client/features/credentials/lib/connection-route-scope.ts";
+
+/** The route the editor writes the price for: vLLM's chat route. */
+const CHAT_ROUTE = { wire: "openai-compat", api: "chat-completions", path: null } as const;
 
 const THRESHOLD = ["features", "pricing", "tiers", 0, "minPromptTokens"] as const;
 const TIER_IN = ["features", "pricing", "tiers", 0, "inputPerMTok"] as const;
@@ -18,7 +22,7 @@ const TIER_OUT = ["features", "pricing", "tiers", 0, "outputPerMTok"] as const;
 const FLAT: EndpointFeatures = { pricing: { inputPerMTok: 1, outputPerMTok: 2 } };
 const STEPPED: EndpointFeatures = { pricing: { inputPerMTok: 1, outputPerMTok: 2, tiers: [{ minPromptTokens: 200_000, inputPerMTok: 3, outputPerMTok: 6 }] } };
 
-function rowsOf(provider: EndpointFeatures, declared: DeclaredCapability | null): readonly FactRow[] {
+function rowsOf(provider: EndpointFeatures, declared: RouteDeclared | null): readonly FactRow[] {
   return quirkFactRows({ layers: [provider], label: "Provider", ownServerFeatures: OWN_SERVER_FEATURES, ownServer: true }, declared?.features);
 }
 
@@ -30,11 +34,11 @@ function rowAt(rows: readonly FactRow[], keys: DeclaredKeys): FactRow {
   return row;
 }
 
-function declare(provider: EndpointFeatures, declared: DeclaredCapability | null, keys: DeclaredKeys, raw: string): DeclaredCapability {
+function declare(provider: EndpointFeatures, declared: RouteDeclared | null, keys: DeclaredKeys, raw: string): RouteDeclared {
   const row = rowAt(rowsOf(provider, declared), keys);
   const patch = withDeclaredOverride(declared, row, parseFactValue(row.edit, raw));
   // The control that makes every step below honest: the patch the editor sends is one the server's schema takes.
-  expect(declaredCapabilitySchema.safeParse(patch).success).toBe(true);
+  expect(declaredCapabilitySchema.safeParse(declaredFromRouteView(null, CHAT_ROUTE, patch)).success).toBe(true);
   return patch;
 }
 

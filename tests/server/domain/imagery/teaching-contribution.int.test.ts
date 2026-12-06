@@ -139,7 +139,7 @@ async function toolRoom(root: ServerTestHarness): ReturnType<typeof policyRoom> 
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: true, silencesProse: false } },
-      features: { detectServer: false },
+      server: { detectServer: false },
     },
   });
   await root.services.connection.setBinding({ principal: room.host, task: "chat", connectionId: tools.id });

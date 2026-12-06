@@ -1,5 +1,6 @@
 import { clipImportText } from "@orb/contracts/import";
 import type { PortableImportOutcome } from "@orb/contracts/portability";
+import { isDatabaseFailure } from "@orb/db/query";
 import type { UserId } from "@orb/kit/ids";
 import type { OwnerImportDeps, PortableImportDeps, PortableImports } from "../contract/portable.ts";
 import type { ImportService } from "../contract/service.ts";
@@ -16,7 +17,12 @@ async function ownerImport(deps: OwnerImportDeps, ownerId: UserId): Promise<Impo
     }),
   );
 }
+// A file's own fault becomes its outcome. A database failure is no fault of the file, so it propagates: the bundle
+// loader logs it and reports its code, and a single-file door answers it as the server error it is.
 function errorOutcome(err: unknown): PortableImportOutcome {
+  if (isDatabaseFailure(err)) {
+    throw err;
+  }
   return { ok: false, error: err instanceof Error ? err.message : String(err) };
 }
 

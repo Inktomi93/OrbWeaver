@@ -95,7 +95,11 @@ test("on a strict reshaping row the react tool's left-out optional arrives as nu
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: true, silencesProse: false } },
-      features: { detectServer: false, strictJson: "default-on", structuredMode: "strict-compatible" },
+      server: { detectServer: false },
+      routes: [
+        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { strictJson: "default-on", structuredMode: "strict-compatible" } },
+        { route: { wire: "openai-compat", api: null, path: null }, features: { strictJson: "default-on", structuredMode: "strict-compatible" } },
+      ],
     },
   });
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });
