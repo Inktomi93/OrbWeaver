@@ -18,7 +18,7 @@
 // plan), so a route that pins one still folds every upstream.
 
 import type { AttemptCite, EffortLevel, ModelCatalogEntry, ReasoningCapability, RerankCapability, SamplingCapability } from "@orb/contracts/inference";
-import { builtinProvider, EFFORT_LEVELS, generationInputOf, OPENROUTER_PROVIDER_ID, parseModalities, TOOLS_PARAMETER } from "@orb/contracts/inference";
+import { EFFORT_LEVELS, generationInputOf, parseModalities, TOOLS_PARAMETER } from "@orb/contracts/inference";
 import type { AdvertisedStatement, GenerationPatch, Stated } from "#src/contract/capability.ts";
 
 const TEMP_RANGE = { min: 0, max: 2 };
@@ -35,16 +35,12 @@ const PARALLEL_TOOL_CALLS_PARAMETER = "parallel_tool_calls";
 const TOOL_CHOICE_PARAMETER = "tool_choice";
 const STRUCTURED_OUTPUTS_PARAMETER = "structured_outputs";
 
-type Upstream = NonNullable<ModelCatalogEntry["upstreams"]>[number];
+type UpstreamList = NonNullable<ModelCatalogEntry["upstreams"]>;
+type Upstream = UpstreamList["endpoints"][number];
 
-/** Where a user can open the provider list for this model, at the shipped OpenRouter row's base. */
-function upstreamListUrl(model: string): string {
-  return `${builtinProvider(OPENROUTER_PROVIDER_ID)?.baseUrl ?? ""}/models/${model}/endpoints`;
-}
-
-/** The cite on the facts the provider list decided, worded for the explain pane. */
-function upstreamsCite(model: string, named: boolean): AttemptCite {
-  const list = `OpenRouter's list of providers for ${model} (${upstreamListUrl(model)})`;
+/** The cite on the facts the provider list decided, worded for the explain pane, at the URL the list was read from. */
+function upstreamsCite(model: string, read: UpstreamList, named: boolean): AttemptCite {
+  const list = `OpenRouter's list of providers for ${model} (${read.url})`;
   return {
     cite: named ? `${list}: a setting counts only where every provider takes it` : `${list} names no provider, so the model's own settings stand`,
   };
@@ -52,7 +48,7 @@ function upstreamsCite(model: string, named: boolean): AttemptCite {
 
 /** The upstreams the per-model list named, or `undefined` when it was not read or named none. */
 function listedUpstreams(entry: ModelCatalogEntry): readonly [Upstream, ...Upstream[]] | undefined {
-  const [first, ...rest] = entry.upstreams ?? [];
+  const [first, ...rest] = entry.upstreams?.endpoints ?? [];
   return first === undefined ? undefined : [first, ...rest];
 }
 
@@ -197,7 +193,7 @@ function advertisedGenerationFromOpenRouter(entry: ModelCatalogEntry): Stated<Ge
   return {
     patch: { ...rest, ...(patch.tools === undefined || "tools" in decided ? {} : { tools: patch.tools }) },
     guesses,
-    cited: { patch: decided, cite: upstreamsCite(entry.id, upstreams !== undefined) },
+    cited: { patch: decided, cite: upstreamsCite(entry.id, entry.upstreams, upstreams !== undefined) },
   };
 }
 

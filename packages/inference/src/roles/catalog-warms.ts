@@ -149,7 +149,7 @@ export function createCatalogWarms(deps: InferenceDeps, registry: ProviderRegist
     const args = { fetch: fetchImpl, baseUrl: openRouterBaseUrl(), signal: sharedWarmSignal(), warn, scheduleTimeout: deps.scheduleTimeout };
     const run = fetchOpenRouterUpstreams(args, model).then(
       async (upstreams) => {
-        if (upstreams.length === 0) {
+        if (upstreams.endpoints.length === 0) {
           warn(`${model}: the per-upstream list names no upstream, so its model-level facts stand`);
         }
         await openRouterCatalog.amend((rows) => rows.map((candidate) => (candidate === row ? { ...row, upstreams } : candidate)));

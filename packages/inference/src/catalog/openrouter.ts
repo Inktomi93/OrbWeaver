@@ -380,7 +380,8 @@ const upstreamListSchema = z.looseObject({ data: z.looseObject({ endpoints: z.ar
 const UPSTREAMS_LABEL = "OpenRouter model endpoints";
 const UPSTREAMS_SEGMENT = "endpoints";
 
-type Upstream = NonNullable<ModelCatalogEntry["upstreams"]>[number];
+type UpstreamList = NonNullable<ModelCatalogEntry["upstreams"]>;
+type Upstream = UpstreamList["endpoints"][number];
 
 function toUpstream(raw: z.infer<typeof upstreamSchema>): Upstream {
   const choice = raw.supports_tool_choice;
@@ -398,19 +399,20 @@ interface UpstreamFetchArgs extends CatalogFetchArgs {
 /** What each upstream serving `model` states for itself: `GET /models/{author}/{slug}/endpoints`, bounded by
  *  {@link SERVER_READ_TIMEOUT_MS} and the caller's cancel. One upstream the schema cannot read fails the whole list,
  *  because a fold over the rest would claim what that upstream may refuse. */
-export async function fetchOpenRouterUpstreams(args: UpstreamFetchArgs, model: string): Promise<Upstream[]> {
+export async function fetchOpenRouterUpstreams(args: UpstreamFetchArgs, model: string): Promise<UpstreamList> {
   const path = model.split("/").map(encodeURIComponent).join("/");
+  const url = `${args.baseUrl.replace(TRAILING_SLASH_RE, "")}${MODELS_PATH}/${path}/${UPSTREAMS_SEGMENT}`;
   const deadline = deadlineSignal(args.signal, SERVER_READ_TIMEOUT_MS, args.scheduleTimeout);
   try {
     const result = await fetchJson({
       fetch: args.fetch,
-      url: `${args.baseUrl.replace(TRAILING_SLASH_RE, "")}${MODELS_PATH}/${path}/${UPSTREAMS_SEGMENT}`,
+      url,
       secrets: NO_PROVIDER_SECRETS,
       label: UPSTREAMS_LABEL,
       wire: "openai-compat",
       signal: deadline.signal,
     });
-    return upstreamListSchema.parse(result.json).data.endpoints.map(toUpstream);
+    return { url, endpoints: upstreamListSchema.parse(result.json).data.endpoints.map(toUpstream) };
   } finally {
     deadline.dispose();
   }

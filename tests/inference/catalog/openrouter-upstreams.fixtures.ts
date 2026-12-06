@@ -30,9 +30,14 @@ function stalled(init: RequestInit | undefined): Promise<Response> {
 }
 
 /** A router answering the chat list with each model's row, nothing on the embeddings and rerank lists, and each model's
- *  upstream list, or `fault` in place of every upstream list. `asked` holds each upstream list's model id, in order. */
-export function routerHost(models: readonly RecordedModel[], fault?: UpstreamFault): { readonly fetch: typeof fetch; readonly asked: readonly string[] } {
+ *  upstream list, or `fault` in place of every upstream list. `asked` holds each upstream list's model id, in order, and
+ *  `dialed` the URL each was asked at. */
+export function routerHost(
+  models: readonly RecordedModel[],
+  fault?: UpstreamFault,
+): { readonly fetch: typeof fetch; readonly asked: readonly string[]; readonly dialed: readonly string[] } {
   const asked: string[] = [];
+  const dialed: string[] = [];
   const fetchImpl: typeof fetch = (input, init) => {
     const url = new URL(new Request(input, init).url);
     const upstreamsOf = ENDPOINTS_PATH_RE.exec(url.pathname)?.[1];
@@ -42,6 +47,7 @@ export function routerHost(models: readonly RecordedModel[], fault?: UpstreamFau
     }
     const requested = decodeURIComponent(upstreamsOf);
     asked.push(requested);
+    dialed.push(url.href);
     if (fault === "stall") {
       return stalled(init);
     }
@@ -55,7 +61,7 @@ export function routerHost(models: readonly RecordedModel[], fault?: UpstreamFau
         : Response.json({ data: { id: requested, endpoints: recorded.endpoints } }),
     );
   };
-  return { fetch: fetchImpl, asked };
+  return { fetch: fetchImpl, asked, dialed };
 }
 
 export const SONNET_5_5: RecordedModel = {

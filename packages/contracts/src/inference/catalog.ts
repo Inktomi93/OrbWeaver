@@ -53,19 +53,24 @@ export const modelCatalogEntrySchema = z
       .strip()
       .nullable()
       .optional(),
-    /** What each upstream a router may send this model to states for itself, read from the router's per-model endpoint
-     *  list. Absent ⇒ that list was not read, so only the model-level row speaks; empty ⇒ it was read and named none. */
+    /** The router's per-model endpoint list: the URL it was read from, and what each upstream the router may send this
+     *  model to states for itself. Absent ⇒ that list was not read, so only the model-level row speaks; no endpoints ⇒ it
+     *  was read and named none. */
     upstreams: z
-      .array(
-        z
-          .object({
-            supportedParameters: z.array(z.string()),
-            /** Which `tool_choice` forms this upstream honours; absent ⇒ it states none. */
-            toolChoice: z.object({ required: z.boolean(), named: z.boolean(), none: z.boolean() }).strip().optional(),
-            implicitCaching: z.boolean().optional(),
-          })
-          .strip(),
-      )
+      .object({
+        url: z.string(),
+        endpoints: z.array(
+          z
+            .object({
+              supportedParameters: z.array(z.string()),
+              /** Which `tool_choice` forms this upstream honours; absent ⇒ it states none. */
+              toolChoice: z.object({ required: z.boolean(), named: z.boolean(), none: z.boolean() }).strip().optional(),
+              implicitCaching: z.boolean().optional(),
+            })
+            .strip(),
+        ),
+      })
+      .strip()
       .optional(),
     /** The catalog id whose MODEL facts this row shares, when the catalog itself says so: a floating alias's named
      *  target, or the base id a variant suffix (`:batch`) shares a canonical slug with. The capability rows match

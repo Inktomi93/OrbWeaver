@@ -44,19 +44,22 @@ async function entryOf(model: RecordedModel, withUpstreams: boolean): Promise<Mo
   return withUpstreams ? { ...entry, upstreams: await fetchOpenRouterUpstreams(args, entry.id) } : entry;
 }
 
-/** The advertised statement's own patch, the facts the provider list decided, and that list's cite. */
+/** The advertised statement's own patch, the facts the provider list decided, that list's cite, and the URL the
+ *  production reader read the list from. */
 interface ReadStatement {
   readonly base: GenerationStatement["patch"];
   readonly decided: GenerationStatement["patch"] | undefined;
   readonly cite: string | undefined;
+  readonly listUrl: string | undefined;
 }
 
 async function generationPatchOf(model: RecordedModel, withUpstreams: boolean): Promise<ReadStatement> {
-  const statement = advertisedFromOpenRouter(await entryOf(model, withUpstreams));
+  const entry = await entryOf(model, withUpstreams);
+  const statement = advertisedFromOpenRouter(entry);
   if (statement.kind !== "generation") {
     throw new Error(`expected a generation statement, got ${statement.kind}`);
   }
-  return { base: statement.patch, decided: statement.cited?.patch, cite: statement.cited?.cite.cite };
+  return { base: statement.patch, decided: statement.cited?.patch, cite: statement.cited?.cite.cite, listUrl: entry.upstreams?.url };
 }
 
 test("Sonnet 5.5: every upstream refuses a forced tool choice, so the forced forms are stated refused and none is not", async () => {
@@ -65,12 +68,12 @@ test("Sonnet 5.5: every upstream refuses a forced tool choice, so the forced for
 });
 
 test("Opus 5: Bedrock lists no structured outputs, and the schema carrier stays, because the router routes it to the upstreams that take it", async () => {
-  const { base, decided, cite } = await generationPatchOf(OPUS_5, true);
+  const { base, decided, cite, listUrl } = await generationPatchOf(OPUS_5, true);
   expect(base.output?.structured).toEqual(["schema"]);
-  // The control: the upstream list was read, and every upstream takes every choice form, so none is refused.
-  expect(cite).toBe(
-    "OpenRouter's list of providers for anthropic/claude-opus-5 (https://openrouter.ai/api/v1/models/anthropic/claude-opus-5/endpoints): a setting counts only where every provider takes it",
-  );
+  // The control: the upstream list was read, and every upstream takes every choice form, so none is refused. The cite
+  // names the list at the URL it was read from, resolved for this model.
+  expect(listUrl).toContain(OPUS_5.row.id);
+  expect(cite).toContain(listUrl);
   expect(decided?.tools).toEqual({ parallel: false });
   // The cite sits on the leaves the list decided alone: the row's own facts carry none of them.
   expect(Object.keys(decided ?? {}).toSorted()).toEqual(["sampling", "tools", "turns"]);
@@ -126,7 +129,7 @@ test("a row that lists tools where no upstream does vouches for no parallel swit
 });
 
 test("a row with no tools gains no tool cell, and caching one upstream leaves unstated is not stated", async () => {
-  const { base, decided, cite } = await generationPatchOf(
+  const { base, decided, cite, listUrl } = await generationPatchOf(
     constructed(
       [
         { ["supported_parameters"]: ["temperature"], ["supports_implicit_caching"]: true },
@@ -136,17 +139,20 @@ test("a row with no tools gains no tool cell, and caching one upstream leaves un
     ),
     true,
   );
-  // The control: the upstream list was read.
-  expect(cite).toMatch(/: a setting counts only where every provider takes it$/u);
+  // The control: the upstream list was read, and its cite stands on what it decided.
+  expect(listUrl).toBeDefined();
+  expect(cite).toContain(listUrl);
+  expect(decided).toHaveProperty("sampling");
   expect(decided).not.toHaveProperty("tools");
   expect(base).not.toHaveProperty("tools");
   expect(decided).not.toHaveProperty("turns");
 });
 
-test("Mythos 5: a list that names no provider leaves the model's own knobs, and the cite says so", async () => {
-  const { base, decided, cite } = await generationPatchOf(MYTHOS_5, true);
+test("Mythos 5: a list that names no provider leaves the model's own knobs, cited to that list on the knobs alone", async () => {
+  const { base, decided, cite, listUrl } = await generationPatchOf(MYTHOS_5, true);
   expect(decided).toEqual({ sampling: { stop: true } });
-  expect(cite).toMatch(/names no provider, so the model's own settings stand$/u);
+  expect(listUrl).toContain(MYTHOS_5.row.id);
+  expect(cite).toContain(listUrl);
   // The list decides no tool fact, so the row's own tool cell stands.
   expect(base.tools).toEqual({ parallel: false });
 });

@@ -63,9 +63,9 @@ interface TierPatch<P> extends PatchStatement {
   readonly patch: P;
 }
 
-/** One kind's patches per tier: `curated` and `measured` hold rows, `advertised` one patch, and `declared` the
- *  connection's own patches, lowest first. The record type fails `tsc` when a tier joins the ladder without a source
- *  here. */
+/** One kind's patches per tier: `curated` and `measured` hold rows, `advertised` the list's patch then the patch a second
+ *  list of the same source decided under that list's cite, and `declared` the connection's own patches, lowest first.
+ *  The record type fails `tsc` when a tier joins the ladder without a source here. */
 function patchesByTier<P extends object>(
   evidence: Evidence,
   armOf: (row: CapabilityOverride) => P | undefined,

@@ -24,6 +24,7 @@ async function routerRoot(
   AsyncDisposable & {
     readonly root: ServerTestHarness;
     readonly asked: readonly string[];
+    readonly dialed: readonly string[];
     readonly read: (model: string, signal?: AbortSignal) => Promise<GenerationRead>;
   }
 > {
@@ -37,7 +38,7 @@ async function routerRoot(
     return requireGenerationRead(await root.services.connection.capabilities({ reach: "full", principal, connectionId: created.id, signal }));
   };
   const owned = construction.move();
-  return { root, asked: host.asked, read, [Symbol.asyncDispose]: () => owned.disposeAsync() };
+  return { root, asked: host.asked, dialed: host.dialed, read, [Symbol.asyncDispose]: () => owned.disposeAsync() };
 }
 
 function samplingCite(leaves: GenerationRead["leaves"]): string | undefined {
@@ -63,19 +64,20 @@ test("a full read folds the knobs every upstream takes, amends only its own row,
   const second = await router.read(DEEPSEEK_V3_2.row.id);
   const sonnet = await router.read(SONNET_5_5.row.id);
   expect(Object.keys(first.generation.sampling).toSorted()).toEqual(["temperature", "topP"]);
-  expect(samplingCite(first.leaves)).toMatch(
-    /^OpenRouter's list of providers for deepseek\/deepseek-v3\.2 \(.*\/models\/deepseek\/deepseek-v3\.2\/endpoints\): /u,
-  );
+  // The cite names the list at the URL the read dialed, resolved for this model.
+  expect(router.dialed[0]).toContain(DEEPSEEK_V3_2.row.id);
+  expect(samplingCite(first.leaves)).toContain(router.dialed[0]);
   // The cite sits on the leaves the provider list decided, and on no other.
   expect(citedAdvertisedLeaves(first.leaves).toSorted()).toEqual(["sampling", "tools", "turns providerImplicitPromptCache"]);
   expect(second.generation.sampling).toEqual(first.generation.sampling);
-  expect(samplingCite(sonnet.leaves)).toMatch(/^OpenRouter's list of providers for anthropic\/claude-sonnet-5\.5 /u);
+  expect(router.dialed[1]).toContain(SONNET_5_5.row.id);
+  expect(samplingCite(sonnet.leaves)).toContain(router.dialed[1]);
   expect(router.asked).toEqual([DEEPSEEK_V3_2.row.id, SONNET_5_5.row.id]);
   // Lists that name upstreams raise no warn line.
   expect(logOf(router.root)).not.toMatch(/per-upstream list/u);
 });
 
-test("an upstream list that fails leaves the model row's union, named on a warn line and in the facts, and is not asked again", async () => {
+test("an upstream list that fails leaves the model row's union, named on a warn line, cited on no fact, and not asked again", async () => {
   await using router = await routerRoot([DEEPSEEK_V3_2], 503);
   const first = await router.read(DEEPSEEK_V3_2.row.id);
   const second = await router.read(DEEPSEEK_V3_2.row.id);
@@ -91,6 +93,9 @@ test("a list that names no upstream leaves the model row's union and says so on 
   await using router = await routerRoot([MYTHOS_5]);
   const read = await router.read(MYTHOS_5.row.id);
   expect(read.generation.sampling).toEqual({ stop: true });
+  // The list decided only the knobs, so its cite sits on them and on no other fact.
+  expect(citedAdvertisedLeaves(read.leaves)).toEqual(["sampling"]);
+  expect(samplingCite(read.leaves)).toContain(router.dialed[0]);
   expect(logOf(router.root)).toMatch(/anthropic\/claude-mythos-5: the per-upstream list names no upstream, so its model-level facts stand/u);
   expect(router.asked).toEqual([MYTHOS_5.row.id]);
 });
