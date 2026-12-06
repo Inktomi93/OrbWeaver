@@ -351,6 +351,10 @@ Each line is one live call made with an operator inference key; values are the r
 {"request":"POST /responses","model":"openai/gpt-oss-20b","top_k":5,"frequency_penalty":0.1,"presence_penalty":0.1,"status":200,"echoed":{"frequency_penalty":0.1,"presence_penalty":0.1}}
 {"request":"POST /chat/completions","model":"anthropic/claude-haiku-5.5","cache_control":"top-level ephemeral","call":1,"status":200,"usage":{"prompt_tokens":1553,"cached_tokens":0,"cache_write_tokens":1549,"cost":0.000197025}}
 {"request":"POST /chat/completions","model":"anthropic/claude-haiku-5.5","cache_control":"top-level ephemeral","call":2,"status":200,"usage":{"prompt_tokens":1553,"cached_tokens":1549,"cache_write_tokens":0,"cost":0.00001889}}
+{"request":"POST /chat/completions","model":"anthropic/claude-sonnet-4.6","session_id":"one per run","order":null,"calls":4,"provider":["Claude Platform on AWS","Claude Platform on AWS","Claude Platform on AWS","Claude Platform on AWS"],"cached_tokens":[0,5715,5715,5715],"cache_write_tokens":[5715,0,0,0]}
+{"request":"POST /chat/completions","model":"anthropic/claude-sonnet-4.6","provider.order":["Anthropic"],"allow_fallbacks":false,"calls":2,"provider":["Anthropic","Anthropic"],"cached_tokens":[0,5715],"cache_write_tokens":[5715,0]}
+{"request":"POST /chat/completions","model":"anthropic/claude-haiku-5.5","reasoning.effort":"high","debug.echo_upstream_body":true,"status":200,"upstream.thinking.type":"adaptive","upstream.output_config.effort":"high"}
+{"request":"POST /chat/completions","model":"anthropic/claude-mythos-5","debug.echo_upstream_body":true,"status":404,"note":"every endpoint BYOK-only or tier-gated for the probe key; mythos-5.1 and mythos-5.2 the same"}
 ```
 
 ## Endpoints not modelled

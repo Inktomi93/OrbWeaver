@@ -100,6 +100,7 @@ export function spelledServerRefusal(args: SpelledRefusalArgs): ProviderError | 
       return new ProviderError({
         kind: "invalid",
         retryable: false,
+        detail: spelling,
         message: `${args.label}: ${refusal.message} (the server said: ${match[0].slice(0, SERVER_DETAIL_LIMIT)})`,
         ...(args.classified.apiErrorStatus !== undefined ? { apiErrorStatus: args.classified.apiErrorStatus } : {}),
         cause: args.classified,

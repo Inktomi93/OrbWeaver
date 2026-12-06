@@ -2,8 +2,8 @@
 // @subject packages/inference/src/roles/catalog-warms.ts
 // An HTTP catalog warm (a server's model list, its detect probe, the OpenRouter catalog) is one request per mirror key,
 // shared by every caller that waits on it. When the last waiter aborts, the request is aborted too, so no socket stays
-// open for a read nobody waits on. Each case holds the warm's request until it is aborted, aborts the only caller, and
-// reads the request's own signal.
+// open for a read nobody waits on, and a waiter that leaves while another still waits leaves the request running. Each
+// case holds the warm's request until it is aborted, aborts its callers, and reads the request's own signal.
 import { ProviderError } from "@orb/inference";
 import { MS_PER_MINUTE } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/node";
@@ -73,6 +73,26 @@ async function abortOnlyWaiter(warm: HeldWarm, root: ServerTestHarness, connecti
   return request;
 }
 
+/** Two callers start in one tick and share the warm's one request; abort each in turn. Returns whether the request was
+ *  aborted once the first caller left, and the request's signal once both have. */
+async function abortEachOfTwo(
+  warm: HeldWarm,
+  root: ServerTestHarness,
+  connectionId: Parameters<typeof resolveFull>[1],
+): Promise<{ readonly afterFirst: boolean; readonly request: AbortSignal }> {
+  const first = new AbortController();
+  const second = new AbortController();
+  warm.arm(root);
+  const resolving = [resolveFull(root, connectionId, first.signal), resolveFull(root, connectionId, second.signal)] as const;
+  const request = await warm.held;
+  first.abort();
+  await expect(resolving[0]).rejects.toMatchObject(CANCELLED);
+  const afterFirst = request.aborted;
+  second.abort();
+  await expect(resolving[1]).rejects.toMatchObject(CANCELLED);
+  return { afterFirst, request };
+}
+
 test("the last waiter's abort ends a server's model-list warm", async () => {
   const warm = holding((url) => url.pathname.endsWith("/models"));
   await using root = await createRuntimeRoot({ providerFetch: warm.providerFetch });
@@ -117,5 +137,49 @@ test("the last waiter's abort ends the OpenRouter catalog warm", async () => {
     model: "vendor/chat-model",
   });
   const request = await abortOnlyWaiter(warm, root, row.id);
+  await expect.poll(() => request.aborted).toBe(true);
+});
+
+test("a server's model-list warm is one request for two callers, and runs until the second leaves", async () => {
+  const warm = holding((url) => url.pathname.endsWith("/models"));
+  await using root = await createRuntimeRoot({ providerFetch: warm.providerFetch });
+  const principal = await root.principalFor(root.ownerId);
+  const credential = await root.services.credentials.add({ principal, provider: "deepseek", key: RUNTIME_KEY });
+  const row = await root.services.connection.create({ principal, providerId: "deepseek", credentialId: credential.id, baseUrl: null, model: "deepseek-chat" });
+  const { afterFirst, request } = await abortEachOfTwo(warm, root, row.id);
+  expect(afterFirst).toBe(false);
+  await expect.poll(() => request.aborted).toBe(true);
+});
+
+test("a server's detect warm is one request for two callers, and runs until the second leaves", async () => {
+  const warm = holding(() => true);
+  await using root = await createRuntimeRoot({ providerFetch: warm.providerFetch });
+  const principal = await root.principalFor(root.ownerId);
+  const row = await root.services.connection.create({
+    principal,
+    providerId: "custom-openai",
+    credentialId: null,
+    baseUrl: RUNTIME_ENDPOINT,
+    model: "local-model",
+  });
+  const { afterFirst, request } = await abortEachOfTwo(warm, root, row.id);
+  expect(afterFirst).toBe(false);
+  await expect.poll(() => request.aborted).toBe(true);
+});
+
+test("the OpenRouter catalog warm is one request for two callers, and runs until the second leaves", async () => {
+  const warm = holding((url) => url.pathname.endsWith("/models"));
+  await using root = await createRuntimeRoot({ providerFetch: warm.providerFetch });
+  const principal = await root.principalFor(root.ownerId);
+  const credential = await root.services.credentials.add({ principal, provider: "openrouter", key: RUNTIME_KEY });
+  const row = await root.services.connection.create({
+    principal,
+    providerId: "openrouter",
+    credentialId: credential.id,
+    baseUrl: null,
+    model: "vendor/chat-model",
+  });
+  const { afterFirst, request } = await abortEachOfTwo(warm, root, row.id);
+  expect(afterFirst).toBe(false);
   await expect.poll(() => request.aborted).toBe(true);
 });

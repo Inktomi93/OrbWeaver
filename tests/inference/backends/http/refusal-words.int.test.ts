@@ -5,15 +5,14 @@
 import type { Capability } from "@orb/contracts/inference";
 import { GENERATION_FLOOR } from "@orb/contracts/inference";
 import { ProviderError } from "@orb/inference";
+import { HTTP_STATUS } from "@orb/kit/http-status";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createRuntimeRoot, generationCapability, RUNTIME_KEY, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const PROVIDER = "literouter";
 const MODEL = "vendor/model";
-const HTTP_BAD_REQUEST = 400;
-const HTTP_NOT_FOUND = 404;
-const HTTP_UNPROCESSABLE = 422;
+const REFUSED_STATUSES = [HTTP_STATUS.badRequest, HTTP_STATUS.notFound, HTTP_STATUS.unprocessableContent];
 const WORDS = "[LiteRouter] The prompt was flagged by the safety filter";
 // The service echoes the key it was sent; the failure must not.
 const ECHOED = `${WORDS} (key ${RUNTIME_KEY})`;
@@ -68,7 +67,7 @@ async function chatFailure(root: ServerTestHarness): Promise<ProviderError> {
   );
 }
 
-test.for([HTTP_BAD_REQUEST, HTTP_NOT_FOUND, HTTP_UNPROCESSABLE])("an image refused with %i shows the service's scrubbed words", async (status) => {
+test.for(REFUSED_STATUSES)("an image refused with %i shows the service's scrubbed words", async (status) => {
   await using root = await createRuntimeRoot({ providerFetch: refusing(status) });
   const failure = await imageFailure(root);
   expect(failure.apiErrorStatus).toBe(status);
@@ -76,7 +75,7 @@ test.for([HTTP_BAD_REQUEST, HTTP_NOT_FOUND, HTTP_UNPROCESSABLE])("an image refus
   expect(failure.message).not.toContain(RUNTIME_KEY);
 });
 
-test.for([HTTP_BAD_REQUEST, HTTP_NOT_FOUND, HTTP_UNPROCESSABLE])("a chat turn refused with %i shows the same words", async (status) => {
+test.for(REFUSED_STATUSES)("a chat turn refused with %i shows the same words", async (status) => {
   await using root = await createRuntimeRoot({ providerFetch: refusing(status) });
   const failure = await chatFailure(root);
   expect(failure.apiErrorStatus).toBe(status);

@@ -4,7 +4,7 @@
 // the same words: the one that states the spelling names the fix and is not retried; the one that does not keeps the
 // shared classifier's reading. The jinja refusal answers only a turn that carries tools. Both apis also warn when a
 // metered service, or a route that cannot carry it, ignores an own-server feature.
-import type { ChatApi } from "@orb/contracts/inference";
+import type { ChatApi, ErrorSpelling } from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
 import type { ChatTool } from "@orb/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
@@ -13,8 +13,6 @@ import { driveChat, settledProviderError, warningCodesOf } from "../../conforman
 
 const TEMPLATE_WORDS = "System message must be at the beginning.";
 const JINJA_WORDS = "tools param requires --jinja flag";
-const TEMPLATE_FIX = "Message handling";
-const JINJA_FIX = "start it with --jinja";
 const TOOL: ChatTool = { type: "function", name: "lookup", description: "Look one thing up.", inputSchema: { type: "object", properties: {} } };
 
 interface Case {
@@ -25,15 +23,22 @@ interface Case {
   readonly tools: boolean;
   /** A vLLM row asks its sleep probe before the turn, so the probe is answered awake first. */
   readonly asksSleep?: true;
-  /** The fix the failure names, or `null` when the server states no spelling for these words. */
-  readonly fix: string | null;
+  /** The spelling whose fix the failure names, or `null` when the server states no spelling for these words. */
+  readonly fix: ErrorSpelling | null;
 }
 
 const CASES: readonly Case[] = [
-  { providerId: "llama-cpp", api: "chat-completions", words: TEMPLATE_WORDS, status: HTTP_STATUS.internalServerError, tools: false, fix: TEMPLATE_FIX },
-  { providerId: "vllm", api: "responses", words: TEMPLATE_WORDS, status: HTTP_STATUS.badRequest, tools: false, asksSleep: true, fix: TEMPLATE_FIX },
+  {
+    providerId: "llama-cpp",
+    api: "chat-completions",
+    words: TEMPLATE_WORDS,
+    status: HTTP_STATUS.internalServerError,
+    tools: false,
+    fix: "chat-template-roles",
+  },
+  { providerId: "vllm", api: "responses", words: TEMPLATE_WORDS, status: HTTP_STATUS.badRequest, tools: false, asksSleep: true, fix: "chat-template-roles" },
   { providerId: "openrouter", api: "chat-completions", words: TEMPLATE_WORDS, status: HTTP_STATUS.badRequest, tools: false, fix: null },
-  { providerId: "llama-cpp", api: "chat-completions", words: JINJA_WORDS, status: HTTP_STATUS.badRequest, tools: true, fix: JINJA_FIX },
+  { providerId: "llama-cpp", api: "chat-completions", words: JINJA_WORDS, status: HTTP_STATUS.badRequest, tools: true, fix: "llama-cpp-jinja" },
   { providerId: "vllm", api: "chat-completions", words: JINJA_WORDS, status: HTTP_STATUS.badRequest, tools: true, asksSleep: true, fix: null },
   { providerId: "llama-cpp", api: "chat-completions", words: JINJA_WORDS, status: HTTP_STATUS.badRequest, tools: false, fix: null },
 ];
@@ -60,16 +65,7 @@ test.for(CASES)(
     if (error === null) {
       throw new Error("the refused turn settled with a reply");
     }
-    const failure = error;
-    expect({ kind: failure.kind, retryable: failure.retryable, named: fix === null ? null : failure.message.includes(fix) }).toEqual({
-      kind: "invalid",
-      retryable: false,
-      named: fix === null ? null : true,
-    });
-    expect({ templateFix: failure.message.includes(TEMPLATE_FIX), jinjaFix: failure.message.includes(JINJA_FIX) }).toEqual({
-      templateFix: fix === TEMPLATE_FIX,
-      jinjaFix: fix === JINJA_FIX,
-    });
+    expect({ kind: error.kind, retryable: error.retryable, spelling: error.detail ?? null }).toEqual({ kind: "invalid", retryable: false, spelling: fix });
   },
 );
 
