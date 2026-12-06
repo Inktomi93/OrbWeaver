@@ -35,36 +35,33 @@ export const UNSAFE_CAST_HOMES = homeReasons({
   },
   "packages/contracts/src/inference/wire-subset.ts": {
     walked:
-      "a brand-transparent transform (`WireReady`, packages/kit/src/json-schema/index.ts): the scrub rebuilds the caller's schema node by node and hands back the caller's own type without minting it",
+      "a brand-transparent transform (`WireReady`, packages/kit/src/json-schema/index.ts): the scrub rebuilds the caller's schema node by node and hands back the caller's own type without minting it; no factory fits, because the brand is phantom and a parse cannot carry it",
   },
   "packages/contracts/src/rpg/structured-round.ts": {
-    changes:
-      "a brand-transparent transform (`WireReady`, packages/kit/src/json-schema/index.ts): every object node pins `additionalProperties: false` and each arm's arguments are a tool's projected schema, so the caller's projected type holds",
+    changes: `${MINT_RULING}: the structured round's wrapper is the one other \`WireReady\` producer (packages/kit/src/json-schema/index.ts). \`projectJsonSchema\` takes a zod schema, and each arm's arguments are a fragment of the already projected and per-call constrained extraction schema, whose enums a zod lift would drop; every node the wrapper adds pins \`additionalProperties: false\``,
   },
-  "packages/ui/src/content/theme-scope/theme-scope.tsx": {
-    "clamped.vars": "React's `CSSProperties` names no custom property, and the clamp's vars are custom properties (`--*`) and nothing else",
-  },
-  "packages/ui/src/primitives/message-bubble/message-bubble.tsx": {
-    "scope.vars": "React's `CSSProperties` names no custom property, and a bubble scope's vars are custom properties (`--*`) and nothing else",
+  "packages/ui/src/lib/live-token-resolver.ts": {
+    "globalThis as unknown":
+      "reads DOM globals through structural shims so the module compiles in the DOM-less node world; `globalThis` has no type in common with them in either world, and no factory reads the platform's global object typed",
   },
   "packages/ui/src/markdown/reveal-plugin.ts": {
     tree: "unified hands the transformer an untyped hast tree; the local node type is the subset the walk reads",
   },
   "packages/server/src/domain/automation/contract/presets.ts": {
     knobs:
-      "the registry erases a preset's knob generic; `resolveRulePresetKnobs` validates every bag against the def's own knob schema before a builder runs, so each key it reads is present and of its declared kind",
+      "the registry erases a preset's knob generic; `resolveRulePresetKnobs` validates every bag against the def's own knob schema before a builder runs, so each key it reads is present and of its declared kind; that parser answers the erased record, and no parser is typed by a def's own knob generic",
   },
   "packages/server/src/domain/credentials/substrate/execution-witness.ts": {
-    "Object.freeze({})": `${MINT_RULING}: \`mintCredentialExecutionWitness\` is the one mint of a \`CredentialExecutionWitness\`, an identity token the module's own map resolves, minted after ownership and AAD verification`,
+    "Object.freeze({})": `${MINT_RULING}: \`mintCredentialExecutionWitness\` is the one mint of a \`CredentialExecutionWitness\`, an identity token the module's own map resolves, minted after ownership and AAD verification; the phantom-symbol interface has no runtime constructor`,
   },
   "packages/server/src/domain/workloads/engine/runner.ts": {
-    "Object.freeze({})": `${MINT_RULING}: the claimed run of an ownerless workload is the one source of an \`EveryOwnerRun\`, an identity token that only marks the every-owner arm`,
+    "Object.freeze({})": `${MINT_RULING}: the claimed run of an ownerless workload is the one source of an \`EveryOwnerRun\`, an identity token that only marks the every-owner arm; the phantom-symbol interface has no runtime constructor`,
   },
   "packages/server/src/domain/workloads/verbs/estimate-model-calls.ts": {
-    "Object.freeze({})": `${MINT_RULING}: the estimate of an ownerless workload is the one source of an \`EveryOwnerEstimate\`, an identity token that only marks the every-owner arm`,
+    "Object.freeze({})": `${MINT_RULING}: the estimate of an ownerless workload is the one source of an \`EveryOwnerEstimate\`, an identity token that only marks the every-owner arm; the phantom-symbol interface has no runtime constructor`,
   },
   "packages/server/src/primitives/role-data/index.ts": {
-    "Object.freeze({})": `${MINT_RULING}: a membership loader's capture is the one mint of a participant role state, an identity token the module's own map resolves to the seat it read`,
+    "Object.freeze({})": `${MINT_RULING}: \`captureUserRole\` and \`captureParticipantRole\` are the one mints of a \`UserRoleState\` and a \`ParticipantRoleState\`, identity tokens the module's own maps resolve to the role each loader read; the phantom-symbol interfaces have no runtime constructor`,
   },
   "packages/kit/src/handle-key/index.ts": {
     "keyPass(keyPass(text, data), data)": `${MINT_RULING}: \`handleKey\` is the one mint of a comparison key, and an empty handle keys to an empty key`,
@@ -402,10 +399,39 @@ function untypedReason({ checker, isBrand }: Judge, target: ts.Type): string | n
   return isPrimitiveTarget(target) ? UNTYPED_PRIMITIVE : null;
 }
 
-function typedReason(judge: Judge, node: TSESTree.TSAsExpression, target: ts.Type, carried: ts.Type): string | null {
-  // An object literal's type is what it spells, so `{}` built here and filled after the cast carries nothing unseen.
-  if (node.expression.type !== AST_NODE_TYPES.ObjectExpression && isOpaque(judge.checker, carried)) {
-    return untypedReason(judge, target);
+// An object literal built here, `{}` filled after the cast included, spells its own type, unless a spread or a property
+// value it holds is itself opaque: `{ ...JSON.parse(raw) }` carries the parse's blindness into the literal.
+function isSpelledLiteral(judge: Judge, expression: TSESTree.Expression, toTs: (node: TSESTree.Node) => ts.Node): boolean {
+  if (expression.type !== AST_NODE_TYPES.ObjectExpression) {
+    return false;
+  }
+  return expression.properties.every((member) => {
+    const value = member.type === AST_NODE_TYPES.SpreadElement ? member.argument : member.value;
+    return !isOpaque(judge.checker, judge.checker.getTypeAtLocation(toTs(value)));
+  });
+}
+
+// What a stand-in's cast may not name: the platform or a library supplies the value, so naming the supplier's shape is
+// not blind, but no supplier outside the tree hands over one of our contracts, rows or brands. A callable or
+// constructable type is no wire contract wherever it is declared: a contracts module may name the platform's `URL`.
+function standInReason({ checker, isBrand }: Judge, target: ts.Type): string | null {
+  const callable = target.getCallSignatures().length > 0 || target.getConstructSignatures().length > 0;
+  return (declaredInContract(checker, target) && !callable) || namesRow(target) || isBrand(target) ? UNTYPED_CAST : null;
+}
+
+/** How a cast's operand is supplied: by the platform or a library outside the tree, as an object literal that spells
+ *  its own type, or as any other value. */
+const OPERANDS = ["stand-in", "spelled-literal", "value"] as const;
+type Operand = (typeof OPERANDS)[number];
+
+interface Cast {
+  readonly node: TSESTree.TSAsExpression;
+  readonly operand: Operand;
+}
+
+function typedReason(judge: Judge, { node, operand }: Cast, target: ts.Type, carried: ts.Type): string | null {
+  if (operand !== "spelled-literal" && isOpaque(judge.checker, carried)) {
+    return operand === "stand-in" ? standInReason(judge, target) : untypedReason(judge, target);
   }
   if (node.typeAnnotation.type === AST_NODE_TYPES.TSStringKeyword && judge.isBrand(carried)) {
     return STRIPPED_BRAND;
@@ -458,14 +484,19 @@ export function noUnsafeCastRule(homes: Readonly<Record<string, Readonly<Record<
         const minted = checker.isTypeAssignableTo(checker.getTypeAtLocation(toTs.get(raw)), checker.getTypeAtLocation(toTs.get(node)));
         context.report({ node, message: minted ? REDUNDANT_CAST_ID : MINTED_BRAND });
       };
+      // A stand-in lifts only the blind-value judgement: its double cast and its brand mint are judged as any other.
+      const operandOf = (expression: TSESTree.Expression): Operand => {
+        if (isStandIn(TS6_CAST_SYNTAX, toTs.get(expression), platform)) {
+          return "stand-in";
+        }
+        return isSpelledLiteral(scope, expression, (part) => toTs.get(part)) ? "spelled-literal" : "value";
+      };
       const judge = (node: TSESTree.TSAsExpression): void => {
         if (
           isConstCast(node.typeAnnotation) ||
           UNTYPED.has(node.typeAnnotation.type) ||
           isIncludesReceiver(node) ||
-          Object.hasOwn(sites, context.sourceCode.getText(node.expression)) ||
-          // The platform or a library outside the tree supplies the value, so the cast names its supplier's object.
-          isStandIn(TS6_CAST_SYNTAX, toTs.get(node.expression), platform)
+          Object.hasOwn(sites, context.sourceCode.getText(node.expression))
         ) {
           return;
         }
@@ -473,7 +504,7 @@ export function noUnsafeCastRule(homes: Readonly<Record<string, Readonly<Record<
           syntacticReason(node) ??
           typedReason(
             scope,
-            node,
+            { node, operand: operandOf(node.expression) },
             checker.getTypeFromTypeNode(toTs.get(node.typeAnnotation) as ts.TypeNode),
             checker.getTypeAtLocation(toTs.get(node.expression)),
           );

@@ -4,7 +4,6 @@
 
 import { USER_SETTINGS_SCHEMA_KIND } from "@orb/contracts/portability";
 import type { SettingsImportOutcome, UserSettings } from "@orb/contracts/settings";
-import { parseUserSettings } from "@orb/contracts/settings";
 import { databaseForOwner } from "@orb/db/wiring-owner";
 import { isPlainObject } from "@orb/kit/guards";
 import type { UserId } from "@orb/kit/ids";
@@ -12,7 +11,7 @@ import { portableParseError } from "#primitives/serde/lib";
 import { parseUserSettingsBackup, SHARE_SAFE_SETTINGS_NAMESPACES } from "#primitives/serde/user-settings";
 import type { SettingsAssemblyContext, SettingsContext } from "../contract/service.ts";
 import { ownedBackgroundIdsByHash, readUserSettings, writeUserConfig } from "../persistence/queries.ts";
-import { deepMergePlain } from "../substrate/merge.ts";
+import { deepMergePlain, requireValidMerge } from "../substrate/merge.ts";
 
 const SETTINGS_IMPORT_BACKUP = "settings.importBackup";
 const SETTINGS_ENTITY = "settings";
@@ -65,7 +64,7 @@ export function createImportUserSettings(input: SettingsAssemblyContext): (owner
       }
 
       const at = ctx.now();
-      await writeUserConfig(ctx.db, ownerId, await relinkCarriedBackgrounds(ctx, ownerId, parseUserSettings(merged)));
+      await writeUserConfig(ctx.db, ownerId, await relinkCarriedBackgrounds(ctx, ownerId, requireValidMerge(merged)));
       await ctx.audit(
         {
           actorUserId: ownerId,

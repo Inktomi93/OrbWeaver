@@ -174,6 +174,42 @@ test.for([
     found: "named as an object type",
   },
   {
+    name: "a platform global read through Reflect and minted as a brand",
+    source: 'export const a = Reflect.get(globalThis, "probeGlobal") as ProbeId;',
+    found: "contract, row or branded",
+  },
+  {
+    name: "a platform global read through Reflect and named as a contract",
+    source: 'export const a = Reflect.get(globalThis, "probeGlobal") as ProbeView;',
+    found: "contract, row or branded",
+  },
+  { name: "the platform's global object double cast to a contract", source: "export const a = globalThis as unknown as ProbeView;", found: "double cast" },
+  {
+    name: "a transformer's tree an outside library hands in, minted as a brand",
+    source: "export function plugin(this: unknown) {\n  return (tree: unknown): ProbeId => tree as ProbeId;\n}",
+    found: "contract, row or branded",
+  },
+  {
+    name: "a plugin's outside-bound `this` double cast to a row",
+    source: "export function plugin(this: unknown): ProbeRow {\n  return this as unknown as ProbeRow;\n}",
+    found: "double cast",
+  },
+  {
+    name: "an object literal spreading a parsed JSON blob, named as a contract",
+    source: "export const a = { ...JSON.parse(raw) } as ProbeView;",
+    found: "contract, row or branded",
+  },
+  {
+    name: "an object literal spreading an any value, named as a contract",
+    source: "export const a = { ...anything } as ProbeView;",
+    found: "contract, row or branded",
+  },
+  {
+    name: "an object literal spreading an open record, named as a shape",
+    source: "declare const held: Record<string, unknown>;\nexport const a = { ...held } as Shape;",
+    found: "named as an object type",
+  },
+  {
     name: "an open record of unknown values named as a shape",
     source: "declare const held: Record<string, unknown>;\nexport const a = held as Shape;",
     found: "named as an object type",
@@ -239,7 +275,7 @@ test.for([
     source: 'export const a = Reflect.get(globalThis, "probeGlobal") as Shape;',
     found: null,
   },
-  { name: "the platform's global object named as a shape it supplies", source: "export const a = globalThis as unknown as Shape;", found: null },
+  { name: "the platform's global object named as a shape it supplies", source: "export const a = globalThis as Shape;", found: null },
   {
     name: "a plugin's `this`, which a library outside the tree binds, named as its processor",
     source: "export function plugin(this: unknown): Shape {\n  return this as Shape;\n}",
@@ -344,6 +380,14 @@ test("a home keeps its one validating predicate and no other in that file", ({ s
   const other = "export const b = (raw: string): raw is ProbeId => raw.length > 0;";
   expect(lint(scratch, PREDICATE_HOME_FILE, homed)).toEqual([]);
   expect(lint(scratch, PREDICATE_HOME_FILE, `${homed}\n${other}`)).toEqual([expect.stringContaining("type predicate that adds a brand")]);
+});
+
+test("a contracts module names a platform constructor it reads off the global object, but not a contract", ({ scratch }) => {
+  const file = "packages/contracts/src/plugin/probe-url.ts";
+  const ctor = 'export const Url = Reflect.get(globalThis, "ProbeUrl") as new (input: string) => { readonly hostname: string };';
+  const view = 'export const view = Reflect.get(globalThis, "probeGlobal") as ProbeView;';
+  expect(lint(scratch, file, ctor)).toEqual([]);
+  expect(lint(scratch, file, `${ctor}\n${view}`)).toEqual([expect.stringContaining("contract, row or branded")]);
 });
 
 test("a home keeps its one boundary cast and no other in that file", ({ scratch }) => {

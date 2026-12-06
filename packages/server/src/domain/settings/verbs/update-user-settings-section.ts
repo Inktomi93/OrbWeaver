@@ -1,18 +1,18 @@
 // verb: updateUserSettingsSection — deep-merge ONE namespace + re-validate the whole blob (the write path
 // every settings surface should use). Scoped to `params.principal.userId`. Read-merge-write under the
 // per-user serializer so a concurrent patch of a SIBLING section can't clobber this one (atomic w.r.t.
-// other same-user writes). Re-validation runs the merged blob through the lenient `parseUserSettings` before the
-// write — a malformed patch self-heals through the parser instead of nuking, except
-// an id pointer: a malformed one is refused up front (`USER_SETTINGS_POINTER_WRITES`) rather than stored as null.
+// other same-user writes). The merged blob is validated before the write (`requireValidMerge`): a leaf that heals
+// element-wise heals, and a merge the schema rejects is refused with the stored blob untouched, never written as the
+// defaults. A malformed id pointer is refused up front (`USER_SETTINGS_POINTER_WRITES`) rather than stored as null.
 
 import type { UserSettings } from "@orb/contracts/settings";
-import { parseUserSettings, USER_SETTINGS_POINTER_WRITES } from "@orb/contracts/settings";
+import { USER_SETTINGS_POINTER_WRITES } from "@orb/contracts/settings";
 import { DomainOperationError } from "@orb/kit/errors";
 import { isPlainObject } from "@orb/kit/guards";
 import { SETTINGS_OP_CODES } from "../contract/errors.ts";
 import type { SettingsContext, SettingsService } from "../contract/service.ts";
 import { readUserSettings, writeUserConfig } from "../persistence/queries.ts";
-import { deepMergePlain } from "../substrate/merge.ts";
+import { deepMergePlain, requireValidMerge } from "../substrate/merge.ts";
 
 export function createUpdateUserSettingsSection(ctx: SettingsContext): SettingsService["updateUserSettingsSection"] {
   return (params) => {
@@ -26,7 +26,7 @@ export function createUpdateUserSettingsSection(ctx: SettingsContext): SettingsS
       const existing = current[section];
       const mergedSection = deepMergePlain(isPlainObject(existing) ? existing : {}, patch);
       const at = ctx.now();
-      const nextConfig: UserSettings = parseUserSettings({ ...current, [section]: mergedSection });
+      const nextConfig: UserSettings = requireValidMerge({ ...current, [section]: mergedSection });
       await writeUserConfig(ctx.db, ownerId, nextConfig);
       // Derive verb identity from the section discriminant so N callers sharing one wire procedure
       // never form N identical audit lines — the section IS the verb identity.
