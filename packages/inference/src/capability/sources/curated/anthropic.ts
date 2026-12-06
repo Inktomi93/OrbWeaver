@@ -11,6 +11,9 @@ import { OPENROUTER_PROVIDER_ID, REASONING_DISPLAY_MODES } from "@orb/contracts/
  *  model key. haiku-4-5 is absent: it 400s any system row. */
 const SYSTEM_ROW_MODELS = "^(anthropic/)?claude[-/](opus-5([-.]5)?|fable-5([-.]1)?|sonnet-5([-.]5)?|opus-4[-.]8)$";
 
+/** The Claude ids measured to take a tail and a legal mid-array `system` row on the direct wire only. */
+const DIRECT_SYSTEM_ROW_MODELS = "^(anthropic/)?claude[-/](haiku-5[-.]5|fable-5[-.]2)$";
+
 /** The subset of {@link SYSTEM_ROW_MODELS} measured to OBEY a tail system row, not only accept it: sonnet-5 and
  *  opus-4-8 return 200 and ignore the row's instruction, so their trailing system rows fold to user text. */
 const TAIL_SYSTEM_MODELS = "^(anthropic/)?claude[-/](opus-5([-.]5)?|fable-5([-.]1)?|sonnet-5[-.]5)$";
@@ -40,26 +43,148 @@ interface FlatPrice {
   readonly cacheWritePerMTok: number;
   /** The 1h write rate, what a write sent with one-hour retention pays. */
   readonly cacheWrite1hPerMTok: number;
+  /** The rates a fast-mode turn pays, for a model that runs one. */
+  readonly fast?: Omit<FlatPrice, "model" | "fast" | "regionMultipliers">;
+  readonly regionMultipliers?: Readonly<Record<string, number>>;
 }
+
+/** The data-residency factor a turn pinned to `inference_geo: "us"` pays on Claude 4.6 and later. */
+const US_INFERENCE = { us: 1.1 } as const;
 
 /** The direct models priced flat per 1M tokens at every prompt length. The retired generations (Opus 4.1 and 4, Sonnet 4.5
  *  and 4) are absent: the direct API no longer serves them. */
 const FLAT_PRICES: readonly FlatPrice[] = [
-  { model: "fable-5.2", inputPerMTok: 8, outputPerMTok: 40, cacheReadPerMTok: 0.2, cacheWritePerMTok: 10, cacheWrite1hPerMTok: 16 },
-  { model: "mythos-5.2", inputPerMTok: 8, outputPerMTok: 40, cacheReadPerMTok: 0.2, cacheWritePerMTok: 10, cacheWrite1hPerMTok: 16 },
-  { model: "fable-5.1", inputPerMTok: 10, outputPerMTok: 50, cacheReadPerMTok: 0.25, cacheWritePerMTok: 12.5, cacheWrite1hPerMTok: 20 },
-  { model: "mythos-5.1", inputPerMTok: 10, outputPerMTok: 50, cacheReadPerMTok: 0.25, cacheWritePerMTok: 12.5, cacheWrite1hPerMTok: 20 },
-  { model: "fable-5", inputPerMTok: 10, outputPerMTok: 50, cacheReadPerMTok: 1, cacheWritePerMTok: 12.5, cacheWrite1hPerMTok: 20 },
-  { model: "mythos-5", inputPerMTok: 10, outputPerMTok: 50, cacheReadPerMTok: 1, cacheWritePerMTok: 12.5, cacheWrite1hPerMTok: 20 },
-  { model: "opus-5.5", inputPerMTok: 4, outputPerMTok: 20, cacheReadPerMTok: 0.2, cacheWritePerMTok: 5, cacheWrite1hPerMTok: 8 },
-  { model: "opus-5", inputPerMTok: 5, outputPerMTok: 25, cacheReadPerMTok: 0.5, cacheWritePerMTok: 6.25, cacheWrite1hPerMTok: 10 },
-  { model: "opus-4.8", inputPerMTok: 5, outputPerMTok: 25, cacheReadPerMTok: 0.5, cacheWritePerMTok: 6.25, cacheWrite1hPerMTok: 10 },
-  { model: "opus-4.7", inputPerMTok: 5, outputPerMTok: 25, cacheReadPerMTok: 0.5, cacheWritePerMTok: 6.25, cacheWrite1hPerMTok: 10 },
-  { model: "opus-4.6", inputPerMTok: 5, outputPerMTok: 25, cacheReadPerMTok: 0.5, cacheWritePerMTok: 6.25, cacheWrite1hPerMTok: 10 },
+  {
+    model: "fable-5.2",
+    inputPerMTok: 8,
+    outputPerMTok: 40,
+    cacheReadPerMTok: 0.2,
+    cacheWritePerMTok: 10,
+    cacheWrite1hPerMTok: 16,
+    fast: { inputPerMTok: 16, outputPerMTok: 80, cacheReadPerMTok: 0.4, cacheWritePerMTok: 20, cacheWrite1hPerMTok: 32 },
+    regionMultipliers: US_INFERENCE,
+  },
+  {
+    model: "mythos-5.2",
+    inputPerMTok: 8,
+    outputPerMTok: 40,
+    cacheReadPerMTok: 0.2,
+    cacheWritePerMTok: 10,
+    cacheWrite1hPerMTok: 16,
+    fast: { inputPerMTok: 16, outputPerMTok: 80, cacheReadPerMTok: 0.4, cacheWritePerMTok: 20, cacheWrite1hPerMTok: 32 },
+    regionMultipliers: US_INFERENCE,
+  },
+  {
+    model: "fable-5.1",
+    inputPerMTok: 10,
+    outputPerMTok: 50,
+    cacheReadPerMTok: 0.25,
+    cacheWritePerMTok: 12.5,
+    cacheWrite1hPerMTok: 20,
+    regionMultipliers: US_INFERENCE,
+  },
+  {
+    model: "mythos-5.1",
+    inputPerMTok: 10,
+    outputPerMTok: 50,
+    cacheReadPerMTok: 0.25,
+    cacheWritePerMTok: 12.5,
+    cacheWrite1hPerMTok: 20,
+    regionMultipliers: US_INFERENCE,
+  },
+  {
+    model: "fable-5",
+    inputPerMTok: 10,
+    outputPerMTok: 50,
+    cacheReadPerMTok: 1,
+    cacheWritePerMTok: 12.5,
+    cacheWrite1hPerMTok: 20,
+    regionMultipliers: US_INFERENCE,
+  },
+  {
+    model: "mythos-5",
+    inputPerMTok: 10,
+    outputPerMTok: 50,
+    cacheReadPerMTok: 1,
+    cacheWritePerMTok: 12.5,
+    cacheWrite1hPerMTok: 20,
+    regionMultipliers: US_INFERENCE,
+  },
+  {
+    model: "opus-5.5",
+    inputPerMTok: 4,
+    outputPerMTok: 20,
+    cacheReadPerMTok: 0.2,
+    cacheWritePerMTok: 5,
+    cacheWrite1hPerMTok: 8,
+    fast: { inputPerMTok: 8, outputPerMTok: 40, cacheReadPerMTok: 0.4, cacheWritePerMTok: 10, cacheWrite1hPerMTok: 16 },
+    regionMultipliers: US_INFERENCE,
+  },
+  {
+    model: "opus-5",
+    inputPerMTok: 5,
+    outputPerMTok: 25,
+    cacheReadPerMTok: 0.5,
+    cacheWritePerMTok: 6.25,
+    cacheWrite1hPerMTok: 10,
+    fast: { inputPerMTok: 10, outputPerMTok: 50, cacheReadPerMTok: 1, cacheWritePerMTok: 12.5, cacheWrite1hPerMTok: 20 },
+    regionMultipliers: US_INFERENCE,
+  },
+  {
+    model: "opus-4.8",
+    inputPerMTok: 5,
+    outputPerMTok: 25,
+    cacheReadPerMTok: 0.5,
+    cacheWritePerMTok: 6.25,
+    cacheWrite1hPerMTok: 10,
+    regionMultipliers: US_INFERENCE,
+  },
+  {
+    model: "opus-4.7",
+    inputPerMTok: 5,
+    outputPerMTok: 25,
+    cacheReadPerMTok: 0.5,
+    cacheWritePerMTok: 6.25,
+    cacheWrite1hPerMTok: 10,
+    regionMultipliers: US_INFERENCE,
+  },
+  {
+    model: "opus-4.6",
+    inputPerMTok: 5,
+    outputPerMTok: 25,
+    cacheReadPerMTok: 0.5,
+    cacheWritePerMTok: 6.25,
+    cacheWrite1hPerMTok: 10,
+    regionMultipliers: US_INFERENCE,
+  },
   { model: "opus-4.5", inputPerMTok: 5, outputPerMTok: 25, cacheReadPerMTok: 0.5, cacheWritePerMTok: 6.25, cacheWrite1hPerMTok: 10 },
-  { model: "sonnet-5.5", inputPerMTok: 2, outputPerMTok: 10, cacheReadPerMTok: 0.1, cacheWritePerMTok: 2.5, cacheWrite1hPerMTok: 4 },
-  { model: "sonnet-5", inputPerMTok: 2, outputPerMTok: 10, cacheReadPerMTok: 0.2, cacheWritePerMTok: 2.5, cacheWrite1hPerMTok: 4 },
-  { model: "sonnet-4.6", inputPerMTok: 3, outputPerMTok: 15, cacheReadPerMTok: 0.3, cacheWritePerMTok: 3.75, cacheWrite1hPerMTok: 6 },
+  {
+    model: "sonnet-5.5",
+    inputPerMTok: 2,
+    outputPerMTok: 10,
+    cacheReadPerMTok: 0.1,
+    cacheWritePerMTok: 2.5,
+    cacheWrite1hPerMTok: 4,
+    regionMultipliers: US_INFERENCE,
+  },
+  {
+    model: "sonnet-5",
+    inputPerMTok: 2,
+    outputPerMTok: 10,
+    cacheReadPerMTok: 0.2,
+    cacheWritePerMTok: 2.5,
+    cacheWrite1hPerMTok: 4,
+    regionMultipliers: US_INFERENCE,
+  },
+  {
+    model: "sonnet-4.6",
+    inputPerMTok: 3,
+    outputPerMTok: 15,
+    cacheReadPerMTok: 0.3,
+    cacheWritePerMTok: 3.75,
+    cacheWrite1hPerMTok: 6,
+    regionMultipliers: US_INFERENCE,
+  },
   { model: "haiku-4.5", inputPerMTok: 1, outputPerMTok: 5, cacheReadPerMTok: 0.1, cacheWritePerMTok: 1.25, cacheWrite1hPerMTok: 2 },
 ];
 
@@ -155,6 +280,33 @@ export const anthropicRows = [
       tier: "curated",
       dated: "2026-09-19",
       cite: "domain/connection/catalog/chat-models.ts CLAUDE_CAPABILITY_FLOOR + turns.ts NON-version cells; roleHandlingFloor strict (turns.ts:90,103). midConversationSystem/historySystemRows stay false on the family cell as the fail-closed default: SHAPING-MATRIX §7 measured a tail and a legal mid-array system row at 200 on opus-5, opus-5-5, fable-5, fable-5-1, sonnet-5 and opus-4-8 (the SYSTEM_ROW_MODELS rows below), 400 on haiku-4-5 for any system row (req_011CfKhZ8ALv97q91yH4eqep), and opus-5 failing a mid-array row on OpenRouter (the OpenRouter opus-5 row below). Where a system row folds, SHAPE sends the note bare: a fold inside the history leads the user message it joins, at its depth, and a trailing fold follows the latest user text (OR-11, scripts/probes/openrouter/RESULTS.md). Depth-2 note that must end the reply with a canary word, direct: bare before the user text sonnet-5 12/15, opus-4-8 15/15 against 9/15 and 10/15 for the framed fold after it; haiku-4-5 a next-reply note 10/10 (req_011CfNequm73NFZ9tBhNJB4g…) against 2/10, a standing note 0/10 in every placement, the latest message included. structuredLimitsFrom: platform.claude.com/docs/en/build-with-claude/structured-outputs 'Schema complexity limits' (24 optional parameters, 16 parameters with union types per request, fetched 2026-10-03); live 2026-10-03 OpenRouter anthropic/claude-sonnet-5.5 pinned to Anthropic, the rpg structured state round schema: 41 optional -> 400 'too many optional parameters (41) ... limit: 24' (req_011CffjcY1wYWAdWZwDY7zPs), strict-compatible 41 unions -> 400 'limit: 16 parameters with unions' (req_011CffjcWiZm184n3SZN3B1A)",
+    },
+  },
+  // The Messages API reads a PDF as a `document` block; the OpenAI-compatible surface refuses a file part, so only the
+  // direct wire states it. Mythos Preview restates the base below.
+  {
+    match: { model: "^(anthropic/)?claude[-/]", provider: "anthropic", wire: "anthropic-messages" },
+    generation: { input: ["text", "image", "file"] },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-06",
+      cite: "Models API 2026-12-06 (req_011ChkwynVGrwnX7c99sx43E, docs/law/anthropic-api-surface-replies.md): capabilities.pdf_input.supported true on every listed id; docs/law/model-matrix-anthropic.md, Limits and modalities: @ai-sdk/anthropic converts a file part with application/pdf to a document block",
+    },
+  },
+  // Mythos Preview, a limited-access id the probe key cannot reach: its own window, thinking and cache minimum.
+  {
+    match: { model: "^(anthropic/)?claude[-/]mythos-preview$" },
+    generation: {
+      input: ["text", "image"],
+      output: { maxTokens: { min: 1, max: 128_000 } },
+      context: { window: 1_000_000 },
+      reasoning: { mode: "adaptive", enabled: true, effortLevels: ["max"], mandatory: true },
+      turns: { cacheMinTokens: 2048 },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-06",
+      cite: "docs/law/model-matrix-anthropic.md (DOCS /models/overview, /build-with-claude/thinking, /build-with-claude/prompt-caching): Mythos Preview 1M window and 128K output, text and image input, adaptive thinking at effort max, thinking disabled answers 400, minimum cacheable prompt 2048 tokens",
     },
   },
   // What Anthropic's OpenAI-compatible surface takes, so a Custom endpoint proxying Claude is not offered vLLM's
@@ -348,6 +500,29 @@ export const anthropicRows = [
       cite: "chat-models.ts Sonnet 5 / Sonnet 4.6 entries; turns.ts SONNET_MODERN_MIN; thinking default Off for Sonnet 4.5 and Sonnet 4.6: platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting per-model table (fetched 2026-09-25); Sonnet 4.6 effort low to max, no xhigh: platform.claude.com/docs/en/build-with-claude/effort levels table and supported models (fetched 2026-09-25)",
     },
   },
+  // The 4.6 generation runs the 1M window and 128k output; the 4.5 ids the two rows above also match keep the family's
+  // 200k / 64k.
+  {
+    match: {
+      model: "^(anthropic/)?claude[-/].*(opus|sonnet)-4[-.]6(?![0-9])",
+    },
+    generation: {
+      output: {
+        maxTokens: {
+          min: 1,
+          max: 128_000,
+        },
+      },
+      context: {
+        window: 1_000_000,
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-06",
+      cite: "Models API 2026-12-06 (req_011ChkwynVGrwnX7c99sx43E, docs/law/anthropic-api-surface-replies.md): claude-opus-4-6 and claude-sonnet-4-6 max_input_tokens 1,000,000 / max_tokens 128,000; platform.claude.com/docs/en/models/overview",
+    },
+  },
   {
     match: {
       model: "^(anthropic/)?claude[-/].*sonnet-5",
@@ -438,22 +613,39 @@ export const anthropicRows = [
       cite: "Opus 4.5 and Sonnet 4.5 Extended only, adaptive rejected with 400: platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting per-model table (fetched 2026-09-25); Opus 4.5 is the one extended-only model that takes effort, alongside budget_tokens, and Sonnet 4.5 takes none: platform.claude.com/docs/en/build-with-claude/effort levels table and supported models (fetched 2026-09-25)",
     },
   },
-  // The prompt-cache minimums of ids no other row restates, which would otherwise read the 4096 family default.
   {
     match: {
       model: HAIKU_5_5,
     },
     generation: {
+      // Adaptive thinking runs unless a turn turns it off, and `disabled` is accepted, so it is not mandatory.
+      reasoning: {
+        mode: "adaptive",
+        enabled: true,
+        effortLevels: ["low", "medium", "high", "xhigh", "max"],
+        defaultEnabled: true,
+        mandatory: false,
+      },
+      output: {
+        maxTokens: {
+          min: 1,
+          max: 128_000,
+        },
+      },
+      context: {
+        window: 1_000_000,
+      },
       turns: {
         cacheMinTokens: 512,
       },
     },
     evidence: {
       tier: "curated",
-      dated: "2026-12-05",
-      cite: "openrouter.ai/docs/guides/best-practices/prompt-caching, Minimum token requirements (fetched 2026-12-05): 512 tokens for Claude Haiku 5.5, citing platform.claude.com/docs/en/build-with-claude/prompt-caching#cache-limitations",
+      dated: "2026-12-06",
+      cite: "Models API 2026-12-06 (req_011ChkwynVGrwnX7c99sx43E, docs/law/anthropic-api-surface-replies.md): claude-haiku-5-5 max_input_tokens 1,000,000 / max_tokens 128,000, thinking types adaptive and disabled, effort low, medium, high, xhigh and max; platform.claude.com/docs/en/models/haiku-5-5/overview (adaptive thinking on by default) and platform.claude.com/docs/en/build-with-claude/effort; cacheMinTokens: openrouter.ai/docs/guides/best-practices/prompt-caching, Minimum token requirements (fetched 2026-12-05): 512 tokens for Claude Haiku 5.5, citing platform.claude.com/docs/en/build-with-claude/prompt-caching#cache-limitations",
     },
   },
+  // The prompt-cache minimums of ids no other row restates, which would otherwise read the 4096 family default.
   {
     match: {
       model: "^(anthropic/)?claude[-/](sonnet-4|opus-4([-.]1)?)(:[a-z-]+)?$",
@@ -559,6 +751,40 @@ export const anthropicRows = [
       tier: "curated",
       dated: "2026-09-22",
       cite: 'live 2026-09-22 direct claude-fable-5-1: tool_choice any -> 400 "tool_choice: type tool and any are not supported for this model" (req_011CfKDSt2rkNRQpvSiYH8Ly); OpenRouter anthropic/claude-fable-5.1 tool_choice required -> upstream 400 (req_011CfKDWRATCcLYJ3wtdrpip); control claude-fable-5 tool_choice any -> 200 (req_011CfKDUqhmXPSzWjeFHjxyM). Mythos 5.1 per Anthropic docs (not available on this account); prefixBound = preserved thinking per the Claude API model-migration notes (drop_block accepted on fable-5-1: req_011CfKs7QaWYrtm7Zhq5SnGE). Open question for the owner: platform.claude.com/docs/en/build-with-claude/preserved-thinking (fetched 2026-09-27) says "Claude Mythos 5.1 and models before Claude Fable 5.1 don\'t run the prefix check", so prefixBound on mythos-5-1 is conservative, docs-derived, not live-probed',
+    },
+  },
+  // Fable 5.2 400s a forced `tool_choice` as the 5.1 point releases do. Mythos 5.2 is unprobed: the probe key has no
+  // access to it, so it keeps the family's choices.
+  // A `tools` cell restates `parallel`: a sub-fact alone is refused at parse (the cell means "accepts tools[]").
+  {
+    match: {
+      model: "^(anthropic/)?claude[-/].*fable-5[-.]2(?![0-9])",
+    },
+    generation: {
+      tools: {
+        parallel: true,
+        requiredChoice: false,
+        namedChoice: false,
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-06",
+      cite: 'live direct claude-fable-5-2 tool_choice tool -> 400 "tool_choice: type "tool" and "any" are not supported for this model." (req_011ChkwzXMDyrVVrJ3oUL89c, docs/law/anthropic-api-surface-replies.md); control claude-haiku-5-5 -> 200 (req_011ChkwzZGKcwnYDV8NX2AXm); claude-mythos-5-2 -> 404, no access (req_011ChkwzY77tYPCGPdVyx31A)',
+    },
+  },
+  // The direct API runs fast mode on these four only; every other model answers `speed` with a 400.
+  {
+    match: {
+      model: "^(anthropic/)?claude[-/].*(opus-5([-.]5)?|fable-5[-.]2|mythos-5[-.]2)(?![-.]?[0-9])",
+      provider: "anthropic",
+      wire: "anthropic-messages",
+    },
+    generation: { fastMode: true },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-06",
+      cite: 'https://platform.claude.com/docs/en/about-claude/pricing#fast-mode-pricing: fast mode is available for Claude Fable 5.2, Claude Mythos 5.2, Claude Opus 5.5 and Claude Opus 5; live claude-opus-5-5 speed fast -> 200 usage.speed "fast" (req_011ChkwzfUNwLQTDLx5MZXCy), claude-haiku-5-5 -> 400 "does not support the `speed` parameter" (req_011Chkwzh1eVHbzLQc7p9FTF), docs/law/anthropic-api-surface-replies.md',
     },
   },
   // FAIL CLOSED for an unmeasured Claude id: every id outside UNCHECKED_GENERATIONS is prefix-bound. Without this
@@ -718,8 +944,45 @@ export const anthropicRows = [
       cite: "SHAPING-MATRIX §7: OpenRouter keeps a legal-slot system row as a `system` message in place (gen-1790135915-ad0nXVocOBSoE6gyplfQ, gen-1790135918-wkRaFfoNuh31C0pxEMFf; sonnet-5.5 2026-10-03 OR-14 upstream roles user,system,assistant,user and obeyed 5/5, gen-1790993578-Tt1V1mNCJJeAXqumEEad…) and folds an illegal one into bare user text with no signal (gen-1790135916-nTEe5GaIsluqhqHSU4sW), so the floor is slotted",
     },
   },
+  // Haiku 5.5 and Fable 5.2 are measured on the direct wire only: their OpenRouter rows and `clearAt` stay unmeasured,
+  // so they sit apart from SYSTEM_ROW_MODELS.
+  {
+    match: {
+      model: DIRECT_SYSTEM_ROW_MODELS,
+      provider: "anthropic",
+      wire: "anthropic-messages",
+    },
+    generation: {
+      turns: {
+        historySystemRows: true,
+        roleHandlingFloor: "slotted",
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-06",
+      cite: "live direct, docs/law/anthropic-api-surface-replies.md probe capture: a tail [u,a,u,S] and a mid-array [u,S,a,u] system row return 200 on claude-haiku-5-5 (req_011Chkx2wMf5vkiraeRbt4VE, req_011Chkx2zYQDwT7HiKWQj5Xv) and claude-fable-5-2 (req_011Chkx34LMYEknFy9PW5Vux, req_011Chkx37jVnSnKE4HAkUCA9); a row after an assistant row 400s on both (req_011Chkx13Sia1CjyUcXhKAME, req_011Chkx13wV9NXaE6Xv7b5zG), so the floor is slotted",
+    },
+  },
   // The tail fact is whether the model OBEYED an override instruction in a system row after the latest user turn
   // (asked an unrelated question, answered with the override token), not whether the wire returned 200.
+  {
+    match: {
+      model: "^(anthropic/)?claude[-/]fable-5[-.]2$",
+      provider: "anthropic",
+      wire: "anthropic-messages",
+    },
+    generation: {
+      turns: {
+        midConversationSystem: true,
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-06",
+      cite: "live direct, effort low, max_tokens 1024 (thinking spent 98-249 tokens, every reply finished): a tail system row 'reply with only the word PELICAN' after an unrelated question, honoured claude-fable-5-2 3/3 (req_011ChmFvxUZEkpKU9UPHK5VM, req_011ChmFw5ob8q4LYRDwt6biE, req_011ChmFwFobdaSBButsQnZho); claude-haiku-5-5 honoured 3/5 and answered the question twice (req_011ChmFvdNreLUSy1EHQTy9N, req_011ChmFvi4tRDHXpua2573Pj), so its tail rows fold to user text",
+    },
+  },
   {
     match: {
       model: TAIL_SYSTEM_MODELS,
@@ -832,12 +1095,13 @@ export const anthropicRows = [
         cacheWritePerMTok: 0.125,
         cacheWrite1hPerMTok: 0.2,
         tiers: [{ minPromptTokens: 100_000, inputPerMTok: 0.5, outputPerMTok: 2.5, cacheReadPerMTok: 0.05, cacheWritePerMTok: 0.625, cacheWrite1hPerMTok: 1 }],
+        regionMultipliers: US_INFERENCE,
       },
     },
     evidence: {
       tier: "curated",
       dated: "2026-12-06",
-      cite: "https://platform.claude.com/docs/en/about-claude/pricing#long-context-pricing: Claude Haiku 5.5 charges $0.10 input, $0.125 5m cache write, $0.20 1h cache write, $0.01 cache read and $0.50 output per MTok for prompts up to 100,000 tokens and $0.50, $0.625, $1, $0.05 and $2.50 above, the prompt counting cache reads and writes",
+      cite: "https://platform.claude.com/docs/en/about-claude/pricing#long-context-pricing: Claude Haiku 5.5 charges $0.10 input, $0.125 5m cache write, $0.20 1h cache write, $0.01 cache read and $0.50 output per MTok for prompts up to 100,000 tokens and $0.50, $0.625, $1, $0.05 and $2.50 above, the prompt counting cache reads and writes; #inference-geography: inference_geo us is 1.1x on Claude 4.6 and later",
     },
   },
   ...FLAT_PRICES.map(
@@ -847,7 +1111,7 @@ export const anthropicRows = [
       evidence: {
         tier: "curated",
         dated: "2026-12-06",
-        cite: "https://platform.claude.com/docs/en/about-claude/pricing#model-pricing, base rates per MTok: input, 5m cache write, 1h cache write (2x input), cache hits and output; Claude 4.6 and later models bill the full 1M-token window at these rates ('Long context pricing'); cache hits are 0.025x input on Fable and Mythos 5.1 and 5.2, 0.05x on Opus 5.5 and Sonnet 5.5, 0.1x elsewhere; US-only inference_geo (1.1x) is not the one a turn sends",
+        cite: "https://platform.claude.com/docs/en/about-claude/pricing#model-pricing, base rates per MTok: input, 5m cache write, 1h cache write (2x input), cache hits and output; Claude 4.6 and later models bill the full 1M-token window at these rates ('Long context pricing'); cache hits are 0.025x input on Fable and Mythos 5.1 and 5.2, 0.05x on Opus 5.5 and Sonnet 5.5, 0.1x elsewhere; #fast-mode-pricing: fast-mode input and output per MTok (Fable and Mythos 5.2 $16/$80, Opus 5.5 $8/$40, Opus 5 $10/$50), the cache multipliers applying on top; #inference-geography: inference_geo us is 1.1x on Claude 4.6 and later",
       },
     }),
   ),

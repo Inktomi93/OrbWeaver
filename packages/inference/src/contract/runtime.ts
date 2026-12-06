@@ -140,6 +140,12 @@ const endpointModelSchema = z
       .object({ values: z.array(z.union([z.boolean(), z.string()])).min(1), default: z.union([z.boolean(), z.string()]) })
       .strip()
       .optional(),
+    /** The thinking types and effort levels the Anthropic Models API marks supported, in its own words
+     *  (`capabilities.thinking.types`, `capabilities.effort`); an empty list says none. Absent ⇒ not stated. */
+    anthropic: z
+      .object({ thinkingTypes: z.array(z.string()).optional(), efforts: z.array(z.string()).optional() })
+      .strip()
+      .optional(),
     /** Whether the server continues a delivered trailing assistant row as sent today: `deliver` = it continues,
      *  `none` = it closes the turn and starts a new one. Measured per model where the server can render a prompt. */
     prefill: z.enum(PREFILL_MODES).optional(),

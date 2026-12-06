@@ -179,10 +179,17 @@ function resolveSlop(
   return { ...(slopList !== undefined ? { slopList } : {}), ...(slopStrength !== undefined ? { slopStrength } : {}) };
 }
 
+// Whether the model reasons on this turn: it sends reasoning, or it leaves the effort unset on a model that reasons
+// unless told not to. A model off by default (`defaultEnabled: false`) does not reason on an unset turn.
+function thinksThisTurn(capability: GenerationCapability, reasoning: ResolvedReasoning): boolean {
+  const { enabled, defaultEnabled } = capability.reasoning;
+  return reasoning.enabled || (enabled && reasoning.offChosen !== true && defaultEnabled !== false);
+}
+
 function resolveSampling(params: UserIntent, capability: GenerationCapability, reasoning: ResolvedReasoning, warnings: ResolvedWarning[]): ResolvedSampling {
   const s = capability.sampling;
   const quality = knownQuality(params.quality, warnings);
-  const withheld = new Set(reasoning.offChosen === true ? [] : (capability.reasoning.offOnlySamplers ?? []));
+  const withheld = new Set(thinksThisTurn(capability, reasoning) ? (capability.reasoning.offOnlySamplers ?? []) : []);
   const flag = <T>(label: Exclude<SamplerKnob, SamplingRangeKnob>, value: T | undefined): T | undefined =>
     s[label] === true && withheld.has(label) ? dropWithheld(label, value, warnings) : resolveFlag(label, value, s[label], warnings);
   const numeric = (knob: SamplingRangeKnob, value: number | undefined): number | undefined =>

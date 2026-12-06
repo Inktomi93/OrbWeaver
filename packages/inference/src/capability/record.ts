@@ -168,7 +168,16 @@ type TurnsValues = LevelValues<
 /** The generation block a record projects to. */
 export type GenerationValues = LevelValues<
   Omit<GenerationFacts, "reasoning" | "output" | "context" | "turns">,
-  "samplingDefaults" | "routeSamplingDefaults" | "maxStopSequences" | "maxToolDefinitions" | "verbosity" | "logprobs" | "tools" | "image" | "contextCompression"
+  | "samplingDefaults"
+  | "routeSamplingDefaults"
+  | "maxStopSequences"
+  | "maxToolDefinitions"
+  | "verbosity"
+  | "logprobs"
+  | "fastMode"
+  | "tools"
+  | "image"
+  | "contextCompression"
 > & {
   reasoning: ReasoningValues;
   output: OutputValues;

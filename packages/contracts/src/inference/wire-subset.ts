@@ -115,6 +115,13 @@ const UNANCHORED_PATTERN: NodeRefusal = {
   },
 };
 
+/** Anthropic's subset takes `anyOf` only as its node's own shape: beside `type`, `properties` or
+ *  `additionalProperties` the API answers a 400. */
+const ANY_OF_BESIDE_OBJECT_KEYS: NodeRefusal = {
+  label: "anyOf beside type or properties",
+  test: (node) => "anyOf" in node && ["type", "properties", "additionalProperties"].some((key) => key in node),
+};
+
 /** Anthropic's subset takes `allOf`, but not beside or over a `$ref`. */
 const ALL_OF_WITH_REF: NodeRefusal = {
   label: "allOf with $ref",
@@ -257,13 +264,13 @@ export const WIRE_SUBSETS: Readonly<Record<WireSchemaMode, WireSubset>> = {
     requireAllAsNullable: false,
     clampMinItems: false,
   },
-  // platform.claude.com structured-outputs: bounds unsupported except `minItems` 0|1; `oneOf`, `allOf` with
-  // `$ref` and external `$ref` unsupported; one complexity table for every request with `output_config.format`
+  // platform.claude.com structured-outputs: bounds unsupported except `minItems` 0|1; `oneOf`, `not`, `anyOf` beside
+  // the node's own keys, `allOf` with `$ref` and external `$ref` unsupported; one complexity table for every request with `output_config.format`
   // or `strict: true` tools.
   "anthropic-format": {
     strip: new Set<string>([...ANTHROPIC_STRIPPED_BOUNDS, ...META_KEYWORDS]),
-    refuse: new Set<string>(["oneOf"]),
-    refuseNodes: [ALL_OF_WITH_REF, EXTERNAL_REF, ENUM_OF_COMPLEX, UNSUPPORTED_FORMAT, UNSUPPORTED_PATTERN, OPEN_OBJECT],
+    refuse: new Set<string>(["oneOf", "not"]),
+    refuseNodes: [ALL_OF_WITH_REF, ANY_OF_BESIDE_OBJECT_KEYS, EXTERNAL_REF, ENUM_OF_COMPLEX, UNSUPPORTED_FORMAT, UNSUPPORTED_PATTERN, OPEN_OBJECT],
     stripNumberRanges: false,
     pinClosed: true,
     requireAllAsNullable: false,
