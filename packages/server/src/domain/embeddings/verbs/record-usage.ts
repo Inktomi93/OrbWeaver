@@ -1,8 +1,9 @@
 // A failed logical invocation may have completed paid batches. Their append survives the failure;
 // later concurrently observed batches inherit the settled outcome rather than becoming fake successes.
 // A batch reserves its place when it is sent, so one invocation's rows follow send order, never provider answer order.
-// An invocation draws every id it needs in one block when its first batch is written, never at begin: concurrent
-// invocations then draw from the shared id source in write order, not interleaved with each other's begin.
+// Ids are drawn when a batch is written, never at begin, so concurrent invocations draw from a shared id source in
+// provider answer order. Drawing them at send would need the stats rollup ids too, and the stats op draws those from its
+// own id source inside packages/server/src/domain/stats/persistence/apply-delta.ts.
 
 import type { BeginEmbeddingAccounting, EmbeddingAccounting, EmbeddingBatchSlot, EmbeddingInvocationOutcome } from "@orb/contracts/embeddings";
 import { batchHandle, databaseForOwner } from "@orb/db/wiring-owner";
