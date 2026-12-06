@@ -12,7 +12,8 @@ The locked principles are the first section of Core-0, the enforcement catalog i
 | Law | Status |
 | - | - |
 | [Vercel AI SDK surface — installed packages, our use, and the hand-roll ledger](ai-sdk-surface.md) | active |
-| [Anthropic API surface — vendor facts for the direct Messages wire](anthropic-api-surface.md) | active |
+| [Anthropic API surface — replies, errors, prices and the Agent SDK](anthropic-api-surface-replies.md) | active |
+| [Anthropic API surface — vendor facts for every route](anthropic-api-surface.md) | active |
 | [Challenge rating: the scored rubric behind an item's challenge rank](challenge-rating.md) | active |
 | [Chat macro/persona resolution — the one home](Chat-Macro-Resolution.md) | active |
 | [Client Architecture Lockdown](client-architecture-lockdown.md) | active |
@@ -21,13 +22,17 @@ The locked principles are the first section of Core-0, the enforcement catalog i
 | [Container deployment security: the deployed surface and its review](container-deployment-security.md) | active |
 | [Orbweaver — structure and placement](Core-0-Architecture-and-Structure.md) | active |
 | [DeepSeek API surface — vendor facts for every route](deepseek-api-surface.md) | active |
+| [Google Gemini API surface — vendor facts for every route](google-gemini-api-surface.md) | active |
 | [The inference door's runtime exports](inference-door-exports-detail.md) | active |
 | [Local servers: advertised evidence](inference-local-servers-detail.md) | active |
 | [Model-facts rebuild: the record's shape, the axis inventory, and the measurements](inference-model-facts-detail.md) | active |
 | [Integer line boxes — the crispness doctrine (Law 1: the crisp type scale; Laws 2-4: §9-§12)](integer-line-boxes.md) | active |
 | [Knowledge cluster — the producer → store → consumer boundary](Knowledge-Cluster.md) | active |
+| [LiteRouter API surface — vendor facts for every route](literouter-api-surface.md) | active |
 | [Motion & Animation Guide](motion-and-animation-guide.md) | active |
-| [OpenAI API surface — vendor facts for the direct Chat Completions route](openai-api-surface.md) | active |
+| [NanoGPT API surface — vendor facts for every route](nanogpt-api-surface.md) | active |
+| [OpenAI API surface — vendor facts for every route](openai-api-surface.md) | active |
+| [OpenRouter API surface — vendor facts for every route](openrouter-api-surface.md) | active |
 | [Plugin system](plugin-system.md) | active |
 | [Orbweaver — Spine: Config, Settings, and Serialization](Spine-Config-and-Serialization.md) | active |
 | [Orbweaver — Spine: Identity, Auth, and Permission](Spine-Identity-and-Auth.md) | active |
