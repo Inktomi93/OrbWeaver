@@ -85,6 +85,9 @@ export interface ResolvedChatKnobs {
    *  own default (OpenRouter's mandatory-reasoning replay): room for that reasoning where the posture grows the cap. */
   readonly replayMaxOutputTokens?: number | undefined;
   readonly verbosity?: Verbosity | undefined;
+  /** Ask the wire for each reply token's logprob with this many alternatives: the preset asked and the route returns
+   *  them (`generation.logprobs`), at a depth within the route's. Absent ⇒ no ask rides. */
+  readonly logprobs?: number | undefined;
   /** Emit `modalities: ["text","image"]` on the wire — the preset asked (`replyMedia: text+image`) AND the
    *  model's `output.modalities ∋ image` (§6.7). */
   readonly replyImages: boolean;

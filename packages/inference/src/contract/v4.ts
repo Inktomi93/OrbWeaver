@@ -6,7 +6,7 @@ import type {
   SharedV4ProviderOptions,
   SharedV4Warning,
 } from "@ai-sdk/provider";
-import type { ChatReasoningPart, ChatSource, ProviderExecutedItem, RequestIds, TextSignature } from "@orb/contracts/chat";
+import type { ChatReasoningPart, ChatSource, ProviderExecutedItem, RequestIds, TextSignature, TokenLogprob } from "@orb/contracts/chat";
 import type {
   BuddyStepRef,
   CostUsage,
@@ -151,6 +151,9 @@ export interface ResultContext {
   readonly estimatedCost?: CostUsage;
   readonly servedModel?: string | null;
   readonly tokenDetails?: TokenDetails | null;
+  /** The reply's token logprobs the raw frames carried (`packages/inference/src/backends/wire/logprobs.ts`); absent when the turn asked for
+   *  none or the route sent none. */
+  readonly logprobs?: readonly TokenLogprob[] | undefined;
 }
 
 export interface StreamDrain {

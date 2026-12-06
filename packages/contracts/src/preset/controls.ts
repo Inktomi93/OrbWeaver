@@ -207,6 +207,7 @@ export const PRESET_CONTROLS = controlTable({
     reportsDrop: true,
     states: (capability) => capability.output.modalities.includes("image"),
   },
+  logprobs: { kind: "intent", carriedBy: "capability", scope: "chat", reportsDrop: true, states: (capability) => capability.logprobs !== undefined },
   compaction: { kind: "ours", scope: "chat" },
   claudeEnv: { kind: "ours", scope: "chat" },
   squashSystemMessages: { kind: "ours", scope: "chat" },

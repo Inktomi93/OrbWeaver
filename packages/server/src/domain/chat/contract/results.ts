@@ -16,6 +16,7 @@ import type {
   RequestIds,
   SpeakerRef,
   TextSignature,
+  TokenLogprob,
   TokenProvenance,
   TurnInitiator,
   TurnIntent,
@@ -302,6 +303,9 @@ export interface TurnEconomics {
   /** The tools the provider ran itself this turn (`ChatResult.providerItems`), persisted as
    *  `message_variants.provider_items` and sent back verbatim by a route that takes them. */
   readonly providerItems?: readonly ProviderExecutedItem[] | null;
+  /** The reply's token logprobs (`ChatResult.logprobs`), persisted host-plane as `message_variants.logprobs`; absent
+   *  on a turn that asked for none or reached a route that sent none. */
+  readonly logprobs?: readonly TokenLogprob[] | null;
   readonly contextWindow?: number | null;
   readonly maxOutputTokens?: number | null;
   /** How many MODEL CALLS the backend made for this ONE chat turn (the provider contract's `numTurns` —

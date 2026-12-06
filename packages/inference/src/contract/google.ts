@@ -36,6 +36,8 @@ export interface GoogleCall {
   readonly buddyStep?: BuddyStepRef | undefined;
   /** The turn this call serves, which a capture scope counts once however many sends the turn makes. */
   readonly turnId?: string | undefined;
+  /** The logprob depth the funnel granted this turn (`ResolvedChatKnobs.logprobs`); absent on every call that asks none. */
+  readonly logprobs?: number | undefined;
   /** Where the user's own body (D311), which every request carries, drops a belt-owned key loudly. */
   readonly warnings: ResolvedWarning[];
 }

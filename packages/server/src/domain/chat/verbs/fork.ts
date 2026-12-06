@@ -220,6 +220,7 @@ function forkVariantValues(args: {
     // A provider tool's call and result carry the model's own query and what came back, prompt material like the
     // snapshot: a member-turned-host forker gets none of them.
     providerItems: hostPlane(variant.providerItems),
+    logprobs: hostPlane(variant.logprobs),
     // The delivered cue is prompt material, the same bytes the snapshot carries.
     cue: hostPlane(variant.cue),
     cueRole: hostPlane(variant.cueRole),

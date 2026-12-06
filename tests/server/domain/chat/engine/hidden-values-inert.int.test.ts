@@ -73,6 +73,7 @@ const HIDDEN: Readonly<Record<CapabilityKnob, UserIntent>> = {
   thinkingDisplay: { thinkingDisplay: "summarized" },
   reasoningSeed: { reasoningSeed: HIDDEN_SEED },
   verbosity: { verbosity: "low" },
+  logprobs: { logprobs: 2 },
   replyMedia: { replyMedia: "text+image" },
   carryReasoning: { carryReasoning: "conversation" },
   parallelToolCalls: { advanced: { parallelToolCalls: false } },

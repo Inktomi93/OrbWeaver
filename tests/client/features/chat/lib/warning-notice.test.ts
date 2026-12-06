@@ -41,7 +41,7 @@ test("a whole banned-phrase drop says a different thing for each cause, and none
 });
 
 // The knobs whose names are plural nouns, stated here so a label or a verb that drifts from them fails.
-const PLURAL_KNOBS: readonly AdjustedKnob[] = ["bannedStrings", "stop", "drySequenceBreakers", "replyMedia", "parallelToolCalls"];
+const PLURAL_KNOBS: readonly AdjustedKnob[] = ["bannedStrings", "stop", "drySequenceBreakers", "replyMedia", "parallelToolCalls", "logprobs"];
 
 // A title built from a knob's label takes the verb its number asks for. The verb is whatever follows the label, so the
 // check never spells it: every knob of one number reads the same tail, and the two numbers read different ones.
