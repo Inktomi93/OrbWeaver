@@ -212,10 +212,21 @@ function upstreamFacts(patch: GenerationPatch, upstreams: readonly [Upstream, ..
   const shared = everyUpstreamTakes(upstreams);
   return {
     sampling: listedKnobs(shared),
-    ...(patch.tools === undefined ? {} : { tools: toolFactsOf(upstreams) }),
+    ...(patch.tools === undefined || patch.tools === null ? {} : { tools: toolFactsOf(upstreams) }),
     ...(patch.logprobs === undefined ? {} : { logprobs: shared.has(LOGPROBS_PARAMETER) ? patch.logprobs : null }),
     ...(implicit === undefined ? {} : { turns: { providerImplicitPromptCache: implicit } }),
   };
+}
+
+/** The tools cell the model row states. Most tool models list no `parallel_tool_calls`, and the cell cannot say
+ *  "unknown", so parallel calls are claimed only where the list names the switch; where the upstream list was read, its
+ *  tool facts replace this cell. A row that names parameters but not `tools` states none: the router answers a tool
+ *  request for it with a 404, so no family row may claim them. An empty list (a cold row) states nothing. */
+function listedTools(routed: ReadonlySet<string>): Pick<GenerationPatch, "tools"> {
+  if (routed.has(TOOLS_PARAMETER)) {
+    return { tools: { parallel: routed.has(PARALLEL_TOOL_CALLS_PARAMETER) } };
+  }
+  return routed.size === 0 ? {} : { tools: null };
 }
 
 function generationPatchOf(
@@ -240,9 +251,7 @@ function generationPatchOf(
     sampling,
     ...(entry.reasoning !== null && entry.reasoning !== undefined ? { reasoning: reasoningFromOr(entry.reasoning) } : {}),
     input: inputModalities,
-    // Most tool models list no `parallel_tool_calls`, and the cell cannot say "unknown", so parallel calls are claimed
-    // only where the list names the switch. Where the upstream list was read, its tool facts replace this cell.
-    ...(routed.has(TOOLS_PARAMETER) ? { tools: { parallel: routed.has(PARALLEL_TOOL_CALLS_PARAMETER) } } : {}),
+    ...listedTools(routed),
     output: {
       ...(cap === undefined ? {} : { maxTokens: { min: MIN_OUTPUT, max: cap } }),
       ...(routed.has(STRUCTURED_OUTPUTS_PARAMETER) ? { structured: ["schema"] } : {}),

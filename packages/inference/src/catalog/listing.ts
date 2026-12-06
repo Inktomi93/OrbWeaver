@@ -57,7 +57,7 @@ function endpointCatalogEntry(row: EndpointModel): ModelCatalogEntry {
     ...(row.pricing === undefined ? {} : { pricing: row.pricing }),
     ...(row.input === undefined ? {} : { inputModalities: [...row.input] }),
     ...(row.output === undefined ? {} : { outputModalities: [...row.output] }),
-    ...(row.tools === undefined ? {} : { supportedParameters: [TOOLS_PARAMETER] }),
+    ...(row.tools === undefined || row.tools === false ? {} : { supportedParameters: [TOOLS_PARAMETER] }),
     ...(row.maxCompletionTokens === undefined ? {} : { maxCompletionTokens: row.maxCompletionTokens }),
     ...(row.retirement === undefined ? {} : { retirement: row.retirement }),
   };

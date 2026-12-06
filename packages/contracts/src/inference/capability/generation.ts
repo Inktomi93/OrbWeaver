@@ -378,6 +378,10 @@ const toolsCapabilitySchema = z
     parallelControl: z.boolean().optional(),
     /** Tool calls on this route require an explicitly disabled reasoning turn. */
     requiresReasoningOff: z.boolean().optional(),
+    /** A forced tool choice (`required` or a named tool) holds only on a turn that does not reason: the model's own API
+     *  refuses one under thinking. The per-model twin of the route feature `forcedToolNeedsReasoningOff`; either one
+     *  makes a reasoning turn give its forced choice up as `auto`, loudly. */
+    forcedNeedsReasoningOff: z.boolean().optional(),
   })
   .strip();
 
