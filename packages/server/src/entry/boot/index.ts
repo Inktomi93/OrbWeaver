@@ -3,7 +3,7 @@
 export { backfillPluginProvenanceOnBoot } from "./backfill-plugin-provenance.ts";
 export { backfillSubjectIssuersOnBoot } from "./backfill-subject-issuers.ts";
 export type { BootOwner, BootOwnerSeed } from "./boot-owner.ts";
-export { handOffBootOwnerSweeps, prepareBootOwner } from "./boot-owner.ts";
+export { prepareBootOwner } from "./boot-owner.ts";
 export { settleBootSecrets } from "./boot-secrets.ts";
 export { composeBootDisclaimer } from "./disclaimer.ts";
 export { healLegacyBackgroundPinsOnBoot } from "./heal-legacy-background-pins.ts";

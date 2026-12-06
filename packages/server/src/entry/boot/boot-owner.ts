@@ -10,7 +10,6 @@ import type { AuditWiring, Logger } from "#foundation/observability";
 import { getLog } from "#foundation/observability";
 import type { PasswordHasher } from "#infra/auth";
 import type { SessionsCrypto } from "../compose/sessions-crypto.ts";
-import { createLocalLightUserSeed } from "./seed-local-light.ts";
 import { seedOwner } from "./seed-owner.ts";
 
 /** A seeded-mode boot: `seedOwner` mints or heals the OWNER_HANDLES row, with the local first-boot password when set. */
@@ -39,15 +38,6 @@ export interface BootOwner<Owner extends UserId | undefined = UserId | undefined
   /** The transient sessions service; it resolves boot Principals until compose owns the real one. */
   readonly sessions: SessionsService;
   readonly ownerId: Owner;
-  /** Owners whose mint-time local-light seed bound an encoder; hand each to `detachEmbedReindex` once compose exists. */
-  readonly ownersBoundBeforeAssembly: readonly UserId[];
-}
-
-/** The post-assembly half: start the embed sweeps of every owner whose pre-assembly seed bound an encoder. */
-export function handOffBootOwnerSweeps(owner: Pick<BootOwner, "ownersBoundBeforeAssembly">, detachEmbedReindex: (owner: UserId) => void): void {
-  for (const boundOwner of owner.ownersBoundBeforeAssembly) {
-    detachEmbedReindex(boundOwner);
-  }
 }
 
 async function seededOwnerId(sessions: SessionsService, input: BootOwnerInput, seed: BootOwnerSeed): Promise<UserId> {
@@ -82,7 +72,6 @@ async function existingOwnerId(sessions: SessionsService, logger: Logger): Promi
 export function prepareBootOwner(input: BootOwnerInput & { readonly ownerSeed: BootOwnerSeed }): Promise<BootOwner<UserId>>;
 export function prepareBootOwner(input: BootOwnerInput): Promise<BootOwner>;
 export async function prepareBootOwner(input: BootOwnerInput): Promise<BootOwner> {
-  const ownersBoundBeforeAssembly: UserId[] = [];
   const sessions = createSessionsService({
     logger: input.logger,
     audit: input.audit,
@@ -93,18 +82,14 @@ export async function prepareBootOwner(input: BootOwnerInput): Promise<BootOwner
     idSource: input.idSource,
     crypto: input.sessionsCrypto,
     sessionSecret: input.sessionSecret,
-    // The owner row is MINTED here (`seedOwner` → `ensureUser`), so this transient service needs the
-    // per-user seed too: on a fresh install the boot sweep would otherwise be the only thing that ever seeds the
-    // owner, and it runs once per process. `workloads` does not exist yet, so an owner whose encoder this seed
-    // binds is held and its sweeps are enqueued once compose has built the queue.
-    seedUserConnections: createLocalLightUserSeed({
-      logger: input.logger,
-      db: input.db,
-      now: input.now,
-      idSource: input.idSource,
-      onEmbedSpaceBound: (boundOwner) => ownersBoundBeforeAssembly.push(boundOwner),
-    }),
+    seedUserConnections: seededByBootSweep,
   });
   const ownerId = input.ownerSeed === null ? await existingOwnerId(sessions, input.logger) : await seededOwnerId(sessions, input, input.ownerSeed);
-  return { sessions, ownerId, ownersBoundBeforeAssembly };
+  return { sessions, ownerId };
+}
+
+// The owner this transient service mints gets its local-light rows from `seedLocalLightOnBoot`, which every booted root
+// runs once compose exists: the seed asks the runtime which tasks a row serves, and no runtime exists before compose.
+function seededByBootSweep(): Promise<void> {
+  return Promise.resolve();
 }

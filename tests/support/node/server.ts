@@ -25,7 +25,7 @@ import type { WorkloadRunnerAssemblyDeps } from "@orb/server/domain/workloads";
 import { loadWorkload, runWorkload, tickWorkloadSchedules } from "@orb/server/domain/workloads";
 import { authConfigFromEnv, createBoxOwnerRead, createHostPrincipalResolver, subjectIssuerOf } from "@orb/server/entry/auth";
 import type { BootOwner } from "@orb/server/entry/boot";
-import { announceOwnerClaim, handOffBootOwnerSweeps, prepareBootOwner, removeOwnerClaimFileOnSpend } from "@orb/server/entry/boot";
+import { announceOwnerClaim, prepareBootOwner, removeOwnerClaimFileOnSpend, seedLocalLightOnBoot } from "@orb/server/entry/boot";
 import type { createConfiguredOidc, createHttpApp, ServicesDeps, ServicesResult } from "@orb/server/entry/compose";
 import { OWNER_CLAIM_URL_FILE_NAME } from "@orb/server/foundation/data-layout";
 import type { Env } from "@orb/server/foundation/env/record";
@@ -41,6 +41,7 @@ import type { SeededIds } from "../iso/ids.ts";
 import { createSeededIds } from "../iso/ids.ts";
 import type { ControlledTimers } from "../iso/timers.ts";
 import { createControlledTimers } from "../iso/timers.ts";
+import { bootGrantFor } from "./boot-grant.ts";
 import { freshBuddyDb, freshDb } from "./db.ts";
 import type { EnvSeamOptions, RawEnvInput } from "./env-seams.ts";
 import { harnessEnv } from "./env-seams.ts";
@@ -500,9 +501,9 @@ async function prepareHarnessOwner(
     authConfig,
   }: Pick<HarnessConstruction, "clock" | "idSource" | "rolePolicy" | "logger" | "env" | "authConfig"> &
     Pick<ServicesDeps, "sessionsCrypto" | "audit"> & { readonly wiringDb: ServicesDeps["db"] },
-): Promise<Pick<BootOwner, "ownerId" | "ownersBoundBeforeAssembly">> {
+): Promise<Pick<BootOwner, "ownerId">> {
   if (options.ownerId !== undefined) {
-    return { ownerId: options.ownerId ?? undefined, ownersBoundBeforeAssembly: [] };
+    return { ownerId: options.ownerId ?? undefined };
   }
   return await prepareBootOwner({
     db: wiringDb,
@@ -820,7 +821,16 @@ export async function createServerHarness(
     networkExecution: networkExecutionOf(options, options.providerFetch ?? refusingProviderFetch()),
   });
   appLifetime = app;
-  handOffBootOwnerSweeps(harnessOwner, app.detachEmbedReindex);
+  // The production boot sweep, after compose as the lifecycle runs it: the owner `prepareHarnessOwner` minted gets its
+  // local-light floor here, because the seed asks the runtime which tasks a row serves.
+  await seedLocalLightOnBoot({
+    logger,
+    db: bootGrantFor(db),
+    now: clock.now,
+    idSource,
+    onEmbedSpaceBound: app.detachEmbedReindex,
+    modelTasks: app.runtime.modelTasks,
+  });
   const manualWorkloadAbort = new AbortController();
   construction.defer(() => manualWorkloadAbort.abort());
   const workloadExecution = {

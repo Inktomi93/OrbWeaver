@@ -7,12 +7,12 @@
 // `agentSdkModels` is `null`-by-design here.
 
 import type { CatalogRefreshResult } from "@orb/contracts/inference";
-import { providerIdSchema } from "@orb/contracts/inference";
+import { OPENROUTER_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
 import { emptyWorkloadParams } from "@orb/contracts/workloads";
 import type { WorkloadContribution } from "#domain/workloads";
 import type { ConnectionWorkloadDeps } from "./contract/service.ts";
 
-const OPENROUTER_PROVIDER_ID = providerIdSchema.parse("openrouter");
+const OPENROUTER = providerIdSchema.parse(OPENROUTER_PROVIDER_ID);
 
 export function createConnectionWorkloadContributions(deps: ConnectionWorkloadDeps): readonly [WorkloadContribution<"refresh-model-catalog">] {
   return [
@@ -23,7 +23,7 @@ export function createConnectionWorkloadContributions(deps: ConnectionWorkloadDe
       resume: "idempotent-restart",
       run: async (_ctx, _params, report): Promise<CatalogRefreshResult> => {
         report({ message: "refreshing the OpenRouter model catalog" });
-        return { catalog: await deps.connection.refreshCatalog({ providerId: OPENROUTER_PROVIDER_ID }), agentSdkModels: null };
+        return { catalog: await deps.connection.refreshCatalog({ providerId: OPENROUTER }), agentSdkModels: null };
       },
     },
   ];

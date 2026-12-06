@@ -25,6 +25,7 @@
 // Entry binds the writer/read capabilities; connection owns refusal, notification and sweep settlement.
 
 import type { BootDatabaseHandle, DatabaseHandle } from "@orb/db/wiring";
+import type { InferenceRuntime } from "@orb/inference";
 import type { IdSource, UserId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
@@ -41,6 +42,8 @@ export interface SeedLocalLightDeps {
   readonly now: Clock;
   /** Called with an owner whose seed newly bound a vector task (their embed space changed). */
   readonly onEmbedSpaceBound: LocalLightSeedPolicyDeps["onEmbedSpaceBound"];
+  /** The runtime's task read: every seed runs after compose has built the runtime. */
+  readonly modelTasks: InferenceRuntime["modelTasks"];
 }
 
 /** Preserve the per-call provider lookup and determinism seams while binding only graph capabilities. */
@@ -50,6 +53,7 @@ function seedDepsFrom(deps: SeedLocalLightDeps): Parameters<typeof seedLocalLigh
     now: deps.now,
     newConnectionId: minter(ID_PREFIX.userConnection, deps.idSource),
     newBindingId: minter(ID_PREFIX.connectionBinding, deps.idSource),
+    modelTasks: deps.modelTasks,
   };
 }
 

@@ -20,7 +20,7 @@ import { toError } from "@orb/kit/error-message";
 import type { ChatId, UserId } from "@orb/kit/ids";
 import { brandedId } from "@orb/kit/ids";
 import { MS_PER_HOUR } from "@orb/kit/time";
-import { createControlledTimers, createFrozenClock, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
+import { createControlledTimers, createFrozenClock, createSeededIds, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { beginOidcLogin, cookieHeader, finishOidcLogin, signInWithOidc } from "@orb/testkit/node/auth";
 import { configureOidc, createServerHarness, freshDb, freshHeldDb, seedCallerInvite } from "@orb/testkit/node/composed";
@@ -298,6 +298,9 @@ test("a handle that became an owner seed-key look-alike after the callback is re
 
 // A provider the box switches to while a join is held; its tokens are never minted, since the confirm reaches no IdP.
 const SWITCHED_ISSUER = "https://switched-issuer.example/";
+// The root that holds the join draws its ids from a cursor of its own, so the restarted root's sequence never mints an
+// id the held rows already carry.
+const HOLDING_ROOT_ID_CURSOR = 2 ** 29;
 
 interface HeldJoin {
   readonly ownerId: UserId;
@@ -309,7 +312,7 @@ interface HeldJoin {
 // Holds MEMBER's join on `db` under the native issuer, then shuts that root down: the owner claims through the real
 // boot file, opens a room and mints a one-use signup invite, and MEMBER signs in with it while JIT is closed.
 async function holdJoinThenStop(db: Awaited<ReturnType<typeof freshDb>>["db"], issuer: Awaited<ReturnType<typeof createNativeIssuer>>): Promise<HeldJoin> {
-  await using root = await rootFor(issuer, { ["OIDC_SIGNUP"]: false }, { db });
+  await using root = await rootFor(issuer, { ["OIDC_SIGNUP"]: false }, { db, ids: createSeededIds(HOLDING_ROOT_ID_CURSOR) });
   if (root.ownerClaimFile === undefined) {
     throw new Error("configured OIDC omitted its owner claim file");
   }
