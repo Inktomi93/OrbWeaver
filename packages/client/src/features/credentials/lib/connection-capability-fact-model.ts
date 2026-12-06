@@ -228,6 +228,7 @@ const EMBEDDING_ROWS: CapabilityRowTable<"embedding"> = {
   promptScaffold: NONE,
   retrievalTaskType: NONE,
   takesInputType: NONE,
+  inputTypes: NONE,
 };
 
 const RERANK_ROWS: CapabilityRowTable<"rerank"> = {
