@@ -3,7 +3,7 @@
 import { portableCharacterHandle } from "@orb/contracts/character";
 import type { PortableImageryCall, PortableImageryExecution } from "@orb/contracts/imagery";
 import { imageryImportSourceSchema } from "@orb/contracts/imagery";
-import { costDetailsSchema, portableGenerationUsageSchema, responseCacheSchema, tokenDetailsSchema } from "@orb/contracts/inference";
+import { costDetailsSchema, generationUsageDetailsSchema, responseCacheSchema, tokenDetailsSchema } from "@orb/contracts/inference";
 import type { Db } from "@orb/db";
 import { assets, characters, imageryGenerations } from "@orb/db";
 import type { ImageryCallId, ImageryGenerationId, UserId } from "@orb/kit/ids";
@@ -20,15 +20,14 @@ function projectedCall(row: typeof imageryGenerations.$inferSelect, subjectHandl
     model: row.model,
     provider: row.provider,
     costUsd: row.costUsd,
-    usage: portableGenerationUsageSchema.parse({
+    usage: generationUsageDetailsSchema.parse({
       servedModel: row.servedModel,
       tokensIn: row.tokensIn,
       tokensOut: row.tokensOut,
       cacheReadTokens: row.cacheReadTokens,
       cacheWriteTokens: row.cacheWriteTokens,
       reasoningTokens: row.reasoningTokens,
-      // A file cannot state an estimated image cost, so a row an earlier restore stored as one leaves as unrecorded.
-      costProvenance: row.costProvenance === "estimated" ? "unrecorded" : row.costProvenance,
+      costProvenance: row.costProvenance,
       costDetails: costDetailsSchema.nullable().catch(null).parse(row.costDetails),
       tokenDetails: tokenDetailsSchema.nullable().catch(null).parse(row.tokenDetails),
       ...(responseCache.success ? { responseCache: responseCache.data } : {}),

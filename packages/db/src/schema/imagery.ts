@@ -82,8 +82,8 @@ export const imageryGenerations = sqliteTable(
     reasoningTokens: integer("reasoning_tokens"),
     cacheReadTokens: integer("cache_read_tokens"),
     cacheWriteTokens: integer("cache_write_tokens"),
-    // The column admits every provenance: no live generation stores an estimated one, but a restore before files refused
-    // them could, and a read never refuses a stored row.
+    // The column admits every provenance: no live generation stores an estimated one (`ImageGenerationUsage`), but a
+    // restored file may state one, and a read never refuses a stored row.
     costProvenance: text("cost_provenance", { enum: TOKEN_PROVENANCES }).$type<TokenProvenance>(),
     costDetails: text("cost_details", { mode: "json" }).$type<CostDetails>(),
     // Reported modality subsets may be incomplete; this sidecar never defines the scalar totals.

@@ -401,7 +401,8 @@ const generationUsageShape = {
 export const generationUsageSchema = withCost(generationUsageShape);
 export type GenerationUsage = z.infer<typeof generationUsageSchema>;
 /** An image call's usage. A token price cannot price image output, so its cost is the wire's figure or none, never an
- *  estimate; a route that learns to estimate one widens this type, and every image spend writer then fails `tsc`. */
+ *  estimate; a route that learns to estimate one widens this type, and every live image writer then fails `tsc`. A restored
+ *  file may still state one, which the stored row carries and the stats count as estimated. */
 export type ImageGenerationUsage = GenerationUsage & { readonly costProvenance: Exclude<TokenProvenance, "estimated"> };
 
 /** Database rows include private identity columns; project the normalized fields without widening wire output. */
@@ -552,8 +553,8 @@ export function projectGenerationUsage(rows: readonly (GenerationUsage | Generat
 }
 
 /** Image provenance already has a scalar cost. Rows written without a recorded source keep it unknown, never fabricated.
- *  This is the stored row's shape, so it admits every provenance the column can hold, an `estimated` one an earlier
- *  restore wrote included: a read never refuses a row it stored. */
+ *  The cost provenance admits every value the column holds, `estimated` included, so a stored row, the gallery read and
+ *  a backup file all carry it as it is; a live generation never produces one ({@link ImageGenerationUsage}). */
 export const generationUsageDetailsSchema = z.strictObject({
   ...generationUsageShape,
   cacheReadTokens: tokenUsageSchema.shape.cacheReadTokens.nullable(),
@@ -562,14 +563,6 @@ export const generationUsageDetailsSchema = z.strictObject({
   costProvenance: tokenProvenanceSchema.nullable(),
 });
 export type GenerationUsageDetails = z.infer<typeof generationUsageDetailsSchema>;
-
-/** An imagery file's usage. The cost provenance is {@link ImageGenerationUsage}'s: the stats rebuild reads a generated
- *  image's cost with no estimated share, so a file stating an estimated one is refused rather than restored as spend
- *  that reads as reported. */
-export const portableGenerationUsageSchema = z.strictObject({
-  ...generationUsageDetailsSchema.shape,
-  costProvenance: tokenProvenanceSchema.exclude(["estimated"]).nullable(),
-});
 
 export type ChatUsage = GenerationUsage & {
   readonly model: ModelId;
