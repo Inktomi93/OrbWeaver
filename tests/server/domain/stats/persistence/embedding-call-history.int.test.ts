@@ -1,14 +1,17 @@
 // @subject packages/server/src/domain/stats/persistence/embedding-calls.ts
 // @subject packages/server/src/domain/stats/verbs/embedding-calls.ts
+// @subject packages/server/src/domain/embeddings/persistence/usage-write.ts
 // The owner reads the embedding_calls history the real executor writes: each paid call with its task, wire, inputs, tokens,
 // cost provenance, outcome and the connection it ran under, newest first, and nobody else's.
 
+import { providerIdSchema } from "@orb/contracts/inference";
 import { embeddingCalls } from "@orb/db";
 import { ID_PREFIX } from "@orb/kit/ids";
+import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect } from "@orb/testkit/node";
 import { makeAssetBytes } from "@orb/testkit/node/composed";
 import { eq } from "drizzle-orm";
-import { FUNDING_MODEL, fundingConnection, test } from "../../embeddings/verbs/runtime-funding.fixtures.ts";
+import { FUNDING_KEY, FUNDING_MODEL, fundingConnection, test } from "../../embeddings/verbs/runtime-funding.fixtures.ts";
 
 test("the owner's embedding history lists each real call newest first with its task, inputs, tokens, outcome and connection, and no other owner's", async ({
   app,
@@ -74,6 +77,46 @@ test("an embedding call priced from the connection's declared rate reads as esti
   await harness.services.stats.reconcile(harness.ownerId);
   expect(await shown()).toEqual({ costUsd: estimatedUsd, estimatedCostUsd: estimatedUsd });
 });
+
+// OpenRouter is the route whose embedding response carries a charge, and its endpoint is fixed, so its host resolves
+// to a public address and the funding provider answers whatever the route asks.
+const openRouterTest = test.extend({
+  networkExecution: async ({}, use): Promise<void> => {
+    await use({ resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) });
+  },
+});
+
+openRouterTest(
+  "an embedding call whose provider states its cost reads as measured spend, live and after Recompute, though the connection also declares a price",
+  async ({ app, fundingProvider, harness, ownerCaller }) => {
+    const statedUsd = 0.0005;
+    fundingProvider.embeddingCost(statedUsd);
+    const provider = providerIdSchema.parse("openrouter");
+    const credential = await ownerCaller.credentials.add({ provider, key: FUNDING_KEY });
+    // The declared price would estimate 0.000002 for the one-token input, so the stated charge is what shows.
+    const embedding = await fundingConnection({
+      reach: "full",
+      ownerCaller,
+      harness,
+      task: "embed",
+      providerId: provider,
+      baseUrl: null,
+      credentialId: credential.id,
+      pricing: { inputPerMTok: 2, outputPerMTok: 0 },
+    });
+    await app.runtime.executor.embed({ signal: new AbortController().signal, connection: embedding, input: "banana" });
+
+    const [call] = await harness.services.stats.embeddingCalls(harness.ownerId);
+    expect(call).toMatchObject({ costUsd: statedUsd, costProvenance: "measured" });
+    const shown = async (): Promise<unknown> => {
+      const overview = await harness.services.stats.overview(harness.ownerId);
+      return { costUsd: overview?.costUsd, estimatedCostUsd: overview?.estimatedCostUsd };
+    };
+    expect(await shown()).toEqual({ costUsd: statedUsd, estimatedCostUsd: 0 });
+    await harness.services.stats.reconcile(harness.ownerId);
+    expect(await shown()).toEqual({ costUsd: statedUsd, estimatedCostUsd: 0 });
+  },
+);
 
 test("a rerank that carries an image records no cost on a priced connection, because its price is for text", async ({ app, db, harness, ownerCaller }) => {
   const reranker = await fundingConnection({ reach: "full", ownerCaller, harness, task: "rerank", pricing: { inputPerMTok: 2, outputPerMTok: 0 } });

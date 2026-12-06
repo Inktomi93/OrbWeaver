@@ -13,11 +13,13 @@ import type {
 } from "@orb/contracts/inference";
 import {
   builtinProvider,
-  foldFeatures,
+  foldRouteFeatures,
   primaryRoute,
   providerDialect,
   providerWire,
   requirementMet,
+  routeBaseUrl,
+  routeKeyOf,
   SHIPPED_PROMPT_CACHE,
   taskDef,
 } from "@orb/contracts/inference";
@@ -66,6 +68,9 @@ function resolvedFields(overrides: MakeResolvedOverrides<Task> = {}): Omit<Resol
   }
   const capability = overrides.capability ?? makeCapability(makeGenerationCapability(overrides.generation));
   const { generation: _generation, capability: _capability, facts, task: _task, providerId: _providerId, ...rest } = overrides;
+  const route = primaryRoute(provider);
+  const api = route.apis[0] ?? null;
+  const features = foldRouteFeatures(api, provider.features, route.features);
   return {
     task,
     ownerId: TEST_OWNER_ID,
@@ -73,14 +78,15 @@ function resolvedFields(overrides: MakeResolvedOverrides<Task> = {}): Omit<Resol
     providerId: provider.id,
     wire: providerWire(provider),
     dialect: providerDialect(provider) ?? "openai-compatible",
-    api: primaryRoute(provider).apis[0] ?? null,
+    api,
+    route: routeKeyOf({ provider: provider.id, wire: route.wire, api, path: route.path, features }),
     model: castId<ModelId>("test-model"),
     capability,
     facts: facts ?? makeCapabilityFacts(capability),
     requirement: requirementMet(capability, taskDef(task).requires),
     provider,
-    baseUrl: provider.baseUrl ?? (provider.auth === "endpoint" ? TEST_BASE_URL : null),
-    features: foldFeatures(provider.features, primaryRoute(provider).features),
+    baseUrl: routeBaseUrl(provider.baseUrl ?? (provider.auth === "endpoint" ? TEST_BASE_URL : null), route.path),
+    features,
     extras: null,
     transport: null,
     allowBackground: false,
@@ -100,21 +106,22 @@ export function makeResolved(overrides: MakeResolvedOverrides<Task> & { readonly
 
 /** A credential-free snapshot; an explicit connection id links it to another supplied fixture. */
 export function makeResolvedView(overrides: Partial<ResolvedConnectionView> = {}): ResolvedConnectionView {
-  const { task, providerId, wire, api, model, capability, requirement } = resolvedFields();
-  const view = { task, connectionId: viewIds.typeId(ID_PREFIX.userConnection), providerId, wire, api, model, capability, requirement, ...overrides };
+  const { task, providerId, wire, api, route, model, capability, requirement } = resolvedFields();
+  const view = { task, connectionId: viewIds.typeId(ID_PREFIX.userConnection), providerId, wire, api, route, model, capability, requirement, ...overrides };
   return { ...view, facts: overrides.facts ?? makeCapabilityFacts(view.capability) };
 }
 
 /** The internal cache read port extends the unchanged public view fixture. */
 export function makeResolvedCacheView(overrides: Partial<ResolvedCacheConnectionView> = {}): ResolvedCacheConnectionView {
-  const { cacheContext, ...base } = overrides;
+  const { cacheContext, features, ...base } = overrides;
   const view = makeResolvedView(base);
+  const { thinkingBudgetAddsToCap, outputCapRequired } = resolvedFields().features;
   return {
     ...view,
+    features: features ?? { thinkingBudgetAddsToCap, outputCapRequired },
     cacheContext: cacheContext ?? {
-      wire: view.wire,
-      dialect: view.wire === "openai-compat" ? "openai-compatible" : null,
-      factsModel: view.model,
+      route: view.route,
+      upstreamRouting: null,
       promptSettings: SHIPPED_PROMPT_CACHE,
       responseReplaySupported: false,
       configuredReplay: {},
@@ -126,7 +133,7 @@ export function makeResolvedCacheView(overrides: Partial<ResolvedCacheConnection
 /** Neutral applied-control fixture; no provider hit or upstream disable is fabricated. */
 export function makeCachePolicy(overrides: Partial<CachePolicy> = {}): CachePolicy {
   return {
-    prefix: { action: "none", format: null, ttl: null, cacheSystem: false, historyDepth: null, preservesBlockEnds: false },
+    prefix: { action: "none", format: null, ttl: null, cacheSystem: false, historyDepth: null, preservesBlockEnds: false, upstreamPin: null },
     implicit: { supported: null, disableApplied: false, minimumRetentionSeconds: null, refreshOnHit: null, retention: null },
     replay: { supported: false, enabled: false, ttlSeconds: null, refresh: false, provenance: "default" },
     ...overrides,

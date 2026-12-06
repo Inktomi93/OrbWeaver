@@ -324,6 +324,9 @@ function appendAdmission(batch: BatchStmt[], db: Db, plan: OwnerRetirement, mint
           id: idSource.typeId(ID_PREFIX.dailyStat),
           ownerId,
           bucketStart,
+          // A row is deleted only at zero spend, so the one recreated here holds a known zero share, never NULL: the column
+          // has no default, and NULL reads as a share the row predates.
+          estimatedCostUsd: 0,
           ...(bucket === undefined ? {} : admittedValues(bucket, BUCKET_GRAIN)),
           chatsCreated,
           computedAt: at,
@@ -348,6 +351,7 @@ function appendAdmission(batch: BatchStmt[], db: Db, plan: OwnerRetirement, mint
             ownerId,
             model: entry.model,
             provider: entry.provider ?? MODEL_PROVIDER_UNKNOWN,
+            estimatedCostUsd: 0,
             ...admittedValues(entry.acc, MODEL_GRAIN),
             computedAt: at,
           })
@@ -356,7 +360,8 @@ function appendAdmission(batch: BatchStmt[], db: Db, plan: OwnerRetirement, mint
     }
   }
   // Retired rows are facts with no identity of their own: two with equal facts are interchangeable for every figure,
-  // so each paid sample takes away any one row that states it.
+  // so each paid sample takes away any one row that states it. The `estimated` flag is no part of that identity: a row
+  // retired before the column existed holds its default, while the sample re-derives the flag from its provenance.
   for (const spend of plan.kept) {
     const provider = spend.model === null ? null : spend.provider;
     batch.push(
@@ -373,7 +378,6 @@ function appendAdmission(batch: BatchStmt[], db: Db, plan: OwnerRetirement, mint
               sql`${spendLedger.model} IS ${spend.model}`,
               sql`${spendLedger.provider} IS ${provider}`,
               eq(spendLedger.notional, spend.notional),
-              eq(spendLedger.estimated, spend.estimated),
             )} ORDER BY ${spendLedger.id} LIMIT 1)`,
           ),
         ),

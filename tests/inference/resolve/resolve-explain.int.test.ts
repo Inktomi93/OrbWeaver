@@ -19,7 +19,6 @@ const FLOOR_WINDOW = 8192;
 const FLOOR_MAX_OUTPUT = 4096;
 const OLLAMA_MODEL = "qwen-explain:latest";
 const ROUTE_MODEL = "vendor/route-model";
-const DEEPSEEK_MODEL = "deepseek-v4-flash";
 const CLAUDE_MODEL = "anthropic/claude-explain-model";
 const DECLARED_WINDOW = 32_768;
 const DECLARED_MAX_OUTPUT = 1234;
@@ -250,16 +249,21 @@ test("a route-stated sampler records the route stage, above every tier", async (
   expect(leafOf(explanation, ["reasoning", "mode"]).attempts.map((attempt) => attempt.source)).not.toContain("route");
 });
 
-test("DeepSeek's prefix-flag continue records the route's reasoning seed above the curated fold", async () => {
-  await using root = await createRuntimeRoot({ providerFetch: catalog([{ id: DEEPSEEK_MODEL }]) });
+test("a prefix-flag continue records the route's reasoning seed above the declared fold", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: catalog([{ id: ROUTE_MODEL }]) });
   const principal = await root.principalFor(root.ownerId);
-  const credential = await root.services.credentials.add({ principal, provider: "deepseek", key: RUNTIME_KEY });
+  const credential = await root.services.credentials.add({ principal, provider: "vllm", key: RUNTIME_KEY });
   const connection = await root.services.connection.create({
     principal,
-    providerId: "deepseek",
+    providerId: "vllm",
     credentialId: credential.id,
-    baseUrl: null,
-    model: DEEPSEEK_MODEL,
+    baseUrl: RUNTIME_ENDPOINT,
+    model: ROUTE_MODEL,
+    declared: {
+      kind: "generation",
+      generation: { reasoning: { mode: "effort", enabled: true }, turns: { assistantPrefill: true } },
+      features: { detectServer: false, prefill: "prefix-flag" },
+    },
   });
   const explanation = await root.services.connection.explain({
     principal,

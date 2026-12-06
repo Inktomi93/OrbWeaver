@@ -4,11 +4,11 @@ import type {
   CachePolicy,
   DeclaredPath,
   Dialect,
-  EndpointFeatures,
   ImageDetail,
   ModelCatalogEntry,
   ModelKind,
   PromptCacheFormat,
+  ResolvedRouteFeatures,
   ResolvedWarning,
   TokenizeApi,
   WordTokens,
@@ -40,7 +40,7 @@ export interface ShapeArgs {
   readonly cacheMarkers?: ReadonlyMap<number, JSONObject> | undefined;
   readonly cacheFormat?: PromptCacheFormat | undefined;
   readonly plan: WirePlan | null;
-  readonly features: EndpointFeatures;
+  readonly features: ResolvedRouteFeatures;
   readonly extras: Readonly<JsonObject> | null;
   readonly transport: ConnectionTransport | null;
   /** `openai-compatible` merges every non-belt, non-colliding extras key; `openrouter` takes its two. */
@@ -170,9 +170,6 @@ export interface ModelCall {
   readonly plan: WirePlan | null;
   /** {@link ShapeArgs.chatBody}; a call that is no chat turn passes `NO_CHAT_BODY`. */
   readonly chatBody: PlannedChatBody;
-  /** The turn sends a beta-gated request field — the `prefix-flag` prefill stamp or a `strict: true` tool — so a
-   *  row with `features.betaChatPath` builds this call against that route (see `model.ts`). */
-  readonly requiresBetaRoute?: boolean;
   /** Sees each native body as it goes out (after the user's body), so a turn records what was sent. */
   readonly onNativeBody?: ((body: Readonly<Record<string, unknown>>) => void) | undefined;
   /** Fold consecutive plain same-role rows into one message of parts (`body.ts` rule 9). */

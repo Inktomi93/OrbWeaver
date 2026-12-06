@@ -32,9 +32,14 @@ test("an image feature drop is emitted only with the field it names and the valu
   // A value of the other field's type is refused, so a mismatched drop cannot be emitted.
   expect(emittedWarningSchema.safeParse({ ...dropped, value: "42" }).success).toBe(false);
   expect(emittedWarningSchema.safeParse({ ...ratio, value: 169 }).success).toBe(false);
-  // The one other code that names a `field` keeps its own shape: it carries no `value`.
-  expect(emittedWarningSchema.safeParse({ code: WARNING_CODE.declaredOverridesMeasured, message: "declared wins", field: "window", value: "1" }).success).toBe(
+  // The override names its fact by key tuple, never a joined field string, and carries no `value`.
+  expect(emittedWarningSchema.safeParse({ code: WARNING_CODE.declaredOverridesMeasured, message: "declared wins", field: "context.window" }).success).toBe(
     false,
   );
-  expect(emittedWarningSchema.safeParse({ code: WARNING_CODE.declaredOverridesMeasured, message: "declared wins", field: "window" }).success).toBe(true);
+  expect(
+    emittedWarningSchema.safeParse({ code: WARNING_CODE.declaredOverridesMeasured, message: "declared wins", leaf: ["context", "window"], value: "1" }).success,
+  ).toBe(false);
+  expect(emittedWarningSchema.safeParse({ code: WARNING_CODE.declaredOverridesMeasured, message: "declared wins", leaf: ["context", "window"] }).success).toBe(
+    true,
+  );
 });

@@ -5,7 +5,7 @@ export { checkAvailability, loadVerdict } from "./availability.ts";
 export { behaveAs, catalogUrl, detectionUrl, hydrateDetect, serverDetectUrl } from "./behave-as.ts";
 export { effectiveKnobReadings } from "./effective-knobs.ts";
 export { resolveEmbed } from "./embed.ts";
-export { embeddingExecution, requiresHubModelId, supportsManagedCompaction } from "./operation-capabilities.ts";
+export { embeddingExecution, localLightTargetOf, requiresHubModelId, supportsManagedCompaction } from "./operation-capabilities.ts";
 export {
   connectionNotFoundMessage,
   discoveredKind,

@@ -17,12 +17,12 @@
 // Two leaves are derived after the fold, each an attempt from its derivation stage: the input cap a row derives
 // (`derive: ["input-limit"]`, window − output from two stated halves), and a reranker's minimum pair window.
 
-import type { CapabilityOverride, EvidenceTier, ModelKind, ResolvedWarning } from "@orb/contracts/inference";
-import { EMBEDDING_FLOOR, EVIDENCE_TIERS, GENERATION_FLOOR, RERANK_FLOOR, RERANK_MIN_WINDOW_TOKENS } from "@orb/contracts/inference";
+import type { CapabilityBlockName, CapabilityOverride, EvidenceTier, ModelKind, ResolvedWarning } from "@orb/contracts/inference";
+import { EMBEDDING_FLOOR, EVIDENCE_TIERS, GENERATION_FLOOR, RERANK_FLOOR, RERANK_MIN_WINDOW_TOKENS, sameKeys } from "@orb/contracts/inference";
 import type { Evidence, GenerationPatch, Stated } from "../contract/capability.ts";
 import { assertNever } from "../contract/errors.ts";
 import type { CapabilityRecord, PatchStatement } from "./record.ts";
-import { derive, FoldWriter, valuesOf, winnerAt } from "./record.ts";
+import { derive, FoldWriter, statedLeafKeys, valuesOf, winnerAt } from "./record.ts";
 import { SIBLING_ROUTE_CITE } from "./sources/sibling-route/openrouter.ts";
 
 /** The tiers that carry evidence rows. The kind floor is code, seeded before the fold. */
@@ -92,15 +92,16 @@ function inFoldOrder<P>(byTier: Record<FoldTier, readonly TierPatch<P>[]>): read
   return FOLD_ORDER.flatMap((tier) => byTier[tier].map(({ patch }) => patch));
 }
 
-/** The fields a `declared` block states that a measured row ALSO states — each is a warning, never silent. */
-function declaredOverridesMeasured(declared: object | undefined, measured: readonly object[]): readonly ResolvedWarning[] {
+/** The facts a `declared` block states that a measured row ALSO states, leaf by leaf: each is a warning, never silent. A
+ *  declared window beside a measured output cap overlaps nowhere, though both sit under one block key. */
+function declaredOverridesMeasured(block: CapabilityBlockName, declared: object | undefined, measured: readonly object[]): readonly ResolvedWarning[] {
   if (declared === undefined || measured.length === 0) {
     return [];
   }
-  const measuredKeys = new Set(measured.flatMap((row) => Object.keys(row)));
-  return Object.keys(declared)
-    .filter((key) => measuredKeys.has(key))
-    .map((field) => ({ code: "declared_overrides_measured", field, message: `declared.${field} overrides a dated measurement on this model` }));
+  const measuredLeaves = measured.flatMap((row) => statedLeafKeys(block, row));
+  return statedLeafKeys(block, declared)
+    .filter((leaf) => measuredLeaves.some((other) => sameKeys(other, leaf)))
+    .map((leaf) => ({ code: "declared_overrides_measured", leaf, message: `declared ${leaf.join(" ")} overrides a dated measurement on this model` }));
 }
 
 /** An advertised arm whose route takes a reasoning token budget cannot unseat a budget mode a lower tier stated. */
@@ -135,7 +136,7 @@ function synthesizeGeneration(evidence: Evidence): SynthesizedRecord {
   }
   return {
     record: withDerivedInputLimit(writer.record(), inFoldOrder(ladder), [...(evidence.curated ?? []), ...(evidence.measured ?? [])]),
-    warnings: declaredOverridesMeasured(declared, measuredPatches(byTier)),
+    warnings: declaredOverridesMeasured("generation", declared, measuredPatches(byTier)),
   };
 }
 
@@ -163,7 +164,7 @@ function synthesizeEmbedding(evidence: Evidence): SynthesizedRecord {
   const declared = evidence.declared?.embedding;
   const byTier = patchesByTier(evidence, (row) => row.embedding, evidence.advertised?.kind === "embedding" ? evidence.advertised : undefined, declared);
   writeInFoldOrder(writer, { ...byTier, "sibling-route": NO_SIBLING });
-  return { record: writer.record(), warnings: declaredOverridesMeasured(declared, measuredPatches(byTier)) };
+  return { record: writer.record(), warnings: declaredOverridesMeasured("embedding", declared, measuredPatches(byTier)) };
 }
 
 function synthesizeRerank(evidence: Evidence): SynthesizedRecord {
@@ -171,7 +172,7 @@ function synthesizeRerank(evidence: Evidence): SynthesizedRecord {
   const declared = evidence.declared?.rerank;
   const byTier = patchesByTier(evidence, (row) => row.rerank, evidence.advertised?.kind === "rerank" ? evidence.advertised : undefined, declared);
   writeInFoldOrder(writer, { ...byTier, "sibling-route": NO_SIBLING });
-  return { record: withMinimumWindow(writer.record()), warnings: declaredOverridesMeasured(declared, measuredPatches(byTier)) };
+  return { record: withMinimumWindow(writer.record()), warnings: declaredOverridesMeasured("rerank", declared, measuredPatches(byTier)) };
 }
 
 function measuredPatches<P>(byTier: Record<RowTier, readonly TierPatch<P>[]>): readonly P[] {

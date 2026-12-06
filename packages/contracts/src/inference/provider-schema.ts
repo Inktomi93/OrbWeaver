@@ -13,8 +13,8 @@ import { isPlainObject } from "@orb/kit/guards";
 import { z } from "zod";
 import type { ChatApi } from "./apis.ts";
 import { CHAT_APIS } from "./apis.ts";
-import type { ApiFeatures, EndpointFeatures, ServerFeatures } from "./features.ts";
-import { apiFeaturesSchema, endpointFeaturesSchema, serverFeaturesSchema } from "./features.ts";
+import type { ApiFeatures, DeclaredPath, EndpointFeatures, ServerFeatures } from "./features.ts";
+import { apiFeaturesSchema, declaredPathSchema, endpointFeaturesSchema, serverFeaturesSchema } from "./features.ts";
 import { providerIdSchema } from "./provider-id.ts";
 import type { Task } from "./tasks.ts";
 import { RETIRED_TASKS, taskSchema } from "./tasks.ts";
@@ -61,6 +61,7 @@ interface RawRoute {
   readonly dialect?: Dialect | undefined;
   readonly apis: readonly ChatApi[];
   readonly serves?: readonly Task[] | undefined;
+  readonly path?: DeclaredPath | undefined;
 }
 
 /** `apis` ⊆ the wire's apis, `serves` ⊆ the wire's ceiling. */
@@ -85,6 +86,34 @@ function dialectIssues(route: RawRoute): RowIssue[] {
     return [{ path: ["dialect"], message: `dialect is an openai-compat concern; the "${route.wire}" wire has one converter` }];
   }
   return [];
+}
+
+/** Two routes of one row are one endpoint when they share a wire, an api and a path: a pin or a route-scoped fact could
+ *  not tell them apart. Same-api routes on different paths are distinct endpoints (a server's `/beta` variant). */
+function routeIdentityIssues(routes: readonly RawRoute[]): RowIssue[] {
+  const seen = new Set<string>();
+  const issues: RowIssue[] = [];
+  routes.forEach((route, index) => {
+    for (const api of route.apis.length === 0 ? [null] : route.apis) {
+      const key = JSON.stringify([route.wire, api, route.path ?? null]);
+      if (seen.has(key)) {
+        issues.push({ path: ["routes", String(index)], message: `two routes speak "${api ?? route.wire}" on the same path` });
+      }
+      seen.add(key);
+    }
+  });
+  return issues;
+}
+
+/** A row whose routes' wires imply two model lists names the one its facts read. */
+function catalogReaderIssues(row: { readonly features?: ServerFeatures | undefined; readonly routes: readonly RawRoute[] }): RowIssue[] {
+  if (row.features?.catalogReader !== undefined) {
+    return [];
+  }
+  const readers = new Set(row.routes.map((route) => WIRE_DEFS[route.wire].catalogReader).filter((reader) => reader !== "none"));
+  return readers.size > 1
+    ? [{ path: ["features", "catalogReader"], message: `the routes publish ${[...readers].join(" and ")} lists; name the one to read` }]
+    : [];
 }
 
 /** An endpoint row takes its URL from the connection; a hosted HTTP row carries its fixed URL; the agent-sdk
@@ -114,6 +143,9 @@ const providerRouteSchema = z
     /** ⊆ `WIRE_DEFS[wire].serves`; ABSENT ⇒ the whole wire set. Hosted rows NARROW it (OpenAI has no
      *  `/rerank`). Never widens the wire — pinned. */
     serves: z.array(taskSchema).optional(),
+    /** The path this route's protocol hangs off, resolved against the base URL's ORIGIN (DeepSeek's `/beta` and
+     *  `/anthropic`); ABSENT ⇒ the base URL as stated. Part of the route's key: two routes of one api differ by it. */
+    path: declaredPathSchema.optional(),
     /** The api-level block: how THIS route spells its request body and stream. */
     features: apiFeaturesSchema.optional(),
   })
@@ -133,6 +165,7 @@ const providerRouteInputSchema = z
     dialect: z.enum(DIALECTS).optional(),
     apis: z.array(z.enum(CHAT_APIS)),
     serves: z.array(taskSchema).optional(),
+    path: declaredPathSchema.optional(),
     features: apiFeaturesSchema.optional(),
   })
   .strip();
@@ -199,7 +232,7 @@ export const providerDefDocumentSchema = z
   })
   .strip()
   .superRefine((row, ctx) => {
-    for (const issue of baseUrlIssues(row)) {
+    for (const issue of [...baseUrlIssues(row), ...routeIdentityIssues(row.routes), ...catalogReaderIssues(row)]) {
       ctx.addIssue({ code: "custom", ...issue });
     }
   });

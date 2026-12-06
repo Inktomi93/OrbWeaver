@@ -194,9 +194,10 @@ test("the reader's facts and the curated rows compose on a real id: stated limit
     roleHandlingFloor: "merge",
     providerImplicitPromptCache: true,
   });
-  expect(flash.tools).toMatchObject({ requiredChoice: false, namedChoice: false, noneChoice: true, parallel: true, parallelControl: false });
-  // Measured: DeepSeek takes `json_object` and refuses a JSON schema, so it states the carrier it has.
-  expect(flash.output.structured).toEqual(["json-object"]);
+  // Forced choice is the model's fact; thinking refusing it is the route's `forcedToolNeedsReasoningOff`, a conflict row.
+  expect(flash.tools).toMatchObject({ requiredChoice: true, namedChoice: true, noneChoice: true, parallel: true, parallelControl: false });
+  // Measured: the chat route enforces a strict `json_schema` in both thinking modes, though the docs list only `json_object`.
+  expect(flash.output.structured).toEqual(["schema"]);
   expect(flash.sampling.temperature).toEqual({ min: 0, max: 2 });
 });
 

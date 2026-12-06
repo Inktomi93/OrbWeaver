@@ -1,7 +1,8 @@
-// The turns planner per chat api: how a trailing assistant row rides, where an authored chain of thought may ride with
-// it, and which routes refuse the turn outright.
+// The turns planner per prefill mode: how a trailing assistant row rides, where an authored chain of thought may ride
+// with it, and which routes refuse the turn outright. The mode is route data, so two servers on one api that state
+// different modes each get their own plan.
 // @subject packages/inference/src/plan/turns.ts
-import type { ChatApi, ModelInfoApi } from "@orb/contracts/inference";
+import type { ModelInfoApi, PrefillMode } from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { composeTurn } from "#inference/plan/compose.ts";
@@ -16,123 +17,143 @@ type Root = Awaited<ReturnType<typeof createRuntimeRoot>>;
 const SEED = "(She answers short.)";
 const TRAILING: TurnsAsk = { endsOnAssistant: true, prefillReasoning: undefined };
 const SEEDED: TurnsAsk = { endsOnAssistant: true, prefillReasoning: SEED };
+const CLOSED_SEEDED: TurnsAsk = { endsOnAssistant: false, prefillReasoning: SEED };
 
-function plan(api: ChatApi, route: PlanRoute, ask: TurnsAsk): ReturnType<typeof planTurns> {
-  return planTurns(api, route.connection, route.generation, ask);
+function plan(route: PlanRoute, ask: TurnsAsk): ReturnType<typeof planTurns> {
+  return planTurns(route.connection, route.generation, ask);
 }
 
 function warningCodes(proposal: ReturnType<typeof planTurns>): readonly string[] {
   return proposal.ok ? proposal.candidates.flatMap((candidate) => candidate.warnings.map((warning) => warning.code)) : [];
 }
 
-/** One case per chat api, so a new api fails `tsc` until its turns are pinned here. */
-const TURN_CASES: { readonly [A in ChatApi]: (root: Root) => Promise<void> } = {
-  "chat-completions": async (root) => {
+/** One case per prefill mode, so a new mode fails `tsc` until its turns are pinned here. */
+const TURN_CASES: { readonly [M in PrefillMode]: (root: Root) => Promise<void> } = {
+  "continue-final-message": async (root) => {
     const vllm = await planRoute(root, { providerId: "vllm", capability: { turns: PREFILL_TURNS } });
-    expect(plan("chat-completions", vllm, TRAILING)).toEqual({
+    expect(vllm.connection.features.prefill).toBe("continue-final-message");
+    expect(plan(vllm, TRAILING)).toEqual({
       ok: true,
       candidates: [
-        { tag: "demanded", option: { stamp: { kind: "continue-final-message" }, betaRoute: false }, trait: "continue-final-message", warnings: [] },
-        { tag: "fallback", option: { stamp: { kind: "none" }, betaRoute: false }, trait: "plain-trailing-row", warnings: [] },
+        { tag: "demanded", option: { stamp: { kind: "continue-final-message" } }, trait: "continue-final-message", warnings: [] },
+        { tag: "fallback", option: { stamp: { kind: "none" } }, trait: "plain-trailing-row", warnings: [] },
       ],
     });
     // A prefill key the user's own body settles is their decision: no stamp is a candidate.
     const theirs = await planRoute(root, { providerId: "vllm", capability: { turns: PREFILL_TURNS }, transport: { excludeBody: ["continue_final_message"] } });
-    expect(plan("chat-completions", theirs, TRAILING)).toMatchObject({ ok: true, candidates: [{ tag: "demanded", trait: "plain-trailing-row" }] });
-
-    // The prefix-flag stamp carries the seed and rides the beta route; its plain fallback drops the seed by name.
-    const deepseek = await planRoute(root, { providerId: "deepseek", capability: { turns: PREFILL_TURNS } });
-    const seeded = plan("chat-completions", deepseek, SEEDED);
-    expect(seeded).toMatchObject({
-      ok: true,
-      candidates: [
-        { tag: "demanded", option: { stamp: { kind: "prefix-flag", seed: SEED }, betaRoute: true }, trait: "prefix-flag", warnings: [] },
-        {
-          tag: "fallback",
-          option: { stamp: { kind: "none" }, betaRoute: false },
-          trait: "plain-trailing-row",
-          warnings: [{ code: WARNING_CODE.prefillReasoningDropped }],
-        },
-      ],
-    });
-    // A messages array the user owns is never stamped, yet still rides the beta route, where their own prefix row answers.
-    const owned = await planRoute(root, {
-      providerId: "deepseek",
-      capability: { turns: PREFILL_TURNS },
-      transport: { includeBody: { messages: [{ role: "user", content: "Their own row." }] } },
-    });
-    expect(plan("chat-completions", owned, TRAILING)).toMatchObject({
-      ok: true,
-      candidates: [{ tag: "demanded", option: { stamp: { kind: "none" }, betaRoute: true }, trait: "plain-trailing-row" }],
-    });
+    expect(plan(theirs, TRAILING)).toMatchObject({ ok: true, candidates: [{ tag: "demanded", trait: "plain-trailing-row" }] });
     // A model that takes no prefill cannot continue the row: the continuation is the demanded candidate and the plain
     // row its fallback, so the loss is a fallback a conflict row names.
     const noPrefill = await planRoute(root, { providerId: "vllm", capability: {} });
-    expect(plan("chat-completions", noPrefill, TRAILING)).toMatchObject({
+    expect(plan(noPrefill, TRAILING)).toMatchObject({
       ok: true,
       candidates: [
         { tag: "demanded", trait: "continue-uncarried" },
         { tag: "fallback", trait: "plain-trailing-row" },
       ],
     });
+  },
+  "prefix-flag": async (root) => {
+    // A second server on the chat-completions api that states the prefix flag: the stamp carries the seed, and its plain
+    // fallback drops the seed by name.
+    const prefix = await planRoute(root, { providerId: "vllm", capability: { turns: PREFILL_TURNS }, declaredFeatures: { prefill: "prefix-flag" } });
+    expect(prefix.connection.api).toBe("chat-completions");
+    expect(plan(prefix, SEEDED)).toMatchObject({
+      ok: true,
+      candidates: [
+        { tag: "demanded", option: { stamp: { kind: "prefix-flag", seed: SEED } }, trait: "prefix-flag", warnings: [] },
+        { tag: "fallback", option: { stamp: { kind: "none" } }, trait: "plain-trailing-row", warnings: [{ code: WARNING_CODE.prefillReasoningDropped }] },
+      ],
+    });
+    // A messages array the user owns is never stamped.
+    const owned = await planRoute(root, {
+      providerId: "vllm",
+      capability: { turns: PREFILL_TURNS },
+      declaredFeatures: { prefill: "prefix-flag" },
+      transport: { includeBody: { messages: [{ role: "user", content: "Their own row." }] } },
+    });
+    expect(plan(owned, TRAILING)).toMatchObject({
+      ok: true,
+      candidates: [{ tag: "demanded", option: { stamp: { kind: "none" } }, trait: "plain-trailing-row" }],
+    });
     // A closed turn stamps nothing and has no continuation to lose; a seed there drops by name.
-    const closed = plan("chat-completions", deepseek, { endsOnAssistant: false, prefillReasoning: SEED });
+    const closed = plan(prefix, CLOSED_SEEDED);
     expect(closed).toMatchObject({ ok: true, candidates: [{ tag: "demanded", trait: "closed" }] });
     expect(warningCodes(closed)).toEqual([WARNING_CODE.prefillReasoningDropped]);
   },
-  responses: async (root) => {
-    const vllm = await planRoute(root, { providerId: "vllm", capability: { turns: PREFILL_TURNS } });
-    const proposal = plan("responses", vllm, SEEDED);
-    expect(proposal).toMatchObject({
+  deliver: async (root) => {
+    // The row is sent and the model may continue it: nothing to stamp, nothing given up.
+    const deliver = await planRoute(root, { providerId: "vllm", capability: { turns: PREFILL_TURNS }, declaredFeatures: { prefill: "deliver" } });
+    expect(plan(deliver, TRAILING)).toEqual({
       ok: true,
-      candidates: [
-        { tag: "demanded", option: { stamp: { kind: "none" }, betaRoute: false }, trait: "continue-uncarried" },
-        { tag: "fallback", option: { stamp: { kind: "none" }, betaRoute: false }, trait: "plain-trailing-row" },
-      ],
-    });
-    // The seed has no row to ride, and says so under the fallback that sends the row plain.
-    expect(warningCodes(proposal)).toEqual([WARNING_CODE.prefillReasoningDropped]);
-    // Control: a turn with no trailing row has no continuation to lose.
-    expect(plan("responses", vllm, { endsOnAssistant: false, prefillReasoning: undefined })).toMatchObject({
-      ok: true,
-      candidates: [{ tag: "demanded", trait: "closed" }],
+      candidates: [{ tag: "demanded", option: { stamp: { kind: "none" } }, trait: "plain-trailing-row", warnings: [] }],
     });
   },
-  "anthropic-messages": async (root) => {
+  none: async (root) => {
+    const llama = await planRoute(root, { providerId: "llama-cpp", capability: { turns: PREFILL_TURNS } });
+    expect(llama.connection.features.prefill).toBe("none");
+    expect(plan(llama, SEEDED)).toMatchObject({
+      ok: true,
+      candidates: [{ tag: "demanded", trait: "plain-trailing-row", warnings: [{ code: WARNING_CODE.prefillReasoningDropped }] }],
+    });
+  },
+  native: async (root) => {
     const refusing = await planRoute(root, { providerId: "anthropic", model: "claude-opus-4-5-20251101", capability: {} });
-    expect(plan("anthropic-messages", refusing, TRAILING)).toEqual({
+    expect(plan(refusing, TRAILING)).toEqual({
       ok: false,
       reasons: ["the delivered history ends on an assistant row, and this model does not accept assistant message prefill"],
     });
     // Control: a closed turn on the same model plans.
-    expect(plan("anthropic-messages", refusing, { endsOnAssistant: false, prefillReasoning: undefined })).toMatchObject({
-      ok: true,
-      candidates: [{ trait: "closed" }],
-    });
+    expect(plan(refusing, { endsOnAssistant: false, prefillReasoning: undefined })).toMatchObject({ ok: true, candidates: [{ trait: "closed" }] });
     const prefill = await planRoute(root, { providerId: "anthropic", model: "claude-opus-4-5-20251101", capability: { turns: PREFILL_TURNS } });
-    const proposal = plan("anthropic-messages", prefill, SEEDED);
+    const proposal = plan(prefill, SEEDED);
     expect(proposal).toMatchObject({ ok: true, candidates: [{ tag: "demanded", trait: "native-prefill" }] });
     expect(warningCodes(proposal)).toEqual([WARNING_CODE.prefillReasoningDropped]);
-  },
-  "google-generative-ai": async (root) => {
+    // The Gemini api plans the same mode the same way.
     const google = await planRoute(root, { providerId: "google", capability: {} });
-    expect(plan("google-generative-ai", google, TRAILING)).toEqual({ ok: false, reasons: ["assistant prefill is unsupported"] });
-    const prefill = await planRoute(root, { providerId: "google", capability: { turns: PREFILL_TURNS } });
-    expect(plan("google-generative-ai", prefill, TRAILING)).toMatchObject({ ok: true, candidates: [{ trait: "native-prefill", warnings: [] }] });
+    expect(plan(google, TRAILING)).toMatchObject({ ok: false });
+    const geminiPrefill = await planRoute(root, { providerId: "google", capability: { turns: PREFILL_TURNS } });
+    expect(plan(geminiPrefill, TRAILING)).toMatchObject({ ok: true, candidates: [{ trait: "native-prefill", warnings: [] }] });
   },
-  "agent-sdk": async (root) => {
+  uncarried: async (root) => {
+    // The responses api continues no trailing row; the seed has no row to ride, and says so under the plain fallback.
+    const responses = await planRoute(root, { providerId: "openai", model: "gpt-5.5", api: "responses", capability: { turns: PREFILL_TURNS } });
+    expect(responses.connection.api).toBe("responses");
+    const proposal = plan(responses, SEEDED);
+    expect(proposal).toMatchObject({
+      ok: true,
+      candidates: [
+        { tag: "demanded", option: { stamp: { kind: "none" } }, trait: "continue-uncarried" },
+        { tag: "fallback", option: { stamp: { kind: "none" } }, trait: "plain-trailing-row" },
+      ],
+    });
+    expect(warningCodes(proposal)).toEqual([WARNING_CODE.prefillReasoningDropped]);
+    // DeepSeek's plain chat route is the same mode on the chat-completions api: the prefix flag lives on its `/beta` route.
+    const plainChat = await planRoute(root, { providerId: "deepseek", model: "deepseek-flash", capability: { turns: PREFILL_TURNS } });
+    expect([plainChat.connection.api, plainChat.connection.route.path]).toEqual(["chat-completions", null]);
+    expect(plan(plainChat, TRAILING)).toMatchObject({ ok: true, candidates: [{ trait: "continue-uncarried" }, { trait: "plain-trailing-row" }] });
+    // Control: a turn with no trailing row has no continuation to lose.
+    expect(plan(responses, { endsOnAssistant: false, prefillReasoning: undefined })).toMatchObject({
+      ok: true,
+      candidates: [{ tag: "demanded", trait: "closed" }],
+    });
+  },
+  "sdk-frames": async (root) => {
     const sub = await planRoute(root, { providerId: "claude-sub", model: "claude-opus-4-5-20251101", capability: {} });
     // The table's arm and the runner's own call answer alike: the SDK owns the prompt, so a seed has no channel.
-    const closed = {
-      tag: "demanded",
-      option: { stamp: { kind: "none" }, betaRoute: false },
-      trait: "closed",
-      warnings: [{ code: WARNING_CODE.prefillReasoningDropped }],
-    };
-    expect(plan("agent-sdk", sub, { endsOnAssistant: false, prefillReasoning: SEED })).toMatchObject({ ok: true, candidates: [closed] });
-    expect(agentSdkTurn(sub.connection, { endsOnAssistant: false, prefillReasoning: SEED })).toMatchObject([closed]);
+    const closed = { tag: "demanded", option: { stamp: { kind: "none" } }, trait: "closed", warnings: [{ code: WARNING_CODE.prefillReasoningDropped }] };
+    expect(plan(sub, CLOSED_SEEDED)).toMatchObject({ ok: true, candidates: [closed] });
+    expect(agentSdkTurn(sub.connection, CLOSED_SEEDED)).toMatchObject([closed]);
   },
 };
+
+for (const [mode, drive] of Object.entries(TURN_CASES)) {
+  test(`the ${mode} prefill mode plans a trailing assistant row and a stated seed as its route carries them`, async () => {
+    expect.hasAssertions();
+    await using root = await createRuntimeRoot();
+    await drive(root);
+  });
+}
 
 // A local server's row names no continue stamp (`prefill: "none"`), and a model on it that takes a prefill continues a trailing
 // row as it is. Nothing is lost, so the row is demanded plain, with no fallback and no warning.
@@ -143,10 +164,6 @@ test.for(STAMPLESS_SERVERS)("%s: a trailing row on a model that takes a prefill 
   const route = await planRoute(root, { providerId, capability: { turns: PREFILL_TURNS } });
   // The control: the row states no stamp, so it is the row and not the model that leaves the stamp out.
   expect(route.connection.features.prefill).toBe("none");
-  expect(plan("chat-completions", route, SEEDED)).toMatchObject({
-    ok: true,
-    candidates: [{ tag: "demanded", trait: "plain-trailing-row", warnings: [{ code: WARNING_CODE.prefillReasoningDropped }] }],
-  });
   const turn = composeTurn("chat-completions", route.connection, route.generation, askOf(route, { endsOnAssistant: true }));
   expect(turn).toMatchObject({ ok: true, fallbacks: [] });
   expect(turn.ok ? turn.warnings.map((warning) => warning.code) : []).not.toContain(WARNING_CODE.prefillContinuationLost);
@@ -155,11 +172,3 @@ test.for(STAMPLESS_SERVERS)("%s: a trailing row on a model that takes a prefill 
   const lost = composeTurn("chat-completions", noPrefill.connection, noPrefill.generation, askOf(noPrefill, { endsOnAssistant: true }));
   expect(lost).toMatchObject({ ok: true, fallbacks: [{ row: "continue-uncarried", warning: WARNING_CODE.prefillContinuationLost }] });
 });
-
-for (const [api, drive] of Object.entries(TURN_CASES)) {
-  test(`the ${api} api plans a trailing assistant row and a stated seed as its route carries them`, async () => {
-    expect.hasAssertions();
-    await using root = await createRuntimeRoot();
-    await drive(root);
-  });
-}

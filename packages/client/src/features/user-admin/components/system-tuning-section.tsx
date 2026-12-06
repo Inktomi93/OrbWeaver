@@ -6,13 +6,13 @@
 //
 // A settings-SECTION CONTRIBUTION (§6c) at the `admin` anchor, owned by user-admin (admin-tier config).
 
+import { PROMPT_CACHE_DEPTH_CEIL } from "@orb/contracts/inference";
 import type { AppSettings, EffectiveAppConfig } from "@orb/contracts/settings";
 import {
   IMAGE_VARIANT_QUALITY_MAX,
   IMAGE_VARIANT_QUALITY_MIN,
   MAX_IMAGE_BYTES_CEIL,
   MAX_IMAGE_BYTES_FLOOR,
-  PROMPT_CACHE_MIN_DEPTH_CEIL,
   PROMPT_CACHE_MIN_DEPTH_FLOOR,
 } from "@orb/contracts/settings";
 import { Section, Stack } from "@orb/ui/layout";
@@ -108,7 +108,7 @@ const KNOBS: readonly KnobDescriptor[] = [
     hint: "How many of the newest exchanges stay OUT of the Anthropic prompt cache. 0 uses each turn's own computed minimum. A value deeper than a conversation disables caching for that chat entirely. Raise it sparingly.",
     step: 1,
     min: PROMPT_CACHE_MIN_DEPTH_FLOOR,
-    max: PROMPT_CACHE_MIN_DEPTH_CEIL,
+    max: PROMPT_CACHE_DEPTH_CEIL,
     read: (r) => r.promptCacheMinDepth,
     overridden: (o) => isOverridden(o.promptCacheMinDepth),
     patch: (v) => ({ promptCacheMinDepth: v }),

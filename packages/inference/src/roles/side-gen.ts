@@ -3,7 +3,7 @@
 // file maps an item onto a chat request with the `side-gen` posture and folds the turn back into the item; it spells
 // no wire body.
 
-import type { ResolvedWarning } from "@orb/contracts/inference";
+import type { ResolvedWarning, StructuredVehicle } from "@orb/contracts/inference";
 import type { ReasoningTagPair, UserIntent } from "@orb/contracts/preset";
 import { rolePresetParamsOf, splittableTagPair, statedIntent, THINK_PREFIX_DEFAULT, THINK_SUFFIX_DEFAULT } from "@orb/contracts/preset";
 import type { SummarizeResult, SummarizeResultItem } from "@orb/contracts/providers";
@@ -43,6 +43,7 @@ export function sideGenChatRequest(args: {
   readonly item: SideGenItem;
   readonly params: UserIntent;
   readonly responseFormat?: ResponseFormat | undefined;
+  readonly withheld?: readonly StructuredVehicle[] | undefined;
   readonly reasoningTags?: ReasoningTagPair | undefined;
   readonly chatId?: ChatId | undefined;
   readonly speakerNames?: readonly string[] | undefined;
@@ -77,6 +78,7 @@ export function sideGenChatRequest(args: {
     api,
     history: [row],
     ...(args.speakerNames !== undefined ? { speakerNames: args.speakerNames } : {}),
+    ...(args.withheld !== undefined ? { withheld: args.withheld } : {}),
     ...(args.responseFormat === undefined ? { reasoningTags: splittableTagPair(args.reasoningTags) ?? PROSE_REASONING_TAGS } : {}),
   };
 }

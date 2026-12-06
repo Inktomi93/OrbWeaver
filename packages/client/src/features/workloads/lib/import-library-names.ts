@@ -2,6 +2,7 @@
 // component graph.
 
 import type { ImportFieldNote, ImportReuse, ProfileZipRefusal } from "@orb/contracts/import";
+import type { VersionedLeafFallback } from "@orb/contracts/versioned-config";
 
 /** The folder picker's visible trigger. */
 export const IMPORT_FOLDER_NAME = "Import a folder…";
@@ -164,3 +165,18 @@ export const COLLISION_KEEP_ALL_NAME = "Keep all";
 /** The titles of a persona collision's two answers. */
 export const COLLISION_MERGE_TITLE = "Merge into your existing persona";
 export const COLLISION_KEEP_BOTH_TITLE = "Keep both";
+
+/** The heading over the settings a restored backup carried that did not land as written. */
+export const IMPORT_SETTING_NOTES_NAME = "Settings not restored as written";
+
+/** What took the place of a setting the backup carried and the app could not read, keyed by the outcome the server reports. */
+export const IMPORT_SETTING_NOTE_WORDS: Readonly<Record<VersionedLeafFallback, string>> = {
+  kept: "the backup's value was not valid, so your current value was kept",
+  default: "the backup's value was not valid, so the setting uses its default",
+  "left-out": "an entry in the backup's list was not valid, so it was left out and the rest was restored",
+};
+
+/** One restored-settings note as a line: the setting's name, then what happened to it. */
+export function importSettingNoteLine(label: string, outcome: VersionedLeafFallback): string {
+  return `${label}: ${IMPORT_SETTING_NOTE_WORDS[outcome]}`;
+}

@@ -18,7 +18,9 @@ import { createRuntimeRoot, wireConnection } from "../../roles/runtime.fixtures.
 
 const MODEL = "claude-opus-5";
 const ANSWER = "the answer";
-const ROUTE = "anthropic anthropic-messages";
+const ROUTE = { provider: "anthropic", api: "anthropic-messages" };
+/** The route as a refusal names it in prose. */
+const ROUTE_NAMED = "anthropic anthropic-messages";
 
 /** A stream frame the SDK's typed events cannot spell: only the type is stated. */
 interface Frame {
@@ -132,7 +134,7 @@ test.for(UNMODELLED)("a turn that ends with no content after an unmodelled $kind
   expect(turn, "the turn must not resolve empty with the frame dropped").toBeUndefined();
   expect(rejection?.kind).toBe("invalid");
   expect(rejection?.retryable).toBe(false);
-  expect(rejection?.message).toContain(`the ${thing.kind} "${thing.name}" arrived on the ${ROUTE} route`);
+  expect(rejection?.message).toContain(`the ${thing.kind} "${thing.name}" arrived on the ${ROUTE_NAMED} route`);
 });
 
 // A stream cut after the screen withheld content it could not read: the SDK reads what is left as a plain truncation,
@@ -160,7 +162,7 @@ test.for([
   expect(turn, "the cut stream must not resolve").toBeUndefined();
   expect(rejection?.kind).toBe("invalid");
   expect(rejection?.retryable).toBe(false);
-  expect(rejection?.message).toContain(`the ${kind} "${name}" arrived on the ${ROUTE} route`);
+  expect(rejection?.message).toContain(`the ${kind} "${name}" arrived on the ${ROUTE_NAMED} route`);
   expect(requests, "a redial would meet the same frame").toBe(1);
 });
 

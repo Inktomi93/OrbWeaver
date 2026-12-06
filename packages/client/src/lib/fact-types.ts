@@ -2,7 +2,6 @@
 // builders share one shape.
 
 import type { DeclaredCapability, ProviderId } from "@orb/contracts/inference";
-import { leafNameOf } from "@orb/contracts/inference";
 import type { KeyChain } from "@orb/kit/objects";
 
 /**
@@ -79,9 +78,14 @@ export interface NumberBound {
 /** A key chain from the `declared` block's root (`["features", "prefill"]`, `["generation", "context", "window"]`). */
 export type DeclaredKeys = KeyChain<DeclaredCapability>;
 
-/** A row's identity on the page: its React key, `data-fact` and the editor's handle for focus and notes. */
-export function factRowId(keys: DeclaredKeys): string {
-  return leafNameOf(keys);
+/** Joins a fact's keys into its page handle. A DOM attribute and a React key are strings, so the page spells one here;
+ *  every shape that crosses a boundary names a fact by its key tuple. */
+const FACT_ROW_ID_SEPARATOR = ">";
+
+/** A fact's identity on the page: its React key, `data-fact` and the editor's handle for focus and notes. A closed set's
+ *  member gets its own handle under its fact's. */
+export function factRowId(keys: readonly (string | number)[], member?: string): string {
+  return [...keys, ...(member === undefined ? [] : [member])].join(FACT_ROW_ID_SEPARATOR);
 }
 
 /** A fact group's handle in the editor's focus map, beside the rows': a door that names the group lands on it. No row id
@@ -118,6 +122,8 @@ export interface FactRow {
   readonly draft: string;
   /** What the server must be for a yes to be true, and what a wrong yes costs, drawn under the row at all times. */
   readonly needs?: string;
+  /** What the row's resolved value costs, drawn under the row beside what it needs; present only for a value that carries one. */
+  readonly caveat?: string;
   /** The heading the row reads under, beside the rows that only make sense together with it. */
   readonly group?: FactGroup;
   /** Another row this one depends on, which the row offers to move focus to, with why the reader would go there. */

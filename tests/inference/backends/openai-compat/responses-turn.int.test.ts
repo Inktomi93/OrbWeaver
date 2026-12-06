@@ -486,7 +486,7 @@ test.for(UNKNOWN_FRAME_ROWS)("a frame outside the /responses table is witnessed 
   expect(
     sent.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.unmodelledWireField),
     "one warning, naming the frame type and the route",
-  ).toMatchObject([{ key: UNKNOWN_FRAME_TYPE, route: "deepseek responses" }]);
+  ).toMatchObject([{ key: UNKNOWN_FRAME_TYPE, route: { provider: "deepseek", api: "responses" } }]);
 
   // The backstop: the same unknown frame on a tape that ends with no content may have been the answer.
   const empty = rejectedTurn(

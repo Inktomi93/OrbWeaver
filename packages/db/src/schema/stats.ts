@@ -41,7 +41,7 @@ import type { CharacterId, CharacterStatId, DailyStatId, ModelId, ModelStatId, S
 import { MODEL_PROVIDER_UNKNOWN } from "@orb/kit/stats-tally";
 import { sql } from "drizzle-orm";
 import { check, index, integer, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
-import { nulFreeText, stampColumn } from "../custom-types/index.ts";
+import { nulFreeText } from "../custom-types/index.ts";
 import { checkList } from "../query/check-list.ts";
 
 import { characters } from "./character.ts";
@@ -119,8 +119,10 @@ export const ownerStats = sqliteTable("owner_stats", {
   costSamples: integer("cost_samples").notNull().default(0),
   notionalCostSamples: integer("notional_cost_samples").notNull().default(0),
   // The part of `costUsd` whose cost provenance is `estimated` (no provider bill: a route's price or a subscription's
-  // notional cost); every grain with a `cost_usd` carries its share.
-  estimatedCostUsd: real("estimated_cost_usd").notNull().default(0),
+  // notional cost); every grain with a `cost_usd` carries its share. NULL, with no default: a row written before the share
+  // existed has no record of it, so it reads unknown and never measured; SQL `NULL + x` keeps a live delta from inventing
+  // one, and a Recompute writes the share from canon on every row it recreates.
+  estimatedCostUsd: real("estimated_cost_usd"),
   genTimeMs: integer("gen_time_ms").notNull().default(0),
   genSamples: integer("gen_samples").notNull().default(0),
   reasoningGenerations: integer("reasoning_generations").notNull().default(0),
@@ -138,7 +140,7 @@ export const ownerStats = sqliteTable("owner_stats", {
   firstChatAt: integer("first_chat_at"),
   lastActivityAt: integer("last_activity_at"),
   // MAX-merged freshness stamp (epoch-ms).
-  computedAt: stampColumn("computed_at"),
+  computedAt: integer("computed_at").notNull(),
 });
 
 // character_stats — per-character totals, ONE row per character (grouped on `characters.id`
@@ -171,7 +173,7 @@ export const characterStats = sqliteTable(
     costUsd: real("cost_usd").notNull().default(0),
     costSamples: integer("cost_samples").notNull().default(0),
     notionalCostSamples: integer("notional_cost_samples").notNull().default(0),
-    estimatedCostUsd: real("estimated_cost_usd").notNull().default(0),
+    estimatedCostUsd: real("estimated_cost_usd"),
     genTimeMs: integer("gen_time_ms").notNull().default(0),
     genSamples: integer("gen_samples").notNull().default(0),
     reasoningGenerations: integer("reasoning_generations").notNull().default(0),
@@ -183,7 +185,7 @@ export const characterStats = sqliteTable(
     // Extrema (epoch-ms numbers) — MIN/MAX-merged.
     firstChatAt: integer("first_chat_at"),
     lastActivityAt: integer("last_activity_at"),
-    computedAt: stampColumn("computed_at"),
+    computedAt: integer("computed_at").notNull(),
   },
   (table) => [
     // One rollup row per character — the live-delta UPSERT conflict target.
@@ -224,11 +226,11 @@ export const dailyStats = sqliteTable(
     costUsd: real("cost_usd").notNull().default(0),
     costSamples: integer("cost_samples").notNull().default(0),
     notionalCostSamples: integer("notional_cost_samples").notNull().default(0),
-    estimatedCostUsd: real("estimated_cost_usd").notNull().default(0),
+    estimatedCostUsd: real("estimated_cost_usd"),
     genTimeMs: integer("gen_time_ms").notNull().default(0),
     // Set by the canon rebuild; the live upsert never touches it, so a bucket flagged migration-approximate stays flagged.
     messageDatesApprox: integer("message_dates_approx", { mode: "boolean" }).notNull().default(false),
-    computedAt: stampColumn("computed_at"),
+    computedAt: integer("computed_at").notNull(),
   },
   (table) => [
     // owner × bucket — the live-delta UPSERT conflict target.
@@ -266,11 +268,11 @@ export const modelStats = sqliteTable(
     costUsd: real("cost_usd").notNull().default(0),
     costSamples: integer("cost_samples").notNull().default(0),
     notionalCostSamples: integer("notional_cost_samples").notNull().default(0),
-    estimatedCostUsd: real("estimated_cost_usd").notNull().default(0),
+    estimatedCostUsd: real("estimated_cost_usd"),
     // Cache economics — owner + MODEL grain.
     cacheReadTokens: integer("cache_read_tokens").notNull().default(0),
     cacheWriteTokens: integer("cache_write_tokens").notNull().default(0),
-    computedAt: stampColumn("computed_at"),
+    computedAt: integer("computed_at").notNull(),
   },
   (table) => [
     // owner × model × provider — the live-delta UPSERT conflict target; relies on `provider` NOT NULL.

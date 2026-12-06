@@ -1,7 +1,7 @@
 // The ONE table of endpoint quirks: one leaf per field of `EndpointFeatures`, with its plain name and the control that
 // edits it. The connection editor reads it for a connection's "Endpoint quirks" rows, and the Admin provider dialog reads
-// it for a provider row's own quirks, so a quirk has one name and one control in both. `rowOnly` marks the two facts
-// that belong to the provider row alone. Pure and barrel-free, because node-side CT specs import it.
+// it for a provider row's own quirks, so a quirk has one name and one control in both. `rowOnly` marks the facts that
+// belong to the provider row alone. Pure and barrel-free, because node-side CT specs import it.
 //
 // §5.3a's KEY rule, applied leaf by leaf: a quirk key stays in the WIRE's spelling only when that exact string IS the
 // wire's. `prefill` is the one such case — §5.3a's own worked example and a real wire technique. Every other key here is
@@ -11,22 +11,34 @@
 import type { EndpointFeatures, SamplerEnvelope } from "@orb/contracts/inference";
 import {
   BANNED_STRINGS_SPELLINGS,
+  CATALOG_READERS,
   EFFORT_SPELLINGS,
   endpointFeaturesSchema,
   IMAGE_ARMS,
+  IMAGE_EMBED_APIS,
+  IMAGE_SPELLINGS,
   MODEL_INFO_APIS,
   NATIVE_CHAT_APIS,
   OUTPUT_CAP_FIELDS,
   OWN_SERVER_FEATURES,
+  PARALLEL_TOOL_CONTROLS,
   PREFILL_MODES,
+  PREFILL_WITH_TOOLS,
   REASONING_BUDGET_FIELDS,
+  REASONING_CHANNELS,
+  RESPONSE_REPLAYS,
   RESPONSES_REASONING_STREAMS,
+  SAMPLER_CARRIAGES,
   SAMPLER_KNOBS,
   SAMPLER_ORDER_SPELLINGS,
   STRICT_JSON_MODES,
+  STRUCTURED_CARRIERS,
   THINKING_OFF_SPELLINGS,
   TOKENIZE_APIS,
+  TOOL_CARRIAGES,
   tokenPricingSchema,
+  UPSTREAM_ECHOES,
+  UPSTREAM_ROUTINGS,
   VLLM_PROVIDER_ID,
   WIRE_SCHEMA_MODES,
 } from "@orb/contracts/inference";
@@ -106,14 +118,6 @@ function perMillionTokens(value: unknown): string {
 export const ENDPOINT_FEATURE_LEAVES_BY_FIELD: Record<keyof Required<EndpointFeatures>, readonly QuirkLeaf[]> = {
   prefill: [{ keys: ["prefill"], name: "prefill", edit: { kind: "enum", options: PREFILL_MODES }, unset: NOT_SET }],
   prefillSuppressesThinking: [{ keys: ["prefillSuppressesThinking"], name: "prefill suppresses thinking", edit: { kind: "boolean" }, unset: NOT_SET }],
-  betaChatPath: [
-    {
-      keys: ["betaChatPath"],
-      name: "beta chat path",
-      edit: { kind: "text" },
-      unset: "not set: no beta route; prefix prefills and strict tools ride the row's own base",
-    },
-  ],
   strictJson: [{ keys: ["strictJson"], name: "strict JSON", edit: { kind: "enum", options: STRICT_JSON_MODES }, unset: NOT_SET }],
   effort: [{ keys: ["effort"], name: "effort field", edit: { kind: "enum", options: EFFORT_SPELLINGS }, unset: NOT_SET }],
   effortMaxLiteral: [{ keys: ["effortMaxLiteral"], name: "effort max rides the wire as-is", edit: { kind: "boolean" }, unset: NOT_SET }],
@@ -135,6 +139,15 @@ export const ENDPOINT_FEATURE_LEAVES_BY_FIELD: Record<keyof Required<EndpointFea
         return api === undefined ? String(value) : MODEL_INFO_API_LABELS[api];
       },
       unset: NOT_SET,
+    },
+  ],
+  catalogReader: [
+    {
+      keys: ["catalogReader"],
+      name: "model list",
+      edit: { kind: "enum", options: CATALOG_READERS },
+      unset: "not set: the list its routes publish",
+      rowOnly: true,
     },
   ],
   nativeChat: [{ keys: ["nativeChat"], name: "native chat route", edit: { kind: "enum", options: NATIVE_CHAT_APIS }, unset: "not set: chat uses /v1" }],
@@ -203,10 +216,12 @@ export const ENDPOINT_FEATURE_LEAVES_BY_FIELD: Record<keyof Required<EndpointFea
       unset: NOT_SET,
     },
   ],
-  samplerOrder: [{ keys: ["samplerOrder"], name: "sampler order vocabulary", edit: { kind: "enum", options: SAMPLER_ORDER_SPELLINGS }, unset: NOT_SET }],
-  bannedStrings: [
+  samplerOrderSpelling: [
+    { keys: ["samplerOrderSpelling"], name: "sampler order vocabulary", edit: { kind: "enum", options: SAMPLER_ORDER_SPELLINGS }, unset: NOT_SET },
+  ],
+  bannedStringsSpelling: [
     {
-      keys: ["bannedStrings"],
+      keys: ["bannedStringsSpelling"],
       name: BANNED_PHRASES_FORM_NAME,
       edit: { kind: "enum", options: BANNED_STRINGS_SPELLINGS },
       unset: "not set: a phrase list",
@@ -238,7 +253,7 @@ export const ENDPOINT_FEATURE_LEAVES_BY_FIELD: Record<keyof Required<EndpointFea
       },
       unset: "off: banned phrases go to the server itself",
       needs: ANTISLOP_NEEDS,
-      seeAlso: { keys: ["bannedStrings"], why: ANTISLOP_PHRASE_FORM_WHY },
+      seeAlso: { keys: ["bannedStringsSpelling"], why: ANTISLOP_PHRASE_FORM_WHY },
     },
   ],
   reasoningBudgetField: [
@@ -262,4 +277,43 @@ export const ENDPOINT_FEATURE_LEAVES_BY_FIELD: Record<keyof Required<EndpointFea
   samplerAliases: SAMPLER_KNOBS.map(
     (knob): QuirkLeaf => ({ keys: ["samplerAliases", knob], name: `${samplerKnobWords(knob)} extra spellings`, edit: { kind: "list" }, rowOnly: true }),
   ),
+  responseReplay: [
+    { keys: ["responseReplay"], name: "complete-response replay", edit: { kind: "enum", options: RESPONSE_REPLAYS }, unset: "not set: no replay" },
+  ],
+  creditsPath: [{ keys: ["creditsPath"], name: "credits path", edit: { kind: "text" }, unset: "not set: no credit read" }],
+  // A fact of the provider row: which refusals the server spells is the server software's, never a connection's.
+  errorSpellings: [{ keys: ["errorSpellings"], name: "error spellings read", edit: { kind: "list" }, rowOnly: true }],
+  upstreamEcho: [{ keys: ["upstreamEcho"], name: "upstream body echo", edit: { kind: "enum", options: UPSTREAM_ECHOES }, unset: "not set: no echo" }],
+  imageEmbedApi: [
+    { keys: ["imageEmbedApi"], name: "image embedding route", edit: { kind: "enum", options: IMAGE_EMBED_APIS }, unset: "not set: no image embedding" },
+  ],
+  forcedToolNeedsReasoningOff: [
+    { keys: ["forcedToolNeedsReasoningOff"], name: "forced tool choice needs reasoning off", edit: { kind: "boolean" }, unset: NOT_SET },
+  ],
+  toolInputExamples: [
+    { keys: ["toolInputExamples"], name: "tool input examples slot", edit: { kind: "boolean" }, unset: "not set: examples ride in the description" },
+  ],
+  upstreamRouting: [
+    { keys: ["upstreamRouting"], name: "upstream routing", edit: { kind: "enum", options: UPSTREAM_ROUTINGS }, unset: "not set: no upstream chosen" },
+  ],
+  prefillWithTools: [{ keys: ["prefillWithTools"], name: "prefill beside tools", edit: { kind: "enum", options: PREFILL_WITH_TOOLS }, unset: NOT_SET }],
+  reasoningChannel: [{ keys: ["reasoningChannel"], name: "reasoning field", edit: { kind: "enum", options: REASONING_CHANNELS }, unset: NOT_SET }],
+  samplerCarriage: [{ keys: ["samplerCarriage"], name: "where samplers ride", edit: { kind: "enum", options: SAMPLER_CARRIAGES }, unset: NOT_SET }],
+  parallelToolControl: [
+    { keys: ["parallelToolControl"], name: "one tool call at a time", edit: { kind: "enum", options: PARALLEL_TOOL_CONTROLS }, unset: NOT_SET },
+  ],
+  structuredCarrier: [{ keys: ["structuredCarrier"], name: "native schema carrier", edit: { kind: "enum", options: STRUCTURED_CARRIERS }, unset: NOT_SET }],
+  toolCarriage: [{ keys: ["toolCarriage"], name: "how tools ride", edit: { kind: "enum", options: TOOL_CARRIAGES }, unset: NOT_SET }],
+  thinkingBudgetAddsToCap: [{ keys: ["thinkingBudgetAddsToCap"], name: "thinking budget adds to the output cap", edit: { kind: "boolean" }, unset: NOT_SET }],
+  outputCapRequired: [{ keys: ["outputCapRequired"], name: "output cap required", edit: { kind: "boolean" }, unset: NOT_SET }],
+  mergesExtras: [{ keys: ["mergesExtras"], name: "merges request extras", edit: { kind: "boolean" }, unset: NOT_SET }],
+  contextCompression: [{ keys: ["contextCompression"], name: "context compression", edit: { kind: "boolean" }, unset: NOT_SET }],
+  forcedToolRefusedByManualThinking: [
+    { keys: ["forcedToolRefusedByManualThinking"], name: "manual thinking refuses a forced tool", edit: { kind: "boolean" }, unset: NOT_SET },
+  ],
+  nativeFormatRefusedByPrefill: [
+    { keys: ["nativeFormatRefusedByPrefill"], name: "prefill refuses the native format", edit: { kind: "boolean" }, unset: NOT_SET },
+  ],
+  prefillRefusedWhileThinking: [{ keys: ["prefillRefusedWhileThinking"], name: "prefill refused while thinking", edit: { kind: "boolean" }, unset: NOT_SET }],
+  imageSpelling: [{ keys: ["imageSpelling"], name: "image request spelling", edit: { kind: "enum", options: IMAGE_SPELLINGS }, unset: NOT_SET }],
 };

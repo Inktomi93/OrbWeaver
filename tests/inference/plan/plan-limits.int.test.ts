@@ -3,14 +3,15 @@
 // read off a real resolved connection: the curated Anthropic and OpenAI rows reach it through their
 // `structuredLimitsFrom`, and a connection's own `structuredLimits` merges over it field by field.
 
-import type { WireSchemaLimits, WireSchemaMode, WireSchemaViolation } from "@orb/contracts/inference";
-import { declaredCapabilitySchema, WIRE_SUBSETS } from "@orb/contracts/inference";
+import type { GenerationCapability, WireSchemaLimits, WireSchemaMode, WireSchemaViolation } from "@orb/contracts/inference";
+import { declaredCapabilitySchema, GENERATION_FLOOR, WIRE_SUBSETS } from "@orb/contracts/inference";
 import type { ChatTool } from "@orb/inference";
 import { planStructuredFor } from "@orb/inference";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../roles/runtime.fixtures.ts";
+import { planRoute } from "./plan.fixtures.ts";
 
 type Ask = Parameters<typeof planStructuredFor>[1];
 type CeilingKind = Extract<WireSchemaViolation, { readonly limit: number }>["kind"];
@@ -192,4 +193,17 @@ test("a connection's own ceilings merge over its vendor's table field by field",
     ok: false,
     violations: expect.arrayContaining([expect.objectContaining({ kind: "enum-values", limit: stated(OPENAI_MODE, "maxEnumValues") })]),
   });
+});
+
+test("a vendor's ceilings bind where its server compiles the schema, and not where a runtime validates the reply", async () => {
+  await using root = await createRuntimeRoot();
+  const capability: Partial<GenerationCapability> = { output: { ...GENERATION_FLOOR.output, structured: ["schema"], structuredLimitsFrom: ANTHROPIC_MODE } };
+  const { pastLimit } = CEILINGS["optional-props"];
+  // One Claude model's capability on two servers: the Messages api compiles the grammar, the agent SDK validates the reply.
+  const compiled = await planRoute(root, { providerId: "anthropic", model: "claude-opus-4-5-20251101", capability });
+  expect(compiled.connection.features.structuredCarrier).toBe("compiled");
+  expect(planStructuredFor(compiled.connection, pastLimit)).toMatchObject({ ok: false, violations: [{ kind: "optional-props", mode: ANTHROPIC_MODE }] });
+  const validated = await planRoute(root, { providerId: "claude-sub", model: "claude-opus-4-5-20251101", capability });
+  expect(validated.connection.features.structuredCarrier).toBe("validated");
+  expect(planStructuredFor(validated.connection, pastLimit)).toMatchObject({ ok: true });
 });

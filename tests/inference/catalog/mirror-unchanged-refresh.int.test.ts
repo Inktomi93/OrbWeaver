@@ -100,7 +100,7 @@ test("a refresh that fetches different bytes writes the new snapshot", async () 
   await held.refresh(body([row("vendor/a", "0.000002")]));
   expect(held.writes()).toBe(2);
   expect(held.revised()).toBe(2);
-  expect(held.mirror.get()?.[0]?.promptPrice).toBe(0.000_002);
+  expect(held.mirror.get()?.[0]?.pricing?.inputPerMTok).toBeCloseTo(2, 9);
 });
 
 test("identical bytes are written again once the stored snapshot is past its ceiling", async () => {

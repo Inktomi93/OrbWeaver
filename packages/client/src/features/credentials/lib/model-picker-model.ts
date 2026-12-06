@@ -11,7 +11,7 @@
 // IS the set the in-process runtime can run, so a typed id there names a model nothing can load.
 
 import type { ModelCatalogEntry, ModelCheck, ModelKind, ModelListing, ProviderDef, TokenPricing } from "@orb/contracts/inference";
-import { catalogEntryPricing, TOOLS_PARAMETER } from "@orb/contracts/inference";
+import { TOOLS_PARAMETER } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import { isSpaceChar, trimEndWhile } from "@orb/kit/strings";
 import type { MODEL_MARKS } from "./credentials-names.ts";
@@ -66,7 +66,7 @@ export function pickerEntryOf(entry: ModelCatalogEntry): PickerEntry {
     label: modelEntryLabel(entry),
     kind: entry.kind ?? null,
     contextLength: entry.contextLength,
-    pricing: catalogEntryPricing(entry),
+    pricing: entry.pricing,
     inputModalities: entry.inputModalities,
     outputModalities: entry.outputModalities ?? [],
     supportedParameters: entry.supportedParameters,

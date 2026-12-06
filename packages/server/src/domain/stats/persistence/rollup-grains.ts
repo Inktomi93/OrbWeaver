@@ -3,7 +3,7 @@
 // rebuild from canon writes a row only for a grain something still lands on.
 
 import type { SQL } from "drizzle-orm";
-import { eq } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import type { BucketAccum, CharAccum, ModelAccum, OwnerAccum } from "../contract/rebuild-from-canon.ts";
 
@@ -109,9 +109,10 @@ export const CHARACTER_GRAIN: Readonly<Record<Exclude<Additive<CharAccum>, "last
   contentChars: "retire",
 };
 
-/** `column = 0` for each of a grain's columns: a row where every one holds is a row the rebuild would not write. */
+/** `column = 0` for each of a grain's columns: a row where every one holds is a row the rebuild would not write. An
+ *  estimated share a row predates is NULL, which holds no spend, so it reads as zero here. */
 export function emptied<K extends string>(columns: { readonly [P in K]: SQLiteColumn }, keys: readonly K[]): SQL[] {
-  return keys.map((key) => eq(columns[key], 0));
+  return keys.map((key) => sql`coalesce(${columns[key]}, 0) = 0`);
 }
 
 export const BUCKET_COLUMNS = [...(Object.keys(BUCKET_GRAIN) as (keyof typeof BUCKET_GRAIN)[]), "chatsCreated"] as const;

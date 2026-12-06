@@ -11,7 +11,7 @@ import { jsonValueSchema } from "@orb/kit/json";
 import { makePromptConfig } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
-import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL, makeAssetBytes } from "@orb/testkit/node/composed";
+import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL, makeAssetBytes, meteredRoom } from "@orb/testkit/node/composed";
 import { terminalSseLine } from "@orb/testkit/node/helpers";
 import { SETTINGS_ADJUSTED_CODE } from "#contracts/chat/bus.ts";
 import { coreFrame, coreHttpRoom, coreSse } from "./core-physical.ts";
@@ -152,7 +152,7 @@ test("a banned phrase a row cannot check reaches the room with its cause and wit
     declared: {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 }, sampling: { bannedStrings: true } },
-      features: { detectServer: false, bannedStrings: "vllm-bad-words" },
+      features: { detectServer: false, bannedStringsSpelling: "vllm-bad-words" },
     },
   });
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });
@@ -168,4 +168,24 @@ test("a banned phrase a row cannot check reaches the room with its cause and wit
   );
   expect(dropped).toMatchObject([{ cause: "tokenizer" }]);
   expect(JSON.stringify(dropped)).not.toContain(phrase);
+});
+
+const METERED_CALL = { promptTokens: 10, completionTokens: 20, costUsd: 1 } as const;
+
+test("a turn on a metered route that declared own-server features announces the features it dropped, and a route that declared none announces nothing", async () => {
+  await using declaring = await meteredRoom({ declaredFeatures: { samplerEnvelope: "vllm-xargs", antislop: true } });
+  using subscription = new DisposableStack();
+  const events = roomEvents(declaring, subscription);
+  await declaring.reply("reported", METERED_CALL);
+  expect(events.filter((event) => event.type === "warning" && event.code === WARNING_CODE.ownServerFeaturesIgnored)).toMatchObject([
+    { features: ["samplerEnvelope", "antislop"] },
+  ]);
+
+  // The control: the same route with no own-server feature declared drops none, and says nothing.
+  await using plain = await meteredRoom();
+  using plainSubscription = new DisposableStack();
+  const plainEvents = roomEvents(plain, plainSubscription);
+  await plain.reply("reported", METERED_CALL);
+  expect(plainEvents.filter((event) => event.type === "turnCompleted")).toHaveLength(1);
+  expect(plainEvents.filter((event) => event.type === "warning" && event.code === WARNING_CODE.ownServerFeaturesIgnored)).toEqual([]);
 });

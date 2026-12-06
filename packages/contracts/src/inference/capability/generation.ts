@@ -327,6 +327,9 @@ const turnsCapabilitySchema = z
     cacheMinTokens: z.int().positive().optional(),
     /** The route fixes cache retention; a different requested TTL is reported and clamped. */
     fixedCacheTtl: z.enum(PROMPT_CACHE_TTLS).optional(),
+    /** The upstream a router must keep this model on for its prompt cache to hit, in the router's own name for it
+     *  (OpenRouter's `Anthropic`); read only on a route that states `features.upstreamRouting`. */
+    cacheUpstream: z.string().min(1).optional(),
     /** Whether explicit markers default on when the connection stores no preference. Automatic caching is independent. */
     promptCacheDefaultEnabled: z.boolean().optional(),
     /** The wire honours a per-row `clearAt: "next_user_message"` on a mid-conversation system row

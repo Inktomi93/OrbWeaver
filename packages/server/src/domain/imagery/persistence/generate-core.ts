@@ -5,7 +5,7 @@
 // each verb; this is the spend-and-persist core, so the store-then-provenance GC ordering has ONE home.
 
 import type { GeneratedPictureImage } from "@orb/contracts/imagery";
-import type { GenerationUsage, ProviderId } from "@orb/contracts/inference";
+import type { ImageGenerationUsage, ProviderId } from "@orb/contracts/inference";
 import { modelIdSchema } from "@orb/contracts/inference";
 import { imageGenerationSpendDelta } from "@orb/contracts/stats";
 import type { BatchStmt } from "@orb/db/query";
@@ -54,7 +54,7 @@ async function storeImage(
     readonly providerId: ProviderId;
     readonly connectionId: UserConnectionId;
     readonly costUsd: number | null;
-    readonly usage: GenerationUsage;
+    readonly usage: ImageGenerationUsage;
     readonly createdAt: number;
     readonly genTimeMs: number;
     readonly callId: ImageryCallId;
@@ -131,6 +131,7 @@ export async function runGeneration(ctx: ImageryContext, req: ImageGenerateReque
       model,
       provider: req.connection.providerId,
       costUsd: result.usage.costUsd,
+      costProvenance: result.usage.costProvenance,
       count: images.length,
       genTimeMs,
       now: createdAt,

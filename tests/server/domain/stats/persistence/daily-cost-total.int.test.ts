@@ -4,7 +4,7 @@
 // carries no estimated share. Recompute rebuilds the same timeline.
 import { MS_PER_DAY } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/node";
-import { meteredEstimateUsd, meteredRoom } from "@orb/testkit/node/composed";
+import { meteredRoom } from "@orb/testkit/node/composed";
 
 // Whole dollars on the reported route, so the sums are exact.
 const FIRST_REPORTED_USD = 1;
@@ -18,7 +18,8 @@ test("a bucket's cost sums its reported and estimated spend and names the estima
   room.clock.advance(2 * MS_PER_DAY);
   await room.reply("reported", { ...CALL, costUsd: LATER_REPORTED_USD });
 
-  const estimatedUsd = meteredEstimateUsd(CALL.promptTokens, CALL.completionTokens);
+  // The estimated route charges one cent per input token and two per output token: 10 x 0.01 + 20 x 0.02.
+  const estimatedUsd = 0.5;
   const spend = async (): Promise<unknown> =>
     (await room.root.services.stats.timeseries(room.owner.userId)).map((bucket) => ({ costUsd: bucket.costUsd, estimatedCostUsd: bucket.estimatedCostUsd }));
   const expected = [

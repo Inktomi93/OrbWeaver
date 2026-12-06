@@ -1,4 +1,4 @@
-import type { PortabilityRegistry, PortableEntity, PortableImportOutcome, PortableKind } from "@orb/contracts/portability";
+import type { PortabilityRegistry, PortableEntity, PortableImportOutcome, PortableKind, PortableSettingsRestoreOutcome } from "@orb/contracts/portability";
 import { PORTABLE_BACKUP_FORMAT_FILE, PORTABLE_EXPORT_REPORT_FILE, PORTABLE_IMPORT_ORDER } from "@orb/contracts/portability";
 import type { UserId } from "@orb/kit/ids";
 import type { StagedArchive, StagedEntry } from "#infra/storage";
@@ -54,7 +54,7 @@ function notAttemptedFrom(entity: PortableEntity, files: readonly StagedFile[]):
 
 /** One descriptor answer as the report's file outcome. The two lists are forwarded only when the descriptor
  *  said something: an empty list on every clean file would bury the one file that has a note. */
-function fileOutcome(entity: PortableEntity, path: string, result: PortableImportOutcome): BundleImportFileOutcome {
+function fileOutcome(entity: PortableEntity, path: string, result: PortableImportOutcome | PortableSettingsRestoreOutcome): BundleImportFileOutcome {
   if (!result.ok) {
     return { kind: entity.kind, path, ok: false, error: result.error };
   }
@@ -64,6 +64,7 @@ function fileOutcome(entity: PortableEntity, path: string, result: PortableImpor
     ok: true,
     ...(result.created !== undefined ? { created: result.created } : {}),
     ...(result.notes !== undefined && result.notes.length > 0 ? { notes: result.notes } : {}),
+    ...("settingNotes" in result && result.settingNotes.length > 0 ? { settingNotes: result.settingNotes } : {}),
     ...(result.memoryChatIds !== undefined && result.memoryChatIds.length > 0 ? { memoryChatIds: result.memoryChatIds } : {}),
   };
 }

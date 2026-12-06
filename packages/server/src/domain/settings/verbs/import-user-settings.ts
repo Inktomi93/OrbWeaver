@@ -7,14 +7,15 @@
 // the schema still rejects is refused with the stored settings untouched (`requireValidMerge`).
 
 import { importNoteLine } from "@orb/contracts/import";
+import type { PortableSettingsRestoreOutcome } from "@orb/contracts/portability";
 import { USER_SETTINGS_SCHEMA_KIND } from "@orb/contracts/portability";
-import type { SettingsImportOutcome, UserSettings } from "@orb/contracts/settings";
+import type { UserSettings } from "@orb/contracts/settings";
 import { databaseForOwner } from "@orb/db/wiring-owner";
 import { isPlainObject } from "@orb/kit/guards";
 import type { UserId } from "@orb/kit/ids";
 import { portableParseError } from "#primitives/serde/lib";
 import type { PortableUserSettings } from "#primitives/serde/user-settings";
-import { parseUserSettingsBackup, SHARE_SAFE_SETTINGS_NAMESPACES } from "#primitives/serde/user-settings";
+import { parseUserSettingsBackup, SETTINGS_NOTE_PREFIX, SHARE_SAFE_SETTINGS_NAMESPACES } from "#primitives/serde/user-settings";
 import type { SettingsAssemblyContext, SettingsContext } from "../contract/service.ts";
 import { ownedBackgroundIdsByHash, readUserSettings, writeUserConfig } from "../persistence/queries.ts";
 import { deepMergePlain, requireValidMerge } from "../substrate/merge.ts";
@@ -58,17 +59,26 @@ function mergeCarried(current: UserSettings, carried: Partial<PortableUserSettin
 }
 
 /** Parse user-settings-backup bytes and per-namespace-merge them into the owner's settings (idempotent). */
-export function createImportUserSettings(input: SettingsAssemblyContext): (ownerId: UserId, bytes: Uint8Array) => Promise<SettingsImportOutcome> {
+export function createImportUserSettings(input: SettingsAssemblyContext): (ownerId: UserId, bytes: Uint8Array) => Promise<PortableSettingsRestoreOutcome> {
   const ctx: SettingsContext = { ...input, db: databaseForOwner(input.db) };
-  return async (ownerId: UserId, bytes: Uint8Array): Promise<SettingsImportOutcome> =>
-    await ctx.serializeUserWrite(ownerId, async (): Promise<SettingsImportOutcome> => {
+  return async (ownerId: UserId, bytes: Uint8Array): Promise<PortableSettingsRestoreOutcome> =>
+    await ctx.serializeUserWrite(ownerId, async (): Promise<PortableSettingsRestoreOutcome> => {
       const current = (await readUserSettings(ctx.db, ownerId)).config;
       const parsed = parseUserSettingsBackup(bytes, current);
       if (!parsed.ok) {
         return { ok: false, error: portableParseError(USER_SETTINGS_SCHEMA_KIND, parsed.reason) };
       }
-      const notes = (parsed.notes ?? []).map(importNoteLine);
-      const landed: SettingsImportOutcome = notes.length > 0 ? { ok: true, created: false, notes } : { ok: true, created: false };
+      // A rejected setting travels as data (its path and what took its place); the client names it. Any other note is a line of text.
+      const settingNotes = (parsed.notes ?? []).flatMap(({ field, fallback }) =>
+        fallback === undefined ? [] : [{ path: field.slice(SETTINGS_NOTE_PREFIX.length), outcome: fallback }],
+      );
+      const notes = (parsed.notes ?? []).filter(({ fallback }) => fallback === undefined).map(importNoteLine);
+      const landed: PortableSettingsRestoreOutcome = {
+        ok: true,
+        created: false,
+        ...(notes.length > 0 ? { notes } : {}),
+        ...(settingNotes.length > 0 ? { settingNotes } : {}),
+      };
       const { merged, applied } = mergeCarried(current, parsed.value);
 
       if (applied.length === 0) {

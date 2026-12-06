@@ -67,7 +67,6 @@ async function rowFor(
   readonly id: Awaited<ReturnType<ServerTestHarness["services"]["connection"]["create"]>>["id"];
   readonly read: () => Promise<readonly string[]>;
   readonly list: () => Promise<unknown>;
-  readonly remove: () => Promise<void>;
 }> {
   const principal = await root.principalFor(ownerId);
   const credential = await root.services.credentials.add({ principal, provider: providerId, key: RUNTIME_KEY });
@@ -84,8 +83,16 @@ async function rowFor(
       return capability.kind === "generation" ? capability.generation.input : [];
     },
     list: () => root.services.connection.draftCatalogModels({ signal: new AbortController().signal, principal, providerId }),
-    remove: () => root.services.connection.remove({ principal, connectionId: created.id }),
   };
+}
+
+/** Every row the owner has goes: an owner is seeded with rows of its own beside the one a case adds, and each of them reads
+ *  the router's catalog, so an owner with one row left is still rightly told. */
+async function removeEveryRow(root: ServerTestHarness, ownerId: UserId): Promise<void> {
+  const principal = await root.principalFor(ownerId);
+  for (const { id } of await root.services.connection.list({ principal })) {
+    await root.services.connection.remove({ principal, connectionId: id });
+  }
 }
 
 test("a warm tells the owner when it changes the held facts, and never when it finds or re-fetches the same answer", async () => {
@@ -255,7 +262,7 @@ test("an owner whose row is removed is told nothing more about the catalog it re
   const rowB = await rowFor(root, ownerB, openRouterId());
   await rowA.read();
   await rowB.read();
-  await rowB.remove();
+  await removeEveryRow(root, ownerB);
   using a = hearUserBus(root, root.ownerId);
   using b = hearUserBus(root, ownerB);
   input.current = ["text", "image"];
@@ -289,7 +296,7 @@ test("a row removed while its read waits on the host is told nothing more once t
   root.clock.advance(MS_PER_WEEK);
   const reading = rowB.read().catch(() => undefined);
   await hold.reached.promise;
-  await rowB.remove();
+  await removeEveryRow(root, ownerB);
   hold = null;
   release.resolve();
   await reading;
@@ -301,6 +308,41 @@ test("a row removed while its read waits on the host is told nothing more once t
   await rowA.read();
   // The control: the owner whose row still reads the catalog is told.
   expect({ a: await a.heard(), b: await b.heard() }).toEqual({ a: [FACTS_CHANGED], b: [] });
+});
+
+test("a row whose first read joins another owner's fetch of the shared catalog is told what it brought, once that fetch ends", async () => {
+  const input: StatedInput = { current: ["text"] };
+  const host = openRouterHost(input);
+  let hold: { readonly reached: PromiseWithResolvers<void>; readonly release: Promise<void> } | null = null;
+  const held: typeof fetch = async (request, init) => {
+    if (hold !== null) {
+      hold.reached.resolve();
+      await hold.release;
+    }
+    return await host(request, init);
+  };
+  await using root = await createRuntimeRoot({ providerFetch: held });
+  const ownerB = (await root.actor()).id;
+  const rowA = await rowFor(root, root.ownerId, openRouterId());
+  await rowA.read();
+  // B's row exists and has read nothing yet, so no warm has noted it a reader of the catalog.
+  const rowB = await rowFor(root, ownerB, openRouterId());
+  using a = hearUserBus(root, root.ownerId);
+  using b = hearUserBus(root, ownerB);
+
+  // A's read starts the fetch of the new answer and waits on the host; B's first read joins that fetch.
+  input.current = ["text", "image"];
+  root.clock.advance(MS_PER_WEEK);
+  const release = Promise.withResolvers<void>();
+  hold = { reached: Promise.withResolvers<void>(), release: release.promise };
+  const readingA = rowA.read();
+  await hold.reached.promise;
+  const readingB = rowB.read();
+  hold = null;
+  release.resolve();
+  expect(await readingB).toEqual(["text", "image"]);
+  await readingA;
+  expect({ a: await a.heard(), b: await b.heard() }).toEqual({ a: [FACTS_CHANGED], b: [FACTS_CHANGED] });
 });
 
 const SERVER_URL = "http://8.8.8.8:9999/v1";

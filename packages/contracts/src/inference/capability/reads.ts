@@ -14,6 +14,7 @@ import type { Modality } from "../modalities.ts";
 import type { StructuredShape } from "../structured-shape.ts";
 import type { CapabilityRequirement } from "../tasks.ts";
 import type { Wire } from "../wires.ts";
+import { WIRE_ADDS_THINKING_BUDGET } from "../wires.ts";
 import type { Capability } from "./capability.ts";
 import type { EmbeddingCapability } from "./embedding.ts";
 import type { CapabilityWithFacts, FactSource, GenerationLeaves, LeafAttempt, LeafFact } from "./facts.ts";
@@ -105,21 +106,12 @@ export function windowSourceOf(read: GenerationRead): FactSource | null {
   return winnerOf(leafAt(read.leaves, WINDOW_KEYS))?.source ?? null;
 }
 
-// Wires whose SDK grows the output cap by the thinking budget itself: @ai-sdk/anthropic sends
-// `max_tokens = maxOutputTokens + budget_tokens` on `thinking.type: "enabled"`, so the funnel must not add it too.
-export const WIRES_ADDING_THINKING_BUDGET: ReadonlySet<Wire> = new Set<Wire>(["anthropic-messages"]);
-
-// Wires whose body must state an output cap: the Messages API requires `max_tokens`, and @ai-sdk/anthropic fills an
-// absent one from its own model table, which overrides the route's stated ceiling. The bundled Claude runtime does the
-// same with an unset `CLAUDE_CODE_MAX_OUTPUT_TOKENS`. The funnel sends that ceiling.
-export const WIRES_REQUIRING_OUTPUT_CAP: ReadonlySet<Wire> = new Set<Wire>(["anthropic-messages", "agent-sdk"]);
-
 /** Does a request's max output cover the model's thinking as well as its reply on this wire? False on a model that
- *  cannot reason, and where the SDK adds a thinking budget beside the reply's cap, which only a budget-mode model on
- *  such a wire sends (an adaptive or effort-mode model's cap covers both). */
+ *  cannot reason, and where the SDK adds a thinking budget beside the reply's cap ({@link WIRE_ADDS_THINKING_BUDGET}),
+ *  which only a budget-mode model on such a wire sends (an adaptive or effort-mode model's cap covers both). */
 export function maxOutputCoversThinking(capability: GenerationCapability, wire: Wire): boolean {
   const { enabled, mode } = capability.reasoning;
-  return enabled && !(mode === "budget" && WIRES_ADDING_THINKING_BUDGET.has(wire));
+  return enabled && !(mode === "budget" && WIRE_ADDS_THINKING_BUDGET[wire]);
 }
 
 /** The max output a request is held under, or `undefined` when nothing the model stated holds it. A guessed cap never

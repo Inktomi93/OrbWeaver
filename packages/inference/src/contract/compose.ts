@@ -1,7 +1,7 @@
 // The axis-composition types: the closed axis tuple compose enumerates, the trait vocabulary a conflict row matches,
 // the reasoning spelling a backend emits, and the planned turn shape. Only `plan/` builds these. A spelling is keyed by
-// the chat api: every api belongs to one wire, and the one wire with two (`openai-compat`) spells each differently, so
-// each backend reads exactly the arm of the api it serves.
+// the route's reasoning channel; each api's body holds the channels `ReasoningSpellingOf` names, so a backend reads only
+// spellings its body has a field for.
 
 import type { GoogleLanguageModelOptions } from "@ai-sdk/google";
 import type { LanguageModelV4ToolChoice } from "@ai-sdk/provider";
@@ -12,10 +12,10 @@ import type {
   EffortLevel,
   ReasoningDisplayMode,
   ResolvedWarning,
-  Wire,
+  SamplerKnob,
   WireSchemaViolation,
 } from "@orb/contracts/inference";
-import { WARNING_CODE } from "@orb/contracts/inference";
+import { CONFLICT_ROW_IDS, WARNING_CODE } from "@orb/contracts/inference";
 import type { ChatTool } from "./chat.ts";
 import type { ResolvedChatKnobs, ResolvedReasoning } from "./resolve.ts";
 import type { SamplingPlan } from "./sampling.ts";
@@ -66,7 +66,7 @@ export interface AxisTraits {
 /** Whether a candidate is what the ask demanded or a fallback a conflict row may justify. */
 export type CandidateTag = "demanded" | "fallback";
 
-// ── reasoning spellings, one arm per chat api ──────────────────────────────────────────────────────────────────────
+// ── reasoning spellings, one arm per reasoning channel ─────────────────────────────────────────────────────────────
 
 /** A reasoning word on the OpenAI-shaped wires: an effort level or the explicit off. */
 export type ReasoningWord = EffortLevel | "none";
@@ -86,39 +86,42 @@ export interface NativeThinkPlan {
   readonly leveled: { readonly value: EffortLevel | true; readonly warning?: ResolvedWarning | undefined };
 }
 
-/** `/chat/completions`: OpenRouter's nested block, or the compatible transport's word and template switches. */
-export type ChatCompletionsReasoningSpelling =
-  | {
-      readonly channel: "openrouter";
-      /** The block the first attempt sends; `undefined` sends none, so the model runs at its own default. */
-      readonly block: OpenRouterReasoningBlock | undefined;
-      /** Present where a mandatory-reasoning endpoint may refuse this turn's off: the one replay drops the block and
-       *  the turn carries this warning. */
-      readonly replay: { readonly warning: ResolvedWarning } | undefined;
-    }
-  | {
-      readonly channel: "compatible";
-      readonly word: ReasoningWord | undefined;
-      /** The row's own budget field and value; empty where none rides. */
-      readonly budgetBody: Readonly<Record<string, number>>;
-      /** The template kwarg alone spells this turn's thinking off; the applied-effort read-back records `none`. */
-      readonly templateOff: boolean;
-      /** What the template's thinking switch is told; `undefined` leaves the server's default. */
-      readonly templateThinking: boolean | undefined;
-      /** The keys this turn writes into `chat_template_kwargs`, by their wire names: only on a row whose switch is the
-       *  template kwarg, and never a key the user's own body decides. Empty writes nothing. */
-      readonly templateKwargs: Readonly<Record<string, boolean>>;
-      /** The row's reasoning-budget field this turn sends at 0, because the template must not think; `undefined`
-       *  sends none. */
-      readonly budgetOff: string | undefined;
-      /** Ollama's native `think`, on a row whose `features.nativeChat` is `ollama`. */
-      readonly nativeThink: NativeThinkPlan | undefined;
-    };
-
-/** `/responses`: the V4 word alone; the route has no budget field and no template switch. */
-export interface ResponsesReasoningSpelling {
-  readonly word: ReasoningWord | undefined;
+/** The `openrouter-block` channel: OpenRouter's nested `reasoning` block. */
+export interface OpenRouterBlockSpelling {
+  readonly channel: "openrouter-block";
+  /** The block the first attempt sends; `undefined` sends none, so the model runs at its own default. */
+  readonly block: OpenRouterReasoningBlock | undefined;
+  /** Present where a mandatory-reasoning endpoint may refuse this turn's off: the one replay drops the block and the
+   *  turn carries this warning. */
+  readonly replay: { readonly warning: ResolvedWarning } | undefined;
 }
+
+/** The `effort-word` channel: the effort word, the route's budget field and the template switches of an OpenAI-shaped
+ *  body, on `/chat/completions` and `/responses` alike. */
+export interface EffortWordSpelling {
+  readonly channel: "effort-word";
+  readonly word: ReasoningWord | undefined;
+  /** The row's own budget field and value; empty where none rides. */
+  readonly budgetBody: Readonly<Record<string, number>>;
+  /** The template kwarg alone spells this turn's thinking off; the applied-effort read-back records `none`. */
+  readonly templateOff: boolean;
+  /** What the template's thinking switch is told; `undefined` leaves the server's default. */
+  readonly templateThinking: boolean | undefined;
+  /** The keys this turn writes into `chat_template_kwargs`, by their wire names: only on a row whose switch is the
+   *  template kwarg, and never a key the user's own body decides. Empty writes nothing. */
+  readonly templateKwargs: Readonly<Record<string, boolean>>;
+  /** The row's reasoning-budget field this turn sends at 0, because the template must not think; `undefined` sends
+   *  none. */
+  readonly budgetOff: string | undefined;
+  /** Ollama's native `think`, on a row whose `features.nativeChat` is `ollama`. */
+  readonly nativeThink: NativeThinkPlan | undefined;
+}
+
+/** `/chat/completions`: OpenRouter's nested block, or the effort word and template switches. */
+export type ChatCompletionsReasoningSpelling = OpenRouterBlockSpelling | EffortWordSpelling;
+
+/** `/responses`: the effort word, the route's budget field and its template switches. */
+export type ResponsesReasoningSpelling = EffortWordSpelling;
 
 /** The Messages API `thinking` block as the SDK's `providerOptions.anthropic.thinking` spells it. */
 export type AnthropicThinking =
@@ -136,6 +139,7 @@ export const ANTHROPIC_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as co
 export type AnthropicEffort = (typeof ANTHROPIC_EFFORTS)[number];
 
 interface AnthropicReasoningSpelling {
+  readonly channel: "anthropic-thinking";
   readonly thinking: AnthropicThinking;
   readonly effort: AnthropicEffort | undefined;
 }
@@ -160,6 +164,7 @@ type GoogleThinkingConfig =
   | { readonly includeThoughts: true; readonly thinkingLevel?: GoogleThinkingLevel | undefined };
 
 export interface GoogleReasoningSpelling {
+  readonly channel: "google-thinking-config";
   readonly thinkingConfig: GoogleThinkingConfig | undefined;
 }
 
@@ -170,20 +175,41 @@ export type AgentSdkThinking =
   | { readonly type: "enabled"; readonly budgetTokens?: number; readonly display?: "summarized" | "omitted" };
 
 export interface AgentSdkReasoningSpelling {
+  readonly channel: "agent-sdk-thinking";
   readonly thinking: AgentSdkThinking;
   readonly effort: AnthropicEffort | undefined;
   /** The runtime override that keeps thinking on; `undefined` leaves the runtime's default. */
   readonly disableThinking: false | undefined;
 }
 
-/** Every chat api's reasoning spelling. Total over `ChatApi`, so a new api fails `tsc` until it has an arm. The
- *  in-process `local-light` wire carries no chat api and spells no reasoning. */
+/** Every reasoning channel's spelling, discriminated by `channel`. */
+export type ReasoningSpelling = OpenRouterBlockSpelling | EffortWordSpelling | AnthropicReasoningSpelling | GoogleReasoningSpelling | AgentSdkReasoningSpelling;
+
+/** The spelling each chat api's request body has a field for. Total over `ChatApi`, so a new api fails `tsc` until it
+ *  has an arm; a channel outside an api's arm is a route whose data names a field that api's body cannot hold. */
 export interface ReasoningSpellingOf {
   readonly "chat-completions": ChatCompletionsReasoningSpelling;
   readonly responses: ResponsesReasoningSpelling;
   readonly "anthropic-messages": AnthropicReasoningSpelling;
   readonly "google-generative-ai": GoogleReasoningSpelling;
   readonly "agent-sdk": AgentSdkReasoningSpelling;
+}
+
+/** The reasoning channels each api's body carries: the runtime half of {@link ReasoningSpellingOf}. It is the body's
+ *  own vocabulary, the same for every server on the api, so it holds no route fact. */
+const CHANNELS_OF_API = {
+  "chat-completions": ["openrouter-block", "effort-word"],
+  responses: ["effort-word"],
+  "anthropic-messages": ["anthropic-thinking"],
+  "google-generative-ai": ["google-thinking-config"],
+  "agent-sdk": ["agent-sdk-thinking"],
+} as const satisfies { readonly [A in ChatApi]: readonly ReasoningSpellingOf[A]["channel"][] };
+
+/** Does the api's body carry this spelling? A route's stated channel its api cannot hold fails here, and the reasoning
+ *  planner refuses the turn by name. */
+export function spellingRidesApi<A extends ChatApi>(api: A, spelling: ReasoningSpelling): spelling is ReasoningSpellingOf[A] {
+  const carried: readonly ReasoningSpelling["channel"][] = CHANNELS_OF_API[api];
+  return carried.includes(spelling.channel);
 }
 
 /** One reasoning candidate: the decision and the api's spelling of it. */
@@ -203,8 +229,6 @@ type PrefillStamp =
 
 export interface TurnOption {
   readonly stamp: PrefillStamp;
-  /** The stamp is a vendor beta field: a row with `features.betaChatPath` builds this call against that route. */
-  readonly betaRoute: boolean;
 }
 
 /** What the OpenAI-shaped body is told by the planned turn. A non-chat call (an embed, an image, a diagnostic) states
@@ -256,17 +280,27 @@ export type ToolsProposal = Proposal<ToolsOption, ToolTrait>;
 
 // ── conflict rows ──────────────────────────────────────────────────────────────────────────────────────────────
 
-/** A route fact a row reads beside its traits; a `Record` of predicates in `plan/compose.ts` answers each. */
-const ROUTE_FACTS = ["any-route", "prefill-suppresses-thinking", "requires-reasoning-off", "tools-uncarried"] as const;
+/** A route fact a row reads beside its traits; a `Record` of predicates in `plan/compose.ts` answers each from the
+ *  route's folded features and the model's capability, never from the wire. */
+const ROUTE_FACTS = [
+  "any-route",
+  "prefill-refused-with-tools",
+  "prefill-suppresses-thinking",
+  "requires-reasoning-off",
+  "tools-uncarried",
+  "forced-tool-refused-by-manual-thinking",
+  "forced-tool-needs-reasoning-off",
+  "native-format-refused-by-prefill",
+  "prefill-refused-while-thinking",
+] as const;
 export type RouteFact = (typeof ROUTE_FACTS)[number];
 
 type NoVehicleCause = Extract<WireSchemaViolation, { kind: "no-vehicle" }>["cause"];
 
-/** One illegal combination, as data: the traits per axis it covers, the wires and route fact it holds on, the axes
- *  allowed to give way, and the warning code a turn is told when one does. A row that yields nothing names no warning:
- *  the turn is refused. */
+/** One illegal combination, as data: the traits per axis it covers, the route fact it holds on, the axes allowed to give
+ *  way, and the warning code a turn is told when one does. A row that yields nothing names no warning: the turn is
+ *  refused. */
 export type ConflictRowBody = {
-  readonly wires: readonly Wire[];
   readonly fact: RouteFact;
   readonly when: { readonly [A in ComposeAxis]?: readonly AxisTraits[A][] };
   /** Why the two cannot ride together; the refusal and the fallback warning both say it. */
@@ -316,9 +350,6 @@ export interface ComposedTurn<A extends ChatApi> {
   /** The caller's tools as the tools planner chose to send them. */
   readonly tools: ToolsOption;
   readonly turns: TurnOption;
-  /** The call carries a vendor beta field — the `prefix-flag` stamp or a `strict: true` tool — so a row with
-   *  `features.betaChatPath` builds it against that route. */
-  readonly betaRoute: boolean;
   readonly cache: CachePolicy;
   /** Where each sampler rides; the backend spells it with `spellSampling` once the turn's values are final. */
   readonly sampling: SamplingPlan;
@@ -345,3 +376,30 @@ export interface ComposeRefusal {
   /** The structured violations the demanded combination raised, and each collision's own cause. */
   readonly violations: readonly WireSchemaViolation[];
 }
+
+// ── the preset screen's per-axis report ───────────────────────────────────────────────────────────────────────────
+
+/** Why an axis does not carry a preset's ask on a route: a conflict row the ask collided on, a planner that refused the
+ *  axis outright, or a route with no chat api at all. */
+export const AXIS_REFUSAL_CODES = [...CONFLICT_ROW_IDS, "planner-refused", "no-chat-api"] as const;
+export type AxisRefusalCode = (typeof AXIS_REFUSAL_CODES)[number];
+
+/** One axis of a preset on a route: `carried` with the candidate it took and the trait the wire is told; `refused`
+ *  with the codes and reasons that name the cause; `blocked` where the turn did not compose for another axis's cause. */
+export type AxisReport<A extends ComposeAxis> =
+  | { readonly status: "carried"; readonly tag: CandidateTag; readonly trait: AxisTraits[A] }
+  | { readonly status: "refused"; readonly codes: readonly AxisRefusalCode[]; readonly reasons: readonly string[] }
+  | { readonly status: "blocked" };
+
+/** Where one stated sampler rides, or why it is dropped. */
+export type KnobCarriage =
+  | { readonly knob: SamplerKnob; readonly rides: "option" | "body" | "envelope" }
+  | { readonly knob: SamplerKnob; readonly dropped: string };
+
+/** What a preset does on one route, axis by axis, and where each sampler rides: the preset screen's read of the composed
+ *  plan, so the screen shows what a turn will send without composing one itself. `warnings` are the composed turn's,
+ *  each fallback's named row among them. */
+export type PresetAxesReport = { readonly [A in ComposeAxis]: AxisReport<A> } & {
+  readonly samplers: readonly KnobCarriage[];
+  readonly warnings: readonly ResolvedWarning[];
+};

@@ -112,7 +112,8 @@ test("the OpenRouter catalog's stated window wins over the curated one for the s
   expect(winnerOf(leafAt(read.leaves, ["context", "window"]))).toMatchObject({ source: "advertised", outcome: "stated" });
   expect(inputCapSource(read.leaves)).toBe("input-limit");
   expect(read.generation.output.maxTokens).toEqual({ min: 1, max: 128_000 });
-  expect(read.generation.tools).toEqual({ parallel: true });
+  // The list names `tools` but not `parallel_tool_calls`, so parallel calls are not claimed.
+  expect(read.generation.tools).toEqual({ parallel: false });
   expect(read.generation.reasoning).toMatchObject({
     mode: "effort",
     mandatory: true,

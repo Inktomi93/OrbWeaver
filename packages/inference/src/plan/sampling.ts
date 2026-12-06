@@ -1,33 +1,33 @@
-// `planSampling` — the sampling axis: where each resolved sampler rides on one chat api, and the one writer that spells
+// `planSampling` — the sampling axis: where each resolved sampler rides on one route, and the one writer that spells
 // a plan. The knob stage beneath it (`plan/request.ts`, and `resolve/effective-knobs.ts` for the readout) decides which
 // samplers the turn sends and at what value; this file decides only where each one goes and under which name. The
-// carriage is a total table over the chat api, because the one wire with two apis carries samplers differently on
-// each. A sampler an api carries nowhere is named in a drop warning, never sent and never silently lost (D41).
+// carriage is a total table over the route's `features.samplerCarriage`, so two servers on one api that carry samplers
+// differently each get their own plan. A sampler envelope the route states rides on every carriage. A sampler a route
+// carries nowhere is named in a drop warning, never sent and never silently lost (D41).
 //
 // The writer runs after the backend's tokenizer has turned a word-keyed bias into ids, so it reads the turn's values
 // at send time while the plan, fixed at compose time, holds every decision.
 
 import type { AdjustedKnob } from "@orb/contracts/chat";
 import { ADJUSTED_KNOBS } from "@orb/contracts/chat";
-import type { ChatApi, EndpointFeatures, ResolvedWarning, SamplerKnob, SamplerStage } from "@orb/contracts/inference";
+import type { EndpointFeatures, ResolvedWarning, SamplerCarriage, SamplerKnob, SamplerStage } from "@orb/contracts/inference";
 import {
   ANTISLOP_FIELDS,
   BODY_SAMPLER_KNOBS,
   DEFAULT_SAMPLER_KEYS,
-  OPENROUTER_DIALECT,
   SAMPLER_ENVELOPE_SPELLINGS,
   SAMPLER_KNOBS,
   SAMPLER_ORDER_TOKENS,
 } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
-import type { Candidates, SamplingTrait } from "../contract/compose.ts";
+import type { Candidates, KnobCarriage, SamplingTrait } from "../contract/compose.ts";
 import type { ResolvedSampling } from "../contract/resolve.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import type { SamplerFeatures, SamplerOptionSet, SamplingPlan } from "../contract/sampling.ts";
 
 const TOP_K: SamplerKnob = "topK";
-export const LOGIT_BIAS_BAN: NonNullable<EndpointFeatures["bannedStrings"]> = "logit-bias-ban";
-export const VLLM_BAD_WORDS: NonNullable<EndpointFeatures["bannedStrings"]> = "vllm-bad-words";
+export const LOGIT_BIAS_BAN: NonNullable<EndpointFeatures["bannedStringsSpelling"]> = "logit-bias-ban";
+export const VLLM_BAD_WORDS: NonNullable<EndpointFeatures["bannedStringsSpelling"]> = "vllm-bad-words";
 
 function ridesBody(knob: SamplerKnob): boolean {
   return BODY_SAMPLER_KNOBS.some((body) => body === knob);
@@ -52,39 +52,68 @@ const OPTION_VALUES: { readonly [S in SamplerOptionSet]: (sampling: ResolvedSamp
 };
 
 function samplerFeaturesOf(features: EndpointFeatures): SamplerFeatures {
-  const { samplerKeys, samplerAliases, samplerOrder, samplerEnvelope, bannedStrings, antislop } = features;
-  return { samplerKeys, samplerAliases, samplerOrder, samplerEnvelope, bannedStrings, antislop };
+  const { samplerKeys, samplerAliases, samplerOrderSpelling, samplerEnvelope, bannedStringsSpelling, antislop } = features;
+  return { samplerKeys, samplerAliases, samplerOrderSpelling, samplerEnvelope, bannedStringsSpelling, antislop };
 }
 
-/** Where each chat api carries a sampler. A total table, so a new api fails `tsc` until it states its carriage. */
-const CARRIAGE: { readonly [A in ChatApi]: (connection: Resolved) => SamplingPlan } = {
-  // The openrouter provider spells `top_k` from the V4 option; `@ai-sdk/openai-compatible` and `@ai-sdk/openai` drop a
-  // V4 `topK` with an `unsupported` warning, so on those transports it rides the body instead.
-  "chat-completions": (connection) =>
-    connection.dialect === OPENROUTER_DIALECT
-      ? {
-          options: "standard-with-top-k",
-          body: { knobs: BODY_SAMPLER_KNOBS.filter((knob) => knob !== TOP_K), features: samplerFeaturesOf(connection.features) },
-        }
-      : {
-          options: "standard",
-          body: { knobs: BODY_SAMPLER_KNOBS, features: samplerFeaturesOf(connection.features) },
-        },
-  // The Responses body carries `temperature` and `top_p`; the SDK warns each other modelled option off the body itself
-  // (`@ai-sdk/openai`'s responses `prepareRequest`), and that warning reaches the sampling receipt.
-  responses: () => ({ options: "standard", dropped: "the /responses route carries no such sampler field" }),
-  "anthropic-messages": () => ({ options: "standard-with-top-k", dropped: "the anthropic-messages wire carries no such sampler field" }),
-  "google-generative-ai": () => ({ options: "standard-with-top-k", dropped: "the google-generative-ai wire carries no such sampler field" }),
-  // The shipped curated row states `sampling: {}`, so nothing reaches this row there; a connection's own declared
-  // sampling block outranks curated, and this row keeps that turn from sending the knobs in silence.
-  "agent-sdk": () => ({ options: "none", dropped: "the bundled Claude runtime exposes no sampler knob on the agent-sdk wire" }),
+const UNCARRIED = "this route carries no such sampler field";
+
+/** An options-only carriage: the envelope the route states still rides the body, and every other sampler outside the
+ *  options is dropped. */
+function optionsOnly(options: SamplerOptionSet, connection: SampledRoute): SamplingPlan {
+  const envelope = connection.features.samplerEnvelope;
+  if (envelope === undefined) {
+    return { options, dropped: UNCARRIED };
+  }
+  return { options, body: { knobs: SAMPLER_ENVELOPE_SPELLINGS[envelope].knobs, features: samplerFeaturesOf(connection.features) }, dropped: UNCARRIED };
+}
+
+/** The route facts the carriage reads. */
+type SampledRoute = Pick<Resolved, "features">;
+
+/** Where each carriage puts a sampler. A total table, so a new carriage fails `tsc` until it states one.
+ *  `@ai-sdk/openai-compatible` and `@ai-sdk/openai` drop a V4 `topK` with an `unsupported` warning, so on a body
+ *  carriage it rides the body; the OpenRouter package spells it from the option. The Responses body carries
+ *  `temperature` and `top_p`, and the SDK warns each other modelled option off the body itself. */
+const CARRIAGE: { readonly [C in SamplerCarriage]: (connection: SampledRoute) => SamplingPlan } = {
+  body: (connection) => ({ options: "standard", body: { knobs: BODY_SAMPLER_KNOBS, features: samplerFeaturesOf(connection.features) } }),
+  "options-with-top-k-and-body": (connection) => ({
+    options: "standard-with-top-k",
+    body: { knobs: BODY_SAMPLER_KNOBS.filter((knob) => knob !== TOP_K), features: samplerFeaturesOf(connection.features) },
+  }),
+  options: (connection) => optionsOnly("standard", connection),
+  "options-with-top-k": (connection) => optionsOnly("standard-with-top-k", connection),
+  none: (connection) => optionsOnly("none", connection),
 };
 
-/** The sampling candidates for `api` on this route: one, because no other axis can make a sampler give way. Its trait
- *  says whether the turn states any sampler. */
-export function planSampling(api: ChatApi, connection: Resolved, sampling: ResolvedSampling): Candidates<SamplingPlan, SamplingTrait> {
+/** The sampling candidates on this route: one, because no other axis can make a sampler give way. Its trait says
+ *  whether the turn states any sampler. */
+export function planSampling(connection: SampledRoute, sampling: ResolvedSampling): Candidates<SamplingPlan, SamplingTrait> {
   const stated = Object.values(sampling).some((value) => value !== undefined);
-  return [{ tag: "demanded", option: CARRIAGE[api](connection), trait: stated ? "stated" : "stock", warnings: [] }];
+  return [{ tag: "demanded", option: CARRIAGE[connection.features.samplerCarriage](connection), trait: stated ? "stated" : "stock", warnings: [] }];
+}
+
+/** Where `knob` rides under `plan`, mirroring the writer: an option the set carries, else the envelope the row states,
+ *  else the body field, else the plan's drop reason. A repetition penalty enters the envelope only beside its window. */
+export function knobCarriageOf(plan: SamplingPlan, sampling: ResolvedSampling, knob: SamplerKnob): KnobCarriage {
+  if (OPTION_KNOBS[plan.options].includes(knob)) {
+    return { knob, rides: "option" };
+  }
+  const body = plan.body;
+  const envelope = body?.features.samplerEnvelope;
+  if (body !== undefined && envelope !== undefined) {
+    const spelling = SAMPLER_ENVELOPE_SPELLINGS[envelope];
+    const windowed = spelling.repetitionWindow && sampling.repetitionPenaltyRange !== undefined;
+    const enveloped =
+      spelling.knobs.includes(knob) || knob === "logitBias" || (windowed && (knob === "repetitionPenaltyRange" || knob === "repetitionPenalty"));
+    if (enveloped) {
+      return { knob, rides: "envelope" };
+    }
+  }
+  if (body?.knobs.includes(knob) === true) {
+    return { knob, rides: "body" };
+  }
+  return { knob, dropped: plan.dropped ?? UNCARRIED };
 }
 
 /** The key the row spells `knob` under: its own, else the default vocabulary's. */
@@ -100,7 +129,7 @@ export function samplerKeysOf(features: Pick<SamplerFeatures, "samplerKeys" | "s
 /** Every body key a sampler can ride under on this row: what a translating route (Ollama's `/api/chat`, which takes them
  *  all in `options`) moves out of the OpenAI body. */
 export function samplerBodyKeys(features: EndpointFeatures): ReadonlySet<string> {
-  const order = features.samplerOrder === undefined ? [] : [SAMPLER_ORDER_TOKENS[features.samplerOrder].key];
+  const order = features.samplerOrderSpelling === undefined ? [] : [SAMPLER_ORDER_TOKENS[features.samplerOrderSpelling].key];
   return new Set([...SAMPLER_KNOBS.flatMap((knob) => samplerKeysOf(features, knob)), ...order]);
 }
 
@@ -132,7 +161,7 @@ interface Spell {
 
 /** The order's tokens under its vocabulary's key. A stage the vocabulary cannot spell is a real drop, so it warns: the
  *  capability said the server orders it, the row disagrees. */
-function spellOrder(order: readonly SamplerStage[], vocabulary: SamplerFeatures["samplerOrder"], warnings: ResolvedWarning[]): Record<string, unknown> {
+function spellOrder(order: readonly SamplerStage[], vocabulary: SamplerFeatures["samplerOrderSpelling"], warnings: ResolvedWarning[]): Record<string, unknown> {
   if (vocabulary === undefined) {
     warnings.push({ code: "sampling_knob_dropped", knob: "samplerOrder", message: "samplerOrder ignored: this endpoint's row spells no sampler order" });
     return {};
@@ -216,7 +245,7 @@ function spellAntislop({ sampling, features, knobs, values }: Spell): Record<str
 function spellTopLevel({ sampling, features, knobs }: Spell, carried: ReadonlySet<SamplerKnob>): Record<string, unknown> {
   const biasKey = samplerKeyOf(features, "logitBias");
   const antislop = features.antislop === true;
-  const bansAsBias = features.bannedStrings === LOGIT_BIAS_BAN && !antislop;
+  const bansAsBias = features.bannedStringsSpelling === LOGIT_BIAS_BAN && !antislop;
   // The proxy and the bias spelling take the phrases in their own field, so the row's phrase key stays off the body.
   const phrasesElsewhere = bansAsBias || antislop;
   const spelled: Record<string, unknown> = {};
@@ -243,7 +272,7 @@ function spellBody(spell: Spell): Record<string, unknown> {
   const envelope = spellEnvelope(spell);
   const body = { ...spellTopLevel(spell, envelope.carried), ...envelope.body, ...spellAntislop(spell) };
   const order = spell.sampling.samplerOrder;
-  return order === undefined ? body : { ...body, ...spellOrder(order, spell.features.samplerOrder, spell.warnings) };
+  return order === undefined ? body : { ...body, ...spellOrder(order, spell.features.samplerOrderSpelling, spell.warnings) };
 }
 
 /** A field name in our knob vocabulary, where the two agree: a resolved sampler's own key, or an SDK warning's feature
@@ -252,9 +281,9 @@ export function adjustedKnobOf(name: string): AdjustedKnob | undefined {
   return ADJUSTED_KNOBS.find((knob) => knob === name);
 }
 
-/** One drop warning per stated sampler the plan's options do not carry, on an api with no body field for a sampler. */
+/** One drop warning per stated sampler neither the plan's options nor its envelope carry. */
 function droppedWarnings(plan: SamplingPlan, dropped: string, sampling: ResolvedSampling): ResolvedWarning[] {
-  const carried = OPTION_KNOBS[plan.options];
+  const carried = [...OPTION_KNOBS[plan.options], ...(plan.body?.knobs ?? [])];
   return Object.entries(sampling).flatMap(([name, value]): ResolvedWarning[] => {
     if (value === undefined || carried.some((carriedKnob) => carriedKnob === name)) {
       return [];
@@ -268,8 +297,10 @@ function droppedWarnings(plan: SamplingPlan, dropped: string, sampling: Resolved
  *  warning in `warnings` for each sampler or stage that rides nowhere. */
 export function spellSampling(plan: SamplingPlan, values: SamplingValues, warnings: ResolvedWarning[]): SpelledSampling {
   const options = OPTION_VALUES[plan.options](values.sampling);
-  if (plan.body === undefined) {
+  if (plan.dropped !== undefined) {
     warnings.push(...droppedWarnings(plan, plan.dropped, values.sampling));
+  }
+  if (plan.body === undefined) {
     return { options, body: {} };
   }
   return {

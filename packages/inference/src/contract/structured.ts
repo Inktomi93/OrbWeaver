@@ -60,7 +60,7 @@ export interface StructuredRefusal {
   readonly violations: readonly WireSchemaViolation[];
 }
 
-/** The planner's view of one endpoint. `mode` is `features.structuredMode`, else the wire default; `limits` are
+/** The planner's view of one endpoint. `mode` is the folded `features.structuredMode`; `limits` are
  *  `output.structuredLimitsFrom` merged with `output.structuredLimits`, where the carrier is grammar-compiled. */
 export interface StructuredTarget extends StructuredSchemaTarget {
   /** The carriers this endpoint can take, in preference order. */

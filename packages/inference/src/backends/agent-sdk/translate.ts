@@ -167,7 +167,7 @@ export function toSdkGeneration(
   const resolved = resolveChat(
     ask.params,
     { generation: capability, leaves: generationReadOf(connection).leaves },
-    { posture: ask.posture, wire: "agent-sdk" },
+    { posture: ask.posture, route: connection },
   );
   const reasoning = demandedReasoningOf("agent-sdk", connection, capability, {
     params: ask.params,
@@ -181,7 +181,7 @@ export function toSdkGeneration(
     ask.params.compaction?.mode === "auto" ? compactionWindowOf(ask.params.maxContextTokens, capability.context.window, clamps) : undefined;
   const { spelling } = reasoning.option;
   // The runtime takes no sampler, so the plan carries none and names each stated one.
-  const [sampling] = planSampling("agent-sdk", connection, resolved.sampling);
+  const [sampling] = planSampling(connection, resolved.sampling);
   const dropped: ResolvedWarning[] = [];
   spellSampling(sampling.option, { sampling: resolved.sampling, thinking: reasoning.option.resolved.enabled }, dropped);
   return {

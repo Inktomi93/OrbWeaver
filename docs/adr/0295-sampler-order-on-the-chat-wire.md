@@ -17,12 +17,12 @@ D47's sampler-ordering clause covers the text-completion backends only. On the c
 - The stage vocabulary is `SAMPLER_STAGES` in `packages/contracts/src/inference/capability/generation.ts`. A preset stores `samplerOrder` as a list of stages, each at most once.
 - A server's capability states `sampling.samplerOrder`: the stages it can order, in its own default order. The curated rows for local servers live in `packages/inference/src/capability/sources/curated/local-servers.ts`.
 - The order sent is `completeSamplerOrder` in `packages/contracts/src/inference/capability/reads.ts`: the preset's stages that the server orders, in the preset's order, then the server's other stages in its default order. A preset therefore never switches a sampler off by leaving its stage out. The funnel drops the stages the server cannot order with a `sampling_knob_dropped` warning naming `samplerOrder`. The editor shows the same completed order.
-- A provider row names the order vocabulary its server reads (`features.samplerOrder`); `SAMPLER_ORDER_TOKENS` in `packages/contracts/src/inference/features.ts` holds each vocabulary's body key and stage tokens. Code never branches on a server name. The spelling seam is `packages/inference/src/plan/sampling.ts`.
+- A provider row names the order vocabulary its server reads (`features.samplerOrderSpelling`); `SAMPLER_ORDER_TOKENS` in `packages/contracts/src/inference/features.ts` holds each vocabulary's body key and stage tokens. Code never branches on a server name. The spelling seam is `packages/inference/src/plan/sampling.ts`.
 - The preset editor shows the order control only where the target capability states `samplerOrder`.
 
 ## Consequences
 
-- A new orderable server that reads a known vocabulary is a row: a curated `samplerOrder` list and a `features.samplerOrder` name. A new vocabulary is one `SAMPLER_ORDER_TOKENS` entry.
+- A new orderable server that reads a known vocabulary is a row: a curated `samplerOrder` list and a `features.samplerOrderSpelling` name. A new vocabulary is one `SAMPLER_ORDER_TOKENS` entry.
 - A preset written against one server keeps its order on another. Stages the second server cannot order are dropped with a warning, and stages it can order but the preset omits run after the listed ones.
 - D47 stands for the text-completion backends.
 

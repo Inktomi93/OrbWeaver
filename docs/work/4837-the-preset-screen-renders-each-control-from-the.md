@@ -1,12 +1,11 @@
 ---
 kind: work
-status: blocked
+status: open
 updated: 2026-12-06
 priority: P2
 challenge: B
 scores: 2,1,1,2,2
 area: preset
-blocked: on 4830
 plan: model-facts
 ---
 

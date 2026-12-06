@@ -50,7 +50,8 @@
 // A FILE the user hands in (a settings backup) is read per leaf instead (`parseDroppingRejected`): every leaf the schema
 // accepts lands as the file has it, and each rejected leaf is named. A rejected leaf takes the user's current value at
 // the same path, so an import never silently overwrites a good value; with no current value it is removed and its
-// default applies. A rejected list element is left out and the rest of the list lands. Reading such a file through
+// default applies. A leaf the schema answers with its own `.catch()` default is rejected too: a value the parse changed is not the
+// file's. A rejected list element is left out and the rest of the list lands. Reading such a file through
 // `parse` would answer the whole default for one bad leaf, and the import would write those defaults over every section
 // the file carried.
 
@@ -109,7 +110,7 @@ export type VersionedParseOutcome<T> =
   | { readonly intact: false; readonly value: T; readonly failure: VersionedParseFailure; readonly issue?: VersionedParseIssue };
 
 /** What took a rejected leaf's place: the caller's current value, the schema default, or nothing (a list element). */
-const VERSIONED_LEAF_FALLBACKS = ["kept", "default", "left-out"] as const;
+export const VERSIONED_LEAF_FALLBACKS = ["kept", "default", "left-out"] as const;
 
 export type VersionedLeafFallback = (typeof VERSIONED_LEAF_FALLBACKS)[number];
 
@@ -248,6 +249,24 @@ function locate(config: Record<string, unknown>, path: readonly PropertyKey[], m
   return holder === null || key === null ? null : { holder, key, path: at, message };
 }
 
+const CAUGHT_MESSAGE = "the schema replaced this value";
+
+// The paths whose value the schema replaced: a scalar the parse answered differently, or a value whose container kind
+// the parse changed. A list is compared by kind only; its elements are the schema's own to keep or drop. A key the
+// parse omits is a key the schema strips, not a replacement.
+function caughtPaths(raw: unknown, parsed: unknown, at: readonly string[] = []): (readonly string[])[] {
+  if (isPlainObject(raw)) {
+    if (!isPlainObject(parsed)) {
+      return [at];
+    }
+    return Object.keys(raw).flatMap((key) => (Object.hasOwn(parsed, key) ? caughtPaths(raw[key], parsed[key], [...at, key]) : []));
+  }
+  if (Array.isArray(raw)) {
+    return Array.isArray(parsed) ? [] : [at];
+  }
+  return isPlainObject(parsed) || Array.isArray(parsed) || !Object.is(raw, parsed) ? [at] : [];
+}
+
 // The value `kept` holds at `path`. A path through a list has none: an index in the file names no element of `kept`.
 function keptAt(kept: Readonly<Record<string, unknown>>, path: readonly PropertyKey[]): unknown {
   let node: unknown = kept;
@@ -314,7 +333,14 @@ export function defineVersionedConfig<T>(def: VersionedConfigDef<T>): VersionedC
     const dropped = new Map<string, VersionedDroppedLeaf>();
     for (let parsed = def.schema.safeParse(config); ; parsed = def.schema.safeParse(config)) {
       if (parsed.success) {
-        return { value: parsed.data, dropped: [...dropped.values()] };
+        // A leaf with its own `.catch()` never fails: the schema answers its default and nothing says so. A value the schema
+        // changed is not the file's value, so it is repaired as rejected: the current value, or the default.
+        const caught = caughtPaths(config, parsed.data).flatMap((path) => locate(config, path, CAUGHT_MESSAGE) ?? []);
+        if (caught.length === 0) {
+          return { value: parsed.data, dropped: [...dropped.values()] };
+        }
+        repair(caught, kept, dropped);
+        continue;
       }
       const parts = parsed.error.issues.flatMap((issue) => locate(config, issue.path, issue.message) ?? []);
       if (parts.length === 0) {

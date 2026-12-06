@@ -19,7 +19,7 @@ async function chatRoute(): Promise<RouteKey> {
   const resolved = await wireConnection(root, { task: "chat", providerId: OPENROUTER, model: "anthropic/claude-sonnet-5.5" });
   // The chat route's own fold stays: a dialect the row declares reads no extra route member.
   expect(resolved.capability.kind).toBe("generation");
-  return { provider: resolved.providerId, wire: resolved.wire, api: resolved.api, nativeChat: null, samplerEnvelope: null };
+  return resolved.route;
 }
 
 test.for(MEASURED_MODELS)("%s: its measurements read on OpenRouter's chat route and on no other route of the provider", async (model) => {

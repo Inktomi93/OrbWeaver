@@ -11,8 +11,8 @@
 // The keys that are not statements to the model (the sinks, the abort, the correlation keys, the reply-reading hints)
 // are `CHAT_REQUEST_PLUMBING`, each with what it is instead.
 
-import type { ChatApi, ResolvedWarning, WarningCode, Wire } from "@orb/contracts/inference";
-import { CHAT_APIS, WARNING_CODE } from "@orb/contracts/inference";
+import type { ChatApi, ResolvedWarning, RouteKey, WarningCode, Wire } from "@orb/contracts/inference";
+import { CHAT_APIS, describeRoute, WARNING_CODE } from "@orb/contracts/inference";
 import type { ChatHistoryMessage, ChatRequest } from "#contract";
 import { historyCarriesMedia } from "#contract";
 import type { RefusedVerdict, Witness } from "#src/contract/wire-vocabulary.ts";
@@ -38,6 +38,7 @@ const CHAT_REQUEST_PLUMBING = {
   terminalToolsAttached: "a marker derived from `tools`, read by the template-thinking rule and by the tools planner, which refuses an uncarried terminal set",
   toolRoundGate: "the caller's between-rounds callback, asked by the runtime that owns the tool loop",
   routeOffer: "the route selector's answer on a pinned turn that took a fallback, which the compose names in a warning",
+  withheld: "the structured vehicles the caller's gate ruled out, which the compose withholds from every candidate",
 } as const satisfies Partial<Record<ChatRequestKey, string>>;
 type ChatPlumbing = keyof typeof CHAT_REQUEST_PLUMBING;
 
@@ -255,7 +256,7 @@ const HISTORY_STATES: Readonly<Record<HistoryMessageField, (row: ChatHistoryMess
 
 /** One `request_field_dropped` warning per history row field the request states on any row and the route has no
  *  channel for, as `history.<field>`. */
-function historyFieldWarnings(req: HistoryChatRequestArm, route: string): ResolvedWarning[] {
+function historyFieldWarnings(req: HistoryChatRequestArm, route: RouteKey): ResolvedWarning[] {
   const rows: Readonly<Partial<Record<ChatApi, HistoryWitness>>> = HISTORY_MESSAGE_WITNESS[req.connection.wire];
   const witness = rows[req.api];
   if (witness === undefined) {
@@ -266,7 +267,14 @@ function historyFieldWarnings(req: HistoryChatRequestArm, route: string): Resolv
     const label = `history.${field}`;
     return verdict === "carried" || !req.history.some(HISTORY_STATES[field])
       ? []
-      : [{ code: WARNING_CODE.requestFieldDropped, field: label, route, message: `${route}: ${label} was not sent: ${verdict.slice(DROPPED_PREFIX.length)}` }];
+      : [
+          {
+            code: WARNING_CODE.requestFieldDropped,
+            field: label,
+            route,
+            message: `${describeRoute(route)}: ${label} was not sent: ${verdict.slice(DROPPED_PREFIX.length)}`,
+          },
+        ];
   });
 }
 
@@ -335,12 +343,12 @@ export function droppedReason(witness: Readonly<Partial<Record<ChatRequestField,
  *  and the route, then one per history row field the same way (`history.<field>`). A field with a drop code of its own
  *  is left to its runner. */
 export function requestFieldWarnings(req: ChatRequest, witness: Readonly<Partial<Record<ChatRequestField, FieldWitness>>>): ResolvedWarning[] {
-  const route = `${req.connection.providerId} ${req.api}`;
+  const { route } = req.connection;
   const fields = CHAT_REQUEST_FIELDS.flatMap((field) => {
     const reason = droppedReason(witness, field);
     return reason === undefined || ownDropCode(field, req.api) !== undefined || !STATES[field](req)
       ? []
-      : [{ code: WARNING_CODE.requestFieldDropped, field, route, message: `${route}: ${field} was not sent: ${reason}` }];
+      : [{ code: WARNING_CODE.requestFieldDropped, field, route, message: `${describeRoute(route)}: ${field} was not sent: ${reason}` }];
   });
   return req.api === "agent-sdk" ? fields : [...fields, ...historyFieldWarnings(req, route)];
 }

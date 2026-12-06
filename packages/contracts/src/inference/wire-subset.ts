@@ -3,7 +3,6 @@
 // The walk is position-aware: under `properties`/`$defs`/`definitions` the keys are field names, never keywords.
 
 import { isPlainObject } from "@orb/kit/guards";
-import type { Wire } from "./wires.ts";
 
 /** The wire subsets we speak. One member per wire class, never per vendor: what splits them is which keywords the
  *  endpoint can express, and two vendors with the same answer share a mode. */
@@ -15,15 +14,6 @@ export type WireSchemaMode = (typeof WIRE_SCHEMA_MODES)[number];
 //  onto, or one tool offered under `auto`. The planner in `@orb/inference` is the only reader.
 const STRUCTURED_VEHICLES = ["response-format", "forced-tool", "offered-tool"] as const;
 export type StructuredVehicle = (typeof STRUCTURED_VEHICLES)[number];
-
-/** The mode a provider row that names no `features.structuredMode` gets, per wire. */
-export const WIRE_STRUCTURED_MODE_DEFAULT: Readonly<Record<Wire, WireSchemaMode>> = {
-  "openai-compat": "hosted-common",
-  "anthropic-messages": "anthropic-format",
-  "google-generative-ai": "gemini-schema",
-  "agent-sdk": "anthropic-format",
-  "local-light": "hosted-common",
-};
 
 // Bound keywords: a mode that strips one relays it into the node's description, so the model still reads the
 // constraint the grammar cannot carry. Declaration order is the note's byte order.

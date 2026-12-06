@@ -302,18 +302,17 @@ export function factRaisedToMinimumSource(minimum: string): string {
 export function connectionExplainGuessedOutput(reads: string): string {
   return `Guessed, so we assume a reply cap of ${reads}.`;
 }
-/** A fact the resolver assumed and the block states no figure for, such as whether the model thinks. */
-export const CONNECTION_EXPLAIN_ASSUMED = "Assumed: nothing states it.";
+/** Under the tool-calls row of a server where a reply that calls a tool comes back with no text: what the server said, or what we assume of it. */
+export const CONNECTION_TOOLS_SILENCE_NOTES = {
+  stated: "On this server, a reply that calls a tool comes back with no text.",
+  assumed: "Assumed: on this server a reply that calls a tool comes back with no text. Nothing stated otherwise.",
+} as const;
 /** The one miss a fact can name in place of a source: the list was read and has no row for this model. */
 export const CONNECTION_EXPLAIN_CATALOG_MISS = "The model catalog lists no row for this model, so this number is a guess.";
 
 /** The explain block's words for a fact the resolver recorded nothing about, and for an empty sampler set. */
 export const CONNECTION_EXPLAIN_NO_SOURCE = "no source recorded";
 export const CONNECTION_EXPLAIN_NONE_STATED = "none stated";
-/** The tool facts as the explain row reads them, and the note that goes with a server-forced choice. */
-export const CONNECTION_EXPLAIN_TOOLS_PARALLEL = "yes, several at once";
-export const CONNECTION_EXPLAIN_TOOLS_ONE = "yes, one at a time";
-export const CONNECTION_EXPLAIN_TOOLS_SILENCE = "Tools silence this model's prose on its server.";
 /** What the block's read failure names as the thing that did not load. */
 export const CONNECTION_EXPLAIN_READ_LABEL = "what this task sends";
 
