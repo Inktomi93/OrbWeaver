@@ -50,7 +50,7 @@ import {
   IMAGE_SWITCH_STATED_GLOSS,
   imageSwitchSetGloss,
   MODEL_FIELD_NAME,
-  MODEL_IMAGES_ONLY_LABEL,
+  MODEL_MARK_LABELS,
 } from "#client/features/credentials/lib/credentials-names.ts";
 import type { ConnectionLimitsStory } from "./_connection-limits-stories.tsx";
 
@@ -391,8 +391,8 @@ test("a first connection on an image-only model adds without taking the Chat rol
   await dialog.getByLabel(API_KEY_FIELD_NAME, { exact: true }).fill(ROUTER_KEY);
   // The picker marks the image row before it is picked; the chat row beside it is the positive control.
   const option = (model: { readonly name: string }): Locator => dialog.getByRole("option", { name: new RegExp(model.name, "u") }).first();
-  await expect(option(ROUTER_IMAGE_MODEL).getByText(MODEL_IMAGES_ONLY_LABEL, { exact: true })).toBeVisible();
-  await expect(option(ROUTER_MODEL).getByText(MODEL_IMAGES_ONLY_LABEL, { exact: true })).toHaveCount(0);
+  await expect(option(ROUTER_IMAGE_MODEL).getByText(MODEL_MARK_LABELS["images-only"], { exact: true })).toBeVisible();
+  await expect(option(ROUTER_MODEL).getByText(MODEL_MARK_LABELS["images-only"], { exact: true })).toHaveCount(0);
   await option(ROUTER_IMAGE_MODEL).click();
   await dialog.getByRole("button", { name: ADD_CONNECTION_NAME, exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);

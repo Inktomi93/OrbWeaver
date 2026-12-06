@@ -81,7 +81,7 @@ export const useUpdateAppOverrides = createEntityMutation<inferInput<Trpc["setti
  *  demand under the calling user's OWN `claude-sub` row (inference program §4 callout), never here.
  *  Invalidates the reads that DERIVE from the snapshot — the per-connection picker list + the capability
  *  descriptor. */
-export const useRefreshCatalog = createEntityMutation<inferInput<Trpc["connection"]["refreshCatalog"]>, unknown>({
+export const useRefreshCatalog = createEntityMutation<inferInput<Trpc["connection"]["refreshCatalog"]>, inferOutput<Trpc["connection"]["refreshCatalog"]>>({
   options: (trpc) => trpc.connection.refreshCatalog.mutationOptions(),
   invalidates: (trpc) => [trpc.connection.catalogModels.queryFilter(), trpc.connection.resolveChatCapability.queryFilter()],
   errorToast: "Couldn't refresh the model catalog.",

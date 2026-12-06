@@ -614,6 +614,7 @@ function ownServerRefusals(connection: Resolved): readonly ResolvedWarning[] {
         {
           code: "own_server_features_ignored",
           message: `${refused.join(", ")} ignored: ${connection.providerId} is a metered service, and these drive the user's own server`,
+          features: refused,
         },
       ];
 }

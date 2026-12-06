@@ -51,7 +51,7 @@ import {
   tokenProvenanceSchema,
   varOpSchema,
 } from "@orb/contracts/chat";
-import { generationUsageSchema } from "@orb/contracts/inference";
+import { storedGenerationUsageSchema } from "@orb/contracts/inference";
 import type { PortableParse } from "@orb/contracts/portability";
 import { CHAT_BUNDLE_SCHEMA_KIND } from "@orb/contracts/portability";
 import { userMacroValuesSchema } from "@orb/contracts/preset";
@@ -261,7 +261,8 @@ const wireVariantSchema = z
     // Same trade the spine's "drop" row policy makes one level up.
     variableDelta: z.array(varOpSchema).nullish().catch(null),
     metadata: z.record(z.string(), z.unknown()).nullish().catch(null),
-    usage: generationUsageSchema.optional(),
+    // A bundle written before an unrecorded cost carried its reason reads as `unstated`, never a refused file.
+    usage: storedGenerationUsageSchema.optional(),
   })
   .strip()
   .superRefine((variant, ctx) => {

@@ -34,7 +34,7 @@ import {
   BUDDY_TEMPERAMENTS,
 } from "@orb/contracts/buddy";
 import type { ChatReasoningPart } from "@orb/contracts/chat";
-import { mintToolCallId } from "@orb/contracts/chat";
+import { mintToolCallId, TOKEN_PROVENANCES } from "@orb/contracts/chat";
 import { handleSchema } from "@orb/contracts/identity";
 import type { GenerationCapability, GenerationRead } from "@orb/contracts/inference";
 import { GENERATION_FLOOR } from "@orb/contracts/inference";
@@ -115,6 +115,7 @@ const usage: fc.Arbitrary<BuddyStepUsage> = fc.record({
   tokensIn: fc.option(fc.integer({ min: 0, max: 100_000 }), { nil: null }),
   tokensOut: fc.option(fc.integer({ min: 0, max: 10_000 }), { nil: null }),
   costUsd: fc.option(fc.integer({ min: 0, max: 500 }), { nil: null }),
+  costProvenance: fc.constantFrom(...TOKEN_PROVENANCES),
 });
 
 // ---- the loop record ------------------------------------------------------------------------------------------------

@@ -8,6 +8,7 @@ import { createGoogleBackend } from "../backends/google/index.ts";
 import { createLocalLightBackend } from "../backends/local-light/index.ts";
 import { createOpenAiCompatBackend } from "../backends/openai-compat/index.ts";
 // The catalog's front door: an area is entered through its index, and these fetchers are what this builder injects.
+import { curatedPricing, curatedRows } from "../capability/sources/curated/loader.ts";
 import { fetchEndpointModels, fetchGoogleModels, fetchOpenRouterCatalog, listGoogleModels } from "../catalog/index.ts";
 import type { AgentSdkBackend } from "../contract/agent-sdk-backend.ts";
 import type { AgentSdkLifetime } from "../contract/agent-sdk-execution.ts";
@@ -88,7 +89,7 @@ export function buildBackends(deps: InferenceDeps, captureWireScope: WireCapture
     imageToPng: deps.imageToPng,
   };
   const openAiCompat = createOpenAiCompatBackend({ ...shared, app: deps.app, snapshotStore: deps.snapshotStore, fetchEndpointModels, fetchOpenRouterCatalog });
-  const anthropic = createAnthropicBackend(shared);
+  const anthropic = createAnthropicBackend({ ...shared, routePricing: (query) => curatedPricing(curatedRows(query)) });
   const localLight = createLocalLightBackend({
     log: deps.log,
     superviseDetached: deps.superviseDetached,

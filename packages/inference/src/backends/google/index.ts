@@ -59,7 +59,8 @@ export function createGoogleBackend(deps: GoogleBackendDeps): GoogleBackend {
     embed: (req) => runGoogleEmbed(req, deps),
     imageEmbed: (req) => runGoogleImageEmbed(req, deps),
     generateImage: (req) => runGoogleGenerateImage(req, deps),
-    probe: (req) => credentialHealthOfList(req, () => deps.fetchGoogleModels(dialOf(req, warnOf(req.connection, deps.log)), deps.fetch), deps.now),
-    listModels: (req) => deps.listGoogleModels(dialOf(req, warnOf(req.connection, deps.log)), deps.fetch),
+    probe: (req) =>
+      credentialHealthOfList(req, () => deps.fetchGoogleModels(dialOf(req, warnOf(req.connection, deps.log)), deps.fetch, req.connection.providerId), deps.now),
+    listModels: (req) => deps.listGoogleModels(dialOf(req, warnOf(req.connection, deps.log)), deps.fetch, req.connection.providerId),
   };
 }

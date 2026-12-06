@@ -129,6 +129,7 @@ export const ANTISLOP_FIELDS = { bannedStrings: "banned_strings", slopList: "slo
 /** The features that drive a user's own server's samplers. A metered provider row never takes them: they would send
  *  fields a paid service does not define, so the resolver drops them there with a warning. */
 export const OWN_SERVER_FEATURES = ["samplerEnvelope", "antislop"] as const satisfies readonly (keyof EndpointFeatures)[];
+export type OwnServerFeature = (typeof OWN_SERVER_FEATURES)[number];
 
 /** The tokenize endpoint a server answers, which turns a word-keyed logit bias into token ids and shows the
  *  editor what a word maps to. `wordKeysNative` = the server's own `logit_bias` takes word keys as they are. */

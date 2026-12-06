@@ -2,13 +2,14 @@
 // The dropped-settings notice after a turn, as the host's room shows it. It is said once per preset and connection pair:
 // the same drops on the same pair stay quiet, and another model or another default preset says its set again. The
 // notice's door opens the host's default preset on its Params view; a cache control, which is no setting of the preset,
-// offers no such door, and neither does a pinned Protocol that names the one Auto would use. The turns arrive over
-// the room's scripted socket as the server sends them.
+// offers no such door, and neither does a pinned Protocol that names the one Auto would use. A dropped own-server option's
+// door opens the host's chat connection on its own-server options, and a stored row that names no feature names them all.
+// The turns arrive over the room's scripted socket as the server sends them.
 
-import { CHAT_API_LABELS, MAX_CONTEXT_NAME } from "@orb/client/lib";
+import { CHAT_API_LABELS, factRowId, MAX_CONTEXT_NAME } from "@orb/client/lib";
 import type { ChatWarning } from "@orb/contracts/chat";
-import { SETTINGS_ADJUSTED_CODE } from "@orb/contracts/chat";
-import { BUILTIN_PROVIDERS, WARNING_CODE } from "@orb/contracts/inference";
+import { OWN_SERVER_FEATURES_IGNORED_CODE, SETTINGS_ADJUSTED_CODE } from "@orb/contracts/chat";
+import { BUILTIN_PROVIDERS, OWN_SERVER_FEATURES, WARNING_CODE } from "@orb/contracts/inference";
 import type { StreamFrame } from "@orb/contracts/stream";
 import type { ChatId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
@@ -30,8 +31,9 @@ import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import type { Page } from "@playwright/test";
 import { OPEN_CONNECTIONS_NAME } from "#client/features/chat/lib/send-failure-copy.ts";
-import { OPEN_PARAMS_NAME, turnDropsNotice, warningNotice } from "#client/features/chat/lib/warning-notice.ts";
+import { OPEN_OWN_SERVER_OPTIONS_NAME, OPEN_PARAMS_NAME, turnDropsNotice, warningNotice } from "#client/features/chat/lib/warning-notice.ts";
 import { PRESET_BANNED_PHRASE_NOUN, PRESET_EDITOR_VIEW_LABELS, sequenceAddName } from "#client/features/preset/lib/preset-names.ts";
+import { FACT_GROUP_LABELS } from "#client/lib/endpoint-feature-leaves.ts";
 import { ALERTS_REGION_NAME, TOAST_CLOSE_NAME } from "#ui/primitives/toast/toast-names.ts";
 import type { TurnDropsRoomStory } from "./_turn-drops-notice-stories.tsx";
 import { findHostedRoom } from "./hosted-room.fixtures.ts";
@@ -70,6 +72,7 @@ const ALL_PHRASES: ChatWarning = { code: SETTINGS_ADJUSTED_CODE, adjustment: WAR
 // A warning with its own notice: once it shows, every frame sent before it was handled.
 const SENTINEL: ChatWarning = { code: "provider_refused" };
 const DOWNGRADED: ChatWarning = { code: "model_downgraded" };
+const OWN_SERVER_IGNORED: ChatWarning = { code: OWN_SERVER_FEATURES_IGNORED_CODE, features: ["antislop"] };
 // The reads the preset editor makes once the notice's door has opened it.
 const PRESET_PROCEDURES = [
   "settings.getUserSettings",
@@ -82,6 +85,18 @@ const PRESET_PROCEDURES = [
   "connection.resolveChatCapability",
   "connection.providersAvailable",
   "connection.list",
+] as const;
+// The reads the connection editor makes once the own-server notice's door has opened it.
+const EDITOR_PROCEDURES = [
+  "credentials.list",
+  "credentials.storageStatus",
+  "connection.get",
+  "connection.capabilities",
+  "connection.catalogModels",
+  "connection.resolveExplain",
+  "connection.embedSpaceChangePreview",
+  "search.spaceStatus",
+  "connection.update",
 ] as const;
 test.use({ viewport: { width: 1280, height: 1000 }, isMobile: false, hasTouch: false });
 
@@ -118,7 +133,15 @@ async function serveRoom(
     corpus,
     host,
     chatId,
-  }: { readonly root: Harness; readonly corpus: Parameters<typeof createShellAmbientReads>[0]; readonly host: Caller; readonly chatId: ChatId },
+    extra = [],
+  }: {
+    readonly root: Harness;
+    readonly corpus: Parameters<typeof createShellAmbientReads>[0];
+    readonly host: Caller;
+    readonly chatId: ChatId;
+    /** Reads a surface the case opens from the room makes. */
+    readonly extra?: readonly (typeof EDITOR_PROCEDURES)[number][];
+  },
 ): Promise<TrpcRecorder> {
   await seedShellState(page, { activeSection: "chats" });
   await routeAuthConfig(page, await (await root.http.request("/api/auth/config")).text());
@@ -128,6 +151,7 @@ async function serveRoom(
       ...SECTION_PROCEDURES,
       ...ROOM_PROCEDURES,
       ...PRESET_PROCEDURES,
+      ...extra,
       "notifications.presence",
       "rpg.getGame",
       "rpg.listTurnToolCalls",
@@ -514,3 +538,63 @@ for (const { label, viewport, touch } of CLAMP_VIEWPORTS) {
     });
   });
 }
+
+// The own-server options a paid service never receives are turned off in the connection's editor, so the host's door lands
+// there: the editor of the connection the host's turns run on, Advanced open, focus on the group the notice names.
+test("a dropped own-server option's notice opens the host's chat connection with focus on its own-server options", async ({ corpus, mount, page }) => {
+  await using root = await createCorpusHarness();
+  const host = await root.internalCallerFor(root.ownerId);
+  const chatId = await findHostedRoom(host);
+  // The host's chat connection is a paid row that declared the antislop proxy, which is what the turn dropped.
+  const chat = await host.connection.resolveChatCapability();
+  const paid = await host.connection.get({ connectionId: chat.connectionId });
+  await host.connection.update({ connectionId: paid.id, patch: { declared: { ...paid.declared, features: { ...paid.declared?.features, antislop: true } } } });
+  await serveRoom(page, { root, corpus, host, chatId, extra: EDITOR_PROCEDURES });
+  const socket = await routeOrbSocket(page, {
+    awaitRooms: [{ channel: "chat", chatId }, { channel: "user" }],
+    dropConnectionCount: RECONNECTS_UNTIL_CLOSED,
+    frames: (): Promise<readonly StreamFrame[]> =>
+      Promise.resolve(turnFrames({ root, chatId }, { model: MODEL, warnings: [OWN_SERVER_IGNORED], from: FIRST_SEQ })),
+  });
+  await mount<typeof TurnDropsRoomStory>(STORY, { chatId });
+  await socket.served();
+
+  const notice = noticeToast(page, warningNotice(OWN_SERVER_IGNORED));
+  await expect(notice).toBeVisible();
+  const door = notice.getByRole("button", { name: OPEN_OWN_SERVER_OPTIONS_NAME, exact: true });
+  await door.focus();
+  await door.press("Enter");
+  const group = page.getByRole("group", { name: FACT_GROUP_LABELS["own-server"].label, exact: true });
+  await expect(group).toBeFocused();
+  await expect(group).toBeInViewport();
+  // It is the editor of the connection the host's turns run on, at the row the turn dropped.
+  await expect(page.locator('[data-slot="connection-editor"]').getByText(paid.label, { exact: true }).first()).toBeVisible();
+  await expect(group.locator(`[data-fact="${factRowId(["features", "antislop"])}"]`)).toBeVisible();
+});
+
+// A durable row stored before the warning named its features names none; it dropped whichever were set, so it reads as all.
+test("an own-server notice replayed from a row that names no features names every own-server option", async ({ corpus, mount, page }) => {
+  await using root = await createCorpusHarness();
+  const host = await root.internalCallerFor(root.ownerId);
+  const chatId = await findHostedRoom(host);
+  await serveRoom(page, { root, corpus, host, chatId });
+  // The turn's frames with the stored row between its start and its end, each on the next seq.
+  const [started, completed] = turnFrames({ root, chatId }, { model: MODEL, warnings: [], from: FIRST_SEQ });
+  if (started === undefined || completed?.channel !== "chat") {
+    throw new Error("a turn has a start and an end frame");
+  }
+  const stored: readonly StreamFrame[] = [
+    started,
+    { channel: "chat", chatId, seq: FIRST_SEQ + 1, event: { type: "warning", chatId, code: OWN_SERVER_FEATURES_IGNORED_CODE } },
+    { ...completed, seq: FIRST_SEQ + 2 },
+  ];
+  const socket = await routeOrbSocket(page, {
+    awaitRooms: [{ channel: "chat", chatId }, { channel: "user" }],
+    dropConnectionCount: RECONNECTS_UNTIL_CLOSED,
+    frames: (): Promise<readonly StreamFrame[]> => Promise.resolve(stored),
+  });
+  await mount<typeof TurnDropsRoomStory>(STORY, { chatId });
+  await socket.served();
+
+  await expect(noticeToast(page, warningNotice({ code: OWN_SERVER_FEATURES_IGNORED_CODE, features: [...OWN_SERVER_FEATURES] }))).toBeVisible();
+});

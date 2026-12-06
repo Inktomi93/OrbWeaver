@@ -105,7 +105,7 @@ async function embedOne(args: PostArgs): Promise<EmbeddingsResponse> {
   }
 }
 
-async function observeImageBatch(req: ImageEmbedRequest, response: EmbeddingsResponse): Promise<void> {
+async function observeImageBatch(req: ImageEmbedRequest, response: EmbeddingsResponse, at: number): Promise<void> {
   const textOnly = req.input.kind === "text";
   await req.embeddingAccounting?.recordBatch({
     inputCount: 1,
@@ -113,7 +113,7 @@ async function observeImageBatch(req: ImageEmbedRequest, response: EmbeddingsRes
     servedModel: response.model ?? null,
     usage: { promptTokens: response.usage?.prompt_tokens ?? null, totalTokens: response.usage?.total_tokens ?? null },
     tokenDetails: null,
-    cost: embeddingCostOf(response.usage?.prompt_tokens ?? null, req.connection.features.pricing, null, textOnly),
+    cost: embeddingCostOf({ promptTokens: response.usage?.prompt_tokens ?? null, pricing: req.connection.features.pricing, measured: null, textOnly, at }),
   });
 }
 
@@ -142,7 +142,7 @@ export async function runOpenAiCompatImageEmbed(req: ImageEmbedRequest, deps: Im
         continue;
       }
       const response = await embedOne({ req, deps, label, messages, dim });
-      await observeImageBatch(req, response);
+      await observeImageBatch(req, response, deps.now());
       const item = response.data[0];
       if (item !== undefined) {
         vectors[i] = fitToDim(Array.from(decodeEmbeddingVector(item.embedding, label)), { dims: dim, mrl }, label);

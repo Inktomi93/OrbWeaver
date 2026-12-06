@@ -1211,10 +1211,10 @@ export const appSettingsViewSchema = z.strictObject({
   overrides: appSettingsOutputSchema,
 }) satisfies z.ZodType<AppSettingsView>;
 
-export const userSettingsViewSchema = z.strictObject({
+export const userSettingsViewSchema: z.ZodType<UserSettingsView> = z.strictObject({
   config: userSettingsOutputSchema,
   configUnreadable: z.enum(VERSIONED_PARSE_FAILURES).nullable(),
-}) satisfies z.ZodType<UserSettingsView>;
+});
 export const themeViewSchema = z.strictObject({
   id: typeIdSchema(ID_PREFIX.theme),
   name: z.string(),

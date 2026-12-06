@@ -7,6 +7,7 @@ import { QueryErrorState, SkeletonRows, useSuspenseQuery, useTRPC } from "#data"
 import type { CorpusDestination } from "#lib";
 import { timeLib } from "#lib";
 import { openChatMoment, resumeChat, selectCharacter, setActiveSection, useSelectedCorpusDestination } from "#state";
+import { ROUTE_COST_LEAD, routeCostOrigin } from "../lib/route-cost.ts";
 
 export function CorpusArtifactContext(): ReactElement | null {
   const destination = useSelectedCorpusDestination();
@@ -106,7 +107,8 @@ function ArtifactProvenance({ destination }: { readonly destination: CorpusDesti
             {destination.route.genre} · {destination.route.provider ?? "Provider not recorded"} · {destination.route.model}
           </Text>
           <Text voice="gloss">
-            Returned tokens: {destination.route.tokensOutProvenance}. Cost is a reported total; this aggregate does not retain cost classification.
+            Returned tokens: {destination.route.tokensOutProvenance}. {ROUTE_COST_LEAD}{" "}
+            {destination.route.costUsd === null ? "not recorded" : routeCostOrigin(destination.route.costUsd, destination.route.estimatedCostUsd)}.
           </Text>
         </Stack>
       );

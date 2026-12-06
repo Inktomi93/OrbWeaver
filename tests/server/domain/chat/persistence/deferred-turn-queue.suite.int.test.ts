@@ -137,7 +137,13 @@ test("a member's Stop on an owed reply before any text drops the debt: no re-que
   expect(await room.h.root.services.chat.drainDeferredTurns({ hostUserId: room.h.owner.userId })).toEqual({ ran: 0, dropped: 0 });
   await room.h.root.settleBackground();
   expect(await listed()).toEqual(["user"]);
-  expect(await room.h.root.services.stats.overview(room.h.owner.userId)).toMatchObject({ assistantTurns: 0, tokensIn: null, tokensOut: null });
+  // No reply, but the cut call still sent its prompt: its spend is the engine's estimate, and nothing streamed back.
+  expect(await room.h.root.services.stats.overview(room.h.owner.userId)).toMatchObject({
+    assistantTurns: 0,
+    tokensOut: 0,
+    tokensInProvenance: "estimated",
+    tokensOutProvenance: "estimated",
+  });
 });
 
 test("a shutdown that cuts an owed reply before any text is not a Stop: the debt stays queued", async () => {

@@ -65,7 +65,8 @@ test("native image admission and funded output variants preserve short-edge skip
       cacheWriteTokens: null,
       reasoningTokens: null,
       tokenDetails: null,
-      costDetails: null,
+      // A free picture on a route whose image output no price covers states why it has no cost.
+      costDetails: { unpricedReason: "media-unpriced" },
       costProvenance: "unrecorded",
       edited: false,
       subjectCharacterId: null,

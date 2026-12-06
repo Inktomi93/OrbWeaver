@@ -23,7 +23,7 @@ export interface ConnectionCapabilityView {
   readonly detectedProviderId?: ProviderId | undefined;
 }
 
-export const connectionCapabilityViewSchema = z.strictObject({
+export const connectionCapabilityViewSchema: z.ZodType<ConnectionCapabilityView> = z.strictObject({
   cache: cachePolicySchema,
   cacheWarnings: z.array(emittedWarningSchema).readonly(),
   warnings: z.array(emittedWarningSchema).readonly(),
@@ -32,13 +32,7 @@ export const connectionCapabilityViewSchema = z.strictObject({
   baseline: capabilitySchema,
   tasks: z.array(taskSchema).readonly(),
   detectedProviderId: providerIdSchema.optional(),
-}) satisfies z.ZodType<ConnectionCapabilityView>;
-
-export interface CatalogRefreshOutcome {
-  readonly models: number | null;
-}
-
-export const catalogRefreshOutcomeSchema = z.strictObject({ models: z.int().nonnegative().nullable() }) satisfies z.ZodType<CatalogRefreshOutcome>;
+});
 
 export interface EmbedSpace {
   readonly fingerprint: string;

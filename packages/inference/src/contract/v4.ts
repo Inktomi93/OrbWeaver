@@ -9,9 +9,10 @@ import type {
 import type { ChatReasoningPart, ChatSource, TextSignature } from "@orb/contracts/chat";
 import type {
   BuddyStepRef,
-  CostDetails,
+  CostUsage,
   EndpointFeatures,
   GenerationCapability,
+  PricedCostDetails,
   ProviderGenerationId,
   ProviderId,
   ResolvedWarning,
@@ -100,7 +101,7 @@ export interface BuildPromptArgs {
 /** A wire-reported cost WITH its breakdown — what `costProvenance: "measured"` records. */
 export interface MeasuredCost {
   readonly costUsd: number;
-  readonly costDetails: CostDetails;
+  readonly costDetails: PricedCostDetails;
 }
 
 export interface ResultContext {
@@ -126,8 +127,12 @@ export interface ResultContext {
   /** The response's rate-limit headers, parsed by the transport (`backends/http/rate-limit-headers.ts`). */
   readonly rateLimit: RateLimitSnapshot | null;
   readonly warnings: readonly ResolvedWarning[];
-  /** Boundary-normalized facts where the SDK loses reportedness (native GenerateContent). */
+  /** Boundary-normalized facts where the SDK loses reportedness (native GenerateContent) or misses billed rows
+   *  (Anthropic's per-iteration usage). */
   readonly tokenUsage?: TokenUsage;
+  /** The estimate a runner priced itself because no single route price covers the turn (Anthropic's iterations on
+   *  several models); it stands in for the `estimated` arm, never for a measured cost. */
+  readonly estimatedCost?: CostUsage;
   readonly servedModel?: string | null;
   readonly tokenDetails?: TokenDetails | null;
 }

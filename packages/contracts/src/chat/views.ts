@@ -279,21 +279,21 @@ export const messageVariantSummarySchema = z.strictObject({
   variantId: typeIdSchema(ID_PREFIX.messageVariant),
   idx: z.number(),
 }) satisfies z.ZodType<MessageVariantSummary>;
-export const assemblyPreviewSchema = z.strictObject({
+export const assemblyPreviewSchema: z.ZodType<AssemblyPreview> = z.strictObject({
   prompt: assembledPromptSchema,
   trace: assembleTraceSchema,
   budget: assemblyBudgetPreviewSchema,
-}) satisfies z.ZodType<AssemblyPreview>;
+});
 const templateDefIdSchema = z.union([
   guidedActionKindSchema,
   promptConfigSchema.shape.formatStrings.unwrap().keyof(),
   proseSlotIdSchema,
 ]) satisfies z.ZodType<TemplateDefId>;
 const actionTemplatePreviewSchema = z.strictObject({ id: templateDefIdSchema, resolved: z.string() }) satisfies z.ZodType<ActionTemplatePreview>;
-export const actionTemplatesPreviewSchema = z.strictObject({
+export const actionTemplatesPreviewSchema: z.ZodType<ActionTemplatesPreview> = z.strictObject({
   identity: z.strictObject({ user: z.string() }),
   templates: z.array(actionTemplatePreviewSchema).readonly(),
-}) satisfies z.ZodType<ActionTemplatesPreview>;
+});
 export const chatInjectionViewSchema = chatInjectionSchema.extend({ id: typeIdSchema(ID_PREFIX.chatInjection) }) satisfies z.ZodType<ChatInjectionView>;
 export const chatVariablesSchema = z.record(z.string(), z.string()) satisfies z.ZodType<ChatVariables>;
 const macroInputSchema = userMacroSchema.shape.inputs.unwrap().element;

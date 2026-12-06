@@ -13,7 +13,7 @@ const LINE_SCHEMA = z.strictObject({ line: z.string().min(1) });
 const PROMPT = "Say one line.";
 const NO_JSON = "no JSON object found in the reply";
 
-const spent = (tokensIn: number, tokensOut: number): BuddyStepUsage => ({ tokensIn, tokensOut, costUsd: null });
+const spent = (tokensIn: number, tokensOut: number): BuddyStepUsage => ({ tokensIn, tokensOut, costUsd: null, costProvenance: "unrecorded" });
 
 test("a wire that drops the response format still answers its fenced object, in one attempt", async () => {
   const prompts: string[] = [];

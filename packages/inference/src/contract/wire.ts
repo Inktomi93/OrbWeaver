@@ -1,4 +1,5 @@
 import type { JSONObject, JSONValue } from "@ai-sdk/provider";
+import type { ReportedContextFill } from "@orb/contracts/chat";
 import type { PromptCacheTtl } from "@orb/contracts/inference";
 import type { HistoryRole } from "./chat.ts";
 import type { AgentSdkSessionId } from "./identity.ts";
@@ -64,6 +65,8 @@ export interface AgentSdkTurnFacts {
   readonly durationApiMs: number | null;
   readonly numTurns: number;
   readonly outputCapReached: boolean;
+  /** The runtime's context-usage probe answer, or null when it answered nothing. */
+  readonly contextFill: ReportedContextFill | null;
 }
 
 export interface AnthropicCacheDirective {

@@ -5,13 +5,15 @@ export interface SelectedCostSamples {
   costUsd: number;
   costSamples: number;
   notionalCostSamples: number;
+  /** The part of `costUsd` a route's price estimated. */
+  estimatedCostUsd: number;
 }
 
 export interface SelectedCostMaps {
   readonly models: ReadonlyMap<string, SelectedCostSamples>;
 }
 
-type SelectedCostRow = Pick<typeof messageVariants.$inferSelect, "id" | "model" | "provider" | "costUsd" | "metadata"> & {
+type SelectedCostRow = Pick<typeof messageVariants.$inferSelect, "id" | "model" | "provider" | "costUsd" | "costProvenance" | "metadata"> & {
   readonly characterId: CharacterId;
 };
 

@@ -132,7 +132,7 @@ async function buildMarker(
   // or a backend that reports none) spends nothing to record.
   if (result.costUsd !== null && result.costUsd > 0) {
     const spentAt = ctx.now();
-    ctx.recordLedgerSpend(stmts, ctx.db, { kind: "compaction", ownerId: env.ownerId, costUsd: result.costUsd, now: spentAt });
+    ctx.recordLedgerSpend(stmts, ctx.db, { kind: "compaction", ownerId: env.ownerId, costUsd: result.costUsd, estimated: result.estimated, now: spentAt });
   } else {
     ctx.bumpStatsCanonVersion(stmts, ctx.db, env.ownerId);
   }

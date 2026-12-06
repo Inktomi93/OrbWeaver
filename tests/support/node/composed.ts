@@ -18,6 +18,7 @@ export type { CompactionMarker } from "./chat/compaction-marker.ts";
 export { readCompactionMarker } from "./chat/compaction-marker.ts";
 export type { ChatRoot, ChatRootOptions } from "./chat/composed.ts";
 export { createChatRoot } from "./chat/composed.ts";
+export { meteredEstimateUsd, meteredRoom } from "./chat/metered-room.ts";
 export {
   assertPrivateCorpusNetwork,
   assertPrivateCorpusOutput,
@@ -97,6 +98,7 @@ export {
 export { plantLegacyZeroCanon } from "./factories/legacy-canon.ts";
 export { plantLegacyCheckpoint } from "./factories/legacy-checkpoint.ts";
 export { plantMemberOperatorRun, plantMemberOperatorSchedule } from "./factories/legacy-operator-runs.ts";
+export { plantLeglessReplyCost, plantReasonlessUnpricedLeg, plantReasonlessUnpricedVariant } from "./factories/legacy-usage.ts";
 // The memory-backfill room whose provider answers each summarize call, shared by the estimate suites.
 export { createMemoryBackfillRoom, MEMORY_BACKFILL_BLOCK_SIZE, memoryBackfillLines } from "./factories/memory-backfill-room.ts";
 export { seedMessage } from "./factories/message.ts";
@@ -153,3 +155,5 @@ export { claimShareOwner, readRelayStarts, relayExecutable, relayProgram, SHARE_
 export { requireShowcaseBundle, requireShowcaseManifest } from "./showcase-bundle.ts";
 export { bootShowcase } from "./showcase-guest.ts";
 export { createTestLogger } from "./test-logger.ts";
+export type { UserBusEar } from "./user-bus-heard.ts";
+export { hearUserBus } from "./user-bus-heard.ts";

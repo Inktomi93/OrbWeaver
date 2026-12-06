@@ -86,6 +86,7 @@ export function canonRowOf(
       tokensOut: null,
       tokenProvenance: "unrecorded",
       costUsd: null,
+      costProvenance: "unrecorded",
       cacheReadTokens: null,
       cacheWriteTokens: null,
       contextWindow: null,
@@ -108,6 +109,7 @@ export function canonRowOf(
     tokensOut: variant.tokensOut,
     tokenProvenance: variant.tokenProvenance,
     costUsd: variant.costUsd,
+    costProvenance: variant.costProvenance,
     cacheReadTokens: variant.cacheReadTokens,
     cacheWriteTokens: variant.cacheWriteTokens,
     contextWindow: variant.contextWindow,
@@ -301,6 +303,8 @@ interface TurnEconomicsInput {
   readonly cacheReadTokens?: number | null | undefined;
   readonly cacheWriteTokens?: number | null | undefined;
   readonly costUsd?: number | null | undefined;
+  /** `estimated` when a route's price produced `costUsd` because the provider reported none. */
+  readonly costProvenance?: TokenProvenance | null | undefined;
   readonly genTimeMs?: number | null | undefined;
   /** The generation's context window → `owner_stats.maxContextTokens` (a MAX extremum, owner grain only). */
   readonly contextWindow?: number | null | undefined;
@@ -372,7 +376,6 @@ function modelSliceFor(model: string | null, e: TurnEconomicsInput): Partial<Sta
   }
   const reasoningMs = reasoningMsOf(e.metadata ?? null);
   const tokenProvenance = tokenProvenanceOf(e);
-  const notionalSamples = legacyNotionalCostSamples(e.costUsd, e.metadata);
   return {
     modelGenerations: 1,
     // A gen-time sample is counted only when a gen time is present, symmetric with the delete mirror.
@@ -382,12 +385,20 @@ function modelSliceFor(model: string | null, e: TurnEconomicsInput): Partial<Sta
     ...(has(e.tokensIn) ? { modelTokensIn: e.tokensIn } : {}),
     ...(has(e.tokensOut) ? { modelTokensOut: e.tokensOut } : {}),
     ...tokenSampleSlice({ prefix: "model", provenance: tokenProvenance, tokensIn: e.tokensIn, tokensOut: e.tokensOut }),
-    ...(has(e.costUsd) ? { modelCostUsd: e.costUsd } : {}),
-    ...(has(e.costUsd) ? { modelCostSamples: 1 } : {}),
-    ...(notionalSamples > 0 ? { modelNotionalCostSamples: notionalSamples } : {}),
+    ...modelCostSlice(e),
     ...(has(e.genTimeMs) ? { modelGenTimeMs: e.genTimeMs } : {}),
     ...(has(e.cacheReadTokens) ? { modelCacheReadTokens: e.cacheReadTokens } : {}),
     ...(has(e.cacheWriteTokens) ? { modelCacheWriteTokens: e.cacheWriteTokens } : {}),
+  };
+}
+
+/** The model grain's cost columns: the total and its sample, the estimated share, and legacy notional samples. */
+function modelCostSlice(e: TurnEconomicsInput): Partial<StatsDelta> {
+  const notionalSamples = legacyNotionalCostSamples(e.costUsd, e.metadata);
+  return {
+    ...(has(e.costUsd) ? { modelCostUsd: e.costUsd, modelCostSamples: 1 } : {}),
+    ...(has(e.costUsd) && e.costProvenance === "estimated" ? { modelEstimatedCostUsd: e.costUsd } : {}),
+    ...(notionalSamples > 0 ? { modelNotionalCostSamples: notionalSamples } : {}),
   };
 }
 
@@ -437,6 +448,7 @@ function legacyAssistantTurnDelta(params: {
     ...tokenSampleSlice({ prefix: "", provenance: tokenProvenance, tokensIn: e.tokensIn, tokensOut: e.tokensOut }),
     ...tokenSampleSlice({ prefix: "daily", provenance: tokenProvenance, tokensIn: e.tokensIn, tokensOut: e.tokensOut }),
     ...(has(e.costUsd) ? { costSamples: 1 } : {}),
+    ...(has(e.costUsd) && e.costProvenance === "estimated" ? { estimatedCostUsd: e.costUsd } : {}),
     ...(notionalSamples > 0 ? { notionalCostSamples: notionalSamples } : {}),
     lastAt: params.now,
     now: params.now,
@@ -484,6 +496,7 @@ interface CanonRowInput {
   readonly tokensOut: number | null;
   readonly tokenProvenance: TokenProvenance;
   readonly costUsd: number | null;
+  readonly costProvenance: TokenProvenance;
   readonly cacheReadTokens: number | null;
   readonly cacheWriteTokens: number | null;
   readonly contextWindow: number | null;
@@ -584,6 +597,7 @@ function canonContributionBody(params: {
   const tokensIn = (row.tokensIn ?? 0) * sign;
   const tokensOut = (row.tokensOut ?? 0) * sign;
   const costUsd = (row.costUsd ?? 0) * sign;
+  const estimatedCostUsd = row.costProvenance === "estimated" ? costUsd : 0;
   const cacheR = (row.cacheReadTokens ?? 0) * sign;
   const cacheW = (row.cacheWriteTokens ?? 0) * sign;
   const settled = row.variantCount > 1 && row.selectedIdx !== null;
@@ -612,6 +626,7 @@ function canonContributionBody(params: {
     costUsd,
     costSamples: row.costUsd !== null ? sign : 0,
     ...(notionalSamples !== 0 ? { notionalCostSamples: notionalSamples } : {}),
+    ...(estimatedCostUsd !== 0 ? { estimatedCostUsd } : {}),
     cacheReadTokens: cacheR,
     cacheWriteTokens: cacheW,
     reasoningMs,
@@ -631,6 +646,7 @@ function canonContributionBody(params: {
       costUsd,
       costSamples: row.costUsd !== null ? sign : 0,
       notionalCostSamples: notionalSamples,
+      estimatedCostUsd,
       tokenProvenance: row.tokenProvenance,
       cacheR,
       cacheW,
@@ -651,6 +667,7 @@ function canonModelSlice(
     readonly costUsd: number;
     readonly costSamples: number;
     readonly notionalCostSamples: number;
+    readonly estimatedCostUsd: number;
     readonly tokenProvenance: TokenProvenance;
     readonly cacheR: number;
     readonly cacheW: number;
@@ -671,6 +688,7 @@ function canonModelSlice(
     modelCostUsd: v.costUsd,
     modelCostSamples: v.costSamples,
     ...(v.notionalCostSamples !== 0 ? { modelNotionalCostSamples: v.notionalCostSamples } : {}),
+    ...(v.estimatedCostUsd !== 0 ? { modelEstimatedCostUsd: v.estimatedCostUsd } : {}),
     modelCacheReadTokens: v.cacheR,
     modelCacheWriteTokens: v.cacheW,
   };

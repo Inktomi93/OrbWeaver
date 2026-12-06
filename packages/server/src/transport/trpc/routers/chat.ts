@@ -408,7 +408,7 @@ const getShapeTraceSchema = z.strictObject({
 // stranger, and a host passing another room's variantId, both get the SAME leak-free NOT_FOUND).
 // FRESHNESS: IMMUTABLE — a committed variant's stamped prompt/params/draws never change (an edit mints a
 // new variant, a swipe appends one), so this read carries NO `BUS_FILTERS` row and no invalidation target;
-// the client caches it forever (the `connection.orGenerationCost` class).
+// the client caches it forever.
 const getVariantWireSchema = z.strictObject({
   chatId: typeIdSchema(ID_PREFIX.chat),
   variantId: typeIdSchema(ID_PREFIX.messageVariant),

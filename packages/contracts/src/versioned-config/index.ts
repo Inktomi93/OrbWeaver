@@ -109,17 +109,17 @@ export type VersionedParseOutcome<T> =
   | { readonly intact: false; readonly value: T; readonly failure: VersionedParseFailure; readonly issue?: VersionedParseIssue };
 
 /** What took a rejected leaf's place: the caller's current value, the schema default, or nothing (a list element). */
-export const VERSIONED_LEAF_FALLBACKS = ["kept", "default", "left-out"] as const;
+const VERSIONED_LEAF_FALLBACKS = ["kept", "default", "left-out"] as const;
 
 export type VersionedLeafFallback = (typeof VERSIONED_LEAF_FALLBACKS)[number];
 
 /** One rejected leaf of a file read leaf by leaf, and what took its place. */
-export interface VersionedDroppedLeaf extends VersionedParseIssue {
+interface VersionedDroppedLeaf extends VersionedParseIssue {
   readonly fallback: VersionedLeafFallback;
 }
 
 /** A file read leaf by leaf: the value, and each rejected leaf with what took its place. */
-export interface VersionedLeafParse<T> {
+interface VersionedLeafParse<T> {
   readonly value: T;
   readonly dropped: readonly VersionedDroppedLeaf[];
 }

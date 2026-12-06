@@ -18,7 +18,7 @@ import { CONNECTION_EDITOR_TIER_TITLES, CONNECTION_EXPLAIN_SOURCES, CONNECTION_E
 import type { ConnectionActionGroupsStory } from "./_connection-action-groups-stories.tsx";
 
 const STORY = "tests/client/features/credentials/components/_connection-action-groups-stories/ConnectionActionGroupsStory";
-const WINDOW_FACT = leafNameOf(["context", "window"]);
+const OUTPUT_FACT = leafNameOf(["output", "maxTokens"]);
 const SERVED = [
   "sessions.me",
   "settings.getUserSettings",
@@ -36,9 +36,9 @@ const LABEL = "Hosted explain row";
 const MODEL = "vendor/explain-task-model";
 const OPENING_TASK: Task = "chat";
 const PICKED_TASK: Task = "summarize";
-const WINDOW_ROW = factRowId(["generation", "context", "window"]);
+const OUTPUT_ROW = factRowId(["generation", "output", "maxTokens", "max"]);
 
-/** The router's list: one chat row that states its window, so the opening explanation names the list as its source. */
+/** The router's list: one chat row that states its reply cap, so the opening explanation names the list as its source. */
 function routerWire(): typeof fetch {
   const router = builtinProvider(providerIdSchema.parse("openrouter"));
   if (router?.baseUrl === undefined) {
@@ -52,6 +52,7 @@ function routerWire(): typeof fetch {
         id: MODEL,
         name: "Explain task witness",
         ["context_length"]: 128_000,
+        ["top_provider"]: { ["max_completion_tokens"]: 8192 },
         architecture: { ["input_modalities"]: ["text"], ["output_modalities"]: ["text"] },
         pricing: { prompt: "0.000001", completion: "0.000002" },
         ["supported_parameters"]: ["temperature"],
@@ -61,7 +62,7 @@ function routerWire(): typeof fetch {
   };
 }
 
-/** The server's own explanation, except that a task other than the opening one reads its window as declared. A real row
+/** The server's own explanation, except that a task other than the opening one reads its reply cap as declared. A real row
  *  explains every generation task from the same sources, so this is the one place a task's answer is made to differ: only
  *  then can a row that read the wrong task's answer be told from one that read the picked task's. */
 function explainedPerTask(explanation: CapabilityExplanation, task: Task): CapabilityExplanation {
@@ -73,7 +74,7 @@ function explainedPerTask(explanation: CapabilityExplanation, task: Task): Capab
     return explanation;
   }
   const leaves = facts.leaves.map((leaf) => {
-    if (leafNameOf(leaf.keys) !== WINDOW_FACT) {
+    if (leafNameOf(leaf.keys) !== OUTPUT_FACT) {
       return leaf;
     }
     const decided = leaf.attempts.at(-1);
@@ -110,20 +111,20 @@ test("switching the explain task moves the Advanced rows with the block, and the
   await openAdvanced(page);
 
   const block = page.locator('[data-slot="connection-explain"]');
-  const blockSource: Locator = block.locator('[data-fact="window"] [data-slot="connection-explain-source"]');
-  const windowRow = page.locator(`[data-fact="${WINDOW_ROW}"]`);
+  const blockSource: Locator = block.locator('[data-fact="maxOutput"] [data-slot="connection-explain-source"]');
+  const outputRow = page.locator(`[data-fact="${OUTPUT_ROW}"]`);
 
-  // The opening task: the list states the window, and the row names the block's source.
+  // The opening task: the list states the reply cap, and the row names the block's source.
   await expect(blockSource).toHaveText(CONNECTION_EXPLAIN_SOURCES.advertised);
-  await expect(windowRow).toContainText(CONNECTION_EXPLAIN_SOURCES.advertised);
+  await expect(outputRow).toContainText(CONNECTION_EXPLAIN_SOURCES.advertised);
   expect(CONNECTION_EXPLAIN_SOURCES.advertised).not.toBe(CONNECTION_EXPLAIN_SOURCES.declared);
 
   // Pick the other task: the block and the row both move to what that task's explanation says.
   await block.getByRole("combobox", { name: CONNECTION_EXPLAIN_TASK_NAME }).click();
   await page.getByRole("option", { name: PROVIDER_TASK_LABELS[PICKED_TASK], exact: true }).click();
   await expect(blockSource).toHaveText(CONNECTION_EXPLAIN_SOURCES.declared);
-  await expect(windowRow).toContainText(CONNECTION_EXPLAIN_SOURCES.declared);
-  await expect(windowRow).not.toContainText(CONNECTION_EXPLAIN_SOURCES.advertised);
+  await expect(outputRow).toContainText(CONNECTION_EXPLAIN_SOURCES.declared);
+  await expect(outputRow).not.toContainText(CONNECTION_EXPLAIN_SOURCES.advertised);
 });
 
 test("the explain block shows a pending state from the pick until the picked task's explanation lands", async ({ mount, page }) => {
@@ -155,7 +156,7 @@ test("the explain block shows a pending state from the pick until the picked tas
   await openAdvanced(page);
 
   const block = page.locator('[data-slot="connection-explain"]');
-  const blockSource: Locator = block.locator('[data-fact="window"] [data-slot="connection-explain-source"]');
+  const blockSource: Locator = block.locator('[data-fact="maxOutput"] [data-slot="connection-explain-source"]');
   const pending = block.locator('[aria-busy="true"]');
   const trigger = block.getByRole("combobox", { name: CONNECTION_EXPLAIN_TASK_NAME });
   await expect(blockSource).toHaveText(CONNECTION_EXPLAIN_SOURCES.advertised);
@@ -198,7 +199,7 @@ test("switching back to a task already read neither shows a skeleton nor moves t
   await openAdvanced(page);
 
   const block = page.locator('[data-slot="connection-explain"]');
-  const blockSource: Locator = block.locator('[data-fact="window"] [data-slot="connection-explain-source"]');
+  const blockSource: Locator = block.locator('[data-fact="maxOutput"] [data-slot="connection-explain-source"]');
   const trigger = block.getByRole("combobox", { name: CONNECTION_EXPLAIN_TASK_NAME });
   await expect(blockSource).toHaveText(CONNECTION_EXPLAIN_SOURCES.advertised);
   await trigger.click();

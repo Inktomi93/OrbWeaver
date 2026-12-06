@@ -2,7 +2,7 @@
 // Serves chat / summarize / structured + the credential probe and the model list (`GET /v1/models`). No
 // agent path (the Claude Code loop needs the runtime — the subscription wire's), no embeddings, no images.
 
-import type { ModelCatalogEntry, ModelListing } from "@orb/contracts/inference";
+import type { ModelCatalogEntry, ModelListing, ProviderId, Wire } from "@orb/contracts/inference";
 import type { SummarizeResult } from "@orb/contracts/providers";
 import { z } from "zod";
 import type {
@@ -22,7 +22,7 @@ import { imageNormalizerFor } from "#src/plan/media.ts";
 import { fetchJson } from "../http/fetch-json.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
 import { MODELS_PATH } from "../http/wire-literals.ts";
-import { bareCatalogEntry, credentialHealthOfList, failedListing, listingOf } from "../wire/model-listing.ts";
+import { bareCatalogEntry, credentialHealthOfList, failedListing, listEnvelopeOf, listingOf } from "../wire/model-listing.ts";
 import { createWitnessLog } from "../wire/unmodelled-witness.ts";
 import { runAnthropicChatTurn } from "./chat.ts";
 import { anthropicBaseUrl } from "./model.ts";
@@ -32,6 +32,7 @@ const VERSION_HEADER = "anthropic-version";
 const API_VERSION = "2023-06-01";
 /** Side-generation items in flight when the row states no `features.concurrency.summarize`. */
 const DEFAULT_CONCURRENCY = 4;
+const ANTHROPIC_WIRE: Wire = "anthropic-messages";
 
 const modelsSchema = z.looseObject({ data: z.array(z.looseObject({ id: z.string(), display_name: z.string().optional() })) });
 
@@ -64,13 +65,13 @@ export async function fetchAnthropicModels(dial: ModelsDial, fetchImpl: typeof f
     wire: "anthropic-messages",
     signal: dial.signal,
   });
-  return modelsSchema.parse(result.json).data.map((row) => bareCatalogEntry({ id: row.id, name: row.display_name }));
+  return listEnvelopeOf(modelsSchema, result.json, dial.label).data.map((row) => bareCatalogEntry({ id: row.id, name: row.display_name }));
 }
 
 /** The model list for one dial, a saved row's or a draft's (`catalog/listing.ts`). */
-export async function listAnthropicModels(dial: ModelsDial, fetchImpl: typeof fetch): Promise<ModelListing> {
+export async function listAnthropicModels(dial: ModelsDial, fetchImpl: typeof fetch, provider: ProviderId): Promise<ModelListing> {
   try {
-    return listingOf(await fetchAnthropicModels(dial, fetchImpl));
+    return listingOf(await fetchAnthropicModels(dial, fetchImpl), { route: { provider, wire: ANTHROPIC_WIRE }, label: dial.label, warn: dial.warn });
   } catch (err) {
     // A catalog read failure is not a generation failure: the model pane reads `{ listed: false, reason }`,
     // and an explicit model still runs.
@@ -95,6 +96,7 @@ export function createAnthropicBackend(deps: AnthropicBackendDeps): ProviderBack
     addSpanEvent: deps.addSpanEvent,
     transport,
     loggedWitnesses: createWitnessLog(),
+    routePricing: deps.routePricing,
   };
   const runChatTurn = (req: ChatRequest): Promise<ChatResult> => {
     if (!isAnthropicChatRequest(req)) {
@@ -111,11 +113,11 @@ export function createAnthropicBackend(deps: AnthropicBackendDeps): ProviderBack
       now: deps.now,
     });
   return {
-    wire: "anthropic-messages",
+    wire: ANTHROPIC_WIRE,
     runChatTurn,
     summarize: sideGen,
     structured: sideGen,
     probe: (req) => credentialHealthOfList(req, () => fetchAnthropicModels(dialOf(req), deps.fetch), deps.now),
-    listModels: (req) => listAnthropicModels(dialOf(req), deps.fetch),
+    listModels: (req) => listAnthropicModels(dialOf(req), deps.fetch, req.connection.providerId),
   };
 }

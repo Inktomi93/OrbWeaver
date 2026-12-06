@@ -44,7 +44,6 @@ interface CorpusConnectionWire {
   readonly models: (key: string, response?: string, status?: number) => void;
   readonly hostedCatalog: () => void;
   readonly credits: (response?: string, status?: number) => void;
-  readonly cost: (generationId: string, response?: string) => void;
   readonly inspection: (response?: string, status?: number, reject?: boolean) => void;
   readonly token: (word: string, malformed?: boolean) => void;
   readonly turn: () => void;
@@ -163,13 +162,6 @@ export function createCorpusConnectionWire(spend: CorpusWireSpend): CorpusConnec
         key: CORPUS_CONNECTION_HOSTED_KEY,
         response: response ?? '{"data":{"total_credits":25,"total_usage":4}}',
         ...(status === undefined ? {} : { status }),
-      }),
-    cost: (generationId, response): void =>
-      enqueue({
-        url: `${hosted}/generation?id=${encodeURIComponent(generationId)}`,
-        method: "GET",
-        key: CORPUS_CONNECTION_HOSTED_KEY,
-        response: response ?? '{"data":{"total_cost":0.000011,"tokens_prompt":5,"tokens_completion":3}}',
       }),
     inspection: (response, status, reject): void => {
       enqueue({

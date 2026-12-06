@@ -23,7 +23,17 @@ export const ANALYTICS_EMBEDDING_CALLS_NAME = "Recent embedding calls";
 export const ANALYTICS_EMBEDDING_CALLS_READ_LABEL = "the embedding calls";
 export const ANALYTICS_REPLY_SPEED_HEADING = "Reply speed (all models)";
 export const ANALYTICS_TURNS_PER_DAY_NAME = "Assistant turns per day";
+export const ANALYTICS_INPUT_TOKENS_PER_DAY_NAME = "Input tokens per day";
+export const ANALYTICS_COST_PER_DAY_NAME = "Cost per day";
+/** The word every cost figure's label opens with, before what share of it was estimated. */
+export const ANALYTICS_COST_LABEL_LEAD = "Cost";
 export const ANALYTICS_TOKENS_PER_DAY_NAME = "Output tokens per day";
+
+/** The daily charts' text-equivalent columns: the day, then what each chart counts on it. */
+export const ANALYTICS_DAY_COLUMN = "Day";
+export const ANALYTICS_REPLIES_COLUMN = "Replies";
+export const ANALYTICS_TOKENS_COLUMN = "Tokens";
+export const ANALYTICS_COST_COLUMN = "Cost";
 
 /** A leaderboard sort segment, named for the order it picks. */
 export function analyticsSortName(sort: string): string {

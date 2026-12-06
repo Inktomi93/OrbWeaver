@@ -120,7 +120,7 @@ function nativeMessage(row: Json, toolNames: ReadonlyMap<string, string>, label:
 /** OpenAI messages to Ollama's: string content, base64 `images`, object tool arguments, replayed thinking as
  *  `thinking`, and tool results paired with calls by name and id. The capture records the submitted history.
  *  At Ollama 42e911bc, llamaServerChatMessage omits the separate thinking field, while the Qwen3.5 renderer can
- *  place it in the prompt. The connection does not report which path handled a request (docs/law/Tier-3b-Providers.md §8). */
+ *  place it in the prompt. The connection does not report which path handled a request (docs/law/inference-local-servers-detail.md). */
 function nativeMessages(messages: unknown, label: string): Json[] {
   const rows = Array.isArray(messages) ? messages.filter(isPlainObject) : [];
   const toolNames = new Map<string, string>();

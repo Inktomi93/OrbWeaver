@@ -21,7 +21,12 @@ import { BATCH_NUDGE_AFTER, TRIM_START_SHARE } from "#server/domain/buddy/contra
 import { compactionCopy, recordTokensOf, sendCopy, sendingTokens, spendOf, transcriptOf, visibleEntries } from "#server/domain/buddy/substrate/context.ts";
 import { BATCH_NUDGE_LINE, CONTINUE_LINE } from "#server/domain/buddy/substrate/prompt.ts";
 
-const usage = (tokensIn: number | null, tokensOut: number | null, costUsd: number | null = null): BuddyStepUsage => ({ tokensIn, tokensOut, costUsd });
+const usage = (tokensIn: number | null, tokensOut: number | null, costUsd: number | null = null): BuddyStepUsage => ({
+  tokensIn,
+  tokensOut,
+  costUsd,
+  costProvenance: costUsd === null ? "unrecorded" : "measured",
+});
 const thinking = (...texts: readonly string[]): readonly ChatReasoningPart[] => texts.map((text) => ({ type: "reasoning", text }));
 
 let nextCall = 0;

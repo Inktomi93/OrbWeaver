@@ -12,9 +12,10 @@ import { SDK_WIRE_HOLD_MARK } from "./sdk-wire-hold.ts";
 export const MODEL = "sdk-wire-model";
 export const SDK_TOKEN = "controlled-wire-oauth-token";
 
-export async function rootFor(mode: string): Promise<Awaited<ReturnType<typeof createServerHarness>>> {
+/** A root whose SDK child answers as `mode` says; `logLevel` widens what the root logs for a case that reads a warn line. */
+export async function rootFor(mode: string, logLevel: "error" | "warn" = "error"): Promise<Awaited<ReturnType<typeof createServerHarness>>> {
   const execute = createSdkProcessSpawner(new URL("./sdk-wire-child.ts", import.meta.url), [mode, MODEL, SDK_TOKEN]);
-  return await createServerHarness({ logLevel: "error", secretBoxKey: SECRET_BOX_TEST_KEY, sdkSpawn: execute });
+  return await createServerHarness({ logLevel, secretBoxKey: SECRET_BOX_TEST_KEY, sdkSpawn: execute });
 }
 
 /** A root whose wire child answers in full until the case arms the hold; every spawn after `arm` holds one probe, and

@@ -10,7 +10,7 @@ import type { ChatEvent, ChatHistoryMessage, ChatRequest, ChatTool, ProviderExec
 import { ProviderError } from "@orb/inference";
 import type { ChatId } from "@orb/kit/ids";
 import { projectJsonSchema } from "@orb/kit/json-schema";
-import type { ControlledTimers } from "@orb/testkit/iso";
+import type { ControlledTimers, createFrozenClock } from "@orb/testkit/iso";
 import { createSeededIds, DEFAULT_EMBED_MODEL, forged } from "@orb/testkit/iso";
 import { test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -112,6 +112,10 @@ export interface ChatScript {
   readonly costUsd?: number | undefined;
   /** Prompt tokens served from the cache, a part of `tokensIn`. */
   readonly cacheRead?: number | undefined;
+  /** GenerateContent's per-modality prompt counts (`promptTokensDetails`), in the wire's own upper-case words. */
+  readonly promptModalities?: readonly { readonly modality: string; readonly tokenCount: number }[] | undefined;
+  /** GenerateContent's per-modality cache-read counts (`cacheTokensDetails`), a part of `promptModalities`. */
+  readonly cacheModalities?: readonly { readonly modality: string; readonly tokenCount: number }[] | undefined;
   /** The agent-sdk runtime's own report of its window and output cap, which a case sets apart from the capability's. */
   readonly runtime?: { readonly contextWindow: number; readonly maxOutputTokens: number } | undefined;
 }
@@ -166,6 +170,8 @@ function googleScript(script: ChatScript): SseEvent[] {
           candidatesTokenCount: script.tokensOut,
           totalTokenCount: script.tokensIn + script.tokensOut,
           cachedContentTokenCount: script.cacheRead ?? 0,
+          ...(script.promptModalities === undefined ? {} : { promptTokensDetails: script.promptModalities }),
+          ...(script.cacheModalities === undefined ? {} : { cacheTokensDetails: script.cacheModalities }),
         },
       },
     });
@@ -327,6 +333,8 @@ export interface ChatArmOptions {
   readonly refusals?: readonly (() => Response)[] | undefined;
   /** Hosted wires only: the root's timers, so a case can observe and fire the retry's wait. */
   readonly timers?: ControlledTimers | undefined;
+  /** Hosted wires only: the root's clock, so a case can run its turn on a stated date. */
+  readonly clock?: ReturnType<typeof createFrozenClock> | undefined;
   /** The connection's idle window, so a case can tell it apart from the retry's wait. */
   readonly requestTimeoutMs?: number | undefined;
   /** The built-in row the turn runs on; absent ⇒ the wire's first row. */
@@ -435,6 +443,7 @@ export async function driveChat(cell: Wire | ChatRoute, options: ChatArmOptions)
             scriptedResponses(options.signal?.aborted === true ? [] : [...(options.refusals ?? []), () => eventResponse(hostedScript(route, options.script))]),
           ).execute,
           ...(options.timers === undefined ? {} : { timers: options.timers }),
+          ...(options.clock === undefined ? {} : { clock: options.clock }),
         },
   );
   const chatId = await seedRecallRoom(await root.internalCallerFor(root.ownerId));

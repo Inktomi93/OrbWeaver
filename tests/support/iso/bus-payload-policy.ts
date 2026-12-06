@@ -32,13 +32,19 @@ type LicensedField<V, Root extends string, Path extends string, Event, Kind> = u
             ? true
             : false
           : false
-        : Path extends "view.tokenProvenance"
-          ? [V] extends [TokenProvenance]
-            ? [TokenProvenance] extends [V]
+        : Path extends `view.modalitySplit.${"input" | "output"}[].tokens`
+          ? [V] extends [number]
+            ? [number] extends [V]
               ? true
               : false
             : false
-          : false
+          : Path extends "view.tokenProvenance"
+            ? [V] extends [TokenProvenance]
+              ? [TokenProvenance] extends [V]
+                ? true
+                : false
+              : false
+            : false
       : false
     : Root extends "user"
       ? [Event] extends ["credentialsChanged"]

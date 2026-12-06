@@ -19,6 +19,12 @@ export async function chargeSpend(
     return;
   }
   const stmts: BatchStmt[] = [];
-  ctx.recordLedgerSpend(stmts, ctx.db, { kind: BUDDY_SPEND_KIND, ownerId: ownerUserId, costUsd: usage.costUsd, now: ctx.now() });
+  ctx.recordLedgerSpend(stmts, ctx.db, {
+    kind: BUDDY_SPEND_KIND,
+    ownerId: ownerUserId,
+    costUsd: usage.costUsd,
+    estimated: usage.costProvenance === "estimated",
+    now: ctx.now(),
+  });
   await ctx.db.batch(batchMany(stmts));
 }

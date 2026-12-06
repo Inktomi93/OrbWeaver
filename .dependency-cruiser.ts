@@ -207,6 +207,10 @@ const SUBPATH_LEAF_IMPORTERS = [
   // The two name leaves a node-side spec reads without the component graph; each takes the knob's name and the provider labels from their own leaves.
   "packages/client/src/features/credentials/lib/credentials-names.ts",
   "packages/client/src/features/preset/lib/preset-names.ts",
+  // Three more name leaves a node-side spec reads; each takes the estimate mark from its own leaf.
+  "packages/client/src/forms/editor/bound-fields/macro-field-names.ts",
+  "packages/client/src/features/discovery/lib/route-cost.ts",
+  "packages/client/src/features/stats/lib/analytics-copy.ts",
   "packages/ui/src/primitives/icons/orb-web.ts",
   // The lib barrel deliberately omits the display pipeline that runs scripts on the calling thread; only the
   // Worker-backed display hook reads it.
@@ -760,6 +764,8 @@ const TEST_CONSTANT_HOMES = {
   "packages/client/src/components/wire-view-names.ts": "WIRE_TOOLS_HEADING: the heading the shared wire view prints over the tools a request offered",
   "packages/client/src/features/chat/lib/transcript-copy.ts":
     "CHAT_PRINT_COVERAGE and the history pager's status line: the transcript copy a print or pager case reads",
+  "packages/client/src/features/chat/lib/message-readout-names.ts":
+    "ESTIMATED_COST_WORD and its siblings: the word and modality split the metadata row prints beside a reply's cost and tokens",
   "packages/client/src/features/chat/lib/chat-surface-names.ts":
     "CHAT_CLEAR_SEARCH_NAME and its siblings: the chat list, composer, gallery, injection and members names",
   "packages/client/src/features/chat/lib/chat-attach-names.ts":
@@ -894,8 +900,10 @@ const TEST_CONSTANT_HOMES = {
   "packages/client/src/features/tag/lib/tag-list-name.ts": "TAG_LIST_NAME and TAG_FILTER_NAME: the Labels finder's list and filter names",
   "packages/client/src/features/stats/lib/analytics-names.ts":
     "ANALYTICS_LEADERBOARD_NAME and its siblings: the Insights leaderboard list, models tab and figure names",
-  "packages/client/src/features/stats/lib/analytics-copy.ts":
-    "APPROX_DATES_MARK and APPROX_DATES_NOTE: the mark and note Insights prints for approximate message dates",
+  "packages/client/src/features/stats/lib/analytics-copy.ts": "APPROX_DATES_NOTE and its siblings: the note Insights prints for approximate message dates",
+  "packages/client/src/features/discovery/lib/route-cost.ts":
+    "ROUTE_COST_LEAD, ROUTE_COST_REPORTED, ROUTE_COST_ESTIMATED and routeMoney: the words and figure a model route's cost line prints",
+  "packages/client/src/lib/estimate-mark.ts": "ESTIMATE_MARK: the mark every estimated figure wears",
   "packages/client/src/lib/app-ready-attribute.ts": "APP_READY_ATTR: the readiness attribute the boot veil exits on",
   "packages/client/src/lib/flank-names.ts":
     "SIDECAR_PANELS_LABEL and SIDECAR_PANELS_NOUN: the names the sidecar column, its edge control and its sheet print, which the room journey locates them by",
@@ -922,6 +930,8 @@ const TEST_CONSTANT_HOMES = {
     "EMBED_CLAMPED_EVENT, PROVIDER_CACHE_EVENT, PROVIDER_CAPABILITY_EVENT, PROVIDER_SAMPLING_EVENT and PROVIDER_UNMODELLED_EVENT: the log events the backends emit, which the suites read back from the log ring by event name",
   "packages/inference/src/backends/http/sanitize.ts":
     "NO_PROVIDER_SECRETS and resolvedScrubSet: the empty credential scrub set and the one the HTTP boundary hands the capture, which the echo suite builds to prove an echoed key is redacted",
+  "packages/inference/src/backends/openai-compat/tokenize-copy.ts":
+    "TOKENIZER_GATE_REASONS, PROXY_READINESS, ProxyReadiness and proxySilentLine: the words an editor read shows for a word a proxy kept from its model's server, and the log line for a proxy that did not answer, which the proxy tokenize suite asserts per answer",
   "packages/inference/src/backends/openai-compat/think-tags.ts":
     "thinkTagMiddleware: the middleware gate its stream-split unit suite drives over a synthetic part stream, which no inference door forwards",
   "packages/inference/src/backends/v4/fetch.ts":
@@ -932,6 +942,8 @@ const TEST_CONSTANT_HOMES = {
     "drainStream: the V4 fold its unit suite drives over a synthetic part stream, which no inference door forwards",
   "packages/inference/src/backends/wire/cache-control.ts":
     "ANTHROPIC_PROVIDER_NAME: the provider name an OpenRouter Claude request is pinned to, which no inference door forwards",
+  "packages/inference/src/backends/wire/list-copy.ts":
+    "unlistedModelsLine: the warn line a model list writes for the models a curated row leaves off, which the Google list suite reads back",
   "packages/inference/src/backends/wire/unmodelled-witness.ts":
     "MAX_WITNESSES_PER_TURN, MAX_WITNESS_NAME_LENGTH, MAX_LOGGED_WITNESSES, witnessBook and createWitnessLog: the limits a vendor-named key is cut at and the bounded sets its unit suite fills past them, which no inference door forwards",
   "packages/inference/src/backends/wire/chat-request-witness.ts":
@@ -1461,6 +1473,11 @@ const PACKAGE_TEST_REACHES = {
   },
   "tests/client/features/stats/lib/analytics-view-model.dom.test.ts": {
     "packages/client/src/features/stats/lib/analytics-view-model.ts": "momentumBarItems: the feature-private bar labelling the Insights overview reads",
+  },
+  "tests/client/features/stats/lib/daily-chart-calendar.dom.test.ts": {
+    "packages/client/src/features/stats/lib/local-calendar-folds.ts": "localTimeline: the feature-private calendar fold the Time tab's daily charts draw over",
+    "packages/client/src/features/stats/lib/analytics-view-model.ts":
+      "dailyTurnBuckets, dailyTokenBuckets and dailyCostBuckets: the feature-private daily chart buckets the Time tab draws",
   },
   "tests/client/features/chat/lib/move-neighbours.test.ts": {
     "packages/client/src/features/chat/lib/move-neighbours.ts": "moveNeighboursAt and moveReasons: the pure edge and generating gates the move arrows read",

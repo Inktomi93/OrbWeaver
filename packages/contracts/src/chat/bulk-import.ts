@@ -17,7 +17,7 @@ import type { MessageKind } from "@orb/kit/message-author";
 import type { MessageRole } from "@orb/kit/message-role";
 import { z } from "zod";
 import type { GenerationUsage } from "../inference/usage.ts";
-import { generationUsageLegSchema } from "../inference/usage.ts";
+import { storedGenerationUsageLegSchema } from "../inference/usage.ts";
 import type { UserMacroValues } from "../preset/index.ts";
 import type { CHAT_INJECTION_POSITIONS } from "./assemble.ts";
 import type { VariantMetadata } from "./messages.ts";
@@ -32,7 +32,7 @@ const pendingGenerationObservationInputSchema = z
     ordinal: z.int().nonnegative(),
     sourceMessageIndex: z.int().nonnegative().nullable(),
     sourceVariantIdx: z.int().nonnegative().nullable(),
-    leg: generationUsageLegSchema,
+    leg: storedGenerationUsageLegSchema,
   })
   .strip()
   .superRefine((row, ctx) => {

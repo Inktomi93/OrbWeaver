@@ -122,7 +122,7 @@ export {
   utilityReadsImages,
 } from "./connection-roles.ts";
 export { CONSOLE_STYLES } from "./console-styles.ts";
-export { MAX_CONTEXT_NAME, TOKEN_COUNT_WORDS } from "./context-names.ts";
+export { MAX_CONTEXT_NAME, REPORTED_CONTEXT_FILL_LABEL, TOKEN_COUNT_WORDS } from "./context-names.ts";
 export {
   CONTEXT_SHEET_BACK_NAME,
   contentRegionName,
@@ -205,13 +205,22 @@ export {
   SEARCH_PAUSED_COPY,
   VECTOR_ROLES,
 } from "./embedder-rebuild.ts";
-export type { QuirkLeaf } from "./endpoint-feature-leaves.ts";
-export { ENDPOINT_FEATURE_LEAVES_BY_FIELD, PRICE_TIER_THRESHOLD_KEYS } from "./endpoint-feature-leaves.ts";
+export type { FeatureKeys, QuirkLeaf } from "./endpoint-feature-leaves.ts";
+export {
+  ANTISLOP_NAME,
+  ENDPOINT_FEATURE_LEAVES_BY_FIELD,
+  FACT_GROUP_LABELS,
+  OWN_SERVER_OPTIONS_LABEL,
+  PRICE_TIER_THRESHOLD_KEYS,
+  quirkGroupOf,
+  SAMPLER_ENVELOPE_NAME,
+} from "./endpoint-feature-leaves.ts";
 export { AppErrorBoundary } from "./error-boundary.tsx";
+export { ESTIMATE_MARK, estimateLabel, markEstimate } from "./estimate-mark.ts";
 export { numberEdit } from "./fact-bounds.ts";
 export { grouped, tokens } from "./fact-format.ts";
-export type { BooleanLabels, DeclaredKeys, FactChoice, FactLeaf, FactRow, FactSibling } from "./fact-types.ts";
-export { factRowId } from "./fact-types.ts";
+export type { BooleanLabels, DeclaredKeys, FactChoice, FactGroup, FactLeaf, FactRow, FactSibling } from "./fact-types.ts";
+export { FACT_GROUPS, factGroupId, factRowId } from "./fact-types.ts";
 export { filteredCensus } from "./filtered-census.ts";
 export { fireOutcomeView } from "./fire-outcome-copy.ts";
 export { MESSAGE_TOOLS_LABEL, SIDECAR_PANELS_LABEL, SIDECAR_PANELS_NOUN } from "./flank-names.ts";
@@ -295,6 +304,7 @@ export {
 } from "./macro-diagnostic-names.ts";
 export type { DisplayRowCall, MessageRenderContext } from "./message-render.ts";
 export { MESSAGE_ROLE_ITEMS, MESSAGE_ROLE_LABELS } from "./message-role-labels.ts";
+export { catalogRefreshSentence, missingKindsNotice } from "./model-list-copy.ts";
 export type { NonEmptyLabel } from "./non-empty-label.ts";
 export type { Notify, NotifyAction, NotifyNotice } from "./notify.ts";
 export { bindNotify, leaseNotify, notify } from "./notify.ts";

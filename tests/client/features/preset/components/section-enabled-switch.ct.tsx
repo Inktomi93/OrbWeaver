@@ -2,7 +2,7 @@
 // @subject packages/client/src/features/preset/components/prompt-assembly/section-drill-in.tsx
 // A section's enable switch keeps one stable name for the section, on its rack row and in its drill-in; `aria-checked` alone carries the state.
 
-import { presetDetailSchema } from "@orb/contracts/preset";
+import { presetSummarySchema } from "@orb/contracts/preset";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
@@ -32,7 +32,7 @@ test("two sections are found by their stable names on the rack and in the drill-
     throw new Error("The committed corpus omitted the preset library");
   }
   await using root = await createCorpusHarness();
-  const presetId = presetDetailSchema.shape.id.parse(library.reads.presetDetail.output.id);
+  const presetId = presetSummarySchema.shape.id.parse(library.reads.presetDetail.output.id);
   const caller = await root.internalCallerFor(root.ownerId);
   const sections = (await caller.preset.get({ id: presetId })).config.sections.filter((section) => !isPivotSection(section));
   const [kept, flipped] = sections.filter((section) => section.enabled);

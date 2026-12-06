@@ -3,7 +3,7 @@
 
 import type { GoogleLanguageModelOptions } from "@ai-sdk/google";
 import type { JSONObject, JSONValue, LanguageModelV4GenerateResult } from "@ai-sdk/provider";
-import type { GenerationUsage } from "@orb/contracts/inference";
+import type { ImageGenerationUsage } from "@orb/contracts/inference";
 import type { GoogleBackendDeps, ImageGenerateRequest, ImageGenerateResult } from "#contract";
 import { mediaPart, ProviderError } from "#contract";
 import { isJsonObject } from "#src/contract/wire.ts";
@@ -19,7 +19,7 @@ import { googleExtras } from "./options.ts";
 import { googleBlocked } from "./refusal.ts";
 import { googleServedModelOf, googleTokenDetailsOf, googleTokenUsageOf } from "./usage.ts";
 
-function imageUsageOf(result: LanguageModelV4GenerateResult): GenerationUsage {
+function imageUsageOf(result: LanguageModelV4GenerateResult): ImageGenerationUsage {
   const measured = measuredCostOf(result.providerMetadata, result.usage.raw);
   // The served model version is not on the result's `response.modelId` (the SDK fills it off the parsed
   // response and falls back to "", `@ai-sdk/google@4.0.102`'s image `doGenerate`); the raw body's own

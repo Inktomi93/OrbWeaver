@@ -79,8 +79,10 @@ export interface ModelRoutingRow {
   readonly tokensOutProvenance: TokenProvenance;
   readonly avgGenTimeMs: number | null;
   readonly genTimeSamples: number;
-  /** `null` = no generation in this route reported a dollar cost. */
+  /** `null` = no generation in this route recorded a dollar cost. */
   readonly costUsd: number | null;
+  /** The part of `costUsd` a route's price estimated; `null` exactly when `costUsd` is. */
+  readonly estimatedCostUsd: number | null;
 }
 
 export const themeRowSchema = z.strictObject({
@@ -140,4 +142,5 @@ export const modelRoutingRowSchema = z.strictObject({
   avgGenTimeMs: z.number().nullable(),
   genTimeSamples: z.number(),
   costUsd: z.number().nullable(),
+  estimatedCostUsd: z.number().nullable(),
 }) satisfies z.ZodType<ModelRoutingRow>;

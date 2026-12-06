@@ -64,5 +64,6 @@ export async function selectMemoryCallUsages(db: BuddyDb, ownerUserId: UserId, b
     .select({ tokens: buddyMemoryCalls.tokens, costUsd: buddyMemoryCalls.costUsd })
     .from(buddyMemoryCalls)
     .where(and(eq(buddyMemoryCalls.ownerUserId, ownerUserId), eq(buddyMemoryCalls.branchId, branchId)));
-  return rows.map((row) => ({ tokensIn: row.tokens, tokensOut: 0, costUsd: row.costUsd }));
+  // The table keeps no cost provenance: a limit sums the cost alone, and the call's ledger row carries its share.
+  return rows.map((row) => ({ tokensIn: row.tokens, tokensOut: 0, costUsd: row.costUsd, costProvenance: "unrecorded" }));
 }

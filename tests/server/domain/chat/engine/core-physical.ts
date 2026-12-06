@@ -1,5 +1,6 @@
 // Finite raw HTTP replies feed the production graph; no fixture builds engine contexts or outcomes.
 import type { GroupConfigInput } from "@orb/contracts/chat";
+import { declaredCapabilitySchema } from "@orb/contracts/inference";
 import type { JsonValue } from "@orb/kit/json";
 import { createSeededIds, finiteReplies } from "@orb/testkit/iso";
 import type { ChatRoot, ChatRootOptions } from "@orb/testkit/node/composed";
@@ -141,4 +142,27 @@ export function coreHeldReply(): {
       }
     },
   };
+}
+
+/** The price {@link priceCoreChat} declares. */
+export const CORE_RATES = { inputPerMTok: 1, outputPerMTok: 2 } as const;
+
+/** Declare {@link CORE_RATES} on the room's chat connection, the price a call with no reported cost is charged at. */
+export async function priceCoreChat(h: ChatRoot): Promise<void> {
+  const bindings = await h.root.services.connection.listBindings({ signal: new AbortController().signal, principal: h.owner });
+  const connectionId = bindings.find(({ task }) => task === "chat")?.binding?.connectionId;
+  if (connectionId === undefined || connectionId === null) {
+    throw new Error("the core room has no chat connection");
+  }
+  const connection = await h.root.services.connection.get({ principal: h.owner, connectionId });
+  await h.root.services.connection.update({
+    principal: h.owner,
+    connectionId,
+    patch: { declared: declaredCapabilitySchema.parse({ ...connection.declared, features: { ...connection.declared?.features, pricing: CORE_RATES } }) },
+  });
+}
+
+/** The dollars `tokensIn` and `tokensOut` cost at {@link CORE_RATES}. */
+export function coreUsdAt(tokensIn: number, tokensOut: number): number {
+  return (tokensIn * CORE_RATES.inputPerMTok + tokensOut * CORE_RATES.outputPerMTok) / 1_000_000;
 }

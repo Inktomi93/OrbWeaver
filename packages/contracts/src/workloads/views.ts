@@ -279,7 +279,7 @@ const workloadPoisonRowSchema = workloadRowBaseSchema.extend({
   result: z.unknown(),
   poison: z.literal(true),
 }) satisfies z.ZodType<WorkloadPoisonRow>;
-export const workloadRowAnyKindSchema = z.union([workloadRunnableRowSchema, workloadPoisonRowSchema]) satisfies z.ZodType<WorkloadRowAnyKind>;
+export const workloadRowAnyKindSchema: z.ZodType<WorkloadRowAnyKind> = z.union([workloadRunnableRowSchema, workloadPoisonRowSchema]);
 export const workloadRefSchema = z.strictObject({ id: typeIdSchema(ID_PREFIX.workload) });
 export type WorkloadRef = z.output<typeof workloadRefSchema>;
 export const workloadScheduleRefSchema = z.strictObject({ id: typeIdSchema(ID_PREFIX.workloadSchedule) });

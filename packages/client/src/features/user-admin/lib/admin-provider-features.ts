@@ -18,7 +18,7 @@ const FEATURE_UNSET = "unset";
 /** The control a leaf is edited with. `boolean` is a choice of unset, yes and no, because an unset quirk and a stated no
  *  differ; `switch` is a choice of unset and on, because its off is the absence. */
 type FeatureControl =
-  | { readonly kind: "enum"; readonly options: readonly string[] }
+  | Extract<QuirkLeaf["edit"], { readonly kind: "enum" }>
   | { readonly kind: "boolean" }
   | { readonly kind: "switch"; readonly on: unknown }
   | { readonly kind: "text" }
@@ -39,7 +39,7 @@ export type FeatureDrafts = Readonly<Record<string, string>>;
 function controlOf(edit: QuirkLeaf["edit"]): FeatureControl {
   switch (edit.kind) {
     case "enum":
-      return { kind: "enum", options: edit.options };
+      return { kind: "enum", options: edit.options, ...(edit.labelOf === undefined ? {} : { labelOf: edit.labelOf }) };
     case "switch":
       return { kind: "switch", on: edit.on };
     case "boolean":
@@ -58,7 +58,8 @@ export const FEATURE_LEAVES: readonly FeatureLeaf[] = Object.values(ENDPOINT_FEA
 
 /** The options a closed-choice leaf offers: unset first, then each value. A boolean offers yes and no in the schema's own spelling. */
 export function featureChoiceItems(control: Extract<FeatureControl, { readonly kind: "enum" | "boolean" | "switch" }>): readonly SelectOption[] {
-  return [{ value: FEATURE_UNSET, label: "Not set" }, ...choiceValues(control).map((value) => ({ value, label: value }))];
+  const labelOf = control.kind === "enum" ? control.labelOf : undefined;
+  return [{ value: FEATURE_UNSET, label: "Not set" }, ...choiceValues(control).map((value) => ({ value, label: labelOf?.(value) ?? value }))];
 }
 
 function choiceValues(control: Extract<FeatureControl, { readonly kind: "enum" | "boolean" | "switch" }>): readonly string[] {

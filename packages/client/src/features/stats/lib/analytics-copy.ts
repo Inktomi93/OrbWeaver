@@ -1,11 +1,25 @@
-// The Insights words a spec locates by, in one import-free module so a spec's node side can import them.
+// The Insights words a spec locates by, in one leaf that imports only the import-free estimate mark, so a spec's node side
+// can import them.
 
-/** Prefixes a day label whose activity includes messages with approximate dates; the same mark estimates wear. */
-export const APPROX_DATES_MARK = "~";
+import { ESTIMATE_MARK } from "#src/lib/estimate-mark.ts";
+
+/** Follows a day built from messages with approximate dates. It differs from the estimate mark, because a daily chart
+ *  carries both and one glyph must mean one thing there. */
+export const APPROX_DATE_MARK = "*";
+
+/** A day's name, marked when its activity includes messages with approximate dates. */
+export function approxDateLabel(date: string, approx: boolean): string {
+  return approx ? `${date}${APPROX_DATE_MARK}` : date;
+}
 
 /** Explains the mark and the aggregates that count approximate messages without a per-bucket mark. */
-export const APPROX_DATES_NOTE =
-  "~ marks days with approximate dates. Imported chats can date messages long after the chat began. The rhythm, weekday and hour figures count those messages too.";
+export const APPROX_DATES_NOTE = `${APPROX_DATE_MARK} marks days with approximate dates. Imported chats can date messages long after the chat began. The rhythm, weekday and hour figures count those messages too.`;
+
+/** The Daily cost chart's key: which days its estimate mark sits on. */
+export const ANALYTICS_COST_PER_DAY_NOTE = `${ESTIMATE_MARK} marks days whose cost includes spend estimated from configured prices.`;
+
+/** The Daily tokens charts' key: what a missing bar means. */
+export const ANALYTICS_TOKENS_PER_DAY_NOTE = "Aggregate only. A gap marks a day whose tokens went unrecorded.";
 
 /** The accounting boundary notice every pane keeps visible: its lead, its summary and its disclosure's name. */
 export const ACCOUNTING_IDENTITY_TEXT = "Partial accounting: not your provider bill";
@@ -15,12 +29,33 @@ export const ACCOUNTING_COVERAGE_NAME = "Accounting coverage";
 /** The disclosure's paragraphs, in the order they read. The scope paragraph is the library's or one character's. */
 export const ACCOUNTING_PRICES_TEXT =
   "Costs sum available compatible prices and omit missing prices. They may include provider-reported prices, configured-rate estimates or subscription-notional estimates, not invoice charges.";
-export const ACCOUNTING_OMITTED_TEXT = "Prompt extraction and captioning costs are omitted. Background-work accounting is incomplete.";
-export const ACCOUNTING_LIBRARY_TEXT =
-  "Figures use retained message generations, image-generation records, observed embedding batches and compaction spend. Image costs may lack counted samples.";
+
+/** The work whose cost the figures count, and the work they leave out, each a short list under its own name. */
+export const ACCOUNTING_COUNTED_NAME = "Counted";
+export const ACCOUNTING_COUNTED_ITEMS = [
+  "Message generations",
+  "Image generations",
+  "Embedding batches",
+  "Compaction",
+  "Prompt extraction",
+  "Picture captioning",
+  "Familiar spend",
+] as const;
+export const ACCOUNTING_NOT_COUNTED_NAME = "Not counted";
+export const ACCOUNTING_NOT_COUNTED_ITEMS = [
+  "Memory digests",
+  "Generated greetings",
+  "Theme naming",
+  "Refinery runs",
+  "Discovery analysis and distillation",
+  "Search-index image analysis",
+  "Plugin and automation model calls",
+] as const;
+
+export const ACCOUNTING_LIBRARY_TEXT = "Image costs may lack counted samples.";
 export const ACCOUNTING_CHARACTER_TEXT = "Character costs cover recorded message generations only; image generation and compaction are library-level activity.";
 export const ACCOUNTING_RETENTION_TEXT =
-  "Deleted images can lose their cost records on Recompute. Image-generation history is included in backup and restore; embedding and compaction spend history are not.";
+  "Backup and restore keep every counted cost except embedding history. Deleted images can lose their cost records on Recompute.";
 export const ACCOUNTING_AVERAGES_TEXT = "Generation averages do not cover every operation. Last active can include chat-setting changes, not just replies.";
 
 /** The scope paragraph, by whether the pane is one character's. */

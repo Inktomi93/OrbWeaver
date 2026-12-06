@@ -11,7 +11,7 @@
 // scrubbed reason, never an empty list.
 
 import type { ResolvedSecret } from "@orb/contracts/credentials";
-import type { ModelCatalogEntry, ModelListing, ProviderDef } from "@orb/contracts/inference";
+import type { CatalogRefreshOutcome, ModelCatalogEntry, ModelKind, ModelListing, ProviderDef } from "@orb/contracts/inference";
 import { providerDialect, providerWire, TOOLS_PARAMETER } from "@orb/contracts/inference";
 import { agentSdkCatalogEntry } from "../backends/agent-sdk/index.ts";
 import { listAnthropicModels } from "../backends/anthropic-messages/index.ts";
@@ -20,12 +20,13 @@ import { abortableWait } from "../backends/http/abort-wait.ts";
 import { judgesTheKey } from "../backends/http/error-classify.ts";
 import { authHeaders, fetchJson, keyCheckUrl, SERVER_READ_TIMEOUT_MS } from "../backends/http/fetch-json.ts";
 import { resolvedScrubSet } from "../backends/http/sanitize.ts";
+import type { ListingDoor } from "../backends/wire/model-listing.ts";
 import { bareCatalogEntry, failedListing, listingOf } from "../backends/wire/model-listing.ts";
 import { curatedIdsFor, curatedKind, curatedRows } from "../capability/sources/curated/loader.ts";
 import type { CatalogListingDeps } from "../contract/catalog.ts";
 import type { ProviderScrubSet } from "../contract/errors.ts";
 import { assertNever, ProviderError } from "../contract/errors.ts";
-import type { CatalogDraft, EndpointModel } from "../contract/runtime.ts";
+import type { CatalogDraft, EndpointModel, MirrorWarm } from "../contract/runtime.ts";
 import { fetchEndpointModels } from "./endpoint.ts";
 import { listGoogleModels } from "./google.ts";
 
@@ -47,8 +48,8 @@ export function builtinCatalog(provider: ProviderDef): ModelCatalogEntry[] {
   });
 }
 
-function builtinListing(provider: ProviderDef): ModelListing {
-  return listingOf(builtinCatalog(provider));
+function builtinListing(provider: ProviderDef, door: ListingDoor): ModelListing {
+  return listingOf(builtinCatalog(provider), door);
 }
 
 /** An endpoint list row as a catalog entry: the facts its reader stated, every other field unknown. Stated tool support
@@ -63,6 +64,16 @@ function endpointCatalogEntry(row: EndpointModel): ModelCatalogEntry {
     ...(row.tools === undefined ? {} : { supportedParameters: [TOOLS_PARAMETER] }),
     ...(row.maxCompletionTokens === undefined ? {} : { maxCompletionTokens: row.maxCompletionTokens }),
   };
+}
+
+/** A forced refresh's warm as the outcome an operator reads: every list, some of them with the kinds lost, or none. */
+export function refreshOutcomeOf(warm: MirrorWarm<readonly ModelCatalogEntry[], ModelKind>): CatalogRefreshOutcome {
+  if (warm.ok) {
+    return { state: "complete", models: warm.value.length };
+  }
+  return warm.partial === null
+    ? { state: "failed", reason: warm.reason }
+    : { state: "partial", models: warm.partial.length, missingKinds: [...warm.missing], reason: warm.reason };
 }
 
 /** A wire whose list authenticates only through a branded `ResolvedSecret` cannot take a raw draft key. */
@@ -111,6 +122,15 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
     }
   };
 
+  /** Where a draft's list is read: the provider's leading wire, which every route's list shares. */
+  const doorOf = (provider: ProviderDef): ListingDoor => ({
+    route: { provider: provider.id, wire: providerWire(provider) },
+    label: `${provider.id} models`,
+    warn: (message): void => {
+      deps.warn({ providerId: provider.id }, message);
+    },
+  });
+
   const credentialFor = (draft: CatalogDraft, provider: ProviderDef, credentialId: ResolvedSecret["credentialId"]): Promise<ResolvedSecret> =>
     deps.resolveCredential({ credentialId, ownerId: draft.principal.userId, providerId: provider.id });
 
@@ -124,24 +144,24 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
     const credential = await credentialFor(draft, provider, draft.secret.credentialId);
     // The daemon's listing is a shared warm no one caller ends, so this caller stops waiting on its own abort.
     const warmed = await abortableWait(deps.listAgentSdk({ ownerId: draft.principal.userId, credential, provider }), draft.signal, AGENT_SDK_LISTING_CANCELLED);
-    return warmed.ok ? listingOf(warmed.value.map(agentSdkCatalogEntry)) : { listed: false, reason: warmed.reason };
+    return warmed.ok ? listingOf(warmed.value.map(agentSdkCatalogEntry), doorOf(provider)) : { listed: false, reason: warmed.reason };
   };
 
   const anthropicListing = async (draft: CatalogDraft, provider: ProviderDef): Promise<ModelListing> => {
     if ("key" in draft.secret) {
       // A key typed into the add dialog, before anything is saved: a plain read, no row and no decrypt.
       const { key } = draft.secret;
-      return (providerWire(provider) === "google-generative-ai" ? listGoogleModels : listAnthropicModels)(
-        {
-          baseUrl: provider.baseUrl ?? draft.baseUrl,
-          secret: key,
-          secrets: resolvedScrubSet({ credential: { secret: key }, transport: null }),
-          label: `${provider.id} models`,
-          signal: draft.signal,
-          warn: (message) => deps.warn({ providerId: provider.id }, message),
-        },
-        deps.fetch,
-      );
+      const dial = {
+        baseUrl: provider.baseUrl ?? draft.baseUrl,
+        secret: key,
+        secrets: resolvedScrubSet({ credential: { secret: key }, transport: null }),
+        label: `${provider.id} models`,
+        signal: draft.signal,
+        warn: (message: string): void => deps.warn({ providerId: provider.id }, message),
+      };
+      return providerWire(provider) === "google-generative-ai"
+        ? await listGoogleModels(dial, deps.fetch, provider.id)
+        : await listAnthropicModels(dial, deps.fetch, provider.id);
     }
     const credential = await credentialFor(draft, provider, draft.secret.credentialId);
     return deps.listModels({
@@ -181,7 +201,7 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
           deps.warn({ providerId: provider.id }, message);
         },
       });
-      return await withKeyVerdict(listingOf(rows.map(endpointCatalogEntry)), {
+      return await withKeyVerdict(listingOf(rows.map(endpointCatalogEntry), doorOf(provider)), {
         provider,
         baseUrl,
         secret,
@@ -201,15 +221,15 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
       throw new ProviderError({ kind: "invalid", retryable: false, message: `provider "${draft.providerId}" is not registered` });
     }
     if (provider.catalog === "builtin") {
-      return builtinListing(provider);
+      return builtinListing(provider, doorOf(provider));
     }
     if (providerDialect(provider) === "openrouter") {
       const warmed = await deps.warmOpenRouter();
       if (warmed.ok) {
-        return listingOf(warmed.value);
+        return listingOf(warmed.value, doorOf(provider));
       }
-      // A catalog that lost only its embeddings or rerank list still lists the chat models it holds.
-      return warmed.partial === null ? { listed: false, reason: warmed.reason } : listingOf(warmed.partial);
+      // A catalog that lost only its embeddings or rerank list still lists the chat models it holds, and names the kinds it lacks.
+      return warmed.partial === null ? { listed: false, reason: warmed.reason } : listingOf(warmed.partial, doorOf(provider), warmed.missing);
     }
     // A draft has no `api` pin yet, so the leading route is the one its list reads: a row's routes differ in
     // protocol, never in what its model list is.
@@ -224,7 +244,7 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
         return await endpointListing(draft, provider);
       case "local-light":
         // The in-process tier serves only what it bundles, whatever the row's strategy says.
-        return builtinListing(provider);
+        return builtinListing(provider, doorOf(provider));
       default:
         return assertNever(wire, "catalog listing wire");
     }

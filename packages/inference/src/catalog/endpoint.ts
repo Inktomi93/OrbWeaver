@@ -16,6 +16,8 @@ import { sameModel } from "#identity";
 import { deadlineSignal } from "../backends/http/abort-flatten.ts";
 import { authHeaders, fetchJson, openAiPath, SERVER_READ_TIMEOUT_MS, serverRootOf } from "../backends/http/fetch-json.ts";
 import { MODELS_PATH } from "../backends/http/wire-literals.ts";
+import { decodeRows, reportSkipped } from "../backends/wire/list-rows.ts";
+import { listEnvelopeOf } from "../backends/wire/model-listing.ts";
 import type { EndpointFetchArgs } from "../contract/catalog.ts";
 import { EFFORT_OFF } from "../contract/compose.ts";
 import { assertNever, ProviderError } from "../contract/errors.ts";
@@ -23,17 +25,17 @@ import type { FetchJsonArgs, FetchJsonResult } from "../contract/http.ts";
 import type { EndpointModel } from "../contract/runtime.ts";
 import { listedIdSchema, serverDefaultValueSchema } from "../contract/runtime.ts";
 import { LLAMA_CPP_ROUTER_ROLE, llamaCppPropsSchema } from "./llama-cpp-props.ts";
-import type { UnknownModalities } from "./rows.ts";
-import { decodeRows, reportSkipped, reportUnknownModalities } from "./rows.ts";
+import type { LimitField, UnknownModalities } from "./rows.ts";
+import { refusedLimits, reportRefusedLimits, reportUnknownModalities, STATED_LIMIT, statedLimits } from "./rows.ts";
 
-// A window of zero or less is a list error, not a model that takes no input: the row is skipped with its reason.
-const LISTED_WINDOW = z.number().positive().nullable().optional();
-
+// A window that is not a positive whole number states nothing: the row still lists, with its window assumed and the
+// refused value named on the warn line.
+const LISTED_WINDOW_FIELDS: readonly LimitField[] = [["max_model_len"], ["context_length"], ["max_context_length"]];
 const rowSchema = z.looseObject({
   id: listedIdSchema,
-  max_model_len: LISTED_WINDOW,
-  context_length: LISTED_WINDOW,
-  max_context_length: LISTED_WINDOW,
+  max_model_len: STATED_LIMIT,
+  context_length: STATED_LIMIT,
+  max_context_length: STATED_LIMIT,
 });
 type RawRow = z.infer<typeof rowSchema>;
 
@@ -68,9 +70,10 @@ export async function fetchEndpointModels(args: EndpointFetchArgs): Promise<Endp
     headers: authHeaders(args.secret, args.headers),
     label: "endpoint models",
   });
-  const listedRows = listSchema.parse(listed).data;
+  const listedRows = listEnvelopeOf(listSchema, listed, "endpoint models").data;
   const { rows: raw, skipped } = decodeRows(listedRows, rowSchema);
   reportSkipped(args.warn, "endpoint models", listedRows.length, skipped);
+  reportRefusedLimits(args.warn, "endpoint models", refusedLimits(listedRows, LISTED_WINDOW_FIELDS));
   const rows = raw.map(
     (row): EndpointModel => ({
       id: row.id,
@@ -100,8 +103,6 @@ export async function fetchEndpointModels(args: EndpointFetchArgs): Promise<Endp
 // shape states nothing and never takes its neighbours with it, and no single row fails the list. The one exception is
 // the field that says whether a row is a chat model: a malformed one drops its row, so it never lists as chat.
 
-/** A stated limit: a positive safe integer, else nothing. */
-const STATED_LIMIT = z.int().positive().nullable().optional().catch(null);
 const STATED_FLAG = z.boolean().optional().catch(undefined);
 const STATED_PRICE = z.number().nonnegative().nullable().optional().catch(undefined);
 const STATED_TEXT = z.string().min(1).optional().catch(undefined);
@@ -113,17 +114,6 @@ const STATED_NAMES = z
   .catch(undefined);
 
 const PER_MILLION = 1_000_000;
-
-/** A window and output cap as a list states them. An output cap above the window cannot be run, so it states
- *  nothing and the cap stays assumed. */
-function statedLimits(
-  window: number | null | undefined,
-  output: number | null | undefined,
-): { readonly window: number | null; readonly output: number | undefined } {
-  const stated = window ?? null;
-  const cap = output ?? undefined;
-  return { window: stated, output: cap !== undefined && stated !== null && cap > stated ? undefined : cap };
-}
 
 // A listed price is the provider's data. Far above any hosted price (the dearest listed today is $120 per million
 // output tokens), a figure past this is a list error, and an estimate from it would print a nonsense cost.
@@ -192,15 +182,13 @@ function hostedInput(
   return modalitiesOf(flags);
 }
 
+/** A hosted list's rows the schema reads. A row it cannot read costs that row alone, and the skip is named on the warn
+ *  line, as every list reader names one. */
 async function hostedRows<T>(args: EndpointFetchArgs, read: { readonly path: string; readonly label: string }, schema: z.ZodType<T>): Promise<T[]> {
   const listed = await boundedRead(args, { url: openAiPath(args.baseUrl, read.path), headers: authHeaders(args.secret, args.headers), label: read.label });
-  const rows: T[] = [];
-  for (const raw of z.looseObject({ data: z.array(z.unknown()) }).parse(listed).data) {
-    const parsed = schema.safeParse(raw);
-    if (parsed.success) {
-      rows.push(parsed.data);
-    }
-  }
+  const raw = listEnvelopeOf(listSchema, listed, read.label).data;
+  const { rows, skipped } = decodeRows(raw, schema);
+  reportSkipped(args.warn, read.label, raw.length, skipped);
   return rows;
 }
 

@@ -2,12 +2,13 @@
 // includeBody, excludeBody) is the last word, and every computed key leaves a key they settled alone.
 // @subject packages/inference/src/backends/openai-compat/body.ts
 import { toolCallIdSchema } from "@orb/contracts/chat";
-import type { EndpointFeatures, ProviderId, ResolvedWarning } from "@orb/contracts/inference";
+import type { EndpointFeatures, OwnServerFeature, ProviderId, ResolvedWarning } from "@orb/contracts/inference";
 import {
   connectionExtrasSchema,
   DEFAULT_ATTACHMENT_QUALITY,
   declaredCapabilitySchema,
   isBeltOwnedBodyKey,
+  OWN_SERVER_FEATURES,
   providerIdSchema,
   WARNING_CODE,
 } from "@orb/contracts/inference";
@@ -1022,18 +1023,18 @@ test("a metered row never sends the own-server fields, whatever its connection d
   expect(warningCodes(control.events)).not.toContain(WARNING_CODE.ownServerFeaturesIgnored);
 });
 
-/** What each own-server notice on the turn names as ignored. */
-function ownServerNotices(events: readonly ChatEvent[]): string[] {
-  return events.flatMap((event) => (event.kind === "warning" && event.code === WARNING_CODE.ownServerFeaturesIgnored ? [event.message] : []));
+/** The features each own-server notice on the turn names as ignored. */
+function ownServerNotices(events: readonly ChatEvent[]): (readonly OwnServerFeature[])[] {
+  return events.flatMap((event) => (event.kind === "warning" && event.code === WARNING_CODE.ownServerFeaturesIgnored ? [event.features] : []));
 }
 
 test("a metered row's turn names only the own-server features its connection declared, and none when it declared none of them", async () => {
   const openai = providerIdSchema.parse("openai");
   const only = await send({ providerId: openai, capability: generationCapability(), declaredFeatures: { antislop: true } });
-  const [notice, ...more] = ownServerNotices(only.events);
-  expect(notice).toMatch(/^antislop ignored: /u);
-  expect(notice).not.toContain("samplerEnvelope");
-  expect(more).toEqual([]);
+  expect(ownServerNotices(only.events)).toEqual([["antislop"]]);
+  // Both declared: one notice names both, in the order the features are listed.
+  const both = await send({ providerId: openai, capability: generationCapability(), declaredFeatures: { antislop: true, ...ENVELOPE } });
+  expect(ownServerNotices(both.events)).toEqual([OWN_SERVER_FEATURES]);
 
   // Control: a declaration with no own-server feature on the same row raises nothing, so the notice above is the feature's.
   const unrelated = await send({ providerId: openai, capability: generationCapability(), declaredFeatures: { requestTimeoutMs: 30_000 } });

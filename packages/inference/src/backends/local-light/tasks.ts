@@ -5,6 +5,7 @@
 
 import type { EmbeddingAccounting } from "@orb/contracts/embeddings";
 import type { Capability, LocalTextEncoding } from "@orb/contracts/inference";
+import { unpricedCost } from "@orb/contracts/inference";
 
 import type { EmbedResult, ImageEmbedResult, RerankResult } from "@orb/contracts/providers";
 import type { ImageEmbedInput, ImageInput, RerankQuery } from "@orb/contracts/role-clients";
@@ -38,7 +39,7 @@ async function observeLocal(accounting: EmbeddingAccounting | undefined, inputCo
     servedModel: null,
     usage: { promptTokens: null, totalTokens: null },
     tokenDetails: null,
-    cost: { costUsd: null, costDetails: null, costProvenance: "unrecorded" },
+    cost: unpricedCost("no-price"),
   });
 }
 

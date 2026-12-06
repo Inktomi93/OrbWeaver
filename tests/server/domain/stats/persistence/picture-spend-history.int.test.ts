@@ -75,10 +75,13 @@ test("a captioned picture and a preview keep their spend and image averages thro
 
   const live = await shown(root, room.host);
   expect(live.overview?.costUsd).toBeCloseTo(2 * PROMPT_CALL_USD, 12);
-  expect(live.imageModel).toMatchObject({ generations: 1, totalGenTimeMs: IMAGE_CALL_MS, costUsd: null });
-  expect((await root.db.select().from(spendLedger).where(eq(spendLedger.ownerId, room.host.userId))).map((row) => row.kind).toSorted()).toEqual([
-    "image-caption",
-    "image-extraction",
+  // The provider reported no cost, so the Utility price produced both prompt calls' cost: all of it is estimated.
+  expect(live.overview?.estimatedCostUsd).toBe(live.overview?.costUsd);
+  expect(live.imageModel).toMatchObject({ generations: 1, totalGenTimeMs: IMAGE_CALL_MS, costUsd: null, estimatedCostUsd: null });
+  const ledgerRows = await root.db.select().from(spendLedger).where(eq(spendLedger.ownerId, room.host.userId));
+  expect(ledgerRows.map(({ kind, estimated }) => ({ kind, estimated })).toSorted((a, b) => a.kind.localeCompare(b.kind))).toEqual([
+    { kind: "image-caption", estimated: true },
+    { kind: "image-extraction", estimated: true },
   ]);
   expect(await rebuilt(root, room.host)).toEqual(live);
 
@@ -115,7 +118,9 @@ test("one image call that returns two pictures shows two generations and one cal
   expect(await rebuilt(root, room.host)).toEqual(live);
 });
 
-test("the spend ledger travels only in the whole-library bundle, and a restore adds only the entries a library lacks", async () => {
+// Two boxes, a compaction, an export and three restores: 3.2 s alone on a quiet box and 4.1 s at load 35, against the
+// 5 s default budget.
+test("the spend ledger travels only in the whole-library bundle, and a restore adds only the entries a library lacks", { tags: ["slow"] }, async () => {
   using wire = physicalExecution([SUMMARY, CAPTION]);
   await using source = await signedInBox({ providerFetch: wire.execute, secretBoxKey: SECRET_BOX_KEY });
   const owner = await source.principalFor(source.ownerId);
@@ -161,6 +166,8 @@ test("the spend ledger travels only in the whole-library bundle, and a restore a
   expect(await ledger()).toEqual(["compaction", "image-extraction"]);
   const restored = await shown(target, restorer);
   expect(restored.overview?.costUsd).toBeCloseTo(2 * PROMPT_CALL_USD, 12);
+  // The compaction and the extraction were both priced from the route, and the bundle carries that on each entry.
+  expect(restored.overview?.estimatedCostUsd).toBe(restored.overview?.costUsd);
 
   expect(await restoreBundle(target, bundle)).toMatchObject({ status: "succeeded", failed: 0 });
   expect(await ledger()).toEqual(["compaction", "image-extraction"]);

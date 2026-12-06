@@ -39,7 +39,7 @@ export interface ResolvedConnectionView {
 }
 
 /** Strict: installed as the tRPC output parser of the procedures that return a resolved view. */
-export const resolvedConnectionViewSchema = z.strictObject({
+export const resolvedConnectionViewSchema: z.ZodType<ResolvedConnectionView> = z.strictObject({
   task: taskSchema,
   connectionId: typeIdSchema(ID_PREFIX.userConnection),
   providerId: providerIdSchema,
@@ -49,7 +49,7 @@ export const resolvedConnectionViewSchema = z.strictObject({
   capability: capabilitySchema,
   facts: capabilityFactsSchema,
   requirement: requirementVerdictSchema,
-}) satisfies z.ZodType<ResolvedConnectionView>;
+});
 
 // Why a task cannot be served deterministically right now — the composer's pre-send verdict, the
 //  picker's row state. `no-connection` = no binding in the fold or the bound row was deleted/unset;
@@ -89,11 +89,11 @@ export interface ProviderAvailability {
   readonly cause?: Extract<UnavailableCause, "unavailable" | "runtime-missing"> | undefined;
 }
 
-export const providerAvailabilitySchema = z.strictObject({
+export const providerAvailabilitySchema: z.ZodType<ProviderAvailability> = z.strictObject({
   provider: providerDefSchema,
   available: z.boolean(),
   cause: unavailableCauseSchema.extract(["unavailable", "runtime-missing"]).optional(),
-}) satisfies z.ZodType<ProviderAvailability>;
+});
 
 export const sendAvailabilitySchema = z.discriminatedUnion("available", [
   z.strictObject({ available: z.literal(true) }),

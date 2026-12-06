@@ -2,11 +2,12 @@
 // The connection editor declares a prompt-length price step the way the cost fold reads it. A step opens at the flat
 // price and is then edited leaf by leaf, a price the provider row already states keeps its steps when one leaf is
 // overridden, Reset removes a declared step whole, and every patch the editor builds parses through the declared schema.
+// A declared price is the user's whole statement for the route, so it never carries a rate the editor draws no row for.
 
 import type { DeclaredKeys, FactRow } from "@orb/client/lib";
 import { factRowId } from "@orb/client/lib";
-import type { DeclaredCapability, EndpointFeatures } from "@orb/contracts/inference";
-import { declaredCapabilitySchema, providerIdSchema, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import type { DeclaredCapability, EndpointFeatures, PricedUsage } from "@orb/contracts/inference";
+import { declaredCapabilitySchema, estimatedCostOf, providerIdSchema, TOKENS_PER_MTOK, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { parseFactValue, quirkFactRows, withDeclaredOverride, withoutDeclaredOverride } from "#client/features/credentials/lib/connection-fact-model.ts";
 
@@ -63,4 +64,50 @@ test("overriding one leaf of a price the provider row states keeps the provider'
 
   const base = declare(STEPPED, null, ["features", "pricing", "inputPerMTok"] as const, "1.5");
   expect(base.features?.pricing?.tiers).toEqual([{ minPromptTokens: 200_000, inputPerMTok: 3, outputPerMTok: 6 }]);
+});
+
+// The provider row's flat price, a dated step the vendor announced and an audio rate: the shape of the shipped Gemini
+// Flash rows. The editor draws a row for neither the step nor the audio rate.
+const DATED_AND_AUDIO = {
+  pricing: {
+    inputPerMTok: 0.75,
+    outputPerMTok: 3.75,
+    inputByModality: { audio: { inputPerMTok: 1 } },
+    datedSteps: [{ from: "2027-01-01", inputPerMTok: 1.5, outputPerMTok: 7.5 }],
+  },
+} as const satisfies EndpointFeatures;
+const MILLION_IN: PricedUsage = { tokensIn: TOKENS_PER_MTOK, tokensOut: 0, cacheReadTokens: 0, cacheWriteTokens: 0, tokenDetails: null };
+const MILLION_AUDIO_IN: PricedUsage = { ...MILLION_IN, tokenDetails: { input: [{ modality: "audio", tokens: TOKENS_PER_MTOK }] } };
+
+test("a declared price is the whole price for the route: no step or modality rate the editor cannot show bills it", () => {
+  const keys = rowsOf(DATED_AND_AUDIO, null).map((row) => factRowId(row.keys));
+  expect(keys).not.toContain(factRowId(["features", "pricing", "datedSteps"]));
+  expect(keys).not.toContain(factRowId(["features", "pricing", "inputByModality"]));
+
+  const pricing = declare(DATED_AND_AUDIO, null, ["features", "pricing", "inputPerMTok"] as const, "0.2").features?.pricing;
+  expect(pricing).toEqual({ inputPerMTok: 0.2, outputPerMTok: 3.75 });
+  // The declared input price holds on both sides of the provider's step date, and audio input pays it too.
+  const before = Date.parse("2026-12-31T00:00:00Z");
+  const after = Date.parse("2027-01-02T00:00:00Z");
+  expect(estimatedCostOf(pricing, MILLION_IN, before).costUsd).toBeCloseTo(0.2, 12);
+  expect(estimatedCostOf(pricing, MILLION_IN, after).costUsd).toBeCloseTo(0.2, 12);
+  expect(estimatedCostOf(pricing, MILLION_AUDIO_IN, before).costUsd).toBeCloseTo(0.2, 12);
+  // The control: the provider's own price, undeclared, still bills its step and its audio rate.
+  expect(estimatedCostOf(DATED_AND_AUDIO.pricing, MILLION_IN, after).costUsd).toBeCloseTo(1.5, 12);
+  expect(estimatedCostOf(DATED_AND_AUDIO.pricing, MILLION_AUDIO_IN, before).costUsd).toBeCloseTo(1, 12);
+});
+
+test("a declared price adopts only the prompt-length step the editor draws, without that step's modality rate", () => {
+  const twoSteps = {
+    pricing: {
+      inputPerMTok: 1,
+      outputPerMTok: 2,
+      tiers: [
+        { minPromptTokens: 200_000, inputPerMTok: 3, outputPerMTok: 6, inputByModality: { audio: { inputPerMTok: 9 } } },
+        { minPromptTokens: 500_000, inputPerMTok: 5, outputPerMTok: 10 },
+      ],
+    },
+  } as const satisfies EndpointFeatures;
+  const pricing = declare(twoSteps, null, ["features", "pricing", "outputPerMTok"] as const, "2.5").features?.pricing;
+  expect(pricing).toEqual({ inputPerMTok: 1, outputPerMTok: 2.5, tiers: [{ minPromptTokens: 200_000, inputPerMTok: 3, outputPerMTok: 6 }] });
 });

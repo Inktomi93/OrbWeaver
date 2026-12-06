@@ -9,6 +9,6 @@ export function createCaptionImage(deps: CaptionImageDeps): ImageryContext["capt
     const rc = await deps.roleClientsFor(runAs.userId);
     const res = await rc.summarize([{ systemPrompt: instruction, userPrompt: "Describe the attached image.", images: [bytes] }], { ...posture, signal });
     const item = res.items[0];
-    return { text: (item?.text ?? "").trim(), costUsd: item?.usage.costUsd ?? null };
+    return { text: (item?.text ?? "").trim(), costUsd: item?.usage.costUsd ?? null, estimated: item?.usage.costProvenance === "estimated" };
   };
 }

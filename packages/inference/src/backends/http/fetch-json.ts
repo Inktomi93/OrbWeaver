@@ -1,4 +1,4 @@
-// The ONE JSON fetch the plain-fetch surfaces share (catalog lists, rerank, credits, generation cost, the
+// The ONE JSON fetch the plain-fetch surfaces share (catalog lists, rerank, credits, the
 // endpoint inspector), and the home of two controls the SDK cannot carry:
 //   • HOST-PIN: `redirect: "manual"`, and ANY 3xx / opaqueredirect is a hard NON-retryable error, never
 //     followed. Node's default follow re-sends `Authorization: Bearer …` to whatever host `Location` names —

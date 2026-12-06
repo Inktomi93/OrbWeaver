@@ -1,8 +1,9 @@
-import type { BuddyStepRef, CachePolicy } from "@orb/contracts/inference";
+import type { BuddyStepRef, CachePolicy, TokenPricing } from "@orb/contracts/inference";
 import type { ChatId, IdSource } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
 import type { AddSpanEvent, Resolved, WireCaptureScope, WireCaptureSink } from "#contract";
+import type { RowQuery } from "./capability.ts";
 import type { WitnessLog } from "./http.ts";
 import type { InferenceDeps, InferenceLog } from "./runtime.ts";
 import type { RunSideGen } from "./side-generation.ts";
@@ -17,11 +18,17 @@ export interface AnthropicChatDeps {
   readonly transport: AnthropicTransportDeps;
   /** What this backend has already logged as unmodelled, so one route and key logs once however many turns repeat it. */
   readonly loggedWitnesses: WitnessLog;
+  /** The curated price of a model on a route, for a usage row the API bills to a model the turn did not name. */
+  readonly routePricing: RoutePricing;
 }
+
+/** The curated price a (model, route) pair states, when any row states one. */
+type RoutePricing = (query: RowQuery) => TokenPricing | undefined;
 
 export interface AnthropicBackendDeps {
   /** The side-gen loop, injected at the composition root; this wire composes its parts. */
   readonly runSideGen: RunSideGen;
+  readonly routePricing: RoutePricing;
   readonly now: Clock;
   readonly random: RandomSource;
   readonly ids: IdSource;

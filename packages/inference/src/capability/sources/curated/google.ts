@@ -24,6 +24,14 @@ const FLAT_PRICES: readonly FlatPrice[] = [
   { model: "gemini-3.5-flash-lite", inputPerMTok: 0.3, outputPerMTok: 2.5, cacheReadPerMTok: 0.03 },
 ];
 
+/** The models whose audio input and its cache reads cost more than text, image and video input, per 1M tokens, Standard
+ *  paid tier; output is one rate. */
+const AUDIO_SPLIT_PRICES: readonly (FlatPrice & { readonly audio: { readonly inputPerMTok: number; readonly cacheReadPerMTok: number } })[] = [
+  { model: "gemini-3-flash-preview", inputPerMTok: 0.5, outputPerMTok: 3, cacheReadPerMTok: 0.05, audio: { inputPerMTok: 1, cacheReadPerMTok: 0.1 } },
+  { model: "gemini-3.1-flash-lite", inputPerMTok: 0.25, outputPerMTok: 1.5, cacheReadPerMTok: 0.025, audio: { inputPerMTok: 0.5, cacheReadPerMTok: 0.05 } },
+  { model: "gemini-2.5-flash-lite", inputPerMTok: 0.1, outputPerMTok: 0.4, cacheReadPerMTok: 0.01, audio: { inputPerMTok: 0.3, cacheReadPerMTok: 0.03 } },
+];
+
 export const googleRows = [
   {
     match: {
@@ -102,6 +110,67 @@ export const googleRows = [
       tier: "curated",
       dated: "2026-09-19",
       cite: "§6.7 'go look at nano banana' — a chat model whose output modalities include image and that edits prior pictures across turns",
+    },
+  },
+  // Google's model list names a speech model and a music model with the same `generateContent` method as a chat model,
+  // so what each answers with is stated here. The live list (2026-12-05) carried gemini-2.5-flash-preview-tts,
+  // gemini-2.5-pro-preview-tts, gemini-3.1-flash-tts-preview, gemini-3.8-flash-tts and gemini-3.8-flash-lite-tts.
+  {
+    match: { model: "^(google/|models/)?gemini-[0-9][-.0-9a-z]*-tts(-preview)?$" },
+    generation: { input: ["text"], output: { modalities: ["audio"] } },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-05",
+      cite: "https://ai.google.dev/gemini-api/docs/speech-generation: 'TTS models accept text-only inputs and produce audio-only outputs'",
+    },
+  },
+  {
+    match: { model: "^(google/|models/)?lyria-" },
+    generation: { output: { modalities: ["audio", "text"] } },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-05",
+      cite: "https://ai.google.dev/gemini-api/docs/music-generation: lyria-3-clip-preview and lyria-3.5 return MP3 audio as output_audio and the lyrics as output_text",
+    },
+  },
+  // The live list (2026-12-05) names these families with `generateContent` too. Four serve no task this app sends on the
+  // Gemini wire, so no list carries them. Two are chat models and stay listed: Gemini Robotics ER (2 and 1.6: text,
+  // image, video and audio in, text out, function calling; ai.google.dev/gemini-api/docs/robotics-overview) and Gemini
+  // 2.5 Computer Use (image and text in, text out; ai.google.dev/gemini-api/docs/models/gemini-2.5-computer-use-preview-10-2025).
+  {
+    match: { model: "^(models/)?deep-research-", wire: "google-generative-ai" },
+    catalog: {
+      unlisted: {
+        reason: "api-not-on-wire",
+        cite: "https://ai.google.dev/gemini-api/docs/deep-research: 'The Deep Research agent is exclusively available using the Interactions API. You cannot access it through generate_content.'",
+      },
+    },
+  },
+  {
+    match: { model: "^(models/)?antigravity-", wire: "google-generative-ai" },
+    catalog: {
+      unlisted: {
+        reason: "api-not-on-wire",
+        cite: "https://ai.google.dev/gemini-api/docs/models/antigravity-preview-09-2026: an agent code for the Interactions API, 'a general-purpose managed agent that autonomously plans, reasons, runs code, manages files, and browses the web inside a secure, isolated Linux sandbox'",
+      },
+    },
+  },
+  {
+    match: { model: "^(models/)?gemini-omni-", wire: "google-generative-ai" },
+    catalog: {
+      unlisted: {
+        reason: "api-not-on-wire",
+        cite: "https://ai.google.dev/gemini-api/docs/models/gemini-omni-flash: output 'Video with native Audio, Text'; generated videos are refined and edited 'through natural language conversations using the Interactions API'",
+      },
+    },
+  },
+  {
+    match: { model: "^(models/)?gemini-[0-9][-.0-9]*-transcribe(-live)?$", wire: "google-generative-ai" },
+    catalog: {
+      unlisted: {
+        reason: "input-no-task-sends",
+        cite: "https://ai.google.dev/gemini-api/docs/models/gemini-3.5-transcribe: supported data types 'Inputs Audio (up to 1 hour)', 'Output Text, Word annotations'",
+      },
     },
   },
   {
@@ -522,4 +591,31 @@ export const googleRows = [
       },
     }),
   ),
+  ...AUDIO_SPLIT_PRICES.map(
+    ({ model, audio, ...rates }): CapabilityOverrideInput => ({
+      match: { model: `^(models/)?${model.replaceAll(".", "[-.]")}$`, provider: "google", wire: "google-generative-ai" },
+      features: { pricing: { ...rates, inputByModality: { audio } } },
+      evidence: {
+        tier: "curated",
+        dated: "2026-12-05",
+        cite: "https://ai.google.dev/gemini-api/docs/pricing, Standard paid tier per 1M tokens: one input and context-caching rate for text, image and video and a higher one for audio, one output rate (thinking included), each at every prompt length; the caching storage fee is not a per-token rate and is not carried",
+      },
+    }),
+  ),
+  {
+    match: { model: "^(models/)?gemini-3[-.][68]-flash$", provider: "google", wire: "google-generative-ai" },
+    features: {
+      pricing: {
+        inputPerMTok: 0.75,
+        outputPerMTok: 3.75,
+        cacheReadPerMTok: 0.075,
+        datedSteps: [{ from: "2027-01-01", inputPerMTok: 1.5, outputPerMTok: 7.5, cacheReadPerMTok: 0.15 }],
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-05",
+      cite: "https://ai.google.dev/gemini-api/docs/pricing#gemini-3.8-flash and #gemini-3.6-flash, Standard paid tier per 1M tokens: input $0.75, output $3.75 (thinking included) and context caching $0.075 through December 31, 2026; $1.50, $7.50 and $0.15 starting January 1, 2027, one rate each at every prompt length and input kind",
+    },
+  },
 ] as const satisfies readonly CapabilityOverrideInput[];

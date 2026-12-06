@@ -13,10 +13,23 @@ import type {
   Usage,
 } from "@anthropic-ai/sdk/resources/messages";
 
+/** One billed sampling iteration as the API lists it under `usage.iterations`: a fallback attempt, a context edit or the
+ *  message itself. The SDK's usage type does not carry the list. */
+interface AnthropicUsageIterationRow {
+  readonly type: "message" | "compaction" | "advisor_message" | "fallback_message";
+  readonly model?: string;
+  readonly ["input_tokens"]: number;
+  readonly ["output_tokens"]: number;
+  readonly ["cache_creation_input_tokens"]?: number;
+  readonly ["cache_read_input_tokens"]?: number;
+}
+
 /** A `message_delta` as a scripted server may send it: any stop word (an unrecognised one is a real provider
- *  behaviour), and the API's `input_transformations` list, which the SDK's event type does not carry. */
-interface ScriptedMessageDelta extends Omit<RawMessageDeltaEvent, "delta"> {
+ *  behaviour), and the API's `input_transformations` and `usage.iterations` lists, which the SDK's event type does not
+ *  carry. */
+interface ScriptedMessageDelta extends Omit<RawMessageDeltaEvent, "delta" | "usage"> {
   readonly delta: Omit<RawMessageDeltaEvent["delta"], "stop_reason"> & { readonly ["stop_reason"]: string | null };
+  readonly usage: MessageDeltaUsage & { readonly iterations?: readonly AnthropicUsageIterationRow[] };
   readonly ["input_transformations"]?: readonly Readonly<Record<string, string>>[];
 }
 
@@ -116,17 +129,20 @@ export interface AnthropicMessageEnd {
   readonly outputTokens?: number;
   /** The API's report of what it changed about the request, as `input_transformations` on the delta. */
   readonly inputTransformations?: readonly Readonly<Record<string, string>>[];
+  /** The billed iterations a server-side fallback or context edit ran, as `usage.iterations` on the delta. */
+  readonly iterations?: readonly AnthropicUsageIterationRow[];
 }
 
 /** The closing `message_delta` and `message_stop`. */
 export function messageEnd(end: AnthropicMessageEnd): AnthropicStreamEvent[] {
-  const usage: MessageDeltaUsage = {
+  const usage: ScriptedMessageDelta["usage"] = {
     ["cache_creation_input_tokens"]: null,
     ["cache_read_input_tokens"]: null,
     ["input_tokens"]: null,
     ["output_tokens"]: end.outputTokens ?? 3,
     ["server_tool_use"]: null,
     ["output_tokens_details"]: null,
+    ...(end.iterations === undefined ? {} : { iterations: end.iterations }),
   };
   const delta: ScriptedMessageDelta = {
     type: "message_delta",

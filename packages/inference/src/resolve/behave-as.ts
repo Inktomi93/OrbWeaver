@@ -2,7 +2,7 @@
 // whose folded `features.detectServer` is on, the built-in local-server row its server identified as. Facts
 // only: the connection's identity, its `Resolved.providerId` and the credential's AAD stay the registered row's.
 
-import type { EndpointFeatures, ProviderDef, ProviderRoute, ServerFeatures, UserConnection } from "@orb/contracts/inference";
+import type { EndpointFeatures, OwnServerFeature, ProviderDef, ProviderRoute, ServerFeatures, UserConnection } from "@orb/contracts/inference";
 import { BUILTIN_PROVIDERS, endpointFeaturesSchema, foldFeatures, OWN_SERVER_FEATURES, primaryRoute } from "@orb/contracts/inference";
 import { proxyUpstreamBase, proxyUpstreamUrl } from "../catalog/detect.ts";
 import type { DetectedServer } from "../contract/runtime.ts";
@@ -51,10 +51,11 @@ export async function hydrateDetect(ctx: DetectCache, provider: ProviderDef, con
 
 /** Behind a proxy whose model's server is identified, that server's base URL at the proxy's pass-through, where its list
  *  and the routes only it serves are reached; `undefined` when the connection's URL is the server. `provider` is the
- *  registered row or the row it behaves as. */
+ *  registered row or the row it behaves as. The detect answer is read only for a connection that detects: a sibling on
+ *  the same URL that detects holds the URL's answer, and a connection that opted out never reads it. */
 export function modelServerUrl(ctx: DetectCache, provider: ProviderDef, connection: UserConnection): string | undefined {
-  const baseUrl = provider.baseUrl ?? connection.baseUrl;
-  if (baseUrl === null || !provider.routes.some((route) => route.wire === "openai-compat") || ctx.detectedServer(baseUrl).get()?.proxy === undefined) {
+  const baseUrl = detectionUrl(provider, connection);
+  if (baseUrl === null || ctx.detectedServer(baseUrl).get()?.proxy === undefined) {
     return;
   }
   const upstream = proxyUpstreamUrl(baseUrl, connection.model);
@@ -114,7 +115,7 @@ export function behavedFeatures(registered: ProviderDef, route: ProviderRoute, b
 }
 
 /** The own-server features a metered row's connection declared, which {@link behavedFeatures} dropped. */
-export function ownServerFeaturesRefused(registered: ProviderDef, connection: UserConnection): readonly string[] {
+export function ownServerFeaturesRefused(registered: ProviderDef, connection: UserConnection): readonly OwnServerFeature[] {
   const declared = connection.declared?.features;
   return registered.metered && declared !== undefined ? OWN_SERVER_FEATURES.filter((key) => declared[key] !== undefined) : [];
 }
