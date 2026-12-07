@@ -12,10 +12,9 @@ import type {
   LocalLightLogLevel,
   LocalLightWorkerCall,
   LocalLightWorkerMessage,
-  LocalLightWorkerOptions,
   LocalLightWorkerValue,
 } from "#src/contract/local-light-worker.ts";
-import type { InferenceLog } from "#src/contract/runtime.ts";
+import type { InferenceLog, LocalLightWorkerOptions } from "#src/contract/runtime.ts";
 import { toWorkerFailure } from "./worker-cache.ts";
 
 // While idle, the worker collects garbage this often: a finished model load keeps allocating for tens of seconds.
@@ -79,13 +78,7 @@ async function main(port: MessagePort, options: LocalLightWorkerOptions): Promis
   const log: InferenceLog = { debug: logAt("debug"), info: logAt("info"), warn: logAt("warn"), error: logAt("error") };
   const { createModelCache } = await import("./model-cache.ts");
   const cache = createModelCache({
-    kernelModule: options.kernelModule,
-    cpuPercent: options.cpuPercent,
-    cpuHost: options.cpuHost,
-    device: options.device,
-    embedDtype: options.embedDtype,
-    cacheDir: options.cacheDir,
-    allowRemoteModels: options.allowRemoteModels,
+    ...options,
     log,
     detach: (name, fn) => {
       fn().catch((err: unknown) => {

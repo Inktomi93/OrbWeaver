@@ -1,19 +1,12 @@
 // The message protocol between the local-light host (`backends/local-light/worker-cache.ts`) and its worker
 // thread (`backends/local-light/model-worker.ts`). Every value here crosses `postMessage`, so it stays structured-cloneable.
 
-import type { LocalLightCpuHost, LocalLightCpuPercent, LocalTextEncoding, RerankOnnx } from "@orb/contracts/inference";
+import type { LocalTextEncoding, RerankOnnx } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
 import type { ProviderErrorInit } from "./errors.ts";
-import type { InferenceLog, LocalLightModelSlot } from "./runtime.ts";
+import type { InferenceLog, LocalLightModelSlot, LocalLightRerankServing } from "./runtime.ts";
 
 export type LocalLightLogLevel = keyof InferenceLog;
-
-/** How one rerank call is served, from the bound model's capability: the window every pair is cut to, and the
- *  curated ONNX serving (head, file, dtype, revision), or none for the export convention. */
-export interface LocalLightRerankServing {
-  readonly maxInputTokens: number;
-  readonly onnx: RerankOnnx | undefined;
-}
 
 /** One model-cache call, named by the cache member it runs. Images cross as bytes only: a string image is a URL
  *  or path the worker would fetch or read outside the server thread's egress firewall. */
@@ -48,14 +41,3 @@ export type LocalLightWorkerMessage =
   | ({ readonly type: "reply"; readonly id: number; readonly loadFailed: boolean } & LocalLightWorkerValue)
   | { readonly type: "failure"; readonly id: number; readonly loadFailed: boolean; readonly failure: LocalLightWorkerFailure }
   | { readonly type: "log"; readonly level: LocalLightLogLevel; readonly fields: Record<string, unknown>; readonly message: string };
-
-/** What the worker is started with: the model-cache config minus the host-side callbacks. */
-export interface LocalLightWorkerOptions {
-  readonly kernelModule?: string | undefined;
-  readonly cpuPercent?: LocalLightCpuPercent | undefined;
-  readonly cpuHost?: LocalLightCpuHost | undefined;
-  readonly device?: string | undefined;
-  readonly embedDtype?: string | undefined;
-  readonly cacheDir?: string | undefined;
-  readonly allowRemoteModels?: boolean | undefined;
-}

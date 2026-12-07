@@ -1,9 +1,9 @@
 // The KEYLESS OpenRouter catalog fetch — one of the three plain-fetch calls the provider package lacks
 // (§8.2). THREE lists, not one (measured 2026-09-19 against the live API + raw SDK 1.1.8): the bare
 // `GET /models` is the CHAT catalog only — embedding and rerank models are excluded from it and listed by
-// `GET /models?output_modalities=embeddings` / `?output_modalities=rerank` (the raw SDK's
+// `GET /models?output_modalities=<word>` for each non-chat output word in `NON_CHAT_OUTPUTS` (the raw SDK's
 // `embeddingsListModels` hits `/embeddings/models`, the same rows). A row's KIND is therefore its
-// `architecture.output_modalities` (`["embeddings"]` / `["rerank"]` / anything else ⇒ generation), which is
+// `architecture.output_modalities` (a word in that table, else generation), which is
 // how "qwen/qwen3-reranker-8b" classifies as a reranker without a name regex. Normalizes the snake_case rows
 // into `ModelCatalogEntry`: pricing strings → numbers (blank → null, the UNPRICED signal, never a free model),
 // modalities + supported parameters stringified, the top provider's real output cap, the
@@ -149,18 +149,15 @@ function toReasoning(reasoning: RawReasoning): NonNullable<ModelCatalogEntry["re
   };
 }
 
-/** The catalog's own kind marker — OR spells a non-chat model by its OUTPUT modality, never by name. */
-const EMBEDDINGS_OUTPUT = "embeddings";
-const RERANK_OUTPUT = "rerank";
+/** The output word OR spells each non-chat kind by, never by model name. The one table the kind lists' queries, a row's
+ *  kind and the unknown-modality filter read, in that order of precedence; a row naming neither word is generation. */
+const NON_CHAT_OUTPUTS = [
+  { word: "embeddings", kind: "embedding" },
+  { word: "rerank", kind: "rerank" },
+] as const satisfies readonly { readonly word: string; readonly kind: Exclude<ModelKind, "generation"> }[];
 
 function kindOf(outputModalities: readonly string[]): ModelKind {
-  if (outputModalities.includes(EMBEDDINGS_OUTPUT)) {
-    return "embedding";
-  }
-  if (outputModalities.includes(RERANK_OUTPUT)) {
-    return "rerank";
-  }
-  return "generation";
+  return NON_CHAT_OUTPUTS.find(({ word }) => outputModalities.includes(word))?.kind ?? "generation";
 }
 
 type RawRow = z.infer<typeof rowSchema>;
@@ -169,7 +166,7 @@ type RawRow = z.infer<typeof rowSchema>;
  *  reader itself reads as the row's kind. */
 function unknownModalitiesOf(row: RawRow): UnknownModalities[] {
   const input = row.architecture?.input_modalities ?? [];
-  const output = (row.architecture?.output_modalities ?? []).filter((word) => word !== EMBEDDINGS_OUTPUT && word !== RERANK_OUTPUT);
+  const output = (row.architecture?.output_modalities ?? []).filter((word) => !NON_CHAT_OUTPUTS.some((kindWord) => kindWord.word === word));
   const words = [...new Set([...parseModalities(input).unknown, ...parseModalities(output).unknown])];
   return words.length === 0 ? [] : [{ row: row.id, words }];
 }
@@ -378,10 +375,11 @@ interface KindList extends CatalogList {
 
 /** The three lists that together are the catalog: chat (bare) first, then embeddings and rerank. */
 const CHAT_LIST: CatalogList = { query: "", label: "OpenRouter models" };
-const KIND_LISTS: readonly KindList[] = [
-  { query: `?output_modalities=${EMBEDDINGS_OUTPUT}`, label: "OpenRouter embedding models", kind: "embedding" },
-  { query: `?output_modalities=${RERANK_OUTPUT}`, label: "OpenRouter rerank models", kind: "rerank" },
-];
+const KIND_LISTS: readonly KindList[] = NON_CHAT_OUTPUTS.map(({ word, kind }) => ({
+  query: `?output_modalities=${word}`,
+  label: `OpenRouter ${kind} models`,
+  kind,
+}));
 
 interface CatalogFetchArgs {
   readonly fetch: typeof fetch;

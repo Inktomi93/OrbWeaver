@@ -65,17 +65,53 @@ const CPU_DEVICE: DeviceType = "cpu";
 const DEFAULT_RERANK_ONNX: RerankOnnx = { head: "sequence-classification", dtype: "fp32" };
 /** The encoder's own dtype axis: the ENCODER is quantized (fp32 is 3.455 GB; q8 874 MB). */
 const DEFAULT_EMBED_DTYPE: DataType = "q8";
-const DEVICE_TYPES: readonly DeviceType[] = ["auto", "gpu", "cpu", "wasm", "webgpu", "cuda", "dml", "webnn", "webnn-npu", "webnn-gpu", "webnn-cpu"];
-const DATA_TYPES: readonly DataType[] = ["auto", "fp32", "fp16", "q8", "int8", "uint8", "q4", "bnb4", "q4f16"];
+// Total over the lib's own unions, so a device or dtype the lib adds fails `tsc` here until it is listed.
+const DEVICE_TYPES = {
+  auto: true,
+  gpu: true,
+  cpu: true,
+  wasm: true,
+  webgpu: true,
+  cuda: true,
+  coreml: true,
+  dml: true,
+  webnn: true,
+  "webnn-npu": true,
+  "webnn-gpu": true,
+  "webnn-cpu": true,
+} satisfies Record<DeviceType, true>;
+const DATA_TYPES = {
+  auto: true,
+  fp32: true,
+  fp16: true,
+  q8: true,
+  int8: true,
+  uint8: true,
+  q4: true,
+  bnb4: true,
+  q4f16: true,
+  q2: true,
+  q2f16: true,
+  q1: true,
+  q1f16: true,
+} satisfies Record<DataType, true>;
+
+function isDeviceType(value: string | undefined): value is DeviceType {
+  return value !== undefined && Object.hasOwn(DEVICE_TYPES, value);
+}
+
+function isDataType(value: string | undefined): value is DataType {
+  return value !== undefined && Object.hasOwn(DATA_TYPES, value);
+}
 
 /** Narrow a configured string onto the lib's own vocabulary — the two vocabularies are checked HERE, the one
  *  file that may import the lib's types. */
 function resolveDevice(configured: string | undefined): DeviceType {
-  return DEVICE_TYPES.find((candidate) => candidate === configured) ?? CPU_DEVICE;
+  return isDeviceType(configured) ? configured : CPU_DEVICE;
 }
 
 export function resolveEmbedDtype(configured: string | undefined): DataType {
-  return DATA_TYPES.find((candidate) => candidate === configured) ?? DEFAULT_EMBED_DTYPE;
+  return isDataType(configured) ? configured : DEFAULT_EMBED_DTYPE;
 }
 
 export function normalizeVector(v: Float32Array): Float32Array<ArrayBuffer> {
@@ -404,9 +440,9 @@ function rerankLoadError(modelId: ModelId, detail: string): ProviderError {
 /** The lib options a reranker's ONNX serving selects. An architecture the row names no file for is refused: serving
  *  another architecture's quantized kernels, or silently the fp32 file, is a different model on this box. */
 function rerankFileOptions(modelId: ModelId, onnx: RerankOnnx): { dtype: DataType; model_file_name?: string; revision?: string } {
-  const dtype = DATA_TYPES.find((candidate) => candidate === onnx.dtype);
-  if (dtype === undefined) {
-    throw rerankLoadError(modelId, `the dtype "${onnx.dtype}" is not one this backend loads`);
+  const { dtype } = onnx;
+  if (!isDataType(dtype)) {
+    throw rerankLoadError(modelId, `the dtype "${dtype}" is not one this backend loads`);
   }
   const revision = onnx.revision === undefined ? {} : { revision: onnx.revision };
   if (onnx.files === undefined) {
@@ -503,15 +539,38 @@ async function refuseEncoder(model: RerankModel, failure: unknown, modelId: Mode
 }
 
 /** One score per batch row, read the way the serving's head says. A missing or misshapen output throws. */
-function readScores(loaded: LoadedReranker, out: Record<string, unknown>, modelId: ModelId, TensorCtor: TransformersModule["Tensor"]): number[] {
+function readScores(loaded: LoadedReranker, out: Record<string, unknown>, modelId: ModelId, TensorCtor: TransformersModule["Tensor"]): (number | undefined)[] {
   if (loaded.head === "sequence-classification") {
-    return tensorRows(requireTensor(out, "logits", modelId, TensorCtor)).map((row) => row.at(-1) ?? 0);
+    return tensorRows(requireTensor(out, "logits", modelId, TensorCtor)).map((row) => row.at(-1));
   }
   const hidden = requireTensor(out, "last_hidden_state", modelId, TensorCtor);
   if (!(hidden.data instanceof Float32Array)) {
     throw new ProviderError({ kind: "server", retryable: false, message: `local-light model "${modelId}" produced non-f32 hidden states` });
   }
   return scoreHiddenStates(loaded.scorer, hidden.data, hidden.dims);
+}
+
+function scoreCountError(modelId: ModelId, scored: number, pairs: number): ProviderError {
+  return new ProviderError({
+    kind: "server",
+    retryable: false,
+    message: `local-light model "${modelId}" scored ${String(scored)} of ${String(pairs)} pairs in one pass`,
+  });
+}
+
+/** Each batch document with its own pass score. A pass that scores fewer or more rows than it was handed is refused:
+ *  a document left without a score would rank at the bottom as if the model had judged it. */
+function placeScores(batch: readonly number[], scores: readonly (number | undefined)[], modelId: ModelId): (readonly [docIndex: number, score: number])[] {
+  if (scores.length !== batch.length) {
+    throw scoreCountError(modelId, scores.length, batch.length);
+  }
+  return batch.map((docIndex, row) => {
+    const score = scores[row];
+    if (score === undefined) {
+      throw scoreCountError(modelId, scores.filter((s) => s !== undefined).length, batch.length);
+    }
+    return [docIndex, score] as const;
+  });
 }
 
 interface RerankServingKey {
@@ -726,17 +785,17 @@ export function createModelCache(config: ModelCacheConfig): LocalLightModelCache
               ),
             );
             const out = outputMap(await loaded.model(inputs), modelId, "model");
-            let batchScores: number[];
+            let placed: (readonly [docIndex: number, score: number])[];
             try {
-              batchScores = readScores(loaded, out, modelId, TensorCtor);
+              placed = placeScores(batch, readScores(loaded, out, modelId, TensorCtor), modelId);
             } catch (err) {
               // The session loaded but cannot serve: report it unavailable rather than failing every rerank silently.
               reranker.markFailed(key);
               throw err;
             }
-            batch.forEach((docIndex, row) => {
-              scores[docIndex] = batchScores[row] ?? 0;
-            });
+            for (const [docIndex, score] of placed) {
+              scores[docIndex] = score;
+            }
           }
           return scores;
         }),

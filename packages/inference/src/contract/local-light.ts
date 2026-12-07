@@ -1,12 +1,10 @@
-import type { LocalLightCpuHost, LocalLightCpuPercent, LocalTextEncoding, RerankOnnx } from "@orb/contracts/inference";
-import type { ImageInput } from "@orb/contracts/role-clients";
+import type { RerankOnnx } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
-import type { LoadTransformersKernel } from "#src/contract/local-light-kernel.ts";
-import type { LocalLightRerankServing } from "#src/contract/local-light-worker.ts";
-import type { EmbedRequest } from "#src/contract/roles.ts";
-import type { LocalLightModelSlot } from "#src/contract/runtime.ts";
 import type { ProviderBackend } from "./backend.ts";
-import type { InferenceDeps, InferenceLog } from "./runtime.ts";
+import type { LoadTransformersKernel } from "./local-light-kernel.ts";
+import type { InferenceDeps, InferenceLog, LocalLightModelCache, LocalLightModelSlot, LocalLightWorkerOptions } from "./runtime.ts";
+
+export type { LocalLightModelCache } from "./runtime.ts";
 
 export interface LocalLightBackendDeps {
   readonly scheduleTimeout: InferenceDeps["scheduleTimeout"];
@@ -29,33 +27,7 @@ export interface LocalLightBackend {
   readonly settle: () => Promise<void>;
 }
 
-/** The inference seam the task files depend on — raw un-normalized vectors; task files own L2 + MRL. */
-export interface LocalLightModelCache {
-  readonly embedTexts: (
-    modelId: ModelId,
-    texts: readonly string[],
-    inputType?: EmbedRequest["inputType"],
-    encoding?: LocalTextEncoding,
-  ) => Promise<Float32Array[]>;
-  /** Every pair is cut to `serving.maxInputTokens` real tokens; `serving.onnx` picks the head, file and dtype. */
-  readonly scorePairs: (modelId: ModelId, query: string, documents: readonly string[], serving: LocalLightRerankServing) => Promise<number[]>;
-  readonly embedImages: (modelId: ModelId, images: readonly ImageInput[]) => Promise<Float32Array[]>;
-  readonly embedClipTexts: (modelId: ModelId, texts: readonly string[], encoding?: LocalTextEncoding) => Promise<Float32Array[]>;
-  /** Warm a slot's memos WITHOUT running inference — the prefetch's whole surface. `onnx` as in `scorePairs`. */
-  readonly preload: (slot: LocalLightModelSlot, modelId: ModelId, onnx?: RerankOnnx) => Promise<void>;
-  /** Whether the latest load of any part of this model (weights, tokenizer, processor) failed and no later
-   *  load of that part has succeeded — the availability verdict's input. */
-  readonly loadFailed: (modelId: ModelId) => boolean;
-}
-
-export interface ModelCacheConfig {
-  readonly kernelModule?: string | undefined;
-  readonly cpuPercent?: LocalLightCpuPercent | undefined;
-  readonly cpuHost?: LocalLightCpuHost | undefined;
-  readonly device?: string | undefined;
-  readonly embedDtype?: string | undefined;
-  readonly cacheDir?: string | undefined;
-  readonly allowRemoteModels?: boolean | undefined;
+export interface ModelCacheConfig extends LocalLightWorkerOptions {
   readonly log: InferenceLog;
   /** Owned fire-and-forget for a model disposal. */
   readonly detach: (name: string, fn: () => Promise<void>) => void;
