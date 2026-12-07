@@ -12,7 +12,7 @@
 
 import type { ResolvedSecret } from "@orb/contracts/credentials";
 import type { CatalogRefreshOutcome, ModelCatalogEntry, ModelKind, ModelListing, ProviderDef } from "@orb/contracts/inference";
-import { catalogReaderOf, leadingRouteKey, providerDialect, providerWire, serverFeaturesOf, TOOLS_PARAMETER } from "@orb/contracts/inference";
+import { catalogReaderOf, catalogWire, leadingRouteKey, providerDialect, serverFeaturesOf, TOOLS_PARAMETER } from "@orb/contracts/inference";
 import { agentSdkCatalogEntry } from "../backends/agent-sdk/index.ts";
 import { deadlineSignal } from "../backends/http/abort-flatten.ts";
 import { judgesTheKey } from "../backends/http/error-classify.ts";
@@ -106,7 +106,7 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
         headers: authHeaders(target.secret, target.headers),
         secrets: target.secrets,
         label: `${target.provider.id} key check`,
-        wire: providerWire(target.provider),
+        wire: catalogWire(target.provider),
         signal: read.signal,
       });
       return listing;
@@ -159,14 +159,14 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
         headers: draft.headers,
         warn: (message: string): void => deps.warn({ providerId: provider.id }, message),
       };
-      return providerWire(provider) === "google-generative-ai"
+      return catalogWire(provider) === "google-generative-ai"
         ? await listGoogleModels(dial, deps.fetch, provider.id)
         : await listAnthropicModels(dial, deps.fetch, provider.id);
     }
     const credential = await credentialFor(draft, provider, draft.secret.credentialId);
     return deps.listModels({
       connection: {
-        wire: providerWire(provider),
+        wire: catalogWire(provider),
         dialect: providerDialect(provider) ?? "openai-compatible",
         ownerId: draft.principal.userId,
         providerId: provider.id,
@@ -231,9 +231,9 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
       // A catalog that lost only its embeddings or rerank list still lists the chat models it holds, and names the kinds it lacks.
       return warmed.partial === null ? { listed: false, reason: warmed.reason } : listingOf(warmed.partial, doorOf(provider), warmed.missing);
     }
-    // A draft has no `api` pin yet, so the leading route is the one its list reads: a row's routes differ in
-    // protocol, never in what its model list is.
-    const wire = providerWire(provider);
+    // A draft has no `api` pin yet, so the list is read over the wire its catalog reader names: a row's routes differ
+    // in protocol, never in what its model list is.
+    const wire = catalogWire(provider);
     switch (wire) {
       case "agent-sdk":
         return await agentSdkListing(draft, provider);

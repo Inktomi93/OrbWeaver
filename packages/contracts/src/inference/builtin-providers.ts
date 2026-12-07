@@ -232,18 +232,12 @@ export const BUILTIN_PROVIDER_ROWS = [
   {
     id: "literouter",
     label: "LiteRouter",
-    wire: "openai-compat",
-    dialect: "openai-compatible",
     auth: "apiKey",
     baseUrl: "https://api.literouter.com/v1",
-    apis: ["chat-completions"],
-    // Image models answer on a separate host ({@link BUILTIN_IMAGE_BASE_URLS}), and the docs name no embedding route.
-    serves: ["chat", "summarize", "structured", "generateImage", "buddy"],
     features: {
       diagnostics: "openai",
-      effort: "reasoning_effort",
-      // The image host's OpenAI-format `POST /v1/images/generations` (Image Generation page): one `b64_json` image back.
-      images: "images-api",
+      // The list is the OpenAI-shaped `GET /v1/models`, whichever route leads.
+      catalogReader: "openai-models",
       modelInfoApi: "literouter",
       // A 403 is a refusal, not a key verdict: measured live, a misspelled model answered 403 "[LiteRouter] Model '…' is
       // not available or misspelled" and the plan cooldown 403 "[LiteRouter] Rate limit exceeded for your tier (7
@@ -251,6 +245,45 @@ export const BUILTIN_PROVIDER_ROWS = [
       forbiddenIsNotCredentialVerdict: true,
       errorSpellings: ["literouter-memory-notice"],
     },
+    // Every route answers every model, but only a route the list marks `supported` serves it natively; the others
+    // translate, and a Claude id translated off Messages loses its thinking blocks. So Messages, Responses and Gemini are
+    // list-gated, and auto takes them in this order: a Claude id on Messages, every other id on chat completions. Both
+    // `x-api-key` and a bearer key answer on Messages and Gemini (`docs/law/literouter-api-surface.md`, Probe log).
+    routes: [
+      {
+        wire: "anthropic-messages",
+        apis: ["anthropic-messages"],
+        serves: ["chat", "summarize", "structured", "buddy"],
+        features: { listGated: true },
+      },
+      {
+        wire: "openai-compat",
+        dialect: "openai-compatible",
+        apis: ["chat-completions"],
+        // Image models answer on a separate host ({@link BUILTIN_IMAGE_BASE_URLS}), and the docs name no embedding route.
+        serves: ["chat", "summarize", "structured", "generateImage", "buddy"],
+        features: {
+          effort: "reasoning_effort",
+          // The image host's OpenAI-format `POST /v1/images/generations` (Image Generation page): one `b64_json` image back.
+          images: "images-api",
+        },
+      },
+      {
+        wire: "openai-compat",
+        dialect: "openai-compatible",
+        apis: ["responses"],
+        serves: ["chat", "summarize", "structured", "buddy"],
+        features: { listGated: true },
+      },
+      {
+        // `POST /v1beta/models/{model}:generateContent`, under the origin.
+        wire: "google-generative-ai",
+        apis: ["google-generative-ai"],
+        path: "/v1beta",
+        serves: ["chat", "summarize", "structured", "buddy"],
+        features: { listGated: true },
+      },
+    ],
     catalog: "url",
     metered: true,
     docsUrl: "https://docs.literouter.com",

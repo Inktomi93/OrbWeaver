@@ -137,6 +137,13 @@ export function catalogReaderOf(provider: Pick<ProviderDef, "features" | "routes
   return provider.features?.catalogReader ?? impliedCatalogReader(provider.routes) ?? "none";
 }
 
+/** The wire a row's model list is read over: the first route's whose wire implies the row's catalog reader, else the
+ *  leading route's. Route order is preference, so a row may lead with a route whose wire lists nothing it reads. */
+export function catalogWire(provider: ProviderDef): Wire {
+  const reader = catalogReaderOf(provider);
+  return provider.routes.find((route) => WIRE_DEFS[route.wire].catalogReader === reader)?.wire ?? providerWire(provider);
+}
+
 /** The one reader a row's routes imply, or `undefined` when they imply none or two. */
 export function impliedCatalogReader(routes: readonly Pick<ProviderRoute, "wire">[]): CatalogReader | undefined {
   const readers = new Set(routes.map((route) => WIRE_DEFS[route.wire].catalogReader).filter((reader) => reader !== "none"));

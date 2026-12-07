@@ -7,7 +7,7 @@
 // trailing assistant row is continued, and the server's sampler defaults. Every native read is optional
 // evidence: a server that does not answer it still lists, the reason goes to `warn`, and the facts stay unreported.
 
-import type { EffortLevel, GenerationInputModality, ModelKind, Range, SamplerKnob, SamplingCapability } from "@orb/contracts/inference";
+import type { ChatApi, EffortLevel, GenerationInputModality, ModelKind, Range, SamplerKnob, SamplingCapability } from "@orb/contracts/inference";
 import {
   builtinProvider,
   DEFAULT_SAMPLER_KEYS,
@@ -490,8 +490,32 @@ const literouterRowSchema = z.looseObject({
     .looseObject({ reasoning: z.looseObject({ status: STATED_TEXT }).optional().catch(undefined) })
     .optional()
     .catch(undefined),
+  /** Each route's status for the model: `supported` is native; `converted` and `unknown` answer through a lossy
+   *  translation, as does a route the row leaves out (`docs/law/literouter-api-surface.md`, Probe log). */
+  endpoints: z
+    .record(z.string(), z.looseObject({ status: STATED_TEXT }).optional().catch(undefined))
+    .optional()
+    .catch(undefined),
 });
 type LiteRouterRow = z.infer<typeof literouterRowSchema>;
+
+/** The list's route keys, as the chat api each names. */
+const LITEROUTER_ENDPOINT_APIS: Readonly<Record<string, ChatApi>> = {
+  chat_completions: "chat-completions",
+  responses: "responses",
+  messages: "anthropic-messages",
+  generate_content: "google-generative-ai",
+};
+/** The route status that says the model is served natively. */
+const LITEROUTER_NATIVE = "supported";
+
+/** The apis the row marks native for the model. */
+function literouterServedApis(row: LiteRouterRow): ChatApi[] {
+  return Object.entries(row.endpoints ?? {}).flatMap(([key, endpoint]) => {
+    const api = LITEROUTER_ENDPOINT_APIS[key];
+    return api !== undefined && endpoint?.status === LITEROUTER_NATIVE ? [api] : [];
+  });
+}
 
 /** The reasoning status of a model whose thinking the reply shows. */
 const REASONING_SUPPORTED = "supported";
@@ -558,6 +582,7 @@ function literouterModel(row: LiteRouterRow): EndpointModel {
       pricing: listedPriceOf(row.payg_usd_per_1m?.input, row.payg_usd_per_1m?.output, { read: row.payg_usd_per_1m?.cache_read ?? undefined }),
       supportedParameters: row.supported_parameters,
       minimumPlan: row.minimum_tier,
+      servedApis: literouterServedApis(row),
       probed: true,
     },
   );

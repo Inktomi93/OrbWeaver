@@ -14,6 +14,7 @@ import type {
   UserConnection,
 } from "@orb/contracts/inference";
 import {
+  chatApiSchema,
   generationInputModalitySchema,
   modalitySchema,
   modelCatalogEntrySchema,
@@ -140,6 +141,9 @@ const endpointModelSchema = z
     /** Which tool choices the SERVER honours: `required`, a named function, `none`, and `parallel_tool_calls`. Each maps
      *  one-to-one onto the capability's per-mode tool-choice facts. Absent ⇒ not stated. */
     toolChoice: z.object({ required: z.boolean(), named: z.boolean(), none: z.boolean(), parallel: z.boolean() }).strip().optional(),
+    /** The chat apis the server's list says serve this model natively, for a route whose `features.listGated` admits only
+     *  those. Absent ⇒ the list states none. */
+    servedApis: z.array(chatApiSchema).optional(),
     /** The model's thinking controls as its server describes them (Ollama `/api/show` `thinking`): the boolean and named
      *  values `think` takes, and the one an omitted `think` runs, absent where the server does not say. Absent ⇒ not
      *  stated; `thinks` alone names no level. */

@@ -36,7 +36,10 @@ The docs are short: a field, shape or code they do not name is unconfirmed, not 
 | Images, file | `POST https://image.literouter.com/generate` | Image models | Docs \[/image-generation] |
 
 - A model that cannot take `/v1/responses` answers `400` saying it is not available there. Docs \[/endpoints]
+- Probe outranks both `400` rows above: every route answered every model probed with `200`. A model the list marks `converted` or leaves out answers through a translation. A Claude id translated onto Messages returns no thinking block and a house message id.
 - Each model's detail page states endpoint compatibility. An unknown result means it has not been confirmed. Docs \[/endpoints]
+- Probe: each list row's `endpoints` object states `chat_completions`, `messages`, `responses` and `generate_content` as `supported`, `converted` or `unknown`. Only `supported` serves the model natively, so the product sends a model on Messages, Responses or Gemini only where the list says `supported`.
+- Probe: Messages and Gemini take `x-api-key` or `x-goog-api-key` as well as a bearer key. All three routes stream: Messages as Anthropic events, Responses as `response.*` events, Gemini as `streamGenerateContent?alt=sse`.
 - The Messages route serves Claude Code with `ANTHROPIC_BASE_URL=https://api.literouter.com`. Docs \[/claude-code], model pages
 - `image.literouter.com` also answers as a Stable Diffusion WebUI for SillyTavern. Docs \[/image-generation]
 
@@ -247,4 +250,7 @@ Each line is one live call with an operator key on an ultimate-tier account; val
 {"id":"lr-gem-flashlite-googkey","request":"POST /v1beta/models/gemini-3.1-flash-lite:payg:generateContent","header":"x-goog-api-key","status":200,"native":true,"note":"thoughtSignature part"}
 {"id":"lr-gem-flashlite-bearer","request":"POST /v1beta/models/gemini-3.1-flash-lite:payg:generateContent","header":"Authorization: Bearer","status":200,"native":true}
 {"id":"lr-gem-gpt4omini","request":"POST /v1beta/models/gpt-4o-mini:payg:generateContent","list_status":"absent","status":200,"native":false}
+{"id":"lr-msg-haiku-stream","request":"POST /v1/messages","model":"claude-haiku-4.5:payg","stream":true,"status":200,"events":["message_start","content_block_start","ping","content_block_delta","content_block_stop","message_delta","message_stop"]}
+{"id":"lr-resp-gpt4omini-stream","request":"POST /v1/responses","model":"gpt-4o-mini:payg","stream":true,"status":200,"events":["response.created","response.output_text.delta","response.completed"]}
+{"id":"lr-gem-flashlite-stream","request":"POST /v1beta/models/gemini-3.1-flash-lite:payg:streamGenerateContent?alt=sse","header":"x-goog-api-key","status":200,"frames":"candidates"}
 ```

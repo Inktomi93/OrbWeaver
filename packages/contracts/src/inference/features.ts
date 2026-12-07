@@ -584,6 +584,10 @@ export const apiFeaturesSchema = z
     keepAlive: z.string().min(1).optional(),
     /** Ollama's native route: the prompt batch size (`options.num_batch`); a change reloads the model. */
     numBatch: z.int().positive().optional(),
+    /** The route serves only the models the server's list marks served on its api. A model the list does not mark, or
+     *  any model while the list is unread, never takes this route: the server answers another model through a lossy
+     *  translation, or not at all. */
+    listGated: z.boolean().optional(),
   })
   .strip();
 export type ApiFeatures = z.infer<typeof apiFeaturesSchema>;

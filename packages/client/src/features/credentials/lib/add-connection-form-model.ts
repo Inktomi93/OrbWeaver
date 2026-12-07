@@ -1,7 +1,7 @@
 // Connection authoring values and validation; saved keys are metadata-only choices, while pasted secrets are minted before the connection.
 
 import type { ProviderAuth, ProviderDef, ProviderId, Wire } from "@orb/contracts/inference";
-import { CONNECTION_OP_CODES, catalogReaderOf, LOCAL_LIGHT_SEED_ROWS, providerDialect, providerDisplayLabel, providerWire } from "@orb/contracts/inference";
+import { CONNECTION_OP_CODES, catalogReaderOf, catalogWire, LOCAL_LIGHT_SEED_ROWS, providerDialect, providerDisplayLabel } from "@orb/contracts/inference";
 import type { RefusalReason } from "@orb/contracts/refusal";
 import { isLoopbackHost } from "@orb/kit/allowed-hosts";
 import type { UserCredentialId } from "@orb/kit/ids";
@@ -162,7 +162,7 @@ export function modelIdExample(provider: ProviderDef): string {
   if (provider.auth === "endpoint") {
     return "e.g. Qwen/Qwen3-32B";
   }
-  return `e.g. ${providerDialect(provider) === "openrouter" ? "anthropic/claude-opus-5" : WIRE_MODEL_EXAMPLES[providerWire(provider)]}`;
+  return `e.g. ${providerDialect(provider) === "openrouter" ? "anthropic/claude-opus-5" : WIRE_MODEL_EXAMPLES[catalogWire(provider)]}`;
 }
 
 /** The plain-function field validator — provider picked, secret present where the auth kind needs one, a
