@@ -1,7 +1,7 @@
 // Reads the member rows once missed, each planted beside a control that must stay listed: a table keyed by a registry's
 // names, a narrowed element of a checked tuple, a member keyed by a constant that a provider doc names, a type literal
-// a satisfies clause maps per key, a warning type that restates its schema's key, and a checked member read handed to a
-// library's options.
+// a satisfies clause maps per key, and a checked member read handed to a library's options. A literal beside a ban on a
+// schema type's keys stays its own type.
 import { expect, test } from "@orb/testkit/tooling";
 import type { GraphScan } from "../../../tooling/src/unwired/index.ts";
 import { MEMBER_BUCKETS, scanGraph } from "../../../tooling/src/unwired/index.ts";
@@ -27,7 +27,7 @@ const PROVIDER_LIBRARY = {
   ].join("\n"),
 };
 
-test("a literal typed by a mapping over a registry's key alias keys a table and writes no registry member; one that keeps the member's type writes it", {
+test("a literal typed by a mapping over a registry's key alias keys a table and writes no registry member; one whose template names or fits the member writes it", {
   timeout: 120_000,
 }, async ({ plantedTree }) => {
   const scan = await graphScan(plantedTree, {
@@ -41,9 +41,14 @@ test("a literal typed by a mapping over a registry's key alias keys a table and 
       "export interface Held { readonly x: string; readonly y: string }",
       "export type HeldName = keyof Held;",
       'export const HELD: { readonly [K in HeldName]: Held[K] } = { x: "1", y: "2" };',
+      // a key-free template the members' own type fits may carry their values on, here into the registry type itself
+      "export interface Kept { readonly x: string; readonly y: string }",
+      "export type KeptName = keyof Kept;",
+      'const KEPT: { readonly [K in KeptName]: string } = { x: "1", y: "2" };',
+      "export const asKept: Kept = KEPT;",
     ].join("\n"),
   });
-  expect(rows(scan, FILE)).toEqual(["Held.x member-write-only", "Held.y member-write-only"]);
+  expect(rows(scan, FILE)).toEqual(["Held.x member-write-only", "Held.y member-write-only", "Kept.x member-write-only", "Kept.y member-write-only"]);
 });
 
 test("a read through an in-narrowed element of a checked const tuple reads the checked type's member; an unread one stays write-only", {
@@ -137,25 +142,32 @@ test("a type literal a satisfies clause maps per key only checks the value; a sc
   expect(rows(scan, FILE)).toEqual(["Labels.label member-write-only", "schemas.a.x member-validated", "schemas.b.y member-validated"]);
 });
 
-test("a literal beside a ban on the rest of a schema type's keys restates that type, so its reads read the schema's keys; a look-alike type does not", {
+test("a literal beside a ban on a schema type's keys reads only itself: the ban says what the value lacks, never where it came from", {
   timeout: 120_000,
 }, async ({ plantedTree }) => {
   const scan = await graphScan(plantedTree, {
     ...ZOD_MODULE,
     [FILE]: [
       'import { z } from "zod";',
-      "export const warningSchema = z.strictObject({ code: z.string(), knob: z.string().optional(), features: z.array(z.string()).optional(), cause: z.string().optional() });",
+      "export const warningSchema = z.strictObject({ code: z.string(), knob: z.string().optional(), features: z.array(z.string()).optional() });",
       "type Wire = z.infer<typeof warningSchema>;",
-      'type Detail = Exclude<keyof Wire, "code">;',
-      'type FeaturesWarning = { readonly code: "f"; readonly features: readonly string[] } & { readonly [Other in Exclude<Detail, "features">]?: never };',
+      'type FeaturesWarning = { readonly code: "f"; readonly features: readonly string[] } & { readonly [Other in Exclude<keyof Wire, "code" | "features">]?: never };',
       'type KnobWarning = { readonly code: "k" } & Readonly<Pick<Wire, "knob">>;',
       "export type Warning = FeaturesWarning | KnobWarning;",
-      // a mapping that retypes the rest of the keys bans nothing, so it restates nothing
-      'type Restated = { readonly cause: string } & { readonly [Other in Exclude<keyof Wire, "cause">]: string };',
-      'export const write = (): Wire => ({ code: "c", knob: "k", features: ["a"], cause: "x" });',
+      'export const write = (): Wire => ({ code: "c", knob: "k", features: ["a"] });',
       'export const read = (w: Warning): string => (w.code === "f" ? w.features.join() : (w.knob ?? ""));',
-      "export const restated = (r: Restated): string => r.cause;",
+      // a look-alike that bans a chosen key of an unrelated type, read only locally
+      "export interface Spec { readonly features: readonly string[]; readonly other: string }",
+      'export const make = (): Spec => ({ features: ["a"], other: "o" });',
+      'type Local = { readonly features: readonly string[] } & { readonly [K in Extract<keyof Spec, "other">]?: never };',
+      'const local: Local = { features: ["z"] };',
+      "export const readLocal = (): string => local.features.join();",
     ].join("\n"),
   });
-  expect(rows(scan, FILE)).toEqual(["warningSchema.cause member-write-only"]);
+  expect(rows(scan, FILE)).toEqual([
+    "warningSchema.code member-write-only",
+    "warningSchema.features member-write-only",
+    "Spec.features member-write-only",
+    "Spec.other member-write-only",
+  ]);
 });

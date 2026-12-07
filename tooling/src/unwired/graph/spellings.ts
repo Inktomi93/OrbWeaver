@@ -21,6 +21,7 @@ import {
 import type { APIRequestGenerator, Type } from "@typescript/native/sync";
 import { all } from "@typescript/native/sync";
 import { propertyNamed } from "../native.ts";
+import { KEY_TRANSPARENT } from "./library-names.ts";
 import { keyText } from "./resolve.ts";
 import type { FileSites } from "./sites.ts";
 import { isDeclKey } from "./sites.ts";
@@ -70,12 +71,18 @@ export function fileSpellings(state: GraphState, sites: FileSites): void {
   }
 }
 
-// The type a `Record<K, V>` stands beside in an intersection, through wrappers that take it as their one type argument
-// (`Readonly<Record<K, V>>`) and parentheses: `PricedUsage & Readonly<Record<"a" | "b", number>>` keys the record by
-// members the other side already holds.
+// The type a `Record<K, V>` stands beside in an intersection, through parentheses and the wrappers that keep their
+// argument's keys (`Readonly<Record<K, V>>`): `PricedUsage & Readonly<Record<"a" | "b", number>>` keys the record by
+// members the other side already holds. A wrapper that holds the record some other way (`Set<Record<K, V>>`) is not
+// keyed by it.
 function recordIntersected(record: Node): readonly Node[] {
   let at: Node = record;
-  for (let up = at.parent; isParenthesizedTypeNode(up) || (isTypeReferenceNode(up) && up.typeArguments?.length === 1); up = at.parent) {
+  for (
+    let up = at.parent;
+    isParenthesizedTypeNode(up) ||
+    (isTypeReferenceNode(up) && up.typeArguments?.length === 1 && isIdentifier(up.typeName) && KEY_TRANSPARENT.has(up.typeName.text));
+    up = at.parent
+  ) {
     at = up;
   }
   const { parent } = at;

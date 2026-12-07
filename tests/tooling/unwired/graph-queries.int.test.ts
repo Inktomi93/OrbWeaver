@@ -117,11 +117,13 @@ test("an inline axis re-spells a home, slices one, or repeats with no home; a ke
       // a record's keys beside a type that holds each of them list that type's keys; beside one that misses a key, an axis
       'export const priced = (usage: Spend & Readonly<Record<"s1" | "s2" | "s3", number>>): number => usage.s1;',
       'export const loose = (usage: Spend & Record<"s1" | "s2" | "t9", number>): number => usage.t9;',
+      // a set of records holds rows, not the record's keys, so its key union is still an axis
+      'export const held = (usage: Spend & Set<Record<"s1" | "s2" | "s3", number>>): number => usage.s1;',
     ].join("\n"),
   });
   const placed = (bucket: "union-re-spells-a-home" | "union-slice-of-a-home" | "union-repeated-no-home"): readonly string[] => labelsIn(scan, bucket, A);
   expect(placed("union-re-spells-a-home")).toEqual(["3 kind [p, q, r]"]);
-  expect(placed("union-slice-of-a-home")).toEqual(["4 mode [w, x, y]", "13 loose [s1, s2, t9]"]);
+  expect(placed("union-slice-of-a-home")).toEqual(["4 mode [w, x, y]", "13 loose [s1, s2, t9]", "14 held [s1, s2, s3]"]);
   expect(placed("union-repeated-no-home")).toEqual(["5 a [m, n, o]", "5 b [m, n, o]"]);
 });
 

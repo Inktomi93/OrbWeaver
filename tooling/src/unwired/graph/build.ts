@@ -12,7 +12,7 @@
 import { existsSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import process from "node:process";
-import type { CallExpression, InterfaceDeclaration, Node, TypeNode, TypeReferenceNode, VariableDeclaration } from "@typescript/native/ast";
+import type { CallExpression, InterfaceDeclaration, Node, VariableDeclaration } from "@typescript/native/ast";
 import {
   isAwaitExpression,
   isCallExpression,
@@ -20,7 +20,6 @@ import {
   isExportDeclaration,
   isIdentifier,
   isInterfaceDeclaration,
-  isMappedTypeNode,
   isNonNullExpression,
   isObjectBindingPattern,
   isObjectLiteralExpression,
@@ -32,8 +31,6 @@ import {
   isShorthandPropertyAssignment,
   isSpreadAssignment,
   isSpreadElement,
-  isTypeAliasDeclaration,
-  isTypeOperatorNode,
   isTypeReferenceNode,
   isVariableDeclaration,
   isVariableDeclarationList,
@@ -72,23 +69,12 @@ import { declaredNameOf, nodeAt } from "./declared.ts";
 import { Flows, insideGlobalScope, parseUses } from "./flows.ts";
 import { Keys } from "./keys.ts";
 import type { LibraryNames } from "./library-names.ts";
-import {
-  DRIZZLE_PACKAGE,
-  KEY_FILTERS,
-  libraryNames,
-  PLATFORM,
-  REACT_TYPES,
-  TRPC_INPUT,
-  TRPC_SERVER,
-  ZOD_LITERAL,
-  ZOD_PACKAGE,
-  ZOD_SAFE_PARSES,
-} from "./library-names.ts";
+import { DRIZZLE_PACKAGE, libraryNames, PLATFORM, REACT_TYPES, TRPC_INPUT, TRPC_SERVER, ZOD_LITERAL, ZOD_PACKAGE, ZOD_SAFE_PARSES } from "./library-names.ts";
 import { keySources, libraryKeySet, lostSlot, NO_KEY, packagesOf } from "./lost.ts";
 import { MemberLinks } from "./member-links.ts";
 import { MessageDoors } from "./message-doors.ts";
 import { rawSqlWrites } from "./raw-sql.ts";
-import { addAll, allOf, answer, keyText, unparenType, unwrap } from "./resolve.ts";
+import { addAll, allOf, answer, keyText, unwrap } from "./resolve.ts";
 import { READS } from "./roles.ts";
 import type { RootKind, Roots } from "./roots.ts";
 import { RouteParams } from "./routes.ts";
@@ -117,8 +103,6 @@ const CODE_FILE = /\.(?:m|c)?[jt]sx?$/u;
 // The hooks that hand back a `[value, setter]` tuple, confirmed against React's own declarations.
 const STATE_HOOKS: ReadonlySet<string> = new Set(["useState", "useReducer", "useOptimistic", "useActionState"]);
 const TYPE_DECLARATIONS: ReadonlySet<SyntaxKind> = new Set([SyntaxKind.InterfaceDeclaration, SyntaxKind.TypeAliasDeclaration]);
-// How many aliases and key filters a ban's key set is followed through to the `keyof T` it is spelled from.
-const KEY_SOURCE_HOPS = 8;
 // The declarations a qualified doc link's first name may name a type by.
 const TYPE_HOMES: ReadonlySet<SyntaxKind> = new Set([...TYPE_DECLARATIONS, SyntaxKind.ClassDeclaration]);
 const BANS: ReadonlySet<SyntaxKind> = new Set([SyntaxKind.UndefinedKeyword, SyntaxKind.NeverKeyword]);
@@ -900,9 +884,8 @@ class Builder {
 
   // `interface Leaf extends Base { readonly title: string }`, or `Base & { readonly title: Title }`: a member that
   // redeclares a member of an extended or intersected type holds the same field, so the analysis carries a read of
-  // either to the other (analyse.ts roleLinks). A literal intersected with a ban over the rest of a type's keys,
-  // `{ features: F } & { [K in Exclude<keyof Wire, "features">]?: never }`, restates that type's members: its members
-  // redeclare the members of the type the ban's keys are drawn from.
+  // either to the other (analyse.ts roleLinks). A ban over the rest of a type's keys, `{ [K in Exclude<keyof Wire, "f">]?:
+  // never }`, links nothing: it says the value lacks those keys, never that the value came from the type.
   #overrides(sites: FileSites): void {
     const state = this.#state;
     const own = (members: readonly Node[]): readonly { readonly name: string; readonly key: DeclKey }[] =>
@@ -918,8 +901,7 @@ class Builder {
       ...sites.intersectedLiterals.flatMap(({ literal, others }) => {
         // a ban, `when?: undefined`, holds no field of the type it intersects: it refuses the key
         const members = own(literal.members.filter((member) => !(isPropertySignatureDeclaration(member) && BANS.has(member.type.kind))));
-        const restated = this.#bannedKeySources(others);
-        return [...others, ...restated].flatMap((base) => members.map((member) => ({ ...member, base })));
+        return others.flatMap((base) => members.map((member) => ({ ...member, base })));
       }),
     ];
     const bases = state.world.typesAt(asks.map(({ base }) => base));
@@ -933,43 +915,6 @@ class Builder {
       }
     }
     this.#sharedBases(sites);
-  }
-
-  // The types whose keys a ban, `{ [K in Keys]?: never }`, draws its keys from: the `T` of a `keyof T` its key set is
-  // spelled from, through `Exclude` and `Extract` and the aliases on the way.
-  #bannedKeySources(parts: readonly TypeNode[]): readonly TypeNode[] {
-    const state = this.#state;
-    const names = libraryNames(state.world);
-    let pending = parts.flatMap((part) => {
-      const ban = unparenType(part);
-      return isMappedTypeNode(ban) && ban.type?.kind === SyntaxKind.NeverKeyword && ban.typeParameter.constraint !== undefined
-        ? [ban.typeParameter.constraint]
-        : [];
-    });
-    const found: TypeNode[] = [];
-    for (let hop = 0; hop < KEY_SOURCE_HOPS && pending.length > 0; hop++) {
-      const aliases: TypeReferenceNode[] = [];
-      for (const node of pending.map(unparenType)) {
-        if (isTypeOperatorNode(node) && node.operator === SyntaxKind.KeyOfKeyword) {
-          found.push(node.type);
-        } else if (isTypeReferenceNode(node)) {
-          aliases.push(node);
-        }
-      }
-      const filtered = aliases.filter(
-        (node) => isIdentifier(node.typeName) && KEY_FILTERS.has(node.typeName.text) && names.declaredBy(node.typeName, PLATFORM),
-      );
-      const named = aliases.filter((node) => !filtered.includes(node));
-      const symbols = state.batch(named.map((node) => resolvedSymbol(state.world, node.typeName)));
-      const declared = state.batch(
-        named.map((_, at) => (symbols[at]?.declarations[0] === undefined ? answer(undefined) : symbols[at].declarations[0].resolve.gen())),
-      );
-      pending = [
-        ...filtered.flatMap((node) => node.typeArguments?.[0] ?? []),
-        ...declared.flatMap((declaration) => (declaration !== undefined && isTypeAliasDeclaration(declaration) ? [declaration.type] : [])),
-      ];
-    }
-    return found;
   }
 
   // `interface Detail extends Authored, Resolved`, both declaring `name`: the checker resolves `detail.name` to one
