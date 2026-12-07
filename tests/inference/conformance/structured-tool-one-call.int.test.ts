@@ -6,9 +6,11 @@
 import type { GenerationCapability } from "@orb/contracts/inference";
 import { OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
-import { PARALLEL_TOOL_CALLS_KEY } from "#inference/backends/openai-compat/chat-shapes.ts";
 import type { ChatRoute } from "./runtime.fixtures.ts";
 import { CONFORMANCE_RESPONSE_FORMAT, chatCapability, driveChat, MAX_OUTPUT_TOKENS } from "./runtime.fixtures.ts";
+
+// The wire field that asks for one tool call at a time, spelled as the server reads it.
+const PARALLEL_TOOL_CALLS_KEY = "parallel_tool_calls";
 
 const SCRIPT = { deltas: ["done"], stop: "stop", tokensIn: 9, tokensOut: 2 } as const;
 

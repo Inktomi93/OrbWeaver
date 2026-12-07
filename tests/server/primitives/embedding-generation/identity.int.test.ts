@@ -861,8 +861,8 @@ test.for([
     readUnder: undefined,
     served: null,
   },
-  // The Custom row no longer states a route, so a connection that declares none embeds no image: the library holds a body
-  // it can no longer send, and serves again once the connection declares that route.
+  // The Custom row no longer states a route. A saved connection is backfilled to declare vllm-messages, so its library is
+  // served; a connection that declares none embeds no image, and the library holds a body it cannot send.
   {
     stored: "the row's own route",
     providerId: "custom-openai",

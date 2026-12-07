@@ -122,7 +122,7 @@ function openAiNativeShape(turn: TurnKnobs<CompatibleSpelling>, implicit: ChatPr
 }
 
 /** The body field that asks for one tool call at a time. */
-export const PARALLEL_TOOL_CALLS_KEY = "parallel_tool_calls";
+const PARALLEL_TOOL_CALLS_KEY = "parallel_tool_calls";
 
 // The @ai-sdk/openai-compatible provider models no `parallel_tool_calls`, so the switch rides the raw body.
 function parallelToolCallsBody(turn: TurnKnobs): Record<string, unknown> {

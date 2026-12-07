@@ -9,7 +9,14 @@ import { NoConnectionError, supportsManagedCompaction } from "@orb/inference";
 import { createResolveEmbeddingConnection } from "@orb/server/domain/embeddings";
 import { finiteReplies } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
-import { CORPUS_PROVIDER_ENDPOINT, createCorpusProviderExecution, createServerHarness, SECRET_BOX_TEST_KEY, withheldTable } from "@orb/testkit/node/composed";
+import {
+  backfillCustomBake,
+  CORPUS_PROVIDER_ENDPOINT,
+  createCorpusProviderExecution,
+  createServerHarness,
+  SECRET_BOX_TEST_KEY,
+  withheldTable,
+} from "@orb/testkit/node/composed";
 
 test("runtime operation capabilities retain stateful chat and concrete embedding route behavior", async () => {
   await using root = await createServerHarness({ secretBoxKey: SECRET_BOX_TEST_KEY });
@@ -184,11 +191,11 @@ test("an endpoint encoder in the packaged vectors' own space embeds a shipped av
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model,
     allowBackground: true,
-    declared: {
+    declared: backfillCustomBake({
       kind: "embedding",
       embedding: { dims: BUILT_IN_EMBED_DIMS, maxInputTokens: 8192, input: ["text", "image"], ...(dtype === undefined ? {} : { dtype }) },
       server: { detectServer: false },
-    },
+    }),
   });
   await root.services.connection.setBinding({ principal: owner, task: "imageEmbed", connectionId: endpoint.id });
   const avatar = await shippedAvatar();
