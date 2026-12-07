@@ -1,10 +1,10 @@
-// @subject packages/inference/src/backends/v4/result.ts
+// @subject packages/inference/src/backends/language-model/result.ts
 // The spend a server states on its own usage frame. On a BYOK connection the frame's `cost` is the gateway fee and the
 // upstream figure the provider's charge, so the spend is their sum with both kept; a BYOK frame without the upstream
 // figure and a charge in another currency state no dollar spend; a frame with no cost states none either.
 
 import { expect, test } from "@orb/testkit/node";
-import { reportedCostOf } from "#inference/backends/v4/result.ts";
+import { reportedCostOf } from "#inference/backends/language-model/result.ts";
 
 test("a plain charge is the spend, with the prompt and completion split under either spelling", () => {
   expect(reportedCostOf({ cost: 0.5 })).toStrictEqual({ costUsd: 0.5, costDetails: { totalUsd: 0.5 } });

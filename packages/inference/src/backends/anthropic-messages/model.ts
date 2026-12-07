@@ -16,16 +16,12 @@
 import { createAnthropic } from "@ai-sdk/anthropic";
 import type { LanguageModelV4 } from "@ai-sdk/provider";
 import { isPlainObject } from "@orb/kit/guards";
+import { resolvedScrubSet, responseCacheHeaders, TRAILING_SLASH_RE, withoutEmptyKeyHeader } from "#backends/http";
+import { mergeUserBody, upstreamEchoOf } from "#backends/wire";
 import type { Resolved } from "#contract";
 import { ProviderError } from "#contract";
 import type { AnthropicCall } from "#src/contract/anthropic-backend.ts";
-import { withoutEmptyKeyHeader } from "../http/fetch-json.ts";
-import { responseCacheHeaders } from "../http/response-cache.ts";
-import { resolvedScrubSet } from "../http/sanitize.ts";
-import { TRAILING_SLASH_RE } from "../http/wire-literals.ts";
-import { captureOf, wrapFetch } from "../v4/fetch.ts";
-import { upstreamEchoOf } from "../wire/upstream-echo.ts";
-import { mergeUserBody } from "../wire/user-body.ts";
+import { captureOf, wrapFetch } from "../language-model/fetch.ts";
 import { ANTHROPIC_PLACED_EXTRAS } from "./extras.ts";
 
 const V1_PATH = "/v1";

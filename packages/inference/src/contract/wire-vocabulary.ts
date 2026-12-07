@@ -22,7 +22,7 @@ export const ENCRYPTED_REASONING_INCLUDE = "reasoning.encrypted_content";
 export const INVALID_ENCRYPTED_CONTENT_CODE = "invalid_encrypted_content";
 
 /** The `providerOptions` key a replayed provider-owned part carries its stored origin under, for the item-replay strip
- *  (`backends/v4/prompt.ts`). No SDK names it, and a converter reads only its own provider's key, so it never reaches a
+ *  (`backends/language-model/prompt.ts`). No SDK names it, and a converter reads only its own provider's key, so it never reaches a
  *  request body. */
 export const REPLAY_ORIGIN_KEY = "orbReplayOrigin";
 

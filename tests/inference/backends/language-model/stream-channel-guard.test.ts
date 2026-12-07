@@ -1,4 +1,4 @@
-// @subject packages/inference/src/backends/v4/stream.ts
+// @subject packages/inference/src/backends/language-model/stream.ts
 // The V4 fold refuses a stream that opened a channel it recognises and never closed it. Every installed wire
 // pairs `text-start` with `text-end` and `reasoning-start` with `reasoning-end` before its finish part (each
 // SDK's flush arm closes whatever is still open — `@ai-sdk/openai-compatible@3.0.100`,
@@ -9,7 +9,7 @@
 
 import { ProviderError } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
-import { drainStream } from "#inference/backends/v4/stream.ts";
+import { drainStream } from "#inference/backends/language-model/stream.ts";
 
 type StreamPart = Parameters<typeof drainStream>[0] extends ReadableStream<infer T> ? T : never;
 

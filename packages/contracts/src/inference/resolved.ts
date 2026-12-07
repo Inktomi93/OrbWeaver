@@ -6,33 +6,24 @@
 import type { ModelId, UserConnectionId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { z } from "zod";
-import type { ChatApi } from "./apis.ts";
-import { chatApiSchema } from "./apis.ts";
 import { capabilitySchema } from "./capability/capability.ts";
 import type { CapabilityFacts } from "./capability/facts.ts";
 import { capabilityFactsSchema } from "./capability/facts.ts";
 import type { Capability, RequirementVerdict } from "./capability/index.ts";
 import { requirementVerdictSchema } from "./capability/reads.ts";
 import { modelIdSchema } from "./model-schema.ts";
-import type { ProviderId } from "./provider-id.ts";
-import { providerIdSchema } from "./provider-id.ts";
 import type { ProviderDef } from "./provider-schema.ts";
 import { providerDefSchema } from "./provider-schema.ts";
 import type { RouteKey } from "./route-key.ts";
 import { routeKeySchema } from "./route-key.ts";
 import type { Task } from "./tasks.ts";
 import { taskSchema } from "./tasks.ts";
-import type { Wire } from "./wires.ts";
-import { wireSchema } from "./wires.ts";
 
 export interface ResolvedConnectionView {
   readonly task: Task;
   readonly connectionId: UserConnectionId;
-  readonly providerId: ProviderId;
-  readonly wire: Wire;
-  /** The chat protocol the turn is addressed by; `null` for a non-chat kind (embedding/rerank rows have none). */
-  readonly api: ChatApi | null;
-  /** The route the resolve selected, as a structured key: what every route-scoped fact was read under. */
+  /** The route the resolve selected, as a structured key: what every route-scoped fact was read under, and the one
+   *  home of its provider, wire and chat api (`null` on a non-chat kind) in the view. */
   readonly route: RouteKey;
   readonly model: ModelId;
   readonly capability: Capability;
@@ -46,9 +37,6 @@ export interface ResolvedConnectionView {
 export const resolvedConnectionViewSchema: z.ZodType<ResolvedConnectionView> = z.strictObject({
   task: taskSchema,
   connectionId: typeIdSchema(ID_PREFIX.userConnection),
-  providerId: providerIdSchema,
-  wire: wireSchema,
-  api: chatApiSchema.nullable(),
   route: routeKeySchema,
   model: modelIdSchema,
   capability: capabilitySchema,

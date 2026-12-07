@@ -3,10 +3,10 @@
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
 import { errorMessage } from "@orb/kit/error-message";
+import { resolvedScrubSet, sanitizeApiError } from "#backends/http";
+import { redactSecretsFromText } from "#backends/wire";
 import type { AgentSdkExecution, AgentSdkExecutionDeps, AgentSdkQueryLease } from "#contract";
 import { ProviderError } from "#contract";
-import { resolvedScrubSet, sanitizeApiError } from "../http/sanitize.ts";
-import { redactSecretsFromText } from "../wire/openai-body.ts";
 import { SdkStderr } from "./stderr.ts";
 
 /** Publish ownership before native query construction, including deferred spawns and construction failures. */

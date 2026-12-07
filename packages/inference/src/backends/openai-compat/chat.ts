@@ -1,59 +1,62 @@
 // ONE chat turn on the openai-compat wire over a V4 `doStream`. The turn: the shared prompt builder lays out the wire
 // plan, the composed plan (`plan/compose.ts`) decides the knobs, reasoning, prefill stamp and structured carriers
 // ONCE, the placer decides the cache breakpoints (a route whose plan places markers), the dialect's option builder
-// emits what the SDK models natively, the transport's hooks shape the rest of the body, the shared reducer drains the stream, and the
+// (`packages/inference/src/backends/openai-compat/chat-shapes.ts`) emits what the SDK models natively, the transport's hooks shape the rest of the body, the shared reducer drains the stream, and the
 // result mapper folds usage/cost/finish onto the one `ChatResult` record. Pre-commit retry + the
 // openrouter mandatory-reasoning strip-and-replay-once ride `runWithPreCommitRetry`; every degrade is a
 // `warning` event (D41).
 
-import type { OpenAILanguageModelChatOptions } from "@ai-sdk/openai";
-import type { OpenAICompatibleLanguageModelChatOptions } from "@ai-sdk/openai-compatible";
-import type { JSONObject, LanguageModelV4CallOptions, SharedV4Headers, SharedV4ProviderOptions } from "@ai-sdk/provider";
+import type { JSONObject, LanguageModelV4CallOptions, SharedV4Headers } from "@ai-sdk/provider";
 import type { RequestIds } from "@orb/contracts/chat";
-import type { CachePolicy, GenerationCapability, ResolvedWarning, ResponseCache } from "@orb/contracts/inference";
+import type { GenerationCapability, ResolvedWarning, ResponseCache } from "@orb/contracts/inference";
 import { cacheMinTokensOf, DEFAULT_ATTACHMENT_QUALITY } from "@orb/contracts/inference";
-import type { IntentEffortLevel } from "@orb/contracts/preset";
-import { isPlainObject } from "@orb/kit/guards";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
-import type { ChatResult, OpenAiCompatChatRequest, RateLimitSnapshot, ResolvedChatKnobs } from "#contract";
+import {
+  cachePolicyContextOf,
+  createLiveEvents,
+  emitTurnSpanEvents,
+  forbiddenAsRefusal,
+  observeChatResult,
+  providerErrorFromHttp,
+  providerLogger,
+  rateLimitCanaryEvent,
+  rateLimitFromHeaders,
+  refusalWords,
+  requestIdsFromHeaders,
+  resolvedScrubSet,
+  responseCacheOf,
+  responseReplaySupportedFor,
+  runWithPreCommitRetry,
+  speaksResponseReplay,
+  turnAbortSignal,
+  withSchemaRejection,
+} from "#backends/http";
+import type { LogprobTap } from "#backends/wire";
+import {
+  automaticCachePlan,
+  CHAT_REQUEST_WITNESS,
+  explicitCachePlan,
+  logprobTap,
+  ownServerRefusals,
+  placeExplicitCacheMarkers,
+  requestFieldWarnings,
+} from "#backends/wire";
+import type { ChatResult, OpenAiCompatChatRequest, RateLimitSnapshot } from "#contract";
 import { generationOf, generationReadOf, ProviderError, replayCensusOf } from "#contract";
-import type { ChatCompletionsReasoningSpelling, ComposedTurn, ComposeRefusal } from "#src/contract/compose.ts";
-import { EFFORT_OFF } from "#src/contract/compose.ts";
+import type { ComposedTurn, ComposeRefusal } from "#src/contract/compose.ts";
 import type { ProviderLogger } from "#src/contract/http.ts";
 import type { ModelCall, OpenAiCompatChatDeps } from "#src/contract/openai-backend.ts";
-import type { StructuredPlan } from "#src/contract/structured.ts";
 import type { StreamDrain, WirePlan } from "#src/contract/v4.ts";
 import type { CacheWriteReceipt, ExplicitCachePlan } from "#src/contract/wire.ts";
-import { CHAT_BODY_KEY, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
 import { composeRefusalError, composeTurn, plannedChatBody } from "#src/plan/compose.ts";
 import { structuredChatResult } from "#src/plan/reply.ts";
-import type { SpelledSampling } from "#src/plan/sampling.ts";
 import { samplerKnobOfKey, spellSampling } from "#src/plan/sampling.ts";
-import { forbiddenAsRefusal, providerErrorFromHttp, refusalWords, withSchemaRejection } from "../http/error-classify.ts";
-import { observeChatResult } from "../http/generation-observation.ts";
-import { turnAbortSignal } from "../http/idle-timeout.ts";
-import { createLiveEvents } from "../http/live-events.ts";
-import { providerLogger } from "../http/provider-log.ts";
-import { rateLimitCanaryEvent, rateLimitFromHeaders } from "../http/rate-limit-headers.ts";
-import { requestIdsFromHeaders } from "../http/request-ids.ts";
-import type { ChatPromptCacheFields } from "../http/response-cache.ts";
-import { cachePolicyContextOf, implicitPromptCacheFields, responseCacheOf, responseReplaySupportedFor, speaksResponseReplay } from "../http/response-cache.ts";
-import { runWithPreCommitRetry } from "../http/retry.ts";
-import { resolvedScrubSet } from "../http/sanitize.ts";
-import { emitTurnSpanEvents } from "../http/turn-span.ts";
-import { plannedOptions, standardSampling } from "../v4/options.ts";
-import { buildWirePlan, replayedPlan } from "../v4/prompt.ts";
-import { cutCallWarnings, emitTurnReceipts, reportedCostOf, sdkWarnings, toChatResult } from "../v4/result.ts";
-import { drainStream } from "../v4/stream.ts";
-import { effortWordOf } from "../wire/applied-effort.ts";
-import { automaticCachePlan, explicitCachePlan, placeExplicitCacheMarkers } from "../wire/cache-control.ts";
-import { CHAT_REQUEST_WITNESS, requestFieldWarnings } from "../wire/chat-request-witness.ts";
-import { contextCompressionBody } from "../wire/context-compression.ts";
-import type { LogprobTap } from "../wire/logprobs.ts";
-import { chatLogprobsBody, logprobTap } from "../wire/logprobs.ts";
-import { ownServerRefusals } from "../wire/own-server-refusals.ts";
-import { upstreamRoutingBody } from "../wire/upstream-routing.ts";
+import { buildWirePlan, replayedPlan } from "../language-model/prompt.ts";
+import { cutCallWarnings, emitTurnReceipts, reportedCostOf, sdkWarnings, toChatResult } from "../language-model/result.ts";
+import { drainStream } from "../language-model/stream.ts";
+import type { OpenRouterSpelling, TurnKnobs, TurnShape } from "./chat-shapes.ts";
+import { appliedEffortOf, chatShapeOf, prefixOptions } from "./chat-shapes.ts";
 import { languageModelFor, sdkKeyOf, transportFactsOf } from "./model.ts";
 import type { RawTap } from "./raw-tap.ts";
 import { chatCompletionsTap, foldTap } from "./raw-tap.ts";
@@ -61,8 +64,6 @@ import { isMandatoryReasoningRejection } from "./reasoning.ts";
 import { spelledReplyRefusal, spelledServerRefusal } from "./server-refusals.ts";
 import { servicePricedStandard } from "./service-tier.ts";
 import { resolveBannedPhrases, resolveWordBias } from "./tokens.ts";
-
-const OLLAMA_THINK_KEY = "think";
 
 // ── cache placement (explicit-cache routes) ────────────────────────────────────────────────────────────────────
 
@@ -94,171 +95,6 @@ function placeCache(args: {
     // The explicit-cache routes mark no tool.
     written: { historyDepths: placed.historyDepths, systemBlocks: placed.systemBlocks, toolBlocks: 0, requestBlocks: args.automaticCache === null ? 0 : 1 },
   };
-}
-
-// ── the per-dialect option builders ───────────────────────────────────────────────────────────────────────
-
-type OpenRouterSpelling = Extract<ChatCompletionsReasoningSpelling, { readonly channel: "openrouter-block" }>;
-type CompatibleSpelling = Extract<ChatCompletionsReasoningSpelling, { readonly channel: "effort-word" }>;
-
-/** The turn's composed knobs and spellings, computed once per turn (never per attempt). */
-interface TurnKnobs<S extends ChatCompletionsReasoningSpelling = ChatCompletionsReasoningSpelling> {
-  readonly automaticCache: ExplicitCachePlan | null;
-  readonly knobs: ResolvedChatKnobs;
-  /** The samplers as the planned spelling writes them: the V4 options and the row's own body fields. */
-  readonly sampling: SpelledSampling;
-  /** The composed reasoning spelling (`plan/reasoning.ts`): OpenRouter's block, or the compatible word and switches. */
-  readonly reasoning: S;
-  /** The turn's tools, tool choice and structured payload as composed. */
-  readonly plan: StructuredPlan;
-  /** `parallel_tool_calls: false` rides: the tools planner chose it (`plan/tools.ts`). */
-  readonly parallelOff: boolean;
-}
-
-/** The planned response format's strictness, where one rides natively. */
-function plannedStrict(plan: StructuredPlan): boolean | undefined {
-  return plan.responseFormat?.vehicle === "response-format" ? plan.responseFormat.strict : undefined;
-}
-
-interface TurnShape {
-  readonly options: Omit<LanguageModelV4CallOptions, "prompt" | "abortSignal">;
-  readonly extraBody: Record<string, unknown>;
-  readonly templateOff?: boolean | undefined;
-}
-
-/** The openai-compatible transport: the planned effort word and budget field; verbosity rides the SDK's
- *  `textVerbosity` option; the unmodelled sampler knobs ride `providerOptions[name]` under the row's own spelling,
- *  which the SDK spreads into the body. */
-function openAiCompatibleShape(turn: TurnKnobs<CompatibleSpelling>, key: string): TurnShape {
-  const { knobs, sampling } = turn;
-  const { word: effort, budgetBody: budget, templateOff } = turn.reasoning;
-  const strict = plannedStrict(turn.plan);
-  const providerOptions: SharedV4ProviderOptions = {
-    [key]: {
-      // The row's own sampler and budget spellings ride beside the typed options; the SDK spreads them into the body.
-      ...sampling.body,
-      ...budget,
-      ...({
-        ...(knobs.verbosity !== undefined ? ({ textVerbosity: knobs.verbosity } satisfies Partial<OpenAICompatibleLanguageModelChatOptions>) : {}),
-        ...(strict !== undefined ? ({ strictJsonSchema: strict } satisfies Partial<OpenAICompatibleLanguageModelChatOptions>) : {}),
-      } satisfies OpenAICompatibleLanguageModelChatOptions),
-    },
-  };
-  return {
-    options: {
-      ...standardSampling(sampling.options, knobs.maxOutputTokens),
-      ...(effort !== undefined ? { reasoning: effort } : {}),
-      ...plannedOptions(turn.plan),
-      providerOptions,
-    },
-    extraBody: parallelToolCallsBody(turn),
-    templateOff,
-  };
-}
-
-/** The cache-control body keys the plan resolved, written over the shape's own body for the dialects whose SDK has no
- *  typed option for them. */
-function withPrefixBody<S extends TurnShape>(shape: S, body: Record<string, unknown>): S {
-  return { ...shape, extraBody: { ...shape.extraBody, ...body } };
-}
-
-/** The `@ai-sdk/openai` chat route: the options that model types ride `providerOptions.openai`. The prompt-cache controls
- *  are the typed fields the plan resolved (`implicit`), where the compatible shape writes them as raw body keys; the
- *  unmodelled sampler spellings the compatible package spreads into the body have no option here, so they ride the raw
- *  body. `systemMessageMode: "system"` keeps the system row's role the compatible body sends: the SDK would otherwise
- *  send `developer` to the models its catalog calls reasoning models, and an id the catalog does not know resolves to
- *  nothing, which throws. */
-function openAiNativeShape(turn: TurnKnobs<CompatibleSpelling>, implicit: ChatPromptCacheFields): TurnShape {
-  const { knobs, sampling } = turn;
-  const { word: effort, budgetBody: budget, templateOff } = turn.reasoning;
-  const strict = plannedStrict(turn.plan);
-  const providerOptions: SharedV4ProviderOptions = {
-    [PROVIDER_OPTIONS_KEY.openai]: {
-      systemMessageMode: "system",
-      ...(knobs.verbosity !== undefined ? ({ textVerbosity: knobs.verbosity } satisfies Partial<OpenAILanguageModelChatOptions>) : {}),
-      ...(strict !== undefined ? ({ strictJsonSchema: strict } satisfies Partial<OpenAILanguageModelChatOptions>) : {}),
-      ...(implicit.key === null ? {} : ({ promptCacheKey: implicit.key } satisfies Partial<OpenAILanguageModelChatOptions>)),
-      ...(implicit.breakpoint === null ? {} : ({ promptCacheOptions: implicit.breakpoint } satisfies Partial<OpenAILanguageModelChatOptions>)),
-      ...(implicit.retention === null ? {} : ({ promptCacheRetention: implicit.retention } satisfies Partial<OpenAILanguageModelChatOptions>)),
-    } satisfies OpenAILanguageModelChatOptions,
-  };
-  return {
-    options: {
-      ...standardSampling(sampling.options, knobs.maxOutputTokens),
-      ...(effort !== undefined ? { reasoning: effort } : {}),
-      ...plannedOptions(turn.plan),
-      providerOptions,
-    },
-    extraBody: { ...sampling.body, ...budget, ...parallelToolCallsBody(turn) },
-    templateOff,
-  };
-}
-
-// The @ai-sdk/openai-compatible provider models no `parallel_tool_calls`, so the switch rides the raw body.
-function parallelToolCallsBody(turn: TurnKnobs): Record<string, unknown> {
-  return turn.parallelOff ? { parallel_tool_calls: false } : {};
-}
-
-/** The router transport: the compatible package with the router's reasoning block, the managed context-compression
- *  plugin and its sticky session key, as body fields. Verbosity rides the body too: the router forwards an unmodelled field to the upstream (`debug.echo_upstream_body` showed `verbosity: "low"` reach an
- *  upstream Responses body as `text.verbosity`). The user's own body merges last and wins every key it states, so a
- *  computed field it owns is not written at all. */
-function openRouterShape(req: OpenAiCompatChatRequest, turn: TurnKnobs<OpenRouterSpelling>, key: string, includeReasoning: boolean): TurnShape {
-  const { connection } = req;
-  const { knobs, sampling } = turn;
-  const strict = plannedStrict(turn.plan);
-  const providerOptions: SharedV4ProviderOptions = {
-    [key]: { ...(strict !== undefined ? { strictJsonSchema: strict } : {}) } satisfies OpenAICompatibleLanguageModelChatOptions,
-  };
-  return {
-    options: {
-      ...standardSampling(sampling.options, includeReasoning ? knobs.maxOutputTokens : knobs.replayMaxOutputTokens),
-      ...plannedOptions(turn.plan),
-      providerOptions,
-    },
-    extraBody: {
-      ...sampling.body,
-      // The reasoning block stays outside the SDK's options: it sends `max`, which no typed effort set holds (`openRouterBlock`).
-      ...(includeReasoning && turn.reasoning.block !== undefined ? { reasoning: { ...turn.reasoning.block } } : {}),
-      ...(turn.automaticCache === null ? {} : { cache_control: { ...turn.automaticCache.directive } }),
-      ...(knobs.verbosity !== undefined ? { verbosity: knobs.verbosity } : {}),
-      ...upstreamRoutingBody(connection, req.chatId),
-      ...contextCompressionBody(connection, knobs),
-      ...(turn.parallelOff || turn.plan.parallelToolCalls === false ? { parallel_tool_calls: false } : {}),
-    },
-  };
-}
-
-/** The effort the LAST attempt's options carried, read off the shape (never recomputed from the knobs):
- *  the router block — the body's `reasoning.effort` (`"none"` when off; a budget or the mandatory
- *  replay carries no effort word ⇒ `null`); openai-compatible — the V4 `reasoning` word when the row spells
- *  `reasoning_effort`, `none` where the template kwarg alone spelled thinking off, else nothing was sent ⇒ `null`. A
- *  native route records what its own body carried: Ollama's `think` as sent, where `false` is off and `true` is on at
- *  no level. That is what was asked, not what ran. */
-function appliedEffortOf(
-  shape: TurnShape | undefined,
-  channel: ChatCompletionsReasoningSpelling["channel"],
-  nativeBody: Readonly<Record<string, unknown>> | undefined,
-  sentBody: unknown,
-): IntentEffortLevel | null {
-  if (nativeBody !== undefined) {
-    const think = nativeBody[OLLAMA_THINK_KEY];
-    return think === false ? EFFORT_OFF : effortWordOf(think);
-  }
-  if (shape === undefined) {
-    return null;
-  }
-  if (channel === "openrouter-block") {
-    const reasoning = shape.extraBody["reasoning"];
-    return isPlainObject(reasoning) ? effortWordOf(reasoning["effort"]) : null;
-  }
-  // The SDK's own model table can rewrite the planned word (it sends `none` for a tools turn it knows the route refuses
-  // thinking on), so the body it built is what the turn applied.
-  const sent = isPlainObject(sentBody) ? effortWordOf(sentBody[CHAT_BODY_KEY.reasoningEffort]) : null;
-  if (sent !== null) {
-    return sent;
-  }
-  return shape.templateOff === true ? EFFORT_OFF : effortWordOf(shape.options.reasoning);
 }
 
 // ── the stream ────────────────────────────────────────────────────────────────────────────────────────────
@@ -336,49 +172,6 @@ async function drainWithReplay(
     }
     throw err;
   }
-}
-
-/** The turn's shape, with the logprob ask every dialect writes into the raw body (`packages/inference/src/backends/wire/logprobs.ts`). */
-function chatShapeOf(args: Parameters<typeof dialectShapeOf>[0]): TurnShape {
-  const shape = dialectShapeOf(args);
-  return { ...shape, extraBody: { ...shape.extraBody, ...chatLogprobsBody(args.turn.knobs.logprobs) } };
-}
-
-/** The planner chose the spelling, the route's transport chooses the SDK that writes it. */
-function dialectShapeOf(args: {
-  readonly req: OpenAiCompatChatRequest;
-  readonly turn: TurnKnobs;
-  readonly spelling: ChatCompletionsReasoningSpelling;
-  readonly transport: ReturnType<typeof transportFactsOf>;
-  readonly prefix: ReturnType<typeof prefixOptions>;
-  readonly key: string;
-  readonly includeReasoning: boolean;
-}): TurnShape {
-  const { spelling, prefix } = args;
-  if (spelling.channel === "openrouter-block") {
-    return withPrefixBody(openRouterShape(args.req, { ...args.turn, reasoning: spelling }, args.key, args.includeReasoning), prefix.body);
-  }
-  const turn = { ...args.turn, reasoning: spelling };
-  return args.transport.chatOptions === "openai"
-    ? openAiNativeShape(turn, prefix.implicit)
-    : withPrefixBody(openAiCompatibleShape(turn, args.key), prefix.body);
-}
-
-function prefixOptions(
-  policy: CachePolicy,
-  generation: GenerationCapability,
-  chatId: OpenAiCompatChatRequest["chatId"],
-): { readonly splitSystem: boolean; readonly body: Record<string, unknown>; readonly implicit: ChatPromptCacheFields } {
-  const implicit = implicitPromptCacheFields(policy, generation, chatId, "chat-completions");
-  const common = {
-    ...(implicit.retention === null ? {} : { prompt_cache_retention: implicit.retention }),
-    ...(implicit.key === null ? {} : { prompt_cache_key: implicit.key }),
-  };
-  // A marker plan splits the system prompt so its static part can carry its own marker.
-  const splitSystem = policy.prefix.action === "markers";
-  return implicit.breakpoint === null
-    ? { splitSystem, body: common, implicit }
-    : { splitSystem, body: { ...common, prompt_cache_options: implicit.breakpoint }, implicit };
 }
 
 /** One chat-completions turn as compose plans it, beside the cache policy and the prompt layout its ask read. */

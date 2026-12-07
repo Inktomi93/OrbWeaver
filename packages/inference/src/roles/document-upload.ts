@@ -21,12 +21,11 @@ import { HTTP_STATUS } from "@orb/kit/http-status";
 import { pdfPageCount } from "@orb/kit/pdf-pages";
 import type { ScheduleOp } from "@orb/kit/time";
 import { z } from "zod";
+import { authHeaders, fetchJson, resolvedScrubSet } from "#backends/http";
 import type { ChatHistoryMessage, ChatRequest, DocumentUploadKey, DocumentUploadStore, UserContentPart } from "#contract";
 import { ProviderError } from "#contract";
 import { PDF_MEDIA_TYPE } from "#src/contract/chat.ts";
 import type { InferenceDeps } from "#src/contract/runtime.ts";
-import { authHeaders, fetchJson } from "../backends/http/fetch-json.ts";
-import { resolvedScrubSet } from "../backends/http/sanitize.ts";
 import { fileReferenceKeyOf } from "./attachment-fit.ts";
 
 /** The upload's own bound: the server allows the transfer 120 s and the parse another 120 s, and answers only after both. */

@@ -959,11 +959,11 @@ const TEST_CONSTANT_HOMES = {
     "TOKENIZER_GATE_REASONS, PROXY_READINESS, ProxyReadiness and proxySilentLine: the words an editor read shows for a word a proxy kept from its model's server, and the log line for a proxy that did not answer, which the proxy tokenize suite asserts per answer",
   "packages/inference/src/backends/openai-compat/think-tags.ts":
     "thinkTagMiddleware: the middleware gate its stream-split unit suite drives over a synthetic part stream, which no inference door forwards",
-  "packages/inference/src/backends/v4/fetch.ts":
+  "packages/inference/src/backends/language-model/fetch.ts":
     "wrapFetch: the V4 transport's capture tap, whose echo gate only a scripted stream can drive and which no inference door forwards",
-  "packages/inference/src/backends/v4/result.ts":
+  "packages/inference/src/backends/language-model/result.ts":
     "toChatResult: the drained-stream → ChatResult fold its unit suite asserts the absent-key rule through, which no inference door forwards",
-  "packages/inference/src/backends/v4/stream.ts":
+  "packages/inference/src/backends/language-model/stream.ts":
     "drainStream and STREAM_CUT_WITHOUT_FINISH_PART: the V4 fold its unit suite drives over a synthetic part stream, and the sentence of the cut the conformance suite reads, which no inference door forwards",
   "packages/inference/src/backends/wire/list-copy.ts":
     "the warn lines a model list writes for the rows it left off, skipped, priced as unknown or refused a limit, and the reasons a list gives for listing nothing without a saved credential, a server URL or the bundled Claude runtime, which the catalog list suites read back",
@@ -992,9 +992,9 @@ const TEST_CONSTANT_HOMES = {
     "detectServer, fetchProxyLane and proxyModelReady: the detection probes, the proxy lane read and the proxy readiness a suite drives through a scripted fetch, which no inference door forwards",
   "packages/inference/src/catalog/mirror.ts":
     "createMirror: the stored-snapshot read its suite drives over a seeded store, whose refusal of a row the schema cannot read falls back to a live fetch and which no inference door forwards; FAILED_WARM_HOLD_MS: how long a failed warm is answered from memory, which the hatch suite advances its clock past",
-  "packages/inference/src/catalog/google.ts":
+  "packages/inference/src/catalog/readers/google.ts":
     "fetchGoogleModels: the native Google list read its suite drives over a scripted page, whose per-row skip report no inference door forwards",
-  "packages/inference/src/catalog/openrouter.ts":
+  "packages/inference/src/catalog/readers/openrouter.ts":
     "fetchOpenRouterCatalog and fetchOpenRouterUpstreams: the keyless catalog read and one model's per-upstream list, which its suites drive over scripted and recorded lists, whose per-row skip report and upstream list no inference door forwards",
   "packages/inference/src/capability/sources/advertised/openrouter.ts":
     "advertisedFromOpenRouter: the advertised tier's own statement over a catalog row and its upstream list, which its unit suite drives over recorded router answers. The door's leaves show only the folded value, and a curated row states the same refused tool-choice forms for Sonnet 5.5, so the door cannot pin this tier's statement",
@@ -1011,7 +1011,8 @@ const TEST_CONSTANT_HOMES = {
   "packages/inference/src/backends/http/fetch-json.ts":
     "SERVER_READ_TIMEOUT_MS: the deadline of a read that loads nothing, whose window the upstream-list suite fires to end a list that does not answer",
   "packages/inference/src/catalog/endpoint.ts":
-    "fetchEndpointModels and NANOGPT_DETAILED_PATH: the hosted and llama.cpp list read its suite drives over a scripted list, whose per-row unknown-modality report no inference door forwards, and the path of the NanoGPT list the live and scripted suites read the request by",
+    "fetchEndpointModels: the hosted and llama.cpp list read its suite drives over a scripted list, whose per-row unknown-modality report no inference door forwards",
+  "packages/inference/src/catalog/readers/nanogpt.ts": "NANOGPT_DETAILED_PATH: the path of the NanoGPT list the live and scripted suites read the request by",
   "packages/inference/src/capability/sources/curated/anthropic.ts":
     "OPENROUTER_ANTHROPIC_UPSTREAM: the upstream an OpenRouter Claude request is pinned to, which no inference door forwards",
   "packages/inference/src/capability/sources/curated/loader.ts":
@@ -1034,6 +1035,8 @@ const TEST_CONSTANT_HOMES = {
     "planTokenCount: the token-count planner its per-route suite reads the plan and its causes from, which the door shows only as a counter",
   "packages/inference/src/plan/media.ts":
     "GOOGLE_IMAGES, GoogleImagePlan, OPENAI_COMPAT_IMAGES, OpenAiCompatImagePlan, imageNormalizerFor, planImageRequest, requireImagePlan and toImageUrl: the image planner and its per-wire plan types its suite reads plans and refusals from, which no inference door forwards",
+  "packages/inference/src/contract/agent-sdk-backend.ts":
+    "UNRECOGNIZED_SDK_VALUE: the member a terminal reason this SDK release does not name records, which the turn-failure suite asserts",
   "packages/inference/src/contract/chat.ts":
     "AGENT_CONTINUATION_PROMPT_STUB and AGENT_PROMPT_TAIL_JOINER: the prompt an agent-sdk turn sends with no trailing user row and the joiner of a multi-row tail, which the seed suite reads off the query prompt",
   "packages/inference/src/contract/identity.ts":
@@ -2768,7 +2771,7 @@ const EXECUTOR_BOUNDARIES = [
     from: { path: `${INFERENCE}backends/([^/]+)/` },
     to: {
       path: `${INFERENCE}backends/([^/]+)/`,
-      pathNot: [`${INFERENCE}backends/$1/`, `${INFERENCE}backends/(http|wire|v4)/`],
+      pathNot: [`${INFERENCE}backends/$1/`, `${INFERENCE}backends/(http|wire|language-model)/`],
     },
   },
   {

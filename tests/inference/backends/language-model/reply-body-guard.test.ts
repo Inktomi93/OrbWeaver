@@ -1,4 +1,4 @@
-// @subject packages/inference/src/backends/v4/fetch.ts
+// @subject packages/inference/src/backends/language-model/fetch.ts
 // A reply that declares itself JSON is read before the SDK sees it. One that does not parse is the endpoint's fault, a
 // retryable server error that keeps the parser's own failure, never an empty success. One that carries the vendor's own error
 // object under the connection's error path reaches the SDK as an OpenAI-shaped error, with the vendor's words and code, so
@@ -9,7 +9,7 @@ import { ProviderError } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import { NO_PROVIDER_SECRETS, resolvedScrubSet } from "#inference/backends/http/sanitize.ts";
 import { ERROR_BODY_LIMIT } from "#inference/backends/http/wire-literals.ts";
-import { wrapFetch } from "#inference/backends/v4/fetch.ts";
+import { wrapFetch } from "#inference/backends/language-model/fetch.ts";
 
 const REQUEST_URL = "http://models.example.test/v1/chat/completions";
 const JSON_HEADERS = { "content-type": "application/json" };

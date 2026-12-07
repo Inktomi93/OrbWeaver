@@ -188,7 +188,7 @@ export const BUILTIN_PROVIDER_ROWS = [
     baseUrl: "https://api.openai.com/v1",
     // All inputs of one embeddings request together are at most 300,000 tokens; past that the whole request answers
     // 400 `max_tokens_per_request` (docs/law/openai-api-surface-replies.md, Embeddings).
-    features: { diagnostics: "openai", embedBatch: { maxTokens: 300_000 } },
+    features: { diagnostics: "openai", modelInfoApi: "openai", embedBatch: { maxTokens: 300_000 } },
     catalog: "url",
     metered: true,
     docsUrl: "https://platform.openai.com/docs",

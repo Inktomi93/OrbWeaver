@@ -1,7 +1,7 @@
 // Hold a tail that can open a credential spelling, escaped or raw, across chunks; truncate only already-scrubbed diagnostic text.
 import { redactKnownSecrets, secretSpellingTail } from "@orb/kit/secret-redaction";
-import { sanitizeApiError } from "../http/sanitize.ts";
-import { redactSecretsFromText } from "../wire/openai-body.ts";
+import { sanitizeApiError } from "#backends/http";
+import { redactSecretsFromText } from "#backends/wire";
 
 const TAIL_CHARS = 2048;
 

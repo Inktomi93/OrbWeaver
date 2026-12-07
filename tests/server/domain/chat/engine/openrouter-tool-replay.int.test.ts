@@ -1,7 +1,7 @@
 // The reasoning details OpenRouter hangs on a tool call ride back on the leg that answers it and on a later turn's
 // history, through the real recurse loop, the variant's stored signatures and the provider's own request conversion.
-// @subject packages/inference/src/backends/v4/stream.ts
-// @subject packages/inference/src/backends/v4/prompt.ts
+// @subject packages/inference/src/backends/language-model/stream.ts
+// @subject packages/inference/src/backends/language-model/prompt.ts
 // @subject packages/server/src/domain/chat/engine/pipeline.ts
 // @subject packages/server/src/domain/chat/substrate/wire-history.ts
 import { spawn } from "node:child_process";

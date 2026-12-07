@@ -1,4 +1,4 @@
-// @subject packages/inference/src/backends/v4/fetch.ts
+// @subject packages/inference/src/backends/language-model/fetch.ts
 // A redirect on the SDK wire is refused, never followed, and the failure names the address it pointed at so the user can
 // type it as the Server URL. A relative target resolves against the request, and a host the server chose that carries our
 // credential is scrubbed from the line.
@@ -7,7 +7,7 @@ import { ProviderError } from "@orb/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { expect, test } from "@orb/testkit/node";
 import { resolvedScrubSet } from "#inference/backends/http/sanitize.ts";
-import { wrapFetch } from "#inference/backends/v4/fetch.ts";
+import { wrapFetch } from "#inference/backends/language-model/fetch.ts";
 
 const SECRET = "redirect-secret-9c41e7";
 const REQUEST_URL = "http://models.example.test/v1/chat/completions";

@@ -1,4 +1,4 @@
-// @subject packages/inference/src/catalog/anthropic.ts
+// @subject packages/inference/src/catalog/readers/anthropic.ts
 // The built-in Anthropic row against the live service. Tagged `live`, so only `E2E_LIVE=1` runs it. It skips naming the
 // key it looked for when none is set, and skips as "key unusable" when the service refuses the key, so a dead key never
 // reads as a product failure. Each case spends a few tokens at most.

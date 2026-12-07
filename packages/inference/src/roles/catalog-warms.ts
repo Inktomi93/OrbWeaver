@@ -2,22 +2,19 @@
 // by the last waiter's abort (`catalog/joined-warm.ts`). A read shared across turns (the late probe, a proxy's
 // readiness, the stated-lane fill) runs under its own signal, so no one caller's abort ends it.
 
-import type { AgentSdkModel, ModelCatalogEntry, ModelKind, ProviderDef, UserConnection } from "@orb/contracts/inference";
-import { catalogWire, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
+import type { AgentSdkModel, CatalogSource, ModelCatalogEntry, ModelKind, ProviderDef, UserConnection } from "@orb/contracts/inference";
+import { catalogSourceOf, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import type { ModelId } from "@orb/kit/ids";
+import { abortableWait, NO_PROVIDER_SECRETS, resolvedScrubSet } from "#backends/http";
+import { scrubbedReason } from "#backends/wire";
+import { fetchAnthropicModels, fetchGoogleModels, fetchOpenRouterCatalog, fetchOpenRouterUpstreams } from "#catalog";
 import { findModel } from "#identity";
-import { abortableWait } from "../backends/http/abort-wait.ts";
-import { NO_PROVIDER_SECRETS, resolvedScrubSet } from "../backends/http/sanitize.ts";
 import type { ProxyReadiness } from "../backends/openai-compat/tokenize-copy.ts";
 import { proxySilentLine } from "../backends/openai-compat/tokenize-copy.ts";
-import { scrubbedReason } from "../backends/wire/model-listing.ts";
-import { fetchAnthropicModels } from "../catalog/anthropic.ts";
 import { detectServer, fetchProxyLane, ProxyModelNotLoaded, proxyModelReady, proxyUpstreamBase, whileLoaded } from "../catalog/detect.ts";
 import { fetchEndpointModels, probeListedModel } from "../catalog/endpoint.ts";
-import { fetchGoogleModels } from "../catalog/google.ts";
 import { joinedWarms } from "../catalog/joined-warm.ts";
-import { fetchOpenRouterCatalog, fetchOpenRouterUpstreams } from "../catalog/openrouter.ts";
 import type { CatalogListingDeps, DetectArgs, EndpointFetchArgs, Mirror } from "../contract/catalog.ts";
 import { ProviderError } from "../contract/errors.ts";
 import type { ProviderRegistry } from "../contract/registry.ts";
@@ -53,6 +50,12 @@ export interface CatalogWarms {
   readonly warmDetect: ResolverContext["warmDetect"];
   readonly listAgentSdkCatalog: (identity: SpawnIdentity, signal: AbortSignal) => Promise<MirrorWarm<AgentSdkModel[]>>;
   readonly upstreamReadiness: UpstreamReadiness;
+}
+
+/** One catalog source's endpoint warm: its list read, and whether a listed model is probed on its own server. */
+interface WarmSource {
+  readonly fetch: (warmSignal: AbortSignal) => Promise<EndpointModel[]>;
+  readonly probesModels: boolean;
 }
 
 /** What the proxy at `baseUrl` says about one model. A proxy that does not answer is reported through `warn`, and the
@@ -255,20 +258,31 @@ export function createCatalogWarms(deps: InferenceDeps, registry: ProviderRegist
       ...(probing ? { probeModel: connection.model } : {}),
       warn,
     });
-    // The Anthropic list needs its `anthropic-version` header, which only the provider's own lister sends.
-    const wire = catalogWire(provider);
-    const fetchRows = (warmSignal: AbortSignal): Promise<EndpointModel[]> => {
-      if (wire === "google-generative-ai") {
-        return fetchGoogleModels({ baseUrl, secret, secrets, label: "Google models", signal: warmSignal, warn }, fetchImpl, provider.id);
-      }
-      if (wire === "anthropic-messages") {
-        return fetchAnthropicModels(
-          { baseUrl, secret, secrets, label: "Anthropic models", signal: warmSignal, warn, headers: connection.transport?.headers },
-          fetchImpl,
-        );
-      }
-      return fetchEndpointModels(argsUnder(warmSignal));
+    const endpointRows: WarmSource = { fetch: (warmSignal) => fetchEndpointModels(argsUnder(warmSignal)), probesModels: false };
+    // Each source's list read, and whether a listed model is probed on its own server. Only an OpenAI-shape server
+    // answers a model's probes; the Anthropic list needs its `anthropic-version` header, which only its own lister sends.
+    const sources: Readonly<Record<CatalogSource, WarmSource>> = {
+      "openai-compat": { ...endpointRows, probesModels: true },
+      "google-generative-ai": {
+        fetch: (warmSignal) => fetchGoogleModels({ baseUrl, secret, secrets, label: "Google models", signal: warmSignal, warn }, fetchImpl, provider.id),
+        probesModels: false,
+      },
+      "anthropic-messages": {
+        fetch: (warmSignal) =>
+          fetchAnthropicModels(
+            { baseUrl, secret, secrets, label: "Anthropic models", signal: warmSignal, warn, headers: connection.transport?.headers },
+            fetchImpl,
+          ),
+        probesModels: false,
+      },
+      // The resolver warms no endpoint list for these sources (`listsEndpointMirror` in `READER_FACTS`); a call reads the generic list,
+      // over the wire each one's list is read on.
+      openrouter: { ...endpointRows, probesModels: true },
+      "agent-sdk": endpointRows,
+      "local-light": endpointRows,
     };
+    const source = sources[catalogSourceOf(provider)];
+    const fetchRows = source.fetch;
     const mirror = endpointModels(listUrl, modelInfoApi, tenant);
     // Behind a proxy every dial that can reach the model's server (the list, its probe) waits on the proxy saying
     // the model is loaded, because its pass-through starts a stopped one; until then only the stored list is read, so a
@@ -302,7 +316,7 @@ export function createCatalogWarms(deps: InferenceDeps, registry: ProviderRegist
       warn,
     });
     // A list warmed for another model on this server, or without probes, carries none of this model's own.
-    if (warm.ok && probing && wire === "openai-compat") {
+    if (warm.ok && probing && source.probesModels) {
       await probeUnprobedModel(mirror, argsUnder(sharedWarmSignal()), connection.model);
     }
   };

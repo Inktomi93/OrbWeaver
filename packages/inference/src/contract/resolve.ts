@@ -75,7 +75,7 @@ export interface ResolvedChatKnobs {
   readonly turnId: string;
   readonly reasoning: ResolvedReasoning;
   /** How much of the model's OWN prior thinking rides back on this turn (§8.8), after the capability gate and
-   *  the reasoning-enabled coherence rule. The wire does not spell it — `v4/prompt.ts` already emits whatever
+   *  the reasoning-enabled coherence rule. The wire does not spell it — `language-model/prompt.ts` already emits whatever
    *  reasoning parts the delivered history carries — so this is the ASSEMBLY's instruction, resolved here so
    *  the policy has one home. The chat engine reads the same answer through `resolveCarryReasoning`. */
   readonly carryReasoning: CarryReasoning;

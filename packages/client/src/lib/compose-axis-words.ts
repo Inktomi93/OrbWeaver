@@ -10,23 +10,23 @@ export const CONFLICT_ROW_WORDS: Readonly<Record<ConflictRowId, string>> = {
   "prefill-suppresses-thinking": "this server answers nothing when it continues your last message with thinking on",
   "manual-thinking-forced-choice": "a thinking budget can't run while a tool call is required",
   "manual-thinking-forced-carrier": "a thinking budget can't run while the answer must come as a tool call",
-  "thinking-forced-choice": "this protocol can't require a tool call while thinking is on",
-  "thinking-forced-carrier": "this protocol can't send the answer as a required tool call while thinking is on",
+  "thinking-forced-choice": "this route can't require a tool call while thinking is on",
+  "thinking-forced-carrier": "this route can't send the answer as a required tool call while thinking is on",
   "prefill-native-format": "a reply that continues your last message can't use structured output",
   "prefill-native-format-with-tools": "a reply that continues your last message can't use structured output beside tools",
   "prefill-with-thinking": "this model can't continue your last message while thinking is on",
-  "reasoning-forbids-tools": "tools need thinking off on this protocol",
-  "reasoning-forbids-tool-carriers": "an answer sent as a tool call needs thinking off on this protocol",
-  "tools-uncarried-offered": "this protocol carries no tools",
-  "tools-uncarried-required": "this turn needs its tools, and this protocol carries none",
-  "continue-uncarried": "this protocol can't continue your last message",
-  "forced-choice-beside-native-format": "this protocol can't require a tool call beside structured output",
+  "reasoning-forbids-tools": "tools need thinking off on this route",
+  "reasoning-forbids-tool-carriers": "an answer sent as a tool call needs thinking off on this route",
+  "tools-uncarried-offered": "this route carries no tools",
+  "tools-uncarried-required": "this turn needs its tools, and this route carries none",
+  "continue-uncarried": "this route can't continue your last message",
+  "forced-choice-beside-native-format": "this route can't require a tool call beside structured output",
 };
 
 /** Why an axis does not carry a preset's settings on the connection, as the clause after the axis's name. */
 export const AXIS_REFUSAL_WORDS: Readonly<Record<AxisRefusalCode, string>> = {
   ...CONFLICT_ROW_WORDS,
-  "planner-refused": "this connection's protocol can't spell these settings",
+  "planner-refused": "this connection's route can't spell these settings",
   "no-chat-api": "this connection has no chat protocol",
 };
 

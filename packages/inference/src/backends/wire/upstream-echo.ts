@@ -1,7 +1,7 @@
 // The UPSTREAM ECHO: a router that can be asked to return the body it forwarded to the upstream. Each way of asking is
 // one row: the body path whose `true` asks, and the path, in the first data frame that carries it, that answers. Chat
 // completions answers on the stream's first frame; Responses answers on a `response.debug` frame after the envelope's. The capture
-// (`v4/fetch.ts`) reads a row and never a vendor's field name, so a router that echoes another way is one more row.
+// (`language-model/fetch.ts`) reads a row and never a vendor's field name, so a router that echoes another way is one more row.
 // A server names its row in `features.upstreamEcho` (`UPSTREAM_ECHOES` in `@orb/contracts/inference`).
 
 import type { EchoSpelling } from "@orb/contracts/inference";

@@ -19,7 +19,7 @@ export interface NextTurnInputs {
   /** The verdict read settled as an error: no cause exists, and the room's ability to reply is unknown. */
   readonly availabilityFailed: boolean;
   /** The host viewer's own chat-role resolution (`connection.resolveChatCapability`). */
-  readonly resolved: Pick<ResolvedConnectionView, "connectionId" | "providerId" | "model"> | undefined;
+  readonly resolved: Pick<ResolvedConnectionView, "connectionId" | "model"> | undefined;
   readonly resolveFailed: boolean;
   readonly connections: CreditConnections;
 }

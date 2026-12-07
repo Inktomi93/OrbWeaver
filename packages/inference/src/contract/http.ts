@@ -1,4 +1,4 @@
-import type { ProviderId, Wire, WireSchemaMode } from "@orb/contracts/inference";
+import type { ProviderId, TokenUsage, Wire, WireSchemaMode } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
@@ -83,14 +83,7 @@ export interface IdleAbort {
 
 /** Per-turn usage sub-object on a `provider.turn` line. All optional so a turn that never reached a result
  *  frame still logs a coherent line. */
-export interface ProviderTurnUsage {
-  readonly tokensIn?: number;
-  readonly tokensOut?: number;
-  readonly reasoningTokens?: number | null;
-  readonly cacheReadTokens?: number;
-  readonly cacheWriteTokens?: number;
-  readonly costUsd?: number;
-}
+export type ProviderTurnUsage = Partial<TokenUsage> & { readonly costUsd?: number };
 
 /** The (model × wire-shape) cell the funnel resolved, plus every dropped/ignored knob. Report-only. */
 interface ProviderCapabilityLog {
@@ -170,10 +163,8 @@ interface ProviderCapabilityDrop {
 }
 
 /** The cache-rot signal: a collapsed hitRatio with a spiked cacheWriteTokens is the re-bill, in one grep. */
-interface ProviderCacheLog {
+interface ProviderCacheLog extends Pick<TokenUsage, "cacheReadTokens" | "cacheWriteTokens"> {
   readonly turnId: string;
-  readonly cacheReadTokens: number | null;
-  readonly cacheWriteTokens: number | null;
   readonly breakpointsPlaced: number;
   readonly breakpointOffsets: readonly number[];
   readonly hitRatio: number | null;

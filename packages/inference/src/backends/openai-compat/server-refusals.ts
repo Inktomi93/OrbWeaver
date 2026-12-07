@@ -10,11 +10,10 @@
 import type { LanguageModelV4Usage } from "@ai-sdk/provider";
 import type { ErrorSpelling } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
+import { extractHttpErrorDiagnostic, NO_PROVIDER_SECRETS, sanitizeApiError } from "#backends/http";
+import { redactSecretsFromText } from "#backends/wire";
 import type { ProviderScrubSet, Resolved } from "#contract";
 import { ProviderError } from "#contract";
-import { extractHttpErrorDiagnostic } from "../http/error-classify.ts";
-import { NO_PROVIDER_SECRETS, sanitizeApiError } from "../http/sanitize.ts";
-import { redactSecretsFromText } from "../wire/openai-body.ts";
 
 /** The server's own text for a refusal this file re-voices, so a reader can still see what it said. */
 const SERVER_DETAIL_LIMIT = 200;

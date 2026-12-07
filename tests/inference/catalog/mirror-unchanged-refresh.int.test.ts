@@ -9,7 +9,7 @@ import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
 import { NO_PROVIDER_SECRETS } from "#inference/backends/http/sanitize.ts";
 import { createMirror } from "#inference/catalog/mirror.ts";
-import { fetchOpenRouterCatalog } from "#inference/catalog/openrouter.ts";
+import { fetchOpenRouterCatalog } from "#inference/catalog/readers/openrouter.ts";
 
 const KEY = "catalog:openrouter";
 const BASE_URL = "https://catalog.test/api/v1";

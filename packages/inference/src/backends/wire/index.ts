@@ -1,0 +1,46 @@
+// The wire-shaping door: cache markers, request bodies, witnesses, list decoding and the copy every backend and reader
+// shares. Only what another module imports is forwarded.
+
+export { toAnthImageBlock } from "./anth-image-block.ts";
+export { effortWordOf } from "./applied-effort.ts";
+export {
+  automaticCachePlan,
+  cacheDepthCovering,
+  explicitCachePlan,
+  placeExplicitCacheMarkers,
+  preservesCacheBlockEnds,
+  rowIndexAtCacheDepth,
+} from "./cache-control.ts";
+export { CHAT_REQUEST_WITNESS, requestFieldWarnings } from "./chat-request-witness.ts";
+export { contextCompressionBody } from "./context-compression.ts";
+export { embeddingCostOf } from "./embedding-cost.ts";
+export { decodeEmbeddingVector } from "./embedding-decode.ts";
+export { DOC_INSTRUCTION, embeddingPrompt, fitToDim, QUERY_INSTRUCTION } from "./embedding-input.ts";
+export {
+  namedItems,
+  needsServerUrlReason,
+  noPriceMarkersLine,
+  refusedLimitsLine,
+  runtimeAbsentReason,
+  SKIP_REASONS_SHOWN,
+  savedCredentialOnlyReason,
+  unknownModalitiesLine,
+  unpinnedWindowLine,
+  unreadPriceOverridesLine,
+  unservedRowsLine,
+} from "./list-copy.ts";
+export { decodeRows, reportSkipped, rowName } from "./list-rows.ts";
+export type { LogprobTap } from "./logprobs.ts";
+export { chatLogprobsBody, logprobTap, withGoogleLogprobs, withResponsesLogprobs } from "./logprobs.ts";
+export type { ListingDoor } from "./model-listing.ts";
+export { bareCatalogEntry, credentialHealthOfList, failedListing, listEnvelopeOf, listingOf, scrubbedReason } from "./model-listing.ts";
+export { applyIncludeExclude, redactHeaders, redactSecretsFromText } from "./openai-body.ts";
+export { ownServerRefusals } from "./own-server-refusals.ts";
+export { agentSdkVariantMetadata, prefixBindingDropsOf, systemFingerprintOf, variantProviderMetadataOf } from "./provider-metadata.ts";
+export type { WitnessBook, WitnessKind } from "./unmodelled-witness.ts";
+export { createWitnessLog, foldWitnesses, hasOutcome, refuseWitnessedCut, unmodelledWarnings, witnessBook } from "./unmodelled-witness.ts";
+export { asksEcho, echoedBodyOf, upstreamEchoOf } from "./upstream-echo.ts";
+export { upstreamRoutingBody } from "./upstream-routing.ts";
+export { mergeUserBody } from "./user-body.ts";
+export type { MetadataTable } from "./vendor-metadata-witness.ts";
+export { fieldsReadBy, foldUnnamedFields, VENDOR_METADATA_WITNESS, witnessUnnamedFields } from "./vendor-metadata-witness.ts";

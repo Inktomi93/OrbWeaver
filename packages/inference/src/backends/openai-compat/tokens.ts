@@ -8,6 +8,7 @@ import { TOKEN_ID_KEY } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import { parseJsonText } from "@orb/kit/json";
 import { z } from "zod";
+import { authHeaders, fetchJson, resolvedScrubSet, serverRootOf } from "#backends/http";
 import type { Resolved, ResolvedSampling } from "#contract";
 import { ProviderError } from "#contract";
 import { endpointTokensKey, endpointTokensPrefix } from "#src/contract/catalog-keys.ts";
@@ -16,8 +17,6 @@ import type { SnapshotStore } from "#src/contract/runtime.ts";
 import type { MeasureTokens, TokenizeEndpoint } from "#src/contract/token-count.ts";
 import { LOGIT_BIAS_BAN, VLLM_BAD_WORDS } from "#src/plan/sampling.ts";
 import { planTokenCount } from "#src/plan/tokens.ts";
-import { authHeaders, fetchJson, serverRootOf } from "../http/fetch-json.ts";
-import { resolvedScrubSet } from "../http/sanitize.ts";
 
 /** One server's tokenize endpoint: where it lives under the server root, the body for one word, and the ids and
  *  pieces out of its answer. `wordKeysNative` = the server's own `logit_bias` takes word keys as they are. */

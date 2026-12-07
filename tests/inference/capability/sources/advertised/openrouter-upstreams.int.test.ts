@@ -8,7 +8,7 @@ import type { ModelCatalogEntry } from "@orb/contracts/inference";
 import { createControlledTimers, createFrozenClock } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { advertisedFromOpenRouter } from "#inference/capability/sources/advertised/openrouter.ts";
-import { fetchOpenRouterCatalog, fetchOpenRouterUpstreams } from "#inference/catalog/openrouter.ts";
+import { fetchOpenRouterCatalog, fetchOpenRouterUpstreams } from "#inference/catalog/readers/openrouter.ts";
 import type { RecordedModel } from "../../../catalog/openrouter-upstreams.fixtures.ts";
 import {
   DEEPSEEK_V3_2,

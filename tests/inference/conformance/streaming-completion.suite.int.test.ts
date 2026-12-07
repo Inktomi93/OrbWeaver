@@ -1,4 +1,4 @@
-// @subject packages/inference/src/backends/v4/stream.ts
+// @subject packages/inference/src/backends/language-model/stream.ts
 // @subject packages/inference/src/backends/agent-sdk/runner.ts
 import type { Wire } from "@orb/contracts/inference";
 
@@ -6,7 +6,7 @@ import { NORMALIZED_FINISH_REASONS } from "@orb/contracts/inference";
 
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
-import { STREAM_CUT_WITHOUT_FINISH_PART } from "#inference/backends/v4/stream.ts";
+import { STREAM_CUT_WITHOUT_FINISH_PART } from "#inference/backends/language-model/stream.ts";
 
 import type { ChatScript } from "./runtime.fixtures.ts";
 

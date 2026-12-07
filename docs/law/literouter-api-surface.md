@@ -8,7 +8,7 @@ updated: 2026-12-07
 
 The mined vendor surface of the LiteRouter API: routes, request fields, model ids and variants, billing, limits and error codes.
 This doc is the citation home so capability work stops re-guessing it. The provider row lives in
-`packages/contracts/src/inference/builtin-providers.ts`, the list reader in `packages/inference/src/catalog/endpoint.ts`,
+`packages/contracts/src/inference/builtin-providers.ts`, the list reader in `packages/inference/src/catalog/readers/literouter.ts`,
 and the curated sampler row in `packages/inference/src/capability/sources/curated/hosted-routers.ts`. This doc states vendor facts, not our rulings.
 
 ## Sources and authority

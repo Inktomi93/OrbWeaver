@@ -4,6 +4,30 @@
 import type { RequestIds } from "@orb/contracts/chat";
 import type { ResolvedWarning } from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
+import {
+  cachePolicyContextOf,
+  createLiveEvents,
+  emitTurnSpanEvents,
+  observeChatResult,
+  providerErrorFromHttp,
+  providerLogger,
+  rateLimitFromHeaders,
+  requestIdsFromHeaders,
+  resolvedScrubSet,
+  runWithPreCommitRetry,
+  turnAbortSignal,
+  withSchemaRejection,
+} from "#backends/http";
+import {
+  CHAT_REQUEST_WITNESS,
+  effortWordOf,
+  foldWitnesses,
+  hasOutcome,
+  logprobTap,
+  ownServerRefusals,
+  requestFieldWarnings,
+  witnessBook,
+} from "#backends/wire";
 import type { ChatResult, GoogleBackendDeps, GoogleChatRequest, RateLimitSnapshot } from "#contract";
 import { generationOf, generationReadOf, ProviderError, replayCensusOf } from "#contract";
 import type { ComposedTurn, ComposeRefusal } from "#src/contract/compose.ts";
@@ -14,25 +38,9 @@ import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
 import { composeRefusalError, composeTurn } from "#src/plan/compose.ts";
 import { structuredChatResult } from "#src/plan/reply.ts";
-import { providerErrorFromHttp, withSchemaRejection } from "../http/error-classify.ts";
-import { observeChatResult } from "../http/generation-observation.ts";
-import { turnAbortSignal } from "../http/idle-timeout.ts";
-import { createLiveEvents } from "../http/live-events.ts";
-import { providerLogger } from "../http/provider-log.ts";
-import { rateLimitFromHeaders } from "../http/rate-limit-headers.ts";
-import { requestIdsFromHeaders } from "../http/request-ids.ts";
-import { cachePolicyContextOf } from "../http/response-cache.ts";
-import { runWithPreCommitRetry } from "../http/retry.ts";
-import { resolvedScrubSet } from "../http/sanitize.ts";
-import { emitTurnSpanEvents } from "../http/turn-span.ts";
-import { buildWirePlan, replayedPlan } from "../v4/prompt.ts";
-import { cutCallWarnings, emitTurnReceipts, reportedCostOf, sdkWarnings, toChatResult } from "../v4/result.ts";
-import { drainStream, filteredFinish } from "../v4/stream.ts";
-import { effortWordOf } from "../wire/applied-effort.ts";
-import { CHAT_REQUEST_WITNESS, requestFieldWarnings } from "../wire/chat-request-witness.ts";
-import { logprobTap } from "../wire/logprobs.ts";
-import { ownServerRefusals } from "../wire/own-server-refusals.ts";
-import { foldWitnesses, hasOutcome, witnessBook } from "../wire/unmodelled-witness.ts";
+import { buildWirePlan, replayedPlan } from "../language-model/prompt.ts";
+import { cutCallWarnings, emitTurnReceipts, reportedCostOf, sdkWarnings, toChatResult } from "../language-model/result.ts";
+import { drainStream, filteredFinish } from "../language-model/stream.ts";
 import { witnessUnmodelledGoogleParts } from "./frames.ts";
 import { googleModelId, googleProviderFor } from "./model.ts";
 import { googleOptions } from "./options.ts";

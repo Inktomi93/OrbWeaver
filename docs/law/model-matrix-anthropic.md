@@ -73,7 +73,7 @@ Every 1M window is the default; no beta raises it. Batches take up to 300K outpu
 | Mythos Preview | 1M / 128K (DOCS \[/models/overview]) | text, image | MATCH: the Mythos Preview row in `anthropic.ts` | not listed | not checked |
 
 - Output modality is text on every model. Ours MATCH on every route (family base `anthropic.ts:129`).
-- PDF rides a `document` block; `@ai-sdk/anthropic` converts a `file` part with `application/pdf` to one. The direct row states `file` (`anthropic.ts`, the row after the family base), and the Models API reader maps `pdf_input` to `file` (`packages/inference/src/catalog/anthropic.ts`). MATCH on every direct id but Mythos Preview, which states none.
+- PDF rides a `document` block; `@ai-sdk/anthropic` converts a `file` part with `application/pdf` to one. The direct row states `file` (`anthropic.ts`, the row after the family base), and the Models API reader maps `pdf_input` to `file` (`packages/inference/src/catalog/readers/anthropic.ts`). MATCH on every direct id but Mythos Preview, which states none.
 - The Compat route refuses `input_audio` and `file` parts with 400. Ours MATCH: the family base states text and image only. DOCS \[/cli-sdks-libraries/libraries/openai-sdk]
 - The Agent SDK window is our own pin (`CLAUDE_CODE_DISABLE_1M_CONTEXT=1`), stated with its reason at `anthropic.ts:813-814`. It is a route ruling, not a vendor fact.
 

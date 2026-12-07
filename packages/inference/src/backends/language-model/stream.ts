@@ -32,11 +32,11 @@ import { HTTP_STATUS_CLASS, HTTP_STATUS_MAX } from "@orb/kit/http-status";
 import type { JsonValue } from "@orb/kit/json";
 import { jsonValueSchema, parseJsonText } from "@orb/kit/json";
 import { z } from "zod";
+import { classifyHttpStatus } from "#backends/http";
 import type { GeneratedImage, ToolCallInput } from "#contract";
 import { ProviderError } from "#contract";
 import type { CutToolCall, DrainCallbacks, StreamDrain } from "#src/contract/v4.ts";
 import { BASE64, CONTENT_FILTER_FINISH, PART_PROVENANCE_KEY, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
-import { classifyHttpStatus } from "../http/error-classify.ts";
 
 /** An OpenAI-compatible error frame's payload (NanoGPT's Error Handling page: `{status, message, code}`). */
 const errorPartStatusSchema = z.looseObject({ status: z.number().int().min(HTTP_STATUS_CLASS.clientError).max(HTTP_STATUS_MAX) });

@@ -2,9 +2,9 @@
 // never prompt/RP/system-prompt content. Bound ONCE per backend (`createAgentSdkLog`) — no global logger.
 
 import type { ProviderId } from "@orb/contracts/inference";
+import { providerLogger } from "#backends/http";
 import type { AgentSdkLog } from "#src/contract/agent-sdk-backend.ts";
 import type { InferenceLog } from "#src/contract/runtime.ts";
-import { providerLogger } from "../http/provider-log.ts";
 
 const WIRE = "agent-sdk";
 

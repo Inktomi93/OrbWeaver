@@ -37,10 +37,9 @@
 
 import type { JsonValue } from "@orb/kit/json";
 import { parseJsonText } from "@orb/kit/json";
+import { CONTENT_TYPE, EVENT_STREAM, encodeSseData, SSE_DONE, sseDataPayload, sseFrameTransform } from "#backends/http";
 import { ProviderError } from "#contract";
 import { REFUSED_PREFIX } from "#src/contract/wire-vocabulary.ts";
-import { encodeSseData, sseDataPayload, sseFrameTransform } from "../http/sse.ts";
-import { CONTENT_TYPE, EVENT_STREAM, SSE_DONE } from "../http/wire-literals.ts";
 
 const EVENT_PREFIX = "event:";
 const DELTA = "response.reasoning_text.delta";

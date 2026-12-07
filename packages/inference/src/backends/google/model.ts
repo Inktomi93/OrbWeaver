@@ -8,18 +8,15 @@
 // keys from that same list).
 // A name containing "vertex" therefore re-keys the bag off `google` and silently zeroes its readers — the
 // thought-signature replay reads `providerMetadata.google` in `applyReasoningMeta`, `applyTextSignature` and
-// `applyContentPart` in `packages/inference/src/backends/v4/stream.ts`.
+// `applyContentPart` in `packages/inference/src/backends/language-model/stream.ts`.
 
 import type { GoogleProvider } from "@ai-sdk/google";
 import { createGoogle } from "@ai-sdk/google";
+import { resolvedScrubSet, TRAILING_SLASH_RE } from "#backends/http";
+import { mergeUserBody, upstreamEchoOf, withGoogleLogprobs } from "#backends/wire";
 import type { GoogleCall } from "#contract";
 import { ProviderError } from "#contract";
-import { resolvedScrubSet } from "../http/sanitize.ts";
-import { TRAILING_SLASH_RE } from "../http/wire-literals.ts";
-import { captureOf, wrapFetch } from "../v4/fetch.ts";
-import { withGoogleLogprobs } from "../wire/logprobs.ts";
-import { upstreamEchoOf } from "../wire/upstream-echo.ts";
-import { mergeUserBody } from "../wire/user-body.ts";
+import { captureOf, wrapFetch } from "../language-model/fetch.ts";
 import { GOOGLE_PLACED_EXTRAS } from "./options.ts";
 
 const MODEL_PREFIX = "models/";

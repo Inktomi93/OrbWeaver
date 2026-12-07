@@ -6,12 +6,12 @@
 // classify as a retryable server fault and be re-run).
 
 import type { Wire } from "@orb/contracts/inference";
+import { flattenAbortSignal } from "#backends/http";
 import type { BackendRegistry, ProviderBackend } from "../contract/backend.ts";
 import { ProviderError } from "../contract/errors.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import type { SpanAttrs, SpanFn } from "../contract/runtime.ts";
 import { unwiredWireMessage } from "./dispatch-copy.ts";
-import { flattenAbortSignal } from "./http/abort-flatten.ts";
 
 /** Look up a WIRED backend, or fail-closed: a task resolving to an unwired wire is an operator error (a
  *  missing composition-root wire, a runtime that did not resolve), never a silent default. */

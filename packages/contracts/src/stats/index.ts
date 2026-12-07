@@ -28,7 +28,8 @@ export const STATS_LIST_MAX_LIMIT = 200;
 //  decoupled slices: SCALAR (monotonic per-character/per-owner totals), DAILY (`dailyTokensIn`/`Out`,
 //  decoupled so a swipe can bump `day.swipes` without touching `day.tokens`), MODEL (`modelGenerations`/…,
 //  decoupled so a swipe on a different model never double-counts scalar). No `.default()`: an omitted
-//  increment stays absent (the delta is a sparse patch).
+//  increment stays absent (the delta is a sparse patch). Its token fields are signed increments (a replaced or
+//  withdrawn row subtracts), absent where nothing moved, so they are not `tokenUsageSchema`'s nullable call counts.
 const statsDeltaSchema = z.strictObject({
   ownerId: brandedId("UserId"),
   // null for system / no-character writes → `character_stats` is skipped for this delta.

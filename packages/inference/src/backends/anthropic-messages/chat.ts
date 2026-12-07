@@ -20,6 +20,43 @@ import type { GenerationCapability, ResolvedWarning, ResponseCache } from "@orb/
 import { acceptsTurnScopedSystem } from "@orb/contracts/inference";
 import type { IntentEffortLevel } from "@orb/contracts/preset";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
+import {
+  cachePolicyContextOf,
+  createLiveEvents,
+  emitTurnSpanEvents,
+  observeChatResult,
+  providerErrorFromHttp,
+  providerLogger,
+  rateLimitCanaryEvent,
+  rateLimitFromHeaders,
+  requestIdsFromHeaders,
+  resolvedScrubSet,
+  responseCacheOf,
+  responseReplaySupportedFor,
+  runWithPreCommitRetry,
+  turnAbortSignal,
+  withSchemaRejection,
+} from "#backends/http";
+import type { WitnessBook } from "#backends/wire";
+import {
+  automaticCachePlan,
+  CHAT_REQUEST_WITNESS,
+  contextCompressionBody,
+  effortWordOf,
+  explicitCachePlan,
+  foldUnnamedFields,
+  foldWitnesses,
+  hasOutcome,
+  ownServerRefusals,
+  placeExplicitCacheMarkers,
+  prefixBindingDropsOf,
+  refuseWitnessedCut,
+  requestFieldWarnings,
+  upstreamRoutingBody,
+  VENDOR_METADATA_WITNESS,
+  witnessBook,
+  witnessUnnamedFields,
+} from "#backends/wire";
 import type { AnthropicChatRequest, ChatEvent, ChatHistoryMessage, ChatResult, RateLimitSnapshot } from "#contract";
 import { generationOf, generationReadOf, ProviderError, replayCensusOf } from "#contract";
 import type { AnthropicCall, AnthropicChatDeps } from "#src/contract/anthropic-backend.ts";
@@ -36,31 +73,10 @@ import { ANTHROPIC_OFF_THINKING } from "#src/plan/reasoning.ts";
 import { structuredChatResult } from "#src/plan/reply.ts";
 import type { SpelledSampling } from "#src/plan/sampling.ts";
 import { spellSampling } from "#src/plan/sampling.ts";
-import { providerErrorFromHttp, withSchemaRejection } from "../http/error-classify.ts";
-import { observeChatResult } from "../http/generation-observation.ts";
-import { turnAbortSignal } from "../http/idle-timeout.ts";
-import { createLiveEvents } from "../http/live-events.ts";
-import { providerLogger } from "../http/provider-log.ts";
-import { rateLimitCanaryEvent, rateLimitFromHeaders } from "../http/rate-limit-headers.ts";
-import { requestIdsFromHeaders } from "../http/request-ids.ts";
-import { cachePolicyContextOf, responseCacheOf, responseReplaySupportedFor } from "../http/response-cache.ts";
-import { runWithPreCommitRetry } from "../http/retry.ts";
-import { resolvedScrubSet } from "../http/sanitize.ts";
-import { emitTurnSpanEvents } from "../http/turn-span.ts";
-import { plannedOptions, standardSampling } from "../v4/options.ts";
-import { buildWirePlan, replayedPlan, withMessageOptions } from "../v4/prompt.ts";
-import { cutCallWarnings, emitTurnReceipts, reportedCostOf, sdkWarnings, toChatResult } from "../v4/result.ts";
-import { drainStream } from "../v4/stream.ts";
-import { effortWordOf } from "../wire/applied-effort.ts";
-import { automaticCachePlan, explicitCachePlan, placeExplicitCacheMarkers } from "../wire/cache-control.ts";
-import { CHAT_REQUEST_WITNESS, requestFieldWarnings } from "../wire/chat-request-witness.ts";
-import { contextCompressionBody } from "../wire/context-compression.ts";
-import { ownServerRefusals } from "../wire/own-server-refusals.ts";
-import { prefixBindingDropsOf } from "../wire/provider-metadata.ts";
-import type { WitnessBook } from "../wire/unmodelled-witness.ts";
-import { foldWitnesses, hasOutcome, refuseWitnessedCut, witnessBook } from "../wire/unmodelled-witness.ts";
-import { upstreamRoutingBody } from "../wire/upstream-routing.ts";
-import { foldUnnamedFields, VENDOR_METADATA_WITNESS, witnessUnnamedFields } from "../wire/vendor-metadata-witness.ts";
+import { plannedOptions, standardSampling } from "../language-model/options.ts";
+import { buildWirePlan, replayedPlan, withMessageOptions } from "../language-model/prompt.ts";
+import { cutCallWarnings, emitTurnReceipts, reportedCostOf, sdkWarnings, toChatResult } from "../language-model/result.ts";
+import { drainStream } from "../language-model/stream.ts";
 import { anthropicEventStream } from "./events.ts";
 import { anthropicExtras } from "./extras.ts";
 import { billedAsOf, iterationUsageOf } from "./iterations.ts";

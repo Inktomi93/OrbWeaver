@@ -4,7 +4,7 @@
 // raw row id finds nothing on `custom-openai`. This case is the hyphenated id that proves write and read share one
 // derivation.
 // @subject packages/inference/src/backends/openai-compat/model.ts
-// @subject packages/inference/src/backends/v4/result.ts
+// @subject packages/inference/src/backends/language-model/result.ts
 
 import type { ProviderId } from "@orb/contracts/inference";
 import { providerIdSchema } from "@orb/contracts/inference";

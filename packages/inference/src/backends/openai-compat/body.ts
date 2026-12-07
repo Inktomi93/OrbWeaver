@@ -43,6 +43,7 @@
 import type { ImageDetail, ResolvedWarning } from "@orb/contracts/inference";
 import { SAMPLER_KNOBS, WARNING_CODE } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
+import { applyIncludeExclude, mergeUserBody } from "#backends/wire";
 import type { OutboundMedia } from "#contract";
 import { ProviderError } from "#contract";
 import { AUDIO_FORMATS, PDF_MEDIA_TYPE } from "#src/contract/chat.ts";
@@ -52,8 +53,6 @@ import type { WirePlan } from "#src/contract/v4.ts";
 import { CHAT_BODY_KEY, DATA_URL_RE } from "#src/contract/wire-vocabulary.ts";
 import { samplerKeysOf } from "#src/plan/sampling.ts";
 import { userOwnedBodyKeys } from "#src/plan/turns.ts";
-import { applyIncludeExclude } from "../wire/openai-body.ts";
-import { mergeUserBody } from "../wire/user-body.ts";
 
 const MAX_TOKENS_KEY = "max_tokens";
 const MAX_COMPLETION_TOKENS_KEY = "max_completion_tokens";

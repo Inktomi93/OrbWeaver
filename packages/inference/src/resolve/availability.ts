@@ -13,7 +13,7 @@ import type { SendAvailability } from "@orb/contracts/inference";
 import { canFund, WIRE_DEFS } from "@orb/contracts/inference";
 import { DomainNoCredentialError } from "@orb/kit/errors";
 import type { ModelId } from "@orb/kit/ids";
-import { abortableWait, RESOLUTION_ABORTED_MESSAGE, requireActiveSignal } from "../backends/http/abort-wait.ts";
+import { abortableWait, RESOLUTION_ABORTED_MESSAGE, requireActiveSignal } from "#backends/http";
 import type { BackendRegistry } from "../contract/backend.ts";
 import type { LocalLightModelCache } from "../contract/local-light.ts";
 import type { Resolved } from "../contract/resolved.ts";

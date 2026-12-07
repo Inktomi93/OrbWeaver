@@ -17,7 +17,7 @@ Three hops, one shape. The type and its schema live in `packages/contracts/src/c
 
 ### Wire to drain
 
-`packages/inference/src/backends/v4/stream.ts` meets two arrival forms of one fact:
+`packages/inference/src/backends/language-model/stream.ts` meets two arrival forms of one fact:
 
 | Wire | Arrival | Where the span is |
 | - | - | - |
@@ -30,7 +30,7 @@ One accumulator list, in arrival order, with no deduplication: one URL cited for
 
 A source part is stamped with `acc.reply.length` at the moment it arrives, and a span the wire states shifts by the text block it belongs to. A citation the wire leaves unindexed is placed where its block opened. Every entry is stored as `atChars` and `endChars`, offsets into `ChatResult.reply`, so a reader never has to know which wire produced an entry.
 
-That stamp is only knowable inside the fold. Nothing later sees text and parts interleaved in stream order, which is the reason the image parts already carry `atChars` (`packages/inference/src/backends/v4/stream.ts`). The block arrival point therefore joins the per-block text record that already holds the block's text and thought signature.
+That stamp is only knowable inside the fold. Nothing later sees text and parts interleaved in stream order, which is the reason the image parts already carry `atChars` (`packages/inference/src/backends/language-model/stream.ts`). The block arrival point therefore joins the per-block text record that already holds the block's text and thought signature.
 
 The per-vendor narrowing happens at the fold, as `openRouterToolMeta` already does for `reasoning_details`: the fold reads the vendor bag, and no open bag crosses the contract.
 
@@ -87,8 +87,8 @@ A `sourceType: "document"` member is refused: no producer in this graph builds o
 - `packages/contracts/src/chat/messages.ts`: `chatSourceSchema` and `ChatSource` beside `textSignatureSchema`; the `sources` key on `variantMetadataSchema`; the sidecar comment that names the keys.
 - `packages/contracts/src/chat/index.ts`: export the type from the door.
 - `packages/inference/src/contract/v4.ts`: `StreamDrain.sources`.
-- `packages/inference/src/backends/v4/stream.ts`: the accumulator list, the source-part reader offered every part beside the text-signature record, the citation branch on `text-end`, the arrival point on the per-block text record, and the skip of an Anthropic bare `source` part whose citation its block's `text-end` already carried.
-- `packages/inference/src/backends/v4/result.ts`: carry the list into the result, absent when empty.
+- `packages/inference/src/backends/language-model/stream.ts`: the accumulator list, the source-part reader offered every part beside the text-signature record, the citation branch on `text-end`, the arrival point on the per-block text record, and the skip of an Anthropic bare `source` part whose citation its block's `text-end` already carried.
+- `packages/inference/src/backends/language-model/result.ts`: carry the list into the result, absent when empty.
 - `packages/inference/src/contract/chat.ts`: `ChatResult.sources` with the offset frame and both arrival forms in its comment.
 - `packages/server/src/domain/chat/contract/results.ts`: `TurnEconomics.sources`.
 - `packages/server/src/domain/chat/engine/provider-bridge.ts`: copy the field into the final chunk. The same edit deletes the duplicate `reasoningParts` write this file carries twice, so one field has one writer.
@@ -103,7 +103,7 @@ Placement is constrained by `AGENTS.md`: the shape is a stored-row blob, so its 
 
 | Case | File | The red it proves |
 | - | - | - |
-| An OpenRouter source part becomes one entry with its reply offset and its narrowed span | `tests/inference/backends/v4/stream-sources.test.ts` | `drained.sources` is empty before the fold records the part |
+| An OpenRouter source part becomes one entry with its reply offset and its narrowed span | `tests/inference/backends/language-model/stream-sources.test.ts` | `drained.sources` is empty before the fold records the part |
 | An Anthropic `text-end` citation with no wire index is placed at the block it supports, after the prose that precedes it | the same file | the citation lands at the reply's start instead of the block's arrival point |
 | A citation that does carry an index is stored reply-absolute | the same file | the block-relative index is not shifted into the reply frame |
 | The same citation is not counted twice when its bare `source` part also arrives | the same file | the Anthropic bare copy adds a second entry |
@@ -116,7 +116,7 @@ Placement is constrained by `AGENTS.md`: the shape is a stored-row blob, so its 
 | The production canon writer stores the list in the column and the parse seam returns it | `tests/server/domain/chat/persistence/variant-sources.int.test.ts` | the column round trip loses the key or materializes absent fields |
 | A member fork keeps the key and the type is total | `pnpm typecheck packages/server/tsconfig.json` | `tsc` fails the `satisfies Required<VariantMetadata>` object until the key is classified |
 
-The engine-to-column hop is covered by the type binding and the sidecar cases, not by a live turn: the composed chat provider speaks the openai-compatible wire, which emits no source parts, so no composed turn can produce one today. `pnpm test tests/inference/backends/v4 tests/contracts/chat tests/server/domain/chat`, `pnpm typecheck`, `pnpm lint` and `pnpm unwired scan` are the suites to run.
+The engine-to-column hop is covered by the type binding and the sidecar cases, not by a live turn: the composed chat provider speaks the openai-compatible wire, which emits no source parts, so no composed turn can produce one today. `pnpm test tests/inference/backends/language-model tests/contracts/chat tests/server/domain/chat`, `pnpm typecheck`, `pnpm lint` and `pnpm unwired scan` are the suites to run.
 
 ## Open questions
 

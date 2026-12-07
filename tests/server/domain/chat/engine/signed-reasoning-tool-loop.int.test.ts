@@ -2,7 +2,7 @@
 // signature, and never as bare text: thinking that streamed unsigned stays out of the request. Google's native route
 // and Anthropic's are the two such routes.
 // @subject packages/server/src/domain/chat/engine/pipeline.ts
-// @subject packages/inference/src/backends/v4/stream.ts
+// @subject packages/inference/src/backends/language-model/stream.ts
 import { spawn } from "node:child_process";
 import type { ProviderId } from "@orb/contracts/inference";
 import { providerIdSchema } from "@orb/contracts/inference";

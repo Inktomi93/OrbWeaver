@@ -2,8 +2,7 @@
 // (`plan/reasoning.ts` spells every reasoning field this wire sends; this file only reads the upstream's answer).
 
 import { errorMessage } from "@orb/kit/error-message";
-import { extractHttpErrorDiagnostic } from "../http/error-classify.ts";
-import { NO_PROVIDER_SECRETS } from "../http/sanitize.ts";
+import { extractHttpErrorDiagnostic, NO_PROVIDER_SECRETS } from "#backends/http";
 
 const MANDATORY_REASONING_RE = /reasoning is mandatory/iu;
 

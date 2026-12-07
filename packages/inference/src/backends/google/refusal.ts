@@ -20,10 +20,10 @@
 
 import type { GoogleProviderMetadata } from "@ai-sdk/google";
 import { z } from "zod";
+import { fieldsReadBy, VENDOR_METADATA_WITNESS } from "#backends/wire";
 import type { RefusalEvent } from "#contract";
 import type { StreamDrain } from "#src/contract/v4.ts";
 import { CONTENT_FILTER_FINISH, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
-import { fieldsReadBy, VENDOR_METADATA_WITNESS } from "../wire/vendor-metadata-witness.ts";
 
 /** The reader name the witness table gives this file. */
 const REFUSAL_READER = "google/refusal";

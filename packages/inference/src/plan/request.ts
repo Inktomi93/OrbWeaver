@@ -22,7 +22,7 @@ import type {
 import { completeSamplerOrder, outputCeilingOf, SAMPLER_KNOB_STAGES, SAMPLING_RANGE_KNOBS } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import { QUALITY_SAMPLING } from "@orb/contracts/preset";
-import type { ResolveChatOptions } from "../contract/funnel.ts";
+import type { ResolveChatOptions } from "../contract/chat-posture.ts";
 import type { ResolvedChatKnobs, ResolvedReasoning, ResolvedSampling } from "../contract/resolve.ts";
 import type { OutputSizing } from "./reasoning.ts";
 import {

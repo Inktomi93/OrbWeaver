@@ -1,9 +1,12 @@
+import type { ApiKeySource, TerminalReason } from "@anthropic-ai/claude-agent-sdk";
 import type { ReportedContextFill } from "@orb/contracts/chat";
 import type { AgentSdkAuth, AgentSdkModel } from "@orb/contracts/inference";
 import type { IntentEffortLevel } from "@orb/contracts/preset";
+import { everyMember } from "@orb/kit/guards";
 import type { ChatId, ModelId } from "@orb/kit/ids";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
 import type { ZodRawShape } from "zod";
+import { z } from "zod";
 import type {
   AgentSdkExecution,
   AgentSdkLifetime,
@@ -22,7 +25,7 @@ import type { AgentSdkQueryLease } from "./agent-sdk-execution.ts";
 import type { ChatDeltaSubscription, ChatRequestBase } from "./chat.ts";
 import type { ProviderLogger, ProviderTurnUsage } from "./http.ts";
 import type { InferenceDeps, InferenceLog } from "./runtime.ts";
-import type { RunSideGen } from "./side-generation.ts";
+import type { RunSideGen } from "./side-gen.ts";
 import type { PlannedResponseFormat } from "./structured.ts";
 import type { NormalizeImageBytes } from "./wire.ts";
 
@@ -205,16 +208,63 @@ export type SeededSessionDecision =
   | { readonly sessionId: AgentSdkSessionId; readonly disposition: "resumed" | "forked" | "reseeded" | "seeded" | "readopted" | "rewound" }
   | { readonly sessionId: null; readonly disposition: "fresh" | "cleared" };
 
+/** The member a value the bundled runtime reports and this release of the SDK does not name reads as. */
+export const UNRECOGNIZED_SDK_VALUE = "unrecognized";
+
+/** Every terminal reason the SDK names, and the one an unnamed reason reads as. */
+export const AGENT_SDK_TERMINAL_REASONS = everyMember<TerminalReason | typeof UNRECOGNIZED_SDK_VALUE>()([
+  "blocking_limit",
+  "rapid_refill_breaker",
+  "prompt_too_long",
+  "image_error",
+  "model_error",
+  "api_error",
+  "malformed_tool_use_exhausted",
+  "aborted_streaming",
+  "aborted_tools",
+  "stop_hook_prevented",
+  "hook_stopped",
+  "tool_deferred",
+  "max_turns",
+  "background_requested",
+  "completed",
+  "budget_exhausted",
+  "structured_output_retry_exhausted",
+  "tool_deferred_unavailable",
+  "turn_setup_failed",
+  UNRECOGNIZED_SDK_VALUE,
+]);
+export type AgentSdkTerminalReason = (typeof AGENT_SDK_TERMINAL_REASONS)[number];
+
+/** Every key source the init frame names (the sub-vs-key canary), and the one an unnamed source reads as. */
+export const AGENT_SDK_API_KEY_SOURCES = everyMember<ApiKeySource | typeof UNRECOGNIZED_SDK_VALUE>()([
+  "ANTHROPIC_API_KEY",
+  "apiKeyHelper",
+  "/login managed key",
+  "none",
+  "user",
+  "project",
+  "org",
+  "temporary",
+  "oauth",
+  UNRECOGNIZED_SDK_VALUE,
+]);
+export type AgentSdkApiKeySource = (typeof AGENT_SDK_API_KEY_SOURCES)[number];
+
+/** The runtime's reported words, parsed: a word a newer runtime adds reads as {@link UNRECOGNIZED_SDK_VALUE}. */
+export const agentSdkTerminalReasonSchema = z.enum(AGENT_SDK_TERMINAL_REASONS).catch(UNRECOGNIZED_SDK_VALUE);
+export const agentSdkApiKeySourceSchema = z.enum(AGENT_SDK_API_KEY_SOURCES).catch(UNRECOGNIZED_SDK_VALUE);
+
 /** One-line-per-turn anchor (`provider.turn`, info) — success or failure. */
 interface ProviderTurnLog {
   readonly turnId?: string;
   readonly chatId?: ChatId;
   readonly sessionId?: AgentSdkSessionId;
-  readonly apiKeySource?: string;
+  readonly apiKeySource?: AgentSdkApiKeySource;
   readonly requestedModel: ModelId;
   readonly servedModel?: string;
   readonly disposition?: SeededSessionDecision["disposition"];
-  readonly terminalReason?: string | null;
+  readonly terminalReason?: AgentSdkTerminalReason | null;
   /** How many MODEL CALLS the agentic loop made for this ONE turn — the DENOMINATOR for `usage.tokensOut`. */
   readonly numTurns?: number;
   readonly durationMs?: number;

@@ -1,6 +1,6 @@
 // A replayed tool result names its tool from its own record, so a result whose call is outside the history still
 // reaches Gemini under the tool's real name: Gemini's `functionResponse` refuses an empty one.
-// @subject packages/inference/src/backends/v4/prompt.ts
+// @subject packages/inference/src/backends/language-model/prompt.ts
 import { toolCallIdSchema } from "@orb/contracts/chat";
 import type { ChatHistoryMessage } from "@orb/inference";
 import { textPart, toolResultRow } from "@orb/inference";

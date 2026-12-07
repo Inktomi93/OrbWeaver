@@ -59,6 +59,8 @@ export {
   toolResultRow,
   toolResultText,
 } from "./chat.ts";
+export type { ChatPosture } from "./chat-posture.ts";
+export { postureOfTask } from "./chat-posture.ts";
 export type { DiagnosticRequestCommon, ListModelsRequest, ModelsDial } from "./diagnostics.ts";
 export type { ProviderErrorKind, ProviderScrubSet, VectorWidthMismatch } from "./errors.ts";
 export { ProviderError, SCHEMA_REJECTED_DETAIL } from "./errors.ts";
@@ -98,7 +100,5 @@ export type {
   StoredConnectionRead,
 } from "./runtime.ts";
 export { ANTH_IMAGE_MEDIA_TYPES, LOCAL_LIGHT_MODEL_SLOTS } from "./runtime.ts";
-export type { ChatPosture } from "./side-gen.ts";
-export { postureOfTask } from "./side-gen.ts";
-export type { StructuredRetrySummary } from "./structured-turn.ts";
-export { StructuredOutputError } from "./structured-turn.ts";
+export type { StructuredRetrySummary } from "./structured.ts";
+export { StructuredOutputError } from "./structured.ts";

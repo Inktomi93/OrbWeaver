@@ -2,7 +2,7 @@
 // converter rebuilds a foreign item into a request that vendor refuses: Anthropic's web search on Gemini becomes an
 // unanswered `functionCall`. So a Gemini route drops an Anthropic item by name and still sends its own.
 // @subject packages/inference/src/plan/turns.ts
-// @subject packages/inference/src/backends/v4/prompt.ts
+// @subject packages/inference/src/backends/language-model/prompt.ts
 import type { ProviderExecutedItem } from "@orb/contracts/chat";
 import { mintToolCallId } from "@orb/contracts/chat";
 import type { EndpointFeatures, RouteOrigin } from "@orb/contracts/inference";

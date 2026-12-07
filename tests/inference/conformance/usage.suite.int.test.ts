@@ -1,4 +1,4 @@
-// @subject packages/inference/src/backends/v4/result.ts
+// @subject packages/inference/src/backends/language-model/result.ts
 // @subject packages/inference/src/backends/agent-sdk/runner.ts
 import type { TokenProvenance } from "@orb/contracts/chat";
 import { TOKEN_PROVENANCES } from "@orb/contracts/chat";

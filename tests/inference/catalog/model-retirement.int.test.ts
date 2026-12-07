@@ -1,15 +1,16 @@
 // @subject packages/inference/src/catalog/listing.ts
-// A model list that announces a shutdown carries it into the catalog entry the picker reads: OpenAI's `shutdown_date`,
+// A model list that announces a shutdown carries it into the catalog entry the picker reads: OpenAI's own list's `shutdown_date`,
 // OpenRouter's `expiration_date`, NanoGPT's `retirement_date` and `successor`, each folded into one `retirement`. A
 // row that announces none, or whose date is not a real day, still lists with no retirement.
 // Model ids: gpt-5-mini and gpt-5-nano stand for the models a vendor list announces a shutdown for, with gpt-6.1-terra and gpt-6-luna as the models that stay.
 import type { ModelListing } from "@orb/contracts/inference";
 import { BUILTIN_PROVIDERS, providerDialect } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
-import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
+import { createRuntimeRoot, RUNTIME_ENDPOINT, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
 const OPENAI = "openai";
 const NANOGPT = "nanogpt";
+const CUSTOM_OPENAI = "custom-openai";
 const OPENROUTER = BUILTIN_PROVIDERS.find((provider) => providerDialect(provider) === "openrouter");
 const SHUTDOWN_DAY = "2026-12-11";
 
@@ -52,6 +53,21 @@ test("an OpenAI row's shutdown_date lists as the model's retirement, and a null,
     "gpt-6-luna": undefined,
     "gpt-5-nano": undefined,
   });
+});
+
+test("a compatible server's list is read without OpenAI's shutdown_date, so the same row lists no retirement there", async () => {
+  const rows = [{ id: "gpt-5-mini", object: "model", ["owned_by"]: "system", ["shutdown_date"]: SHUTDOWN_DAY }];
+  await using root = await createRuntimeRoot({ providerFetch: listHost(rows) });
+  const listing = await root.services.connection.draftCatalogModels({
+    signal: new AbortController().signal,
+    principal: await root.principalFor(root.ownerId),
+    providerId: CUSTOM_OPENAI,
+    key: RUNTIME_KEY,
+    baseUrl: RUNTIME_ENDPOINT,
+  });
+  expect(retirements(listing)).toEqual({ "gpt-5-mini": undefined });
+  // The control: the same row on OpenAI's own list carries the shutdown.
+  expect(retirements(await draftList(OPENAI, rows))).toEqual({ "gpt-5-mini": { date: SHUTDOWN_DAY } });
 });
 
 test("an OpenRouter row's expiration_date lists as the model's retirement, kept to its day", async () => {

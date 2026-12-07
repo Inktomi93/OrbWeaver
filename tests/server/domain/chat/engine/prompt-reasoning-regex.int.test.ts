@@ -1,5 +1,5 @@
 // @subject packages/server/src/domain/chat/assembly/history-regex.ts
-// @subject packages/inference/src/backends/v4/stream.ts
+// @subject packages/inference/src/backends/language-model/stream.ts
 // Replayed thinking is only ever provider-signed: a thought with no provenance is not stored, so it never rides back,
 // and a signed thought rides back byte-identical even under a live prompt-pass script on REASONING, because the
 // provider checks the signature against the text. A controlled endpoint speaks native Google bytes, where a thought

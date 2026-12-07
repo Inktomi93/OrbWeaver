@@ -10,8 +10,8 @@ import type { SummarizeResult, SummarizeResultItem } from "@orb/contracts/provid
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import { toError } from "@orb/kit/error-message";
 import type { ChatId, ModelId } from "@orb/kit/ids";
+import { providerLogger } from "#backends/http";
 import { toImageUrl } from "#src/plan/media.ts";
-import { providerLogger } from "../backends/http/provider-log.ts";
 import type { ChatHistoryMessage, ChatRequest, ChatResult, GenerationObservationCallback } from "../contract/chat.ts";
 import { GenerationObservationPersistenceError, mediaPart, textPart } from "../contract/chat.ts";
 import { ProviderError } from "../contract/errors.ts";
@@ -19,7 +19,7 @@ import { ProviderError } from "../contract/errors.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import { statedOnConnection, withPresetWindow } from "../contract/resolved.ts";
 import type { StructuredRequest, SummarizeRequest } from "../contract/roles.ts";
-import type { SideGenDeps, SideGenItem } from "../contract/side-generation.ts";
+import type { SideGenDeps, SideGenItem } from "../contract/side-gen.ts";
 import { routedChatRequest } from "../route/index.ts";
 
 const SIDE_GEN_POSTURE = "side-gen";

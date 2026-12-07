@@ -7,7 +7,7 @@ import type { RowQuery } from "./capability.ts";
 import type { ModelsDial } from "./diagnostics.ts";
 import type { WitnessLog } from "./http.ts";
 import type { EndpointModel, InferenceDeps, InferenceLog } from "./runtime.ts";
-import type { RunSideGen } from "./side-generation.ts";
+import type { RunSideGen } from "./side-gen.ts";
 import type { WrapFetchArgs } from "./v4.ts";
 
 export interface AnthropicChatDeps {

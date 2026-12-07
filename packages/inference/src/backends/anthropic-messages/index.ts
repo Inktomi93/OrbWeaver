@@ -1,10 +1,12 @@
 // The `anthropic-messages` wire's sealed backend: a first-party API key over `@ai-sdk/anthropic`.
 // Serves chat / summarize / structured + the credential probe and the model list, both over the catalog's
-// `GET /v1/models` reader (`catalog/anthropic.ts`), which the composition root injects. No
+// `GET /v1/models` reader (`catalog/readers/anthropic.ts`), which the composition root injects. No
 // agent path (the Claude Code loop needs the runtime — the subscription wire's), no embeddings, no images.
 
 import type { Wire } from "@orb/contracts/inference";
 import type { SummarizeResult } from "@orb/contracts/providers";
+import { resolvedScrubSet } from "#backends/http";
+import { createWitnessLog, credentialHealthOfList } from "#backends/wire";
 import type {
   AnthropicChatRequest,
   ChatRequest,
@@ -19,10 +21,9 @@ import { ProviderError } from "#contract";
 import type { AnthropicBackendDeps, AnthropicTransportDeps } from "#src/contract/anthropic-backend.ts";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import { imageNormalizerFor } from "#src/plan/media.ts";
-import { resolvedScrubSet } from "../http/sanitize.ts";
-import { credentialHealthOfList } from "../wire/model-listing.ts";
-import { createWitnessLog } from "../wire/unmodelled-witness.ts";
 import { runAnthropicChatTurn } from "./chat.ts";
+
+export { ANTHROPIC_KEY_HEADER, anthropicBaseUrl } from "./model.ts";
 
 const ANTHROPIC_WIRE: Wire = "anthropic-messages";
 

@@ -3,7 +3,7 @@ import type { ModelId } from "@orb/kit/ids";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
 import type { ProviderDiagnostics } from "./diagnostics.ts";
 import type { ProviderScrubSet } from "./errors.ts";
-import type { InferenceDeps, InferenceLog, MirrorFetch, MirrorWarm, SnapshotStore, SpawnIdentity } from "./runtime.ts";
+import type { EndpointModel, InferenceDeps, InferenceLog, MirrorFetch, MirrorWarm, SnapshotStore, SpawnIdentity } from "./runtime.ts";
 
 export interface DetectArgs {
   readonly scheduleTimeout: ScheduleOp;
@@ -31,6 +31,22 @@ export interface EndpointFetchArgs {
    *  connection's own model. */
   readonly probeModel?: ModelId | undefined;
 }
+
+/** The generic OpenAI-shape list as read: each decoded row's own JSON beside the model it lists, in one order. */
+export interface GenericListing {
+  readonly raw: readonly unknown[];
+  readonly rows: readonly EndpointModel[];
+}
+
+/** What one `modelInfoApi` reader supplies the endpoint catalog: its own list in place of the generic one, or its
+ *  server's native facts beside the generic list's rows; and, for a listed model the list left unprobed, that model's
+ *  own facts. With no `probe`, the list states all a model has. */
+export type ModelInfoReader = (
+  | { readonly list: (args: EndpointFetchArgs) => Promise<EndpointModel[]> }
+  | { readonly beside: (args: EndpointFetchArgs, listed: GenericListing) => Promise<EndpointModel[]> }
+) & {
+  readonly probe?: ((args: EndpointFetchArgs, row: EndpointModel) => Promise<Partial<EndpointModel>>) | undefined;
+};
 
 export interface CatalogListingDeps {
   readonly scheduleTimeout: InferenceDeps["scheduleTimeout"];

@@ -5,7 +5,7 @@
 // warms and the reads it composes live in `roles/`. Construction is async because the provider registry reads the
 // runtime rows once at boot; every later read is in-memory.
 
-import { createWireCaptureScope } from "./backends/http/capture-scope.ts";
+import { createWireCaptureScope } from "#backends/http";
 import { createProviderRegistry } from "./backends/providers.ts";
 import { createCatalogListing } from "./catalog/listing.ts";
 import type { InferenceRuntime } from "./contract/api.ts";
@@ -31,11 +31,11 @@ import {
 
 export type { ModelDeltaSink, ResolvedWarning } from "@orb/contracts/inference";
 export type { SummarizeResult } from "@orb/contracts/providers";
+export { cachePolicyContextOf, responseReplaySupportedFor } from "#backends/http";
+export { cacheDepthCovering, preservesCacheBlockEnds, rowIndexAtCacheDepth } from "#backends/wire";
 export { claudeRuntimeScopeOf } from "./backends/agent-sdk/env.ts";
 export { availableClaudeExecutable } from "./backends/agent-sdk/executable.ts";
 export { supportsToolInputExamples } from "./backends/anthropic-messages/model.ts";
-export { cachePolicyContextOf, responseReplaySupportedFor } from "./backends/http/response-cache.ts";
-export { cacheDepthCovering, preservesCacheBlockEnds, rowIndexAtCacheDepth } from "./backends/wire/cache-control.ts";
 export type { AgentSdkNativeOptions, AgentSdkQuery, AgentSdkSpawn } from "./contract/agent-sdk-native.ts";
 export type { WireCaptureControl } from "./contract/backend.ts";
 export type {

@@ -24,19 +24,23 @@ import type { EmbedResult } from "@orb/contracts/providers";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
 import { clampToTokenBudget, estimateTokens, safeTokenWindow } from "@orb/kit/tokens";
 import { z } from "zod";
+import {
+  deadlineSignal,
+  EMBED_CLAMPED_EVENT,
+  logTaskWarnings,
+  providerErrorFromHttp,
+  providerLogger,
+  resolvedScrubSet,
+  responseCacheOf,
+  speaksResponseReplay,
+} from "#backends/http";
+import { embeddingCostOf, embeddingPrompt, fitToDim } from "#backends/wire";
 import type { EmbedRequest, Resolved } from "#contract";
 import { embedRequestTimeoutMs, ProviderError } from "#contract";
 import type { EmbedDeps, ModelCall } from "#src/contract/openai-backend.ts";
 import type { VectorFit } from "#src/contract/wire.ts";
 import { NO_CHAT_BODY } from "#src/plan/turns.ts";
-import { deadlineSignal } from "../http/abort-flatten.ts";
-import { providerErrorFromHttp } from "../http/error-classify.ts";
-import { EMBED_CLAMPED_EVENT, logTaskWarnings, providerLogger } from "../http/provider-log.ts";
-import { responseCacheOf, speaksResponseReplay } from "../http/response-cache.ts";
-import { resolvedScrubSet } from "../http/sanitize.ts";
-import { reportedCostOf } from "../v4/result.ts";
-import { embeddingCostOf } from "../wire/embedding-cost.ts";
-import { embeddingPrompt, fitToDim } from "../wire/embedding-input.ts";
+import { reportedCostOf } from "../language-model/result.ts";
 import { EMBED_API, embeddingModelFor } from "./model.ts";
 
 const INPUT_TYPE_KEY = "input_type";

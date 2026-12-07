@@ -9,7 +9,6 @@ import type {
   OwnServerFeature,
   ProviderDef,
   ProviderRoute,
-  ResolvedConnectionView,
   ResolvedRouteFeatures,
   ServerFeatures,
   UserConnection,
@@ -26,9 +25,10 @@ import {
   serverFeaturesOf,
 } from "@orb/contracts/inference";
 import { proxyUpstreamBase, proxyUpstreamUrl } from "../catalog/detect.ts";
-import type { OwnServerRefusal } from "../contract/resolved.ts";
+import type { OwnServerRefusal, Resolved } from "../contract/resolved.ts";
 import type { DetectedServer } from "../contract/runtime.ts";
 import type { DetectCache } from "../contract/task-resolution.ts";
+import { READER_FACTS } from "./reader-facts.ts";
 
 /** The built-in endpoint row a detected server names. */
 function detectedRow(server: NonNullable<DetectedServer["server"]>): ProviderDef | undefined {
@@ -40,7 +40,7 @@ function detectedRow(server: NonNullable<DetectedServer["server"]>): ProviderDef
 export function detectionUrl(provider: ProviderDef, connection: UserConnection): string | null {
   const declared = connection.declared?.server;
   if (
-    catalogReaderOf(provider) !== "openai-models" ||
+    !READER_FACTS[catalogReaderOf(provider)].detects ||
     foldFeatures(provider.features, declared).detectServer !== true ||
     declared?.modelInfoApi !== undefined
   ) {
@@ -173,10 +173,10 @@ const STATES_OWN_SERVER_FEATURE: Readonly<Record<OwnServerFeature, (features: En
  *  {@link behavedFeatures}), and on an own server each feature some route the connection offers can carry, by the same
  *  rule the fold refuses it by ({@link carriesOwnServerFeature}). */
 export function ownServerFeaturesOffered(
-  resolved: Pick<ResolvedConnectionView, "api"> & {
+  resolved: Pick<Resolved, "api"> & {
     readonly provider: ProviderDef;
     readonly features: Pick<ResolvedRouteFeatures, "samplerCarriage">;
-    readonly routes?: readonly (Pick<ResolvedConnectionView, "api"> & { readonly features: Pick<ResolvedRouteFeatures, "samplerCarriage"> })[] | undefined;
+    readonly routes?: readonly (Pick<Resolved, "api"> & { readonly features: Pick<ResolvedRouteFeatures, "samplerCarriage"> })[] | undefined;
   },
 ): readonly OwnServerFeature[] {
   if (resolved.provider.metered) {
