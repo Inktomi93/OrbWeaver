@@ -7,6 +7,7 @@
 import { ADJUSTED_KNOB_NAMES } from "@orb/contracts/chat";
 import type {
   Capability,
+  DeclaredCapability,
   EndpointFeatures,
   GenerationCapability,
   Range,
@@ -16,7 +17,7 @@ import type {
   SamplerWireFormat,
   SamplingCapability,
 } from "@orb/contracts/inference";
-import { isRangeSampler, SAMPLER_KNOBS, SAMPLER_MEANINGS, samplerRecordOf } from "@orb/contracts/inference";
+import { isRangeSampler, SAMPLER_KNOBS, SAMPLER_MEANINGS, samplerKeyOwner, samplerRecordOf } from "@orb/contracts/inference";
 import { Button } from "@orb/ui/button";
 import { Field } from "@orb/ui/field";
 import { Input } from "@orb/ui/input";
@@ -30,6 +31,7 @@ import { Table } from "@orb/ui/table";
 import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
 import { useState } from "react";
+import { sentAsTakenText } from "#lib";
 import {
   SAMPLER_CANCEL_NAME,
   SAMPLER_FIELD_LABELS,
@@ -51,6 +53,8 @@ export interface ConnectionSamplerGridProps {
   /** The connection's server is the user's own, which states its samplers; a hosted row's are the vendor's. */
   readonly ownServer: boolean;
   readonly features: Pick<EndpointFeatures, "samplerKeys">;
+  /** The connection's stored declaration, which a sent-as name is checked against for a key another owner holds. */
+  readonly declared: DeclaredCapability | null;
   readonly busy: boolean;
   /** Writes `record`; `sampling` is the set the connection reads now, which the write states whole. */
   readonly onSave: (knob: SamplerKnob, record: SamplerRecord, sampling: SamplingCapability) => void;
@@ -71,17 +75,16 @@ function rangeText(range: Range | undefined): string {
   return range === undefined ? SAMPLER_UNSTATED : `${String(range.min)} to ${String(range.max)}`;
 }
 
-/** A meaning's cell: the server's own value, its absence, or the preset's value where the server states none. */
-function meaningText(own: number | null | undefined, preset: number | undefined): string {
-  if (own === null) {
-    return SAMPLER_NO_SPELLING;
+/** A meaning's cell: the server's own spelling, none where it states none, or nothing where the knob has no such meaning. */
+function meaningText(own: number | undefined, hasMeaning: boolean): string {
+  if (!hasMeaning) {
+    return SAMPLER_UNSTATED;
   }
-  const value = own ?? preset;
-  return value === undefined ? SAMPLER_UNSTATED : String(value);
+  return own === undefined ? SAMPLER_NO_SPELLING : String(own);
 }
 
 function offText(knob: SamplerKnob, spelling: SamplerSpelling): string {
-  const text = meaningText(spelling.off, SAMPLER_MEANINGS[knob].off);
+  const text = meaningText(spelling.off, SAMPLER_MEANINGS[knob].off !== undefined);
   return spelling.defaultOff === true ? samplerRunsOffText(text) : text;
 }
 
@@ -96,7 +99,7 @@ export function ConnectionSamplerGrid({ capability, ownServer, ...rest }: Connec
   return ownServer && capability.kind === "generation" ? <SamplerGrid generation={capability.generation} {...rest} /> : null;
 }
 
-function SamplerGrid({ generation, features, busy, onSave }: SamplerGridProps): ReactElement {
+function SamplerGrid({ generation, features, declared, busy, onSave }: SamplerGridProps): ReactElement {
   const [editing, setEditing] = useState<SamplerKnob | null>(null);
   const rows: readonly GridRow[] = SAMPLER_KNOBS.map((knob) => ({ knob, record: samplerRecordOf(knob, generation, features) }));
   const columns: readonly TableColumn<GridRow>[] = [
@@ -109,7 +112,7 @@ function SamplerGrid({ generation, features, busy, onSave }: SamplerGridProps): 
     {
       id: "wholeContext",
       header: SAMPLER_GRID_COLUMNS.wholeContext,
-      accessor: (row) => meaningText(row.record.spelling.special?.wholeContext, SAMPLER_MEANINGS[row.knob].special?.wholeContext),
+      accessor: (row) => meaningText(row.record.spelling.special?.wholeContext, SAMPLER_MEANINGS[row.knob].special?.wholeContext !== undefined),
     },
     { id: "format", header: SAMPLER_GRID_COLUMNS.format, accessor: (row) => formatText(row.knob, row.record.spelling) },
     {
@@ -144,6 +147,7 @@ function SamplerGrid({ generation, features, busy, onSave }: SamplerGridProps): 
       {edited === undefined ? null : (
         <SamplerRecordEditor
           busy={busy}
+          declared={declared}
           key={edited.knob}
           knob={edited.knob}
           onCancel={(): void => setEditing(null)}
@@ -210,12 +214,14 @@ function withSpelling<K extends keyof SamplerSpelling>(spelling: SamplerSpelling
 function SamplerRecordEditor({
   knob,
   record,
+  declared,
   busy,
   onSave,
   onCancel,
 }: {
   readonly knob: SamplerKnob;
   readonly record: SamplerRecord;
+  readonly declared: DeclaredCapability | null;
   readonly busy: boolean;
   readonly onSave: (record: SamplerRecord) => void;
   readonly onCancel: () => void;
@@ -229,11 +235,14 @@ function SamplerRecordEditor({
   const formats = meaning.formats ?? [];
   const formatItems: SelectItems = formats.map((format) => ({ value: format, label: FORMAT_LABELS[format] }));
   const label = ADJUSTED_KNOB_NAMES[knob].label;
+  const sentAs = draft.sentAs.trim();
+  // The write seam refuses a key another owner holds; the editor says so before the save, naming that owner.
+  const owner = sentAs === "" ? undefined : samplerKeyOwner(knob, sentAs, declared);
   return (
     <Stack gap="row">
       <Text voice="label">{samplerEditorTitle(label)}</Text>
       <SwitchCell busy={busy} checked={draft.takes} label={SAMPLER_FIELD_LABELS.takes} onChange={(takes): void => setDraft({ ...draft, takes })} />
-      <Field label={SAMPLER_FIELD_LABELS.sentAs}>
+      <Field error={owner === undefined ? undefined : sentAsTakenText(sentAs, owner)} label={SAMPLER_FIELD_LABELS.sentAs}>
         <Input
           aria-label={SAMPLER_FIELD_LABELS.sentAs}
           autoComplete="off"
@@ -273,15 +282,7 @@ function SamplerRecordEditor({
       ) : null}
       {meaning.off === undefined ? null : (
         <Row align="end" gap="field" wrap={true}>
-          <SwitchCell
-            busy={busy}
-            checked={spelling.off !== null}
-            label={SAMPLER_FIELD_LABELS.hasOff}
-            onChange={(has): void => setSpelling("off", has ? undefined : null)}
-          />
-          {spelling.off === null ? null : (
-            <NumberCell busy={busy} label={SAMPLER_FIELD_LABELS.off} onChange={(off): void => setSpelling("off", off)} value={spelling.off ?? meaning.off} />
-          )}
+          <NumberCell busy={busy} label={SAMPLER_FIELD_LABELS.off} onChange={(off): void => setSpelling("off", off)} value={spelling.off} />
           <SwitchCell
             busy={busy}
             checked={spelling.defaultOff === true}
@@ -291,22 +292,12 @@ function SamplerRecordEditor({
         </Row>
       )}
       {meaning.special?.wholeContext === undefined ? null : (
-        <Row align="end" gap="field" wrap={true}>
-          <SwitchCell
-            busy={busy}
-            checked={spelling.special?.wholeContext !== null}
-            label={SAMPLER_FIELD_LABELS.hasWholeContext}
-            onChange={(has): void => setSpelling("special", has ? undefined : { wholeContext: null })}
-          />
-          {spelling.special?.wholeContext === null ? null : (
-            <NumberCell
-              busy={busy}
-              label={SAMPLER_FIELD_LABELS.wholeContext}
-              onChange={(wholeContext): void => setSpelling("special", wholeContext === undefined ? undefined : { wholeContext })}
-              value={spelling.special?.wholeContext ?? meaning.special.wholeContext}
-            />
-          )}
-        </Row>
+        <NumberCell
+          busy={busy}
+          label={SAMPLER_FIELD_LABELS.wholeContext}
+          onChange={(wholeContext): void => setSpelling("special", wholeContext === undefined ? undefined : { wholeContext })}
+          value={spelling.special?.wholeContext}
+        />
       )}
       {formats.length > 1 ? (
         <Field label={SAMPLER_FIELD_LABELS.format}>
@@ -325,7 +316,7 @@ function SamplerRecordEditor({
         </Field>
       ) : null}
       <Row gap="field">
-        <Button disabled={busy} onClick={(): void => onSave(draft)} size="sm" type="button">
+        <Button disabled={busy || sentAs === "" || owner !== undefined} onClick={(): void => onSave({ ...draft, sentAs })} size="sm" type="button">
           {SAMPLER_SAVE_NAME}
         </Button>
         <Button disabled={busy} onClick={onCancel} size="sm" type="button" variant="ghost">

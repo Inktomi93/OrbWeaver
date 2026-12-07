@@ -7,7 +7,7 @@
 // The line is one cell in the knob grid's rail column, placed like `KnobRow`'s own gloss, so it reads as the row's.
 
 import type { GenerationCapability, SamplerKnob } from "@orb/contracts/inference";
-import { samplerRecordOf, WHOLE_CONTEXT_WINDOW, withSamplerRecord } from "@orb/contracts/inference";
+import { samplerKeyOwner, samplerRecordOf, WHOLE_CONTEXT_WINDOW, withSamplerRecord } from "@orb/contracts/inference";
 import type { SamplerServerOffer } from "@orb/contracts/preset";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { Button } from "@orb/ui/button";
@@ -23,6 +23,7 @@ import { useState } from "react";
 import { useUpdateConnection } from "#components";
 import { useInvalidation, useSuspenseQuery, useTRPC } from "#data";
 import type { AppFormInstance } from "#forms/editor";
+import { sentAsTakenText } from "#lib";
 import type { PresetEditorValues } from "../lib/preset-editor-values.ts";
 import type { KnobBinding } from "../lib/sampling-knob-catalog.ts";
 import {
@@ -124,16 +125,19 @@ function SentAsEditor({
     min: record.range?.min,
     max: record.range?.max,
   });
+  const trimmed = sentAs.trim();
+  // The write seam refuses a key another owner holds; the editor says so before the save, naming that owner.
+  const owner = trimmed === "" ? undefined : samplerKeyOwner(knob, trimmed, declared);
   const save = (): void => {
     const { min, max } = range;
-    const next = { ...record, sentAs: sentAs.trim(), ...(min === undefined || max === undefined ? {} : { range: { min, max } }) };
+    const next = { ...record, sentAs: trimmed, ...(min === undefined || max === undefined ? {} : { range: { min, max } }) };
     const patch = { declared: withSamplerRecord({ declared, route: server.route, sampling: generation.sampling }, knob, next) };
     update.mutate({ connectionId, patch }, { onSuccess: onDone });
   };
   return (
     <Stack gap="tight">
       <Text voice="label">{sentAsEditorTitle(knobLabel, connectionLabel)}</Text>
-      <Field label={SENT_AS_FIELD_LABELS.sentAs}>
+      <Field error={owner === undefined ? undefined : sentAsTakenText(trimmed, owner)} label={SENT_AS_FIELD_LABELS.sentAs}>
         <Input aria-label={SENT_AS_FIELD_LABELS.sentAs} autoComplete="off" onChange={(event): void => setSentAs(event.target.value)} value={sentAs} />
       </Field>
       {record.range === undefined ? null : (
@@ -155,7 +159,7 @@ function SentAsEditor({
         </Row>
       )}
       <Row gap="field">
-        <Button disabled={update.isPending || sentAs.trim() === ""} onClick={save} size="sm" type="button">
+        <Button disabled={update.isPending || trimmed === "" || owner !== undefined} onClick={save} size="sm" type="button">
           {sentAsSaveName(connectionLabel)}
         </Button>
         <Button disabled={update.isPending} onClick={onDone} size="sm" type="button" variant="ghost">

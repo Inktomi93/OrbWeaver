@@ -4,7 +4,7 @@
 // the floor it replaced in the record; a model list with no row for the model is a named miss, not a bare number.
 
 import type { CapabilityExplanation, LeafAttempt } from "@orb/contracts/inference";
-import { ESTIMABLE_TURNS, SYSTEM_ROW_PLACEMENT } from "@orb/contracts/inference";
+import { ESTIMABLE_TURNS, providerIdSchema, SYSTEM_ROW_PLACEMENT } from "@orb/contracts/inference";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { seedRecallRoom } from "@orb/testkit/node/composed";
@@ -477,6 +477,32 @@ test("an own server holds the floor for a turn cell a shipped row states, and th
       cell,
     ).toMatchObject({ outcome: "stated", value: false, won: false });
     expectOneWinner(leaf);
+  }
+});
+
+test("a Custom connection pointed at vLLM still takes its turn cells from its own declaration, never vLLM's shipped row", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: catalog([]) });
+  const principal = await root.principalFor(root.ownerId);
+  // The registered row decides: the picked server lends its features, not the authority over the turn cells.
+  const connection = await root.services.connection.create({
+    principal,
+    providerId: "custom-openai",
+    credentialId: null,
+    baseUrl: RUNTIME_ENDPOINT,
+    model: "google/gemini-3.1-pro-preview",
+    declared: { serverType: providerIdSchema.parse("vllm") },
+  });
+  const explanation = await root.services.connection.explain({
+    principal,
+    connectionId: connection.id,
+    task: "chat",
+    signal: new AbortController().signal,
+  });
+  for (const cell of ["midConversationSystem", "historySystemRows"] as const) {
+    expect(
+      leafOf(explanation, ["turns", cell]).attempts.find((attempt) => attempt.won),
+      cell,
+    ).toMatchObject({ source: "endpoint-posture", outcome: "estimated" });
   }
 });
 

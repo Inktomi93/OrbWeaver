@@ -28,7 +28,7 @@ interface RouteAxes {
 function samplerServerOf(knob: SamplerKnob, { route, generation }: Pick<RouteAxes, "route" | "generation">): SamplerServerOffer {
   const [sentAs = knob] = samplerKeysOf(route.features, knob);
   const spelling = generation.samplerSpellings?.[knob];
-  const wholeContext = SAMPLER_MEANINGS[knob].special?.wholeContext !== undefined && spelling?.special?.wholeContext !== null;
+  const wholeContext = SAMPLER_MEANINGS[knob].special?.wholeContext !== undefined && spelling?.special?.wholeContext !== undefined;
   return {
     sentAs,
     route: { wire: route.route.wire, api: route.route.api, path: route.route.path },

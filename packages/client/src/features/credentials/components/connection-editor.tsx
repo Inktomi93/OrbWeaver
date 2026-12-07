@@ -585,6 +585,7 @@ function AvailableConnectionEditorBody({
             <ConnectionSamplerGrid
               busy={busy}
               capability={capabilityView.capability}
+              declared={stored}
               features={routeFeatures}
               onSave={(knob, record, sampling): void => patch({ declared: withSamplerRecord({ declared: stored, route, sampling }, knob, record) })}
               ownServer={provider.auth === "endpoint"}

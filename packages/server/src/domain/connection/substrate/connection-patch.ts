@@ -22,7 +22,7 @@ import { stableStringify } from "@orb/kit/stable-stringify";
 import type { UpdateConnectionParams } from "../contract/params.ts";
 import type { ConnectionContext } from "../contract/service.ts";
 import { requireBaseUrl, requireCredential, requireProvider } from "./admission.ts";
-import { requireDeclaredParams } from "./declared-params.ts";
+import { requireDeclaredParams, requireSamplerKeys } from "./declared-params.ts";
 
 function requireLabel(raw: string): string {
   const label = raw.trim();
@@ -98,6 +98,7 @@ export function withPickedRoutes(declared: DeclaredCapability | null | undefined
 export function requireDeclaredRoutes(provider: ProviderDef, declared: DeclaredCapability | null | undefined, stored: DeclaredCapability | null): void {
   requireOwnServer(provider, declared);
   requireDeclaredParams(declared);
+  requireSamplerKeys(declared);
   const entries = declared?.routes ?? [];
   const keys = declaredRouteKeysOf(provider, declared);
   const storedEntries = new Set((stored?.routes ?? []).map(stableStringify));

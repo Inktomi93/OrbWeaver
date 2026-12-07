@@ -314,22 +314,22 @@ export const SAMPLER_MEANINGS: { readonly [K in SamplerKnob]: SamplerMeaning } =
   banEos: {},
 };
 
-/** How one server spells one knob, where it differs from {@link SAMPLER_MEANINGS}. Every field absent ⇒ the server
- *  spells the knob as the preset does. The wire NAME is not here: it is the route's `features.samplerKeys`, and the hard
- *  range is `sampling[knob]`.
+/** How one server spells one knob against {@link SAMPLER_MEANINGS}. The wire NAME is not here: it is the route's
+ *  `features.samplerKeys`, and the hard range is `sampling[knob]`.
  *
- *  - `off`: the server's spelling of off; `null` = the server has none, so a preset's off is dropped with a warning.
- *  - `defaultOff`: the server runs the knob off when the request leaves it unset, so a preset's off is omitted.
- *  - `special`: the server's spelling of each special meaning; `null` = it has none, and the value is dropped.
+ *  - `off`: the server's spelling of off. Unstated, a preset's off is left out and the server's own default runs, since a
+ *    value the server never said means off may be one it refuses or reads otherwise.
+ *  - `defaultOff`: the server runs the knob off when the request leaves it unset, so a preset's off is left out.
+ *  - `special`: the server's spelling of each special meaning. Unstated, the value is dropped with a warning.
  *  - `format`: the format a list knob rides in, where its meaning allows more than one.
  *  - `scale`: the factor the server's unit is of the preset's (a server that reads thousandths of the preset's value
  *    states 0.001); the value rides multiplied by it.
  *  - `suggested`: where useful values sit, inside the hard range; the preset slider spans it. */
 const samplerSpellingSchema = z
   .object({
-    off: z.number().nullable().optional(),
+    off: z.number().optional(),
     defaultOff: z.boolean().optional(),
-    special: z.partialRecord(z.enum(SAMPLER_SPECIAL_MEANINGS), z.number().nullable()).optional(),
+    special: z.partialRecord(z.enum(SAMPLER_SPECIAL_MEANINGS), z.number()).optional(),
     format: z.enum(SAMPLER_WIRE_FORMATS).optional(),
     scale: z.number().positive().optional(),
     suggested: rangeSchema.optional(),

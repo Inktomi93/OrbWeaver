@@ -24,10 +24,8 @@ export const SAMPLER_FIELD_LABELS = {
   max: "Highest accepted",
   suggestedMin: "Slider starts at",
   suggestedMax: "Slider ends at",
-  hasOff: "Has an off value",
   off: "Off is sent as",
   defaultOff: "Runs off when not sent",
-  hasWholeContext: "Can span the whole context",
   wholeContext: "Whole context is sent as",
   format: "Sent as a",
   scale: "Multiply by",
@@ -44,7 +42,7 @@ export function samplerRunsOffText(off: string): string {
 
 /** The grid's reading of a cell the server states nothing for. */
 export const SAMPLER_UNSTATED = "—";
-/** The reading of a meaning the server has no value for. */
+/** The reading of a meaning the server states no spelling for: its off is left out, its whole context dropped. */
 export const SAMPLER_NO_SPELLING = "none";
 
 export function samplerEditName(label: string): string {
