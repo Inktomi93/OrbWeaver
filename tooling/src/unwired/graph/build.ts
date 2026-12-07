@@ -1154,7 +1154,7 @@ class Builder {
         addAll(this.#fileReaders.readers, decl, [from]);
       }
       if (symbols[at] === undefined) {
-        state.danglingDocs.push({ file: sites.file, line: sites.lineOf(node), text: nameText(node) });
+        state.danglingDocs.push({ file: sites.file, line: sites.lineOf(node), text: nameText(node), path: docPath(node) });
       }
     }
   }
@@ -1428,6 +1428,20 @@ function nameReaders(
 }
 
 const nameText = (node: Node): string => ("text" in node && typeof node.text === "string" ? node.text : "");
+
+// A doc link's whole name, qualifiers first.
+function docPath(node: Node): readonly string[] {
+  let at = node;
+  while (isQualifiedName(at.parent)) {
+    at = at.parent;
+  }
+  const path: string[] = [];
+  while (isQualifiedName(at)) {
+    path.unshift(nameText(at.right));
+    at = at.left;
+  }
+  return [nameText(at), ...path];
+}
 
 // `ns.member` and `ns.Type` resolve alone; only a bare use hands the namespace on.
 function namesAMember(node: Node): boolean {

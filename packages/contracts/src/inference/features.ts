@@ -263,7 +263,6 @@ export type ToolChoiceForm = (typeof TOOL_CHOICE_FORMS)[number];
  *  `budget_tokens`, `off` = a disabled block turns thinking off, `effort` = `output_config.effort`. A server that
  *  converts the request to its own chat body may drop any of them. */
 export const THINKING_READS = ["budget", "off", "effort"] as const;
-export type ThinkingRead = (typeof THINKING_READS)[number];
 
 /** The route's native schema carrier. `compiled` = the vendor compiles it into a grammar, so its ceilings bind;
  *  `validated` = it rides and is checked against the full schema without a grammar (the agent-sdk `outputFormat`);

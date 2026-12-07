@@ -209,10 +209,13 @@ interface ImageBackend<P extends ImagePlan> {
   readonly spell: (wire: P["wire"], common: PlanCommon, input: SpellingInput) => P;
 }
 
-export type OpenAiCompatImagePlan = Extract<
-  ImagePlan,
-  { readonly wire: "openai-images" | "openrouter-images" | "chat-modalities" | "openrouter-chat-modalities" }
->;
+const OPENAI_COMPAT_IMAGE_WIRES = [
+  "openai-images",
+  "openrouter-images",
+  "chat-modalities",
+  "openrouter-chat-modalities",
+] as const satisfies readonly ImageWire[];
+export type OpenAiCompatImagePlan = Extract<ImagePlan, { readonly wire: (typeof OPENAI_COMPAT_IMAGE_WIRES)[number] }>;
 export type GoogleImagePlan = Extract<ImagePlan, { readonly wire: "google" }>;
 
 /** The openai-compat backend's wires: the images API or a chat completion, by the route's arm and spelling. A route

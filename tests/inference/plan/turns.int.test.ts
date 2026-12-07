@@ -20,7 +20,7 @@ const SEEDED: TurnsAsk = { endsOnAssistant: true, prefillReasoning: SEED };
 const CLOSED_SEEDED: TurnsAsk = { endsOnAssistant: false, prefillReasoning: SEED };
 
 function plan(route: PlanRoute, ask: TurnsAsk): ReturnType<typeof planTurns> {
-  return planTurns(route.connection, route.generation, ask);
+  return planTurns(route.connection, ask);
 }
 
 function warningCodes(proposal: ReturnType<typeof planTurns>): readonly string[] {

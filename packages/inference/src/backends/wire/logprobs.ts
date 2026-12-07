@@ -33,7 +33,8 @@ const GOOGLE_LOGPROBS_DEPTH = "logprobs";
 
 /** The apis whose bodies this file spells. Anthropic's Messages and the Agent SDK return no logprobs, so no route on
  *  them states the capability and the funnel never hands them a depth. */
-type LogprobApi = Extract<ChatApi, "chat-completions" | "responses" | "google-generative-ai">;
+const LOGPROB_APIS = ["chat-completions", "responses", "google-generative-ai"] as const satisfies readonly ChatApi[];
+type LogprobApi = (typeof LOGPROB_APIS)[number];
 
 /** A chat-completions body's ask: both keys, or nothing where the turn asked for none. */
 export function chatLogprobsBody(depth: number | undefined): Record<string, unknown> {

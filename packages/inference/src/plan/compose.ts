@@ -424,8 +424,8 @@ function single<O, T>(option: O, trait: T, warnings: Candidates<O, T>[0]["warnin
 
 function plannersFor<Api extends ChatApi>(): { readonly [A in ComposeAxis]: (context: PlannerContext<Api>) => AxisProposals<Api>[A] } {
   return {
-    turns: ({ connection, generation, ask }): Proposal<TurnOption, TurnTrait> =>
-      planTurns(connection, generation, { endsOnAssistant: ask.endsOnAssistant, prefillReasoning: ask.prefillReasoning }),
+    turns: ({ connection, ask }): Proposal<TurnOption, TurnTrait> =>
+      planTurns(connection, { endsOnAssistant: ask.endsOnAssistant, prefillReasoning: ask.prefillReasoning }),
     reasoning: ({ api, connection, generation, ask, knobs }): Proposal<ReasoningOption<Api>, ReasoningTrait> =>
       planReasoning(api, connection, generation, {
         params: ask.params,

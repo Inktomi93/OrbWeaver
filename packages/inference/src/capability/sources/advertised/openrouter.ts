@@ -17,7 +17,15 @@
 // so the list narrows a curated statement and never widens one. No upstream pin is read (decision 2 of the model-facts
 // plan), so a route that pins one still folds every upstream.
 
-import type { AttemptCite, EffortLevel, ModelCatalogEntry, ReasoningCapability, RerankCapability, SamplingCapability } from "@orb/contracts/inference";
+import type {
+  AttemptCite,
+  EffortLevel,
+  ModelCatalogEntry,
+  ReasoningCapability,
+  RerankCapability,
+  SamplingCapability,
+  ToolChoiceForm,
+} from "@orb/contracts/inference";
 import { EFFORT_LEVELS, generationInputOf, LOGPROB_DEPTH_MAX, parseModalities, TOOLS_PARAMETER } from "@orb/contracts/inference";
 import type { AdvertisedStatement, GenerationPatch, Stated } from "#src/contract/capability.ts";
 
@@ -70,7 +78,7 @@ function toolFactsOf(upstreams: readonly Upstream[]): NonNullable<GenerationPatc
   if (reachable.length === 0) {
     return { parallel: false };
   }
-  const refuses = (form: "required" | "named" | "none"): boolean =>
+  const refuses = (form: ToolChoiceForm): boolean =>
     reachable.some((upstream) => !upstream.supportedParameters.includes(TOOL_CHOICE_PARAMETER) || upstream.toolChoice?.[form] === false);
   return {
     parallel: reachable.every((upstream) => upstream.supportedParameters.includes(PARALLEL_TOOL_CALLS_PARAMETER)),
