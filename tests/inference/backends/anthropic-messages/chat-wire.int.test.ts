@@ -802,6 +802,11 @@ test("a configured replay lifetime that is not a number is dropped with a warnin
   expect(overridden.sent.headers["x-openrouter-cache-ttl"]).toBe("90");
   expect(warningCodes(overridden.turn.events)).not.toContain(WARNING_CODE.cacheControlAdjusted);
 
+  // A row that configures no lifetime sends none and warns of none.
+  const unset = await drive({ model: "claude-opus-5", reply: textReply, server: OPENROUTER_MESSAGES, rowHeaders: { ["x-openrouter-cache"]: "true" } });
+  expect(unset.sent.headers["x-openrouter-cache-ttl"]).toBeUndefined();
+  expect(warningCodes(unset.turn.events)).not.toContain(WARNING_CODE.cacheControlAdjusted);
+
   // The control: a lifetime written as digits is the configured one and raises no warning.
   const typed = await drive({
     model: "claude-opus-5",
