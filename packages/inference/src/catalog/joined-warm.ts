@@ -2,8 +2,8 @@
 // A caller stops waiting on its own abort. The warm itself is aborted only when the last waiter leaves by abort, so a
 // spawned daemon child never outlives everyone who asked for it, and a warm another caller still waits on keeps running.
 
+import { abortableWait } from "#backends/http";
 import { ProviderError } from "#src/contract/errors.ts";
-import { abortableWait } from "../backends/http/abort-wait.ts";
 
 interface Flight<T> {
   readonly controller: AbortController;

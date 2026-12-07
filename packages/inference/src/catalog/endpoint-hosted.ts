@@ -1,12 +1,11 @@
-// The parts the hosted list readers share (`packages/inference/src/catalog/reader-nanogpt.ts`,
-// `packages/inference/src/catalog/reader-literouter.ts`, `packages/inference/src/catalog/reader-deepseek.ts`).
+// The parts the hosted list readers share (`packages/inference/src/catalog/readers/nanogpt.ts`,
+// `packages/inference/src/catalog/readers/literouter.ts`, `packages/inference/src/catalog/readers/deepseek.ts`).
 
 import type { GenerationInputModality } from "@orb/contracts/inference";
 import { generationInputOf, parseModalities } from "@orb/contracts/inference";
 import { z } from "zod";
-import { authHeaders, openAiPath } from "../backends/http/fetch-json.ts";
-import { decodeRows, reportSkipped } from "../backends/wire/list-rows.ts";
-import { listEnvelopeOf } from "../backends/wire/model-listing.ts";
+import { authHeaders, openAiPath } from "#backends/http";
+import { decodeRows, listEnvelopeOf, reportSkipped } from "#backends/wire";
 import type { EndpointFetchArgs } from "../contract/catalog.ts";
 import type { EndpointModel } from "../contract/runtime.ts";
 import { boundedRead, listSchema, modalitiesOf } from "./endpoint-read.ts";

@@ -8,7 +8,7 @@ updated: 2026-12-07
 
 The mined vendor surface of the OpenRouter API: routes, fields, values, limits, usage, prices, error codes and documented interactions.
 This doc is the citation home so capability work stops re-guessing it. The provider row lives in
-`packages/contracts/src/inference/builtin-providers.ts`, the catalog reader in `packages/inference/src/catalog/reader-openrouter.ts`,
+`packages/contracts/src/inference/builtin-providers.ts`, the catalog reader in `packages/inference/src/catalog/readers/openrouter.ts`,
 and the capability tiers in `packages/inference/src/capability/sources/`. This doc states vendor facts, not our rulings.
 
 ## Sources and authority

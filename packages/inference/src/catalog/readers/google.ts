@@ -2,13 +2,12 @@
 // of the list decodes alone: one the schema cannot read is skipped and reported, never fatal to the page.
 import type { ModelCatalogEntry, ModelListing, ProviderId, Wire } from "@orb/contracts/inference";
 import { z } from "zod";
-import { googleBaseUrl, googleModelId } from "../backends/google/model.ts";
-import { fetchJson } from "../backends/http/fetch-json.ts";
-import { decodeRows, reportSkipped } from "../backends/wire/list-rows.ts";
-import { bareCatalogEntry, failedListing, listEnvelopeOf, listingOf } from "../backends/wire/model-listing.ts";
-import { curatedOutputModalities } from "../capability/sources/curated/loader.ts";
-import type { ModelsDial } from "../contract/diagnostics.ts";
-import { ProviderError } from "../contract/errors.ts";
+import { googleBaseUrl, googleModelId } from "#backends/google";
+import { fetchJson } from "#backends/http";
+import { bareCatalogEntry, decodeRows, failedListing, listEnvelopeOf, listingOf, reportSkipped } from "#backends/wire";
+import { curatedOutputModalities } from "#capability";
+import type { ModelsDial } from "#src/contract/diagnostics.ts";
+import { ProviderError } from "#src/contract/errors.ts";
 
 const GOOGLE_WIRE: Wire = "google-generative-ai";
 

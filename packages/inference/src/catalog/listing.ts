@@ -13,22 +13,17 @@
 import type { ResolvedSecret } from "@orb/contracts/credentials";
 import type { CatalogRefreshOutcome, ModelCatalogEntry, ModelKind, ModelListing, ProviderDef } from "@orb/contracts/inference";
 import { catalogReaderOf, catalogWire, leadingRouteKey, providerDialect, serverFeaturesOf, TOOLS_PARAMETER } from "@orb/contracts/inference";
+import { authHeaders, deadlineSignal, fetchJson, judgesTheKey, keyCheckUrl, resolvedScrubSet, SERVER_READ_TIMEOUT_MS } from "#backends/http";
+import type { ListingDoor } from "#backends/wire";
+import { bareCatalogEntry, failedListing, listingOf, needsServerUrlReason, runtimeAbsentReason, savedCredentialOnlyReason } from "#backends/wire";
 import { agentSdkCatalogEntry } from "../backends/agent-sdk/index.ts";
-import { deadlineSignal } from "../backends/http/abort-flatten.ts";
-import { judgesTheKey } from "../backends/http/error-classify.ts";
-import { authHeaders, fetchJson, keyCheckUrl, SERVER_READ_TIMEOUT_MS } from "../backends/http/fetch-json.ts";
-import { resolvedScrubSet } from "../backends/http/sanitize.ts";
-import { needsServerUrlReason, runtimeAbsentReason, savedCredentialOnlyReason } from "../backends/wire/list-copy.ts";
-import type { ListingDoor } from "../backends/wire/model-listing.ts";
-import { bareCatalogEntry, failedListing, listingOf } from "../backends/wire/model-listing.ts";
 import { curatedIdsFor, curatedKind, curatedRows } from "../capability/sources/curated/loader.ts";
 import type { CatalogListingDeps } from "../contract/catalog.ts";
 import type { ProviderScrubSet } from "../contract/errors.ts";
 import { assertNever, ProviderError } from "../contract/errors.ts";
 import type { CatalogDraft, EndpointModel, MirrorWarm } from "../contract/runtime.ts";
 import { fetchEndpointModels } from "./endpoint.ts";
-import { listAnthropicModels } from "./reader-anthropic.ts";
-import { listGoogleModels } from "./reader-google.ts";
+import { listAnthropicModels, listGoogleModels } from "./readers/index.ts";
 
 /** A provider's curated rows: the whole of what the in-process runtime can run for it, named and described as
  *  the rows present them. */

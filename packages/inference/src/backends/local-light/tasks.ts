@@ -11,10 +11,10 @@ import type { EmbedResult, ImageEmbedResult, RerankResult } from "@orb/contracts
 import type { ImageEmbedInput, ImageInput, RerankQuery } from "@orb/contracts/role-clients";
 import type { ModelId } from "@orb/kit/ids";
 import { clampToTokenBudget } from "@orb/kit/tokens";
+import { abortableWait } from "#backends/http";
 import type { EmbedRequest, ImageEmbedRequest, RerankRequest } from "#contract";
 import { ProviderError } from "#contract";
 import type { LocalLightModelCache } from "#src/contract/local-light.ts";
-import { abortableWait } from "../http/abort-wait.ts";
 import { normalizeVector, throwIfAborted } from "./model-cache.ts";
 
 interface KeptInput {

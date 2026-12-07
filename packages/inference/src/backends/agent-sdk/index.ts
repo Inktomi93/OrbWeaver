@@ -7,6 +7,7 @@
 import { createSdkMcpServer, query, tool } from "@anthropic-ai/claude-agent-sdk";
 import type { AgentSdkModel, ModelCatalogEntry } from "@orb/contracts/inference";
 import type { SummarizeResult, VerifyAuthResult } from "@orb/contracts/providers";
+import { bareCatalogEntry } from "#backends/wire";
 import type {
   AgentToolServer,
   ChatRequest,
@@ -22,7 +23,6 @@ import { ProviderError } from "#contract";
 import type { AgentSdkBackend, AgentSdkBackendDeps, AgentSdkDeps, AgentToolSpec, ClaudeRuntimeOverrides } from "#src/contract/agent-sdk-backend.ts";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import { imageNormalizerFor } from "#src/plan/media.ts";
-import { bareCatalogEntry } from "../wire/model-listing.ts";
 import { fetchAgentSdkModels, verifyAuth } from "./catalog.ts";
 import { buildClaudeSdkEnv, claudeChildCredential } from "./env.ts";
 import { createAgentSdkExecution } from "./execution.ts";

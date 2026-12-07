@@ -5,13 +5,13 @@
 // `extras` and `transport` are the whole configuration.
 
 import type { SummarizeResult } from "@orb/contracts/providers";
+import { createWitnessLog } from "#backends/wire";
 import type { ChatRequest, ChatResult, OpenAiCompatChatRequest, ResponsesChatRequest, StructuredRequest, SummarizeRequest } from "#contract";
 import { ProviderError } from "#contract";
 import type { DiagnosticRequestCommon } from "#src/contract/diagnostics.ts";
 import type { OpenAiCompatBackend, OpenAiCompatBackendDeps, ReachabilityProber, TransportDeps } from "#src/contract/openai-backend.ts";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import { imageNormalizerFor } from "#src/plan/media.ts";
-import { createWitnessLog } from "../wire/unmodelled-witness.ts";
 import { runOpenAiCompatChatTurn } from "./chat.ts";
 import { accountCredits, inspectOpenAiCompatEndpoint, probeOpenAiCompat } from "./diagnostics.ts";
 import { runOpenAiCompatEmbed } from "./embed.ts";

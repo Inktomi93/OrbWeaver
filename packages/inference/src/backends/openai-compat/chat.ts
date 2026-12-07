@@ -11,6 +11,36 @@ import type { RequestIds } from "@orb/contracts/chat";
 import type { GenerationCapability, ResolvedWarning, ResponseCache } from "@orb/contracts/inference";
 import { cacheMinTokensOf, DEFAULT_ATTACHMENT_QUALITY } from "@orb/contracts/inference";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
+import {
+  cachePolicyContextOf,
+  createLiveEvents,
+  emitTurnSpanEvents,
+  forbiddenAsRefusal,
+  observeChatResult,
+  providerErrorFromHttp,
+  providerLogger,
+  rateLimitCanaryEvent,
+  rateLimitFromHeaders,
+  refusalWords,
+  requestIdsFromHeaders,
+  resolvedScrubSet,
+  responseCacheOf,
+  responseReplaySupportedFor,
+  runWithPreCommitRetry,
+  speaksResponseReplay,
+  turnAbortSignal,
+  withSchemaRejection,
+} from "#backends/http";
+import type { LogprobTap } from "#backends/wire";
+import {
+  automaticCachePlan,
+  CHAT_REQUEST_WITNESS,
+  explicitCachePlan,
+  logprobTap,
+  ownServerRefusals,
+  placeExplicitCacheMarkers,
+  requestFieldWarnings,
+} from "#backends/wire";
 import type { ChatResult, OpenAiCompatChatRequest, RateLimitSnapshot } from "#contract";
 import { generationOf, generationReadOf, ProviderError, replayCensusOf } from "#contract";
 import type { ComposedTurn, ComposeRefusal } from "#src/contract/compose.ts";
@@ -22,25 +52,9 @@ import { resolveCachePolicy } from "#src/plan/cache.ts";
 import { composeRefusalError, composeTurn, plannedChatBody } from "#src/plan/compose.ts";
 import { structuredChatResult } from "#src/plan/reply.ts";
 import { samplerKnobOfKey, spellSampling } from "#src/plan/sampling.ts";
-import { forbiddenAsRefusal, providerErrorFromHttp, refusalWords, withSchemaRejection } from "../http/error-classify.ts";
-import { observeChatResult } from "../http/generation-observation.ts";
-import { turnAbortSignal } from "../http/idle-timeout.ts";
-import { createLiveEvents } from "../http/live-events.ts";
-import { providerLogger } from "../http/provider-log.ts";
-import { rateLimitCanaryEvent, rateLimitFromHeaders } from "../http/rate-limit-headers.ts";
-import { requestIdsFromHeaders } from "../http/request-ids.ts";
-import { cachePolicyContextOf, responseCacheOf, responseReplaySupportedFor, speaksResponseReplay } from "../http/response-cache.ts";
-import { runWithPreCommitRetry } from "../http/retry.ts";
-import { resolvedScrubSet } from "../http/sanitize.ts";
-import { emitTurnSpanEvents } from "../http/turn-span.ts";
 import { buildWirePlan, replayedPlan } from "../v4/prompt.ts";
 import { cutCallWarnings, emitTurnReceipts, reportedCostOf, sdkWarnings, toChatResult } from "../v4/result.ts";
 import { drainStream } from "../v4/stream.ts";
-import { automaticCachePlan, explicitCachePlan, placeExplicitCacheMarkers } from "../wire/cache-control.ts";
-import { CHAT_REQUEST_WITNESS, requestFieldWarnings } from "../wire/chat-request-witness.ts";
-import type { LogprobTap } from "../wire/logprobs.ts";
-import { logprobTap } from "../wire/logprobs.ts";
-import { ownServerRefusals } from "../wire/own-server-refusals.ts";
 import type { OpenRouterSpelling, TurnKnobs, TurnShape } from "./chat-shapes.ts";
 import { appliedEffortOf, chatShapeOf, prefixOptions } from "./chat-shapes.ts";
 import { languageModelFor, sdkKeyOf, transportFactsOf } from "./model.ts";

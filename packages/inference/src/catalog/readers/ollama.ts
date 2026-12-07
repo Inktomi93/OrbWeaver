@@ -3,10 +3,7 @@
 
 import type { ModelKind } from "@orb/contracts/inference";
 import { z } from "zod";
-import { unpinnedWindowLine } from "../backends/wire/list-copy.ts";
-import type { EndpointFetchArgs } from "../contract/catalog.ts";
-import { ProviderError } from "../contract/errors.ts";
-import type { EndpointModel } from "../contract/runtime.ts";
+import { unpinnedWindowLine } from "#backends/wire";
 import {
   isProbeModel,
   LOCAL_SERVER_PROBES,
@@ -18,7 +15,10 @@ import {
   probeNative,
   versionAtLeast,
   withStated,
-} from "./endpoint-read.ts";
+} from "#src/catalog/endpoint-read.ts";
+import type { EndpointFetchArgs, ModelInfoReader } from "#src/contract/catalog.ts";
+import { ProviderError } from "#src/contract/errors.ts";
+import type { EndpointModel } from "#src/contract/runtime.ts";
 
 const ollamaPsSchema = z.looseObject({
   models: z.array(z.looseObject({ name: z.string(), model: z.string().optional(), context_length: z.number().int().positive().optional() })),
@@ -59,7 +59,7 @@ const OLLAMA_LEGACY_FLOOR = 2048;
  *  and neither is the loaded runner's (`/api/ps`): another client may have loaded it with its own `num_ctx`, and
  *  the next `/v1` request reloads it at the default. An unpinned model states no window and carries the lowest
  *  default the version can have, lowered by a smaller loaded runner, for the capability to assume. */
-export async function withOllamaInfo(args: EndpointFetchArgs, rows: readonly EndpointModel[]): Promise<EndpointModel[]> {
+async function withOllamaInfo(args: EndpointFetchArgs, rows: readonly EndpointModel[]): Promise<EndpointModel[]> {
   const read = nativeReader(args);
   const version = await nativeRead(args, () => read("/api/version").then((json) => ollamaVersionSchema.parse(json).version));
   const structured = versionAtLeast(version ?? undefined, OLLAMA_STRUCTURED_FLOOR);
@@ -112,7 +112,7 @@ async function ollamaModelFacts(args: EndpointFetchArgs, row: EndpointModel): Pr
 
 /** A listed model's own facts on its first resolve. A model that states no kind may be one whose `/api/show` did not
  *  answer the list read, so it is asked again; until the server answers, even with an error, the model stays unprobed. */
-export async function ollamaLateFacts(args: EndpointFetchArgs, row: EndpointModel): Promise<Partial<EndpointModel>> {
+async function ollamaLateFacts(args: EndpointFetchArgs, row: EndpointModel): Promise<Partial<EndpointModel>> {
   if (row.kind !== undefined) {
     return await ollamaModelFacts(args, row);
   }
@@ -253,3 +253,5 @@ function thinkingDescriptor(raw: { readonly values: readonly unknown[]; readonly
   }
   return { values: values.data, default: fallback.data };
 }
+
+export const ollamaReader: ModelInfoReader = { beside: (args, { rows }) => withOllamaInfo(args, rows), probe: ollamaLateFacts };

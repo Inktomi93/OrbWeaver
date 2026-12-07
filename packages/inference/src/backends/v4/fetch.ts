@@ -42,14 +42,22 @@ import { isPlainObject } from "@orb/kit/guards";
 import type { ChatId } from "@orb/kit/ids";
 import { parseJsonText } from "@orb/kit/json";
 import { secretScrubReach } from "@orb/kit/secret-redaction";
+import {
+  CONTENT_TYPE,
+  ERROR_BODY_LIMIT,
+  EVENT_STREAM,
+  encodeSseData,
+  isRedirect,
+  JSON_CONTENT_TYPE,
+  parseOpenAiSse,
+  redirectRefusal,
+  SSE_BUFFER_LIMIT,
+  SSE_DONE_LINE,
+} from "#backends/http";
+import { asksEcho, echoedBodyOf, redactSecretsFromText } from "#backends/wire";
 import type { ProviderScrubSet, Resolved, ResponseMap, WireCaptureScope, WireCaptureSink } from "#contract";
 import { ProviderError } from "#contract";
 import type { WrapFetchArgs } from "#src/contract/v4.ts";
-import { isRedirect, redirectRefusal } from "../http/fetch-json.ts";
-import { encodeSseData, parseOpenAiSse, SSE_BUFFER_LIMIT, SSE_DONE_LINE } from "../http/sse.ts";
-import { CONTENT_TYPE, ERROR_BODY_LIMIT, EVENT_STREAM, JSON_CONTENT_TYPE } from "../http/wire-literals.ts";
-import { redactSecretsFromText } from "../wire/openai-body.ts";
-import { asksEcho, echoedBodyOf } from "../wire/upstream-echo.ts";
 
 /** The echo read's bound: one SSE line, the same number the stream reader refuses past. This is where the
  *  reply tap's 64 KiB display cap would be WRONG — a 45k-token prompt echoes back many times larger, and an

@@ -9,7 +9,7 @@ import { BUILTIN_PROVIDERS, SHIPPED_PROMPT_CACHE, WARNING_CODE } from "@orb/cont
 import type { Resolved } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
-import { NANOGPT_DETAILED_PATH } from "#inference/catalog/reader-nanogpt.ts";
+import { NANOGPT_DETAILED_PATH } from "#inference/catalog/readers/nanogpt.ts";
 import { createRuntimeRoot } from "../roles/runtime.fixtures.ts";
 import { keyFromNames, keyNamesOf, noKeyReason, resolveHost } from "./live-key.fixtures.ts";
 

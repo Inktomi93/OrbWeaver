@@ -26,14 +26,9 @@ import {
 import { errorMessage } from "@orb/kit/error-message";
 import type { ScheduleOp } from "@orb/kit/time";
 import { z } from "zod";
-import { deadlineSignal } from "../backends/http/abort-flatten.ts";
-import { fetchJson, SERVER_READ_TIMEOUT_MS } from "../backends/http/fetch-json.ts";
-import { NO_PROVIDER_SECRETS } from "../backends/http/sanitize.ts";
-import { MODELS_PATH, TRAILING_SLASH_RE } from "../backends/http/wire-literals.ts";
-import { decodeRows, reportSkipped } from "../backends/wire/list-rows.ts";
-import { listEnvelopeOf } from "../backends/wire/model-listing.ts";
-import type { MirrorFetch } from "../contract/runtime.ts";
-import type { LimitField, UnknownModalities } from "./rows.ts";
+import { deadlineSignal, fetchJson, MODELS_PATH, NO_PROVIDER_SECRETS, SERVER_READ_TIMEOUT_MS, TRAILING_SLASH_RE } from "#backends/http";
+import { decodeRows, listEnvelopeOf, reportSkipped } from "#backends/wire";
+import type { LimitField, UnknownModalities } from "#src/catalog/rows.ts";
 import {
   refusedLimits,
   reportNoPriceMarkers,
@@ -45,7 +40,8 @@ import {
   STATED_DATE,
   STATED_LIMIT,
   statedLimits,
-} from "./rows.ts";
+} from "#src/catalog/rows.ts";
+import type { MirrorFetch } from "#src/contract/runtime.ts";
 
 const rowSchema = z.looseObject({
   id: z.string(),

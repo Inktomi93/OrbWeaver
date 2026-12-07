@@ -992,9 +992,9 @@ const TEST_CONSTANT_HOMES = {
     "detectServer, fetchProxyLane and proxyModelReady: the detection probes, the proxy lane read and the proxy readiness a suite drives through a scripted fetch, which no inference door forwards",
   "packages/inference/src/catalog/mirror.ts":
     "createMirror: the stored-snapshot read its suite drives over a seeded store, whose refusal of a row the schema cannot read falls back to a live fetch and which no inference door forwards; FAILED_WARM_HOLD_MS: how long a failed warm is answered from memory, which the hatch suite advances its clock past",
-  "packages/inference/src/catalog/reader-google.ts":
+  "packages/inference/src/catalog/readers/google.ts":
     "fetchGoogleModels: the native Google list read its suite drives over a scripted page, whose per-row skip report no inference door forwards",
-  "packages/inference/src/catalog/reader-openrouter.ts":
+  "packages/inference/src/catalog/readers/openrouter.ts":
     "fetchOpenRouterCatalog and fetchOpenRouterUpstreams: the keyless catalog read and one model's per-upstream list, which its suites drive over scripted and recorded lists, whose per-row skip report and upstream list no inference door forwards",
   "packages/inference/src/capability/sources/advertised/openrouter.ts":
     "advertisedFromOpenRouter: the advertised tier's own statement over a catalog row and its upstream list, which its unit suite drives over recorded router answers. The door's leaves show only the folded value, and a curated row states the same refused tool-choice forms for Sonnet 5.5, so the door cannot pin this tier's statement",
@@ -1012,7 +1012,7 @@ const TEST_CONSTANT_HOMES = {
     "SERVER_READ_TIMEOUT_MS: the deadline of a read that loads nothing, whose window the upstream-list suite fires to end a list that does not answer",
   "packages/inference/src/catalog/endpoint.ts":
     "fetchEndpointModels: the hosted and llama.cpp list read its suite drives over a scripted list, whose per-row unknown-modality report no inference door forwards",
-  "packages/inference/src/catalog/reader-nanogpt.ts": "NANOGPT_DETAILED_PATH: the path of the NanoGPT list the live and scripted suites read the request by",
+  "packages/inference/src/catalog/readers/nanogpt.ts": "NANOGPT_DETAILED_PATH: the path of the NanoGPT list the live and scripted suites read the request by",
   "packages/inference/src/capability/sources/curated/anthropic.ts":
     "OPENROUTER_ANTHROPIC_UPSTREAM: the upstream an OpenRouter Claude request is pinned to, which no inference door forwards",
   "packages/inference/src/capability/sources/curated/loader.ts":

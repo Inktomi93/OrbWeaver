@@ -27,13 +27,13 @@ import {
 } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
 import { z } from "zod";
+import { systemFingerprintOf, variantProviderMetadataOf } from "#backends/wire";
 import type { ChatEvent, ChatResult, ResolvedChatKnobs, ResolvedSampling } from "#contract";
 import { finishReasonOfV4, ProviderError } from "#contract";
 import type { ChosenAxes } from "#src/contract/compose.ts";
 import type { ProviderLogger } from "#src/contract/http.ts";
 import type { MeasuredCost, ResultContext, StreamDrain } from "#src/contract/v4.ts";
 import { adjustedKnobOf } from "#src/plan/sampling.ts";
-import { systemFingerprintOf, variantProviderMetadataOf } from "../wire/provider-metadata.ts";
 import { cutCallLabel } from "./stream.ts";
 
 /** The cost members a usage frame may carry beyond the SDK's typed mapping: the charge, the per-phase upstream split

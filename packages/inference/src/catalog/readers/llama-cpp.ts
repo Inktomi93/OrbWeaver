@@ -5,10 +5,6 @@ import type { GenerationInputModality, ModelKind } from "@orb/contracts/inferenc
 import { generationInputOf, parseModalities } from "@orb/contracts/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { z } from "zod";
-import type { EndpointFetchArgs } from "../contract/catalog.ts";
-import type { FetchJsonResult } from "../contract/http.ts";
-import type { EndpointModel } from "../contract/runtime.ts";
-import { serverDefaultValueSchema } from "../contract/runtime.ts";
 import {
   isProbeModel,
   LOCAL_SERVER_PROBES,
@@ -22,10 +18,14 @@ import {
   probeNative,
   unknownInputWords,
   withStated,
-} from "./endpoint-read.ts";
-import { LLAMA_CPP_ROUTER_ROLE, llamaCppPropsSchema } from "./llama-cpp-props.ts";
-import type { UnknownModalities } from "./rows.ts";
-import { reportUnknownModalities } from "./rows.ts";
+} from "#src/catalog/endpoint-read.ts";
+import { LLAMA_CPP_ROUTER_ROLE, llamaCppPropsSchema } from "#src/catalog/llama-cpp-props.ts";
+import type { UnknownModalities } from "#src/catalog/rows.ts";
+import { reportUnknownModalities } from "#src/catalog/rows.ts";
+import type { EndpointFetchArgs, ModelInfoReader } from "#src/contract/catalog.ts";
+import type { FetchJsonResult } from "#src/contract/http.ts";
+import type { EndpointModel } from "#src/contract/runtime.ts";
+import { serverDefaultValueSchema } from "#src/contract/runtime.ts";
 
 /** The llama.cpp spellings on a `/v1/models` row: the loaded slot's window and the trained maximum, and in router
  *  mode the per-model modalities (stated without loading the model). `meta.n_embd` is the hidden size, never read
@@ -176,7 +176,7 @@ async function llamaCppModelFacts(args: EndpointFetchArgs, row: Pick<EndpointMod
 
 /** A probed row's facts: the loaded model's own on a single-model server. A router describes no single model, and
  *  probing it would load one, so its rows are not asked. */
-export async function llamaCppProbedFacts(
+async function llamaCppProbedFacts(
   args: EndpointFetchArgs,
   row: Pick<EndpointModel, "id" | "contextLength">,
   single: boolean,
@@ -188,7 +188,7 @@ export async function llamaCppProbedFacts(
  *  the chat template can render, and the launch sampler defaults. Tools are stated only when the template both
  *  describes tools and renders a call (the server warns that one without the other misbehaves). The router's
  *  bare `/props` describes no model; its rows carry their own modalities and tools stay unstated. */
-export async function withLlamaCppInfo(args: EndpointFetchArgs, raw: readonly unknown[], rows: readonly EndpointModel[]): Promise<EndpointModel[]> {
+async function withLlamaCppInfo(args: EndpointFetchArgs, raw: readonly unknown[], rows: readonly EndpointModel[]): Promise<EndpointModel[]> {
   const read = nativeReader(args);
   const props = await nativeRead(args, () => read("/props").then((json) => llamaCppPropsSchema.parse(json)));
   const server = llamaCppServerFacts(props);
@@ -219,3 +219,11 @@ export async function withLlamaCppInfo(args: EndpointFetchArgs, raw: readonly un
   reportUnknownModalities(args.warn, "llama.cpp models", unknown);
   return out;
 }
+
+export const llamaCppReader: ModelInfoReader = {
+  beside: (args, { raw, rows }) => withLlamaCppInfo(args, raw, rows),
+  probe: async (args, row) => {
+    const props = await nativeRead(args, () => nativeReader(args)("/props").then((json) => llamaCppPropsSchema.parse(json)));
+    return await llamaCppProbedFacts(args, row, props !== null && props.role !== LLAMA_CPP_ROUTER_ROLE);
+  },
+};

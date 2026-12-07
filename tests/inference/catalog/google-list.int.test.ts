@@ -1,4 +1,4 @@
-// @subject packages/inference/src/catalog/reader-google.ts
+// @subject packages/inference/src/catalog/readers/google.ts
 // Google's native model list is decoded row by row: a row the schema cannot read costs that row, never the page.
 // The surviving models still list and still resolve, and the skip is reported on the catalog's warn line with the
 // count and the field that could not be read. A speech model, which the list names with a chat model's method, lists
@@ -11,7 +11,7 @@ import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
 import { NO_PROVIDER_SECRETS } from "#inference/backends/http/sanitize.ts";
 import { skippedRowsLine } from "#inference/backends/wire/list-copy.ts";
-import { fetchGoogleModels } from "#inference/catalog/reader-google.ts";
+import { fetchGoogleModels } from "#inference/catalog/readers/google.ts";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 import { recordedGoogleModelsPage } from "./google-models-list.fixtures.ts";
 import { unlistedEntriesOf, unlistedReasonsOf } from "./unlisted-line.fixtures.ts";

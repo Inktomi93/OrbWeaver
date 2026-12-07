@@ -3,9 +3,9 @@
 
 import type { ModelKind } from "@orb/contracts/inference";
 import { z } from "zod";
-import type { EndpointFetchArgs } from "../contract/catalog.ts";
-import type { EndpointModel } from "../contract/runtime.ts";
-import { isProbeModel, measuredWidth, modalitiesOf, nativeRead, nativeReader, versionAtLeast, withStated } from "./endpoint-read.ts";
+import { isProbeModel, measuredWidth, modalitiesOf, nativeRead, nativeReader, versionAtLeast, withStated } from "#src/catalog/endpoint-read.ts";
+import type { EndpointFetchArgs, ModelInfoReader } from "#src/contract/catalog.ts";
+import type { EndpointModel } from "#src/contract/runtime.ts";
 
 const koboldCppVersionSchema = z.looseObject({
   version: z.string().optional(),
@@ -44,7 +44,7 @@ function koboldCppKind(version: z.infer<typeof koboldCppVersionSchema> | null): 
  *  depends on the model matching its parser (the rig's Qwen2.5-0.5B round-tripped on Ollama and llama.cpp and
  *  not here), so the user declares them. Both chat paths continue a trailing assistant row, so prefill is
  *  `deliver` without a probe. */
-export async function withKoboldCppInfo(args: EndpointFetchArgs, rows: readonly EndpointModel[]): Promise<EndpointModel[]> {
+async function withKoboldCppInfo(args: EndpointFetchArgs, rows: readonly EndpointModel[]): Promise<EndpointModel[]> {
   const read = nativeReader(args);
   const version = await nativeRead(args, () => read("/api/extra/version").then((json) => koboldCppVersionSchema.parse(json)));
   const props = await nativeRead(args, () => read("/props").then((json) => koboldCppPropsSchema.parse(json)));
@@ -75,7 +75,9 @@ export async function withKoboldCppInfo(args: EndpointFetchArgs, rows: readonly 
 }
 
 /** The fact only the embedder answers: its measured width. */
-export async function koboldCppModelFacts(args: EndpointFetchArgs, row: EndpointModel): Promise<Partial<EndpointModel>> {
+async function koboldCppModelFacts(args: EndpointFetchArgs, row: EndpointModel): Promise<Partial<EndpointModel>> {
   const width = row.kind === "embedding" ? await nativeRead(args, () => measuredWidth(args, row.id)) : undefined;
   return { embeddingDims: width ?? undefined, probed: true };
 }
+
+export const koboldCppReader: ModelInfoReader = { beside: (args, { rows }) => withKoboldCppInfo(args, rows), probe: koboldCppModelFacts };

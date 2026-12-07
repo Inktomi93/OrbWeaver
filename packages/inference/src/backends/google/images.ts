@@ -4,14 +4,13 @@
 import type { GoogleLanguageModelOptions } from "@ai-sdk/google";
 import type { JSONObject, JSONValue, LanguageModelV4GenerateResult } from "@ai-sdk/provider";
 import type { ImageGenerationUsage } from "@orb/contracts/inference";
+import { providerErrorFromHttp, resolvedScrubSet } from "#backends/http";
 import type { GoogleBackendDeps, ImageGenerateRequest, ImageGenerateResult } from "#contract";
 import { mediaPart, ProviderError } from "#contract";
 import { isJsonObject } from "#src/contract/wire.ts";
 import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import type { GoogleImagePlan } from "#src/plan/media.ts";
 import { GOOGLE_IMAGES, imageNormalizerFor, imageReplyOf, requireImagePlan, toImageUrl } from "#src/plan/media.ts";
-import { providerErrorFromHttp } from "../http/error-classify.ts";
-import { resolvedScrubSet } from "../http/sanitize.ts";
 import { generationUsageOf, reportedCostOf, sdkWarnings } from "../v4/result.ts";
 import { generatedImageOf } from "../v4/stream.ts";
 import { googleModelId, googleProviderFor } from "./model.ts";

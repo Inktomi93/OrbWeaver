@@ -1,4 +1,6 @@
 import type { SummarizeResult } from "@orb/contracts/providers";
+import { resolvedScrubSet } from "#backends/http";
+import { createWitnessLog, credentialHealthOfList } from "#backends/wire";
 import type {
   ChatRequest,
   ChatResult,
@@ -13,12 +15,11 @@ import type {
 } from "#contract";
 import { ProviderError } from "#contract";
 import { imageNormalizerFor } from "#src/plan/media.ts";
-import { resolvedScrubSet } from "../http/sanitize.ts";
-import { credentialHealthOfList } from "../wire/model-listing.ts";
-import { createWitnessLog } from "../wire/unmodelled-witness.ts";
 import { runGoogleChat } from "./chat.ts";
 import { runGoogleEmbed, runGoogleImageEmbed } from "./embed.ts";
 import { runGoogleGenerateImage } from "./images.ts";
+
+export { googleBaseUrl, googleModelId } from "./model.ts";
 
 /** Where a listed row this reader cannot decode is reported, named by the connection's provider. */
 function warnOf(connection: Pick<Resolved, "providerId">, log: GoogleBackendDeps["log"]): (message: string) => void {

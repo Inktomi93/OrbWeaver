@@ -3,11 +3,7 @@
 import type { Range, SamplerKnob, SamplingCapability } from "@orb/contracts/inference";
 import { builtinProvider, DEFAULT_SAMPLER_KEYS, EFFORT_LEVELS, primaryRoute, SAMPLER_KNOBS, samplingCapabilitySchema } from "@orb/contracts/inference";
 import { z } from "zod";
-import { NANOGPT_SAMPLER_SPANS } from "../capability/sources/curated/hosted-routers.ts";
-import type { EndpointFetchArgs } from "../contract/catalog.ts";
-import { EFFORT_OFF } from "../contract/compose.ts";
-import type { EndpointModel } from "../contract/runtime.ts";
-import { listedIdSchema } from "../contract/runtime.ts";
+import { NANOGPT_SAMPLER_SPANS } from "#capability";
 import {
   hostedInput,
   hostedRows,
@@ -18,9 +14,13 @@ import {
   STATED_FLAG,
   STATED_PRICE,
   STATED_TEXT,
-} from "./endpoint-hosted.ts";
-import { nativeRead, STATED_NAMES, unknownInputWords, withStated } from "./endpoint-read.ts";
-import { reportUnknownModalities, retirementOf, STATED_DATE, STATED_LIMIT, statedLimits } from "./rows.ts";
+} from "#src/catalog/endpoint-hosted.ts";
+import { nativeRead, STATED_NAMES, unknownInputWords, withStated } from "#src/catalog/endpoint-read.ts";
+import { reportUnknownModalities, retirementOf, STATED_DATE, STATED_LIMIT, statedLimits } from "#src/catalog/rows.ts";
+import type { EndpointFetchArgs, ModelInfoReader } from "#src/contract/catalog.ts";
+import { EFFORT_OFF } from "#src/contract/compose.ts";
+import type { EndpointModel } from "#src/contract/runtime.ts";
+import { listedIdSchema } from "#src/contract/runtime.ts";
 
 /** The detailed list's fields this reader keeps (docs.nano-gpt.com Models). */
 const nanoGptRowSchema = z.looseObject({
@@ -118,7 +118,7 @@ const NANOGPT_RERANK_PATH = "/rerank-models";
  *  sit outside it. A `null` limit states nothing, so the capability keeps that limit marked assumed. A row whose stated
  *  output has no text is not a chat model, and a paused row is not listed. A side list that fails drops its own models
  *  and never the chat list. */
-export async function fetchNanoGptModels(args: EndpointFetchArgs): Promise<EndpointModel[]> {
+async function fetchNanoGptModels(args: EndpointFetchArgs): Promise<EndpointModel[]> {
   const rows = await hostedRows(
     args,
     { path: NANOGPT_DETAILED_PATH, label: "NanoGPT models", limits: { window: ["context_length"], output: ["max_output_tokens"] } },
@@ -242,3 +242,5 @@ function nanoGptModel(row: NanoGptRow): EndpointModel {
     },
   );
 }
+
+export const nanoGptReader: ModelInfoReader = { list: fetchNanoGptModels };

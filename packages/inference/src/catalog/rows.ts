@@ -5,15 +5,7 @@ import type { ModelRetirement } from "@orb/contracts/inference";
 import { modelRetirementSchema } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import { z } from "zod";
-import {
-  namedItems,
-  noPriceMarkersLine,
-  refusedLimitsLine,
-  unknownModalitiesLine,
-  unreadPriceOverridesLine,
-  unservedRowsLine,
-} from "../backends/wire/list-copy.ts";
-import { rowName } from "../backends/wire/list-rows.ts";
+import { namedItems, noPriceMarkersLine, refusedLimitsLine, rowName, unknownModalitiesLine, unreadPriceOverridesLine, unservedRowsLine } from "#backends/wire";
 
 /** A stated limit: a positive safe integer, else nothing, so a bad list value leaves the limit assumed. */
 export const STATED_LIMIT = z.int().positive().nullable().optional().catch(null);

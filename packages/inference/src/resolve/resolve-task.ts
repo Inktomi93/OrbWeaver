@@ -30,7 +30,7 @@ import type {
   UserConnection,
 } from "@orb/contracts/inference";
 import { canFund, catalogReaderOf, connectionTasks, effectivePromptCache, routeTasks, taskDef, WIRE_DEFS } from "@orb/contracts/inference";
-import { abortableWait, RESOLUTION_ABORTED_MESSAGE, requireActiveSignal } from "../backends/http/abort-wait.ts";
+import { abortableWait, RESOLUTION_ABORTED_MESSAGE, requireActiveSignal } from "#backends/http";
 import { resolveEmbedDtype } from "../backends/local-light/model-cache.ts";
 import { explainOf } from "../capability/explain.ts";
 import { restate, valuesOf } from "../capability/record.ts";

@@ -14,7 +14,7 @@ import type {
 } from "@orb/contracts/inference";
 import { catalogReaderOf, connectionTasks, providerWire } from "@orb/contracts/inference";
 import type { UserId } from "@orb/kit/ids";
-import { cachePolicyContextOf, responseReplaySupportedFor } from "../backends/http/response-cache.ts";
+import { cachePolicyContextOf, responseReplaySupportedFor } from "#backends/http";
 import { TOKENIZER_GATE_REASONS } from "../backends/openai-compat/tokenize-copy.ts";
 import { measureTokensFor, tokenTargetOf } from "../backends/openai-compat/tokens.ts";
 import { whileLoaded } from "../catalog/detect.ts";

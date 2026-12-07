@@ -10,18 +10,24 @@ import { errorMessage } from "@orb/kit/error-message";
 import { isFetchFailure } from "@orb/kit/fetch-failure";
 import { secretScrubReach } from "@orb/kit/secret-redaction";
 import { z } from "zod";
+import {
+  authHeaders,
+  bodyByteReader,
+  fetchJson,
+  keyCheckUrl,
+  MODELS_PATH,
+  openAiPath,
+  resolvedScrubSet,
+  sanitizeApiError,
+  turnAbortSignal,
+} from "#backends/http";
+import { credentialHealthOfList, redactHeaders, redactSecretsFromText } from "#backends/wire";
 import type { ChatPosture, DiagnosticRequestCommon, ProviderScrubSet, Resolved } from "#contract";
 import { generationReadOf, ProviderError } from "#contract";
 import type { DiagnosticsDeps, InspectDeps } from "#src/contract/openai-backend.ts";
 import { demandedReasoningOf } from "#src/plan/reasoning.ts";
 import { resolveChat } from "#src/plan/request.ts";
 import { NO_CHAT_BODY } from "#src/plan/turns.ts";
-import { authHeaders, bodyByteReader, fetchJson, keyCheckUrl, openAiPath } from "../http/fetch-json.ts";
-import { turnAbortSignal } from "../http/idle-timeout.ts";
-import { resolvedScrubSet, sanitizeApiError } from "../http/sanitize.ts";
-import { MODELS_PATH } from "../http/wire-literals.ts";
-import { credentialHealthOfList } from "../wire/model-listing.ts";
-import { redactHeaders, redactSecretsFromText } from "../wire/openai-body.ts";
 import { languageModelFor } from "./model.ts";
 
 const PING_CONTENT = "ping";

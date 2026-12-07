@@ -8,14 +8,21 @@ import type { DeclaredPath } from "@orb/contracts/inference";
 import { toError } from "@orb/kit/error-message";
 import { isFetchFailure } from "@orb/kit/fetch-failure";
 import { isPlainObject } from "@orb/kit/guards";
+import {
+  authHeaders,
+  deadlineSignal,
+  fetchJson,
+  MODELS_PATH,
+  NO_PROVIDER_SECRETS,
+  openAiPath,
+  SERVER_READ_TIMEOUT_MS,
+  serverRootOf,
+  transportError,
+  waitForTimeout,
+} from "#backends/http";
 import type { Reachability } from "#contract";
 import { ProviderError } from "#contract";
 import type { ProbeTarget, ReachabilityDeps, ReachabilityProber, SleepTarget } from "#src/contract/openai-backend.ts";
-import { deadlineSignal } from "../http/abort-flatten.ts";
-import { authHeaders, fetchJson, openAiPath, SERVER_READ_TIMEOUT_MS, serverRootOf, transportError } from "../http/fetch-json.ts";
-import { NO_PROVIDER_SECRETS } from "../http/sanitize.ts";
-import { waitForTimeout } from "../http/timers.ts";
-import { MODELS_PATH } from "../http/wire-literals.ts";
 
 const PROBE_TTL_MS = 10_000;
 const WAKE_POLL_MS = 1000;

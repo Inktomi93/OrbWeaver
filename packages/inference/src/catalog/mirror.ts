@@ -15,7 +15,7 @@
 import { parseJsonText } from "@orb/kit/json";
 import { MS_PER_WEEK } from "@orb/kit/time";
 import { z } from "zod";
-import { scrubbedReason } from "../backends/wire/model-listing.ts";
+import { scrubbedReason } from "#backends/wire";
 import type { Mirror, MirrorDeps } from "../contract/catalog.ts";
 import type { ProviderScrubSet } from "../contract/errors.ts";
 import type { MirrorFetch, MirrorWarm } from "../contract/runtime.ts";

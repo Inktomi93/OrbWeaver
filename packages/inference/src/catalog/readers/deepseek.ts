@@ -2,13 +2,13 @@
 
 import { EFFORT_LEVELS } from "@orb/contracts/inference";
 import { z } from "zod";
-import { MODELS_PATH } from "../backends/http/wire-literals.ts";
-import type { EndpointFetchArgs } from "../contract/catalog.ts";
-import type { EndpointModel } from "../contract/runtime.ts";
-import { listedIdSchema } from "../contract/runtime.ts";
-import { hostedInput, hostedRows, STATED_TEXT } from "./endpoint-hosted.ts";
-import { STATED_NAMES, unknownInputWords, withStated } from "./endpoint-read.ts";
-import { reportUnknownModalities, STATED_LIMIT, statedLimits } from "./rows.ts";
+import { MODELS_PATH } from "#backends/http";
+import { hostedInput, hostedRows, STATED_TEXT } from "#src/catalog/endpoint-hosted.ts";
+import { STATED_NAMES, unknownInputWords, withStated } from "#src/catalog/endpoint-read.ts";
+import { reportUnknownModalities, STATED_LIMIT, statedLimits } from "#src/catalog/rows.ts";
+import type { EndpointFetchArgs, ModelInfoReader } from "#src/contract/catalog.ts";
+import type { EndpointModel } from "#src/contract/runtime.ts";
+import { listedIdSchema } from "#src/contract/runtime.ts";
 
 /** The live list's fields this reader keeps (api-docs.deepseek.com Models list, live 2026-11-16): the window and
  *  output cap the service runs, what each model takes as input, and the effort levels its `reasoning_effort`
@@ -38,7 +38,7 @@ function deepseekThinking(row: DeepSeekRow): EndpointModel["thinking"] {
   return { values: [...levels, false], default: row.effort?.default_level ?? true };
 }
 
-export async function fetchDeepSeekModels(args: EndpointFetchArgs): Promise<EndpointModel[]> {
+async function fetchDeepSeekModels(args: EndpointFetchArgs): Promise<EndpointModel[]> {
   const rows = await hostedRows(
     args,
     { path: MODELS_PATH, label: "DeepSeek models", limits: { window: ["context_window"], output: ["max_output_tokens"] } },
@@ -68,3 +68,5 @@ export async function fetchDeepSeekModels(args: EndpointFetchArgs): Promise<Endp
     );
   });
 }
+
+export const deepSeekReader: ModelInfoReader = { list: fetchDeepSeekModels };

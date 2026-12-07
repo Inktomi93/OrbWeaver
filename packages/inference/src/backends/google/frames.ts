@@ -11,7 +11,7 @@
 // A new kind is a row here before the wire may carry it as modelled.
 
 import { z } from "zod";
-import type { WitnessBook } from "../wire/unmodelled-witness.ts";
+import type { WitnessBook } from "#backends/wire";
 
 const GOOGLE_PART_KINDS = ["text", "inlineData", "executableCode", "codeExecutionResult", "toolCall", "toolResponse", "functionCall"] as const;
 type GooglePartKind = (typeof GOOGLE_PART_KINDS)[number];

@@ -12,9 +12,8 @@
 
 import { isPlainObject } from "@orb/kit/guards";
 import { parseJsonText } from "@orb/kit/json";
-import { sseDataPayload, sseFrameTransform } from "../http/sse.ts";
-import { CONTENT_TYPE, EVENT_STREAM } from "../http/wire-literals.ts";
-import type { WitnessBook } from "../wire/unmodelled-witness.ts";
+import { CONTENT_TYPE, EVENT_STREAM, sseDataPayload, sseFrameTransform } from "#backends/http";
+import type { WitnessBook } from "#backends/wire";
 
 const EVENT_TYPES = [
   "message_start",

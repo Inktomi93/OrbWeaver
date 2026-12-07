@@ -3,17 +3,15 @@
 // states nothing and never costs its row. `pdf_input` is the `file` input: the Messages wire carries a PDF as a document.
 import type { ModelListing, ProviderId, Wire } from "@orb/contracts/inference";
 import { z } from "zod";
-import { ANTHROPIC_KEY_HEADER, anthropicBaseUrl } from "../backends/anthropic-messages/model.ts";
-import { fetchJson } from "../backends/http/fetch-json.ts";
-import { MODELS_PATH } from "../backends/http/wire-literals.ts";
-import { decodeRows, reportSkipped } from "../backends/wire/list-rows.ts";
-import { bareCatalogEntry, failedListing, listEnvelopeOf, listingOf } from "../backends/wire/model-listing.ts";
-import type { ModelsDial } from "../contract/diagnostics.ts";
-import { ProviderError } from "../contract/errors.ts";
-import type { EndpointModel } from "../contract/runtime.ts";
-import { listedIdSchema } from "../contract/runtime.ts";
-import type { LimitField } from "./rows.ts";
-import { overWindowCaps, refusedLimits, reportRefusedLimits, retirementOf, STATED_DATE, STATED_LIMIT, statedLimits } from "./rows.ts";
+import { ANTHROPIC_KEY_HEADER, anthropicBaseUrl } from "#backends/anthropic-messages";
+import { fetchJson, MODELS_PATH } from "#backends/http";
+import { bareCatalogEntry, decodeRows, failedListing, listEnvelopeOf, listingOf, reportSkipped } from "#backends/wire";
+import type { LimitField } from "#src/catalog/rows.ts";
+import { overWindowCaps, refusedLimits, reportRefusedLimits, retirementOf, STATED_DATE, STATED_LIMIT, statedLimits } from "#src/catalog/rows.ts";
+import type { ModelsDial } from "#src/contract/diagnostics.ts";
+import { ProviderError } from "#src/contract/errors.ts";
+import type { EndpointModel } from "#src/contract/runtime.ts";
+import { listedIdSchema } from "#src/contract/runtime.ts";
 
 const ANTHROPIC_WIRE: Wire = "anthropic-messages";
 const VERSION_HEADER = "anthropic-version";

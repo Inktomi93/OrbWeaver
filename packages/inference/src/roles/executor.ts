@@ -7,8 +7,8 @@ import type { BeginEmbeddingAccounting, EmbeddingAccounting, EmbeddingCallTask }
 import type { Task } from "@orb/contracts/inference";
 import { canFund } from "@orb/contracts/inference";
 import type { EmbedResult, ImageEmbedResult } from "@orb/contracts/providers";
+import { judgesTheKey } from "#backends/http";
 import { runTask } from "../backends/dispatch.ts";
-import { judgesTheKey } from "../backends/http/error-classify.ts";
 import type { BackendRegistry, ProviderExecutor, ReadOwnedExecutionConnection } from "../contract/backend.ts";
 import type { ChatRequest, ChatResult } from "../contract/chat.ts";
 import type { ProviderErrorKind } from "../contract/errors.ts";

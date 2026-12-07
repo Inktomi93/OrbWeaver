@@ -17,6 +17,43 @@ import type { LanguageModelV4CallOptions, LanguageModelV4Prompt, SharedV4Provide
 import type { RequestIds } from "@orb/contracts/chat";
 import type { ResolvedWarning, ResponseCache } from "@orb/contracts/inference";
 import { DEFAULT_ATTACHMENT_QUALITY, PROMPT_CACHE_LONG_TTL } from "@orb/contracts/inference";
+import type { ImplicitPromptCacheFields } from "#backends/http";
+import {
+  badRequestCodeOf,
+  breakpointKeepsLong,
+  cachePolicyContextOf,
+  createLiveEvents,
+  emitTurnSpanEvents,
+  forbiddenAsRefusal,
+  implicitPromptCacheFields,
+  observeChatResult,
+  providerErrorFromHttp,
+  providerLogger,
+  rateLimitCanaryEvent,
+  rateLimitFromHeaders,
+  refusalWords,
+  requestIdsFromHeaders,
+  resolvedScrubSet,
+  responseCacheOf,
+  responseReplaySupportedFor,
+  runWithPreCommitRetry,
+  speaksResponseReplay,
+  turnAbortSignal,
+  withSchemaRejection,
+} from "#backends/http";
+import type { LogprobTap } from "#backends/wire";
+import {
+  CHAT_REQUEST_WITNESS,
+  contextCompressionBody,
+  effortWordOf,
+  explicitCachePlan,
+  logprobTap,
+  ownServerRefusals,
+  placeExplicitCacheMarkers,
+  requestFieldWarnings,
+  upstreamRoutingBody,
+  VENDOR_METADATA_WITNESS,
+} from "#backends/wire";
 import type { ChatResult, RateLimitSnapshot, ResolvedChatKnobs, ResolvedSampling, ResponsesChatRequest } from "#contract";
 import { generationOf, generationReadOf, ProviderError, replayCensusOf } from "#contract";
 import type { ComposedTurn, ComposeRefusal, ResponsesReasoningSpelling } from "#src/contract/compose.ts";
@@ -30,38 +67,10 @@ import { composeRefusalError, composeTurn } from "#src/plan/compose.ts";
 import { structuredChatResult } from "#src/plan/reply.ts";
 import { spellSampling } from "#src/plan/sampling.ts";
 import { NO_CHAT_BODY, replayDrop } from "#src/plan/turns.ts";
-import { badRequestCodeOf, forbiddenAsRefusal, providerErrorFromHttp, refusalWords, withSchemaRejection } from "../http/error-classify.ts";
-import { observeChatResult } from "../http/generation-observation.ts";
-import { turnAbortSignal } from "../http/idle-timeout.ts";
-import { createLiveEvents } from "../http/live-events.ts";
-import { providerLogger } from "../http/provider-log.ts";
-import { rateLimitCanaryEvent, rateLimitFromHeaders } from "../http/rate-limit-headers.ts";
-import { requestIdsFromHeaders } from "../http/request-ids.ts";
-import type { ImplicitPromptCacheFields } from "../http/response-cache.ts";
-import {
-  breakpointKeepsLong,
-  cachePolicyContextOf,
-  implicitPromptCacheFields,
-  responseCacheOf,
-  responseReplaySupportedFor,
-  speaksResponseReplay,
-} from "../http/response-cache.ts";
-import { runWithPreCommitRetry } from "../http/retry.ts";
-import { resolvedScrubSet } from "../http/sanitize.ts";
-import { emitTurnSpanEvents } from "../http/turn-span.ts";
 import { plannedOptions, standardSampling } from "../v4/options.ts";
 import { buildWirePlan, replayedPlan, withImagePartOptions, withoutEncryptedReasoning, withPartBreakpoints } from "../v4/prompt.ts";
 import { cutCallWarnings, emitTurnReceipts, reportedCostOf, sdkWarnings, toChatResult } from "../v4/result.ts";
 import { drainStream } from "../v4/stream.ts";
-import { effortWordOf } from "../wire/applied-effort.ts";
-import { explicitCachePlan, placeExplicitCacheMarkers } from "../wire/cache-control.ts";
-import { CHAT_REQUEST_WITNESS, requestFieldWarnings } from "../wire/chat-request-witness.ts";
-import { contextCompressionBody } from "../wire/context-compression.ts";
-import type { LogprobTap } from "../wire/logprobs.ts";
-import { logprobTap } from "../wire/logprobs.ts";
-import { ownServerRefusals } from "../wire/own-server-refusals.ts";
-import { upstreamRoutingBody } from "../wire/upstream-routing.ts";
-import { VENDOR_METADATA_WITNESS } from "../wire/vendor-metadata-witness.ts";
 import { responsesModelFor } from "./model.ts";
 import type { RawTap } from "./raw-tap.ts";
 import { foldTap, responsesTap } from "./raw-tap.ts";

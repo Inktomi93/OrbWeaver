@@ -8,13 +8,11 @@ import type { ResolvedWarning } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import { parseJsonText } from "@orb/kit/json";
 import { z } from "zod";
+import { bodyByteReader, CONTENT_TYPE, ERROR_BODY_LIMIT, EVENT_STREAM, encodeSseData, JSON_CONTENT_TYPE, SSE_DONE_LINE, serverRootOf } from "#backends/http";
 import { ProviderError } from "#contract";
 import type { NativeThinkPlan } from "#src/contract/compose.ts";
 import { EFFORT_OFF } from "#src/contract/compose.ts";
 import { CHAT_BODY_KEY, DATA_URL_RE } from "#src/contract/wire-vocabulary.ts";
-import { bodyByteReader, serverRootOf } from "../http/fetch-json.ts";
-import { encodeSseData, SSE_DONE_LINE } from "../http/sse.ts";
-import { CONTENT_TYPE, ERROR_BODY_LIMIT, EVENT_STREAM, JSON_CONTENT_TYPE } from "../http/wire-literals.ts";
 
 const CHAT_COMPLETIONS_SUFFIX = "/chat/completions";
 const NATIVE_CHAT_PATH = "/api/chat";

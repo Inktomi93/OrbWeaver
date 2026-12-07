@@ -55,6 +55,7 @@ export const MODEL_INFO_API_LABELS: Record<ModelInfoApi, string> = {
   nanogpt: "NanoGPT",
   literouter: "LiteRouter",
   deepseek: "DeepSeek",
+  openai: "OpenAI",
 };
 
 /** Where a row's model list comes from. */

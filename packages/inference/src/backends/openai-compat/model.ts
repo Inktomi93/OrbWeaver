@@ -22,6 +22,18 @@ import type { CachePolicy, Dialect, ProviderId } from "@orb/contracts/inference"
 import { SETTABLE_WINDOW_FLOOR } from "@orb/contracts/inference";
 import type { IntentEffortLevel } from "@orb/contracts/preset";
 import { wrapLanguageModel } from "ai";
+import {
+  authHeaders,
+  BEARER_HEADER,
+  cachePolicyContextOf,
+  openAiPath,
+  resolvedScrubSet,
+  responseCacheHeaders,
+  speaksResponseReplay,
+  withoutEmptyKeyHeader,
+} from "#backends/http";
+import type { MetadataTable } from "#backends/wire";
+import { upstreamEchoOf, VENDOR_METADATA_WITNESS, withResponsesLogprobs } from "#backends/wire";
 import type { Resolved } from "#contract";
 import { ProviderError } from "#contract";
 import type { ModelCall, ShapeArgs } from "#src/contract/openai-backend.ts";
@@ -29,14 +41,7 @@ import type { WrapFetchArgs } from "#src/contract/v4.ts";
 import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
 import { samplerBodyKeys } from "#src/plan/sampling.ts";
-import { authHeaders, BEARER_HEADER, openAiPath, withoutEmptyKeyHeader } from "../http/fetch-json.ts";
-import { cachePolicyContextOf, responseCacheHeaders, speaksResponseReplay } from "../http/response-cache.ts";
-import { resolvedScrubSet } from "../http/sanitize.ts";
 import { captureOf, wrapFetch } from "../v4/fetch.ts";
-import { withResponsesLogprobs } from "../wire/logprobs.ts";
-import { upstreamEchoOf } from "../wire/upstream-echo.ts";
-import type { MetadataTable } from "../wire/vendor-metadata-witness.ts";
-import { VENDOR_METADATA_WITNESS } from "../wire/vendor-metadata-witness.ts";
 import { applyRowExtras, ownedBodyKeysOf, shapeOutboundBody } from "./body.ts";
 import { fromOllamaChat, ollamaNativeFetch, toOllamaChat } from "./ollama-native.ts";
 import type { ChatDeltaHandling } from "./raw-tap.ts";

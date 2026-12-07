@@ -8,6 +8,9 @@ import type { LanguageModelV4CallOptions, SharedV4ProviderOptions } from "@ai-sd
 import type { CachePolicy, GenerationCapability } from "@orb/contracts/inference";
 import type { IntentEffortLevel } from "@orb/contracts/preset";
 import { isPlainObject } from "@orb/kit/guards";
+import type { ChatPromptCacheFields } from "#backends/http";
+import { implicitPromptCacheFields } from "#backends/http";
+import { chatLogprobsBody, contextCompressionBody, effortWordOf, upstreamRoutingBody } from "#backends/wire";
 import type { OpenAiCompatChatRequest, ResolvedChatKnobs } from "#contract";
 import type { ChatCompletionsReasoningSpelling } from "#src/contract/compose.ts";
 import { EFFORT_OFF } from "#src/contract/compose.ts";
@@ -15,13 +18,7 @@ import type { StructuredPlan } from "#src/contract/structured.ts";
 import type { ExplicitCachePlan } from "#src/contract/wire.ts";
 import { CHAT_BODY_KEY, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import type { SpelledSampling } from "#src/plan/sampling.ts";
-import type { ChatPromptCacheFields } from "../http/response-cache.ts";
-import { implicitPromptCacheFields } from "../http/response-cache.ts";
 import { plannedOptions, standardSampling } from "../v4/options.ts";
-import { effortWordOf } from "../wire/applied-effort.ts";
-import { contextCompressionBody } from "../wire/context-compression.ts";
-import { chatLogprobsBody } from "../wire/logprobs.ts";
-import { upstreamRoutingBody } from "../wire/upstream-routing.ts";
 import type { transportFactsOf } from "./model.ts";
 
 const OLLAMA_THINK_KEY = "think";

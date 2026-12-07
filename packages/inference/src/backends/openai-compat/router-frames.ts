@@ -24,10 +24,10 @@ import { isPlainObject } from "@orb/kit/guards";
 import { jsonObjectSchema } from "@orb/kit/json";
 import type { LanguageModelMiddleware } from "ai";
 import { z } from "zod";
+import type { WitnessKind } from "#backends/wire";
+import { unmodelledWarnings, witnessBook } from "#backends/wire";
 import type { RouterFramesBag } from "#src/contract/wire.ts";
 import { DATA_URL_RE, PART_PROVENANCE_KEY, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
-import type { WitnessKind } from "../wire/unmodelled-witness.ts";
-import { unmodelledWarnings, witnessBook } from "../wire/unmodelled-witness.ts";
 
 const ROUTER_KEY = PROVIDER_OPTIONS_KEY.openrouter;
 const DETAILS_KEY = PART_PROVENANCE_KEY.reasoningDetails;

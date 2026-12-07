@@ -324,9 +324,9 @@ export const OUTPUT_CAP_FIELDS = ["max_tokens", "max_completion_tokens"] as cons
  *  model's own `max_context_length` and `type`; `nanogpt` = the hosted list's own `?detailed=true` mode,
  *  read in place of the bare list; `literouter` = the hosted list's own per-model fields, read from the same list;
  *  `deepseek` = the hosted list's own per-model fields (`context_window`, `max_output_tokens`, `input_modalities`,
- *  `effort.supported_levels`), read from the same list. The
+ *  `effort.supported_levels`), read from the same list; `openai` = OpenAI's own list, whose rows state `shutdown_date`. The
  *  readers live in `@orb/inference`'s endpoint catalog. */
-export const MODEL_INFO_APIS = ["ollama", "llama-cpp", "koboldcpp", "lm-studio", "nanogpt", "literouter", "deepseek"] as const;
+export const MODEL_INFO_APIS = ["ollama", "llama-cpp", "koboldcpp", "lm-studio", "nanogpt", "literouter", "deepseek", "openai"] as const;
 export type ModelInfoApi = (typeof MODEL_INFO_APIS)[number];
 
 /** How a server echoes the body it sent upstream when the request asks: `openrouter-debug` = OpenRouter's
@@ -434,7 +434,7 @@ export const serverFeaturesSchema = z
      *  model's own `max_context_length` and `type`; `nanogpt` = the hosted list's own `?detailed=true` mode,
      *  read in place of the bare list; `literouter` = the hosted list's own per-model fields, read from the same list;
      *  `deepseek` = the hosted list's own per-model fields (`context_window`, `max_output_tokens`, `input_modalities`,
-     *  `effort.supported_levels`), read from the same list. The
+     *  `effort.supported_levels`), read from the same list; `openai` = OpenAI's own list, whose rows state `shutdown_date`. The
      *  readers live in `@orb/inference`'s endpoint catalog. */
     modelInfoApi: z.enum(MODEL_INFO_APIS).optional(),
     /** The model list this server's facts read ({@link CATALOG_READERS}); absent, the one its routes' wires imply

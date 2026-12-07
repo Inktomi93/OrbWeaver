@@ -3,13 +3,13 @@
 
 import type { ChatApi, EffortLevel } from "@orb/contracts/inference";
 import { z } from "zod";
-import { MODELS_PATH } from "../backends/http/wire-literals.ts";
-import type { EndpointFetchArgs } from "../contract/catalog.ts";
-import type { EndpointModel } from "../contract/runtime.ts";
-import { listedIdSchema } from "../contract/runtime.ts";
-import { hostedInput, hostedRows, listedPriceOf, listedTools, OMITTABLE_FLAG, STATED_FLAG, STATED_PRICE, STATED_TEXT } from "./endpoint-hosted.ts";
-import { STATED_NAMES, unknownInputWords, withStated } from "./endpoint-read.ts";
-import { reportUnknownModalities, STATED_LIMIT, statedLimits } from "./rows.ts";
+import { MODELS_PATH } from "#backends/http";
+import { hostedInput, hostedRows, listedPriceOf, listedTools, OMITTABLE_FLAG, STATED_FLAG, STATED_PRICE, STATED_TEXT } from "#src/catalog/endpoint-hosted.ts";
+import { STATED_NAMES, unknownInputWords, withStated } from "#src/catalog/endpoint-read.ts";
+import { reportUnknownModalities, STATED_LIMIT, statedLimits } from "#src/catalog/rows.ts";
+import type { EndpointFetchArgs, ModelInfoReader } from "#src/contract/catalog.ts";
+import type { EndpointModel } from "#src/contract/runtime.ts";
+import { listedIdSchema } from "#src/contract/runtime.ts";
 
 /** The served window per `variant`, from LiteRouter's Model naming page (docs.literouter.com/model-naming): the
  *  native window for `full-context`, `metered:full-context` and `payg`; an approximate input budget for the named
@@ -97,7 +97,7 @@ const EFFORT_PARAMETER = "reasoning_effort";
  *  words the field's OpenAI spelling defines are offered (`docs/law/literouter-api-surface.md`). */
 const LITEROUTER_EFFORTS = ["low", "medium", "high"] as const satisfies readonly EffortLevel[];
 
-export async function fetchLiteRouterModels(args: EndpointFetchArgs): Promise<EndpointModel[]> {
+async function fetchLiteRouterModels(args: EndpointFetchArgs): Promise<EndpointModel[]> {
   const rows = await hostedRows(
     args,
     { path: MODELS_PATH, label: "LiteRouter models", limits: { window: ["context_window"], output: ["max_output_tokens"] } },
@@ -162,3 +162,5 @@ function literouterModel(row: LiteRouterRow): EndpointModel {
     },
   );
 }
+
+export const liteRouterReader: ModelInfoReader = { list: fetchLiteRouterModels };

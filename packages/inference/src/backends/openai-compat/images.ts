@@ -12,6 +12,7 @@ import type { ImageGenerationUsage, ResolvedWarning, ResponseCache } from "@orb/
 import { builtinImageBaseUrl } from "@orb/contracts/inference";
 import type { ImageInput } from "@orb/contracts/role-clients";
 import { z } from "zod";
+import { fetchJson, openAiPath, providerErrorFromHttp, resolvedScrubSet, responseCacheOf, speaksResponseReplay } from "#backends/http";
 import type { GeneratedImage, ImageGenerateRequest, ImageGenerateResult } from "#contract";
 import { ProviderError } from "#contract";
 import { assertNever } from "#src/contract/errors.ts";
@@ -22,10 +23,6 @@ import { BASE64, DATA_URL_RE } from "#src/contract/wire-vocabulary.ts";
 import type { ImagePlan, ImageReplyAccounting, OpenAiCompatImagePlan } from "#src/plan/media.ts";
 import { imageReplyAccounting, imageReplyOf, OPENAI_COMPAT_IMAGES, requireImagePlan, toImageUrl } from "#src/plan/media.ts";
 import { NO_CHAT_BODY } from "#src/plan/turns.ts";
-import { providerErrorFromHttp } from "../http/error-classify.ts";
-import { fetchJson, openAiPath } from "../http/fetch-json.ts";
-import { responseCacheOf, speaksResponseReplay } from "../http/response-cache.ts";
-import { resolvedScrubSet } from "../http/sanitize.ts";
 import { generationUsageOf, reportedCostOf, sdkWarnings } from "../v4/result.ts";
 import { generatedImageOf } from "../v4/stream.ts";
 import { imageModelFor, languageModelFor, routerHeadersOf, taskPostFetch } from "./model.ts";

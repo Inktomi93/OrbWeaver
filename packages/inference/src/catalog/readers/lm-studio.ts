@@ -2,9 +2,9 @@
 
 import type { ModelKind } from "@orb/contracts/inference";
 import { z } from "zod";
-import type { EndpointFetchArgs } from "../contract/catalog.ts";
-import type { EndpointModel } from "../contract/runtime.ts";
-import { isProbeModel, measuredWidth, modalitiesOf, nativeRead, nativeReader, STATED_NAMES, withStated } from "./endpoint-read.ts";
+import { isProbeModel, measuredWidth, modalitiesOf, nativeRead, nativeReader, STATED_NAMES, withStated } from "#src/catalog/endpoint-read.ts";
+import type { EndpointFetchArgs, ModelInfoReader } from "#src/contract/catalog.ts";
+import type { EndpointModel } from "#src/contract/runtime.ts";
 
 /** The v0 REST list's rows: `type` says which route answers a model, `max_context_length` is the window it supports,
  *  and `loaded_context_length` is the window the loaded instance actually runs — routinely below the maximum, and
@@ -40,7 +40,7 @@ const LM_STUDIO_MLX_TOOL_CHOICE = { required: false, named: false, none: true, p
 /** LM Studio's v0 REST list, read beside `/v1/models`, which is OpenAI-shaped and states no window: what each model
  *  is, the window the loaded instance runs, and the maximum it supports. Behind llama-swap it is the only route that
  *  states either, because the proxy relabels every model with its own list. */
-export async function withLmStudioInfo(args: EndpointFetchArgs, rows: readonly EndpointModel[]): Promise<EndpointModel[]> {
+async function withLmStudioInfo(args: EndpointFetchArgs, rows: readonly EndpointModel[]): Promise<EndpointModel[]> {
   const read = nativeReader(args);
   const listed = await nativeRead(args, () => read("/api/v0/models").then((json) => lmStudioRowsSchema.parse(json).data));
   const byId = new Map((listed ?? []).map((row) => [row.id, row]));
@@ -82,7 +82,9 @@ function lmStudioKind(type: LmStudioRow["type"]): ModelKind | undefined {
 }
 
 /** The fact only an LM Studio embedder answers: its width, measured on the embeddings route this list does not cover. */
-export async function lmStudioModelFacts(args: EndpointFetchArgs, row: EndpointModel): Promise<Partial<EndpointModel>> {
+async function lmStudioModelFacts(args: EndpointFetchArgs, row: EndpointModel): Promise<Partial<EndpointModel>> {
   const width = row.kind === "embedding" ? await nativeRead(args, () => measuredWidth(args, row.id)) : undefined;
   return { embeddingDims: width ?? undefined, probed: true };
 }
+
+export const lmStudioReader: ModelInfoReader = { beside: (args, { rows }) => withLmStudioInfo(args, rows), probe: lmStudioModelFacts };
