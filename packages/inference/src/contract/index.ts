@@ -54,7 +54,6 @@ export {
   reasoningPart,
   reasoningPartsFor,
   replayableReasoningParts,
-  replayCensusOf,
   textPart,
   thoughtSignatureOf,
   toolCallPart,

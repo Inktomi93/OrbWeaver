@@ -963,6 +963,12 @@ const TEST_CONSTANT_HOMES = {
     "TOKENIZER_GATE_REASONS, PROXY_READINESS, ProxyReadiness and proxySilentLine: the words an editor read shows for a word a proxy kept from its model's server, and the log line for a proxy that did not answer, which the proxy tokenize suite asserts per answer",
   "packages/inference/src/backends/openai-compat/think-tags.ts":
     "thinkTagMiddleware: the middleware gate its stream-split unit suite drives over a synthetic part stream, which no inference door forwards",
+  "packages/inference/src/identity/route-key.ts":
+    "routeMatches: the route-cell comparison its own unit suite drives member by member, which no inference door forwards",
+  "packages/inference/src/backends/openai-compat/body.ts":
+    "shapeOutboundBody: the outbound body shaper, whose reattach guard the shaping suite drives with a converted body no shipped converter produces, which no inference door forwards",
+  "packages/inference/src/backends/language-model/prompt.ts":
+    "buildWirePlan: the wire plan the shaping suite hands the shaper beside a body one row short of it, which no inference door forwards",
   "packages/inference/src/backends/language-model/fetch.ts":
     "wrapFetch: the V4 transport's capture tap, whose echo gate only a scripted stream can drive and which no inference door forwards",
   "packages/inference/src/backends/language-model/result.ts":

@@ -28,7 +28,6 @@ import type { SamplerFeatures, SamplerOptionSet, SamplingPlan } from "../contrac
 
 const TOP_K: SamplerKnob = "topK";
 export const LOGIT_BIAS_BAN: NonNullable<EndpointFeatures["bannedStringsSpelling"]> = "logit-bias-ban";
-export const VLLM_BAD_WORDS: NonNullable<EndpointFeatures["bannedStringsSpelling"]> = "vllm-bad-words";
 
 function ridesBody(knob: SamplerKnob): boolean {
   return BODY_SAMPLER_KNOBS.some((body) => body === knob);
