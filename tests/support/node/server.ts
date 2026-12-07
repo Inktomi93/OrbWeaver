@@ -71,6 +71,9 @@ export interface ServerHarnessOptions
   /** The buddy database; a supplied one remains its caller's resource, like {@link db}. */
   readonly buddyDb?: BuddyDb;
   readonly startJobs?: boolean;
+  /** Raise boot's stale embedding-space re-index at construction, as a booted box does. A root over a stored database that must stay
+   *  byte-for-byte as its owner left it (an owner dataset clone and its source) sets `false`: the re-index queues work and moves scope rows. */
+  readonly bootReindex?: boolean;
   readonly workloadExecutionSignal?: AbortSignal;
   readonly clock?: Clock;
   /** Ownership transfers to this root; the supplied scheduler is disposed even when construction fails. */
@@ -823,7 +826,8 @@ export async function createServerHarness(
   appLifetime = app;
   // Boot's post-compose account steps, the call the lifecycle makes: the owner `prepareHarnessOwner` minted gets its
   // local-light floor here, a stale embedding space raises its re-index, and orphaned buddy rows are swept.
-  await runPostComposeBoot({ logger, db: bootGrantFor(db), now: clock.now, idSource, composed: app });
+  const bootRoot = options.bootReindex === false ? { ...app, detachStaleSpaceReindex: (): void => undefined } : app;
+  await runPostComposeBoot({ logger, db: bootGrantFor(db), now: clock.now, idSource, composed: bootRoot });
   const manualWorkloadAbort = new AbortController();
   construction.defer(() => manualWorkloadAbort.abort());
   const workloadExecution = {
