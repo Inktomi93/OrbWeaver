@@ -8,9 +8,10 @@ import { mintToolCallId } from "@orb/contracts/chat";
 import type { EndpointFeatures, RouteOrigin } from "@orb/contracts/inference";
 import { routeOriginOf } from "@orb/contracts/inference";
 import type { ChatEvent, ChatHistoryMessage } from "@orb/inference";
-import { providerItemPart, REPLAY_DROP_FIELD, textPart } from "@orb/inference";
+import { providerItemPart, textPart } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
+import { REPLAY_DROP_FIELD } from "#inference/contract/compose.ts";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const REPLY_FRAME = { candidates: [{ content: { role: "model", parts: [{ text: "Done." }] }, finishReason: "STOP" }] };

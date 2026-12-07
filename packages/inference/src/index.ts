@@ -37,7 +37,6 @@ export { cachePolicyContextOf, responseReplaySupportedFor } from "./backends/htt
 export { cacheDepthCovering, preservesCacheBlockEnds, rowIndexAtCacheDepth } from "./backends/wire/cache-control.ts";
 export type { AgentSdkNativeOptions, AgentSdkQuery, AgentSdkSpawn } from "./contract/agent-sdk-native.ts";
 export type { WireCaptureControl } from "./contract/backend.ts";
-export { REPLAY_DROP_FIELD } from "./contract/compose.ts";
 export type {
   AgentSdkSessionId,
   AssistantContentPart,
@@ -105,7 +104,7 @@ export { resolveCachePolicy } from "./plan/cache.ts";
 // `resolveCarryReasoning` is exported BESIDE the whole funnel because the chat engine needs exactly one of
 // its answers BEFORE the first wire call: the `conversation` rung materializes prior thinking at the
 // history-build seam, which runs upstream of `resolveChat`. One policy home, two readers (§8.8).
-export { prefillFitFor, presetAxesOf, structuredFitFor } from "./plan/compose.ts";
+export { prefillFitFor, structuredFitFor } from "./plan/compose.ts";
 export { presetCarriageOf } from "./plan/preset-carriage.ts";
 export { resolveCarryReasoning } from "./plan/reasoning.ts";
 export { resolveChat } from "./plan/request.ts";

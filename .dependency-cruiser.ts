@@ -1031,7 +1031,7 @@ const TEST_CONSTANT_HOMES = {
   "packages/inference/src/contract/errors.ts":
     "PROVIDER_ERROR_KINDS and SCHEMA_REJECTED_DETAIL: the provider error vocabulary and the detail a structured refusal carries",
   "packages/inference/src/contract/compose.ts":
-    "ANTHROPIC_EFFORTS, COMPOSE_AXES, ComposeRefusal, ComposedTurn, ConflictRow, ToolsOption and ToolsProposal: the axis tuple, the conflict row and the composed turn's shape the compose suites walk, which no inference door forwards because only the backends compose a turn",
+    "ANTHROPIC_EFFORTS, COMPOSE_AXES, ComposeRefusal, ComposedTurn, ConflictRow, ToolsOption, ToolsProposal and REPLAY_DROP_FIELD: the axis tuple, the conflict row and the composed turn's shape the compose suites walk, and the history field an item-replay drop warning names, which no inference door forwards because only the backends compose a turn",
   "packages/inference/src/plan/compose.ts":
     "composeTurn, composeRefusalError, CONFLICT_ROWS, rowsFor, rowMatches, fallbackWarning and ComposeAsk: the axis composer and its conflict table, which each row case, the completeness property and the mutation target drive, and which no inference door forwards because only the backends compose a turn",
   "packages/inference/src/route/select.ts":

@@ -17,7 +17,6 @@ export const metaRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-09-19",
       cite: "resolve-model-capability.ts FAMILY_REASONING.meta (no reasoning)",
     },
@@ -34,7 +33,6 @@ export const metaRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "llama.com/docs/model-cards-and-prompt-formats/llama3_1 'Tool Calling (8B/70B/405B)', JSON-based tool calling 'from a single message'; llama3_2 'Tool Calling (1B/3B)', and the 11B/90B vision models call tools like 3.1 on text-only input ('don't support tool-calling with text+image inputs'). docs.vllm.ai/en/latest/features/tool_calling `llama3_json` parser: 'Parallel tool calls are not supported for Llama 3'",
     },
@@ -49,7 +47,6 @@ export const metaRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "llama.com/docs/model-cards-and-prompt-formats/llama3_3 'Zero-shot function calling': 'The output supports multiple function calls, as well as function calls running in parallel'; llama4: zero-shot function calling in Python and JSON formats. docs.vllm.ai/en/latest/features/tool_calling: parallel calls 'supported in Llama 4 models', `llama4_pythonic` parser",
     },
@@ -65,7 +62,6 @@ export const metaRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "dev.meta.ai/docs/tool-calling: function and custom tools; 'The model may return multiple calls in tool_calls in one turn'. dev.meta.ai/docs/muse-spark-open/deploy and docs.vllm.ai/en/latest/features/tool_calling `muse` parser for muse-spark-open",
     },
@@ -84,7 +80,6 @@ export const metaRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: 'dev.meta.ai/docs/tool-calling: \'Only "auto" (the default) is supported on both Chat Completions and the Responses API; "none", "required", and named function choices return HTTP 400\'. docs/law/nanogpt-api-surface.md probe ng-muse-ember-required: meta/muse-ember tool_choice "required" 400 \'This model only supports tool_choice="auto"\'',
     },
@@ -101,7 +96,6 @@ export const metaRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "dev.meta.ai/docs/api/chat-completions: max_completion_tokens 'Model-dependent', and input plus requested output past the context window returns 400; the hosted muse-spark window is 1,048,576",
     },
@@ -117,7 +111,6 @@ export const metaRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "GET openrouter.ai/api/v1/models meta/muse-ember top_provider.max_completion_tokens 524288; GET api.literouter.com/v1/models muse-ember max_output_tokens 524288 (docs/law/model-matrix-open-families.md, Limits)",
     },

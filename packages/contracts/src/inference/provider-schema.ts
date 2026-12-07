@@ -190,8 +190,6 @@ export const providerDefFlatInputSchema = z.strictObject({
   metered: z.boolean(),
   docsUrl: z.url().optional(),
 });
-/** The AUTHORED flat document (`z.input`: an id and a URL still in their pre-brand spellings). */
-export type ProviderDefFlatInput = z.input<typeof providerDefFlatInputSchema>;
 
 /** An authored row that already carries its routes: the canonical spelling. Strict at the DOCUMENT level: a routed
  *  row that also states `wire`, `apis` or `serves` is the flat spelling half-written, and dropping those keys is how a

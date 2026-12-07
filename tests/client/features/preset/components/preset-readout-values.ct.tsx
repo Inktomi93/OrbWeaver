@@ -8,7 +8,7 @@ import { channelName, routeAuthConfig, routeTrpc, SECTION_PROCEDURES, SHELL_MOUN
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import { PRESET_CAPABILITY_CONNECTION_NAME, PRESET_READOUT_BUDGET_LABEL } from "#client/features/preset/lib/preset-names.ts";
-import { CONNECTION_ROLE_LABELS } from "#client/lib/index.ts";
+import { PROVIDER_TASK_LABELS } from "#client/lib/index.ts";
 import type { PresetReadoutStory } from "./_preset-readout-stories.tsx";
 
 const STORY = "tests/client/features/preset/components/_preset-readout-stories/PresetReadoutStory";
@@ -78,7 +78,7 @@ test("the effective readout names the role it shows once, in its picker", async 
   await expect(page.locator('[data-slot="capability-in-view"]')).toBeVisible();
   await expect(page.locator('[data-slot="effective-profile-signature"]')).toBeVisible();
   const picker = page.getByRole("combobox", { name: PRESET_CAPABILITY_CONNECTION_NAME, exact: true });
-  const role = new RegExp(`${RegExp.escape(CONNECTION_ROLE_LABELS.chat)} role`, "iu");
+  const role = new RegExp(`${RegExp.escape(PROVIDER_TASK_LABELS.chat)} role`, "iu");
   await expect(picker).toHaveText(role);
   await expect(page.locator("#root").getByText(role)).toHaveCount(1);
 });

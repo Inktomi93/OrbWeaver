@@ -14,7 +14,6 @@ export const embeddersRows = [
       takesInputType: true,
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-05",
       cite: "OpenRouter embeddings guide, Constraints: a flat input to a Perplexity v2 embedding model without input_type is a 400; queries send input_type query, documents document",
     },
@@ -33,7 +32,6 @@ export const embeddersRows = [
       imageItem: "content-object",
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "docs/law/nanogpt-api-surface.md, Embeddings Probe rows: a Cohere Embed 5 call with no input_type answers 400; search_document answers 200; an image item is { content: [image_url part] } under input_type image; the list row's input_types are search_query, search_document, classification, clustering, image",
     },
@@ -51,7 +49,6 @@ export const embeddersRows = [
       imageItem: "part-array",
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "docs/law/nanogpt-api-surface.md, Embeddings Probe rows: a Nemotron 3.5 Embed call with no input_type answers 400; document answers 200; an image item is a bare part array with one image under input_type document, and the { content } object is refused; the list row's input_types are query, document, passage",
     },
@@ -70,7 +67,6 @@ export const embeddersRows = [
       instructionAware: false,
     },
     evidence: {
-      tier: "curated",
       dated: "2026-09-19",
       cite: "OpenAI embeddings reference: text-embedding-3-large, 3072 native dims, `dimensions` truncation honoured, 8191-token input",
     },
@@ -89,7 +85,6 @@ export const embeddersRows = [
       instructionAware: false,
     },
     evidence: {
-      tier: "curated",
       dated: "2026-09-19",
       cite: "OpenAI embeddings reference: text-embedding-3-small, 1536 native dims, `dimensions` truncation honoured",
     },
@@ -108,7 +103,6 @@ export const embeddersRows = [
       instructionAware: false,
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "docs/law/openai-api-surface-replies.md, Embeddings: `dimensions` shortens the vector on text-embedding-3 and later; on text-embedding-ada-002 it answers 400 'This model does not support specifying dimensions.', and the width is 1536 (Probe); developers.openai.com/api/docs/models/text-embedding-ada-002: input modalities text",
     },
@@ -128,7 +122,6 @@ export const embeddersRows = [
       promptScaffold: "chatml",
     },
     evidence: {
-      tier: "curated",
       dated: "2026-09-19",
       cite: "the owner's vLLM embed engine (vllm/surfaces/embed.ts ChatML scaffold + query/doc instructions, engine/embedding.ts DOC_INSTRUCTION/QUERY_INSTRUCTION); dims = the width that engine serves",
     },
@@ -144,7 +137,6 @@ export const embeddersRows = [
       instructionAware: true,
     },
     evidence: {
-      tier: "curated",
       dated: "2026-09-19",
       cite: "vllm/surfaces/rerank.ts: the multimodal ScoreMultiModalParam body (`:58-68`) + the per-task `<Instruct>` override (`:152-153`)",
     },
@@ -165,7 +157,6 @@ export const embeddersRows = [
       instructionAware: false,
     },
     evidence: {
-      tier: "curated",
       dated: "2026-10-02",
       cite: "huggingface.co/nomic-ai/nomic-embed-text-v1.5 config.json: n_embd 768, n_positions 8192; the card's Matryoshka section",
     },
@@ -184,7 +175,6 @@ export const embeddersRows = [
       instructionAware: false,
     },
     evidence: {
-      tier: "curated",
       dated: "2026-10-02",
       cite: "huggingface.co/google/embeddinggemma-300m: 'Output embedding dimension size of 768 … (512, 256, or 128) via MRL'; 'Maximum input context length of 2048 tokens'",
     },
@@ -203,7 +193,6 @@ export const embeddersRows = [
       instructionAware: false,
     },
     evidence: {
-      tier: "curated",
       dated: "2026-10-02",
       cite: "huggingface.co/sentence-transformers/all-MiniLM-L6-v2 config.json: hidden_size 384, max_position_embeddings 512",
     },
@@ -222,7 +211,6 @@ export const embeddersRows = [
       instructionAware: false,
     },
     evidence: {
-      tier: "curated",
       dated: "2026-10-02",
       cite: "huggingface.co/mixedbread-ai/mxbai-embed-large-v1 config.json: hidden_size 1024, max_position_embeddings 512; the card's Matryoshka section",
     },
@@ -241,7 +229,6 @@ export const embeddersRows = [
       instructionAware: true,
     },
     evidence: {
-      tier: "curated",
       dated: "2026-10-02",
       cite: "huggingface.co/Qwen/Qwen3-Embedding-0.6B: 'Context Length: 32k'; 'Embedding Dimension: Up to 1024'; series table MRL Support Yes, Instruction Aware Yes",
     },
@@ -255,7 +242,6 @@ export const embeddersRows = [
       dims: 2560,
     },
     evidence: {
-      tier: "curated",
       dated: "2026-10-02",
       cite: "huggingface.co/Qwen/Qwen3-Embedding-0.6B series table: Qwen3-Embedding-4B embedding dimension 2560",
     },
@@ -269,7 +255,6 @@ export const embeddersRows = [
       dims: 4096,
     },
     evidence: {
-      tier: "curated",
       dated: "2026-10-02",
       cite: "huggingface.co/Qwen/Qwen3-Embedding-0.6B series table: Qwen3-Embedding-8B embedding dimension 4096; Ollama's untagged qwen3-embedding is the 8B",
     },

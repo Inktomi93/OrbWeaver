@@ -113,7 +113,6 @@ export interface MeasuredCost {
 export interface ResultContext {
   readonly responseCache?: ResponseCache | undefined;
   readonly model: ModelId;
-  readonly providerId: ProviderId;
   /** The wire whose builder narrows the vendor bag (`backends/wire/provider-metadata.ts`). */
   readonly wire: Wire;
   /** The route the turn ran on: every provider-owned item the turn received is stamped with its origin. */

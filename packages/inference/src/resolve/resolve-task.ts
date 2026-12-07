@@ -1024,7 +1024,6 @@ export async function resolveTaskExplanation(ctx: ResolverContext, args: Resolve
   return {
     ...outcome,
     explanation: {
-      task: outcome.resolved.task,
       model: outcome.resolved.model,
       capability: outcome.resolved.capability,
       countMechanism: planTokenCount(outcome.resolved).mechanism,

@@ -130,7 +130,6 @@ function structuredExplanation(source: FactSource, shapes: readonly StructuredSh
   const output = { maxTokens: { min: 1, max: 4096 }, modalities: ["text" as const], structured: [...shapes] };
   const capability = makeCapability(makeGenerationCapability({ output }));
   return {
-    task: "chat",
     model: modelIdSchema.parse("anthropic/claude-test"),
     capability,
     countMechanism: "quad-chars",
@@ -200,7 +199,6 @@ test("a row the resolver explains names the source the explain block names, and 
 test("an assumed limit reads as assumed from its fact and names the source that decided the guess", () => {
   const guessed = makeCapability(makeGenerationCapability({ context: { window: 8192 } }));
   const explanation: CapabilityExplanation = {
-    task: "chat",
     model: modelIdSchema.parse("own-model"),
     capability: guessed,
     countMechanism: "quad-chars",

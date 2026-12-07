@@ -442,7 +442,6 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
   foldUnnamedFields(fields, { label, route: req.connection.route, warnings, log, logged: deps.loggedWitnesses });
   const folded = toChatResult(drain, {
     model: connection.model,
-    providerId: connection.providerId,
     wire: connection.wire,
     route: connection.route,
     connectionId: connection.connectionId,

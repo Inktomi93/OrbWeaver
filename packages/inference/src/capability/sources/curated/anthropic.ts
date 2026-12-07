@@ -194,7 +194,6 @@ export const anthropicRows = [
     match: { model: "^(anthropic/)?claude[-/]" },
     generation: { nativeApi: "anthropic-messages" },
     evidence: {
-      tier: "curated",
       dated: "2026-12-07",
       cite: 'https://platform.claude.com/docs/en/cli-sdks-libraries/libraries/openai-sdk: "This compatibility layer is primarily intended to test and compare model capabilities, and is not considered a long-term or production-ready solution for most use cases"; the Messages API carries cache markers, thinking signatures and reasoning replay as the model takes them',
     },
@@ -203,7 +202,6 @@ export const anthropicRows = [
     match: { model: "^(anthropic/)?claude[-/]", wire: "anthropic-messages" },
     generation: { turns: { promptCacheFormat: "cache-control" } },
     evidence: {
-      tier: "curated",
       dated: "2026-10-05",
       cite: "https://platform.claude.com/docs/en/build-with-claude/prompt-caching: a Claude model on the Messages API caches the prefix up to a block's `cache_control` marker",
     },
@@ -212,7 +210,6 @@ export const anthropicRows = [
     match: { model: "^(anthropic/)?claude[-/]", provider: OPENROUTER_PROVIDER_ID },
     generation: { turns: { promptCacheFormat: "cache-control", marksUnderCacheMinimum: true } },
     evidence: {
-      tier: "curated",
       dated: "2026-10-05",
       cite: "https://openrouter.ai/docs/guides/best-practices/prompt-caching#anthropic-claude: OpenRouter forwards a content-part `cache_control` to Anthropic and drops a message-level one, and a block under the minimum is not cached rather than refused",
     },
@@ -225,7 +222,6 @@ export const anthropicRows = [
       turns: { promptCacheFormat: "cache-control", marksUnderCacheMinimum: true, promptCacheDefaultEnabled: false, cacheMarkersBillPayAsYouGo: true },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "https://docs.nano-gpt.com/api-reference/miscellaneous/prompt-caching: Claude caches only with explicit intent, inline cache_control parts included; a prefix under the route minimum succeeds and caches nothing; explicit cache controls on Chat Completions select pay-as-you-go billing and bypass subscription coverage. Probe 2026-12-06 on anthropic/claude-haiku-5.5: a marked 6,191-token prompt wrote 6,187 tokens and the repeat read 6,187 (docs/law/nanogpt-api-surface.md)",
     },
@@ -234,7 +230,6 @@ export const anthropicRows = [
     match: { model: "^(anthropic/)?claude[-/]", provider: "anthropic", wire: "anthropic-messages" },
     generation: REQUEST_CACHE,
     evidence: {
-      tier: "curated",
       dated: "2026-10-05",
       cite: "https://platform.claude.com/docs/en/build-with-claude/prompt-caching: top-level automatic cache_control is opt-in, accepts five-minute/one-hour TTL and shares explicit-cache ordering, refresh and breakpoint limits. Without an app cache control there is no provider implicit prefix cache.",
     },
@@ -243,7 +238,6 @@ export const anthropicRows = [
     match: { model: "^(anthropic/)?claude[-/]", provider: OPENROUTER_PROVIDER_ID, wire: "openai-compat" },
     generation: REQUEST_CACHE,
     evidence: {
-      tier: "curated",
       dated: "2026-10-05",
       cite: "https://openrouter.ai/docs/guides/best-practices/prompt-caching#anthropic-claude: automatic top-level cache_control and explicit block breakpoints supported across Anthropic-compatible upstreams; default five-minute or requested one-hour retention. Sticky routing keeps a session on the upstream that holds its cache.",
     },
@@ -293,7 +287,6 @@ export const anthropicRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-09-19",
       cite: "domain/connection/catalog/chat-models.ts CLAUDE_CAPABILITY_FLOOR + turns.ts NON-version cells; roleHandlingFloor strict (turns.ts:90,103). midConversationSystem/historySystemRows stay false on the family cell as the fail-closed default: SHAPING-MATRIX §7 measured a tail and a legal mid-array system row at 200 on opus-5, opus-5-5, fable-5, fable-5-1, sonnet-5 and opus-4-8 (the SYSTEM_ROW_MODELS rows below), 400 on haiku-4-5 for any system row (req_011CfKhZ8ALv97q91yH4eqep), and opus-5 failing a mid-array row on OpenRouter (the OpenRouter opus-5 row below). Where a system row folds, SHAPE sends the note bare: a fold inside the history leads the user message it joins, at its depth, and a trailing fold follows the latest user text (OR-11, scripts/probes/openrouter/RESULTS.md). Depth-2 note that must end the reply with a canary word, direct: bare before the user text sonnet-5 12/15, opus-4-8 15/15 against 9/15 and 10/15 for the framed fold after it; haiku-4-5 a next-reply note 10/10 (req_011CfNequm73NFZ9tBhNJB4g…) against 2/10, a standing note 0/10 in every placement, the latest message included. structuredLimitsFrom: platform.claude.com/docs/en/build-with-claude/structured-outputs 'Schema complexity limits' (24 optional parameters, 16 parameters with union types per request, fetched 2026-10-03); live 2026-10-03 OpenRouter anthropic/claude-sonnet-5.5 pinned to Anthropic, the rpg structured state round schema: 41 optional -> 400 'too many optional parameters (41) ... limit: 24' (req_011CffjcY1wYWAdWZwDY7zPs), strict-compatible 41 unions -> 400 'limit: 16 parameters with unions' (req_011CffjcWiZm184n3SZN3B1A)",
     },
@@ -304,7 +297,6 @@ export const anthropicRows = [
     match: { model: "^(anthropic/)?claude[-/]", provider: "anthropic", wire: "anthropic-messages" },
     generation: { input: ["text", "image", "file"] },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "Models API 2026-12-06 (req_011ChkwynVGrwnX7c99sx43E, docs/law/anthropic-api-surface-replies.md): capabilities.pdf_input.supported true on every listed id; docs/law/model-matrix-anthropic.md, Limits and modalities: @ai-sdk/anthropic converts a file part with application/pdf to a document block",
     },
@@ -320,7 +312,6 @@ export const anthropicRows = [
       turns: { cacheMinTokens: 2048 },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "docs/law/model-matrix-anthropic.md (DOCS /models/overview, /build-with-claude/thinking, /build-with-claude/prompt-caching): Mythos Preview 1M window and 128K output, text and image input, adaptive thinking at effort max, thinking disabled answers 400, minimum cacheable prompt 2048 tokens",
     },
@@ -341,7 +332,6 @@ export const anthropicRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-10-04",
       cite: "platform.claude.com/docs/en/cli-sdks-libraries/libraries/openai-sdk (fetched 2026-10-04): temperature 0 to 1, top_p and stop supported; presence_penalty, frequency_penalty, seed and logit_bias ignored; no top_k. scripts/probes/hosted-families/RESULTS.md, OpenRouter anthropic (2026-10-03): min_p, repetition_penalty and top_a dropped upstream on every Claude id, top_k dropped on 4.6 and later. exclusive: the direct-wire pair rule below",
     },
@@ -377,7 +367,6 @@ export const anthropicRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-09-23",
       cite: "@ai-sdk/anthropic@4.0.115 getModelCapabilities (re-read 2026-12-06), the claude-opus-5 entry: supportsAdaptiveThinking, supportsXhighEffort, rejectsSamplingParameters: true; Models API 2026-09-23 max_input_tokens 1,000,000 / max_tokens 128,000 / thinking adaptive only (opus-5 req_011CfKrpkFiR5L4pT2WAm3oB, opus-5-5 req_011CfKrpmWsQRi4sLnPujdx9); cacheMinTokens 512 = a 555-token prefix cached and a 504-token one did not (opus-5 req_011CfKrvqD3Be1mTJTWssMeJ / req_011CfKrudXJBP64sXedecYct, opus-5-5 req_011CfKrw9dKMDf2PWQv4YasA / req_011CfKruzHTfrbWs8aMaoosm)",
     },
@@ -405,7 +394,6 @@ export const anthropicRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-09-22",
       cite: 'live 2026-09-22 direct claude-opus-5-5: thinking.type disabled -> 400 "not supported for this model" (req_011CfKDSu4dFAHQSAt8Sttn6); tool_choice any -> 400 (req_011CfKDSuxTCH6PtrxUkqCvf); OpenRouter anthropic/claude-opus-5.5 tool_choice required -> upstream 400 (req_011CfKDWYL4K21BXuXPJ4eKU); prefixBound = preserved thinking per the Claude API model-migration notes (the 400 lands on accounts created from 2026-08-31; this key predates it: edited-prefix replay 200 req_011CfKs6JMgTb3Y9up4Y1F3N, drop_block accepted req_011CfKs6a4VLio7HdQpBMWwz)',
     },
@@ -438,7 +426,6 @@ export const anthropicRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-09-23",
       cite: "chat-models.ts Opus 4.8 entry; turns.ts OPUS_48_MIN; sampling {} = @ai-sdk/anthropic@4.0.115 getModelCapabilities (re-read 2026-12-06), the claude-opus-4-8 entry: rejectsSamplingParameters: true; Models API 2026-09-23 max_input_tokens 1,000,000 / max_tokens 128,000 / thinking adaptive only (req_011CfKrpnME92ak8htGAZfQK); thinking default off: a request with no thinking field answers with a text block only on claude-opus-4-8 (two calls on a reasoning prompt, req_011Chmc3uAemFKJKBMe3x5xT, req_011Chmc41MieieveT614gk9u), where claude-haiku-5-5, which thinks unasked, answers the reasoning prompt with a thinking block (req_011Chmc3eaJpyrSHa9XeYdA3, req_011Chmc3j5RktT7iGzfDiPeL; docs/law/anthropic-api-surface.md, Probe)",
     },
@@ -471,7 +458,6 @@ export const anthropicRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-09-23",
       cite: "turns.ts OPUS_47_MIN; sampling {} = @ai-sdk/anthropic@4.0.115 getModelCapabilities (re-read 2026-12-06), the claude-opus-4-7 entry: rejectsSamplingParameters: true; Models API 2026-09-23 max_input_tokens 1,000,000 / max_tokens 128,000 / thinking adaptive only (req_011CfKrpo1QuJJXt5KDz6ZRQ); thinking default off: a request with no thinking field answers with a text block only on claude-opus-4-7 (two calls on a reasoning prompt, req_011Chmc3oJg4x5qWnM982UPR, req_011Chmc3rBZWGJruDkSGPaiC), where claude-haiku-5-5, which thinks unasked, answers the reasoning prompt with a thinking block (req_011Chmc3eaJpyrSHa9XeYdA3, req_011Chmc3j5RktT7iGzfDiPeL; docs/law/anthropic-api-surface.md, Probe)",
     },
@@ -493,7 +479,6 @@ export const anthropicRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-09-19",
       cite: "turns.ts OPUS_LEGACY_MIN; thinking default Off for Opus 4.5 and Opus 4.6: platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting per-model table (fetched 2026-09-25); Opus 4.6 effort low to max, no xhigh: platform.claude.com/docs/en/build-with-claude/effort levels table and supported models (fetched 2026-09-25)",
     },
@@ -515,7 +500,6 @@ export const anthropicRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-09-19",
       cite: "chat-models.ts Sonnet 5 / Sonnet 4.6 entries; turns.ts SONNET_MODERN_MIN; thinking default Off for Sonnet 4.5 and Sonnet 4.6: platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting per-model table (fetched 2026-09-25); Sonnet 4.6 effort low to max, no xhigh: platform.claude.com/docs/en/build-with-claude/effort levels table and supported models (fetched 2026-09-25)",
     },
@@ -538,7 +522,6 @@ export const anthropicRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "Models API 2026-12-06 (req_011ChkwynVGrwnX7c99sx43E, docs/law/anthropic-api-surface-replies.md): claude-opus-4-6 and claude-sonnet-4-6 max_input_tokens 1,000,000 / max_tokens 128,000; platform.claude.com/docs/en/models/overview",
     },
@@ -569,7 +552,6 @@ export const anthropicRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-09-23",
       cite: "@ai-sdk/anthropic@4.0.115 getModelCapabilities (re-read 2026-12-06): rejectsSamplingParameters true for claude-sonnet-5, false for claude-sonnet-4-6; Models API 2026-09-23 max_input_tokens 1,000,000 / max_tokens 128,000 / thinking adaptive only (req_011CfKrpqBszB95ktdqBoGas); thinking default On for Sonnet 5: platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting per-model table (fetched 2026-09-25); Sonnet 5 effort includes xhigh: platform.claude.com/docs/en/build-with-claude/effort levels table and supported models (fetched 2026-09-25)",
     },
@@ -578,7 +560,6 @@ export const anthropicRows = [
     match: { model: SONNET_5_5, provider: "anthropic", wire: "anthropic-messages" },
     generation: { reasoning: { offMode: "between-tools", displayModes: [...REASONING_DISPLAY_MODES] } },
     evidence: {
-      tier: "curated",
       dated: "2026-11-09",
       cite: "https://platform.claude.com/docs/en/models/sonnet-5-5/whats-new-sonnet-5-5 and https://platform.claude.com/docs/en/build-with-claude/thinking: Sonnet 5.5 returns progress blocks under between_tools and supports adaptive display updates under the documented beta.",
     },
@@ -606,7 +587,6 @@ export const anthropicRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-10-03",
       cite: 'live direct claude-sonnet-5-5 (OR-14, scripts/probes/openrouter/RESULTS.md): thinking.type disabled -> 400 "To turn thinking off on this model, send thinking between_tools" (req_011CfeUA7wctvT9Pa9oaZnHD); between_tools 200 with effort unset (req_011CfeUA8jVZwQNGQKWPTq2N), low (req_011CfeUADxX1jd8kEmts1woo), medium (req_011CfeUAK4cL9oHczQzQGGwD), high (req_011CfeUAPwJC8aZtaoUikmQR); between_tools + effort xhigh -> 400 (req_011CfeUAUbLStUnuvrv1mHRB); between_tools + display -> 400 "Extra inputs are not permitted" (req_011CfeUAVGH3K5Qg7ufuZvif); tool_choice any -> 400 (req_011CfeUAVwCQFMLuBvdJ93kp); a 523-token cached prefix wrote the cache and a 465-token one did not (req_011CfeUAucVJZ9Q7cc81vNBs / req_011CfeUAqn4QL24j2g3tAKU2). Docs: platform.claude.com/docs/en/models/sonnet-5-5/migration-guide (fetched 2026-10-03) "Turn off up-front thinking", "Forced tool use is not supported", "Thinking blocks are tied to the model and the conversation" (prefix-bound on accounts created from 2026-08-31, account-bound everywhere), prompt-caching minimum 512; platform.claude.com/docs/en/models/sonnet-5-5/overview: 1M context, 128K output, default effort high',
     },
@@ -627,7 +607,6 @@ export const anthropicRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-09-25",
       cite: "Opus 4.5 and Sonnet 4.5 Extended only, adaptive rejected with 400: platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting per-model table (fetched 2026-09-25); Opus 4.5 is the one extended-only model that takes effort, alongside budget_tokens, and Sonnet 4.5 takes none: platform.claude.com/docs/en/build-with-claude/effort levels table and supported models (fetched 2026-09-25)",
     },
@@ -645,7 +624,6 @@ export const anthropicRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-07",
       cite: "platform.claude.com/docs/en/build-with-claude/effort (read 2026-12-07): supported models list claude-opus-4-5-20251101; 'On Claude Opus 4.5, the only extended-thinking-only model that supports effort, it works alongside budget_tokens'; the levels table lists max and xhigh on other models only, so Opus 4.5 takes low, medium and high",
     },
@@ -677,7 +655,6 @@ export const anthropicRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "Models API 2026-12-06 (req_011ChkwynVGrwnX7c99sx43E, docs/law/anthropic-api-surface-replies.md): claude-haiku-5-5 max_input_tokens 1,000,000 / max_tokens 128,000, thinking types adaptive and disabled, effort low, medium, high, xhigh and max; platform.claude.com/docs/en/models/haiku-5-5/overview (adaptive thinking on by default) and platform.claude.com/docs/en/build-with-claude/effort; cacheMinTokens: openrouter.ai/docs/guides/best-practices/prompt-caching, Minimum token requirements (fetched 2026-12-05): 512 tokens for Claude Haiku 5.5, citing platform.claude.com/docs/en/build-with-claude/prompt-caching#cache-limitations",
     },
@@ -693,7 +670,6 @@ export const anthropicRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-05",
       cite: "openrouter.ai/docs/guides/best-practices/prompt-caching, Minimum token requirements (fetched 2026-12-05): 1,024 tokens for Claude Opus 4.1, Claude Opus 4 and Claude Sonnet 4, citing platform.claude.com/docs/en/build-with-claude/prompt-caching#cache-limitations",
     },
@@ -726,7 +702,6 @@ export const anthropicRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-09-23",
       cite: "turns.ts HAIKU_45_MIN; Models API 2026-09-23 claude-haiku-4-5: max_input_tokens 200,000 / max_tokens 64,000 / thinking enabled (budget), adaptive and effort unsupported (req_011CfKrpqx2Hs1U4Rg1DZ9C6); direct budget_tokens 1024 -> 200 with a thinking block (req_011CfKrzCmQjgUPfUvzv1MBC); thinking default Off for Haiku 4.5: platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting per-model table (fetched 2026-09-25)",
     },
@@ -761,7 +736,6 @@ export const anthropicRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-09-23",
       cite: "Models API 2026-09-23 max_input_tokens 1,000,000 / max_tokens 128,000 / thinking adaptive only (fable-5 req_011CfKrpofqzmcm2uuqUF1FC, fable-5-1 req_011CfKrppViCfcxQkR1Qiurp); turns.ts FABLE_MYTHOS_MIN; mandatory = direct claude-fable-5-1 thinking.type: disabled → 400 'not supported for this model' (2026-09-19 req_011CfE8JTmHYvCZudukFufdG; 2026-09-20 rec-probe.mjs anth-fable-disabled req_011CfEBkabcoxXWyouHdYDxY), OpenRouter 'Reasoning is mandatory for this endpoint' (2026-09-19); sampling {} = @ai-sdk/anthropic@4.0.115 getModelCapabilities (re-read 2026-12-06), the claude-fable-5 and claude-fable-5-1 entries: rejectsSamplingParameters: true",
     },
@@ -785,7 +759,6 @@ export const anthropicRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-09-22",
       cite: 'live 2026-09-22 direct claude-fable-5-1: tool_choice any -> 400 "tool_choice: type tool and any are not supported for this model" (req_011CfKDSt2rkNRQpvSiYH8Ly); OpenRouter anthropic/claude-fable-5.1 tool_choice required -> upstream 400 (req_011CfKDWRATCcLYJ3wtdrpip); control claude-fable-5 tool_choice any -> 200 (req_011CfKDUqhmXPSzWjeFHjxyM). Mythos 5.1 per Anthropic docs (not available on this account); prefixBound = preserved thinking per the Claude API model-migration notes (drop_block accepted on fable-5-1: req_011CfKs7QaWYrtm7Zhq5SnGE). Open question for the owner: platform.claude.com/docs/en/build-with-claude/preserved-thinking (fetched 2026-09-27) says "Claude Mythos 5.1 and models before Claude Fable 5.1 don\'t run the prefix check", so prefixBound on mythos-5-1 is conservative, docs-derived, not live-probed',
     },
@@ -805,7 +778,6 @@ export const anthropicRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-07",
       cite: 'live direct claude-fable-5-2 tool_choice tool -> 400 "tool_choice: type "tool" and "any" are not supported for this model." (req_011ChkwzXMDyrVVrJ3oUL89c, docs/law/anthropic-api-surface-replies.md); control claude-haiku-5-5 -> 200 (req_011ChkwzZGKcwnYDV8NX2AXm); claude-mythos-5-2 -> 404, no access (req_011ChkwzY77tYPCGPdVyx31A). Mythos 5.2: platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools (fetched 2026-12-07) "Claude Fable 5.2, Claude Mythos 5.2, Claude Opus 5.5, Claude Sonnet 5.5, Claude Fable 5.1, and Claude Mythos 5.1: any and tool return a 400 error"; platform.claude.com/docs/en/build-with-claude/thinking "Response prefill and forced tool use" names the same six',
     },
@@ -819,7 +791,6 @@ export const anthropicRows = [
     },
     generation: { reasoning: { displayModes: [...REASONING_DISPLAY_MODES] } },
     evidence: {
-      tier: "curated",
       dated: "2026-12-07",
       cite: 'platform.claude.com/docs/en/build-with-claude/thinking (fetched 2026-12-07): progress updates (display "updates", beta thinking-display-updates-2026-08-18) are written by Fable 5.2, Mythos 5.2, Fable 5.1, Mythos 5.1, Opus 5.5, Sonnet 5.5 and Fable 5. docs/law/model-matrix-anthropic.md, Probe capture: claude-fable-5-2 (req_011Chn3xSNEcAmWd5SE9fBHL) and claude-opus-5-5 (req_011Chn3xVzm9E6YLNvyQkQhC) answer 200 to adaptive thinking with display updates under the beta',
     },
@@ -833,7 +804,6 @@ export const anthropicRows = [
     },
     generation: { fastMode: true },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: 'https://platform.claude.com/docs/en/about-claude/pricing#fast-mode-pricing: fast mode is available for Claude Fable 5.2, Claude Mythos 5.2, Claude Opus 5.5 and Claude Opus 5; live claude-opus-5-5 speed fast -> 200 usage.speed "fast" (req_011ChkwzfUNwLQTDLx5MZXCy), claude-haiku-5-5 -> 400 "does not support the `speed` parameter" (req_011Chkwzh1eVHbzLQc7p9FTF), docs/law/anthropic-api-surface-replies.md',
     },
@@ -848,7 +818,6 @@ export const anthropicRows = [
     },
     generation: { inferenceGeo: true },
     evidence: {
-      tier: "curated",
       dated: "2026-12-07",
       cite: "docs/law/anthropic-api-surface.md, request fields: inference_geo defaults to the workspace's default_inference_geo, and models before Claude 4.6 answer 400. docs/law/anthropic-api-surface-replies.md, Probe capture: claude-haiku-5-5 inference_geo us -> 200 (req_011ChkwzhZ9FpKSz66AVNqwU); claude-haiku-4-5 -> 400 'does not support inference_geo' (req_011Chkwzo3YFNSZpaJthYSHA)",
     },
@@ -867,7 +836,6 @@ export const anthropicRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-09-27",
       cite: 'docs-derived, not live-probed (no post-2026-10-01 id exists to probe). Anthropic notice (support.claude.com article 16761192): "For models released after October 1, 2026, preserved thinking will apply to all API accounts". platform.claude.com/docs/en/build-with-claude/preserved-thinking (fetched 2026-09-27): "Claude Mythos 5.1 and models before Claude Fable 5.1 don\'t run the prefix check" (the UNCHECKED_GENERATIONS list), and "Models that don\'t run the prefix check accept the object and report only model-check drops, so one request body works across models", so drop_block on an id that turns out unchecked costs nothing on the direct wire',
     },
@@ -884,7 +852,6 @@ export const anthropicRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-09-23",
       cite: "turns.ts anthropicMidConvSystem: wire-tested, only Opus 4.8 on the anthropic-cli shape; the tail row rides the hook (obeyed 2/2). Floor slotted so the level keeps it (SHAPING-MATRIX §3, §5)",
     },
@@ -901,7 +868,6 @@ export const anthropicRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-11-09",
       cite: "Loopback Messages capture on SDK 0.3.306 and 0.3.319: the supported disabled option emitted adaptive thinking for Sonnet 5.5. CLI 2.1.319 rejected --thinking=between_tools. SDK 0.3.319 exposes only adaptive, enabled and disabled. https://platform.claude.com/docs/en/models/sonnet-5-5/whats-new-sonnet-5-5 documents the native Messages off mode.",
     },
@@ -918,7 +884,6 @@ export const anthropicRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-09-19",
       cite: "§8.7 mutually-exclusive knobs on the direct wire (a RESTRICTION, compatible with D68 fail-closed): a measured row in measured/anthropic.ts states each probed model's honoured set and replaces this one; an unprobed Claude id keeps the restriction and no range",
     },
@@ -937,7 +902,6 @@ export const anthropicRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-07",
       cite: 'platform.claude.com/docs/en/build-with-claude/thinking "Sampling parameters" (fetched 2026-12-07): on Claude Mythos 5.2, 5.1 and 5 non-default temperature, top_p or top_k return a 400 on every request; platform.claude.com/docs/en/api/messages/create: stop_sequences is a request field on every model. claude-mythos-5-2 -> 404 for the probe key (req_011ChkwzY77tYPCGPdVyx31A)',
     },
@@ -956,7 +920,6 @@ export const anthropicRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-09-27",
       cite: "the direct wire sends thinking.block_binding.prefix_mismatch_behavior drop_block beside adaptive thinking on every carry above off (backends/anthropic-messages/chat.ts withBlockBinding); @ai-sdk/anthropic@4.0.115 (re-read 2026-12-06): the provider options' adaptive thinking arm admits blockBinding, the request builder maps it to block_binding and adds the thinking-binding-controls-2026-08-01 beta, and the enabled, disabled and between_tools arms carry no blockBinding, so the SDK strips it there; a fourth arm with no thinking type carries blockBinding alone. Live: drop_block accepted on opus-5-5 (req_011CfKs6a4VLio7HdQpBMWwz) and fable-5-1 (req_011CfKs7QaWYrtm7Zhq5SnGE); OR-10 (scripts/probes/openrouter/RESULTS.md): each prefix_binding_mismatch drop returned 200",
     },
@@ -972,7 +935,6 @@ export const anthropicRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-09-27",
       cite: 'the Claude runtime builds its own requests and our history carries no thinking into it (backends/agent-sdk/turn-input.ts renders a reasoning part as [reasoning omitted]); platform.claude.com/docs/en/build-with-claude/preserved-thinking (fetched 2026-09-27): "Nothing changes for you if Claude Code, claude.ai, Claude Managed Agents, or the Claude Agent SDK builds your requests". Docs-derived, not live-probed',
     },
@@ -989,7 +951,6 @@ export const anthropicRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-09-23",
       cite: "live direct, beta mid-conversation-system-clear-at-2026-08-21: a clear_at system row is gone at the next user message (reply NONE) on opus-5 (req_011CfKVUJD3ipkDBURp19sXj), opus-5-5 (req_011CfKVV2k9iHSqTPHcwRNSD), opus-4-8 (req_011CfKVVYX44YTjbwoAKYo99), fable-5 (req_011CfKVWNKfLpeGjNyZnEYbX), fable-5-1 (req_011CfKVY2ydLzekGz4ukQwLX), sonnet-5 (req_011CfKVYxTo2sfGmeVp7nPQx), sonnet-5-5 (2026-10-03 OR-14: req_011CfeVdmrHrKtduD5GVqjo1); the same row without clear_at stays visible (req_011CfKVUr4Dc8kxdC8cnp66P; sonnet-5-5 req_011CfeVdqBhcB4PRV9Cfhnca); haiku-5-5 (2026-12-06, a [u,S,a,u] row with a code word, replied NONE with clear_at req_011ChmbpUB8NArTKztr9q24g and PELICAN without req_011ChmbpX5FW6vfbkHkWotfx) and fable-5-2 (NONE req_011Chmbpa8ZFKVYr7FMY3k22, PELICAN req_011ChmbpdFpvWNnDqWwDTmKp). Other Claude ids are unmeasured and stay off",
     },
@@ -1007,7 +968,6 @@ export const anthropicRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-09-24",
       cite: "SHAPING-MATRIX §7 handling (b), direct, n=3 per cell: a tail system row and a legal-slot [u,S,a] row return 200 on opus-5 (req_011CfKhAEdeEh6hy5HbSgemF…), opus-5-5 (req_011CfKhJ4rzXWr39mUEhXSKo…), fable-5 (req_011CfKhJ4omUcAHiNHB3tvWb…), fable-5-1 (req_011CfKhJ4omHQU8PuX1mRUEn…), sonnet-5 (req_011CfKhYub3yrLNLnBRDfNb4…), opus-4-8 (req_011CfKhYuVMPxhZ1UbNk9JiX…), sonnet-5-5 (2026-10-03 OR-14, n=5: a legal [u,S,a,u] row 200 and obeyed 5/5, req_011CfeVd2QMtYA1exFrnYvM5…); an illegal [a,S,u] slot 400s (req_011CfKZSZSFUfW1Jdarpf5Cb; sonnet-5-5 req_011CfeVdm98SFU7fZYvwh6cm), so the floor is slotted. haiku-4-5 400s any system row (req_011CfKhZ8ALv97q91yH4eqep) and is not on this row. Obeyed, not only accepted (OR-11, 2026-09-24, an override in a depth-2 [u,S,a,u] row, unrelated question): sonnet-5 5/6 (req_011CfNXR4GKK4kk4M38AEE5h…), opus-4-8 5/5 (req_011CfNXSh1w73PuN9rFBMZ1W…), control opus-5-5 5/5 (req_011CfNXU8pF5RGPWKi63ZvEu…); the same note folded to user text in a framed block after it: sonnet-5 1/5, opus-4-8 0/5; the shipped bare fold before the user text carries it 12/15 and 15/15 (OR-11 leg 2), about as well as the row. The tail fact is the TAIL_SYSTEM_MODELS rows' haiku-5-5 and fable-5-2 (live direct, docs/law/anthropic-api-surface-replies.md probe capture): a tail [u,a,u,S] and a mid-array [u,S,a,u] row return 200 on claude-haiku-5-5 (req_011Chkx2wMf5vkiraeRbt4VE, req_011Chkx2zYQDwT7HiKWQj5Xv) and claude-fable-5-2 (req_011Chkx34LMYEknFy9PW5Vux, req_011Chkx37jVnSnKE4HAkUCA9); a row after an assistant row 400s on both (req_011Chkx13Sia1CjyUcXhKAME, req_011Chkx13wV9NXaE6Xv7b5zG).",
     },
@@ -1024,7 +984,6 @@ export const anthropicRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-09-23",
       cite: "SHAPING-MATRIX §7: OpenRouter keeps a legal-slot system row as a `system` message in place (gen-1790135915-ad0nXVocOBSoE6gyplfQ, gen-1790135918-wkRaFfoNuh31C0pxEMFf; sonnet-5.5 2026-10-03 OR-14 upstream roles user,system,assistant,user and obeyed 5/5, gen-1790993578-Tt1V1mNCJJeAXqumEEad…) and folds an illegal one into bare user text with no signal (gen-1790135916-nTEe5GaIsluqhqHSU4sW), so the floor is slotted. haiku-5.5 and fable-5.2 (live OpenRouter, 2026-12-06, stream + debug.echo_upstream_body): upstream roles user,system,assistant,user and the row obeyed 3/3 on each (gen-1796611713-lPUzbJkF1ifShDLRbnFd, gen-1796611714-k6FzeIf5KdT87Gh06msx)",
     },
@@ -1043,7 +1002,6 @@ export const anthropicRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-07",
       cite: "live direct, honoured opus-5 3/3 (req_011CfKZA5nPzm8UMcE9gn1ov), opus-5-5 3/3 (req_011CfKZACppARNHcU5QUtXk6), fable-5 3/4 (req_011CfKZAQBgV6fL2cZ3f2hCy), fable-5-1 3/4 (req_011CfKZAsYUbXLdNZCgZ3Ujc), sonnet-5-5 7/8 (2026-10-03 OR-14: 2/3 req_011CfeVUnS1QSCeD4qCcpQm8…, then 5/5 req_011CfeVcwqXcgGUn4mgfZvzd…); sonnet-5 0/3 (req_011CfKZBMXif9wUiDrAE3bUt) accepts the row and ignores it; opus-4-8 0/4 on 2026-09-23 (req_011CfKZAKVezEiWgKAUZjeDe), re-probed 2026-12-07 and now obeys: thinking disabled 8/8 and 7/8, adaptive thinking at effort low 6/6 and high 6/6 (docs/law/model-matrix-anthropic.md, Probe capture); 2026-12-06 direct, effort low, max_tokens 1024, a tail row 'reply with only the word PELICAN' after an unrelated question: fable-5-2 3/3 (req_011ChmFvxUZEkpKU9UPHK5VM, req_011ChmFw5ob8q4LYRDwt6biE, req_011ChmFwFobdaSBButsQnZho); claude-haiku-5-5 11/25 (3/5 req_011ChmFvdNreLUSy1EHQTy9N, req_011ChmFvi4tRDHXpua2573Pj; 8/20 req_011ChmbmxSeeV9aEEyan1ScJ, req_011Chmbn6mDCZHDiLHKkwYZe, req_011ChmbnF42pfg3jMDgBAqeg) accepts the row and answers the question the rest of the time, so it is not on this row",
     },
@@ -1059,7 +1017,6 @@ export const anthropicRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-07",
       cite: "live OpenRouter (stream + debug.echo_upstream_body: the upstream body keeps the system row in place), honoured opus-5 3/3 (gen-1790129235-qZ8dni2ZjbXMAn8Y6V7W), opus-5.5 7/8 (gen-1790129413-rLSOAgrJgMUZMtBby6AR), fable-5 3/3 (gen-1790129245-NNVQceOZNZ9zACP08CyZ), fable-5.1 6/8 (gen-1790129408-sMw4RW5KgWQgQzzqToKQ), fable-5.2 5/5 (2026-12-06, gen-1796611675-p7SZb1g4su0RZxXmjjcZ), haiku-5.5 3/5 (gen-1796611663-sFEL9EWM5fAJ6A2oMmPw) so it is not on this row, sonnet-5.5 5/5 (2026-10-03 OR-14, upstream roles user,system: gen-1790993576-PwQB7e404vRdtuohtvYF…); sonnet-5 0/3 (gen-1790129243-FxXqdQ3HtspW8xJjY2D6) accepts the row and ignores it; opus-4.8 0/3 on 2026-09-23, re-probed 2026-12-07 pinned to Anthropic with reasoning effort none: 6/6 obeyed (docs/law/model-matrix-anthropic.md, Probe capture)",
     },
@@ -1075,7 +1032,6 @@ export const anthropicRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-09-23",
       cite: "owner ruling on the SHAPING-MATRIX follow-up: opus-5 fails a mid-array system row on OpenRouter; the tail row stands",
     },
@@ -1093,7 +1049,6 @@ export const anthropicRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-10-04",
       cite: "owner ruling 2026-10-04 on the hosted family sweep (scripts/probes/hosted-families/RESULTS.md, OpenRouter anthropic c5: the assistant tail 'A B C D E' CONTINUES on sonnet-4, sonnet-4.5, opus-4.1, opus-4.5 and haiku-4.5, passed upstream as a trailing assistant turn; 400 'This model does not support assistant message prefill' on 4.6 and later). Direct: claude-opus-4-5 accepts a trailing assistant row (2026-09-19, backends/anthropic-messages/chat.ts refusePrefill), and direct haiku-4-5 returned 200 (req_011CfKpkas4tLck9X6hodkK7). The ruling overrides the earlier concern that a continue of a FINISHED reply comes back nearly empty (OpenRouter haiku-4.5 gen-1790137541-jdHgdXhju27JwK4tK9XH, opus-4.5 gen-1790141538-eBRpWlikU1TqDrHB1EWH)",
     },
@@ -1109,7 +1064,6 @@ export const anthropicRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-10-04",
       cite: "owner ruling 2026-10-04 on scripts/probes/hosted-families/RESULTS.md, OpenRouter anthropic c5: CONTINUES on sonnet-4, sonnet-4.5, opus-4.1, opus-4.5 and haiku-4.5 (echoed upstream body: last=assistant)",
     },
@@ -1128,7 +1082,6 @@ export const anthropicRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-09-23",
       cite: "the Claude runtime exposes no sampler knob (chat-models.ts `sampling: {}` on every entry); the funnel drops each preset knob with sampling_knob_dropped; window = runtime-reported contextWindow with the 1M pin set: 200,000 (claude-opus-5 session 00e4fcde-278d-4b8a-b81b-bd1d38275462, claude-sonnet-5 4080457f-12cb-43c4-8084-af4da34fe705), 1,000,000 without it (9d89eb4f-05b1-4d1f-85c2-b8baafb194f5)",
     },
@@ -1147,7 +1100,6 @@ export const anthropicRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "https://platform.claude.com/docs/en/about-claude/pricing#long-context-pricing: Claude Haiku 5.5 charges $0.10 input, $0.125 5m cache write, $0.20 1h cache write, $0.01 cache read and $0.50 output per MTok for prompts up to 100,000 tokens and $0.50, $0.625, $1, $0.05 and $2.50 above, the prompt counting cache reads and writes; #inference-geography: inference_geo us is 1.1x on Claude 4.6 and later",
     },
@@ -1157,7 +1109,6 @@ export const anthropicRows = [
       match: { model: `^claude-${model.replaceAll(".", "\\.")}$`, provider: "anthropic", wire: "anthropic-messages" },
       features: { pricing: rates },
       evidence: {
-        tier: "curated",
         dated: "2026-12-06",
         cite: "https://platform.claude.com/docs/en/about-claude/pricing#model-pricing, base rates per MTok: input, 5m cache write, 1h cache write (2x input), cache hits and output; Claude 4.6 and later models bill the full 1M-token window at these rates ('Long context pricing'); cache hits are 0.025x input on Fable and Mythos 5.1 and 5.2, 0.05x on Opus 5.5 and Sonnet 5.5, 0.1x elsewhere; #fast-mode-pricing: fast-mode input and output per MTok (Fable and Mythos 5.2 $16/$80, Opus 5.5 $8/$40, Opus 5 $10/$50), the cache multipliers applying on top; #inference-geography: inference_geo us is 1.1x on Claude 4.6 and later",
       },
@@ -1169,7 +1120,6 @@ export const anthropicRows = [
       match: { model: ".*", provider },
       generation: { logprobs: null },
       evidence: {
-        tier: "curated",
         dated: "2026-12-06",
         cite: "https://platform.claude.com/docs/en/api/messages/create (docs/law/anthropic-api-surface.md, Request fields): the POST /v1/messages body has no logprobs field; the Agent SDK drives the same API and its query options name none",
       },

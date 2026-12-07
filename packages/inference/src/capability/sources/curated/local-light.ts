@@ -12,7 +12,6 @@ export const localLightExecutionRows = [
     match: { model: ".*", wire: "local-light" },
     embedding: { localTextEncoding: LOCAL_TEXT_ENCODING },
     evidence: {
-      tier: "curated",
       dated: "2026-10-10",
       cite: "backends/local-light/text-windows.ts serves declared compatible encoders with the same tokenizer-checked native windows",
     },
@@ -36,7 +35,6 @@ export const localLightRows = [
       dtype: "q8",
     },
     evidence: {
-      tier: "curated",
       dated: "2026-10-10",
       cite: "backends/local-light/model-cache.ts serves q8 joint-space weights; text-windows.ts bounds native text passes and pools lossless windows",
     },
@@ -69,7 +67,6 @@ export const localLightRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-10-03",
       cite: "packages/contracts/src/inference/tasks.ts LOCAL_LIGHT_SEED_ROWS; config.json max_position_embeddings 7999; quality, window and cost in scripts/probes/reranker-swap/RESULTS.md, measured on x64 only (the arm64 file is untested)",
     },
@@ -89,7 +86,6 @@ export const localLightRows = [
       onnx: { head: "sentence-transformers", dtype: "fp32", revision: "9e4aa35321a6dd1a43ca313f500c4b4f7cfb5cc6" },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-10-03",
       cite: "the light long-window option for a small box; quality and cost in scripts/probes/reranker-swap/RESULTS.md, measured on x64",
     },
@@ -107,7 +103,6 @@ export const localLightRows = [
       instructionAware: false,
     },
     evidence: {
-      tier: "curated",
       dated: "2026-10-03",
       cite: "the earlier default, still selectable and served exactly as before (fp32 model.onnx); the window is its tokenizer's model_max_length",
     },

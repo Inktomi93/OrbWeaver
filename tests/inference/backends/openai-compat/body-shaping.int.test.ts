@@ -14,7 +14,7 @@ import {
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatEvent, ChatHistoryMessage } from "@orb/inference";
-import { mediaPart, providerItemPart, REPLAY_DROP_FIELD, reasoningPart, toolCallPart } from "@orb/inference";
+import { mediaPart, providerItemPart, reasoningPart, toolCallPart } from "@orb/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import type { JsonObject } from "@orb/kit/json";
 import { jsonObjectSchema } from "@orb/kit/json";
@@ -25,6 +25,7 @@ import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { openAiServer, recordRequest, vllmTokenizeResponse, warningCodes } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import { PROVIDER_CACHE_EVENT } from "#inference/backends/http/provider-log.ts";
+import { REPLAY_DROP_FIELD } from "#inference/contract/compose.ts";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 type Connection = Parameters<typeof wireConnection<"chat">>[1];

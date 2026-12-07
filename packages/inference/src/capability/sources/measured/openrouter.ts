@@ -24,7 +24,6 @@ export const measuredOpenRouterRows = [
       sampling: {},
     },
     evidence: {
-      tier: "measured",
       dated: "2026-09-20",
       cite: "rec-probe.mjs or-echo-opus5 — gen-1789884252-n94Ebcm1uMVMG1XhxsbB: temperature 0.7 + topP 0.9 sent; the echoed upstream body carried neither (thinking adaptive/summarized, max_tokens, stop_sequences only); no 400, no warning",
     },
@@ -40,7 +39,6 @@ export const measuredOpenRouterRows = [
       sampling: {},
     },
     evidence: {
-      tier: "measured",
       dated: "2026-09-20",
       cite: "rec-probe.mjs or-echo-opus48 — gen-1789884543-OomBi0lVg4zDXFmCZ3Pk: temperature 0.7 + topP 0.9 sent; the echoed upstream body carried neither (thinking disabled, max_tokens, stop_sequences only); no 400, no warning",
     },
@@ -62,7 +60,6 @@ export const measuredOpenRouterRows = [
       },
     },
     evidence: {
-      tier: "measured",
       dated: "2026-12-06",
       cite: 'wire-fixes-or-echo.mjs, reasoning.effort "high" + debug.echo_upstream_body, upstream thinking {type:"adaptive",display:"summarized"} + output_config.effort "high" on every id: opus-5 gen-1790141847-svcaPqDtmlhF34sxweVp, opus-5.5 gen-1790141848-AAT0DrIn490dia4WrPeZ, fable-5 gen-1790141850-miDQ7EvBTSfb094Vfizh, fable-5.1 gen-1790141854-B8vCTCWKmFmNVeTy79fm, sonnet-5 gen-1790141857-ck66LEE8k2VXqYoS3f6i, opus-4.8 gen-1790141839-NIM1Oo4iEXg70CSFDnfh, opus-4.7 gen-1790141840-K2jBVGtiQQxYNsqWgpf7; haiku-5.5 gen-1796596309-354wD6G9GvZKoXGbeYSf (2026-12-06). Mythos 5, 5.1 and 5.2 answered 404 on 2026-12-06 (every endpoint BYOK-only or tier-gated for the probe key), so they stay at the advertised spelling',
     },
@@ -82,7 +79,6 @@ export const measuredOpenRouterRows = [
       },
     },
     evidence: {
-      tier: "measured",
       dated: "2026-10-03",
       cite: 'OR-14 (scripts/probes/openrouter/or14-sonnet-5-5-thinking-off.ts, RESULTS.md), Anthropic pinned: reasoning {effort:"none"} and {enabled:false} both -> 400 "Reasoning is mandatory for this endpoint and cannot be disabled"; control reasoning.effort "high" -> 200 with upstream thinking {type:"adaptive",display:"summarized"} + output_config.effort "high" (gen-1790992425-FFU2VVqASPD1EKOpi6RQ); tool_choice "required" -> upstream 400 "tool_choice: type tool and any are not supported for this model" (req_011CfeUBBXSm15nSnRHEqM1Y); the catalog agrees (GET /api/v1/models 2026-10-03: reasoning.mandatory true). OpenRouter\'s Messages endpoint (/api/v1/messages) does take thinking between_tools (gen-1790993688-wJirlq1BbjQ0C7PB0zwh), but this route is chat completions',
     },
@@ -106,7 +102,6 @@ export const measuredOpenRouterRows = [
       },
     },
     evidence: {
-      tier: "measured",
       dated: "2026-12-06",
       cite: 'docs/law/model-matrix-anthropic.md, Probe capture: OpenRouter chat completions pinned to the Anthropic upstream, fallbacks off, anthropic/claude-haiku-5.5 tool_choice "required" -> 200 with one tool call (gen-1796595535-04IhwT7eKDXuUF5MTWlT) and a named function -> 200 with one tool call (gen-1796595536-97s5BXfp5mYOh4HYE4AK); direct claude-haiku-5-5 any and tool -> 200 tool_use (req_011ChmFFpDPFwBng7jzfDAGY, req_011ChmFFsW5M9VcjZWNxM6Fb)',
     },
@@ -129,7 +124,6 @@ export const measuredOpenRouterRows = [
       },
     },
     evidence: {
-      tier: "measured",
       dated: "2026-12-06",
       cite: 'docs/law/model-matrix-open-families-2.md, Probe log: or-ml4-none reasoning effort none -> 400 "reasoning_effort none is not supported for this model, supported values: [high, low, medium]" (upstream Mistral); or-ml4-low and or-ml4-medium -> 200 with reasoning tokens',
     },
@@ -149,7 +143,6 @@ export const measuredOpenRouterRows = [
       },
     },
     evidence: {
-      tier: "measured",
       dated: "2026-12-07",
       cite: "docs/law/openrouter-api-surface.md, Probe rows or-kimi-replay, or-glm-replay, or-minimax-replay, or-mimo-replay, or-hy4-replay, or-deepseek-replay: debug.echo_upstream_body shows reasoning_content on the assistant row; prompt_tokens with a padded reasoning against none 1758/257, 1684/183, 1973/471, 1624/123, 1723/222, 1854/353. docs/law/model-matrix-open-families-2.md, Probe log or-minimax-m4-replay: minimax/minimax-m4 4004/483, or-kimi27-replay: moonshotai/kimi-k2.7-code 3613/93",
     },
@@ -168,7 +161,6 @@ export const measuredOpenRouterRows = [
       },
     },
     evidence: {
-      tier: "measured",
       dated: "2026-12-07",
       cite: "docs/law/model-matrix-open-families-2.md, Probe log or-qwen4-max-parallel, or-qwen3.8-flash-parallel, or-qwen3.7-plus-parallel (Alibaba), or-qwen3.8-27b-parallel (River), or-mistral-large-4-0-parallel (Mistral): two tool calls in one turn, finish tool_calls",
     },
@@ -189,7 +181,6 @@ export const measuredOpenRouterRows = [
       },
     },
     evidence: {
-      tier: "measured",
       dated: "2026-10-05",
       cite: "scripts/probes/gemini-capabilities/RESULTS.md: current OpenRouter endpoint rows advertise no parallel_tool_calls; default routing emitted two calls with the field false on both model ids. Strict parameter routing returned 404; the precise refusal wording is unclassified.",
     },
@@ -209,7 +200,6 @@ export const measuredOpenRouterRows = [
       },
     },
     evidence: {
-      tier: "measured",
       dated: "2026-12-06",
       cite: "docs/law/openrouter-api-surface.md, Probe rows or-grok47-parallel, or-grok43-parallel (xAI pinned: two tool calls in one turn) and or-grok47-parallel-off, or-grok43-parallel-off (one call; echoed upstream parallel_tool_calls false)",
     },
@@ -229,7 +219,6 @@ export const measuredOpenRouterRows = [
       },
     },
     evidence: {
-      tier: "measured",
       dated: "2026-12-07",
       cite: "docs/law/model-matrix-open-families-2.md, Probe log or-hermes-4-405b-effort and or-hermes-4-405b-tags (Nebius, the only upstream): reasoning on, generated and streamed, returns the reasoning as content prose with no <think> pair, no reasoning field and 0 reasoning tokens; or-hermes-4-405b-off and or-hermes-4-405b-unset: reasoning off or unset answers directly",
     },
@@ -248,7 +237,6 @@ export const measuredOpenRouterRows = [
       },
     },
     evidence: {
-      tier: "measured",
       dated: "2026-12-07",
       cite: "docs/law/model-matrix-open-families-2.md, Probe log or-minimax-m4-temp and or-mimo-v2.6-flash-temp (effort low): temperature 0 three times gave three replies; or-mimo-v2.6-flash-off-temp (effort none) and the control or-kimi-k3-temp: one reply. top_p: the MiMo author docs and the MiniMax parameters quoted at https://aihubmix.com/blog/minimax-m3-to-m4-migration-which-api-parameters-to-change fix temperature 1.0 and top_p 0.95 while thinking",
     },

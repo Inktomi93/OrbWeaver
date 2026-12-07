@@ -14,7 +14,6 @@
 import { boundedJsonObjectSchema, jsonObjectSchema } from "@orb/kit/json";
 import { z } from "zod";
 import { chatApiSchema } from "../apis.ts";
-import { evidenceTierSchema } from "../evidence.ts";
 import { apiFeaturesSchema, declaredPathSchema, endpointFeaturesSchema, NATIVE_CHAT_APIS, SAMPLER_ENVELOPES, serverFeaturesSchema } from "../features.ts";
 import { modelKindSchema } from "../kinds.ts";
 import { PROVIDER_ORIGINS, providerIdSchema } from "../provider-id.ts";
@@ -50,10 +49,9 @@ const capabilityMatchSchema = z.union(
   { error: "a match names `model` (a regex) or `ids`, not both" },
 );
 
-/** A DATED, CITED provenance line: which tier this row is evidence at, when, and where the reader can look. */
+/** A DATED, CITED provenance line: when, and where the reader can look. The tier is the folder the row lives in. */
 const capabilityEvidenceSchema = z
   .object({
-    tier: evidenceTierSchema,
     dated: z.string().min(1),
     cite: z.string().min(1),
   })

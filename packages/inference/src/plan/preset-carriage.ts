@@ -6,14 +6,14 @@
 // first route in row order that carries all it states (`carriesWhole`); its offer is that route's. A control no route carries
 // is refused with the addressed route's cause, and the screen omits it (D68).
 
-import type { AxesCarriage, AxisCarriage, CachePolicyContext, ComposeAxis, GenerationCapability, SamplerKnob } from "@orb/contracts/inference";
+import type { AxesCarriage, CachePolicyContext, GenerationCapability, SamplerKnob } from "@orb/contracts/inference";
 import type { CapabilityKnob, ControlCarriage, PresetCarriage, UserIntent } from "@orb/contracts/preset";
 import { byCapabilityKnob, carrierOf, controlOfferOf, isSamplerControl, statesKnob } from "@orb/contracts/preset";
-import type { AxisReport, PresetAxesReport } from "../contract/compose.ts";
+import type { PresetAxesReport } from "../contract/compose.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import { generationOf, routesOf, statedOnConnection } from "../contract/resolved.ts";
 import { presetAxesOf } from "./compose.ts";
-import { knobCarriageOf } from "./sampling.ts";
+import { knobRides } from "./sampling.ts";
 
 /** One route and the axes a preset composes to on it. */
 interface RouteAxes {
@@ -21,25 +21,14 @@ interface RouteAxes {
   readonly report: PresetAxesReport;
 }
 
-/** The wire's answer for one axis: the planner's own reasons stay on the server. */
-function axisCarriageOf<A extends ComposeAxis>(report: AxisReport<A>): AxisCarriage<A> {
-  return report.status === "refused" ? { status: "refused", codes: report.codes } : report;
-}
-
-function axesCarriageOf(report: PresetAxesReport): AxesCarriage {
-  return {
-    turns: axisCarriageOf(report.turns),
-    reasoning: axisCarriageOf(report.reasoning),
-    structured: axisCarriageOf(report.structured),
-    tools: axisCarriageOf(report.tools),
-    sampling: axisCarriageOf(report.sampling),
-    cache: axisCarriageOf(report.cache),
-  };
+/** The wire's answer for every axis: the report without its sampling plan. */
+function axesCarriageOf({ samplingPlan: _plan, ...axes }: PresetAxesReport): AxesCarriage {
+  return axes;
 }
 
 /** Does the route's composed sampling plan spell this sampler? A turn that did not compose has no plan to spell it. */
 function samplerRides({ samplingPlan }: PresetAxesReport, knob: SamplerKnob): boolean {
-  return samplingPlan !== null && !("dropped" in knobCarriageOf(samplingPlan.plan, samplingPlan.values, knob));
+  return samplingPlan !== null && knobRides(samplingPlan, knob);
 }
 
 /** One control on one route. */

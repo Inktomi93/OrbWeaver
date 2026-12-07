@@ -5,14 +5,14 @@
 import type { ChatApi, ConflictRowId } from "@orb/contracts/inference";
 import { COMPOSE_AXES, PROTOCOL_DEFAULT_FEATURES, providerDefSchema, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
-import { cachePolicyContextOf, generationOf, ProviderError, prefillFitFor, structuredFitFor } from "@orb/inference";
+import { cachePolicyContextOf, generationOf, ProviderError, prefillFitFor, presetCarriageOf, structuredFitFor } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import fc from "fast-check";
 import type { ComposedTurn, ComposeRefusal } from "#inference/contract/compose.ts";
 import { SCHEMA_REJECTED_DETAIL } from "#inference/contract/errors.ts";
 import { onRoute } from "#inference/contract/resolved.ts";
 import type { ComposeAsk } from "#inference/plan/compose.ts";
-import { CONFLICT_ROWS, composeRefusalError, composeTurn, fallbackWarning, presetAxesOf, rowMatches, rowsFor } from "#inference/plan/compose.ts";
+import { CONFLICT_ROWS, composeRefusalError, composeTurn, fallbackWarning, rowMatches, rowsFor } from "#inference/plan/compose.ts";
 import { NATIVE_PREFILL_REFUSED } from "#inference/plan/turns.ts";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../roles/runtime.fixtures.ts";
 import type { PlanRoute } from "./plan.fixtures.ts";
@@ -108,7 +108,11 @@ const ROW_CASES: { readonly [Id in ConflictRowId]: (root: Root) => Promise<void>
     const turn = composed(composeTurn("chat-completions", route.connection, route.generation, askOf(route, { endsOnAssistant: true, params: HIGH })));
     expect(turn.turns.stamp).toEqual({ kind: "continue-final-message" });
     expect(turn.chosen.reasoning).toEqual({ tag: "fallback", trait: "off" });
-    expect(turn.reasoning.spelling).toMatchObject({ channel: "effort-word", word: undefined, templateThinking: false });
+    expect(turn.reasoning.spelling).toMatchObject({
+      channel: "effort-word",
+      word: undefined,
+      templateKwargs: { ["enable_thinking"]: false, ["preserve_reasoning"]: false },
+    });
     expect(turn.fallbacks).toEqual([
       { axis: "reasoning", row: "prefill-suppresses-thinking", warning: WARNING_CODE.reasoningDroppedForPrefill, demanded: "on", chosen: "off" },
     ]);
@@ -430,38 +434,33 @@ test("the prefill fit answers what the prefill-stamp-with-tools row decides, fro
   expect([both.turns.stamp, both.fallbacks]).toEqual([{ kind: "continue-final-message" }, []]);
 });
 
-test("the preset axes report names each axis carried, given up for a row, or refused, and where each sampler rides", async () => {
+test("the preset carriage names each axis carried, given up for a row, or refused, and each sampler the route carries or drops", async () => {
   await using root = await createRuntimeRoot();
   const route = await planRoute(root, { providerId: "vllm", capability: { reasoning: EFFORT_REASONING, sampling: SAMPLERS } });
-  const report = presetAxesOf(route.connection, { effort: "high", temperature: 0.7, minP: 0.05 }, cachePolicyContextOf(route.connection, false));
-  expect(report.reasoning).toEqual({ status: "carried", tag: "demanded", trait: "on" });
-  expect(report.sampling).toEqual({ status: "carried", tag: "demanded", trait: "stated" });
-  expect(report.samplers).toEqual([
-    { knob: "temperature", rides: "option" },
-    { knob: "minP", rides: "body" },
-  ]);
-  // A second server on the same api whose row states an options-only carriage reports min-p dropped, with its reason.
+  const carriage = presetCarriageOf(route.connection, { effort: "high", temperature: 0.7, minP: 0.05 }, cachePolicyContextOf(route.connection, false));
+  expect(carriage.axes.reasoning).toEqual({ status: "carried", tag: "demanded", trait: "on" });
+  expect(carriage.axes.sampling).toEqual({ status: "carried", tag: "demanded", trait: "stated" });
+  expect([carriage.controls.temperature.status, carriage.controls.minP.status]).toEqual(["carried", "carried"]);
+  // A second server on the same api whose row states an options-only carriage drops min-p and keeps temperature.
   const optionsOnly = await planRoute(root, {
     providerId: "vllm",
     capability: { reasoning: EFFORT_REASONING, sampling: SAMPLERS },
     declaredFeatures: { samplerCarriage: "options" },
   });
-  const dropped = presetAxesOf(optionsOnly.connection, { temperature: 0.7, minP: 0.05 }, cachePolicyContextOf(optionsOnly.connection, false));
-  expect(dropped.samplers).toEqual([
-    { knob: "temperature", rides: "option" },
-    { knob: "minP", dropped: expect.stringMatching(/\S/u) },
-  ]);
-  // A route whose stated reasoning channel its api cannot hold refuses the reasoning axis with the planner's reason, and
-  // every other axis reports itself blocked rather than carried.
+  const dropped = presetCarriageOf(optionsOnly.connection, { temperature: 0.7, minP: 0.05 }, cachePolicyContextOf(optionsOnly.connection, false));
+  expect(dropped.controls.temperature.status).toBe("carried");
+  expect(dropped.controls.minP).toEqual({ status: "refused", code: "route-drops" });
+  // A route whose stated reasoning channel its api cannot hold refuses the reasoning axis by its planner, and every other
+  // axis reports itself blocked rather than carried.
   const misfit = await planRoute(root, {
     providerId: "vllm",
     api: "responses",
     capability: { reasoning: EFFORT_REASONING },
     declaredFeatures: { reasoningChannel: "openrouter-block" },
   });
-  const refused = presetAxesOf(misfit.connection, HIGH, cachePolicyContextOf(misfit.connection, false));
-  expect(refused.reasoning).toEqual({ status: "refused", codes: ["planner-refused"], reasons: [expect.stringContaining("openrouter-block")] });
-  expect([refused.turns, refused.tools, refused.samplers]).toEqual([{ status: "blocked" }, { status: "blocked" }, []]);
+  const refused = presetCarriageOf(misfit.connection, HIGH, cachePolicyContextOf(misfit.connection, false));
+  expect(refused.axes.reasoning).toEqual({ status: "refused", codes: ["planner-refused"] });
+  expect([refused.axes.turns, refused.axes.tools]).toEqual([{ status: "blocked" }, { status: "blocked" }]);
 });
 
 test("a custom row a user sets up composes from its route data alone: bare chat, two chat paths, and a bare /responses", async () => {

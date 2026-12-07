@@ -4,13 +4,16 @@
 // origin. The backends join each path to the server root as a string and check nothing more: the features parse is
 // the guard, and a resolved feature set holds only paths it minted (`tests/contracts/inference/declared-path.test-d.ts`).
 // So every path here enters through the parse, the odd legal ones stay on the origin, and a host suffix never gets in.
-import type { ProviderDefFlatInput } from "@orb/contracts/inference";
+import type { ProviderDefInput } from "@orb/contracts/inference";
 import type { ProviderError } from "@orb/inference";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerHarnessOptions } from "@orb/testkit/node/composed";
 import { settledProviderError } from "../../conformance/runtime.fixtures.ts";
 import { createRuntimeRoot, RUNTIME_KEY, wireConnection } from "../../roles/runtime.fixtures.ts";
+
+/** The authored flat spelling of a row: the arm of {@link ProviderDefInput} that names one wire. */
+type ProviderDefFlatInput = Extract<ProviderDefInput, { readonly wire: unknown }>;
 
 // A server root with no path and no port, where string concatenation lets `.host` extend the request's host.
 const ENGINE_HOST = "box.local";

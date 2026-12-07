@@ -26,7 +26,7 @@ test("relay projections withhold links when down but allow an anonymous up relay
 test("effective cache controls preserve unknown facts without contradictory active controls", () => {
   const prefix = { action: "none", format: "cache-control", ttl: null, cacheSystem: false, historyDepth: null, preservesBlockEnds: false };
   const implicit = { supported: null, disableApplied: false, minimumRetentionSeconds: null, refreshOnHit: null, retention: null };
-  const replay = { supported: false, enabled: false, ttlSeconds: null, refresh: false, provenance: "default" };
+  const replay = { supported: false, enabled: false, ttlSeconds: null, refresh: false };
   const policy = { prefix, implicit, replay };
   expect(cachePolicySchema.parse(policy)).toEqual(policy);
   expect(cachePolicySchema.parse({ ...policy, prefix: { ...prefix, action: "markers", format: "openai-breakpoint" } }).prefix.ttl).toBeNull();
@@ -35,6 +35,8 @@ test("effective cache controls preserve unknown facts without contradictory acti
     { prefix: { ...prefix, cacheSystem: true } },
     { replay: { ...replay, enabled: true } },
     { replay: { ...replay, refresh: true } },
+    // Replay the route cannot carry has no layer that decided it.
+    { replay: { ...replay, provenance: "default" } },
   ]) {
     expect(cachePolicySchema.safeParse({ ...policy, ...changes }).success).toBe(false);
   }

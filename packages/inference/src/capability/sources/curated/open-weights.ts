@@ -21,7 +21,6 @@ export const openWeightRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "huggingface.co/moonshotai/Kimi-K2-Instruct docs/tool_call_guidance.md (tool calling on vLLM and the vendor API); platform.moonshot.ai/docs/guide/kimi-k3-tool-calling-best-practice; docs.vllm.ai/en/latest/features/tool_calling `kimi_k2` parser, moonshotai/Kimi-K2-Instruct",
     },
@@ -41,7 +40,6 @@ export const openWeightRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "platform.moonshot.ai/docs/api/models-overview: kimi-k2.6 tool_choice 'Passing \"required\" returns an error', thinking on by default and turned off with thinking.type disabled; platform.moonshot.ai/docs/guide/use-tool-choice: 'Forcing a specific tool is currently incompatible with thinking: with thinking enabled, the request returns a 400 error'",
     },
@@ -62,7 +60,6 @@ export const openWeightRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "platform.moonshot.ai/docs/guide/use-tool-choice: a specified tool with thinking enabled returns 400; openrouter.ai/docs/guides/best-practices/reasoning-tokens: 'effort none - Disables reasoning entirely', the block an effort-none turn sends",
     },
@@ -79,7 +76,6 @@ export const openWeightRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "platform.moonshot.ai/docs/api/models-overview: kimi-k2.7-code tool_choice 'Passing \"required\" returns an error', thinking always on; platform.moonshot.ai/docs/guide/use-tool-choice: a specified tool with thinking enabled returns 400",
     },
@@ -95,7 +91,6 @@ export const openWeightRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "platform.moonshot.ai/docs/api/models-overview: K3 series tool_choice auto, none, required, thinking always on; platform.moonshot.ai/docs/guide/use-tool-choice: a specified tool with thinking enabled returns 400",
     },
@@ -111,7 +106,6 @@ export const openWeightRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "platform.kimi.ai/docs/api/chat: max_completion_tokens for the K3 series 'defaults to 131072 and can be set up to 1048576'",
     },
@@ -128,7 +122,6 @@ export const openWeightRows = [
       maxToolDefinitions: 128,
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "docs.z.ai/api-reference/llm/chat-completion: tools 'A max of 128 functions are supported'; docs.z.ai/guides/capabilities/function-calling (function calling on GLM models); docs.vllm.ai/en/latest/features/tool_calling `glm45` parser (zai-org/GLM-4.5, GLM-4.5-Air, GLM-4.6) and `glm47` parser (zai-org/GLM-4.7, GLM-4.7-Flash)",
     },
@@ -146,7 +139,6 @@ export const openWeightRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "docs.z.ai/guides/capabilities/function-calling: 'tool_choice: Controls function calling strategy, default is auto (only supports auto)'",
     },
@@ -166,7 +158,6 @@ export const openWeightRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "docs.z.ai/api-reference/llm/chat-completion: model enum names glm-4.7, glm-4.6 and glm-4.5; tool_choice enum [auto], 'only auto is supported'",
     },
@@ -181,7 +172,6 @@ export const openWeightRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "platform.minimax.io/docs/guides text-m2-function-call (tool use with interleaved thinking); huggingface.co/MiniMaxAI/MiniMax-M2 docs/vllm_deploy_guide.md and recipes.vllm.ai MiniMax-M2: --enable-auto-tool-choice --tool-call-parser minimax_m2",
     },
@@ -197,7 +187,6 @@ export const openWeightRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "huggingface.co/NousResearch/Hermes-3-Llama-3.1-8B 'Prompt Format for Function Calling': 'You may call one or more functions'; docs.vllm.ai/en/latest/features/tool_calling `hermes` parser: 'All Nous Research Hermes-series models newer than Hermes 2 Pro should be supported'",
     },

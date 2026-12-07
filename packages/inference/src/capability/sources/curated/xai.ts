@@ -17,7 +17,6 @@ export const xaiRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-09-19",
       cite: "resolve-model-capability.ts FAMILY_REASONING.xai (no reasoning by family; OR advertises the reasoning variants)",
     },
@@ -37,7 +36,6 @@ export const xaiRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-09-25",
       cite: "docs.x.ai/developers/models/grok-4.7 'Reasoning efforts: low, medium, high, xhigh (default high)'; the page's model data: grok-4.7, grok-4.6 and grok-4.5 (aliases grok-4.5-latest, grok-build-latest) features.reasoningEffortOptions.supportedEfforts [low, medium, high, xhigh], no none, so an explicit off clamps up",
     },
@@ -54,7 +52,6 @@ export const xaiRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-09-25",
       cite: "docs.x.ai/developers/models/grok-4.7 model data: grok-4.3 (alias grok-4.3-latest) features.reasoningEffortOptions.supportedEfforts [none, low, medium, high, xhigh], defaultEffort low; none is the off switch (`enabled`), never a level",
     },
@@ -75,7 +72,6 @@ export const xaiRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "docs.x.ai/developers/models/grok-4.7: 'Context window 500,000'; the same page's model data: grok-4.7, grok-4.6 and grok-4.5 (aliases grok-4.5-latest, grok-build-latest) maxPromptLength 500000. docs.x.ai chat reference: max_completion_tokens 'Defaults to 128,000 when unset; set a larger value', no stated ceiling",
     },
@@ -93,7 +89,6 @@ export const xaiRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "docs.x.ai/developers/models/grok-4.7 model data: grok-4.3 (alias grok-4.3-latest), grok-4.20-0309-reasoning, grok-4.20-0309-non-reasoning and grok-4.20-multi-agent-0309 (every grok-4.20-* alias) maxPromptLength 1000000. docs.x.ai chat reference: max_completion_tokens 'Defaults to 128,000 when unset; set a larger value', no stated ceiling",
     },
@@ -108,7 +103,6 @@ export const xaiRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-09-25",
       cite: "docs.x.ai/developers/models/grok-4.7 model data: grok-build-0.1 (aliases grok-code-fast-1, grok-code-fast, grok-code-fast-1-0825) maxPromptLength 256000",
     },
@@ -125,7 +119,6 @@ export const xaiRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "docs.x.ai/developers/tools/function-calling: tool_choice auto, required, none and a named function; 'By default, parallel function calling is enabled', disabled with parallel_tool_calls: false. docs.x.ai/developers/models model data: grok-4.7, grok-4.6, grok-4.5, grok-4.3, grok-4.20-0309-reasoning, grok-4.20-0309-non-reasoning and grok-4.20-multi-agent-0309 functionCalling true. No probe key: the cite is the docs",
     },
@@ -139,7 +132,6 @@ export const xaiRows = [
       maxToolDefinitions: 1000,
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "docs.x.ai/developers/tools/function-calling: 'A request can include up to a maximum of 1,000 tools'",
     },

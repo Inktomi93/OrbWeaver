@@ -67,7 +67,6 @@ const SPELLING_CASES: { readonly [C in ReasoningChannel]: (root: Root) => Promis
           word: "high",
           budgetBody: {},
           templateOff: false,
-          templateThinking: true,
           // The default carry rung is off, so the template is also told not to replay prior thinking.
           templateKwargs: { ["enable_thinking"]: true, ["preserve_reasoning"]: false },
           budgetOff: undefined,
@@ -83,7 +82,6 @@ const SPELLING_CASES: { readonly [C in ReasoningChannel]: (root: Root) => Promis
         spelling: {
           channel: "effort-word",
           word: undefined,
-          templateThinking: false,
           templateKwargs: { ["enable_thinking"]: false, ["preserve_reasoning"]: false },
           // The template must not think, so the row's budget rides at 0 beside the switch.
           budgetOff: "thinking_token_budget",

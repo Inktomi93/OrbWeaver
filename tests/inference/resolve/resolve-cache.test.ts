@@ -22,12 +22,8 @@ import {
   RETENTION_UNDOCUMENTED_WARNING,
 } from "#inference/plan/cache.ts";
 
-const ANTHROPIC_ROUTE = { provider: "anthropic", wire: "anthropic-messages", api: "anthropic-messages", path: null, nativeChat: null, samplerEnvelope: null };
-const OPENROUTER_ROUTE = { provider: "openrouter", wire: "openai-compat", api: "chat-completions", path: null, nativeChat: null, samplerEnvelope: null };
-
 test("unsupported replay retains configured retention while the producer clears effective controls", () => {
   const context = cachePolicyContextSchema.parse({
-    route: ANTHROPIC_ROUTE,
     promptSettings: { ...SHIPPED_PROMPT_CACHE, enabled: false },
     responseReplaySupported: false,
     configuredReplay: { enabled: true, refresh: true, ttlSeconds: 300 },
@@ -45,12 +41,11 @@ test("unsupported replay retains configured retention while the producer clears 
     preservesBlockEnds: false,
   });
   expect(resolved.plan.implicit).toEqual({ supported: null, disableApplied: false, minimumRetentionSeconds: null, refreshOnHit: null, retention: "24h" });
-  expect(resolved.plan.replay).toEqual({ supported: false, enabled: false, ttlSeconds: 300, refresh: false, provenance: "connection" });
+  expect(resolved.plan.replay).toEqual({ supported: false, enabled: false, ttlSeconds: 300, refresh: false });
 });
 
 test("supported automatic placement replaces saved manual controls and an unsupported route applies none", () => {
   const context = cachePolicyContextSchema.parse({
-    route: ANTHROPIC_ROUTE,
     promptSettings: { ...SHIPPED_PROMPT_CACHE, requestAutomatic: true, historyDepth: 4, ttl: "1h" },
     responseReplaySupported: false,
     configuredReplay: {},
@@ -96,7 +91,6 @@ test("supported automatic placement replaces saved manual controls and an unsupp
 
 test("manual placement respects the saved depth floor, absent safe depth and fixed route retention", () => {
   const context = cachePolicyContextSchema.parse({
-    route: ANTHROPIC_ROUTE,
     promptSettings: { ...SHIPPED_PROMPT_CACHE, historyDepth: 5, ttl: "1h" },
     responseReplaySupported: false,
     configuredReplay: {},
@@ -126,7 +120,6 @@ const REPLAY_TTL_ABOVE_BOUND = 86_401;
 /** A route that keeps replay on request, over a stated prompt-cache setting; `replay` is the connection's own saved replay. */
 function replayContext(replay: CachePolicyContext["configuredReplay"], supported = true): CachePolicyContext {
   return cachePolicyContextSchema.parse({
-    route: ANTHROPIC_ROUTE,
     promptSettings: { ...SHIPPED_PROMPT_CACHE, enabled: false },
     responseReplaySupported: supported,
     configuredReplay: replay,
@@ -214,7 +207,6 @@ function settingsContext(
   retention: CachePolicyContext["configuredRetention"] = { owned: false, value: null },
 ): CachePolicyContext {
   return cachePolicyContextSchema.parse({
-    route: OPENROUTER_ROUTE,
     promptSettings: { ...SHIPPED_PROMPT_CACHE, enabled: true, ...settings },
     responseReplaySupported: false,
     configuredReplay: {},

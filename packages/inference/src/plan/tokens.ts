@@ -30,9 +30,9 @@ export function planTokenCount(route: CountedRoute): TokenCountPlan {
 export function passageCounterOf(plan: TokenCountPlan, measure: MeasureTokens): PlannedPassageCounter {
   switch (plan.mechanism) {
     case "endpoint":
-      return { ...plan, count: async (text, signal) => ({ tokens: await measure(plan.endpoint, text, signal), mechanism: plan.mechanism }) };
+      return { ...plan, count: async (text, signal) => ({ tokens: await measure(plan.endpoint, text, signal) }) };
     case "quad-chars":
-      return { ...plan, count: (text) => Promise.resolve({ tokens: estimateTokens(text), mechanism: plan.mechanism }) };
+      return { ...plan, count: (text) => Promise.resolve({ tokens: estimateTokens(text) }) };
     default:
       return assertNever(plan, "passageCounterOf");
   }

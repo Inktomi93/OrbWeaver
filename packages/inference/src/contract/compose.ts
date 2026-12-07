@@ -7,8 +7,7 @@
 import type { GoogleLanguageModelOptions } from "@ai-sdk/google";
 import type { LanguageModelV4ToolChoice } from "@ai-sdk/provider";
 import type {
-  AxisCarriage,
-  AxisRefusalCode,
+  AxesCarriage,
   AxisTraits,
   CachePolicy,
   CandidateTag,
@@ -20,13 +19,12 @@ import type {
   ReasoningItemOrigin,
   ResolvedWarning,
   RouteOrigin,
-  SamplerKnob,
   ToolTrait,
   WireSchemaViolation,
 } from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
 import type { ChatTool } from "./chat.ts";
-import type { ResolvedChatKnobs, ResolvedReasoning, ResolvedSampling } from "./resolve.ts";
+import type { ResolvedChatKnobs, ResolvedReasoning } from "./resolve.ts";
 import type { SamplingPlan } from "./sampling.ts";
 import type { StructuredPlan } from "./structured.ts";
 
@@ -71,8 +69,6 @@ export interface EffortWordSpelling {
   readonly budgetBody: Readonly<Record<string, number>>;
   /** The template kwarg alone spells this turn's thinking off; the applied-effort read-back records `none`. */
   readonly templateOff: boolean;
-  /** What the template's thinking switch is told; `undefined` leaves the server's default. */
-  readonly templateThinking: boolean | undefined;
   /** The keys this turn writes into `chat_template_kwargs`, by their wire names: only on a row whose switch is the
    *  template kwarg, and never a key the user's own body decides. Empty writes nothing. */
   readonly templateKwargs: Readonly<Record<string, boolean>>;
@@ -378,23 +374,7 @@ export interface ComposeRefusal {
 
 // ── the preset screen's per-axis report ───────────────────────────────────────────────────────────────────────────
 
-/** One axis of a preset on a route: the wire's {@link AxisCarriage}, with the planner's own reasons beside a refusal's
- *  codes for the server's log and tests. */
-export type AxisReport<A extends ComposeAxis> =
-  | Extract<AxisCarriage<A>, { readonly status: "carried" | "blocked" }>
-  | { readonly status: "refused"; readonly codes: readonly AxisRefusalCode[]; readonly reasons: readonly string[] };
-
-/** Where one sampler rides, or why it is dropped. */
-export type KnobCarriage =
-  | { readonly knob: SamplerKnob; readonly rides: "option" | "body" | "envelope" }
-  | { readonly knob: SamplerKnob; readonly dropped: string };
-
-/** What a preset does on one route, axis by axis, and where each stated sampler rides: the preset screen's read of the
- *  composed plan, so the screen shows what a turn will send without composing one itself. `samplingPlan` is the composed
- *  sampling plan beside the turn's resolved samplers, so a reader can ask where any sampler would ride; `null` where the
- *  turn did not compose. `warnings` are the composed turn's, each fallback's named row among them. */
-export type PresetAxesReport = { readonly [A in ComposeAxis]: AxisReport<A> } & {
-  readonly samplers: readonly KnobCarriage[];
-  readonly samplingPlan: { readonly plan: SamplingPlan; readonly values: ResolvedSampling } | null;
-  readonly warnings: readonly ResolvedWarning[];
-};
+/** What a preset does on one route, axis by axis: the preset screen's read of the composed plan, so the screen shows what
+ *  a turn will send without composing one itself. `samplingPlan` is the composed sampling plan, so a reader can ask whether
+ *  any sampler would ride; `null` where the turn did not compose. */
+export type PresetAxesReport = AxesCarriage & { readonly samplingPlan: SamplingPlan | null };

@@ -4,7 +4,7 @@ import { expect, test } from "@orb/testkit/node";
 const POLICY = cachePolicySchema.parse({
   prefix: { action: "none", format: null, ttl: null, cacheSystem: false, historyDepth: null, preservesBlockEnds: false },
   implicit: { supported: null, disableApplied: false, minimumRetentionSeconds: null, refreshOnHit: null, retention: null },
-  replay: { supported: false, enabled: false, ttlSeconds: null, refresh: false, provenance: "default" },
+  replay: { supported: false, enabled: false, ttlSeconds: null, refresh: false },
 });
 
 test("prefix variants admit their exact applied controls without changing nullable facts", () => {

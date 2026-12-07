@@ -79,7 +79,6 @@ export const googleRows = [
     match: { model: "^(google/|models/)?gemini-(?!embedding)" },
     generation: { nativeApi: "google-generative-ai" },
     evidence: {
-      tier: "curated",
       dated: "2026-12-07",
       cite: "https://aistudio.google.com/docs/openai: a caller not already on the OpenAI libraries is told to call the Gemini API directly; the compatible layer is a translation of it",
     },
@@ -88,7 +87,6 @@ export const googleRows = [
     match: { model: `^(google/|models/)?(gemini-(${GEMINI_TEXT_IDS})|gemma-4-[-.0-9a-z]+)$`, provider: "google", wire: "google-generative-ai" },
     generation: { turns: { providerImplicitPromptCache: true, explicitPromptCache: false, promptCacheDefaultEnabled: false } },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "https://aistudio.google.com/docs/caching?generate-content=true: implicit caching automatically enabled on Gemini 2.5 and newer, no hit/savings guarantee and no request opt-in; Gemini 4 takes no explicit cache; an alias caches as the model serving it. This row covers current native text models only; managed cachedContents resource creation is owner-parked, not an app marker control. docs/law/google-gemini-api-surface.md probe: gemini-4-hydrogen read 14,721 of 16,770 prompt tokens from cache on the second call",
     },
@@ -100,7 +98,6 @@ export const googleRows = [
       match: { model: `^((models/)?gemini-(${GEMINI_TEXT_IDS})|models/gemma-4-[-.0-9a-z]+)$` },
       generation: { turns: { providerImplicitPromptCache: true, explicitPromptCache: false, promptCacheDefaultEnabled: false } },
       evidence: {
-        tier: "curated",
         dated: "2026-12-06",
         cite: "https://aistudio.google.com/docs/caching: implicit caching is on for every request to these models, whichever API surface carries it, with no request opt-in; https://aistudio.google.com/docs/openai serves the same models through the OpenAI-compatible layer",
       },
@@ -119,7 +116,6 @@ export const googleRows = [
       maxStopSequences: 5,
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "resolve-model-capability.ts FAMILY_REASONING.google (budget) with ANTHROPIC_BUDGET_RANGE — the tree's existing cell; OR's advertised row supersedes when present. stopSequences accepts 'up to 5' (aistudio.google.com/api-reference/generate-content/generate-content, read 2026-12-03). No tool ceiling: no docs page states a cap on function declarations, and gemini-3.1-flash-lite answered 200 to 129 and to 600 (docs/law/google-gemini-api-surface.md probe)",
     },
@@ -128,7 +124,6 @@ export const googleRows = [
     match: { model: "^(models/)?gemini-(?!embedding)(?!.*(image|nano-banana|transcribe|tts|live|computer-use))", wire: "google-generative-ai" },
     generation: { input: ["text", "image", "video", "audio", "file"] },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "https://aistudio.google.com/docs/models: the Gemini text models take text, image, video, audio and PDF input. docs/law/google-gemini-api-surface.md probe: inline application/pdf and audio/wav answer 200 on gemini-3.1-flash-lite and gemini-4-hydrogen, and both read the PDF text back",
     },
@@ -137,7 +132,6 @@ export const googleRows = [
     match: { model: "^(models/)?gemini-(?!embedding)(?!.*(image|nano-banana|transcribe|tts|live|computer-use))" },
     generation: { input: ["text", "image", "video", "audio"] },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "docs/law/model-matrix-google-gemini.md, Modalities (probe): the OpenAI-compatible layer answers 200 to an input_audio WAV part and counts its tokens, and 400 'Invalid content part type: file' to a file part, so a PDF stays native-only",
     },
@@ -149,7 +143,6 @@ export const googleRows = [
     // per route below, where a history that opens on a model turn was measured.
     generation: { turns: { midConversationSystem: false, historySystemRows: false } },
     evidence: {
-      tier: "curated",
       dated: "2026-10-03",
       cite: "@ai-sdk/google@4.0.133 convertToGoogleMessages (re-read 2026-12-06): a system message after the first user or assistant message throws 'system messages are only supported at the beginning of the conversation'; https://aistudio.google.com/docs/text-generation#system-instructions (a request's system instruction is one field beside contents). scripts/probes/hosted-families/RESULTS.md (2026-10-03): the OpenAI-compatible layer accepts a later system message and lifts it into the instruction, OpenRouter hoists it to systemInstruction, and native contents refuse role system on 3.5-flash-lite, 3.6, 3.7 and 3.8-flash (400 'Role 'system' is not supported'); a hoisted trailing row went unobeyed on OpenRouter 3.1-flash-lite and 3.1-pro-preview; user,user and model,model 200 on every route",
     },
@@ -160,7 +153,6 @@ export const googleRows = [
     match: { model: "^(models/)?gemini-(?!embedding)", provider: "google", wire: "google-generative-ai" },
     generation: { turns: { roleHandlingFloor: "semi-strict" } },
     evidence: {
-      tier: "curated",
       dated: "2026-12-07",
       cite: "docs/law/model-matrix-google-gemini.md, Probe log gm-native-model-first-*: contents [model, user, user] -> 200 on gemini-3.1-flash-lite and gemini-4-hydrogen; scripts/probes/hosted-families/RESULTS.md: user,user and model,model 200 on every route, native contents refuse role system",
     },
@@ -171,7 +163,6 @@ export const googleRows = [
     match: { model: "^(models/)?gemini-(?!embedding)" },
     generation: { turns: { midConversationSystem: true, historySystemRows: true, roleHandlingFloor: "none" } },
     evidence: {
-      tier: "curated",
       dated: "2026-12-07",
       cite: "docs/law/model-matrix-google-gemini.md, Turns and roles (probe): a system row inside the history on gemini-4-hydrogen through the OpenAI-compatible layer made the reply follow it; scripts/probes/hosted-families/RESULTS.md: the layer accepts a later system message and lifts it into the instruction; Probe log gm-compat-model-first-*: messages [assistant, user, user] -> 200 on gemini-3.1-flash-lite and gemini-4-hydrogen",
     },
@@ -180,7 +171,6 @@ export const googleRows = [
     match: { model: "^(google/|models/)?gemini-(?!embedding)(?!.*(image|nano-banana|transcribe|tts|live))" },
     generation: { tools: { parallel: true }, output: { structured: ["schema"] } },
     evidence: {
-      tier: "curated",
       dated: "2026-09-30",
       cite: "https://aistudio.google.com/docs/models: general Gemini text models support function calling and structured output; specialized media models do not inherit these tasks",
     },
@@ -192,7 +182,6 @@ export const googleRows = [
       output: { structured: ["schema", "json-object"] },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "docs/law/model-matrix-google-gemini.md (probe), on the OpenAI-compatible layer: parallel_tool_calls false answers 200 and two calls still come back; tool_choice required beside a json_schema response format answers 400 'Forced function calling (ANY mode) with a response mime type: application/json is unsupported'; response_format json_object answers 200 with valid JSON",
     },
@@ -201,7 +190,6 @@ export const googleRows = [
     match: { model: "^(google/|models/)?gemini-(2[-.]5|3)(?!.*(transcribe|tts|live))" },
     generation: { reasoning: { mode: "budget", enabled: true, budgetRange: { min: 1024, max: 32_000 }, replay: "signed" } },
     evidence: {
-      tier: "curated",
       dated: "2026-09-30",
       cite: "https://aistudio.google.com/docs/thinking: Gemini 2.5 and 3 support thinking; route rows spell budget versus effort",
     },
@@ -218,7 +206,6 @@ export const googleRows = [
       image: { edit: true },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-09-19",
       cite: "§6.7 'go look at nano banana' — a chat model whose output modalities include image and that edits prior pictures across turns",
     },
@@ -230,7 +217,6 @@ export const googleRows = [
     match: { model: "^(google/|models/)?gemini-[0-9][-.0-9a-z]*-tts(-preview)?$" },
     generation: { input: ["text"], output: { modalities: ["audio"] } },
     evidence: {
-      tier: "curated",
       dated: "2026-12-05",
       cite: "https://aistudio.google.com/docs/speech-generation: 'TTS models accept text-only inputs and produce audio-only outputs'",
     },
@@ -239,7 +225,6 @@ export const googleRows = [
     match: { model: "^(google/|models/)?lyria-" },
     generation: { output: { modalities: ["audio", "text"] } },
     evidence: {
-      tier: "curated",
       dated: "2026-12-05",
       cite: "https://aistudio.google.com/docs/music-generation: lyria-3-clip-preview and lyria-3.5 return MP3 audio as output_audio and the lyrics as output_text",
     },
@@ -299,7 +284,6 @@ export const googleRows = [
     match: { model: "^(google/|models/)?gemini-(2[-.]5-flash-image|3-pro-image)(-preview)?$" },
     generation: { image: { aspectRatios: ["1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"] } },
     evidence: {
-      tier: "curated",
       dated: "2026-11-30",
       cite: "https://aistudio.google.com/docs/image-generation, the 3 Pro Image and Gemini 2.5 Flash Image resolution tables: ten aspect ratios",
     },
@@ -308,7 +292,6 @@ export const googleRows = [
     match: { model: "^(google/|models/)?gemini-(nano-banana-2[-.]1|3[-.]1-flash-image|3[-.]1-flash-lite-image)(-preview)?$" },
     generation: { image: { aspectRatios: ["1:1", "1:4", "1:8", "2:3", "3:2", "3:4", "4:1", "4:3", "4:5", "5:4", "8:1", "9:16", "16:9", "21:9"] } },
     evidence: {
-      tier: "curated",
       dated: "2026-11-30",
       cite: "https://aistudio.google.com/docs/image-generation, the Nano Banana 2.1 and 3.1 Flash Image resolution tables: fourteen aspect ratios; https://aistudio.google.com/docs/models/gemini-3.1-flash-lite-image states a discrete set of 14",
     },
@@ -317,7 +300,6 @@ export const googleRows = [
     match: { model: "^(google/|models/)?gemini-(nano-banana-2[-.]1|3[-.]1-flash-image|3-pro-image)(-preview)?$" },
     generation: { image: { sizes: ["1K", "2K", "4K"] } },
     evidence: {
-      tier: "curated",
       dated: "2026-11-30",
       cite: "https://aistudio.google.com/docs/image-generation 'Generate images up to 4K resolution': Gemini 3 image models take image_size 1K, 2K and 4K (uppercase K), default 1K",
     },
@@ -326,7 +308,6 @@ export const googleRows = [
     match: { model: "^(google/|models/)?gemini-3[-.]1-flash-image(-preview)?$" },
     generation: { image: { sizes: ["512", "1K", "2K", "4K"] } },
     evidence: {
-      tier: "curated",
       dated: "2026-11-30",
       cite: "https://aistudio.google.com/docs/image-generation: Gemini 3.1 Flash Image adds the 512px resolution, which Nano Banana 2.1 does not support",
     },
@@ -335,7 +316,6 @@ export const googleRows = [
     match: { model: "^(google/|models/)?gemini-3[-.]1-flash-lite-image(-preview)?$" },
     generation: { image: { sizes: ["1K"] } },
     evidence: {
-      tier: "curated",
       dated: "2026-11-30",
       cite: "https://aistudio.google.com/docs/models/gemini-3.1-flash-lite-image: supported image_size values are 1K; 2K and 4K are unsupported",
     },
@@ -349,7 +329,6 @@ export const googleRows = [
     // The vendor states the input limit, not a total, so the reply's room is not taken out of it.
     generation: { context: { window: 1_048_576, maxInputTokens: 1_048_576 }, output: { maxTokens: { min: 1, max: 65_536 } } },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "Input token limit 1,048,576, output token limit 65,536: aistudio.google.com/docs/models/<id> for each listed id; the compatibility list shape per discuss.ai.google.dev/t/openai-comp-get-model-details/66120. docs/law/model-matrix-google-gemini.md, Limits (list): the -latest aliases, gemini-3.1-flash-lite-preview and gemini-3.1-pro-preview-customtools state inputTokenLimit 1048576 and outputTokenLimit 65536",
     },
@@ -358,7 +337,6 @@ export const googleRows = [
     match: { model: "^(google/|models/)?gemini-4-(carbon|neon|hydrogen|argon)$" },
     generation: { context: { window: 1_048_576 }, output: { maxTokens: { min: 1, max: 65_536 } } },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "https://aistudio.google.com/docs/models/gemini-4-carbon, /gemini-4-neon and /gemini-4-hydrogen: a 1,048,576-token window and 65,536 output tokens per request; gemini-4-argon is Carbon's predecessor at the same limits. docs/law/google-gemini-api-surface.md probe: models.list states inputTokenLimit 1048576 for every Gemini 4 id",
     },
@@ -367,7 +345,6 @@ export const googleRows = [
     match: { model: "^(google/|models/)?gemini-robotics-er-2(-preview)?$" },
     generation: { context: { window: 131_072, maxInputTokens: 131_072 }, output: { maxTokens: { min: 1, max: 65_536 } } },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "docs/law/model-matrix-google-gemini.md, Limits (list): gemini-robotics-er-2-preview states inputTokenLimit 131072 and outputTokenLimit 65536",
     },
@@ -377,7 +354,6 @@ export const googleRows = [
       match: { model: "^models/gemma-4-[-.0-9a-z]+$" },
       generation: { context: { window: 262_144, maxInputTokens: 262_144 }, output: { maxTokens: { min: 1, max: 32_768 } } },
       evidence: {
-        tier: "curated",
         dated: "2026-12-06",
         cite: "docs/law/model-matrix-google-gemini.md, Limits (list): gemma-4-26b-a4b-it and gemma-4-31b-it state inputTokenLimit 262144 and outputTokenLimit 32768; the OpenAI-compatible list states no limits",
       },
@@ -397,7 +373,6 @@ export const googleRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-09-25",
       cite: "Input token limit 131,072, output token limit 32,768: aistudio.google.com/docs/models/{gemini-3.1-flash-image,gemini-nano-banana-2.1}",
     },
@@ -415,7 +390,6 @@ export const googleRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-09-25",
       cite: "Input token limit 65,536, output token limit 32,768: aistudio.google.com/docs/models/{gemini-2.5-flash-image,gemini-3-pro-image}",
     },
@@ -433,7 +407,6 @@ export const googleRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-09-25",
       cite: "Input token limit 65,536, output token limit 4,096: aistudio.google.com/docs/models/gemini-3.1-flash-lite-image",
     },
@@ -455,7 +428,6 @@ export const googleRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-09-25",
       cite: "aistudio.google.com/docs/openai 'Thinking': reasoning_effort minimal, low, medium and high map to thinking_level on Gemini 3 and thinking_budget 1,024/1,024/8,192/24,576 on Gemini 2.5; thinking_budget only through extra_body.google.thinking_config. Reasoning-part replay remains none; required tool-call thought signatures are preserved separately by backends/v4/stream.ts and prompt.ts, including when reasoning carry is off.",
     },
@@ -470,7 +442,6 @@ export const googleRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-09-25",
       cite: "aistudio.google.com/docs/openai: 'you can set reasoning_effort to \"none\" for 2.5 models. Reasoning cannot be turned off for Gemini 2.5 Pro or 3 models.'",
     },
@@ -481,7 +452,6 @@ export const googleRows = [
       reasoning: { mode: "effort", enabled: true, mandatory: true, effortLevels: ["low", "medium", "high"], defaultEffort: "medium", replay: "none" },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "aistudio.google.com/docs/openai 'Thinking': reasoning_effort maps to thinking_level on Gemini 4; none disables thinking on 2.5 only. Defaults per model from /docs/models (Carbon medium). docs/law/google-gemini-api-surface.md probe: MINIMAL answers 400 on every Gemini 4",
     },
@@ -490,7 +460,6 @@ export const googleRows = [
     match: { model: "^(models/)?gemini-4-(neon|hydrogen)(?!.*(image|transcribe|tts|live))" },
     generation: { reasoning: { effortLevels: ["low", "medium", "high", "xhigh"], defaultEffort: "high" } },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "aistudio.google.com/docs/openai 'Thinking': xhigh maps to xhigh on gemini-4-neon and gemini-4-hydrogen only; their default level is high (/docs/models/gemini-4-neon, /gemini-4-hydrogen)",
     },
@@ -500,7 +469,6 @@ export const googleRows = [
     kind: "embedding",
     embedding: { dims: 3072, mrl: true, maxInputTokens: 2048, input: ["text"], output: ["vector"], instructionAware: false, retrievalTaskType: true },
     evidence: {
-      tier: "curated",
       dated: "2026-09-30",
       cite: "https://aistudio.google.com/docs/embeddings: Embedding 1 dimensions, token limits, task types and normalization",
     },
@@ -518,7 +486,6 @@ export const googleRows = [
       promptScaffold: "gemini-retrieval",
     },
     evidence: {
-      tier: "curated",
       dated: "2026-09-30",
       cite: "https://aistudio.google.com/docs/embeddings: Embedding 2 retrieval query/document scaffolds, multimodal inputs, dimensions and normalization",
     },
@@ -526,12 +493,12 @@ export const googleRows = [
   {
     match: { model: "^(google/|models/)?gemini-(3[-.]|2[-.]5-pro)(?!.*-image)" },
     generation: { reasoning: { mandatory: true } },
-    evidence: { tier: "curated", dated: "2026-09-30", cite: "https://aistudio.google.com/docs/thinking: Gemini 3 and 2.5 Pro cannot disable thinking" },
+    evidence: { dated: "2026-09-30", cite: "https://aistudio.google.com/docs/thinking: Gemini 3 and 2.5 Pro cannot disable thinking" },
   },
   {
     match: { model: "^(google/|models/)?gemini-3(?!.*-image)", wire: "google-generative-ai" },
     generation: { reasoning: { mode: "effort", effortLevels: ["minimal", "low", "medium", "high"], replay: "signed" } },
-    evidence: { tier: "curated", dated: "2026-09-30", cite: "https://aistudio.google.com/docs/thinking: native Gemini 3 thinkingLevel" },
+    evidence: { dated: "2026-09-30", cite: "https://aistudio.google.com/docs/thinking: native Gemini 3 thinkingLevel" },
   },
   // Gemini 4 thinks on every turn and answers 400 to a level it lacks, so each model's levels are stated here. A turn
   // with no pick still names the default level, so `includeThoughts` rides and the thought summary shows.
@@ -541,7 +508,6 @@ export const googleRows = [
       reasoning: { mode: "effort", enabled: true, mandatory: true, effortLevels: ["low", "medium", "high"], defaultEffort: "medium", replay: "signed" },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "https://aistudio.google.com/docs/thinking: thinkingLevel is required for Gemini 4, thinking cannot be turned off, minimal is unsupported; gemini-4-carbon levels low, medium, high (default medium). docs/law/google-gemini-api-surface.md probe: MINIMAL and Carbon XHIGH answer 400",
     },
@@ -550,7 +516,6 @@ export const googleRows = [
     match: { model: "^(google/|models/)?gemini-4-(neon|hydrogen)(?!.*(image|transcribe|tts|live))", wire: "google-generative-ai" },
     generation: { reasoning: { effortLevels: ["low", "medium", "high", "xhigh"], defaultEffort: "high" } },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "https://aistudio.google.com/docs/models/gemini-4-neon and /gemini-4-hydrogen: levels low, medium, high, xhigh (default high). docs/law/google-gemini-api-surface.md probe: both take XHIGH",
     },
@@ -560,7 +525,6 @@ export const googleRows = [
     match: { model: "^(google/|models/)?gemini-(flash|flash-lite|pro)-latest$" },
     generation: { reasoning: { mode: "effort", enabled: true, mandatory: true, effortLevels: ["minimal", "low", "medium", "high"], replay: "none" } },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "https://aistudio.google.com/docs/thinking: the served models' levels. docs/law/model-matrix-google-gemini.md, Thinking (probe): with no config the flash and pro aliases think and a 16-token cap ends them at MAX_TOKENS; lane probe 2026-12-06: thinkingLevel MINIMAL answers 400 on gemini-flash-latest and gemini-pro-latest and 200 on gemini-flash-lite-latest, LOW answers 200 on both",
     },
@@ -569,7 +533,6 @@ export const googleRows = [
     match: { model: "^(google/|models/)?gemini-(flash|pro)-latest$" },
     generation: { reasoning: { effortLevels: ["low", "medium", "high"] } },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "https://aistudio.google.com/docs/thinking: 3.8 Flash and 3.1 Pro Preview take low, medium and high; lane probe 2026-12-06: MINIMAL answers 400 'Thinking level MINIMAL is not supported for this model' on both aliases",
     },
@@ -578,7 +541,6 @@ export const googleRows = [
     match: { model: "^(models/)?gemini-(flash|flash-lite|pro)-latest$", wire: "google-generative-ai" },
     generation: { reasoning: { replay: "signed" } },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "https://aistudio.google.com/docs/thinking: native Gemini 3 thinkingLevel and signed thought replay, as the served models",
     },
@@ -590,7 +552,6 @@ export const googleRows = [
       reasoning: { mode: "effort", enabled: true, effortLevels: ["minimal", "low", "medium", "high"], replay: "none" },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "https://aistudio.google.com/docs/robotics-overview: text, image, video and audio in, text out; models.list states thinking true. Lane probe 2026-12-06: thinkingLevel MINIMAL, LOW, MEDIUM and HIGH each answer 200 on gemini-robotics-er-2-preview",
     },
@@ -598,7 +559,7 @@ export const googleRows = [
   {
     match: { model: "^(models/)?gemini-robotics-er-2(-preview)?$", wire: "google-generative-ai" },
     generation: { reasoning: { replay: "signed" } },
-    evidence: { tier: "curated", dated: "2026-12-06", cite: "Lane probe 2026-12-06: every gemini-robotics-er-2-preview reply part carries a thoughtSignature" },
+    evidence: { dated: "2026-12-06", cite: "Lane probe 2026-12-06: every gemini-robotics-er-2-preview reply part carries a thoughtSignature" },
   },
   // Gemma 4 thinks by default and takes only two thinking levels; a budget, and so an off turn, answers 400.
   {
@@ -610,7 +571,6 @@ export const googleRows = [
       reasoning: { mode: "effort", enabled: true, mandatory: true, effortLevels: ["minimal", "high"], defaultEffort: "high", replay: "signed" },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "docs/law/model-matrix-google-gemini.md (probes GM1-GM9): AUTO and ANY tool calls, responseJsonSchema honoured, a PNG read back, thinkingBudget 400 'Thinking budget is not supported for this model'. Lane probe 2026-12-06 on gemma-4-31b-it: thinkingLevel MINIMAL and HIGH answer 200, LOW and MEDIUM 400 'Thinking level is not supported for this model'; with no config it thinks; ANY with allowedFunctionNames returns the named call with a thoughtSignature; NONE answers in text",
     },
@@ -632,7 +592,6 @@ export const googleRows = [
         },
       },
       evidence: {
-        tier: "curated",
         dated: "2026-12-07",
         cite: "docs/law/model-matrix-google-gemini.md (probe C22): auto tool calls served on the OpenAI-compatible layer. Lane probe 2026-12-06 on models/gemma-4-31b-it: the reply's content opens with the thought wrapped in <thought>...</thought>, streamed or not; reasoning_effort minimal and high answer 200, low and medium 400 'Thinking level is not supported', none 400 'Thinking budget is not supported'. Probe log gm-compat-forced-schema: tool_choice required beside a json_schema response_format -> 400 'Forced function calling (ANY mode) with a response mime type: application/json is unsupported'; gm-compat-forced: required alone -> 200 with a tool call",
       },
@@ -653,7 +612,6 @@ export const googleRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "https://aistudio.google.com/api-reference/generate-content/generate-content: generationConfig names presencePenalty and frequencyPenalty. The native rows below restate the set without them: the raw API answers 400 to both (docs/law/google-gemini-api-surface.md)",
     },
@@ -664,7 +622,6 @@ export const googleRows = [
     match: { model: "^(models/)?gemini-(?!embedding)" },
     generation: { sampling: { temperature: { min: 0, max: 2 }, topP: { min: 0, max: 1 }, stop: true } },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "scripts/probes/hosted-families/RESULTS.md, Gemini OpenAI-compat samplers: top_k, min_p, repetition_penalty and top_a each 400 'Unknown name' on every model (gemini-2.5-* and 3.1-pro-preview included). docs/law/model-matrix-google-gemini.md (probes C9, C10, C23): frequency_penalty and seed answer 400 'Unknown name', presence_penalty 400 'Penalty is not enabled for this model'; lane probe 2026-12-06: seed 400 'Unknown name \"seed\"' on gemini-3.1-flash-lite",
     },
@@ -673,7 +630,6 @@ export const googleRows = [
     match: { model: "^(models/)?gemini-3(?!.*-image)" },
     generation: { sampling: { temperature: { min: 0, max: 2 }, topP: { min: 0, max: 1 }, stop: true } },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "docs/law/model-matrix-google-gemini.md (probes C9, C10): both penalties answer 400 on every Gemini 3 model through the OpenAI-compatible layer; scripts/probes/hosted-families/RESULTS.md: top_k 400 'Unknown name' on every Gemini 3 id",
     },
@@ -682,7 +638,6 @@ export const googleRows = [
     match: { model: "^(models/)?gemini-3(?!.*-image)", wire: "google-generative-ai" },
     generation: { sampling: { temperature: { min: 0, max: 2 }, topP: { min: 0, max: 1 }, topK: { min: 1, max: 64 }, seed: true, stop: true } },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "docs/law/google-gemini-api-surface.md probe: presencePenalty or frequencyPenalty answers 400 INVALID_ARGUMENT 'Penalty is not enabled for this model' on gemini-3.6-flash and gemini-3.1-flash-lite; @ai-sdk/google marks both penalties Vertex-only and drops them on the Gemini API",
     },
@@ -698,7 +653,6 @@ export const googleRows = [
     },
     generation: { unsentSamplers: ["frequencyPenalty", "presencePenalty"] },
     evidence: {
-      tier: "curated",
       dated: "2026-12-07",
       cite: "@ai-sdk/google@4.0.133 (dist/index.js, read 2026-12-07): prepareRequest warns `unsupported` and sends neither penalty unless `isVertexProvider || sampling.penalties === true`; the listed rows for these ids state `penalties: vertexOnly`, and resolveUnlistedLanguageModelRow states it for `gemini-2.5` ids",
     },
@@ -709,7 +663,6 @@ export const googleRows = [
     match: { model: "^(google/|models/)?gemini-(4-(?!live)[a-z]+|3[-.][5-8]-flash|flash-latest)$" },
     generation: { sampling: { seed: true, stop: true } },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "https://aistudio.google.com/docs/troubleshooting: Gemini 4 and Gemini 3.6 Flash and newer ignore custom temperature, topP and topK; gemini-flash-latest is served by 3.8 Flash. docs/law/google-gemini-api-surface.md probe: temperature 0 with topK 1 gave four different replies in four calls on gemini-3.6-flash and gemini-4-hydrogen, each 200; penalties answer 400",
     },
@@ -718,7 +671,6 @@ export const googleRows = [
     match: { model: "^(models/)?gemini-(4-(?!live)[a-z]+|3[-.][5-8]-flash|flash-latest)$" },
     generation: { sampling: { stop: true } },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "The set above without seed, which the OpenAI-compatible layer answers 400 'Unknown name' (docs/law/model-matrix-google-gemini.md, probe C23)",
     },
@@ -729,7 +681,6 @@ export const googleRows = [
     match: { model: "^(models/)?gemma-4-[-.0-9a-z]+$", wire: "google-generative-ai" },
     generation: { sampling: { temperature: { min: 0, max: 2 }, topP: { min: 0, max: 1 }, topK: { min: 0, max: 1000 }, seed: true, stop: true } },
     evidence: {
-      tier: "curated",
       dated: "2026-12-07",
       cite: "docs/law/model-matrix-google-gemini.md, Probe log gm-native-*: on gemma-4-31b-it temperature 0 and 2, topP 0.9, topK 0, 40, 64 and 1000, seed and stopSequences each 200; temperature 2.5 and topP 1.5 400 with the range; frequencyPenalty 400 'Penalty is not enabled for this model'; three calls at temperature 0 with topK 1 gave one reply, three at temperature 2 gave three",
     },
@@ -739,7 +690,6 @@ export const googleRows = [
       match: { model: "^models/gemma-4-[-.0-9a-z]+$" },
       generation: { sampling: { temperature: { min: 0, max: 2 }, topP: { min: 0, max: 1 }, stop: true }, output: { structured: ["schema"] } },
       evidence: {
-        tier: "curated",
         dated: "2026-12-07",
         cite: "docs/law/model-matrix-google-gemini.md, Probe log gm-compat-*: on gemma-4-31b-it temperature 0.5 and 2, top_p and stop each 200, temperature 2.5 400 with the range; seed, top_k and frequency_penalty 400 'Unknown name', presence_penalty 400 'Penalty is not enabled for this model'; three calls at temperature 0 gave one reply, three at temperature 2 gave three; gm-compat-schema: a strict json_schema response_format -> 200 with the schema's keys",
       },
@@ -750,7 +700,6 @@ export const googleRows = [
     match: { model: "^(google/|models/)?gemini-(3[-.]7-flash|3[-.]8-flash|3[-.]1-pro-preview(-customtools)?)$" },
     generation: { reasoning: { effortLevels: ["low", "medium", "high"] } },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "https://aistudio.google.com/docs/thinking: supported thinking levels by model; the customtools id is 3.1 Pro Preview's. Lane probe 2026-12-06: MINIMAL answers 400 on gemini-3.7-flash",
     },
@@ -760,7 +709,6 @@ export const googleRows = [
     match: { model: "^(google/|models/)?gemini-(3[-.][5-8]-flash|flash-latest)$" },
     generation: { reasoning: { defaultEffort: "medium" } },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "https://aistudio.google.com/docs/thinking: 3.8 and 3.6 Flash default to medium; 3.5 and 3.7 Flash and gemini-flash-latest are served by them",
     },
@@ -769,7 +717,6 @@ export const googleRows = [
     match: { model: "^(google/|models/)?gemini-(3[-.]5-flash-lite|3[-.]1-flash-lite(-preview)?|flash-lite-latest)$" },
     generation: { reasoning: { defaultEffort: "minimal" } },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "https://aistudio.google.com/docs/thinking: 3.5 Flash-Lite and 3.1 Flash-Lite default to minimal; the preview and -latest ids are served by them",
     },
@@ -778,7 +725,6 @@ export const googleRows = [
     match: { model: "^(google/|models/)?gemini-(3[-.]1-pro-preview(-customtools)?|3-flash-preview|pro-latest)$" },
     generation: { reasoning: { defaultEffort: "high" } },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "https://aistudio.google.com/docs/thinking: 3.1 Pro Preview and 3 Flash Preview default to high; gemini-pro-latest is served by 3.1 Pro Preview",
     },
@@ -786,18 +732,17 @@ export const googleRows = [
   {
     match: { model: "^(google/|models/)?gemini-2[-.]5-flash-lite$" },
     generation: { reasoning: { defaultEnabled: false } },
-    evidence: { tier: "curated", dated: "2026-12-06", cite: "https://aistudio.google.com/docs/thinking: Gemini 2.5 Flash-Lite does not think by default" },
+    evidence: { dated: "2026-12-06", cite: "https://aistudio.google.com/docs/thinking: Gemini 2.5 Flash-Lite does not think by default" },
   },
   {
     match: { model: "^(google/|models/)?gemini-3-pro-preview$" },
     generation: { reasoning: { effortLevels: ["low", "high"] } },
-    evidence: { tier: "curated", dated: "2026-09-30", cite: "https://aistudio.google.com/docs/thinking: Gemini 3 Pro supports low and high thinking" },
+    evidence: { dated: "2026-09-30", cite: "https://aistudio.google.com/docs/thinking: Gemini 3 Pro supports low and high thinking" },
   },
   {
     match: { model: "^(google/|models/)?gemini-2[-.]5-flash-image(-preview)?$" },
     generation: { reasoning: { mode: "none", enabled: false, replay: "none" } },
     evidence: {
-      tier: "curated",
       dated: "2026-09-30",
       cite: "https://aistudio.google.com/docs/image-generation: thinking applies to Gemini 3 image models",
     },
@@ -806,7 +751,6 @@ export const googleRows = [
     match: { model: "^(google/|models/)?gemini-3[-.]1-flash(-lite)?-image(-preview)?$" },
     generation: { reasoning: { mode: "effort", enabled: true, mandatory: true, effortLevels: ["minimal", "high"] } },
     evidence: {
-      tier: "curated",
       dated: "2026-09-30",
       cite: "https://aistudio.google.com/docs/image-generation: Gemini 3.1 image thinking supports minimal and high and cannot be disabled",
     },
@@ -815,7 +759,6 @@ export const googleRows = [
     match: { model: "^(google/|models/)?gemini-nano-banana-2[-.]1(-preview)?$" },
     generation: { reasoning: { mode: "effort", enabled: true, mandatory: true, effortLevels: ["minimal", "medium", "high"] } },
     evidence: {
-      tier: "curated",
       dated: "2026-11-30",
       cite: "https://aistudio.google.com/docs/image-generation 'Controlling thinking levels': Nano Banana 2.1 supports minimal, medium and high, default medium; Gemini 3 image thinking cannot be disabled in the API",
     },
@@ -824,7 +767,6 @@ export const googleRows = [
     match: { model: "^(google/|models/)?gemini-3-pro-image(-preview)?$" },
     generation: { reasoning: { mandatory: true } },
     evidence: {
-      tier: "curated",
       dated: "2026-09-30",
       cite: "https://aistudio.google.com/docs/image-generation: Gemini 3 image thinking cannot be disabled; SDK keeps Pro image on the budget mapping",
     },
@@ -836,7 +778,6 @@ export const googleRows = [
     match: { model: "^(google/|models/)?gemini-(3-flash-preview|3[-.]1-flash-lite(-preview)?)$" },
     generation: { turns: { assistantPrefill: true } },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "scripts/probes/hosted-families/RESULTS.md, case c5 (assistant tail 'A B C D E'): CONTINUES on gemini-3-flash-preview and 3.1-flash-lite through native generateContent, the OpenAI-compatible layer and OpenRouter; docs/law/google-gemini-api-surface.md probe: both still continue the model turn with 200 on native generateContent",
     },
@@ -845,7 +786,6 @@ export const googleRows = [
     match: { model: "^(google/|models/)?gemini-(3[-.]5-flash-lite|3[-.][5-8]-flash|4-(?!live)[a-z]+|flash-latest|flash-lite-latest)$" },
     generation: { turns: { assistantPrefill: false } },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "scripts/probes/hosted-families/RESULTS.md, case c5: 400 'Requests ending with a model turn are not supported.' on gemini-3.5-flash-lite, 3.6-flash, 3.7-flash and 3.8-flash through native generateContent, the OpenAI-compatible layer and OpenRouter. docs/law/google-gemini-api-surface.md probe: the same 400 on gemini-4-hydrogen and on gemini-3.5-flash, whose replies report modelVersion gemini-3.6-flash",
     },
@@ -854,7 +794,6 @@ export const googleRows = [
     match: { model: "^(google/|models/)?gemini-embedding-2(-preview)?$", wire: "openai-compat" },
     embedding: { input: ["text"] },
     evidence: {
-      tier: "curated",
       dated: "2026-09-30",
       cite: "The compatibility embedding transport sends scalar input strings; its imageEmbed method uses the vLLM messages dialect. Native Google carries per-value multimodal content. Advertised or declared route evidence may refine the compatibility input set.",
     },
@@ -863,7 +802,6 @@ export const googleRows = [
     match: { model: "^(google/|models/)?gemini-2[-.]5-flash$", wire: "google-generative-ai" },
     generation: { reasoning: { budgetRange: { min: 1, max: 24_576 } } },
     evidence: {
-      tier: "curated",
       dated: "2026-09-30",
       cite: "https://aistudio.google.com/docs/thinking?generate-content=true: model-specific positive thinking budget; zero is the explicit-off sentinel",
     },
@@ -872,7 +810,6 @@ export const googleRows = [
     match: { model: "^(google/|models/)?gemini-2[-.]5-flash-lite$", wire: "google-generative-ai" },
     generation: { reasoning: { budgetRange: { min: 512, max: 24_576 } } },
     evidence: {
-      tier: "curated",
       dated: "2026-09-30",
       cite: "https://aistudio.google.com/docs/thinking?generate-content=true: model-specific positive thinking budget; zero is the explicit-off sentinel",
     },
@@ -881,7 +818,6 @@ export const googleRows = [
     match: { model: "^(google/|models/)?gemini-2[-.]5-pro$", wire: "google-generative-ai" },
     generation: { reasoning: { budgetRange: { min: 128, max: 32_768 } } },
     evidence: {
-      tier: "curated",
       dated: "2026-09-30",
       cite: "https://aistudio.google.com/docs/thinking?generate-content=true: model-specific positive thinking budget; zero is the explicit-off sentinel",
     },
@@ -892,7 +828,6 @@ export const googleRows = [
       turns: { explicitPromptCache: true, promptCacheFormat: "cache-control", cacheMinTokens: 4096, fixedCacheTtl: "5m", promptCacheDefaultEnabled: false },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-09-30",
       cite: "https://openrouter.ai/docs/guides/best-practices/prompt-caching: Gemini explicit content markers, fixed five-minute retention and minimum prefix; dynamic system tails cannot stay outside a cached system instruction",
     },
@@ -901,7 +836,6 @@ export const googleRows = [
     match: { model: "^(google/|models/)?gemini-2[-.]5-flash$", provider: OPENROUTER_PROVIDER_ID },
     generation: { turns: { cacheMinTokens: 1024 } },
     evidence: {
-      tier: "curated",
       dated: "2026-09-30",
       cite: "https://openrouter.ai/docs/guides/best-practices/prompt-caching: OpenRouter Gemini 2.5 Flash explicit-cache minimum is 1024 tokens; native implicit caching has separate thresholds",
     },
@@ -911,7 +845,6 @@ export const googleRows = [
     match: { model: "^google/gemini-(2[-.]5-(flash|flash-lite|pro)|3[-.]1-pro-preview)$", provider: OPENROUTER_PROVIDER_ID },
     generation: { turns: { assistantPrefill: true } },
     evidence: {
-      tier: "curated",
       dated: "2026-10-03",
       cite: "scripts/probes/hosted-families/RESULTS.md, OpenRouter google case c5: CONTINUES on gemini-2.5-flash, 2.5-flash-lite, 2.5-pro and 3.1-pro-preview. Earlier, OpenRouter Gemini 3.1 Pro took the final assistant prefix 'The answer is' and returned only ' ORBIT.' (2026-09-30)",
     },
@@ -920,7 +853,6 @@ export const googleRows = [
     match: { model: "^(models/)?gemini-3[-.]1-pro-preview(-customtools)?$", wire: "google-generative-ai" },
     generation: { turns: { assistantPrefill: true } },
     evidence: {
-      tier: "curated",
       dated: "2026-12-07",
       cite: "docs/law/model-matrix-google-gemini.md, Probe log gm-31pro-prefill: contents ending on the model turn 'one, two,' -> 200 continuing ' three, four, five' on gemini-3.1-pro-preview; the customtools id is the same model",
     },
@@ -929,7 +861,6 @@ export const googleRows = [
     match: { model: "^(models/)?gemini-(?!embedding)(?!.*(image|nano-banana|transcribe|tts|live))", wire: "google-generative-ai" },
     generation: { tools: { parallel: true, requiredChoice: true, namedChoice: true, noneChoice: true, parallelControl: false } },
     evidence: {
-      tier: "curated",
       dated: "2026-10-05",
       cite: "https://aistudio.google.com/docs/function-calling?generate-content=true: parallel calls and AUTO/ANY/NONE choices; @ai-sdk/google/src/google-prepare-tools.ts maps named choices to ANY with allowedFunctionNames and exposes no parallel-call disable option",
     },
@@ -945,7 +876,6 @@ export const googleRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-04",
       cite: `https://aistudio.google.com/docs/pricing#gemini-3.1-pro-preview, Standard paid tier per 1M tokens: input $2.00 and output $12.00 (thinking included) for prompts <= 200k tokens, $4.00 and $18.00 above; context caching $0.20 and $0.40 above; the page states the customtools id on the same row. ${ALIAS_PRICE_CITE}`,
     },
@@ -955,7 +885,6 @@ export const googleRows = [
       match: { model: pricedIds({ model, aliases }), provider: "google", wire: "google-generative-ai" },
       features: { pricing: rates },
       evidence: {
-        tier: "curated",
         dated: "2026-12-06",
         cite: `https://aistudio.google.com/docs/pricing, Standard paid tier per 1M tokens: input, output (thinking included) and context caching read, one rate each at every prompt length and input kind; the caching storage fee is not a per-token rate and is not carried. ${ALIAS_PRICE_CITE}`,
       },
@@ -966,7 +895,6 @@ export const googleRows = [
       match: { model: pricedIds({ model, aliases }), provider: "google", wire: "google-generative-ai" },
       features: { pricing: { ...rates, inputByModality: { audio } } },
       evidence: {
-        tier: "curated",
         dated: "2026-12-05",
         cite: `https://aistudio.google.com/docs/pricing, Standard paid tier per 1M tokens: one input and context-caching rate for text, image and video and a higher one for audio, one output rate (thinking included), each at every prompt length; the caching storage fee is not a per-token rate and is not carried. ${ALIAS_PRICE_CITE}`,
       },
@@ -983,7 +911,6 @@ export const googleRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-05",
       cite: `https://aistudio.google.com/docs/pricing#gemini-3.8-flash and #gemini-3.6-flash, Standard paid tier per 1M tokens: input $0.75, output $3.75 (thinking included) and context caching $0.075 through December 31, 2026; $1.50, $7.50 and $0.15 starting January 1, 2027, one rate each at every prompt length and input kind. ${ALIAS_PRICE_CITE}`,
     },
@@ -993,7 +920,6 @@ export const googleRows = [
     match: { model: "^(models/)?gemini-embedding-001$", provider: "google", wire: "google-generative-ai" },
     features: { pricing: { inputPerMTok: 0.15, outputPerMTok: 0 } },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "https://aistudio.google.com/docs/pricing, gemini-embedding-001, Standard paid tier: input $0.15 per 1M tokens",
     },
@@ -1008,7 +934,6 @@ export const googleRows = [
       },
     },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "https://aistudio.google.com/docs/pricing, gemini-embedding-2, Standard paid tier per 1M input tokens: text $0.20, image $0.45, audio $6.50, video $12.00",
     },
@@ -1019,7 +944,6 @@ export const googleRows = [
     match: { model: "^(models/)?gemini-", provider: "google" },
     generation: { logprobs: null },
     evidence: {
-      tier: "curated",
       dated: "2026-12-06",
       cite: "https://ai.google.dev/api/generate-content#generationconfig: responseLogprobs, and logprobs 0 to 20 only with it; live 2026-12-06 generateContent and streamGenerateContent with responseLogprobs true and logprobs 2: gemini-4-hydrogen, gemini-4-neon, gemini-3.6-flash, gemini-3.5-flash-lite, gemini-3.1-flash-lite and gemini-3-flash-preview answer 400 'Logprobs is not enabled for this model'; gemini-2.5-flash-lite answers 404, no longer available to new users",
     },

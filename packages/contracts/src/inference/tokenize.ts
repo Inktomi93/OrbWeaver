@@ -24,15 +24,10 @@ export type TokenizeResult = z.infer<typeof tokenizeResultSchema>;
 /** A logit-bias key that names a token id rather than a word. */
 export const TOKEN_ID_KEY = /^\d+$/u;
 
-/** A token number with the mechanism that produced it, so a guess never reads as a measurement. */
-interface TokenCount {
-  readonly tokens: number;
-  readonly mechanism: TokenCountMechanism;
-}
-
-/** One route's passage counter: the mechanism its counts take, and a count of one passage. `Signal` stops a count; a
+/** One route's passage counter: the mechanism its counts take, so a guess never reads as a measurement, and a count of
+ *  one passage. `Signal` stops a count; a
  *  type parameter because this package cannot name `AbortSignal`. */
 export interface PassageCounter<Signal> {
   readonly mechanism: TokenCountMechanism;
-  readonly count: (text: string, signal: Signal) => Promise<TokenCount>;
+  readonly count: (text: string, signal: Signal) => Promise<{ readonly tokens: number }>;
 }

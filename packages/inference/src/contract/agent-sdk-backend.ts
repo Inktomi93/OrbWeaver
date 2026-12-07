@@ -1,6 +1,6 @@
 import type { SessionKey, SessionStore, SessionStoreEntry } from "@anthropic-ai/claude-agent-sdk";
 import type { ReportedContextFill } from "@orb/contracts/chat";
-import type { AgentSdkAuth, AgentSdkModel, ProviderId } from "@orb/contracts/inference";
+import type { AgentSdkAuth, AgentSdkModel } from "@orb/contracts/inference";
 import type { IntentEffortLevel } from "@orb/contracts/preset";
 import type { ChatId, ModelId } from "@orb/kit/ids";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
@@ -156,7 +156,6 @@ export interface TurnStreamContext {
   readonly onObservedResult?: ((result: ChatResult) => Promise<void>) | undefined;
   readonly turnId?: string | undefined;
   readonly model: ModelId;
-  readonly providerId: ProviderId;
   /** The spend totals the resumed transcript saved, which this turn's result carries forward; null when a saved
    *  entry was unreadable, which leaves the turn's cost unrecorded. */
   readonly savedTotals: AgentSdkSessionTotals | null;

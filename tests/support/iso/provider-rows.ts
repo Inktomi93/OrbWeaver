@@ -1,5 +1,8 @@
-import type { AgentSdkAuth, ProviderDef, ProviderDefFlatInput, ProviderDefInput } from "@orb/contracts/inference";
+import type { AgentSdkAuth, ProviderDef, ProviderDefInput } from "@orb/contracts/inference";
 import { BUILTIN_PROVIDERS, PLUGIN_PROVIDER_ID_PREFIX, providerDefSchema, providerWire } from "@orb/contracts/inference";
+
+/** The authored flat spelling of a row: the arm of {@link ProviderDefInput} that names one wire. */
+type ProviderDefFlatInput = Extract<ProviderDefInput, { readonly wire: unknown }>;
 
 /** The provider id a plugin's manifest may claim: `plugin:<plugin>/<local>`. */
 export const pluginProviderId = (plugin: string, local: string): string => `${PLUGIN_PROVIDER_ID_PREFIX}${plugin}/${local}`;

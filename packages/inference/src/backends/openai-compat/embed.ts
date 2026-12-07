@@ -256,7 +256,7 @@ export async function runOpenAiCompatEmbed(req: EmbedRequest, deps: EmbedDeps): 
       }
     }
   };
-  await Promise.all(Array.from({ length: Math.min(connection.features.concurrency?.embed ?? 1, batches.length) }, () => worker()));
+  await Promise.all(Array.from({ length: Math.min(connection.features.concurrency.embed, batches.length) }, () => worker()));
   logTaskWarnings(log, connection.model, call.warnings);
   return { vectors, model: connection.model };
 }

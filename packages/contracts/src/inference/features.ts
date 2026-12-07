@@ -608,8 +608,14 @@ export type ApiFeatures = z.infer<typeof apiFeaturesSchema>;
 export const endpointFeaturesSchema = serverFeaturesSchema.extend(apiFeaturesSchema.shape).strip();
 export type EndpointFeatures = z.infer<typeof endpointFeaturesSchema>;
 
+/** Features after {@link foldFeatures}: every fan-out cap carries a value, because the fold starts from the wire's. */
+export type FoldedFeatures = EndpointFeatures & { readonly concurrency: FoldedConcurrency };
+type FoldedConcurrency = {
+  readonly [K in keyof NonNullable<EndpointFeatures["concurrency"]>]-?: Exclude<NonNullable<EndpointFeatures["concurrency"]>[K], undefined>;
+};
+
 /** The wire's own defaults — what a row that says nothing gets. */
-export const WIRE_DEFAULT_FEATURES: EndpointFeatures = {
+export const WIRE_DEFAULT_FEATURES: FoldedFeatures = {
   concurrency: { embed: 4, imageEmbed: 4, summarize: 8 },
 };
 
@@ -617,16 +623,21 @@ export const WIRE_DEFAULT_FEATURES: EndpointFeatures = {
  *  truth, then the provider's shipped defaults, then the wire's. Field-wise means a row that sets only
  *  `prefill` keeps the provider's `sleep`; `samplerKeys` folds key by key, so overriding one spelling keeps the
  *  row's others. */
-export function foldFeatures(...layers: readonly (EndpointFeatures | undefined)[]): EndpointFeatures {
-  let folded: EndpointFeatures = { ...WIRE_DEFAULT_FEATURES };
+export function foldFeatures(...layers: readonly (EndpointFeatures | undefined)[]): FoldedFeatures {
+  let folded: FoldedFeatures = { ...WIRE_DEFAULT_FEATURES };
   for (const layer of layers) {
     if (layer !== undefined) {
       // An empty map states nothing, so a fold where no layer names one keeps the key absent.
       const samplerKeys = { ...folded.samplerKeys, ...layer.samplerKeys };
+      const stated = layer.concurrency;
       folded = {
         ...folded,
         ...layer,
-        concurrency: { ...folded.concurrency, ...layer.concurrency },
+        concurrency: {
+          embed: stated?.embed ?? folded.concurrency.embed,
+          imageEmbed: stated?.imageEmbed ?? folded.concurrency.imageEmbed,
+          summarize: stated?.summarize ?? folded.concurrency.summarize,
+        },
         ...(Object.keys(samplerKeys).length > 0 ? { samplerKeys } : {}),
       };
     }
@@ -692,8 +703,9 @@ export type RouteFeatureDefaults = { readonly [K in DefaultedRouteFeature]-?: Ex
 };
 
 /** The folded features of one resolved route: what every planner and backend reads. Each planner-read feature is
- *  required, folded `declared > detected > row route > row > protocol default` ({@link foldRouteFeatures}). */
-export type ResolvedRouteFeatures = EndpointFeatures & RouteFeatureDefaults;
+ *  required, folded `declared > detected > row route > row > protocol default` ({@link foldRouteFeatures}), and so is
+ *  each fan-out cap. */
+export type ResolvedRouteFeatures = FoldedFeatures & RouteFeatureDefaults;
 
 /** The features shared by every route that sends an OpenAI-shaped body. `prefillWithTools: refused`: a stamped
  *  continuation (vLLM's `continue_final_message`) makes the template continue the assistant message, so the model cannot

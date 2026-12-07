@@ -50,7 +50,6 @@ async function costOf(
   );
   const context: ResultContext = {
     model: testModelId("vendor/priced-model"),
-    providerId: testProviderId("openrouter"),
     providerMetadataKey: "openrouter",
     wire: "openai-compat",
     route: { provider: testProviderId("openrouter"), wire: "openai-compat", api: "chat-completions", path: null, nativeChat: null, samplerEnvelope: null },
