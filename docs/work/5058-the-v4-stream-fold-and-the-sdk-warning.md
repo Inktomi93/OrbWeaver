@@ -14,9 +14,9 @@ plan: model-facts
 
 ## What
 
-- `packages/inference/src/backends/v4/stream.ts:461` `applyContentPart`: narrow by the `content` part types and end in `assertNever`.
+- `packages/inference/src/backends/language-model/stream.ts:461` `applyContentPart`: narrow by the `content` part types and end in `assertNever`.
 - `stream.ts:537` `applyControlPart`: the same over the `control` part types.
-- `packages/inference/src/backends/v4/result.ts:143` `resolvedWarningOf`: `switch (warning.type)` with `assertNever`.
+- `packages/inference/src/backends/language-model/result.ts:143` `resolvedWarningOf`: `switch (warning.type)` with `assertNever`.
   P3 pointers: reports/inference-crunch/shard-5.md lines 28, 30, 38, 42-50, 118
 
 ## Why
