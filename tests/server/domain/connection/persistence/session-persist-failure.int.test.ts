@@ -8,12 +8,12 @@ import type { ChatHistoryMessage } from "@orb/inference";
 import { toChatRequest } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import { freshHeldDb, physicalSdkScenario, refuseWrites, seedRecallRoom } from "@orb/testkit/node/composed";
+import { SESSION_PERSIST_FAILED_MESSAGE } from "#inference/backends/agent-sdk/session/store.ts";
 import { FINISHED_TURN, MODEL, REPLY } from "../../../../inference/backends/agent-sdk/turn.fixtures.ts";
 import { conformanceRoot } from "../../../../inference/conformance/runtime.fixtures.ts";
 import { wireConnection } from "../../../../inference/roles/runtime.fixtures.ts";
 
 const REFUSAL = "session entry refused";
-const PERSIST_FAILED = "agent-sdk: session_entries persist failed (best-effort, cache unaffected)";
 // Three rows: the first two seed the session, the last is the turn's own prompt.
 const HISTORY: ChatHistoryMessage[] = [
   { role: "user", content: [{ type: "text", text: "First." }] },
@@ -24,7 +24,7 @@ const HISTORY: ChatHistoryMessage[] = [
 /** One seeded turn on a root over its own database: the reply it ended with and every log line the root kept. */
 async function seededTurn(refuse: boolean): Promise<{ readonly reply: string; readonly lines: readonly string[] }> {
   using held = await freshHeldDb();
-  await using fault = refuse ? await refuseWrites(held.db, { table: sessionEntries, event: "INSERT", message: REFUSAL }) : undefined;
+  await using _fault = refuse ? await refuseWrites(held.db, { table: sessionEntries, event: "INSERT", message: REFUSAL }) : undefined;
   await using edge = physicalSdkScenario({ frames: [...FINISHED_TURN] });
   await using root = await conformanceRoot({ db: held.db, sdkSpawn: edge.spawn });
   const chatId = await seedRecallRoom(await root.internalCallerFor(root.ownerId));
@@ -38,18 +38,17 @@ async function seededTurn(refuse: boolean): Promise<{ readonly reply: string; re
       signal: new AbortController().signal,
     }),
   );
-  expect(fault === undefined).toBe(!refuse);
   return { reply: turn.reply, lines: root.observability.logLines(2000) };
 }
 
 test("a refused session_entries insert logs a warning and the seeded turn still answers, where an open table logs none", { tags: "slow" }, async () => {
   const control = await seededTurn(false);
   expect(control.reply).toBe(REPLY);
-  expect(control.lines.filter((line) => line.includes(PERSIST_FAILED))).toEqual([]);
+  expect(control.lines.filter((line) => line.includes(SESSION_PERSIST_FAILED_MESSAGE))).toEqual([]);
 
   const refused = await seededTurn(true);
   expect(refused.reply).toBe(REPLY);
-  const warned = refused.lines.filter((line) => line.includes(PERSIST_FAILED));
+  const warned = refused.lines.filter((line) => line.includes(SESSION_PERSIST_FAILED_MESSAGE));
   expect(warned).toHaveLength(1);
   expect(warned[0]).toContain(REFUSAL);
 });

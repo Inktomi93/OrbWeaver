@@ -1,4 +1,4 @@
-import type { CredentialExecutionEvidence, ResolvedSecret } from "@orb/contracts/credentials";
+import type { CredentialExecutionEvidence, CredentialExecutionWitness, ResolvedSecret } from "@orb/contracts/credentials";
 import type { BeginEmbeddingAccounting } from "@orb/contracts/embeddings";
 import type { Principal } from "@orb/contracts/identity";
 import type {
@@ -343,9 +343,16 @@ export interface DocumentUploadKey {
 /** The file ids a server's document upload returned, kept so a document is uploaded, and billed, once per key. */
 export interface DocumentUploadStore {
   readonly find: (key: DocumentUploadKey) => Promise<string | null>;
-  /** Keep the id, and land the upload's charge on its owner's spend in the same write. */
+  /** Land the upload's charge on its owner's spend, and keep the id in the same write only while the key still holds the
+   *  material the upload sent: a key replaced meanwhile may sign in to another account, which cannot read the file. */
   readonly record: (
-    upload: DocumentUploadKey & { readonly ownerId: UserId; readonly fileId: string; readonly costUsd: number; readonly estimated: boolean },
+    upload: DocumentUploadKey & {
+      readonly ownerId: UserId;
+      readonly executionWitness: CredentialExecutionWitness;
+      readonly fileId: string;
+      readonly costUsd: number;
+      readonly estimated: boolean;
+    },
   ) => Promise<void>;
   /** Drop the stored id when it is still this one; the charge it paid stays on the ledger. */
   readonly forget: (stored: DocumentUploadKey & { readonly fileId: string }) => Promise<void>;

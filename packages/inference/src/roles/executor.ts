@@ -186,7 +186,7 @@ export function createProviderExecutor(args: {
         } catch (err) {
           // A refused request that reused a stored id the server no longer knows is sent once more with fresh uploads.
           // The second send has no recovery of its own, so a server that keeps refusing fails the turn.
-          if (sent.reused.length === 0 || !isRefusedRequest(err) || !(await args.documents.forgetUnknown(sent.request, sent.reused))) {
+          if (!(isRefusedRequest(err) && (await args.documents.forgetUnknown(sent.request, sent.reused)))) {
             throw err;
           }
           const resent = await args.documents.attach({ ...req, connection });

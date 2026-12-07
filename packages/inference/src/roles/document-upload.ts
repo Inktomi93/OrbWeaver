@@ -7,15 +7,17 @@
 // The server finishes and bills a parse even after its client leaves (`docs/law/deepseek-api-surface.md`, Document
 // parsing). So a sent upload is never cancelled with its turn: it runs to its own deadline, then records its id and
 // charge, and a stopped turn hands it to the runtime's supervisor. A turn that sends a document another turn is still
-// uploading on the same key joins that upload instead of paying for a second.
+// uploading on the same key joins that upload instead of paying for a second. A key replaced while its upload runs may
+// sign in to another account, which cannot read the file: the upload's charge lands, its id is not kept.
 //
 // A stored id the server no longer knows (a file deleted at the vendor) fails the turn's request. The executor then asks
 // the server for each stored id the request reused, forgets the ones it answers unknown for, and sends the turn once more
 // with fresh uploads. A row with no stored key has nothing to keep an id under; its documents are withheld and reported
-// rather than uploaded and billed on every turn.
+// rather than uploaded and billed on every turn, and the turn says so under its own warning code.
 
 import { createHash } from "node:crypto";
 import type { LanguageModelV4FilePart } from "@ai-sdk/provider";
+import type { CredentialExecutionWitness } from "@orb/contracts/credentials";
 import type { DocumentUpload } from "@orb/contracts/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { pdfPageCount } from "@orb/kit/pdf-pages";
@@ -31,14 +33,13 @@ import { fileReferenceKeyOf } from "./attachment-fit.ts";
 /** The upload's own bound: the server allows the transfer 120 s and the parse another 120 s, and answers only after both. */
 const UPLOAD_DEADLINE_S = 240;
 const MS_PER_S = 1000;
+export const UPLOAD_DEADLINE_MS = UPLOAD_DEADLINE_S * MS_PER_S;
 const UPLOAD_LABEL = "document upload";
 const LOOKUP_LABEL = "document lookup";
 const PURPOSE_FIELD = "purpose";
 const FILE_FIELD = "file";
 const DEFAULT_FILENAME = "document.pdf";
 const DETACHED_SPAN = "inference.document-upload";
-// A stored id is asked about as one path segment under the upload path; an id of any other shape is not asked about.
-const FILE_ID_SEGMENT_RE = /^[\w-]+$/u;
 
 const fileObjectSchema = z.looseObject({ id: z.string().min(1) });
 
@@ -50,7 +51,7 @@ export interface DocumentUploadDeps {
 }
 
 /** A stored id a request sent, so the executor can ask the server about it when the request fails. */
-type ReusedUpload = DocumentUploadKey & { readonly fileId: string };
+type ReusedUpload = DocumentUploadKey & { readonly fileId: string; readonly path: DocumentUpload["path"] };
 
 export interface AttachedDocuments {
   readonly request: ChatRequest;
@@ -100,6 +101,15 @@ function stoppedRefusal(): ProviderError {
   return new ProviderError({ kind: "aborted", retryable: false, message: `${UPLOAD_LABEL}: request aborted` });
 }
 
+// One document of one turn on one key, with the evidence of the material the key sent.
+interface UploadJob {
+  readonly req: ChatRequest;
+  readonly upload: DocumentUpload;
+  readonly document: InlineDocument;
+  readonly key: DocumentUploadKey;
+  readonly executionWitness: CredentialExecutionWitness;
+}
+
 interface UploadArgs extends InlineDocument {
   readonly req: ChatRequest;
   readonly upload: DocumentUpload;
@@ -114,7 +124,7 @@ async function uploadOnce({ req, upload, part, bytes }: UploadArgs, deps: Docume
   form.append(PURPOSE_FIELD, upload.purpose);
   form.append(FILE_FIELD, new Blob([bytes], { type: part.mediaType }), part.filename ?? DEFAULT_FILENAME);
   const deadline = new AbortController();
-  const cancelDeadline = deps.scheduleTimeout(() => deadline.abort(), UPLOAD_DEADLINE_S * MS_PER_S);
+  const cancelDeadline = deps.scheduleTimeout(() => deadline.abort(), UPLOAD_DEADLINE_MS);
   try {
     const result = await fetchJson({
       fetch: deps.fetch,
@@ -155,16 +165,14 @@ async function untilStopped<T>(work: Promise<T>, signal: AbortSignal, supervise:
 }
 
 // Whether the server knows the stored id: it answers the file's own path, and a 404 is the one answer that says it does
-// not. Every other failure is the lookup's own and fails the turn as the request's did.
-async function serverKnows(req: ChatRequest, upload: DocumentUpload, fileId: string, deps: DocumentUploadDeps): Promise<boolean> {
-  if (!FILE_ID_SEGMENT_RE.test(fileId)) {
-    return false;
-  }
+// not. Every other failure is the lookup's own and fails the turn as the request's did. The id is the server's own
+// spelling, so it is asked about whatever its shape, as one encoded path segment.
+async function serverKnows(req: ChatRequest, stored: ReusedUpload, deps: DocumentUploadDeps): Promise<boolean> {
   const { connection } = req;
   try {
     await fetchJson({
       fetch: deps.fetch,
-      url: new URL(`${upload.path}/${fileId}`, requireBaseUrl(req, LOOKUP_LABEL)).toString(),
+      url: new URL(`${stored.path}/${encodeURIComponent(stored.fileId)}`, requireBaseUrl(req, LOOKUP_LABEL)).toString(),
       headers: authHeaders(connection.credential.secret, connection.transport?.headers),
       secrets: resolvedScrubSet(connection),
       label: LOOKUP_LABEL,
@@ -186,7 +194,7 @@ export function createDocumentUploads(deps: DocumentUploadDeps): DocumentUploads
   const inFlight = new Map<string, Promise<UploadOutcome>>();
   const supervise = (operation: () => unknown): void => deps.superviseDetached(DETACHED_SPAN, {}, operation);
 
-  const outcomeOf = (req: ChatRequest, upload: DocumentUpload, document: InlineDocument, key: DocumentUploadKey): Promise<UploadOutcome> => {
+  const outcomeOf = ({ req, upload, document, key, executionWitness }: UploadJob): Promise<UploadOutcome> => {
     const slot = `${key.credentialId}\u0000${key.contentHash}\u0000${key.purpose}`;
     const running = inFlight.get(slot);
     if (running !== undefined) {
@@ -201,6 +209,7 @@ export function createDocumentUploads(deps: DocumentUploadDeps): DocumentUploads
       await deps.store.record({
         ...key,
         ownerId: req.connection.ownerId,
+        executionWitness,
         fileId,
         costUsd: pdfPageCount(document.bytes) * upload.usdPerPage,
         estimated: true,
@@ -225,7 +234,7 @@ export function createDocumentUploads(deps: DocumentUploadDeps): DocumentUploads
       if (req.signal.aborted) {
         throw stoppedRefusal();
       }
-      const { credentialId } = req.connection.credential;
+      const { credentialId, executionWitness } = req.connection.credential;
       const reused: ReusedUpload[] = [];
       const referenced = async (part: UserContentPart): Promise<UserContentPart[]> => {
         const document = inlineDocumentOf(part);
@@ -236,9 +245,9 @@ export function createDocumentUploads(deps: DocumentUploadDeps): DocumentUploads
           return [];
         }
         const key = { credentialId, contentHash: createHash("sha256").update(document.bytes).digest("hex"), purpose: upload.purpose };
-        const outcome = await untilStopped(outcomeOf(req, upload, document, key), req.signal, supervise);
+        const outcome = await untilStopped(outcomeOf({ req, upload, document, key, executionWitness }), req.signal, supervise);
         if (outcome.reused) {
-          reused.push({ ...key, fileId: outcome.fileId });
+          reused.push({ ...key, fileId: outcome.fileId, path: upload.path });
         }
         return [{ ...document.part, data: { type: "reference", reference: { [referenceKey]: outcome.fileId } } }];
       };
@@ -254,17 +263,12 @@ export function createDocumentUploads(deps: DocumentUploadDeps): DocumentUploads
         return { request: { ...req, history }, reused };
       }
       // The history carries a PDF, so a row with no key withheld at least one.
-      const withheld = new Set([...(req.withheldAttachments ?? []), "file" as const]);
-      return { request: { ...req, history, withheldAttachments: [...withheld] }, reused };
+      return { request: { ...req, history, documentsNeedKey: true }, reused };
     },
     forgetUnknown: async (req, reused): Promise<boolean> => {
-      const upload = req.connection.features.documentUpload;
-      if (upload === undefined) {
-        return false;
-      }
       let forgot = false;
       for (const stored of reused) {
-        if (!(await serverKnows(req, upload, stored.fileId, deps))) {
+        if (!(await serverKnows(req, stored, deps))) {
           await deps.store.forget(stored);
           forgot = true;
         }

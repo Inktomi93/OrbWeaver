@@ -456,7 +456,11 @@ const TEST_CONSTANT_HOMES = {
   "packages/inference/src/backends/agent-sdk/translate.ts":
     "MCP_NAMESPACE, MCP_SERVER_VERSION, TERMINAL_MCP_NAMESPACE and PROMPT_BOUNDARY_SENTINEL: the in-process tool servers' names and version the SDK handshake and turn suites assert, the prefix a mounted tool's name carries, and the sentinel a system prompt half is stripped of",
   "packages/inference/src/backends/agent-sdk/session/store.ts":
-    "MAX_SEED_SALT: the salted ids a seed walks before its turn runs fresh, which the salt ceiling suite sizes its returns to the seed by",
+    "MAX_SEED_SALT and SESSION_PERSIST_FAILED_MESSAGE: the salted ids a seed walks before its turn runs fresh, which the salt ceiling suite sizes its returns to the seed by, and the warn line a refused session entry insert leaves, which the persist-failure suite reads back",
+  "packages/inference/src/backends/agent-sdk/catalog-copy.ts":
+    "DISCOVERY_TIMEOUT_MS, INTERRUPT_TIMEOUT_MS, the step names and the timed-out and teardown words: the windows and lines the model listing's deadline suite fires and reads back",
+  "packages/inference/src/roles/document-upload.ts":
+    "UPLOAD_DEADLINE_MS: the window a document upload with no answer is cut at, which the upload suite fires by its length",
   "packages/inference/src/backends/agent-sdk/wire-read-copy.ts":
     "MALFORMED_EXTERNAL_MESSAGE and initFrameMissingMessage: the words the agent-sdk wire reader refuses a malformed external message and a shapeless init frame with",
   "packages/inference/src/backends/agent-sdk/seed-copy.ts":

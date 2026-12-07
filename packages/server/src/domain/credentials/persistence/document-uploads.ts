@@ -1,6 +1,10 @@
 // The `document_uploads` reads and writes, injected into the inference runtime as its `DocumentUploadStore`: the
-// runtime never touches `@orb/db` (the `SessionEntryWriter` shape). A record keeps the file id and lands the upload's
-// charge on the owner's spend ledger in one batch, so neither outlives the other.
+// runtime never touches `@orb/db` (the `SessionEntryWriter` shape). A record lands the upload's charge on the owner's
+// spend ledger and keeps the file id in one batch, so neither outlives the other.
+//
+// The id is kept only while the credential still holds the material that uploaded it, so an upload that finishes after
+// its key was replaced keeps no id (the replace drops the credential's ids, and the new key may sign in to another
+// account). The charge lands either way: the vendor billed the parse.
 //
 // The runtime joins two turns that send the same document on the same key while its upload runs. Two runtimes over one
 // db can still both pay, so both charges land; the later id is dropped by the primary key, and both name the same parse.
@@ -14,6 +18,8 @@ import { batchHandle, databaseForOwner } from "@orb/db/wiring-owner";
 import type { DocumentUploadStore } from "@orb/inference";
 import type { Clock } from "@orb/kit/time";
 import { and, eq } from "drizzle-orm";
+import { capturedCredentialExecution } from "../substrate/execution-witness.ts";
+import { insertUploadHoldingMaterial } from "./queries.ts";
 
 const DOCUMENT_PARSE_SPEND_KIND = "document-parse";
 
@@ -32,10 +38,10 @@ export function createDocumentUploadStore(
         .limit(1);
       return row?.fileId ?? null;
     },
-    record: async ({ credentialId, contentHash, purpose, ownerId, fileId, costUsd, estimated }): Promise<void> => {
+    record: async ({ contentHash, purpose, ownerId, executionWitness, fileId, costUsd, estimated }): Promise<void> => {
       const at = now();
       const stmts: BatchStmt[] = [
-        batchStmt(db.insert(documentUploads).values({ credentialId, contentHash, purpose, fileId, createdAt: at }).onConflictDoNothing()),
+        batchStmt(insertUploadHoldingMaterial(db, capturedCredentialExecution(executionWitness), { contentHash, purpose, fileId, createdAt: at })),
       ];
       recordLedgerSpend(batchHandle(stmts), handle, { kind: DOCUMENT_PARSE_SPEND_KIND, ownerId, costUsd, estimated, now: at });
       await db.batch(batchMany(stmts));

@@ -8,13 +8,19 @@ import { CLAUDE_OAUTH_TOKEN_ENV } from "@orb/contracts/preset";
 import { expect, test } from "@orb/testkit/node";
 import { physicalSdkScenario } from "@orb/testkit/node/composed";
 import { SECRET_BOX_TEST_KEY } from "@orb/testkit/node/helpers";
+import {
+  DISCOVERY_STEP,
+  DISCOVERY_TIMEOUT_MS,
+  INTERRUPT_TIMEOUT_MS,
+  stepTimedOutMessage,
+  TEARDOWN_INCOMPLETE_MESSAGE,
+  TEARDOWN_STEP,
+} from "#inference/backends/agent-sdk/catalog-copy.ts";
 import { createServerHarness, observeRuntimeTimers } from "../../roles/runtime.fixtures.ts";
 
 // A synthetic token of the real shape: the controlled daemon sees exactly this value, so it cannot be an env read.
 // ast-grep-ignore: ts-hardcoded-secret
 const TOKEN = "sk-ant-oat01-0123456789abcdef0123456789abcdef";
-const DISCOVERY_WINDOW_MS = 15_000;
-const TEARDOWN_WINDOW_MS = 2000;
 
 test("a daemon that never answers the listing ends it at the discovery deadline, and arms the teardown deadline of its own", {
   tags: "slow",
@@ -37,18 +43,18 @@ test("a daemon that never answers the listing ends it at the discovery deadline,
     .finally(() => {
       settled = true;
     });
-  const discovery = await timer.next((window) => window.ms === DISCOVERY_WINDOW_MS, cancel.signal);
+  const discovery = await timer.next((window) => window.ms === DISCOVERY_TIMEOUT_MS, cancel.signal);
   expect(held.environments.map((env) => env[CLAUDE_OAUTH_TOKEN_ENV])).toEqual([TOKEN]);
   expect(settled).toBe(false);
   discovery.fire();
   // The listing gives up on the daemon, and its teardown is bounded by a window of its own.
-  const teardown = await timer.next((window) => window.ms === TEARDOWN_WINDOW_MS, cancel.signal);
+  const teardown = await timer.next((window) => window.ms === INTERRUPT_TIMEOUT_MS, cancel.signal);
   expect(teardown.live()).toBe(true);
 
   const answer = await listing;
   expect(answer.listed).toBe(false);
-  expect(JSON.stringify(answer)).toContain(`model discovery timed out after ${DISCOVERY_WINDOW_MS}ms`);
-  const lines = root.observability.logLines(500).filter((line) => line.includes("turn teardown did not complete"));
+  expect(JSON.stringify(answer)).toContain(stepTimedOutMessage(DISCOVERY_STEP, DISCOVERY_TIMEOUT_MS));
+  const lines = root.observability.logLines(500).filter((line) => line.includes(TEARDOWN_INCOMPLETE_MESSAGE));
   expect(lines).toHaveLength(1);
 });
 
@@ -71,14 +77,14 @@ test("a daemon that listed its models and then never answers the teardown is let
   const key = await root.services.credentials.add({ principal, provider: "claude-sub", key: TOKEN });
   const cancel = new AbortController();
   const listing = root.services.connection.draftCatalogModels({ signal: cancel.signal, principal, providerId: "claude-sub", credentialId: key.id });
-  const teardown = await timer.next((window) => window.ms === TEARDOWN_WINDOW_MS, cancel.signal);
+  const teardown = await timer.next((window) => window.ms === INTERRUPT_TIMEOUT_MS, cancel.signal);
   // The daemon answered the listing, so the discovery window was disarmed and only the teardown's is live.
-  expect(root.observability.logLines(500).filter((line) => line.includes("turn teardown did not complete"))).toEqual([]);
+  expect(root.observability.logLines(500).filter((line) => line.includes(TEARDOWN_INCOMPLETE_MESSAGE))).toEqual([]);
   teardown.fire();
 
   const answer = await listing;
   expect(answer).toMatchObject({ listed: true, models: [{ id: "sonnet" }] });
-  const lines = root.observability.logLines(500).filter((line) => line.includes("turn teardown did not complete"));
+  const lines = root.observability.logLines(500).filter((line) => line.includes(TEARDOWN_INCOMPLETE_MESSAGE));
   expect(lines).toHaveLength(1);
-  expect(lines[0]).toContain(`discovery turn teardown timed out after ${TEARDOWN_WINDOW_MS}ms`);
+  expect(lines[0]).toContain(stepTimedOutMessage(TEARDOWN_STEP, INTERRUPT_TIMEOUT_MS));
 });

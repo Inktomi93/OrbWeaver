@@ -662,6 +662,7 @@ const STATED_DROPS: { readonly [C in WarningCode]: string | null } = {
   [WARNING_CODE.videoWithheld]: null,
   [WARNING_CODE.audioWithheld]: null,
   [WARNING_CODE.fileWithheld]: null,
+  [WARNING_CODE.documentNeedsKey]: null,
   [WARNING_CODE.serviceTierPricedStandard]: null,
   [WARNING_CODE.toolCallCutByOutputCap]: null,
 };

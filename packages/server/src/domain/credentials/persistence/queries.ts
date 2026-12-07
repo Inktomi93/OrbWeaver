@@ -6,6 +6,7 @@ import type { CredentialView, CredRevokedReason } from "@orb/contracts/credentia
 import type { ProviderId } from "@orb/contracts/inference";
 import type { Db } from "@orb/db";
 import { documentUploads, userCredentials } from "@orb/db";
+import type { BatchStmt } from "@orb/db/query";
 import { batchMany, fetchOwned } from "@orb/db/query";
 import type { UserCredentialId, UserId } from "@orb/kit/ids";
 import type { SQL } from "drizzle-orm";
@@ -73,6 +74,31 @@ export function rotateSealed(
       db.delete(documentUploads).where(eq(documentUploads.credentialId, args.credentialId)),
     ]),
   );
+}
+
+/** Keep a parsed upload's file id only while the credential still holds the material that uploaded it. One statement, so
+ *  a replace that lands first (and drops the credential's ids) leaves the late id unwritten rather than under a key that
+ *  may sign in to another account. */
+export function insertUploadHoldingMaterial(
+  db: Db,
+  captured: CapturedCredentialExecution,
+  upload: Pick<typeof documentUploads.$inferInsert, "contentHash" | "purpose" | "fileId" | "createdAt">,
+): BatchStmt {
+  return db
+    .insert(documentUploads)
+    .select(
+      db
+        .select({
+          credentialId: userCredentials.id,
+          contentHash: sql<string>`${upload.contentHash}`.as("content_hash"),
+          purpose: sql<typeof upload.purpose>`${upload.purpose}`.as("purpose"),
+          fileId: sql<string>`${upload.fileId}`.as("file_id"),
+          createdAt: sql<number>`${upload.createdAt}`.as("created_at"),
+        })
+        .from(userCredentials)
+        .where(and(eq(userCredentials.id, captured.credentialId), eq(userCredentials.ownerId, captured.ownerId), holdsMaterial(captured.sealed))),
+    )
+    .onConflictDoNothing();
 }
 
 /** Insert a fresh sealed credential row. Throws the driver's constraint error when the label's slot is taken

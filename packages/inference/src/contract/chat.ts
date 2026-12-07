@@ -551,6 +551,9 @@ type HistoryChatRequest = ChatRequestCommon & {
   /** The attachment kinds the executor took out of the history because the chosen route's converter has no part for
    *  them (`fitAttachmentsToRoute`); the runner reports each under its drop code. Absent withheld none. */
   readonly withheldAttachments?: readonly HistoryMediaKind[] | undefined;
+  /** Set when a PDF of the history was left out because the server reads documents only by upload and the row has no saved
+   *  key to upload under; the runner reports it under its own code, beside the kinds above. Absent withheld none. */
+  readonly documentsNeedKey?: true | undefined;
   /** The assembly's rolling-history cache depth (`computeHistoryBreakpoint`, in ROLE SWITCHES from the end);
    *  the backend's placer turns it into the `d`/`d+2` breakpoint pair when the capability says
    *  `explicitPromptCache`. Absent ⇒ only the static system block (and any `wireMeta.cacheBreakpoint`) caches. */
