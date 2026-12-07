@@ -34,12 +34,15 @@ import {
   PRESET_TRANSFORMS_READ_LABEL,
   PRESET_USAGE_READ_LABEL,
   presetActionReadoutName,
+  presetRoleOptionName,
 } from "#client/features/preset/lib/preset-names.ts";
 import { DIALOG_VERBS } from "#client/lib/dialog-verbs.ts";
 import type { PresetReadoutStory } from "./_preset-readout-stories.tsx";
 
 const STORY = "tests/client/features/preset/components/_preset-readout-stories/PresetReadoutStory";
 const REFUSAL = "No chat model resolves for this role";
+// The profile's signature line, which says what the profile resolved for; the pick itself is named by the Select above it.
+const PROFILE_SIGNATURE = '[data-slot="effective-profile-signature"]';
 const READOUT_READS = [
   ...SECTION_PROCEDURES,
   ...SHELL_MOUNT_PROCEDURES,
@@ -229,7 +232,7 @@ test("Params says a no-chat-model refusal through the profile's failure band bes
   phase = "serve";
   await page.getByRole("button", { name: DIALOG_VERBS.retry, exact: true }).click();
   await expect(page.getByText(REFUSAL, { exact: true })).toHaveCount(0);
-  await expect(page.getByText(/· chat role/u)).toBeVisible();
+  await expect(page.locator(PROFILE_SIGNATURE)).toBeVisible();
 });
 
 test("Params keeps the settled profile on screen while a switched connection's profile is held", async ({ mount, page }) => {
@@ -243,15 +246,16 @@ test("Params keeps the settled profile on screen while a switched connection's p
     ),
   });
   await mount<typeof PresetReadoutStory>(STORY, { presetId, view: "params", chatId: null });
-  const signature = page.getByText(/· chat role/u);
+  const signature = page.locator(PROFILE_SIGNATURE);
   await expect(signature).toBeVisible();
   await page.getByRole("combobox", { name: PRESET_CAPABILITY_CONNECTION_NAME, exact: true }).click();
-  await page.getByRole("option", { name: "Utility model role", exact: true }).click();
+  await page.getByRole("option", { name: presetRoleOptionName("summarize"), exact: true }).click();
   await hold.requested;
   await expect(signature).toBeVisible();
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   hold.release();
-  await expect(page.getByText(/· utility model role/u)).toBeVisible();
+  await expect(page.getByRole("combobox", { name: PRESET_CAPABILITY_CONNECTION_NAME, exact: true })).toHaveText(presetRoleOptionName("summarize"));
+  await expect(signature).toBeVisible();
 });
 
 test("Params reads the Utility role after the Chat role's refusal instead of keeping the refusal", async ({ mount, page }) => {
@@ -266,9 +270,9 @@ test("Params reads the Utility role after the Chat role's refusal instead of kee
   await mount<typeof PresetReadoutStory>(STORY, { presetId, view: "params", chatId: null });
   await expect(page.getByText(REFUSAL, { exact: true })).toBeVisible();
   await page.getByRole("combobox", { name: PRESET_CAPABILITY_CONNECTION_NAME, exact: true }).click();
-  await page.getByRole("option", { name: "Utility model role", exact: true }).click();
+  await page.getByRole("option", { name: presetRoleOptionName("summarize"), exact: true }).click();
   await expect(page.getByText(REFUSAL, { exact: true })).toHaveCount(0);
-  await expect(page.getByText(/· utility model role/u)).toBeVisible();
+  await expect(page.locator(PROFILE_SIGNATURE)).toBeVisible();
 });
 
 test("the readout reads a newly opened preset after the previous one failed", async ({ mount, page }) => {

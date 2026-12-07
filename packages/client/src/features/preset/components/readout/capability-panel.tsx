@@ -20,11 +20,10 @@ import { useDeferredValue } from "react";
 import { QueryBoundary } from "#components";
 import type { Trpc } from "#data";
 import { useSuspenseQuery, useTRPC } from "#data";
-import { CONNECTION_ROLE_LABELS } from "#lib";
 import { CHAT_ROLE_TARGET, effectiveTarget, SWITCHER_ROLES, targetFromValue, targetValue } from "#src/features/preset/lib/capability-target.ts";
 import { chatReadOf } from "#src/features/preset/lib/chat-capability.ts";
 import { mirostatSkipped } from "#src/features/preset/lib/effective-knobs.ts";
-import { PRESET_CAPABILITY_CONNECTION_NAME } from "#src/features/preset/lib/preset-names.ts";
+import { PRESET_CAPABILITY_CONNECTION_NAME, presetRoleOptionName } from "#src/features/preset/lib/preset-names.ts";
 import { setPresetReadoutTarget, usePresetReadoutTarget } from "#state";
 import { CapabilityCard, EffectiveProfile, EffectiveProfileFailure, EffectiveProfilePending } from "./readout-parts.tsx";
 
@@ -57,7 +56,7 @@ export function CapabilityPanel({ presetId, footer }: CapabilityPanelProps): Rea
           items={[
             {
               label: "Roles",
-              items: SWITCHER_ROLES.map((task) => ({ label: `${CONNECTION_ROLE_LABELS[task]} role`, value: targetValue({ kind: "role", task }) })),
+              items: SWITCHER_ROLES.map((task) => ({ label: presetRoleOptionName(task), value: targetValue({ kind: "role", task }) })),
             },
             {
               label: "Connections",
